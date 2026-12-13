@@ -1,0 +1,6 @@
+apiVersion: v2
+name: settlebook-api
+description: Settlebook multi-tenant delivery settlement and double-entry accounting API
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

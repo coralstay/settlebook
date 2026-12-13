@@ -1,0 +1,7 @@
+project_id         = "your-gcp-project-id"
+region             = "asia-northeast3"
+github_repository  = "coralstay/settlebook"
+cluster_name       = "settlebook-autopilot"
+db_tier            = "db-f1-micro"
+billing_account_id = ""
+monthly_budget_usd = 50

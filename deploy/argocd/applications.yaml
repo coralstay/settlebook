@@ -1,0 +1,74 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: settlebook-api
+  namespace: argocd
+spec:
+  project: settlebook
+  source:
+    repoURL: https://github.com/coralstay/settlebook.git
+    targetRevision: main
+    path: deploy/helm/settlebook-api
+    helm:
+      valueFiles:
+        - values.yaml
+        - values-prod.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: settlebook
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: external-simulator
+  namespace: argocd
+spec:
+  project: settlebook
+  source:
+    repoURL: https://github.com/coralstay/settlebook.git
+    targetRevision: main
+    path: deploy/helm/external-simulator
+    helm:
+      valueFiles:
+        - values.yaml
+        - values-prod.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: settlebook
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: settlebook-web
+  namespace: argocd
+spec:
+  project: settlebook
+  source:
+    repoURL: https://github.com/coralstay/settlebook.git
+    targetRevision: main
+    path: deploy/helm/settlebook-web
+    helm:
+      valueFiles:
+        - values.yaml
+        - values-prod.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: settlebook
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

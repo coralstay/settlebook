@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: settlebook-web
+  labels:
+    app.kubernetes.io/name: settlebook-web
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    app.kubernetes.io/name: settlebook-web
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http

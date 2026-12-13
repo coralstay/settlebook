@@ -1,0 +1,6 @@
+apiVersion: v2
+name: external-simulator
+description: Independent external delivery platforms and Accounting ERP chaos simulator
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

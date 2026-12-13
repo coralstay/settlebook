@@ -4,11 +4,13 @@ import java.util.NoSuchElementException;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import tools.jackson.core.JacksonException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -37,8 +39,8 @@ public class GlobalExceptionHandler {
 		return problem;
 	}
 
-	@ExceptionHandler(IllegalArgumentException.class)
-	ProblemDetail handleIllegalArgument(IllegalArgumentException ex) {
+	@ExceptionHandler({IllegalArgumentException.class, HttpMessageNotReadableException.class, JacksonException.class})
+	ProblemDetail handleBadRequest(Exception ex) {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
 		problem.setTitle("Invalid Request");
 		return problem;
@@ -48,6 +50,13 @@ public class GlobalExceptionHandler {
 	ProblemDetail handleNotFound(NoSuchElementException ex) {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
 		problem.setTitle("Resource Not Found");
+		return problem;
+	}
+
+	@ExceptionHandler(IllegalStateException.class)
+	ProblemDetail handleConflict(IllegalStateException ex) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+		problem.setTitle("Domain State Conflict");
 		return problem;
 	}
 }

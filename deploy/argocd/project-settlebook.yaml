@@ -1,0 +1,15 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: settlebook
+  namespace: argocd
+spec:
+  description: Settlebook multi-tenant delivery settlement and accounting platform
+  sourceRepos:
+    - https://github.com/coralstay/settlebook.git
+  destinations:
+    - namespace: settlebook
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace

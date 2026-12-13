@@ -1,0 +1,6 @@
+replicaCount: 1
+
+image:
+  repository: asia-northeast3-docker.pkg.dev/PROJECT_ID/settlebook/external-simulator
+  tag: "initial"
+  pullPolicy: IfNotPresent

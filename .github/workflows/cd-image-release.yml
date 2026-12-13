@@ -1,0 +1,71 @@
+name: Build Images & GitOps Release (Argo CD)
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_env:
+        description: "Target environment overlay"
+        required: true
+        default: "prod"
+
+permissions:
+  contents: write
+  id-token: write
+
+env:
+  GCP_REGION: asia-northeast3
+  ARTIFACT_REGISTRY_REPO: settlebook
+
+jobs:
+  build-push-and-update-gitops:
+    name: Build, Scan, Push to Artifact Registry, Update Helm Tag for Argo CD
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Spring Boot executable JARs
+        working-directory: backend
+        run: ./gradlew :settlebook-api:bootJar :external-simulator:bootJar --console=plain
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation (Keyless OIDC)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
+
+      - name: Build and push container images
+        env:
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          REGISTRY="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REGISTRY_REPO}"
+          docker build -t "${REGISTRY}/settlebook-api:${IMAGE_TAG}" backend/settlebook-api
+          docker build -t "${REGISTRY}/external-simulator:${IMAGE_TAG}" backend/external-simulator
+          docker build -t "${REGISTRY}/settlebook-web:${IMAGE_TAG}" frontend
+          docker push "${REGISTRY}/settlebook-api:${IMAGE_TAG}"
+          docker push "${REGISTRY}/external-simulator:${IMAGE_TAG}"
+          docker push "${REGISTRY}/settlebook-web:${IMAGE_TAG}"
+
+      - name: Update Helm production image tags for Argo CD auto-sync
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          sed -i "s/^  tag: .*/  tag: \"${IMAGE_TAG}\"/" deploy/helm/settlebook-api/values-prod.yaml
+          sed -i "s/^  tag: .*/  tag: \"${IMAGE_TAG}\"/" deploy/helm/external-simulator/values-prod.yaml
+          sed -i "s/^  tag: .*/  tag: \"${IMAGE_TAG}\"/" deploy/helm/settlebook-web/values-prod.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deploy/helm/*/values-prod.yaml
+          git diff --cached --quiet || (git commit -m "chore(release): bump prod image tags to ${IMAGE_TAG}" && git push)

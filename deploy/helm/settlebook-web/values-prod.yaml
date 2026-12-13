@@ -1,0 +1,10 @@
+replicaCount: 2
+
+image:
+  repository: asia-northeast3-docker.pkg.dev/PROJECT_ID/settlebook/settlebook-web
+  tag: "initial"
+  pullPolicy: IfNotPresent
+
+ingress:
+  enabled: true
+  host: ""

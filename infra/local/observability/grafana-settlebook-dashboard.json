@@ -1,0 +1,56 @@
+{
+  "title": "Settlebook — Production Settlement & ERP Observability",
+  "uid": "settlebook-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "HTTP 상위 95백분위 응답 시간 (초)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket{application=\"settlebook-api\"}[5m])) by (le, uri))"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Resilience4j 회계 ERP 회로 차단기 상태",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "expr": "resilience4j_circuitbreaker_state{name=\"accounting-erp\"}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "HikariCP 데이터베이스 연결 풀 사용량",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "targets": [
+        {
+          "expr": "hikaricp_connections_active{pool=\"settlebook-api-hikari\"}"
+        },
+        {
+          "expr": "hikaricp_connections_pending{pool=\"settlebook-api-hikari\"}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "3자 차액 대사 판정 누적 건수 (MATCHED vs MISMATCHED)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "targets": [
+        {
+          "expr": "sum by (status) (increase(settlebook_reconciliations_total[1h]))"
+        }
+      ]
+    }
+  ]
+}

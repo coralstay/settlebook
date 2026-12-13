@@ -1,0 +1,14 @@
+replicaCount: 2
+
+image:
+  repository: asia-northeast3-docker.pkg.dev/PROJECT_ID/settlebook/settlebook-api
+  tag: "initial"
+  pullPolicy: IfNotPresent
+
+env:
+  GCP_PROJECT_ID: "PROJECT_ID"
+  GCP_PUBSUB_ENABLED: "true"
+  SETTLEBOOK_PUBSUB_SUBSCRIBER_ENABLED: "true"
+  SETTLEBOOK_ERP_BASE_URL: "http://external-simulator:8081"
+  LOG_STRUCTURED_FORMAT: "ecs"
+  OTEL_TRACING_PROBABILITY: "0.2"
