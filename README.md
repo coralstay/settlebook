@@ -63,7 +63,7 @@ settlebook/
 
 - [x] **M1. 기반 인프라·스키마·테스트 토대**: `Docker Compose`, `Flyway` V1·V2(12개 테이블, 월별 범위 파티셔닝, 지연 복식부기 균형 트리거, 비슈퍼유저 행 수준 보안), `jOOQ` 자동 코드 생성, `Testcontainers` 통합 검증
 - [x] **M2. 이중 보안 체인·버전 관리 규칙 엔진·복식부기 분개 엔진**: `Flyway` V3, `RS256` 제이슨 웹 토큰·리프레시 토큰 가족 폐기, 역할 기반 접근 제어, `HMAC-SHA256` 웹훅 필터, 전략 레지스트리(정률·구간 누진·정액 로열티 및 반올림), 순수 함수형 복식부기 분개·역분개 엔진
-- [ ] **M3. 외부 시뮬레이터 및 비동기 파이프라인**: 배달앱 2종·회계 시스템·장애 주입 시뮬레이터, 원시 수집·정규화·아웃박스 릴레이 → `Google Cloud Pub/Sub` → `@HttpExchange` + `Resilience4j` 전표 전송·재처리
+- [x] **M3. 외부 시뮬레이터 및 비동기 파이프라인**: 배달앱 2종·회계 시스템·장애 주입 시뮬레이터, 원시 수집·정규화·아웃박스 릴레이 → `Google Cloud Pub/Sub` → `@HttpExchange` + `Resilience4j` 전표 전송·재처리
 - [ ] **M4. 3자 차액 대사·집계·대용량 쿼리 최적화**: `jOOQ` 대사·키셋 페이지네이션, 수백만 건 합성 원장 `EXPLAIN (ANALYZE, BUFFERS)` 벤치마크
 - [ ] **M5. 프론트엔드 운영 콘솔**: `Vite + React + TypeScript`
 - [ ] **M6. 관측성·부하 테스트·지속적 통합**: `OpenTelemetry`·`Grafana` 대시보드, `k6` 부하 스크립트, `GitHub Actions` 게이트

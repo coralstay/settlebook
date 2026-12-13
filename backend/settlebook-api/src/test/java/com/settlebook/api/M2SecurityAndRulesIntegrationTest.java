@@ -269,6 +269,9 @@ class M2SecurityAndRulesIntegrationTest {
 		});
 	}
 
+	@Autowired
+	private com.settlebook.api.settlement.service.TenantRuleService tenantRuleService;
+
 	@Test
 	void webhookChainRejectsForgedOrExpiredRequestsAndAcceptsValidHmac() throws Exception {
 		Instant now = Instant.now();
@@ -277,13 +280,32 @@ class M2SecurityAndRulesIntegrationTest {
 		String secret = "super-secret-baemin-hmac-key-2026";
 
 		tenantRepository.saveAndFlush(new TenantEntity(tenantId, tenantCode, "Webhook Brand", "ACTIVE", now, now));
+		tenantTx.runAsTenant(tenantId, () -> storeRepository.saveAndFlush(
+			new StoreEntity(UUID.randomUUID(), tenantId, "WH-001", "Webhook Store", "777-77-77777", "ACTIVE", now, now)
+		));
+		tenantRuleService.createNewVersion(tenantId, now.minusSeconds(3600), buildRuleSpec(680, 300), "seed@brand.test");
 		webhookSecretRepository.saveAndFlush(new TenantWebhookSecretEntity(
 			UUID.randomUUID(), tenantId, "BAEMIN_SIM", secret, true, now
 		));
 
 		String payload = """
-			{"eventId":"evt-9001","orderId":"BM-9001","grossAmountKrw":28000}
-			""".trim();
+			{
+			  "eventId": "evt-9001",
+			  "eventType": "ORDER_COMPLETED",
+			  "storeCode": "WH-001",
+			  "orderNo": "BM-9001",
+			  "orderedAt": "%s",
+			  "amounts": {
+			    "foodAmount": 28000,
+			    "deliveryTip": 3000,
+			    "baeminCoupon": 0,
+			    "brandCoupon": 0,
+			    "storeCoupon": 0,
+			    "sharedPromoCoupon": 0,
+			    "vatExemptAmount": 0
+			  }
+			}
+			""".formatted(now.toString()).trim();
 		byte[] bodyBytes = payload.getBytes(StandardCharsets.UTF_8);
 		long validTs = now.getEpochSecond();
 		String validSig = WebhookHmacSigner.sign(secret, validTs, bodyBytes);
@@ -300,9 +322,7 @@ class M2SecurityAndRulesIntegrationTest {
 				.header(WebhookHmacSigner.HEADER_TENANT_CODE, tenantCode)
 				.header(WebhookHmacSigner.HEADER_TIMESTAMP, String.valueOf(validTs))
 				.header(WebhookHmacSigner.HEADER_SIGNATURE, validSig)
-				.content("""
-					{"eventId":"evt-9001","orderId":"BM-9001","grossAmountKrw":999999}
-					""".trim()))
+				.content(payload.replace("28000", "999999")))
 			.andExpect(status().isUnauthorized());
 
 		// 3. Expired timestamp (6 minutes old) even with valid signature -> 401
@@ -316,7 +336,7 @@ class M2SecurityAndRulesIntegrationTest {
 				.content(payload))
 			.andExpect(status().isUnauthorized());
 
-		// 4. Valid HMAC + fresh timestamp -> 202 Accepted & body preserved intact
+		// 4. Valid HMAC + fresh timestamp -> 202 Accepted & persisted into ledger/outbox
 		mockMvc.perform(post("/webhooks/baemin_sim/events")
 				.contentType(MediaType.APPLICATION_JSON)
 				.header(WebhookHmacSigner.HEADER_TENANT_CODE, tenantCode)
@@ -324,7 +344,7 @@ class M2SecurityAndRulesIntegrationTest {
 				.header(WebhookHmacSigner.HEADER_SIGNATURE, validSig)
 				.content(payload))
 			.andExpect(status().isAccepted())
-			.andExpect(jsonPath("$.status").value("ACCEPTED"))
+			.andExpect(jsonPath("$.status").value("PROCESSED"))
 			.andExpect(jsonPath("$.tenantId").value(tenantId.toString()))
 			.andExpect(jsonPath("$.platformCode").value("BAEMIN_SIM"))
 			.andExpect(jsonPath("$.externalEventId").value("evt-9001"));
