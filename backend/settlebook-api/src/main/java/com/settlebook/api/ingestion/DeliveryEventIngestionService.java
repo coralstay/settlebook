@@ -252,6 +252,7 @@ public class DeliveryEventIngestionService {
 		var orderRecord = dsl.selectFrom(NORMALIZED_ORDERS)
 			.where(NORMALIZED_ORDERS.PLATFORM_CODE.eq(cmd.platformCode()))
 			.and(NORMALIZED_ORDERS.EXTERNAL_ORDER_ID.eq(cmd.externalOrderId()))
+			.forUpdate()
 			.fetchOptional()
 			.orElseThrow(() -> new IllegalStateException(
 				"Original order not found for cancellation: " + cmd.platformCode() + "/" + cmd.externalOrderId()
@@ -312,12 +313,39 @@ public class DeliveryEventIngestionService {
 			tenantId, reversalDate, reversalEntryId, "VCH:" + revIdemKey, now
 		);
 
+		SettlementRuleSpec.AccountCodeMapping origAcc = ruleRepository
+			.findByTenantIdAndVersion(tenantId, origEntry.getRuleVersion())
+			.map(r -> objectMapper.readValue(r.getRuleSpec(), SettlementRuleSpec.class).accounts())
+			.orElseGet(SettlementRuleSpec.AccountCodeMapping::koreanStandardDefault);
+
+		long origPlatformFee = origLines.stream()
+			.filter(l -> "DEBIT".equals(l.entrySide()) && origAcc.platformCommissionExpense().equals(l.accountCode()))
+			.mapToLong(SettlementCalculationResult.LedgerLineDraft::amountKrw)
+			.sum();
+		long origRoyaltyFee = origLines.stream()
+			.filter(l -> "DEBIT".equals(l.entrySide()) && origAcc.royaltyExpense().equals(l.accountCode()))
+			.mapToLong(SettlementCalculationResult.LedgerLineDraft::amountKrw)
+			.sum();
+		long origVatPayable = origLines.stream()
+			.filter(l -> "CREDIT".equals(l.entrySide()) && origAcc.vatPayable().equals(l.accountCode()))
+			.mapToLong(SettlementCalculationResult.LedgerLineDraft::amountKrw)
+			.sum();
+		long origPlatformReceivable = origLines.stream()
+			.filter(l -> "DEBIT".equals(l.entrySide()) && origAcc.platformReceivable().equals(l.accountCode()))
+			.mapToLong(SettlementCalculationResult.LedgerLineDraft::amountKrw)
+			.sum()
+			- origLines.stream()
+			.filter(l -> "CREDIT".equals(l.entrySide()) && "2590".equals(l.accountCode()))
+			.mapToLong(SettlementCalculationResult.LedgerLineDraft::amountKrw)
+			.sum();
+		long origNetStoreSettlement = origPlatformReceivable - orderRecord.getDeliveryFeeKrw() - origRoyaltyFee;
+
 		upsertDailySettlement(
 			tenantId, storeId, reversalDate, cmd.platformCode(),
 			0, 1,
-			-orderRecord.getGrossAmountKrw(), 0L, 0L,
+			-orderRecord.getGrossAmountKrw(), -origPlatformFee, -origRoyaltyFee,
 			-orderRecord.getDeliveryFeeKrw(), -orderRecord.getHqCouponKrw(), -orderRecord.getStoreCouponKrw(),
-			0L, -orderRecord.getNetPaymentKrw(), now
+			-origVatPayable, -origNetStoreSettlement, now
 		);
 
 		return new IngestionOutcome(

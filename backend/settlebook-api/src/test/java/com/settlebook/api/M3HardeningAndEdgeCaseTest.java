@@ -146,7 +146,10 @@ class M3HardeningAndEdgeCaseTest {
 			ingestionService.ingest(tenantId, "BAEMIN_SIM", "v1=ok", baeminPayload("evt-c-" + i, "ORDER_COMPLETED", storeCode, "ORD-C-" + i, now));
 		}
 
-		// Launch 8 concurrent virtual threads competing on the same tenant's PENDING outbox rows
+		int beforeErpCalls = ERP_ACCEPTED_COUNT.get();
+
+		// Launch 8 concurrent virtual threads competing on the same tenant's PENDING outbox rows.
+		// Atomic FOR UPDATE SKIP LOCKED + visibility lease must guarantee EXACTLY eventCount relays (0 duplicates).
 		try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
 			List<Callable<Integer>> tasks = new ArrayList<>();
 			for (int w = 0; w < 8; w++) {
@@ -157,8 +160,9 @@ class M3HardeningAndEdgeCaseTest {
 			for (Future<Integer> f : futures) {
 				totalPublished += f.get();
 			}
-			assertThat(totalPublished).isGreaterThanOrEqualTo(eventCount);
+			assertThat(totalPublished).isEqualTo(eventCount);
 		}
+		assertThat(ERP_ACCEPTED_COUNT.get() - beforeErpCalls).isEqualTo(eventCount);
 
 		// All 10 outbox rows must reach PUBLISHED with 0 remaining PENDING
 		Integer remainingPending = tenantTx.executeAsTenant(tenantId, () ->

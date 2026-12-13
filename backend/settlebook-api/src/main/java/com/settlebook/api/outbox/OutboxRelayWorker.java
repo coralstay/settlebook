@@ -28,6 +28,7 @@ public class OutboxRelayWorker {
 	private static final Logger log = LoggerFactory.getLogger(OutboxRelayWorker.class);
 	private static final int BATCH_SIZE = 50;
 	private static final int MAX_RETRIES = 5;
+	private static final long CLAIM_LEASE_SECONDS = 30L;
 
 	private final DSLContext dsl;
 	private final TenantTransactionExecutor tenantTx;
@@ -63,9 +64,11 @@ public class OutboxRelayWorker {
 	public int relayPendingForTenant(UUID tenantId) {
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 
-		// Phase 1: Claim PENDING outbox events inside a short RLS transaction with FOR UPDATE SKIP LOCKED
-		List<VoucherCreatedEvent> claimed = tenantTx.executeAsTenant(tenantId, () ->
-			dsl.selectFrom(OUTBOX_EVENTS)
+		// Phase 1: Atomically claim PENDING rows with FOR UPDATE SKIP LOCKED and set a 30s visibility lease
+		// so concurrent pods/threads never double-claim the same rows during Phase 2 network publish.
+		OffsetDateTime leaseUntil = now.plusSeconds(CLAIM_LEASE_SECONDS);
+		List<VoucherCreatedEvent> claimed = tenantTx.executeAsTenant(tenantId, () -> {
+			List<VoucherCreatedEvent> rows = dsl.selectFrom(OUTBOX_EVENTS)
 				.where(OUTBOX_EVENTS.STATUS.eq("PENDING"))
 				.and(OUTBOX_EVENTS.NEXT_ATTEMPT_AT.le(now))
 				.orderBy(OUTBOX_EVENTS.CREATED_AT.asc())
@@ -82,8 +85,17 @@ public class OutboxRelayWorker {
 						LocalDate.parse(node.get("businessDate").asText()),
 						rec.getTopicName()
 					);
-				})
-		);
+				});
+
+			if (!rows.isEmpty()) {
+				List<UUID> claimedIds = rows.stream().map(VoucherCreatedEvent::outboxEventId).toList();
+				dsl.update(OUTBOX_EVENTS)
+					.set(OUTBOX_EVENTS.NEXT_ATTEMPT_AT, leaseUntil)
+					.where(OUTBOX_EVENTS.ID.in(claimedIds))
+					.execute();
+			}
+			return rows;
+		});
 
 		int publishedCount = 0;
 		// Phase 2: Publish OUTSIDE database transaction so network I/O never holds HikariCP connections

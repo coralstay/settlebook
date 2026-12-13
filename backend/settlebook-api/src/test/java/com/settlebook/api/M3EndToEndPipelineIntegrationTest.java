@@ -1,6 +1,7 @@
 package com.settlebook.api;
 
 import static com.settlebook.api.jooq.Tables.ACCOUNTING_VOUCHERS;
+import static com.settlebook.api.jooq.Tables.DAILY_STORE_SETTLEMENTS;
 import static com.settlebook.api.jooq.Tables.LEDGER_ENTRIES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -237,6 +238,23 @@ class M3EndToEndPipelineIntegrationTest {
 		long erpNet = computeNetErpTotal(fx.tenantId());
 		assertThat(ledgerNet).isEqualTo(erpNet);
 		assertThat(ledgerNet).isGreaterThan(0L);
+
+		// Verify DAILY_STORE_SETTLEMENTS for BAEMIN_SIM (1 completed + 1 cancelled same day) nets to exact 0 KRW across every financial column
+		var baeminDaily = tenantTx.executeAsTenant(fx.tenantId(), () ->
+			dsl.selectFrom(DAILY_STORE_SETTLEMENTS)
+				.where(DAILY_STORE_SETTLEMENTS.PLATFORM_CODE.eq("BAEMIN_SIM"))
+				.fetchSingle()
+		);
+		assertThat(baeminDaily.getOrderCount()).isEqualTo(1);
+		assertThat(baeminDaily.getCancelledCount()).isEqualTo(1);
+		assertThat(baeminDaily.getGrossSalesKrw()).isEqualTo(0L);
+		assertThat(baeminDaily.getPlatformFeeKrw()).isEqualTo(0L);
+		assertThat(baeminDaily.getRoyaltyFeeKrw()).isEqualTo(0L);
+		assertThat(baeminDaily.getDeliveryFeeKrw()).isEqualTo(0L);
+		assertThat(baeminDaily.getCouponHqKrw()).isEqualTo(0L);
+		assertThat(baeminDaily.getCouponStoreKrw()).isEqualTo(0L);
+		assertThat(baeminDaily.getVatAmountKrw()).isEqualTo(0L);
+		assertThat(baeminDaily.getNetSettlementKrw()).isEqualTo(0L);
 	}
 
 	@Test
