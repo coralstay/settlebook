@@ -14,6 +14,8 @@
 
 package com.settlebook.api.kernel;
 
+import java.util.Locale;
+
 /**
  * Immutable double-entry ledger entry classification with net-total sign semantics.
  */
@@ -44,6 +46,6 @@ public enum EntryType {
 		if (code == null || code.isBlank()) {
 			throw new IllegalArgumentException("EntryType code must not be blank");
 		}
-		return EntryType.valueOf(code.trim().toUpperCase());
+		return EntryType.valueOf(code.trim().toUpperCase(Locale.ROOT));
 	}
 }

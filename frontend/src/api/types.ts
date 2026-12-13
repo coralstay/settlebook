@@ -1,0 +1,199 @@
+// ---
+// title: frontend/src/api/types.ts
+// description: 'Settlebook 백엔드 REST API와 외부 시뮬레이터 응답 계약을 정의하는 TypeScript DTO 타입 모음'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-14'
+// updated_date: '2026-12-14'
+// ---
+// [왜] HTTP 전송·인증 재시도 로직(client.ts)과 순수 계약 타입 정의를 분리해 파일 가독성과 유지보수성을 높인다.
+// [동작] 인증 세션, 가맹점, 정산 규칙, 복식부기 원장, 3자 대사, 전표, 회로 차단기, 시뮬레이터 응답 인터페이스를 내보낸다.
+// [확인] npm run build(Next.js 프로덕션 빌드 및 TypeScript 엄격 타입 검사)로 검증한다.
+// [한계] 백엔드 OpenAPI 스키마에서 자동 생성된 타입이 아니므로 API 변경 시 수동 동기화가 필요하다.
+
+export interface AuthSession {
+  accessToken: string;
+  tokenType: string;
+  expiresAt: string;
+  userId: string;
+  tenantId: string | null;
+  email: string;
+  role: "SUPER_ADMIN" | "TENANT_ADMIN" | "FINANCE_VIEWER";
+}
+
+export interface StoreView {
+  id: string;
+  storeCode: string;
+  name: string;
+  businessNumber: string;
+  status: string;
+}
+
+export interface AccountCodeMapping {
+  platformReceivable: string;
+  taxableSales: string;
+  exemptSales: string;
+  vatPayable: string;
+  deliveryFeePayable: string;
+  platformCommissionExpense: string;
+  royaltyExpense: string;
+  royaltyPayable: string;
+  hqCouponExpense: string;
+  storeCouponExpense: string;
+}
+
+export interface SettlementRuleSpec {
+  businessDayCutoffHour: number;
+  platformCommissionBps: Record<string, number>;
+  includeDeliveryFeeInCommissionBase: boolean;
+  couponPolicy: {
+    hqShareBps: number;
+    storeShareBps: number;
+    platformShareBps: number;
+    vatTreatment: "REDUCE_SUPPLY" | "PROMOTION_EXPENSE";
+  };
+  royaltyPolicy: {
+    type: "FLAT_RATE" | "TIERED_PROGRESSIVE" | "FIXED_PER_ORDER";
+    flatRateBps: number;
+    fixedFeePerOrderKrw: number;
+    excludeDeliveryFee: boolean;
+    tiers: Array<{ upToMonthlySalesKrw: number; rateBps: number }>;
+    topTierRateBps: number;
+  };
+  roundingMode: "HALF_UP" | "FLOOR_KRW" | "CEIL_KRW";
+  voucherGrouping: "PER_ORDER" | "DAILY_STORE_BATCH";
+  accounts: AccountCodeMapping;
+}
+
+export interface RuleSnapshot {
+  id: string;
+  tenantId: string;
+  version: number;
+  effectiveFrom: string;
+  ruleSpec: SettlementRuleSpec;
+}
+
+export interface LedgerLineView {
+  lineNo: number;
+  entrySide: "DEBIT" | "CREDIT";
+  accountCode: string;
+  accountName: string;
+  amountKrw: number;
+  memo: string | null;
+}
+
+export interface SettlementCalculationResult {
+  businessDate: string;
+  ruleVersion: number;
+  grossAmountKrw: number;
+  deliveryFeeKrw: number;
+  platformCouponKrw: number;
+  hqCouponKrw: number;
+  storeCouponKrw: number;
+  taxableSupplyKrw: number;
+  vatPayableKrw: number;
+  exemptSalesKrw: number;
+  platformFeeKrw: number;
+  royaltyFeeKrw: number;
+  platformReceivableKrw: number;
+  netStoreSettlementKrw: number;
+  ledgerDraft: {
+    businessDate: string;
+    entryType: string;
+    totalDebitKrw: number;
+    totalCreditKrw: number;
+    description: string;
+    lines: LedgerLineView[];
+  };
+}
+
+export interface DailySettlementView {
+  id: string;
+  storeId: string;
+  storeCode: string;
+  storeName: string;
+  businessDate: string;
+  platformCode: string;
+  orderCount: number;
+  cancelledCount: number;
+  grossSalesKrw: number;
+  platformFeeKrw: number;
+  royaltyFeeKrw: number;
+  deliveryFeeKrw: number;
+  couponHqKrw: number;
+  couponStoreKrw: number;
+  vatAmountKrw: number;
+  netSettlementKrw: number;
+}
+
+export interface LedgerEntryView {
+  id: string;
+  storeId: string;
+  businessDate: string;
+  ruleVersion: number;
+  entryType: string;
+  reversedEntryId: string | null;
+  totalDebitKrw: number;
+  totalCreditKrw: number;
+  description: string;
+  postedAt: string;
+  lines: LedgerLineView[];
+}
+
+export interface KeysetLedgerPage {
+  items: LedgerEntryView[];
+  hasNext: boolean;
+  nextCursorDate: string | null;
+  nextCursorId: string | null;
+}
+
+export interface ReconciliationRunView {
+  id: string;
+  businessDate: string;
+  status: "MATCHED" | "MISMATCHED";
+  platformTotalKrw: number;
+  ledgerTotalKrw: number;
+  erpVoucherTotalKrw: number;
+  discrepancyKrw: number;
+  details: Record<string, number>;
+  executedAt: string;
+}
+
+export interface VoucherView {
+  id: string;
+  businessDate: string;
+  ledgerEntryId: string;
+  idempotencyKey: string;
+  erpProvider: string;
+  status: "PENDING" | "SENT" | "FAILED" | "DEAD_LETTER";
+  externalVoucherNo: string | null;
+  attemptCount: number;
+  lastError: string | null;
+  sentAt: string | null;
+  entryType: string;
+  totalAmountKrw: number;
+}
+
+export interface CircuitBreakerStatus {
+  name: string;
+  state: "CLOSED" | "OPEN" | "HALF_OPEN" | string;
+  failureRate: number;
+  failedCalls: number;
+  successfulCalls: number;
+  notPermittedCalls: number;
+}
+
+export interface ChaosSnapshot {
+  erpFailureMode: "NONE" | "HTTP_503" | "HTTP_429" | "TIMEOUT";
+  remainingFailures: number;
+  latencyMs: number;
+}
+
+export interface DispatchResult {
+  platformCode: string;
+  endpoint: string;
+  dispatchedCount: number;
+  statusCodes: number[];
+  responses: string[];
+}

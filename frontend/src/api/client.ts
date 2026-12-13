@@ -15,191 +15,22 @@
 // [한계] 오프라인 요청 큐잉이나 네트워크 단절 시 지수 백오프 자동 재전송은 제공하지 않으며,
 //   동일 출처(/api, /sim) 프록시 또는 NEXT_PUBLIC_* 환경 변수 설정을 전제로 동작한다.
 
-export interface AuthSession {
-  accessToken: string;
-  tokenType: string;
-  expiresAt: string;
-  userId: string;
-  tenantId: string | null;
-  email: string;
-  role: "SUPER_ADMIN" | "TENANT_ADMIN" | "FINANCE_VIEWER";
-}
+import type {
+  AuthSession,
+  ChaosSnapshot,
+  CircuitBreakerStatus,
+  DailySettlementView,
+  DispatchResult,
+  KeysetLedgerPage,
+  ReconciliationRunView,
+  RuleSnapshot,
+  SettlementCalculationResult,
+  SettlementRuleSpec,
+  StoreView,
+  VoucherView,
+} from "./types";
 
-export interface StoreView {
-  id: string;
-  storeCode: string;
-  name: string;
-  businessNumber: string;
-  status: string;
-}
-
-export interface AccountCodeMapping {
-  platformReceivable: string;
-  taxableSales: string;
-  exemptSales: string;
-  vatPayable: string;
-  deliveryFeePayable: string;
-  platformCommissionExpense: string;
-  royaltyExpense: string;
-  royaltyPayable: string;
-  hqCouponExpense: string;
-  storeCouponExpense: string;
-}
-
-export interface SettlementRuleSpec {
-  businessDayCutoffHour: number;
-  platformCommissionBps: Record<string, number>;
-  includeDeliveryFeeInCommissionBase: boolean;
-  couponPolicy: {
-    hqShareBps: number;
-    storeShareBps: number;
-    platformShareBps: number;
-    vatTreatment: "REDUCE_SUPPLY" | "PROMOTION_EXPENSE";
-  };
-  royaltyPolicy: {
-    type: "FLAT_RATE" | "TIERED_PROGRESSIVE" | "FIXED_PER_ORDER";
-    flatRateBps: number;
-    fixedFeePerOrderKrw: number;
-    excludeDeliveryFee: boolean;
-    tiers: Array<{ upToMonthlySalesKrw: number; rateBps: number }>;
-    topTierRateBps: number;
-  };
-  roundingMode: "HALF_UP" | "FLOOR_KRW" | "CEIL_KRW";
-  voucherGrouping: "PER_ORDER" | "DAILY_STORE_BATCH";
-  accounts: AccountCodeMapping;
-}
-
-export interface RuleSnapshot {
-  id: string;
-  tenantId: string;
-  version: number;
-  effectiveFrom: string;
-  ruleSpec: SettlementRuleSpec;
-}
-
-export interface LedgerLineView {
-  lineNo: number;
-  entrySide: "DEBIT" | "CREDIT";
-  accountCode: string;
-  accountName: string;
-  amountKrw: number;
-  memo: string | null;
-}
-
-export interface SettlementCalculationResult {
-  businessDate: string;
-  ruleVersion: number;
-  grossAmountKrw: number;
-  deliveryFeeKrw: number;
-  platformCouponKrw: number;
-  hqCouponKrw: number;
-  storeCouponKrw: number;
-  taxableSupplyKrw: number;
-  vatPayableKrw: number;
-  exemptSalesKrw: number;
-  platformFeeKrw: number;
-  royaltyFeeKrw: number;
-  platformReceivableKrw: number;
-  netStoreSettlementKrw: number;
-  ledgerDraft: {
-    businessDate: string;
-    entryType: string;
-    totalDebitKrw: number;
-    totalCreditKrw: number;
-    description: string;
-    lines: LedgerLineView[];
-  };
-}
-
-export interface DailySettlementView {
-  id: string;
-  storeId: string;
-  storeCode: string;
-  storeName: string;
-  businessDate: string;
-  platformCode: string;
-  orderCount: number;
-  cancelledCount: number;
-  grossSalesKrw: number;
-  platformFeeKrw: number;
-  royaltyFeeKrw: number;
-  deliveryFeeKrw: number;
-  couponHqKrw: number;
-  couponStoreKrw: number;
-  vatAmountKrw: number;
-  netSettlementKrw: number;
-}
-
-export interface LedgerEntryView {
-  id: string;
-  storeId: string;
-  businessDate: string;
-  ruleVersion: number;
-  entryType: string;
-  reversedEntryId: string | null;
-  totalDebitKrw: number;
-  totalCreditKrw: number;
-  description: string;
-  postedAt: string;
-  lines: LedgerLineView[];
-}
-
-export interface KeysetLedgerPage {
-  items: LedgerEntryView[];
-  hasNext: boolean;
-  nextCursorDate: string | null;
-  nextCursorId: string | null;
-}
-
-export interface ReconciliationRunView {
-  id: string;
-  businessDate: string;
-  status: "MATCHED" | "MISMATCHED";
-  platformTotalKrw: number;
-  ledgerTotalKrw: number;
-  erpVoucherTotalKrw: number;
-  discrepancyKrw: number;
-  details: Record<string, number>;
-  executedAt: string;
-}
-
-export interface VoucherView {
-  id: string;
-  businessDate: string;
-  ledgerEntryId: string;
-  idempotencyKey: string;
-  erpProvider: string;
-  status: "PENDING" | "SENT" | "FAILED" | "DEAD_LETTER";
-  externalVoucherNo: string | null;
-  attemptCount: number;
-  lastError: string | null;
-  sentAt: string | null;
-  entryType: string;
-  totalAmountKrw: number;
-}
-
-export interface CircuitBreakerStatus {
-  name: string;
-  state: "CLOSED" | "OPEN" | "HALF_OPEN" | string;
-  failureRate: number;
-  failedCalls: number;
-  successfulCalls: number;
-  notPermittedCalls: number;
-}
-
-export interface ChaosSnapshot {
-  erpFailureMode: "NONE" | "HTTP_503" | "HTTP_429" | "TIMEOUT";
-  remainingFailures: number;
-  latencyMs: number;
-}
-
-export interface DispatchResult {
-  platformCode: string;
-  endpoint: string;
-  dispatchedCount: number;
-  statusCodes: number[];
-  responses: string[];
-}
+export type * from "./types";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 const SIM_BASE = process.env.NEXT_PUBLIC_SIM_BASE_URL ?? "";

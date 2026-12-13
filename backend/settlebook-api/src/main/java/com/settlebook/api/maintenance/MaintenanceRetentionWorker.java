@@ -46,12 +46,13 @@ public class MaintenanceRetentionWorker {
 	public MaintenanceRetentionWorker(
 		MaintenanceRetentionRepository retentionRepository,
 		TenantTransactionExecutor tenantTx,
-		PlatformTransactionManager transactionManager
+		PlatformTransactionManager transactionManager,
+		Clock clock
 	) {
 		this.retentionRepository = retentionRepository;
 		this.tenantTx = tenantTx;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
-		this.clock = Clock.systemUTC();
+		this.clock = clock;
 	}
 
 	@Scheduled(cron = "0 15 3 * * *", zone = "Asia/Seoul")

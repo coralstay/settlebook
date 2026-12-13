@@ -56,7 +56,8 @@ public class VoucherDispatchService {
 		AccountingErpClient erpClient,
 		CircuitBreaker accountingErpCircuitBreaker,
 		Semaphore accountingErpBulkhead,
-		ErpClientProperties properties
+		ErpClientProperties properties,
+		Clock clock
 	) {
 		this.voucherRepository = voucherRepository;
 		this.tenantTx = tenantTx;
@@ -64,7 +65,7 @@ public class VoucherDispatchService {
 		this.erpCircuitBreaker = accountingErpCircuitBreaker;
 		this.erpBulkhead = accountingErpBulkhead;
 		this.properties = properties;
-		this.clock = Clock.systemUTC();
+		this.clock = clock;
 	}
 
 	public DispatchOutcome dispatch(UUID tenantId, UUID voucherId) {

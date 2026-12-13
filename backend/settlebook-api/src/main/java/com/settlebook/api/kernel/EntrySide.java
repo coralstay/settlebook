@@ -14,6 +14,8 @@
 
 package com.settlebook.api.kernel;
 
+import java.util.Locale;
+
 /**
  * Double-entry bookkeeping side encapsulating debit/credit inversion and signed balance rules.
  */
@@ -49,6 +51,6 @@ public enum EntrySide {
 		if (code == null || code.isBlank()) {
 			throw new IllegalArgumentException("EntrySide code must not be blank");
 		}
-		return EntrySide.valueOf(code.trim().toUpperCase());
+		return EntrySide.valueOf(code.trim().toUpperCase(Locale.ROOT));
 	}
 }

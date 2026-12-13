@@ -14,6 +14,8 @@
 
 package com.settlebook.api.kernel;
 
+import java.util.Locale;
+
 /**
  * Lifecycle states of a canonical normalized delivery order.
  */
@@ -31,6 +33,6 @@ public enum OrderStatus {
 		if (code == null || code.isBlank()) {
 			throw new IllegalArgumentException("OrderStatus code must not be blank");
 		}
-		return OrderStatus.valueOf(code.trim().toUpperCase());
+		return OrderStatus.valueOf(code.trim().toUpperCase(Locale.ROOT));
 	}
 }

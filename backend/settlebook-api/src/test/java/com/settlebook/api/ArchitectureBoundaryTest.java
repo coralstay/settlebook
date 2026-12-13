@@ -10,7 +10,7 @@
 // [왜] 정산 코어·공유 커널·풍부한 도메인 모델의 순수성, 응용 서비스의 원시 jOOQ 우회 차단, 부동소수점 화폐 금지,
 //   컨트롤러 영속성 직접 접근 차단, 보호 API @PreAuthorize 누락과 모듈 순환 의존을 빌드 시점에 자동 강제한다.
 // [동작] 준비: @AnalyzeClasses로 com.settlebook.api 운영 바이트코드 전체 스캔 →
-//   실행: 15개 @ArchTest 규칙 평가(일반 규칙·공유 커널·풍부한 도메인 모델·영속 어댑터·보안·무순환 슬라이스) →
+//   실행: 16개 @ArchTest 규칙 평가(일반 규칙·공유 커널·풍부한 도메인 모델·영속 어댑터·JPA 지연 로딩·보안·무순환 슬라이스) →
 //   단언: 모든 아키텍처 불변식 위반 0건 확인.
 // [확인] 이 테스트 파일 자체 실행 통과(./gradlew check, 2026-12-14).
 // [한계] 정적 바이트코드 의존성만 검사하므로 런타임 @PreAuthorize SpEL 표현식 오타나 동적 리플렉션 우회,
@@ -30,10 +30,12 @@ import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.sli
 import com.settlebook.api.ingestion.DailySettlementDelta;
 import com.settlebook.api.ingestion.DeliveryEventIngestionService;
 import com.settlebook.api.ingestion.NormalizedOrder;
+import com.settlebook.api.maintenance.MaintenanceRetentionWorker;
 import com.settlebook.api.outbox.OutboxMessage;
 import com.settlebook.api.outbox.OutboxRelayWorker;
 import com.settlebook.api.reconciliation.ReconciliationService;
 import com.settlebook.api.reconciliation.ReconciliationSnapshot;
+import com.settlebook.api.reconciliation.SettlementReportService;
 import com.settlebook.api.security.AuthController;
 import com.settlebook.api.voucher.AccountingErpClient;
 import com.settlebook.api.voucher.AccountingVoucher;
@@ -192,6 +194,8 @@ class ArchitectureBoundaryTest {
 		.or().areAssignableTo(VoucherDispatchService.class)
 		.or().areAssignableTo(OutboxRelayWorker.class)
 		.or().areAssignableTo(ReconciliationService.class)
+		.or().areAssignableTo(SettlementReportService.class)
+		.or().areAssignableTo(MaintenanceRetentionWorker.class)
 		.should().dependOnClassesThat().areAssignableTo(DSLContext.class);
 
 	@ArchTest

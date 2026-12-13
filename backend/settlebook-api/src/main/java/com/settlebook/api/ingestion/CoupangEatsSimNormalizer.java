@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 배달의민족과 필드명·시각 형식이 다른 쿠팡이츠 시뮬레이터 전문을 동일 적재 파이프라인에 합류시켜야 한다.
 // [동작] COUPANG_EATS_SIM의 평면 스네이크케이스 필드와 밀리초 유닉스 시각, action 값을 검증해
@@ -17,6 +17,7 @@
 package com.settlebook.api.ingestion;
 
 import java.time.Instant;
+import java.util.Locale;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -44,7 +45,7 @@ public class CoupangEatsSimNormalizer implements DeliveryPlatformNormalizer {
 		}
 		Instant orderedAt = Instant.ofEpochMilli(epochMs);
 
-		NormalizedDeliveryCommand.EventType eventType = switch (action.toUpperCase()) {
+		NormalizedDeliveryCommand.EventType eventType = switch (action.toUpperCase(Locale.ROOT)) {
 			case "DELIVERED", "ORDER_COMPLETED" -> NormalizedDeliveryCommand.EventType.ORDER_COMPLETED;
 			case "CANCELLED", "ORDER_CANCELLED" -> NormalizedDeliveryCommand.EventType.ORDER_CANCELLED;
 			default -> throw new IllegalArgumentException("Unsupported COUPANG_EATS_SIM action: " + action);
@@ -69,9 +70,9 @@ public class CoupangEatsSimNormalizer implements DeliveryPlatformNormalizer {
 
 	private static String requireText(JsonNode node, String field) {
 		JsonNode child = node.path(field);
-		if (child.isMissingNode() || child.asText().isBlank()) {
+		if (child.isMissingNode() || child.asString().isBlank()) {
 			throw new IllegalArgumentException("COUPANG_EATS_SIM payload missing required field: " + field);
 		}
-		return child.asText();
+		return child.asString();
 	}
 }

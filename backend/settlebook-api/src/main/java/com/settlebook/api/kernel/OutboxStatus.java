@@ -14,6 +14,8 @@
 
 package com.settlebook.api.kernel;
 
+import java.util.Locale;
+
 /**
  * Lifecycle states of a transactional outbox message.
  */
@@ -26,6 +28,6 @@ public enum OutboxStatus {
 		if (code == null || code.isBlank()) {
 			throw new IllegalArgumentException("OutboxStatus code must not be blank");
 		}
-		return OutboxStatus.valueOf(code.trim().toUpperCase());
+		return OutboxStatus.valueOf(code.trim().toUpperCase(Locale.ROOT));
 	}
 }

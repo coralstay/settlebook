@@ -37,10 +37,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * Generates type-safe jOOQ classes from Flyway migrations executed against a real PostgreSQL 17 instance.
+ * Generates type-safe jOOQ classes from Flyway migrations executed against a real PostgreSQL 18 instance.
  *
  * If JOOQ_DB_URL is set, runs against that database; otherwise provisions an ephemeral
- * PostgreSQL 17 Testcontainers instance so monthly partitions, JSONB, and RLS policies
+ * PostgreSQL 18 Testcontainers instance so monthly partitions, JSONB, and RLS policies
  * are faithfully introspected without third-party Gradle plugin version coupling.
  */
 public final class JooqCodegenRunner {

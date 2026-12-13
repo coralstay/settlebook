@@ -33,6 +33,7 @@ import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.security.JwtTenantContextFilter;
 import com.settlebook.api.security.SecurityProperties;
 import com.settlebook.api.security.WebhookSignatureVerificationFilter;
+import java.time.Clock;
 import java.util.Arrays;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
@@ -68,9 +69,12 @@ public class SecurityConfig {
 		HttpSecurity http,
 		TenantRepository tenantRepository,
 		TenantWebhookSecretRepository secretRepository,
-		SecurityProperties securityProperties
+		SecurityProperties securityProperties,
+		Clock clock
 	) throws Exception {
-		var webhookFilter = new WebhookSignatureVerificationFilter(tenantRepository, secretRepository, securityProperties);
+		var webhookFilter = new WebhookSignatureVerificationFilter(
+			tenantRepository, secretRepository, securityProperties, clock
+		);
 		return http
 			.securityMatcher("/webhooks/**")
 			.csrf(csrf -> csrf.disable())

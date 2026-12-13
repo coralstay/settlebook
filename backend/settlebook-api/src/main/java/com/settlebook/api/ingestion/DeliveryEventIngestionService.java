@@ -59,7 +59,8 @@ public class DeliveryEventIngestionService {
 		DeliveryEventIngestionRepository ingestionRepository,
 		LedgerPostingRepository ledgerPostingRepository,
 		TenantTransactionExecutor tenantTx,
-		ObjectMapper objectMapper
+		ObjectMapper objectMapper,
+		Clock clock
 	) {
 		this.normalizerRegistry = normalizerRegistry;
 		this.ruleRepository = ruleRepository;
@@ -68,7 +69,7 @@ public class DeliveryEventIngestionService {
 		this.ledgerPostingRepository = ledgerPostingRepository;
 		this.tenantTx = tenantTx;
 		this.objectMapper = objectMapper;
-		this.clock = Clock.systemUTC();
+		this.clock = clock;
 	}
 
 	public IngestionOutcome ingest(

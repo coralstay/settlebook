@@ -51,14 +51,15 @@ public class TenantRuleService {
 		TenantTransactionExecutor tenantTx,
 		SettlementCalculationEngine calculationEngine,
 		JdbcTemplate jdbcTemplate,
-		ObjectMapper objectMapper
+		ObjectMapper objectMapper,
+		Clock clock
 	) {
 		this.ruleRepository = ruleRepository;
 		this.tenantTx = tenantTx;
 		this.calculationEngine = calculationEngine;
 		this.jdbcTemplate = jdbcTemplate;
 		this.objectMapper = objectMapper;
-		this.clock = Clock.systemUTC();
+		this.clock = clock;
 	}
 
 	public RuleSnapshot createNewVersion(

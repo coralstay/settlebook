@@ -14,6 +14,8 @@
 
 package com.settlebook.api.kernel;
 
+import java.util.Locale;
+
 /**
  * Lifecycle states of an external Accounting ERP voucher.
  */
@@ -35,6 +37,6 @@ public enum VoucherStatus {
 		if (code == null || code.isBlank()) {
 			throw new IllegalArgumentException("VoucherStatus code must not be blank");
 		}
-		return VoucherStatus.valueOf(code.trim().toUpperCase());
+		return VoucherStatus.valueOf(code.trim().toUpperCase(Locale.ROOT));
 	}
 }

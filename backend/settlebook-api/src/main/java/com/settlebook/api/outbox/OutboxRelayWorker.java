@@ -44,12 +44,13 @@ public class OutboxRelayWorker {
 	public OutboxRelayWorker(
 		OutboxMessageRepository outboxRepository,
 		TenantTransactionExecutor tenantTx,
-		VoucherEventPublisher publisher
+		VoucherEventPublisher publisher,
+		Clock clock
 	) {
 		this.outboxRepository = outboxRepository;
 		this.tenantTx = tenantTx;
 		this.publisher = publisher;
-		this.clock = Clock.systemUTC();
+		this.clock = clock;
 	}
 
 	@Scheduled(fixedDelayString = "${settlebook.outbox.poll-delay-ms:2000}")

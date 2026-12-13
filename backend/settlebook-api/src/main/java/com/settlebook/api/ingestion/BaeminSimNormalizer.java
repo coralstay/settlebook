@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 플랫폼별 상이한 웹훅 JSON 구조가 정산·원장 핵심 파이프라인에 새지 않도록 어댑터 경계에서 격리해야 한다.
 // [동작] BAEMIN_SIM의 중첩 amounts 객체와 ISO-8601 orderedAt, 이벤트 유형을 검증·파싱해 정수 원 단위
@@ -17,6 +17,7 @@
 package com.settlebook.api.ingestion;
 
 import java.time.Instant;
+import java.util.Locale;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -44,7 +45,7 @@ public class BaeminSimNormalizer implements DeliveryPlatformNormalizer {
 			throw new IllegalArgumentException("BAEMIN_SIM payload missing 'amounts' object");
 		}
 
-		NormalizedDeliveryCommand.EventType eventType = switch (eventTypeRaw.toUpperCase()) {
+		NormalizedDeliveryCommand.EventType eventType = switch (eventTypeRaw.toUpperCase(Locale.ROOT)) {
 			case "ORDER_COMPLETED" -> NormalizedDeliveryCommand.EventType.ORDER_COMPLETED;
 			case "ORDER_CANCELLED" -> NormalizedDeliveryCommand.EventType.ORDER_CANCELLED;
 			default -> throw new IllegalArgumentException("Unsupported BAEMIN_SIM eventType: " + eventTypeRaw);
@@ -69,9 +70,9 @@ public class BaeminSimNormalizer implements DeliveryPlatformNormalizer {
 
 	private static String requireText(JsonNode node, String field) {
 		JsonNode child = node.path(field);
-		if (child.isMissingNode() || child.asText().isBlank()) {
+		if (child.isMissingNode() || child.asString().isBlank()) {
 			throw new IllegalArgumentException("BAEMIN_SIM payload missing required field: " + field);
 		}
-		return child.asText();
+		return child.asString();
 	}
 }

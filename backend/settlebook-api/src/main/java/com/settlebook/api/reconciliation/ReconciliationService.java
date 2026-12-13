@@ -41,12 +41,13 @@ public class ReconciliationService {
 	public ReconciliationService(
 		ReconciliationRepository repository,
 		TenantTransactionExecutor tenantTx,
-		MeterRegistry meterRegistry
+		MeterRegistry meterRegistry,
+		Clock clock
 	) {
 		this.repository = repository;
 		this.tenantTx = tenantTx;
 		this.meterRegistry = meterRegistry;
-		this.clock = Clock.systemUTC();
+		this.clock = clock;
 	}
 
 	public ReconciliationRunView runReconciliation(UUID tenantId, LocalDate businessDate) {

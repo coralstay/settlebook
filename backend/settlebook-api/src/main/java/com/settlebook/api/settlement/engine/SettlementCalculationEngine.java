@@ -30,6 +30,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.stereotype.Component;
 
 /**
@@ -147,7 +148,7 @@ public class SettlementCalculationEngine {
 		SettlementRuleSpec rule,
 		RoundingStrategy rounding
 	) {
-		String normalizedPlatform = input.platformCode().toUpperCase();
+		String normalizedPlatform = input.platformCode().toUpperCase(Locale.ROOT);
 		Integer commissionBps = rule.platformCommissionBps().get(normalizedPlatform);
 		if (commissionBps == null) {
 			throw new IllegalArgumentException("No commission rate configured for platform: " + normalizedPlatform);

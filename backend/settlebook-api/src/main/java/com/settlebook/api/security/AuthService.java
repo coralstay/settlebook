@@ -57,7 +57,8 @@ public class AuthService {
 		PasswordEncoder passwordEncoder,
 		JwtTokenService jwtTokenService,
 		SecurityProperties securityProperties,
-		PlatformTransactionManager transactionManager
+		PlatformTransactionManager transactionManager,
+		Clock clock
 	) {
 		this.userRepository = userRepository;
 		this.refreshTokenRepository = refreshTokenRepository;
@@ -66,7 +67,7 @@ public class AuthService {
 		this.jwtTokenService = jwtTokenService;
 		this.securityProperties = securityProperties;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
-		this.clock = Clock.systemUTC();
+		this.clock = clock;
 	}
 
 	public AuthTokens login(String email, String rawPassword) {
