@@ -1,0 +1,509 @@
+{
+  "schema_version": 1,
+  "project": "togi-backend",
+  "description": "확정 기술 스택 공식 문서 및 오픈소스 참조 저장소 단일 정본 매니페스트",
+  "official_docs": [
+    {
+      "category": "spring-boot-4.2",
+      "slug": "web-servlet",
+      "title": "Spring Boot 4.2 — Developing Web Applications (Servlet)",
+      "url": "https://docs.spring.io/spring-boot/reference/web/servlet.html"
+    },
+    {
+      "category": "spring-boot-4.2",
+      "slug": "spring-application",
+      "title": "Spring Boot 4.2 — SpringApplication & Virtual Threads",
+      "url": "https://docs.spring.io/spring-boot/reference/features/spring-application.html"
+    },
+    {
+      "category": "spring-boot-4.2",
+      "slug": "data-sql",
+      "title": "Spring Boot 4.2 — Working with SQL Databases (JPA, jOOQ, Flyway)",
+      "url": "https://docs.spring.io/spring-boot/reference/data/sql.html"
+    },
+    {
+      "category": "spring-boot-4.2",
+      "slug": "rest-client",
+      "title": "Spring Boot 4.2 — Calling REST Services (RestClient & HTTP Interface)",
+      "url": "https://docs.spring.io/spring-boot/reference/io/rest-client.html"
+    },
+    {
+      "category": "spring-boot-4.2",
+      "slug": "security",
+      "title": "Spring Boot 4.2 — Spring Security",
+      "url": "https://docs.spring.io/spring-boot/reference/web/spring-security.html"
+    },
+    {
+      "category": "spring-boot-4.2",
+      "slug": "actuator-metrics",
+      "title": "Spring Boot 4.2 — Actuator Metrics & Prometheus",
+      "url": "https://docs.spring.io/spring-boot/reference/actuator/metrics.html"
+    },
+    {
+      "category": "spring-boot-4.2",
+      "slug": "actuator-tracing",
+      "title": "Spring Boot 4.2 — Tracing & OpenTelemetry",
+      "url": "https://docs.spring.io/spring-boot/reference/actuator/tracing.html"
+    },
+    {
+      "category": "spring-boot-4.2",
+      "slug": "testcontainers",
+      "title": "Spring Boot 4.2 — Testcontainers Integration",
+      "url": "https://docs.spring.io/spring-boot/reference/testing/testcontainers.html"
+    },
+    {
+      "category": "spring-framework-7",
+      "slug": "rest-clients",
+      "title": "Spring Framework 7 — RestClient & Declarative @HttpExchange",
+      "url": "https://docs.spring.io/spring-framework/reference/integration/rest-clients.html"
+    },
+    {
+      "category": "spring-framework-7",
+      "slug": "resilience",
+      "title": "Spring Framework 7 — Built-in Resilience Features",
+      "url": "https://docs.spring.io/spring-framework/reference/core/resilience.html"
+    },
+    {
+      "category": "spring-framework-7",
+      "slug": "transactions",
+      "title": "Spring Framework 7 — Transaction Management",
+      "url": "https://docs.spring.io/spring-framework/reference/data-access/transaction.html"
+    },
+    {
+      "category": "spring-security-7",
+      "slug": "oauth2-resource-server-jwt",
+      "title": "Spring Security 7 — OAuth 2.0 Resource Server JWT",
+      "url": "https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html"
+    },
+    {
+      "category": "spring-security-7",
+      "slug": "servlet-architecture",
+      "title": "Spring Security 7 — Servlet Security Architecture (Multiple FilterChains)",
+      "url": "https://docs.spring.io/spring-security/reference/servlet/architecture.html"
+    },
+    {
+      "category": "java-gradle",
+      "slug": "java-25-virtual-threads",
+      "title": "Java 25 — Virtual Threads Guide",
+      "url": "https://docs.oracle.com/en/java/javase/25/core/virtual-threads.html"
+    },
+    {
+      "category": "java-gradle",
+      "slug": "gradle-multi-project",
+      "title": "Gradle — Structuring Multi-Project Builds",
+      "url": "https://docs.gradle.org/current/userguide/multi_project_builds.html"
+    },
+    {
+      "category": "java-gradle",
+      "slug": "gradle-kotlin-dsl",
+      "title": "Gradle — Kotlin DSL Primer",
+      "url": "https://docs.gradle.org/current/userguide/kotlin_dsl.html"
+    },
+    {
+      "category": "postgresql",
+      "slug": "partitioning",
+      "title": "PostgreSQL — Table Partitioning (RANGE)",
+      "url": "https://www.postgresql.org/docs/current/ddl-partitioning.html"
+    },
+    {
+      "category": "postgresql",
+      "slug": "row-level-security",
+      "title": "PostgreSQL — Row Security Policies (RLS)",
+      "url": "https://www.postgresql.org/docs/current/ddl-rowsecurity.html"
+    },
+    {
+      "category": "postgresql",
+      "slug": "using-explain",
+      "title": "PostgreSQL — Using EXPLAIN (ANALYZE, BUFFERS)",
+      "url": "https://www.postgresql.org/docs/current/using-explain.html"
+    },
+    {
+      "category": "postgresql",
+      "slug": "explicit-locking",
+      "title": "PostgreSQL — Explicit Locking (FOR UPDATE SKIP LOCKED)",
+      "url": "https://www.postgresql.org/docs/current/explicit-locking.html"
+    },
+    {
+      "category": "postgresql",
+      "slug": "datatype-json",
+      "title": "PostgreSQL — JSON / JSONB Data Types",
+      "url": "https://www.postgresql.org/docs/current/datatype-json.html"
+    },
+    {
+      "category": "postgresql",
+      "slug": "indexes-multicolumn",
+      "title": "PostgreSQL — Multicolumn Indexes",
+      "url": "https://www.postgresql.org/docs/current/indexes-multicolumn.html"
+    },
+    {
+      "category": "jooq-flyway",
+      "slug": "jooq-in-7-steps",
+      "title": "jOOQ — Getting Started & DSLContext Guide",
+      "url": "https://www.jooq.org/doc/latest/manual/getting-started/tutorials/jooq-in-7-steps/"
+    },
+    {
+      "category": "jooq-flyway",
+      "slug": "jooq-code-generation",
+      "title": "jOOQ — Code Generation",
+      "url": "https://www.jooq.org/doc/latest/manual/code-generation/"
+    },
+    {
+      "category": "jooq-flyway",
+      "slug": "flyway-migrations",
+      "title": "Flyway — Versioned & Repeatable Migrations",
+      "url": "https://documentation.red-gate.com/flyway/flyway-concepts/migrations"
+    },
+    {
+      "category": "jooq-flyway",
+      "slug": "flyway-postgresql",
+      "title": "Flyway — PostgreSQL Database Support",
+      "url": "https://documentation.red-gate.com/flyway/reference/database-driver-reference/postgresql-database"
+    },
+    {
+      "category": "resilience-pubsub",
+      "slug": "spring-cloud-circuitbreaker-resilience4j",
+      "title": "Spring Cloud Circuit Breaker — Resilience4j Reference",
+      "url": "https://docs.spring.io/spring-cloud-circuitbreaker/reference/spring-cloud-circuitbreaker-resilience4j.html"
+    },
+    {
+      "category": "resilience-pubsub",
+      "slug": "resilience4j-circuitbreaker",
+      "title": "Resilience4j — CircuitBreaker Guide",
+      "url": "https://resilience4j.readme.io/docs/circuitbreaker"
+    },
+    {
+      "category": "resilience-pubsub",
+      "slug": "resilience4j-ratelimiter",
+      "title": "Resilience4j — RateLimiter Guide",
+      "url": "https://resilience4j.readme.io/docs/ratelimiter"
+    },
+    {
+      "category": "resilience-pubsub",
+      "slug": "spring-cloud-gcp-pubsub",
+      "title": "Spring Framework on Google Cloud — Cloud Pub/Sub Reference",
+      "url": "https://googlecloudplatform.github.io/spring-cloud-gcp/reference/html/index.html#cloud-pub-sub"
+    },
+    {
+      "category": "testcontainers",
+      "slug": "postgresql-module",
+      "title": "Testcontainers Java — PostgreSQL Module",
+      "url": "https://java.testcontainers.org/modules/databases/postgres/"
+    },
+    {
+      "category": "testcontainers",
+      "slug": "gcloud-module",
+      "title": "Testcontainers Java — Google Cloud Pub/Sub Emulator Module",
+      "url": "https://java.testcontainers.org/modules/gcloud/"
+    },
+    {
+      "category": "observability-k6",
+      "slug": "opentelemetry-java",
+      "title": "OpenTelemetry — Java Documentation",
+      "url": "https://opentelemetry.io/docs/languages/java/"
+    },
+    {
+      "category": "observability-k6",
+      "slug": "micrometer-overview",
+      "title": "Micrometer — Observability & Metrics Overview",
+      "url": "https://docs.micrometer.io/micrometer/reference/overview.html"
+    },
+    {
+      "category": "observability-k6",
+      "slug": "prometheus-instrumentation",
+      "title": "Prometheus — Instrumentation Best Practices",
+      "url": "https://prometheus.io/docs/practices/instrumentation/"
+    },
+    {
+      "category": "observability-k6",
+      "slug": "k6-thresholds",
+      "title": "Grafana k6 — Thresholds & Pass/Fail Criteria",
+      "url": "https://grafana.com/docs/k6/latest/using-k6/thresholds/"
+    },
+    {
+      "category": "gcp-kubernetes-gitops",
+      "slug": "gke-autopilot-overview",
+      "title": "Google Cloud — GKE Autopilot Overview",
+      "url": "https://cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview"
+    },
+    {
+      "category": "gcp-kubernetes-gitops",
+      "slug": "cloud-sql-from-gke",
+      "title": "Google Cloud — Connect to Cloud SQL for PostgreSQL from GKE",
+      "url": "https://cloud.google.com/sql/docs/postgres/connect-kubernetes-engine"
+    },
+    {
+      "category": "gcp-kubernetes-gitops",
+      "slug": "pubsub-dead-letter-topics",
+      "title": "Google Cloud Pub/Sub — Dead-Letter Topics",
+      "url": "https://cloud.google.com/pubsub/docs/dead-letter-topics"
+    },
+    {
+      "category": "gcp-kubernetes-gitops",
+      "slug": "workload-identity-federation",
+      "title": "Google Cloud IAM — Workload Identity Federation for GitHub Actions",
+      "url": "https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines"
+    },
+    {
+      "category": "gcp-kubernetes-gitops",
+      "slug": "argocd-helm",
+      "title": "Argo CD — Deploying Helm Charts",
+      "url": "https://argo-cd.readthedocs.io/en/stable/user-guide/helm/"
+    },
+    {
+      "category": "gcp-kubernetes-gitops",
+      "slug": "argocd-auto-sync",
+      "title": "Argo CD — Automated Sync Policy",
+      "url": "https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/"
+    },
+    {
+      "category": "gcp-kubernetes-gitops",
+      "slug": "helm-best-practices",
+      "title": "Helm — Chart Best Practices",
+      "url": "https://helm.sh/docs/chart_best_practices/"
+    },
+    {
+      "category": "gcp-kubernetes-gitops",
+      "slug": "terraform-language",
+      "title": "Terraform — Configuration Language Documentation",
+      "url": "https://developer.hashicorp.com/terraform/language"
+    },
+    {
+      "category": "gcp-kubernetes-gitops",
+      "slug": "github-actions-oidc-gcp",
+      "title": "GitHub Actions — OpenID Connect in Google Cloud Platform",
+      "url": "https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-google-cloud-platform"
+    },
+    {
+      "category": "frontend",
+      "slug": "vite-guide",
+      "title": "Vite — Getting Started Guide",
+      "url": "https://vite.dev/guide/"
+    },
+    {
+      "category": "frontend",
+      "slug": "react-learn",
+      "title": "React — Quick Start & Core Concepts",
+      "url": "https://react.dev/learn"
+    },
+    {
+      "category": "frontend",
+      "slug": "typescript-handbook",
+      "title": "TypeScript — The TypeScript Handbook",
+      "url": "https://www.typescriptlang.org/docs/handbook/intro.html"
+    }
+  ],
+  "oss_clones": [
+    {
+      "name": "spring-boot",
+      "repo": "https://github.com/spring-projects/spring-boot.git",
+      "ref": "v4.2.0",
+      "role": "Spring Boot 4.2.0 공식 소스 및 Antora 공식 문서"
+    },
+    {
+      "name": "spring-framework",
+      "repo": "https://github.com/spring-projects/spring-framework.git",
+      "ref": "main",
+      "role": "Spring Framework 7 (@HttpExchange, 내장 회복 탄력성, 트랜잭션) 공식 소스 및 문서"
+    },
+    {
+      "name": "spring-security",
+      "repo": "https://github.com/spring-projects/spring-security.git",
+      "ref": "main",
+      "role": "Spring Security 7 (OAuth 2.0 리소스 서버, 보안 필터 체인) 공식 소스 및 문서"
+    },
+    {
+      "name": "spring-cloud-gcp",
+      "repo": "https://github.com/GoogleCloudPlatform/spring-cloud-gcp.git",
+      "ref": "v9.0.0",
+      "role": "Spring Framework on Google Cloud 9.0.0 (Pub/Sub, Cloud SQL) 공식 소스 및 문서"
+    },
+    {
+      "name": "spring-cloud-circuitbreaker",
+      "repo": "https://github.com/spring-cloud/spring-cloud-circuitbreaker.git",
+      "ref": "main",
+      "role": "Spring Cloud Circuit Breaker (Resilience4j 통합) 공식 소스 및 문서"
+    },
+    {
+      "name": "resilience4j",
+      "repo": "https://github.com/resilience4j/resilience4j.git",
+      "ref": "master",
+      "role": "Resilience4j (회로 차단기·속도 제한·재시도) 공식 소스"
+    },
+    {
+      "name": "jooq",
+      "repo": "https://github.com/jOOQ/jOOQ.git",
+      "ref": "main",
+      "role": "jOOQ 오픈소스 판 (PostgreSQL 타입 안전 질의 및 코드 생성)"
+    },
+    {
+      "name": "flyway",
+      "repo": "https://github.com/flyway/flyway.git",
+      "ref": "main",
+      "role": "Flyway 데이터베이스 마이그레이션 공식 소스"
+    },
+    {
+      "name": "testcontainers-java",
+      "repo": "https://github.com/testcontainers/testcontainers-java.git",
+      "ref": "main",
+      "role": "Testcontainers Java (PostgreSQL·GCloud Pub/Sub·Grafana LGTM 모듈) 공식 소스 및 문서"
+    },
+    {
+      "name": "micrometer",
+      "repo": "https://github.com/micrometer-metrics/micrometer.git",
+      "ref": "main",
+      "role": "Micrometer 지표·관측성 계측 공식 소스"
+    },
+    {
+      "name": "opentelemetry-java",
+      "repo": "https://github.com/open-telemetry/opentelemetry-java.git",
+      "ref": "main",
+      "role": "OpenTelemetry Java 분산 추적·지표 SDK 공식 소스"
+    },
+    {
+      "name": "argo-cd",
+      "repo": "https://github.com/argoproj/argo-cd.git",
+      "ref": "master",
+      "role": "Argo CD (깃 기반 선언적 쿠버네티스 배포) 공식 소스 및 docs/"
+    },
+    {
+      "name": "helm",
+      "repo": "https://github.com/helm/helm.git",
+      "ref": "main",
+      "role": "Helm 쿠버네티스 패키지 매니저 공식 소스"
+    },
+    {
+      "name": "vite",
+      "repo": "https://github.com/vitejs/vite.git",
+      "ref": "main",
+      "role": "Vite 프론트엔드 빌드 도구 공식 소스 및 docs/"
+    }
+  ],
+  "local_links": [
+    {
+      "name": "Pro-Spring-7",
+      "source": "/Users/flynn_macpro/githubs/freeride/.book-sources/Pro-Spring-7/current",
+      "version": "Pro Spring 7",
+      "role": "Spring Framework 7 도서 공식 예제 코드"
+    },
+    {
+      "name": "postgres",
+      "source": "/Users/flynn_macpro/githubs/freeride/.opensource/postgres/current",
+      "version": "REL_17_2",
+      "role": "PostgreSQL 17.2 소스코드 및 SGML 공식 문서"
+    },
+    {
+      "name": "prometheus",
+      "source": "/Users/flynn_macpro/githubs/freeride/.opensource/prometheus/current",
+      "version": "v3.1.0",
+      "role": "Prometheus 3.1.0 소스코드 및 공식 문서"
+    },
+    {
+      "name": "opentelemetry-specification",
+      "source": "/Users/flynn_macpro/githubs/freeride/.opensource/opentelemetry-specification/current",
+      "version": "v1.40.0",
+      "role": "OpenTelemetry 표준 명세서"
+    },
+    {
+      "name": "kubernetes-website",
+      "source": "/Users/flynn_macpro/githubs/freeride/.opensource/kubernetes-website/current",
+      "version": "release-1.32",
+      "role": "Kubernetes 공식 문서 저장소"
+    },
+    {
+      "name": "docker-docs",
+      "source": "/Users/flynn_macpro/githubs/freeride/.opensource/docker-docs/current",
+      "version": "main",
+      "role": "Docker 공식 문서 저장소"
+    },
+    {
+      "name": "react",
+      "source": "/Users/flynn_macpro/githubs/freeride/.opensource/react/current",
+      "version": "v19.0.0",
+      "role": "React 19.0.0 소스코드"
+    },
+    {
+      "name": "react.dev",
+      "source": "/Users/flynn_macpro/githubs/freeride/.opensource/react.dev/current",
+      "version": "main",
+      "role": "React 공식 문서 저장소"
+    },
+    {
+      "name": "TypeScript",
+      "source": "/Users/flynn_macpro/githubs/freeride/.opensource/TypeScript/current",
+      "version": "v5.7.2",
+      "role": "TypeScript 5.7.2 컴파일러 소스코드"
+    },
+    {
+      "name": "TypeScript-Website",
+      "source": "/Users/flynn_macpro/githubs/freeride/.opensource/TypeScript-Website/current",
+      "version": "v2",
+      "role": "TypeScript 공식 핸드북 문서 저장소"
+    },
+    {
+      "name": "k6",
+      "source": "/Users/flynn_macpro/githubs/opensource/in-use/k6/current",
+      "version": "v2.2.0",
+      "role": "Grafana k6 부하 테스트 도구"
+    },
+    {
+      "name": "trivy",
+      "source": "/Users/flynn_macpro/githubs/opensource/in-use/trivy/current",
+      "version": "v0.74.0",
+      "role": "Trivy 컨테이너·의존성 보안 취약점 스캐너"
+    },
+    {
+      "name": "terraform",
+      "source": "/Users/flynn_macpro/githubs/opensource/in-use/terraform/current",
+      "version": "v1.16.0",
+      "role": "Terraform 코드형 인프라 도구"
+    },
+    {
+      "name": "tflint",
+      "source": "/Users/flynn_macpro/githubs/opensource/in-use/tflint/current",
+      "version": "v0.64.0",
+      "role": "Terraform 정적 검사 도구"
+    },
+    {
+      "name": "terraform-docs",
+      "source": "/Users/flynn_macpro/githubs/opensource/in-use/terraform-docs/current",
+      "version": "v0.24.0",
+      "role": "Terraform 모듈 문서 생성 도구"
+    },
+    {
+      "name": "checkov",
+      "source": "/Users/flynn_macpro/githubs/opensource/in-use/checkov/current",
+      "version": "3.3.10",
+      "role": "코드형 인프라 보안 정책 검사기"
+    },
+    {
+      "name": "kubeconform",
+      "source": "/Users/flynn_macpro/githubs/opensource/in-use/kubeconform/current",
+      "version": "v0.8.0",
+      "role": "쿠버네티스 매니페스트 스키마 검증기"
+    },
+    {
+      "name": "actionlint",
+      "source": "/Users/flynn_macpro/githubs/opensource/in-use/actionlint/current",
+      "version": "v1.7.12",
+      "role": "GitHub Actions 워크플로 정적 검사기"
+    },
+    {
+      "name": "gitleaks",
+      "source": "/Users/flynn_macpro/githubs/opensource/in-use/gitleaks/current",
+      "version": "v8.30.1",
+      "role": "비밀 키 유출 사전 탐지기"
+    },
+    {
+      "name": "sqlfluff",
+      "source": "/Users/flynn_macpro/githubs/opensource/in-use/sqlfluff/current",
+      "version": "4.3.0",
+      "role": "PostgreSQL 구조화 질의 언어 린터"
+    },
+    {
+      "name": "docker-compose",
+      "source": "/Users/flynn_macpro/githubs/opensource/in-use/docker-compose/current",
+      "version": "v5.6.1",
+      "role": "Docker Compose 로컬 통합 스택 도구"
+    }
+  ]
+}

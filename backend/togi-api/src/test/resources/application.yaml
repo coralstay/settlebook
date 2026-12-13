@@ -1,0 +1,12 @@
+spring:
+  flyway:
+    user:
+    password:
+  cloud:
+    gcp:
+      pubsub:
+        enabled: false
+
+management:
+  tracing:
+    enabled: false

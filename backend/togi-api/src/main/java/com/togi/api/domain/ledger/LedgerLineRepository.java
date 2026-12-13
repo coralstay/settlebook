@@ -1,0 +1,6 @@
+package com.togi.api.domain.ledger;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface LedgerLineRepository extends JpaRepository<LedgerLineEntity, LedgerLineId> {
+}

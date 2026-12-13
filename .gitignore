@@ -1,0 +1,40 @@
+# Gradle & Java
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+*.class
+*.log
+
+# Frontend (Vite + React)
+node_modules/
+dist/
+.vite/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*-credentials.json
+
+# Local References (OSS clones & symlinks recreated via references/sync_references.py)
+references/oss/cloned/
+references/oss/linked/
+references/sync_report.json
+__pycache__/
+*.pyc
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
