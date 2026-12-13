@@ -12,7 +12,7 @@ replicaCount: 1
 
 image:
   repository: asia-northeast3-docker.pkg.dev/settlebook-coralstay/settlebook/settlebook-web
-  tag: "v2.0.3"
+  tag: "v2.0.4"
   pullPolicy: IfNotPresent
 
 ingress:

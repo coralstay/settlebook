@@ -12,5 +12,11 @@ replicaCount: 1
 
 image:
   repository: asia-northeast3-docker.pkg.dev/settlebook-coralstay/settlebook/external-simulator
-  tag: "v1.0.4"
+  tag: "v1.0.5"
   pullPolicy: IfNotPresent
+
+env:
+  SIMULATOR_TARGET_API_BASE_URL: "http://settlebook-api:8080"
+  OTEL_TRACING_PROBABILITY: "0.2"
+  MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED: "false"
+  MANAGEMENT_TRACING_EXPORT_ENABLED: "false"

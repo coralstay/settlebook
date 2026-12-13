@@ -73,20 +73,21 @@ updated_date: '2026-12-14'
 ## 4. 실측 검증 결과 (`Verify`)
 
 1. **컨테이너 이미지 취약점 재스캔 (`Trivy v0.74.0`, `--severity HIGH,CRITICAL --ignore-unfixed --exit-code 1`)**:
-   - `settlebook-api:v1.0.6` (`alpine 3.24.4` + `app/app.jar`): 조치 전 `HIGH 9건` → **조치 후 `0건` (PASS)**
-   - `external-simulator:v1.0.4` (`alpine 3.24.4` + `app/app.jar`): 조치 전 `HIGH 9건` → **조치 후 `0건` (PASS)**
-   - `settlebook-web:v2.0.3` (`alpine 3.25.0` + `Next.js 16` standalone): 조치 전 런타임 번들 `npm` `node-tar` HIGH 다수 → **조치 후 `0건` (PASS)**
+   - `settlebook-api:v1.0.7` (`alpine 3.24.4` + `app/app.jar`): 조치 전 `HIGH 9건` → **조치 후 `0건` (PASS)**
+   - `external-simulator:v1.0.5` (`alpine 3.24.4` + `app/app.jar`): 조치 전 `HIGH 9건` → **조치 후 `0건` (PASS)**
+   - `settlebook-web:v2.0.4` (`alpine 3.25.0` + `Next.js 16` standalone): 조치 전 런타임 번들 `npm` `node-tar` HIGH 다수 → **조치 후 `0건` (PASS)**
 2. **코드·의존성·코드형 인프라 보안 스캔**:
    - `trivy config --severity HIGH,CRITICAL --exit-code 1`: **25개 대상 `0건` (PASS)**
    - `gitleaks detect --source . --no-banner`, `trivy fs --scanners vuln,secret`, `npm --prefix frontend audit --omit=dev`: **취약점 `0건`, 유출 비밀키 `0건` (PASS)**
 3. **9계층 자동화 테스트 피라미드 (`./backend/gradlew -p backend check pitest`)**:
-   - `QuickTheories` 속성 기반 테스트(2,500건) + `ArchUnit` 16개 경계 규칙(`JPA` `FetchType.LAZY` 강제 포함) + `WebMvc` 슬라이스 + `OpenAPI 3` 계약 스냅샷 + `PostgreSQL 18`·`Pub/Sub` 통합·동시성 11종 + `PIT` 변이 사멸률 `93%` + `JaCoCo` 줄 `86.41%` 및 신규 OWASP 회귀 테스트(`SSRF 400`, `duplicateCount 400`, `Chaos` 상한 클램핑, `256 KiB` 초과 웹훅 `413`, `Jackson` 내부 클래스명 미노출, 보안 응답 헤더) **전량 통과**
-4. **실운영 `Google Cloud Platform` 공인 `HTTPS` (`https://settlebook.8-232-76-212.sslip.io`) 검증**:
+   - `QuickTheories` 속성 기반 테스트(2,500건) + `ArchUnit` 16개 경계 규칙(`JPA` `FetchType.LAZY` 및 리포지토리 격리 강제 포함) + `WebMvc` 슬라이스 + `OpenAPI 3` 계약 스냅샷 + `PostgreSQL 18`·`Pub/Sub` 통합·동시성 11종 + 실무 장애 복원력 회귀 테스트 8종 + `PIT` 변이 사멸률 `93%` + `JaCoCo` 줄 `86.41%` 및 OWASP 회귀 테스트(`SSRF 400`, `duplicateCount 400`, `Chaos` 상한 클램핑, `256 KiB` 초과 웹훅 `413`, `Jackson` 내부 클래스명 미노출, 보안 응답 헤더) **전량 통과**
+4. **실운영 `Google Cloud Platform` 공인 `HTTPS` (`https://settlebook.8-232-76-212.sslip.io`) 재배포 및 추가 검수 (`v1.0.7` / `v1.0.5` / `v2.0.4`)**:
    - `TLSv1.3` 관리형 인증서(`settlebook-managed-cert`, 발급자 `Google Trust Services WR3`, 만료 `2027-01-27`), `HTTP→HTTPS 301` 영구 리다이렉트, `HSTS`(`max-age=31536000; includeSubDomains`), `Secure; HttpOnly; SameSite=Strict` 리프레시 쿠키, `HTTP/2` 및 `HTTP/3(Alt-Svc: h3=":443")` 활성화 실측 확인
    - `Cloud Armor` OWASP CRS 차단 실측: SQLi `403`, XSS `403`, LFI `403` 확인 + `json_parsing = "STANDARD"` 적용 후 정상 JSON 로그인 `200 OK` 확인
-   - `SSRF`(`169.254.169.254`, `https://example.com`) `400` 차단, `duplicateCount=99` `400` 차단 확인
-   - `Next.js` 7경로 및 `API` 보안 응답 헤더(`CSP`, `HSTS`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`) 실응답 확인
-   - `k6` 실운영 `HTTPS` 스모크 부하 검증(5 VU, 15초, `v1.0.5`+`v1.0.3`): `335` 요청(`670/670` 체크 `100.00%` 통과, 실패율 `0.00%`, 중앙값 `17.50 ms`, `p(95) 27.51 ms`)
+   - `SSRF`(`169.254.169.254`, `https://example.com`) `400` 차단, `duplicateCount=99` `400` 차단, 극단 웹훅 타임스탬프(`±999999999999999999`·비숫자) `401 RFC 9457` 차단 확인
+   - 주문 완료(`ORIGINAL`)→취소 역분개(`REVERSAL`, 파티션 프루닝 조회)→실제 Google Cloud Pub/Sub 전표 발송(`16/16 SENT`)→3자 대사 `MATCHED`(`discrepancyKrw: 0`), 키셋 페이지네이션(`RFC 8288 Link`), 로그아웃(`204` + `Max-Age=0`) 후 구 리프레시 쿠키 재사용 `401` 거부 확인
+   - `Next.js` 7경로 및 `API` 보안 응답 헤더(`CSP`, `HSTS`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`) 실응답 및 전 파드 오류 로그 `0건` 확인
+   - `k6` 실운영 `HTTPS` 스모크 부하 검증(5 VU, 15초, `v1.0.7`+`v1.0.5`+`v2.0.4`): `311` 요청(`622/622` 체크 `100.00%` 통과, 실패율 `0.00%`, 평균 `38.41 ms`, 중앙값 `46.49 ms`, `p(95) 58.58 ms`)
 
 ---
 
