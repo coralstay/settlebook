@@ -1,3 +1,19 @@
+// ---
+// title: settlebook-api/reconciliation/ReconciliationService
+// description: '배달 주문·복식부기 원장·회계 시스템 전송 전표의 3자 합계를 대조해 차액을 기록하는 대사 서비스'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 배달 주문 금액, 복식부기 원장 합계, 회계 전사적 자원 관리 시스템 전송 전표 간 누락이나 차액을 1원 단위로 감지해야 한다.
+// [동작] 행 수준 보안 트랜잭션에서 영업일 기준 취소 제외 주문 순결제액, 원장 순합계(ORIGINAL+ADJUSTMENT-REVERSAL),
+//   SENT 전표 순합계와 미전송·실패·사서함 전표 건수를 집계해 reconciliation_runs에 저장하고 Micrometer 카운터를 증가시킨다.
+// [확인] M4ReconciliationAndQueryOptimizationTest(전송 전 MISMATCHED 감지 및 릴레이 후 MATCHED 전환)와
+//   ArchitectureBoundaryTest로 검증했다.
+// [한계] 차액 자동 보정 분개는 생성하지 않으며, MATCHED 판정은 원장 대 회계 전송 전표 차액 0원 및 미완료 전표 0건 기준이다.
+
 package com.settlebook.api.reconciliation;
 
 import static com.settlebook.api.jooq.Tables.ACCOUNTING_VOUCHERS;
@@ -68,7 +84,7 @@ public class ReconciliationService {
 			long ledgerOriginal = sumLedgerEntries(businessDate, "ORIGINAL");
 			long ledgerReversal = sumLedgerEntries(businessDate, "REVERSAL");
 			long ledgerAdjustment = sumLedgerEntries(businessDate, "ADJUSTMENT");
-			long ledgerNetTotal = ledgerOriginal + ledgerAdjustment - ledgerReversal;
+			long ledgerNetTotal = ledgerOriginal + ledgerAdjustment - ledgerReversal; // ---- 1
 
 			long erpSentOriginal = sumErpVouchersByStatusAndType(businessDate, "SENT", "ORIGINAL");
 			long erpSentAdjustment = sumErpVouchersByStatusAndType(businessDate, "SENT", "ADJUSTMENT");
@@ -80,7 +96,7 @@ public class ReconciliationService {
 			int deadLetterVouchers = countVouchersByStatus(businessDate, "DEAD_LETTER");
 
 			long discrepancy = ledgerNetTotal - erpVoucherNetTotal;
-			boolean matched = discrepancy == 0L && pendingVouchers == 0 && failedVouchers == 0 && deadLetterVouchers == 0;
+			boolean matched = discrepancy == 0L && pendingVouchers == 0 && failedVouchers == 0 && deadLetterVouchers == 0; // ---- 2
 			String status = matched ? "MATCHED" : "MISMATCHED";
 
 			Map<String, Object> details = new LinkedHashMap<>();
@@ -168,7 +184,7 @@ public class ReconciliationService {
 			.from(ACCOUNTING_VOUCHERS)
 			.join(LEDGER_ENTRIES)
 			.on(ACCOUNTING_VOUCHERS.LEDGER_ENTRY_ID.eq(LEDGER_ENTRIES.ID)
-				.and(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(LEDGER_ENTRIES.BUSINESS_DATE)))
+				.and(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(LEDGER_ENTRIES.BUSINESS_DATE))) // ---- 3
 			.where(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(businessDate))
 			.and(ACCOUNTING_VOUCHERS.STATUS.eq(status))
 			.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(entryType))
@@ -198,3 +214,17 @@ public class ReconciliationService {
 	) {
 	}
 }
+
+// ======== 노트 ========
+// 1 불변 원장 순합계 산식
+//   설명: 원장은 덮어쓰기 없이 추가 전용으로 쌓이므로 당일 순합계는 원본(ORIGINAL)과 조정(ADJUSTMENT) 합에서 역분개(REVERSAL)를 차감해 계산한다.
+//   관련: docs/adr/0001-architecture-and-tech-stack.md, DeliveryEventIngestionService.java
+//   개념: 불변 복식부기 원장(Immutable Double-Entry Ledger), 역분개 차감
+// 2 무차액·무미완료 일치 불변식
+//   설명: 금액 차액이 0원이어도 대기(PENDING)·실패(FAILED)·사서함(DEAD_LETTER) 전표가 남아 있으면 상쇄 착시가 가능하므로 전표 건수 0건까지 함께 요구한다.
+//   관련: M4ReconciliationAndQueryOptimizationTest.java, VoucherDispatchService.java
+//   개념: 3자 대사 일치 조건(Three-Way Reconciliation Invariant)
+// 3 파티션 키 복합 조인 조건
+//   설명: ledger_entries가 business_date 기준 월별 범위 파티션 테이블이므로 조인에 business_date를 포함해 불필요한 월 파티션 스캔을 제거한다.
+//   관련: docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md
+//   개념: 파티션 프루닝(Partition Pruning), 복합 파티션 키 조인

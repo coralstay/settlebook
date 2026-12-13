@@ -1,3 +1,21 @@
+// ---
+// title: settlebook-api/test/ArchitectureBoundaryTest
+// description: '계층 경계·순수 정산 코어 격리·부동소수점 금지·PreAuthorize 필수·순환 의존성을 강제하는 ArchUnit 테스트'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 필드 주입·표준 스트림·레거시 Date/Calendar 사용을 막고, 정산 계산 코어의 입출력·프레임워크 격리,
+//   금액 도메인 부동소수점 금지, 컨트롤러의 영속성 우회 차단, 보호 API의 @PreAuthorize 누락과 모듈 순환 의존을 자동 차단한다.
+// [동작] 준비: @AnalyzeClasses로 테스트·JAR를 제외한 com.settlebook.api 운영 바이트코드 전체 스캔 →
+//   실행: 12개 @ArchTest 규칙 평가(일반 코딩 규칙·패키지 의존성·어노테이션·최상위 슬라이스 무순환) →
+//   단언: 모든 아키텍처 불변식 위반 0건 확인.
+// [확인] 이 테스트 파일 자체 실행 통과(./gradlew check, 2026-12-13).
+// [한계] 정적 바이트코드 의존성만 검사하므로 런타임 @PreAuthorize SpEL 표현식 오타나 동적 리플렉션 우회,
+//   그리고 테스트 코드 자체(DoNotIncludeTests)의 규칙 위반은 검출하지 않는다.
+
 package com.settlebook.api;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;

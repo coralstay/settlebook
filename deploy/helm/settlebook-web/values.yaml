@@ -1,3 +1,13 @@
+# ---
+# title: deploy/helm/settlebook-web/values.yaml
+# description: 'settlebook-web 운영 콘솔 Helm 차트 기본 배포 및 인그레스 값'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-13'
+# ---
+
 replicaCount: 2
 
 image:

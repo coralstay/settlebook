@@ -1,3 +1,28 @@
+// ---
+// title: settlebook-api/codegen/JooqCodegenRunner
+// description: 'Flyway 마이그레이션과 PostgreSQL 17 기반 jOOQ 타입 안전 코드 생성 실행기'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 서드파티 Gradle 플러그인 버전 결합 없이 PostgreSQL 17 고유 기능(월별 범위 파티션, JSONB,
+//   행 수준 보안 정책)이 반영된 스키마에서 jOOQ 타입 안전 클래스를 생성하기 위해 별도 실행기를 둔다.
+// [동작] 인자 2개(migrationDir, outputDir)를 받아 환경 변수 JOOQ_DB_URL이 지정되면 해당 데이터베이스에,
+//   없으면 Testcontainers 기반 임시 postgres:17-alpine 컨테이너에 연결한다. Flyway.migrate()로 SQL
+//   마이그레이션을 적용한 뒤 org.jooq.codegen.GenerationTool로 public 스키마를 역공학해
+//   com.settlebook.api.jooq 패키지에 불변 레코드·불변 데이터 객체·java.time 타입을 생성하며,
+//   flyway_schema_history와 월별 자식 파티션(.*_[0-9]{4}_[0-9]{2})은 제외한다.
+// [확인] ./gradlew :settlebook-api:generateJooq 작업이 compileJava 선행 단계로 실행되어
+//   com.settlebook.api.jooq 생성물이 컴파일되며, 생성된 테이블 클래스를 사용하는
+//   M1FoundationIntegrationTest·M3EndToEndPipelineIntegrationTest·M3HardeningAndEdgeCaseTest·
+//   M3PubSubEmulatorIntegrationTest·M4ReconciliationAndQueryOptimizationTest에서 간접 검증됨.
+// [한계] JOOQ_DB_URL 미지정 시 로컬 Docker 데몬이 필요하며, 기본 접속 계정이 개발용 값
+//   (settlebook_admin / settlebook_admin_dev)으로 설정되어 있어 외부 데이터베이스 대상 실행 시
+//   환경 변수 재정의가 필요하다. 또한 별도 jooqCodegen 소스 세트에 속해 ArchitectureBoundaryTest의
+//   main 패키지 스캔 대상에는 포함되지 않는다.
+
 package com.settlebook.api.codegen;
 
 import org.flywaydb.core.Flyway;

@@ -1,3 +1,21 @@
+// ---
+// title: settlebook-api/test/settlement/engine/SettlementCalculationEngineTest
+// description: '3개 프랜차이즈 테넌트 정산 프로파일과 역분개 0원 상계를 검증하는 순수 단위 테스트'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 데이터베이스·네트워크 입출력 없는 순수 함수형 정산 코어가 서로 다른 프랜차이즈 규칙
+//   (심야 영업일 마감·정률/누진 구간/건당 정액 로열티·매출에누리/판촉비 쿠폰·면세 혼합·역분개 상계)을 1원 오차 없이 계산하는지 검증한다.
+// [동작] 준비: RoundingStrategyRegistry·RoyaltyStrategyRegistry로 SettlementCalculationEngine 생성 및 3종 규칙·주문 입력 구성 →
+//   실행: calculate() 3건과 createReversalDraft() 1건 호출 →
+//   단언: 영업일·수수료·공급가액·부가세·면세매출·로열티·미수금·차대변 합계 일치 및 원분개+역분개 계정별 순잔액 0원 확인.
+// [확인] 이 테스트 파일 자체 실행 통과(./gradlew check, 2026-12-13).
+// [한계] 100% 쿠폰 음수 미수금, 다중 구간 경계, 마감 정각 초 경계 및 잘못된 입력 예외는
+//   SettlementCalculationEngineEdgeCaseTest로 분리해 검증하며, 부분 환불 계산은 엔진 범위 밖이라 덮지 않는다.
+
 package com.settlebook.api.settlement.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;

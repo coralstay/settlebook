@@ -1,3 +1,22 @@
+// ---
+// title: k6 서명된 배달 웹훅 수집 부하 스크립트
+// description: 'HMAC-SHA256 서명을 부착한 배달 주문 완료 웹훅을 최대 30 가상 사용자로 단계 증폭 전송해 수집 지연과 오류율을 계측한다.'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 외부 배달 플랫폼 웹훅 트래픽 급증 시 해시 기반 메시지 인증 코드(HMAC-SHA256) 검증,
+//   원본 이벤트 저장, 정산·복식부기 원장 기입 경로가 p95 200ms·p99 400ms 이내로 응답하는지 확인한다.
+// [동작] 15초(10 VU) -> 30초(30 VU) -> 15초(0 VU) 단계로 고유 eventId·orderNo JSON 페이로드를 생성하고,
+//   타임스탬프와 본문을 WEBHOOK_SECRET으로 서명(v1=...)해 POST /webhooks/baemin_sim/events로 전송하며
+//   HTTP 202 응답과 status === "PROCESSED"를 검증한다.
+// [확인] 로컬 전체 스택(PostgreSQL 17 + Pub/Sub Emulator + settlebook-api) 대상 실측 통과(2026-12-13):
+//   6,248건(104.07 req/s), 실패율 0.00%, 체크 12,496/12,496 통과, p(95)=151.84ms, p(99)=281.78ms.
+// [한계] 배달의민족 시뮬레이터(baemin_sim)의 정상 주문 완료(ORDER_COMPLETED) 단건 이벤트만 생성하므로
+//   부분 취소·중복 웹훅 멱등성·쿠팡이츠 형식 및 비동기 Pub/Sub·회계 전표 처리 지연은 측정하지 않는다.
+
 import crypto from "k6/crypto";
 import http from "k6/http";
 import { check, sleep } from "k6";

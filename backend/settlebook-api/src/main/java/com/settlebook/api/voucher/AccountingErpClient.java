@@ -1,3 +1,18 @@
+// ---
+// title: settlebook-api/voucher/AccountingErpClient
+// description: '외부 회계 전사적 자원 관리 시스템 전표 전송용 Spring 선언형 HTTP 서비스 클라이언트 인터페이스'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 외부 회계 전사적 자원 관리 시스템과의 HTTP 전표 연동 계약을 보일러플레이트 없이 선언적으로 격리해야 한다.
+// [동작] @HttpExchange("/erp/v1")와 @PostExchange("/vouchers")로 멱등 키가 포함된 복식부기 전표 요청·응답 레코드를 정의한다.
+// [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, M4ReconciliationAndQueryOptimizationTest,
+//   ArchitectureBoundaryTest(voucher 패키지 외부 직접 참조 차단)로 검증했다.
+// [한계] 시뮬레이터 및 공통 전표 생성 단건 API만 정의하며 회계사별 상용 인증 헤더·배치 전송 규격은 추후 어댑터 확장이 필요하다.
+
 package com.settlebook.api.voucher;
 
 import java.time.Instant;

@@ -1,3 +1,19 @@
+// ---
+// title: settlebook-api/settlement/api/TenantRuleController
+// description: '고객사별 버전 관리 정산 규칙의 조회·신규 버전 생성·정산 미리보기를 제공하는 REST 컨트롤러'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 프랜차이즈 고객사가 기존 정산 이력을 훼손하지 않고 신규 규칙 버전을 등록·검증할 수 있는 인가 API가 필요하다.
+// [동작] GET/POST /api/v1/rules와 /effective, /preview 요청을 @PreAuthorize로 제어하고,
+//   JWT의 tenant_id 클레임(또는 SUPER_ADMIN 요청 tenantId)과 행위자 이메일을 해석해 TenantRuleService에 위임한다.
+// [확인] M2SecurityAndRulesIntegrationTest(역할 기반 접근 제어·버전별 과거 시점 재현)와
+//   ArchitectureBoundaryTest로 검증했다.
+// [한계] 이미 등록된 규칙 버전의 수정·삭제 엔드포인트는 의도적으로 제공하지 않으며 항상 새 버전 추가로만 변경한다.
+
 package com.settlebook.api.settlement.api;
 
 import com.settlebook.api.settlement.engine.SettlementCalculationResult;

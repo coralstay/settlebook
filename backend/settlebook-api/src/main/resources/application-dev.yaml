@@ -1,0 +1,20 @@
+# ---
+# title: backend/settlebook-api/src/main/resources/application-dev.yaml
+# description: '로컬 개발(dev) 프로필용 Google Cloud Pub/Sub 에뮬레이터 및 구독자 활성화 설정'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-13'
+# ---
+
+spring:
+  cloud:
+    gcp:
+      pubsub:
+        emulator-host: ${PUBSUB_EMULATOR_HOST:localhost:8085}
+
+settlebook:
+  pubsub:
+    subscriber:
+      enabled: ${SETTLEBOOK_PUBSUB_SUBSCRIBER_ENABLED:true}

@@ -1,3 +1,13 @@
+# ---
+# title: backend/settlebook-api/src/test/resources/application.yaml
+# description: 'settlebook-api 통합 테스트용 스케줄링·Pub/Sub·추적 비활성화 설정'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-13'
+# ---
+
 spring:
   flyway:
     user:

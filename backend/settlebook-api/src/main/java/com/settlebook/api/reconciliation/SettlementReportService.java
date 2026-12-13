@@ -1,3 +1,19 @@
+// ---
+// title: settlebook-api/reconciliation/SettlementReportService
+// description: '파티션 프루닝과 키셋 페이지네이션, 단일 배치 분개 적재로 대용량 정산·원장을 조회하는 읽기 서비스'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 수십만 건 이상 누적된 월별 파티션 원장에서 깊은 OFFSET 페이지네이션과 N+1 분개 조회로 인한 성능 급락을 막아야 한다.
+// [동작] 행 수준 보안 트랜잭션 안에서 매장 목록, 일별 정산 집계(최대 500건), (business_date, id) 행 값 비교 기반
+//   limit+1 키셋 원장 페이지 조회와 business_date 범위 조건을 동반한 단일 IN 배치 분개 적재를 수행한다.
+// [확인] M4ReconciliationAndQueryOptimizationTest(중복·누락·N+1 부재 및 24만 행 EXPLAIN ANALYZE 벤치마크)와
+//   ArchitectureBoundaryTest로 검증했다.
+// [한계] 페이지 크기는 1~100건으로 고정 제한되며 전체 건수(COUNT) 합계나 임의 페이지 번호 점프는 제공하지 않는다.
+
 package com.settlebook.api.reconciliation;
 
 import static com.settlebook.api.jooq.Tables.DAILY_STORE_SETTLEMENTS;

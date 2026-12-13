@@ -1,3 +1,19 @@
+// ---
+// title: settlebook-api/settlement/engine/SettlementCalculationEngine
+// description: '입출력과 부동소수점 없이 정수 원 단위로 배달 정산·부가가치세·로열티·복식부기 분개를 산출하는 순수 엔진'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 다점포 프랜차이즈별 상이한 마감 시각·쿠폰·부가가치세·로열티 규칙을 1원 오차 없이 결정적으로 계산하고 역분개해야 한다.
+// [동작] Asia/Seoul 영업일 산출, 공동 쿠폰 분담, 플랫폼 중개수수료, 매출에누리/판촉비 부가가치세 분기,
+//   전략 레지스트리 기반 로열티를 정수 원으로 계산한 뒤 대차 균형 LedgerDraft와 역분개 초안을 생성한다.
+// [확인] SettlementCalculationEngineTest, SettlementCalculationEngineEdgeCaseTest, M2SecurityAndRulesIntegrationTest,
+//   M3EndToEndPipelineIntegrationTest, ArchitectureBoundaryTest(순수 코어 무입출력·무부동소수점 규칙)로 검증했다.
+// [한계] 부가가치세율은 한국 표준 10%(10/11) 고정이며 원화 외 다중 통화나 부분 취소 비율 안분은 지원하지 않는다.
+
 package com.settlebook.api.settlement.engine;
 
 import com.settlebook.api.settlement.rule.RoundingStrategy;
@@ -54,7 +70,7 @@ public class SettlementCalculationEngine {
 		long sharedHq = rounding.applyBps(input.sharedPromoCouponKrw(), rule.couponPolicy().hqShareBps());
 		long sharedStore = rounding.applyBps(input.sharedPromoCouponKrw(), rule.couponPolicy().storeShareBps());
 		long sharedPlatform = input.sharedPromoCouponKrw() - sharedHq - sharedStore;
-		if (sharedPlatform < 0) {
+		if (sharedPlatform < 0) { // ---- 1
 			// Guard against CEIL_KRW over-allocation by 1 KRW
 			sharedStore += sharedPlatform;
 			sharedPlatform = 0L;
@@ -91,7 +107,7 @@ public class SettlementCalculationEngine {
 		}
 
 		long taxableSupply = netTaxableGross > 0 ? rounding.divideToKrw(netTaxableGross * 10L, 11L) : 0L;
-		long vatPayable = netTaxableGross - taxableSupply;
+		long vatPayable = netTaxableGross - taxableSupply; // ---- 2
 
 		// 4. Franchise royalty via strategy registry
 		long royaltyBase = rule.royaltyPolicy().excludeDeliveryFee()
@@ -192,7 +208,7 @@ public class SettlementCalculationEngine {
 			.mapToLong(SettlementCalculationResult.LedgerLineDraft::amountKrw)
 			.sum();
 
-		var ledgerDraft = new SettlementCalculationResult.LedgerDraft(
+		var ledgerDraft = new SettlementCalculationResult.LedgerDraft( // ---- 3
 			businessDate,
 			"ORIGINAL",
 			totalDebit,
@@ -249,3 +265,17 @@ public class SettlementCalculationEngine {
 		);
 	}
 }
+
+// ======== 노트 ========
+// 1 공동 프로모션 쿠폰 1원 과배분 방지
+//   설명: CEIL_KRW 올림 정책으로 본사·가맹점 분담 합이 쿠폰 총액을 1원 초과할 때 플랫폼 잔여가 음수가 되지 않도록 가맹점 부담에서 보정해 총합을 보존한다.
+//   관련: SettlementCalculationEngineEdgeCaseTest.java, RoundingStrategyRegistry.java
+//   개념: 정수 원 단위 총합 보존(Zero-Won Drift Conservation)
+// 2 공급가액·부가가치세 잔차 산출 항등식
+//   설명: 과세 공급가액과 부가가치세를 각각 반올림하지 않고 과세 총액에서 공급가액을 차감해 부가가치세를 구함으로써 공급가액 + 부가가치세 == 과세 총액을 보장한다.
+//   관련: SettlementCalculationEngineTest.java, docs/adr/0001-architecture-and-tech-stack.md
+//   개념: 잔차 배분(Residual Allocation), 정수 회계 항등식
+// 3 복식부기 대차 균형 즉시 검증
+//   설명: 분개 초안 생성 시 LedgerDraft 생성자에서 차변 합계 == 대변 합계와 최소 2행 조건을 검증해 불균형 분개가 영속성 계층으로 내려가는 경로를 차단한다.
+//   관련: SettlementCalculationResult.java, M1FoundationIntegrationTest.java, docs/adr/0001-architecture-and-tech-stack.md
+//   개념: 함수형 코어 불변식(DEBIT == CREDIT Invariant)

@@ -1,14 +1,31 @@
+// ---
+// title: settlebook-api/outbox/PubSubVoucherSubscriber
+// description: 'Google Cloud Pub/Sub 전표 구독 메시지를 수신해 전표 전송 서비스로 위임하고 확인 응답을 처리'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] Pub/Sub 토픽에 발행된 전표 이벤트를 비동기 워커가 소비해 외부 회계 전사적 자원 관리 시스템으로 전송해야 한다.
+// [동작] settlebook.pubsub.subscriber.enabled=true일 때 구독 스트림을 시작해 메시지를 VoucherCreatedEvent로 역직렬화하고,
+//   VoucherDispatchService.dispatch 성공 시 ack, 예외 시 nack를 호출하며 종료 시 스트림을 비동기 중지한다.
+// [확인] ArchitectureBoundaryTest 경계 검증 및 로컬 전체 스택 실기동(Pub/Sub Emulator -> PubSubVoucherSubscriber
+//   -> external-simulator ERP 전표 2건 SENT 자동 전이, 3자 대사 차액 0원, 2026-12-13)으로 실시간 소비 경로를 확인했다.
+// [한계] 구독 설정이 꺼져 있으면 빈이 등록되지 않으며, nack 반복 메시지의 최종 격리는 Pub/Sub 구독의 별도 사서함 토픽 설정에 의존한다.
+
 package com.settlebook.api.outbox;
 
 import com.google.cloud.pubsub.v1.Subscriber;
 import com.google.cloud.spring.pubsub.core.PubSubTemplate;
 import com.settlebook.api.voucher.VoucherDispatchService;
-import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -39,7 +56,7 @@ public class PubSubVoucherSubscriber {
 		this.subscriptionName = subscriptionName;
 	}
 
-	@PostConstruct
+	@EventListener(ApplicationReadyEvent.class)
 	public void start() {
 		this.subscriber = pubSubTemplate.subscribe(subscriptionName, message -> {
 			try {

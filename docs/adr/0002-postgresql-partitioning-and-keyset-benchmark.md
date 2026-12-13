@@ -1,3 +1,13 @@
+---
+title: ADR-0002 PostgreSQL 파티셔닝 및 키셋 벤치마크
+description: 'PostgreSQL 17 월별 범위 파티셔닝과 키셋 페이지네이션 24만 행 실측 비교 기록'
+authors: [coralstay]
+license: Apache-2.0
+status: draft
+created_date: '2026-12-13'
+updated_date: '2026-12-13'
+---
+
 # ADR-0002: `PostgreSQL 17` 월별 범위 파티셔닝 및 키셋 페이지네이션 실측 벤치마크
 
 - **상태**: 실측 검증 완료 (`Verified`)

@@ -1,3 +1,13 @@
+# ---
+# title: deploy/argocd/applications.yaml
+# description: 'settlebook 3개 서비스 Argo CD 자동 동기화 Application 매니페스트'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-13'
+# ---
+
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

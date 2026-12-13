@@ -1,3 +1,19 @@
+// ---
+// title: settlebook-api/settlement/rule/SettlementRuleSpec
+// description: '고객사별 영업일 마감·수수료·쿠폰·로열티·반올림·계정과목을 만분율 정수로 선언하는 정산 규칙 명세'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 고객사 정산 정책을 하드코딩하지 않고 JSONB로 버전 보관하면서도 부동소수점 오차와 잘못된 규칙 조합을 막아야 한다.
+// [동작] 모든 비율을 정수 만분율(10,000 bps = 100%)로 표현하고, 콤팩트 생성자에서 쿠폰 분담 합 10,000 bps와
+//   누진 로열티 최소 1구간 존재를 검증하며 한국 표준 기본 계정과목 매핑을 제공한다.
+// [확인] SettlementCalculationEngineTest, SettlementCalculationEngineEdgeCaseTest, M2SecurityAndRulesIntegrationTest,
+//   M3EndToEndPipelineIntegrationTest, ArchitectureBoundaryTest로 검증했다.
+// [한계] VoucherGrouping.DAILY_STORE_BATCH 옵션은 명세에 선언되어 있으나 현재 적재 파이프라인은 주문 건별 전표만 생성한다.
+
 package com.settlebook.api.settlement.rule;
 
 import jakarta.validation.Valid;

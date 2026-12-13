@@ -1,3 +1,19 @@
+// ---
+// title: settlebook-api/ingestion/BaeminSimNormalizer
+// description: '배달의민족 시뮬레이터 중첩 카멜케이스 웹훅 JSON을 표준 배달 주문 명령으로 정규화'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 플랫폼별 상이한 웹훅 JSON 구조가 정산·원장 핵심 파이프라인에 새지 않도록 어댑터 경계에서 격리해야 한다.
+// [동작] BAEMIN_SIM의 중첩 amounts 객체와 ISO-8601 orderedAt, 이벤트 유형을 검증·파싱해 정수 원 단위
+//   NormalizedDeliveryCommand로 변환한다.
+// [확인] M2SecurityAndRulesIntegrationTest, M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest,
+//   M3PubSubEmulatorIntegrationTest, M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
+// [한계] ORDER_COMPLETED와 ORDER_CANCELLED 두 유형만 지원하며 상용 배달의민족 비공개 스키마 변동은 반영하지 않는다.
+
 package com.settlebook.api.ingestion;
 
 import java.time.Instant;

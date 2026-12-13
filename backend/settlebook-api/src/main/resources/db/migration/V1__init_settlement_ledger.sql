@@ -1,11 +1,23 @@
--- ============================================================================
--- V1: Core Multi-Tenant Delivery Settlement & Double-Entry Accounting Schema
--- PostgreSQL 17+
--- - Integer KRW amounts (BIGINT) to prevent floating-point rounding drift
--- - Immutable append-only raw events & double-entry ledger (reversal entries)
--- - Monthly RANGE partitioning on business_date for high-volume tables
--- - Deferred constraint trigger enforcing SUM(debit) == SUM(credit) per entry
--- ============================================================================
+-- ---
+-- title: V1 초기 정산 및 복식부기 원장 스키마 마이그레이션
+-- description: '다중 테넌트 배달 정산, 월별 파티셔닝 복식부기 원장, 트랜잭션 아웃박스, 3자 대사 테이블과 대차 균형 지연 제약 트리거를 생성한다.'
+-- authors: [coralstay]
+-- license: Apache-2.0
+-- status: draft
+-- created_date: '2026-12-13'
+-- updated_date: '2026-12-13'
+-- ---
+-- [왜] 부동소수점 반올림 오차와 사후 변조가 허용되지 않는 배달 매출 정산 및 복식부기 원장을
+--   PostgreSQL 17 데이터베이스 엔진 수준에서 강제하기 위해 초기 스키마를 정의한다.
+-- [동작] tenants, users, stores, tenant_settlement_rules 등 12개 핵심 테이블을 원화 정수(BIGINT)
+--   컬럼으로 생성하고, 대용량 append-only 3개 테이블의 business_date 월별 RANGE 파티션
+--   (2026-01~2027-12)과 커밋 시점 대차 균형 검증 트리거(verify_ledger_entry_balance)를 설치한다.
+-- [확인] Testcontainers PostgreSQL 17 환경에서 Flyway 적용, generateJooq 코드 생성,
+--   M1FoundationIntegrationTest ~ M4ReconciliationAndQueryOptimizationTest 통합 테스트로
+--   스키마·파티션·지연 대차 균형 제약 동작을 검증했다.
+-- [한계] 2028-01 이후 월별 파티션은 본 마이그레이션에서 생성하지 않으므로 운영 스케줄러가
+--   ensure_monthly_partitions()를 주기적으로 호출해야 하며, 테넌트 행 단위 보안(Row-Level Security)
+--   격리는 후속 V2 마이그레이션에서 활성화한다.
 
 -- 1. Tenants (Franchise HQ / Brand Enterprise Customers)
 CREATE TABLE tenants (
@@ -138,7 +150,7 @@ CREATE TABLE ledger_entries (
         UNIQUE (tenant_id, idempotency_key, business_date),
     CONSTRAINT chk_ledger_entries_balanced
         CHECK (total_debit_krw = total_credit_krw)
-) PARTITION BY RANGE (business_date);
+) PARTITION BY RANGE (business_date); -- ---- 1
 
 CREATE INDEX idx_ledger_entries_tenant_date_id
     ON ledger_entries (tenant_id, business_date DESC, id DESC);
@@ -357,7 +369,7 @@ BEGIN
            AND c.relname = v_line_tbl
     ) THEN
         EXECUTE format(
-            'CREATE CONSTRAINT TRIGGER %I AFTER INSERT OR UPDATE OR DELETE ON %I DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION verify_ledger_entry_balance()',
+            'CREATE CONSTRAINT TRIGGER %I AFTER INSERT OR UPDATE OR DELETE ON %I DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION verify_ledger_entry_balance()', -- ---- 2
             v_trig_name, v_line_tbl
         );
     END IF;
@@ -375,3 +387,13 @@ BEGIN
     END LOOP;
 END;
 $$;
+
+-- ======== 노트 ========
+-- 1 월별 파티션 키의 기본 키·고유 제약 포함
+--   설명: PostgreSQL 선언적 파티셔닝에서는 파티션 키(business_date)가 기본 키(PRIMARY KEY)와 고유 제약(UNIQUE)에 모두 포함되어야 월별 파티션 프루닝과 멱등성 보장이 양립한다.
+--   관련: LedgerQueryRepository.java, M4ReconciliationAndQueryOptimizationTest.java, docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md
+--   개념: 선언적 범위 파티셔닝(Declarative RANGE Partitioning), 파티션 프루닝(Partition Pruning)
+-- 2 커밋 시점 지연 대차 균형 제약 트리거
+--   설명: 복식부기 분개는 단일 트랜잭션 안에서 여러 ledger_lines 행을 순차 삽입하므로 즉시 검증하면 첫 행에서 실패한다. DEFERRABLE INITIALLY DEFERRED 제약 트리거를 각 월별 자식 파티션에 부착해 커밋 시점에 차변 합계 = 대변 합계 = 헤더 합계(최소 2줄)를 강제한다.
+--   관련: SettlementCalculationEngine.java, M1FoundationIntegrationTest.java, docs/adr/0001-architecture-and-tech-stack.md
+--   개념: 지연 제약 트리거(DEFERRABLE INITIALLY DEFERRED Constraint Trigger), 복식부기 대차 균형 불변식

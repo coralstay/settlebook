@@ -1,3 +1,13 @@
+# ---
+# title: backend/settlebook-api/src/main/resources/application.yaml
+# description: 'settlebook-api 데이터소스·Flyway·Pub/Sub·회로 차단기·관측성 기본 설정'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-13'
+# ---
+
 spring:
   application:
     name: settlebook-api
@@ -43,7 +53,6 @@ spring:
       project-id: ${GCP_PROJECT_ID:settlebook-local}
       pubsub:
         enabled: ${GCP_PUBSUB_ENABLED:true}
-        emulator-host: ${PUBSUB_EMULATOR_HOST:localhost:8085}
 
 server:
   port: ${SETTLEBOOK_API_PORT:8080}

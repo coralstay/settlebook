@@ -1,3 +1,18 @@
+// ---
+// title: settlebook-api/tenancy/TenantContext
+// description: '현재 요청·워커 스레드의 테넌트 식별자를 ThreadLocal과 SLF4J MDC에 동기 보관하는 컨텍스트'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 요청 필터·컨트롤러·로그 출력 전반이 동일한 활성 고객사 식별자를 참조하고 스레드 재사용 시 오염을 방지해야 한다.
+// [동작] ThreadLocal과 SLF4J MDC의 tenantId 키를 함께 설정·조회·필수 검증·제거하며 null 설정 시 즉시 초기화한다.
+// [확인] M1FoundationIntegrationTest, M2SecurityAndRulesIntegrationTest, M3EndToEndPipelineIntegrationTest,
+//   M3HardeningAndEdgeCaseTest, M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
+// [한계] ThreadLocal 기반이므로 별도 자식 스레드나 비동기 풀로 컨텍스트가 자동 전파되지 않으며 명시적 전달이 필요하다.
+
 package com.settlebook.api.tenancy;
 
 import java.util.Optional;

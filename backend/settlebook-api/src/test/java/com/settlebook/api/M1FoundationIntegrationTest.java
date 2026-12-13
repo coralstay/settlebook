@@ -1,3 +1,20 @@
+// ---
+// title: settlebook-api/test/M1FoundationIntegrationTest
+// description: 'PostgreSQL 17 RLS 격리·월별 파티션 프루닝·지연 복식부기 균형 트리거 M1 기반 통합 테스트'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 실제 PostgreSQL 17에서 Flyway 마이그레이션·Hibernate 스키마 검증·jOOQ 조회가 동작하며,
+//   행 수준 보안(Row-Level Security)의 기본 차단·커넥션 풀 누수 방지·월별 범위 파티션 프루닝·지연 차대변 균형 트리거를 검증한다.
+// [동작] 준비: Testcontainers PostgreSQL 17 위에 두 테넌트·매장·원장 테스트 픽스처 생성 →
+//   실행: 테넌트 미설정/테넌트별 조회, 타 테넌트 INSERT, 11·12월 원장 저장 및 EXPLAIN 조회, 1,000원 불균형 전표 커밋 시도 →
+//   단언: 미설정 0행·교차 INSERT 예외·풀 재사용 무누수·월별 자식 파티션 배치 및 프루닝·불균형 전표 전체 롤백 확인.
+// [확인] 이 테스트 파일 자체 실행 통과(./gradlew check, 2026-12-13).
+// [한계] 다중 스레드 동시 커넥션 풀 경합에서의 RLS 격리나 미래 연도 파티션 미생성 시 삽입 실패 시나리오는 덮지 않는다.
+
 package com.settlebook.api;
 
 import static org.assertj.core.api.Assertions.assertThat;

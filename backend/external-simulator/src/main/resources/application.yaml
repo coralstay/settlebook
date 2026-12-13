@@ -1,3 +1,13 @@
+# ---
+# title: backend/external-simulator/src/main/resources/application.yaml
+# description: '외부 배달·회계 시뮬레이터 서버 포트·가상 스레드·관측성 설정'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-13'
+# ---
+
 spring:
   application:
     name: external-simulator

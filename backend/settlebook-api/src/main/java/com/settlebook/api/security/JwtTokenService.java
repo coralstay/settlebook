@@ -1,3 +1,22 @@
+// ---
+// title: settlebook-api/security/JwtTokenService
+// description: 'RS256 액세스 토큰 발급, 보안 난수 리프레시 토큰 생성, SHA-256 해시 계산 서비스'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 인증 서비스에서 JWT 클레임 조립, 예측 불가능한 불투명 리프레시 토큰 생성, 데이터베이스 저장용
+//   단방향 해시 계산이라는 암호·토큰 책임을 분리해 일관된 규격으로 재사용할 필요가 있었다.
+// [동작] 입력: UserEntity·발급 시각 또는 원문 토큰 문자열 → 처리: issuer·subject·email·role·tenant_id 클레임을
+//   JwtEncoder로 서명하고, 32바이트 SecureRandom을 URL 안전 Base64로 인코딩하며, SHA-256 16진수 문자열 생성 →
+//   출력: IssuedAccessToken 레코드, 불투명 리프레시 토큰 문자열, 64자리 SHA-256 16진수 해시.
+// [확인] M2SecurityAndRulesIntegrationTest · M3EndToEndPipelineIntegrationTest ·
+//   M4ReconciliationAndQueryOptimizationTest(./gradlew check, 2026-12-13).
+// [한계] 리프레시 토큰 해시에 별도 서버 페퍼(Pepper)나 HMAC을 쓰지 않고 순수 SHA-256을 사용하며,
+//   토큰 검증·디코딩 책임은 Spring Security의 JwtDecoder에 위임한다.
+
 package com.settlebook.api.security;
 
 import com.settlebook.api.domain.tenant.UserEntity;

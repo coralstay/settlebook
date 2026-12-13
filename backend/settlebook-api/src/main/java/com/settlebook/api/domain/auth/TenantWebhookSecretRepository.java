@@ -1,3 +1,21 @@
+// ---
+// title: settlebook-api/domain/auth/TenantWebhookSecretRepository
+// description: '테넌트와 플랫폼 코드로 활성 웹훅 서명 비밀키를 조회하는 Spring Data JPA 저장소'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] WebhookSignatureVerificationFilter가 수신된 웹훅의 테넌트와 플랫폼 경로에 해당하는 현재 활성
+//   비밀키 1건을 빠르게 조회해 해시 기반 메시지 인증 코드 서명을 검증해야 한다.
+// [동작] findByTenantIdAndPlatformCodeAndActiveTrue 파생 메서드로 tenant_webhook_secrets의 활성 비밀키
+//   부분 유일 인덱스를 조회해 Optional<TenantWebhookSecretEntity>를 반환한다.
+// [확인] M2SecurityAndRulesIntegrationTest·M3EndToEndPipelineIntegrationTest·M3HardeningAndEdgeCaseTest
+//   의 웹훅 인증 경로와 ArchitectureBoundaryTest로 검증됨.
+// [한계] 활성 비밀키 1건만 조회하므로 무중단 비밀키 교체를 위한 복수 활성 키 동시 검증(유예 기간)은
+//   지원하지 않는다.
+
 package com.settlebook.api.domain.auth;
 
 import java.util.Optional;

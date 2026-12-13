@@ -1,3 +1,13 @@
+# ---
+# title: .github/workflows/cd-image-release.yml
+# description: '컨테이너 이미지 빌드·푸시 및 Argo CD 운영 태그 갱신 배포 워크플로'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-13'
+# ---
+
 name: Build Images & GitOps Release (Argo CD)
 
 on:

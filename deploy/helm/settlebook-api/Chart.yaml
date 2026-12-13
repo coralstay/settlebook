@@ -1,3 +1,13 @@
+# ---
+# title: deploy/helm/settlebook-api/Chart.yaml
+# description: 'settlebook-api 서비스 Helm 차트 메타데이터'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-13'
+# ---
+
 apiVersion: v2
 name: settlebook-api
 description: Settlebook multi-tenant delivery settlement and double-entry accounting API

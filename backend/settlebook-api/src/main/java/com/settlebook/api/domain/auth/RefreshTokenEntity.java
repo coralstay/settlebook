@@ -1,3 +1,24 @@
+// ---
+// title: settlebook-api/domain/auth/RefreshTokenEntity
+// description: '리프레시 토큰 회전과 재사용 탐지 기반 세션 패밀리 철회를 위한 JPA 엔티티'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] HttpOnly 쿠키 기반 리프레시 토큰의 1회성 회전을 추적하고 이미 회전된 토큰이 재사용될 때
+//   같은 패밀리의 전체 세션을 즉시 철회하려면 토큰 해시와 상태 시각을 영속화해야 한다.
+// [동작] V3 마이그레이션의 refresh_tokens 테이블에 매핑되며 식별·토큰 해시·만료 필드는 생성 후 불변
+//   (updatable = false)으로 두고, markRotated(now)와 markRevoked(now) 메서드로 회전·철회 시각만
+//   기록한다. SUPER_ADMIN 계정은 테넌트에 속하지 않으므로 tenantId 컬럼은 null을 허용한다.
+// [확인] SettlebookApiApplicationTests 및 통합 테스트 기동 시 Hibernate 7 ddl-auto=validate로 스키마
+//   정합성이 검증되며, M2SecurityAndRulesIntegrationTest에서 로그인·회전·재사용 시 패밀리 철회가,
+//   ArchitectureBoundaryTest에서 도메인 패키지 격리 규칙이 검증됨.
+// [한계] 평문 토큰이 아닌 해시(64자)만 저장하므로 원본 토큰 복원은 불가하며, 만료되거나 철회된 과거
+//   행의 자동 정리(유효 기간 만료 삭제) 기능은 이 엔티티에 포함되어 있지 않다. 또한 로그인·갱신 시점에 테넌트
+//   문맥 확정 전 조회가 필요해 PostgreSQL 행 수준 보안 대상 테이블에서는 제외되어 있다.
+
 package com.settlebook.api.domain.auth;
 
 import jakarta.persistence.Column;

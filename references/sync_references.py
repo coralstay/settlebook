@@ -1,4 +1,23 @@
 #!/usr/bin/env python3
+# ---
+# title: 공식 문서 스냅샷 및 오픈소스 참조 저장소 동기화 스크립트
+# description: 'references/manifest.json을 읽어 확정 기술 스택 공식 문서를 Markdown 스냅샷으로 수집하고 오픈소스 저장소 클론 및 로컬 심볼릭 링크를 동기화한다.'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-13'
+# ---
+# [왜] 오프라인 환경이나 일관된 버전 기준으로 Spring Boot 4.2, PostgreSQL 17 등 확정 기술 스택의
+#   공식 문서와 오픈소스 구현을 참조할 수 있도록 단일 매니페스트(manifest.json) 기반 동기화를 자동화한다.
+# [동작] Python 3 표준 라이브러리만 사용해 --docs(최대 8 스레드로 HTML 수집 후 ReadableTextExtractor로
+#   Markdown 변환·600,000자 상한 절단)와 --oss(최대 4 스레드로 shallow git clone 및 로컬 미러 심볼릭
+#   링크 생성)를 수행하고 결과를 references/sync_report.json에 기록한다.
+# [확인] manifest.json 기준으로 공식 문서 48건(HTTP 200 OK) 동기화와 오픈소스 저장소 14건 클론·로컬
+#   참조 저장소 21건 심볼릭 링크 생성을 sync_report.json으로 검증했다.
+# [한계] 표준 라이브러리 HTMLParser 기반의 단순 변환기이므로 JavaScript 동적 렌더링 페이지나 복잡한
+#   표 서식은 손실될 수 있고, 600,000자를 넘는 문서는 잘리며 외부 네트워크와 로컬 미러 경로 존재에 의존한다.
+
 """Synchronize official documentation snapshots and open-source references from manifest.json.
 
 Uses Python 3 standard library only so it runs cleanly on macOS system python3.

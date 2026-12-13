@@ -1,3 +1,22 @@
+// ---
+// title: external-simulator/delivery/DeliveryWebhookDispatcherController
+// description: '배민·쿠팡이츠 상이 스키마 페이로드에 HMAC-SHA256 서명을 붙여 settlebook-api로 발송하는 시뮬레이터 컨트롤러'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 서로 다른 JSON 규격(BAEMIN_SIM 중첩 camelCase vs COUPANG_EATS_SIM 평면 snake_case)과 중복 전송 시나리오를
+//   실제 HMAC-SHA256 서명 헤더와 함께 settlebook-api 웹훅 엔드포인트로 재현할 발송 도구가 필요했다.
+// [동작] 입력: POST /sim/delivery/dispatch 요청(DispatchRequest) → 처리: 플랫폼별 JSON 직렬화 후
+//   "<epochSecond>.<rawBody>"에 v1= HMAC-SHA256 서명을 생성해 duplicateCount 횟수만큼 RestClient로 전송 →
+//   출력: 플랫폼·대상 URL·발송 횟수·각 응답 HTTP 상태 코드와 본문을 담은 DispatchResult.
+// [확인] ExternalSimulatorApplicationTests(./gradlew check) 및 로컬 전체 스택 실기동에서 BAEMIN_SIM(2회 중복)과
+//   COUPANG_EATS_SIM 서명 웹훅을 settlebook-api(8080)로 발송해 HTTP 202 및 멱등 처리를 확인했다(2026-12-13).
+// [한계] BAEMIN_SIM과 COUPANG_EATS_SIM 두 플랫폼만 지원하며, targetBaseUrl 허용 목록 검증이나
+//   요청 타임아웃 설정을 두지 않은 로컬 시뮬레이션 전용 구현이다.
+
 package com.settlebook.simulator.delivery;
 
 import jakarta.validation.Valid;

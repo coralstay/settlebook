@@ -1,3 +1,19 @@
+// ---
+// title: settlebook-api/voucher/ErpClientConfig
+// description: 'Java HttpClient 기반 회계 시스템 클라이언트 프록시와 Micrometer 연동 Resilience4j 회로 차단기 설정'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 외부 회계 시스템 지연·장애 시 스레드 블로킹과 연쇄 장애를 막고 회로 차단기 상태를 관측 지표로 노출해야 한다.
+// [동작] 연결·읽기 타임아웃이 적용된 Java HttpClient 기반 RestClient로 AccountingErpClient 프록시를 생성하고,
+//   COUNT_BASED 슬라이딩 윈도우 Resilience4j CircuitBreaker를 Micrometer 레지스트리에 바인딩한다.
+// [확인] M3EndToEndPipelineIntegrationTest(회로 차단기 OPEN 전환 및 복구), M3HardeningAndEdgeCaseTest,
+//   M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
+// [한계] 단일 회계 공급자(accounting-erp) 회로 차단기 인스턴스만 구성하며 다중 회계사별 독립 차단기 분리는 아직 구현하지 않았다.
+
 package com.settlebook.api.voucher;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;

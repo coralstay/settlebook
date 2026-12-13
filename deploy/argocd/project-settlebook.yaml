@@ -1,3 +1,13 @@
+# ---
+# title: deploy/argocd/project-settlebook.yaml
+# description: 'settlebook 배포 소스 저장소와 대상 네임스페이스를 제한하는 Argo CD AppProject'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-13'
+# ---
+
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:

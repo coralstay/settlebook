@@ -1,3 +1,13 @@
+# ---
+# title: deploy/helm/settlebook-web/templates/deployment.yaml
+# description: 'settlebook-web 비루트 Nginx 정적 콘솔 Deployment 템플릿'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-13'
+# ---
+
 apiVersion: apps/v1
 kind: Deployment
 metadata:

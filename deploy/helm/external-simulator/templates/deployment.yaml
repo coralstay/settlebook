@@ -1,3 +1,13 @@
+# ---
+# title: deploy/helm/external-simulator/templates/deployment.yaml
+# description: 'external-simulator 비루트 보안 컨텍스트 기반 Deployment 템플릿'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-13'
+# ---
+
 apiVersion: apps/v1
 kind: Deployment
 metadata:

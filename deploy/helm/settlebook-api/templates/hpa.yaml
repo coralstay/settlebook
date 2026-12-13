@@ -1,3 +1,13 @@
+# ---
+# title: deploy/helm/settlebook-api/templates/hpa.yaml
+# description: 'settlebook-api CPU 사용률 기반 수평 파드 자동 확장 템플릿'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-13'
+# ---
+
 {{- if .Values.autoscaling.enabled }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler

@@ -1,3 +1,18 @@
+// ---
+// title: settlebook-api/voucher/ErpClientProperties
+// description: '회계 전사적 자원 관리 시스템 접속 주소·타임아웃·최대 재시도·회로 차단기 임계치 설정 프로퍼티'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 환경별 회계 시스템 주소, 네트워크 타임아웃, 전표 최대 시도 횟수, 회로 차단기 민감도를 코드 변경 없이 제어해야 한다.
+// [동작] settlebook.erp 접두사 설정을 불변 레코드로 바인딩하고 누락되거나 비양수인 값에 안전한 기본값을 자동 보정한다.
+// [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, M4ReconciliationAndQueryOptimizationTest,
+//   ArchitectureBoundaryTest로 검증했다.
+// [한계] 정적 기동 시점 바인딩 방식이므로 런타임 무중단 설정 갱신(RefreshScope)은 지원하지 않는다.
+
 package com.settlebook.api.voucher;
 
 import java.time.Duration;

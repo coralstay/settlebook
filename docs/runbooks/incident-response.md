@@ -1,3 +1,13 @@
+---
+title: Settlebook 운영 장애 대응 런북
+description: '외부 회계 시스템 장애·3자 대사 불일치·Argo CD 무중단 롤백 대응 절차'
+authors: [coralstay]
+license: Apache-2.0
+status: draft
+created_date: '2026-12-13'
+updated_date: '2026-12-13'
+---
+
 # Settlebook 운영 장애 대응 런북 (Incident Response Runbook)
 
 ## 1. 외부 회계 전사적 자원 관리 시스템 장애 (`HTTP 503` / 회로 차단기 `OPEN`)

@@ -1,3 +1,21 @@
+// ---
+// title: settlebook-api/test/settlement/engine/SettlementCalculationEngineEdgeCaseTest
+// description: '전액 쿠폰·전액 면세·전 라운딩 모드 원 단위 보전·3구간 누진·마감 초 경계·비정상 입력 단위 테스트'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 정산 계산 엔진의 극단 경계 조건(음수 미수금→미지급금 대변 처리, 전액 면세 쿠폰 차감, 홀수 공동 쿠폰 분배 시
+//   모든 RoundingMode에서 1원 유실 금지, 3구간 누진 슬라이스, 03:59:59/04:00:00 KST 경계, 잘못된 규칙·주문 즉시 거부)을 검증한다.
+// [동작] 준비: 순수 SettlementCalculationEngine 인스턴스와 경계 주문·규칙 픽스처(및 RoundingMode @EnumSource) 구성 →
+//   실행: calculate()·resolveBusinessDate() 및 유효하지 않은 CouponPolicy·RoyaltyPolicy·SettlementOrderInput 생성 호출 →
+//   단언: 음수 미수금(-680원) 및 2590 계정 분개, 전액 면세 차대변 균형, 쿠폰 합 1,001원·과세 합 19,999원 보전,
+//   3구간 로열티 900원, 영업일 전환 및 IllegalArgumentException 발생 확인.
+// [확인] 이 테스트 파일 자체 실행 통과(./gradlew check, 2026-12-13).
+// [한계] 64비트 long 오버플로 경계 금액이나 속성 기반 무작위 퍼징(Property-Based Testing)은 포함하지 않는다.
+
 package com.settlebook.api.settlement.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;

@@ -1,3 +1,18 @@
+// ---
+// title: settlebook-api/reconciliation/SettlementReportController
+// description: '매장 목록, 일별 매장 정산 집계, 키셋 페이지네이션 원장 조회를 제공하는 리포트 REST 컨트롤러'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 프랜차이즈 관리자와 재무 열람자가 테넌트 격리 범위 안에서 매장·정산·복식부기 원장을 조회할 읽기 API가 필요하다.
+// [동작] GET /api/v1/reports 아래 stores, daily-settlements, ledgers 엔드포인트를 @PreAuthorize로 보호하고,
+//   커서·기간 필터를 해석해 SettlementReportService에 위임한다.
+// [확인] M4ReconciliationAndQueryOptimizationTest와 ArchitectureBoundaryTest(@PreAuthorize 및 영속성 직접 접근 차단)로 검증했다.
+// [한계] 키셋 커서 기반 이전/다음 탐색에 최적화되어 임의 페이지 번호 직접 점프 파라미터는 지원하지 않는다.
+
 package com.settlebook.api.reconciliation;
 
 import com.settlebook.api.tenancy.TenantContext;

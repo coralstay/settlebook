@@ -1,3 +1,19 @@
+// ---
+// title: settlebook-api/ingestion/DeliveryEventIngestionService
+// description: '배달 웹훅을 행 수준 보안 트랜잭션 안에서 멱등 적재·정산·복식부기 원장·전표·아웃박스로 원자 처리'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 중복·지연 배달 웹훅이 유입되어도 원장 이중 기장과 회계 전표 누락 없이 고객사 격리 상태로 원자 반영해야 한다.
+// [동작] 플랫폼 전문을 정규화한 뒤 테넌트 행 수준 보안 트랜잭션 안에서 raw_delivery_events 멱등 삽입,
+//   유효 정산 규칙 조회·계산, 복식부기 원장·역분개, 회계 전표·아웃박스, 일별 매장 정산 집계를 일괄 커밋한다.
+// [확인] M2SecurityAndRulesIntegrationTest, M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest,
+//   M3PubSubEmulatorIntegrationTest, M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
+// [한계] 원 주문 도착 전 취소 웹훅이 선행 도착하는 역순 이벤트 보류 큐는 없으며 예외로 거부한다.
+
 package com.settlebook.api.ingestion;
 
 import static com.settlebook.api.jooq.Tables.ACCOUNTING_VOUCHERS;
@@ -115,7 +131,7 @@ public class DeliveryEventIngestionService {
 					RAW_DELIVERY_EVENTS.EXTERNAL_EVENT_ID,
 					RAW_DELIVERY_EVENTS.BUSINESS_DATE
 				)
-				.doNothing()
+				.doNothing() // ---- 1
 				.execute();
 
 			if (rawInserted == 0) {
@@ -252,7 +268,7 @@ public class DeliveryEventIngestionService {
 		var orderRecord = dsl.selectFrom(NORMALIZED_ORDERS)
 			.where(NORMALIZED_ORDERS.PLATFORM_CODE.eq(cmd.platformCode()))
 			.and(NORMALIZED_ORDERS.EXTERNAL_ORDER_ID.eq(cmd.externalOrderId()))
-			.forUpdate()
+			.forUpdate() // ---- 2
 			.fetchOptional()
 			.orElseThrow(() -> new IllegalStateException(
 				"Original order not found for cancellation: " + cmd.platformCode() + "/" + cmd.externalOrderId()
@@ -432,7 +448,7 @@ public class DeliveryEventIngestionService {
 			"businessDate", businessDate.toString()
 		));
 
-		dsl.insertInto(OUTBOX_EVENTS)
+		dsl.insertInto(OUTBOX_EVENTS) // ---- 3
 			.set(OUTBOX_EVENTS.ID, UUID.randomUUID())
 			.set(OUTBOX_EVENTS.TENANT_ID, tenantId)
 			.set(OUTBOX_EVENTS.AGGREGATE_TYPE, "ACCOUNTING_VOUCHER")
@@ -515,3 +531,17 @@ public class DeliveryEventIngestionService {
 	) {
 	}
 }
+
+// ======== 노트 ========
+// 1 원본 웹훅 멱등 삽입
+//   설명: 동일 고객사·플랫폼·외부 이벤트 식별자·영업일 조합의 중복 재전송을 충돌 무시로 흡수해 원장·집계 이중 계상을 원천 차단한다.
+//   관련: docs/adr/0001-architecture-and-tech-stack.md, M3EndToEndPipelineIntegrationTest.java
+//   개념: 멱등성(Idempotency), PostgreSQL ON CONFLICT DO NOTHING
+// 2 주문 취소 행 배타 잠금
+//   설명: 취소 웹훅 처리 시 원본 주문 행에 FOR UPDATE 잠금을 걸어 동시 중복 취소 요청이 역분개를 두 번 생성하는 경합을 막는다.
+//   관련: SettlementCalculationEngine.java, M3EndToEndPipelineIntegrationTest.java
+//   개념: 비관적 행 잠금(Pessimistic Row Lock), 불변 역분개(Immutable Reversal)
+// 3 동일 트랜잭션 아웃박스 기록
+//   설명: 복식부기 원장 및 전표 생성과 같은 데이터베이스 트랜잭션에 아웃박스 이벤트를 저장해 외부 회계 시스템 통신 실패 시에도 전표 유실을 막는다.
+//   관련: OutboxRelayWorker.java, docs/adr/0001-architecture-and-tech-stack.md
+//   개념: 트랜잭션 아웃박스 패턴(Transactional Outbox Pattern)

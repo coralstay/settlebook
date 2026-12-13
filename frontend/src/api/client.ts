@@ -1,3 +1,22 @@
+// ---
+// title: Settlebook 운영 콘솔 HTTP API 클라이언트
+// description: 'Settlebook 백엔드와 외부 시뮬레이터의 응답 타입 계약을 정의하고 인증 쿠키·Bearer 토큰·오류 본문 파싱을 공통 처리하는 fetch 클라이언트를 제공한다.'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 운영 콘솔 화면에서 정산 규칙, 복식부기 원장, 3자 차액 대사, 회계 전표, 시뮬레이터 제어
+//   호출을 일관된 TypeScript 계약과 오류 처리 규칙으로 묶기 위해 단일 클라이언트로 분리한다.
+// [동작] requestJson()이 credentials: "include"와 선택적 Bearer Authorization 헤더를 붙여
+//   fetch를 실행하고, 실패 응답의 JSON(detail/message/title) 오류 메시지를 추출하며,
+//   apiClient 객체로 인증·규칙·리포트·대사·전표·시뮬레이터 엔드포인트 메서드를 노출한다.
+// [확인] npm run build(tsc --noEmit && vite build)와 Docker 이미지 빌드(settlebook-web)로
+//   정적 타입 검사와 번들링을 검증했다. 실제 브라우저 런타임 종단 간(End-to-End) 호출은 미검증 상태다.
+// [한계] 액세스 토큰 만료(HTTP 401) 시 자동 리프레시 재시도와 요청 타임아웃·취소(AbortController)는
+//   구현되어 있지 않으며, 호출부에서 세션 수명주기를 직접 제어해야 한다.
+
 export interface AuthSession {
   accessToken: string;
   tokenType: string;

@@ -1,3 +1,21 @@
+// ---
+// title: settlebook-api/test/M3EndToEndPipelineIntegrationTest
+// description: '양대 배달 플랫폼 정규화·중복 멱등성·취소 역분개·ERP 503 서킷 브레이커 복구 M3 종단 통합 테스트'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 배민·쿠팡이츠 상이 스키마 정규화, 3회 중복 웹훅 멱등 무시, 주문 취소 역분개와 일별 정산 0원 상계,
+//   외부 ERP 503 장애 시 Resilience4j 서킷 브레이커 개방·자동 복구·실패 전표 일괄 재전송(오차 0원)을 종단 검증한다.
+// [동작] 준비: Testcontainers PostgreSQL 17과 로컬 임베디드 HTTP ERP 서버 기동 후 테넌트·규칙·비밀 키 시드 →
+//   실행: 배민 3회 중복 + 쿠팡 1회 웹훅·아웃박스 릴레이·취소 웹훅 역분개, 503 장애 하 6건 릴레이·서킷 OPEN 확인·복구 후 replay-failed 호출 →
+//   단언: 중복 0건·일별 정산 전 컬럼 0원 상계·4회 호출 후 서킷 OPEN(미허용 2건)·복구 후 6건 SENT 및 원장-ERP 순합계 0원 차이 확인.
+// [확인] 이 테스트 파일 자체 실행 통과(./gradlew check, 2026-12-13).
+// [한계] HTTP 429 속도 제한(Retry-After)이나 소켓 읽기 타임아웃 장애 시나리오,
+//   그리고 다른 영업일로 넘어간 익일 취소 역분개 집계 검증은 포함하지 않는다.
+
 package com.settlebook.api;
 
 import static com.settlebook.api.jooq.Tables.ACCOUNTING_VOUCHERS;

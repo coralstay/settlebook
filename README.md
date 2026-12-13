@@ -1,3 +1,13 @@
+---
+title: Settlebook 플랫폼 개요
+description: '배달 매출 통합 정산 및 회계 자동 전표화 백엔드 플랫폼 아키텍처·실행·배포 안내'
+authors: [coralstay]
+license: Apache-2.0
+status: draft
+created_date: '2026-12-13'
+updated_date: '2026-12-13'
+---
+
 # Settlebook
 
 외식 프랜차이즈·다점포 기업을 위한 **배달 매출 통합 정산 및 회계 자동 전표화 백엔드 플랫폼**입니다.

@@ -1,3 +1,22 @@
+// ---
+// title: settlebook-api/security/AuthService
+// description: 'BCrypt 로그인, 리프레시 토큰 1회용 회전, 재사용 탐지 시 세션 패밀리 즉시 폐기 서비스'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 정산·회계 API의 장기 세션 탈취 위험을 줄이기 위해 리프레시 토큰을 매 갱신마다 1회용으로 회전시키고,
+//   이미 사용된 토큰이 재제출되면 탈취로 간주해 해당 세션 패밀리 전체를 즉시 무효화해야 했다.
+// [동작] 입력: 이메일·평문 비밀번호 또는 원문 리프레시 토큰 → 처리: login은 계정 활성·BCrypt 검증 후 새 familyId로
+//   세션 발급, refresh는 SHA-256 해시 조회·재사용/만료/폐기/계정 활성 검사·기존 토큰 회전 표기 후 동일 패밀리 새 토큰 발급,
+//   logout은 해당 패밀리 즉시 폐기 → 출력: AuthTokens 레코드 또는 BadCredentialsException.
+// [확인] M2SecurityAndRulesIntegrationTest(loginRefreshRotationAndReuseDetectionRevokesEntireSessionFamily) ·
+//   M3HardeningAndEdgeCaseTest(비활성 사용자 401 차단)(./gradlew check, 2026-12-13).
+// [한계] Clock이 생성자에서 Clock.systemUTC()로 고정되어 단위 테스트용 시간 주입을 지원하지 않으며,
+//   로그인 실패 횟수 누적에 따른 계정 잠금 정책은 구현하지 않았다.
+
 package com.settlebook.api.security;
 
 import com.settlebook.api.domain.auth.RefreshTokenEntity;
@@ -70,7 +89,7 @@ public class AuthService {
 			.orElseThrow(() -> new BadCredentialsException("Invalid refresh token"));
 
 		if (existing.getRotatedAt() != null) {
-			int revoked = revocationService.revokeFamilyImmediately(existing.getFamilyId(), now);
+			int revoked = revocationService.revokeFamilyImmediately(existing.getFamilyId(), now);  // ---- 1
 			log.warn("Refresh token reuse detected for familyId={} userId={}, revoked={}",
 				existing.getFamilyId(), existing.getUserId(), revoked);
 			throw new BadCredentialsException("Refresh token reuse detected; session revoked");
@@ -103,7 +122,7 @@ public class AuthService {
 	private AuthTokens issueSessionTokens(UserEntity user, UUID familyId, Instant now) {
 		JwtTokenService.IssuedAccessToken access = jwtTokenService.issueAccessToken(user, now);
 		String rawRefresh = jwtTokenService.generateOpaqueRefreshToken();
-		String refreshHash = jwtTokenService.sha256Hex(rawRefresh);
+		String refreshHash = jwtTokenService.sha256Hex(rawRefresh);  // ---- 2
 		Instant refreshExpiresAt = now.plus(securityProperties.jwt().refreshTokenTtl());
 
 		refreshTokenRepository.save(new RefreshTokenEntity(
@@ -140,3 +159,15 @@ public class AuthService {
 	) {
 	}
 }
+
+// ======== 노트 ========
+// 1 재사용 탐지 시 독립 트랜잭션 세션 패밀리 폐기
+//   설명: 이미 회전된 토큰(rotatedAt != null)이 재사용되면 직후 BadCredentialsException을 던져 현재 @Transactional을 롤백하므로,
+//     폐기 결과를 영속화하려면 REQUIRES_NEW 전파의 RefreshTokenRevocationService로 먼저 커밋해야 한다.
+//   관련: RefreshTokenRevocationService.java, M2SecurityAndRulesIntegrationTest.java
+//   개념: 리프레시 토큰 회전 재사용 탐지(Refresh Token Reuse Detection), 트랜잭션 격리(REQUIRES_NEW)
+// 2 리프레시 토큰 평문 비저장 불변식
+//   설명: 불투명 리프레시 토큰의 원문은 클라이언트에 한 번만 전달하고 데이터베이스에는 SHA-256 16진수 해시만 저장해,
+//     저장소 읽기 침해가 발생해도 유효 세션 토큰을 복원할 수 없도록 차단한다.
+//   관련: JwtTokenService.java, RefreshTokenEntity.java
+//   개념: 암호학적 해시 저장(Hashed Token Storage)

@@ -1,3 +1,19 @@
+// ---
+// title: settlebook-api/outbox/OutboxRelayWorker
+// description: '테넌트별 행 수준 보안 트랜잭션에서 아웃박스 행을 비차단 선점해 외부 브로커로 중계하는 워커'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] BYPASSRLS 권한 없이 다중 파드·스레드 환경에서 아웃박스 전표 이벤트를 교착·중복 없이 안전하게 발행해야 한다.
+// [동작] 활성 고객사별로 짧은 행 수준 보안 트랜잭션에서 PENDING 행을 FOR UPDATE SKIP LOCKED로 선점하고
+//   30초 가시성 임대를 설정한 뒤, 트랜잭션 밖에서 브로커 발행을 수행하고 성공·지수 백오프 재시도·DEAD_LETTER를 기록한다.
+// [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest(8스레드 동시 경합),
+//   M3PubSubEmulatorIntegrationTest, M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
+// [한계] 30초 임대 시간 초과 후 워커가 뒤늦게 발행을 완료하면 최소 1회(at-least-once) 중복 전달이 가능해 소비자 멱등성이 필요하다.
+
 package com.settlebook.api.outbox;
 
 import static com.settlebook.api.jooq.Tables.OUTBOX_EVENTS;
@@ -74,7 +90,7 @@ public class OutboxRelayWorker {
 				.orderBy(OUTBOX_EVENTS.CREATED_AT.asc())
 				.limit(BATCH_SIZE)
 				.forUpdate()
-				.skipLocked()
+				.skipLocked() // ---- 1
 				.fetch(rec -> {
 					JsonNode node = objectMapper.readTree(rec.getPayload().data());
 					return new VoucherCreatedEvent(
@@ -90,7 +106,7 @@ public class OutboxRelayWorker {
 			if (!rows.isEmpty()) {
 				List<UUID> claimedIds = rows.stream().map(VoucherCreatedEvent::outboxEventId).toList();
 				dsl.update(OUTBOX_EVENTS)
-					.set(OUTBOX_EVENTS.NEXT_ATTEMPT_AT, leaseUntil)
+					.set(OUTBOX_EVENTS.NEXT_ATTEMPT_AT, leaseUntil) // ---- 2
 					.where(OUTBOX_EVENTS.ID.in(claimedIds))
 					.execute();
 			}
@@ -101,7 +117,7 @@ public class OutboxRelayWorker {
 		// Phase 2: Publish OUTSIDE database transaction so network I/O never holds HikariCP connections
 		for (VoucherCreatedEvent event : claimed) {
 			try {
-				publisher.publish(event);
+				publisher.publish(event); // ---- 3
 				markPublished(tenantId, event.outboxEventId());
 				publishedCount++;
 			} catch (Exception ex) {
@@ -155,3 +171,17 @@ public class OutboxRelayWorker {
 		});
 	}
 }
+
+// ======== 노트 ========
+// 1 비차단 행 선점 잠금
+//   설명: FOR UPDATE SKIP LOCKED로 이미 다른 워커가 잠근 아웃박스 행을 건너뛰어 다중 인스턴스 경합 시 교착 상태와 대기를 제거한다.
+//   관련: docs/adr/0001-architecture-and-tech-stack.md, M3HardeningAndEdgeCaseTest.java
+//   개념: 비차단 큐 소비(PostgreSQL FOR UPDATE SKIP LOCKED)
+// 2 30초 가시성 임대 선갱신
+//   설명: 1단계 트랜잭션이 커밋되어 행 잠금이 풀린 뒤에도 2단계 네트워크 발행 동안 다른 워커가 같은 행을 재선점하지 못하게 NEXT_ATTEMPT_AT을 30초 뒤로 민다.
+//   관련: M3HardeningAndEdgeCaseTest.java, OutboxRelayWorker.java
+//   개념: 가시성 임대(Visibility Lease), 최소 1회 전달(At-Least-Once Delivery)
+// 3 트랜잭션 외부 브로커 발행
+//   설명: 외부 메시지 브로커 네트워크 입출력을 데이터베이스 트랜잭션 바깥에서 실행해 지연이나 장애 시 HikariCP 커넥션 풀 고갈을 방지한다.
+//   관련: docs/adr/0001-architecture-and-tech-stack.md, PubSubVoucherEventPublisher.java
+//   개념: 트랜잭션과 외부 입출력 분리(DB-IO Decoupling)

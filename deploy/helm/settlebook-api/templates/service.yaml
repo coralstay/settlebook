@@ -1,3 +1,13 @@
+# ---
+# title: deploy/helm/settlebook-api/templates/service.yaml
+# description: 'settlebook-api 클러스터 내부 HTTP 노출 Service 템플릿'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-13'
+# ---
+
 apiVersion: v1
 kind: Service
 metadata:

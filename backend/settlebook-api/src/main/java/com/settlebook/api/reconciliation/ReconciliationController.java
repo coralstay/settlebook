@@ -1,3 +1,18 @@
+// ---
+// title: settlebook-api/reconciliation/ReconciliationController
+// description: '영업일별 3자 정산 대사 실행과 실행 이력 조회를 역할 기반 인가로 제공하는 REST 컨트롤러'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 운영자·재무 담당자가 테넌트별 영업일 정산 대사를 수동 실행하고 불일치 이력을 조회할 안전한 API 진입점이 필요하다.
+// [동작] POST /api/v1/reconciliations/run과 GET /api/v1/reconciliations 요청을 @PreAuthorize로 인가하고,
+//   TenantContext 또는 SUPER_ADMIN 요청 파라미터의 tenantId를 확정해 ReconciliationService에 위임한다.
+// [확인] M4ReconciliationAndQueryOptimizationTest와 ArchitectureBoundaryTest(@PreAuthorize 및 계층 경계)로 검증했다.
+// [한계] 실행 이력 조회는 서비스 측 최대 100건 제한을 따르며 일괄 다중 영업일 대사 예약 기능은 제공하지 않는다.
+
 package com.settlebook.api.reconciliation;
 
 import com.settlebook.api.tenancy.TenantContext;

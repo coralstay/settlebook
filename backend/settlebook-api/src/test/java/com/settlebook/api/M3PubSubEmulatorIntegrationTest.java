@@ -1,3 +1,21 @@
+// ---
+// title: settlebook-api/test/M3PubSubEmulatorIntegrationTest
+// description: 'OutboxRelayWorker가 실제 Google Cloud Pub/Sub 에뮬레이터로 전표 이벤트를 발행하는 통합 테스트'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] Pub/Sub 활성화 프로필에서 PubSubVoucherEventPublisher가 실제 Google Cloud Pub/Sub 에뮬레이터 토픽으로
+//   VoucherCreatedEvent를 발행하고 아웃박스 상태를 PUBLISHED로 전이하는지 실제 컨테이너 경계에서 검증한다.
+// [동작] 준비: Testcontainers PostgreSQL 17 + PubSubEmulatorContainer 기동, 토픽·구독 생성, 테넌트·매장·규칙 시드 →
+//   실행: 주문 이벤트 1건 수집 후 outboxRelayWorker.relayPendingForTenant 호출, 구독에서 메시지 pull 및 ack →
+//   단언: PubSubVoucherEventPublisher 빈 주입, 발행 1건, OUTBOX_EVENTS PUBLISHED 전이, 수신 JSON의 tenantId·voucherId·ledgerEntryId 일치 확인.
+// [확인] 이 테스트 파일 자체 실행 통과(./gradlew check, 2026-12-13).
+// [한계] Pub/Sub 에뮬레이터 발행 실패 시 아웃박스 재시도·백오프 동작과
+//   구독 측 다운스트림 컨슈머가 수신 메시지를 회계 ERP로 전달하는 소비 경로는 덮지 않는다.
+
 package com.settlebook.api;
 
 import static com.settlebook.api.jooq.Tables.OUTBOX_EVENTS;

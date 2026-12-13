@@ -1,3 +1,20 @@
+// ---
+// title: settlebook-api/tenancy/TenantTransactionExecutor
+// description: '독립 트랜잭션마다 비슈퍼유저 역할과 로컬 테넌트 세션 변수를 설정해 행 수준 보안을 강제하는 실행기'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 커넥션 풀 공유 환경에서 애플리케이션 버그로 인한 교차 고객사 데이터 노출을 PostgreSQL 엔진 수준에서 원천 차단해야 한다.
+// [동작] REQUIRES_NEW 트랜잭션을 열어 SET LOCAL ROLE settlebook_app과 트랜잭션 로컬 set_config(app.current_tenant_id)를
+//   적용한 뒤 콜백을 실행하고, finally에서 이전 TenantContext를 복원하거나 정리한다.
+// [확인] M1FoundationIntegrationTest(격리·미설정 0행 fail-closed), M2SecurityAndRulesIntegrationTest,
+//   M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, M3PubSubEmulatorIntegrationTest,
+//   M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
+// [한계] 모든 호출이 새 물리 트랜잭션을 여므로 중첩 호출 시 커넥션을 추가 점유하며 호출자 트랜잭션과 롤백을 공유하지 않는다.
+
 package com.settlebook.api.tenancy;
 
 import java.util.UUID;
@@ -23,7 +40,7 @@ public class TenantTransactionExecutor {
 
 	public TenantTransactionExecutor(PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate) {
 		this.requiresNewTemplate = new TransactionTemplate(transactionManager);
-		this.requiresNewTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		this.requiresNewTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW); // ---- 1
 		this.jdbcTemplate = jdbcTemplate;
 	}
 
@@ -35,8 +52,8 @@ public class TenantTransactionExecutor {
 		TenantContext.set(tenantId);
 		try {
 			return requiresNewTemplate.execute(status -> {
-				jdbcTemplate.execute("SET LOCAL ROLE settlebook_app");
-				jdbcTemplate.queryForObject(
+				jdbcTemplate.execute("SET LOCAL ROLE settlebook_app"); // ---- 2
+				jdbcTemplate.queryForObject( // ---- 3
 					"SELECT set_config('app.current_tenant_id', ?, true)",
 					String.class,
 					tenantId.toString()
@@ -70,3 +87,17 @@ public class TenantTransactionExecutor {
 		});
 	}
 }
+
+// ======== 노트 ========
+// 1 독립 트랜잭션 경계 강제
+//   설명: PROPAGATION_REQUIRES_NEW로 호출자 트랜잭션과 완전히 분리된 경계를 열어 SET LOCAL 역할·테넌트 설정이 외부 트랜잭션으로 번지는 사고를 막는다.
+//   관련: M1FoundationIntegrationTest.java, docs/adr/0001-architecture-and-tech-stack.md
+//   개념: 트랜잭션 격리 전파(REQUIRES_NEW), 세션 오염 방지
+// 2 비슈퍼유저 역할 로컬 전환
+//   설명: NOBYPASSRLS 속성을 가진 settlebook_app 역할로 트랜잭션 범위만 전환해 PostgreSQL 행 수준 보안 정책 우회를 차단한다.
+//   관련: docs/adr/0001-architecture-and-tech-stack.md, M1FoundationIntegrationTest.java
+//   개념: 행 수준 보안(PostgreSQL Row-Level Security), 최소 권한 원칙
+// 3 트랜잭션 로컬 테넌트 바인딩
+//   설명: set_config 세 번째 인자 is_local=true로 테넌트 식별자를 현재 트랜잭션에만 한정해 HikariCP 풀 반환 시 다른 고객사 요청으로 누수되지 않게 한다.
+//   관련: M1FoundationIntegrationTest.java, M3HardeningAndEdgeCaseTest.java
+//   개념: 트랜잭션 스코프 세션 변수(Transaction-Local GUC), 커넥션 풀 안전성

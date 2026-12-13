@@ -1,3 +1,19 @@
+// ---
+// title: settlebook-api/settlement/service/TenantRuleService
+// description: '행 수준 보안 트랜잭션으로 고객사 불변 버전 정산 규칙을 생성·조회·시점 해석·미리보기하는 서비스'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 정산 규칙이 변경되어도 과거 주문 시점에 적용되었던 규칙 스냅샷을 재현할 수 있도록 불변 버전 관리가 필요하다.
+// [동작] 행 수준 보안 트랜잭션 안에서 고객사별 최신 버전 번호를 증가시켜 JSONB 명세를 저장하고,
+//   특정 시각 기준 유효 규칙을 조회해 SettlementCalculationEngine 미리보기 계산을 실행한다.
+// [확인] M2SecurityAndRulesIntegrationTest, M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest,
+//   M3PubSubEmulatorIntegrationTest, M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
+// [한계] 동시 신규 버전 생성 시 버전 번호 충돌 재시도 로직은 없으며 데이터베이스 고유 제약 예외로 호출자에게 실패를 알린다.
+
 package com.settlebook.api.settlement.service;
 
 import com.settlebook.api.domain.tenant.TenantSettlementRuleEntity;

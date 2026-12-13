@@ -1,3 +1,21 @@
+// ---
+// title: settlebook-api/test/M4ReconciliationAndQueryOptimizationTest
+// description: '삼자 대사·키셋 페이지네이션·OpenAPI 노출·24만 행 파티션 EXPLAIN ANALYZE 벤치마크 M4 통합 테스트'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 원장-ERP-일별정산 삼자 대사의 불일치 탐지 및 릴레이 후 일치(0원 오차), 월별 파티션 경계를 넘는 키셋 페이지네이션 무중복 순회,
+//   OpenAPI 문서 제공, 24만 행 기준 비파티션 OFFSET 대비 파티션 프루닝+키셋 탐색의 블록·지연 절감을 실측 검증한다.
+// [동작] 준비: Testcontainers PostgreSQL 17과 임베디드 HTTP ERP 기동 후 대사/페이지네이션 데이터 및 24만 행 합성 원장 적재 →
+//   실행: 릴레이 전후 /api/v1/reconciliations/run·일별 리포트·/v3/api-docs 호출, 25건 3페이지 키셋 순회, 두 쿼리 EXPLAIN(ANALYZE, BUFFERS) 비교 →
+//   단언: MISMATCHED→MATCHED(0원), 25건 중복 0·차대변 일치, 12월 파티션만 스캔하며 최적화 쿼리의 공유 버퍼 블록 수와 실행 시간이 기준선보다 작음.
+// [확인] 이 테스트 파일 자체 실행 통과(./gradlew check, 2026-12-13).
+// [한계] 24만 행 벤치마크는 단일 로컬 컨테이너 워밍 상태의 상대 비교(optMs < baseMs)만 단언하며,
+//   다중 테넌트 혼합 대용량 부하에서의 버퍼 캐시 경합이나 /api/v1/reports/ledgers HTTP 계층 직렬화는 별도 검증하지 않는다.
+
 package com.settlebook.api;
 
 import static org.assertj.core.api.Assertions.assertThat;

@@ -1,3 +1,19 @@
+// ---
+// title: settlebook-api/voucher/VoucherController
+// description: '회계 전표 목록 조회, 단건·실패 일괄 재전송, 회로 차단기 상태 조회를 제공하는 REST 컨트롤러'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 운영자가 실패·사서함 회계 전표를 점검하고 장애 복구 후 단건 또는 일괄 재전송을 트리거할 인가 API가 필요하다.
+// [동작] /api/v1/vouchers 아래 목록·단건 재전송·실패 일괄 재전송·회로 차단기 상태 엔드포인트를 @PreAuthorize로 보호하고
+//   테넌트 컨텍스트를 해석해 VoucherDispatchService에 위임한다.
+// [확인] M3EndToEndPipelineIntegrationTest(회로 차단기 상태 및 일괄 재전송 복구),
+//   M3HardeningAndEdgeCaseTest(타 고객사 전표 재전송 행 수준 보안 차단), ArchitectureBoundaryTest로 검증했다.
+// [한계] 일괄 재전송은 요청 스레드에서 순차 동기 실행되므로 대량 사서함 전표 복구 시 HTTP 타임아웃을 고려해야 한다.
+
 package com.settlebook.api.voucher;
 
 import com.settlebook.api.tenancy.TenantContext;

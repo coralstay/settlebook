@@ -1,3 +1,13 @@
+# ---
+# title: deploy/helm/settlebook-api/templates/podmonitoring.yaml
+# description: 'Google Managed Prometheus용 settlebook-api 지표 수집 PodMonitoring 템플릿'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-13'
+# ---
+
 {{- if .Values.managedPrometheus.enabled }}
 apiVersion: monitoring.googleapis.com/v1
 kind: PodMonitoring

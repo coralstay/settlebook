@@ -1,3 +1,13 @@
+# ---
+# title: deploy/helm/settlebook-web/Chart.yaml
+# description: 'settlebook-web 운영 콘솔 Helm 차트 메타데이터'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-13'
+# ---
+
 apiVersion: v2
 name: settlebook-web
 description: Settlebook Vite + React + TypeScript static operations console

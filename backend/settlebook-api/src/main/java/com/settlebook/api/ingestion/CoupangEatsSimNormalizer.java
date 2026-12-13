@@ -1,3 +1,19 @@
+// ---
+// title: settlebook-api/ingestion/CoupangEatsSimNormalizer
+// description: '쿠팡이츠 시뮬레이터 평면 스네이크케이스 웹훅 JSON을 표준 배달 주문 명령으로 정규화'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 배달의민족과 필드명·시각 형식이 다른 쿠팡이츠 시뮬레이터 전문을 동일 적재 파이프라인에 합류시켜야 한다.
+// [동작] COUPANG_EATS_SIM의 평면 스네이크케이스 필드와 밀리초 유닉스 시각, action 값을 검증해
+//   정수 원 단위 NormalizedDeliveryCommand로 매핑한다.
+// [확인] M3EndToEndPipelineIntegrationTest의 이중 플랫폼 정규화·취소 역분개 시나리오와
+//   ArchitectureBoundaryTest로 검증했다.
+// [한계] DELIVERED/ORDER_COMPLETED와 CANCELLED/ORDER_CANCELLED만 허용하며 부분 취소 전문은 다루지 않는다.
+
 package com.settlebook.api.ingestion;
 
 import java.time.Instant;

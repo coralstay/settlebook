@@ -1,3 +1,13 @@
+---
+title: Settlebook 통합 레퍼런스 허브
+description: '도서 목록·공식 문서 스냅샷·오픈소스 미러 구성 및 동기화 안내'
+authors: [coralstay]
+license: Apache-2.0
+status: draft
+created_date: '2026-12-13'
+updated_date: '2026-12-13'
+---
+
 # `settlebook` 통합 레퍼런스 허브 (`/references`)
 
 확정된 7단계 기술 스택과 **배달 매출 통합 정산 및 회계 자동 전표화 플랫폼** 도메인에 필요한 보유 도서·법령 목록, 공식 문서 로컬 스냅샷, 오픈소스 소스코드를 한곳에 모아 관리합니다.

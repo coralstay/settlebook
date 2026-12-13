@@ -1,3 +1,13 @@
+# ---
+# title: deploy/helm/settlebook-api/values.yaml
+# description: 'settlebook-api Helm 차트 기본 배포·자동 확장·모니터링 값'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-13'
+# ---
+
 replicaCount: 2
 
 image:

@@ -1,3 +1,21 @@
+// ---
+// title: external-simulator/test/AccountingErpSimulatorTests
+// description: '외부 회계 ERP 시뮬레이터의 전표 멱등 저장과 503·429 카오스 장애 주입 통합 테스트'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 외부 회계 ERP 시뮬레이터가 동일 idempotencyKey 재전송 시 중복 기표를 방지하고,
+//   /sim/chaos 설정에 따라 HTTP 503과 Retry-After 포함 HTTP 429를 정확히 반환하는지 검증한다.
+// [동작] 준비: @BeforeEach로 /sim/chaos와 /erp/v1/vouchers 초기화 후 차대변 균형 전표 JSON 구성 →
+//   실행: 동일 전표 2회 POST, 테넌트 조회 GET, HTTP_503 및 HTTP_429(failNextCount=1) 주입 후 재호출 →
+//   단언: 동일 externalVoucherNo·count=1·netPostedAmountKrw=30000 및 503·429(Retry-After 헤더) 응답 검증.
+// [확인] 이 테스트 파일 자체 실행 통과(./gradlew check, 2026-12-13).
+// [한계] 차대변 불균형 전표 400 거부, REVERSAL 역분개 순합계 차감, TIMEOUT(504) 모드,
+//   그리고 DeliveryWebhookDispatcherController(/sim/delivery/dispatch) 경로는 덮지 않는다.
+
 package com.settlebook.simulator;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;

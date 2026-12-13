@@ -1,3 +1,27 @@
+// ---
+// title: settlebook-api/domain/order/NormalizedOrderEntity
+// description: '배달 플랫폼별 원본 이벤트를 단일 표준 주문 모델로 정규화한 JPA 엔티티'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 배달 플랫폼마다 상이한 주문 페이로드 구조를 공통 정산 모델로 통합해 저장하고,
+//   (tenant_id, platform_code, external_order_id) 유일 제약으로 중복 주문을 방지하며 원본 이벤트와의
+//   추적 연결을 유지해야 한다.
+// [동작] normalized_orders 테이블에 매핑되며 모든 금액 컬럼(총주문액·배달비·플랫폼/본사/매장 쿠폰·
+//   면세액·실결제액)을 원화 정수(long / BIGINT)로 표현한다. 식별·원본 이벤트 참조·영업일·주문시각은
+//   불변(updatable = false)이고 orderStatus와 금액·updatedAt은 취소·조정 갱신을 허용한다. 데이터베이스
+//   계층에는 강제 행 수준 보안과 raw_delivery_events 복합 외래 키가 적용된다.
+// [확인] SettlebookApiApplicationTests 및 통합 테스트 기동 시 Hibernate 7 ddl-auto=validate로 스키마
+//   매핑이 검증되며, ArchitectureBoundaryTest로 부동소수점 필드 금지 및 도메인 계층 격리가 확인됨.
+//   (실제 normalized_orders 테이블 쓰기·조회는 jOOQ로 M3EndToEndPipelineIntegrationTest·
+//   M3HardeningAndEdgeCaseTest·M4ReconciliationAndQueryOptimizationTest에서 검증되며, 이 JPA 엔티티의
+//   직접 영속화 경로는 실행되지 않음.)
+// [한계] 전용 Spring Data JPA 저장소와 상태 전이 메서드가 없어 운영 수집·대사 경로에서는 jOOQ 생성
+//   테이블로 직접 접근하며, 이 클래스는 스키마 정합성 검증과 도메인 컬럼 계약 유지 역할에 머문다.
+
 package com.settlebook.api.domain.order;
 
 import jakarta.persistence.Column;

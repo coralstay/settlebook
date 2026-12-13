@@ -1,3 +1,19 @@
+// ---
+// title: settlebook-api/settlement/rule/RoyaltyStrategyRegistry
+// description: '정률·건당 정액·월 누적 매출 구간 누진 로열티 계산 전략을 제공하는 레지스트리'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 프랜차이즈별 상이한 로열티 산정 공식을 전략 패턴으로 캡슐화해 경계 구간 걸침 계산을 정확히 검증해야 한다.
+// [동작] FLAT_RATE, FIXED_PER_ORDER, TIERED_PROGRESSIVE 구현을 불변 맵에 등록하며,
+//   누진 전략은 구간 상한 오름차순으로 월 누적 매출 커서를 전진시키며 구간별 분할액과 최상위 구간 요율을 적용한다.
+// [확인] SettlementCalculationEngineTest(경계 걸침 누진·정률), SettlementCalculationEngineEdgeCaseTest(3구간 다중 누진),
+//   ArchitectureBoundaryTest로 검증했다.
+// [한계] 구간 경계는 월 누적 매출 기준이며 연 누적·매장 등급별 차등 요율이나 구간 내 최소·최대 상한 캡은 지원하지 않는다.
+
 package com.settlebook.api.settlement.rule;
 
 import java.util.Comparator;

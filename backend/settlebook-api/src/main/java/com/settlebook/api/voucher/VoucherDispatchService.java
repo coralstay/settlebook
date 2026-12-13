@@ -1,3 +1,19 @@
+// ---
+// title: settlebook-api/voucher/VoucherDispatchService
+// description: '데이터베이스 트랜잭션과 외부 HTTP 호출을 분리하고 회로 차단기로 보호하며 회계 전표를 전송하는 서비스'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 외부 회계 전사적 자원 관리 시스템의 지연·장애가 데이터베이스 커넥션 풀 고갈로 전파되지 않게 전표 전송 경계를 격리해야 한다.
+// [동작] 짧은 행 수준 보안 트랜잭션으로 전표·원장·분개 행을 적재하고, 트랜잭션 밖에서 Resilience4j 회로 차단기를 거쳐
+//   AccountingErpClient로 전송한 뒤 별도 짧은 트랜잭션으로 SENT·FAILED·DEAD_LETTER 상태를 갱신한다.
+// [확인] M3EndToEndPipelineIntegrationTest(장애 회로 개방 및 재전송 0원 복구), M3HardeningAndEdgeCaseTest(교차 테넌트 차단),
+//   M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
+// [한계] 1단계 조회와 2단계 전송 사이 낙관적 잠금이 없어 동일 전표의 동시 수동 재전송 시 외부 회계 시스템의 멱등 키 중복 처리에 의존한다.
+
 package com.settlebook.api.voucher;
 
 import static com.settlebook.api.jooq.Tables.ACCOUNTING_VOUCHERS;
@@ -56,13 +72,13 @@ public class VoucherDispatchService {
 	public DispatchOutcome dispatch(UUID tenantId, UUID voucherId) {
 		// Step 1: Load voucher + ledger entry + lines inside a short RLS transaction
 		VoucherPayload loaded = tenantTx.executeAsTenant(tenantId, () -> loadVoucherPayload(tenantId, voucherId));
-		if ("SENT".equals(loaded.status())) {
+		if ("SENT".equals(loaded.status())) { // ---- 1
 			return new DispatchOutcome(voucherId, "SENT", loaded.externalVoucherNo(), null);
 		}
 
 		// Step 2: Invoke external Accounting ERP OUTSIDE database transaction via Resilience4j CircuitBreaker
 		try {
-			AccountingErpClient.ErpVoucherResponse response = erpCircuitBreaker.executeSupplier(
+			AccountingErpClient.ErpVoucherResponse response = erpCircuitBreaker.executeSupplier( // ---- 2
 				() -> erpClient.postVoucher(loaded.request())
 			);
 
@@ -87,7 +103,7 @@ public class VoucherDispatchService {
 			}
 			String finalError = errorReason;
 			int nextAttempts = loaded.attemptCount() + 1;
-			String nextStatus = nextAttempts >= properties.maxVoucherAttempts() ? "DEAD_LETTER" : "FAILED";
+			String nextStatus = nextAttempts >= properties.maxVoucherAttempts() ? "DEAD_LETTER" : "FAILED"; // ---- 3
 			OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 
 			log.warn("ERP voucher dispatch failed voucherId={} status={} attempt={} cbState={} reason={}",
@@ -258,3 +274,17 @@ public class VoucherDispatchService {
 	) {
 	}
 }
+
+// ======== 노트 ========
+// 1 전송 완료 전표 멱등 단락
+//   설명: 아웃박스 최소 1회 전달이나 운영자 중복 재전송 요청이 들어와도 이미 SENT 상태인 전표는 외부 HTTP 호출 없이 기존 전표 번호를 즉시 반환한다.
+//   관련: OutboxRelayWorker.java, M3EndToEndPipelineIntegrationTest.java
+//   개념: 소비자 멱등성(Consumer Idempotency), 상태 전이 단락
+// 2 트랜잭션 외부 회로 차단기 보호 호출
+//   설명: 데이터베이스 트랜잭션을 종료한 뒤 Resilience4j CircuitBreaker 안에서 외부 회계 시스템에 POST 요청을 보내 커넥션 점유와 연쇄 장애를 차단한다.
+//   관련: ErpClientConfig.java, docs/adr/0001-architecture-and-tech-stack.md, M3EndToEndPipelineIntegrationTest.java
+//   개념: 회로 차단기(Circuit Breaker), 데이터베이스·네트워크 입출력 분리
+// 3 최대 시도 초과 사서함 격리
+//   설명: 시도 횟수가 maxVoucherAttempts에 도달하면 FAILED 대신 DEAD_LETTER 상태로 전환해 반복 실패 전표를 격리하고 운영자 수동 복구 대상으로 식별한다.
+//   관련: ErpClientProperties.java, ReconciliationService.java
+//   개념: 사서함 격리(Dead-Letter Quarantine), 장애 격리 임계치

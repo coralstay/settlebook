@@ -1,3 +1,21 @@
+// ---
+// title: settlebook-api/test/M2SecurityAndRulesIntegrationTest
+// description: 'RS256 로그인·리프레시 회전 재사용 폐기·역할 기반 규칙 버전 관리·웹훅 HMAC 검증 M2 통합 테스트'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 리프레시 토큰 회전 및 재사용 시 세션 패밀리 전체 폐기, 역할 기반 접근 제어(TENANT_ADMIN vs FINANCE_VIEWER),
+//   시점별 정산 규칙 버전 소급 적용·복식부기 영속성, 웹훅 HMAC 서명·타임스탬프 허용 창 차단을 실제 DB에서 검증한다.
+// [동작] 준비: Testcontainers PostgreSQL 17에 테넌트·매장·역할별 사용자·웹훅 비밀 키 시드 →
+//   실행: login→refresh→구 쿠키 재사용→신 쿠키 재검증, v1/v2 규칙 발행·권한 거부·11/12월 미리보기·원장 저장, 위조/만료/정상 웹훅 호출 →
+//   단언: 재사용 401 및 패밀리 무효화, 뷰어 403·시점별 수수료(2,040/2,940원) 및 트리거 통과, 불량 웹훅 401·정상 202 PROCESSED 확인.
+// [확인] 이 테스트 파일 자체 실행 통과(./gradlew check, 2026-12-13).
+// [한계] 로그아웃 엔드포인트(/api/v1/auth/logout), 만료된 액세스·리프레시 토큰 경계,
+//   그리고 쿠팡이츠(COUPANG_EATS_SIM) 웹훅 HMAC 검증 경로는 이 파일에서 별도 검증하지 않는다.
+
 package com.settlebook.api;
 
 import static org.assertj.core.api.Assertions.assertThat;

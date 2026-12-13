@@ -1,3 +1,21 @@
+// ---
+// title: Settlebook 운영 콘솔 루트 React 컴포넌트
+// description: '로그인 인증 화면과 정산 규칙·복식부기 원장·3자 차액 대사·회계 전표·외부 시뮬레이터 5개 탭으로 구성된 운영 콘솔 사용자 인터페이스를 렌더링한다.'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 고객사 정산 규칙 미리보기, 키셋 페이지네이션 원장 조회, 3자 차액 대사, 실패 전표 재전송 및
+//   외부 장애 주입 시나리오를 하나의 웹 콘솔에서 조작·관측하기 위해 루트 컴포넌트를 구성한다.
+// [동작] 미인증 시 이메일·비밀번호 로그인 폼을 표시하고, 인증 후에는 역할(TENANT_ADMIN·SUPER_ADMIN)에
+//   따라 쓰기 버튼을 제어하며, 탭 전환과 필터 변경 시 apiClient로 각 도메인 데이터를 비동기 로드한다.
+// [확인] npm run build(tsc --noEmit && vite build)와 Docker 이미지 빌드(settlebook-web)로
+//   정적 타입 검사와 프로덕션 번들링을 검증했다. 브라우저 런타임 종단 간(End-to-End) 시나리오는 미검증 상태다.
+// [한계] 인증 세션을 React 메모리 상태에만 보관하므로 페이지 새로고침 시 로그인 상태가 초기화되며,
+//   신규 정산 규칙 버전 생성 폼과 테넌트 웹훅 비밀키 관리 화면은 아직 제공하지 않는다.
+
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import {
   apiClient,

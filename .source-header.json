@@ -1,0 +1,14 @@
+{
+  "include": ["**"],
+  "exclude": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/.terraform/**",
+    "references/docs/**",
+    "references/oss/**",
+    "references/books/**",
+    "**/*.bak",
+    "**/*.bak/**"
+  ]
+}

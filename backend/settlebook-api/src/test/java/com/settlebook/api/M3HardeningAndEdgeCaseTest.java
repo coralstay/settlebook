@@ -1,3 +1,21 @@
+// ---
+// title: settlebook-api/test/M3HardeningAndEdgeCaseTest
+// description: '8개 가상 스레드 아웃박스 동시 릴레이·교차 테넌트 재전송 차단·예외 경로 ProblemDetail·CORS 하드닝 테스트'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 다중 워커 동시성 하 FOR UPDATE SKIP LOCKED 정확히 1회 릴레이, RLS 기반 타 테넌트 전표 재전송 공격 차단,
+//   비활성 계정·정지 테넌트·손상 JSON·미등록 매장·선취소 충돌의 표준 오류 응답 및 CORS 프리플라이트를 검증한다.
+// [동작] 준비: Testcontainers PostgreSQL 17과 임베디드 HTTP ERP 서버에 활성/정지 테넌트·비활성 사용자·10건 이벤트 시드 →
+//   실행: 8개 가상 스레드 동시 relayPendingForTenant, 테넌트 B 토큰으로 테넌트 A 전표 재전송, 부정 경로 5종 및 OPTIONS CORS 호출 →
+//   단언: 총 발행·ERP 수신 각 10건(잔여 PENDING 0건), 교차 테넌트 404, 부정 경로 401/400/404/409, CORS 허용 헤더 일치 확인.
+// [확인] 이 테스트 파일 자체 실행 통과(./gradlew check, 2026-12-13).
+// [한계] 워커 크래시 후 아웃박스 가시성 리스(Visibility Lease) 만료 재획득 경로와
+//   허용되지 않은 Origin의 CORS 차단 응답은 검증하지 않는다.
+
 package com.settlebook.api;
 
 import static com.settlebook.api.jooq.Tables.OUTBOX_EVENTS;

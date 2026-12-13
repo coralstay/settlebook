@@ -1,3 +1,13 @@
+---
+title: ADR-0001 핵심 아키텍처 및 기술 스택 결정
+description: 'Settlebook 런타임·함수형 코어·불변 복식부기 원장·비동기 파이프라인 결정 기록'
+authors: [coralstay]
+license: Apache-2.0
+status: draft
+created_date: '2026-12-13'
+updated_date: '2026-12-13'
+---
+
 # ADR-0001: Settlebook 핵심 아키텍처 및 기술 스택 결정 기록
 
 - **상태**: 확정 (`Accepted`)

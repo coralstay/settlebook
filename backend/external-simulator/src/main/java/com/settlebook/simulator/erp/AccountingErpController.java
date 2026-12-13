@@ -1,3 +1,21 @@
+// ---
+// title: external-simulator/erp/AccountingErpController
+// description: '멱등 전표 생성·복식부기 차대변 균형 검증·카오스 장애 주입을 모사하는 외부 회계 ERP 시뮬레이터 컨트롤러'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] settlebook-api의 전표 발송기·서킷 브레이커·삼자 대사 파이프라인을 외부 회계 ERP 의존성 없이
+//   실제 HTTP 계약(멱등성·차대변 검증·503/429/타임아웃 장애)으로 검증할 수신 서버가 필요했다.
+// [동작] 입력: POST/GET/DELETE /erp/v1/vouchers 요청 → 처리: ChaosControlState 판정에 따라 지연 또는 503/429/504 반환,
+//   정상 시 차변·대변 합계 일치(>0) 검증 후 "tenantId:idempotencyKey" 기준 ConcurrentHashMap.computeIfAbsent로 멱등 저장 →
+//   출력: ErpVoucherResponse(전표번호·POSTED), 테넌트별 순전표 요약(ErpVoucherSummary), 또는 204 초기화 응답.
+// [확인] AccountingErpSimulatorTests(전표 생성, 동일 멱등 키 중복 방지, 순금액 집계, 503·429 주입, ./gradlew check, 2026-12-13).
+// [한계] 인메모리 ConcurrentHashMap 저장소라 프로세스 종료 시 유실되며, 불균형 전표 400 응답·역분개(REVERSAL) 차감 집계·
+//   TIMEOUT 5초 지연(504) 분기는 AccountingErpSimulatorTests에서 직접 검증하지 않았다.
+
 package com.settlebook.simulator.erp;
 
 import com.settlebook.simulator.chaos.ChaosControlState;

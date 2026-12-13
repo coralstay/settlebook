@@ -1,3 +1,25 @@
+// ---
+// title: settlebook-api/config/LocalDemoDataSeeder
+// description: 'dev 프로필 기동 시 시연용 테넌트·매장·계정·웹훅 비밀키·초기 정산 규칙을 적재하는 시더'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-13'
+// updated_date: '2026-12-13'
+// ---
+// [왜] 로컬 개발 및 웹 콘솔 시연 시 수동 데이터베이스 입력 없이 곧바로 로그인·웹훅 수신·정산 규칙
+//   미리보기를 실행할 수 있는 기본 프랜차이즈 데이터 세트가 필요하다.
+// [동작] @Profile("dev")에서만 ApplicationRunner로 실행되며, 코드가 CHICKEN_KING인 테넌트가 이미 있으면
+//   즉시 종료해 멱등성을 지킨다. 없으면 테넌트 1건, 행 수준 보안 트랜잭션(TenantTransactionExecutor)
+//   내부에 매장 2건(CK-GANGNAM, CK-HONGDAE), 역할별 사용자 2명(TENANT_ADMIN, FINANCE_VIEWER), 배달 플랫폼
+//   시뮬레이터 웹훅 비밀키 2건(BAEMIN_SIM, COUPANG_EATS_SIM), 그리고 누진 로열티 정책이 포함된 초기 정산
+//   규칙 버전 1을 생성한다.
+// [확인] 로컬 전체 스택 실기동(SPRING_PROFILES_ACTIVE=dev + docker compose up -d, 2026-12-13)으로
+//   CHICKEN_KING 시드 생성·로그인·웹훅 서명 검증·3자 대사(MATCHED, 0원) 및 ArchitectureBoundaryTest 통과를 확인함.
+// [한계] 개발 편의를 위해 시연용 비밀번호(Settlebook!2026)와 웹훅 비밀키가 코드에 평문 상수로 포함되어
+//   있으므로 dev 프로필은 로컬 환경으로만 엄격히 제한해야 한다. 이미 CHICKEN_KING 테넌트가 존재하면 하위
+//   매장·계정·규칙의 부분 누락 여부는 재검사하지 않고 건너뛴다.
+
 package com.settlebook.api.config;
 
 import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;
