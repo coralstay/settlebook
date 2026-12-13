@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 프랜차이즈 고객사가 기존 정산 이력을 훼손하지 않고 신규 규칙 버전을 등록·검증할 수 있는 인가 API가 필요하다.
 // [동작] GET/POST /api/v1/rules와 /effective, /preview 요청을 @PreAuthorize로 제어하고,
@@ -23,19 +23,23 @@ import com.settlebook.api.settlement.service.TenantRuleService;
 import com.settlebook.api.tenancy.TenantContext;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -50,11 +54,24 @@ public class TenantRuleController {
 
 	@GetMapping
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
-	public List<TenantRuleService.RuleSnapshot> listVersions(
-		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
+	public ResponseEntity<List<TenantRuleService.RuleSnapshot>> listVersions(
+		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId,
+		@RequestHeader(name = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch
 	) {
 		UUID tenantId = resolveTenantId(requestedTenantId);
-		return tenantRuleService.listVersions(tenantId);
+		List<TenantRuleService.RuleSnapshot> versions = tenantRuleService.listVersions(tenantId);
+		int latestVersion = versions.isEmpty() ? 0 : versions.get(0).version();
+		String eTag = "\"rules-" + tenantId + "-v" + latestVersion + "\"";
+		if (eTag.equals(ifNoneMatch)) {
+			return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
+				.cacheControl(CacheControl.noCache().cachePrivate())
+				.eTag(eTag)
+				.build();
+		}
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noCache().cachePrivate())
+			.eTag(eTag)
+			.body(versions);
 	}
 
 	@GetMapping("/effective")
@@ -68,20 +85,22 @@ public class TenantRuleController {
 	}
 
 	@PostMapping
-	@ResponseStatus(HttpStatus.CREATED)
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public TenantRuleService.RuleSnapshot createVersion(
+	public ResponseEntity<TenantRuleService.RuleSnapshot> createVersion(
 		@Valid @RequestBody CreateRuleVersionRequest request,
 		@AuthenticationPrincipal Jwt jwt
 	) {
 		UUID tenantId = resolveTenantId(request.tenantId());
 		String actor = jwt.getClaimAsString("email");
-		return tenantRuleService.createNewVersion(
+		TenantRuleService.RuleSnapshot created = tenantRuleService.createNewVersion(
 			tenantId,
 			request.effectiveFrom(),
 			request.ruleSpec(),
 			actor != null ? actor : jwt.getSubject()
 		);
+		return ResponseEntity.created(URI.create("/api/v1/rules?version=" + created.version()))
+			.eTag("\"rule-" + tenantId + "-v" + created.version() + "\"")
+			.body(created);
 	}
 
 	@PostMapping("/preview")

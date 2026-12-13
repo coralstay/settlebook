@@ -4,4 +4,5 @@ github_repository  = "coralstay/settlebook"
 cluster_name       = "settlebook-autopilot"
 db_tier            = "db-f1-micro"
 billing_account_id = ""
-monthly_budget_usd = 50
+budget_currency       = "USD"
+monthly_budget_amount = 90

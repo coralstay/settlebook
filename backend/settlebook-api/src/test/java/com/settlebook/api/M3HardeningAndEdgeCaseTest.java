@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 다중 워커 동시성 하 FOR UPDATE SKIP LOCKED 정확히 1회 릴레이, RLS 기반 타 테넌트 전표 재전송 공격 차단,
 //   비활성 계정·정지 테넌트·손상 JSON·미등록 매장·선취소 충돌의 표준 오류 응답 및 CORS 프리플라이트를 검증한다.
@@ -250,9 +250,19 @@ class M3HardeningAndEdgeCaseTest {
 		sendSigned(suspCode, "susp-secret", baeminPayload("e-susp", "ORDER_COMPLETED", "NEG-01", "O-SUSP", now))
 			.andExpect(status().isUnauthorized());
 
-		// 3. Malformed JSON with valid HMAC -> 400 Bad Request
-		sendSigned(activeCode, "neg-secret", "{not-valid-json")
-			.andExpect(status().isBadRequest());
+		// 3. Malformed JSON with valid HMAC -> 400 Bad Request with sanitized message (no internal class leakage)
+		MvcResult badJsonResult = sendSigned(activeCode, "neg-secret", "{not-valid-json")
+			.andExpect(status().isBadRequest())
+			.andReturn();
+		assertThat(badJsonResult.getResponse().getContentAsString())
+			.contains("Malformed JSON request payload")
+			.doesNotContain("tools.jackson")
+			.doesNotContain("com.settlebook");
+
+		// 3b. OWASP API4: Oversized webhook payload (> 256 KiB) -> 413 Payload Too Large before heap exhaustion
+		String hugePayload = "{\"pad\":\"" + "A".repeat(270_000) + "\"}";
+		sendSigned(activeCode, "neg-secret", hugePayload)
+			.andExpect(status().isPayloadTooLarge());
 
 		// 4. Unknown store code -> 404 Not Found
 		sendSigned(activeCode, "neg-secret", baeminPayload("e-nostore", "ORDER_COMPLETED", "NO-SUCH-STORE", "O-404", now))
@@ -262,13 +272,17 @@ class M3HardeningAndEdgeCaseTest {
 		sendSigned(activeCode, "neg-secret", baeminPayload("e-ooo-cancel", "ORDER_CANCELLED", "NEG-01", "O-NEVER-EXISTED", now))
 			.andExpect(status().isConflict());
 
-		// 6. CORS preflight for local Vite console origin
+		// 6. CORS preflight & OWASP A05 security response headers
 		mockMvc.perform(options("/api/v1/auth/login")
 				.header("Origin", "http://localhost:5173")
 				.header("Access-Control-Request-Method", "POST"))
 			.andExpect(status().isOk())
 			.andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"))
-			.andExpect(header().string("Access-Control-Allow-Credentials", "true"));
+			.andExpect(header().string("Access-Control-Allow-Credentials", "true"))
+			.andExpect(header().string("X-Content-Type-Options", "nosniff"))
+			.andExpect(header().string("X-Frame-Options", "DENY"))
+			.andExpect(header().string("Referrer-Policy", "no-referrer"))
+			.andExpect(header().exists("Content-Security-Policy"));
 	}
 
 	private org.springframework.test.web.servlet.ResultActions sendSigned(String tenantCode, String secret, String payload) throws Exception {

@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-13'
-updated_date: '2026-12-13'
+updated_date: '2026-12-14'
 ---
 
 # Settlebook
@@ -20,20 +20,20 @@ updated_date: '2026-12-13'
 
 ```mermaid
 flowchart LR
-    Web["운영 콘솔 (Vite + React)"] -->|"HTTP JSON + 제이슨 웹 토큰"| Api["정산 본체 서버 (settlebook-api)"]
+    Web["운영 콘솔 (Next.js 16 + React 19 + TypeScript)"] -->|"GCE Ingress + Cloud Armor 웹 방화벽"| Api["정산 본체 서버 (settlebook-api)"]
     SimDel["배달 플랫폼 시뮬레이터 A·B (external-simulator)"] -->|"외부 이벤트 콜백 + HMAC-SHA256"| Api
 
-    Api -->|"트랜잭션 쓰기 + PostgreSQL 행 수준 보안"| Pg["PostgreSQL 17 (Cloud SQL)"]
+    Api -->|"트랜잭션 쓰기 + PostgreSQL 행 수준 보안"| Pg["PostgreSQL 18 (Cloud SQL 비공개 VPC)"]
     Api -->|"복잡 대사·키셋 집계 조회 (jOOQ)"| Pg
 
     Pg -->|"트랜잭션 아웃박스 (SKIP LOCKED)"| PubSub["Google Cloud Pub/Sub"]
-    PubSub -->|"전표 전송 구독자"| Worker["비동기 워커 (settlebook-api)"]
+    PubSub -->|"전표 전송 구독자 (Workload Identity)"| Worker["비동기 워커 (settlebook-api)"]
     PubSub -->|"재시도 한도 초과"| Dlt["실패 메시지 보관 토픽"]
 
     Worker -->|"선언형 @HttpExchange + Resilience4j 회로 차단기"| SimErp["회계 전사적 자원 관리 시뮬레이터"]
     Worker -->|"전송 결과·일별 집계 기록"| Pg
 
-    Api -->|"OpenTelemetry 지표·로그·추적"| Obs["Prometheus · Grafana · Loki · Tempo"]
+    Api -->|"OpenTelemetry 지표·로그·추적"| Obs["Managed Prometheus · Cloud Monitoring · Grafana"]
 ```
 
 ---
@@ -43,14 +43,14 @@ flowchart LR
 | 영역 | 기술 스택 |
 | :--- | :--- |
 | **백엔드 런타임** | `Java 25 (장기 지원 버전)`, `Spring Boot 4.2.0`, `Gradle 9.9.4` (`Kotlin` 빌드 스크립트), `Java` 가상 스레드 |
-| **데이터베이스·접근** | `PostgreSQL 17`, `Spring Data JPA` (`Hibernate 7`, `ddl-auto=validate`), `jOOQ` (실제 `PostgreSQL 17` 자동 코드 생성), `Flyway` |
+| **데이터베이스·접근** | `PostgreSQL 18`, `Spring Data JPA` (`Hibernate 7`, `ddl-auto=validate`), `jOOQ` (실제 `PostgreSQL 18` 자동 코드 생성), `Flyway` |
 | **원장·격리·최적화** | 불변 복식부기 원장(역분개 + 지연 균형 검증 트리거), 영업일 월별 `RANGE` 파티셔닝, `Row-Level Security (행 수준 보안)` |
-| **인증·보안** | 이중 `Spring Security` 체인 (`RS256` 제이슨 웹 토큰·역할 기반 접근 제어·리프레시 로테이션 재사용 탐지 / 외부 콜백 `HMAC-SHA256` + 5분 재전송 차단) |
+| **인증·보안** | 이중 `Spring Security` 체인 (`RS256` 제이슨 웹 토큰·역할 기반 접근 제어·리프레시 로테이션 재사용 탐지 / 외부 콜백 `HMAC-SHA256` + 5분 재전송 차단), `Google Cloud Armor` 웹 방화벽, `Secret Manager` |
 | **비동기·회복 탄력성** | `PostgreSQL` 트랜잭션 아웃박스(`FOR UPDATE SKIP LOCKED`), `Google Cloud Pub/Sub` (`Spring Framework on Google Cloud 9.0.0`), `@HttpExchange` + `Resilience4j` |
 | **아키텍처 경계 강제** | `ArchUnit 1.5.1` (12개 경계 규칙: 순수 함수형 코어 입출력 차단, 부동소수점 화폐 금지, 모든 관리 엔드포인트 `@PreAuthorize` 필수, 순환 의존성 0) |
-| **프론트엔드** | `Vite 6 + React 19 + TypeScript 5.8` (단일 페이지 애플리케이션 비루트 `Nginx` 분리 배포) |
-| **관측성·계약·부하** | `OpenTelemetry`, `Micrometer`, `Prometheus`, `Grafana`, `springdoc-openapi 3.2.1`, `Testcontainers`, `k6` |
-| **클라우드·배포** | `Google Cloud Platform` (`Google Kubernetes Engine Autopilot`, `Cloud SQL`, `Artifact Registry`, 워크로드 신원 연합), `Terraform`, `GitHub Actions`, `Helm`, `Argo CD`, `Trivy` |
+| **프론트엔드** | `Next.js 16 + React 19 + TypeScript 5.8 + Tailwind CSS 4 + Recharts` (6개 업무 화면, 비루트 `standalone` 컨테이너 분리 배포) |
+| **관측성·계약·부하** | `OpenTelemetry`, `Micrometer`, `Managed Service for Prometheus`, `Cloud Monitoring`, `Grafana`, `springdoc-openapi 3.2.1`, `Testcontainers`, `k6` |
+| **클라우드·배포** | `Google Cloud Platform` (`Google Kubernetes Engine Autopilot`, `Cloud SQL PostgreSQL 18`, `Artifact Registry`, `Secret Manager`, `Cloud Armor`, `Cloud Build`, `Cloud Deploy`, `Infrastructure Manager`, 워크로드 신원 연합), `Terraform`, `GitHub Actions`, `Helm`, `Argo CD`, `Trivy` |
 
 ---
 
@@ -73,20 +73,24 @@ settlebook/
 │   ├── settings.gradle.kts          # Gradle 멀티 모듈 루트
 │   ├── settlebook-api/              # 정산·복식부기·보안·아웃박스·대사 본체 (+ Dockerfile)
 │   └── external-simulator/          # 배달앱 2종 + 회계 시스템 + 장애 주입 시뮬레이터 (+ Dockerfile)
-├── frontend/                        # Vite + React + TypeScript 운영 콘솔 (+ 비루트 Nginx Dockerfile)
+├── frontend/                        # Next.js 16 + React 19 + TypeScript 운영 콘솔 (+ 비루트 standalone Dockerfile)
 ├── infra/
 │   ├── local/                       # 로컬 PostgreSQL 역할 초기화 및 Grafana 대시보드 JSON
-│   └── terraform/                   # Google Cloud Platform (VPC·GKE Autopilot·Cloud SQL·Pub/Sub·WIF·예산 경보)
+│   └── terraform/                   # Google Cloud Platform (VPC·GKE Autopilot·Cloud SQL 18·Secret Manager·Cloud Armor·Cloud Monitoring·Pub/Sub·WIF·예산 경보)
 ├── deploy/
 │   ├── helm/                        # Helm 차트 3종 (settlebook-api, external-simulator, settlebook-web)
+│   ├── clouddeploy/                 # Google Cloud Deploy 전달 파이프라인 및 타깃 매니페스트
 │   └── argocd/                      # Argo CD AppProject 및 자동 동기화 Application 매니페스트
+├── cloudbuild.yaml                  # Google Cloud Build 컨테이너 빌드·Cloud Deploy 릴리즈 파이프라인
+├── skaffold.yaml                    # Cloud Deploy용 Helm 렌더링·배포 매니페스트
 ├── loadtest/k6/                     # k6 웹훅 유입·키셋 원장 조회·무중단 롤링 배포 검증 스크립트
 ├── docs/
-│   ├── adr/                         # 아키텍처 결정 기록 및 PostgreSQL 실측 벤치마크 보고서
+│   ├── adr/                         # 아키텍처 결정 기록·PostgreSQL 벤치마크·HTTP/1.1~3 REST API 설계 명세
+│   ├── security/                    # OWASP Top 10 및 API Security Top 10 보안 감사·조치 리포트
 │   └── runbooks/                    # 운영 장애 대응 런북
 ├── .github/workflows/               # 지속적 통합(ci.yml) 및 키 없는 OIDC GitOps 릴리즈(cd-image-release.yml)
-├── references/                      # 확정 기술 스택 공식 문서 48건 스냅샷·도서 목록·오픈소스 동기화 도구
-└── docker-compose.yml               # PostgreSQL 17 + Pub/Sub Emulator + Grafana LGTM
+├── references/                      # 확정 기술 스택 공식 문서·HTTP RFC·Roy Fielding 논문·OWASP 64건 스냅샷 및 오픈소스 동기화 도구
+└── docker-compose.yml               # PostgreSQL 18 + Pub/Sub Emulator + Grafana LGTM
 ```
 
 ---
@@ -97,15 +101,15 @@ settlebook/
 - [x] **M2. 이중 보안 체인·버전 관리 규칙 엔진·복식부기 분개 엔진**: `Flyway` V3, `RS256` 제이슨 웹 토큰·리프레시 토큰 가족 폐기, 역할 기반 접근 제어, `HMAC-SHA256` 웹훅 필터, 전략 레지스트리(정률·구간 누진·정액 로열티 및 반올림), 순수 함수형 복식부기 분개·역분개 엔진
 - [x] **M3. 외부 시뮬레이터·비동기 파이프라인·`ArchUnit` 경계 강제**: 배달앱 2종·회계 시스템·장애 주입 시뮬레이터, 원시 수집·정규화·아웃박스 릴레이(`FOR UPDATE SKIP LOCKED` 8스레드 경합 검증) → `Google Cloud Pub/Sub Emulator` → `@HttpExchange` + `Resilience4j` 회로 차단기 전표 전송·재처리, `ArchUnit` 12개 경계 규칙 및 극단 경계값·교차 테넌트 침투 테스트
 - [x] **M4. 3자 차액 대사·집계·대용량 쿼리 최적화**: 3자 대사 API, 점포별 집계, 키셋 페이지네이션(`N+1` 0건), 24만 행 `PostgreSQL 17` 실측 벤치마크([ADR-0002](docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md))
-- [x] **M5. 프론트엔드 운영 콘솔**: `Vite + React + TypeScript` 5개 업무 화면 및 프로덕션 비루트 `Nginx` 컨테이너
-- [x] **M6. 관측성·계약 문서·부하 테스트·지속적 통합**: `OpenAPI 3` (`/v3/api-docs`), `Grafana` 대시보드, `k6` 스크립트 3종, `GitHub Actions` 지속적 통합 및 장애 대응 런북
-- [x] **M7. `Google Cloud Platform` 코드형 인프라·`Helm`·`Argo CD` 준비 완료**: `Terraform validate`, `Helm lint` 3종, `Trivy` 보안 설정 20개 대상 `HIGH/CRITICAL 0건` 통과 *(실운영 클라우드 프로비저닝은 아래 배포 절차로 프로젝트 식별자 지정 후 실행)*
+- [x] **M5. 프론트엔드 운영 콘솔**: `Next.js 16 + React 19 + TypeScript + Tailwind CSS 4 + Recharts` 6개 업무 화면 및 프로덕션 비루트 `standalone` 컨테이너
+- [x] **M6. 관측성·계약 문서·부하 테스트·지속적 통합**: `OpenAPI 3` (`/v3/api-docs`), `Grafana` 대시보드, `k6` 스크립트 3종 실측 완료, `GitHub Actions` 지속적 통합 및 장애 대응 런북
+- [x] **M7. `Google Cloud Platform` 실운영 배포·OWASP 보안 감사·HTTP RFC API 고도화**: `Google Kubernetes Engine Autopilot` (`asia-northeast3`), `Cloud SQL PostgreSQL 18`, `Secret Manager`(DB·영속 `RS256` 키), `Cloud Armor`(OWASP CRS + `json_parsing=STANDARD` + 로그인 속도 제한), `Cloud Monitoring`, `Cloud Pub/Sub`, `Cloud Build`, `Cloud Deploy`, `Infrastructure Manager`, 워크로드 신원 연합, 컨테이너 3종·IaC `Trivy HIGH/CRITICAL 0건`, [OWASP 보안 감사 리포트](docs/security/owasp-audit-report.md) 및 [HTTP/1.1·2·3·REST API 설계 명세](docs/adr/0003-http-rfc-and-rest-api-design.md) 완료
 
 ---
 
 ## 로컬 실행 및 검증
 
-### 1. 백엔드 전체 검증 (`ArchUnit` + 단위 + `Testcontainers` `PostgreSQL 17` + `Pub/Sub Emulator` + 24만 행 벤치마크)
+### 1. 백엔드 전체 검증 (`ArchUnit` + 단위 + `Testcontainers` `PostgreSQL 18` + `Pub/Sub Emulator` + 24만 행 벤치마크)
 ```bash
 cd backend
 ./gradlew check bootJar

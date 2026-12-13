@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-13'
+# updated_date: '2026-12-14'
 # ---
 
 {{- if .Values.ingress.enabled }}
@@ -30,6 +30,27 @@ spec:
                 port:
                   number: 8080
           - path: /webhooks
+            pathType: Prefix
+            backend:
+              service:
+                name: settlebook-api
+                port:
+                  number: 8080
+          - path: /actuator/health
+            pathType: Prefix
+            backend:
+              service:
+                name: settlebook-api
+                port:
+                  number: 8080
+          - path: /v3/api-docs
+            pathType: Prefix
+            backend:
+              service:
+                name: settlebook-api
+                port:
+                  number: 8080
+          - path: /swagger-ui
             pathType: Prefix
             backend:
               service:

@@ -25,3 +25,17 @@ output "github_wif_provider" {
 output "github_deployer_service_account" {
   value = google_service_account.ci_deployer.email
 }
+
+output "cloud_armor_policy" {
+  value = google_compute_security_policy.settlebook_waf.name
+}
+
+output "secret_manager_ids" {
+  value = [
+    google_secret_manager_secret.db_admin_password.secret_id,
+    google_secret_manager_secret.db_app_password.secret_id,
+    google_secret_manager_secret.datasource_url.secret_id,
+    google_secret_manager_secret.jwt_private_key.secret_id,
+    google_secret_manager_secret.jwt_public_key.secret_id,
+  ]
+}

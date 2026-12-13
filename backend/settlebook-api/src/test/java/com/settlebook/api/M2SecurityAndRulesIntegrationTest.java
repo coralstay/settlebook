@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 리프레시 토큰 회전 및 재사용 시 세션 패밀리 전체 폐기, 역할 기반 접근 제어(TENANT_ADMIN vs FINANCE_VIEWER),
 //   시점별 정산 규칙 버전 소급 적용·복식부기 영속성, 웹훅 HMAC 서명·타임스탬프 허용 창 차단을 실제 DB에서 검증한다.
@@ -21,6 +21,7 @@ package com.settlebook.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -118,13 +119,14 @@ class M2SecurityAndRulesIntegrationTest {
 			now
 		));
 
-		// 1. Login -> receives RS256 access token + HttpOnly refresh cookie
+		// 1. Login -> receives RS256 access token + HttpOnly refresh cookie + RFC 9111 Cache-Control: no-store
 		MvcResult loginResult = mockMvc.perform(post("/api/v1/auth/login")
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("""
 					{"email":"%s","password":"StrongPass!123"}
 					""".formatted(email)))
 			.andExpect(status().isOk())
+			.andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
 			.andExpect(jsonPath("$.accessToken").isNotEmpty())
 			.andExpect(jsonPath("$.role").value("TENANT_ADMIN"))
 			.andReturn();
@@ -144,10 +146,11 @@ class M2SecurityAndRulesIntegrationTest {
 		assertThat(refreshCookie2).isNotNull();
 		assertThat(refreshCookie2.getValue()).isNotEqualTo(refreshCookie1.getValue());
 
-		// 3. Replay already-rotated cookie1 -> reuse detected -> 401 AND revokes entire family
+		// 3. Replay already-rotated cookie1 -> reuse detected -> 401 RFC 9457 ProblemDetail AND revokes entire family
 		mockMvc.perform(post("/api/v1/auth/refresh")
 				.cookie(refreshCookie1))
 			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.type").value("https://settlebook.dev/problems/authentication-failed"))
 			.andExpect(jsonPath("$.title").value("Authentication Failed"));
 
 		// 4. Previously valid cookie2 must now ALSO fail because family was revoked
@@ -179,7 +182,7 @@ class M2SecurityAndRulesIntegrationTest {
 		String adminToken = loginAndGetAccessToken(adminEmail, "Pass!1234");
 		String viewerToken = loginAndGetAccessToken(viewerEmail, "Pass!1234");
 
-		// 1. TENANT_ADMIN publishes Rule v1 (effective 2026-11-01, 6.8% Baemin fee)
+		// 1. TENANT_ADMIN publishes Rule v1 (effective 2026-11-01, 6.8% Baemin fee) -> 201 Created + RFC 9110 Location & ETag
 		SettlementRuleSpec v1Spec = buildRuleSpec(680, 300);
 		mockMvc.perform(post("/api/v1/rules")
 				.header("Authorization", "Bearer " + adminToken)
@@ -189,6 +192,8 @@ class M2SecurityAndRulesIntegrationTest {
 					"ruleSpec", v1Spec
 				))))
 			.andExpect(status().isCreated())
+			.andExpect(header().string("Location", "/api/v1/rules?version=1"))
+			.andExpect(header().exists("ETag"))
 			.andExpect(jsonPath("$.version").value(1));
 
 		// 2. TENANT_ADMIN publishes Rule v2 (effective 2026-12-01, 9.8% Baemin fee)
@@ -213,13 +218,20 @@ class M2SecurityAndRulesIntegrationTest {
 				))))
 			.andExpect(status().isForbidden());
 
-		// 4. FINANCE_VIEWER can list versions under RLS -> sees v2 and v1
-		mockMvc.perform(get("/api/v1/rules")
+		// 4. FINANCE_VIEWER can list versions under RLS -> sees v2 and v1, and RFC 9110 If-None-Match yields 304 Not Modified
+		MvcResult rulesListRes = mockMvc.perform(get("/api/v1/rules")
 				.header("Authorization", "Bearer " + viewerToken))
 			.andExpect(status().isOk())
+			.andExpect(header().exists("ETag"))
 			.andExpect(jsonPath("$.length()").value(2))
 			.andExpect(jsonPath("$[0].version").value(2))
-			.andExpect(jsonPath("$[1].version").value(1));
+			.andExpect(jsonPath("$[1].version").value(1))
+			.andReturn();
+		String rulesEtag = rulesListRes.getResponse().getHeader("ETag");
+		mockMvc.perform(get("/api/v1/rules")
+				.header("Authorization", "Bearer " + viewerToken)
+				.header("If-None-Match", rulesEtag))
+			.andExpect(status().isNotModified());
 
 		// 5. Historical preview for Nov 15 order resolves Rule v1 (6.8% -> 2,040 KRW)
 		SettlementOrderInput novOrder = new SettlementOrderInput(

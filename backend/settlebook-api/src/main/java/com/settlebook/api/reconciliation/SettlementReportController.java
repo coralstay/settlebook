@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 프랜차이즈 관리자와 재무 열람자가 테넌트 격리 범위 안에서 매장·정산·복식부기 원장을 조회할 읽기 API가 필요하다.
 // [동작] GET /api/v1/reports 아래 stores, daily-settlements, ledgers 엔드포인트를 @PreAuthorize로 보호하고,
@@ -19,11 +19,15 @@ import com.settlebook.api.tenancy.TenantContext;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @RestController
 @RequestMapping("/api/v1/reports")
@@ -59,7 +63,7 @@ public class SettlementReportController {
 
 	@GetMapping("/ledgers")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
-	public SettlementReportService.KeysetLedgerPage listLedgersKeyset(
+	public ResponseEntity<SettlementReportService.KeysetLedgerPage> listLedgersKeyset(
 		@RequestParam(name = "from", required = false) LocalDate from,
 		@RequestParam(name = "to", required = false) LocalDate to,
 		@RequestParam(name = "cursorDate", required = false) LocalDate cursorDate,
@@ -67,9 +71,25 @@ public class SettlementReportController {
 		@RequestParam(name = "limit", defaultValue = "20") int limit,
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
-		return reportService.listLedgersKeyset(
+		SettlementReportService.KeysetLedgerPage page = reportService.listLedgersKeyset(
 			resolveTenantId(requestedTenantId), from, to, cursorDate, cursorId, limit
 		);
+		ResponseEntity.BodyBuilder response = ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate());
+		if (page.hasNext() && page.nextCursorDate() != null && page.nextCursorId() != null) {
+			UriComponentsBuilder nextUri = UriComponentsBuilder.fromPath("/api/v1/reports/ledgers")
+				.queryParam("limit", Math.max(1, Math.min(limit, 100)))
+				.queryParam("cursorDate", page.nextCursorDate())
+				.queryParam("cursorId", page.nextCursorId());
+			if (from != null) {
+				nextUri.queryParam("from", from);
+			}
+			if (to != null) {
+				nextUri.queryParam("to", to);
+			}
+			response.header(HttpHeaders.LINK, "<" + nextUri.build().toUriString() + ">; rel=\"next\"");
+		}
+		return response.body(page);
 	}
 
 	private UUID resolveTenantId(UUID requestedTenantId) {

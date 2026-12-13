@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 웹 콘솔이 JavaScript에서 접근 불가능한 HttpOnly 쿠키로 리프레시 토큰을 안전하게 보관하면서
 //   단기 수명 RS256 액세스 토큰을 발급·회전·폐기할 인증 REST API 경계가 필요했다.
@@ -28,6 +28,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.UUID;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
@@ -100,6 +101,8 @@ public class AuthController {
 			tokens.role()
 		);
 		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore())
+			.header(HttpHeaders.PRAGMA, "no-cache")
 			.header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
 			.body(body);
 	}

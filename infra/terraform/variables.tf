@@ -33,10 +33,16 @@ variable "billing_account_id" {
   default     = ""
 }
 
-variable "monthly_budget_usd" {
-  description = "Monthly spending budget threshold in USD"
+variable "budget_currency" {
+  description = "Currency code matching the Google Cloud billing account (e.g. KRW or USD)"
+  type        = string
+  default     = "USD"
+}
+
+variable "monthly_budget_amount" {
+  description = "Monthly spending budget threshold in budget_currency"
   type        = number
-  default     = 50
+  default     = 90
 }
 
 variable "authorized_control_plane_cidrs" {

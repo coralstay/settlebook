@@ -1,16 +1,16 @@
 // ---
 // title: settlebook-api/codegen/JooqCodegenRunner
-// description: 'Flyway 마이그레이션과 PostgreSQL 17 기반 jOOQ 타입 안전 코드 생성 실행기'
+// description: 'Flyway 마이그레이션과 PostgreSQL 18 기반 jOOQ 타입 안전 코드 생성 실행기'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
-// [왜] 서드파티 Gradle 플러그인 버전 결합 없이 PostgreSQL 17 고유 기능(월별 범위 파티션, JSONB,
+// [왜] 서드파티 Gradle 플러그인 버전 결합 없이 PostgreSQL 18 고유 기능(월별 범위 파티션, JSONB,
 //   행 수준 보안 정책)이 반영된 스키마에서 jOOQ 타입 안전 클래스를 생성하기 위해 별도 실행기를 둔다.
 // [동작] 인자 2개(migrationDir, outputDir)를 받아 환경 변수 JOOQ_DB_URL이 지정되면 해당 데이터베이스에,
-//   없으면 Testcontainers 기반 임시 postgres:17-alpine 컨테이너에 연결한다. Flyway.migrate()로 SQL
+//   없으면 Testcontainers 기반 임시 postgres:18-alpine 컨테이너에 연결한다. Flyway.migrate()로 SQL
 //   마이그레이션을 적용한 뒤 org.jooq.codegen.GenerationTool로 public 스키마를 역공학해
 //   com.settlebook.api.jooq 패키지에 불변 레코드·불변 데이터 객체·java.time 타입을 생성하며,
 //   flyway_schema_history와 월별 자식 파티션(.*_[0-9]{4}_[0-9]{2})은 제외한다.
@@ -45,7 +45,7 @@ import org.testcontainers.utility.DockerImageName;
  */
 public final class JooqCodegenRunner {
 
-	private static final String POSTGRES_IMAGE = "postgres:17-alpine";
+	private static final String POSTGRES_IMAGE = "postgres:18-alpine";
 
 	private JooqCodegenRunner() {
 	}

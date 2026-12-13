@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 원장-ERP-일별정산 삼자 대사의 불일치 탐지 및 릴레이 후 일치(0원 오차), 월별 파티션 경계를 넘는 키셋 페이지네이션 무중복 순회,
 //   OpenAPI 문서 제공, 24만 행 기준 비파티션 OFFSET 대비 파티션 프루닝+키셋 탐색의 블록·지연 절감을 실측 검증한다.
@@ -188,7 +188,7 @@ class M4ReconciliationAndQueryOptimizationTest {
 			.andExpect(jsonPath("$.discrepancyKrw").value(0))
 			.andExpect(jsonPath("$.details.pendingVoucherCount").value(0));
 
-		// 4. Daily store settlements & OpenAPI spec endpoint work cleanly
+		// 4. Daily store settlements, RFC 8288 Link keyset pagination, & OpenAPI spec endpoint work cleanly
 		mockMvc.perform(get("/api/v1/reports/daily-settlements")
 				.header("Authorization", "Bearer " + token)
 				.param("from", "2026-12-13")
@@ -196,6 +196,18 @@ class M4ReconciliationAndQueryOptimizationTest {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$[0].orderCount").value(3))
 			.andExpect(jsonPath("$[0].grossSalesKrw").value(90000));
+
+		mockMvc.perform(get("/api/v1/reports/ledgers")
+				.header("Authorization", "Bearer " + token)
+				.param("from", "2026-12-13")
+				.param("to", "2026-12-13")
+				.param("limit", "2"))
+			.andExpect(status().isOk())
+			.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+				.string("Cache-Control", org.hamcrest.Matchers.containsString("no-store")))
+			.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+				.string("Link", org.hamcrest.Matchers.containsString("rel=\"next\"")))
+			.andExpect(jsonPath("$.hasNext").value(true));
 
 		mockMvc.perform(get("/v3/api-docs"))
 			.andExpect(status().isOk())

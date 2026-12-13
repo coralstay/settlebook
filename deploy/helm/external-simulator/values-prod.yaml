@@ -5,12 +5,12 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-13'
+# updated_date: '2026-12-14'
 # ---
 
 replicaCount: 1
 
 image:
-  repository: asia-northeast3-docker.pkg.dev/PROJECT_ID/settlebook/external-simulator
-  tag: "initial"
+  repository: asia-northeast3-docker.pkg.dev/settlebook-coralstay/settlebook/external-simulator
+  tag: "v1.0.2"
   pullPolicy: IfNotPresent

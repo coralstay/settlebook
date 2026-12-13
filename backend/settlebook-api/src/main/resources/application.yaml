@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-13'
+# updated_date: '2026-12-14'
 # ---
 
 spring:
@@ -55,8 +55,14 @@ spring:
         enabled: ${GCP_PUBSUB_ENABLED:true}
 
 server:
-  port: ${SETTLEBOOK_API_PORT:8080}
+  port: ${APP_HTTP_PORT:8080}
   shutdown: graceful
+  http2:
+    enabled: true
+  compression:
+    enabled: true
+    min-response-size: 1KB
+    mime-types: application/json,application/problem+json,text/plain
 
 settlebook:
   scheduling:

@@ -1,16 +1,16 @@
 # ---
 # title: docker-compose.yml
-# description: '로컬 개발용 PostgreSQL 17·Pub/Sub 에뮬레이터·Grafana LGTM 컴포즈 구성'
+# description: '로컬 개발용 PostgreSQL 18·Pub/Sub 에뮬레이터·Grafana LGTM 컴포즈 구성'
 # authors: [coralstay]
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-13'
+# updated_date: '2026-12-14'
 # ---
 
 services:
   postgres:
-    image: postgres:17-alpine
+    image: postgres:18-alpine
     container_name: settlebook-postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-settlebook_settlement}

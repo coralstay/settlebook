@@ -5,10 +5,13 @@ build/
 *.class
 *.log
 
-# Frontend (Vite + React)
+# Frontend (Next.js)
 node_modules/
 dist/
 .vite/
+.next/
+out/
+next-env.d.ts
 
 # Terraform
 .terraform/

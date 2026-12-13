@@ -14,11 +14,12 @@ resource "random_password" "db_app_password" {
 
 resource "google_sql_database_instance" "postgres" {
   name                = "settlebook-pg-${random_id.sql_suffix.hex}"
-  database_version    = "POSTGRES_17"
+  database_version    = "POSTGRES_18"
   region              = var.region
   deletion_protection = false
 
   settings {
+    edition           = "ENTERPRISE"
     tier              = var.db_tier
     availability_type = "ZONAL"
     disk_type         = "PD_SSD"

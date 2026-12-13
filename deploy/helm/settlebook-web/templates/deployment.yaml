@@ -1,11 +1,11 @@
 # ---
 # title: deploy/helm/settlebook-web/templates/deployment.yaml
-# description: 'settlebook-web 비루트 Nginx 정적 콘솔 Deployment 템플릿'
+# description: 'settlebook-web 비루트 Next.js standalone 운영 콘솔 Deployment 템플릿'
 # authors: [coralstay]
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-13'
+# updated_date: '2026-12-14'
 # ---
 
 apiVersion: apps/v1
@@ -31,10 +31,12 @@ spec:
         app.kubernetes.io/name: settlebook-web
         app.kubernetes.io/part-of: settlebook
     spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
-        runAsUser: 100
-        runAsGroup: 101
+        runAsUser: 1001
+        runAsGroup: 1001
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -44,6 +46,11 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+          env:
+            - name: INTERNAL_API_URL
+              value: "http://settlebook-api:8080"
+            - name: INTERNAL_SIM_URL
+              value: "http://external-simulator:8081"
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -51,10 +58,10 @@ spec:
               drop:
                 - ALL
           volumeMounts:
-            - name: nginx-cache
-              mountPath: /var/cache/nginx
-            - name: nginx-run
-              mountPath: /var/run
+            - name: next-cache
+              mountPath: /app/.next/cache
+            - name: tmp
+              mountPath: /tmp
           readinessProbe:
             httpGet:
               path: /healthz
@@ -68,7 +75,7 @@ spec:
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
       volumes:
-        - name: nginx-cache
+        - name: next-cache
           emptyDir: {}
-        - name: nginx-run
+        - name: tmp
           emptyDir: {}

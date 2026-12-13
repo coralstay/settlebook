@@ -5,20 +5,36 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-13'
+# updated_date: '2026-12-14'
 # ---
 
-replicaCount: 2
+replicaCount: 1
 
 image:
-  repository: asia-northeast3-docker.pkg.dev/PROJECT_ID/settlebook/settlebook-api
-  tag: "initial"
+  repository: asia-northeast3-docker.pkg.dev/settlebook-coralstay/settlebook/settlebook-api
+  tag: "v1.0.3"
   pullPolicy: IfNotPresent
 
+serviceAccount:
+  name: settlebook-api
+  gcpServiceAccountEmail: "settlebook-api-runtime@settlebook-coralstay.iam.gserviceaccount.com"
+
 env:
-  GCP_PROJECT_ID: "PROJECT_ID"
+  SPRING_PROFILES_ACTIVE: "demo"
+  GCP_PROJECT_ID: "settlebook-coralstay"
   GCP_PUBSUB_ENABLED: "true"
   SETTLEBOOK_PUBSUB_SUBSCRIBER_ENABLED: "true"
   SETTLEBOOK_ERP_BASE_URL: "http://external-simulator:8081"
   LOG_STRUCTURED_FORMAT: "ecs"
   OTEL_TRACING_PROBABILITY: "0.2"
+  MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED: "false"
+  MANAGEMENT_TRACING_EXPORT_ENABLED: "false"
+
+autoscaling:
+  enabled: true
+  minReplicas: 1
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
+
+pdb:
+  enabled: false

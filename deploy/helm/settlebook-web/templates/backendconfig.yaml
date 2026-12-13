@@ -1,0 +1,27 @@
+# ---
+# title: deploy/helm/settlebook-web/templates/backendconfig.yaml
+# description: 'settlebook-web GCE Ingress 백엔드에 Google Cloud Armor WAF와 /healthz 헬스체크를 연결하는 BackendConfig'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata:
+  name: settlebook-web-backendconfig
+  labels:
+    app.kubernetes.io/name: settlebook-web
+spec:
+  securityPolicy:
+    name: settlebook-waf-policy
+  healthCheck:
+    checkIntervalSec: 15
+    timeoutSec: 5
+    healthyThreshold: 1
+    unhealthyThreshold: 3
+    type: HTTP
+    requestPath: /healthz
+    port: 8080

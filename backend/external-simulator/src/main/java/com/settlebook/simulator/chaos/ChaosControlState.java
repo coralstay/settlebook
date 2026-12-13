@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 서킷 브레이커와 재전송 복구를 검증하려면 재기동 없이 런타임에 ERP 503 장애·429 속도 제한·네트워크 지연을
 //   횟수 제한 또는 무기한으로 주입하고 동시 요청에서도 안전하게 카운터를 차감해야 했다.
@@ -36,6 +36,9 @@ public class ChaosControlState {
 		TIMEOUT
 	}
 
+	private static final int MAX_LATENCY_MS = 5_000;
+	private static final int MAX_FAIL_COUNT = 50;
+
 	private final AtomicReference<FailureMode> erpFailureMode = new AtomicReference<>(FailureMode.NONE);
 	private final AtomicInteger remainingFailures = new AtomicInteger(-1); // -1 = indefinite while mode != NONE
 	private final AtomicInteger latencyMs = new AtomicInteger(0);
@@ -46,8 +49,11 @@ public class ChaosControlState {
 
 	public ChaosSnapshot configure(FailureMode mode, Integer failNextCount, Integer latencyMillis) {
 		erpFailureMode.set(mode != null ? mode : FailureMode.NONE);
-		remainingFailures.set(failNextCount != null ? failNextCount : -1);
-		latencyMs.set(latencyMillis != null ? Math.max(0, latencyMillis) : 0);
+		int boundedFailCount = failNextCount == null
+			? -1
+			: (failNextCount < 0 ? -1 : Math.min(failNextCount, MAX_FAIL_COUNT));
+		remainingFailures.set(boundedFailCount);
+		latencyMs.set(latencyMillis != null ? Math.max(0, Math.min(latencyMillis, MAX_LATENCY_MS)) : 0);
 		return snapshot();
 	}
 

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 외부 회계 ERP 시뮬레이터가 동일 idempotencyKey 재전송 시 중복 기표를 방지하고,
 //   /sim/chaos 설정에 따라 HTTP 503과 Retry-After 포함 HTTP 429를 정확히 반환하는지 검증한다.
@@ -119,5 +119,55 @@ class AccountingErpSimulatorTests {
 				.content(validVoucher))
 			.andExpect(status().isTooManyRequests())
 			.andExpect(header().exists("Retry-After"));
+	}
+
+	@Test
+	void owaspGuardsRejectSsrfTargetUrlExcessiveDuplicatesAndClampChaosBounds() throws Exception {
+		// 1. OWASP A10 SSRF: arbitrary targetBaseUrl must be rejected with 400 Bad Request
+		mockMvc.perform(post("/sim/delivery/dispatch")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{
+					  "platformCode": "BAEMIN_SIM",
+					  "tenantCode": "CHICKEN_KING",
+					  "webhookSecret": "sec",
+					  "storeCode": "CK-GANGNAM",
+					  "eventId": "evt-ssrf",
+					  "orderId": "ord-ssrf",
+					  "eventType": "ORDER_COMPLETED",
+					  "grossAmountKrw": 10000,
+					  "duplicateCount": 1,
+					  "targetBaseUrl": "http://169.254.169.254/computeMetadata/v1"
+					}
+					"""))
+			.andExpect(status().isBadRequest());
+
+		// 2. OWASP API4 amplification guard: duplicateCount > 5 must be rejected with 400
+		mockMvc.perform(post("/sim/delivery/dispatch")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{
+					  "platformCode": "BAEMIN_SIM",
+					  "tenantCode": "CHICKEN_KING",
+					  "webhookSecret": "sec",
+					  "storeCode": "CK-GANGNAM",
+					  "eventId": "evt-amp",
+					  "orderId": "ord-amp",
+					  "eventType": "ORDER_COMPLETED",
+					  "grossAmountKrw": 10000,
+					  "duplicateCount": 99
+					}
+					"""))
+			.andExpect(status().isBadRequest());
+
+		// 3. OWASP API4 chaos resource bounds: latencyMs clamped to 5000 and failNextCount clamped to 50
+		mockMvc.perform(put("/sim/chaos")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"erpFailureMode":"HTTP_503","failNextCount":9999,"latencyMs":999999}
+					"""))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.remainingFailures").value(50))
+			.andExpect(jsonPath("$.latencyMs").value(5000));
 	}
 }

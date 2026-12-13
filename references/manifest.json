@@ -290,6 +290,102 @@
       "slug": "typescript-handbook",
       "title": "TypeScript — The TypeScript Handbook",
       "url": "https://www.typescriptlang.org/docs/handbook/intro.html"
+    },
+    {
+      "category": "http-rest-rfc",
+      "slug": "rfc9110-http-semantics",
+      "title": "RFC 9110 — HTTP Semantics (Methods, Status Codes, Caching, Conditional Requests)",
+      "url": "https://www.rfc-editor.org/rfc/rfc9110.html"
+    },
+    {
+      "category": "http-rest-rfc",
+      "slug": "rfc9111-http-caching",
+      "title": "RFC 9111 — HTTP Caching (Cache-Control, ETag, Vary, Private/Shared Caches)",
+      "url": "https://www.rfc-editor.org/rfc/rfc9111.html"
+    },
+    {
+      "category": "http-rest-rfc",
+      "slug": "rfc9112-http-1-1",
+      "title": "RFC 9112 — HTTP/1.1 (Message Syntax, Persistent Connections, Chunked Transfer)",
+      "url": "https://www.rfc-editor.org/rfc/rfc9112.html"
+    },
+    {
+      "category": "http-rest-rfc",
+      "slug": "rfc9113-http-2",
+      "title": "RFC 9113 — HTTP/2 (Binary Framing, Stream Multiplexing, HPACK, Flow Control)",
+      "url": "https://www.rfc-editor.org/rfc/rfc9113.html"
+    },
+    {
+      "category": "http-rest-rfc",
+      "slug": "rfc9114-http-3",
+      "title": "RFC 9114 — HTTP/3 (HTTP over QUIC, QPACK, Head-of-Line Blocking Elimination)",
+      "url": "https://www.rfc-editor.org/rfc/rfc9114.html"
+    },
+    {
+      "category": "http-rest-rfc",
+      "slug": "rfc9000-quic-transport",
+      "title": "RFC 9000 — QUIC: A UDP-Based Multiplexed and Secure Transport",
+      "url": "https://www.rfc-editor.org/rfc/rfc9000.html"
+    },
+    {
+      "category": "http-rest-rfc",
+      "slug": "rfc9457-problem-details",
+      "title": "RFC 9457 — Problem Details for HTTP APIs (application/problem+json)",
+      "url": "https://www.rfc-editor.org/rfc/rfc9457.html"
+    },
+    {
+      "category": "http-rest-rfc",
+      "slug": "rfc7838-http-alt-svc",
+      "title": "RFC 7838 — HTTP Alternative Services (Alt-Svc for HTTP/2 & HTTP/3 Discovery)",
+      "url": "https://www.rfc-editor.org/rfc/rfc7838.html"
+    },
+    {
+      "category": "http-rest-rfc",
+      "slug": "rfc8288-web-linking",
+      "title": "RFC 8288 — Web Linking (Link Header & Hypermedia Pagination)",
+      "url": "https://www.rfc-editor.org/rfc/rfc8288.html"
+    },
+    {
+      "category": "http-rest-rfc",
+      "slug": "rfc7519-jwt",
+      "title": "RFC 7519 — JSON Web Token (JWT)",
+      "url": "https://www.rfc-editor.org/rfc/rfc7519.html"
+    },
+    {
+      "category": "http-rest-rfc",
+      "slug": "rfc6750-oauth2-bearer",
+      "title": "RFC 6750 — The OAuth 2.0 Authorization Framework: Bearer Token Usage",
+      "url": "https://www.rfc-editor.org/rfc/rfc6750.html"
+    },
+    {
+      "category": "http-rest-rfc",
+      "slug": "ietf-idempotency-key-header",
+      "title": "IETF HTTPAPI — The Idempotency-Key HTTP Header Field",
+      "url": "https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-idempotency-key-header"
+    },
+    {
+      "category": "http-rest-rfc",
+      "slug": "fielding-2000-rest-ch5",
+      "title": "Roy T. Fielding (2000) — Representational State Transfer (REST), PhD Dissertation Ch. 5",
+      "url": "https://ics.uci.edu/~fielding/pubs/dissertation/rest_arch_style.htm"
+    },
+    {
+      "category": "http-rest-rfc",
+      "slug": "fielding-2000-evaluation-ch6",
+      "title": "Roy T. Fielding (2000) — Experience and Evaluation (HTTP/1.1 & URI Design), PhD Dissertation Ch. 6",
+      "url": "https://ics.uci.edu/~fielding/pubs/dissertation/evaluation.htm"
+    },
+    {
+      "category": "security-owasp",
+      "slug": "owasp-top-10-2021",
+      "title": "OWASP Top 10:2021 — Standard Awareness Document for Web Application Security",
+      "url": "https://raw.githubusercontent.com/OWASP/Top10/master/2021/docs/en/index.md"
+    },
+    {
+      "category": "security-owasp",
+      "slug": "owasp-api-security-top-10-2023",
+      "title": "OWASP API Security Top 10:2023",
+      "url": "https://owasp.org/API-Security/editions/2023/en/0x11-t10/"
     }
   ],
   "oss_clones": [

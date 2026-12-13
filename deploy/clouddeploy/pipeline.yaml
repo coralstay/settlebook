@@ -1,0 +1,27 @@
+# ---
+# title: deploy/clouddeploy/pipeline.yaml
+# description: 'Google Cloud Deploy GKE Autopilot 선언형 릴리즈 파이프라인 및 대상 클러스터 정의'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-14'
+# ---
+
+apiVersion: deploy.cloud.google.com/v1
+kind: DeliveryPipeline
+metadata:
+  name: settlebook-gke-pipeline
+description: Settlebook GKE Autopilot progressive delivery pipeline
+serialPipeline:
+  stages:
+    - targetId: prod-seoul
+      profiles: []
+---
+apiVersion: deploy.cloud.google.com/v1
+kind: Target
+metadata:
+  name: prod-seoul
+description: Seoul GKE Autopilot production cluster
+gke:
+  cluster: projects/settlebook-coralstay/locations/asia-northeast3/clusters/settlebook-autopilot

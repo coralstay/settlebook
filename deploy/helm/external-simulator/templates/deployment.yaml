@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-13'
+# updated_date: '2026-12-14'
 # ---
 
 apiVersion: apps/v1
@@ -26,6 +26,8 @@ spec:
         app.kubernetes.io/name: external-simulator
         app.kubernetes.io/part-of: settlebook
     spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000

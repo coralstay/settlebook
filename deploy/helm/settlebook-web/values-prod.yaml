@@ -5,14 +5,14 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-13'
+# updated_date: '2026-12-14'
 # ---
 
-replicaCount: 2
+replicaCount: 1
 
 image:
-  repository: asia-northeast3-docker.pkg.dev/PROJECT_ID/settlebook/settlebook-web
-  tag: "initial"
+  repository: asia-northeast3-docker.pkg.dev/settlebook-coralstay/settlebook/settlebook-web
+  tag: "v2.0.1"
   pullPolicy: IfNotPresent
 
 ingress:

@@ -1,0 +1,79 @@
+# ---
+# title: cloudbuild.yaml
+# description: 'Google Cloud Build 기반 백엔드 빌드·이미지 푸시·Cloud Deploy 릴리즈 파이프라인'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-14'
+# ---
+
+substitutions:
+  _REGION: asia-northeast3
+  _REPO: settlebook
+  _PIPELINE: settlebook-gke-pipeline
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: E2_HIGHCPU_8
+
+steps:
+  - id: build-backend-jars
+    name: eclipse-temurin:25-jdk-alpine
+    dir: backend
+    entrypoint: sh
+    args:
+      - -c
+      - ./gradlew :settlebook-api:bootJar :external-simulator:bootJar --console=plain
+
+  - id: build-push-api
+    name: gcr.io/cloud-builders/docker
+    waitFor: ["build-backend-jars"]
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/settlebook-api:${SHORT_SHA}
+      - backend/settlebook-api
+
+  - id: build-push-simulator
+    name: gcr.io/cloud-builders/docker
+    waitFor: ["build-backend-jars"]
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/external-simulator:${SHORT_SHA}
+      - backend/external-simulator
+
+  - id: build-push-web
+    name: gcr.io/cloud-builders/docker
+    waitFor: ["-"]
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/settlebook-web:${SHORT_SHA}
+      - frontend
+
+  - id: push-images
+    name: gcr.io/cloud-builders/docker
+    waitFor: ["build-push-api", "build-push-simulator", "build-push-web"]
+    entrypoint: sh
+    args:
+      - -c
+      - |
+        docker push ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/settlebook-api:${SHORT_SHA}
+        docker push ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/external-simulator:${SHORT_SHA}
+        docker push ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/settlebook-web:${SHORT_SHA}
+
+  - id: create-cloud-deploy-release
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    waitFor: ["push-images"]
+    entrypoint: gcloud
+    args:
+      - deploy
+      - releases
+      - create
+      - rel-${SHORT_SHA}
+      - --delivery-pipeline=${_PIPELINE}
+      - --region=${_REGION}
+      - --skaffold-file=skaffold.yaml
+      - --images=settlebook-api=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/settlebook-api:${SHORT_SHA},external-simulator=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/external-simulator:${SHORT_SHA},settlebook-web=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/settlebook-web:${SHORT_SHA}

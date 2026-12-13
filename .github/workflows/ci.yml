@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-13'
+# updated_date: '2026-12-14'
 # ---
 
 name: Continuous Integration
@@ -49,7 +49,7 @@ jobs:
           path: backend/*/build/test-results/test/*.xml
 
   frontend-verify:
-    name: Frontend (Vite, React, TypeScript)
+    name: Frontend (Next.js 16, React 19, TypeScript)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1

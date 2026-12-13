@@ -1,0 +1,84 @@
+---
+title: Settlebook OWASP 보안 감사 및 조치 리포트
+description: 'OWASP Top 10:2021 및 OWASP API Security Top 10:2023 기준 백엔드·프론트엔드·컨테이너·Google Cloud Platform 인프라 보안 감사 및 보강 검증 보고서'
+authors: [coralstay]
+license: Apache-2.0
+status: draft
+created_date: '2026-12-14'
+updated_date: '2026-12-14'
+---
+
+# Settlebook OWASP 보안 감사 및 조치 리포트
+
+- **감사 일자**: `2026-12-14`
+- **감사 기준**: `OWASP Top 10:2021` ([스냅샷](../../references/docs/security-owasp/owasp-top-10-2021.md)), `OWASP API Security Top 10:2023` ([스냅샷](../../references/docs/security-owasp/owasp-api-security-top-10-2023.md))
+- **감사 범위**:
+  - 백엔드 본체 (`backend/settlebook-api`: Java 25, Spring Boot 4.2, Spring Security 7, PostgreSQL 18 행 수준 보안)
+  - 외부 시뮬레이터 (`backend/external-simulator`: 배달앱 웹훅 발송기, 회계 전사적 자원 관리 시스템 모사기, 장애 주입기)
+  - 운영 콘솔 (`frontend/`: Next.js 16.5.1, React 19, TypeScript 5.8, standalone 비루트 컨테이너)
+  - 클라우드·컨테이너 인프라 (`infra/terraform/`, `deploy/helm/`, `Google Cloud Platform` `asia-northeast3` 실운영 환경)
+- **최종 판정**: **조치 완료 및 배포 승인 (식별된 치명 1건·높음 4건·중간 1건 전량 수정, 컨테이너·코드형 인프라 `Trivy` HIGH/CRITICAL `0건`, 실운영 공인 주소 검증 통과)**
+
+---
+
+## 1. 감사 배경 및 목표 (`Why`)
+
+다중 고객사 매출 정산 및 복식부기 회계 플랫폼은 금전 원장의 무결성과 고객사 간 데이터 격리가 침해될 경우 직접적인 재무·법적 피해로 이어집니다. 실운영 `Google Kubernetes Engine Autopilot` 공인 인그레스(`http://34.102.253.101`) 최종 검수 직전에 코드 정적 검토, 컨테이너 이미지·의존성 취약점 스캔(`Trivy`, `npm audit`), 인프라 구성 감사, 그리고 실운영 공인 주소 대상 모의 공격 검증을 수행해 잔여 취약점을 제거했습니다.
+
+---
+
+## 2. 식별된 취약점 및 조치 내역 (`How`)
+
+| 번호 | 심각도 | OWASP 분류 | 발견 위치 및 취약점 내용 | 적용한 보강 조치 | 상태 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **F1** | **치명 (CRITICAL)** | `A10:2021` 서버 측 요청 위조(`SSRF`) · `API7:2023` · `API4:2023` | `DeliveryWebhookDispatcherController`(`/sim/delivery/dispatch`)가 외부에서 임의의 `targetBaseUrl`을 허용해 `169.254.169.254` 클라우드 메타데이터나 내부 클러스터 서비스를 호출·응답 반환할 수 있었고, `duplicateCount` 상한과 HTTP 타임아웃이 부재함 | `simulator.allow-custom-target-url=false` 기본 강제로 사용자 `targetBaseUrl` 즉시 `400` 거부, `duplicateCount` `@Max(5)` 상한 강제, `RestClient` 연결 3초·읽기 5초 타임아웃 적용 | **완료** |
+| **F2** | **높음 (HIGH)** | `A04:2021` · `API4:2023` 무제한 자원 소비(메모리 고갈 DoS) | `CachedBodyHttpServletRequest`가 `readAllBytes()`로 요청 본문 크기 제한 없이 JVM 힙에 적재해 대용량 웹훅으로 `OutOfMemoryError` 유발 가능. `ChaosControlState`의 `latencyMs`·`failNextCount` 상한 부재 | `CachedBodyHttpServletRequest` 본문 상한 `256 KiB`(`262,144`바이트) 강제 및 초과 시 `413 Payload Too Large` 반환, `ChaosControlState` 지연 `0~5,000 ms`·실패 횟수 `-1~50` 제한 | **완료** |
+| **F3** | **높음 (HIGH)** | `A06:2021` 취약하고 오래된 구성요소 (컨테이너 공급망) | `Trivy` 실이미지 스캔 결과 백엔드 `alpine 3.24.4` OS 패키지(`openssl`, `libssl3`, `busybox`) HIGH **9건**, 프론트엔드 런타임 이미지 내 불필요한 번들 `npm`(`node-tar`) HIGH 취약점 다수 검출 *(애플리케이션 `app.jar`와 `app/node_modules` 자체는 0건)* | 백엔드 2종 `Dockerfile`에 `apk upgrade --no-cache` 적용, 프론트엔드 `Dockerfile`에 `npm ci` 고정·`apk upgrade --no-cache`·런타임 불필요 패키지 관리자(`npm`, `npx`, `yarn`, `corepack`) 제거 | **완료 (`0건`)** |
+| **F4** | **높음 (HIGH)** | `A02:2021` 암호화 오류 · 다중 파드 인증 장애 | `JwtKeyConfig`가 외부 개인키 미주입 시 기동마다 임시 `RSA` 키 쌍을 생성해 수평 파드 자동 확장(`HPA 1~4`) 또는 재기동 시 타 파드가 발급한 액세스 토큰이 `401` 거부됨 | `Terraform` `tls_private_key`(RSA 2048비트) + `Google Cloud Secret Manager`(`settlebook-jwt-private-key`, `settlebook-jwt-public-key`) 생성 및 `GKE` 시크릿 동기화로 영속 키 주입 | **완료** |
+| **F5** | **높음 (HIGH)** | `A05:2021` 보안 설정 오류 · `A07:2021` 무차별 대입 · `A08:2021` 공급망 | 1) `Cloud Armor` 웹 방화벽이 `settlebook-api`에만 부착되어 있고 JSON 본문 파싱 미설정으로 정상 로그인 요청이 `id942200-sqli` 오탐 `403` 차단됨. 2) `Next.js`·`Spring Security` 보안 응답 헤더 미흡. 3) `settlebook-web`·`external-simulator`의 쿠버네티스 서비스 계정 토큰 자동 마운트 허용. 4) `GitHub OIDC` 조건에 `main` 브랜치 고정 누락 | 1) `Cloud Armor`에 `json_parsing = "STANDARD"`·`Paranoia Level 1`(`sqli`/`xss`/`lfi`/`rce`)·`/api/v1/auth/login` 분당 30회 제한 추가 및 3개 서비스 전체 `BackendConfig` 연결. 2) `Next.js`·`Spring Security`에 `CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` 적용. 3) `automountServiceAccountToken: false` 설정. 4) `GitHub OIDC`에 `assertion.ref == 'refs/heads/main'` 조건 추가 | **완료** |
+| **F6** | **중간 (MEDIUM)** | `A05:2021` 정보 노출 · `A07:2021` 계정 열거 · `A09:2021` 보안 로깅 | `GlobalExceptionHandler`가 `JacksonException` 원문(내부 자바 클래스명)을 그대로 노출하고 `500` 포괄 핸들러가 부재함. `WebhookSignatureVerificationFilter`가 테넌트 미존재/키 미설정/서명 불일치를 서로 다른 오류 문구로 반환해 테넌트 열거 가능. `AuthService` 미존재 이메일 로그인 시 더미 `BCrypt` 비교 및 실패 감사 로그 부재 | `Jackson` 오류 고정 문구 치환 및 최상위 `500` 핸들러 추가, 웹훅 `401` 응답 통일 + 서버 `WARN` 감사 로그 기록, 미존재 계정 로그인 시 상수 시간 더미 `BCrypt` 비교 및 실패 `WARN` 감사 로그 추가, 외부 링크 `rel="noopener noreferrer"` 보강 | **완료** |
+
+---
+
+## 3. OWASP Top 10:2021 및 API Security Top 10:2023 준수 매트릭스
+
+| 범주 | 핵심 방어 통제 (Settlebook 구현 근거) | 판정 |
+| :--- | :--- | :--- |
+| **A01 / API1 / API5** 취약한 접근 제어·객체/기능 수준 인가 | `Spring Security` 이중 체인 + 모든 보호 엔드포인트 `@PreAuthorize`(`ArchUnit` 12규칙 빌드 강제) + `PostgreSQL 18` 비슈퍼유저(`settlebook_app`, `NOBYPASSRLS`) `FORCE ROW LEVEL SECURITY` 트랜잭션 로컬 격리(`SET LOCAL`) | **적합** |
+| **A02** 암호화 오류 | `Cloud SQL` `ENCRYPTED_ONLY` + `sslmode=require`, `RS256` 비대칭 키(`Secret Manager` 영속 보관), `BCrypt` 비밀번호 해싱, `SHA-256` 불투명 리프레시 토큰 해시 저장, 상수 시간 `HMAC-SHA256`(`MessageDigest.isEqual`) | **적합** *(TLS 도메인 연결 시 `cookie.secure=true` 활성화 조건부)* |
+| **A03 / API8** 인젝션 | 전 구간 `jOOQ`·`Spring Data JPA` 바인딩 파라미터 쿼리(동적 문자열 SQL 조합 0건), React/Next.js 자동 이스케이프(`dangerouslySetInnerHTML` 0건), `Cloud Armor` OWASP CRS(`sqli`/`xss`/`lfi`/`rce`) | **적합** |
+| **A04 / API4** 안전하지 않은 설계·자원 소비 | 웹훅 본문 `256 KiB` 상한(`413`), 원장 키셋 조회 `limit <= 100`·일별 정산 `500`건 상한, 시뮬레이터 `duplicateCount <= 5`·지연 `<= 5,000 ms`, `Cloud Armor` 전역 `1,000 req/min` 및 로그인 `30 req/min` 제한 | **적합** |
+| **A05 / API8** 보안 설정 오류 | `Next.js`·`Spring Security` 전 경로 보안 응답 헤더(`CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`), `RFC 9457` 오류 정제, 비루트·읽기 전용 루트 파일시스템·`capabilities.drop: ALL`·`automountServiceAccountToken: false` | **적합** |
+| **A06** 취약하고 오래된 구성요소 | `Java 25 LTS`, `Spring Boot 4.2.0`, `PostgreSQL 18.7`, `Next.js 16.5.1`, `React 19`, `Trivy` 컨테이너 이미지 3종·IaC 23대상·`npm audit` 모두 `HIGH/CRITICAL 0건` | **적합** |
+| **A07 / API2** 식별 및 인증 오류 | 15분 단기 `RS256` 액세스 토큰 + `HttpOnly`/`SameSite=Strict` 리프레시 토큰 1회용 회전 및 재사용 탐지 시 `REQUIRES_NEW` 세션 패밀리 전체 즉시 폐기 + 상수 시간 더미 `BCrypt` + `Cloud Armor` 로그인 속도 제한 + 웹훅 5분 타임스탬프 재전송 차단 | **적합** |
+| **A08** 소프트웨어·데이터 무결성 오류 | `PostgreSQL` 지연 제약 트리거(`DEFERRABLE INITIALLY DEFERRED`) 차변=대변 불변식 강제, 수정 금지 역분개 원장, `npm ci` 락파일 고정, `GitHub OIDC` `refs/heads/main` 브랜치 고정 | **적합** |
+| **A09** 보안 로깅 및 모니터링 오류 | `ECS` 구조화 JSON 로그(`traceId`, `spanId`, `tenantId` MDC), 인증 실패·리프레시 토큰 재사용·웹훅 거부 `WARN` 감사 로그(비밀번호·토큰 평문 미기록), `Cloud Armor` `VERBOSE` 로깅, `Managed Prometheus` + `Cloud Monitoring` 경보 정책 2종 | **적합** |
+| **A10 / API7** 서버 측 요청 위조(`SSRF`) | 외부 ERP 호출 URL 서버 설정 고정(`SETTLEBOOK_ERP_BASE_URL`), 시뮬레이터 `targetBaseUrl` 기본 비활성화(`400` 거부) + `Cloud Armor` 엣지 차단 이중 방어 | **적합** |
+
+---
+
+## 4. 실측 검증 결과 (`Verify`)
+
+1. **컨테이너 이미지 취약점 재스캔 (`Trivy v0.74.0`, `--severity HIGH,CRITICAL --ignore-unfixed --exit-code 1`)**:
+   - `settlebook-api:v1.0.2` (`alpine 3.24.4` + `app/app.jar`): 조치 전 `HIGH 9건` → **조치 후 `0건` (PASS)**
+   - `external-simulator:v1.0.2` (`alpine 3.24.4` + `app/app.jar`): 조치 전 `HIGH 9건` → **조치 후 `0건` (PASS)**
+   - `settlebook-web:v2.0.1` (`alpine 3.25.0` + `Next.js 16` standalone): 조치 전 런타임 번들 `npm` `node-tar` HIGH 다수 → **조치 후 `0건` (PASS)**
+2. **코드·의존성·코드형 인프라 보안 스캔**:
+   - `trivy config --severity HIGH,CRITICAL --exit-code 1`: **23개 대상 `0건` (PASS)**
+   - `trivy fs --scanners vuln,secret` & `npm --prefix frontend audit --omit=dev`: **취약점 `0건`, 유출 비밀키 `0건` (PASS)**
+3. **자동화 회귀 테스트 (`./backend/gradlew -p backend check`)**:
+   - `ArchUnit` 12개 경계 규칙 + `PostgreSQL 18` 통합 테스트 + 신규 OWASP 회귀 테스트(`SSRF 400`, `duplicateCount 400`, `Chaos` 상한 클램핑, `256 KiB` 초과 웹훅 `413`, `Jackson` 내부 클래스명 미노출, 보안 응답 헤더) **전량 통과**
+4. **실운영 `Google Cloud Platform` 공인 주소(`http://34.102.253.101`) 검증**:
+   - `Cloud Armor` OWASP CRS 차단 실측: SQLi `403`, XSS `403`, LFI `403` 확인 + `json_parsing = "STANDARD"` 적용 후 정상 JSON 로그인 `200 OK` 확인
+   - `SSRF`(`169.254.169.254`, `https://example.com`) `400` 차단, `duplicateCount=99` `400` 차단 확인
+   - `Next.js` 7경로 및 `API` 보안 응답 헤더(`CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`) 실응답 확인
+   - `k6` 공인 주소 스모크 부하 검증(5 VU, 15초): `317` 요청, `634/634` 체크 통과(`100%`), 실패율 `0.00%`, 중앙값 `20.07 ms`, `p(95) 78.13 ms`
+
+---
+
+## 5. 잔여 한계 및 상용 도메인 전환 체크리스트 (`Limit & Trade-off`)
+
+- **전송 계층 암호화(`HTTPS/TLS`) 및 쿠키 `Secure` 속성**: 현재 데모 배포는 커스텀 도메인 없이 `GCE` 임시 IPv4(`http://34.102.253.101`)로 노출되어 있어 `settlebook.security.cookie.secure=false` 상태입니다. 상용 도메인 연결 시 Google 관리형 인증서(`ManagedCertificate`), HTTP→HTTPS 리다이렉트, `Strict-Transport-Security`(HSTS), 그리고 `SETTLEBOOK_SECURITY_COOKIE_SECURE=true`를 반드시 활성화해야 합니다.
+- **데모 시드 및 시뮬레이터 경로 격리**: 현재 검수 편의를 위해 `SPRING_PROFILES_ACTIVE=demo`와 `/sim/**`·`/swagger-ui/**` 인그레스 경로가 열려 있습니다. 실제 고객사 운영 전환 시 `prod` 프로필(`LocalDemoDataSeeder` 비활성화)로 전환하고 `/sim`·`/swagger-ui`·`/v3/api-docs`는 사내 VPN 또는 `Identity-Aware Proxy` 내부 경로로 제한해야 합니다.
+- **Next.js `CSP` `'unsafe-inline'`**: Next.js 16 정적 하이드레이션과 차트 인라인 스타일 호환을 위해 `script-src`/`style-src`에 `'unsafe-inline'`을 유지했습니다. 추후 동적 미들웨어 기반 요청별 암호학적 `Nonce` 방식으로 고도화할 수 있습니다.
+- **컨테이너 서명 및 쿠버네티스 `NetworkPolicy`**: 이미지 다이제스트 고정과 `Cosign`/`Binary Authorization` 서명 검증, 네임스페이스 내부 포드 간 `NetworkPolicy` 세분화는 2단계 보안 고도화 범위로 남겨둡니다.

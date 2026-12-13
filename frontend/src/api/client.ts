@@ -1,21 +1,19 @@
 // ---
-// title: Settlebook 운영 콘솔 HTTP API 클라이언트
-// description: 'Settlebook 백엔드와 외부 시뮬레이터의 응답 타입 계약을 정의하고 인증 쿠키·Bearer 토큰·오류 본문 파싱을 공통 처리하는 fetch 클라이언트를 제공한다.'
+// title: frontend/src/api/client.ts
+// description: 'Settlebook 백엔드 및 외부 시뮬레이터의 타입 안전 HTTP API 클라이언트'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
-// [왜] 운영 콘솔 화면에서 정산 규칙, 복식부기 원장, 3자 차액 대사, 회계 전표, 시뮬레이터 제어
-//   호출을 일관된 TypeScript 계약과 오류 처리 규칙으로 묶기 위해 단일 클라이언트로 분리한다.
-// [동작] requestJson()이 credentials: "include"와 선택적 Bearer Authorization 헤더를 붙여
-//   fetch를 실행하고, 실패 응답의 JSON(detail/message/title) 오류 메시지를 추출하며,
-//   apiClient 객체로 인증·규칙·리포트·대사·전표·시뮬레이터 엔드포인트 메서드를 노출한다.
-// [확인] npm run build(tsc --noEmit && vite build)와 Docker 이미지 빌드(settlebook-web)로
-//   정적 타입 검사와 번들링을 검증했다. 실제 브라우저 런타임 종단 간(End-to-End) 호출은 미검증 상태다.
-// [한계] 액세스 토큰 만료(HTTP 401) 시 자동 리프레시 재시도와 요청 타임아웃·취소(AbortController)는
-//   구현되어 있지 않으며, 호출부에서 세션 수명주기를 직접 제어해야 한다.
+// [왜] Next.js 운영 콘솔의 6개 업무 화면이 백엔드 16개 엔드포인트와 외부 시뮬레이터를 일관된
+//   TypeScript 타입 계약, HttpOnly 쿠키 리프레시, RFC 9457 오류 파싱 규칙으로 호출하기 위해 단일 클라이언트로 분리한다.
+// [동작] requestJson()이 credentials: "include"와 Bearer 토큰을 부착해 fetch를 수행하고,
+//   오류 응답의 detail/message/title 필드를 추출해 예외로 변환한다.
+// [확인] npm run build(Next.js 프로덕션 빌드) 및 실제 GKE 배포 공인 주소 종단 간 호출로 검증한다.
+// [한계] 클라이언트 측 요청 취소(AbortController)와 오프라인 큐잉은 제공하지 않으며,
+//   동일 출처(/api, /sim) 프록시 또는 NEXT_PUBLIC_* 환경 변수 설정을 전제로 동작한다.
 
 export interface AuthSession {
   accessToken: string;
@@ -25,6 +23,14 @@ export interface AuthSession {
   tenantId: string | null;
   email: string;
   role: "SUPER_ADMIN" | "TENANT_ADMIN" | "FINANCE_VIEWER";
+}
+
+export interface StoreView {
+  id: string;
+  storeCode: string;
+  name: string;
+  businessNumber: string;
+  status: string;
 }
 
 export interface AccountCodeMapping {
@@ -187,8 +193,16 @@ export interface ChaosSnapshot {
   latencyMs: number;
 }
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "";
-const SIM_BASE = import.meta.env.VITE_SIM_BASE_URL ?? "";
+export interface DispatchResult {
+  platformCode: string;
+  endpoint: string;
+  dispatchedCount: number;
+  statusCodes: number[];
+  responses: string[];
+}
+
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+const SIM_BASE = process.env.NEXT_PUBLIC_SIM_BASE_URL ?? "";
 
 async function requestJson<T>(
   url: string,
@@ -214,7 +228,7 @@ async function requestJson<T>(
       const parsed = JSON.parse(text) as { detail?: string; title?: string; message?: string };
       detail = parsed.detail ?? parsed.message ?? parsed.title ?? detail;
     } catch {
-      // keep raw text
+      // keep raw body text
     }
     throw new Error(detail);
   }
@@ -240,6 +254,9 @@ export const apiClient = {
     return requestJson<void>(`${API_BASE}/api/v1/auth/logout`, {
       method: "POST",
     });
+  },
+  listStores(token: string): Promise<StoreView[]> {
+    return requestJson<StoreView[]>(`${API_BASE}/api/v1/reports/stores`, {}, token);
   },
   listRules(token: string): Promise<RuleSnapshot[]> {
     return requestJson<RuleSnapshot[]>(`${API_BASE}/api/v1/rules`, {}, token);
@@ -285,9 +302,10 @@ export const apiClient = {
     from: string,
     to: string,
     cursorDate?: string | null,
-    cursorId?: string | null
+    cursorId?: string | null,
+    limit = 15
   ): Promise<KeysetLedgerPage> {
-    const params = new URLSearchParams({ from, to, limit: "15" });
+    const params = new URLSearchParams({ from, to, limit: String(limit) });
     if (cursorDate && cursorId) {
       params.set("cursorDate", cursorDate);
       params.set("cursorId", cursorId);
@@ -325,15 +343,16 @@ export const apiClient = {
   },
   setChaosState(
     erpFailureMode: ChaosSnapshot["erpFailureMode"],
-    failNextCount: number
+    failNextCount: number,
+    latencyMs = 0
   ): Promise<ChaosSnapshot> {
     return requestJson<ChaosSnapshot>(`${SIM_BASE}/sim/chaos`, {
       method: "PUT",
-      body: JSON.stringify({ erpFailureMode, failNextCount, latencyMs: 0 }),
+      body: JSON.stringify({ erpFailureMode, failNextCount, latencyMs }),
     });
   },
-  dispatchSimulatedWebhook(payload: Record<string, unknown>): Promise<unknown> {
-    return requestJson(`${SIM_BASE}/sim/delivery/dispatch`, {
+  dispatchSimulatedWebhook(payload: Record<string, unknown>): Promise<DispatchResult> {
+    return requestJson<DispatchResult>(`${SIM_BASE}/sim/delivery/dispatch`, {
       method: "POST",
       body: JSON.stringify(payload),
     });

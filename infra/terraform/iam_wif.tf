@@ -20,10 +20,15 @@ resource "google_project_iam_member" "api_runtime_roles" {
   member  = "serviceAccount:${google_service_account.api_runtime.email}"
 }
 
+data "google_project" "current" {
+  project_id = var.project_id
+}
+
 resource "google_service_account_iam_member" "api_workload_identity_binding" {
   service_account_id = google_service_account.api_runtime.name
   role               = "roles/iam.workloadIdentityUser"
   member             = "serviceAccount:${var.project_id}.svc.id.goog[settlebook/settlebook-api]"
+  depends_on         = [google_container_cluster.autopilot]
 }
 
 # Keyless GitHub Actions OIDC Workload Identity Federation for Artifact Registry pushes
@@ -56,7 +61,7 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "attribute.ref"        = "assertion.ref"
   }
 
-  attribute_condition = "assertion.repository == '${var.github_repository}'"
+  attribute_condition = "assertion.repository == '${var.github_repository}' && assertion.ref == 'refs/heads/main'"
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
@@ -75,13 +80,13 @@ resource "google_billing_budget" "monthly_guard" {
   display_name    = "Settlebook Monthly Budget Guard"
 
   budget_filter {
-    projects = ["projects/${var.project_id}"]
+    projects = ["projects/${data.google_project.current.number}"]
   }
 
   amount {
     specified_amount {
-      currency_code = "USD"
-      units         = tostring(var.monthly_budget_usd)
+      currency_code = var.budget_currency
+      units         = tostring(var.monthly_budget_amount)
     }
   }
 

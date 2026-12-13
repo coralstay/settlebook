@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 정산·회계 API의 장기 세션 탈취 위험을 줄이기 위해 리프레시 토큰을 매 갱신마다 1회용으로 회전시키고,
 //   이미 사용된 토큰이 재제출되면 탈취로 간주해 해당 세션 패밀리 전체를 즉시 무효화해야 했다.
@@ -37,6 +37,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthService {
 
 	private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+	// Pre-computed BCrypt dummy hash used when email does not exist to prevent timing-based account enumeration (OWASP A07)
+	private static final String DUMMY_BCRYPT_HASH = "$2a$10$7EqJtq98hPqEX7fNZaFWoOHi7q8x8o3kQ5uO9s8F3v1m2W3X4Y5Za";
 
 	private final UserRepository userRepository;
 	private final RefreshTokenRepository refreshTokenRepository;
@@ -65,10 +67,16 @@ public class AuthService {
 
 	@Transactional
 	public AuthTokens login(String email, String rawPassword) {
-		UserEntity user = userRepository.findByEmailIgnoreCase(email)
-			.orElseThrow(() -> new BadCredentialsException("Invalid credentials"));
+		UserEntity user = userRepository.findByEmailIgnoreCase(email).orElse(null);
+		if (user == null) {
+			passwordEncoder.matches(rawPassword, DUMMY_BCRYPT_HASH);
+			log.warn("Authentication failed: unknown account email={}", email);
+			throw new BadCredentialsException("Invalid credentials");
+		}
 
 		if (!user.isEnabled() || !passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
+			log.warn("Authentication failed: invalid credentials or disabled account userId={} enabled={}",
+				user.getId(), user.isEnabled());
 			throw new BadCredentialsException("Invalid credentials");
 		}
 

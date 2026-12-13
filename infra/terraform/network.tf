@@ -10,7 +10,10 @@ resource "google_project_service" "required" {
     "secretmanager.googleapis.com",
     "monitoring.googleapis.com",
     "cloudtrace.googleapis.com",
-    "logging.googleapis.com"
+    "logging.googleapis.com",
+    "config.googleapis.com",
+    "cloudbuild.googleapis.com",
+    "clouddeploy.googleapis.com"
   ])
 
   service            = each.value

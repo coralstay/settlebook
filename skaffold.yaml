@@ -1,0 +1,34 @@
+# ---
+# title: skaffold.yaml
+# description: 'Google Cloud Deploy가 Helm 차트 3종을 GKE Autopilot에 렌더링·배포하기 위한 Skaffold 명세'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-13'
+# updated_date: '2026-12-14'
+# ---
+
+apiVersion: skaffold/v4beta11
+kind: Config
+metadata:
+  name: settlebook
+manifests:
+  helm:
+    releases:
+      - name: settlebook-api
+        chartPath: deploy/helm/settlebook-api
+        valuesFiles:
+          - deploy/helm/settlebook-api/values-prod.yaml
+        namespace: settlebook
+      - name: external-simulator
+        chartPath: deploy/helm/external-simulator
+        valuesFiles:
+          - deploy/helm/external-simulator/values-prod.yaml
+        namespace: settlebook
+      - name: settlebook-web
+        chartPath: deploy/helm/settlebook-web
+        valuesFiles:
+          - deploy/helm/settlebook-web/values-prod.yaml
+        namespace: settlebook
+deploy:
+  kubectl: {}

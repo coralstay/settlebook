@@ -5,25 +5,28 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 서로 다른 JSON 규격(BAEMIN_SIM 중첩 camelCase vs COUPANG_EATS_SIM 평면 snake_case)과 중복 전송 시나리오를
-//   실제 HMAC-SHA256 서명 헤더와 함께 settlebook-api 웹훅 엔드포인트로 재현할 발송 도구가 필요했다.
-// [동작] 입력: POST /sim/delivery/dispatch 요청(DispatchRequest) → 처리: 플랫폼별 JSON 직렬화 후
-//   "<epochSecond>.<rawBody>"에 v1= HMAC-SHA256 서명을 생성해 duplicateCount 횟수만큼 RestClient로 전송 →
-//   출력: 플랫폼·대상 URL·발송 횟수·각 응답 HTTP 상태 코드와 본문을 담은 DispatchResult.
-// [확인] ExternalSimulatorApplicationTests(./gradlew check) 및 로컬 전체 스택 실기동에서 BAEMIN_SIM(2회 중복)과
-//   COUPANG_EATS_SIM 서명 웹훅을 settlebook-api(8080)로 발송해 HTTP 202 및 멱등 처리를 확인했다(2026-12-13).
-// [한계] BAEMIN_SIM과 COUPANG_EATS_SIM 두 플랫폼만 지원하며, targetBaseUrl 허용 목록 검증이나
-//   요청 타임아웃 설정을 두지 않은 로컬 시뮬레이션 전용 구현이다.
+//   실제 HMAC-SHA256 서명 헤더와 함께 settlebook-api 웹훅 엔드포인트로 재현하되, 임의 호스트 서버 측 요청 위조(SSRF)와
+//   대량 반복 발송 서비스 거부(DoS)를 원천 차단해야 했다.
+// [동작] 입력: POST /sim/delivery/dispatch 요청(DispatchRequest) → 처리: allowCustomTargetUrl이 false(기본값)일 때
+//   사용자 targetBaseUrl을 거부하고 고정 defaultTargetBaseUrl로만 제한하며, duplicateCount(1~5) 범위와 3초/5초 HTTP 타임아웃을
+//   강제한 뒤 플랫폼별 JSON과 v1= HMAC-SHA256 서명을 전송 → 출력: 플랫폼·대상 경로·발송 횟수·응답 상태/본문(DispatchResult).
+// [확인] AccountingErpSimulatorTests(임의 targetBaseUrl SSRF 400 거부 및 duplicateCount 초과 400 검증, ./gradlew check) 및
+//   실운영 GKE 배포 시뮬레이터 연동으로 검증한다.
+// [한계] BAEMIN_SIM과 COUPANG_EATS_SIM 두 플랫폼만 지원하며, 운영 데모 환경에서는 클러스터 내부 settlebook-api 대상
+//   발송만 허용한다.
 
 package com.settlebook.simulator.delivery;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
@@ -33,41 +36,61 @@ import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
  * Dispatches realistic, schema-divergent delivery platform webhooks (BAEMIN_SIM camelCase nested vs
- * COUPANG_EATS_SIM snake_case flat) signed with HMAC-SHA256 to settlebook-api.
+ * COUPANG_EATS_SIM snake_case flat) signed with HMAC-SHA256 strictly to the configured settlebook-api target.
  */
 @RestController
 @RequestMapping("/sim/delivery")
 public class DeliveryWebhookDispatcherController {
 
+	private static final int MAX_DUPLICATE_COUNT = 5;
+
 	private final RestClient restClient;
 	private final ObjectMapper objectMapper;
 	private final String defaultTargetBaseUrl;
+	private final boolean allowCustomTargetUrl;
 
 	public DeliveryWebhookDispatcherController(
 		ObjectMapper objectMapper,
-		@Value("${simulator.target-api-base-url:http://localhost:8080}") String defaultTargetBaseUrl
+		@Value("${simulator.target-api-base-url:http://localhost:8080}") String defaultTargetBaseUrl,
+		@Value("${simulator.allow-custom-target-url:false}") boolean allowCustomTargetUrl
 	) {
-		this.restClient = RestClient.create();
+		SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+		requestFactory.setConnectTimeout(Duration.ofSeconds(3));
+		requestFactory.setReadTimeout(Duration.ofSeconds(5));
+		this.restClient = RestClient.builder().requestFactory(requestFactory).build();
 		this.objectMapper = objectMapper;
-		this.defaultTargetBaseUrl = defaultTargetBaseUrl;
+		this.defaultTargetBaseUrl = defaultTargetBaseUrl.replaceAll("/+$", "");
+		this.allowCustomTargetUrl = allowCustomTargetUrl;
 	}
 
 	@PostMapping("/dispatch")
 	public DispatchResult dispatch(@Valid @RequestBody DispatchRequest request) {
 		String platform = request.platformCode().toUpperCase();
+		if (!"BAEMIN_SIM".equals(platform) && !"COUPANG_EATS_SIM".equals(platform)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported simulated delivery platform");
+		}
+		if (request.targetBaseUrl() != null && !request.targetBaseUrl().isBlank() && !allowCustomTargetUrl) {
+			throw new ResponseStatusException(
+				HttpStatus.BAD_REQUEST,
+				"Custom targetBaseUrl is disabled to prevent Server-Side Request Forgery (SSRF)"
+			);
+		}
 		String targetBase = (request.targetBaseUrl() != null && !request.targetBaseUrl().isBlank())
-			? request.targetBaseUrl()
+			? request.targetBaseUrl().replaceAll("/+$", "")
 			: defaultTargetBaseUrl;
 
 		Instant orderedAt = request.orderedAt() != null ? request.orderedAt() : Instant.now();
@@ -78,7 +101,7 @@ public class DeliveryWebhookDispatcherController {
 		String signature = signHmac(request.webhookSecret(), timestamp, bodyBytes);
 		String endpoint = targetBase + "/webhooks/" + platform.toLowerCase() + "/events";
 
-		int times = Math.max(1, request.duplicateCount());
+		int times = Math.max(1, Math.min(request.duplicateCount(), MAX_DUPLICATE_COUNT));
 		List<Integer> statusCodes = new ArrayList<>();
 		List<String> responses = new ArrayList<>();
 
@@ -168,7 +191,7 @@ public class DeliveryWebhookDispatcherController {
 		@Min(0) long storeCouponKrw,
 		@Min(0) long sharedPromoCouponKrw,
 		@Min(0) long vatExemptKrw,
-		int duplicateCount,
+		@Min(0) @Max(MAX_DUPLICATE_COUNT) int duplicateCount,
 		String targetBaseUrl
 	) {
 	}
