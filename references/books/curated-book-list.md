@@ -1,12 +1,12 @@
-# `~/githubs/freeride` 보유 도서·논문·법령 선별 목록 (`togi-backend` 실무 적용 매핑)
+# `~/githubs/freeride` 보유 도서·논문·법령 선별 목록 (`settlebook` 실무 적용 매핑)
 
-> 본 목록은 `/Users/flynn_macpro/githubs/freeride` 각 트랙의 `contents/` 및 `.book-sources/`에서 **배달 매출 통합 정산 및 회계 자동 전표화 플랫폼(`togi-backend`)** 설계·구현·최적화·운영 배포에 직접 도움이 되는 자료만 선별해 마일스톤(M1~M7)과 연결한 색인입니다.
+> 본 목록은 `/Users/flynn_macpro/githubs/freeride` 각 트랙의 `contents/` 및 `.book-sources/`에서 **배달 매출 통합 정산 및 회계 자동 전표화 플랫폼(`settlebook`)** 설계·구현·최적화·운영 배포에 직접 도움이 되는 자료만 선별해 마일스톤(M1~M7)과 연결한 색인입니다.
 
 ---
 
 ## 1. Java · Spring · 영속성 · 동시성 · 장애 진단 (`handcrafted-java`, `.book-sources`)
 
-| 우선순위 | 도서 · 자료명 | 적용 마일스톤 | `togi-backend` 활용 포인트 | 로컬 경로 |
+| 우선순위 | 도서 · 자료명 | 적용 마일스톤 | `settlebook` 활용 포인트 | 로컬 경로 |
 | :--- | :--- | :--- | :--- | :--- |
 | 1순위 | **Pro Spring 7 (공식 예제 코드)** | M1~M3 | `Spring Framework 7`·`Spring Boot 4` 선언형 클라이언트, 내장 회복 탄력성, 트랜잭션 설정 참조 | [Pro-Spring-7](file:///Users/flynn_macpro/githubs/freeride/.book-sources/Pro-Spring-7/current) |
 | 1순위 | **Java Persistence with Spring Data and Hibernate** | M1~M2 | `Spring Data JPA` + `Hibernate 7` 쓰기 모델, 연관 매핑, 영속성 컨텍스트·트랜잭션 경계 설계 | [Java-Persistence-with-Spring-Data-and-Hibernate](file:///Users/flynn_macpro/githubs/freeride/handcrafted-java/contents/Java-Persistence-with-Spring-Data-and-Hibernate) |
@@ -24,7 +24,7 @@
 
 ## 2. 데이터베이스 · 구조화 질의 언어 · 쿼리 튜닝 · 파티셔닝 (`databases`)
 
-| 우선순위 | 도서 · 자료명 | 적용 마일스톤 | `togi-backend` 활용 포인트 | 로컬 경로 |
+| 우선순위 | 도서 · 자료명 | 적용 마일스톤 | `settlebook` 활용 포인트 | 로컬 경로 |
 | :--- | :--- | :--- | :--- | :--- |
 | 1순위 | **친절한 SQL 튜닝** | M1, M4 | 복합 인덱스 선두 열 순서(`tenant_id, business_date`), 인덱스 스캔 vs 테이블 랜덤 액세스 최적화 | [친절한-SQL-튜닝](file:///Users/flynn_macpro/githubs/freeride/databases/contents/친절한-SQL-튜닝) |
 | 1순위 | **오라클 성능 고도화 원리와 해법 — 소트 튜닝과 파티션·병렬처리** | M1, M4 | 월별 범위 파티셔닝(`RANGE`), 파티션 프루닝, 대용량 정산 정렬 제거 및 키셋 페이지네이션 원리 | [소트튜닝과-파티션-병렬처리](file:///Users/flynn_macpro/githubs/freeride/databases/contents/오라클-성능-고도화-원리와-해법-소트튜닝과-파티션-병렬처리) |
@@ -39,7 +39,7 @@
 
 ## 3. 분산 시스템 · 데이터 파이프라인 · 아키텍처 · 네트워크 (`software-architecture`, `networking`, `research`)
 
-| 우선순위 | 도서 · 자료명 | 적용 마일스톤 | `togi-backend` 활용 포인트 | 로컬 경로 |
+| 우선순위 | 도서 · 자료명 | 적용 마일스톤 | `settlebook` 활용 포인트 | 로컬 경로 |
 | :--- | :--- | :--- | :--- | :--- |
 | 1순위 | **데이터 중심 애플리케이션 설계** | M1, M3~M4 | 트랜잭션 격리, 멱등성, 트랜잭션 아웃박스·이벤트 스트림, 파티셔닝, 파생 데이터 집계 파이프라인 핵심 바이블 | [데이터-중심-어플리케이션-설계](file:///Users/flynn_macpro/githubs/freeride/software-architecture/contents/데이터-중심-어플리케이션-설계) |
 | 1순위 | **On Double-Entry Bookkeeping: A Mathematical Treatment (2014 논문)** | M1~M2 | 복식부기 원장의 수학적 불변식(차변-대변 균형, 역분개 군 구조) 정식화 근거 | [On-Double-Entry-Bookkeeping](file:///Users/flynn_macpro/githubs/freeride/research/contents/On-Double-Entry-Bookkeeping-Mathematical-Treatment-2014) |
@@ -54,7 +54,7 @@
 
 ## 4. 클라우드 · 컨테이너 · 쿠버네티스 · 관찰 가능성 · 보안 (`cloud-devops`)
 
-| 우선순위 | 도서 · 자료명 | 적용 마일스톤 | `togi-backend` 활용 포인트 | 로컬 경로 |
+| 우선순위 | 도서 · 자료명 | 적용 마일스톤 | `settlebook` 활용 포인트 | 로컬 경로 |
 | :--- | :--- | :--- | :--- | :--- |
 | 1순위 | **Building Secure and Reliable Systems** | M2, M6~M7 | 최소 권한 원칙, 워크로드 신원 연합, 다중 고객사 격리 방어 심층화, 장애 대응 런북 설계 | [Building-Secuire-And-Reliable-System](file:///Users/flynn_macpro/githubs/freeride/cloud-devops/contents/Building-Secuire-And-Reliable-System) |
 | 1순위 | **데브옵스 엔지니어를 위한 실전 관찰 가능성 엔지니어링** | M6~M7 | `OpenTelemetry` 구조화 이벤트, 분산 추적(`trace_id`), 서비스 수준 목표 기반 경보 설계 | [실전-관찰-가능성-엔지니어링](file:///Users/flynn_macpro/githubs/freeride/cloud-devops/contents/데브옵스-엔지니어를-위한-실전-관찰-가능성-엔지니어링) |
@@ -67,7 +67,7 @@
 
 ## 5. 도메인 설계 · 클린 아키텍처 · 테스트 · 성능 검증 (`coding-style-refactoring-principles`)
 
-| 우선순위 | 도서 · 자료명 | 적용 마일스톤 | `togi-backend` 활용 포인트 | 로컬 경로 |
+| 우선순위 | 도서 · 자료명 | 적용 마일스톤 | `settlebook` 활용 포인트 | 로컬 경로 |
 | :--- | :--- | :--- | :--- | :--- |
 | 1순위 | **도메인 주도 개발 시작하기** | M1~M3 | 정산·원장 애그리거트 경계, 도메인 서비스, 도메인 이벤트와 아웃박스 연결 | [도메인-주도-개발-시작하기](file:///Users/flynn_macpro/githubs/freeride/coding-style-refactoring-principles/contents/도메인-주도-개발-시작하기) |
 | 1순위 | **만들면서 배우는 클린 아키텍처** | M1~M3 | 배달 플랫폼·회계 시스템·`Google Cloud Pub/Sub` 어댑터와 순수 정산 도메인 분리(육각형 아키텍처) | [만들면서-배우는-클린아키텍처](file:///Users/flynn_macpro/githubs/freeride/coding-style-refactoring-principles/contents/만들면서-배우는-클린아키텍처) |
@@ -82,7 +82,7 @@
 
 > 배달 매출·쿠폰 분담·수수료·부가가치세·복식부기 분개 규칙을 "가짜 숫자"가 아닌 **한국 기업회계기준과 부가가치세법 근거**로 설계하기 위한 핵심 자료입니다.
 
-| 우선순위 | 도서 · 법령명 | 적용 마일스톤 | `togi-backend` 활용 포인트 | 로컬 경로 |
+| 우선순위 | 도서 · 법령명 | 적용 마일스톤 | `settlebook` 활용 포인트 | 로컬 경로 |
 | :--- | :--- | :--- | :--- | :--- |
 | 1순위 | **재경관리사 재무 · 세무회계 · 원가관리** | M1~M2 | 복식부기 분개 계정과목(외상매출금·미수금·지급수수료·부가세예수금·매출에누리), 반품/취소 역분개 | [재경관리사-재무](file:///Users/flynn_macpro/githubs/freeride/business/contents/재경관리사-재무), [재경관리사-세무회계](file:///Users/flynn_macpro/githubs/freeride/business/contents/재경관리사-세무회계) |
 | 1순위 | **한국회계기준원 K-IFRS 개념체계 및 세무회계 핵심용어·산식** | M2 | 총액 인식 vs 순액 인식(배달 플랫폼 중개 수수료·배달비·쿠폰 부담 주체별 수익 인식) | [K-IFRS-개념체계-산식](file:///Users/flynn_macpro/githubs/freeride/business/contents/한국회계기준원-K-IFRS-개념체계-및-세무회계-핵심용어-산식) |
@@ -95,7 +95,7 @@
 
 ## 7. 프론트엔드 · AI 협업 · 기술 문서화 (`handcrafted-ts`, `handcrafted-python`, `learning`)
 
-| 우선순위 | 도서 · 자료명 | 적용 마일스톤 | `togi-backend` 활용 포인트 | 로컬 경로 |
+| 우선순위 | 도서 · 자료명 | 적용 마일스톤 | `settlebook` 활용 포인트 | 로컬 경로 |
 | :--- | :--- | :--- | :--- | :--- |
 | 1순위 | **이펙티브 타입스크립트** | M5 | 백엔드 `OpenAPI` 스키마와 일치하는 엄격한 `TypeScript` 타입 모델링 | [이펙티브-타입스크립트](file:///Users/flynn_macpro/githubs/freeride/handcrafted-ts/contents/이펙티브-타입스크립트) |
 | 1순위 | **타입스크립트·React·Next.js로 배우는 실전 웹 애플리케이션 개발** | M5 | `React` 컴포넌트 설계, 표·필터 상태 관리, 종단 간 테스트 패턴(`Vite + React` 적용) | [타입스크립트-React-실전](file:///Users/flynn_macpro/githubs/freeride/handcrafted-ts/contents/타입스크립트-React-Nextjs-로-배우는-실전-웹-애플리케이션-개발) |

@@ -1,6 +1,6 @@
-rootProject.name = "togi-backend"
+rootProject.name = "settlebook"
 
 include(
-	"togi-api",
+	"settlebook-api",
 	"external-simulator"
 )

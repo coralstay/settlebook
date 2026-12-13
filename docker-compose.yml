@@ -1,40 +1,40 @@
 services:
   postgres:
     image: postgres:17-alpine
-    container_name: togi-postgres
+    container_name: settlebook-postgres
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-togi_settlement}
-      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-togi_admin}
-      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-togi_admin_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-settlebook_settlement}
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-settlebook_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-settlebook_admin_dev}
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - togi_pgdata:/var/lib/postgresql/data
+      - settlebook_pgdata:/var/lib/postgresql/data
       - ./infra/local/postgres:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_ADMIN_USER:-togi_admin} -d ${POSTGRES_DB:-togi_settlement}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_ADMIN_USER:-settlebook_admin} -d ${POSTGRES_DB:-settlebook_settlement}"]
       interval: 5s
       timeout: 3s
       retries: 10
 
   pubsub-emulator:
     image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
-    container_name: togi-pubsub-emulator
+    container_name: settlebook-pubsub-emulator
     command: >
       gcloud beta emulators pubsub start
       --host-port=0.0.0.0:8085
-      --project=${GCP_PROJECT_ID:-togi-local}
+      --project=${GCP_PROJECT_ID:-settlebook-local}
     ports:
       - "${PUBSUB_EMULATOR_PORT:-8085}:8085"
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:8085/v1/projects/${GCP_PROJECT_ID:-togi-local}/topics >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "curl -sf http://localhost:8085/v1/projects/${GCP_PROJECT_ID:-settlebook-local}/topics >/dev/null || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 15
 
   otel-lgtm:
     image: grafana/otel-lgtm:latest
-    container_name: togi-otel-lgtm
+    container_name: settlebook-otel-lgtm
     ports:
       - "${GRAFANA_PORT:-3000}:3000"
       - "${OTEL_GRPC_PORT:-4317}:4317"
@@ -45,4 +45,4 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
 
 volumes:
-  togi_pgdata:
+  settlebook_pgdata:

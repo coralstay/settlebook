@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "project": "togi-backend",
+  "project": "settlebook",
   "description": "확정 기술 스택 공식 문서 및 오픈소스 참조 저장소 단일 정본 매니페스트",
   "official_docs": [
     {

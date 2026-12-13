@@ -1,4 +1,4 @@
-# `togi-backend` 통합 레퍼런스 허브 (`/references`)
+# `settlebook` 통합 레퍼런스 허브 (`/references`)
 
 확정된 7단계 기술 스택과 **배달 매출 통합 정산 및 회계 자동 전표화 플랫폼** 도메인에 필요한 보유 도서·법령 목록, 공식 문서 로컬 스냅샷, 오픈소스 소스코드를 한곳에 모아 관리합니다.
 
@@ -25,7 +25,7 @@ references/
 ## 2. 보유 도서·논문·법령 선별 목록 (`books/`)
 
 - 상세 매핑표: [curated-book-list.md](books/curated-book-list.md)
-- `~/githubs/freeride` 하위 트랙(`handcrafted-java`, `databases`, `software-architecture`, `cloud-devops`, `coding-style-refactoring-principles`, `business`, `law`, `research`, `handcrafted-ts`, `networking`, `learning`)에서 `togi-backend`의 M1~M7 마일스톤에 직결되는 핵심 도서·논문·한국 기업회계기준·부가가치세법·전자금융거래법·개인정보 보호법을 우선순위별로 정리했습니다.
+- `~/githubs/freeride` 하위 트랙(`handcrafted-java`, `databases`, `software-architecture`, `cloud-devops`, `coding-style-refactoring-principles`, `business`, `law`, `research`, `handcrafted-ts`, `networking`, `learning`)에서 `settlebook`의 M1~M7 마일스톤에 직결되는 핵심 도서·논문·한국 기업회계기준·부가가치세법·전자금융거래법·개인정보 보호법을 우선순위별로 정리했습니다.
 
 ---
 

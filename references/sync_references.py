@@ -26,7 +26,7 @@ DOCS_DIR = ROOT / "docs"
 OSS_CLONED_DIR = ROOT / "oss" / "cloned"
 OSS_LINKED_DIR = ROOT / "oss" / "linked"
 
-USER_AGENT = "togi-backend-reference-sync/1.0 (+https://github.com)"
+USER_AGENT = "settlebook-reference-sync/1.0 (+https://github.com)"
 
 
 class ReadableTextExtractor(HTMLParser):
@@ -256,7 +256,7 @@ def sync_oss(manifest: dict) -> tuple[list[dict[str, str]], list[dict[str, str]]
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Sync official docs and OSS references for togi-backend.")
+    parser = argparse.ArgumentParser(description="Sync official docs and OSS references for settlebook.")
     parser.add_argument("--docs", action="store_true", help="Fetch official documentation snapshots")
     parser.add_argument("--oss", action="store_true", help="Clone OSS repos and link local mirrors")
     parser.add_argument("--all", action="store_true", help="Run both --docs and --oss")

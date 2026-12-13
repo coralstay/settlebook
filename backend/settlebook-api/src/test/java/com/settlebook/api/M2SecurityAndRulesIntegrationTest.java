@@ -1,0 +1,377 @@
+package com.settlebook.api;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;
+import com.settlebook.api.domain.auth.TenantWebhookSecretRepository;
+import com.settlebook.api.domain.ledger.LedgerEntryEntity;
+import com.settlebook.api.domain.ledger.LedgerEntryId;
+import com.settlebook.api.domain.ledger.LedgerEntryRepository;
+import com.settlebook.api.domain.ledger.LedgerLineEntity;
+import com.settlebook.api.domain.ledger.LedgerLineId;
+import com.settlebook.api.domain.ledger.LedgerLineRepository;
+import com.settlebook.api.domain.tenant.StoreEntity;
+import com.settlebook.api.domain.tenant.StoreRepository;
+import com.settlebook.api.domain.tenant.TenantEntity;
+import com.settlebook.api.domain.tenant.TenantRepository;
+import com.settlebook.api.domain.tenant.UserEntity;
+import com.settlebook.api.domain.tenant.UserRepository;
+import com.settlebook.api.security.WebhookHmacSigner;
+import com.settlebook.api.settlement.engine.SettlementCalculationResult;
+import com.settlebook.api.settlement.engine.SettlementOrderInput;
+import com.settlebook.api.settlement.rule.SettlementRuleSpec;
+import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import jakarta.servlet.http.Cookie;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * M2 Security, RBAC, Versioned Rule Engine, and Webhook HMAC Integration Tests on PostgreSQL 17.
+ */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
+@AutoConfigureMockMvc
+class M2SecurityAndRulesIntegrationTest {
+
+	@Autowired
+	private MockMvc mockMvc;
+
+	@Autowired
+	private ObjectMapper objectMapper;
+
+	@Autowired
+	private TenantRepository tenantRepository;
+
+	@Autowired
+	private UserRepository userRepository;
+
+	@Autowired
+	private StoreRepository storeRepository;
+
+	@Autowired
+	private TenantWebhookSecretRepository webhookSecretRepository;
+
+	@Autowired
+	private LedgerEntryRepository ledgerEntryRepository;
+
+	@Autowired
+	private LedgerLineRepository ledgerLineRepository;
+
+	@Autowired
+	private TenantTransactionExecutor tenantTx;
+
+	@Autowired
+	private PasswordEncoder passwordEncoder;
+
+	@Test
+	void loginRefreshRotationAndReuseDetectionRevokesEntireSessionFamily() throws Exception {
+		Instant now = Instant.now();
+		UUID tenantId = UUID.randomUUID();
+		String suffix = tenantId.toString().substring(0, 8);
+		String email = "admin-" + suffix + "@brand.test";
+
+		tenantRepository.saveAndFlush(new TenantEntity(tenantId, "AUTH_" + suffix, "Auth Brand", "ACTIVE", now, now));
+		userRepository.saveAndFlush(new UserEntity(
+			UUID.randomUUID(),
+			tenantId,
+			email,
+			passwordEncoder.encode("StrongPass!123"),
+			"TENANT_ADMIN",
+			true,
+			now,
+			now
+		));
+
+		// 1. Login -> receives RS256 access token + HttpOnly refresh cookie
+		MvcResult loginResult = mockMvc.perform(post("/api/v1/auth/login")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"email":"%s","password":"StrongPass!123"}
+					""".formatted(email)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.accessToken").isNotEmpty())
+			.andExpect(jsonPath("$.role").value("TENANT_ADMIN"))
+			.andReturn();
+
+		Cookie refreshCookie1 = extractRefreshCookie(loginResult);
+		assertThat(refreshCookie1).isNotNull();
+		assertThat(refreshCookie1.isHttpOnly()).isTrue();
+
+		// 2. Refresh with cookie1 -> rotates to cookie2
+		MvcResult refreshResult = mockMvc.perform(post("/api/v1/auth/refresh")
+				.cookie(refreshCookie1))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.accessToken").isNotEmpty())
+			.andReturn();
+
+		Cookie refreshCookie2 = extractRefreshCookie(refreshResult);
+		assertThat(refreshCookie2).isNotNull();
+		assertThat(refreshCookie2.getValue()).isNotEqualTo(refreshCookie1.getValue());
+
+		// 3. Replay already-rotated cookie1 -> reuse detected -> 401 AND revokes entire family
+		mockMvc.perform(post("/api/v1/auth/refresh")
+				.cookie(refreshCookie1))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.title").value("Authentication Failed"));
+
+		// 4. Previously valid cookie2 must now ALSO fail because family was revoked
+		mockMvc.perform(post("/api/v1/auth/refresh")
+				.cookie(refreshCookie2))
+			.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void rbacVersionedRuleReplayAndBalancedLedgerPersistenceUnderRls() throws Exception {
+		Instant now = Instant.now();
+		UUID tenantId = UUID.randomUUID();
+		UUID storeId = UUID.randomUUID();
+		String suffix = tenantId.toString().substring(0, 8);
+		String adminEmail = "tenant-admin-" + suffix + "@brand.test";
+		String viewerEmail = "finance-viewer-" + suffix + "@brand.test";
+
+		tenantRepository.saveAndFlush(new TenantEntity(tenantId, "RULE_" + suffix, "Rule Brand", "ACTIVE", now, now));
+		tenantTx.runAsTenant(tenantId, () -> storeRepository.saveAndFlush(
+			new StoreEntity(storeId, tenantId, "R-001", "Gangnam Main", "666-66-66666", "ACTIVE", now, now)
+		));
+		userRepository.saveAndFlush(new UserEntity(
+			UUID.randomUUID(), tenantId, adminEmail, passwordEncoder.encode("Pass!1234"), "TENANT_ADMIN", true, now, now
+		));
+		userRepository.saveAndFlush(new UserEntity(
+			UUID.randomUUID(), tenantId, viewerEmail, passwordEncoder.encode("Pass!1234"), "FINANCE_VIEWER", true, now, now
+		));
+
+		String adminToken = loginAndGetAccessToken(adminEmail, "Pass!1234");
+		String viewerToken = loginAndGetAccessToken(viewerEmail, "Pass!1234");
+
+		// 1. TENANT_ADMIN publishes Rule v1 (effective 2026-11-01, 6.8% Baemin fee)
+		SettlementRuleSpec v1Spec = buildRuleSpec(680, 300);
+		mockMvc.perform(post("/api/v1/rules")
+				.header("Authorization", "Bearer " + adminToken)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of(
+					"effectiveFrom", "2026-11-01T00:00:00Z",
+					"ruleSpec", v1Spec
+				))))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.version").value(1));
+
+		// 2. TENANT_ADMIN publishes Rule v2 (effective 2026-12-01, 9.8% Baemin fee)
+		SettlementRuleSpec v2Spec = buildRuleSpec(980, 350);
+		mockMvc.perform(post("/api/v1/rules")
+				.header("Authorization", "Bearer " + adminToken)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of(
+					"effectiveFrom", "2026-12-01T00:00:00Z",
+					"ruleSpec", v2Spec
+				))))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.version").value(2));
+
+		// 3. FINANCE_VIEWER cannot create rules -> 403 Forbidden
+		mockMvc.perform(post("/api/v1/rules")
+				.header("Authorization", "Bearer " + viewerToken)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of(
+					"effectiveFrom", "2027-01-01T00:00:00Z",
+					"ruleSpec", v2Spec
+				))))
+			.andExpect(status().isForbidden());
+
+		// 4. FINANCE_VIEWER can list versions under RLS -> sees v2 and v1
+		mockMvc.perform(get("/api/v1/rules")
+				.header("Authorization", "Bearer " + viewerToken))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.length()").value(2))
+			.andExpect(jsonPath("$[0].version").value(2))
+			.andExpect(jsonPath("$[1].version").value(1));
+
+		// 5. Historical preview for Nov 15 order resolves Rule v1 (6.8% -> 2,040 KRW)
+		SettlementOrderInput novOrder = new SettlementOrderInput(
+			"BAEMIN_SIM", "ORD-NOV-1", Instant.parse("2026-11-15T06:00:00Z"),
+			30_000L, 3_000L, 0L, 0L, 0L, 0L, 0L, 0L
+		);
+		mockMvc.perform(post("/api/v1/rules/preview")
+				.header("Authorization", "Bearer " + viewerToken)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of("sampleOrder", novOrder))))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.ruleVersion").value(1))
+			.andExpect(jsonPath("$.platformFeeKrw").value(2040));
+
+		// 6. Current preview for Dec 13 order resolves Rule v2 (9.8% -> 2,940 KRW)
+		SettlementOrderInput decOrder = new SettlementOrderInput(
+			"BAEMIN_SIM", "ORD-DEC-1", Instant.parse("2026-12-13T06:00:00Z"),
+			30_000L, 3_000L, 0L, 0L, 0L, 0L, 0L, 0L
+		);
+		MvcResult decPreview = mockMvc.perform(post("/api/v1/rules/preview")
+				.header("Authorization", "Bearer " + viewerToken)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of("sampleOrder", decOrder))))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.ruleVersion").value(2))
+			.andExpect(jsonPath("$.platformFeeKrw").value(2940))
+			.andReturn();
+
+		// 7. Persist engine-generated LedgerDraft into PostgreSQL 17 -> must pass deferred double-entry trigger & RLS
+		SettlementCalculationResult calcResult = objectMapper.readValue(
+			decPreview.getResponse().getContentAsString(),
+			SettlementCalculationResult.class
+		);
+		var draft = calcResult.ledgerDraft();
+		UUID entryId = UUID.randomUUID();
+		tenantTx.runAsTenant(tenantId, () -> {
+			ledgerEntryRepository.saveAndFlush(new LedgerEntryEntity(
+				new LedgerEntryId(entryId, draft.businessDate()),
+				tenantId,
+				storeId,
+				null,
+				calcResult.ruleVersion(),
+				draft.entryType(),
+				null,
+				"idem-m2-" + suffix,
+				draft.totalDebitKrw(),
+				draft.totalCreditKrw(),
+				draft.description(),
+				now
+			));
+			for (var line : draft.lines()) {
+				ledgerLineRepository.saveAndFlush(new LedgerLineEntity(
+					new LedgerLineId(UUID.randomUUID(), draft.businessDate()),
+					tenantId,
+					entryId,
+					line.lineNo(),
+					line.entrySide(),
+					line.accountCode(),
+					line.accountName(),
+					line.amountKrw(),
+					line.memo(),
+					now
+				));
+			}
+		});
+	}
+
+	@Test
+	void webhookChainRejectsForgedOrExpiredRequestsAndAcceptsValidHmac() throws Exception {
+		Instant now = Instant.now();
+		UUID tenantId = UUID.randomUUID();
+		String tenantCode = "WH_" + tenantId.toString().substring(0, 8);
+		String secret = "super-secret-baemin-hmac-key-2026";
+
+		tenantRepository.saveAndFlush(new TenantEntity(tenantId, tenantCode, "Webhook Brand", "ACTIVE", now, now));
+		webhookSecretRepository.saveAndFlush(new TenantWebhookSecretEntity(
+			UUID.randomUUID(), tenantId, "BAEMIN_SIM", secret, true, now
+		));
+
+		String payload = """
+			{"eventId":"evt-9001","orderId":"BM-9001","grossAmountKrw":28000}
+			""".trim();
+		byte[] bodyBytes = payload.getBytes(StandardCharsets.UTF_8);
+		long validTs = now.getEpochSecond();
+		String validSig = WebhookHmacSigner.sign(secret, validTs, bodyBytes);
+
+		// 1. Missing headers -> 401
+		mockMvc.perform(post("/webhooks/baemin_sim/events")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(payload))
+			.andExpect(status().isUnauthorized());
+
+		// 2. Tampered body with original signature -> 401
+		mockMvc.perform(post("/webhooks/baemin_sim/events")
+				.contentType(MediaType.APPLICATION_JSON)
+				.header(WebhookHmacSigner.HEADER_TENANT_CODE, tenantCode)
+				.header(WebhookHmacSigner.HEADER_TIMESTAMP, String.valueOf(validTs))
+				.header(WebhookHmacSigner.HEADER_SIGNATURE, validSig)
+				.content("""
+					{"eventId":"evt-9001","orderId":"BM-9001","grossAmountKrw":999999}
+					""".trim()))
+			.andExpect(status().isUnauthorized());
+
+		// 3. Expired timestamp (6 minutes old) even with valid signature -> 401
+		long expiredTs = now.minusSeconds(360).getEpochSecond();
+		String expiredSig = WebhookHmacSigner.sign(secret, expiredTs, bodyBytes);
+		mockMvc.perform(post("/webhooks/baemin_sim/events")
+				.contentType(MediaType.APPLICATION_JSON)
+				.header(WebhookHmacSigner.HEADER_TENANT_CODE, tenantCode)
+				.header(WebhookHmacSigner.HEADER_TIMESTAMP, String.valueOf(expiredTs))
+				.header(WebhookHmacSigner.HEADER_SIGNATURE, expiredSig)
+				.content(payload))
+			.andExpect(status().isUnauthorized());
+
+		// 4. Valid HMAC + fresh timestamp -> 202 Accepted & body preserved intact
+		mockMvc.perform(post("/webhooks/baemin_sim/events")
+				.contentType(MediaType.APPLICATION_JSON)
+				.header(WebhookHmacSigner.HEADER_TENANT_CODE, tenantCode)
+				.header(WebhookHmacSigner.HEADER_TIMESTAMP, String.valueOf(validTs))
+				.header(WebhookHmacSigner.HEADER_SIGNATURE, validSig)
+				.content(payload))
+			.andExpect(status().isAccepted())
+			.andExpect(jsonPath("$.status").value("ACCEPTED"))
+			.andExpect(jsonPath("$.tenantId").value(tenantId.toString()))
+			.andExpect(jsonPath("$.platformCode").value("BAEMIN_SIM"))
+			.andExpect(jsonPath("$.externalEventId").value("evt-9001"));
+	}
+
+	private String loginAndGetAccessToken(String email, String password) throws Exception {
+		MvcResult result = mockMvc.perform(post("/api/v1/auth/login")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"email":"%s","password":"%s"}
+					""".formatted(email, password)))
+			.andExpect(status().isOk())
+			.andReturn();
+		JsonNode tree = objectMapper.readTree(result.getResponse().getContentAsString());
+		return tree.get("accessToken").asText();
+	}
+
+	private Cookie extractRefreshCookie(MvcResult result) {
+		List<String> setCookies = result.getResponse().getHeaders("Set-Cookie");
+		for (String header : setCookies) {
+			if (header.startsWith("settlebook_refresh_token=")) {
+				String value = header.substring("settlebook_refresh_token=".length()).split(";", 2)[0];
+				Cookie cookie = new Cookie("settlebook_refresh_token", value);
+				cookie.setHttpOnly(header.toLowerCase().contains("httponly"));
+				return cookie;
+			}
+		}
+		return null;
+	}
+
+	private SettlementRuleSpec buildRuleSpec(int baeminCommissionBps, int flatRoyaltyBps) {
+		return new SettlementRuleSpec(
+			4,
+			Map.of("BAEMIN_SIM", baeminCommissionBps, "COUPANG_EATS_SIM", 980),
+			false,
+			new SettlementRuleSpec.CouponPolicy(5_000, 5_000, 0, SettlementRuleSpec.VatCouponTreatment.REDUCE_SUPPLY),
+			new SettlementRuleSpec.RoyaltyPolicy(
+				SettlementRuleSpec.RoyaltyType.FLAT_RATE,
+				flatRoyaltyBps,
+				0L,
+				true,
+				List.of(),
+				0
+			),
+			SettlementRuleSpec.RoundingMode.HALF_UP,
+			SettlementRuleSpec.VoucherGrouping.DAILY_STORE_BATCH,
+			SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault()
+		);
+	}
+}
