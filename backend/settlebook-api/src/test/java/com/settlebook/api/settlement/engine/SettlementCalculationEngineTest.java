@@ -95,6 +95,11 @@ class SettlementCalculationEngineTest {
 		assertThat(result.platformReceivableKrw()).isEqualTo(29_960L);
 		assertThat(result.ledgerDraft().totalDebitKrw()).isEqualTo(result.ledgerDraft().totalCreditKrw());
 		assertThat(result.ledgerDraft().totalDebitKrw()).isEqualTo(32_870L);
+		// Sequential 1..N lineNo ordering invariant
+		List<Short> lineNos = result.ledgerDraft().lines().stream()
+			.map(SettlementCalculationResult.LedgerLineDraft::lineNo)
+			.toList();
+		assertThat(lineNos).containsExactly((short) 1, (short) 2, (short) 3, (short) 4, (short) 5, (short) 6, (short) 7);
 	}
 
 	@Test
@@ -199,9 +204,12 @@ class SettlementCalculationEngineTest {
 		assertThat(reversal.entryType()).isEqualTo(EntryType.REVERSAL);
 		assertThat(reversal.totalDebitKrw()).isEqualTo(result.ledgerDraft().totalCreditKrw());
 
-		// Net balance per account across ORIGINAL + REVERSAL must equal exactly 0 KRW
-		Map<String, Long> netByAccount = new HashMap<>(result.ledgerDraft().netBalanceByAccount());
+		// Net balance per account across ORIGINAL + REVERSAL must equal exactly 0 KRW (and non-empty!)
+		Map<String, Long> origBalances = result.ledgerDraft().netBalanceByAccount();
+		assertThat(origBalances).isNotEmpty().containsKey("1080");
+		Map<String, Long> netByAccount = new HashMap<>(origBalances);
 		reversal.netBalanceByAccount().forEach((account, delta) -> netByAccount.merge(account, delta, Long::sum));
+		assertThat(netByAccount).isNotEmpty();
 		assertThat(netByAccount.values()).allMatch(balance -> balance == 0L);
 	}
 }

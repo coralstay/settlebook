@@ -1,7 +1,9 @@
 plugins {
 	java
+	jacoco
 	id("org.springframework.boot") version "4.2.0"
 	id("io.spring.dependency-management") version "1.1.7"
+	id("info.solidsoft.pitest") version "1.19.0"
 }
 
 group = "com.settlebook"
@@ -63,6 +65,7 @@ dependencies {
 	testImplementation("org.testcontainers:testcontainers-junit-jupiter")
 	testImplementation("org.testcontainers:testcontainers-postgresql")
 	testImplementation("com.tngtech.archunit:archunit-junit5:1.5.1")
+	testImplementation("org.quicktheories:quicktheories:0.26")
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
@@ -81,7 +84,7 @@ sourceSets["main"].java.srcDir(jooqGeneratedDir)
 
 val generateJooq = tasks.register<JavaExec>("generateJooq") {
 	group = "jooq"
-	description = "Runs Flyway migrations on PostgreSQL 17 and generates type-safe jOOQ classes."
+	description = "Runs Flyway migrations on PostgreSQL 18 and generates type-safe jOOQ classes."
 	classpath = jooqCodegenSourceSet.runtimeClasspath
 	mainClass.set("com.settlebook.api.codegen.JooqCodegenRunner")
 
@@ -101,4 +104,105 @@ tasks.named("compileJava") {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	finalizedBy(tasks.jacocoTestReport)
+}
+
+jacoco {
+	toolVersion = "0.8.16"
+}
+
+val jacocoExcludes = listOf(
+	"com/settlebook/api/jooq/**",
+	"com/settlebook/api/SettlebookApiApplication*",
+	"com/settlebook/api/config/LocalDemoDataSeeder*"
+)
+
+tasks.jacocoTestReport {
+	dependsOn(tasks.test)
+	classDirectories.setFrom(
+		sourceSets["main"].output.asFileTree.matching {
+			exclude(jacocoExcludes)
+		}
+	)
+	reports {
+		xml.required.set(true)
+		html.required.set(true)
+	}
+}
+
+tasks.jacocoTestCoverageVerification {
+	dependsOn(tasks.test)
+	classDirectories.setFrom(
+		sourceSets["main"].output.asFileTree.matching {
+			exclude(jacocoExcludes)
+		}
+	)
+	violationRules {
+		rule {
+			limit {
+				counter = "LINE"
+				value = "COVEREDRATIO"
+				minimum = "0.80".toBigDecimal()
+			}
+		}
+		rule {
+			element = "PACKAGE"
+			includes = listOf(
+				"com.settlebook.api.kernel",
+				"com.settlebook.api.settlement.engine",
+				"com.settlebook.api.settlement.rule"
+			)
+			limit {
+				counter = "LINE"
+				value = "COVEREDRATIO"
+				minimum = "0.90".toBigDecimal()
+			}
+			limit {
+				counter = "BRANCH"
+				value = "COVEREDRATIO"
+				minimum = "0.80".toBigDecimal()
+			}
+		}
+	}
+}
+
+tasks.named("check") {
+	dependsOn(tasks.jacocoTestCoverageVerification)
+}
+
+pitest {
+	junit5PluginVersion.set("1.2.3")
+	targetClasses.set(
+		setOf(
+			"com.settlebook.api.kernel.*",
+			"com.settlebook.api.settlement.engine.*",
+			"com.settlebook.api.settlement.rule.*",
+			"com.settlebook.api.voucher.AccountingVoucher",
+			"com.settlebook.api.outbox.OutboxMessage",
+			"com.settlebook.api.reconciliation.ReconciliationSnapshot",
+			"com.settlebook.api.ingestion.NormalizedOrder",
+			"com.settlebook.api.ingestion.DailySettlementDelta"
+		)
+	)
+	targetTests.set(
+		setOf(
+			"com.settlebook.api.DomainModelInvariantTest",
+			"com.settlebook.api.settlement.engine.*"
+		)
+	)
+	threads.set(4)
+	outputFormats.set(setOf("HTML", "XML"))
+	timestampedReports.set(false)
+	mutationThreshold.set(80)
+}
+
+afterEvaluate {
+	configurations.matching { it.name.contains("Classpath") || it.name == "pitest" }.configureEach {
+		resolutionStrategy.eachDependency {
+			if (requested.group == "org.junit.platform" && requested.name == "junit-platform-launcher") {
+				useVersion("6.1.3")
+				because("Align junit-platform-launcher with Spring Boot 4.2 JUnit 6.1.3")
+			}
+		}
+	}
 }

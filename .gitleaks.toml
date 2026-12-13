@@ -1,0 +1,27 @@
+# ---
+# title: gitleaks 비밀키 탐지 설정
+# description: '참조용 IETF RFC·공식 문서 예시 토큰과 Terraform 속성 참조 오탐만 제한적으로 허용하고 모든 소스·인프라 비밀키 유출을 차단한다.'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+
+title = "Settlebook gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Reference IETF RFC / official documentation snapshots containing specification example tokens"
+paths = [
+  '''^references/docs/'''
+]
+
+[[allowlists]]
+description = "Terraform resource reference expressions (not literal secrets) and deterministic unit test fixture identifiers"
+regexes = [
+  '''tls_private_key\.jwt_signing\.private_key_pem_pkcs8''',
+  '''voucher-idem-1'''
+]

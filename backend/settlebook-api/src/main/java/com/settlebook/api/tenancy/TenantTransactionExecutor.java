@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 커넥션 풀 공유 환경에서 애플리케이션 버그로 인한 교차 고객사 데이터 노출을 PostgreSQL 엔진 수준에서 원천 차단해야 한다.
 // [동작] REQUIRES_NEW 트랜잭션을 열어 SET LOCAL ROLE settlebook_app과 트랜잭션 로컬 set_config(app.current_tenant_id)를
@@ -36,22 +36,38 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class TenantTransactionExecutor {
 
 	private final TransactionTemplate requiresNewTemplate;
+	private final TransactionTemplate repeatableReadTemplate;
 	private final JdbcTemplate jdbcTemplate;
 
 	public TenantTransactionExecutor(PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate) {
 		this.requiresNewTemplate = new TransactionTemplate(transactionManager);
 		this.requiresNewTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW); // ---- 1
+		this.repeatableReadTemplate = new TransactionTemplate(transactionManager);
+		this.repeatableReadTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		this.repeatableReadTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
 		this.jdbcTemplate = jdbcTemplate;
 	}
 
 	public <T> T executeAsTenant(UUID tenantId, Supplier<T> action) {
+		return executeWithTemplate(requiresNewTemplate, tenantId, action);
+	}
+
+	/**
+	 * Executes a tenant-isolated transaction under PostgreSQL REPEATABLE READ snapshot isolation
+	 * so multi-table financial reconciliations observe one consistent point-in-time snapshot.
+	 */
+	public <T> T executeAsTenantRepeatableRead(UUID tenantId, Supplier<T> action) {
+		return executeWithTemplate(repeatableReadTemplate, tenantId, action);
+	}
+
+	private <T> T executeWithTemplate(TransactionTemplate template, UUID tenantId, Supplier<T> action) {
 		if (tenantId == null) {
 			throw new IllegalArgumentException("tenantId must not be null");
 		}
 		UUID previous = TenantContext.get().orElse(null);
 		TenantContext.set(tenantId);
 		try {
-			return requiresNewTemplate.execute(status -> {
+			return template.execute(status -> {
 				jdbcTemplate.execute("SET LOCAL ROLE settlebook_app"); // ---- 2
 				jdbcTemplate.queryForObject( // ---- 3
 					"SELECT set_config('app.current_tenant_id', ?, true)",

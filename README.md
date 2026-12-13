@@ -43,11 +43,12 @@ flowchart LR
 | 영역 | 기술 스택 |
 | :--- | :--- |
 | **백엔드 런타임** | `Java 25 (장기 지원 버전)`, `Spring Boot 4.2.0`, `Gradle 9.9.4` (`Kotlin` 빌드 스크립트), `Java` 가상 스레드 |
-| **데이터베이스·접근** | `PostgreSQL 18` (제3정규형 상한 설계, [ADR-0001](docs/adr/0001-architecture-and-tech-stack.md)), `Spring Data JPA` (`Hibernate 7`, `ddl-auto=validate`), `jOOQ` (실제 `PostgreSQL 18` 자동 코드 생성), `Flyway` |
+| **데이터베이스·접근** | `PostgreSQL 18` (제3정규형 상한 설계, [ADR-0001](docs/adr/0001-architecture-and-tech-stack.md)), `Spring Data JPA` (`Hibernate 7`, `ddl-auto=validate`, `open-in-view=false`, 식별자 참조 및 `FetchType.LAZY` 강제), `jOOQ` (실제 `PostgreSQL 18` 자동 코드 생성), `Flyway` |
 | **원장·격리·최적화** | 불변 복식부기 원장(역분개 + 지연 균형 검증 트리거), 영업일 월별 `RANGE` 파티셔닝, `Row-Level Security (행 수준 보안)` |
 | **인증·보안** | 이중 `Spring Security` 체인 (`RS256` 제이슨 웹 토큰·역할 기반 접근 제어·리프레시 로테이션 재사용 탐지 / 외부 콜백 `HMAC-SHA256` + 5분 재전송 차단), `Google Cloud Armor` 웹 방화벽, `Secret Manager` |
 | **비동기·회복 탄력성** | `PostgreSQL` 트랜잭션 아웃박스(`FOR UPDATE SKIP LOCKED`), `Google Cloud Pub/Sub` (`Spring Framework on Google Cloud 9.0.0`), `@HttpExchange` + `Resilience4j` |
-| **아키텍처 경계 강제** | `ArchUnit 1.5.1` (15개 경계 규칙: 공유 커널 무의존, 풍부한 도메인 모델 무영속성, 응용 서비스 원시 `jOOQ` 차단, 부동소수점 화폐 금지, 모든 관리 엔드포인트 `@PreAuthorize` 필수, 순환 의존성 0) |
+| **아키텍처 경계 강제** | `ArchUnit 1.5.1` (16개 경계 규칙: 공유 커널 무의존, 풍부한 도메인 모델 무영속성, 응용 서비스 원시 `jOOQ` 차단, 부동소수점 화폐 금지, 모든 관리 엔드포인트 `@PreAuthorize` 필수, `JPA` 연관관계 `FetchType.LAZY` 강제, 순환 의존성 0) |
+| **9계층 테스트·비용 게이트** | `QuickTheories` 속성 기반 테스트(2,500건), `ArchUnit` 16규칙, `WebMvc` 슬라이스, `OpenAPI 3` 계약 스냅샷(`contracts/openapi/`), `Testcontainers` `PostgreSQL 18` + `Pub/Sub` + 동시성 11종, 라이브 `HTTPS` 종단 검증, `gitleaks`·`Trivy`·`k6`, `PIT` 변이 테스트(`93%` 사멸률, `>= 80%`), `JaCoCo` 커버리지 검증(`86.41%` 줄, `>= 80%`), `Terraform` 오프라인·`Infracost`·실운영 `15,000 KRW`(`~$10 USD` 크레딧 차감 실부담) 비용 게이트 |
 | **프론트엔드** | `Next.js 16 + React 19 + TypeScript 5.8 + Tailwind CSS 4 + Recharts` (6개 업무 화면, 비루트 `standalone` 컨테이너 분리 배포) |
 | **관측성·계약·부하** | `OpenTelemetry`, `Micrometer`, `Managed Service for Prometheus`, `Cloud Monitoring`, `Grafana`, `springdoc-openapi 3.2.1`, `Testcontainers`, `k6` |
 | **클라우드·배포** | `Google Cloud Platform` (`Google Kubernetes Engine Autopilot`, `Cloud SQL PostgreSQL 18`, `Artifact Registry`, `Secret Manager`, `Cloud Armor`, `Cloud Build`, `Cloud Deploy`, `Infrastructure Manager`, 워크로드 신원 연합), `Terraform`, `GitHub Actions`, `Helm`, `Argo CD`, `Trivy` |
@@ -88,7 +89,8 @@ settlebook/
 │   ├── adr/                         # 아키텍처 결정 기록·PostgreSQL 벤치마크·HTTP/1.1~3 REST API 설계 명세
 │   ├── security/                    # OWASP Top 10 및 API Security Top 10 보안 감사·조치 리포트
 │   └── runbooks/                    # 운영 장애 대응 런북
-├── .github/workflows/               # 지속적 통합(ci.yml) 및 키 없는 OIDC GitOps 릴리즈(cd-image-release.yml)
+├── .github/workflows/               # 지속적 통합(ci.yml), 비용 게이트(cost.yml), 키 없는 OIDC GitOps 릴리즈(cd-image-release.yml)
+├── contracts/openapi/               # 고정된 OpenAPI 3.1 계약 스냅샷 (계약 드리프트 검증)
 ├── references/                      # 확정 기술 스택 공식 문서·HTTP RFC·Roy Fielding 논문·OWASP 64건 스냅샷 및 오픈소스 동기화 도구
 └── docker-compose.yml               # PostgreSQL 18 + Pub/Sub Emulator + Grafana LGTM
 ```
@@ -99,7 +101,7 @@ settlebook/
 
 - [x] **M1. 기반 인프라·스키마·테스트 토대**: `Docker Compose`, `Flyway` V1·V2(12개 테이블, 월별 범위 파티셔닝, 지연 복식부기 균형 트리거, 비슈퍼유저 행 수준 보안), `jOOQ` 자동 코드 생성, `Testcontainers` 통합 검증
 - [x] **M2. 이중 보안 체인·버전 관리 규칙 엔진·복식부기 분개 엔진**: `Flyway` V3, `RS256` 제이슨 웹 토큰·리프레시 토큰 가족 폐기, 역할 기반 접근 제어, `HMAC-SHA256` 웹훅 필터, 전략 레지스트리(정률·구간 누진·정액 로열티 및 반올림), 순수 함수형 복식부기 분개·역분개 엔진
-- [x] **M3. 외부 시뮬레이터·비동기 파이프라인·`ArchUnit` 경계 강제**: 배달앱 2종·회계 시스템·장애 주입 시뮬레이터, 원시 수집·정규화·아웃박스 릴레이(`FOR UPDATE SKIP LOCKED` 8스레드 경합 검증) → `Google Cloud Pub/Sub Emulator` → `@HttpExchange` + `Resilience4j` 회로 차단기 전표 전송·재처리, `ArchUnit` 12개 경계 규칙 및 극단 경계값·교차 테넌트 침투 테스트
+- [x] **M3. 외부 시뮬레이터·비동기 파이프라인·`ArchUnit` 경계 강제**: 배달앱 2종·회계 시스템·장애 주입 시뮬레이터, 원시 수집·정규화·아웃박스 릴레이(`FOR UPDATE SKIP LOCKED` 8스레드 경합 검증) → `Google Cloud Pub/Sub Emulator` → `@HttpExchange` + `Resilience4j` 회로 차단기 전표 전송·재처리, `ArchUnit` 16개 경계 규칙 및 극단 경계값·교차 테넌트 침투·다중 스레드 동시성 11종 테스트
 - [x] **M4. 3자 차액 대사·집계·대용량 쿼리 최적화**: 3자 대사 API, 점포별 집계, 키셋 페이지네이션(`N+1` 0건), 24만 행 `PostgreSQL 17` 실측 벤치마크([ADR-0002](docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md))
 - [x] **M5. 프론트엔드 운영 콘솔**: `Next.js 16 + React 19 + TypeScript + Tailwind CSS 4 + Recharts` 6개 업무 화면 및 프로덕션 비루트 `standalone` 컨테이너
 - [x] **M6. 관측성·계약 문서·부하 테스트·지속적 통합**: `OpenAPI 3` (`/v3/api-docs`), `Grafana` 대시보드, `k6` 스크립트 3종 실측 완료, `GitHub Actions` 지속적 통합 및 장애 대응 런북
@@ -109,10 +111,10 @@ settlebook/
 
 ## 로컬 실행 및 검증
 
-### 1. 백엔드 전체 검증 (`ArchUnit` + 단위 + `Testcontainers` `PostgreSQL 18` + `Pub/Sub Emulator` + 24만 행 벤치마크)
+### 1. 백엔드 전체 검증 (9계층 테스트: `QuickTheories` + `ArchUnit` 16규칙 + `WebMvc` + `OpenAPI` 스냅샷 + `Testcontainers` + `JaCoCo` + `PIT` 변이 테스트)
 ```bash
 cd backend
-./gradlew check bootJar
+./gradlew check pitest bootJar
 ```
 
 ### 2. 프론트엔드 타입 검사 및 프로덕션 빌드

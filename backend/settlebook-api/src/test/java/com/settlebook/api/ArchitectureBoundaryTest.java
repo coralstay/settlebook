@@ -1,6 +1,6 @@
 // ---
 // title: settlebook-api/test/ArchitectureBoundaryTest
-// description: '계층 경계·순수 공유 커널·풍부한 도메인 격리·영속 어댑터 분리·부동소수점 금지·PreAuthorize 필수·순환 의존성을 강제하는 ArchUnit 15규칙 테스트'
+// description: '계층 경계·순수 공유 커널·도메인 모델 격리·영속 어댑터 분리·JPA 지연 로딩 강제·부동소수점 금지·PreAuthorize 필수·순환 의존성을 강제하는 ArchUnit 16규칙 테스트'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
@@ -39,12 +39,22 @@ import com.settlebook.api.voucher.AccountingErpClient;
 import com.settlebook.api.voucher.AccountingVoucher;
 import com.settlebook.api.voucher.VoucherDispatchService;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
+import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ManyToMany;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import java.util.Calendar;
 import java.util.Date;
@@ -163,7 +173,7 @@ class ArchitectureBoundaryTest {
 		.should().onlyDependOnClassesThat().resideInAnyPackage("java..", "com.settlebook.api.kernel..");
 
 	@ArchTest
-	static final ArchRule richDomainModelsMustHaveZeroPersistenceWebOrFrameworkLeakage = noClasses()
+	static final ArchRule domainModelsMustHaveZeroPersistenceWebOrFrameworkLeakage = noClasses()
 		.that().areAssignableTo(AccountingVoucher.class)
 		.or().areAssignableTo(OutboxMessage.class)
 		.or().areAssignableTo(ReconciliationSnapshot.class)
@@ -183,4 +193,28 @@ class ArchitectureBoundaryTest {
 		.or().areAssignableTo(OutboxRelayWorker.class)
 		.or().areAssignableTo(ReconciliationService.class)
 		.should().dependOnClassesThat().areAssignableTo(DSLContext.class);
+
+	@ArchTest
+	static final ArchRule jpaAssociationsMustEnforceLazyFetch = fields()
+		.that().areDeclaredInClassesThat().areAnnotatedWith(Entity.class)
+		.should(new ArchCondition<>("never use FetchType.EAGER on JPA associations (always LAZY or ID reference)") {
+			@Override
+			public void check(JavaField field, ConditionEvents events) {
+				if (field.isAnnotatedWith(ManyToOne.class) && field.getAnnotationOfType(ManyToOne.class).fetch() != FetchType.LAZY) {
+					events.add(SimpleConditionEvent.violated(field, field.getFullName() + " uses @ManyToOne without FetchType.LAZY"));
+				}
+				if (field.isAnnotatedWith(OneToOne.class) && field.getAnnotationOfType(OneToOne.class).fetch() != FetchType.LAZY) {
+					events.add(SimpleConditionEvent.violated(field, field.getFullName() + " uses @OneToOne without FetchType.LAZY"));
+				}
+				if (field.isAnnotatedWith(OneToMany.class) && field.getAnnotationOfType(OneToMany.class).fetch() != FetchType.LAZY) {
+					events.add(SimpleConditionEvent.violated(field, field.getFullName() + " uses @OneToMany without FetchType.LAZY"));
+				}
+				if (field.isAnnotatedWith(ManyToMany.class) && field.getAnnotationOfType(ManyToMany.class).fetch() != FetchType.LAZY) {
+					events.add(SimpleConditionEvent.violated(field, field.getFullName() + " uses @ManyToMany without FetchType.LAZY"));
+				}
+				if (field.isAnnotatedWith(ElementCollection.class) && field.getAnnotationOfType(ElementCollection.class).fetch() != FetchType.LAZY) {
+					events.add(SimpleConditionEvent.violated(field, field.getFullName() + " uses @ElementCollection without FetchType.LAZY"));
+				}
+			}
+		});
 }

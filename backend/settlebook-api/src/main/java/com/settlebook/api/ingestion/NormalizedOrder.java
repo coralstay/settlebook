@@ -9,7 +9,7 @@
 // ---
 // [왜] 주문 생성 시 순결제액 계산과 주문 취소 시 중복 취소 방어·상태 전이 규칙이 수집 서비스의 절차적 SQL에 흩어져 있었다.
 // [동작] createCompleted() 팩터리로 순결제액(총매출+배달비-본사/가맹점쿠폰)을 계산하고, isAlreadyCancelled()와 cancel()로 상태 전이를 강제한다.
-// [확인] RichDomainModelTest, M3EndToEndPipelineIntegrationTest, ArchitectureBoundaryTest로 검증했다.
+// [확인] DomainModelInvariantTest, M3EndToEndPipelineIntegrationTest, ArchitectureBoundaryTest로 검증했다.
 // [한계] 부분 취소(PARTIALLY_CANCELLED) 비율 안분 상태 전이는 범위 밖이며 전액 취소 역분개 모델을 따른다.
 
 package com.settlebook.api.ingestion;

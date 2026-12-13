@@ -9,7 +9,7 @@
 // ---
 // [왜] 아웃박스 발행 성공·지수 백오프 대기 시간 계산·재시도 한도 초과 사서함 격리 로직을 워커의 절차적 SQL 갱신에서 도메인 객체로 분리해야 한다.
 // [동작] 영속성·브로커 의존성 없는 순수 도메인 집합 루트로 markPublished()와 recordPublishFailure() 상태 전이 및 2^retry*5초 백오프를 계산한다.
-// [확인] RichDomainModelTest, M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, ArchitectureBoundaryTest로 검증했다.
+// [확인] DomainModelInvariantTest, M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, ArchitectureBoundaryTest로 검증했다.
 // [한계] 백오프 상한(cap)이나 지터(jitter)는 포함하지 않으며 최대 재시도 횟수(기본 5회) 내 선형 지수 백오프를 사용한다.
 
 package com.settlebook.api.outbox;

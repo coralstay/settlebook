@@ -44,7 +44,7 @@ updated_date: '2026-12-14'
 
 | 범주 | 핵심 방어 통제 (Settlebook 구현 근거) | 판정 |
 | :--- | :--- | :--- |
-| **A01 / API1 / API5** 취약한 접근 제어·객체/기능 수준 인가 | `Spring Security` 이중 체인 + 모든 보호 엔드포인트 `@PreAuthorize`(`ArchUnit` 12규칙 빌드 강제) + `PostgreSQL 18` 비슈퍼유저(`settlebook_app`, `NOBYPASSRLS`) `FORCE ROW LEVEL SECURITY` 트랜잭션 로컬 격리(`SET LOCAL`) | **적합** |
+| **A01 / API1 / API5** 취약한 접근 제어·객체/기능 수준 인가 | `Spring Security` 이중 체인 + 모든 보호 엔드포인트 `@PreAuthorize`(`ArchUnit` 16규칙 빌드 강제) + `PostgreSQL 18` 비슈퍼유저(`settlebook_app`, `NOBYPASSRLS`) `FORCE ROW LEVEL SECURITY` 트랜잭션 로컬 격리(`SET LOCAL`) | **적합** |
 | **A02** 암호화 오류 | `Google` 관리형 `TLS 1.3` 인증서(`settlebook-managed-cert`) + `settlebook-tls-policy`(`TLS_1_2` 최소·`MODERN`) + `HTTP→HTTPS 301` + `HSTS`, `Secure; HttpOnly; SameSite=Strict` 쿠키, `Cloud SQL` `ENCRYPTED_ONLY` + `sslmode=require`, `RS256` 영속 키(`Secret Manager`), `BCrypt`, `SHA-256` 리프레시 토큰 해시, 상수 시간 `HMAC-SHA256` | **적합** |
 | **A03 / API8** 인젝션 | 전 구간 `jOOQ`·`Spring Data JPA` 바인딩 파라미터 쿼리(동적 문자열 SQL 조합 0건), React/Next.js 자동 이스케이프(`dangerouslySetInnerHTML` 0건), `Cloud Armor` OWASP CRS(`sqli`/`xss`/`lfi`/`rce`) | **적합** |
 | **A04 / API4** 안전하지 않은 설계·자원 소비 | 웹훅 본문 `256 KiB` 상한(`413`), 원장 키셋 조회 `limit <= 100`·일별 정산 `500`건 상한, 시뮬레이터 `duplicateCount <= 5`·지연 `<= 5,000 ms`, `Cloud Armor` 전역 `1,000 req/min` 및 로그인 `30 req/min` 제한 | **적합** |
@@ -73,20 +73,20 @@ updated_date: '2026-12-14'
 ## 4. 실측 검증 결과 (`Verify`)
 
 1. **컨테이너 이미지 취약점 재스캔 (`Trivy v0.74.0`, `--severity HIGH,CRITICAL --ignore-unfixed --exit-code 1`)**:
-   - `settlebook-api:v1.0.4` (`alpine 3.24.4` + `app/app.jar`): 조치 전 `HIGH 9건` → **조치 후 `0건` (PASS)**
-   - `external-simulator:v1.0.2` (`alpine 3.24.4` + `app/app.jar`): 조치 전 `HIGH 9건` → **조치 후 `0건` (PASS)**
+   - `settlebook-api:v1.0.5` (`alpine 3.24.4` + `app/app.jar`): 조치 전 `HIGH 9건` → **조치 후 `0건` (PASS)**
+   - `external-simulator:v1.0.3` (`alpine 3.24.4` + `app/app.jar`): 조치 전 `HIGH 9건` → **조치 후 `0건` (PASS)**
    - `settlebook-web:v2.0.2` (`alpine 3.25.0` + `Next.js 16` standalone): 조치 전 런타임 번들 `npm` `node-tar` HIGH 다수 → **조치 후 `0건` (PASS)**
 2. **코드·의존성·코드형 인프라 보안 스캔**:
    - `trivy config --severity HIGH,CRITICAL --exit-code 1`: **25개 대상 `0건` (PASS)**
-   - `trivy fs --scanners vuln,secret` & `npm --prefix frontend audit --omit=dev`: **취약점 `0건`, 유출 비밀키 `0건` (PASS)**
-3. **자동화 회귀 테스트 (`./backend/gradlew -p backend check`)**:
-   - `ArchUnit` 12개 경계 규칙 + `PostgreSQL 18` 통합 테스트 + 신규 OWASP 회귀 테스트(`SSRF 400`, `duplicateCount 400`, `Chaos` 상한 클램핑, `256 KiB` 초과 웹훅 `413`, `Jackson` 내부 클래스명 미노출, 보안 응답 헤더) **전량 통과**
+   - `gitleaks detect --source . --no-banner`, `trivy fs --scanners vuln,secret`, `npm --prefix frontend audit --omit=dev`: **취약점 `0건`, 유출 비밀키 `0건` (PASS)**
+3. **9계층 자동화 테스트 피라미드 (`./backend/gradlew -p backend check pitest`)**:
+   - `QuickTheories` 속성 기반 테스트(2,500건) + `ArchUnit` 16개 경계 규칙(`JPA` `FetchType.LAZY` 강제 포함) + `WebMvc` 슬라이스 + `OpenAPI 3` 계약 스냅샷 + `PostgreSQL 18`·`Pub/Sub` 통합·동시성 11종 + `PIT` 변이 사멸률 `93%` + `JaCoCo` 줄 `86.41%` 및 신규 OWASP 회귀 테스트(`SSRF 400`, `duplicateCount 400`, `Chaos` 상한 클램핑, `256 KiB` 초과 웹훅 `413`, `Jackson` 내부 클래스명 미노출, 보안 응답 헤더) **전량 통과**
 4. **실운영 `Google Cloud Platform` 공인 `HTTPS` (`https://settlebook.8-232-76-212.sslip.io`) 검증**:
    - `TLSv1.3` 관리형 인증서(`settlebook-managed-cert`, 발급자 `Google Trust Services WR3`, 만료 `2027-01-27`), `HTTP→HTTPS 301` 영구 리다이렉트, `HSTS`(`max-age=31536000; includeSubDomains`), `Secure; HttpOnly; SameSite=Strict` 리프레시 쿠키, `HTTP/2` 및 `HTTP/3(Alt-Svc: h3=":443")` 활성화 실측 확인
    - `Cloud Armor` OWASP CRS 차단 실측: SQLi `403`, XSS `403`, LFI `403` 확인 + `json_parsing = "STANDARD"` 적용 후 정상 JSON 로그인 `200 OK` 확인
    - `SSRF`(`169.254.169.254`, `https://example.com`) `400` 차단, `duplicateCount=99` `400` 차단 확인
    - `Next.js` 7경로 및 `API` 보안 응답 헤더(`CSP`, `HSTS`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`) 실응답 확인
-   - `k6` 실운영 `HTTPS` 스모크 부하 검증(5 VU, 15초): `295` 요청(`590/590` 체크 `100.00%` 통과, 실패율 `0.00%`, 중앙값 `48.88 ms`, `p(95) 57.51 ms`)
+   - `k6` 실운영 `HTTPS` 스모크 부하 검증(5 VU, 15초, `v1.0.5`+`v1.0.3`): `335` 요청(`670/670` 체크 `100.00%` 통과, 실패율 `0.00%`, 중앙값 `17.50 ms`, `p(95) 27.51 ms`)
 
 ---
 

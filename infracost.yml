@@ -1,0 +1,21 @@
+# ---
+# title: infracost.yml
+# description: 'infra/terraform 대상 월별 Google Cloud Platform 정가·크레딧 차감 실부담 비용 산정 설정'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+
+version: 0.1
+
+projects:
+  - path: infra/terraform
+    name: settlebook-gcp-prod
+    terraform_vars:
+      project_id: settlebook-coralstay
+      region: asia-northeast3
+      db_tier: db-f1-micro
+      budget_currency: USD
+      monthly_budget_amount: 10

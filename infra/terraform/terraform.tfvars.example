@@ -5,4 +5,4 @@ cluster_name       = "settlebook-autopilot"
 db_tier            = "db-f1-micro"
 billing_account_id = ""
 budget_currency       = "USD"
-monthly_budget_amount = 90
+monthly_budget_amount = 10

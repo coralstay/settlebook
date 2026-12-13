@@ -12,7 +12,7 @@ replicaCount: 1
 
 image:
   repository: asia-northeast3-docker.pkg.dev/settlebook-coralstay/settlebook/settlebook-api
-  tag: "v1.0.4"
+  tag: "v1.0.5"
   pullPolicy: IfNotPresent
 
 serviceAccount:

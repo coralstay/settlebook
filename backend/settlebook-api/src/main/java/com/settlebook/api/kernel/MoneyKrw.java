@@ -9,7 +9,7 @@
 // ---
 // [왜] 원시 long을 화폐 금액으로 직접 다루면 만분율(bps)·건수·원화가 혼용되거나 음수·오버플로 금액이 검증 없이 전파될 위험이 있다.
 // [동작] 정수 원 단위 amountKrw를 감싸는 불변 레코드로 plus·minus·negate·abs·min·max를 Math.addExact/subtractExact 기반으로 제공한다.
-// [확인] RichDomainModelTest, SettlementCalculationEngineTest, ArchitectureBoundaryTest(kernel 무외부의존·무부동소수점 규칙)로 검증했다.
+// [확인] DomainModelInvariantTest, SettlementCalculationEngineTest, ArchitectureBoundaryTest(kernel 무외부의존·무부동소수점 규칙)로 검증했다.
 // [한계] 한국 원화(KRW) 단일 통화 정수 전용이며 외화 소수 자릿수나 환율 변환은 범위 밖이다.
 
 package com.settlebook.api.kernel;

@@ -1,0 +1,1539 @@
+{
+  "components": {
+    "schemas": {
+      "AccountCodeMapping": {
+        "properties": {
+          "deliveryFeePayable": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "exemptSales": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "hqCouponExpense": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "platformCommissionExpense": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "platformReceivable": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "royaltyExpense": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "royaltyPayable": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "storeCouponExpense": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "taxableSales": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "vatPayable": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "deliveryFeePayable",
+          "exemptSales",
+          "hqCouponExpense",
+          "platformCommissionExpense",
+          "platformReceivable",
+          "royaltyExpense",
+          "royaltyPayable",
+          "storeCouponExpense",
+          "taxableSales",
+          "vatPayable"
+        ],
+        "type": "object"
+      },
+      "AuthResponse": {
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "tokenType": {
+            "type": "string"
+          },
+          "userId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CircuitBreakerStatus": {
+        "properties": {
+          "failedCalls": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "failureRate": {
+            "format": "float",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notPermittedCalls": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "successfulCalls": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CouponPolicy": {
+        "properties": {
+          "hqShareBps": {
+            "format": "int32",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "platformShareBps": {
+            "format": "int32",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "storeShareBps": {
+            "format": "int32",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "vatTreatment": {
+            "enum": [
+              "REDUCE_SUPPLY",
+              "PROMOTION_EXPENSE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "vatTreatment"
+        ],
+        "type": "object"
+      },
+      "CreateRuleVersionRequest": {
+        "properties": {
+          "effectiveFrom": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ruleSpec": {
+            "$ref": "#/components/schemas/SettlementRuleSpec"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ruleSpec"
+        ],
+        "type": "object"
+      },
+      "DailySettlementView": {
+        "properties": {
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "cancelledCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "couponHqKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "couponStoreKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deliveryFeeKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "grossSalesKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "netSettlementKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "orderCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "platformCode": {
+            "type": "string"
+          },
+          "platformFeeKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "royaltyFeeKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "storeCode": {
+            "type": "string"
+          },
+          "storeId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "storeName": {
+            "type": "string"
+          },
+          "vatAmountKrw": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "DispatchOutcome": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "externalVoucherNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "voucherId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "IngestionOutcome": {
+        "properties": {
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "externalEventId": {
+            "type": "string"
+          },
+          "ledgerEntryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "platformCode": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "voucherId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "KeysetLedgerPage": {
+        "properties": {
+          "hasNext": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LedgerEntryView"
+            },
+            "type": "array"
+          },
+          "nextCursorDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "nextCursorId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "LedgerDraft": {
+        "properties": {
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "entryType": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/LedgerLineDraft"
+            },
+            "type": "array"
+          },
+          "totalCreditKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalDebitKrw": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "LedgerEntryView": {
+        "properties": {
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "entryType": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/LedgerLineView"
+            },
+            "type": "array"
+          },
+          "postedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reversedEntryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "ruleVersion": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "storeId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "totalCreditKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalDebitKrw": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "LedgerLineDraft": {
+        "properties": {
+          "accountCode": {
+            "type": "string"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "amountKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "entrySide": {
+            "type": "string"
+          },
+          "lineNo": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "memo": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "LedgerLineView": {
+        "properties": {
+          "accountCode": {
+            "type": "string"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "amountKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "entrySide": {
+            "type": "string"
+          },
+          "lineNo": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "memo": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "LoginRequest": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "minLength": 1,
+            "type": "string"
+          },
+          "password": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "type": "object"
+      },
+      "PreviewSettlementRequest": {
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "overrideRuleSpec": {
+            "$ref": "#/components/schemas/SettlementRuleSpec"
+          },
+          "sampleOrder": {
+            "$ref": "#/components/schemas/SettlementOrderInput"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sampleOrder"
+        ],
+        "type": "object"
+      },
+      "ReconciliationRunView": {
+        "properties": {
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "discrepancyKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "erpVoucherTotalKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "executedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "ledgerTotalKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "platformTotalKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RoyaltyPolicy": {
+        "properties": {
+          "excludeDeliveryFee": {
+            "type": "boolean"
+          },
+          "fixedFeePerOrderKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "flatRateBps": {
+            "format": "int32",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tiers": {
+            "items": {
+              "$ref": "#/components/schemas/RoyaltyTier"
+            },
+            "type": "array"
+          },
+          "topTierRateBps": {
+            "format": "int32",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "enum": [
+              "FLAT_RATE",
+              "TIERED_PROGRESSIVE",
+              "FIXED_PER_ORDER"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "RoyaltyTier": {
+        "properties": {
+          "rateBps": {
+            "format": "int32",
+            "maximum": 5000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upToMonthlySalesKrw": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "RuleSnapshot": {
+        "properties": {
+          "effectiveFrom": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "ruleSpec": {
+            "$ref": "#/components/schemas/SettlementRuleSpec"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "RunReconciliationRequest": {
+        "properties": {
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessDate"
+        ],
+        "type": "object"
+      },
+      "SettlementCalculationResult": {
+        "properties": {
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "deliveryFeeKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "exemptSalesKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "grossAmountKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hqCouponKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ledgerDraft": {
+            "$ref": "#/components/schemas/LedgerDraft"
+          },
+          "netStoreSettlementKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "platformCouponKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "platformFeeKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "platformReceivableKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "royaltyFeeKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ruleVersion": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "storeCouponKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "taxableSupplyKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "vatPayableKrw": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "SettlementOrderInput": {
+        "properties": {
+          "deliveryFeeKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "externalOrderId": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "grossAmountKrw": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "hqCouponKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "monthToDateSalesKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "orderedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "platformCode": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "platformCouponKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sharedPromoCouponKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "storeCouponKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "vatExemptKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "externalOrderId",
+          "orderedAt",
+          "platformCode"
+        ],
+        "type": "object"
+      },
+      "SettlementRuleSpec": {
+        "properties": {
+          "accounts": {
+            "$ref": "#/components/schemas/AccountCodeMapping"
+          },
+          "businessDayCutoffHour": {
+            "format": "int32",
+            "maximum": 12,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "couponPolicy": {
+            "$ref": "#/components/schemas/CouponPolicy"
+          },
+          "includeDeliveryFeeInCommissionBase": {
+            "type": "boolean"
+          },
+          "platformCommissionBps": {
+            "additionalProperties": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "minProperties": 1,
+            "type": "object"
+          },
+          "roundingMode": {
+            "enum": [
+              "HALF_UP",
+              "FLOOR_KRW",
+              "CEIL_KRW"
+            ],
+            "type": "string"
+          },
+          "royaltyPolicy": {
+            "$ref": "#/components/schemas/RoyaltyPolicy"
+          },
+          "voucherGrouping": {
+            "enum": [
+              "PER_ORDER",
+              "DAILY_STORE_BATCH"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "accounts",
+          "couponPolicy",
+          "platformCommissionBps",
+          "roundingMode",
+          "royaltyPolicy",
+          "voucherGrouping"
+        ],
+        "type": "object"
+      },
+      "StoreView": {
+        "properties": {
+          "businessRegistrationNo": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "storeCode": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "VoucherView": {
+        "properties": {
+          "attemptCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "entryType": {
+            "type": "string"
+          },
+          "erpProvider": {
+            "type": "string"
+          },
+          "externalVoucherNo": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "type": "string"
+          },
+          "lastError": {
+            "type": "string"
+          },
+          "ledgerEntryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sentAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "totalAmountKrw": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "JWT",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Multi-tenant delivery sales settlement, double-entry bookkeeping, 3-way reconciliation, and ERP voucher automation API",
+    "title": "Settlebook Delivery Settlement & Accounting API",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "login",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "auth-controller"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "auth-controller"
+        ]
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "operationId": "refresh",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "auth-controller"
+        ]
+      }
+    },
+    "/api/v1/reconciliations": {
+      "get": {
+        "operationId": "listRuns",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReconciliationRunView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "reconciliation-controller"
+        ]
+      }
+    },
+    "/api/v1/reconciliations/run": {
+      "post": {
+        "operationId": "runReconciliation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunReconciliationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconciliationRunView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "reconciliation-controller"
+        ]
+      }
+    },
+    "/api/v1/reports/daily-settlements": {
+      "get": {
+        "operationId": "listDailySettlements",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "storeId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "platformCode",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DailySettlementView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "settlement-report-controller"
+        ]
+      }
+    },
+    "/api/v1/reports/ledgers": {
+      "get": {
+        "operationId": "listLedgersKeyset",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursorDate",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursorId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeysetLedgerPage"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "settlement-report-controller"
+        ]
+      }
+    },
+    "/api/v1/reports/stores": {
+      "get": {
+        "operationId": "listStores",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StoreView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "settlement-report-controller"
+        ]
+      }
+    },
+    "/api/v1/rules": {
+      "get": {
+        "operationId": "listVersions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RuleSnapshot"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "tenant-rule-controller"
+        ]
+      },
+      "post": {
+        "operationId": "createVersion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRuleVersionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSnapshot"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "tenant-rule-controller"
+        ]
+      }
+    },
+    "/api/v1/rules/effective": {
+      "get": {
+        "operationId": "getEffectiveRule",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSnapshot"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "tenant-rule-controller"
+        ]
+      }
+    },
+    "/api/v1/rules/preview": {
+      "post": {
+        "operationId": "preview",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewSettlementRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettlementCalculationResult"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "tenant-rule-controller"
+        ]
+      }
+    },
+    "/api/v1/vouchers": {
+      "get": {
+        "operationId": "listVouchers",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "businessDate",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VoucherView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "voucher-controller"
+        ]
+      }
+    },
+    "/api/v1/vouchers/circuit-breaker": {
+      "get": {
+        "operationId": "circuitBreakerStatus",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CircuitBreakerStatus"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "voucher-controller"
+        ]
+      }
+    },
+    "/api/v1/vouchers/replay-failed": {
+      "post": {
+        "operationId": "replayFailed",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DispatchOutcome"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "voucher-controller"
+        ]
+      }
+    },
+    "/api/v1/vouchers/{voucherId}/replay": {
+      "post": {
+        "operationId": "replayOne",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "voucherId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchOutcome"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "voucher-controller"
+        ]
+      }
+    },
+    "/webhooks/{platform}/events": {
+      "post": {
+        "operationId": "receiveEvent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Settlebook-Signature",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestionOutcome"
+                }
+              }
+            },
+            "description": "Accepted"
+          }
+        },
+        "tags": [
+          "delivery-webhook-controller"
+        ]
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ]
+}

@@ -9,7 +9,7 @@
 // ---
 // [왜] 일별 정산 집계 업서트에 15개 원시 인자를 전달하고 취소 차감액을 서비스 내부 스트림으로 조립하던 가독성 저하를 제거한다.
 // [동작] forCompletedOrder()와 forCancelledOrder() 팩터리가 원분개 LedgerDraft.sumFor()를 활용해 정확한 부호의 집계 증감분을 생성한다.
-// [확인] RichDomainModelTest, M3EndToEndPipelineIntegrationTest, M4ReconciliationAndQueryOptimizationTest로 검증했다.
+// [확인] DomainModelInvariantTest, M3EndToEndPipelineIntegrationTest, M4ReconciliationAndQueryOptimizationTest로 검증했다.
 // [한계] 전액 완료와 전액 취소 증감만 표현하며 부분 환불 증감은 범위 밖이다.
 
 package com.settlebook.api.ingestion;

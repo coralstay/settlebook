@@ -9,7 +9,7 @@
 // ---
 // [왜] 차변·대변을 문자열 리터럴("DEBIT"/"CREDIT")로 비교하면 오타가 컴파일 단계에서 걸리지 않고 반전 규칙이 곳곳에 중복된다.
 // [동작] DEBIT과 CREDIT 두 값에 flip() 반대편 반환, signed() 차변 양수·대변 음수 변환, fromCode() 안전 파싱을 제공한다.
-// [확인] RichDomainModelTest, SettlementCalculationEngineTest, M2SecurityAndRulesIntegrationTest로 검증했다.
+// [확인] DomainModelInvariantTest, SettlementCalculationEngineTest, M2SecurityAndRulesIntegrationTest로 검증했다.
 // [한계] 복식부기 표준 2면(DEBIT, CREDIT)만 표현하며 단식 메모 행은 지원하지 않는다.
 
 package com.settlebook.api.kernel;

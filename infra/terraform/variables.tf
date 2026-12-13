@@ -40,9 +40,9 @@ variable "budget_currency" {
 }
 
 variable "monthly_budget_amount" {
-  description = "Monthly spending budget threshold in budget_currency"
+  description = "Monthly net out-of-pocket spending budget threshold after GCP credits (default $10 USD)"
   type        = number
-  default     = 90
+  default     = 10
 }
 
 variable "authorized_control_plane_cidrs" {

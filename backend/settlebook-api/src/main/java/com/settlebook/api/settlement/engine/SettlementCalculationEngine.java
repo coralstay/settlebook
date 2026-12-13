@@ -10,7 +10,7 @@
 // [왜] 다점포 프랜차이즈별 상이한 마감 시각·쿠폰·부가가치세·로열티 규칙을 1원 오차 없이 결정적으로 계산하고 역분개해야 한다.
 // [동작] 영업일 산출, 쿠폰 분담, 중개수수료, 부가가치세·공급가액, 전략 기반 로열티, 복식부기 분개선 조립을 단계별 순수 메서드로 분해하고
 //   역분개는 풍부한 LedgerDraft.reverse()에 위임한다.
-// [확인] SettlementCalculationEngineTest, SettlementCalculationEngineEdgeCaseTest, RichDomainModelTest,
+// [확인] SettlementCalculationEngineTest, SettlementCalculationEngineEdgeCaseTest, DomainModelInvariantTest,
 //   M2SecurityAndRulesIntegrationTest, M3EndToEndPipelineIntegrationTest, ArchitectureBoundaryTest로 검증했다.
 // [한계] 부가가치세율은 한국 표준 10%(10/11) 고정이며 원화 외 다중 통화나 부분 취소 비율 안분은 지원하지 않는다.
 

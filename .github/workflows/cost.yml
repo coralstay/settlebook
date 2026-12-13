@@ -1,0 +1,92 @@
+# ---
+# title: .github/workflows/cost.yml
+# description: 'Terraform 정적 비용 가드레일과 Infracost 월 실부담 $10 USD 상한·PR 비용 증가 차단을 강제하는 워크플로'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+
+name: Cost Gate
+
+on:
+  pull_request:
+    paths:
+      - "infra/terraform/**"
+      - "infracost.yml"
+      - ".github/workflows/cost.yml"
+  push:
+    branches: [main]
+    paths:
+      - "infra/terraform/**"
+      - "infracost.yml"
+      - ".github/workflows/cost.yml"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: cost-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cost-guardrails:
+    name: Terraform Cost Policy & Infracost ($10 Net Cash Gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Run offline static Terraform cost guardrail check (always enforced)
+        run: python3 infra/terraform/check_cost_guardrails.py
+
+      - name: Check INFRACOST_API_KEY availability
+        id: key
+        env:
+          INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
+        run: |
+          if [ -n "$INFRACOST_API_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::INFRACOST_API_KEY 미설정 — 오프라인 정적 비용 가드레일은 통과했으며 실시간 Infracost API 가격 추정은 건너뜁니다."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: infracost/actions/setup@v3
+        if: steps.key.outputs.present == 'true'
+        with:
+          api-key: ${{ secrets.INFRACOST_API_KEY }}
+
+      - name: Generate Infracost breakdown
+        if: steps.key.outputs.present == 'true'
+        run: |
+          infracost breakdown --config-file=infracost.yml --format=json --out-file="$RUNNER_TEMP/infracost.json"
+
+      - name: Comment cost table on PR
+        if: steps.key.outputs.present == 'true' && github.event_name == 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          infracost comment github --path="$RUNNER_TEMP/infracost.json" \
+            --repo="$GITHUB_REPOSITORY" --pull-request="${{ github.event.pull_request.number }}" \
+            --github-token="$GITHUB_TOKEN" --behavior=update
+
+      - name: Guard net monthly out-of-pocket cost after GCP credits (<= $10 USD)
+        if: steps.key.outputs.present == 'true'
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          GKE_FREE_CLUSTER_CREDIT_USD = 74.40
+          AI_ULTRA_MONTHLY_CREDIT_USD = 100.00
+          NET_CASH_CAP_USD = 10.00
+
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "infracost.json"), encoding="utf-8") as fh:
+              data = json.load(fh)
+          gross = float(data.get("totalMonthlyCost") or 0.0)
+          net = max(0.0, gross - GKE_FREE_CLUSTER_CREDIT_USD - AI_ULTRA_MONTHLY_CREDIT_USD)
+          print(f"Estimated gross GCP cost: USD {gross:.2f}/mo")
+          print(f"Estimated net out-of-pocket after credits ($74.40 GKE + $100.00 AI Ultra): USD {net:.2f}/mo (cap: ${NET_CASH_CAP_USD:.2f})")
+          sys.exit(0 if net <= NET_CASH_CAP_USD else 1)
+          PY

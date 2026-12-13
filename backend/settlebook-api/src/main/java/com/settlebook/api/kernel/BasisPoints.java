@@ -9,7 +9,7 @@
 // ---
 // [왜] 비율을 원시 int나 부동소수점으로 다루면 100% 초과 비율이나 반올림 오차가 도메인 로직에 스며들 수 있다.
 // [동작] 생성자에서 0 이상 10,000 이하(0.00%~100.00%) 불변식을 강제하고 덧셈·상수(ZERO, FULL)를 제공한다.
-// [확인] RichDomainModelTest, ArchitectureBoundaryTest(kernel 무외부의존·무부동소수점 규칙)로 검증했다.
+// [확인] DomainModelInvariantTest, ArchitectureBoundaryTest(kernel 무외부의존·무부동소수점 규칙)로 검증했다.
 // [한계] 100%(10,000 bps)를 초과하는 할증률이나 음수 할인율은 표현하지 않는다.
 
 package com.settlebook.api.kernel;

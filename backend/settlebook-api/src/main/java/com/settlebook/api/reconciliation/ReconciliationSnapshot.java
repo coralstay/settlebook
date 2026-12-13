@@ -9,7 +9,7 @@
 // ---
 // [왜] 3자 대사의 순합계 산식, 차액 판정, 미완료 전표 0건 일치 불변식을 데이터베이스 조회 서비스에서 분리해 순수 도메인 규칙으로 검증해야 한다.
 // [동작] 원장·전표의 원분개·조정·역분개 금액과 미완료 전표 건수를 받아 차액(discrepancy)과 MATCHED/MISMATCHED 판정 및 감사 상세 맵을 불변으로 생성한다.
-// [확인] RichDomainModelTest, M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
+// [확인] DomainModelInvariantTest, M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
 // [한계] 대사 결과 판정과 감사 스냅샷 생성만 담당하며 자동 차액 보정 분개는 생성하지 않는다.
 
 package com.settlebook.api.reconciliation;

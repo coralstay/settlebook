@@ -9,7 +9,7 @@
 // ---
 // [왜] 3자 대사 응용 계층이 SQL 세부 구현과 도메인 일치 판정식을 직접 섞지 않고 명확한 흐름으로 조율해야 한다.
 // [동작] 행 수준 보안 트랜잭션에서 원천 집계를 로드해 ReconciliationSnapshot.evaluate()에 판정을 위임하고, 저장 후 Micrometer 카운터를 증가시킨다.
-// [확인] M4ReconciliationAndQueryOptimizationTest, RichDomainModelTest, ArchitectureBoundaryTest로 검증했다.
+// [확인] M4ReconciliationAndQueryOptimizationTest, DomainModelInvariantTest, ArchitectureBoundaryTest로 검증했다.
 // [한계] 차액 자동 보정 분개는 생성하지 않으며, 판정 기준 불변식은 ReconciliationSnapshot이 단독으로 관리한다.
 
 package com.settlebook.api.reconciliation;
@@ -55,7 +55,7 @@ public class ReconciliationService {
 		}
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 
-		ReconciliationSnapshot snapshot = tenantTx.executeAsTenant(tenantId, () -> {
+		ReconciliationSnapshot snapshot = tenantTx.executeAsTenantRepeatableRead(tenantId, () -> {
 			ReconciliationSnapshot evaluated = ReconciliationSnapshot.evaluate(
 				UUID.randomUUID(),
 				tenantId,

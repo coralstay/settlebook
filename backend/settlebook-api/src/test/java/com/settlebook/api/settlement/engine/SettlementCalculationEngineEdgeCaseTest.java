@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 정산 계산 엔진의 극단 경계 조건(음수 미수금→미지급금 대변 처리, 전액 면세 쿠폰 차감, 홀수 공동 쿠폰 분배 시
 //   모든 RoundingMode에서 1원 유실 금지, 3구간 누진 슬라이스, 03:59:59/04:00:00 KST 경계, 잘못된 규칙·주문 즉시 거부)을 검증한다.
@@ -107,6 +107,13 @@ class SettlementCalculationEngineEdgeCaseTest {
 		assertThat(res.hqCouponKrw() + res.storeCouponKrw() + res.platformCouponKrw()).isEqualTo(1_001L);
 		assertThat(res.taxableSupplyKrw() + res.vatPayableKrw()).isEqualTo(19_999L);
 		assertThat(res.ledgerDraft().totalDebitKrw()).isEqualTo(res.ledgerDraft().totalCreditKrw());
+		// Assert contiguous 1..N line numbering across all generated ledger lines (including promo coupon lines)
+		List<Short> seqs = res.ledgerDraft().lines().stream()
+			.map(SettlementCalculationResult.LedgerLineDraft::lineNo)
+			.toList();
+		for (int i = 0; i < seqs.size(); i++) {
+			assertThat(seqs.get(i)).isEqualTo((short) (i + 1));
+		}
 	}
 
 	@Test

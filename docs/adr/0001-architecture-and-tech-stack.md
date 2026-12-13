@@ -18,8 +18,8 @@ updated_date: '2026-12-14'
 
 ## 2. 결정 사항 (How · 핵심 설계)
 1. **백엔드 런타임**: `Java 25 (장기 지원 버전)` + `Spring Boot 4.2.0` + `Gradle 9.9.4` (`Kotlin` 빌드 스크립트) + `Java` 가상 스레드 활성화
-2. **함수형 코어 · 풍부한 도메인 모델 · 명령형 셸 경계 + `ArchUnit` 15규칙 강제**: 무의존 공유 커널(`kernel`: `MoneyKrw`, `BasisPoints`, `EntrySide`, `EntryType`, `VoucherStatus`, `OutboxStatus`, `OrderStatus`, `ReconciliationStatus`)과 순수 정산 코어(`settlement.engine`·`settlement.rule` 1급 전략 빈 6종), 풍부한 도메인 집합 루트(`LedgerDraft`, `AccountingVoucher`, `OutboxMessage`, `NormalizedOrder`, `DailySettlementDelta`, `ReconciliationSnapshot`)를 영속·웹·프레임워크와 완전 분리하고, `jOOQ` SQL은 육각형 영속 어댑터(`@Repository`)에만 격리합니다. `ArchitectureBoundaryTest`(`ArchUnit 1.5.1`) 15개 규칙으로 빌드 단계에서 자동 강제합니다.
-3. **데이터베이스 및 접근 계층**: `PostgreSQL 18` + `Flyway`(스키마 단일 정본) + `Spring Data JPA`(`Hibernate 7`, `ddl-auto=validate`) + `jOOQ`(실제 `PostgreSQL 18` 기반 자동 코드 생성). 모든 고객사 스코프 테이블에 비슈퍼유저 역할(`settlebook_app`, `NOBYPASSRLS`) 기반 행 수준 보안(`Row-Level Security`)을 적용합니다.
+2. **도메인 모델 · 함수형 코어 · 명령형 셸 경계 + `ArchUnit` 16규칙 강제**: 무의존 공유 커널(`kernel`: `MoneyKrw`, `BasisPoints`, `EntrySide`, `EntryType`, `VoucherStatus`, `OutboxStatus`, `OrderStatus`, `ReconciliationStatus`)과 순수 정산 코어(`settlement.engine`·`settlement.rule` 1급 전략 빈 6종), 데이터와 행위를 함께 캡슐화한 도메인 모델(`LedgerDraft`, `AccountingVoucher`, `OutboxMessage`, `NormalizedOrder`, `DailySettlementDelta`, `ReconciliationSnapshot`, 마틴 파울러 *PoEAA* p.122·톰 홈버그 *만들면서 배우는 클린 아키텍처* p.48·최범균 *도메인 주도 개발 시작하기* 1장 기준)을 영속·웹·프레임워크와 완전 분리하고, `jOOQ` SQL은 육각형 영속 어댑터(`@Repository`)에만 격리합니다. `ArchitectureBoundaryTest`(`ArchUnit 1.5.1`) 16개 규칙(`JPA` 연관관계 `FetchType.LAZY` 강제 포함)으로 빌드 단계에서 자동 강제합니다.
+3. **데이터베이스 및 접근 계층**: `PostgreSQL 18` + `Flyway`(스키마 단일 정본) + `Spring Data JPA`(`Hibernate 7`, `ddl-auto=validate`, `open-in-view=false`, 애그리거트 간 `UUID` 식별자 참조 및 `FetchType.LAZY` 강제) + `jOOQ`(실제 `PostgreSQL 18` 기반 자동 코드 생성). 모든 고객사 스코프 테이블에 비슈퍼유저 역할(`settlebook_app`, `NOBYPASSRLS`) 기반 행 수준 보안(`Row-Level Security`)을 적용합니다.
 4. **불변 복식부기 원장**: 수정 덮어쓰기 대신 역분개(`REVERSAL`)를 추가하고, `PostgreSQL` 지연 제약 트리거(`DEFERRABLE INITIALLY DEFERRED`)로 `COMMIT` 시점 차변 합계 = 대변 합계를 엔진 수준에서 강제합니다.
 5. **비동기 연동 및 회복 탄력성**: `PostgreSQL` 트랜잭션 아웃박스(`FOR UPDATE SKIP LOCKED`) → `Google Cloud Pub/Sub` → 선언형 `@HttpExchange` + `Resilience4j` 회로 차단기로 데이터베이스 트랜잭션과 외부 `HTTP` 통신을 엄격히 분리합니다.
 6. **배포·관측성·보안**: `Next.js 16 + React 19 + TypeScript` `standalone` 분리 배포, `OpenTelemetry` + `Micrometer` + `Managed Service for Prometheus` + `Cloud Monitoring` + `Grafana`, `Google Kubernetes Engine Autopilot` + `Cloud SQL PostgreSQL 18` + `Secret Manager` + `Cloud Armor` + `Cloud Build` + `Cloud Deploy` + `Infrastructure Manager` + `Terraform` + `Helm` + `Argo CD`.
@@ -51,16 +51,22 @@ updated_date: '2026-12-14'
 
 ### 3.3 무엇으로 확인하는가 (Verify)
 - `Flyway` `V1~V3` 마이그레이션 → `Spring Data JPA` `ddl-auto=validate` → 실제 `PostgreSQL 18` 기반 `jOOQ` 코드 생성 일치 확인.
-- `M1FoundationIntegrationTest`~`M4ReconciliationAndQueryOptimizationTest` 및 `ArchitectureBoundaryTest`(`ArchUnit` 12개 규칙)로 행 수준 보안 격리·지연 대차 균형 제약·파티션 프루닝(`EXPLAIN ANALYZE`)을 자동 검증.
+- `M1FoundationIntegrationTest`~`M4ReconciliationAndQueryOptimizationTest` 및 `ArchitectureBoundaryTest`(`ArchUnit` 16개 규칙)로 행 수준 보안 격리·지연 대차 균형 제약·파티션 프루닝(`EXPLAIN ANALYZE`)을 자동 검증.
 
 ### 3.4 경계 및 대가 (Limit & Trade-off)
 - **의도적 반정규화 4곳의 동기화 책임**: `tenant_id` 중복(`Row-Level Security` 단일 행 평가), `ledger_entries.total_*_krw`(지연 트리거 교차 검증), `ledger_lines.account_name`(불변 감사 스냅샷), `daily_store_settlements`(읽기 집계 투영)는 각각 데이터베이스 트리거·트랜잭션 내 원자적 업서트·불변성 정책으로 정합성을 관리하며, 그 외 일반 마스터/트랜잭션 테이블에는 반정규화를 허용하지 않습니다.
 - **배달 플랫폼 코드 테이블 미분리**: `platform_code`는 코드 문자열로 유지하며, 향후 플랫폼별 정산 메타데이터(정산 주기, 세금계산서 발행 주체 등)가 독립적으로 관리되어야 할 시점에만 별도 마스터 테이블 도입을 검토합니다.
 
-## 4. 전체 아키텍처 검증 기준 (Verify)
-- `ArchUnit` 15개 경계 규칙 자동 검증 통과 (공유 커널 무외부의존, 풍부한 도메인 무영속성, 응용 서비스 원시 `DSLContext` 차단 포함)
-- `RichDomainModelTest`·`SettlementCalculationEngine*Test` 17건(무입출력 `0.08초`) + `ConcurrencyStressIntegrationTest` 9건(리프레시 토큰 자가 교착 차단·웹훅 폭주·중복 취소·누진 로열티 쓰기 스큐·규칙 버전 자문 잠금·전표 동시 발송·아웃박스 임대 만료·다중 테넌트 커넥션 풀 격리) + `Testcontainers` (`PostgreSQL 18` + `Google Cloud Pub/Sub Emulator`) 통합 테스트 포함 총 `61`건 통과
-- `k6` 실운영 `HTTPS` 부하 테스트(`295` 요청, 체크 `100%`, 실패율 `0.00%`, `p(95) 57.51 ms`) 및 `GitHub Actions` 지속적 통합 게이트 통과
+## 4. 전체 아키텍처 검증 기준 (Verify · 9계층 테스트 피라미드)
+- **L1 단위 + 속성 기반(`QuickTheories`)**: `DomainModelInvariantTest`·`SettlementCalculationEngine*Test` + `SettlementPropertyBasedTest` 5개 속성 × 500회(총 `2,500`건 자동 축소 검증)
+- **L2 아키텍처 피트니스(`ArchUnit`)**: 16개 경계 규칙 자동 검증 통과 (공유 커널 무외부의존, 도메인 모델 무영속성, 응용 서비스 원시 `DSLContext` 차단, `JPA` 연관관계 `FetchType.LAZY` 강제 포함)
+- **L3 초고속 HTTP 슬라이스(`MockMvc`)**: `WebMvcSliceTest` (컨테이너 없이 `RFC 9110/9111/8288/9457` 헤더·쿠키·`ETag 304` 검증)
+- **L4 계약 스냅샷(`OpenAPI 3`)**: `OpenApiContractSnapshotTest` (`contracts/openapi/settlebook-v1.openapi.json` 16개 경로·25개 스키마 회귀 차단)
+- **L5 통합 + 동시성(`Testcontainers PostgreSQL 18` + `Pub/Sub Emulator`)**: `M1~M4` + `ConcurrencyStressIntegrationTest` 9건 + `AccountingErpSimulatorTests` 20스레드 CAS 포함 멀티스레드 동시성 11종 통과
+- **L6 종단 간(`HTTPS`)**: 실운영 `https://settlebook.8-232-76-212.sslip.io` 7단계 검증 통과
+- **L7 비기능·보안·비용**: `gitleaks`(0건), `Trivy`(이미지 3종·IaC 25대상 `HIGH/CRITICAL 0건`), `k6` 실운영 `HTTPS`(`335` 요청, `100%`, `p(95) 27.51 ms`), 오프라인·`Infracost` `$10` 실부담 비용 게이트(`.github/workflows/cost.yml`) + `GCP` 실부담 `15,000 KRW` 예산 경보
+- **L8 변이 테스트(`PIT / Pitest 1.19.0`)**: 핵심 금융·도메인 모델 `299`개 변이 중 **`278`개 사멸 (`93%`, 하한 `80%`)**
+- **L9 커버리지 게이트(`JaCoCo 0.8.16`)**: 전체 줄 **`86.41%`**(하한 `80%`), `kernel` `100%`/`100%`, `settlement.engine` `98.4%`/`92.7%`, `settlement.rule` `98.2%`/`93.2%` 통과
 
 ## 5. 전체 경계 및 대가 (Limit & Trade-off)
 - 실제 상용 배달사·회계사의 비공개 가맹점 인증 정보가 없으므로 독립 컨테이너(`external-simulator`)로 상이한 전문·장애 패턴(`HTTP 503`/`429`/타임아웃)을 재현하고, 포트·어댑터 인터페이스로 추후 실제 파트너 교체 가능성을 보장합니다.

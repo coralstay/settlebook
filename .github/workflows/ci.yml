@@ -37,9 +37,9 @@ jobs:
         with:
           gradle-home-cache-cleanup: true
 
-      - name: Run full backend verification suite
+      - name: Run full 9-layer backend verification suite (JUnit, jqwik, ArchUnit, Testcontainers, JaCoCo, PIT)
         working-directory: backend
-        run: ./gradlew check --console=plain
+        run: ./gradlew check pitest --console=plain
 
       - name: Upload JUnit test results
         if: always()
@@ -93,6 +93,11 @@ jobs:
           helm lint deploy/helm/settlebook-api
           helm lint deploy/helm/external-simulator
           helm lint deploy/helm/settlebook-web
+
+      - name: Run gitleaks secret scan
+        uses: gitleaks/gitleaks-action@v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run Trivy IaC & container config security scan (strict HIGH/CRITICAL gate)
         uses: aquasecurity/trivy-action@v0.36.0

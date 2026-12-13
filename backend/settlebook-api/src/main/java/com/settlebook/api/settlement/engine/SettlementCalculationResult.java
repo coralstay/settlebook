@@ -10,7 +10,7 @@
 // [왜] 정산 엔진 출력과 복식부기 분개 초안이 불변이면서 대차 균형 검증, 역분개 생성, 계정별 합산 행위를 스스로 소유해야 한다.
 // [동작] EntryType·EntrySide·MoneyKrw 기반의 LedgerDraft·LedgerLineDraft를 정의하고, balanced() 팩터리, reverse() 역분개 생성,
 //   sumFor() 계정별 합산, netBalanceByAccount() 계정 순잔액 계산을 객체 내부에 캡슐화한다.
-// [확인] RichDomainModelTest, SettlementCalculationEngineTest, SettlementCalculationEngineEdgeCaseTest,
+// [확인] DomainModelInvariantTest, SettlementCalculationEngineTest, SettlementCalculationEngineEdgeCaseTest,
 //   M2SecurityAndRulesIntegrationTest, ArchitectureBoundaryTest로 검증했다.
 // [한계] 차변·대변 외 단식 메모 행이나 원화 외 다중 통화 분개는 표현하지 않는다.
 
