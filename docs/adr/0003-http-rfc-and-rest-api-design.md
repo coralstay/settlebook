@@ -25,6 +25,10 @@ updated_date: '2026-12-14'
   - `RFC 7519` 제이슨 웹 토큰([스냅샷](../../references/docs/http-rest-rfc/rfc7519-jwt.md)) 및 `RFC 6750` OAuth 2.0 베어러 토큰([스냅샷](../../references/docs/http-rest-rfc/rfc6750-oauth2-bearer.md))
   - `IETF HTTPAPI` `Idempotency-Key` 헤더 초안([스냅샷](../../references/docs/http-rest-rfc/ietf-idempotency-key-header.md))
   - Roy T. Fielding (2000), *Architectural Styles and the Design of Network-based Software Architectures* — [Chapter 5: REST](../../references/docs/http-rest-rfc/fielding-2000-rest-ch5.md) · [Chapter 6: Evaluation](../../references/docs/http-rest-rfc/fielding-2000-evaluation-ch6.md)
+- **참조 보유 도서 (`references/oss/linked/` 로컬 연계 및 [curated-book-list.md](../../references/books/curated-book-list.md))**:
+  - 제임스 고프·대니얼 브라이언트·매튜 어번, 『**모던 API 아키텍처 설계 전략** (*Mastering API Architecture*, O'Reilly)』
+  - 레오나르드 리처드슨·마이크 애먼슨·샘 루비, 『**RESTful Web API** (*RESTful Web APIs*, O'Reilly)』
+  - 데이비드 고울리·브라이언 토티, 『**HTTP 완벽 가이드** (*HTTP: The Definitive Guide*, O'Reilly)』
 
 ---
 
@@ -60,8 +64,8 @@ flowchart LR
 ```
 
 1. **구간 1 (클라이언트 ↔ Google Cloud External Application Load Balancer)**:
-   - 현재 평문 IP(`http://34.102.253.101`)에서는 `HTTP/1.1`로 동작합니다.
-   - 상용 도메인 + Google 관리형 `TLS 1.3` 인증서 연결 시 `Google Cloud` 전역 부하 분산기가 자동으로 **`HTTP/2` (`ALPN h2`)** 와 **`HTTP/3` (`QUIC`, `RFC 7838 Alt-Svc: h3=":443"`)** 를 엣지에서 종단(Termination)합니다.
+   - 영구 고정 공인 IPv4(`8.232.76.212`, `settlebook-ingress-ip`)와 도메인 **`https://settlebook.8-232-76-212.sslip.io`**, `Google` 관리형 `TLS 1.3` 인증서(`settlebook-managed-cert`), 현대 암호화 스위트 정책(`settlebook-tls-policy`, `TLS_1_2` 최소·`MODERN`), 그리고 `FrontendConfig` 기반 **`HTTP→HTTPS 301 영구 리다이렉트`** 를 적용했습니다.
+   - `Google Cloud` 전역 부하 분산기(`TargetHttpsProxy`)가 엣지에서 **`HTTP/2` (`ALPN h2`)** 와 **`HTTP/3` (`QUIC`, `RFC 7838 Alt-Svc`)** 를 종단합니다.
    - **결정 근거**: 애플리케이션 서버(Tomcat)가 직접 UDP `QUIC` 소켓을 열지 않고 `Google Cloud` 엣지에 위임함으로써 `Rapid Reset` 및 UDP 증폭 공격을 `Cloud Armor` 계층에서 흡수합니다. 또한 대시보드 초기 로딩 시 6개 병렬 API 호출(`/stores`, `/daily-settlements`, `/ledgers`, `/reconciliations`, `/vouchers`, `/rules`)이 단일 `HTTP/2`·`HTTP/3` 연결로 다중화됩니다.
    - **`HTTP/3 0-RTT` 안전 경계 (`RFC 9114 §10.9`)**: `0-RTT` 조기 데이터는 재전송 공격에 취약하므로 비멱등 상태 변경 `POST`(`/api/v1/auth/login`, `/api/v1/rules`, `/webhooks/**`)에는 사용하지 않으며, 멱등·안전한 조회(`GET`)와 애플리케이션 멱등 키(`eventId`, `idempotencyKey`)로 이중 보호합니다.
 2. **구간 2 (부하 분산기 ↔ GKE 파드)**:
@@ -89,7 +93,20 @@ Roy Fielding(2000) 박사논문 5장·6장의 6대 제약 조건과 `RFC 9110`/`
 
 ---
 
-## 4. Settlebook 전체 REST API 계약 매트릭스 (16개 엔드포인트)
+## 4. API 설계 도서 핵심 원칙 적용 매핑 (`모던 API 아키텍처 설계 전략` · `RESTful Web API`)
+
+| 도서 및 장(Chapter) | 핵심 설계 원칙 | Settlebook 실제 반영 내역 |
+| :--- | :--- | :--- |
+| **모던 API 아키텍처 설계 전략 0장·1장** | `C4` 다이어그램 + `ADR` 기반 의사결정, 리처드슨 성숙도 모델(Level 2→3), 컬렉션 페이징·필터링·표준 오류, `OpenAPI` 명세, `HTTP/2` 성능 이점 | `docs/adr/0001~0003` 문서화, 리처드슨 Level 2 자원·동사 + `Link`/`Location` 부분 Level 3 하이브리드, `springdoc-openapi 3` 16개 경로 자동 생성, `server.http2.enabled=true` |
+| **모던 API 아키텍처 설계 전략 2장** | 테스트 피라미드 + **`Testcontainers` 통합 검증** + 종단 간 자동화 | 순수 함수형 엔진 단위 테스트 + `Testcontainers` (`PostgreSQL 18` + `Pub/Sub Emulator`) 통합 테스트 42건 + 실운영 공인 HTTPS 종단 간 검증 |
+| **모던 API 아키텍처 설계 전략 3장·4장** | API 게이트웨이(인그레스 경로 라우팅·남용 방어·관측) vs 서비스 메시 도입 여부 체크리스트 | `GCE Ingress + Cloud Armor WAF`로 단일 진입점·경로 라우팅·속도 제한 통합. 서비스 수가 3개(`api`·`web`·`simulator`)이므로 4장 체크리스트에 따라 사이드카 메시 오버헤드를 의도적으로 배제하고 `Resilience4j` + `Workload Identity`로 경량 구현 |
+| **모던 API 아키텍처 설계 전략 5장·6장** | 배포와 릴리스 분리, 관측 가능성 3대 축, 응답 캐싱·헤더 전파, **`OWASP` + `STRIDE` 6단계 위협 모델링** | `Cloud Build` + `Cloud Deploy` 파이프라인, `Managed Prometheus` + `ECS` JSON 로그(`traceId`/`tenantId` MDC), [owasp-audit-report.md](../security/owasp-audit-report.md) STRIDE 위협 모델링 |
+| **모던 API 아키텍처 설계 전략 7장·8장·9장·10장** | **키와 사용자 인증 분리**, **적합성 함수(Fitness Functions)**, **제로 트러스트(Zero Trust)**, 비동기 통신 & `HTTP/3` | 사용자 `OAuth 2.0 RS256 JWT` vs 시스템 간 `HMAC-SHA256`·`Workload Identity Federation` 이중 체인 분리, **`ArchUnit` 12개 적합성 함수** 빌드 강제, `PostgreSQL` 비슈퍼유저 `RLS` + `Cloud SQL TLS` 제로 트러스트, `Outbox + Pub/Sub` 비동기 및 `HTTP/3` 엣지 지원 |
+| **RESTful Web API 3장·4장·6장·11장** | 리소스·표현·HTTP 프로토콜 의미 체계, **`Link` 헤더(`RFC 8288`)**, 컬렉션 패턴, 조건부 GET(`ETag`/`304`), **업데이트 손실(Lost Update) 방지** | `GET /api/v1/rules` 강한 `ETag` + `If-None-Match` → `304 Not Modified`, `GET /api/v1/reports/ledgers` `Link: rel="next"` 키셋 컬렉션, 정산 규칙 수정 금지(불변 버전 추가) 및 주문 취소 `FOR UPDATE` 행 잠금으로 업데이트 손실 원천 차단 |
+
+---
+
+## 5. Settlebook 전체 REST API 계약 매트릭스 (16개 엔드포인트)
 
 | 메서드 | 경로 | 안전 / 멱등 (`RFC 9110`) | 인증 (`RFC 6750` / HMAC) | 성공 코드 | 핵심 HTTP 표준 헤더 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -113,20 +130,20 @@ Roy Fielding(2000) 박사논문 5장·6장의 6대 제약 조건과 `RFC 9110`/`
 
 ---
 
-## 5. 무엇으로 확인하는가 (`Verify`)
+## 6. 무엇으로 확인하는가 (`Verify`)
 
 1. **자동화 통합 테스트 (`M2SecurityAndRulesIntegrationTest`, `M4ReconciliationAndQueryOptimizationTest`)**:
    - `POST /api/v1/auth/login` 응답에 `Cache-Control: no-store` 존재 검증
    - `POST /api/v1/rules` 응답의 `201 Created`, `Location`, `ETag` 헤더 및 `GET /api/v1/rules`에 동일 `If-None-Match` 재요청 시 **`304 Not Modified`** 반환 검증
    - `GET /api/v1/reports/ledgers` 다중 페이지 조회 시 **`RFC 8288` `Link: <...>; rel="next"`** 및 `Cache-Control: no-store, private` 헤더 존재 검증
    - 오류 응답의 `RFC 9457` `application/problem+json` 및 고유 `type` URI(`https://settlebook.dev/problems/...`) 검증
-2. **실운영 `Google Cloud Platform` 검증**:
-   - `OpenAPI 3` 명세(`/v3/api-docs`) 16개 경로 자동 생성 확인 및 `k6` 실측 통과
+2. **실운영 `Google Cloud Platform` HTTPS 검증 (`https://settlebook.8-232-76-212.sslip.io`)**:
+   - `HTTP→HTTPS 301` 리다이렉트, `TLSv1.3` 관리형 인증서 체인(`Google Trust Services WR3`, 만료 `2027-01-27`), `HTTP/2 (ALPN h2)` 및 `HTTP/3 (Alt-Svc: h3=":443")`, 양단 `HSTS`(`max-age=31536000; includeSubDomains`), `Secure; HttpOnly; SameSite=Strict` 쿠키, `GET /api/v1/rules` `ETag` + `If-None-Match` → `304 Not Modified`, `OpenAPI 3` 16개 경로, `k6` 실운영 `HTTPS` 실측(`295` 요청, `590/590` 체크 `100%`, 실패율 `0.00%`, `p(95) 57.51 ms`) 통과
 
 ---
 
-## 6. 경계 및 대가 (`Limit & Trade-off`)
+## 7. 경계 및 대가 (`Limit & Trade-off`)
 
-- **실제 `HTTP/3 (QUIC)` 협상 활성화 조건**: `RFC 9114`와 `RFC 7838`은 `TLS 1.3`을 필수로 요구하므로, 현재 평문 IP 데모(`http://34.102.253.101`)에서는 `HTTP/1.1`로 통신합니다. 도메인 및 관리형 `TLS` 인증서를 연결하면 코드 수정 없이 `Google Cloud` 부하 분산기에서 `HTTP/2`·`HTTP/3`가 즉시 활성화됩니다.
-- **완전한 `HATEOAS` vs 실용적 `JSON + RFC 8288`**: Roy Fielding의 원론적 하이퍼미디어(`HAL`/`JSON:API`)를 모든 응답 본문에 강제하면 TypeScript 프론트엔드와 외부 ERP 연동 복잡도가 과도하게 증가하므로, `OpenAPI 3` 정적 계약과 핵심 탐색 헤더(`Location`, `ETag`, `Link: rel="next"`, `RFC 9457 Problem Details`)를 결합하는 실용적 하이브리드 경계를 선택했습니다.
+- **와일드카드 IP 도메인(`sslip.io`) vs 자체 보유 커스텀 도메인**: 데모 배포에서는 도메인 구매 없이 즉시 공개 신뢰 `TLS 1.3` 인증서와 `HTTP/2`·`HTTP/3`를 검증하기 위해 고정 공인 IP 기반 `settlebook.8-232-76-212.sslip.io`를 사용합니다. 정식 상용 출시 시 회사 도메인(`api.settlebook.co.kr`)의 `A` 레코드를 동일 고정 IP(`8.232.76.212`)에 연결하고 `values-prod.yaml`의 `ingress.host`만 교체하면 무중단으로 전환됩니다.
+- **완전한 `HATEOAS` vs 실용적 `JSON + RFC 8288`**: Roy Fielding과 『RESTful Web API』의 원론적 하이퍼미디어(`HAL`/`Collection+JSON`)를 모든 응답 본문에 강제하면 TypeScript 프론트엔드와 외부 ERP 연동 복잡도가 과도하게 증가하므로, `OpenAPI 3` 정적 계약과 핵심 탐색 헤더(`Location`, `ETag`, `Link: rel="next"`, `RFC 9457 Problem Details`)를 결합하는 실용적 하이브리드 경계를 선택했습니다.
 - **표준 `Idempotency-Key` 요청 헤더 미수용**: 현재 멱등성은 페이로드 내 도메인 키(`eventId`, `ledgerEntryId`)로 강제합니다. 향후 결제성 `POST` 엔드포인트(`/api/v1/rules` 등)에 `IETF Idempotency-Key` HTTP 요청 헤더 캐시 계층을 추가할 수 있습니다.

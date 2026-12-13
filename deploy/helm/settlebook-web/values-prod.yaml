@@ -12,9 +12,13 @@ replicaCount: 1
 
 image:
   repository: asia-northeast3-docker.pkg.dev/settlebook-coralstay/settlebook/settlebook-web
-  tag: "v2.0.1"
+  tag: "v2.0.2"
   pullPolicy: IfNotPresent
 
 ingress:
   enabled: true
-  host: ""
+  host: "settlebook.8-232-76-212.sslip.io"
+  staticIpName: "settlebook-ingress-ip"
+  tls:
+    enabled: true
+    sslPolicy: "settlebook-tls-policy"

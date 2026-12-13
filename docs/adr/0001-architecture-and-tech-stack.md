@@ -24,11 +24,44 @@ updated_date: '2026-12-14'
 5. **비동기 연동 및 회복 탄력성**: `PostgreSQL` 트랜잭션 아웃박스(`FOR UPDATE SKIP LOCKED`) → `Google Cloud Pub/Sub` → 선언형 `@HttpExchange` + `Resilience4j` 회로 차단기로 데이터베이스 트랜잭션과 외부 `HTTP` 통신을 엄격히 분리합니다.
 6. **배포·관측성·보안**: `Next.js 16 + React 19 + TypeScript` `standalone` 분리 배포, `OpenTelemetry` + `Micrometer` + `Managed Service for Prometheus` + `Cloud Monitoring` + `Grafana`, `Google Kubernetes Engine Autopilot` + `Cloud SQL PostgreSQL 18` + `Secret Manager` + `Cloud Armor` + `Cloud Build` + `Cloud Deploy` + `Infrastructure Manager` + `Terraform` + `Helm` + `Argo CD`.
 
-## 3. 무엇으로 확인하는가 (Verify)
-- `ArchUnit` 12개 경계 규칙 자동 검증 통과
-- `Testcontainers` (`PostgreSQL 18` + `Google Cloud Pub/Sub Emulator`) 통합 테스트 및 장애 주입·8 스레드 동시 아웃박스 경합 테스트 통과
-- `k6` 부하 테스트 및 `GitHub Actions` 지속적 통합 게이트 통과
+## 3. 데이터베이스 정규화 상한 결정 (제3정규형, Third Normal Form)
 
-## 4. 경계 및 대가 (Limit & Trade-off)
+### 3.1 왜 필요한가 (Why)
+외식 프랜차이즈 매출 정산 및 복식부기 원장 데이터베이스는 **데이터 중복으로 인한 갱신 이상(Update Anomaly)을 차단**하되, 보이스-코드 정규형(Boyce-Codd Normal Form)이나 제4정규형(Fourth Normal Form)·제5정규형(Fifth Normal Form)까지 과도하게 테이블을 쪼개면 정산 조회·감사 원장 재구성 시 불필요한 다중 조인(Multi-Way Join) 비용과 스키마 복잡도가 급증합니다. 따라서 `Settlebook`의 관계형 데이터베이스 설계 상한을 **제3정규형(Third Normal Form, 3NF)**으로 명시 고정합니다.
+
+### 3.2 어떻게 적용했는가 (How · 전 테이블 14종 정규화 판정)
+`Flyway` 마이그레이션(`V1__init_settlement_ledger.sql` 12개 테이블, `V3__auth_and_webhook_security.sql` 2개 테이블) 전수 점검 결과, 14개 테이블 모두 제1정규형(원자값)·제2정규형(부분 함수 종속 제거)·제3정규형(이행 함수 종속 제거) 선에서 정지하며 보이스-코드·제4·제5정규형 분해를 도입하지 않았습니다.
+
+| 테이블 | 정규화 수준 | 제3정규형 상한 유지 및 의도적 운영 경계 |
+| :--- | :--- | :--- |
+| `tenants` | **3NF** | 단일 기본키(`id`)에 모든 비키 속성이 완전 함수 종속. |
+| `users` | **3NF** | `role`을 단일 열거 `CHECK`로 유지하고 불필요한 `roles`/`user_roles` 4NF 분해 배제. |
+| `stores` | **3NF** | `UNIQUE(tenant_id, store_code)`로 가맹점 정본 속성만 보유. |
+| `tenant_settlement_rules` | **3NF 상한** | 플랫폼별 수수료·구간 로열티·쿠폰 분담을 10여 개 개체-속성-값(EAV) 또는 4NF 테이블로 분해하지 않고 버전 불변 스냅샷 `rule_spec (JSONB)`으로 고정. |
+| `raw_delivery_events` | **3NF 상한** | 상이한 배달 플랫폼 원문을 불변 감사 증거(`payload JSONB`)로 보존하며, 월별 범위 파티셔닝 제약을 위해 `PRIMARY KEY(id, business_date)` 사용. |
+| `normalized_orders` | **3NF + 보안 경계** | `tenant_id`는 `store_id` 경유 유도 가능하나 `PostgreSQL` 행 수준 보안(`Row-Level Security`) 정책을 타 테이블 조인 없이 단일 행으로 평가하기 위해 의도 유지. |
+| `ledger_entries` | **3NF + 무결성 경계** | `total_debit_krw`·`total_credit_krw`는 커밋 시점 지연 제약 트리거(`verify_ledger_entry_balance`)가 라인 합계와 교차 검증하는 회계 불변식 수단. |
+| `ledger_lines` | **3NF + 감사 스냅샷** | `account_name`을 별도 `chart_of_accounts` 마스터로 분리하지 않고 분개 시점 명칭을 불변 스냅샷으로 보존(후속 계정명 개편 시 과거 원장 오염 방지). |
+| `outbox_events` | **3NF** | 발행 단위 메시지 1건이 단일 기본키 `id`에 완전 종속. |
+| `accounting_vouchers` | **3NF** | 전표 전송 상태·외부 전표 번호·멱등키를 원장 1건과 1:1로 추적. |
+| `daily_store_settlements` | **읽기 전용 집계 투영** | 정규화된 원장 정본과 분리된 명령-조회 책임 분리(`CQRS`) 읽기 전용 일별 집계 테이블(대시보드 조회 성능용 의도적 파생 테이블). |
+| `reconciliation_runs` | **3NF** | 3자 대사 실행 시점의 불변 감사 스냅샷 기록. |
+| `refresh_tokens` | **3NF** | `family_id` 회전·재사용 이력을 단일 테이블로 유지(`token_families` 별도 분해 배제). |
+| `tenant_webhook_secrets` | **3NF** | 고객사·플랫폼별 서명 키 이력을 단일 테이블 + 활성 키 부분 고유 인덱스(`WHERE active = TRUE`)로 관리. |
+
+### 3.3 무엇으로 확인하는가 (Verify)
+- `Flyway` `V1~V3` 마이그레이션 → `Spring Data JPA` `ddl-auto=validate` → 실제 `PostgreSQL 18` 기반 `jOOQ` 코드 생성 일치 확인.
+- `M1FoundationIntegrationTest`~`M4ReconciliationAndQueryOptimizationTest` 및 `ArchitectureBoundaryTest`(`ArchUnit` 12개 규칙)로 행 수준 보안 격리·지연 대차 균형 제약·파티션 프루닝(`EXPLAIN ANALYZE`)을 자동 검증.
+
+### 3.4 경계 및 대가 (Limit & Trade-off)
+- **의도적 반정규화 4곳의 동기화 책임**: `tenant_id` 중복(`Row-Level Security` 단일 행 평가), `ledger_entries.total_*_krw`(지연 트리거 교차 검증), `ledger_lines.account_name`(불변 감사 스냅샷), `daily_store_settlements`(읽기 집계 투영)는 각각 데이터베이스 트리거·트랜잭션 내 원자적 업서트·불변성 정책으로 정합성을 관리하며, 그 외 일반 마스터/트랜잭션 테이블에는 반정규화를 허용하지 않습니다.
+- **배달 플랫폼 코드 테이블 미분리**: `platform_code`는 코드 문자열로 유지하며, 향후 플랫폼별 정산 메타데이터(정산 주기, 세금계산서 발행 주체 등)가 독립적으로 관리되어야 할 시점에만 별도 마스터 테이블 도입을 검토합니다.
+
+## 4. 전체 아키텍처 검증 기준 (Verify)
+- `ArchUnit` 12개 경계 규칙 자동 검증 통과
+- `Testcontainers` (`PostgreSQL 18` + `Google Cloud Pub/Sub Emulator`) 통합 테스트 42건 및 장애 주입·8 스레드 동시 아웃박스 경합 테스트 통과
+- `k6` 실운영 `HTTPS` 부하 테스트(`295` 요청, 체크 `100%`, 실패율 `0.00%`, `p(95) 57.51 ms`) 및 `GitHub Actions` 지속적 통합 게이트 통과
+
+## 5. 전체 경계 및 대가 (Limit & Trade-off)
 - 실제 상용 배달사·회계사의 비공개 가맹점 인증 정보가 없으므로 독립 컨테이너(`external-simulator`)로 상이한 전문·장애 패턴(`HTTP 503`/`429`/타임아웃)을 재현하고, 포트·어댑터 인터페이스로 추후 실제 파트너 교체 가능성을 보장합니다.
 - `spring-cloud-gcp-dependencies:9.0.0`과 `Spring Boot 4.2.0` 간 `opentelemetry-api` 버전 충돌을 방지하기 위해 `io.opentelemetry:opentelemetry-bom:1.68.0`을 명시적으로 고정했습니다.

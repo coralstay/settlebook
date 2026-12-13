@@ -482,6 +482,24 @@
       "role": "Spring Framework 7 도서 공식 예제 코드"
     },
     {
+      "name": "book-mastering-api-architecture",
+      "source": "/Users/flynn_macpro/githubs/freeride/software-architecture/contents/모던-API-아키텍처-설계-전략",
+      "version": "O'Reilly (James Gough, Daniel Bryant, Matthew Auburn)",
+      "role": "모던 API 아키텍처 설계 전략 (API 설계·게이트웨이·STRIDE 위협 모델링·OAuth2/JWT·적합성 함수·제로 트러스트·HTTP/2·3)"
+    },
+    {
+      "name": "book-restful-web-apis",
+      "source": "/Users/flynn_macpro/githubs/freeride/software-architecture/contents/restful-api",
+      "version": "O'Reilly (Leonard Richardson, Mike Amundsen, Sam Ruby)",
+      "role": "RESTful Web API (리소스·표현·Link 헤더·컬렉션 패턴·조건부 GET·업데이트 손실 방지·HTTP/2)"
+    },
+    {
+      "name": "book-http-definitive-guide",
+      "source": "/Users/flynn_macpro/githubs/freeride/networking/contents/HTTP-완벽-가이드",
+      "version": "O'Reilly (David Gourley, Brian Totty)",
+      "role": "HTTP 완벽 가이드 (HTTP 연결·Keep-Alive·캐시 제어·상태 코드·TLS 보안)"
+    },
+    {
       "name": "postgres",
       "source": "/Users/flynn_macpro/githubs/freeride/.opensource/postgres/current",
       "version": "REL_17_2",

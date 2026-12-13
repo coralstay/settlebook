@@ -1,0 +1,26 @@
+# ---
+# title: deploy/helm/settlebook-web/templates/frontendconfig.yaml
+# description: 'HTTP→HTTPS 301 영구 리다이렉트와 현대 TLS 1.2/1.3 정책을 강제하는 GKE FrontendConfig'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+
+{{- if and .Values.ingress.enabled .Values.ingress.tls.enabled }}
+apiVersion: networking.gke.io/v1beta1
+kind: FrontendConfig
+metadata:
+  name: settlebook-frontend-config
+  labels:
+    app.kubernetes.io/name: settlebook-web
+    app.kubernetes.io/part-of: settlebook
+spec:
+  {{- if .Values.ingress.tls.sslPolicy }}
+  sslPolicy: {{ .Values.ingress.tls.sslPolicy }}
+  {{- end }}
+  redirectToHttps:
+    enabled: true
+    responseCodeName: MOVED_PERMANENTLY_DEFAULT
+{{- end }}

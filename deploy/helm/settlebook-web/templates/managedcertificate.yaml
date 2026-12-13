@@ -1,0 +1,22 @@
+# ---
+# title: deploy/helm/settlebook-web/templates/managedcertificate.yaml
+# description: 'Google Trust Services 기반 무료 자동 갱신 HTTPS(TLS 1.3) 관리형 인증서 템플릿'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+
+{{- if and .Values.ingress.enabled .Values.ingress.tls.enabled .Values.ingress.host }}
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: settlebook-managed-cert
+  labels:
+    app.kubernetes.io/name: settlebook-web
+    app.kubernetes.io/part-of: settlebook
+spec:
+  domains:
+    - {{ .Values.ingress.host }}
+{{- end }}

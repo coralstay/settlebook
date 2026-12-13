@@ -15,6 +15,13 @@ metadata:
   name: settlebook-ingress
   annotations:
     kubernetes.io/ingress.class: "gce"
+    {{- if .Values.ingress.staticIpName }}
+    kubernetes.io/ingress.global-static-ip-name: {{ .Values.ingress.staticIpName | quote }}
+    {{- end }}
+    {{- if and .Values.ingress.tls.enabled .Values.ingress.host }}
+    networking.gke.io/managed-certificates: "settlebook-managed-cert"
+    networking.gke.io/v1beta1.FrontendConfig: "settlebook-frontend-config"
+    {{- end }}
 spec:
   rules:
     - {{- if .Values.ingress.host }}

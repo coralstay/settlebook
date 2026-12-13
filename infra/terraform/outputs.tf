@@ -30,6 +30,18 @@ output "cloud_armor_policy" {
   value = google_compute_security_policy.settlebook_waf.name
 }
 
+output "ingress_static_ip" {
+  value = google_compute_global_address.ingress_ip.address
+}
+
+output "public_https_domain" {
+  value = "settlebook.${replace(google_compute_global_address.ingress_ip.address, ".", "-")}.sslip.io"
+}
+
+output "tls_ssl_policy" {
+  value = google_compute_ssl_policy.tls_modern.name
+}
+
 output "secret_manager_ids" {
   value = [
     google_secret_manager_secret.db_admin_password.secret_id,

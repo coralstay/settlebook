@@ -58,3 +58,19 @@ resource "google_service_networking_connection" "private_vpc_connection" {
   reserved_peering_ranges = [google_compute_global_address.private_service_range.name]
   depends_on              = [google_project_service.required]
 }
+
+# Static global IPv4 for GCE External Application Load Balancer (HTTPS + ManagedCertificate)
+resource "google_compute_global_address" "ingress_ip" {
+  name         = "settlebook-ingress-ip"
+  address_type = "EXTERNAL"
+  depends_on   = [google_project_service.required]
+}
+
+# Modern TLS 1.2+ / TLS 1.3 SSL policy enforced on HTTPS FrontendConfig
+resource "google_compute_ssl_policy" "tls_modern" {
+  name            = "settlebook-tls-policy"
+  description     = "Enforce modern TLS 1.2/1.3 ciphers for Settlebook HTTPS Load Balancer"
+  profile         = "MODERN"
+  min_tls_version = "TLS_1_2"
+  depends_on      = [google_project_service.required]
+}

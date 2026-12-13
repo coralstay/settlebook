@@ -12,7 +12,7 @@ replicaCount: 1
 
 image:
   repository: asia-northeast3-docker.pkg.dev/settlebook-coralstay/settlebook/settlebook-api
-  tag: "v1.0.3"
+  tag: "v1.0.4"
   pullPolicy: IfNotPresent
 
 serviceAccount:
@@ -29,6 +29,7 @@ env:
   OTEL_TRACING_PROBABILITY: "0.2"
   MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED: "false"
   MANAGEMENT_TRACING_EXPORT_ENABLED: "false"
+  SETTLEBOOK_SECURITY_COOKIE_SECURE: "true"
 
 autoscaling:
   enabled: true

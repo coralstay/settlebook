@@ -43,7 +43,7 @@ flowchart LR
 | 영역 | 기술 스택 |
 | :--- | :--- |
 | **백엔드 런타임** | `Java 25 (장기 지원 버전)`, `Spring Boot 4.2.0`, `Gradle 9.9.4` (`Kotlin` 빌드 스크립트), `Java` 가상 스레드 |
-| **데이터베이스·접근** | `PostgreSQL 18`, `Spring Data JPA` (`Hibernate 7`, `ddl-auto=validate`), `jOOQ` (실제 `PostgreSQL 18` 자동 코드 생성), `Flyway` |
+| **데이터베이스·접근** | `PostgreSQL 18` (제3정규형 상한 설계, [ADR-0001](docs/adr/0001-architecture-and-tech-stack.md)), `Spring Data JPA` (`Hibernate 7`, `ddl-auto=validate`), `jOOQ` (실제 `PostgreSQL 18` 자동 코드 생성), `Flyway` |
 | **원장·격리·최적화** | 불변 복식부기 원장(역분개 + 지연 균형 검증 트리거), 영업일 월별 `RANGE` 파티셔닝, `Row-Level Security (행 수준 보안)` |
 | **인증·보안** | 이중 `Spring Security` 체인 (`RS256` 제이슨 웹 토큰·역할 기반 접근 제어·리프레시 로테이션 재사용 탐지 / 외부 콜백 `HMAC-SHA256` + 5분 재전송 차단), `Google Cloud Armor` 웹 방화벽, `Secret Manager` |
 | **비동기·회복 탄력성** | `PostgreSQL` 트랜잭션 아웃박스(`FOR UPDATE SKIP LOCKED`), `Google Cloud Pub/Sub` (`Spring Framework on Google Cloud 9.0.0`), `@HttpExchange` + `Resilience4j` |
@@ -103,7 +103,7 @@ settlebook/
 - [x] **M4. 3자 차액 대사·집계·대용량 쿼리 최적화**: 3자 대사 API, 점포별 집계, 키셋 페이지네이션(`N+1` 0건), 24만 행 `PostgreSQL 17` 실측 벤치마크([ADR-0002](docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md))
 - [x] **M5. 프론트엔드 운영 콘솔**: `Next.js 16 + React 19 + TypeScript + Tailwind CSS 4 + Recharts` 6개 업무 화면 및 프로덕션 비루트 `standalone` 컨테이너
 - [x] **M6. 관측성·계약 문서·부하 테스트·지속적 통합**: `OpenAPI 3` (`/v3/api-docs`), `Grafana` 대시보드, `k6` 스크립트 3종 실측 완료, `GitHub Actions` 지속적 통합 및 장애 대응 런북
-- [x] **M7. `Google Cloud Platform` 실운영 배포·OWASP 보안 감사·HTTP RFC API 고도화**: `Google Kubernetes Engine Autopilot` (`asia-northeast3`), `Cloud SQL PostgreSQL 18`, `Secret Manager`(DB·영속 `RS256` 키), `Cloud Armor`(OWASP CRS + `json_parsing=STANDARD` + 로그인 속도 제한), `Cloud Monitoring`, `Cloud Pub/Sub`, `Cloud Build`, `Cloud Deploy`, `Infrastructure Manager`, 워크로드 신원 연합, 컨테이너 3종·IaC `Trivy HIGH/CRITICAL 0건`, [OWASP 보안 감사 리포트](docs/security/owasp-audit-report.md) 및 [HTTP/1.1·2·3·REST API 설계 명세](docs/adr/0003-http-rfc-and-rest-api-design.md) 완료
+- [x] **M7. `Google Cloud Platform` HTTPS 실운영 배포·OWASP 보안 감사·HTTP RFC API 고도화**: 고정 공인 IP(`8.232.76.212`), `Google` 관리형 `TLS 1.3` 인증서(`https://settlebook.8-232-76-212.sslip.io`), `HTTP→HTTPS 301`·`HSTS`·`Secure` 쿠키·`HTTP/2·HTTP/3(QUIC)`, `Google Kubernetes Engine Autopilot` (`asia-northeast3`), `Cloud SQL PostgreSQL 18`, `Secret Manager`(DB·영속 `RS256` 키), `Cloud Armor`(OWASP CRS + `json_parsing=STANDARD` + 로그인 속도 제한), `Cloud Monitoring`, `Cloud Pub/Sub`, `Cloud Build`, `Cloud Deploy`, `Infrastructure Manager`, 워크로드 신원 연합, 컨테이너 3종·IaC `Trivy HIGH/CRITICAL 0건`, [OWASP 보안 감사·STRIDE 리포트](docs/security/owasp-audit-report.md) 및 [HTTP/1.1·2·3·REST API 설계 명세](docs/adr/0003-http-rfc-and-rest-api-design.md) 완료
 
 ---
 
