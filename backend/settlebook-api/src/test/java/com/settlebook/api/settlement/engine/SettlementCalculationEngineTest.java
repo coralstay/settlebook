@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 데이터베이스·네트워크 입출력 없는 순수 함수형 정산 코어가 서로 다른 프랜차이즈 규칙
 //   (심야 영업일 마감·정률/누진 구간/건당 정액 로열티·매출에누리/판촉비 쿠폰·면세 혼합·역분개 상계)을 1원 오차 없이 계산하는지 검증한다.
@@ -20,6 +20,7 @@ package com.settlebook.api.settlement.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.settlebook.api.kernel.EntryType;
 import com.settlebook.api.settlement.rule.RoundingStrategyRegistry;
 import com.settlebook.api.settlement.rule.RoyaltyStrategyRegistry;
 import com.settlebook.api.settlement.rule.SettlementRuleSpec;
@@ -195,19 +196,12 @@ class SettlementCalculationEngineTest {
 			"Customer full cancellation"
 		);
 
-		assertThat(reversal.entryType()).isEqualTo("REVERSAL");
+		assertThat(reversal.entryType()).isEqualTo(EntryType.REVERSAL);
 		assertThat(reversal.totalDebitKrw()).isEqualTo(result.ledgerDraft().totalCreditKrw());
 
 		// Net balance per account across ORIGINAL + REVERSAL must equal exactly 0 KRW
-		Map<String, Long> netByAccount = new HashMap<>();
-		for (var line : result.ledgerDraft().lines()) {
-			long signed = "DEBIT".equals(line.entrySide()) ? line.amountKrw() : -line.amountKrw();
-			netByAccount.merge(line.accountCode(), signed, Long::sum);
-		}
-		for (var line : reversal.lines()) {
-			long signed = "DEBIT".equals(line.entrySide()) ? line.amountKrw() : -line.amountKrw();
-			netByAccount.merge(line.accountCode(), signed, Long::sum);
-		}
+		Map<String, Long> netByAccount = new HashMap<>(result.ledgerDraft().netBalanceByAccount());
+		reversal.netBalanceByAccount().forEach((account, delta) -> netByAccount.merge(account, delta, Long::sum));
 		assertThat(netByAccount.values()).allMatch(balance -> balance == 0L);
 	}
 }

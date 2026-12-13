@@ -1,30 +1,24 @@
 // ---
 // title: external-simulator/chaos/ChaosControlState
-// description: '외부 ERP 장애 모드(503·429·타임아웃)·잔여 실패 횟수·인위 지연을 스레드 안전하게 관리하는 상태 컴포넌트'
+// description: '외부 ERP 장애 모드(503·429·타임아웃)·잔여 실패 횟수·인위 지연을 단일 불변 스냅샷 CAS로 원자 관리하는 상태 컴포넌트'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
 // updated_date: '2026-12-14'
 // ---
-// [왜] 서킷 브레이커와 재전송 복구를 검증하려면 재기동 없이 런타임에 ERP 503 장애·429 속도 제한·네트워크 지연을
-//   횟수 제한 또는 무기한으로 주입하고 동시 요청에서도 안전하게 카운터를 차감해야 했다.
-// [동작] 입력: FailureMode·failNextCount·latencyMillis 설정 또는 evaluateErpCall 호출 →
-//   처리: AtomicReference·AtomicInteger로 상태를 갱신하고 호출마다 유한 카운터(>0)를 원자적으로 차감해 소진 시 NONE 복귀 →
-//   출력: ChaosSnapshot 상태 스냅샷 또는 요청별 FailureDecision(장애 모드, 지연 ms).
-// [확인] AccountingErpSimulatorTests(HTTP_503 및 HTTP_429 1회 주입·초기화, ./gradlew check, 2026-12-13).
-// [한계] erpFailureMode와 remainingFailures가 개별 Atomic 변수로 갱신되어 configure/evaluate 동시 경합 시
-//   복합 원자성(단일 스냅샷 CAS)은 보장하지 않으며, TIMEOUT과 양수 latencyMs의 자동화 테스트는 미검증이다.
+// [왜] 동시 다중 요청 환경에서 장애 모드와 잔여 실패 카운터를 개별 Atomic으로 갱신하면 찢어진 읽기(Torn Read)나 음수 카운터 경합이 발생할 수 있다.
+// [동작] 단일 AtomicReference<ChaosSnapshot>과 lock-free compareAndSet 루프로 configure·reset·evaluateErpCall의 복합 상태 전이를 선형화(Linearizable)한다.
+// [확인] AccountingErpSimulatorTests(20스레드 동시 카오스 카운터 정확도 및 503·429 주입, ./gradlew check, 2026-12-14).
+// [한계] 단일 프로세스 인메모리 상태이므로 다중 시뮬레이터 레플리카 간 장애 설정 공유는 지원하지 않는다.
 
 package com.settlebook.simulator.chaos;
 
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.stereotype.Component;
 
 /**
- * Thread-safe runtime fault injection controller for simulating real-world external ERP outages,
- * HTTP 429 rate limits, and network latency spikes.
+ * Lock-free linearizable runtime fault injection controller using a single immutable CAS snapshot.
  */
 @Component
 public class ChaosControlState {
@@ -38,54 +32,56 @@ public class ChaosControlState {
 
 	private static final int MAX_LATENCY_MS = 5_000;
 	private static final int MAX_FAIL_COUNT = 50;
+	private static final ChaosSnapshot DEFAULT_STATE = new ChaosSnapshot(FailureMode.NONE, -1, 0);
 
-	private final AtomicReference<FailureMode> erpFailureMode = new AtomicReference<>(FailureMode.NONE);
-	private final AtomicInteger remainingFailures = new AtomicInteger(-1); // -1 = indefinite while mode != NONE
-	private final AtomicInteger latencyMs = new AtomicInteger(0);
+	private final AtomicReference<ChaosSnapshot> state = new AtomicReference<>(DEFAULT_STATE);
 
 	public ChaosSnapshot snapshot() {
-		return new ChaosSnapshot(erpFailureMode.get(), remainingFailures.get(), latencyMs.get());
+		return state.get();
 	}
 
 	public ChaosSnapshot configure(FailureMode mode, Integer failNextCount, Integer latencyMillis) {
-		erpFailureMode.set(mode != null ? mode : FailureMode.NONE);
+		FailureMode resolvedMode = mode != null ? mode : FailureMode.NONE;
 		int boundedFailCount = failNextCount == null
 			? -1
 			: (failNextCount < 0 ? -1 : Math.min(failNextCount, MAX_FAIL_COUNT));
-		remainingFailures.set(boundedFailCount);
-		latencyMs.set(latencyMillis != null ? Math.max(0, Math.min(latencyMillis, MAX_LATENCY_MS)) : 0);
-		return snapshot();
+		int boundedLatency = latencyMillis != null ? Math.max(0, Math.min(latencyMillis, MAX_LATENCY_MS)) : 0;
+		ChaosSnapshot next = new ChaosSnapshot(resolvedMode, boundedFailCount, boundedLatency);
+		state.set(next);
+		return next;
 	}
 
 	public void reset() {
-		erpFailureMode.set(FailureMode.NONE);
-		remainingFailures.set(-1);
-		latencyMs.set(0);
+		state.set(DEFAULT_STATE);
 	}
 
 	/**
-	 * Evaluates whether the current ERP request should fail or sleep, decrementing bounded counters atomically.
+	 * Atomically evaluates and decrements the bounded failure counter via lock-free CAS.
 	 */
 	public FailureDecision evaluateErpCall() {
-		int sleep = latencyMs.get();
-		FailureMode mode = erpFailureMode.get();
-		if (mode == FailureMode.NONE) {
-			return new FailureDecision(FailureMode.NONE, sleep);
-		}
-		int rem = remainingFailures.get();
-		if (rem == 0) {
-			erpFailureMode.set(FailureMode.NONE);
-			return new FailureDecision(FailureMode.NONE, sleep);
-		}
-		if (rem > 0) {
-			int left = remainingFailures.decrementAndGet();
-			if (left < 0) {
-				remainingFailures.set(0);
-				erpFailureMode.set(FailureMode.NONE);
-				return new FailureDecision(FailureMode.NONE, sleep);
+		while (true) {
+			ChaosSnapshot current = state.get();
+			if (current.erpFailureMode() == FailureMode.NONE) {
+				return new FailureDecision(FailureMode.NONE, current.latencyMs());
+			}
+			int rem = current.remainingFailures();
+			if (rem < 0) {
+				return new FailureDecision(current.erpFailureMode(), current.latencyMs());
+			}
+			if (rem == 0) {
+				ChaosSnapshot cleared = new ChaosSnapshot(FailureMode.NONE, 0, current.latencyMs());
+				if (state.compareAndSet(current, cleared)) {
+					return new FailureDecision(FailureMode.NONE, current.latencyMs());
+				}
+				continue;
+			}
+			int nextRem = rem - 1;
+			FailureMode nextMode = nextRem == 0 ? FailureMode.NONE : current.erpFailureMode();
+			ChaosSnapshot updated = new ChaosSnapshot(nextMode, nextRem, current.latencyMs());
+			if (state.compareAndSet(current, updated)) {
+				return new FailureDecision(current.erpFailureMode(), current.latencyMs());
 			}
 		}
-		return new FailureDecision(mode, sleep);
 	}
 
 	public record ChaosSnapshot(FailureMode erpFailureMode, int remainingFailures, int latencyMs) {

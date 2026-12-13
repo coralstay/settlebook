@@ -18,7 +18,7 @@ updated_date: '2026-12-14'
 
 ## 2. 결정 사항 (How · 핵심 설계)
 1. **백엔드 런타임**: `Java 25 (장기 지원 버전)` + `Spring Boot 4.2.0` + `Gradle 9.9.4` (`Kotlin` 빌드 스크립트) + `Java` 가상 스레드 활성화
-2. **함수형 코어 · 명령형 셸 경계 + `ArchUnit` 강제**: `settlement.engine`·`settlement.rule`은 입출력·데이터베이스·부동소수점이 전혀 없는 정수 원 단위(`BIGINT`) 순수 함수형 코어로 분리하고, `ArchitectureBoundaryTest` (`ArchUnit 1.5.1`)로 12개 아키텍처 경계 규칙(순환 의존성 0, 컨트롤러 영속성 직접 접근 차단, 모든 관리 엔드포인트 `@PreAuthorize` 필수 등)을 빌드 단계에서 강제합니다.
+2. **함수형 코어 · 풍부한 도메인 모델 · 명령형 셸 경계 + `ArchUnit` 15규칙 강제**: 무의존 공유 커널(`kernel`: `MoneyKrw`, `BasisPoints`, `EntrySide`, `EntryType`, `VoucherStatus`, `OutboxStatus`, `OrderStatus`, `ReconciliationStatus`)과 순수 정산 코어(`settlement.engine`·`settlement.rule` 1급 전략 빈 6종), 풍부한 도메인 집합 루트(`LedgerDraft`, `AccountingVoucher`, `OutboxMessage`, `NormalizedOrder`, `DailySettlementDelta`, `ReconciliationSnapshot`)를 영속·웹·프레임워크와 완전 분리하고, `jOOQ` SQL은 육각형 영속 어댑터(`@Repository`)에만 격리합니다. `ArchitectureBoundaryTest`(`ArchUnit 1.5.1`) 15개 규칙으로 빌드 단계에서 자동 강제합니다.
 3. **데이터베이스 및 접근 계층**: `PostgreSQL 18` + `Flyway`(스키마 단일 정본) + `Spring Data JPA`(`Hibernate 7`, `ddl-auto=validate`) + `jOOQ`(실제 `PostgreSQL 18` 기반 자동 코드 생성). 모든 고객사 스코프 테이블에 비슈퍼유저 역할(`settlebook_app`, `NOBYPASSRLS`) 기반 행 수준 보안(`Row-Level Security`)을 적용합니다.
 4. **불변 복식부기 원장**: 수정 덮어쓰기 대신 역분개(`REVERSAL`)를 추가하고, `PostgreSQL` 지연 제약 트리거(`DEFERRABLE INITIALLY DEFERRED`)로 `COMMIT` 시점 차변 합계 = 대변 합계를 엔진 수준에서 강제합니다.
 5. **비동기 연동 및 회복 탄력성**: `PostgreSQL` 트랜잭션 아웃박스(`FOR UPDATE SKIP LOCKED`) → `Google Cloud Pub/Sub` → 선언형 `@HttpExchange` + `Resilience4j` 회로 차단기로 데이터베이스 트랜잭션과 외부 `HTTP` 통신을 엄격히 분리합니다.
@@ -58,8 +58,8 @@ updated_date: '2026-12-14'
 - **배달 플랫폼 코드 테이블 미분리**: `platform_code`는 코드 문자열로 유지하며, 향후 플랫폼별 정산 메타데이터(정산 주기, 세금계산서 발행 주체 등)가 독립적으로 관리되어야 할 시점에만 별도 마스터 테이블 도입을 검토합니다.
 
 ## 4. 전체 아키텍처 검증 기준 (Verify)
-- `ArchUnit` 12개 경계 규칙 자동 검증 통과
-- `Testcontainers` (`PostgreSQL 18` + `Google Cloud Pub/Sub Emulator`) 통합 테스트 42건 및 장애 주입·8 스레드 동시 아웃박스 경합 테스트 통과
+- `ArchUnit` 15개 경계 규칙 자동 검증 통과 (공유 커널 무외부의존, 풍부한 도메인 무영속성, 응용 서비스 원시 `DSLContext` 차단 포함)
+- `RichDomainModelTest`·`SettlementCalculationEngine*Test` 17건(무입출력 `0.08초`) + `ConcurrencyStressIntegrationTest` 9건(리프레시 토큰 자가 교착 차단·웹훅 폭주·중복 취소·누진 로열티 쓰기 스큐·규칙 버전 자문 잠금·전표 동시 발송·아웃박스 임대 만료·다중 테넌트 커넥션 풀 격리) + `Testcontainers` (`PostgreSQL 18` + `Google Cloud Pub/Sub Emulator`) 통합 테스트 포함 총 `61`건 통과
 - `k6` 실운영 `HTTPS` 부하 테스트(`295` 요청, 체크 `100%`, 실패율 `0.00%`, `p(95) 57.51 ms`) 및 `GitHub Actions` 지속적 통합 게이트 통과
 
 ## 5. 전체 경계 및 대가 (Limit & Trade-off)

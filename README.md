@@ -47,7 +47,7 @@ flowchart LR
 | **원장·격리·최적화** | 불변 복식부기 원장(역분개 + 지연 균형 검증 트리거), 영업일 월별 `RANGE` 파티셔닝, `Row-Level Security (행 수준 보안)` |
 | **인증·보안** | 이중 `Spring Security` 체인 (`RS256` 제이슨 웹 토큰·역할 기반 접근 제어·리프레시 로테이션 재사용 탐지 / 외부 콜백 `HMAC-SHA256` + 5분 재전송 차단), `Google Cloud Armor` 웹 방화벽, `Secret Manager` |
 | **비동기·회복 탄력성** | `PostgreSQL` 트랜잭션 아웃박스(`FOR UPDATE SKIP LOCKED`), `Google Cloud Pub/Sub` (`Spring Framework on Google Cloud 9.0.0`), `@HttpExchange` + `Resilience4j` |
-| **아키텍처 경계 강제** | `ArchUnit 1.5.1` (12개 경계 규칙: 순수 함수형 코어 입출력 차단, 부동소수점 화폐 금지, 모든 관리 엔드포인트 `@PreAuthorize` 필수, 순환 의존성 0) |
+| **아키텍처 경계 강제** | `ArchUnit 1.5.1` (15개 경계 규칙: 공유 커널 무의존, 풍부한 도메인 모델 무영속성, 응용 서비스 원시 `jOOQ` 차단, 부동소수점 화폐 금지, 모든 관리 엔드포인트 `@PreAuthorize` 필수, 순환 의존성 0) |
 | **프론트엔드** | `Next.js 16 + React 19 + TypeScript 5.8 + Tailwind CSS 4 + Recharts` (6개 업무 화면, 비루트 `standalone` 컨테이너 분리 배포) |
 | **관측성·계약·부하** | `OpenTelemetry`, `Micrometer`, `Managed Service for Prometheus`, `Cloud Monitoring`, `Grafana`, `springdoc-openapi 3.2.1`, `Testcontainers`, `k6` |
 | **클라우드·배포** | `Google Cloud Platform` (`Google Kubernetes Engine Autopilot`, `Cloud SQL PostgreSQL 18`, `Artifact Registry`, `Secret Manager`, `Cloud Armor`, `Cloud Build`, `Cloud Deploy`, `Infrastructure Manager`, 워크로드 신원 연합), `Terraform`, `GitHub Actions`, `Helm`, `Argo CD`, `Trivy` |

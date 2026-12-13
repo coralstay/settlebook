@@ -1,0 +1,143 @@
+// ---
+// title: settlebook-api/reconciliation/ReconciliationRepository
+// description: '3자 대사 원천 금액 집계와 ReconciliationSnapshot 저장·이력 조회를 담당하는 jOOQ 영속 어댑터'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-14'
+// updated_date: '2026-12-14'
+// ---
+// [왜] ReconciliationService에서 SQL 집계 구문을 분리해 도메인 판정(ReconciliationSnapshot)과 영속 쿼리 책임을 명확히 나눈다.
+// [동작] 파티션 키(business_date)를 포함한 복합 조인으로 주문·원장·전표 합계와 전표 상태 건수를 집계하고, 대사 실행 스냅샷을 저장·조회한다.
+// [확인] M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
+// [한계] 호출자는 반드시 TenantTransactionExecutor 행 수준 보안 트랜잭션 경계 안에서 실행해야 한다.
+
+package com.settlebook.api.reconciliation;
+
+import static com.settlebook.api.jooq.Tables.ACCOUNTING_VOUCHERS;
+import static com.settlebook.api.jooq.Tables.LEDGER_ENTRIES;
+import static com.settlebook.api.jooq.Tables.NORMALIZED_ORDERS;
+import static com.settlebook.api.jooq.Tables.RECONCILIATION_RUNS;
+
+import com.settlebook.api.kernel.EntryType;
+import com.settlebook.api.kernel.MoneyKrw;
+import com.settlebook.api.kernel.OrderStatus;
+import com.settlebook.api.kernel.VoucherStatus;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import org.jooq.DSLContext;
+import org.jooq.JSONB;
+import org.jooq.impl.DSL;
+import org.springframework.stereotype.Repository;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * Hexagonal jOOQ persistence adapter for 3-way reconciliation aggregation and audit run storage.
+ */
+@Repository
+class ReconciliationRepository {
+
+	private final DSLContext dsl;
+	private final ObjectMapper objectMapper;
+
+	ReconciliationRepository(DSLContext dsl, ObjectMapper objectMapper) {
+		this.dsl = dsl;
+		this.objectMapper = objectMapper;
+	}
+
+	MoneyKrw sumActiveOrderNetPayments(LocalDate businessDate) {
+		long sum = dsl.select(DSL.coalesce(DSL.sum(NORMALIZED_ORDERS.NET_PAYMENT_KRW), BigDecimal.ZERO))
+			.from(NORMALIZED_ORDERS)
+			.where(NORMALIZED_ORDERS.BUSINESS_DATE.eq(businessDate))
+			.and(NORMALIZED_ORDERS.ORDER_STATUS.ne(OrderStatus.CANCELLED.name()))
+			.fetchSingle()
+			.value1()
+			.longValueExact();
+		return MoneyKrw.of(sum);
+	}
+
+	MoneyKrw sumLedgerEntries(LocalDate businessDate, EntryType entryType) {
+		long sum = dsl.select(DSL.coalesce(DSL.sum(LEDGER_ENTRIES.TOTAL_DEBIT_KRW), BigDecimal.ZERO))
+			.from(LEDGER_ENTRIES)
+			.where(LEDGER_ENTRIES.BUSINESS_DATE.eq(businessDate))
+			.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(entryType.name()))
+			.fetchSingle()
+			.value1()
+			.longValueExact();
+		return MoneyKrw.of(sum);
+	}
+
+	MoneyKrw sumErpVouchersByStatusAndType(LocalDate businessDate, VoucherStatus status, EntryType entryType) {
+		long sum = dsl.select(DSL.coalesce(DSL.sum(LEDGER_ENTRIES.TOTAL_DEBIT_KRW), BigDecimal.ZERO))
+			.from(ACCOUNTING_VOUCHERS)
+			.join(LEDGER_ENTRIES)
+			.on(ACCOUNTING_VOUCHERS.LEDGER_ENTRY_ID.eq(LEDGER_ENTRIES.ID)
+				.and(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(LEDGER_ENTRIES.BUSINESS_DATE))) // ---- 1
+			.where(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(businessDate))
+			.and(ACCOUNTING_VOUCHERS.STATUS.eq(status.name()))
+			.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(entryType.name()))
+			.fetchSingle()
+			.value1()
+			.longValueExact();
+		return MoneyKrw.of(sum);
+	}
+
+	int countVouchersByStatus(LocalDate businessDate, VoucherStatus status) {
+		return dsl.selectCount()
+			.from(ACCOUNTING_VOUCHERS)
+			.where(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(businessDate))
+			.and(ACCOUNTING_VOUCHERS.STATUS.eq(status.name()))
+			.fetchSingle(0, Integer.class);
+	}
+
+	void saveSnapshot(ReconciliationSnapshot snapshot) {
+		String detailsJson = objectMapper.writeValueAsString(snapshot.details());
+		dsl.insertInto(RECONCILIATION_RUNS)
+			.set(RECONCILIATION_RUNS.ID, snapshot.id())
+			.set(RECONCILIATION_RUNS.TENANT_ID, snapshot.tenantId())
+			.set(RECONCILIATION_RUNS.BUSINESS_DATE, snapshot.businessDate())
+			.set(RECONCILIATION_RUNS.STATUS, snapshot.status().name())
+			.set(RECONCILIATION_RUNS.PLATFORM_TOTAL_KRW, snapshot.platformNetTotal().amountKrw())
+			.set(RECONCILIATION_RUNS.LEDGER_TOTAL_KRW, snapshot.ledgerNetTotal().amountKrw())
+			.set(RECONCILIATION_RUNS.ERP_VOUCHER_TOTAL_KRW, snapshot.erpVoucherNetTotal().amountKrw())
+			.set(RECONCILIATION_RUNS.DISCREPANCY_KRW, snapshot.discrepancy().amountKrw())
+			.set(RECONCILIATION_RUNS.DETAILS, JSONB.jsonb(detailsJson))
+			.set(RECONCILIATION_RUNS.EXECUTED_AT, snapshot.executedAt())
+			.execute();
+	}
+
+	List<ReconciliationService.ReconciliationRunView> findRuns(LocalDate from, LocalDate to) {
+		var query = dsl.selectFrom(RECONCILIATION_RUNS).where(DSL.trueCondition());
+		if (from != null) {
+			query = query.and(RECONCILIATION_RUNS.BUSINESS_DATE.ge(from));
+		}
+		if (to != null) {
+			query = query.and(RECONCILIATION_RUNS.BUSINESS_DATE.le(to));
+		}
+		return query.orderBy(RECONCILIATION_RUNS.BUSINESS_DATE.desc(), RECONCILIATION_RUNS.EXECUTED_AT.desc())
+			.limit(100)
+			.fetch(rec -> {
+				@SuppressWarnings("unchecked")
+				Map<String, Object> parsedDetails = objectMapper.readValue(rec.getDetails().data(), Map.class);
+				return new ReconciliationService.ReconciliationRunView(
+					rec.getId(),
+					rec.getBusinessDate(),
+					rec.getStatus(),
+					rec.getPlatformTotalKrw(),
+					rec.getLedgerTotalKrw(),
+					rec.getErpVoucherTotalKrw(),
+					rec.getDiscrepancyKrw(),
+					parsedDetails,
+					rec.getExecutedAt()
+				);
+			});
+	}
+}
+
+// ======== 노트 ========
+// 1 파티션 키 복합 조인 조건
+//   설명: ledger_entries가 business_date 기준 월별 범위 파티션 테이블이므로 조인에 business_date를 포함해 불필요한 월 파티션 스캔을 제거한다.
+//   관련: docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md
+//   개념: 파티션 프루닝(Partition Pruning), 복합 파티션 키 조인

@@ -18,6 +18,7 @@
 
 package com.settlebook.simulator;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -26,7 +27,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -169,5 +178,80 @@ class AccountingErpSimulatorTests {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.remainingFailures").value(50))
 			.andExpect(jsonPath("$.latencyMs").value(5000));
+	}
+
+	@Test
+	void concurrentChaosCasAndIdempotentErpPostingAreStrictlyLinearizable() throws Exception {
+		UUID tenantId = UUID.randomUUID();
+		String validVoucher = """
+			{
+			  "tenantId": "%s",
+			  "idempotencyKey": "voucher-conc-cas",
+			  "businessDate": "2026-12-14",
+			  "entryType": "ORIGINAL",
+			  "description": "Concurrent balanced voucher",
+			  "lines": [
+			    {"entrySide": "DEBIT", "accountCode": "1080", "accountName": "Receivable", "amountKrw": 30000},
+			    {"entrySide": "CREDIT", "accountCode": "4010", "accountName": "Sales", "amountKrw": 30000}
+			  ]
+			}
+			""".formatted(tenantId);
+
+		// Configure exact 5 bounded 503 failures under lock-free CAS
+		mockMvc.perform(put("/sim/chaos")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"erpFailureMode":"HTTP_503","failNextCount":5,"latencyMs":0}
+					"""))
+			.andExpect(status().isOk());
+
+		int threads = 20;
+		CountDownLatch ready = new CountDownLatch(threads);
+		CountDownLatch go = new CountDownLatch(1);
+		AtomicInteger status503 = new AtomicInteger();
+		AtomicInteger status200 = new AtomicInteger();
+		List<String> voucherNos = java.util.Collections.synchronizedList(new ArrayList<>());
+
+		try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+			List<Future<?>> futures = new ArrayList<>();
+			for (int i = 0; i < threads; i++) {
+				futures.add(pool.submit(() -> {
+					ready.countDown();
+					try {
+						go.await(10, TimeUnit.SECONDS);
+						MvcResult res = mockMvc.perform(post("/erp/v1/vouchers")
+								.contentType(MediaType.APPLICATION_JSON)
+								.content(validVoucher))
+							.andReturn();
+						int code = res.getResponse().getStatus();
+						if (code == 503) {
+							status503.incrementAndGet();
+						} else if (code == 200) {
+							status200.incrementAndGet();
+							voucherNos.add(objectMapper.readTree(res.getResponse().getContentAsString())
+								.get("externalVoucherNo").asString());
+						}
+					} catch (Exception ex) {
+						throw new RuntimeException(ex);
+					}
+				}));
+			}
+			assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+			go.countDown();
+			for (Future<?> f : futures) {
+				f.get(15, TimeUnit.SECONDS);
+			}
+		}
+
+		// Lock-free CAS guarantees exact 5 failures and 15 idempotent successes all sharing 1 externalVoucherNo
+		assertThat(status503.get()).isEqualTo(5);
+		assertThat(status200.get()).isEqualTo(15);
+		assertThat(voucherNos).hasSize(15);
+		assertThat(voucherNos.stream().distinct().count()).isEqualTo(1L);
+
+		mockMvc.perform(get("/erp/v1/vouchers").param("tenantId", tenantId.toString()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.count").value(1))
+			.andExpect(jsonPath("$.netPostedAmountKrw").value(30000));
 	}
 }

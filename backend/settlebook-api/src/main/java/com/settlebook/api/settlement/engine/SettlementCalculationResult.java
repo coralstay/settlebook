@@ -1,22 +1,29 @@
 // ---
 // title: settlebook-api/settlement/engine/SettlementCalculationResult
-// description: '정산 계산 결과와 차변·대변 균형을 생성자에서 강제하는 복식부기 분개 초안 레코드 집합'
+// description: '정산 계산 결과와 차변·대변 균형·역분개 생성·계정별 집계를 스스로 캡슐화하는 풍부한 분개 모델'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
-// [왜] 정산 엔진의 출력이 불변이면서 대차 불균형이나 0원 이하 분개 행을 원천적으로 표현할 수 없도록 타입 수준에서 막아야 한다.
-// [동작] 정산 요약 금액과 LedgerDraft, LedgerLineDraft 레코드를 정의하며, 생성자에서 최소 2행·양수 금액·차변 합계 == 대변 합계를 검증한다.
-// [확인] SettlementCalculationEngineTest, SettlementCalculationEngineEdgeCaseTest, M2SecurityAndRulesIntegrationTest,
-//   ArchitectureBoundaryTest(순수 코어 무부동소수점·무입출력 규칙)로 검증했다.
-// [한계] 차변·대변 문자열이 DEBIT·CREDIT 외 값일 때의 별도 열거형 제한은 두지 않으며 엔진 출력 계약에 의존한다.
+// [왜] 정산 엔진 출력과 복식부기 분개 초안이 불변이면서 대차 균형 검증, 역분개 생성, 계정별 합산 행위를 스스로 소유해야 한다.
+// [동작] EntryType·EntrySide·MoneyKrw 기반의 LedgerDraft·LedgerLineDraft를 정의하고, balanced() 팩터리, reverse() 역분개 생성,
+//   sumFor() 계정별 합산, netBalanceByAccount() 계정 순잔액 계산을 객체 내부에 캡슐화한다.
+// [확인] RichDomainModelTest, SettlementCalculationEngineTest, SettlementCalculationEngineEdgeCaseTest,
+//   M2SecurityAndRulesIntegrationTest, ArchitectureBoundaryTest로 검증했다.
+// [한계] 차변·대변 외 단식 메모 행이나 원화 외 다중 통화 분개는 표현하지 않는다.
 
 package com.settlebook.api.settlement.engine;
 
+import com.settlebook.api.kernel.EntrySide;
+import com.settlebook.api.kernel.EntryType;
+import com.settlebook.api.kernel.MoneyKrw;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 public record SettlementCalculationResult(
 	LocalDate businessDate,
@@ -37,20 +44,25 @@ public record SettlementCalculationResult(
 ) {
 	public record LedgerDraft(
 		LocalDate businessDate,
-		String entryType,
+		EntryType entryType,
 		long totalDebitKrw,
 		long totalCreditKrw,
 		String description,
 		List<LedgerLineDraft> lines
 	) {
 		public LedgerDraft {
+			Objects.requireNonNull(businessDate, "businessDate must not be null");
+			Objects.requireNonNull(entryType, "entryType must not be null");
+			if (description == null || description.isBlank()) {
+				throw new IllegalArgumentException("description must not be blank");
+			}
 			lines = List.copyOf(lines);
 			long debitSum = lines.stream()
-				.filter(l -> "DEBIT".equals(l.entrySide()))
+				.filter(l -> l.entrySide() == EntrySide.DEBIT)
 				.mapToLong(LedgerLineDraft::amountKrw)
 				.sum();
 			long creditSum = lines.stream()
-				.filter(l -> "CREDIT".equals(l.entrySide()))
+				.filter(l -> l.entrySide() == EntrySide.CREDIT)
 				.mapToLong(LedgerLineDraft::amountKrw)
 				.sum();
 			if (lines.size() < 2 || debitSum != creditSum || debitSum != totalDebitKrw || creditSum != totalCreditKrw) {
@@ -62,20 +74,108 @@ public record SettlementCalculationResult(
 				);
 			}
 		}
+
+		public static LedgerDraft balanced(
+			LocalDate businessDate,
+			EntryType entryType,
+			String description,
+			List<LedgerLineDraft> lines
+		) {
+			long debitSum = lines.stream()
+				.filter(l -> l.entrySide() == EntrySide.DEBIT)
+				.mapToLong(LedgerLineDraft::amountKrw)
+				.sum();
+			long creditSum = lines.stream()
+				.filter(l -> l.entrySide() == EntrySide.CREDIT)
+				.mapToLong(LedgerLineDraft::amountKrw)
+				.sum();
+			return new LedgerDraft(businessDate, entryType, debitSum, creditSum, description, lines);
+		}
+
+		/**
+		 * Rich domain behavior: produces an immutable, mathematically balanced reversal draft
+		 * flipping every DEBIT <-> CREDIT line so original + reversal nets to 0 KRW per account.
+		 */
+		public LedgerDraft reverse(LocalDate reversalBusinessDate, String reason) {
+			Objects.requireNonNull(reversalBusinessDate, "reversalBusinessDate must not be null");
+			if (reason == null || reason.isBlank()) {
+				throw new IllegalArgumentException("reversal reason must not be blank");
+			}
+			List<LedgerLineDraft> reversedLines = lines.stream()
+				.map(LedgerLineDraft::flipForReversal)
+				.toList();
+			return new LedgerDraft(
+				reversalBusinessDate,
+				EntryType.REVERSAL,
+				totalCreditKrw,
+				totalDebitKrw,
+				"역분개 (" + reason + "): " + description,
+				reversedLines
+			);
+		}
+
+		public MoneyKrw sumFor(EntrySide side, String accountCode) {
+			long sum = lines.stream()
+				.filter(line -> line.matches(side, accountCode))
+				.mapToLong(LedgerLineDraft::amountKrw)
+				.sum();
+			return MoneyKrw.of(sum);
+		}
+
+		public Map<String, Long> netBalanceByAccount() {
+			Map<String, Long> balances = new LinkedHashMap<>();
+			for (LedgerLineDraft line : lines) {
+				balances.merge(line.accountCode(), line.signedAmount().amountKrw(), Long::sum);
+			}
+			return Map.copyOf(balances);
+		}
 	}
 
 	public record LedgerLineDraft(
 		short lineNo,
-		String entrySide,
+		EntrySide entrySide,
 		String accountCode,
 		String accountName,
 		long amountKrw,
 		String memo
 	) {
 		public LedgerLineDraft {
-			if (amountKrw <= 0) {
+			if (lineNo <= 0) {
+				throw new IllegalArgumentException("lineNo must be positive: " + lineNo);
+			}
+			Objects.requireNonNull(entrySide, "entrySide must not be null");
+			if (accountCode == null || accountCode.isBlank()) {
+				throw new IllegalArgumentException("accountCode must not be blank");
+			}
+			if (accountName == null || accountName.isBlank()) {
+				throw new IllegalArgumentException("accountName must not be blank");
+			}
+			if (amountKrw <= 0L) {
 				throw new IllegalArgumentException("Ledger line amountKrw must be positive: " + amountKrw);
 			}
+		}
+
+		public MoneyKrw amount() {
+			return MoneyKrw.of(amountKrw);
+		}
+
+		public MoneyKrw signedAmount() {
+			return entrySide.signed(amount());
+		}
+
+		public boolean matches(EntrySide side, String code) {
+			return this.entrySide == side && this.accountCode.equals(code);
+		}
+
+		public LedgerLineDraft flipForReversal() {
+			return new LedgerLineDraft(
+				lineNo,
+				entrySide.flip(),
+				accountCode,
+				accountName,
+				amountKrw,
+				"역분개: " + (memo == null ? "" : memo)
+			);
 		}
 	}
 }

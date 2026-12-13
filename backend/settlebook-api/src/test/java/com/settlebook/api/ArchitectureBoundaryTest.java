@@ -1,18 +1,18 @@
 // ---
 // title: settlebook-api/test/ArchitectureBoundaryTest
-// description: '계층 경계·순수 정산 코어 격리·부동소수점 금지·PreAuthorize 필수·순환 의존성을 강제하는 ArchUnit 테스트'
+// description: '계층 경계·순수 공유 커널·풍부한 도메인 격리·영속 어댑터 분리·부동소수점 금지·PreAuthorize 필수·순환 의존성을 강제하는 ArchUnit 15규칙 테스트'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
-// [왜] 필드 주입·표준 스트림·레거시 Date/Calendar 사용을 막고, 정산 계산 코어의 입출력·프레임워크 격리,
-//   금액 도메인 부동소수점 금지, 컨트롤러의 영속성 우회 차단, 보호 API의 @PreAuthorize 누락과 모듈 순환 의존을 자동 차단한다.
-// [동작] 준비: @AnalyzeClasses로 테스트·JAR를 제외한 com.settlebook.api 운영 바이트코드 전체 스캔 →
-//   실행: 12개 @ArchTest 규칙 평가(일반 코딩 규칙·패키지 의존성·어노테이션·최상위 슬라이스 무순환) →
+// [왜] 정산 코어·공유 커널·풍부한 도메인 모델의 순수성, 응용 서비스의 원시 jOOQ 우회 차단, 부동소수점 화폐 금지,
+//   컨트롤러 영속성 직접 접근 차단, 보호 API @PreAuthorize 누락과 모듈 순환 의존을 빌드 시점에 자동 강제한다.
+// [동작] 준비: @AnalyzeClasses로 com.settlebook.api 운영 바이트코드 전체 스캔 →
+//   실행: 15개 @ArchTest 규칙 평가(일반 규칙·공유 커널·풍부한 도메인 모델·영속 어댑터·보안·무순환 슬라이스) →
 //   단언: 모든 아키텍처 불변식 위반 0건 확인.
-// [확인] 이 테스트 파일 자체 실행 통과(./gradlew check, 2026-12-13).
+// [확인] 이 테스트 파일 자체 실행 통과(./gradlew check, 2026-12-14).
 // [한계] 정적 바이트코드 의존성만 검사하므로 런타임 @PreAuthorize SpEL 표현식 오타나 동적 리플렉션 우회,
 //   그리고 테스트 코드 자체(DoNotIncludeTests)의 규칙 위반은 검출하지 않는다.
 
@@ -27,8 +27,17 @@ import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_USE_JODATIME;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
+import com.settlebook.api.ingestion.DailySettlementDelta;
+import com.settlebook.api.ingestion.DeliveryEventIngestionService;
+import com.settlebook.api.ingestion.NormalizedOrder;
+import com.settlebook.api.outbox.OutboxMessage;
+import com.settlebook.api.outbox.OutboxRelayWorker;
+import com.settlebook.api.reconciliation.ReconciliationService;
+import com.settlebook.api.reconciliation.ReconciliationSnapshot;
 import com.settlebook.api.security.AuthController;
 import com.settlebook.api.voucher.AccountingErpClient;
+import com.settlebook.api.voucher.AccountingVoucher;
+import com.settlebook.api.voucher.VoucherDispatchService;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
@@ -47,7 +56,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Automated ArchUnit architectural guardrails preventing layer violations, cycle introduction,
- * pure-core I/O leakage, floating-point money bugs, and unprotected API endpoints.
+ * pure-core/rich-domain I/O leakage, raw SQL leakage into application services, floating-point money bugs,
+ * and unprotected API endpoints.
  */
 @AnalyzeClasses(
 	packages = "com.settlebook.api",
@@ -90,8 +100,8 @@ class ArchitectureBoundaryTest {
 		);
 
 	@ArchTest
-	static final ArchRule noFloatingPointFieldsInSettlementCoreOrDomain = fields()
-		.that().areDeclaredInClassesThat().resideInAnyPackage("..settlement.engine..", "..settlement.rule..", "..domain..")
+	static final ArchRule noFloatingPointFieldsInSettlementCoreKernelOrDomain = fields()
+		.that().areDeclaredInClassesThat().resideInAnyPackage("..kernel..", "..settlement.engine..", "..settlement.rule..", "..domain..")
 		.should().notHaveRawType(float.class)
 		.andShould().notHaveRawType(Float.class)
 		.andShould().notHaveRawType(double.class)
@@ -146,4 +156,31 @@ class ArchitectureBoundaryTest {
 			.should().beFreeOfCycles()
 			.check(importedClasses);
 	}
+
+	@ArchTest
+	static final ArchRule sharedKernelMustHaveZeroFrameworkOrAppDependencies = classes()
+		.that().resideInAPackage("..kernel..")
+		.should().onlyDependOnClassesThat().resideInAnyPackage("java..", "com.settlebook.api.kernel..");
+
+	@ArchTest
+	static final ArchRule richDomainModelsMustHaveZeroPersistenceWebOrFrameworkLeakage = noClasses()
+		.that().areAssignableTo(AccountingVoucher.class)
+		.or().areAssignableTo(OutboxMessage.class)
+		.or().areAssignableTo(ReconciliationSnapshot.class)
+		.or().areAssignableTo(NormalizedOrder.class)
+		.or().areAssignableTo(DailySettlementDelta.class)
+		.should().dependOnClassesThat().resideInAnyPackage(
+			"org.jooq..",
+			"jakarta.persistence..",
+			"org.springframework..",
+			"tools.jackson.."
+		);
+
+	@ArchTest
+	static final ArchRule applicationServicesMustDelegateSqlToRepositoryAdapters = noClasses()
+		.that().areAssignableTo(DeliveryEventIngestionService.class)
+		.or().areAssignableTo(VoucherDispatchService.class)
+		.or().areAssignableTo(OutboxRelayWorker.class)
+		.or().areAssignableTo(ReconciliationService.class)
+		.should().dependOnClassesThat().areAssignableTo(DSLContext.class);
 }

@@ -31,7 +31,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class AuthService {
@@ -46,6 +48,7 @@ public class AuthService {
 	private final PasswordEncoder passwordEncoder;
 	private final JwtTokenService jwtTokenService;
 	private final SecurityProperties securityProperties;
+	private final TransactionTemplate transactionTemplate;
 	private final Clock clock;
 
 	public AuthService(
@@ -54,7 +57,8 @@ public class AuthService {
 		RefreshTokenRevocationService revocationService,
 		PasswordEncoder passwordEncoder,
 		JwtTokenService jwtTokenService,
-		SecurityProperties securityProperties
+		SecurityProperties securityProperties,
+		PlatformTransactionManager transactionManager
 	) {
 		this.userRepository = userRepository;
 		this.refreshTokenRepository = refreshTokenRepository;
@@ -62,6 +66,7 @@ public class AuthService {
 		this.passwordEncoder = passwordEncoder;
 		this.jwtTokenService = jwtTokenService;
 		this.securityProperties = securityProperties;
+		this.transactionTemplate = new TransactionTemplate(transactionManager);
 		this.clock = Clock.systemUTC();
 	}
 
@@ -85,7 +90,6 @@ public class AuthService {
 		return issueSessionTokens(user, familyId, now);
 	}
 
-	@Transactional
 	public AuthTokens refresh(String rawRefreshToken) {
 		if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
 			throw new BadCredentialsException("Missing refresh token");
@@ -93,28 +97,49 @@ public class AuthService {
 
 		Instant now = clock.instant();
 		String tokenHash = jwtTokenService.sha256Hex(rawRefreshToken);
-		RefreshTokenEntity existing = refreshTokenRepository.findByTokenHash(tokenHash)
-			.orElseThrow(() -> new BadCredentialsException("Invalid refresh token"));
 
-		if (existing.getRotatedAt() != null) {
-			int revoked = revocationService.revokeFamilyImmediately(existing.getFamilyId(), now);  // ---- 1
+		// Lock and rotate inside a short transaction; if reuse is detected, exit and release the row lock
+		// BEFORE calling revokeFamilyImmediately() so REQUIRES_NEW never self-deadlocks on the locked token row.
+		RefreshAttempt attempt = transactionTemplate.execute(status -> {
+			RefreshTokenEntity existing = refreshTokenRepository.findForUpdateByTokenHash(tokenHash)
+				.orElseThrow(() -> new BadCredentialsException("Invalid refresh token"));
+
+			if (existing.getRotatedAt() != null) {
+				return RefreshAttempt.reuseDetected(existing.getFamilyId(), existing.getUserId());
+			}
+			if (existing.getRevokedAt() != null || existing.getExpiresAt().isBefore(now)) {
+				throw new BadCredentialsException("Refresh token expired or revoked");
+			}
+
+			UserEntity user = userRepository.findById(existing.getUserId())
+				.filter(UserEntity::isEnabled)
+				.orElseThrow(() -> new BadCredentialsException("User disabled or not found"));
+
+			existing.markRotated(now);
+			refreshTokenRepository.saveAndFlush(existing);
+			return RefreshAttempt.rotated(issueSessionTokens(user, existing.getFamilyId(), now));
+		});
+
+		if (attempt != null && attempt.reuseFamilyId() != null) {
+			int revoked = revocationService.revokeFamilyImmediately(attempt.reuseFamilyId(), now); // ---- 1
 			log.warn("Refresh token reuse detected for familyId={} userId={}, revoked={}",
-				existing.getFamilyId(), existing.getUserId(), revoked);
+				attempt.reuseFamilyId(), attempt.reuseUserId(), revoked);
 			throw new BadCredentialsException("Refresh token reuse detected; session revoked");
 		}
+		if (attempt == null || attempt.tokens() == null) {
+			throw new BadCredentialsException("Invalid refresh token");
+		}
+		return attempt.tokens();
+	}
 
-		if (existing.getRevokedAt() != null || existing.getExpiresAt().isBefore(now)) {
-			throw new BadCredentialsException("Refresh token expired or revoked");
+	private record RefreshAttempt(AuthTokens tokens, UUID reuseFamilyId, UUID reuseUserId) {
+		static RefreshAttempt rotated(AuthTokens tokens) {
+			return new RefreshAttempt(tokens, null, null);
 		}
 
-		UserEntity user = userRepository.findById(existing.getUserId())
-			.filter(UserEntity::isEnabled)
-			.orElseThrow(() -> new BadCredentialsException("User disabled or not found"));
-
-		existing.markRotated(now);
-		refreshTokenRepository.saveAndFlush(existing);
-
-		return issueSessionTokens(user, existing.getFamilyId(), now);
+		static RefreshAttempt reuseDetected(UUID familyId, UUID userId) {
+			return new RefreshAttempt(null, familyId, userId);
+		}
 	}
 
 	@Transactional
