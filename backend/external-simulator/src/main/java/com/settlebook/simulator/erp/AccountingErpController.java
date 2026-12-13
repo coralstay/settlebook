@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] settlebook-api의 전표 발송기·서킷 브레이커·삼자 대사 파이프라인을 외부 회계 ERP 의존성 없이
 //   실제 HTTP 계약(멱등성·차대변 검증·503/429/타임아웃 장애)으로 검증할 수신 서버가 필요했다.
@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -55,9 +56,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AccountingErpController {
 
 	private static final DateTimeFormatter COMPACT_DATE = DateTimeFormatter.BASIC_ISO_DATE;
+	static final int MAX_STORED_VOUCHERS = 5_000;
 
 	private final ChaosControlState chaosState;
 	private final ConcurrentHashMap<String, StoredVoucher> vouchersByIdempotencyKey = new ConcurrentHashMap<>();
+	private final ConcurrentLinkedQueue<String> insertionOrder = new ConcurrentLinkedQueue<>();
 	private final AtomicLong sequence = new AtomicLong(1);
 
 	public AccountingErpController(ChaosControlState chaosState) {
@@ -65,10 +68,13 @@ public class AccountingErpController {
 	}
 
 	@PostMapping
-	public ResponseEntity<?> postVoucher(@Valid @RequestBody ErpVoucherRequest request) throws InterruptedException {
+	public ResponseEntity<?> postVoucher(@Valid @RequestBody ErpVoucherRequest request) {
 		ChaosControlState.FailureDecision decision = chaosState.evaluateErpCall();
 		if (decision.latencyMs() > 0) {
-			Thread.sleep(decision.latencyMs());
+			if (!sleepSafely(decision.latencyMs())) {
+				return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+					.body(Map.of("error", "ERP_INTERRUPTED", "message", "Simulated external accounting ERP interrupted"));
+			}
 		}
 
 		if (decision.mode() == ChaosControlState.FailureMode.HTTP_503) {
@@ -81,19 +87,25 @@ public class AccountingErpController {
 				.body(Map.of("error", "ERP_RATE_LIMITED", "message", "Simulated external accounting ERP 429 rate limit"));
 		}
 		if (decision.mode() == ChaosControlState.FailureMode.TIMEOUT) {
-			Thread.sleep(5_000);
+			sleepSafely(5_000);
 			return ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT)
 				.body(Map.of("error", "ERP_TIMEOUT", "message", "Simulated external accounting ERP timeout"));
 		}
 
-		long debitSum = request.lines().stream()
-			.filter(l -> "DEBIT".equals(l.entrySide()))
-			.mapToLong(ErpVoucherLine::amountKrw)
-			.sum();
-		long creditSum = request.lines().stream()
-			.filter(l -> "CREDIT".equals(l.entrySide()))
-			.mapToLong(ErpVoucherLine::amountKrw)
-			.sum();
+		long debitSum = 0L;
+		long creditSum = 0L;
+		try {
+			for (ErpVoucherLine line : request.lines()) {
+				if ("DEBIT".equals(line.entrySide())) {
+					debitSum = Math.addExact(debitSum, line.amountKrw());
+				} else if ("CREDIT".equals(line.entrySide())) {
+					creditSum = Math.addExact(creditSum, line.amountKrw());
+				}
+			}
+		} catch (ArithmeticException overflow) {
+			return ResponseEntity.badRequest()
+				.body(Map.of("error", "AMOUNT_OVERFLOW", "message", "Voucher line sum exceeded 64-bit integer bounds"));
+		}
 		if (debitSum <= 0 || debitSum != creditSum) {
 			return ResponseEntity.badRequest()
 				.body(Map.of(
@@ -103,7 +115,10 @@ public class AccountingErpController {
 		}
 
 		String compositeKey = request.tenantId() + ":" + request.idempotencyKey();
+		long finalDebitSum = debitSum;
+		boolean[] created = {false};
 		StoredVoucher stored = vouchersByIdempotencyKey.computeIfAbsent(compositeKey, k -> {
+			created[0] = true;
 			long seq = sequence.getAndIncrement();
 			String voucherNo = "ERP-" + request.businessDate().format(COMPACT_DATE) + "-" + String.format("%06d", seq);
 			return new StoredVoucher(
@@ -112,12 +127,16 @@ public class AccountingErpController {
 				request.idempotencyKey(),
 				request.businessDate(),
 				request.entryType(),
-				debitSum,
+				finalDebitSum,
 				request.description(),
 				request.lines(),
 				Instant.now()
 			);
 		});
+		if (created[0]) {
+			insertionOrder.add(compositeKey);
+			evictOldestIfOverCapacity();
+		}
 
 		return ResponseEntity.ok(new ErpVoucherResponse(
 			stored.externalVoucherNo(),
@@ -125,6 +144,26 @@ public class AccountingErpController {
 			stored.totalAmountKrw(),
 			stored.postedAt()
 		));
+	}
+
+	private void evictOldestIfOverCapacity() {
+		while (vouchersByIdempotencyKey.size() > MAX_STORED_VOUCHERS) {
+			String oldestKey = insertionOrder.poll();
+			if (oldestKey == null) {
+				break;
+			}
+			vouchersByIdempotencyKey.remove(oldestKey);
+		}
+	}
+
+	private static boolean sleepSafely(long millis) {
+		try {
+			Thread.sleep(millis);
+			return true;
+		} catch (InterruptedException ie) {
+			Thread.currentThread().interrupt();
+			return false;
+		}
 	}
 
 	@GetMapping
@@ -149,6 +188,7 @@ public class AccountingErpController {
 	@DeleteMapping
 	public ResponseEntity<Void> clearVouchers() {
 		vouchersByIdempotencyKey.clear();
+		insertionOrder.clear();
 		return ResponseEntity.noContent().build();
 	}
 

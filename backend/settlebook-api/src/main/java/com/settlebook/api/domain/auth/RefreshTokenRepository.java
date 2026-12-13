@@ -38,7 +38,7 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshTokenEntity
 	@Query("SELECT r FROM RefreshTokenEntity r WHERE r.tokenHash = :tokenHash")
 	Optional<RefreshTokenEntity> findForUpdateByTokenHash(@Param("tokenHash") String tokenHash);
 
-	@Modifying
+	@Modifying(clearAutomatically = true, flushAutomatically = true)
 	@Query("UPDATE RefreshTokenEntity r SET r.revokedAt = :now WHERE r.familyId = :familyId AND r.revokedAt IS NULL")
 	int revokeFamily(@Param("familyId") UUID familyId, @Param("now") Instant now);
 }

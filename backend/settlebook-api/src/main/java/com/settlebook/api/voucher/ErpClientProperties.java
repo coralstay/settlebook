@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 환경별 회계 시스템 주소, 네트워크 타임아웃, 전표 최대 시도 횟수, 회로 차단기 민감도를 코드 변경 없이 제어해야 한다.
 // [동작] settlebook.erp 접두사 설정을 불변 레코드로 바인딩하고 누락되거나 비양수인 값에 안전한 기본값을 자동 보정한다.
@@ -24,6 +24,8 @@ public record ErpClientProperties(
 	Duration connectTimeout,
 	Duration readTimeout,
 	int maxVoucherAttempts,
+	int maxConcurrentCalls,
+	Duration bulkheadMaxWait,
 	CircuitBreakerSettings circuitBreaker
 ) {
 	public ErpClientProperties {
@@ -38,6 +40,12 @@ public record ErpClientProperties(
 		}
 		if (maxVoucherAttempts <= 0) {
 			maxVoucherAttempts = 3;
+		}
+		if (maxConcurrentCalls <= 0) {
+			maxConcurrentCalls = 10;
+		}
+		if (bulkheadMaxWait == null || bulkheadMaxWait.isNegative()) {
+			bulkheadMaxWait = Duration.ofSeconds(2);
 		}
 		if (circuitBreaker == null) {
 			circuitBreaker = new CircuitBreakerSettings(4, 50.0f, Duration.ofSeconds(30), 2);

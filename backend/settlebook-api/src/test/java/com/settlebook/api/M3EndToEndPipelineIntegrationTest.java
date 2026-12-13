@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 배민·쿠팡이츠 상이 스키마 정규화, 3회 중복 웹훅 멱등 무시, 주문 취소 역분개와 일별 정산 0원 상계,
 //   외부 ERP 503 장애 시 Resilience4j 서킷 브레이커 개방·자동 복구·실패 전표 일괄 재전송(오차 0원)을 종단 검증한다.
@@ -278,6 +278,7 @@ class M3EndToEndPipelineIntegrationTest {
 	@Test
 	void erpOutageTripsResilience4jCircuitBreakerAndReplayRecoversZeroWonDiscrepancy() throws Exception {
 		TenantFixture fx = createTenantFixture("M3_CHAOS");
+		String adminToken = loginAs(fx.adminEmail(), "StrongPass!123");
 		Instant baseTime = Instant.parse("2026-12-13T05:00:00Z");
 
 		// 1. Ingest 6 orders via webhooks while ERP is down with HTTP 503
@@ -300,7 +301,6 @@ class M3EndToEndPipelineIntegrationTest {
 		assertThat(ERP_HTTP_CALLS.get()).isEqualTo(4); // Calls 5 & 6 blocked by OPEN circuit breaker!
 
 		// Verify circuit breaker observability endpoint reports OPEN state
-		String adminToken = loginAs(fx.adminEmail(), "StrongPass!123");
 		mockMvc.perform(get("/api/v1/vouchers/circuit-breaker")
 				.header("Authorization", "Bearer " + adminToken))
 			.andExpect(status().isOk())

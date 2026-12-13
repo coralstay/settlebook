@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] Pub/Sub 토픽에 발행된 전표 이벤트를 비동기 워커가 소비해 외부 회계 전사적 자원 관리 시스템으로 전송해야 한다.
 // [동작] settlebook.pubsub.subscriber.enabled=true일 때 구독 스트림을 시작해 메시지를 VoucherCreatedEvent로 역직렬화하고,
@@ -18,8 +18,11 @@ package com.settlebook.api.outbox;
 
 import com.google.cloud.pubsub.v1.Subscriber;
 import com.google.cloud.spring.pubsub.core.PubSubTemplate;
+import com.settlebook.api.kernel.VoucherStatus;
 import com.settlebook.api.voucher.VoucherDispatchService;
 import jakarta.annotation.PreDestroy;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -42,7 +45,7 @@ public class PubSubVoucherSubscriber {
 	private final VoucherDispatchService dispatchService;
 	private final ObjectMapper objectMapper;
 	private final String subscriptionName;
-	private Subscriber subscriber;
+	private volatile Subscriber subscriber;
 
 	public PubSubVoucherSubscriber(
 		PubSubTemplate pubSubTemplate,
@@ -59,24 +62,47 @@ public class PubSubVoucherSubscriber {
 	@EventListener(ApplicationReadyEvent.class)
 	public void start() {
 		this.subscriber = pubSubTemplate.subscribe(subscriptionName, message -> {
-			try {
-				String raw = message.getPubsubMessage().getData().toStringUtf8();
-				VoucherCreatedEvent event = objectMapper.readValue(raw, VoucherCreatedEvent.class);
-				dispatchService.dispatch(event.tenantId(), event.voucherId());
+			String raw = message.getPubsubMessage().getData().toStringUtf8();
+			String messageId = message.getPubsubMessage().getMessageId();
+			if (processMessagePayload(raw, messageId)) {
 				message.ack();
-			} catch (Exception ex) {
-				log.error("Failed processing Pub/Sub voucher message id={}",
-					message.getPubsubMessage().getMessageId(), ex);
+			} else {
 				message.nack();
 			}
 		});
 		log.info("Started Google Cloud Pub/Sub subscriber on subscription={}", subscriptionName);
 	}
 
+	/**
+	 * Returns true to ACK (terminal SENT/DEAD_LETTER) or false to NACK (transient FAILED/exception)
+	 * so Google Cloud Pub/Sub exponential backoff and Dead-Letter Topic handle automated retry.
+	 */
+	boolean processMessagePayload(String rawJson, String messageId) {
+		try {
+			VoucherCreatedEvent event = objectMapper.readValue(rawJson, VoucherCreatedEvent.class);
+			VoucherDispatchService.DispatchOutcome outcome = dispatchService.dispatch(event.tenantId(), event.voucherId());
+			if (VoucherStatus.FAILED.name().equals(outcome.status())) {
+				log.warn("Transient ERP dispatch failure for messageId={} voucherId={}; NACKing for Pub/Sub backoff retry",
+					messageId, event.voucherId());
+				return false;
+			}
+			return true;
+		} catch (Exception ex) {
+			log.error("Failed processing Pub/Sub voucher message id={}", messageId, ex);
+			return false;
+		}
+	}
+
 	@PreDestroy
 	public void stop() {
-		if (this.subscriber != null) {
-			this.subscriber.stopAsync();
+		Subscriber active = this.subscriber;
+		if (active != null) {
+			active.stopAsync();
+			try {
+				active.awaitTerminated(15, TimeUnit.SECONDS);
+			} catch (TimeoutException ex) {
+				log.warn("Timed out waiting 15s for Pub/Sub subscriber termination on subscription={}", subscriptionName);
+			}
 		}
 	}
 }

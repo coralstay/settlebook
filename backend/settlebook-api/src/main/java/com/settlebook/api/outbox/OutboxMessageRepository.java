@@ -20,10 +20,13 @@ import static com.settlebook.api.jooq.Tables.TENANTS;
 import com.settlebook.api.kernel.OutboxStatus;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jooq.DSLContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -33,6 +36,8 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Repository
 class OutboxMessageRepository {
+
+	private static final Logger log = LoggerFactory.getLogger(OutboxMessageRepository.class);
 
 	private final DSLContext dsl;
 	private final ObjectMapper objectMapper;
@@ -50,16 +55,21 @@ class OutboxMessageRepository {
 	}
 
 	List<VoucherCreatedEvent> claimPendingBatch(int batchSize, OffsetDateTime now, OffsetDateTime leaseUntil) {
-		List<VoucherCreatedEvent> rows = dsl.selectFrom(OUTBOX_EVENTS)
+		var records = dsl.selectFrom(OUTBOX_EVENTS)
 			.where(OUTBOX_EVENTS.STATUS.eq(OutboxStatus.PENDING.name()))
 			.and(OUTBOX_EVENTS.NEXT_ATTEMPT_AT.le(now))
 			.orderBy(OUTBOX_EVENTS.CREATED_AT.asc())
 			.limit(batchSize)
 			.forUpdate()
 			.skipLocked() // ---- 1
-			.fetch(rec -> {
+			.fetch();
+
+		List<VoucherCreatedEvent> rows = new ArrayList<>();
+		List<UUID> claimedIds = new ArrayList<>();
+		for (var rec : records) {
+			try {
 				JsonNode node = objectMapper.readTree(rec.getPayload().data());
-				return new VoucherCreatedEvent(
+				VoucherCreatedEvent event = new VoucherCreatedEvent(
 					rec.getId(),
 					rec.getTenantId(),
 					UUID.fromString(node.get("voucherId").asString()),
@@ -67,10 +77,22 @@ class OutboxMessageRepository {
 					LocalDate.parse(node.get("businessDate").asString()),
 					rec.getTopicName()
 				);
-			});
+				rows.add(event);
+				claimedIds.add(rec.getId());
+			} catch (Exception ex) {
+				// Quarantine single poison-pill row as DEAD_LETTER so it never blocks healthy rows in the same tenant batch
+				String reason = "MALFORMED_OUTBOX_PAYLOAD: " + ex.getClass().getSimpleName();
+				log.error("Quarantining malformed outbox row id={} tenantId={} reason={}",
+					rec.getId(), rec.getTenantId(), reason);
+				dsl.update(OUTBOX_EVENTS)
+					.set(OUTBOX_EVENTS.STATUS, OutboxStatus.DEAD_LETTER.name())
+					.set(OUTBOX_EVENTS.LAST_ERROR, reason)
+					.where(OUTBOX_EVENTS.ID.eq(rec.getId()))
+					.execute();
+			}
+		}
 
-		if (!rows.isEmpty()) {
-			List<UUID> claimedIds = rows.stream().map(VoucherCreatedEvent::outboxEventId).toList();
+		if (!claimedIds.isEmpty()) {
 			dsl.update(OUTBOX_EVENTS)
 				.set(OUTBOX_EVENTS.NEXT_ATTEMPT_AT, leaseUntil) // ---- 2
 				.where(OUTBOX_EVENTS.ID.in(claimedIds))

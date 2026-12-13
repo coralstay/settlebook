@@ -76,8 +76,8 @@ class LedgerPostingRepository {
 			.set(LEDGER_ENTRIES.POSTED_AT, postedAt)
 			.execute();
 
-		for (var line : draft.lines()) {
-			dsl.insertInto(LEDGER_LINES)
+		var batchQueries = draft.lines().stream()
+			.map(line -> dsl.insertInto(LEDGER_LINES)
 				.set(LEDGER_LINES.ID, UUID.randomUUID())
 				.set(LEDGER_LINES.TENANT_ID, tenantId)
 				.set(LEDGER_LINES.LEDGER_ENTRY_ID, entryId)
@@ -88,15 +88,16 @@ class LedgerPostingRepository {
 				.set(LEDGER_LINES.ACCOUNT_NAME, line.accountName())
 				.set(LEDGER_LINES.AMOUNT_KRW, line.amountKrw())
 				.set(LEDGER_LINES.MEMO, line.memo())
-				.set(LEDGER_LINES.CREATED_AT, postedAt)
-				.execute();
-		}
+				.set(LEDGER_LINES.CREATED_AT, postedAt))
+			.toList();
+		dsl.batch(batchQueries).execute();
 		return entryId;
 	}
 
-	Optional<OriginalLedgerRecord> findOriginalLedgerForOrder(UUID orderId) {
+	Optional<OriginalLedgerRecord> findOriginalLedgerForOrder(UUID orderId, LocalDate businessDate) {
 		var maybeEntry = dsl.selectFrom(LEDGER_ENTRIES)
-			.where(LEDGER_ENTRIES.ORDER_ID.eq(orderId))
+			.where(LEDGER_ENTRIES.BUSINESS_DATE.eq(businessDate))
+			.and(LEDGER_ENTRIES.ORDER_ID.eq(orderId))
 			.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.ORIGINAL.name()))
 			.fetchOptional();
 		if (maybeEntry.isEmpty()) {

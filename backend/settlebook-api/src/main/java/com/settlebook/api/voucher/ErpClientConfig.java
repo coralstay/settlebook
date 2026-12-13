@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 외부 회계 시스템 지연·장애 시 스레드 블로킹과 연쇄 장애를 막고 회로 차단기 상태를 관측 지표로 노출해야 한다.
 // [동작] 연결·읽기 타임아웃이 적용된 Java HttpClient 기반 RestClient로 AccountingErpClient 프록시를 생성하고,
@@ -22,10 +22,12 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.github.resilience4j.micrometer.tagged.TaggedCircuitBreakerMetrics;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.net.http.HttpClient;
+import java.util.concurrent.Semaphore;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.support.RestClientAdapter;
 import org.springframework.web.service.invoker.HttpServiceProxyFactory;
@@ -59,7 +61,7 @@ public class ErpClientConfig {
 	}
 
 	@Bean
-	CircuitBreaker accountingErpCircuitBreaker(ErpClientProperties properties, MeterRegistry meterRegistry) {
+	public CircuitBreaker accountingErpCircuitBreaker(ErpClientProperties properties, MeterRegistry meterRegistry) {
 		var cbSettings = properties.circuitBreaker();
 		CircuitBreakerConfig config = CircuitBreakerConfig.custom()
 			.slidingWindowType(CircuitBreakerConfig.SlidingWindowType.COUNT_BASED)
@@ -69,10 +71,17 @@ public class ErpClientConfig {
 			.waitDurationInOpenState(cbSettings.waitDurationInOpenState())
 			.permittedNumberOfCallsInHalfOpenState(cbSettings.permittedCallsInHalfOpenState())
 			.automaticTransitionFromOpenToHalfOpenEnabled(true)
+			// Do not let a single tenant's 400/404/422 payload bug trip the shared circuit breaker; still trip on 429/5xx/timeouts
+			.ignoreException(ex -> ex instanceof HttpClientErrorException hce && hce.getStatusCode().value() != 429)
 			.build();
 
 		CircuitBreakerRegistry registry = CircuitBreakerRegistry.of(config);
 		TaggedCircuitBreakerMetrics.ofCircuitBreakerRegistry(registry).bindTo(meterRegistry);
 		return registry.circuitBreaker(ERP_CIRCUIT_BREAKER_NAME);
+	}
+
+	@Bean
+	Semaphore accountingErpBulkhead(ErpClientProperties properties) {
+		return new Semaphore(properties.maxConcurrentCalls(), true);
 	}
 }

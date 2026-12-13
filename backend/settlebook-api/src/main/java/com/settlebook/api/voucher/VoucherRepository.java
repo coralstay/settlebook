@@ -109,7 +109,7 @@ class VoucherRepository {
 			.execute();
 	}
 
-	List<UUID> findReplayableVoucherIds() {
+	List<UUID> findReplayableVoucherIds(int limit) {
 		return dsl.select(ACCOUNTING_VOUCHERS.ID)
 			.from(ACCOUNTING_VOUCHERS)
 			.where(ACCOUNTING_VOUCHERS.STATUS.in(
@@ -118,6 +118,7 @@ class VoucherRepository {
 				VoucherStatus.PENDING.name()
 			))
 			.orderBy(ACCOUNTING_VOUCHERS.CREATED_AT.asc())
+			.limit(limit)
 			.fetch(ACCOUNTING_VOUCHERS.ID);
 	}
 

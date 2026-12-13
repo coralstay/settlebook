@@ -32,7 +32,6 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
@@ -70,8 +69,8 @@ public class AuthService {
 		this.clock = Clock.systemUTC();
 	}
 
-	@Transactional
 	public AuthTokens login(String email, String rawPassword) {
+		// Step 1: Read user outside a long transaction so CPU-intensive BCrypt (~100-250ms) never holds a HikariCP connection
 		UserEntity user = userRepository.findByEmailIgnoreCase(email).orElse(null);
 		if (user == null) {
 			passwordEncoder.matches(rawPassword, DUMMY_BCRYPT_HASH);
@@ -87,7 +86,12 @@ public class AuthService {
 
 		Instant now = clock.instant();
 		UUID familyId = UUID.randomUUID();
-		return issueSessionTokens(user, familyId, now);
+		// Step 2: Persist refresh token inside a short write transaction only after authentication succeeds
+		AuthTokens tokens = transactionTemplate.execute(status -> issueSessionTokens(user, familyId, now));
+		if (tokens == null) {
+			throw new IllegalStateException("Failed to persist session refresh token");
+		}
+		return tokens;
 	}
 
 	public AuthTokens refresh(String rawRefreshToken) {
@@ -142,14 +146,19 @@ public class AuthService {
 		}
 	}
 
-	@Transactional
 	public void logout(String rawRefreshToken) {
 		if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
 			return;
 		}
 		String tokenHash = jwtTokenService.sha256Hex(rawRefreshToken);
-		refreshTokenRepository.findByTokenHash(tokenHash)
-			.ifPresent(token -> revocationService.revokeFamilyImmediately(token.getFamilyId(), clock.instant()));
+		// Look up familyId first and release the read connection BEFORE calling REQUIRES_NEW revocation
+		// so a single logout request never holds two simultaneous HikariCP connections (prevents pool starvation deadlock).
+		UUID familyId = refreshTokenRepository.findByTokenHash(tokenHash)
+			.map(RefreshTokenEntity::getFamilyId)
+			.orElse(null);
+		if (familyId != null) {
+			revocationService.revokeFamilyImmediately(familyId, clock.instant());
+		}
 	}
 
 	private AuthTokens issueSessionTokens(UserEntity user, UUID familyId, Instant now) {

@@ -1,0 +1,76 @@
+// ---
+// title: settlebook-api/maintenance/MaintenanceRetentionRepository
+// description: '만료 리프레시 토큰과 발행 완료 아웃박스 행을 제한 배치로 정리하는 jOOQ 영속 어댑터'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-14'
+// updated_date: '2026-12-14'
+// ---
+// [왜] refresh_tokens와 outbox_events가 정리 없이 누적되면 장기 운영 시 디스크 고갈과 인덱스 팽창(Bloat)을 유발하므로 제한된 배치로 안전하게 삭제해야 한다.
+// [동작] 활성 고객사 목록을 조회하고, 만료·폐기된 refresh_tokens와 PUBLISHED 상태의 오래된 outbox_events를 LIMIT 배치 단위로 삭제한다.
+// [확인] ProductionResilienceIntegrationTest와 ArchitectureBoundaryTest로 검증한다.
+// [한계] purgePublishedOutboxBatch는 반드시 TenantTransactionExecutor 행 수준 보안 트랜잭션 안에서 호출해야 한다.
+
+package com.settlebook.api.maintenance;
+
+import static com.settlebook.api.jooq.Tables.OUTBOX_EVENTS;
+import static com.settlebook.api.jooq.Tables.REFRESH_TOKENS;
+import static com.settlebook.api.jooq.Tables.TENANTS;
+
+import com.settlebook.api.kernel.OutboxStatus;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+import org.jooq.DSLContext;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Hexagonal jOOQ repository performing bounded batch retention purges to prevent unbounded table bloat.
+ */
+@Repository
+class MaintenanceRetentionRepository {
+
+	private final DSLContext dsl;
+
+	MaintenanceRetentionRepository(DSLContext dsl) {
+		this.dsl = dsl;
+	}
+
+	List<UUID> findActiveTenantIds() {
+		return dsl.select(TENANTS.ID)
+			.from(TENANTS)
+			.where(TENANTS.STATUS.eq("ACTIVE"))
+			.fetch(TENANTS.ID);
+	}
+
+	int purgeExpiredRefreshTokensBatch(OffsetDateTime expiredBefore, OffsetDateTime revokedBefore, int batchLimit) {
+		List<UUID> ids = dsl.select(REFRESH_TOKENS.ID)
+			.from(REFRESH_TOKENS)
+			.where(REFRESH_TOKENS.EXPIRES_AT.lt(expiredBefore)
+				.or(REFRESH_TOKENS.REVOKED_AT.isNotNull().and(REFRESH_TOKENS.REVOKED_AT.lt(revokedBefore))))
+			.limit(batchLimit)
+			.fetch(REFRESH_TOKENS.ID);
+		if (ids.isEmpty()) {
+			return 0;
+		}
+		return dsl.deleteFrom(REFRESH_TOKENS)
+			.where(REFRESH_TOKENS.ID.in(ids))
+			.execute();
+	}
+
+	int purgePublishedOutboxBatch(OffsetDateTime publishedBefore, int batchLimit) {
+		List<UUID> ids = dsl.select(OUTBOX_EVENTS.ID)
+			.from(OUTBOX_EVENTS)
+			.where(OUTBOX_EVENTS.STATUS.eq(OutboxStatus.PUBLISHED.name()))
+			.and(OUTBOX_EVENTS.PUBLISHED_AT.lt(publishedBefore))
+			.limit(batchLimit)
+			.fetch(OUTBOX_EVENTS.ID);
+		if (ids.isEmpty()) {
+			return 0;
+		}
+		return dsl.deleteFrom(OUTBOX_EVENTS)
+			.where(OUTBOX_EVENTS.ID.in(ids))
+			.execute();
+	}
+}

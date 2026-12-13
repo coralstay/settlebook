@@ -13,7 +13,7 @@
 //   없으면 Testcontainers 기반 임시 postgres:18-alpine 컨테이너에 연결한다. Flyway.migrate()로 SQL
 //   마이그레이션을 적용한 뒤 org.jooq.codegen.GenerationTool로 public 스키마를 역공학해
 //   com.settlebook.api.jooq 패키지에 불변 레코드·불변 데이터 객체·java.time 타입을 생성하며,
-//   flyway_schema_history와 월별 자식 파티션(.*_[0-9]{4}_[0-9]{2})은 제외한다.
+//   flyway_schema_history와 월별·기본 자식 파티션(.*_[0-9]{4}_[0-9]{2}, .*_default)은 제외한다.
 // [확인] ./gradlew :settlebook-api:generateJooq 작업이 compileJava 선행 단계로 실행되어
 //   com.settlebook.api.jooq 생성물이 컴파일되며, 생성된 테이블 클래스를 사용하는
 //   M1FoundationIntegrationTest·M3EndToEndPipelineIntegrationTest·M3HardeningAndEdgeCaseTest·
@@ -106,7 +106,7 @@ public final class JooqCodegenRunner {
 					.withName("org.jooq.meta.postgres.PostgresDatabase")
 					.withInputSchema("public")
 					.withIncludes(".*")
-					.withExcludes("flyway_schema_history|.*_[0-9]{4}_[0-9]{2}"))
+					.withExcludes("flyway_schema_history|.*_[0-9]{4}_[0-9]{2}|.*_default"))
 				.withGenerate(new Generate()
 					.withRecords(true)
 					.withImmutablePojos(true)

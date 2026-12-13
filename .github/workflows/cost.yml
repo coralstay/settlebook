@@ -11,6 +11,7 @@
 name: Cost Gate
 
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - "infra/terraform/**"

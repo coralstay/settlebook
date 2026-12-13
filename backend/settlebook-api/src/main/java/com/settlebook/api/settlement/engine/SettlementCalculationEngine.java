@@ -180,7 +180,7 @@ public class SettlementCalculationEngine {
 		}
 
 		MoneyKrw taxableSupply = netTaxableGross.isPositive()
-			? MoneyKrw.of(rounding.divideToKrw(netTaxableGross.amountKrw() * 10L, 11L))
+			? MoneyKrw.of(rounding.divideToKrw(Math.multiplyExact(netTaxableGross.amountKrw(), 10L), 11L))
 			: MoneyKrw.ZERO;
 		MoneyKrw vatPayable = netTaxableGross.minus(taxableSupply); // ---- 3
 		return new VatBreakdown(taxableSupply, vatPayable, netExemptSales);

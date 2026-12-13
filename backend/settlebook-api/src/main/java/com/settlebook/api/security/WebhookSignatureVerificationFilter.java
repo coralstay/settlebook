@@ -34,6 +34,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
@@ -94,7 +95,16 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 			return;
 		}
 
-		Duration skew = Duration.between(Instant.ofEpochSecond(timestampSeconds), clock.instant()).abs();
+		Instant requestTimestamp;
+		try {
+			requestTimestamp = Instant.ofEpochSecond(timestampSeconds);
+		} catch (DateTimeException | ArithmeticException e) {
+			log.warn("Rejected webhook: out-of-range timestamp header platform={} remoteAddr={}", platformCode, request.getRemoteAddr());
+			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", "Invalid webhook timestamp header");
+			return;
+		}
+
+		Duration skew = Duration.between(requestTimestamp, clock.instant()).abs();
 		if (skew.compareTo(securityProperties.webhook().maxClockSkew()) > 0) {  // ---- 1
 			log.warn("Rejected webhook: timestamp skew={}s platform={} remoteAddr={}", skew.getSeconds(), platformCode, request.getRemoteAddr());
 			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", "Webhook timestamp outside allowed replay window");

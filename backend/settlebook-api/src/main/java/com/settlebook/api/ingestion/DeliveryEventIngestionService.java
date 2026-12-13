@@ -174,7 +174,8 @@ public class DeliveryEventIngestionService {
 			return IngestionOutcome.duplicateIgnored(tenantId, cmd, reversalDate);
 		}
 
-		LedgerPostingRepository.OriginalLedgerRecord original = ledgerPostingRepository.findOriginalLedgerForOrder(order.id())
+		LedgerPostingRepository.OriginalLedgerRecord original = ledgerPostingRepository
+			.findOriginalLedgerForOrder(order.id(), order.businessDate())
 			.orElseThrow(() -> new IllegalStateException("Original ledger entry missing for order " + order.id()));
 		SettlementCalculationResult.LedgerDraft reversalDraft = original.draft().reverse(reversalDate, "배달 주문 취소");
 

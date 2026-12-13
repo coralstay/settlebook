@@ -9,15 +9,15 @@
 // ---
 // [왜] localStorage에 제이슨 웹 토큰을 저장하지 않으면서도 새로고침 시 HttpOnly 리프레시 토큰 쿠키로
 //   세션을 안전하게 복원하고, 모든 하위 페이지에 역할 기반 쓰기 권한(canWrite)과 토스트 알림을 공유해야 한다.
-// [동작] 마운트 시 /api/v1/auth/refresh를 1회 호출해 유효 세션을 복원하며, login·logout·notify 함수를
-//   React Context로 제공하고 토스트 알림은 4.5초 뒤 자동 해제한다.
+// [동작] 마운트 시 단일 실행(single-flight)으로 /api/v1/auth/refresh를 호출해 세션을 복원하고, 만료 90초 전 자동 선제 갱신과
+//   BroadcastChannel 기반 다중 탭 세션·로그아웃 동기화, 언마운트 시 토스트 타이머 정리를 수행한다.
 // [확인] Next.js 프로덕션 빌드 및 실운영 브라우저·HTTP 세션 흐름 검증으로 확인한다.
-// [한계] 다중 브라우저 탭 간 로그아웃 상태 동기화(BroadcastChannel)는 구현하지 않았다.
+// [한계] BroadcastChannel·Web Locks API를 지원하지 않는 구형 브라우저에서는 단일 탭 내 단일 실행(in-flight Promise)으로만 동작한다.
 
 "use client";
 
-import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { apiClient, AuthSession } from "@/api/client";
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { apiClient, AuthSession, registerSessionSyncHandler } from "@/api/client";
 
 export interface ToastItem {
   id: number;
@@ -42,6 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [hydrating, setHydrating] = useState(true);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const toastTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
 
   const dismissToast = useCallback((id: number) => {
     setToasts((prev) => prev.filter((item) => item.id !== id));
@@ -51,12 +52,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     (kind: ToastItem["kind"], message: string) => {
       const id = Date.now() + Math.floor(Math.random() * 1000);
       setToasts((prev) => [...prev.slice(-3), { id, kind, message }]);
-      setTimeout(() => dismissToast(id), 4500);
+      const timer = setTimeout(() => {
+        toastTimersRef.current.delete(timer);
+        dismissToast(id);
+      }, 4500);
+      toastTimersRef.current.add(timer);
     },
     [dismissToast]
   );
 
   useEffect(() => {
+    registerSessionSyncHandler(setSession);
+    let channel: BroadcastChannel | null = null;
+    if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+      try {
+        channel = new BroadcastChannel("settlebook-auth");
+        channel.onmessage = (ev: MessageEvent) => {
+          const msg = ev.data as { type?: string; session?: AuthSession };
+          if (msg?.type === "SESSION_UPDATED" && msg.session) {
+            setSession(msg.session);
+          } else if (msg?.type === "LOGGED_OUT") {
+            setSession(null);
+          }
+        };
+      } catch {
+        channel = null;
+      }
+    }
+
     let active = true;
     apiClient
       .refresh()
@@ -69,10 +92,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => {
         if (active) setHydrating(false);
       });
+
+    const timers = toastTimersRef.current;
     return () => {
       active = false;
+      registerSessionSyncHandler(null);
+      channel?.close();
+      timers.forEach((t) => clearTimeout(t));
+      timers.clear();
     };
   }, []);
+
+  // Proactively refresh the 15-minute access token 90 seconds before expiry so idle console tabs never fail with 401
+  useEffect(() => {
+    if (!session?.expiresAt) {
+      return;
+    }
+    const expiresAtMs = Date.parse(session.expiresAt);
+    if (Number.isNaN(expiresAtMs)) {
+      return;
+    }
+    const delayMs = Math.max(5_000, expiresAtMs - Date.now() - 90_000);
+    const timer = setTimeout(() => {
+      apiClient.refresh().catch(() => {
+        setSession(null);
+      });
+    }, delayMs);
+    return () => clearTimeout(timer);
+  }, [session?.expiresAt]);
 
   const login = useCallback(
     async (email: string, password: string) => {

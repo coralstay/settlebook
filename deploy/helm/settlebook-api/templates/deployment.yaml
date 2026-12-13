@@ -33,7 +33,7 @@ spec:
     spec:
       serviceAccountName: {{ .Values.serviceAccount.name }}
       enableServiceLinks: false
-      terminationGracePeriodSeconds: 35
+      terminationGracePeriodSeconds: 45
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -67,6 +67,10 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 10"]
           startupProbe:
             httpGet:
               path: /actuator/health/liveness

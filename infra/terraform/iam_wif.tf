@@ -24,6 +24,19 @@ data "google_project" "current" {
   project_id = var.project_id
 }
 
+# Required IAM for Google-managed Pub/Sub Service Agent so dead_letter_policy can actually forward poisoned messages
+resource "google_pubsub_topic_iam_member" "pubsub_dlt_publisher" {
+  topic  = google_pubsub_topic.vouchers_dead_letter.name
+  role   = "roles/pubsub.publisher"
+  member = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
+}
+
+resource "google_pubsub_subscription_iam_member" "pubsub_dlt_subscriber" {
+  subscription = google_pubsub_subscription.vouchers_created_sub.name
+  role         = "roles/pubsub.subscriber"
+  member       = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
+}
+
 resource "google_service_account_iam_member" "api_workload_identity_binding" {
   service_account_id = google_service_account.api_runtime.name
   role               = "roles/iam.workloadIdentityUser"

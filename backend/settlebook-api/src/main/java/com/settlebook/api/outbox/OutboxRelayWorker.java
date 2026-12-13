@@ -55,7 +55,11 @@ public class OutboxRelayWorker {
 	@Scheduled(fixedDelayString = "${settlebook.outbox.poll-delay-ms:2000}")
 	public void relayAllActiveTenants() {
 		for (UUID tenantId : outboxRepository.findActiveTenantIds()) {
-			relayPendingForTenant(tenantId);
+			try {
+				relayPendingForTenant(tenantId);
+			} catch (Exception ex) {
+				log.error("Isolated outbox relay failure for tenantId={}: {}", tenantId, ex.getMessage(), ex);
+			}
 		}
 	}
 

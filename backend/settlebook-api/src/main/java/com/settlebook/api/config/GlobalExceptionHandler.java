@@ -24,9 +24,13 @@ import java.util.NoSuchElementException;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -114,6 +118,20 @@ public class GlobalExceptionHandler {
 		problem.setType(URI.create(PROBLEM_TYPE_BASE + "data-integrity-conflict"));
 		problem.setTitle("Data Integrity Conflict");
 		return problem;
+	}
+
+	@ExceptionHandler({QueryTimeoutException.class, CannotAcquireLockException.class})
+	ResponseEntity<ProblemDetail> handleDatabaseSaturation(Exception ex) {
+		log.warn("Database timeout or lock contention: {}", ex.getMessage());
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+			HttpStatus.SERVICE_UNAVAILABLE,
+			"Database temporarily busy; please retry shortly"
+		);
+		problem.setType(URI.create(PROBLEM_TYPE_BASE + "service-temporarily-unavailable"));
+		problem.setTitle("Service Temporarily Unavailable");
+		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+			.header(HttpHeaders.RETRY_AFTER, "2")
+			.body(problem);
 	}
 
 	@ExceptionHandler(Exception.class)

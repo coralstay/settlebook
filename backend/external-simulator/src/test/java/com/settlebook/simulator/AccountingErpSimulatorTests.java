@@ -254,4 +254,29 @@ class AccountingErpSimulatorTests {
 			.andExpect(jsonPath("$.count").value(1))
 			.andExpect(jsonPath("$.netPostedAmountKrw").value(30000));
 	}
+
+	@Test
+	void voucherLineAmountOverflowReturns400InsteadOfSilentWrapAround() throws Exception {
+		UUID tenantId = UUID.randomUUID();
+		String overflowVoucher = """
+			{
+			  "tenantId": "%s",
+			  "idempotencyKey": "overflow-probe-1",
+			  "businessDate": "2026-12-14",
+			  "entryType": "ORIGINAL",
+			  "description": "64-bit overflow probe",
+			  "lines": [
+			    {"entrySide": "DEBIT", "accountCode": "1080", "accountName": "Receivable", "amountKrw": 9223372036854775807},
+			    {"entrySide": "DEBIT", "accountCode": "1080", "accountName": "Receivable", "amountKrw": 100},
+			    {"entrySide": "CREDIT", "accountCode": "4010", "accountName": "Sales", "amountKrw": 100}
+			  ]
+			}
+			""".formatted(tenantId);
+
+		mockMvc.perform(post("/erp/v1/vouchers")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(overflowVoucher))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("AMOUNT_OVERFLOW"));
+	}
 }

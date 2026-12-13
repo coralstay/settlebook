@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 운영 환경에서 전표 생성 이벤트 발행과 외부 회계 시스템 전송 소비자를 비동기 메시지 브로커로 분리해야 한다.
 // [동작] VoucherCreatedEvent를 JSON 문자열과 tenantId·voucherId·outboxEventId 속성 헤더로 구성해
@@ -54,6 +54,9 @@ public class PubSubVoucherEventPublisher implements VoucherEventPublisher {
 				.get(10, TimeUnit.SECONDS);
 			log.debug("Published voucher event voucherId={} to topic={} messageId={}",
 				event.voucherId(), event.topicName(), messageId);
+		} catch (InterruptedException ie) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException("Interrupted while publishing voucher event to Google Cloud Pub/Sub: " + event.voucherId(), ie);
 		} catch (Exception e) {
 			throw new IllegalStateException("Failed to publish voucher event to Google Cloud Pub/Sub: " + event.voucherId(), e);
 		}

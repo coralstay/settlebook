@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 신규 규칙 버전 채번, 버전 목록 조회, 주문 시각 기준 유효 규칙 해석, 그리고 취소 역분개 시 원
 //   분개에 사용된 정확히 같은 규칙 버전 재조회를 모두 지원해야 한다.
@@ -33,7 +33,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface TenantSettlementRuleRepository extends JpaRepository<TenantSettlementRuleEntity, UUID> {
 
-	List<TenantSettlementRuleEntity> findAllByTenantIdOrderByVersionDesc(UUID tenantId);
+	List<TenantSettlementRuleEntity> findTop100ByTenantIdOrderByVersionDesc(UUID tenantId);
 
 	Optional<TenantSettlementRuleEntity> findTopByTenantIdOrderByVersionDesc(UUID tenantId);
 

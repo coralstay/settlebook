@@ -9,10 +9,10 @@
 // ---
 // [왜] Next.js 운영 콘솔의 6개 업무 화면이 백엔드 16개 엔드포인트와 외부 시뮬레이터를 일관된
 //   TypeScript 타입 계약, HttpOnly 쿠키 리프레시, RFC 9457 오류 파싱 규칙으로 호출하기 위해 단일 클라이언트로 분리한다.
-// [동작] requestJson()이 credentials: "include"와 Bearer 토큰을 부착해 fetch를 수행하고,
-//   오류 응답의 detail/message/title 필드를 추출해 예외로 변환한다.
+// [동작] requestJson()이 기본 15초 타임아웃(AbortSignal.timeout), credentials: "include", Bearer 토큰을 부착해 fetch를 수행하고,
+//   401 응답 시 단일 실행(single-flight) 및 브라우저 웹 락(navigator.locks)으로 1회용 리프레시 쿠키 경합 없이 토큰을 갱신해 1회 재시도한다.
 // [확인] npm run build(Next.js 프로덕션 빌드) 및 실제 GKE 배포 공인 주소 종단 간 호출로 검증한다.
-// [한계] 클라이언트 측 요청 취소(AbortController)와 오프라인 큐잉은 제공하지 않으며,
+// [한계] 오프라인 요청 큐잉이나 네트워크 단절 시 지수 백오프 자동 재전송은 제공하지 않으며,
 //   동일 출처(/api, /sim) 프록시 또는 NEXT_PUBLIC_* 환경 변수 설정을 전제로 동작한다.
 
 export interface AuthSession {
@@ -203,12 +203,49 @@ export interface DispatchResult {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 const SIM_BASE = process.env.NEXT_PUBLIC_SIM_BASE_URL ?? "";
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+const AUTH_BROADCAST_CHANNEL = "settlebook-auth";
 
-async function requestJson<T>(
+let inFlightRefresh: Promise<AuthSession> | null = null;
+let lastKnownSession: AuthSession | null = null;
+let sessionUpdatedHandler: ((session: AuthSession | null) => void) | null = null;
+
+export function registerSessionSyncHandler(handler: ((session: AuthSession | null) => void) | null): void {
+  sessionUpdatedHandler = handler;
+}
+
+export function broadcastAuthEvent(event: { type: "SESSION_UPDATED"; session: AuthSession } | { type: "LOGGED_OUT" }): void {
+  if (event.type === "SESSION_UPDATED") {
+    lastKnownSession = event.session;
+  } else {
+    lastKnownSession = null;
+  }
+  if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+    try {
+      const ch = new BroadcastChannel(AUTH_BROADCAST_CHANNEL);
+      ch.postMessage(event);
+      ch.close();
+    } catch {
+      // Ignore cross-tab channel errors in restricted browsing contexts
+    }
+  }
+}
+
+function withDefaultTimeout(signal?: AbortSignal | null): AbortSignal | undefined {
+  if (signal) {
+    return signal;
+  }
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    return AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS);
+  }
+  return undefined;
+}
+
+async function rawFetchJson<T>(
   url: string,
   options: RequestInit = {},
   accessToken?: string
-): Promise<T> {
+): Promise<{ status: number; data?: T; errorMessage?: string }> {
   const headers = new Headers(options.headers);
   if (options.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -220,6 +257,7 @@ async function requestJson<T>(
     ...options,
     headers,
     credentials: "include",
+    signal: withDefaultTimeout(options.signal),
   });
   if (!resp.ok) {
     const text = await resp.text();
@@ -230,30 +268,97 @@ async function requestJson<T>(
     } catch {
       // keep raw body text
     }
-    throw new Error(detail);
+    return { status: resp.status, errorMessage: detail };
   }
   if (resp.status === 204) {
-    return undefined as T;
+    return { status: 204, data: undefined as T };
   }
-  return (await resp.json()) as T;
+  return { status: resp.status, data: (await resp.json()) as T };
+}
+
+async function executeRefreshLocked(): Promise<AuthSession> {
+  const runRefresh = async (): Promise<AuthSession> => {
+    const res = await rawFetchJson<AuthSession>(`${API_BASE}/api/v1/auth/refresh`, { method: "POST" });
+    if (res.errorMessage !== undefined || !res.data) {
+      lastKnownSession = null;
+      sessionUpdatedHandler?.(null);
+      throw new Error(res.errorMessage ?? "Session refresh failed");
+    }
+    lastKnownSession = res.data;
+    sessionUpdatedHandler?.(res.data);
+    broadcastAuthEvent({ type: "SESSION_UPDATED", session: res.data });
+    return res.data;
+  };
+
+  // Serialize cross-tab refresh calls so 2 tabs reloading simultaneously never submit the same 1-time refresh cookie
+  if (typeof navigator !== "undefined" && navigator.locks && typeof navigator.locks.request === "function") {
+    return navigator.locks.request("settlebook-refresh-lock", async () => {
+      if (lastKnownSession) {
+        const remainingMs = Date.parse(lastKnownSession.expiresAt) - Date.now();
+        if (remainingMs > 120_000) {
+          return lastKnownSession;
+        }
+      }
+      return runRefresh();
+    });
+  }
+  return runRefresh();
+}
+
+function refreshSingleFlight(): Promise<AuthSession> {
+  if (!inFlightRefresh) {
+    inFlightRefresh = executeRefreshLocked().finally(() => {
+      inFlightRefresh = null;
+    });
+  }
+  return inFlightRefresh;
+}
+
+async function requestJson<T>(
+  url: string,
+  options: RequestInit = {},
+  accessToken?: string
+): Promise<T> {
+  const first = await rawFetchJson<T>(url, options, accessToken);
+  if (first.errorMessage === undefined) {
+    return first.data as T;
+  }
+  // Auto-refresh once on expired access token (401) for authenticated non-auth API calls
+  if (first.status === 401 && accessToken && !url.includes("/api/v1/auth/")) {
+    try {
+      const refreshed = await refreshSingleFlight();
+      const retried = await rawFetchJson<T>(url, options, refreshed.accessToken);
+      if (retried.errorMessage === undefined) {
+        return retried.data as T;
+      }
+      throw new Error(retried.errorMessage);
+    } catch {
+      throw new Error(first.errorMessage);
+    }
+  }
+  throw new Error(first.errorMessage);
 }
 
 export const apiClient = {
-  login(email: string, password: string): Promise<AuthSession> {
-    return requestJson<AuthSession>(`${API_BASE}/api/v1/auth/login`, {
+  async login(email: string, password: string): Promise<AuthSession> {
+    const session = await requestJson<AuthSession>(`${API_BASE}/api/v1/auth/login`, {
       method: "POST",
       body: JSON.stringify({ email, password }),
     });
+    broadcastAuthEvent({ type: "SESSION_UPDATED", session });
+    return session;
   },
   refresh(): Promise<AuthSession> {
-    return requestJson<AuthSession>(`${API_BASE}/api/v1/auth/refresh`, {
-      method: "POST",
-    });
+    return refreshSingleFlight();
   },
-  logout(): Promise<void> {
-    return requestJson<void>(`${API_BASE}/api/v1/auth/logout`, {
-      method: "POST",
-    });
+  async logout(): Promise<void> {
+    try {
+      await requestJson<void>(`${API_BASE}/api/v1/auth/logout`, {
+        method: "POST",
+      });
+    } finally {
+      broadcastAuthEvent({ type: "LOGGED_OUT" });
+    }
   },
   listStores(token: string): Promise<StoreView[]> {
     return requestJson<StoreView[]>(`${API_BASE}/api/v1/reports/stores`, {}, token);

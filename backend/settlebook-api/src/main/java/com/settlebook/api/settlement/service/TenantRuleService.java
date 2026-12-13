@@ -75,7 +75,7 @@ public class TenantRuleService {
 			// Serialize version numbering per tenant using a transaction-scoped advisory lock
 			// so concurrent rule updates produce contiguous versions without duplicate-key collisions.
 			jdbcTemplate.queryForObject(
-				"SELECT pg_advisory_xact_lock(hashtext(?))",
+				"SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
 				Object.class,
 				"tenant-rule-version:" + tenantId
 			);
@@ -98,7 +98,7 @@ public class TenantRuleService {
 
 	public List<RuleSnapshot> listVersions(UUID tenantId) {
 		return tenantTx.executeAsTenant(tenantId, () ->
-			ruleRepository.findAllByTenantIdOrderByVersionDesc(tenantId).stream()
+			ruleRepository.findTop100ByTenantIdOrderByVersionDesc(tenantId).stream()
 				.map(this::toSnapshot)
 				.toList()
 		);

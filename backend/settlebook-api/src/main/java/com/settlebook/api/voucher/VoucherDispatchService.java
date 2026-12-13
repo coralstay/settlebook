@@ -26,6 +26,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -38,11 +40,13 @@ import org.springframework.stereotype.Service;
 public class VoucherDispatchService {
 
 	private static final Logger log = LoggerFactory.getLogger(VoucherDispatchService.class);
+	static final int MAX_REPLAY_BATCH = 50;
 
 	private final VoucherRepository voucherRepository;
 	private final TenantTransactionExecutor tenantTx;
 	private final AccountingErpClient erpClient;
 	private final CircuitBreaker erpCircuitBreaker;
+	private final Semaphore erpBulkhead;
 	private final ErpClientProperties properties;
 	private final Clock clock;
 
@@ -51,12 +55,14 @@ public class VoucherDispatchService {
 		TenantTransactionExecutor tenantTx,
 		AccountingErpClient erpClient,
 		CircuitBreaker accountingErpCircuitBreaker,
+		Semaphore accountingErpBulkhead,
 		ErpClientProperties properties
 	) {
 		this.voucherRepository = voucherRepository;
 		this.tenantTx = tenantTx;
 		this.erpClient = erpClient;
 		this.erpCircuitBreaker = accountingErpCircuitBreaker;
+		this.erpBulkhead = accountingErpBulkhead;
 		this.properties = properties;
 		this.clock = Clock.systemUTC();
 	}
@@ -72,13 +78,24 @@ public class VoucherDispatchService {
 			return DispatchOutcome.from(voucher);
 		}
 
-		// Step 2: Invoke external Accounting ERP OUTSIDE database transaction via Resilience4j CircuitBreaker
+		// Step 2: Invoke external Accounting ERP OUTSIDE database transaction via bulkhead + Resilience4j CircuitBreaker
+		boolean permitAcquired = false;
 		try {
+			permitAcquired = erpBulkhead.tryAcquire(properties.bulkheadMaxWait().toMillis(), TimeUnit.MILLISECONDS);
+			if (!permitAcquired) {
+				throw new IllegalStateException("ERP_BULKHEAD_SATURATED: max concurrent ERP calls reached");
+			}
 			AccountingErpClient.ErpVoucherResponse response = erpCircuitBreaker.executeSupplier( // ---- 2
 				() -> erpClient.postVoucher(bundle.erpRequest())
 			);
 			OffsetDateTime sentAt = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 			voucher.markSent(response.externalVoucherNo(), sentAt);
+			tenantTx.runAsTenant(tenantId, () -> voucherRepository.saveState(voucher));
+			return DispatchOutcome.from(voucher);
+		} catch (InterruptedException ie) {
+			Thread.currentThread().interrupt();
+			OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+			voucher.recordDispatchFailure("DISPATCH_INTERRUPTED", properties.maxVoucherAttempts(), now);
 			tenantTx.runAsTenant(tenantId, () -> voucherRepository.saveState(voucher));
 			return DispatchOutcome.from(voucher);
 		} catch (Exception ex) {
@@ -93,11 +110,18 @@ public class VoucherDispatchService {
 
 			tenantTx.runAsTenant(tenantId, () -> voucherRepository.saveState(voucher));
 			return DispatchOutcome.from(voucher);
+		} finally {
+			if (permitAcquired) {
+				erpBulkhead.release();
+			}
 		}
 	}
 
 	public List<DispatchOutcome> replayFailedAndDeadLetter(UUID tenantId) {
-		List<UUID> voucherIds = tenantTx.executeAsTenant(tenantId, voucherRepository::findReplayableVoucherIds);
+		List<UUID> voucherIds = tenantTx.executeAsTenant(
+			tenantId,
+			() -> voucherRepository.findReplayableVoucherIds(MAX_REPLAY_BATCH)
+		);
 		List<DispatchOutcome> outcomes = new ArrayList<>();
 		for (UUID voucherId : voucherIds) {
 			outcomes.add(dispatch(tenantId, voucherId));
