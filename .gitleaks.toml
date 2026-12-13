@@ -13,14 +13,11 @@ title = "Settlebook gitleaks configuration"
 [extend]
 useDefault = true
 
-[[allowlists]]
-description = "Reference IETF RFC / official documentation snapshots containing specification example tokens"
+[allowlist]
+description = "Reference IETF RFC / official documentation snapshots, Terraform resource reference expressions, and deterministic test fixture identifiers"
 paths = [
   '''^references/docs/'''
 ]
-
-[[allowlists]]
-description = "Terraform resource reference expressions (not literal secrets) and deterministic unit test fixture identifiers"
 regexes = [
   '''tls_private_key\.jwt_signing\.private_key_pem_pkcs8''',
   '''voucher-idem-1'''

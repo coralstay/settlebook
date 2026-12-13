@@ -37,7 +37,7 @@ jobs:
         with:
           gradle-home-cache-cleanup: true
 
-      - name: Run full 9-layer backend verification suite (JUnit, jqwik, ArchUnit, Testcontainers, JaCoCo, PIT)
+      - name: Run full 9-layer backend verification suite (JUnit, QuickTheories, ArchUnit, Testcontainers, JaCoCo, PIT)
         working-directory: backend
         run: ./gradlew check pitest --console=plain
 
