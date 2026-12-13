@@ -67,6 +67,8 @@ dependencyManagement {
 	imports {
 		mavenBom("com.google.cloud:spring-cloud-gcp-dependencies:${property("springCloudGcpVersion")}")
 		mavenBom("org.springframework.cloud:spring-cloud-dependencies:${property("springCloudVersion")}")
+		// Align OpenTelemetry API/SDK versions with Spring Boot 4.2.0 (prevents GCP libraries-bom downgrading opentelemetry-api to 1.62.0)
+		mavenBom("io.opentelemetry:opentelemetry-bom:1.68.0")
 	}
 }
 
