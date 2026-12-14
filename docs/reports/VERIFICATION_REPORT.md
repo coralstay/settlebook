@@ -12,8 +12,8 @@ updated_date: '2026-12-14'
 
 > 이 문서는 수작업 전사 없이 [`scripts/generate_verification_reports.py`](../../scripts/generate_verification_reports.py)가 각 검증 도구의 **네이티브 원시 출력(`docs/reports/raw/`)만 파싱해 자동 생성**했습니다.
 
-- **기준 커밋 (`HEAD`)**: `8548e39c88aca434fb4f96d18bd81d7b6b84d8fe`
-- **생성 시각 (`UTC`)**: `2026-12-14T01:58:33Z`
+- **기준 커밋 (`HEAD`)**: `2826666d55a708c2c5331dfce6b59ec0f4a6aa88`
+- **생성 시각 (`UTC`)**: `2026-12-14T15:06:46Z`
 - **전체 판정**: **`PASS`** (`11/11` 도구 통과)
 - **무결성 검증 명령**: `python3 scripts/generate_verification_reports.py --check`
 
@@ -21,17 +21,17 @@ updated_date: '2026-12-14'
 
 | 검증 항목 | 판정 | 기계 추출 실측 수치 | 원시 리포트 파일 | `SHA-256` (앞 16자리) |
 | :--- | :---: | :--- | :--- | :--- |
-| **백엔드 9계층 JUnit·ArchUnit·Testcontainers 테스트** | `PASS` | 87/87 통과 (19 스위트, ArchUnit 16/16, 85.34s) | [`raw/junit-summary.json`](./raw/junit-summary.json) | `6721e98b0226c944...` |
-| **L9 줄·분기 커버리지 (JaCoCo XML)** | `PASS` | 줄 85.64% (2404/2807) · 분기 67.88% (486/716) | [`raw/jacocoTestReport.xml`](./raw/jacocoTestReport.xml) | `eb399d224492f15c...` |
-| **L8 변이 테스트 (PIT mutations.xml)** | `PASS` | 변이 91.14% (288/316 사멸, 미커버 0) | [`raw/pitest-mutations.xml`](./raw/pitest-mutations.xml) | `8a53c304d966135c...` |
-| **프론트엔드 단위·컴포넌트 테스트 (Vitest)** | `PASS` | 9/9 통과 (6 스위트, 실패 0) | [`raw/frontend-vitest.json`](./raw/frontend-vitest.json) | `3c4fc22ee7b72a52...` |
 | **비밀 키 유출 감사 (gitleaks)** | `PASS` | 비밀 유출 0건 | [`raw/gitleaks.json`](./raw/gitleaks.json) | `37517e5f3dc66819...` |
-| **인프라·Helm·Dockerfile 보안 감사 (Trivy config)** | `PASS` | 통과 309건 · CRITICAL 0 / HIGH 0 / MEDIUM 0 / LOW 0 | [`raw/trivy-config.json`](./raw/trivy-config.json) | `0960d96365bf4ed7...` |
+| **인프라·Helm·Dockerfile 보안 감사 (Trivy config)** | `PASS` | 통과 309건 · CRITICAL 0 / HIGH 0 / MEDIUM 0 / LOW 0 | [`raw/trivy-config.json`](./raw/trivy-config.json) | `59c42c8050de17dd...` |
 | **GCP Terraform 구성 검증 (terraform validate)** | `PASS` | valid=True (오류 0건, 경고 0건) | [`raw/terraform-validate.json`](./raw/terraform-validate.json) | `4cd9eddc4d07c5af...` |
 | **Helm 프로덕션 차트 린트 (helm lint)** | `PASS` | 3/3 차트 통과 (실패 0) | [`raw/helm-lint.json`](./raw/helm-lint.json) | `76ef0a55e431fff5...` |
 | **오프라인 $10 실부담 비용 가드레일 (check_cost_guardrails.py)** | `PASS` | exit 0 ($10 실부담 가드레일 통과) | [`raw/cost-guardrails.json`](./raw/cost-guardrails.json) | `06fea0cad99e4896...` |
 | **GitHub Actions 워크플로 검사 (actionlint)** | `PASS` | 워크플로 오류 0건 | [`raw/actionlint.json`](./raw/actionlint.json) | `37517e5f3dc66819...` |
 | **소스·문서 4절 헤더 정합성 (source-header)** | `PASS` | exit 0 (엄격 모드 위반 0건) | [`raw/source-header.json`](./raw/source-header.json) | `0765c95806b10add...` |
+| **백엔드 9계층 JUnit·ArchUnit·Testcontainers 테스트** | `PASS` | 87/87 통과 (19 스위트, ArchUnit 16/16, 85.34s) | [`raw/junit-summary.json`](./raw/junit-summary.json) | `6721e98b0226c944...` |
+| **L9 줄·분기 커버리지 (JaCoCo XML)** | `PASS` | 줄 85.64% (2404/2807) · 분기 67.88% (486/716) | [`raw/jacocoTestReport.xml`](./raw/jacocoTestReport.xml) | `eb399d224492f15c...` |
+| **L8 변이 테스트 (PIT mutations.xml)** | `PASS` | 변이 91.14% (288/316 사멸, 미커버 0) | [`raw/pitest-mutations.xml`](./raw/pitest-mutations.xml) | `8a53c304d966135c...` |
+| **프론트엔드 단위·컴포넌트 테스트 (Vitest)** | `PASS` | 9/9 통과 (6 스위트, 실패 0) | [`raw/frontend-vitest.json`](./raw/frontend-vitest.json) | `3c4fc22ee7b72a52...` |
 
 ## 2. 백엔드 JUnit XML 테스트 스위트별 실측 (`19`개 스위트)
 

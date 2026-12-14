@@ -366,6 +366,13 @@ class LivePricingUnitTest(unittest.TestCase):
             self.assertIn("실시간 공식 SKU 단가표", rendered)
             self.assertIn("50,000건 *", rendered)
 
+    def test_infracost_cache_ownership_rejects_foreign_repository(self) -> None:
+        own_cache = {"project_details": [{"name": "settlebook-gcp-prod", "path": "infra/terraform", "monthly_cost": "98.67"}]}
+        foreign_cache = {"project_details": [{"name": "gcp-document-backend", "path": "deploy/gcp", "monthly_cost": "0.78"}]}
+        self.assertTrue(lp.is_matching_infracost_summary(own_cache))
+        self.assertFalse(lp.is_matching_infracost_summary(foreign_cache))
+        self.assertFalse(lp.is_matching_infracost_summary({}))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -190,25 +190,29 @@ class CiCdPipelineContractTest(unittest.TestCase):
         "security.yml",
         "cd-image-release.yml",
         "cost.yml",
+        "sonar.yml",
         "weekly-report.yml",
         "weekly-ops-report.yml",
         "weekly-copilot-review.yml",
     }
 
-    PINNED_ACTIONS = {
-        "actions/checkout": "actions/checkout@v7.0.1",
-        "actions/setup-node": "actions/setup-node@v7.2.0",
-        "actions/upload-artifact": "actions/upload-artifact@v7.0.2",
-        "actions/download-artifact": "actions/download-artifact@v8.0.2",
-        "hashicorp/setup-terraform": "hashicorp/setup-terraform@v4.0.1",
-        "gitleaks/gitleaks-action": "gitleaks/gitleaks-action@v2.3.9",
-        "aquasecurity/trivy-action": "aquasecurity/trivy-action@v0.36.0",
+    PATCH_PINNED_ACTIONS = {
+        "actions/checkout",
+        "actions/setup-node",
+        "actions/upload-artifact",
+        "actions/download-artifact",
+        "hashicorp/setup-terraform",
+        "gitleaks/gitleaks-action",
+        "aquasecurity/trivy-action",
     }
+    _PATCH_SEMVER_OR_SHA_RE = re.compile(r"^(?:v\d+\.\d+\.\d+|[0-9a-f]{40})$")
+    _EXPLICIT_VERSION_OR_SHA_RE = re.compile(r"^(?:v\d+(?:\.\d+\.\d+)?|[0-9a-f]{40})$")
 
     def test_workflows_enforce_ubuntu_2404_timeouts_concurrency_permissions_and_pinned_actions(self) -> None:
         actual = {p.name for p in WORKFLOWS_DIR.glob("*.yml")}
         self.assertTrue(self.EXPECTED_WORKFLOWS.issubset(actual), f"Missing workflows: {self.EXPECTED_WORKFLOWS - actual}")
 
+        seen_refs: dict[str, set[str]] = {}
         for name in sorted(self.EXPECTED_WORKFLOWS):
             text = (WORKFLOWS_DIR / name).read_text(encoding="utf-8")
             self.assertNotIn("ubuntu-latest", text, f"{name} must pin ubuntu-24.04 instead of ubuntu-latest")
@@ -218,9 +222,17 @@ class CiCdPipelineContractTest(unittest.TestCase):
             self.assertIn("timeout-minutes:", text, f"{name} missing timeout-minutes")
 
             for used in re.findall(r"uses:\s*([^\s#]+)", text):
-                for prefix, expected in self.PINNED_ACTIONS.items():
-                    if used.startswith(f"{prefix}@"):
-                        self.assertEqual(used, expected, f"{name}: {used} should be pinned to {expected}")
+                if used.startswith("./"):
+                    continue
+                self.assertIn("@", used, f"{name}: action missing version ref ({used})")
+                action_name, ref = used.rsplit("@", 1)
+                self.assertRegex(ref, self._EXPLICIT_VERSION_OR_SHA_RE, f"{name}: non-deterministic ref ({used})")
+                if action_name in self.PATCH_PINNED_ACTIONS:
+                    self.assertRegex(ref, self._PATCH_SEMVER_OR_SHA_RE, f"{name}: core action must pin @vX.Y.Z or 40-char SHA ({used})")
+                seen_refs.setdefault(action_name, set()).add(ref)
+
+        for action_name, refs in sorted(seen_refs.items()):
+            self.assertEqual(len(refs), 1, f"Inconsistent action versions across workflows ({action_name}): {sorted(refs)}")
 
     def test_security_release_cost_weekly_and_dependabot_contracts(self) -> None:
         ci_text = (WORKFLOWS_DIR / "ci.yml").read_text(encoding="utf-8")
@@ -241,20 +253,37 @@ class CiCdPipelineContractTest(unittest.TestCase):
             'exit-code: "1"',
             "format: cyclonedx",
             "actions/attest-build-provenance@v4",
+            "gh pr create",
+            "WEEKLY_PR_BOT_TOKEN",
         ):
             self.assertIn(token, rel_text, f"cd-image-release.yml missing {token}")
 
         cost_text = (WORKFLOWS_DIR / "cost.yml").read_text(encoding="utf-8")
-        for token in ("infra/terraform/check_cost_guardrails.py", "INFRACOST_CLI_AUTHENTICATION_TOKEN", "INFRACOST_API_KEY", "sha256sum -c -"):
+        for token in (
+            "infra/terraform/check_cost_guardrails.py",
+            "INFRACOST_CLI_AUTHENTICATION_TOKEN",
+            "INFRACOST_API_KEY",
+            "sha256sum -c -",
+            "$GITHUB_STEP_SUMMARY",
+            "<!-- settlebook-infracost-gate -->",
+        ):
             self.assertIn(token, cost_text, f"cost.yml missing {token}")
+
+        sonar_text = (WORKFLOWS_DIR / "sonar.yml").read_text(encoding="utf-8")
+        for token in ("sonarqube:community", "jacocoTestReport", "sonar-scanner-cli:11", "sonar.qualitygate.wait=true"):
+            self.assertIn(token, sonar_text, f"sonar.yml missing {token}")
+        self.assertTrue((REPO_ROOT / "sonar-project.properties").is_file(), "sonar-project.properties missing")
+
+        tf_versions = (REPO_ROOT / "infra" / "terraform" / "versions.tf").read_text(encoding="utf-8")
+        self.assertIn('backend "gcs" {}', tf_versions, "infra/terraform/versions.tf must declare remote GCS backend")
 
         weekly_text = (WORKFLOWS_DIR / "weekly-report.yml").read_text(encoding="utf-8")
         self.assertIn("\npermissions:\n  contents: read\n", weekly_text, "weekly-report.yml top-level permissions must be contents: read")
-        for token in ('cron: "0 0 * * 1"', "dry_run", "fetch-depth: 0", "sha256sum -c -", "--preserve-missing", "--check", "weekly-verification-reports"):
+        for token in ('cron: "0 0 * * 1"', "dry_run", "fetch-depth: 0", "sha256sum -c -", "--preserve-missing", "--check", "weekly-verification-reports", "WEEKLY_PR_BOT_TOKEN", "gh pr edit"):
             self.assertIn(token, weekly_text, f"weekly-report.yml missing {token}")
 
         ops_text = (WORKFLOWS_DIR / "weekly-ops-report.yml").read_text(encoding="utf-8")
-        for token in ('cron: "15 0 * * 1"', "dry_run", "fetch-depth: 0", "scripts/generate_ops_report.py", "--preserve-missing", "--check", "weekly-ops-reports"):
+        for token in ('cron: "15 0 * * 1"', "dry_run", "fetch-depth: 0", "scripts/generate_ops_report.py", "--preserve-missing", "--check", "weekly-ops-reports", "WEEKLY_PR_BOT_TOKEN"):
             self.assertIn(token, ops_text, f"weekly-ops-report.yml missing {token}")
 
         review_text = (WORKFLOWS_DIR / "weekly-copilot-review.yml").read_text(encoding="utf-8")
@@ -263,7 +292,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "dry_run",
             "COPILOT_GITHUB_TOKEN",
             "@github/copilot@1.0.125",
-            "actions/download-artifact@v8.0.2",
+            "actions/download-artifact@",
             "\n  review:\n",
             "\n  open-pr:\n",
             "needs: review",
@@ -271,6 +300,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "--check",
             ":(exclude)docs/reviews/**",
             "weekly-copilot-reviews",
+            "WEEKLY_PR_BOT_TOKEN",
         ):
             self.assertIn(token, review_text, f"weekly-copilot-review.yml missing {token}")
         open_pr_section = review_text.split("\n  open-pr:\n", 1)[1]

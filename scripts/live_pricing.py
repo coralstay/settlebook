@@ -630,20 +630,76 @@ def fetch_live_catalog(region: str, currency: str = "USD") -> LiveCatalogSnapsho
     )
 
 
+EXPECTED_INFRACOST_PATHS = ("infra/terraform",)
+EXPECTED_INFRACOST_PROJECT_NAMES = ("settlebook-gcp-prod",)
+
+
+def is_matching_infracost_summary(
+    summary_payload: dict[str, Any],
+    *,
+    expected_paths: tuple[str, ...] = EXPECTED_INFRACOST_PATHS,
+    expected_names: tuple[str, ...] = EXPECTED_INFRACOST_PROJECT_NAMES,
+) -> bool:
+    """Infracost v2 inspect --json 메타데이터가 Settlebook Terraform 프로젝트인지 검증한다."""
+    details = summary_payload.get("project_details")
+    if not isinstance(details, list) or not details:
+        return False
+    for item in details:
+        if not isinstance(item, dict):
+            continue
+        path_val = str(item.get("path") or "").strip().strip("./")
+        name_val = str(item.get("name") or "").strip()
+        if path_val in expected_paths or name_val in expected_names:
+            return True
+    return False
+
+
 def load_infracost_resources(infracost_json_path: str | None = None) -> tuple[list[InfracostResourceRow], str]:
-    """Loads per-resource costs from an explicit JSON file or local `infracost inspect` cache."""
+    """Loads per-resource costs from an explicit JSON file or verified local `infracost inspect` cache."""
     if infracost_json_path:
         raw = pathlib.Path(infracost_json_path).read_text(encoding="utf-8")
         return parse_infracost_resource_json(raw), f"파일 ({infracost_json_path})"
 
+    repo_root = pathlib.Path(__file__).resolve().parent.parent
     unified_bin = pathlib.Path.home() / "githubs" / "bin" / "infracost"
     infracost_bin = str(unified_bin) if unified_bin.exists() else shutil.which("infracost")
     if not infracost_bin:
         return [], "미설치 (건너뜀)"
 
+    # 타 저장소 전역 캐시 오염을 차단하기 위해 먼저 inspect --json의 project_details 소유를 확인한다.
+    try:
+        meta = subprocess.run(
+            [infracost_bin, "inspect", "--json", "--no-color"],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return [], "실행 불가 (건너뜀)"
+
+    if meta.returncode != 0 or not meta.stdout.strip():
+        return [], "로컬 스캔 캐시 없음 (infracost scan 선행 시 자동 병합)"
+
+    try:
+        meta_payload = json.loads(meta.stdout)
+    except (ValueError, json.JSONDecodeError):
+        return [], "캐시 메타데이터 JSON 파싱 불가 (건너뜀)"
+
+    if not isinstance(meta_payload, dict) or not is_matching_infracost_summary(meta_payload):
+        foreign = [
+            str(d.get("path") or d.get("name") or "unknown")
+            for d in (meta_payload.get("project_details") or [])
+            if isinstance(d, dict)
+        ]
+        foreign_desc = ", ".join(foreign) or "unknown"
+        return [], f"타 저장소 로컬 캐시 무시 ({foreign_desc} — settlebook에서 infracost scan 선행 필요)"
+
     try:
         proc = subprocess.run(
             [infracost_bin, "inspect", "--group-by", "resource", "--json", "--no-color"],
+            cwd=str(repo_root),
             capture_output=True,
             text=True,
             timeout=15,

@@ -44,10 +44,13 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      pull-requests: write
       id-token: write
       attestations: write
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          token: ${{ secrets.WEEKLY_PR_BOT_TOKEN || github.token }}
 
       - name: Set up Java 25
         uses: actions/setup-java@v6.3.0
@@ -179,8 +182,9 @@ jobs:
           subject-digest: ${{ env.WEB_DIGEST }}
           push-to-registry: false
 
-      - name: Update Helm image tags for Argo CD auto-sync
+      - name: Update Helm image tags and open GitOps Release Pull Request (Argo CD)
         env:
+          GH_TOKEN: ${{ secrets.WEEKLY_PR_BOT_TOKEN || github.token }}
           IMAGE_TAG: ${{ github.sha }}
           DEPLOY_ENV: ${{ inputs.deploy_env }}
         run: |
@@ -199,10 +203,32 @@ jobs:
             fi
             sed -i "s/^  tag: .*/  tag: \"${IMAGE_TAG}\"/" "${VALUES_FILE}"
           done
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add \
             "deploy/helm/settlebook-api/values-${DEPLOY_ENV}.yaml" \
             "deploy/helm/external-simulator/values-${DEPLOY_ENV}.yaml" \
             "deploy/helm/settlebook-web/values-${DEPLOY_ENV}.yaml"
-          git diff --cached --quiet || (git commit -m "chore(release): bump ${DEPLOY_ENV} image tags to ${IMAGE_TAG}" && git push)
+          if git diff --cached --quiet; then
+            echo "No Helm image tag changes detected."
+            exit 0
+          fi
+          SHORT_SHA="${IMAGE_TAG:0:7}"
+          BRANCH="chore/release-${DEPLOY_ENV}-helm-tags"
+          PR_TITLE="chore(release): bump ${DEPLOY_ENV} image tags to ${SHORT_SHA}"
+          PR_BODY="Trivy CVE 차단 · CycloneDX SBOM · SLSA v1.0 출처 증명 완료 후 Artifact Registry에 푸시된 불변 이미지(\`${IMAGE_TAG}\`)를 Argo CD \`values-${DEPLOY_ENV}.yaml\`에 반영하는 GitOps 릴리스 Pull Request입니다."
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git commit -m "chore(release): bump ${DEPLOY_ENV} image tags to ${IMAGE_TAG}"
+          git push --force origin "$BRANCH"
+          EXISTING="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -z "$EXISTING" ]; then
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "$PR_TITLE" \
+              --body "$PR_BODY"
+          else
+            gh pr edit "$EXISTING" \
+              --title "$PR_TITLE" \
+              --body "$PR_BODY"
+          fi

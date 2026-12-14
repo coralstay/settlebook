@@ -45,7 +45,13 @@ jobs:
       - uses: actions/checkout@v7.0.1
 
       - name: Run offline static Terraform cost guardrail check (always enforced)
-        run: python3 infra/terraform/check_cost_guardrails.py
+        run: |
+          python3 infra/terraform/check_cost_guardrails.py
+          {
+            echo "### 오프라인 정적 Terraform 비용 가드레일 (\`settlebook\`)"
+            echo ""
+            echo "- 결과: **\`PASS\`** (\`infra/terraform/check_cost_guardrails.py\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run live pricing and unit-cost simulator tests
         run: python3 -m unittest discover -s scripts -p "test_*.py" -v
@@ -85,6 +91,7 @@ jobs:
           infracost scan --no-color
           infracost inspect --group-by resource --no-color
           infracost inspect --json --no-color > "$RUNNER_TEMP/infracost.json"
+          infracost inspect --group-by resource --json --no-color > "$RUNNER_TEMP/infracost-resources.json"
 
       - uses: infracost/actions/setup@v3
         if: steps.auth.outputs.mode == 'v1'
@@ -96,25 +103,20 @@ jobs:
         run: |
           infracost breakdown --config-file=infracost.yml --format=json --out-file="$RUNNER_TEMP/infracost.json"
 
-      - name: Comment cost table on PR (v0.10)
-        if: steps.auth.outputs.mode == 'v1' && github.event_name == 'pull_request'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          infracost comment github --path="$RUNNER_TEMP/infracost.json" \
-            --repo="$GITHUB_REPOSITORY" --pull-request="${{ github.event.pull_request.number }}" \
-            --github-token="$GITHUB_TOKEN" --behavior=update
-
-      - name: Guard net monthly out-of-pocket cost after GCP credits (<= $10 USD)
+      - name: Guard net monthly out-of-pocket cost after GCP credits (<= $10 USD) & write Step Summary
         if: steps.auth.outputs.mode != 'none'
+        env:
+          COST_MODE: ${{ steps.auth.outputs.mode }}
         run: |
           python3 - <<'PY'
-          import json, os, sys
+          import json, os, pathlib, sys
           GKE_FREE_CLUSTER_CREDIT_USD = 74.40
           AI_ULTRA_MONTHLY_CREDIT_USD = 100.00
           NET_CASH_CAP_USD = 10.00
+          MARKER = "<!-- settlebook-infracost-gate -->"
 
-          with open(os.path.join(os.environ["RUNNER_TEMP"], "infracost.json"), encoding="utf-8") as fh:
+          runner_temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          with (runner_temp / "infracost.json").open(encoding="utf-8") as fh:
               data = json.load(fh)
           if int(data.get("projects_with_errors") or 0) > 0:
               print("ERROR: Infracost scan reported project errors.", file=sys.stderr)
@@ -130,7 +132,72 @@ jobs:
               print(f"ERROR: Unexpected non-positive gross estimate ({gross}); failing closed.", file=sys.stderr)
               sys.exit(1)
           net = max(0.0, gross - GKE_FREE_CLUSTER_CREDIT_USD - AI_ULTRA_MONTHLY_CREDIT_USD)
+          ok = net <= NET_CASH_CAP_USD
+          verdict = "PASS" if ok else "EXCEEDED"
+
+          paid_rows = []
+          res_path = runner_temp / "infracost-resources.json"
+          if res_path.is_file():
+              raw_rows = json.loads(res_path.read_text(encoding="utf-8"))
+              if isinstance(raw_rows, list):
+                  for item in raw_rows:
+                      cost = float(item.get("cost") or 0.0)
+                      if cost > 0.0:
+                          cols = item.get("columns") or {}
+                          paid_rows.append((str(cols.get("resource") or "unknown"), int(item.get("count") or 1), cost))
+                  paid_rows.sort(key=lambda r: (-r[2], r[0]))
+
+          lines = [
+              MARKER,
+              "### Terraform 비용 게이트 (`settlebook` · 월 실부담 상한 `$10.00 USD`)",
+              "",
+              "| 항목 | 실측 결과 |",
+              "| :--- | :--- |",
+              f"| **최종 판정** | **`{verdict}`** |",
+              f"| **추정 월 정가 (Gross)** | `${gross:.2f} USD/월` |",
+              f"| **크레딧 차감 실부담 (Net)** | **`${net:.2f} USD/월`** (GKE `$74.40` + AI Ultra `$100.00` 차감) |",
+              f"| **월 실부담 예산 상한** | `${NET_CASH_CAP_USD:.2f} USD/월` |",
+              f"| **조회 모드** | `{os.environ.get('COST_MODE', 'unknown')}` |",
+          ]
+          if paid_rows:
+              lines.extend(["", "| 유료 Terraform 리소스 | 수량 | 추정 월 정가 (USD) |", "| :--- | ---: | ---: |"])
+              for name, count, cost in paid_rows[:10]:
+                  lines.append(f"| `{name}` | {count} | `${cost:.2f}` |")
+          lines.append("")
+          summary_md = "\n".join(lines)
+
+          (runner_temp / "cost-summary.md").write_text(summary_md, encoding="utf-8")
+          step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if step_summary:
+              with open(step_summary, "a", encoding="utf-8") as sf:
+                  sf.write("\n" + summary_md)
+
           print(f"Estimated gross GCP cost: USD {gross:.2f}/mo")
           print(f"Estimated net out-of-pocket after credits ($74.40 GKE + $100.00 AI Ultra): USD {net:.2f}/mo (cap: ${NET_CASH_CAP_USD:.2f})")
-          sys.exit(0 if net <= NET_CASH_CAP_USD else 1)
+          sys.exit(0 if ok else 1)
           PY
+
+      - name: Comment cost table on PR (v2 idempotent)
+        if: always() && steps.auth.outputs.mode == 'v2' && github.event_name == 'pull_request' && hashFiles(format('{0}/cost-summary.md', runner.temp)) != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          MARKER="<!-- settlebook-infracost-gate -->"
+          EXISTING_ID="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+            --jq "[.[] | select(.body | contains(\"${MARKER}\"))][0].id // empty" || true)"
+          if [ -n "$EXISTING_ID" ]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${EXISTING_ID}" \
+              -F "body=@$RUNNER_TEMP/cost-summary.md" >/dev/null
+          else
+            gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/cost-summary.md"
+          fi
+
+      - name: Comment cost table on PR (v0.10)
+        if: steps.auth.outputs.mode == 'v1' && github.event_name == 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          infracost comment github --path="$RUNNER_TEMP/infracost.json" \
+            --repo="$GITHUB_REPOSITORY" --pull-request="${{ github.event.pull_request.number }}" \
+            --github-token="$GITHUB_TOKEN" --behavior=update

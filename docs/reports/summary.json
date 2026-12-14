@@ -1,11 +1,118 @@
 {
   "schema_version": 1,
-  "git_commit_sha": "8548e39c88aca434fb4f96d18bd81d7b6b84d8fe",
-  "generated_at_utc": "2026-12-14T01:58:33Z",
+  "git_commit_sha": "2826666d55a708c2c5331dfce6b59ec0f4a6aa88",
+  "generated_at_utc": "2026-12-14T15:06:46Z",
   "overall_status": "PASS",
   "passed_tools": 11,
   "total_tools": 11,
   "tools": [
+    {
+      "id": "gitleaks",
+      "title": "비밀 키 유출 감사 (gitleaks)",
+      "version": "8.30.1",
+      "command": "gitleaks detect --source . --no-git --redact --config .gitleaks.toml --report-format json",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 0.572,
+      "raw_file": "docs/reports/raw/gitleaks.json",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "metrics": {
+        "findings": 0
+      }
+    },
+    {
+      "id": "trivy_config",
+      "title": "인프라·Helm·Dockerfile 보안 감사 (Trivy config)",
+      "version": "Version: 0.74.0",
+      "command": "trivy config --format json --severity HIGH,CRITICAL --exit-code 1 .",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 1.786,
+      "raw_file": "docs/reports/raw/trivy-config.json",
+      "sha256": "59c42c8050de17ddf0eb9140624d450aff9375fe3bf27e24cbb4c8f3d07a07c9",
+      "metrics": {
+        "passed_checks": 309,
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0
+      }
+    },
+    {
+      "id": "terraform_validate",
+      "title": "GCP Terraform 구성 검증 (terraform validate)",
+      "version": "Terraform v1.16.0",
+      "command": "terraform -chdir=infra/terraform validate -json",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 0.872,
+      "raw_file": "docs/reports/raw/terraform-validate.json",
+      "sha256": "4cd9eddc4d07c5aff74dadb6b3544f98186f6705ac60e0d94d545fc42b45b9b6",
+      "metrics": {
+        "valid": true,
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "id": "helm_lint",
+      "title": "Helm 프로덕션 차트 린트 (helm lint)",
+      "version": "v4.3.3+gcd79a89",
+      "command": "helm lint deploy/helm/{settlebook-api,external-simulator,settlebook-web} -f values-prod.yaml",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 0.26,
+      "raw_file": "docs/reports/raw/helm-lint.json",
+      "sha256": "76ef0a55e431fff56fadb7b01b649ea3562bd9212da96d31f0232edb965b6698",
+      "metrics": {
+        "total": 3,
+        "passed": 3,
+        "failed": 0
+      }
+    },
+    {
+      "id": "cost_guardrails",
+      "title": "오프라인 $10 실부담 비용 가드레일 (check_cost_guardrails.py)",
+      "version": "python3 stdlib",
+      "command": "python3 infra/terraform/check_cost_guardrails.py",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 0.055,
+      "raw_file": "docs/reports/raw/cost-guardrails.json",
+      "sha256": "06fea0cad99e4896cac83d2cb7e76ba48f8e72dd7a428d197a1fbb097f23c6d4",
+      "metrics": {
+        "exit_code": 0,
+        "message": "[COST GATE PASS] Terraform static guardrails verified (db-f1-micro, ZONAL, <=20GB, no GPU/node_pool, $10 net budget)."
+      }
+    },
+    {
+      "id": "actionlint",
+      "title": "GitHub Actions 워크플로 검사 (actionlint)",
+      "version": "1.7.12",
+      "command": "actionlint -format '{{json .}}'",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 0.369,
+      "raw_file": "docs/reports/raw/actionlint.json",
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "metrics": {
+        "errors": 0
+      }
+    },
+    {
+      "id": "source_header",
+      "title": "소스·문서 4절 헤더 정합성 (source-header)",
+      "version": "source-header --strict",
+      "command": "source-header lint --strict .",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 0.381,
+      "raw_file": "docs/reports/raw/source-header.json",
+      "sha256": "0765c95806b10addb2925536a0666d0b35b8703c31ba49a46d8b52c83412f8be",
+      "metrics": {
+        "exit_code": 0
+      }
+    },
     {
       "id": "junit_backend",
       "title": "백엔드 9계층 JUnit·ArchUnit·Testcontainers 테스트",
@@ -79,113 +186,6 @@
         "passed": 9,
         "failed": 0,
         "suites": 6
-      }
-    },
-    {
-      "id": "gitleaks",
-      "title": "비밀 키 유출 감사 (gitleaks)",
-      "version": "8.30.1",
-      "command": "gitleaks detect --source . --no-git --redact --config .gitleaks.toml --report-format json",
-      "status": "PASS",
-      "exit_code": 0,
-      "elapsed_s": 0.539,
-      "raw_file": "docs/reports/raw/gitleaks.json",
-      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
-      "metrics": {
-        "findings": 0
-      }
-    },
-    {
-      "id": "trivy_config",
-      "title": "인프라·Helm·Dockerfile 보안 감사 (Trivy config)",
-      "version": "Version: 0.74.0",
-      "command": "trivy config --format json --severity HIGH,CRITICAL --exit-code 1 .",
-      "status": "PASS",
-      "exit_code": 0,
-      "elapsed_s": 1.455,
-      "raw_file": "docs/reports/raw/trivy-config.json",
-      "sha256": "0960d96365bf4ed7b5f6461c70e31a4848e4fd74c50b94c8fa7b25a43fe7569e",
-      "metrics": {
-        "passed_checks": 309,
-        "critical": 0,
-        "high": 0,
-        "medium": 0,
-        "low": 0
-      }
-    },
-    {
-      "id": "terraform_validate",
-      "title": "GCP Terraform 구성 검증 (terraform validate)",
-      "version": "Terraform v1.16.0",
-      "command": "terraform -chdir=infra/terraform validate -json",
-      "status": "PASS",
-      "exit_code": 0,
-      "elapsed_s": 3.393,
-      "raw_file": "docs/reports/raw/terraform-validate.json",
-      "sha256": "4cd9eddc4d07c5aff74dadb6b3544f98186f6705ac60e0d94d545fc42b45b9b6",
-      "metrics": {
-        "valid": true,
-        "errors": 0,
-        "warnings": 0
-      }
-    },
-    {
-      "id": "helm_lint",
-      "title": "Helm 프로덕션 차트 린트 (helm lint)",
-      "version": "v4.3.3+gcd79a89",
-      "command": "helm lint deploy/helm/{settlebook-api,external-simulator,settlebook-web} -f values-prod.yaml",
-      "status": "PASS",
-      "exit_code": 0,
-      "elapsed_s": 0.237,
-      "raw_file": "docs/reports/raw/helm-lint.json",
-      "sha256": "76ef0a55e431fff56fadb7b01b649ea3562bd9212da96d31f0232edb965b6698",
-      "metrics": {
-        "total": 3,
-        "passed": 3,
-        "failed": 0
-      }
-    },
-    {
-      "id": "cost_guardrails",
-      "title": "오프라인 $10 실부담 비용 가드레일 (check_cost_guardrails.py)",
-      "version": "python3 stdlib",
-      "command": "python3 infra/terraform/check_cost_guardrails.py",
-      "status": "PASS",
-      "exit_code": 0,
-      "elapsed_s": 0.048,
-      "raw_file": "docs/reports/raw/cost-guardrails.json",
-      "sha256": "06fea0cad99e4896cac83d2cb7e76ba48f8e72dd7a428d197a1fbb097f23c6d4",
-      "metrics": {
-        "exit_code": 0,
-        "message": "[COST GATE PASS] Terraform static guardrails verified (db-f1-micro, ZONAL, <=20GB, no GPU/node_pool, $10 net budget)."
-      }
-    },
-    {
-      "id": "actionlint",
-      "title": "GitHub Actions 워크플로 검사 (actionlint)",
-      "version": "1.7.12",
-      "command": "actionlint -format '{{json .}}'",
-      "status": "PASS",
-      "exit_code": 0,
-      "elapsed_s": 0.197,
-      "raw_file": "docs/reports/raw/actionlint.json",
-      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
-      "metrics": {
-        "errors": 0
-      }
-    },
-    {
-      "id": "source_header",
-      "title": "소스·문서 4절 헤더 정합성 (source-header)",
-      "version": "source-header --strict",
-      "command": "source-header lint --strict .",
-      "status": "PASS",
-      "exit_code": 0,
-      "elapsed_s": 0.387,
-      "raw_file": "docs/reports/raw/source-header.json",
-      "sha256": "0765c95806b10addb2925536a0666d0b35b8703c31ba49a46d8b52c83412f8be",
-      "metrics": {
-        "exit_code": 0
       }
     }
   ],

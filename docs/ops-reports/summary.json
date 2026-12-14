@@ -6,12 +6,12 @@
         "endpoints_passed": 4,
         "endpoints_total": 4,
         "hsts_present": true,
-        "max_latency_ms": 154.9,
+        "max_latency_ms": 57.9,
         "tls_days_remaining": 44,
         "tls_version": "TLSv1.3"
       },
       "raw_file": "docs/ops-reports/raw/live-probe.json",
-      "sha256": "84784e8aee3d800b1aec07fb283ea2cbd31832fa68a10b8b9e0e67e404efae56",
+      "sha256": "80db8713c1a47f6a5650ed7f295eaed97744854d4a5a12f7a75cab10fcc15e56",
       "source": "live",
       "status": "PASS",
       "title": "라이브 가용성 · TLS 만료 · 보안 헤더"
@@ -26,7 +26,7 @@
         "sku_count": 11
       },
       "raw_file": "docs/ops-reports/raw/live-pricing.json",
-      "sha256": "d706715fea492c59b75652b526294eaa42bfe0ea203b862072bbdad1d6c705d7",
+      "sha256": "5d092587cee76b97e09fe0d2244b2799c98a2ffc66fa3bb8fae47d42e7d09610",
       "source": "live",
       "status": "PASS",
       "title": "서울 리전 실시간 단가 · 월 실부담 원가"
@@ -42,7 +42,7 @@
         "npm_high": 0
       },
       "raw_file": "docs/ops-reports/raw/supply-chain.json",
-      "sha256": "8e86ebf52dae1baec14cc3c9602ffad4bcd42a71ac4f0077f8008bacfc4a8c76",
+      "sha256": "5d8cf2249a9a539fffe4839d75c3c526520cfffa68fed781d3d777d12dde09b8",
       "source": "live",
       "status": "PASS",
       "title": "의존성 선언·잠금 · 공급망 취약점 · Dependabot"
@@ -50,22 +50,22 @@
     {
       "id": "ops_activity",
       "metrics": {
-        "commits_last_30d": 24,
-        "commits_last_7d": 24,
+        "commits_last_30d": 27,
+        "commits_last_7d": 27,
         "open_weekly_prs_count": 0,
-        "recent_runs_success_rate": null,
-        "remote_collected": false,
+        "recent_runs_success_rate": 95.0,
+        "remote_collected": true,
         "weekly_review_files_count": 0
       },
       "raw_file": "docs/ops-reports/raw/ops-activity.json",
-      "sha256": "1a34c99e1d4438566551caaf36c050f6a2513943ebfd63360ce57159a1dfea45",
+      "sha256": "3f0bf126edc0fa5e33d758d2f880e9ef6bc1844b37aacc7f41cfac50e2f644ec",
       "source": "live",
       "status": "PASS",
       "title": "주간 커밋 · 리뷰 · 자동화 풀 리퀘스트 현황"
     }
   ],
-  "generated_at_utc": "2026-12-14T02:39:21Z",
-  "git_commit_sha": "ef873d52dd26fbbad14354af33d23adb9fc085ff",
+  "generated_at_utc": "2026-12-14T15:04:30Z",
+  "git_commit_sha": "2826666d55a708c2c5331dfce6b59ec0f4a6aa88",
   "license": "Apache-2.0",
   "overall_status": "PASS",
   "passed_checks": 4,

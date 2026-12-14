@@ -368,8 +368,6 @@ def collect_backend_reports(
     """Gradle 빌드 디렉터리 또는 공식 CI 아티팩트에서 JUnit·JaCoCo·PIT 원시 XML을 수집한다."""
     entries: list[dict[str, Any]] = []
     junit_dst = raw_dir / "junit"
-    if junit_dst.exists():
-        shutil.rmtree(junit_dst)
 
     xml_sources = sorted((REPO_ROOT / "backend").glob("*/build/test-results/test/TEST-*.xml"))
     source_label = "local Gradle build"
@@ -384,6 +382,8 @@ def collect_backend_reports(
 
     suites: list[dict[str, Any]] = []
     if xml_sources:
+        if junit_dst.exists():
+            shutil.rmtree(junit_dst)
         junit_dst.mkdir(parents=True, exist_ok=True)
         copied: list[Path] = []
         for src in xml_sources:
@@ -622,6 +622,22 @@ def _merge_preserved_tools(out_dir: Path, tools: list[dict[str, Any]]) -> list[d
     return [*tools, *preserved]
 
 
+def _merge_preserved_suites(out_dir: Path, suites: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """이번 실행에 JUnit XML이 없을 때 이전 summary.json과 raw/junit의 SHA-256 일치 스위트를 보존한다."""
+    if suites:
+        return suites
+    summary_path = out_dir / "summary.json"
+    if not summary_path.is_file():
+        return suites
+    prev = json.loads(summary_path.read_text(encoding="utf-8"))
+    preserved_suites: list[dict[str, Any]] = []
+    for s in prev.get("junit_suites") or []:
+        xml_path = out_dir / "raw" / "junit" / str(s.get("file") or "")
+        if xml_path.is_file() and sha256_file(xml_path) == s.get("sha256"):
+            preserved_suites.append(s)
+    return preserved_suites
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Settlebook 기계 생성 실측 검증 리포트 CLI")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
@@ -656,6 +672,7 @@ def main(argv: list[str] | None = None) -> int:
     tools = [*backend_entries, *local_entries]
     if args.preserve_missing:
         tools = _merge_preserved_tools(args.out_dir, tools)
+        suites = _merge_preserved_suites(args.out_dir, suites)
     passed = sum(1 for t in tools if t["status"] == "PASS")
     overall = "PASS" if tools and passed == len(tools) else "FAIL"
     summary = {

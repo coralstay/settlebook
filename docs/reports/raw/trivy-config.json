@@ -3,16 +3,16 @@
   "Trivy": {
     "Version": "0.74.0"
   },
-  "ReportID": "01a27245-af0c-7f3a-a4f0-4bb1e9538780",
-  "CreatedAt": "2026-12-14T10:58:19.148999+09:00",
-  "ArtifactID": "sha256:cac1e9d2982960e998af14ffc26e6fa2cb43f9fd182f8957461d3ec041c8c042",
+  "ReportID": "01a27517-7e46-7392-a19d-2ab74a65a9cb",
+  "CreatedAt": "2026-12-15T00:06:43.654235+09:00",
+  "ArtifactID": "sha256:90bf4c6a6e4bb2c346d2aca44360a8500672026991c271bcd39eb0f43963f496",
   "ArtifactName": ".",
   "ArtifactType": "repository",
   "Metadata": {
     "RepoURL": "git@github.com:coralstay/settlebook.git",
     "Branch": "main",
-    "Commit": "8548e39c88aca434fb4f96d18bd81d7b6b84d8fe",
-    "CommitMsg": "feat(reports): add machine-generated verification reports, CI artifact/summary publishing, and sync V4-V5/PIT docs",
+    "Commit": "2826666d55a708c2c5331dfce6b59ec0f4a6aa88",
+    "CommitMsg": "ci(hardening): 주간 Copilot 리뷰 2단계 권한 분리·버전 고정 및 릴리즈 main 브랜치 가드·최소 권한 보강",
     "Author": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e",
     "Committer": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e"
   },

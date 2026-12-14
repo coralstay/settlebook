@@ -1,0 +1,99 @@
+# ---
+# title: .github/workflows/sonar.yml
+# description: 'PR마다 SonarQube Community 서비스 컨테이너로 Java 25·JaCoCo 커버리지·TypeScript 정적 품질 게이트를 검증하는 워크플로'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+
+name: SonarQube Quality Gate
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sonar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sonar:
+    name: SonarQube Community Quality Gate (Java 25 + JaCoCo + TypeScript)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      sonar-db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: sonar
+          POSTGRES_PASSWORD: sonar_ci_ephemeral
+          POSTGRES_DB: sonar
+        options: >-
+          --health-cmd "pg_isready -U sonar -d sonar"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      sonarqube:
+        image: sonarqube:community
+        env:
+          SONAR_JDBC_URL: jdbc:postgresql://sonar-db:5432/sonar
+          SONAR_JDBC_USERNAME: sonar
+          SONAR_JDBC_PASSWORD: sonar_ci_ephemeral
+          SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+          SONAR_TELEMETRY_ENABLE: "false"
+        ports:
+          - "9000:9000"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java 25 (Temurin)
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Build Java bytecode and JaCoCo XML coverage report
+        working-directory: backend
+        run: ./gradlew :settlebook-api:test :settlebook-api:jacocoTestReport :external-simulator:compileJava --console=plain
+
+      - name: Wait for SonarQube and run scanner
+        env:
+          SONAR_INIT_LOGIN: admin
+        run: |
+          READY=0
+          for _ in $(seq 1 48); do
+            if curl -sf http://127.0.0.1:9000/api/system/status | grep -q '"status":"UP"'; then
+              READY=1
+              break
+            fi
+            sleep 5
+          done
+          if [ "${READY}" -ne 1 ]; then
+            echo "::error::SonarQube가 제한 시간 내 UP 상태에 도달하지 못했습니다."
+            exit 1
+          fi
+          NEW_PASS="Aa1!$(openssl rand -hex 12)"
+          echo "::add-mask::${NEW_PASS}"
+          curl -sf --user "${SONAR_INIT_LOGIN}:${SONAR_INIT_LOGIN}" -X POST \
+            --data-urlencode "login=${SONAR_INIT_LOGIN}" \
+            --data-urlencode "previousPassword=${SONAR_INIT_LOGIN}" \
+            --data-urlencode "password=${NEW_PASS}" \
+            "http://127.0.0.1:9000/api/users/change_password"
+          SONAR_TOKEN="$(curl -sf --user "${SONAR_INIT_LOGIN}:${NEW_PASS}" -X POST \
+            --data-urlencode "name=ci-scan" \
+            "http://127.0.0.1:9000/api/user_tokens/generate" | python3 -c "import json,sys; print(json.load(sys.stdin)['token'])")"
+          echo "::add-mask::${SONAR_TOKEN}"
+          docker run --rm --network host -v "${PWD}:/usr/src" \
+            -e "SONAR_HOST_URL=http://127.0.0.1:9000" \
+            -e "SONAR_TOKEN=${SONAR_TOKEN}" \
+            sonarsource/sonar-scanner-cli:11 -Dsonar.qualitygate.wait=true
