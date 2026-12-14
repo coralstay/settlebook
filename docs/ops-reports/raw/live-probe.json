@@ -4,7 +4,7 @@
       "expected_statuses": [
         200
       ],
-      "latency_ms": 56.0,
+      "latency_ms": 57.1,
       "name": "web_root",
       "ok": true,
       "security_headers": {
@@ -19,7 +19,7 @@
       "expected_statuses": [
         200
       ],
-      "latency_ms": 57.9,
+      "latency_ms": 146.5,
       "name": "openapi",
       "ok": true,
       "security_headers": {
@@ -34,7 +34,7 @@
       "expected_statuses": [
         200
       ],
-      "latency_ms": 47.3,
+      "latency_ms": 43.2,
       "name": "swagger_ui",
       "ok": true,
       "security_headers": {},
@@ -46,7 +46,7 @@
         401,
         403
       ],
-      "latency_ms": 47.9,
+      "latency_ms": 131.7,
       "name": "auth_guard_anonymous",
       "ok": true,
       "security_headers": {},
@@ -54,7 +54,7 @@
       "url": "https://settlebook.8-232-76-212.sslip.io/api/v1/ledgers"
     }
   ],
-  "probed_at_utc": "2026-12-14T15:04:30Z",
+  "probed_at_utc": "2026-12-14T16:24:32Z",
   "service_url": "https://settlebook.8-232-76-212.sslip.io",
   "tls": {
     "days_remaining": 44,

@@ -1,23 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.ArchitectureBoundaryTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2026-12-14T01:43:10.106Z" hostname="runnervm5g69j" time="3.289">
+<testsuite name="com.settlebook.api.ArchitectureBoundaryTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2026-12-14T16:07:42.357Z" hostname="runnervmdxvd2" time="4.016">
   <properties/>
-  <testcase name="noFieldInjection" classname="com.settlebook.api.ArchitectureBoundaryTest" time="2.798"/>
-  <testcase name="noStandardStreams" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.05"/>
-  <testcase name="noJodaTime" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.161"/>
-  <testcase name="noLegacyDateOrCalendar" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.032"/>
-  <testcase name="pureFunctionalSettlementCoreMustHaveZeroIoOrFrameworkLeakage" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.006"/>
-  <testcase name="noFloatingPointFieldsInSettlementCoreKernelOrDomain" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.013"/>
-  <testcase name="domainEntitiesMustResideInDomainPackageAndDeclareTable" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.002"/>
-  <testcase name="domainPackageMustNotDependOnOuterApplicationLayers" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.007"/>
-  <testcase name="controllersMustNotBypassServiceLayerToTouchPersistence" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.003"/>
-  <testcase name="externalAccountingErpClientMustOnlyBeAccessedByVoucherBoundary" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.019"/>
-  <testcase name="everyProtectedApiControllerEndpointMustDeclareExplicitPreAuthorize" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.007"/>
-  <testcase name="sharedKernelMustHaveZeroFrameworkOrAppDependencies" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.002"/>
-  <testcase name="domainModelsMustHaveZeroPersistenceWebOrFrameworkLeakage" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.003"/>
+  <testcase name="noFieldInjection" classname="com.settlebook.api.ArchitectureBoundaryTest" time="3.518"/>
+  <testcase name="noStandardStreams" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.055"/>
+  <testcase name="noJodaTime" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.164"/>
+  <testcase name="noLegacyDateOrCalendar" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.029"/>
+  <testcase name="pureFunctionalSettlementCoreMustHaveZeroIoOrFrameworkLeakage" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.004"/>
+  <testcase name="noFloatingPointFieldsInSettlementCoreKernelOrDomain" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.012"/>
+  <testcase name="domainEntitiesMustResideInDomainPackageAndDeclareTable" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.003"/>
+  <testcase name="domainPackageMustNotDependOnOuterApplicationLayers" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.005"/>
+  <testcase name="controllersMustNotBypassServiceLayerToTouchPersistence" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.002"/>
+  <testcase name="externalAccountingErpClientMustOnlyBeAccessedByVoucherBoundary" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.021"/>
+  <testcase name="everyProtectedApiControllerEndpointMustDeclareExplicitPreAuthorize" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.006"/>
+  <testcase name="sharedKernelMustHaveZeroFrameworkOrAppDependencies" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.001"/>
+  <testcase name="domainModelsMustHaveZeroPersistenceWebOrFrameworkLeakage" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.002"/>
   <testcase name="applicationServicesMustDelegateSqlToRepositoryAdapters" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.002"/>
-  <testcase name="jpaAssociationsMustEnforceLazyFetch" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.005"/>
-  <testcase name="topLevelModulesMustBeFreeOfCycles" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.152"/>
-  <system-out><![CDATA[01:43:10.118 [Test worker] INFO com.tngtech.archunit.core.PluginLoader -- Detected Java version 25.0.5.1
+  <testcase name="jpaAssociationsMustEnforceLazyFetch" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.003"/>
+  <testcase name="topLevelModulesMustBeFreeOfCycles" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.175"/>
+  <system-out><![CDATA[16:07:42.376 [Test worker] INFO com.tngtech.archunit.core.PluginLoader -- Detected Java version 25.0.5.1
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
