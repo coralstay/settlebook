@@ -12,7 +12,7 @@ replicaCount: 1
 
 image:
   repository: asia-northeast3-docker.pkg.dev/settlebook-coralstay/settlebook/external-simulator
-  tag: "v1.0.5"
+  tag: "d2d4e45bde23fb79e28a9b636c451eac02594b43"
   pullPolicy: IfNotPresent
 
 env:
