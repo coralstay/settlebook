@@ -191,6 +191,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         "cd-image-release.yml",
         "cost.yml",
         "weekly-report.yml",
+        "weekly-copilot-review.yml",
     }
 
     PINNED_ACTIONS = {
@@ -239,6 +240,10 @@ class CiCdPipelineContractTest(unittest.TestCase):
         weekly_text = (WORKFLOWS_DIR / "weekly-report.yml").read_text(encoding="utf-8")
         for token in ('cron: "0 0 * * 1"', "dry_run", "sha256sum -c -", "--preserve-missing", "--check", "weekly-verification-reports"):
             self.assertIn(token, weekly_text, f"weekly-report.yml missing {token}")
+
+        review_text = (WORKFLOWS_DIR / "weekly-copilot-review.yml").read_text(encoding="utf-8")
+        for token in ('cron: "30 0 * * 1"', "dry_run", "COPILOT_GITHUB_TOKEN", "scripts/weekly_copilot_review.py", "--check", ":(exclude)docs/reviews/**", "weekly-copilot-reviews"):
+            self.assertIn(token, review_text, f"weekly-copilot-review.yml missing {token}")
 
         dep_text = (REPO_ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
         for eco in ('"gradle"', '"npm"', '"docker"', '"terraform"', '"github-actions"', '"monday"', '"Asia/Seoul"'):
