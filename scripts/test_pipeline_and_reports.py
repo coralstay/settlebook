@@ -245,6 +245,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
             self.assertIn(token, sec_text, f"security.yml missing {token}")
 
         rel_text = (WORKFLOWS_DIR / "cd-image-release.yml").read_text(encoding="utf-8")
+        self.assertNotIn("\n  push:\n", rel_text, "cd-image-release.yml must be manual workflow_dispatch only (no auto push deploy)")
         for token in (
             "uses: ./.github/workflows/ci.yml",
             "needs: ci",

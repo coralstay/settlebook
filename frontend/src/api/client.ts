@@ -17,6 +17,7 @@
 
 import type {
   AuthSession,
+  CapabilitiesView,
   ChaosSnapshot,
   CircuitBreakerStatus,
   DailySettlementView,
@@ -211,6 +212,9 @@ export const apiClient = {
   },
   listStores(token: string): Promise<StoreView[]> {
     return requestJson<StoreView[]>(`${API_BASE}/api/v1/reports/stores`, {}, token);
+  },
+  getCapabilities(token: string): Promise<CapabilitiesView> {
+    return requestJson<CapabilitiesView>(`${API_BASE}/api/v1/capabilities`, {}, token);
   },
   listRules(token: string): Promise<RuleSnapshot[]> {
     return requestJson<RuleSnapshot[]>(`${API_BASE}/api/v1/rules`, {}, token);

@@ -22,6 +22,23 @@ export interface AuthSession {
   role: "SUPER_ADMIN" | "TENANT_ADMIN" | "FINANCE_VIEWER";
 }
 
+export type SettlebookFeatureKey =
+  | "dashboard_overview"
+  | "ledger_explorer"
+  | "rule_studio"
+  | "reconciliation_audit"
+  | "voucher_dispatch"
+  | "chaos_simulator"
+  | "dev_beta_analytics";
+
+export interface CapabilitiesView {
+  environment: string;
+  tenantId: string | null;
+  role: string;
+  features: Record<string, boolean>;
+  releaseFlags: string[];
+}
+
 export interface StoreView {
   id: string;
   storeCode: string;

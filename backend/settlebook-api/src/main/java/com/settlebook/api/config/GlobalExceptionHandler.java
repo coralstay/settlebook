@@ -19,6 +19,7 @@
 
 package com.settlebook.api.config;
 
+import com.settlebook.api.feature.FeatureDisabledException;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
@@ -65,6 +66,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Insufficient permissions");
 		problem.setType(URI.create(PROBLEM_TYPE_BASE + "access-denied"));
 		problem.setTitle("Access Denied");
+		return problem;
+	}
+
+	@ExceptionHandler(FeatureDisabledException.class)
+	ProblemDetail handleFeatureDisabled(FeatureDisabledException ex) {
+		log.warn("Blocked access to disabled feature '{}'", ex.featureKey().key());
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+			HttpStatus.FORBIDDEN,
+			"Feature '" + ex.featureKey().key() + "' is not enabled for this environment or tenant"
+		);
+		problem.setType(URI.create(PROBLEM_TYPE_BASE + "feature-disabled"));
+		problem.setTitle("Feature Not Enabled");
+		problem.setProperty("feature", ex.featureKey().key());
 		return problem;
 	}
 

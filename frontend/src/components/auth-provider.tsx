@@ -17,7 +17,9 @@
 "use client";
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { apiClient, AuthSession, registerSessionSyncHandler, syncKnownSession } from "@/api/client";
+import { apiClient, AuthSession, CapabilitiesView, registerSessionSyncHandler, syncKnownSession } from "@/api/client";
+import type { SettlebookFeatureKey } from "@/api/types";
+import { DEFAULT_SETTLEBOOK_FEATURES } from "@/components/feature-gate";
 
 export interface ToastItem {
   id: number;
@@ -27,8 +29,10 @@ export interface ToastItem {
 
 interface AuthContextValue {
   session: AuthSession | null;
+  capabilities: CapabilitiesView | null;
   hydrating: boolean;
   canWrite: boolean;
+  hasFeature: (feature: SettlebookFeatureKey) => boolean;
   toasts: ToastItem[];
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -40,6 +44,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [capabilities, setCapabilities] = useState<CapabilitiesView | null>(null);
   const [hydrating, setHydrating] = useState(true);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastSeqRef = useRef(0);
@@ -130,6 +135,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [session?.expiresAt]);
 
+  // Load per-tenant / per-role capabilities from backend single source of truth whenever session changes
+  useEffect(() => {
+    if (!session?.accessToken) {
+      setCapabilities(null);
+      return;
+    }
+    let active = true;
+    apiClient
+      .getCapabilities(session.accessToken)
+      .then((view) => {
+        if (active) setCapabilities(view);
+      })
+      .catch(() => {
+        if (active) setCapabilities(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [session?.accessToken]);
+
+  const hasFeature = useCallback(
+    (feature: SettlebookFeatureKey): boolean => {
+      const map = capabilities?.features ?? DEFAULT_SETTLEBOOK_FEATURES;
+      return Boolean(map[feature]);
+    },
+    [capabilities]
+  );
+
   const login = useCallback(
     async (email: string, password: string) => {
       const auth = await apiClient.login(email, password);
@@ -151,15 +184,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
+      capabilities,
       hydrating,
       canWrite: session?.role === "TENANT_ADMIN" || session?.role === "SUPER_ADMIN",
+      hasFeature,
       toasts,
       login,
       logout,
       notify,
       dismissToast,
     }),
-    [session, hydrating, toasts, login, logout, notify, dismissToast]
+    [session, capabilities, hydrating, hasFeature, toasts, login, logout, notify, dismissToast]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

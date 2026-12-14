@@ -24,6 +24,7 @@ updated_date: '2026-12-14'
 - `Row-Level Security(행 수준 보안)` 테넌트 컨텍스트 누락이나 우회 가능성, 관리 엔드포인트의 `@PreAuthorize` 누락을 최우선(`High` 이상)으로 지적합니다.
 - 이중 `Spring Security` 체인(`RS256` 제이슨 웹 토큰·리프레시 토큰 재사용 탐지 / 외부 콜백 `HMAC-SHA256` 및 5분 재전송 차단)의 검증 약화를 확인합니다.
 - `infra/terraform/`과 `deploy/helm/` 변경이 월간 실부담 비용 가드(`~$10 USD`)나 비루트 컨테이너 보안 설정을 깨뜨리지 않는지 확인합니다.
+- 신규·실험 기능이 프론트엔드 `FeatureGate` 숨김에만 의존하지 않고 백엔드 `@RequiresFeature` 인터셉터로 서버 측 `403` 차단을 강제하는지, 그리고 정식 공개 완료된 임시 출시 플래그(`FeatureKey.Category.RELEASE`)가 방치되지 않았는지 점검합니다.
 
 ## 3. 리뷰 출력 원칙
 

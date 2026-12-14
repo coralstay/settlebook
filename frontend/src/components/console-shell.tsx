@@ -35,21 +35,29 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import type { SettlebookFeatureKey } from "@/api/types";
 import { useAuth } from "@/components/auth-provider";
+import { isNonProductionEnvironment } from "@/components/feature-gate";
 import { LoginScreen } from "@/components/login-screen";
 import { cn } from "@/lib/format";
 
-const NAV_ITEMS = [
-  { href: "/", label: "통합 대시보드", sub: "Overview", icon: LayoutDashboard },
-  { href: "/ledgers", label: "일별 정산 · 복식부기 원장", sub: "Ledgers & T-Account", icon: BookOpen },
-  { href: "/rules", label: "정산 규칙 · 시뮬레이터", sub: "Versioned Rules", icon: Sliders },
-  { href: "/reconciliation", label: "3자 차액 대사", sub: "3-Way Audit", icon: Scale },
-  { href: "/vouchers", label: "회계 전표 · 회로 차단기", sub: "ERP Dispatch", icon: FileSpreadsheet },
-  { href: "/simulator", label: "외부 시뮬레이터 · 장애 주입", sub: "Chaos & Webhooks", icon: FlaskConical },
+const NAV_ITEMS: Array<{
+  href: string;
+  label: string;
+  sub: string;
+  feature: SettlebookFeatureKey;
+  icon: typeof LayoutDashboard;
+}> = [
+  { href: "/", label: "통합 대시보드", sub: "Overview", feature: "dashboard_overview", icon: LayoutDashboard },
+  { href: "/ledgers", label: "일별 정산 · 복식부기 원장", sub: "Ledgers & T-Account", feature: "ledger_explorer", icon: BookOpen },
+  { href: "/rules", label: "정산 규칙 · 시뮬레이터", sub: "Versioned Rules", feature: "rule_studio", icon: Sliders },
+  { href: "/reconciliation", label: "3자 차액 대사", sub: "3-Way Audit", feature: "reconciliation_audit", icon: Scale },
+  { href: "/vouchers", label: "회계 전표 · 회로 차단기", sub: "ERP Dispatch", feature: "voucher_dispatch", icon: FileSpreadsheet },
+  { href: "/simulator", label: "외부 시뮬레이터 · 장애 주입", sub: "Chaos & Webhooks", feature: "chaos_simulator", icon: FlaskConical },
 ];
 
 export function ConsoleShell({ children }: { children: ReactNode }) {
-  const { session, hydrating, logout, toasts, dismissToast } = useAuth();
+  const { session, capabilities, hasFeature, hydrating, logout, toasts, dismissToast } = useAuth();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -70,7 +78,9 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
     return <LoginScreen />;
   }
 
-  const currentNav = NAV_ITEMS.find((n) => n.href === pathname) ?? NAV_ITEMS[0];
+  const visibleNavItems = NAV_ITEMS.filter((item) => hasFeature(item.feature));
+  const currentNav = visibleNavItems.find((n) => n.href === pathname) ?? NAV_ITEMS.find((n) => n.href === pathname) ?? NAV_ITEMS[0];
+  const showPreviewBadge = isNonProductionEnvironment(capabilities?.environment);
 
   const SidebarContent = (
     <div className="flex h-full flex-col bg-slate-950 text-slate-200">
@@ -95,7 +105,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
       </div>
 
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-        {NAV_ITEMS.map((item) => {
+        {visibleNavItems.map((item) => {
           const active = pathname === item.href;
           return (
             <Link
@@ -203,6 +213,14 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2.5">
+            {showPreviewBadge && (
+              <span
+                data-testid="dev-preview-badge"
+                className="inline-flex items-center rounded-full bg-amber-50 border border-amber-300 px-3 py-1 text-[11px] font-semibold text-amber-800"
+              >
+                DEV PREVIEW ({capabilities?.environment})
+              </span>
+            )}
             <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-[11px] font-semibold text-emerald-700">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
               GCP Seoul Live

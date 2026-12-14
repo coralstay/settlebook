@@ -75,6 +75,8 @@ server:
     mime-types: application/json,application/problem+json,text/plain
 
 settlebook:
+  features:
+    environment: ${SETTLEBOOK_ENVIRONMENT:prod}
   scheduling:
     enabled: ${SETTLEBOOK_SCHEDULING_ENABLED:true}
   outbox:

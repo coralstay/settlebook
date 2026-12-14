@@ -15,6 +15,8 @@ spring:
         emulator-host: ${PUBSUB_EMULATOR_HOST:localhost:8085}
 
 settlebook:
+  features:
+    environment: ${SETTLEBOOK_ENVIRONMENT:dev}
   pubsub:
     subscriber:
       enabled: ${SETTLEBOOK_PUBSUB_SUBSCRIBER_ENABLED:true}
