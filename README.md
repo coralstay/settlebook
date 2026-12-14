@@ -73,7 +73,7 @@ flowchart LR
 | 리소스 (`Terraform` 주소) | 월 정가 (USD) | 비고 |
 | :--- | ---: | :--- |
 | `google_container_cluster.autopilot` | `$73.00` | `Google Kubernetes Engine` 무료 클러스터 크레딧(`$74.40/월`) 전액 상쇄 |
-| `google_sql_database_instance.postgres` (`db-f1-micro`) | `$14.42` | 단일 존 `PostgreSQL 18`, 10GB 표준 디스크 |
+| `google_sql_database_instance.postgres` (`db-f1-micro`) | `$14.42` | 단일 존 `PostgreSQL 18`, 20GB `PD-SSD` 디스크 |
 | `google_compute_global_address.ingress_ip` | `$10.95` | 전역 고정 외부 IP 보수적 정가 기준 |
 | `google_secret_manager_secret_version.*` (5건) | `$0.30` | 활성 시크릿 버전 5개 × `$0.06` |
 | 나머지 51개 리소스 (네트워크·권한·`Pub/Sub`·경보 등) | `$0.00` | 무료 또는 소량 사용량 기반 과금 |
@@ -81,6 +81,19 @@ flowchart LR
 | **크레딧 차감 후 월 실부담 추정액 (Net)** | **`$0.00`** | 무료 클러스터(`$74.40`) + `Google AI Ultra` 크레딧(`$100.00`) 적용, 상한 `$10.00` 이내 |
 
 > 오프라인 정적 `Terraform` 비용 가드레일(`infra/terraform/check_cost_guardrails.py`)은 매 푸시·풀 리퀘스트마다 항상 실행되며, `GitHub` 시크릿에 `INFRACOST_CLI_AUTHENTICATION_TOKEN` (`Infracost` v2) 또는 `INFRACOST_API_KEY` (v0.10)를 등록하면 [cost.yml](.github/workflows/cost.yml)에서 실시간 단가 검증까지 자동 강제합니다.
+
+### 실시간 공식 단가 조회 및 주문 단위 원가 시뮬레이터 (`make pricing`)
+
+`Infracost`가 커버하지 못하는 `Helm` 배포 `Google Kubernetes Engine Autopilot` 파드 실행비와 서울 리전(`asia-northeast3`) 최신 공식 `Stock Keeping Unit (SKU, 과금 품목)` 단가·주문량별 단위 원가(Unit Cost)를 무료 `Google Cloud Billing Catalog API`로 실시간 산출하고 로컬 `Infracost` 리소스 분해표와 병합합니다([scripts/live_pricing.py](scripts/live_pricing.py)).
+
+```bash
+make pricing                    # 서울 리전(asia-northeast3) 실시간 단가 + 10만 건 시뮬레이션 + Infracost 병합
+make pricing ORDERS=1000000     # 월 100만 건 정산 시나리오 시뮬레이션
+make verify-cost                # 오프라인 Terraform 비용 가드레일 + 단가 파서·환산 단위 테스트(7건)
+```
+
+- **서울 리전(`asia-northeast3`) 실측 통합 원가 (`2026-12-14` 기준)**: `Terraform` 인프라 + `Autopilot` 파드 3종(`1.00 vCPU · 1.75 GiB RAM · 3.0 GiB` 임시 디스크, `$49.91/월`) 합계 정가 **`$148.90/월`**, 크레딧(`$174.40/월`) 차감 후 **월 실부담 `$0.00`**.
+- **정산 주문 단위 원가**: 순수 추가 1건당 한계 변동 원가 **`$0.00000125` (`₩0.0018/건`, 1만 건당 `₩17.56`)** · 총배부 원가(정가 기준) 월 1만 건 `₩20.85/건`, 10만 건 `₩2.08/건`, 100만 건 `₩0.21/건`.
 
 ---
 
@@ -109,6 +122,8 @@ settlebook/
 │   └── runbooks/                    # 운영 장애 대응 런북
 ├── .github/workflows/               # 지속적 통합(ci.yml), 비용 게이트(cost.yml), 키 없는 OIDC GitOps 릴리즈(cd-image-release.yml)
 ├── contracts/openapi/               # 고정된 OpenAPI 3.1 계약 스냅샷 (계약 드리프트 검증)
+├── scripts/                         # 실시간 Cloud Billing Catalog 단가·정산 단위 원가 시뮬레이터 및 단위 테스트
+├── Makefile                         # make pricing · make cost · make verify-cost 실행 진입점
 ├── references/                      # 확정 기술 스택 공식 문서·HTTP RFC·Roy Fielding 논문·OWASP 64건 스냅샷 및 오픈소스 동기화 도구
 └── docker-compose.yml               # PostgreSQL 18 + Pub/Sub Emulator + Grafana LGTM
 ```

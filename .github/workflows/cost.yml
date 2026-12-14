@@ -16,12 +16,16 @@ on:
     paths:
       - "infra/terraform/**"
       - "infracost.yml"
+      - "scripts/live_pricing.py"
+      - "scripts/test_live_pricing.py"
       - ".github/workflows/cost.yml"
   push:
     branches: [main]
     paths:
       - "infra/terraform/**"
       - "infracost.yml"
+      - "scripts/live_pricing.py"
+      - "scripts/test_live_pricing.py"
       - ".github/workflows/cost.yml"
 
 permissions:
@@ -42,6 +46,9 @@ jobs:
 
       - name: Run offline static Terraform cost guardrail check (always enforced)
         run: python3 infra/terraform/check_cost_guardrails.py
+
+      - name: Run live pricing and unit-cost simulator tests
+        run: python3 -m unittest discover -s scripts -p "test_*.py" -v
 
       - name: Check Infracost credentials availability
         id: auth
