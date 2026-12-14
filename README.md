@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-13'
-updated_date: '2026-12-14'
+updated_date: '2026-12-15'
 ---
 
 # Settlebook
@@ -177,6 +177,12 @@ settlebook/
 ---
 
 ## 로컬 실행 및 검증
+
+### 0. 소스 헤더 보호 3겹 연결 (클론 직후 1회)
+```bash
+make hooks   # git pre-commit 훅(.githooks/pre-commit): source-header fix --staged → lint --staged --strict
+```
+- 파일 머리 YAML 헤더와 `[왜] [동작] [확인] [한계]` 4절은 세 겹으로 지킨다: ① `.agents/hooks.json` Antigravity `PreToolUse` 훅([guard_source_header_edit.py](scripts/guard_source_header_edit.py))이 헤더 요소를 지우는 `edit_file`·`write_file`과 `git commit --no-verify`를 실행 전에 거부, ② git pre-commit 훅이 커밋을 차단, ③ `ci.yml` `source-header` 잡이 고정 커밋의 `source-header lint --strict .`로 병합을 차단.
 
 ### 1. 백엔드 전체 검증 (9계층 테스트: `QuickTheories` + `ArchUnit` 16규칙 + `WebMvc` + `OpenAPI` 스냅샷 + `Testcontainers` + `JaCoCo` + `PIT` 변이 테스트)
 ```bash

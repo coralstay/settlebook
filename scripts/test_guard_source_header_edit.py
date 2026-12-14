@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+# ---
+# title: scripts/test_guard_source_header_edit
+# description: 'source-header 3겹 보호(Antigravity PreToolUse 훅·git pre-commit 훅·ci.yml 잡) 단위·계약 테스트'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-15'
+# updated_date: '2026-12-15'
+# ---
+# [왜] 파일 머리 YAML 헤더와 [왜] [동작] [확인] [한계] 4절 삭제를 막는 세 겹(에이전트 훅·커밋 훅·지속적 통합)이
+#   조용히 풀리거나 오판하면 보호가 사라지므로, 판정 규칙과 배선을 결정적으로 고정해야 한다.
+# [동작] 준비: 임시 파일과 PreToolUse JSON 페이로드 → 실행: decide()·main()·.githooks/pre-commit 하위 프로세스 →
+#   단언: 헤더 요소 삭제·--no-verify·hooksPath 변경은 deny, 내용 수정·무헤더 파일·저장소 밖 경로는 허용,
+#   도구 부재 시 커밋 차단, hooks.json·ci.yml·Makefile 배선 존재.
+# [확인] python3 -m unittest discover -s scripts -p "test_*.py" -v (ci.yml infra-and-security 잡에서도 실행).
+# [한계] Antigravity 런타임이 실제로 훅을 부르는지는 이 테스트가 아니라 별도 세션 실측으로 확인한다.
+"""source-header 3겹 보호 테스트."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import pathlib
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import guard_source_header_edit as guard
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
+PRE_COMMIT = REPO_ROOT / ".githooks" / "pre-commit"
+
+TS_SOURCE = """// ---
+// title: demo
+// description: 'demo'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-15'
+// updated_date: '2026-12-15'
+// ---
+// [왜] 이유.
+// [동작] 동작.
+//   이어지는 줄.
+// [확인] 확인.
+// [한계] 한계.
+
+export const x = 1; // 코드 옆 주석
+"""
+
+PY_SOURCE = """#!/usr/bin/env python3
+# ---
+# title: demo
+# license: Apache-2.0
+# ---
+# [왜] a
+# [동작] b
+# [확인] c
+# [한계] d
+print("hi")
+"""
+
+
+def payload(name: str, **args: object) -> dict:
+    return {"toolCall": {"name": name, "args": args}}
+
+
+class HeaderFactsTest(unittest.TestCase):
+    def test_collects_block_fields_and_sections_for_each_prefix(self) -> None:
+        facts = guard.header_facts(TS_SOURCE)
+        self.assertIn("yaml-header", facts)
+        self.assertIn("field:license", facts)
+        self.assertEqual({f for f in facts if f.startswith("section:")}, {"section:" + s for s in guard.SECTIONS})
+        self.assertIn("section:한계", guard.header_facts(PY_SOURCE))
+        sql = TS_SOURCE.replace("// ", "-- ").replace("//", "--")
+        self.assertIn("section:확인", guard.header_facts(sql))
+
+    def test_markdown_header_has_fields_but_no_sections(self) -> None:
+        facts = guard.header_facts("---\ntitle: a\nstatus: draft\n---\n# 본문\n[왜] 본문 속 표식\n")
+        self.assertEqual(facts, frozenset({"yaml-header", "field:title", "field:status"}))
+
+    def test_no_or_unclosed_header_yields_nothing(self) -> None:
+        self.assertEqual(guard.header_facts("export const x = 1;\n"), frozenset())
+        self.assertEqual(guard.header_facts("// ---\n// title: a\nconst y = 2;\n"), frozenset())
+        self.assertEqual(guard.header_facts(None), frozenset())
+
+
+class FileToolDecisionTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(dir=REPO_ROOT)
+        self.dir = pathlib.Path(self._tmp.name)
+        self.path = self.dir / "demo.ts"
+        self.path.write_text(TS_SOURCE, encoding="utf-8")
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def edit(self, target: str, replacement: str) -> dict:
+        return guard.decide(payload("edit_file", Path=str(self.path), Target=target, Replacement=replacement))
+
+    def test_removing_a_section_line_is_denied(self) -> None:
+        result = self.edit("// [한계] 한계.\n", "")
+        self.assertEqual(result["decision"], "deny")
+        self.assertIn("section:한계", result["reason"])
+
+    def test_removing_whole_header_or_a_field_is_denied(self) -> None:
+        self.assertEqual(self.edit(TS_SOURCE.split("\n\n")[0], "")["decision"], "deny")
+        self.assertEqual(self.edit("// license: Apache-2.0\n", "")["decision"], "deny")
+
+    def test_rewording_sections_and_editing_code_comments_is_allowed(self) -> None:
+        self.assertEqual(self.edit("// [한계] 한계.", "// [한계] 알려진 한계 없음(2026-12-15 기준)."), {})
+        self.assertEqual(self.edit(" // 코드 옆 주석", ""), {})
+        self.assertEqual(self.edit("updated_date: '2026-12-15'", "updated_date: '2026-12-16'"), {})
+
+    def test_multi_edit_payload_is_simulated_in_full(self) -> None:
+        result = guard.decide(
+            payload(
+                "edit_file",
+                Path=str(self.path),
+                Edits=[
+                    {"Target": "export const x = 1;", "Replacement": "export const x = 2;"},
+                    {"Target": "// [왜] 이유.\n", "Replacement": ""},
+                ],
+            )
+        )
+        self.assertEqual(result["decision"], "deny")
+
+    def test_write_file_overwrite_without_header_is_denied_but_append_and_new_files_pass(self) -> None:
+        overwrite = guard.decide(payload("write_file", Path=str(self.path), Content="export const x = 1;\n", Overwrite=True))
+        self.assertEqual(overwrite["decision"], "deny")
+        self.assertEqual(guard.decide(payload("write_file", Path=str(self.path), Content="// more\n", Append=True)), {})
+        new_path = self.dir / "new.ts"
+        self.assertEqual(guard.decide(payload("write_file", Path=str(new_path), Content="const y = 1;\n")), {})
+
+    def test_files_without_header_and_paths_outside_repo_are_ignored(self) -> None:
+        plain = self.dir / "plain.css"
+        plain.write_text("body { color: red; }\n", encoding="utf-8")
+        self.assertEqual(guard.decide(payload("edit_file", Path=str(plain), Target="red", Replacement="blue")), {})
+        with tempfile.TemporaryDirectory() as outside:
+            other = pathlib.Path(outside) / "x.ts"
+            other.write_text(TS_SOURCE, encoding="utf-8")
+            self.assertEqual(guard.decide(payload("write_file", Path=str(other), Content="", Overwrite=True)), {})
+
+    def test_unmatched_target_is_left_to_the_tool(self) -> None:
+        self.assertEqual(self.edit("없는 문자열", ""), {})
+
+
+class CommandDecisionTest(unittest.TestCase):
+    def test_hook_skipping_commits_are_denied(self) -> None:
+        for command in (
+            "git commit --no-verify -m wip",
+            "git add -A && git commit -nm wip",
+            "cd x; git commit -a -n -m 'msg'",
+            "git -c core.hooksPath=/dev/null commit -m x",
+            "git config core.hooksPath /tmp/none",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(guard.decide(payload("run_command", CommandLine=command))["decision"], "deny")
+
+    def test_normal_commands_pass(self) -> None:
+        for command in (
+            "git commit -m 'explain the -n flag'",
+            "git commit -S -m feat",
+            "git config core.hooksPath .githooks",
+            "npm run build",
+            "git log -n 3",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(guard.decide(payload("run_command", CommandLine=command)), {})
+
+
+class MainContractTest(unittest.TestCase):
+    def test_main_emits_json_and_fails_closed_on_bad_input(self) -> None:
+        out = io.StringIO()
+        self.assertEqual(guard.main(io.StringIO(json.dumps(payload("read_file", Path="x"))), out), 0)
+        self.assertEqual(json.loads(out.getvalue()), {})
+        out = io.StringIO()
+        guard.main(io.StringIO("not json"), out)
+        self.assertEqual(json.loads(out.getvalue())["decision"], "deny")
+
+    def test_script_runs_as_hook_process(self) -> None:
+        proc = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "scripts" / "guard_source_header_edit.py")],
+            input=json.dumps(payload("run_command", CommandLine="git commit --no-verify")),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(json.loads(proc.stdout)["decision"], "deny")
+
+
+class PreCommitHookTest(unittest.TestCase):
+    def run_hook(self, env_extra: dict) -> subprocess.CompletedProcess:
+        with tempfile.TemporaryDirectory() as home:
+            env = {"PATH": "/usr/bin:/bin", "HOME": home, **env_extra}
+            return subprocess.run(
+                [sys.executable, str(PRE_COMMIT)], env=env, capture_output=True, text=True, check=False
+            )
+
+    def test_missing_tool_blocks_the_commit(self) -> None:
+        proc = self.run_hook({"SOURCE_HEADER_BIN": "/nonexistent/source-header"})
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("source-header", proc.stderr)
+
+    def _fake_tool(self, tmp: str, fix_code: int, lint_code: int) -> tuple:
+        log = pathlib.Path(tmp) / "args.txt"
+        fake = pathlib.Path(tmp) / "source-header"
+        fake.write_text(
+            "#!/bin/sh\n"
+            f'echo "$@" >> "{log}"\n'
+            f'if [ "$1" = fix ]; then exit {fix_code}; fi\n'
+            f"exit {lint_code}\n",
+            encoding="utf-8",
+        )
+        fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+        return fake, log
+
+    def test_runs_fix_then_strict_lint_and_returns_lint_code(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake, log = self._fake_tool(tmp, fix_code=0, lint_code=3)
+            proc = self.run_hook({"SOURCE_HEADER_BIN": str(fake)})
+            self.assertEqual(proc.returncode, 3)
+            self.assertEqual(log.read_text(encoding="utf-8").splitlines(), ["fix --staged", "lint --staged --strict"])
+
+    def test_failed_fix_stops_before_lint(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake, log = self._fake_tool(tmp, fix_code=4, lint_code=0)
+            proc = self.run_hook({"SOURCE_HEADER_BIN": str(fake)})
+            self.assertEqual(proc.returncode, 4)
+            self.assertEqual(log.read_text(encoding="utf-8").splitlines(), ["fix --staged"])
+
+    def test_hook_file_is_executable(self) -> None:
+        self.assertTrue(os.access(PRE_COMMIT, os.X_OK))
+
+
+class WiringContractTest(unittest.TestCase):
+    def test_agent_hook_guards_edit_write_and_command_tools(self) -> None:
+        config = json.loads((REPO_ROOT / ".agents" / "hooks.json").read_text(encoding="utf-8"))
+        groups = config["source-header-guard"]["PreToolUse"]
+        self.assertNotEqual(config["source-header-guard"].get("enabled", True), False)
+        self.assertEqual({g["matcher"] for g in groups}, {"edit_file", "write_file", "run_command"})
+        for group in groups:
+            self.assertIn("../scripts/guard_source_header_edit.py", group["hooks"][0]["command"])
+
+    def test_ci_runs_pinned_source_header_strict_lint(self) -> None:
+        ci_text = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn("source-header:", ci_text)
+        self.assertRegex(ci_text, r"SOURCE_HEADER_SHA: [0-9a-f]{40}")
+        self.assertIn('source-header.py" lint --strict .', ci_text)
+
+    def test_makefile_installs_hooks_and_lint_does_not_skip_silently(self) -> None:
+        makefile = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertIn("git config core.hooksPath .githooks", makefile)
+        self.assertNotIn("if command -v source-header", makefile)
+
+
+if __name__ == "__main__":
+    unittest.main()

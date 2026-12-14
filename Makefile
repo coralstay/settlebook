@@ -5,18 +5,21 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-15'
 # ---
 
 REGION ?= asia-northeast3
 ORDERS ?= 100000
 ARGS ?=
 
-.PHONY: lint pricing cost test-pricing verify-cost report report-check
+.PHONY: hooks lint pricing cost test-pricing verify-cost report report-check
 
-lint: ## GitHub Actions 워크플로(actionlint)·소스 헤더(source-header --strict) 검증
+hooks: ## source-header git pre-commit 훅(.githooks) 연결
+	git config core.hooksPath .githooks
+
+lint: ## GitHub Actions 워크플로(actionlint)·소스 헤더(source-header --strict) 검증. source-header가 없으면 실패
 	@if command -v actionlint >/dev/null 2>&1; then actionlint; fi
-	@if command -v source-header >/dev/null 2>&1; then source-header lint --strict .; fi
+	source-header lint --strict .
 
 pricing: ## 서울 리전(asia-northeast3) 실시간 GCP 단가 및 주문 단위 원가 시뮬레이션
 	python3 scripts/live_pricing.py --region $(REGION) --orders $(ORDERS) $(ARGS)
