@@ -605,6 +605,23 @@ def render_ci_backend_summary() -> str:
     return "\n".join(lines)
 
 
+def _merge_preserved_tools(out_dir: Path, tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """이전 summary.json에서 이번 실행에 도구가 없어 건너뛴 항목 중 원시 파일 SHA-256이 유효한 항목을 보존한다."""
+    summary_path = out_dir / "summary.json"
+    if not summary_path.is_file():
+        return tools
+    prev = json.loads(summary_path.read_text(encoding="utf-8"))
+    fresh_ids = {t["id"] for t in tools}
+    preserved: list[dict[str, Any]] = []
+    for item in prev.get("tools") or []:
+        if item.get("id") in fresh_ids:
+            continue
+        raw_path = REPO_ROOT / str(item.get("raw_file") or "")
+        if raw_path.is_file() and sha256_file(raw_path) == item.get("sha256"):
+            preserved.append(item)
+    return [*tools, *preserved]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Settlebook 기계 생성 실측 검증 리포트 CLI")
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
@@ -613,6 +630,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--ci-summary", action="store_true")
     parser.add_argument("--step-summary", type=Path, default=None)
+    parser.add_argument(
+        "--preserve-missing",
+        action="store_true",
+        help="CI 러너에 없는 로컬 전용 도구(source-header 등)의 기존 SHA-256 검증 항목을 보존",
+    )
     args = parser.parse_args(argv)
 
     if args.ci_summary:
@@ -632,6 +654,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     local_entries = collect_local_security_and_infra(raw_dir)
     tools = [*backend_entries, *local_entries]
+    if args.preserve_missing:
+        tools = _merge_preserved_tools(args.out_dir, tools)
     passed = sum(1 for t in tools if t["status"] == "PASS")
     overall = "PASS" if tools and passed == len(tools) else "FAIL"
     summary = {
@@ -645,7 +669,11 @@ def main(argv: list[str] | None = None) -> int:
         "junit_suites": suites,
     }
     (args.out_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    (args.out_dir / "VERIFICATION_REPORT.md").write_text(render_markdown(summary), encoding="utf-8")
+    md_text = render_markdown(summary)
+    (args.out_dir / "VERIFICATION_REPORT.md").write_text(md_text, encoding="utf-8")
+    if args.step_summary:
+        with args.step_summary.open("a", encoding="utf-8") as fh:
+            fh.write(md_text + "\n")
     print(f"[report] {overall}: {passed}/{len(tools)} tools passed -> {args.out_dir / 'VERIFICATION_REPORT.md'}")
     return 0 if overall == "PASS" else 1
 
