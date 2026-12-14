@@ -49,8 +49,8 @@ export function RuleVersionCreateForm({
   const [royaltyType, setRoyaltyType] = useState<SettlementRuleSpec["royaltyPolicy"]["type"]>(
     latestRule?.royaltyPolicy.type ?? "TIERED_PROGRESSIVE"
   );
-  const [flatRateBps, setFlatRateBps] = useState(latestRule?.royaltyPolicy.flatRateBps || 300);
-  const [fixedPerOrder, setFixedPerOrder] = useState(latestRule?.royaltyPolicy.fixedFeePerOrderKrw || 500);
+  const [flatRateBps, setFlatRateBps] = useState(latestRule?.royaltyPolicy.flatRateBps ?? 300);
+  const [fixedPerOrder, setFixedPerOrder] = useState(latestRule?.royaltyPolicy.fixedFeePerOrderKrw ?? 500);
   const [vatTreatment, setVatTreatment] = useState<SettlementRuleSpec["couponPolicy"]["vatTreatment"]>(
     latestRule?.couponPolicy.vatTreatment ?? "REDUCE_SUPPLY"
   );
@@ -60,21 +60,35 @@ export function RuleVersionCreateForm({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    const existingTiers =
+      latestRule?.royaltyPolicy.tiers && latestRule.royaltyPolicy.tiers.length > 0
+        ? latestRule.royaltyPolicy.tiers
+        : [{ upToMonthlySalesKrw: 30_000_000, rateBps: 300 }];
+    const existingTopTier = latestRule?.royaltyPolicy.topTierRateBps ?? 400;
     const spec: SettlementRuleSpec = {
       businessDayCutoffHour: cutoffHour,
-      platformCommissionBps: { BAEMIN_SIM: baeminBps, COUPANG_EATS_SIM: coupangBps },
-      includeDeliveryFeeInCommissionBase: false,
-      couponPolicy: { hqShareBps: 5000, storeShareBps: 5000, platformShareBps: 0, vatTreatment },
+      platformCommissionBps: {
+        ...(latestRule?.platformCommissionBps ?? {}),
+        BAEMIN_SIM: baeminBps,
+        COUPANG_EATS_SIM: coupangBps,
+      },
+      includeDeliveryFeeInCommissionBase: latestRule?.includeDeliveryFeeInCommissionBase ?? false,
+      couponPolicy: {
+        hqShareBps: latestRule?.couponPolicy.hqShareBps ?? 5000,
+        storeShareBps: latestRule?.couponPolicy.storeShareBps ?? 5000,
+        platformShareBps: latestRule?.couponPolicy.platformShareBps ?? 0,
+        vatTreatment,
+      },
       royaltyPolicy: {
         type: royaltyType,
         flatRateBps: royaltyType === "FLAT_RATE" ? flatRateBps : 0,
         fixedFeePerOrderKrw: royaltyType === "FIXED_PER_ORDER" ? fixedPerOrder : 0,
-        excludeDeliveryFee: true,
-        tiers: royaltyType === "TIERED_PROGRESSIVE" ? [{ upToMonthlySalesKrw: 30_000_000, rateBps: 300 }] : [],
-        topTierRateBps: royaltyType === "TIERED_PROGRESSIVE" ? 400 : 0,
+        excludeDeliveryFee: latestRule?.royaltyPolicy.excludeDeliveryFee ?? true,
+        tiers: royaltyType === "TIERED_PROGRESSIVE" ? existingTiers : [],
+        topTierRateBps: royaltyType === "TIERED_PROGRESSIVE" ? existingTopTier : 0,
       },
       roundingMode,
-      voucherGrouping: "PER_ORDER",
+      voucherGrouping: latestRule?.voucherGrouping ?? "PER_ORDER",
       accounts: latestRule?.accounts ?? KOREAN_STANDARD_ACCOUNTS,
     };
     await onSubmit(spec);

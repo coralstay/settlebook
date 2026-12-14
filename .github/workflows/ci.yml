@@ -61,10 +61,12 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install and build frontend
+      - name: Install, lint, test, and build frontend
         working-directory: frontend
         run: |
           npm ci --no-audit --no-fund
+          npm run lint
+          npm test
           npm run build
 
   infra-and-security:
@@ -90,9 +92,9 @@ jobs:
 
       - name: Lint Helm charts
         run: |
-          helm lint deploy/helm/settlebook-api
-          helm lint deploy/helm/external-simulator
-          helm lint deploy/helm/settlebook-web
+          helm lint deploy/helm/settlebook-api -f deploy/helm/settlebook-api/values-prod.yaml
+          helm lint deploy/helm/external-simulator -f deploy/helm/external-simulator/values-prod.yaml
+          helm lint deploy/helm/settlebook-web -f deploy/helm/settlebook-web/values-prod.yaml
 
       - name: Run gitleaks secret scan
         uses: gitleaks/gitleaks-action@v2.3.9

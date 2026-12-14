@@ -16,7 +16,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Copy,
@@ -32,13 +32,14 @@ import { useAuth } from "@/components/auth-provider";
 import { cn } from "@/lib/format";
 
 interface LogEntry {
+  id: string;
   at: string;
   title: string;
   result: DispatchResult;
 }
 
 export default function SimulatorPage() {
-  const { notify } = useAuth();
+  const { canWrite, notify } = useAuth();
   const [chaos, setChaos] = useState<ChaosSnapshot | null>(null);
   const [platform, setPlatform] = useState<"BAEMIN_SIM" | "COUPANG_EATS_SIM">("BAEMIN_SIM");
   const [storeCode, setStoreCode] = useState("CK-GANGNAM");
@@ -47,20 +48,26 @@ export default function SimulatorPage() {
   const [grossAmount, setGrossAmount] = useState(32000);
   const [duplicateCount, setDuplicateCount] = useState(1);
   const [sending, setSending] = useState(false);
+  const [updatingChaos, setUpdatingChaos] = useState(false);
   const [lastOrder, setLastOrder] = useState<{ platform: "BAEMIN_SIM" | "COUPANG_EATS_SIM"; store: string; orderId: string; amount: number } | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
 
-  const loadChaos = useCallback(async () => {
-    try {
-      setChaos(await apiClient.getChaosState());
-    } catch (err) {
-      notify("error", err instanceof Error ? err.message : "시뮬레이터 상태 조회에 실패했습니다.");
-    }
-  }, [notify]);
-
   useEffect(() => {
-    void loadChaos();
-  }, [loadChaos]);
+    let cancelled = false;
+    void apiClient
+      .getChaosState()
+      .then((snapshot) => {
+        if (!cancelled) setChaos(snapshot);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          notify("error", err instanceof Error ? err.message : "시뮬레이터 상태 조회에 실패했습니다.");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [notify]);
 
   async function sendWebhook(params: {
     title: string;
@@ -71,6 +78,15 @@ export default function SimulatorPage() {
     amount: number;
     dups: number;
   }) {
+    if (!canWrite) {
+      notify("error", "시뮬레이터 웹훅 발송은 관리자(TENANT_ADMIN) 권한이 필요합니다.");
+      return;
+    }
+    if (!Number.isFinite(params.amount) || params.amount < 1000) {
+      notify("error", "음식 금액은 1,000원 이상의 정수여야 합니다.");
+      return;
+    }
+    const safeDups = Math.max(1, Math.min(5, Math.round(params.dups || 1)));
     setSending(true);
     const ts = Date.now();
     const resolvedOrderId = params.targetOrderId?.trim() || `ORD-${params.platformCode === "BAEMIN_SIM" ? "BM" : "CE"}-${ts}`;
@@ -85,14 +101,14 @@ export default function SimulatorPage() {
         orderId: resolvedOrderId,
         eventType: params.type,
         orderedAt: new Date().toISOString(),
-        grossAmountKrw: params.amount,
+        grossAmountKrw: Math.round(params.amount),
         deliveryFeeKrw: 3000,
         platformCouponKrw: 1000,
         hqCouponKrw: 500,
         storeCouponKrw: 500,
         sharedPromoCouponKrw: 1000,
         vatExemptKrw: 0,
-        duplicateCount: params.dups,
+        duplicateCount: safeDups,
       });
 
       if (params.type === "ORDER_COMPLETED") {
@@ -100,10 +116,11 @@ export default function SimulatorPage() {
           platform: params.platformCode,
           store: params.store,
           orderId: resolvedOrderId,
-          amount: params.amount,
+          amount: Math.round(params.amount),
         });
       }
-      setLogs((prev) => [{ at: new Date().toLocaleTimeString("ko-KR"), title: params.title, result: res }, ...prev.slice(0, 7)]);
+      const kstTime = new Date().toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul" });
+      setLogs((prev) => [{ id: `${ts}-${resolvedOrderId}`, at: kstTime, title: params.title, result: res }, ...prev.slice(0, 7)]);
       notify("success", `${params.title} 완료 (HTTP ${res.statusCodes.join(", ")})`);
     } catch (err) {
       notify("error", err instanceof Error ? err.message : "웹훅 발송에 실패했습니다.");
@@ -113,6 +130,11 @@ export default function SimulatorPage() {
   }
 
   async function applyChaos(mode: ChaosSnapshot["erpFailureMode"], latencyMs = 0) {
+    if (!canWrite) {
+      notify("error", "장애 주입 제어는 관리자(TENANT_ADMIN) 권한이 필요합니다.");
+      return;
+    }
+    setUpdatingChaos(true);
     try {
       const updated = await apiClient.setChaosState(mode, mode === "NONE" ? 0 : -1, latencyMs);
       setChaos(updated);
@@ -122,16 +144,23 @@ export default function SimulatorPage() {
       );
     } catch (err) {
       notify("error", err instanceof Error ? err.message : "장애 모드 변경에 실패했습니다.");
+    } finally {
+      setUpdatingChaos(false);
     }
   }
 
   return (
     <div className="space-y-6">
+      {!canWrite && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
+          읽기 전용 권한(FINANCE_VIEWER)으로 접속 중입니다. 웹훅 발송 및 외부 회계 장애 주입은 관리자 계정에서만 실행할 수 있습니다.
+        </div>
+      )}
       {/* Quick Scenario Presets */}
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <button
           type="button"
-          disabled={sending}
+          disabled={!canWrite || sending}
           onClick={() =>
             void sendWebhook({
               title: "배민 정상 주문 완료 (중첩 camelCase)",
@@ -151,7 +180,7 @@ export default function SimulatorPage() {
 
         <button
           type="button"
-          disabled={sending}
+          disabled={!canWrite || sending}
           onClick={() =>
             void sendWebhook({
               title: "쿠팡이츠 정상 주문 완료 (평면 snake_case)",
@@ -162,7 +191,7 @@ export default function SimulatorPage() {
               dups: 1,
             })
           }
-          className="text-left rounded-2xl border border-slate-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/40 p-4 shadow-xs transition cursor-pointer"
+          className="text-left rounded-2xl border border-slate-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/40 disabled:opacity-50 p-4 shadow-xs transition cursor-pointer"
         >
           <Zap className="h-4 w-4 text-emerald-600 mb-2" />
           <p className="text-xs font-bold text-slate-900">쿠팡이츠 주문 발송</p>
@@ -171,7 +200,7 @@ export default function SimulatorPage() {
 
         <button
           type="button"
-          disabled={sending}
+          disabled={!canWrite || sending}
           onClick={() =>
             void sendWebhook({
               title: "3회 중복 웹훅 멱등성 테스트",
@@ -182,7 +211,7 @@ export default function SimulatorPage() {
               dups: 3,
             })
           }
-          className="text-left rounded-2xl border border-slate-200 bg-white hover:border-indigo-300 hover:bg-indigo-50/40 p-4 shadow-xs transition cursor-pointer"
+          className="text-left rounded-2xl border border-slate-200 bg-white hover:border-indigo-300 hover:bg-indigo-50/40 disabled:opacity-50 p-4 shadow-xs transition cursor-pointer"
         >
           <Copy className="h-4 w-4 text-indigo-600 mb-2" />
           <p className="text-xs font-bold text-slate-900">3회 중복 웹훅 멱등 검증</p>
@@ -191,7 +220,7 @@ export default function SimulatorPage() {
 
         <button
           type="button"
-          disabled={sending || !lastOrder}
+          disabled={!canWrite || sending || !lastOrder}
           onClick={() =>
             lastOrder &&
             void sendWebhook({
@@ -291,7 +320,7 @@ export default function SimulatorPage() {
 
           <button
             type="button"
-            disabled={sending}
+            disabled={!canWrite || sending}
             onClick={() =>
               void sendWebhook({
                 title: `${platform} 커스텀 ${eventType}`,
@@ -337,24 +366,27 @@ export default function SimulatorPage() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <button
               type="button"
+              disabled={!canWrite || updatingChaos}
               onClick={() => void applyChaos("NONE", 0)}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
             >
               <ShieldCheck className="h-3.5 w-3.5" />
               정상 복구
             </button>
             <button
               type="button"
+              disabled={!canWrite || updatingChaos}
               onClick={() => void applyChaos("HTTP_503", 0)}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
             >
               <AlertTriangle className="h-3.5 w-3.5" />
               HTTP 503 장애
             </button>
             <button
               type="button"
+              disabled={!canWrite || updatingChaos}
               onClick={() => void applyChaos("HTTP_429", 0)}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50 cursor-pointer"
             >
               <AlertTriangle className="h-3.5 w-3.5" />
               HTTP 429 제한
@@ -375,8 +407,8 @@ export default function SimulatorPage() {
           </p>
         ) : (
           <div className="space-y-2.5 max-h-72 overflow-y-auto">
-            {logs.map((entry, i) => (
-              <div key={i} className="rounded-xl bg-white/[0.04] border border-white/10 p-3 font-mono text-[11px]">
+            {logs.map((entry) => (
+              <div key={entry.id} className="rounded-xl bg-white/[0.04] border border-white/10 p-3 font-mono text-[11px]">
                 <div className="flex items-center justify-between text-slate-400 mb-1">
                   <span className="text-indigo-300 font-semibold">{entry.title}</span>
                   <span>

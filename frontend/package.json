@@ -4,6 +4,8 @@
   "version": "2.0.0",
   "scripts": {
     "dev": "next dev --port 5173",
+    "lint": "eslint src",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "next build",
     "start": "next start --port 8080"
@@ -17,10 +19,17 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.1",
+    "jsdom": "^31.3.0",
     "tailwindcss": "^4.3.5",
-    "typescript": "^5.8.2"
+    "typescript": "^5.8.2",
+    "vitest": "^5.1.2"
   }
 }

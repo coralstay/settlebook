@@ -15,7 +15,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlaskConical, RefreshCw } from "lucide-react";
 import {
   apiClient,
@@ -44,18 +44,26 @@ export default function OverviewPage() {
   const [circuitBreaker, setCircuitBreaker] = useState<CircuitBreakerStatus | null>(null);
   const [stores, setStores] = useState<StoreView[]>([]);
 
+  const accessTokenRef = useRef<string | null>(session?.accessToken ?? null);
+  const userId = session?.userId ?? null;
+
+  useEffect(() => {
+    accessTokenRef.current = session?.accessToken ?? null;
+  }, [session?.accessToken]);
+
   const load = useCallback(async () => {
-    if (!session) return;
+    const token = accessTokenRef.current;
+    if (!token) return;
     setLoading(true);
     try {
       const from = monthStartKstIso();
       const to = todayKstIso();
       const [dailyRows, ledgerPage, reconRuns, cbStatus, storeList] = await Promise.all([
-        apiClient.listDailySettlements(session.accessToken, from, to),
-        apiClient.listLedgersKeyset(session.accessToken, from, to, null, null, 6),
-        apiClient.listReconciliations(session.accessToken),
-        apiClient.circuitBreakerStatus(session.accessToken),
-        apiClient.listStores(session.accessToken),
+        apiClient.listDailySettlements(token, from, to),
+        apiClient.listLedgersKeyset(token, from, to, null, null, 6),
+        apiClient.listReconciliations(token),
+        apiClient.circuitBreakerStatus(token),
+        apiClient.listStores(token),
       ]);
       setDaily(dailyRows);
       setLedgers(ledgerPage.items);
@@ -67,11 +75,44 @@ export default function OverviewPage() {
     } finally {
       setLoading(false);
     }
-  }, [session, notify]);
+  }, [notify]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!userId) return;
+    const token = accessTokenRef.current;
+    if (!token) return;
+    let cancelled = false;
+    const from = monthStartKstIso();
+    const to = todayKstIso();
+
+    void Promise.all([
+      apiClient.listDailySettlements(token, from, to),
+      apiClient.listLedgersKeyset(token, from, to, null, null, 6),
+      apiClient.listReconciliations(token),
+      apiClient.circuitBreakerStatus(token),
+      apiClient.listStores(token),
+    ])
+      .then(([dailyRows, ledgerPage, reconRuns, cbStatus, storeList]) => {
+        if (cancelled) return;
+        setDaily(dailyRows);
+        setLedgers(ledgerPage.items);
+        setRecons(reconRuns);
+        setCircuitBreaker(cbStatus);
+        setStores(storeList);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          notify("error", err instanceof Error ? err.message : "대시보드 데이터 조회에 실패했습니다.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, notify]);
 
   const kpis = useMemo<OverviewKpiSummary>(
     () =>

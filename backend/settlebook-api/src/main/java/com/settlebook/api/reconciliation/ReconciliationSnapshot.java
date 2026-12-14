@@ -69,6 +69,7 @@ public final class ReconciliationSnapshot {
 		UUID tenantId,
 		LocalDate businessDate,
 		MoneyKrw platformNetTotal,
+		MoneyKrw ledgerPlatformNetTotal,
 		MoneyKrw ledgerOriginal,
 		MoneyKrw ledgerAdjustment,
 		MoneyKrw ledgerReversal,
@@ -80,22 +81,33 @@ public final class ReconciliationSnapshot {
 		int deadLetterVoucherCount,
 		OffsetDateTime executedAt
 	) {
+		Objects.requireNonNull(platformNetTotal, "platformNetTotal must not be null");
+		Objects.requireNonNull(ledgerPlatformNetTotal, "ledgerPlatformNetTotal must not be null");
 		if (pendingVoucherCount < 0 || failedVoucherCount < 0 || deadLetterVoucherCount < 0) {
 			throw new IllegalArgumentException("Voucher counts must be non-negative");
 		}
 		MoneyKrw ledgerNetTotal = ledgerOriginal.plus(ledgerAdjustment).minus(ledgerReversal); // ---- 1
 		MoneyKrw erpVoucherNetTotal = erpSentOriginal.plus(erpSentAdjustment).minus(erpSentReversal);
-		MoneyKrw discrepancy = ledgerNetTotal.minus(erpVoucherNetTotal);
+		MoneyKrw platformVsLedgerDiscrepancy = platformNetTotal.minus(ledgerPlatformNetTotal);
+		MoneyKrw ledgerVsErpDiscrepancy = ledgerNetTotal.minus(erpVoucherNetTotal);
+		MoneyKrw discrepancy = platformVsLedgerDiscrepancy.abs().plus(ledgerVsErpDiscrepancy.abs());
 
 		int unresolvedCount = pendingVoucherCount + failedVoucherCount + deadLetterVoucherCount;
-		ReconciliationStatus status = (discrepancy.isZero() && unresolvedCount == 0) // ---- 2
+		ReconciliationStatus status = (platformVsLedgerDiscrepancy.isZero()
+			&& ledgerVsErpDiscrepancy.isZero()
+			&& unresolvedCount == 0) // ---- 2
 			? ReconciliationStatus.MATCHED
 			: ReconciliationStatus.MISMATCHED;
 
 		Map<String, Object> details = new LinkedHashMap<>();
+		details.put("ledgerPlatformNetTotalKrw", ledgerPlatformNetTotal.amountKrw());
+		details.put("platformVsLedgerDiscrepancyKrw", platformVsLedgerDiscrepancy.amountKrw());
+		details.put("ledgerVsErpDiscrepancyKrw", ledgerVsErpDiscrepancy.amountKrw());
 		details.put("ledgerOriginalKrw", ledgerOriginal.amountKrw());
+		details.put("ledgerAdjustmentKrw", ledgerAdjustment.amountKrw());
 		details.put("ledgerReversalKrw", ledgerReversal.amountKrw());
 		details.put("erpSentOriginalKrw", erpSentOriginal.amountKrw());
+		details.put("erpSentAdjustmentKrw", erpSentAdjustment.amountKrw());
 		details.put("erpSentReversalKrw", erpSentReversal.amountKrw());
 		details.put("pendingVoucherCount", pendingVoucherCount);
 		details.put("failedVoucherCount", failedVoucherCount);

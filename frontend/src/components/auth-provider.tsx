@@ -17,7 +17,7 @@
 "use client";
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { apiClient, AuthSession, registerSessionSyncHandler } from "@/api/client";
+import { apiClient, AuthSession, registerSessionSyncHandler, syncKnownSession } from "@/api/client";
 
 export interface ToastItem {
   id: number;
@@ -42,23 +42,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [hydrating, setHydrating] = useState(true);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const toastTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const toastSeqRef = useRef(0);
+  const toastTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
 
   const dismissToast = useCallback((id: number) => {
+    const existing = toastTimersRef.current.get(id);
+    if (existing !== undefined) {
+      clearTimeout(existing);
+      toastTimersRef.current.delete(id);
+    }
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
   const notify = useCallback(
     (kind: ToastItem["kind"], message: string) => {
-      const id = Date.now() + Math.floor(Math.random() * 1000);
+      toastSeqRef.current += 1;
+      const id = toastSeqRef.current;
       setToasts((prev) => [...prev.slice(-3), { id, kind, message }]);
       const timer = setTimeout(() => {
-        toastTimersRef.current.delete(timer);
-        dismissToast(id);
+        toastTimersRef.current.delete(id);
+        setToasts((prev) => prev.filter((item) => item.id !== id));
       }, 4500);
-      toastTimersRef.current.add(timer);
+      toastTimersRef.current.set(id, timer);
     },
-    [dismissToast]
+    []
   );
 
   useEffect(() => {
@@ -70,8 +77,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         channel.onmessage = (ev: MessageEvent) => {
           const msg = ev.data as { type?: string; session?: AuthSession };
           if (msg?.type === "SESSION_UPDATED" && msg.session) {
+            syncKnownSession(msg.session);
             setSession(msg.session);
           } else if (msg?.type === "LOGGED_OUT") {
+            syncKnownSession(null);
             setSession(null);
           }
         };

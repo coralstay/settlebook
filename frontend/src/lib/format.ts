@@ -20,8 +20,9 @@ export function formatKrw(value: number | null | undefined): string {
 }
 
 export function formatCompactKrw(value: number): string {
-  const abs = Math.abs(value);
-  const sign = value < 0 ? "-" : "";
+  const n = typeof value === "number" && Number.isFinite(value) ? value : 0;
+  const abs = Math.abs(n);
+  const sign = n < 0 ? "-" : "";
   if (abs >= 100_000_000) {
     return `${sign}${(abs / 100_000_000).toFixed(2)}억`;
   }
@@ -32,7 +33,8 @@ export function formatCompactKrw(value: number): string {
 }
 
 export function formatBps(bps: number): string {
-  return `${(bps / 100).toFixed(2)}%`;
+  const n = typeof bps === "number" && Number.isFinite(bps) ? bps : 0;
+  return `${(n / 100).toFixed(2)}%`;
 }
 
 export function formatKstDateTime(iso: string | null | undefined): string {

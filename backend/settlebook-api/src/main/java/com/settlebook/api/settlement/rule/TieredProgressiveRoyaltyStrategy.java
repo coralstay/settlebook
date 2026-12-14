@@ -53,13 +53,13 @@ public class TieredProgressiveRoyaltyStrategy implements RoyaltyStrategy {
 			}
 			long capacityInTier = tier.upToMonthlySalesKrw() - cursor;
 			long slice = Math.min(remaining, capacityInTier);
-			totalRoyalty += rounding.applyBps(slice, tier.rateBps());
-			cursor += slice;
+			totalRoyalty = Math.addExact(totalRoyalty, rounding.applyBps(slice, tier.rateBps()));
+			cursor = Math.addExact(cursor, slice);
 			remaining -= slice;
 		}
 
 		if (remaining > 0L) {
-			totalRoyalty += rounding.applyBps(remaining, policy.topTierRateBps());
+			totalRoyalty = Math.addExact(totalRoyalty, rounding.applyBps(remaining, policy.topTierRateBps()));
 		}
 		return totalRoyalty;
 	}

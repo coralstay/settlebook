@@ -17,6 +17,7 @@
 package com.settlebook.api.ingestion;
 
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.Locale;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -38,7 +39,7 @@ public class BaeminSimNormalizer implements DeliveryPlatformNormalizer {
 		String eventTypeRaw = requireText(payload, "eventType");
 		String storeCode = requireText(payload, "storeCode");
 		String orderNo = requireText(payload, "orderNo");
-		Instant orderedAt = Instant.parse(requireText(payload, "orderedAt"));
+		Instant orderedAt = parseInstant(requireText(payload, "orderedAt"));
 
 		JsonNode amounts = payload.path("amounts");
 		if (amounts.isMissingNode() || !amounts.isObject()) {
@@ -58,19 +59,38 @@ public class BaeminSimNormalizer implements DeliveryPlatformNormalizer {
 			storeCode,
 			orderNo,
 			orderedAt,
-			amounts.path("foodAmount").asLong(0L),
-			amounts.path("deliveryTip").asLong(0L),
-			amounts.path("baeminCoupon").asLong(0L),
-			amounts.path("brandCoupon").asLong(0L),
-			amounts.path("storeCoupon").asLong(0L),
-			amounts.path("sharedPromoCoupon").asLong(0L),
-			amounts.path("vatExemptAmount").asLong(0L)
+			optionalIntegralLong(amounts, "foodAmount"),
+			optionalIntegralLong(amounts, "deliveryTip"),
+			optionalIntegralLong(amounts, "baeminCoupon"),
+			optionalIntegralLong(amounts, "brandCoupon"),
+			optionalIntegralLong(amounts, "storeCoupon"),
+			optionalIntegralLong(amounts, "sharedPromoCoupon"),
+			optionalIntegralLong(amounts, "vatExemptAmount")
 		);
+	}
+
+	private static Instant parseInstant(String value) {
+		try {
+			return Instant.parse(value);
+		} catch (DateTimeParseException ex) {
+			throw new IllegalArgumentException("BAEMIN_SIM payload has invalid ISO-8601 orderedAt");
+		}
+	}
+
+	private static long optionalIntegralLong(JsonNode node, String field) {
+		JsonNode child = node.path(field);
+		if (child.isMissingNode() || child.isNull()) {
+			return 0L;
+		}
+		if (!child.isIntegralNumber()) {
+			throw new IllegalArgumentException("BAEMIN_SIM field '" + field + "' must be an integer KRW amount");
+		}
+		return child.longValue();
 	}
 
 	private static String requireText(JsonNode node, String field) {
 		JsonNode child = node.path(field);
-		if (child.isMissingNode() || child.asString().isBlank()) {
+		if (child.isMissingNode() || child.isNull() || !child.isString() || child.asString().isBlank()) {
 			throw new IllegalArgumentException("BAEMIN_SIM payload missing required field: " + field);
 		}
 		return child.asString();

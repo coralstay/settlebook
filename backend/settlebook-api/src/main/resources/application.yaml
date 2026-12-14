@@ -24,12 +24,12 @@ spring:
       maximum-pool-size: ${HIKARI_MAX_POOL_SIZE:10}
       minimum-idle: ${HIKARI_MIN_IDLE:2}
       connection-timeout: 5000
-      leak-detection-threshold: 10000
+      leak-detection-threshold: 25000
       max-lifetime: 1500000
       keepalive-time: 300000
       data-source-properties:
         connectTimeout: 5
-        socketTimeout: 15
+        socketTimeout: 20
         options: "-c statement_timeout=${DB_STATEMENT_TIMEOUT_MS:15000} -c lock_timeout=${DB_LOCK_TIMEOUT_MS:5000} -c idle_in_transaction_session_timeout=${DB_IDLE_IN_TX_TIMEOUT_MS:30000}"
 
   lifecycle:

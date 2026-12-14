@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 액세스 토큰 서명에 비대칭 RSA(RS256) 키를 사용하고, 운영 환경의 PEM 키 주입과 로컬·테스트 환경의
 //   무설정 임시 키 자동 생성을 단일 스프링 설정 클래스에서 일관되게 제공해야 했다.
@@ -29,28 +29,35 @@ import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
 /**
  * Configures RS256 asymmetric JWT signing/verification keys and BCrypt password hashing.
- * Uses configured PEM keys in production and generates an ephemeral 2048-bit RSA keypair when unset locally.
+ * Fails fast in the 'prod' profile when PEM keys are missing; generates an ephemeral 2048-bit RSA keypair locally.
  */
 @Configuration
 @EnableConfigurationProperties(SecurityProperties.class)
 public class JwtKeyConfig {
 
+	private static final Logger log = LoggerFactory.getLogger(JwtKeyConfig.class);
+
 	@Bean
-	RSAKey jwtRsaKey(SecurityProperties props) throws Exception {
+	RSAKey jwtRsaKey(SecurityProperties props, Environment environment) throws Exception {
 		String pubPem = props.jwt().publicKeyPem();
 		String privPem = props.jwt().privateKeyPem();
 
@@ -61,7 +68,15 @@ public class JwtKeyConfig {
 			KeyFactory keyFactory = KeyFactory.getInstance("RSA");
 			publicKey = (RSAPublicKey) keyFactory.generatePublic(new X509EncodedKeySpec(decodePem(pubPem)));
 			privateKey = (RSAPrivateKey) keyFactory.generatePrivate(new PKCS8EncodedKeySpec(decodePem(privPem)));
+			if (publicKey.getModulus().bitLength() < 2048) {
+				throw new IllegalStateException("Configured RSA JWT key must be at least 2048 bits");
+			}
 		} else {
+			boolean prodActive = Arrays.asList(environment.getActiveProfiles()).contains("prod");
+			if (prodActive) {
+				throw new IllegalStateException("Persistent RS256 PEM keys are required when 'prod' profile is active");
+			}
+			log.warn("RS256 PEM keys not configured; generating ephemeral 2048-bit RSA keypair for non-prod environment");
 			KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
 			generator.initialize(2048);
 			KeyPair keyPair = generator.generateKeyPair();
@@ -81,8 +96,10 @@ public class JwtKeyConfig {
 	}
 
 	@Bean
-	JwtDecoder jwtDecoder(RSAKey rsaKey) throws Exception {
-		return NimbusJwtDecoder.withPublicKey(rsaKey.toRSAPublicKey()).build();
+	JwtDecoder jwtDecoder(RSAKey rsaKey, SecurityProperties props) throws Exception {
+		NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey(rsaKey.toRSAPublicKey()).build();
+		decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(props.jwt().issuer()));
+		return decoder;
 	}
 
 	@Bean
@@ -92,6 +109,7 @@ public class JwtKeyConfig {
 
 	private static byte[] decodePem(String pem) {
 		String normalized = pem
+			.replace("\\n", "\n")
 			.replaceAll("-----BEGIN [A-Z ]+-----", "")
 			.replaceAll("-----END [A-Z ]+-----", "")
 			.replaceAll("\\s+", "");

@@ -16,8 +16,9 @@
 
 "use client";
 
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -45,57 +46,111 @@ export default function LedgersPage() {
   const [cursorStack, setCursorStack] = useState<CursorPoint[]>([{ date: null, id: null }]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
+  const accessTokenRef = useRef<string | null>(session?.accessToken ?? null);
+  const abortRef = useRef<AbortController | null>(null);
+  const userId = session?.userId ?? null;
+
+  useEffect(() => {
+    accessTokenRef.current = session?.accessToken ?? null;
+  }, [session?.accessToken]);
+
   const fetchAll = useCallback(
-    async (cursor: CursorPoint, resetDaily: boolean) => {
-      if (!session) return;
+    async (cursor: CursorPoint, resetDaily: boolean): Promise<boolean> => {
+      const token = accessTokenRef.current;
+      if (!token) return false;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
       setLoading(true);
       try {
         if (resetDaily) {
           const [d, l] = await Promise.all([
-            apiClient.listDailySettlements(session.accessToken, from, to),
-            apiClient.listLedgersKeyset(session.accessToken, from, to, cursor.date, cursor.id, 15),
+            apiClient.listDailySettlements(token, from, to, controller.signal),
+            apiClient.listLedgersKeyset(token, from, to, cursor.date, cursor.id, 15, controller.signal),
           ]);
           setDaily(d);
           setPage(l);
         } else {
-          const l = await apiClient.listLedgersKeyset(session.accessToken, from, to, cursor.date, cursor.id, 15);
+          const l = await apiClient.listLedgersKeyset(token, from, to, cursor.date, cursor.id, 15, controller.signal);
           setPage(l);
         }
+        return true;
       } catch (err) {
+        if (controller.signal.aborted) {
+          return false;
+        }
         notify("error", err instanceof Error ? err.message : "원장 조회에 실패했습니다.");
+        return false;
       } finally {
-        setLoading(false);
+        if (abortRef.current === controller) {
+          setLoading(false);
+        }
       }
     },
-    [session, from, to, notify]
+    [from, to, notify]
   );
 
+  // Trigger initial & date-range fetch on userId/date change only (not on background 13.5-min token refresh)
   useEffect(() => {
-    setCursorStack([{ date: null, id: null }]);
-    void fetchAll({ date: null, id: null }, true);
-  }, [fetchAll]);
+    if (!userId) return;
+    let cancelled = false;
+    const token = accessTokenRef.current;
+    if (!token) return;
+    const controller = new AbortController();
+    abortRef.current?.abort();
+    abortRef.current = controller;
+
+    void Promise.all([
+      apiClient.listDailySettlements(token, from, to, controller.signal),
+      apiClient.listLedgersKeyset(token, from, to, null, null, 15, controller.signal),
+    ])
+      .then(([d, l]) => {
+        if (cancelled) return;
+        setDaily(d);
+        setPage(l);
+        setCursorStack([{ date: null, id: null }]);
+        setExpandedId(null);
+      })
+      .catch((err: unknown) => {
+        if (cancelled || controller.signal.aborted) return;
+        notify("error", err instanceof Error ? err.message : "원장 조회에 실패했습니다.");
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [userId, from, to, notify]);
 
   function handleSearch() {
+    if (from && to && from > to) {
+      notify("error", "시작 영업일은 종료 영업일보다 늦을 수 없습니다.");
+      return;
+    }
     setExpandedId(null);
     setCursorStack([{ date: null, id: null }]);
     void fetchAll({ date: null, id: null }, true);
   }
 
-  function handleNextPage() {
+  async function handleNextPage() {
     if (!page?.hasNext || !page.nextCursorDate || !page.nextCursorId) return;
     const nextCursor: CursorPoint = { date: page.nextCursorDate, id: page.nextCursorId };
-    setCursorStack((prev) => [...prev, nextCursor]);
-    setExpandedId(null);
-    void fetchAll(nextCursor, false);
+    const ok = await fetchAll(nextCursor, false);
+    if (ok) {
+      setCursorStack((prev) => [...prev, nextCursor]);
+      setExpandedId(null);
+    }
   }
 
-  function handlePrevPage() {
+  async function handlePrevPage() {
     if (cursorStack.length <= 1) return;
     const trimmed = cursorStack.slice(0, -1);
     const prevCursor = trimmed[trimmed.length - 1];
-    setCursorStack(trimmed);
-    setExpandedId(null);
-    void fetchAll(prevCursor, false);
+    const ok = await fetchAll(prevCursor, false);
+    if (ok) {
+      setCursorStack(trimmed);
+      setExpandedId(null);
+    }
   }
 
   return (
@@ -220,7 +275,7 @@ export default function LedgersPage() {
             <span className="text-xs text-slate-500">페이지 {cursorStack.length}</span>
             <button
               type="button"
-              onClick={handlePrevPage}
+              onClick={() => void handlePrevPage()}
               disabled={cursorStack.length <= 1 || loading}
               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
             >
@@ -229,7 +284,7 @@ export default function LedgersPage() {
             </button>
             <button
               type="button"
-              onClick={handleNextPage}
+              onClick={() => void handleNextPage()}
               disabled={!page?.hasNext || loading}
               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
             >
@@ -270,9 +325,17 @@ export default function LedgersPage() {
                   return (
                     <Fragment key={entry.id}>
                       <tr
+                        tabIndex={0}
+                        aria-expanded={isOpen}
                         onClick={() => setExpandedId(isOpen ? null : entry.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setExpandedId(isOpen ? null : entry.id);
+                          }
+                        }}
                         className={cn(
-                          "cursor-pointer transition",
+                          "cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500",
                           isOpen ? "bg-indigo-50/50" : "hover:bg-slate-50/80"
                         )}
                       >
@@ -306,7 +369,7 @@ export default function LedgersPage() {
                               balanced ? "bg-emerald-50 text-emerald-700" : "bg-rose-100 text-rose-700"
                             )}
                           >
-                            <CheckCircle2 className="h-3 w-3" />
+                            {balanced ? <CheckCircle2 className="h-3 w-3" /> : <AlertTriangle className="h-3 w-3" />}
                             {balanced ? "BALANCED" : "UNBALANCED"}
                           </span>
                         </td>

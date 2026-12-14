@@ -27,6 +27,6 @@ public class HalfUpRoundingStrategy implements RoundingStrategy {
 	@Override
 	public long divideToKrw(long numerator, long denominator) {
 		RoundingStrategy.validateFraction(numerator, denominator);
-		return (numerator + (denominator / 2L)) / denominator;
+		return Math.addExact(numerator, denominator / 2L) / denominator;
 	}
 }

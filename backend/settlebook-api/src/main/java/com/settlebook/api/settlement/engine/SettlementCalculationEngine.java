@@ -44,6 +44,7 @@ public class SettlementCalculationEngine {
 
 	public static final ZoneId KOREA_ZONE = ZoneId.of("Asia/Seoul");
 	public static final String PLATFORM_PAYABLE_ACCOUNT_CODE = "2590";
+	public static final String SALES_ALLOWANCE_ACCOUNT_CODE = "4090";
 
 	private final RoundingStrategyRegistry roundingRegistry;
 	private final RoyaltyStrategyRegistry royaltyRegistry;
@@ -129,12 +130,27 @@ public class SettlementCalculationEngine {
 		RoundingStrategy rounding
 	) {
 		MoneyKrw sharedPromo = MoneyKrw.of(input.sharedPromoCouponKrw());
-		MoneyKrw sharedHq = rounding.applyBps(sharedPromo, BasisPoints.of(policy.hqShareBps()));
-		MoneyKrw sharedStore = rounding.applyBps(sharedPromo, BasisPoints.of(policy.storeShareBps()));
-		MoneyKrw sharedPlatform = sharedPromo.minus(sharedHq).minus(sharedStore);
-		if (sharedPlatform.isNegative()) { // ---- 2
-			sharedStore = sharedStore.plus(sharedPlatform);
+		MoneyKrw sharedHq;
+		MoneyKrw sharedStore;
+		MoneyKrw sharedPlatform;
+		if (policy.platformShareBps() > 0) {
+			sharedHq = rounding.applyBps(sharedPromo, BasisPoints.of(policy.hqShareBps())).min(sharedPromo);
+			sharedStore = rounding.applyBps(sharedPromo, BasisPoints.of(policy.storeShareBps()))
+				.min(sharedPromo.minus(sharedHq));
+			sharedPlatform = sharedPromo.minus(sharedHq).minus(sharedStore); // ---- 2
+		} else {
+			// When platform share is 0 bps, never leak rounding residual onto the non-participating platform
 			sharedPlatform = MoneyKrw.ZERO;
+			if (policy.hqShareBps() > 0 && policy.storeShareBps() > 0) {
+				sharedHq = rounding.applyBps(sharedPromo, BasisPoints.of(policy.hqShareBps())).min(sharedPromo);
+				sharedStore = sharedPromo.minus(sharedHq);
+			} else if (policy.hqShareBps() > 0) {
+				sharedHq = sharedPromo;
+				sharedStore = MoneyKrw.ZERO;
+			} else {
+				sharedHq = MoneyKrw.ZERO;
+				sharedStore = sharedPromo;
+			}
 		}
 		return new CouponAllocation(
 			MoneyKrw.of(input.hqCouponKrw()).plus(sharedHq),
@@ -287,6 +303,16 @@ public class SettlementCalculationEngine {
 			lines.add(new SettlementCalculationResult.LedgerLineDraft(
 				seq++, EntrySide.CREDIT, acc.royaltyPayable(), "미지급로열티", royaltyFee.amountKrw(),
 				"본사 정산 로열티 미지급금"
+			));
+		}
+		if (lines.isEmpty() && input.grossAmountKrw() > 0L) {
+			lines.add(new SettlementCalculationResult.LedgerLineDraft(
+				seq++, EntrySide.DEBIT, SALES_ALLOWANCE_ACCOUNT_CODE, "매출에누리(쿠폰전액할인)", input.grossAmountKrw(),
+				"가맹점·본사 쿠폰 전액 차감 주문 (" + input.externalOrderId() + ")"
+			));
+			lines.add(new SettlementCalculationResult.LedgerLineDraft(
+				seq++, EntrySide.CREDIT, acc.taxableSales(), "배달매출(과세)", input.grossAmountKrw(),
+				"쿠폰 전액 상계 기준 총매출"
 			));
 		}
 		return lines;

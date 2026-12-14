@@ -34,11 +34,14 @@ import com.settlebook.api.maintenance.MaintenanceRetentionWorker;
 import com.settlebook.api.outbox.OutboxRelayWorker;
 import com.settlebook.api.outbox.VoucherCreatedEvent;
 import com.settlebook.api.outbox.VoucherEventPublisher;
+import com.settlebook.api.reconciliation.ReconciliationService;
 import com.settlebook.api.security.AuthService;
 import com.settlebook.api.security.WebhookHmacSigner;
 import com.settlebook.api.settlement.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.service.TenantRuleService;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.voucher.VoucherDispatchService;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -61,9 +64,11 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -121,6 +126,15 @@ class ProductionResilienceIntegrationTest {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private ReconciliationService reconciliationService;
+
+	@Autowired
+	private VoucherDispatchService voucherDispatchService;
+
+	@Autowired
+	private CircuitBreaker accountingErpCircuitBreaker;
 
 	@BeforeEach
 	void clearPublished() {
@@ -404,5 +418,166 @@ class ProductionResilienceIntegrationTest {
 		);
 		assertThat(remainingOld).isZero();
 		assertThat(remainingRecent).isEqualTo(1);
+	}
+
+	@Test
+	void v5HardeningBlocksChildPartitionBypassLedgerMutationsAndZeroLineOrphanHeaders() {
+		UUID tenantId = seedTenantWithStoreAndRule("V5SEC");
+		String payload = """
+			{
+			  "eventId": "EVT-V5-1",
+			  "eventType": "ORDER_COMPLETED",
+			  "storeCode": "ST-RES-01",
+			  "orderNo": "ORD-V5-1",
+			  "orderedAt": "2026-12-14T05:00:00Z",
+			  "amounts": {"foodAmount": 30000, "deliveryTip": 3000}
+			}
+			""";
+		var outcome = ingestionService.ingest(tenantId, "BAEMIN_SIM", "v1=test", payload);
+		assertThat(outcome.status()).isEqualTo("PROCESSED");
+
+		// 1. Direct child partition query as settlebook_app MUST be denied (prevents RLS bypass)
+		assertThatThrownBy(() -> tenantTx.executeAsTenant(tenantId, () ->
+			jdbcTemplate.queryForObject("SELECT COUNT(*) FROM ledger_entries_2026_12", Integer.class)
+		)).isInstanceOf(DataAccessException.class);
+
+		// 2. Append-only immutability trigger blocks UPDATE and DELETE on ledger_entries
+		assertThatThrownBy(() -> tenantTx.runAsTenant(tenantId, () ->
+			jdbcTemplate.update(
+				"UPDATE ledger_entries SET description = 'tampered' WHERE id = ? AND business_date = DATE '2026-12-14'",
+				outcome.ledgerEntryId()
+			)
+		)).isInstanceOf(DataIntegrityViolationException.class);
+
+		// 3. Deferred constraint trigger rejects committing a 0-line orphan ledger header
+		UUID storeId = tenantTx.executeAsTenant(tenantId, () ->
+			jdbcTemplate.queryForObject("SELECT id FROM stores WHERE store_code = 'ST-RES-01'", UUID.class)
+		);
+		assertThatThrownBy(() -> tenantTx.runAsTenant(tenantId, () -> {
+			UUID orphanId = UUID.randomUUID();
+			jdbcTemplate.update(
+				"""
+				INSERT INTO ledger_entries (id, tenant_id, store_id, business_date, rule_version, entry_type,
+				  idempotency_key, total_debit_krw, total_credit_krw, description)
+				VALUES (?, ?, ?, DATE '2026-12-14', 1, 'ORIGINAL', ?, 10000, 10000, 'Zero-line orphan')
+				""",
+				orphanId, tenantId, storeId, "ORPHAN-" + orphanId
+			);
+		})).isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	void suspendedTenantUsersCannotLoginOrRefreshTokens() {
+		UUID tenantId = seedTenantWithStoreAndRule("SUSP");
+		Instant now = Instant.now();
+		String email = "susp-" + tenantId.toString().substring(0, 6) + "@settlebook.dev";
+		userRepository.saveAndFlush(new UserEntity(
+			UUID.randomUUID(), tenantId, email, passwordEncoder.encode("StrongPass!2026"), "TENANT_ADMIN", true, now, now
+		));
+
+		AuthService.AuthTokens issued = authService.login(email, "StrongPass!2026");
+		assertThat(issued.accessToken()).isNotBlank();
+
+		jdbcTemplate.update("UPDATE tenants SET status = 'SUSPENDED' WHERE id = ?", tenantId);
+
+		assertThatThrownBy(() -> authService.login(email, "StrongPass!2026"))
+			.isInstanceOf(BadCredentialsException.class);
+		assertThatThrownBy(() -> authService.refresh(issued.refreshToken()))
+			.isInstanceOf(BadCredentialsException.class);
+	}
+
+	@Test
+	void crossMidnightCancellationMatchesBothDaysInTrueThreeWayReconciliationAndRejectsWrongStore() {
+		UUID tenantId = seedTenantWithStoreAndRule("MIDNIGHT");
+		Instant now = Instant.now();
+		tenantTx.runAsTenant(tenantId, () -> storeRepository.saveAndFlush(new StoreEntity(
+			UUID.randomUUID(), tenantId, "ST-RES-02", "홍대 복원력점", "220-81-22222", "ACTIVE", now, now
+		)));
+
+		var sale = ingestionService.ingest(tenantId, "BAEMIN_SIM", "v1=test", """
+			{
+			  "eventId": "EVT-MID-SALE",
+			  "eventType": "ORDER_COMPLETED",
+			  "storeCode": "ST-RES-01",
+			  "orderNo": "ORD-MID-1",
+			  "orderedAt": "2026-12-14T05:00:00Z",
+			  "amounts": {"foodAmount": 30000, "deliveryTip": 3000, "brandCoupon": 1000}
+			}
+			""");
+		assertThat(sale.status()).isEqualTo("PROCESSED");
+
+		// Mismatched storeCode on cancellation must be rejected before mutating another store
+		assertThatThrownBy(() -> ingestionService.ingest(tenantId, "BAEMIN_SIM", "v1=test", """
+			{
+			  "eventId": "EVT-MID-WRONG-STORE",
+			  "eventType": "ORDER_CANCELLED",
+			  "storeCode": "ST-RES-02",
+			  "orderNo": "ORD-MID-1",
+			  "orderedAt": "2026-12-15T05:00:00Z",
+			  "amounts": {"foodAmount": 30000, "deliveryTip": 3000, "brandCoupon": 1000}
+			}
+			""")).isInstanceOf(IllegalArgumentException.class);
+
+		// Valid next-day cancellation
+		var rev = ingestionService.ingest(tenantId, "BAEMIN_SIM", "v1=test", """
+			{
+			  "eventId": "EVT-MID-CANCEL",
+			  "eventType": "ORDER_CANCELLED",
+			  "storeCode": "ST-RES-01",
+			  "orderNo": "ORD-MID-1",
+			  "orderedAt": "2026-12-15T05:00:00Z",
+			  "amounts": {"foodAmount": 30000, "deliveryTip": 3000, "brandCoupon": 1000}
+			}
+			""");
+		assertThat(rev.status()).isEqualTo("REVERSED");
+
+		// Mark both vouchers SENT to isolate reconciliation check
+		tenantTx.runAsTenant(tenantId, () -> jdbcTemplate.update(
+			"UPDATE accounting_vouchers SET status = 'SENT', external_voucher_no = 'ERP-MID', sent_at = NOW() WHERE id IN (?, ?)",
+			sale.voucherId(), rev.voucherId()
+		));
+
+		var dayD = reconciliationService.runReconciliation(tenantId, LocalDate.of(2026, 12, 14));
+		var dayDPlus1 = reconciliationService.runReconciliation(tenantId, LocalDate.of(2026, 12, 15));
+
+		assertThat(dayD.status()).isEqualTo("MATCHED");
+		assertThat(dayD.discrepancyKrw()).isZero();
+		assertThat(dayD.platformTotalKrw()).isEqualTo(32_000L);
+		assertThat(dayD.details().get("ledgerPlatformNetTotalKrw")).isEqualTo(32_000L);
+
+		assertThat(dayDPlus1.status()).isEqualTo("MATCHED");
+		assertThat(dayDPlus1.discrepancyKrw()).isZero();
+		assertThat(dayDPlus1.platformTotalKrw()).isEqualTo(-32_000L);
+		assertThat(dayDPlus1.details().get("ledgerPlatformNetTotalKrw")).isEqualTo(-32_000L);
+	}
+
+	@Test
+	void circuitBreakerOpenDeferralNeverBurnsVoucherAttemptCountIntoDeadLetter() {
+		UUID tenantId = seedTenantWithStoreAndRule("CBDEF");
+		var sale = ingestionService.ingest(tenantId, "BAEMIN_SIM", "v1=test", """
+			{
+			  "eventId": "EVT-CBDEF-1",
+			  "eventType": "ORDER_COMPLETED",
+			  "storeCode": "ST-RES-01",
+			  "orderNo": "ORD-CBDEF-1",
+			  "orderedAt": "2026-12-14T08:00:00Z",
+			  "amounts": {"foodAmount": 25000, "deliveryTip": 2000}
+			}
+			""");
+
+		accountingErpCircuitBreaker.transitionToOpenState();
+		try {
+			for (int i = 0; i < 5; i++) {
+				var outcome = voucherDispatchService.dispatch(tenantId, sale.voucherId());
+				assertThat(outcome.status()).isEqualTo("FAILED");
+			}
+			Map<String, Object> row = tenantTx.executeAsTenant(tenantId, () ->
+				jdbcTemplate.queryForMap("SELECT status, attempt_count FROM accounting_vouchers WHERE id = ?", sale.voucherId())
+			);
+			assertThat(row.get("status")).isEqualTo("FAILED");
+			assertThat(((Number) row.get("attempt_count")).intValue()).isZero();
+		} finally {
+			accountingErpCircuitBreaker.reset();
+		}
 	}
 }

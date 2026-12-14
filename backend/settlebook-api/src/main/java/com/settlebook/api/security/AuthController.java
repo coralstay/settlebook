@@ -24,6 +24,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
@@ -43,10 +45,12 @@ public class AuthController {
 
 	private final AuthService authService;
 	private final SecurityProperties securityProperties;
+	private final Clock clock;
 
-	public AuthController(AuthService authService, SecurityProperties securityProperties) {
+	public AuthController(AuthService authService, SecurityProperties securityProperties, Clock clock) {
 		this.authService = authService;
 		this.securityProperties = securityProperties;
+		this.clock = clock;
 	}
 
 	@PostMapping("/login")
@@ -79,7 +83,7 @@ public class AuthController {
 	}
 
 	private ResponseEntity<AuthResponse> buildAuthResponse(AuthService.AuthTokens tokens) {
-		long maxAgeSeconds = Math.max(0, Duration.between(Instant.now(), tokens.refreshTokenExpiresAt()).toSeconds());
+		long maxAgeSeconds = Math.max(0, Duration.between(clock.instant(), tokens.refreshTokenExpiresAt()).toSeconds());
 		ResponseCookie refreshCookie = ResponseCookie.from(
 				securityProperties.cookie().refreshCookieName(),
 				tokens.refreshToken()
@@ -121,8 +125,8 @@ public class AuthController {
 	}
 
 	public record LoginRequest(
-		@NotBlank @Email String email,
-		@NotBlank String password
+		@NotBlank @Email @Size(max = 254) String email,
+		@NotBlank @Size(max = 128) String password
 	) {
 	}
 

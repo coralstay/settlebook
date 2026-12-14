@@ -73,21 +73,22 @@ updated_date: '2026-12-14'
 ## 4. 실측 검증 결과 (`Verify`)
 
 1. **컨테이너 이미지 취약점 재스캔 (`Trivy v0.74.0`, `--severity HIGH,CRITICAL --ignore-unfixed --exit-code 1`)**:
-   - `settlebook-api:v1.0.7` (`alpine 3.24.4` + `app/app.jar`): 조치 전 `HIGH 9건` → **조치 후 `0건` (PASS)**
+   - `settlebook-api:v1.0.8` (`alpine 3.24.4` + `app/app.jar`): 조치 전 `HIGH 9건` → **조치 후 `0건` (PASS)**
    - `external-simulator:v1.0.5` (`alpine 3.24.4` + `app/app.jar`): 조치 전 `HIGH 9건` → **조치 후 `0건` (PASS)**
-   - `settlebook-web:v2.0.4` (`alpine 3.25.0` + `Next.js 16` standalone): 조치 전 런타임 번들 `npm` `node-tar` HIGH 다수 → **조치 후 `0건` (PASS)**
+   - `settlebook-web:v2.0.5` (`alpine 3.25.0` + `Next.js 16` standalone): 조치 전 런타임 번들 `npm` `node-tar` HIGH 다수 → **조치 후 `0건` (PASS)**
 2. **코드·의존성·코드형 인프라 보안 스캔**:
    - `trivy config --severity HIGH,CRITICAL --exit-code 1`: **25개 대상 `0건` (PASS)**
    - `gitleaks detect --source . --no-banner`, `trivy fs --scanners vuln,secret`, `npm --prefix frontend audit --omit=dev`: **취약점 `0건`, 유출 비밀키 `0건` (PASS)**
-3. **9계층 자동화 테스트 피라미드 (`./backend/gradlew -p backend check pitest`)**:
-   - `QuickTheories` 속성 기반 테스트(2,500건) + `ArchUnit` 16개 경계 규칙(`JPA` `FetchType.LAZY` 및 리포지토리 격리 강제 포함) + `WebMvc` 슬라이스 + `OpenAPI 3` 계약 스냅샷 + `PostgreSQL 18`·`Pub/Sub` 통합·동시성 11종 + 실무 장애 복원력 회귀 테스트 8종 + `PIT` 변이 사멸률 `93%` + `JaCoCo` 줄 `86.41%` 및 OWASP 회귀 테스트(`SSRF 400`, `duplicateCount 400`, `Chaos` 상한 클램핑, `256 KiB` 초과 웹훅 `413`, `Jackson` 내부 클래스명 미노출, 보안 응답 헤더) **전량 통과**
-4. **실운영 `Google Cloud Platform` 공인 `HTTPS` (`https://settlebook.8-232-76-212.sslip.io`) 재배포 및 추가 검수 (`v1.0.7` / `v1.0.5` / `v2.0.4`)**:
+3. **9계층 자동화 테스트 피라미드 (`./backend/gradlew -p backend check pitest` + 프런트엔드 `ESLint`·`Vitest`)**:
+   - 백엔드 82개 전량 통과: `QuickTheories` 속성 기반 테스트(2,500건) + `ArchUnit` 16개 경계 규칙 + `WebMvc` 슬라이스(`404`/`405`/`400` 표준 오류 보존) + `OpenAPI 3` 계약 스냅샷 + `PostgreSQL 18` `Flyway V5`(자식 파티션 직접 권한 회수·행 수준 보안·불변 트리거·0행 고아 원장 차단)·동시성 11종 + 실무 장애 복원력 회귀 테스트 12종(정지 고객사 로그인·리프레시 차단, 자정 경계 진짜 3자 대사 일치, 회로 차단기 개방 시 전표 `attemptCount` 미차감) + `PIT` 변이 사멸률 `91%`(미커버 변이 `0건`) + `JaCoCo` 통과
+   - 프런트엔드: `ESLint`(`eslint-config-next`, 오류·경고 `0건`) + `Vitest` 9개 회귀 테스트(`401` 재시도 오류 보존, 탭 간 동기화 중복 방지, `X-Requested-With` 헤더, 경로 인코딩, 규칙 폼 승계) + `TypeScript`·`Next.js` 빌드 통과
+4. **실운영 `Google Cloud Platform` 공인 `HTTPS` (`https://settlebook.8-232-76-212.sslip.io`) 재배포 및 추가 검수 (`v1.0.8` / `v1.0.5` / `v2.0.5`)**:
    - `TLSv1.3` 관리형 인증서(`settlebook-managed-cert`, 발급자 `Google Trust Services WR3`, 만료 `2027-01-27`), `HTTP→HTTPS 301` 영구 리다이렉트, `HSTS`(`max-age=31536000; includeSubDomains`), `Secure; HttpOnly; SameSite=Strict` 리프레시 쿠키, `HTTP/2` 및 `HTTP/3(Alt-Svc: h3=":443")` 활성화 실측 확인
    - `Cloud Armor` OWASP CRS 차단 실측: SQLi `403`, XSS `403`, LFI `403` 확인 + `json_parsing = "STANDARD"` 적용 후 정상 JSON 로그인 `200 OK` 확인
-   - `SSRF`(`169.254.169.254`, `https://example.com`) `400` 차단, `duplicateCount=99` `400` 차단, 극단 웹훅 타임스탬프(`±999999999999999999`·비숫자) `401 RFC 9457` 차단 확인
-   - 주문 완료(`ORIGINAL`)→취소 역분개(`REVERSAL`, 파티션 프루닝 조회)→실제 Google Cloud Pub/Sub 전표 발송(`16/16 SENT`)→3자 대사 `MATCHED`(`discrepancyKrw: 0`), 키셋 페이지네이션(`RFC 8288 Link`), 로그아웃(`204` + `Max-Age=0`) 후 구 리프레시 쿠키 재사용 `401` 거부 확인
-   - `Next.js` 7경로 및 `API` 보안 응답 헤더(`CSP`, `HSTS`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`) 실응답 및 전 파드 오류 로그 `0건` 확인
-   - `k6` 실운영 `HTTPS` 스모크 부하 검증(5 VU, 15초, `v1.0.7`+`v1.0.5`+`v2.0.4`): `311` 요청(`622/622` 체크 `100.00%` 통과, 실패율 `0.00%`, 평균 `38.41 ms`, 중앙값 `46.49 ms`, `p(95) 58.58 ms`)
+   - `SSRF`(`169.254.169.254`, `https://example.com`) `400` 차단, `duplicateCount=99` `400` 차단, 극단 웹훅 타임스탬프(`±999999999999999999`·비숫자) `401 RFC 9457` 차단, 없는 경로 `404`·미지원 메서드 `405`·잘못된 UUID `400` 표준 오류 보존 확인
+   - 실운영 `Cloud SQL PostgreSQL 18.7` `Flyway V5` 적용(`0.621s`), 주문 완료(`ORIGINAL`)→취소 역분개(`REVERSAL`, 파티션 프루닝 조회)→실제 Google Cloud Pub/Sub 전표 발송(`20/20 SENT`)→진짜 3자 대사 `MATCHED`(`platformTotalKrw == ledgerPlatformNetTotalKrw == 165,000원`, `discrepancyKrw: 0`), 키셋 페이지네이션(`RFC 8288 Link`), 로그아웃(`204` + `Max-Age=0`) 후 구 리프레시 쿠키 재사용 `401` 거부 확인
+   - `Next.js` 7경로 및 `API` 보안 응답 헤더(`CSP`, `HSTS`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`) 실응답 및 전 파드 오류 로그·`TaskSchedulerRouter` 경고 `0건` 확인
+   - `k6` 실운영 `HTTPS` 스모크 부하 검증(5 VU, 15초, `v1.0.8`+`v1.0.5`+`v2.0.5`): `322` 요청(`644/644` 체크 `100.00%` 통과, 실패율 `0.00%`, 평균 `30.46 ms`, 중앙값 `20.25 ms`, `p(95) 59.69 ms`)
 
 ---
 

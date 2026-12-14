@@ -81,28 +81,34 @@ public class VoucherDispatchService {
 
 		// Step 2: Invoke external Accounting ERP OUTSIDE database transaction via bulkhead + Resilience4j CircuitBreaker
 		boolean permitAcquired = false;
+		AccountingErpClient.ErpVoucherResponse response;
 		try {
 			permitAcquired = erpBulkhead.tryAcquire(properties.bulkheadMaxWait().toMillis(), TimeUnit.MILLISECONDS);
 			if (!permitAcquired) {
-				throw new IllegalStateException("ERP_BULKHEAD_SATURATED: max concurrent ERP calls reached");
+				OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+				voucher.recordTransientDeferral("ERP_BULKHEAD_SATURATED: max concurrent ERP calls reached", now);
+				log.warn("ERP bulkhead saturated; deferring voucherId={} without consuming attemptCount", voucher.id());
+				tenantTx.runAsTenant(tenantId, () -> voucherRepository.saveState(voucher));
+				return DispatchOutcome.from(voucher);
 			}
-			AccountingErpClient.ErpVoucherResponse response = erpCircuitBreaker.executeSupplier( // ---- 2
+			response = erpCircuitBreaker.executeSupplier( // ---- 2
 				() -> erpClient.postVoucher(bundle.erpRequest())
 			);
-			OffsetDateTime sentAt = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-			voucher.markSent(response.externalVoucherNo(), sentAt);
-			tenantTx.runAsTenant(tenantId, () -> voucherRepository.saveState(voucher));
-			return DispatchOutcome.from(voucher);
 		} catch (InterruptedException ie) {
 			Thread.currentThread().interrupt();
 			OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-			voucher.recordDispatchFailure("DISPATCH_INTERRUPTED", properties.maxVoucherAttempts(), now);
+			voucher.recordTransientDeferral("DISPATCH_INTERRUPTED", now);
+			tenantTx.runAsTenant(tenantId, () -> voucherRepository.saveState(voucher));
+			return DispatchOutcome.from(voucher);
+		} catch (CallNotPermittedException cbEx) {
+			OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+			voucher.recordTransientDeferral("CIRCUIT_BREAKER_OPEN: " + cbEx.getMessage(), now);
+			log.warn("ERP circuit breaker OPEN; deferring voucherId={} without consuming attemptCount={} cbState={}",
+				voucher.id(), voucher.attemptCount(), erpCircuitBreaker.getState());
 			tenantTx.runAsTenant(tenantId, () -> voucherRepository.saveState(voucher));
 			return DispatchOutcome.from(voucher);
 		} catch (Exception ex) {
-			String errorReason = ex instanceof CallNotPermittedException
-				? "CIRCUIT_BREAKER_OPEN: " + ex.getMessage()
-				: ex.getClass().getSimpleName() + ": " + ex.getMessage();
+			String errorReason = ex.getClass().getSimpleName() + ": " + ex.getMessage();
 			OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 
 			voucher.recordDispatchFailure(errorReason, properties.maxVoucherAttempts(), now); // ---- 3
@@ -116,6 +122,13 @@ public class VoucherDispatchService {
 				erpBulkhead.release();
 			}
 		}
+
+		// Step 3: Persist SENT state outside the ERP failure catch so a transient DB commit error never
+		// calls recordDispatchFailure() on an already-SENT in-memory voucher (idempotent replay recovers cleanly).
+		OffsetDateTime sentAt = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+		voucher.markSent(response.externalVoucherNo(), sentAt);
+		tenantTx.runAsTenant(tenantId, () -> voucherRepository.saveState(voucher));
+		return DispatchOutcome.from(voucher);
 	}
 
 	public List<DispatchOutcome> replayFailedAndDeadLetter(UUID tenantId) {
@@ -125,7 +138,12 @@ public class VoucherDispatchService {
 		);
 		List<DispatchOutcome> outcomes = new ArrayList<>();
 		for (UUID voucherId : voucherIds) {
-			outcomes.add(dispatch(tenantId, voucherId));
+			DispatchOutcome outcome = dispatch(tenantId, voucherId);
+			outcomes.add(outcome);
+			if (erpCircuitBreaker.getState() == CircuitBreaker.State.OPEN) {
+				log.warn("Stopping voucher replay batch early because circuit breaker opened after {} items", outcomes.size());
+				break;
+			}
 		}
 		return outcomes;
 	}

@@ -116,6 +116,7 @@ class OutboxMessageRepository {
 	}
 
 	void saveState(OutboxMessage message) {
+		// Guard against an expired-lease slow worker overwriting an already-PUBLISHED row
 		dsl.update(OUTBOX_EVENTS)
 			.set(OUTBOX_EVENTS.STATUS, message.status().name())
 			.set(OUTBOX_EVENTS.RETRY_COUNT, message.retryCount())
@@ -123,6 +124,7 @@ class OutboxMessageRepository {
 			.set(OUTBOX_EVENTS.PUBLISHED_AT, message.publishedAt())
 			.set(OUTBOX_EVENTS.LAST_ERROR, message.lastError())
 			.where(OUTBOX_EVENTS.ID.eq(message.id()))
+			.and(OUTBOX_EVENTS.STATUS.eq(OutboxStatus.PENDING.name()))
 			.execute();
 	}
 }

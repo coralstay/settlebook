@@ -16,18 +16,21 @@ package com.settlebook.api.reconciliation;
 
 import static com.settlebook.api.jooq.Tables.ACCOUNTING_VOUCHERS;
 import static com.settlebook.api.jooq.Tables.LEDGER_ENTRIES;
+import static com.settlebook.api.jooq.Tables.LEDGER_LINES;
 import static com.settlebook.api.jooq.Tables.NORMALIZED_ORDERS;
 import static com.settlebook.api.jooq.Tables.RECONCILIATION_RUNS;
+import static com.settlebook.api.jooq.Tables.TENANT_SETTLEMENT_RULES;
 
 import com.settlebook.api.kernel.EntryType;
 import com.settlebook.api.kernel.MoneyKrw;
-import com.settlebook.api.kernel.OrderStatus;
 import com.settlebook.api.kernel.VoucherStatus;
+import com.settlebook.api.settlement.engine.SettlementCalculationEngine;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.jooq.DSLContext;
+import org.jooq.Field;
 import org.jooq.JSONB;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
@@ -47,11 +50,63 @@ class ReconciliationRepository {
 		this.objectMapper = objectMapper;
 	}
 
+	/**
+	 * Computes true business-date order-book net platform settlement:
+	 * SUM(net_payment_krw for orders completed on businessDate)
+	 * - SUM(net_payment_krw for orders reversed on businessDate).
+	 * Preserves immutable historical reconciliation even across midnight cancellations.
+	 */
 	MoneyKrw sumActiveOrderNetPayments(LocalDate businessDate) {
-		long sum = dsl.select(DSL.coalesce(DSL.sum(NORMALIZED_ORDERS.NET_PAYMENT_KRW), BigDecimal.ZERO))
+		long completedOnDate = dsl.select(DSL.coalesce(DSL.sum(NORMALIZED_ORDERS.NET_PAYMENT_KRW), BigDecimal.ZERO))
 			.from(NORMALIZED_ORDERS)
 			.where(NORMALIZED_ORDERS.BUSINESS_DATE.eq(businessDate))
-			.and(NORMALIZED_ORDERS.ORDER_STATUS.ne(OrderStatus.CANCELLED.name()))
+			.fetchSingle()
+			.value1()
+			.longValueExact();
+
+		long reversedOnDate = dsl.select(DSL.coalesce(DSL.sum(NORMALIZED_ORDERS.NET_PAYMENT_KRW), BigDecimal.ZERO))
+			.from(LEDGER_ENTRIES)
+			.join(NORMALIZED_ORDERS)
+			.on(LEDGER_ENTRIES.ORDER_ID.eq(NORMALIZED_ORDERS.ID))
+			.where(LEDGER_ENTRIES.BUSINESS_DATE.eq(businessDate))
+			.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.REVERSAL.name()))
+			.fetchSingle()
+			.value1()
+			.longValueExact();
+
+		return MoneyKrw.of(Math.subtractExact(completedOnDate, reversedOnDate));
+	}
+
+	/**
+	 * Computes the net platform settlement movement posted in double-entry ledger lines on businessDate
+	 * across platform receivable, platform payable (2590), and platform commission expense accounts
+	 * (which algebraically equals net_payment_krw for both ORIGINAL and REVERSAL entries under every rule).
+	 */
+	MoneyKrw sumLedgerPlatformMovement(LocalDate businessDate) {
+		Field<String> receivableAcct = DSL.coalesce(
+			DSL.field("({0} -> 'accounts' ->> 'platformReceivable')", String.class, TENANT_SETTLEMENT_RULES.RULE_SPEC),
+			DSL.inline("1080")
+		);
+		Field<String> commissionAcct = DSL.coalesce(
+			DSL.field("({0} -> 'accounts' ->> 'platformCommissionExpense')", String.class, TENANT_SETTLEMENT_RULES.RULE_SPEC),
+			DSL.inline("8310")
+		);
+		Field<Long> signedAmount = DSL.when(LEDGER_LINES.ENTRY_SIDE.eq("DEBIT"), LEDGER_LINES.AMOUNT_KRW)
+			.otherwise(LEDGER_LINES.AMOUNT_KRW.neg());
+
+		long sum = dsl.select(DSL.coalesce(DSL.sum(signedAmount), BigDecimal.ZERO))
+			.from(LEDGER_LINES)
+			.join(LEDGER_ENTRIES)
+			.on(LEDGER_LINES.LEDGER_ENTRY_ID.eq(LEDGER_ENTRIES.ID)
+				.and(LEDGER_LINES.BUSINESS_DATE.eq(LEDGER_ENTRIES.BUSINESS_DATE)))
+			.leftJoin(TENANT_SETTLEMENT_RULES)
+			.on(TENANT_SETTLEMENT_RULES.TENANT_ID.eq(LEDGER_ENTRIES.TENANT_ID)
+				.and(TENANT_SETTLEMENT_RULES.VERSION.eq(LEDGER_ENTRIES.RULE_VERSION)))
+			.where(LEDGER_LINES.BUSINESS_DATE.eq(businessDate))
+			.and(LEDGER_ENTRIES.BUSINESS_DATE.eq(businessDate))
+			.and(LEDGER_LINES.ACCOUNT_CODE.eq(receivableAcct)
+				.or(LEDGER_LINES.ACCOUNT_CODE.eq(commissionAcct))
+				.or(LEDGER_LINES.ACCOUNT_CODE.eq(SettlementCalculationEngine.PLATFORM_PAYABLE_ACCOUNT_CODE)))
 			.fetchSingle()
 			.value1()
 			.longValueExact();

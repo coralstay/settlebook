@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -39,6 +40,7 @@ import com.settlebook.api.settlement.api.TenantRuleController;
 import com.settlebook.api.settlement.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.service.TenantRuleService;
 import com.settlebook.api.tenancy.TenantContext;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -82,7 +84,7 @@ class WebMvcSliceTest {
 			)
 		);
 
-		MockMvc mvc = MockMvcBuilders.standaloneSetup(new AuthController(authService, props))
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(new AuthController(authService, props, Clock.systemUTC()))
 			.setControllerAdvice(new GlobalExceptionHandler())
 			.build();
 
@@ -164,5 +166,23 @@ class WebMvcSliceTest {
 			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("private")))
 			.andExpect(header().string(HttpHeaders.LINK, containsString("rel=\"next\"")))
 			.andExpect(header().string(HttpHeaders.LINK, containsString("cursorId=" + cursorId)));
+	}
+
+	@Test
+	void globalExceptionHandlerPreserves404And405AndTypeMismatch400InsteadOf500() throws Exception {
+		TenantRuleService ruleService = mock(TenantRuleService.class);
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(new TenantRuleController(ruleService))
+			.setControllerAdvice(new GlobalExceptionHandler())
+			.build();
+
+		mvc.perform(get("/api/v1/nonexistent-endpoint"))
+			.andExpect(status().isNotFound());
+
+		mvc.perform(delete("/api/v1/rules"))
+			.andExpect(status().isMethodNotAllowed());
+
+		mvc.perform(get("/api/v1/rules").param("tenantId", "not-a-valid-uuid"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.type").value("https://settlebook.dev/problems/invalid-parameter"));
 	}
 }

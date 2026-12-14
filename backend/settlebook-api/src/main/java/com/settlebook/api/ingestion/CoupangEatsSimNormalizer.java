@@ -39,11 +39,11 @@ public class CoupangEatsSimNormalizer implements DeliveryPlatformNormalizer {
 		String storeCode = requireText(payload, "merchant_store_id");
 		String orderId = requireText(payload, "order_id");
 
-		long epochMs = payload.path("created_at_epoch_ms").asLong(-1L);
-		if (epochMs <= 0) {
+		JsonNode epochNode = payload.path("created_at_epoch_ms");
+		if (epochNode.isMissingNode() || !epochNode.isIntegralNumber() || epochNode.longValue() <= 0L) {
 			throw new IllegalArgumentException("COUPANG_EATS_SIM payload missing valid created_at_epoch_ms");
 		}
-		Instant orderedAt = Instant.ofEpochMilli(epochMs);
+		Instant orderedAt = Instant.ofEpochMilli(epochNode.longValue());
 
 		NormalizedDeliveryCommand.EventType eventType = switch (action.toUpperCase(Locale.ROOT)) {
 			case "DELIVERED", "ORDER_COMPLETED" -> NormalizedDeliveryCommand.EventType.ORDER_COMPLETED;
@@ -58,19 +58,30 @@ public class CoupangEatsSimNormalizer implements DeliveryPlatformNormalizer {
 			storeCode,
 			orderId,
 			orderedAt,
-			payload.path("gross_krw").asLong(0L),
-			payload.path("rider_fee_krw").asLong(0L),
-			payload.path("platform_coupon_krw").asLong(0L),
-			payload.path("brand_coupon_krw").asLong(0L),
-			payload.path("store_coupon_krw").asLong(0L),
-			payload.path("promo_shared_krw").asLong(0L),
-			payload.path("tax_free_krw").asLong(0L)
+			optionalIntegralLong(payload, "gross_krw"),
+			optionalIntegralLong(payload, "rider_fee_krw"),
+			optionalIntegralLong(payload, "platform_coupon_krw"),
+			optionalIntegralLong(payload, "brand_coupon_krw"),
+			optionalIntegralLong(payload, "store_coupon_krw"),
+			optionalIntegralLong(payload, "promo_shared_krw"),
+			optionalIntegralLong(payload, "tax_free_krw")
 		);
+	}
+
+	private static long optionalIntegralLong(JsonNode node, String field) {
+		JsonNode child = node.path(field);
+		if (child.isMissingNode() || child.isNull()) {
+			return 0L;
+		}
+		if (!child.isIntegralNumber()) {
+			throw new IllegalArgumentException("COUPANG_EATS_SIM field '" + field + "' must be an integer KRW amount");
+		}
+		return child.longValue();
 	}
 
 	private static String requireText(JsonNode node, String field) {
 		JsonNode child = node.path(field);
-		if (child.isMissingNode() || child.asString().isBlank()) {
+		if (child.isMissingNode() || child.isNull() || !child.isString() || child.asString().isBlank()) {
 			throw new IllegalArgumentException("COUPANG_EATS_SIM payload missing required field: " + field);
 		}
 		return child.asString();

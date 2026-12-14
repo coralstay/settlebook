@@ -109,6 +109,39 @@ settlebook/
 
 ---
 
+## 프로덕션 준비 수준 정밀 진단 및 Priority 0 보수 결과 (4개 영역 전수 감사 · 2026-12-14)
+
+전체 소스 코드(백엔드 핵심 77개 파일, 원장·파이프라인·시뮬레이터·마이그레이션 73개 파일, 프런트엔드 31개 파일, 인프라·자동화·테스트 21개 스위트)를 파일 단위로 전수 감사한 뒤, **코드·데이터베이스·프런트엔드 영역의 치명(Priority 0) 결함을 일괄 보수(`v1.0.8` / `v2.0.5` · `Flyway V5`)**했습니다. 아래는 4개 영역별 조치 완료 항목과 상용 전환 시 남는 인프라·운영 한계입니다.
+
+### 1. 백엔드 핵심 · 보안 · 정산 엔진 (`settlebook-api` 코어)
+- **강점 및 보수 완료 (`A안` 반영)**:
+  - **정지 고객사 콘솔 차단 및 타이밍 오라클 제거 (`AuthService.java`)**: 로그인·리프레시 갱신 시 `TenantRepository`로 소속 고객사 `ACTIVE` 상태를 검증하고, `BCrypt` 비교를 계정·테넌트 상태 판별보다 항상 선행 실행하며 로그 이메일을 마스킹함.
+  - **표준 `4xx` 오류 보존 (`GlobalExceptionHandler.java`)**: `ResponseEntityExceptionHandler` 상속으로 `404`·`405`·`415`·타입 불일치 `400`이 `500`으로 오분류되던 결함을 제거하고, `DeadlockLoserDataAccessException`·`CannotGetJdbcConnectionException`을 `503 Retry-After: 2`로, `ArithmeticException`을 `400`으로 매핑함.
+  - **암호화·스케줄러·타임아웃 보강 (`JwtKeyConfig.java`, `SchedulingConfig.java`, `application.yaml`)**: `prod` 프로필 `RSA` 개인키 누락 시 즉시 기동 실패, `iss` 클레임 검증 추가, 전용 `@Primary` 4스레드 `taskScheduler` 등록(단일 스레드 기아·경고 제거), `socketTimeout(20s)`·`leak-detection-threshold(25s)`를 `statement_timeout(15s)`보다 크게 정렬함.
+  - **정산 계산·입력 경계 보수 (`SettlementCalculationEngine.java`, `SettlementOrderInput.java`, `SettlementRuleSpec.java`)**: `FLOOR_KRW` + 플랫폼 분담률 `0%` 조건의 `1원` 누수 제거, `100%` 가맹점 쿠폰·수수료 `0원` 주문의 균형 대조 분개(`4090`/`4010`) 생성, 쿠폰 합계 `Math.addExact` 오버플로 차단 및 상한 부여, 소문자 플랫폼 키 정규화·`null` 수수료율·중복 로열티 구간 거부.
+- **남는 상용화 과제**: 무중단 다중 `HMAC`·`JWKS` 키 회전, 웹훅 비밀 키 `KMS` 봉투 암호화, `domain/` 내 미사용 `Java Persistence API` 껍데기 정리, 미구현 `DAILY_STORE_BATCH` 옵션 제거.
+
+### 2. 원장 · 적재 파이프라인 · 아웃박스 · 대사 · 데이터베이스 · 시뮬레이터
+- **강점 및 보수 완료 (`A안` 반영)**:
+  - **실제 3자 일치 대사 및 자정 경계 정합성 (`ReconciliationSnapshot.java`, `ReconciliationRepository.java`)**: 영업일 완료 주문 순결제액에서 당일 역분개 주문을 차감한 `platformNetTotal`을 `ledger_lines`의 플랫폼 정산 계정 순이동(`ledgerPlatformNetTotal`)과 직접 비교하고, 동시에 `ledgerNetTotal == erpVoucherNetTotal`과 미완료 전표 `0건`을 모두 강제해 자정 경계 익일 취소와 주문-원장 누락을 정확히 검증함.
+  - **`Flyway V5` 자식 파티션 행 수준 보안 봉쇄·불변성 강제 (`V5__security_rls_child_partitions_and_immutability.sql`)**: 모든 기존·신규 자식 파티션에서 `settlebook_app` 직접 권한을 회수하고 자식 파티션 행 수준 보안·`BEFORE UPDATE OR DELETE` 불변 트리거·0행 고아 원장 헤더 커밋 차단 지연 트리거·fail-closed `current_app_tenant_id()`·누락 인덱스를 적용함.
+  - **회로 차단기 개방 시 전표 보호 및 취소·아웃박스 보강 (`AccountingVoucher.java`, `VoucherDispatchService.java`, `VoucherRepository.java`, `OutboxMessageRepository.java`, `DeliveryEventIngestionService.java`, `BaeminSimNormalizer.java`, `CoupangEatsSimNormalizer.java`)**: 회로 차단기 `OPEN`·격벽 포화·종료 인터럽트 시 `attemptCount`를 소모하지 않는 `recordTransientDeferral()` 도입, 외부 전송 성공 후 데이터베이스 저장 오류 분리, 재전송 대상에서 `PENDING` 제외, 아웃박스 `saveState` `PENDING` 조건부 갱신, 취소 웹훅 `storeCode == order.storeId()` 검증 및 원분개 `ruleVersion` 보존, 정규화기 엄격 정수·타임스탬프 파싱 적용.
+- **남는 상용화 과제**: 외부 회계 전사적 자원 관리 시스템 원격 잔액 조회 연동, 월말 주문 익월 취소 시 누진 로열티 소급 정산 정책, 다중 파드 보존 배치 분산 락 및 `2030년` 이후 파티션 자동 생성 스케줄러.
+
+### 3. 프런트엔드 운영 콘솔 (`Next.js 16 + React 19 + TypeScript`)
+- **강점 및 보수 완료 (`A안` 반영)**:
+  - **정적 린트·단위/컴포넌트 테스트 도입 및 지속적 통합 연결**: `ESLint`(`eslint-config-next` core-web-vitals·typescript, 오류·경고 `0건`)와 `Vitest` + `@testing-library/react`(9개 회귀 테스트)를 도입해 `.github/workflows/ci.yml`에서 매 푸시마다 `lint → test → build`를 강제함.
+  - **런타임 버그 5종 및 보안·접근성 보수 (`client.ts`, `auth-provider.tsx`, `ledgers/page.tsx`, `rule-version-create-form.tsx`, `simulator/page.tsx`, `format.ts`, `error.tsx`)**: ① `401` 재시도 후 하위 `403`/`500` 오류 보존, ② `syncKnownSession()`으로 탭 간 리프레시 중복 방지 연결, ③ `userId` 기준 조회로 13.5분 선제 갱신 시 `/ledgers` 커서 초기화·재조회 폭주 차단 및 `AbortController`·오류 시 커서 미변경 적용, ④ 규칙 생성 시 기존 타 플랫폼·정책·`0`값(`??`) 승계, ⑤ `/simulator` `canWrite` 역할 가드, `X-Requested-With` 헤더, `voucherId` 경로 인코딩, `HTML 502` 오류 정제, 키보드 접근 원장 행(`tabIndex`/`Enter`/`Space`), 구 `frontend/dist` 정리.
+- **남는 상용화 과제**: 브라우저 종단간 테스트(`Playwright`), 서버 미들웨어 기반 라우트 보호, `Content-Security-Policy` `Nonce` 전환, 실제 고객사 운영 전환 시 데모 로그인·`/simulator` 번들 분리.
+
+### 4. 인프라 · 지속적 통합/전달 · 관측성 · 테스트 피라미드
+- **강점**: 공인 `HTTPS` `TLS 1.3`, `Google Cloud Armor` 웹 애플리케이션 방화벽, 워크로드 신원 연합, 실제 `PostgreSQL 18` 동시성 11종 + `Flyway V5` 보안·불변성·3자 대사 회귀 테스트 포함 백엔드 82개 전량 통과(`PIT` 변이 사멸률 `91%`·미커버 `0건`), `Helm values-prod.yaml` 지속적 통합 린트 강제.
+- **남는 상용화 과제 (비용 `$10` 예산 게이트 및 데모 검수 경계로 유지 중)**:
+  - **실운영 데모·단일 인스턴스 경계**: 현재 월 실부담 `$10` 비용 게이트 준수와 검수 편의상 `SPRING_PROFILES_ACTIVE=demo`, 단일 레플리카(`PodDisruptionBudget` 비활성), `Cloud SQL` 단일 존 `db-f1-micro`·삭제 보호 `false`, `/sim`·`/swagger-ui` 경로, `sslip.io` 도메인을 유지함. 상용 고객사 오픈 시 `prod` 프로필·다중 레플리카·지역 고가용성 데이터베이스·자체 도메인·`NetworkPolicy`로 전환 필요.
+  - **인프라·관측성 고도화 대상**: `Terraform` 원격 `Google Cloud Storage` 상태 백엔드 이전, `Secret Manager` 시크릿별 최소 권한 및 자동 동기화, 가변 태그 대신 다이제스트 고정, `Continuous Delivery (지속적 전달)` 3갈래(`cd-image-release`·`Argo CD`·`Cloud Deploy`) 단일화, `Google Cloud Trace` 실제 분산 추적 수출 및 `Cloud Monitoring` 알림 채널 연결, `OpenAPI` 본문 필드 단위 계약 검사·실제 `Pub/Sub` 스트리밍 구독자 통합 테스트 확장.
+
+---
+
 ## 로컬 실행 및 검증
 
 ### 1. 백엔드 전체 검증 (9계층 테스트: `QuickTheories` + `ArchUnit` 16규칙 + `WebMvc` + `OpenAPI` 스냅샷 + `Testcontainers` + `JaCoCo` + `PIT` 변이 테스트)

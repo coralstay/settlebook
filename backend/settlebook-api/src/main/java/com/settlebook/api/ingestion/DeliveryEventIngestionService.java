@@ -30,6 +30,7 @@ import java.time.ZoneOffset;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -78,7 +79,12 @@ public class DeliveryEventIngestionService {
 		String signatureHeader,
 		String rawPayloadJson
 	) {
-		JsonNode payloadNode = objectMapper.readTree(rawPayloadJson);
+		JsonNode payloadNode;
+		try {
+			payloadNode = objectMapper.readTree(rawPayloadJson);
+		} catch (JacksonException ex) {
+			throw new IllegalArgumentException("Malformed JSON request payload");
+		}
 		NormalizedDeliveryCommand cmd = normalizerRegistry.resolve(platformCode).normalize(payloadNode);
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 
@@ -171,6 +177,11 @@ public class DeliveryEventIngestionService {
 			.orElseThrow(() -> new IllegalStateException(
 				"Original order not found for cancellation: " + cmd.platformCode() + "/" + cmd.externalOrderId()
 			));
+		if (!order.storeId().equals(storeId)) {
+			throw new IllegalArgumentException(
+				"Cancellation storeCode does not match original order store for " + cmd.externalOrderId()
+			);
+		}
 		if (order.isAlreadyCancelled()) {
 			return IngestionOutcome.duplicateIgnored(tenantId, cmd, reversalDate);
 		}
@@ -185,7 +196,7 @@ public class DeliveryEventIngestionService {
 
 		String revIdemKey = "REV:" + cmd.platformCode() + ":" + cmd.externalOrderId();
 		UUID reversalEntryId = ledgerPostingRepository.persistLedgerDraft(
-			tenantId, storeId, order.id(), ruleVersion, original.entryId(), revIdemKey, reversalDraft, now
+			tenantId, order.storeId(), order.id(), original.ruleVersion(), original.entryId(), revIdemKey, reversalDraft, now
 		);
 		UUID voucherId = ledgerPostingRepository.persistPendingVoucherAndOutbox(
 			tenantId, reversalDate, reversalEntryId, "VCH:" + revIdemKey, DEFAULT_ERP_PROVIDER, VOUCHER_TOPIC, now
@@ -198,7 +209,7 @@ public class DeliveryEventIngestionService {
 
 		DailySettlementDelta reversalDelta = DailySettlementDelta.forCancelledOrder(order, original.draft(), origAcc);
 		ingestionRepository.applyDailySettlementDelta(
-			tenantId, storeId, reversalDate, cmd.platformCode(), reversalDelta, now
+			tenantId, order.storeId(), reversalDate, cmd.platformCode(), reversalDelta, now
 		);
 		return IngestionOutcome.reversed(tenantId, cmd, reversalDate, reversalEntryId, voucherId);
 	}

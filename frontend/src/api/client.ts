@@ -45,6 +45,10 @@ export function registerSessionSyncHandler(handler: ((session: AuthSession | nul
   sessionUpdatedHandler = handler;
 }
 
+export function syncKnownSession(session: AuthSession | null): void {
+  lastKnownSession = session;
+}
+
 export function broadcastAuthEvent(event: { type: "SESSION_UPDATED"; session: AuthSession } | { type: "LOGGED_OUT" }): void {
   if (event.type === "SESSION_UPDATED") {
     lastKnownSession = event.session;
@@ -92,24 +96,35 @@ async function rawFetchJson<T>(
   });
   if (!resp.ok) {
     const text = await resp.text();
-    let detail = text || `HTTP ${resp.status}`;
-    try {
-      const parsed = JSON.parse(text) as { detail?: string; title?: string; message?: string };
-      detail = parsed.detail ?? parsed.message ?? parsed.title ?? detail;
-    } catch {
-      // keep raw body text
+    const trimmed = text.trim();
+    let detail = `HTTP ${resp.status}`;
+    if (trimmed) {
+      try {
+        const parsed = JSON.parse(trimmed) as { detail?: string; title?: string; message?: string };
+        detail = parsed.detail ?? parsed.message ?? parsed.title ?? detail;
+      } catch {
+        // Avoid dumping raw HTML proxy error pages (502/504) into UI toasts
+        detail = trimmed.startsWith("<") ? `HTTP ${resp.status} 요청 처리 중 오류가 발생했습니다.` : trimmed.slice(0, 200);
+      }
     }
     return { status: resp.status, errorMessage: detail };
   }
   if (resp.status === 204) {
     return { status: 204, data: undefined as T };
   }
-  return { status: resp.status, data: (await resp.json()) as T };
+  const bodyText = await resp.text();
+  if (!bodyText.trim()) {
+    return { status: resp.status, data: undefined as T };
+  }
+  return { status: resp.status, data: JSON.parse(bodyText) as T };
 }
 
 async function executeRefreshLocked(): Promise<AuthSession> {
   const runRefresh = async (): Promise<AuthSession> => {
-    const res = await rawFetchJson<AuthSession>(`${API_BASE}/api/v1/auth/refresh`, { method: "POST" });
+    const res = await rawFetchJson<AuthSession>(`${API_BASE}/api/v1/auth/refresh`, {
+      method: "POST",
+      headers: { "X-Requested-With": "XMLHttpRequest" },
+    });
     if (res.errorMessage !== undefined || !res.data) {
       lastKnownSession = null;
       sessionUpdatedHandler?.(null);
@@ -156,16 +171,18 @@ async function requestJson<T>(
   }
   // Auto-refresh once on expired access token (401) for authenticated non-auth API calls
   if (first.status === 401 && accessToken && !url.includes("/api/v1/auth/")) {
+    let refreshed: AuthSession;
     try {
-      const refreshed = await refreshSingleFlight();
-      const retried = await rawFetchJson<T>(url, options, refreshed.accessToken);
-      if (retried.errorMessage === undefined) {
-        return retried.data as T;
-      }
-      throw new Error(retried.errorMessage);
+      refreshed = await refreshSingleFlight();
     } catch {
       throw new Error(first.errorMessage);
     }
+    // Preserve exact downstream 400/403/500 error from the retried request instead of overwriting with stale 401
+    const retried = await rawFetchJson<T>(url, options, refreshed.accessToken);
+    if (retried.errorMessage === undefined) {
+      return retried.data as T;
+    }
+    throw new Error(retried.errorMessage);
   }
   throw new Error(first.errorMessage);
 }
@@ -186,6 +203,7 @@ export const apiClient = {
     try {
       await requestJson<void>(`${API_BASE}/api/v1/auth/logout`, {
         method: "POST",
+        headers: { "X-Requested-With": "XMLHttpRequest" },
       });
     } finally {
       broadcastAuthEvent({ type: "LOGGED_OUT" });
@@ -225,11 +243,11 @@ export const apiClient = {
       token
     );
   },
-  listDailySettlements(token: string, from: string, to: string): Promise<DailySettlementView[]> {
+  listDailySettlements(token: string, from: string, to: string, signal?: AbortSignal): Promise<DailySettlementView[]> {
     const params = new URLSearchParams({ from, to });
     return requestJson<DailySettlementView[]>(
       `${API_BASE}/api/v1/reports/daily-settlements?${params}`,
-      {},
+      { signal },
       token
     );
   },
@@ -239,14 +257,15 @@ export const apiClient = {
     to: string,
     cursorDate?: string | null,
     cursorId?: string | null,
-    limit = 15
+    limit = 15,
+    signal?: AbortSignal
   ): Promise<KeysetLedgerPage> {
     const params = new URLSearchParams({ from, to, limit: String(limit) });
     if (cursorDate && cursorId) {
       params.set("cursorDate", cursorDate);
       params.set("cursorId", cursorId);
     }
-    return requestJson<KeysetLedgerPage>(`${API_BASE}/api/v1/reports/ledgers?${params}`, {}, token);
+    return requestJson<KeysetLedgerPage>(`${API_BASE}/api/v1/reports/ledgers?${params}`, { signal }, token);
   },
   runReconciliation(token: string, businessDate: string): Promise<ReconciliationRunView> {
     return requestJson<ReconciliationRunView>(
@@ -266,7 +285,7 @@ export const apiClient = {
     return requestJson<VoucherView[]>(`${API_BASE}/api/v1/vouchers${qs}`, {}, token);
   },
   replayVoucher(token: string, voucherId: string): Promise<unknown> {
-    return requestJson(`${API_BASE}/api/v1/vouchers/${voucherId}/replay`, { method: "POST" }, token);
+    return requestJson(`${API_BASE}/api/v1/vouchers/${encodeURIComponent(voucherId)}/replay`, { method: "POST" }, token);
   },
   replayFailedVouchers(token: string): Promise<unknown[]> {
     return requestJson<unknown[]>(`${API_BASE}/api/v1/vouchers/replay-failed`, { method: "POST" }, token);

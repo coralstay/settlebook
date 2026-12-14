@@ -155,6 +155,26 @@ public final class AccountingVoucher {
 		this.updatedAt = occurredAt;
 	}
 
+	/**
+	 * Records transient infrastructure backpressure (CircuitBreaker OPEN, bulkhead saturation, shutdown interrupt)
+	 * WITHOUT consuming attemptCount or promoting healthy vouchers to DEAD_LETTER.
+	 */
+	public void recordTransientDeferral(String rawReason, OffsetDateTime occurredAt) {
+		Objects.requireNonNull(occurredAt, "occurredAt must not be null");
+		if (this.status == VoucherStatus.SENT) {
+			throw new IllegalStateException("Cannot defer an already SENT voucher: " + id);
+		}
+		String sanitized = rawReason == null || rawReason.isBlank() ? "TRANSIENT_DEFERRED" : rawReason;
+		if (sanitized.length() > MAX_ERROR_LENGTH) {
+			sanitized = sanitized.substring(0, MAX_ERROR_LENGTH);
+		}
+		if (this.status != VoucherStatus.DEAD_LETTER) {
+			this.status = VoucherStatus.FAILED;
+		}
+		this.lastError = sanitized;
+		this.updatedAt = occurredAt;
+	}
+
 	public UUID id() {
 		return id;
 	}

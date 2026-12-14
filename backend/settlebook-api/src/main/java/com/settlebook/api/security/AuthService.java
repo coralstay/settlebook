@@ -9,18 +9,17 @@
 // ---
 // [왜] 정산·회계 API의 장기 세션 탈취 위험을 줄이기 위해 리프레시 토큰을 매 갱신마다 1회용으로 회전시키고,
 //   이미 사용된 토큰이 재제출되면 탈취로 간주해 해당 세션 패밀리 전체를 즉시 무효화해야 했다.
-// [동작] 입력: 이메일·평문 비밀번호 또는 원문 리프레시 토큰 → 처리: login은 계정 활성·BCrypt 검증 후 새 familyId로
-//   세션 발급, refresh는 SHA-256 해시 조회·재사용/만료/폐기/계정 활성 검사·기존 토큰 회전 표기 후 동일 패밀리 새 토큰 발급,
+// [동작] 입력: 이메일·평문 비밀번호 또는 원문 리프레시 토큰 → 처리: login은 계정·소속 고객사 ACTIVE 여부와 상수 시간 BCrypt 검증 후 새 familyId로
+//   세션 발급, refresh는 SHA-256 해시 조회·폐기/만료/재사용/계정·고객사 활성 검사·기존 토큰 회전 표기 후 동일 패밀리 새 토큰 발급,
 //   logout은 해당 패밀리 즉시 폐기 → 출력: AuthTokens 레코드 또는 BadCredentialsException.
-// [확인] M2SecurityAndRulesIntegrationTest(loginRefreshRotationAndReuseDetectionRevokesEntireSessionFamily) ·
-//   M3HardeningAndEdgeCaseTest(비활성 사용자 401 차단)(./gradlew check, 2026-12-13).
-// [한계] Clock이 생성자에서 Clock.systemUTC()로 고정되어 단위 테스트용 시간 주입을 지원하지 않으며,
-//   로그인 실패 횟수 누적에 따른 계정 잠금 정책은 구현하지 않았다.
+// [확인] M2SecurityAndRulesIntegrationTest · M3HardeningAndEdgeCaseTest · ProductionResilienceIntegrationTest(./gradlew check, 2026-12-14).
+// [한계] 로그인 실패 횟수 누적에 따른 계정 잠금 정책은 포함하지 않고 앞단 웹 방화벽 속도 제한에 의존한다.
 
 package com.settlebook.api.security;
 
 import com.settlebook.api.domain.auth.RefreshTokenEntity;
 import com.settlebook.api.domain.auth.RefreshTokenRepository;
+import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
 import java.time.Clock;
@@ -42,6 +41,7 @@ public class AuthService {
 	private static final String DUMMY_BCRYPT_HASH = "$2a$10$7EqJtq98hPqEX7fNZaFWoOHi7q8x8o3kQ5uO9s8F3v1m2W3X4Y5Za";
 
 	private final UserRepository userRepository;
+	private final TenantRepository tenantRepository;
 	private final RefreshTokenRepository refreshTokenRepository;
 	private final RefreshTokenRevocationService revocationService;
 	private final PasswordEncoder passwordEncoder;
@@ -52,6 +52,7 @@ public class AuthService {
 
 	public AuthService(
 		UserRepository userRepository,
+		TenantRepository tenantRepository,
 		RefreshTokenRepository refreshTokenRepository,
 		RefreshTokenRevocationService revocationService,
 		PasswordEncoder passwordEncoder,
@@ -61,6 +62,7 @@ public class AuthService {
 		Clock clock
 	) {
 		this.userRepository = userRepository;
+		this.tenantRepository = tenantRepository;
 		this.refreshTokenRepository = refreshTokenRepository;
 		this.revocationService = revocationService;
 		this.passwordEncoder = passwordEncoder;
@@ -75,13 +77,16 @@ public class AuthService {
 		UserEntity user = userRepository.findByEmailIgnoreCase(email).orElse(null);
 		if (user == null) {
 			passwordEncoder.matches(rawPassword, DUMMY_BCRYPT_HASH);
-			log.warn("Authentication failed: unknown account email={}", email);
+			log.warn("Authentication failed: unknown account email={}", maskEmail(email));
 			throw new BadCredentialsException("Invalid credentials");
 		}
 
-		if (!user.isEnabled() || !passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
-			log.warn("Authentication failed: invalid credentials or disabled account userId={} enabled={}",
-				user.getId(), user.isEnabled());
+		// Always run BCrypt BEFORE checking account/tenant status to prevent disabled-account timing oracle
+		boolean passwordMatches = passwordEncoder.matches(rawPassword, user.getPasswordHash());
+		boolean tenantActive = isTenantActive(user.getTenantId());
+		if (!passwordMatches || !user.isEnabled() || !tenantActive) {
+			log.warn("Authentication failed: userId={} enabled={} tenantActive={}",
+				user.getId(), user.isEnabled(), tenantActive);
 			throw new BadCredentialsException("Invalid credentials");
 		}
 
@@ -109,16 +114,20 @@ public class AuthService {
 			RefreshTokenEntity existing = refreshTokenRepository.findForUpdateByTokenHash(tokenHash)
 				.orElseThrow(() -> new BadCredentialsException("Invalid refresh token"));
 
+			if (existing.getRevokedAt() != null) {
+				throw new BadCredentialsException("Refresh token expired or revoked");
+			}
 			if (existing.getRotatedAt() != null) {
 				return RefreshAttempt.reuseDetected(existing.getFamilyId(), existing.getUserId());
 			}
-			if (existing.getRevokedAt() != null || existing.getExpiresAt().isBefore(now)) {
+			if (existing.getExpiresAt().isBefore(now)) {
 				throw new BadCredentialsException("Refresh token expired or revoked");
 			}
 
 			UserEntity user = userRepository.findById(existing.getUserId())
 				.filter(UserEntity::isEnabled)
-				.orElseThrow(() -> new BadCredentialsException("User disabled or not found"));
+				.filter(u -> isTenantActive(u.getTenantId()))
+				.orElseThrow(() -> new BadCredentialsException("User disabled or tenant inactive"));
 
 			existing.markRotated(now);
 			refreshTokenRepository.saveAndFlush(existing);
@@ -135,6 +144,26 @@ public class AuthService {
 			throw new BadCredentialsException("Invalid refresh token");
 		}
 		return attempt.tokens();
+	}
+
+	private boolean isTenantActive(UUID tenantId) {
+		if (tenantId == null) {
+			return true; // SUPER_ADMIN is platform-scoped
+		}
+		return tenantRepository.findById(tenantId)
+			.filter(tenant -> "ACTIVE".equals(tenant.getStatus()))
+			.isPresent();
+	}
+
+	private static String maskEmail(String email) {
+		if (email == null || email.isBlank()) {
+			return "***";
+		}
+		int atIndex = email.indexOf('@');
+		if (atIndex <= 1) {
+			return "***" + (atIndex >= 0 ? email.substring(atIndex) : "");
+		}
+		return email.charAt(0) + "***" + email.substring(atIndex);
 	}
 
 	private record RefreshAttempt(AuthTokens tokens, UUID reuseFamilyId, UUID reuseUserId) {

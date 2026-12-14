@@ -1,0 +1,97 @@
+// ---
+// title: frontend/src/api/client.test.ts
+// description: 'API 클라이언트의 401 재시도 오류 보존, 탭 간 세션 동기화 중복 방지, CSRF 헤더, 경로 인코딩 회귀 테스트'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-14'
+// updated_date: '2026-12-14'
+// ---
+// [왜] 401 토큰 갱신 후 재요청 오류 삼킴, 탭 간 리프레시 중복 호출, HTML 오류 페이지 노출, 경로 파라미터 미인코딩 버그의 재발을 차단해야 한다.
+// [동작] globalThis.fetch와 navigator.locks를 모킹해 requestJson·refresh·logout·replayVoucher의 보안·오류 계약을 검증한다.
+// [확인] npm --prefix frontend test 실행으로 검증한다.
+// [한계] 실제 브라우저 HttpOnly 쿠키 저장소와 네트워크 TLS 검증은 별도 라이브 종단간 스크립트에서 수행한다.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { apiClient, AuthSession, syncKnownSession } from "./client";
+
+function makeSession(accessToken: string, ttlMs = 15 * 60_000): AuthSession {
+  return {
+    accessToken,
+    tokenType: "Bearer",
+    expiresAt: new Date(Date.now() + ttlMs).toISOString(),
+    userId: "user-1",
+    tenantId: "tenant-1",
+    email: "admin@settlebook.dev",
+    role: "TENANT_ADMIN",
+  };
+}
+
+describe("apiClient regression guards", () => {
+  const fetchMock = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    syncKnownSession(null);
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("preserves downstream 403 error message after successful 401 token refresh instead of throwing stale 401", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: "Token expired" }), { status: 401 })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(makeSession("fresh-token")), { status: 200 })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: "Insufficient permissions for reconciliation" }), { status: 403 })
+      );
+
+    await expect(apiClient.runReconciliation("expired-token", "2026-12-14")).rejects.toThrow(
+      "Insufficient permissions for reconciliation"
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("skips duplicate refresh under navigator.locks when another tab synced a fresh session", async () => {
+    const fresh = makeSession("synced-from-other-tab", 10 * 60_000);
+    syncKnownSession(fresh);
+
+    const requestLock = vi.fn(async (_name: string, cb: () => Promise<AuthSession>) => cb());
+    vi.stubGlobal("navigator", { locks: { request: requestLock } });
+
+    const resolved = await apiClient.refresh();
+    expect(resolved.accessToken).toBe("synced-from-other-tab");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("sends X-Requested-With anti-CSRF header on cookie-authenticated refresh and logout", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify(makeSession("tok-1")), { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    await apiClient.refresh();
+    await apiClient.logout();
+
+    const refreshHeaders = new Headers(fetchMock.mock.calls[0]?.[1]?.headers);
+    const logoutHeaders = new Headers(fetchMock.mock.calls[1]?.[1]?.headers);
+    expect(refreshHeaders.get("X-Requested-With")).toBe("XMLHttpRequest");
+    expect(logoutHeaders.get("X-Requested-With")).toBe("XMLHttpRequest");
+  });
+
+  it("URL-encodes voucherId and sanitizes HTML 502 error pages", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response("<html><body><h1>502 Bad Gateway</h1></body></html>", { status: 502 })
+    );
+
+    await expect(apiClient.replayVoucher("tok-1", "../evil/id?x=1")).rejects.toThrow(
+      "HTTP 502 요청 처리 중 오류가 발생했습니다."
+    );
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/v1/vouchers/..%2Fevil%2Fid%3Fx%3D1/replay");
+  });
+});

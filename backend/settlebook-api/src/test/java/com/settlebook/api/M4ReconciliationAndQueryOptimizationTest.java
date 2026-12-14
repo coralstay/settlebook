@@ -64,6 +64,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -140,6 +142,9 @@ class M4ReconciliationAndQueryOptimizationTest {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 
 	@Autowired
 	private PasswordEncoder passwordEncoder;
@@ -309,7 +314,11 @@ class M4ReconciliationAndQueryOptimizationTest {
 			""";
 
 		jdbcTemplate.update(seedSql.formatted("bench_ledger_unpartitioned"), tenantId.toString(), storeId.toString());
-		jdbcTemplate.update(seedSql.formatted("ledger_entries"), tenantId.toString(), storeId.toString());
+		// Temporarily bypass the V5 deferred 0-line header constraint trigger ONLY inside this synthetic benchmark seed tx
+		new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+			jdbcTemplate.execute("SET LOCAL session_replication_role = 'replica'");
+			jdbcTemplate.update(seedSql.formatted("ledger_entries"), tenantId.toString(), storeId.toString());
+		});
 		jdbcTemplate.execute("ANALYZE bench_ledger_unpartitioned");
 		jdbcTemplate.execute("ANALYZE ledger_entries");
 

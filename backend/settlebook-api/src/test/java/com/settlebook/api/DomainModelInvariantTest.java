@@ -419,6 +419,7 @@ class DomainModelInvariantTest {
 		ReconciliationSnapshot matched = ReconciliationSnapshot.evaluate(
 			runId, tenantId, bizDate,
 			MoneyKrw.of(100_000L),
+			MoneyKrw.of(100_000L),
 			MoneyKrw.of(120_000L), MoneyKrw.ZERO, MoneyKrw.of(20_000L),
 			MoneyKrw.of(120_000L), MoneyKrw.ZERO, MoneyKrw.of(20_000L),
 			0, 0, 0, now
@@ -434,29 +435,114 @@ class DomainModelInvariantTest {
 		assertThat(matched.discrepancy()).isEqualTo(MoneyKrw.ZERO);
 		assertThat(matched.executedAt()).isEqualTo(now);
 		assertThat(matched.details())
+			.containsEntry("ledgerPlatformNetTotalKrw", 100_000L)
+			.containsEntry("platformVsLedgerDiscrepancyKrw", 0L)
+			.containsEntry("ledgerVsErpDiscrepancyKrw", 0L)
 			.containsEntry("ledgerOriginalKrw", 120_000L)
 			.containsEntry("erpSentReversalKrw", 20_000L)
 			.containsEntry("pendingVoucherCount", 0);
 
+		// True 3-way check: platform vs ledger mismatch MUST flag MISMATCHED even when ledger == ERP and unresolved == 0
+		ReconciliationSnapshot platformDiverged = ReconciliationSnapshot.evaluate(
+			UUID.randomUUID(), tenantId, bizDate,
+			MoneyKrw.of(105_000L),
+			MoneyKrw.of(100_000L),
+			MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO,
+			MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO,
+			0, 0, 0, now
+		);
+		assertThat(platformDiverged.isMismatched()).isTrue();
+		assertThat(platformDiverged.discrepancy()).isEqualTo(MoneyKrw.of(5_000L));
+		assertThat(platformDiverged.details()).containsEntry("platformVsLedgerDiscrepancyKrw", 5_000L);
+
 		// Each unresolved category (pending, failed, deadLetter) independently forces MISMATCHED
 		ReconciliationSnapshot withPending = ReconciliationSnapshot.evaluate(
-			UUID.randomUUID(), tenantId, bizDate, MoneyKrw.of(100_000L),
+			UUID.randomUUID(), tenantId, bizDate, MoneyKrw.of(100_000L), MoneyKrw.of(100_000L),
 			MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO,
 			MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, 1, 0, 0, now
 		);
 		ReconciliationSnapshot withFailed = ReconciliationSnapshot.evaluate(
-			UUID.randomUUID(), tenantId, bizDate, MoneyKrw.of(100_000L),
+			UUID.randomUUID(), tenantId, bizDate, MoneyKrw.of(100_000L), MoneyKrw.of(100_000L),
 			MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO,
 			MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, 0, 1, 0, now
 		);
 		ReconciliationSnapshot withDeadLetter = ReconciliationSnapshot.evaluate(
-			UUID.randomUUID(), tenantId, bizDate, MoneyKrw.of(100_000L),
+			UUID.randomUUID(), tenantId, bizDate, MoneyKrw.of(100_000L), MoneyKrw.of(100_000L),
 			MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO,
 			MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, 0, 0, 1, now
 		);
 		assertThat(withPending.isMismatched()).isTrue();
 		assertThat(withFailed.isMismatched()).isTrue();
 		assertThat(withDeadLetter.isMismatched()).isTrue();
+	}
+
+	@Test
+	void transientDeferralDoesNotConsumeAttemptsAndSettlementGuardsPreventLeaksAndCrashes() {
+		OffsetDateTime now = OffsetDateTime.of(2026, 12, 14, 3, 0, 0, 0, ZoneOffset.UTC);
+		AccountingVoucher voucher = AccountingVoucher.createPending(
+			UUID.randomUUID(), UUID.randomUUID(), LocalDate.of(2026, 12, 14),
+			UUID.randomUUID(), "VCH:DEFER:1", "ERP_SIM", now
+		);
+		for (int i = 0; i < 10; i++) {
+			voucher.recordTransientDeferral("CIRCUIT_BREAKER_OPEN", now.plusSeconds(i));
+		}
+		assertThat(voucher.attemptCount()).isZero();
+		assertThat(voucher.status()).isEqualTo(VoucherStatus.FAILED);
+		assertThat(voucher.lastError()).isEqualTo("CIRCUIT_BREAKER_OPEN");
+		voucher.recordTransientDeferral("   ", now.plusSeconds(11));
+		assertThat(voucher.lastError()).isEqualTo("TRANSIENT_DEFERRED");
+		voucher.recordTransientDeferral("X".repeat(1500), now.plusSeconds(12));
+		assertThat(voucher.lastError()).hasSize(1000);
+		voucher.markSent("ERP-OK-1", now.plusSeconds(13));
+		assertThatThrownBy(() -> voucher.recordTransientDeferral("LATE", now.plusSeconds(14)))
+			.isInstanceOf(IllegalStateException.class);
+
+		SettlementCalculationEngine engine = new SettlementCalculationEngine(
+			new RoundingStrategyRegistry(), new RoyaltyStrategyRegistry()
+		);
+
+		// FLOOR_KRW with 0% platform share and odd shared promo coupon (1,001 KRW) must NOT leak 1 KRW onto platform
+		SettlementRuleSpec zeroPlatformShareRule = new SettlementRuleSpec(
+			4, Map.of("baemin_sim", 0), false,
+			new SettlementRuleSpec.CouponPolicy(5_000, 5_000, 0, SettlementRuleSpec.VatCouponTreatment.REDUCE_SUPPLY),
+			new SettlementRuleSpec.RoyaltyPolicy(SettlementRuleSpec.RoyaltyType.FLAT_RATE, 0, 0L, true, List.of(), 0),
+			SettlementRuleSpec.RoundingMode.FLOOR_KRW, SettlementRuleSpec.VoucherGrouping.PER_ORDER,
+			SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault()
+		);
+		assertThat(zeroPlatformShareRule.platformCommissionBps()).containsKey("BAEMIN_SIM");
+
+		SettlementOrderInput oddSharedOrder = new SettlementOrderInput(
+			"BAEMIN_SIM", "ORD-ODD-1", Instant.parse("2026-12-14T03:00:00Z"),
+			10_000L, 0L, 0L, 0L, 0L, 1_001L, 0L, 0L
+		);
+		var oddResult = engine.calculate(oddSharedOrder, zeroPlatformShareRule, 1);
+		assertThat(oddResult.platformCouponKrw()).isZero();
+		assertThat(oddResult.hqCouponKrw() + oddResult.storeCouponKrw()).isEqualTo(1_001L);
+
+		// Valid 100%-merchant-coupon order with 0 fees & 0 delivery produces balanced memorandum ledger instead of crashing
+		SettlementOrderInput fullCouponOrder = new SettlementOrderInput(
+			"BAEMIN_SIM", "ORD-FULL-COUPON", Instant.parse("2026-12-14T03:00:00Z"),
+			15_000L, 0L, 0L, 15_000L, 0L, 0L, 0L, 0L
+		);
+		var fullCouponResult = engine.calculate(fullCouponOrder, zeroPlatformShareRule, 1);
+		assertThat(fullCouponResult.ledgerDraft().lines()).hasSize(2);
+		assertThat(fullCouponResult.ledgerDraft().totalDebitKrw()).isEqualTo(15_000L);
+		assertThat(fullCouponResult.ledgerDraft().totalCreditKrw()).isEqualTo(15_000L);
+
+		// 64-bit signed overflow coupon bypass and duplicate royalty tiers are rejected
+		assertThatThrownBy(() -> new SettlementOrderInput(
+			"BAEMIN_SIM", "ORD-OVF", Instant.parse("2026-12-14T03:00:00Z"),
+			10_000L, 0L, 0L, Long.MAX_VALUE, 1_000L, 0L, 0L, 0L
+		)).isInstanceOf(IllegalArgumentException.class);
+
+		assertThatThrownBy(() -> new SettlementRuleSpec.RoyaltyPolicy(
+			SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE, 0, 0L, true,
+			List.of(
+				new SettlementRuleSpec.RoyaltyTier(10_000_000L, 200),
+				new SettlementRuleSpec.RoyaltyTier(10_000_000L, 300)
+			),
+			400
+		)).isInstanceOf(IllegalArgumentException.class);
 	}
 
 	@Test

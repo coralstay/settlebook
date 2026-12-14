@@ -27,6 +27,6 @@ public class CeilKrwRoundingStrategy implements RoundingStrategy {
 	@Override
 	public long divideToKrw(long numerator, long denominator) {
 		RoundingStrategy.validateFraction(numerator, denominator);
-		return (numerator + denominator - 1L) / denominator;
+		return Math.addExact(numerator, denominator - 1L) / denominator;
 	}
 }

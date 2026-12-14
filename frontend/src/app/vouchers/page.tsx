@@ -16,7 +16,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Lock, RefreshCw, RotateCcw, ShieldAlert, ShieldCheck } from "lucide-react";
 import { apiClient, CircuitBreakerStatus, VoucherView } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
@@ -39,13 +39,21 @@ export default function VouchersPage() {
   const [replayingId, setReplayingId] = useState<string | null>(null);
   const [replayingBatch, setReplayingBatch] = useState(false);
 
+  const accessTokenRef = useRef<string | null>(session?.accessToken ?? null);
+  const userId = session?.userId ?? null;
+
+  useEffect(() => {
+    accessTokenRef.current = session?.accessToken ?? null;
+  }, [session?.accessToken]);
+
   const load = useCallback(async () => {
-    if (!session) return;
+    const token = accessTokenRef.current;
+    if (!token) return;
     setLoading(true);
     try {
       const [list, status] = await Promise.all([
-        apiClient.listVouchers(session.accessToken, filter || undefined),
-        apiClient.circuitBreakerStatus(session.accessToken),
+        apiClient.listVouchers(token, filter || undefined),
+        apiClient.circuitBreakerStatus(token),
       ]);
       setVouchers(list);
       setCb(status);
@@ -54,11 +62,29 @@ export default function VouchersPage() {
     } finally {
       setLoading(false);
     }
-  }, [session, filter, notify]);
+  }, [filter, notify]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!userId) return;
+    const token = accessTokenRef.current;
+    if (!token) return;
+    let cancelled = false;
+    void Promise.all([
+      apiClient.listVouchers(token, filter || undefined),
+      apiClient.circuitBreakerStatus(token),
+    ])
+      .then(([list, status]) => {
+        if (cancelled) return;
+        setVouchers(list);
+        setCb(status);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) notify("error", err instanceof Error ? err.message : "전표 목록 조회에 실패했습니다.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, filter, notify]);
 
   async function handleReplayOne(voucherId: string) {
     if (!session || !canWrite) return;

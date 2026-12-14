@@ -29,7 +29,8 @@ export default function ConsoleErrorBoundary({
         <p className="text-xs font-semibold uppercase tracking-wider text-rose-400">Console Recovery</p>
         <h1 className="mt-2 text-xl font-bold">화면을 표시하는 중 일시적인 오류가 발생했습니다</h1>
         <p className="mt-3 text-sm text-slate-400">
-          {error.message || "일시적인 통신 또는 렌더링 오류입니다. 다시 시도해 주세요."}
+          일시적인 통신 또는 렌더링 오류입니다. 잠시 후 다시 시도해 주세요.
+          {error.digest ? ` (참조 코드: ${error.digest})` : ""}
         </p>
         <div className="mt-6 flex gap-3">
           <button

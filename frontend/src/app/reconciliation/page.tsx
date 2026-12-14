@@ -16,7 +16,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowRight, CheckCircle2, Lock, Play, RefreshCw, Scale } from "lucide-react";
 import { apiClient, ReconciliationRunView } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
@@ -29,21 +29,43 @@ export default function ReconciliationPage() {
   const [loading, setLoading] = useState(false);
   const [running, setRunning] = useState(false);
 
+  const accessTokenRef = useRef<string | null>(session?.accessToken ?? null);
+  const userId = session?.userId ?? null;
+
+  useEffect(() => {
+    accessTokenRef.current = session?.accessToken ?? null;
+  }, [session?.accessToken]);
+
   const loadRuns = useCallback(async () => {
-    if (!session) return;
+    const token = accessTokenRef.current;
+    if (!token) return;
     setLoading(true);
     try {
-      setRuns(await apiClient.listReconciliations(session.accessToken));
+      setRuns(await apiClient.listReconciliations(token));
     } catch (err) {
       notify("error", err instanceof Error ? err.message : "대사 이력 조회에 실패했습니다.");
     } finally {
       setLoading(false);
     }
-  }, [session, notify]);
+  }, [notify]);
 
   useEffect(() => {
-    void loadRuns();
-  }, [loadRuns]);
+    if (!userId) return;
+    const token = accessTokenRef.current;
+    if (!token) return;
+    let cancelled = false;
+    void apiClient
+      .listReconciliations(token)
+      .then((data) => {
+        if (!cancelled) setRuns(data);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) notify("error", err instanceof Error ? err.message : "대사 이력 조회에 실패했습니다.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, notify]);
 
   async function handleRun() {
     if (!session || !canWrite) return;

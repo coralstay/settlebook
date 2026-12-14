@@ -14,7 +14,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Lock, Plus } from "lucide-react";
 import { apiClient, RuleSnapshot, SettlementRuleSpec } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
@@ -28,18 +28,40 @@ export default function RulesPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
 
+  const accessTokenRef = useRef<string | null>(session?.accessToken ?? null);
+  const userId = session?.userId ?? null;
+
+  useEffect(() => {
+    accessTokenRef.current = session?.accessToken ?? null;
+  }, [session?.accessToken]);
+
   const loadRules = useCallback(async () => {
-    if (!session) return;
+    const token = accessTokenRef.current;
+    if (!token) return;
     try {
-      setRules(await apiClient.listRules(session.accessToken));
+      setRules(await apiClient.listRules(token));
     } catch (err) {
       notify("error", err instanceof Error ? err.message : "정산 규칙 조회에 실패했습니다.");
     }
-  }, [session, notify]);
+  }, [notify]);
 
   useEffect(() => {
-    void loadRules();
-  }, [loadRules]);
+    if (!userId) return;
+    const token = accessTokenRef.current;
+    if (!token) return;
+    let cancelled = false;
+    void apiClient
+      .listRules(token)
+      .then((data) => {
+        if (!cancelled) setRules(data);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) notify("error", err instanceof Error ? err.message : "정산 규칙 조회에 실패했습니다.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, notify]);
 
   async function handleCreateVersion(spec: SettlementRuleSpec) {
     if (!session || !canWrite) return;

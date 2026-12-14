@@ -62,6 +62,7 @@ public class ReconciliationService {
 				tenantId,
 				businessDate,
 				repository.sumActiveOrderNetPayments(businessDate),
+				repository.sumLedgerPlatformMovement(businessDate),
 				repository.sumLedgerEntries(businessDate, EntryType.ORIGINAL),
 				repository.sumLedgerEntries(businessDate, EntryType.ADJUSTMENT),
 				repository.sumLedgerEntries(businessDate, EntryType.REVERSAL),

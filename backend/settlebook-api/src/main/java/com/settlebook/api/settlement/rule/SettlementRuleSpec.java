@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-14'
 // ---
 // [왜] 고객사 정산 정책을 하드코딩하지 않고 JSONB로 버전 보관하면서도 부동소수점 오차와 잘못된 규칙 조합을 막아야 한다.
 // [동작] 모든 비율을 정수 만분율(10,000 bps = 100%)로 표현하고, 콤팩트 생성자에서 쿠폰 분담 합 10,000 bps와
@@ -22,8 +22,13 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Immutable declarative tenant settlement rule specification persisted as JSONB in tenant_settlement_rules.
@@ -31,7 +36,7 @@ import java.util.Map;
  */
 public record SettlementRuleSpec(
 	@Min(0) @Max(12) int businessDayCutoffHour,
-	@NotEmpty Map<String, @Min(0) @Max(5000) Integer> platformCommissionBps,
+	@NotEmpty Map<@NotBlank String, @NotNull @Min(0) @Max(5000) Integer> platformCommissionBps,
 	boolean includeDeliveryFeeInCommissionBase,
 	@NotNull @Valid CouponPolicy couponPolicy,
 	@NotNull @Valid RoyaltyPolicy royaltyPolicy,
@@ -39,6 +44,27 @@ public record SettlementRuleSpec(
 	@NotNull VoucherGrouping voucherGrouping,
 	@NotNull @Valid AccountCodeMapping accounts
 ) {
+	public SettlementRuleSpec {
+		if (platformCommissionBps == null || platformCommissionBps.isEmpty()) {
+			throw new IllegalArgumentException("platformCommissionBps must not be empty");
+		}
+		Map<String, Integer> normalized = new LinkedHashMap<>();
+		for (Map.Entry<String, Integer> entry : platformCommissionBps.entrySet()) {
+			String key = entry.getKey();
+			Integer rate = entry.getValue();
+			if (key == null || key.isBlank()) {
+				throw new IllegalArgumentException("platformCommissionBps keys must not be blank");
+			}
+			if (rate == null || rate < 0 || rate > 5000) {
+				throw new IllegalArgumentException("Commission bps for " + key + " must be between 0 and 5000");
+			}
+			String upperKey = key.trim().toUpperCase(Locale.ROOT);
+			if (normalized.put(upperKey, rate) != null) {
+				throw new IllegalArgumentException("Duplicate platform commission key after normalization: " + upperKey);
+			}
+		}
+		platformCommissionBps = Map.copyOf(normalized);
+	}
 	public enum VatCouponTreatment {
 		/** Deducts HQ/store coupon from taxable supply value (부가가치세법 매출에누리). */
 		REDUCE_SUPPLY,
@@ -87,15 +113,26 @@ public record SettlementRuleSpec(
 	public record RoyaltyPolicy(
 		@NotNull RoyaltyType type,
 		@Min(0) @Max(5000) int flatRateBps,
-		@Min(0) long fixedFeePerOrderKrw,
+		@Min(0) @Max(10_000_000L) long fixedFeePerOrderKrw,
 		boolean excludeDeliveryFee,
-		List<@Valid RoyaltyTier> tiers,
+		@Size(max = 20) List<@NotNull @Valid RoyaltyTier> tiers,
 		@Min(0) @Max(5000) int topTierRateBps
 	) {
 		public RoyaltyPolicy {
 			tiers = tiers == null ? List.of() : List.copyOf(tiers);
 			if (type == RoyaltyType.TIERED_PROGRESSIVE && tiers.isEmpty()) {
 				throw new IllegalArgumentException("TIERED_PROGRESSIVE royalty requires at least one tier");
+			}
+			Set<Long> seenThresholds = new HashSet<>();
+			for (RoyaltyTier tier : tiers) {
+				if (tier == null) {
+					throw new IllegalArgumentException("Royalty tier entries must not be null");
+				}
+				if (!seenThresholds.add(tier.upToMonthlySalesKrw())) {
+					throw new IllegalArgumentException(
+						"Duplicate royalty tier threshold: " + tier.upToMonthlySalesKrw()
+					);
+				}
 			}
 		}
 	}

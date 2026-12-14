@@ -114,8 +114,7 @@ class VoucherRepository {
 			.from(ACCOUNTING_VOUCHERS)
 			.where(ACCOUNTING_VOUCHERS.STATUS.in(
 				VoucherStatus.FAILED.name(),
-				VoucherStatus.DEAD_LETTER.name(),
-				VoucherStatus.PENDING.name()
+				VoucherStatus.DEAD_LETTER.name()
 			))
 			.orderBy(ACCOUNTING_VOUCHERS.CREATED_AT.asc())
 			.limit(limit)
