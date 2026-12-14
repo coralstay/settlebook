@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+# ---
+# title: scripts/test_pipeline_and_reports
+# description: 'Settlebook CI/CD 워크플로 계약·오프라인 $10 비용 가드레일·기계 생성 리포트 파서 및 SHA-256 무결성 단위 테스트'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+# [왜] Settlebook의 Terraform 오프라인 비용 가드레일, 기계 리포트 파서·변조 차단기, GitHub Actions CI/CD·보안·주간 리포트
+#   워크플로가 편집 과정에서 퇴행하지 않도록 외부 라이브러리 없이 표준 라이브러리 단위 테스트로 상시 검증한다.
+# [동작] unittest 기반으로 비용 가드레일 위반 7종, JUnit/JaCoCo/PIT/Vitest/Trivy 파싱과 SHA-256 변조 차단,
+#   워크플로 5종 및 dependabot.yml의 고정 러너·타임아웃·액션 버전·보안/공급망/월요일 스케줄 불변 조건을 단언한다.
+# [확인] python3 -m unittest discover -s scripts -p "test_*.py" -v 및 GitHub Actions ci.yml infra-and-security 잡으로 검증한다.
+# [한계] 실제 GitHub Actions 원격 실행과 컨테이너 CVE 스캔은 actionlint 및 원격 워크플로 실행으로 병행 검증한다.
+"""Settlebook CI/CD 파이프라인 계약·오프라인 비용 가드레일·기계 리포트 단위 테스트."""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = REPO_ROOT / "scripts"
+WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
+TERRAFORM_DIR = REPO_ROOT / "infra" / "terraform"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import generate_verification_reports as report_mod  # noqa: E402
+
+
+class CostGuardrailsUnitTest(unittest.TestCase):
+    def test_real_terraform_passes_cost_guardrails(self) -> None:
+        proc = subprocess.run(
+            [sys.executable, str(TERRAFORM_DIR / "check_cost_guardrails.py")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("[COST GATE PASS]", proc.stdout)
+
+    def test_mutated_terraform_fails_all_cost_guardrail_rules(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_tf = Path(tmp)
+            for src in TERRAFORM_DIR.glob("*.tf"):
+                shutil.copy2(src, tmp_tf / src.name)
+            shutil.copy2(TERRAFORM_DIR / "check_cost_guardrails.py", tmp_tf / "check_cost_guardrails.py")
+
+            vars_p = tmp_tf / "variables.tf"
+            vars_p.write_text(
+                vars_p.read_text(encoding="utf-8")
+                .replace('default     = "db-f1-micro"', 'default     = "db-custom-2-4096"')
+                .replace("default     = 10", "default     = 50"),
+                encoding="utf-8",
+            )
+            sql_p = tmp_tf / "cloudsql.tf"
+            sql_p.write_text(
+                sql_p.read_text(encoding="utf-8")
+                .replace('availability_type = "ZONAL"', 'availability_type = "REGIONAL"')
+                .replace("disk_size         = 20", "disk_size         = 100")
+                + '\nresource "google_container_node_pool" "bad" {}\n# guest_accelerator\n',
+                encoding="utf-8",
+            )
+            iam_p = tmp_tf / "iam_wif.tf"
+            iam_p.write_text(
+                iam_p.read_text(encoding="utf-8").replace('credit_types_treatment = "INCLUDE_ALL_CREDITS"', ""),
+                encoding="utf-8",
+            )
+
+            proc = subprocess.run(
+                [sys.executable, str(tmp_tf / "check_cost_guardrails.py")],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 1)
+            for token in ("db_tier", "ZONAL", "disk_size", "node_pool", "guest_accelerator", "INCLUDE_ALL_CREDITS", "monthly_budget_amount"):
+                self.assertIn(token, proc.stderr)
+
+
+class VerificationReportsUnitTest(unittest.TestCase):
+    def test_parsers_extract_exact_native_metrics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            j1 = tdir / "TEST-com.settlebook.api.ArchitectureBoundaryTest.xml"
+            j1.write_text('<testsuite name="com.settlebook.api.ArchitectureBoundaryTest" tests="16" failures="0" errors="0" skipped="0" time="1.5"/>', encoding="utf-8")
+            totals, suites = report_mod.parse_junit_dir([j1])
+            self.assertEqual(totals["passed"], 16)
+            self.assertEqual(totals["archunit_passed"], 16)
+            self.assertEqual(len(suites), 1)
+
+            jacoco = tdir / "jacoco.xml"
+            jacoco.write_text(
+                '<report name="api"><counter type="LINE" missed="10" covered="90"/><counter type="BRANCH" missed="5" covered="15"/></report>',
+                encoding="utf-8",
+            )
+            jm = report_mod.parse_jacoco_xml(jacoco)
+            self.assertEqual(jm["line_percent"], 90.0)
+            self.assertEqual(jm["branch_percent"], 75.0)
+
+            pit = tdir / "mutations.xml"
+            pit.write_text(
+                '<mutations><mutation detected="true" status="KILLED"/><mutation detected="false" status="SURVIVED"/><mutation detected="false" status="NO_COVERAGE"/></mutations>',
+                encoding="utf-8",
+            )
+            pm = report_mod.parse_pitest_xml(pit)
+            self.assertEqual(pm["generated_mutations"], 3)
+            self.assertEqual(pm["killed_mutations"], 1)
+            self.assertEqual(pm["survived_mutations"], 1)
+            self.assertEqual(pm["no_coverage_mutations"], 1)
+
+            vt = tdir / "vitest.json"
+            vt.write_text(json.dumps({"numTotalTests": 9, "numPassedTests": 9, "numFailedTests": 0, "numTotalTestSuites": 6}), encoding="utf-8")
+            self.assertEqual(report_mod.parse_vitest_json(vt), {"tests": 9, "passed": 9, "failed": 0, "suites": 6})
+
+            trivy = tdir / "trivy.json"
+            trivy.write_text(json.dumps({"Results": [{"MisconfSummary": {"Successes": 30}, "Misconfigurations": [{"Severity": "HIGH"}]}]}), encoding="utf-8")
+            self.assertEqual(report_mod.parse_trivy_config_json(trivy)["high"], 1)
+
+    def test_committed_reports_pass_and_tampering_is_detected(self) -> None:
+        self.assertEqual(report_mod.verify_existing(REPO_ROOT / "docs" / "reports"), 0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_root = Path(tmp)
+            out_dir = fake_root / "docs" / "reports"
+            raw_dir = out_dir / "raw"
+            raw_dir.mkdir(parents=True)
+            raw_file = raw_dir / "gitleaks.json"
+            raw_file.write_text("[]\n", encoding="utf-8")
+
+            summary = {
+                "schema_version": 1,
+                "git_commit_sha": "abc1234",
+                "generated_at_utc": "2026-12-14T00:00:00Z",
+                "overall_status": "PASS",
+                "passed_tools": 1,
+                "total_tools": 1,
+                "tools": [
+                    {
+                        "id": "gitleaks",
+                        "title": "gitleaks",
+                        "version": "8.30.1",
+                        "command": "gitleaks detect",
+                        "status": "PASS",
+                        "exit_code": 0,
+                        "elapsed_s": 0.1,
+                        "raw_file": "docs/reports/raw/gitleaks.json",
+                        "sha256": report_mod.sha256_file(raw_file),
+                        "metrics": {"findings": 0},
+                    }
+                ],
+                "junit_suites": [],
+            }
+            (out_dir / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+            md_path = out_dir / "VERIFICATION_REPORT.md"
+            md_path.write_text(report_mod.render_markdown(summary), encoding="utf-8")
+
+            orig_root = report_mod.REPO_ROOT
+            try:
+                report_mod.REPO_ROOT = fake_root
+                self.assertEqual(report_mod.verify_existing(out_dir), 0)
+
+                # _merge_preserved_tools는 유효 해시만 보존하고 불일치 항목은 제외해야 한다.
+                merged = report_mod._merge_preserved_tools(out_dir, [{"id": "actionlint", "raw_file": "docs/reports/raw/actionlint.json", "sha256": "x"}])
+                self.assertEqual([t["id"] for t in merged], ["actionlint", "gitleaks"])
+
+                # 마크다운 수동 변조 차단
+                md_path.write_text(md_path.read_text(encoding="utf-8") + "\nmanual edit\n", encoding="utf-8")
+                self.assertEqual(report_mod.verify_existing(out_dir), 1)
+
+                # 원시 파일 변조 차단
+                md_path.write_text(report_mod.render_markdown(summary), encoding="utf-8")
+                raw_file.write_text('[{"Secret":"leak"}]\n', encoding="utf-8")
+                self.assertEqual(report_mod.verify_existing(out_dir), 1)
+            finally:
+                report_mod.REPO_ROOT = orig_root
+
+
+class CiCdPipelineContractTest(unittest.TestCase):
+    EXPECTED_WORKFLOWS = {
+        "ci.yml",
+        "security.yml",
+        "cd-image-release.yml",
+        "cost.yml",
+        "weekly-report.yml",
+    }
+
+    PINNED_ACTIONS = {
+        "actions/checkout": "actions/checkout@v7.0.1",
+        "actions/setup-node": "actions/setup-node@v7.2.0",
+        "actions/upload-artifact": "actions/upload-artifact@v7.0.2",
+        "hashicorp/setup-terraform": "hashicorp/setup-terraform@v4.0.1",
+        "gitleaks/gitleaks-action": "gitleaks/gitleaks-action@v2.3.9",
+        "aquasecurity/trivy-action": "aquasecurity/trivy-action@v0.36.0",
+    }
+
+    def test_workflows_enforce_ubuntu_2404_timeouts_concurrency_permissions_and_pinned_actions(self) -> None:
+        actual = {p.name for p in WORKFLOWS_DIR.glob("*.yml")}
+        self.assertTrue(self.EXPECTED_WORKFLOWS.issubset(actual), f"Missing workflows: {self.EXPECTED_WORKFLOWS - actual}")
+
+        for name in sorted(self.EXPECTED_WORKFLOWS):
+            text = (WORKFLOWS_DIR / name).read_text(encoding="utf-8")
+            self.assertNotIn("ubuntu-latest", text, f"{name} must pin ubuntu-24.04 instead of ubuntu-latest")
+            self.assertIn("runs-on: ubuntu-24.04", text, f"{name} missing ubuntu-24.04")
+            self.assertIn("permissions:", text, f"{name} missing top-level permissions")
+            self.assertIn("concurrency:", text, f"{name} missing concurrency control")
+            self.assertIn("timeout-minutes:", text, f"{name} missing timeout-minutes")
+
+            for used in re.findall(r"uses:\s*([^\s#]+)", text):
+                for prefix, expected in self.PINNED_ACTIONS.items():
+                    if used.startswith(f"{prefix}@"):
+                        self.assertEqual(used, expected, f"{name}: {used} should be pinned to {expected}")
+
+    def test_security_release_cost_weekly_and_dependabot_contracts(self) -> None:
+        ci_text = (WORKFLOWS_DIR / "ci.yml").read_text(encoding="utf-8")
+        for token in ("workflow_call:", "check_cost_guardrails.py", "generate_verification_reports.py --check", "--ci-summary", "frontend-vitest-report", "unittest discover"):
+            self.assertIn(token, ci_text, f"ci.yml missing {token}")
+
+        sec_text = (WORKFLOWS_DIR / "security.yml").read_text(encoding="utf-8")
+        for token in ("schedule:", "npm audit --audit-level=high", "scan-type: config", "settlebook-api:security-scan", "external-simulator:security-scan", "settlebook-web:security-scan", "upload-sarif@v4", "format: cyclonedx"):
+            self.assertIn(token, sec_text, f"security.yml missing {token}")
+
+        rel_text = (WORKFLOWS_DIR / "cd-image-release.yml").read_text(encoding="utf-8")
+        for token in ("uses: ./.github/workflows/ci.yml", "needs: ci", 'exit-code: "1"', "format: cyclonedx", "actions/attest-build-provenance@v4"):
+            self.assertIn(token, rel_text, f"cd-image-release.yml missing {token}")
+
+        cost_text = (WORKFLOWS_DIR / "cost.yml").read_text(encoding="utf-8")
+        for token in ("infra/terraform/check_cost_guardrails.py", "INFRACOST_CLI_AUTHENTICATION_TOKEN", "INFRACOST_API_KEY", "sha256sum -c -"):
+            self.assertIn(token, cost_text, f"cost.yml missing {token}")
+
+        weekly_text = (WORKFLOWS_DIR / "weekly-report.yml").read_text(encoding="utf-8")
+        for token in ('cron: "0 0 * * 1"', "dry_run", "sha256sum -c -", "--preserve-missing", "--check", "weekly-verification-reports"):
+            self.assertIn(token, weekly_text, f"weekly-report.yml missing {token}")
+
+        dep_text = (REPO_ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+        for eco in ('"gradle"', '"npm"', '"docker"', '"terraform"', '"github-actions"', '"monday"', '"Asia/Seoul"'):
+            self.assertIn(eco, dep_text, f"dependabot.yml missing {eco}")
+
+    def test_all_workflow_referenced_python_scripts_exist(self) -> None:
+        pattern = re.compile(r"\b((?:scripts|infra/terraform)/[A-Za-z0-9_./-]+\.py)\b")
+        referenced: set[str] = set()
+        for wf_file in WORKFLOWS_DIR.glob("*.yml"):
+            referenced.update(pattern.findall(wf_file.read_text(encoding="utf-8")))
+        self.assertTrue(referenced)
+        for rel in sorted(referenced):
+            self.assertTrue((REPO_ROOT / rel).is_file(), f"Workflow references missing script: {rel}")
+
+
+if __name__ == "__main__":
+    unittest.main()
