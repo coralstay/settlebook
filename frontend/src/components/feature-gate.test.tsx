@@ -13,11 +13,15 @@
 // [확인] cd frontend && npx vitest run으로 검증한다.
 // [한계] 백엔드 403 강제는 FeatureFlagServiceTest에서 별도로 검증한다.
 
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_SETTLEBOOK_FEATURES, FeatureGate, isNonProductionEnvironment } from "./feature-gate";
 
 describe("Settlebook FeatureGate", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   it("hides dev_beta_analytics under default production features and renders fallback", () => {
     expect(isNonProductionEnvironment("prod")).toBe(false);
     expect(isNonProductionEnvironment("production")).toBe(false);
@@ -33,8 +37,8 @@ describe("Settlebook FeatureGate", () => {
       </FeatureGate>
     );
 
-    expect(screen.getByText("prod-only-view")).toBeInTheDocument();
-    expect(screen.queryByText("beta-analytics-panel")).not.toBeInTheDocument();
+    expect(screen.getByText("prod-only-view").textContent).toBe("prod-only-view");
+    expect(screen.queryByText("beta-analytics-panel")).toBeNull();
   });
 
   it("renders tenant-entitled feature and hides disabled module per user profile", () => {
@@ -55,7 +59,7 @@ describe("Settlebook FeatureGate", () => {
       </div>
     );
 
-    expect(screen.getByText("beta-analytics-panel")).toBeInTheDocument();
-    expect(screen.queryByText("chaos-simulator-nav")).not.toBeInTheDocument();
+    expect(screen.getByText("beta-analytics-panel").textContent).toBe("beta-analytics-panel");
+    expect(screen.queryByText("chaos-simulator-nav")).toBeNull();
   });
 });

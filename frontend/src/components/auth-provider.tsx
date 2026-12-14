@@ -138,7 +138,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Load per-tenant / per-role capabilities from backend single source of truth whenever session changes
   useEffect(() => {
     if (!session?.accessToken) {
-      setCapabilities(null);
       return;
     }
     let active = true;
@@ -155,12 +154,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [session?.accessToken]);
 
+  const activeCapabilities = session ? capabilities : null;
+
   const hasFeature = useCallback(
     (feature: SettlebookFeatureKey): boolean => {
-      const map = capabilities?.features ?? DEFAULT_SETTLEBOOK_FEATURES;
+      const map = activeCapabilities?.features ?? DEFAULT_SETTLEBOOK_FEATURES;
       return Boolean(map[feature]);
     },
-    [capabilities]
+    [activeCapabilities]
   );
 
   const login = useCallback(
@@ -177,6 +178,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await apiClient.logout();
     } finally {
       setSession(null);
+      setCapabilities(null);
       notify("info", "안전하게 로그아웃되었습니다.");
     }
   }, [notify]);
@@ -184,7 +186,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
-      capabilities,
+      capabilities: activeCapabilities,
       hydrating,
       canWrite: session?.role === "TENANT_ADMIN" || session?.role === "SUPER_ADMIN",
       hasFeature,
@@ -194,7 +196,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       notify,
       dismissToast,
     }),
-    [session, capabilities, hydrating, hasFeature, toasts, login, logout, notify, dismissToast]
+    [session, activeCapabilities, hydrating, hasFeature, toasts, login, logout, notify, dismissToast]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
