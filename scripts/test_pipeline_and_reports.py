@@ -199,6 +199,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         "actions/checkout": "actions/checkout@v7.0.1",
         "actions/setup-node": "actions/setup-node@v7.2.0",
         "actions/upload-artifact": "actions/upload-artifact@v7.0.2",
+        "actions/download-artifact": "actions/download-artifact@v8.0.2",
         "hashicorp/setup-terraform": "hashicorp/setup-terraform@v4.0.1",
         "gitleaks/gitleaks-action": "gitleaks/gitleaks-action@v2.3.9",
         "aquasecurity/trivy-action": "aquasecurity/trivy-action@v0.36.0",
@@ -231,7 +232,16 @@ class CiCdPipelineContractTest(unittest.TestCase):
             self.assertIn(token, sec_text, f"security.yml missing {token}")
 
         rel_text = (WORKFLOWS_DIR / "cd-image-release.yml").read_text(encoding="utf-8")
-        for token in ("uses: ./.github/workflows/ci.yml", "needs: ci", 'exit-code: "1"', "format: cyclonedx", "actions/attest-build-provenance@v4"):
+        for token in (
+            "uses: ./.github/workflows/ci.yml",
+            "needs: ci",
+            "if: github.ref == 'refs/heads/main'",
+            "type: choice",
+            "values-${DEPLOY_ENV}.yaml",
+            'exit-code: "1"',
+            "format: cyclonedx",
+            "actions/attest-build-provenance@v4",
+        ):
             self.assertIn(token, rel_text, f"cd-image-release.yml missing {token}")
 
         cost_text = (WORKFLOWS_DIR / "cost.yml").read_text(encoding="utf-8")
@@ -239,6 +249,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
             self.assertIn(token, cost_text, f"cost.yml missing {token}")
 
         weekly_text = (WORKFLOWS_DIR / "weekly-report.yml").read_text(encoding="utf-8")
+        self.assertIn("\npermissions:\n  contents: read\n", weekly_text, "weekly-report.yml top-level permissions must be contents: read")
         for token in ('cron: "0 0 * * 1"', "dry_run", "fetch-depth: 0", "sha256sum -c -", "--preserve-missing", "--check", "weekly-verification-reports"):
             self.assertIn(token, weekly_text, f"weekly-report.yml missing {token}")
 
@@ -247,8 +258,23 @@ class CiCdPipelineContractTest(unittest.TestCase):
             self.assertIn(token, ops_text, f"weekly-ops-report.yml missing {token}")
 
         review_text = (WORKFLOWS_DIR / "weekly-copilot-review.yml").read_text(encoding="utf-8")
-        for token in ('cron: "30 0 * * 1"', "dry_run", "COPILOT_GITHUB_TOKEN", "scripts/weekly_copilot_review.py", "--check", ":(exclude)docs/reviews/**", "weekly-copilot-reviews"):
+        for token in (
+            'cron: "30 0 * * 1"',
+            "dry_run",
+            "COPILOT_GITHUB_TOKEN",
+            "@github/copilot@1.0.125",
+            "actions/download-artifact@v8.0.2",
+            "\n  review:\n",
+            "\n  open-pr:\n",
+            "needs: review",
+            "scripts/weekly_copilot_review.py",
+            "--check",
+            ":(exclude)docs/reviews/**",
+            "weekly-copilot-reviews",
+        ):
             self.assertIn(token, review_text, f"weekly-copilot-review.yml missing {token}")
+        open_pr_section = review_text.split("\n  open-pr:\n", 1)[1]
+        self.assertNotIn("COPILOT_GITHUB_TOKEN", open_pr_section, "open-pr job must not reference COPILOT_GITHUB_TOKEN")
 
         dep_text = (REPO_ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
         for eco in ('"gradle"', '"npm"', '"docker"', '"terraform"', '"github-actions"', '"monday"', '"Asia/Seoul"'):

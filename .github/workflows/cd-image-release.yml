@@ -17,6 +17,9 @@ on:
         description: "Target environment overlay"
         required: true
         default: "prod"
+        type: choice
+        options:
+          - prod
 
 permissions:
   contents: read
@@ -36,6 +39,7 @@ jobs:
   build-push-and-update-gitops:
     name: Build, CVE Gate, SBOM, Push, SLSA Attest & Update Helm Tag (Argo CD)
     needs: ci
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -175,14 +179,30 @@ jobs:
           subject-digest: ${{ env.WEB_DIGEST }}
           push-to-registry: false
 
-      - name: Update Helm production image tags for Argo CD auto-sync
+      - name: Update Helm image tags for Argo CD auto-sync
         env:
           IMAGE_TAG: ${{ github.sha }}
+          DEPLOY_ENV: ${{ inputs.deploy_env }}
         run: |
-          sed -i "s/^  tag: .*/  tag: \"${IMAGE_TAG}\"/" deploy/helm/settlebook-api/values-prod.yaml
-          sed -i "s/^  tag: .*/  tag: \"${IMAGE_TAG}\"/" deploy/helm/external-simulator/values-prod.yaml
-          sed -i "s/^  tag: .*/  tag: \"${IMAGE_TAG}\"/" deploy/helm/settlebook-web/values-prod.yaml
+          case "${DEPLOY_ENV}" in
+            prod) ;;
+            *)
+              echo "::error::허용되지 않은 deploy_env 값입니다: ${DEPLOY_ENV}"
+              exit 1
+              ;;
+          esac
+          for chart in settlebook-api external-simulator settlebook-web; do
+            VALUES_FILE="deploy/helm/${chart}/values-${DEPLOY_ENV}.yaml"
+            if [ ! -f "${VALUES_FILE}" ]; then
+              echo "::error::Helm values 파일이 없습니다: ${VALUES_FILE}"
+              exit 1
+            fi
+            sed -i "s/^  tag: .*/  tag: \"${IMAGE_TAG}\"/" "${VALUES_FILE}"
+          done
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add deploy/helm/*/values-prod.yaml
-          git diff --cached --quiet || (git commit -m "chore(release): bump prod image tags to ${IMAGE_TAG}" && git push)
+          git add \
+            "deploy/helm/settlebook-api/values-${DEPLOY_ENV}.yaml" \
+            "deploy/helm/external-simulator/values-${DEPLOY_ENV}.yaml" \
+            "deploy/helm/settlebook-web/values-${DEPLOY_ENV}.yaml"
+          git diff --cached --quiet || (git commit -m "chore(release): bump ${DEPLOY_ENV} image tags to ${IMAGE_TAG}" && git push)

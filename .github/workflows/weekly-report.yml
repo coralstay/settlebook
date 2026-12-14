@@ -23,8 +23,7 @@ on:
         default: false
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: weekly-report-${{ github.ref }}
@@ -35,6 +34,9 @@ jobs:
     name: Weekly Machine-Generated Verification Report
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7.0.1
         with:
