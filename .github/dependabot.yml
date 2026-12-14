@@ -31,6 +31,10 @@ updates:
       time: "09:00"
       timezone: "Asia/Seoul"
     open-pull-requests-limit: 2
+    ignore:
+      # eslint-config-next@16 내장 typescript-eslint가 TypeScript 7.0을 아직 미지원 (typescript-eslint#10940)
+      - dependency-name: "typescript"
+        versions: [">= 7.0.0"]
     groups:
       frontend-dependencies:
         patterns:
