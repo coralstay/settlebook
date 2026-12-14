@@ -66,6 +66,24 @@ flowchart LR
 
 ---
 
+## `Infracost` 월별 클라우드 비용 실측 (`infra/terraform`, `asia-northeast3`)
+
+`Infracost` (`v2.21.0`, [infracost.yml](infracost.yml)) 기준 전체 59개 `Terraform` 리소스(유료 산정 대상 20개, 무료 39개) 실측 결과:
+
+| 리소스 (`Terraform` 주소) | 월 정가 (USD) | 비고 |
+| :--- | ---: | :--- |
+| `google_container_cluster.autopilot` | `$73.00` | `Google Kubernetes Engine` 무료 클러스터 크레딧(`$74.40/월`) 전액 상쇄 |
+| `google_sql_database_instance.postgres` (`db-f1-micro`) | `$14.42` | 단일 존 `PostgreSQL 18`, 10GB 표준 디스크 |
+| `google_compute_global_address.ingress_ip` | `$10.95` | 전역 고정 외부 IP 보수적 정가 기준 |
+| `google_secret_manager_secret_version.*` (5건) | `$0.30` | 활성 시크릿 버전 5개 × `$0.06` |
+| 나머지 51개 리소스 (네트워크·권한·`Pub/Sub`·경보 등) | `$0.00` | 무료 또는 소량 사용량 기반 과금 |
+| **정가 합계 (Gross)** | **`$98.67`** | 정적 코드 산정 기준(`Autopilot` 파드 실행 사용량 제외) |
+| **크레딧 차감 후 월 실부담 추정액 (Net)** | **`$0.00`** | 무료 클러스터(`$74.40`) + `Google AI Ultra` 크레딧(`$100.00`) 적용, 상한 `$10.00` 이내 |
+
+> 오프라인 정적 `Terraform` 비용 가드레일(`infra/terraform/check_cost_guardrails.py`)은 매 푸시·풀 리퀘스트마다 항상 실행되며, `GitHub` 시크릿에 `INFRACOST_CLI_AUTHENTICATION_TOKEN` (`Infracost` v2) 또는 `INFRACOST_API_KEY` (v0.10)를 등록하면 [cost.yml](.github/workflows/cost.yml)에서 실시간 단가 검증까지 자동 강제합니다.
+
+---
+
 ## 저장소 구조
 
 ```text

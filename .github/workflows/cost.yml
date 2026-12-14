@@ -43,30 +43,54 @@ jobs:
       - name: Run offline static Terraform cost guardrail check (always enforced)
         run: python3 infra/terraform/check_cost_guardrails.py
 
-      - name: Check INFRACOST_API_KEY availability
-        id: key
+      - name: Check Infracost credentials availability
+        id: auth
         env:
+          INFRACOST_CLI_AUTHENTICATION_TOKEN: ${{ secrets.INFRACOST_CLI_AUTHENTICATION_TOKEN }}
           INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
         run: |
-          if [ -n "$INFRACOST_API_KEY" ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
+          if [ -n "$INFRACOST_CLI_AUTHENTICATION_TOKEN" ]; then
+            echo "mode=v2" >> "$GITHUB_OUTPUT"
+          elif [ -n "$INFRACOST_API_KEY" ]; then
+            echo "mode=v1" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::INFRACOST_API_KEY 미설정 — 오프라인 정적 비용 가드레일은 통과했으며 실시간 Infracost API 가격 추정은 건너뜁니다."
-            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::INFRACOST_CLI_AUTHENTICATION_TOKEN (v2) 및 INFRACOST_API_KEY (v0.10) 미설정 — 오프라인 정적 비용 가드레일은 통과했으며 실시간 Infracost API 가격 추정은 건너뜁니다."
+            echo "mode=none" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Install pinned Infracost CLI v2 (SHA-256 verified)
+        if: steps.auth.outputs.mode == 'v2'
+        run: |
+          VERSION="v2.24.0"
+          EXPECTED_SHA256="58324a315882e802f5fd513bda84cac40c82db5004f2dd20dccfc06a5c9ea794"
+          TARBALL="$RUNNER_TEMP/infracost-linux-amd64.tar.gz"
+          curl -fsSL "https://github.com/infracost/cli/releases/download/${VERSION}/infracost-linux-amd64.tar.gz" -o "$TARBALL"
+          echo "${EXPECTED_SHA256}  ${TARBALL}" | sha256sum -c -
+          tar -xzf "$TARBALL" -C "$RUNNER_TEMP"
+          chmod +x "$RUNNER_TEMP/infracost"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Run Infracost CLI v2 scan and export JSON
+        if: steps.auth.outputs.mode == 'v2'
+        env:
+          INFRACOST_CLI_AUTHENTICATION_TOKEN: ${{ secrets.INFRACOST_CLI_AUTHENTICATION_TOKEN }}
+        run: |
+          infracost scan --no-color
+          infracost inspect --group-by resource --no-color
+          infracost inspect --json --no-color > "$RUNNER_TEMP/infracost.json"
+
       - uses: infracost/actions/setup@v3
-        if: steps.key.outputs.present == 'true'
+        if: steps.auth.outputs.mode == 'v1'
         with:
           api-key: ${{ secrets.INFRACOST_API_KEY }}
 
-      - name: Generate Infracost breakdown
-        if: steps.key.outputs.present == 'true'
+      - name: Generate Infracost v0.10 breakdown
+        if: steps.auth.outputs.mode == 'v1'
         run: |
           infracost breakdown --config-file=infracost.yml --format=json --out-file="$RUNNER_TEMP/infracost.json"
 
-      - name: Comment cost table on PR
-        if: steps.key.outputs.present == 'true' && github.event_name == 'pull_request'
+      - name: Comment cost table on PR (v0.10)
+        if: steps.auth.outputs.mode == 'v1' && github.event_name == 'pull_request'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -75,7 +99,7 @@ jobs:
             --github-token="$GITHUB_TOKEN" --behavior=update
 
       - name: Guard net monthly out-of-pocket cost after GCP credits (<= $10 USD)
-        if: steps.key.outputs.present == 'true'
+        if: steps.auth.outputs.mode != 'none'
         run: |
           python3 - <<'PY'
           import json, os, sys
@@ -85,7 +109,19 @@ jobs:
 
           with open(os.path.join(os.environ["RUNNER_TEMP"], "infracost.json"), encoding="utf-8") as fh:
               data = json.load(fh)
-          gross = float(data.get("totalMonthlyCost") or 0.0)
+          if int(data.get("projects_with_errors") or 0) > 0:
+              print("ERROR: Infracost scan reported project errors.", file=sys.stderr)
+              sys.exit(1)
+          raw_cost = data.get("monthly_cost")
+          if raw_cost is None:
+              raw_cost = data.get("totalMonthlyCost")
+          if raw_cost is None:
+              print("ERROR: Neither monthly_cost nor totalMonthlyCost found in Infracost JSON.", file=sys.stderr)
+              sys.exit(1)
+          gross = float(raw_cost)
+          if gross <= 0.0:
+              print(f"ERROR: Unexpected non-positive gross estimate ({gross}); failing closed.", file=sys.stderr)
+              sys.exit(1)
           net = max(0.0, gross - GKE_FREE_CLUSTER_CREDIT_USD - AI_ULTRA_MONTHLY_CREDIT_USD)
           print(f"Estimated gross GCP cost: USD {gross:.2f}/mo")
           print(f"Estimated net out-of-pocket after credits ($74.40 GKE + $100.00 AI Ultra): USD {net:.2f}/mo (cap: ${NET_CASH_CAP_USD:.2f})")
