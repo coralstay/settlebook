@@ -1,0 +1,25 @@
+{
+  "charts": [
+    {
+      "chart": "settlebook-api",
+      "exit_code": 0,
+      "ok": true,
+      "stdout": "==> Linting deploy/helm/settlebook-api\n[INFO] Chart.yaml: icon is recommended\n\n1 chart(s) linted, 0 chart(s) failed",
+      "stderr": ""
+    },
+    {
+      "chart": "external-simulator",
+      "exit_code": 0,
+      "ok": true,
+      "stdout": "==> Linting deploy/helm/external-simulator\n[INFO] Chart.yaml: icon is recommended\n\n1 chart(s) linted, 0 chart(s) failed",
+      "stderr": ""
+    },
+    {
+      "chart": "settlebook-web",
+      "exit_code": 0,
+      "ok": true,
+      "stdout": "==> Linting deploy/helm/settlebook-web\n[INFO] Chart.yaml: icon is recommended\n\n1 chart(s) linted, 0 chart(s) failed",
+      "stderr": ""
+    }
+  ]
+}

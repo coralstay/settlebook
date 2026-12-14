@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "git_commit_sha": "9ce535c22ed4116272c1a79911b49062fbfb1733",
-  "generated_at_utc": "2026-12-14T01:36:05Z",
+  "git_commit_sha": "8548e39c88aca434fb4f96d18bd81d7b6b84d8fe",
+  "generated_at_utc": "2026-12-14T01:58:33Z",
   "overall_status": "PASS",
-  "passed_tools": 7,
-  "total_tools": 7,
+  "passed_tools": 11,
+  "total_tools": 11,
   "tools": [
     {
       "id": "junit_backend",
@@ -13,9 +13,9 @@
       "command": "cd backend && ./gradlew check pitest --console=plain",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 87.93,
+      "elapsed_s": 85.34,
       "raw_file": "docs/reports/raw/junit-summary.json",
-      "sha256": "0c6fc03453ad72abf775cd67bf2c896687408dfaa04c0ac18c627cc7283655b2",
+      "sha256": "6721e98b0226c94414e4c1079d0a48bf56cb3907fa5f2a6f1c2e606ac8457c04",
       "metrics": {
         "suites": 19,
         "tests": 87,
@@ -23,30 +23,62 @@
         "failures": 0,
         "errors": 0,
         "skipped": 0,
-        "duration_s": 87.93,
+        "duration_s": 85.34,
         "archunit_passed": 16
       }
     },
     {
-      "id": "pitest",
-      "title": "L8 변이 테스트 (PIT CI 실측 로그)",
-      "version": "PIT 1.19.0 (CI Run #49191143626)",
-      "command": "cd backend && ./gradlew check pitest --console=plain",
+      "id": "jacoco",
+      "title": "L9 줄·분기 커버리지 (JaCoCo XML)",
+      "version": "JaCoCo 0.8.16 (GitHub Actions artifact)",
+      "command": "cd backend && ./gradlew :settlebook-api:jacocoTestReport",
       "status": "PASS",
       "exit_code": 0,
       "elapsed_s": 0.0,
-      "raw_file": "docs/reports/raw/ci-run-49191143626.json",
-      "sha256": "69ed1139fd07e88cca57105b1907c14a49407c947bbc8ba7e0c6bd43f56c743f",
+      "raw_file": "docs/reports/raw/jacocoTestReport.xml",
+      "sha256": "eb399d224492f15ccaf9a3c902f8936672ec9c17721fc9bf467469cd5ae42c07",
       "metrics": {
-        "mutated_classes_line_coverage_covered": 631,
-        "mutated_classes_line_coverage_total": 643,
-        "mutated_classes_line_coverage_percent": 98,
+        "lines_covered": 2404,
+        "lines_total": 2807,
+        "line_percent": 85.64,
+        "branches_covered": 486,
+        "branches_total": 716,
+        "branch_percent": 67.88
+      }
+    },
+    {
+      "id": "pitest",
+      "title": "L8 변이 테스트 (PIT mutations.xml)",
+      "version": "PIT 1.19.0 (GitHub Actions artifact)",
+      "command": "cd backend && ./gradlew :settlebook-api:pitest",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 0.0,
+      "raw_file": "docs/reports/raw/pitest-mutations.xml",
+      "sha256": "8a53c304d966135ca6cceaa02290e31badbc736ff8f15a797f604399f9c2bd8e",
+      "metrics": {
         "generated_mutations": 316,
         "killed_mutations": 288,
-        "mutation_coverage_percent": 91,
+        "survived_mutations": 28,
         "no_coverage_mutations": 0,
-        "test_strength_percent": 91,
-        "tests_ran": 555
+        "mutation_coverage_percent": 91.14
+      }
+    },
+    {
+      "id": "vitest_frontend",
+      "title": "프론트엔드 단위·컴포넌트 테스트 (Vitest)",
+      "version": "Vitest (GitHub Actions artifact)",
+      "command": "cd frontend && npx vitest run --reporter=json --outputFile=vitest-report.json",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 0.0,
+      "raw_file": "docs/reports/raw/frontend-vitest.json",
+      "sha256": "3c4fc22ee7b72a5229335d8631d10ae1bffd9f1df3743dde5a0a489dd5ff0e02",
+      "metrics": {
+        "tests": 9,
+        "passed": 9,
+        "failed": 0,
+        "suites": 6
       }
     },
     {
@@ -56,7 +88,7 @@
       "command": "gitleaks detect --source . --no-git --redact --config .gitleaks.toml --report-format json",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.408,
+      "elapsed_s": 0.539,
       "raw_file": "docs/reports/raw/gitleaks.json",
       "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
       "metrics": {
@@ -70,9 +102,9 @@
       "command": "trivy config --format json --severity HIGH,CRITICAL --exit-code 1 .",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 1.46,
+      "elapsed_s": 1.455,
       "raw_file": "docs/reports/raw/trivy-config.json",
-      "sha256": "43d2b0c9c771f8cad2107af84b74bd26cec2f5e7296d6ed19cfead345ad42697",
+      "sha256": "0960d96365bf4ed7b5f6461c70e31a4848e4fd74c50b94c8fa7b25a43fe7569e",
       "metrics": {
         "passed_checks": 309,
         "critical": 0,
@@ -82,13 +114,45 @@
       }
     },
     {
+      "id": "terraform_validate",
+      "title": "GCP Terraform 구성 검증 (terraform validate)",
+      "version": "Terraform v1.16.0",
+      "command": "terraform -chdir=infra/terraform validate -json",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 3.393,
+      "raw_file": "docs/reports/raw/terraform-validate.json",
+      "sha256": "4cd9eddc4d07c5aff74dadb6b3544f98186f6705ac60e0d94d545fc42b45b9b6",
+      "metrics": {
+        "valid": true,
+        "errors": 0,
+        "warnings": 0
+      }
+    },
+    {
+      "id": "helm_lint",
+      "title": "Helm 프로덕션 차트 린트 (helm lint)",
+      "version": "v4.3.3+gcd79a89",
+      "command": "helm lint deploy/helm/{settlebook-api,external-simulator,settlebook-web} -f values-prod.yaml",
+      "status": "PASS",
+      "exit_code": 0,
+      "elapsed_s": 0.237,
+      "raw_file": "docs/reports/raw/helm-lint.json",
+      "sha256": "76ef0a55e431fff56fadb7b01b649ea3562bd9212da96d31f0232edb965b6698",
+      "metrics": {
+        "total": 3,
+        "passed": 3,
+        "failed": 0
+      }
+    },
+    {
       "id": "cost_guardrails",
       "title": "오프라인 $10 실부담 비용 가드레일 (check_cost_guardrails.py)",
       "version": "python3 stdlib",
       "command": "python3 infra/terraform/check_cost_guardrails.py",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.046,
+      "elapsed_s": 0.048,
       "raw_file": "docs/reports/raw/cost-guardrails.json",
       "sha256": "06fea0cad99e4896cac83d2cb7e76ba48f8e72dd7a428d197a1fbb097f23c6d4",
       "metrics": {
@@ -103,7 +167,7 @@
       "command": "actionlint -format '{{json .}}'",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.21,
+      "elapsed_s": 0.197,
       "raw_file": "docs/reports/raw/actionlint.json",
       "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
       "metrics": {
@@ -117,7 +181,7 @@
       "command": "source-header lint --strict .",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.343,
+      "elapsed_s": 0.387,
       "raw_file": "docs/reports/raw/source-header.json",
       "sha256": "0765c95806b10addb2925536a0666d0b35b8703c31ba49a46d8b52c83412f8be",
       "metrics": {
@@ -133,9 +197,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 3.149,
+      "time_s": 3.289,
       "file": "TEST-com.settlebook.api.ArchitectureBoundaryTest.xml",
-      "sha256": "387c659a5e1b325a9b7135c22fce3a06e44fddabe8ce4b96bf1ad7cb2acac442"
+      "sha256": "29c5cf01b4b982ea04745d264783309d6eeb997c1cf0d8fe5c0c4f9f33f3ecee"
     },
     {
       "suite": "ConcurrencyStressIntegrationTest",
@@ -144,9 +208,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 17.614,
+      "time_s": 16.845,
       "file": "TEST-com.settlebook.api.ConcurrencyStressIntegrationTest.xml",
-      "sha256": "56eac092bc4f598ffe4f8786d93713820daf3993e466ad64b7c9cd984b685092"
+      "sha256": "3a6f545c68d1f9ee94f8280a9102d262247081f576ce8732ad6f36e0f5ba550a"
     },
     {
       "suite": "DomainModelInvariantTest",
@@ -155,9 +219,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.028,
+      "time_s": 0.049,
       "file": "TEST-com.settlebook.api.DomainModelInvariantTest.xml",
-      "sha256": "01d5dd26f5863189447be2ce2e8bc3c419433c917a8c36024f87f14ebee1ae7a"
+      "sha256": "fd6feb2bac0bf01cfe968b7d559ca632dae78a43f69d9031e9dd98ffc1e850b8"
     },
     {
       "suite": "M1FoundationIntegrationTest",
@@ -166,9 +230,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 5.045,
+      "time_s": 4.72,
       "file": "TEST-com.settlebook.api.M1FoundationIntegrationTest.xml",
-      "sha256": "abb825bff37e8e0665a479f17c5e4e911e5c5a69877ec6ca49e53bef9ca48670"
+      "sha256": "d26ff19ec1cec7fc73008befa781647303676a69c7a749b880d36d651202f074"
     },
     {
       "suite": "M2SecurityAndRulesIntegrationTest",
@@ -177,9 +241,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 5.762,
+      "time_s": 5.336,
       "file": "TEST-com.settlebook.api.M2SecurityAndRulesIntegrationTest.xml",
-      "sha256": "fe2ab484bcf610e4ec0e30f1648f7fb503941092969e09adadc5c5911ba2339b"
+      "sha256": "6a43f5052a5cb4f9146c0b208df6fa913f462a04e32e6378454d59901302eebc"
     },
     {
       "suite": "M3EndToEndPipelineIntegrationTest",
@@ -188,9 +252,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 5.535,
+      "time_s": 5.61,
       "file": "TEST-com.settlebook.api.M3EndToEndPipelineIntegrationTest.xml",
-      "sha256": "9668189634ee8941371763990fd4288a94ae71a5f24c0757fac0722256f3951e"
+      "sha256": "ed6de2bc1b10159a6ed203ce80b33f3c84cebb58d83c674246ddfe79c83fd7d6"
     },
     {
       "suite": "M3HardeningAndEdgeCaseTest",
@@ -199,9 +263,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 5.337,
+      "time_s": 4.982,
       "file": "TEST-com.settlebook.api.M3HardeningAndEdgeCaseTest.xml",
-      "sha256": "bca13a6304e2a0c2ba5fd07dfb56443b10b3be7406d2c447708671fc6477982c"
+      "sha256": "4dcbc342cbde6a7892db0edaf011f182b45f7505305084f012bab742d2fdc0f4"
     },
     {
       "suite": "M3PubSubEmulatorIntegrationTest",
@@ -210,9 +274,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 24.037,
+      "time_s": 23.937,
       "file": "TEST-com.settlebook.api.M3PubSubEmulatorIntegrationTest.xml",
-      "sha256": "10895a27b88c23ded8413087923f466b938949b42bfd55f3d6312083030d1730"
+      "sha256": "44168d64064b464b45655c409269a7654dfe861fdf36a757814d237839d55ccb"
     },
     {
       "suite": "M4ReconciliationAndQueryOptimizationTest",
@@ -221,9 +285,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 9.219,
+      "time_s": 8.923,
       "file": "TEST-com.settlebook.api.M4ReconciliationAndQueryOptimizationTest.xml",
-      "sha256": "aa6ee3f1c2873cad20e3a2b996f29c2095367e690add662b2613fdb00ab4c6b0"
+      "sha256": "b8a646e433159ae82a356ba9344d9c7db0f78caf6575faf49e6cc2be572167e0"
     },
     {
       "suite": "OpenApiContractSnapshotTest",
@@ -232,9 +296,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.173,
+      "time_s": 0.196,
       "file": "TEST-com.settlebook.api.OpenApiContractSnapshotTest.xml",
-      "sha256": "f07562dcae59a89e743532293f5e2706b284434c536da103534bb743bd62e90d"
+      "sha256": "df880f1c3fa8f5c552b45ec466b0beffa55ebbe3bde1203210d9b90982cb3839"
     },
     {
       "suite": "ProductionResilienceIntegrationTest",
@@ -243,9 +307,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 7.155,
+      "time_s": 7.103,
       "file": "TEST-com.settlebook.api.ProductionResilienceIntegrationTest.xml",
-      "sha256": "0e734eb92ce4b35b96eec81d107b82008adee60fcded871cf33bce11f922f928"
+      "sha256": "106654438cbbe5facac01fbee85cf30573844a5c676c2ce766e10c76c91537c8"
     },
     {
       "suite": "SettlebookApiApplicationTests",
@@ -254,9 +318,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.011,
+      "time_s": 0.01,
       "file": "TEST-com.settlebook.api.SettlebookApiApplicationTests.xml",
-      "sha256": "3013301b4db8e0f32544a46f56a77450735785793ef1a235d0a1b6663de5a1ab"
+      "sha256": "92c908748df0fce003a8a417dc1127718d02a0974f5d24b500d48b87b2e66ebc"
     },
     {
       "suite": "WebMvcSliceTest",
@@ -265,9 +329,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.698,
+      "time_s": 0.598,
       "file": "TEST-com.settlebook.api.WebMvcSliceTest.xml",
-      "sha256": "419a49eb2745ed6cfba801faea9fc3f20f5064b4f9252bf7ce38ee2430a3c37f"
+      "sha256": "925b99a4ec20de4bc0f7b2b6d84783e37a313135add3ae41887c5fa9011b6f63"
     },
     {
       "suite": "PubSubVoucherSubscriberTest",
@@ -276,9 +340,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.27,
+      "time_s": 0.253,
       "file": "TEST-com.settlebook.api.outbox.PubSubVoucherSubscriberTest.xml",
-      "sha256": "ea1194d2478380a57e87ca67151350554635bf86a4f9c59f16520aedb3802ef7"
+      "sha256": "339215e3704966feeab8d78a986ebeb35cb6144faebf3acdb854264d1ee0c97c"
     },
     {
       "suite": "SettlementCalculationEngineEdgeCaseTest",
@@ -287,9 +351,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.067,
+      "time_s": 0.069,
       "file": "TEST-com.settlebook.api.settlement.engine.SettlementCalculationEngineEdgeCaseTest.xml",
-      "sha256": "92edb52fd0e10b7b233077eeea2f6767f94369abf7ae2d5ddca57b6b87bfe7b2"
+      "sha256": "0d18ecf57dc59b577c3ebb18f3679e041d15c7172457ac67fa48f0f577ff08d8"
     },
     {
       "suite": "SettlementCalculationEngineTest",
@@ -298,9 +362,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.005,
+      "time_s": 0.004,
       "file": "TEST-com.settlebook.api.settlement.engine.SettlementCalculationEngineTest.xml",
-      "sha256": "b6957acafc26bc620edf7213b0b6dd74e8ef906c67078675082330098272f04e"
+      "sha256": "6cafb50815bc8aa23bc452de55665cfa7ce4105b38b6e5674e4d83aaeaee5d96"
     },
     {
       "suite": "SettlementPropertyBasedTest",
@@ -309,9 +373,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.184,
+      "time_s": 0.166,
       "file": "TEST-com.settlebook.api.settlement.engine.SettlementPropertyBasedTest.xml",
-      "sha256": "7cd8872109294ed99a3828f16e0574e1917ee5640e20b2cb98847b716c46228c"
+      "sha256": "492215b95f5661c90ae07116a6f7e2e7cbcf7fa6a1ba98b008041332d24a2226"
     },
     {
       "suite": "AccountingErpSimulatorTests",
@@ -320,9 +384,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 3.344,
+      "time_s": 2.958,
       "file": "TEST-com.settlebook.simulator.AccountingErpSimulatorTests.xml",
-      "sha256": "4c185103f6e98aef4a0ece8d0f75b28ce10bdd7ed957bcf9c53f222d47e81a11"
+      "sha256": "8e8e28f32a980bf44e0f5085e024e6640f01898d4a55f6860e15efb0e88fb848"
     },
     {
       "suite": "ExternalSimulatorApplicationTests",
@@ -331,9 +395,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.295,
+      "time_s": 0.288,
       "file": "TEST-com.settlebook.simulator.ExternalSimulatorApplicationTests.xml",
-      "sha256": "b090fc80b8c57d661c3b83f7b38178b943089d34b1139c9cd68a22d5e1d2a505"
+      "sha256": "0854dbc8072b7842c36a0a7f034c5d4db1e2b133c097b3d14fb4e8a64b5f3e9a"
     }
   ]
 }

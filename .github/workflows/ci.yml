@@ -1,6 +1,6 @@
 # ---
 # title: .github/workflows/ci.yml
-# description: '백엔드·프론트엔드·인프라·Trivy 보안 검증 지속적 통합 워크플로'
+# description: '백엔드·프론트엔드·인프라·비용 가드·Trivy 보안 검증 지속적 통합 워크플로 (cd-image-release 재사용 지원)'
 # authors: [coralstay]
 # license: Apache-2.0
 # status: draft
@@ -15,14 +15,20 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   backend-verify:
     name: Backend (Java 25, ArchUnit, jOOQ, Testcontainers)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -57,7 +63,8 @@ jobs:
 
   frontend-verify:
     name: Frontend (Next.js 16, React 19, TypeScript)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -84,8 +91,9 @@ jobs:
           path: frontend/vitest-report.json
 
   infra-and-security:
-    name: Infrastructure & Security (Terraform, Helm, Trivy)
-    runs-on: ubuntu-latest
+    name: Infrastructure & Security (Terraform, Helm, Cost Guard, Reports, Trivy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -94,12 +102,12 @@ jobs:
         with:
           terraform_version: "1.16.0"
 
-      - name: Terraform format and validate
-        working-directory: infra/terraform
+      - name: Terraform format, validate, and offline $10 cost guardrail
         run: |
-          terraform fmt -check -recursive
-          terraform init -backend=false
-          terraform validate
+          terraform -chdir=infra/terraform fmt -check -recursive
+          terraform -chdir=infra/terraform init -backend=false -input=false
+          terraform -chdir=infra/terraform validate
+          python3 infra/terraform/check_cost_guardrails.py
 
       - name: Setup Helm
         uses: azure/setup-helm@v5.1.0
@@ -117,6 +125,17 @@ jobs:
 
       - name: Verify committed machine reports SHA-256 integrity
         run: python3 scripts/generate_verification_reports.py --check
+
+      - name: Upload committed machine verification report artifacts
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: verification-reports-raw
+          path: |
+            docs/reports/VERIFICATION_REPORT.md
+            docs/reports/summary.json
+
+      - name: Publish Committed Machine Verification Summary to GitHub Step Summary
+        run: cat docs/reports/VERIFICATION_REPORT.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run Trivy IaC & container config security scan (strict HIGH/CRITICAL gate)
         uses: aquasecurity/trivy-action@v0.36.0

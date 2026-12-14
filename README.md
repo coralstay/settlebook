@@ -118,13 +118,13 @@ settlebook/
 ├── loadtest/k6/                     # k6 웹훅 유입·키셋 원장 조회·무중단 롤링 배포 검증 스크립트
 ├── docs/
 │   ├── adr/                         # 아키텍처 결정 기록·PostgreSQL 벤치마크·HTTP/1.1~3 REST API 설계 명세
-│   ├── reports/                     # 기계 생성 실측 검증 리포트(JUnit XML 19종·PIT·Trivy·gitleaks·Terraform·비용 가드 원시 파일 및 SHA-256)
+│   ├── reports/                     # 기계 생성 실측 검증 리포트(JUnit XML 19종·JaCoCo XML·PIT mutations.xml·Vitest JSON·Trivy·gitleaks·Terraform·Helm·비용 가드 원시 파일 및 SHA-256)
 │   ├── security/                    # OWASP Top 10 및 API Security Top 10 보안 감사·조치 리포트
 │   └── runbooks/                    # 운영 장애 대응 런북
-├── .github/workflows/               # 지속적 통합(ci.yml), 비용 게이트(cost.yml), 키 없는 OIDC GitOps 릴리즈(cd-image-release.yml)
+├── .github/workflows/               # 지속적 통합(ci.yml), 보안·공급망(security.yml), 비용 게이트(cost.yml), 키 없는 OIDC GitOps 릴리즈(cd-image-release.yml) + dependabot.yml
 ├── contracts/openapi/               # 고정된 OpenAPI 3.1 계약 스냅샷 (계약 드리프트 검증)
 ├── scripts/                         # 실시간 Cloud Billing Catalog 단가·정산 단위 원가 시뮬레이터 및 단위 테스트
-├── Makefile                         # make pricing · make cost · make verify-cost 실행 진입점
+├── Makefile                         # make lint · make pricing · make cost · make verify-cost · make report · make report-check 실행 진입점
 ├── references/                      # 확정 기술 스택 공식 문서·HTTP RFC·Roy Fielding 논문·OWASP 64건 스냅샷 및 오픈소스 동기화 도구
 └── docker-compose.yml               # PostgreSQL 18 + Pub/Sub Emulator + Grafana LGTM
 ```

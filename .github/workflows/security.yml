@@ -1,0 +1,203 @@
+# ---
+# title: .github/workflows/security.yml
+# description: '비밀 유출(Gitleaks)·의존성(npm audit)·인프라(Checkov/Trivy)·컨테이너 이미지 CVE/SARIF/CycloneDX SBOM 자동 감사 워크플로'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-14'
+# updated_date: '2026-12-14'
+# ---
+
+name: Security & Supply Chain
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  secret-and-sast:
+    name: Secret Scan & Frontend Dependency Audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Run gitleaks secret scan (full git history)
+        uses: gitleaks/gitleaks-action@v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Frontend Dependency Audit (npm audit --audit-level=high)
+        working-directory: frontend
+        run: npm audit --audit-level=high
+
+  iac-and-container-scan:
+    name: IaC, Container CVE Gate, SARIF & CycloneDX SBOM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Checkov IaC, Helm & Dockerfile Security Scan
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: .
+          framework: terraform,dockerfile,helm,github_actions
+          soft_fail: true
+
+      - name: Trivy IaC & Config Security Gate (fail on HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: .
+          skip-dirs: references,docs/reports
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+
+      - name: Set up Java 25 (Temurin)
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Build Spring Boot executable JARs for container scan
+        working-directory: backend
+        run: ./gradlew :settlebook-api:bootJar :external-simulator:bootJar --console=plain
+
+      - name: Build all 3 container images for Trivy CVE & SBOM scan
+        run: |
+          docker build -t settlebook-api:security-scan backend/settlebook-api
+          docker build -t external-simulator:security-scan backend/external-simulator
+          docker build -t settlebook-web:security-scan frontend
+
+      - name: Trivy Container CVE Gate — settlebook-api (HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: settlebook-api:security-scan
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Trivy Container CVE Gate — external-simulator (HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: external-simulator:security-scan
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Trivy Container CVE Gate — settlebook-web (HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: settlebook-web:security-scan
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Trivy SARIF Report — settlebook-api
+        uses: aquasecurity/trivy-action@v0.36.0
+        if: always()
+        with:
+          image-ref: settlebook-api:security-scan
+          format: sarif
+          output: trivy-api.sarif
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+
+      - name: Trivy SARIF Report — external-simulator
+        uses: aquasecurity/trivy-action@v0.36.0
+        if: always()
+        with:
+          image-ref: external-simulator:security-scan
+          format: sarif
+          output: trivy-simulator.sarif
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+
+      - name: Trivy SARIF Report — settlebook-web
+        uses: aquasecurity/trivy-action@v0.36.0
+        if: always()
+        with:
+          image-ref: settlebook-web:security-scan
+          format: sarif
+          output: trivy-web.sarif
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+
+      - name: Upload Trivy SARIF — settlebook-api
+        uses: github/codeql-action/upload-sarif@v4
+        if: always() && hashFiles('trivy-api.sarif') != ''
+        with:
+          sarif_file: trivy-api.sarif
+          category: trivy-settlebook-api
+
+      - name: Upload Trivy SARIF — external-simulator
+        uses: github/codeql-action/upload-sarif@v4
+        if: always() && hashFiles('trivy-simulator.sarif') != ''
+        with:
+          sarif_file: trivy-simulator.sarif
+          category: trivy-external-simulator
+
+      - name: Upload Trivy SARIF — settlebook-web
+        uses: github/codeql-action/upload-sarif@v4
+        if: always() && hashFiles('trivy-web.sarif') != ''
+        with:
+          sarif_file: trivy-web.sarif
+          category: trivy-settlebook-web
+
+      - name: Generate CycloneDX SBOM — settlebook-api
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: settlebook-api:security-scan
+          format: cyclonedx
+          output: sbom-settlebook-api.cdx.json
+
+      - name: Generate CycloneDX SBOM — external-simulator
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: external-simulator:security-scan
+          format: cyclonedx
+          output: sbom-external-simulator.cdx.json
+
+      - name: Generate CycloneDX SBOM — settlebook-web
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: settlebook-web:security-scan
+          format: cyclonedx
+          output: sbom-settlebook-web.cdx.json
+
+      - name: Upload CycloneDX SBOM artifacts (NIST SSDF / SLSA)
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: container-sbom-cyclonedx
+          path: sbom-*.cdx.json

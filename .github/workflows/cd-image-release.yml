@@ -1,11 +1,11 @@
 # ---
 # title: .github/workflows/cd-image-release.yml
-# description: '컨테이너 이미지 빌드·푸시 및 Argo CD 운영 태그 갱신 배포 워크플로'
+# description: 'CI 게이트·Trivy CVE 차단·CycloneDX SBOM·SLSA v1.0 출처 증명 후 Artifact Registry 푸시 및 Argo CD 운영 태그 갱신 워크플로'
 # authors: [coralstay]
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-13'
+# updated_date: '2026-12-14'
 # ---
 
 name: Build Images & GitOps Release (Argo CD)
@@ -19,17 +19,29 @@ on:
         default: "prod"
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-gcp-prod
+  cancel-in-progress: false
 
 env:
   GCP_REGION: asia-northeast3
   ARTIFACT_REGISTRY_REPO: settlebook
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
   build-push-and-update-gitops:
-    name: Build, Scan, Push to Artifact Registry, Update Helm Tag for Argo CD
-    runs-on: ubuntu-latest
+    name: Build, CVE Gate, SBOM, Push, SLSA Attest & Update Helm Tag (Argo CD)
+    needs: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -55,18 +67,113 @@ jobs:
       - name: Configure Docker for Artifact Registry
         run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
 
-      - name: Build and push container images
+      - name: Build immutable container images
         env:
           PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
           REGISTRY="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REGISTRY_REPO}"
-          docker build -t "${REGISTRY}/settlebook-api:${IMAGE_TAG}" backend/settlebook-api
-          docker build -t "${REGISTRY}/external-simulator:${IMAGE_TAG}" backend/external-simulator
-          docker build -t "${REGISTRY}/settlebook-web:${IMAGE_TAG}" frontend
-          docker push "${REGISTRY}/settlebook-api:${IMAGE_TAG}"
-          docker push "${REGISTRY}/external-simulator:${IMAGE_TAG}"
-          docker push "${REGISTRY}/settlebook-web:${IMAGE_TAG}"
+          API_IMAGE="${REGISTRY}/settlebook-api:${IMAGE_TAG}"
+          SIM_IMAGE="${REGISTRY}/external-simulator:${IMAGE_TAG}"
+          WEB_IMAGE="${REGISTRY}/settlebook-web:${IMAGE_TAG}"
+          docker build -t "${API_IMAGE}" backend/settlebook-api
+          docker build -t "${SIM_IMAGE}" backend/external-simulator
+          docker build -t "${WEB_IMAGE}" frontend
+          {
+            echo "REGISTRY=${REGISTRY}"
+            echo "API_IMAGE=${API_IMAGE}"
+            echo "SIM_IMAGE=${SIM_IMAGE}"
+            echo "WEB_IMAGE=${WEB_IMAGE}"
+          } >> "$GITHUB_ENV"
+
+      - name: Pre-release CVE Gate — settlebook-api (Trivy HIGH+CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.API_IMAGE }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Pre-release CVE Gate — external-simulator (Trivy HIGH+CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.SIM_IMAGE }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Pre-release CVE Gate — settlebook-web (Trivy HIGH+CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.WEB_IMAGE }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Generate CycloneDX SBOM — settlebook-api
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.API_IMAGE }}
+          format: cyclonedx
+          output: release-sbom-api.cdx.json
+
+      - name: Generate CycloneDX SBOM — external-simulator
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.SIM_IMAGE }}
+          format: cyclonedx
+          output: release-sbom-simulator.cdx.json
+
+      - name: Generate CycloneDX SBOM — settlebook-web
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.WEB_IMAGE }}
+          format: cyclonedx
+          output: release-sbom-web.cdx.json
+
+      - name: Upload release CycloneDX SBOMs
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: release-sbom-cyclonedx
+          path: release-sbom-*.cdx.json
+
+      - name: Push immutable container images and capture digests
+        run: |
+          docker push "${API_IMAGE}"
+          docker push "${SIM_IMAGE}"
+          docker push "${WEB_IMAGE}"
+          API_DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "${API_IMAGE}" | awk -F'@' '{print $2}')"
+          SIM_DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "${SIM_IMAGE}" | awk -F'@' '{print $2}')"
+          WEB_DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "${WEB_IMAGE}" | awk -F'@' '{print $2}')"
+          {
+            echo "API_DIGEST=${API_DIGEST}"
+            echo "SIM_DIGEST=${SIM_DIGEST}"
+            echo "WEB_DIGEST=${WEB_DIGEST}"
+          } >> "$GITHUB_ENV"
+
+      - name: Attest SLSA v1.0 Build Provenance — settlebook-api
+        if: env.API_DIGEST != ''
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.REGISTRY }}/settlebook-api
+          subject-digest: ${{ env.API_DIGEST }}
+          push-to-registry: false
+
+      - name: Attest SLSA v1.0 Build Provenance — external-simulator
+        if: env.SIM_DIGEST != ''
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.REGISTRY }}/external-simulator
+          subject-digest: ${{ env.SIM_DIGEST }}
+          push-to-registry: false
+
+      - name: Attest SLSA v1.0 Build Provenance — settlebook-web
+        if: env.WEB_DIGEST != ''
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.REGISTRY }}/settlebook-web
+          subject-digest: ${{ env.WEB_DIGEST }}
+          push-to-registry: false
 
       - name: Update Helm production image tags for Argo CD auto-sync
         env:

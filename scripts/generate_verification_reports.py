@@ -24,9 +24,11 @@ import shutil
 import subprocess
 import time
 import xml.etree.ElementTree as ET
-from datetime import UTC, datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+
+_UTC_TZ = timezone(timedelta(0))
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUT_DIR = REPO_ROOT / "docs" / "reports"
@@ -181,6 +183,17 @@ def parse_pitest_xml(path: Path) -> dict[str, Any]:
     }
 
 
+def parse_vitest_json(path: Path) -> dict[str, Any]:
+    """Vitest --reporter=json 원시 출력에서 프론트엔드 테스트 통계를 추출한다."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {
+        "tests": int(data.get("numTotalTests", 0)),
+        "passed": int(data.get("numPassedTests", 0)),
+        "failed": int(data.get("numFailedTests", 0)),
+        "suites": int(data.get("numTotalTestSuites", 0)),
+    }
+
+
 def parse_trivy_config_json(path: Path) -> dict[str, Any]:
     """Trivy config JSON 원시 출력에서 통과·심각도별 오설정 건수를 집계한다."""
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -282,6 +295,33 @@ def collect_local_security_and_infra(raw_dir: Path) -> list[dict[str, Any]]:
                 out_path, rc, elapsed, metrics, rc == 0 and metrics["valid"],
             ))
 
+    helm_bin = resolve_binary("helm")
+    if helm_bin:
+        charts = [
+            ("settlebook-api", "deploy/helm/settlebook-api", "deploy/helm/settlebook-api/values-prod.yaml"),
+            ("external-simulator", "deploy/helm/external-simulator", "deploy/helm/external-simulator/values-prod.yaml"),
+            ("settlebook-web", "deploy/helm/settlebook-web", "deploy/helm/settlebook-web/values-prod.yaml"),
+        ]
+        chart_results: list[dict[str, Any]] = []
+        total_elapsed = 0.0
+        all_ok = True
+        for name, chart_dir, values_file in charts:
+            rc, stdout, stderr, elapsed = run_tool([helm_bin, "lint", chart_dir, "-f", values_file])
+            total_elapsed += elapsed
+            ok = rc == 0
+            all_ok = all_ok and ok
+            chart_results.append({"chart": name, "exit_code": rc, "ok": ok, "stdout": stdout.strip(), "stderr": stderr.strip()})
+        out_path = raw_dir / "helm-lint.json"
+        out_path.write_text(json.dumps({"charts": chart_results}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        passed_charts = sum(1 for c in chart_results if c["ok"])
+        entries.append(_make_entry(
+            "helm_lint", "Helm 프로덕션 차트 린트 (helm lint)", probe_version(helm_bin, ["version", "--short"]),
+            "helm lint deploy/helm/{settlebook-api,external-simulator,settlebook-web} -f values-prod.yaml",
+            out_path, 0 if all_ok else 1, round(total_elapsed, 3),
+            {"total": len(chart_results), "passed": passed_charts, "failed": len(chart_results) - passed_charts},
+            all_ok,
+        ))
+
     py_bin = resolve_binary("python3")
     if py_bin and (REPO_ROOT / "infra" / "terraform" / "check_cost_guardrails.py").is_file():
         out_path = raw_dir / "cost-guardrails.json"
@@ -333,9 +373,14 @@ def collect_backend_reports(
 
     xml_sources = sorted((REPO_ROOT / "backend").glob("*/build/test-results/test/TEST-*.xml"))
     source_label = "local Gradle build"
-    if not xml_sources and ci_artifacts_dir and (ci_artifacts_dir / "backend-junit-reports").is_dir():
-        xml_sources = sorted((ci_artifacts_dir / "backend-junit-reports").rglob("TEST-*.xml"))
-        source_label = "GitHub Actions official artifact"
+    if not xml_sources and ci_artifacts_dir:
+        for subdir in ("backend-verification-reports", "backend-junit-reports"):
+            candidate_dir = ci_artifacts_dir / subdir
+            if candidate_dir.is_dir():
+                xml_sources = sorted(candidate_dir.rglob("TEST-*.xml"))
+                if xml_sources:
+                    source_label = "GitHub Actions official artifact"
+                    break
 
     suites: list[dict[str, Any]] = []
     if xml_sources:
@@ -355,24 +400,40 @@ def collect_backend_reports(
             summary_file, 0 if passed else 1, totals["duration_s"], totals, passed,
         ))
 
-    jacoco_src = REPO_ROOT / "backend" / "settlebook-api" / "build" / "reports" / "jacoco" / "test" / "jacocoTestReport.xml"
-    if jacoco_src.is_file():
+    jacoco_src: Path | None = REPO_ROOT / "backend" / "settlebook-api" / "build" / "reports" / "jacoco" / "test" / "jacocoTestReport.xml"
+    jacoco_label = "JaCoCo 0.8.16 (local)"
+    if not jacoco_src.is_file():
+        jacoco_src = None
+        if ci_artifacts_dir:
+            found = list(ci_artifacts_dir.rglob("jacocoTestReport.xml"))
+            if found:
+                jacoco_src = found[0]
+                jacoco_label = "JaCoCo 0.8.16 (GitHub Actions artifact)"
+    if jacoco_src and jacoco_src.is_file():
         jacoco_dst = raw_dir / "jacocoTestReport.xml"
         shutil.copy2(jacoco_src, jacoco_dst)
         metrics = parse_jacoco_xml(jacoco_dst)
         entries.append(_make_entry(
-            "jacoco", "L9 줄·분기 커버리지 (JaCoCo XML)", "JaCoCo 0.8.16",
+            "jacoco", "L9 줄·분기 커버리지 (JaCoCo XML)", jacoco_label,
             "cd backend && ./gradlew :settlebook-api:jacocoTestReport",
             jacoco_dst, 0, 0.0, metrics, metrics["line_percent"] >= 80.0,
         ))
 
-    pit_src = REPO_ROOT / "backend" / "settlebook-api" / "build" / "reports" / "pitest" / "mutations.xml"
-    if pit_src.is_file():
+    pit_src: Path | None = REPO_ROOT / "backend" / "settlebook-api" / "build" / "reports" / "pitest" / "mutations.xml"
+    pit_label = "PIT 1.19.0 (local)"
+    if not pit_src.is_file():
+        pit_src = None
+        if ci_artifacts_dir:
+            found = list(ci_artifacts_dir.rglob("mutations.xml"))
+            if found:
+                pit_src = found[0]
+                pit_label = "PIT 1.19.0 (GitHub Actions artifact)"
+    if pit_src and pit_src.is_file():
         pit_dst = raw_dir / "pitest-mutations.xml"
         shutil.copy2(pit_src, pit_dst)
         metrics = parse_pitest_xml(pit_dst)
         entries.append(_make_entry(
-            "pitest", "L8 변이 테스트 (PIT mutations.xml)", "PIT 1.19.0",
+            "pitest", "L8 변이 테스트 (PIT mutations.xml)", pit_label,
             "cd backend && ./gradlew :settlebook-api:pitest",
             pit_dst, 0, 0.0, metrics, metrics["mutation_coverage_percent"] >= 80.0,
         ))
@@ -388,6 +449,38 @@ def collect_backend_reports(
                 meta_dst, 0, 0.0, pit, float(pit.get("mutation_coverage_percent", 0)) >= 80.0,
             ))
 
+    vitest_src: Path | None = None
+    vitest_ver = "Vitest (GitHub Actions artifact)"
+    if ci_artifacts_dir:
+        found_vt = list(ci_artifacts_dir.rglob("vitest-report.json"))
+        if found_vt:
+            vitest_src = found_vt[0]
+    vitest_dst = raw_dir / "frontend-vitest.json"
+    if vitest_src and vitest_src.is_file():
+        shutil.copy2(vitest_src, vitest_dst)
+        vt_metrics = parse_vitest_json(vitest_dst)
+        entries.append(_make_entry(
+            "vitest_frontend", "프론트엔드 단위·컴포넌트 테스트 (Vitest)", vitest_ver,
+            "cd frontend && npx vitest run --reporter=json --outputFile=vitest-report.json",
+            vitest_dst, 0 if vt_metrics["failed"] == 0 else 1, 0.0, vt_metrics, vt_metrics["failed"] == 0 and vt_metrics["tests"] > 0,
+        ))
+    else:
+        npm_bin = resolve_binary("npm")
+        frontend_dir = REPO_ROOT / "frontend"
+        if npm_bin and (frontend_dir / "node_modules").is_dir():
+            rc, _out, _err, elapsed = run_tool(
+                [npm_bin, "exec", "--", "vitest", "run", "--reporter=json", f"--outputFile={vitest_dst}"],
+                cwd=frontend_dir,
+                timeout=120,
+            )
+            if vitest_dst.is_file():
+                vt_metrics = parse_vitest_json(vitest_dst)
+                entries.append(_make_entry(
+                    "vitest_frontend", "프론트엔드 단위·컴포넌트 테스트 (Vitest)", f"npm {probe_version(npm_bin, ['--version'])}",
+                    "cd frontend && npx vitest run --reporter=json --outputFile=../docs/reports/raw/frontend-vitest.json",
+                    vitest_dst, rc, elapsed, vt_metrics, rc == 0 and vt_metrics["failed"] == 0,
+                ))
+
     return entries, suites
 
 
@@ -397,9 +490,11 @@ def format_metrics(tool_id: str, m: dict[str, Any]) -> str:
         "junit_backend": lambda x: f"{x['passed']}/{x['tests']} 통과 ({x['suites']} 스위트, ArchUnit {x['archunit_passed']}/16, {x['duration_s']}s)",
         "jacoco": lambda x: f"줄 {x['line_percent']}% ({x['lines_covered']}/{x['lines_total']}) · 분기 {x['branch_percent']}% ({x['branches_covered']}/{x['branches_total']})",
         "pitest": lambda x: f"변이 {x['mutation_coverage_percent']}% ({x['killed_mutations']}/{x['generated_mutations']} 사멸, 미커버 {x.get('no_coverage_mutations', 0)})",
+        "vitest_frontend": lambda x: f"{x['passed']}/{x['tests']} 통과 ({x['suites']} 스위트, 실패 {x['failed']})",
         "gitleaks": lambda x: f"비밀 유출 {x['findings']}건",
         "trivy_config": lambda x: f"통과 {x['passed_checks']}건 · CRITICAL {x['critical']} / HIGH {x['high']} / MEDIUM {x['medium']} / LOW {x['low']}",
         "terraform_validate": lambda x: f"valid={x['valid']} (오류 {x['errors']}건, 경고 {x['warnings']}건)",
+        "helm_lint": lambda x: f"{x['passed']}/{x['total']} 차트 통과 (실패 {x['failed']})",
         "cost_guardrails": lambda x: f"exit {x['exit_code']} ($10 실부담 가드레일 통과)" if x["exit_code"] == 0 else f"exit {x['exit_code']}",
         "actionlint": lambda x: f"워크플로 오류 {x['errors']}건",
         "source_header": lambda x: f"exit {x['exit_code']} (엄격 모드 위반 0건)" if x["exit_code"] == 0 else f"exit {x['exit_code']}",
@@ -542,7 +637,7 @@ def main(argv: list[str] | None = None) -> int:
     summary = {
         "schema_version": 1,
         "git_commit_sha": git_head_sha(),
-        "generated_at_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated_at_utc": datetime.now(_UTC_TZ).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "overall_status": overall,
         "passed_tools": passed,
         "total_tools": len(tools),
