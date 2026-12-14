@@ -1,0 +1,48 @@
+{
+  "repository": "coralstay/settlebook",
+  "workflow": "Continuous Integration",
+  "run_id": 49191143626,
+  "run_url": "https://github.com/coralstay/settlebook/actions/runs/49191143626",
+  "cost_gate_run_id": 49191143582,
+  "cost_gate_url": "https://github.com/coralstay/settlebook/actions/runs/49191143582",
+  "head_sha": "9ce535c22ed4116272c1a79911b49062fbfb1733",
+  "created_at_utc": "2026-12-14T01:21:17Z",
+  "conclusion": "success",
+  "jobs": [
+    {
+      "name": "Backend (Java 25, ArchUnit, jOOQ, Testcontainers)",
+      "conclusion": "success",
+      "url": "https://github.com/coralstay/settlebook/actions/runs/49191143626/job/151326361249"
+    },
+    {
+      "name": "Frontend (Next.js 16, React 19, TypeScript)",
+      "conclusion": "success",
+      "url": "https://github.com/coralstay/settlebook/actions/runs/49191143626/job/151326361220"
+    },
+    {
+      "name": "Infrastructure & Security (Terraform, Helm, Trivy)",
+      "conclusion": "success",
+      "url": "https://github.com/coralstay/settlebook/actions/runs/49191143626/job/151326360892"
+    },
+    {
+      "name": "Terraform Cost Policy & Infracost ($10 Net Cash Gate)",
+      "conclusion": "success",
+      "url": "https://github.com/coralstay/settlebook/actions/runs/49191143582/job/151326362121"
+    }
+  ],
+  "pitest_ci_log": {
+    "mutated_classes_line_coverage_covered": 631,
+    "mutated_classes_line_coverage_total": 643,
+    "mutated_classes_line_coverage_percent": 98,
+    "generated_mutations": 316,
+    "killed_mutations": 288,
+    "mutation_coverage_percent": 91,
+    "no_coverage_mutations": 0,
+    "test_strength_percent": 91,
+    "tests_ran": 555
+  },
+  "artifacts_downloaded": [
+    "backend-junit-reports",
+    "gitleaks-results.sarif"
+  ]
+}

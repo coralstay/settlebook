@@ -30,7 +30,7 @@ updated_date: '2026-12-14'
 외식 프랜차이즈 매출 정산 및 복식부기 원장 데이터베이스는 **데이터 중복으로 인한 갱신 이상(Update Anomaly)을 차단**하되, 보이스-코드 정규형(Boyce-Codd Normal Form)이나 제4정규형(Fourth Normal Form)·제5정규형(Fifth Normal Form)까지 과도하게 테이블을 쪼개면 정산 조회·감사 원장 재구성 시 불필요한 다중 조인(Multi-Way Join) 비용과 스키마 복잡도가 급증합니다. 따라서 `Settlebook`의 관계형 데이터베이스 설계 상한을 **제3정규형(Third Normal Form, 3NF)**으로 명시 고정합니다.
 
 ### 3.2 어떻게 적용했는가 (How · 전 테이블 14종 정규화 판정)
-`Flyway` 마이그레이션(`V1__init_settlement_ledger.sql` 12개 테이블, `V3__auth_and_webhook_security.sql` 2개 테이블) 전수 점검 결과, 14개 테이블 모두 제1정규형(원자값)·제2정규형(부분 함수 종속 제거)·제3정규형(이행 함수 종속 제거) 선에서 정지하며 보이스-코드·제4·제5정규형 분해를 도입하지 않았습니다.
+`Flyway` 마이그레이션(`V1__init_settlement_ledger.sql` 12개 테이블, `V2__enable_row_level_security.sql` 행 수준 보안, `V3__auth_and_webhook_security.sql` 2개 테이블, `V4__production_resilience_indexes_and_default_partitions.sql` 운영 인덱스·기본 파티션, `V5__security_rls_child_partitions_and_immutability.sql` 자식 파티션 행 수준 보안·불변성) 전수 점검 결과, 14개 테이블 모두 제1정규형(원자값)·제2정규형(부분 함수 종속 제거)·제3정규형(이행 함수 종속 제거) 선에서 정지하며 보이스-코드·제4·제5정규형 분해를 도입하지 않았습니다.
 
 | 테이블 | 정규화 수준 | 제3정규형 상한 유지 및 의도적 운영 경계 |
 | :--- | :--- | :--- |
@@ -50,7 +50,7 @@ updated_date: '2026-12-14'
 | `tenant_webhook_secrets` | **3NF** | 고객사·플랫폼별 서명 키 이력을 단일 테이블 + 활성 키 부분 고유 인덱스(`WHERE active = TRUE`)로 관리. |
 
 ### 3.3 무엇으로 확인하는가 (Verify)
-- `Flyway` `V1~V3` 마이그레이션 → `Spring Data JPA` `ddl-auto=validate` → 실제 `PostgreSQL 18` 기반 `jOOQ` 코드 생성 일치 확인.
+- `Flyway` `V1~V5` 마이그레이션 → `Spring Data JPA` `ddl-auto=validate` → 실제 `PostgreSQL 18` 기반 `jOOQ` 코드 생성 일치 확인.
 - `M1FoundationIntegrationTest`~`M4ReconciliationAndQueryOptimizationTest` 및 `ArchitectureBoundaryTest`(`ArchUnit` 16개 규칙)로 행 수준 보안 격리·지연 대차 균형 제약·파티션 프루닝(`EXPLAIN ANALYZE`)을 자동 검증.
 
 ### 3.4 경계 및 대가 (Limit & Trade-off)
@@ -65,7 +65,7 @@ updated_date: '2026-12-14'
 - **L5 통합 + 동시성(`Testcontainers PostgreSQL 18` + `Pub/Sub Emulator`)**: `M1~M4` + `ConcurrencyStressIntegrationTest` 9건 + `AccountingErpSimulatorTests` 20스레드 CAS 포함 멀티스레드 동시성 11종 통과
 - **L6 종단 간(`HTTPS`)**: 실운영 `https://settlebook.8-232-76-212.sslip.io` 7단계 검증 통과
 - **L7 비기능·보안·비용**: `gitleaks`(0건), `Trivy`(이미지 3종·IaC 25대상 `HIGH/CRITICAL 0건`), `k6` 실운영 `HTTPS`(`335` 요청, `100%`, `p(95) 27.51 ms`), 오프라인·`Infracost` `$10` 실부담 비용 게이트(`.github/workflows/cost.yml`) + `GCP` 실부담 `15,000 KRW` 예산 경보
-- **L8 변이 테스트(`PIT / Pitest 1.19.0`)**: 핵심 금융·도메인 모델 `299`개 변이 중 **`278`개 사멸 (`93%`, 하한 `80%`)**
+- **L8 변이 테스트(`PIT / Pitest 1.19.0`)**: 핵심 금융·도메인 모델 `316`개 변이 중 **`288`개 사멸 (`91%`, 하한 `80%`, 변이 대상 줄 커버리지 `98%`)** — 기계 생성 리포트: [docs/reports/VERIFICATION_REPORT.md](../reports/VERIFICATION_REPORT.md)
 - **L9 커버리지 게이트(`JaCoCo 0.8.16`)**: 전체 줄 **`86.41%`**(하한 `80%`), `kernel` `100%`/`100%`, `settlement.engine` `98.4%`/`92.7%`, `settlement.rule` `98.2%`/`93.2%` 통과
 
 ## 5. 전체 경계 및 대가 (Limit & Trade-off)

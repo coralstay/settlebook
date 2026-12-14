@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "[COST GATE PASS] Terraform static guardrails verified (db-f1-micro, ZONAL, <=20GB, no GPU/node_pool, $10 net budget).",
+  "stderr": ""
+}

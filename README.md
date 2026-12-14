@@ -48,7 +48,7 @@ flowchart LR
 | **인증·보안** | 이중 `Spring Security` 체인 (`RS256` 제이슨 웹 토큰·역할 기반 접근 제어·리프레시 로테이션 재사용 탐지 / 외부 콜백 `HMAC-SHA256` + 5분 재전송 차단), `Google Cloud Armor` 웹 방화벽, `Secret Manager` |
 | **비동기·회복 탄력성** | `PostgreSQL` 트랜잭션 아웃박스(`FOR UPDATE SKIP LOCKED`), `Google Cloud Pub/Sub` (`Spring Framework on Google Cloud 9.0.0`), `@HttpExchange` + `Resilience4j` |
 | **아키텍처 경계 강제** | `ArchUnit 1.5.1` (16개 경계 규칙: 공유 커널 무의존, 풍부한 도메인 모델 무영속성, 응용 서비스 원시 `jOOQ` 차단, 부동소수점 화폐 금지, 모든 관리 엔드포인트 `@PreAuthorize` 필수, `JPA` 연관관계 `FetchType.LAZY` 강제, 순환 의존성 0) |
-| **9계층 테스트·비용 게이트** | `QuickTheories` 속성 기반 테스트(2,500건), `ArchUnit` 16규칙, `WebMvc` 슬라이스, `OpenAPI 3` 계약 스냅샷(`contracts/openapi/`), `Testcontainers` `PostgreSQL 18` + `Pub/Sub` + 동시성 11종, 라이브 `HTTPS` 종단 검증, `gitleaks`·`Trivy`·`k6`, `PIT` 변이 테스트(`93%` 사멸률, `>= 80%`), `JaCoCo` 커버리지 검증(`86.41%` 줄, `>= 80%`), `Terraform` 오프라인·`Infracost`·실운영 `15,000 KRW`(`~$10 USD` 크레딧 차감 실부담) 비용 게이트 |
+| **9계층 테스트·비용 게이트** | `QuickTheories` 속성 기반 테스트(2,500건), `ArchUnit` 16규칙, `WebMvc` 슬라이스, `OpenAPI 3` 계약 스냅샷(`contracts/openapi/`), `Testcontainers` `PostgreSQL 18` + `Pub/Sub` + 동시성 11종, 라이브 `HTTPS` 종단 검증, `gitleaks`·`Trivy`·`k6`, `PIT` 변이 테스트(`91%` 사멸률 `288/316`, `>= 80%`), `JaCoCo` 커버리지 검증(`>= 80%` 게이트), `Terraform` 오프라인·`Infracost`·실운영 `15,000 KRW`(`~$10 USD` 크레딧 차감 실부담) 비용 게이트 — [기계 생성 실측 리포트](docs/reports/VERIFICATION_REPORT.md) |
 | **프론트엔드** | `Next.js 16 + React 19 + TypeScript 5.8 + Tailwind CSS 4 + Recharts` (6개 업무 화면, 비루트 `standalone` 컨테이너 분리 배포) |
 | **관측성·계약·부하** | `OpenTelemetry`, `Micrometer`, `Managed Service for Prometheus`, `Cloud Monitoring`, `Grafana`, `springdoc-openapi 3.2.1`, `Testcontainers`, `k6` |
 | **클라우드·배포** | `Google Cloud Platform` (`Google Kubernetes Engine Autopilot`, `Cloud SQL PostgreSQL 18`, `Artifact Registry`, `Secret Manager`, `Cloud Armor`, `Cloud Build`, `Cloud Deploy`, `Infrastructure Manager`, 워크로드 신원 연합), `Terraform`, `GitHub Actions`, `Helm`, `Argo CD`, `Trivy` |
@@ -118,6 +118,7 @@ settlebook/
 ├── loadtest/k6/                     # k6 웹훅 유입·키셋 원장 조회·무중단 롤링 배포 검증 스크립트
 ├── docs/
 │   ├── adr/                         # 아키텍처 결정 기록·PostgreSQL 벤치마크·HTTP/1.1~3 REST API 설계 명세
+│   ├── reports/                     # 기계 생성 실측 검증 리포트(JUnit XML 19종·PIT·Trivy·gitleaks·Terraform·비용 가드 원시 파일 및 SHA-256)
 │   ├── security/                    # OWASP Top 10 및 API Security Top 10 보안 감사·조치 리포트
 │   └── runbooks/                    # 운영 장애 대응 런북
 ├── .github/workflows/               # 지속적 통합(ci.yml), 비용 게이트(cost.yml), 키 없는 OIDC GitOps 릴리즈(cd-image-release.yml)

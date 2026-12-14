@@ -41,12 +41,19 @@ jobs:
         working-directory: backend
         run: ./gradlew check pitest --console=plain
 
-      - name: Upload JUnit test results
+      - name: Publish backend machine verification summary to Step Summary
+        if: always()
+        run: python3 scripts/generate_verification_reports.py --ci-summary --step-summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload JUnit, JaCoCo, and PIT raw verification reports
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: backend-junit-reports
-          path: backend/*/build/test-results/test/*.xml
+          name: backend-verification-reports
+          path: |
+            backend/*/build/test-results/test/*.xml
+            backend/settlebook-api/build/reports/jacoco/test/jacocoTestReport.xml
+            backend/settlebook-api/build/reports/pitest/mutations.xml
 
   frontend-verify:
     name: Frontend (Next.js 16, React 19, TypeScript)
@@ -61,13 +68,20 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install, lint, test, and build frontend
+      - name: Install, lint, test (JSON report), and build frontend
         working-directory: frontend
         run: |
           npm ci --no-audit --no-fund
           npm run lint
-          npm test
+          npx vitest run --reporter=json --outputFile=vitest-report.json
           npm run build
+
+      - name: Upload Frontend Vitest JSON report
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: frontend-vitest-report
+          path: frontend/vitest-report.json
 
   infra-and-security:
     name: Infrastructure & Security (Terraform, Helm, Trivy)
@@ -101,11 +115,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Verify committed machine reports SHA-256 integrity
+        run: python3 scripts/generate_verification_reports.py --check
+
       - name: Run Trivy IaC & container config security scan (strict HIGH/CRITICAL gate)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: config
           scan-ref: .
-          skip-dirs: references
+          skip-dirs: references,docs/reports
           severity: CRITICAL,HIGH
           exit-code: "1"
