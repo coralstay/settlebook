@@ -191,6 +191,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         "cd-image-release.yml",
         "cost.yml",
         "weekly-report.yml",
+        "weekly-ops-report.yml",
         "weekly-copilot-review.yml",
     }
 
@@ -222,7 +223,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
 
     def test_security_release_cost_weekly_and_dependabot_contracts(self) -> None:
         ci_text = (WORKFLOWS_DIR / "ci.yml").read_text(encoding="utf-8")
-        for token in ("workflow_call:", "check_cost_guardrails.py", "generate_verification_reports.py --check", "--ci-summary", "frontend-vitest-report", "unittest discover"):
+        for token in ("workflow_call:", "fetch-depth: 0", "check_cost_guardrails.py", "generate_verification_reports.py --check", "--ci-summary", "frontend-vitest-report", "unittest discover"):
             self.assertIn(token, ci_text, f"ci.yml missing {token}")
 
         sec_text = (WORKFLOWS_DIR / "security.yml").read_text(encoding="utf-8")
@@ -238,8 +239,12 @@ class CiCdPipelineContractTest(unittest.TestCase):
             self.assertIn(token, cost_text, f"cost.yml missing {token}")
 
         weekly_text = (WORKFLOWS_DIR / "weekly-report.yml").read_text(encoding="utf-8")
-        for token in ('cron: "0 0 * * 1"', "dry_run", "sha256sum -c -", "--preserve-missing", "--check", "weekly-verification-reports"):
+        for token in ('cron: "0 0 * * 1"', "dry_run", "fetch-depth: 0", "sha256sum -c -", "--preserve-missing", "--check", "weekly-verification-reports"):
             self.assertIn(token, weekly_text, f"weekly-report.yml missing {token}")
+
+        ops_text = (WORKFLOWS_DIR / "weekly-ops-report.yml").read_text(encoding="utf-8")
+        for token in ('cron: "15 0 * * 1"', "dry_run", "fetch-depth: 0", "scripts/generate_ops_report.py", "--preserve-missing", "--check", "weekly-ops-reports"):
+            self.assertIn(token, ops_text, f"weekly-ops-report.yml missing {token}")
 
         review_text = (WORKFLOWS_DIR / "weekly-copilot-review.yml").read_text(encoding="utf-8")
         for token in ('cron: "30 0 * * 1"', "dry_run", "COPILOT_GITHUB_TOKEN", "scripts/weekly_copilot_review.py", "--check", ":(exclude)docs/reviews/**", "weekly-copilot-reviews"):

@@ -37,6 +37,8 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Set up Java 25 (Temurin)
         uses: actions/setup-java@v6.3.0

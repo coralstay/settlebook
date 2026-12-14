@@ -229,7 +229,8 @@ docker compose up -d
 
 | 문서 | 내용 |
 | :--- | :--- |
-| [지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드](docs/runbooks/cicd-and-code-review.md) | 6개 `GitHub Actions` 워크플로, `cloudbuild.yaml`, `Dependabot`, 매주 월요일 기계 실측 리포트 및 개인 구독 기반 `GitHub Copilot` 증분 코드 리뷰 동작·설정 절차 |
-| [주간 GitHub Copilot 코드 리뷰 기록 안내](docs/reviews/README.md) | `docs/reviews/weekly/YYYY-MM-DD.md` 및 `docs/reviews/LATEST.md` 기록 구조, `COPILOT_GITHUB_TOKEN` 등록 및 수동 실행 방법 |
+| [지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드](docs/runbooks/cicd-and-code-review.md) | 7개 `GitHub Actions` 워크플로, `cloudbuild.yaml`, `Dependabot`, 매주 월요일 기계 실측·서비스 운영 리포트 및 개인 구독 기반 `GitHub Copilot` 증분 코드 리뷰 동작·설정 절차 |
+| [주간 서비스 운영 기계 실측 리포트 (`OPS_REPORT.md`)](docs/ops-reports/OPS_REPORT.md) | 라이브 가용성·`TLS` 인증서 만료·보안 헤더·서울 리전 실시간 단가·의존성 공급망·주간 활동 원시 JSON 및 `SHA-256` 무결성 대조 |
+| [주간 GitHub Copilot 코드 리뷰 (`LATEST.md`)](docs/reviews/LATEST.md) | 매주 월요일 증분 변경분 읽기 전용 코드 리뷰 누적 인덱스 ([안내](docs/reviews/README.md)) |
 | [기계 생성 실측 검증 리포트](docs/reports/VERIFICATION_REPORT.md) | 백엔드 9계층 검증·프론트엔드·인프라·보안 도구 원시 출력 파싱 결과 및 `SHA-256` 무결성 대조 |
 | [운영 장애 대응 런북](docs/runbooks/incident-response.md) | 외부 회계 전사적 자원 관리 시스템 장애·3자 대사 불일치·`Argo CD` 무중단 롤백 대응 절차 |

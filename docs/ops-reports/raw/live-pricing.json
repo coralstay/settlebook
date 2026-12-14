@@ -1,0 +1,192 @@
+{
+  "baseline_breakdown_usd": {
+    "Artifact Registry 컨테이너 저장소 (1.5 GiB, 무료 0.5 GiB 적용)": 0.1,
+    "Cloud SQL PD-SSD 스토리지 (20 GiB)": 4.42,
+    "Cloud SQL PostgreSQL db-f1-micro (단일 존 · 730시간)": 10.001,
+    "Cloud SQL 자동 백업 (5 GiB)": 0.52,
+    "GKE Autopilot 클러스터 관리비 (730시간)": 73.0,
+    "GKE Autopilot 파드 3종 (1.00 vCPU · 1.75 GiB RAM · 3.0 GiB 임시디스크)": 49.912892,
+    "Secret Manager (5버전 · 월 2,000회 조회, 무료 티어 적용)": 0.0,
+    "전역 고정 외부 IP (ingress_ip)": 10.95
+  },
+  "baseline_monthly_gross_usd": 148.9039,
+  "baseline_monthly_net_usd": 0.0,
+  "credits_usd": {
+    "ai_ultra_monthly": 100.0,
+    "gke_free_cluster": 74.4,
+    "net_cash_cap": 10.0
+  },
+  "currency": "USD",
+  "fetched_at_utc": "2026-12-14T02:39:34Z",
+  "infracost_resources": [],
+  "infracost_source": "사용자 옵션으로 비활성화",
+  "profile": {
+    "artifact_registry_gib": 1.5,
+    "avg_order_cpu_ms": 35.0,
+    "baseline_ephemeral_gib": 3.0,
+    "baseline_ram_gib": 1.75,
+    "baseline_vcpu": 1.0,
+    "db_backup_gib": 5.0,
+    "db_ssd_gib": 20.0,
+    "krw_per_usd": 1400.0,
+    "monthly_orders": 100000,
+    "order_db_footprint_kib": 3.0,
+    "order_pubsub_payload_kib": 4.0,
+    "region": "asia-northeast3",
+    "secret_monthly_accesses": 2000,
+    "secret_versions": 5,
+    "static_ip_monthly_usd": 10.95
+  },
+  "region": "asia-northeast3",
+  "scenarios": [
+    {
+      "fully_loaded_gross_per_order_usd": 148.90389224999998,
+      "fully_loaded_net_per_order_usd": 0.0,
+      "gross_monthly_usd": 148.90389224999998,
+      "marginal_cost_per_order_usd": 1.2539730109320747e-06,
+      "monthly_orders": 1,
+      "net_monthly_usd": 0.0,
+      "variable_db_growth_usd": 0.0,
+      "variable_extra_compute_usd": 0.0,
+      "variable_pubsub_usd": 0.0,
+      "variable_total_usd": 0.0
+    },
+    {
+      "fully_loaded_gross_per_order_usd": 0.014890389224999998,
+      "fully_loaded_net_per_order_usd": 0.0,
+      "gross_monthly_usd": 148.90389224999998,
+      "marginal_cost_per_order_usd": 1.2539730109320747e-06,
+      "monthly_orders": 10000,
+      "net_monthly_usd": 0.0,
+      "variable_db_growth_usd": 0.0,
+      "variable_extra_compute_usd": 0.0,
+      "variable_pubsub_usd": 0.0,
+      "variable_total_usd": 0.0
+    },
+    {
+      "fully_loaded_gross_per_order_usd": 0.0014890389224999998,
+      "fully_loaded_net_per_order_usd": 0.0,
+      "gross_monthly_usd": 148.90389224999998,
+      "marginal_cost_per_order_usd": 1.2539730109320747e-06,
+      "monthly_orders": 100000,
+      "net_monthly_usd": 0.0,
+      "variable_db_growth_usd": 0.0,
+      "variable_extra_compute_usd": 0.0,
+      "variable_pubsub_usd": 0.0,
+      "variable_total_usd": 0.0
+    },
+    {
+      "fully_loaded_gross_per_order_usd": 0.00014890389225,
+      "fully_loaded_net_per_order_usd": 0.0,
+      "gross_monthly_usd": 148.90389224999998,
+      "marginal_cost_per_order_usd": 1.2539730109320747e-06,
+      "monthly_orders": 1000000,
+      "net_monthly_usd": 0.0,
+      "variable_db_growth_usd": 0.0,
+      "variable_extra_compute_usd": 0.0,
+      "variable_pubsub_usd": 0.0,
+      "variable_total_usd": 0.0
+    }
+  ],
+  "sku_rates": {
+    "artifact_registry_gib_month": {
+      "description": "Artifact Registry Storage",
+      "free_tier_limit": 0.5,
+      "paid_unit_price_usd": 0.1,
+      "region": "global",
+      "service": "Artifact Registry",
+      "sku_id": "8502-299A-ABAF",
+      "usage_unit": "gibibyte month"
+    },
+    "cloudsql_backup_gib_month": {
+      "description": "Cloud SQL: Backups in Seoul",
+      "free_tier_limit": 0.0,
+      "paid_unit_price_usd": 0.104,
+      "region": "asia-northeast3",
+      "service": "Cloud SQL for PostgreSQL",
+      "sku_id": "8519-2869-D7C1",
+      "usage_unit": "gibibyte month"
+    },
+    "cloudsql_micro_hour": {
+      "description": "Cloud SQL for PostgreSQL: Zonal - Micro instance in Seoul",
+      "free_tier_limit": 0.0,
+      "paid_unit_price_usd": 0.0137,
+      "region": "asia-northeast3",
+      "service": "Cloud SQL for PostgreSQL",
+      "sku_id": "9F95-D4F1-871D",
+      "usage_unit": "hour"
+    },
+    "cloudsql_ssd_gib_month": {
+      "description": "Cloud SQL for PostgreSQL: Zonal - Standard storage in Seoul",
+      "free_tier_limit": 0.0,
+      "paid_unit_price_usd": 0.221,
+      "region": "asia-northeast3",
+      "service": "Cloud SQL for PostgreSQL",
+      "sku_id": "B160-DAEA-03EE",
+      "usage_unit": "gibibyte month"
+    },
+    "gke_autopilot_cluster_hour": {
+      "description": "Autopilot Kubernetes Clusters",
+      "free_tier_limit": 0.0,
+      "paid_unit_price_usd": 0.1,
+      "region": "global",
+      "service": "Google Kubernetes Engine Autopilot",
+      "sku_id": "F52D-A61F-C7D1",
+      "usage_unit": "hour"
+    },
+    "gke_autopilot_ephemeral_gib_hour": {
+      "description": "Autopilot Pod Ephemeral Storage Requests (asia-northeast3)",
+      "free_tier_limit": 0.0,
+      "paid_unit_price_usd": 7.04e-05,
+      "region": "asia-northeast3",
+      "service": "Google Kubernetes Engine Autopilot",
+      "sku_id": "C199-53F3-853F",
+      "usage_unit": "gibibyte hour"
+    },
+    "gke_autopilot_mcpu_hour": {
+      "description": "Autopilot Pod mCPU Requests (asia-northeast3)",
+      "free_tier_limit": 0.0,
+      "paid_unit_price_usd": 5.71e-05,
+      "region": "asia-northeast3",
+      "service": "Google Kubernetes Engine Autopilot",
+      "sku_id": "1B01-EA38-854B",
+      "usage_unit": "hour"
+    },
+    "gke_autopilot_ram_gib_hour": {
+      "description": "Autopilot Pod Memory Requests (asia-northeast3)",
+      "free_tier_limit": 0.0,
+      "paid_unit_price_usd": 0.0063215,
+      "region": "asia-northeast3",
+      "service": "Google Kubernetes Engine Autopilot",
+      "sku_id": "6E83-9A35-8F19",
+      "usage_unit": "gibibyte hour"
+    },
+    "pubsub_delivery_tib": {
+      "description": "Message Delivery Basic",
+      "free_tier_limit": 0.009765625,
+      "paid_unit_price_usd": 40.0,
+      "region": "global",
+      "service": "Cloud Pub/Sub",
+      "sku_id": "027D-B6C7-CCA2",
+      "usage_unit": "tebibyte"
+    },
+    "secret_access_op": {
+      "description": "Secret access operations",
+      "free_tier_limit": 10000.0,
+      "paid_unit_price_usd": 3e-06,
+      "region": "asia-northeast3",
+      "service": "Secret Manager",
+      "sku_id": "EBA7-264F-2D2C",
+      "usage_unit": "count"
+    },
+    "secret_version_month": {
+      "description": "Secret version replica storage",
+      "free_tier_limit": 6.0,
+      "paid_unit_price_usd": 0.06,
+      "region": "asia-northeast3",
+      "service": "Secret Manager",
+      "sku_id": "7756-ADEF-84F4",
+      "usage_unit": "month"
+    }
+  }
+}

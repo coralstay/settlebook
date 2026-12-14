@@ -1,0 +1,66 @@
+{
+  "endpoints": [
+    {
+      "expected_statuses": [
+        200
+      ],
+      "latency_ms": 154.9,
+      "name": "web_root",
+      "ok": true,
+      "security_headers": {
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY"
+      },
+      "status_code": 200,
+      "url": "https://settlebook.8-232-76-212.sslip.io/"
+    },
+    {
+      "expected_statuses": [
+        200
+      ],
+      "latency_ms": 60.9,
+      "name": "openapi",
+      "ok": true,
+      "security_headers": {
+        "strict-transport-security": "max-age=31536000 ; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY"
+      },
+      "status_code": 200,
+      "url": "https://settlebook.8-232-76-212.sslip.io/v3/api-docs"
+    },
+    {
+      "expected_statuses": [
+        200
+      ],
+      "latency_ms": 58.5,
+      "name": "swagger_ui",
+      "ok": true,
+      "security_headers": {},
+      "status_code": 200,
+      "url": "https://settlebook.8-232-76-212.sslip.io/swagger-ui/index.html"
+    },
+    {
+      "expected_statuses": [
+        401,
+        403
+      ],
+      "latency_ms": 43.1,
+      "name": "auth_guard_anonymous",
+      "ok": true,
+      "security_headers": {},
+      "status_code": 401,
+      "url": "https://settlebook.8-232-76-212.sslip.io/api/v1/ledgers"
+    }
+  ],
+  "probed_at_utc": "2026-12-14T02:39:21Z",
+  "service_url": "https://settlebook.8-232-76-212.sslip.io",
+  "tls": {
+    "days_remaining": 44,
+    "hostname": "settlebook.8-232-76-212.sslip.io",
+    "issuer": "countryName=US, organizationName=Google Trust Services, commonName=WR3",
+    "not_after_utc": "2027-01-27T16:40:49Z",
+    "tls_version": "TLSv1.3"
+  }
+}
