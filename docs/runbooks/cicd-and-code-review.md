@@ -1,0 +1,120 @@
+---
+title: Settlebook 지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드
+description: 'settlebook 지속적 통합·전달 파이프라인, 보안·비용 게이트, Cloud Build 릴리즈, 매주 월요일 기계 실측 리포트 및 개인 구독 기반 GitHub Copilot 코드 리뷰 동작 방식 운영 가이드'
+authors: [coralstay]
+license: Apache-2.0
+status: draft
+created_date: '2026-12-14'
+updated_date: '2026-12-14'
+---
+
+# 지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드 (`settlebook`)
+
+이 문서는 `settlebook` 저장소에 구성된 모든 `GitHub Actions` 워크플로, `Google Cloud Build`(`cloudbuild.yaml`) 릴리즈 파이프라인, `Dependabot` 정책, 그리고 매주 월요일 자동 실행되는 기계 실측 리포트와 `GitHub Copilot(깃허브 코파일럿)` 파일 기반 코드 리뷰의 동작 원리와 운영 절차를 정리합니다.
+
+---
+
+## 1. 전체 자동화 파이프라인 한눈에 보기
+
+```mermaid
+flowchart TD
+    PR["풀 리퀘스트 · main 푸시"] --> CI["ci.yml (Java 25 9계층 검증 · Next.js · Terraform · Helm · Gitleaks · Trivy)"]
+    PR --> SEC["security.yml (Gitleaks · npm audit · Checkov · 컨테이너 3종 Trivy · SARIF · CycloneDX)"]
+    PR --> COST["cost.yml (정적 비용 가드 · 단가 테스트 · Infracost 월 실부담 $10 상한)"]
+
+    MANUAL["수동 배포 실행 (workflow_dispatch)"] --> CD["cd-image-release.yml (ci.yml 재호출 -> 이미지 3종 CVE 차단 -> SLSA 증명 -> Helm 태그 갱신 -> Argo CD)"]
+    CB["Google Cloud Build (cloudbuild.yaml)"] --> CDEPLOY["Artifact Registry 푸시 -> Google Cloud Deploy 릴리즈 (skaffold.yaml)"]
+
+    DAILY["매일 03:00 한국 표준시 (18:00 협정 세계시)"] --> SEC
+
+    MON0900["매주 월요일 09:00 한국 표준시"] --> DEP["dependabot.yml (Gradle · npm · Docker · Terraform · Actions)"]
+    MON0900 --> WREP["weekly-report.yml (기계 실측 리포트 -> docs/reports/ 풀 리퀘스트)"]
+    MON0930["매주 월요일 09:30 한국 표준시"] --> WREV["weekly-copilot-review.yml (증분 변경분 읽기 전용 리뷰 -> docs/reviews/ 풀 리퀘스트)"]
+```
+
+---
+
+## 2. 워크플로 및 자동화 구성 전체 표
+
+| 구성 파일 | 트리거 · 주기 | 핵심 검증·처리 단계 | 산출물 · 반영 방식 | 필요 비밀값 · 저장소 변수 |
+| :--- | :--- | :--- | :--- | :--- |
+| [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | `main` 대상 풀 리퀘스트, `main` 푸시, `workflow_call` | ① `backend-verify`: `Java 25`, `./gradlew check pitest` (9계층 테스트: `JUnit`·`QuickTheories`·`ArchUnit`·`Testcontainers`·`JaCoCo`·`PIT`) 및 실행 요약 게시<br>② `frontend-verify`: `Node.js 24`, `npm ci`, `npm run lint`, `Vitest` 보고서, `npm run build`<br>③ `infra-and-security`: `Terraform fmt/validate` + 오프라인 `$10` 비용 가드레일, `Helm` 차트 3종 린트, `Gitleaks`, `docs/reports/` 무결성 대조(`--check`), `Trivy` 설정 취약점 차단(`HIGH`/`CRITICAL`) | `backend-verification-reports`, `frontend-vitest-report`, `verification-reports-raw` 아티팩트 및 실행 요약 출력 | 기본 `GITHUB_TOKEN` |
+| [`.github/workflows/security.yml`](../../.github/workflows/security.yml) | `main` 대상 풀 리퀘스트, `main` 푸시, 매일 03:00 한국 표준시(`0 18 * * *`), 수동 실행 | ① `secret-and-sast`: 전체 이력 `Gitleaks`, 프론트엔드 `npm audit --audit-level=high`<br>② `iac-and-container-scan`: `Checkov`(참고 모드), `Trivy` 설정 차단, 백엔드 실행 `JAR` 및 컨테이너 이미지 3종(`settlebook-api`, `external-simulator`, `settlebook-web`) 빌드 → `Trivy` 취약점 차단(`HIGH`/`CRITICAL`), `SARIF` 3종 보안 탭 업로드, `CycloneDX` 소프트웨어 자재 명세서 3종 생성 | GitHub Security `SARIF` 경고 3종, `container-sbom-cyclonedx` 아티팩트 | 기본 `GITHUB_TOKEN` |
+| [`.github/workflows/cost.yml`](../../.github/workflows/cost.yml) | `infra/terraform/**`·`infracost.yml`·`scripts/live_pricing.py`·`scripts/test_live_pricing.py` 변경 풀 리퀘스트/`main` 푸시, 수동 실행 | 오프라인 정적 비용 가드레일(`infra/terraform/check_cost_guardrails.py`) 및 `scripts/` 단위 테스트(`unittest`) 항상 실행 → 인증 토큰 존재 시 `Infracost` v2 또는 v0.10 실행 후 크레딧(`$74.40` 클러스터 무료 + `$100.00` 월 크레딧) 차감 실부담 `<= $10.00 USD` 강제 | 풀 리퀘스트 비용표 코멘트(v0.10 모드), 실부담 초과 시 차단 | 선택: `INFRACOST_CLI_AUTHENTICATION_TOKEN` 또는 `INFRACOST_API_KEY` |
+| [`.github/workflows/cd-image-release.yml`](../../.github/workflows/cd-image-release.yml) | 수동 실행(`workflow_dispatch`, 대상 환경 `deploy_env`) | ① `ci.yml` 재호출 전체 통과 필수<br>② `Java 25` 실행 `JAR` 빌드 + `Google Cloud` 워크로드 신원 연합(`OpenID Connect`) 무키 인증<br>③ 컨테이너 3종 불변 태그(`:GITHUB_SHA`) 빌드 → `Trivy` 취약점 차단 → `CycloneDX` 소프트웨어 자재 명세서 → `Artifact Registry` 푸시 → `SLSA v1.0` 빌드 출처 증명<br>④ `deploy/helm/*/values-prod.yaml` 태그 갱신 커밋·푸시(`Argo CD` 자동 동기화 연계) | `release-sbom-cyclonedx` 아티팩트, `SLSA` 증명 3종, `values-prod.yaml` 태그 갱신 커밋 | 필수 비밀값: `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOYER_SERVICE_ACCOUNT` |
+| [`cloudbuild.yaml`](../../cloudbuild.yaml) | `Google Cloud Build` 트리거 또는 수동 제출 | `Gradle` 실행 `JAR` 빌드 → 이미지 3종 빌드·`Artifact Registry` 푸시 → `Google Cloud Deploy` 릴리즈(`rel-${SHORT_SHA}`, `skaffold.yaml`) 생성 | `Google Kubernetes Engine` 배포 릴리즈 | `Google Cloud` 서비스 계정 권한 |
+| [`.github/workflows/weekly-report.yml`](../../.github/workflows/weekly-report.yml) | 매주 월요일 09:00 한국 표준시(`0 0 * * 1`), 수동 실행 | 백엔드 9계층 전체 검증(`./gradlew check pitest`), 프론트엔드·`Terraform`·`Helm`·`gitleaks`·`trivy`·`actionlint` 실측 후 `scripts/generate_verification_reports.py` 실행 및 `--check` 무결성 검증 | `docs/reports/` 갱신 시 `chore/weekly-verification-report` 브랜치 풀 리퀘스트 생성·갱신 | 기본 `GITHUB_TOKEN` |
+| [`.github/workflows/weekly-copilot-review.yml`](../../.github/workflows/weekly-copilot-review.yml) | 매주 월요일 09:30 한국 표준시(`30 0 * * 1`), 수동 실행 | 지난주 증분 변경분 추출 후 `@github/copilot` 명령줄 도구 읽기 전용 코드 리뷰 실행 및 `docs/reviews/` 외 무변경 가드 | `docs/reviews/weekly/YYYY-MM-DD.md`·`docs/reviews/LATEST.md`를 `chore/weekly-copilot-review` 브랜치 풀 리퀘스트로 생성·갱신 | 필수 비밀값: `COPILOT_GITHUB_TOKEN` (개인 구독 세분화 개인 접근 토큰) |
+| [`.github/dependabot.yml`](../../.github/dependabot.yml) | 매주 월요일 09:00 한국 표준시 | `gradle(/backend)`, `npm(/frontend)`, `docker`(3개 경로), `terraform(/infra/terraform)`, `github-actions` 5개 생태계 묶음 업데이트 | 생태계별 그룹 풀 리퀘스트 자동 생성 | 없음 |
+
+---
+
+## 3. 주간 GitHub Copilot 파일 기반 코드 리뷰 동작 방식
+
+### 3.1 기계 실측 리포트와 분리한 이유 (`Why · How · Verify · Limit`)
+
+- **왜 분리했는가**: `weekly-report.yml`은 `JUnit`·`PIT`·`JaCoCo`·`Trivy` 같은 **결정적 기계 실측(`docs/reports/`)**을 담당하며 `SHA-256` 무결성 검증(`--check`)과 연결됩니다. 반면 코파일럿 코드 리뷰는 **비결정적 대규모 언어 모델(Large Language Model) 정성 리뷰**이므로, 별도 워크플로·시차(09:00 vs 09:30)·별도 브랜치(`chore/weekly-copilot-review`)·별도 디렉터리(`docs/reviews/`)로 분리해 토큰 만료나 요청 한도 초과가 기계 실측 리포트에 영향을 주지 않게 했습니다.
+- **어떻게 동작하는가**:
+  1. `actions/checkout@v7.0.1`(`fetch-depth: 0`)으로 전체 커밋 이력을 내려받습니다.
+  2. `COPILOT_GITHUB_TOKEN` 비밀값 존재 여부를 선행 검사합니다(미설정 시 실행 요약에 설정 안내를 남기고 실패).
+  3. [`scripts/weekly_copilot_review.py`](../../scripts/weekly_copilot_review.py)가 `docs/reviews/weekly/*.md` 중 최신 파일의 기계 판독 메타데이터(`<!-- copilot-review-meta: {...} -->`)에서 직전 `head_commit`을 읽어 이번 비교 기준(`base_commit`)으로 삼습니다. 최초 실행이라 이전 파일이 없으면 최근 7일 커밋 범위의 직전 부모(또는 빈 트리)를 기준으로 삼습니다.
+  4. 아래 잡음·순환 경로를 `git diff`에서 제외합니다.
+     - `docs/reviews/**` (지난주 리뷰 문서를 다시 리뷰하는 순환 차단)
+     - `docs/reports/**`, `references/**`, `**/*.bak`
+     - 잠금 파일 및 바이너리·압축 산출물(`uv.lock`, `**/package-lock.json`, `**/pnpm-lock.yaml`, `**/yarn.lock`, `**/*.jar`, `**/*.min.js`, `**/*.min.css`)
+  5. 제외 후 변경 파일이 0건이면 코파일럿을 호출하지 않고 정상 종료합니다(요청 한도 절약).
+  6. 변경 패치는 기본 `65,000`바이트(전체 프롬프트 `110,000`바이트) 상한 이내로 줄 단위 절단하며, 절단 시 생략 바이트 수를 문서 메타데이터에 명시합니다.
+  7. [`copilot-instructions.md`](../../.github/copilot-instructions.md) 지침과 변경분을 전달해 `@github/copilot` 명령줄 도구를 **엄격한 읽기 전용**으로 호출합니다.
+     - 허용: `--allow-tool=read`
+     - 차단: `--deny-tool=write`, `--deny-tool=shell`, `--deny-tool=url`, `--deny-tool=memory`, `--deny-tool=read(.env)`
+  8. 응답을 `source-header` 규격 YAML 머리글(`license: Apache-2.0`)과 메타데이터가 포함된 `docs/reviews/weekly/YYYY-MM-DD.md`로 저장하고, 전체 주차 인덱스 `docs/reviews/LATEST.md`를 갱신합니다.
+  9. 실행 직후 워크플로가 `docs/reviews/` 외부에 수정되거나 새로 생긴 파일이 없는지 2차 검증한 뒤, `chore/weekly-copilot-review` 브랜치로 푸시해 풀 리퀘스트를 생성하거나 갱신합니다.
+- **무엇으로 확인하는가**:
+  - 로컬 단위 테스트(`python3 -m unittest discover -s scripts -p "test_*.py" -v`), 정적 검사(`actionlint`, `source-header lint`), 미리보기 실행(`python3 scripts/weekly_copilot_review.py --dry-run`)으로 로직을 검증합니다.
+  - 원격에서는 `workflow_dispatch` 1회 수동 실행으로 실제 리뷰 파일과 풀 리퀘스트 생성을 확인합니다.
+- **대가와 한계**:
+  - **기준 커밋 전진 조건**: 열린 `chore/weekly-copilot-review` 풀 리퀘스트를 `main`에 병합해야 다음 주 월요일 실행 시 그 파일의 `head_commit`이 새 기준점이 됩니다. 병합하지 않고 두면 다음 주에도 직전 `main` 기준 커밋부터 누적 비교합니다.
+  - **대규모 변경 절단**: 주간 변경분이 `65,000`바이트를 넘으면 초과 패치가 절단되며, 대규모 언어 모델 특성상 오탐 가능성은 검토자가 최종 판정합니다.
+  - **60일 비활성 중지**: 저장소에 60일 이상 커밋이 없으면 GitHub 정책상 정기 스케줄이 자동 비활성화되므로, 필요 시 `Actions` 탭에서 수동 재활성화해야 합니다.
+
+---
+
+## 4. 개인 구독 인증 설정 절차 (`COPILOT_GITHUB_TOKEN`)
+
+이 저장소는 **개인 `GitHub Copilot` 구독** 기준으로 `COPILOT_GITHUB_TOKEN` 저장소 비밀값을 사용합니다.
+
+1. GitHub 웹 화면 우측 상단 프로필 → `Settings` → 좌측 하단 `Developer settings` → `Personal access tokens` → `Fine-grained tokens` → `Generate new token`으로 이동합니다.
+2. 토큰 이름(예: `coralstay-weekly-copilot-review`)과 만료 기한(예: 90일 또는 180일)을 지정합니다.
+3. 권한(`Account permissions`)에서 **`Copilot Requests`** 권한을 활성화하고 토큰을 발급합니다.
+4. `settlebook` 저장소의 `Settings` → `Secrets and variables` → `Actions` → `New repository secret`에 아래 이름으로 등록합니다(`media-orchestrator`와 같은 토큰을 공유 등록해도 동작합니다).
+   - 이름: `COPILOT_GITHUB_TOKEN`
+   - 값: 3단계에서 발급한 세분화 개인 접근 토큰
+5. 토큰 만료 전에 같은 절차로 재발급해 비밀값을 갱신합니다(만료 시 월요일 워크플로가 즉시 실패하며 실행 요약에 원인 안내를 출력합니다).
+
+---
+
+## 5. 일상 운영 및 수동 검증 명령
+
+### 원격 수동 실행 (`workflow_dispatch`)
+
+GitHub `Actions` → `Weekly Copilot Code Review` → `Run workflow`에서 아래 입력을 선택할 수 있습니다.
+
+- `review_mode`:
+  - `incremental` (기본값): 직전 리뷰 이후(또는 최근 7일) 변경분만 리뷰
+  - `full-snapshot`: 저장소 전체 기준 스냅샷 리뷰(최초 점검이나 대규모 재점검 시 사용)
+- `base_ref`: 특정 커밋 해시나 태그(예: `HEAD~5`)부터 강제 비교할 때 입력
+- `model`: 기본 코파일럿 모델 대신 특정 모델을 지정하고 싶을 때 입력
+
+### 로컬 점검 명령
+
+```bash
+# 1. 주간 리뷰 변경 범위·절단 여부·프롬프트 크기 미리보기 (Copilot 호출 없음)
+python3 scripts/weekly_copilot_review.py --dry-run
+
+# 2. scripts/ 전체 단위 테스트 (live_pricing + weekly_copilot_review)
+python3 -m unittest discover -s scripts -p "test_*.py" -v
+
+# 3. 워크플로 문법 및 파일 헤더 규칙 점검
+actionlint .github/workflows/*.yml
+source-header lint .github/copilot-instructions.md .github/workflows/weekly-copilot-review.yml docs/reviews/README.md docs/runbooks/cicd-and-code-review.md scripts/weekly_copilot_review.py scripts/test_weekly_copilot_review.py
+```

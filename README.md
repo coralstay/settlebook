@@ -222,3 +222,14 @@ docker compose up -d
    kubectl apply -f deploy/argocd/applications.yaml
    ```
    이후 `GitHub Actions`의 `Build Images & GitOps Release (Argo CD)` 워크플로를 실행하면 키 없는 `OIDC` 인증으로 이미지를 빌드·푸시하고 `Argo CD`가 무중단 배포를 자동 동기화합니다.
+
+---
+
+## 운영 문서 및 자동화 파이프라인 지도
+
+| 문서 | 내용 |
+| :--- | :--- |
+| [지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드](docs/runbooks/cicd-and-code-review.md) | 6개 `GitHub Actions` 워크플로, `cloudbuild.yaml`, `Dependabot`, 매주 월요일 기계 실측 리포트 및 개인 구독 기반 `GitHub Copilot` 증분 코드 리뷰 동작·설정 절차 |
+| [주간 GitHub Copilot 코드 리뷰 기록 안내](docs/reviews/README.md) | `docs/reviews/weekly/YYYY-MM-DD.md` 및 `docs/reviews/LATEST.md` 기록 구조, `COPILOT_GITHUB_TOKEN` 등록 및 수동 실행 방법 |
+| [기계 생성 실측 검증 리포트](docs/reports/VERIFICATION_REPORT.md) | 백엔드 9계층 검증·프론트엔드·인프라·보안 도구 원시 출력 파싱 결과 및 `SHA-256` 무결성 대조 |
+| [운영 장애 대응 런북](docs/runbooks/incident-response.md) | 외부 회계 전사적 자원 관리 시스템 장애·3자 대사 불일치·`Argo CD` 무중단 롤백 대응 절차 |
