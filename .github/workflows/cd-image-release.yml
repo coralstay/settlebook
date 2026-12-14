@@ -49,8 +49,6 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@v7.0.1
-        with:
-          token: ${{ secrets.WEEKLY_PR_BOT_TOKEN || github.token }}
 
       - name: Set up Java 25
         uses: actions/setup-java@v6.3.0
@@ -182,9 +180,35 @@ jobs:
           subject-digest: ${{ env.WEB_DIGEST }}
           push-to-registry: false
 
+      - name: Check GitHub App PR automation credentials
+        id: check-pr-app
+        env:
+          HAS_CLIENT_ID: ${{ vars.PR_APP_CLIENT_ID != '' }}
+          HAS_PRIVATE_KEY: ${{ secrets.PR_APP_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$HAS_CLIENT_ID" = "true" ] && [ "$HAS_PRIVATE_KEY" = "true" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mint ephemeral GitHub App installation token (1h, least-privilege)
+        id: pr-app-token
+        if: steps.check-pr-app.outputs.enabled == 'true'
+        uses: actions/create-github-app-token@v3.4.0
+        with:
+          client-id: ${{ vars.PR_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PR_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - name: Update Helm image tags and open GitOps Release Pull Request (Argo CD)
         env:
-          GH_TOKEN: ${{ secrets.WEEKLY_PR_BOT_TOKEN || github.token }}
+          GH_TOKEN: ${{ steps.pr-app-token.outputs.token || secrets.WEEKLY_PR_BOT_TOKEN || github.token }}
+          PR_APP_ENABLED: ${{ steps.check-pr-app.outputs.enabled }}
+          BOT_TOKEN_SET: ${{ secrets.WEEKLY_PR_BOT_TOKEN != '' }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
           IMAGE_TAG: ${{ github.sha }}
           DEPLOY_ENV: ${{ inputs.deploy_env }}
         run: |
@@ -203,23 +227,21 @@ jobs:
             fi
             sed -i "s/^  tag: .*/  tag: \"${IMAGE_TAG}\"/" "${VALUES_FILE}"
           done
-          git add \
-            "deploy/helm/settlebook-api/values-${DEPLOY_ENV}.yaml" \
-            "deploy/helm/external-simulator/values-${DEPLOY_ENV}.yaml" \
-            "deploy/helm/settlebook-web/values-${DEPLOY_ENV}.yaml"
-          if git diff --cached --quiet; then
+          if git diff --quiet deploy/helm/; then
             echo "No Helm image tag changes detected."
             exit 0
+          fi
+          if [ "$PR_APP_ENABLED" != "true" ] && [ "$BOT_TOKEN_SET" != "true" ]; then
+            echo "::notice::PR_APP_CLIENT_ID/PR_APP_PRIVATE_KEY 미설정 — 기본 GITHUB_TOKEN으로 서명 커밋 PR을 생성합니다(pull_request 필수 CI 자동 실행에는 개인 GitHub App 설정 필요)."
           fi
           SHORT_SHA="${IMAGE_TAG:0:7}"
           BRANCH="chore/release-${DEPLOY_ENV}-helm-tags"
           PR_TITLE="chore(release): bump ${DEPLOY_ENV} image tags to ${SHORT_SHA}"
           PR_BODY="Trivy CVE 차단 · CycloneDX SBOM · SLSA v1.0 출처 증명 완료 후 Artifact Registry에 푸시된 불변 이미지(\`${IMAGE_TAG}\`)를 Argo CD \`values-${DEPLOY_ENV}.yaml\`에 반영하는 GitOps 릴리스 Pull Request입니다."
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B "$BRANCH"
-          git commit -m "chore(release): bump ${DEPLOY_ENV} image tags to ${IMAGE_TAG}"
-          git push --force origin "$BRANCH"
+          python3 scripts/create_verified_pr_commit.py \
+            --branch "$BRANCH" \
+            --headline "chore(release): bump ${DEPLOY_ENV} image tags to ${IMAGE_TAG}" \
+            --allowed-prefix "deploy/helm/"
           EXISTING="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
           if [ -z "$EXISTING" ]; then
             gh pr create \

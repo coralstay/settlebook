@@ -201,6 +201,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         "actions/setup-node",
         "actions/upload-artifact",
         "actions/download-artifact",
+        "actions/create-github-app-token",
         "hashicorp/setup-terraform",
         "gitleaks/gitleaks-action",
         "aquasecurity/trivy-action",
@@ -253,6 +254,10 @@ class CiCdPipelineContractTest(unittest.TestCase):
             'exit-code: "1"',
             "format: cyclonedx",
             "actions/attest-build-provenance@v4",
+            "actions/create-github-app-token@v3.4.0",
+            "PR_APP_CLIENT_ID",
+            "PR_APP_PRIVATE_KEY",
+            "scripts/create_verified_pr_commit.py",
             "gh pr create",
             "WEEKLY_PR_BOT_TOKEN",
         ):
@@ -279,11 +284,38 @@ class CiCdPipelineContractTest(unittest.TestCase):
 
         weekly_text = (WORKFLOWS_DIR / "weekly-report.yml").read_text(encoding="utf-8")
         self.assertIn("\npermissions:\n  contents: read\n", weekly_text, "weekly-report.yml top-level permissions must be contents: read")
-        for token in ('cron: "0 0 * * 1"', "dry_run", "fetch-depth: 0", "sha256sum -c -", "--preserve-missing", "--check", "weekly-verification-reports", "WEEKLY_PR_BOT_TOKEN", "gh pr edit"):
+        for token in (
+            'cron: "0 0 * * 1"',
+            "dry_run",
+            "fetch-depth: 0",
+            "sha256sum -c -",
+            "--preserve-missing",
+            "--check",
+            "weekly-verification-reports",
+            "actions/create-github-app-token@v3.4.0",
+            "PR_APP_CLIENT_ID",
+            "PR_APP_PRIVATE_KEY",
+            "scripts/create_verified_pr_commit.py",
+            "WEEKLY_PR_BOT_TOKEN",
+            "gh pr edit",
+        ):
             self.assertIn(token, weekly_text, f"weekly-report.yml missing {token}")
 
         ops_text = (WORKFLOWS_DIR / "weekly-ops-report.yml").read_text(encoding="utf-8")
-        for token in ('cron: "15 0 * * 1"', "dry_run", "fetch-depth: 0", "scripts/generate_ops_report.py", "--preserve-missing", "--check", "weekly-ops-reports", "WEEKLY_PR_BOT_TOKEN"):
+        for token in (
+            'cron: "15 0 * * 1"',
+            "dry_run",
+            "fetch-depth: 0",
+            "scripts/generate_ops_report.py",
+            "--preserve-missing",
+            "--check",
+            "weekly-ops-reports",
+            "actions/create-github-app-token@v3.4.0",
+            "PR_APP_CLIENT_ID",
+            "PR_APP_PRIVATE_KEY",
+            "scripts/create_verified_pr_commit.py",
+            "WEEKLY_PR_BOT_TOKEN",
+        ):
             self.assertIn(token, ops_text, f"weekly-ops-report.yml missing {token}")
 
         review_text = (WORKFLOWS_DIR / "weekly-copilot-review.yml").read_text(encoding="utf-8")
@@ -293,17 +325,22 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "COPILOT_GITHUB_TOKEN",
             "@github/copilot@1.0.125",
             "actions/download-artifact@",
+            "actions/create-github-app-token@v3.4.0",
+            "PR_APP_CLIENT_ID",
+            "PR_APP_PRIVATE_KEY",
             "\n  review:\n",
             "\n  open-pr:\n",
             "needs: review",
             "scripts/weekly_copilot_review.py",
+            "scripts/create_verified_pr_commit.py",
             "--check",
             ":(exclude)docs/reviews/**",
             "weekly-copilot-reviews",
             "WEEKLY_PR_BOT_TOKEN",
         ):
             self.assertIn(token, review_text, f"weekly-copilot-review.yml missing {token}")
-        open_pr_section = review_text.split("\n  open-pr:\n", 1)[1]
+        review_section, open_pr_section = review_text.split("\n  open-pr:\n", 1)
+        self.assertNotIn("PR_APP_PRIVATE_KEY", review_section, "review job must not reference PR_APP_PRIVATE_KEY")
         self.assertNotIn("COPILOT_GITHUB_TOKEN", open_pr_section, "open-pr job must not reference COPILOT_GITHUB_TOKEN")
 
         dep_text = (REPO_ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
