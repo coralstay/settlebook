@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-15'
 // ---
 // [왜] 고객사별 상이한 정산 정책을 버전 스냅샷으로 관리하고 발효 전 분개를 시뮬레이션하는 화면을 하위 컴포넌트 조합으로 간결하게 유지한다.
 // [동작] /api/v1/rules 이력을 로드해 RuleVersionCreateForm, RuleVersionHistoryList, SettlementPreviewSimulator를 조율한다.
-// [확인] npm run build(Next.js 프로덕션 빌드) 및 실운영 GKE 배포 규칙 미리보기·버전 생성 검증으로 확인한다.
+// [확인] npm run build(Next.js 프로덕션 빌드) 및 실운영 GKE 배포 규칙 미리보기·버전 생성 검증으로 확인한다. Vitest 회귀 테스트 src/app/rules/page.test.tsx도 실행한다.
 // [한계] 계정과목 매핑 코드(AccountCodeMapping)는 최신 규칙 스냅샷의 한국 표준 기본값을 그대로 승계한다.
 
 "use client";

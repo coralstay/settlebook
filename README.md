@@ -164,7 +164,7 @@ settlebook/
 
 ### 3. 프런트엔드 운영 콘솔 (`Next.js 16 + React 19 + TypeScript`)
 - **강점 및 보수 완료 (`A안` 반영)**:
-  - **정적 린트·단위/컴포넌트 테스트 도입 및 지속적 통합 연결**: `ESLint`(`eslint-config-next` core-web-vitals·typescript, 오류·경고 `0건`)와 `Vitest` + `@testing-library/react`(9개 회귀 테스트)를 도입해 `.github/workflows/ci.yml`에서 매 푸시마다 `lint → test → build`를 강제함.
+  - **정적 린트·타입 검사·화면 회귀 테스트 및 지속적 통합 연결**: `ESLint`(`eslint-config-next` + `typescript-eslint` `strictTypeChecked`·`stylisticTypeChecked`, `--max-warnings 0`), `TypeScript` `strict` + `noUncheckedIndexedAccess`·`exactOptionalPropertyTypes` 등 7개 추가 플래그, `Vitest` + `@testing-library/react` 72개 회귀 테스트(메뉴·카드·표 열/행 순서, 차변/대변 T-계정 분리, 키셋 커서 앞뒤 이동, 권한별 버튼 잠금, 토스트 순서, 테스트 중 `console.error`·`warn` 발생 시 실패)와 커버리지 하한(줄 80%·분기 67%)을 `.github/workflows/ci.yml`에서 매 푸시마다 `lint → typecheck → test(coverage) → build`로 강제함.
   - **런타임 버그 5종 및 보안·접근성 보수 (`client.ts`, `auth-provider.tsx`, `ledgers/page.tsx`, `rule-version-create-form.tsx`, `simulator/page.tsx`, `format.ts`, `error.tsx`)**: ① `401` 재시도 후 하위 `403`/`500` 오류 보존, ② `syncKnownSession()`으로 탭 간 리프레시 중복 방지 연결, ③ `userId` 기준 조회로 13.5분 선제 갱신 시 `/ledgers` 커서 초기화·재조회 폭주 차단 및 `AbortController`·오류 시 커서 미변경 적용, ④ 규칙 생성 시 기존 타 플랫폼·정책·`0`값(`??`) 승계, ⑤ `/simulator` `canWrite` 역할 가드, `X-Requested-With` 헤더, `voucherId` 경로 인코딩, `HTML 502` 오류 정제, 키보드 접근 원장 행(`tabIndex`/`Enter`/`Space`), 구 `frontend/dist` 정리.
 - **남는 상용화 과제**: 브라우저 종단간 테스트(`Playwright`), 서버 미들웨어 기반 라우트 보호, `Content-Security-Policy` `Nonce` 전환, 실제 고객사 운영 전환 시 데모 로그인·`/simulator` 번들 분리.
 

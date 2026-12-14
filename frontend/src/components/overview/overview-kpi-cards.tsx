@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-15'
 // ---
 // [왜] 대시보드 페이지의 상단 KPI 요약 카드 4종을 분리해 페이지 레이아웃 가독성을 높인다.
 // [동작] 누적 매출·순정산·수수료·건수, 최근 대사 결과, 회로 차단기 상태를 받아 4열 반응형 카드로 렌더링한다.
-// [확인] npm run build(Next.js 프로덕션 빌드)로 검증한다.
+// [확인] npm run build(Next.js 프로덕션 빌드)로 검증한다. Vitest 회귀 테스트 src/components/overview/overview-components.test.tsx도 실행한다.
 // [한계] 전기 대비 증감률 비교 지표는 포함하지 않는다.
 
 "use client";

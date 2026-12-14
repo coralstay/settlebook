@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-15'
 // ---
 // [왜] 플랫폼별 비중 막대와 가맹점 현황 카드를 대시보드 본문에서 분리해 가독성을 높인다.
 // [동작] 플랫폼별 매출·주문건수·수수료 요약과 등록 가맹점 상태 카드를 렌더링한다.
-// [확인] npm run build(Next.js 프로덕션 빌드)로 검증한다.
+// [확인] npm run build(Next.js 프로덕션 빌드)로 검증한다. Vitest 회귀 테스트 src/components/overview/overview-components.test.tsx도 실행한다.
 // [한계] 가맹점별 상세 필터링 클릭 동작은 포함하지 않는다.
 
 "use client";

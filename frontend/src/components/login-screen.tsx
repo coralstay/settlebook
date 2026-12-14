@@ -5,18 +5,18 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-15'
 // ---
 // [왜] 미인증 사용자가 Settlebook의 보안·정산 아키텍처 특성을 한눈에 파악하고,
 //   관리자(TENANT_ADMIN)와 재무 읽기 전용(FINANCE_VIEWER) 역할별 권한 차이를 즉시 체험할 수 있어야 한다.
 // [동작] 이메일·비밀번호 폼 제출 시 useAuth().login을 호출해 RS256 액세스 토큰과 HttpOnly 리프레시
 //   쿠키를 발급받으며, 데모 계정 프리셋 버튼으로 역할별 자격 증명을 즉시 입력한다.
-// [확인] Next.js 프로덕션 빌드 및 GKE 배포 환경 로그인 시나리오로 검증한다.
+// [확인] Next.js 프로덕션 빌드 및 GKE 배포 환경 로그인 시나리오로 검증한다. Vitest 회귀 테스트 src/components/login-screen.test.tsx도 실행한다.
 // [한계] 소셜 로그인이나 비밀번호 재설정 메일 발송 기능은 포함하지 않는다.
 
 "use client";
 
-import { FormEvent, useState } from "react";
+import { SubmitEvent, useState } from "react";
 import { ArrowRight, BookCheck, Cloud, Lock, ShieldCheck, Zap } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 
@@ -27,7 +27,7 @@ export function LoginScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function onSubmit(e: FormEvent) {
+  async function onSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
@@ -146,7 +146,7 @@ export function LoginScreen() {
               </div>
             )}
 
-            <form onSubmit={onSubmit} className="space-y-4">
+            <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">
               <div className="space-y-1.5">
                 <label htmlFor="email" className="block text-xs font-semibold text-slate-700">
                   이메일

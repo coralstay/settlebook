@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-15'
 // ---
 // [왜] 규칙 페이지에서 미리보기 입력 상태와 분개 결과 표를 독립 컴포넌트로 분리해 가독성을 높인다.
 // [동작] 플랫폼·매출·배달비·공동 쿠폰·당월 누적 매출을 입력받아 /api/v1/rules/preview 결과를 요약 카드와 차대변 표로 출력한다.
-// [확인] npm run build(Next.js 프로덕션 빌드)로 검증한다.
+// [확인] npm run build(Next.js 프로덕션 빌드)로 검증한다. Vitest 회귀 테스트 src/app/rules/page.test.tsx도 실행한다.
 // [한계] 백엔드에 저장된 최신 발효 규칙 기준으로만 미리보기를 실행한다.
 
 "use client";

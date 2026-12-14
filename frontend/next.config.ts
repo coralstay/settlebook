@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-15'
 // ---
 // [왜] Google Kubernetes Engine Autopilot 환경에서 경량 비루트 standalone 서버로 실행하면서도
 //   로컬 개발 시 CORS 없이 /api·/webhooks·/sim 경로를 백엔드와 시뮬레이터로 프록시해야 한다.
@@ -17,8 +17,12 @@
 
 import type { NextConfig } from "next";
 
-const apiOrigin = process.env.INTERNAL_API_URL || "http://127.0.0.1:8080";
-const simOrigin = process.env.INTERNAL_SIM_URL || "http://127.0.0.1:8081";
+function envOrDefault(value: string | undefined, fallback: string): string {
+  return value !== undefined && value !== "" ? value : fallback;
+}
+
+const apiOrigin = envOrDefault(process.env.INTERNAL_API_URL, "http://127.0.0.1:8080");
+const simOrigin = envOrDefault(process.env.INTERNAL_SIM_URL, "http://127.0.0.1:8081");
 
 const securityHeaders = [
   {
@@ -46,20 +50,20 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
-  async headers() {
-    return [
+  headers() {
+    return Promise.resolve([
       {
         source: "/(.*)",
         headers: securityHeaders,
       },
-    ];
+    ]);
   },
-  async rewrites() {
-    return [
+  rewrites() {
+    return Promise.resolve([
       { source: "/api/:path*", destination: `${apiOrigin}/api/:path*` },
       { source: "/webhooks/:path*", destination: `${apiOrigin}/webhooks/:path*` },
       { source: "/sim/:path*", destination: `${simOrigin}/sim/:path*` },
-    ];
+    ]);
   },
 };
 

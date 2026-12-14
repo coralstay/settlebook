@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-15'
 // ---
 // [왜] HTTP 전송·인증 재시도 로직(client.ts)과 순수 계약 타입 정의를 분리해 파일 가독성과 유지보수성을 높인다.
 // [동작] 인증 세션, 가맹점, 정산 규칙, 복식부기 원장, 3자 대사, 전표, 회로 차단기, 시뮬레이터 응답 인터페이스를 내보낸다.
@@ -75,7 +75,7 @@ export interface SettlementRuleSpec {
     flatRateBps: number;
     fixedFeePerOrderKrw: number;
     excludeDeliveryFee: boolean;
-    tiers: Array<{ upToMonthlySalesKrw: number; rateBps: number }>;
+    tiers: { upToMonthlySalesKrw: number; rateBps: number }[];
     topTierRateBps: number;
   };
   roundingMode: "HALF_UP" | "FLOOR_KRW" | "CEIL_KRW";
@@ -194,7 +194,7 @@ export interface VoucherView {
 
 export interface CircuitBreakerStatus {
   name: string;
-  state: "CLOSED" | "OPEN" | "HALF_OPEN" | string;
+  state: "CLOSED" | "OPEN" | "HALF_OPEN" | "DISABLED" | "FORCED_OPEN" | "METRICS_ONLY";
   failureRate: number;
   failedCalls: number;
   successfulCalls: number;

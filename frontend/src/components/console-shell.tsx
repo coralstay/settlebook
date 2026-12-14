@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-15'
 // ---
 // [왜] 6개 Next.js App Router 업무 페이지가 공통 인증 보호, 일관된 좌측 내비게이션,
 //   현재 사용자 역할 표시, OpenAPI 문서 링크, 실시간 토스트 알림을 중복 없이 공유해야 한다.
 // [동작] hydrating 중 스켈레톤을 표시하고 미인증이면 LoginScreen을 렌더링하며, 인증 상태에서는
 //   현재 pathname에 맞춘 활성 내비게이션과 본문 영역·토스트 스택을 출력한다.
-// [확인] Next.js 프로덕션 빌드 및 실운영 페이지 전환 검증으로 확인한다.
+// [확인] Next.js 프로덕션 빌드 및 실운영 페이지 전환 검증으로 확인한다. Vitest 회귀 테스트 src/components/console-shell.test.tsx도 실행한다.
 // [한계] 다중 테넌트 SUPER_ADMIN의 테넌트 전환 드롭다운은 아직 제공하지 않으며 현재 로그인 테넌트 기준으로 동작한다.
 
 "use client";
@@ -41,14 +41,24 @@ import { isNonProductionEnvironment } from "@/components/feature-gate";
 import { LoginScreen } from "@/components/login-screen";
 import { cn } from "@/lib/format";
 
-const NAV_ITEMS: Array<{
+interface NavItem {
   href: string;
   label: string;
   sub: string;
   feature: SettlebookFeatureKey;
   icon: typeof LayoutDashboard;
-}> = [
-  { href: "/", label: "통합 대시보드", sub: "Overview", feature: "dashboard_overview", icon: LayoutDashboard },
+}
+
+const OVERVIEW_NAV: NavItem = {
+  href: "/",
+  label: "통합 대시보드",
+  sub: "Overview",
+  feature: "dashboard_overview",
+  icon: LayoutDashboard,
+};
+
+const NAV_ITEMS: NavItem[] = [
+  OVERVIEW_NAV,
   { href: "/ledgers", label: "일별 정산 · 복식부기 원장", sub: "Ledgers & T-Account", feature: "ledger_explorer", icon: BookOpen },
   { href: "/rules", label: "정산 규칙 · 시뮬레이터", sub: "Versioned Rules", feature: "rule_studio", icon: Sliders },
   { href: "/reconciliation", label: "3자 차액 대사", sub: "3-Way Audit", feature: "reconciliation_audit", icon: Scale },
@@ -79,7 +89,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   }
 
   const visibleNavItems = NAV_ITEMS.filter((item) => hasFeature(item.feature));
-  const currentNav = visibleNavItems.find((n) => n.href === pathname) ?? NAV_ITEMS.find((n) => n.href === pathname) ?? NAV_ITEMS[0];
+  const currentNav = visibleNavItems.find((n) => n.href === pathname) ?? NAV_ITEMS.find((n) => n.href === pathname) ?? OVERVIEW_NAV;
   const showPreviewBadge = isNonProductionEnvironment(capabilities?.environment);
 
   const SidebarContent = (
@@ -111,6 +121,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               onClick={() => setMobileOpen(false)}
               className={cn(
                 "group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm transition",

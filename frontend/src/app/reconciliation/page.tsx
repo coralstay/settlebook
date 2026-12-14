@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-15'
 // ---
 // [왜] 정산 파이프라인의 최종 무결성인 3자 합계 일치(배달 플랫폼 순액 · 복식부기 원장 순액 ·
 //   회계 시스템 전송 완료 전표)와 미전송·실패 전표 건수를 영업일 단위로 즉시 대사·증빙해야 한다.
 // [동작] 지정 영업일로 POST /api/v1/reconciliations/run을 실행하고, 최근 대사 결과를 3단계
 //   파이프라인 흐름 카드와 이력 테이블(원 분개·역분개·미전송/실패/보관 건수)로 표시한다.
-// [확인] npm run build(Next.js 프로덕션 빌드) 및 실운영 GKE 배포 3자 대사 MATCHED(0원) 검증으로 확인한다.
+// [확인] npm run build(Next.js 프로덕션 빌드) 및 실운영 GKE 배포 3자 대사 MATCHED(0원) 검증으로 확인한다. Vitest 회귀 테스트 src/app/reconciliation/page.test.tsx도 실행한다.
 // [한계] 다중 영업일 일괄 대사 예약과 불일치 건 자동 재전송 트리거는 별도 회계 전표 탭과 연계해 수동 수행한다.
 
 "use client";

@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-15'
 // ---
 // [왜] 재무 담당자가 기간별 점포 정산 내역과 개별 복식부기 원장의 차변·대변 분개 균형(DEBIT == CREDIT)을
 //   OFFSET 성능 저하 없는 키셋 커서 탐색으로 정밀하게 감사할 수 있어야 한다.
 // [동작] 기간 필터로 /api/v1/reports/daily-settlements와 /api/v1/reports/ledgers를 조회하고,
-//   원장 행 클릭 시 차변·대변 좌우 2단 T-계정 명세를 펼치며 커서 스택으로 이전·다음 페이지를 탐색한다.
-// [확인] npm run build(Next.js 프로덕션 빌드) 및 실운영 GKE 배포 환경 키셋 페이지네이션 조회로 검증한다.
+//   원장 행 클릭 시 차변·대변 좌우 2단 T-계정 명세를 펼치며 커서 스택으로 이전·다음 페이지를 탐색한다. 시작일이 종료일보다 늦으면 자동 조회를 건너뛴다.
+// [확인] npm run build(Next.js 프로덕션 빌드) 및 실운영 GKE 배포 환경 키셋 페이지네이션 조회로 검증한다. Vitest 회귀 테스트 src/app/ledgers/page.test.tsx도 실행한다.
 // [한계] 원장 CSV 내보내기와 계정과목별 검색 필터는 추후 확장 대상으로 남겨두었다.
 
 "use client";
@@ -93,6 +93,7 @@ export default function LedgersPage() {
   // Trigger initial & date-range fetch on userId/date change only (not on background 13.5-min token refresh)
   useEffect(() => {
     if (!userId) return;
+    if (from && to && from > to) return;
     let cancelled = false;
     const token = accessTokenRef.current;
     if (!token) return;
@@ -145,7 +146,8 @@ export default function LedgersPage() {
   async function handlePrevPage() {
     if (cursorStack.length <= 1) return;
     const trimmed = cursorStack.slice(0, -1);
-    const prevCursor = trimmed[trimmed.length - 1];
+    const prevCursor = trimmed.at(-1);
+    if (!prevCursor) return;
     const ok = await fetchAll(prevCursor, false);
     if (ok) {
       setCursorStack(trimmed);
@@ -158,8 +160,9 @@ export default function LedgersPage() {
       {/* Filter Bar */}
       <section className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs flex flex-wrap items-end gap-3">
         <div>
-          <label className="block text-[11px] font-semibold text-slate-500 mb-1">시작 영업일</label>
+          <label htmlFor="ledger-from" className="block text-[11px] font-semibold text-slate-500 mb-1">시작 영업일</label>
           <input
+            id="ledger-from"
             type="date"
             value={from}
             onChange={(e) => setFrom(e.target.value)}
@@ -167,8 +170,9 @@ export default function LedgersPage() {
           />
         </div>
         <div>
-          <label className="block text-[11px] font-semibold text-slate-500 mb-1">종료 영업일</label>
+          <label htmlFor="ledger-to" className="block text-[11px] font-semibold text-slate-500 mb-1">종료 영업일</label>
           <input
+            id="ledger-to"
             type="date"
             value={to}
             onChange={(e) => setTo(e.target.value)}

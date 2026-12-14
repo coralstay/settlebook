@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-15'
 // ---
 // [왜] 규칙 페이지에서 신규 버전 입력 상태와 조립 로직을 분리해 페이지 가독성과 단일 책임을 지킨다.
 // [동작] 최신 규칙 값을 초기값으로 받아 마감 시각·수수료·로열티·부가세·절사 옵션을 편집하고 제출 시 SettlementRuleSpec을 구성해 전달한다.
@@ -14,7 +14,7 @@
 
 "use client";
 
-import { FormEvent, useState } from "react";
+import { SubmitEvent, useState } from "react";
 import type { AccountCodeMapping, SettlementRuleSpec } from "@/api/client";
 
 const KOREAN_STANDARD_ACCOUNTS: AccountCodeMapping = {
@@ -31,7 +31,7 @@ const KOREAN_STANDARD_ACCOUNTS: AccountCodeMapping = {
 };
 
 interface RuleVersionCreateFormProps {
-  latestRule?: SettlementRuleSpec;
+  latestRule?: SettlementRuleSpec | undefined;
   submitting: boolean;
   onSubmit: (spec: SettlementRuleSpec) => Promise<void>;
   onCancel: () => void;
@@ -58,7 +58,7 @@ export function RuleVersionCreateForm({
     latestRule?.roundingMode ?? "HALF_UP"
   );
 
-  async function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     const existingTiers =
       latestRule?.royaltyPolicy.tiers && latestRule.royaltyPolicy.tiers.length > 0

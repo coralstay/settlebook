@@ -42,3 +42,8 @@ __pycache__/
 *.iml
 .vscode/
 .DS_Store
+
+# Vitest coverage output
+coverage/
+# Vitest JSON report (CI artifact)
+frontend/vitest-report.json

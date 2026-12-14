@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-15'
 // ---
 // [왜] localStorage에 제이슨 웹 토큰을 저장하지 않으면서도 새로고침 시 HttpOnly 리프레시 토큰 쿠키로
 //   세션을 안전하게 복원하고, 모든 하위 페이지에 역할 기반 쓰기 권한(canWrite)과 토스트 알림을 공유해야 한다.
 // [동작] 마운트 시 단일 실행(single-flight)으로 /api/v1/auth/refresh를 호출해 세션을 복원하고, 만료 90초 전 자동 선제 갱신과
-//   BroadcastChannel 기반 다중 탭 세션·로그아웃 동기화, 언마운트 시 토스트 타이머 정리를 수행한다.
-// [확인] Next.js 프로덕션 빌드 및 실운영 브라우저·HTTP 세션 흐름 검증으로 확인한다.
+//   BroadcastChannel 기반 다중 탭 세션·로그아웃 동기화, 언마운트 시 토스트 타이머 정리를 수행한다. 서버 로그아웃이 실패해도 로컬 세션은 비우고 오류 알림을 띄운다.
+// [확인] Next.js 프로덕션 빌드 및 실운영 브라우저·HTTP 세션 흐름 검증으로 확인한다. Vitest 회귀 테스트 src/components/auth-provider.test.tsx도 실행한다.
 // [한계] BroadcastChannel·Web Locks API를 지원하지 않는 구형 브라우저에서는 단일 탭 내 단일 실행(in-flight Promise)으로만 동작한다.
 
 "use client";
@@ -80,7 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         channel = new BroadcastChannel("settlebook-auth");
         channel.onmessage = (ev: MessageEvent) => {
-          const msg = ev.data as { type?: string; session?: AuthSession };
+          const msg = ev.data as { type?: string; session?: AuthSession } | null;
           if (msg?.type === "SESSION_UPDATED" && msg.session) {
             syncKnownSession(msg.session);
             setSession(msg.session);
@@ -158,8 +158,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const hasFeature = useCallback(
     (feature: SettlebookFeatureKey): boolean => {
-      const map = activeCapabilities?.features ?? DEFAULT_SETTLEBOOK_FEATURES;
-      return Boolean(map[feature]);
+      const map: Partial<Record<string, boolean>> = activeCapabilities?.features ?? DEFAULT_SETTLEBOOK_FEATURES;
+      return map[feature] === true;
     },
     [activeCapabilities]
   );
@@ -176,10 +176,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     try {
       await apiClient.logout();
+      notify("info", "안전하게 로그아웃되었습니다.");
+    } catch {
+      notify("error", "서버 세션 종료를 확인하지 못했습니다. 이 브라우저의 세션은 비웠습니다.");
     } finally {
       setSession(null);
       setCapabilities(null);
-      notify("info", "안전하게 로그아웃되었습니다.");
     }
   }, [notify]);
 

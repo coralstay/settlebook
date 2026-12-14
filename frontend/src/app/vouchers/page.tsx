@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-15'
 // ---
 // [왜] 외부 회계 전사적 자원 관리 시스템 장애 시 Resilience4j 회로 차단기 상태 전환(CLOSED/OPEN/HALF_OPEN)과
 //   실패·보관 전표의 멱등 재전송 복구 과정을 운영자가 실시간으로 제어·추적해야 한다.
 // [동작] /api/v1/vouchers와 /api/v1/vouchers/circuit-breaker를 병렬 조회해 상태 필터링,
 //   단건 재전송(POST /api/v1/vouchers/{id}/replay) 및 일괄 재전송(POST /api/v1/vouchers/replay-failed)을 제공한다.
-// [확인] npm run build(Next.js 프로덕션 빌드) 및 실운영 GKE 배포 전표 전송·재전송 시나리오로 검증한다.
+// [확인] npm run build(Next.js 프로덕션 빌드) 및 실운영 GKE 배포 전표 전송·재전송 시나리오로 검증한다. Vitest 회귀 테스트 src/app/vouchers/page.test.tsx도 실행한다.
 // [한계] 전표 목록 조회는 백엔드 정책에 따라 최신 200건까지 반환한다.
 
 "use client";
@@ -190,6 +190,7 @@ export default function VouchersPage() {
               <button
                 key={item.value}
                 type="button"
+                aria-pressed={filter === item.value}
                 onClick={() => setFilter(item.value)}
                 className={cn(
                   "rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer",

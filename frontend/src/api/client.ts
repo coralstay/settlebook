@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-15'
 // ---
 // [왜] Next.js 운영 콘솔의 6개 업무 화면이 백엔드 16개 엔드포인트와 외부 시뮬레이터를 일관된
 //   TypeScript 타입 계약, HttpOnly 쿠키 리프레시, RFC 9457 오류 파싱 규칙으로 호출하기 위해 단일 클라이언트로 분리한다.
@@ -77,11 +77,13 @@ function withDefaultTimeout(signal?: AbortSignal | null): AbortSignal | undefine
   return undefined;
 }
 
-async function rawFetchJson<T>(
-  url: string,
-  options: RequestInit = {},
-  accessToken?: string
-): Promise<{ status: number; data?: T; errorMessage?: string }> {
+interface RawFetchResult {
+  status: number;
+  data?: unknown;
+  errorMessage?: string;
+}
+
+async function rawFetchJson(url: string, options: RequestInit = {}, accessToken?: string): Promise<RawFetchResult> {
   const headers = new Headers(options.headers);
   if (options.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -93,7 +95,7 @@ async function rawFetchJson<T>(
     ...options,
     headers,
     credentials: "include",
-    signal: withDefaultTimeout(options.signal),
+    signal: withDefaultTimeout(options.signal) ?? null,
   });
   if (!resp.ok) {
     const text = await resp.text();
@@ -111,18 +113,18 @@ async function rawFetchJson<T>(
     return { status: resp.status, errorMessage: detail };
   }
   if (resp.status === 204) {
-    return { status: 204, data: undefined as T };
+    return { status: 204 };
   }
   const bodyText = await resp.text();
   if (!bodyText.trim()) {
-    return { status: resp.status, data: undefined as T };
+    return { status: resp.status };
   }
-  return { status: resp.status, data: JSON.parse(bodyText) as T };
+  return { status: resp.status, data: JSON.parse(bodyText) as unknown };
 }
 
 async function executeRefreshLocked(): Promise<AuthSession> {
   const runRefresh = async (): Promise<AuthSession> => {
-    const res = await rawFetchJson<AuthSession>(`${API_BASE}/api/v1/auth/refresh`, {
+    const res = await rawFetchJson(`${API_BASE}/api/v1/auth/refresh`, {
       method: "POST",
       headers: { "X-Requested-With": "XMLHttpRequest" },
     });
@@ -131,14 +133,15 @@ async function executeRefreshLocked(): Promise<AuthSession> {
       sessionUpdatedHandler?.(null);
       throw new Error(res.errorMessage ?? "Session refresh failed");
     }
-    lastKnownSession = res.data;
-    sessionUpdatedHandler?.(res.data);
-    broadcastAuthEvent({ type: "SESSION_UPDATED", session: res.data });
-    return res.data;
+    const session = res.data as AuthSession;
+    lastKnownSession = session;
+    sessionUpdatedHandler?.(session);
+    broadcastAuthEvent({ type: "SESSION_UPDATED", session });
+    return session;
   };
 
   // Serialize cross-tab refresh calls so 2 tabs reloading simultaneously never submit the same 1-time refresh cookie
-  if (typeof navigator !== "undefined" && navigator.locks && typeof navigator.locks.request === "function") {
+  if (typeof navigator !== "undefined" && "locks" in navigator && typeof navigator.locks.request === "function") {
     return navigator.locks.request("settlebook-refresh-lock", async () => {
       if (lastKnownSession) {
         const remainingMs = Date.parse(lastKnownSession.expiresAt) - Date.now();
@@ -153,11 +156,9 @@ async function executeRefreshLocked(): Promise<AuthSession> {
 }
 
 function refreshSingleFlight(): Promise<AuthSession> {
-  if (!inFlightRefresh) {
-    inFlightRefresh = executeRefreshLocked().finally(() => {
-      inFlightRefresh = null;
-    });
-  }
+  inFlightRefresh ??= executeRefreshLocked().finally(() => {
+    inFlightRefresh = null;
+  });
   return inFlightRefresh;
 }
 
@@ -166,7 +167,7 @@ async function requestJson<T>(
   options: RequestInit = {},
   accessToken?: string
 ): Promise<T> {
-  const first = await rawFetchJson<T>(url, options, accessToken);
+  const first = await rawFetchJson(url, options, accessToken);
   if (first.errorMessage === undefined) {
     return first.data as T;
   }
@@ -179,7 +180,7 @@ async function requestJson<T>(
       throw new Error(first.errorMessage);
     }
     // Preserve exact downstream 400/403/500 error from the retried request instead of overwriting with stale 401
-    const retried = await rawFetchJson<T>(url, options, refreshed.accessToken);
+    const retried = await rawFetchJson(url, options, refreshed.accessToken);
     if (retried.errorMessage === undefined) {
       return retried.data as T;
     }
@@ -202,7 +203,7 @@ export const apiClient = {
   },
   async logout(): Promise<void> {
     try {
-      await requestJson<void>(`${API_BASE}/api/v1/auth/logout`, {
+      await requestJson<undefined>(`${API_BASE}/api/v1/auth/logout`, {
         method: "POST",
         headers: { "X-Requested-With": "XMLHttpRequest" },
       });
@@ -251,7 +252,7 @@ export const apiClient = {
     const params = new URLSearchParams({ from, to });
     return requestJson<DailySettlementView[]>(
       `${API_BASE}/api/v1/reports/daily-settlements?${params}`,
-      { signal },
+      { signal: signal ?? null },
       token
     );
   },
@@ -269,7 +270,7 @@ export const apiClient = {
       params.set("cursorDate", cursorDate);
       params.set("cursorId", cursorId);
     }
-    return requestJson<KeysetLedgerPage>(`${API_BASE}/api/v1/reports/ledgers?${params}`, { signal }, token);
+    return requestJson<KeysetLedgerPage>(`${API_BASE}/api/v1/reports/ledgers?${params}`, { signal: signal ?? null }, token);
   },
   runReconciliation(token: string, businessDate: string): Promise<ReconciliationRunView> {
     return requestJson<ReconciliationRunView>(

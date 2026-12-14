@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-15'
 // ---
 // [왜] 정산 규칙 버전 이력 표시 마크업을 페이지에서 분리해 재사용성과 가독성을 높인다.
 // [동작] 최신 활성 버전을 강조 표시하고 수수료율·영업일 마감·로열티·절사 정책을 카드별로 렌더링한다.
-// [확인] npm run build(Next.js 프로덕션 빌드)로 검증한다.
+// [확인] npm run build(Next.js 프로덕션 빌드)로 검증한다. Vitest 회귀 테스트 src/components/rules/rule-version-history-list.test.tsx도 실행한다.
 // [한계] 규칙 간 차이(diff) 하이라이트는 포함하지 않는다.
 
 "use client";

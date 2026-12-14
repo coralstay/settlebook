@@ -5,18 +5,18 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-15'
 // ---
 // [왜] 검수자와 운영자가 별도 스크립트 없이 웹 콘솔에서 상이한 배달 플랫폼 전문(배민/쿠팡이츠),
 //   중복 웹훅 멱등성, 주문 취소 역분개, 외부 회계 시스템 503/429 장애 주입을 원클릭으로 재현해야 한다.
 // [동작] external-simulator의 /sim/delivery/dispatch와 /sim/chaos를 호출하고, 최근 주문 번호를
-//   기억해 주문 취소 역분개 프리셋을 즉시 실행하며, 응답 HTTP 상태 코드와 본문을 로그 콘솔에 누적한다.
-// [확인] npm run build(Next.js 프로덕션 빌드) 및 실운영 GKE 배포 시뮬레이터 연동 검증으로 확인한다.
+//   기억해 주문 취소 역분개 프리셋을 즉시 실행하며, 응답 HTTP 상태 코드와 본문을 로그 콘솔에 최신순 8건까지 누적한다(로그 키는 시각이 아닌 증가 번호).
+// [확인] npm run build(Next.js 프로덕션 빌드) 및 실운영 GKE 배포 시뮬레이터 연동 검증으로 확인한다. Vitest 회귀 테스트 src/app/simulator/page.test.tsx도 실행한다.
 // [한계] 데모 프랜차이즈(CHICKEN_KING)의 기본 점포(CK-GANGNAM·CK-HONGDAE)와 개발 웹훅 비밀키 기준으로 발송한다.
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Copy,
@@ -51,6 +51,7 @@ export default function SimulatorPage() {
   const [updatingChaos, setUpdatingChaos] = useState(false);
   const [lastOrder, setLastOrder] = useState<{ platform: "BAEMIN_SIM" | "COUPANG_EATS_SIM"; store: string; orderId: string; amount: number } | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
+  const logSeqRef = useRef(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -89,7 +90,9 @@ export default function SimulatorPage() {
     const safeDups = Math.max(1, Math.min(5, Math.round(params.dups || 1)));
     setSending(true);
     const ts = Date.now();
-    const resolvedOrderId = params.targetOrderId?.trim() || `ORD-${params.platformCode === "BAEMIN_SIM" ? "BM" : "CE"}-${ts}`;
+    const requestedOrderId = params.targetOrderId?.trim() ?? "";
+    const resolvedOrderId =
+      requestedOrderId !== "" ? requestedOrderId : `ORD-${params.platformCode === "BAEMIN_SIM" ? "BM" : "CE"}-${ts}`;
     try {
       const res = await apiClient.dispatchSimulatedWebhook({
         platformCode: params.platformCode,
@@ -120,7 +123,9 @@ export default function SimulatorPage() {
         });
       }
       const kstTime = new Date().toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul" });
-      setLogs((prev) => [{ id: `${ts}-${resolvedOrderId}`, at: kstTime, title: params.title, result: res }, ...prev.slice(0, 7)]);
+      logSeqRef.current += 1;
+      const logId = `${logSeqRef.current}-${resolvedOrderId}`;
+      setLogs((prev) => [{ id: logId, at: kstTime, title: params.title, result: res }, ...prev.slice(0, 7)]);
       notify("success", `${params.title} 완료 (HTTP ${res.statusCodes.join(", ")})`);
     } catch (err) {
       notify("error", err instanceof Error ? err.message : "웹훅 발송에 실패했습니다.");

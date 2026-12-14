@@ -92,12 +92,13 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install, lint, test (JSON report), and build frontend
+      - name: Install, lint (0 warnings), typecheck, test with coverage gate (JSON report), and build frontend
         working-directory: frontend
         run: |
           npm ci --no-audit --no-fund
           npm run lint
-          npx vitest run --reporter=json --outputFile=vitest-report.json
+          npm run typecheck
+          npx vitest run --coverage --reporter=default --reporter=json --outputFile.json=vitest-report.json
           npm run build
 
       - name: Upload Frontend Vitest JSON report

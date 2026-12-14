@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-15'
 // ---
 // [왜] 경영진과 재무 운영자가 로그인 직후 당월 매출·수수료·순정산액, 플랫폼별 비중, 최근 대사·회로 차단기 상태를 한눈에 보되 각 섹션 컴포넌트를 명확히 분리한다.
-// [동작] Promise.all로 5개 API를 병렬 조회해 KPI·시계열·플랫폼 집계를 계산하고 OverviewKpiCards, DailySalesTrendChart, PlatformAndStoreSidebar, RecentLedgersTable에 전달한다.
-// [확인] npm run build(Next.js 프로덕션 빌드) 및 실운영 GKE 배포 대시보드 검증으로 확인한다.
+// [동작] Promise.all로 5개 API를 병렬 조회해 lib/overview-aggregates의 순수 함수로 KPI·영업일 오름차순 시계열·총매출 내림차순 플랫폼 집계를 계산하고 OverviewKpiCards, DailySalesTrendChart, PlatformAndStoreSidebar, RecentLedgersTable에 전달한다.
+// [확인] npm run build(Next.js 프로덕션 빌드) 및 실운영 GKE 배포 대시보드 검증으로 확인한다. Vitest 회귀 테스트 src/app/page.test.tsx·src/lib/overview-aggregates.test.ts도 실행한다.
 // [한계] 차트 집계 기간은 당월 1일부터 오늘(Asia/Seoul 기준)로 고정되며 실시간 웹소켓 푸시 대신 수동 새로고침을 사용한다.
 
 "use client";
@@ -26,14 +26,12 @@ import {
   StoreView,
 } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
-import { DailyChartPoint, DailySalesTrendChart } from "@/components/overview/daily-sales-trend-chart";
-import { OverviewKpiCards, OverviewKpiSummary } from "@/components/overview/overview-kpi-cards";
-import {
-  PlatformAndStoreSidebar,
-  PlatformBreakdownEntry,
-} from "@/components/overview/platform-and-store-sidebar";
+import { DailySalesTrendChart } from "@/components/overview/daily-sales-trend-chart";
+import { OverviewKpiCards } from "@/components/overview/overview-kpi-cards";
+import { PlatformAndStoreSidebar } from "@/components/overview/platform-and-store-sidebar";
 import { RecentLedgersTable } from "@/components/overview/recent-ledgers-table";
 import { cn, monthStartKstIso, todayKstIso } from "@/lib/format";
+import { buildDailyChartData, buildPlatformBreakdown, summarizeKpis } from "@/lib/overview-aggregates";
 
 export default function OverviewPage() {
   const { session, notify } = useAuth();
@@ -114,56 +112,9 @@ export default function OverviewPage() {
     };
   }, [userId, notify]);
 
-  const kpis = useMemo<OverviewKpiSummary>(
-    () =>
-      daily.reduce(
-        (acc, row) => ({
-          gross: acc.gross + row.grossSalesKrw,
-          fees: acc.fees + row.platformFeeKrw + row.royaltyFeeKrw,
-          net: acc.net + row.netSettlementKrw,
-          orders: acc.orders + row.orderCount,
-          cancels: acc.cancels + row.cancelledCount,
-        }),
-        { gross: 0, fees: 0, net: 0, orders: 0, cancels: 0 }
-      ),
-    [daily]
-  );
-
-  const chartData = useMemo<DailyChartPoint[]>(() => {
-    const byDate = new Map<string, DailyChartPoint>();
-    for (const row of daily) {
-      const prev = byDate.get(row.businessDate) ?? {
-        date: row.businessDate.slice(5),
-        총매출: 0,
-        순정산액: 0,
-        수수료로열티: 0,
-      };
-      prev.총매출 += row.grossSalesKrw;
-      prev.순정산액 += row.netSettlementKrw;
-      prev.수수료로열티 += row.platformFeeKrw + row.royaltyFeeKrw;
-      byDate.set(row.businessDate, prev);
-    }
-    return Array.from(byDate.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([, v]) => v);
-  }, [daily]);
-
-  const platformBreakdown = useMemo<PlatformBreakdownEntry[]>(() => {
-    const byPlatform = new Map<string, PlatformBreakdownEntry>();
-    for (const row of daily) {
-      const cur = byPlatform.get(row.platformCode) ?? {
-        platformCode: row.platformCode,
-        gross: 0,
-        orders: 0,
-        fee: 0,
-      };
-      cur.gross += row.grossSalesKrw;
-      cur.orders += row.orderCount;
-      cur.fee += row.platformFeeKrw;
-      byPlatform.set(row.platformCode, cur);
-    }
-    return Array.from(byPlatform.values());
-  }, [daily]);
+  const kpis = useMemo(() => summarizeKpis(daily), [daily]);
+  const chartData = useMemo(() => buildDailyChartData(daily), [daily]);
+  const platformBreakdown = useMemo(() => buildPlatformBreakdown(daily), [daily]);
 
   return (
     <div className="space-y-6">

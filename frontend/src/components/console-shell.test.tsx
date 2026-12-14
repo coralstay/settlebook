@@ -1,0 +1,116 @@
+// ---
+// title: frontend/src/components/console-shell.test.tsx
+// description: '운영 콘솔 셸의 사이드바 메뉴 순서·권한별 숨김·현재 화면 표시·세션 분기 회귀 테스트'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-15'
+// updated_date: '2026-12-15'
+// ---
+// [왜] 사이드바는 업무 흐름(대시보드 → 원장 → 규칙 → 대사 → 전표 → 시뮬레이터) 순서로 그려져야 하고, 권한이 없는
+//   메뉴를 숨겨도 남은 메뉴의 순서가 바뀌면 안 되며, 머리글 제목은 현재 경로와 일치해야 한다.
+// [동작] 준비: useAuth·usePathname 모의 → 실행: ConsoleShell render → 단언: 메뉴 라벨 순서, 기능 플래그로 숨긴 뒤
+//   남은 순서, aria-current 대상, h1 제목, 읽기 전용 배지, 개발 미리보기 배지, 세션 확인 중·로그인 화면 분기.
+// [확인] cd frontend && npx vitest run src/components/console-shell.test.tsx
+// [한계] 모바일 서랍 열림 애니메이션과 실제 Next.js 라우팅 이동은 검증하지 않는다.
+
+import { render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { SettlebookFeatureKey } from "@/api/types";
+import { useAuth } from "@/components/auth-provider";
+import { authValue, makeSession } from "@/test/fixtures";
+import { ConsoleShell } from "./console-shell";
+
+const pathname = vi.hoisted(() => ({ current: "/" }));
+
+vi.mock("next/navigation", () => ({ usePathname: () => pathname.current }));
+vi.mock("@/components/auth-provider", () => ({ useAuth: vi.fn() }));
+
+const ALL_MENUS = [
+  "통합 대시보드",
+  "일별 정산 · 복식부기 원장",
+  "정산 규칙 · 시뮬레이터",
+  "3자 차액 대사",
+  "회계 전표 · 회로 차단기",
+  "외부 시뮬레이터 · 장애 주입",
+];
+
+function menuLabels(): string[] {
+  const nav = screen.getAllByRole("navigation")[0];
+  if (!nav) throw new Error("navigation not rendered");
+  return within(nav)
+    .getAllByRole("link")
+    .map((link) => link.querySelector("p")?.textContent ?? "");
+}
+
+describe("ConsoleShell", () => {
+  beforeEach(() => {
+    pathname.current = "/";
+    vi.mocked(useAuth).mockReturnValue(authValue());
+  });
+
+  it("renders sidebar menus in the business-flow order", () => {
+    render(<ConsoleShell>본문</ConsoleShell>);
+    expect(menuLabels()).toEqual(ALL_MENUS);
+    expect(screen.getByText("본문")).toBeTruthy();
+  });
+
+  it("keeps the remaining order when features hide some menus", () => {
+    const hidden = new Set<SettlebookFeatureKey>(["rule_studio", "chaos_simulator"]);
+    vi.mocked(useAuth).mockReturnValue(authValue({ hasFeature: (f) => !hidden.has(f) }));
+    render(<ConsoleShell>본문</ConsoleShell>);
+    expect(menuLabels()).toEqual(["통합 대시보드", "일별 정산 · 복식부기 원장", "3자 차액 대사", "회계 전표 · 회로 차단기"]);
+  });
+
+  it("marks only the current route and titles the header with it", () => {
+    pathname.current = "/reconciliation";
+    render(<ConsoleShell>본문</ConsoleShell>);
+    const nav = screen.getAllByRole("navigation")[0];
+    if (!nav) throw new Error("navigation not rendered");
+    const current = within(nav).getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page");
+    expect(current.map((link) => link.getAttribute("href"))).toEqual(["/reconciliation"]);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("3자 차액 대사");
+  });
+
+  it("falls back to the dashboard title on unknown routes", () => {
+    pathname.current = "/unknown";
+    render(<ConsoleShell>본문</ConsoleShell>);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("통합 대시보드");
+  });
+
+  it("labels read-only viewers and shows the dev preview badge outside production", () => {
+    vi.mocked(useAuth).mockReturnValue(
+      authValue({
+        session: makeSession({ role: "FINANCE_VIEWER" }),
+        canWrite: false,
+        capabilities: { environment: "dev", tenantId: "tenant-1", role: "FINANCE_VIEWER", features: {}, releaseFlags: [] },
+      })
+    );
+    render(<ConsoleShell>본문</ConsoleShell>);
+    expect(screen.getByText("읽기 전용")).toBeTruthy();
+    expect(screen.getByTestId("dev-preview-badge").textContent).toBe("DEV PREVIEW (dev)");
+  });
+
+  it("hides the dev preview badge in production", () => {
+    vi.mocked(useAuth).mockReturnValue(
+      authValue({ capabilities: { environment: "prod", tenantId: "tenant-1", role: "TENANT_ADMIN", features: {}, releaseFlags: [] } })
+    );
+    render(<ConsoleShell>본문</ConsoleShell>);
+    expect(screen.queryByTestId("dev-preview-badge")).toBeNull();
+    expect(screen.getByText("운영 쓰기 권한")).toBeTruthy();
+  });
+
+  it("shows the session check screen while hydrating and the login screen without a session", () => {
+    vi.mocked(useAuth).mockReturnValue(authValue({ hydrating: true }));
+    const { unmount } = render(<ConsoleShell>본문</ConsoleShell>);
+    expect(screen.getByText("세션을 확인하는 중...")).toBeTruthy();
+    expect(screen.queryByText("본문")).toBeNull();
+    unmount();
+
+    vi.mocked(useAuth).mockReturnValue(authValue({ session: null }));
+    render(<ConsoleShell>본문</ConsoleShell>);
+    expect(screen.queryByText("본문")).toBeNull();
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(screen.getByLabelText("이메일")).toBeTruthy();
+  });
+});

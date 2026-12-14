@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-15'
 // ---
 // [왜] 복식부기 원장과 정산 대시보드 전반에서 정수 원화 금액, 만분율 수수료(bps), 시각 표기를
 //   일관된 한국 회계 표기법으로 통일해 가독성과 열 정렬을 유지한다.
@@ -69,6 +69,6 @@ export function monthStartKstIso(): string {
   return `${today.slice(0, 8)}01`;
 }
 
-export function cn(...classes: Array<string | false | null | undefined>): string {
+export function cn(...classes: (string | false | null | undefined)[]): string {
   return classes.filter(Boolean).join(" ");
 }
