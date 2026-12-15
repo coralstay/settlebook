@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-15'
 # ---
 
 name: Build Images & GitOps Release (Argo CD)
@@ -254,3 +254,14 @@ jobs:
               --title "$PR_TITLE" \
               --body "$PR_BODY"
           fi
+          {
+            echo "### GitOps 릴리스 Pull Request 생성 완료 (\`${DEPLOY_ENV}\` · \`${SHORT_SHA}\`)"
+            echo "- 브랜치: \`${BRANCH}\` (대상 태그: \`${IMAGE_TAG}\`)"
+            echo "- \`Argo CD\` 미설치 클러스터에서는 Pull Request 병합 후 아래 \`Helm\` 롤링 업그레이드 명령으로 반영합니다:"
+            echo "\`\`\`bash"
+            echo "git pull origin main"
+            echo "for chart in external-simulator settlebook-api settlebook-web; do"
+            echo "  helm upgrade \"\$chart\" \"deploy/helm/\$chart\" -n settlebook -f \"deploy/helm/\$chart/values-${DEPLOY_ENV}.yaml\" --rollback-on-failure --timeout 5m"
+            echo "done"
+            echo "\`\`\`"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -43,7 +43,9 @@ __pycache__/
 .vscode/
 .DS_Store
 
-# Vitest coverage output
+# Vitest coverage & Playwright test artifacts
 coverage/
+test-results/
+playwright-report/
 # Vitest JSON report (CI artifact)
 frontend/vitest-report.json
