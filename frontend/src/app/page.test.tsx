@@ -56,8 +56,8 @@ describe("OverviewPage", () => {
     api.listReconciliations.mockResolvedValue([makeRecon({ businessDate: "2026-12-14" }), makeRecon({ id: "old", businessDate: "2026-12-13" })]);
     api.circuitBreakerStatus.mockResolvedValue(makeCircuitBreaker());
     api.listStores.mockResolvedValue([
-      { id: "s1", storeCode: "GN-001", name: "강남점", businessNumber: "111", status: "ACTIVE" },
-      { id: "s2", storeCode: "HD-002", name: "홍대점", businessNumber: "222", status: "ACTIVE" },
+      { id: "s1", storeCode: "GN-001", name: "강남점", businessRegistrationNo: "111", status: "ACTIVE" },
+      { id: "s2", storeCode: "HD-002", name: "홍대점", businessRegistrationNo: "222", status: "ACTIVE" },
     ]);
   });
 

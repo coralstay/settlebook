@@ -90,8 +90,8 @@ describe("PlatformAndStoreSidebar", () => {
           { platformCode: "COUPANG_EATS_SIM", gross: 100, orders: 1, fee: 10 },
         ]}
         stores={[
-          { id: "s1", storeCode: "GN-001", name: "강남점", businessNumber: "111", status: "ACTIVE" },
-          { id: "s2", storeCode: "HD-002", name: "홍대점", businessNumber: "222", status: "ACTIVE" },
+          { id: "s1", storeCode: "GN-001", name: "강남점", businessRegistrationNo: "111", status: "ACTIVE" },
+          { id: "s2", storeCode: "HD-002", name: "홍대점", businessRegistrationNo: "222", status: "ACTIVE" },
         ]}
       />
     );

@@ -43,7 +43,7 @@ export interface StoreView {
   id: string;
   storeCode: string;
   name: string;
-  businessNumber: string;
+  businessRegistrationNo: string;
   status: string;
 }
 

@@ -15,6 +15,7 @@
 // [한계] 일괄 재전송 확인 대화상자·회로 차단기 상태 전이 같은 백엔드 비동기 동작은 모의 응답 범위에서만 다룬다.
 
 import { makeSession } from "../src/test/builders";
+import { ACCESS_TOKEN, IDS } from "./support/mock-backend";
 import { expect, test } from "./support/test";
 
 test("filters vouchers by status and replays a failed voucher", async ({ page, backend }) => {
@@ -32,7 +33,7 @@ test("filters vouchers by status and replays a failed voucher", async ({ page, b
   const failedRow = table.getByRole("row", { name: /HTTP 503 from ERP/ });
   await failedRow.getByRole("button", { name: "재전송" }).click();
   await expect(page.getByText("단건 회계 전표 재전송 요청을 완료했습니다.")).toBeVisible();
-  expect(backend.requestsTo("POST", "/api/v1/vouchers/v-failed/replay")).toHaveLength(1);
+  expect(backend.requestsTo("POST", `/api/v1/vouchers/${IDS.voucherFailed}/replay`)).toHaveLength(1);
   await expect(table.getByRole("row", { name: /ERP-REPLAYED/ }).getByText("완료")).toBeVisible();
 });
 
@@ -82,7 +83,7 @@ test("dispatches simulator webhooks newest-first and switches ERP chaos mode", a
 });
 
 test("locks every write action for a read-only viewer", async ({ page, backend }) => {
-  backend.session = makeSession({ accessToken: "e2e-access-token", role: "FINANCE_VIEWER", email: "viewer@settlebook.dev", expiresAt: "2026-12-15T03:15:00Z" });
+  backend.session = makeSession({ accessToken: ACCESS_TOKEN, role: "FINANCE_VIEWER", email: "viewer@settlebook.dev", expiresAt: "2026-12-15T03:15:00Z" });
 
   await page.goto("/vouchers");
   await expect(page.getByRole("button", { name: "재전송" }).first()).toBeDisabled();
@@ -94,6 +95,6 @@ test("locks every write action for a read-only viewer", async ({ page, backend }
   await expect(page.getByRole("button", { name: /배민 정상 주문 발송/ })).toBeDisabled();
   await expect(page.getByRole("button", { name: "HTTP 503 장애" })).toBeDisabled();
 
-  const writes = backend.requests.filter((r) => r.method !== "GET" && !r.path.startsWith("/api/v1/auth/"));
+  const writes = backend.exchanges.map((e) => e.request).filter((r) => r.method !== "GET" && !r.path.startsWith("/api/v1/auth/"));
   expect(writes).toEqual([]);
 });

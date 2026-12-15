@@ -338,6 +338,11 @@
             "type": "string"
           },
           "entryType": {
+            "enum": [
+              "ORIGINAL",
+              "REVERSAL",
+              "ADJUSTMENT"
+            ],
             "type": "string"
           },
           "lines": {
@@ -419,6 +424,10 @@
             "type": "integer"
           },
           "entrySide": {
+            "enum": [
+              "DEBIT",
+              "CREDIT"
+            ],
             "type": "string"
           },
           "lineNo": {
@@ -460,11 +469,13 @@
         "properties": {
           "email": {
             "format": "email",
-            "minLength": 1,
+            "maxLength": 254,
+            "minLength": 0,
             "type": "string"
           },
           "password": {
-            "minLength": 1,
+            "maxLength": 128,
+            "minLength": 0,
             "type": "string"
           }
         },
@@ -543,6 +554,7 @@
           },
           "fixedFeePerOrderKrw": {
             "format": "int64",
+            "maximum": 10000000,
             "minimum": 0,
             "type": "integer"
           },
@@ -556,6 +568,8 @@
             "items": {
               "$ref": "#/components/schemas/RoyaltyTier"
             },
+            "maxItems": 20,
+            "minItems": 0,
             "type": "array"
           },
           "topTierRateBps": {
@@ -702,6 +716,7 @@
         "properties": {
           "deliveryFeeKrw": {
             "format": "int64",
+            "maximum": 100000000000,
             "minimum": 0,
             "type": "integer"
           },
@@ -711,16 +726,19 @@
           },
           "grossAmountKrw": {
             "format": "int64",
+            "maximum": 100000000000,
             "minimum": 1,
             "type": "integer"
           },
           "hqCouponKrw": {
             "format": "int64",
+            "maximum": 100000000000,
             "minimum": 0,
             "type": "integer"
           },
           "monthToDateSalesKrw": {
             "format": "int64",
+            "maximum": 10000000000000,
             "minimum": 0,
             "type": "integer"
           },
@@ -734,21 +752,25 @@
           },
           "platformCouponKrw": {
             "format": "int64",
+            "maximum": 100000000000,
             "minimum": 0,
             "type": "integer"
           },
           "sharedPromoCouponKrw": {
             "format": "int64",
+            "maximum": 100000000000,
             "minimum": 0,
             "type": "integer"
           },
           "storeCouponKrw": {
             "format": "int64",
+            "maximum": 100000000000,
             "minimum": 0,
             "type": "integer"
           },
           "vatExemptKrw": {
             "format": "int64",
+            "maximum": 100000000000,
             "minimum": 0,
             "type": "integer"
           }

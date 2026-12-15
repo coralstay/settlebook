@@ -87,7 +87,7 @@ export function PlatformAndStoreSidebar({
               <div>
                 <p className="text-xs font-semibold text-slate-800">{store.name}</p>
                 <p className="text-[11px] text-slate-500 font-mono">
-                  {store.storeCode} · {store.businessNumber}
+                  {store.storeCode} · {store.businessRegistrationNo}
                 </p>
               </div>
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">

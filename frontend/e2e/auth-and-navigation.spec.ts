@@ -93,7 +93,7 @@ test("walks every menu with client-side routing and marks only the current page"
   }
 
   expect(await page.evaluate(() => (window as unknown as { __spaMarker?: string }).__spaMarker)).toBe("kept");
-  const authed = backend.requests.filter((r) => r.path.startsWith("/api/v1/") && !r.path.startsWith("/api/v1/auth/"));
+  const authed = backend.exchanges.map((e) => e.request).filter((r) => r.path.startsWith("/api/v1/") && !r.path.startsWith("/api/v1/auth/"));
   expect(authed.length).toBeGreaterThan(0);
 });
 

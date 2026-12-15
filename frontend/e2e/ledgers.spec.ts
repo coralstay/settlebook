@@ -14,6 +14,7 @@
 // [확인] cd frontend && npm run test:e2e -- e2e/ledgers.spec.ts
 // [한계] 서버의 실제 키셋 정렬은 백엔드 저장소 테스트가 담당한다.
 
+import { IDS } from "./support/mock-backend";
 import { expect, test } from "./support/test";
 
 test("pages forward and back with the exact keyset cursors", async ({ page, backend }) => {
@@ -38,7 +39,7 @@ test("pages forward and back with the exact keyset cursors", async ({ page, back
     .map((r) => [r.query.cursorDate ?? null, r.query.cursorId ?? null, r.query.limit]);
   expect(cursors).toEqual([
     [null, null, "15"],
-    ["2026-12-10", "e-10", "15"],
+    ["2026-12-10", IDS.entryCursor, "15"],
     [null, null, "15"],
   ]);
 });
