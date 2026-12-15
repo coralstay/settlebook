@@ -14,7 +14,7 @@
 // [확인] cd frontend && npx vitest run src/components/console-shell.test.tsx
 // [한계] 모바일 서랍 열림 애니메이션과 실제 Next.js 라우팅 이동은 검증하지 않는다.
 
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SettlebookFeatureKey } from "@/api/types";
 import { useAuth } from "@/components/auth-provider";
@@ -98,6 +98,17 @@ describe("ConsoleShell", () => {
     render(<ConsoleShell>본문</ConsoleShell>);
     expect(screen.queryByTestId("dev-preview-badge")).toBeNull();
     expect(screen.getByText("운영 쓰기 권한")).toBeTruthy();
+  });
+
+  it("keeps the toast stack on the login screen so logout notices stay visible", () => {
+    const dismissToast = vi.fn();
+    vi.mocked(useAuth).mockReturnValue(
+      authValue({ session: null, dismissToast, toasts: [{ id: 7, kind: "info", message: "안전하게 로그아웃되었습니다." }] })
+    );
+    render(<ConsoleShell>본문</ConsoleShell>);
+    expect(within(screen.getByRole("status")).getByText("안전하게 로그아웃되었습니다.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "알림 닫기" }));
+    expect(dismissToast).toHaveBeenCalledWith(7);
   });
 
   it("shows the session check screen while hydrating and the login screen without a session", () => {

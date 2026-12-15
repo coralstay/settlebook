@@ -9,9 +9,9 @@
 // ---
 // [왜] 6개 Next.js App Router 업무 페이지가 공통 인증 보호, 일관된 좌측 내비게이션,
 //   현재 사용자 역할 표시, OpenAPI 문서 링크, 실시간 토스트 알림을 중복 없이 공유해야 한다.
-// [동작] hydrating 중 스켈레톤을 표시하고 미인증이면 LoginScreen을 렌더링하며, 인증 상태에서는
+// [동작] hydrating 중 스켈레톤을 표시하고 미인증이면 LoginScreen과 토스트 스택(로그아웃 알림 표시)을 렌더링하며, 인증 상태에서는
 //   현재 pathname에 맞춘 활성 내비게이션과 본문 영역·토스트 스택을 출력한다.
-// [확인] Next.js 프로덕션 빌드 및 실운영 페이지 전환 검증으로 확인한다. Vitest 회귀 테스트 src/components/console-shell.test.tsx도 실행한다.
+// [확인] e2e/auth-and-navigation.spec.ts(Playwright: 메뉴 aria 스냅숏·모바일 서랍·로그아웃 알림) 및 Next.js 프로덕션 빌드 및 실운영 페이지 전환 검증으로 확인한다. Vitest 회귀 테스트 src/components/console-shell.test.tsx도 실행한다.
 // [한계] 다중 테넌트 SUPER_ADMIN의 테넌트 전환 드롭다운은 아직 제공하지 않으며 현재 로그인 테넌트 기준으로 동작한다.
 
 "use client";
@@ -36,7 +36,7 @@ import {
   XCircle,
 } from "lucide-react";
 import type { SettlebookFeatureKey } from "@/api/types";
-import { useAuth } from "@/components/auth-provider";
+import { useAuth, type ToastItem } from "@/components/auth-provider";
 import { isNonProductionEnvironment } from "@/components/feature-gate";
 import { LoginScreen } from "@/components/login-screen";
 import { cn } from "@/lib/format";
@@ -85,7 +85,12 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   }
 
   if (!session) {
-    return <LoginScreen />;
+    return (
+      <>
+        <LoginScreen />
+        <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
   }
 
   const visibleNavItems = NAV_ITEMS.filter((item) => hasFeature(item.feature));
@@ -252,39 +257,46 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
         <main className="flex-1 p-4 sm:p-8 max-w-[1440px] w-full mx-auto">{children}</main>
       </div>
 
-      {/* Toast Stack */}
-      <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
-        {toasts.map((toast) => (
-          <div
-            key={toast.id}
-            className={cn(
-              "pointer-events-auto flex items-start gap-2.5 rounded-xl border px-4 py-3 shadow-lg text-xs font-medium bg-white",
-              toast.kind === "success" && "border-emerald-200 text-emerald-900",
-              toast.kind === "error" && "border-rose-200 text-rose-900",
-              toast.kind === "info" && "border-indigo-200 text-indigo-900"
-            )}
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
+    </div>
+  );
+}
+
+function ToastStack({ toasts, onDismiss }: { toasts: ToastItem[]; onDismiss: (id: number) => void }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"
+    >
+      {toasts.map((toast) => (
+        <div
+          key={toast.id}
+          className={cn(
+            "pointer-events-auto flex items-start gap-2.5 rounded-xl border px-4 py-3 shadow-lg text-xs font-medium bg-white",
+            toast.kind === "success" && "border-emerald-200 text-emerald-900",
+            toast.kind === "error" && "border-rose-200 text-rose-900",
+            toast.kind === "info" && "border-indigo-200 text-indigo-900"
+          )}
+        >
+          {toast.kind === "error" ? (
+            <XCircle className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
+          ) : (
+            <CheckCircle2
+              className={cn("h-4 w-4 shrink-0 mt-0.5", toast.kind === "success" ? "text-emerald-500" : "text-indigo-500")}
+            />
+          )}
+          <p className="flex-1 leading-relaxed">{toast.message}</p>
+          <button
+            type="button"
+            aria-label="알림 닫기"
+            onClick={() => onDismiss(toast.id)}
+            className="text-slate-400 hover:text-slate-600 cursor-pointer"
           >
-            {toast.kind === "error" ? (
-              <XCircle className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />
-            ) : (
-              <CheckCircle2
-                className={cn(
-                  "h-4 w-4 shrink-0 mt-0.5",
-                  toast.kind === "success" ? "text-emerald-500" : "text-indigo-500"
-                )}
-              />
-            )}
-            <p className="flex-1 leading-relaxed">{toast.message}</p>
-            <button
-              type="button"
-              onClick={() => dismissToast(toast.id)}
-              className="text-slate-400 hover:text-slate-600 cursor-pointer"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        ))}
-      </div>
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      ))}
     </div>
   );
 }

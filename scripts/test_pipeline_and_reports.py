@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-15'
 # ---
 # [왜] Settlebook의 Terraform 오프라인 비용 가드레일, 기계 리포트 파서·변조 차단기, GitHub Actions CI/CD·보안·주간 리포트
 #   워크플로가 편집 과정에서 퇴행하지 않도록 외부 라이브러리 없이 표준 라이브러리 단위 테스트로 상시 검증한다.
@@ -237,7 +237,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
 
     def test_security_release_cost_weekly_and_dependabot_contracts(self) -> None:
         ci_text = (WORKFLOWS_DIR / "ci.yml").read_text(encoding="utf-8")
-        for token in ("workflow_call:", "fetch-depth: 0", "check_cost_guardrails.py", "generate_verification_reports.py --check", "--ci-summary", "frontend-vitest-report", "unittest discover"):
+        for token in ("workflow_call:", "fetch-depth: 0", "check_cost_guardrails.py", "generate_verification_reports.py --check", "--ci-summary", "frontend-vitest-report", "unittest discover", "npm run typecheck", "vitest run --coverage", "npx playwright install --with-deps chromium", "npx playwright test", "frontend-playwright-report"):
             self.assertIn(token, ci_text, f"ci.yml missing {token}")
 
         sec_text = (WORKFLOWS_DIR / "security.yml").read_text(encoding="utf-8")

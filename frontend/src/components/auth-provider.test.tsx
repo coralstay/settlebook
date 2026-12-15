@@ -15,7 +15,7 @@
 // [확인] cd frontend && npx vitest run src/components/auth-provider.test.tsx
 // [한계] 실제 브라우저 탭 사이 BroadcastChannel 전달과 navigator.locks 직렬화는 jsdom에서 재현하지 않는다.
 
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { apiClient } from "@/api/client";
 import { makeSession } from "@/test/fixtures";
@@ -123,7 +123,7 @@ describe("AuthProvider", () => {
     expect(screen.getByTestId("state").textContent).toBe("hydrating");
     await screen.findByText("admin@settlebook.dev|TENANT_ADMIN");
     expect(screen.getByTestId("can-write").textContent).toBe("true");
-    expect(api.getCapabilities).toHaveBeenCalledWith("access-token");
+    await waitFor(() => expect(api.getCapabilities).toHaveBeenCalledWith("access-token"));
     expect(await screen.findByText("true", { selector: "[data-testid=beta]" })).toBeTruthy();
   });
 

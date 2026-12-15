@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-15'
 // ---
 // [왜] Recharts 시각화 설정을 대시보드 페이지 본문에서 분리해 데이터 조율과 차트 렌더링 책임을 나눈다.
-// [동작] 일별 시계열 배열이 비어 있으면 시뮬레이터 유도 빈 상태를, 데이터가 있으면 3계열 막대 차트를 렌더링한다.
-// [확인] npm run build(Next.js 프로덕션 빌드)로 검증한다.
+// [동작] 일별 시계열 배열이 비어 있으면 시뮬레이터 유도 빈 상태를, 데이터가 있으면 SERIES 한 곳에 정의한 3계열 막대를 그리고 범례도 같은 순서로 정렬한다(Recharts 3 기본값인 이름순 정렬을 쓰지 않음).
+// [확인] e2e/dashboard.spec.ts(Playwright: x축 영업일 오름차순·범례와 막대 계열 순서 일치) 및 npm run build(Next.js 프로덕션 빌드)로 검증한다.
 // [한계] 차트 기간 선택기나 CSV 내보내기 기능은 포함하지 않는다.
 
 "use client";
@@ -34,6 +34,15 @@ export interface DailyChartPoint {
   순정산액: number;
   수수료로열티: number;
 }
+
+const SERIES = [
+  { key: "총매출", color: "#4f46e5" },
+  { key: "순정산액", color: "#10b981" },
+  { key: "수수료로열티", color: "#f59e0b" },
+] as const;
+
+const seriesRank = (item: { value: string | undefined }): number =>
+  SERIES.findIndex((series) => series.key === item.value);
 
 export function DailySalesTrendChart({ data }: { data: DailyChartPoint[] }) {
   return (
@@ -85,10 +94,10 @@ export function DailySalesTrendChart({ data }: { data: DailyChartPoint[] }) {
                 formatter={(value) => formatKrw(Number(value ?? 0))}
                 contentStyle={{ borderRadius: "12px", borderColor: "#e2e8f0", fontSize: "12px" }}
               />
-              <Legend wrapperStyle={{ fontSize: "12px" }} />
-              <Bar dataKey="총매출" fill="#4f46e5" radius={[6, 6, 0, 0]} maxBarSize={36} />
-              <Bar dataKey="순정산액" fill="#10b981" radius={[6, 6, 0, 0]} maxBarSize={36} />
-              <Bar dataKey="수수료로열티" fill="#f59e0b" radius={[6, 6, 0, 0]} maxBarSize={36} />
+              <Legend wrapperStyle={{ fontSize: "12px" }} itemSorter={seriesRank} />
+              {SERIES.map((series) => (
+                <Bar key={series.key} dataKey={series.key} fill={series.color} radius={[6, 6, 0, 0]} maxBarSize={36} />
+              ))}
             </BarChart>
           </ResponsiveContainer>
         </div>

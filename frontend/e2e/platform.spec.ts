@@ -1,0 +1,48 @@
+// ---
+// title: frontend/e2e/platform.spec.ts
+// description: '실제 Chromium에서 운영 컨테이너와 같은 standalone 서버의 보안 헤더·헬스 체크·CSP 위반 없음·없는 경로 처리 종단간 테스트'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-15'
+// updated_date: '2026-12-15'
+// ---
+// [왜] next.config.ts의 보안 헤더(Content-Security-Policy·X-Frame-Options 등)와 /healthz는 서버를 실제로 띄워야만
+//   확인되고, CSP가 프로덕션 번들의 스크립트를 막으면 화면이 하얗게 비므로 브라우저에서 위반 0건을 확인해야 한다.
+// [동작] 준비: standalone server.js(playwright.config.ts webServer) → 실행: 문서·헬스 체크 요청, 화면 열기, 없는 경로 열기 →
+//   단언: 응답 헤더 값, /healthz 200 "ok", 콘솔 CSP 위반 없음(support/test.ts 콘솔 감시), 404 화면.
+// [확인] cd frontend && npm run test:e2e -- e2e/platform.spec.ts
+// [한계] Cloud Armor·Ingress가 덧붙이는 헤더와 TLS·HTTP/3는 실운영 주소 점검(주간 운영 리포트)이 담당한다.
+
+import { expect, test } from "./support/test";
+
+test("serves the console with the OWASP security headers", async ({ page }) => {
+  const response = await page.goto("/");
+  expect(response?.status()).toBe(200);
+  const headers = response?.headers() ?? {};
+  expect(headers["content-security-policy"]).toContain("default-src 'self'");
+  expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+  expect(headers["content-security-policy"]).toContain("object-src 'none'");
+  expect(headers["x-frame-options"]).toBe("DENY");
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+  expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  expect(headers["strict-transport-security"]).toBe("max-age=31536000; includeSubDomains");
+  expect(headers["x-powered-by"]).toBeUndefined();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("통합 대시보드");
+});
+
+test("answers the container health check", async ({ request }) => {
+  const response = await request.get("/healthz");
+  expect(response.status()).toBe(200);
+  expect(await response.text()).toBe("ok\n");
+  expect(response.headers()["cache-control"]).toBe("no-store");
+});
+
+test("renders the not-found page for unknown routes", async ({ page, browserProblems }) => {
+  const response = await page.goto("/does-not-exist");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByText(/404|could not be found/i).first()).toBeVisible();
+  const expected404 = browserProblems.filter((p) => p.includes("status of 404") && p.includes("/does-not-exist"));
+  expect(expected404).toHaveLength(1);
+  browserProblems.splice(0, browserProblems.length, ...browserProblems.filter((p) => !expected404.includes(p)));
+});

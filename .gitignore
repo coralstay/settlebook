@@ -49,3 +49,6 @@ test-results/
 playwright-report/
 # Vitest JSON report (CI artifact)
 frontend/vitest-report.json
+# Playwright output
+frontend/playwright-report/
+frontend/test-results/
