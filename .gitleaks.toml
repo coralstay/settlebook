@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-15'
 # ---
 
 title = "Settlebook gitleaks configuration"
@@ -16,7 +16,8 @@ useDefault = true
 [allowlist]
 description = "Reference IETF RFC / official documentation snapshots, Terraform resource reference expressions, and deterministic test fixture identifiers"
 paths = [
-  '''^references/docs/'''
+  '''^references/docs/''',
+  '''^frontend/\.next/'''
 ]
 regexes = [
   '''tls_private_key\.jwt_signing\.private_key_pem_pkcs8''',

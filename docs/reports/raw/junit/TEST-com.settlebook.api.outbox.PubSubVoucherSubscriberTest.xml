@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.outbox.PubSubVoucherSubscriberTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-14T16:09:18.085Z" hostname="runnervmdxvd2" time="0.257">
+<testsuite name="com.settlebook.api.outbox.PubSubVoucherSubscriberTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-15T00:15:10.866Z" hostname="runnervmdxvd2" time="0.308">
   <properties/>
-  <testcase name="erpCircuitBreakerIgnoresClient400ErrorsButOpensOn429And503()" classname="com.settlebook.api.outbox.PubSubVoucherSubscriberTest" time="0.013"/>
-  <testcase name="subscriberNacksTransientFailureAndAcksTerminalStates()" classname="com.settlebook.api.outbox.PubSubVoucherSubscriberTest" time="0.242"/>
-  <system-out><![CDATA[2026-12-14T16:09:18.337Z  WARN 2916 --- [    Test worker] [                                                 ] c.s.api.outbox.PubSubVoucherSubscriber   : Transient ERP dispatch failure for messageId=msg-1 voucherId=63fd8ba4-1229-4041-820f-23794b25988a; NACKing for Pub/Sub backoff retry
-2026-12-14T16:09:18.338Z ERROR 2916 --- [    Test worker] [                                                 ] c.s.api.outbox.PubSubVoucherSubscriber   : Failed processing Pub/Sub voucher message id=msg-4
+  <testcase name="erpCircuitBreakerIgnoresClient400ErrorsButOpensOn429And503()" classname="com.settlebook.api.outbox.PubSubVoucherSubscriberTest" time="0.024"/>
+  <testcase name="subscriberNacksTransientFailureAndAcksTerminalStates()" classname="com.settlebook.api.outbox.PubSubVoucherSubscriberTest" time="0.282"/>
+  <system-out><![CDATA[2026-12-15T00:15:11.168Z  WARN 2999 --- [    Test worker] [                                                 ] c.s.api.outbox.PubSubVoucherSubscriber   : Transient ERP dispatch failure for messageId=msg-1 voucherId=09050819-3a0e-46f0-9789-c8c27dc2bd4d; NACKing for Pub/Sub backoff retry
+2026-12-15T00:15:11.170Z ERROR 2999 --- [    Test worker] [                                                 ] c.s.api.outbox.PubSubVoucherSubscriber   : Failed processing Pub/Sub voucher message id=msg-4
 
 tools.jackson.core.exc.StreamReadException: Unexpected character ('b' (code 98)): was expecting double-quote to start property name
  at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #UNKNOWN]

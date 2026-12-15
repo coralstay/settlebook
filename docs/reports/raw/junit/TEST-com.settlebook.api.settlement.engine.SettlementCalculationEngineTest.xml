@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.settlement.engine.SettlementCalculationEngineTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-14T16:09:18.417Z" hostname="runnervmdxvd2" time="0.005">
+<testsuite name="com.settlebook.api.settlement.engine.SettlementCalculationEngineTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-15T00:15:11.272Z" hostname="runnervmdxvd2" time="0.006">
   <properties/>
-  <testcase name="franchiseA_lateNightCutoffAndFlatRoyaltyAndSupplyReduction()" classname="com.settlebook.api.settlement.engine.SettlementCalculationEngineTest" time="0.001"/>
-  <testcase name="franchiseB_tieredProgressiveRoyaltyStraddlingBoundaryAndSharedCouponSplit()" classname="com.settlebook.api.settlement.engine.SettlementCalculationEngineTest" time="0.001"/>
+  <testcase name="franchiseA_lateNightCutoffAndFlatRoyaltyAndSupplyReduction()" classname="com.settlebook.api.settlement.engine.SettlementCalculationEngineTest" time="0.002"/>
+  <testcase name="franchiseB_tieredProgressiveRoyaltyStraddlingBoundaryAndSharedCouponSplit()" classname="com.settlebook.api.settlement.engine.SettlementCalculationEngineTest" time="0.002"/>
   <testcase name="franchiseC_mixedVatExemptOrderAndReversalEntryNetsToZeroPerAccount()" classname="com.settlebook.api.settlement.engine.SettlementCalculationEngineTest" time="0.002"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>

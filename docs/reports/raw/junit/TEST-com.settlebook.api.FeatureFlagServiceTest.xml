@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.FeatureFlagServiceTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-14T16:08:06.028Z" hostname="runnervmdxvd2" time="0.126">
+<testsuite name="com.settlebook.api.FeatureFlagServiceTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-15T00:13:51.603Z" hostname="runnervmdxvd2" time="0.15">
   <properties/>
-  <testcase name="featureGuardInterceptorBlocksProdPreviewProbeWith403AndAllowsEntitledTenantAndDevWithNoindex()" classname="com.settlebook.api.FeatureFlagServiceTest" time="0.122"/>
+  <testcase name="featureGuardInterceptorBlocksProdPreviewProbeWith403AndAllowsEntitledTenantAndDevWithNoindex()" classname="com.settlebook.api.FeatureFlagServiceTest" time="0.148"/>
   <testcase name="evaluatesEnvironmentRoleAndTenantEntitlementPrecedenceDeterministically()" classname="com.settlebook.api.FeatureFlagServiceTest" time="0.002"/>
-  <system-out><![CDATA[2026-12-14T16:08:06.056Z  INFO 2916 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
-2026-12-14T16:08:06.056Z  INFO 2916 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
-2026-12-14T16:08:06.057Z  INFO 2916 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 1 ms
-2026-12-14T16:08:06.136Z  WARN 2916 --- [    Test worker] [                                                 ] c.s.api.config.GlobalExceptionHandler    : Blocked access to disabled feature 'dev_beta_analytics'
-2026-12-14T16:08:06.148Z  INFO 2916 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
-2026-12-14T16:08:06.149Z  INFO 2916 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
-2026-12-14T16:08:06.149Z  INFO 2916 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
+  <system-out><![CDATA[2026-12-15T00:13:51.630Z  INFO 2999 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
+2026-12-15T00:13:51.630Z  INFO 2999 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-15T00:13:51.631Z  INFO 2999 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 1 ms
+2026-12-15T00:13:51.733Z  WARN 2999 --- [    Test worker] [                                                 ] c.s.api.config.GlobalExceptionHandler    : Blocked access to disabled feature 'dev_beta_analytics'
+2026-12-15T00:13:51.747Z  INFO 2999 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
+2026-12-15T00:13:51.748Z  INFO 2999 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-15T00:13:51.748Z  INFO 2999 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

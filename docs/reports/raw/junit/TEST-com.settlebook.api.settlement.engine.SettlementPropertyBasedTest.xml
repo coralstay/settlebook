@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-14T16:09:18.423Z" hostname="runnervmdxvd2" time="0.187">
+<testsuite name="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-15T00:15:11.279Z" hostname="runnervmdxvd2" time="0.23">
   <properties/>
-  <testcase name="doubleEntryBalanceAndZeroWonConservationAlwaysHold()" classname="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" time="0.09"/>
-  <testcase name="progressiveRoyaltyIsBoundedBetweenMinAndMaxTierRates()" classname="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" time="0.032"/>
-  <testcase name="completedAndCancelledDailySettlementDeltasAlwaysCancelToZero()" classname="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" time="0.025"/>
-  <testcase name="reversalAlwaysNetsEveryAccountToZeroWon()" classname="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" time="0.031"/>
+  <testcase name="doubleEntryBalanceAndZeroWonConservationAlwaysHold()" classname="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" time="0.102"/>
+  <testcase name="progressiveRoyaltyIsBoundedBetweenMinAndMaxTierRates()" classname="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" time="0.058"/>
+  <testcase name="completedAndCancelledDailySettlementDeltasAlwaysCancelToZero()" classname="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" time="0.034"/>
+  <testcase name="reversalAlwaysNetsEveryAccountToZeroWon()" classname="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" time="0.029"/>
   <testcase name="accountingVoucherDeadLettersExactlyAtMaxAttemptThreshold()" classname="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" time="0.005"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>

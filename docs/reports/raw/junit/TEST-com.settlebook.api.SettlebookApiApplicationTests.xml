@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.SettlebookApiApplicationTests" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-14T16:09:17.392Z" hostname="runnervmdxvd2" time="0.015">
+<testsuite name="com.settlebook.api.SettlebookApiApplicationTests" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-15T00:15:10.176Z" hostname="runnervmdxvd2" time="0.013">
   <properties/>
   <testcase name="contextLoads()" classname="com.settlebook.api.SettlebookApiApplicationTests" time="0.003"/>
-  <system-out><![CDATA[2026-12-14T16:09:17.393Z  INFO 2916 --- [    Test worker] [                                                 ] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.settlebook.api.SettlebookApiApplicationTests]: SettlebookApiApplicationTests does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
-2026-12-14T16:09:17.400Z  INFO 2916 --- [    Test worker] [                                                 ] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.settlebook.api.SettlebookApiApplication for test class com.settlebook.api.SettlebookApiApplicationTests
+  <system-out><![CDATA[2026-12-15T00:15:10.178Z  INFO 2999 --- [    Test worker] [                                                 ] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.settlebook.api.SettlebookApiApplicationTests]: SettlebookApiApplicationTests does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-15T00:15:10.182Z  INFO 2999 --- [    Test worker] [                                                 ] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.settlebook.api.SettlebookApiApplication for test class com.settlebook.api.SettlebookApiApplicationTests
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
