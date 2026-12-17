@@ -15,6 +15,7 @@
 
 package com.settlebook.api.outbox;
 
+import com.settlebook.api.kernel.OutboxStatus;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.OffsetDateTime;
@@ -97,7 +98,10 @@ public class OutboxRelayWorker {
 
 	private void completePublished(UUID tenantId, UUID outboxId) {
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-		tenantTx.runAsTenant(tenantId, () -> outboxRepository.findById(outboxId).ifPresent(message -> {
+		tenantTx.runAsTenant(tenantId, () -> outboxRepository.findByIdForUpdate(outboxId).ifPresent(message -> {
+			if (message.status() == OutboxStatus.PUBLISHED) {
+				return;
+			}
 			message.markPublished(now);
 			outboxRepository.saveState(message);
 		}));
@@ -105,7 +109,10 @@ public class OutboxRelayWorker {
 
 	private void recordFailure(UUID tenantId, UUID outboxId, String error) {
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-		tenantTx.runAsTenant(tenantId, () -> outboxRepository.findById(outboxId).ifPresent(message -> {
+		tenantTx.runAsTenant(tenantId, () -> outboxRepository.findByIdForUpdate(outboxId).ifPresent(message -> {
+			if (message.status() == OutboxStatus.PUBLISHED) {
+				return;
+			}
 			message.recordPublishFailure(error, MAX_RETRIES, now);
 			outboxRepository.saveState(message);
 		}));

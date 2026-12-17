@@ -307,6 +307,7 @@ class SafeguardLiveVerificationIntegrationTest {
 		CountDownLatch ready = new CountDownLatch(orderWriters + reconReaders);
 		CountDownLatch go = new CountDownLatch(1);
 		List<ReconciliationService.ReconciliationRunView> midFlightSnapshots = Collections.synchronizedList(new ArrayList<>());
+		AtomicInteger concurrentLockConflicts = new AtomicInteger();
 		List<Throwable> errors = Collections.synchronizedList(new ArrayList<>());
 
 		try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -333,7 +334,12 @@ class SafeguardLiveVerificationIntegrationTest {
 					try {
 						go.await(10, TimeUnit.SECONDS);
 						for (int iter = 0; iter < 3; iter++) {
-							midFlightSnapshots.add(reconciliationService.runReconciliation(fx.tenantId(), bizDate));
+							try {
+								midFlightSnapshots.add(reconciliationService.runReconciliation(fx.tenantId(), bizDate));
+							} catch (IllegalStateException expectedConflict) {
+								assertThat(expectedConflict.getMessage()).contains("already running");
+								concurrentLockConflicts.incrementAndGet();
+							}
 						}
 					} catch (Throwable t) {
 						errors.add(t);
@@ -348,9 +354,10 @@ class SafeguardLiveVerificationIntegrationTest {
 			}
 		}
 
-		// Zero deadlocks, zero 40001 serialization failures, zero torn reads across all 12 concurrent snapshots
+		// Zero deadlocks, zero 40001 serialization failures; overlapping same-date runs return 409 Conflict instead of double-scanning
 		assertThat(errors).isEmpty();
-		assertThat(midFlightSnapshots).hasSize(reconReaders * 3);
+		assertThat(midFlightSnapshots.size() + concurrentLockConflicts.get()).isEqualTo(reconReaders * 3);
+		assertThat(midFlightSnapshots).isNotEmpty();
 		for (var snap : midFlightSnapshots) {
 			assertThat(((Number) snap.details().get("platformVsLedgerDiscrepancyKrw")).longValue())
 				.as("REPEATABLE READ snapshot must never tear normalized_orders vs ledger_entries")

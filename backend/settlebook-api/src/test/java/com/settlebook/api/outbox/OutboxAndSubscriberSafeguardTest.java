@@ -85,8 +85,8 @@ class OutboxAndSubscriberSafeguardTest {
 		}).when(tenantTx).runAsTenant(eq(tenantId), any());
 
 		when(repo.claimPendingBatch(anyInt(), any(), any())).thenReturn(List.of(firstEvent, secondEvent));
-		when(repo.findById(firstOutboxId)).thenReturn(Optional.of(firstMsg));
-		when(repo.findById(secondOutboxId)).thenReturn(Optional.of(secondMsg));
+		when(repo.findByIdForUpdate(firstOutboxId)).thenReturn(Optional.of(firstMsg));
+		when(repo.findByIdForUpdate(secondOutboxId)).thenReturn(Optional.of(secondMsg));
 		doThrow(new RuntimeException("transient DB timeout"))
 			.doNothing()
 			.when(repo).saveState(any());
@@ -137,13 +137,51 @@ class OutboxAndSubscriberSafeguardTest {
 		when(repo.claimPendingBatch(anyInt(), any(), any())).thenReturn(List.of(firstEvent, secondEvent));
 		doThrow(new RuntimeException("broker down")).when(publisher).publish(firstEvent);
 		doNothing().when(publisher).publish(secondEvent);
-		when(repo.findById(firstOutboxId)).thenThrow(new RuntimeException("db connection lost"));
-		when(repo.findById(secondOutboxId)).thenReturn(Optional.of(secondMsg));
+		when(repo.findByIdForUpdate(firstOutboxId)).thenThrow(new RuntimeException("db connection lost"));
+		when(repo.findByIdForUpdate(secondOutboxId)).thenReturn(Optional.of(secondMsg));
 
 		int published = worker.relayPendingForTenant(tenantId);
 
 		assertThat(published).isEqualTo(1);
 		assertThat(secondMsg.status()).isEqualTo(OutboxStatus.PUBLISHED);
+	}
+
+	@Test
+	void latePublishFailureOnAlreadyPublishedOutboxRowIsSafelyIgnoredUnderRowLock() {
+		OutboxMessageRepository repo = mock(OutboxMessageRepository.class);
+		TenantTransactionExecutor tenantTx = mock(TenantTransactionExecutor.class);
+		VoucherEventPublisher publisher = mock(VoucherEventPublisher.class);
+		OutboxRelayWorker worker = new OutboxRelayWorker(repo, tenantTx, publisher, FIXED_CLOCK);
+
+		UUID tenantId = UUID.randomUUID();
+		UUID outboxId = UUID.randomUUID();
+		OffsetDateTime now = OffsetDateTime.ofInstant(FIXED_CLOCK.instant(), ZoneOffset.UTC);
+		VoucherCreatedEvent event = new VoucherCreatedEvent(
+			outboxId, tenantId, UUID.randomUUID(), UUID.randomUUID(), LocalDate.of(2026, 12, 17), "topic"
+		);
+		OutboxMessage alreadyPublished = OutboxMessage.reconstitute(outboxId, tenantId, OutboxStatus.PUBLISHED, 0, now, now, null);
+
+		when(tenantTx.executeAsTenant(eq(tenantId), any())).thenAnswer(inv -> {
+			@SuppressWarnings("unchecked")
+			Supplier<List<VoucherCreatedEvent>> action = inv.getArgument(1);
+			return action.get();
+		});
+		doAnswer(inv -> {
+			Runnable action = inv.getArgument(1);
+			action.run();
+			return null;
+		}).when(tenantTx).runAsTenant(eq(tenantId), any());
+
+		when(repo.claimPendingBatch(anyInt(), any(), any())).thenReturn(List.of(event));
+		doThrow(new RuntimeException("stale slow worker failure")).when(publisher).publish(event);
+		when(repo.findByIdForUpdate(outboxId)).thenReturn(Optional.of(alreadyPublished));
+
+		int published = worker.relayPendingForTenant(tenantId);
+
+		assertThat(published).isZero();
+		assertThat(alreadyPublished.status()).isEqualTo(OutboxStatus.PUBLISHED);
+		assertThat(alreadyPublished.retryCount()).isZero();
+		verify(repo, never()).saveState(any());
 	}
 
 	@Test

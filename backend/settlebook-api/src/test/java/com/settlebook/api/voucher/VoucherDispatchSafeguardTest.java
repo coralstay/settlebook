@@ -69,24 +69,20 @@ class VoucherDispatchSafeguardTest {
 
 		when(tenantTx.executeAsTenant(eq(tenantId), any())).thenAnswer(inv -> {
 			@SuppressWarnings("unchecked")
-			Supplier<Optional<VoucherRepository.VoucherDispatchBundle>> action = inv.getArgument(1);
+			Supplier<Object> action = inv.getArgument(1);
 			return action.get();
 		});
-		doAnswer(inv -> {
-			Runnable action = inv.getArgument(1);
-			action.run();
-			return null;
-		}).when(tenantTx).runAsTenant(eq(tenantId), any());
 
+		AccountingVoucher liveVoucher = AccountingVoucher.createPending(
+			voucherId, tenantId, LocalDate.of(2026, 12, 17), UUID.randomUUID(), "VCH:1", "ERP_SIM", now
+		);
 		when(repo.findForDispatch(tenantId, voucherId)).thenAnswer(inv -> {
-			AccountingVoucher voucher = AccountingVoucher.createPending(
-				voucherId, tenantId, LocalDate.of(2026, 12, 17), UUID.randomUUID(), "VCH:1", "ERP_SIM", now
-			);
 			var req = new AccountingErpClient.ErpVoucherRequest(
 				tenantId, "VCH:1", LocalDate.of(2026, 12, 17), "ORIGINAL", "desc", List.of()
 			);
-			return Optional.of(new VoucherRepository.VoucherDispatchBundle(voucher, req));
+			return Optional.of(new VoucherRepository.VoucherDispatchBundle(liveVoucher, req));
 		});
+		when(repo.findByIdForUpdate(voucherId)).thenAnswer(inv -> Optional.of(liveVoucher));
 
 		// Call 1: HTTP 200 with blank externalVoucherNo -> FAILED + CB failure #1
 		when(erpClient.postVoucher(any()))

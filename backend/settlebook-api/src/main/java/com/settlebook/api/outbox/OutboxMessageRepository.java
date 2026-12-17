@@ -97,9 +97,10 @@ class OutboxMessageRepository {
 		return rows;
 	}
 
-	Optional<OutboxMessage> findById(UUID outboxId) {
+	Optional<OutboxMessage> findByIdForUpdate(UUID outboxId) {
 		return dsl.selectFrom(OUTBOX_EVENTS)
 			.where(OUTBOX_EVENTS.ID.eq(outboxId))
+			.forUpdate()
 			.fetchOptional(rec -> OutboxMessage.reconstitute(
 				rec.getId(),
 				rec.getTenantId(),

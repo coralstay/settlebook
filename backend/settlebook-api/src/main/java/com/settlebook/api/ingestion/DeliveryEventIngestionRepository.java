@@ -8,7 +8,8 @@
 // updated_date: '2026-12-17'
 // ---
 // [왜] DeliveryEventIngestionService에서 원시 이벤트·주문·일별 집계 SQL 구현을 분리해 도메인 흐름 가독성과 테스트 용이성을 높인다.
-// [동작] ON CONFLICT DO NOTHING 멱등 삽입, FOR UPDATE 비관적 행 잠금 주문 복원, 일별 정산 집계 원자적 업서트를 jOOQ로 수행한다.
+// [동작] 비잠금 매장 조회, 누진 로열티용 FOR NO KEY UPDATE 매장 잠금, ON CONFLICT DO NOTHING 멱등 삽입,
+//   FOR UPDATE 주문 취소 잠금, 일별 정산 집계 원자적 업서트를 jOOQ로 수행한다.
 // [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
 // [한계] 모든 메서드는 TenantTransactionExecutor 행 수준 보안 트랜잭션 안에서 호출해야 한다.
 
@@ -43,11 +44,18 @@ class DeliveryEventIngestionRepository {
 
 	private final DSLContext dsl;
 
-	Optional<UUID> findStoreIdForUpdate(String storeCode) {
+	Optional<UUID> findStoreId(String storeCode) {
 		return dsl.select(STORES.ID)
 			.from(STORES)
 			.where(STORES.STORE_CODE.eq(storeCode))
-			.forUpdate() // ---- 1
+			.fetchOptional(STORES.ID);
+	}
+
+	void lockStoreForNoKeyUpdate(UUID storeId) {
+		dsl.select(STORES.ID)
+			.from(STORES)
+			.where(STORES.ID.eq(storeId))
+			.forNoKeyUpdate() // ---- 1
 			.fetchOptional(STORES.ID);
 	}
 
@@ -207,7 +215,8 @@ class DeliveryEventIngestionRepository {
 
 // ======== 노트 ========
 // 1 매장 단위 직렬화 잠금(누진 로열티 Write Skew 방지)
-//   설명: 동일 매장의 동시 주문이 같은 월 누적 매출(monthToDateSales)을 읽고 구간 누진 로열티를 과소 산정하는 쓰기 스큐(Write Skew)를 막기 위해 매장 행에 FOR UPDATE 잠금을 건다. 타 매장·타 고객사 트래픽은 잠금 경합 없이 병렬 처리된다.
+//   설명: 동일 매장의 동시 주문이 같은 월 누적 매출(monthToDateSales)을 읽고 구간 누진 로열티를 과소 산정하는 쓰기 스큐(Write Skew)를 막기 위해
+//     중복 이벤트를 선행 제거한 뒤 누진 로열티 규칙일 때만 매장 행에 FOR NO KEY UPDATE 잠금을 건다. 외래 키 FOR KEY SHARE와는 충돌하지 않으며 타 매장·타 고객사 트래픽은 병렬 처리된다.
 //   관련: DeliveryEventIngestionService.java, ConcurrencyStressIntegrationTest.java
 //   개념: 쓰기 스큐 방지(Write Skew Prevention), 매장 단위 비관적 잠금
 // 2 원본 웹훅 멱등 삽입

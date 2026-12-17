@@ -8,7 +8,8 @@
 // updated_date: '2026-12-17'
 // ---
 // [왜] VoucherDispatchService가 SQL/jOOQ 세부 사항을 직접 다루지 않고 풍부한 AccountingVoucher 도메인 객체만 조율하도록 영속 경계를 분리한다.
-// [동작] 행 수준 보안 트랜잭션 내부에서 전표·원장·분개선을 읽어 AccountingVoucher와 ERP 전송 페이로드를 복원하고, 상태 전이 결과를 저장한다.
+// [동작] 행 수준 보안 트랜잭션 내부에서 전표·원장·분개선을 읽어 AccountingVoucher와 ERP 전송 페이로드를 복원하고,
+//   상태 저장 직전 FOR UPDATE 행 잠금으로 최신 전표를 재조회해 동시 실패 갱신 손실과 사서함 역행을 차단한다.
 // [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
 // [한계] 호출자는 반드시 TenantTransactionExecutor 행 수준 보안 트랜잭션 경계 안에서 본 어댑터를 호출해야 한다.
 
@@ -93,6 +94,26 @@ class VoucherRepository {
 			lines
 		);
 		return Optional.of(new VoucherDispatchBundle(voucher, request));
+	}
+
+	Optional<AccountingVoucher> findByIdForUpdate(UUID voucherId) {
+		return dsl.selectFrom(ACCOUNTING_VOUCHERS)
+			.where(ACCOUNTING_VOUCHERS.ID.eq(voucherId))
+			.forUpdate()
+			.fetchOptional(row -> AccountingVoucher.reconstitute(
+				row.getId(),
+				row.getTenantId(),
+				row.getBusinessDate(),
+				row.getLedgerEntryId(),
+				row.getIdempotencyKey(),
+				row.getErpProvider(),
+				VoucherStatus.fromCode(row.getStatus()),
+				row.getExternalVoucherNo(),
+				row.getAttemptCount(),
+				row.getLastError(),
+				row.getSentAt(),
+				row.getUpdatedAt()
+			));
 	}
 
 	void saveState(AccountingVoucher voucher) {

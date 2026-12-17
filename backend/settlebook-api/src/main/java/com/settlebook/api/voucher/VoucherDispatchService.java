@@ -8,9 +8,11 @@
 // updated_date: '2026-12-17'
 // ---
 // [왜] 외부 회계 전사적 자원 관리 시스템의 지연·장애가 데이터베이스 커넥션 풀 고갈로 전파되지 않게 트랜잭션 경계를 격리하고, 상태 전이 규칙은 AccountingVoucher 도메인 객체에 위임한다.
-// [동작] 짧은 행 수준 보안 트랜잭션으로 VoucherRepository에서 전표를 복원한 뒤, 트랜잭션 밖에서 Resilience4j 회로 차단기를 거쳐 외부 회계 시스템에 전송하고 markSent()/recordDispatchFailure() 결과를 저장한다.
-// [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
-// [한계] 1단계 조회와 2단계 전송 사이 낙관적 잠금이 없어 동일 전표의 동시 수동 재전송 시 외부 회계 시스템의 멱등 키 중복 처리에 의존한다.
+// [동작] 짧은 행 수준 보안 트랜잭션으로 전표를 조회한 뒤 트랜잭션 밖에서 회로 차단기로 전송하고,
+//   3단계 저장 트랜잭션에서 FOR UPDATE 행 잠금으로 최신 전표에 상태 전이를 반영해 동시 갱신 손실과 사서함 역행을 방지한다.
+// [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, M4ReconciliationAndQueryOptimizationTest,
+//   ConcurrencyStressIntegrationTest, VoucherDispatchSafeguardTest, ArchitectureBoundaryTest로 검증했다.
+// [한계] 일괄 재전송 중복 차단은 단일 JVM 프로세스 내 테넌트 단위 상호 배제이며, 다중 파드 간 동시 일괄 재전송 직렬화는 외부 회계 시스템 멱등 키와 단건 FOR UPDATE 전이에 의존한다.
 
 package com.settlebook.api.voucher;
 
@@ -29,8 +31,10 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import lombok.Builder;
 import lombok.NonNull;
 import lombok.With;
@@ -57,6 +61,7 @@ public class VoucherDispatchService {
 	private final Semaphore erpBulkhead;
 	private final ErpClientProperties properties;
 	private final Clock clock;
+	private final Set<UUID> activeBatchReplays = ConcurrentHashMap.newKeySet();
 
 	public VoucherDispatchService(
 		VoucherRepository voucherRepository,
@@ -94,10 +99,11 @@ public class VoucherDispatchService {
 			permitAcquired = erpBulkhead.tryAcquire(properties.bulkheadMaxWait().toMillis(), TimeUnit.MILLISECONDS);
 			if (!permitAcquired) {
 				OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-				voucher.recordTransientDeferral("ERP_BULKHEAD_SATURATED: max concurrent ERP calls reached", now);
 				log.warn("ERP bulkhead saturated; deferring voucherId={} without consuming attemptCount", voucher.id());
-				tenantTx.runAsTenant(tenantId, () -> voucherRepository.saveState(voucher));
-				return DispatchOutcome.from(voucher);
+				return applyLockedTransition(
+					tenantId, voucherId,
+					fresh -> fresh.recordTransientDeferral("ERP_BULKHEAD_SATURATED: max concurrent ERP calls reached", now)
+				);
 			}
 			response = erpCircuitBreaker.executeSupplier(() -> { // ---- 2
 				AccountingErpClient.ErpVoucherResponse raw = erpClient.postVoucher(bundle.erpRequest());
@@ -114,38 +120,52 @@ public class VoucherDispatchService {
 		} catch (InterruptedException ie) {
 			Thread.currentThread().interrupt();
 			OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-			voucher.recordTransientDeferral("DISPATCH_INTERRUPTED", now);
-			tenantTx.runAsTenant(tenantId, () -> voucherRepository.saveState(voucher));
-			return DispatchOutcome.from(voucher);
+			return applyLockedTransition(
+				tenantId, voucherId,
+				fresh -> fresh.recordTransientDeferral("DISPATCH_INTERRUPTED", now)
+			);
 		} catch (CallNotPermittedException cbEx) {
 			OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-			voucher.recordTransientDeferral("CIRCUIT_BREAKER_OPEN: " + cbEx.getMessage(), now);
 			log.warn("ERP circuit breaker OPEN; deferring voucherId={} without consuming attemptCount={} cbState={}",
 				voucher.id(), voucher.attemptCount(), erpCircuitBreaker.getState());
-			tenantTx.runAsTenant(tenantId, () -> voucherRepository.saveState(voucher));
-			return DispatchOutcome.from(voucher);
+			return applyLockedTransition(
+				tenantId, voucherId,
+				fresh -> fresh.recordTransientDeferral("CIRCUIT_BREAKER_OPEN: " + cbEx.getMessage(), now)
+			);
 		} catch (Exception ex) {
 			String errorReason = ex.getClass().getSimpleName() + ": " + ex.getMessage();
 			OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-
-			voucher.recordDispatchFailure(errorReason, properties.maxVoucherAttempts(), now); // ---- 3
-			log.warn("ERP voucher dispatch failed voucherId={} status={} attempt={} cbState={} reason={}",
-				voucher.id(), voucher.status(), voucher.attemptCount(), erpCircuitBreaker.getState(), voucher.lastError());
-
-			tenantTx.runAsTenant(tenantId, () -> voucherRepository.saveState(voucher));
-			return DispatchOutcome.from(voucher);
+			DispatchOutcome outcome = applyLockedTransition(
+				tenantId, voucherId,
+				fresh -> fresh.recordDispatchFailure(errorReason, properties.maxVoucherAttempts(), now) // ---- 3
+			);
+			log.warn("ERP voucher dispatch failed voucherId={} status={} cbState={} reason={}",
+				voucher.id(), outcome.status(), erpCircuitBreaker.getState(), outcome.error());
+			return outcome;
 		} finally {
 			if (permitAcquired) {
 				erpBulkhead.release();
 			}
 		}
 
-		// Step 3: Persist SENT state outside the ERP failure catch so a transient DB commit error never
-		// calls recordDispatchFailure() on an already-SENT in-memory voucher (idempotent replay recovers cleanly).
+		// Step 3: Persist SENT state under FOR UPDATE outside the ERP failure catch so concurrent workers
+		// never lose attemptCount increments or regress DEAD_LETTER/SENT rows.
 		OffsetDateTime sentAt = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-		voucher.markSent(response.externalVoucherNo(), sentAt);
-		tenantTx.runAsTenant(tenantId, () -> voucherRepository.saveState(voucher));
-		return DispatchOutcome.from(voucher);
+		String externalNo = response.externalVoucherNo();
+		return applyLockedTransition(tenantId, voucherId, fresh -> fresh.markSent(externalNo, sentAt));
+	}
+
+	private DispatchOutcome applyLockedTransition(UUID tenantId, UUID voucherId, Consumer<AccountingVoucher> mutator) {
+		return tenantTx.executeAsTenant(tenantId, () -> {
+			AccountingVoucher fresh = voucherRepository.findByIdForUpdate(voucherId)
+				.orElseThrow(() -> new NoSuchElementException("Accounting voucher not found: " + voucherId));
+			if (fresh.isAlreadySent()) {
+				return DispatchOutcome.from(fresh);
+			}
+			mutator.accept(fresh);
+			voucherRepository.saveState(fresh);
+			return DispatchOutcome.from(fresh);
+		});
 	}
 
 	public List<DispatchOutcome> replayFailedAndDeadLetter(@NonNull UUID tenantId) {
@@ -153,22 +173,29 @@ public class VoucherDispatchService {
 			log.warn("Skipping voucher replay batch for tenantId={} because ERP circuit breaker is OPEN", tenantId);
 			return List.of();
 		}
-		OffsetDateTime stalePendingCutoff = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
-			.minusMinutes(STALE_PENDING_REPLAY_MINUTES);
-		List<UUID> voucherIds = tenantTx.executeAsTenant(
-			tenantId,
-			() -> voucherRepository.findReplayableVoucherIds(MAX_REPLAY_BATCH, stalePendingCutoff)
-		);
-		List<DispatchOutcome> outcomes = new ArrayList<>();
-		for (UUID voucherId : voucherIds) {
-			DispatchOutcome outcome = dispatch(tenantId, voucherId);
-			outcomes.add(outcome);
-			if (erpCircuitBreaker.getState() == CircuitBreaker.State.OPEN) {
-				log.warn("Stopping voucher replay batch early because circuit breaker opened after {} items", outcomes.size());
-				break;
-			}
+		if (!activeBatchReplays.add(tenantId)) {
+			throw new IllegalStateException("Batch voucher replay is already in progress for this tenant");
 		}
-		return outcomes;
+		try {
+			OffsetDateTime stalePendingCutoff = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
+				.minusMinutes(STALE_PENDING_REPLAY_MINUTES);
+			List<UUID> voucherIds = tenantTx.executeAsTenant(
+				tenantId,
+				() -> voucherRepository.findReplayableVoucherIds(MAX_REPLAY_BATCH, stalePendingCutoff)
+			);
+			List<DispatchOutcome> outcomes = new ArrayList<>();
+			for (UUID voucherId : voucherIds) {
+				DispatchOutcome outcome = dispatch(tenantId, voucherId);
+				outcomes.add(outcome);
+				if (erpCircuitBreaker.getState() == CircuitBreaker.State.OPEN) {
+					log.warn("Stopping voucher replay batch early because circuit breaker opened after {} items", outcomes.size());
+					break;
+				}
+			}
+			return outcomes;
+		} finally {
+			activeBatchReplays.remove(tenantId);
+		}
 	}
 
 	public List<VoucherView> listVouchers(

@@ -85,7 +85,7 @@ public class DeliveryEventIngestionService {
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 
 		return tenantTx.executeAsTenant(tenantId, () -> {
-			UUID storeId = ingestionRepository.findStoreIdForUpdate(cmd.storeCode())
+			UUID storeId = ingestionRepository.findStoreId(cmd.storeCode())
 				.orElseThrow(() -> new NoSuchElementException(
 					"Store not found for code " + cmd.storeCode() + " under tenant " + tenantId
 				));
@@ -99,12 +99,17 @@ public class DeliveryEventIngestionService {
 				ruleSpec.businessDayCutoffHour()
 			);
 
+			// Deduplicate raw event BEFORE acquiring store row lock so duplicate webhook storms never block healthy orders
 			UUID rawEventId = UUID.randomUUID();
 			boolean inserted = ingestionRepository.insertRawEventIdempotently(
 				rawEventId, tenantId, businessDate, cmd, signatureHeader, rawPayloadJson, now
 			);
 			if (!inserted) {
 				return IngestionOutcome.duplicateIgnored(tenantId, cmd, businessDate);
+			}
+
+			if (ruleSpec.royaltyPolicy().type() == SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE) {
+				ingestionRepository.lockStoreForNoKeyUpdate(storeId);
 			}
 
 			if (cmd.eventType() == NormalizedDeliveryCommand.EventType.ORDER_COMPLETED) {

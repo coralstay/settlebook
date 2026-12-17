@@ -29,6 +29,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -50,6 +51,14 @@ class ReconciliationRepository {
 
 	private final DSLContext dsl;
 	private final ObjectMapper objectMapper;
+
+	boolean tryAcquireReconciliationLock(UUID tenantId, LocalDate businessDate) {
+		String lockKey = "reconciliation:" + tenantId + ":" + businessDate;
+		Boolean acquired = dsl.fetchValue(
+			DSL.field("pg_try_advisory_xact_lock(hashtextextended({0}, 0))", Boolean.class, DSL.val(lockKey))
+		);
+		return Boolean.TRUE.equals(acquired);
+	}
 
 	/**
 	 * Computes true business-date order-book net platform settlement:
@@ -191,7 +200,7 @@ class ReconciliationRepository {
 	}
 
 	@SuppressWarnings("unchecked")
-	private Map<String, Object> parseDetailsSafely(java.util.UUID runId, JSONB rawDetails) {
+	private Map<String, Object> parseDetailsSafely(UUID runId, JSONB rawDetails) {
 		if (rawDetails == null || rawDetails.data() == null || rawDetails.data().isBlank()) {
 			return Map.of();
 		}
