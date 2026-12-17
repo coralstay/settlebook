@@ -76,7 +76,32 @@ class RunConcurrencyReconciliationExperimentTest(unittest.TestCase):
 
             runner.sync_report_artifacts(baseline, after, report, backend_dir)
             self.assertEqual(runner.check_report_artifacts(baseline, after, report, backend_dir), [])
-            self.assertIn("단일 자바 가상 머신 프로세스 메모리 경계", report.read_text(encoding="utf-8"))
+            report_text = report.read_text(encoding="utf-8")
+            self.assertIn("트레이드오프 4축 요약표", report_text)
+            self.assertIn("단일 자바 가상 머신 프로세스 메모리 경계", report_text)
+
+            four_axis = runner.render_four_axis_tradeoff_table(
+                {
+                    "expC2_singleVoucherAmplification": {
+                        "erpPostCallsOnSuccess": 8,
+                        "circuitBreakerStateAfterSingleVoucher": "OPEN",
+                    },
+                    "expC3_liveReconciliationInFlight": {"falsePositiveMismatchedOnFreshPending": 3},
+                },
+                {
+                    "expC2_singleVoucherAmplification": {
+                        "erpPostCallsOnSuccess": 1,
+                        "circuitBreakerStateAfterSingleVoucher": "CLOSED",
+                    },
+                    "expC3_liveReconciliationInFlight": {
+                        "tornReads": 0,
+                        "falsePositiveMismatchedOnFreshPending": 0,
+                    },
+                },
+            )
+            self.assertIn("1. 일관성 (`Consistency`)", four_axis)
+            self.assertIn("`8 -> 1`회 · 차단기 `OPEN -> CLOSED`", four_axis)
+            self.assertIn("`3 -> 0`건 억제", four_axis)
 
             # Tamper backend resource copy and confirm drift is caught
             (backend_dir / "after.json").write_text('{"expC2": {"calls": 999}}\n', encoding="utf-8")

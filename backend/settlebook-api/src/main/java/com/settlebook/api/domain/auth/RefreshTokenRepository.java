@@ -5,18 +5,17 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 토큰 갱신·로그아웃 시 쿠키 토큰 해시로 단일 레코드를 찾고, 토큰 탈취 의심(재사용 탐지) 또는
 //   로그아웃 시 동일 familyId에 속한 미철회 토큰 전체를 단일 질의로 무효화해야 한다.
-// [동작] findByTokenHash로 유일 해시 인덱스를 조회하고, revokeFamily는 자바 영속성 질의어 @Modifying
-//   갱신 문으로 familyId가 일치하면서 revokedAt이 비어 있는 모든 행에 철회 시각을 일괄 기록한 뒤
-//   영향받은 행 수를 반환한다.
+// [동작] findByTokenHash로 유일 해시 인덱스를 조회하고, findForUpdateByTokenHash는 @Lock(PESSIMISTIC_WRITE)
+//   (Hibernate 7.4 PostgreSQLDialect 기준 FOR NO KEY UPDATE)로 토큰 행을 배타 잠금한다. revokeFamily는
+//   @Modifying(clearAutomatically = true, flushAutomatically = true)로 미반영 변경을 선플러시한 뒤
+//   familyId가 일치하면서 revokedAt이 비어 있는 모든 행을 일괄 철회하고 1차 캐시를 비운다.
 // [확인] M2SecurityAndRulesIntegrationTest에서 토큰 회전 후 구 토큰 재전송 시 기존·신규 쿠키 모두
 //   401로 차단되는 패밀리 철회 동작이 검증되었으며, ArchitectureBoundaryTest를 통과함.
-// [한계] @Modifying 일괄 갱신에 clearAutomatically 옵션이 지정되어 있지 않아 같은 영속성 컨텍스트에서
-//   동일 패밀리 엔티티를 재조회하면 1차 캐시와 불일치할 수 있다(현재는 별도 철회 서비스 경계에서 호출).
-//   만료 토큰 일괄 삭제 메서드는 제공하지 않는다.
+// [한계] 만료 토큰 배치 삭제는 본 JPA 저장소가 아닌 MaintenanceRetentionRepository(jOOQ FOR UPDATE SKIP LOCKED)가 담당한다.
 
 package com.settlebook.api.domain.auth;
 

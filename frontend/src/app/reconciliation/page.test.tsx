@@ -200,12 +200,17 @@ describe("ReconciliationPage", () => {
     fireEvent.click(screen.getByRole("tab", { name: /동시성 문제 실험해보기/ }));
     expect(await screen.findByText("동시성 · 3자 대사 실측 리포트 및 라이브 실험 재현")).toBeTruthy();
     expect(screen.getByTestId("sticky-metrics-header")).toBeTruthy();
+    expect(screen.getByTestId("tradeoff-4axis-matrix")).toBeTruthy();
+    expect(screen.getByTestId("axis-tile-CONSISTENCY")).toBeTruthy();
+    expect(screen.getByTestId("axis-tile-THROUGHPUT")).toBeTruthy();
+    expect(screen.getByTestId("axis-tile-LATENCY")).toBeTruthy();
+    expect(screen.getByTestId("axis-tile-SIMPLICITY")).toBeTruthy();
     expect(screen.getByText(/단일 자바 가상 머신 프로세스 메모리 경계/)).toBeTruthy();
     expect(screen.getByTestId("experiment-card-C2")).toBeTruthy();
     expect(screen.getByTestId("experiment-card-R1")).toBeTruthy();
 
-    // Filter by sticky Call Amplification metric tile -> keeps C2 & R4, hides R1
-    fireEvent.click(screen.getByTestId("metric-tile-CALL_AMPLIFICATION"));
+    // Filter by sticky 4-axis Throughput tile -> keeps C1, C2 & R4, hides R1
+    fireEvent.click(screen.getByTestId("axis-tile-THROUGHPUT"));
     expect(screen.getByTestId("experiment-card-C2")).toBeTruthy();
     expect(screen.getByTestId("experiment-card-R4")).toBeTruthy();
     expect(screen.queryByTestId("experiment-card-R1")).toBeNull();

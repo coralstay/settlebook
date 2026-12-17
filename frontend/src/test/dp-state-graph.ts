@@ -646,7 +646,7 @@ export type ReconciliationLabState =
   | "LAB_CLI_RAN"
   | "LAB_ALL_RAN";
 
-/** 3자 차액 대사 화면의 탭 전환·고정 메트릭 필터·gRPC JVM/CLI 스트림 실행·무한 스크롤 전이 그래프. */
+/** 3자 차액 대사 화면의 탭 전환·고정 4축 트레이드오프 필터·gRPC JVM/CLI 스트림 실행·무한 스크롤 전이 그래프. */
 export const RECONCILIATION_LAB_GRAPH: StateGraph<ReconciliationLabState> = {
   states: [
     "AUDIT_TAB",
@@ -659,9 +659,9 @@ export const RECONCILIATION_LAB_GRAPH: StateGraph<ReconciliationLabState> = {
   ],
   edges: [
     { id: "rec:open-lab", from: "AUDIT_TAB", to: "LAB_ALL", action: "tab:experiments" },
-    { id: "rec:metric-amp", from: "LAB_ALL", to: "LAB_METRIC_FILTERED", action: "metric:CALL_AMPLIFICATION" },
+    { id: "rec:axis-throughput", from: "LAB_ALL", to: "LAB_METRIC_FILTERED", action: "axis:THROUGHPUT" },
     { id: "rec:run-c2", from: "LAB_METRIC_FILTERED", to: "LAB_SINGLE_RAN", action: "run:C2" },
-    { id: "rec:metric-reset", from: "LAB_SINGLE_RAN", to: "LAB_ALL", action: "metric:ALL" },
+    { id: "rec:axis-reset", from: "LAB_SINGLE_RAN", to: "LAB_ALL", action: "axis:ALL" },
     { id: "rec:engine-cli", from: "LAB_ALL", to: "LAB_CLI_MODE", action: "engine:LOCAL_CLI_COMMAND" },
     { id: "rec:run-cli", from: "LAB_CLI_MODE", to: "LAB_CLI_RAN", action: "run:CLI_EXP_REPORT_CHECK" },
     { id: "rec:engine-jvm", from: "LAB_CLI_RAN", to: "LAB_ALL", action: "engine:IN_PROCESS_JVM" },

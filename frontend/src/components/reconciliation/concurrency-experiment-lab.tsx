@@ -1,19 +1,19 @@
 // ---
 // title: frontend/src/components/reconciliation/concurrency-experiment-lab.tsx
-// description: '고정(sticky) 6대 동시성 메트릭 헤더, gRPC+Protocol Buffers 실시간 JVM/CLI 스트리밍, 키셋 무한 스크롤 이력을 제공하는 실험실 컴포넌트'
+// description: '트레이드오프 4축(일관성·처리량·지연 시간·단순성) 고정 헤더, 4축 비교표, gRPC 실시간 실행, 키셋 무한 스크롤을 제공하는 실험실 컴포넌트'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
 // updated_date: '2026-12-17'
 // ---
-// [왜] 3자 차액 대사 옆 탭에서 6대 동시성·대사 핵심 지표를 상단에 어태치(sticky)한 채 지표를 기준으로 실험을 나열·필터링하고,
-//   gRPC+Protocol Buffers 서버 스트리밍으로 인프로세스 JVM 또는 화이트리스트 CLI 실험을 실행하며,
-//   IntersectionObserver 기반 키셋 무한 스크롤로 누적 실행 이력을 끊김 없이 추적해야 한다.
-// [동작] ① GET /api/v1/experiments/report로 정본 Before/After 리포트 로드, ② sticky 6대 메트릭 바 클릭으로
-//   시나리오와 무한 스크롤 이력을 동시 필터링, ③ POST /api/grpc/experiments/stream으로 JVM/CLI 실시간 이벤트 수신 및
-//   AbortController 취소 지원, ④ GET /api/grpc/experiments/runs + IntersectionObserver로 키셋 무한 스크롤 실행.
-// [확인] src/app/reconciliation/page.test.tsx(Vitest) 및 e2e/dp-exhaustive-paths.spec.ts(Playwright 무한 스크롤·스트림·고정 헤더)로 검증한다.
+// [왜] 3자 차액 대사 옆 탭에서 트레이드오프 4축(일관성·처리량·지연 시간·단순성)을 상단에 어태치(sticky)한 채
+//   각 락·격리 전략이 무엇을 얻고 무엇을 내주는지 한눈에 비교하고, gRPC+Protocol Buffers 서버 스트리밍과
+//   IntersectionObserver 키셋 무한 스크롤로 실험 이력을 추적해야 한다.
+// [동작] ① GET /api/v1/experiments/report로 정본 Before/After 리포트 로드, ② sticky 4축 트레이드오프 바 클릭으로
+//   시나리오와 무한 스크롤 이력을 동시 필터링, ③ 4축 비교 요약표와 카드별 얻는 축(↑)·내주는 축(↓) 표시,
+//   ④ POST /api/grpc/experiments/stream 및 GET /api/grpc/experiments/runs로 실시간 실행·키셋 무한 스크롤 처리.
+// [확인] src/app/reconciliation/page.test.tsx(Vitest) 및 e2e/dp-exhaustive-paths.spec.ts(Playwright 4축 고정 헤더·필터·스트림·무한 스크롤)로 검증한다.
 // [한계] 로컬 화이트리스트 CLI 엔진의 Gradle 시나리오는 로컬 Docker(Testcontainers) 기동 환경에서만 성공한다.
 
 "use client";
@@ -48,11 +48,12 @@ import {
 } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
 import {
-  buildMetricSummaryTiles,
-  type ConcurrencyMetricId,
-  METRIC_LABELS,
-  SCENARIO_METRIC_TAGS,
-  scenarioMatchesMetric,
+  AXIS_LABELS,
+  buildAxisSummaryTiles,
+  buildFourAxisMatrixRows,
+  SCENARIO_TRADEOFF_PROFILES,
+  scenarioMatchesAxis,
+  type TradeoffAxisId,
   WHITELISTED_CLI_OPTIONS,
 } from "@/components/reconciliation/concurrency-metrics";
 import { cn, formatKstDateTime } from "@/lib/format";
@@ -67,8 +68,8 @@ export function ConcurrencyExperimentLab() {
   const [report, setReport] = useState<ExperimentReportView | null>(null);
   const [loadingReport, setLoadingReport] = useState(false);
 
-  // Filters: Sticky 6-metric header + category + history engine
-  const [metricFilter, setMetricFilter] = useState<ConcurrencyMetricId>("ALL");
+  // Filters: Sticky 4-axis trade-off header + category + history engine
+  const [axisFilter, setAxisFilter] = useState<TradeoffAxisId>("ALL");
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("ALL");
   const [engineFilter, setEngineFilter] = useState<EngineFilter>("ALL");
 
@@ -289,59 +290,60 @@ export function ConcurrencyExperimentLab() {
     }
   }
 
-  const metricTiles = useMemo(() => buildMetricSummaryTiles(report, resultsById), [report, resultsById]);
+  const axisTiles = useMemo(() => buildAxisSummaryTiles(report, resultsById), [report, resultsById]);
+  const fourAxisRows = useMemo(() => buildFourAxisMatrixRows(report), [report]);
 
   const visibleScenarios = (report?.scenarios ?? []).filter(
     (s) =>
       (categoryFilter === "ALL" || s.category === categoryFilter) &&
-      scenarioMatchesMetric(s.id, metricFilter)
+      scenarioMatchesAxis(s.id, axisFilter)
   );
 
-  const visibleHistoryItems = historyItems.filter((item) => scenarioMatchesMetric(item.scenario, metricFilter));
+  const visibleHistoryItems = historyItems.filter((item) => scenarioMatchesAxis(item.scenario, axisFilter));
 
   return (
     <div className="space-y-6">
-      {/* STICKY ATTACHED METRICS HEADER: follows user across scenario list & infinite scroll */}
+      {/* STICKY ATTACHED 4-AXIS TRADE-OFF HEADER: follows user across scorecard, scenario list & infinite scroll */}
       <section
         data-testid="sticky-metrics-header"
-        aria-label="동시성 · 3자 대사 핵심 메트릭 고정 헤더"
+        aria-label="동시성 · 3자 대사 트레이드오프 4축 고정 헤더"
         className="sticky top-16 z-20 rounded-2xl border border-slate-200/80 bg-white/90 backdrop-blur-md p-4 shadow-sm space-y-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Gauge className="h-4 w-4 text-indigo-600" />
             <h2 className="text-xs font-bold text-slate-900">
-              동시성 · 3자 대사 6대 핵심 메트릭 기준 (클릭 시 실험·무한 스크롤 이력 필터)
+              트레이드오프 4축 기준: 일관성 · 처리량 · 지연 시간 · 단순성 (클릭 시 실험·무한 스크롤 이력 필터)
             </h2>
             <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
               <Activity className="h-3 w-3" />
-              gRPC · Protocol Buffers · Sticky Header
+              4-Axis Trade-off · gRPC Sticky
             </span>
           </div>
-          {metricFilter !== "ALL" && (
+          {axisFilter !== "ALL" && (
             <button
               type="button"
-              onClick={() => setMetricFilter("ALL")}
+              onClick={() => setAxisFilter("ALL")}
               className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
             >
-              전체 6대 지표 보기 (필터 해제)
+              전체 4축 보기 (필터 해제)
             </button>
           )}
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2" role="group" aria-label="6대 핵심 메트릭 필터">
-          {metricTiles.map((tile) => {
-            const active = metricFilter === tile.id;
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5" role="group" aria-label="트레이드오프 4축 필터">
+          {axisTiles.map((tile) => {
+            const active = axisFilter === tile.id;
             return (
               <button
                 key={tile.id}
                 type="button"
-                data-testid={`metric-tile-${tile.id}`}
+                data-testid={`axis-tile-${tile.id}`}
                 aria-pressed={active}
-                onClick={() => setMetricFilter(active ? "ALL" : tile.id)}
+                onClick={() => setAxisFilter(active ? "ALL" : tile.id)}
                 title={tile.description}
                 className={cn(
-                  "text-left rounded-xl border px-3 py-2 transition cursor-pointer",
+                  "text-left rounded-xl border px-3 py-2.5 transition cursor-pointer",
                   active
                     ? "border-indigo-500 bg-indigo-50 ring-2 ring-indigo-500/20"
                     : "border-slate-200 bg-slate-50 hover:border-indigo-300"
@@ -351,19 +353,25 @@ export function ConcurrencyExperimentLab() {
                   <span className="text-[11px] font-bold text-slate-800 truncate">{tile.shortLabel}</span>
                   <span
                     className={cn(
-                      "rounded px-1 py-0.2 font-mono text-[9px] font-bold",
-                      tile.tier === "DETERMINISTIC"
+                      "rounded px-1.5 py-0.2 font-mono text-[9px] font-bold shrink-0",
+                      tile.badgeTone === "DETERMINISTIC"
                         ? "bg-emerald-100 text-emerald-700"
-                        : "bg-amber-100 text-amber-800"
+                        : tile.badgeTone === "OBSERVATIONAL"
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-slate-200 text-slate-700"
                     )}
                   >
-                    {tile.tier === "DETERMINISTIC" ? "결정론" : "참고치"}
+                    {tile.verdictBadge}
                   </span>
                 </div>
                 <p
                   className={cn(
-                    "mt-1 font-mono text-xs font-bold tabular-nums",
-                    tile.tier === "DETERMINISTIC" ? "text-emerald-700" : "text-amber-800"
+                    "mt-1 font-mono text-xs font-bold tabular-nums truncate",
+                    tile.badgeTone === "DETERMINISTIC"
+                      ? "text-emerald-700"
+                      : tile.badgeTone === "OBSERVATIONAL"
+                        ? "text-amber-800"
+                        : "text-slate-700"
                   )}
                 >
                   {tile.beforeAfterText}
@@ -374,6 +382,55 @@ export function ConcurrencyExperimentLab() {
               </button>
             );
           })}
+        </div>
+      </section>
+
+      {/* Unified 4-Axis Trade-Off Matrix across all lock & isolation points */}
+      <section
+        data-testid="tradeoff-4axis-matrix"
+        className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">
+              락 · 격리 전략별 트레이드오프 4축 요약표
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              각 락 지점에서 일관성·처리량·지연 시간 중 무엇을 얻고 단순성(운영 대가)에서 무엇을 내주었는지 한 표로 비교합니다.
+            </p>
+          </div>
+          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-600">
+            일관성 위반 시 실격 · 나머지 3축 트레이드오프 비교
+          </span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                <th className="py-2 pr-3">락 · 격리 지점</th>
+                <th className="py-2 px-2.5">1. 일관성 (Consistency)</th>
+                <th className="py-2 px-2.5">2. 처리량 (Throughput)</th>
+                <th className="py-2 px-2.5">3. 지연 시간 (Latency)</th>
+                <th className="py-2 pl-2.5">4. 단순성 (Simplicity · 대가)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {fourAxisRows.map((row) => (
+                <tr key={row.id} className="align-top">
+                  <td className="py-2.5 pr-3">
+                    <p className="font-semibold text-slate-900">{row.lockPoint}</p>
+                    <span className="inline-block mt-0.5 rounded bg-indigo-50 border border-indigo-200 px-1.5 py-0.2 font-mono text-[10px] font-bold text-indigo-700">
+                      {row.scenarios}
+                    </span>
+                  </td>
+                  <td className="py-2.5 px-2.5 text-emerald-700 font-medium">{row.consistency}</td>
+                  <td className="py-2.5 px-2.5 text-slate-700">{row.throughput}</td>
+                  <td className="py-2.5 px-2.5 text-slate-700">{row.latency}</td>
+                  <td className="py-2.5 pl-2.5 text-amber-800">{row.simplicity}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </section>
 
@@ -592,16 +649,16 @@ export function ConcurrencyExperimentLab() {
         </div>
       </section>
 
-      {/* Scenario Cards Listed by Selected Metric / Category */}
+      {/* Scenario Cards Listed by Selected 4-Axis Trade-Off / Category */}
       {visibleScenarios.length === 0 ? (
         <section className="bg-white rounded-2xl border border-slate-200/80 p-10 text-center text-xs text-slate-500">
-          {loadingReport ? "실측 리포트를 불러오는 중입니다..." : "선택한 메트릭·분류 조건에 해당하는 실험이 없습니다."}
+          {loadingReport ? "실측 리포트를 불러오는 중입니다..." : "선택한 트레이드오프 축·분류 조건에 해당하는 실험이 없습니다."}
         </section>
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
           {visibleScenarios.map((scenario) => {
             const liveResult = resultsById[scenario.id];
-            const metricTags = SCENARIO_METRIC_TAGS[scenario.id];
+            const tradeoff = SCENARIO_TRADEOFF_PROFILES[scenario.id];
             const isRunningThis =
               runningTarget === `${scenario.id} 실행` || runningTarget === "전체 7개 실험 (ALL)";
             return (
@@ -625,12 +682,20 @@ export function ConcurrencyExperimentLab() {
                         >
                           {scenario.id}
                         </span>
-                        {metricTags.map((tag) => (
+                        {tradeoff.gains.map((axis) => (
                           <span
-                            key={tag}
-                            className="inline-flex rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600"
+                            key={`gain-${axis}`}
+                            className="inline-flex rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700"
                           >
-                            {METRIC_LABELS[tag]}
+                            {AXIS_LABELS[axis]} ↑
+                          </span>
+                        ))}
+                        {tradeoff.tradeoffs.map((axis) => (
+                          <span
+                            key={`cost-${axis}`}
+                            className="inline-flex rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-800"
+                          >
+                            {AXIS_LABELS[axis]} ↓
                           </span>
                         ))}
                       </div>
@@ -654,15 +719,19 @@ export function ConcurrencyExperimentLab() {
                     </button>
                   </div>
 
-                  {/* Problem & Fix */}
+                  {/* Problem, Lock Mechanism & Trade-off Cost */}
                   <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-1.5 text-xs">
+                    <p className="text-slate-600 leading-relaxed">
+                      <span className="font-semibold text-slate-800">락 · 격리: </span>
+                      {tradeoff.lockMechanism}
+                    </p>
                     <p className="text-slate-600 leading-relaxed">
                       <span className="font-semibold text-slate-800">문제: </span>
                       {scenario.problemSummary}
                     </p>
                     <p className="text-slate-600 leading-relaxed">
-                      <span className="font-semibold text-slate-800">장치: </span>
-                      {scenario.fixSummary}
+                      <span className="font-semibold text-slate-800">대가(트레이드오프): </span>
+                      {tradeoff.costNote}
                     </p>
                   </div>
 

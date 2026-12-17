@@ -687,17 +687,18 @@ test("executes 100% of RECONCILIATION_LAB_GRAPH 1-Switch (15 edge pairs), sticky
   await page.goto("/reconciliation");
   await expect(page.getByRole("tab", { name: "3자 차액 대사" })).toHaveAttribute("aria-selected", "true");
 
-  // Act: 1-Switch cover walk across audit tab, sticky 6-metric header, JVM & CLI gRPC streaming
+  // Act: 1-Switch cover walk across audit tab, sticky 4-axis trade-off header, JVM & CLI gRPC streaming
   for (const step of walk.steps) {
     switch (step.action) {
       case "tab:experiments":
         await page.getByRole("tab", { name: /동시성 문제 실험해보기/ }).click();
         await expect(page.getByTestId("sticky-metrics-header")).toBeVisible();
+        await expect(page.getByTestId("tradeoff-4axis-matrix")).toBeVisible();
         await expect(page.getByTestId("experiment-card-C2")).toBeVisible();
         await expect(page.getByTestId("experiment-card-R1")).toBeVisible();
         break;
-      case "metric:CALL_AMPLIFICATION":
-        await page.getByTestId("metric-tile-CALL_AMPLIFICATION").click();
+      case "axis:THROUGHPUT":
+        await page.getByTestId("axis-tile-THROUGHPUT").click();
         await expect(page.getByTestId("experiment-card-C2")).toBeVisible();
         await expect(page.getByTestId("experiment-card-R4")).toBeVisible();
         await expect(page.getByTestId("experiment-card-R1")).toHaveCount(0);
@@ -707,8 +708,8 @@ test("executes 100% of RECONCILIATION_LAB_GRAPH 1-Switch (15 edge pairs), sticky
         await expect(page.getByTestId("experiment-result-C2")).toBeVisible();
         await expect(page.getByTestId("grpc-stream-console")).toContainText("RUN_COMPLETED");
         break;
-      case "metric:ALL":
-        await page.getByRole("button", { name: /전체 6대 지표 보기/ }).click();
+      case "axis:ALL":
+        await page.getByRole("button", { name: /전체 4축 보기/ }).click();
         await expect(page.getByTestId("experiment-card-R1")).toBeVisible();
         break;
       case "engine:LOCAL_CLI_COMMAND":

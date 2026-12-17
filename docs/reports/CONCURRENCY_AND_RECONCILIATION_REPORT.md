@@ -1,6 +1,6 @@
 ---
 title: Settlebook 동시성 및 3자 대사 실측 리포트
-description: '동시성 호출 증폭·진행 중 오탐 경보·3자 대사 4대 사각지대의 기준선(Before) 대비 개선 후(After) 실측 비교 및 구조적 한계 보고서'
+description: '트레이드오프 4축(일관성·처리량·지연 시간·단순성) 기준 동시성·락·3자 대사 기준선(Before) 대비 개선 후(After) 실측 비교 보고서'
 authors: [coralstay]
 license: Apache-2.0
 status: draft
@@ -8,28 +8,37 @@ created_date: '2026-12-17'
 updated_date: '2026-12-17'
 ---
 
-# Settlebook 동시성 · 3자 대사 실측 리포트
+# Settlebook 동시성 · 3자 대사 실측 리포트 (트레이드오프 4축 기준)
 
-> 이 문서는 `docs/reports/experiments/baseline.json`과 `docs/reports/experiments/after.json`의 실측 JSON 스냅샷만 기계적으로 파싱해 `scripts/run_concurrency_reconciliation_experiment.py --generate-report`로 생성합니다. 웹 콘솔(`/experiments`) 역시 동일한 정본 JSON을 읽어 표시하며 실시간 재실행을 제공합니다.
+> 이 문서는 `docs/reports/experiments/baseline.json`과 `docs/reports/experiments/after.json`의 실측 JSON 스냅샷만 기계적으로 파싱해 `scripts/run_concurrency_reconciliation_experiment.py --generate-report`로 생성합니다. 웹 콘솔(`/reconciliation` 실험 탭) 역시 동일한 정본 JSON을 읽어 트레이드오프 4축 기준으로 표시합니다.
 
-## 1. 재현 가능한 실행 명령어
+## 1. 트레이드오프 4축 요약표 (일관성 · 처리량 · 지연 시간 · 단순성)
+
+| 락 · 격리 지점 (시나리오) | 1. 일관성 (`Consistency`) | 2. 처리량 (`Throughput`) | 3. 지연 시간 (`Latency`) | 4. 단순성 (`Simplicity` · 대가) |
+| :--- | :--- | :--- | :--- | :--- |
+| 매장 정산 쓰기 락 (`C1`) | 오류 `0`건 · 누진 로열티 `4400 KRW` (쓰기 스큐 `0`) | 중복 선차단 + 정액제 무잠금 분기 | 누진 `p95` `247 -> 157ms` (소표본 참고) | 규칙 분기 추가 · 누진제 동일 매장 직렬화 잔존 |
+| 전표 외부 전송 락 (`C2 · R4`) | 504 재시도 중복 `POST` `2 -> 1`회 (`GET` `1`회) | 8스레드 `POST` `8 -> 1`회 · 차단기 `OPEN -> CLOSED` | 외부 `HTTP` 중 DB 커넥션 미점유 · 재시도 시 `GET` 1회 추가 | 단일 JVM 메모리 한정 (다중 파드 시 DB 락·외부 멱등 키 위임) |
+| 3자 대사 읽기 격리 (`C3`) | 찢어진 읽기 `0`건 · 단일 시점 스냅샷 보장 | 쓰기 비차단 · 중복 대사 즉시 `409` 거절 | 진행 중 거짓 경보 `3 -> 0`건 억제 | 스냅샷 고정 시점(`set_config`) 및 5분 유예 운영 관리 |
+| 2계층 외부 원천 대사 (`R1~R3`) | 유실·삭제/고아·상쇄 `0/3 -> 3/3` 탐지 | 주문 수집 트랜잭션과 분리 실행 | 트랜잭션 밖 외부 `GET` 조회 왕복 추가 | 2단계 커밋 대신 사후 키 차집합 대사로 복잡도 상한 고정 |
+
+## 2. 재현 가능한 실행 명령어
 
 ```bash
-# 전체 7개 실험(C1~C3, R1~R4) 재현 실행 및 표 출력
+# 전체 실험(C1~C3, R1~R4) 재현 실행 및 표 출력
 make experiment
 
 # 단일 시나리오만 선택 실행 (C1, C2, C3, R1, R2, R3, R4)
 make experiment SCENARIO=C2
 make experiment SCENARIO=R4
 
-# 커밋된 기준선(Before) 대비 개선 후(After) 비교표 출력
+# 커밋된 기준선(Before) 대비 개선 후(After) 4축 및 원시 지표 비교표 출력
 make experiment-compare BEFORE=docs/reports/experiments/baseline.json AFTER=docs/reports/experiments/after.json
 
 # 마크다운 리포트와 백엔드 웹 콘솔 정본 JSON 동기화 검증
 make experiment-report-check
 ```
 
-## 2. 기준선(Before) 대비 개선 후(After) 전체 지표 비교
+## 3. 기준선(Before) 대비 개선 후(After) 세부 실측 지표
 
 | 실험 지표 | 기준선 (Before) | 개선 후 (After) | 변화 |
 | :--- | ---: | ---: | :--- |
@@ -85,18 +94,6 @@ make experiment-report-check
 | `expR1_to_R4_reconciliationFaults.R4_commitThenTimeoutRetry.retryAttemptStatus` | `SENT` | `SENT` | `유지` |
 | `expR1_to_R4_reconciliationFaults.R4_commitThenTimeoutRetry.totalErpGetProbes` | `0` | `1` | `+1` |
 | `expR1_to_R4_reconciliationFaults.R4_commitThenTimeoutRetry.totalErpPostCalls` | `2` | `1` | `-1` |
-
-## 3. 시나리오별 설계 의도 및 검증 요약
-
-| 시나리오 | 문제 상황 | 적용 장치 | 판정 기준 |
-| :--- | :--- | :--- | :--- |
-| `C1` 웹훅 중복 폭주 + 누진 수수료 경합 | 중복 재전송 12스레드 + 신규 주문 4스레드 동시 유입 시 행 잠금 경합 | 중복 이벤트 선제거 후 누진 요율만 `FOR NO KEY UPDATE` 획득, 정액제는 무잠금 경로 | 오류 `0`건, 주문 `5`건, 로열티 `3,000`/`4,400 KRW` 정확 |
-| `C2` 단일 전표 8스레드 동시 전송 증폭 | 같은 전표 1건에 8스레드가 동시 전송하면 외부 호출 8배 증폭 및 회로 차단기 오개방 | `VoucherDispatchService` 단일 비행 병합(`Single-Flight`) | 정상·503 모두 외부 `POST` `8 -> 1`회, 회로 차단기 `OPEN -> CLOSED` |
-| `C3` 활성 트래픽 중 실시간 3자 대사 | 비동기 전송 진행 중(`PENDING`) 전표로 인한 거짓 불일치 경보 | `REPEATABLE READ` + 자문 락 + 5분 유예 구간(`PIPELINE_IN_FLIGHT`, `alertable=false`) | 찢어진 읽기 `0`건, 거짓 불일치 경보 `3 -> 0`건 |
-| `R1` 배달 플랫폼 웹훅 침묵 유실 | 플랫폼 정산서 5건 중 1건 미도달 시 1계층 내부 대사는 `MATCHED (0 KRW)` 오판 | 2계층 외부 원천 대사(`POST /api/v1/reconciliations/verify-external`) 키 차집합 | `missingInSettlebookOrders`에 누락 주문 1건 정확 탐지 |
-| `R2` 외부 회계 수동 삭제 + 시점 복구 고아 전표 | 내부 `SENT` 레코드와 실제 외부 회계 원장 불일치 | 외부 `GET /erp/v1/vouchers` 원천 대조 + `ISO-8601` 날짜 파라미터 고정 | `missingInExternalErpVouchers` 1건·`orphanInExternalErpVouchers` 1건 동시 탐지 |
-| `R3` 합계 0원 상쇄 불일치(`+22,000/-22,000`) | 금액 합계만 대조하면 누락 1건과 초과 1건이 상쇄되어 `0 KRW` 은폐 | 주문 키 단위 양방향 차집합 비교 | `missingOrdersCount=1`, `extraOrdersCount=1` 동시 탐지 |
-| `R4` 외부 커밋 후 504 시간 초과 재시도 | 외부 저장 성공 뒤 응답 시간 초과 시 블라인드 재전송으로 중복 `POST` 발생 | 재시도 전 선조회(`Read-Before-Retry`, `GET ?idempotencyKey=...`) | `GET` 선조회 `0 -> 1`회, 누적 `POST` `2 -> 1`회로 회수 |
 
 ## 4. 해결되지 않는 구조적 한계와 트레이드오프
 
