@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-17'
 # ---
 # [왜] 외부 Google Cloud Billing Catalog API 호출 없이도 SKU 필터 회귀(Spot·HA·Trial 오매칭),
 #   누진 무료 티어 환산 오차, Pub/Sub 최소 과금(1 KiB) 및 크레딧 차감 경계식을 오프라인에서 결정적으로 검증해야 한다.
@@ -64,6 +64,29 @@ def _make_raw_sku(
 def _seoul_mock_pages() -> dict[str, list[dict]]:
     """Returns realistic Seoul (asia-northeast3) mock SKU payloads including distractors."""
     return {
+        "cloud_run": [
+            _make_raw_sku(
+                "085C-A237-027A",
+                "Services CPU (request-based) in Seoul",
+                ["asia-northeast3"],
+                "vCPU second",
+                [(0.0, 0, 0), (180000.0, 0, 33600)],
+            ),
+            _make_raw_sku(
+                "600C-3782-6708",
+                "Services Memory (request-based) in Seoul",
+                ["asia-northeast3"],
+                "gibibyte second",
+                [(0.0, 0, 0), (360000.0, 0, 3500)],
+            ),
+            _make_raw_sku(
+                "2DA5-55D3-E679",
+                "Requests in Seoul",
+                ["asia-northeast3"],
+                "count",
+                [(0.0, 0, 0), (2000000.0, 0, 400)],
+            ),
+        ],
         "gke": [
             # 오매칭 함정: Spot, ARM, 다른 리전
             _make_raw_sku(
@@ -236,7 +259,10 @@ class LivePricingUnitTest(unittest.TestCase):
 
     def test_sku_matching_filters_out_spot_ha_trial_and_wrong_region(self) -> None:
         snapshot = _build_mock_snapshot()
-        self.assertEqual(len(snapshot.rates), 11)
+        self.assertEqual(len(snapshot.rates), 14)
+        self.assertEqual(snapshot.rates["cloud_run_cpu_sec"].sku_id, "085C-A237-027A")
+        self.assertEqual(snapshot.rates["cloud_run_mem_gib_sec"].sku_id, "600C-3782-6708")
+        self.assertEqual(snapshot.rates["cloud_run_requests"].sku_id, "2DA5-55D3-E679")
         self.assertEqual(snapshot.rates["gke_autopilot_mcpu_hour"].sku_id, "1B01-EA38-854B")
         self.assertEqual(snapshot.rates["cloudsql_micro_hour"].sku_id, "9F95-D4F1-871D")
         self.assertEqual(snapshot.rates["cloudsql_ssd_gib_month"].sku_id, "B160-DAEA-03EE")
@@ -276,6 +302,22 @@ class LivePricingUnitTest(unittest.TestCase):
         with self.assertRaises(lp.PricingCatalogError):
             lp.compute_pricing_report(incomplete, lp.WorkloadProfile())
 
+    def test_seoul_serverless_default_baseline_and_unit_cost_math(self) -> None:
+        snapshot = _build_mock_snapshot()
+        report = lp.compute_pricing_report(
+            snapshot=snapshot,
+            profile=lp.WorkloadProfile(monthly_orders=100_000),
+            infracost_source="단위 테스트 서버리스",
+        )
+        # 서버리스 기본 정가: Cloud Run 유휴 0 + Cloud SQL micro(10.001) + SSD(4.42) + Backup(0.52) + AR(0.10) = $15.041
+        self.assertAlmostEqual(report.baseline_monthly_gross_usd, 15.041, places=4)
+        self.assertEqual(report.baseline_monthly_net_usd, 0.0)
+        by_orders = {sc.monthly_orders: sc for sc in report.scenarios}
+        # 10만 건 기준 Cloud Run 요청 30만 회(< 200만 무료), CPU 3,500s(< 18만 무료) -> 변동 컴퓨팅 $0
+        self.assertEqual(by_orders[100_000].variable_extra_compute_usd, 0.0)
+        self.assertGreater(by_orders[1].marginal_cost_per_order_usd, 0.0)
+        self.assertLess(by_orders[1].marginal_cost_per_order_usd, 0.00001)
+
     def test_seoul_baseline_and_unit_cost_math(self) -> None:
         snapshot = _build_mock_snapshot()
         infracost_rows = lp.parse_infracost_resource_json(
@@ -290,7 +332,7 @@ class LivePricingUnitTest(unittest.TestCase):
         )
         report = lp.compute_pricing_report(
             snapshot=snapshot,
-            profile=lp.WorkloadProfile(monthly_orders=100_000),
+            profile=lp.WorkloadProfile(deploy_mode="gke", monthly_orders=100_000),
             infracost_resources=infracost_rows,
             infracost_source="단위 테스트 모의 데이터",
         )
@@ -334,16 +376,22 @@ class LivePricingUnitTest(unittest.TestCase):
     def test_pubsub_minimum_1kib_floor_enforced(self) -> None:
         snapshot = _build_mock_snapshot()
         tiny_report = lp.compute_pricing_report(
-            snapshot, lp.WorkloadProfile(monthly_orders=10_000, order_pubsub_payload_kib=0.1)
+            snapshot, lp.WorkloadProfile(deploy_mode="gke", monthly_orders=10_000, order_pubsub_payload_kib=0.1)
         )
         exact_1kib_report = lp.compute_pricing_report(
-            snapshot, lp.WorkloadProfile(monthly_orders=10_000, order_pubsub_payload_kib=1.0)
+            snapshot, lp.WorkloadProfile(deploy_mode="gke", monthly_orders=10_000, order_pubsub_payload_kib=1.0)
         )
         self.assertAlmostEqual(
             tiny_report.scenarios[0].marginal_cost_per_order_usd,
             exact_1kib_report.scenarios[0].marginal_cost_per_order_usd,
             places=12,
         )
+
+    def test_resolve_auth_prefers_gcp_access_token_env(self) -> None:
+        with mock.patch.dict(lp.os.environ, {"GCP_ACCESS_TOKEN": "oidc-token-123"}, clear=True):
+            headers, api_key = lp.resolve_auth_headers_and_key()
+        self.assertEqual(headers, {"Authorization": "Bearer oidc-token-123"})
+        self.assertEqual(api_key, "")
 
     def test_cli_json_and_markdown_rendering(self) -> None:
         snapshot = _build_mock_snapshot()
@@ -353,9 +401,11 @@ class LivePricingUnitTest(unittest.TestCase):
                 rc = lp.main(["--region", "asia-northeast3", "--orders", "50000", "--no-infracost", "--json"])
             self.assertEqual(rc, 0)
             payload = json.loads(buf.getvalue())
+            self.assertEqual(payload["deploy_mode"], "serverless")
             self.assertEqual(payload["region"], "asia-northeast3")
             self.assertEqual(payload["baseline_monthly_net_usd"], 0.0)
-            self.assertEqual(len(payload["sku_rates"]), 11)
+            self.assertAlmostEqual(payload["baseline_monthly_gross_usd"], 15.041, places=3)
+            self.assertEqual(len(payload["sku_rates"]), 14)
             self.assertIn(50_000, [sc["monthly_orders"] for sc in payload["scenarios"]])
 
             md_buf = io.StringIO()
@@ -363,7 +413,7 @@ class LivePricingUnitTest(unittest.TestCase):
                 rc_md = lp.main(["--region", "asia-northeast3", "--orders", "50000", "--no-infracost"])
             self.assertEqual(rc_md, 0)
             rendered = md_buf.getvalue()
-            self.assertIn("실시간 공식 SKU 단가표", rendered)
+            self.assertIn("Cloud Run v2 서버리스", rendered)
             self.assertIn("50,000건 *", rendered)
 
     def test_infracost_cache_ownership_rejects_foreign_repository(self) -> None:

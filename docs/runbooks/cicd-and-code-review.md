@@ -38,8 +38,8 @@ flowchart TD
     PR --> SONAR["sonar.yml (임시 SonarQube 품질 게이트: Java 25 + JaCoCo + TypeScript)"]
     PR --> COST["cost.yml (정적 비용 가드 · 단가 테스트 · Infracost 월 실부담 $10 상한)"]
 
-    MANUAL["수동 배포 실행 (workflow_dispatch)"] --> CD["cd-image-release.yml (ci.yml 재호출 -> 이미지 3종 CVE 차단 -> SLSA 증명 -> Helm 태그 릴리스 PR -> Argo CD)"]
-    CB["Google Cloud Build (cloudbuild.yaml)"] --> CDEPLOY["Artifact Registry 푸시 -> Google Cloud Deploy 릴리즈 (skaffold.yaml)"]
+    MANUAL["사람 수동 배포 버튼 (workflow_dispatch: dev / prod)"] --> CR["deploy-cloudrun.yml (ci.yml 재호출 -> 이미지 3종 CVE 차단 -> SLSA 증명 -> Cloud Run dev 프리뷰 또는 prod 무중단 전환)"]
+    MANUAL_GKE["선택 GKE 배포 (workflow_dispatch)"] --> CD["cd-image-release.yml (Helm 태그 릴리스 PR -> Argo CD)"]
 
     DAILY["매일 03:00 한국 표준시 (18:00 협정 세계시)"] --> SEC
 
@@ -56,7 +56,7 @@ flowchart TD
 | 구성 파일 | 트리거 · 주기 | 핵심 검증·처리 단계 | 산출물 · 반영 방식 | 필요 비밀값 · 저장소 변수 |
 | :--- | :--- | :--- | :--- | :--- |
 | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | `main` 대상 풀 리퀘스트, `main` 푸시, `workflow_call` | ① `backend-verify`: `Java 25`, `./gradlew check pitest` (9계층 테스트: `JUnit`·`QuickTheories`·`ArchUnit`·`Testcontainers`·`JaCoCo`·`PIT`) 및 실행 요약 게시<br>② `frontend-verify`: `Node.js 24`, `npm ci`, `npm run lint`, `Vitest` 보고서, `npm run build`<br>③ `infra-and-security`: `Terraform fmt/validate` + 오프라인 `$10` 비용 가드레일, `Helm` 차트 3종 린트, `Gitleaks`, `docs/reports/` 무결성 대조(`--check`), `Trivy` 설정 취약점 차단(`HIGH`/`CRITICAL`) | `backend-verification-reports`, `frontend-vitest-report`, `verification-reports-raw` 아티팩트 및 실행 요약 출력 | 기본 `GITHUB_TOKEN` |
-| [`.github/workflows/security.yml`](../../.github/workflows/security.yml) | `main` 대상 풀 리퀘스트, `main` 푸시, 매일 03:00 한국 표준시(`0 18 * * *`), 수동 실행 | ① `secret-and-sast`: 전체 이력 `Gitleaks`, 프론트엔드 `npm audit --audit-level=high`<br>② `iac-and-container-scan`: `Checkov`(참고 모드), `Trivy` 설정 차단, 백엔드 실행 `JAR` 및 컨테이너 이미지 3종(`settlebook-api`, `external-simulator`, `settlebook-web`) 빌드 → `Trivy` 취약점 차단(`HIGH`/`CRITICAL`), `SARIF` 3종 보안 탭 업로드, `CycloneDX` 소프트웨어 자재 명세서 3종 생성 | GitHub Security `SARIF` 경고 3종, `container-sbom-cyclonedx` 아티팩트 | 기본 `GITHUB_TOKEN` |
+| [`.github/workflows/security.yml`](../../.github/workflows/security.yml) | `main` 대상 풀 리퀘스트, `main` 푸시, 매일 03:00 한국 표준시(`0 18 * * *`), 수동 실행 | ① `secret-and-sast`: 전체 이력 `Gitleaks`, 프론트엔드 `npm audit --audit-level=high`<br>② `iac-and-container-scan`: `Checkov` 하드 게이트(`dockerfile`·`github_actions`, `soft_fail: false`) + `Trivy` 설정 차단(`Terraform`·`Helm`·`Dockerfile`), 백엔드 실행 `JAR` 및 컨테이너 이미지 3종(`settlebook-api`, `external-simulator`, `settlebook-web`) 빌드 → `Trivy` 취약점 차단(`HIGH`/`CRITICAL`), `SARIF` 3종 보안 탭 업로드, `CycloneDX` 소프트웨어 자재 명세서 3종 생성 | GitHub Security `SARIF` 경고 3종, `container-sbom-cyclonedx` 아티팩트 | 기본 `GITHUB_TOKEN` |
 | [`.github/workflows/sonar.yml`](../../.github/workflows/sonar.yml) | 풀 리퀘스트, 수동 실행 | 임시 `PostgreSQL 17` + `SonarQube Community` 서비스 컨테이너 기동, `Java 25` 바이트코드 및 `JaCoCo XML` 커버리지 생성 후 `sonar-scanner-cli` 품질 게이트 대기 | 품질 게이트 통과/차단 | 없음 (매 실행마다 임시 관리자 비밀번호·토큰 자동 생성) |
 | [`.github/workflows/cost.yml`](../../.github/workflows/cost.yml) | `infra/terraform/**`·`infracost.yml`·`infracost-usage.yml`·`scripts/live_pricing.py`·`scripts/test_live_pricing.py` 변경 풀 리퀘스트/`main` 푸시, 수동 실행 | 오프라인 정적 비용 가드레일(`infra/terraform/check_cost_guardrails.py`: 서버리스 `min_instance_count=0`·`cpu_idle=true`·`max_instances<=3`·VPC 커넥터 금지 + Cloud SQL `db-f1-micro`/단일 존 가드) 및 `scripts/` 단위 테스트 항상 실행 → 인증 토큰 존재 시 `Infracost` v2 또는 v0.10 실행 후 월 정가 `<= $20.00` · 크레딧 차감 실부담 `<= $10.00 USD` 강제 | `$GITHUB_STEP_SUMMARY` 요약표 및 멱등 풀 리퀘스트 비용표 코멘트, 상한 초과 시 차단 | 선택: `INFRACOST_CLI_AUTHENTICATION_TOKEN` 또는 `INFRACOST_API_KEY` |
 | [`.github/workflows/deploy-cloudrun.yml`](../../.github/workflows/deploy-cloudrun.yml) | 수동 실행(`workflow_dispatch`, 대상 환경 `dev` 또는 `prod`, `main` 브랜치 전용) | ① `ci.yml` 재호출 전체 통과 필수 및 `refs/heads/main` 분기 가드<br>② `Java 25` 실행 `JAR` 빌드 + `Google Cloud` 워크로드 신원 연합(`OpenID Connect`) 무키 인증<br>③ 컨테이너 3종 불변 태그(`:GITHUB_SHA`) 빌드 → `Trivy` 취약점 차단 → `CycloneDX` 소프트웨어 자재 명세서 → `Artifact Registry` 푸시 → `SLSA v1.0` 빌드 출처 증명<br>④ `external-simulator`(내부) → `settlebook-api`(내부, `Cloud SQL 18`) → `settlebook-web`(공개 게이트웨이) 순으로 `--no-traffic` 태그 배포 후 `settlebook-web`을 통한 `/`, `/v3/api-docs`, `/sim/chaos` 종단 검수 통과 시 `dev`는 외부 트래픽 0% 프리뷰 유지, `prod`는 `--to-latest` 무중단 전환(실패 시 직전 리비전 자동 보존) | `release-sbom-cyclonedx-cloudrun` 아티팩트, `SLSA` 증명 3종, `dev` 프리뷰 주소 또는 `prod` 운영 승격 | 필수 비밀값: `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOYER_SERVICE_ACCOUNT` |
@@ -110,7 +110,7 @@ flowchart TD
 4. `settlebook` 저장소의 `Settings` → `Secrets and variables` → `Actions` → `New repository secret`에 `COPILOT_GITHUB_TOKEN`으로 등록합니다(`review` 잡에만 주입됨).
 
 ### 5.2 자동 풀 리퀘스트 생성 및 서명 커밋용 개인 `GitHub App` (A안)
-`main` 브랜치는 필수 상태 검사 6종과 커밋 서명 강제(`required_signatures: true`)를 요구하므로, 주간 리포트·운영 리포트·코드 리뷰·GitOps 릴리스 워크플로는 **`actions/create-github-app-token@v3.4.0`**과 [`scripts/create_verified_pr_commit.py`](../../scripts/create_verified_pr_commit.py)(`GraphQL createCommitOnBranch`)로 **1시간 유효 일회용 토큰**과 **GitHub 서명 검증(`Verified`) 커밋**을 생성합니다.
+`main` 브랜치는 필수 상태 검사 7종과 커밋 서명 강제(`required_signatures: true`)를 요구하므로, 주간 리포트·운영 리포트·코드 리뷰·GitOps 릴리스 워크플로는 **`actions/create-github-app-token@v3.4.0`**과 [`scripts/create_verified_pr_commit.py`](../../scripts/create_verified_pr_commit.py)(`GraphQL createCommitOnBranch`)로 **1시간 유효 일회용 토큰**과 **GitHub 서명 검증(`Verified`) 커밋**을 생성합니다.
 
 1. GitHub `Settings` → `Developer settings` → `GitHub Apps` → `New GitHub App`으로 이동합니다.
    - 이름: 예 `coralstay-weekly-pr-bot` (개인 계정 전용 `Only on this account`, Webhook `Active` 체크 해제)
