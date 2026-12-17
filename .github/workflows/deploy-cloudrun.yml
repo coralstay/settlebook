@@ -54,28 +54,28 @@ jobs:
       DEPLOY_ENV: ${{ inputs.deploy_env || 'dev' }}
       PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Java 25
-        uses: actions/setup-java@v6.3.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "25"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6.5.0
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Build Spring Boot executable JARs
         working-directory: backend
         run: ./gradlew :settlebook-api:bootJar :external-simulator:bootJar --console=plain
 
       - name: Authenticate to Google Cloud via Workload Identity Federation (Keyless OIDC)
-        uses: google-github-actions/auth@v3
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.GCP_DEPLOYER_SERVICE_ACCOUNT }}
 
-      - uses: google-github-actions/setup-gcloud@v3
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
         with:
           project_id: ${{ secrets.GCP_PROJECT_ID }}
 
@@ -101,7 +101,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Pre-release CVE Gate — settlebook-api (Trivy HIGH+CRITICAL)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.API_IMAGE }}
           severity: HIGH,CRITICAL
@@ -109,7 +109,7 @@ jobs:
           exit-code: "1"
 
       - name: Pre-release CVE Gate — external-simulator (Trivy HIGH+CRITICAL)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.SIM_IMAGE }}
           severity: HIGH,CRITICAL
@@ -117,7 +117,7 @@ jobs:
           exit-code: "1"
 
       - name: Pre-release CVE Gate — settlebook-web (Trivy HIGH+CRITICAL)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.WEB_IMAGE }}
           severity: HIGH,CRITICAL
@@ -125,28 +125,28 @@ jobs:
           exit-code: "1"
 
       - name: Generate CycloneDX SBOM — settlebook-api
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.API_IMAGE }}
           format: cyclonedx
           output: release-sbom-api.cdx.json
 
       - name: Generate CycloneDX SBOM — external-simulator
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.SIM_IMAGE }}
           format: cyclonedx
           output: release-sbom-simulator.cdx.json
 
       - name: Generate CycloneDX SBOM — settlebook-web
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.WEB_IMAGE }}
           format: cyclonedx
           output: release-sbom-web.cdx.json
 
       - name: Upload release CycloneDX SBOMs
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-sbom-cyclonedx-cloudrun
           path: release-sbom-*.cdx.json
@@ -167,7 +167,7 @@ jobs:
 
       - name: Attest SLSA v1.0 Build Provenance — settlebook-api
         if: env.API_DIGEST != ''
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-name: ${{ env.REGISTRY }}/settlebook-api
           subject-digest: ${{ env.API_DIGEST }}
@@ -175,7 +175,7 @@ jobs:
 
       - name: Attest SLSA v1.0 Build Provenance — external-simulator
         if: env.SIM_DIGEST != ''
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-name: ${{ env.REGISTRY }}/external-simulator
           subject-digest: ${{ env.SIM_DIGEST }}
@@ -183,7 +183,7 @@ jobs:
 
       - name: Attest SLSA v1.0 Build Provenance — settlebook-web
         if: env.WEB_DIGEST != ''
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-name: ${{ env.REGISTRY }}/settlebook-web
           subject-digest: ${{ env.WEB_DIGEST }}
