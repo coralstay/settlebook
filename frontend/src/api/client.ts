@@ -30,6 +30,10 @@ import type {
   ExperimentScenarioId,
   ExperimentStreamEvent,
   KeysetLedgerPage,
+  LockLabExperimentId,
+  LockLabHistoryPageView,
+  LockLabRunRecordView,
+  LockLabVariantId,
   ReconciliationRunView,
   RuleSnapshot,
   SettlementCalculationResult,
@@ -434,6 +438,47 @@ export const apiClient = {
         onEvent(JSON.parse(joined) as ExperimentStreamEvent);
       }
     }
+  },
+  listLockLabRuns(
+    token: string,
+    params: {
+      cursorSeq?: number;
+      limit?: number;
+      experimentId?: LockLabExperimentId;
+    } = {},
+    signal?: AbortSignal
+  ): Promise<LockLabHistoryPageView> {
+    const qs = new URLSearchParams();
+    if (params.cursorSeq && params.cursorSeq > 0) {
+      qs.set("cursorSeq", String(params.cursorSeq));
+    }
+    if (params.limit && params.limit > 0) {
+      qs.set("limit", String(params.limit));
+    }
+    if (params.experimentId && params.experimentId !== "ALL") {
+      qs.set("experimentId", params.experimentId);
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<LockLabHistoryPageView>(
+      `${API_BASE}/api/v1/experiments/lock-lab/runs${suffix}`,
+      { signal: signal ?? null },
+      token
+    );
+  },
+  runLockLab(
+    token: string,
+    experimentId: LockLabExperimentId,
+    variant: LockLabVariantId
+  ): Promise<LockLabRunRecordView> {
+    return requestJson<LockLabRunRecordView>(
+      `${API_BASE}/api/v1/experiments/lock-lab/run`,
+      {
+        method: "POST",
+        body: JSON.stringify({ experimentId, variant }),
+      },
+      token,
+      EXPERIMENT_RUN_TIMEOUT_MS
+    );
   },
   listVouchers(token: string, status?: string, signal?: AbortSignal): Promise<VoucherView[]> {
     const qs = status ? `?status=${encodeURIComponent(status)}` : "";

@@ -30,7 +30,7 @@ import {
   floydWarshall,
   INTERNAL_PAGE_LINKS,
   LEDGER_STATE_GRAPH,
-  RECONCILIATION_LAB_GRAPH,
+  LOCK_LAB_GRAPH,
   reconstructShortestPath,
   RULE_STATE_GRAPH,
   SIMULATOR_STATE_GRAPH,
@@ -147,14 +147,14 @@ describe("Held-Karp Bitmask DP & Eulerian Circuit (Boundary-Value Analysis: n=0,
     expect(weighted.order).toEqual([...CONSOLE_ROUTES, "/"]);
   });
 
-  it("covers all 6x5 = 30 directed route transitions in an exact 30-step Eulerian circuit", () => {
+  it("covers all 7x6 = 42 directed route transitions in an exact 42-step Eulerian circuit", () => {
     // Act
     const tour = buildEulerianRouteTransitionTour(CONSOLE_ROUTES);
     const uniquePairs = new Set(tour.map((e) => `${e.from}->${e.to}`));
 
     // Assert
-    expect(tour).toHaveLength(30);
-    expect(uniquePairs.size).toBe(30);
+    expect(tour).toHaveLength(42);
+    expect(uniquePairs.size).toBe(42);
     expect(tour[0]?.from).toBe("/");
     expect(tour.at(-1)?.to).toBe("/");
     for (let i = 1; i < tour.length; i += 1) {
@@ -169,7 +169,7 @@ describe("ISO/IEC/IEEE 29119-4 State Transition Coverage (0-Switch Edge & 1-Swit
     { name: "ledger cursors & T-account", graph: LEDGER_STATE_GRAPH, start: "P1_COLLAPSED", expectedPairs: 26 },
     { name: "rules lifecycle (non-strongly-connected)", graph: RULE_STATE_GRAPH, start: "LIST_V2", expectedPairs: 4 },
     { name: "simulator presets & chaos", graph: SIMULATOR_STATE_GRAPH, start: "IDLE", expectedPairs: 11 },
-    { name: "reconciliation & concurrency lab tabs", graph: RECONCILIATION_LAB_GRAPH, start: "AUDIT_TAB", expectedPairs: 15 },
+    { name: "4-axis lock lab workflow", graph: LOCK_LAB_GRAPH, start: "EXP1_VIEW", expectedPairs: 7 },
   ];
 
   it.each(stateMachines)(
@@ -304,7 +304,7 @@ describe("Zero-gap static completeness gate against real Next.js source tree", (
 
     // Assert
     expect(missing).toEqual([]);
-    expect(allStaticHrefs).toEqual(new Set(["/", "/ledgers", "/simulator"]));
+    expect(allStaticHrefs).toEqual(new Set(["/", "/ledgers", "/lock-lab", "/reconciliation", "/simulator"]));
   });
 
   it("includes 100% of Voucher status filters declared in src/app/vouchers/page.tsx", () => {

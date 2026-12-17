@@ -115,39 +115,53 @@ class ExperimentSimulatorAdapter {
 	}
 
 	void insertOrphanVoucher(UUID tenantId, String idempotencyKey, LocalDate businessDate, long totalAmountKrw) {
+		postDirectVoucher(tenantId, idempotencyKey, businessDate, totalAmountKrw, "Simulated PITR orphan voucher for experiment");
+	}
+
+	String postDirectVoucher(
+		UUID tenantId,
+		String idempotencyKey,
+		LocalDate businessDate,
+		long totalAmountKrw,
+		String description
+	) {
 		try {
 			Map<String, Object> body = Map.of(
 				"tenantId", tenantId.toString(),
 				"idempotencyKey", idempotencyKey,
 				"businessDate", businessDate.toString(),
 				"entryType", "ORIGINAL",
-				"description", "Simulated PITR orphan voucher for experiment R2",
+				"description", description,
 				"lines", List.of(
 					Map.of(
 						"entrySide", "DEBIT",
 						"accountCode", "1081",
 						"accountName", "플랫폼 미수금",
 						"amountKrw", totalAmountKrw,
-						"memo", "Orphan debit"
+						"memo", "Experiment debit"
 					),
 					Map.of(
 						"entrySide", "CREDIT",
 						"accountCode", "4010",
 						"accountName", "과세 매출",
 						"amountKrw", totalAmountKrw,
-						"memo", "Orphan credit"
+						"memo", "Experiment credit"
 					)
 				)
 			);
-			restClient.post()
+			DirectPostResponse resp = restClient.post()
 				.uri("/erp/v1/vouchers")
 				.contentType(MediaType.APPLICATION_JSON)
 				.body(body)
 				.retrieve()
-				.toBodilessEntity();
+				.body(DirectPostResponse.class);
+			return resp != null && resp.externalVoucherNo() != null ? resp.externalVoucherNo() : "ERP-SIM-OK";
 		} catch (RestClientException ex) {
 			throw simulatorUnavailable(ex);
 		}
+	}
+
+	private record DirectPostResponse(String externalVoucherNo) {
 	}
 
 	private IllegalStateException simulatorUnavailable(RestClientException ex) {

@@ -638,6 +638,62 @@
         ],
         "type": "object"
       },
+      "FourAxisScoreView": {
+        "properties": {
+          "consistencyPassed": {
+            "type": "boolean"
+          },
+          "consistencySummary": {
+            "type": "string"
+          },
+          "consistencyViolations": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "latencyP50Ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "latencyP95Ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "latencySummary": {
+            "type": "string"
+          },
+          "simplicityGrade": {
+            "enum": [
+              "HIGH",
+              "MEDIUM",
+              "LOW"
+            ],
+            "type": "string"
+          },
+          "simplicitySummary": {
+            "type": "string"
+          },
+          "throughputOpsPerSec": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "throughputSummary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "consistencyPassed",
+          "consistencySummary",
+          "consistencyViolations",
+          "latencyP50Ms",
+          "latencyP95Ms",
+          "latencySummary",
+          "simplicityGrade",
+          "simplicitySummary",
+          "throughputOpsPerSec",
+          "throughputSummary"
+        ],
+        "type": "object"
+      },
       "IngestionOutcome": {
         "properties": {
           "businessDate": {
@@ -923,6 +979,147 @@
         ],
         "type": "object"
       },
+      "LockLabHistoryPageView": {
+        "properties": {
+          "hasNext": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LockLabRunRecordView"
+            },
+            "type": "array"
+          },
+          "nextCursorSeq": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hasNext",
+          "items",
+          "nextCursorSeq",
+          "totalCount"
+        ],
+        "type": "object"
+      },
+      "LockLabRunRecordView": {
+        "properties": {
+          "executedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "experimentId": {
+            "enum": [
+              "EXP1",
+              "EXP2",
+              "EXP3",
+              "ALL"
+            ],
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/LockLabVariantResultView"
+            },
+            "type": "array"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "seq": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalDurationMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "variant": {
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "COMPARE_ALL"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "executedAt",
+          "experimentId",
+          "results",
+          "runId",
+          "seq",
+          "totalDurationMs",
+          "variant"
+        ],
+        "type": "object"
+      },
+      "LockLabVariantResultView": {
+        "properties": {
+          "axes": {
+            "$ref": "#/components/schemas/FourAxisScoreView"
+          },
+          "durationMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "experimentId": {
+            "enum": [
+              "EXP1",
+              "EXP2",
+              "EXP3"
+            ],
+            "type": "string"
+          },
+          "lockMechanism": {
+            "type": "string"
+          },
+          "observations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rawMetrics": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "variant": {
+            "enum": [
+              "A",
+              "B",
+              "C"
+            ],
+            "type": "string"
+          },
+          "variantTitle": {
+            "type": "string"
+          },
+          "weightFocus": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "axes",
+          "durationMs",
+          "experimentId",
+          "lockMechanism",
+          "observations",
+          "rawMetrics",
+          "variant",
+          "variantTitle",
+          "weightFocus"
+        ],
+        "type": "object"
+      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -1191,6 +1388,35 @@
         },
         "required": [
           "scenario"
+        ],
+        "type": "object"
+      },
+      "RunLockLabRequest": {
+        "properties": {
+          "experimentId": {
+            "enum": [
+              "EXP1",
+              "EXP2",
+              "EXP3",
+              "ALL"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "variant": {
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "COMPARE_ALL"
+            ],
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "experimentId",
+          "variant"
         ],
         "type": "object"
       },
@@ -1738,6 +1964,87 @@
         },
         "tags": [
           "capabilities-controller"
+        ]
+      }
+    },
+    "/api/v1/experiments/lock-lab/run": {
+      "post": {
+        "operationId": "runLockLab",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunLockLabRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/LockLabRunRecordView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "experiment-controller"
+        ]
+      }
+    },
+    "/api/v1/experiments/lock-lab/runs": {
+      "get": {
+        "operationId": "listLockLabRuns",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursorSeq",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 4,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "experimentId",
+            "required": false,
+            "schema": {
+              "default": "ALL",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/LockLabHistoryPageView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "experiment-controller"
         ]
       }
     },

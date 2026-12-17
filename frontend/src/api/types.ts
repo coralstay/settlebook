@@ -382,3 +382,51 @@ export interface ExperimentRunPage {
   nextCursorSeq: number;
   totalCount: number;
 }
+
+export type LockLabExperimentId = "EXP1" | "EXP2" | "EXP3" | "ALL";
+export type SingleLockLabExperimentId = Exclude<LockLabExperimentId, "ALL">;
+export type LockLabVariantId = "A" | "B" | "C" | "COMPARE_ALL";
+export type SingleLockLabVariantId = Exclude<LockLabVariantId, "COMPARE_ALL">;
+export type SimplicityGrade = "HIGH" | "MEDIUM" | "LOW";
+
+export interface FourAxisScoreView {
+  consistencyPassed: boolean;
+  consistencyViolations: number;
+  consistencySummary: string;
+  throughputOpsPerSec: number;
+  throughputSummary: string;
+  latencyP50Ms: number;
+  latencyP95Ms: number;
+  latencySummary: string;
+  simplicityGrade: SimplicityGrade;
+  simplicitySummary: string;
+}
+
+export interface LockLabVariantResultView {
+  experimentId: SingleLockLabExperimentId;
+  variant: SingleLockLabVariantId;
+  variantTitle: string;
+  lockMechanism: string;
+  weightFocus: string;
+  durationMs: number;
+  axes: FourAxisScoreView;
+  rawMetrics: Record<string, string>;
+  observations: string[];
+}
+
+export interface LockLabRunRecordView {
+  seq: number;
+  runId: string;
+  experimentId: LockLabExperimentId;
+  variant: LockLabVariantId;
+  executedAt: string;
+  totalDurationMs: number;
+  results: LockLabVariantResultView[];
+}
+
+export interface LockLabHistoryPageView {
+  items: LockLabRunRecordView[];
+  hasNext: boolean;
+  nextCursorSeq: number;
+  totalCount: number;
+}

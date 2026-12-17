@@ -24,6 +24,9 @@ import {
   makeExperimentExecution,
   makeExperimentReport,
   makeLine,
+  makeLockLabHistoryPage,
+  makeLockLabRunRecord,
+  makeLockLabVariantResult,
   makePage,
   makePreview,
   makeRecon,
@@ -53,6 +56,9 @@ const SAMPLES: Record<string, unknown> = {
   ExperimentReportView: makeExperimentReport(),
   ExperimentExecutionView: makeExperimentExecution(),
   ScenarioExecutionResultView: makeScenarioExecutionResult(),
+  LockLabHistoryPageView: makeLockLabHistoryPage(),
+  LockLabRunRecordView: makeLockLabRunRecord(),
+  LockLabVariantResultView: makeLockLabVariantResult(),
 };
 
 /** 응답 픽스처가 없는 계약 스키마와 그 이유. */
@@ -71,6 +77,8 @@ const NOT_A_FRONTEND_RESPONSE: Record<string, string> = {
   LoginRequest: "요청 전용(Playwright가 화면이 보낸 본문을 검사)",
   PreviewSettlementRequest: "요청 전용(Playwright가 화면이 보낸 본문을 검사)",
   RunExperimentRequest: "요청 전용(Playwright가 화면이 보낸 본문을 검사)",
+  RunLockLabRequest: "요청 전용(Playwright가 화면이 보낸 본문을 검사)",
+  FourAxisScoreView: "LockLabVariantResultView 안에서 검사",
   RunReconciliationRequest: "요청 전용(Playwright가 화면이 보낸 본문을 검사)",
   VerifyExternalReconciliationRequest: "2계층 외부 정본 대사 요청(배치/운영 API 전용)",
   ExternalPlatformOrderItem: "VerifyExternalReconciliationRequest 안에서 검사",

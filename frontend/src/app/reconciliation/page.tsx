@@ -1,33 +1,30 @@
 // ---
 // title: frontend/src/app/reconciliation/page.tsx
-// description: '배달 플랫폼·복식부기 원장·회계 전표 3자 차액 대사 탭과 동시성·3자 대사 실험 리포트·재현 탭 페이지'
+// description: '배달 플랫폼·복식부기 원장·회계 전표 3자 차액 대사 실행·이력 및 동시성·락 4축 실험실 연결 페이지'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
 // updated_date: '2026-12-17'
 // ---
-// [왜] 정산 파이프라인의 3자 차액 대사 감사와, 그 옆 탭에서 동시성 호출 증폭·진행 중 오탐·3자 대사 사각지대
-//   실측 리포트 열람 및 실시간 실험 재현을 한 업무 흐름 안에서 바로 전환·검증할 수 있어야 한다.
-// [동작] 상단 탭(3자 차액 대사 / 동시성 문제 실험해보기)을 전환하며, 기본 탭은 POST /api/v1/reconciliations/run과
-//   이력 테이블·PIPELINE_IN_FLIGHT 유예 상태를 표시하고, 실험 탭은 ConcurrencyExperimentLab을 렌더링한다.
+// [왜] 배달 플랫폼·복식부기 원장·회계 전표의 일별 3자 차액 대사를 실행·감사하고, 차액의 원인인 동시성·락
+//   트레이드오프 4축 실험실(/lock-lab)로 바로 이동할 수 있어야 한다.
+// [동작] POST /api/v1/reconciliations/run과 GET /api/v1/reconciliations로 3단계 흐름 요약, PIPELINE_IN_FLIGHT
+//   유예 상태, 감사 이력 테이블을 표시하고 상단에서 /lock-lab 전용 페이지로 이동하는 링크를 제공한다.
 // [확인] src/app/reconciliation/page.test.tsx(Vitest), e2e/operations.spec.ts, e2e/dp-exhaustive-paths.spec.ts(Playwright)로 검증한다.
 // [한계] 다중 영업일 일괄 대사 예약과 불일치 건 자동 재전송 트리거는 별도 회계 전표 탭과 연계해 수동 수행한다.
 
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowRight, CheckCircle2, FlaskConical, Lock, Play, RefreshCw, Scale } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Gauge, Lock, Play, RefreshCw, Scale } from "lucide-react";
 import { apiClient, ReconciliationRunView } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
-import { ConcurrencyExperimentLab } from "@/components/reconciliation/concurrency-experiment-lab";
 import { cn, formatKrw, formatKstDateTime, todayKstIso } from "@/lib/format";
-
-type ReconciliationTab = "audit" | "experiments";
 
 export default function ReconciliationPage() {
   const { session, canWrite, notify } = useAuth();
-  const [activeTab, setActiveTab] = useState<ReconciliationTab>("audit");
   const [businessDate, setBusinessDate] = useState(todayKstIso());
   const [runs, setRuns] = useState<ReconciliationRunView[]>([]);
   const [loading, setLoading] = useState(false);
@@ -92,48 +89,25 @@ export default function ReconciliationPage() {
 
   return (
     <div className="space-y-6">
-      {/* Side-by-Side Tab Bar: 3자 차액 대사 | 동시성 문제 실험해보기 */}
-      <div
-        role="tablist"
-        aria-label="3자 대사 및 동시성 실험 탭"
-        className="inline-flex flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-xs"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "audit"}
-          onClick={() => setActiveTab("audit")}
-          className={cn(
-            "inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition cursor-pointer",
-            activeTab === "audit"
-              ? "bg-indigo-600 text-white shadow-xs"
-              : "text-slate-600 hover:bg-slate-100"
-          )}
+      {/* Direct Link Banner to Dedicated 4-Axis Lock Lab */}
+      <section className="rounded-2xl border border-indigo-200/80 bg-indigo-50/70 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 text-xs text-slate-700">
+          <Gauge className="h-4 w-4 text-indigo-600 shrink-0" />
+          <span>
+            <strong className="text-slate-900">3자 대사 차액이 왜 동시성·락에서 생기는지</strong> Flyway·jOOQ·JPA 플러시 시점과
+            PostgreSQL 18 락 A/B/C 실측으로 직접 비교해 볼 수 있습니다.
+          </span>
+        </div>
+        <Link
+          href="/lock-lab"
+          className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 transition"
         >
-          <Scale className="h-3.5 w-3.5" />
-          3자 차액 대사
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "experiments"}
-          onClick={() => setActiveTab("experiments")}
-          className={cn(
-            "inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition cursor-pointer",
-            activeTab === "experiments"
-              ? "bg-indigo-600 text-white shadow-xs"
-              : "text-slate-600 hover:bg-slate-100"
-          )}
-        >
-          <FlaskConical className="h-3.5 w-3.5" />
-          동시성 문제 실험해보기
-        </button>
-      </div>
+          동시성 · 락 4축 실험실로 이동
+          <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
+      </section>
 
-      {activeTab === "experiments" ? (
-        <ConcurrencyExperimentLab />
-      ) : (
-        <div className="space-y-6">
+      <div className="space-y-6">
           {/* Control Bar */}
           <section className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-wrap items-end justify-between gap-4">
             <div className="flex flex-wrap items-end gap-3">
@@ -318,8 +292,7 @@ export default function ReconciliationPage() {
               </table>
             </div>
           </section>
-        </div>
-      )}
+      </div>
     </div>
   );
 }

@@ -9,9 +9,10 @@
 // ---
 // [왜] 웹 콘솔의 리포트 및 실험 재현 페이지가 정본 Before/After 리포트를 읽고, 관리자 권한으로
 //   7개 동시성·3자 대사 시나리오를 실제 서버에서 안전하게 재현 실행할 인가 API 진입점이 필요하다.
-// [동작] GET /api/v1/experiments/report는 감사자·관리자 모두에게 실측 리포트를 반환하고,
-//   POST /api/v1/experiments/run은 TENANT_ADMIN·SUPER_ADMIN 및 chaos_simulator 기능 권한 검사 후 라이브 실험을 위임한다.
-// [확인] ExperimentLabIntegrationTest, OpenApiContractSnapshotTest, ArchitectureBoundaryTest로 검증한다.
+// [동작] GET /api/v1/experiments/report, POST /api/v1/experiments/run과 함께,
+//   gRPC 없이 표준 HTTP REST만으로 4축 락 비교 실험을 실행·키셋 무한 스크롤 조회하는
+//   GET /api/v1/experiments/lock-lab/runs 및 POST /api/v1/experiments/lock-lab/run을 제공한다.
+// [확인] ExperimentLabIntegrationTest, LockLabIntegrationTest, OpenApiContractSnapshotTest, ArchitectureBoundaryTest로 검증한다.
 // [한계] 라이브 실행 엔드포인트는 동시 실행 충돌 방지를 위해 서비스 내부 락으로 한 번에 1건씩 직렬 실행한다.
 
 package com.settlebook.api.experiment;
@@ -19,6 +20,9 @@ package com.settlebook.api.experiment;
 import com.settlebook.api.experiment.ExperimentViews.ExperimentExecutionView;
 import com.settlebook.api.experiment.ExperimentViews.ExperimentReportView;
 import com.settlebook.api.experiment.ExperimentViews.RunExperimentRequest;
+import com.settlebook.api.experiment.LockLabViews.LockLabHistoryPageView;
+import com.settlebook.api.experiment.LockLabViews.LockLabRunRecordView;
+import com.settlebook.api.experiment.LockLabViews.RunLockLabRequest;
 import com.settlebook.api.feature.FeatureKey;
 import com.settlebook.api.feature.RequiresFeature;
 import jakarta.validation.Valid;
@@ -28,10 +32,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * REST controller exposing the Before/After concurrency & 3-way reconciliation report and live scenario runner.
+ * REST controller exposing the concurrency & 3-way reconciliation reports and the pure-HTTP 4-Axis Lock Lab.
  */
 @RestController
 @RequestMapping("/api/v1/experiments")
@@ -39,6 +44,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ExperimentController {
 
 	private final ExperimentLabService experimentLabService;
+	private final LockLabService lockLabService;
 
 	@GetMapping("/report")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
@@ -51,5 +57,22 @@ public class ExperimentController {
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
 	public ExperimentExecutionView runExperiment(@Valid @RequestBody RunExperimentRequest request) {
 		return experimentLabService.runScenario(request.scenario());
+	}
+
+	@GetMapping("/lock-lab/runs")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
+	public LockLabHistoryPageView listLockLabRuns(
+		@RequestParam(defaultValue = "0") long cursorSeq,
+		@RequestParam(defaultValue = "4") int limit,
+		@RequestParam(defaultValue = "ALL") String experimentId
+	) {
+		return lockLabService.listRuns(cursorSeq, limit, experimentId);
+	}
+
+	@PostMapping("/lock-lab/run")
+	@RequiresFeature(FeatureKey.CHAOS_SIMULATOR)
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public LockLabRunRecordView runLockLab(@Valid @RequestBody RunLockLabRequest request) {
+		return lockLabService.runExperiment(request.experimentId(), request.variant());
 	}
 }

@@ -544,7 +544,15 @@ export function enumerateDagDecisionPaths<S extends string>(
 // Settlebook 프론트엔드 정식 라우트·상태 전이 모델 (단일 정본)
 // ---------------------------------------------------------------------------
 
-export const CONSOLE_ROUTES = ["/", "/ledgers", "/rules", "/reconciliation", "/vouchers", "/simulator"] as const;
+export const CONSOLE_ROUTES = [
+  "/",
+  "/ledgers",
+  "/rules",
+  "/reconciliation",
+  "/lock-lab",
+  "/vouchers",
+  "/simulator",
+] as const;
 export type ConsoleRoute = (typeof CONSOLE_ROUTES)[number];
 
 export const SYSTEM_ROUTES = [
@@ -560,6 +568,8 @@ export const INTERNAL_PAGE_LINKS: readonly StateEdge<ConsoleRoute>[] = [
   { id: "link:overview-table-to-ledgers", from: "/", to: "/ledgers", action: "click:전체 원장 · T-계정 보기" },
   { id: "link:overview-empty-cta-to-simulator", from: "/", to: "/simulator", action: "click:첫 주문 웹훅 발송하기" },
   { id: "link:brand-logo-to-overview", from: "/simulator", to: "/", action: "click:brand-logo" },
+  { id: "link:recon-to-lock-lab", from: "/reconciliation", to: "/lock-lab", action: "click:동시성 · 락 4축 실험실로 이동" },
+  { id: "link:lock-lab-to-recon", from: "/lock-lab", to: "/reconciliation", action: "click:3자 차액 대사 화면 보기" },
 ];
 
 export type VoucherFilterState = "ALL" | "SENT" | "PENDING" | "FAILED" | "DEAD_LETTER";
@@ -637,36 +647,34 @@ export const SIMULATOR_STATE_GRAPH: StateGraph<SimulatorUiState> = {
   ],
 };
 
-export type ReconciliationLabState =
-  | "AUDIT_TAB"
-  | "LAB_ALL"
-  | "LAB_METRIC_FILTERED"
-  | "LAB_SINGLE_RAN"
-  | "LAB_CLI_MODE"
-  | "LAB_CLI_RAN"
-  | "LAB_ALL_RAN";
+export type LockLabUiState =
+  | "EXP1_VIEW"
+  | "FOCUS_A"
+  | "EXP1_RAN_A"
+  | "EXP2_VIEW"
+  | "EXP2_RAN_COMPARE"
+  | "EXP3_VIEW"
+  | "HIST_FILTERED";
 
-/** 3자 차액 대사 화면의 탭 전환·고정 4축 트레이드오프 필터·gRPC JVM/CLI 스트림 실행·무한 스크롤 전이 그래프. */
-export const RECONCILIATION_LAB_GRAPH: StateGraph<ReconciliationLabState> = {
+/** 독립 /lock-lab 화면의 4축 무게중심 전환·EXP1~EXP3 전환·순수 HTTP 실행·이력 필터 전이 그래프. */
+export const LOCK_LAB_GRAPH: StateGraph<LockLabUiState> = {
   states: [
-    "AUDIT_TAB",
-    "LAB_ALL",
-    "LAB_METRIC_FILTERED",
-    "LAB_SINGLE_RAN",
-    "LAB_CLI_MODE",
-    "LAB_CLI_RAN",
-    "LAB_ALL_RAN",
+    "EXP1_VIEW",
+    "FOCUS_A",
+    "EXP1_RAN_A",
+    "EXP2_VIEW",
+    "EXP2_RAN_COMPARE",
+    "EXP3_VIEW",
+    "HIST_FILTERED",
   ],
   edges: [
-    { id: "rec:open-lab", from: "AUDIT_TAB", to: "LAB_ALL", action: "tab:experiments" },
-    { id: "rec:axis-throughput", from: "LAB_ALL", to: "LAB_METRIC_FILTERED", action: "axis:THROUGHPUT" },
-    { id: "rec:run-c2", from: "LAB_METRIC_FILTERED", to: "LAB_SINGLE_RAN", action: "run:C2" },
-    { id: "rec:axis-reset", from: "LAB_SINGLE_RAN", to: "LAB_ALL", action: "axis:ALL" },
-    { id: "rec:engine-cli", from: "LAB_ALL", to: "LAB_CLI_MODE", action: "engine:LOCAL_CLI_COMMAND" },
-    { id: "rec:run-cli", from: "LAB_CLI_MODE", to: "LAB_CLI_RAN", action: "run:CLI_EXP_REPORT_CHECK" },
-    { id: "rec:engine-jvm", from: "LAB_CLI_RAN", to: "LAB_ALL", action: "engine:IN_PROCESS_JVM" },
-    { id: "rec:run-all", from: "LAB_ALL", to: "LAB_ALL_RAN", action: "run:ALL" },
-    { id: "rec:back-audit", from: "LAB_ALL_RAN", to: "AUDIT_TAB", action: "tab:audit" },
+    { id: "lab:focus-a", from: "EXP1_VIEW", to: "FOCUS_A", action: "focus:A" },
+    { id: "lab:run-exp1-a", from: "FOCUS_A", to: "EXP1_RAN_A", action: "run:EXP1:A" },
+    { id: "lab:tab-exp2", from: "EXP1_RAN_A", to: "EXP2_VIEW", action: "exp:EXP2" },
+    { id: "lab:run-exp2-all", from: "EXP2_VIEW", to: "EXP2_RAN_COMPARE", action: "run:EXP2:COMPARE_ALL" },
+    { id: "lab:tab-exp3", from: "EXP2_RAN_COMPARE", to: "EXP3_VIEW", action: "exp:EXP3" },
+    { id: "lab:hist-exp3", from: "EXP3_VIEW", to: "HIST_FILTERED", action: "hist:EXP3" },
+    { id: "lab:reset-exp1", from: "HIST_FILTERED", to: "EXP1_VIEW", action: "reset:EXP1" },
   ],
 };
 

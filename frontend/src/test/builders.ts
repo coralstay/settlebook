@@ -23,6 +23,9 @@ import type {
   KeysetLedgerPage,
   LedgerEntryView,
   LedgerLineView,
+  LockLabHistoryPageView,
+  LockLabRunRecordView,
+  LockLabVariantResultView,
   ReconciliationRunView,
   RuleSnapshot,
   ScenarioExecutionResultView,
@@ -393,6 +396,109 @@ export function makeExperimentExecution(
     totalDurationMs: 145,
     allPassed: true,
     results: [makeScenarioExecutionResult()],
+    ...overrides,
+  };
+}
+
+export function makeLockLabVariantResult(
+  overrides: Partial<LockLabVariantResultView> = {}
+): LockLabVariantResultView {
+  return {
+    experimentId: "EXP1",
+    variant: "C",
+    variantTitle: "C안 · 중복 선차단 + stores FOR NO KEY UPDATE (현행)",
+    lockMechanism: "ON CONFLICT 선제거 → 누진제만 FOR NO KEY UPDATE (외래 키 비충돌)",
+    weightFocus: "일관성 + 처리량 · 지연 균형",
+    durationMs: 165,
+    axes: {
+      consistencyPassed: true,
+      consistencyViolations: 0,
+      consistencySummary: "오류 0건 · 누진 로열티 3,400원 정확 일치",
+      throughputOpsPerSec: 61,
+      throughputSummary: "61건/초 · 외래 키 비차단 3/3",
+      latencyP50Ms: 55,
+      latencyP95Ms: 125,
+      latencySummary: "외래 키 삽입 p95 6ms (비충돌) · 중복 p95 9ms",
+      simplicityGrade: "LOW",
+      simplicitySummary: "중복 선차단 + 규칙 분기 필요 · 누진 직렬화 잔존",
+    },
+    rawMetrics: {
+      expectedRoyaltyKrw: "3400",
+      actualRoyaltyKrw: "3400",
+      fkPassedWhileLocked: "3/3",
+    },
+    observations: ["FOR NO KEY UPDATE는 정합성을 지키면서 외래 키 FOR KEY SHARE와 충돌하지 않습니다."],
+    ...overrides,
+  };
+}
+
+export function makeLockLabRunRecord(
+  overrides: Partial<LockLabRunRecordView> = {}
+): LockLabRunRecordView {
+  return {
+    seq: 3,
+    runId: "locklab-exp1-compare_all-3",
+    experimentId: "EXP1",
+    variant: "COMPARE_ALL",
+    executedAt: "2026-12-17T09:00:00Z",
+    totalDurationMs: 420,
+    results: [
+      makeLockLabVariantResult({
+        variant: "A",
+        variantTitle: "A안 · 무잠금 (READ COMMITTED)",
+        lockMechanism: "명시적 행 잠금 없음",
+        weightFocus: "단순성 · 처리량 우선",
+        durationMs: 45,
+        axes: {
+          consistencyPassed: false,
+          consistencyViolations: 1,
+          consistencySummary: "쓰기 스큐 발생: 1,600원 vs 기대 3,400원 (오차 -1,800원)",
+          throughputOpsPerSec: 155,
+          throughputSummary: "155건/초 (무잠금 병렬)",
+          latencyP50Ms: 18,
+          latencyP95Ms: 35,
+          latencySummary: "주문 p95 35ms · 외래 키 p95 8ms",
+          simplicityGrade: "HIGH",
+          simplicitySummary: "행 잠금 0개 · 정산 일관성 실격",
+        },
+        rawMetrics: { expectedRoyaltyKrw: "3400", actualRoyaltyKrw: "1600", writeSkewDiffKrw: "-1800" },
+        observations: ["무잠금 시 동시 주문이 모두 2% 구간으로 계산되어 쓰기 스큐가 발생합니다."],
+      }),
+      makeLockLabVariantResult({
+        variant: "B",
+        variantTitle: "B안 · stores FOR UPDATE (중복 선차단 없음)",
+        lockMechanism: "SELECT ... FROM stores FOR UPDATE",
+        weightFocus: "일관성 · 단순성 우선",
+        durationMs: 240,
+        axes: {
+          consistencyPassed: true,
+          consistencyViolations: 0,
+          consistencySummary: "오류 0건 · 누진 로열티 3,400원 정확 일치",
+          throughputOpsPerSec: 42,
+          throughputSummary: "42건/초 · 외래 키 비차단 0/3",
+          latencyP50Ms: 120,
+          latencyP95Ms: 210,
+          latencySummary: "외래 키 삽입 p95 145ms (FOR KEY SHARE 충돌)",
+          simplicityGrade: "MEDIUM",
+          simplicitySummary: "단일 FOR UPDATE 경로 · 외래 키·중복 대기 대가",
+        },
+        rawMetrics: { expectedRoyaltyKrw: "3400", actualRoyaltyKrw: "3400", fkPassedWhileLocked: "0/3" },
+        observations: ["FOR UPDATE는 정합성을 지키지만 자식 외래 키 FOR KEY SHARE까지 차단합니다."],
+      }),
+      makeLockLabVariantResult(),
+    ],
+    ...overrides,
+  };
+}
+
+export function makeLockLabHistoryPage(
+  overrides: Partial<LockLabHistoryPageView> = {}
+): LockLabHistoryPageView {
+  return {
+    items: [makeLockLabRunRecord()],
+    hasNext: false,
+    nextCursorSeq: 0,
+    totalCount: 1,
     ...overrides,
   };
 }

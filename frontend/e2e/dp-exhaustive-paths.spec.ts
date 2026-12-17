@@ -37,7 +37,7 @@ import {
   enumerateEdgePairs,
   INTERNAL_PAGE_LINKS,
   LEDGER_STATE_GRAPH,
-  RECONCILIATION_LAB_GRAPH,
+  LOCK_LAB_GRAPH,
   RULE_STATE_GRAPH,
   SIMULATOR_STATE_GRAPH,
   solveBitmaskRouteTour,
@@ -54,6 +54,7 @@ const ROUTE_TITLES: Record<ConsoleRoute, string> = {
   "/ledgers": "일별 정산 · 복식부기 원장",
   "/rules": "정산 규칙 · 시뮬레이터",
   "/reconciliation": "3자 차액 대사",
+  "/lock-lab": "동시성 · 락 4축 실험실",
   "/vouchers": "회계 전표 · 회로 차단기",
   "/simulator": "외부 시뮬레이터 · 장애 주입",
 };
@@ -69,8 +70,8 @@ const VOUCHER_FILTER_META: Record<
   DEAD_LETTER: { label: "격리 보관 (DEAD_LETTER)", queryStatus: "DEAD_LETTER", expectedTotalRows: 2 },
 };
 
-test("executes the complete 6x5=30 directed route transition Eulerian tour without full reloads", async ({ page }) => {
-  test.setTimeout(60_000);
+test("executes the complete 7x6=42 directed route transition Eulerian tour without full reloads", async ({ page }) => {
+  test.setTimeout(90_000);
 
   // Arrange
   const bitmaskTour = solveBitmaskRouteTour(CONSOLE_ROUTES);
@@ -103,7 +104,7 @@ test("executes the complete 6x5=30 directed route transition Eulerian tour witho
   }
 
   // Assert
-  expect(coveredEdgeIds.size).toBe(30);
+  expect(coveredEdgeIds.size).toBe(42);
   expect(currentRoute).toBe("/");
   expect(await page.evaluate(() => (window as unknown as { __dpSpaMarker?: string }).__dpSpaMarker)).toBe("alive");
 });
@@ -112,6 +113,7 @@ test("traverses every internal in-page link and verifies empty states across con
   page,
   backend,
 }) => {
+  test.setTimeout(60_000);
   // Arrange
   const coveredLinkIds = new Set<string>();
 
@@ -162,6 +164,14 @@ test("traverses every internal in-page link and verifies empty states across con
   await expect(
     page.getByText("실행된 대사 이력이 없습니다. 상단에서 영업일을 선택해 대사를 실행해 보세요.")
   ).toBeVisible();
+  await page.getByRole("link", { name: /동시성 · 락 4축 실험실로 이동/ }).click();
+  await expect(page).toHaveURL("/lock-lab");
+  await expect(page.getByTestId("lock-lab-why-reconciliation")).toBeVisible();
+  coveredLinkIds.add("link:recon-to-lock-lab");
+
+  await page.getByRole("link", { name: /3자 차액 대사 화면 보기/ }).click();
+  await expect(page).toHaveURL("/reconciliation");
+  coveredLinkIds.add("link:lock-lab-to-recon");
 
   await page.goto("/vouchers");
   await expect(page.getByText("표시할 회계 전표가 없습니다.")).toBeVisible();
@@ -253,7 +263,7 @@ test("executes all 6 AUTH_DECISION_DAG paths and recovers transparently from 401
           });
           backend.features = { ...defaultFeatures, rule_studio: false, chaos_simulator: false };
           await page.goto("/");
-          await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(4);
+          await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(5);
           break;
         case "auth:logout-admin":
         case "auth:logout-viewer":
@@ -671,97 +681,86 @@ test("covers every mobile drawer close path: X button, backdrop click, and menu 
   await expect(page.getByRole("navigation")).toBeHidden();
 });
 
-test("executes 100% of RECONCILIATION_LAB_GRAPH 1-Switch (15 edge pairs), sticky metric header, gRPC infinite scroll, and dark mode", async ({
+test("executes 100% of LOCK_LAB_GRAPH 1-Switch (7 edge pairs), sticky 4-axis header, pure HTTP keyset infinite scroll, and dark mode", async ({
   page,
   backend,
 }) => {
   test.setTimeout(60_000);
 
   // Arrange
-  const walk = solveEdgePairCoverWalk(RECONCILIATION_LAB_GRAPH, "AUDIT_TAB");
-  const expectedPairs = enumerateEdgePairs(RECONCILIATION_LAB_GRAPH);
+  const walk = solveEdgePairCoverWalk(LOCK_LAB_GRAPH, "EXP1_VIEW");
+  const expectedPairs = enumerateEdgePairs(LOCK_LAB_GRAPH);
   const executedEdgeIds = new Set<string>();
   const executedPairIds = new Set<string>();
   let prevEdgeId: string | null = null;
 
-  await page.goto("/reconciliation");
-  await expect(page.getByRole("tab", { name: "3자 차액 대사" })).toHaveAttribute("aria-selected", "true");
+  await page.goto("/lock-lab");
+  await expect(page.getByTestId("lock-lab-why-reconciliation")).toBeVisible();
+  await expect(page.getByTestId("chapter-1-schema-sync")).toBeVisible();
+  await expect(page.getByTestId("chapter-2-flush-lifecycle")).toBeVisible();
+  await expect(page.getByTestId("chapter-3-pg-locks")).toBeVisible();
+  await expect(page.getByTestId("sticky-4axis-header")).toBeVisible();
 
-  // Act: 1-Switch cover walk across audit tab, sticky 4-axis trade-off header, JVM & CLI gRPC streaming
+  // Act: 1-Switch cover walk across 4-axis focus, EXP1/EXP2/EXP3 tabs, pure HTTP REST A/B/C runs, and history filter
   for (const step of walk.steps) {
     switch (step.action) {
-      case "tab:experiments":
-        await page.getByRole("tab", { name: /동시성 문제 실험해보기/ }).click();
-        await expect(page.getByTestId("sticky-metrics-header")).toBeVisible();
-        await expect(page.getByTestId("tradeoff-4axis-matrix")).toBeVisible();
-        await expect(page.getByTestId("experiment-card-C2")).toBeVisible();
-        await expect(page.getByTestId("experiment-card-R1")).toBeVisible();
+      case "focus:A":
+        await page.getByTestId("focus-variant-A").click();
+        await expect(page.getByTestId("axis-gauge-CONSISTENCY")).toContainText("FAIL");
         break;
-      case "axis:THROUGHPUT":
-        await page.getByTestId("axis-tile-THROUGHPUT").click();
-        await expect(page.getByTestId("experiment-card-C2")).toBeVisible();
-        await expect(page.getByTestId("experiment-card-R4")).toBeVisible();
-        await expect(page.getByTestId("experiment-card-R1")).toHaveCount(0);
+      case "run:EXP1:A":
+        await page.getByRole("button", { name: "A안 실행" }).click();
+        await expect(page.getByTestId("variant-card-EXP1-A")).toContainText("EXP1 A안 일관성 위반 실측");
         break;
-      case "run:C2":
-        await page.getByRole("button", { name: "C2 실행" }).click();
-        await expect(page.getByTestId("experiment-result-C2")).toBeVisible();
-        await expect(page.getByTestId("grpc-stream-console")).toContainText("RUN_COMPLETED");
+      case "exp:EXP2":
+        await page.getByTestId("exp-tab-EXP2").click();
+        await expect(page.getByTestId("variant-card-EXP2-B")).toBeVisible();
         break;
-      case "axis:ALL":
-        await page.getByRole("button", { name: /전체 4축 보기/ }).click();
-        await expect(page.getByTestId("experiment-card-R1")).toBeVisible();
+      case "run:EXP2:COMPARE_ALL":
+        await page.getByRole("button", { name: /EXP2 A·B·C 3종 동시 비교 실행/ }).click();
+        await expect(page.getByTestId("variant-card-EXP2-C")).toContainText("EXP2 C안 정합성 통과");
         break;
-      case "engine:LOCAL_CLI_COMMAND":
-        await page.getByRole("button", { name: /로컬 화이트리스트 CLI/ }).click();
-        await expect(page.getByRole("button", { name: "화이트리스트 CLI 스트림 실행" })).toBeVisible();
+      case "exp:EXP3":
+        await page.getByTestId("exp-tab-EXP3").click();
+        await expect(page.getByTestId("variant-card-EXP3-C")).toBeVisible();
         break;
-      case "run:CLI_EXP_REPORT_CHECK":
-        await page.getByRole("button", { name: "화이트리스트 CLI 스트림 실행" }).click();
-        await expect(page.getByTestId("grpc-stream-console")).toContainText("[experiment-report-check] PASS");
+      case "hist:EXP3":
+        await page.getByRole("group", { name: "이력 실험 필터" }).getByRole("button", { name: "EXP3" }).click();
+        await expect(page.getByTestId("chapter-5-infinite-history")).toContainText("EXP3");
         break;
-      case "engine:IN_PROCESS_JVM":
-        await page.getByRole("button", { name: /인프로세스 JVM/ }).click();
-        await expect(page.getByRole("button", { name: /전체 7개 실험 실행/ })).toBeVisible();
-        break;
-      case "run:ALL":
-        await page.getByRole("button", { name: /전체 7개 실험 실행/ }).click();
-        await expect(page.getByTestId("experiment-result-R4")).toBeVisible();
-        break;
-      case "tab:audit":
-        await page.getByRole("tab", { name: "3자 차액 대사" }).click();
-        await expect(page.getByText("대사 실행 감사 이력")).toBeVisible();
+      case "reset:EXP1":
+        await page.getByRole("group", { name: "이력 실험 필터" }).getByRole("button", { name: "전체 실험" }).click();
+        await page.getByTestId("exp-tab-EXP1").click();
+        await expect(page.getByTestId("variant-card-EXP1-C")).toBeVisible();
         break;
       default:
-        throw new Error(`처리되지 않은 3자 대사 실험 탭 전이: ${step.action}`);
+        throw new Error(`처리되지 않은 4축 락 실험실 전이: ${step.action}`);
     }
     if (prevEdgeId !== null) executedPairIds.add(`${prevEdgeId}>>${step.id}`);
     prevEdgeId = step.id;
     executedEdgeIds.add(step.id);
   }
 
-  // Assert 100% 0-Switch & 1-Switch coverage
-  expect(executedEdgeIds).toEqual(new Set(RECONCILIATION_LAB_GRAPH.edges.map((e) => e.id)));
+  // Assert 100% 0-Switch & 1-Switch coverage via pure HTTP REST (zero gRPC calls!)
+  expect(executedEdgeIds).toEqual(new Set(LOCK_LAB_GRAPH.edges.map((e) => e.id)));
   expect(executedPairIds).toEqual(new Set(expectedPairs.map((p) => p.id)));
-  expect(backend.requestsTo("GET", "/api/v1/experiments/report").length).toBeGreaterThanOrEqual(1);
-  expect(backend.requestsTo("POST", "/api/grpc/experiments/stream").length).toBeGreaterThanOrEqual(3);
+  expect(backend.requestsTo("POST", "/api/v1/experiments/lock-lab/run").length).toBeGreaterThanOrEqual(2);
+  expect(backend.requestsTo("GET", "/api/v1/experiments/lock-lab/runs").length).toBeGreaterThanOrEqual(2);
+  expect(backend.requestsTo("POST", "/api/grpc/experiments/stream")).toHaveLength(0);
 
-  // Verify Sticky Metrics Header CSS position + Keyset Infinite Scroll via IntersectionObserver
-  await page.getByRole("tab", { name: /동시성 문제 실험해보기/ }).click();
-  const stickyPos = await page.getByTestId("sticky-metrics-header").evaluate((el) => getComputedStyle(el).position);
+  // Verify Sticky 4-Axis Header CSS position + Pure HTTP Keyset Infinite Scroll via IntersectionObserver
+  const stickyPos = await page.getByTestId("sticky-4axis-header").evaluate((el) => getComputedStyle(el).position);
   expect(stickyPos).toBe("sticky");
 
-  // Scroll infinite-scroll sentinel into view until all keyset cursor pages are loaded
-  const sentinel = page.getByTestId("infinite-scroll-sentinel");
+  const sentinel = page.getByTestId("locklab-scroll-sentinel");
   for (let i = 0; i < 6; i += 1) {
     await sentinel.scrollIntoViewIfNeeded();
-    if (await page.getByText(/모든 실행 이력을 불러왔습니다/).isVisible()) {
+    if (await page.getByText(/모든 4축 실험 이력을 불러왔습니다/).isVisible()) {
       break;
     }
     await page.waitForTimeout(150);
   }
-  await expect(page.getByText(/모든 실행 이력을 불러왔습니다/)).toBeVisible();
-  expect(backend.requestsTo("GET", "/api/grpc/experiments/runs").length).toBeGreaterThanOrEqual(2);
+  await expect(page.getByText(/모든 4축 실험 이력을 불러왔습니다/)).toBeVisible();
 
   // Dark Mode toggle, DOM class, computed dark background, and reload persistence
   const toggle = page.getByTestId("theme-toggle");

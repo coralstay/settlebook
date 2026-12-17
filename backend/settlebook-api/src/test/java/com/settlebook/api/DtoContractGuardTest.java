@@ -27,6 +27,7 @@ import com.settlebook.api.domain.auth.RefreshTokenEntity;
 import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.experiment.ExperimentViews;
+import com.settlebook.api.experiment.LockLabViews;
 import com.settlebook.api.feature.FeatureFlagService;
 import com.settlebook.api.ingestion.DeliveryEventIngestionService;
 import com.settlebook.api.ingestion.NormalizedDeliveryCommand;
@@ -99,12 +100,16 @@ class DtoContractGuardTest {
 		Map.entry("ExperimentScenarioReportView", ExperimentViews.ExperimentScenarioReportView.class),
 		Map.entry("ExternalGroundTruthReport", ExternalReconciliationEvaluator.ExternalGroundTruthReport.class),
 		Map.entry("ExternalPlatformOrderItem", ExternalReconciliationEvaluator.ExternalPlatformOrderItem.class),
+		Map.entry("FourAxisScoreView", LockLabViews.FourAxisScoreView.class),
 		Map.entry("IngestionOutcome", DeliveryEventIngestionService.IngestionOutcome.class),
 		Map.entry("KeysetLedgerPage", SettlementReportService.KeysetLedgerPage.class),
 		Map.entry("LedgerDraft", SettlementCalculationResult.LedgerDraft.class),
 		Map.entry("LedgerEntryView", SettlementReportService.LedgerEntryView.class),
 		Map.entry("LedgerLineDraft", SettlementCalculationResult.LedgerLineDraft.class),
 		Map.entry("LedgerLineView", SettlementReportService.LedgerLineView.class),
+		Map.entry("LockLabHistoryPageView", LockLabViews.LockLabHistoryPageView.class),
+		Map.entry("LockLabRunRecordView", LockLabViews.LockLabRunRecordView.class),
+		Map.entry("LockLabVariantResultView", LockLabViews.LockLabVariantResultView.class),
 		Map.entry("LoginRequest", AuthController.LoginRequest.class),
 		Map.entry("MetricComparisonView", ExperimentViews.MetricComparisonView.class),
 		Map.entry("PreviewSettlementRequest", TenantRuleController.PreviewSettlementRequest.class),
@@ -114,6 +119,7 @@ class DtoContractGuardTest {
 		Map.entry("RoyaltyTier", SettlementRuleSpec.RoyaltyTier.class),
 		Map.entry("RuleSnapshot", TenantRuleService.RuleSnapshot.class),
 		Map.entry("RunExperimentRequest", ExperimentViews.RunExperimentRequest.class),
+		Map.entry("RunLockLabRequest", LockLabViews.RunLockLabRequest.class),
 		Map.entry("RunReconciliationRequest", ReconciliationController.RunReconciliationRequest.class),
 		Map.entry("ScenarioExecutionResultView", ExperimentViews.ScenarioExecutionResultView.class),
 		Map.entry("SettlementCalculationResult", SettlementCalculationResult.class),
@@ -828,6 +834,15 @@ class DtoContractGuardTest {
 			new ExperimentViews.ReproducibleCommandView("CMD_ALL", "전체 실행", "make experiment", "설명");
 		ExperimentViews.ScenarioExecutionResultView execResultView =
 			new ExperimentViews.ScenarioExecutionResultView("C2", "CONCURRENCY", "단일 전표 증폭", true, 120L, "통과", "make experiment SCENARIO=C2", Map.of("erpPostCallsOnSuccess", 1), List.of("POST 1회"));
+		LockLabViews.FourAxisScoreView fourAxisScore = new LockLabViews.FourAxisScoreView(
+			true, 0, "오류 0건", 61L, "61건/초", 55L, 125L, "p95 125ms", "LOW", "규칙 분기 필요"
+		);
+		LockLabViews.LockLabVariantResultView lockVariantResult = new LockLabViews.LockLabVariantResultView(
+			"EXP1", "C", "C안", "FOR NO KEY UPDATE", "균형", 165L, fourAxisScore, Map.of("royalty", "3400"), List.of("통과")
+		);
+		LockLabViews.LockLabRunRecordView lockRunRecord = new LockLabViews.LockLabRunRecordView(
+			1L, "locklab-exp1-c-1", "EXP1", "C", NOW, 165L, List.of(lockVariantResult)
+		);
 
 		Map<String, Object[]> args = new LinkedHashMap<>();
 		args.put("AccountCodeMapping", new Object[]{"1080", "4010", "4020", "2550", "2510", "8310", "8320", "2520", "8331", "8332"});
@@ -844,12 +859,16 @@ class DtoContractGuardTest {
 		args.put("ExperimentScenarioReportView", new Object[]{"C2", "CONCURRENCY", "단일 전표 증폭", "문제", "수정", "기대", "make experiment SCENARIO=C2", List.of(metricView)});
 		args.put("ExternalGroundTruthReport", new Object[]{DAY, "MATCHED", false, List.of("MATCHED"), reconView, 1, 1, 1, 1, List.of(), List.of(), List.of(), List.of(), List.of(), List.of()});
 		args.put("ExternalPlatformOrderItem", new Object[]{"BAEMIN_SIM", "ORD-1", 22_000L});
+		args.put("FourAxisScoreView", new Object[]{true, 0, "오류 0건", 61L, "61건/초", 55L, 125L, "p95 125ms", "LOW", "규칙 분기 필요"});
 		args.put("IngestionOutcome", new Object[]{"PROCESSED", ID, "BAEMIN_SIM", "evt-1", DAY, ID, ID});
 		args.put("KeysetLedgerPage", new Object[]{List.of(entryView), true, DAY, ID});
 		args.put("LedgerDraft", new Object[]{DAY, EntryType.ORIGINAL, 10_000L, 10_000L, "분개", List.of(lineDraft1, lineDraft2)});
 		args.put("LedgerEntryView", new Object[]{ID, ID, DAY, 1, "ORIGINAL", null, 10_000L, 10_000L, "분개", NOW_OFFSET, List.of(lineView)});
 		args.put("LedgerLineDraft", new Object[]{(short) 1, EntrySide.DEBIT, "1080", "미수금", 10_000L, null});
 		args.put("LedgerLineView", new Object[]{(short) 1, "DEBIT", "1080", "미수금", 10_000L, null});
+		args.put("LockLabHistoryPageView", new Object[]{List.of(lockRunRecord), true, 1L, 3});
+		args.put("LockLabRunRecordView", new Object[]{1L, "locklab-exp1-c-1", "EXP1", "C", NOW, 165L, List.of(lockVariantResult)});
+		args.put("LockLabVariantResultView", new Object[]{"EXP1", "C", "C안", "FOR NO KEY UPDATE", "균형", 165L, fourAxisScore, Map.of("royalty", "3400"), List.of("통과")});
 		args.put("LoginRequest", new Object[]{"admin@settlebook.dev", "Settlebook!2026"});
 		args.put("MetricComparisonView", new Object[]{"erpPostCallsOnSuccess", "외부 POST 호출 수", "8", "1", "-7", true});
 		args.put("PreviewSettlementRequest", new Object[]{null, null, null, orderInput});
@@ -859,6 +878,7 @@ class DtoContractGuardTest {
 		args.put("RoyaltyTier", new Object[]{10_000_000L, 250});
 		args.put("RuleSnapshot", new Object[]{ID, ID, 1, NOW, ruleSpec});
 		args.put("RunExperimentRequest", new Object[]{"ALL"});
+		args.put("RunLockLabRequest", new Object[]{"EXP1", "COMPARE_ALL"});
 		args.put("RunReconciliationRequest", new Object[]{null, DAY});
 		args.put("ScenarioExecutionResultView", new Object[]{"C2", "CONCURRENCY", "단일 전표 증폭", true, 120L, "통과", "make experiment SCENARIO=C2", Map.of("erpPostCallsOnSuccess", 1), List.of("POST 1회")});
 		args.put("SettlementCalculationResult", new Object[]{DAY, 1, 32_000L, 3_000L, 1_000L, 0L, 0L, 26_364L, 2_636L, 0L, 2_176L, 960L, 31_000L, 27_864L, ledgerDraft});
