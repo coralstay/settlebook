@@ -12,7 +12,7 @@ REGION ?= asia-northeast3
 ORDERS ?= 100000
 ARGS ?=
 
-.PHONY: help hooks lint security pricing cost test-pricing verify-cost report report-check ops-report ops-report-check deploy-status
+.PHONY: help hooks lint security pricing cost test-pricing verify-cost report report-check ops-report ops-report-check deploy-status branch-protection-check
 
 help: ## 사용 가능한 타깃 목록 출력
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-20s %s\n", $$1, $$2}'
@@ -54,3 +54,6 @@ ops-report-check: ## 커밋된 주간 운영 리포트 원시 JSON SHA-256과 OP
 
 deploy-status: ## 실시간 Cloud Run·Cloud SQL 배포 상태 및 고아 과금 자원 0건 점검
 	python3 scripts/check_deploy_status.py
+
+branch-protection-check: ## GitHub main 브랜치 보호 정책(필수 검사 8종·enforce_admins·서명) 드리프트 점검
+	python3 scripts/check_branch_protection.py

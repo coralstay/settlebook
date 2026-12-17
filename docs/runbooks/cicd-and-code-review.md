@@ -24,7 +24,7 @@ updated_date: '2026-12-17'
 | **단기 작업 브랜치** | `feat/*`, `fix/*`, `chore/*`, `docs/*`, `dependabot/*`, `chore/weekly-*`, `chore/release-*` — **수명 수 시간~최대 1~2일** 목표, 소규모 배치로 자주 통합 |
 | **병합 방식** | **`Squash and merge` 전용** (`allow_squash_merge: true`, `allow_merge_commit: false`, `allow_rebase_merge: false`, `required_linear_history: true`, `allow_auto_merge: true`) |
 | **브랜치 정리** | 병합 직후 단기 브랜치 자동 삭제 (`delete_branch_on_merge: true`) |
-| **보호 및 무결성** | `main` 필수 상태 검사 7종(`Backend`, `Frontend`, `Infrastructure & Security`, `Secret Scan`, `IaC/Container CVE`, `SonarQube`, `Source Header`) · 병합 전 최신화(`strict: true`) · 서명 커밋 필수(`required_signatures: true`) · 강제 푸시/삭제 차단 |
+| **보호 및 무결성** | `main` 필수 상태 검사 8종(`Backend`, `Frontend`, `Infrastructure & Security`, `Secret Scan`, `IaC/Container CVE`, `SonarQube`, `Source Header`, `Terraform Cost Policy & Infracost ($10 Net Cash Gate)`) · 병합 전 최신화(`strict: true`) · 관리자 우회 차단(`enforce_admins: true`) · 서명 커밋 필수(`required_signatures: true`) · 모든 외부 GitHub Actions 40자리 불변 커밋 `SHA` 고정 · 강제 푸시/삭제 차단 |
 | **릴리스 및 구버전 핫픽스** | **배포 버튼은 사람이 직접 실행(지속적 전달, `workflow_dispatch` 전용)**: 기본 서버리스 운영 환경은 [`deploy-cloudrun.yml`](../../.github/workflows/deploy-cloudrun.yml)으로 `Google Cloud Run` 3종(`settlebook-simulator`·`settlebook-api`·`settlebook-web`, 최소 인스턴스 0·요청 시 과금)에 `dev`(외부 트래픽 0% 개발 프리뷰 태그) 또는 `prod`(후보 검수 후 무중단 100% 전환)로 수동 배포합니다. 선택적 `Google Kubernetes Engine` 운영 모드는 [`cd-image-release.yml`](../../.github/workflows/cd-image-release.yml)으로 `deploy/helm/*/values-prod.yaml` 태그 갱신 풀 리퀘스트를 생성합니다. 외부 운영·개발·테넌트별 화면과 API 노출은 서버 단일 정본(`/api/v1/capabilities`), `@RequiresFeature` 인터셉터, 프론트엔드 `FeatureGate`로 제어하며, 구버전 긴급 패치는 실제 필요 시 릴리스 태그(`vX.Y.Z`)에서 `release/vX.Y`를 사후 분기해 `cherry-pick`합니다. |
 
 ---
@@ -110,7 +110,7 @@ flowchart TD
 4. `settlebook` 저장소의 `Settings` → `Secrets and variables` → `Actions` → `New repository secret`에 `COPILOT_GITHUB_TOKEN`으로 등록합니다(`review` 잡에만 주입됨).
 
 ### 5.2 자동 풀 리퀘스트 생성 및 서명 커밋용 개인 `GitHub App` (A안)
-`main` 브랜치는 필수 상태 검사 7종과 커밋 서명 강제(`required_signatures: true`)를 요구하므로, 주간 리포트·운영 리포트·코드 리뷰·GitOps 릴리스 워크플로는 **`actions/create-github-app-token@v3.4.0`**과 [`scripts/create_verified_pr_commit.py`](../../scripts/create_verified_pr_commit.py)(`GraphQL createCommitOnBranch`)로 **1시간 유효 일회용 토큰**과 **GitHub 서명 검증(`Verified`) 커밋**을 생성합니다.
+`main` 브랜치는 필수 상태 검사 8종과 커밋 서명 강제(`required_signatures: true`)·관리자 우회 차단(`enforce_admins: true`)을 요구하므로, 주간 리포트·운영 리포트·코드 리뷰·GitOps 릴리스 워크플로는 **`actions/create-github-app-token`**과 [`scripts/create_verified_pr_commit.py`](../../scripts/create_verified_pr_commit.py)(`GraphQL createCommitOnBranch`)로 **1시간 유효 일회용 토큰**과 **GitHub 서명 검증(`Verified`) 커밋**을 생성합니다.
 
 1. GitHub `Settings` → `Developer settings` → `GitHub Apps` → `New GitHub App`으로 이동합니다.
    - 이름: 예 `coralstay-weekly-pr-bot` (개인 계정 전용 `Only on this account`, Webhook `Active` 체크 해제)
@@ -157,4 +157,7 @@ act pull_request -W .github/workflows/cost.yml -j cost-guardrails
 # 5. 실시간 Google Cloud 서버리스 배포 상태·고아 과금 자원(GKE·고정 IP·포워딩 규칙·VPC 커넥터) 0건 일괄 점검
 python3 scripts/check_deploy_status.py
 python3 scripts/check_deploy_status.py --json
+
+# 6. GitHub main 브랜치 보호 정책(필수 검사 8종·enforce_admins·서명) 드리프트 점검
+python3 scripts/check_branch_protection.py
 ```
