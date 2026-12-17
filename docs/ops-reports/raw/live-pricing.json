@@ -1,23 +1,22 @@
 {
   "baseline_breakdown_usd": {
     "Artifact Registry 컨테이너 저장소 (1.5 GiB, 무료 0.5 GiB 적용)": 0.1,
+    "Cloud Run v2 3종 (web·api·simulator, min=0 유휴 0원 · Direct VPC Egress $0)": 0.0,
     "Cloud SQL PD-SSD 스토리지 (20 GiB)": 4.42,
-    "Cloud SQL PostgreSQL db-f1-micro (단일 존 · 730시간)": 10.001,
+    "Cloud SQL PostgreSQL 18 db-f1-micro (단일 존 · 비공개 VPC · 730시간)": 10.001,
     "Cloud SQL 자동 백업 (5 GiB)": 0.52,
-    "GKE Autopilot 클러스터 관리비 (730시간)": 73.0,
-    "GKE Autopilot 파드 3종 (1.00 vCPU · 1.75 GiB RAM · 3.0 GiB 임시디스크)": 49.912892,
-    "Secret Manager (5버전 · 월 2,000회 조회, 무료 티어 적용)": 0.0,
-    "전역 고정 외부 IP (ingress_ip)": 10.95
+    "Secret Manager (5버전 · 월 2,000회 조회, 무료 티어 적용)": 0.0
   },
-  "baseline_monthly_gross_usd": 148.9039,
+  "baseline_monthly_gross_usd": 15.041,
   "baseline_monthly_net_usd": 0.0,
   "credits_usd": {
     "ai_ultra_monthly": 100.0,
-    "gke_free_cluster": 74.4,
+    "gke_free_cluster": 0.0,
     "net_cash_cap": 10.0
   },
   "currency": "USD",
-  "fetched_at_utc": "2026-12-17T05:29:43Z",
+  "deploy_mode": "serverless",
+  "fetched_at_utc": "2026-12-17T10:37:12Z",
   "infracost_resources": [],
   "infracost_source": "사용자 옵션으로 비활성화",
   "profile": {
@@ -28,6 +27,7 @@
     "baseline_vcpu": 1.0,
     "db_backup_gib": 5.0,
     "db_ssd_gib": 20.0,
+    "deploy_mode": "serverless",
     "krw_per_usd": 1400.0,
     "monthly_orders": 100000,
     "order_db_footprint_kib": 3.0,
@@ -35,57 +35,60 @@
     "region": "asia-northeast3",
     "secret_monthly_accesses": 2000,
     "secret_versions": 5,
+    "serverless_order_ram_gib": 1.0,
+    "serverless_order_vcpu": 1.0,
+    "serverless_requests_per_order": 3.0,
     "static_ip_monthly_usd": 10.95
   },
   "region": "asia-northeast3",
   "scenarios": [
     {
-      "fully_loaded_gross_per_order_usd": 148.90389224999998,
+      "fully_loaded_gross_per_order_usd": 15.0410012985,
       "fully_loaded_net_per_order_usd": 0.0,
-      "gross_monthly_usd": 148.90389224999998,
-      "marginal_cost_per_order_usd": 1.2539730109320747e-06,
+      "gross_monthly_usd": 15.0410012985,
+      "marginal_cost_per_order_usd": 3.130786071777344e-06,
       "monthly_orders": 1,
       "net_monthly_usd": 0.0,
       "variable_db_growth_usd": 0.0,
-      "variable_extra_compute_usd": 0.0,
+      "variable_extra_compute_usd": 1.2985000000000001e-06,
       "variable_pubsub_usd": 0.0,
-      "variable_total_usd": 0.0
+      "variable_total_usd": 1.2985000000000001e-06
     },
     {
-      "fully_loaded_gross_per_order_usd": 0.014890389224999998,
+      "fully_loaded_gross_per_order_usd": 0.0015053985,
       "fully_loaded_net_per_order_usd": 0.0,
-      "gross_monthly_usd": 148.90389224999998,
-      "marginal_cost_per_order_usd": 1.2539730109320747e-06,
+      "gross_monthly_usd": 15.053984999999999,
+      "marginal_cost_per_order_usd": 3.130786071777344e-06,
       "monthly_orders": 10000,
       "net_monthly_usd": 0.0,
       "variable_db_growth_usd": 0.0,
-      "variable_extra_compute_usd": 0.0,
+      "variable_extra_compute_usd": 0.012985000000000002,
       "variable_pubsub_usd": 0.0,
-      "variable_total_usd": 0.0
+      "variable_total_usd": 0.012985000000000002
     },
     {
-      "fully_loaded_gross_per_order_usd": 0.0014890389224999998,
+      "fully_loaded_gross_per_order_usd": 0.00015170849999999997,
       "fully_loaded_net_per_order_usd": 0.0,
-      "gross_monthly_usd": 148.90389224999998,
-      "marginal_cost_per_order_usd": 1.2539730109320747e-06,
+      "gross_monthly_usd": 15.170849999999998,
+      "marginal_cost_per_order_usd": 3.130786071777344e-06,
       "monthly_orders": 100000,
       "net_monthly_usd": 0.0,
       "variable_db_growth_usd": 0.0,
-      "variable_extra_compute_usd": 0.0,
+      "variable_extra_compute_usd": 0.12985000000000002,
       "variable_pubsub_usd": 0.0,
-      "variable_total_usd": 0.0
+      "variable_total_usd": 0.12985000000000002
     },
     {
-      "fully_loaded_gross_per_order_usd": 0.00014890389225,
+      "fully_loaded_gross_per_order_usd": 1.67395e-05,
       "fully_loaded_net_per_order_usd": 0.0,
-      "gross_monthly_usd": 148.90389224999998,
-      "marginal_cost_per_order_usd": 1.2539730109320747e-06,
+      "gross_monthly_usd": 16.7395,
+      "marginal_cost_per_order_usd": 3.130786071777344e-06,
       "monthly_orders": 1000000,
       "net_monthly_usd": 0.0,
       "variable_db_growth_usd": 0.0,
-      "variable_extra_compute_usd": 0.0,
+      "variable_extra_compute_usd": 1.6985,
       "variable_pubsub_usd": 0.0,
-      "variable_total_usd": 0.0
+      "variable_total_usd": 1.6985
     }
   ],
   "sku_rates": {
@@ -97,6 +100,33 @@
       "service": "Artifact Registry",
       "sku_id": "8502-299A-ABAF",
       "usage_unit": "gibibyte month"
+    },
+    "cloud_run_cpu_sec": {
+      "description": "Services CPU Tier 2  (Request-based billing)",
+      "free_tier_limit": 0.0,
+      "paid_unit_price_usd": 3.36e-05,
+      "region": "asia-northeast3",
+      "service": "Google Cloud Run v2",
+      "sku_id": "085C-A237-027A",
+      "usage_unit": "second"
+    },
+    "cloud_run_mem_gib_sec": {
+      "description": "Services Memory Tier 2 (Request-based billing)",
+      "free_tier_limit": 0.0,
+      "paid_unit_price_usd": 3.5e-06,
+      "region": "asia-northeast3",
+      "service": "Google Cloud Run v2",
+      "sku_id": "600C-3782-6708",
+      "usage_unit": "gibibyte second"
+    },
+    "cloud_run_requests": {
+      "description": "Requests",
+      "free_tier_limit": 2000000.0,
+      "paid_unit_price_usd": 4e-07,
+      "region": "global",
+      "service": "Google Cloud Run v2",
+      "sku_id": "2DA5-55D3-E679",
+      "usage_unit": "count"
     },
     "cloudsql_backup_gib_month": {
       "description": "Cloud SQL: Backups in Seoul",
@@ -124,51 +154,6 @@
       "service": "Cloud SQL for PostgreSQL",
       "sku_id": "B160-DAEA-03EE",
       "usage_unit": "gibibyte month"
-    },
-    "gke_autopilot_cluster_hour": {
-      "description": "Autopilot Kubernetes Clusters",
-      "free_tier_limit": 0.0,
-      "paid_unit_price_usd": 0.1,
-      "region": "global",
-      "service": "Google Kubernetes Engine Autopilot",
-      "sku_id": "F52D-A61F-C7D1",
-      "usage_unit": "hour"
-    },
-    "gke_autopilot_ephemeral_gib_hour": {
-      "description": "Autopilot Pod Ephemeral Storage Requests (asia-northeast3)",
-      "free_tier_limit": 0.0,
-      "paid_unit_price_usd": 7.04e-05,
-      "region": "asia-northeast3",
-      "service": "Google Kubernetes Engine Autopilot",
-      "sku_id": "C199-53F3-853F",
-      "usage_unit": "gibibyte hour"
-    },
-    "gke_autopilot_mcpu_hour": {
-      "description": "Autopilot Pod mCPU Requests (asia-northeast3)",
-      "free_tier_limit": 0.0,
-      "paid_unit_price_usd": 5.71e-05,
-      "region": "asia-northeast3",
-      "service": "Google Kubernetes Engine Autopilot",
-      "sku_id": "1B01-EA38-854B",
-      "usage_unit": "hour"
-    },
-    "gke_autopilot_ram_gib_hour": {
-      "description": "Autopilot Pod Memory Requests (asia-northeast3)",
-      "free_tier_limit": 0.0,
-      "paid_unit_price_usd": 0.0063215,
-      "region": "asia-northeast3",
-      "service": "Google Kubernetes Engine Autopilot",
-      "sku_id": "6E83-9A35-8F19",
-      "usage_unit": "gibibyte hour"
-    },
-    "pubsub_delivery_tib": {
-      "description": "Message Delivery Basic",
-      "free_tier_limit": 0.009765625,
-      "paid_unit_price_usd": 40.0,
-      "region": "global",
-      "service": "Cloud Pub/Sub",
-      "sku_id": "027D-B6C7-CCA2",
-      "usage_unit": "tebibyte"
     },
     "secret_access_op": {
       "description": "Secret access operations",
