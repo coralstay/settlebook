@@ -60,14 +60,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - name: Checkov IaC, Helm & Dockerfile Security Scan
+      - name: Checkov Hard Gate — Dockerfile & GitHub Actions (soft_fail=false)
         uses: bridgecrewio/checkov-action@v12
         with:
           directory: .
-          framework: terraform,dockerfile,helm,github_actions
+          framework: dockerfile,github_actions
           # CKV_GHA_7: 주간 리포트·릴리스 워크플로의 운영자용 dry_run/deploy_env 입력은 검증된 의도적 파라미터
           skip_check: CKV_GHA_7
-          # Helm 템플릿 미렌더링 오탐(default 네임스페이스·동적 태그)으로 인해 Checkov는 권고 모드로 실행하고, 아래 Trivy config가 CRITICAL/HIGH 하드 게이트를 강제한다.
+          soft_fail: false
+
+      - name: Checkov Advisory Scan — Terraform & Helm (Trivy enforces CRITICAL/HIGH hard gate below)
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: .
+          framework: terraform,helm
           soft_fail: true
 
       - name: Trivy IaC & Config Security Gate (fail on HIGH/CRITICAL)

@@ -20,7 +20,7 @@ updated_date: '2026-12-17'
 
 ```mermaid
 flowchart LR
-    Web["운영 콘솔 (Next.js 16 + React 19 + TypeScript)"] -->|"GCE Ingress + Cloud Armor 웹 방화벽"| Api["정산 본체 서버 (settlebook-api)"]
+    Web["운영 콘솔 · 게이트웨이 (Cloud Run v2 · Next.js 16 + React 19)"] -->|"Direct VPC Egress ($0 · 비공개 내부 호출)"| Api["정산 본체 서버 (Cloud Run v2 · ingress=internal)"]
     SimDel["배달 플랫폼 시뮬레이터 A·B (external-simulator)"] -->|"외부 이벤트 콜백 + HMAC-SHA256"| Api
 
     Api -->|"트랜잭션 쓰기 + PostgreSQL 행 수준 보안"| Pg["PostgreSQL 18 (Cloud SQL 비공개 VPC)"]
@@ -123,10 +123,10 @@ settlebook/
 │   ├── reports/                     # 기계 생성 실측 검증 리포트(JUnit XML 19종·JaCoCo XML·PIT mutations.xml·Vitest JSON·Trivy·gitleaks·Terraform·Helm·비용 가드 원시 파일 및 SHA-256)
 │   ├── security/                    # OWASP Top 10 및 API Security Top 10 보안 감사·조치 리포트
 │   └── runbooks/                    # 운영 장애 대응 런북
-├── .github/workflows/               # 지속적 통합(ci.yml), 보안·공급망(security.yml), 비용 게이트(cost.yml), 주간 리포트(weekly-report.yml), 키 없는 OIDC GitOps 릴리즈(cd-image-release.yml) + dependabot.yml
+├── .github/workflows/               # 지속적 통합(ci.yml), 보안·공급망(security.yml), 품질(sonar.yml), 비용(cost.yml), 서버리스 수동 배포(deploy-cloudrun.yml), 선택 GKE GitOps(cd-image-release.yml), 주간 검증/운영/리뷰(weekly-*.yml) + dependabot.yml
 ├── contracts/openapi/               # 고정된 OpenAPI 3.1 계약 스냅샷 (계약 드리프트 검증)
-├── scripts/                         # 실시간 Cloud Billing Catalog 단가·정산 단위 원가 시뮬레이터 및 단위 테스트
-├── Makefile                         # make lint · make pricing · make cost · make verify-cost · make report · make report-check 실행 진입점
+├── scripts/                         # 실시간 서버리스 단가(live_pricing.py)·배포/고아 과금 자원 점검(check_deploy_status.py)·주간 리포트/리뷰 자동화 및 단위 테스트
+├── Makefile                         # make help · lint · security · pricing · cost · verify-cost · report · ops-report · deploy-status 실행 진입점
 ├── references/                      # 확정 기술 스택 공식 문서·HTTP RFC·Roy Fielding 논문·OWASP 64건 스냅샷 및 오픈소스 동기화 도구
 └── docker-compose.yml               # PostgreSQL 18 + Pub/Sub Emulator + Grafana LGTM
 ```
@@ -141,7 +141,7 @@ settlebook/
 - [x] **M4. 3자 차액 대사·집계·대용량 쿼리 최적화**: 3자 대사 API, 점포별 집계, 키셋 페이지네이션(`N+1` 0건), 24만 행 `PostgreSQL 17` 실측 벤치마크([ADR-0002](docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md))
 - [x] **M5. 프론트엔드 운영 콘솔**: `Next.js 16 + React 19 + TypeScript + Tailwind CSS 4 + Recharts` 6개 업무 화면 및 프로덕션 비루트 `standalone` 컨테이너
 - [x] **M6. 관측성·계약 문서·부하 테스트·지속적 통합**: `OpenAPI 3` (`/v3/api-docs`), `Grafana` 대시보드, `k6` 스크립트 3종 실측 완료, `GitHub Actions` 지속적 통합 및 장애 대응 런북
-- [x] **M7. `Google Cloud Platform` HTTPS 실운영 배포·OWASP 보안 감사·HTTP RFC API 고도화**: 고정 공인 IP(`8.232.76.212`), `Google` 관리형 `TLS 1.3` 인증서(`https://settlebook.8-232-76-212.sslip.io`), `HTTP→HTTPS 301`·`HSTS`·`Secure` 쿠키·`HTTP/2·HTTP/3(QUIC)`, `Google Kubernetes Engine Autopilot` (`asia-northeast3`), `Cloud SQL PostgreSQL 18`, `Secret Manager`(DB·영속 `RS256` 키), `Cloud Armor`(OWASP CRS + `json_parsing=STANDARD` + 로그인 속도 제한), `Cloud Monitoring`, `Cloud Pub/Sub`, `Cloud Build`, `Cloud Deploy`, `Infrastructure Manager`, 워크로드 신원 연합, 컨테이너 3종·IaC `Trivy HIGH/CRITICAL 0건`, [OWASP 보안 감사·STRIDE 리포트](docs/security/owasp-audit-report.md) 및 [HTTP/1.1·2·3·REST API 설계 명세](docs/adr/0003-http-rfc-and-rest-api-design.md) 완료
+- [x] **M7. `Google Cloud Platform` 100% 서버리스 전환 · OWASP 보안 감사 · HTTP RFC API 고도화**: 구 상시 `GKE Autopilot` + 전역 고정 IP(`8.232.76.212`, 월 `$148.90`)를 영구 철거하고 **`Google Cloud Run v2` 스케일-투-제로 서버리스(`https://settlebook-web-nwdgfa6bwq-du.a.run.app`, 월 정가 `~$15.25` / 크레딧 적용 실부담 `$0.00`, 89.8% 절감)**로 전환 완료. `settlebook-web` 단일 공개 진입점 + `settlebook-api`·`external-simulator` 내부 격리(`ingress=internal`) + `$0 Direct VPC Egress`(`settlebook-run-subnet`) + 비공개 `Cloud SQL PostgreSQL 18` + `Secret Manager` + `Google` 관리형 `TLS 1.3`·`HSTS`·`Secure` 쿠키·`HTTP/2·HTTP/3` + 컨테이너 3종·IaC `Trivy HIGH/CRITICAL 0건`, `scripts/check_deploy_status.py` 고아 과금 자원 0건 감시, [OWASP 보안 감사·STRIDE 리포트](docs/security/owasp-audit-report.md) 및 [HTTP/1.1·2·3·REST API 설계 명세](docs/adr/0003-http-rfc-and-rest-api-design.md) 완료
 
 ---
 
@@ -173,7 +173,7 @@ settlebook/
 ### 4. 인프라 · 지속적 통합/전달 · 관측성 · 테스트 피라미드
 - **강점**: 공인 `HTTPS` `TLS 1.3`, `Google Cloud Armor` 웹 애플리케이션 방화벽, 워크로드 신원 연합, 실제 `PostgreSQL 18` 동시성 11종 + `Flyway V5` 보안·불변성·3자 대사 회귀 테스트 포함 백엔드 82개 전량 통과(`PIT` 변이 사멸률 `91%`·미커버 `0건`), `Helm values-prod.yaml` 지속적 통합 린트 강제.
 - **남는 상용화 과제 (비용 `$10` 예산 게이트 및 데모 검수 경계로 유지 중)**:
-  - **실운영 데모·단일 인스턴스 경계**: 현재 월 실부담 `$10` 비용 게이트 준수와 검수 편의상 `SPRING_PROFILES_ACTIVE=demo`, 단일 레플리카(`PodDisruptionBudget` 비활성), `Cloud SQL` 단일 존 `db-f1-micro`·삭제 보호 `false`, `/sim`·`/swagger-ui` 경로, `sslip.io` 도메인을 유지함. 상용 고객사 오픈 시 `prod` 프로필·다중 레플리카·지역 고가용성 데이터베이스·자체 도메인·`NetworkPolicy`로 전환 필요.
+  - **실운영 데모·서버리스 경계**: 현재 월 실부담 `$10` 비용 게이트 준수와 검수 편의상 `SPRING_PROFILES_ACTIVE=serverless,demo`, Cloud Run `min=0` 스케일-투-제로(`https://settlebook-web-nwdgfa6bwq-du.a.run.app`), `Cloud SQL` 단일 존 `db-f1-micro`·삭제 보호 `false`, `/sim`·`/swagger-ui` 경로를 유지함. 상용 고객사 오픈 시 `prod` 프로필·지역 고가용성 데이터베이스·자체 도메인·별도 워커 전환 필요.
   - **인프라·관측성 고도화 대상**: `Terraform` 원격 `Google Cloud Storage` 상태 백엔드 이전, `Secret Manager` 시크릿별 최소 권한 및 자동 동기화, 가변 태그 대신 다이제스트 고정, `Continuous Delivery (지속적 전달)` 3갈래(`cd-image-release`·`Argo CD`·`Cloud Deploy`) 단일화, `Google Cloud Trace` 실제 분산 추적 수출 및 `Cloud Monitoring` 알림 채널 연결, `OpenAPI` 본문 필드 단위 계약 검사·실제 `Pub/Sub` 스트리밍 구독자 통합 테스트 확장.
 
 ---
@@ -212,26 +212,24 @@ docker compose up -d
 
 ---
 
-## `Google Cloud Platform` 실운영 배포 절차 (`Terraform` + `Argo CD`)
+## `Google Cloud Platform` 실운영 배포 및 상태 점검 절차 (`Cloud Run v2` 서버리스 기본)
 
-1. **클라우드 인프라 생성 (`Terraform`)**:
-   ```bash
-   cd infra/terraform
-   cp terraform.tfvars.example terraform.tfvars  # project_id, billing_account_id 입력
-   terraform init
-   terraform apply
-   ```
-2. **GitHub Secrets 등록 (`terraform output` 결과 반영)**:
-   - `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOYER_SERVICE_ACCOUNT`
-3. **Argo CD 설치 및 GitOps 매니페스트 적용**:
-   ```bash
-   gcloud container clusters get-credentials settlebook-autopilot --region asia-northeast3
-   kubectl create namespace argocd
-   kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
-   kubectl apply -f deploy/argocd/project-settlebook.yaml
-   kubectl apply -f deploy/argocd/applications.yaml
-   ```
-   이후 `GitHub Actions`의 `Build Images & GitOps Release (Argo CD)` 워크플로를 실행하면 키 없는 `OIDC` 인증으로 이미지를 빌드·푸시하고 `Argo CD`가 무중단 배포를 자동 동기화합니다.
+- **라이브 서비스 주소**: `https://settlebook-web-nwdgfa6bwq-du.a.run.app` (`asia-northeast3`, 프로젝트 `settlebook-coralstay`)
+- **수동 배포 (`workflow_dispatch`)**: GitHub `Actions` → **`Deploy Cloud Run Serverless (Manual)`**([`.github/workflows/deploy-cloudrun.yml`](.github/workflows/deploy-cloudrun.yml))에서 `deploy_env=dev`(외부 트래픽 0% 프리뷰 태그) 또는 `deploy_env=prod`(후보 검수 후 무중단 100% 전환)를 선택 실행합니다.
+- **실시간 배포 상태 · 고아 과금 자원 0건 점검**:
+  ```bash
+  make deploy-status                          # Cloud Run 3종·Cloud SQL·고아 과금 자원 5종·HTTPS 격리 일괄 점검
+  python3 scripts/check_deploy_status.py --json
+  make pricing                                # 서울 리전 실시간 서버리스 단가 및 주문 단위 원가 시뮬레이션
+  ```
+- **클라우드 인프라 변경 (`Terraform`)**:
+  ```bash
+  cd infra/terraform
+  cp terraform.tfvars.example terraform.tfvars  # project_id, billing_account_id 입력 (기본 deploy_mode = "serverless")
+  terraform init
+  terraform apply
+  ```
+- *(선택 레거시)* 상시 `Google Kubernetes Engine Autopilot` + `Argo CD` 모드는 `deploy_mode = "gke"`와 [`.github/workflows/cd-image-release.yml`](.github/workflows/cd-image-release.yml)에 보존되어 있으나 기본 운영에서는 비용 절감을 위해 비활성화합니다.
 
 ---
 
@@ -239,8 +237,9 @@ docker compose up -d
 
 | 문서 | 내용 |
 | :--- | :--- |
-| [지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드](docs/runbooks/cicd-and-code-review.md) | 7개 `GitHub Actions` 워크플로, `cloudbuild.yaml`, `Dependabot`, 매주 월요일 기계 실측·서비스 운영 리포트 및 개인 구독 기반 `GitHub Copilot` 증분 코드 리뷰 동작·설정 절차 |
+| [지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드](docs/runbooks/cicd-and-code-review.md) | 9개 `GitHub Actions` 워크플로, `act` 로컬 검증, `Dependabot`, 매주 월요일 기계 실측·서비스 운영 리포트 및 개인 구독 기반 `GitHub Copilot` 증분 코드 리뷰 동작·설정 절차 |
 | [주간 서비스 운영 기계 실측 리포트 (`OPS_REPORT.md`)](docs/ops-reports/OPS_REPORT.md) | 라이브 가용성·`TLS` 인증서 만료·보안 헤더·서울 리전 실시간 단가·의존성 공급망·주간 활동 원시 JSON 및 `SHA-256` 무결성 대조 |
 | [주간 GitHub Copilot 코드 리뷰 (`LATEST.md`)](docs/reviews/LATEST.md) | 매주 월요일 증분 변경분 읽기 전용 코드 리뷰 누적 인덱스 ([안내](docs/reviews/README.md)) |
 | [기계 생성 실측 검증 리포트](docs/reports/VERIFICATION_REPORT.md) | 백엔드 9계층 검증·프론트엔드·인프라·보안 도구 원시 출력 파싱 결과 및 `SHA-256` 무결성 대조 |
-| [운영 장애 대응 런북](docs/runbooks/incident-response.md) | 외부 회계 전사적 자원 관리 시스템 장애·3자 대사 불일치·`Argo CD` 무중단 롤백 대응 절차 |
+| [실시간 배포 및 고아 과금 자원 점검 도구 (`check_deploy_status.py`)](scripts/check_deploy_status.py) | `gcloud` 읽기 전용 JSON과 HTTPS 프로브로 Cloud Run 스케일-투-제로·내부 격리·고아 과금 자원 5종 0건 상시 감시 |
+| [운영 장애 대응 런북](docs/runbooks/incident-response.md) | 외부 회계 전사적 자원 관리 시스템 장애·3자 대사 불일치·무중단 롤백 대응 절차 |

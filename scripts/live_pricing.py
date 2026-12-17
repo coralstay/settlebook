@@ -6,14 +6,13 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-17'
 # ---
-# [왜] Infracost 정적 분석은 Terraform에 선언된 인프라(클러스터·데이터베이스·고정 IP)의 월 정가만 산출하며,
-#   Helm에 선언된 Google Kubernetes Engine Autopilot 파드 실행비와 오늘 기준 서울 리전(asia-northeast3)
-#   초당·시간당 공식 단가, 정산 주문 1건·1만 건·10만 건·100만 건당 단위 원가(Unit Cost)를 계산하지 못한다.
-# [동작] 무료 Google Cloud Billing Catalog API(cloudbilling.googleapis.com)에서 5개 핵심 서비스
-#   (Kubernetes Engine·Cloud SQL·Cloud Pub/Sub·Artifact Registry·Secret Manager)의 공식 SKU 단가를 실시간 조회해
-#   기준 인프라 월 원가·주문량별 한계/총배부 단위 원가를 계산하고, 선택적으로 로컬 Infracost 리소스 분해표를 병합 출력한다.
+# [왜] Infracost 정적 분석은 Terraform에 선언된 인프라 정가만 산출하며, 오늘 기준 서울 리전(asia-northeast3)
+#   공식 초당·시간당 단가와 정산 주문 1건·1만 건·10만 건·100만 건당 단위 원가(Unit Cost)를 계산하지 못한다.
+# [동작] 무료 Google Cloud Billing Catalog API(cloudbilling.googleapis.com)에서 기본 서버리스 모드
+#   (Cloud Run v2·Cloud SQL·Artifact Registry·Secret Manager, --mode serverless) 또는 선택 GKE 모드(--mode gke)의
+#   공식 SKU 단가를 실시간 조회해 월 원가·주문량별 한계/총배부 단위 원가를 계산하고 로컬 Infracost와 병합 출력한다.
 # [확인] scripts/test_live_pricing.py 모의 JSON 단위 테스트와 실제 make pricing 서울 리전 실측 실행으로 검증했다.
 # [한계] 실제 청구서의 약정 할인(CUD)·부가가치세·네트워크 송신 변동 트래픽·무료 티어 교차 프로젝트 소진분은
 #   Google Cloud Billing 콘솔 청구 정산 영역으로 경계를 두며, 런타임 서버(settlebook-api)에는 외부 호출 의존을 추가하지 않는다.
@@ -37,11 +36,17 @@ from typing import Any, Callable, Mapping, Sequence
 
 # Google Cloud Billing Catalog 공식 서비스 식별자 (https://cloudbilling.googleapis.com/v1/services)
 SERVICE_IDS: dict[str, str] = {
+    "cloud_run": "152E-C115-5142",
     "gke": "CCD8-9BF1-090E",
     "cloudsql": "9662-B51E-5089",
     "pubsub": "A1E8-BE35-7EBC",
     "artifact_registry": "149C-F9EC-3994",
     "secret_manager": "EE82-7A5E-871C",
+}
+
+MODE_SERVICES: dict[str, tuple[str, ...]] = {
+    "serverless": ("cloud_run", "cloudsql", "artifact_registry", "secret_manager"),
+    "gke": ("gke", "cloudsql", "pubsub", "artifact_registry", "secret_manager"),
 }
 
 HOURS_PER_MONTH = 730.0
@@ -122,22 +127,27 @@ class LiveCatalogSnapshot:
 class WorkloadProfile:
     """Settlebook production baseline workload & order settlement assumptions."""
 
+    deploy_mode: str = "serverless"
     region: str = "asia-northeast3"
     monthly_orders: int = 100_000
     avg_order_cpu_ms: float = 35.0
     order_pubsub_payload_kib: float = 4.0
     order_db_footprint_kib: float = 3.0
-    # Helm values-prod.yaml + values.yaml 실운영 파드 요청 합계 (api 0.5/0.75 + web 0.25/0.5 + sim 0.25/0.5)
+    # Cloud Run 서버리스(web+api+sim 요청 기반 1 vCPU · 1 GiB RAM · 주문당 3회 내부/외부 요청 가정)
+    serverless_order_vcpu: float = 1.0
+    serverless_order_ram_gib: float = 1.0
+    serverless_requests_per_order: float = 3.0
+    # 선택 GKE 모드 Helm values-prod.yaml + values.yaml 파드 요청 합계 (api 0.5/0.75 + web 0.25/0.5 + sim 0.25/0.5)
     baseline_vcpu: float = 1.00
     baseline_ram_gib: float = 1.75
     baseline_ephemeral_gib: float = 3.00
-    # infra/terraform/cloudsql.tf + secrets.tf + gke.tf 기준
+    # infra/terraform/cloudsql.tf + secrets.tf 기준
     db_ssd_gib: float = 20.0
     db_backup_gib: float = 5.0
     artifact_registry_gib: float = 1.5
     secret_versions: int = 5
     secret_monthly_accesses: int = 2_000
-    # 정적 IP 월 추정액(Infracost 병합 시 실측값 우선 반영)
+    # 선택 GKE 모드 정적 IP 월 추정액(Infracost 병합 시 실측값 우선 반영)
     static_ip_monthly_usd: float = 10.95
     krw_per_usd: float = DEFAULT_KRW_PER_USD
 
@@ -240,6 +250,7 @@ def build_sku_matchers(region: str) -> dict[str, dict[str, tuple[str, Callable[[
         regions = [str(r).lower() for r in (sku.get("serviceRegions") or [])]
         return region_lower in regions or "global" in regions
 
+    run_exclude = ("commitment", "cud", "min instance", "idle", "gpu", "nvidia", "tier 2")
     gke_exclude = (
         "spot", "gpu", "accelerator", "balanced", "performance", "arm", "scale-out",
         "c3", "c4", "n2", "t2", "g2", "a2", "a3", "h3", "windows", "commitment", "cud", "reserved",
@@ -250,6 +261,46 @@ def build_sku_matchers(region: str) -> dict[str, dict[str, tuple[str, Callable[[
     )
 
     return {
+        "cloud_run": {
+            "cloud_run_cpu_sec": (
+                "Google Cloud Run v2",
+                lambda s: (
+                    str(s.get("skuId", "")) == "085C-A237-027A" and in_region(s)
+                )
+                or (
+                    is_on_demand(s)
+                    and in_region(s)
+                    and "services cpu" in str(s.get("description", "")).lower()
+                    and "request-based" in str(s.get("description", "")).lower()
+                    and not _has_any(str(s.get("description", "")).lower(), run_exclude)
+                ),
+            ),
+            "cloud_run_mem_gib_sec": (
+                "Google Cloud Run v2",
+                lambda s: (
+                    str(s.get("skuId", "")) == "600C-3782-6708" and in_region(s)
+                )
+                or (
+                    is_on_demand(s)
+                    and in_region(s)
+                    and "services memory" in str(s.get("description", "")).lower()
+                    and "request-based" in str(s.get("description", "")).lower()
+                    and not _has_any(str(s.get("description", "")).lower(), run_exclude)
+                ),
+            ),
+            "cloud_run_requests": (
+                "Google Cloud Run v2",
+                lambda s: (
+                    str(s.get("skuId", "")) == "2DA5-55D3-E679" and in_region_or_global(s)
+                )
+                or (
+                    is_on_demand(s)
+                    and in_region_or_global(s)
+                    and "requests" in str(s.get("description", "")).lower()
+                    and not _has_any(str(s.get("description", "")).lower(), run_exclude)
+                ),
+            ),
+        },
         "gke": {
             "gke_autopilot_mcpu_hour": (
                 "Google Kubernetes Engine Autopilot",
@@ -377,6 +428,103 @@ def parse_infracost_resource_json(raw_json_text: str) -> list[InfracostResourceR
     return rows
 
 
+def _compute_serverless_pricing_report(
+    snapshot: LiveCatalogSnapshot,
+    profile: WorkloadProfile,
+    infracost_resources: Sequence[InfracostResourceRow],
+    infracost_source: str,
+) -> PricingReport:
+    rates = snapshot.rates
+    required_keys = [
+        "cloud_run_cpu_sec",
+        "cloud_run_mem_gib_sec",
+        "cloud_run_requests",
+        "cloudsql_micro_hour",
+        "cloudsql_ssd_gib_month",
+        "cloudsql_backup_gib_month",
+        "artifact_registry_gib_month",
+        "secret_version_month",
+        "secret_access_op",
+    ]
+    missing = [k for k in required_keys if k not in rates]
+    if missing:
+        raise PricingCatalogError(f"Missing required serverless SKU rates for simulation: {', '.join(missing)}")
+
+    cloudsql_instance_usd = rates["cloudsql_micro_hour"].compute_tiered_cost(HOURS_PER_MONTH)
+    cloudsql_ssd_usd = rates["cloudsql_ssd_gib_month"].compute_tiered_cost(profile.db_ssd_gib)
+    cloudsql_backup_usd = rates["cloudsql_backup_gib_month"].compute_tiered_cost(profile.db_backup_gib)
+    artifact_registry_usd = rates["artifact_registry_gib_month"].compute_tiered_cost(profile.artifact_registry_gib)
+    secret_versions_usd = rates["secret_version_month"].compute_tiered_cost(float(profile.secret_versions))
+    secret_access_usd = rates["secret_access_op"].compute_tiered_cost(float(profile.secret_monthly_accesses))
+
+    baseline_breakdown = {
+        "Cloud Run v2 3종 (web·api·simulator, min=0 유휴 0원 · Direct VPC Egress $0)": 0.0,
+        "Cloud SQL PostgreSQL 18 db-f1-micro (단일 존 · 비공개 VPC · 730시간)": cloudsql_instance_usd,
+        f"Cloud SQL PD-SSD 스토리지 ({profile.db_ssd_gib:.0f} GiB)": cloudsql_ssd_usd,
+        f"Cloud SQL 자동 백업 ({profile.db_backup_gib:.0f} GiB)": cloudsql_backup_usd,
+        f"Artifact Registry 컨테이너 저장소 ({profile.artifact_registry_gib:.1f} GiB, 무료 0.5 GiB 적용)": artifact_registry_usd,
+        f"Secret Manager ({profile.secret_versions}버전 · 월 {profile.secret_monthly_accesses:,}회 조회, 무료 티어 적용)": secret_versions_usd + secret_access_usd,
+    }
+    baseline_gross = sum(baseline_breakdown.values())
+    baseline_net = max(0.0, baseline_gross - AI_ULTRA_MONTHLY_CREDIT_USD)
+
+    order_sec = profile.avg_order_cpu_ms / 1000.0
+    vcpu_sec_per_order = order_sec * profile.serverless_order_vcpu
+    mem_gib_sec_per_order = order_sec * profile.serverless_order_ram_gib
+    reqs_per_order = profile.serverless_requests_per_order
+    db_gib_per_order = profile.order_db_footprint_kib / KIB_PER_GIB
+    db_ssd_per_gib = rates["cloudsql_ssd_gib_month"].paid_unit_price_usd
+
+    marginal_compute_per_order_usd = (
+        vcpu_sec_per_order * rates["cloud_run_cpu_sec"].paid_unit_price_usd
+        + mem_gib_sec_per_order * rates["cloud_run_mem_gib_sec"].paid_unit_price_usd
+        + reqs_per_order * rates["cloud_run_requests"].paid_unit_price_usd
+    )
+    marginal_db_per_order_usd = db_gib_per_order * db_ssd_per_gib
+    marginal_per_order_usd = marginal_compute_per_order_usd + marginal_db_per_order_usd
+
+    scenario_volumes = sorted({1, 10_000, 100_000, 1_000_000, max(1, profile.monthly_orders)})
+    scenarios: list[VolumeScenario] = []
+    for orders in scenario_volumes:
+        var_compute = (
+            rates["cloud_run_cpu_sec"].compute_tiered_cost(orders * vcpu_sec_per_order)
+            + rates["cloud_run_mem_gib_sec"].compute_tiered_cost(orders * mem_gib_sec_per_order)
+            + rates["cloud_run_requests"].compute_tiered_cost(orders * reqs_per_order)
+        )
+        monthly_db_gib = orders * db_gib_per_order
+        extra_db_gib = max(0.0, monthly_db_gib - 10.0)
+        var_db_growth = extra_db_gib * db_ssd_per_gib
+
+        var_total = var_compute + var_db_growth
+        gross = baseline_gross + var_total
+        net = max(0.0, gross - AI_ULTRA_MONTHLY_CREDIT_USD)
+        scenarios.append(
+            VolumeScenario(
+                monthly_orders=orders,
+                variable_pubsub_usd=0.0,
+                variable_db_growth_usd=var_db_growth,
+                variable_extra_compute_usd=var_compute,
+                variable_total_usd=var_total,
+                gross_monthly_usd=gross,
+                net_monthly_usd=net,
+                marginal_cost_per_order_usd=marginal_per_order_usd,
+                fully_loaded_gross_per_order_usd=gross / orders,
+                fully_loaded_net_per_order_usd=net / orders,
+            )
+        )
+
+    return PricingReport(
+        snapshot=snapshot,
+        profile=profile,
+        baseline_breakdown_usd=baseline_breakdown,
+        baseline_monthly_gross_usd=baseline_gross,
+        baseline_monthly_net_usd=baseline_net,
+        scenarios=scenarios,
+        infracost_resources=list(infracost_resources),
+        infracost_source=infracost_source,
+    )
+
+
 def compute_pricing_report(
     snapshot: LiveCatalogSnapshot,
     profile: WorkloadProfile,
@@ -384,6 +532,10 @@ def compute_pricing_report(
     infracost_source: str = "미병합",
 ) -> PricingReport:
     """Computes baseline monthly cost, unit-cost scenarios, and credit-adjusted net cost."""
+    if profile.deploy_mode == "serverless":
+        return _compute_serverless_pricing_report(snapshot, profile, infracost_resources, infracost_source)
+    if profile.deploy_mode != "gke":
+        raise PricingCatalogError(f"Unsupported deploy_mode: {profile.deploy_mode}")
     rates = snapshot.rates
     required_keys = [
         "gke_autopilot_mcpu_hour",
@@ -511,7 +663,15 @@ def compute_pricing_report(
 
 
 def resolve_auth_headers_and_key() -> tuple[dict[str, str], str]:
-    """Resolves either GOOGLE_BILLING_API_KEY or gcloud OAuth Bearer token for Billing Catalog API."""
+    """Resolves GCP_ACCESS_TOKEN, GOOGLE_BILLING_API_KEY, or gcloud OAuth Bearer token."""
+    env_token = os.environ.get("GCP_ACCESS_TOKEN", "").strip()
+    if env_token:
+        headers = {"Authorization": f"Bearer {env_token}"}
+        quota_project = os.environ.get("GCP_BILLING_QUOTA_PROJECT", "").strip()
+        if quota_project:
+            headers["X-Goog-User-Project"] = quota_project
+        return headers, ""
+
     api_key = os.environ.get("GOOGLE_BILLING_API_KEY", "").strip()
     if api_key:
         return {}, api_key
@@ -607,11 +767,14 @@ def fetch_service_skus_until_matched(
     return found
 
 
-def fetch_live_catalog(region: str, currency: str = "USD") -> LiveCatalogSnapshot:
-    """Fetches live official SKU prices for all 5 Settlebook GCP services."""
+def fetch_live_catalog(region: str, currency: str = "USD", mode: str = "serverless") -> LiveCatalogSnapshot:
+    """Fetches live official SKU prices for Settlebook GCP services in the chosen deploy mode."""
+    service_keys = MODE_SERVICES.get(mode)
+    if not service_keys:
+        raise PricingCatalogError(f"지원하지 않는 배포 모드입니다: {mode}")
     headers, api_key = resolve_auth_headers_and_key()
     all_rates: dict[str, SkuRate] = {}
-    for service_key in SERVICE_IDS:
+    for service_key in service_keys:
         service_rates = fetch_service_skus_until_matched(
             service_key=service_key,
             region=region,
@@ -731,37 +894,52 @@ def render_markdown_report(report: PricingReport) -> str:
     s = report.snapshot
     p = report.profile
     r = s.rates
+    is_serverless = p.deploy_mode == "serverless"
     lines: list[str] = []
 
-    vcpu_hr = r["gke_autopilot_mcpu_hour"].paid_unit_price_usd * 1000.0
-    vcpu_sec = vcpu_hr / SECONDS_PER_HOUR
-    ram_hr = r["gke_autopilot_ram_gib_hour"].paid_unit_price_usd
-    ram_sec = ram_hr / SECONDS_PER_HOUR
-
-    lines.append(f"# Settlebook 실시간 클라우드 단가 및 정산 단위 원가 시뮬레이션 ({s.region})")
+    mode_label = "Cloud Run v2 서버리스(기본 · 스케일-투-제로)" if is_serverless else "GKE Autopilot 상시 클러스터(선택)"
+    lines.append(f"# Settlebook 실시간 클라우드 단가 및 정산 단위 원가 시뮬레이션 ({s.region} · {mode_label})")
     lines.append(f"- 단가 출처: Google Cloud Billing Catalog API (`cloudbilling.googleapis.com`) · 조회 시각: `{s.fetched_at_utc}`")
-    lines.append(f"- 환산 기준: `1 USD = {p.krw_per_usd:,.0f} KRW` · 월 시간: `{HOURS_PER_MONTH:.0f}h` · 평균 주문 처리 시간: `{p.avg_order_cpu_ms:.1f} ms` · 페이로드: `{p.order_pubsub_payload_kib:.1f} KiB`")
+    lines.append(f"- 환산 기준: `1 USD = {p.krw_per_usd:,.0f} KRW` · 월 시간: `{HOURS_PER_MONTH:.0f}h` · 평균 주문 처리 시간: `{p.avg_order_cpu_ms:.1f} ms`")
     lines.append("")
 
     lines.append("## 1. 실시간 공식 SKU 단가표 (서울 리전 기준)")
     lines.append("| 서비스 | 과금 항목 (SKU ID) | 공식 단가 (USD) | 보조 환산 / 무료 티어 |")
     lines.append("| :--- | :--- | ---: | :--- |")
-    lines.append(
-        f"| GKE Autopilot | Pod CPU 요청 (`{r['gke_autopilot_mcpu_hour'].sku_id}`) | "
-        f"`${vcpu_hr:.5f}` / vCPU-시간 | 초당 `${vcpu_sec:.8f}` / vCPU-초 (`${r['gke_autopilot_mcpu_hour'].paid_unit_price_usd:.7f}`/mCPU-시간) |"
-    )
-    lines.append(
-        f"| GKE Autopilot | Pod 메모리 요청 (`{r['gke_autopilot_ram_gib_hour'].sku_id}`) | "
-        f"`${ram_hr:.7f}` / GiB-시간 | 초당 `${ram_sec:.9f}` / GiB-초 |"
-    )
-    lines.append(
-        f"| GKE Autopilot | Pod 임시 디스크 (`{r['gke_autopilot_ephemeral_gib_hour'].sku_id}`) | "
-        f"`${r['gke_autopilot_ephemeral_gib_hour'].paid_unit_price_usd:.7f}` / GiB-시간 | 월 GiB당 `${r['gke_autopilot_ephemeral_gib_hour'].paid_unit_price_usd * HOURS_PER_MONTH:.4f}` |"
-    )
-    lines.append(
-        f"| GKE Autopilot | 클러스터 관리비 (`{r['gke_autopilot_cluster_hour'].sku_id}`) | "
-        f"`${r['gke_autopilot_cluster_hour'].paid_unit_price_usd:.4f}` / 시간 | 월 `${r['gke_autopilot_cluster_hour'].paid_unit_price_usd * HOURS_PER_MONTH:.2f}` (무료 클러스터 크레딧 `$74.40` 상쇄) |"
-    )
+    if is_serverless:
+        lines.append(
+            f"| Cloud Run v2 | 요청 기반 CPU (`{r['cloud_run_cpu_sec'].sku_id}`) | "
+            f"`${r['cloud_run_cpu_sec'].paid_unit_price_usd:.6f}` / vCPU-초 | 무료 `{r['cloud_run_cpu_sec'].free_tier_limit:,.0f} vCPU-초/월` (유휴 시 `$0`) |"
+        )
+        lines.append(
+            f"| Cloud Run v2 | 요청 기반 메모리 (`{r['cloud_run_mem_gib_sec'].sku_id}`) | "
+            f"`${r['cloud_run_mem_gib_sec'].paid_unit_price_usd:.7f}` / GiB-초 | 무료 `{r['cloud_run_mem_gib_sec'].free_tier_limit:,.0f} GiB-초/월` (유휴 시 `$0`) |"
+        )
+        lines.append(
+            f"| Cloud Run v2 | HTTP 요청 수 (`{r['cloud_run_requests'].sku_id}`) | "
+            f"`${r['cloud_run_requests'].paid_unit_price_usd * 1_000_000:.2f}` / 100만 건 | 무료 `{r['cloud_run_requests'].free_tier_limit:,.0f}회/월` |"
+        )
+    else:
+        vcpu_hr = r["gke_autopilot_mcpu_hour"].paid_unit_price_usd * 1000.0
+        vcpu_sec = vcpu_hr / SECONDS_PER_HOUR
+        ram_hr = r["gke_autopilot_ram_gib_hour"].paid_unit_price_usd
+        ram_sec = ram_hr / SECONDS_PER_HOUR
+        lines.append(
+            f"| GKE Autopilot | Pod CPU 요청 (`{r['gke_autopilot_mcpu_hour'].sku_id}`) | "
+            f"`${vcpu_hr:.5f}` / vCPU-시간 | 초당 `${vcpu_sec:.8f}` / vCPU-초 (`${r['gke_autopilot_mcpu_hour'].paid_unit_price_usd:.7f}`/mCPU-시간) |"
+        )
+        lines.append(
+            f"| GKE Autopilot | Pod 메모리 요청 (`{r['gke_autopilot_ram_gib_hour'].sku_id}`) | "
+            f"`${ram_hr:.7f}` / GiB-시간 | 초당 `${ram_sec:.9f}` / GiB-초 |"
+        )
+        lines.append(
+            f"| GKE Autopilot | Pod 임시 디스크 (`{r['gke_autopilot_ephemeral_gib_hour'].sku_id}`) | "
+            f"`${r['gke_autopilot_ephemeral_gib_hour'].paid_unit_price_usd:.7f}` / GiB-시간 | 월 GiB당 `${r['gke_autopilot_ephemeral_gib_hour'].paid_unit_price_usd * HOURS_PER_MONTH:.4f}` |"
+        )
+        lines.append(
+            f"| GKE Autopilot | 클러스터 관리비 (`{r['gke_autopilot_cluster_hour'].sku_id}`) | "
+            f"`${r['gke_autopilot_cluster_hour'].paid_unit_price_usd:.4f}` / 시간 | 월 `${r['gke_autopilot_cluster_hour'].paid_unit_price_usd * HOURS_PER_MONTH:.2f}` (무료 클러스터 크레딧 `$74.40` 상쇄) |"
+        )
     lines.append(
         f"| Cloud SQL PG 18 | 단일 존 `db-f1-micro` (`{r['cloudsql_micro_hour'].sku_id}`) | "
         f"`${r['cloudsql_micro_hour'].paid_unit_price_usd:.4f}` / 시간 | 월 `${r['cloudsql_micro_hour'].paid_unit_price_usd * HOURS_PER_MONTH:.3f}` |"
@@ -774,11 +952,12 @@ def render_markdown_report(report: PricingReport) -> str:
         f"| Cloud SQL PG 18 | 자동 백업 스토리지 (`{r['cloudsql_backup_gib_month'].sku_id}`) | "
         f"`${r['cloudsql_backup_gib_month'].paid_unit_price_usd:.4f}` / GiB-월 | 5 GiB 기준 월 `${r['cloudsql_backup_gib_month'].paid_unit_price_usd * 5:.2f}` |"
     )
-    pubsub_free_gib = r["pubsub_delivery_tib"].free_tier_limit * GIB_PER_TIB
-    lines.append(
-        f"| Cloud Pub/Sub | 기본 메시지 전달 (`{r['pubsub_delivery_tib'].sku_id}`) | "
-        f"`${r['pubsub_delivery_tib'].paid_unit_price_usd:.2f}` / TiB | 무료 `{pubsub_free_gib:.0f} GiB/월`, 초과 GiB당 `${r['pubsub_delivery_tib'].paid_unit_price_usd / GIB_PER_TIB:.5f}` |"
-    )
+    if not is_serverless:
+        pubsub_free_gib = r["pubsub_delivery_tib"].free_tier_limit * GIB_PER_TIB
+        lines.append(
+            f"| Cloud Pub/Sub | 기본 메시지 전달 (`{r['pubsub_delivery_tib'].sku_id}`) | "
+            f"`${r['pubsub_delivery_tib'].paid_unit_price_usd:.2f}` / TiB | 무료 `{pubsub_free_gib:.0f} GiB/월`, 초과 GiB당 `${r['pubsub_delivery_tib'].paid_unit_price_usd / GIB_PER_TIB:.5f}` |"
+        )
     lines.append(
         f"| Artifact Registry | 이미지 저장소 (`{r['artifact_registry_gib_month'].sku_id}`) | "
         f"`${r['artifact_registry_gib_month'].paid_unit_price_usd:.4f}` / GiB-월 | 무료 `{r['artifact_registry_gib_month'].free_tier_limit:.1f} GiB/월` |"
@@ -789,15 +968,20 @@ def render_markdown_report(report: PricingReport) -> str:
     )
     lines.append("")
 
-    lines.append("## 2. Settlebook 상시 인프라 월 원가 분해 (Terraform 인프라 + Helm Autopilot 파드 3종 통합)")
+    section2_title = (
+        "## 2. Settlebook 서버리스 기본 인프라 월 원가 분해 (Cloud Run v2 스케일-투-제로 + Cloud SQL 18)"
+        if is_serverless
+        else "## 2. Settlebook 상시 인프라 월 원가 분해 (Terraform 인프라 + Helm Autopilot 파드 3종 통합)"
+    )
+    lines.append(section2_title)
     lines.append("| 구성 항목 | 월 정가 (USD) | 월 정가 (KRW) |")
     lines.append("| :--- | ---: | ---: |")
     for item_name, cost_usd in report.baseline_breakdown_usd.items():
         lines.append(f"| {item_name} | `${cost_usd:.2f}` | {format_krw(cost_usd, p.krw_per_usd)} |")
     lines.append(
-        f"| **상시 인프라 정가 합계 (Gross)** | **`${report.baseline_monthly_gross_usd:.2f}`** | **{format_krw(report.baseline_monthly_gross_usd, p.krw_per_usd)}** |"
+        f"| **기본 인프라 정가 합계 (Gross)** | **`${report.baseline_monthly_gross_usd:.2f}`** | **{format_krw(report.baseline_monthly_gross_usd, p.krw_per_usd)}** |"
     )
-    credit_total = GKE_FREE_CLUSTER_CREDIT_USD + AI_ULTRA_MONTHLY_CREDIT_USD
+    credit_total = AI_ULTRA_MONTHLY_CREDIT_USD if is_serverless else (GKE_FREE_CLUSTER_CREDIT_USD + AI_ULTRA_MONTHLY_CREDIT_USD)
     gate_badge = "PASS" if report.baseline_monthly_net_usd <= NET_CASH_CAP_USD else "OVER CAP"
     lines.append(
         f"| **크레딧 차감 실부담 (Net, `- ${credit_total:.2f}` 적용)** | "
@@ -808,8 +992,13 @@ def render_markdown_report(report: PricingReport) -> str:
 
     lines.append("## 3. 정산 주문량별 총 원가 및 1건당 단위 원가 (Unit Cost) 시뮬레이션")
     marginal_usd = report.scenarios[0].marginal_cost_per_order_usd
+    marginal_desc = (
+        f"Cloud Run 요청·컴퓨팅 `{p.avg_order_cpu_ms:.1f}ms` + `PostgreSQL` 원장 증분"
+        if is_serverless
+        else f"컴퓨팅 `{p.avg_order_cpu_ms:.1f}ms` + `Pub/Sub` 왕복 + `PostgreSQL` 원장 증분"
+    )
     lines.append(
-        f"- 순수 추가 주문 1건당 한계 변동 원가(컴퓨팅 `{p.avg_order_cpu_ms:.1f}ms` + `Pub/Sub` 왕복 + `PostgreSQL` 원장 증분): "
+        f"- 순수 추가 주문 1건당 한계 변동 원가({marginal_desc}): "
         f"**`${marginal_usd:.8f}` ({format_krw(marginal_usd, p.krw_per_usd)}/건)** → 1만 건당 변동 원가 **`${marginal_usd * 10_000:.4f}` ({format_krw(marginal_usd * 10_000, p.krw_per_usd)})**"
     )
     lines.append("")
@@ -836,13 +1025,6 @@ def render_markdown_report(report: PricingReport) -> str:
             lines.append(f"| `{row.resource}` | {row.count} | `${row.monthly_cost_usd:.3f}` |")
         lines.append(f"| 기타 무료/사용량 미지정 리소스 ({free_count}종) | {free_count} | `$0.000` |")
         lines.append(f"| **Infracost Terraform 정가 합계** | **{len(report.infracost_resources)}** | **`${infracost_sum:.3f}`** |")
-        lines.append("")
-        lines.append(
-            "> 참고: `Infracost`는 `Terraform` 리소스 정가(`$"
-            f"{infracost_sum:.2f}`)만 산출하며 `Helm`으로 배포되는 `Autopilot` 파드 3종 실행비(`$"
-            f"{report.baseline_breakdown_usd[list(report.baseline_breakdown_usd.keys())[1]]:.2f}/월`)는 "
-            "위 2절의 실시간 `Billing Catalog API` 합산으로 보완했습니다."
-        )
     else:
         lines.append(f"- 병합 건너뜀: {report.infracost_source}")
 
@@ -851,7 +1033,9 @@ def render_markdown_report(report: PricingReport) -> str:
 
 def report_to_json_dict(report: PricingReport) -> dict[str, Any]:
     """Serializes PricingReport to a deterministic JSON-compatible dict."""
+    is_serverless = report.profile.deploy_mode == "serverless"
     return {
+        "deploy_mode": report.profile.deploy_mode,
         "region": report.snapshot.region,
         "currency": report.snapshot.currency,
         "fetched_at_utc": report.snapshot.fetched_at_utc,
@@ -872,7 +1056,7 @@ def report_to_json_dict(report: PricingReport) -> dict[str, Any]:
         "baseline_monthly_gross_usd": round(report.baseline_monthly_gross_usd, 4),
         "baseline_monthly_net_usd": round(report.baseline_monthly_net_usd, 4),
         "credits_usd": {
-            "gke_free_cluster": GKE_FREE_CLUSTER_CREDIT_USD,
+            "gke_free_cluster": 0.0 if is_serverless else GKE_FREE_CLUSTER_CREDIT_USD,
             "ai_ultra_monthly": AI_ULTRA_MONTHLY_CREDIT_USD,
             "net_cash_cap": NET_CASH_CAP_USD,
         },
@@ -886,6 +1070,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Google Cloud Billing Catalog API 기반 실시간 서울 리전 단가 및 Settlebook 정산 단위 원가 시뮬레이터"
     )
+    parser.add_argument("--mode", choices=("serverless", "gke"), default="serverless", help="배포 아키텍처 모드 (기본값: serverless)")
     parser.add_argument("--region", default="asia-northeast3", help="GCP 리전 (기본값: asia-northeast3)")
     parser.add_argument("--orders", type=int, default=100_000, help="기준 월 정산 주문 건수 (기본값: 100000)")
     parser.add_argument("--avg-ms", type=float, default=35.0, help="주문 1건당 평균 API 처리 시간 ms (기본값: 35.0)")
@@ -908,7 +1093,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
 
     try:
-        snapshot = fetch_live_catalog(region=args.region, currency="USD")
+        snapshot = fetch_live_catalog(region=args.region, currency="USD", mode=args.mode)
     except PricingCatalogError as exc:
         print(f"[PRICING ERROR] {exc}", file=sys.stderr)
         return 1
@@ -919,6 +1104,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         infracost_rows, infracost_src = load_infracost_resources(args.infracost_json)
 
     profile = WorkloadProfile(
+        deploy_mode=args.mode,
         region=args.region,
         monthly_orders=args.orders,
         avg_order_cpu_ms=args.avg_ms,

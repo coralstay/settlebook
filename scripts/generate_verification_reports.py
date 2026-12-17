@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-17'
 # ---
 # [왜] 테스트·ArchUnit·JaCoCo·PIT·Trivy·gitleaks·Terraform·비용 가드레일 수치를 수작업으로 옮겨 적을 때 생기는 문서 불일치를 원천 차단한다.
 # [동작] Gradle 산출물(JUnit/JaCoCo/PIT XML) 또는 공식 GitHub Actions 아티팩트와 로컬 보안·인프라 도구(gitleaks/Trivy/Terraform/비용 가드/actionlint/source-header)의
@@ -505,6 +505,7 @@ def format_metrics(tool_id: str, m: dict[str, Any]) -> str:
 def render_markdown(summary: dict[str, Any]) -> str:
     """summary.json으로부터 VERIFICATION_REPORT.md를 결정론적으로 렌더링한다."""
     date_str = str(summary["generated_at_utc"])[:10]
+    updated_str = str(summary.get("rendered_date") or date_str)[:10]
     lines = [
         "---",
         "title: verification-report",
@@ -513,13 +514,15 @@ def render_markdown(summary: dict[str, Any]) -> str:
         "license: Apache-2.0",
         "status: draft",
         f"created_date: '{date_str}'",
-        f"updated_date: '{date_str}'",
+        f"updated_date: '{updated_str}'",
         "---",
         "",
         "# Settlebook 기계 생성 실측 검증 리포트 (Machine-Generated Verification Report)",
         "",
         "> 이 문서는 수작업 전사 없이 [`scripts/generate_verification_reports.py`](../../scripts/generate_verification_reports.py)가 각 검증 도구의 **네이티브 원시 출력(`docs/reports/raw/`)만 파싱해 자동 생성**했습니다.",
         "",
+        "- **리포트 생성 프로그램**: [`scripts/generate_verification_reports.py`](../../scripts/generate_verification_reports.py)",
+        "- **자동 실행 워크플로**: [`.github/workflows/weekly-report.yml`](../../.github/workflows/weekly-report.yml)",
         f"- **기준 커밋 (`HEAD`)**: `{summary['git_commit_sha']}`",
         f"- **생성 시각 (`UTC`)**: `{summary['generated_at_utc']}`",
         f"- **전체 판정**: **`{summary['overall_status']}`** (`{summary['passed_tools']}/{summary['total_tools']}` 도구 통과)",

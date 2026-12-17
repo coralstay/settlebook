@@ -5,14 +5,17 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-15'
+# updated_date: '2026-12-17'
 # ---
 
 REGION ?= asia-northeast3
 ORDERS ?= 100000
 ARGS ?=
 
-.PHONY: hooks lint pricing cost test-pricing verify-cost report report-check
+.PHONY: help hooks lint security pricing cost test-pricing verify-cost report report-check ops-report ops-report-check deploy-status
+
+help: ## 사용 가능한 타깃 목록 출력
+	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-20s %s\n", $$1, $$2}'
 
 hooks: ## source-header git pre-commit 훅(.githooks) 연결
 	git config core.hooksPath .githooks
@@ -21,13 +24,17 @@ lint: ## GitHub Actions 워크플로(actionlint)·소스 헤더(source-header --
 	@if command -v actionlint >/dev/null 2>&1; then actionlint; fi
 	source-header lint --strict .
 
-pricing: ## 서울 리전(asia-northeast3) 실시간 GCP 단가 및 주문 단위 원가 시뮬레이션
+security: ## 비밀 유출(gitleaks)·인프라 설정 취약점(trivy config) 로컬 일괄 스캔
+	@if command -v gitleaks >/dev/null 2>&1; then gitleaks detect --source . --no-git --redact --config .gitleaks.toml; fi
+	@if command -v trivy >/dev/null 2>&1; then trivy config --exit-code 1 --severity HIGH,CRITICAL --skip-dirs references --skip-dirs docs/reports .; fi
+
+pricing: ## 서울 리전(asia-northeast3) 실시간 GCP 서버리스 단가 및 주문 단위 원가 시뮬레이션
 	python3 scripts/live_pricing.py --region $(REGION) --orders $(ORDERS) $(ARGS)
 
-test-pricing: ## 실시간 단가·원가 계산기 단위 테스트
+test-pricing: ## scripts/ 전체 단위 테스트 (단가·배포 상태·운영/검증 리포트·파이프라인 계약)
 	python3 -m unittest discover -s scripts -p "test_*.py" -v
 
-verify-cost: ## 오프라인 $10 실부담 비용 가드레일 + 단가 계산기 단위 테스트
+verify-cost: ## 오프라인 $10 실부담 비용 가드레일 + scripts/ 전체 단위 테스트
 	python3 infra/terraform/check_cost_guardrails.py
 	python3 -m unittest discover -s scripts -p "test_*.py" -v
 
@@ -38,3 +45,12 @@ report: ## 각 검증 도구의 네이티브 원시 출력(docs/reports/raw/)과
 
 report-check: ## 커밋된 원시 리포트 SHA-256과 VERIFICATION_REPORT.md 1:1 무결성 검증
 	python3 scripts/generate_verification_reports.py --check
+
+ops-report: ## 라이브 가용성·TLS·서울 단가·공급망·활동 주간 운영 리포트 생성
+	python3 scripts/generate_ops_report.py --preserve-missing
+
+ops-report-check: ## 커밋된 주간 운영 리포트 원시 JSON SHA-256과 OPS_REPORT.md 1:1 무결성 검증
+	python3 scripts/generate_ops_report.py --check
+
+deploy-status: ## 실시간 Cloud Run·Cloud SQL 배포 상태 및 고아 과금 자원 0건 점검
+	python3 scripts/check_deploy_status.py
