@@ -66,15 +66,9 @@ jobs:
           directory: .
           framework: dockerfile,github_actions
           # CKV_GHA_7: 주간 리포트·릴리스 워크플로의 운영자용 dry_run/deploy_env 입력은 검증된 의도적 파라미터
+          # Terraform·Helm 정적 보안은 바로 아래 Trivy IaC & Config 하드 게이트(CRITICAL/HIGH exit-code=1)가 강제한다.
           skip_check: CKV_GHA_7
           soft_fail: false
-
-      - name: Checkov Advisory Scan — Terraform & Helm (Trivy enforces CRITICAL/HIGH hard gate below)
-        uses: bridgecrewio/checkov-action@v12
-        with:
-          directory: .
-          framework: terraform,helm
-          soft_fail: true
 
       - name: Trivy IaC & Config Security Gate (fail on HIGH/CRITICAL)
         uses: aquasecurity/trivy-action@v0.36.0
