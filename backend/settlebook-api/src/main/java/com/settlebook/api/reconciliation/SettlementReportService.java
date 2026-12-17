@@ -38,6 +38,7 @@ public class SettlementReportService {
 
 	private static final int MIN_KEYSET_LIMIT = 1;
 	private static final int MAX_KEYSET_LIMIT = 100;
+	static final int MAX_QUERY_RANGE_DAYS = 366;
 
 	private final SettlementReportRepository repository;
 	private final TenantTransactionExecutor tenantTx;
@@ -53,9 +54,7 @@ public class SettlementReportService {
 		@Nullable UUID storeId,
 		@Nullable String platformCode
 	) {
-		if (from != null && to != null && from.isAfter(to)) {
-			throw new IllegalArgumentException("from must not be after to");
-		}
+		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "daily settlement");
 		return tenantTx.executeAsTenant(
 			tenantId,
 			() -> repository.findDailyStoreSettlements(from, to, storeId, platformCode)
@@ -70,11 +69,12 @@ public class SettlementReportService {
 		@Nullable UUID cursorId,
 		int requestedLimit
 	) {
-		if (from != null && to != null && from.isAfter(to)) {
-			throw new IllegalArgumentException("from must not be after to");
-		}
+		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "ledger");
 		if ((cursorBusinessDate == null) != (cursorId == null)) {
 			throw new IllegalArgumentException("cursorDate and cursorId must both be provided or both omitted");
+		}
+		if (cursorBusinessDate != null) {
+			ContractGuards.requireBusinessDateWindow(cursorBusinessDate, "cursorDate");
 		}
 		int limit = Math.clamp(requestedLimit, MIN_KEYSET_LIMIT, MAX_KEYSET_LIMIT);
 		return tenantTx.executeAsTenant(

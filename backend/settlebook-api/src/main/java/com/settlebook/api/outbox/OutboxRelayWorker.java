@@ -8,7 +8,8 @@
 // updated_date: '2026-12-17'
 // ---
 // [왜] BYPASSRLS 권한 없이 다중 파드·스레드 환경에서 아웃박스 전표 이벤트를 교착·중복 없이 발행하고, 재시도·사서함 규칙은 OutboxMessage 도메인에 위임한다.
-// [동작] 활성 고객사별로 짧은 행 수준 보안 트랜잭션에서 OutboxMessageRepository로 배치 선점 후, 트랜잭션 밖에서 발행하고 OutboxMessage 상태 전이를 저장한다.
+// [동작] 활성 고객사별로 짧은 행 수준 보안 트랜잭션에서 OutboxMessageRepository로 배치 선점 후, 트랜잭션 밖에서 발행하고
+//   브로커 발행 실패와 발행 후 데이터베이스 상태 저장 실패를 분리 격리해 이미 발행된 행의 오판 사서함 이동을 차단한다.
 // [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest(8스레드 동시 경합), M3PubSubEmulatorIntegrationTest, ArchitectureBoundaryTest로 검증했다.
 // [한계] 30초 임대 시간 초과 후 워커가 뒤늦게 발행을 완료하면 최소 1회(at-least-once) 중복 전달이 가능해 소비자 멱등성이 필요하다.
 
@@ -20,6 +21,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -53,7 +55,7 @@ public class OutboxRelayWorker {
 		}
 	}
 
-	public int relayPendingForTenant(UUID tenantId) {
+	public int relayPendingForTenant(@NonNull UUID tenantId) {
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 		OffsetDateTime leaseUntil = now.plusSeconds(CLAIM_LEASE_SECONDS);
 
@@ -68,12 +70,26 @@ public class OutboxRelayWorker {
 		for (VoucherCreatedEvent event : claimed) {
 			try {
 				publisher.publish(event); // ---- 1
-				completePublished(tenantId, event.outboxEventId());
-				publishedCount++;
 			} catch (Exception ex) {
 				log.warn("Outbox publish failed for outboxId={} voucherId={}: {}",
 					event.outboxEventId(), event.voucherId(), ex.getMessage());
-				recordFailure(tenantId, event.outboxEventId(), ex.getMessage());
+				try {
+					recordFailure(tenantId, event.outboxEventId(), ex.getMessage());
+				} catch (Exception dbEx) {
+					log.error("Failed to record outbox publish failure for outboxId={} voucherId={}: {}",
+						event.outboxEventId(), event.voucherId(), dbEx.getMessage());
+				}
+				continue;
+			}
+
+			// Phase 3: Mark PUBLISHED outside publish catch so a transient DB commit error never
+			// calls recordFailure() or pushes an already-published event toward DEAD_LETTER.
+			try {
+				completePublished(tenantId, event.outboxEventId());
+				publishedCount++;
+			} catch (Exception dbEx) {
+				log.error("Outbox broker publish succeeded but DB completion failed for outboxId={} voucherId={}: {}",
+					event.outboxEventId(), event.voucherId(), dbEx.getMessage());
 			}
 		}
 		return publishedCount;

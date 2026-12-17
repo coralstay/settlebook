@@ -4,42 +4,52 @@
       "AccountCodeMapping": {
         "properties": {
           "deliveryFeePayable": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           },
           "exemptSales": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           },
           "hqCouponExpense": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           },
           "platformCommissionExpense": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           },
           "platformReceivable": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           },
           "royaltyExpense": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           },
           "royaltyPayable": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           },
           "storeCouponExpense": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           },
           "taxableSales": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           },
           "vatPayable": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           }

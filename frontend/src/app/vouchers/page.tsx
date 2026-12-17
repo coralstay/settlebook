@@ -5,12 +5,12 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 외부 회계 전사적 자원 관리 시스템 장애 시 Resilience4j 회로 차단기 상태 전환(CLOSED/OPEN/HALF_OPEN)과
 //   실패·보관 전표의 멱등 재전송 복구 과정을 운영자가 실시간으로 제어·추적해야 한다.
-// [동작] /api/v1/vouchers와 /api/v1/vouchers/circuit-breaker를 병렬 조회해 상태 필터링,
-//   단건 재전송(POST /api/v1/vouchers/{id}/replay) 및 일괄 재전송(POST /api/v1/vouchers/replay-failed)을 제공한다.
+// [동작] /api/v1/vouchers와 /api/v1/vouchers/circuit-breaker를 AbortController·요청 순번으로 보호해 병렬 조회하고,
+//   상태 필터링·단건/일괄 재전송 상호 잠금을 제공한다.
 // [확인] npm run build(Next.js 프로덕션 빌드) 및 실운영 GKE 배포 전표 전송·재전송 시나리오로 검증한다. Vitest 회귀 테스트 src/app/vouchers/page.test.tsx도 실행한다.
 // [한계] 전표 목록 조회는 백엔드 정책에 따라 최신 200건까지 반환한다.
 
@@ -40,6 +40,8 @@ export default function VouchersPage() {
   const [replayingBatch, setReplayingBatch] = useState(false);
 
   const accessTokenRef = useRef<string | null>(session?.accessToken ?? null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef(0);
   const userId = session?.userId ?? null;
 
   useEffect(() => {
@@ -49,45 +51,41 @@ export default function VouchersPage() {
   const load = useCallback(async () => {
     const token = accessTokenRef.current;
     if (!token) return;
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     try {
       const [list, status] = await Promise.all([
-        apiClient.listVouchers(token, filter || undefined),
-        apiClient.circuitBreakerStatus(token),
+        apiClient.listVouchers(token, filter || undefined, controller.signal),
+        apiClient.circuitBreakerStatus(token, controller.signal),
       ]);
+      if (controller.signal.aborted || seq !== requestSeqRef.current) return;
       setVouchers(list);
       setCb(status);
     } catch (err) {
+      if (controller.signal.aborted || seq !== requestSeqRef.current) return;
       notify("error", err instanceof Error ? err.message : "전표 목록 조회에 실패했습니다.");
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [filter, notify]);
 
   useEffect(() => {
     if (!userId) return;
-    const token = accessTokenRef.current;
-    if (!token) return;
-    let cancelled = false;
-    void Promise.all([
-      apiClient.listVouchers(token, filter || undefined),
-      apiClient.circuitBreakerStatus(token),
-    ])
-      .then(([list, status]) => {
-        if (cancelled) return;
-        setVouchers(list);
-        setCb(status);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) notify("error", err instanceof Error ? err.message : "전표 목록 조회에 실패했습니다.");
-      });
+    void load();
     return () => {
-      cancelled = true;
+      abortControllerRef.current?.abort();
     };
-  }, [userId, filter, notify]);
+  }, [userId, load]);
+
+  const replayBusy = replayingBatch || replayingId !== null;
 
   async function handleReplayOne(voucherId: string) {
-    if (!session || !canWrite) return;
+    if (!session || !canWrite || replayBusy) return;
     setReplayingId(voucherId);
     try {
       await apiClient.replayVoucher(session.accessToken, voucherId);
@@ -101,7 +99,7 @@ export default function VouchersPage() {
   }
 
   async function handleReplayBatch() {
-    if (!session || !canWrite) return;
+    if (!session || !canWrite || replayBusy) return;
     setReplayingBatch(true);
     try {
       const outcomes = await apiClient.replayFailedVouchers(session.accessToken);
@@ -163,7 +161,7 @@ export default function VouchersPage() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            disabled={!canWrite || replayingBatch}
+            disabled={!canWrite || replayBusy}
             onClick={() => void handleReplayBatch()}
             className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 transition cursor-pointer"
           >
@@ -271,7 +269,7 @@ export default function VouchersPage() {
                       {v.status !== "SENT" ? (
                         <button
                           type="button"
-                          disabled={!canWrite || replayingId === v.id}
+                          disabled={!canWrite || replayBusy}
                           onClick={() => void handleReplayOne(v.id)}
                           className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-40 cursor-pointer"
                         >

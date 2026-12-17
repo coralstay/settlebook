@@ -33,6 +33,8 @@ import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.UUID;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
@@ -43,7 +45,9 @@ import tools.jackson.databind.ObjectMapper;
  * Application service orchestrating idempotent delivery webhook ingestion over rich domain models
  * and hexagonal persistence adapters under PostgreSQL Row-Level Security.
  */
+@Slf4j
 @Service
+@RequiredArgsConstructor
 public class DeliveryEventIngestionService {
 
 	public static final String VOUCHER_TOPIC = "settlebook.vouchers.created";
@@ -58,37 +62,24 @@ public class DeliveryEventIngestionService {
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
 
-	public DeliveryEventIngestionService(
-		DeliveryPlatformNormalizerRegistry normalizerRegistry,
-		TenantSettlementRuleRepository ruleRepository,
-		SettlementCalculationEngine calculationEngine,
-		DeliveryEventIngestionRepository ingestionRepository,
-		LedgerPostingRepository ledgerPostingRepository,
-		TenantTransactionExecutor tenantTx,
-		ObjectMapper objectMapper,
-		Clock clock
-	) {
-		this.normalizerRegistry = normalizerRegistry;
-		this.ruleRepository = ruleRepository;
-		this.calculationEngine = calculationEngine;
-		this.ingestionRepository = ingestionRepository;
-		this.ledgerPostingRepository = ledgerPostingRepository;
-		this.tenantTx = tenantTx;
-		this.objectMapper = objectMapper;
-		this.clock = clock;
-	}
-
 	public IngestionOutcome ingest(
-		UUID tenantId,
-		String platformCode,
-		String signatureHeader,
-		String rawPayloadJson
+		@NonNull UUID tenantId,
+		@NonNull String platformCode,
+		@Nullable String signatureHeader,
+		@NonNull String rawPayloadJson
 	) {
+		ContractGuards.requireNonBlank(platformCode, "platformCode");
+		if (rawPayloadJson.isBlank()) {
+			throw new IllegalArgumentException("Malformed JSON request payload");
+		}
 		JsonNode payloadNode;
 		try {
 			payloadNode = objectMapper.readTree(rawPayloadJson);
 		} catch (JacksonException ex) {
 			throw new IllegalArgumentException("Malformed JSON request payload");
+		}
+		if (payloadNode == null || !payloadNode.isObject()) {
+			throw new IllegalArgumentException("Malformed JSON request payload: expected JSON object");
 		}
 		NormalizedDeliveryCommand cmd = normalizerRegistry.resolve(platformCode).normalize(payloadNode);
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
@@ -102,7 +93,7 @@ public class DeliveryEventIngestionService {
 				.orElseThrow(() -> new NoSuchElementException(
 					"No active settlement rule effective at " + cmd.orderedAt()
 				));
-			SettlementRuleSpec ruleSpec = objectMapper.readValue(ruleEntity.getRuleSpec(), SettlementRuleSpec.class);
+			SettlementRuleSpec ruleSpec = parseRuleSpec(tenantId, ruleEntity);
 			LocalDate businessDate = calculationEngine.resolveBusinessDate(
 				cmd.orderedAt(),
 				ruleSpec.businessDayCutoffHour()
@@ -209,14 +200,29 @@ public class DeliveryEventIngestionService {
 
 		SettlementRuleSpec.AccountCodeMapping origAcc = ruleRepository
 			.findByTenantIdAndVersion(tenantId, original.ruleVersion())
-			.map(r -> objectMapper.readValue(r.getRuleSpec(), SettlementRuleSpec.class).accounts())
-			.orElseGet(SettlementRuleSpec.AccountCodeMapping::koreanStandardDefault);
+			.map(r -> parseRuleSpec(tenantId, r).accounts())
+			.orElseGet(() -> {
+				log.warn("Original settlement rule v{} not found for tenantId={} orderId={}; falling back to Korean standard accounts",
+					original.ruleVersion(), tenantId, order.id());
+				return SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault();
+			});
 
 		DailySettlementDelta reversalDelta = DailySettlementDelta.forCancelledOrder(order, original.draft(), origAcc);
 		ingestionRepository.applyDailySettlementDelta(
 			tenantId, order.storeId(), reversalDate, cmd.platformCode(), reversalDelta, now
 		);
 		return IngestionOutcome.reversed(tenantId, cmd, reversalDate, reversalEntryId, voucherId);
+	}
+
+	private SettlementRuleSpec parseRuleSpec(UUID tenantId, TenantSettlementRuleEntity entity) {
+		try {
+			return objectMapper.readValue(entity.getRuleSpec(), SettlementRuleSpec.class);
+		} catch (JacksonException ex) {
+			log.error("Corrupted settlement rule JSONB tenantId={} version={}", tenantId, entity.getVersion(), ex);
+			throw new IllegalStateException(
+				"Corrupted settlement rule specification for version " + entity.getVersion()
+			);
+		}
 	}
 
 	public record IngestionOutcome(

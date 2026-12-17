@@ -31,16 +31,19 @@ import java.util.List;
 import java.util.Map;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.JSONB;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
  * Hexagonal jOOQ persistence adapter for 3-way reconciliation aggregation and audit run storage.
  */
+@Slf4j
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ReconciliationRepository {
@@ -172,8 +175,7 @@ class ReconciliationRepository {
 		return query.orderBy(RECONCILIATION_RUNS.BUSINESS_DATE.desc(), RECONCILIATION_RUNS.EXECUTED_AT.desc())
 			.limit(100)
 			.fetch(rec -> {
-				@SuppressWarnings("unchecked")
-				Map<String, Object> parsedDetails = objectMapper.readValue(rec.getDetails().data(), Map.class);
+				Map<String, Object> parsedDetails = parseDetailsSafely(rec.getId(), rec.getDetails());
 				return new ReconciliationService.ReconciliationRunView(
 					rec.getId(),
 					rec.getBusinessDate(),
@@ -186,6 +188,20 @@ class ReconciliationRepository {
 					rec.getExecutedAt()
 				);
 			});
+	}
+
+	@SuppressWarnings("unchecked")
+	private Map<String, Object> parseDetailsSafely(java.util.UUID runId, JSONB rawDetails) {
+		if (rawDetails == null || rawDetails.data() == null || rawDetails.data().isBlank()) {
+			return Map.of();
+		}
+		try {
+			Map<String, Object> parsed = objectMapper.readValue(rawDetails.data(), Map.class);
+			return parsed != null ? parsed : Map.of();
+		} catch (JacksonException ex) {
+			log.error("Corrupted reconciliation details JSONB runId={}", runId, ex);
+			return Map.of("corruptedDetails", true);
+		}
 	}
 }
 

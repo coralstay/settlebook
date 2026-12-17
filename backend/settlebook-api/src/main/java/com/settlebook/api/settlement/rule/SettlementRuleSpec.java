@@ -8,8 +8,8 @@
 // updated_date: '2026-12-17'
 // ---
 // [왜] 고객사 정산 정책을 하드코딩하지 않고 JSONB로 버전 보관하면서도 부동소수점 오차와 잘못된 규칙 조합을 막아야 한다.
-// [동작] 모든 비율을 정수 만분율(10,000 bps = 100%)로 표현하고, 콤팩트 생성자에서 쿠폰 분담 합 10,000 bps와
-//   누진 로열티 최소 1구간 존재를 검증하며 한국 표준 기본 계정과목 매핑을 제공한다.
+// [동작] 모든 비율을 정수 만분율(10,000 bps = 100%)로 표현하고, 콤팩트 생성자에서 쿠폰 분담 합 10,000 bps,
+//   누진 로열티 최소 1구간 존재, 계정과목 32자 길이·역할별 고유성·시스템 예약 코드(2590·4090) 충돌 금지를 검증한다.
 // [확인] SettlementCalculationEngineTest, SettlementCalculationEngineEdgeCaseTest, M2SecurityAndRulesIntegrationTest,
 //   M3EndToEndPipelineIntegrationTest, ArchitectureBoundaryTest로 검증했다.
 // [한계] VoucherGrouping.DAILY_STORE_BATCH 옵션은 명세에 선언되어 있으나 현재 적재 파이프라인은 주문 건별 전표만 생성한다.
@@ -162,28 +162,47 @@ public record SettlementRuleSpec(
 	@Builder(toBuilder = true)
 	@With
 	public record AccountCodeMapping(
-		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String platformReceivable,
-		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String taxableSales,
-		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String exemptSales,
-		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String vatPayable,
-		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String deliveryFeePayable,
-		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String platformCommissionExpense,
-		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String royaltyExpense,
-		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String royaltyPayable,
-		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String hqCouponExpense,
-		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String storeCouponExpense
+		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String platformReceivable,
+		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String taxableSales,
+		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String exemptSales,
+		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String vatPayable,
+		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String deliveryFeePayable,
+		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String platformCommissionExpense,
+		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String royaltyExpense,
+		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String royaltyPayable,
+		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String hqCouponExpense,
+		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String storeCouponExpense
 	) {
+		public static final int MAX_ACCOUNT_CODE_LENGTH = 32;
+		private static final Set<String> RESERVED_SYSTEM_ACCOUNT_CODES = Set.of("2590", "4090");
+
 		public AccountCodeMapping {
-			ContractGuards.requireNonBlank(platformReceivable, "platformReceivable");
-			ContractGuards.requireNonBlank(taxableSales, "taxableSales");
-			ContractGuards.requireNonBlank(exemptSales, "exemptSales");
-			ContractGuards.requireNonBlank(vatPayable, "vatPayable");
-			ContractGuards.requireNonBlank(deliveryFeePayable, "deliveryFeePayable");
-			ContractGuards.requireNonBlank(platformCommissionExpense, "platformCommissionExpense");
-			ContractGuards.requireNonBlank(royaltyExpense, "royaltyExpense");
-			ContractGuards.requireNonBlank(royaltyPayable, "royaltyPayable");
-			ContractGuards.requireNonBlank(hqCouponExpense, "hqCouponExpense");
-			ContractGuards.requireNonBlank(storeCouponExpense, "storeCouponExpense");
+			Set<String> seen = new HashSet<>();
+			validateAccountCode(platformReceivable, "platformReceivable", seen);
+			validateAccountCode(taxableSales, "taxableSales", seen);
+			validateAccountCode(exemptSales, "exemptSales", seen);
+			validateAccountCode(vatPayable, "vatPayable", seen);
+			validateAccountCode(deliveryFeePayable, "deliveryFeePayable", seen);
+			validateAccountCode(platformCommissionExpense, "platformCommissionExpense", seen);
+			validateAccountCode(royaltyExpense, "royaltyExpense", seen);
+			validateAccountCode(royaltyPayable, "royaltyPayable", seen);
+			validateAccountCode(hqCouponExpense, "hqCouponExpense", seen);
+			validateAccountCode(storeCouponExpense, "storeCouponExpense", seen);
+		}
+
+		private static void validateAccountCode(String code, String field, Set<String> seen) {
+			ContractGuards.requireMaxLength(code, MAX_ACCOUNT_CODE_LENGTH, field);
+			String normalized = code.trim();
+			if (RESERVED_SYSTEM_ACCOUNT_CODES.contains(normalized)) {
+				throw new IllegalArgumentException(
+					field + " cannot use reserved system account code: " + normalized
+				);
+			}
+			if (!seen.add(normalized)) {
+				throw new IllegalArgumentException(
+					"Duplicate account code '" + normalized + "' assigned to " + field
+				);
+			}
 		}
 		public static AccountCodeMapping koreanStandardDefault() {
 			return new AccountCodeMapping(

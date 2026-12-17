@@ -40,12 +40,15 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ReconciliationService {
 
+	static final int MAX_QUERY_RANGE_DAYS = 366;
+
 	private final ReconciliationRepository repository;
 	private final TenantTransactionExecutor tenantTx;
 	private final MeterRegistry meterRegistry;
 	private final Clock clock;
 
 	public ReconciliationRunView runReconciliation(@NonNull UUID tenantId, @NonNull LocalDate businessDate) {
+		ContractGuards.requireBusinessDateWindow(businessDate, "businessDate");
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 
 		ReconciliationSnapshot snapshot = tenantTx.executeAsTenantRepeatableRead(tenantId, () -> {
@@ -79,9 +82,7 @@ public class ReconciliationService {
 		@Nullable LocalDate from,
 		@Nullable LocalDate to
 	) {
-		if (from != null && to != null && from.isAfter(to)) {
-			throw new IllegalArgumentException("from must not be after to");
-		}
+		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "reconciliation");
 		return tenantTx.executeAsTenant(tenantId, () -> repository.findRuns(from, to));
 	}
 

@@ -47,6 +47,8 @@ import org.springframework.stereotype.Service;
 public class VoucherDispatchService {
 
 	static final int MAX_REPLAY_BATCH = 50;
+	static final int MAX_EXTERNAL_VOUCHER_NO_LENGTH = 128;
+	static final long STALE_PENDING_REPLAY_MINUTES = 5L;
 
 	private final VoucherRepository voucherRepository;
 	private final TenantTransactionExecutor tenantTx;
@@ -97,9 +99,18 @@ public class VoucherDispatchService {
 				tenantTx.runAsTenant(tenantId, () -> voucherRepository.saveState(voucher));
 				return DispatchOutcome.from(voucher);
 			}
-			response = erpCircuitBreaker.executeSupplier( // ---- 2
-				() -> erpClient.postVoucher(bundle.erpRequest())
-			);
+			response = erpCircuitBreaker.executeSupplier(() -> { // ---- 2
+				AccountingErpClient.ErpVoucherResponse raw = erpClient.postVoucher(bundle.erpRequest());
+				if (raw == null || raw.externalVoucherNo() == null || raw.externalVoucherNo().isBlank()) {
+					throw new IllegalStateException("ERP returned empty externalVoucherNo");
+				}
+				if (raw.externalVoucherNo().length() > MAX_EXTERNAL_VOUCHER_NO_LENGTH) {
+					throw new IllegalStateException(
+						"ERP returned oversized externalVoucherNo length=" + raw.externalVoucherNo().length()
+					);
+				}
+				return raw;
+			});
 		} catch (InterruptedException ie) {
 			Thread.currentThread().interrupt();
 			OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
@@ -138,9 +149,15 @@ public class VoucherDispatchService {
 	}
 
 	public List<DispatchOutcome> replayFailedAndDeadLetter(@NonNull UUID tenantId) {
+		if (erpCircuitBreaker.getState() == CircuitBreaker.State.OPEN) {
+			log.warn("Skipping voucher replay batch for tenantId={} because ERP circuit breaker is OPEN", tenantId);
+			return List.of();
+		}
+		OffsetDateTime stalePendingCutoff = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
+			.minusMinutes(STALE_PENDING_REPLAY_MINUTES);
 		List<UUID> voucherIds = tenantTx.executeAsTenant(
 			tenantId,
-			() -> voucherRepository.findReplayableVoucherIds(MAX_REPLAY_BATCH)
+			() -> voucherRepository.findReplayableVoucherIds(MAX_REPLAY_BATCH, stalePendingCutoff)
 		);
 		List<DispatchOutcome> outcomes = new ArrayList<>();
 		for (UUID voucherId : voucherIds) {

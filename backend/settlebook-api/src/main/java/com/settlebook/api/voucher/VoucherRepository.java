@@ -20,6 +20,7 @@ import static com.settlebook.api.jooq.Tables.LEDGER_LINES;
 
 import com.settlebook.api.kernel.VoucherStatus;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -108,13 +109,14 @@ class VoucherRepository {
 			.execute();
 	}
 
-	List<UUID> findReplayableVoucherIds(int limit) {
+	List<UUID> findReplayableVoucherIds(int limit, OffsetDateTime stalePendingBefore) {
 		return dsl.select(ACCOUNTING_VOUCHERS.ID)
 			.from(ACCOUNTING_VOUCHERS)
 			.where(ACCOUNTING_VOUCHERS.STATUS.in(
 				VoucherStatus.FAILED.name(),
 				VoucherStatus.DEAD_LETTER.name()
-			))
+			).or(ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.PENDING.name())
+				.and(ACCOUNTING_VOUCHERS.CREATED_AT.le(stalePendingBefore))))
 			.orderBy(ACCOUNTING_VOUCHERS.CREATED_AT.asc())
 			.limit(limit)
 			.fetch(ACCOUNTING_VOUCHERS.ID);

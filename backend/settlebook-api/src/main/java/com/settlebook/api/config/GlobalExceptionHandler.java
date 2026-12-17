@@ -226,10 +226,41 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return "Malformed JSON request payload";
 	}
 
-	private static String sanitizeMessage(String raw, String fallback) {
-		if (raw == null || raw.isBlank() || raw.contains("com.settlebook.") || raw.contains("java.") || raw.contains("org.springframework.")) {
+	private static final int MAX_CLIENT_ERROR_MESSAGE_LENGTH = 240;
+	private static final List<String> FORBIDDEN_ERROR_FRAGMENTS = List.of(
+		"com.settlebook.",
+		"java.",
+		"javax.",
+		"jakarta.",
+		"org.springframework.",
+		"org.postgresql.",
+		"org.jooq.",
+		"org.hibernate.",
+		"tools.jackson.",
+		"io.github.resilience4j.",
+		"PSQLException",
+		"SQL [",
+		"ERROR:",
+		"relation \"",
+		"column \"",
+		"constraint \"",
+		"\n",
+		"\r"
+	);
+
+	static String sanitizeMessage(String raw, String fallback) {
+		if (raw == null || raw.isBlank()) {
 			return fallback;
 		}
-		return raw;
+		for (String forbidden : FORBIDDEN_ERROR_FRAGMENTS) {
+			if (raw.contains(forbidden)) {
+				return fallback;
+			}
+		}
+		String trimmed = raw.trim();
+		if (trimmed.length() > MAX_CLIENT_ERROR_MESSAGE_LENGTH) {
+			return trimmed.substring(0, MAX_CLIENT_ERROR_MESSAGE_LENGTH) + "...";
+		}
+		return trimmed;
 	}
 }

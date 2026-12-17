@@ -19,8 +19,13 @@ import static com.settlebook.api.jooq.Tables.REFRESH_TOKENS;
 import static com.settlebook.api.jooq.Tables.TENANTS;
 
 import com.settlebook.api.kernel.OutboxStatus;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +38,13 @@ import org.springframework.stereotype.Repository;
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class MaintenanceRetentionRepository {
+
+	private static final DateTimeFormatter PARTITION_SUFFIX = DateTimeFormatter.ofPattern("yyyy_MM");
+	private static final List<String> PARTITIONED_AUDIT_TABLES = List.of(
+		"raw_delivery_events",
+		"ledger_entries",
+		"ledger_lines"
+	);
 
 	private final DSLContext dsl;
 
@@ -49,6 +61,8 @@ class MaintenanceRetentionRepository {
 			.where(REFRESH_TOKENS.EXPIRES_AT.lt(expiredBefore)
 				.or(REFRESH_TOKENS.REVOKED_AT.isNotNull().and(REFRESH_TOKENS.REVOKED_AT.lt(revokedBefore))))
 			.limit(batchLimit)
+			.forUpdate()
+			.skipLocked()
 			.fetch(REFRESH_TOKENS.ID);
 		if (ids.isEmpty()) {
 			return 0;
@@ -64,6 +78,8 @@ class MaintenanceRetentionRepository {
 			.where(OUTBOX_EVENTS.STATUS.eq(OutboxStatus.PUBLISHED.name()))
 			.and(OUTBOX_EVENTS.PUBLISHED_AT.lt(publishedBefore))
 			.limit(batchLimit)
+			.forUpdate()
+			.skipLocked()
 			.fetch(OUTBOX_EVENTS.ID);
 		if (ids.isEmpty()) {
 			return 0;
@@ -71,5 +87,31 @@ class MaintenanceRetentionRepository {
 		return dsl.deleteFrom(OUTBOX_EVENTS)
 			.where(OUTBOX_EVENTS.ID.in(ids))
 			.execute();
+	}
+
+	List<String> findMissingMonthlyPartitions(LocalDate startMonth, int monthsAhead) {
+		Set<String> existing = new HashSet<>(dsl.fetch(
+			"""
+			SELECT c.relname
+			  FROM pg_inherits i
+			  JOIN pg_class c ON c.oid = i.inhrelid
+			  JOIN pg_class p ON p.oid = i.inhparent
+			  JOIN pg_namespace n ON n.oid = c.relnamespace
+			 WHERE n.nspname = 'public'
+			   AND p.relname IN ('raw_delivery_events', 'ledger_entries', 'ledger_lines')
+			"""
+		).getValues(0, String.class));
+
+		List<String> missing = new ArrayList<>();
+		for (int offset = 0; offset <= monthsAhead; offset++) {
+			String suffix = startMonth.plusMonths(offset).format(PARTITION_SUFFIX);
+			for (String parent : PARTITIONED_AUDIT_TABLES) {
+				String expected = parent + "_" + suffix;
+				if (!existing.contains(expected)) {
+					missing.add(expected);
+				}
+			}
+		}
+		return List.copyOf(missing);
 	}
 }

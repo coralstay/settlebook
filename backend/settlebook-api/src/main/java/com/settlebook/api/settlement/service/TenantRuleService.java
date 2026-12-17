@@ -32,15 +32,18 @@ import java.util.NoSuchElementException;
 import java.util.UUID;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
  * Manages immutable versioned tenant settlement rules under PostgreSQL Row-Level Security
  * and resolves exact historical rule snapshots by effective timestamp.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TenantRuleService {
@@ -58,9 +61,10 @@ public class TenantRuleService {
 		@NonNull SettlementRuleSpec spec,
 		@NonNull String createdBy
 	) {
-		ContractGuards.requireNonBlank(createdBy, "createdBy");
+		ContractGuards.requireMaxLength(createdBy, 255, "createdBy");
 		Instant now = clock.instant();
 		Instant effective = effectiveFrom != null ? effectiveFrom : now;
+		ContractGuards.requireBusinessTimestampWindow(effective, "effectiveFrom");
 		String specJson = objectMapper.writeValueAsString(spec);
 
 		return tenantTx.executeAsTenant(tenantId, () -> {
@@ -121,7 +125,13 @@ public class TenantRuleService {
 	}
 
 	private RuleSnapshot toSnapshot(TenantSettlementRuleEntity entity) {
-		SettlementRuleSpec parsed = objectMapper.readValue(entity.getRuleSpec(), SettlementRuleSpec.class);
+		SettlementRuleSpec parsed;
+		try {
+			parsed = objectMapper.readValue(entity.getRuleSpec(), SettlementRuleSpec.class);
+		} catch (JacksonException ex) {
+			log.error("Corrupted settlement rule JSONB ruleId={} version={}", entity.getId(), entity.getVersion(), ex);
+			throw new IllegalStateException("Corrupted settlement rule specification for version " + entity.getVersion());
+		}
 		return new RuleSnapshot(
 			entity.getId(),
 			entity.getTenantId(),

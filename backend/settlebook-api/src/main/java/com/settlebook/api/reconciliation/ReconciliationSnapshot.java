@@ -87,6 +87,12 @@ public final class ReconciliationSnapshot {
 	) {
 		Objects.requireNonNull(platformNetTotal, "platformNetTotal must not be null");
 		Objects.requireNonNull(ledgerPlatformNetTotal, "ledgerPlatformNetTotal must not be null");
+		Objects.requireNonNull(ledgerOriginal, "ledgerOriginal must not be null");
+		Objects.requireNonNull(ledgerAdjustment, "ledgerAdjustment must not be null");
+		Objects.requireNonNull(ledgerReversal, "ledgerReversal must not be null");
+		Objects.requireNonNull(erpSentOriginal, "erpSentOriginal must not be null");
+		Objects.requireNonNull(erpSentAdjustment, "erpSentAdjustment must not be null");
+		Objects.requireNonNull(erpSentReversal, "erpSentReversal must not be null");
 		if (pendingVoucherCount < 0 || failedVoucherCount < 0 || deadLetterVoucherCount < 0) {
 			throw new IllegalArgumentException("Voucher counts must be non-negative");
 		}
@@ -96,7 +102,10 @@ public final class ReconciliationSnapshot {
 		MoneyKrw ledgerVsErpDiscrepancy = ledgerNetTotal.minus(erpVoucherNetTotal);
 		MoneyKrw discrepancy = platformVsLedgerDiscrepancy.abs().plus(ledgerVsErpDiscrepancy.abs());
 
-		int unresolvedCount = pendingVoucherCount + failedVoucherCount + deadLetterVoucherCount;
+		int unresolvedCount = Math.addExact(
+			Math.addExact(pendingVoucherCount, failedVoucherCount),
+			deadLetterVoucherCount
+		);
 		ReconciliationStatus status = (platformVsLedgerDiscrepancy.isZero()
 			&& ledgerVsErpDiscrepancy.isZero()
 			&& unresolvedCount == 0) // ---- 2

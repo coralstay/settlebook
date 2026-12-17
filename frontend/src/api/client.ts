@@ -5,12 +5,12 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
 // [왜] Next.js 운영 콘솔의 6개 업무 화면이 백엔드 16개 엔드포인트와 외부 시뮬레이터를 일관된
 //   TypeScript 타입 계약, HttpOnly 쿠키 리프레시, RFC 9457 오류 파싱 규칙으로 호출하기 위해 단일 클라이언트로 분리한다.
-// [동작] requestJson()이 기본 15초 타임아웃(AbortSignal.timeout), credentials: "include", Bearer 토큰을 부착해 fetch를 수행하고,
-//   401 응답 시 단일 실행(single-flight) 및 브라우저 웹 락(navigator.locks)으로 1회용 리프레시 쿠키 경합 없이 토큰을 갱신해 1회 재시도한다.
+// [동작] requestJson()이 호출자 AbortSignal과 기본 15초 타임아웃(AbortSignal.any)을 합성해 fetch를 수행하고,
+//   429/503 Retry-After 안내·비정상 200 비-JSON 차단·401 단일 실행(single-flight) 및 navigator.locks 토큰 갱신을 제공한다.
 // [확인] npm run build(Next.js 프로덕션 빌드) 및 실제 GKE 배포 공인 주소 종단 간 호출로 검증한다.
 // [한계] 오프라인 요청 큐잉이나 네트워크 단절 시 지수 백오프 자동 재전송은 제공하지 않으며,
 //   동일 출처(/api, /sim) 프록시 또는 NEXT_PUBLIC_* 환경 변수 설정을 전제로 동작한다.
@@ -68,13 +68,26 @@ export function broadcastAuthEvent(event: { type: "SESSION_UPDATED"; session: Au
 }
 
 function withDefaultTimeout(signal?: AbortSignal | null): AbortSignal | undefined {
-  if (signal) {
-    return signal;
+  const timeoutSignal =
+    typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+      ? AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS)
+      : undefined;
+  if (signal && timeoutSignal && typeof AbortSignal.any === "function") {
+    return AbortSignal.any([signal, timeoutSignal]);
   }
-  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-    return AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS);
+  return signal ?? timeoutSignal;
+}
+
+function formatRetryAfterHint(resp: Response): string {
+  if (resp.status !== 429 && resp.status !== 503) {
+    return "";
   }
-  return undefined;
+  const raw = resp.headers.get("Retry-After")?.trim();
+  if (!raw || !/^\d+$/.test(raw)) {
+    return "";
+  }
+  const seconds = Number(raw);
+  return seconds > 0 ? ` (${seconds}초 후 다시 시도하세요.)` : "";
 }
 
 interface RawFetchResult {
@@ -110,7 +123,7 @@ async function rawFetchJson(url: string, options: RequestInit = {}, accessToken?
         detail = trimmed.startsWith("<") ? `HTTP ${resp.status} 요청 처리 중 오류가 발생했습니다.` : trimmed.slice(0, 200);
       }
     }
-    return { status: resp.status, errorMessage: detail };
+    return { status: resp.status, errorMessage: `${detail}${formatRetryAfterHint(resp)}` };
   }
   if (resp.status === 204) {
     return { status: 204 };
@@ -119,7 +132,11 @@ async function rawFetchJson(url: string, options: RequestInit = {}, accessToken?
   if (!bodyText.trim()) {
     return { status: resp.status };
   }
-  return { status: resp.status, data: JSON.parse(bodyText) as unknown };
+  try {
+    return { status: resp.status, data: JSON.parse(bodyText) as unknown };
+  } catch {
+    return { status: resp.status, errorMessage: "서버 응답 형식이 올바르지 않습니다." };
+  }
 }
 
 async function executeRefreshLocked(): Promise<AuthSession> {
@@ -285,9 +302,9 @@ export const apiClient = {
   listReconciliations(token: string): Promise<ReconciliationRunView[]> {
     return requestJson<ReconciliationRunView[]>(`${API_BASE}/api/v1/reconciliations`, {}, token);
   },
-  listVouchers(token: string, status?: string): Promise<VoucherView[]> {
+  listVouchers(token: string, status?: string, signal?: AbortSignal): Promise<VoucherView[]> {
     const qs = status ? `?status=${encodeURIComponent(status)}` : "";
-    return requestJson<VoucherView[]>(`${API_BASE}/api/v1/vouchers${qs}`, {}, token);
+    return requestJson<VoucherView[]>(`${API_BASE}/api/v1/vouchers${qs}`, { signal: signal ?? null }, token);
   },
   replayVoucher(token: string, voucherId: string): Promise<unknown> {
     return requestJson(`${API_BASE}/api/v1/vouchers/${encodeURIComponent(voucherId)}/replay`, { method: "POST" }, token);
@@ -295,8 +312,12 @@ export const apiClient = {
   replayFailedVouchers(token: string): Promise<unknown[]> {
     return requestJson<unknown[]>(`${API_BASE}/api/v1/vouchers/replay-failed`, { method: "POST" }, token);
   },
-  circuitBreakerStatus(token: string): Promise<CircuitBreakerStatus> {
-    return requestJson<CircuitBreakerStatus>(`${API_BASE}/api/v1/vouchers/circuit-breaker`, {}, token);
+  circuitBreakerStatus(token: string, signal?: AbortSignal): Promise<CircuitBreakerStatus> {
+    return requestJson<CircuitBreakerStatus>(
+      `${API_BASE}/api/v1/vouchers/circuit-breaker`,
+      { signal: signal ?? null },
+      token
+    );
   },
   getChaosState(): Promise<ChaosSnapshot> {
     return requestJson<ChaosSnapshot>(`${SIM_BASE}/sim/chaos`);
