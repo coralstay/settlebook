@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-17'
 # ---
 
 spring:
@@ -16,7 +16,7 @@ spring:
       enabled: true
 
 server:
-  port: ${APP_HTTP_PORT:8081}
+  port: ${PORT:${APP_HTTP_PORT:8081}}
   shutdown: graceful
 
 management:

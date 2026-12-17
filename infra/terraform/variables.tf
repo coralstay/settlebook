@@ -9,6 +9,46 @@ variable "region" {
   default     = "asia-northeast3"
 }
 
+variable "deploy_mode" {
+  description = "Infrastructure runtime mode: serverless (Cloud Run scale-to-zero + Neon PostgreSQL) or gke (always-on GKE Autopilot + Cloud SQL)"
+  type        = string
+  default     = "serverless"
+
+  validation {
+    condition     = contains(["serverless", "gke"], var.deploy_mode)
+    error_message = "deploy_mode must be either 'serverless' or 'gke'."
+  }
+}
+
+variable "cloud_run_max_instances" {
+  description = "Upper scaling cap per Cloud Run service under the $10 monthly cost guardrail"
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.cloud_run_max_instances >= 1 && var.cloud_run_max_instances <= 2
+    error_message = "cloud_run_max_instances must be between 1 and 2."
+  }
+}
+
+variable "api_image" {
+  description = "Initial container image for settlebook-api on Cloud Run (subsequent deploys managed by GitHub Actions)"
+  type        = string
+  default     = "asia-northeast3-docker.pkg.dev/settlebook-coralstay/settlebook/settlebook-api:v1.0.0"
+}
+
+variable "simulator_image" {
+  description = "Initial container image for external-simulator on Cloud Run (subsequent deploys managed by GitHub Actions)"
+  type        = string
+  default     = "asia-northeast3-docker.pkg.dev/settlebook-coralstay/settlebook/external-simulator:v1.0.0"
+}
+
+variable "web_image" {
+  description = "Initial container image for settlebook-web on Cloud Run (subsequent deploys managed by GitHub Actions)"
+  type        = string
+  default     = "asia-northeast3-docker.pkg.dev/settlebook-coralstay/settlebook/settlebook-web:v1.0.0"
+}
+
 variable "github_repository" {
   description = "GitHub owner/repo permitted to authenticate via Workload Identity Federation"
   type        = string

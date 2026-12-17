@@ -5,19 +5,21 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 중복·지연 배달 웹훅이 유입되어도 원장 이중 기장과 회계 전표 누락 없이 고객사 격리 상태로 원자 반영하되, 서비스는 SQL이 아닌 도메인 흐름 조율에 집중해야 한다.
 // [동작] 플랫폼 전문 정규화 후 행 수준 보안 트랜잭션에서 DeliveryEventIngestionRepository, SettlementCalculationEngine, NormalizedOrder,
-//   LedgerDraft.reverse(), LedgerPostingRepository를 조율해 완료·취소 정산을 원자 커밋한다.
+//   LedgerDraft.reverse(), LedgerPostingRepository를 조율해 완료·취소 정산을 원자 커밋하고, 신규 전표가 생성되면 커밋 직후
+//   OutboxFlushRequestedEvent를 발행해 서버리스 환경의 인라인 아웃박스 중계를 트리거한다.
 // [확인] M2SecurityAndRulesIntegrationTest, M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest,
-//   M3PubSubEmulatorIntegrationTest, M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
+//   M3PubSubEmulatorIntegrationTest, M4ReconciliationAndQueryOptimizationTest, ServerlessInlineOutboxListenerTest, ArchitectureBoundaryTest로 검증했다.
 // [한계] 원 주문 도착 전 취소 웹훅이 선행 도착하는 역순 이벤트 보류 큐는 없으며 예외로 거부한다.
 
 package com.settlebook.api.ingestion;
 
 import com.settlebook.api.domain.tenant.TenantSettlementRuleEntity;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleRepository;
+import com.settlebook.api.kernel.OutboxFlushRequestedEvent;
 import com.settlebook.api.settlement.engine.SettlementCalculationEngine;
 import com.settlebook.api.settlement.engine.SettlementCalculationResult;
 import com.settlebook.api.settlement.engine.SettlementOrderInput;
@@ -29,6 +31,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.NoSuchElementException;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -52,6 +55,7 @@ public class DeliveryEventIngestionService {
 	private final TenantTransactionExecutor tenantTx;
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
+	private final ApplicationEventPublisher eventPublisher;
 
 	public DeliveryEventIngestionService(
 		DeliveryPlatformNormalizerRegistry normalizerRegistry,
@@ -61,7 +65,8 @@ public class DeliveryEventIngestionService {
 		LedgerPostingRepository ledgerPostingRepository,
 		TenantTransactionExecutor tenantTx,
 		ObjectMapper objectMapper,
-		Clock clock
+		Clock clock,
+		ApplicationEventPublisher eventPublisher
 	) {
 		this.normalizerRegistry = normalizerRegistry;
 		this.ruleRepository = ruleRepository;
@@ -71,6 +76,7 @@ public class DeliveryEventIngestionService {
 		this.tenantTx = tenantTx;
 		this.objectMapper = objectMapper;
 		this.clock = clock;
+		this.eventPublisher = eventPublisher;
 	}
 
 	public IngestionOutcome ingest(
@@ -88,7 +94,7 @@ public class DeliveryEventIngestionService {
 		NormalizedDeliveryCommand cmd = normalizerRegistry.resolve(platformCode).normalize(payloadNode);
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 
-		return tenantTx.executeAsTenant(tenantId, () -> {
+		IngestionOutcome outcome = tenantTx.executeAsTenant(tenantId, () -> {
 			UUID storeId = ingestionRepository.findStoreIdForUpdate(cmd.storeCode())
 				.orElseThrow(() -> new NoSuchElementException(
 					"Store not found for code " + cmd.storeCode() + " under tenant " + tenantId
@@ -116,6 +122,11 @@ public class DeliveryEventIngestionService {
 			}
 			return processCancelledOrder(tenantId, storeId, businessDate, cmd, ruleEntity.getVersion(), now);
 		});
+
+		if (outcome.voucherId() != null) {
+			eventPublisher.publishEvent(new OutboxFlushRequestedEvent(tenantId));
+		}
+		return outcome;
 	}
 
 	private IngestionOutcome processCompletedOrder(

@@ -1,0 +1,40 @@
+# ---
+# title: backend/settlebook-api/src/main/resources/application-serverless.yaml
+# description: 'Cloud Run 스케일-투-제로와 Neon Serverless PostgreSQL 자동 절전에 맞춘 HikariCP·인라인 아웃박스 프로필 설정'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-17'
+# updated_date: '2026-12-17'
+# ---
+
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: ${HIKARI_MAX_POOL_SIZE:4}
+      minimum-idle: 0
+      idle-timeout: 60000
+      max-lifetime: 240000
+      keepalive-time: 0
+      connection-timeout: 15000
+      data-source-properties:
+        connectTimeout: 10
+        socketTimeout: 25
+  flyway:
+    user: ${SPRING_FLYWAY_USER:neondb_owner}
+  cloud:
+    gcp:
+      pubsub:
+        enabled: false
+
+settlebook:
+  scheduling:
+    enabled: false
+  outbox:
+    inline-flush: true
+  pubsub:
+    subscriber:
+      enabled: false
+  erp:
+    connect-timeout: 10s
+    read-timeout: 15s

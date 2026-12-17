@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-15'
+# updated_date: '2026-12-17'
 # ---
 # [왜] Settlebook의 Terraform 오프라인 비용 가드레일, 기계 리포트 파서·변조 차단기, GitHub Actions CI/CD·보안·주간 리포트
 #   워크플로가 편집 과정에서 퇴행하지 않도록 외부 라이브러리 없이 표준 라이브러리 단위 테스트로 상시 검증한다.
@@ -57,8 +57,18 @@ class CostGuardrailsUnitTest(unittest.TestCase):
             vars_p = tmp_tf / "variables.tf"
             vars_p.write_text(
                 vars_p.read_text(encoding="utf-8")
+                .replace('default     = "serverless"', 'default     = "gke"')
+                .replace("default     = 1\n", "default     = 5\n", 1)
                 .replace('default     = "db-f1-micro"', 'default     = "db-custom-2-4096"')
                 .replace("default     = 10", "default     = 50"),
+                encoding="utf-8",
+            )
+            run_p = tmp_tf / "cloudrun.tf"
+            run_p.write_text(
+                run_p.read_text(encoding="utf-8")
+                .replace("      min_instance_count = 0", "      min_instance_count = 1", 1)
+                .replace("        cpu_idle          = true", "        cpu_idle          = false", 1)
+                + '\nresource "google_vpc_access_connector" "bad" {}\n',
                 encoding="utf-8",
             )
             sql_p = tmp_tf / "cloudsql.tf"
@@ -82,7 +92,20 @@ class CostGuardrailsUnitTest(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(proc.returncode, 1)
-            for token in ("db_tier", "ZONAL", "disk_size", "node_pool", "guest_accelerator", "INCLUDE_ALL_CREDITS", "monthly_budget_amount"):
+            for token in (
+                "deploy_mode",
+                "cloud_run_max_instances",
+                "min_instance_count",
+                "cpu_idle",
+                "google_vpc_access_connector",
+                "db_tier",
+                "ZONAL",
+                "disk_size",
+                "node_pool",
+                "guest_accelerator",
+                "INCLUDE_ALL_CREDITS",
+                "monthly_budget_amount",
+            ):
                 self.assertIn(token, proc.stderr)
 
 
@@ -189,6 +212,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         "ci.yml",
         "security.yml",
         "cd-image-release.yml",
+        "deploy-cloudrun.yml",
         "cost.yml",
         "sonar.yml",
         "weekly-report.yml",
@@ -263,6 +287,26 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "WEEKLY_PR_BOT_TOKEN",
         ):
             self.assertIn(token, rel_text, f"cd-image-release.yml missing {token}")
+
+        cloudrun_text = (WORKFLOWS_DIR / "deploy-cloudrun.yml").read_text(encoding="utf-8")
+        self.assertNotIn("\n  push:\n", cloudrun_text, "deploy-cloudrun.yml must be manual workflow_dispatch only")
+        for token in (
+            "uses: ./.github/workflows/ci.yml",
+            "needs: ci",
+            "if: github.ref == 'refs/heads/main'",
+            "type: choice",
+            "- dev",
+            "- prod",
+            'exit-code: "1"',
+            "format: cyclonedx",
+            "actions/attest-build-provenance@v4",
+            "--no-traffic",
+            '--tag="${TARGET_TAG}"',
+            "--to-latest",
+            "INTERNAL_API_URL=",
+            "SETTLEBOOK_ENVIRONMENT=",
+        ):
+            self.assertIn(token, cloudrun_text, f"deploy-cloudrun.yml missing {token}")
 
         cost_text = (WORKFLOWS_DIR / "cost.yml").read_text(encoding="utf-8")
         for token in (
