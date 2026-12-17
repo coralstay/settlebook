@@ -134,6 +134,19 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Checkout pinned progressive delivery engine (coralstay/canary-rollout-lab)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: coralstay/canary-rollout-lab
+          ref: 7c52f32338827f6ec69d2a3a699cdcc13d7485d0
+          path: .rollout-engine
+
+      - name: Enforce non-destructive SQL migrations (S05) and Flyway *:future rollback tolerance (S06)
+        run: |
+          python3 .rollout-engine/engine/sql_migration_guard.py \
+            --dir backend/settlebook-api/src/main/resources/db/migration \
+            --spring-config backend/settlebook-api/src/main/resources/application.yaml
+
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:

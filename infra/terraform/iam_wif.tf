@@ -100,6 +100,13 @@ resource "google_project_iam_member" "ci_run_admin" {
   member  = "serviceAccount:${google_service_account.ci_deployer.email}"
 }
 
+resource "google_project_iam_member" "ci_monitoring_viewer" {
+  count   = var.deploy_mode == "serverless" ? 1 : 0
+  project = var.project_id
+  role    = "roles/monitoring.viewer"
+  member  = "serviceAccount:${google_service_account.ci_deployer.email}"
+}
+
 resource "google_service_account_iam_member" "ci_act_as_api_runtime" {
   count              = var.deploy_mode == "serverless" ? 1 : 0
   service_account_id = google_service_account.api_runtime.name

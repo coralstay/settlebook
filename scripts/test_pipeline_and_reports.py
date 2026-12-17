@@ -213,6 +213,8 @@ class CiCdPipelineContractTest(unittest.TestCase):
         "security.yml",
         "cd-image-release.yml",
         "deploy-cloudrun.yml",
+        "rollout-control.yml",
+        "canary-watchdog.yml",
         "cost.yml",
         "sonar.yml",
         "weekly-report.yml",
@@ -254,6 +256,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "fetch-depth: 0",
             "check_cost_guardrails.py",
             "actionlint",
+            "sql_migration_guard.py",
             "generate_verification_reports.py --check",
             "generate_ops_report.py --check",
             "weekly_copilot_review.py --check",
@@ -301,16 +304,48 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "type: choice",
             "- dev",
             "- prod",
+            "canary_steps:",
             'exit-code: "1"',
             "format: cyclonedx",
             "actions/attest-build-provenance@",
-            "--no-traffic",
-            '--tag="${TARGET_TAG}"',
-            "--to-latest",
-            "INTERNAL_API_URL=",
-            "SETTLEBOOK_ENVIRONMENT=",
+            "API_IMAGE_DIGEST=",
+            "coralstay/canary-rollout-lab",
+            "deploy/rollout.json",
+            "if: (failure() || cancelled())",
         ):
             self.assertIn(token, cloudrun_text, f"deploy-cloudrun.yml missing {token}")
+
+        rollout_ctrl_text = (WORKFLOWS_DIR / "rollout-control.yml").read_text(encoding="utf-8")
+        self.assertNotIn("\n  push:\n", rollout_ctrl_text, "rollout-control.yml must be manual workflow_dispatch only")
+        for token in ("coralstay/canary-rollout-lab", "deploy/rollout.json", "advance", "promote", "rollback", "rollout-settlebook"):
+            self.assertIn(token, rollout_ctrl_text, f"rollout-control.yml missing {token}")
+
+        watchdog_text = (WORKFLOWS_DIR / "canary-watchdog.yml").read_text(encoding="utf-8")
+        for token in ('cron: "*/30 * * * *"', "coralstay/canary-rollout-lab", "deploy/rollout.json", "observe"):
+            self.assertIn(token, watchdog_text, f"canary-watchdog.yml missing {token}")
+
+        # S06: Flyway 롤백 후 미래 버전 허용 설정 확인
+        app_yaml = (REPO_ROOT / "backend" / "settlebook-api" / "src" / "main" / "resources" / "application.yaml").read_text(encoding="utf-8")
+        self.assertIn('ignore-migration-patterns: "*:future"', app_yaml, "application.yaml must enable Flyway *:future rollback tolerance (S06)")
+
+        # S12: Cloud Run 3종 Terraform traffic ignore_changes 및 모니터링 읽기 권한 확인
+        cloudrun_tf = (REPO_ROOT / "infra" / "terraform" / "cloudrun.tf").read_text(encoding="utf-8")
+        self.assertEqual(
+            cloudrun_tf.count("ignore_changes = [template[0].containers[0].image, scaling, traffic]"),
+            3,
+            "All 3 Cloud Run services in cloudrun.tf must protect traffic in ignore_changes (S12)",
+        )
+        iam_tf = (REPO_ROOT / "infra" / "terraform" / "iam_wif.tf").read_text(encoding="utf-8")
+        self.assertIn("roles/monitoring.viewer", iam_tf, "iam_wif.tf must grant roles/monitoring.viewer for canary metrics")
+
+        # S07/S13/S14: deploy/rollout.json 계층 순서·읽기 전용 프로브·불변 다이제스트 확인
+        rollout_manifest = json.loads((REPO_ROOT / "deploy" / "rollout.json").read_text(encoding="utf-8"))
+        self.assertTrue(rollout_manifest["require_immutable_digest"])
+        self.assertEqual(rollout_manifest["default_steps"], [1, 5, 25, 50])
+        self.assertEqual([t["name"] for t in rollout_manifest["tiers"]], ["simulator", "api", "web"])
+        for tier in rollout_manifest["tiers"]:
+            for probe in tier["probes"]:
+                self.assertIn(probe["method"], {"GET", "HEAD"}, f"Non-readonly probe forbidden (S13): {probe}")
 
         cost_text = (WORKFLOWS_DIR / "cost.yml").read_text(encoding="utf-8")
         pr_block = cost_text.split("pull_request:", 1)[1].split("push:", 1)[0]
