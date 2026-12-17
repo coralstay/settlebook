@@ -58,7 +58,7 @@ class CostGuardrailsUnitTest(unittest.TestCase):
             vars_p.write_text(
                 vars_p.read_text(encoding="utf-8")
                 .replace('default     = "serverless"', 'default     = "gke"')
-                .replace("default     = 1\n", "default     = 5\n", 1)
+                .replace("default     = 2\n", "default     = 5\n", 1)
                 .replace('default     = "db-f1-micro"', 'default     = "db-custom-2-4096"')
                 .replace("default     = 10", "default     = 50"),
                 encoding="utf-8",
@@ -241,6 +241,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         for name in sorted(self.EXPECTED_WORKFLOWS):
             text = (WORKFLOWS_DIR / name).read_text(encoding="utf-8")
             self.assertNotIn("ubuntu-latest", text, f"{name} must pin ubuntu-24.04 instead of ubuntu-latest")
+            self.assertNotIn("gradle-home-cache-cleanup:", text, f"{name} must use cache-cleanup instead of deprecated gradle-home-cache-cleanup")
             self.assertIn("runs-on: ubuntu-24.04", text, f"{name} missing ubuntu-24.04")
             self.assertIn("permissions:", text, f"{name} missing top-level permissions")
             self.assertIn("concurrency:", text, f"{name} missing concurrency control")
@@ -391,6 +392,9 @@ class CiCdPipelineContractTest(unittest.TestCase):
         dep_text = (REPO_ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
         for eco in ('"gradle"', '"npm"', '"docker"', '"terraform"', '"github-actions"', '"monday"', '"Asia/Seoul"'):
             self.assertIn(eco, dep_text, f"dependabot.yml missing {eco}")
+
+        actrc_text = (REPO_ROOT / ".actrc").read_text(encoding="utf-8")
+        self.assertIn("ubuntu-24.04=", actrc_text, ".actrc must map ubuntu-24.04 runner image")
 
     def test_all_workflow_referenced_python_scripts_exist(self) -> None:
         pattern = re.compile(r"\b((?:scripts|infra/terraform)/[A-Za-z0-9_./-]+\.py)\b")

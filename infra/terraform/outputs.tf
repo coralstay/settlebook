@@ -23,19 +23,23 @@ output "artifact_registry_url" {
 }
 
 output "cloud_sql_connection_name" {
-  value = try(google_sql_database_instance.postgres[0].connection_name, null)
+  value = google_sql_database_instance.postgres.connection_name
 }
 
 output "cloud_sql_private_ip" {
-  value = try(google_sql_database_instance.postgres[0].private_ip_address, null)
+  value = google_sql_database_instance.postgres.private_ip_address
 }
 
 output "api_runtime_service_account" {
   value = google_service_account.api_runtime.email
 }
 
-output "edge_runtime_service_account" {
-  value = try(google_service_account.edge_runtime[0].email, null)
+output "web_runtime_service_account" {
+  value = try(google_service_account.web_runtime[0].email, null)
+}
+
+output "sim_runtime_service_account" {
+  value = try(google_service_account.sim_runtime[0].email, null)
 }
 
 output "github_wif_provider" {
@@ -63,15 +67,11 @@ output "tls_ssl_policy" {
 }
 
 output "secret_manager_ids" {
-  value = compact([
-    try(google_secret_manager_secret.db_admin_password[0].secret_id, ""),
-    try(google_secret_manager_secret.db_app_password[0].secret_id, ""),
-    try(google_secret_manager_secret.datasource_url[0].secret_id, ""),
-    try(google_secret_manager_secret.neon_datasource_url[0].secret_id, ""),
-    try(google_secret_manager_secret.neon_admin_user[0].secret_id, ""),
-    try(google_secret_manager_secret.neon_admin_password[0].secret_id, ""),
-    try(google_secret_manager_secret.neon_app_password[0].secret_id, ""),
+  value = [
+    google_secret_manager_secret.db_admin_password.secret_id,
+    google_secret_manager_secret.db_app_password.secret_id,
+    google_secret_manager_secret.datasource_url.secret_id,
     google_secret_manager_secret.jwt_private_key.secret_id,
     google_secret_manager_secret.jwt_public_key.secret_id,
-  ])
+  ]
 }

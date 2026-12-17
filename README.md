@@ -51,7 +51,7 @@ flowchart LR
 | **9계층 테스트·비용 게이트** | `QuickTheories` 속성 기반 테스트(2,500건), `ArchUnit` 16규칙, `WebMvc` 슬라이스, `OpenAPI 3` 계약 스냅샷(`contracts/openapi/`), `Testcontainers` `PostgreSQL 18` + `Pub/Sub` + 동시성 11종, 라이브 `HTTPS` 종단 검증, `gitleaks`·`Trivy`·`k6`, `PIT` 변이 테스트(`91%` 사멸률 `288/316`, `>= 80%`), `JaCoCo` 커버리지 검증(`>= 80%` 게이트), `Terraform` 오프라인·`Infracost`·실운영 `15,000 KRW`(`~$10 USD` 크레딧 차감 실부담) 비용 게이트 — [기계 생성 실측 리포트](docs/reports/VERIFICATION_REPORT.md) |
 | **프론트엔드** | `Next.js 16 + React 19 + TypeScript 5.8 + Tailwind CSS 4 + Recharts` (6개 업무 화면, 비루트 `standalone` 컨테이너 분리 배포) |
 | **관측성·계약·부하** | `OpenTelemetry`, `Micrometer`, `Managed Service for Prometheus`, `Cloud Monitoring`, `Grafana`, `springdoc-openapi 3.2.1`, `Testcontainers`, `k6` |
-| **클라우드·배포** | **기본 서버리스(`deploy_mode = "serverless"`)**: `Google Cloud Run v2` 3종(`settlebook-web`·`settlebook-api`·`settlebook-simulator`, 최소 인스턴스 0·요청 시 과금) + `Neon Serverless PostgreSQL` 무료 티어(행 수준 보안·파티셔닝·`Flyway` 100% 유지, 유휴 5분 자동 절전) + `Artifact Registry` + `Secret Manager` + `GitHub Actions` 수동 `dev`/`prod` 배포([deploy-cloudrun.yml](.github/workflows/deploy-cloudrun.yml))<br>**선택 상시 클러스터(`deploy_mode = "gke"`)**: `Google Kubernetes Engine Autopilot` + `Cloud SQL PostgreSQL 18` + `Cloud Armor` + `Cloud Pub/Sub` + `Helm` + `Argo CD` + `Cloud Deploy` |
+| **클라우드·배포** | **기본 서버리스(`deploy_mode = "serverless"`, 100% `Google Cloud Platform`)**: `Google Cloud Run v2` 3종(`settlebook-web` 공개 게이트웨이 · `settlebook-api` 비공개 내부 · `external-simulator` 비공개 내부, 최소 인스턴스 0·요청 시 과금) + `$0 Direct VPC Egress`(`settlebook-run-subnet`) + 비공개 `Cloud SQL PostgreSQL 18` + `Artifact Registry` + `Secret Manager` + `GitHub Actions` 수동 `dev`/`prod` 배포([deploy-cloudrun.yml](.github/workflows/deploy-cloudrun.yml))<br>**선택 상시 클러스터(`deploy_mode = "gke"`)**: `Google Kubernetes Engine Autopilot` + `Cloud SQL PostgreSQL 18` + `Cloud Armor` + `Cloud Pub/Sub` + `Helm` + `Argo CD` + `Cloud Deploy` |
 
 ---
 
@@ -68,7 +68,7 @@ flowchart LR
 
 ## 서버리스 기본 비용 구조 및 `Infracost` 실측 (`infra/terraform`, `asia-northeast3`)
 
-기본 배포 모드(`deploy_mode = "serverless"`)는 요청이 있을 때만 과금되는 **`Google Cloud Run v2` (`min_instance_count = 0`, `cpu_idle = true`, `max_instance_count = 1`) + `Neon Serverless PostgreSQL` 무료 티어** 조합으로, 크레딧이 `$0`인 상태에서도 추정 월 정가 **`$0.20~$1.00 USD/월` (월 `$10.00` 게이트 통과)** 수준을 유지합니다([infracost.yml](infracost.yml), [infracost-usage.yml](infracost-usage.yml)).
+기본 배포 모드(`deploy_mode = "serverless"`, 100% `Google Cloud Platform`)는 요청이 있을 때만 과금되는 **`Google Cloud Run v2` (`min_instance_count = 0`, `cpu_idle = true`, `Direct VPC Egress` `$0`) + 비공개 `Cloud SQL PostgreSQL 18` (`db-f1-micro`)** 조합으로, 상시 `Google Kubernetes Engine Autopilot`과 전역 고정 외부 주소를 제거해 월 추정 정가를 **`~$15 USD/월`**(크레딧 적용 시 **`$0.00/월`**, 기존 `$148.90/월` 대비 **~90% 절감**)로 유지합니다([infracost.yml](infracost.yml), [infracost-usage.yml](infracost-usage.yml)).
 
 기존 상시 클러스터 참고 구성(`deploy_mode = "gke"`)의 `Infracost` 실측 기준은 다음과 같습니다:
 

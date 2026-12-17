@@ -1,23 +1,19 @@
 resource "random_id" "sql_suffix" {
-  count       = var.deploy_mode == "gke" ? 1 : 0
   byte_length = 3
 }
 
 resource "random_password" "db_admin_password" {
-  count   = var.deploy_mode == "gke" ? 1 : 0
   length  = 24
   special = false
 }
 
 resource "random_password" "db_app_password" {
-  count   = var.deploy_mode == "gke" ? 1 : 0
   length  = 24
   special = false
 }
 
 resource "google_sql_database_instance" "postgres" {
-  count               = var.deploy_mode == "gke" ? 1 : 0
-  name                = "settlebook-pg-${random_id.sql_suffix[0].hex}"
+  name                = "settlebook-pg-${random_id.sql_suffix.hex}"
   database_version    = "POSTGRES_18"
   region              = var.region
   deletion_protection = false
@@ -32,7 +28,7 @@ resource "google_sql_database_instance" "postgres" {
 
     ip_configuration {
       ipv4_enabled    = false
-      private_network = google_compute_network.vpc[0].id
+      private_network = google_compute_network.vpc.id
       ssl_mode        = "ENCRYPTED_ONLY"
     }
 
@@ -53,21 +49,18 @@ resource "google_sql_database_instance" "postgres" {
 }
 
 resource "google_sql_database" "settlement" {
-  count    = var.deploy_mode == "gke" ? 1 : 0
   name     = "settlebook_settlement"
-  instance = google_sql_database_instance.postgres[0].name
+  instance = google_sql_database_instance.postgres.name
 }
 
 resource "google_sql_user" "admin" {
-  count    = var.deploy_mode == "gke" ? 1 : 0
   name     = "settlebook_admin"
-  instance = google_sql_database_instance.postgres[0].name
-  password = random_password.db_admin_password[0].result
+  instance = google_sql_database_instance.postgres.name
+  password = random_password.db_admin_password.result
 }
 
 resource "google_sql_user" "app" {
-  count    = var.deploy_mode == "gke" ? 1 : 0
   name     = "settlebook_app"
-  instance = google_sql_database_instance.postgres[0].name
-  password = random_password.db_app_password[0].result
+  instance = google_sql_database_instance.postgres.name
+  password = random_password.db_app_password.result
 }
