@@ -182,15 +182,22 @@ pitest {
 			"com.settlebook.api.settlement.engine.*",
 			"com.settlebook.api.settlement.rule.*",
 			"com.settlebook.api.voucher.AccountingVoucher",
+			"com.settlebook.api.voucher.ErpClientProperties",
 			"com.settlebook.api.outbox.OutboxMessage",
+			"com.settlebook.api.outbox.VoucherCreatedEvent",
 			"com.settlebook.api.reconciliation.ReconciliationSnapshot",
 			"com.settlebook.api.ingestion.NormalizedOrder",
+			"com.settlebook.api.ingestion.NormalizedDeliveryCommand",
+			"com.settlebook.api.ingestion.BaeminSimNormalizer",
+			"com.settlebook.api.ingestion.CoupangEatsSimNormalizer",
 			"com.settlebook.api.ingestion.DailySettlementDelta"
 		)
 	)
 	targetTests.set(
 		setOf(
 			"com.settlebook.api.DomainModelInvariantTest",
+			"com.settlebook.api.FailurePointSafeguardTest",
+			"com.settlebook.api.outbox.OutboxAndSubscriberSafeguardTest",
 			"com.settlebook.api.settlement.engine.*"
 		)
 	)

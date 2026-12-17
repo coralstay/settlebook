@@ -258,8 +258,21 @@ class FailurePointSafeguardTest {
 
 		@Test
 		void contractGuardsEnforce366DayMaxRangeAndBusinessDateWindow() {
+			assertThat(ContractGuards.requireMaxLength("abcd", 4, "code")).isEqualTo("abcd");
+			assertThat(ContractGuards.requireBusinessDateWindow(LocalDate.of(2020, 1, 1), "d")).isEqualTo(LocalDate.of(2020, 1, 1));
+			assertThat(ContractGuards.requireBusinessDateWindow(LocalDate.of(2035, 12, 31), "d")).isEqualTo(LocalDate.of(2035, 12, 31));
+			assertThat(ContractGuards.requireBusinessTimestampWindow(ContractGuards.MIN_BUSINESS_TIMESTAMP, "ts"))
+				.isEqualTo(ContractGuards.MIN_BUSINESS_TIMESTAMP);
 			ContractGuards.requireDateRangeBounded(LocalDate.of(2026, 1, 1), LocalDate.of(2027, 1, 2), 366, "ledger");
 			ContractGuards.requireDateRangeBounded(null, null, 366, "ledger");
+			assertThatThrownBy(() -> ContractGuards.requireDateRangeBounded(
+				LocalDate.of(2026, 12, 20), LocalDate.of(2026, 12, 10), 366, "ledger"
+			)).isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("from must not be after to");
+			assertThatThrownBy(() -> ContractGuards.requireBusinessDateWindow(null, "businessDate"))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> ContractGuards.requireBusinessTimestampWindow(null, "orderedAt"))
+				.isInstanceOf(IllegalArgumentException.class);
 
 			assertThatThrownBy(() -> ContractGuards.requireDateRangeBounded(
 				LocalDate.of(2026, 1, 1), LocalDate.of(2027, 1, 3), 366, "ledger"
