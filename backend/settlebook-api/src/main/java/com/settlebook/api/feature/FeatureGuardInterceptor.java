@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 컨트롤러 메서드 실행 전 단계에서 테넌트·역할별 기능 권한을 일괄 검증해 미허용 API 호출을 차단하고,
 //   개발·프리뷰 환경 응답이 검색 엔진에 색인되지 않도록 X-Robots-Tag 헤더를 자동 부착한다.
@@ -19,6 +19,7 @@ import com.settlebook.api.tenancy.TenantContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -26,13 +27,10 @@ import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 @Component
+@RequiredArgsConstructor
 public class FeatureGuardInterceptor implements HandlerInterceptor {
 
 	private final FeatureFlagService featureFlagService;
-
-	public FeatureGuardInterceptor(FeatureFlagService featureFlagService) {
-		this.featureFlagService = featureFlagService;
-	}
 
 	@Override
 	public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {

@@ -22,8 +22,10 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import lombok.Builder;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.With;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
@@ -101,6 +103,8 @@ public class SettlementReportService {
 		}
 	}
 
+	@Builder(toBuilder = true)
+	@With
 	public record DailySettlementView(
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID storeId,

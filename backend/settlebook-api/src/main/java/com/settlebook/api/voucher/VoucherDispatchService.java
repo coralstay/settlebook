@@ -31,7 +31,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import lombok.Builder;
 import lombok.NonNull;
+import lombok.With;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -198,6 +200,8 @@ public class VoucherDispatchService {
 		}
 	}
 
+	@Builder(toBuilder = true)
+	@With
 	public record VoucherView(
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate businessDate,

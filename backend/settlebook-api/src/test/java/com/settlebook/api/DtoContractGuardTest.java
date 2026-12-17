@@ -23,21 +23,29 @@ package com.settlebook.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.settlebook.api.domain.auth.RefreshTokenEntity;
+import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;
+import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.feature.FeatureFlagService;
 import com.settlebook.api.ingestion.DeliveryEventIngestionService;
+import com.settlebook.api.ingestion.NormalizedDeliveryCommand;
 import com.settlebook.api.kernel.EntrySide;
 import com.settlebook.api.kernel.EntryType;
 import com.settlebook.api.reconciliation.ReconciliationController;
 import com.settlebook.api.reconciliation.ReconciliationService;
 import com.settlebook.api.reconciliation.SettlementReportService;
 import com.settlebook.api.security.AuthController;
+import com.settlebook.api.security.AuthService;
+import com.settlebook.api.security.WebhookHmacSigner;
 import com.settlebook.api.settlement.api.TenantRuleController;
 import com.settlebook.api.settlement.engine.SettlementCalculationResult;
 import com.settlebook.api.settlement.engine.SettlementOrderInput;
 import com.settlebook.api.settlement.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.service.TenantRuleService;
+import com.settlebook.api.tenancy.TenantContext;
 import com.settlebook.api.voucher.VoucherDispatchService;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.RecordComponent;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -637,6 +645,129 @@ class DtoContractGuardTest {
 			assertThat(recon.details()).containsEntry("pendingVoucherCount", 0);
 			assertThat(entryView.lines()).hasSize(1);
 			assertThat(page.items()).hasSize(1);
+		}
+	}
+
+	@Nested
+	@DisplayName("10. Lombok Builder, With, Security Redaction, and UtilityClass Guards")
+	class LombokBuilderSecurityAndUtilityGuards {
+
+		@Test
+		void redactsSensitiveCredentialsAndSecretsFromToStringOutputs() {
+			// Arrange
+			var login = new AuthController.LoginRequest("admin@settlebook.dev", "UltraSecretPass!99");
+			var authResponse = new AuthController.AuthResponse(
+				"eyJ-super-secret-jwt", "Bearer", NOW, ID, ID, "admin@settlebook.dev", "TENANT_ADMIN"
+			);
+			var authTokens = new AuthService.AuthTokens(
+				"eyJ-access-secret", NOW, "opaque-refresh-secret", NOW, ID, ID, "admin@settlebook.dev", "TENANT_ADMIN"
+			);
+			var userEntity = new UserEntity(ID, ID, "admin@settlebook.dev", "$2a$10$secretBcryptHash", "TENANT_ADMIN", true, NOW, NOW);
+			var refreshEntity = new RefreshTokenEntity(ID, ID, ID, ID, "deadbeef-refresh-sha256-hash", NOW, NOW);
+			var webhookSecret = new TenantWebhookSecretEntity(ID, ID, "BAEMIN_SIM", "hmac-super-secret-key", true, NOW);
+
+			// Act & Assert: no raw secret ever appears in toString()
+			assertThat(login.toString())
+				.doesNotContain("UltraSecretPass!99")
+				.contains("[REDACTED]");
+			assertThat(authResponse.toString())
+				.doesNotContain("eyJ-super-secret-jwt")
+				.contains("[REDACTED]");
+			assertThat(authTokens.toString())
+				.doesNotContain("eyJ-access-secret")
+				.doesNotContain("opaque-refresh-secret")
+				.contains("[REDACTED]");
+			assertThat(userEntity.toString())
+				.doesNotContain("$2a$10$secretBcryptHash")
+				.contains("admin@settlebook.dev");
+			assertThat(refreshEntity.toString())
+				.doesNotContain("deadbeef-refresh-sha256-hash")
+				.contains(ID.toString());
+			assertThat(webhookSecret.toString())
+				.doesNotContain("hmac-super-secret-key")
+				.contains("BAEMIN_SIM");
+		}
+
+		@Test
+		void buildersAndWithersPreserveImmutabilityAndNeverBypassCompactConstructorGuards() {
+			// Arrange
+			SettlementOrderInput baseOrder = SettlementOrderInput.builder()
+				.platformCode("BAEMIN_SIM")
+				.externalOrderId("ORD-100")
+				.orderedAt(NOW)
+				.grossAmountKrw(32_000L)
+				.deliveryFeeKrw(3_000L)
+				.platformCouponKrw(1_000L)
+				.hqCouponKrw(0L)
+				.storeCouponKrw(0L)
+				.sharedPromoCouponKrw(0L)
+				.vatExemptKrw(0L)
+				.monthToDateSalesKrw(0L)
+				.build();
+
+			// Act: valid toBuilder and with mutations
+			SettlementOrderInput biggerOrder = baseOrder.toBuilder().grossAmountKrw(50_000L).build();
+			SettlementOrderInput exemptOrder = baseOrder.withVatExemptKrw(5_000L);
+			SettlementRuleSpec floorRule = validRuleSpec().toBuilder()
+				.roundingMode(SettlementRuleSpec.RoundingMode.FLOOR_KRW)
+				.build()
+				.withBusinessDayCutoffHour(12);
+			SettlementRuleSpec.AccountCodeMapping customAccounts = SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault()
+				.withPlatformReceivable("1089");
+			SettlementReportService.DailySettlementView daily = SettlementReportService.DailySettlementView.builder()
+				.id(ID).storeId(ID).storeCode("CK-1").storeName("강남점").businessDate(DAY).platformCode("BAEMIN_SIM")
+				.orderCount(10).cancelledCount(1).grossSalesKrw(100_000L).platformFeeKrw(6_800L)
+				.royaltyFeeKrw(3_000L).deliveryFeeKrw(3_000L).couponHqKrw(0L).couponStoreKrw(0L)
+				.vatAmountKrw(9_091L).netSettlementKrw(80_000L)
+				.build();
+			VoucherDispatchService.VoucherView voucher = VoucherDispatchService.VoucherView.builder()
+				.id(ID).businessDate(DAY).ledgerEntryId(ID).idempotencyKey("idem-1").erpProvider("ERP_SIM")
+				.status("PENDING").attemptCount(0).entryType("ORIGINAL").totalAmountKrw(10_000L)
+				.build();
+			NormalizedDeliveryCommand cmd = NormalizedDeliveryCommand.builder()
+				.platformCode("BAEMIN_SIM").externalEventId("evt-1")
+				.eventType(NormalizedDeliveryCommand.EventType.ORDER_COMPLETED)
+				.storeCode("CK-1").externalOrderId("ORD-1").orderedAt(NOW)
+				.grossAmountKrw(32_000L).deliveryFeeKrw(3_000L).build();
+
+			// Assert: valid outputs & original unchanged
+			assertThat(baseOrder.grossAmountKrw()).isEqualTo(32_000L);
+			assertThat(biggerOrder.grossAmountKrw()).isEqualTo(50_000L);
+			assertThat(exemptOrder.vatExemptKrw()).isEqualTo(5_000L);
+			assertThat(floorRule.businessDayCutoffHour()).isEqualTo(12);
+			assertThat(floorRule.roundingMode()).isEqualTo(SettlementRuleSpec.RoundingMode.FLOOR_KRW);
+			assertThat(customAccounts.platformReceivable()).isEqualTo("1089");
+			assertThat(daily.withOrderCount(20).orderCount()).isEqualTo(20);
+			assertThat(voucher.withStatus("SENT").status()).isEqualTo("SENT");
+			assertThat(cmd.withGrossAmountKrw(40_000L).grossAmountKrw()).isEqualTo(40_000L);
+
+			// Assert: invalid values via builder / with are still blocked by compact-constructor guards
+			assertThatThrownBy(() -> baseOrder.withVatExemptKrw(99_999L)).isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> baseOrder.toBuilder().grossAmountKrw(0L).build()).isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> floorRule.withBusinessDayCutoffHour(13)).isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> customAccounts.withPlatformReceivable(" ")).isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> daily.withOrderCount(-1)).isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> voucher.withStatus("INVALID")).isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> NormalizedDeliveryCommand.builder()
+				.platformCode(null).externalEventId("evt-1")
+				.eventType(NormalizedDeliveryCommand.EventType.ORDER_COMPLETED)
+				.storeCode("CK-1").externalOrderId("ORD-1").orderedAt(NOW).build())
+				.isInstanceOf(IllegalArgumentException.class);
+		}
+
+		@ParameterizedTest(name = "{0} enforces final utility class and blocks reflection instantiation")
+		@ValueSource(classes = {WebhookHmacSigner.class, TenantContext.class})
+		void utilityClassesAreFinalAndBlockReflectionInstantiation(Class<?> utilityClass) throws Exception {
+			// Arrange
+			Constructor<?> ctor = utilityClass.getDeclaredConstructor();
+
+			// Act & Assert
+			assertThat(Modifier.isFinal(utilityClass.getModifiers())).isTrue();
+			assertThat(Modifier.isPrivate(ctor.getModifiers())).isTrue();
+			ctor.setAccessible(true);
+			assertThatThrownBy(ctor::newInstance)
+				.as(utilityClass.getSimpleName() + " must throw UnsupportedOperationException on reflective instantiation")
+				.hasCauseInstanceOf(UnsupportedOperationException.class);
 		}
 	}
 

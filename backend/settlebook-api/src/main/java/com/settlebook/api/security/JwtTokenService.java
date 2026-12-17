@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 인증 서비스에서 JWT 클레임 조립, 예측 불가능한 불투명 리프레시 토큰 생성, 데이터베이스 저장용
 //   단방향 해시 계산이라는 암호·토큰 책임을 분리해 일관된 규격으로 재사용할 필요가 있었다.
@@ -28,23 +28,20 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
 
 @Service
+@RequiredArgsConstructor
 public class JwtTokenService {
 
 	private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
 	private final JwtEncoder jwtEncoder;
 	private final SecurityProperties properties;
-
-	public JwtTokenService(JwtEncoder jwtEncoder, SecurityProperties properties) {
-		this.jwtEncoder = jwtEncoder;
-		this.properties = properties;
-	}
 
 	public IssuedAccessToken issueAccessToken(UserEntity user, Instant now) {
 		Instant expiresAt = now.plus(properties.jwt().accessTokenTtl());

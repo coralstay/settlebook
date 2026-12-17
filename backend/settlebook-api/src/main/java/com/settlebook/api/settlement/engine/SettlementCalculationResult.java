@@ -25,9 +25,13 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lombok.Builder;
 import lombok.NonNull;
+import lombok.With;
 import org.jspecify.annotations.Nullable;
 
+@Builder(toBuilder = true)
+@With
 public record SettlementCalculationResult(
 	@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate businessDate,
 	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int ruleVersion,

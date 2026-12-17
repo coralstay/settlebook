@@ -31,12 +31,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import lombok.Builder;
 import lombok.NonNull;
+import lombok.With;
 
 /**
  * Immutable declarative tenant settlement rule specification persisted as JSONB in tenant_settlement_rules.
  * All percentage rates use integer basis points (10,000 bps = 100.00%) to eliminate floating-point drift.
  */
+@Builder(toBuilder = true)
+@With
 public record SettlementRuleSpec(
 	@Min(0) @Max(12) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int businessDayCutoffHour,
 	@NonNull @NotEmpty @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<@NotBlank String, @NotNull @Min(0) @Max(5000) Integer> platformCommissionBps,
@@ -121,6 +125,8 @@ public record SettlementRuleSpec(
 		}
 	}
 
+	@Builder(toBuilder = true)
+	@With
 	public record RoyaltyPolicy(
 		@NonNull @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) RoyaltyType type,
 		@Min(0) @Max(5000) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int flatRateBps,
@@ -153,6 +159,8 @@ public record SettlementRuleSpec(
 		}
 	}
 
+	@Builder(toBuilder = true)
+	@With
 	public record AccountCodeMapping(
 		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String platformReceivable,
 		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String taxableSales,

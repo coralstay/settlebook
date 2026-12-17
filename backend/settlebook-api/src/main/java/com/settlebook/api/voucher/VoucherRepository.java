@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] VoucherDispatchService가 SQL/jOOQ 세부 사항을 직접 다루지 않고 풍부한 AccountingVoucher 도메인 객체만 조율하도록 영속 경계를 분리한다.
 // [동작] 행 수준 보안 트랜잭션 내부에서 전표·원장·분개선을 읽어 AccountingVoucher와 ERP 전송 페이로드를 복원하고, 상태 전이 결과를 저장한다.
@@ -23,6 +23,8 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
@@ -31,13 +33,10 @@ import org.springframework.stereotype.Repository;
  * Hexagonal jOOQ persistence adapter translating between PostgreSQL tables and the rich AccountingVoucher aggregate.
  */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class VoucherRepository {
 
 	private final DSLContext dsl;
-
-	VoucherRepository(DSLContext dsl) {
-		this.dsl = dsl;
-	}
 
 	Optional<VoucherDispatchBundle> findForDispatch(UUID tenantId, UUID voucherId) {
 		var maybeRow = dsl.selectFrom(ACCOUNTING_VOUCHERS)

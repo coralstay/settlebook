@@ -22,11 +22,15 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
+import lombok.Builder;
 import lombok.NonNull;
+import lombok.With;
 
 /**
  * Pure domain input representing a single normalized delivery order for settlement & bookkeeping evaluation.
  */
+@Builder(toBuilder = true)
+@With
 public record SettlementOrderInput(
 	@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String platformCode,
 	@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String externalOrderId,

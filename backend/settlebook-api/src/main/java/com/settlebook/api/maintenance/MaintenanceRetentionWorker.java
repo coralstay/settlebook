@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 완료된 아웃박스 행과 만료·폐기된 리프레시 토큰이 무한 누적되어 Cloud SQL 20 GB 디스크 고갈과 인덱스 팽창을 일으키는 장애를 예방한다.
 // [동작] 매일 새벽 03:15(Asia/Seoul)에 짧은 트랜잭션으로 만료 30일 경과 리프레시 토큰과 발행 완료 14일 경과 아웃박스 행을 최대 1,000건 배치씩 정리한다.
@@ -19,8 +19,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -29,10 +28,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Periodically purges stale PUBLISHED outbox rows and expired/revoked refresh tokens in bounded batches.
  */
+@Slf4j
 @Component
 public class MaintenanceRetentionWorker {
 
-	private static final Logger log = LoggerFactory.getLogger(MaintenanceRetentionWorker.class);
 	private static final int BATCH_LIMIT = 1_000;
 	private static final int MAX_BATCHES_PER_RUN = 10;
 	private static final long REFRESH_TOKEN_RETENTION_DAYS = 30L;

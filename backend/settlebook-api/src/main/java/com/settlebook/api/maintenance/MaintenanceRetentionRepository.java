@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] refresh_tokens와 outbox_events가 정리 없이 누적되면 장기 운영 시 디스크 고갈과 인덱스 팽창(Bloat)을 유발하므로 제한된 배치로 안전하게 삭제해야 한다.
 // [동작] 활성 고객사 목록을 조회하고, 만료·폐기된 refresh_tokens와 PUBLISHED 상태의 오래된 outbox_events를 LIMIT 배치 단위로 삭제한다.
@@ -22,6 +22,8 @@ import com.settlebook.api.kernel.OutboxStatus;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 
@@ -29,13 +31,10 @@ import org.springframework.stereotype.Repository;
  * Hexagonal jOOQ repository performing bounded batch retention purges to prevent unbounded table bloat.
  */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class MaintenanceRetentionRepository {
 
 	private final DSLContext dsl;
-
-	MaintenanceRetentionRepository(DSLContext dsl) {
-		this.dsl = dsl;
-	}
 
 	List<UUID> findActiveTenantIds() {
 		return dsl.select(TENANTS.ID)

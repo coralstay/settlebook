@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 운영 환경에서 전표 생성 이벤트 발행과 외부 회계 시스템 전송 소비자를 비동기 메시지 브로커로 분리해야 한다.
 // [동작] VoucherCreatedEvent를 JSON 문자열과 tenantId·voucherId·outboxEventId 속성 헤더로 구성해
@@ -18,8 +18,8 @@ package com.settlebook.api.outbox;
 import com.google.cloud.spring.pubsub.core.PubSubTemplate;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -27,19 +27,14 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Publishes outbox voucher events to Google Cloud Pub/Sub topics.
  */
+@Slf4j
 @Component
+@RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "spring.cloud.gcp.pubsub", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class PubSubVoucherEventPublisher implements VoucherEventPublisher {
 
-	private static final Logger log = LoggerFactory.getLogger(PubSubVoucherEventPublisher.class);
-
 	private final PubSubTemplate pubSubTemplate;
 	private final ObjectMapper objectMapper;
-
-	public PubSubVoucherEventPublisher(PubSubTemplate pubSubTemplate, ObjectMapper objectMapper) {
-		this.pubSubTemplate = pubSubTemplate;
-		this.objectMapper = objectMapper;
-	}
 
 	@Override
 	public void publish(VoucherCreatedEvent event) {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] BYPASSRLS 권한 없이 다중 파드·스레드 환경에서 아웃박스 전표 이벤트를 교착·중복 없이 발행하고, 재시도·사서함 규칙은 OutboxMessage 도메인에 위임한다.
 // [동작] 활성 고객사별로 짧은 행 수준 보안 트랜잭션에서 OutboxMessageRepository로 배치 선점 후, 트랜잭션 밖에서 발행하고 OutboxMessage 상태 전이를 저장한다.
@@ -20,18 +20,19 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
  * Orchestrates out-of-transaction broker publishing over OutboxMessage domain state transitions.
  */
+@Slf4j
 @Component
+@RequiredArgsConstructor
 public class OutboxRelayWorker {
 
-	private static final Logger log = LoggerFactory.getLogger(OutboxRelayWorker.class);
 	private static final int BATCH_SIZE = 50;
 	private static final int MAX_RETRIES = 5;
 	private static final long CLAIM_LEASE_SECONDS = 30L;
@@ -40,18 +41,6 @@ public class OutboxRelayWorker {
 	private final TenantTransactionExecutor tenantTx;
 	private final VoucherEventPublisher publisher;
 	private final Clock clock;
-
-	public OutboxRelayWorker(
-		OutboxMessageRepository outboxRepository,
-		TenantTransactionExecutor tenantTx,
-		VoucherEventPublisher publisher,
-		Clock clock
-	) {
-		this.outboxRepository = outboxRepository;
-		this.tenantTx = tenantTx;
-		this.publisher = publisher;
-		this.clock = clock;
-	}
 
 	@Scheduled(fixedDelayString = "${settlebook.outbox.poll-delay-ms:2000}")
 	public void relayAllActiveTenants() {

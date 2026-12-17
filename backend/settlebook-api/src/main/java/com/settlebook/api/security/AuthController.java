@@ -143,6 +143,11 @@ public class AuthController {
 				throw new IllegalArgumentException("password length must be <= 128");
 			}
 		}
+
+		@Override
+		public String toString() {
+			return "LoginRequest[email=" + email + ", password=[REDACTED]]";
+		}
 	}
 
 	public record AuthResponse(
@@ -171,6 +176,16 @@ public class AuthController {
 			if (!"SUPER_ADMIN".equals(role) && tenantId == null) {
 				throw new IllegalArgumentException("tenantId must not be null for role: " + role);
 			}
+		}
+
+		@Override
+		public String toString() {
+			return "AuthResponse[accessToken=[REDACTED], tokenType=" + tokenType
+				+ ", expiresAt=" + expiresAt
+				+ ", userId=" + userId
+				+ ", tenantId=" + tenantId
+				+ ", email=" + email
+				+ ", role=" + role + "]";
 		}
 	}
 }

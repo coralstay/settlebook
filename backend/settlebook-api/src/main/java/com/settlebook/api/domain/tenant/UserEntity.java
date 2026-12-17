@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 정산 콘솔 사용자의 이메일·비밀번호 해시·소속 테넌트·역할(SUPER_ADMIN, TENANT_ADMIN,
 //   FINANCE_VIEWER)·활성 상태를 영속화해 JSON 웹 토큰 발급과 역할 기반 접근 제어를 지원해야 한다.
@@ -27,7 +27,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.ToString;
 
+@Getter
+@ToString
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "users")
 public class UserEntity {
@@ -42,6 +49,7 @@ public class UserEntity {
 	@Column(name = "email", nullable = false, unique = true, length = 255)
 	private String email;
 
+	@ToString.Exclude
 	@Column(name = "password_hash", nullable = false, length = 255)
 	private String passwordHash;
 
@@ -56,9 +64,6 @@ public class UserEntity {
 
 	@Column(name = "updated_at", nullable = false)
 	private Instant updatedAt;
-
-	protected UserEntity() {
-	}
 
 	public UserEntity(
 		UUID id,
@@ -78,29 +83,5 @@ public class UserEntity {
 		this.enabled = enabled;
 		this.createdAt = createdAt;
 		this.updatedAt = updatedAt;
-	}
-
-	public UUID getId() {
-		return id;
-	}
-
-	public UUID getTenantId() {
-		return tenantId;
-	}
-
-	public String getEmail() {
-		return email;
-	}
-
-	public String getPasswordHash() {
-		return passwordHash;
-	}
-
-	public String getRole() {
-		return role;
-	}
-
-	public boolean isEnabled() {
-		return enabled;
 	}
 }

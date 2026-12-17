@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 정산 회계 원장은 사후 수정 없이 추가·역분개(REVERSAL)로만 이력을 남겨야 하며, 대량 분개 조회
 //   성능과 감사 추적을 위해 영업일 기준 월별 파티션과 멱등성·차대변 합계 일치를 스키마 계층에서
@@ -30,7 +30,12 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "ledger_entries")
 public class LedgerEntryEntity {
@@ -71,9 +76,6 @@ public class LedgerEntryEntity {
 	@Column(name = "posted_at", nullable = false, updatable = false)
 	private Instant postedAt;
 
-	protected LedgerEntryEntity() {
-	}
-
 	public LedgerEntryEntity(
 		LedgerEntryId id,
 		UUID tenantId,
@@ -100,21 +102,5 @@ public class LedgerEntryEntity {
 		this.totalCreditKrw = totalCreditKrw;
 		this.description = description;
 		this.postedAt = postedAt;
-	}
-
-	public LedgerEntryId getId() {
-		return id;
-	}
-
-	public UUID getTenantId() {
-		return tenantId;
-	}
-
-	public long getTotalDebitKrw() {
-		return totalDebitKrw;
-	}
-
-	public long getTotalCreditKrw() {
-		return totalCreditKrw;
 	}
 }

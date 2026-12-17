@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 아웃박스 발행 성공·지수 백오프 대기 시간 계산·재시도 한도 초과 사서함 격리 로직을 워커의 절차적 SQL 갱신에서 도메인 객체로 분리해야 한다.
 // [동작] 영속성·브로커 의존성 없는 순수 도메인 집합 루트로 markPublished()와 recordPublishFailure() 상태 전이 및 2^retry*5초 백오프를 계산한다.
@@ -19,10 +19,14 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
+import lombok.Getter;
+import lombok.experimental.Accessors;
 
 /**
  * Rich Domain Aggregate Root governing transactional outbox relay state, exponential backoff, and dead-lettering.
  */
+@Getter
+@Accessors(fluent = true)
 public final class OutboxMessage {
 
 	private static final int MAX_ERROR_LENGTH = 1000;
@@ -106,33 +110,5 @@ public final class OutboxMessage {
 
 	public boolean isDeadLetter() {
 		return status == OutboxStatus.DEAD_LETTER;
-	}
-
-	public UUID id() {
-		return id;
-	}
-
-	public UUID tenantId() {
-		return tenantId;
-	}
-
-	public OutboxStatus status() {
-		return status;
-	}
-
-	public int retryCount() {
-		return retryCount;
-	}
-
-	public OffsetDateTime nextAttemptAt() {
-		return nextAttemptAt;
-	}
-
-	public OffsetDateTime publishedAt() {
-		return publishedAt;
-	}
-
-	public String lastError() {
-		return lastError;
 	}
 }

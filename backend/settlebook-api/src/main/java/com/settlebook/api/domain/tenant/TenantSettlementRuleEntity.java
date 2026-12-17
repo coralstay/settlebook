@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 수수료율·쿠폰 분담·로열티 정책이 변경되더라도 과거 주문 시점의 재계산과 취소 역분개 시 당시
 //   적용된 규칙을 그대로 재현할 수 있도록 버전별 불변 정산 규칙 스냅샷을 영속화해야 한다.
@@ -29,9 +29,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "tenant_settlement_rules")
 public class TenantSettlementRuleEntity {
@@ -59,9 +64,6 @@ public class TenantSettlementRuleEntity {
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
-	protected TenantSettlementRuleEntity() {
-	}
-
 	public TenantSettlementRuleEntity(
 		UUID id,
 		UUID tenantId,
@@ -78,25 +80,5 @@ public class TenantSettlementRuleEntity {
 		this.ruleSpec = ruleSpec;
 		this.createdBy = createdBy;
 		this.createdAt = createdAt;
-	}
-
-	public UUID getId() {
-		return id;
-	}
-
-	public UUID getTenantId() {
-		return tenantId;
-	}
-
-	public int getVersion() {
-		return version;
-	}
-
-	public Instant getEffectiveFrom() {
-		return effectiveFrom;
-	}
-
-	public String getRuleSpec() {
-		return ruleSpec;
 	}
 }

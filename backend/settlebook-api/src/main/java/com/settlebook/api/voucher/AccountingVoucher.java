@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 전표 전송 상태 전이(SENT·FAILED·DEAD_LETTER), 시도 횟수 누적, 오류 길이 정제를 서비스의 절차적 SQL 갱신에서 도메인 객체로 끌어올려야 한다.
 // [동작] 영속성·HTTP 의존성 없는 순수 도메인 집합 루트로 isAlreadySent(), markSent(), recordDispatchFailure() 상태 전이 불변식을 강제한다.
@@ -19,10 +19,14 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
+import lombok.Getter;
+import lombok.experimental.Accessors;
 
 /**
  * Rich Domain Aggregate Root governing the external Accounting ERP voucher dispatch lifecycle.
  */
+@Getter
+@Accessors(fluent = true)
 public final class AccountingVoucher {
 
 	private static final int MAX_ERROR_LENGTH = 1000;
@@ -173,53 +177,5 @@ public final class AccountingVoucher {
 		}
 		this.lastError = sanitized;
 		this.updatedAt = occurredAt;
-	}
-
-	public UUID id() {
-		return id;
-	}
-
-	public UUID tenantId() {
-		return tenantId;
-	}
-
-	public LocalDate businessDate() {
-		return businessDate;
-	}
-
-	public UUID ledgerEntryId() {
-		return ledgerEntryId;
-	}
-
-	public String idempotencyKey() {
-		return idempotencyKey;
-	}
-
-	public String erpProvider() {
-		return erpProvider;
-	}
-
-	public VoucherStatus status() {
-		return status;
-	}
-
-	public String externalVoucherNo() {
-		return externalVoucherNo;
-	}
-
-	public int attemptCount() {
-		return attemptCount;
-	}
-
-	public String lastError() {
-		return lastError;
-	}
-
-	public OffsetDateTime sentAt() {
-		return sentAt;
-	}
-
-	public OffsetDateTime updatedAt() {
-		return updatedAt;
 	}
 }

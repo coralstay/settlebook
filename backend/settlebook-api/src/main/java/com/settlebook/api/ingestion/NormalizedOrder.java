@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 주문 생성 시 순결제액 계산과 주문 취소 시 중복 취소 방어·상태 전이 규칙이 수집 서비스의 절차적 SQL에 흩어져 있었다.
 // [동작] createCompleted() 팩터리로 순결제액(총매출+배달비-본사/가맹점쿠폰)을 계산하고, isAlreadyCancelled()와 cancel()로 상태 전이를 강제한다.
@@ -22,10 +22,14 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.UUID;
+import lombok.Getter;
+import lombok.experimental.Accessors;
 
 /**
  * Rich Domain Model encapsulating canonical delivery order creation, net payment, and cancellation transitions.
  */
+@Getter
+@Accessors(fluent = true)
 public final class NormalizedOrder {
 
 	private final UUID id;
@@ -152,77 +156,5 @@ public final class NormalizedOrder {
 		}
 		this.status = OrderStatus.CANCELLED;
 		this.updatedAt = cancelledAt;
-	}
-
-	public UUID id() {
-		return id;
-	}
-
-	public UUID tenantId() {
-		return tenantId;
-	}
-
-	public UUID storeId() {
-		return storeId;
-	}
-
-	public UUID rawEventId() {
-		return rawEventId;
-	}
-
-	public LocalDate businessDate() {
-		return businessDate;
-	}
-
-	public String platformCode() {
-		return platformCode;
-	}
-
-	public String externalOrderId() {
-		return externalOrderId;
-	}
-
-	public OrderStatus status() {
-		return status;
-	}
-
-	public Instant orderedAt() {
-		return orderedAt;
-	}
-
-	public MoneyKrw grossAmount() {
-		return grossAmount;
-	}
-
-	public MoneyKrw deliveryFee() {
-		return deliveryFee;
-	}
-
-	public MoneyKrw platformCoupon() {
-		return platformCoupon;
-	}
-
-	public MoneyKrw hqCoupon() {
-		return hqCoupon;
-	}
-
-	public MoneyKrw storeCoupon() {
-		return storeCoupon;
-	}
-
-	public MoneyKrw vatExempt() {
-		return vatExempt;
-	}
-
-	public MoneyKrw netPayment() {
-		return netPayment;
-	}
-
-	public OffsetDateTime createdAt() {
-		return createdAt;
-	}
-
-	public OffsetDateTime updatedAt() {
-		return updatedAt;
 	}
 }

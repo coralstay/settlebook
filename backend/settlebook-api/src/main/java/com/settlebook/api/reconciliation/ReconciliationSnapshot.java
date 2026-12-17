@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 3자 대사의 순합계 산식, 차액 판정, 미완료 전표 0건 일치 불변식을 데이터베이스 조회 서비스에서 분리해 순수 도메인 규칙으로 검증해야 한다.
 // [동작] 원장·전표의 원분개·조정·역분개 금액과 미완료 전표 건수를 받아 차액(discrepancy)과 MATCHED/MISMATCHED 판정 및 감사 상세 맵을 불변으로 생성한다.
@@ -23,10 +23,14 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import lombok.Getter;
+import lombok.experimental.Accessors;
 
 /**
  * Pure Rich Domain Model encapsulating 3-way financial reconciliation invariants and audit snapshots.
  */
+@Getter
+@Accessors(fluent = true)
 public final class ReconciliationSnapshot {
 
 	private final UUID id;
@@ -122,46 +126,6 @@ public final class ReconciliationSnapshot {
 
 	public boolean isMismatched() {
 		return status.isMismatched();
-	}
-
-	public UUID id() {
-		return id;
-	}
-
-	public UUID tenantId() {
-		return tenantId;
-	}
-
-	public LocalDate businessDate() {
-		return businessDate;
-	}
-
-	public ReconciliationStatus status() {
-		return status;
-	}
-
-	public MoneyKrw platformNetTotal() {
-		return platformNetTotal;
-	}
-
-	public MoneyKrw ledgerNetTotal() {
-		return ledgerNetTotal;
-	}
-
-	public MoneyKrw erpVoucherNetTotal() {
-		return erpVoucherNetTotal;
-	}
-
-	public MoneyKrw discrepancy() {
-		return discrepancy;
-	}
-
-	public Map<String, Object> details() {
-		return details;
-	}
-
-	public OffsetDateTime executedAt() {
-		return executedAt;
 	}
 }
 

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 플랫폼별 JSON 어휘 차이를 제거해 정산 엔진과 적재 서비스가 하나의 불변 입력 모델만 다루도록 해야 한다.
 // [동작] 주문·취소 유형, 매장·주문 식별자, UTC 주문 시각, 매출·배달비·쿠폰·면세 금액을 정수 원(long) 필드로 보유한다.
@@ -15,17 +15,22 @@
 package com.settlebook.api.ingestion;
 
 import java.time.Instant;
+import lombok.Builder;
+import lombok.NonNull;
+import lombok.With;
 
 /**
  * Canonical normalized delivery event produced by platform-specific adapters.
  */
+@Builder(toBuilder = true)
+@With
 public record NormalizedDeliveryCommand(
-	String platformCode,
-	String externalEventId,
-	EventType eventType,
-	String storeCode,
-	String externalOrderId,
-	Instant orderedAt,
+	@NonNull String platformCode,
+	@NonNull String externalEventId,
+	@NonNull EventType eventType,
+	@NonNull String storeCode,
+	@NonNull String externalOrderId,
+	@NonNull Instant orderedAt,
 	long grossAmountKrw,
 	long deliveryFeeKrw,
 	long platformCouponKrw,

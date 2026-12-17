@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] SettlementReportService에서 원시 jOOQ 조회 코드를 분리해 모든 응용 서비스가 육각형 영속 어댑터를 통해서만 SQL에 접근하는 일관된 경계를 유지해야 한다.
 // [동작] 행 수준 보안 트랜잭션 내부에서 가맹점 목록, 일별 정산 집계(최대 500건), (business_date, id) 키셋 원장 조회와 단일 IN 배치 분개 적재(N+1 0건)를 수행한다.
@@ -25,6 +25,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
@@ -33,15 +35,12 @@ import org.springframework.stereotype.Repository;
  * Hexagonal jOOQ read-side adapter for stores, daily settlement projections, and partition-pruned keyset ledgers.
  */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class SettlementReportRepository {
 
 	private static final int MAX_DAILY_SETTLEMENT_ROWS = 500;
 
 	private final DSLContext dsl;
-
-	SettlementReportRepository(DSLContext dsl) {
-		this.dsl = dsl;
-	}
 
 	List<SettlementReportService.StoreView> findStores() {
 		return dsl.select(STORES.ID, STORES.STORE_CODE, STORES.NAME, STORES.BUSINESS_REGISTRATION_NO, STORES.STATUS)

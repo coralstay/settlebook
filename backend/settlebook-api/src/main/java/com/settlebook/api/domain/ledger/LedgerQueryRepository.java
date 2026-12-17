@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 다중 테넌트 격리가 애플리케이션 WHERE 절 누락 없이 PostgreSQL 행 수준 보안으로 강제되는지
 //   검증하고, 월별 파티션 키(business_date)를 조건에 포함해 계정과목별 일일 차대변 합계를 타입 안전하게
@@ -33,6 +33,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
@@ -42,13 +43,10 @@ import org.springframework.stereotype.Repository;
  * and partition-aware keyset lookups.
  */
 @Repository
+@RequiredArgsConstructor
 public class LedgerQueryRepository {
 
 	private final DSLContext dsl;
-
-	public LedgerQueryRepository(DSLContext dsl) {
-		this.dsl = dsl;
-	}
 
 	public List<StoreSummaryRow> findVisibleStoresWithoutExplicitTenantFilter() {
 		return dsl.select(STORES.ID, STORES.TENANT_ID, STORES.STORE_CODE, STORES.NAME)

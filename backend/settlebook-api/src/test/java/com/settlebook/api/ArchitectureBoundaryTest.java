@@ -1,16 +1,16 @@
 // ---
 // title: settlebook-api/test/ArchitectureBoundaryTest
-// description: '계층 경계·순수 공유 커널·도메인 모델 격리·영속 어댑터 분리·JPA 지연 로딩 강제·부동소수점 금지·PreAuthorize 필수·순환 의존성을 강제하는 ArchUnit 16규칙 테스트'
+// description: '계층 경계·순수 공유 커널·도메인 모델 격리·영속 어댑터 분리·JPA 지연 로딩·엔티티/도메인 세터 금지·모든 인스턴스 필드 private 강제·부동소수점 금지·PreAuthorize 필수·순환 의존성을 강제하는 ArchUnit 19규칙 테스트'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 정산 코어·공유 커널·풍부한 도메인 모델의 순수성, 응용 서비스의 원시 jOOQ 우회 차단, 부동소수점 화폐 금지,
 //   컨트롤러 영속성 직접 접근 차단, 보호 API @PreAuthorize 누락과 모듈 순환 의존을 빌드 시점에 자동 강제한다.
 // [동작] 준비: @AnalyzeClasses로 com.settlebook.api 운영 바이트코드 전체 스캔 →
-//   실행: 16개 @ArchTest 규칙 평가(일반 규칙·공유 커널·풍부한 도메인 모델·영속 어댑터·JPA 지연 로딩·보안·무순환 슬라이스) →
+//   실행: 19개 @ArchTest 규칙 평가(일반 규칙·공유 커널·풍부한 도메인 모델·영속 어댑터·JPA 지연 로딩·엔티티/도메인 캡슐화·private 필드 강제·보안·무순환 슬라이스) →
 //   단언: 모든 아키텍처 불변식 위반 0건 확인.
 // [확인] 이 테스트 파일 자체 실행 통과(./gradlew check, 2026-12-14).
 // [한계] 정적 바이트코드 의존성만 검사하므로 런타임 @PreAuthorize SpEL 표현식 오타나 동적 리플렉션 우회,
@@ -22,6 +22,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.fields;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS;
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_USE_FIELD_INJECTION;
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_USE_JODATIME;
@@ -40,8 +41,10 @@ import com.settlebook.api.security.AuthController;
 import com.settlebook.api.voucher.AccountingErpClient;
 import com.settlebook.api.voucher.AccountingVoucher;
 import com.settlebook.api.voucher.VoucherDispatchService;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaField;
+import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
@@ -221,4 +224,43 @@ class ArchitectureBoundaryTest {
 				}
 			}
 		});
+
+	@ArchTest
+	static final ArchRule jpaEntitiesAndRichDomainModelsMustNeverExposePublicSetters = noMethods()
+		.that().areDeclaredInClassesThat().areAnnotatedWith(Entity.class)
+		.or().areDeclaredInClassesThat().areAssignableTo(AccountingVoucher.class)
+		.or().areDeclaredInClassesThat().areAssignableTo(OutboxMessage.class)
+		.or().areDeclaredInClassesThat().areAssignableTo(ReconciliationSnapshot.class)
+		.or().areDeclaredInClassesThat().areAssignableTo(NormalizedOrder.class)
+		.or().areDeclaredInClassesThat().areAssignableTo(DailySettlementDelta.class)
+		.and().arePublic()
+		.should().haveNameMatching("set[A-Z].*")
+		.because("JPA entities and rich domain models must forbid @Data/@Setter and mutate state only through intention-revealing domain methods");
+
+	@ArchTest
+	static final ArchRule jpaEntitiesMustDeclareProtectedNoArgConstructor = classes()
+		.that().areAnnotatedWith(Entity.class)
+		.should(new ArchCondition<>("declare a protected (non-public) no-arg constructor for Hibernate proxies") {
+			@Override
+			public void check(JavaClass item, ConditionEvents events) {
+				boolean hasProtectedNoArg = item.getConstructors().stream()
+					.anyMatch(c -> c.getRawParameterTypes().isEmpty() && c.getModifiers().contains(JavaModifier.PROTECTED));
+				boolean hasPublicNoArg = item.getConstructors().stream()
+					.anyMatch(c -> c.getRawParameterTypes().isEmpty() && c.getModifiers().contains(JavaModifier.PUBLIC));
+				if (!hasProtectedNoArg || hasPublicNoArg) {
+					events.add(SimpleConditionEvent.violated(
+						item,
+						item.getFullName() + " must declare a protected (and not public) no-arg constructor"
+					));
+				}
+			}
+		});
+
+	@ArchTest
+	static final ArchRule allInstanceFieldsMustBePrivate = fields()
+		.that().areDeclaredInClassesThat().resideOutsideOfPackage("..jooq..")
+		.and().areNotStatic()
+		.and().doNotHaveModifier(JavaModifier.SYNTHETIC)
+		.should().bePrivate()
+		.because("Every object must encapsulate its state strictly via private fields and receive collaborators through constructor injection");
 }

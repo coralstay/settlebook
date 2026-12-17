@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 컨트롤러는 HTTP 요청 검증·카오스 장애 응답·저장소 위임에만 집중하고, 전표 균형 계산·멱등 저장·축출 책임은 SimulatedErpVoucherStore로 분리해 가독성을 높인다.
 // [동작] POST/GET/DELETE /erp/v1/vouchers 요청을 받아 ChaosControlState 판정 후 정상 요청은 SimulatedErpVoucherStore에 위임한다.
@@ -25,6 +25,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -40,16 +41,12 @@ import org.springframework.web.bind.annotation.RestController;
  * Thin REST controller for the simulated external Accounting ERP receiver.
  */
 @RestController
+@RequiredArgsConstructor
 @RequestMapping("/erp/v1/vouchers")
 public class AccountingErpController {
 
 	private final ChaosControlState chaosState;
 	private final SimulatedErpVoucherStore voucherStore;
-
-	public AccountingErpController(ChaosControlState chaosState, SimulatedErpVoucherStore voucherStore) {
-		this.chaosState = chaosState;
-		this.voucherStore = voucherStore;
-	}
 
 	@PostMapping
 	public ResponseEntity<?> postVoucher(@Valid @RequestBody ErpVoucherRequest request) {

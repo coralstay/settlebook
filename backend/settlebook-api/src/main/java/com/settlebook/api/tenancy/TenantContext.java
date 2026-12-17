@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 요청 필터·컨트롤러·로그 출력 전반이 동일한 활성 고객사 식별자를 참조하고 스레드 재사용 시 오염을 방지해야 한다.
 // [동작] ThreadLocal과 SLF4J MDC의 tenantId 키를 함께 설정·조회·필수 검증·제거하며 null 설정 시 즉시 초기화한다.
@@ -17,18 +17,17 @@ package com.settlebook.api.tenancy;
 
 import java.util.Optional;
 import java.util.UUID;
+import lombok.experimental.UtilityClass;
 import org.slf4j.MDC;
 
 /**
  * Holds the active tenant identifier for the current request/worker execution and mirrors it to SLF4J MDC.
  */
-public final class TenantContext {
+@UtilityClass
+public class TenantContext {
 
 	private static final String MDC_TENANT_KEY = "tenantId";
 	private static final ThreadLocal<UUID> CURRENT_TENANT = new ThreadLocal<>();
-
-	private TenantContext() {
-	}
 
 	public static void set(UUID tenantId) {
 		if (tenantId == null) {

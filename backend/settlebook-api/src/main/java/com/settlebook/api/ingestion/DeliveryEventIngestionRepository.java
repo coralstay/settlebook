@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] DeliveryEventIngestionService에서 원시 이벤트·주문·일별 집계 SQL 구현을 분리해 도메인 흐름 가독성과 테스트 용이성을 높인다.
 // [동작] ON CONFLICT DO NOTHING 멱등 삽입, FOR UPDATE 비관적 행 잠금 주문 복원, 일별 정산 집계 원자적 업서트를 jOOQ로 수행한다.
@@ -27,6 +27,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
 import org.jooq.JSONB;
 import org.jooq.impl.DSL;
@@ -36,13 +38,10 @@ import org.springframework.stereotype.Repository;
  * Hexagonal jOOQ persistence adapter for raw events, NormalizedOrder aggregates, and daily settlement projections.
  */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class DeliveryEventIngestionRepository {
 
 	private final DSLContext dsl;
-
-	DeliveryEventIngestionRepository(DSLContext dsl) {
-		this.dsl = dsl;
-	}
 
 	Optional<UUID> findStoreIdForUpdate(String storeCode) {
 		return dsl.select(STORES.ID)

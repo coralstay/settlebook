@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 로컬 개발과 Testcontainers 통합 테스트에서 실제 Google Cloud 서비스 계정 인증 파일 없이
 //   Pub/Sub 에뮬레이터에 연결할 수 있어야 한다.
@@ -25,8 +25,7 @@ package com.settlebook.api.config;
 import com.google.api.gax.core.CredentialsProvider;
 import com.google.api.gax.core.NoCredentialsProvider;
 import com.google.cloud.spring.pubsub.PubSubAdmin;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
@@ -39,11 +38,10 @@ import org.springframework.core.annotation.Order;
  * Provides anonymous credentials when talking to the local/Testcontainers Google Cloud Pub/Sub Emulator.
  * In production GKE Autopilot, emulator-host is unset and Workload Identity credentials are used.
  */
+@Slf4j
 @Configuration
 @ConditionalOnExpression("!'${spring.cloud.gcp.pubsub.emulator-host:}'.isBlank()")
 public class GcpEmulatorConfig {
-
-	private static final Logger log = LoggerFactory.getLogger(GcpEmulatorConfig.class);
 
 	@Bean
 	CredentialsProvider googleCredentialsProvider() {

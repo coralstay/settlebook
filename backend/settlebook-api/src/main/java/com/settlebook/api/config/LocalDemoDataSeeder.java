@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 로컬 개발 및 웹 콘솔 시연 시 수동 데이터베이스 입력 없이 곧바로 로그인·웹훅 수신·정산 규칙
 //   미리보기를 실행할 수 있는 기본 프랜차이즈 데이터 세트가 필요하다.
@@ -38,8 +38,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
@@ -54,11 +53,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Seeds a realistic demo franchise tenant, stores, RBAC users, webhook secrets, and initial rule version
  * strictly under the 'dev' Spring profile (disabled in production and automated tests).
  */
+@Slf4j
 @Component
 @Profile({"dev", "demo"})
 public class LocalDemoDataSeeder implements ApplicationRunner {
-
-	private static final Logger log = LoggerFactory.getLogger(LocalDemoDataSeeder.class);
 
 	private final TenantRepository tenantRepository;
 	private final StoreRepository storeRepository;

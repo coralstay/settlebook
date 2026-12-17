@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] ReconciliationService에서 SQL 집계 구문을 분리해 도메인 판정(ReconciliationSnapshot)과 영속 쿼리 책임을 명확히 나눈다.
 // [동작] 파티션 키(business_date)를 포함한 복합 조인으로 주문·원장·전표 합계와 전표 상태 건수를 집계하고, 대사 실행 스냅샷을 저장·조회한다.
@@ -29,6 +29,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.JSONB;
@@ -40,15 +42,11 @@ import tools.jackson.databind.ObjectMapper;
  * Hexagonal jOOQ persistence adapter for 3-way reconciliation aggregation and audit run storage.
  */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ReconciliationRepository {
 
 	private final DSLContext dsl;
 	private final ObjectMapper objectMapper;
-
-	ReconciliationRepository(DSLContext dsl, ObjectMapper objectMapper) {
-		this.dsl = dsl;
-		this.objectMapper = objectMapper;
-	}
 
 	/**
 	 * Computes true business-date order-book net platform settlement:
