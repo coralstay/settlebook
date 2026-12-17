@@ -153,4 +153,8 @@ source-header lint --strict .
 # 4. act로 풀 리퀘스트 푸시 전 로컬 GitHub Actions 잡 사전 검증 (.actrc 자동 적용)
 act pull_request -W .github/workflows/ci.yml -j source-header
 act pull_request -W .github/workflows/cost.yml -j cost-guardrails
+
+# 5. 실시간 Google Cloud 서버리스 배포 상태·고아 과금 자원(GKE·고정 IP·포워딩 규칙·VPC 커넥터) 0건 일괄 점검
+python3 scripts/check_deploy_status.py
+python3 scripts/check_deploy_status.py --json
 ```
