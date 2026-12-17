@@ -1,9 +1,6 @@
-resource "google_project_service" "required" {
-  for_each = toset([
-    "container.googleapis.com",
-    "sqladmin.googleapis.com",
-    "servicenetworking.googleapis.com",
-    "pubsub.googleapis.com",
+locals {
+  base_gcp_services = [
+    "run.googleapis.com",
     "artifactregistry.googleapis.com",
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
@@ -11,25 +8,46 @@ resource "google_project_service" "required" {
     "monitoring.googleapis.com",
     "cloudtrace.googleapis.com",
     "logging.googleapis.com",
+  ]
+  gke_gcp_services = [
+    "container.googleapis.com",
+    "sqladmin.googleapis.com",
+    "servicenetworking.googleapis.com",
+    "pubsub.googleapis.com",
     "config.googleapis.com",
     "cloudbuild.googleapis.com",
-    "clouddeploy.googleapis.com"
-  ])
+    "clouddeploy.googleapis.com",
+  ]
+  common_labels = {
+    app         = "settlebook"
+    service     = "settlebook"
+    environment = "prod"
+    managed_by  = "terraform"
+  }
+}
+
+resource "google_project_service" "required" {
+  for_each = toset(concat(
+    local.base_gcp_services,
+    var.deploy_mode == "gke" ? local.gke_gcp_services : []
+  ))
 
   service            = each.value
   disable_on_destroy = false
 }
 
 resource "google_compute_network" "vpc" {
+  count                   = var.deploy_mode == "gke" ? 1 : 0
   name                    = "settlebook-vpc"
   auto_create_subnetworks = false
   depends_on              = [google_project_service.required]
 }
 
 resource "google_compute_subnetwork" "gke_subnet" {
+  count                    = var.deploy_mode == "gke" ? 1 : 0
   name                     = "settlebook-gke-subnet"
   region                   = var.region
-  network                  = google_compute_network.vpc.id
+  network                  = google_compute_network.vpc[0].id
   ip_cidr_range            = "10.10.0.0/20"
   private_ip_google_access = true
 
@@ -45,22 +63,25 @@ resource "google_compute_subnetwork" "gke_subnet" {
 }
 
 resource "google_compute_global_address" "private_service_range" {
+  count         = var.deploy_mode == "gke" ? 1 : 0
   name          = "settlebook-private-sql-range"
   purpose       = "VPC_PEERING"
   address_type  = "INTERNAL"
   prefix_length = 20
-  network       = google_compute_network.vpc.id
+  network       = google_compute_network.vpc[0].id
 }
 
 resource "google_service_networking_connection" "private_vpc_connection" {
-  network                 = google_compute_network.vpc.id
+  count                   = var.deploy_mode == "gke" ? 1 : 0
+  network                 = google_compute_network.vpc[0].id
   service                 = "servicenetworking.googleapis.com"
-  reserved_peering_ranges = [google_compute_global_address.private_service_range.name]
+  reserved_peering_ranges = [google_compute_global_address.private_service_range[0].name]
   depends_on              = [google_project_service.required]
 }
 
 # Static global IPv4 for GCE External Application Load Balancer (HTTPS + ManagedCertificate)
 resource "google_compute_global_address" "ingress_ip" {
+  count        = var.deploy_mode == "gke" ? 1 : 0
   name         = "settlebook-ingress-ip"
   address_type = "EXTERNAL"
   depends_on   = [google_project_service.required]
@@ -68,6 +89,7 @@ resource "google_compute_global_address" "ingress_ip" {
 
 # Modern TLS 1.2+ / TLS 1.3 SSL policy enforced on HTTPS FrontendConfig
 resource "google_compute_ssl_policy" "tls_modern" {
+  count           = var.deploy_mode == "gke" ? 1 : 0
   name            = "settlebook-tls-policy"
   description     = "Enforce modern TLS 1.2/1.3 ciphers for Settlebook HTTPS Load Balancer"
   profile         = "MODERN"

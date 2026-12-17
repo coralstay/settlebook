@@ -1,5 +1,6 @@
-# Google Cloud Monitoring native alert policies for Cloud SQL and GKE Autopilot
+# Google Cloud Monitoring native alert policies for Cloud SQL, GKE Autopilot, and Cloud Run
 resource "google_monitoring_alert_policy" "cloudsql_high_cpu" {
+  count        = var.deploy_mode == "gke" ? 1 : 0
   display_name = "Settlebook Cloud SQL High CPU (>80%)"
   combiner     = "OR"
 
@@ -21,6 +22,7 @@ resource "google_monitoring_alert_policy" "cloudsql_high_cpu" {
 }
 
 resource "google_monitoring_alert_policy" "gke_container_restarts" {
+  count        = var.deploy_mode == "gke" ? 1 : 0
   display_name = "Settlebook GKE Container CrashLoop Alert"
   combiner     = "OR"
 
@@ -34,6 +36,28 @@ resource "google_monitoring_alert_policy" "gke_container_restarts" {
       aggregations {
         alignment_period   = "60s"
         per_series_aligner = "ALIGN_DELTA"
+      }
+    }
+  }
+
+  depends_on = [google_project_service.required]
+}
+
+resource "google_monitoring_alert_policy" "cloudrun_5xx_spike" {
+  count        = var.deploy_mode == "serverless" ? 1 : 0
+  display_name = "Settlebook Cloud Run 5xx Spike Alert"
+  combiner     = "OR"
+
+  conditions {
+    display_name = "Cloud Run HTTP 5xx responses exceed 5 in 5m"
+    condition_threshold {
+      filter          = "resource.type = \"cloud_run_revision\" AND metric.type = \"run.googleapis.com/request_count\" AND metric.labels.response_code_class = \"5xx\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 5
+      duration        = "300s"
+      aggregations {
+        alignment_period   = "60s"
+        per_series_aligner = "ALIGN_SUM"
       }
     }
   }
