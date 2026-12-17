@@ -28,7 +28,8 @@ public class ChaosControlState {
 		NONE,
 		HTTP_503,
 		HTTP_429,
-		TIMEOUT
+		TIMEOUT,
+		COMMIT_THEN_TIMEOUT
 	}
 
 	private static final int MAX_LATENCY_MS = 5_000;

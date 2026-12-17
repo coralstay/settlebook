@@ -108,6 +108,9 @@ tasks.named("compileJava") {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	System.getProperty("settlebook.experiment.output")?.let {
+		systemProperty("settlebook.experiment.output", it)
+	}
 	finalizedBy(tasks.jacocoTestReport)
 }
 

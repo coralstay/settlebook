@@ -19,6 +19,7 @@ import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.EntryType;
 import com.settlebook.api.kernel.VoucherStatus;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.voucher.VoucherDispatchService;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
@@ -42,9 +43,11 @@ import org.springframework.stereotype.Service;
 public class ReconciliationService {
 
 	static final int MAX_QUERY_RANGE_DAYS = 366;
+	static final long PENDING_GRACE_WINDOW_MINUTES = 5L;
 
 	private final ReconciliationRepository repository;
 	private final TenantTransactionExecutor tenantTx;
+	private final VoucherDispatchService voucherDispatchService;
 	private final MeterRegistry meterRegistry;
 	private final Clock clock;
 
@@ -52,35 +55,109 @@ public class ReconciliationService {
 		ContractGuards.requireBusinessDateWindow(businessDate, "businessDate");
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 
-		ReconciliationSnapshot snapshot = tenantTx.executeAsTenantRepeatableRead(tenantId, () -> {
-			if (!repository.tryAcquireReconciliationLock(tenantId, businessDate)) {
-				throw new IllegalStateException(
-					"Reconciliation is already running for businessDate " + businessDate
-				);
-			}
-			ReconciliationSnapshot evaluated = ReconciliationSnapshot.evaluate(
-				UUID.randomUUID(),
-				tenantId,
-				businessDate,
-				repository.sumActiveOrderNetPayments(businessDate),
-				repository.sumLedgerPlatformMovement(businessDate),
-				repository.sumLedgerEntries(businessDate, EntryType.ORIGINAL),
-				repository.sumLedgerEntries(businessDate, EntryType.ADJUSTMENT),
-				repository.sumLedgerEntries(businessDate, EntryType.REVERSAL),
-				repository.sumErpVouchersByStatusAndType(businessDate, VoucherStatus.SENT, EntryType.ORIGINAL),
-				repository.sumErpVouchersByStatusAndType(businessDate, VoucherStatus.SENT, EntryType.ADJUSTMENT),
-				repository.sumErpVouchersByStatusAndType(businessDate, VoucherStatus.SENT, EntryType.REVERSAL),
-				repository.countVouchersByStatus(businessDate, VoucherStatus.PENDING),
-				repository.countVouchersByStatus(businessDate, VoucherStatus.FAILED),
-				repository.countVouchersByStatus(businessDate, VoucherStatus.DEAD_LETTER),
-				now
-			);
-			repository.saveSnapshot(evaluated);
-			return evaluated;
+		ReconciliationSnapshot snapshot = tenantTx.executeAsTenantRepeatableRead(
+			tenantId,
+			() -> evaluateAndPersistInternalSnapshot(tenantId, businessDate, now)
+		);
+
+		meterRegistry.counter(
+			"settlebook.reconciliations.total",
+			"status", snapshot.status().name(),
+			"reason", snapshot.reasonCode(),
+			"alertable", String.valueOf(snapshot.alertable())
+		).increment();
+		return ReconciliationRunView.from(snapshot);
+	}
+
+	/**
+	 * Executes 2-tier External Ground-Truth 3-Way Reconciliation:
+	 * captures Tier-1 snapshot + internal order/voucher keys under one REPEATABLE READ transaction,
+	 * then queries external Accounting ERP OUTSIDE the DB transaction and evaluates key-level set differences.
+	 */
+	public ExternalReconciliationEvaluator.ExternalGroundTruthReport verifyExternalGroundTruth(
+		@NonNull UUID tenantId,
+		@NonNull LocalDate businessDate,
+		@NonNull List<ExternalReconciliationEvaluator.ExternalPlatformOrderItem> externalPlatformOrders
+	) {
+		ContractGuards.requireBusinessDateWindow(businessDate, "businessDate");
+		List<ExternalReconciliationEvaluator.ExternalPlatformOrderItem> safePlatformOrders =
+			ContractGuards.immutableList(externalPlatformOrders, "externalPlatformOrders");
+		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+
+		// Phase 1: Capture Tier-1 + key sets from ONE consistent REPEATABLE READ MVCC snapshot
+		InternalGroundTruthBundle bundle = tenantTx.executeAsTenantRepeatableRead(tenantId, () -> {
+			ReconciliationSnapshot snapshot = evaluateAndPersistInternalSnapshot(tenantId, businessDate, now);
+			List<ExternalReconciliationEvaluator.InternalOrderRecord> internalOrders =
+				repository.findOrderKeysForDate(businessDate);
+			List<ExternalReconciliationEvaluator.InternalSentVoucherRecord> internalSentVouchers =
+				repository.findSentVoucherKeysForDate(businessDate);
+			return new InternalGroundTruthBundle(snapshot, internalOrders, internalSentVouchers);
 		});
 
-		meterRegistry.counter("settlebook.reconciliations.total", "status", snapshot.status().name()).increment();
-		return ReconciliationRunView.from(snapshot);
+		// Phase 2: Query external Accounting ERP OUTSIDE DB transaction so network I/O never holds HikariCP
+		List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers =
+			voucherDispatchService.fetchExternalErpVouchers(tenantId, businessDate);
+
+		// Phase 3: Pure key-level set-difference evaluation
+		ExternalReconciliationEvaluator.ExternalGroundTruthReport report = ExternalReconciliationEvaluator.evaluate(
+			businessDate,
+			ReconciliationRunView.from(bundle.snapshot()),
+			safePlatformOrders,
+			bundle.internalOrders(),
+			bundle.internalSentVouchers(),
+			externalErpVouchers
+		);
+
+		meterRegistry.counter(
+			"settlebook.reconciliations.external.total",
+			"status", report.status(),
+			"alertable", String.valueOf(report.alertable())
+		).increment();
+		return report;
+	}
+
+	private ReconciliationSnapshot evaluateAndPersistInternalSnapshot(
+		UUID tenantId,
+		LocalDate businessDate,
+		OffsetDateTime now
+	) {
+		if (!repository.tryAcquireReconciliationLock(tenantId, businessDate)) {
+			throw new IllegalStateException(
+				"Reconciliation is already running for businessDate " + businessDate
+			);
+		}
+		int pendingCount = repository.countVouchersByStatus(businessDate, VoucherStatus.PENDING);
+		int stalePendingCount = Math.min(
+			pendingCount,
+			repository.countStalePendingVouchers(businessDate, now.minusMinutes(PENDING_GRACE_WINDOW_MINUTES))
+		);
+		ReconciliationSnapshot evaluated = ReconciliationSnapshot.evaluate(
+			UUID.randomUUID(),
+			tenantId,
+			businessDate,
+			repository.sumActiveOrderNetPayments(businessDate),
+			repository.sumLedgerPlatformMovement(businessDate),
+			repository.sumLedgerEntries(businessDate, EntryType.ORIGINAL),
+			repository.sumLedgerEntries(businessDate, EntryType.ADJUSTMENT),
+			repository.sumLedgerEntries(businessDate, EntryType.REVERSAL),
+			repository.sumErpVouchersByStatusAndType(businessDate, VoucherStatus.SENT, EntryType.ORIGINAL),
+			repository.sumErpVouchersByStatusAndType(businessDate, VoucherStatus.SENT, EntryType.ADJUSTMENT),
+			repository.sumErpVouchersByStatusAndType(businessDate, VoucherStatus.SENT, EntryType.REVERSAL),
+			pendingCount,
+			stalePendingCount,
+			repository.countVouchersByStatus(businessDate, VoucherStatus.FAILED),
+			repository.countVouchersByStatus(businessDate, VoucherStatus.DEAD_LETTER),
+			now
+		);
+		repository.saveSnapshot(evaluated);
+		return evaluated;
+	}
+
+	private record InternalGroundTruthBundle(
+		ReconciliationSnapshot snapshot,
+		List<ExternalReconciliationEvaluator.InternalOrderRecord> internalOrders,
+		List<ExternalReconciliationEvaluator.InternalSentVoucherRecord> internalSentVouchers
+	) {
 	}
 
 	public List<ReconciliationRunView> listRuns(

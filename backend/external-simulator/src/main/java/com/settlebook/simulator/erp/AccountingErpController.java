@@ -31,6 +31,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -50,15 +51,25 @@ public class AccountingErpController {
 
 	@PostMapping
 	public ResponseEntity<?> postVoucher(@Valid @RequestBody ErpVoucherRequest request) {
-		ResponseEntity<?> chaosResponse = applyChaosIfConfigured();
-		if (chaosResponse != null) {
-			return chaosResponse;
+		ChaosControlState.FailureDecision decision = chaosState.evaluateErpCall();
+		if (decision.latencyMs() > 0 && !sleepSafely(decision.latencyMs())) {
+			return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+				.body(Map.of("error", "ERP_INTERRUPTED", "message", "Simulated external accounting ERP interrupted"));
+		}
+		if (decision.mode() != ChaosControlState.FailureMode.NONE
+			&& decision.mode() != ChaosControlState.FailureMode.COMMIT_THEN_TIMEOUT) {
+			return failureResponse(decision.mode());
 		}
 
 		SimulatedErpVoucherStore.PostResult result = voucherStore.postIdempotently(request);
 		if (result.isRejected()) {
 			return ResponseEntity.badRequest()
 				.body(Map.of("error", result.errorCode(), "message", result.errorMessage()));
+		}
+
+		if (decision.mode() == ChaosControlState.FailureMode.COMMIT_THEN_TIMEOUT) {
+			return ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT)
+				.body(Map.of("error", "ERP_COMMIT_THEN_TIMEOUT", "message", "Voucher persisted on ERP before response timed out"));
 		}
 
 		StoredVoucher stored = result.voucher();
@@ -71,8 +82,19 @@ public class AccountingErpController {
 	}
 
 	@GetMapping
-	public ErpVoucherSummary listVouchers(@RequestParam(name = "tenantId", required = false) UUID tenantId) {
-		return voucherStore.summarize(tenantId);
+	public ErpVoucherSummary listVouchers(
+		@RequestParam(name = "tenantId", required = false) UUID tenantId,
+		@RequestParam(name = "businessDate", required = false) LocalDate businessDate,
+		@RequestParam(name = "idempotencyKey", required = false) String idempotencyKey
+	) {
+		return voucherStore.summarize(tenantId, businessDate, idempotencyKey);
+	}
+
+	@DeleteMapping("/{externalVoucherNo}")
+	public ResponseEntity<Void> deleteOneVoucher(@PathVariable("externalVoucherNo") String externalVoucherNo) {
+		return voucherStore.deleteByVoucherNo(externalVoucherNo)
+			? ResponseEntity.noContent().build()
+			: ResponseEntity.notFound().build();
 	}
 
 	@DeleteMapping
@@ -81,14 +103,8 @@ public class AccountingErpController {
 		return ResponseEntity.noContent().build();
 	}
 
-	private ResponseEntity<?> applyChaosIfConfigured() {
-		ChaosControlState.FailureDecision decision = chaosState.evaluateErpCall();
-		if (decision.latencyMs() > 0 && !sleepSafely(decision.latencyMs())) {
-			return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-				.body(Map.of("error", "ERP_INTERRUPTED", "message", "Simulated external accounting ERP interrupted"));
-		}
-		return switch (decision.mode()) {
-			case NONE -> null;
+	private ResponseEntity<?> failureResponse(ChaosControlState.FailureMode mode) {
+		return switch (mode) {
 			case HTTP_503 -> ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
 				.body(Map.of("error", "ERP_UNAVAILABLE", "message", "Simulated external accounting ERP 503 outage"));
 			case HTTP_429 -> ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
@@ -99,6 +115,7 @@ public class AccountingErpController {
 				yield ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT)
 					.body(Map.of("error", "ERP_TIMEOUT", "message", "Simulated external accounting ERP timeout"));
 			}
+			default -> ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
 		};
 	}
 

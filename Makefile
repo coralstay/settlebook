@@ -5,14 +5,14 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-15'
+# updated_date: '2026-12-17'
 # ---
 
 REGION ?= asia-northeast3
 ORDERS ?= 100000
 ARGS ?=
 
-.PHONY: hooks lint pricing cost test-pricing verify-cost report report-check
+.PHONY: hooks lint pricing cost test-pricing verify-cost report report-check experiment experiment-compare
 
 hooks: ## source-header git pre-commit 훅(.githooks) 연결
 	git config core.hooksPath .githooks
@@ -38,3 +38,9 @@ report: ## 각 검증 도구의 네이티브 원시 출력(docs/reports/raw/)과
 
 report-check: ## 커밋된 원시 리포트 SHA-256과 VERIFICATION_REPORT.md 1:1 무결성 검증
 	python3 scripts/generate_verification_reports.py --check
+
+experiment: ## 동시성·락·3자 대사 실측 실험 재현 실행 및 JSON 스냅샷 출력
+	python3 scripts/run_concurrency_reconciliation_experiment.py $(ARGS)
+
+experiment-compare: ## 두 실험 JSON 스냅샷 전후 비교 (BEFORE=... AFTER=...)
+	python3 scripts/run_concurrency_reconciliation_experiment.py --compare $(BEFORE) $(AFTER)

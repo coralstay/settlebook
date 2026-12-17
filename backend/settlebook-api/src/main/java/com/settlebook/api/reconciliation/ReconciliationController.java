@@ -15,10 +15,13 @@
 
 package com.settlebook.api.reconciliation;
 
+import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.reconciliation.ExternalReconciliationEvaluator.ExternalPlatformOrderItem;
 import com.settlebook.api.tenancy.TenantContext;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -48,6 +51,18 @@ public class ReconciliationController {
 		return reconciliationService.runReconciliation(resolveTenantId(request.tenantId()), request.businessDate());
 	}
 
+	@PostMapping("/verify-external")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public ExternalReconciliationEvaluator.ExternalGroundTruthReport verifyExternalGroundTruth(
+		@Valid @RequestBody VerifyExternalReconciliationRequest request
+	) {
+		return reconciliationService.verifyExternalGroundTruth(
+			resolveTenantId(request.tenantId()),
+			request.businessDate(),
+			request.externalPlatformOrders()
+		);
+	}
+
 	@GetMapping
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
 	public List<ReconciliationService.ReconciliationRunView> listRuns(
@@ -71,5 +86,20 @@ public class ReconciliationController {
 		@Nullable @Schema(nullable = true) UUID tenantId,
 		@NonNull @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate businessDate
 	) {
+	}
+
+	public record VerifyExternalReconciliationRequest(
+		@Nullable @Schema(nullable = true) UUID tenantId,
+		@NonNull @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate businessDate,
+		@NonNull @Size(max = 5_000) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<@NotNull @Valid ExternalPlatformOrderItem> externalPlatformOrders
+	) {
+		public VerifyExternalReconciliationRequest {
+			externalPlatformOrders = ContractGuards.immutableList(externalPlatformOrders, "externalPlatformOrders");
+			if (externalPlatformOrders.size() > 5_000) {
+				throw new IllegalArgumentException(
+					"externalPlatformOrders size must be <= 5000, got " + externalPlatformOrders.size()
+				);
+			}
+		}
 	}
 }

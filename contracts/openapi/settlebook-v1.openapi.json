@@ -382,6 +382,129 @@
         ],
         "type": "object"
       },
+      "ExternalGroundTruthReport": {
+        "properties": {
+          "alertable": {
+            "type": "boolean"
+          },
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "erpAmountDriftVouchers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "externalErpVoucherCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "externalPlatformOrderCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "extraInSettlebookOrders": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "internalOrderCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "internalRun": {
+            "$ref": "#/components/schemas/ReconciliationRunView"
+          },
+          "internalSentVoucherCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "missingInExternalErpVouchers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "missingInSettlebookOrders": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "orphanInExternalErpVouchers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "platformAmountDriftOrders": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reasonCodes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "MATCHED",
+              "MISMATCHED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "alertable",
+          "businessDate",
+          "erpAmountDriftVouchers",
+          "externalErpVoucherCount",
+          "externalPlatformOrderCount",
+          "extraInSettlebookOrders",
+          "internalOrderCount",
+          "internalRun",
+          "internalSentVoucherCount",
+          "missingInExternalErpVouchers",
+          "missingInSettlebookOrders",
+          "orphanInExternalErpVouchers",
+          "platformAmountDriftOrders",
+          "reasonCodes",
+          "status"
+        ],
+        "type": "object"
+      },
+      "ExternalPlatformOrderItem": {
+        "properties": {
+          "externalOrderId": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "netPaymentKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "platformCode": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "externalOrderId",
+          "netPaymentKrw",
+          "platformCode"
+        ],
+        "type": "object"
+      },
       "IngestionOutcome": {
         "properties": {
           "businessDate": {
@@ -1140,6 +1263,34 @@
         ],
         "type": "object"
       },
+      "VerifyExternalReconciliationRequest": {
+        "properties": {
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "externalPlatformOrders": {
+            "items": {
+              "$ref": "#/components/schemas/ExternalPlatformOrderItem"
+            },
+            "maxItems": 5000,
+            "minItems": 0,
+            "type": "array"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "businessDate",
+          "externalPlatformOrders"
+        ],
+        "type": "object"
+      },
       "VoucherView": {
         "properties": {
           "attemptCount": {
@@ -1414,6 +1565,36 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ReconciliationRunView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "reconciliation-controller"
+        ]
+      }
+    },
+    "/api/v1/reconciliations/verify-external": {
+      "post": {
+        "operationId": "verifyExternalGroundTruth",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyExternalReconciliationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalGroundTruthReport"
                 }
               }
             },

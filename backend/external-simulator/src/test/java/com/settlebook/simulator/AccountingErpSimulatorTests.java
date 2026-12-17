@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 외부 회계 ERP 시뮬레이터가 동일 idempotencyKey 재전송 시 중복 기표를 방지하고,
 //   /sim/chaos 설정에 따라 HTTP 503과 Retry-After 포함 HTTP 429를 정확히 반환하는지 검증한다.
@@ -278,5 +278,56 @@ class AccountingErpSimulatorTests {
 				.content(overflowVoucher))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.error").value("AMOUNT_OVERFLOW"));
+	}
+
+	@Test
+	void commitThenTimeoutPersistsVoucherSupportsFilteredLookupAndSingleDelete() throws Exception {
+		UUID tenantId = UUID.randomUUID();
+		String payload = """
+			{
+			  "tenantId": "%s",
+			  "idempotencyKey": "VCH:COMMIT_TIMEOUT:1",
+			  "businessDate": "2026-12-17",
+			  "entryType": "ORIGINAL",
+			  "description": "Commit then timeout probe",
+			  "lines": [
+			    {"entrySide": "DEBIT", "accountCode": "1080", "accountName": "Receivable", "amountKrw": 22000},
+			    {"entrySide": "CREDIT", "accountCode": "4010", "accountName": "Sales", "amountKrw": 22000}
+			  ]
+			}
+			""".formatted(tenantId);
+
+		mockMvc.perform(put("/sim/chaos")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"erpFailureMode\":\"COMMIT_THEN_TIMEOUT\",\"failNextCount\":1,\"latencyMs\":0}"))
+			.andExpect(status().isOk());
+
+		// Returns 504 even though voucher was committed to store
+		mockMvc.perform(post("/erp/v1/vouchers")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(payload))
+			.andExpect(status().isGatewayTimeout())
+			.andExpect(jsonPath("$.error").value("ERP_COMMIT_THEN_TIMEOUT"));
+
+		// Filtered GET by tenantId + businessDate + idempotencyKey discovers the persisted voucher
+		MvcResult lookup = mockMvc.perform(get("/erp/v1/vouchers")
+				.param("tenantId", tenantId.toString())
+				.param("businessDate", "2026-12-17")
+				.param("idempotencyKey", "VCH:COMMIT_TIMEOUT:1"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.count").value(1))
+			.andReturn();
+		String voucherNo = objectMapper.readTree(lookup.getResponse().getContentAsString())
+			.path("vouchers").get(0).path("externalVoucherNo").asString();
+
+		// Single-voucher delete removes it cleanly for external divergence experiments
+		mockMvc.perform(delete("/erp/v1/vouchers/" + voucherNo))
+			.andExpect(status().isNoContent());
+
+		mockMvc.perform(get("/erp/v1/vouchers")
+				.param("tenantId", tenantId.toString())
+				.param("businessDate", "2026-12-17"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.count").value(0));
 	}
 }

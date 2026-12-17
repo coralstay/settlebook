@@ -27,6 +27,7 @@ import com.settlebook.api.kernel.VoucherStatus;
 import com.settlebook.api.settlement.engine.SettlementCalculationEngine;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -155,6 +156,49 @@ class ReconciliationRepository {
 			.where(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(businessDate))
 			.and(ACCOUNTING_VOUCHERS.STATUS.eq(status.name()))
 			.fetchSingle(0, Integer.class);
+	}
+
+	int countStalePendingVouchers(LocalDate businessDate, OffsetDateTime staleBefore) {
+		return dsl.selectCount()
+			.from(ACCOUNTING_VOUCHERS)
+			.where(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(businessDate))
+			.and(ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.PENDING.name()))
+			.and(ACCOUNTING_VOUCHERS.CREATED_AT.le(staleBefore))
+			.fetchSingle(0, Integer.class);
+	}
+
+	List<ExternalReconciliationEvaluator.InternalOrderRecord> findOrderKeysForDate(LocalDate businessDate) {
+		return dsl.select(
+				NORMALIZED_ORDERS.PLATFORM_CODE,
+				NORMALIZED_ORDERS.EXTERNAL_ORDER_ID,
+				NORMALIZED_ORDERS.NET_PAYMENT_KRW
+			)
+			.from(NORMALIZED_ORDERS)
+			.where(NORMALIZED_ORDERS.BUSINESS_DATE.eq(businessDate))
+			.fetch(r -> new ExternalReconciliationEvaluator.InternalOrderRecord(
+				r.get(NORMALIZED_ORDERS.PLATFORM_CODE),
+				r.get(NORMALIZED_ORDERS.EXTERNAL_ORDER_ID),
+				r.get(NORMALIZED_ORDERS.NET_PAYMENT_KRW)
+			));
+	}
+
+	List<ExternalReconciliationEvaluator.InternalSentVoucherRecord> findSentVoucherKeysForDate(LocalDate businessDate) {
+		return dsl.select(
+				ACCOUNTING_VOUCHERS.IDEMPOTENCY_KEY,
+				ACCOUNTING_VOUCHERS.EXTERNAL_VOUCHER_NO,
+				LEDGER_ENTRIES.TOTAL_DEBIT_KRW
+			)
+			.from(ACCOUNTING_VOUCHERS)
+			.join(LEDGER_ENTRIES)
+			.on(ACCOUNTING_VOUCHERS.LEDGER_ENTRY_ID.eq(LEDGER_ENTRIES.ID)
+				.and(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(LEDGER_ENTRIES.BUSINESS_DATE)))
+			.where(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(businessDate))
+			.and(ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.SENT.name()))
+			.fetch(r -> new ExternalReconciliationEvaluator.InternalSentVoucherRecord(
+				r.get(ACCOUNTING_VOUCHERS.IDEMPOTENCY_KEY),
+				r.get(ACCOUNTING_VOUCHERS.EXTERNAL_VOUCHER_NO),
+				r.get(LEDGER_ENTRIES.TOTAL_DEBIT_KRW)
+			));
 	}
 
 	void saveSnapshot(ReconciliationSnapshot snapshot) {

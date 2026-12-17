@@ -290,7 +290,7 @@ class FailurePointSafeguardTest {
 			TenantTransactionExecutor tenantTx = mock(TenantTransactionExecutor.class);
 			SettlementReportService reportService = new SettlementReportService(null, tenantTx);
 			ReconciliationService reconciliationService = new ReconciliationService(
-				null, tenantTx, new SimpleMeterRegistry(), FIXED_CLOCK
+				null, tenantTx, null, new SimpleMeterRegistry(), FIXED_CLOCK
 			);
 			UUID tenantId = UUID.randomUUID();
 

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 생성기는 api/types.ts 타입으로 모든 필드를 채우므로, 그 출력이 계약의 "모든 필드 존재·선언 안 된 필드 없음·형식 일치"를
 //   통과하면 프론트엔드 타입과 백엔드 계약이 필드 이름·타입·형식까지 같다는 뜻이 된다(StoreView.businessNumber처럼 이름이 어긋난
@@ -61,6 +61,9 @@ const NOT_A_FRONTEND_RESPONSE: Record<string, string> = {
   LoginRequest: "요청 전용(Playwright가 화면이 보낸 본문을 검사)",
   PreviewSettlementRequest: "요청 전용(Playwright가 화면이 보낸 본문을 검사)",
   RunReconciliationRequest: "요청 전용(Playwright가 화면이 보낸 본문을 검사)",
+  VerifyExternalReconciliationRequest: "2계층 외부 정본 대사 요청(배치/운영 API 전용)",
+  ExternalPlatformOrderItem: "VerifyExternalReconciliationRequest 안에서 검사",
+  ExternalGroundTruthReport: "2계층 외부 정본 대사 응답(백엔드 계약·실험으로 검사)",
   SettlementOrderInput: "요청 전용(PreviewSettlementRequest 안에서 검사)",
   DispatchOutcome: "e2e 모의 백엔드 재전송 응답으로 검사",
   IngestionOutcome: "웹훅 응답(외부 플랫폼용), 화면은 쓰지 않음",

@@ -31,6 +31,7 @@ import com.settlebook.api.ingestion.DeliveryEventIngestionService;
 import com.settlebook.api.ingestion.NormalizedDeliveryCommand;
 import com.settlebook.api.kernel.EntrySide;
 import com.settlebook.api.kernel.EntryType;
+import com.settlebook.api.reconciliation.ExternalReconciliationEvaluator;
 import com.settlebook.api.reconciliation.ReconciliationController;
 import com.settlebook.api.reconciliation.ReconciliationService;
 import com.settlebook.api.reconciliation.SettlementReportService;
@@ -91,6 +92,8 @@ class DtoContractGuardTest {
 		Map.entry("CreateRuleVersionRequest", TenantRuleController.CreateRuleVersionRequest.class),
 		Map.entry("DailySettlementView", SettlementReportService.DailySettlementView.class),
 		Map.entry("DispatchOutcome", VoucherDispatchService.DispatchOutcome.class),
+		Map.entry("ExternalGroundTruthReport", ExternalReconciliationEvaluator.ExternalGroundTruthReport.class),
+		Map.entry("ExternalPlatformOrderItem", ExternalReconciliationEvaluator.ExternalPlatformOrderItem.class),
 		Map.entry("IngestionOutcome", DeliveryEventIngestionService.IngestionOutcome.class),
 		Map.entry("KeysetLedgerPage", SettlementReportService.KeysetLedgerPage.class),
 		Map.entry("LedgerDraft", SettlementCalculationResult.LedgerDraft.class),
@@ -108,13 +111,15 @@ class DtoContractGuardTest {
 		Map.entry("SettlementOrderInput", SettlementOrderInput.class),
 		Map.entry("SettlementRuleSpec", SettlementRuleSpec.class),
 		Map.entry("StoreView", SettlementReportService.StoreView.class),
+		Map.entry("VerifyExternalReconciliationRequest", ReconciliationController.VerifyExternalReconciliationRequest.class),
 		Map.entry("VoucherView", VoucherDispatchService.VoucherView.class)
 	);
 
 	private static final Set<String> REQUEST_ONLY_SCHEMAS = Set.of(
 		"CreateRuleVersionRequest",
 		"PreviewSettlementRequest",
-		"RunReconciliationRequest"
+		"RunReconciliationRequest",
+		"VerifyExternalReconciliationRequest"
 	);
 
 	static Stream<String> allContractSchemaNames() {
@@ -799,6 +804,12 @@ class DtoContractGuardTest {
 			ID, ID, DAY, 1, "ORIGINAL", null, 10_000L, 10_000L, "분개", NOW_OFFSET, List.of(lineView)
 		);
 
+		ReconciliationService.ReconciliationRunView reconView = new ReconciliationService.ReconciliationRunView(
+			ID, DAY, "MATCHED", 100_000L, 100_000L, 100_000L, 0L, Map.of("pendingVoucherCount", 0), NOW_OFFSET
+		);
+		ExternalReconciliationEvaluator.ExternalPlatformOrderItem extOrderItem =
+			new ExternalReconciliationEvaluator.ExternalPlatformOrderItem("BAEMIN_SIM", "ORD-1", 22_000L);
+
 		Map<String, Object[]> args = new LinkedHashMap<>();
 		args.put("AccountCodeMapping", new Object[]{"1080", "4010", "4020", "2550", "2510", "8310", "8320", "2520", "8331", "8332"});
 		args.put("AuthResponse", new Object[]{"token", "Bearer", NOW, ID, ID, "admin@settlebook.dev", "TENANT_ADMIN"});
@@ -808,6 +819,8 @@ class DtoContractGuardTest {
 		args.put("CreateRuleVersionRequest", new Object[]{null, NOW, ruleSpec});
 		args.put("DailySettlementView", new Object[]{ID, ID, "CK-1", "강남점", DAY, "BAEMIN_SIM", 10, 1, 100_000L, 6_800L, 3_000L, 3_000L, 0L, 0L, 9_091L, 80_000L});
 		args.put("DispatchOutcome", new Object[]{ID, "SENT", "ERP-1", null});
+		args.put("ExternalGroundTruthReport", new Object[]{DAY, "MATCHED", false, List.of("MATCHED"), reconView, 1, 1, 1, 1, List.of(), List.of(), List.of(), List.of(), List.of(), List.of()});
+		args.put("ExternalPlatformOrderItem", new Object[]{"BAEMIN_SIM", "ORD-1", 22_000L});
 		args.put("IngestionOutcome", new Object[]{"PROCESSED", ID, "BAEMIN_SIM", "evt-1", DAY, ID, ID});
 		args.put("KeysetLedgerPage", new Object[]{List.of(entryView), true, DAY, ID});
 		args.put("LedgerDraft", new Object[]{DAY, EntryType.ORIGINAL, 10_000L, 10_000L, "분개", List.of(lineDraft1, lineDraft2)});
@@ -825,6 +838,7 @@ class DtoContractGuardTest {
 		args.put("SettlementOrderInput", new Object[]{"BAEMIN_SIM", "ORD-1", NOW, 32_000L, 3_000L, 1_000L, 0L, 0L, 0L, 0L, 0L});
 		args.put("SettlementRuleSpec", new Object[]{4, Map.of("BAEMIN_SIM", 680), false, couponPolicy, royaltyPolicy, SettlementRuleSpec.RoundingMode.HALF_UP, SettlementRuleSpec.VoucherGrouping.PER_ORDER, accounts});
 		args.put("StoreView", new Object[]{ID, "CK-1", "강남점", "111-11-11111", "ACTIVE"});
+		args.put("VerifyExternalReconciliationRequest", new Object[]{null, DAY, List.of(extOrderItem)});
 		args.put("VoucherView", new Object[]{ID, DAY, ID, "idem-1", "ERP_SIM", "SENT", "ERP-1", 1, null, NOW_OFFSET, "ORIGINAL", 10_000L});
 		return args;
 	}

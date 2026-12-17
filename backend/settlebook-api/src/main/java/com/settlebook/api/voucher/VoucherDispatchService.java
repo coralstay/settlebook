@@ -29,8 +29,11 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -62,6 +65,7 @@ public class VoucherDispatchService {
 	private final ErpClientProperties properties;
 	private final Clock clock;
 	private final Set<UUID> activeBatchReplays = ConcurrentHashMap.newKeySet();
+	private final ConcurrentHashMap<UUID, CompletableFuture<DispatchOutcome>> inFlightDispatches = new ConcurrentHashMap<>();
 
 	public VoucherDispatchService(
 		VoucherRepository voucherRepository,
@@ -82,6 +86,37 @@ public class VoucherDispatchService {
 	}
 
 	public DispatchOutcome dispatch(@NonNull UUID tenantId, @NonNull UUID voucherId) {
+		// Single-flight coalescing per voucherId: prevents N concurrent callers on one voucher from
+		// amplifying external ERP POST traffic by N or tripping the shared CircuitBreaker from a single voucher.
+		CompletableFuture<DispatchOutcome> created = new CompletableFuture<>();
+		CompletableFuture<DispatchOutcome> existing = inFlightDispatches.putIfAbsent(voucherId, created);
+		if (existing != null) {
+			return awaitCoalescedDispatch(existing);
+		}
+		try {
+			DispatchOutcome outcome = executeDispatch(tenantId, voucherId);
+			created.complete(outcome);
+			return outcome;
+		} catch (Throwable ex) {
+			created.completeExceptionally(ex);
+			throw ex;
+		} finally {
+			inFlightDispatches.remove(voucherId, created);
+		}
+	}
+
+	private DispatchOutcome awaitCoalescedDispatch(CompletableFuture<DispatchOutcome> inFlight) {
+		try {
+			return inFlight.join();
+		} catch (CompletionException ex) {
+			if (ex.getCause() instanceof RuntimeException runtime) {
+				throw runtime;
+			}
+			throw new IllegalStateException("Coalesced voucher dispatch failed", ex.getCause());
+		}
+	}
+
+	private DispatchOutcome executeDispatch(UUID tenantId, UUID voucherId) {
 		// Step 1: Reconstitute rich AccountingVoucher + balanced ERP payload inside a short RLS transaction
 		VoucherRepository.VoucherDispatchBundle bundle = tenantTx.executeAsTenant(
 			tenantId,
@@ -90,6 +125,19 @@ public class VoucherDispatchService {
 		AccountingVoucher voucher = bundle.voucher();
 		if (voucher.isAlreadySent()) { // ---- 1
 			return DispatchOutcome.from(voucher);
+		}
+
+		// Step 1.5 (Read-Before-Retry): For retried vouchers (e.g., after commit-then-timeout 504),
+		// probe external ERP by idempotencyKey before issuing another POST to prevent duplicate posting.
+		if (voucher.attemptCount() > 0 || voucher.status() != VoucherStatus.PENDING) {
+			Optional<String> alreadyPostedNo = probeExistingVoucherOnErp(tenantId, voucher);
+			if (alreadyPostedNo.isPresent()) {
+				OffsetDateTime sentAt = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+				String existingNo = alreadyPostedNo.get();
+				log.info("Read-before-retry recovered already-posted ERP voucherId={} externalVoucherNo={}",
+					voucher.id(), existingNo);
+				return applyLockedTransition(tenantId, voucherId, fresh -> fresh.markSent(existingNo, sentAt));
+			}
 		}
 
 		// Step 2: Invoke external Accounting ERP OUTSIDE database transaction via bulkhead + Resilience4j CircuitBreaker
@@ -153,6 +201,65 @@ public class VoucherDispatchService {
 		OffsetDateTime sentAt = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 		String externalNo = response.externalVoucherNo();
 		return applyLockedTransition(tenantId, voucherId, fresh -> fresh.markSent(externalNo, sentAt));
+	}
+
+	private Optional<String> probeExistingVoucherOnErp(UUID tenantId, AccountingVoucher voucher) {
+		try {
+			AccountingErpClient.ErpVoucherLookupResponse lookup = erpClient.listVouchers(
+				tenantId,
+				voucher.businessDate().toString(),
+				voucher.idempotencyKey()
+			);
+			if (lookup == null || lookup.vouchers() == null) {
+				return Optional.empty();
+			}
+			return lookup.vouchers().stream()
+				.filter(v -> voucher.idempotencyKey().equals(v.idempotencyKey()))
+				.map(AccountingErpClient.ErpStoredVoucher::externalVoucherNo)
+				.filter(no -> no != null && !no.isBlank() && no.length() <= MAX_EXTERNAL_VOUCHER_NO_LENGTH)
+				.findFirst();
+		} catch (Exception ex) {
+			// Best-effort probe: if external ERP lacks GET lookup or is temporarily unreachable, fall through to guarded POST
+			log.debug("Read-before-retry ERP lookup skipped for voucherId={}: {}", voucher.id(), ex.getMessage());
+			return Optional.empty();
+		}
+	}
+
+	/**
+	 * Queries external Accounting ERP posted vouchers for a tenant and businessDate behind the voucher module boundary
+	 * so 2-tier external ground-truth reconciliation never touches AccountingErpClient directly.
+	 */
+	public List<ExternalErpVoucherSnapshot> fetchExternalErpVouchers(
+		@NonNull UUID tenantId,
+		@NonNull LocalDate businessDate
+	) {
+		AccountingErpClient.ErpVoucherLookupResponse lookup = erpClient.listVouchers(
+			tenantId,
+			businessDate.toString(),
+			null
+		);
+		if (lookup == null || lookup.vouchers() == null) {
+			return List.of();
+		}
+		return lookup.vouchers().stream()
+			.filter(v -> v.idempotencyKey() != null && !v.idempotencyKey().isBlank())
+			.map(v -> new ExternalErpVoucherSnapshot(
+				v.externalVoucherNo() != null ? v.externalVoucherNo() : "",
+				v.idempotencyKey(),
+				v.businessDate() != null ? v.businessDate() : businessDate,
+				v.entryType() != null ? v.entryType() : "ORIGINAL",
+				v.totalAmountKrw()
+			))
+			.toList();
+	}
+
+	public record ExternalErpVoucherSnapshot(
+		@NonNull String externalVoucherNo,
+		@NonNull String idempotencyKey,
+		@NonNull LocalDate businessDate,
+		@NonNull String entryType,
+		long totalAmountKrw
+	) {
 	}
 
 	private DispatchOutcome applyLockedTransition(UUID tenantId, UUID voucherId, Consumer<AccountingVoucher> mutator) {

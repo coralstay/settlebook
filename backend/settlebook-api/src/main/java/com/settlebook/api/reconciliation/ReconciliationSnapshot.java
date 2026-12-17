@@ -8,7 +8,8 @@
 // updated_date: '2026-12-17'
 // ---
 // [왜] 3자 대사의 순합계 산식, 차액 판정, 미완료 전표 0건 일치 불변식을 데이터베이스 조회 서비스에서 분리해 순수 도메인 규칙으로 검증해야 한다.
-// [동작] 원장·전표의 원분개·조정·역분개 금액과 미완료 전표 건수를 받아 차액(discrepancy)과 MATCHED/MISMATCHED 판정 및 감사 상세 맵을 불변으로 생성한다.
+// [동작] 원장·전표의 원분개·조정·역분개 금액과 미완료 전표 건수(신선 대기·장기 체류 대기 구분)를 받아
+//   차액(discrepancy), MATCHED/MISMATCHED 판정, 원인 코드(reasonCode), 경보 필요 여부(alertable)를 불변으로 생성한다.
 // [확인] DomainModelInvariantTest, M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
 // [한계] 대사 결과 판정과 감사 스냅샷 생성만 담당하며 자동 차액 보정 분개는 생성하지 않는다.
 
@@ -85,6 +86,33 @@ public final class ReconciliationSnapshot {
 		int deadLetterVoucherCount,
 		OffsetDateTime executedAt
 	) {
+		return evaluate(
+			id, tenantId, businessDate, platformNetTotal, ledgerPlatformNetTotal,
+			ledgerOriginal, ledgerAdjustment, ledgerReversal,
+			erpSentOriginal, erpSentAdjustment, erpSentReversal,
+			pendingVoucherCount, pendingVoucherCount, failedVoucherCount, deadLetterVoucherCount,
+			executedAt
+		);
+	}
+
+	public static ReconciliationSnapshot evaluate(
+		UUID id,
+		UUID tenantId,
+		LocalDate businessDate,
+		MoneyKrw platformNetTotal,
+		MoneyKrw ledgerPlatformNetTotal,
+		MoneyKrw ledgerOriginal,
+		MoneyKrw ledgerAdjustment,
+		MoneyKrw ledgerReversal,
+		MoneyKrw erpSentOriginal,
+		MoneyKrw erpSentAdjustment,
+		MoneyKrw erpSentReversal,
+		int pendingVoucherCount,
+		int stalePendingVoucherCount,
+		int failedVoucherCount,
+		int deadLetterVoucherCount,
+		OffsetDateTime executedAt
+	) {
 		Objects.requireNonNull(platformNetTotal, "platformNetTotal must not be null");
 		Objects.requireNonNull(ledgerPlatformNetTotal, "ledgerPlatformNetTotal must not be null");
 		Objects.requireNonNull(ledgerOriginal, "ledgerOriginal must not be null");
@@ -93,9 +121,11 @@ public final class ReconciliationSnapshot {
 		Objects.requireNonNull(erpSentOriginal, "erpSentOriginal must not be null");
 		Objects.requireNonNull(erpSentAdjustment, "erpSentAdjustment must not be null");
 		Objects.requireNonNull(erpSentReversal, "erpSentReversal must not be null");
-		if (pendingVoucherCount < 0 || failedVoucherCount < 0 || deadLetterVoucherCount < 0) {
-			throw new IllegalArgumentException("Voucher counts must be non-negative");
+		if (pendingVoucherCount < 0 || stalePendingVoucherCount < 0 || stalePendingVoucherCount > pendingVoucherCount
+			|| failedVoucherCount < 0 || deadLetterVoucherCount < 0) {
+			throw new IllegalArgumentException("Voucher counts must be non-negative and stalePending <= pending");
 		}
+		int freshPendingVoucherCount = pendingVoucherCount - stalePendingVoucherCount;
 		MoneyKrw ledgerNetTotal = ledgerOriginal.plus(ledgerAdjustment).minus(ledgerReversal); // ---- 1
 		MoneyKrw erpVoucherNetTotal = erpSentOriginal.plus(erpSentAdjustment).minus(erpSentReversal);
 		MoneyKrw platformVsLedgerDiscrepancy = platformNetTotal.minus(ledgerPlatformNetTotal);
@@ -112,6 +142,25 @@ public final class ReconciliationSnapshot {
 			? ReconciliationStatus.MATCHED
 			: ReconciliationStatus.MISMATCHED;
 
+		String reasonCode;
+		boolean alertable;
+		if (status == ReconciliationStatus.MATCHED) {
+			reasonCode = "MATCHED";
+			alertable = false;
+		} else if (!platformVsLedgerDiscrepancy.isZero()) {
+			reasonCode = "PLATFORM_LEDGER_MISMATCH";
+			alertable = true;
+		} else if (failedVoucherCount > 0 || deadLetterVoucherCount > 0 || stalePendingVoucherCount > 0) {
+			reasonCode = "ERP_DISPATCH_FAILED";
+			alertable = true;
+		} else if (freshPendingVoucherCount > 0) {
+			reasonCode = "PIPELINE_IN_FLIGHT";
+			alertable = false;
+		} else {
+			reasonCode = "LEDGER_ERP_AMOUNT_DRIFT";
+			alertable = true;
+		}
+
 		Map<String, Object> details = new LinkedHashMap<>();
 		details.put("ledgerPlatformNetTotalKrw", ledgerPlatformNetTotal.amountKrw());
 		details.put("platformVsLedgerDiscrepancyKrw", platformVsLedgerDiscrepancy.amountKrw());
@@ -123,14 +172,26 @@ public final class ReconciliationSnapshot {
 		details.put("erpSentAdjustmentKrw", erpSentAdjustment.amountKrw());
 		details.put("erpSentReversalKrw", erpSentReversal.amountKrw());
 		details.put("pendingVoucherCount", pendingVoucherCount);
+		details.put("freshPendingVoucherCount", freshPendingVoucherCount);
+		details.put("stalePendingVoucherCount", stalePendingVoucherCount);
 		details.put("failedVoucherCount", failedVoucherCount);
 		details.put("deadLetterVoucherCount", deadLetterVoucherCount);
+		details.put("reasonCode", reasonCode);
+		details.put("alertable", alertable);
 
 		return new ReconciliationSnapshot(
 			id, tenantId, businessDate, status,
 			platformNetTotal, ledgerNetTotal, erpVoucherNetTotal, discrepancy,
 			details, executedAt
 		);
+	}
+
+	public String reasonCode() {
+		return String.valueOf(details.getOrDefault("reasonCode", status.name()));
+	}
+
+	public boolean alertable() {
+		return Boolean.TRUE.equals(details.get("alertable"));
 	}
 
 	public boolean isMismatched() {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
 // [왜] HTTP 전송·인증 재시도 로직(client.ts)과 순수 계약 타입 정의를 분리해 파일 가독성과 유지보수성을 높인다.
 // [동작] 인증 세션, 가맹점, 정산 규칙, 복식부기 원장, 3자 대사, 전표, 회로 차단기, 시뮬레이터 응답 인터페이스를 내보낸다.
@@ -165,6 +165,26 @@ export interface KeysetLedgerPage {
   nextCursorId: string | null;
 }
 
+export interface ReconciliationDetails {
+  ledgerPlatformNetTotalKrw?: number;
+  platformVsLedgerDiscrepancyKrw?: number;
+  ledgerVsErpDiscrepancyKrw?: number;
+  ledgerOriginalKrw?: number;
+  ledgerAdjustmentKrw?: number;
+  ledgerReversalKrw?: number;
+  erpSentOriginalKrw?: number;
+  erpSentAdjustmentKrw?: number;
+  erpSentReversalKrw?: number;
+  pendingVoucherCount?: number;
+  freshPendingVoucherCount?: number;
+  stalePendingVoucherCount?: number;
+  failedVoucherCount?: number;
+  deadLetterVoucherCount?: number;
+  reasonCode?: string;
+  alertable?: boolean;
+  [key: string]: number | string | boolean | undefined;
+}
+
 export interface ReconciliationRunView {
   id: string;
   businessDate: string;
@@ -173,8 +193,32 @@ export interface ReconciliationRunView {
   ledgerTotalKrw: number;
   erpVoucherTotalKrw: number;
   discrepancyKrw: number;
-  details: Record<string, number>;
+  details: ReconciliationDetails;
   executedAt: string;
+}
+
+export interface ExternalPlatformOrderItem {
+  platformCode: string;
+  externalOrderId: string;
+  netPaymentKrw: number;
+}
+
+export interface ExternalGroundTruthReport {
+  businessDate: string;
+  status: "MATCHED" | "MISMATCHED";
+  alertable: boolean;
+  reasonCodes: string[];
+  internalRun: ReconciliationRunView;
+  externalPlatformOrderCount: number;
+  internalOrderCount: number;
+  externalErpVoucherCount: number;
+  internalSentVoucherCount: number;
+  missingInSettlebookOrders: string[];
+  extraInSettlebookOrders: string[];
+  platformAmountDriftOrders: string[];
+  missingInExternalErpVouchers: string[];
+  orphanInExternalErpVouchers: string[];
+  erpAmountDriftVouchers: string[];
 }
 
 export interface VoucherView {
@@ -202,7 +246,7 @@ export interface CircuitBreakerStatus {
 }
 
 export interface ChaosSnapshot {
-  erpFailureMode: "NONE" | "HTTP_503" | "HTTP_429" | "TIMEOUT";
+  erpFailureMode: "NONE" | "HTTP_503" | "HTTP_429" | "TIMEOUT" | "COMMIT_THEN_TIMEOUT";
   remainingFailures: number;
   latencyMs: number;
 }

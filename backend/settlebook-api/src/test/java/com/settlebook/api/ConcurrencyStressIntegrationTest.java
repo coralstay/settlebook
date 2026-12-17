@@ -671,7 +671,7 @@ class ConcurrencyStressIntegrationTest {
 		);
 		UUID voucherId = ingested.voucherId();
 
-		// Force 503 with 40ms latency across 3 concurrent callers (slidingWindowSize=4 so breaker stays CLOSED for 3 calls)
+		// Step A: 3 simultaneous callers on 1 failing voucher coalesce via Single-Flight into 1 ERP failure (never burning 3 attempts at once)
 		erpForceFailure.set(true);
 		erpDelayMs.set(40);
 		int threads = 3;
@@ -697,7 +697,16 @@ class ConcurrencyStressIntegrationTest {
 			}
 		}
 
-		// FOR UPDATE in Step 3 guarantees 0 lost attemptCount increments and monotonic promotion to DEAD_LETTER (3)
+		var afterCoalesced = tenantTx.executeAsTenant(tenantId, () ->
+			dsl.selectFrom(ACCOUNTING_VOUCHERS).where(ACCOUNTING_VOUCHERS.ID.eq(voucherId)).fetchSingle()
+		);
+		assertThat(afterCoalesced.getAttemptCount()).isEqualTo(1);
+		assertThat(afterCoalesced.getStatus()).isEqualTo("FAILED");
+		assertThat(accountingErpCircuitBreaker.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+
+		// Step B: 2 more failed attempts monotonically advance 1 -> 2 -> 3 (DEAD_LETTER) with 0 lost updates or regressions
+		voucherDispatchService.dispatch(tenantId, voucherId);
+		voucherDispatchService.dispatch(tenantId, voucherId);
 		var row = tenantTx.executeAsTenant(tenantId, () ->
 			dsl.selectFrom(ACCOUNTING_VOUCHERS).where(ACCOUNTING_VOUCHERS.ID.eq(voucherId)).fetchSingle()
 		);
