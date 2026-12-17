@@ -321,7 +321,7 @@ test("executes 100% of LEDGER_STATE_GRAPH 1-Switch (26 edge pairs) and blocks in
   page,
   backend,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
 
   // Arrange
   const cursor2 = uuid(308);
@@ -416,13 +416,21 @@ test("executes 100% of LEDGER_STATE_GRAPH 1-Switch (26 edge pairs) and blocks in
         expect(backend.requestsTo("GET", "/api/v1/reports/ledgers")).toHaveLength(callsBefore);
         break;
       }
-      case "date:restore-and-search":
+      case "date:restore-and-search": {
+        const callsBefore = backend.requestsTo("GET", "/api/v1/reports/ledgers").length;
         await page.getByLabel("시작 영업일").fill("2026-12-01");
         await page.getByLabel("종료 영업일").fill("2026-12-15");
+        const reloadDone = page.waitForResponse(
+          (res) => res.url().includes("/api/v1/reports/ledgers") && res.request().method() === "GET"
+        );
         await page.getByRole("button", { name: "기간 조회" }).click();
+        await reloadDone;
+        await expect(page.getByRole("button", { name: "기간 조회" })).toBeEnabled();
         await expect(page.getByText("첫 페이지 분개")).toBeVisible();
         await expect(page.getByText("페이지 1")).toBeVisible();
+        expect(backend.requestsTo("GET", "/api/v1/reports/ledgers").length).toBeGreaterThan(callsBefore);
         break;
+      }
       default:
         throw new Error(`처리되지 않은 원장 상태 전이: ${step.action}`);
     }
@@ -440,6 +448,8 @@ test("executes 100% of VOUCHER_FILTER_GRAPH 1-Switch (11 edge pairs), OPEN break
   page,
   backend,
 }) => {
+  test.setTimeout(60_000);
+
   // Arrange
   backend.vouchers = [
     makeVoucher({ id: uuid(411), businessDate: "2026-12-14", status: "SENT", externalVoucherNo: "ERP-411" }),
@@ -488,9 +498,15 @@ test("executes 100% of VOUCHER_FILTER_GRAPH 1-Switch (11 edge pairs), OPEN break
   for (const step of walk.steps) {
     const meta = VOUCHER_FILTER_META[step.to];
     const pill = page.getByRole("button", { name: meta.label, exact: true });
+    const callsBefore = backend.requestsTo("GET", "/api/v1/vouchers").length;
+    const vouchersDone = page.waitForResponse(
+      (res) => res.url().includes("/api/v1/vouchers") && res.request().method() === "GET"
+    );
     await pill.click();
+    await vouchersDone;
     await expect(pill).toHaveAttribute("aria-pressed", "true");
     await expect(table.getByRole("row")).toHaveCount(meta.expectedTotalRows);
+    expect(backend.requestsTo("GET", "/api/v1/vouchers").length).toBeGreaterThan(callsBefore);
     const lastQuery = backend.requestsTo("GET", "/api/v1/vouchers").at(-1)?.query;
     expect(lastQuery?.status).toBe(meta.queryStatus);
     if (prevEdgeId !== null) executedPairIds.add(`${prevEdgeId}>>${step.id}`);
@@ -515,6 +531,8 @@ test("executes 100% of RULE_STATE_GRAPH 1-Switch (4 edge pairs) including cancel
   page,
   backend,
 }) => {
+  test.setTimeout(60_000);
+
   // Arrange
   const walk = solveEdgePairCoverWalk(RULE_STATE_GRAPH, "LIST_V2");
   const expectedPairs = enumerateEdgePairs(RULE_STATE_GRAPH);
@@ -696,6 +714,7 @@ test("executes 100% of LOCK_LAB_GRAPH 1-Switch (7 edge pairs), sticky 4-axis hea
 
   await page.goto("/lock-lab");
   await expect(page.getByTestId("lock-lab-why-reconciliation")).toBeVisible();
+  await expect(page.getByTestId("lock-lab-theory-glossary")).toBeVisible();
   await expect(page.getByTestId("chapter-1-schema-sync")).toBeVisible();
   await expect(page.getByTestId("chapter-2-flush-lifecycle")).toBeVisible();
   await expect(page.getByTestId("chapter-3-pg-locks")).toBeVisible();

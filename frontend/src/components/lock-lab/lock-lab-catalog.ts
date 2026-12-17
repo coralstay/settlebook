@@ -1,6 +1,6 @@
 // ---
 // title: frontend/src/components/lock-lab/lock-lab-catalog.ts
-// description: '동시성·락 4축 실험실의 1~3장 개념 모델(Flyway·jOOQ·JPA 정합, 플러시·락 타임라인, PostgreSQL 18 락 지도) 및 4장 실험 메타데이터'
+// description: '동시성·락 4축 실험실의 서두 이론 용어(ACID·아웃박스·CAP·PACELC), 1~3장 개념 모델(Flyway·jOOQ·JPA 정합, 플러시·락 타임라인, PostgreSQL 18 락 지도) 및 4장 실험 메타데이터'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
@@ -9,11 +9,18 @@
 // ---
 // [왜] 4축 비교 실험실 화면에서 개념 설명 데이터와 UI 렌더링을 분리해 가독성을 높이고,
 //   실제 코드·바이트코드 검증 근거(Flyway→jOOQ↔JPA, Hibernate 7.4 FOR NO KEY UPDATE, PostgreSQL 18 행 잠금 충돌)를 단일 위치에 고정한다.
-// [동작] 1~3장 구조화 데이터와 EXP1·EXP2·EXP3 실험 설명, 단순성 등급 라벨 매핑 함수를 순수 상수·함수로 제공한다.
+// [동작] 최상단 이론·용어 소개 데이터(THEORETICAL_CONCEPTS), 1~3장 구조화 데이터와 EXP1·EXP2·EXP3 실험 설명, 단순성 등급 라벨 매핑 함수를 순수 상수·함수로 제공한다.
 // [확인] src/app/lock-lab/page.test.tsx 및 e2e/dp-exhaustive-paths.spec.ts로 검증한다.
 // [한계] 실행 수치 자체는 정적 상수가 아니라 백엔드 HTTP REST(/api/v1/experiments/lock-lab/*) 응답을 그대로 렌더링한다.
 
 import type { SimplicityGrade, SingleLockLabExperimentId, SingleLockLabVariantId } from "@/api/types";
+
+export interface TheoreticalConceptItem {
+  id: string;
+  term: string;
+  scopeBadge: string;
+  summary: string;
+}
 
 export interface SchemaSyncStage {
   step: string;
@@ -54,6 +61,51 @@ export interface LockLabExperimentMeta {
     }
   >;
 }
+
+export const THEORETICAL_CONCEPTS: readonly TheoreticalConceptItem[] = [
+  {
+    id: "acid-mvcc",
+    term: "ACID · 격리 수준 · 다중 버전 동시성 제어",
+    scopeBadge: "단일 DB 내부 · 실험 1 · 3",
+    summary:
+      "원자성·일관성·격리성·지속성(Atomicity, Consistency, Isolation, Durability)과 Multi-Version Concurrency Control(다중 버전 동시성 제어)의 격리 수준(READ COMMITTED · REPEATABLE READ)·행 잠금으로 동일 PostgreSQL 내부의 쓰기 스큐(Write Skew)와 찢어진 읽기(Torn Read)를 제어합니다.",
+  },
+  {
+    id: "outbox-boundary",
+    term: "트랜잭션 경계 분리 · 트랜잭션 아웃박스 패턴",
+    scopeBadge: "외부 연동 경계 · 실험 2",
+    summary:
+      "내부 원장 DB 쓰기와 외부 회계 전사적 자원 관리(Enterprise Resource Planning) HTTP 호출을 한 트랜잭션에 묶는 이중 쓰기(Dual Write)를 피하고, 로컬 트랜잭션에 아웃박스 기록 후 비동기 릴레이·멱등키(Idempotency Key) 기반 최소 1회 전달(At-Least-Once Delivery)로 경계를 분리합니다.",
+  },
+  {
+    id: "cap-theorem",
+    term: "CAP 정리 (일관성 · 가용성 · 네트워크 분할 감내)",
+    scopeBadge: "분산 경계 · 실험 2 · 3자 대사",
+    summary:
+      "내부 원장·배달 플랫폼·결제대행사(Payment Gateway)·외부 회계가 네트워크로 나뉜 분산 환경에서 장애·분할(Partition) 시 즉각 일관성(Consistency)과 가용성(Availability)을 동시에 얻을 수 없습니다. 아웃박스 분리는 외부 장애 중에도 로컬 정산 입수 가용성(PA)을 지킵니다(단일 DB 내부 경합에는 직접 적용하지 않습니다).",
+  },
+  {
+    id: "pacelc-theorem",
+    term: "PACELC 정리 (평상시 지연 시간 vs 일관성)",
+    scopeBadge: "트레이드오프 근간 · 실험 1·2·3",
+    summary:
+      "네트워크 분할 시(P)의 A/C 선택뿐 아니라 평상시(Else)에도 지연 시간(Latency)과 일관성(Consistency)은 맞교환 관계입니다. 외부 전송은 저지연·가용성 중심 PA/EL로, 내부 원장·대사 격리는 정합성 중심 EC 방향으로 무게중심을 비교합니다.",
+  },
+  {
+    id: "eventual-reconciliation",
+    term: "최종 일관성 (Eventual Consistency) · 3자 차액 대사",
+    scopeBadge: "전역 정합성 마감 · 실험 3",
+    summary:
+      "외부 회계 경계에서 PA/EL(가용성·저지연)을 선택한 대가로 생길 수 있는 일시적 시차·침묵 유실·외부 삭제는 배달 주문 · Settlebook 원장 · 외부 전표의 3자 차액 대사(1계층 스냅샷 + 2계층 외부 원천 차집합)로 검출해 회계 정합성을 최종 마감합니다.",
+  },
+  {
+    id: "four-axis-scorecard",
+    term: "4축 트레이드오프 스코어카드",
+    scopeBadge: "실측 판정 기준 · 전체",
+    summary:
+      "PACELC 정리의 핵심 두 축인 일관성(Consistency)과 지연 시간(Latency)에 운영 용량 지표인 처리량(Throughput)과 구현·유지보수 복잡도인 단순성(Simplicity)을 더해 A/B/C 전략의 대가를 숫자로 검증합니다.",
+  },
+];
 
 export const SCHEMA_SYNC_STAGES: readonly SchemaSyncStage[] = [
   {

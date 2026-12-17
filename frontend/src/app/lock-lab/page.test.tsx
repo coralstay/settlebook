@@ -75,9 +75,15 @@ describe("LockLabPage", () => {
     );
   });
 
-  it("renders the top 3-way reconciliation explanation, chapters 1-5, and updates the sticky 4-axis gauge when focusing A/B/C", async () => {
+  it("renders the top 3-way reconciliation explanation, core theory glossary, chapters 1-5, and updates the sticky 4-axis gauge when focusing A/B/C", async () => {
     render(<LockLabPage />);
     expect(await screen.findByTestId("lock-lab-why-reconciliation")).toBeTruthy();
+    const glossary = screen.getByTestId("lock-lab-theory-glossary");
+    expect(glossary.textContent).toContain("ACID");
+    expect(glossary.textContent).toContain("트랜잭션 아웃박스 패턴");
+    expect(glossary.textContent).toContain("CAP 정리");
+    expect(glossary.textContent).toContain("PACELC 정리");
+    expect(glossary.textContent).toContain("최종 일관성");
     expect(screen.getByRole("link", { name: /3자 차액 대사 화면 보기/ }).getAttribute("href")).toBe("/reconciliation");
     expect(screen.getByTestId("sticky-4axis-header")).toBeTruthy();
     expect(screen.getByTestId("chapter-1-schema-sync")).toBeTruthy();

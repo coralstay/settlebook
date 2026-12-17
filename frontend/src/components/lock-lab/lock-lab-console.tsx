@@ -1,6 +1,6 @@
 // ---
 // title: frontend/src/components/lock-lab/lock-lab-console.tsx
-// description: '3자 대사 연결 도입, 고정 4축 무게중심 게이지, 1~3장 스키마·플러시·PostgreSQL 락 지도, 4장 A/B/C 라이브 비교 실행, 5장 HTTP 키셋 무한 스크롤 컴포넌트'
+// description: '서두 이론 용어(ACID·아웃박스·CAP·PACELC) 및 3자 대사 연결 도입, 고정 4축 무게중심 게이지, 1~3장 스키마·플러시·PostgreSQL 락 지도, 4장 A/B/C 라이브 비교 실행, 5장 HTTP 키셋 무한 스크롤 컴포넌트'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
@@ -10,7 +10,7 @@
 // [왜] 동시성·락 문제를 3자 차액 대사의 원인 구조부터 시작해 Flyway→jOOQ↔JPA 스키마 정합, em.save→flush→commit 락 생명주기,
 //   PostgreSQL 18 락 종류까지 순서대로 이해한 뒤, gRPC 별도 포트 없이 표준 HTTP REST로 A/B/C 무게중심 실험을 직접 돌려
 //   트레이드오프 4축(일관성·처리량·지연 시간·단순성)의 변화를 눈으로 검증해야 한다.
-// [동작] ① 최상단 3자 대사 연결 배너 및 /reconciliation 링크, ② sticky 4축 무게중심 게이지,
+// [동작] ① 최상단 이론·용어 서두(ACID·아웃박스·CAP·PACELC) 및 3자 대사 연결 배너·/reconciliation 링크, ② sticky 4축 무게중심 게이지,
 //   ③ 1~3장 아키텍처·플러시·PostgreSQL 락 스펙트럼, ④ POST /api/v1/experiments/lock-lab/run으로 EXP1~EXP3 A/B/C 실측 실행 및
 //   나란히 4축 비교표 출력, ⑤ GET /api/v1/experiments/lock-lab/runs + IntersectionObserver 순수 HTTP 키셋 무한 스크롤.
 // [확인] src/app/lock-lab/page.test.tsx(Vitest) 및 e2e/dp-exhaustive-paths.spec.ts(Playwright 1-스위치·무한 스크롤)로 검증한다.
@@ -23,6 +23,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   Database,
   FlaskConical,
@@ -52,6 +53,7 @@ import {
   LOCK_LAB_EXPERIMENTS_BY_ID,
   PG_ROW_LOCKS,
   SCHEMA_SYNC_STAGES,
+  THEORETICAL_CONCEPTS,
   simplicityGradeLabel,
 } from "@/components/lock-lab/lock-lab-catalog";
 import { cn, formatKstDateTime } from "@/lib/format";
@@ -192,23 +194,26 @@ export function LockLabConsole() {
 
   return (
     <div className="space-y-6">
-      {/* TOP INTRO BANNER: Why 3-Way Reconciliation and Concurrency/Locks Are One Problem */}
+      {/* TOP INTRO BANNER: Theoretical Foundations (ACID · Outbox · CAP · PACELC) & 3-Way Reconciliation Link */}
       <section
         data-testid="lock-lab-why-reconciliation"
-        className="rounded-2xl border border-indigo-200/80 bg-indigo-50/70 p-5 shadow-xs space-y-3"
+        className="rounded-2xl border border-indigo-200/80 bg-indigo-50/70 p-5 shadow-xs space-y-4"
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1.5 max-w-3xl">
+          <div className="space-y-1.5 max-w-4xl">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
               <Scale className="h-3.5 w-3.5" />
-              3자 차액 대사 ↔ 동시성 · 락 연결 고리
+              회계 정산 3자 대사 · 트랜잭션 경계 분리(아웃박스) · 동시성(락·격리 수준) · CAP / PACELC 실험실
             </div>
             <h2 className="text-base font-bold text-slate-900">
-              왜 3자 차액 대사와 데이터베이스 락 · 동시성 문제는 한 몸인가?
+              왜 3자 차액 대사, 트랜잭션 경계 분리(아웃박스 패턴), 동시성·락 문제는 한 몸인가?
             </h2>
             <p className="text-xs text-slate-700 leading-relaxed">
-              배달 플랫폼 주문(1) → Settlebook 불변 복식부기 원장(2) → 외부 회계 전표(3)로 이어지는 3자 차액 대사에서
-              차액이 벌어지는 원인은 단순 산술 버그보다 <strong>동시성 경합과 락 경계</strong>에서 발생합니다.
+              이 실험은 배달 플랫폼 주문(1) ↔ Settlebook 불변 복식부기 원장(2) ↔ 외부 회계 전표(3)로 이어지는{" "}
+              <strong>회계 정산 3자 대사</strong>를{" "}
+              <strong>① 단일 데이터베이스 내부의 ACID 격리 수준·잠금 동시성 제어(실험 1 · 3)</strong>와{" "}
+              <strong>② 외부 회계 연동의 트랜잭션 경계 분리(트랜잭션 아웃박스 패턴, 실험 2)</strong> 두 층위로 나누어,{" "}
+              <strong>CAP · PACELC 정리</strong> 관점의 4축 트레이드오프(일관성·처리량·지연 시간·단순성)를 실제 PostgreSQL 18에서 실측 검증합니다.
             </p>
           </div>
           <Link
@@ -220,26 +225,59 @@ export function LockLabConsole() {
           </Link>
         </div>
 
+        {/* Concise Core Terminology & Theoretical Grounding */}
+        <div
+          data-testid="lock-lab-theory-glossary"
+          className="rounded-xl border border-indigo-200/80 bg-white/85 p-3.5 space-y-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+              <BookOpen className="h-3.5 w-3.5 text-indigo-600" />
+              먼저 알고 보는 핵심 용어와 이론적 근간
+            </div>
+            <span className="text-[11px] text-slate-500">
+              단일 DB 내부(ACID · 격리 수준)와 외부 분산 경계(아웃박스 · CAP / PACELC)를 엄격히 구분합니다.
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 text-xs">
+            {THEORETICAL_CONCEPTS.map((item) => (
+              <div
+                key={item.id}
+                data-testid={`theory-term-${item.id}`}
+                className="rounded-lg border border-slate-200/80 bg-white p-2.5 space-y-1"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <p className="font-bold text-slate-900 text-[11px]">{item.term}</p>
+                  <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
+                    {item.scopeBadge}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-600 leading-relaxed">{item.summary}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
           <div className="rounded-xl border border-indigo-200/70 bg-white p-3 space-y-1">
-            <p className="font-bold text-slate-900">① 주문 ↔ 원장 어긋남 (실험 1)</p>
+            <p className="font-bold text-slate-900">① 주문 ↔ 원장 어긋남 (실험 1 · 단일 DB ACID 쓰기 잠금)</p>
             <p className="text-slate-600 leading-relaxed">
               동시 주문이 누진 매출을 잠금 없이 읽으면 쓰기 스큐(Write Skew)로 원장 로열티가 과소 기장되고, 과도한{" "}
-              <code className="font-mono">FOR UPDATE</code>는 자식 외래 키(<code className="font-mono">FOR KEY SHARE</code>)까지 막습니다.
+              <code className="font-mono">FOR UPDATE</code>는 자식 외래 키(<code className="font-mono">FOR KEY SHARE</code>)까지 막아 평상시 지연 시간(L)을 키웁니다.
             </p>
           </div>
           <div className="rounded-xl border border-indigo-200/70 bg-white p-3 space-y-1">
-            <p className="font-bold text-slate-900">② 원장 ↔ 외부 회계 어긋남 (실험 2)</p>
+            <p className="font-bold text-slate-900">② 원장 ↔ 외부 회계 어긋남 (실험 2 · 트랜잭션 경계 분리 · PA/EL)</p>
             <p className="text-slate-600 leading-relaxed">
-              트랜잭션 안에서 외부 HTTP를 호출하면 <code className="font-mono">HikariCP</code> 풀이 마비되고, 병합 없이 재시도하면
-              외부 <code className="font-mono">POST</code> 증폭으로 회로 차단기가 열려 3자 대사 미전송 차액이 누적됩니다.
+              트랜잭션 안에서 외부 HTTP를 호출하면 외부 장애 시 가용성(A)과 <code className="font-mono">HikariCP</code> 풀이 함께 무너집니다.
+              아웃박스·<code className="font-mono">Single-Flight</code>·선조회로 경계를 분리해 가용성과 저지연을 지킵니다.
             </p>
           </div>
           <div className="rounded-xl border border-indigo-200/70 bg-white p-3 space-y-1">
-            <p className="font-bold text-slate-900">③ 3자 대사 판정 자체의 왜곡 (실험 3)</p>
+            <p className="font-bold text-slate-900">③ 3자 대사 판정 왜곡 (실험 3 · 격리 수준 + 최종 일관성 마감)</p>
             <p className="text-slate-600 leading-relaxed">
               활성 트래픽 중 <code className="font-mono">READ COMMITTED</code>로 집계하면 찢어진 읽기(Torn Read)가 발생하고,
-              내부 테이블만 보면 웹훅 침묵 유실·외부 삭제·상쇄 불일치를 0원으로 오판합니다.
+              내부 테이블만 보면 웹훅 침묵 유실·외부 삭제·상쇄 불일치를 0원으로 오판해 2계층 외부 원천 차집합이 필수입니다.
             </p>
           </div>
         </div>
