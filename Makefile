@@ -13,7 +13,7 @@ ORDERS ?= 100000
 SCENARIO ?= ALL
 ARGS ?=
 
-.PHONY: help hooks lint security pricing cost test-pricing verify-cost report report-check ops-report ops-report-check deploy-status experiment experiment-compare experiment-report experiment-report-check
+.PHONY: help hooks lint security pricing cost test-pricing verify-cost report report-check ops-report ops-report-check deploy-status branch-protection-check experiment experiment-compare experiment-report experiment-report-check
 
 help: ## 사용 가능한 타깃 목록 출력
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-20s %s\n", $$1, $$2}'
@@ -55,6 +55,9 @@ ops-report-check: ## 커밋된 주간 운영 리포트 원시 JSON SHA-256과 OP
 
 deploy-status: ## 실시간 Cloud Run·Cloud SQL 배포 상태 및 고아 과금 자원 0건 점검
 	python3 scripts/check_deploy_status.py
+
+branch-protection-check: ## GitHub main 브랜치 보호 정책(필수 검사 8종·enforce_admins·서명) 드리프트 점검
+	python3 scripts/check_branch_protection.py
 
 experiment: ## 동시성·락·3자 대사 실측 실험 재현 실행 및 JSON 스냅샷 출력 (SCENARIO=ALL|C1..R4)
 	python3 scripts/run_concurrency_reconciliation_experiment.py --scenario $(SCENARIO) $(ARGS)

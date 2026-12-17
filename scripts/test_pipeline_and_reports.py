@@ -220,18 +220,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         "weekly-copilot-review.yml",
     }
 
-    PATCH_PINNED_ACTIONS = {
-        "actions/checkout",
-        "actions/setup-node",
-        "actions/upload-artifact",
-        "actions/download-artifact",
-        "actions/create-github-app-token",
-        "hashicorp/setup-terraform",
-        "gitleaks/gitleaks-action",
-        "aquasecurity/trivy-action",
-    }
-    _PATCH_SEMVER_OR_SHA_RE = re.compile(r"^(?:v\d+\.\d+\.\d+|[0-9a-f]{40})$")
-    _EXPLICIT_VERSION_OR_SHA_RE = re.compile(r"^(?:v\d+(?:\.\d+\.\d+)?|[0-9a-f]{40})$")
+    _IMMUTABLE_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
     def test_workflows_enforce_ubuntu_2404_timeouts_concurrency_permissions_and_pinned_actions(self) -> None:
         actual = {p.name for p in WORKFLOWS_DIR.glob("*.yml")}
@@ -252,9 +241,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
                     continue
                 self.assertIn("@", used, f"{name}: action missing version ref ({used})")
                 action_name, ref = used.rsplit("@", 1)
-                self.assertRegex(ref, self._EXPLICIT_VERSION_OR_SHA_RE, f"{name}: non-deterministic ref ({used})")
-                if action_name in self.PATCH_PINNED_ACTIONS:
-                    self.assertRegex(ref, self._PATCH_SEMVER_OR_SHA_RE, f"{name}: core action must pin @vX.Y.Z or 40-char SHA ({used})")
+                self.assertRegex(ref, self._IMMUTABLE_SHA_RE, f"{name}: every external action must pin immutable 40-char commit SHA ({used})")
                 seen_refs.setdefault(action_name, set()).add(ref)
 
         for action_name, refs in sorted(seen_refs.items()):
@@ -262,11 +249,27 @@ class CiCdPipelineContractTest(unittest.TestCase):
 
     def test_security_release_cost_weekly_and_dependabot_contracts(self) -> None:
         ci_text = (WORKFLOWS_DIR / "ci.yml").read_text(encoding="utf-8")
-        for token in ("workflow_call:", "fetch-depth: 0", "check_cost_guardrails.py", "generate_verification_reports.py --check", "--ci-summary", "frontend-vitest-report", "unittest discover", "npm run typecheck", "vitest run --coverage", "npx playwright install --with-deps chromium", "npx playwright test", "frontend-playwright-report"):
+        for token in (
+            "workflow_call:",
+            "fetch-depth: 0",
+            "check_cost_guardrails.py",
+            "actionlint",
+            "generate_verification_reports.py --check",
+            "generate_ops_report.py --check",
+            "weekly_copilot_review.py --check",
+            "--ci-summary",
+            "frontend-vitest-report",
+            "unittest discover",
+            "npm run typecheck",
+            "vitest run --coverage",
+            "npx playwright install --with-deps chromium",
+            "npx playwright test",
+            "frontend-playwright-report",
+        ):
             self.assertIn(token, ci_text, f"ci.yml missing {token}")
 
         sec_text = (WORKFLOWS_DIR / "security.yml").read_text(encoding="utf-8")
-        for token in ("schedule:", "npm audit --audit-level=high", "scan-type: config", "settlebook-api:security-scan", "external-simulator:security-scan", "settlebook-web:security-scan", "upload-sarif@v4", "format: cyclonedx"):
+        for token in ("schedule:", "npm audit --audit-level=high", "scan-type: config", "settlebook-api:security-scan", "external-simulator:security-scan", "settlebook-web:security-scan", "upload-sarif@", "format: cyclonedx"):
             self.assertIn(token, sec_text, f"security.yml missing {token}")
 
         rel_text = (WORKFLOWS_DIR / "cd-image-release.yml").read_text(encoding="utf-8")
@@ -279,8 +282,8 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "values-${DEPLOY_ENV}.yaml",
             'exit-code: "1"',
             "format: cyclonedx",
-            "actions/attest-build-provenance@v4",
-            "actions/create-github-app-token@v3.4.0",
+            "actions/attest-build-provenance@",
+            "actions/create-github-app-token@",
             "PR_APP_CLIENT_ID",
             "PR_APP_PRIVATE_KEY",
             "scripts/create_verified_pr_commit.py",
@@ -300,7 +303,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "- prod",
             'exit-code: "1"',
             "format: cyclonedx",
-            "actions/attest-build-provenance@v4",
+            "actions/attest-build-provenance@",
             "--no-traffic",
             '--tag="${TARGET_TAG}"',
             "--to-latest",
@@ -310,6 +313,8 @@ class CiCdPipelineContractTest(unittest.TestCase):
             self.assertIn(token, cloudrun_text, f"deploy-cloudrun.yml missing {token}")
 
         cost_text = (WORKFLOWS_DIR / "cost.yml").read_text(encoding="utf-8")
+        pr_block = cost_text.split("pull_request:", 1)[1].split("push:", 1)[0]
+        self.assertNotIn("paths:", pr_block, "cost.yml pull_request must not use paths filter so main branch protection can enforce it")
         for token in (
             "infra/terraform/check_cost_guardrails.py",
             "INFRACOST_CLI_AUTHENTICATION_TOKEN",
@@ -338,7 +343,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "--preserve-missing",
             "--check",
             "weekly-verification-reports",
-            "actions/create-github-app-token@v3.4.0",
+            "actions/create-github-app-token@",
             "PR_APP_CLIENT_ID",
             "PR_APP_PRIVATE_KEY",
             "scripts/create_verified_pr_commit.py",
@@ -356,7 +361,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "--preserve-missing",
             "--check",
             "weekly-ops-reports",
-            "actions/create-github-app-token@v3.4.0",
+            "actions/create-github-app-token@",
             "PR_APP_CLIENT_ID",
             "PR_APP_PRIVATE_KEY",
             "scripts/create_verified_pr_commit.py",
@@ -371,7 +376,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "COPILOT_GITHUB_TOKEN",
             "@github/copilot@1.0.125",
             "actions/download-artifact@",
-            "actions/create-github-app-token@v3.4.0",
+            "actions/create-github-app-token@",
             "PR_APP_CLIENT_ID",
             "PR_APP_PRIVATE_KEY",
             "\n  review:\n",
