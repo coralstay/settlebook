@@ -5,13 +5,15 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-15'
-updated_date: '2026-12-15'
+updated_date: '2026-12-17'
 ---
 
 # Settlebook 기계 생성 실측 검증 리포트 (Machine-Generated Verification Report)
 
 > 이 문서는 수작업 전사 없이 [`scripts/generate_verification_reports.py`](../../scripts/generate_verification_reports.py)가 각 검증 도구의 **네이티브 원시 출력(`docs/reports/raw/`)만 파싱해 자동 생성**했습니다.
 
+- **리포트 생성 프로그램**: [`scripts/generate_verification_reports.py`](../../scripts/generate_verification_reports.py)
+- **자동 실행 워크플로**: [`.github/workflows/weekly-report.yml`](../../.github/workflows/weekly-report.yml)
 - **기준 커밋 (`HEAD`)**: `9e3743a1e7a8446ff7f655562639fb138fae4307`
 - **생성 시각 (`UTC`)**: `2026-12-15T00:45:16Z`
 - **전체 판정**: **`PASS`** (`11/11` 도구 통과)
