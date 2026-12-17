@@ -311,13 +311,23 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "API_IMAGE_DIGEST=",
             "coralstay/canary-rollout-lab",
             "deploy/rollout.json",
+            "environment: ${{ inputs.deploy_env == 'prod' && 'production' || 'development' }}",
             "if: (failure() || cancelled())",
         ):
             self.assertIn(token, cloudrun_text, f"deploy-cloudrun.yml missing {token}")
 
         rollout_ctrl_text = (WORKFLOWS_DIR / "rollout-control.yml").read_text(encoding="utf-8")
         self.assertNotIn("\n  push:\n", rollout_ctrl_text, "rollout-control.yml must be manual workflow_dispatch only")
-        for token in ("coralstay/canary-rollout-lab", "deploy/rollout.json", "advance", "promote", "rollback", "rollout-settlebook"):
+        for token in (
+            "coralstay/canary-rollout-lab",
+            "deploy/rollout.json",
+            "environment: production",
+            "environment: production-rollback",
+            "advance",
+            "promote",
+            "rollback",
+            "rollout-settlebook",
+        ):
             self.assertIn(token, rollout_ctrl_text, f"rollout-control.yml missing {token}")
 
         watchdog_text = (WORKFLOWS_DIR / "canary-watchdog.yml").read_text(encoding="utf-8")
