@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
 // [왜] Google Kubernetes Engine Autopilot 환경에서 경량 비루트 standalone 서버로 실행하면서도
 //   로컬 개발 시 CORS 없이 /api·/webhooks·/sim 경로를 백엔드와 시뮬레이터로 프록시해야 한다.
@@ -50,6 +50,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  serverExternalPackages: ["@grpc/grpc-js", "@grpc/proto-loader"],
   headers() {
     return Promise.resolve([
       {
@@ -60,7 +61,7 @@ const nextConfig: NextConfig = {
   },
   rewrites() {
     return Promise.resolve([
-      { source: "/api/:path*", destination: `${apiOrigin}/api/:path*` },
+      { source: "/api/v1/:path*", destination: `${apiOrigin}/api/v1/:path*` },
       { source: "/webhooks/:path*", destination: `${apiOrigin}/webhooks/:path*` },
       { source: "/sim/:path*", destination: `${simOrigin}/sim/:path*` },
     ]);

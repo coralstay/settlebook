@@ -18,6 +18,11 @@ spring:
         enabled: false
 
 settlebook:
+  grpc:
+    enabled: false
+  experiment:
+    enabled: true
+    cli-enabled: false
   scheduling:
     enabled: false
   erp:

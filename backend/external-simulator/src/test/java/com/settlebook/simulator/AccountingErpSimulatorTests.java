@@ -330,4 +330,56 @@ class AccountingErpSimulatorTests {
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.count").value(0));
 	}
+
+	@Test
+	void telemetryTracksPostAndGetDeltasAndTenantScopedDeleteIsolatesTenants() throws Exception {
+		UUID tenantA = UUID.randomUUID();
+		UUID tenantB = UUID.randomUUID();
+		MvcResult beforeRes = mockMvc.perform(get("/erp/v1/vouchers/telemetry"))
+			.andExpect(status().isOk())
+			.andReturn();
+		var beforeNode = objectMapper.readTree(beforeRes.getResponse().getContentAsString());
+		long postBefore = beforeNode.get("postCalls").asLong();
+		long getBefore = beforeNode.get("getProbes").asLong();
+
+		for (UUID tid : List.of(tenantA, tenantB)) {
+			String body = """
+				{
+				  "tenantId": "%s",
+				  "idempotencyKey": "VCH:TEL:%s",
+				  "businessDate": "2026-12-17",
+				  "entryType": "ORIGINAL",
+				  "description": "Telemetry test",
+				  "lines": [
+				    {"entrySide": "DEBIT", "accountCode": "1080", "accountName": "Receivable", "amountKrw": 10000},
+				    {"entrySide": "CREDIT", "accountCode": "4010", "accountName": "Sales", "amountKrw": 10000}
+				  ]
+				}
+				""".formatted(tid, tid);
+			mockMvc.perform(post("/erp/v1/vouchers").contentType(MediaType.APPLICATION_JSON).content(body))
+				.andExpect(status().isOk());
+		}
+
+		mockMvc.perform(get("/erp/v1/vouchers").param("tenantId", tenantA.toString()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.count").value(1));
+
+		MvcResult afterRes = mockMvc.perform(get("/erp/v1/vouchers/telemetry"))
+			.andExpect(status().isOk())
+			.andReturn();
+		var afterNode = objectMapper.readTree(afterRes.getResponse().getContentAsString());
+		assertThat(afterNode.get("postCalls").asLong() - postBefore).isEqualTo(2L);
+		assertThat(afterNode.get("getProbes").asLong() - getBefore).isEqualTo(1L);
+
+		// Deleting tenantA leaves tenantB intact
+		mockMvc.perform(delete("/erp/v1/vouchers").param("tenantId", tenantA.toString()))
+			.andExpect(status().isNoContent());
+
+		mockMvc.perform(get("/erp/v1/vouchers").param("tenantId", tenantA.toString()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.count").value(0));
+		mockMvc.perform(get("/erp/v1/vouchers").param("tenantId", tenantB.toString()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.count").value(1));
+	}
 }

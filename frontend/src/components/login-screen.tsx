@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 미인증 사용자가 Settlebook의 보안·정산 아키텍처 특성을 한눈에 파악하고,
 //   관리자(TENANT_ADMIN)와 재무 읽기 전용(FINANCE_VIEWER) 역할별 권한 차이를 즉시 체험할 수 있어야 한다.
@@ -19,6 +19,7 @@
 import { SubmitEvent, useState } from "react";
 import { ArrowRight, BookCheck, Cloud, Lock, ShieldCheck, Zap } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export function LoginScreen() {
   const { login } = useAuth();
@@ -120,7 +121,10 @@ export function LoginScreen() {
       </aside>
 
       {/* Right Authentication Form */}
-      <main className="lg:col-span-5 flex items-center justify-center p-6 sm:p-12">
+      <main className="lg:col-span-5 flex items-center justify-center p-6 sm:p-12 relative">
+        <div className="absolute top-5 right-5">
+          <ThemeToggle />
+        </div>
         <div className="w-full max-w-md space-y-6">
           <div className="lg:hidden flex items-center gap-2.5 mb-2">
             <div className="h-9 w-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white">

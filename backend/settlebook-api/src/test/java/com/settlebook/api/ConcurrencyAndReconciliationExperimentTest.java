@@ -77,6 +77,7 @@ class ConcurrencyAndReconciliationExperimentTest {
 
 	private static final ObjectMapper MAPPER = new ObjectMapper();
 	private static final Map<String, Object> METRICS = Collections.synchronizedMap(new LinkedHashMap<>());
+	private static final Map<String, Object> RECON_FAULTS = Collections.synchronizedMap(new LinkedHashMap<>());
 
 	private static HttpServer erpServer;
 	private static final ConcurrentHashMap<String, StoredErpRecord> erpStore = new ConcurrentHashMap<>();
@@ -372,10 +373,9 @@ class ConcurrencyAndReconciliationExperimentTest {
 
 	@Test
 	@Order(4)
-	void expR1_to_R4_measureThreeWayReconciliationBlindSpotsAndCommitTimeoutRetry() {
+	void expR1_measureSilentWebhookDropDetection() {
 		Instant now = Instant.parse("2026-12-17T05:00:00Z");
 		LocalDate bizDate = LocalDate.of(2026, 12, 17);
-		Map<String, Object> reconExp = new LinkedHashMap<>();
 
 		// R1: Silent Webhook Drop (Platform statement has 5 orders, Settlebook received only 4)
 		Seeded fx1 = seedTenant("R1", flatRule(), now);
@@ -388,7 +388,7 @@ class ConcurrencyAndReconciliationExperimentTest {
 			}
 		}
 		var r1Tier2 = reconciliationService.verifyExternalGroundTruth(fx1.tenantId(), bizDate, r1Statement);
-		reconExp.put("R1_silentWebhookDrop_1of5Missing", Map.of(
+		RECON_FAULTS.put("R1_silentWebhookDrop_1of5Missing", Map.of(
 			"internalStatus", r1Tier2.internalRun().status(),
 			"internalDiscrepancyKrw", r1Tier2.internalRun().discrepancyKrw(),
 			"detectedByInternalTier1", "MISMATCHED".equals(r1Tier2.internalRun().status()),
@@ -396,6 +396,16 @@ class ConcurrencyAndReconciliationExperimentTest {
 			"detectedByTier2External", "MISMATCHED".equals(r1Tier2.status()) && r1Tier2.missingInSettlebookOrders().contains("BAEMIN_SIM:ORD-R1-5"),
 			"missingOrdersCount", r1Tier2.missingInSettlebookOrders().size()
 		));
+		METRICS.put("expR1_to_R4_reconciliationFaults", RECON_FAULTS);
+		assertThat(r1Tier2.status()).isEqualTo("MISMATCHED");
+		assertThat(r1Tier2.missingInSettlebookOrders()).containsExactly("BAEMIN_SIM:ORD-R1-5");
+	}
+
+	@Test
+	@Order(5)
+	void expR2_measureExternalErpManualDeleteAndOrphanDetection() {
+		Instant now = Instant.parse("2026-12-17T05:00:00Z");
+		LocalDate bizDate = LocalDate.of(2026, 12, 17);
 
 		// R2: External ERP manual deletion (1 deleted) + PITR orphan voucher (1 added directly in ERP)
 		Seeded fx2 = seedTenant("R2", flatRule(), now);
@@ -410,7 +420,7 @@ class ConcurrencyAndReconciliationExperimentTest {
 			"ERP-ORPHAN-999", fx2.tenantId().toString(), "VCH:ORPHAN:999", "2026-12-17", "ORIGINAL", 22_600L, "2026-12-17T05:05:00Z"
 		));
 		var r2Tier2 = reconciliationService.verifyExternalGroundTruth(fx2.tenantId(), bizDate, r2Statement);
-		reconExp.put("R2_erpManualDeleteAndOrphan", Map.of(
+		RECON_FAULTS.put("R2_erpManualDeleteAndOrphan", Map.of(
 			"internalStatus", r2Tier2.internalRun().status(),
 			"internalDiscrepancyKrw", r2Tier2.internalRun().discrepancyKrw(),
 			"detectedByInternalTier1", "MISMATCHED".equals(r2Tier2.internalRun().status()),
@@ -421,6 +431,17 @@ class ConcurrencyAndReconciliationExperimentTest {
 			"missingInErpCount", r2Tier2.missingInExternalErpVouchers().size(),
 			"orphanInErpCount", r2Tier2.orphanInExternalErpVouchers().size()
 		));
+		METRICS.put("expR1_to_R4_reconciliationFaults", RECON_FAULTS);
+		assertThat(r2Tier2.status()).isEqualTo("MISMATCHED");
+		assertThat(r2Tier2.missingInExternalErpVouchers()).containsExactly("VCH:ORIG:BAEMIN_SIM:ORD-R2-1");
+		assertThat(r2Tier2.orphanInExternalErpVouchers()).hasSize(1);
+	}
+
+	@Test
+	@Order(6)
+	void expR3_measureOffsettingSumZeroKeyDivergenceDetection() {
+		Instant now = Instant.parse("2026-12-17T05:00:00Z");
+		LocalDate bizDate = LocalDate.of(2026, 12, 17);
 
 		// R3: Offsetting +22,000 missing & -22,000 extra order (sum matches, keys diverge!)
 		Seeded fx3 = seedTenant("R3", flatRule(), now);
@@ -433,7 +454,7 @@ class ConcurrencyAndReconciliationExperimentTest {
 			voucherDispatchService.dispatch(fx3.tenantId(), res.voucherId());
 		}
 		var r3Tier2 = reconciliationService.verifyExternalGroundTruth(fx3.tenantId(), bizDate, r3Statement);
-		reconExp.put("R3_offsettingSumZeroKeyDivergence", Map.of(
+		RECON_FAULTS.put("R3_offsettingSumZeroKeyDivergence", Map.of(
 			"internalStatus", r3Tier2.internalRun().status(),
 			"internalDiscrepancyKrw", r3Tier2.internalRun().discrepancyKrw(),
 			"detectedByInternalTier1", "MISMATCHED".equals(r3Tier2.internalRun().status()),
@@ -444,6 +465,16 @@ class ConcurrencyAndReconciliationExperimentTest {
 			"missingOrdersCount", r3Tier2.missingInSettlebookOrders().size(),
 			"extraOrdersCount", r3Tier2.extraInSettlebookOrders().size()
 		));
+		METRICS.put("expR1_to_R4_reconciliationFaults", RECON_FAULTS);
+		assertThat(r3Tier2.status()).isEqualTo("MISMATCHED");
+		assertThat(r3Tier2.missingInSettlebookOrders()).containsExactly("BAEMIN_SIM:ORD-R3-A");
+		assertThat(r3Tier2.extraInSettlebookOrders()).containsExactly("BAEMIN_SIM:ORD-R3-EXTRA");
+	}
+
+	@Test
+	@Order(7)
+	void expR4_measureCommitThenTimeoutReadBeforeRetry() {
+		Instant now = Instant.parse("2026-12-17T05:00:00Z");
 
 		// R4: Commit-then-504-Timeout followed by retry (measure blind duplicate POST vs GET probe)
 		Seeded fx4 = seedTenant("R4", flatRule(), now);
@@ -453,22 +484,13 @@ class ConcurrencyAndReconciliationExperimentTest {
 		erpCommitThenTimeoutOnce.set(true);
 		var firstAttempt = voucherDispatchService.dispatch(fx4.tenantId(), order4.voucherId());
 		var retryAttempt = voucherDispatchService.dispatch(fx4.tenantId(), order4.voucherId());
-		reconExp.put("R4_commitThenTimeoutRetry", Map.of(
+		RECON_FAULTS.put("R4_commitThenTimeoutRetry", Map.of(
 			"firstAttemptStatus", firstAttempt.status(),
 			"retryAttemptStatus", retryAttempt.status(),
 			"totalErpPostCalls", erpPostAttempts.get(),
 			"totalErpGetProbes", erpGetProbes.get()
 		));
-
-		METRICS.put("expR1_to_R4_reconciliationFaults", reconExp);
-		assertThat(r1Tier2.status()).isEqualTo("MISMATCHED");
-		assertThat(r1Tier2.missingInSettlebookOrders()).containsExactly("BAEMIN_SIM:ORD-R1-5");
-		assertThat(r2Tier2.status()).isEqualTo("MISMATCHED");
-		assertThat(r2Tier2.missingInExternalErpVouchers()).containsExactly("VCH:ORIG:BAEMIN_SIM:ORD-R2-1");
-		assertThat(r2Tier2.orphanInExternalErpVouchers()).hasSize(1);
-		assertThat(r3Tier2.status()).isEqualTo("MISMATCHED");
-		assertThat(r3Tier2.missingInSettlebookOrders()).containsExactly("BAEMIN_SIM:ORD-R3-A");
-		assertThat(r3Tier2.extraInSettlebookOrders()).containsExactly("BAEMIN_SIM:ORD-R3-EXTRA");
+		METRICS.put("expR1_to_R4_reconciliationFaults", RECON_FAULTS);
 		assertThat(retryAttempt.status()).isEqualTo("SENT");
 		assertThat(erpGetProbes.get()).isEqualTo(1);
 		assertThat(erpPostAttempts.get()).isEqualTo(1);

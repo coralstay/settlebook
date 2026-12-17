@@ -23,6 +23,11 @@ import type {
   ChaosSnapshot,
   CircuitBreakerStatus,
   DailySettlementView,
+  ExperimentExecutionEngine,
+  ExperimentReportView,
+  ExperimentRunRecord,
+  ExperimentScenarioId,
+  ExperimentStreamEvent,
   KeysetLedgerPage,
   ReconciliationRunView,
   RuleSnapshot,
@@ -35,12 +40,15 @@ import {
   makeCircuitBreaker,
   makeDaily,
   makeEntry,
+  makeExperimentExecution,
+  makeExperimentReport,
   makeLine,
   makePage,
   makePreview,
   makeRecon,
   makeRule,
   makeRuleSpec,
+  makeScenarioExecutionResult,
   makeSession,
   makeStore,
   makeVoucher,
@@ -133,6 +141,21 @@ export class MockBackend {
   ];
   circuitBreaker: CircuitBreakerStatus = makeCircuitBreaker();
   chaos: ChaosSnapshot = { erpFailureMode: "NONE", remainingFailures: 0, latencyMs: 0 };
+  experimentReport: ExperimentReportView = makeExperimentReport();
+  experimentRuns: ExperimentRunRecord[] = makeExperimentReport().scenarios.map((s, idx): ExperimentRunRecord => ({
+    seq: idx + 1,
+    runId: `seed-${s.id.toLowerCase()}-${idx + 1}`,
+    scenario: s.id,
+    engine: "IN_PROCESS_JVM",
+    cliCommandId: "",
+    allPassed: true,
+    totalDurationMs: 120 + idx * 15,
+    executedAtIso: `2026-12-17T08:00:0${idx + 1}Z`,
+    summary: `[정본 실측] ${s.expectedVerdict}`,
+    logLines: s.metrics.map((m) => `${m.label}: ${m.baselineValue} -> ${m.afterValue}`),
+    measuredMetrics: Object.fromEntries(s.metrics.map((m) => [m.key, m.afterValue])),
+    reproCommand: s.reproCommand,
+  })).reverse();
 
   async install(page: Page): Promise<void> {
     await page.route(/\/(api|sim)\//, (route) => this.handle(route));
@@ -157,7 +180,7 @@ export class MockBackend {
     const method = request.method();
     const body: unknown = request.postData() ? request.postDataJSON() : null;
     const query = Object.fromEntries(url.searchParams);
-    const inContract = url.pathname.startsWith("/api/");
+    const inContract = url.pathname.startsWith("/api/v1/");
     const exchange: Exchange = {
       request: { method, path: url.pathname, query, body },
       response: { status: 0, body: null },
@@ -225,6 +248,145 @@ export class MockBackend {
         const run = makeRecon({ id: uuid(590 + this.recons.length), businessDate, status: "MATCHED" });
         this.recons = [run, ...this.recons];
         return respond(200, run);
+      }
+      case "GET /api/grpc/experiments/runs": {
+        const cursorSeq = Number(query.cursorSeq ?? "0");
+        const limit = Math.max(1, Math.min(50, Number(query.limit ?? "3")));
+        const engineFilter = query.engine;
+        const filtered = this.experimentRuns.filter(
+          (r) => !engineFilter || engineFilter === "ALL" || r.engine === engineFilter
+        );
+        const afterCursor = cursorSeq > 0 ? filtered.filter((r) => r.seq < cursorSeq) : filtered;
+        const items = afterCursor.slice(0, limit);
+        const hasNext = afterCursor.length > limit;
+        const nextCursorSeq = hasNext ? (items.at(-1)?.seq ?? 0) : 0;
+        return respond(200, { items, hasNext, nextCursorSeq, totalCount: filtered.length });
+      }
+      case "POST /api/grpc/experiments/stream": {
+        const req = body as {
+          scenario?: ExperimentScenarioId;
+          engine?: ExperimentExecutionEngine;
+          cliCommandId?: string;
+        };
+        const engine: ExperimentExecutionEngine =
+          req.engine === "LOCAL_CLI_COMMAND" ? "LOCAL_CLI_COMMAND" : "IN_PROCESS_JVM";
+        const scenario = req.scenario ?? "ALL";
+        const cliCommandId = req.cliCommandId ?? "";
+        const nextSeq = (this.experimentRuns[0]?.seq ?? 0) + 1;
+        const runId = `${engine === "LOCAL_CLI_COMMAND" ? "cli" : "jvm"}-${nextSeq}`;
+        const events: ExperimentStreamEvent[] = [];
+        let evSeq = 0;
+        events.push({
+          runId,
+          sequence: ++evSeq,
+          kind: "RUN_STARTED",
+          scenarioId: scenario,
+          message: `[gRPC · ${engine}] 실행 시작`,
+          timestampIso: "2026-12-17T08:20:00Z",
+          passed: false,
+          durationMs: 0,
+          measuredMetrics: {},
+          assertions: [],
+          reproCommand: "make experiment",
+        });
+        if (engine === "LOCAL_CLI_COMMAND") {
+          events.push({
+            runId,
+            sequence: ++evSeq,
+            kind: "LOG_LINE",
+            scenarioId: "ALL",
+            message: "[experiment-report-check] PASS: baseline/after JSON·백엔드 리소스·마크다운 리포트 1:1 일치",
+            timestampIso: "2026-12-17T08:20:01Z",
+            passed: true,
+            durationMs: 0,
+            measuredMetrics: {},
+            assertions: [],
+            reproCommand: "make experiment-report-check",
+          });
+        } else {
+          const targets = scenario === "ALL"
+            ? this.experimentReport.scenarios
+            : this.experimentReport.scenarios.filter((s) => s.id === scenario);
+          for (const t of targets) {
+            events.push({
+              runId,
+              sequence: ++evSeq,
+              kind: "SCENARIO_COMPLETED",
+              scenarioId: t.id,
+              message: `${t.id} 라이브 gRPC 실측 통과`,
+              timestampIso: "2026-12-17T08:20:01Z",
+              passed: true,
+              durationMs: 120,
+              measuredMetrics: Object.fromEntries(t.metrics.map((m) => [m.key, m.afterValue])),
+              assertions: [t.expectedVerdict],
+              reproCommand: t.reproCommand,
+            });
+          }
+        }
+        events.push({
+          runId,
+          sequence: ++evSeq,
+          kind: "RUN_COMPLETED",
+          scenarioId: scenario,
+          message: `[gRPC · ${engine}] 실행 완료 (PASS)`,
+          timestampIso: "2026-12-17T08:20:02Z",
+          passed: true,
+          durationMs: 140,
+          measuredMetrics: { erpPostCallsOnSuccess: "1" },
+          assertions: [],
+          reproCommand: engine === "LOCAL_CLI_COMMAND" ? "make experiment-report-check" : "make experiment",
+        });
+
+        this.experimentRuns = [
+          {
+            seq: nextSeq,
+            runId,
+            scenario: engine === "LOCAL_CLI_COMMAND" ? "ALL" : scenario,
+            engine,
+            cliCommandId,
+            allPassed: true,
+            totalDurationMs: 140,
+            executedAtIso: "2026-12-17T08:20:02Z",
+            summary: `[gRPC · ${engine}] 실행 완료 (PASS)`,
+            logLines: events.map((e) => e.message),
+            measuredMetrics: { erpPostCallsOnSuccess: "1" },
+            reproCommand: engine === "LOCAL_CLI_COMMAND" ? "make experiment-report-check" : "make experiment",
+          },
+          ...this.experimentRuns,
+        ];
+
+        const ssePayload = events.map((ev) => `event: experiment\ndata: ${JSON.stringify(ev)}\n\n`).join("");
+        exchange.response = { status: 200, body: ssePayload };
+        return route.fulfill({
+          status: 200,
+          contentType: "text/event-stream; charset=utf-8",
+          body: ssePayload,
+        });
+      }
+      case "GET /api/v1/experiments/report":
+        return respond(200, this.experimentReport);
+      case "POST /api/v1/experiments/run": {
+        const { scenario } = body as { scenario: ExperimentScenarioId };
+        const targets = scenario === "ALL"
+          ? this.experimentReport.scenarios
+          : this.experimentReport.scenarios.filter((s) => s.id === scenario);
+        const results = targets.map((s) =>
+          makeScenarioExecutionResult({
+            id: s.id,
+            category: s.category,
+            title: s.title,
+            reproCommand: s.reproCommand,
+          })
+        );
+        return respond(
+          200,
+          makeExperimentExecution({
+            scenario,
+            totalDurationMs: results.length * 120,
+            allPassed: true,
+            results,
+          })
+        );
       }
       case "GET /api/v1/rules":
         return respond(200, this.rules);

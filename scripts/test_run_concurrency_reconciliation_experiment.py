@@ -1,23 +1,28 @@
 #!/usr/bin/env python3
 # ---
 # title: scripts/test_run_concurrency_reconciliation_experiment
-# description: '동시성·3자 대사 실험 러너의 JSON 평탄화·단일 표·전후 비교표 출력 단위 테스트'
+# description: '동시성·3자 대사 실험 러너의 JSON 평탄화·시나리오 명령 조립·전후 비교·리포트 동기화 무결성 단위 테스트'
 # authors: [coralstay]
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
 # updated_date: '2026-12-17'
 # ---
-# [왜] 재현 가능한 실험 러너가 기준선 대비 개선 수치를 잘못 계산하거나 키 정렬이 흔들리면 의사결정 근거가 왜곡된다.
-# [동작] 준비: 중첩 기준선·개선 후 딕셔너리 픽스처 → 실행: flatten_metrics, render_single, render_comparison →
-#   단언: 수치 델타 부호, 문자열 상태 전이(OPEN -> CLOSED), 신규 키 표시가 정확함을 확인한다.
+# [왜] 재현 가능한 실험 러너가 기준선 대비 개선 수치를 잘못 계산하거나 시나리오 필터·리포트 동기화 검증이 누락되면
+#   웹 콘솔 리포트와 CLI 실행 근거가 서로 어긋난다.
+# [동작] 준비: 중첩 기준선·개선 후 딕셔너리 및 임시 디렉토리 픽스처 → 실행: flatten_metrics, render_comparison,
+#   build_gradle_command, sync_report_artifacts, check_report_artifacts →
+#   단언: 수치 델타 부호·문자열 전이·단일 시나리오 Gradle 필터·리포트 1:1 동기화 및 변조 감지를 검증한다.
 # [확인] python3 -m unittest scripts/test_run_concurrency_reconciliation_experiment.py 실행으로 검증한다.
 # [한계] 실제 Gradle/Testcontainers 서브프로세스 실행은 make experiment로 별도 검증한다.
 """run_concurrency_reconciliation_experiment 단위 테스트."""
 
 from __future__ import annotations
 
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 import run_concurrency_reconciliation_experiment as runner
 
@@ -41,6 +46,43 @@ class RunConcurrencyReconciliationExperimentTest(unittest.TestCase):
         self.assertIn("| `expC2.cbState` | `OPEN` | `CLOSED` | `OPEN -> CLOSED` |", table)
         self.assertIn("| `expR1.detectedByTier1` | `False` | `False` | `유지` |", table)
         self.assertIn("| `expR1.detectedByTier2` | `-` | `True` | `- -> True` |", table)
+
+    def test_build_gradle_command_targets_single_scenario_or_all_and_rejects_unknown(self) -> None:
+        all_cmd = runner.build_gradle_command(Path("/tmp/out.json"), "ALL", rerun_tasks=True)
+        self.assertIn("--rerun", all_cmd)
+        self.assertIn(runner.EXPERIMENT_TEST_CLASS, all_cmd)
+
+        r4_cmd = runner.build_gradle_command(Path("/tmp/out.json"), "r4", rerun_tasks=False)
+        self.assertNotIn("--rerun", r4_cmd)
+        self.assertIn(
+            f"{runner.EXPERIMENT_TEST_CLASS}.expR4_measureCommitThenTimeoutReadBeforeRetry",
+            r4_cmd,
+        )
+
+        with self.assertRaises(ValueError):
+            runner.build_gradle_command(Path("/tmp/out.json"), "INVALID", rerun_tasks=True)
+
+    def test_sync_and_check_report_artifacts_detect_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            docs_dir = root / "docs"
+            backend_dir = root / "backend"
+            baseline = docs_dir / "baseline.json"
+            after = docs_dir / "after.json"
+            report = docs_dir / "REPORT.md"
+            docs_dir.mkdir(parents=True)
+            baseline.write_text(json.dumps({"expC2": {"calls": 8}}), encoding="utf-8")
+            after.write_text(json.dumps({"expC2": {"calls": 1}}), encoding="utf-8")
+
+            runner.sync_report_artifacts(baseline, after, report, backend_dir)
+            self.assertEqual(runner.check_report_artifacts(baseline, after, report, backend_dir), [])
+            self.assertIn("단일 자바 가상 머신 프로세스 메모리 경계", report.read_text(encoding="utf-8"))
+
+            # Tamper backend resource copy and confirm drift is caught
+            (backend_dir / "after.json").write_text('{"expC2": {"calls": 999}}\n', encoding="utf-8")
+            errors = runner.check_report_artifacts(baseline, after, report, backend_dir)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("after.json", errors[0])
 
 
 if __name__ == "__main__":

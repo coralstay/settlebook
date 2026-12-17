@@ -25,6 +25,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -48,9 +49,12 @@ public class AccountingErpController {
 
 	private final ChaosControlState chaosState;
 	private final SimulatedErpVoucherStore voucherStore;
+	private final AtomicLong postCalls = new AtomicLong();
+	private final AtomicLong getProbes = new AtomicLong();
 
 	@PostMapping
 	public ResponseEntity<?> postVoucher(@Valid @RequestBody ErpVoucherRequest request) {
+		postCalls.incrementAndGet();
 		ChaosControlState.FailureDecision decision = chaosState.evaluateErpCall();
 		if (decision.latencyMs() > 0 && !sleepSafely(decision.latencyMs())) {
 			return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
@@ -87,7 +91,13 @@ public class AccountingErpController {
 		@RequestParam(name = "businessDate", required = false) LocalDate businessDate,
 		@RequestParam(name = "idempotencyKey", required = false) String idempotencyKey
 	) {
+		getProbes.incrementAndGet();
 		return voucherStore.summarize(tenantId, businessDate, idempotencyKey);
+	}
+
+	@GetMapping("/telemetry")
+	public ErpTelemetry telemetry() {
+		return new ErpTelemetry(postCalls.get(), getProbes.get());
 	}
 
 	@DeleteMapping("/{externalVoucherNo}")
@@ -98,8 +108,12 @@ public class AccountingErpController {
 	}
 
 	@DeleteMapping
-	public ResponseEntity<Void> clearVouchers() {
-		voucherStore.clear();
+	public ResponseEntity<Void> clearVouchers(@RequestParam(name = "tenantId", required = false) UUID tenantId) {
+		if (tenantId != null) {
+			voucherStore.deleteByTenant(tenantId);
+		} else {
+			voucherStore.clear();
+		}
 		return ResponseEntity.noContent().build();
 	}
 
@@ -173,6 +187,12 @@ public class AccountingErpController {
 		int count,
 		long netPostedAmountKrw,
 		List<StoredVoucher> vouchers
+	) {
+	}
+
+	public record ErpTelemetry(
+		long postCalls,
+		long getProbes
 	) {
 	}
 }

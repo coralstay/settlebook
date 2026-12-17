@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 6개 Next.js App Router 업무 페이지가 공통 인증 보호, 일관된 좌측 내비게이션,
 //   현재 사용자 역할 표시, OpenAPI 문서 링크, 실시간 토스트 알림을 중복 없이 공유해야 한다.
@@ -39,6 +39,7 @@ import type { SettlebookFeatureKey } from "@/api/types";
 import { useAuth, type ToastItem } from "@/components/auth-provider";
 import { isNonProductionEnvironment } from "@/components/feature-gate";
 import { LoginScreen } from "@/components/login-screen";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/format";
 
 interface NavItem {
@@ -229,6 +230,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <ThemeToggle />
             {showPreviewBadge && (
               <span
                 data-testid="dev-preview-badge"

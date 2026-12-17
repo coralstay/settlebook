@@ -1,0 +1,55 @@
+// ---
+// title: settlebook-api/experiment/ExperimentController
+// description: '동시성·3자 대사 실측 리포트 조회와 라이브 시나리오 재현 실행을 역할 기반 인가로 제공하는 REST 컨트롤러'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-17'
+// updated_date: '2026-12-17'
+// ---
+// [왜] 웹 콘솔의 리포트 및 실험 재현 페이지가 정본 Before/After 리포트를 읽고, 관리자 권한으로
+//   7개 동시성·3자 대사 시나리오를 실제 서버에서 안전하게 재현 실행할 인가 API 진입점이 필요하다.
+// [동작] GET /api/v1/experiments/report는 감사자·관리자 모두에게 실측 리포트를 반환하고,
+//   POST /api/v1/experiments/run은 TENANT_ADMIN·SUPER_ADMIN 및 chaos_simulator 기능 권한 검사 후 라이브 실험을 위임한다.
+// [확인] ExperimentLabIntegrationTest, OpenApiContractSnapshotTest, ArchitectureBoundaryTest로 검증한다.
+// [한계] 라이브 실행 엔드포인트는 동시 실행 충돌 방지를 위해 서비스 내부 락으로 한 번에 1건씩 직렬 실행한다.
+
+package com.settlebook.api.experiment;
+
+import com.settlebook.api.experiment.ExperimentViews.ExperimentExecutionView;
+import com.settlebook.api.experiment.ExperimentViews.ExperimentReportView;
+import com.settlebook.api.experiment.ExperimentViews.RunExperimentRequest;
+import com.settlebook.api.feature.FeatureKey;
+import com.settlebook.api.feature.RequiresFeature;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * REST controller exposing the Before/After concurrency & 3-way reconciliation report and live scenario runner.
+ */
+@RestController
+@RequestMapping("/api/v1/experiments")
+@RequiredArgsConstructor
+public class ExperimentController {
+
+	private final ExperimentLabService experimentLabService;
+
+	@GetMapping("/report")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
+	public ExperimentReportView getReport() {
+		return experimentLabService.getReport();
+	}
+
+	@PostMapping("/run")
+	@RequiresFeature(FeatureKey.CHAOS_SIMULATOR)
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public ExperimentExecutionView runExperiment(@Valid @RequestBody RunExperimentRequest request) {
+		return experimentLabService.runScenario(request.scenario());
+	}
+}

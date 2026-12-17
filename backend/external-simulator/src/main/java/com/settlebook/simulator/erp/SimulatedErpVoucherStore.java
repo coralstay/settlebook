@@ -113,6 +113,13 @@ class SimulatedErpVoucherStore {
 			.removeIf(entry -> externalVoucherNo.equals(entry.getValue().externalVoucherNo()));
 	}
 
+	void deleteByTenant(UUID tenantId) {
+		if (tenantId == null) {
+			return;
+		}
+		vouchersByIdempotencyKey.entrySet().removeIf(entry -> tenantId.equals(entry.getValue().tenantId()));
+	}
+
 	void clear() {
 		vouchersByIdempotencyKey.clear();
 		insertionOrder.clear();

@@ -37,6 +37,7 @@ import {
   enumerateEdgePairs,
   INTERNAL_PAGE_LINKS,
   LEDGER_STATE_GRAPH,
+  RECONCILIATION_LAB_GRAPH,
   RULE_STATE_GRAPH,
   SIMULATOR_STATE_GRAPH,
   solveBitmaskRouteTour,
@@ -668,4 +669,113 @@ test("covers every mobile drawer close path: X button, backdrop click, and menu 
   await expect(page).toHaveURL("/vouchers");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(ROUTE_TITLES["/vouchers"]);
   await expect(page.getByRole("navigation")).toBeHidden();
+});
+
+test("executes 100% of RECONCILIATION_LAB_GRAPH 1-Switch (15 edge pairs), sticky metric header, gRPC infinite scroll, and dark mode", async ({
+  page,
+  backend,
+}) => {
+  test.setTimeout(60_000);
+
+  // Arrange
+  const walk = solveEdgePairCoverWalk(RECONCILIATION_LAB_GRAPH, "AUDIT_TAB");
+  const expectedPairs = enumerateEdgePairs(RECONCILIATION_LAB_GRAPH);
+  const executedEdgeIds = new Set<string>();
+  const executedPairIds = new Set<string>();
+  let prevEdgeId: string | null = null;
+
+  await page.goto("/reconciliation");
+  await expect(page.getByRole("tab", { name: "3자 차액 대사" })).toHaveAttribute("aria-selected", "true");
+
+  // Act: 1-Switch cover walk across audit tab, sticky 6-metric header, JVM & CLI gRPC streaming
+  for (const step of walk.steps) {
+    switch (step.action) {
+      case "tab:experiments":
+        await page.getByRole("tab", { name: /동시성 문제 실험해보기/ }).click();
+        await expect(page.getByTestId("sticky-metrics-header")).toBeVisible();
+        await expect(page.getByTestId("experiment-card-C2")).toBeVisible();
+        await expect(page.getByTestId("experiment-card-R1")).toBeVisible();
+        break;
+      case "metric:CALL_AMPLIFICATION":
+        await page.getByTestId("metric-tile-CALL_AMPLIFICATION").click();
+        await expect(page.getByTestId("experiment-card-C2")).toBeVisible();
+        await expect(page.getByTestId("experiment-card-R4")).toBeVisible();
+        await expect(page.getByTestId("experiment-card-R1")).toHaveCount(0);
+        break;
+      case "run:C2":
+        await page.getByRole("button", { name: "C2 실행" }).click();
+        await expect(page.getByTestId("experiment-result-C2")).toBeVisible();
+        await expect(page.getByTestId("grpc-stream-console")).toContainText("RUN_COMPLETED");
+        break;
+      case "metric:ALL":
+        await page.getByRole("button", { name: /전체 6대 지표 보기/ }).click();
+        await expect(page.getByTestId("experiment-card-R1")).toBeVisible();
+        break;
+      case "engine:LOCAL_CLI_COMMAND":
+        await page.getByRole("button", { name: /로컬 화이트리스트 CLI/ }).click();
+        await expect(page.getByRole("button", { name: "화이트리스트 CLI 스트림 실행" })).toBeVisible();
+        break;
+      case "run:CLI_EXP_REPORT_CHECK":
+        await page.getByRole("button", { name: "화이트리스트 CLI 스트림 실행" }).click();
+        await expect(page.getByTestId("grpc-stream-console")).toContainText("[experiment-report-check] PASS");
+        break;
+      case "engine:IN_PROCESS_JVM":
+        await page.getByRole("button", { name: /인프로세스 JVM/ }).click();
+        await expect(page.getByRole("button", { name: /전체 7개 실험 실행/ })).toBeVisible();
+        break;
+      case "run:ALL":
+        await page.getByRole("button", { name: /전체 7개 실험 실행/ }).click();
+        await expect(page.getByTestId("experiment-result-R4")).toBeVisible();
+        break;
+      case "tab:audit":
+        await page.getByRole("tab", { name: "3자 차액 대사" }).click();
+        await expect(page.getByText("대사 실행 감사 이력")).toBeVisible();
+        break;
+      default:
+        throw new Error(`처리되지 않은 3자 대사 실험 탭 전이: ${step.action}`);
+    }
+    if (prevEdgeId !== null) executedPairIds.add(`${prevEdgeId}>>${step.id}`);
+    prevEdgeId = step.id;
+    executedEdgeIds.add(step.id);
+  }
+
+  // Assert 100% 0-Switch & 1-Switch coverage
+  expect(executedEdgeIds).toEqual(new Set(RECONCILIATION_LAB_GRAPH.edges.map((e) => e.id)));
+  expect(executedPairIds).toEqual(new Set(expectedPairs.map((p) => p.id)));
+  expect(backend.requestsTo("GET", "/api/v1/experiments/report").length).toBeGreaterThanOrEqual(1);
+  expect(backend.requestsTo("POST", "/api/grpc/experiments/stream").length).toBeGreaterThanOrEqual(3);
+
+  // Verify Sticky Metrics Header CSS position + Keyset Infinite Scroll via IntersectionObserver
+  await page.getByRole("tab", { name: /동시성 문제 실험해보기/ }).click();
+  const stickyPos = await page.getByTestId("sticky-metrics-header").evaluate((el) => getComputedStyle(el).position);
+  expect(stickyPos).toBe("sticky");
+
+  // Scroll infinite-scroll sentinel into view until all keyset cursor pages are loaded
+  const sentinel = page.getByTestId("infinite-scroll-sentinel");
+  for (let i = 0; i < 6; i += 1) {
+    await sentinel.scrollIntoViewIfNeeded();
+    if (await page.getByText(/모든 실행 이력을 불러왔습니다/).isVisible()) {
+      break;
+    }
+    await page.waitForTimeout(150);
+  }
+  await expect(page.getByText(/모든 실행 이력을 불러왔습니다/)).toBeVisible();
+  expect(backend.requestsTo("GET", "/api/grpc/experiments/runs").length).toBeGreaterThanOrEqual(2);
+
+  // Dark Mode toggle, DOM class, computed dark background, and reload persistence
+  const toggle = page.getByTestId("theme-toggle");
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(true);
+  expect(await page.evaluate(() => window.localStorage.getItem("settlebook-theme"))).toBe("dark");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(11, 17, 32)");
+
+  await page.reload();
+  await expect(page.getByTestId("theme-toggle")).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(true);
+
+  await page.getByTestId("theme-toggle").click();
+  await expect(page.getByTestId("theme-toggle")).toHaveAttribute("aria-pressed", "false");
+  expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(false);
 });

@@ -1,10 +1,27 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
     --surface-canvas: #f8fafc;
     --surface-card: #ffffff;
     --border-subtle: #e2e8f0;
+    --chart-grid: #e2e8f0;
+    --chart-tick: #64748b;
+    --chart-tooltip-bg: #ffffff;
+    --chart-tooltip-border: #e2e8f0;
+    --chart-tooltip-text: #0f172a;
+  }
+
+  html.dark {
+    --surface-canvas: #0b1120;
+    --surface-card: #111827;
+    --border-subtle: #334155;
+    --chart-grid: #334155;
+    --chart-tick: #94a3b8;
+    --chart-tooltip-bg: #0f172a;
+    --chart-tooltip-border: #334155;
+    --chart-tooltip-text: #f8fafc;
   }
 
   body {
@@ -12,7 +29,137 @@
     color: #0f172a;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
+    transition: background-color 150ms ease, color 150ms ease;
   }
+
+  html.dark body {
+    background-color: var(--surface-canvas);
+    color: #f1f5f9;
+  }
+
+  html.dark input,
+  html.dark select,
+  html.dark textarea {
+    background-color: #0f172a;
+    border-color: #334155;
+    color: #f1f5f9;
+  }
+}
+
+/* Global dark-mode surface & contrast mapping for existing console pages */
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/50,
+html.dark .bg-slate-50\/70 {
+  background-color: #0b1120;
+}
+
+html.dark .bg-white {
+  background-color: #111827;
+}
+
+html.dark .bg-white\/90 {
+  background-color: rgba(15, 23, 42, 0.92);
+}
+
+html.dark .bg-slate-100 {
+  background-color: #1e293b;
+}
+
+html.dark .border-slate-200,
+html.dark .border-slate-200\/80 {
+  border-color: #334155;
+}
+
+html.dark .border-slate-100 {
+  border-color: #1e293b;
+}
+
+html.dark .divide-slate-100 > :not(:last-child),
+html.dark .divide-slate-200 > :not(:last-child) {
+  border-color: #1e293b;
+}
+
+html.dark .text-slate-900,
+html.dark .text-slate-800 {
+  color: #f1f5f9;
+}
+
+html.dark .text-slate-700 {
+  color: #cbd5e1;
+}
+
+html.dark .text-slate-600 {
+  color: #cbd5e1;
+}
+
+html.dark .text-slate-500 {
+  color: #94a3b8;
+}
+
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-50\/70:hover,
+html.dark .hover\:bg-slate-100:hover {
+  background-color: #1e293b;
+}
+
+html.dark .bg-indigo-50,
+html.dark .bg-indigo-50\/40 {
+  background-color: rgba(79, 70, 229, 0.16);
+}
+
+html.dark .border-indigo-200 {
+  border-color: rgba(129, 140, 248, 0.35);
+}
+
+html.dark .text-indigo-950,
+html.dark .text-indigo-900,
+html.dark .text-indigo-700,
+html.dark .text-indigo-600 {
+  color: #a5b4fc;
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/40,
+html.dark .bg-emerald-100 {
+  background-color: rgba(16, 185, 129, 0.16);
+}
+
+html.dark .border-emerald-200 {
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+html.dark .text-emerald-900,
+html.dark .text-emerald-700 {
+  color: #6ee7b7;
+}
+
+html.dark .bg-rose-50,
+html.dark .bg-rose-50\/50,
+html.dark .bg-rose-100 {
+  background-color: rgba(244, 63, 94, 0.16);
+}
+
+html.dark .border-rose-200 {
+  border-color: rgba(251, 113, 133, 0.35);
+}
+
+html.dark .text-rose-900,
+html.dark .text-rose-700 {
+  color: #fda4af;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.16);
+}
+
+html.dark .border-amber-200,
+html.dark .border-amber-300 {
+  border-color: rgba(251, 191, 36, 0.4);
+}
+
+html.dark .text-amber-800 {
+  color: #fcd34d;
 }
 
 .tabular-nums {

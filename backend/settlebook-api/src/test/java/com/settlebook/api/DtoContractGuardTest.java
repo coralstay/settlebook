@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.settlebook.api.domain.auth.RefreshTokenEntity;
 import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;
 import com.settlebook.api.domain.tenant.UserEntity;
+import com.settlebook.api.experiment.ExperimentViews;
 import com.settlebook.api.feature.FeatureFlagService;
 import com.settlebook.api.ingestion.DeliveryEventIngestionService;
 import com.settlebook.api.ingestion.NormalizedDeliveryCommand;
@@ -85,6 +86,7 @@ class DtoContractGuardTest {
 
 	private static final Map<String, Class<? extends Record>> CONTRACT_TO_DTO = Map.ofEntries(
 		Map.entry("AccountCodeMapping", SettlementRuleSpec.AccountCodeMapping.class),
+		Map.entry("ArchitecturalLimitView", ExperimentViews.ArchitecturalLimitView.class),
 		Map.entry("AuthResponse", AuthController.AuthResponse.class),
 		Map.entry("CapabilitiesView", FeatureFlagService.CapabilitiesView.class),
 		Map.entry("CircuitBreakerStatus", VoucherDispatchService.CircuitBreakerStatus.class),
@@ -92,6 +94,9 @@ class DtoContractGuardTest {
 		Map.entry("CreateRuleVersionRequest", TenantRuleController.CreateRuleVersionRequest.class),
 		Map.entry("DailySettlementView", SettlementReportService.DailySettlementView.class),
 		Map.entry("DispatchOutcome", VoucherDispatchService.DispatchOutcome.class),
+		Map.entry("ExperimentExecutionView", ExperimentViews.ExperimentExecutionView.class),
+		Map.entry("ExperimentReportView", ExperimentViews.ExperimentReportView.class),
+		Map.entry("ExperimentScenarioReportView", ExperimentViews.ExperimentScenarioReportView.class),
 		Map.entry("ExternalGroundTruthReport", ExternalReconciliationEvaluator.ExternalGroundTruthReport.class),
 		Map.entry("ExternalPlatformOrderItem", ExternalReconciliationEvaluator.ExternalPlatformOrderItem.class),
 		Map.entry("IngestionOutcome", DeliveryEventIngestionService.IngestionOutcome.class),
@@ -101,12 +106,16 @@ class DtoContractGuardTest {
 		Map.entry("LedgerLineDraft", SettlementCalculationResult.LedgerLineDraft.class),
 		Map.entry("LedgerLineView", SettlementReportService.LedgerLineView.class),
 		Map.entry("LoginRequest", AuthController.LoginRequest.class),
+		Map.entry("MetricComparisonView", ExperimentViews.MetricComparisonView.class),
 		Map.entry("PreviewSettlementRequest", TenantRuleController.PreviewSettlementRequest.class),
 		Map.entry("ReconciliationRunView", ReconciliationService.ReconciliationRunView.class),
+		Map.entry("ReproducibleCommandView", ExperimentViews.ReproducibleCommandView.class),
 		Map.entry("RoyaltyPolicy", SettlementRuleSpec.RoyaltyPolicy.class),
 		Map.entry("RoyaltyTier", SettlementRuleSpec.RoyaltyTier.class),
 		Map.entry("RuleSnapshot", TenantRuleService.RuleSnapshot.class),
+		Map.entry("RunExperimentRequest", ExperimentViews.RunExperimentRequest.class),
 		Map.entry("RunReconciliationRequest", ReconciliationController.RunReconciliationRequest.class),
+		Map.entry("ScenarioExecutionResultView", ExperimentViews.ScenarioExecutionResultView.class),
 		Map.entry("SettlementCalculationResult", SettlementCalculationResult.class),
 		Map.entry("SettlementOrderInput", SettlementOrderInput.class),
 		Map.entry("SettlementRuleSpec", SettlementRuleSpec.class),
@@ -809,9 +818,20 @@ class DtoContractGuardTest {
 		);
 		ExternalReconciliationEvaluator.ExternalPlatformOrderItem extOrderItem =
 			new ExternalReconciliationEvaluator.ExternalPlatformOrderItem("BAEMIN_SIM", "ORD-1", 22_000L);
+		ExperimentViews.MetricComparisonView metricView =
+			new ExperimentViews.MetricComparisonView("erpPostCallsOnSuccess", "외부 POST 호출 수", "8", "1", "-7", true);
+		ExperimentViews.ExperimentScenarioReportView scenarioReportView =
+			new ExperimentViews.ExperimentScenarioReportView("C2", "CONCURRENCY", "단일 전표 증폭", "문제", "수정", "기대", "make experiment SCENARIO=C2", List.of(metricView));
+		ExperimentViews.ArchitecturalLimitView limitView =
+			new ExperimentViews.ArchitecturalLimitView("L1", "메모리 경계", "Single-Flight", "한계", "완화");
+		ExperimentViews.ReproducibleCommandView cmdView =
+			new ExperimentViews.ReproducibleCommandView("CMD_ALL", "전체 실행", "make experiment", "설명");
+		ExperimentViews.ScenarioExecutionResultView execResultView =
+			new ExperimentViews.ScenarioExecutionResultView("C2", "CONCURRENCY", "단일 전표 증폭", true, 120L, "통과", "make experiment SCENARIO=C2", Map.of("erpPostCallsOnSuccess", 1), List.of("POST 1회"));
 
 		Map<String, Object[]> args = new LinkedHashMap<>();
 		args.put("AccountCodeMapping", new Object[]{"1080", "4010", "4020", "2550", "2510", "8310", "8320", "2520", "8331", "8332"});
+		args.put("ArchitecturalLimitView", new Object[]{"L1", "메모리 경계", "Single-Flight", "한계", "완화"});
 		args.put("AuthResponse", new Object[]{"token", "Bearer", NOW, ID, ID, "admin@settlebook.dev", "TENANT_ADMIN"});
 		args.put("CapabilitiesView", new Object[]{"prod", ID.toString(), "TENANT_ADMIN", Map.of("dashboard_overview", true), List.of("dev_beta_analytics")});
 		args.put("CircuitBreakerStatus", new Object[]{"erp", "CLOSED", 0.0f, 0, 5, 0L});
@@ -819,6 +839,9 @@ class DtoContractGuardTest {
 		args.put("CreateRuleVersionRequest", new Object[]{null, NOW, ruleSpec});
 		args.put("DailySettlementView", new Object[]{ID, ID, "CK-1", "강남점", DAY, "BAEMIN_SIM", 10, 1, 100_000L, 6_800L, 3_000L, 3_000L, 0L, 0L, 9_091L, 80_000L});
 		args.put("DispatchOutcome", new Object[]{ID, "SENT", "ERP-1", null});
+		args.put("ExperimentExecutionView", new Object[]{"ALL", NOW, 250L, true, List.of(execResultView)});
+		args.put("ExperimentReportView", new Object[]{"2026-12-17", List.of(scenarioReportView), List.of(limitView), List.of(cmdView)});
+		args.put("ExperimentScenarioReportView", new Object[]{"C2", "CONCURRENCY", "단일 전표 증폭", "문제", "수정", "기대", "make experiment SCENARIO=C2", List.of(metricView)});
 		args.put("ExternalGroundTruthReport", new Object[]{DAY, "MATCHED", false, List.of("MATCHED"), reconView, 1, 1, 1, 1, List.of(), List.of(), List.of(), List.of(), List.of(), List.of()});
 		args.put("ExternalPlatformOrderItem", new Object[]{"BAEMIN_SIM", "ORD-1", 22_000L});
 		args.put("IngestionOutcome", new Object[]{"PROCESSED", ID, "BAEMIN_SIM", "evt-1", DAY, ID, ID});
@@ -828,12 +851,16 @@ class DtoContractGuardTest {
 		args.put("LedgerLineDraft", new Object[]{(short) 1, EntrySide.DEBIT, "1080", "미수금", 10_000L, null});
 		args.put("LedgerLineView", new Object[]{(short) 1, "DEBIT", "1080", "미수금", 10_000L, null});
 		args.put("LoginRequest", new Object[]{"admin@settlebook.dev", "Settlebook!2026"});
+		args.put("MetricComparisonView", new Object[]{"erpPostCallsOnSuccess", "외부 POST 호출 수", "8", "1", "-7", true});
 		args.put("PreviewSettlementRequest", new Object[]{null, null, null, orderInput});
 		args.put("ReconciliationRunView", new Object[]{ID, DAY, "MATCHED", 100_000L, 100_000L, 100_000L, 0L, Map.of("pendingVoucherCount", 0), NOW_OFFSET});
+		args.put("ReproducibleCommandView", new Object[]{"CMD_ALL", "전체 실행", "make experiment", "설명"});
 		args.put("RoyaltyPolicy", new Object[]{SettlementRuleSpec.RoyaltyType.FLAT_RATE, 300, 0L, true, List.of(), 0});
 		args.put("RoyaltyTier", new Object[]{10_000_000L, 250});
 		args.put("RuleSnapshot", new Object[]{ID, ID, 1, NOW, ruleSpec});
+		args.put("RunExperimentRequest", new Object[]{"ALL"});
 		args.put("RunReconciliationRequest", new Object[]{null, DAY});
+		args.put("ScenarioExecutionResultView", new Object[]{"C2", "CONCURRENCY", "단일 전표 증폭", true, 120L, "통과", "make experiment SCENARIO=C2", Map.of("erpPostCallsOnSuccess", 1), List.of("POST 1회")});
 		args.put("SettlementCalculationResult", new Object[]{DAY, 1, 32_000L, 3_000L, 1_000L, 0L, 0L, 26_364L, 2_636L, 0L, 2_176L, 960L, 31_000L, 27_864L, ledgerDraft});
 		args.put("SettlementOrderInput", new Object[]{"BAEMIN_SIM", "ORD-1", NOW, 32_000L, 3_000L, 1_000L, 0L, 0L, 0L, 0L, 0L});
 		args.put("SettlementRuleSpec", new Object[]{4, Map.of("BAEMIN_SIM", 680), false, couponPolicy, royaltyPolicy, SettlementRuleSpec.RoundingMode.HALF_UP, SettlementRuleSpec.VoucherGrouping.PER_ORDER, accounts});

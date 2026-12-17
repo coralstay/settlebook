@@ -68,6 +68,33 @@
         ],
         "type": "object"
       },
+      "ArchitecturalLimitView": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "mitigationPrinciple": {
+            "type": "string"
+          },
+          "remainingLimit": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "mitigationPrinciple",
+          "remainingLimit",
+          "scope",
+          "title"
+        ],
+        "type": "object"
+      },
       "AuthResponse": {
         "properties": {
           "accessToken": {
@@ -379,6 +406,112 @@
           "externalVoucherNo",
           "status",
           "voucherId"
+        ],
+        "type": "object"
+      },
+      "ExperimentExecutionView": {
+        "properties": {
+          "allPassed": {
+            "type": "boolean"
+          },
+          "executedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ScenarioExecutionResultView"
+            },
+            "type": "array"
+          },
+          "scenario": {
+            "type": "string"
+          },
+          "totalDurationMs": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "allPassed",
+          "executedAt",
+          "results",
+          "scenario",
+          "totalDurationMs"
+        ],
+        "type": "object"
+      },
+      "ExperimentReportView": {
+        "properties": {
+          "architecturalLimits": {
+            "items": {
+              "$ref": "#/components/schemas/ArchitecturalLimitView"
+            },
+            "type": "array"
+          },
+          "reportDate": {
+            "type": "string"
+          },
+          "reproducibleCommands": {
+            "items": {
+              "$ref": "#/components/schemas/ReproducibleCommandView"
+            },
+            "type": "array"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentScenarioReportView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "architecturalLimits",
+          "reportDate",
+          "reproducibleCommands",
+          "scenarios"
+        ],
+        "type": "object"
+      },
+      "ExperimentScenarioReportView": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "expectedVerdict": {
+            "type": "string"
+          },
+          "fixSummary": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/MetricComparisonView"
+            },
+            "type": "array"
+          },
+          "problemSummary": {
+            "type": "string"
+          },
+          "reproCommand": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "expectedVerdict",
+          "fixSummary",
+          "id",
+          "metrics",
+          "problemSummary",
+          "reproCommand",
+          "title"
         ],
         "type": "object"
       },
@@ -810,6 +943,37 @@
         ],
         "type": "object"
       },
+      "MetricComparisonView": {
+        "properties": {
+          "afterValue": {
+            "type": "string"
+          },
+          "baselineValue": {
+            "type": "string"
+          },
+          "deltaText": {
+            "type": "string"
+          },
+          "improved": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "afterValue",
+          "baselineValue",
+          "deltaText",
+          "improved",
+          "key",
+          "label"
+        ],
+        "type": "object"
+      },
       "PreviewSettlementRequest": {
         "properties": {
           "asOf": {
@@ -890,6 +1054,29 @@
           "ledgerTotalKrw",
           "platformTotalKrw",
           "status"
+        ],
+        "type": "object"
+      },
+      "ReproducibleCommandView": {
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "command",
+          "description",
+          "id",
+          "label"
         ],
         "type": "object"
       },
@@ -995,6 +1182,18 @@
         ],
         "type": "object"
       },
+      "RunExperimentRequest": {
+        "properties": {
+          "scenario": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario"
+        ],
+        "type": "object"
+      },
       "RunReconciliationRequest": {
         "properties": {
           "businessDate": {
@@ -1011,6 +1210,54 @@
         },
         "required": [
           "businessDate"
+        ],
+        "type": "object"
+      },
+      "ScenarioExecutionResultView": {
+        "properties": {
+          "assertions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "category": {
+            "type": "string"
+          },
+          "durationMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "measuredMetrics": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "reproCommand": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "assertions",
+          "category",
+          "durationMs",
+          "id",
+          "measuredMetrics",
+          "passed",
+          "reproCommand",
+          "summary",
+          "title"
         ],
         "type": "object"
       },
@@ -1491,6 +1738,56 @@
         },
         "tags": [
           "capabilities-controller"
+        ]
+      }
+    },
+    "/api/v1/experiments/report": {
+      "get": {
+        "operationId": "getReport",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentReportView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "experiment-controller"
+        ]
+      }
+    },
+    "/api/v1/experiments/run": {
+      "post": {
+        "operationId": "runExperiment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunExperimentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentExecutionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "experiment-controller"
         ]
       }
     },

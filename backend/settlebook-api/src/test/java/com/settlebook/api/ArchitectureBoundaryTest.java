@@ -94,7 +94,7 @@ class ArchitectureBoundaryTest {
 
 	@ArchTest
 	static final ArchRule noLegacyDateOrCalendar = noClasses()
-		.that().resideOutsideOfPackage("..jooq..")
+		.that().resideOutsideOfPackages("..jooq..", "..proto..")
 		.should().dependOnClassesThat().areAssignableTo(Date.class)
 		.orShould().dependOnClassesThat().areAssignableTo(Calendar.class);
 
@@ -258,7 +258,7 @@ class ArchitectureBoundaryTest {
 
 	@ArchTest
 	static final ArchRule allInstanceFieldsMustBePrivate = fields()
-		.that().areDeclaredInClassesThat().resideOutsideOfPackage("..jooq..")
+		.that().areDeclaredInClassesThat().resideOutsideOfPackages("..jooq..", "..proto..")
 		.and().areNotStatic()
 		.and().doNotHaveModifier(JavaModifier.SYNTHETIC)
 		.should().bePrivate()

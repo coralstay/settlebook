@@ -258,3 +258,127 @@ export interface DispatchResult {
   statusCodes: number[];
   responses: string[];
 }
+
+export type ExperimentScenarioId = "ALL" | "C1" | "C2" | "C3" | "R1" | "R2" | "R3" | "R4";
+export type SingleExperimentScenarioId = Exclude<ExperimentScenarioId, "ALL">;
+
+export interface MetricComparisonView {
+  key: string;
+  label: string;
+  baselineValue: string;
+  afterValue: string;
+  deltaText: string;
+  improved: boolean;
+}
+
+export interface ExperimentScenarioReportView {
+  id: SingleExperimentScenarioId;
+  category: "CONCURRENCY" | "RECONCILIATION";
+  title: string;
+  problemSummary: string;
+  fixSummary: string;
+  expectedVerdict: string;
+  reproCommand: string;
+  metrics: MetricComparisonView[];
+}
+
+export interface ArchitecturalLimitView {
+  id: string;
+  title: string;
+  scope: string;
+  remainingLimit: string;
+  mitigationPrinciple: string;
+}
+
+export interface ReproducibleCommandView {
+  id: string;
+  label: string;
+  command: string;
+  description: string;
+}
+
+export interface ExperimentReportView {
+  reportDate: string;
+  scenarios: ExperimentScenarioReportView[];
+  architecturalLimits: ArchitecturalLimitView[];
+  reproducibleCommands: ReproducibleCommandView[];
+}
+
+export interface ScenarioExecutionResultView {
+  id: SingleExperimentScenarioId;
+  category: "CONCURRENCY" | "RECONCILIATION";
+  title: string;
+  passed: boolean;
+  durationMs: number;
+  summary: string;
+  reproCommand: string;
+  measuredMetrics: Record<string, number | string | boolean>;
+  assertions: string[];
+}
+
+export interface ExperimentExecutionView {
+  scenario: ExperimentScenarioId;
+  executedAt: string;
+  totalDurationMs: number;
+  allPassed: boolean;
+  results: ScenarioExecutionResultView[];
+}
+
+export type ExperimentExecutionEngine = "IN_PROCESS_JVM" | "LOCAL_CLI_COMMAND";
+
+export type ExperimentCliCommandId =
+  | "CLI_EXP_REPORT_CHECK"
+  | "CLI_EXP_COMPARE"
+  | "CLI_EXP_UNIT_TESTS"
+  | "CLI_EXP_GRADLE_C1"
+  | "CLI_EXP_GRADLE_C2"
+  | "CLI_EXP_GRADLE_C3"
+  | "CLI_EXP_GRADLE_R1"
+  | "CLI_EXP_GRADLE_R2"
+  | "CLI_EXP_GRADLE_R3"
+  | "CLI_EXP_GRADLE_R4"
+  | "CLI_EXP_GRADLE_ALL";
+
+export type ExperimentStreamEventKind =
+  | "RUN_STARTED"
+  | "SCENARIO_STARTED"
+  | "LOG_LINE"
+  | "SCENARIO_COMPLETED"
+  | "RUN_COMPLETED"
+  | "RUN_FAILED";
+
+export interface ExperimentStreamEvent {
+  runId: string;
+  sequence: number;
+  kind: ExperimentStreamEventKind;
+  scenarioId: string;
+  message: string;
+  timestampIso: string;
+  passed: boolean;
+  durationMs: number;
+  measuredMetrics: Record<string, string>;
+  assertions: string[];
+  reproCommand: string;
+}
+
+export interface ExperimentRunRecord {
+  seq: number;
+  runId: string;
+  scenario: string;
+  engine: ExperimentExecutionEngine;
+  cliCommandId: string;
+  allPassed: boolean;
+  totalDurationMs: number;
+  executedAtIso: string;
+  summary: string;
+  logLines: string[];
+  measuredMetrics: Record<string, string>;
+  reproCommand: string;
+}
+
+export interface ExperimentRunPage {
+  items: ExperimentRunRecord[];
+  hasNext: boolean;
+  nextCursorSeq: number;
+  totalCount: number;
+}

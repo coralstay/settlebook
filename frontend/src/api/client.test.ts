@@ -140,4 +140,74 @@ describe("apiClient regression guards", () => {
 
     await expect(apiClient.listVouchers("tok-1", "FAILED", controller.signal)).rejects.toThrow("Aborted");
   });
+
+  it("fetches experiment report, keyset runs, and parses SSE events from streamExperimentRun", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({ reportDate: "2026-12-17", scenarios: [], architecturalLimits: [], reproducibleCommands: [] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ items: [], hasNext: false, nextCursorSeq: 0, totalCount: 0 }), { status: 200 }));
+
+    const report = await apiClient.getExperimentReport("tok-1");
+    expect(report.reportDate).toBe("2026-12-17");
+
+    const runs = await apiClient.listExperimentRuns("tok-1", {
+      cursorSeq: 5,
+      limit: 3,
+      scenario: "C2",
+      engine: "LOCAL_CLI_COMMAND",
+    });
+    expect(runs.totalCount).toBe(0);
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(
+      "/api/grpc/experiments/runs?cursorSeq=5&limit=3&scenario=C2&engine=LOCAL_CLI_COMMAND"
+    );
+
+    // SSE streaming happy path
+    const encoder = new TextEncoder();
+    const sseBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            `event: experiment\ndata: ${JSON.stringify({
+              runId: "r-1",
+              sequence: 1,
+              kind: "RUN_COMPLETED",
+              scenarioId: "C2",
+              message: "ok",
+              timestampIso: "2026-12-17T08:00:00Z",
+              passed: true,
+              durationMs: 50,
+              measuredMetrics: { post: "1" },
+              assertions: [],
+              reproCommand: "make experiment SCENARIO=C2",
+            })}\n\n`
+          )
+        );
+        controller.close();
+      },
+    });
+    fetchMock.mockResolvedValueOnce(new Response(sseBody, { status: 200 }));
+
+    const seen: string[] = [];
+    await apiClient.streamExperimentRun("tok-1", { engine: "IN_PROCESS_JVM", scenario: "C2" }, (ev) => {
+      seen.push(ev.kind);
+    });
+    expect(seen).toEqual(["RUN_COMPLETED"]);
+
+    // SSE error event throws with server detail
+    const errBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(`event: error\ndata: ${JSON.stringify({ detail: "Forbidden" })}\n\n`));
+        controller.close();
+      },
+    });
+    fetchMock.mockResolvedValueOnce(new Response(errBody, { status: 200 }));
+    await expect(
+      apiClient.streamExperimentRun("tok-1", { engine: "IN_PROCESS_JVM", scenario: "C2" }, () => undefined)
+    ).rejects.toThrow("Forbidden");
+
+    // Non-200 HTTP error throws detail
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Bad Request" }), { status: 400 }));
+    await expect(
+      apiClient.streamExperimentRun("tok-1", { engine: "IN_PROCESS_JVM", scenario: "C2" }, () => undefined)
+    ).rejects.toThrow("Bad Request");
+  });
 });

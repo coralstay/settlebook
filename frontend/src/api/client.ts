@@ -22,6 +22,13 @@ import type {
   CircuitBreakerStatus,
   DailySettlementView,
   DispatchResult,
+  ExperimentCliCommandId,
+  ExperimentExecutionEngine,
+  ExperimentExecutionView,
+  ExperimentReportView,
+  ExperimentRunPage,
+  ExperimentScenarioId,
+  ExperimentStreamEvent,
   KeysetLedgerPage,
   ReconciliationRunView,
   RuleSnapshot,
@@ -36,6 +43,7 @@ export type * from "./types";
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 const SIM_BASE = process.env.NEXT_PUBLIC_SIM_BASE_URL ?? "";
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+const EXPERIMENT_RUN_TIMEOUT_MS = 60_000;
 const AUTH_BROADCAST_CHANNEL = "settlebook-auth";
 
 let inFlightRefresh: Promise<AuthSession> | null = null;
@@ -67,10 +75,10 @@ export function broadcastAuthEvent(event: { type: "SESSION_UPDATED"; session: Au
   }
 }
 
-function withDefaultTimeout(signal?: AbortSignal | null): AbortSignal | undefined {
+function withDefaultTimeout(signal?: AbortSignal | null, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): AbortSignal | undefined {
   const timeoutSignal =
     typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-      ? AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS)
+      ? AbortSignal.timeout(timeoutMs)
       : undefined;
   if (signal && timeoutSignal && typeof AbortSignal.any === "function") {
     return AbortSignal.any([signal, timeoutSignal]);
@@ -96,7 +104,12 @@ interface RawFetchResult {
   errorMessage?: string;
 }
 
-async function rawFetchJson(url: string, options: RequestInit = {}, accessToken?: string): Promise<RawFetchResult> {
+async function rawFetchJson(
+  url: string,
+  options: RequestInit = {},
+  accessToken?: string,
+  timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS
+): Promise<RawFetchResult> {
   const headers = new Headers(options.headers);
   if (options.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -108,7 +121,7 @@ async function rawFetchJson(url: string, options: RequestInit = {}, accessToken?
     ...options,
     headers,
     credentials: "include",
-    signal: withDefaultTimeout(options.signal) ?? null,
+    signal: withDefaultTimeout(options.signal, timeoutMs) ?? null,
   });
   if (!resp.ok) {
     const text = await resp.text();
@@ -182,9 +195,10 @@ function refreshSingleFlight(): Promise<AuthSession> {
 async function requestJson<T>(
   url: string,
   options: RequestInit = {},
-  accessToken?: string
+  accessToken?: string,
+  timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS
 ): Promise<T> {
-  const first = await rawFetchJson(url, options, accessToken);
+  const first = await rawFetchJson(url, options, accessToken, timeoutMs);
   if (first.errorMessage === undefined) {
     return first.data as T;
   }
@@ -197,7 +211,7 @@ async function requestJson<T>(
       throw new Error(first.errorMessage);
     }
     // Preserve exact downstream 400/403/500 error from the retried request instead of overwriting with stale 401
-    const retried = await rawFetchJson(url, options, refreshed.accessToken);
+    const retried = await rawFetchJson(url, options, refreshed.accessToken, timeoutMs);
     if (retried.errorMessage === undefined) {
       return retried.data as T;
     }
@@ -301,6 +315,125 @@ export const apiClient = {
   },
   listReconciliations(token: string): Promise<ReconciliationRunView[]> {
     return requestJson<ReconciliationRunView[]>(`${API_BASE}/api/v1/reconciliations`, {}, token);
+  },
+  getExperimentReport(token: string, signal?: AbortSignal): Promise<ExperimentReportView> {
+    return requestJson<ExperimentReportView>(
+      `${API_BASE}/api/v1/experiments/report`,
+      { signal: signal ?? null },
+      token
+    );
+  },
+  runExperiment(token: string, scenario: ExperimentScenarioId): Promise<ExperimentExecutionView> {
+    return requestJson<ExperimentExecutionView>(
+      `${API_BASE}/api/v1/experiments/run`,
+      {
+        method: "POST",
+        body: JSON.stringify({ scenario }),
+      },
+      token,
+      EXPERIMENT_RUN_TIMEOUT_MS
+    );
+  },
+  listExperimentRuns(
+    token: string,
+    params: {
+      cursorSeq?: number;
+      limit?: number;
+      scenario?: string;
+      engine?: ExperimentExecutionEngine | "ALL";
+    } = {},
+    signal?: AbortSignal
+  ): Promise<ExperimentRunPage> {
+    const qs = new URLSearchParams();
+    if (params.cursorSeq && params.cursorSeq > 0) {
+      qs.set("cursorSeq", String(params.cursorSeq));
+    }
+    if (params.limit && params.limit > 0) {
+      qs.set("limit", String(params.limit));
+    }
+    if (params.scenario && params.scenario !== "ALL") {
+      qs.set("scenario", params.scenario);
+    }
+    if (params.engine && params.engine !== "ALL") {
+      qs.set("engine", params.engine);
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<ExperimentRunPage>(
+      `/api/grpc/experiments/runs${suffix}`,
+      { signal: signal ?? null },
+      token
+    );
+  },
+  async streamExperimentRun(
+    token: string,
+    request: {
+      scenario?: ExperimentScenarioId;
+      engine: ExperimentExecutionEngine;
+      cliCommandId?: ExperimentCliCommandId;
+    },
+    onEvent: (event: ExperimentStreamEvent) => void,
+    signal?: AbortSignal
+  ): Promise<void> {
+    const resp = await fetch("/api/grpc/experiments/stream", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      credentials: "include",
+      body: JSON.stringify({
+        scenario: request.scenario ?? "ALL",
+        engine: request.engine,
+        cliCommandId: request.cliCommandId ?? "",
+      }),
+      signal: signal ?? null,
+    });
+    if (!resp.ok) {
+      const text = await resp.text();
+      let detail = `HTTP ${resp.status}`;
+      try {
+        const parsed = JSON.parse(text) as { detail?: string };
+        if (parsed.detail) detail = parsed.detail;
+      } catch {
+        if (text.trim()) detail = text.trim().slice(0, 200);
+      }
+      throw new Error(detail);
+    }
+    if (!resp.body) {
+      throw new Error("스트리밍 응답 본문이 비어 있습니다.");
+    }
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+      const { value } = chunk;
+      buffer += decoder.decode(value, { stream: true });
+      let separatorIdx = buffer.indexOf("\n\n");
+      while (separatorIdx !== -1) {
+        const rawBlock = buffer.slice(0, separatorIdx);
+        buffer = buffer.slice(separatorIdx + 2);
+        separatorIdx = buffer.indexOf("\n\n");
+
+        let eventType = "experiment";
+        const dataLines: string[] = [];
+        for (const line of rawBlock.split(/\r?\n/)) {
+          if (line.startsWith("event:")) {
+            eventType = line.slice(6).trim();
+          } else if (line.startsWith("data:")) {
+            dataLines.push(line.slice(5).trim());
+          }
+        }
+        const joined = dataLines.join("\n");
+        if (!joined) continue;
+        if (eventType === "error") {
+          const errObj = JSON.parse(joined) as { detail?: string };
+          throw new Error(errObj.detail ?? "gRPC 스트림 오류가 발생했습니다.");
+        }
+        onEvent(JSON.parse(joined) as ExperimentStreamEvent);
+      }
+    }
   },
   listVouchers(token: string, status?: string, signal?: AbortSignal): Promise<VoucherView[]> {
     const qs = status ? `?status=${encodeURIComponent(status)}` : "";

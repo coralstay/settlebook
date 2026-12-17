@@ -547,7 +547,12 @@ export function enumerateDagDecisionPaths<S extends string>(
 export const CONSOLE_ROUTES = ["/", "/ledgers", "/rules", "/reconciliation", "/vouchers", "/simulator"] as const;
 export type ConsoleRoute = (typeof CONSOLE_ROUTES)[number];
 
-export const SYSTEM_ROUTES = ["/healthz", "/does-not-exist"] as const;
+export const SYSTEM_ROUTES = [
+  "/api/grpc/experiments/runs",
+  "/api/grpc/experiments/stream",
+  "/healthz",
+  "/does-not-exist",
+] as const;
 
 export const INTERNAL_PAGE_LINKS: readonly StateEdge<ConsoleRoute>[] = [
   { id: "link:overview-to-simulator-btn", from: "/", to: "/simulator", action: "click:배달 주문 시뮬레이션" },
@@ -629,6 +634,39 @@ export const SIMULATOR_STATE_GRAPH: StateGraph<SimulatorUiState> = {
     { id: "sim:chaos-503", from: "CUSTOM_SENT", to: "CHAOS_503", action: "chaos:HTTP_503" },
     { id: "sim:chaos-429", from: "CHAOS_503", to: "CHAOS_429", action: "chaos:HTTP_429" },
     { id: "sim:chaos-none", from: "CHAOS_429", to: "IDLE", action: "chaos:NONE" },
+  ],
+};
+
+export type ReconciliationLabState =
+  | "AUDIT_TAB"
+  | "LAB_ALL"
+  | "LAB_METRIC_FILTERED"
+  | "LAB_SINGLE_RAN"
+  | "LAB_CLI_MODE"
+  | "LAB_CLI_RAN"
+  | "LAB_ALL_RAN";
+
+/** 3자 차액 대사 화면의 탭 전환·고정 메트릭 필터·gRPC JVM/CLI 스트림 실행·무한 스크롤 전이 그래프. */
+export const RECONCILIATION_LAB_GRAPH: StateGraph<ReconciliationLabState> = {
+  states: [
+    "AUDIT_TAB",
+    "LAB_ALL",
+    "LAB_METRIC_FILTERED",
+    "LAB_SINGLE_RAN",
+    "LAB_CLI_MODE",
+    "LAB_CLI_RAN",
+    "LAB_ALL_RAN",
+  ],
+  edges: [
+    { id: "rec:open-lab", from: "AUDIT_TAB", to: "LAB_ALL", action: "tab:experiments" },
+    { id: "rec:metric-amp", from: "LAB_ALL", to: "LAB_METRIC_FILTERED", action: "metric:CALL_AMPLIFICATION" },
+    { id: "rec:run-c2", from: "LAB_METRIC_FILTERED", to: "LAB_SINGLE_RAN", action: "run:C2" },
+    { id: "rec:metric-reset", from: "LAB_SINGLE_RAN", to: "LAB_ALL", action: "metric:ALL" },
+    { id: "rec:engine-cli", from: "LAB_ALL", to: "LAB_CLI_MODE", action: "engine:LOCAL_CLI_COMMAND" },
+    { id: "rec:run-cli", from: "LAB_CLI_MODE", to: "LAB_CLI_RAN", action: "run:CLI_EXP_REPORT_CHECK" },
+    { id: "rec:engine-jvm", from: "LAB_CLI_RAN", to: "LAB_ALL", action: "engine:IN_PROCESS_JVM" },
+    { id: "rec:run-all", from: "LAB_ALL", to: "LAB_ALL_RAN", action: "run:ALL" },
+    { id: "rec:back-audit", from: "LAB_ALL_RAN", to: "AUDIT_TAB", action: "tab:audit" },
   ],
 };
 

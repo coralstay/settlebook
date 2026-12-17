@@ -4,6 +4,7 @@ plugins {
 	id("org.springframework.boot") version "4.2.0"
 	id("io.spring.dependency-management") version "1.1.7"
 	id("info.solidsoft.pitest") version "1.19.0"
+	id("com.google.protobuf") version "0.9.5"
 }
 
 group = "com.settlebook"
@@ -21,6 +22,7 @@ repositories {
 
 extra["springCloudGcpVersion"] = "9.0.0"
 extra["springCloudVersion"] = "2026.0.0"
+val protocVersion = "4.33.6"
 
 val jooqCodegenSourceSet = sourceSets.create("jooqCodegen") {
 	java.srcDir("src/jooqCodegen/java")
@@ -44,6 +46,10 @@ dependencies {
 	implementation("com.google.cloud:spring-cloud-gcp-starter-pubsub")
 	implementation("org.flywaydb:flyway-database-postgresql")
 	implementation("org.springframework.cloud:spring-cloud-starter-circuitbreaker-resilience4j")
+	implementation("io.grpc:grpc-netty-shaded")
+	implementation("io.grpc:grpc-protobuf")
+	implementation("io.grpc:grpc-stub")
+	compileOnly("javax.annotation:javax.annotation-api:1.3.2")
 	compileOnly("org.projectlombok:lombok")
 	annotationProcessor("org.projectlombok:lombok")
 	runtimeOnly("io.micrometer:micrometer-registry-prometheus")
@@ -70,6 +76,7 @@ dependencies {
 	testImplementation("org.testcontainers:testcontainers-postgresql")
 	testImplementation("com.tngtech.archunit:archunit-junit5:1.5.1")
 	testImplementation("org.quicktheories:quicktheories:0.26")
+	testImplementation("io.grpc:grpc-inprocess")
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
@@ -85,6 +92,15 @@ dependencyManagement {
 val jooqGeneratedDir = layout.buildDirectory.dir("generated-src/jooq/main")
 
 sourceSets["main"].java.srcDir(jooqGeneratedDir)
+sourceSets["main"].extensions.configure<org.gradle.api.file.SourceDirectorySet>("proto") {
+	srcDir("../../contracts/proto")
+}
+
+protobuf {
+	protoc {
+		artifact = "com.google.protobuf:protoc:$protocVersion"
+	}
+}
 
 val generateJooq = tasks.register<JavaExec>("generateJooq") {
 	group = "jooq"
@@ -120,6 +136,7 @@ jacoco {
 
 val jacocoExcludes = listOf(
 	"com/settlebook/api/jooq/**",
+	"com/settlebook/api/proto/**",
 	"com/settlebook/api/SettlebookApiApplication*",
 	"com/settlebook/api/config/LocalDemoDataSeeder*"
 )

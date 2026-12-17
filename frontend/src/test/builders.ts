@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 컴포넌트 테스트(Vitest)와 브라우저 종단간 테스트(Playwright)가 같은 API 응답 모양을 써야 타입 변경 시 둘이 함께
 //   깨지는데, 기존 fixtures.ts는 vitest를 가져와 Playwright에서 불러올 수 없었다.
@@ -18,11 +18,14 @@ import type {
   CapabilitiesView,
   CircuitBreakerStatus,
   DailySettlementView,
+  ExperimentExecutionView,
+  ExperimentReportView,
   KeysetLedgerPage,
   LedgerEntryView,
   LedgerLineView,
   ReconciliationRunView,
   RuleSnapshot,
+  ScenarioExecutionResultView,
   SettlementCalculationResult,
   SettlementRuleSpec,
   StoreView,
@@ -244,6 +247,152 @@ export function makePreview(overrides: Partial<SettlementCalculationResult> = {}
         makeLine({ lineNo: 2, entrySide: "CREDIT", accountCode: "4010", accountName: "과세 매출", amountKrw: 31_000 }),
       ],
     },
+    ...overrides,
+  };
+}
+
+export function makeExperimentReport(overrides: Partial<ExperimentReportView> = {}): ExperimentReportView {
+  return {
+    reportDate: "2026-12-17",
+    scenarios: [
+      {
+        id: "C1",
+        category: "CONCURRENCY",
+        title: "웹훅 중복 폭주(12스레드) + 신규 주문(4스레드) 동시 경합",
+        problemSummary: "중복 재전송과 신규 주문 동시 유입 시 행 잠금 경합을 측정합니다.",
+        fixSummary: "중복 이벤트를 잠금 획득 전에 선차단하고 누진 요율만 잠금을 획득합니다.",
+        expectedVerdict: "오류 0건, 로열티 4,400 KRW 정확 일치",
+        reproCommand: "make experiment SCENARIO=C1",
+        metrics: [
+          { key: "tiered.freshP50Ms", label: "누진제 신규 주문 p50 지연 (ms)", baselineValue: "112", afterValue: "81", deltaText: "-31", improved: true },
+        ],
+      },
+      {
+        id: "C2",
+        category: "CONCURRENCY",
+        title: "단일 전표 8스레드 동시 전송 증폭 및 회로 차단기 오개방",
+        problemSummary: "동일 전표 1건에 8스레드가 동시 전송하면 외부 POST가 8배 증폭됩니다.",
+        fixSummary: "단일 비행 병합(Single-Flight)으로 8스레드를 1회 실행에 합류시켰습니다.",
+        expectedVerdict: "외부 POST 1회, 회로 차단기 CLOSED 유지",
+        reproCommand: "make experiment SCENARIO=C2",
+        metrics: [
+          { key: "erpPostCallsOnSuccess", label: "정상 응답 시 외부 POST 호출 수", baselineValue: "8", afterValue: "1", deltaText: "-7", improved: true },
+          { key: "cbState", label: "실행 직후 회로 차단기 상태", baselineValue: "OPEN", afterValue: "CLOSED", deltaText: "OPEN -> CLOSED", improved: true },
+        ],
+      },
+      {
+        id: "C3",
+        category: "CONCURRENCY",
+        title: "활성 트래픽 중 실시간 3자 대사 및 진행 중 오탐 경보",
+        problemSummary: "전송 진행 중(PENDING) 전표로 거짓 불일치 경보가 발생합니다.",
+        fixSummary: "5분 유예 구간 내 전표를 PIPELINE_IN_FLIGHT(alertable=false)로 분류했습니다.",
+        expectedVerdict: "찢어진 읽기 0건, 거짓 경보 0건",
+        reproCommand: "make experiment SCENARIO=C3",
+        metrics: [
+          { key: "falsePositive", label: "진행 중 전표 거짓 경보 건수", baselineValue: "3", afterValue: "0", deltaText: "-3", improved: true },
+        ],
+      },
+      {
+        id: "R1",
+        category: "RECONCILIATION",
+        title: "배달 플랫폼 웹훅 침묵 유실 (정산서 5건 중 1건 미도달)",
+        problemSummary: "미도달 웹훅은 1계층 내부 대사에서 MATCHED(0 KRW)로 오판됩니다.",
+        fixSummary: "2계층 외부 원천 대사 키 차집합으로 누락 주문을 탐지합니다.",
+        expectedVerdict: "누락 주문 1건(MISMATCHED) 탐지",
+        reproCommand: "make experiment SCENARIO=R1",
+        metrics: [
+          { key: "tier2", label: "2계층 외부 원천 대사 탐지 여부", baselineValue: "-", afterValue: "true", deltaText: "- -> true", improved: true },
+        ],
+      },
+      {
+        id: "R2",
+        category: "RECONCILIATION",
+        title: "외부 회계 수동 삭제(1건) + 시점 복구 고아 전표(1건)",
+        problemSummary: "외부 수동 삭제 및 고아 전표는 내부 SENT 테이블만으로 탐지되지 않습니다.",
+        fixSummary: "외부 GET /erp/v1/vouchers 원천 조회로 양방향 차집합을 비교합니다.",
+        expectedVerdict: "외부 누락 1건 + 고아 1건 동시 탐지",
+        reproCommand: "make experiment SCENARIO=R2",
+        metrics: [
+          { key: "missingInErpCount", label: "외부 원장 누락 전표 건수", baselineValue: "-", afterValue: "1", deltaText: "- -> 1", improved: true },
+        ],
+      },
+      {
+        id: "R3",
+        category: "RECONCILIATION",
+        title: "합계 0원 상쇄 불일치 (+22,000 누락 / -22,000 초과)",
+        problemSummary: "누락과 초과 금액이 같으면 합계 대사에서 0 KRW로 은폐됩니다.",
+        fixSummary: "주문 키 집합 대조로 누락·초과 버킷을 분리 보고합니다.",
+        expectedVerdict: "누락 1건 + 초과 1건 동시 탐지",
+        reproCommand: "make experiment SCENARIO=R3",
+        metrics: [
+          { key: "extraOrdersCount", label: "초과 주문 건수", baselineValue: "-", afterValue: "1", deltaText: "- -> 1", improved: true },
+        ],
+      },
+      {
+        id: "R4",
+        category: "RECONCILIATION",
+        title: "외부 커밋 후 504 시간 초과 재시도 (재시도 전 선조회)",
+        problemSummary: "외부 저장 후 시간 초과 시 블라인드 재전송이 중복 POST를 유발합니다.",
+        fixSummary: "재시도 전 GET 선조회로 기커밋 전표를 중복 POST 없이 회수합니다.",
+        expectedVerdict: "GET 선조회 1회, 총 POST 1회",
+        reproCommand: "make experiment SCENARIO=R4",
+        metrics: [
+          { key: "totalErpPostCalls", label: "누적 외부 POST 전송 횟수", baselineValue: "2", afterValue: "1", deltaText: "-1", improved: true },
+        ],
+      },
+    ],
+    architecturalLimits: [
+      {
+        id: "L1",
+        title: "단일 자바 가상 머신 프로세스 메모리 경계",
+        scope: "Single-Flight",
+        remainingLimit: "단일 인스턴스 내부 동시 스레드만 병합하며 수평 확장 인스턴스 간 호출은 메모리로 막지 못합니다.",
+        mitigationPrinciple: "데이터베이스 행 잠금과 외부 멱등성 키에 위임합니다.",
+      },
+    ],
+    reproducibleCommands: [
+      {
+        id: "CMD_ALL",
+        label: "전체 7개 실험 재현 실행",
+        command: "make experiment",
+        description: "전체 7개 시나리오를 PostgreSQL 18에서 재현 실행합니다.",
+      },
+    ],
+    ...overrides,
+  };
+}
+
+export function makeScenarioExecutionResult(
+  overrides: Partial<ScenarioExecutionResultView> = {}
+): ScenarioExecutionResultView {
+  return {
+    id: "C2",
+    category: "CONCURRENCY",
+    title: "단일 전표 8스레드 동시 전송 증폭 및 회로 차단기 오개방",
+    passed: true,
+    durationMs: 145,
+    summary: "단일 비행 병합이 8스레드 동시 호출을 1회로 병합해 회로 차단기 오개방을 차단했습니다.",
+    reproCommand: "make experiment SCENARIO=C2",
+    measuredMetrics: {
+      concurrentCallers: 8,
+      erpPostCallsOnSuccess: 1,
+      erpPostCallsOn503: 1,
+      circuitBreakerStateAfterSingleVoucher: "CLOSED",
+    },
+    assertions: ["정상 응답 8스레드 동시 전송 → 외부 POST 1회", "회로 차단기 최종 상태 CLOSED"],
+    ...overrides,
+  };
+}
+
+export function makeExperimentExecution(
+  overrides: Partial<ExperimentExecutionView> = {}
+): ExperimentExecutionView {
+  return {
+    scenario: "C2",
+    executedAt: "2026-12-17T08:00:00Z",
+    totalDurationMs: 145,
+    allPassed: true,
+    results: [makeScenarioExecutionResult()],
     ...overrides,
   };
 }

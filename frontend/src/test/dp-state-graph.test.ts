@@ -30,6 +30,7 @@ import {
   floydWarshall,
   INTERNAL_PAGE_LINKS,
   LEDGER_STATE_GRAPH,
+  RECONCILIATION_LAB_GRAPH,
   reconstructShortestPath,
   RULE_STATE_GRAPH,
   SIMULATOR_STATE_GRAPH,
@@ -168,6 +169,7 @@ describe("ISO/IEC/IEEE 29119-4 State Transition Coverage (0-Switch Edge & 1-Swit
     { name: "ledger cursors & T-account", graph: LEDGER_STATE_GRAPH, start: "P1_COLLAPSED", expectedPairs: 26 },
     { name: "rules lifecycle (non-strongly-connected)", graph: RULE_STATE_GRAPH, start: "LIST_V2", expectedPairs: 4 },
     { name: "simulator presets & chaos", graph: SIMULATOR_STATE_GRAPH, start: "IDLE", expectedPairs: 11 },
+    { name: "reconciliation & concurrency lab tabs", graph: RECONCILIATION_LAB_GRAPH, start: "AUDIT_TAB", expectedPairs: 15 },
   ];
 
   it.each(stateMachines)(
