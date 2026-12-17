@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "app_name": "settlebook",
+  "project_id": "settlebook-coralstay",
+  "region": "asia-northeast3",
+  "default_steps": [1, 5, 25, 50],
+  "require_immutable_digest": true,
+  "soak_seconds": 120,
+  "poll_interval_seconds": 30,
+  "thresholds": {
+    "min_canary_requests": 15,
+    "min_baseline_requests": 10,
+    "max_error_rate": 0.02,
+    "max_error_rate_delta": 0.015,
+    "hard_abort_error_rate": 0.25,
+    "max_p95_ms": 4000.0,
+    "max_p95_ratio_vs_baseline": 2.0,
+    "min_regression_p95_ms": 300.0,
+    "max_instance_crashes": 0,
+    "max_synthetic_failures": 0,
+    "max_canary_age_hours": 24.0
+  },
+  "tiers": [
+    {
+      "name": "simulator",
+      "service": "external-simulator",
+      "ingress": "internal",
+      "session_affinity": false,
+      "warmup_requests": 2,
+      "synthetic_probe_rounds": 0,
+      "probes": []
+    },
+    {
+      "name": "api",
+      "service": "settlebook-api",
+      "ingress": "internal",
+      "session_affinity": false,
+      "warmup_requests": 2,
+      "synthetic_probe_rounds": 0,
+      "probes": [],
+      "extra_env_vars": {
+        "SPRING_PROFILES_ACTIVE": "serverless,demo",
+        "SETTLEBOOK_ENVIRONMENT": "prod"
+      }
+    },
+    {
+      "name": "web",
+      "service": "settlebook-web",
+      "ingress": "all",
+      "session_affinity": true,
+      "warmup_requests": 3,
+      "synthetic_probe_rounds": 5,
+      "probes": [
+        {
+          "path": "/",
+          "method": "GET",
+          "expected_status": 200,
+          "timeout_seconds": 45
+        },
+        {
+          "path": "/v3/api-docs",
+          "method": "GET",
+          "expected_status": 200,
+          "timeout_seconds": 45
+        },
+        {
+          "path": "/sim/chaos",
+          "method": "GET",
+          "expected_status": 200,
+          "timeout_seconds": 45
+        }
+      ]
+    }
+  ]
+}

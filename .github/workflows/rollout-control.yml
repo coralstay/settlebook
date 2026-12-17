@@ -1,0 +1,149 @@
+# ---
+# title: .github/workflows/rollout-control.yml
+# description: '빌드 없이 10~20초 내에 settlebook Cloud Run 3종 계층의 카나리 단계 전진(advance)·전면 승격(promote)·비상 수동 롤백(rollback)·상태 조회(status)를 실행하는 고속 롤아웃 제어 워크플로'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-17'
+# updated_date: '2026-12-17'
+# ---
+
+name: Rollout Control (Advance / Promote / Emergency Rollback)
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "실행 동작 (status: 전체 계층 조회, advance: 다음 단계 승격, promote: 100% 승격, rollback: 즉시 stable/prev-stable 100% 복구)"
+        required: true
+        default: "status"
+        type: choice
+        options:
+          - status
+          - advance
+          - promote
+          - rollback
+      tier:
+        description: "대상 계층 (web / api / simulator)"
+        required: false
+        default: "web"
+        type: choice
+        options:
+          - web
+          - api
+          - simulator
+      canary_steps:
+        description: "카나리 단계 비율 배열(쉼표 구분, 예: 1,5,25,50 또는 10,50)"
+        required: false
+        default: "1,5,25,50"
+        type: string
+      soak_seconds:
+        description: "advance 직후 집중 관찰 시간(초)"
+        required: false
+        default: "120"
+        type: string
+      target_revision:
+        description: "비상 롤백 시 수동 지정 리비전(비우면 자동 prev-stable 복구)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rollout-settlebook
+  cancel-in-progress: false
+
+env:
+  GCP_REGION: asia-northeast3
+
+jobs:
+  rollout-control:
+    name: Fast Cloud Run Rollout Control (${{ inputs.action }} / ${{ inputs.tier || 'web' }})
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ROLLOUT_ACTION: ${{ inputs.action }}
+      ROLLOUT_TIER: ${{ inputs.tier || 'web' }}
+      CANARY_STEPS: ${{ inputs.canary_steps || '1,5,25,50' }}
+      SOAK_SECONDS: ${{ inputs.soak_seconds || '120' }}
+      TARGET_REVISION: ${{ inputs.target_revision || '' }}
+      PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Checkout pinned progressive delivery engine (coralstay/canary-rollout-lab)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: coralstay/canary-rollout-lab
+          ref: 7c52f32338827f6ec69d2a3a699cdcc13d7485d0
+          path: .rollout-engine
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation (Keyless OIDC)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Execute rollout control action (${{ inputs.action }})
+        run: |
+          export PYTHONPATH=".rollout-engine"
+          case "${ROLLOUT_ACTION}" in
+            status)
+              python3 .rollout-engine/engine/canary_rollout.py \
+                --manifest deploy/rollout.json \
+                --project "${PROJECT_ID}" \
+                --region "${GCP_REGION}" \
+                --steps "${CANARY_STEPS}" \
+                status | tee control-result.json
+              ;;
+            advance)
+              python3 .rollout-engine/engine/canary_rollout.py \
+                --manifest deploy/rollout.json \
+                --project "${PROJECT_ID}" \
+                --region "${GCP_REGION}" \
+                --steps "${CANARY_STEPS}" \
+                advance \
+                --tier "${ROLLOUT_TIER}" \
+                --soak-seconds "${SOAK_SECONDS}" | tee control-result.json
+              ;;
+            promote)
+              python3 .rollout-engine/engine/canary_rollout.py \
+                --manifest deploy/rollout.json \
+                --project "${PROJECT_ID}" \
+                --region "${GCP_REGION}" \
+                --steps "${CANARY_STEPS}" \
+                advance \
+                --tier "${ROLLOUT_TIER}" \
+                --promote \
+                --soak-seconds "${SOAK_SECONDS}" | tee control-result.json
+              ;;
+            rollback)
+              python3 .rollout-engine/engine/canary_rollout.py \
+                --manifest deploy/rollout.json \
+                --project "${PROJECT_ID}" \
+                --region "${GCP_REGION}" \
+                rollback \
+                --tier "${ROLLOUT_TIER}" \
+                --target-revision "${TARGET_REVISION}" | tee control-result.json
+              ;;
+            *)
+              echo "::error::지원하지 않는 rollout action: ${ROLLOUT_ACTION}"
+              exit 1
+              ;;
+          esac
+          {
+            echo "### Settlebook Rollout Control 결과 (\`${ROLLOUT_ACTION}\` / \`${ROLLOUT_TIER}\`)"
+            echo '```json'
+            cat control-result.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

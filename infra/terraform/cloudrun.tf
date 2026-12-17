@@ -82,7 +82,7 @@ resource "google_cloud_run_v2_service" "simulator" {
   }
 
   lifecycle {
-    ignore_changes = [template[0].containers[0].image, scaling]
+    ignore_changes = [template[0].containers[0].image, scaling, traffic]
   }
 
   depends_on = [google_project_service.required]
@@ -247,7 +247,7 @@ resource "google_cloud_run_v2_service" "api" {
   }
 
   lifecycle {
-    ignore_changes = [template[0].containers[0].image, scaling]
+    ignore_changes = [template[0].containers[0].image, scaling, traffic]
   }
 
   depends_on = [
@@ -338,7 +338,7 @@ resource "google_cloud_run_v2_service" "web" {
   }
 
   lifecycle {
-    ignore_changes = [template[0].containers[0].image, scaling]
+    ignore_changes = [template[0].containers[0].image, scaling, traffic]
   }
 
   depends_on = [google_project_service.required]
