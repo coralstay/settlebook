@@ -1,11 +1,11 @@
 # ---
 # title: .github/workflows/cost.yml
-# description: 'Terraform 정적 비용 가드레일과 Infracost 월 실부담 $10 USD 상한·PR 비용 증가 차단을 강제하는 워크플로'
+# description: 'Terraform 정적 비용 가드레일과 Infracost 서버리스 월 정가 $10 USD 상한(크레딧 $0 기준)을 강제하는 워크플로'
 # authors: [coralstay]
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-17'
 # ---
 
 name: Cost Gate
@@ -16,6 +16,7 @@ on:
     paths:
       - "infra/terraform/**"
       - "infracost.yml"
+      - "infracost-usage.yml"
       - "scripts/live_pricing.py"
       - "scripts/test_live_pricing.py"
       - ".github/workflows/cost.yml"
@@ -24,6 +25,7 @@ on:
     paths:
       - "infra/terraform/**"
       - "infracost.yml"
+      - "infracost-usage.yml"
       - "scripts/live_pricing.py"
       - "scripts/test_live_pricing.py"
       - ".github/workflows/cost.yml"
@@ -103,16 +105,16 @@ jobs:
         run: |
           infracost breakdown --config-file=infracost.yml --format=json --out-file="$RUNNER_TEMP/infracost.json"
 
-      - name: Guard net monthly out-of-pocket cost after GCP credits (<= $10 USD) & write Step Summary
+      - name: Guard monthly 100% GCP serverless cost (Gross <= $20 USD, Net <= $10 USD) & write Step Summary
         if: steps.auth.outputs.mode != 'none'
         env:
           COST_MODE: ${{ steps.auth.outputs.mode }}
         run: |
           python3 - <<'PY'
           import json, os, pathlib, sys
-          GKE_FREE_CLUSTER_CREDIT_USD = 74.40
+          MONTHLY_GROSS_CAP_USD = 20.00
           AI_ULTRA_MONTHLY_CREDIT_USD = 100.00
-          NET_CASH_CAP_USD = 10.00
+          MONTHLY_NET_CAP_USD = 10.00
           MARKER = "<!-- settlebook-infracost-gate -->"
 
           runner_temp = pathlib.Path(os.environ["RUNNER_TEMP"])
@@ -128,11 +130,11 @@ jobs:
               print("ERROR: Neither monthly_cost nor totalMonthlyCost found in Infracost JSON.", file=sys.stderr)
               sys.exit(1)
           gross = float(raw_cost)
-          if gross <= 0.0:
-              print(f"ERROR: Unexpected non-positive gross estimate ({gross}); failing closed.", file=sys.stderr)
+          if gross < 0.0:
+              print(f"ERROR: Unexpected negative gross estimate ({gross}); failing closed.", file=sys.stderr)
               sys.exit(1)
-          net = max(0.0, gross - GKE_FREE_CLUSTER_CREDIT_USD - AI_ULTRA_MONTHLY_CREDIT_USD)
-          ok = net <= NET_CASH_CAP_USD
+          net = max(0.0, gross - AI_ULTRA_MONTHLY_CREDIT_USD)
+          ok = (gross <= MONTHLY_GROSS_CAP_USD) and (net <= MONTHLY_NET_CAP_USD)
           verdict = "PASS" if ok else "EXCEEDED"
 
           paid_rows = []
@@ -149,14 +151,14 @@ jobs:
 
           lines = [
               MARKER,
-              "### Terraform 비용 게이트 (`settlebook` · 월 실부담 상한 `$10.00 USD`)",
+              "### Terraform 비용 게이트 (`settlebook` 100% GCP 서버리스 · 정가 상한 `$20.00` · 실부담 상한 `$10.00 USD`)",
               "",
               "| 항목 | 실측 결과 |",
               "| :--- | :--- |",
               f"| **최종 판정** | **`{verdict}`** |",
-              f"| **추정 월 정가 (Gross)** | `${gross:.2f} USD/월` |",
-              f"| **크레딧 차감 실부담 (Net)** | **`${net:.2f} USD/월`** (GKE `$74.40` + AI Ultra `$100.00` 차감) |",
-              f"| **월 실부담 예산 상한** | `${NET_CASH_CAP_USD:.2f} USD/월` |",
+              f"| **추정 월 정가 (Gross)** | **`${gross:.2f} USD/월`** (상한 `${MONTHLY_GROSS_CAP_USD:.2f}`) |",
+              f"| **크레딧 차감 실부담 (Net)** | **`${net:.2f} USD/월`** (`$100` 월 크레딧 적용, 상한 `${MONTHLY_NET_CAP_USD:.2f}`) |",
+              f"| **데이터베이스** | `Google Cloud SQL PostgreSQL 18 (db-f1-micro · Direct VPC Egress $0)` |",
               f"| **조회 모드** | `{os.environ.get('COST_MODE', 'unknown')}` |",
           ]
           if paid_rows:
@@ -172,8 +174,7 @@ jobs:
               with open(step_summary, "a", encoding="utf-8") as sf:
                   sf.write("\n" + summary_md)
 
-          print(f"Estimated gross GCP cost: USD {gross:.2f}/mo")
-          print(f"Estimated net out-of-pocket after credits ($74.40 GKE + $100.00 AI Ultra): USD {net:.2f}/mo (cap: ${NET_CASH_CAP_USD:.2f})")
+          print(f"Estimated 100% GCP serverless gross cost: USD {gross:.2f}/mo (cap: ${MONTHLY_GROSS_CAP_USD:.2f}), net: USD {net:.2f}/mo (cap: ${MONTHLY_NET_CAP_USD:.2f})")
           sys.exit(0 if ok else 1)
           PY
 

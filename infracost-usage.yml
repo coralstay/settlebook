@@ -1,0 +1,41 @@
+# ---
+# title: infracost-usage.yml
+# description: 'Settlebook 100% GCP 서버리스(Cloud Run 3종·Cloud SQL·Artifact Registry·Secret Manager) 월간 요청·저장량 비용 추정치'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-17'
+# updated_date: '2026-12-17'
+# ---
+
+version: 0.1
+resource_usage:
+  google_cloud_run_v2_service.web[0]:
+    monthly_requests: 10000
+    average_request_duration_ms: 120
+    concurrent_requests_per_instance: 10
+  google_cloud_run_v2_service.api[0]:
+    monthly_requests: 10000
+    average_request_duration_ms: 250
+    concurrent_requests_per_instance: 10
+  google_cloud_run_v2_service.simulator[0]:
+    monthly_requests: 3000
+    average_request_duration_ms: 100
+    concurrent_requests_per_instance: 10
+  google_artifact_registry_repository.docker:
+    storage_gb: 2
+  google_secret_manager_secret.datasource_url:
+    active_secret_versions: 1
+    monthly_access_operations: 500
+  google_secret_manager_secret.db_admin_password:
+    active_secret_versions: 1
+    monthly_access_operations: 500
+  google_secret_manager_secret.db_app_password:
+    active_secret_versions: 1
+    monthly_access_operations: 500
+  google_secret_manager_secret.jwt_private_key:
+    active_secret_versions: 1
+    monthly_access_operations: 500
+  google_secret_manager_secret.jwt_public_key:
+    active_secret_versions: 1
+    monthly_access_operations: 500

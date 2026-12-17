@@ -172,7 +172,8 @@ class FailurePointSafeguardTest {
 				null,
 				tenantTx,
 				OBJECT_MAPPER,
-				FIXED_CLOCK
+				FIXED_CLOCK,
+				event -> {}
 			);
 			UUID tenantId = UUID.randomUUID();
 

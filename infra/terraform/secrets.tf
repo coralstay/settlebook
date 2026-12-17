@@ -1,6 +1,7 @@
-# Google Cloud Secret Manager: versioned storage for database credentials and JDBC DSN
+# Google Cloud Secret Manager: versioned storage for Cloud SQL credentials and RS256 JWT keys
 resource "google_secret_manager_secret" "db_admin_password" {
   secret_id = "settlebook-db-admin-password"
+  labels    = local.common_labels
   replication {
     auto {}
   }
@@ -14,6 +15,7 @@ resource "google_secret_manager_secret_version" "db_admin_password" {
 
 resource "google_secret_manager_secret" "db_app_password" {
   secret_id = "settlebook-db-app-password"
+  labels    = local.common_labels
   replication {
     auto {}
   }
@@ -27,6 +29,7 @@ resource "google_secret_manager_secret_version" "db_app_password" {
 
 resource "google_secret_manager_secret" "datasource_url" {
   secret_id = "settlebook-datasource-url"
+  labels    = local.common_labels
   replication {
     auto {}
   }
@@ -46,6 +49,7 @@ resource "tls_private_key" "jwt_signing" {
 
 resource "google_secret_manager_secret" "jwt_private_key" {
   secret_id = "settlebook-jwt-private-key"
+  labels    = local.common_labels
   replication {
     auto {}
   }
@@ -59,6 +63,7 @@ resource "google_secret_manager_secret_version" "jwt_private_key" {
 
 resource "google_secret_manager_secret" "jwt_public_key" {
   secret_id = "settlebook-jwt-public-key"
+  labels    = local.common_labels
   replication {
     auto {}
   }

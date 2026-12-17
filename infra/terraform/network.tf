@@ -1,9 +1,9 @@
-resource "google_project_service" "required" {
-  for_each = toset([
-    "container.googleapis.com",
+locals {
+  base_gcp_services = [
+    "run.googleapis.com",
+    "compute.googleapis.com",
     "sqladmin.googleapis.com",
     "servicenetworking.googleapis.com",
-    "pubsub.googleapis.com",
     "artifactregistry.googleapis.com",
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
@@ -11,10 +11,27 @@ resource "google_project_service" "required" {
     "monitoring.googleapis.com",
     "cloudtrace.googleapis.com",
     "logging.googleapis.com",
+  ]
+  gke_gcp_services = [
+    "container.googleapis.com",
+    "pubsub.googleapis.com",
     "config.googleapis.com",
     "cloudbuild.googleapis.com",
-    "clouddeploy.googleapis.com"
-  ])
+    "clouddeploy.googleapis.com",
+  ]
+  common_labels = {
+    app         = "settlebook"
+    service     = "settlebook"
+    environment = "prod"
+    managed_by  = "terraform"
+  }
+}
+
+resource "google_project_service" "required" {
+  for_each = toset(concat(
+    local.base_gcp_services,
+    var.deploy_mode == "gke" ? local.gke_gcp_services : []
+  ))
 
   service            = each.value
   disable_on_destroy = false
@@ -26,7 +43,18 @@ resource "google_compute_network" "vpc" {
   depends_on              = [google_project_service.required]
 }
 
+# $0 Direct VPC Egress subnet for Cloud Run -> private Cloud SQL and internal service-to-service traffic
+resource "google_compute_subnetwork" "run_subnet" {
+  count                    = var.deploy_mode == "serverless" ? 1 : 0
+  name                     = "settlebook-run-subnet"
+  region                   = var.region
+  network                  = google_compute_network.vpc.id
+  ip_cidr_range            = "10.40.0.0/24"
+  private_ip_google_access = true
+}
+
 resource "google_compute_subnetwork" "gke_subnet" {
+  count                    = var.deploy_mode == "gke" ? 1 : 0
   name                     = "settlebook-gke-subnet"
   region                   = var.region
   network                  = google_compute_network.vpc.id
@@ -61,6 +89,7 @@ resource "google_service_networking_connection" "private_vpc_connection" {
 
 # Static global IPv4 for GCE External Application Load Balancer (HTTPS + ManagedCertificate)
 resource "google_compute_global_address" "ingress_ip" {
+  count        = var.deploy_mode == "gke" ? 1 : 0
   name         = "settlebook-ingress-ip"
   address_type = "EXTERNAL"
   depends_on   = [google_project_service.required]
@@ -68,6 +97,7 @@ resource "google_compute_global_address" "ingress_ip" {
 
 # Modern TLS 1.2+ / TLS 1.3 SSL policy enforced on HTTPS FrontendConfig
 resource "google_compute_ssl_policy" "tls_modern" {
+  count           = var.deploy_mode == "gke" ? 1 : 0
   name            = "settlebook-tls-policy"
   description     = "Enforce modern TLS 1.2/1.3 ciphers for Settlebook HTTPS Load Balancer"
   profile         = "MODERN"

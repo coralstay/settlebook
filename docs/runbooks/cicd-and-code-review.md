@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-14'
-updated_date: '2026-12-15'
+updated_date: '2026-12-17'
 ---
 
 # 지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드 (`settlebook`)
@@ -25,7 +25,7 @@ updated_date: '2026-12-15'
 | **병합 방식** | **`Squash and merge` 전용** (`allow_squash_merge: true`, `allow_merge_commit: false`, `allow_rebase_merge: false`, `required_linear_history: true`, `allow_auto_merge: true`) |
 | **브랜치 정리** | 병합 직후 단기 브랜치 자동 삭제 (`delete_branch_on_merge: true`) |
 | **보호 및 무결성** | `main` 필수 상태 검사 7종(`Backend`, `Frontend`, `Infrastructure & Security`, `Secret Scan`, `IaC/Container CVE`, `SonarQube`, `Source Header`) · 병합 전 최신화(`strict: true`) · 서명 커밋 필수(`required_signatures: true`) · 강제 푸시/삭제 차단 |
-| **릴리스 및 구버전 핫픽스** | **배포 버튼은 사람이 직접 실행(지속적 전달, `workflow_dispatch` 전용)**: `main` 기준 불변 커밋 SHA 이미지 빌드 후 GitOps 릴리스 풀 리퀘스트(`chore/release-prod-helm-tags`)로 `deploy/helm/*/values-prod.yaml` 태그 갱신(`Argo CD` 설치 시 자동 동기화, 미설치 운영 클러스터에서는 병합 직후 `helm upgrade --rollback-on-failure` 수동 적용). 외부 운영·개발·테넌트별 화면과 API 노출은 서버 단일 정본(`/api/v1/capabilities`), `@RequiresFeature` 인터셉터, 프론트엔드 `FeatureGate`로 제어. 구버전 긴급 패치가 실제 필요할 때만 릴리스 태그(`vX.Y.Z`)에서 `release/vX.Y`를 **사후 분기**해 `cherry-pick` |
+| **릴리스 및 구버전 핫픽스** | **배포 버튼은 사람이 직접 실행(지속적 전달, `workflow_dispatch` 전용)**: 기본 서버리스 운영 환경은 [`deploy-cloudrun.yml`](../../.github/workflows/deploy-cloudrun.yml)으로 `Google Cloud Run` 3종(`settlebook-simulator`·`settlebook-api`·`settlebook-web`, 최소 인스턴스 0·요청 시 과금)에 `dev`(외부 트래픽 0% 개발 프리뷰 태그) 또는 `prod`(후보 검수 후 무중단 100% 전환)로 수동 배포합니다. 선택적 `Google Kubernetes Engine` 운영 모드는 [`cd-image-release.yml`](../../.github/workflows/cd-image-release.yml)으로 `deploy/helm/*/values-prod.yaml` 태그 갱신 풀 리퀘스트를 생성합니다. 외부 운영·개발·테넌트별 화면과 API 노출은 서버 단일 정본(`/api/v1/capabilities`), `@RequiresFeature` 인터셉터, 프론트엔드 `FeatureGate`로 제어하며, 구버전 긴급 패치는 실제 필요 시 릴리스 태그(`vX.Y.Z`)에서 `release/vX.Y`를 사후 분기해 `cherry-pick`합니다. |
 
 ---
 
@@ -58,8 +58,9 @@ flowchart TD
 | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | `main` 대상 풀 리퀘스트, `main` 푸시, `workflow_call` | ① `backend-verify`: `Java 25`, `./gradlew check pitest` (9계층 테스트: `JUnit`·`QuickTheories`·`ArchUnit`·`Testcontainers`·`JaCoCo`·`PIT`) 및 실행 요약 게시<br>② `frontend-verify`: `Node.js 24`, `npm ci`, `npm run lint`, `Vitest` 보고서, `npm run build`<br>③ `infra-and-security`: `Terraform fmt/validate` + 오프라인 `$10` 비용 가드레일, `Helm` 차트 3종 린트, `Gitleaks`, `docs/reports/` 무결성 대조(`--check`), `Trivy` 설정 취약점 차단(`HIGH`/`CRITICAL`) | `backend-verification-reports`, `frontend-vitest-report`, `verification-reports-raw` 아티팩트 및 실행 요약 출력 | 기본 `GITHUB_TOKEN` |
 | [`.github/workflows/security.yml`](../../.github/workflows/security.yml) | `main` 대상 풀 리퀘스트, `main` 푸시, 매일 03:00 한국 표준시(`0 18 * * *`), 수동 실행 | ① `secret-and-sast`: 전체 이력 `Gitleaks`, 프론트엔드 `npm audit --audit-level=high`<br>② `iac-and-container-scan`: `Checkov`(참고 모드), `Trivy` 설정 차단, 백엔드 실행 `JAR` 및 컨테이너 이미지 3종(`settlebook-api`, `external-simulator`, `settlebook-web`) 빌드 → `Trivy` 취약점 차단(`HIGH`/`CRITICAL`), `SARIF` 3종 보안 탭 업로드, `CycloneDX` 소프트웨어 자재 명세서 3종 생성 | GitHub Security `SARIF` 경고 3종, `container-sbom-cyclonedx` 아티팩트 | 기본 `GITHUB_TOKEN` |
 | [`.github/workflows/sonar.yml`](../../.github/workflows/sonar.yml) | 풀 리퀘스트, 수동 실행 | 임시 `PostgreSQL 17` + `SonarQube Community` 서비스 컨테이너 기동, `Java 25` 바이트코드 및 `JaCoCo XML` 커버리지 생성 후 `sonar-scanner-cli` 품질 게이트 대기 | 품질 게이트 통과/차단 | 없음 (매 실행마다 임시 관리자 비밀번호·토큰 자동 생성) |
-| [`.github/workflows/cost.yml`](../../.github/workflows/cost.yml) | `infra/terraform/**`·`infracost.yml`·`scripts/live_pricing.py`·`scripts/test_live_pricing.py` 변경 풀 리퀘스트/`main` 푸시, 수동 실행 | 오프라인 정적 비용 가드레일(`infra/terraform/check_cost_guardrails.py`) 및 `scripts/` 단위 테스트(`unittest`) 항상 실행 → 인증 토큰 존재 시 `Infracost` v2 또는 v0.10 실행 후 크레딧(`$74.40` 클러스터 무료 + `$100.00` 월 크레딧) 차감 실부담 `<= $10.00 USD` 강제 | `$GITHUB_STEP_SUMMARY` 요약표 및 멱등 풀 리퀘스트 비용표 코멘트(v2·v0.10 모두 지원), 실부담 초과 시 차단 | 선택: `INFRACOST_CLI_AUTHENTICATION_TOKEN` 또는 `INFRACOST_API_KEY` |
-| [`.github/workflows/cd-image-release.yml`](../../.github/workflows/cd-image-release.yml) | 수동 실행(`workflow_dispatch`, 대상 환경 `deploy_env`, `main` 브랜치 전용) | ① `ci.yml` 재호출 전체 통과 필수 및 `refs/heads/main` 분기 가드<br>② `Java 25` 실행 `JAR` 빌드 + `Google Cloud` 워크로드 신원 연합(`OpenID Connect`) 무키 인증<br>③ 컨테이너 3종 불변 태그(`:GITHUB_SHA`) 빌드 → `Trivy` 취약점 차단 → `CycloneDX` 소프트웨어 자재 명세서 → `Artifact Registry` 푸시 → `SLSA v1.0` 빌드 출처 증명<br>④ 허용 목록 검증된 `deploy_env` 기준 `deploy/helm/*/values-${DEPLOY_ENV}.yaml` 태그 갱신 릴리스 Pull Request 생성 및 병합 후 적용용 `Helm` 업그레이드 명령 요약 출력(`Argo CD` 설치 시 자동 동기화 연계) | `release-sbom-cyclonedx` 아티팩트, `SLSA` 증명 3종, `chore/release-prod-helm-tags` GitOps 릴리스 Pull Request | 필수 비밀값: `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOYER_SERVICE_ACCOUNT` |
+| [`.github/workflows/cost.yml`](../../.github/workflows/cost.yml) | `infra/terraform/**`·`infracost.yml`·`infracost-usage.yml`·`scripts/live_pricing.py`·`scripts/test_live_pricing.py` 변경 풀 리퀘스트/`main` 푸시, 수동 실행 | 오프라인 정적 비용 가드레일(`infra/terraform/check_cost_guardrails.py`: 서버리스 `min_instance_count=0`·`cpu_idle=true`·`max_instances<=3`·VPC 커넥터 금지 + Cloud SQL `db-f1-micro`/단일 존 가드) 및 `scripts/` 단위 테스트 항상 실행 → 인증 토큰 존재 시 `Infracost` v2 또는 v0.10 실행 후 월 정가 `<= $20.00` · 크레딧 차감 실부담 `<= $10.00 USD` 강제 | `$GITHUB_STEP_SUMMARY` 요약표 및 멱등 풀 리퀘스트 비용표 코멘트, 상한 초과 시 차단 | 선택: `INFRACOST_CLI_AUTHENTICATION_TOKEN` 또는 `INFRACOST_API_KEY` |
+| [`.github/workflows/deploy-cloudrun.yml`](../../.github/workflows/deploy-cloudrun.yml) | 수동 실행(`workflow_dispatch`, 대상 환경 `dev` 또는 `prod`, `main` 브랜치 전용) | ① `ci.yml` 재호출 전체 통과 필수 및 `refs/heads/main` 분기 가드<br>② `Java 25` 실행 `JAR` 빌드 + `Google Cloud` 워크로드 신원 연합(`OpenID Connect`) 무키 인증<br>③ 컨테이너 3종 불변 태그(`:GITHUB_SHA`) 빌드 → `Trivy` 취약점 차단 → `CycloneDX` 소프트웨어 자재 명세서 → `Artifact Registry` 푸시 → `SLSA v1.0` 빌드 출처 증명<br>④ `external-simulator`(내부) → `settlebook-api`(내부, `Cloud SQL 18`) → `settlebook-web`(공개 게이트웨이) 순으로 `--no-traffic` 태그 배포 후 `settlebook-web`을 통한 `/`, `/v3/api-docs`, `/sim/chaos` 종단 검수 통과 시 `dev`는 외부 트래픽 0% 프리뷰 유지, `prod`는 `--to-latest` 무중단 전환(실패 시 직전 리비전 자동 보존) | `release-sbom-cyclonedx-cloudrun` 아티팩트, `SLSA` 증명 3종, `dev` 프리뷰 주소 또는 `prod` 운영 승격 | 필수 비밀값: `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOYER_SERVICE_ACCOUNT` |
+| [`.github/workflows/cd-image-release.yml`](../../.github/workflows/cd-image-release.yml) | 수동 실행(`workflow_dispatch`, 대상 환경 `deploy_env`, `main` 브랜치 전용, 선택 `deploy_mode=gke`용) | ① `ci.yml` 재호출 전체 통과 필수 및 `refs/heads/main` 분기 가드<br>② `Java 25` 실행 `JAR` 빌드 + `Google Cloud` 워크로드 신원 연합(`OpenID Connect`) 무키 인증<br>③ 컨테이너 3종 불변 태그(`:GITHUB_SHA`) 빌드 → `Trivy` 취약점 차단 → `CycloneDX` 소프트웨어 자재 명세서 → `Artifact Registry` 푸시 → `SLSA v1.0` 빌드 출처 증명<br>④ 허용 목록 검증된 `deploy_env` 기준 `deploy/helm/*/values-${DEPLOY_ENV}.yaml` 태그 갱신 릴리스 Pull Request 생성 및 병합 후 적용용 `Helm` 업그레이드 명령 요약 출력(`Argo CD` 설치 시 자동 동기화 연계) | `release-sbom-cyclonedx` 아티팩트, `SLSA` 증명 3종, `chore/release-prod-helm-tags` GitOps 릴리스 Pull Request | 필수 비밀값: `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOYER_SERVICE_ACCOUNT` |
 | [`cloudbuild.yaml`](../../cloudbuild.yaml) | `Google Cloud Build` 트리거 또는 수동 제출 | `Gradle` 실행 `JAR` 빌드 → 이미지 3종 빌드·`Artifact Registry` 푸시 → `Google Cloud Deploy` 릴리즈(`rel-${SHORT_SHA}`, `skaffold.yaml`) 생성 | `Google Kubernetes Engine` 배포 릴리즈 | `Google Cloud` 서비스 계정 권한 |
 | [`.github/workflows/weekly-report.yml`](../../.github/workflows/weekly-report.yml) | 매주 월요일 09:00 한국 표준시(`0 0 * * 1`), 수동 실행 | 백엔드 9계층 전체 검증(`./gradlew check pitest`), 프론트엔드·`Terraform`·`Helm`·`gitleaks`·`trivy`·`actionlint` 실측 후 `scripts/generate_verification_reports.py` 실행 및 `--check` 무결성 검증 | `docs/reports/` 갱신 시 `chore/weekly-verification-report` 브랜치 풀 리퀘스트 생성·갱신 | 기본 `GITHUB_TOKEN` |
 | [`.github/workflows/weekly-ops-report.yml`](../../.github/workflows/weekly-ops-report.yml) | 매주 월요일 09:15 한국 표준시(`15 0 * * 1`), 수동 실행 | [`scripts/generate_ops_report.py`](../../scripts/generate_ops_report.py)로 라이브 엔드포인트·`TLS` 만료·보안 헤더·서울 리전 실시간 단가·의존성 공급망·주간 활동을 원시 JSON으로 수집하고 `--check` 무결성 검증 | `docs/ops-reports/OPS_REPORT.md` 및 원시 JSON 갱신 시 `chore/weekly-ops-report` 브랜치 풀 리퀘스트 생성·갱신 | 기본 `GITHUB_TOKEN` (선택: Google Cloud 워크로드 신원 연합 비밀값) |
@@ -147,5 +148,13 @@ python3 -m unittest discover -s scripts -p "test_*.py" -v
 
 # 3. 워크플로 문법 및 파일 헤더 규칙 점검
 actionlint .github/workflows/*.yml
-source-header lint .github/copilot-instructions.md .github/workflows/weekly-copilot-review.yml docs/reviews/README.md docs/runbooks/cicd-and-code-review.md scripts/weekly_copilot_review.py scripts/test_weekly_copilot_review.py
+source-header lint --strict .
+
+# 4. act로 풀 리퀘스트 푸시 전 로컬 GitHub Actions 잡 사전 검증 (.actrc 자동 적용)
+act pull_request -W .github/workflows/ci.yml -j source-header
+act pull_request -W .github/workflows/cost.yml -j cost-guardrails
+
+# 5. 실시간 Google Cloud 서버리스 배포 상태·고아 과금 자원(GKE·고정 IP·포워딩 규칙·VPC 커넥터) 0건 일괄 점검
+python3 scripts/check_deploy_status.py
+python3 scripts/check_deploy_status.py --json
 ```

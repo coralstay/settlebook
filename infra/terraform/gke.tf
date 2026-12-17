@@ -1,18 +1,30 @@
 resource "google_artifact_registry_repository" "docker" {
+  # checkov:skip=CKV_GCP_84:Google-managed encryption kept to stay within $10 monthly budget guardrail
   location      = var.region
   repository_id = "settlebook"
   description   = "Container images for settlebook-api, external-simulator, and settlebook-web"
   format        = "DOCKER"
-  depends_on    = [google_project_service.required]
+  labels        = local.common_labels
+
+  cleanup_policies {
+    id     = "keep-recent-images"
+    action = "KEEP"
+    most_recent_versions {
+      keep_count = 5
+    }
+  }
+
+  depends_on = [google_project_service.required]
 }
 
 resource "google_container_cluster" "autopilot" {
+  count    = var.deploy_mode == "gke" ? 1 : 0
   name     = var.cluster_name
   location = var.region
 
   enable_autopilot = true
   network          = google_compute_network.vpc.id
-  subnetwork       = google_compute_subnetwork.gke_subnet.id
+  subnetwork       = google_compute_subnetwork.gke_subnet[0].id
 
   ip_allocation_policy {
     cluster_secondary_range_name  = "gke-pods"

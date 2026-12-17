@@ -1,0 +1,389 @@
+# ---
+# title: .github/workflows/deploy-cloudrun.yml
+# description: '사람 수동 실행(workflow_dispatch) 시 CI·Trivy CVE·SBOM·SLSA v1.0 통과 후 Cloud Run 3종(simulator·api·web)을 dev 무료 프리뷰(외부 트래픽 0%) 또는 prod 무중단 승격 배포하는 서버리스 워크플로'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-17'
+# updated_date: '2026-12-17'
+# ---
+
+name: Deploy Serverless (Cloud Run dev/prod)
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_env:
+        description: "배포 대상 환경 (dev: 외부 트래픽 0% 개발 프리뷰 태그 주소, prod: 후보 검수 후 외부 운영 100% 전환)"
+        required: true
+        default: "dev"
+        type: choice
+        options:
+          - dev
+          - prod
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-cloudrun-${{ inputs.deploy_env || 'dev' }}
+  cancel-in-progress: false
+
+env:
+  GCP_REGION: asia-northeast3
+  ARTIFACT_REGISTRY_REPO: settlebook
+  SIM_SERVICE: external-simulator
+  API_SERVICE: settlebook-api
+  WEB_SERVICE: settlebook-web
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy-cloudrun:
+    name: Build, CVE Gate, SBOM, Push, SLSA Attest & Deploy Cloud Run (${{ inputs.deploy_env || 'dev' }})
+    needs: ci
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      DEPLOY_ENV: ${{ inputs.deploy_env || 'dev' }}
+      PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6.5.0
+
+      - name: Build Spring Boot executable JARs
+        working-directory: backend
+        run: ./gradlew :settlebook-api:bootJar :external-simulator:bootJar --console=plain
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation (Keyless OIDC)
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
+
+      - name: Build immutable container images
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          REGISTRY="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REGISTRY_REPO}"
+          API_IMAGE="${REGISTRY}/settlebook-api:${IMAGE_TAG}"
+          SIM_IMAGE="${REGISTRY}/external-simulator:${IMAGE_TAG}"
+          WEB_IMAGE="${REGISTRY}/settlebook-web:${IMAGE_TAG}"
+          docker build -t "${API_IMAGE}" backend/settlebook-api
+          docker build -t "${SIM_IMAGE}" backend/external-simulator
+          docker build -t "${WEB_IMAGE}" frontend
+          {
+            echo "REGISTRY=${REGISTRY}"
+            echo "API_IMAGE=${API_IMAGE}"
+            echo "SIM_IMAGE=${SIM_IMAGE}"
+            echo "WEB_IMAGE=${WEB_IMAGE}"
+          } >> "$GITHUB_ENV"
+
+      - name: Pre-release CVE Gate — settlebook-api (Trivy HIGH+CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.API_IMAGE }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Pre-release CVE Gate — external-simulator (Trivy HIGH+CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.SIM_IMAGE }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Pre-release CVE Gate — settlebook-web (Trivy HIGH+CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.WEB_IMAGE }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Generate CycloneDX SBOM — settlebook-api
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.API_IMAGE }}
+          format: cyclonedx
+          output: release-sbom-api.cdx.json
+
+      - name: Generate CycloneDX SBOM — external-simulator
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.SIM_IMAGE }}
+          format: cyclonedx
+          output: release-sbom-simulator.cdx.json
+
+      - name: Generate CycloneDX SBOM — settlebook-web
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.WEB_IMAGE }}
+          format: cyclonedx
+          output: release-sbom-web.cdx.json
+
+      - name: Upload release CycloneDX SBOMs
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: release-sbom-cyclonedx-cloudrun
+          path: release-sbom-*.cdx.json
+
+      - name: Push immutable container images and capture digests
+        run: |
+          docker push "${API_IMAGE}"
+          docker push "${SIM_IMAGE}"
+          docker push "${WEB_IMAGE}"
+          API_DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "${API_IMAGE}" | awk -F'@' '{print $2}')"
+          SIM_DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "${SIM_IMAGE}" | awk -F'@' '{print $2}')"
+          WEB_DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "${WEB_IMAGE}" | awk -F'@' '{print $2}')"
+          {
+            echo "API_DIGEST=${API_DIGEST}"
+            echo "SIM_DIGEST=${SIM_DIGEST}"
+            echo "WEB_DIGEST=${WEB_DIGEST}"
+          } >> "$GITHUB_ENV"
+
+      - name: Attest SLSA v1.0 Build Provenance — settlebook-api
+        if: env.API_DIGEST != ''
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.REGISTRY }}/settlebook-api
+          subject-digest: ${{ env.API_DIGEST }}
+          push-to-registry: false
+
+      - name: Attest SLSA v1.0 Build Provenance — external-simulator
+        if: env.SIM_DIGEST != ''
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.REGISTRY }}/external-simulator
+          subject-digest: ${{ env.SIM_DIGEST }}
+          push-to-registry: false
+
+      - name: Attest SLSA v1.0 Build Provenance — settlebook-web
+        if: env.WEB_DIGEST != ''
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.REGISTRY }}/settlebook-web
+          subject-digest: ${{ env.WEB_DIGEST }}
+          push-to-registry: false
+
+      - name: Deploy Cloud Run 3-Service Stack (dev Preview Tag or prod Candidate Promotion)
+        run: |
+          set -euo pipefail
+
+          case "${DEPLOY_ENV}" in
+            dev)
+              TARGET_TAG="dev"
+              ;;
+            prod)
+              TARGET_TAG="candidate"
+              ;;
+            *)
+              echo "::error::허용되지 않은 deploy_env 값입니다: ${DEPLOY_ENV}"
+              exit 1
+              ;;
+          esac
+
+          describe_service() {
+            gcloud run services describe "$1" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format=json
+          }
+
+          extract_prev_rev() {
+            python3 -c 'import json,sys; d=json.load(sys.stdin); items=[t for t in d.get("status",{}).get("traffic",[]) if (t.get("percent") or 0) > 0 and t.get("revisionName")]; print(items[0]["revisionName"] if items else d.get("status",{}).get("latestReadyRevisionName",""))'
+          }
+
+          extract_tag_url() {
+            TARGET_TAG="$1" python3 -c 'import json,os,sys; tag=os.environ["TARGET_TAG"]; d=json.load(sys.stdin); urls=[t.get("url","") for t in d.get("status",{}).get("traffic",[]) if t.get("tag")==tag and t.get("url")]; print(urls[0] if urls else "")'
+          }
+
+          extract_service_url() {
+            python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("status",{}).get("url",""))'
+          }
+
+          clear_existing_tag() {
+            local svc="$1"
+            local svc_json
+            svc_json="$(describe_service "$svc")"
+            if printf '%s' "$svc_json" | TARGET_TAG="${TARGET_TAG}" python3 -c 'import json,os,sys; tag=os.environ["TARGET_TAG"]; d=json.load(sys.stdin); sys.exit(0 if any(t.get("tag")==tag for t in d.get("status",{}).get("traffic",[])) else 1)'; then
+              gcloud run services update-traffic "$svc" \
+                --project="${PROJECT_ID}" \
+                --region="${GCP_REGION}" \
+                --remove-tags="${TARGET_TAG}" \
+                --quiet
+            fi
+          }
+
+          rollback_tag() {
+            local svc="$1"
+            local prev_rev="$2"
+            if [ -n "$prev_rev" ]; then
+              gcloud run services update-traffic "$svc" \
+                --project="${PROJECT_ID}" \
+                --region="${GCP_REGION}" \
+                --to-revisions="${prev_rev}=100" \
+                --remove-tags="${TARGET_TAG}" \
+                --quiet || true
+            else
+              gcloud run services update-traffic "$svc" \
+                --project="${PROJECT_ID}" \
+                --region="${GCP_REGION}" \
+                --remove-tags="${TARGET_TAG}" \
+                --quiet || true
+            fi
+          }
+
+          probe_http() {
+            local url="$1"
+            local attempt
+            for attempt in $(seq 1 12); do
+              if curl -fsS --max-time 25 "$url" >/dev/null; then
+                return 0
+              fi
+              echo "Probe attempt ${attempt}/12 waiting for ${url}..."
+              sleep 5
+            done
+            return 1
+          }
+
+          # 1) external-simulator (internal-only)
+          SIM_JSON="$(describe_service "${SIM_SERVICE}")"
+          PREV_SIM_REV="$(printf '%s' "${SIM_JSON}" | extract_prev_rev)"
+          SIM_PROD_URL="$(printf '%s' "${SIM_JSON}" | extract_service_url)"
+          API_JSON="$(describe_service "${API_SERVICE}")"
+          PREV_API_REV="$(printf '%s' "${API_JSON}" | extract_prev_rev)"
+          API_PROD_URL="$(printf '%s' "${API_JSON}" | extract_service_url)"
+          WEB_JSON="$(describe_service "${WEB_SERVICE}")"
+          PREV_WEB_REV="$(printf '%s' "${WEB_JSON}" | extract_prev_rev)"
+          WEB_PROD_URL="$(printf '%s' "${WEB_JSON}" | extract_service_url)"
+
+          clear_existing_tag "${SIM_SERVICE}"
+          gcloud run deploy "${SIM_SERVICE}" \
+            --project="${PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --image="${SIM_IMAGE}" \
+            --platform=managed \
+            --no-traffic \
+            --tag="${TARGET_TAG}" \
+            --update-env-vars="SIMULATOR_TARGET_API_BASE_URL=${API_PROD_URL}" \
+            --quiet
+          SIM_TAGGED_URL="$(describe_service "${SIM_SERVICE}" | extract_tag_url "${TARGET_TAG}")"
+
+          # 2) settlebook-api (internal-only, serverless profile + inline outbox -> private Cloud SQL)
+          ERP_TARGET_URL="${SIM_PROD_URL}"
+          if [ "${DEPLOY_ENV}" = "dev" ]; then
+            ERP_TARGET_URL="${SIM_TAGGED_URL}"
+          fi
+          clear_existing_tag "${API_SERVICE}"
+          gcloud run deploy "${API_SERVICE}" \
+            --project="${PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --image="${API_IMAGE}" \
+            --platform=managed \
+            --no-traffic \
+            --tag="${TARGET_TAG}" \
+            --update-env-vars="^|^SPRING_PROFILES_ACTIVE=serverless,demo|SETTLEBOOK_ENVIRONMENT=${DEPLOY_ENV}|SETTLEBOOK_ERP_BASE_URL=${ERP_TARGET_URL}" \
+            --quiet
+          API_TAGGED_URL="$(describe_service "${API_SERVICE}" | extract_tag_url "${TARGET_TAG}")"
+          if [ "${DEPLOY_ENV}" = "dev" ]; then
+            gcloud run deploy "${SIM_SERVICE}" \
+              --project="${PROJECT_ID}" \
+              --region="${GCP_REGION}" \
+              --image="${SIM_IMAGE}" \
+              --platform=managed \
+              --no-traffic \
+              --tag="${TARGET_TAG}" \
+              --update-env-vars="SIMULATOR_TARGET_API_BASE_URL=${API_TAGGED_URL}" \
+              --quiet
+            SIM_TAGGED_URL="$(describe_service "${SIM_SERVICE}" | extract_tag_url "${TARGET_TAG}")"
+          fi
+
+          # 3) settlebook-web (public gateway -> Direct VPC Egress -> internal api & simulator)
+          clear_existing_tag "${WEB_SERVICE}"
+          gcloud run deploy "${WEB_SERVICE}" \
+            --project="${PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --image="${WEB_IMAGE}" \
+            --platform=managed \
+            --no-traffic \
+            --tag="${TARGET_TAG}" \
+            --update-env-vars="INTERNAL_API_URL=${API_TAGGED_URL},INTERNAL_SIM_URL=${SIM_TAGGED_URL}" \
+            --quiet
+          WEB_TAGGED_URL="$(describe_service "${WEB_SERVICE}" | extract_tag_url "${TARGET_TAG}")"
+
+          # End-to-end pre-traffic acceptance probe through settlebook-web (note: GFE reserves /healthz externally)
+          if [ -z "${WEB_TAGGED_URL}" ] || ! probe_http "${WEB_TAGGED_URL}/" || ! probe_http "${WEB_TAGGED_URL}/v3/api-docs" || ! probe_http "${WEB_TAGGED_URL}/sim/chaos"; then
+            echo "::error::후보 리비전 종단 검수 실패(web·internal api·internal simulator) — 직전 정상 리비전을 유지합니다."
+            rollback_tag "${WEB_SERVICE}" "${PREV_WEB_REV}"
+            rollback_tag "${API_SERVICE}" "${PREV_API_REV}"
+            rollback_tag "${SIM_SERVICE}" "${PREV_SIM_REV}"
+            exit 1
+          fi
+
+          if [ "${DEPLOY_ENV}" = "prod" ]; then
+            gcloud run services update-traffic "${SIM_SERVICE}" \
+              --project="${PROJECT_ID}" \
+              --region="${GCP_REGION}" \
+              --to-latest \
+              --remove-tags=candidate \
+              --quiet
+            gcloud run services update-traffic "${API_SERVICE}" \
+              --project="${PROJECT_ID}" \
+              --region="${GCP_REGION}" \
+              --to-latest \
+              --remove-tags=candidate \
+              --quiet
+            gcloud run deploy "${WEB_SERVICE}" \
+              --project="${PROJECT_ID}" \
+              --region="${GCP_REGION}" \
+              --image="${WEB_IMAGE}" \
+              --platform=managed \
+              --update-env-vars="INTERNAL_API_URL=${API_PROD_URL},INTERNAL_SIM_URL=${SIM_PROD_URL}" \
+              --quiet
+            gcloud run services update-traffic "${WEB_SERVICE}" \
+              --project="${PROJECT_ID}" \
+              --region="${GCP_REGION}" \
+              --to-latest \
+              --remove-tags=candidate \
+              --quiet
+            if ! probe_http "${WEB_PROD_URL}/" || ! probe_http "${WEB_PROD_URL}/v3/api-docs" || ! probe_http "${WEB_PROD_URL}/sim/chaos"; then
+              echo "::error::운영 전환 직후 사후 검수 실패"
+              exit 1
+            fi
+            {
+              echo "### Cloud Run 100% GCP 서버리스 운영(prod) 배포 완료"
+              echo "- 콘솔 공개 주소: ${WEB_PROD_URL}"
+              echo "- 내부 백엔드 주소: ${API_PROD_URL} (ingress=internal)"
+              echo "- 내부 시뮬레이터 주소: ${SIM_PROD_URL} (ingress=internal)"
+              echo "- 이미지 커밋: \`${GITHUB_SHA}\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "### Cloud Run 100% GCP 서버리스 개발 프리뷰(dev) 배포 완료 (외부 운영 트래픽 0%)"
+              echo "- 개발 프리뷰 콘솔: ${WEB_TAGGED_URL}"
+              echo "- 개발 프리뷰 내부 백엔드: ${API_TAGGED_URL}"
+              echo "- 개발 프리뷰 내부 시뮬레이터: ${SIM_TAGGED_URL}"
+              echo "- 외부 운영 트래픽은 직전 정상 리비전(\`${PREV_WEB_REV}\` / \`${PREV_API_REV}\`)을 그대로 유지합니다."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi

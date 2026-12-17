@@ -1,5 +1,21 @@
+output "deploy_mode" {
+  value = var.deploy_mode
+}
+
+output "cloud_run_web_url" {
+  value = try(google_cloud_run_v2_service.web[0].uri, null)
+}
+
+output "cloud_run_api_url" {
+  value = try(google_cloud_run_v2_service.api[0].uri, null)
+}
+
+output "cloud_run_simulator_url" {
+  value = try(google_cloud_run_v2_service.simulator[0].uri, null)
+}
+
 output "gke_cluster_name" {
-  value = google_container_cluster.autopilot.name
+  value = try(google_container_cluster.autopilot[0].name, null)
 }
 
 output "artifact_registry_url" {
@@ -18,6 +34,14 @@ output "api_runtime_service_account" {
   value = google_service_account.api_runtime.email
 }
 
+output "web_runtime_service_account" {
+  value = try(google_service_account.web_runtime[0].email, null)
+}
+
+output "sim_runtime_service_account" {
+  value = try(google_service_account.sim_runtime[0].email, null)
+}
+
 output "github_wif_provider" {
   value = google_iam_workload_identity_pool_provider.github.name
 }
@@ -27,19 +51,19 @@ output "github_deployer_service_account" {
 }
 
 output "cloud_armor_policy" {
-  value = google_compute_security_policy.settlebook_waf.name
+  value = try(google_compute_security_policy.settlebook_waf[0].name, null)
 }
 
 output "ingress_static_ip" {
-  value = google_compute_global_address.ingress_ip.address
+  value = try(google_compute_global_address.ingress_ip[0].address, null)
 }
 
 output "public_https_domain" {
-  value = "settlebook.${replace(google_compute_global_address.ingress_ip.address, ".", "-")}.sslip.io"
+  value = var.deploy_mode == "gke" ? "settlebook.${replace(google_compute_global_address.ingress_ip[0].address, ".", "-")}.sslip.io" : replace(try(google_cloud_run_v2_service.web[0].uri, ""), "https://", "")
 }
 
 output "tls_ssl_policy" {
-  value = google_compute_ssl_policy.tls_modern.name
+  value = try(google_compute_ssl_policy.tls_modern[0].name, null)
 }
 
 output "secret_manager_ids" {

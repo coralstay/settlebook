@@ -1,28 +1,21 @@
 // ---
 // title: frontend/next.config.ts
-// description: 'Next.js 16 standalone 컨테이너 출력 및 로컬 개발 API·시뮬레이터 리라이트 프록시 설정'
+// description: 'Next.js 16 standalone 컨테이너 출력·OWASP 보안 헤더·서버리스 콜드스타트 대응 프록시 타임아웃 설정'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
 // updated_date: '2026-12-17'
 // ---
-// [왜] Google Kubernetes Engine Autopilot 환경에서 경량 비루트 standalone 서버로 실행하면서도
-//   로컬 개발 시 CORS 없이 /api·/webhooks·/sim 경로를 백엔드와 시뮬레이터로 프록시해야 한다.
+// [왜] Cloud Run 서버리스 및 GKE 환경에서 단일 불변 standalone 컨테이너 이미지를 재빌드 없이 재사용하려면
+//   API·시뮬레이터 프록시 대상을 빌드 시점 rewrites()가 아닌 런타임 src/proxy.ts로 분리하고, 콜드스타트를 흡수할 타임아웃이 필요하다.
 // [동작] output을 standalone으로 고정하고, 모든 응답에 OWASP 보안 헤더(CSP·X-Frame-Options·X-Content-Type-Options·
-//   Referrer-Policy·Permissions-Policy)를 부여하며, INTERNAL_API_URL·INTERNAL_SIM_URL 기반 rewrites를 구성한다.
-// [확인] npm run build(Next.js 프로덕션 빌드) 및 실운영 GKE 공인 주소 HTTP 보안 헤더 검증으로 확인한다.
+//   Referrer-Policy·Permissions-Policy·HSTS)를 부여하며, experimental.proxyTimeout을 55초로 설정한다.
+// [확인] npm run verify(ESLint·tsc·Vitest·next build) 및 Playwright standalone 종단간 테스트로 검증한다.
 // [한계] Next.js 16 정적 하이드레이션 호환을 위해 script-src/style-src에 'unsafe-inline'을 허용하며,
-//   동적 요청별 Nonce 기반 CSP 적용은 추후 미들웨어 확장 과제로 남겨둔다.
+//   동적 요청별 Nonce 기반 CSP 적용은 추후 과제로 남겨둔다.
 
 import type { NextConfig } from "next";
-
-function envOrDefault(value: string | undefined, fallback: string): string {
-  return value !== undefined && value !== "" ? value : fallback;
-}
-
-const apiOrigin = envOrDefault(process.env.INTERNAL_API_URL, "http://127.0.0.1:8080");
-const simOrigin = envOrDefault(process.env.INTERNAL_SIM_URL, "http://127.0.0.1:8081");
 
 const securityHeaders = [
   {
@@ -51,19 +44,15 @@ const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   serverExternalPackages: ["@grpc/grpc-js", "@grpc/proto-loader"],
+  experimental: {
+    proxyTimeout: 55_000,
+  },
   headers() {
     return Promise.resolve([
       {
         source: "/(.*)",
         headers: securityHeaders,
       },
-    ]);
-  },
-  rewrites() {
-    return Promise.resolve([
-      { source: "/api/v1/:path*", destination: `${apiOrigin}/api/v1/:path*` },
-      { source: "/webhooks/:path*", destination: `${apiOrigin}/webhooks/:path*` },
-      { source: "/sim/:path*", destination: `${simOrigin}/sim/:path*` },
     ]);
   },
 };
