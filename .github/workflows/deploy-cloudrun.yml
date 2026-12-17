@@ -303,7 +303,7 @@ jobs:
             --platform=managed \
             --no-traffic \
             --tag="${TARGET_TAG}" \
-            --update-env-vars="SPRING_PROFILES_ACTIVE=serverless,demo,SETTLEBOOK_ENVIRONMENT=${DEPLOY_ENV},SETTLEBOOK_ERP_BASE_URL=${ERP_TARGET_URL}" \
+            --update-env-vars="^|^SPRING_PROFILES_ACTIVE=serverless,demo|SETTLEBOOK_ENVIRONMENT=${DEPLOY_ENV}|SETTLEBOOK_ERP_BASE_URL=${ERP_TARGET_URL}" \
             --quiet
           API_TAGGED_URL="$(describe_service "${API_SERVICE}" | extract_tag_url "${TARGET_TAG}")"
           if [ "${DEPLOY_ENV}" = "dev" ]; then
