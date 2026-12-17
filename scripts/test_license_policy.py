@@ -99,7 +99,19 @@ class LicensePolicyUnitTest(unittest.TestCase):
                                 "version": "7.0.0",
                                 "purl": "pkg:maven/org.springframework/spring-core@7.0.0",
                                 "licenses": [{"name": "Apache License, Version 2.0", "url": ""}],
-                            }
+                            },
+                            {
+                                "name": "com.google.code.gson:gson",
+                                "version": "2.14.0",
+                                "purl": "pkg:maven/com.google.code.gson/gson@2.14.0",
+                                "licenses": [{"name": "Apache-2.0", "url": ""}],
+                            },
+                            {
+                                "name": "org.hibernate.orm:hibernate-core",
+                                "version": "7.4.15.Final",
+                                "purl": "pkg:maven/org.hibernate.orm/hibernate-core@7.4.15.Final",
+                                "licenses": [{"name": "Apache License, Version 2.0", "url": ""}],
+                            },
                         ],
                     }
                 ),
@@ -118,13 +130,37 @@ class LicensePolicyUnitTest(unittest.TestCase):
                                 "purl": "pkg:apk/alpine/busybox@1.37.0",
                                 "licenses": [{"license": {"id": "GPL-2.0-only"}}],
                             },
-                            # Spring JAR missing license in offline container SBOM -> resolved from Gradle manifest
+                            # Spring JAR missing license in offline container SBOM -> resolved from exact purl
                             {
                                 "type": "library",
                                 "group": "org.springframework",
                                 "name": "spring-core",
                                 "version": "7.0.0",
                                 "purl": "pkg:maven/org.springframework/spring-core@7.0.0",
+                            },
+                            # Shaded older gson version -> resolved via unanimous (group, artifact) manifest match
+                            {
+                                "type": "library",
+                                "group": "com.google.code.gson",
+                                "name": "gson",
+                                "version": "2.13.1",
+                                "purl": "pkg:maven/com.google.code.gson/gson@2.13.1",
+                            },
+                            # Legacy Hibernate MANIFEST group alias -> resolved via (artifact, version) match
+                            {
+                                "type": "library",
+                                "group": "org.hibernate",
+                                "name": "hibernate-core",
+                                "version": "7.4.15.Final",
+                                "purl": "pkg:maven/org.hibernate/hibernate-core@7.4.15.Final",
+                            },
+                            # Shaded jcip-annotations -> resolved via audited verifiedMetadataBackfills
+                            {
+                                "type": "library",
+                                "group": "com.github.stephenc.jcip",
+                                "name": "jcip-annotations",
+                                "version": "1.0-1",
+                                "purl": "pkg:maven/com.github.stephenc.jcip/jcip-annotations@1.0-1",
                             },
                             # Own project JAR -> resolved to projectLicense (Apache-2.0)
                             {

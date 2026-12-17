@@ -85,5 +85,11 @@
     "pkg:maven/com.settlebook/",
     "pkg:npm/settlebook-web@"
   ],
+  "verifiedMetadataBackfills": {
+    "pkg:maven/com.github.stephenc.jcip/jcip-annotations@1.0-1": {
+      "spdx": "Apache-2.0",
+      "evidence": "Shaded inside nimbus-jose-jwt; Maven Central POM declares Apache License, Version 2.0"
+    }
+  },
   "exceptions": []
 }

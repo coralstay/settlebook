@@ -87,8 +87,22 @@ subprojects {
 				return ParsedPom(licenses, parentKey, parentCoord)
 			}
 
-			val components = runtimeConfig.incoming.resolutionResult.allComponents
+			val baseComponents = runtimeConfig.incoming.resolutionResult.allComponents
 				.mapNotNull { it.id as? ModuleComponentIdentifier }
+				.distinctBy { "${it.group}:${it.module}:${it.version}" }
+
+			// Spring Boot's bootJar injects spring-boot-jarmode-tools into BOOT-INF/lib at packaging time;
+			// include its exact version so CycloneDX container SBOM cross-checks match its real Maven POM.
+			val springBootVersion = baseComponents
+				.firstOrNull { it.group == "org.springframework.boot" && it.module == "spring-boot" }
+				?.version
+			val extraPackagingComponents = if (springBootVersion != null) {
+				listOf(coordId("org.springframework.boot", "spring-boot-jarmode-tools", springBootVersion))
+			} else {
+				emptyList()
+			}
+
+			val components = (baseComponents + extraPackagingComponents)
 				.distinctBy { "${it.group}:${it.module}:${it.version}" }
 				.sortedWith(compareBy({ it.group }, { it.module }, { it.version }))
 

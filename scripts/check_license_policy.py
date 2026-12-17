@@ -449,16 +449,33 @@ def load_license_manifest(manifest_path: Path, policy: Dict[str, Any]) -> List[C
     return items
 
 
+def _parse_maven_purl(purl: str) -> Optional[Tuple[str, str, str]]:
+    """pkg:maven/<group>/<artifact>@<version> 형식에서 (group, artifact, version)을 추출한다."""
+    base = purl.split("?", 1)[0]
+    if not base.startswith("pkg:maven/") or "@" not in base:
+        return None
+    coord_part, version = base[len("pkg:maven/") :].rsplit("@", 1)
+    if "/" not in coord_part:
+        return None
+    group, artifact = coord_part.rsplit("/", 1)
+    return (group, artifact, version)
+
+
 def load_cyclonedx_sbom(
     sbom_path: Path,
     policy: Dict[str, Any],
     known_by_purl: Optional[Dict[str, str]] = None,
+    known_maven_by_ga: Optional[Dict[Tuple[str, str], str]] = None,
+    known_maven_by_av: Optional[Dict[Tuple[str, str], str]] = None,
 ) -> List[ComponentLicense]:
     """Trivy 등이 생성한 CycloneDX JSON 소프트웨어 자재 명세서(*.cdx.json)에서 패키지 라이선스를 읽는다."""
     data = json.loads(sbom_path.read_text(encoding="utf-8"))
     source = sbom_path.name
     known = known_by_purl or {}
+    by_ga = known_maven_by_ga or {}
+    by_av = known_maven_by_av or {}
     own_prefixes = [str(p).lower() for p in policy.get("ownPurlPrefixes", [])]
+    backfills = policy.get("verifiedMetadataBackfills") or {}
     project_license = str(policy.get("projectLicense", "Apache-2.0"))
     items: List[ComponentLicense] = []
     for comp in data.get("components") or []:
@@ -490,13 +507,22 @@ def load_cyclonedx_sbom(
         if parts:
             expr = " OR ".join(parts)
         else:
-            # Trivy container SBOMs cannot fetch Maven parent POMs offline; fall back to exact purl match
-            # from Gradle/npm manifests or project own-artifact declaration (still fails closed otherwise).
+            # Trivy container SBOMs cannot fetch Maven parent POMs offline and may infer legacy group aliases
+            # or shaded nested pom.properties versions. Resolve only against Gradle/npm manifests or audited
+            # verifiedMetadataBackfills (explicit SBOM licenses are NEVER overridden; unknown jars fail closed).
             base_purl = purl.split("?", 1)[0]
+            maven_parts = _parse_maven_purl(base_purl)
+            backfill_entry = backfills.get(base_purl)
             if any(base_purl.lower().startswith(pref) for pref in own_prefixes):
                 expr = project_license
             elif base_purl in known:
                 expr = known[base_purl]
+            elif maven_parts is not None and (maven_parts[0], maven_parts[1]) in by_ga:
+                expr = by_ga[(maven_parts[0], maven_parts[1])]
+            elif maven_parts is not None and (maven_parts[1], maven_parts[2]) in by_av:
+                expr = by_av[(maven_parts[1], maven_parts[2])]
+            elif isinstance(backfill_entry, dict) and str(backfill_entry.get("spdx") or "").strip():
+                expr = str(backfill_entry["spdx"]).strip()
             else:
                 expr = "UNKNOWN"
         items.append(
@@ -567,6 +593,8 @@ def run_check(args: argparse.Namespace) -> int:
 
     components: List[ComponentLicense] = []
     known_by_purl: Dict[str, str] = {}
+    ga_candidates: Dict[Tuple[str, str], set] = {}
+    av_candidates: Dict[Tuple[str, str], set] = {}
     for lockfile in args.npm_lockfile or []:
         loaded = load_npm_lockfile(Path(lockfile))
         components.extend(loaded)
@@ -578,9 +606,25 @@ def run_check(args: argparse.Namespace) -> int:
         components.extend(loaded)
         for item in loaded:
             if item.expression and item.expression != "UNKNOWN":
-                known_by_purl[item.purl.split("?", 1)[0]] = item.expression
+                base_purl = item.purl.split("?", 1)[0]
+                known_by_purl[base_purl] = item.expression
+                mp = _parse_maven_purl(base_purl)
+                if mp is not None:
+                    ga_candidates.setdefault((mp[0], mp[1]), set()).add(item.expression)
+                    av_candidates.setdefault((mp[1], mp[2]), set()).add(item.expression)
+    # Only use (group, artifact) or (artifact, version) fallback when all resolved entries unanimously agree
+    known_maven_by_ga = {k: next(iter(v)) for k, v in ga_candidates.items() if len(v) == 1}
+    known_maven_by_av = {k: next(iter(v)) for k, v in av_candidates.items() if len(v) == 1}
     for sbom in args.sbom or []:
-        components.extend(load_cyclonedx_sbom(Path(sbom), policy, known_by_purl=known_by_purl))
+        components.extend(
+            load_cyclonedx_sbom(
+                Path(sbom),
+                policy,
+                known_by_purl=known_by_purl,
+                known_maven_by_ga=known_maven_by_ga,
+                known_maven_by_av=known_maven_by_av,
+            )
+        )
 
     if not components and root_status is None:
         print("[LICENSE GATE FAIL] 검사 대상 입력(--root-license, --npm-lockfile, --license-manifest, --sbom)이 없습니다.", file=sys.stderr)
