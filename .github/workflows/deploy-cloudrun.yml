@@ -65,9 +65,9 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6.5.0
 
-      - name: Build Spring Boot executable JARs
+      - name: Build Spring Boot executable JARs and export runtime licenses
         working-directory: backend
-        run: ./gradlew :settlebook-api:bootJar :external-simulator:bootJar --console=plain
+        run: ./gradlew :settlebook-api:bootJar :external-simulator:bootJar exportRuntimeLicenses --console=plain
 
       - name: Authenticate to Google Cloud via Workload Identity Federation (Keyless OIDC)
         uses: google-github-actions/auth@v3
@@ -145,11 +145,26 @@ jobs:
           format: cyclonedx
           output: release-sbom-web.cdx.json
 
-      - name: Upload release CycloneDX SBOMs
+      - name: Pre-release open-source license compliance gate (SBOM + Gradle + npm)
+        run: |
+          python3 scripts/check_license_policy.py \
+            --root-license LICENSE \
+            --npm-lockfile frontend/package-lock.json \
+            --license-manifest backend/settlebook-api/build/reports/licenses/runtime-licenses.json \
+            --license-manifest backend/external-simulator/build/reports/licenses/runtime-licenses.json \
+            --sbom release-sbom-api.cdx.json \
+            --sbom release-sbom-simulator.cdx.json \
+            --sbom release-sbom-web.cdx.json \
+            --json-out release-license-compliance.json \
+            --step-summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload release CycloneDX SBOMs & license compliance report
         uses: actions/upload-artifact@v7.0.2
         with:
           name: release-sbom-cyclonedx-cloudrun
-          path: release-sbom-*.cdx.json
+          path: |
+            release-sbom-*.cdx.json
+            release-license-compliance.json
 
       - name: Push immutable container images and capture digests
         run: |
