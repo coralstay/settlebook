@@ -32,7 +32,7 @@ concurrency:
 env:
   GCP_REGION: asia-northeast3
   ARTIFACT_REGISTRY_REPO: settlebook
-  SIM_SERVICE: settlebook-simulator
+  SIM_SERVICE: external-simulator
   API_SERVICE: settlebook-api
   WEB_SERVICE: settlebook-web
 
@@ -267,10 +267,17 @@ jobs:
             return 1
           }
 
-          # 1) external-simulator
+          # 1) external-simulator (internal-only)
           SIM_JSON="$(describe_service "${SIM_SERVICE}")"
           PREV_SIM_REV="$(printf '%s' "${SIM_JSON}" | extract_prev_rev)"
           SIM_PROD_URL="$(printf '%s' "${SIM_JSON}" | extract_service_url)"
+          API_JSON="$(describe_service "${API_SERVICE}")"
+          PREV_API_REV="$(printf '%s' "${API_JSON}" | extract_prev_rev)"
+          API_PROD_URL="$(printf '%s' "${API_JSON}" | extract_service_url)"
+          WEB_JSON="$(describe_service "${WEB_SERVICE}")"
+          PREV_WEB_REV="$(printf '%s' "${WEB_JSON}" | extract_prev_rev)"
+          WEB_PROD_URL="$(printf '%s' "${WEB_JSON}" | extract_service_url)"
+
           clear_existing_tag "${SIM_SERVICE}"
           gcloud run deploy "${SIM_SERVICE}" \
             --project="${PROJECT_ID}" \
@@ -279,26 +286,11 @@ jobs:
             --platform=managed \
             --no-traffic \
             --tag="${TARGET_TAG}" \
+            --update-env-vars="SIMULATOR_TARGET_API_BASE_URL=${API_PROD_URL}" \
             --quiet
           SIM_TAGGED_URL="$(describe_service "${SIM_SERVICE}" | extract_tag_url "${TARGET_TAG}")"
-          if [ -z "${SIM_TAGGED_URL}" ] || ! probe_http "${SIM_TAGGED_URL}/actuator/health/liveness"; then
-            echo "::error::${SIM_SERVICE} 후보 리비전 검수 실패 — 직전 정상 리비전(${PREV_SIM_REV})을 유지합니다."
-            rollback_tag "${SIM_SERVICE}" "${PREV_SIM_REV}"
-            exit 1
-          fi
-          if [ "${DEPLOY_ENV}" = "prod" ]; then
-            gcloud run services update-traffic "${SIM_SERVICE}" \
-              --project="${PROJECT_ID}" \
-              --region="${GCP_REGION}" \
-              --to-latest \
-              --remove-tags=candidate \
-              --quiet
-          fi
 
-          # 2) settlebook-api
-          API_JSON="$(describe_service "${API_SERVICE}")"
-          PREV_API_REV="$(printf '%s' "${API_JSON}" | extract_prev_rev)"
-          API_PROD_URL="$(printf '%s' "${API_JSON}" | extract_service_url)"
+          # 2) settlebook-api (internal-only, serverless profile + inline outbox -> private Cloud SQL)
           ERP_TARGET_URL="${SIM_PROD_URL}"
           if [ "${DEPLOY_ENV}" = "dev" ]; then
             ERP_TARGET_URL="${SIM_TAGGED_URL}"
@@ -311,33 +303,23 @@ jobs:
             --platform=managed \
             --no-traffic \
             --tag="${TARGET_TAG}" \
-            --update-env-vars="SETTLEBOOK_ENVIRONMENT=${DEPLOY_ENV},SETTLEBOOK_ERP_BASE_URL=${ERP_TARGET_URL}" \
+            --update-env-vars="SPRING_PROFILES_ACTIVE=serverless,demo,SETTLEBOOK_ENVIRONMENT=${DEPLOY_ENV},SETTLEBOOK_ERP_BASE_URL=${ERP_TARGET_URL}" \
             --quiet
           API_TAGGED_URL="$(describe_service "${API_SERVICE}" | extract_tag_url "${TARGET_TAG}")"
-          if [ -z "${API_TAGGED_URL}" ] || ! probe_http "${API_TAGGED_URL}/actuator/health/readiness" || ! probe_http "${API_TAGGED_URL}/v3/api-docs"; then
-            echo "::error::${API_SERVICE} 후보 리비전 검수 실패 — 직전 정상 리비전(${PREV_API_REV})을 유지합니다."
-            rollback_tag "${API_SERVICE}" "${PREV_API_REV}"
-            exit 1
-          fi
-          if [ "${DEPLOY_ENV}" = "prod" ]; then
-            gcloud run services update-traffic "${API_SERVICE}" \
+          if [ "${DEPLOY_ENV}" = "dev" ]; then
+            gcloud run deploy "${SIM_SERVICE}" \
               --project="${PROJECT_ID}" \
               --region="${GCP_REGION}" \
-              --to-latest \
-              --remove-tags=candidate \
+              --image="${SIM_IMAGE}" \
+              --platform=managed \
+              --no-traffic \
+              --tag="${TARGET_TAG}" \
+              --update-env-vars="SIMULATOR_TARGET_API_BASE_URL=${API_TAGGED_URL}" \
               --quiet
+            SIM_TAGGED_URL="$(describe_service "${SIM_SERVICE}" | extract_tag_url "${TARGET_TAG}")"
           fi
 
-          # 3) settlebook-web (runtime proxy -> api & simulator)
-          WEB_JSON="$(describe_service "${WEB_SERVICE}")"
-          PREV_WEB_REV="$(printf '%s' "${WEB_JSON}" | extract_prev_rev)"
-          WEB_PROD_URL="$(printf '%s' "${WEB_JSON}" | extract_service_url)"
-          WEB_API_TARGET="${API_PROD_URL}"
-          WEB_SIM_TARGET="${SIM_PROD_URL}"
-          if [ "${DEPLOY_ENV}" = "dev" ]; then
-            WEB_API_TARGET="${API_TAGGED_URL}"
-            WEB_SIM_TARGET="${SIM_TAGGED_URL}"
-          fi
+          # 3) settlebook-web (public gateway -> Direct VPC Egress -> internal api & simulator)
           clear_existing_tag "${WEB_SERVICE}"
           gcloud run deploy "${WEB_SERVICE}" \
             --project="${PROJECT_ID}" \
@@ -346,34 +328,62 @@ jobs:
             --platform=managed \
             --no-traffic \
             --tag="${TARGET_TAG}" \
-            --update-env-vars="INTERNAL_API_URL=${WEB_API_TARGET},INTERNAL_SIM_URL=${WEB_SIM_TARGET}" \
+            --update-env-vars="INTERNAL_API_URL=${API_TAGGED_URL},INTERNAL_SIM_URL=${SIM_TAGGED_URL}" \
             --quiet
           WEB_TAGGED_URL="$(describe_service "${WEB_SERVICE}" | extract_tag_url "${TARGET_TAG}")"
-          if [ -z "${WEB_TAGGED_URL}" ] || ! probe_http "${WEB_TAGGED_URL}/healthz" || ! probe_http "${WEB_TAGGED_URL}/v3/api-docs"; then
-            echo "::error::${WEB_SERVICE} 후보 리비전 검수 실패(런타임 프록시 포함) — 직전 정상 리비전(${PREV_WEB_REV})을 유지합니다."
+
+          # End-to-end pre-traffic acceptance probe through settlebook-web (note: GFE reserves /healthz externally)
+          if [ -z "${WEB_TAGGED_URL}" ] || ! probe_http "${WEB_TAGGED_URL}/" || ! probe_http "${WEB_TAGGED_URL}/v3/api-docs" || ! probe_http "${WEB_TAGGED_URL}/sim/chaos"; then
+            echo "::error::후보 리비전 종단 검수 실패(web·internal api·internal simulator) — 직전 정상 리비전을 유지합니다."
             rollback_tag "${WEB_SERVICE}" "${PREV_WEB_REV}"
+            rollback_tag "${API_SERVICE}" "${PREV_API_REV}"
+            rollback_tag "${SIM_SERVICE}" "${PREV_SIM_REV}"
             exit 1
           fi
+
           if [ "${DEPLOY_ENV}" = "prod" ]; then
+            gcloud run services update-traffic "${SIM_SERVICE}" \
+              --project="${PROJECT_ID}" \
+              --region="${GCP_REGION}" \
+              --to-latest \
+              --remove-tags=candidate \
+              --quiet
+            gcloud run services update-traffic "${API_SERVICE}" \
+              --project="${PROJECT_ID}" \
+              --region="${GCP_REGION}" \
+              --to-latest \
+              --remove-tags=candidate \
+              --quiet
+            gcloud run deploy "${WEB_SERVICE}" \
+              --project="${PROJECT_ID}" \
+              --region="${GCP_REGION}" \
+              --image="${WEB_IMAGE}" \
+              --platform=managed \
+              --update-env-vars="INTERNAL_API_URL=${API_PROD_URL},INTERNAL_SIM_URL=${SIM_PROD_URL}" \
+              --quiet
             gcloud run services update-traffic "${WEB_SERVICE}" \
               --project="${PROJECT_ID}" \
               --region="${GCP_REGION}" \
               --to-latest \
               --remove-tags=candidate \
               --quiet
+            if ! probe_http "${WEB_PROD_URL}/" || ! probe_http "${WEB_PROD_URL}/v3/api-docs" || ! probe_http "${WEB_PROD_URL}/sim/chaos"; then
+              echo "::error::운영 전환 직후 사후 검수 실패"
+              exit 1
+            fi
             {
-              echo "### Cloud Run 서버리스 운영(prod) 배포 완료"
-              echo "- 콘솔 주소: ${WEB_PROD_URL}"
-              echo "- 백엔드 주소: ${API_PROD_URL}"
-              echo "- 시뮬레이터 주소: ${SIM_PROD_URL}"
+              echo "### Cloud Run 100% GCP 서버리스 운영(prod) 배포 완료"
+              echo "- 콘솔 공개 주소: ${WEB_PROD_URL}"
+              echo "- 내부 백엔드 주소: ${API_PROD_URL} (ingress=internal)"
+              echo "- 내부 시뮬레이터 주소: ${SIM_PROD_URL} (ingress=internal)"
               echo "- 이미지 커밋: \`${GITHUB_SHA}\`"
             } >> "$GITHUB_STEP_SUMMARY"
           else
             {
-              echo "### Cloud Run 서버리스 개발 프리뷰(dev) 배포 완료 (외부 운영 트래픽 0%)"
+              echo "### Cloud Run 100% GCP 서버리스 개발 프리뷰(dev) 배포 완료 (외부 운영 트래픽 0%)"
               echo "- 개발 프리뷰 콘솔: ${WEB_TAGGED_URL}"
-              echo "- 개발 프리뷰 백엔드: ${API_TAGGED_URL}"
-              echo "- 개발 프리뷰 시뮬레이터: ${SIM_TAGGED_URL}"
+              echo "- 개발 프리뷰 내부 백엔드: ${API_TAGGED_URL}"
+              echo "- 개발 프리뷰 내부 시뮬레이터: ${SIM_TAGGED_URL}"
               echo "- 외부 운영 트래픽은 직전 정상 리비전(\`${PREV_WEB_REV}\` / \`${PREV_API_REV}\`)을 그대로 유지합니다."
             } >> "$GITHUB_STEP_SUMMARY"
           fi

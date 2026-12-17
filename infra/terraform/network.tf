@@ -1,6 +1,9 @@
 locals {
   base_gcp_services = [
     "run.googleapis.com",
+    "compute.googleapis.com",
+    "sqladmin.googleapis.com",
+    "servicenetworking.googleapis.com",
     "artifactregistry.googleapis.com",
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
@@ -11,8 +14,6 @@ locals {
   ]
   gke_gcp_services = [
     "container.googleapis.com",
-    "sqladmin.googleapis.com",
-    "servicenetworking.googleapis.com",
     "pubsub.googleapis.com",
     "config.googleapis.com",
     "cloudbuild.googleapis.com",
@@ -37,17 +38,26 @@ resource "google_project_service" "required" {
 }
 
 resource "google_compute_network" "vpc" {
-  count                   = var.deploy_mode == "gke" ? 1 : 0
   name                    = "settlebook-vpc"
   auto_create_subnetworks = false
   depends_on              = [google_project_service.required]
+}
+
+# $0 Direct VPC Egress subnet for Cloud Run -> private Cloud SQL and internal service-to-service traffic
+resource "google_compute_subnetwork" "run_subnet" {
+  count                    = var.deploy_mode == "serverless" ? 1 : 0
+  name                     = "settlebook-run-subnet"
+  region                   = var.region
+  network                  = google_compute_network.vpc.id
+  ip_cidr_range            = "10.40.0.0/24"
+  private_ip_google_access = true
 }
 
 resource "google_compute_subnetwork" "gke_subnet" {
   count                    = var.deploy_mode == "gke" ? 1 : 0
   name                     = "settlebook-gke-subnet"
   region                   = var.region
-  network                  = google_compute_network.vpc[0].id
+  network                  = google_compute_network.vpc.id
   ip_cidr_range            = "10.10.0.0/20"
   private_ip_google_access = true
 
@@ -63,19 +73,17 @@ resource "google_compute_subnetwork" "gke_subnet" {
 }
 
 resource "google_compute_global_address" "private_service_range" {
-  count         = var.deploy_mode == "gke" ? 1 : 0
   name          = "settlebook-private-sql-range"
   purpose       = "VPC_PEERING"
   address_type  = "INTERNAL"
   prefix_length = 20
-  network       = google_compute_network.vpc[0].id
+  network       = google_compute_network.vpc.id
 }
 
 resource "google_service_networking_connection" "private_vpc_connection" {
-  count                   = var.deploy_mode == "gke" ? 1 : 0
-  network                 = google_compute_network.vpc[0].id
+  network                 = google_compute_network.vpc.id
   service                 = "servicenetworking.googleapis.com"
-  reserved_peering_ranges = [google_compute_global_address.private_service_range[0].name]
+  reserved_peering_ranges = [google_compute_global_address.private_service_range.name]
   depends_on              = [google_project_service.required]
 }
 

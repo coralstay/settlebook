@@ -10,7 +10,7 @@ variable "region" {
 }
 
 variable "deploy_mode" {
-  description = "Infrastructure runtime mode: serverless (Cloud Run scale-to-zero + Neon PostgreSQL) or gke (always-on GKE Autopilot + Cloud SQL)"
+  description = "Infrastructure runtime mode: serverless (100% GCP Cloud Run scale-to-zero + Direct VPC Egress + Cloud SQL) or gke (always-on GKE Autopilot + Cloud SQL)"
   type        = string
   default     = "serverless"
 
@@ -21,13 +21,13 @@ variable "deploy_mode" {
 }
 
 variable "cloud_run_max_instances" {
-  description = "Upper scaling cap per Cloud Run service under the $10 monthly cost guardrail"
+  description = "Upper scaling cap per Cloud Run service under the monthly cost guardrail"
   type        = number
-  default     = 1
+  default     = 2
 
   validation {
-    condition     = var.cloud_run_max_instances >= 1 && var.cloud_run_max_instances <= 2
-    error_message = "cloud_run_max_instances must be between 1 and 2."
+    condition     = var.cloud_run_max_instances >= 1 && var.cloud_run_max_instances <= 3
+    error_message = "cloud_run_max_instances must be between 1 and 3."
   }
 }
 

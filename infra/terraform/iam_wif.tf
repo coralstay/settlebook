@@ -5,30 +5,44 @@ resource "google_service_account" "api_runtime" {
   depends_on   = [google_project_service.required]
 }
 
-# Zero-secret runtime service account for settlebook-web and external-simulator on Cloud Run
-resource "google_service_account" "edge_runtime" {
+# Zero-secret runtime service accounts for settlebook-web and external-simulator on Cloud Run
+resource "google_service_account" "web_runtime" {
   count        = var.deploy_mode == "serverless" ? 1 : 0
-  account_id   = "settlebook-edge-runtime"
-  display_name = "Settlebook Web and Simulator Cloud Run Runtime"
+  account_id   = "settlebook-web-runtime"
+  display_name = "Settlebook Web Cloud Run Runtime"
   depends_on   = [google_project_service.required]
 }
 
-resource "google_project_iam_member" "edge_runtime_logging" {
+resource "google_project_iam_member" "web_runtime_logging" {
   count   = var.deploy_mode == "serverless" ? 1 : 0
   project = var.project_id
   role    = "roles/logging.logWriter"
-  member  = "serviceAccount:${google_service_account.edge_runtime[0].email}"
+  member  = "serviceAccount:${google_service_account.web_runtime[0].email}"
+}
+
+resource "google_service_account" "sim_runtime" {
+  count        = var.deploy_mode == "serverless" ? 1 : 0
+  account_id   = "settlebook-sim-runtime"
+  display_name = "Settlebook External Simulator Cloud Run Runtime"
+  depends_on   = [google_project_service.required]
+}
+
+resource "google_project_iam_member" "sim_runtime_logging" {
+  count   = var.deploy_mode == "serverless" ? 1 : 0
+  project = var.project_id
+  role    = "roles/logging.logWriter"
+  member  = "serviceAccount:${google_service_account.sim_runtime[0].email}"
 }
 
 resource "google_project_iam_member" "api_runtime_roles" {
   for_each = toset(concat(
     [
+      "roles/cloudsql.client",
       "roles/monitoring.metricWriter",
       "roles/cloudtrace.agent",
       "roles/logging.logWriter",
     ],
     var.deploy_mode == "gke" ? [
-      "roles/cloudsql.client",
       "roles/pubsub.publisher",
       "roles/pubsub.subscriber",
     ] : []
@@ -93,9 +107,16 @@ resource "google_service_account_iam_member" "ci_act_as_api_runtime" {
   member             = "serviceAccount:${google_service_account.ci_deployer.email}"
 }
 
-resource "google_service_account_iam_member" "ci_act_as_edge_runtime" {
+resource "google_service_account_iam_member" "ci_act_as_web_runtime" {
   count              = var.deploy_mode == "serverless" ? 1 : 0
-  service_account_id = google_service_account.edge_runtime[0].name
+  service_account_id = google_service_account.web_runtime[0].name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.ci_deployer.email}"
+}
+
+resource "google_service_account_iam_member" "ci_act_as_sim_runtime" {
+  count              = var.deploy_mode == "serverless" ? 1 : 0
+  service_account_id = google_service_account.sim_runtime[0].name
   role               = "roles/iam.serviceAccountUser"
   member             = "serviceAccount:${google_service_account.ci_deployer.email}"
 }

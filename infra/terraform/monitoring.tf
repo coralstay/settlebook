@@ -1,6 +1,5 @@
 # Google Cloud Monitoring native alert policies for Cloud SQL, GKE Autopilot, and Cloud Run
 resource "google_monitoring_alert_policy" "cloudsql_high_cpu" {
-  count        = var.deploy_mode == "gke" ? 1 : 0
   display_name = "Settlebook Cloud SQL High CPU (>80%)"
   combiner     = "OR"
 

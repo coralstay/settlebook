@@ -23,7 +23,7 @@ resource "google_container_cluster" "autopilot" {
   location = var.region
 
   enable_autopilot = true
-  network          = google_compute_network.vpc[0].id
+  network          = google_compute_network.vpc.id
   subnetwork       = google_compute_subnetwork.gke_subnet[0].id
 
   ip_allocation_policy {

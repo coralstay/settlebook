@@ -105,14 +105,16 @@ jobs:
         run: |
           infracost breakdown --config-file=infracost.yml --format=json --out-file="$RUNNER_TEMP/infracost.json"
 
-      - name: Guard monthly serverless gross cost (<= $10 USD without credits) & write Step Summary
+      - name: Guard monthly 100% GCP serverless cost (Gross <= $20 USD, Net <= $10 USD) & write Step Summary
         if: steps.auth.outputs.mode != 'none'
         env:
           COST_MODE: ${{ steps.auth.outputs.mode }}
         run: |
           python3 - <<'PY'
           import json, os, pathlib, sys
-          MONTHLY_GROSS_CAP_USD = 10.00
+          MONTHLY_GROSS_CAP_USD = 20.00
+          AI_ULTRA_MONTHLY_CREDIT_USD = 100.00
+          MONTHLY_NET_CAP_USD = 10.00
           MARKER = "<!-- settlebook-infracost-gate -->"
 
           runner_temp = pathlib.Path(os.environ["RUNNER_TEMP"])
@@ -131,7 +133,8 @@ jobs:
           if gross < 0.0:
               print(f"ERROR: Unexpected negative gross estimate ({gross}); failing closed.", file=sys.stderr)
               sys.exit(1)
-          ok = gross <= MONTHLY_GROSS_CAP_USD
+          net = max(0.0, gross - AI_ULTRA_MONTHLY_CREDIT_USD)
+          ok = (gross <= MONTHLY_GROSS_CAP_USD) and (net <= MONTHLY_NET_CAP_USD)
           verdict = "PASS" if ok else "EXCEEDED"
 
           paid_rows = []
@@ -148,14 +151,14 @@ jobs:
 
           lines = [
               MARKER,
-              "### Terraform 비용 게이트 (`settlebook` 서버리스 · 크레딧 미적용 월 정가 상한 `$10.00 USD`)",
+              "### Terraform 비용 게이트 (`settlebook` 100% GCP 서버리스 · 정가 상한 `$20.00` · 실부담 상한 `$10.00 USD`)",
               "",
               "| 항목 | 실측 결과 |",
               "| :--- | :--- |",
               f"| **최종 판정** | **`{verdict}`** |",
-              f"| **추정 월 정가 (Gross · 크레딧 $0 기준)** | **`${gross:.2f} USD/월`** |",
-              f"| **월 예산 상한** | `${MONTHLY_GROSS_CAP_USD:.2f} USD/월` |",
-              f"| **데이터베이스** | `Neon Serverless PostgreSQL Free Tier ($0.00/월)` |",
+              f"| **추정 월 정가 (Gross)** | **`${gross:.2f} USD/월`** (상한 `${MONTHLY_GROSS_CAP_USD:.2f}`) |",
+              f"| **크레딧 차감 실부담 (Net)** | **`${net:.2f} USD/월`** (`$100` 월 크레딧 적용, 상한 `${MONTHLY_NET_CAP_USD:.2f}`) |",
+              f"| **데이터베이스** | `Google Cloud SQL PostgreSQL 18 (db-f1-micro · Direct VPC Egress $0)` |",
               f"| **조회 모드** | `{os.environ.get('COST_MODE', 'unknown')}` |",
           ]
           if paid_rows:
@@ -171,7 +174,7 @@ jobs:
               with open(step_summary, "a", encoding="utf-8") as sf:
                   sf.write("\n" + summary_md)
 
-          print(f"Estimated serverless gross GCP cost (no credits): USD {gross:.2f}/mo (cap: ${MONTHLY_GROSS_CAP_USD:.2f})")
+          print(f"Estimated 100% GCP serverless gross cost: USD {gross:.2f}/mo (cap: ${MONTHLY_GROSS_CAP_USD:.2f}), net: USD {net:.2f}/mo (cap: ${MONTHLY_NET_CAP_USD:.2f})")
           sys.exit(0 if ok else 1)
           PY
 

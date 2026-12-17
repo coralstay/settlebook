@@ -1,21 +1,30 @@
-# Google Cloud Run v2 Scale-to-Zero Serverless Stack (default deploy_mode = "serverless")
-# Request-based billing only (min_instance_count = 0, cpu_idle = true, max_instance_count <= 2)
+# 100% Google Cloud Platform Scale-to-Zero Serverless Stack (default deploy_mode = "serverless")
+# Request-based billing on Cloud Run v2 + $0 Direct VPC Egress to private Cloud SQL PostgreSQL 18.
+# settlebook-web is the single public HTTPS gateway; settlebook-api & external-simulator stay internal-only.
 
 resource "google_cloud_run_v2_service" "simulator" {
   count               = var.deploy_mode == "serverless" ? 1 : 0
-  name                = "settlebook-simulator"
+  name                = "external-simulator"
   location            = var.region
-  ingress             = "INGRESS_TRAFFIC_ALL"
+  ingress             = "INGRESS_TRAFFIC_INTERNAL_ONLY"
   deletion_protection = false
   labels              = local.common_labels
 
   template {
-    service_account = google_service_account.edge_runtime[0].email
+    service_account = google_service_account.sim_runtime[0].email
     timeout         = "60s"
 
     scaling {
       min_instance_count = 0
       max_instance_count = var.cloud_run_max_instances
+    }
+
+    vpc_access {
+      network_interfaces {
+        network    = google_compute_network.vpc.id
+        subnetwork = google_compute_subnetwork.run_subnet[0].id
+      }
+      egress = "ALL_TRAFFIC"
     }
 
     containers {
@@ -34,6 +43,14 @@ resource "google_cloud_run_v2_service" "simulator" {
         startup_cpu_boost = true
       }
 
+      env {
+        name  = "SIMULATOR_TARGET_API_BASE_URL"
+        value = "https://settlebook-api-${data.google_project.current.number}.${var.region}.run.app"
+      }
+      env {
+        name  = "LOG_STRUCTURED_FORMAT"
+        value = "ecs"
+      }
       env {
         name  = "OTEL_TRACING_PROBABILITY"
         value = "0.0"
@@ -71,7 +88,7 @@ resource "google_cloud_run_v2_service" "simulator" {
   depends_on = [google_project_service.required]
 }
 
-resource "google_cloud_run_v2_service_iam_member" "simulator_public_invoker" {
+resource "google_cloud_run_v2_service_iam_member" "simulator_internal_invoker" {
   count    = var.deploy_mode == "serverless" ? 1 : 0
   project  = google_cloud_run_v2_service.simulator[0].project
   location = google_cloud_run_v2_service.simulator[0].location
@@ -84,7 +101,7 @@ resource "google_cloud_run_v2_service" "api" {
   count               = var.deploy_mode == "serverless" ? 1 : 0
   name                = "settlebook-api"
   location            = var.region
-  ingress             = "INGRESS_TRAFFIC_ALL"
+  ingress             = "INGRESS_TRAFFIC_INTERNAL_ONLY"
   deletion_protection = false
   labels              = local.common_labels
 
@@ -95,6 +112,14 @@ resource "google_cloud_run_v2_service" "api" {
     scaling {
       min_instance_count = 0
       max_instance_count = var.cloud_run_max_instances
+    }
+
+    vpc_access {
+      network_interfaces {
+        network    = google_compute_network.vpc.id
+        subnetwork = google_compute_subnetwork.run_subnet[0].id
+      }
+      egress = "ALL_TRAFFIC"
     }
 
     containers {
@@ -138,6 +163,10 @@ resource "google_cloud_run_v2_service" "api" {
         value = "settlebook_app"
       }
       env {
+        name  = "SPRING_FLYWAY_USER"
+        value = "settlebook_admin"
+      }
+      env {
         name  = "LOG_STRUCTURED_FORMAT"
         value = "ecs"
       }
@@ -158,7 +187,7 @@ resource "google_cloud_run_v2_service" "api" {
         name = "SPRING_DATASOURCE_URL"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.neon_datasource_url[0].secret_id
+            secret  = google_secret_manager_secret.datasource_url.secret_id
             version = "latest"
           }
         }
@@ -167,16 +196,7 @@ resource "google_cloud_run_v2_service" "api" {
         name = "SPRING_DATASOURCE_PASSWORD"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.neon_app_password[0].secret_id
-            version = "latest"
-          }
-        }
-      }
-      env {
-        name = "SPRING_FLYWAY_USER"
-        value_source {
-          secret_key_ref {
-            secret  = google_secret_manager_secret.neon_admin_user[0].secret_id
+            secret  = google_secret_manager_secret.db_app_password.secret_id
             version = "latest"
           }
         }
@@ -185,7 +205,7 @@ resource "google_cloud_run_v2_service" "api" {
         name = "SPRING_FLYWAY_PASSWORD"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.neon_admin_password[0].secret_id
+            secret  = google_secret_manager_secret.db_admin_password.secret_id
             version = "latest"
           }
         }
@@ -233,12 +253,15 @@ resource "google_cloud_run_v2_service" "api" {
   depends_on = [
     google_project_service.required,
     google_project_iam_member.api_secret_accessor,
+    google_secret_manager_secret_version.datasource_url,
+    google_secret_manager_secret_version.db_app_password,
+    google_secret_manager_secret_version.db_admin_password,
     google_secret_manager_secret_version.jwt_private_key,
     google_secret_manager_secret_version.jwt_public_key,
   ]
 }
 
-resource "google_cloud_run_v2_service_iam_member" "api_public_invoker" {
+resource "google_cloud_run_v2_service_iam_member" "api_internal_invoker" {
   count    = var.deploy_mode == "serverless" ? 1 : 0
   project  = google_cloud_run_v2_service.api[0].project
   location = google_cloud_run_v2_service.api[0].location
@@ -256,12 +279,20 @@ resource "google_cloud_run_v2_service" "web" {
   labels              = local.common_labels
 
   template {
-    service_account = google_service_account.edge_runtime[0].email
+    service_account = google_service_account.web_runtime[0].email
     timeout         = "60s"
 
     scaling {
       min_instance_count = 0
       max_instance_count = var.cloud_run_max_instances
+    }
+
+    vpc_access {
+      network_interfaces {
+        network    = google_compute_network.vpc.id
+        subnetwork = google_compute_subnetwork.run_subnet[0].id
+      }
+      egress = "ALL_TRAFFIC"
     }
 
     containers {
