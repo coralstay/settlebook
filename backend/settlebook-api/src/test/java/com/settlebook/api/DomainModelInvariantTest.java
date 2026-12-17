@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 영속성·스프링 컨텍스트 없이 순수 자바만으로 풍부한 도메인 객체가 스스로 불변식과 상태 전이 규칙을 지키는지 즉각 검증하고,
 //   PIT 변이 테스트 및 JaCoCo 분기 커버리지(80%+) 기준에서 경계 조건·부정 분기·복원 경로의 빈틈을 제거한다.
@@ -23,6 +23,7 @@ import com.settlebook.api.ingestion.DailySettlementDelta;
 import com.settlebook.api.ingestion.NormalizedDeliveryCommand;
 import com.settlebook.api.ingestion.NormalizedOrder;
 import com.settlebook.api.kernel.BasisPoints;
+import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.EntrySide;
 import com.settlebook.api.kernel.EntryType;
 import com.settlebook.api.kernel.MoneyKrw;
@@ -554,5 +555,116 @@ class DomainModelInvariantTest {
 		assertThatThrownBy(() -> new RoundingStrategyRegistry(List.of(
 			new HalfUpRoundingStrategy(), new HalfUpRoundingStrategy()
 		))).isInstanceOf(IllegalStateException.class);
+	}
+
+	@Test
+	void contractGuardsAndSettlementRecordGuardsEnforceAllBoundaryInvariants() {
+		// ContractGuards full boundary coverage (line, branch, PITest mutation kill)
+		assertThat(ContractGuards.requireNonBlank("ok", "f")).isEqualTo("ok");
+		assertThatThrownBy(() -> ContractGuards.requireNonBlank(null, "f")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> ContractGuards.requireNonBlank("   ", "f")).isInstanceOf(IllegalArgumentException.class);
+
+		assertThat(ContractGuards.requireAllowed("A", java.util.Set.of("A", "B"), "f")).isEqualTo("A");
+		assertThatThrownBy(() -> ContractGuards.requireAllowed("C", java.util.Set.of("A"), "f"))
+			.isInstanceOf(IllegalArgumentException.class);
+
+		assertThat(ContractGuards.requireNonNegative(0, "i")).isZero();
+		assertThatThrownBy(() -> ContractGuards.requireNonNegative(-1, "i")).isInstanceOf(IllegalArgumentException.class);
+		assertThat(ContractGuards.requireNonNegative(0L, "l")).isZero();
+		assertThatThrownBy(() -> ContractGuards.requireNonNegative(-1L, "l")).isInstanceOf(IllegalArgumentException.class);
+
+		assertThat(ContractGuards.requirePositive(1, "i")).isEqualTo(1);
+		assertThatThrownBy(() -> ContractGuards.requirePositive(0, "i")).isInstanceOf(IllegalArgumentException.class);
+		assertThat(ContractGuards.requirePositive(1L, "l")).isEqualTo(1L);
+		assertThatThrownBy(() -> ContractGuards.requirePositive(0L, "l")).isInstanceOf(IllegalArgumentException.class);
+
+		assertThat(ContractGuards.requireRange(0, 0, 10, "r")).isZero();
+		assertThat(ContractGuards.requireRange(10, 0, 10, "r")).isEqualTo(10);
+		assertThatThrownBy(() -> ContractGuards.requireRange(-1, 0, 10, "r")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> ContractGuards.requireRange(11, 0, 10, "r")).isInstanceOf(IllegalArgumentException.class);
+
+		var mutableList = new java.util.ArrayList<String>();
+		mutableList.add("x");
+		var copyList = ContractGuards.immutableList(mutableList, "items");
+		assertThat(copyList).containsExactly("x");
+		assertThatThrownBy(() -> copyList.add("y")).isInstanceOf(UnsupportedOperationException.class);
+		assertThatThrownBy(() -> ContractGuards.immutableList(null, "items")).isInstanceOf(IllegalArgumentException.class);
+		var listWithNull = new java.util.ArrayList<String>();
+		listWithNull.add(null);
+		assertThatThrownBy(() -> ContractGuards.immutableList(listWithNull, "items")).isInstanceOf(IllegalArgumentException.class);
+
+		var mutableMap = new java.util.LinkedHashMap<String, Object>();
+		mutableMap.put("k", 1);
+		var strictMap = ContractGuards.immutableMap(mutableMap, "m", false);
+		assertThat(strictMap).containsEntry("k", 1);
+		assertThatThrownBy(() -> strictMap.put("k2", 2)).isInstanceOf(UnsupportedOperationException.class);
+		assertThatThrownBy(() -> ContractGuards.immutableMap(null, "m", false)).isInstanceOf(IllegalArgumentException.class);
+		var mapBlankKey = new java.util.LinkedHashMap<String, Object>();
+		mapBlankKey.put(" ", 1);
+		assertThatThrownBy(() -> ContractGuards.immutableMap(mapBlankKey, "m", false)).isInstanceOf(IllegalArgumentException.class);
+		var mapNullKey = new java.util.LinkedHashMap<String, Object>();
+		mapNullKey.put(null, 1);
+		assertThatThrownBy(() -> ContractGuards.immutableMap(mapNullKey, "m", false)).isInstanceOf(IllegalArgumentException.class);
+		var mapNullVal = new java.util.LinkedHashMap<String, Object>();
+		mapNullVal.put("k", null);
+		assertThatThrownBy(() -> ContractGuards.immutableMap(mapNullVal, "m", false)).isInstanceOf(IllegalArgumentException.class);
+		assertThat(ContractGuards.immutableMap(mapNullVal, "m", true)).containsEntry("k", null);
+
+		// SettlementRuleSpec, CouponPolicy, RoyaltyTier, RoyaltyPolicy, AccountCodeMapping, SettlementCalculationResult guards
+		var acc = SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault();
+		var cp = new SettlementRuleSpec.CouponPolicy(5_000, 5_000, 0, SettlementRuleSpec.VatCouponTreatment.REDUCE_SUPPLY);
+		var rp = new SettlementRuleSpec.RoyaltyPolicy(SettlementRuleSpec.RoyaltyType.FLAT_RATE, 300, 0L, true, List.of(), 0);
+		assertThatThrownBy(() -> new SettlementRuleSpec(-1, Map.of("BAEMIN_SIM", 680), false, cp, rp, SettlementRuleSpec.RoundingMode.HALF_UP, SettlementRuleSpec.VoucherGrouping.PER_ORDER, acc))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementRuleSpec(13, Map.of("BAEMIN_SIM", 680), false, cp, rp, SettlementRuleSpec.RoundingMode.HALF_UP, SettlementRuleSpec.VoucherGrouping.PER_ORDER, acc))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementRuleSpec(4, Map.of("BAEMIN_SIM", 680), false, null, rp, SettlementRuleSpec.RoundingMode.HALF_UP, SettlementRuleSpec.VoucherGrouping.PER_ORDER, acc))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementRuleSpec(4, Map.of("BAEMIN_SIM", 680), false, cp, null, SettlementRuleSpec.RoundingMode.HALF_UP, SettlementRuleSpec.VoucherGrouping.PER_ORDER, acc))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementRuleSpec(4, Map.of("BAEMIN_SIM", 680), false, cp, rp, null, SettlementRuleSpec.VoucherGrouping.PER_ORDER, acc))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementRuleSpec(4, Map.of("BAEMIN_SIM", 680), false, cp, rp, SettlementRuleSpec.RoundingMode.HALF_UP, null, acc))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementRuleSpec(4, Map.of("BAEMIN_SIM", 680), false, cp, rp, SettlementRuleSpec.RoundingMode.HALF_UP, SettlementRuleSpec.VoucherGrouping.PER_ORDER, null))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementRuleSpec.CouponPolicy(-1, 5_001, 5_000, SettlementRuleSpec.VatCouponTreatment.REDUCE_SUPPLY))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementRuleSpec.CouponPolicy(5_000, 5_000, 0, null))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementRuleSpec.RoyaltyTier(0L, 100)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementRuleSpec.RoyaltyTier(100L, -1)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementRuleSpec.RoyaltyTier(100L, 5001)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementRuleSpec.RoyaltyPolicy(null, 0, 0L, true, List.of(), 0))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementRuleSpec.RoyaltyPolicy(SettlementRuleSpec.RoyaltyType.FLAT_RATE, -1, 0L, true, List.of(), 0))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementRuleSpec.RoyaltyPolicy(SettlementRuleSpec.RoyaltyType.FLAT_RATE, 0, -1L, true, List.of(), 0))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementRuleSpec.RoyaltyPolicy(SettlementRuleSpec.RoyaltyType.FLAT_RATE, 0, 10_000_001L, true, List.of(), 0))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementRuleSpec.RoyaltyPolicy(SettlementRuleSpec.RoyaltyType.FLAT_RATE, 0, 0L, true, List.of(), 5001))
+			.isInstanceOf(IllegalArgumentException.class);
+		var tooManyTiers = java.util.stream.LongStream.rangeClosed(1, 21)
+			.mapToObj(i -> new SettlementRuleSpec.RoyaltyTier(i * 1_000_000L, 100))
+			.toList();
+		assertThatThrownBy(() -> new SettlementRuleSpec.RoyaltyPolicy(SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE, 0, 0L, true, tooManyTiers, 100))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementRuleSpec.AccountCodeMapping(" ", "4010", "4020", "2550", "2510", "8310", "8320", "2520", "8331", "8332"))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementRuleSpec.AccountCodeMapping(null, "4010", "4020", "2550", "2510", "8310", "8320", "2520", "8331", "8332"))
+			.isInstanceOf(IllegalArgumentException.class);
+
+		LocalDate biz = LocalDate.of(2026, 12, 17);
+		var draft = SettlementCalculationResult.LedgerDraft.balanced(biz, EntryType.ORIGINAL, "desc", List.of(
+			new SettlementCalculationResult.LedgerLineDraft((short) 1, EntrySide.DEBIT, "1080", "미수금", 1000L, null),
+			new SettlementCalculationResult.LedgerLineDraft((short) 2, EntrySide.CREDIT, "4010", "매출", 1000L, "memo")
+		));
+		assertThatThrownBy(() -> new SettlementCalculationResult(null, 1, 1000L, 0L, 0L, 0L, 0L, 909L, 91L, 0L, 0L, 0L, 1000L, 1000L, draft))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementCalculationResult(biz, -1, 1000L, 0L, 0L, 0L, 0L, 909L, 91L, 0L, 0L, 0L, 1000L, 1000L, draft))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new SettlementCalculationResult(biz, 1, 1000L, 0L, 0L, 0L, 0L, 909L, 91L, 0L, 0L, 0L, 1000L, 1000L, null))
+			.isInstanceOf(IllegalArgumentException.class);
 	}
 }

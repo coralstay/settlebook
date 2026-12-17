@@ -1,0 +1,750 @@
+// ---
+// title: settlebook-api/test/DtoContractGuardTest
+// description: 'Code Complete·Khorikov 단위 테스트·ISO/IEC/IEEE 29119-4(완전 결정표·3값 경계값·동등 분할·방어적 복사) 기반 26개 DTO 계약 1:1 매핑 및 가드절 단위 테스트'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-17'
+// updated_date: '2026-12-17'
+// ---
+// [왜] 단일 거대 테스트에 여러 DTO 검증을 몰아넣으면 Assertion Roulette(Gerard Meszaros)이 생기고, 경계 한쪽만 검증하면
+//   off-by-one 결함과 복합 조건 조합 누락이 숨어든다. OpenAPI 계약 26개 스키마와 자바 DTO의 1:1 매핑·null 가드·
+//   완전 결정표·3값 경계값·방어적 불변 복사를 행위별 @Nested·@ParameterizedTest(Arrange-Act-Assert)로 빈틈없이 검증한다.
+// [동작] 준비: contracts/openapi/settlebook-v1.openapi.json과 26개 자바 record 신선한 픽스처 →
+//   실행: ① OpenAPI 26개 스키마 1:1 필드·@Nullable·required 매핑, ② 26개 전체 DTO 비널 필드 null 주입 차단,
+//   ③ LoginRequest 3값 경계값(min-1·min·max·max+1), ④ AuthResponse 6행·KeysetLedgerPage 8행·IngestionOutcome 12행 완전 결정표,
+//   ⑤ DailySettlement·Ledger·Voucher·CircuitBreaker·RuleSnapshot 경계값·열거 분할, ⑥ 6종 컬렉션 방어적 복사 검증 →
+//   단언: 누락·오매핑 0건, 모든 위반은 IllegalArgumentException으로 차단, 모든 유효 경계는 정상 생성.
+// [확인] ./gradlew :settlebook-api:test --tests DtoContractGuardTest (스프링 컨텍스트 없이 1초 내 실행).
+// [한계] 런타임 JSON 직렬화 및 실서버 /v3/api-docs 일치 여부는 OpenApiContractSnapshotTest와 WebMvcSliceTest가 담당한다.
+
+package com.settlebook.api;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.settlebook.api.feature.FeatureFlagService;
+import com.settlebook.api.ingestion.DeliveryEventIngestionService;
+import com.settlebook.api.kernel.EntrySide;
+import com.settlebook.api.kernel.EntryType;
+import com.settlebook.api.reconciliation.ReconciliationController;
+import com.settlebook.api.reconciliation.ReconciliationService;
+import com.settlebook.api.reconciliation.SettlementReportService;
+import com.settlebook.api.security.AuthController;
+import com.settlebook.api.settlement.api.TenantRuleController;
+import com.settlebook.api.settlement.engine.SettlementCalculationResult;
+import com.settlebook.api.settlement.engine.SettlementOrderInput;
+import com.settlebook.api.settlement.rule.SettlementRuleSpec;
+import com.settlebook.api.settlement.service.TenantRuleService;
+import com.settlebook.api.voucher.VoucherDispatchService;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.RecordComponent;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+class DtoContractGuardTest {
+
+	private static final ObjectMapper MAPPER = new ObjectMapper();
+	private static final UUID ID = UUID.fromString("00000000-0000-4000-8000-000000000001");
+	private static final LocalDate DAY = LocalDate.of(2026, 12, 17);
+	private static final Instant NOW = Instant.parse("2026-12-17T00:00:00Z");
+	private static final OffsetDateTime NOW_OFFSET = OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC);
+
+	private static final Map<String, Class<? extends Record>> CONTRACT_TO_DTO = Map.ofEntries(
+		Map.entry("AccountCodeMapping", SettlementRuleSpec.AccountCodeMapping.class),
+		Map.entry("AuthResponse", AuthController.AuthResponse.class),
+		Map.entry("CapabilitiesView", FeatureFlagService.CapabilitiesView.class),
+		Map.entry("CircuitBreakerStatus", VoucherDispatchService.CircuitBreakerStatus.class),
+		Map.entry("CouponPolicy", SettlementRuleSpec.CouponPolicy.class),
+		Map.entry("CreateRuleVersionRequest", TenantRuleController.CreateRuleVersionRequest.class),
+		Map.entry("DailySettlementView", SettlementReportService.DailySettlementView.class),
+		Map.entry("DispatchOutcome", VoucherDispatchService.DispatchOutcome.class),
+		Map.entry("IngestionOutcome", DeliveryEventIngestionService.IngestionOutcome.class),
+		Map.entry("KeysetLedgerPage", SettlementReportService.KeysetLedgerPage.class),
+		Map.entry("LedgerDraft", SettlementCalculationResult.LedgerDraft.class),
+		Map.entry("LedgerEntryView", SettlementReportService.LedgerEntryView.class),
+		Map.entry("LedgerLineDraft", SettlementCalculationResult.LedgerLineDraft.class),
+		Map.entry("LedgerLineView", SettlementReportService.LedgerLineView.class),
+		Map.entry("LoginRequest", AuthController.LoginRequest.class),
+		Map.entry("PreviewSettlementRequest", TenantRuleController.PreviewSettlementRequest.class),
+		Map.entry("ReconciliationRunView", ReconciliationService.ReconciliationRunView.class),
+		Map.entry("RoyaltyPolicy", SettlementRuleSpec.RoyaltyPolicy.class),
+		Map.entry("RoyaltyTier", SettlementRuleSpec.RoyaltyTier.class),
+		Map.entry("RuleSnapshot", TenantRuleService.RuleSnapshot.class),
+		Map.entry("RunReconciliationRequest", ReconciliationController.RunReconciliationRequest.class),
+		Map.entry("SettlementCalculationResult", SettlementCalculationResult.class),
+		Map.entry("SettlementOrderInput", SettlementOrderInput.class),
+		Map.entry("SettlementRuleSpec", SettlementRuleSpec.class),
+		Map.entry("StoreView", SettlementReportService.StoreView.class),
+		Map.entry("VoucherView", VoucherDispatchService.VoucherView.class)
+	);
+
+	private static final Set<String> REQUEST_ONLY_SCHEMAS = Set.of(
+		"CreateRuleVersionRequest",
+		"PreviewSettlementRequest",
+		"RunReconciliationRequest"
+	);
+
+	static Stream<String> allContractSchemaNames() {
+		return CONTRACT_TO_DTO.keySet().stream().sorted();
+	}
+
+	@Nested
+	@DisplayName("1. OpenAPI 3.1.0 <-> Java Record 1:1 Schema Mapping")
+	class OpenApiOneToOneSchemaMapping {
+
+		@Test
+		void everyOpenApiSchemaMapsOneToOneWithJavaRecordFieldsRequiredAndNullability() throws Exception {
+			// Arrange
+			JsonNode schemas = MAPPER.readTree(Files.readString(resolveContractPath()))
+				.path("components").path("schemas");
+			Set<String> contractSchemaNames = new TreeSet<>(schemas.propertyNames());
+
+			// Act & Assert: 1:1 schema name set
+			assertThat(CONTRACT_TO_DTO.keySet())
+				.as("Every OpenAPI schema must map 1:1 to a Java record DTO")
+				.containsExactlyInAnyOrderElementsOf(contractSchemaNames);
+
+			for (Map.Entry<String, Class<? extends Record>> entry : CONTRACT_TO_DTO.entrySet()) {
+				String schemaName = entry.getKey();
+				Class<? extends Record> recordClass = entry.getValue();
+				JsonNode schemaNode = schemas.get(schemaName);
+				JsonNode properties = schemaNode.path("properties");
+				Set<String> required = new TreeSet<>();
+				schemaNode.path("required").forEach(n -> required.add(n.asString()));
+
+				RecordComponent[] components = recordClass.getRecordComponents();
+				Set<String> javaFields = new TreeSet<>();
+				for (RecordComponent c : components) {
+					javaFields.add(c.getName());
+				}
+				Set<String> contractFields = new TreeSet<>(properties.propertyNames());
+
+				assertThat(javaFields)
+					.as("1:1 field names for schema " + schemaName)
+					.isEqualTo(contractFields);
+
+				boolean isRequestWithOptionalFields = REQUEST_ONLY_SCHEMAS.contains(schemaName);
+				for (RecordComponent component : components) {
+					String field = component.getName();
+					JsonNode prop = properties.get(field);
+					boolean javaNullable = isNullable(component);
+					boolean contractAllowsNull = allowsNull(prop);
+
+					if (javaNullable) {
+						if (isRequestWithOptionalFields) {
+							assertThat(required)
+								.as(schemaName + "." + field + " is @Nullable on request DTO so it must be optional in OpenAPI")
+								.doesNotContain(field);
+						} else {
+							assertThat(required)
+								.as(schemaName + "." + field + " is a response property so its key must be required in OpenAPI")
+								.contains(field);
+							assertThat(contractAllowsNull)
+								.as(schemaName + "." + field + " is @Nullable so OpenAPI type must include null")
+								.isTrue();
+						}
+					} else {
+						assertThat(required)
+							.as(schemaName + "." + field + " is non-null so it must be required in OpenAPI")
+							.contains(field);
+						assertThat(contractAllowsNull)
+							.as(schemaName + "." + field + " is non-null so OpenAPI must NOT allow null")
+							.isFalse();
+					}
+				}
+			}
+		}
+	}
+
+	@Nested
+	@DisplayName("2. Null-Safety Guard Coverage Across All 26 DTOs (Code Complete Bad-Data Class)")
+	class NullSafetyAcrossAll26Dtos {
+
+		@ParameterizedTest(name = "{0} rejects null on every non-null component")
+		@MethodSource("com.settlebook.api.DtoContractGuardTest#allContractSchemaNames")
+		void everyNonNullComponentRejectsNullAtConstruction(String schemaName) throws Exception {
+			// Arrange
+			Class<? extends Record> recordClass = CONTRACT_TO_DTO.get(schemaName);
+			RecordComponent[] components = recordClass.getRecordComponents();
+			Class<?>[] paramTypes = Arrays.stream(components).map(RecordComponent::getType).toArray(Class<?>[]::new);
+			Constructor<? extends Record> ctor = recordClass.getDeclaredConstructor(paramTypes);
+			Object[] baseline = validArgumentsBySchema().get(schemaName);
+
+			// Act & Assert: baseline valid object constructs cleanly
+			assertThat(ctor.newInstance(baseline)).as(schemaName + " baseline valid construction").isNotNull();
+
+			for (int i = 0; i < components.length; i++) {
+				RecordComponent component = components[i];
+				if (component.getType().isPrimitive() || isNullable(component)) {
+					continue;
+				}
+				// RoyaltyPolicy.tiers normalizes null -> List.of() for backward-compatible JSON requests
+				if (schemaName.equals("RoyaltyPolicy") && component.getName().equals("tiers")) {
+					continue;
+				}
+				Object[] mutated = baseline.clone();
+				mutated[i] = null;
+				assertThatThrownBy(() -> ctor.newInstance(mutated))
+					.as(schemaName + "." + component.getName() + " must reject null with IllegalArgumentException")
+					.hasCauseInstanceOf(IllegalArgumentException.class);
+			}
+		}
+	}
+
+	@Nested
+	@DisplayName("3. LoginRequest 3-Value Boundary-Value Analysis (ISO/IEC/IEEE 29119-4)")
+	class LoginRequestBoundaryValueAnalysis {
+
+		@ParameterizedTest(name = "email length={0} -> valid={1}")
+		@CsvSource({
+			"0, false",
+			"1, true",
+			"253, true",
+			"254, true",
+			"255, false"
+		})
+		void enforcesEmailLengthBoundaries(int length, boolean expectedValid) {
+			// Arrange
+			String email = length == 0 ? "   " : "a".repeat(length);
+
+			// Act & Assert
+			if (expectedValid) {
+				var req = new AuthController.LoginRequest(email, "pw");
+				assertThat(req.email()).hasSize(length);
+			} else {
+				assertThatThrownBy(() -> new AuthController.LoginRequest(email, "pw"))
+					.as("email length " + length + " must be rejected")
+					.isInstanceOf(IllegalArgumentException.class);
+			}
+		}
+
+		@ParameterizedTest(name = "password length={0} -> valid={1}")
+		@CsvSource({
+			"0, false",
+			"1, true",
+			"127, true",
+			"128, true",
+			"129, false"
+		})
+		void enforcesPasswordLengthBoundaries(int length, boolean expectedValid) {
+			// Arrange
+			String password = length == 0 ? "   " : "p".repeat(length);
+
+			// Act & Assert
+			if (expectedValid) {
+				var req = new AuthController.LoginRequest("a@b.c", password);
+				assertThat(req.password()).hasSize(length);
+			} else {
+				assertThatThrownBy(() -> new AuthController.LoginRequest("a@b.c", password))
+					.as("password length " + length + " must be rejected")
+					.isInstanceOf(IllegalArgumentException.class);
+			}
+		}
+	}
+
+	@Nested
+	@DisplayName("4. AuthResponse Complete 6-Row Decision Table (ISO/IEC/IEEE 29119-4)")
+	class AuthResponseDecisionTable {
+
+		@ParameterizedTest(name = "role={0}, hasTenantId={1} -> valid={2}")
+		@CsvSource({
+			"TENANT_ADMIN, true, true",
+			"TENANT_ADMIN, false, false",
+			"FINANCE_VIEWER, true, true",
+			"FINANCE_VIEWER, false, false",
+			"SUPER_ADMIN, false, true",
+			"SUPER_ADMIN, true, false"
+		})
+		void enforcesRoleAndTenantIdDecisionTable(String role, boolean hasTenantId, boolean expectedValid) {
+			// Arrange
+			UUID tenantId = hasTenantId ? ID : null;
+
+			// Act & Assert
+			if (expectedValid) {
+				var resp = new AuthController.AuthResponse("tok", "Bearer", NOW, ID, tenantId, "a@b.c", role);
+				assertThat(resp.role()).isEqualTo(role);
+				assertThat(resp.tenantId()).isEqualTo(tenantId);
+			} else {
+				assertThatThrownBy(() -> new AuthController.AuthResponse("tok", "Bearer", NOW, ID, tenantId, "a@b.c", role))
+					.as("AuthResponse(role=" + role + ", hasTenantId=" + hasTenantId + ") must be rejected")
+					.isInstanceOf(IllegalArgumentException.class);
+			}
+		}
+
+		@Test
+		void rejectsInvalidTokenTypeAndUnknownRole() {
+			// Act & Assert
+			assertThatThrownBy(() -> new AuthController.AuthResponse("tok", "Basic", NOW, ID, ID, "a@b.c", "TENANT_ADMIN"))
+				.as("Non-Bearer tokenType must be rejected")
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> new AuthController.AuthResponse("tok", "Bearer", NOW, ID, ID, "a@b.c", "HACKER"))
+				.as("Undeclared role must be rejected")
+				.isInstanceOf(IllegalArgumentException.class);
+		}
+	}
+
+	@Nested
+	@DisplayName("5. KeysetLedgerPage Complete 8-Row Boolean Decision Table (ISO/IEC/IEEE 29119-4)")
+	class KeysetLedgerPageDecisionTable {
+
+		@ParameterizedTest(name = "hasNext={0}, hasDate={1}, hasId={2} -> valid={3}")
+		@CsvSource({
+			"true, true, true, true",
+			"true, true, false, false",
+			"true, false, true, false",
+			"true, false, false, false",
+			"false, true, true, false",
+			"false, true, false, false",
+			"false, false, true, false",
+			"false, false, false, true"
+		})
+		void enforcesAll8CombinationsOfHasNextAndKeysetCursor(
+			boolean hasNext,
+			boolean hasDate,
+			boolean hasId,
+			boolean expectedValid
+		) {
+			// Arrange
+			LocalDate cursorDate = hasDate ? DAY : null;
+			UUID cursorId = hasId ? ID : null;
+
+			// Act & Assert
+			if (expectedValid) {
+				var page = new SettlementReportService.KeysetLedgerPage(List.of(), hasNext, cursorDate, cursorId);
+				assertThat(page.hasNext()).isEqualTo(hasNext);
+			} else {
+				assertThatThrownBy(() -> new SettlementReportService.KeysetLedgerPage(List.of(), hasNext, cursorDate, cursorId))
+					.as("Invalid KeysetLedgerPage combination (" + hasNext + "," + hasDate + "," + hasId + ")")
+					.isInstanceOf(IllegalArgumentException.class);
+			}
+		}
+	}
+
+	@Nested
+	@DisplayName("6. IngestionOutcome Complete 12-Row Decision Table (ISO/IEC/IEEE 29119-4)")
+	class IngestionOutcomeDecisionTable {
+
+		@ParameterizedTest(name = "status={0}, hasLedgerId={1}, hasVoucherId={2} -> valid={3}")
+		@CsvSource({
+			"PROCESSED, true, true, true",
+			"PROCESSED, true, false, false",
+			"PROCESSED, false, true, false",
+			"PROCESSED, false, false, false",
+			"REVERSED, true, true, true",
+			"REVERSED, true, false, false",
+			"REVERSED, false, true, false",
+			"REVERSED, false, false, false",
+			"DUPLICATE_IGNORED, false, false, true",
+			"DUPLICATE_IGNORED, true, false, false",
+			"DUPLICATE_IGNORED, false, true, false",
+			"DUPLICATE_IGNORED, true, true, false"
+		})
+		void enforcesAll12CombinationsOfStatusAndArtifacts(
+			String status,
+			boolean hasLedgerId,
+			boolean hasVoucherId,
+			boolean expectedValid
+		) {
+			// Arrange
+			UUID ledgerId = hasLedgerId ? ID : null;
+			UUID voucherId = hasVoucherId ? ID : null;
+
+			// Act & Assert
+			if (expectedValid) {
+				var outcome = new DeliveryEventIngestionService.IngestionOutcome(
+					status, ID, "BAEMIN_SIM", "evt-1", DAY, ledgerId, voucherId
+				);
+				assertThat(outcome.status()).isEqualTo(status);
+			} else {
+				assertThatThrownBy(() -> new DeliveryEventIngestionService.IngestionOutcome(
+					status, ID, "BAEMIN_SIM", "evt-1", DAY, ledgerId, voucherId
+				))
+					.as("Invalid IngestionOutcome combination (" + status + "," + hasLedgerId + "," + hasVoucherId + ")")
+					.isInstanceOf(IllegalArgumentException.class);
+			}
+		}
+
+		@Test
+		void rejectsUndeclaredIngestionStatus() {
+			assertThatThrownBy(() -> new DeliveryEventIngestionService.IngestionOutcome(
+				"UNKNOWN", ID, "BAEMIN_SIM", "evt-1", DAY, ID, ID
+			)).isInstanceOf(IllegalArgumentException.class);
+		}
+	}
+
+	@Nested
+	@DisplayName("7. Ledger & DailySettlement Boundary-Value and Balance Guards")
+	class LedgerAndDailySettlementBoundaries {
+
+		@ParameterizedTest(name = "orderCount={0}, cancelledCount={1} -> valid={2}")
+		@CsvSource({
+			"-1, 0, false",
+			"0, -1, false",
+			"0, 0, true",
+			"1, 0, true",
+			"0, 1, true"
+		})
+		void enforcesDailySettlementNonNegativeCountsAndAllowsSignedReversalNetDay(
+			int orderCount,
+			int cancelledCount,
+			boolean expectedValid
+		) {
+			// Act & Assert
+			if (expectedValid) {
+				var view = new SettlementReportService.DailySettlementView(
+					ID, ID, "CK-1", "강남", DAY, "BAEMIN_SIM",
+					orderCount, cancelledCount, -10_000, -680, -300, -3_000, 0, 0, -909, -9_020
+				);
+				assertThat(view.netSettlementKrw()).isEqualTo(-9_020L);
+			} else {
+				assertThatThrownBy(() -> new SettlementReportService.DailySettlementView(
+					ID, ID, "CK-1", "강남", DAY, "BAEMIN_SIM",
+					orderCount, cancelledCount, 0, 0, 0, 0, 0, 0, 0, 0
+				)).isInstanceOf(IllegalArgumentException.class);
+			}
+		}
+
+		@ParameterizedTest(name = "lineNo={0}, amountKrw={1}, side={2} -> valid={3}")
+		@CsvSource({
+			"-1, 1, DEBIT, false",
+			"0, 1, DEBIT, false",
+			"1, -1, DEBIT, false",
+			"1, 0, DEBIT, false",
+			"1, 1, LEFT, false",
+			"1, 1, DEBIT, true",
+			"2, 1, CREDIT, true"
+		})
+		void enforcesLedgerLineViewBoundariesAndSidePartition(
+			short lineNo,
+			long amountKrw,
+			String entrySide,
+			boolean expectedValid
+		) {
+			// Act & Assert
+			if (expectedValid) {
+				var line = new SettlementReportService.LedgerLineView(lineNo, entrySide, "1080", "미수금", amountKrw, null);
+				assertThat(line.amountKrw()).isEqualTo(amountKrw);
+			} else {
+				assertThatThrownBy(() -> new SettlementReportService.LedgerLineView(
+					lineNo, entrySide, "1080", "미수금", amountKrw, null
+				)).isInstanceOf(IllegalArgumentException.class);
+			}
+		}
+
+		@ParameterizedTest(name = "ruleVersion={0}, entryType={1}, debit={2}, credit={3} -> valid={4}")
+		@CsvSource({
+			"0, ORIGINAL, 1000, 1000, false",
+			"-1, ORIGINAL, 1000, 1000, false",
+			"1, UNKNOWN, 1000, 1000, false",
+			"1, ORIGINAL, 1000, 999, false",
+			"1, ORIGINAL, 1000, 1000, true",
+			"1, REVERSAL, 1000, 1000, true",
+			"1, ADJUSTMENT, 1000, 1000, true"
+		})
+		void enforcesLedgerEntryViewVersionTypeAndDoubleEntryBalance(
+			int ruleVersion,
+			String entryType,
+			long debit,
+			long credit,
+			boolean expectedValid
+		) {
+			// Arrange
+			var line = new SettlementReportService.LedgerLineView((short) 1, "DEBIT", "1080", "미수금", 1000L, null);
+
+			// Act & Assert
+			if (expectedValid) {
+				var entry = new SettlementReportService.LedgerEntryView(
+					ID, ID, DAY, ruleVersion, entryType, null, debit, credit, "desc", NOW_OFFSET, List.of(line)
+				);
+				assertThat(entry.totalDebitKrw()).isEqualTo(entry.totalCreditKrw());
+			} else {
+				assertThatThrownBy(() -> new SettlementReportService.LedgerEntryView(
+					ID, ID, DAY, ruleVersion, entryType, null, debit, credit, "desc", NOW_OFFSET, List.of(line)
+				)).isInstanceOf(IllegalArgumentException.class);
+			}
+		}
+	}
+
+	@Nested
+	@DisplayName("8. Store, Voucher, Reconciliation, CircuitBreaker, and RuleSnapshot Guards")
+	class OperationalDtoBoundaries {
+
+		@Test
+		void enforcesStoreViewCapabilitiesAndReconciliationPartitions() {
+			assertThatThrownBy(() -> new SettlementReportService.StoreView(ID, "CK-1", "강남", "111", "DELETED"))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> new SettlementReportService.StoreView(ID, " ", "강남", "111", "ACTIVE"))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> new FeatureFlagService.CapabilitiesView("prod", "  ", "TENANT_ADMIN", Map.of(), List.of()))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> new FeatureFlagService.CapabilitiesView("prod", null, "TENANT_ADMIN", Map.of(), List.of(" ")))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> new ReconciliationService.ReconciliationRunView(ID, DAY, "PARTIAL", 0, 0, 0, 0, Map.of(), NOW_OFFSET))
+				.isInstanceOf(IllegalArgumentException.class);
+		}
+
+		@ParameterizedTest(name = "VoucherView(status={0}, entryType={1}, attempts={2}, amount={3}) -> valid={4}")
+		@CsvSource({
+			"SENT, ORIGINAL, 0, 0, true",
+			"PENDING, REVERSAL, 1, 100, true",
+			"FAILED, ADJUSTMENT, 2, 100, true",
+			"DEAD_LETTER, ORIGINAL, 5, 100, true",
+			"QUEUED, ORIGINAL, 0, 0, false",
+			"SENT, INVALID, 0, 0, false",
+			"SENT, ORIGINAL, -1, 0, false",
+			"SENT, ORIGINAL, 0, -1, false"
+		})
+		void enforcesVoucherViewPartitionsAndLowerBounds(
+			String status,
+			String entryType,
+			int attempts,
+			long amountKrw,
+			boolean expectedValid
+		) {
+			// Act & Assert
+			if (expectedValid) {
+				var voucher = new VoucherDispatchService.VoucherView(
+					ID, DAY, ID, "k", "ERP", status, null, attempts, null, null, entryType, amountKrw
+				);
+				assertThat(voucher.status()).isEqualTo(status);
+			} else {
+				assertThatThrownBy(() -> new VoucherDispatchService.VoucherView(
+					ID, DAY, ID, "k", "ERP", status, null, attempts, null, null, entryType, amountKrw
+				)).isInstanceOf(IllegalArgumentException.class);
+			}
+		}
+
+		@Test
+		void enforcesDispatchOutcomeAndVoucherBlankGuards() {
+			assertThatThrownBy(() -> new VoucherDispatchService.DispatchOutcome(ID, "QUEUED", null, null))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> new VoucherDispatchService.VoucherView(
+				ID, DAY, ID, " ", "ERP", "SENT", "E1", 0, null, NOW_OFFSET, "ORIGINAL", 0
+			)).isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> new VoucherDispatchService.VoucherView(
+				ID, DAY, ID, "k", " ", "SENT", "E1", 0, null, NOW_OFFSET, "ORIGINAL", 0
+			)).isInstanceOf(IllegalArgumentException.class);
+		}
+
+		@ParameterizedTest(name = "non-finite failureRate={0} rejected")
+		@ValueSource(floats = {Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY})
+		void rejectsNonFiniteCircuitBreakerFailureRates(float badRate) {
+			assertThatThrownBy(() -> new VoucherDispatchService.CircuitBreakerStatus("erp", "CLOSED", badRate, 0, 0, 0L))
+				.isInstanceOf(IllegalArgumentException.class);
+		}
+
+		@ParameterizedTest(name = "CircuitBreaker(state={0}, failed={1}, success={2}, blocked={3}) -> valid={4}")
+		@CsvSource({
+			"CLOSED, 0, 0, 0, true",
+			"OPEN, 4, 0, 2, true",
+			"HALF_OPEN, 0, 1, 0, true",
+			"BROKEN, 0, 0, 0, false",
+			"CLOSED, -1, 0, 0, false",
+			"CLOSED, 0, -1, 0, false",
+			"CLOSED, 0, 0, -1, false"
+		})
+		void enforcesCircuitBreakerStateAndCounterBoundaries(
+			String state,
+			int failedCalls,
+			int successfulCalls,
+			long notPermittedCalls,
+			boolean expectedValid
+		) {
+			if (expectedValid) {
+				var cb = new VoucherDispatchService.CircuitBreakerStatus("erp", state, 0f, failedCalls, successfulCalls, notPermittedCalls);
+				assertThat(cb.state()).isEqualTo(state);
+			} else {
+				assertThatThrownBy(() -> new VoucherDispatchService.CircuitBreakerStatus(
+					"erp", state, 0f, failedCalls, successfulCalls, notPermittedCalls
+				)).isInstanceOf(IllegalArgumentException.class);
+			}
+		}
+
+		@ParameterizedTest(name = "RuleSnapshot version={0} -> valid={1}")
+		@CsvSource({
+			"-1, false",
+			"0, false",
+			"1, true"
+		})
+		void enforcesRuleSnapshotPositiveVersionBoundary(int version, boolean expectedValid) {
+			if (expectedValid) {
+				assertThat(new TenantRuleService.RuleSnapshot(ID, ID, version, NOW, validRuleSpec()).version()).isEqualTo(version);
+			} else {
+				assertThatThrownBy(() -> new TenantRuleService.RuleSnapshot(ID, ID, version, NOW, validRuleSpec()))
+					.isInstanceOf(IllegalArgumentException.class);
+			}
+		}
+	}
+
+	@Nested
+	@DisplayName("9. Defensive Copy & Collection Immutability (Code Complete Data-Flow Integrity)")
+	class DefensiveCopyImmutability {
+
+		@Test
+		void mutatingCallerCollectionsAfterConstructionNeverCorruptsDtoState() {
+			// Arrange
+			var mutableFeatures = new HashMap<String, Boolean>();
+			mutableFeatures.put("dashboard_overview", true);
+			var mutableHidden = new ArrayList<>(List.of("dev_beta_analytics"));
+			var mutableDetails = new HashMap<String, Object>();
+			mutableDetails.put("pendingVoucherCount", 0);
+			var lineView = new SettlementReportService.LedgerLineView((short) 1, "DEBIT", "1080", "미수금", 1000L, null);
+			var mutableLines = new ArrayList<>(List.of(lineView));
+			var entryView = new SettlementReportService.LedgerEntryView(
+				ID, ID, DAY, 1, "ORIGINAL", null, 1000L, 1000L, "desc", NOW_OFFSET, mutableLines
+			);
+			var mutableItems = new ArrayList<>(List.of(entryView));
+
+			// Act: construct DTOs then mutate all caller-owned collections
+			var caps = new FeatureFlagService.CapabilitiesView("prod", null, "SUPER_ADMIN", mutableFeatures, mutableHidden);
+			var recon = new ReconciliationService.ReconciliationRunView(ID, DAY, "MATCHED", 0, 0, 0, 0, mutableDetails, NOW_OFFSET);
+			var page = new SettlementReportService.KeysetLedgerPage(mutableItems, false, null, null);
+
+			mutableFeatures.put("dashboard_overview", false);
+			mutableHidden.clear();
+			mutableDetails.put("pendingVoucherCount", 99);
+			mutableLines.clear();
+			mutableItems.clear();
+
+			// Assert: every DTO retains its immutable snapshot
+			assertThat(caps.features()).containsEntry("dashboard_overview", true);
+			assertThat(caps.releaseFlags()).containsExactly("dev_beta_analytics");
+			assertThat(recon.details()).containsEntry("pendingVoucherCount", 0);
+			assertThat(entryView.lines()).hasSize(1);
+			assertThat(page.items()).hasSize(1);
+		}
+	}
+
+	private static Map<String, Object[]> validArgumentsBySchema() {
+		SettlementRuleSpec.AccountCodeMapping accounts = SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault();
+		SettlementRuleSpec.CouponPolicy couponPolicy = new SettlementRuleSpec.CouponPolicy(
+			5_000, 5_000, 0, SettlementRuleSpec.VatCouponTreatment.REDUCE_SUPPLY
+		);
+		SettlementRuleSpec.RoyaltyPolicy royaltyPolicy = new SettlementRuleSpec.RoyaltyPolicy(
+			SettlementRuleSpec.RoyaltyType.FLAT_RATE, 300, 0L, true, List.of(), 0
+		);
+		SettlementRuleSpec ruleSpec = validRuleSpec();
+		SettlementOrderInput orderInput = new SettlementOrderInput(
+			"BAEMIN_SIM", "ORD-1", NOW, 32_000L, 3_000L, 1_000L, 0L, 0L, 0L, 0L, 0L
+		);
+		SettlementCalculationResult.LedgerLineDraft lineDraft1 = new SettlementCalculationResult.LedgerLineDraft(
+			(short) 1, EntrySide.DEBIT, "1080", "미수금", 10_000L, null
+		);
+		SettlementCalculationResult.LedgerLineDraft lineDraft2 = new SettlementCalculationResult.LedgerLineDraft(
+			(short) 2, EntrySide.CREDIT, "4010", "매출", 10_000L, "memo"
+		);
+		SettlementCalculationResult.LedgerDraft ledgerDraft = new SettlementCalculationResult.LedgerDraft(
+			DAY, EntryType.ORIGINAL, 10_000L, 10_000L, "분개", List.of(lineDraft1, lineDraft2)
+		);
+		SettlementReportService.LedgerLineView lineView = new SettlementReportService.LedgerLineView(
+			(short) 1, "DEBIT", "1080", "미수금", 10_000L, null
+		);
+		SettlementReportService.LedgerEntryView entryView = new SettlementReportService.LedgerEntryView(
+			ID, ID, DAY, 1, "ORIGINAL", null, 10_000L, 10_000L, "분개", NOW_OFFSET, List.of(lineView)
+		);
+
+		Map<String, Object[]> args = new LinkedHashMap<>();
+		args.put("AccountCodeMapping", new Object[]{"1080", "4010", "4020", "2550", "2510", "8310", "8320", "2520", "8331", "8332"});
+		args.put("AuthResponse", new Object[]{"token", "Bearer", NOW, ID, ID, "admin@settlebook.dev", "TENANT_ADMIN"});
+		args.put("CapabilitiesView", new Object[]{"prod", ID.toString(), "TENANT_ADMIN", Map.of("dashboard_overview", true), List.of("dev_beta_analytics")});
+		args.put("CircuitBreakerStatus", new Object[]{"erp", "CLOSED", 0.0f, 0, 5, 0L});
+		args.put("CouponPolicy", new Object[]{5_000, 5_000, 0, SettlementRuleSpec.VatCouponTreatment.REDUCE_SUPPLY});
+		args.put("CreateRuleVersionRequest", new Object[]{null, NOW, ruleSpec});
+		args.put("DailySettlementView", new Object[]{ID, ID, "CK-1", "강남점", DAY, "BAEMIN_SIM", 10, 1, 100_000L, 6_800L, 3_000L, 3_000L, 0L, 0L, 9_091L, 80_000L});
+		args.put("DispatchOutcome", new Object[]{ID, "SENT", "ERP-1", null});
+		args.put("IngestionOutcome", new Object[]{"PROCESSED", ID, "BAEMIN_SIM", "evt-1", DAY, ID, ID});
+		args.put("KeysetLedgerPage", new Object[]{List.of(entryView), true, DAY, ID});
+		args.put("LedgerDraft", new Object[]{DAY, EntryType.ORIGINAL, 10_000L, 10_000L, "분개", List.of(lineDraft1, lineDraft2)});
+		args.put("LedgerEntryView", new Object[]{ID, ID, DAY, 1, "ORIGINAL", null, 10_000L, 10_000L, "분개", NOW_OFFSET, List.of(lineView)});
+		args.put("LedgerLineDraft", new Object[]{(short) 1, EntrySide.DEBIT, "1080", "미수금", 10_000L, null});
+		args.put("LedgerLineView", new Object[]{(short) 1, "DEBIT", "1080", "미수금", 10_000L, null});
+		args.put("LoginRequest", new Object[]{"admin@settlebook.dev", "Settlebook!2026"});
+		args.put("PreviewSettlementRequest", new Object[]{null, null, null, orderInput});
+		args.put("ReconciliationRunView", new Object[]{ID, DAY, "MATCHED", 100_000L, 100_000L, 100_000L, 0L, Map.of("pendingVoucherCount", 0), NOW_OFFSET});
+		args.put("RoyaltyPolicy", new Object[]{SettlementRuleSpec.RoyaltyType.FLAT_RATE, 300, 0L, true, List.of(), 0});
+		args.put("RoyaltyTier", new Object[]{10_000_000L, 250});
+		args.put("RuleSnapshot", new Object[]{ID, ID, 1, NOW, ruleSpec});
+		args.put("RunReconciliationRequest", new Object[]{null, DAY});
+		args.put("SettlementCalculationResult", new Object[]{DAY, 1, 32_000L, 3_000L, 1_000L, 0L, 0L, 26_364L, 2_636L, 0L, 2_176L, 960L, 31_000L, 27_864L, ledgerDraft});
+		args.put("SettlementOrderInput", new Object[]{"BAEMIN_SIM", "ORD-1", NOW, 32_000L, 3_000L, 1_000L, 0L, 0L, 0L, 0L, 0L});
+		args.put("SettlementRuleSpec", new Object[]{4, Map.of("BAEMIN_SIM", 680), false, couponPolicy, royaltyPolicy, SettlementRuleSpec.RoundingMode.HALF_UP, SettlementRuleSpec.VoucherGrouping.PER_ORDER, accounts});
+		args.put("StoreView", new Object[]{ID, "CK-1", "강남점", "111-11-11111", "ACTIVE"});
+		args.put("VoucherView", new Object[]{ID, DAY, ID, "idem-1", "ERP_SIM", "SENT", "ERP-1", 1, null, NOW_OFFSET, "ORIGINAL", 10_000L});
+		return args;
+	}
+
+	private static SettlementRuleSpec validRuleSpec() {
+		return new SettlementRuleSpec(
+			4,
+			Map.of("BAEMIN_SIM", 680),
+			false,
+			new SettlementRuleSpec.CouponPolicy(5_000, 5_000, 0, SettlementRuleSpec.VatCouponTreatment.REDUCE_SUPPLY),
+			new SettlementRuleSpec.RoyaltyPolicy(SettlementRuleSpec.RoyaltyType.FLAT_RATE, 300, 0L, true, List.of(), 0),
+			SettlementRuleSpec.RoundingMode.HALF_UP,
+			SettlementRuleSpec.VoucherGrouping.PER_ORDER,
+			SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault()
+		);
+	}
+
+	private static boolean isNullable(RecordComponent component) {
+		return component.isAnnotationPresent(Nullable.class)
+			|| component.getAnnotatedType().isAnnotationPresent(Nullable.class);
+	}
+
+	private static boolean allowsNull(JsonNode propertySchema) {
+		JsonNode typeNode = propertySchema.get("type");
+		if (typeNode != null && typeNode.isArray()) {
+			for (JsonNode item : typeNode) {
+				if ("null".equals(item.asString())) {
+					return true;
+				}
+			}
+		}
+		JsonNode anyOf = propertySchema.get("anyOf");
+		if (anyOf != null && anyOf.isArray()) {
+			for (JsonNode item : anyOf) {
+				if ("null".equals(item.path("type").asString())) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private static Path resolveContractPath() {
+		Path fromSubmodule = Path.of("../..", "contracts/openapi/settlebook-v1.openapi.json").normalize();
+		if (Files.exists(fromSubmodule)) {
+			return fromSubmodule;
+		}
+		Path fromBackend = Path.of("..", "contracts/openapi/settlebook-v1.openapi.json").normalize();
+		if (Files.exists(fromBackend)) {
+			return fromBackend;
+		}
+		return Path.of("contracts/openapi/settlebook-v1.openapi.json").normalize();
+	}
+}

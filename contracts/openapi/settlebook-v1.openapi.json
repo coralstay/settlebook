@@ -71,13 +71,24 @@
             "type": "string"
           },
           "role": {
+            "enum": [
+              "SUPER_ADMIN",
+              "TENANT_ADMIN",
+              "FINANCE_VIEWER"
+            ],
             "type": "string"
           },
           "tenantId": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "tokenType": {
+            "enum": [
+              "Bearer"
+            ],
             "type": "string"
           },
           "userId": {
@@ -85,6 +96,15 @@
             "type": "string"
           }
         },
+        "required": [
+          "accessToken",
+          "email",
+          "expiresAt",
+          "role",
+          "tenantId",
+          "tokenType",
+          "userId"
+        ],
         "type": "object"
       },
       "CapabilitiesView": {
@@ -108,15 +128,26 @@
             "type": "string"
           },
           "tenantId": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
+        "required": [
+          "environment",
+          "features",
+          "releaseFlags",
+          "role",
+          "tenantId"
+        ],
         "type": "object"
       },
       "CircuitBreakerStatus": {
         "properties": {
           "failedCalls": {
             "format": "int32",
+            "minimum": 0,
             "type": "integer"
           },
           "failureRate": {
@@ -128,16 +159,34 @@
           },
           "notPermittedCalls": {
             "format": "int64",
+            "minimum": 0,
             "type": "integer"
           },
           "state": {
+            "enum": [
+              "CLOSED",
+              "OPEN",
+              "HALF_OPEN",
+              "DISABLED",
+              "FORCED_OPEN",
+              "METRICS_ONLY"
+            ],
             "type": "string"
           },
           "successfulCalls": {
             "format": "int32",
+            "minimum": 0,
             "type": "integer"
           }
         },
+        "required": [
+          "failedCalls",
+          "failureRate",
+          "name",
+          "notPermittedCalls",
+          "state",
+          "successfulCalls"
+        ],
         "type": "object"
       },
       "CouponPolicy": {
@@ -169,6 +218,9 @@
           }
         },
         "required": [
+          "hqShareBps",
+          "platformShareBps",
+          "storeShareBps",
           "vatTreatment"
         ],
         "type": "object"
@@ -177,14 +229,20 @@
         "properties": {
           "effectiveFrom": {
             "format": "date-time",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "ruleSpec": {
             "$ref": "#/components/schemas/SettlementRuleSpec"
           },
           "tenantId": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -200,6 +258,7 @@
           },
           "cancelledCount": {
             "format": "int32",
+            "minimum": 0,
             "type": "integer"
           },
           "couponHqKrw": {
@@ -228,6 +287,7 @@
           },
           "orderCount": {
             "format": "int32",
+            "minimum": 0,
             "type": "integer"
           },
           "platformCode": {
@@ -256,17 +316,47 @@
             "type": "integer"
           }
         },
+        "required": [
+          "businessDate",
+          "cancelledCount",
+          "couponHqKrw",
+          "couponStoreKrw",
+          "deliveryFeeKrw",
+          "grossSalesKrw",
+          "id",
+          "netSettlementKrw",
+          "orderCount",
+          "platformCode",
+          "platformFeeKrw",
+          "royaltyFeeKrw",
+          "storeCode",
+          "storeId",
+          "storeName",
+          "vatAmountKrw"
+        ],
         "type": "object"
       },
       "DispatchOutcome": {
         "properties": {
           "error": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "externalVoucherNo": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
+            "enum": [
+              "PENDING",
+              "SENT",
+              "FAILED",
+              "DEAD_LETTER"
+            ],
             "type": "string"
           },
           "voucherId": {
@@ -274,6 +364,12 @@
             "type": "string"
           }
         },
+        "required": [
+          "error",
+          "externalVoucherNo",
+          "status",
+          "voucherId"
+        ],
         "type": "object"
       },
       "IngestionOutcome": {
@@ -287,12 +383,20 @@
           },
           "ledgerEntryId": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "platformCode": {
             "type": "string"
           },
           "status": {
+            "enum": [
+              "PROCESSED",
+              "REVERSED",
+              "DUPLICATE_IGNORED"
+            ],
             "type": "string"
           },
           "tenantId": {
@@ -301,9 +405,21 @@
           },
           "voucherId": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
+        "required": [
+          "businessDate",
+          "externalEventId",
+          "ledgerEntryId",
+          "platformCode",
+          "status",
+          "tenantId",
+          "voucherId"
+        ],
         "type": "object"
       },
       "KeysetLedgerPage": {
@@ -319,13 +435,25 @@
           },
           "nextCursorDate": {
             "format": "date",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "nextCursorId": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
+        "required": [
+          "hasNext",
+          "items",
+          "nextCursorDate",
+          "nextCursorId"
+        ],
         "type": "object"
       },
       "LedgerDraft": {
@@ -353,13 +481,23 @@
           },
           "totalCreditKrw": {
             "format": "int64",
+            "minimum": 0,
             "type": "integer"
           },
           "totalDebitKrw": {
             "format": "int64",
+            "minimum": 0,
             "type": "integer"
           }
         },
+        "required": [
+          "businessDate",
+          "description",
+          "entryType",
+          "lines",
+          "totalCreditKrw",
+          "totalDebitKrw"
+        ],
         "type": "object"
       },
       "LedgerEntryView": {
@@ -372,6 +510,11 @@
             "type": "string"
           },
           "entryType": {
+            "enum": [
+              "ORIGINAL",
+              "REVERSAL",
+              "ADJUSTMENT"
+            ],
             "type": "string"
           },
           "id": {
@@ -390,10 +533,14 @@
           },
           "reversedEntryId": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "ruleVersion": {
             "format": "int32",
+            "minimum": 1,
             "type": "integer"
           },
           "storeId": {
@@ -402,13 +549,28 @@
           },
           "totalCreditKrw": {
             "format": "int64",
+            "minimum": 0,
             "type": "integer"
           },
           "totalDebitKrw": {
             "format": "int64",
+            "minimum": 0,
             "type": "integer"
           }
         },
+        "required": [
+          "businessDate",
+          "description",
+          "entryType",
+          "id",
+          "lines",
+          "postedAt",
+          "reversedEntryId",
+          "ruleVersion",
+          "storeId",
+          "totalCreditKrw",
+          "totalDebitKrw"
+        ],
         "type": "object"
       },
       "LedgerLineDraft": {
@@ -421,6 +583,7 @@
           },
           "amountKrw": {
             "format": "int64",
+            "minimum": 1,
             "type": "integer"
           },
           "entrySide": {
@@ -432,12 +595,24 @@
           },
           "lineNo": {
             "format": "int32",
+            "minimum": 1,
             "type": "integer"
           },
           "memo": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
+        "required": [
+          "accountCode",
+          "accountName",
+          "amountKrw",
+          "entrySide",
+          "lineNo",
+          "memo"
+        ],
         "type": "object"
       },
       "LedgerLineView": {
@@ -450,19 +625,36 @@
           },
           "amountKrw": {
             "format": "int64",
+            "minimum": 1,
             "type": "integer"
           },
           "entrySide": {
+            "enum": [
+              "DEBIT",
+              "CREDIT"
+            ],
             "type": "string"
           },
           "lineNo": {
             "format": "int32",
+            "minimum": 1,
             "type": "integer"
           },
           "memo": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
+        "required": [
+          "accountCode",
+          "accountName",
+          "amountKrw",
+          "entrySide",
+          "lineNo",
+          "memo"
+        ],
         "type": "object"
       },
       "LoginRequest": {
@@ -489,7 +681,10 @@
         "properties": {
           "asOf": {
             "format": "date-time",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "overrideRuleSpec": {
             "$ref": "#/components/schemas/SettlementRuleSpec"
@@ -499,7 +694,10 @@
           },
           "tenantId": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -542,9 +740,24 @@
             "type": "integer"
           },
           "status": {
+            "enum": [
+              "MATCHED",
+              "MISMATCHED"
+            ],
             "type": "string"
           }
         },
+        "required": [
+          "businessDate",
+          "details",
+          "discrepancyKrw",
+          "erpVoucherTotalKrw",
+          "executedAt",
+          "id",
+          "ledgerTotalKrw",
+          "platformTotalKrw",
+          "status"
+        ],
         "type": "object"
       },
       "RoyaltyPolicy": {
@@ -588,6 +801,11 @@
           }
         },
         "required": [
+          "excludeDeliveryFee",
+          "fixedFeePerOrderKrw",
+          "flatRateBps",
+          "tiers",
+          "topTierRateBps",
           "type"
         ],
         "type": "object"
@@ -606,6 +824,10 @@
             "type": "integer"
           }
         },
+        "required": [
+          "rateBps",
+          "upToMonthlySalesKrw"
+        ],
         "type": "object"
       },
       "RuleSnapshot": {
@@ -627,9 +849,17 @@
           },
           "version": {
             "format": "int32",
+            "minimum": 1,
             "type": "integer"
           }
         },
+        "required": [
+          "effectiveFrom",
+          "id",
+          "ruleSpec",
+          "tenantId",
+          "version"
+        ],
         "type": "object"
       },
       "RunReconciliationRequest": {
@@ -640,7 +870,10 @@
           },
           "tenantId": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -695,6 +928,7 @@
           },
           "ruleVersion": {
             "format": "int32",
+            "minimum": 0,
             "type": "integer"
           },
           "storeCouponKrw": {
@@ -710,6 +944,23 @@
             "type": "integer"
           }
         },
+        "required": [
+          "businessDate",
+          "deliveryFeeKrw",
+          "exemptSalesKrw",
+          "grossAmountKrw",
+          "hqCouponKrw",
+          "ledgerDraft",
+          "netStoreSettlementKrw",
+          "platformCouponKrw",
+          "platformFeeKrw",
+          "platformReceivableKrw",
+          "royaltyFeeKrw",
+          "ruleVersion",
+          "storeCouponKrw",
+          "taxableSupplyKrw",
+          "vatPayableKrw"
+        ],
         "type": "object"
       },
       "SettlementOrderInput": {
@@ -776,9 +1027,17 @@
           }
         },
         "required": [
+          "deliveryFeeKrw",
           "externalOrderId",
+          "grossAmountKrw",
+          "hqCouponKrw",
+          "monthToDateSalesKrw",
           "orderedAt",
-          "platformCode"
+          "platformCode",
+          "platformCouponKrw",
+          "sharedPromoCouponKrw",
+          "storeCouponKrw",
+          "vatExemptKrw"
         ],
         "type": "object"
       },
@@ -828,7 +1087,9 @@
         },
         "required": [
           "accounts",
+          "businessDayCutoffHour",
           "couponPolicy",
+          "includeDeliveryFeeInCommissionBase",
           "platformCommissionBps",
           "roundingMode",
           "royaltyPolicy",
@@ -849,18 +1110,31 @@
             "type": "string"
           },
           "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE",
+              "CLOSED"
+            ],
             "type": "string"
           },
           "storeCode": {
             "type": "string"
           }
         },
+        "required": [
+          "businessRegistrationNo",
+          "id",
+          "name",
+          "status",
+          "storeCode"
+        ],
         "type": "object"
       },
       "VoucherView": {
         "properties": {
           "attemptCount": {
             "format": "int32",
+            "minimum": 0,
             "type": "integer"
           },
           "businessDate": {
@@ -868,13 +1142,21 @@
             "type": "string"
           },
           "entryType": {
+            "enum": [
+              "ORIGINAL",
+              "REVERSAL",
+              "ADJUSTMENT"
+            ],
             "type": "string"
           },
           "erpProvider": {
             "type": "string"
           },
           "externalVoucherNo": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "id": {
             "format": "uuid",
@@ -884,7 +1166,10 @@
             "type": "string"
           },
           "lastError": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "ledgerEntryId": {
             "format": "uuid",
@@ -892,16 +1177,40 @@
           },
           "sentAt": {
             "format": "date-time",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
+            "enum": [
+              "PENDING",
+              "SENT",
+              "FAILED",
+              "DEAD_LETTER"
+            ],
             "type": "string"
           },
           "totalAmountKrw": {
             "format": "int64",
+            "minimum": 0,
             "type": "integer"
           }
         },
+        "required": [
+          "attemptCount",
+          "businessDate",
+          "entryType",
+          "erpProvider",
+          "externalVoucherNo",
+          "id",
+          "idempotencyKey",
+          "lastError",
+          "ledgerEntryId",
+          "sentAt",
+          "status",
+          "totalAmountKrw"
+        ],
         "type": "object"
       }
     },
@@ -954,8 +1263,8 @@
       "post": {
         "operationId": "logout",
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "No Content"
           }
         },
         "tags": [
@@ -1340,7 +1649,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "*/*": {
                 "schema": {
@@ -1348,7 +1657,7 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "Created"
           }
         },
         "tags": [

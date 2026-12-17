@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 운영자·재무 담당자가 테넌트별 영업일 정산 대사를 수동 실행하고 불일치 이력을 조회할 안전한 API 진입점이 필요하다.
 // [동작] POST /api/v1/reconciliations/run과 GET /api/v1/reconciliations 요청을 @PreAuthorize로 인가하고,
@@ -16,11 +16,15 @@
 package com.settlebook.api.reconciliation;
 
 import com.settlebook.api.tenancy.TenantContext;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,13 +35,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/reconciliations")
+@RequiredArgsConstructor
 public class ReconciliationController {
 
 	private final ReconciliationService reconciliationService;
-
-	public ReconciliationController(ReconciliationService reconciliationService) {
-		this.reconciliationService = reconciliationService;
-	}
 
 	@PostMapping("/run")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
@@ -66,6 +67,9 @@ public class ReconciliationController {
 		});
 	}
 
-	public record RunReconciliationRequest(UUID tenantId, @NotNull LocalDate businessDate) {
+	public record RunReconciliationRequest(
+		@Nullable @Schema(nullable = true) UUID tenantId,
+		@NonNull @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate businessDate
+	) {
 	}
 }

@@ -41,7 +41,16 @@ const eslintConfig = [
     ...tseslint.configs.disableTypeChecked,
   },
   {
-    ignores: [".next/**", "out/**", "dist/**", "node_modules/**", "next-env.d.ts", "coverage/**"],
+    ignores: [
+      ".next/**",
+      "out/**",
+      "dist/**",
+      "node_modules/**",
+      "next-env.d.ts",
+      "coverage/**",
+      "playwright-report/**",
+      "test-results/**",
+    ],
   },
 ];
 

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 3자 대사 응용 계층이 SQL 세부 구현과 도메인 일치 판정식을 직접 섞지 않고 명확한 흐름으로 조율해야 한다.
 // [동작] 행 수준 보안 트랜잭션에서 원천 집계를 로드해 ReconciliationSnapshot.evaluate()에 판정을 위임하고, 저장 후 Micrometer 카운터를 증가시킨다.
@@ -14,23 +14,30 @@
 
 package com.settlebook.api.reconciliation;
 
+import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.EntryType;
 import com.settlebook.api.kernel.VoucherStatus;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 /**
  * Application service orchestrating 3-way financial reconciliation over ReconciliationSnapshot.
  */
 @Service
+@RequiredArgsConstructor
 public class ReconciliationService {
 
 	private final ReconciliationRepository repository;
@@ -38,22 +45,7 @@ public class ReconciliationService {
 	private final MeterRegistry meterRegistry;
 	private final Clock clock;
 
-	public ReconciliationService(
-		ReconciliationRepository repository,
-		TenantTransactionExecutor tenantTx,
-		MeterRegistry meterRegistry,
-		Clock clock
-	) {
-		this.repository = repository;
-		this.tenantTx = tenantTx;
-		this.meterRegistry = meterRegistry;
-		this.clock = clock;
-	}
-
-	public ReconciliationRunView runReconciliation(UUID tenantId, LocalDate businessDate) {
-		if (businessDate == null) {
-			throw new IllegalArgumentException("businessDate must not be null");
-		}
+	public ReconciliationRunView runReconciliation(@NonNull UUID tenantId, @NonNull LocalDate businessDate) {
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 
 		ReconciliationSnapshot snapshot = tenantTx.executeAsTenantRepeatableRead(tenantId, () -> {
@@ -82,21 +74,38 @@ public class ReconciliationService {
 		return ReconciliationRunView.from(snapshot);
 	}
 
-	public List<ReconciliationRunView> listRuns(UUID tenantId, LocalDate from, LocalDate to) {
+	public List<ReconciliationRunView> listRuns(
+		@NonNull UUID tenantId,
+		@Nullable LocalDate from,
+		@Nullable LocalDate to
+	) {
+		if (from != null && to != null && from.isAfter(to)) {
+			throw new IllegalArgumentException("from must not be after to");
+		}
 		return tenantTx.executeAsTenant(tenantId, () -> repository.findRuns(from, to));
 	}
 
 	public record ReconciliationRunView(
-		UUID id,
-		LocalDate businessDate,
-		String status,
-		long platformTotalKrw,
-		long ledgerTotalKrw,
-		long erpVoucherTotalKrw,
-		long discrepancyKrw,
-		Map<String, Object> details,
-		OffsetDateTime executedAt
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate businessDate,
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"MATCHED", "MISMATCHED"}
+		) String status,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long platformTotalKrw,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long ledgerTotalKrw,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long erpVoucherTotalKrw,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long discrepancyKrw,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, Object> details,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) OffsetDateTime executedAt
 	) {
+		private static final Set<String> ALLOWED_STATUSES = Set.of("MATCHED", "MISMATCHED");
+
+		public ReconciliationRunView {
+			ContractGuards.requireAllowed(status, ALLOWED_STATUSES, "status");
+			details = ContractGuards.immutableMap(details, "details", true);
+		}
+
 		static ReconciliationRunView from(ReconciliationSnapshot snapshot) {
 			return new ReconciliationRunView(
 				snapshot.id(),

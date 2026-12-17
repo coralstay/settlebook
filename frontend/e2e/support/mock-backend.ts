@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 브라우저 종단간 테스트를 결정적으로 돌리려면 PostgreSQL·Pub/Sub·Spring 백엔드 없이도 화면이 부르는 모든 API에 응답해야
 //   하는데, 손으로 만든 응답이 실제 백엔드와 어긋나면 테스트가 거짓 통과한다. 백엔드가 필드 단위로 고정하는 같은 계약 파일
@@ -73,6 +73,8 @@ export class MockBackend {
   readonly unhandled: string[] = [];
 
   session: AuthSession | null = makeSession({ accessToken: ACCESS_TOKEN, expiresAt: SESSION_EXPIRES_AT });
+  failNextLoginWith401 = false;
+  expireTokenOnce = false;
   environment = "prod";
   features: Record<string, boolean> = {
     dashboard_overview: true,
@@ -173,8 +175,14 @@ export class MockBackend {
     };
 
     const isAuthApi = url.pathname.startsWith("/api/v1/auth/");
-    if (inContract && !isAuthApi && request.headers().authorization !== `Bearer ${ACCESS_TOKEN}`) {
-      return respond(401, { detail: "missing or wrong bearer token" });
+    if (inContract && !isAuthApi) {
+      if (this.expireTokenOnce) {
+        this.expireTokenOnce = false;
+        return respond(401, { detail: "Access token expired" });
+      }
+      if (request.headers().authorization !== `Bearer ${ACCESS_TOKEN}`) {
+        return respond(401, { detail: "missing or wrong bearer token" });
+      }
     }
 
     const key = `${method} ${url.pathname}`;
@@ -182,13 +190,24 @@ export class MockBackend {
       case "POST /api/v1/auth/refresh":
         return this.session ? respond(200, this.session) : respond(401, { detail: "No refresh cookie" });
       case "POST /api/v1/auth/login": {
+        if (this.failNextLoginWith401) {
+          this.failNextLoginWith401 = false;
+          return respond(401, { detail: "이메일 또는 비밀번호가 올바르지 않습니다." });
+        }
         const { email } = body as { email: string };
-        this.session = makeSession({ accessToken: ACCESS_TOKEN, email, role: this.roleFor(email), expiresAt: SESSION_EXPIRES_AT });
+        const role = this.roleFor(email);
+        this.session = makeSession({
+          accessToken: ACCESS_TOKEN,
+          email,
+          role,
+          tenantId: role === "SUPER_ADMIN" ? null : uuid(1),
+          expiresAt: SESSION_EXPIRES_AT,
+        });
         return respond(200, this.session);
       }
       case "POST /api/v1/auth/logout":
         this.session = null;
-        return respond(200);
+        return respond(204);
       case "GET /api/v1/capabilities":
         return respond(200, makeCapabilities({ environment: this.environment, role: this.session?.role ?? "FINANCE_VIEWER", features: this.features }));
       case "GET /api/v1/reports/stores":
@@ -214,7 +233,7 @@ export class MockBackend {
         const version = (this.rules[0]?.version ?? 0) + 1;
         const created = makeRule({ id: uuid(600 + version), version, effectiveFrom, ruleSpec });
         this.rules = [created, ...this.rules];
-        return respond(200, created);
+        return respond(201, created);
       }
       case "POST /api/v1/rules/preview":
         return respond(200, makePreview());

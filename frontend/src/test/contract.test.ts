@@ -1,38 +1,113 @@
 // ---
 // title: frontend/src/test/contract.test.ts
-// description: 'OpenAPI 계약 검사기(src/test/contract.ts)가 필드 이름·타입·형식·필수·상태 코드·쿼리 위반을 실제로 잡는지 확인하는 테스트'
+// description: 'OpenAPI 계약 검사기(src/test/contract.ts)의 동등 분할·3값 경계값·엄격한 null 허용·상태 코드·쿼리 위반 차단 단위 테스트'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
-// [왜] 검사기가 느슨하면 모든 계약 테스트가 거짓 통과하므로, 검사기 자체가 위반을 잡는다는 것을 고정해야 한다.
-// [동작] 준비: 올바른 값과 일부러 어긋난 값 → 실행: checkSchema·checkRequest·checkResponse·findOperation → 단언: 올바른 값은
-//   0건, 이름 바뀐 필드·누락 필드·잘못된 타입·uuid/date 형식 오류·범위 초과·선언 안 된 쿼리·없는 상태 코드는 위반으로 보고.
+// [왜] 계약 검사기가 느슨하거나 경계값에서 off-by-one 오류가 있으면 모든 프론트엔드 계약 테스트가 거짓 통과한다.
+//   ISO/IEC/IEEE 29119-4(동등 분할·3값 경계값 분석)와 Khorikov AAA 원칙에 따라 검사기 자체의 차단 능력을 고정한다.
+// [동작] 준비: 유효·경계·위반 DTO/요청/응답 샘플 → 실행: findOperation·checkSchema·checkRequest·checkResponse →
+//   단언: 정상 및 유효 경계(0, 12 등)는 0건, null 위반·허용되지 않은 열거값·경계 이탈(-1, 13)·이름 변경·형식 오류·
+//   계약 외 쿼리·잘못된 상태 코드(200 vs 204/201)는 정확한 위반 메시지로 차단됨.
 // [확인] cd frontend && npx vitest run src/test/contract.test.ts
-// [한계] 검사 규칙의 해석(응답 null 허용 등)은 contract.ts 머리말 [한계]를 따른다.
+// [한계] 검사 대상 범위와 /sim/* 제외 경계는 contract.ts 머리말 [한계]를 따른다.
 
 import { describe, expect, it } from "vitest";
-import { makeSession, makeVoucher, uuid } from "./builders";
+import { makeRuleSpec, makeSession, makeVoucher, uuid } from "./builders";
 import { checkRequest, checkResponse, checkSchema, findOperation } from "./contract";
 
-describe("contract checker", () => {
-  it("matches path templates and extracts path parameters", () => {
-    const matched = findOperation("POST", `/api/v1/vouchers/${uuid(7)}/replay`);
+describe("OpenAPI contract checker (ISO/IEC/IEEE 29119-4 EP & 3-Value BVA)", () => {
+  it("matches parameterized path templates and returns null for undeclared HTTP methods", () => {
+    // Arrange
+    const voucherId = uuid(7);
+
+    // Act
+    const matched = findOperation("POST", `/api/v1/vouchers/${voucherId}/replay`);
+    const undeclared = findOperation("DELETE", "/api/v1/vouchers");
+
+    // Assert
     expect(matched?.template).toBe("/api/v1/vouchers/{voucherId}/replay");
-    expect(matched?.pathParams).toEqual({ voucherId: uuid(7) });
-    expect(findOperation("DELETE", "/api/v1/vouchers")).toBeNull();
+    expect(matched?.pathParams).toEqual({ voucherId });
+    expect(undeclared).toBeNull();
   });
 
-  it("accepts a correct response and nulls for any field", () => {
-    expect(checkSchema("VoucherView", makeVoucher())).toEqual([]);
-    expect(checkSchema("VoucherView", makeVoucher({ externalVoucherNo: null, sentAt: null, lastError: null }))).toEqual([]);
+  it.each(["SENT", "PENDING", "FAILED", "DEAD_LETTER"] as const)(
+    "accepts every declared VoucherView.status enum value (%s) and nullable fields",
+    (status) => {
+      // Arrange
+      const voucher = makeVoucher({ status, externalVoucherNo: null, sentAt: null, lastError: null });
+
+      // Act
+      const violations = checkSchema("VoucherView", voucher);
+
+      // Assert
+      expect(violations).toEqual([]);
+    }
+  );
+
+  it("rejects null on non-null fields and rejects undeclared enum members", () => {
+    // Arrange
+    const nullId = { ...makeVoucher(), id: null };
+    const nullStatus = { ...makeVoucher(), status: null };
+    const unknownStatus = { ...makeVoucher(), status: "UNKNOWN" };
+
+    // Act & Assert
+    expect(checkSchema("VoucherView", nullId)).toEqual(["VoucherView/id: must be string"]);
+    expect(checkSchema("VoucherView", nullStatus)).toEqual([
+      "VoucherView/status: must be string",
+      "VoucherView/status: must be equal to one of the allowed values",
+    ]);
+    expect(checkSchema("VoucherView", unknownStatus)).toEqual([
+      "VoucherView/status: must be equal to one of the allowed values",
+    ]);
   });
 
-  it("reports renamed, missing, mistyped and badly formatted fields", () => {
+  it.each([
+    { cutoffHour: -1, valid: false, label: "below minimum (min-1)" },
+    { cutoffHour: 0, valid: true, label: "exact minimum (min)" },
+    { cutoffHour: 1, valid: true, label: "above minimum (min+1)" },
+    { cutoffHour: 11, valid: true, label: "below maximum (max-1)" },
+    { cutoffHour: 12, valid: true, label: "exact maximum (max)" },
+    { cutoffHour: 13, valid: false, label: "above maximum (max+1)" },
+  ])("enforces 3-value boundary-value analysis on SettlementRuleSpec.businessDayCutoffHour=$cutoffHour ($label)", ({ cutoffHour, valid }) => {
+    // Arrange
+    const spec = makeRuleSpec({ businessDayCutoffHour: cutoffHour });
+
+    // Act
+    const violations = checkSchema("SettlementRuleSpec", spec);
+
+    // Assert
+    if (valid) {
+      expect(violations).toEqual([]);
+    } else {
+      expect(violations.length).toBeGreaterThan(0);
+    }
+  });
+
+  it.each([
+    { attemptCount: -1, valid: false },
+    { attemptCount: 0, valid: true },
+    { attemptCount: 1, valid: true },
+  ])("enforces lower boundary on VoucherView.attemptCount=$attemptCount", ({ attemptCount, valid }) => {
+    // Arrange
+    const voucher = makeVoucher({ attemptCount });
+
+    // Act
+    const violations = checkSchema("VoucherView", voucher);
+
+    // Assert
+    expect(violations.length === 0).toBe(valid);
+  });
+
+  it("reports renamed, missing, mistyped, and badly formatted fields", () => {
+    // Arrange
     const { totalAmountKrw, ...rest } = makeVoucher();
     const renamed = { ...rest, totalAmount: totalAmountKrw };
+
+    // Act & Assert
     expect(checkSchema("VoucherView", renamed)).toEqual([
       'VoucherView: 계약 필드 "totalAmountKrw" 누락',
       'VoucherView: 계약에 없는 필드 "totalAmount"',
@@ -42,7 +117,23 @@ describe("contract checker", () => {
     expect(checkSchema("VoucherView", makeVoucher({ businessDate: "2026/12/14" }))).toEqual(['VoucherView/businessDate: must match format "date"']);
   });
 
-  it("checks request bodies with the contract's own required list and bounds", () => {
+  it("validates request bodies including required fields, optional $ref fields, and additionalProperties=false", () => {
+    // Arrange
+    const validSampleOrder = {
+      platformCode: "BAEMIN_SIM",
+      externalOrderId: "ORD-1",
+      orderedAt: "2026-12-15T03:00:00Z",
+      grossAmountKrw: 32000,
+      deliveryFeeKrw: 3000,
+      platformCouponKrw: 1000,
+      hqCouponKrw: 0,
+      storeCouponKrw: 0,
+      sharedPromoCouponKrw: 0,
+      vatExemptKrw: 0,
+      monthToDateSalesKrw: 0,
+    };
+
+    // Act & Assert
     expect(checkRequest("POST", "/api/v1/auth/login", {}, { email: "admin@settlebook.dev", password: "pw" })).toEqual([]);
     expect(checkRequest("POST", "/api/v1/auth/login", {}, { email: "admin@settlebook.dev" })).toEqual([
       'POST /api/v1/auth/login 요청 본문: 계약 필드 "password" 누락',
@@ -51,9 +142,14 @@ describe("contract checker", () => {
       'POST /api/v1/auth/login 요청 본문: 계약에 없는 필드 "remember"',
       'POST /api/v1/auth/login 요청 본문/email: must match format "email"',
     ]);
+    expect(checkRequest("POST", "/api/v1/rules/preview", {}, { sampleOrder: validSampleOrder })).toEqual([]);
+    expect(
+      checkRequest("POST", "/api/v1/rules/preview", {}, { sampleOrder: validSampleOrder, overrideRuleSpec: makeRuleSpec() })
+    ).toEqual([]);
   });
 
   it("checks query parameters against declared names and formats", () => {
+    // Act & Assert
     expect(checkRequest("GET", "/api/v1/reports/ledgers", { from: "2026-12-01", to: "2026-12-15", limit: "15" }, null)).toEqual([]);
     expect(checkRequest("GET", "/api/v1/reports/ledgers", { cursorId: "e-10", limit: "abc", page: "2" }, null)).toEqual([
       'GET /api/v1/reports/ledgers: 계약에 없는 쿼리 파라미터 "page"',
@@ -62,10 +158,15 @@ describe("contract checker", () => {
     ]);
   });
 
-  it("checks response status codes and only allows problem-detail error bodies", () => {
+  it("enforces exact OpenAPI response status codes (200/201/204) and RFC 9457 error bodies", () => {
+    // Act & Assert
     expect(checkResponse("POST", "/api/v1/auth/refresh", 200, makeSession())).toEqual([]);
-    expect(checkResponse("POST", "/api/v1/auth/logout", 204, null)).toEqual([
-      "POST /api/v1/auth/logout 204 응답: 계약에 없는 상태 코드 (계약: 200)",
+    expect(checkResponse("POST", "/api/v1/auth/logout", 204, null)).toEqual([]);
+    expect(checkResponse("POST", "/api/v1/auth/logout", 200, null)).toEqual([
+      "POST /api/v1/auth/logout 200 응답: 계약에 없는 상태 코드 (계약: 204)",
+    ]);
+    expect(checkResponse("POST", "/api/v1/rules", 200, {})).toEqual([
+      "POST /api/v1/rules 200 응답: 계약에 없는 상태 코드 (계약: 201)",
     ]);
     expect(checkResponse("POST", "/api/v1/auth/refresh", 401, { detail: "No refresh cookie" })).toEqual([]);
     expect(checkResponse("GET", "/api/v1/vouchers", 502, "<html>bad gateway</html>")).toEqual([

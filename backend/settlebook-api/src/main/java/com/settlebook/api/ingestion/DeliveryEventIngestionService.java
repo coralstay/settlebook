@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 중복·지연 배달 웹훅이 유입되어도 원장 이중 기장과 회계 전표 누락 없이 고객사 격리 상태로 원자 반영하되, 서비스는 SQL이 아닌 도메인 흐름 조율에 집중해야 한다.
 // [동작] 플랫폼 전문 정규화 후 행 수준 보안 트랜잭션에서 DeliveryEventIngestionRepository, SettlementCalculationEngine, NormalizedOrder,
@@ -18,17 +18,22 @@ package com.settlebook.api.ingestion;
 
 import com.settlebook.api.domain.tenant.TenantSettlementRuleEntity;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleRepository;
+import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.settlement.engine.SettlementCalculationEngine;
 import com.settlebook.api.settlement.engine.SettlementCalculationResult;
 import com.settlebook.api.settlement.engine.SettlementOrderInput;
 import com.settlebook.api.settlement.rule.SettlementRuleSpec;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import java.util.UUID;
+import lombok.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -215,14 +220,30 @@ public class DeliveryEventIngestionService {
 	}
 
 	public record IngestionOutcome(
-		String status,
-		UUID tenantId,
-		String platformCode,
-		String externalEventId,
-		LocalDate businessDate,
-		UUID ledgerEntryId,
-		UUID voucherId
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"PROCESSED", "REVERSED", "DUPLICATE_IGNORED"}
+		) String status,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID tenantId,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String platformCode,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String externalEventId,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate businessDate,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) UUID ledgerEntryId,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) UUID voucherId
 	) {
+		private static final Set<String> ALLOWED_STATUSES = Set.of("PROCESSED", "REVERSED", "DUPLICATE_IGNORED");
+
+		public IngestionOutcome {
+			ContractGuards.requireAllowed(status, ALLOWED_STATUSES, "status");
+			ContractGuards.requireNonBlank(platformCode, "platformCode");
+			ContractGuards.requireNonBlank(externalEventId, "externalEventId");
+			if ("DUPLICATE_IGNORED".equals(status) && (ledgerEntryId != null || voucherId != null)) {
+				throw new IllegalArgumentException("ledgerEntryId and voucherId must be null when DUPLICATE_IGNORED");
+			}
+			if (!"DUPLICATE_IGNORED".equals(status) && (ledgerEntryId == null || voucherId == null)) {
+				throw new IllegalArgumentException("ledgerEntryId and voucherId are required when status is " + status);
+			}
+		}
 		static IngestionOutcome duplicateIgnored(UUID tenantId, NormalizedDeliveryCommand cmd, LocalDate businessDate) {
 			return new IngestionOutcome("DUPLICATE_IGNORED", tenantId, cmd.platformCode(), cmd.externalEventId(), businessDate, null, null);
 		}

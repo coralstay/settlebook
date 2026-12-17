@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 정산 규칙이 변경되어도 과거 주문 시점에 적용되었던 규칙 스냅샷을 재현할 수 있도록 불변 버전 관리가 필요하다.
 // [동작] 행 수준 보안 트랜잭션 안에서 고객사별 최신 버전 번호를 증가시켜 JSONB 명세를 저장하고,
@@ -18,16 +18,21 @@ package com.settlebook.api.settlement.service;
 
 import com.settlebook.api.domain.tenant.TenantSettlementRuleEntity;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleRepository;
+import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.settlement.engine.SettlementCalculationEngine;
 import com.settlebook.api.settlement.engine.SettlementCalculationResult;
 import com.settlebook.api.settlement.engine.SettlementOrderInput;
 import com.settlebook.api.settlement.rule.SettlementRuleSpec;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
@@ -37,6 +42,7 @@ import tools.jackson.databind.ObjectMapper;
  * and resolves exact historical rule snapshots by effective timestamp.
  */
 @Service
+@RequiredArgsConstructor
 public class TenantRuleService {
 
 	private final TenantSettlementRuleRepository ruleRepository;
@@ -46,28 +52,13 @@ public class TenantRuleService {
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
 
-	public TenantRuleService(
-		TenantSettlementRuleRepository ruleRepository,
-		TenantTransactionExecutor tenantTx,
-		SettlementCalculationEngine calculationEngine,
-		JdbcTemplate jdbcTemplate,
-		ObjectMapper objectMapper,
-		Clock clock
-	) {
-		this.ruleRepository = ruleRepository;
-		this.tenantTx = tenantTx;
-		this.calculationEngine = calculationEngine;
-		this.jdbcTemplate = jdbcTemplate;
-		this.objectMapper = objectMapper;
-		this.clock = clock;
-	}
-
 	public RuleSnapshot createNewVersion(
-		UUID tenantId,
-		Instant effectiveFrom,
-		SettlementRuleSpec spec,
-		String createdBy
+		@NonNull UUID tenantId,
+		@Nullable Instant effectiveFrom,
+		@NonNull SettlementRuleSpec spec,
+		@NonNull String createdBy
 	) {
+		ContractGuards.requireNonBlank(createdBy, "createdBy");
 		Instant now = clock.instant();
 		Instant effective = effectiveFrom != null ? effectiveFrom : now;
 		String specJson = objectMapper.writeValueAsString(spec);
@@ -97,7 +88,7 @@ public class TenantRuleService {
 		});
 	}
 
-	public List<RuleSnapshot> listVersions(UUID tenantId) {
+	public List<RuleSnapshot> listVersions(@NonNull UUID tenantId) {
 		return tenantTx.executeAsTenant(tenantId, () ->
 			ruleRepository.findTop100ByTenantIdOrderByVersionDesc(tenantId).stream()
 				.map(this::toSnapshot)
@@ -105,7 +96,7 @@ public class TenantRuleService {
 		);
 	}
 
-	public RuleSnapshot resolveEffectiveRule(UUID tenantId, Instant asOf) {
+	public RuleSnapshot resolveEffectiveRule(@NonNull UUID tenantId, @Nullable Instant asOf) {
 		Instant target = asOf != null ? asOf : clock.instant();
 		return tenantTx.executeAsTenant(tenantId, () ->
 			ruleRepository.findEffectiveRule(tenantId, target)
@@ -117,10 +108,10 @@ public class TenantRuleService {
 	}
 
 	public SettlementCalculationResult preview(
-		UUID tenantId,
-		SettlementOrderInput sampleOrder,
-		SettlementRuleSpec overrideRuleSpec,
-		Instant asOf
+		@NonNull UUID tenantId,
+		@NonNull SettlementOrderInput sampleOrder,
+		@Nullable SettlementRuleSpec overrideRuleSpec,
+		@Nullable Instant asOf
 	) {
 		if (overrideRuleSpec != null) {
 			return calculationEngine.calculate(sampleOrder, overrideRuleSpec, 0);
@@ -141,11 +132,14 @@ public class TenantRuleService {
 	}
 
 	public record RuleSnapshot(
-		UUID id,
-		UUID tenantId,
-		int version,
-		Instant effectiveFrom,
-		SettlementRuleSpec ruleSpec
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID tenantId,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") int version,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant effectiveFrom,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SettlementRuleSpec ruleSpec
 	) {
+		public RuleSnapshot {
+			ContractGuards.requirePositive(version, "version");
+		}
 	}
 }

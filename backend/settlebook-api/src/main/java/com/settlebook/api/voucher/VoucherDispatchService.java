@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 외부 회계 전사적 자원 관리 시스템의 지연·장애가 데이터베이스 커넥션 풀 고갈로 전파되지 않게 트랜잭션 경계를 격리하고, 상태 전이 규칙은 AccountingVoucher 도메인 객체에 위임한다.
 // [동작] 짧은 행 수준 보안 트랜잭션으로 VoucherRepository에서 전표를 복원한 뒤, 트랜잭션 밖에서 Resilience4j 회로 차단기를 거쳐 외부 회계 시스템에 전송하고 markSent()/recordDispatchFailure() 결과를 저장한다.
@@ -14,10 +14,12 @@
 
 package com.settlebook.api.voucher;
 
+import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.VoucherStatus;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -25,21 +27,23 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.NonNull;
+import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 /**
  * Application service orchestrating AccountingVoucher domain state transitions, VoucherRepository persistence,
  * and out-of-transaction AccountingErpClient HTTP calls protected by Resilience4j CircuitBreaker.
  */
+@Slf4j
 @Service
 public class VoucherDispatchService {
 
-	private static final Logger log = LoggerFactory.getLogger(VoucherDispatchService.class);
 	static final int MAX_REPLAY_BATCH = 50;
 
 	private final VoucherRepository voucherRepository;
@@ -68,7 +72,7 @@ public class VoucherDispatchService {
 		this.clock = clock;
 	}
 
-	public DispatchOutcome dispatch(UUID tenantId, UUID voucherId) {
+	public DispatchOutcome dispatch(@NonNull UUID tenantId, @NonNull UUID voucherId) {
 		// Step 1: Reconstitute rich AccountingVoucher + balanced ERP payload inside a short RLS transaction
 		VoucherRepository.VoucherDispatchBundle bundle = tenantTx.executeAsTenant(
 			tenantId,
@@ -131,7 +135,7 @@ public class VoucherDispatchService {
 		return DispatchOutcome.from(voucher);
 	}
 
-	public List<DispatchOutcome> replayFailedAndDeadLetter(UUID tenantId) {
+	public List<DispatchOutcome> replayFailedAndDeadLetter(@NonNull UUID tenantId) {
 		List<UUID> voucherIds = tenantTx.executeAsTenant(
 			tenantId,
 			() -> voucherRepository.findReplayableVoucherIds(MAX_REPLAY_BATCH)
@@ -148,7 +152,11 @@ public class VoucherDispatchService {
 		return outcomes;
 	}
 
-	public List<VoucherView> listVouchers(UUID tenantId, String status, LocalDate businessDate) {
+	public List<VoucherView> listVouchers(
+		@NonNull UUID tenantId,
+		@Nullable String status,
+		@Nullable LocalDate businessDate
+	) {
 		VoucherStatus statusFilter = (status != null && !status.isBlank()) ? VoucherStatus.fromCode(status) : null;
 		return tenantTx.executeAsTenant(tenantId, () -> voucherRepository.listViews(statusFilter, businessDate));
 	}
@@ -166,11 +174,20 @@ public class VoucherDispatchService {
 	}
 
 	public record DispatchOutcome(
-		UUID voucherId,
-		String status,
-		String externalVoucherNo,
-		String error
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID voucherId,
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"PENDING", "SENT", "FAILED", "DEAD_LETTER"}
+		) String status,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String externalVoucherNo,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String error
 	) {
+		private static final Set<String> ALLOWED_STATUSES = Set.of("PENDING", "SENT", "FAILED", "DEAD_LETTER");
+
+		public DispatchOutcome {
+			ContractGuards.requireAllowed(status, ALLOWED_STATUSES, "status");
+		}
+
 		static DispatchOutcome from(AccountingVoucher voucher) {
 			return new DispatchOutcome(
 				voucher.id(),
@@ -182,29 +199,62 @@ public class VoucherDispatchService {
 	}
 
 	public record VoucherView(
-		UUID id,
-		LocalDate businessDate,
-		UUID ledgerEntryId,
-		String idempotencyKey,
-		String erpProvider,
-		String status,
-		String externalVoucherNo,
-		int attemptCount,
-		String lastError,
-		OffsetDateTime sentAt,
-		String entryType,
-		long totalAmountKrw
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate businessDate,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID ledgerEntryId,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String idempotencyKey,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String erpProvider,
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"PENDING", "SENT", "FAILED", "DEAD_LETTER"}
+		) String status,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String externalVoucherNo,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int attemptCount,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String lastError,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) OffsetDateTime sentAt,
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"ORIGINAL", "REVERSAL", "ADJUSTMENT"}
+		) String entryType,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long totalAmountKrw
 	) {
+		private static final Set<String> ALLOWED_STATUSES = Set.of("PENDING", "SENT", "FAILED", "DEAD_LETTER");
+		private static final Set<String> ALLOWED_ENTRY_TYPES = Set.of("ORIGINAL", "REVERSAL", "ADJUSTMENT");
+
+		public VoucherView {
+			ContractGuards.requireNonBlank(idempotencyKey, "idempotencyKey");
+			ContractGuards.requireNonBlank(erpProvider, "erpProvider");
+			ContractGuards.requireAllowed(status, ALLOWED_STATUSES, "status");
+			ContractGuards.requireNonNegative(attemptCount, "attemptCount");
+			ContractGuards.requireAllowed(entryType, ALLOWED_ENTRY_TYPES, "entryType");
+			ContractGuards.requireNonNegative(totalAmountKrw, "totalAmountKrw");
+		}
 	}
 
 	public record CircuitBreakerStatus(
-		String name,
-		String state,
-		float failureRate,
-		int failedCalls,
-		int successfulCalls,
-		long notPermittedCalls
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"CLOSED", "OPEN", "HALF_OPEN", "DISABLED", "FORCED_OPEN", "METRICS_ONLY"}
+		) String state,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) float failureRate,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int failedCalls,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int successfulCalls,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long notPermittedCalls
 	) {
+		private static final Set<String> ALLOWED_STATES =
+			Set.of("CLOSED", "OPEN", "HALF_OPEN", "DISABLED", "FORCED_OPEN", "METRICS_ONLY");
+
+		public CircuitBreakerStatus {
+			ContractGuards.requireNonBlank(name, "name");
+			ContractGuards.requireAllowed(state, ALLOWED_STATES, "state");
+			if (Float.isNaN(failureRate) || Float.isInfinite(failureRate)) {
+				throw new IllegalArgumentException("failureRate must be finite: " + failureRate);
+			}
+			ContractGuards.requireNonNegative(failedCalls, "failedCalls");
+			ContractGuards.requireNonNegative(successfulCalls, "successfulCalls");
+			ContractGuards.requireNonNegative(notPermittedCalls, "notPermittedCalls");
+		}
 	}
 }
 

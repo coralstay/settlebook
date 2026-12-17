@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 고객사 정산 정책을 하드코딩하지 않고 JSONB로 버전 보관하면서도 부동소수점 오차와 잘못된 규칙 조합을 막아야 한다.
 // [동작] 모든 비율을 정수 만분율(10,000 bps = 100%)로 표현하고, 콤팩트 생성자에서 쿠폰 분담 합 10,000 bps와
@@ -16,6 +16,8 @@
 
 package com.settlebook.api.settlement.rule;
 
+import com.settlebook.api.kernel.ContractGuards;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -29,23 +31,25 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import lombok.NonNull;
 
 /**
  * Immutable declarative tenant settlement rule specification persisted as JSONB in tenant_settlement_rules.
  * All percentage rates use integer basis points (10,000 bps = 100.00%) to eliminate floating-point drift.
  */
 public record SettlementRuleSpec(
-	@Min(0) @Max(12) int businessDayCutoffHour,
-	@NotEmpty Map<@NotBlank String, @NotNull @Min(0) @Max(5000) Integer> platformCommissionBps,
-	boolean includeDeliveryFeeInCommissionBase,
-	@NotNull @Valid CouponPolicy couponPolicy,
-	@NotNull @Valid RoyaltyPolicy royaltyPolicy,
-	@NotNull RoundingMode roundingMode,
-	@NotNull VoucherGrouping voucherGrouping,
-	@NotNull @Valid AccountCodeMapping accounts
+	@Min(0) @Max(12) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int businessDayCutoffHour,
+	@NonNull @NotEmpty @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<@NotBlank String, @NotNull @Min(0) @Max(5000) Integer> platformCommissionBps,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean includeDeliveryFeeInCommissionBase,
+	@NonNull @NotNull @Valid @Schema(requiredMode = Schema.RequiredMode.REQUIRED) CouponPolicy couponPolicy,
+	@NonNull @NotNull @Valid @Schema(requiredMode = Schema.RequiredMode.REQUIRED) RoyaltyPolicy royaltyPolicy,
+	@NonNull @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) RoundingMode roundingMode,
+	@NonNull @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) VoucherGrouping voucherGrouping,
+	@NonNull @NotNull @Valid @Schema(requiredMode = Schema.RequiredMode.REQUIRED) AccountCodeMapping accounts
 ) {
 	public SettlementRuleSpec {
-		if (platformCommissionBps == null || platformCommissionBps.isEmpty()) {
+		ContractGuards.requireRange(businessDayCutoffHour, 0, 12, "businessDayCutoffHour");
+		if (platformCommissionBps.isEmpty()) {
 			throw new IllegalArgumentException("platformCommissionBps must not be empty");
 		}
 		Map<String, Integer> normalized = new LinkedHashMap<>();
@@ -90,12 +94,15 @@ public record SettlementRuleSpec(
 	}
 
 	public record CouponPolicy(
-		@Min(0) @Max(10_000) int hqShareBps,
-		@Min(0) @Max(10_000) int storeShareBps,
-		@Min(0) @Max(10_000) int platformShareBps,
-		@NotNull VatCouponTreatment vatTreatment
+		@Min(0) @Max(10_000) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int hqShareBps,
+		@Min(0) @Max(10_000) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int storeShareBps,
+		@Min(0) @Max(10_000) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int platformShareBps,
+		@NonNull @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) VatCouponTreatment vatTreatment
 	) {
 		public CouponPolicy {
+			ContractGuards.requireRange(hqShareBps, 0, 10_000, "hqShareBps");
+			ContractGuards.requireRange(storeShareBps, 0, 10_000, "storeShareBps");
+			ContractGuards.requireRange(platformShareBps, 0, 10_000, "platformShareBps");
 			if (hqShareBps + storeShareBps + platformShareBps != 10_000) {
 				throw new IllegalArgumentException(
 					"Coupon split bps must sum to 10000, got " + (hqShareBps + storeShareBps + platformShareBps)
@@ -105,29 +112,38 @@ public record SettlementRuleSpec(
 	}
 
 	public record RoyaltyTier(
-		@Min(1) long upToMonthlySalesKrw,
-		@Min(0) @Max(5000) int rateBps
+		@Min(1) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long upToMonthlySalesKrw,
+		@Min(0) @Max(5000) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int rateBps
 	) {
+		public RoyaltyTier {
+			ContractGuards.requirePositive(upToMonthlySalesKrw, "upToMonthlySalesKrw");
+			ContractGuards.requireRange(rateBps, 0, 5000, "rateBps");
+		}
 	}
 
 	public record RoyaltyPolicy(
-		@NotNull RoyaltyType type,
-		@Min(0) @Max(5000) int flatRateBps,
-		@Min(0) @Max(10_000_000L) long fixedFeePerOrderKrw,
-		boolean excludeDeliveryFee,
-		@Size(max = 20) List<@NotNull @Valid RoyaltyTier> tiers,
-		@Min(0) @Max(5000) int topTierRateBps
+		@NonNull @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) RoyaltyType type,
+		@Min(0) @Max(5000) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int flatRateBps,
+		@Min(0) @Max(10_000_000L) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long fixedFeePerOrderKrw,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean excludeDeliveryFee,
+		@Size(max = 20) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<@NotNull @Valid RoyaltyTier> tiers,
+		@Min(0) @Max(5000) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int topTierRateBps
 	) {
 		public RoyaltyPolicy {
-			tiers = tiers == null ? List.of() : List.copyOf(tiers);
+			ContractGuards.requireRange(flatRateBps, 0, 5000, "flatRateBps");
+			if (fixedFeePerOrderKrw < 0L || fixedFeePerOrderKrw > 10_000_000L) {
+				throw new IllegalArgumentException("fixedFeePerOrderKrw must be between 0 and 10000000");
+			}
+			ContractGuards.requireRange(topTierRateBps, 0, 5000, "topTierRateBps");
+			tiers = tiers == null ? List.of() : ContractGuards.immutableList(tiers, "tiers");
+			if (tiers.size() > 20) {
+				throw new IllegalArgumentException("tiers size must be <= 20, got " + tiers.size());
+			}
 			if (type == RoyaltyType.TIERED_PROGRESSIVE && tiers.isEmpty()) {
 				throw new IllegalArgumentException("TIERED_PROGRESSIVE royalty requires at least one tier");
 			}
 			Set<Long> seenThresholds = new HashSet<>();
 			for (RoyaltyTier tier : tiers) {
-				if (tier == null) {
-					throw new IllegalArgumentException("Royalty tier entries must not be null");
-				}
 				if (!seenThresholds.add(tier.upToMonthlySalesKrw())) {
 					throw new IllegalArgumentException(
 						"Duplicate royalty tier threshold: " + tier.upToMonthlySalesKrw()
@@ -138,17 +154,29 @@ public record SettlementRuleSpec(
 	}
 
 	public record AccountCodeMapping(
-		@NotBlank String platformReceivable,
-		@NotBlank String taxableSales,
-		@NotBlank String exemptSales,
-		@NotBlank String vatPayable,
-		@NotBlank String deliveryFeePayable,
-		@NotBlank String platformCommissionExpense,
-		@NotBlank String royaltyExpense,
-		@NotBlank String royaltyPayable,
-		@NotBlank String hqCouponExpense,
-		@NotBlank String storeCouponExpense
+		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String platformReceivable,
+		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String taxableSales,
+		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String exemptSales,
+		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String vatPayable,
+		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String deliveryFeePayable,
+		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String platformCommissionExpense,
+		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String royaltyExpense,
+		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String royaltyPayable,
+		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String hqCouponExpense,
+		@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String storeCouponExpense
 	) {
+		public AccountCodeMapping {
+			ContractGuards.requireNonBlank(platformReceivable, "platformReceivable");
+			ContractGuards.requireNonBlank(taxableSales, "taxableSales");
+			ContractGuards.requireNonBlank(exemptSales, "exemptSales");
+			ContractGuards.requireNonBlank(vatPayable, "vatPayable");
+			ContractGuards.requireNonBlank(deliveryFeePayable, "deliveryFeePayable");
+			ContractGuards.requireNonBlank(platformCommissionExpense, "platformCommissionExpense");
+			ContractGuards.requireNonBlank(royaltyExpense, "royaltyExpense");
+			ContractGuards.requireNonBlank(royaltyPayable, "royaltyPayable");
+			ContractGuards.requireNonBlank(hqCouponExpense, "hqCouponExpense");
+			ContractGuards.requireNonBlank(storeCouponExpense, "storeCouponExpense");
+		}
 		public static AccountCodeMapping koreanStandardDefault() {
 			return new AccountCodeMapping(
 				"1080", // 배달플랫폼 미수금

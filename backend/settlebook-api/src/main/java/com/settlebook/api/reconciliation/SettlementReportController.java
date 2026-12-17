@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 프랜차이즈 관리자와 재무 열람자가 테넌트 격리 범위 안에서 매장·정산·복식부기 원장을 조회할 읽기 API가 필요하다.
 // [동작] GET /api/v1/reports 아래 stores, daily-settlements, ledgers 엔드포인트를 @PreAuthorize로 보호하고,
@@ -19,6 +19,7 @@ import com.settlebook.api.tenancy.TenantContext;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -31,13 +32,10 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 @RestController
 @RequestMapping("/api/v1/reports")
+@RequiredArgsConstructor
 public class SettlementReportController {
 
 	private final SettlementReportService reportService;
-
-	public SettlementReportController(SettlementReportService reportService) {
-		this.reportService = reportService;
-	}
 
 	@GetMapping("/stores")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")

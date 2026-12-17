@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 동시 다중 요청 환경에서 장애 모드와 잔여 실패 카운터를 개별 Atomic으로 갱신하면 찢어진 읽기(Torn Read)나 음수 카운터 경합이 발생할 수 있다.
 // [동작] 단일 AtomicReference<ChaosSnapshot>과 lock-free compareAndSet 루프로 configure·reset·evaluateErpCall의 복합 상태 전이를 선형화(Linearizable)한다.
@@ -15,6 +15,7 @@
 package com.settlebook.simulator.chaos;
 
 import java.util.concurrent.atomic.AtomicReference;
+import lombok.NonNull;
 import org.springframework.stereotype.Component;
 
 /**
@@ -84,9 +85,19 @@ public class ChaosControlState {
 		}
 	}
 
-	public record ChaosSnapshot(FailureMode erpFailureMode, int remainingFailures, int latencyMs) {
+	public record ChaosSnapshot(@NonNull FailureMode erpFailureMode, int remainingFailures, int latencyMs) {
+		public ChaosSnapshot {
+			if (latencyMs < 0) {
+				throw new IllegalArgumentException("latencyMs must be >= 0");
+			}
+		}
 	}
 
-	public record FailureDecision(FailureMode mode, int latencyMs) {
+	public record FailureDecision(@NonNull FailureMode mode, int latencyMs) {
+		public FailureDecision {
+			if (latencyMs < 0) {
+				throw new IllegalArgumentException("latencyMs must be >= 0");
+			}
+		}
 	}
 }
