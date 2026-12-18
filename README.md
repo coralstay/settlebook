@@ -51,7 +51,7 @@ flowchart LR
 | **9계층 테스트·비용 게이트** | `QuickTheories` 속성 기반 테스트(2,500건), `ArchUnit` 16규칙, `WebMvc` 슬라이스, `OpenAPI 3` 계약 스냅샷(`contracts/openapi/`), `Testcontainers` `PostgreSQL 18` + `Pub/Sub` + 동시성 11종, 라이브 `HTTPS` 종단 검증, `gitleaks`·`Trivy`·`k6`, `PIT` 변이 테스트(`91%` 사멸률 `288/316`, `>= 80%`), `JaCoCo` 커버리지 검증(`>= 80%` 게이트), `Terraform` 오프라인·`Infracost`·실운영 `15,000 KRW`(`~$10 USD` 크레딧 차감 실부담) 비용 게이트 — [기계 생성 실측 리포트](docs/reports/VERIFICATION_REPORT.md) |
 | **프론트엔드** | `Next.js 16 + React 19 + TypeScript 5.8 + Tailwind CSS 4 + Recharts` (6개 업무 화면, 비루트 `standalone` 컨테이너 분리 배포) |
 | **관측성·계약·부하** | `OpenTelemetry`, `Micrometer`, `Managed Service for Prometheus`, `Cloud Monitoring`, `Grafana`, `springdoc-openapi 3.2.1`, `Testcontainers`, `k6` |
-| **클라우드·배포** | **기본 서버리스(`deploy_mode = "serverless"`, 100% `Google Cloud Platform`)**: `Google Cloud Run v2` 3종(`settlebook-web` 공개 게이트웨이 · `settlebook-api` 비공개 내부 · `external-simulator` 비공개 내부, 최소 인스턴스 0·요청 시 과금) + `$0 Direct VPC Egress`(`settlebook-run-subnet`) + 비공개 `Cloud SQL PostgreSQL 18` + `Artifact Registry` + `Secret Manager` + `GitHub Actions` 수동 `dev`/`prod` 배포([deploy-cloudrun.yml](.github/workflows/deploy-cloudrun.yml))<br>**선택 상시 클러스터(`deploy_mode = "gke"`)**: `Google Kubernetes Engine Autopilot` + `Cloud SQL PostgreSQL 18` + `Cloud Armor` + `Cloud Pub/Sub` + `Helm` + `Argo CD` + `Cloud Deploy` |
+| **클라우드·배포** | **기본 서버리스(`deploy_mode = "serverless"`, 100% `Google Cloud Platform`)**: `Google Cloud Run v2` 3종(`settlebook-web` 공개 게이트웨이 · `settlebook-api` 비공개 내부 · `external-simulator` 비공개 내부, 최소 인스턴스 0·요청 시 과금) + `$0 Direct VPC Egress`(`settlebook-run-subnet`) + 비공개 `Cloud SQL PostgreSQL 18` + `Artifact Registry` + `Secret Manager` + `GitHub Actions` 수동 `dev`/`prod` 배포([deploy-cloudrun.yml](.github/workflows/deploy-cloudrun.yml)) + `coralstay/canary-rollout-lab` 서버리스 카나리(`1% → 5% → 25% → 50%`)·`50:50` A/B 테스트 정지 창·`production` 사람 승인 게이트([배포 전략 명세서](docs/DEPLOYMENT_STRATEGY.md))<br>**선택 상시 클러스터(`deploy_mode = "gke"`)**: `Google Kubernetes Engine Autopilot` + `Cloud SQL PostgreSQL 18` + `Cloud Armor` + `Cloud Pub/Sub` + `Helm` + `Argo CD` + `Cloud Deploy` |
 
 ---
 
@@ -119,6 +119,7 @@ settlebook/
 ├── skaffold.yaml                    # Cloud Deploy용 Helm 렌더링·배포 매니페스트
 ├── loadtest/k6/                     # k6 웹훅 유입·키셋 원장 조회·무중단 롤링 배포 검증 스크립트
 ├── docs/
+│   ├── DEPLOYMENT_STRATEGY.md       # 서버리스 카나리 배포(1%->5%->25%->50%) 및 50:50 A/B 테스트 결합 전략·1차 출처 검증 링크
 │   ├── adr/                         # 아키텍처 결정 기록·PostgreSQL 벤치마크·HTTP/1.1~3 REST API 설계 명세
 │   ├── reports/                     # 기계 생성 실측 검증 리포트(JUnit XML 19종·JaCoCo XML·PIT mutations.xml·Vitest JSON·Trivy·gitleaks·Terraform·Helm·비용 가드 원시 파일 및 SHA-256)
 │   ├── security/                    # OWASP Top 10 및 API Security Top 10 보안 감사·조치 리포트
@@ -222,10 +223,22 @@ docker compose up -d
 
 ---
 
-## `Google Cloud Platform` 실운영 배포 및 상태 점검 절차 (`Cloud Run v2` 서버리스 기본)
+## `Google Cloud Platform` 실운영 배포 전략 및 상태 점검 절차 (`Cloud Run v2` 서버리스 기본)
+
+> 전체 설계 근거(1차 공식 출처 실시간 검증 링크 포함), 아키텍처 흐름, A/B 판정 규칙 및 실행 검증 명령은 **[`docs/DEPLOYMENT_STRATEGY.md`](docs/DEPLOYMENT_STRATEGY.md)**를 정본으로 삼습니다.
+
+### 배포 전략: 3계층 서버리스 카나리 배포 (`1% → 5% → 25% → 50%`) + `50:50` A/B 테스트 결합
+
+1. **공급망·사람 승인 게이트 선행**: `main` 병합 후 수동 실행([deploy-cloudrun.yml](.github/workflows/deploy-cloudrun.yml)) 시 `GitHub Environment: production` (`coralstay` 승인 필수)을 통과해야 하며, `Trivy 0-CVE` · `CycloneDX` 소프트웨어 자재 명세서 · `SPDX` 라이선스 검증 · 불변 `@sha256` 다이제스트 고정(`S14`) · `SLSA v1.0` 출처 증명을 거친 이미지만 배포합니다.
+2. **내부 계층 선행 승격 + 공개 게이트웨이 카나리 분할**:
+   - **Tier 1 (`external-simulator`) · Tier 2 (`settlebook-api`, `ingress: internal`)**: 불변 `@sha256` 검증 → `--no-traffic` 기동·`Ready` 확인 → `--update-tags="stable=NEW,prev-stable=OLD"` (`dev` 프리뷰 태그 유지)로 직전 안정 리비전을 보존한 채 `100%` 선행 전환합니다.
+   - **Tier 3 (`settlebook-web`, `ingress: all`, `session_affinity: true`)**: 고정된 `coralstay/canary-rollout-lab` 엔진이 워밍업 3회 + 읽기 전용 합성 프로브 15건(`min_canary_requests: 15`, `S01` 맹목 승격 차단) 검증 후 **`99% stable : 1% canary`**를 개방하고 120초 집중 관찰합니다. 실패 시 3계층 전체를 `prev-stable=100%`로 자동 연쇄 롤백(`S11`)합니다.
+3. **단계적 승격 및 `50:50` A/B 테스트 정지 창**:
+   - **`1% → 5% → 25%` (안전성 가드레일 구간)**: [rollout-control.yml](.github/workflows/rollout-control.yml) (`production` 승인)으로 빌드 없이 10~20초 만에 트래픽을 승격하며, [canary-watchdog.yml](.github/workflows/canary-watchdog.yml)이 30분마다 대조군(`stable`) 대비 오류율·95번째 백분위수 지연·크래시를 감시해 이상 시 자동 롤백합니다.
+   - **`50% : 50%` (A/B 실험 판정 창)**: `50%` 도달 후 즉시 `promote`하지 않고 동일 시간 창에서 Cloud Run `K_REVISION` 기준으로 A(`stable`) vs B(`canary`) 지표를 비교한 뒤 `promote (100%)` 또는 `rollback (prev-stable 100%)`을 확정합니다. 회계 원장 스키마·정산 차액 계산 불변식은 A/B 대상에서 제외하며 데이터베이스 변경은 확장-전환-축소(`S05`)와 `Flyway *:future` (`S06`)만 허용합니다.
 
 - **라이브 서비스 주소**: `https://settlebook-web-nwdgfa6bwq-du.a.run.app` (`asia-northeast3`, 프로젝트 `settlebook-coralstay`)
-- **수동 배포 (`workflow_dispatch`)**: GitHub `Actions` → **`Deploy Cloud Run Serverless (Manual)`**([`.github/workflows/deploy-cloudrun.yml`](.github/workflows/deploy-cloudrun.yml))에서 `deploy_env=dev`(외부 트래픽 0% 프리뷰 태그) 또는 `deploy_env=prod`(후보 검수 후 무중단 100% 전환)를 선택 실행합니다.
+- **수동 배포 (`workflow_dispatch`)**: GitHub `Actions` → **`Deploy Cloud Run Serverless (Manual)`**([`.github/workflows/deploy-cloudrun.yml`](.github/workflows/deploy-cloudrun.yml))에서 `deploy_env=dev`(외부 트래픽 0% 프리뷰 태그) 또는 `deploy_env=prod`(3계층 카나리 1% 개방)를 선택 실행하고, 이후 승격·비상 롤백은 [`.github/workflows/rollout-control.yml`](.github/workflows/rollout-control.yml)로 제어합니다.
 - **실시간 배포 상태 · 고아 과금 자원 0건 점검**:
   ```bash
   make deploy-status                          # Cloud Run 3종·Cloud SQL·고아 과금 자원 5종·HTTPS 격리 일괄 점검
@@ -247,6 +260,7 @@ docker compose up -d
 
 | 문서 | 내용 |
 | :--- | :--- |
+| [배포 전략 — 서버리스 카나리 배포 및 A/B 테스트 결합 명세 (`DEPLOYMENT_STRATEGY.md`)](docs/DEPLOYMENT_STRATEGY.md) | 카나리·A/B 결합 1차 공식 출처 검증 링크, 3계층 Cloud Run 카나리(`1% → 5% → 25% → 50%`), `50:50` A/B 판정 창, `production` 승인 게이트 및 10~20초 롤백 전략 정본 |
 | [지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드](docs/runbooks/cicd-and-code-review.md) | `GitHub Actions` 워크플로(`ci` · `security` · `cost` · `drift-check` · `deploy-cloudrun` · `canary-watchdog` 등), `act` 로컬 검증, `Dependabot`, 매주 월요일 기계 실측·서비스 운영 리포트 및 개인 구독 기반 `GitHub Copilot` 증분 코드 리뷰 동작·설정 절차 |
 | [적용 도구 및 명령줄 인터페이스(CLI) 인벤토리](docs/runbooks/applied-tools-and-cli-inventory.md) | `terraform` (`test`·`drift-check`) · `tflint` · `checkov` · `trivy` · `infracost` · `gitleaks` · `actionlint` · `source-header` 등 적용 도구 전체 목록, 실행 위치, 로컬 재검증 명령 모음 및 미적용 도구 사유 |
 | [기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브 (`docs/tech-stack/`)](docs/tech-stack/README.md) | 백엔드·데이터·프론트엔드·인프라·지속적 통합·지속적 배포·관측성 61종 기술의 **우리 코드 → 공식 문서 세부 절 → 오픈소스 구현 원리 고정 퍼머링크** 4단 추적 지도 및 [`catalog.json`](docs/tech-stack/catalog.json) 자동 검증 |
