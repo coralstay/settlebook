@@ -171,22 +171,32 @@ class CommandDecisionTest(unittest.TestCase):
             "git log -n 3",
             "git push origin feat/demo",
             "gh workflow run deploy-cloudrun.yml --ref main -f deploy_env=dev",
+            "gh workflow run deploy-cloudrun.yml --ref main -f deploy_env=prod",
             "gh workflow run rollout-control.yml --ref main -f action=status",
+            "gh workflow run rollout-control.yml --ref main -f action=advance",
+            "gh workflow run rollout-control.yml --ref main -f action=promote",
             "gh workflow run rollout-control.yml --ref main -f action=rollback",
+            "gh api repos/coralstay/settlebook/environments/production",
+            "gh api repos/coralstay/settlebook/branches/main/protection",
+            "gh api repos/coralstay/settlebook/actions/runs/123/pending_deployments",
         ):
             with self.subTest(command=command):
                 self.assertEqual(guard.decide(payload("run_command", CommandLine=command)), {})
 
-    def test_push_lock_and_prod_deploy_commands_are_denied(self) -> None:
+    def test_push_lock_and_github_approval_bypass_commands_are_denied(self) -> None:
         for command in (
             "git push --no-verify origin feat/x",
             "git push https://github.com/coralstay/settlebook.git HEAD:refs/heads/feat/x",
             "git -c credential.helper='!gh auth git-credential' push origin feat/x",
             "git push origin main",
             "git push origin HEAD:refs/heads/main",
-            "gh workflow run deploy-cloudrun.yml --ref main -f deploy_env=prod",
-            "gh workflow run rollout-control.yml --ref main -f action=advance",
-            "gh workflow run rollout-control.yml --ref main -f action=promote",
+            "gh api -X POST repos/coralstay/settlebook/actions/runs/123/pending_deployments -f state=approved",
+            "gh api repos/coralstay/settlebook/actions/runs/123/pending_deployments -F environment_ids[]=1 -f state=approved",
+            "curl -X POST https://api.github.com/repos/coralstay/settlebook/actions/runs/123/pending_deployments -d '{}'",
+            "gh api -X PUT repos/coralstay/settlebook/environments/production -f wait_timer=0",
+            "gh api --method DELETE repos/coralstay/settlebook/environments/production",
+            "gh api -X PUT repos/coralstay/settlebook/branches/main/protection --input body.json",
+            "gh api -XDELETE repos/coralstay/settlebook/branches/main/protection",
         ):
             with self.subTest(command=command):
                 self.assertEqual(guard.decide(payload("run_command", CommandLine=command))["decision"], "deny")

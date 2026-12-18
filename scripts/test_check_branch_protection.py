@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-18'
 # ---
 # [왜] 외부 GitHub API 호출 없이도 필수 상태 검사 누락·관리자 우회 허용·서명 해제·강제 푸시 허용 회귀를
 #   즉시 차단하는 판정 로직을 오프라인에서 보장해야 한다.
@@ -43,6 +43,19 @@ def _strict_protection() -> dict:
     }
 
 
+def _strict_prod_env() -> dict:
+    return {
+        "name": "production",
+        "protection_rules": [
+            {
+                "type": "required_reviewers",
+                "reviewers": [{"type": "User", "reviewer": {"login": "coralstay"}}],
+            },
+            {"type": "branch_policy"},
+        ],
+    }
+
+
 class CheckBranchProtectionUnitTest(unittest.TestCase):
     def test_strict_branch_protection_passes(self) -> None:
         report = cbp.evaluate_branch_protection(_strict_protection())
@@ -63,13 +76,50 @@ class CheckBranchProtectionUnitTest(unittest.TestCase):
         self.assertEqual(len(report["missing_checks"]), 1)
         self.assertEqual(len(report["failures"]), 5)
 
+    def test_production_environment_approval_gate_evaluation(self) -> None:
+        ok = cbp.evaluate_production_environment(_strict_prod_env())
+        self.assertEqual(ok["overall_status"], "PASS")
+        self.assertEqual(ok["reviewers"], ["coralstay"])
+        self.assertTrue(ok["has_branch_policy"])
+
+        no_rules = cbp.evaluate_production_environment({"name": "production", "protection_rules": []})
+        self.assertEqual(no_rules["overall_status"], "FAIL")
+        self.assertEqual(len(no_rules["failures"]), 2)
+
+        empty_reviewers = cbp.evaluate_production_environment(
+            {
+                "name": "production",
+                "protection_rules": [
+                    {"type": "required_reviewers", "reviewers": []},
+                    {"type": "branch_policy"},
+                ],
+            }
+        )
+        self.assertEqual(empty_reviewers["overall_status"], "FAIL")
+        self.assertEqual(len(empty_reviewers["failures"]), 1)
+
     def test_cli_json_and_text_exit_codes(self) -> None:
-        with mock.patch.object(cbp, "fetch_branch_protection", return_value=_strict_protection()):
+        with (
+            mock.patch.object(cbp, "fetch_branch_protection", return_value=_strict_protection()),
+            mock.patch.object(cbp, "fetch_production_environment", return_value=_strict_prod_env()),
+        ):
             buf = io.StringIO()
             with redirect_stdout(buf):
                 rc = cbp.main(["--json"])
             self.assertEqual(rc, 0)
-            self.assertEqual(json.loads(buf.getvalue())["overall_status"], "PASS")
+            parsed = json.loads(buf.getvalue())
+            self.assertEqual(parsed["overall_status"], "PASS")
+            self.assertEqual(parsed["production_environment"]["reviewers"], ["coralstay"])
+
+        with (
+            mock.patch.object(cbp, "fetch_branch_protection", return_value=_strict_protection()),
+            mock.patch.object(cbp, "fetch_production_environment", return_value={"name": "production", "protection_rules": []}),
+        ):
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = cbp.main(["--json"])
+            self.assertEqual(rc, 1)
+            self.assertEqual(json.loads(buf.getvalue())["overall_status"], "FAIL")
 
 
 if __name__ == "__main__":
