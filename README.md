@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-13'
-updated_date: '2026-12-17'
+updated_date: '2026-12-19'
 ---
 
 # Settlebook
@@ -247,7 +247,8 @@ docker compose up -d
 
 | 문서 | 내용 |
 | :--- | :--- |
-| [지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드](docs/runbooks/cicd-and-code-review.md) | 9개 `GitHub Actions` 워크플로, `act` 로컬 검증, `Dependabot`, 매주 월요일 기계 실측·서비스 운영 리포트 및 개인 구독 기반 `GitHub Copilot` 증분 코드 리뷰 동작·설정 절차 |
+| [지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드](docs/runbooks/cicd-and-code-review.md) | `GitHub Actions` 워크플로(`ci` · `security` · `cost` · `drift-check` · `deploy-cloudrun` · `canary-watchdog` 등), `act` 로컬 검증, `Dependabot`, 매주 월요일 기계 실측·서비스 운영 리포트 및 개인 구독 기반 `GitHub Copilot` 증분 코드 리뷰 동작·설정 절차 |
+| [적용 도구 및 명령줄 인터페이스(CLI) 인벤토리](docs/runbooks/applied-tools-and-cli-inventory.md) | `terraform` (`test`·`drift-check`) · `tflint` · `checkov` · `trivy` · `infracost` · `gitleaks` · `actionlint` · `source-header` 등 적용 도구 전체 목록, 실행 위치, 로컬 재검증 명령 모음 및 미적용 도구 사유 |
 | [주간 서비스 운영 기계 실측 리포트 (`OPS_REPORT.md`)](docs/ops-reports/OPS_REPORT.md) | 라이브 가용성·`TLS` 인증서 만료·보안 헤더·서울 리전 실시간 단가·의존성 공급망·주간 활동 원시 JSON 및 `SHA-256` 무결성 대조 |
 | [주간 GitHub Copilot 코드 리뷰 (`LATEST.md`)](docs/reviews/LATEST.md) | 매주 월요일 증분 변경분 읽기 전용 코드 리뷰 누적 인덱스 ([안내](docs/reviews/README.md)) |
 | [기계 생성 실측 검증 리포트](docs/reports/VERIFICATION_REPORT.md) | 백엔드 9계층 검증·프론트엔드·인프라·보안 도구 원시 출력 파싱 결과 및 `SHA-256` 무결성 대조 |
