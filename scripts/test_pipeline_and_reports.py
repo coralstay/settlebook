@@ -360,15 +360,31 @@ class CiCdPipelineContractTest(unittest.TestCase):
         app_yaml = (REPO_ROOT / "backend" / "settlebook-api" / "src" / "main" / "resources" / "application.yaml").read_text(encoding="utf-8")
         self.assertIn('ignore-migration-patterns: "*:future"', app_yaml, "application.yaml must enable Flyway *:future rollback tolerance (S06)")
 
-        # S12: Cloud Run 3종 Terraform traffic ignore_changes 및 모니터링 읽기 권한 확인
+        # S12 + 드리프트 방지: Cloud Run 3종 Terraform ignore_changes(트래픽·이미지·scaling + gcloud 메타) 및 모니터링/드리프트 읽기 권한 확인
         cloudrun_tf = (REPO_ROOT / "infra" / "terraform" / "cloudrun.tf").read_text(encoding="utf-8")
+        ignore_blocks = re.findall(r"ignore_changes\s*=\s*\[(.*?)\n\s*\]", cloudrun_tf, re.DOTALL)
         self.assertEqual(
-            cloudrun_tf.count("ignore_changes = [template[0].containers[0].image, scaling, traffic]"),
+            len(ignore_blocks),
             3,
-            "All 3 Cloud Run services in cloudrun.tf must protect traffic in ignore_changes (S12)",
+            "All 3 Cloud Run services in cloudrun.tf must define ignore_changes (S12)",
         )
+        for block in ignore_blocks:
+            for attr in (
+                "template[0].containers[0].image",
+                "scaling",
+                "traffic",
+                "client",
+                "client_version",
+                "template[0].revision",
+            ):
+                self.assertIn(attr, block, f"cloudrun.tf ignore_changes missing {attr}")
         iam_tf = (REPO_ROOT / "infra" / "terraform" / "iam_wif.tf").read_text(encoding="utf-8")
         self.assertIn("roles/monitoring.viewer", iam_tf, "iam_wif.tf must grant roles/monitoring.viewer for canary metrics")
+        self.assertIn("roles/iam.workloadIdentityPoolViewer", iam_tf, "iam_wif.tf must grant WIF viewer for drift check")
+        drift_text = (WORKFLOWS_DIR / "drift-check.yml").read_text(encoding="utf-8")
+        for token in ("-detailed-exitcode", "-lock=false", "scripts/check_deploy_status.py"):
+            self.assertIn(token, drift_text, f"drift-check.yml missing {token}")
+        self.assertNotIn("terraform apply", drift_text, "drift-check.yml must remain strictly read-only (notify-only)")
 
         # S07/S13/S14: deploy/rollout.json 계층 순서·읽기 전용 프로브·불변 다이제스트 확인
         rollout_manifest = json.loads((REPO_ROOT / "deploy" / "rollout.json").read_text(encoding="utf-8"))
