@@ -1,0 +1,80 @@
+# ---
+# title: .github/workflows/canary-watchdog.yml
+# description: 'settlebook Cloud Run 3종 계층에서 활성 카나리가 존재할 때 30분 간격으로 stable 대 canary 지표를 대조 감시하고 이상 시 즉시 stable=100으로 자동 롤백하는 워치독 워크플로'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-17'
+# updated_date: '2026-12-18'
+# ---
+
+name: Canary Watchdog (Baseline vs Canary Auto-Rollback)
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      lookback_minutes:
+        description: "Cloud Monitoring 지표 조회 구간(분)"
+        required: false
+        default: "15"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: canary-watchdog-settlebook
+  cancel-in-progress: true
+
+env:
+  GCP_REGION: asia-northeast3
+
+jobs:
+  watchdog:
+    name: Watch Active Canary & Auto-Rollback on Regression
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      LOOKBACK_MINUTES: ${{ inputs.lookback_minutes || '15' }}
+      PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Checkout pinned progressive delivery engine (coralstay/canary-rollout-lab)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: coralstay/canary-rollout-lab
+          ref: a5539614c402d0f6f22ab72b8574348c93c4350f
+          path: .rollout-engine
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation (Keyless OIDC)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Observe active canary across all tiers (no-op exit in ~3s if idle; auto-rollback if failing)
+        run: |
+          PYTHONPATH=".rollout-engine" \
+            python3 .rollout-engine/engine/canary_rollout.py \
+              --manifest deploy/rollout.json \
+              --project "${PROJECT_ID}" \
+              --region "${GCP_REGION}" \
+              observe \
+              --lookback-minutes "${LOOKBACK_MINUTES}" | tee watchdog-result.json
+          {
+            echo "### Settlebook Canary Watchdog 점검 결과"
+            echo '```json'
+            cat watchdog-result.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

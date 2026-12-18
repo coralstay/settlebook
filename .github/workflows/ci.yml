@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-18'
 # ---
 
 name: Continuous Integration
@@ -141,6 +141,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+
+      - name: Checkout pinned progressive delivery engine (coralstay/canary-rollout-lab)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: coralstay/canary-rollout-lab
+          ref: a5539614c402d0f6f22ab72b8574348c93c4350f
+          path: .rollout-engine
+
+      - name: Enforce non-destructive SQL migrations (S05) and Flyway *:future rollback tolerance (S06)
+        run: |
+          python3 .rollout-engine/engine/sql_migration_guard.py \
+            --dir backend/settlebook-api/src/main/resources/db/migration \
+            --spring-config backend/settlebook-api/src/main/resources/application.yaml
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1

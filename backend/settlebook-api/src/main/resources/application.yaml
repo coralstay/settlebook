@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-18'
 # ---
 
 spring:
@@ -38,6 +38,7 @@ spring:
   flyway:
     enabled: true
     baseline-on-migrate: false
+    ignore-migration-patterns: "*:future"
     user: ${SPRING_FLYWAY_USER:settlebook_admin}
     password: ${SPRING_FLYWAY_PASSWORD:settlebook_admin_dev}
     locations: classpath:db/migration

@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-15'
-# updated_date: '2026-12-15'
+# updated_date: '2026-12-18'
 # ---
 # [왜] 파일 머리 YAML 헤더와 [왜] [동작] [확인] [한계] 4절 삭제를 막는 세 겹(에이전트 훅·커밋 훅·지속적 통합)이
 #   조용히 풀리거나 오판하면 보호가 사라지므로, 판정 규칙과 배선을 결정적으로 고정해야 한다.
@@ -169,9 +169,27 @@ class CommandDecisionTest(unittest.TestCase):
             "git config core.hooksPath .githooks",
             "npm run build",
             "git log -n 3",
+            "git push origin feat/demo",
+            "gh workflow run deploy-cloudrun.yml --ref main -f deploy_env=dev",
+            "gh workflow run rollout-control.yml --ref main -f action=status",
+            "gh workflow run rollout-control.yml --ref main -f action=rollback",
         ):
             with self.subTest(command=command):
                 self.assertEqual(guard.decide(payload("run_command", CommandLine=command)), {})
+
+    def test_push_lock_and_prod_deploy_commands_are_denied(self) -> None:
+        for command in (
+            "git push --no-verify origin feat/x",
+            "git push https://github.com/coralstay/settlebook.git HEAD:refs/heads/feat/x",
+            "git -c credential.helper='!gh auth git-credential' push origin feat/x",
+            "git push origin main",
+            "git push origin HEAD:refs/heads/main",
+            "gh workflow run deploy-cloudrun.yml --ref main -f deploy_env=prod",
+            "gh workflow run rollout-control.yml --ref main -f action=advance",
+            "gh workflow run rollout-control.yml --ref main -f action=promote",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(guard.decide(payload("run_command", CommandLine=command))["decision"], "deny")
 
 
 class MainContractTest(unittest.TestCase):
@@ -236,6 +254,45 @@ class PreCommitHookTest(unittest.TestCase):
 
     def test_hook_file_is_executable(self) -> None:
         self.assertTrue(os.access(PRE_COMMIT, os.X_OK))
+        pre_push = REPO_ROOT / ".githooks" / "pre-push"
+        self.assertTrue(os.access(pre_push, os.X_OK))
+        proc = subprocess.run(
+            [sys.executable, str(pre_push), "origin", "https://github.com/coralstay/settlebook.git"],
+            input=f"refs/heads/feat/x {'a' * 40} refs/heads/feat/x {'0' * 40}\n",
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("HTTPS", proc.stderr)
+        # Allow curated reading list index while still blocking copyrighted books / secrets
+        import importlib.machinery
+        import importlib.util
+
+        loader = importlib.machinery.SourceFileLoader("settlebook_pre_push", str(pre_push))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        assert spec is not None
+        pre_push_mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(pre_push_mod)
+        blocked = pre_push_mod.find_forbidden_paths(
+            [
+                "references/books/curated-book-list.md",
+                "references/books/clean-architecture.pdf",
+                "references/books/sre-book/ch01.md",
+                "infra/terraform/terraform.tfvars.example",
+                "infra/terraform/prod.tfvars",
+                "README.md.bak",
+            ]
+        )
+        self.assertEqual(
+            blocked,
+            [
+                "references/books/clean-architecture.pdf",
+                "references/books/sre-book/ch01.md",
+                "infra/terraform/prod.tfvars",
+                "README.md.bak",
+            ],
+        )
 
 
 class WiringContractTest(unittest.TestCase):
