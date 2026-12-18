@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-18'
+# updated_date: '2026-12-19'
 # ---
 
 name: Deploy Serverless (Cloud Run dev/prod Canary Start)
@@ -298,17 +298,58 @@ jobs:
           API_PROD_URL="$(gcloud run services describe "${API_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
           SIM_PROD_URL="$(gcloud run services describe "${SIM_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
 
+          promote_internal_tier() {
+            local svc="$1"
+            local img="$2"
+            local env_spec="$3"
+            local desc_json old_rev new_rev has_canary
+
+            case "${img}" in
+              *@sha256:*) ;;
+              *)
+                echo "::error::${svc} 내부 계층 배포는 불변 @sha256 다이제스트가 필수입니다(S14): ${img}"
+                exit 1
+                ;;
+            esac
+
+            desc_json="$(gcloud run services describe "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format=json --quiet)"
+            old_rev="$(printf '%s' "${desc_json}" | python3 -c 'import json,sys; d=json.load(sys.stdin); t=d.get("status",{}).get("traffic",[]) or []; st=[x.get("revisionName","") for x in t if x.get("tag")=="stable" and x.get("revisionName")]; top=sorted([x for x in t if x.get("revisionName")], key=lambda x: int(x.get("percent") or 0), reverse=True); print(st[0] if st else (top[0]["revisionName"] if top else ""))')"
+            has_canary="$(printf '%s' "${desc_json}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("1" if any(x.get("tag")=="canary" for x in (d.get("status",{}).get("traffic",[]) or [])) else "0")')"
+            if [ "${has_canary}" = "1" ]; then
+              gcloud run services update-traffic "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --remove-tags=canary --quiet
+            fi
+
+            gcloud run deploy "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
+              --image="${img}" --platform=managed --no-traffic \
+              --update-env-vars="${env_spec}" --quiet
+
+            new_rev="$(gcloud run services describe "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.latestReadyRevisionName)' --quiet)"
+            if [ -z "${new_rev}" ]; then
+              echo "::error::${svc} 새 리비전 Ready 확인 실패"
+              exit 1
+            fi
+
+            if [ -n "${old_rev}" ] && [ "${old_rev}" != "${new_rev}" ]; then
+              gcloud run services update-traffic "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
+                --to-revisions="${new_rev}=100" \
+                --update-tags="stable=${new_rev},prev-stable=${old_rev}" --quiet
+            else
+              gcloud run services update-traffic "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
+                --to-revisions="${new_rev}=100" \
+                --update-tags="stable=${new_rev}" --quiet
+            fi
+            echo "[INTERNAL TIER PROMOTED] ${svc}: ${old_rev:-<none>} -> ${new_rev} (prev-stable 보존)"
+          }
+
           case "${TARGET_TIER}" in
             all-sequential)
-              # 1) Tier 1: external-simulator (하위 호환 선행 승격, prev-stable 보존)
-              ${RUN_CMD} start --tier simulator --image "${SIM_IMAGE_DIGEST}" --soak-seconds 30 \
-                --env "SIMULATOR_TARGET_API_BASE_URL=${API_PROD_URL}"
-              ${RUN_CMD} advance --tier simulator --promote --soak-seconds 0
-              # 2) Tier 2: settlebook-api (하위 호환 선행 승격, prev-stable 보존)
-              ${RUN_CMD} start --tier api --image "${API_IMAGE_DIGEST}" --soak-seconds 30 \
-                --env "SETTLEBOOK_ERP_BASE_URL=${SIM_PROD_URL}"
-              ${RUN_CMD} advance --tier api --promote --soak-seconds 0
-              # 3) Tier 3: settlebook-web (외부 공개 게이트웨이 카나리 1단계 개방 -> 이후 rollout-control.yml로 사람 승인 승격)
+              # 1) Tier 1: external-simulator (ingress: internal — Ready 확인 후 prev-stable 태그 보존 선행 승격)
+              promote_internal_tier "${SIM_SERVICE}" "${SIM_IMAGE_DIGEST}" \
+                "SIMULATOR_TARGET_API_BASE_URL=${API_PROD_URL}"
+              # 2) Tier 2: settlebook-api (ingress: internal — Ready 확인 후 prev-stable 태그 보존 선행 승격)
+              promote_internal_tier "${API_SERVICE}" "${API_IMAGE_DIGEST}" \
+                "^|^SPRING_PROFILES_ACTIVE=serverless,demo|SETTLEBOOK_ENVIRONMENT=prod|SETTLEBOOK_ERP_BASE_URL=${SIM_PROD_URL}"
+              # 3) Tier 3: settlebook-web (외부 공개 게이트웨이 — 15건 합성 점검 + S01 맹목 승격 차단 카나리 1단계 개방)
               ${RUN_CMD} start --tier web --image "${WEB_IMAGE_DIGEST}" --soak-seconds "${SOAK_SECONDS}" \
                 --env "INTERNAL_API_URL=${API_PROD_URL}" \
                 --env "INTERNAL_SIM_URL=${SIM_PROD_URL}" | tee rollout-result.json

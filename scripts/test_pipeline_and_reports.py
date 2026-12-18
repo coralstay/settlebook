@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-18'
+# updated_date: '2026-12-19'
 # ---
 # [왜] Settlebook의 Terraform 오프라인 비용 가드레일, 기계 리포트 파서·변조 차단기, GitHub Actions CI/CD·보안·주간 리포트
 #   워크플로가 편집 과정에서 퇴행하지 않도록 외부 라이브러리 없이 표준 라이브러리 단위 테스트로 상시 검증한다.
@@ -313,8 +313,28 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "deploy/rollout.json",
             "environment: ${{ inputs.deploy_env == 'prod' && 'production' || 'development' }}",
             "if: (failure() || cancelled())",
+            "promote_internal_tier()",
+            "prev-stable=",
+            "--update-tags=",
+            "start --tier web",
         ):
             self.assertIn(token, cloudrun_text, f"deploy-cloudrun.yml missing {token}")
+
+        # 배포 전략 단일 명세 문서 및 1차 검증 링크 존재 확인
+        strategy_doc = REPO_ROOT / "docs" / "DEPLOYMENT_STRATEGY.md"
+        self.assertTrue(strategy_doc.is_file(), "docs/DEPLOYMENT_STRATEGY.md missing")
+        strategy_text = strategy_doc.read_text(encoding="utf-8")
+        for required_link in (
+            "https://docs.cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration",
+            "https://docs.cloud.google.com/run/docs/configuring/session-affinity",
+            "https://docs.flagger.app/usage/deployment-strategies#a-b-testing",
+            "https://argo-rollouts.readthedocs.io/en/stable/features/experiment/",
+            "https://sre.google/workbook/canarying-releases/",
+            "https://github.com/spinnaker/kayenta",
+            "https://martinfowler.com/bliki/CanaryRelease.html",
+            "https://experimentguide.com/",
+        ):
+            self.assertIn(required_link, strategy_text, f"DEPLOYMENT_STRATEGY.md missing verified primary source: {required_link}")
 
         rollout_ctrl_text = (WORKFLOWS_DIR / "rollout-control.yml").read_text(encoding="utf-8")
         self.assertNotIn("\n  push:\n", rollout_ctrl_text, "rollout-control.yml must be manual workflow_dispatch only")
