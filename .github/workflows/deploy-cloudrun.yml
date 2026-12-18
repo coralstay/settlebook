@@ -302,7 +302,7 @@ jobs:
             local svc="$1"
             local img="$2"
             local env_spec="$3"
-            local desc_json old_rev new_rev has_canary
+            local desc_json post_json old_rev created_rev ready_rev canary_rev new_rev has_canary actual_img
 
             case "${img}" in
               *@sha256:*) ;;
@@ -319,26 +319,40 @@ jobs:
               gcloud run services update-traffic "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --remove-tags=canary --quiet
             fi
 
+            # Cloud Run은 --no-traffic 단독 배포 시 태그·트래픽이 0인 새 리비전을 즉시 Retired 처리해
+            # status.latestReadyRevisionName을 갱신하지 않으므로 임시 --tag=canary로 실제 Ready 검증을 강제한다.
             gcloud run deploy "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
-              --image="${img}" --platform=managed --no-traffic \
+              --image="${img}" --platform=managed --no-traffic --tag=canary \
               --update-env-vars="${env_spec}" --quiet
 
-            new_rev="$(gcloud run services describe "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.latestReadyRevisionName)' --quiet)"
-            if [ -z "${new_rev}" ]; then
-              echo "::error::${svc} 새 리비전 Ready 확인 실패"
+            post_json="$(gcloud run services describe "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format=json --quiet)"
+            created_rev="$(printf '%s' "${post_json}" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("status") or {}).get("latestCreatedRevisionName",""))')"
+            ready_rev="$(printf '%s' "${post_json}" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("status") or {}).get("latestReadyRevisionName",""))')"
+            canary_rev="$(printf '%s' "${post_json}" | python3 -c 'import json,sys; t=(json.load(sys.stdin).get("status") or {}).get("traffic",[]) or []; c=[x.get("revisionName","") for x in t if x.get("tag")=="canary" and x.get("revisionName")]; print(c[0] if c else "")')"
+            new_rev="${canary_rev:-${ready_rev}}"
+            if [ -z "${new_rev}" ] || [ "${new_rev}" != "${ready_rev}" ] || [ "${created_rev}" != "${ready_rev}" ]; then
+              echo "::error::${svc} 새 리비전 Ready 일치 검증 실패 (created=${created_rev:-<none>}, ready=${ready_rev:-<none>}, canary=${canary_rev:-<none>})"
+              exit 1
+            fi
+
+            actual_img="$(gcloud run revisions describe "${new_rev}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(spec.containers[0].image)' --quiet)"
+            if [ "${actual_img}" != "${img}" ]; then
+              echo "::error::${svc} 리비전(${new_rev}) 이미지 다이제스트 불일치: expected=${img}, actual=${actual_img:-<none>}"
               exit 1
             fi
 
             if [ -n "${old_rev}" ] && [ "${old_rev}" != "${new_rev}" ]; then
               gcloud run services update-traffic "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
                 --to-revisions="${new_rev}=100" \
+                --remove-tags=canary \
                 --update-tags="stable=${new_rev},prev-stable=${old_rev}" --quiet
             else
               gcloud run services update-traffic "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
                 --to-revisions="${new_rev}=100" \
+                --remove-tags=canary \
                 --update-tags="stable=${new_rev}" --quiet
             fi
-            echo "[INTERNAL TIER PROMOTED] ${svc}: ${old_rev:-<none>} -> ${new_rev} (prev-stable 보존)"
+            echo "[INTERNAL TIER PROMOTED] ${svc}: ${old_rev:-<none>} -> ${new_rev} (${actual_img}, prev-stable 보존)"
           }
 
           case "${TARGET_TIER}" in
