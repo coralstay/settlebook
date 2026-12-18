@@ -12,8 +12,9 @@
 #   4절을 지울 수 있는데, 이를 에이전트 판단에 맡기지 않고 도구 실행 전에 확정적으로 막아야 한다.
 # [동작] 입력: stdin PreToolUse JSON(toolCall.name·args) → 처리: edit_file·write_file이면 저장소 안 대상 파일의
 #   수정 전·후 내용을 계산해 헤더 사실(YAML 블록·필드 이름·4절 표식) 집합을 비교하고, run_command면
-#   `git commit --no-verify`·`-n`과 core.hooksPath 변경을 찾는다 → 출력: 사라진 사실이 있거나 금지 명령이면
-#   {"decision": "deny", "reason": ...}, 아니면 {}. 판정 중 예외가 나면 거부한다(fail-closed).
+#   `git commit --no-verify`·`-n`, core.hooksPath 변경, 비-SSH/main 직접 푸시, GitHub production 승인·환경·브랜치 보호
+#   변조 API 호출을 탐지한다(단, GitHub Environment production 리뷰어 게이트로 진입하는 workflow_dispatch 기동은 허용) →
+#   출력: 사라진 사실이 있거나 금지 명령이면 {"decision": "deny", "reason": ...}, 아니면 {}. 판정 중 예외가 나면 거부한다(fail-closed).
 # [확인] scripts/test_guard_source_header_edit.py, 하위 에이전트 세션에서 PreToolUse 훅이 edit_file·write_file·
 #   run_command 이름과 인자를 그대로 넘기는 것을 실측(2026-12-15).
 # [한계] run_command로 파일을 직접 고치는 경우(sed -i, 스크립트 쓰기)는 판정하지 않는다. 이 경우는
@@ -202,14 +203,47 @@ def _check_git_push_tokens(tokens: list) -> str | None:
     return None
 
 
-def _check_prod_workflow_tokens(tokens: list) -> str | None:
-    if len(tokens) < 3 or tokens[0] != "gh" or tokens[1] != "workflow" or tokens[2] != "run":
-        return None
-    joined = " ".join(tokens[3:])
-    if re.search(r"\bdeploy_env=prod\b", joined):
-        return "운영 배포(deploy_env=prod)는 사람 승인 경계입니다. GitHub Actions UI 또는 사람 확인 후 실행하세요."
-    if re.search(r"\baction=(?:advance|promote)\b", joined):
-        return "운영 카나리 승격(advance/promote)은 사람 승인 경계입니다. GitHub Environment(production) 승인을 거치세요."
+MUTATING_API_FLAGS = frozenset(
+    {"-f", "-F", "--field", "--raw-field", "--input", "-d", "--data", "--data-raw", "--data-binary"}
+)
+MUTATING_HTTP_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+def _is_mutating_api_call(tokens: list) -> bool:
+    for idx, tok in enumerate(tokens):
+        if tok in MUTATING_API_FLAGS or tok.startswith(("--field=", "--raw-field=", "--input=", "--data=")):
+            return True
+        if tok in ("-X", "--method", "--request") and idx + 1 < len(tokens):
+            if tokens[idx + 1].upper() in MUTATING_HTTP_METHODS:
+                return True
+        if tok.startswith(("--method=", "--request=")):
+            method = tok.split("=", 1)[1].upper()
+            if method in MUTATING_HTTP_METHODS:
+                return True
+        if tok.startswith("-X") and len(tok) > 2 and tok[2:].upper() in MUTATING_HTTP_METHODS:
+            return True
+    return False
+
+
+def _check_github_approval_bypass_tokens(tokens: list) -> str | None:
+    """GitHub Environment(production) 승인 API 자체 호출 및 환경·브랜치 보호 변조를 차단한다."""
+    joined = " ".join(tokens)
+    mutating = _is_mutating_api_call(tokens)
+    if "pending_deployments" in joined and (mutating or re.search(r"\b(?:approve|reject)\b", joined, re.IGNORECASE)):
+        return (
+            "GitHub Environment(production) 대기 배포 승인·거부 API(pending_deployments) 호출은 사람 승인 경계입니다. "
+            "에이전트가 대신 승인할 수 없으며 GitHub UI에서 사람이 직접 승인해야 합니다."
+        )
+    if re.search(r"environments/production\b", joined) and mutating:
+        return (
+            "GitHub Environment(production) 보호 규칙 변조 API 호출은 금지입니다. "
+            "필수 리뷰어 설정 변경은 저장소 관리자가 GitHub 설정에서 직접 수행하세요."
+        )
+    if re.search(r"branches/main/protection\b", joined) and mutating:
+        return (
+            "main 브랜치 보호 규칙 변조 API 호출은 금지입니다. "
+            "브랜치 보호 설정 변경은 저장소 관리자가 직접 수행하세요."
+        )
     return None
 
 
@@ -226,9 +260,9 @@ def check_command(command: str) -> str | None:
         push_err = _check_git_push_tokens(tokens)
         if push_err:
             return push_err
-        wf_err = _check_prod_workflow_tokens(tokens)
-        if wf_err:
-            return wf_err
+        approval_err = _check_github_approval_bypass_tokens(tokens)
+        if approval_err:
+            return approval_err
     return None
 
 
