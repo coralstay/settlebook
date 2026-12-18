@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-18'
+# updated_date: '2026-12-19'
 # ---
 
 name: Continuous Integration
@@ -206,6 +206,7 @@ jobs:
             --step-summary "$GITHUB_STEP_SUMMARY"
           python3 scripts/generate_verification_reports.py --check
           python3 scripts/generate_ops_report.py --check
+          python3 scripts/generate_tech_stack_docs.py --check
           python3 scripts/weekly_copilot_review.py --check
           python3 -m unittest discover -s scripts -p "test_*.py" -v
 

@@ -1,0 +1,2743 @@
+{
+  "schema_version": 1,
+  "repo": "settlebook",
+  "license": "Apache-2.0",
+  "created_date": "2026-12-19",
+  "updated_date": "2026-12-19",
+  "overview_title": "Settlebook 기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브",
+  "overview_description": "Settlebook의 백엔드·데이터·프론트엔드·인프라·지속적 통합(CI)·지속적 배포(CD)·관측성 전 기술 스택과 공식 문서 세부 절·오픈소스 고정 퍼머링크 추적 지도",
+  "related_docs": [
+    {
+      "label": "적용 도구 및 명령줄 인터페이스(CLI) 인벤토리",
+      "path": "../runbooks/applied-tools-and-cli-inventory.md"
+    },
+    {
+      "label": "지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드",
+      "path": "../runbooks/cicd-and-code-review.md"
+    },
+    {
+      "label": "아키텍처 및 기술 스택 결정 기록 (ADR-0001)",
+      "path": "../adr/0001-architecture-and-tech-stack.md"
+    }
+  ],
+  "domains": [
+    {
+      "id": "01-backend-and-data",
+      "filename": "01-backend-and-data.md",
+      "title": "01. 백엔드 · 데이터베이스 · 메시징",
+      "summary": "Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, jOOQ, Flyway, PostgreSQL 18, gRPC/Protobuf, Resilience4j, HikariCP, Gradle 등 핵심 백엔드·데이터 기술"
+    },
+    {
+      "id": "02-frontend",
+      "filename": "02-frontend.md",
+      "title": "02. 프론트엔드 · 브라우저 검증",
+      "summary": "Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-Node, Node.js 24, ESLint, Vitest, Playwright 등 웹 콘솔·계약·종단 검증 기술"
+    },
+    {
+      "id": "03-infra-and-cd",
+      "filename": "03-infra-and-cd.md",
+      "title": "03. 인프라 · 지속적 배포(CD) · 공급망",
+      "summary": "Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billing, Terraform 1.16, Docker/Compose, Helm, Argo CD, 카나리 롤아웃 엔진, Workload Identity Federation, CycloneDX SBOM, SLSA v1.0"
+    },
+    {
+      "id": "04-ci-security-and-quality",
+      "filename": "04-ci-security-and-quality.md",
+      "title": "04. 지속적 통합(CI) · 보안 · 품질 검증",
+      "summary": "GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellCheck, source-header, SonarQube, Dependabot, npm audit, JUnit, ArchUnit, QuickTheories, Testcontainers, JaCoCo, PITest, k6"
+    },
+    {
+      "id": "05-observability",
+      "filename": "05-observability.md",
+      "title": "05. 관측성 · 추적 · 지표",
+      "summary": "OpenTelemetry, Micrometer, Prometheus 기반 분산 추적·비즈니스 지표·컨테이너 스크래핑 구성"
+    }
+  ],
+  "technologies": [
+    {
+      "id": "java-25",
+      "domain": "01-backend-and-data",
+      "name": "Java 25 (Eclipse Temurin)",
+      "version": "25",
+      "category": "런타임 · 언어",
+      "role": "가상 스레드(Virtual Threads), 압축 객체 헤더(Compact Object Headers), Record 불변 모델 기반 백엔드 런타임",
+      "official_doc_root": "https://docs.oracle.com/en/java/javase/25/",
+      "oss_repo": "https://github.com/openjdk/jdk",
+      "oss_ref": "jdk-25+36",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/build.gradle.kts",
+          "note": "Gradle Java 25 툴체인(JavaLanguageVersion.of(25)) 고정"
+        },
+        {
+          "path": "backend/settlebook-api/Dockerfile",
+          "note": "eclipse-temurin:25-jre-alpine + -XX:+UseCompactObjectHeaders 메모리 절감"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/resources/application.yaml",
+          "note": "spring.threads.virtual.enabled: true 전역 가상 스레드 활성화"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/SettlementReportRepository.java",
+          "note": "record DTO 및 SequencedCollection.getLast() 활용"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "가상 스레드 (Virtual Threads · JEP 444)",
+          "url": "https://openjdk.org/jeps/444",
+          "principle": "입출력 대기 시 플랫폼 스레드를 반납하고 힙의 연속체(Continuation)로 언마운트해 높은 동시성 처리"
+        },
+        {
+          "topic": "압축 객체 헤더 (Compact Object Headers · JEP 519)",
+          "url": "https://openjdk.org/jeps/519",
+          "principle": "HotSpot 객체 헤더를 128비트에서 64비트로 축소해 Cloud Run 소형 메모리 컨테이너 힙 밀도 개선"
+        },
+        {
+          "topic": "레코드 클래스 (Record Classes · JEP 395)",
+          "url": "https://openjdk.org/jeps/395",
+          "principle": "얕은 불변 데이터 전달 객체(DTO)의 생성자·equals·hashCode를 컴파일러가 결정론적으로 생성"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "VirtualThread 스케줄링 상태 머신 (VirtualThread.java)",
+          "url": "https://github.com/openjdk/jdk/blob/jdk-25+36/src/java.base/share/classes/java/lang/VirtualThread.java#L63-L98",
+          "principle": "ForkJoinPool 캐리어 스레드 위에서 가상 스레드를 mount/unmount하는 핵심 상태 전이 구현"
+        },
+        {
+          "label": "HotSpot 객체 마크 워드 레이아웃 (markWord.hpp)",
+          "url": "https://github.com/openjdk/jdk/blob/jdk-25+36/src/hotspot/share/oops/markWord.hpp#L77-L107",
+          "principle": "UseCompactObjectHeaders 활성화 시 클래스 포인터와 잠금 비트를 단일 64비트 워드에 압축 배치"
+        }
+      ]
+    },
+    {
+      "id": "spring-boot",
+      "domain": "01-backend-and-data",
+      "name": "Spring Boot",
+      "version": "4.2.0",
+      "category": "애플리케이션 프레임워크",
+      "role": "모듈화 스타터, 자동 구성, 가상 스레드, 우아한 종료, 서버리스 프로파일, ECS 구조화 로깅 통합",
+      "official_doc_root": "https://docs.spring.io/spring-boot/reference/",
+      "oss_repo": "https://github.com/spring-projects/spring-boot",
+      "oss_ref": "v4.2.0",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/build.gradle.kts",
+          "note": "Spring Boot 4.2.0 플러그인 및 webmvc/restclient/opentelemetry/flyway 스타터"
+        },
+        {
+          "path": "backend/external-simulator/build.gradle.kts",
+          "note": "독립 시뮬레이터 서비스 Spring Boot 4.2.0 구성"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/resources/application.yaml",
+          "note": "우아한 종료(graceful), HTTP/2, 구조화 콘솔 로깅, Actuator 프로브 설정"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/resources/application-serverless.yaml",
+          "note": "Cloud Run 스케일-투-제로용 serverless 프로파일(풀 4개, 스케줄러·Pub/Sub 비활성)"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "가상 스레드 및 애플리케이션 실행",
+          "url": "https://docs.spring.io/spring-boot/reference/features/spring-application.html",
+          "principle": "spring.threads.virtual.enabled 설정으로 Tomcat·TaskExecutor를 가상 스레드 실행기로 자동 전환"
+        },
+        {
+          "topic": "내장 웹 서버 우아한 종료 (Graceful Shutdown)",
+          "url": "https://docs.spring.io/spring-boot/reference/web/graceful-shutdown.html",
+          "principle": "SIGTERM 수신 시 신규 요청을 차단하고 진행 중 트랜잭션이 끝날 때까지 유예 기간 대기"
+        },
+        {
+          "topic": "프로덕션 Actuator 헬스 프로브",
+          "url": "https://docs.spring.io/spring-boot/reference/actuator/endpoints.html",
+          "principle": "Liveness/Readiness 상태 그룹을 노출해 Cloud Run·Kubernetes 무중단 롤아웃 판정 근거 제공"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "TaskExecutionAutoConfiguration 자동 구성",
+          "url": "https://github.com/spring-projects/spring-boot/blob/v4.2.0/core/spring-boot-autoconfigure/src/main/java/org/springframework/boot/autoconfigure/task/TaskExecutionAutoConfiguration.java#L31-L38",
+          "principle": "조건부 빈 등록으로 애플리케이션 작업 실행기와 가상 스레드 실행기 선택을 자동 배선"
+        },
+        {
+          "label": "GracefulShutdownCallback 인터페이스",
+          "url": "https://github.com/spring-projects/spring-boot/blob/v4.2.0/module/spring-boot-web-server/src/main/java/org/springframework/boot/web/server/GracefulShutdownCallback.java#L15-L23",
+          "principle": "임베디드 서블릿 컨테이너가 활성 요청 소진 완료 또는 타임아웃 결과를 콜백으로 보고하는 계약"
+        }
+      ]
+    },
+    {
+      "id": "spring-framework",
+      "domain": "01-backend-and-data",
+      "name": "Spring Framework",
+      "version": "7.x (Spring Boot 4.2.0 관리)",
+      "category": "코어 컨테이너 · 웹 · 트랜잭션",
+      "role": "선언적 HTTP 인터페이스(@HttpExchange), RestClient, 프로그래매틱 트랜잭션(TransactionTemplate), RFC 9457 오류 응답",
+      "official_doc_root": "https://docs.spring.io/spring-framework/reference/",
+      "oss_repo": "https://github.com/spring-projects/spring-framework",
+      "oss_ref": "v6.2.1",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/AccountingErpClient.java",
+          "note": "@HttpExchange·@PostExchange·@GetExchange 선언적 외부 ERP 클라이언트"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/ErpClientConfig.java",
+          "note": "RestClient + JdkClientHttpRequestFactory + HttpServiceProxyFactory 배선"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/config/GlobalExceptionHandler.java",
+          "note": "@RestControllerAdvice + RFC 9457 ProblemDetail 표준 오류 직렬화"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/TenantTransactionExecutor.java",
+          "note": "TransactionTemplate 기반 REQUIRES_NEW·REPEATABLE_READ 격리 실행"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "RestClient 및 선언적 HTTP Interface (@HttpExchange)",
+          "url": "https://docs.spring.io/spring-framework/reference/integration/rest-clients.html",
+          "principle": "인터페이스 메서드 시그니처를 동적 프록시로 변환해 타입 안전 동기 HTTP 호출 수행"
+        },
+        {
+          "topic": "트랜잭션 관리 (TransactionTemplate)",
+          "url": "https://docs.spring.io/spring-framework/reference/data-access/transaction.html",
+          "principle": "프록시 자가 호출 함정 없이 트랜잭션 경계·격리 수준·전파 속성을 명시적으로 제어"
+        },
+        {
+          "topic": "RFC 9457 ProblemDetail 오류 응답",
+          "url": "https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-ann-rest-exceptions.html",
+          "principle": "ResponseEntityExceptionHandler가 예외를 표준 application/problem+json 구조로 통일"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "HttpServiceProxyFactory 동적 프록시 생성기",
+          "url": "https://github.com/spring-projects/spring-framework/blob/v6.2.1/spring-web/src/main/java/org/springframework/web/service/invoker/HttpServiceProxyFactory.java#L55-L85",
+          "principle": "@HttpExchange 메타데이터를 파싱해 RestClient 호출 어댑터에 위임하는 프록시 팩토리"
+        },
+        {
+          "label": "TransactionTemplate.execute() 경계 제어",
+          "url": "https://github.com/spring-projects/spring-framework/blob/v6.2.1/spring-tx/src/main/java/org/springframework/transaction/support/TransactionTemplate.java#L130-L165",
+          "principle": "PlatformTransactionManager에서 트랜잭션을 시작하고 예외 시 rollbackOnException 후 전파"
+        },
+        {
+          "label": "ProblemDetail 모델 구현",
+          "url": "https://github.com/spring-projects/spring-framework/blob/v6.2.1/spring-web/src/main/java/org/springframework/http/ProblemDetail.java#L52-L87",
+          "principle": "type·title·status·detail·instance 및 확장 properties 필드를 보관하는 RFC 9457 값 객체"
+        }
+      ]
+    },
+    {
+      "id": "spring-security",
+      "domain": "01-backend-and-data",
+      "name": "Spring Security",
+      "version": "7.x (Spring Boot 4.2.0 관리)",
+      "category": "인증 · 인가 · 웹 보안",
+      "role": "이중 SecurityFilterChain(웹훅 HMAC vs API RS256 JWT), OAuth 2.0 리소스 서버, 메서드 권한 제어",
+      "official_doc_root": "https://docs.spring.io/spring-security/reference/",
+      "oss_repo": "https://github.com/spring-projects/spring-security",
+      "oss_ref": "6.4.2",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/config/SecurityConfig.java",
+          "note": "@Order(1) /webhooks/** HMAC 체인 + @Order(2) /api/v1/** 무상태 JWT 리소스 서버 체인"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/JwtKeyConfig.java",
+          "note": "RSA 2048비트 NimbusJwtEncoder/Decoder 및 발급자 검증기 구성"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/JwtTokenService.java",
+          "note": "RS256 액세스 토큰 발급 및 32바이트 SecureRandom 리프레시 토큰 SHA-256 해싱"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/WebhookSignatureVerificationFilter.java",
+          "note": "테넌트별 HMAC-SHA256 서명 검증 및 재전송(Replay) 타임스탬프 창 차단"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Servlet 보안 필터 체인 아키텍처",
+          "url": "https://docs.spring.io/spring-security/reference/servlet/architecture.html",
+          "principle": "FilterChainProxy가 요청 경로에 최초로 일치하는 SecurityFilterChain 하나만 선택해 실행"
+        },
+        {
+          "topic": "OAuth 2.0 Resource Server JWT 검증",
+          "url": "https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html",
+          "principle": "Bearer 토큰의 RS256 서명·만료·발급자(iss)를 검증해 JwtAuthenticationToken으로 변환"
+        },
+        {
+          "topic": "메서드 단위 인가 (@EnableMethodSecurity)",
+          "url": "https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html",
+          "principle": "AOP 인터셉터로 컨트롤러·서비스 진입 전에 역할(Role) 표현식을 강제 검증"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "FilterChainProxy 다중 체인 라우팅 (getFilters)",
+          "url": "https://github.com/spring-projects/spring-security/blob/6.4.2/web/src/main/java/org/springframework/security/web/FilterChainProxy.java#L241-L276",
+          "principle": "등록된 SecurityFilterChain 목록을 순서대로 매칭해 첫 일치 체인의 필터만 적용"
+        },
+        {
+          "label": "JwtAuthenticationProvider.authenticate()",
+          "url": "https://github.com/spring-projects/spring-security/blob/6.4.2/oauth2/oauth2-resource-server/src/main/java/org/springframework/security/oauth2/server/resource/authentication/JwtAuthenticationProvider.java#L86-L121",
+          "principle": "JwtDecoder로 서명을 검증한 뒤 JwtAuthenticationConverter로 GrantedAuthority 목록 생성"
+        }
+      ]
+    },
+    {
+      "id": "spring-data-jpa-hibernate",
+      "domain": "01-backend-and-data",
+      "name": "Spring Data JPA & Hibernate ORM",
+      "version": "Hibernate 7.x (Spring Boot 4.2.0 관리)",
+      "category": "객체 관계 매핑 (ORM · 명령 모델)",
+      "role": "명령/질의 분리(CQS)의 명령 측 영속화, 복합키 불변 원장 엔티티, PostgreSQL JSONB 매핑, 스키마 검증",
+      "official_doc_root": "https://docs.spring.io/spring-data/jpa/reference/",
+      "oss_repo": "https://github.com/hibernate/hibernate-orm",
+      "oss_ref": "6.6.4",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/src/main/resources/application.yaml",
+          "note": "open-in-view: false, ddl-auto: validate, JDBC 배치 50건 설정"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/domain/ledger/LedgerEntryEntity.java",
+          "note": "복합 @EmbeddedId 및 updatable=false 불변 월별 파티션 원장 엔티티"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/domain/tenant/TenantSettlementRuleEntity.java",
+          "note": "Hibernate @JdbcTypeCode(SqlTypes.JSON) 기반 PostgreSQL jsonb 매핑"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/domain/tenant/TenantSettlementRuleRepository.java",
+          "note": "JpaRepository 및 유효 시각 기준 최신 정산 규칙 조회"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Spring Boot SQL & JPA 설정",
+          "url": "https://docs.spring.io/spring-boot/reference/data/sql.html",
+          "principle": "OSIV(open-in-view) 비활성화로 뷰 렌더링 중 커넥션 점유를 차단하고 ddl-auto=validate로 드리프트 방지"
+        },
+        {
+          "topic": "Hibernate ORM 사용자 가이드 (JSON 타입 매핑)",
+          "url": "https://docs.hibernate.org/orm/current/userguide/html_single/Hibernate_User_Guide.html",
+          "principle": "SqlTypes.JSON 애그리게이트 JDBC 타입을 통해 도메인 JSON 구조를 PostgreSQL jsonb로 바인딩"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Hibernate JsonJdbcType 구현 (JsonJdbcType.java)",
+          "url": "https://github.com/hibernate/hibernate-orm/blob/6.6.4/hibernate-core/src/main/java/org/hibernate/type/descriptor/jdbc/JsonJdbcType.java#L28-L63",
+          "principle": "Java 객체를 FormatMapper로 직렬화해 데이터베이스 네이티브 JSON/JSONB 바인더로 전달"
+        },
+        {
+          "label": "Hibernate SessionImpl 영속성 컨텍스트",
+          "url": "https://github.com/hibernate/hibernate-orm/blob/6.6.4/hibernate-core/src/main/java/org/hibernate/internal/SessionImpl.java#L202-L232",
+          "principle": "1차 캐시·더티 체킹·쓰기 지연(ActionQueue) 플러시 주기를 관리하는 핵심 세션 구현"
+        }
+      ]
+    },
+    {
+      "id": "jooq",
+      "domain": "01-backend-and-data",
+      "name": "jOOQ",
+      "version": "3.x (Spring Boot 4.2.0 관리)",
+      "category": "타입 안전 SQL DSL (질의 · 고성능 쓰기)",
+      "role": "실제 PostgreSQL 18 스키마 기반 코드 생성, 키셋 페이지네이션, SKIP LOCKED 아웃박스, 원자적 UPSERT",
+      "official_doc_root": "https://www.jooq.org/doc/latest/manual/",
+      "oss_repo": "https://github.com/jOOQ/jOOQ",
+      "oss_ref": "version-3.21.10",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/src/jooqCodegen/java/com/settlebook/api/codegen/JooqCodegenRunner.java",
+          "note": "Testcontainers PostgreSQL 18 + Flyway 실행 후 GenerationTool 코드 자동 생성"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/SettlementReportRepository.java",
+          "note": "DSL.row(BUSINESS_DATE, ID).lt(...) 키셋 페이지네이션 및 N+1 없는 IN 배치 조회"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/outbox/OutboxMessageRepository.java",
+          "note": "FOR UPDATE SKIP LOCKED 비차단 아웃박스 배치 점유"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/DeliveryEventIngestionRepository.java",
+          "note": "ON CONFLICT DO NOTHING 멱등 수집 및 ON CONFLICT DO UPDATE 원자적 정산 델타 누적"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "SEEK / 키셋 페이지네이션 절",
+          "url": "https://www.jooq.org/doc/latest/manual/sql-building/sql-statements/select-statement/seek-clause/",
+          "principle": "OFFSET의 선형 스캔 비용 없이 튜플 비교로 복합 인덱스에서 O(log N) 탐색"
+        },
+        {
+          "topic": "FOR UPDATE SKIP LOCKED 행 잠금",
+          "url": "https://www.jooq.org/doc/latest/manual/sql-building/sql-statements/select-statement/for-update-clause/",
+          "principle": "다중 워커가 이미 잠긴 아웃박스 행을 건너뛰어 경합과 데드락 없이 병렬 처리"
+        },
+        {
+          "topic": "jOOQ 코드 생성기 (Code Generation)",
+          "url": "https://www.jooq.org/doc/latest/manual/code-generation/",
+          "principle": "컴파일 시점에 테이블·컬럼 타입 불일치를 검출해 런타임 SQL 오타를 원천 제거"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "SelectSeekStepN 키셋 DSL 인터페이스",
+          "url": "https://github.com/jOOQ/jOOQ/blob/version-3.21.10/jOOQ/src/main/java/org/jooq/SelectSeekStepN.java#L85-L115",
+          "principle": "복합 정렬 키를 튜플 비교 조건(row value expression)으로 조립하는 플루언트 API 계약"
+        },
+        {
+          "label": "SelectForUpdateWaitStep.skipLocked()",
+          "url": "https://github.com/jOOQ/jOOQ/blob/version-3.21.10/jOOQ/src/main/java/org/jooq/SelectForUpdateWaitStep.java#L148-L149",
+          "principle": "PostgreSQL FOR UPDATE SKIP LOCKED 구문을 AST 노드로 렌더링하는 단계 인터페이스"
+        },
+        {
+          "label": "GenerationTool 코드 생성 진입점",
+          "url": "https://github.com/jOOQ/jOOQ/blob/version-3.21.10/jOOQ-codegen/src/main/java/org/jooq/codegen/GenerationTool.java#L123-L158",
+          "principle": "JDBC 메타데이터를 읽어 테이블·레코드·키 Java 클래스를 출력하는 코드 생성 엔진"
+        }
+      ]
+    },
+    {
+      "id": "flyway",
+      "domain": "01-backend-and-data",
+      "name": "Flyway",
+      "version": "11.x (Spring Boot 4.2.0 관리)",
+      "category": "데이터베이스 스키마 마이그레이션",
+      "role": "버전 관리형 SQL 마이그레이션, 관리자/앱 권한 분리 실행, 롤백 내성(*:future) 지원",
+      "official_doc_root": "https://documentation.red-gate.com/flyway",
+      "oss_repo": "https://github.com/flyway/flyway",
+      "oss_ref": "flyway-13.15.0",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/src/main/resources/application.yaml",
+          "note": "특권 마이그레이션 계정 분리 및 ignore-migration-patterns: '*:future' 롤백 내성"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/resources/db/migration/V1__init_settlement_ledger.sql",
+          "note": "12개 3NF 테이블, 월별 파티션, 복식부기 차대변 균형 트리거 정의"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/resources/db/migration/V4__production_resilience_indexes_and_default_partitions.sql",
+          "note": "2028~2029 파티션, DEFAULT 안전망 파티션 및 부분 복합 인덱스 추가"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/resources/db/migration/V5__security_rls_child_partitions_and_immutability.sql",
+          "note": "자식 파티션 RLS 강제·직접 DML 차단·불변 원장 트리거 하드닝"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "버전형 마이그레이션 및 체크섬 검증",
+          "url": "https://documentation.red-gate.com/fd/migrations-277578916.html",
+          "principle": "flyway_schema_history에 적용 이력과 CRC32 체크섬을 기록해 과거 SQL 변조를 차단"
+        },
+        {
+          "topic": "ignoreMigrationPatterns (*:future 무중단 롤백)",
+          "url": "https://documentation.red-gate.com/flyway/reference/configuration/flyway-namespace/flyway-ignore-migration-patterns-setting",
+          "principle": "카나리/비상 롤백 시 구버전 바이너리가 신버전 스키마 이력 때문에 기동 실패하는 사고 방지"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "DbMigrate 순차 적용 엔진 (DbMigrate.java)",
+          "url": "https://github.com/flyway/flyway/blob/flyway-13.15.0/flyway-core/src/main/java/org/flywaydb/core/internal/command/DbMigrate.java#L53-L88",
+          "principle": "스키마 히스토리 테이블에 분산 잠금을 획득하고 미적용 버전 SQL을 트랜잭션별로 실행"
+        },
+        {
+          "label": "DbValidate 체크섬·이력 검증기 (DbValidate.java)",
+          "url": "https://github.com/flyway/flyway/blob/flyway-13.15.0/flyway-core/src/main/java/org/flywaydb/core/internal/command/DbValidate.java#L51-L86",
+          "principle": "로컬 마이그레이션 파일과 DB 이력의 상태·체크섬·ignoreMigrationPatterns 규칙을 대조"
+        }
+      ]
+    },
+    {
+      "id": "postgresql-18",
+      "domain": "01-backend-and-data",
+      "name": "PostgreSQL",
+      "version": "18 (운영 Cloud SQL · 통합 테스트)",
+      "category": "관계형 데이터베이스",
+      "role": "불변 복식부기 원장 저장, 월별 선언적 파티셔닝, 행 수준 보안(Row-Level Security), 트랜잭션 권고 잠금",
+      "official_doc_root": "https://www.postgresql.org/docs/18/",
+      "oss_repo": "https://github.com/postgres/postgres",
+      "oss_ref": "REL_17_2",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/src/main/resources/db/migration/V1__init_settlement_ledger.sql",
+          "note": "월별 RANGE 선언적 파티셔닝 + DEFERRABLE INITIALLY DEFERRED 복식부기 균형 트리거"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/resources/db/migration/V2__enable_row_level_security.sql",
+          "note": "NOBYPASSRLS 앱 역할(settlebook_app) + fail-closed current_app_tenant_id() RLS 정책"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/TenantTransactionExecutor.java",
+          "note": "SET LOCAL ROLE settlebook_app + set_config('app.current_tenant_id', ?, true)"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationRepository.java",
+          "note": "pg_try_advisory_xact_lock(hashtextextended(...)) 트랜잭션 단위 동시 대사 직렬화"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "행 수준 보안 (Row-Level Security)",
+          "url": "https://www.postgresql.org/docs/18/ddl-rowsecurity.html",
+          "principle": "테이블·자식 파티션에 FORCE RLS 정책을 강제해 앱 버그가 있어도 타 테넌트 행 접근 불가"
+        },
+        {
+          "topic": "선언적 테이블 파티셔닝 (Declarative Partitioning)",
+          "url": "https://www.postgresql.org/docs/18/ddl-partitioning.html",
+          "principle": "business_date 범위 조건으로 불필요한 월 파티션을 계획·실행 단계에서 프루닝해 스캔량 축소"
+        },
+        {
+          "topic": "권고 잠금 (Advisory Locks)",
+          "url": "https://www.postgresql.org/docs/18/explicit-locking.html#ADVISORY-LOCKS",
+          "principle": "행이 아직 없는 집계 구간을 해시 키 기반 트랜잭션 잠금으로 상호 배제하고 커밋 시 자동 해제"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "행 수준 보안 질의 재작성기 (rowsecurity.c)",
+          "url": "https://github.com/postgres/postgres/blob/REL_17_2/src/backend/rewrite/rowsecurity.c#L16-L56",
+          "principle": "get_row_security_policies()가 대상 테이블의 RLS 조건식을 Query 트리에 강제 주입하는 원리"
+        },
+        {
+          "label": "파티션 프루닝 엔진 (partprune.c)",
+          "url": "https://github.com/postgres/postgres/blob/REL_17_2/src/backend/partitioning/partprune.c#L750-L785",
+          "principle": "prune_append_rel_partitions()가 WHERE 절 상수·매개변수로 스캔 대상 파티션 비트맵만 선별"
+        },
+        {
+          "label": "트랜잭션 권고 잠금 (lockfuncs.c)",
+          "url": "https://github.com/postgres/postgres/blob/REL_17_2/src/backend/utils/adt/lockfuncs.c#L714-L744",
+          "principle": "pg_try_advisory_xact_lock_int8()가 비차단으로 64비트 키 잠금을 시도해 즉시 불리언 반환"
+        },
+        {
+          "label": "B-Tree 복합 인덱스 탐색 (nbtsearch.c)",
+          "url": "https://github.com/postgres/postgres/blob/REL_17_2/src/backend/access/nbtree/nbtsearch.c#L75-L110",
+          "principle": "_bt_search()가 루트에서 리프까지 키셋 스캔 키로 직접 하강해 OFFSET 풀스캔 제거"
+        }
+      ]
+    },
+    {
+      "id": "grpc-protobuf-java",
+      "domain": "01-backend-and-data",
+      "name": "gRPC Java & Protocol Buffers",
+      "version": "protoc 4.33.6 · plugin 0.9.5 · grpc-java",
+      "category": "원격 프로시저 호출 · 직렬화",
+      "role": "실시간 동시성 실험 스트리밍(StreamExperimentRun)과 단항 키셋 조회(ListExperimentRuns)의 바이너리 계약",
+      "official_doc_root": "https://grpc.io/docs/languages/java/",
+      "oss_repo": "https://github.com/grpc/grpc-java",
+      "oss_ref": "v1.86.0",
+      "used_in": [
+        {
+          "path": "contracts/proto/experiment_lab.proto",
+          "note": "proto3 ExperimentLabGrpcService(서버 스트리밍 + 키셋 단항 호출) 계약"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/experiment/ExperimentGrpcServerLifecycle.java",
+          "note": "Spring SmartLifecycle 연동 내장 NettyServerBuilder(포트 9091, 5초 우아한 드레인)"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/experiment/JwtGrpcServerInterceptor.java",
+          "note": "gRPC Metadata Bearer RS256 JWT 검증 후 Context.Key 전파"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/experiment/ExperimentLabGrpcEndpoint.java",
+          "note": "Context.current().isCancelled() 취소 전파 포함 서버 스트리밍 구현"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "gRPC HTTP/2 핵심 개념 및 서버 스트리밍",
+          "url": "https://grpc.io/docs/what-is-grpc/core-concepts/",
+          "principle": "단일 HTTP/2 스트림으로 프레임 다중화·흐름 제어·데드라인·취소 전파를 수행"
+        },
+        {
+          "topic": "Protocol Buffers v3 언어 명세",
+          "url": "https://protobuf.dev/programming-guides/proto3/",
+          "principle": "필드 태그 번호 기반 가변 길이 정수(Varint) 인코딩으로 스키마 하위 호환성과 소형 페이로드 보장"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "NettyServerBuilder HTTP/2 서버 구성",
+          "url": "https://github.com/grpc/grpc-java/blob/v1.86.0/netty/src/main/java/io/grpc/netty/NettyServerBuilder.java#L77-L112",
+          "principle": "Netty 이벤트 루프와 HTTP/2 프레임 코덱을 gRPC 서버 전송 계층에 결합하는 빌더"
+        },
+        {
+          "label": "ServerInterceptor 요청 가로채기 계약",
+          "url": "https://github.com/grpc/grpc-java/blob/v1.86.0/api/src/main/java/io/grpc/ServerInterceptor.java#L44-L64",
+          "principle": "Metadata 헤더 검증과 Context 바인딩을 서비스 로직과 분리하는 인터셉터 파이프라인"
+        },
+        {
+          "label": "Protobuf CodedInputStream 바이너리 디코더",
+          "url": "https://github.com/protocolbuffers/protobuf/blob/v37.0/java/core/src/main/java/com/google/protobuf/CodedInputStream.java#L41-L71",
+          "principle": "와이어 타입과 Varint 필드를 제로카피 버퍼로 순차 디코딩하는 핵심 스트림 구현"
+        }
+      ]
+    },
+    {
+      "id": "resilience4j",
+      "domain": "01-backend-and-data",
+      "name": "Resilience4j",
+      "version": "2.x (Spring Cloud 2026.0.0 관리)",
+      "category": "회복 탄력성 · 장애 격리",
+      "role": "외부 회계 ERP 장애 시 연쇄 지연 차단(COUNT_BASED 회로 차단기) 및 Micrometer 상태 지표 노출",
+      "official_doc_root": "https://resilience4j.readme.io/docs/getting-started",
+      "oss_repo": "https://github.com/resilience4j/resilience4j",
+      "oss_ref": "v2.4.0",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/ErpClientConfig.java",
+          "note": "COUNT_BASED CircuitBreaker + TaggedCircuitBreakerMetrics + 공정 Semaphore 벌크헤드"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/VoucherDispatchService.java",
+          "note": "트랜잭션 밖 executeSupplier 호출 및 CallNotPermittedException 시 시도 횟수 보존 지연"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/resources/application.yaml",
+          "note": "슬라이딩 윈도 4건·실패율 50%·개방 대기 30초 외부화 설정"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "회로 차단기(CircuitBreaker) 상태 머신",
+          "url": "https://resilience4j.readme.io/docs/circuitbreaker",
+          "principle": "CLOSED → OPEN → HALF_OPEN 상태 전이로 장애 중인 외부 의존성 호출을 즉시 차단해 스레드 고갈 방지"
+        },
+        {
+          "topic": "Micrometer 회로 차단기 지표 연동",
+          "url": "https://resilience4j.readme.io/docs/micrometer",
+          "principle": "회로 상태·실패율·호출 지연 분포를 Prometheus 스크래핑 지표로 자동 노출"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "CircuitBreakerStateMachine 상태 전이 구현",
+          "url": "https://github.com/resilience4j/resilience4j/blob/v2.4.0/resilience4j-circuitbreaker/src/main/java/io/github/resilience4j/circuitbreaker/internal/CircuitBreakerStateMachine.java#L56-L91",
+          "principle": "원자적 상태 참조(AtomicReference)와 링 버퍼 슬라이딩 윈도로 실패율 임계치를 무잠금 판정"
+        },
+        {
+          "label": "TaggedCircuitBreakerMetrics 지표 바인더",
+          "url": "https://github.com/resilience4j/resilience4j/blob/v2.4.0/resilience4j-micrometer/src/main/java/io/github/resilience4j/micrometer/tagged/TaggedCircuitBreakerMetrics.java#L29-L59",
+          "principle": "CircuitBreaker 이벤트와 상태를 Micrometer Gauge/Counter 태그로 등록하는 어댑터"
+        }
+      ]
+    },
+    {
+      "id": "springdoc-openapi",
+      "domain": "01-backend-and-data",
+      "name": "springdoc-openapi",
+      "version": "3.2.1",
+      "category": "API 명세 · 계약 자동화",
+      "role": "Spring MVC 어노테이션에서 OpenAPI 3.1 JSON 자동 생성, Swagger UI 제공, 커밋된 계약 파일 드리프트 검사",
+      "official_doc_root": "https://springdoc.org/",
+      "oss_repo": "https://github.com/springdoc/springdoc-openapi",
+      "oss_ref": "v3.3.0",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/config/OpenApiConfig.java",
+          "note": "OpenAPI 메타데이터 및 bearerAuth(JWT) 보안 스키마 빈 정의"
+        },
+        {
+          "path": "backend/settlebook-api/src/test/java/com/settlebook/api/OpenApiContractSnapshotTest.java",
+          "note": "실서버 /v3/api-docs 출력과 contracts/openapi/settlebook-v1.openapi.json 1:1 회귀 검증"
+        },
+        {
+          "path": "contracts/openapi/settlebook-v1.openapi.json",
+          "note": "백엔드·프론트엔드 Ajv 양쪽이 공유하는 버전 관리 OpenAPI 계약 정본"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Spring WebMVC OpenAPI 3 자동 생성",
+          "url": "https://springdoc.org/#Introduction",
+          "principle": "컨트롤러·@Schema·Jakarta Validation 메타데이터를 런타임에 OpenAPI JSON으로 합성"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "OpenApiWebMvcResource /v3/api-docs 엔드포인트",
+          "url": "https://github.com/springdoc/springdoc-openapi/blob/v3.3.0/springdoc-openapi-starter-webmvc-api/src/main/java/org/springdoc/webmvc/api/OpenApiWebMvcResource.java#L55-L85",
+          "principle": "RequestMappingHandlerMapping을 순회해 경로·요청·응답 스키마를 조립하는 WebMVC 컨트롤러"
+        }
+      ]
+    },
+    {
+      "id": "spring-cloud-gcp-pubsub",
+      "domain": "01-backend-and-data",
+      "name": "Spring Cloud GCP Pub/Sub",
+      "version": "9.0.0",
+      "category": "비동기 메시징 (GKE 선택 모드)",
+      "role": "트랜잭션 아웃박스 릴레이 이벤트 발행·구독, 명시적 ack/nack, 로컬 에뮬레이터 자동 부트스트랩",
+      "official_doc_root": "https://googlecloudplatform.github.io/spring-cloud-gcp/reference/html/index.html",
+      "oss_repo": "https://github.com/GoogleCloudPlatform/spring-cloud-gcp",
+      "oss_ref": "v9.0.0",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/outbox/PubSubVoucherEventPublisher.java",
+          "note": "PubSubTemplate.publish() + tenantId/voucherId 속성 부여 및 10초 발행 확인"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/outbox/PubSubVoucherSubscriber.java",
+          "note": "ApplicationReadyEvent 구독 등록 및 일시 오류/독성 메시지 명시적 ack/nack"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/config/GcpEmulatorConfig.java",
+          "note": "로컬 Pub/Sub 에뮬레이터용 NoCredentialsProvider 및 토픽·구독 멱등 생성"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Spring Framework on Google Cloud Pub/Sub 가이드",
+          "url": "https://googlecloudplatform.github.io/spring-cloud-gcp/reference/html/index.html#cloud-pubsub",
+          "principle": "PubSubTemplate이 비동기 발행 Future와 수동 AckablePubsubMessage 수신 흐름을 추상화"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "PubSubTemplate 발행·구독 핵심 구현",
+          "url": "https://github.com/GoogleCloudPlatform/spring-cloud-gcp/blob/v9.0.0/spring-cloud-gcp-pubsub/src/main/java/com/google/cloud/spring/pubsub/core/PubSubTemplate.java#L43-L78",
+          "principle": "PublisherFactory·SubscriberFactory와 Jackson/메시지 변환기를 조율하는 템플릿 클래스"
+        }
+      ]
+    },
+    {
+      "id": "hikaricp",
+      "domain": "01-backend-and-data",
+      "name": "HikariCP",
+      "version": "6.x (Spring Boot 4.2.0 관리)",
+      "category": "JDBC 커넥션 풀",
+      "role": "저지연 JDBC 커넥션 풀링, 누수 탐지(25초), 서버리스 Cloud SQL 소형 인스턴스 커넥션 예산 제어",
+      "official_doc_root": "https://github.com/brettwooldridge/HikariCP",
+      "oss_repo": "https://github.com/brettwooldridge/HikariCP",
+      "oss_ref": "a4d93f4f85517f90e632b795486d7102e933d7ff",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/src/main/resources/application.yaml",
+          "note": "leak-detection-threshold: 25000 및 PostgreSQL statement_timeout/lock_timeout 적용"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/resources/application-serverless.yaml",
+          "note": "db-f1-micro(최대 25 커넥션) 안전 예산용 maximum-pool-size: 4, minimum-idle: 0"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "HikariCP 풀 크기 산정 원리 (About Pool Sizing)",
+          "url": "https://github.com/brettwooldridge/HikariCP/wiki/About-Pool-Sizing",
+          "principle": "과도한 커넥션 풀이 컨텍스트 스위칭과 DB 메모리 고갈을 유발하므로 코어·인스턴스 한도에 맞춰 최소화"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "HikariPool.getConnection() 대여·누수 추적",
+          "url": "https://github.com/brettwooldridge/HikariCP/blob/a4d93f4f85517f90e632b795486d7102e933d7ff/src/main/java/com/zaxxer/hikari/pool/HikariPool.java#L140-L175",
+          "principle": "ConcurrentBag에서 ThreadLocal 우선으로 커넥션을 대여하고 leakDetectionThreshold 타이머를 예약"
+        }
+      ]
+    },
+    {
+      "id": "jackson-3",
+      "domain": "01-backend-and-data",
+      "name": "Jackson 3 (tools.jackson)",
+      "version": "3.x (Spring Boot 4.2.0 관리)",
+      "category": "JSON 직렬화 · 역직렬화",
+      "role": "웹훅 페이로드·정산 규칙 JSONB·3자 대사 스냅샷 직렬화 및 불변 ObjectMapper 운용",
+      "official_doc_root": "https://github.com/FasterXML/jackson-docs",
+      "oss_repo": "https://github.com/FasterXML/jackson-databind",
+      "oss_ref": "92e377d5fdb09351aa6d60dd4f2c2afa8acdd36c",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/DeliveryEventIngestionService.java",
+          "note": "tools.jackson.databind.ObjectMapper 및 비검사 JacksonException 처리"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationRepository.java",
+          "note": "대사 감사 스냅샷 JSONB 직렬화·역직렬화"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Jackson 3 (tools.jackson) 마이그레이션 및 불변 설계",
+          "url": "https://github.com/FasterXML/jackson/blob/main/jackson3/MIGRATING_TO_JACKSON_3.md",
+          "principle": "패키지를 tools.jackson으로 이전하고 빌더 기반 불변 ObjectMapper와 비검사 예외 모델 도입"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Jackson 3 ObjectMapper 핵심 클래스",
+          "url": "https://github.com/FasterXML/jackson-databind/blob/92e377d5fdb09351aa6d60dd4f2c2afa8acdd36c/src/main/java/tools/jackson/databind/ObjectMapper.java#L94-L124",
+          "principle": "불변 설정 객체(SerializationConfig/DeserializationConfig)로 스레드 안전 직렬화 수행"
+        }
+      ]
+    },
+    {
+      "id": "lombok-jspecify-validation",
+      "domain": "01-backend-and-data",
+      "name": "Lombok · JSpecify · Jakarta Bean Validation",
+      "version": "Boot 4.2 관리 · JSpecify 1.0 · Jakarta Validation",
+      "category": "컴파일 타임 코드 생성 · 널 안전성 · 입력 검증",
+      "role": "생성자/빌더 보일러플레이트 절감(@Setter/@Data 금지), @Nullable 명시적 계약, 요청 DTO 선언적 제약 검증",
+      "official_doc_root": "https://projectlombok.org/features/",
+      "oss_repo": "https://github.com/projectlombok/lombok",
+      "oss_ref": "effbae9382a9c5e93d141446287af82d50cda53f",
+      "used_in": [
+        {
+          "path": "backend/lombok.config",
+          "note": "addLombokGeneratedAnnotation=true(JaCoCo/PITest 제외) 및 @NonNull IllegalArgumentException 매핑"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/AuthController.java",
+          "note": "JSpecify @Nullable + Jakarta @Valid/@NotBlank/@Email/@Size 조합"
+        },
+        {
+          "path": "backend/external-simulator/src/main/java/com/settlebook/simulator/erp/AccountingErpController.java",
+          "note": "중첩 @Valid·@NotEmpty·@Min(1) 외부 시뮬레이터 요청 검증"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Lombok @Builder 및 javac AST 변환",
+          "url": "https://projectlombok.org/features/Builder",
+          "principle": "컴파일 타임 어노테이션 프로세서가 추상 구문 트리에 빌더와 @Generated 표식을 직접 주입"
+        },
+        {
+          "topic": "JSpecify @Nullable 표준 널 가능성 명세",
+          "url": "https://jspecify.dev/docs/user-guide/",
+          "principle": "Spring 7·OpenAPI 스키마와 일관되게 널 허용 필드를 타입 사용 위치에서 선언"
+        },
+        {
+          "topic": "Jakarta Bean Validation 명세",
+          "url": "https://jakarta.ee/specifications/bean-validation/",
+          "principle": "도메인 경계 진입 전 제약 어노테이션으로 잘못된 입력을 일괄 거부"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Lombok HandleBuilder AST 핸들러",
+          "url": "https://github.com/projectlombok/lombok/blob/effbae9382a9c5e93d141446287af82d50cda53f/src/core/lombok/javac/handlers/HandleBuilder.java#L88-L118",
+          "principle": "javac 내부 AST를 조작해 불변 빌더 클래스와 toBuilder 메서드를 컴파일 시 생성"
+        },
+        {
+          "label": "JSpecify @Nullable 타입 어노테이션 정의",
+          "url": "https://github.com/jspecify/jspecify/blob/v1.0.1/src/main/java/org/jspecify/annotations/Nullable.java#L148-L148",
+          "principle": "TYPE_USE 타깃으로 제네릭·반환값·필드의 널 허용 계약을 표준화"
+        },
+        {
+          "label": "Jakarta Bean Validation Validator 인터페이스",
+          "url": "https://github.com/jakartaee/validation/blob/4.0.0-M1/src/main/java/jakarta/validation/Validator.java#L23-L53",
+          "principle": "객체 그래프의 제약 위반 집합(Set<ConstraintViolation>)을 산출하는 핵심 검증 계약"
+        }
+      ]
+    },
+    {
+      "id": "gradle",
+      "domain": "01-backend-and-data",
+      "name": "Gradle (Kotlin DSL)",
+      "version": "9.9.4",
+      "category": "JVM 빌드 자동화",
+      "role": "멀티 모듈 빌드, Java 25 툴체인 고정, Flyway+jOOQ 코드 생성 파이프라인, 런타임 라이선스 POM 수집",
+      "official_doc_root": "https://docs.gradle.org/current/userguide/userguide.html",
+      "oss_repo": "https://github.com/gradle/gradle",
+      "oss_ref": "v9.9.4",
+      "used_in": [
+        {
+          "path": "backend/gradle/wrapper/gradle-wrapper.properties",
+          "note": "Gradle 9.9.4 Wrapper 버전 고정"
+        },
+        {
+          "path": "backend/build.gradle.kts",
+          "note": "XXE 방어 적용 exportRuntimeLicenses 커스텀 태스크(직접·부모 POM 크롤링)"
+        },
+        {
+          "path": "backend/settlebook-api/build.gradle.kts",
+          "note": "generateJooq -> compileJava 의존 그래프 및 JaCoCo·PITest·JUnit 6.1.3 정렬"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "JVM 툴체인 (Java Toolchains)",
+          "url": "https://docs.gradle.org/current/userguide/toolchains.html",
+          "principle": "실행 호스트 JDK와 무관하게 선언된 Java 25 컴파일러·런타임으로 재현 가능한 빌드 보장"
+        },
+        {
+          "topic": "증분 빌드 및 태스크 입출력 캐시",
+          "url": "https://docs.gradle.org/current/userguide/incremental_build.html",
+          "principle": "generateJooq의 inputs.dir/outputs.dir 선언으로 마이그레이션 미변경 시 코드 생성 생략"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "DefaultJavaToolchainService 툴체인 탐색",
+          "url": "https://github.com/gradle/gradle/blob/v9.9.4/platforms/jvm/toolchains-jvm/src/main/java/org/gradle/jvm/toolchain/internal/DefaultJavaToolchainService.java#L34-L64",
+          "principle": "JavaToolchainSpec 요구 사양에 일치하는 JDK를 로컬 탐색·프로비저닝해 컴파일러에 주입"
+        }
+      ]
+    },
+    {
+      "id": "nextjs-16",
+      "domain": "02-frontend",
+      "name": "Next.js",
+      "version": "16.5.1",
+      "category": "풀스택 React 프레임워크",
+      "role": "App Router, standalone 경량 컨테이너 출력, 런타임 백엔드 리버스 프록시(proxy.ts), gRPC-to-SSE Route Handler",
+      "official_doc_root": "https://nextjs.org/docs",
+      "oss_repo": "https://github.com/vercel/next.js",
+      "oss_ref": "v15.1.3",
+      "used_in": [
+        {
+          "path": "frontend/next.config.ts",
+          "note": "output: 'standalone', serverExternalPackages(@grpc), OWASP 보안 헤더 구성"
+        },
+        {
+          "path": "frontend/src/proxy.ts",
+          "note": "런타임 INTERNAL_API_URL/INTERNAL_SIM_URL로 /api·/webhooks·/sim 동적 리라이트"
+        },
+        {
+          "path": "frontend/src/app/layout.tsx",
+          "note": "App Router 서버 컴포넌트 루트 레이아웃 및 next/font/google 최적화"
+        },
+        {
+          "path": "frontend/src/app/api/grpc/experiments/stream/route.ts",
+          "note": "force-dynamic Route Handler로 서버 gRPC 스트림을 브라우저 SSE로 중계"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Standalone 출력 트레이싱 (output: standalone)",
+          "url": "https://nextjs.org/docs/app/api-reference/config/next-config-js/output",
+          "principle": "빌드 시 필요한 node_modules 파일만 정적 추적해 최소 런타임 server.js 번들 구성"
+        },
+        {
+          "topic": "Route Handlers 및 동적 스트리밍",
+          "url": "https://nextjs.org/docs/app/building-your-application/routing/route-handlers",
+          "principle": "Web Request/Response 표준 API로 Node.js 백엔드 중계 및 ReadableStream SSE 전송"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "빌드 출력 파일 트레이싱 (collect-build-traces.ts)",
+          "url": "https://github.com/vercel/next.js/blob/v15.1.3/packages/next/src/build/collect-build-traces.ts#L26-L56",
+          "principle": "standalone 번들에 포함할 의존성 그래프를 수집하고 제외 규칙을 적용하는 빌드 추적기"
+        },
+        {
+          "label": "NextResponse 리라이트·헤더 확장 구현",
+          "url": "https://github.com/vercel/next.js/blob/v15.1.3/packages/next/src/server/web/spec-extension/response.ts#L36-L66",
+          "principle": "표준 Web Response를 확장해 프록시 리라이트·쿠키·보안 헤더를 주입하는 응답 객체"
+        }
+      ]
+    },
+    {
+      "id": "react-19",
+      "domain": "02-frontend",
+      "name": "React",
+      "version": "19.3.1",
+      "category": "UI 컴포넌트 런타임",
+      "role": "선언적 콘솔 UI, Context 기반 단일 플라이트 인증 상태 관리, 역할·기능 플래그 가드 컴포넌트",
+      "official_doc_root": "https://react.dev/reference/react",
+      "oss_repo": "https://github.com/facebook/react",
+      "oss_ref": "v19.0.0",
+      "used_in": [
+        {
+          "path": "frontend/src/components/auth-provider.tsx",
+          "note": "React Context + BroadcastChannel + Web Locks API 기반 다중 탭 세션 동기화"
+        },
+        {
+          "path": "frontend/src/components/console-shell.tsx",
+          "note": "인증 하이드레이션 가드, 반응형 사이드바, 권한별 메뉴 분기"
+        },
+        {
+          "path": "frontend/src/components/feature-gate.tsx",
+          "note": "/api/v1/capabilities 응답 기반 선언적 기능 플래그 렌더링 제어"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Context를 통한 트리 상태 전파 (createContext)",
+          "url": "https://react.dev/reference/react/createContext",
+          "principle": "prop drilling 없이 인증·권한·기능 플래그 상태를 하위 트리 전체에 구독 전달"
+        },
+        {
+          "topic": "외부 시스템 동기화 훅 (useEffect)",
+          "url": "https://react.dev/reference/react/useEffect",
+          "principle": "BroadcastChannel·타이머·AbortController 수명을 컴포넌트 마운트/언마운트에 정렬"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "ReactContext 생성기 (ReactContext.js)",
+          "url": "https://github.com/facebook/react/blob/v19.0.0/packages/react/src/ReactContext.js#L19-L49",
+          "principle": "Fiber 트리 전파용 Provider/Consumer 심볼과 현재 값 슬롯을 초기화하는 코어 구현"
+        },
+        {
+          "label": "ReactHooks.useEffect 디스패처 연결",
+          "url": "https://github.com/facebook/react/blob/v19.0.0/packages/react/src/ReactHooks.js#L114-L144",
+          "principle": "현재 렌더링 중인 Fiber의 ReactCurrentDispatcher로 효과 훅을 위임하는 진입점"
+        }
+      ]
+    },
+    {
+      "id": "typescript",
+      "domain": "02-frontend",
+      "name": "TypeScript",
+      "version": "6.0.3",
+      "category": "정적 타입 시스템",
+      "role": "초엄격 타입 검사(noUncheckedIndexedAccess, exactOptionalPropertyTypes)로 프론트엔드-OpenAPI 계약 정합 보장",
+      "official_doc_root": "https://www.typescriptlang.org/docs/",
+      "oss_repo": "https://github.com/microsoft/TypeScript",
+      "oss_ref": "v5.7.2",
+      "used_in": [
+        {
+          "path": "frontend/tsconfig.json",
+          "note": "strict + noUncheckedIndexedAccess + exactOptionalPropertyTypes + allowJs: false"
+        },
+        {
+          "path": "frontend/src/api/types.ts",
+          "note": "OpenAPI 스키마와 1:1 대응하는 판별 유니언 및 인터페이스 계약 정의"
+        },
+        {
+          "path": "frontend/src/api/client.ts",
+          "note": "제네릭 fetch 클라이언트 + AbortSignal.any 타임아웃 + RFC 9457 타입 오류 처리"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "TSConfig 엄격 모드 및 인덱스 접근 검사",
+          "url": "https://www.typescriptlang.org/tsconfig/#noUncheckedIndexedAccess",
+          "principle": "배열·맵 인덱스 접근 결과에 undefined를 강제 포함해 런타임 TypeError를 컴파일 단계에서 차단"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "TypeScript 컴파일러 TypeChecker 생성기",
+          "url": "https://github.com/microsoft/TypeScript/blob/v5.7.2/src/compiler/checker.ts#L1470-L1500",
+          "principle": "바인딩된 AST 심볼 테이블을 순회하며 구조적 서브타이핑과 제어 흐름 타입 좁히기를 수행"
+        }
+      ]
+    },
+    {
+      "id": "tailwindcss-4",
+      "domain": "02-frontend",
+      "name": "Tailwind CSS",
+      "version": "4.3.5",
+      "category": "유틸리티 우선 CSS 엔진",
+      "role": "CSS-first 설정(@import 'tailwindcss'), 클래스 기반 다크 모드(@custom-variant dark), 반응형 콘솔 스타일링",
+      "official_doc_root": "https://tailwindcss.com/docs",
+      "oss_repo": "https://github.com/tailwindlabs/tailwindcss",
+      "oss_ref": "v4.3.5",
+      "used_in": [
+        {
+          "path": "frontend/postcss.config.mjs",
+          "note": "@tailwindcss/postcss v4 PostCSS 플러그인 연결"
+        },
+        {
+          "path": "frontend/src/app/globals.css",
+          "note": "@import 'tailwindcss', @custom-variant dark 및 라이트/다크 CSS 변수 토큰"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Tailwind CSS v4 커스텀 변형 (@custom-variant)",
+          "url": "https://tailwindcss.com/docs/dark-mode",
+          "principle": "별도 JS 설정 파일 없이 CSS 지시문만으로 .dark 클래스 기반 테마 전환 규칙 선언"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Tailwind v4 CSS AST 컴파일러 (index.ts)",
+          "url": "https://github.com/tailwindlabs/tailwindcss/blob/v4.3.5/packages/tailwindcss/src/index.ts#L714-L744",
+          "principle": "CSS 규칙과 테마 변수를 AST로 파싱하고 사용된 유틸리티 후보 클래스만 주문형 컴파일"
+        }
+      ]
+    },
+    {
+      "id": "recharts",
+      "domain": "02-frontend",
+      "name": "Recharts",
+      "version": "3.11.3",
+      "category": "데이터 시각화 (SVG 차트)",
+      "role": "일별 매출·수수료·정산액 추이 반응형 막대 차트 및 명시적 범례 순서 보장",
+      "official_doc_root": "https://recharts.github.io/en-US/api/",
+      "oss_repo": "https://github.com/recharts/recharts",
+      "oss_ref": "v3.11.3",
+      "used_in": [
+        {
+          "path": "frontend/src/components/overview/daily-sales-trend-chart.tsx",
+          "note": "ResponsiveContainer·BarChart·Bar·Legend(명시적 itemSorter로 알파벳 자동 정렬 교정)"
+        },
+        {
+          "path": "frontend/e2e/dashboard.spec.ts",
+          "note": "Chromium 실렌더링 .recharts-wrapper SVG 막대·축 눈금·범례 색상 일치 E2E 검증"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "BarChart API 및 반응형 컨테이너",
+          "url": "https://recharts.github.io/en-US/api/BarChart/",
+          "principle": "D3 스케일 계산과 React 선언적 SVG 엘리먼트 합성을 결합한 차트 컴포넌트"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Recharts 3 BarChart 컴포넌트 진입점",
+          "url": "https://github.com/recharts/recharts/blob/v3.11.3/src/chart/BarChart.tsx#L15-L30",
+          "principle": "CartesianChartProps를 받아 직교 좌표계 레이아웃과 막대 시리즈를 렌더링하는 래퍼"
+        }
+      ]
+    },
+    {
+      "id": "lucide-react",
+      "domain": "02-frontend",
+      "name": "Lucide React",
+      "version": "1.91.0",
+      "category": "벡터 아이콘 라이브러리",
+      "role": "트리 셰이킹 지원 SVG 아이콘으로 대시보드 KPI·내비게이션·테마 토글 표현",
+      "official_doc_root": "https://lucide.dev/guide/packages/lucide-react",
+      "oss_repo": "https://github.com/lucide-icons/lucide",
+      "oss_ref": "1.94.0",
+      "used_in": [
+        {
+          "path": "frontend/src/components/console-shell.tsx",
+          "note": "사이드바·알림 토스트 아이콘 임포트"
+        },
+        {
+          "path": "frontend/src/components/overview/overview-kpi-cards.tsx",
+          "note": "정산·대사·보안 KPI 상태 아이콘"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "lucide-react 패키지 가이드",
+          "url": "https://lucide.dev/guide/packages/lucide-react",
+          "principle": "개별 아이콘을 순수 함수 컴포넌트로 내보내 번들러 트리 셰이킹으로 미사용 아이콘 제거"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "createLucideIcon SVG 팩토리",
+          "url": "https://github.com/lucide-icons/lucide/blob/1.94.0/packages/lucide-react/src/createLucideIcon.ts#L54-L54",
+          "principle": "아이콘 노드 배열을 표준 24x24 SVG React 엘리먼트로 감싸는 공통 팩토리"
+        }
+      ]
+    },
+    {
+      "id": "ajv",
+      "domain": "02-frontend",
+      "name": "Ajv & ajv-formats",
+      "version": "8.20.0 · 3.0.1",
+      "category": "JSON Schema 2020-12 계약 검증기",
+      "role": "프론트엔드 테스트 픽스처와 Playwright 모의 백엔드 요청/응답을 OpenAPI 계약에 대해 강제 검증",
+      "official_doc_root": "https://ajv.js.org/guide/getting-started.html",
+      "oss_repo": "https://github.com/ajv-validator/ajv",
+      "oss_ref": "v8.20.0",
+      "used_in": [
+        {
+          "path": "frontend/src/test/contract.ts",
+          "note": "Ajv2020 + ajv-formats + int32/int64 포맷 및 additionalProperties: false 강제"
+        },
+        {
+          "path": "frontend/src/test/contract.test.ts",
+          "note": "ISO/IEC/IEEE 29119-4 동치 분할·경계값 계약 검증기 자체 테스트"
+        },
+        {
+          "path": "frontend/e2e/support/mock-backend.ts",
+          "note": "Playwright 모든 HTTP 응답이 OpenAPI 3.1 계약과 100% 일치하는지 단언"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "JSON Schema Draft 2020-12 (Ajv2020)",
+          "url": "https://ajv.js.org/json-schema.html#draft-2020-12",
+          "principle": "JSON Schema를 최적화된 JavaScript 검증 함수로 JIT 컴파일해 고속 스키마 검사 수행"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Ajv2020 Draft 2020-12 코어 클래스",
+          "url": "https://github.com/ajv-validator/ajv/blob/v8.20.0/lib/2020.ts#L10-L40",
+          "principle": "AjvCore를 확장해 OpenAPI 3.1 호환 2020-12 메타 스키마와 키워드 집합을 등록"
+        }
+      ]
+    },
+    {
+      "id": "grpc-node",
+      "domain": "02-frontend",
+      "name": "@grpc/grpc-js & @grpc/proto-loader",
+      "version": "1.14.7 · 0.8.1",
+      "category": "Node.js 순수 JS gRPC 클라이언트",
+      "role": "Next.js 서버에서 백엔드 gRPC 서버 스트림을 호출해 브라우저 SSE로 안전하게 중계",
+      "official_doc_root": "https://grpc.io/docs/languages/node/",
+      "oss_repo": "https://github.com/grpc/grpc-node",
+      "oss_ref": "5e0c170d4c3ccb7c027344663c009fde8db8bee9",
+      "used_in": [
+        {
+          "path": "frontend/src/lib/grpc/experiment-client.ts",
+          "note": "experiment_lab.proto 동적 로드, Bearer Metadata 전달, gRPC->HTTP 상태 매핑"
+        },
+        {
+          "path": "frontend/src/app/api/grpc/experiments/stream/route.ts",
+          "note": "StreamExperimentRun 서버 스트림을 SSE ReadableStream으로 변환 및 AbortSignal 취소 전파"
+        },
+        {
+          "path": "frontend/src/lib/grpc/experiment-client.test.ts",
+          "note": "로컬 loopback grpc.Server 대상 실제 와이어 프로토콜 통합 테스트"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Node.js gRPC 기본 가이드 (동적 proto 로딩)",
+          "url": "https://grpc.io/docs/languages/node/basics/",
+          "principle": "네이티브 C 애드온 없이 Node.js 내장 http2 모듈 위에서 gRPC 클라이언트·스트림 실행"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "@grpc/grpc-js Client 핵심 구현",
+          "url": "https://github.com/grpc/grpc-node/blob/5e0c170d4c3ccb7c027344663c009fde8db8bee9/packages/grpc-js/src/client.ts#L120-L150",
+          "principle": "HTTP/2 채널 위에서 단항(makeUnaryRequest) 및 서버 스트림(makeServerStreamRequest)을 조율"
+        }
+      ]
+    },
+    {
+      "id": "nodejs-24",
+      "domain": "02-frontend",
+      "name": "Node.js 24 & Web Streams",
+      "version": "24 (node:24-alpine)",
+      "category": "서버 JavaScript 런타임",
+      "role": "Next.js 16 standalone 서버 실행, 표준 ReadableStream SSE 전송, npm audit 공급망 검사",
+      "official_doc_root": "https://nodejs.org/docs/latest-v24.x/api/",
+      "oss_repo": "https://github.com/nodejs/node",
+      "oss_ref": "v24.0.0",
+      "used_in": [
+        {
+          "path": "frontend/Dockerfile",
+          "note": "node:24-alpine 3단계 멀티스테이지 빌드 및 런타임에서 npm/npx/corepack 제거"
+        },
+        {
+          "path": "frontend/src/app/api/grpc/experiments/stream/route.ts",
+          "note": "표준 Web ReadableStream으로 text/event-stream 프레임 스트리밍"
+        },
+        {
+          "path": ".github/workflows/ci.yml",
+          "note": "actions/setup-node v7.2.0(Node 24) 기반 프론트엔드 빌드·검증"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Node.js Web Streams API (ReadableStream)",
+          "url": "https://nodejs.org/docs/latest-v24.x/api/webstreams.html",
+          "principle": "WHATWG 표준 백프레셔·취소(cancel) 훅을 지원하는 스트리밍 추상화"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Node.js 내부 ReadableStream 구현",
+          "url": "https://github.com/nodejs/node/blob/v24.0.0/lib/internal/webstreams/readablestream.js#L243-L273",
+          "principle": "컨트롤러 큐·리더 락·cancel() 프로미스 전파를 구현하는 WHATWG Web Streams 코어"
+        }
+      ]
+    },
+    {
+      "id": "eslint",
+      "domain": "02-frontend",
+      "name": "ESLint & typescript-eslint",
+      "version": "10.16.0 · 8.75.0",
+      "category": "프론트엔드 정적 분석 린터",
+      "role": "타입 정보 기반 엄격 린트(strictTypeChecked) 및 경고 0건(--max-warnings 0) 하드 게이트",
+      "official_doc_root": "https://eslint.org/docs/latest/",
+      "oss_repo": "https://github.com/eslint/eslint",
+      "oss_ref": "v10.17.0",
+      "used_in": [
+        {
+          "path": "frontend/eslint.config.mjs",
+          "note": "Flat config + eslint-config-next + typescript-eslint strictTypeChecked(projectService: true)"
+        },
+        {
+          "path": "frontend/package.json",
+          "note": "eslint . --max-warnings 0 스크립트 및 npm run verify 게이트"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "ESLint Flat Configuration 규격",
+          "url": "https://eslint.org/docs/latest/use/configure/configuration-files",
+          "principle": "명시적 ES 모듈 배열로 규칙·파서·플러그인 범위를 결정론적으로 합성"
+        },
+        {
+          "topic": "typescript-eslint 타입 인식 린팅",
+          "url": "https://typescript-eslint.io/getting-started/typed-linting/",
+          "principle": "TypeScript TypeChecker 정보를 받아 부동 Promise·안전하지 않은 any 할당을 정적 차단"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "ESLint Linter AST 순회 엔진",
+          "url": "https://github.com/eslint/eslint/blob/v10.17.0/lib/linter/linter.js#L772-L802",
+          "principle": "소스를 ESTree AST로 파싱하고 등록된 규칙 리스너를 순회하며 진단 메시지를 수집"
+        }
+      ]
+    },
+    {
+      "id": "vitest",
+      "domain": "02-frontend",
+      "name": "Vitest & Testing Library",
+      "version": "5.1.2 · @testing-library/react 16.3.3",
+      "category": "프론트엔드 단위 · 슬라이스 테스트",
+      "role": "jsdom/node 이중 환경 테스트, V8 커버리지 하한(줄 80%), 콘솔 경고 자동 실패 가드",
+      "official_doc_root": "https://vitest.dev/guide/",
+      "oss_repo": "https://github.com/vitest-dev/vitest",
+      "oss_ref": "v5.1.2",
+      "used_in": [
+        {
+          "path": "frontend/vitest.config.mts",
+          "note": "jsdom 환경, v8 커버리지 임계치(lines 80%, branches 67%), 자동 모의 복원"
+        },
+        {
+          "path": "frontend/src/test/setup.ts",
+          "note": "console.error/console.warn 발생 시 즉시 테스트 실패 처리 및 DOM 정리"
+        },
+        {
+          "path": "frontend/src/components/console-shell.test.tsx",
+          "note": "Testing Library 접근성 역할 기반 컴포넌트 회귀 검증"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Vitest V8 커버리지 및 임계치 게이트",
+          "url": "https://vitest.dev/guide/coverage",
+          "principle": "V8 엔진 네이티브 바이트코드 카운터를 수집해 소스맵 역매핑으로 분기·줄 커버리지 판정"
+        },
+        {
+          "topic": "React Testing Library 접근성 중심 질의",
+          "url": "https://testing-library.com/docs/react-testing-library/intro/",
+          "principle": "내부 구현 대신 사용자가 상호작용하는 ARIA 역할·레이블 기준으로 UI 동작 검증"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Vitest 코어 러너 클래스 (core.ts)",
+          "url": "https://github.com/vitest-dev/vitest/blob/v5.1.2/packages/vitest/src/node/core.ts#L81-L111",
+          "principle": "Vite 모듈 변환 파이프라인 위에서 테스트 파일 수집·워커 풀 실행·리포팅을 총괄"
+        },
+        {
+          "label": "React Testing Library render() 구현",
+          "url": "https://github.com/testing-library/react-testing-library/blob/v16.3.3/src/pure.js#L238-L268",
+          "principle": "DOM 컨테이너에 컴포넌트를 마운트하고 쿼리 바인딩 및 사후 cleanup 레지스트리에 등록"
+        }
+      ]
+    },
+    {
+      "id": "playwright",
+      "domain": "02-frontend",
+      "name": "Playwright",
+      "version": "1.66.0",
+      "category": "브라우저 종단(E2E) 테스트",
+      "role": "실제 Next.js standalone 서버 + Chromium(데스크톱·모바일)에서 ARIA 스냅샷·동적 계획법 경로 전수 검증",
+      "official_doc_root": "https://playwright.dev/docs/intro",
+      "oss_repo": "https://github.com/microsoft/playwright",
+      "oss_ref": "v1.66.1",
+      "used_in": [
+        {
+          "path": "frontend/playwright.config.ts",
+          "note": "desktop-chromium + Pixel 7 모바일 프로젝트 및 실제 standalone server.js webServer 구동"
+        },
+        {
+          "path": "frontend/e2e/auth-and-navigation.spec.ts",
+          "note": "toMatchAriaSnapshot 접근성 트리 및 권한별 네비게이션 검증"
+        },
+        {
+          "path": "frontend/e2e/dp-exhaustive-paths.spec.ts",
+          "note": "오일러 경로·Held-Karp 비트마스크·상태 전이 그래프 전수 회귀 테스트"
+        },
+        {
+          "path": "frontend/e2e/support/mock-backend.ts",
+          "note": "page.route 네트워크 인터셉터 + Ajv OpenAPI 0건 위반 강제"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Playwright 네트워크 인터셉트 (page.route)",
+          "url": "https://playwright.dev/docs/network",
+          "principle": "브라우저 프로토콜(CDP) 수준에서 HTTP 요청을 가로채 결정론적 모의 응답과 계약 단언 수행"
+        },
+        {
+          "topic": "ARIA 접근성 스냅샷 검증",
+          "url": "https://playwright.dev/docs/aria-snapshots",
+          "principle": "CSS 클래스가 아닌 시맨틱 접근성 트리를 YAML 스냅샷으로 비교해 UI 구조 회귀 감지"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Page.route() 네트워크 라우팅 핸들러",
+          "url": "https://github.com/microsoft/playwright/blob/v1.66.1/packages/playwright-core/src/client/page.ts#L574-L604",
+          "principle": "URL 매칭 패턴과 비동기 핸들러를 브라우저 컨텍스트 네트워크 파이프라인에 등록"
+        }
+      ]
+    },
+    {
+      "id": "google-cloud-run",
+      "domain": "03-infra-and-cd",
+      "name": "Google Cloud Run (v2)",
+      "version": "Cloud Run v2 (hashicorp/google ~> 6.12)",
+      "category": "서버리스 컨테이너 런타임 (CD 타깃)",
+      "role": "3개 서비스(web·api·simulator) 스케일-투-제로 운영, 내부 전용 인그레스 격리, 무트래픽 dev 프리뷰 및 카나리 트래픽 분할",
+      "official_doc_root": "https://cloud.google.com/run/docs",
+      "oss_repo": "https://github.com/hashicorp/terraform-provider-google",
+      "oss_ref": "v8.12.0",
+      "used_in": [
+        {
+          "path": "infra/terraform/cloudrun.tf",
+          "note": "min=0, cpu_idle=true, $0 Direct VPC Egress, API/Simulator INTERNAL_ONLY 격리"
+        },
+        {
+          "path": ".github/workflows/deploy-cloudrun.yml",
+          "note": "dev 0% 태그 프리뷰(--no-traffic --tag=dev) 및 prod 계층 순차 카나리 배포"
+        },
+        {
+          "path": "deploy/rollout.json",
+          "note": "simulator -> api -> web 3계층 Cloud Run 카나리 매니페스트"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "리비전 및 트래픽 분할·태그 라우팅",
+          "url": "https://cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration",
+          "principle": "불변 컨테이너 다이제스트 리비전을 0% 태그 URL로 사전 검수한 뒤 1→5→25→50→100% 분할"
+        },
+        {
+          "topic": "Direct VPC Egress (커넥터 비용 $0)",
+          "url": "https://cloud.google.com/run/docs/configuring/vpc-direct-vpc",
+          "principle": "유료 Serverless VPC Access 커넥터 없이 Cloud Run에서 사설 Cloud SQL로 직접 통신"
+        },
+        {
+          "topic": "인그레스 격리 제어 (INGRESS_TRAFFIC_INTERNAL_ONLY)",
+          "url": "https://cloud.google.com/run/docs/securing/ingress",
+          "principle": "백엔드 API와 시뮬레이터의 외부 인터넷 직접 호출을 차단하고 내부 VPC/웹 경유만 허용"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Terraform Google Provider Cloud Run v2 리소스",
+          "url": "https://github.com/hashicorp/terraform-provider-google/blob/v8.12.0/google/services/cloudrunv2/resource_cloud_run_v2_service.go#L96-L126",
+          "principle": "google_cloud_run_v2_service 스키마·스케일링·인그레스·Direct VPC 필드를 API 요청으로 변환"
+        }
+      ]
+    },
+    {
+      "id": "google-cloud-sql",
+      "domain": "03-infra-and-cd",
+      "name": "Google Cloud SQL (PostgreSQL 18)",
+      "version": "POSTGRES_18 · ENTERPRISE · db-f1-micro",
+      "category": "관리형 관계형 데이터베이스",
+      "role": "사설 IP 전용(공인 IP 없음), TLS 암호화 강제, 7일 PITR, Query Insights 기반 원장 데이터베이스 운영",
+      "official_doc_root": "https://cloud.google.com/sql/docs/postgres",
+      "oss_repo": "https://github.com/hashicorp/terraform-provider-google",
+      "oss_ref": "v8.12.0",
+      "used_in": [
+        {
+          "path": "infra/terraform/cloudsql.tf",
+          "note": "ipv4_enabled=false, ssl_mode=ENCRYPTED_ONLY, PITR 7일, ZONAL, lifecycle postcondition"
+        },
+        {
+          "path": "infra/terraform/checks.tf",
+          "note": "커넥션 수학(max_instances*4+2 <= 25) 및 디스크 <=20GB 연속 검증"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Cloud Run에서 사설 IP Cloud SQL 연결",
+          "url": "https://cloud.google.com/sql/docs/postgres/connect-run",
+          "principle": "Direct VPC Egress와 Private Service Access 피어링으로 공인 IP 노출 없이 DB 접속"
+        },
+        {
+          "topic": "시점 복구 (Point-in-Time Recovery)",
+          "url": "https://cloud.google.com/sql/docs/postgres/backup-recovery/pitr",
+          "principle": "연속 WAL 아카이빙으로 원장 장애 시 초 단위 특정 시점으로 데이터베이스 복원"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Terraform Google Provider Cloud SQL 인스턴스 구현",
+          "url": "https://github.com/hashicorp/terraform-provider-google/blob/v8.12.0/google/services/sql/resource_sql_database_instance.go#L218-L248",
+          "principle": "google_sql_database_instance의 ip_configuration·backup_configuration·SSL 정책을 관리"
+        }
+      ]
+    },
+    {
+      "id": "google-artifact-registry",
+      "domain": "03-infra-and-cd",
+      "name": "Google Artifact Registry",
+      "version": "Docker Format · asia-northeast3",
+      "category": "컨테이너 이미지 레지스트리",
+      "role": "서울 리전 불변 컨테이너 이미지(@sha256) 저장 및 최근 5개 버전 유지 자동 정리 정책",
+      "official_doc_root": "https://cloud.google.com/artifact-registry/docs",
+      "oss_repo": "https://github.com/hashicorp/terraform-provider-google",
+      "oss_ref": "v8.12.0",
+      "used_in": [
+        {
+          "path": "infra/terraform/gke.tf",
+          "note": "google_artifact_registry_repository + keep_count=5 cleanup_policies 선언"
+        },
+        {
+          "path": ".github/workflows/deploy-cloudrun.yml",
+          "note": "이미지 푸시 직후 RepoDigests @sha256 다이제스트 추출 및 불변 배포(S14)"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Artifact Registry 정리 정책 (Cleanup Policies)",
+          "url": "https://cloud.google.com/artifact-registry/docs/repositories/cleanup-policy",
+          "principle": "최근 N개 버전만 남기고 구형 이미지를 자동 삭제해 월간 스토리지 과금 누적 차단"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Terraform Google Provider Artifact Registry 구현",
+          "url": "https://github.com/hashicorp/terraform-provider-google/blob/v8.12.0/google/services/artifactregistry/resource_artifact_registry_repository.go#L253-L283",
+          "principle": "저장소 포맷·정리 정책·암호화 구성을 Artifact Registry API에 동기화"
+        }
+      ]
+    },
+    {
+      "id": "google-secret-manager-vpc",
+      "domain": "03-infra-and-cd",
+      "name": "Google Cloud Secret Manager & VPC",
+      "version": "GCP Managed (hashicorp/google ~> 6.12)",
+      "category": "비밀 관리 · 사설 네트워크",
+      "role": "DB 자격 증명·RS256 JWT 키 버전 관리 주입 및 사설 VPC/Direct VPC Egress/Private Service Access 격리",
+      "official_doc_root": "https://cloud.google.com/secret-manager/docs",
+      "oss_repo": "https://github.com/hashicorp/terraform-provider-google",
+      "oss_ref": "v8.12.0",
+      "used_in": [
+        {
+          "path": "infra/terraform/secrets.tf",
+          "note": "5종 비밀(DB 관리자/앱 비밀번호, JDBC URL, RSA 개인/공개키) 자동 복제 저장"
+        },
+        {
+          "path": "infra/terraform/network.tf",
+          "note": "커스텀 VPC, 10.40.0.0/24 Direct VPC Egress 서브넷, Cloud SQL 사설 서비스 피어링"
+        },
+        {
+          "path": "infra/terraform/cloudarmor.tf",
+          "note": "선택 GKE 모드용 Cloud Armor OWASP CRS WAF 및 로그인 속도 제한 정책"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Cloud Run과 Secret Manager 안전 연동",
+          "url": "https://cloud.google.com/run/docs/configuring/services/secrets",
+          "principle": "환경 변수 평문 대신 런타임 서비스 계정 최소 권한으로 최신 비밀 버전을 메모리 주입"
+        },
+        {
+          "topic": "Private Services Access (사설 서비스 액세스)",
+          "url": "https://cloud.google.com/vpc/docs/private-services-access",
+          "principle": "VPC 피어링으로 Google 관리형 Cloud SQL과 내부 RFC 1918 대역 전용 통신"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Terraform Secret Manager 리소스 구현",
+          "url": "https://github.com/hashicorp/terraform-provider-google/blob/v8.12.0/google/services/secretmanager/resource_secret_manager_secret.go#L122-L152",
+          "principle": "복제 정책·IAM 바인딩·버전 수명주기를 Secret Manager API로 선언적 관리"
+        },
+        {
+          "label": "Terraform VPC 네트워크 리소스 구현",
+          "url": "https://github.com/hashicorp/terraform-provider-google/blob/v8.12.0/google/services/compute/resource_compute_network.go#L96-L126",
+          "principle": "자동 서브넷 생성을 비활성화한 커스텀 VPC 네트워크를 프로비저닝"
+        },
+        {
+          "label": "Terraform Cloud Armor 보안 정책 리소스",
+          "url": "https://github.com/hashicorp/terraform-provider-google/blob/v8.12.0/google/services/compute/resource_compute_security_policy.go#L65-L95",
+          "principle": "WAF 규칙 표현식과 IP당 속도 제한 임계치를 Compute Security Policy에 반영"
+        }
+      ]
+    },
+    {
+      "id": "google-cloud-billing",
+      "domain": "03-infra-and-cd",
+      "name": "Google Cloud Billing Budget & Catalog API",
+      "version": "Billing Budgets · Catalog API v1",
+      "category": "클라우드 비용 통제 · 단가 실측",
+      "role": "크레딧 포함 월간 예산 경보(50/80/100%)와 서울 리전 실시간 SKU 단가·주문당 원가 시뮬레이션",
+      "official_doc_root": "https://cloud.google.com/billing/docs/how-to/budgets",
+      "oss_repo": "https://github.com/hashicorp/terraform-provider-google",
+      "oss_ref": "v8.12.0",
+      "used_in": [
+        {
+          "path": "infra/terraform/iam_wif.tf",
+          "note": "google_billing_budget.monthly_guard (INCLUDE_ALL_CREDITS, 50/80/100% 알림)"
+        },
+        {
+          "path": "scripts/live_pricing.py",
+          "note": "Google Cloud Billing Catalog API v1 서울 리전 실시간 단가 조회 및 원가 모델링"
+        },
+        {
+          "path": ".github/workflows/weekly-ops-report.yml",
+          "note": "주간 서비스 운영 리포트에서 실시간 단가 스냅샷 자동 수집"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Cloud Billing 예산 및 알림 임계치",
+          "url": "https://cloud.google.com/billing/docs/how-to/budgets",
+          "principle": "실제 지출 및 예측 지출이 예산 임계치에 도달하면 즉시 경보를 발행해 과금 폭주 차단"
+        },
+        {
+          "topic": "Cloud Billing Catalog API SKU 단가 조회",
+          "url": "https://cloud.google.com/billing/docs/apis",
+          "principle": "리전별 공개 SKU 요율표를 프로그래밍 방식으로 조회해 주문 단위 원가 산정"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Terraform Billing Budget 리소스 구현",
+          "url": "https://github.com/hashicorp/terraform-provider-google/blob/v8.12.0/google/services/billingbudgets/resource_billing_budget.go#L107-L137",
+          "principle": "예산 범위·크레딧 포함 방식·임계치 규칙을 Cloud Billing Budgets API에 선언"
+        }
+      ]
+    },
+    {
+      "id": "terraform",
+      "domain": "03-infra-and-cd",
+      "name": "Terraform (IaC · Test · Check · Drift)",
+      "version": "1.16.0",
+      "category": "코드형 인프라 (Infrastructure as Code)",
+      "role": "전체 GCP 리소스 선언적 관리, GCS 원격 상태, 생명주기 조건·연속 check·오프라인 mock 테스트·일일 읽기 전용 드리프트 감지",
+      "official_doc_root": "https://developer.hashicorp.com/terraform/docs",
+      "oss_repo": "https://github.com/hashicorp/terraform",
+      "oss_ref": "b32cc59736f35b2498b267aa683ae043cbb05a59",
+      "used_in": [
+        {
+          "path": "infra/terraform/versions.tf",
+          "note": "backend 'gcs' 원격 상태 및 프로바이더 버전·user_project_override 고정"
+        },
+        {
+          "path": "infra/terraform/checks.tf",
+          "note": "연속 검증 check 블록 3종(서버리스 0원·Cloud SQL 커넥션 예산·WIF 브랜치 잠금)"
+        },
+        {
+          "path": "infra/terraform/tests/gcp_stack.tftest.hcl",
+          "note": "mock_provider + override_data 오프라인 단위 테스트 5종(expect_failures 포함)"
+        },
+        {
+          "path": ".github/workflows/drift-check.yml",
+          "note": "매일 09:30 KST 읽기 전용 plan -detailed-exitcode -lock=false 드리프트 감지"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Terraform 테스트 프레임워크 (terraform test & mock_provider)",
+          "url": "https://developer.hashicorp.com/terraform/language/tests",
+          "principle": "클라우드 과금·인증 없이 HCL 단위 테스트로 긍정 플랜과 expect_failures 경계 불변식 검증"
+        },
+        {
+          "topic": "연속 검증 check 블록 (Checks)",
+          "url": "https://developer.hashicorp.com/terraform/language/checks",
+          "principle": "매 plan/apply/드리프트 점검 시 인프라 전체 불변식을 경고로 평가해 침묵 회귀 방지"
+        },
+        {
+          "topic": "사전/사후 조건 (precondition · postcondition)",
+          "url": "https://developer.hashicorp.com/terraform/language/expressions/custom-conditions",
+          "principle": "리소스 생성 전후에 비공개 IP·TLS·스케일-투-제로 같은 하드 계약을 강제"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Terraform test 실행 커맨드 (command/test.go)",
+          "url": "https://github.com/hashicorp/terraform/blob/b32cc59736f35b2498b267aa683ae043cbb05a59/internal/command/test.go#L108-L138",
+          "principle": ".tftest.hcl 파일을 파싱해 mock_provider와 expect_failures 단언을 순차 실행하는 엔진"
+        },
+        {
+          "label": "연속 검증 check 노드 실행기 (node_check.go)",
+          "url": "https://github.com/hashicorp/terraform/blob/b32cc59736f35b2498b267aa683ae043cbb05a59/internal/terraform/node_check.go#L153-L183",
+          "principle": "DAG 평가 그래프 말단에서 assert 조건식을 평가하고 진단 경고를 수집하는 구현"
+        }
+      ]
+    },
+    {
+      "id": "docker-compose",
+      "domain": "03-infra-and-cd",
+      "name": "Docker & Docker Compose",
+      "version": "Multi-stage · Compose v5",
+      "category": "컨테이너 패키징 · 로컬 오케스트레이션",
+      "role": "비루트 최소 Alpine 멀티스테이지 이미지 빌드 및 로컬 PostgreSQL 18·Pub/Sub·OTEL 통합 기동",
+      "official_doc_root": "https://docs.docker.com/",
+      "oss_repo": "https://github.com/moby/moby",
+      "oss_ref": "v27.5.0",
+      "used_in": [
+        {
+          "path": "frontend/Dockerfile",
+          "note": "3단계 빌드(deps->builder->runtime), 비루트 nextjs(UID 1001), HEALTHCHECK"
+        },
+        {
+          "path": "backend/settlebook-api/Dockerfile",
+          "note": "Alpine JRE 25 + apk upgrade + 비루트 appuser + Actuator readiness HEALTHCHECK"
+        },
+        {
+          "path": "docker-compose.yml",
+          "note": "PostgreSQL 18 + Pub/Sub 에뮬레이터 + Grafana OTEL LGTM 로컬 개발 스택"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "멀티스테이지 빌드 (Multi-stage builds)",
+          "url": "https://docs.docker.com/build/building/multi-stage/",
+          "principle": "빌드 도구와 런타임 레이어를 분리해 최종 이미지 공격 표면과 크기를 최소화"
+        },
+        {
+          "topic": "Docker Compose 서비스 명세",
+          "url": "https://docs.docker.com/reference/compose-file/",
+          "principle": "헬스체크 기반 의존 순서와 볼륨 마운트로 개발 환경을 단일 파일로 재현"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Moby BuildKit 빌더 진입점 (builder.go)",
+          "url": "https://github.com/moby/moby/blob/v27.5.0/builder/builder-next/builder.go#L242-L272",
+          "principle": "Dockerfile 스테이지 그래프를 LLB로 변환해 레이어 캐시와 병렬 빌드를 실행"
+        },
+        {
+          "label": "Docker Compose Up 오케스트레이터 (up.go)",
+          "url": "https://github.com/docker/compose/blob/ed976f1cd44706721029ef2b9e02371e558b5228/pkg/compose/up.go#L45-L75",
+          "principle": "서비스 의존성 그래프 순서대로 컨테이너를 생성·기동하고 헬스체크 대기를 수행"
+        }
+      ]
+    },
+    {
+      "id": "helm",
+      "domain": "03-infra-and-cd",
+      "name": "Helm",
+      "version": "Chart API v2 · Helm v4.3.3",
+      "category": "Kubernetes 패키지 매니저 (선택 GKE 모드)",
+      "role": "3개 서비스 차트 템플릿화, 무중단 RollingUpdate·preStop 드레인·보안 컨텍스트·HPA·PodMonitoring 선언",
+      "official_doc_root": "https://helm.sh/docs/",
+      "oss_repo": "https://github.com/helm/helm",
+      "oss_ref": "v4.3.3",
+      "used_in": [
+        {
+          "path": "deploy/helm/settlebook-api/Chart.yaml",
+          "note": "settlebook-api Chart API v2 메타데이터 및 values-prod.yaml"
+        },
+        {
+          "path": "deploy/helm/settlebook-api/templates/deployment.yaml",
+          "note": "maxUnavailable: 0, preStop 10s, readOnlyRootFilesystem, seccompProfile RuntimeDefault"
+        },
+        {
+          "path": "deploy/helm/settlebook-web/templates/ingress.yaml",
+          "note": "GCE Ingress + ManagedCertificate + FrontendConfig 라우팅"
+        },
+        {
+          "path": ".github/workflows/ci.yml",
+          "note": "3개 차트 대상 helm lint 자동 문법 검증"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Helm 차트 템플릿 및 values 병합",
+          "url": "https://helm.sh/docs/chart_template_guide/",
+          "principle": "Go 템플릿과 환경별 values 파일을 결합해 재현 가능한 Kubernetes 매니페스트 생성"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Helm Lint 정적 검증기 (pkg/action/lint.go)",
+          "url": "https://github.com/helm/helm/blob/v4.3.3/pkg/action/lint.go#L56-L86",
+          "principle": "Chart.yaml·values·렌더링된 Kubernetes YAML 구조를 검사해 배포 전 오류 차단"
+        },
+        {
+          "label": "Helm Upgrade 릴리스 엔진 (pkg/action/upgrade.go)",
+          "url": "https://github.com/helm/helm/blob/v4.3.3/pkg/action/upgrade.go#L164-L194",
+          "principle": "이전 릴리스와 신규 매니페스트의 3-way 전략적 병합 및 실패 시 자동 롤백 처리"
+        }
+      ]
+    },
+    {
+      "id": "argocd",
+      "domain": "03-infra-and-cd",
+      "name": "Argo CD (GitOps)",
+      "version": "argoproj.io/v1alpha1 · v3.x",
+      "category": "선언적 GitOps 지속적 배포 (선택 GKE 모드)",
+      "role": "Git 저장소와 클러스터 상태 자동 동기화(selfHeal, prune), AppProject 권한 경계, 불변 태그 PR 릴리스",
+      "official_doc_root": "https://argo-cd.readthedocs.io/en/stable/",
+      "oss_repo": "https://github.com/argoproj/argo-cd",
+      "oss_ref": "v3.6.7",
+      "used_in": [
+        {
+          "path": "deploy/argocd/applications.yaml",
+          "note": "3개 Helm Application(automated: prune=true, selfHeal=true)"
+        },
+        {
+          "path": "deploy/argocd/project-settlebook.yaml",
+          "note": "허용 sourceRepos 및 대상 네임스페이스 제한 AppProject"
+        },
+        {
+          "path": ".github/workflows/cd-image-release.yml",
+          "note": "CVE·SBOM·SLSA 통과 후 values-prod.yaml 이미지 태그를 커밋 SHA로 갱신하는 GitOps PR"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Argo CD 자동 동기화 및 Self-Heal",
+          "url": "https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/",
+          "principle": "클러스터 수동 변경(드리프트)을 감지하면 Git 선언 상태로 자동 복구해 일관성 유지"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "ApplicationController 조정 루프 (appcontroller.go)",
+          "url": "https://github.com/argoproj/argo-cd/blob/v3.6.7/controller/appcontroller.go#L1956-L1986",
+          "principle": "Git 목표 매니페스트와 라이브 클러스터 리소스의 차이를 비교하고 동기화 큐를 처리"
+        }
+      ]
+    },
+    {
+      "id": "canary-rollout-lab",
+      "domain": "03-infra-and-cd",
+      "name": "Progressive Delivery & Canary Rollout (canary-rollout-lab)",
+      "version": "pinned SHA a5539614c402",
+      "category": "점진적 배포 · 자동 롤백 · SQL 마이그레이션 가드",
+      "role": "3계층 순차 카나리(1→5→25→50→100%), 30분 감시 자동 롤백, 10초 비상 수동 롤백, 파괴적 SQL 차단(S05/S06)",
+      "official_doc_root": "https://github.com/coralstay/canary-rollout-lab",
+      "oss_repo": "https://github.com/coralstay/canary-rollout-lab",
+      "oss_ref": "a5539614c402d0f6f22ab72b8574348c93c4350f",
+      "used_in": [
+        {
+          "path": "deploy/rollout.json",
+          "note": "1,5,25,50 단계·불변 다이제스트 필수·오류율/p95/크래시 롤백 임계치 매니페스트"
+        },
+        {
+          "path": ".github/workflows/deploy-cloudrun.yml",
+          "note": "simulator->api 선행 승격 후 web 카나리 1단계 개방 + 실패 시 S11 자동 롤백"
+        },
+        {
+          "path": ".github/workflows/rollout-control.yml",
+          "note": "빌드 없이 10~20초 만에 실행하는 사람 승인 advance/promote 및 비상 rollback"
+        },
+        {
+          "path": ".github/workflows/canary-watchdog.yml",
+          "note": "30분 주기 Cloud Monitoring 기준선 대비 카나리 퇴행 감시 및 자동 롤백"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "14대 점진적 배포 시나리오 단일 정본 (canary-rollout-lab)",
+          "url": "https://github.com/coralstay/canary-rollout-lab/blob/a5539614c402d0f6f22ab72b8574348c93c4350f/README.md",
+          "principle": "S01 맹목 승격 차단·S05 파괴적 SQL 차단·S07 계층 순차 승격·S11 자동 롤백·S14 불변 다이제스트"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "카나리 롤아웃 엔진 (canary_rollout.py)",
+          "url": "https://github.com/coralstay/canary-rollout-lab/blob/a5539614c402d0f6f22ab72b8574348c93c4350f/engine/canary_rollout.py#L52-L82",
+          "principle": "매니페스트 검증·0% 합성 프로브·트래픽 분할·Cloud Monitoring 비교 자동 롤백 로직"
+        },
+        {
+          "label": "SQL 마이그레이션 안전성 가드 (sql_migration_guard.py)",
+          "url": "https://github.com/coralstay/canary-rollout-lab/blob/a5539614c402d0f6f22ab72b8574348c93c4350f/engine/sql_migration_guard.py#L72-L102",
+          "principle": "주석을 제거한 SQL에서 DROP/ALTER 파괴적 DDL(S05)과 Flyway *:future 누락(S06)을 정적 차단"
+        }
+      ]
+    },
+    {
+      "id": "workload-identity-federation",
+      "domain": "03-infra-and-cd",
+      "name": "Workload Identity Federation (Keyless OIDC)",
+      "version": "google-github-actions/auth v3 (SHA 고정)",
+      "category": "무키 클라우드 인증 (CD 보안)",
+      "role": "장기 JSON 서비스 계정 키 없이 GitHub Actions OIDC 단기 토큰을 GCP IAM 단기 액세스 토큰으로 교환",
+      "official_doc_root": "https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines",
+      "oss_repo": "https://github.com/google-github-actions/auth",
+      "oss_ref": "7c6bc770dae815cd3e89ee6cdf493a5fab2cc093",
+      "used_in": [
+        {
+          "path": "infra/terraform/iam_wif.tf",
+          "note": "OIDC 풀·프로바이더 및 repository_owner/repository/refs/heads/main attribute_condition 잠금"
+        },
+        {
+          "path": "infra/terraform/checks.tf",
+          "note": "wif_repository_owner_guard 연속 검증"
+        },
+        {
+          "path": ".github/workflows/deploy-cloudrun.yml",
+          "note": "id-token: write 기반 무키 GCP 인증"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "배포 파이프라인용 Workload Identity Federation",
+          "url": "https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines",
+          "principle": "GitHub OIDC JWT 클레임(repository, ref)을 STS가 검증해 단기 가장(Impersonation) 토큰 발급"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "google-github-actions/auth 토큰 교환 진입점",
+          "url": "https://github.com/google-github-actions/auth/blob/7c6bc770dae815cd3e89ee6cdf493a5fab2cc093/src/main.ts#L62-L92",
+          "principle": "GitHub Actions OIDC ID 토큰을 받아 GCP STS 교환 후 서비스 계정 액세스 토큰으로 변환"
+        }
+      ]
+    },
+    {
+      "id": "cyclonedx-sbom",
+      "domain": "03-infra-and-cd",
+      "name": "CycloneDX SBOM",
+      "version": "1.6 (Trivy 생성)",
+      "category": "소프트웨어 자재 명세서 (공급망 투명성)",
+      "role": "컨테이너 3종의 OS·앱 패키지 구성 요소를 기계 판독 가능한 JSON으로 추출해 라이선스·취약점 추적",
+      "official_doc_root": "https://cyclonedx.org/specification/overview/",
+      "oss_repo": "https://github.com/CycloneDX/specification",
+      "oss_ref": "1.7.2",
+      "used_in": [
+        {
+          "path": ".github/workflows/security.yml",
+          "note": "3종 컨테이너 CycloneDX SBOM 생성·라이선스 정책 검증·아티팩트 보관"
+        },
+        {
+          "path": ".github/workflows/deploy-cloudrun.yml",
+          "note": "릴리스 직전 이미지 3종 SBOM 생성 및 오픈소스 라이선스 컴플라이언스 게이트"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "OWASP CycloneDX SBOM 표준 명세",
+          "url": "https://cyclonedx.org/specification/overview/",
+          "principle": "PURL(Package URL)과 SPDX 라이선스 식을 표준 JSON 스키마로 기록해 공급망 취약점·라이선스 감사"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "CycloneDX 1.6 공식 JSON 스키마",
+          "url": "https://github.com/CycloneDX/specification/blob/1.7.2/schema/bom-1.6.schema.json#L2-L32",
+          "principle": "components·dependencies·licenses·metadata 구조를 정의하는 공식 JSON Schema Draft-07"
+        }
+      ]
+    },
+    {
+      "id": "slsa-provenance",
+      "domain": "03-infra-and-cd",
+      "name": "SLSA v1.0 Build Provenance",
+      "version": "actions/attest-build-provenance v4",
+      "category": "빌드 출처 암호화 증명 (공급망 무결성)",
+      "role": "Artifact Registry에 푸시된 @sha256 컨테이너 다이제스트에 서명된 SLSA v1.0 빌드 출처 증명서 부착",
+      "official_doc_root": "https://slsa.dev/spec/v1.0/provenance",
+      "oss_repo": "https://github.com/actions/attest-build-provenance",
+      "oss_ref": "v4.2.2",
+      "used_in": [
+        {
+          "path": ".github/workflows/deploy-cloudrun.yml",
+          "note": "settlebook-api/external-simulator/settlebook-web @sha256 SLSA v1.0 출처 증명"
+        },
+        {
+          "path": ".github/workflows/cd-image-release.yml",
+          "note": "GitOps 릴리스 PR 생성 전 3종 이미지 다이제스트 증명"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "SLSA v1.0 Provenance 명세",
+          "url": "https://slsa.dev/spec/v1.0/provenance",
+          "principle": "in-toto 증명 봉투에 빌드 소스 커밋·워크플로·산출물 SHA-256을 Sigstore OIDC 키로 서명"
+        },
+        {
+          "topic": "GitHub Artifact Attestations 가이드",
+          "url": "https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds",
+          "principle": "gh attestation verify로 배포 이미지가 공식 워크플로에서 변조 없이 빌드되었는지 검증"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "actions/attest-build-provenance 액션 명세",
+          "url": "https://github.com/actions/attest-build-provenance/blob/v4.2.2/action.yml#L1-L36",
+          "principle": "subject-name/subject-digest 입력을 받아 Sigstore Fulcio 인증서로 SLSA 증명서 발급"
+        }
+      ]
+    },
+    {
+      "id": "github-actions",
+      "domain": "04-ci-security-and-quality",
+      "name": "GitHub Actions & Ephemeral App Tokens",
+      "version": "ubuntu-24.04 · 40자 SHA 고정 · 12개 워크플로",
+      "category": "지속적 통합 · 지속적 배포 오케스트레이션",
+      "role": "재사용 가능한 CI(workflow_call), 보안·비용·드리프트·주간 리포트 자동화, 최소 권한 GitHub App 단기 토큰",
+      "official_doc_root": "https://docs.github.com/en/actions",
+      "oss_repo": "https://github.com/actions/runner",
+      "oss_ref": "v2.339.1",
+      "used_in": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "note": "4개 잡(source-header, backend-verify, frontend-verify, infra-and-security) 재사용 CI"
+        },
+        {
+          "path": ".github/workflows/weekly-report.yml",
+          "note": "actions/create-github-app-token + GraphQL 서명 커밋 주간 리포트 PR"
+        },
+        {
+          "path": "scripts/create_verified_pr_commit.py",
+          "note": "GitHub GraphQL createCommitOnBranch 기반 서버 서명 Verified 커밋 생성"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "GitHub Actions 보안 하드닝 (SHA 고정·최소 권한)",
+          "url": "https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions",
+          "principle": "모든 외부 액션을 40자 커밋 SHA에 고정하고 permissions를 잡별 최소 권한으로 제한"
+        },
+        {
+          "topic": "재사용 워크플로 (Reusable Workflows)",
+          "url": "https://docs.github.com/en/actions/sharing-automations/reusing-workflows",
+          "principle": "deploy-cloudrun.yml과 cd-image-release.yml이 ci.yml을 workflow_call로 직접 재사용해 게이트 우회 차단"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "GitHub Actions Runner JobRunner.RunAsync",
+          "url": "https://github.com/actions/runner/blob/v2.339.1/src/Runner.Worker/JobRunner.cs#L36-L66",
+          "principle": "에이전트 잡 메시지를 수신해 스텝 순차 실행·타임아웃·취소·비밀 마스킹을 수행"
+        },
+        {
+          "label": "actions/create-github-app-token 단기 토큰 액션",
+          "url": "https://github.com/actions/create-github-app-token/blob/f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc/action.yml#L1-L31",
+          "principle": "정적 PAT 대신 1시간 유효 설치 토큰을 최소 권한으로 발급해 PR 자동화 수행"
+        }
+      ]
+    },
+    {
+      "id": "tflint",
+      "domain": "04-ci-security-and-quality",
+      "name": "TFLint",
+      "version": "0.64.0",
+      "category": "Terraform 정적 분석 린터 (CI)",
+      "role": "오프라인 Terraform 추천 규칙 집합으로 폐기 문법·미사용 선언·미문서화 변수 정적 차단",
+      "official_doc_root": "https://github.com/terraform-linters/tflint/blob/master/docs/user-guide/README.md",
+      "oss_repo": "https://github.com/terraform-linters/tflint",
+      "oss_ref": "v0.64.0",
+      "used_in": [
+        {
+          "path": "infra/terraform/.tflint.hcl",
+          "note": "terraform recommended preset + unused_declarations/typed_variables/documented_variables 강제"
+        },
+        {
+          "path": ".github/workflows/ci.yml",
+          "note": "terraform-linters/setup-tflint(40자 SHA 고정)으로 매 PR 자동 검증"
+        },
+        {
+          "path": "Makefile",
+          "note": "make gcp-validate 로컬 인프라 일괄 검증 포함"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "TFLint 기본 Terraform 규칙셋 (recommended)",
+          "url": "https://github.com/terraform-linters/tflint-ruleset-terraform/blob/main/docs/rules/README.md",
+          "principle": "terraform validate가 잡지 않는 미사용 변수·폐기 문법·버전 제약 누락을 AST 순회로 검출"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "TFLint Runner 초기화 및 HCL 평가기 (runner.go)",
+          "url": "https://github.com/terraform-linters/tflint/blob/v0.64.0/tflint/runner.go#L42-L72",
+          "principle": "HCL 모듈 트리와 어노테이션을 로드해 규칙 플러그인에 평가 컨텍스트를 제공"
+        }
+      ]
+    },
+    {
+      "id": "checkov",
+      "domain": "04-ci-security-and-quality",
+      "name": "Checkov",
+      "version": "v12 (Action) · 3.3.10",
+      "category": "IaC · Dockerfile · 워크플로 정적 보안 스캐너 (CI)",
+      "role": "Dockerfile과 GitHub Actions 워크플로의 보안 오구성을 하드 게이트(soft_fail: false)로 차단",
+      "official_doc_root": "https://www.checkov.io/1.Welcome/What%20is%20Checkov.html",
+      "oss_repo": "https://github.com/bridgecrewio/checkov",
+      "oss_ref": "3.3.10",
+      "used_in": [
+        {
+          "path": ".github/workflows/security.yml",
+          "note": "framework: dockerfile,github_actions 하드 게이트(soft_fail: false)"
+        },
+        {
+          "path": "infra/terraform/iam_wif.tf",
+          "note": "인라인 감사 사유 주석(# checkov:skip=CKV_GCP_125)"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Checkov 정책 기반 코드형 인프라 스캔",
+          "url": "https://www.checkov.io/2.Basics/CLI%20Command%20Reference.html",
+          "principle": "프레임워크별 파서가 선언 파일을 그래프 모델로 변환해 내장 보안 정책 수백 종을 평가"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Checkov RunnerRegistry 프레임워크 디스패처",
+          "url": "https://github.com/bridgecrewio/checkov/blob/3.3.10/checkov/common/runners/runner_registry.py#L81-L111",
+          "principle": "선택된 프레임워크 러너를 병렬 실행하고 정책 위반 결과를 집계해 종료 코드를 결정"
+        }
+      ]
+    },
+    {
+      "id": "trivy",
+      "domain": "04-ci-security-and-quality",
+      "name": "Trivy",
+      "version": "v0.74.0 (Action v0.36.0)",
+      "category": "취약점 · IaC 오구성 · SBOM 통합 스캐너 (CI/CD)",
+      "role": "Terraform·Docker 설정 오구성 차단, 컨테이너 3종 HIGH/CRITICAL CVE 게이트, SARIF 보안 탭 업로드, CycloneDX SBOM 생성",
+      "official_doc_root": "https://trivy.dev/latest/docs/",
+      "oss_repo": "https://github.com/aquasecurity/trivy",
+      "oss_ref": "4cdb2db63d52cfb5f6c9199e2d08196f2bb9dc77",
+      "used_in": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "note": "trivy config HIGH/CRITICAL exit-code=1 게이트"
+        },
+        {
+          "path": ".github/workflows/security.yml",
+          "note": "IaC + 컨테이너 3종 CVE 게이트 + SARIF 업로드 + CycloneDX SBOM"
+        },
+        {
+          "path": ".github/workflows/deploy-cloudrun.yml",
+          "note": "릴리스 직전 이미지 3종 Pre-release CVE 차단"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Trivy Misconfiguration 스캔",
+          "url": "https://trivy.dev/latest/docs/scanner/misconfiguration/",
+          "principle": "Terraform/Dockerfile/Helm 설정을 Rego 정책으로 정적 평가해 권한 과다·암호화 누락 차단"
+        },
+        {
+          "topic": "Trivy 컨테이너 이미지 취약점 및 SBOM",
+          "url": "https://trivy.dev/latest/docs/target/container_image/",
+          "principle": "OS 패키지 DB와 Java JAR/npm lockfile을 분석해 수정 가능한 HIGH/CRITICAL CVE 차단"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Trivy Misconf Scanner (pkg/misconf/scanner.go)",
+          "url": "https://github.com/aquasecurity/trivy/blob/4cdb2db63d52cfb5f6c9199e2d08196f2bb9dc77/pkg/misconf/scanner.go#L148-L178",
+          "principle": "파일시스템에서 IaC 파일을 탐지해 내장 OPA Rego 정책 엔진으로 오구성 판정"
+        }
+      ]
+    },
+    {
+      "id": "infracost",
+      "domain": "04-ci-security-and-quality",
+      "name": "Infracost & 오프라인 정적 비용 가드레일",
+      "version": "CLI v2.24.0 / v0.10.47 + check_cost_guardrails.py",
+      "category": "클라우드 FinOps 비용 게이트 (CI)",
+      "role": "Terraform 변경분 월간 추정 비용 산출(정가 <=$20, 실부담 <=$10) + API 키 없이 동작하는 오프라인 정적 비용 가드레일",
+      "official_doc_root": "https://www.infracost.io/docs/",
+      "oss_repo": "https://github.com/infracost/infracost",
+      "oss_ref": "v0.10.47",
+      "used_in": [
+        {
+          "path": "infracost.yml",
+          "note": "infra/terraform 서버리스 변수 및 infracost-usage.yml 사용량 모델 연결"
+        },
+        {
+          "path": ".github/workflows/cost.yml",
+          "note": "오프라인 정적 가드레일 + Infracost v2/v1 월 정가 $20/실부담 $10 상한 및 PR 코멘트"
+        },
+        {
+          "path": "infra/terraform/check_cost_guardrails.py",
+          "note": "API 키 없이 min=0·cpu_idle·db-f1-micro·VPC 커넥터 금지를 정적 강제"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Infracost 사용량 파일 (infracost-usage.yml)",
+          "url": "https://www.infracost.io/docs/features/usage_based_resources/",
+          "principle": "요청 수·저장 용량 기반 서버리스 리소스의 월간 추정 비용을 HCL과 결합해 계산"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Infracost 가격 조회기 (internal/prices/prices.go)",
+          "url": "https://github.com/infracost/infracost/blob/v0.10.47/internal/prices/prices.go#L45-L75",
+          "principle": "리소스별 비용 컴포넌트를 Cloud Pricing API에 일괄 질의해 월간 추정 단가를 채우는 엔진"
+        }
+      ]
+    },
+    {
+      "id": "gitleaks",
+      "domain": "04-ci-security-and-quality",
+      "name": "Gitleaks",
+      "version": "v8.30.1 (Action v3.0.0)",
+      "category": "비밀 유출 탐지 (CI · Git pre-push 훅)",
+      "role": "전체 커밋 이력 및 푸시 직전 발신 커밋 범위에서 API 키·개인키·토큰 유출을 fail-closed 차단",
+      "official_doc_root": "https://github.com/gitleaks/gitleaks",
+      "oss_repo": "https://github.com/gitleaks/gitleaks",
+      "oss_ref": "v8.30.1",
+      "used_in": [
+        {
+          "path": ".gitleaks.toml",
+          "note": "기본 규칙 확장 및 최소 허용 경로 지정"
+        },
+        {
+          "path": ".githooks/pre-push",
+          "note": "공개 저장소 푸시 직전 SSH 전용·금지 경로·gitleaks git --redact 강제 차단"
+        },
+        {
+          "path": ".github/workflows/ci.yml",
+          "note": "fetch-depth: 0 전체 커밋 이력 비밀 스캔"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Gitleaks 정규식·엔트로피 비밀 탐지 규칙",
+          "url": "https://github.com/gitleaks/gitleaks#configuration",
+          "principle": "사전 컴파일된 정규식 키워드 필터와 섀넌 엔트로피 임계치로 오탐을 줄이며 비밀 유출 탐지"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Gitleaks 바이트 스트림 탐지기 (detect/detect.go)",
+          "url": "https://github.com/gitleaks/gitleaks/blob/v8.30.1/detect/detect.go#L196-L226",
+          "principle": "Aho-Corasick 프리필터 후 규칙 정규식·엔트로피·allowlist를 순차 평가해 Finding 반환"
+        }
+      ]
+    },
+    {
+      "id": "actionlint-shellcheck",
+      "domain": "04-ci-security-and-quality",
+      "name": "actionlint & ShellCheck",
+      "version": "actionlint v1.7.12 · ShellCheck",
+      "category": "CI 워크플로 · 셸 스크립트 정적 분석",
+      "role": "GitHub Actions YAML 구문·표현식 타입·권한 오류와 워크플로 내장 bash 스크립트 결함(SC 코드)을 동시 차단",
+      "official_doc_root": "https://github.com/rhysd/actionlint/blob/main/docs/checks.md",
+      "oss_repo": "https://github.com/rhysd/actionlint",
+      "oss_ref": "011a6d15e749bb3f2d771eed9c7aa0e7e3e10ee7",
+      "used_in": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "note": "SHA-256 검증된 actionlint v1.7.12 + 러너 내장 shellcheck 자동 연계"
+        },
+        {
+          "path": "Makefile",
+          "note": "make lint 로컬 워크플로 검증 포함"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "actionlint 검사 규칙 목록 및 ShellCheck 통합",
+          "url": "https://github.com/rhysd/actionlint/blob/main/docs/checks.md",
+          "principle": "${{ ... }} 표현식 정적 타입 검사와 run: 블록의 ShellCheck 위임 실행으로 CI 런타임 장애 예방"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "actionlint 저장소 린터 (linter.go)",
+          "url": "https://github.com/rhysd/actionlint/blob/011a6d15e749bb3f2d771eed9c7aa0e7e3e10ee7/linter.go#L264-L294",
+          "principle": ".github/workflows/*.yml을 파싱해 모든 규칙 패스와 외부 shellcheck 프로세스를 실행"
+        },
+        {
+          "label": "ShellCheck AST 분석기 (Analyzer.hs)",
+          "url": "https://github.com/koalaman/shellcheck/blob/919d37c4d77a7ce16cfc76ebdd781dd6e8081fa5/src/ShellCheck/Analyzer.hs#L20-L50",
+          "principle": "POSIX/Bash 구문 트리를 순회하며 인용 누락·단어 분할·파이프 오류를 정적 분석"
+        }
+      ]
+    },
+    {
+      "id": "source-header",
+      "domain": "04-ci-security-and-quality",
+      "name": "source-header",
+      "version": "pinned SHA e3b8c121f6a4",
+      "category": "문서·코드 헤더 및 4절 주석 계약 린터 (CI · pre-commit)",
+      "role": "모든 파일의 YAML 헤더와 소스·테스트 파일의 [왜][동작][확인][한계] 4절 주석을 커밋·CI에서 엄격 강제",
+      "official_doc_root": "https://github.com/coralstay/source-header",
+      "oss_repo": "https://github.com/coralstay/source-header",
+      "oss_ref": "e3b8c121f6a47f93b2f4fe8f9902bd37998b4c17",
+      "used_in": [
+        {
+          "path": ".source-header.json",
+          "note": "검사 포함·제외 경로 및 *.bak 격리 설정"
+        },
+        {
+          "path": ".githooks/pre-commit",
+          "note": "커밋 직전 fix --staged + lint --staged --strict fail-closed 실행"
+        },
+        {
+          "path": ".github/workflows/ci.yml",
+          "note": "전용 source-header 잡에서 전체 저장소 strict 검증"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "source-header 4절 주석 및 헤더 규격",
+          "url": "https://github.com/coralstay/source-header/blob/e3b8c121f6a47f93b2f4fe8f9902bd37998b4c17/README.md",
+          "principle": "파일 목적·입출력·검증 근거·한계를 코드와 같은 파일 상단에 고정해 문서-코드 괴리 차단"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "source-header.py 설정 로더 및 린트 엔진",
+          "url": "https://github.com/coralstay/source-header/blob/e3b8c121f6a47f93b2f4fe8f9902bd37998b4c17/source-header.py#L172-L202",
+          "principle": "워크스페이스 규칙을 로드해 YAML 메타데이터·필수 4절·줄 끝 노트 표식을 검사"
+        }
+      ]
+    },
+    {
+      "id": "sonarqube",
+      "domain": "04-ci-security-and-quality",
+      "name": "SonarQube Community",
+      "version": "sonarqube:community · scanner-cli 11",
+      "category": "정적 코드 품질 · 보안 핫스팟 게이트 (CI)",
+      "role": "매 PR마다 임시 SonarQube 서비스 컨테이너를 기동해 Java 25(JaCoCo 연동)와 TypeScript 품질 게이트 검증",
+      "official_doc_root": "https://docs.sonarsource.com/sonarqube-server/latest/",
+      "oss_repo": "https://github.com/SonarSource/sonarqube",
+      "oss_ref": "26.12.0.136340",
+      "used_in": [
+        {
+          "path": "sonar-project.properties",
+          "note": "Java 25 바이트코드·JaCoCo XML·frontend/src 멀티 언어 분석 범위 선언"
+        },
+        {
+          "path": ".github/workflows/sonar.yml",
+          "note": "임시 PostgreSQL 17 + SonarQube 컨테이너 기동 후 -Dsonar.qualitygate.wait=true 게이트"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "SonarQube Quality Gates 원리",
+          "url": "https://docs.sonarsource.com/sonarqube-server/latest/quality-standards-administration/managing-quality-gates/introduction-to-quality-gates/",
+          "principle": "신규/전체 코드의 버그·취약점·코드 스멜·커버리지 임계치 충족 여부를 자동 판정"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "SonarQube QualityGateServiceImpl 평가 엔진",
+          "url": "https://github.com/SonarSource/sonarqube/blob/26.12.0.136340/server/sonar-ce-task-projectanalysis/src/main/java/org/sonar/ce/task/projectanalysis/qualitygate/QualityGateServiceImpl.java#L32-L62",
+          "principle": "스캔 측정 지표(Measure)와 품질 게이트 조건을 대조해 OK/ERROR 상태를 계산"
+        }
+      ]
+    },
+    {
+      "id": "dependabot",
+      "domain": "04-ci-security-and-quality",
+      "name": "Dependabot",
+      "version": "version: 2",
+      "category": "의존성 자동 보안 패치 (CI)",
+      "role": "Gradle·npm·Docker·Terraform·GitHub Actions 5개 생태계의 주간 그룹화 버전 업데이트 PR 자동 생성",
+      "official_doc_root": "https://docs.github.com/en/code-security/dependabot",
+      "oss_repo": "https://github.com/dependabot/dependabot-core",
+      "oss_ref": "v0.409.0",
+      "used_in": [
+        {
+          "path": ".github/dependabot.yml",
+          "note": "매주 월요일 09:00 KST 5개 생태계 그룹 업데이트 및 호환 불가 메이저 버전 제외 규칙"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Dependabot 그룹화 업데이트 및 버전 무시 정책",
+          "url": "https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference",
+          "principle": "다수 소규모 업데이트를 생태계별 1개 PR로 묶어 CI 비용과 리뷰 피로를 절감"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "dependabot-core Updater 코어 엔진",
+          "url": "https://github.com/dependabot/dependabot-core/blob/v0.409.0/updater/lib/dependabot/updater.rb#L25-L55",
+          "principle": "생태계별 파일 파서·버전 해석기·잠금 파일 갱신기를 조율해 PR 변경분을 생성"
+        }
+      ]
+    },
+    {
+      "id": "npm-audit-license-gate",
+      "domain": "04-ci-security-and-quality",
+      "name": "npm audit & SPDX 오픈소스 라이선스 게이트",
+      "version": "npm (Node 24) · check_license_policy.py",
+      "category": "의존성 취약점 · 라이선스 컴플라이언스 (CI/CD)",
+      "role": "프론트엔드 HIGH/CRITICAL 취약점 차단 및 Gradle·npm·CycloneDX SBOM 전체 대상 재귀 SPDX 라이선스 정책 강제",
+      "official_doc_root": "https://docs.npmjs.com/cli/v11/commands/npm-audit",
+      "oss_repo": "https://github.com/npm/cli",
+      "oss_ref": "libnpmpack-v8.0.6",
+      "used_in": [
+        {
+          "path": ".github/workflows/security.yml",
+          "note": "npm audit --audit-level=high 및 check_license_policy.py 통합 게이트"
+        },
+        {
+          "path": "license-policy.json",
+          "note": "Allow/Notice/Deny(AGPL/GPL/SSPL/BUSL) 정책 및 앱/OS PURL 분리 규칙"
+        },
+        {
+          "path": "scripts/check_license_policy.py",
+          "note": "OR/AND/WITH 재귀 하강 SPDX 평가기로 Apache-2.0 호환성 검증"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "npm audit 보안 권고 검증",
+          "url": "https://docs.npmjs.com/cli/v11/commands/npm-audit",
+          "principle": "package-lock.json 의존 트리를 npm Advisory DB와 대조해 지정 심각도 이상 취약점 시 실패"
+        },
+        {
+          "topic": "SPDX 라이선스 표현식 표준",
+          "url": "https://spdx.github.io/spdx-spec/v2.3/SPDX-license-expressions/",
+          "principle": "복합 라이선스(OR/AND/WITH)를 논리식으로 평가해 허용 가능한 대안 라이선스 존재 여부 판정"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "npm CLI Audit 커맨드 구현 (audit.js)",
+          "url": "https://github.com/npm/cli/blob/libnpmpack-v8.0.6/lib/commands/audit.js#L8-L38",
+          "principle": "Arborist 트리를 직렬화해 레지스트리 bulk advisory 엔드포인트에 질의하고 심각도 필터 적용"
+        }
+      ]
+    },
+    {
+      "id": "junit-5",
+      "domain": "04-ci-security-and-quality",
+      "name": "JUnit (Jupiter API · Platform 6.1.3)",
+      "version": "Platform 6.1.3 (Boot 4.2 정렬)",
+      "category": "Java 테스트 실행 프레임워크",
+      "role": "단위·WebMVC 슬라이스·실제 PostgreSQL/PubSub 통합·동시성·계약 회귀 9계층 백엔드 테스트 실행",
+      "official_doc_root": "https://junit.org/junit5/docs/current/user-guide/",
+      "oss_repo": "https://github.com/junit-team/junit5",
+      "oss_ref": "r5.11.4",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/build.gradle.kts",
+          "note": "useJUnitPlatform() 및 junit-platform-launcher:6.1.3 버전 정렬"
+        },
+        {
+          "path": "backend/settlebook-api/src/test/java/com/settlebook/api/WebMvcSliceTest.java",
+          "note": "MockMvc 기반 경량 컨트롤러·보안 슬라이스 테스트"
+        },
+        {
+          "path": "backend/settlebook-api/src/test/java/com/settlebook/api/DomainModelInvariantTest.java",
+          "note": "도메인 모델 불변식 순수 단위 테스트"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "JUnit Jupiter 확장 모델 및 생명주기",
+          "url": "https://junit.org/junit5/docs/current/user-guide/#extensions",
+          "principle": "HierarchicalTestEngine이 ExtensionContext 트리를 구성해 Spring/Testcontainers 확장 생명주기를 조율"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "JupiterTestEngine 탐색·실행 엔진",
+          "url": "https://github.com/junit-team/junit5/blob/r5.11.4/junit-jupiter-engine/src/main/java/org/junit/jupiter/engine/JupiterTestEngine.java#L41-L71",
+          "principle": "테스트 클래스·메서드 디스크립터 트리를 탐색하고 확장 콜백 순서대로 실행"
+        }
+      ]
+    },
+    {
+      "id": "archunit",
+      "domain": "04-ci-security-and-quality",
+      "name": "ArchUnit",
+      "version": "1.5.1",
+      "category": "아키텍처 경계 피트니스 테스트 (CI)",
+      "role": "바이트코드 정적 분석으로 도메인 순수성·계층 방향·JPA/jOOQ 경계·Lombok @Setter/@Data 금지 등 19개 규칙 강제",
+      "official_doc_root": "https://www.archunit.org/userguide/html/000_Index.html",
+      "oss_repo": "https://github.com/TNG/ArchUnit",
+      "oss_ref": "v1.5.1",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/src/test/java/com/settlebook/api/ArchitectureBoundaryTest.java",
+          "note": "19개 @ArchTest 규칙으로 패키지 의존성·순환 의존·엔티티 불변성 검증"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "ArchUnit 계층 아키텍처 규칙 검증",
+          "url": "https://www.archunit.org/userguide/html/000_Index.html#_layer_checks",
+          "principle": "ASM으로 컴파일된 .class 바이트코드를 읽어 호출·상속·필드 의존 그래프의 위반을 테스트 실패로 차단"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "ArchUnit Architectures 레이어 규칙 빌더",
+          "url": "https://github.com/TNG/ArchUnit/blob/v1.5.1/archunit/src/main/java/com/tngtech/archunit/library/Architectures.java#L1-L31",
+          "principle": "layeredArchitecture() DSL로 계층 정의와 허용 접근 방향을 ArchRule로 컴파일"
+        }
+      ]
+    },
+    {
+      "id": "quicktheories",
+      "domain": "04-ci-security-and-quality",
+      "name": "QuickTheories",
+      "version": "0.26",
+      "category": "속성 기반 테스트 (Property-Based Testing)",
+      "role": "무작위 주문·수수료·할인 입력 2,500건 생성 및 반례 축소(Shrinking)로 복식부기 차대변 항등식 검증",
+      "official_doc_root": "https://github.com/quicktheories/QuickTheories",
+      "oss_repo": "https://github.com/quicktheories/QuickTheories",
+      "oss_ref": "quicktheories-parent-0.25",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/src/test/java/com/settlebook/api/settlement/engine/SettlementPropertyBasedTest.java",
+          "note": "2,500+ 무작위 정산 시나리오에서 차변합=대변합 및 원단위 보존 불변식 검증"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "QuickTheories 생성기·축소(Shrinking) 원리",
+          "url": "https://github.com/quicktheories/QuickTheories#quicktheories",
+          "principle": "의사 난수 소스로 입력 공간을 탐색하고 실패 시 최소 반례로 자동 축소해 경계 버그 발견"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "QuickTheory 속성 검증 진입점",
+          "url": "https://github.com/quicktheories/QuickTheories/blob/quicktheories-parent-0.25/core/src/main/java/org/quicktheories/QuickTheory.java#L23-L53",
+          "principle": "forAll() 생성기 조합과 checkAssert() 실행·반례 축소 루프를 연결하는 API"
+        }
+      ]
+    },
+    {
+      "id": "testcontainers",
+      "domain": "04-ci-security-and-quality",
+      "name": "Testcontainers Java",
+      "version": "Spring Boot 4.2 관리 (PostgreSQL · GCloud · Grafana)",
+      "category": "실제 컨테이너 기반 통합 테스트 (CI)",
+      "role": "임시 PostgreSQL 18·GCP Pub/Sub 에뮬레이터 컨테이너를 기동해 RLS·파티션·동시성·jOOQ 코드 생성을 실환경 검증",
+      "official_doc_root": "https://java.testcontainers.org/",
+      "oss_repo": "https://github.com/testcontainers/testcontainers-java",
+      "oss_ref": "2.0.5",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/src/test/java/com/settlebook/api/TestcontainersConfiguration.java",
+          "note": "@ServiceConnection 기반 PostgreSQL 18 컨테이너 자동 바인딩"
+        },
+        {
+          "path": "backend/settlebook-api/src/test/java/com/settlebook/api/M3PubSubEmulatorIntegrationTest.java",
+          "note": "PubSubEmulatorContainer 기반 실제 발행/구독/ack 통합 검증"
+        },
+        {
+          "path": "backend/settlebook-api/src/jooqCodegen/java/com/settlebook/api/codegen/JooqCodegenRunner.java",
+          "note": "빌드 시점 임시 PostgreSQL 18 기동으로 jOOQ 코드 생성"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Testcontainers PostgreSQL 모듈",
+          "url": "https://java.testcontainers.org/modules/databases/postgres/",
+          "principle": "인메모리 H2 대신 실제 PostgreSQL 컨테이너로 파티셔닝·RLS·권고 잠금 동작을 정확히 재현"
+        },
+        {
+          "topic": "Testcontainers GCloud Pub/Sub 에뮬레이터 모듈",
+          "url": "https://java.testcontainers.org/modules/gcloud/",
+          "principle": "클라우드 과금 없이 gRPC 기반 Pub/Sub 에뮬레이터 컨테이너로 메시징 파이프라인 검증"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "PostgreSQLContainer 모듈 구현",
+          "url": "https://github.com/testcontainers/testcontainers-java/blob/2.0.5/modules/postgresql/src/main/java/org/testcontainers/containers/PostgreSQLContainer.java#L21-L51",
+          "principle": "동적 포트 바인딩·JDBC URL 합성·WaitStrategy 준비 대기를 캡슐화한 컨테이너 래퍼"
+        }
+      ]
+    },
+    {
+      "id": "jacoco-pitest",
+      "domain": "04-ci-security-and-quality",
+      "name": "JaCoCo & PITest",
+      "version": "JaCoCo 0.8.16 · PITest 1.19.0",
+      "category": "코드 커버리지 · 바이트코드 변이 테스트 (CI)",
+      "role": "전체 줄 >=80%·핵심 패키지 줄 >=90%/분기 >=80% 강제 + 바이트코드 변이 살상률 >=80%로 테스트 변별력 실측",
+      "official_doc_root": "https://www.jacoco.org/jacoco/trunk/doc/",
+      "oss_repo": "https://github.com/jacoco/jacoco",
+      "oss_ref": "v0.8.16",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/build.gradle.kts",
+          "note": "jacocoTestCoverageVerification 규칙 및 pitest mutationThreshold=80(핵심 정산·아웃박스 클래스)"
+        },
+        {
+          "path": ".github/workflows/ci.yml",
+          "note": "./gradlew check pitest 실행 및 XML 리포트 아티팩트 업로드"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "JaCoCo 바이트코드 프로브 계측 원리",
+          "url": "https://www.jacoco.org/jacoco/trunk/doc/flow.html",
+          "principle": "클래스 로드 시 제어 흐름 그래프 분기점에 boolean 프로브를 삽입해 실행된 명령·분기 측정"
+        },
+        {
+          "topic": "PITest 변이 테스트 (Mutation Testing)",
+          "url": "https://pitest.org/quickstart/mutators/",
+          "principle": "조건 반전·산술 치환 변이체를 바이트코드에 주입하고 테스트가 변이체를 실패(Kill)시키는지 측정"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "JaCoCo Analyzer 바이트코드 커버리지 분석기",
+          "url": "https://github.com/jacoco/jacoco/blob/v0.8.16/org.jacoco.core/src/org/jacoco/core/analysis/Analyzer.java#L48-L78",
+          "principle": "실행된 프로브 배열과 .class 제어 흐름을 역매핑해 줄·분기 커버리지 트리를 산출"
+        },
+        {
+          "label": "PITest GregorMutater 바이트코드 변이 생성기",
+          "url": "https://github.com/hcoles/pitest/blob/1.31.0/pitest/src/main/java/org/pitest/mutationtest/engine/gregor/GregorMutater.java#L44-L74",
+          "principle": "ASM ClassVisitor로 대상 메서드의 바이트코드 명령을 치환해 변이체 클래스를 생성"
+        }
+      ]
+    },
+    {
+      "id": "k6",
+      "domain": "04-ci-security-and-quality",
+      "name": "Grafana k6",
+      "version": "k6 (Go 기반 부하 엔진)",
+      "category": "성능 · 무중단 부하 검증",
+      "role": "웹훅 대량 수집·24만 행 키셋 원장 조회·롤아웃 무중단 스모크 부하 시나리오 및 p95/오류율 임계치 검증",
+      "official_doc_root": "https://grafana.com/docs/k6/latest/",
+      "oss_repo": "https://github.com/grafana/k6",
+      "oss_ref": "006583cf0feebccbb106a05ef3ea705759b4be00",
+      "used_in": [
+        {
+          "path": "loadtest/k6/webhook-ingestion-load.js",
+          "note": "고동시성 HMAC 서명 배달 웹훅 수집 부하 스크립트"
+        },
+        {
+          "path": "loadtest/k6/ledger-keyset-query-load.js",
+          "note": "키셋 페이지네이션 원장 조회 지연 실측 스크립트"
+        },
+        {
+          "path": "loadtest/k6/zero-downtime-smoke.js",
+          "note": "롤아웃 중 HTTP 5xx 0건 무중단 스모크 검증"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "k6 Executors (가상 사용자 스케줄링)",
+          "url": "https://grafana.com/docs/k6/latest/using-k6/scenarios/executors/",
+          "principle": "Go 고루틴 위에서 내장 JS 런타임(goja)으로 수천 개 가상 사용자를 저오버헤드로 스케줄링"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "k6 RampingVUs 실행기 (ramping_vus.go)",
+          "url": "https://github.com/grafana/k6/blob/006583cf0feebccbb106a05ef3ea705759b4be00/lib/executor/ramping_vus.go#L27-L57",
+          "principle": "단계별(stages) 목표 가상 사용자 곡선에 따라 고루틴 풀을 동적으로 증감시키는 스케줄러"
+        }
+      ]
+    },
+    {
+      "id": "opentelemetry",
+      "domain": "05-observability",
+      "name": "OpenTelemetry Java",
+      "version": "BOM 1.69.0",
+      "category": "분산 추적 · 관측성 표준",
+      "role": "W3C TraceContext 전파, HTTP/DB/gRPC 구간(Span) 추적, OTLP 내보내기 및 Spring Boot OTEL 통합",
+      "official_doc_root": "https://opentelemetry.io/docs/languages/java/",
+      "oss_repo": "https://github.com/open-telemetry/opentelemetry-java",
+      "oss_ref": "v1.69.1",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/build.gradle.kts",
+          "note": "spring-boot-starter-opentelemetry + opentelemetry-bom:1.69.0 버전 고정"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/resources/application.yaml",
+          "note": "OTLP 추적·샘플링 및 구조화 로그 traceId/spanId 상관관계 설정"
+        },
+        {
+          "path": "docker-compose.yml",
+          "note": "로컬 Grafana OTEL LGTM(Tempo/Prometheus/Loki) 수신 스택 연결"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "OpenTelemetry Trace API 및 W3C Context 전파",
+          "url": "https://opentelemetry.io/docs/specs/otel/trace/api/",
+          "principle": "traceparent 헤더로 서비스 경계를 넘어 부모-자식 스팬 트리를 연결하는 표준 명세"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "SdkTracerProvider 스팬 파이프라인 (SdkTracerProvider.java)",
+          "url": "https://github.com/open-telemetry/opentelemetry-java/blob/v1.69.1/sdk/trace/src/main/java/io/opentelemetry/sdk/trace/SdkTracerProvider.java#L34-L64",
+          "principle": "Sampler·SpanProcessor·Resource를 조합해 스팬을 배치 내보내기하는 SDK 코어"
+        }
+      ]
+    },
+    {
+      "id": "micrometer",
+      "domain": "05-observability",
+      "name": "Micrometer",
+      "version": "1.x (Spring Boot 4.2.0 관리)",
+      "category": "애플리케이션 지표 파사드",
+      "role": "정산 대사·아웃박스·회로 차단기·JVM 지표를 벤더 중립 MeterRegistry로 계측해 Prometheus 포맷으로 노출",
+      "official_doc_root": "https://docs.micrometer.io/micrometer/reference/",
+      "oss_repo": "https://github.com/micrometer-metrics/micrometer",
+      "oss_ref": "v1.18.1",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationService.java",
+          "note": "MeterRegistry 커스텀 대사 불일치 카운터·타이머 계측"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/ErpClientConfig.java",
+          "note": "Resilience4j TaggedCircuitBreakerMetrics를 MeterRegistry에 바인딩"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Micrometer 핵심 계측 개념 (Counter · Timer · Gauge)",
+          "url": "https://docs.micrometer.io/micrometer/reference/concepts.html",
+          "principle": "저카디널리티 태그와 다차원 미터 추상화로 Prometheus/OTLP 백엔드 교체 비용 최소화"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "MeterRegistry 추상 레지스트리 (MeterRegistry.java)",
+          "url": "https://github.com/micrometer-metrics/micrometer/blob/v1.18.1/micrometer-core/src/main/java/io/micrometer/core/instrument/MeterRegistry.java#L69-L99",
+          "principle": "Meter.Id 기반 동시성 맵에 Counter/Timer/Gauge 인스턴스를 등록하고 필터링·내보내기 수행"
+        }
+      ]
+    },
+    {
+      "id": "prometheus",
+      "domain": "05-observability",
+      "name": "Prometheus",
+      "version": "v3.1.0 (GKE Managed · 로컬 LGTM)",
+      "category": "시계열 지표 수집 · 경보",
+      "role": "/actuator/prometheus 풀(Pull) 방식 지표 수집 및 Google Managed Prometheus PodMonitoring 연동",
+      "official_doc_root": "https://prometheus.io/docs/introduction/overview/",
+      "oss_repo": "https://github.com/prometheus/prometheus",
+      "oss_ref": "v3.1.0",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/build.gradle.kts",
+          "note": "micrometer-registry-prometheus 런타임 의존성 추가"
+        },
+        {
+          "path": "deploy/helm/settlebook-api/templates/podmonitoring.yaml",
+          "note": "GKE Google Managed Prometheus PodMonitoring 스크래핑 선언"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/resources/application.yaml",
+          "note": "Actuator prometheus 엔드포인트 노출 설정"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Prometheus 시계열 데이터 모델 및 스크래핑",
+          "url": "https://prometheus.io/docs/concepts/data_model/",
+          "principle": "메트릭명과 레이블 집합으로 시계열을 식별하고 주기적 HTTP GET으로 시계열 DB(TSDB)에 적재"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Prometheus 스크래프 루프 (scrape/scrape.go)",
+          "url": "https://github.com/prometheus/prometheus/blob/v3.1.0/scrape/scrape.go#L1356-L1386",
+          "principle": "설정된 간격마다 대상 HTTP 엔드포인트에서 텍스트/OpenMetrics 지표를 수집해 TSDB에 기록"
+        }
+      ]
+    }
+  ]
+}
