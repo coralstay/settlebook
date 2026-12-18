@@ -320,9 +320,11 @@ class CiCdPipelineContractTest(unittest.TestCase):
         ):
             self.assertIn(token, cloudrun_text, f"deploy-cloudrun.yml missing {token}")
 
-        # 배포 전략 단일 명세 문서 및 1차 검증 링크 존재 확인
+        # 배포 전략 단일 명세 문서, README 연결 및 1차 검증 링크 존재 확인
         strategy_doc = REPO_ROOT / "docs" / "DEPLOYMENT_STRATEGY.md"
         self.assertTrue(strategy_doc.is_file(), "docs/DEPLOYMENT_STRATEGY.md missing")
+        readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("docs/DEPLOYMENT_STRATEGY.md", readme_text, "README.md must link to docs/DEPLOYMENT_STRATEGY.md")
         strategy_text = strategy_doc.read_text(encoding="utf-8")
         for required_link in (
             "https://docs.cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration",
