@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 외부 메시지 브로커 컨테이너 없이 경량 통합 테스트에서도 아웃박스에서 전표 전송까지 종단 검증할 수 있어야 한다.
 // [동작] spring.cloud.gcp.pubsub.enabled=false 조건에서 활성화되어 VoucherCreatedEvent를 수신하면
@@ -17,6 +17,7 @@
 package com.settlebook.api.outbox;
 
 import com.settlebook.api.voucher.VoucherDispatchService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -24,14 +25,11 @@ import org.springframework.stereotype.Component;
  * In-process fallback publisher used when Google Cloud Pub/Sub is explicitly disabled in lightweight tests.
  */
 @Component
+@RequiredArgsConstructor
 @ConditionalOnProperty(prefix = "spring.cloud.gcp.pubsub", name = "enabled", havingValue = "false")
 public class DirectVoucherEventPublisher implements VoucherEventPublisher {
 
 	private final VoucherDispatchService voucherDispatchService;
-
-	public DirectVoucherEventPublisher(VoucherDispatchService voucherDispatchService) {
-		this.voucherDispatchService = voucherDispatchService;
-	}
 
 	@Override
 	public void publish(VoucherCreatedEvent event) {

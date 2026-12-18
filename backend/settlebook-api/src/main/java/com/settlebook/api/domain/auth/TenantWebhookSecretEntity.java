@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 배달 플랫폼 웹훅 요청을 테넌트별로 독립 검증하려면 테넌트와 플랫폼 코드 조합마다 별도의
 //   해시 기반 메시지 인증 코드(HMAC-SHA256) 비밀키와 활성 여부를 데이터베이스에 관리해야 한다.
@@ -27,7 +27,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.ToString;
 
+@Getter
+@ToString
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "tenant_webhook_secrets")
 public class TenantWebhookSecretEntity {
@@ -42,6 +49,7 @@ public class TenantWebhookSecretEntity {
 	@Column(name = "platform_code", nullable = false, length = 32, updatable = false)
 	private String platformCode;
 
+	@ToString.Exclude
 	@Column(name = "secret_key", nullable = false, length = 256, updatable = false)
 	private String secretKey;
 
@@ -53,9 +61,6 @@ public class TenantWebhookSecretEntity {
 
 	@Column(name = "rotated_at")
 	private Instant rotatedAt;
-
-	protected TenantWebhookSecretEntity() {
-	}
 
 	public TenantWebhookSecretEntity(
 		UUID id,
@@ -71,25 +76,5 @@ public class TenantWebhookSecretEntity {
 		this.secretKey = secretKey;
 		this.active = active;
 		this.createdAt = createdAt;
-	}
-
-	public UUID getId() {
-		return id;
-	}
-
-	public UUID getTenantId() {
-		return tenantId;
-	}
-
-	public String getPlatformCode() {
-		return platformCode;
-	}
-
-	public String getSecretKey() {
-		return secretKey;
-	}
-
-	public boolean isActive() {
-		return active;
 	}
 }

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 외부 배달 플랫폼에서 수신한 원본 JSON 페이로드와 서명 헤더를 변조 없이 감사 이력으로 보존하고,
 //   중복 웹훅 재전송을 영업일 파티션 단위의 멱등성 제약으로 차단해야 한다.
@@ -28,9 +28,14 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "raw_delivery_events")
 public class RawDeliveryEventEntity {
@@ -60,9 +65,6 @@ public class RawDeliveryEventEntity {
 	@Column(name = "received_at", nullable = false, updatable = false)
 	private Instant receivedAt;
 
-	protected RawDeliveryEventEntity() {
-	}
-
 	public RawDeliveryEventEntity(
 		RawDeliveryEventId id,
 		UUID tenantId,
@@ -81,21 +83,5 @@ public class RawDeliveryEventEntity {
 		this.signatureHeader = signatureHeader;
 		this.payload = payload;
 		this.receivedAt = receivedAt;
-	}
-
-	public RawDeliveryEventId getId() {
-		return id;
-	}
-
-	public UUID getTenantId() {
-		return tenantId;
-	}
-
-	public String getPlatformCode() {
-		return platformCode;
-	}
-
-	public String getExternalEventId() {
-		return externalEventId;
 	}
 }

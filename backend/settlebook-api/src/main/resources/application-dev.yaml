@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-13'
+# updated_date: '2026-12-17'
 # ---
 
 spring:
@@ -17,6 +17,11 @@ spring:
 settlebook:
   features:
     environment: ${SETTLEBOOK_ENVIRONMENT:dev}
+  grpc:
+    enabled: ${SETTLEBOOK_GRPC_ENABLED:true}
+  experiment:
+    enabled: ${SETTLEBOOK_EXPERIMENT_ENABLED:true}
+    cli-enabled: ${SETTLEBOOK_EXPERIMENT_CLI_ENABLED:true}
   pubsub:
     subscriber:
       enabled: ${SETTLEBOOK_PUBSUB_SUBSCRIBER_ENABLED:true}

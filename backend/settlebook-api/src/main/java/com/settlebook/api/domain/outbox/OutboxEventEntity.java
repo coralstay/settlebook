@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 정산 분개·전표 저장과 외부 메시지 발행(Google Cloud Pub/Sub 또는 회계 전표 디스패치) 사이의
 //   이중 쓰기 유실을 방지하려면 발행 대상 이벤트를 같은 데이터베이스 트랜잭션에 아웃박스 행으로
@@ -28,9 +28,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "outbox_events")
 public class OutboxEventEntity {
@@ -76,9 +81,6 @@ public class OutboxEventEntity {
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
-	protected OutboxEventEntity() {
-	}
-
 	public OutboxEventEntity(
 		UUID id,
 		UUID tenantId,
@@ -107,13 +109,5 @@ public class OutboxEventEntity {
 		this.publishedAt = publishedAt;
 		this.lastError = lastError;
 		this.createdAt = createdAt;
-	}
-
-	public UUID getId() {
-		return id;
-	}
-
-	public String getStatus() {
-		return status;
 	}
 }

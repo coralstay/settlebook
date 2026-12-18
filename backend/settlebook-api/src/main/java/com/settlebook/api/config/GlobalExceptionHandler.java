@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 인증·인가 실패, 입력 검증 오류, 잘못된 JSON 요청, 자원 미존재, 도메인 상태 충돌, 미처리 내부 오류를
 //   컨트롤러마다 중복 처리하지 않고 내부 클래스명·스택 트레이스 노출 없이 RFC 9457 ProblemDetail로 반환해야 한다.
@@ -24,8 +24,7 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DeadlockLoserDataAccessException;
@@ -46,10 +45,10 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
-	private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 	private static final String PROBLEM_TYPE_BASE = "https://settlebook.dev/problems/";
 
 	@ExceptionHandler(BadCredentialsException.class)
@@ -227,10 +226,41 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return "Malformed JSON request payload";
 	}
 
-	private static String sanitizeMessage(String raw, String fallback) {
-		if (raw == null || raw.isBlank() || raw.contains("com.settlebook.") || raw.contains("java.") || raw.contains("org.springframework.")) {
+	private static final int MAX_CLIENT_ERROR_MESSAGE_LENGTH = 240;
+	private static final List<String> FORBIDDEN_ERROR_FRAGMENTS = List.of(
+		"com.settlebook.",
+		"java.",
+		"javax.",
+		"jakarta.",
+		"org.springframework.",
+		"org.postgresql.",
+		"org.jooq.",
+		"org.hibernate.",
+		"tools.jackson.",
+		"io.github.resilience4j.",
+		"PSQLException",
+		"SQL [",
+		"ERROR:",
+		"relation \"",
+		"column \"",
+		"constraint \"",
+		"\n",
+		"\r"
+	);
+
+	static String sanitizeMessage(String raw, String fallback) {
+		if (raw == null || raw.isBlank()) {
 			return fallback;
 		}
-		return raw;
+		for (String forbidden : FORBIDDEN_ERROR_FRAGMENTS) {
+			if (raw.contains(forbidden)) {
+				return fallback;
+			}
+		}
+		String trimmed = raw.trim();
+		if (trimmed.length() > MAX_CLIENT_ERROR_MESSAGE_LENGTH) {
+			return trimmed.substring(0, MAX_CLIENT_ERROR_MESSAGE_LENGTH) + "...";
+		}
+		return trimmed;
 	}
 }

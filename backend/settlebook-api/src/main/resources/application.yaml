@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-18'
 # ---
 
 spring:
@@ -78,6 +78,12 @@ server:
 settlebook:
   features:
     environment: ${SETTLEBOOK_ENVIRONMENT:prod}
+  grpc:
+    enabled: ${SETTLEBOOK_GRPC_ENABLED:false}
+    port: ${SETTLEBOOK_GRPC_PORT:9091}
+  experiment:
+    enabled: ${SETTLEBOOK_EXPERIMENT_ENABLED:false}
+    cli-enabled: ${SETTLEBOOK_EXPERIMENT_CLI_ENABLED:false}
   scheduling:
     enabled: ${SETTLEBOOK_SCHEDULING_ENABLED:true}
   outbox:

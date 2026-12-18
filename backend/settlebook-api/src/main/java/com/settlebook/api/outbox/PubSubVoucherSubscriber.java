@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] Pub/Sub 토픽에 발행된 전표 이벤트를 비동기 워커가 소비해 외부 회계 전사적 자원 관리 시스템으로 전송해야 한다.
 // [동작] settlebook.pubsub.subscriber.enabled=true일 때 구독 스트림을 시작해 메시지를 VoucherCreatedEvent로 역직렬화하고,
@@ -21,25 +21,25 @@ import com.google.cloud.spring.pubsub.core.PubSubTemplate;
 import com.settlebook.api.kernel.VoucherStatus;
 import com.settlebook.api.voucher.VoucherDispatchService;
 import jakarta.annotation.PreDestroy;
+import java.util.NoSuchElementException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
  * Subscribes to the Google Cloud Pub/Sub voucher subscription and delegates to VoucherDispatchService.
  */
+@Slf4j
 @Component
 @ConditionalOnProperty(prefix = "settlebook.pubsub.subscriber", name = "enabled", havingValue = "true")
 public class PubSubVoucherSubscriber {
-
-	private static final Logger log = LoggerFactory.getLogger(PubSubVoucherSubscriber.class);
 
 	private final PubSubTemplate pubSubTemplate;
 	private final VoucherDispatchService dispatchService;
@@ -74,10 +74,15 @@ public class PubSubVoucherSubscriber {
 	}
 
 	/**
-	 * Returns true to ACK (terminal SENT/DEAD_LETTER) or false to NACK (transient FAILED/exception)
-	 * so Google Cloud Pub/Sub exponential backoff and Dead-Letter Topic handle automated retry.
+	 * Returns true to ACK (terminal SENT/DEAD_LETTER) or false to NACK (transient FAILED/exception or poison payload)
+	 * so Google Cloud Pub/Sub exponential backoff and Terraform-configured Dead-Letter Topic (max_delivery_attempts=5)
+	 * handle automated retry and forensic quarantine without silent message loss.
 	 */
 	boolean processMessagePayload(String rawJson, String messageId) {
+		if (rawJson == null || rawJson.isBlank()) {
+			log.error("Poison Pub/Sub voucher message (blank payload) id={}; NACKing for Dead-Letter Topic routing", messageId);
+			return false;
+		}
 		try {
 			VoucherCreatedEvent event = objectMapper.readValue(rawJson, VoucherCreatedEvent.class);
 			VoucherDispatchService.DispatchOutcome outcome = dispatchService.dispatch(event.tenantId(), event.voucherId());
@@ -87,6 +92,10 @@ public class PubSubVoucherSubscriber {
 				return false;
 			}
 			return true;
+		} catch (JacksonException | IllegalArgumentException | NullPointerException | NoSuchElementException ex) {
+			log.error("Non-retryable poison Pub/Sub voucher message id={} reason={}; NACKing for Dead-Letter Topic routing",
+				messageId, ex.getMessage());
+			return false;
 		} catch (Exception ex) {
 			log.error("Failed processing Pub/Sub voucher message id={}", messageId, ex);
 			return false;

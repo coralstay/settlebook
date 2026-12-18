@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 복식부기 원장 기장, 원분개 복원, 전표 및 트랜잭션 아웃박스 적재 SQL을 수집 오케스트레이터에서 분리해 단일 책임 원칙을 지킨다.
 // [동작] LedgerDraft를 월별 파티션 테이블(ledger_entries, ledger_lines)에 삽입·복원하고 동일 트랜잭션에 PENDING 전표와 아웃박스를 적재한다.
@@ -30,6 +30,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
 import org.jooq.JSONB;
 import org.springframework.stereotype.Repository;
@@ -39,15 +41,11 @@ import tools.jackson.databind.ObjectMapper;
  * Hexagonal jOOQ persistence adapter for atomic double-entry ledger, voucher, and outbox posting.
  */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class LedgerPostingRepository {
 
 	private final DSLContext dsl;
 	private final ObjectMapper objectMapper;
-
-	LedgerPostingRepository(DSLContext dsl, ObjectMapper objectMapper) {
-		this.dsl = dsl;
-		this.objectMapper = objectMapper;
-	}
 
 	UUID persistLedgerDraft(
 		UUID tenantId,

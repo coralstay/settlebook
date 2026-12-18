@@ -5,19 +5,23 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 외부 회계 전사적 자원 관리 시스템의 지연·장애가 데이터베이스 커넥션 풀 고갈로 전파되지 않게 트랜잭션 경계를 격리하고, 상태 전이 규칙은 AccountingVoucher 도메인 객체에 위임한다.
-// [동작] 짧은 행 수준 보안 트랜잭션으로 VoucherRepository에서 전표를 복원한 뒤, 트랜잭션 밖에서 Resilience4j 회로 차단기를 거쳐 외부 회계 시스템에 전송하고 markSent()/recordDispatchFailure() 결과를 저장한다.
-// [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
-// [한계] 1단계 조회와 2단계 전송 사이 낙관적 잠금이 없어 동일 전표의 동시 수동 재전송 시 외부 회계 시스템의 멱등 키 중복 처리에 의존한다.
+// [동작] 짧은 행 수준 보안 트랜잭션으로 전표를 조회한 뒤 트랜잭션 밖에서 회로 차단기로 전송하고,
+//   3단계 저장 트랜잭션에서 FOR UPDATE 행 잠금으로 최신 전표에 상태 전이를 반영해 동시 갱신 손실과 사서함 역행을 방지한다.
+// [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, M4ReconciliationAndQueryOptimizationTest,
+//   ConcurrencyStressIntegrationTest, VoucherDispatchSafeguardTest, ArchitectureBoundaryTest로 검증했다.
+// [한계] 일괄 재전송 중복 차단은 단일 JVM 프로세스 내 테넌트 단위 상호 배제이며, 다중 파드 간 동시 일괄 재전송 직렬화는 외부 회계 시스템 멱등 키와 단건 FOR UPDATE 전이에 의존한다.
 
 package com.settlebook.api.voucher;
 
+import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.VoucherStatus;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -25,22 +29,33 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import java.util.function.Consumer;
+import lombok.Builder;
+import lombok.NonNull;
+import lombok.With;
+import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 /**
  * Application service orchestrating AccountingVoucher domain state transitions, VoucherRepository persistence,
  * and out-of-transaction AccountingErpClient HTTP calls protected by Resilience4j CircuitBreaker.
  */
+@Slf4j
 @Service
 public class VoucherDispatchService {
 
-	private static final Logger log = LoggerFactory.getLogger(VoucherDispatchService.class);
 	static final int MAX_REPLAY_BATCH = 50;
+	static final int MAX_EXTERNAL_VOUCHER_NO_LENGTH = 128;
+	static final long STALE_PENDING_REPLAY_MINUTES = 5L;
 
 	private final VoucherRepository voucherRepository;
 	private final TenantTransactionExecutor tenantTx;
@@ -49,6 +64,8 @@ public class VoucherDispatchService {
 	private final Semaphore erpBulkhead;
 	private final ErpClientProperties properties;
 	private final Clock clock;
+	private final Set<UUID> activeBatchReplays = ConcurrentHashMap.newKeySet();
+	private final ConcurrentHashMap<UUID, CompletableFuture<DispatchOutcome>> inFlightDispatches = new ConcurrentHashMap<>();
 
 	public VoucherDispatchService(
 		VoucherRepository voucherRepository,
@@ -68,7 +85,38 @@ public class VoucherDispatchService {
 		this.clock = clock;
 	}
 
-	public DispatchOutcome dispatch(UUID tenantId, UUID voucherId) {
+	public DispatchOutcome dispatch(@NonNull UUID tenantId, @NonNull UUID voucherId) {
+		// Single-flight coalescing per voucherId: prevents N concurrent callers on one voucher from
+		// amplifying external ERP POST traffic by N or tripping the shared CircuitBreaker from a single voucher.
+		CompletableFuture<DispatchOutcome> created = new CompletableFuture<>();
+		CompletableFuture<DispatchOutcome> existing = inFlightDispatches.putIfAbsent(voucherId, created);
+		if (existing != null) {
+			return awaitCoalescedDispatch(existing);
+		}
+		try {
+			DispatchOutcome outcome = executeDispatch(tenantId, voucherId);
+			created.complete(outcome);
+			return outcome;
+		} catch (Throwable ex) {
+			created.completeExceptionally(ex);
+			throw ex;
+		} finally {
+			inFlightDispatches.remove(voucherId, created);
+		}
+	}
+
+	private DispatchOutcome awaitCoalescedDispatch(CompletableFuture<DispatchOutcome> inFlight) {
+		try {
+			return inFlight.join();
+		} catch (CompletionException ex) {
+			if (ex.getCause() instanceof RuntimeException runtime) {
+				throw runtime;
+			}
+			throw new IllegalStateException("Coalesced voucher dispatch failed", ex.getCause());
+		}
+	}
+
+	private DispatchOutcome executeDispatch(UUID tenantId, UUID voucherId) {
 		// Step 1: Reconstitute rich AccountingVoucher + balanced ERP payload inside a short RLS transaction
 		VoucherRepository.VoucherDispatchBundle bundle = tenantTx.executeAsTenant(
 			tenantId,
@@ -79,6 +127,19 @@ public class VoucherDispatchService {
 			return DispatchOutcome.from(voucher);
 		}
 
+		// Step 1.5 (Read-Before-Retry): For retried vouchers (e.g., after commit-then-timeout 504),
+		// probe external ERP by idempotencyKey before issuing another POST to prevent duplicate posting.
+		if (voucher.attemptCount() > 0 || voucher.status() != VoucherStatus.PENDING) {
+			Optional<String> alreadyPostedNo = probeExistingVoucherOnErp(tenantId, voucher);
+			if (alreadyPostedNo.isPresent()) {
+				OffsetDateTime sentAt = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+				String existingNo = alreadyPostedNo.get();
+				log.info("Read-before-retry recovered already-posted ERP voucherId={} externalVoucherNo={}",
+					voucher.id(), existingNo);
+				return applyLockedTransition(tenantId, voucherId, fresh -> fresh.markSent(existingNo, sentAt));
+			}
+		}
+
 		// Step 2: Invoke external Accounting ERP OUTSIDE database transaction via bulkhead + Resilience4j CircuitBreaker
 		boolean permitAcquired = false;
 		AccountingErpClient.ErpVoucherResponse response;
@@ -86,69 +147,169 @@ public class VoucherDispatchService {
 			permitAcquired = erpBulkhead.tryAcquire(properties.bulkheadMaxWait().toMillis(), TimeUnit.MILLISECONDS);
 			if (!permitAcquired) {
 				OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-				voucher.recordTransientDeferral("ERP_BULKHEAD_SATURATED: max concurrent ERP calls reached", now);
 				log.warn("ERP bulkhead saturated; deferring voucherId={} without consuming attemptCount", voucher.id());
-				tenantTx.runAsTenant(tenantId, () -> voucherRepository.saveState(voucher));
-				return DispatchOutcome.from(voucher);
+				return applyLockedTransition(
+					tenantId, voucherId,
+					fresh -> fresh.recordTransientDeferral("ERP_BULKHEAD_SATURATED: max concurrent ERP calls reached", now)
+				);
 			}
-			response = erpCircuitBreaker.executeSupplier( // ---- 2
-				() -> erpClient.postVoucher(bundle.erpRequest())
-			);
+			response = erpCircuitBreaker.executeSupplier(() -> { // ---- 2
+				AccountingErpClient.ErpVoucherResponse raw = erpClient.postVoucher(bundle.erpRequest());
+				if (raw == null || raw.externalVoucherNo() == null || raw.externalVoucherNo().isBlank()) {
+					throw new IllegalStateException("ERP returned empty externalVoucherNo");
+				}
+				if (raw.externalVoucherNo().length() > MAX_EXTERNAL_VOUCHER_NO_LENGTH) {
+					throw new IllegalStateException(
+						"ERP returned oversized externalVoucherNo length=" + raw.externalVoucherNo().length()
+					);
+				}
+				return raw;
+			});
 		} catch (InterruptedException ie) {
 			Thread.currentThread().interrupt();
 			OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-			voucher.recordTransientDeferral("DISPATCH_INTERRUPTED", now);
-			tenantTx.runAsTenant(tenantId, () -> voucherRepository.saveState(voucher));
-			return DispatchOutcome.from(voucher);
+			return applyLockedTransition(
+				tenantId, voucherId,
+				fresh -> fresh.recordTransientDeferral("DISPATCH_INTERRUPTED", now)
+			);
 		} catch (CallNotPermittedException cbEx) {
 			OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-			voucher.recordTransientDeferral("CIRCUIT_BREAKER_OPEN: " + cbEx.getMessage(), now);
 			log.warn("ERP circuit breaker OPEN; deferring voucherId={} without consuming attemptCount={} cbState={}",
 				voucher.id(), voucher.attemptCount(), erpCircuitBreaker.getState());
-			tenantTx.runAsTenant(tenantId, () -> voucherRepository.saveState(voucher));
-			return DispatchOutcome.from(voucher);
+			return applyLockedTransition(
+				tenantId, voucherId,
+				fresh -> fresh.recordTransientDeferral("CIRCUIT_BREAKER_OPEN: " + cbEx.getMessage(), now)
+			);
 		} catch (Exception ex) {
 			String errorReason = ex.getClass().getSimpleName() + ": " + ex.getMessage();
 			OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-
-			voucher.recordDispatchFailure(errorReason, properties.maxVoucherAttempts(), now); // ---- 3
-			log.warn("ERP voucher dispatch failed voucherId={} status={} attempt={} cbState={} reason={}",
-				voucher.id(), voucher.status(), voucher.attemptCount(), erpCircuitBreaker.getState(), voucher.lastError());
-
-			tenantTx.runAsTenant(tenantId, () -> voucherRepository.saveState(voucher));
-			return DispatchOutcome.from(voucher);
+			DispatchOutcome outcome = applyLockedTransition(
+				tenantId, voucherId,
+				fresh -> fresh.recordDispatchFailure(errorReason, properties.maxVoucherAttempts(), now) // ---- 3
+			);
+			log.warn("ERP voucher dispatch failed voucherId={} status={} cbState={} reason={}",
+				voucher.id(), outcome.status(), erpCircuitBreaker.getState(), outcome.error());
+			return outcome;
 		} finally {
 			if (permitAcquired) {
 				erpBulkhead.release();
 			}
 		}
 
-		// Step 3: Persist SENT state outside the ERP failure catch so a transient DB commit error never
-		// calls recordDispatchFailure() on an already-SENT in-memory voucher (idempotent replay recovers cleanly).
+		// Step 3: Persist SENT state under FOR UPDATE outside the ERP failure catch so concurrent workers
+		// never lose attemptCount increments or regress DEAD_LETTER/SENT rows.
 		OffsetDateTime sentAt = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-		voucher.markSent(response.externalVoucherNo(), sentAt);
-		tenantTx.runAsTenant(tenantId, () -> voucherRepository.saveState(voucher));
-		return DispatchOutcome.from(voucher);
+		String externalNo = response.externalVoucherNo();
+		return applyLockedTransition(tenantId, voucherId, fresh -> fresh.markSent(externalNo, sentAt));
 	}
 
-	public List<DispatchOutcome> replayFailedAndDeadLetter(UUID tenantId) {
-		List<UUID> voucherIds = tenantTx.executeAsTenant(
-			tenantId,
-			() -> voucherRepository.findReplayableVoucherIds(MAX_REPLAY_BATCH)
-		);
-		List<DispatchOutcome> outcomes = new ArrayList<>();
-		for (UUID voucherId : voucherIds) {
-			DispatchOutcome outcome = dispatch(tenantId, voucherId);
-			outcomes.add(outcome);
-			if (erpCircuitBreaker.getState() == CircuitBreaker.State.OPEN) {
-				log.warn("Stopping voucher replay batch early because circuit breaker opened after {} items", outcomes.size());
-				break;
+	private Optional<String> probeExistingVoucherOnErp(UUID tenantId, AccountingVoucher voucher) {
+		try {
+			AccountingErpClient.ErpVoucherLookupResponse lookup = erpClient.listVouchers(
+				tenantId,
+				voucher.businessDate().toString(),
+				voucher.idempotencyKey()
+			);
+			if (lookup == null || lookup.vouchers() == null) {
+				return Optional.empty();
 			}
+			return lookup.vouchers().stream()
+				.filter(v -> voucher.idempotencyKey().equals(v.idempotencyKey()))
+				.map(AccountingErpClient.ErpStoredVoucher::externalVoucherNo)
+				.filter(no -> no != null && !no.isBlank() && no.length() <= MAX_EXTERNAL_VOUCHER_NO_LENGTH)
+				.findFirst();
+		} catch (Exception ex) {
+			// Best-effort probe: if external ERP lacks GET lookup or is temporarily unreachable, fall through to guarded POST
+			log.debug("Read-before-retry ERP lookup skipped for voucherId={}: {}", voucher.id(), ex.getMessage());
+			return Optional.empty();
 		}
-		return outcomes;
 	}
 
-	public List<VoucherView> listVouchers(UUID tenantId, String status, LocalDate businessDate) {
+	/**
+	 * Queries external Accounting ERP posted vouchers for a tenant and businessDate behind the voucher module boundary
+	 * so 2-tier external ground-truth reconciliation never touches AccountingErpClient directly.
+	 */
+	public List<ExternalErpVoucherSnapshot> fetchExternalErpVouchers(
+		@NonNull UUID tenantId,
+		@NonNull LocalDate businessDate
+	) {
+		AccountingErpClient.ErpVoucherLookupResponse lookup = erpClient.listVouchers(
+			tenantId,
+			businessDate.toString(),
+			null
+		);
+		if (lookup == null || lookup.vouchers() == null) {
+			return List.of();
+		}
+		return lookup.vouchers().stream()
+			.filter(v -> v.idempotencyKey() != null && !v.idempotencyKey().isBlank())
+			.map(v -> new ExternalErpVoucherSnapshot(
+				v.externalVoucherNo() != null ? v.externalVoucherNo() : "",
+				v.idempotencyKey(),
+				v.businessDate() != null ? v.businessDate() : businessDate,
+				v.entryType() != null ? v.entryType() : "ORIGINAL",
+				v.totalAmountKrw()
+			))
+			.toList();
+	}
+
+	public record ExternalErpVoucherSnapshot(
+		@NonNull String externalVoucherNo,
+		@NonNull String idempotencyKey,
+		@NonNull LocalDate businessDate,
+		@NonNull String entryType,
+		long totalAmountKrw
+	) {
+	}
+
+	private DispatchOutcome applyLockedTransition(UUID tenantId, UUID voucherId, Consumer<AccountingVoucher> mutator) {
+		return tenantTx.executeAsTenant(tenantId, () -> {
+			AccountingVoucher fresh = voucherRepository.findByIdForUpdate(voucherId)
+				.orElseThrow(() -> new NoSuchElementException("Accounting voucher not found: " + voucherId));
+			if (fresh.isAlreadySent()) {
+				return DispatchOutcome.from(fresh);
+			}
+			mutator.accept(fresh);
+			voucherRepository.saveState(fresh);
+			return DispatchOutcome.from(fresh);
+		});
+	}
+
+	public List<DispatchOutcome> replayFailedAndDeadLetter(@NonNull UUID tenantId) {
+		if (erpCircuitBreaker.getState() == CircuitBreaker.State.OPEN) {
+			log.warn("Skipping voucher replay batch for tenantId={} because ERP circuit breaker is OPEN", tenantId);
+			return List.of();
+		}
+		if (!activeBatchReplays.add(tenantId)) {
+			throw new IllegalStateException("Batch voucher replay is already in progress for this tenant");
+		}
+		try {
+			OffsetDateTime stalePendingCutoff = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
+				.minusMinutes(STALE_PENDING_REPLAY_MINUTES);
+			List<UUID> voucherIds = tenantTx.executeAsTenant(
+				tenantId,
+				() -> voucherRepository.findReplayableVoucherIds(MAX_REPLAY_BATCH, stalePendingCutoff)
+			);
+			List<DispatchOutcome> outcomes = new ArrayList<>();
+			for (UUID voucherId : voucherIds) {
+				DispatchOutcome outcome = dispatch(tenantId, voucherId);
+				outcomes.add(outcome);
+				if (erpCircuitBreaker.getState() == CircuitBreaker.State.OPEN) {
+					log.warn("Stopping voucher replay batch early because circuit breaker opened after {} items", outcomes.size());
+					break;
+				}
+			}
+			return outcomes;
+		} finally {
+			activeBatchReplays.remove(tenantId);
+		}
+	}
+
+	public List<VoucherView> listVouchers(
+		@NonNull UUID tenantId,
+		@Nullable String status,
+		@Nullable LocalDate businessDate
+	) {
 		VoucherStatus statusFilter = (status != null && !status.isBlank()) ? VoucherStatus.fromCode(status) : null;
 		return tenantTx.executeAsTenant(tenantId, () -> voucherRepository.listViews(statusFilter, businessDate));
 	}
@@ -166,11 +327,20 @@ public class VoucherDispatchService {
 	}
 
 	public record DispatchOutcome(
-		UUID voucherId,
-		String status,
-		String externalVoucherNo,
-		String error
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID voucherId,
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"PENDING", "SENT", "FAILED", "DEAD_LETTER"}
+		) String status,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String externalVoucherNo,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String error
 	) {
+		private static final Set<String> ALLOWED_STATUSES = Set.of("PENDING", "SENT", "FAILED", "DEAD_LETTER");
+
+		public DispatchOutcome {
+			ContractGuards.requireAllowed(status, ALLOWED_STATUSES, "status");
+		}
+
 		static DispatchOutcome from(AccountingVoucher voucher) {
 			return new DispatchOutcome(
 				voucher.id(),
@@ -181,30 +351,65 @@ public class VoucherDispatchService {
 		}
 	}
 
+	@Builder(toBuilder = true)
+	@With
 	public record VoucherView(
-		UUID id,
-		LocalDate businessDate,
-		UUID ledgerEntryId,
-		String idempotencyKey,
-		String erpProvider,
-		String status,
-		String externalVoucherNo,
-		int attemptCount,
-		String lastError,
-		OffsetDateTime sentAt,
-		String entryType,
-		long totalAmountKrw
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate businessDate,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID ledgerEntryId,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String idempotencyKey,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String erpProvider,
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"PENDING", "SENT", "FAILED", "DEAD_LETTER"}
+		) String status,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String externalVoucherNo,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int attemptCount,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String lastError,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) OffsetDateTime sentAt,
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"ORIGINAL", "REVERSAL", "ADJUSTMENT"}
+		) String entryType,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long totalAmountKrw
 	) {
+		private static final Set<String> ALLOWED_STATUSES = Set.of("PENDING", "SENT", "FAILED", "DEAD_LETTER");
+		private static final Set<String> ALLOWED_ENTRY_TYPES = Set.of("ORIGINAL", "REVERSAL", "ADJUSTMENT");
+
+		public VoucherView {
+			ContractGuards.requireNonBlank(idempotencyKey, "idempotencyKey");
+			ContractGuards.requireNonBlank(erpProvider, "erpProvider");
+			ContractGuards.requireAllowed(status, ALLOWED_STATUSES, "status");
+			ContractGuards.requireNonNegative(attemptCount, "attemptCount");
+			ContractGuards.requireAllowed(entryType, ALLOWED_ENTRY_TYPES, "entryType");
+			ContractGuards.requireNonNegative(totalAmountKrw, "totalAmountKrw");
+		}
 	}
 
 	public record CircuitBreakerStatus(
-		String name,
-		String state,
-		float failureRate,
-		int failedCalls,
-		int successfulCalls,
-		long notPermittedCalls
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"CLOSED", "OPEN", "HALF_OPEN", "DISABLED", "FORCED_OPEN", "METRICS_ONLY"}
+		) String state,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) float failureRate,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int failedCalls,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int successfulCalls,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long notPermittedCalls
 	) {
+		private static final Set<String> ALLOWED_STATES =
+			Set.of("CLOSED", "OPEN", "HALF_OPEN", "DISABLED", "FORCED_OPEN", "METRICS_ONLY");
+
+		public CircuitBreakerStatus {
+			ContractGuards.requireNonBlank(name, "name");
+			ContractGuards.requireAllowed(state, ALLOWED_STATES, "state");
+			if (Float.isNaN(failureRate) || Float.isInfinite(failureRate)) {
+				throw new IllegalArgumentException("failureRate must be finite: " + failureRate);
+			}
+			ContractGuards.requireNonNegative(failedCalls, "failedCalls");
+			ContractGuards.requireNonNegative(successfulCalls, "successfulCalls");
+			ContractGuards.requireNonNegative(notPermittedCalls, "notPermittedCalls");
+		}
 	}
 }
 

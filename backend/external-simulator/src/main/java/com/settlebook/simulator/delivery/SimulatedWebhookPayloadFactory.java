@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] DeliveryWebhookDispatcherController에서 플랫폼별 JSON 포맷 조립과 암호학적 서명 코드를 분리해 컨트롤러가 검증·전송 조율에만 집중하게 한다.
 // [동작] BAEMIN_SIM 중첩 camelCase와 COUPANG_EATS_SIM 평면 snake_case JSON 직렬화 및 v1= HMAC-SHA256 서명 헤더 생성을 수행한다.
@@ -22,6 +22,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -29,13 +31,10 @@ import tools.jackson.databind.ObjectMapper;
  * Builds platform-divergent simulated delivery webhook payloads and computes HMAC-SHA256 signatures.
  */
 @Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class SimulatedWebhookPayloadFactory {
 
 	private final ObjectMapper objectMapper;
-
-	SimulatedWebhookPayloadFactory(ObjectMapper objectMapper) {
-		this.objectMapper = objectMapper;
-	}
 
 	String buildPlatformPayload(String platform, DeliveryWebhookDispatcherController.DispatchRequest req, Instant orderedAt) {
 		return switch (platform) {

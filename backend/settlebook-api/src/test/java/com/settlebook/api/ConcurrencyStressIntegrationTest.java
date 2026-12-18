@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 단일 스레드 테스트로는 발견할 수 없는 교착 상태(Self-Deadlock), 쓰기 스큐(Write Skew), 갱신 손실(Lost Update),
 //   중복 원장·중복 역분개, 커넥션 풀 테넌트 누수를 실제 PostgreSQL 18과 Java 가상 스레드 경합으로 검증한다.
@@ -34,16 +34,19 @@ import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
 import com.settlebook.api.ingestion.DeliveryEventIngestionService;
 import com.settlebook.api.outbox.OutboxRelayWorker;
+import com.settlebook.api.reconciliation.ReconciliationService;
 import com.settlebook.api.security.AuthService;
 import com.settlebook.api.settlement.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.service.TenantRuleService;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import com.settlebook.api.voucher.VoucherDispatchService;
 import com.sun.net.httpserver.HttpServer;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -147,6 +150,9 @@ class ConcurrencyStressIntegrationTest {
 		erpUniquePostedCount.set(0);
 		erpForceFailure.set(false);
 		erpDelayMs.set(0);
+		if (accountingErpCircuitBreaker != null) {
+			accountingErpCircuitBreaker.reset();
+		}
 	}
 
 	@Autowired
@@ -169,6 +175,12 @@ class ConcurrencyStressIntegrationTest {
 
 	@Autowired
 	private OutboxRelayWorker outboxRelayWorker;
+
+	@Autowired
+	private ReconciliationService reconciliationService;
+
+	@Autowired
+	private CircuitBreaker accountingErpCircuitBreaker;
 
 	@Autowired
 	private AuthService authService;
@@ -643,6 +655,256 @@ class ConcurrencyStressIntegrationTest {
 		assertThat(tenantTx.executeAsTenant(tenantB, () -> dsl.fetchCount(LEDGER_ENTRIES))).isEqualTo(perTenantThreads);
 		assertThat(tenantTx.executeWithoutTenantContext(() -> dsl.fetchCount(LEDGER_ENTRIES))).isEqualTo(0);
 		assertThat(tenantTx.executeWithoutTenantContext(() -> dsl.fetchCount(STORES))).isEqualTo(0);
+	}
+
+	@Test
+	void concurrentVoucherFailuresPreserveEveryAttemptAndNeverRegressDeadLetterToFailed() throws Exception {
+		Instant now = Instant.parse("2026-12-14T03:00:00Z");
+		UUID tenantId = UUID.randomUUID();
+		String suf = tenantId.toString().substring(0, 8);
+		String storeCode = "VFL-" + suf;
+		seedTenantWithRule(tenantId, "VFL_" + suf, storeCode, flatRule(), now);
+
+		var ingested = ingestionService.ingest(
+			tenantId, "BAEMIN_SIM", "sig-vfl",
+			baeminPayload("evt-vfl-" + suf, "ORDER_COMPLETED", storeCode, "ORD-VFL-" + suf, now)
+		);
+		UUID voucherId = ingested.voucherId();
+
+		// Step A: 3 simultaneous callers on 1 failing voucher coalesce via Single-Flight into 1 ERP failure (never burning 3 attempts at once)
+		erpForceFailure.set(true);
+		erpDelayMs.set(40);
+		int threads = 3;
+		CountDownLatch ready = new CountDownLatch(threads);
+		CountDownLatch go = new CountDownLatch(1);
+		try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+			List<Future<?>> futures = new ArrayList<>();
+			for (int i = 0; i < threads; i++) {
+				futures.add(pool.submit(() -> {
+					ready.countDown();
+					try {
+						go.await(10, TimeUnit.SECONDS);
+						voucherDispatchService.dispatch(tenantId, voucherId);
+					} catch (InterruptedException ie) {
+						Thread.currentThread().interrupt();
+					}
+				}));
+			}
+			assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+			go.countDown();
+			for (Future<?> f : futures) {
+				f.get(15, TimeUnit.SECONDS);
+			}
+		}
+
+		var afterCoalesced = tenantTx.executeAsTenant(tenantId, () ->
+			dsl.selectFrom(ACCOUNTING_VOUCHERS).where(ACCOUNTING_VOUCHERS.ID.eq(voucherId)).fetchSingle()
+		);
+		assertThat(afterCoalesced.getAttemptCount()).isEqualTo(1);
+		assertThat(afterCoalesced.getStatus()).isEqualTo("FAILED");
+		assertThat(accountingErpCircuitBreaker.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+
+		// Step B: 2 more failed attempts monotonically advance 1 -> 2 -> 3 (DEAD_LETTER) with 0 lost updates or regressions
+		voucherDispatchService.dispatch(tenantId, voucherId);
+		voucherDispatchService.dispatch(tenantId, voucherId);
+		var row = tenantTx.executeAsTenant(tenantId, () ->
+			dsl.selectFrom(ACCOUNTING_VOUCHERS).where(ACCOUNTING_VOUCHERS.ID.eq(voucherId)).fetchSingle()
+		);
+		assertThat(row.getAttemptCount()).isEqualTo(3);
+		assertThat(row.getStatus()).isEqualTo("DEAD_LETTER");
+	}
+
+	@Test
+	void concurrentBatchReplayRejectsSecondCallerForSameTenantWithConflict() throws Exception {
+		Instant now = Instant.parse("2026-12-14T03:00:00Z");
+		UUID tenantId = UUID.randomUUID();
+		String suf = tenantId.toString().substring(0, 8);
+		String storeCode = "BRP-" + suf;
+		seedTenantWithRule(tenantId, "BRP_" + suf, storeCode, flatRule(), now);
+
+		for (int i = 1; i <= 2; i++) {
+			var res = ingestionService.ingest(
+				tenantId, "BAEMIN_SIM", "sig-brp-" + i,
+				baeminPayload("evt-brp-" + suf + "-" + i, "ORDER_COMPLETED", storeCode, "ORD-BRP-" + suf + "-" + i, now)
+			);
+			UUID vid = res.voucherId();
+			tenantTx.runAsTenant(tenantId, () -> dsl.update(ACCOUNTING_VOUCHERS)
+				.set(ACCOUNTING_VOUCHERS.STATUS, "FAILED")
+				.set(ACCOUNTING_VOUCHERS.ATTEMPT_COUNT, 1)
+				.where(ACCOUNTING_VOUCHERS.ID.eq(vid))
+				.execute());
+		}
+
+		erpDelayMs.set(120);
+		CountDownLatch ready = new CountDownLatch(2);
+		CountDownLatch go = new CountDownLatch(1);
+		AtomicInteger succeeded = new AtomicInteger();
+		AtomicInteger rejected = new AtomicInteger();
+
+		try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+			List<Future<?>> futures = new ArrayList<>();
+			for (int i = 0; i < 2; i++) {
+				futures.add(pool.submit(() -> {
+					ready.countDown();
+					try {
+						go.await(10, TimeUnit.SECONDS);
+						var outcomes = voucherDispatchService.replayFailedAndDeadLetter(tenantId);
+						if (outcomes.size() == 2) {
+							succeeded.incrementAndGet();
+						}
+					} catch (IllegalStateException expected) {
+						assertThat(expected.getMessage()).contains("already in progress");
+						rejected.incrementAndGet();
+					} catch (InterruptedException ie) {
+						Thread.currentThread().interrupt();
+					}
+				}));
+			}
+			assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+			go.countDown();
+			for (Future<?> f : futures) {
+				f.get(15, TimeUnit.SECONDS);
+			}
+		}
+
+		assertThat(succeeded.get()).isEqualTo(1);
+		assertThat(rejected.get()).isEqualTo(1);
+		assertThat(erpUniquePostedCount.get()).isEqualTo(2);
+	}
+
+	@Test
+	void concurrentReconciliationOnSameDateRejectsStampedeWhileDifferentDatesRunInParallel() throws Exception {
+		Instant now = Instant.parse("2026-12-14T03:00:00Z");
+		UUID tenantId = UUID.randomUUID();
+		String suf = tenantId.toString().substring(0, 8);
+		String storeCode = "RCS-" + suf;
+		seedTenantWithRule(tenantId, "RCS_" + suf, storeCode, flatRule(), now);
+		LocalDate targetDate = LocalDate.of(2026, 12, 14);
+		LocalDate otherDate = LocalDate.of(2026, 12, 15);
+
+		CountDownLatch lockHeld = new CountDownLatch(1);
+		CountDownLatch releaseLock = new CountDownLatch(1);
+
+		try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+			// Hold the exact advisory lock for (tenantId, targetDate) to deterministically simulate an in-flight reconciliation
+			Future<?> lockHolder = pool.submit(() -> tenantTx.runAsTenant(tenantId, () -> {
+				Boolean ok = dsl.fetchValue(
+					org.jooq.impl.DSL.field(
+						"pg_try_advisory_xact_lock(hashtextextended({0}, 0))",
+						Boolean.class,
+						org.jooq.impl.DSL.val("reconciliation:" + tenantId + ":" + targetDate)
+					)
+				);
+				assertThat(ok).isTrue();
+				lockHeld.countDown();
+				try {
+					releaseLock.await(10, TimeUnit.SECONDS);
+				} catch (InterruptedException ie) {
+					Thread.currentThread().interrupt();
+				}
+			}));
+
+			assertThat(lockHeld.await(10, TimeUnit.SECONDS)).isTrue();
+
+			// Same (tenantId, targetDate) MUST fail fast with IllegalStateException (409 Conflict)
+			assertThatThrownBy(() -> reconciliationService.runReconciliation(tenantId, targetDate))
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("already running");
+
+			// Different businessDate on the SAME tenant MUST still execute freely in parallel
+			var otherDay = reconciliationService.runReconciliation(tenantId, otherDate);
+			assertThat(otherDay.status()).isEqualTo("MATCHED");
+
+			releaseLock.countDown();
+			lockHolder.get(15, TimeUnit.SECONDS);
+		}
+
+		// Once lock releases, targetDate reconciliation runs cleanly
+		var afterRelease = reconciliationService.runReconciliation(tenantId, targetDate);
+		assertThat(afterRelease.status()).isEqualTo("MATCHED");
+	}
+
+	@Test
+	void duplicateWebhookStormOnSameStoreNeverBlocksHealthyOrdersUnderTieredRoyalty() throws Exception {
+		Instant now = Instant.parse("2026-12-14T03:00:00Z");
+		UUID tenantId = UUID.randomUUID();
+		String suf = tenantId.toString().substring(0, 8);
+		String storeCode = "MIX-" + suf;
+		SettlementRuleSpec tieredSpec = new SettlementRuleSpec(
+			0, Map.of("BAEMIN_SIM", 680), false,
+			new SettlementRuleSpec.CouponPolicy(10_000, 0, 0, SettlementRuleSpec.VatCouponTreatment.REDUCE_SUPPLY),
+			new SettlementRuleSpec.RoyaltyPolicy(
+				SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE,
+				0, 0L, true,
+				List.of(new SettlementRuleSpec.RoyaltyTier(20_000L, 200)),
+				500
+			),
+			SettlementRuleSpec.RoundingMode.HALF_UP,
+			SettlementRuleSpec.VoucherGrouping.PER_ORDER,
+			SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault()
+		);
+		seedTenantWithRule(tenantId, "MIX_" + suf, storeCode, tieredSpec, now);
+
+		String duplicatePayload = baeminPayload("evt-mix-dup-" + suf, "ORDER_COMPLETED", storeCode, "ORD-MIX-DUP-" + suf, now);
+		// Pre-ingest once so all 6 duplicate storm requests hit ON CONFLICT DO NOTHING without ever locking stores
+		assertThat(ingestionService.ingest(tenantId, "BAEMIN_SIM", "sig-seed", duplicatePayload).status()).isEqualTo("PROCESSED");
+
+		int dupThreads = 6;
+		int freshOrders = 3;
+		CountDownLatch ready = new CountDownLatch(dupThreads + freshOrders);
+		CountDownLatch go = new CountDownLatch(1);
+		AtomicInteger processed = new AtomicInteger();
+		AtomicInteger ignored = new AtomicInteger();
+
+		try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+			List<Future<?>> futures = new ArrayList<>();
+			for (int i = 0; i < dupThreads; i++) {
+				futures.add(pool.submit(() -> {
+					ready.countDown();
+					try {
+						go.await(10, TimeUnit.SECONDS);
+						var res = ingestionService.ingest(tenantId, "BAEMIN_SIM", "sig-dup", duplicatePayload);
+						if ("DUPLICATE_IGNORED".equals(res.status())) {
+							ignored.incrementAndGet();
+						}
+					} catch (InterruptedException ie) {
+						Thread.currentThread().interrupt();
+					}
+				}));
+			}
+			for (int i = 1; i <= freshOrders; i++) {
+				int idx = i;
+				futures.add(pool.submit(() -> {
+					ready.countDown();
+					try {
+						go.await(10, TimeUnit.SECONDS);
+						var res = ingestionService.ingest(
+							tenantId, "BAEMIN_SIM", "sig-new-" + idx,
+							baeminPayload("evt-mix-new-" + suf + "-" + idx, "ORDER_COMPLETED", storeCode, "ORD-MIX-NEW-" + suf + "-" + idx, now)
+						);
+						if ("PROCESSED".equals(res.status())) {
+							processed.incrementAndGet();
+						}
+					} catch (InterruptedException ie) {
+						Thread.currentThread().interrupt();
+					}
+				}));
+			}
+			assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+			go.countDown();
+			for (Future<?> f : futures) {
+				f.get(15, TimeUnit.SECONDS);
+			}
+		}
+
+		assertThat(ignored.get()).isEqualTo(dupThreads);
+		assertThat(processed.get()).isEqualTo(freshOrders);
+
+		// 1 seed (20k*2%=400) + 3 fresh (3 * 20k*5%=3,000) = 3,400 KRW exact tiered royalty with FOR NO KEY UPDATE
+		var summary = tenantTx.executeAsTenant(tenantId, () -> dsl.selectFrom(DAILY_STORE_SETTLEMENTS).fetchSingle());
+		assertThat(summary.getOrderCount()).isEqualTo(4);
+		assertThat(summary.getGrossSalesKrw()).isEqualTo(80_000L);
+		assertThat(summary.getRoyaltyFeeKrw()).isEqualTo(3_400L);
 	}
 
 	private void seedTenantWithRule(UUID tenantId, String tenantCode, String storeCode, SettlementRuleSpec spec, Instant now) {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 로그인 후 콘솔 진입, 새로고침 시 세션 복원, 메뉴 순서와 현재 화면 표시, 전체 새로고침 없는 화면 이동, 모바일 메뉴는
 //   실제 브라우저와 Next.js 라우터가 있어야만 확인된다.
@@ -22,6 +22,7 @@ const MENU_FLOW = [
   { href: "/ledgers", title: "일별 정산 · 복식부기 원장" },
   { href: "/rules", title: "정산 규칙 · 시뮬레이터" },
   { href: "/reconciliation", title: "3자 차액 대사" },
+  { href: "/lock-lab", title: "동시성 · 락 4축 실험실" },
   { href: "/vouchers", title: "회계 전표 · 회로 차단기" },
   { href: "/simulator", title: "외부 시뮬레이터 · 장애 주입" },
 ];
@@ -58,13 +59,14 @@ test("restores the session on reload and renders the sidebar in business-flow or
       - link "일별 정산 · 복식부기 원장 Ledgers & T-Account"
       - link "정산 규칙 · 시뮬레이터 Versioned Rules"
       - link "3자 차액 대사 3-Way Audit"
+      - link "동시성 · 락 4축 실험실 4-Axis Lock Lab"
       - link "회계 전표 · 회로 차단기 ERP Dispatch"
       - link "외부 시뮬레이터 · 장애 주입 Chaos & Webhooks"
   `);
 
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("통합 대시보드");
-  await expect(nav.getByRole("link")).toHaveCount(6);
+  await expect(nav.getByRole("link")).toHaveCount(7);
 });
 
 test("hides menus the tenant is not entitled to without reordering the rest", async ({ page, backend }) => {
@@ -74,6 +76,7 @@ test("hides menus the tenant is not entitled to without reordering the rest", as
     /통합 대시보드/,
     /일별 정산 · 복식부기 원장/,
     /3자 차액 대사/,
+    /동시성 · 락 4축 실험실/,
     /회계 전표 · 회로 차단기/,
   ]);
 });
@@ -93,7 +96,7 @@ test("walks every menu with client-side routing and marks only the current page"
   }
 
   expect(await page.evaluate(() => (window as unknown as { __spaMarker?: string }).__spaMarker)).toBe("kept");
-  const authed = backend.requests.filter((r) => r.path.startsWith("/api/v1/") && !r.path.startsWith("/api/v1/auth/"));
+  const authed = backend.exchanges.map((e) => e.request).filter((r) => r.path.startsWith("/api/v1/") && !r.path.startsWith("/api/v1/auth/"));
   expect(authed.length).toBeGreaterThan(0);
 });
 

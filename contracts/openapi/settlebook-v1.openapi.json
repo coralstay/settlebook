@@ -4,42 +4,52 @@
       "AccountCodeMapping": {
         "properties": {
           "deliveryFeePayable": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           },
           "exemptSales": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           },
           "hqCouponExpense": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           },
           "platformCommissionExpense": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           },
           "platformReceivable": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           },
           "royaltyExpense": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           },
           "royaltyPayable": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           },
           "storeCouponExpense": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           },
           "taxableSales": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           },
           "vatPayable": {
+            "maxLength": 32,
             "minLength": 1,
             "type": "string"
           }
@@ -58,6 +68,33 @@
         ],
         "type": "object"
       },
+      "ArchitecturalLimitView": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "mitigationPrinciple": {
+            "type": "string"
+          },
+          "remainingLimit": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "mitigationPrinciple",
+          "remainingLimit",
+          "scope",
+          "title"
+        ],
+        "type": "object"
+      },
       "AuthResponse": {
         "properties": {
           "accessToken": {
@@ -71,13 +108,24 @@
             "type": "string"
           },
           "role": {
+            "enum": [
+              "SUPER_ADMIN",
+              "TENANT_ADMIN",
+              "FINANCE_VIEWER"
+            ],
             "type": "string"
           },
           "tenantId": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "tokenType": {
+            "enum": [
+              "Bearer"
+            ],
             "type": "string"
           },
           "userId": {
@@ -85,6 +133,15 @@
             "type": "string"
           }
         },
+        "required": [
+          "accessToken",
+          "email",
+          "expiresAt",
+          "role",
+          "tenantId",
+          "tokenType",
+          "userId"
+        ],
         "type": "object"
       },
       "CapabilitiesView": {
@@ -108,15 +165,26 @@
             "type": "string"
           },
           "tenantId": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
+        "required": [
+          "environment",
+          "features",
+          "releaseFlags",
+          "role",
+          "tenantId"
+        ],
         "type": "object"
       },
       "CircuitBreakerStatus": {
         "properties": {
           "failedCalls": {
             "format": "int32",
+            "minimum": 0,
             "type": "integer"
           },
           "failureRate": {
@@ -128,16 +196,34 @@
           },
           "notPermittedCalls": {
             "format": "int64",
+            "minimum": 0,
             "type": "integer"
           },
           "state": {
+            "enum": [
+              "CLOSED",
+              "OPEN",
+              "HALF_OPEN",
+              "DISABLED",
+              "FORCED_OPEN",
+              "METRICS_ONLY"
+            ],
             "type": "string"
           },
           "successfulCalls": {
             "format": "int32",
+            "minimum": 0,
             "type": "integer"
           }
         },
+        "required": [
+          "failedCalls",
+          "failureRate",
+          "name",
+          "notPermittedCalls",
+          "state",
+          "successfulCalls"
+        ],
         "type": "object"
       },
       "CouponPolicy": {
@@ -169,6 +255,9 @@
           }
         },
         "required": [
+          "hqShareBps",
+          "platformShareBps",
+          "storeShareBps",
           "vatTreatment"
         ],
         "type": "object"
@@ -177,14 +266,20 @@
         "properties": {
           "effectiveFrom": {
             "format": "date-time",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "ruleSpec": {
             "$ref": "#/components/schemas/SettlementRuleSpec"
           },
           "tenantId": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -200,6 +295,7 @@
           },
           "cancelledCount": {
             "format": "int32",
+            "minimum": 0,
             "type": "integer"
           },
           "couponHqKrw": {
@@ -228,6 +324,7 @@
           },
           "orderCount": {
             "format": "int32",
+            "minimum": 0,
             "type": "integer"
           },
           "platformCode": {
@@ -256,17 +353,47 @@
             "type": "integer"
           }
         },
+        "required": [
+          "businessDate",
+          "cancelledCount",
+          "couponHqKrw",
+          "couponStoreKrw",
+          "deliveryFeeKrw",
+          "grossSalesKrw",
+          "id",
+          "netSettlementKrw",
+          "orderCount",
+          "platformCode",
+          "platformFeeKrw",
+          "royaltyFeeKrw",
+          "storeCode",
+          "storeId",
+          "storeName",
+          "vatAmountKrw"
+        ],
         "type": "object"
       },
       "DispatchOutcome": {
         "properties": {
           "error": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "externalVoucherNo": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
+            "enum": [
+              "PENDING",
+              "SENT",
+              "FAILED",
+              "DEAD_LETTER"
+            ],
             "type": "string"
           },
           "voucherId": {
@@ -274,6 +401,297 @@
             "type": "string"
           }
         },
+        "required": [
+          "error",
+          "externalVoucherNo",
+          "status",
+          "voucherId"
+        ],
+        "type": "object"
+      },
+      "ExperimentExecutionView": {
+        "properties": {
+          "allPassed": {
+            "type": "boolean"
+          },
+          "executedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ScenarioExecutionResultView"
+            },
+            "type": "array"
+          },
+          "scenario": {
+            "type": "string"
+          },
+          "totalDurationMs": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "allPassed",
+          "executedAt",
+          "results",
+          "scenario",
+          "totalDurationMs"
+        ],
+        "type": "object"
+      },
+      "ExperimentReportView": {
+        "properties": {
+          "architecturalLimits": {
+            "items": {
+              "$ref": "#/components/schemas/ArchitecturalLimitView"
+            },
+            "type": "array"
+          },
+          "reportDate": {
+            "type": "string"
+          },
+          "reproducibleCommands": {
+            "items": {
+              "$ref": "#/components/schemas/ReproducibleCommandView"
+            },
+            "type": "array"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentScenarioReportView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "architecturalLimits",
+          "reportDate",
+          "reproducibleCommands",
+          "scenarios"
+        ],
+        "type": "object"
+      },
+      "ExperimentScenarioReportView": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "expectedVerdict": {
+            "type": "string"
+          },
+          "fixSummary": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/MetricComparisonView"
+            },
+            "type": "array"
+          },
+          "problemSummary": {
+            "type": "string"
+          },
+          "reproCommand": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "expectedVerdict",
+          "fixSummary",
+          "id",
+          "metrics",
+          "problemSummary",
+          "reproCommand",
+          "title"
+        ],
+        "type": "object"
+      },
+      "ExternalGroundTruthReport": {
+        "properties": {
+          "alertable": {
+            "type": "boolean"
+          },
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "erpAmountDriftVouchers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "externalErpVoucherCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "externalPlatformOrderCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "extraInSettlebookOrders": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "internalOrderCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "internalRun": {
+            "$ref": "#/components/schemas/ReconciliationRunView"
+          },
+          "internalSentVoucherCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "missingInExternalErpVouchers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "missingInSettlebookOrders": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "orphanInExternalErpVouchers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "platformAmountDriftOrders": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reasonCodes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "MATCHED",
+              "MISMATCHED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "alertable",
+          "businessDate",
+          "erpAmountDriftVouchers",
+          "externalErpVoucherCount",
+          "externalPlatformOrderCount",
+          "extraInSettlebookOrders",
+          "internalOrderCount",
+          "internalRun",
+          "internalSentVoucherCount",
+          "missingInExternalErpVouchers",
+          "missingInSettlebookOrders",
+          "orphanInExternalErpVouchers",
+          "platformAmountDriftOrders",
+          "reasonCodes",
+          "status"
+        ],
+        "type": "object"
+      },
+      "ExternalPlatformOrderItem": {
+        "properties": {
+          "externalOrderId": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "netPaymentKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "platformCode": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "externalOrderId",
+          "netPaymentKrw",
+          "platformCode"
+        ],
+        "type": "object"
+      },
+      "FourAxisScoreView": {
+        "properties": {
+          "consistencyPassed": {
+            "type": "boolean"
+          },
+          "consistencySummary": {
+            "type": "string"
+          },
+          "consistencyViolations": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "latencyP50Ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "latencyP95Ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "latencySummary": {
+            "type": "string"
+          },
+          "simplicityGrade": {
+            "enum": [
+              "HIGH",
+              "MEDIUM",
+              "LOW"
+            ],
+            "type": "string"
+          },
+          "simplicitySummary": {
+            "type": "string"
+          },
+          "throughputOpsPerSec": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "throughputSummary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "consistencyPassed",
+          "consistencySummary",
+          "consistencyViolations",
+          "latencyP50Ms",
+          "latencyP95Ms",
+          "latencySummary",
+          "simplicityGrade",
+          "simplicitySummary",
+          "throughputOpsPerSec",
+          "throughputSummary"
+        ],
         "type": "object"
       },
       "IngestionOutcome": {
@@ -287,12 +705,20 @@
           },
           "ledgerEntryId": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "platformCode": {
             "type": "string"
           },
           "status": {
+            "enum": [
+              "PROCESSED",
+              "REVERSED",
+              "DUPLICATE_IGNORED"
+            ],
             "type": "string"
           },
           "tenantId": {
@@ -301,9 +727,21 @@
           },
           "voucherId": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
+        "required": [
+          "businessDate",
+          "externalEventId",
+          "ledgerEntryId",
+          "platformCode",
+          "status",
+          "tenantId",
+          "voucherId"
+        ],
         "type": "object"
       },
       "KeysetLedgerPage": {
@@ -319,13 +757,25 @@
           },
           "nextCursorDate": {
             "format": "date",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "nextCursorId": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
+        "required": [
+          "hasNext",
+          "items",
+          "nextCursorDate",
+          "nextCursorId"
+        ],
         "type": "object"
       },
       "LedgerDraft": {
@@ -338,6 +788,11 @@
             "type": "string"
           },
           "entryType": {
+            "enum": [
+              "ORIGINAL",
+              "REVERSAL",
+              "ADJUSTMENT"
+            ],
             "type": "string"
           },
           "lines": {
@@ -348,13 +803,23 @@
           },
           "totalCreditKrw": {
             "format": "int64",
+            "minimum": 0,
             "type": "integer"
           },
           "totalDebitKrw": {
             "format": "int64",
+            "minimum": 0,
             "type": "integer"
           }
         },
+        "required": [
+          "businessDate",
+          "description",
+          "entryType",
+          "lines",
+          "totalCreditKrw",
+          "totalDebitKrw"
+        ],
         "type": "object"
       },
       "LedgerEntryView": {
@@ -367,6 +832,11 @@
             "type": "string"
           },
           "entryType": {
+            "enum": [
+              "ORIGINAL",
+              "REVERSAL",
+              "ADJUSTMENT"
+            ],
             "type": "string"
           },
           "id": {
@@ -385,10 +855,14 @@
           },
           "reversedEntryId": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "ruleVersion": {
             "format": "int32",
+            "minimum": 1,
             "type": "integer"
           },
           "storeId": {
@@ -397,13 +871,28 @@
           },
           "totalCreditKrw": {
             "format": "int64",
+            "minimum": 0,
             "type": "integer"
           },
           "totalDebitKrw": {
             "format": "int64",
+            "minimum": 0,
             "type": "integer"
           }
         },
+        "required": [
+          "businessDate",
+          "description",
+          "entryType",
+          "id",
+          "lines",
+          "postedAt",
+          "reversedEntryId",
+          "ruleVersion",
+          "storeId",
+          "totalCreditKrw",
+          "totalDebitKrw"
+        ],
         "type": "object"
       },
       "LedgerLineDraft": {
@@ -416,19 +905,36 @@
           },
           "amountKrw": {
             "format": "int64",
+            "minimum": 1,
             "type": "integer"
           },
           "entrySide": {
+            "enum": [
+              "DEBIT",
+              "CREDIT"
+            ],
             "type": "string"
           },
           "lineNo": {
             "format": "int32",
+            "minimum": 1,
             "type": "integer"
           },
           "memo": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
+        "required": [
+          "accountCode",
+          "accountName",
+          "amountKrw",
+          "entrySide",
+          "lineNo",
+          "memo"
+        ],
         "type": "object"
       },
       "LedgerLineView": {
@@ -441,30 +947,190 @@
           },
           "amountKrw": {
             "format": "int64",
+            "minimum": 1,
             "type": "integer"
           },
           "entrySide": {
+            "enum": [
+              "DEBIT",
+              "CREDIT"
+            ],
             "type": "string"
           },
           "lineNo": {
             "format": "int32",
+            "minimum": 1,
             "type": "integer"
           },
           "memo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "accountCode",
+          "accountName",
+          "amountKrw",
+          "entrySide",
+          "lineNo",
+          "memo"
+        ],
+        "type": "object"
+      },
+      "LockLabHistoryPageView": {
+        "properties": {
+          "hasNext": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LockLabRunRecordView"
+            },
+            "type": "array"
+          },
+          "nextCursorSeq": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hasNext",
+          "items",
+          "nextCursorSeq",
+          "totalCount"
+        ],
+        "type": "object"
+      },
+      "LockLabRunRecordView": {
+        "properties": {
+          "executedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "experimentId": {
+            "enum": [
+              "EXP1",
+              "EXP2",
+              "EXP3",
+              "ALL"
+            ],
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/LockLabVariantResultView"
+            },
+            "type": "array"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "seq": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalDurationMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "variant": {
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "COMPARE_ALL"
+            ],
             "type": "string"
           }
         },
+        "required": [
+          "executedAt",
+          "experimentId",
+          "results",
+          "runId",
+          "seq",
+          "totalDurationMs",
+          "variant"
+        ],
+        "type": "object"
+      },
+      "LockLabVariantResultView": {
+        "properties": {
+          "axes": {
+            "$ref": "#/components/schemas/FourAxisScoreView"
+          },
+          "durationMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "experimentId": {
+            "enum": [
+              "EXP1",
+              "EXP2",
+              "EXP3"
+            ],
+            "type": "string"
+          },
+          "lockMechanism": {
+            "type": "string"
+          },
+          "observations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rawMetrics": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "variant": {
+            "enum": [
+              "A",
+              "B",
+              "C"
+            ],
+            "type": "string"
+          },
+          "variantTitle": {
+            "type": "string"
+          },
+          "weightFocus": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "axes",
+          "durationMs",
+          "experimentId",
+          "lockMechanism",
+          "observations",
+          "rawMetrics",
+          "variant",
+          "variantTitle",
+          "weightFocus"
+        ],
         "type": "object"
       },
       "LoginRequest": {
         "properties": {
           "email": {
             "format": "email",
-            "minLength": 1,
+            "maxLength": 254,
+            "minLength": 0,
             "type": "string"
           },
           "password": {
-            "minLength": 1,
+            "maxLength": 128,
+            "minLength": 0,
             "type": "string"
           }
         },
@@ -474,11 +1140,45 @@
         ],
         "type": "object"
       },
+      "MetricComparisonView": {
+        "properties": {
+          "afterValue": {
+            "type": "string"
+          },
+          "baselineValue": {
+            "type": "string"
+          },
+          "deltaText": {
+            "type": "string"
+          },
+          "improved": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "afterValue",
+          "baselineValue",
+          "deltaText",
+          "improved",
+          "key",
+          "label"
+        ],
+        "type": "object"
+      },
       "PreviewSettlementRequest": {
         "properties": {
           "asOf": {
             "format": "date-time",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "overrideRuleSpec": {
             "$ref": "#/components/schemas/SettlementRuleSpec"
@@ -488,7 +1188,10 @@
           },
           "tenantId": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -531,9 +1234,47 @@
             "type": "integer"
           },
           "status": {
+            "enum": [
+              "MATCHED",
+              "MISMATCHED"
+            ],
             "type": "string"
           }
         },
+        "required": [
+          "businessDate",
+          "details",
+          "discrepancyKrw",
+          "erpVoucherTotalKrw",
+          "executedAt",
+          "id",
+          "ledgerTotalKrw",
+          "platformTotalKrw",
+          "status"
+        ],
+        "type": "object"
+      },
+      "ReproducibleCommandView": {
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "command",
+          "description",
+          "id",
+          "label"
+        ],
         "type": "object"
       },
       "RoyaltyPolicy": {
@@ -543,6 +1284,7 @@
           },
           "fixedFeePerOrderKrw": {
             "format": "int64",
+            "maximum": 10000000,
             "minimum": 0,
             "type": "integer"
           },
@@ -556,6 +1298,8 @@
             "items": {
               "$ref": "#/components/schemas/RoyaltyTier"
             },
+            "maxItems": 20,
+            "minItems": 0,
             "type": "array"
           },
           "topTierRateBps": {
@@ -574,6 +1318,11 @@
           }
         },
         "required": [
+          "excludeDeliveryFee",
+          "fixedFeePerOrderKrw",
+          "flatRateBps",
+          "tiers",
+          "topTierRateBps",
           "type"
         ],
         "type": "object"
@@ -592,6 +1341,10 @@
             "type": "integer"
           }
         },
+        "required": [
+          "rateBps",
+          "upToMonthlySalesKrw"
+        ],
         "type": "object"
       },
       "RuleSnapshot": {
@@ -613,9 +1366,58 @@
           },
           "version": {
             "format": "int32",
+            "minimum": 1,
             "type": "integer"
           }
         },
+        "required": [
+          "effectiveFrom",
+          "id",
+          "ruleSpec",
+          "tenantId",
+          "version"
+        ],
+        "type": "object"
+      },
+      "RunExperimentRequest": {
+        "properties": {
+          "scenario": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario"
+        ],
+        "type": "object"
+      },
+      "RunLockLabRequest": {
+        "properties": {
+          "experimentId": {
+            "enum": [
+              "EXP1",
+              "EXP2",
+              "EXP3",
+              "ALL"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "variant": {
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "COMPARE_ALL"
+            ],
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "experimentId",
+          "variant"
+        ],
         "type": "object"
       },
       "RunReconciliationRequest": {
@@ -626,11 +1428,62 @@
           },
           "tenantId": {
             "format": "uuid",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "businessDate"
+        ],
+        "type": "object"
+      },
+      "ScenarioExecutionResultView": {
+        "properties": {
+          "assertions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "category": {
+            "type": "string"
+          },
+          "durationMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "measuredMetrics": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "reproCommand": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "assertions",
+          "category",
+          "durationMs",
+          "id",
+          "measuredMetrics",
+          "passed",
+          "reproCommand",
+          "summary",
+          "title"
         ],
         "type": "object"
       },
@@ -681,6 +1534,7 @@
           },
           "ruleVersion": {
             "format": "int32",
+            "minimum": 0,
             "type": "integer"
           },
           "storeCouponKrw": {
@@ -696,12 +1550,30 @@
             "type": "integer"
           }
         },
+        "required": [
+          "businessDate",
+          "deliveryFeeKrw",
+          "exemptSalesKrw",
+          "grossAmountKrw",
+          "hqCouponKrw",
+          "ledgerDraft",
+          "netStoreSettlementKrw",
+          "platformCouponKrw",
+          "platformFeeKrw",
+          "platformReceivableKrw",
+          "royaltyFeeKrw",
+          "ruleVersion",
+          "storeCouponKrw",
+          "taxableSupplyKrw",
+          "vatPayableKrw"
+        ],
         "type": "object"
       },
       "SettlementOrderInput": {
         "properties": {
           "deliveryFeeKrw": {
             "format": "int64",
+            "maximum": 100000000000,
             "minimum": 0,
             "type": "integer"
           },
@@ -711,16 +1583,19 @@
           },
           "grossAmountKrw": {
             "format": "int64",
+            "maximum": 100000000000,
             "minimum": 1,
             "type": "integer"
           },
           "hqCouponKrw": {
             "format": "int64",
+            "maximum": 100000000000,
             "minimum": 0,
             "type": "integer"
           },
           "monthToDateSalesKrw": {
             "format": "int64",
+            "maximum": 10000000000000,
             "minimum": 0,
             "type": "integer"
           },
@@ -734,29 +1609,41 @@
           },
           "platformCouponKrw": {
             "format": "int64",
+            "maximum": 100000000000,
             "minimum": 0,
             "type": "integer"
           },
           "sharedPromoCouponKrw": {
             "format": "int64",
+            "maximum": 100000000000,
             "minimum": 0,
             "type": "integer"
           },
           "storeCouponKrw": {
             "format": "int64",
+            "maximum": 100000000000,
             "minimum": 0,
             "type": "integer"
           },
           "vatExemptKrw": {
             "format": "int64",
+            "maximum": 100000000000,
             "minimum": 0,
             "type": "integer"
           }
         },
         "required": [
+          "deliveryFeeKrw",
           "externalOrderId",
+          "grossAmountKrw",
+          "hqCouponKrw",
+          "monthToDateSalesKrw",
           "orderedAt",
-          "platformCode"
+          "platformCode",
+          "platformCouponKrw",
+          "sharedPromoCouponKrw",
+          "storeCouponKrw",
+          "vatExemptKrw"
         ],
         "type": "object"
       },
@@ -806,7 +1693,9 @@
         },
         "required": [
           "accounts",
+          "businessDayCutoffHour",
           "couponPolicy",
+          "includeDeliveryFeeInCommissionBase",
           "platformCommissionBps",
           "roundingMode",
           "royaltyPolicy",
@@ -827,18 +1716,59 @@
             "type": "string"
           },
           "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE",
+              "CLOSED"
+            ],
             "type": "string"
           },
           "storeCode": {
             "type": "string"
           }
         },
+        "required": [
+          "businessRegistrationNo",
+          "id",
+          "name",
+          "status",
+          "storeCode"
+        ],
+        "type": "object"
+      },
+      "VerifyExternalReconciliationRequest": {
+        "properties": {
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "externalPlatformOrders": {
+            "items": {
+              "$ref": "#/components/schemas/ExternalPlatformOrderItem"
+            },
+            "maxItems": 5000,
+            "minItems": 0,
+            "type": "array"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "businessDate",
+          "externalPlatformOrders"
+        ],
         "type": "object"
       },
       "VoucherView": {
         "properties": {
           "attemptCount": {
             "format": "int32",
+            "minimum": 0,
             "type": "integer"
           },
           "businessDate": {
@@ -846,13 +1776,21 @@
             "type": "string"
           },
           "entryType": {
+            "enum": [
+              "ORIGINAL",
+              "REVERSAL",
+              "ADJUSTMENT"
+            ],
             "type": "string"
           },
           "erpProvider": {
             "type": "string"
           },
           "externalVoucherNo": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "id": {
             "format": "uuid",
@@ -862,7 +1800,10 @@
             "type": "string"
           },
           "lastError": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "ledgerEntryId": {
             "format": "uuid",
@@ -870,16 +1811,40 @@
           },
           "sentAt": {
             "format": "date-time",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
+            "enum": [
+              "PENDING",
+              "SENT",
+              "FAILED",
+              "DEAD_LETTER"
+            ],
             "type": "string"
           },
           "totalAmountKrw": {
             "format": "int64",
+            "minimum": 0,
             "type": "integer"
           }
         },
+        "required": [
+          "attemptCount",
+          "businessDate",
+          "entryType",
+          "erpProvider",
+          "externalVoucherNo",
+          "id",
+          "idempotencyKey",
+          "lastError",
+          "ledgerEntryId",
+          "sentAt",
+          "status",
+          "totalAmountKrw"
+        ],
         "type": "object"
       }
     },
@@ -932,8 +1897,8 @@
       "post": {
         "operationId": "logout",
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "No Content"
           }
         },
         "tags": [
@@ -999,6 +1964,137 @@
         },
         "tags": [
           "capabilities-controller"
+        ]
+      }
+    },
+    "/api/v1/experiments/lock-lab/run": {
+      "post": {
+        "operationId": "runLockLab",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunLockLabRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/LockLabRunRecordView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "experiment-controller"
+        ]
+      }
+    },
+    "/api/v1/experiments/lock-lab/runs": {
+      "get": {
+        "operationId": "listLockLabRuns",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursorSeq",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 4,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "experimentId",
+            "required": false,
+            "schema": {
+              "default": "ALL",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/LockLabHistoryPageView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "experiment-controller"
+        ]
+      }
+    },
+    "/api/v1/experiments/report": {
+      "get": {
+        "operationId": "getReport",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentReportView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "experiment-controller"
+        ]
+      }
+    },
+    "/api/v1/experiments/run": {
+      "post": {
+        "operationId": "runExperiment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunExperimentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentExecutionView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "experiment-controller"
         ]
       }
     },
@@ -1073,6 +2169,36 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ReconciliationRunView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "reconciliation-controller"
+        ]
+      }
+    },
+    "/api/v1/reconciliations/verify-external": {
+      "post": {
+        "operationId": "verifyExternalGroundTruth",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyExternalReconciliationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalGroundTruthReport"
                 }
               }
             },
@@ -1318,7 +2444,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "*/*": {
                 "schema": {
@@ -1326,7 +2452,7 @@
                 }
               }
             },
-            "description": "OK"
+            "description": "Created"
           }
         },
         "tags": [

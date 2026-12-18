@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 매장·영업일·배달 플랫폼 단위 정산 리포트를 매번 전체 주문·분개 테이블 스캔 없이 빠르게 조회할
 //   수 있도록 구체화된 일일 정산 집계 스키마를 도메인 계층에 명시해야 한다.
@@ -28,7 +28,12 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "daily_store_settlements")
 public class DailyStoreSettlementEntity {
@@ -81,11 +86,4 @@ public class DailyStoreSettlementEntity {
 
 	@Column(name = "updated_at", nullable = false)
 	private Instant updatedAt;
-
-	protected DailyStoreSettlementEntity() {
-	}
-
-	public UUID getId() {
-		return id;
-	}
 }

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 배달 플랫폼마다 상이한 주문 페이로드 구조를 공통 정산 모델로 통합해 저장하고,
 //   (tenant_id, platform_code, external_order_id) 유일 제약으로 중복 주문을 방지하며 원본 이벤트와의
@@ -31,7 +31,12 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "normalized_orders")
 public class NormalizedOrderEntity {
@@ -91,9 +96,6 @@ public class NormalizedOrderEntity {
 	@Column(name = "updated_at", nullable = false)
 	private Instant updatedAt;
 
-	protected NormalizedOrderEntity() {
-	}
-
 	public NormalizedOrderEntity(
 		UUID id,
 		UUID tenantId,
@@ -132,21 +134,5 @@ public class NormalizedOrderEntity {
 		this.netPaymentKrw = netPaymentKrw;
 		this.createdAt = createdAt;
 		this.updatedAt = updatedAt;
-	}
-
-	public UUID getId() {
-		return id;
-	}
-
-	public UUID getTenantId() {
-		return tenantId;
-	}
-
-	public LocalDate getBusinessDate() {
-		return businessDate;
-	}
-
-	public long getNetPaymentKrw() {
-		return netPaymentKrw;
 	}
 }

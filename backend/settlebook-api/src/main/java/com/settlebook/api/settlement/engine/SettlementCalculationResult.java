@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 정산 엔진 출력과 복식부기 분개 초안이 불변이면서 대차 균형 검증, 역분개 생성, 계정별 합산 행위를 스스로 소유해야 한다.
 // [동작] EntryType·EntrySide·MoneyKrw 기반의 LedgerDraft·LedgerLineDraft를 정의하고, balanced() 팩터리, reverse() 역분개 생성,
@@ -16,47 +16,54 @@
 
 package com.settlebook.api.settlement.engine;
 
+import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.EntrySide;
 import com.settlebook.api.kernel.EntryType;
 import com.settlebook.api.kernel.MoneyKrw;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+import lombok.Builder;
+import lombok.NonNull;
+import lombok.With;
+import org.jspecify.annotations.Nullable;
 
+@Builder(toBuilder = true)
+@With
 public record SettlementCalculationResult(
-	LocalDate businessDate,
-	int ruleVersion,
-	long grossAmountKrw,
-	long deliveryFeeKrw,
-	long platformCouponKrw,
-	long hqCouponKrw,
-	long storeCouponKrw,
-	long taxableSupplyKrw,
-	long vatPayableKrw,
-	long exemptSalesKrw,
-	long platformFeeKrw,
-	long royaltyFeeKrw,
-	long platformReceivableKrw,
-	long netStoreSettlementKrw,
-	LedgerDraft ledgerDraft
+	@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate businessDate,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int ruleVersion,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long grossAmountKrw,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long deliveryFeeKrw,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long platformCouponKrw,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long hqCouponKrw,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long storeCouponKrw,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long taxableSupplyKrw,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long vatPayableKrw,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long exemptSalesKrw,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long platformFeeKrw,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long royaltyFeeKrw,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long platformReceivableKrw,
+	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long netStoreSettlementKrw,
+	@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LedgerDraft ledgerDraft
 ) {
+	public SettlementCalculationResult {
+		ContractGuards.requireNonNegative(ruleVersion, "ruleVersion");
+	}
+
 	public record LedgerDraft(
-		LocalDate businessDate,
-		EntryType entryType,
-		long totalDebitKrw,
-		long totalCreditKrw,
-		String description,
-		List<LedgerLineDraft> lines
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate businessDate,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) EntryType entryType,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long totalDebitKrw,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long totalCreditKrw,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String description,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<LedgerLineDraft> lines
 	) {
 		public LedgerDraft {
-			Objects.requireNonNull(businessDate, "businessDate must not be null");
-			Objects.requireNonNull(entryType, "entryType must not be null");
-			if (description == null || description.isBlank()) {
-				throw new IllegalArgumentException("description must not be blank");
-			}
-			lines = List.copyOf(lines);
+			ContractGuards.requireNonBlank(description, "description");
+			lines = ContractGuards.immutableList(lines, "lines");
 			long debitSum = lines.stream()
 				.filter(l -> l.entrySide() == EntrySide.DEBIT)
 				.mapToLong(LedgerLineDraft::amountKrw)
@@ -96,11 +103,8 @@ public record SettlementCalculationResult(
 		 * Rich domain behavior: produces an immutable, mathematically balanced reversal draft
 		 * flipping every DEBIT <-> CREDIT line so original + reversal nets to 0 KRW per account.
 		 */
-		public LedgerDraft reverse(LocalDate reversalBusinessDate, String reason) {
-			Objects.requireNonNull(reversalBusinessDate, "reversalBusinessDate must not be null");
-			if (reason == null || reason.isBlank()) {
-				throw new IllegalArgumentException("reversal reason must not be blank");
-			}
+		public LedgerDraft reverse(@NonNull LocalDate reversalBusinessDate, @NonNull String reason) {
+			ContractGuards.requireNonBlank(reason, "reversal reason");
 			List<LedgerLineDraft> reversedLines = lines.stream()
 				.map(LedgerLineDraft::flipForReversal)
 				.toList();
@@ -132,27 +136,18 @@ public record SettlementCalculationResult(
 	}
 
 	public record LedgerLineDraft(
-		short lineNo,
-		EntrySide entrySide,
-		String accountCode,
-		String accountName,
-		long amountKrw,
-		String memo
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") short lineNo,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) EntrySide entrySide,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String accountCode,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String accountName,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") long amountKrw,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String memo
 	) {
 		public LedgerLineDraft {
-			if (lineNo <= 0) {
-				throw new IllegalArgumentException("lineNo must be positive: " + lineNo);
-			}
-			Objects.requireNonNull(entrySide, "entrySide must not be null");
-			if (accountCode == null || accountCode.isBlank()) {
-				throw new IllegalArgumentException("accountCode must not be blank");
-			}
-			if (accountName == null || accountName.isBlank()) {
-				throw new IllegalArgumentException("accountName must not be blank");
-			}
-			if (amountKrw <= 0L) {
-				throw new IllegalArgumentException("Ledger line amountKrw must be positive: " + amountKrw);
-			}
+			ContractGuards.requirePositive(lineNo, "lineNo");
+			ContractGuards.requireNonBlank(accountCode, "accountCode");
+			ContractGuards.requireNonBlank(accountName, "accountName");
+			ContractGuards.requirePositive(amountKrw, "Ledger line amountKrw");
 		}
 
 		public MoneyKrw amount() {

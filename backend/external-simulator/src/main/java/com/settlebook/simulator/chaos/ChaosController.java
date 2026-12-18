@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 외부 테스트 하네스나 운영 콘솔에서 HTTP 호출만으로 시뮬레이션 회계 ERP의 장애 모드와 지연 시간을
 //   실시간 제어하고 테스트 종료 후 즉시 원복할 관리 API가 필요했다.
@@ -17,6 +17,7 @@
 
 package com.settlebook.simulator.chaos;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -26,13 +27,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/sim/chaos")
+@RequiredArgsConstructor
 public class ChaosController {
 
 	private final ChaosControlState chaosState;
-
-	public ChaosController(ChaosControlState chaosState) {
-		this.chaosState = chaosState;
-	}
 
 	@GetMapping
 	public ChaosControlState.ChaosSnapshot getState() {

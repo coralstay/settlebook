@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-14'
-updated_date: '2026-12-17'
+updated_date: '2026-12-18'
 ---
 
 # 지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드 (`settlebook`)

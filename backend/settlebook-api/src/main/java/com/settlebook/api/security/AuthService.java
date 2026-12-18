@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 정산·회계 API의 장기 세션 탈취 위험을 줄이기 위해 리프레시 토큰을 매 갱신마다 1회용으로 회전시키고,
 //   이미 사용된 토큰이 재제출되면 탈취로 간주해 해당 세션 패밀리 전체를 즉시 무효화해야 했다.
@@ -25,18 +25,17 @@ import com.settlebook.api.domain.tenant.UserRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+@Slf4j
 @Service
 public class AuthService {
 
-	private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 	// Pre-computed BCrypt dummy hash used when email does not exist to prevent timing-based account enumeration (OWASP A07)
 	private static final String DUMMY_BCRYPT_HASH = "$2a$10$7EqJtq98hPqEX7fNZaFWoOHi7q8x8o3kQ5uO9s8F3v1m2W3X4Y5Za";
 
@@ -229,6 +228,15 @@ public class AuthService {
 		String email,
 		String role
 	) {
+		@Override
+		public String toString() {
+			return "AuthTokens[accessToken=[REDACTED], accessTokenExpiresAt=" + accessTokenExpiresAt
+				+ ", refreshToken=[REDACTED], refreshTokenExpiresAt=" + refreshTokenExpiresAt
+				+ ", userId=" + userId
+				+ ", tenantId=" + tenantId
+				+ ", email=" + email
+				+ ", role=" + role + "]";
+		}
 	}
 }
 

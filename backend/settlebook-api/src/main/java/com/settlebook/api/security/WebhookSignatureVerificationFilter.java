@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 외부 배달 플랫폼 웹훅 엔드포인트는 사용자 JWT 없이 노출되므로 위조 요청, 정지 테넌트 접근,
 //   과거 서명 재전송 공격, 초대형 본문 메모리 고갈(OOM), 테넌트 코드 열거를 차단하고
@@ -39,8 +39,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -49,27 +49,16 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * Authenticates external delivery platform callbacks on /webhooks/{platform}/** using
  * per-tenant HMAC-SHA256 signatures, bounded payload sizing, and a timestamp replay window.
  */
+@Slf4j
+@RequiredArgsConstructor
 public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 
-	private static final Logger log = LoggerFactory.getLogger(WebhookSignatureVerificationFilter.class);
 	private static final String GENERIC_AUTH_FAILURE = "Webhook authentication failed";
 
 	private final TenantRepository tenantRepository;
 	private final TenantWebhookSecretRepository secretRepository;
 	private final SecurityProperties securityProperties;
 	private final Clock clock;
-
-	public WebhookSignatureVerificationFilter(
-		TenantRepository tenantRepository,
-		TenantWebhookSecretRepository secretRepository,
-		SecurityProperties securityProperties,
-		Clock clock
-	) {
-		this.tenantRepository = tenantRepository;
-		this.secretRepository = secretRepository;
-		this.securityProperties = securityProperties;
-		this.clock = clock;
-	}
 
 	@Override
 	protected void doFilterInternal(

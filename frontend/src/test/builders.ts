@@ -5,34 +5,50 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 컴포넌트 테스트(Vitest)와 브라우저 종단간 테스트(Playwright)가 같은 API 응답 모양을 써야 타입 변경 시 둘이 함께
 //   깨지는데, 기존 fixtures.ts는 vitest를 가져와 Playwright에서 불러올 수 없었다.
-// [동작] make*() 생성기가 api/types.ts 타입의 기본값에 덮어쓸 필드만 합쳐 응답 객체를 돌려준다. 런너 모듈은 가져오지 않는다.
-// [확인] src/**/*.test.tsx(Vitest)와 e2e/**/*.spec.ts(Playwright)가 이 파일을 함께 쓰며 둘 다 통과한다.
+// [동작] make*() 생성기가 api/types.ts 타입의 기본값(식별자는 uuid(), 계약 형식 준수)에 덮어쓸 필드만 합쳐 응답 객체를 돌려준다. 런너 모듈은 가져오지 않는다.
+// [확인] src/test/builders.contract.test.ts가 모든 생성기 출력을 계약 스키마로 검사하고, src/**/*.test.tsx(Vitest)와 e2e/**/*.spec.ts(Playwright)가 이 파일을 함께 쓰며 둘 다 통과한다.
 // [한계] 서버 응답의 실제 정렬은 백엔드 저장소 테스트가 보장하며, 여기서는 그 순서를 받은 화면 동작만 다룬다.
 
 import type {
   AuthSession,
+  CapabilitiesView,
   CircuitBreakerStatus,
   DailySettlementView,
+  ExperimentExecutionView,
+  ExperimentReportView,
   KeysetLedgerPage,
   LedgerEntryView,
   LedgerLineView,
+  LockLabHistoryPageView,
+  LockLabRunRecordView,
+  LockLabVariantResultView,
   ReconciliationRunView,
   RuleSnapshot,
+  ScenarioExecutionResultView,
+  SettlementCalculationResult,
   SettlementRuleSpec,
+  StoreView,
   VoucherView,
 } from "@/api/types";
+
+/** 계약의 format: uuid를 만족하는 결정적 식별자. 같은 번호는 항상 같은 값이다. */
+export function uuid(n: number): string {
+  return `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+}
+
+export const TENANT_ID = uuid(1);
 
 export function makeSession(overrides: Partial<AuthSession> = {}): AuthSession {
   return {
     accessToken: "access-token",
     tokenType: "Bearer",
     expiresAt: "2026-12-15T00:15:00Z",
-    userId: "user-1",
-    tenantId: "tenant-1",
+    userId: uuid(901),
+    tenantId: TENANT_ID,
     email: "admin@settlebook.dev",
     role: "TENANT_ADMIN",
     ...overrides,
@@ -41,8 +57,8 @@ export function makeSession(overrides: Partial<AuthSession> = {}): AuthSession {
 
 export function makeDaily(overrides: Partial<DailySettlementView> = {}): DailySettlementView {
   return {
-    id: "daily-1",
-    storeId: "store-1",
+    id: uuid(101),
+    storeId: uuid(201),
     storeCode: "GN-001",
     storeName: "강남점",
     businessDate: "2026-12-14",
@@ -75,8 +91,8 @@ export function makeLine(overrides: Partial<LedgerLineView> = {}): LedgerLineVie
 
 export function makeEntry(overrides: Partial<LedgerEntryView> = {}): LedgerEntryView {
   return {
-    id: "entry-1",
-    storeId: "store-1",
+    id: uuid(301),
+    storeId: uuid(201),
     businessDate: "2026-12-14",
     ruleVersion: 3,
     entryType: "ORIGINAL",
@@ -99,9 +115,9 @@ export function makePage(items: LedgerEntryView[], overrides: Partial<KeysetLedg
 
 export function makeVoucher(overrides: Partial<VoucherView> = {}): VoucherView {
   return {
-    id: "voucher-1",
+    id: uuid(401),
     businessDate: "2026-12-14",
-    ledgerEntryId: "entry-1",
+    ledgerEntryId: uuid(301),
     idempotencyKey: "idem-1",
     erpProvider: "ERP_SIM",
     status: "SENT",
@@ -117,7 +133,7 @@ export function makeVoucher(overrides: Partial<VoucherView> = {}): VoucherView {
 
 export function makeRecon(overrides: Partial<ReconciliationRunView> = {}): ReconciliationRunView {
   return {
-    id: "recon-1",
+    id: uuid(501),
     businessDate: "2026-12-14",
     status: "MATCHED",
     platformTotalKrw: 100_000,
@@ -176,11 +192,313 @@ export function makeRuleSpec(overrides: Partial<SettlementRuleSpec> = {}): Settl
 
 export function makeRule(overrides: Partial<RuleSnapshot> = {}): RuleSnapshot {
   return {
-    id: "rule-1",
-    tenantId: "tenant-1",
+    id: uuid(601),
+    tenantId: TENANT_ID,
     version: 1,
     effectiveFrom: "2026-12-01T00:00:00Z",
     ruleSpec: makeRuleSpec(),
+    ...overrides,
+  };
+}
+
+export function makeStore(overrides: Partial<StoreView> = {}): StoreView {
+  return {
+    id: uuid(201),
+    storeCode: "CK-GANGNAM",
+    name: "강남직영점",
+    businessRegistrationNo: "111-11-11111",
+    status: "ACTIVE",
+    ...overrides,
+  };
+}
+
+export function makeCapabilities(overrides: Partial<CapabilitiesView> = {}): CapabilitiesView {
+  return {
+    environment: "prod",
+    tenantId: TENANT_ID,
+    role: "TENANT_ADMIN",
+    features: { dashboard_overview: true, ledger_explorer: true },
+    releaseFlags: [],
+    ...overrides,
+  };
+}
+
+export function makePreview(overrides: Partial<SettlementCalculationResult> = {}): SettlementCalculationResult {
+  return {
+    businessDate: "2026-12-15",
+    ruleVersion: 2,
+    grossAmountKrw: 32_000,
+    deliveryFeeKrw: 3_000,
+    platformCouponKrw: 1_000,
+    hqCouponKrw: 0,
+    storeCouponKrw: 0,
+    taxableSupplyKrw: 26_364,
+    vatPayableKrw: 2_636,
+    exemptSalesKrw: 0,
+    platformFeeKrw: 2_176,
+    royaltyFeeKrw: 960,
+    platformReceivableKrw: 31_000,
+    netStoreSettlementKrw: 27_864,
+    ledgerDraft: {
+      businessDate: "2026-12-15",
+      entryType: "ORIGINAL",
+      totalDebitKrw: 31_000,
+      totalCreditKrw: 31_000,
+      description: "미리보기",
+      lines: [
+        makeLine({ lineNo: 1, entrySide: "DEBIT", accountCode: "1081", accountName: "플랫폼 미수금", amountKrw: 31_000 }),
+        makeLine({ lineNo: 2, entrySide: "CREDIT", accountCode: "4010", accountName: "과세 매출", amountKrw: 31_000 }),
+      ],
+    },
+    ...overrides,
+  };
+}
+
+export function makeExperimentReport(overrides: Partial<ExperimentReportView> = {}): ExperimentReportView {
+  return {
+    reportDate: "2026-12-17",
+    scenarios: [
+      {
+        id: "C1",
+        category: "CONCURRENCY",
+        title: "웹훅 중복 폭주(12스레드) + 신규 주문(4스레드) 동시 경합",
+        problemSummary: "중복 재전송과 신규 주문 동시 유입 시 행 잠금 경합을 측정합니다.",
+        fixSummary: "중복 이벤트를 잠금 획득 전에 선차단하고 누진 요율만 잠금을 획득합니다.",
+        expectedVerdict: "오류 0건, 로열티 4,400 KRW 정확 일치",
+        reproCommand: "make experiment SCENARIO=C1",
+        metrics: [
+          { key: "tiered.freshP50Ms", label: "누진제 신규 주문 p50 지연 (ms)", baselineValue: "112", afterValue: "81", deltaText: "-31", improved: true },
+        ],
+      },
+      {
+        id: "C2",
+        category: "CONCURRENCY",
+        title: "단일 전표 8스레드 동시 전송 증폭 및 회로 차단기 오개방",
+        problemSummary: "동일 전표 1건에 8스레드가 동시 전송하면 외부 POST가 8배 증폭됩니다.",
+        fixSummary: "단일 비행 병합(Single-Flight)으로 8스레드를 1회 실행에 합류시켰습니다.",
+        expectedVerdict: "외부 POST 1회, 회로 차단기 CLOSED 유지",
+        reproCommand: "make experiment SCENARIO=C2",
+        metrics: [
+          { key: "erpPostCallsOnSuccess", label: "정상 응답 시 외부 POST 호출 수", baselineValue: "8", afterValue: "1", deltaText: "-7", improved: true },
+          { key: "cbState", label: "실행 직후 회로 차단기 상태", baselineValue: "OPEN", afterValue: "CLOSED", deltaText: "OPEN -> CLOSED", improved: true },
+        ],
+      },
+      {
+        id: "C3",
+        category: "CONCURRENCY",
+        title: "활성 트래픽 중 실시간 3자 대사 및 진행 중 오탐 경보",
+        problemSummary: "전송 진행 중(PENDING) 전표로 거짓 불일치 경보가 발생합니다.",
+        fixSummary: "5분 유예 구간 내 전표를 PIPELINE_IN_FLIGHT(alertable=false)로 분류했습니다.",
+        expectedVerdict: "찢어진 읽기 0건, 거짓 경보 0건",
+        reproCommand: "make experiment SCENARIO=C3",
+        metrics: [
+          { key: "falsePositive", label: "진행 중 전표 거짓 경보 건수", baselineValue: "3", afterValue: "0", deltaText: "-3", improved: true },
+        ],
+      },
+      {
+        id: "R1",
+        category: "RECONCILIATION",
+        title: "배달 플랫폼 웹훅 침묵 유실 (정산서 5건 중 1건 미도달)",
+        problemSummary: "미도달 웹훅은 1계층 내부 대사에서 MATCHED(0 KRW)로 오판됩니다.",
+        fixSummary: "2계층 외부 원천 대사 키 차집합으로 누락 주문을 탐지합니다.",
+        expectedVerdict: "누락 주문 1건(MISMATCHED) 탐지",
+        reproCommand: "make experiment SCENARIO=R1",
+        metrics: [
+          { key: "tier2", label: "2계층 외부 원천 대사 탐지 여부", baselineValue: "-", afterValue: "true", deltaText: "- -> true", improved: true },
+        ],
+      },
+      {
+        id: "R2",
+        category: "RECONCILIATION",
+        title: "외부 회계 수동 삭제(1건) + 시점 복구 고아 전표(1건)",
+        problemSummary: "외부 수동 삭제 및 고아 전표는 내부 SENT 테이블만으로 탐지되지 않습니다.",
+        fixSummary: "외부 GET /erp/v1/vouchers 원천 조회로 양방향 차집합을 비교합니다.",
+        expectedVerdict: "외부 누락 1건 + 고아 1건 동시 탐지",
+        reproCommand: "make experiment SCENARIO=R2",
+        metrics: [
+          { key: "missingInErpCount", label: "외부 원장 누락 전표 건수", baselineValue: "-", afterValue: "1", deltaText: "- -> 1", improved: true },
+        ],
+      },
+      {
+        id: "R3",
+        category: "RECONCILIATION",
+        title: "합계 0원 상쇄 불일치 (+22,000 누락 / -22,000 초과)",
+        problemSummary: "누락과 초과 금액이 같으면 합계 대사에서 0 KRW로 은폐됩니다.",
+        fixSummary: "주문 키 집합 대조로 누락·초과 버킷을 분리 보고합니다.",
+        expectedVerdict: "누락 1건 + 초과 1건 동시 탐지",
+        reproCommand: "make experiment SCENARIO=R3",
+        metrics: [
+          { key: "extraOrdersCount", label: "초과 주문 건수", baselineValue: "-", afterValue: "1", deltaText: "- -> 1", improved: true },
+        ],
+      },
+      {
+        id: "R4",
+        category: "RECONCILIATION",
+        title: "외부 커밋 후 504 시간 초과 재시도 (재시도 전 선조회)",
+        problemSummary: "외부 저장 후 시간 초과 시 블라인드 재전송이 중복 POST를 유발합니다.",
+        fixSummary: "재시도 전 GET 선조회로 기커밋 전표를 중복 POST 없이 회수합니다.",
+        expectedVerdict: "GET 선조회 1회, 총 POST 1회",
+        reproCommand: "make experiment SCENARIO=R4",
+        metrics: [
+          { key: "totalErpPostCalls", label: "누적 외부 POST 전송 횟수", baselineValue: "2", afterValue: "1", deltaText: "-1", improved: true },
+        ],
+      },
+    ],
+    architecturalLimits: [
+      {
+        id: "L1",
+        title: "단일 자바 가상 머신 프로세스 메모리 경계",
+        scope: "Single-Flight",
+        remainingLimit: "단일 인스턴스 내부 동시 스레드만 병합하며 수평 확장 인스턴스 간 호출은 메모리로 막지 못합니다.",
+        mitigationPrinciple: "데이터베이스 행 잠금과 외부 멱등성 키에 위임합니다.",
+      },
+    ],
+    reproducibleCommands: [
+      {
+        id: "CMD_ALL",
+        label: "전체 7개 실험 재현 실행",
+        command: "make experiment",
+        description: "전체 7개 시나리오를 PostgreSQL 18에서 재현 실행합니다.",
+      },
+    ],
+    ...overrides,
+  };
+}
+
+export function makeScenarioExecutionResult(
+  overrides: Partial<ScenarioExecutionResultView> = {}
+): ScenarioExecutionResultView {
+  return {
+    id: "C2",
+    category: "CONCURRENCY",
+    title: "단일 전표 8스레드 동시 전송 증폭 및 회로 차단기 오개방",
+    passed: true,
+    durationMs: 145,
+    summary: "단일 비행 병합이 8스레드 동시 호출을 1회로 병합해 회로 차단기 오개방을 차단했습니다.",
+    reproCommand: "make experiment SCENARIO=C2",
+    measuredMetrics: {
+      concurrentCallers: 8,
+      erpPostCallsOnSuccess: 1,
+      erpPostCallsOn503: 1,
+      circuitBreakerStateAfterSingleVoucher: "CLOSED",
+    },
+    assertions: ["정상 응답 8스레드 동시 전송 → 외부 POST 1회", "회로 차단기 최종 상태 CLOSED"],
+    ...overrides,
+  };
+}
+
+export function makeExperimentExecution(
+  overrides: Partial<ExperimentExecutionView> = {}
+): ExperimentExecutionView {
+  return {
+    scenario: "C2",
+    executedAt: "2026-12-17T08:00:00Z",
+    totalDurationMs: 145,
+    allPassed: true,
+    results: [makeScenarioExecutionResult()],
+    ...overrides,
+  };
+}
+
+export function makeLockLabVariantResult(
+  overrides: Partial<LockLabVariantResultView> = {}
+): LockLabVariantResultView {
+  return {
+    experimentId: "EXP1",
+    variant: "C",
+    variantTitle: "C안 · 중복 선차단 + stores FOR NO KEY UPDATE (현행)",
+    lockMechanism: "ON CONFLICT 선제거 → 누진제만 FOR NO KEY UPDATE (외래 키 비충돌)",
+    weightFocus: "일관성 + 처리량 · 지연 균형",
+    durationMs: 165,
+    axes: {
+      consistencyPassed: true,
+      consistencyViolations: 0,
+      consistencySummary: "오류 0건 · 누진 로열티 3,400원 정확 일치",
+      throughputOpsPerSec: 61,
+      throughputSummary: "61건/초 · 외래 키 비차단 3/3",
+      latencyP50Ms: 55,
+      latencyP95Ms: 125,
+      latencySummary: "외래 키 삽입 p95 6ms (비충돌) · 중복 p95 9ms",
+      simplicityGrade: "LOW",
+      simplicitySummary: "중복 선차단 + 규칙 분기 필요 · 누진 직렬화 잔존",
+    },
+    rawMetrics: {
+      expectedRoyaltyKrw: "3400",
+      actualRoyaltyKrw: "3400",
+      fkPassedWhileLocked: "3/3",
+    },
+    observations: ["FOR NO KEY UPDATE는 정합성을 지키면서 외래 키 FOR KEY SHARE와 충돌하지 않습니다."],
+    ...overrides,
+  };
+}
+
+export function makeLockLabRunRecord(
+  overrides: Partial<LockLabRunRecordView> = {}
+): LockLabRunRecordView {
+  return {
+    seq: 3,
+    runId: "locklab-exp1-compare_all-3",
+    experimentId: "EXP1",
+    variant: "COMPARE_ALL",
+    executedAt: "2026-12-17T09:00:00Z",
+    totalDurationMs: 420,
+    results: [
+      makeLockLabVariantResult({
+        variant: "A",
+        variantTitle: "A안 · 무잠금 (READ COMMITTED)",
+        lockMechanism: "명시적 행 잠금 없음",
+        weightFocus: "단순성 · 처리량 우선",
+        durationMs: 45,
+        axes: {
+          consistencyPassed: false,
+          consistencyViolations: 1,
+          consistencySummary: "쓰기 스큐 발생: 1,600원 vs 기대 3,400원 (오차 -1,800원)",
+          throughputOpsPerSec: 155,
+          throughputSummary: "155건/초 (무잠금 병렬)",
+          latencyP50Ms: 18,
+          latencyP95Ms: 35,
+          latencySummary: "주문 p95 35ms · 외래 키 p95 8ms",
+          simplicityGrade: "HIGH",
+          simplicitySummary: "행 잠금 0개 · 정산 일관성 실격",
+        },
+        rawMetrics: { expectedRoyaltyKrw: "3400", actualRoyaltyKrw: "1600", writeSkewDiffKrw: "-1800" },
+        observations: ["무잠금 시 동시 주문이 모두 2% 구간으로 계산되어 쓰기 스큐가 발생합니다."],
+      }),
+      makeLockLabVariantResult({
+        variant: "B",
+        variantTitle: "B안 · stores FOR UPDATE (중복 선차단 없음)",
+        lockMechanism: "SELECT ... FROM stores FOR UPDATE",
+        weightFocus: "일관성 · 단순성 우선",
+        durationMs: 240,
+        axes: {
+          consistencyPassed: true,
+          consistencyViolations: 0,
+          consistencySummary: "오류 0건 · 누진 로열티 3,400원 정확 일치",
+          throughputOpsPerSec: 42,
+          throughputSummary: "42건/초 · 외래 키 비차단 0/3",
+          latencyP50Ms: 120,
+          latencyP95Ms: 210,
+          latencySummary: "외래 키 삽입 p95 145ms (FOR KEY SHARE 충돌)",
+          simplicityGrade: "MEDIUM",
+          simplicitySummary: "단일 FOR UPDATE 경로 · 외래 키·중복 대기 대가",
+        },
+        rawMetrics: { expectedRoyaltyKrw: "3400", actualRoyaltyKrw: "3400", fkPassedWhileLocked: "0/3" },
+        observations: ["FOR UPDATE는 정합성을 지키지만 자식 외래 키 FOR KEY SHARE까지 차단합니다."],
+      }),
+      makeLockLabVariantResult(),
+    ],
+    ...overrides,
+  };
+}
+
+export function makeLockLabHistoryPage(
+  overrides: Partial<LockLabHistoryPageView> = {}
+): LockLabHistoryPageView {
+  return {
+    items: [makeLockLabRunRecord()],
+    hasNext: false,
+    nextCursorSeq: 0,
+    totalCount: 1,
     ...overrides,
   };
 }

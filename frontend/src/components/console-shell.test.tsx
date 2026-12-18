@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 사이드바는 업무 흐름(대시보드 → 원장 → 규칙 → 대사 → 전표 → 시뮬레이터) 순서로 그려져야 하고, 권한이 없는
 //   메뉴를 숨겨도 남은 메뉴의 순서가 바뀌면 안 되며, 머리글 제목은 현재 경로와 일치해야 한다.
@@ -31,6 +31,7 @@ const ALL_MENUS = [
   "일별 정산 · 복식부기 원장",
   "정산 규칙 · 시뮬레이터",
   "3자 차액 대사",
+  "동시성 · 락 4축 실험실",
   "회계 전표 · 회로 차단기",
   "외부 시뮬레이터 · 장애 주입",
 ];
@@ -59,7 +60,13 @@ describe("ConsoleShell", () => {
     const hidden = new Set<SettlebookFeatureKey>(["rule_studio", "chaos_simulator"]);
     vi.mocked(useAuth).mockReturnValue(authValue({ hasFeature: (f) => !hidden.has(f) }));
     render(<ConsoleShell>본문</ConsoleShell>);
-    expect(menuLabels()).toEqual(["통합 대시보드", "일별 정산 · 복식부기 원장", "3자 차액 대사", "회계 전표 · 회로 차단기"]);
+    expect(menuLabels()).toEqual([
+      "통합 대시보드",
+      "일별 정산 · 복식부기 원장",
+      "3자 차액 대사",
+      "동시성 · 락 4축 실험실",
+      "회계 전표 · 회로 차단기",
+    ]);
   });
 
   it("marks only the current route and titles the header with it", () => {

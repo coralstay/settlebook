@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 일별 3자 대사(배달 플랫폼 집계 대 원장 대 외부 회계 전표)의 일치·불일치 판정과 차액·상세
 //   진단 정보를 불변 감사 이력으로 보존하는 스키마 계약을 도메인 계층에 정의해야 한다.
@@ -28,9 +28,14 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "reconciliation_runs")
 public class ReconciliationRunEntity {
@@ -66,11 +71,4 @@ public class ReconciliationRunEntity {
 
 	@Column(name = "executed_at", nullable = false, updatable = false)
 	private Instant executedAt;
-
-	protected ReconciliationRunEntity() {
-	}
-
-	public UUID getId() {
-		return id;
-	}
 }

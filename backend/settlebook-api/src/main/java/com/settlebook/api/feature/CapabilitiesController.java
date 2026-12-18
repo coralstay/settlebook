@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
 // [왜] Next.js 콘솔이 하드코딩된 분기 대신 서버 단일 정본 capabilities 응답을 받아 유저·테넌트별 화면을
 //   안전하게 조립하고, 개발 전용 기능 엔드포인트가 운영에서 403으로 차단됨을 계약 수준에서 보장한다.
@@ -19,6 +19,7 @@ package com.settlebook.api.feature;
 import com.settlebook.api.tenancy.TenantContext;
 import java.util.Map;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -29,13 +30,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/capabilities")
+@RequiredArgsConstructor
 public class CapabilitiesController {
 
 	private final FeatureFlagService featureFlagService;
-
-	public CapabilitiesController(FeatureFlagService featureFlagService) {
-		this.featureFlagService = featureFlagService;
-	}
 
 	@GetMapping
 	@PreAuthorize("isAuthenticated()")

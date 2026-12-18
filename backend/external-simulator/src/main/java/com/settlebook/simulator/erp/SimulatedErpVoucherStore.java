@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] AccountingErpController가 HTTP 라우팅과 인메모리 저장소·차대변 합계·축출 정책을 함께 떠안던 책임을 표준 Spring MVC 관례에 맞게 분리한다.
 // [동작] Math.addExact로 차변·대변 합계를 검증하고 tenantId:idempotencyKey 기준 멱등 저장, 5,000건 초과 시 선입선출 축출, 테넌트별 순집계 요약을 제공한다.
@@ -15,6 +15,7 @@
 package com.settlebook.simulator.erp;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
@@ -85,9 +86,11 @@ class SimulatedErpVoucherStore {
 		return PostResult.accepted(stored);
 	}
 
-	AccountingErpController.ErpVoucherSummary summarize(UUID tenantId) {
+	AccountingErpController.ErpVoucherSummary summarize(UUID tenantId, LocalDate businessDate, String idempotencyKey) {
 		List<AccountingErpController.StoredVoucher> matched = vouchersByIdempotencyKey.values().stream()
 			.filter(v -> tenantId == null || tenantId.equals(v.tenantId()))
+			.filter(v -> businessDate == null || businessDate.equals(v.businessDate()))
+			.filter(v -> idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.equals(v.idempotencyKey()))
 			.sorted(Comparator.comparing(AccountingErpController.StoredVoucher::postedAt))
 			.toList();
 
@@ -100,6 +103,21 @@ class SimulatedErpVoucherStore {
 			.mapToLong(AccountingErpController.StoredVoucher::totalAmountKrw)
 			.sum();
 		return new AccountingErpController.ErpVoucherSummary(matched.size(), totalOriginal - totalReversal, matched);
+	}
+
+	boolean deleteByVoucherNo(String externalVoucherNo) {
+		if (externalVoucherNo == null || externalVoucherNo.isBlank()) {
+			return false;
+		}
+		return vouchersByIdempotencyKey.entrySet()
+			.removeIf(entry -> externalVoucherNo.equals(entry.getValue().externalVoucherNo()));
+	}
+
+	void deleteByTenant(UUID tenantId) {
+		if (tenantId == null) {
+			return;
+		}
+		vouchersByIdempotencyKey.entrySet().removeIf(entry -> tenantId.equals(entry.getValue().tenantId()));
 	}
 
 	void clear() {

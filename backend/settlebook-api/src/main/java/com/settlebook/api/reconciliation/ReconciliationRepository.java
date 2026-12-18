@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] ReconciliationService에서 SQL 집계 구문을 분리해 도메인 판정(ReconciliationSnapshot)과 영속 쿼리 책임을 명확히 나눈다.
 // [동작] 파티션 키(business_date)를 포함한 복합 조인으로 주문·원장·전표 합계와 전표 상태 건수를 집계하고, 대사 실행 스냅샷을 저장·조회한다.
@@ -27,27 +27,38 @@ import com.settlebook.api.kernel.VoucherStatus;
 import com.settlebook.api.settlement.engine.SettlementCalculationEngine;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.JSONB;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
  * Hexagonal jOOQ persistence adapter for 3-way reconciliation aggregation and audit run storage.
  */
+@Slf4j
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ReconciliationRepository {
 
 	private final DSLContext dsl;
 	private final ObjectMapper objectMapper;
 
-	ReconciliationRepository(DSLContext dsl, ObjectMapper objectMapper) {
-		this.dsl = dsl;
-		this.objectMapper = objectMapper;
+	boolean tryAcquireReconciliationLock(UUID tenantId, LocalDate businessDate) {
+		String lockKey = "reconciliation:" + tenantId + ":" + businessDate;
+		Boolean acquired = dsl.fetchValue(
+			DSL.field("pg_try_advisory_xact_lock(hashtextextended({0}, 0))", Boolean.class, DSL.val(lockKey))
+		);
+		return Boolean.TRUE.equals(acquired);
 	}
 
 	/**
@@ -147,6 +158,49 @@ class ReconciliationRepository {
 			.fetchSingle(0, Integer.class);
 	}
 
+	int countStalePendingVouchers(LocalDate businessDate, OffsetDateTime staleBefore) {
+		return dsl.selectCount()
+			.from(ACCOUNTING_VOUCHERS)
+			.where(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(businessDate))
+			.and(ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.PENDING.name()))
+			.and(ACCOUNTING_VOUCHERS.CREATED_AT.le(staleBefore))
+			.fetchSingle(0, Integer.class);
+	}
+
+	List<ExternalReconciliationEvaluator.InternalOrderRecord> findOrderKeysForDate(LocalDate businessDate) {
+		return dsl.select(
+				NORMALIZED_ORDERS.PLATFORM_CODE,
+				NORMALIZED_ORDERS.EXTERNAL_ORDER_ID,
+				NORMALIZED_ORDERS.NET_PAYMENT_KRW
+			)
+			.from(NORMALIZED_ORDERS)
+			.where(NORMALIZED_ORDERS.BUSINESS_DATE.eq(businessDate))
+			.fetch(r -> new ExternalReconciliationEvaluator.InternalOrderRecord(
+				r.get(NORMALIZED_ORDERS.PLATFORM_CODE),
+				r.get(NORMALIZED_ORDERS.EXTERNAL_ORDER_ID),
+				r.get(NORMALIZED_ORDERS.NET_PAYMENT_KRW)
+			));
+	}
+
+	List<ExternalReconciliationEvaluator.InternalSentVoucherRecord> findSentVoucherKeysForDate(LocalDate businessDate) {
+		return dsl.select(
+				ACCOUNTING_VOUCHERS.IDEMPOTENCY_KEY,
+				ACCOUNTING_VOUCHERS.EXTERNAL_VOUCHER_NO,
+				LEDGER_ENTRIES.TOTAL_DEBIT_KRW
+			)
+			.from(ACCOUNTING_VOUCHERS)
+			.join(LEDGER_ENTRIES)
+			.on(ACCOUNTING_VOUCHERS.LEDGER_ENTRY_ID.eq(LEDGER_ENTRIES.ID)
+				.and(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(LEDGER_ENTRIES.BUSINESS_DATE)))
+			.where(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(businessDate))
+			.and(ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.SENT.name()))
+			.fetch(r -> new ExternalReconciliationEvaluator.InternalSentVoucherRecord(
+				r.get(ACCOUNTING_VOUCHERS.IDEMPOTENCY_KEY),
+				r.get(ACCOUNTING_VOUCHERS.EXTERNAL_VOUCHER_NO),
+				r.get(LEDGER_ENTRIES.TOTAL_DEBIT_KRW)
+			));
+	}
+
 	void saveSnapshot(ReconciliationSnapshot snapshot) {
 		String detailsJson = objectMapper.writeValueAsString(snapshot.details());
 		dsl.insertInto(RECONCILIATION_RUNS)
@@ -174,8 +228,7 @@ class ReconciliationRepository {
 		return query.orderBy(RECONCILIATION_RUNS.BUSINESS_DATE.desc(), RECONCILIATION_RUNS.EXECUTED_AT.desc())
 			.limit(100)
 			.fetch(rec -> {
-				@SuppressWarnings("unchecked")
-				Map<String, Object> parsedDetails = objectMapper.readValue(rec.getDetails().data(), Map.class);
+				Map<String, Object> parsedDetails = parseDetailsSafely(rec.getId(), rec.getDetails());
 				return new ReconciliationService.ReconciliationRunView(
 					rec.getId(),
 					rec.getBusinessDate(),
@@ -188,6 +241,20 @@ class ReconciliationRepository {
 					rec.getExecutedAt()
 				);
 			});
+	}
+
+	@SuppressWarnings("unchecked")
+	private Map<String, Object> parseDetailsSafely(UUID runId, JSONB rawDetails) {
+		if (rawDetails == null || rawDetails.data() == null || rawDetails.data().isBlank()) {
+			return Map.of();
+		}
+		try {
+			Map<String, Object> parsed = objectMapper.readValue(rawDetails.data(), Map.class);
+			return parsed != null ? parsed : Map.of();
+		} catch (JacksonException ex) {
+			log.error("Corrupted reconciliation details JSONB runId={}", runId, ex);
+			return Map.of("corruptedDetails", true);
+		}
 	}
 }
 

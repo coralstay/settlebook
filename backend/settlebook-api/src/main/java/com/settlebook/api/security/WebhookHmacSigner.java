@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 외부 배달 플랫폼 웹훅 위조와 타이밍 부채널 공격을 막기 위해 타임스탬프와 원문 바이트를 결합한
 //   정규 서명 규격(v1=<hex>)과 상수 시간 비교 검증 로직을 한곳에 고정해야 했다.
@@ -24,6 +24,7 @@ import java.security.MessageDigest;
 import java.util.HexFormat;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import lombok.experimental.UtilityClass;
 
 /**
  * Computes and verifies webhook HMAC-SHA256 signatures in constant time.
@@ -31,16 +32,14 @@ import javax.crypto.spec.SecretKeySpec;
  * Canonical input: "<unixTimestampSeconds>.<rawRequestBody>"
  * Signature header format: "v1=<64-char-lowercase-hex>"
  */
-public final class WebhookHmacSigner {
+@UtilityClass
+public class WebhookHmacSigner {
 
 	public static final String HEADER_TENANT_CODE = "X-Settlebook-Tenant-Code";
 	public static final String HEADER_TIMESTAMP = "X-Settlebook-Timestamp";
 	public static final String HEADER_SIGNATURE = "X-Settlebook-Signature";
 	private static final String VERSION_PREFIX = "v1=";
 	private static final String HMAC_ALGORITHM = "HmacSHA256";
-
-	private WebhookHmacSigner() {
-	}
 
 	public static String sign(String secretKey, long timestampSeconds, byte[] rawBody) {
 		try {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 모든 가맹점·정산 규칙·원장·전표·대사 데이터의 소유 경계이자 웹훅 헤더의 테넌트 코드 해석
 //   기준이 되는 최상위 테넌트 마스터 엔티티가 필요하다.
@@ -27,7 +27,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "tenants")
 public class TenantEntity {
@@ -51,9 +56,6 @@ public class TenantEntity {
 	@Column(name = "updated_at", nullable = false)
 	private Instant updatedAt;
 
-	protected TenantEntity() {
-	}
-
 	public TenantEntity(UUID id, String code, String name, String status, Instant createdAt, Instant updatedAt) {
 		this.id = id;
 		this.code = code;
@@ -61,29 +63,5 @@ public class TenantEntity {
 		this.status = status;
 		this.createdAt = createdAt;
 		this.updatedAt = updatedAt;
-	}
-
-	public UUID getId() {
-		return id;
-	}
-
-	public String getCode() {
-		return code;
-	}
-
-	public String getName() {
-		return name;
-	}
-
-	public String getStatus() {
-		return status;
-	}
-
-	public Instant getCreatedAt() {
-		return createdAt;
-	}
-
-	public Instant getUpdatedAt() {
-		return updatedAt;
 	}
 }

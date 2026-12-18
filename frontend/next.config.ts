@@ -43,6 +43,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  serverExternalPackages: ["@grpc/grpc-js", "@grpc/proto-loader"],
   experimental: {
     proxyTimeout: 55_000,
   },

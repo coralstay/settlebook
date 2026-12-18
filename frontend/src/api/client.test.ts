@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 401 토큰 갱신 후 재요청 오류 삼킴, 탭 간 리프레시 중복 호출, HTML 오류 페이지 노출, 경로 파라미터 미인코딩 버그의 재발을 차단해야 한다.
 // [동작] globalThis.fetch와 navigator.locks를 모킹해 requestJson·refresh·logout·replayVoucher의 보안·오류 계약을 검증한다.
@@ -93,5 +93,121 @@ describe("apiClient regression guards", () => {
       "HTTP 502 요청 처리 중 오류가 발생했습니다."
     );
     expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/v1/vouchers/..%2Fevil%2Fid%3Fx%3D1/replay");
+  });
+
+  it("appends Retry-After seconds hint on 429 and 503 responses", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: "Database temporarily busy" }), {
+          status: 503,
+          headers: { "Retry-After": "4" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: "Rate limit exceeded" }), {
+          status: 429,
+          headers: { "Retry-After": "15" },
+        })
+      );
+
+    await expect(apiClient.listStores("tok-1")).rejects.toThrow(
+      "Database temporarily busy (4초 후 다시 시도하세요.)"
+    );
+    await expect(apiClient.listStores("tok-1")).rejects.toThrow(
+      "Rate limit exceeded (15초 후 다시 시도하세요.)"
+    );
+  });
+
+  it("guards against malformed non-JSON 200 OK proxy responses", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response("<html><body>Captive Portal</body></html>", { status: 200 })
+    );
+
+    await expect(apiClient.listStores("tok-1")).rejects.toThrow(
+      "서버 응답 형식이 올바르지 않습니다."
+    );
+  });
+
+  it("propagates caller AbortSignal while keeping timeout composition active", async () => {
+    const controller = new AbortController();
+    fetchMock.mockImplementationOnce((_input, init) => {
+      const signal = init?.signal;
+      expect(signal).toBeDefined();
+      controller.abort();
+      expect(signal?.aborted).toBe(true);
+      return Promise.reject(new DOMException("Aborted", "AbortError"));
+    });
+
+    await expect(apiClient.listVouchers("tok-1", "FAILED", controller.signal)).rejects.toThrow("Aborted");
+  });
+
+  it("fetches experiment report, keyset runs, and parses SSE events from streamExperimentRun", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({ reportDate: "2026-12-17", scenarios: [], architecturalLimits: [], reproducibleCommands: [] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ items: [], hasNext: false, nextCursorSeq: 0, totalCount: 0 }), { status: 200 }));
+
+    const report = await apiClient.getExperimentReport("tok-1");
+    expect(report.reportDate).toBe("2026-12-17");
+
+    const runs = await apiClient.listExperimentRuns("tok-1", {
+      cursorSeq: 5,
+      limit: 3,
+      scenario: "C2",
+      engine: "LOCAL_CLI_COMMAND",
+    });
+    expect(runs.totalCount).toBe(0);
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(
+      "/api/grpc/experiments/runs?cursorSeq=5&limit=3&scenario=C2&engine=LOCAL_CLI_COMMAND"
+    );
+
+    // SSE streaming happy path
+    const encoder = new TextEncoder();
+    const sseBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            `event: experiment\ndata: ${JSON.stringify({
+              runId: "r-1",
+              sequence: 1,
+              kind: "RUN_COMPLETED",
+              scenarioId: "C2",
+              message: "ok",
+              timestampIso: "2026-12-17T08:00:00Z",
+              passed: true,
+              durationMs: 50,
+              measuredMetrics: { post: "1" },
+              assertions: [],
+              reproCommand: "make experiment SCENARIO=C2",
+            })}\n\n`
+          )
+        );
+        controller.close();
+      },
+    });
+    fetchMock.mockResolvedValueOnce(new Response(sseBody, { status: 200 }));
+
+    const seen: string[] = [];
+    await apiClient.streamExperimentRun("tok-1", { engine: "IN_PROCESS_JVM", scenario: "C2" }, (ev) => {
+      seen.push(ev.kind);
+    });
+    expect(seen).toEqual(["RUN_COMPLETED"]);
+
+    // SSE error event throws with server detail
+    const errBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(`event: error\ndata: ${JSON.stringify({ detail: "Forbidden" })}\n\n`));
+        controller.close();
+      },
+    });
+    fetchMock.mockResolvedValueOnce(new Response(errBody, { status: 200 }));
+    await expect(
+      apiClient.streamExperimentRun("tok-1", { engine: "IN_PROCESS_JVM", scenario: "C2" }, () => undefined)
+    ).rejects.toThrow("Forbidden");
+
+    // Non-200 HTTP error throws detail
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Bad Request" }), { status: 400 }));
+    await expect(
+      apiClient.streamExperimentRun("tok-1", { engine: "IN_PROCESS_JVM", scenario: "C2" }, () => undefined)
+    ).rejects.toThrow("Bad Request");
   });
 });

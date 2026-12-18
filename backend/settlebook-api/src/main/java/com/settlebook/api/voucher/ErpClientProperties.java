@@ -5,16 +5,18 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 환경별 회계 시스템 주소, 네트워크 타임아웃, 전표 최대 시도 횟수, 회로 차단기 민감도를 코드 변경 없이 제어해야 한다.
-// [동작] settlebook.erp 접두사 설정을 불변 레코드로 바인딩하고 누락되거나 비양수인 값에 안전한 기본값을 자동 보정한다.
+// [동작] settlebook.erp 접두사 설정을 불변 레코드로 바인딩하고 누락·비양수·범위 초과(0초·음수 타임아웃, 100% 초과·NaN 실패율, 비정상 URI)를
+//   안전한 기본값으로 보정한다.
 // [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, M4ReconciliationAndQueryOptimizationTest,
-//   ArchitectureBoundaryTest로 검증했다.
+//   FailurePointSafeguardTest, ArchitectureBoundaryTest로 검증했다.
 // [한계] 정적 기동 시점 바인딩 방식이므로 런타임 무중단 설정 갱신(RefreshScope)은 지원하지 않는다.
 
 package com.settlebook.api.voucher;
 
+import java.net.URI;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -28,14 +30,16 @@ public record ErpClientProperties(
 	Duration bulkheadMaxWait,
 	CircuitBreakerSettings circuitBreaker
 ) {
+	private static final String DEFAULT_BASE_URL = "http://localhost:8081";
+
 	public ErpClientProperties {
-		if (baseUrl == null || baseUrl.isBlank()) {
-			baseUrl = "http://localhost:8081";
+		if (!isValidHttpBaseUrl(baseUrl)) {
+			baseUrl = DEFAULT_BASE_URL;
 		}
-		if (connectTimeout == null) {
+		if (connectTimeout == null || connectTimeout.isZero() || connectTimeout.isNegative()) {
 			connectTimeout = Duration.ofSeconds(3);
 		}
-		if (readTimeout == null) {
+		if (readTimeout == null || readTimeout.isZero() || readTimeout.isNegative()) {
 			readTimeout = Duration.ofSeconds(5);
 		}
 		if (maxVoucherAttempts <= 0) {
@@ -52,6 +56,21 @@ public record ErpClientProperties(
 		}
 	}
 
+	private static boolean isValidHttpBaseUrl(String candidate) {
+		if (candidate == null || candidate.isBlank()) {
+			return false;
+		}
+		try {
+			URI uri = URI.create(candidate.trim());
+			String scheme = uri.getScheme();
+			return ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+				&& uri.getHost() != null
+				&& !uri.getHost().isBlank();
+		} catch (IllegalArgumentException ex) {
+			return false;
+		}
+	}
+
 	public record CircuitBreakerSettings(
 		int slidingWindowSize,
 		float failureRateThreshold,
@@ -62,10 +81,11 @@ public record ErpClientProperties(
 			if (slidingWindowSize <= 0) {
 				slidingWindowSize = 4;
 			}
-			if (failureRateThreshold <= 0.0f) {
+			if (Float.isNaN(failureRateThreshold) || Float.isInfinite(failureRateThreshold)
+				|| failureRateThreshold <= 0.0f || failureRateThreshold > 100.0f) {
 				failureRateThreshold = 50.0f;
 			}
-			if (waitDurationInOpenState == null) {
+			if (waitDurationInOpenState == null || waitDurationInOpenState.isZero() || waitDurationInOpenState.isNegative()) {
 				waitDurationInOpenState = Duration.ofSeconds(30);
 			}
 			if (permittedCallsInHalfOpenState <= 0) {

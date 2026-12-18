@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] HttpOnly 쿠키 기반 리프레시 토큰의 1회성 회전을 추적하고 이미 회전된 토큰이 재사용될 때
 //   같은 패밀리의 전체 세션을 즉시 철회하려면 토큰 해시와 상태 시각을 영속화해야 한다.
@@ -27,7 +27,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.ToString;
 
+@Getter
+@ToString
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "refresh_tokens")
 public class RefreshTokenEntity {
@@ -45,6 +52,7 @@ public class RefreshTokenEntity {
 	@Column(name = "family_id", nullable = false, updatable = false)
 	private UUID familyId;
 
+	@ToString.Exclude
 	@Column(name = "token_hash", nullable = false, unique = true, length = 64, updatable = false)
 	private String tokenHash;
 
@@ -59,9 +67,6 @@ public class RefreshTokenEntity {
 
 	@Column(name = "revoked_at")
 	private Instant revokedAt;
-
-	protected RefreshTokenEntity() {
-	}
 
 	public RefreshTokenEntity(
 		UUID id,
@@ -79,38 +84,6 @@ public class RefreshTokenEntity {
 		this.tokenHash = tokenHash;
 		this.issuedAt = issuedAt;
 		this.expiresAt = expiresAt;
-	}
-
-	public UUID getId() {
-		return id;
-	}
-
-	public UUID getUserId() {
-		return userId;
-	}
-
-	public UUID getTenantId() {
-		return tenantId;
-	}
-
-	public UUID getFamilyId() {
-		return familyId;
-	}
-
-	public String getTokenHash() {
-		return tokenHash;
-	}
-
-	public Instant getExpiresAt() {
-		return expiresAt;
-	}
-
-	public Instant getRotatedAt() {
-		return rotatedAt;
-	}
-
-	public Instant getRevokedAt() {
-		return revokedAt;
 	}
 
 	public void markRotated(Instant now) {

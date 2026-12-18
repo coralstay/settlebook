@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] refresh_tokens와 outbox_events가 정리 없이 누적되면 장기 운영 시 디스크 고갈과 인덱스 팽창(Bloat)을 유발하므로 제한된 배치로 안전하게 삭제해야 한다.
 // [동작] 활성 고객사 목록을 조회하고, 만료·폐기된 refresh_tokens와 PUBLISHED 상태의 오래된 outbox_events를 LIMIT 배치 단위로 삭제한다.
@@ -19,9 +19,16 @@ import static com.settlebook.api.jooq.Tables.REFRESH_TOKENS;
 import static com.settlebook.api.jooq.Tables.TENANTS;
 
 import com.settlebook.api.kernel.OutboxStatus;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 
@@ -29,13 +36,17 @@ import org.springframework.stereotype.Repository;
  * Hexagonal jOOQ repository performing bounded batch retention purges to prevent unbounded table bloat.
  */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class MaintenanceRetentionRepository {
 
-	private final DSLContext dsl;
+	private static final DateTimeFormatter PARTITION_SUFFIX = DateTimeFormatter.ofPattern("yyyy_MM");
+	private static final List<String> PARTITIONED_AUDIT_TABLES = List.of(
+		"raw_delivery_events",
+		"ledger_entries",
+		"ledger_lines"
+	);
 
-	MaintenanceRetentionRepository(DSLContext dsl) {
-		this.dsl = dsl;
-	}
+	private final DSLContext dsl;
 
 	List<UUID> findActiveTenantIds() {
 		return dsl.select(TENANTS.ID)
@@ -50,6 +61,8 @@ class MaintenanceRetentionRepository {
 			.where(REFRESH_TOKENS.EXPIRES_AT.lt(expiredBefore)
 				.or(REFRESH_TOKENS.REVOKED_AT.isNotNull().and(REFRESH_TOKENS.REVOKED_AT.lt(revokedBefore))))
 			.limit(batchLimit)
+			.forUpdate()
+			.skipLocked()
 			.fetch(REFRESH_TOKENS.ID);
 		if (ids.isEmpty()) {
 			return 0;
@@ -65,6 +78,8 @@ class MaintenanceRetentionRepository {
 			.where(OUTBOX_EVENTS.STATUS.eq(OutboxStatus.PUBLISHED.name()))
 			.and(OUTBOX_EVENTS.PUBLISHED_AT.lt(publishedBefore))
 			.limit(batchLimit)
+			.forUpdate()
+			.skipLocked()
 			.fetch(OUTBOX_EVENTS.ID);
 		if (ids.isEmpty()) {
 			return 0;
@@ -72,5 +87,31 @@ class MaintenanceRetentionRepository {
 		return dsl.deleteFrom(OUTBOX_EVENTS)
 			.where(OUTBOX_EVENTS.ID.in(ids))
 			.execute();
+	}
+
+	List<String> findMissingMonthlyPartitions(LocalDate startMonth, int monthsAhead) {
+		Set<String> existing = new HashSet<>(dsl.fetch(
+			"""
+			SELECT c.relname
+			  FROM pg_inherits i
+			  JOIN pg_class c ON c.oid = i.inhrelid
+			  JOIN pg_class p ON p.oid = i.inhparent
+			  JOIN pg_namespace n ON n.oid = c.relnamespace
+			 WHERE n.nspname = 'public'
+			   AND p.relname IN ('raw_delivery_events', 'ledger_entries', 'ledger_lines')
+			"""
+		).getValues(0, String.class));
+
+		List<String> missing = new ArrayList<>();
+		for (int offset = 0; offset <= monthsAhead; offset++) {
+			String suffix = startMonth.plusMonths(offset).format(PARTITION_SUFFIX);
+			for (String parent : PARTITIONED_AUDIT_TABLES) {
+				String expected = parent + "_" + suffix;
+				if (!existing.contains(expected)) {
+					missing.add(expected);
+				}
+			}
+		}
+		return List.copyOf(missing);
 	}
 }

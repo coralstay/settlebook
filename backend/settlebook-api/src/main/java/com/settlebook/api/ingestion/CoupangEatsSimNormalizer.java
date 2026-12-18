@@ -5,17 +5,19 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 배달의민족과 필드명·시각 형식이 다른 쿠팡이츠 시뮬레이터 전문을 동일 적재 파이프라인에 합류시켜야 한다.
-// [동작] COUPANG_EATS_SIM의 평면 스네이크케이스 필드와 밀리초 유닉스 시각, action 값을 검증해
+// [동작] COUPANG_EATS_SIM의 JSON 객체 여부, 64비트 정수 범위(canConvertToLong), 밀리초 유닉스 시각 허용 창, action 값을 검증해
 //   정수 원 단위 NormalizedDeliveryCommand로 매핑한다.
-// [확인] M3EndToEndPipelineIntegrationTest의 이중 플랫폼 정규화·취소 역분개 시나리오와
+// [확인] M3EndToEndPipelineIntegrationTest의 이중 플랫폼 정규화·취소 역분개 시나리오, FailurePointSafeguardTest,
 //   ArchitectureBoundaryTest로 검증했다.
 // [한계] DELIVERED/ORDER_COMPLETED와 CANCELLED/ORDER_CANCELLED만 허용하며 부분 취소 전문은 다루지 않는다.
 
 package com.settlebook.api.ingestion;
 
+import com.settlebook.api.kernel.ContractGuards;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.Locale;
 import org.springframework.stereotype.Component;
@@ -34,16 +36,27 @@ public class CoupangEatsSimNormalizer implements DeliveryPlatformNormalizer {
 
 	@Override
 	public NormalizedDeliveryCommand normalize(JsonNode payload) {
+		if (payload == null || !payload.isObject()) {
+			throw new IllegalArgumentException("COUPANG_EATS_SIM payload must be a JSON object");
+		}
 		String eventId = requireText(payload, "event_id");
 		String action = requireText(payload, "action");
 		String storeCode = requireText(payload, "merchant_store_id");
 		String orderId = requireText(payload, "order_id");
 
 		JsonNode epochNode = payload.path("created_at_epoch_ms");
-		if (epochNode.isMissingNode() || !epochNode.isIntegralNumber() || epochNode.longValue() <= 0L) {
+		if (epochNode.isMissingNode() || !epochNode.isIntegralNumber() || !epochNode.canConvertToLong() || epochNode.longValue() <= 0L) {
 			throw new IllegalArgumentException("COUPANG_EATS_SIM payload missing valid created_at_epoch_ms");
 		}
-		Instant orderedAt = Instant.ofEpochMilli(epochNode.longValue());
+		Instant orderedAt;
+		try {
+			orderedAt = ContractGuards.requireBusinessTimestampWindow(
+				Instant.ofEpochMilli(epochNode.longValue()),
+				"created_at_epoch_ms"
+			);
+		} catch (DateTimeException ex) {
+			throw new IllegalArgumentException("COUPANG_EATS_SIM payload has out-of-range created_at_epoch_ms");
+		}
 
 		NormalizedDeliveryCommand.EventType eventType = switch (action.toUpperCase(Locale.ROOT)) {
 			case "DELIVERED", "ORDER_COMPLETED" -> NormalizedDeliveryCommand.EventType.ORDER_COMPLETED;
@@ -73,8 +86,8 @@ public class CoupangEatsSimNormalizer implements DeliveryPlatformNormalizer {
 		if (child.isMissingNode() || child.isNull()) {
 			return 0L;
 		}
-		if (!child.isIntegralNumber()) {
-			throw new IllegalArgumentException("COUPANG_EATS_SIM field '" + field + "' must be an integer KRW amount");
+		if (!child.isIntegralNumber() || !child.canConvertToLong()) {
+			throw new IllegalArgumentException("COUPANG_EATS_SIM field '" + field + "' must be a 64-bit integer KRW amount");
 		}
 		return child.longValue();
 	}

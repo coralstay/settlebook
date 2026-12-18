@@ -1,0 +1,96 @@
+// ---
+// title: contracts/proto/experiment_lab.proto
+// description: 'Settlebook 동시성·3자 대사 실험실의 gRPC 서버 스트리밍 실행 및 키셋 무한 스크롤 이력 조회용 Protocol Buffers 계약'
+// authors: [coralstay]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-17'
+// updated_date: '2026-12-17'
+// ---
+// [왜] 백엔드(Java 25), Next.js 서버 브리지(TypeScript), 명령줄 실험 실행기 간에 실시간 실행 로그 스트리밍과
+//   키셋 커서 기반 무한 스크롤 이력 조회를 단일 Protocol Buffers 스키마로 엄격하게 고정해야 한다.
+// [동작] StreamExperimentRun 서버 스트리밍 RPC로 인프로세스 JVM 또는 화이트리스트 CLI 실행 이벤트를 실시간 전송하고,
+//   ListExperimentRuns 단항 RPC로 cursor_seq 기반 키셋 페이지를 반환한다.
+// [확인] protobuf-gradle-plugin 코드 생성, ExperimentGrpcIntegrationTest, Next.js Route Handler 브리지 테스트로 검증한다.
+// [한계] 브라우저는 HTTP/2 트레일러를 직접 처리할 수 없으므로 Next.js 서버 Route Handler가 SSE/JSON으로 중계한다.
+
+syntax = "proto3";
+
+package settlebook.experiment.v1;
+
+option java_multiple_files = true;
+option java_package = "com.settlebook.api.proto.experiment";
+option java_outer_classname = "ExperimentLabProto";
+
+service ExperimentLabGrpcService {
+  // Executes an in-process JVM scenario or a whitelisted local CLI command and streams real-time progress events.
+  rpc StreamExperimentRun (StreamExperimentRequest) returns (stream ExperimentStreamEvent);
+
+  // Returns past experiment runs ordered newest-first using strictly monotonic keyset cursor pagination.
+  rpc ListExperimentRuns (ListExperimentRunsRequest) returns (ListExperimentRunsResponse);
+}
+
+enum ExecutionEngine {
+  EXECUTION_ENGINE_UNSPECIFIED = 0;
+  IN_PROCESS_JVM = 1;
+  LOCAL_CLI_COMMAND = 2;
+}
+
+enum EventKind {
+  EVENT_KIND_UNSPECIFIED = 0;
+  RUN_STARTED = 1;
+  SCENARIO_STARTED = 2;
+  LOG_LINE = 3;
+  SCENARIO_COMPLETED = 4;
+  RUN_COMPLETED = 5;
+  RUN_FAILED = 6;
+}
+
+message StreamExperimentRequest {
+  string scenario = 1;               // ALL, C1..C3, R1..R4 (used for IN_PROCESS_JVM)
+  ExecutionEngine engine = 2;        // IN_PROCESS_JVM or LOCAL_CLI_COMMAND
+  string cli_command_id = 3;         // Whitelisted CLI command ID when engine == LOCAL_CLI_COMMAND
+}
+
+message ExperimentStreamEvent {
+  string run_id = 1;
+  int64 sequence = 2;
+  EventKind kind = 3;
+  string scenario_id = 4;
+  string message = 5;
+  string timestamp_iso = 6;
+  bool passed = 7;
+  int64 duration_ms = 8;
+  map<string, string> measured_metrics = 9;
+  repeated string assertions = 10;
+  string repro_command = 11;
+}
+
+message ListExperimentRunsRequest {
+  int64 cursor_seq = 1;              // 0 means start from newest; otherwise strictly < cursor_seq
+  int32 limit = 2;                   // 1..50 (server clamps to [1, 50], default 4)
+  string scenario_filter = 3;        // optional: ALL or C1..R4
+  ExecutionEngine engine_filter = 4; // optional: UNSPECIFIED (all), IN_PROCESS_JVM, LOCAL_CLI_COMMAND
+}
+
+message ExperimentRunRecord {
+  int64 seq = 1;
+  string run_id = 2;
+  string scenario = 3;
+  ExecutionEngine engine = 4;
+  string cli_command_id = 5;
+  bool all_passed = 6;
+  int64 total_duration_ms = 7;
+  string executed_at_iso = 8;
+  string summary = 9;
+  repeated string log_lines = 10;
+  map<string, string> measured_metrics = 11;
+  string repro_command = 12;
+}
+
+message ListExperimentRunsResponse {
+  repeated ExperimentRunRecord items = 1;
+  bool has_next = 2;
+  int64 next_cursor_seq = 3;
+  int32 total_count = 4;
+}

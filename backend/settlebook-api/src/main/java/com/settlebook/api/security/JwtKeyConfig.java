@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 액세스 토큰 서명에 비대칭 RSA(RS256) 키를 사용하고, 운영 환경의 PEM 키 주입과 로컬·테스트 환경의
 //   무설정 임시 키 자동 생성을 단일 스프링 설정 클래스에서 일관되게 제공해야 했다.
@@ -32,8 +32,7 @@ import java.security.spec.X509EncodedKeySpec;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -50,11 +49,10 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
  * Configures RS256 asymmetric JWT signing/verification keys and BCrypt password hashing.
  * Fails fast in the 'prod' profile when PEM keys are missing; generates an ephemeral 2048-bit RSA keypair locally.
  */
+@Slf4j
 @Configuration
 @EnableConfigurationProperties(SecurityProperties.class)
 public class JwtKeyConfig {
-
-	private static final Logger log = LoggerFactory.getLogger(JwtKeyConfig.class);
 
 	@Bean
 	RSAKey jwtRsaKey(SecurityProperties props, Environment environment) throws Exception {

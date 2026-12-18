@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-15'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-18'
 # ---
 # [왜] pstack의 no-comments·deslop 같은 주석 정리 단계가 source-header decision-1이 요구하는 파일 머리 헤더와
 #   4절을 지울 수 있는데, 이를 에이전트 판단에 맡기지 않고 도구 실행 전에 확정적으로 막아야 한다.

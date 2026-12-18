@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 백엔드 컨트롤러 가드와 프론트엔드 화면 조립이 동일한 단일 정본 규칙으로 유저·테넌트별 기능을 판정해야 한다.
 // [동작] 환경 기본값(prod/dev) → 전역 overrides → roleEntitlements → tenantEntitlements 순으로 합산해
@@ -15,33 +15,46 @@
 
 package com.settlebook.api.feature;
 
+import com.settlebook.api.kernel.ContractGuards;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
 
 @Service
+@RequiredArgsConstructor
 public class FeatureFlagService {
 
 	public record CapabilitiesView(
-		String environment,
-		String tenantId,
-		String role,
-		Map<String, Boolean> features,
-		List<String> releaseFlags
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String environment,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String tenantId,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String role,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, Boolean> features,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> releaseFlags
 	) {
+		public CapabilitiesView {
+			ContractGuards.requireNonBlank(environment, "environment");
+			if (tenantId != null && tenantId.isBlank()) {
+				throw new IllegalArgumentException("tenantId must not be blank when present");
+			}
+			ContractGuards.requireNonBlank(role, "role");
+			features = ContractGuards.immutableMap(features, "features", false);
+			releaseFlags = ContractGuards.immutableList(releaseFlags, "releaseFlags");
+			for (String flag : releaseFlags) {
+				ContractGuards.requireNonBlank(flag, "releaseFlags[]");
+			}
+		}
 	}
 
 	private final FeatureProperties properties;
-
-	public FeatureFlagService(FeatureProperties properties) {
-		this.properties = properties;
-	}
 
 	public boolean isProduction() {
 		String env = properties.environment().toLowerCase();
@@ -72,16 +85,16 @@ public class FeatureFlagService {
 			properties.environment(),
 			tenantId == null ? null : tenantId.toString(),
 			role == null ? "ANONYMOUS" : role,
-			Collections.unmodifiableMap(resolved),
+			resolved,
 			releaseFlags
 		);
 	}
 
-	public boolean isEnabled(FeatureKey featureKey, UUID tenantId, String role) {
+	public boolean isEnabled(@NonNull FeatureKey featureKey, @Nullable UUID tenantId, @Nullable String role) {
 		return Boolean.TRUE.equals(resolveFor(tenantId, role).features().get(featureKey.key()));
 	}
 
-	public void requireEnabled(FeatureKey featureKey, UUID tenantId, String role) {
+	public void requireEnabled(@NonNull FeatureKey featureKey, @Nullable UUID tenantId, @Nullable String role) {
 		if (!isEnabled(featureKey, tenantId, role)) {
 			throw new FeatureDisabledException(featureKey);
 		}

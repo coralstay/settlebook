@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-18'
 # ---
 
 name: Deploy Serverless (Cloud Run dev/prod Canary Start)
@@ -96,9 +96,9 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
-      - name: Build Spring Boot executable JARs
+      - name: Build Spring Boot executable JARs and export runtime licenses
         working-directory: backend
-        run: ./gradlew :settlebook-api:bootJar :external-simulator:bootJar --console=plain
+        run: ./gradlew :settlebook-api:bootJar :external-simulator:bootJar exportRuntimeLicenses --console=plain
 
       - name: Authenticate to Google Cloud via Workload Identity Federation (Keyless OIDC)
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
@@ -176,10 +176,26 @@ jobs:
           format: cyclonedx
           output: release-sbom-web.cdx.json
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Pre-release open-source license compliance gate (SBOM + Gradle + npm)
+        run: |
+          python3 scripts/check_license_policy.py \
+            --root-license LICENSE \
+            --npm-lockfile frontend/package-lock.json \
+            --license-manifest backend/settlebook-api/build/reports/licenses/runtime-licenses.json \
+            --license-manifest backend/external-simulator/build/reports/licenses/runtime-licenses.json \
+            --sbom release-sbom-api.cdx.json \
+            --sbom release-sbom-simulator.cdx.json \
+            --sbom release-sbom-web.cdx.json \
+            --json-out release-license-compliance.json \
+            --step-summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload release CycloneDX SBOMs & license compliance report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-sbom-cyclonedx-cloudrun
-          path: release-sbom-*.cdx.json
+          path: |
+            release-sbom-*.cdx.json
+            release-license-compliance.json
 
       - name: Push immutable container images and capture @sha256 digests (S14)
         run: |

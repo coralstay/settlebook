@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] OutboxRelayWorker가 SQL 잠금·갱신 세부 사항을 직접 다루지 않고 OutboxMessage 도메인 행위와 외부 발행만 조율하도록 영속 경계를 분리한다.
 // [동작] 활성 고객사 조회, FOR UPDATE SKIP LOCKED 30초 가시성 임대 선점, 단건 OutboxMessage 복원 및 상태 저장을 jOOQ로 수행한다.
@@ -24,9 +24,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jooq.DSLContext;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -34,18 +35,13 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Hexagonal jOOQ persistence adapter for OutboxMessage locking, claiming, and state transitions.
  */
+@Slf4j
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class OutboxMessageRepository {
-
-	private static final Logger log = LoggerFactory.getLogger(OutboxMessageRepository.class);
 
 	private final DSLContext dsl;
 	private final ObjectMapper objectMapper;
-
-	OutboxMessageRepository(DSLContext dsl, ObjectMapper objectMapper) {
-		this.dsl = dsl;
-		this.objectMapper = objectMapper;
-	}
 
 	List<UUID> findActiveTenantIds() {
 		return dsl.select(TENANTS.ID)
@@ -101,9 +97,10 @@ class OutboxMessageRepository {
 		return rows;
 	}
 
-	Optional<OutboxMessage> findById(UUID outboxId) {
+	Optional<OutboxMessage> findByIdForUpdate(UUID outboxId) {
 		return dsl.selectFrom(OUTBOX_EVENTS)
 			.where(OUTBOX_EVENTS.ID.eq(outboxId))
+			.forUpdate()
 			.fetchOptional(rec -> OutboxMessage.reconstitute(
 				rec.getId(),
 				rec.getTenantId(),

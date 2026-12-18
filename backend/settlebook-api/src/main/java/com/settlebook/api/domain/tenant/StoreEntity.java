@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 주문 정규화, 복식부기 분개, 일일 정산 집계를 테넌트 내부 매장 단위로 분리 귀속하고 사업자
 //   등록번호와 운영 상태를 관리할 가맹점 마스터 모델이 필요하다.
@@ -27,7 +27,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "stores")
 public class StoreEntity {
@@ -57,9 +62,6 @@ public class StoreEntity {
 	@Column(name = "updated_at", nullable = false)
 	private Instant updatedAt;
 
-	protected StoreEntity() {
-	}
-
 	public StoreEntity(
 		UUID id,
 		UUID tenantId,
@@ -78,29 +80,5 @@ public class StoreEntity {
 		this.status = status;
 		this.createdAt = createdAt;
 		this.updatedAt = updatedAt;
-	}
-
-	public UUID getId() {
-		return id;
-	}
-
-	public UUID getTenantId() {
-		return tenantId;
-	}
-
-	public String getStoreCode() {
-		return storeCode;
-	}
-
-	public String getName() {
-		return name;
-	}
-
-	public String getBusinessRegistrationNo() {
-		return businessRegistrationNo;
-	}
-
-	public String getStatus() {
-		return status;
 	}
 }

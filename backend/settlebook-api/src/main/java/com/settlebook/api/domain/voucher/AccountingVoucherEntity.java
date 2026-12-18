@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 복식부기 분개를 외부 회계 전사적 자원 관리 시스템에 전송할 때 중복 발행을 막는 멱등성 키,
 //   외부 전표 번호, 전송 상태(PENDING, SENT, FAILED, DEAD_LETTER)와 재시도 이력을 영속화해야 한다.
@@ -29,7 +29,12 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "accounting_vouchers")
 public class AccountingVoucherEntity {
@@ -73,15 +78,4 @@ public class AccountingVoucherEntity {
 
 	@Column(name = "updated_at", nullable = false)
 	private Instant updatedAt;
-
-	protected AccountingVoucherEntity() {
-	}
-
-	public UUID getId() {
-		return id;
-	}
-
-	public String getStatus() {
-		return status;
-	}
 }

@@ -1,62 +1,93 @@
 // ---
 // title: frontend/e2e/support/mock-backend.ts
-// description: 'Playwright 네트워크 가로채기로 Settlebook 백엔드·외부 시뮬레이터 API를 상태 있게 흉내 내는 모의 서버'
+// description: 'Playwright 네트워크 가로채기로 Settlebook 백엔드·외부 시뮬레이터 API를 상태 있게 흉내 내고, 모든 /api 교환을 OpenAPI 계약으로 검사하는 모의 서버'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
-// [왜] 브라우저 종단간 테스트를 결정적으로 돌리려면 PostgreSQL·Pub/Sub·Spring 백엔드 없이도 화면이 부르는 모든 API에
-//   일관된 응답을 줘야 하고, 화면이 보낸 요청(경로·쿼리·본문·토큰)을 그대로 검사할 수 있어야 한다.
-// [동작] 입력: 브라우저의 /api/·/sim/ 요청 → 처리: page.route로 가로채 메서드+경로로 분기, 인증 API 외에는 Bearer 토큰을
-//   검사하고, 규칙 생성·전표 재전송·대사 실행·카오스 변경은 내부 상태를 바꿔 다음 조회에 반영 → 출력: JSON 응답, requests 기록,
-//   모르는 요청은 501 응답과 unhandled 기록(테스트 종료 시 0건이어야 함).
-// [확인] e2e/**/*.spec.ts 전체가 이 모의 서버로 통과하고, 각 테스트 끝에서 unhandled가 비어 있는지 단언한다.
-// [한계] 응답 모양은 src/api/types.ts 타입에 묶여 있을 뿐 실제 백엔드와 대조하지 않는다(OpenAPI 스냅샷 테스트가 담당).
+// [왜] 브라우저 종단간 테스트를 결정적으로 돌리려면 PostgreSQL·Pub/Sub·Spring 백엔드 없이도 화면이 부르는 모든 API에 응답해야
+//   하는데, 손으로 만든 응답이 실제 백엔드와 어긋나면 테스트가 거짓 통과한다. 백엔드가 필드 단위로 고정하는 같은 계약 파일
+//   (contracts/openapi/settlebook-v1.openapi.json)로 요청과 응답을 모두 검사해야 "계약만 공유하면 프론트엔드 단독 테스트"가 된다.
+// [동작] 입력: 브라우저의 /api/·/sim/ 요청 → 처리: page.route로 가로채 메서드+경로로 분기, 인증 API 외에는 Bearer 토큰을 검사,
+//   규칙 생성·전표 재전송·대사 실행·카오스 변경은 내부 상태에 반영한다. /api 요청은 checkRequest(경로·쿼리·본문), 돌려줄 응답은
+//   checkResponse(상태 코드·본문 필드)로 검사해 위반을 exchanges[].violations에 남긴다 → 출력: JSON 응답, exchanges(요청·응답·위반
+//   기록, 테스트 보고서에 첨부), 모르는 요청은 501과 unhandled 기록.
+// [확인] e2e/**/*.spec.ts 전체가 이 모의 서버로 통과하고, support/test.ts가 테스트 끝에 계약 위반·unhandled 0건을 단언한다.
+// [한계] /sim/*는 외부 시뮬레이터 API라 이 계약 범위 밖이며 모양만 api/types.ts에 묶여 있다.
 
 import type { Page, Route } from "@playwright/test";
 import type {
   AuthSession,
-  CapabilitiesView,
   ChaosSnapshot,
   CircuitBreakerStatus,
   DailySettlementView,
+  ExperimentExecutionEngine,
+  ExperimentReportView,
+  ExperimentRunRecord,
+  ExperimentScenarioId,
+  ExperimentStreamEvent,
   KeysetLedgerPage,
+  LockLabExperimentId,
+  LockLabRunRecordView,
+  LockLabVariantId,
   ReconciliationRunView,
   RuleSnapshot,
-  SettlementCalculationResult,
   SettlementRuleSpec,
   StoreView,
   VoucherView,
 } from "../../src/api/types";
 import {
+  makeCapabilities,
   makeCircuitBreaker,
   makeDaily,
   makeEntry,
+  makeExperimentExecution,
+  makeExperimentReport,
   makeLine,
+  makeLockLabRunRecord,
+  makeLockLabVariantResult,
   makePage,
+  makePreview,
   makeRecon,
   makeRule,
   makeRuleSpec,
+  makeScenarioExecutionResult,
   makeSession,
+  makeStore,
   makeVoucher,
+  uuid,
 } from "../../src/test/builders";
+import { checkRequest, checkResponse } from "../../src/test/contract";
 
-export interface RecordedRequest {
-  method: string;
-  path: string;
-  query: Record<string, string>;
-  body: unknown;
+export interface Exchange {
+  request: { method: string; path: string; query: Record<string, string>; body: unknown };
+  response: { status: number; body: unknown };
+  contract: "checked" | "out-of-scope";
+  violations: string[];
 }
 
-const ACCESS_TOKEN = "e2e-access-token";
+export const ACCESS_TOKEN = "e2e-access-token";
+export const IDS = {
+  storeGangnam: uuid(201),
+  storeHongdae: uuid(202),
+  entryFirstPage: uuid(314),
+  entryCursor: uuid(310),
+  entrySecondPage: uuid(309),
+  voucherFailed: uuid(401),
+  voucherSent: uuid(402),
+} as const;
+
+const SESSION_EXPIRES_AT = "2026-12-15T03:15:00Z";
 
 export class MockBackend {
-  readonly requests: RecordedRequest[] = [];
+  readonly exchanges: Exchange[] = [];
   readonly unhandled: string[] = [];
 
-  session: AuthSession | null = makeSession({ accessToken: ACCESS_TOKEN, expiresAt: "2026-12-15T03:15:00Z" });
+  session: AuthSession | null = makeSession({ accessToken: ACCESS_TOKEN, expiresAt: SESSION_EXPIRES_AT });
+  failNextLoginWith401 = false;
+  expireTokenOnce = false;
   environment = "prod";
   features: Record<string, boolean> = {
     dashboard_overview: true,
@@ -68,13 +99,13 @@ export class MockBackend {
     dev_beta_analytics: false,
   };
   stores: StoreView[] = [
-    { id: "s1", storeCode: "CK-GANGNAM", name: "강남직영점", businessNumber: "111-11-11111", status: "ACTIVE" },
-    { id: "s2", storeCode: "CK-HONGDAE", name: "홍대가맹점", businessNumber: "222-22-22222", status: "ACTIVE" },
+    makeStore({ id: IDS.storeGangnam, storeCode: "CK-GANGNAM", name: "강남직영점", businessRegistrationNo: "111-11-11111" }),
+    makeStore({ id: IDS.storeHongdae, storeCode: "CK-HONGDAE", name: "홍대가맹점", businessRegistrationNo: "222-22-22222" }),
   ];
   daily: DailySettlementView[] = [
-    makeDaily({ id: "d1", businessDate: "2026-12-14", storeName: "강남직영점", platformCode: "COUPANG_EATS_SIM", grossSalesKrw: 30_000, netSettlementKrw: 24_000 }),
-    makeDaily({ id: "d2", businessDate: "2026-12-14", storeName: "홍대가맹점", platformCode: "BAEMIN_SIM", grossSalesKrw: 90_000, netSettlementKrw: 72_000 }),
-    makeDaily({ id: "d3", businessDate: "2026-12-03", storeName: "강남직영점", platformCode: "BAEMIN_SIM", grossSalesKrw: 50_000, netSettlementKrw: 40_000 }),
+    makeDaily({ id: uuid(101), storeId: IDS.storeGangnam, businessDate: "2026-12-14", storeName: "강남직영점", platformCode: "COUPANG_EATS_SIM", grossSalesKrw: 30_000, netSettlementKrw: 24_000 }),
+    makeDaily({ id: uuid(102), storeId: IDS.storeHongdae, businessDate: "2026-12-14", storeName: "홍대가맹점", platformCode: "BAEMIN_SIM", grossSalesKrw: 90_000, netSettlementKrw: 72_000 }),
+    makeDaily({ id: uuid(103), storeId: IDS.storeGangnam, businessDate: "2026-12-03", storeName: "강남직영점", platformCode: "BAEMIN_SIM", grossSalesKrw: 50_000, netSettlementKrw: 40_000 }),
   ];
   /** 키: `${cursorDate}|${cursorId}` (첫 페이지는 "|"). */
   ledgerPages = new Map<string, KeysetLedgerPage>([
@@ -83,7 +114,7 @@ export class MockBackend {
       makePage(
         [
           makeEntry({
-            id: "e-14",
+            id: IDS.entryFirstPage,
             businessDate: "2026-12-14",
             description: "첫 페이지 분개",
             totalDebitKrw: 30_000,
@@ -96,32 +127,59 @@ export class MockBackend {
             ],
           }),
         ],
-        { hasNext: true, nextCursorDate: "2026-12-10", nextCursorId: "e-10" }
+        { hasNext: true, nextCursorDate: "2026-12-10", nextCursorId: IDS.entryCursor }
       ),
     ],
-    ["2026-12-10|e-10", makePage([makeEntry({ id: "e-09", businessDate: "2026-12-09", description: "둘째 페이지 분개" })])],
+    [`2026-12-10|${IDS.entryCursor}`, makePage([makeEntry({ id: IDS.entrySecondPage, businessDate: "2026-12-09", description: "둘째 페이지 분개" })])],
   ]);
   recons: ReconciliationRunView[] = [
-    makeRecon({ id: "r-14", businessDate: "2026-12-14", status: "MISMATCHED", discrepancyKrw: 1_500, details: { pendingVoucherCount: 1, failedVoucherCount: 1, deadLetterVoucherCount: 0, ledgerOriginalKrw: 101_500, ledgerReversalKrw: 0 } }),
-    makeRecon({ id: "r-13", businessDate: "2026-12-13" }),
+    makeRecon({ id: uuid(514), businessDate: "2026-12-14", status: "MISMATCHED", discrepancyKrw: 1_500, details: { pendingVoucherCount: 1, failedVoucherCount: 1, deadLetterVoucherCount: 0, ledgerOriginalKrw: 101_500, ledgerReversalKrw: 0 } }),
+    makeRecon({ id: uuid(513), businessDate: "2026-12-13" }),
   ];
   rules: RuleSnapshot[] = [
-    makeRule({ id: "rule-2", version: 2, effectiveFrom: "2026-12-10T00:00:00Z", ruleSpec: makeRuleSpec({ businessDayCutoffHour: 5 }) }),
-    makeRule({ id: "rule-1", version: 1, effectiveFrom: "2026-12-01T00:00:00Z" }),
+    makeRule({ id: uuid(602), version: 2, effectiveFrom: "2026-12-10T00:00:00Z", ruleSpec: makeRuleSpec({ businessDayCutoffHour: 5 }) }),
+    makeRule({ id: uuid(601), version: 1, effectiveFrom: "2026-12-01T00:00:00Z" }),
   ];
   vouchers: VoucherView[] = [
-    makeVoucher({ id: "v-failed", businessDate: "2026-12-14", status: "FAILED", externalVoucherNo: null, sentAt: null, lastError: "HTTP 503 from ERP", attemptCount: 3 }),
-    makeVoucher({ id: "v-sent", businessDate: "2026-12-13", status: "SENT", externalVoucherNo: "ERP-0001" }),
+    makeVoucher({ id: IDS.voucherFailed, businessDate: "2026-12-14", status: "FAILED", externalVoucherNo: null, sentAt: null, lastError: "HTTP 503 from ERP", attemptCount: 3 }),
+    makeVoucher({ id: IDS.voucherSent, businessDate: "2026-12-13", status: "SENT", externalVoucherNo: "ERP-0001" }),
   ];
   circuitBreaker: CircuitBreakerStatus = makeCircuitBreaker();
   chaos: ChaosSnapshot = { erpFailureMode: "NONE", remainingFailures: 0, latencyMs: 0 };
+  experimentReport: ExperimentReportView = makeExperimentReport();
+  lockLabRuns: LockLabRunRecordView[] = [
+    makeLockLabRunRecord({ seq: 5, runId: "seed-exp3-5", experimentId: "EXP3", variant: "COMPARE_ALL", executedAt: "2026-12-17T09:00:40Z", results: [makeLockLabVariantResult({ experimentId: "EXP3", variant: "C" })] }),
+    makeLockLabRunRecord({ seq: 4, runId: "seed-exp2-4", experimentId: "EXP2", variant: "COMPARE_ALL", executedAt: "2026-12-17T09:00:30Z", results: [makeLockLabVariantResult({ experimentId: "EXP2", variant: "C" })] }),
+    makeLockLabRunRecord({ seq: 3, runId: "seed-exp1-3", experimentId: "EXP1", variant: "COMPARE_ALL", executedAt: "2026-12-17T09:00:20Z" }),
+    makeLockLabRunRecord({ seq: 2, runId: "seed-exp2-2", experimentId: "EXP2", variant: "B", executedAt: "2026-12-17T09:00:10Z", results: [makeLockLabVariantResult({ experimentId: "EXP2", variant: "B" })] }),
+    makeLockLabRunRecord({ seq: 1, runId: "seed-exp1-1", experimentId: "EXP1", variant: "A", executedAt: "2026-12-17T09:00:00Z", results: [makeLockLabVariantResult({ experimentId: "EXP1", variant: "A", axes: { consistencyPassed: false, consistencyViolations: 1, consistencySummary: "쓰기 스큐 발생", throughputOpsPerSec: 155, throughputSummary: "155건/초", latencyP50Ms: 18, latencyP95Ms: 35, latencySummary: "p95 35ms", simplicityGrade: "HIGH", simplicitySummary: "행 잠금 0개" } })] }),
+  ];
+  experimentRuns: ExperimentRunRecord[] = makeExperimentReport().scenarios.map((s, idx): ExperimentRunRecord => ({
+    seq: idx + 1,
+    runId: `seed-${s.id.toLowerCase()}-${idx + 1}`,
+    scenario: s.id,
+    engine: "IN_PROCESS_JVM",
+    cliCommandId: "",
+    allPassed: true,
+    totalDurationMs: 120 + idx * 15,
+    executedAtIso: `2026-12-17T08:00:0${idx + 1}Z`,
+    summary: `[정본 실측] ${s.expectedVerdict}`,
+    logLines: s.metrics.map((m) => `${m.label}: ${m.baselineValue} -> ${m.afterValue}`),
+    measuredMetrics: Object.fromEntries(s.metrics.map((m) => [m.key, m.afterValue])),
+    reproCommand: s.reproCommand,
+  })).reverse();
 
   async install(page: Page): Promise<void> {
     await page.route(/\/(api|sim)\//, (route) => this.handle(route));
   }
 
-  requestsTo(method: string, path: string): RecordedRequest[] {
-    return this.requests.filter((r) => r.method === method && r.path === path);
+  /** 계약 위반 전체(요청·응답). */
+  get violations(): string[] {
+    return this.exchanges.flatMap((e) => e.violations);
+  }
+
+  requestsTo(method: string, path: string): Exchange["request"][] {
+    return this.exchanges.filter((e) => e.request.method === method && e.request.path === path).map((e) => e.request);
   }
 
   private roleFor(email: string): AuthSession["role"] {
@@ -133,86 +191,296 @@ export class MockBackend {
     const url = new URL(request.url());
     const method = request.method();
     const body: unknown = request.postData() ? request.postDataJSON() : null;
-    this.requests.push({ method, path: url.pathname, query: Object.fromEntries(url.searchParams), body });
+    const query = Object.fromEntries(url.searchParams);
+    const inContract = url.pathname.startsWith("/api/v1/");
+    const exchange: Exchange = {
+      request: { method, path: url.pathname, query, body },
+      response: { status: 0, body: null },
+      contract: inContract ? "checked" : "out-of-scope",
+      violations: inContract ? checkRequest(method, url.pathname, query, body) : [],
+    };
+    this.exchanges.push(exchange);
 
-    const json = (status: number, payload: unknown) =>
-      route.fulfill({ status, contentType: "application/json", body: JSON.stringify(payload) });
+    const respond = (status: number, payload: unknown = null) => {
+      exchange.response = { status, body: payload };
+      if (inContract) exchange.violations.push(...checkResponse(method, url.pathname, status, payload));
+      return payload === null
+        ? route.fulfill({ status })
+        : route.fulfill({ status, contentType: "application/json", body: JSON.stringify(payload) });
+    };
+
     const isAuthApi = url.pathname.startsWith("/api/v1/auth/");
-    const isApi = url.pathname.startsWith("/api/");
-    if (isApi && !isAuthApi && request.headers().authorization !== `Bearer ${ACCESS_TOKEN}`) {
-      return json(401, { detail: "missing or wrong bearer token" });
+    if (inContract && !isAuthApi) {
+      if (this.expireTokenOnce) {
+        this.expireTokenOnce = false;
+        return respond(401, { detail: "Access token expired" });
+      }
+      if (request.headers().authorization !== `Bearer ${ACCESS_TOKEN}`) {
+        return respond(401, { detail: "missing or wrong bearer token" });
+      }
     }
 
     const key = `${method} ${url.pathname}`;
     switch (key) {
       case "POST /api/v1/auth/refresh":
-        return this.session ? json(200, this.session) : json(401, { detail: "No refresh cookie" });
+        return this.session ? respond(200, this.session) : respond(401, { detail: "No refresh cookie" });
       case "POST /api/v1/auth/login": {
+        if (this.failNextLoginWith401) {
+          this.failNextLoginWith401 = false;
+          return respond(401, { detail: "이메일 또는 비밀번호가 올바르지 않습니다." });
+        }
         const { email } = body as { email: string };
-        this.session = makeSession({ accessToken: ACCESS_TOKEN, email, role: this.roleFor(email), expiresAt: "2026-12-15T03:15:00Z" });
-        return json(200, this.session);
+        const role = this.roleFor(email);
+        this.session = makeSession({
+          accessToken: ACCESS_TOKEN,
+          email,
+          role,
+          tenantId: role === "SUPER_ADMIN" ? null : uuid(1),
+          expiresAt: SESSION_EXPIRES_AT,
+        });
+        return respond(200, this.session);
       }
       case "POST /api/v1/auth/logout":
         this.session = null;
-        return route.fulfill({ status: 204 });
-      case "GET /api/v1/capabilities": {
-        const view: CapabilitiesView = {
-          environment: this.environment,
-          tenantId: "tenant-1",
-          role: this.session?.role ?? "FINANCE_VIEWER",
-          features: this.features,
-          releaseFlags: [],
-        };
-        return json(200, view);
-      }
+        return respond(204);
+      case "GET /api/v1/capabilities":
+        return respond(200, makeCapabilities({ environment: this.environment, role: this.session?.role ?? "FINANCE_VIEWER", features: this.features }));
       case "GET /api/v1/reports/stores":
-        return json(200, this.stores);
+        return respond(200, this.stores);
       case "GET /api/v1/reports/daily-settlements":
-        return json(200, this.daily);
+        return respond(200, this.daily);
       case "GET /api/v1/reports/ledgers": {
-        const page = this.ledgerPages.get(`${url.searchParams.get("cursorDate") ?? ""}|${url.searchParams.get("cursorId") ?? ""}`);
-        return page ? json(200, page) : json(400, { detail: "unknown cursor" });
+        const page = this.ledgerPages.get(`${query.cursorDate ?? ""}|${query.cursorId ?? ""}`);
+        return page ? respond(200, page) : respond(400, { detail: "unknown cursor" });
       }
       case "GET /api/v1/reconciliations":
-        return json(200, this.recons);
+        return respond(200, this.recons);
       case "POST /api/v1/reconciliations/run": {
         const { businessDate } = body as { businessDate: string };
-        const run = makeRecon({ id: `r-run-${String(this.recons.length)}`, businessDate, status: "MATCHED" });
+        const run = makeRecon({ id: uuid(590 + this.recons.length), businessDate, status: "MATCHED" });
         this.recons = [run, ...this.recons];
-        return json(200, run);
+        return respond(200, run);
+      }
+      case "GET /api/v1/experiments/lock-lab/runs": {
+        const cursorSeq = Number(query.cursorSeq ?? "0");
+        const limit = Math.max(1, Math.min(50, Number(query.limit ?? "4")));
+        const expFilter = query.experimentId;
+        const filtered = this.lockLabRuns.filter(
+          (r) => !expFilter || expFilter === "ALL" || r.experimentId === expFilter || r.results.some((x) => x.experimentId === expFilter)
+        );
+        const afterCursor = cursorSeq > 0 ? filtered.filter((r) => r.seq < cursorSeq) : filtered;
+        const items = afterCursor.slice(0, limit);
+        const hasNext = afterCursor.length > limit;
+        const nextCursorSeq = hasNext ? (items.at(-1)?.seq ?? 0) : 0;
+        return respond(200, { items, hasNext, nextCursorSeq, totalCount: filtered.length });
+      }
+      case "POST /api/v1/experiments/lock-lab/run": {
+        const { experimentId, variant } = body as { experimentId: LockLabExperimentId; variant: LockLabVariantId };
+        const nextSeq = (this.lockLabRuns[0]?.seq ?? 0) + 1;
+        const exps = experimentId === "ALL" ? (["EXP1", "EXP2", "EXP3"] as const) : ([experimentId] as const);
+        const variants = variant === "COMPARE_ALL" ? (["A", "B", "C"] as const) : ([variant] as const);
+        const results = exps.flatMap((exp) =>
+          variants.map((v) =>
+            makeLockLabVariantResult({
+              experimentId: exp,
+              variant: v,
+              variantTitle: `${v}안 · ${exp} 실측`,
+              axes: {
+                consistencyPassed: v !== "A",
+                consistencyViolations: v === "A" ? 1 : 0,
+                consistencySummary: v === "A" ? `${exp} A안 일관성 위반 실측` : `${exp} ${v}안 정합성 통과`,
+                throughputOpsPerSec: v === "A" ? 150 : v === "B" ? 45 : 65,
+                throughputSummary: `${v === "A" ? 150 : v === "B" ? 45 : 65}건/초`,
+                latencyP50Ms: v === "B" ? 110 : 40,
+                latencyP95Ms: v === "B" ? 210 : 85,
+                latencySummary: `p95 ${v === "B" ? 210 : 85}ms`,
+                simplicityGrade: v === "A" ? "HIGH" : v === "B" ? "MEDIUM" : "LOW",
+                simplicitySummary: `${v}안 복잡도 대가`,
+              },
+            })
+          )
+        );
+        const record = makeLockLabRunRecord({
+          seq: nextSeq,
+          runId: `locklab-${experimentId.toLowerCase()}-${variant.toLowerCase()}-${nextSeq}`,
+          experimentId,
+          variant,
+          executedAt: "2026-12-17T09:10:00Z",
+          totalDurationMs: 240,
+          results,
+        });
+        this.lockLabRuns = [record, ...this.lockLabRuns];
+        return respond(200, record);
+      }
+      case "GET /api/grpc/experiments/runs": {
+        const cursorSeq = Number(query.cursorSeq ?? "0");
+        const limit = Math.max(1, Math.min(50, Number(query.limit ?? "3")));
+        const engineFilter = query.engine;
+        const filtered = this.experimentRuns.filter(
+          (r) => !engineFilter || engineFilter === "ALL" || r.engine === engineFilter
+        );
+        const afterCursor = cursorSeq > 0 ? filtered.filter((r) => r.seq < cursorSeq) : filtered;
+        const items = afterCursor.slice(0, limit);
+        const hasNext = afterCursor.length > limit;
+        const nextCursorSeq = hasNext ? (items.at(-1)?.seq ?? 0) : 0;
+        return respond(200, { items, hasNext, nextCursorSeq, totalCount: filtered.length });
+      }
+      case "POST /api/grpc/experiments/stream": {
+        const req = body as {
+          scenario?: ExperimentScenarioId;
+          engine?: ExperimentExecutionEngine;
+          cliCommandId?: string;
+        };
+        const engine: ExperimentExecutionEngine =
+          req.engine === "LOCAL_CLI_COMMAND" ? "LOCAL_CLI_COMMAND" : "IN_PROCESS_JVM";
+        const scenario = req.scenario ?? "ALL";
+        const cliCommandId = req.cliCommandId ?? "";
+        const nextSeq = (this.experimentRuns[0]?.seq ?? 0) + 1;
+        const runId = `${engine === "LOCAL_CLI_COMMAND" ? "cli" : "jvm"}-${nextSeq}`;
+        const events: ExperimentStreamEvent[] = [];
+        let evSeq = 0;
+        events.push({
+          runId,
+          sequence: ++evSeq,
+          kind: "RUN_STARTED",
+          scenarioId: scenario,
+          message: `[gRPC · ${engine}] 실행 시작`,
+          timestampIso: "2026-12-17T08:20:00Z",
+          passed: false,
+          durationMs: 0,
+          measuredMetrics: {},
+          assertions: [],
+          reproCommand: "make experiment",
+        });
+        if (engine === "LOCAL_CLI_COMMAND") {
+          events.push({
+            runId,
+            sequence: ++evSeq,
+            kind: "LOG_LINE",
+            scenarioId: "ALL",
+            message: "[experiment-report-check] PASS: baseline/after JSON·백엔드 리소스·마크다운 리포트 1:1 일치",
+            timestampIso: "2026-12-17T08:20:01Z",
+            passed: true,
+            durationMs: 0,
+            measuredMetrics: {},
+            assertions: [],
+            reproCommand: "make experiment-report-check",
+          });
+        } else {
+          const targets = scenario === "ALL"
+            ? this.experimentReport.scenarios
+            : this.experimentReport.scenarios.filter((s) => s.id === scenario);
+          for (const t of targets) {
+            events.push({
+              runId,
+              sequence: ++evSeq,
+              kind: "SCENARIO_COMPLETED",
+              scenarioId: t.id,
+              message: `${t.id} 라이브 gRPC 실측 통과`,
+              timestampIso: "2026-12-17T08:20:01Z",
+              passed: true,
+              durationMs: 120,
+              measuredMetrics: Object.fromEntries(t.metrics.map((m) => [m.key, m.afterValue])),
+              assertions: [t.expectedVerdict],
+              reproCommand: t.reproCommand,
+            });
+          }
+        }
+        events.push({
+          runId,
+          sequence: ++evSeq,
+          kind: "RUN_COMPLETED",
+          scenarioId: scenario,
+          message: `[gRPC · ${engine}] 실행 완료 (PASS)`,
+          timestampIso: "2026-12-17T08:20:02Z",
+          passed: true,
+          durationMs: 140,
+          measuredMetrics: { erpPostCallsOnSuccess: "1" },
+          assertions: [],
+          reproCommand: engine === "LOCAL_CLI_COMMAND" ? "make experiment-report-check" : "make experiment",
+        });
+
+        this.experimentRuns = [
+          {
+            seq: nextSeq,
+            runId,
+            scenario: engine === "LOCAL_CLI_COMMAND" ? "ALL" : scenario,
+            engine,
+            cliCommandId,
+            allPassed: true,
+            totalDurationMs: 140,
+            executedAtIso: "2026-12-17T08:20:02Z",
+            summary: `[gRPC · ${engine}] 실행 완료 (PASS)`,
+            logLines: events.map((e) => e.message),
+            measuredMetrics: { erpPostCallsOnSuccess: "1" },
+            reproCommand: engine === "LOCAL_CLI_COMMAND" ? "make experiment-report-check" : "make experiment",
+          },
+          ...this.experimentRuns,
+        ];
+
+        const ssePayload = events.map((ev) => `event: experiment\ndata: ${JSON.stringify(ev)}\n\n`).join("");
+        exchange.response = { status: 200, body: ssePayload };
+        return route.fulfill({
+          status: 200,
+          contentType: "text/event-stream; charset=utf-8",
+          body: ssePayload,
+        });
+      }
+      case "GET /api/v1/experiments/report":
+        return respond(200, this.experimentReport);
+      case "POST /api/v1/experiments/run": {
+        const { scenario } = body as { scenario: ExperimentScenarioId };
+        const targets = scenario === "ALL"
+          ? this.experimentReport.scenarios
+          : this.experimentReport.scenarios.filter((s) => s.id === scenario);
+        const results = targets.map((s) =>
+          makeScenarioExecutionResult({
+            id: s.id,
+            category: s.category,
+            title: s.title,
+            reproCommand: s.reproCommand,
+          })
+        );
+        return respond(
+          200,
+          makeExperimentExecution({
+            scenario,
+            totalDurationMs: results.length * 120,
+            allPassed: true,
+            results,
+          })
+        );
       }
       case "GET /api/v1/rules":
-        return json(200, this.rules);
+        return respond(200, this.rules);
       case "POST /api/v1/rules": {
         const { effectiveFrom, ruleSpec } = body as { effectiveFrom: string; ruleSpec: SettlementRuleSpec };
         const version = (this.rules[0]?.version ?? 0) + 1;
-        const created = makeRule({ id: `rule-${String(version)}`, version, effectiveFrom, ruleSpec });
+        const created = makeRule({ id: uuid(600 + version), version, effectiveFrom, ruleSpec });
         this.rules = [created, ...this.rules];
-        return json(201, created);
+        return respond(201, created);
       }
       case "POST /api/v1/rules/preview":
-        return json(200, PREVIEW);
-      case "GET /api/v1/vouchers": {
-        const status = url.searchParams.get("status");
-        return json(200, status ? this.vouchers.filter((v) => v.status === status) : this.vouchers);
-      }
+        return respond(200, makePreview());
+      case "GET /api/v1/vouchers":
+        return respond(200, query.status ? this.vouchers.filter((v) => v.status === query.status) : this.vouchers);
       case "POST /api/v1/vouchers/replay-failed": {
         const replayed = this.vouchers.filter((v) => v.status !== "SENT");
         this.vouchers = this.vouchers.map((v) => ({ ...v, status: "SENT", lastError: null }));
-        return json(200, replayed.map((v) => ({ voucherId: v.id, status: "SENT" })));
+        return respond(200, replayed.map((v) => ({ voucherId: v.id, status: "SENT", externalVoucherNo: "ERP-REPLAYED", error: null })));
       }
       case "GET /api/v1/vouchers/circuit-breaker":
-        return json(200, this.circuitBreaker);
+        return respond(200, this.circuitBreaker);
       case "GET /sim/chaos":
-        return json(200, this.chaos);
+        return respond(200, this.chaos);
       case "PUT /sim/chaos": {
         const { erpFailureMode, failNextCount, latencyMs } = body as { erpFailureMode: ChaosSnapshot["erpFailureMode"]; failNextCount: number; latencyMs: number };
         this.chaos = { erpFailureMode, remainingFailures: failNextCount, latencyMs };
-        return json(200, this.chaos);
+        return respond(200, this.chaos);
       }
       case "POST /sim/delivery/dispatch": {
         const { platformCode, duplicateCount } = body as { platformCode: string; duplicateCount: number };
-        return json(200, {
+        return respond(200, {
           platformCode,
           endpoint: `/webhooks/${platformCode.toLowerCase()}`,
           dispatchedCount: duplicateCount,
@@ -225,39 +493,11 @@ export class MockBackend {
         if (replay) {
           const id = decodeURIComponent(replay[1] ?? "");
           this.vouchers = this.vouchers.map((v) => (v.id === id ? { ...v, status: "SENT", lastError: null, externalVoucherNo: "ERP-REPLAYED" } : v));
-          return json(200, { voucherId: id, status: "SENT" });
+          return respond(200, { voucherId: id, status: "SENT", externalVoucherNo: "ERP-REPLAYED", error: null });
         }
         this.unhandled.push(`${key}${url.search}`);
-        return json(501, { detail: `unmocked ${key}` });
+        return respond(501, { detail: `unmocked ${key}` });
       }
     }
   }
 }
-
-const PREVIEW: SettlementCalculationResult = {
-  businessDate: "2026-12-15",
-  ruleVersion: 2,
-  grossAmountKrw: 32_000,
-  deliveryFeeKrw: 3_000,
-  platformCouponKrw: 1_000,
-  hqCouponKrw: 0,
-  storeCouponKrw: 0,
-  taxableSupplyKrw: 26_364,
-  vatPayableKrw: 2_636,
-  exemptSalesKrw: 0,
-  platformFeeKrw: 2_176,
-  royaltyFeeKrw: 960,
-  platformReceivableKrw: 31_000,
-  netStoreSettlementKrw: 27_864,
-  ledgerDraft: {
-    businessDate: "2026-12-15",
-    entryType: "ORIGINAL",
-    totalDebitKrw: 31_000,
-    totalCreditKrw: 31_000,
-    description: "미리보기",
-    lines: [
-      makeLine({ lineNo: 1, entrySide: "DEBIT", accountCode: "1081", accountName: "플랫폼 미수금", amountKrw: 31_000 }),
-      makeLine({ lineNo: 2, entrySide: "CREDIT", accountCode: "4010", accountName: "과세 매출", amountKrw: 31_000 }),
-    ],
-  },
-};

@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-18'
 # ---
 
 name: Canary Watchdog (Baseline vs Canary Auto-Rollback)

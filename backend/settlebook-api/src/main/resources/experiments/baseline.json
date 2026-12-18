@@ -1,0 +1,63 @@
+{
+  "expC1_webhookContention": {
+    "flatRate": {
+      "dupP50Ms": 68,
+      "dupP95Ms": 78,
+      "errors": 0,
+      "freshP50Ms": 179,
+      "freshP95Ms": 239,
+      "orderCount": 5,
+      "royaltyFeeKrw": 3000,
+      "wallMs": 326
+    },
+    "tieredProgressive": {
+      "dupP50Ms": 21,
+      "dupP95Ms": 32,
+      "errors": 0,
+      "freshP50Ms": 112,
+      "freshP95Ms": 247,
+      "orderCount": 5,
+      "royaltyFeeKrw": 4400,
+      "wallMs": 249
+    }
+  },
+  "expC2_singleVoucherAmplification": {
+    "circuitBreakerFailedCallsFromSingleVoucher": 4,
+    "circuitBreakerStateAfterSingleVoucher": "OPEN",
+    "concurrentCallers": 8,
+    "erpPostCallsOn503": 8,
+    "erpPostCallsOnSuccess": 8
+  },
+  "expC3_liveReconciliationInFlight": {
+    "falsePositiveMismatchedOnFreshPending": 3,
+    "inFlightClassified": 0,
+    "lockConflicts409": 0,
+    "p50LatencyMs": 22,
+    "p95LatencyMs": 239,
+    "tornReads": 0,
+    "totalSnapshots": 8
+  },
+  "expR1_to_R4_reconciliationFaults": {
+    "R1_silentWebhookDrop_1of5Missing": {
+      "detectedByInternalTier1": false,
+      "internalDiscrepancyKrw": 0,
+      "internalStatus": "MATCHED"
+    },
+    "R2_erpManualDeleteAndOrphan": {
+      "detectedByInternalTier1": false,
+      "internalDiscrepancyKrw": 0,
+      "internalStatus": "MATCHED"
+    },
+    "R3_offsettingSumZeroKeyDivergence": {
+      "detectedByInternalTier1": false,
+      "internalDiscrepancyKrw": 0,
+      "internalStatus": "MATCHED"
+    },
+    "R4_commitThenTimeoutRetry": {
+      "firstAttemptStatus": "FAILED",
+      "retryAttemptStatus": "SENT",
+      "totalErpGetProbes": 0,
+      "totalErpPostCalls": 2
+    }
+  }
+}

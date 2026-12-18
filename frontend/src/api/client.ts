@@ -5,12 +5,12 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
 // [왜] Next.js 운영 콘솔의 6개 업무 화면이 백엔드 16개 엔드포인트와 외부 시뮬레이터를 일관된
 //   TypeScript 타입 계약, HttpOnly 쿠키 리프레시, RFC 9457 오류 파싱 규칙으로 호출하기 위해 단일 클라이언트로 분리한다.
-// [동작] requestJson()이 기본 15초 타임아웃(AbortSignal.timeout), credentials: "include", Bearer 토큰을 부착해 fetch를 수행하고,
-//   401 응답 시 단일 실행(single-flight) 및 브라우저 웹 락(navigator.locks)으로 1회용 리프레시 쿠키 경합 없이 토큰을 갱신해 1회 재시도한다.
+// [동작] requestJson()이 호출자 AbortSignal과 기본 15초 타임아웃(AbortSignal.any)을 합성해 fetch를 수행하고,
+//   429/503 Retry-After 안내·비정상 200 비-JSON 차단·401 단일 실행(single-flight) 및 navigator.locks 토큰 갱신을 제공한다.
 // [확인] npm run build(Next.js 프로덕션 빌드) 및 실제 GKE 배포 공인 주소 종단 간 호출로 검증한다.
 // [한계] 오프라인 요청 큐잉이나 네트워크 단절 시 지수 백오프 자동 재전송은 제공하지 않으며,
 //   동일 출처(/api, /sim) 프록시 또는 NEXT_PUBLIC_* 환경 변수 설정을 전제로 동작한다.
@@ -22,7 +22,18 @@ import type {
   CircuitBreakerStatus,
   DailySettlementView,
   DispatchResult,
+  ExperimentCliCommandId,
+  ExperimentExecutionEngine,
+  ExperimentExecutionView,
+  ExperimentReportView,
+  ExperimentRunPage,
+  ExperimentScenarioId,
+  ExperimentStreamEvent,
   KeysetLedgerPage,
+  LockLabExperimentId,
+  LockLabHistoryPageView,
+  LockLabRunRecordView,
+  LockLabVariantId,
   ReconciliationRunView,
   RuleSnapshot,
   SettlementCalculationResult,
@@ -36,6 +47,7 @@ export type * from "./types";
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 const SIM_BASE = process.env.NEXT_PUBLIC_SIM_BASE_URL ?? "";
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+const EXPERIMENT_RUN_TIMEOUT_MS = 60_000;
 const AUTH_BROADCAST_CHANNEL = "settlebook-auth";
 
 let inFlightRefresh: Promise<AuthSession> | null = null;
@@ -67,14 +79,27 @@ export function broadcastAuthEvent(event: { type: "SESSION_UPDATED"; session: Au
   }
 }
 
-function withDefaultTimeout(signal?: AbortSignal | null): AbortSignal | undefined {
-  if (signal) {
-    return signal;
+function withDefaultTimeout(signal?: AbortSignal | null, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS): AbortSignal | undefined {
+  const timeoutSignal =
+    typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+      ? AbortSignal.timeout(timeoutMs)
+      : undefined;
+  if (signal && timeoutSignal && typeof AbortSignal.any === "function") {
+    return AbortSignal.any([signal, timeoutSignal]);
   }
-  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
-    return AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS);
+  return signal ?? timeoutSignal;
+}
+
+function formatRetryAfterHint(resp: Response): string {
+  if (resp.status !== 429 && resp.status !== 503) {
+    return "";
   }
-  return undefined;
+  const raw = resp.headers.get("Retry-After")?.trim();
+  if (!raw || !/^\d+$/.test(raw)) {
+    return "";
+  }
+  const seconds = Number(raw);
+  return seconds > 0 ? ` (${seconds}초 후 다시 시도하세요.)` : "";
 }
 
 interface RawFetchResult {
@@ -83,7 +108,12 @@ interface RawFetchResult {
   errorMessage?: string;
 }
 
-async function rawFetchJson(url: string, options: RequestInit = {}, accessToken?: string): Promise<RawFetchResult> {
+async function rawFetchJson(
+  url: string,
+  options: RequestInit = {},
+  accessToken?: string,
+  timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS
+): Promise<RawFetchResult> {
   const headers = new Headers(options.headers);
   if (options.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -95,7 +125,7 @@ async function rawFetchJson(url: string, options: RequestInit = {}, accessToken?
     ...options,
     headers,
     credentials: "include",
-    signal: withDefaultTimeout(options.signal) ?? null,
+    signal: withDefaultTimeout(options.signal, timeoutMs) ?? null,
   });
   if (!resp.ok) {
     const text = await resp.text();
@@ -110,7 +140,7 @@ async function rawFetchJson(url: string, options: RequestInit = {}, accessToken?
         detail = trimmed.startsWith("<") ? `HTTP ${resp.status} 요청 처리 중 오류가 발생했습니다.` : trimmed.slice(0, 200);
       }
     }
-    return { status: resp.status, errorMessage: detail };
+    return { status: resp.status, errorMessage: `${detail}${formatRetryAfterHint(resp)}` };
   }
   if (resp.status === 204) {
     return { status: 204 };
@@ -119,7 +149,11 @@ async function rawFetchJson(url: string, options: RequestInit = {}, accessToken?
   if (!bodyText.trim()) {
     return { status: resp.status };
   }
-  return { status: resp.status, data: JSON.parse(bodyText) as unknown };
+  try {
+    return { status: resp.status, data: JSON.parse(bodyText) as unknown };
+  } catch {
+    return { status: resp.status, errorMessage: "서버 응답 형식이 올바르지 않습니다." };
+  }
 }
 
 async function executeRefreshLocked(): Promise<AuthSession> {
@@ -165,9 +199,10 @@ function refreshSingleFlight(): Promise<AuthSession> {
 async function requestJson<T>(
   url: string,
   options: RequestInit = {},
-  accessToken?: string
+  accessToken?: string,
+  timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS
 ): Promise<T> {
-  const first = await rawFetchJson(url, options, accessToken);
+  const first = await rawFetchJson(url, options, accessToken, timeoutMs);
   if (first.errorMessage === undefined) {
     return first.data as T;
   }
@@ -180,7 +215,7 @@ async function requestJson<T>(
       throw new Error(first.errorMessage);
     }
     // Preserve exact downstream 400/403/500 error from the retried request instead of overwriting with stale 401
-    const retried = await rawFetchJson(url, options, refreshed.accessToken);
+    const retried = await rawFetchJson(url, options, refreshed.accessToken, timeoutMs);
     if (retried.errorMessage === undefined) {
       return retried.data as T;
     }
@@ -285,9 +320,169 @@ export const apiClient = {
   listReconciliations(token: string): Promise<ReconciliationRunView[]> {
     return requestJson<ReconciliationRunView[]>(`${API_BASE}/api/v1/reconciliations`, {}, token);
   },
-  listVouchers(token: string, status?: string): Promise<VoucherView[]> {
+  getExperimentReport(token: string, signal?: AbortSignal): Promise<ExperimentReportView> {
+    return requestJson<ExperimentReportView>(
+      `${API_BASE}/api/v1/experiments/report`,
+      { signal: signal ?? null },
+      token
+    );
+  },
+  runExperiment(token: string, scenario: ExperimentScenarioId): Promise<ExperimentExecutionView> {
+    return requestJson<ExperimentExecutionView>(
+      `${API_BASE}/api/v1/experiments/run`,
+      {
+        method: "POST",
+        body: JSON.stringify({ scenario }),
+      },
+      token,
+      EXPERIMENT_RUN_TIMEOUT_MS
+    );
+  },
+  listExperimentRuns(
+    token: string,
+    params: {
+      cursorSeq?: number;
+      limit?: number;
+      scenario?: string;
+      engine?: ExperimentExecutionEngine | "ALL";
+    } = {},
+    signal?: AbortSignal
+  ): Promise<ExperimentRunPage> {
+    const qs = new URLSearchParams();
+    if (params.cursorSeq && params.cursorSeq > 0) {
+      qs.set("cursorSeq", String(params.cursorSeq));
+    }
+    if (params.limit && params.limit > 0) {
+      qs.set("limit", String(params.limit));
+    }
+    if (params.scenario && params.scenario !== "ALL") {
+      qs.set("scenario", params.scenario);
+    }
+    if (params.engine && params.engine !== "ALL") {
+      qs.set("engine", params.engine);
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<ExperimentRunPage>(
+      `/api/grpc/experiments/runs${suffix}`,
+      { signal: signal ?? null },
+      token
+    );
+  },
+  async streamExperimentRun(
+    token: string,
+    request: {
+      scenario?: ExperimentScenarioId;
+      engine: ExperimentExecutionEngine;
+      cliCommandId?: ExperimentCliCommandId;
+    },
+    onEvent: (event: ExperimentStreamEvent) => void,
+    signal?: AbortSignal
+  ): Promise<void> {
+    const resp = await fetch("/api/grpc/experiments/stream", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      credentials: "include",
+      body: JSON.stringify({
+        scenario: request.scenario ?? "ALL",
+        engine: request.engine,
+        cliCommandId: request.cliCommandId ?? "",
+      }),
+      signal: signal ?? null,
+    });
+    if (!resp.ok) {
+      const text = await resp.text();
+      let detail = `HTTP ${resp.status}`;
+      try {
+        const parsed = JSON.parse(text) as { detail?: string };
+        if (parsed.detail) detail = parsed.detail;
+      } catch {
+        if (text.trim()) detail = text.trim().slice(0, 200);
+      }
+      throw new Error(detail);
+    }
+    if (!resp.body) {
+      throw new Error("스트리밍 응답 본문이 비어 있습니다.");
+    }
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+      const { value } = chunk;
+      buffer += decoder.decode(value, { stream: true });
+      let separatorIdx = buffer.indexOf("\n\n");
+      while (separatorIdx !== -1) {
+        const rawBlock = buffer.slice(0, separatorIdx);
+        buffer = buffer.slice(separatorIdx + 2);
+        separatorIdx = buffer.indexOf("\n\n");
+
+        let eventType = "experiment";
+        const dataLines: string[] = [];
+        for (const line of rawBlock.split(/\r?\n/)) {
+          if (line.startsWith("event:")) {
+            eventType = line.slice(6).trim();
+          } else if (line.startsWith("data:")) {
+            dataLines.push(line.slice(5).trim());
+          }
+        }
+        const joined = dataLines.join("\n");
+        if (!joined) continue;
+        if (eventType === "error") {
+          const errObj = JSON.parse(joined) as { detail?: string };
+          throw new Error(errObj.detail ?? "gRPC 스트림 오류가 발생했습니다.");
+        }
+        onEvent(JSON.parse(joined) as ExperimentStreamEvent);
+      }
+    }
+  },
+  listLockLabRuns(
+    token: string,
+    params: {
+      cursorSeq?: number;
+      limit?: number;
+      experimentId?: LockLabExperimentId;
+    } = {},
+    signal?: AbortSignal
+  ): Promise<LockLabHistoryPageView> {
+    const qs = new URLSearchParams();
+    if (params.cursorSeq && params.cursorSeq > 0) {
+      qs.set("cursorSeq", String(params.cursorSeq));
+    }
+    if (params.limit && params.limit > 0) {
+      qs.set("limit", String(params.limit));
+    }
+    if (params.experimentId && params.experimentId !== "ALL") {
+      qs.set("experimentId", params.experimentId);
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<LockLabHistoryPageView>(
+      `${API_BASE}/api/v1/experiments/lock-lab/runs${suffix}`,
+      { signal: signal ?? null },
+      token
+    );
+  },
+  runLockLab(
+    token: string,
+    experimentId: LockLabExperimentId,
+    variant: LockLabVariantId
+  ): Promise<LockLabRunRecordView> {
+    return requestJson<LockLabRunRecordView>(
+      `${API_BASE}/api/v1/experiments/lock-lab/run`,
+      {
+        method: "POST",
+        body: JSON.stringify({ experimentId, variant }),
+      },
+      token,
+      EXPERIMENT_RUN_TIMEOUT_MS
+    );
+  },
+  listVouchers(token: string, status?: string, signal?: AbortSignal): Promise<VoucherView[]> {
     const qs = status ? `?status=${encodeURIComponent(status)}` : "";
-    return requestJson<VoucherView[]>(`${API_BASE}/api/v1/vouchers${qs}`, {}, token);
+    return requestJson<VoucherView[]>(`${API_BASE}/api/v1/vouchers${qs}`, { signal: signal ?? null }, token);
   },
   replayVoucher(token: string, voucherId: string): Promise<unknown> {
     return requestJson(`${API_BASE}/api/v1/vouchers/${encodeURIComponent(voucherId)}/replay`, { method: "POST" }, token);
@@ -295,8 +490,12 @@ export const apiClient = {
   replayFailedVouchers(token: string): Promise<unknown[]> {
     return requestJson<unknown[]>(`${API_BASE}/api/v1/vouchers/replay-failed`, { method: "POST" }, token);
   },
-  circuitBreakerStatus(token: string): Promise<CircuitBreakerStatus> {
-    return requestJson<CircuitBreakerStatus>(`${API_BASE}/api/v1/vouchers/circuit-breaker`, {}, token);
+  circuitBreakerStatus(token: string, signal?: AbortSignal): Promise<CircuitBreakerStatus> {
+    return requestJson<CircuitBreakerStatus>(
+      `${API_BASE}/api/v1/vouchers/circuit-breaker`,
+      { signal: signal ?? null },
+      token
+    );
   },
   getChaosState(): Promise<ChaosSnapshot> {
     return requestJson<ChaosSnapshot>(`${SIM_BASE}/sim/chaos`);

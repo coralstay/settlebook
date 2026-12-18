@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
 // [왜] HTTP 전송·인증 재시도 로직(client.ts)과 순수 계약 타입 정의를 분리해 파일 가독성과 유지보수성을 높인다.
 // [동작] 인증 세션, 가맹점, 정산 규칙, 복식부기 원장, 3자 대사, 전표, 회로 차단기, 시뮬레이터 응답 인터페이스를 내보낸다.
@@ -43,7 +43,7 @@ export interface StoreView {
   id: string;
   storeCode: string;
   name: string;
-  businessNumber: string;
+  businessRegistrationNo: string;
   status: string;
 }
 
@@ -165,6 +165,26 @@ export interface KeysetLedgerPage {
   nextCursorId: string | null;
 }
 
+export interface ReconciliationDetails {
+  ledgerPlatformNetTotalKrw?: number;
+  platformVsLedgerDiscrepancyKrw?: number;
+  ledgerVsErpDiscrepancyKrw?: number;
+  ledgerOriginalKrw?: number;
+  ledgerAdjustmentKrw?: number;
+  ledgerReversalKrw?: number;
+  erpSentOriginalKrw?: number;
+  erpSentAdjustmentKrw?: number;
+  erpSentReversalKrw?: number;
+  pendingVoucherCount?: number;
+  freshPendingVoucherCount?: number;
+  stalePendingVoucherCount?: number;
+  failedVoucherCount?: number;
+  deadLetterVoucherCount?: number;
+  reasonCode?: string;
+  alertable?: boolean;
+  [key: string]: number | string | boolean | undefined;
+}
+
 export interface ReconciliationRunView {
   id: string;
   businessDate: string;
@@ -173,8 +193,32 @@ export interface ReconciliationRunView {
   ledgerTotalKrw: number;
   erpVoucherTotalKrw: number;
   discrepancyKrw: number;
-  details: Record<string, number>;
+  details: ReconciliationDetails;
   executedAt: string;
+}
+
+export interface ExternalPlatformOrderItem {
+  platformCode: string;
+  externalOrderId: string;
+  netPaymentKrw: number;
+}
+
+export interface ExternalGroundTruthReport {
+  businessDate: string;
+  status: "MATCHED" | "MISMATCHED";
+  alertable: boolean;
+  reasonCodes: string[];
+  internalRun: ReconciliationRunView;
+  externalPlatformOrderCount: number;
+  internalOrderCount: number;
+  externalErpVoucherCount: number;
+  internalSentVoucherCount: number;
+  missingInSettlebookOrders: string[];
+  extraInSettlebookOrders: string[];
+  platformAmountDriftOrders: string[];
+  missingInExternalErpVouchers: string[];
+  orphanInExternalErpVouchers: string[];
+  erpAmountDriftVouchers: string[];
 }
 
 export interface VoucherView {
@@ -202,7 +246,7 @@ export interface CircuitBreakerStatus {
 }
 
 export interface ChaosSnapshot {
-  erpFailureMode: "NONE" | "HTTP_503" | "HTTP_429" | "TIMEOUT";
+  erpFailureMode: "NONE" | "HTTP_503" | "HTTP_429" | "TIMEOUT" | "COMMIT_THEN_TIMEOUT";
   remainingFailures: number;
   latencyMs: number;
 }
@@ -213,4 +257,176 @@ export interface DispatchResult {
   dispatchedCount: number;
   statusCodes: number[];
   responses: string[];
+}
+
+export type ExperimentScenarioId = "ALL" | "C1" | "C2" | "C3" | "R1" | "R2" | "R3" | "R4";
+export type SingleExperimentScenarioId = Exclude<ExperimentScenarioId, "ALL">;
+
+export interface MetricComparisonView {
+  key: string;
+  label: string;
+  baselineValue: string;
+  afterValue: string;
+  deltaText: string;
+  improved: boolean;
+}
+
+export interface ExperimentScenarioReportView {
+  id: SingleExperimentScenarioId;
+  category: "CONCURRENCY" | "RECONCILIATION";
+  title: string;
+  problemSummary: string;
+  fixSummary: string;
+  expectedVerdict: string;
+  reproCommand: string;
+  metrics: MetricComparisonView[];
+}
+
+export interface ArchitecturalLimitView {
+  id: string;
+  title: string;
+  scope: string;
+  remainingLimit: string;
+  mitigationPrinciple: string;
+}
+
+export interface ReproducibleCommandView {
+  id: string;
+  label: string;
+  command: string;
+  description: string;
+}
+
+export interface ExperimentReportView {
+  reportDate: string;
+  scenarios: ExperimentScenarioReportView[];
+  architecturalLimits: ArchitecturalLimitView[];
+  reproducibleCommands: ReproducibleCommandView[];
+}
+
+export interface ScenarioExecutionResultView {
+  id: SingleExperimentScenarioId;
+  category: "CONCURRENCY" | "RECONCILIATION";
+  title: string;
+  passed: boolean;
+  durationMs: number;
+  summary: string;
+  reproCommand: string;
+  measuredMetrics: Record<string, number | string | boolean>;
+  assertions: string[];
+}
+
+export interface ExperimentExecutionView {
+  scenario: ExperimentScenarioId;
+  executedAt: string;
+  totalDurationMs: number;
+  allPassed: boolean;
+  results: ScenarioExecutionResultView[];
+}
+
+export type ExperimentExecutionEngine = "IN_PROCESS_JVM" | "LOCAL_CLI_COMMAND";
+
+export type ExperimentCliCommandId =
+  | "CLI_EXP_REPORT_CHECK"
+  | "CLI_EXP_COMPARE"
+  | "CLI_EXP_UNIT_TESTS"
+  | "CLI_EXP_GRADLE_C1"
+  | "CLI_EXP_GRADLE_C2"
+  | "CLI_EXP_GRADLE_C3"
+  | "CLI_EXP_GRADLE_R1"
+  | "CLI_EXP_GRADLE_R2"
+  | "CLI_EXP_GRADLE_R3"
+  | "CLI_EXP_GRADLE_R4"
+  | "CLI_EXP_GRADLE_ALL";
+
+export type ExperimentStreamEventKind =
+  | "RUN_STARTED"
+  | "SCENARIO_STARTED"
+  | "LOG_LINE"
+  | "SCENARIO_COMPLETED"
+  | "RUN_COMPLETED"
+  | "RUN_FAILED";
+
+export interface ExperimentStreamEvent {
+  runId: string;
+  sequence: number;
+  kind: ExperimentStreamEventKind;
+  scenarioId: string;
+  message: string;
+  timestampIso: string;
+  passed: boolean;
+  durationMs: number;
+  measuredMetrics: Record<string, string>;
+  assertions: string[];
+  reproCommand: string;
+}
+
+export interface ExperimentRunRecord {
+  seq: number;
+  runId: string;
+  scenario: string;
+  engine: ExperimentExecutionEngine;
+  cliCommandId: string;
+  allPassed: boolean;
+  totalDurationMs: number;
+  executedAtIso: string;
+  summary: string;
+  logLines: string[];
+  measuredMetrics: Record<string, string>;
+  reproCommand: string;
+}
+
+export interface ExperimentRunPage {
+  items: ExperimentRunRecord[];
+  hasNext: boolean;
+  nextCursorSeq: number;
+  totalCount: number;
+}
+
+export type LockLabExperimentId = "EXP1" | "EXP2" | "EXP3" | "ALL";
+export type SingleLockLabExperimentId = Exclude<LockLabExperimentId, "ALL">;
+export type LockLabVariantId = "A" | "B" | "C" | "COMPARE_ALL";
+export type SingleLockLabVariantId = Exclude<LockLabVariantId, "COMPARE_ALL">;
+export type SimplicityGrade = "HIGH" | "MEDIUM" | "LOW";
+
+export interface FourAxisScoreView {
+  consistencyPassed: boolean;
+  consistencyViolations: number;
+  consistencySummary: string;
+  throughputOpsPerSec: number;
+  throughputSummary: string;
+  latencyP50Ms: number;
+  latencyP95Ms: number;
+  latencySummary: string;
+  simplicityGrade: SimplicityGrade;
+  simplicitySummary: string;
+}
+
+export interface LockLabVariantResultView {
+  experimentId: SingleLockLabExperimentId;
+  variant: SingleLockLabVariantId;
+  variantTitle: string;
+  lockMechanism: string;
+  weightFocus: string;
+  durationMs: number;
+  axes: FourAxisScoreView;
+  rawMetrics: Record<string, string>;
+  observations: string[];
+}
+
+export interface LockLabRunRecordView {
+  seq: number;
+  runId: string;
+  experimentId: LockLabExperimentId;
+  variant: LockLabVariantId;
+  executedAt: string;
+  totalDurationMs: number;
+  results: LockLabVariantResultView[];
+}
+
+export interface LockLabHistoryPageView {
+  items: LockLabRunRecordView[];
+  hasNext: boolean;
+  nextCursorSeq: number;
+  totalCount: number;
 }

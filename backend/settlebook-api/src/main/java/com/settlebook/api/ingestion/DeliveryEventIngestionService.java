@@ -19,18 +19,25 @@ package com.settlebook.api.ingestion;
 
 import com.settlebook.api.domain.tenant.TenantSettlementRuleEntity;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleRepository;
+import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.OutboxFlushRequestedEvent;
 import com.settlebook.api.settlement.engine.SettlementCalculationEngine;
 import com.settlebook.api.settlement.engine.SettlementCalculationResult;
 import com.settlebook.api.settlement.engine.SettlementOrderInput;
 import com.settlebook.api.settlement.rule.SettlementRuleSpec;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import java.util.UUID;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
@@ -41,7 +48,9 @@ import tools.jackson.databind.ObjectMapper;
  * Application service orchestrating idempotent delivery webhook ingestion over rich domain models
  * and hexagonal persistence adapters under PostgreSQL Row-Level Security.
  */
+@Slf4j
 @Service
+@RequiredArgsConstructor
 public class DeliveryEventIngestionService {
 
 	public static final String VOUCHER_TOPIC = "settlebook.vouchers.created";
@@ -57,45 +66,30 @@ public class DeliveryEventIngestionService {
 	private final Clock clock;
 	private final ApplicationEventPublisher eventPublisher;
 
-	public DeliveryEventIngestionService(
-		DeliveryPlatformNormalizerRegistry normalizerRegistry,
-		TenantSettlementRuleRepository ruleRepository,
-		SettlementCalculationEngine calculationEngine,
-		DeliveryEventIngestionRepository ingestionRepository,
-		LedgerPostingRepository ledgerPostingRepository,
-		TenantTransactionExecutor tenantTx,
-		ObjectMapper objectMapper,
-		Clock clock,
-		ApplicationEventPublisher eventPublisher
-	) {
-		this.normalizerRegistry = normalizerRegistry;
-		this.ruleRepository = ruleRepository;
-		this.calculationEngine = calculationEngine;
-		this.ingestionRepository = ingestionRepository;
-		this.ledgerPostingRepository = ledgerPostingRepository;
-		this.tenantTx = tenantTx;
-		this.objectMapper = objectMapper;
-		this.clock = clock;
-		this.eventPublisher = eventPublisher;
-	}
-
 	public IngestionOutcome ingest(
-		UUID tenantId,
-		String platformCode,
-		String signatureHeader,
-		String rawPayloadJson
+		@NonNull UUID tenantId,
+		@NonNull String platformCode,
+		@Nullable String signatureHeader,
+		@NonNull String rawPayloadJson
 	) {
+		ContractGuards.requireNonBlank(platformCode, "platformCode");
+		if (rawPayloadJson.isBlank()) {
+			throw new IllegalArgumentException("Malformed JSON request payload");
+		}
 		JsonNode payloadNode;
 		try {
 			payloadNode = objectMapper.readTree(rawPayloadJson);
 		} catch (JacksonException ex) {
 			throw new IllegalArgumentException("Malformed JSON request payload");
 		}
+		if (payloadNode == null || !payloadNode.isObject()) {
+			throw new IllegalArgumentException("Malformed JSON request payload: expected JSON object");
+		}
 		NormalizedDeliveryCommand cmd = normalizerRegistry.resolve(platformCode).normalize(payloadNode);
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 
 		IngestionOutcome outcome = tenantTx.executeAsTenant(tenantId, () -> {
-			UUID storeId = ingestionRepository.findStoreIdForUpdate(cmd.storeCode())
+			UUID storeId = ingestionRepository.findStoreId(cmd.storeCode())
 				.orElseThrow(() -> new NoSuchElementException(
 					"Store not found for code " + cmd.storeCode() + " under tenant " + tenantId
 				));
@@ -103,18 +97,23 @@ public class DeliveryEventIngestionService {
 				.orElseThrow(() -> new NoSuchElementException(
 					"No active settlement rule effective at " + cmd.orderedAt()
 				));
-			SettlementRuleSpec ruleSpec = objectMapper.readValue(ruleEntity.getRuleSpec(), SettlementRuleSpec.class);
+			SettlementRuleSpec ruleSpec = parseRuleSpec(tenantId, ruleEntity);
 			LocalDate businessDate = calculationEngine.resolveBusinessDate(
 				cmd.orderedAt(),
 				ruleSpec.businessDayCutoffHour()
 			);
 
+			// Deduplicate raw event BEFORE acquiring store row lock so duplicate webhook storms never block healthy orders
 			UUID rawEventId = UUID.randomUUID();
 			boolean inserted = ingestionRepository.insertRawEventIdempotently(
 				rawEventId, tenantId, businessDate, cmd, signatureHeader, rawPayloadJson, now
 			);
 			if (!inserted) {
 				return IngestionOutcome.duplicateIgnored(tenantId, cmd, businessDate);
+			}
+
+			if (ruleSpec.royaltyPolicy().type() == SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE) {
+				ingestionRepository.lockStoreForNoKeyUpdate(storeId);
 			}
 
 			if (cmd.eventType() == NormalizedDeliveryCommand.EventType.ORDER_COMPLETED) {
@@ -215,8 +214,12 @@ public class DeliveryEventIngestionService {
 
 		SettlementRuleSpec.AccountCodeMapping origAcc = ruleRepository
 			.findByTenantIdAndVersion(tenantId, original.ruleVersion())
-			.map(r -> objectMapper.readValue(r.getRuleSpec(), SettlementRuleSpec.class).accounts())
-			.orElseGet(SettlementRuleSpec.AccountCodeMapping::koreanStandardDefault);
+			.map(r -> parseRuleSpec(tenantId, r).accounts())
+			.orElseGet(() -> {
+				log.warn("Original settlement rule v{} not found for tenantId={} orderId={}; falling back to Korean standard accounts",
+					original.ruleVersion(), tenantId, order.id());
+				return SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault();
+			});
 
 		DailySettlementDelta reversalDelta = DailySettlementDelta.forCancelledOrder(order, original.draft(), origAcc);
 		ingestionRepository.applyDailySettlementDelta(
@@ -225,15 +228,42 @@ public class DeliveryEventIngestionService {
 		return IngestionOutcome.reversed(tenantId, cmd, reversalDate, reversalEntryId, voucherId);
 	}
 
+	private SettlementRuleSpec parseRuleSpec(UUID tenantId, TenantSettlementRuleEntity entity) {
+		try {
+			return objectMapper.readValue(entity.getRuleSpec(), SettlementRuleSpec.class);
+		} catch (JacksonException ex) {
+			log.error("Corrupted settlement rule JSONB tenantId={} version={}", tenantId, entity.getVersion(), ex);
+			throw new IllegalStateException(
+				"Corrupted settlement rule specification for version " + entity.getVersion()
+			);
+		}
+	}
+
 	public record IngestionOutcome(
-		String status,
-		UUID tenantId,
-		String platformCode,
-		String externalEventId,
-		LocalDate businessDate,
-		UUID ledgerEntryId,
-		UUID voucherId
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"PROCESSED", "REVERSED", "DUPLICATE_IGNORED"}
+		) String status,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID tenantId,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String platformCode,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String externalEventId,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate businessDate,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) UUID ledgerEntryId,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) UUID voucherId
 	) {
+		private static final Set<String> ALLOWED_STATUSES = Set.of("PROCESSED", "REVERSED", "DUPLICATE_IGNORED");
+
+		public IngestionOutcome {
+			ContractGuards.requireAllowed(status, ALLOWED_STATUSES, "status");
+			ContractGuards.requireNonBlank(platformCode, "platformCode");
+			ContractGuards.requireNonBlank(externalEventId, "externalEventId");
+			if ("DUPLICATE_IGNORED".equals(status) && (ledgerEntryId != null || voucherId != null)) {
+				throw new IllegalArgumentException("ledgerEntryId and voucherId must be null when DUPLICATE_IGNORED");
+			}
+			if (!"DUPLICATE_IGNORED".equals(status) && (ledgerEntryId == null || voucherId == null)) {
+				throw new IllegalArgumentException("ledgerEntryId and voucherId are required when status is " + status);
+			}
+		}
 		static IngestionOutcome duplicateIgnored(UUID tenantId, NormalizedDeliveryCommand cmd, LocalDate businessDate) {
 			return new IngestionOutcome("DUPLICATE_IGNORED", tenantId, cmd.platformCode(), cmd.externalEventId(), businessDate, null, null);
 		}

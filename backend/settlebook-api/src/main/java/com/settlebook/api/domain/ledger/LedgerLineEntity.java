@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 하나의 분개 헤더에 속하는 개별 차변(DEBIT)·대변(CREDIT) 계정 과목과 원화 정수 금액을 불변
 //   레코드로 기록해 복식부기 대차 균형 검증과 계정별 잔액 집계를 지원해야 한다.
@@ -27,7 +27,12 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "ledger_lines")
 public class LedgerLineEntity {
@@ -62,9 +67,6 @@ public class LedgerLineEntity {
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
-	protected LedgerLineEntity() {
-	}
-
 	public LedgerLineEntity(
 		LedgerLineId id,
 		UUID tenantId,
@@ -87,21 +89,5 @@ public class LedgerLineEntity {
 		this.amountKrw = amountKrw;
 		this.memo = memo;
 		this.createdAt = createdAt;
-	}
-
-	public LedgerLineId getId() {
-		return id;
-	}
-
-	public UUID getLedgerEntryId() {
-		return ledgerEntryId;
-	}
-
-	public String getEntrySide() {
-		return entrySide;
-	}
-
-	public long getAmountKrw() {
-		return amountKrw;
 	}
 }

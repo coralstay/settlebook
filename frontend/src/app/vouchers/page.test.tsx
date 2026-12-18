@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 필터 칩 순서와 선택 상태가 조회 인자와 어긋나거나, 전송 완료 전표에 재전송 버튼이 보이거나, 읽기 전용 사용자가
 //   재전송을 누를 수 있으면 회계 전표가 중복 전송될 수 있다.
@@ -45,6 +45,19 @@ function voucherTable(): HTMLElement {
   return screen.getByRole("table");
 }
 
+function createDeferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolver: ((value: T) => void) | undefined;
+  const promise = new Promise<T>((res) => {
+    resolver = res;
+  });
+  return {
+    promise,
+    resolve: (value: T) => {
+      resolver?.(value);
+    },
+  };
+}
+
 describe("VouchersPage", () => {
   let auth: ReturnType<typeof authValue>;
 
@@ -62,15 +75,15 @@ describe("VouchersPage", () => {
     expect(filters.map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false", "false", "false", "false"]);
     const order = filters.map((b, i) => (i === 0 ? 0 : (filters[i - 1]?.compareDocumentPosition(b) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING));
     expect(order.slice(1).every(Boolean)).toBe(true);
-    expect(listVouchers).toHaveBeenLastCalledWith("access-token", undefined);
+    expect(listVouchers).toHaveBeenLastCalledWith("access-token", undefined, expect.any(AbortSignal));
 
     fireEvent.click(screen.getByRole("button", { name: "실패 (FAILED)" }));
-    await waitFor(() => expect(listVouchers).toHaveBeenLastCalledWith("access-token", "FAILED"));
+    await waitFor(() => expect(listVouchers).toHaveBeenLastCalledWith("access-token", "FAILED", expect.any(AbortSignal)));
     expect(screen.getByRole("button", { name: "실패 (FAILED)" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByRole("button", { name: "전체" }).getAttribute("aria-pressed")).toBe("false");
 
     fireEvent.click(screen.getByRole("button", { name: "전체" }));
-    await waitFor(() => expect(listVouchers).toHaveBeenLastCalledWith("access-token", undefined));
+    await waitFor(() => expect(listVouchers).toHaveBeenLastCalledWith("access-token", undefined, expect.any(AbortSignal)));
   });
 
   it("keeps the column order and API row order, and shows errors before send time", async () => {
@@ -130,5 +143,44 @@ describe("VouchersPage", () => {
     render(<VouchersPage />);
     const cell = await screen.findByText("표시할 회계 전표가 없습니다.");
     expect(cell.getAttribute("colspan")).toBe("9");
+  });
+
+  it("ignores stale responses when filter switches before an earlier request resolves", async () => {
+    const slowAll = createDeferred<typeof VOUCHERS>();
+    const failedOnly = VOUCHERS.slice(0, 1);
+    listVouchers
+      .mockImplementationOnce(() => slowAll.promise)
+      .mockResolvedValueOnce(failedOnly);
+
+    render(<VouchersPage />);
+    await waitFor(() => expect(listVouchers).toHaveBeenCalledTimes(1));
+
+    // Switch filter before the initial ALL response resolves
+    fireEvent.click(screen.getByRole("button", { name: "실패 (FAILED)" }));
+    await screen.findByText("HTTP 503 from ERP");
+    expect(screen.getByText("1건")).toBeTruthy();
+
+    // Now the stale ALL response resolves late -> MUST NOT overwrite FAILED rows
+    slowAll.resolve(VOUCHERS);
+    await waitFor(() => expect(screen.getByText("1건")).toBeTruthy());
+    expect(screen.queryByText("ERP-0001")).toBeNull();
+  });
+
+  it("mutually locks single and batch replay buttons while a replay request is in flight", async () => {
+    const batch = createDeferred<unknown[]>();
+    api.replayFailedVouchers.mockImplementationOnce(() => batch.promise);
+
+    render(<VouchersPage />);
+    await screen.findByText("HTTP 503 from ERP");
+
+    fireEvent.click(screen.getByRole("button", { name: "실패·보관 일괄 재전송" }));
+    const rowButtons = within(voucherTable()).getAllByRole("button", { name: "재전송" });
+    expect(rowButtons.every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+
+    batch.resolve([{}]);
+    await waitFor(() => {
+      const unlocked = within(voucherTable()).getAllByRole("button", { name: "재전송" });
+      expect(unlocked.every((b) => !(b as HTMLButtonElement).disabled)).toBe(true);
+    });
   });
 });

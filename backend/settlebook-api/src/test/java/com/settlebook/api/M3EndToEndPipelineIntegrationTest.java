@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 배민·쿠팡이츠 상이 스키마 정규화, 3회 중복 웹훅 멱등 무시, 주문 취소 역분개와 일별 정산 0원 상계,
 //   외부 ERP 503 장애 시 Resilience4j 서킷 브레이커 개방·자동 복구·실패 전표 일괄 재전송(오차 0원)을 종단 검증한다.
@@ -316,9 +316,13 @@ class M3EndToEndPipelineIntegrationTest {
 		);
 		assertThat(failedCount).isEqualTo(6);
 
-		// 3. Recover external ERP and wait >200ms so CircuitBreaker automatically transitions OPEN -> HALF_OPEN -> CLOSED
+		// 3. Recover external ERP and wait for CircuitBreaker automatic OPEN -> HALF_OPEN transition
 		ERP_OUTAGE_503.set(false);
-		Thread.sleep(260);
+		long deadlineNanos = System.nanoTime() + java.time.Duration.ofSeconds(3).toNanos();
+		while (accountingErpCircuitBreaker.getState() == CircuitBreaker.State.OPEN && System.nanoTime() < deadlineNanos) {
+			Thread.sleep(50);
+		}
+		assertThat(accountingErpCircuitBreaker.getState()).isEqualTo(CircuitBreaker.State.HALF_OPEN);
 
 		// 4. Replay all failed vouchers via authenticated TENANT_ADMIN endpoint
 		mockMvc.perform(post("/api/v1/vouchers/replay-failed")

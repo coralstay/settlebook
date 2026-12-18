@@ -5,98 +5,191 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-17'
 // ---
 // [왜] 3자 대사 응용 계층이 SQL 세부 구현과 도메인 일치 판정식을 직접 섞지 않고 명확한 흐름으로 조율해야 한다.
-// [동작] 행 수준 보안 트랜잭션에서 원천 집계를 로드해 ReconciliationSnapshot.evaluate()에 판정을 위임하고, 저장 후 Micrometer 카운터를 증가시킨다.
+// [동작] 행 수준 보안 REPEATABLE READ 트랜잭션에서 (tenantId, businessDate) 비차단 자문 잠금(pg_try_advisory_xact_lock)을 확보한 뒤
+//   원천 집계를 로드해 ReconciliationSnapshot.evaluate()에 판정을 위임하고, 저장 후 Micrometer 카운터를 증가시킨다.
 // [확인] M4ReconciliationAndQueryOptimizationTest, DomainModelInvariantTest, ArchitectureBoundaryTest로 검증했다.
 // [한계] 차액 자동 보정 분개는 생성하지 않으며, 판정 기준 불변식은 ReconciliationSnapshot이 단독으로 관리한다.
 
 package com.settlebook.api.reconciliation;
 
+import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.EntryType;
 import com.settlebook.api.kernel.VoucherStatus;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.voucher.VoucherDispatchService;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 /**
  * Application service orchestrating 3-way financial reconciliation over ReconciliationSnapshot.
  */
 @Service
+@RequiredArgsConstructor
 public class ReconciliationService {
+
+	static final int MAX_QUERY_RANGE_DAYS = 366;
+	static final long PENDING_GRACE_WINDOW_MINUTES = 5L;
 
 	private final ReconciliationRepository repository;
 	private final TenantTransactionExecutor tenantTx;
+	private final VoucherDispatchService voucherDispatchService;
 	private final MeterRegistry meterRegistry;
 	private final Clock clock;
 
-	public ReconciliationService(
-		ReconciliationRepository repository,
-		TenantTransactionExecutor tenantTx,
-		MeterRegistry meterRegistry,
-		Clock clock
-	) {
-		this.repository = repository;
-		this.tenantTx = tenantTx;
-		this.meterRegistry = meterRegistry;
-		this.clock = clock;
-	}
-
-	public ReconciliationRunView runReconciliation(UUID tenantId, LocalDate businessDate) {
-		if (businessDate == null) {
-			throw new IllegalArgumentException("businessDate must not be null");
-		}
+	public ReconciliationRunView runReconciliation(@NonNull UUID tenantId, @NonNull LocalDate businessDate) {
+		ContractGuards.requireBusinessDateWindow(businessDate, "businessDate");
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 
-		ReconciliationSnapshot snapshot = tenantTx.executeAsTenantRepeatableRead(tenantId, () -> {
-			ReconciliationSnapshot evaluated = ReconciliationSnapshot.evaluate(
-				UUID.randomUUID(),
-				tenantId,
-				businessDate,
-				repository.sumActiveOrderNetPayments(businessDate),
-				repository.sumLedgerPlatformMovement(businessDate),
-				repository.sumLedgerEntries(businessDate, EntryType.ORIGINAL),
-				repository.sumLedgerEntries(businessDate, EntryType.ADJUSTMENT),
-				repository.sumLedgerEntries(businessDate, EntryType.REVERSAL),
-				repository.sumErpVouchersByStatusAndType(businessDate, VoucherStatus.SENT, EntryType.ORIGINAL),
-				repository.sumErpVouchersByStatusAndType(businessDate, VoucherStatus.SENT, EntryType.ADJUSTMENT),
-				repository.sumErpVouchersByStatusAndType(businessDate, VoucherStatus.SENT, EntryType.REVERSAL),
-				repository.countVouchersByStatus(businessDate, VoucherStatus.PENDING),
-				repository.countVouchersByStatus(businessDate, VoucherStatus.FAILED),
-				repository.countVouchersByStatus(businessDate, VoucherStatus.DEAD_LETTER),
-				now
-			);
-			repository.saveSnapshot(evaluated);
-			return evaluated;
-		});
+		ReconciliationSnapshot snapshot = tenantTx.executeAsTenantRepeatableRead(
+			tenantId,
+			() -> evaluateAndPersistInternalSnapshot(tenantId, businessDate, now)
+		);
 
-		meterRegistry.counter("settlebook.reconciliations.total", "status", snapshot.status().name()).increment();
+		meterRegistry.counter(
+			"settlebook.reconciliations.total",
+			"status", snapshot.status().name(),
+			"reason", snapshot.reasonCode(),
+			"alertable", String.valueOf(snapshot.alertable())
+		).increment();
 		return ReconciliationRunView.from(snapshot);
 	}
 
-	public List<ReconciliationRunView> listRuns(UUID tenantId, LocalDate from, LocalDate to) {
+	/**
+	 * Executes 2-tier External Ground-Truth 3-Way Reconciliation:
+	 * captures Tier-1 snapshot + internal order/voucher keys under one REPEATABLE READ transaction,
+	 * then queries external Accounting ERP OUTSIDE the DB transaction and evaluates key-level set differences.
+	 */
+	public ExternalReconciliationEvaluator.ExternalGroundTruthReport verifyExternalGroundTruth(
+		@NonNull UUID tenantId,
+		@NonNull LocalDate businessDate,
+		@NonNull List<ExternalReconciliationEvaluator.ExternalPlatformOrderItem> externalPlatformOrders
+	) {
+		ContractGuards.requireBusinessDateWindow(businessDate, "businessDate");
+		List<ExternalReconciliationEvaluator.ExternalPlatformOrderItem> safePlatformOrders =
+			ContractGuards.immutableList(externalPlatformOrders, "externalPlatformOrders");
+		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+
+		// Phase 1: Capture Tier-1 + key sets from ONE consistent REPEATABLE READ MVCC snapshot
+		InternalGroundTruthBundle bundle = tenantTx.executeAsTenantRepeatableRead(tenantId, () -> {
+			ReconciliationSnapshot snapshot = evaluateAndPersistInternalSnapshot(tenantId, businessDate, now);
+			List<ExternalReconciliationEvaluator.InternalOrderRecord> internalOrders =
+				repository.findOrderKeysForDate(businessDate);
+			List<ExternalReconciliationEvaluator.InternalSentVoucherRecord> internalSentVouchers =
+				repository.findSentVoucherKeysForDate(businessDate);
+			return new InternalGroundTruthBundle(snapshot, internalOrders, internalSentVouchers);
+		});
+
+		// Phase 2: Query external Accounting ERP OUTSIDE DB transaction so network I/O never holds HikariCP
+		List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers =
+			voucherDispatchService.fetchExternalErpVouchers(tenantId, businessDate);
+
+		// Phase 3: Pure key-level set-difference evaluation
+		ExternalReconciliationEvaluator.ExternalGroundTruthReport report = ExternalReconciliationEvaluator.evaluate(
+			businessDate,
+			ReconciliationRunView.from(bundle.snapshot()),
+			safePlatformOrders,
+			bundle.internalOrders(),
+			bundle.internalSentVouchers(),
+			externalErpVouchers
+		);
+
+		meterRegistry.counter(
+			"settlebook.reconciliations.external.total",
+			"status", report.status(),
+			"alertable", String.valueOf(report.alertable())
+		).increment();
+		return report;
+	}
+
+	private ReconciliationSnapshot evaluateAndPersistInternalSnapshot(
+		UUID tenantId,
+		LocalDate businessDate,
+		OffsetDateTime now
+	) {
+		if (!repository.tryAcquireReconciliationLock(tenantId, businessDate)) {
+			throw new IllegalStateException(
+				"Reconciliation is already running for businessDate " + businessDate
+			);
+		}
+		int pendingCount = repository.countVouchersByStatus(businessDate, VoucherStatus.PENDING);
+		int stalePendingCount = Math.min(
+			pendingCount,
+			repository.countStalePendingVouchers(businessDate, now.minusMinutes(PENDING_GRACE_WINDOW_MINUTES))
+		);
+		ReconciliationSnapshot evaluated = ReconciliationSnapshot.evaluate(
+			UUID.randomUUID(),
+			tenantId,
+			businessDate,
+			repository.sumActiveOrderNetPayments(businessDate),
+			repository.sumLedgerPlatformMovement(businessDate),
+			repository.sumLedgerEntries(businessDate, EntryType.ORIGINAL),
+			repository.sumLedgerEntries(businessDate, EntryType.ADJUSTMENT),
+			repository.sumLedgerEntries(businessDate, EntryType.REVERSAL),
+			repository.sumErpVouchersByStatusAndType(businessDate, VoucherStatus.SENT, EntryType.ORIGINAL),
+			repository.sumErpVouchersByStatusAndType(businessDate, VoucherStatus.SENT, EntryType.ADJUSTMENT),
+			repository.sumErpVouchersByStatusAndType(businessDate, VoucherStatus.SENT, EntryType.REVERSAL),
+			pendingCount,
+			stalePendingCount,
+			repository.countVouchersByStatus(businessDate, VoucherStatus.FAILED),
+			repository.countVouchersByStatus(businessDate, VoucherStatus.DEAD_LETTER),
+			now
+		);
+		repository.saveSnapshot(evaluated);
+		return evaluated;
+	}
+
+	private record InternalGroundTruthBundle(
+		ReconciliationSnapshot snapshot,
+		List<ExternalReconciliationEvaluator.InternalOrderRecord> internalOrders,
+		List<ExternalReconciliationEvaluator.InternalSentVoucherRecord> internalSentVouchers
+	) {
+	}
+
+	public List<ReconciliationRunView> listRuns(
+		@NonNull UUID tenantId,
+		@Nullable LocalDate from,
+		@Nullable LocalDate to
+	) {
+		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "reconciliation");
 		return tenantTx.executeAsTenant(tenantId, () -> repository.findRuns(from, to));
 	}
 
 	public record ReconciliationRunView(
-		UUID id,
-		LocalDate businessDate,
-		String status,
-		long platformTotalKrw,
-		long ledgerTotalKrw,
-		long erpVoucherTotalKrw,
-		long discrepancyKrw,
-		Map<String, Object> details,
-		OffsetDateTime executedAt
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate businessDate,
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"MATCHED", "MISMATCHED"}
+		) String status,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long platformTotalKrw,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long ledgerTotalKrw,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long erpVoucherTotalKrw,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long discrepancyKrw,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, Object> details,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) OffsetDateTime executedAt
 	) {
+		private static final Set<String> ALLOWED_STATUSES = Set.of("MATCHED", "MISMATCHED");
+
+		public ReconciliationRunView {
+			ContractGuards.requireAllowed(status, ALLOWED_STATUSES, "status");
+			details = ContractGuards.immutableMap(details, "details", true);
+		}
+
 		static ReconciliationRunView from(ReconciliationSnapshot snapshot) {
 			return new ReconciliationRunView(
 				snapshot.id(),

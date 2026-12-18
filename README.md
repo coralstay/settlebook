@@ -200,6 +200,16 @@ npx playwright install chromium   # 최초 1회
 npm run test:e2e                  # next build → standalone 서버 → Playwright 데스크톱·모바일
 ```
 
+### 2-1. API 계약 공유 테스트 (`contracts/openapi/settlebook-v1.openapi.json`)
+- **백엔드**: `OpenApiContractSnapshotTest`가 실서버 `/v3/api-docs`와 계약 파일을 경로·파라미터·요청 본문·응답 코드·스키마 필드(타입·형식·필수·열거값·범위)까지 비교합니다.
+- **프론트엔드**: [contract.ts](frontend/src/test/contract.ts)가 같은 계약 파일로 Vitest 픽스처(`builders.contract.test.ts`)와 Playwright 모의 백엔드의 모든 `/api` 요청·응답을 필드 단위로 검사합니다. 백엔드 없이 계약 파일만 있으면 프론트엔드 테스트가 돌아갑니다.
+- **의도적인 API 변경 시**:
+```bash
+./backend/gradlew -p backend :settlebook-api:test --tests '*OpenApiContractSnapshotTest'   # build/openapi/live-api-docs.json 기록
+python3 scripts/update_openapi_contract.py                                                # 계약 파일을 정해진 형식으로 갱신
+npm --prefix frontend test && npm --prefix frontend run test:e2e                          # 프론트엔드가 새 계약을 따르는지 확인
+```
+
 ### 3. 로컬 통합 실행 (`dev` 프로필로 데모 프랜차이즈 `CHICKEN_KING` 자동 시딩)
 ```bash
 cp .env.example .env

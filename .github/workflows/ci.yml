@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-18'
 # ---
 
 name: Continuous Integration
@@ -62,7 +62,15 @@ jobs:
 
       - name: Run full 9-layer backend verification suite (JUnit, QuickTheories, ArchUnit, Testcontainers, JaCoCo, PIT)
         working-directory: backend
-        run: ./gradlew check pitest --console=plain
+        run: ./gradlew check pitest exportRuntimeLicenses --console=plain
+
+      - name: Enforce backend runtime open-source license compliance gate
+        run: |
+          python3 scripts/check_license_policy.py \
+            --root-license LICENSE \
+            --license-manifest backend/settlebook-api/build/reports/licenses/runtime-licenses.json \
+            --license-manifest backend/external-simulator/build/reports/licenses/runtime-licenses.json \
+            --step-summary "$GITHUB_STEP_SUMMARY"
 
       - name: Publish backend machine verification summary to Step Summary
         if: always()
@@ -182,8 +190,12 @@ jobs:
           tar -xzf "$TARBALL" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" .github/workflows/*.yml
 
-      - name: Verify committed machine reports SHA-256 integrity & pipeline/cost unit tests
+      - name: Verify committed machine reports SHA-256 integrity, license policy & pipeline/cost unit tests
         run: |
+          python3 scripts/check_license_policy.py \
+            --root-license LICENSE \
+            --npm-lockfile frontend/package-lock.json \
+            --step-summary "$GITHUB_STEP_SUMMARY"
           python3 scripts/generate_verification_reports.py --check
           python3 scripts/generate_ops_report.py --check
           python3 scripts/weekly_copilot_review.py --check

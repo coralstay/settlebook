@@ -90,9 +90,9 @@ jobs:
         with:
           cache-cleanup: on-success
 
-      - name: Build Spring Boot executable JARs for container scan
+      - name: Build Spring Boot executable JARs and export runtime licenses for container scan
         working-directory: backend
-        run: ./gradlew :settlebook-api:bootJar :external-simulator:bootJar --console=plain
+        run: ./gradlew :settlebook-api:bootJar :external-simulator:bootJar exportRuntimeLicenses --console=plain
 
       - name: Build all 3 container images for Trivy CVE & SBOM scan
         run: |
@@ -199,8 +199,23 @@ jobs:
           format: cyclonedx
           output: sbom-settlebook-web.cdx.json
 
-      - name: Upload CycloneDX SBOM artifacts (NIST SSDF / SLSA)
+      - name: Enforce open-source license compliance gate across lockfile, Gradle POMs, and container CycloneDX SBOMs
+        run: |
+          python3 scripts/check_license_policy.py \
+            --root-license LICENSE \
+            --npm-lockfile frontend/package-lock.json \
+            --license-manifest backend/settlebook-api/build/reports/licenses/runtime-licenses.json \
+            --license-manifest backend/external-simulator/build/reports/licenses/runtime-licenses.json \
+            --sbom sbom-settlebook-api.cdx.json \
+            --sbom sbom-external-simulator.cdx.json \
+            --sbom sbom-settlebook-web.cdx.json \
+            --json-out license-compliance-report.json \
+            --step-summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload CycloneDX SBOM & license compliance artifacts (NIST SSDF / SLSA)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: container-sbom-cyclonedx
-          path: sbom-*.cdx.json
+          path: |
+            sbom-*.cdx.json
+            license-compliance-report.json
