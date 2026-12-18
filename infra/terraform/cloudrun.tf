@@ -82,7 +82,19 @@ resource "google_cloud_run_v2_service" "simulator" {
   }
 
   lifecycle {
-    ignore_changes = [template[0].containers[0].image, scaling, traffic]
+    ignore_changes = [
+      client,
+      client_version,
+      template[0].revision,
+      template[0].containers[0].image,
+      scaling,
+      traffic,
+    ]
+
+    postcondition {
+      condition     = self.ingress == "INGRESS_TRAFFIC_INTERNAL_ONLY"
+      error_message = "external-simulator must stay INGRESS_TRAFFIC_INTERNAL_ONLY (never publicly exposed)."
+    }
   }
 
   depends_on = [google_project_service.required]
@@ -247,7 +259,24 @@ resource "google_cloud_run_v2_service" "api" {
   }
 
   lifecycle {
-    ignore_changes = [template[0].containers[0].image, scaling, traffic]
+    ignore_changes = [
+      client,
+      client_version,
+      template[0].revision,
+      template[0].containers[0].image,
+      scaling,
+      traffic,
+    ]
+
+    precondition {
+      condition     = var.db_tier != "db-f1-micro" || (var.cloud_run_max_instances * 4 + 2 <= 25)
+      error_message = "Cloud Run api max_instances * 4 (HikariCP pool) + 2 (Flyway/headroom) exceeds db-f1-micro 25-connection budget."
+    }
+
+    postcondition {
+      condition     = self.ingress == "INGRESS_TRAFFIC_INTERNAL_ONLY"
+      error_message = "settlebook-api must stay INGRESS_TRAFFIC_INTERNAL_ONLY (only settlebook-web may be public)."
+    }
   }
 
   depends_on = [
@@ -338,7 +367,19 @@ resource "google_cloud_run_v2_service" "web" {
   }
 
   lifecycle {
-    ignore_changes = [template[0].containers[0].image, scaling, traffic]
+    ignore_changes = [
+      client,
+      client_version,
+      template[0].revision,
+      template[0].containers[0].image,
+      scaling,
+      traffic,
+    ]
+
+    postcondition {
+      condition     = startswith(self.uri, "https://")
+      error_message = "settlebook-web Cloud Run gateway must expose an HTTPS endpoint."
+    }
   }
 
   depends_on = [google_project_service.required]

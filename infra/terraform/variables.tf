@@ -62,9 +62,15 @@ variable "cluster_name" {
 }
 
 variable "db_tier" {
-  description = "Cloud SQL PostgreSQL 17 machine tier"
+  description = "Cloud SQL PostgreSQL 18 machine tier"
   type        = string
   default     = "db-f1-micro"
+}
+
+variable "tfstate_bucket" {
+  description = "Optional Google Cloud Storage bucket name holding remote Terraform state (grants read-only drift-check access to ci_deployer)"
+  type        = string
+  default     = ""
 }
 
 variable "billing_account_id" {

@@ -1,0 +1,174 @@
+# ---
+# title: infra/terraform/tests/gcp_stack
+# description: 'Settlebook Google Cloud Platform Terraform 오프라인 목(mock) 단위 테스트 — 서버리스 비용 게이트·내부 격리·GKE 토글·음성 경계 검증'
+# authors: [coralstay]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-18'
+# updated_date: '2026-12-18'
+# ---
+# [왜] 클라우드 자격 증명이나 실제 과금 없이 deploy_mode 토글(serverless/gke), Cloud Run 0대 축소·내부 전용 격리,
+#   Cloud SQL 비공개·시점 복구·연결 예산, 드리프트 감지 최소 읽기 권한, 잘못된 변수 입력 차단을 CI마다 자동 검증한다.
+# [동작] Terraform 1.10+ mock_provider와 override_data로 5가지 시나리오(정상 3종 + expect_failures 음성 2종)의 plan 결과를 단언한다.
+# [확인] terraform -chdir=infra/terraform test 및 .github/workflows/ci.yml 통과로 검증한다.
+# [한계] 실제 GCP API 권한·할당량·라이브 HTTPS 응답은 drift-check.yml과 scripts/check_deploy_status.py가 검증한다.
+
+mock_provider "google" {}
+mock_provider "google-beta" {}
+mock_provider "random" {}
+mock_provider "tls" {}
+
+override_data {
+  target = data.google_project.current
+  values = {
+    number = "521402389757"
+  }
+}
+
+variables {
+  project_id = "settlebook-test"
+  region     = "asia-northeast3"
+}
+
+run "serverless_defaults_and_isolation" {
+  command = plan
+
+  assert {
+    condition = (
+      length(google_cloud_run_v2_service.web) == 1
+      && length(google_cloud_run_v2_service.api) == 1
+      && length(google_cloud_run_v2_service.simulator) == 1
+      && length(google_container_cluster.autopilot) == 0
+      && length(google_compute_global_address.ingress_ip) == 0
+      && length(google_compute_security_policy.settlebook_waf) == 0
+      && length(google_pubsub_topic.vouchers_created) == 0
+    )
+    error_message = "기본 deploy_mode=serverless는 Cloud Run 3종만 생성하고 GKE·고정 IP·WAF·Pub/Sub은 만들지 않아야 합니다."
+  }
+
+  assert {
+    condition = (
+      google_cloud_run_v2_service.web[0].ingress == "INGRESS_TRAFFIC_ALL"
+      && google_cloud_run_v2_service.api[0].ingress == "INGRESS_TRAFFIC_INTERNAL_ONLY"
+      && google_cloud_run_v2_service.simulator[0].ingress == "INGRESS_TRAFFIC_INTERNAL_ONLY"
+    )
+    error_message = "settlebook-web만 공개(ALL)이고 settlebook-api·external-simulator는 내부 전용(INTERNAL_ONLY)이어야 합니다."
+  }
+
+  assert {
+    condition = (
+      google_cloud_run_v2_service.web[0].template[0].scaling[0].min_instance_count == 0
+      && google_cloud_run_v2_service.api[0].template[0].scaling[0].min_instance_count == 0
+      && google_cloud_run_v2_service.simulator[0].template[0].scaling[0].min_instance_count == 0
+      && google_cloud_run_v2_service.api[0].template[0].scaling[0].max_instance_count <= 2
+      && google_cloud_run_v2_service.web[0].template[0].containers[0].resources[0].cpu_idle
+      && google_cloud_run_v2_service.api[0].template[0].containers[0].resources[0].cpu_idle
+      && google_cloud_run_v2_service.simulator[0].template[0].containers[0].resources[0].cpu_idle
+    )
+    error_message = "Cloud Run 3종은 모두 min_instance_count=0, cpu_idle=true, max<=2 비용 게이트를 지켜야 합니다."
+  }
+
+  assert {
+    condition = (
+      google_sql_database_instance.postgres.settings[0].tier == "db-f1-micro"
+      && google_sql_database_instance.postgres.settings[0].availability_type == "ZONAL"
+      && !google_sql_database_instance.postgres.settings[0].ip_configuration[0].ipv4_enabled
+      && google_sql_database_instance.postgres.settings[0].ip_configuration[0].ssl_mode == "ENCRYPTED_ONLY"
+      && google_sql_database_instance.postgres.settings[0].backup_configuration[0].point_in_time_recovery_enabled
+      && google_sql_database_instance.postgres.settings[0].disk_size <= 20
+    )
+    error_message = "Cloud SQL은 db-f1-micro·ZONAL·비공개 IP 전용·TLS 전용·시점 복구·20GB 이하 불변식을 지켜야 합니다."
+  }
+
+  assert {
+    condition = (
+      length(google_monitoring_alert_policy.cloudrun_5xx_spike) == 1
+      && length(google_monitoring_alert_policy.gke_container_restarts) == 0
+      && length(google_artifact_registry_repository.docker.cleanup_policies) >= 1
+      && alltrue([for p in google_artifact_registry_repository.docker.cleanup_policies : p.most_recent_versions[0].keep_count <= 5])
+    )
+    error_message = "서버리스 모드에서는 Cloud Run 5xx 경보와 Artifact Registry 최근 5개 정리 정책이 활성화되어야 합니다."
+  }
+
+  assert {
+    condition = (
+      google_service_account.api_runtime.account_id != google_service_account.ci_deployer.account_id
+      && google_service_account.web_runtime[0].account_id != google_service_account.api_runtime.account_id
+      && google_service_account.sim_runtime[0].account_id != google_service_account.api_runtime.account_id
+      && length(google_storage_bucket_iam_member.ci_tfstate_reader) == 0
+      && length(google_billing_budget.monthly_guard) == 0
+    )
+    error_message = "서비스 계정은 역할별로 분리되어야 하며, 선택 변수 미지정 시 버킷·예산 리소스를 만들지 않아야 합니다."
+  }
+}
+
+run "billing_budget_and_drift_tfstate_iam" {
+  command = plan
+
+  variables {
+    billing_account_id    = "011993-8376E4-60BCF2"
+    budget_currency       = "KRW"
+    monthly_budget_amount = 15000
+    tfstate_bucket        = "settlebook-test-tfstate"
+  }
+
+  assert {
+    condition = (
+      length(google_billing_budget.monthly_guard) == 1
+      && google_billing_budget.monthly_guard[0].budget_filter[0].credit_types_treatment == "INCLUDE_ALL_CREDITS"
+      && google_billing_budget.monthly_guard[0].amount[0].specified_amount[0].currency_code == "KRW"
+      && google_billing_budget.monthly_guard[0].amount[0].specified_amount[0].units == "15000"
+      && length(google_billing_account_iam_member.ci_billing_viewer) == 1
+      && google_billing_account_iam_member.ci_billing_viewer[0].role == "roles/billing.viewer"
+      && length(google_storage_bucket_iam_member.ci_tfstate_reader) == 1
+      && google_storage_bucket_iam_member.ci_tfstate_reader[0].role == "roles/storage.objectViewer"
+    )
+    error_message = "결제 계정과 상태 버킷 지정 시 예산 경보(INCLUDE_ALL_CREDITS)와 드리프트 점검용 읽기 전용 권한이 생성되어야 합니다."
+  }
+}
+
+run "gke_mode_toggle" {
+  command = plan
+
+  variables {
+    deploy_mode = "gke"
+  }
+
+  assert {
+    condition = (
+      length(google_container_cluster.autopilot) == 1
+      && length(google_compute_subnetwork.gke_subnet) == 1
+      && length(google_compute_global_address.ingress_ip) == 1
+      && length(google_compute_security_policy.settlebook_waf) == 1
+      && length(google_pubsub_topic.vouchers_created) == 1
+      && length(google_cloud_run_v2_service.web) == 0
+      && length(google_cloud_run_v2_service.api) == 0
+      && length(google_cloud_run_v2_service.simulator) == 0
+    )
+    error_message = "deploy_mode=gke 토글 시 GKE·서브넷·WAF·Pub/Sub이 생성되고 Cloud Run은 0개여야 합니다."
+  }
+}
+
+run "reject_excessive_cloud_run_max_instances" {
+  command = plan
+
+  variables {
+    cloud_run_max_instances = 5
+  }
+
+  expect_failures = [
+    var.cloud_run_max_instances,
+  ]
+}
+
+run "reject_unknown_deploy_mode" {
+  command = plan
+
+  variables {
+    deploy_mode = "unknown_mode"
+  }
+
+  expect_failures = [
+    var.deploy_mode,
+  ]
+}

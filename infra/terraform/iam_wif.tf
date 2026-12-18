@@ -107,6 +107,56 @@ resource "google_project_iam_member" "ci_monitoring_viewer" {
   member  = "serviceAccount:${google_service_account.ci_deployer.email}"
 }
 
+# Read-only least-privilege roles for scheduled drift detection (terraform plan -detailed-exitcode -lock=false)
+# and orphan-resource verification (scripts/check_deploy_status.py). Avoids primitive roles/viewer.
+resource "google_project_iam_member" "ci_drift_readonly_roles" {
+  for_each = toset(var.deploy_mode == "serverless" ? [
+    "roles/iam.securityReviewer",
+    "roles/iam.workloadIdentityPoolViewer",
+    "roles/compute.viewer",
+    "roles/compute.networkViewer",
+    "roles/cloudsql.viewer",
+    "roles/secretmanager.viewer",
+    "roles/serviceusage.serviceUsageViewer",
+    "roles/container.clusterViewer",
+    "roles/cloudscheduler.viewer",
+    "roles/vpcaccess.viewer",
+  ] : [])
+  project = var.project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.ci_deployer.email}"
+}
+
+# Terraform google_secret_manager_secret_version refresh calls versions.access;
+# scope secretAccessor strictly to the 5 Terraform-managed secrets instead of project-wide.
+resource "google_secret_manager_secret_iam_member" "ci_drift_secret_versions" {
+  for_each = var.deploy_mode == "serverless" ? {
+    db_admin_password = google_secret_manager_secret.db_admin_password.secret_id
+    db_app_password   = google_secret_manager_secret.db_app_password.secret_id
+    datasource_url    = google_secret_manager_secret.datasource_url.secret_id
+    jwt_private_key   = google_secret_manager_secret.jwt_private_key.secret_id
+    jwt_public_key    = google_secret_manager_secret.jwt_public_key.secret_id
+  } : {}
+  project   = var.project_id
+  secret_id = each.value
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.ci_deployer.email}"
+}
+
+resource "google_storage_bucket_iam_member" "ci_tfstate_reader" {
+  count  = var.tfstate_bucket != "" ? 1 : 0
+  bucket = var.tfstate_bucket
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${google_service_account.ci_deployer.email}"
+}
+
+resource "google_billing_account_iam_member" "ci_billing_viewer" {
+  count              = var.billing_account_id != "" ? 1 : 0
+  billing_account_id = var.billing_account_id
+  role               = "roles/billing.viewer"
+  member             = "serviceAccount:${google_service_account.ci_deployer.email}"
+}
+
 resource "google_service_account_iam_member" "ci_act_as_api_runtime" {
   count              = var.deploy_mode == "serverless" ? 1 : 0
   service_account_id = google_service_account.api_runtime.name

@@ -45,6 +45,18 @@ resource "google_sql_database_instance" "postgres" {
     }
   }
 
+  lifecycle {
+    postcondition {
+      condition     = !self.settings[0].ip_configuration[0].ipv4_enabled && self.private_ip_address != ""
+      error_message = "Cloud SQL must remain private-IP-only (ipv4_enabled = false) with an assigned private IP."
+    }
+
+    postcondition {
+      condition     = self.settings[0].backup_configuration[0].point_in_time_recovery_enabled
+      error_message = "Cloud SQL point-in-time recovery (PITR) must remain enabled for ledger durability."
+    }
+  }
+
   depends_on = [google_service_networking_connection.private_vpc_connection]
 }
 

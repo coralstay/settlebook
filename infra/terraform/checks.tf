@@ -1,0 +1,68 @@
+# Terraform 1.5+ continuous validation check blocks (evaluated on every plan, apply, and scheduled drift-check).
+# These checks emit non-blocking warnings if an invariant is violated, complementing hard lifecycle preconditions/postconditions.
+
+check "serverless_scale_to_zero_and_isolation" {
+  assert {
+    condition = var.deploy_mode != "serverless" || (
+      length(google_cloud_run_v2_service.web) == 1
+      && length(google_cloud_run_v2_service.api) == 1
+      && length(google_cloud_run_v2_service.simulator) == 1
+      && length(google_container_cluster.autopilot) == 0
+      && length(google_compute_global_address.ingress_ip) == 0
+      && length(google_compute_security_policy.settlebook_waf) == 0
+    )
+    error_message = "serverless mode must provision exactly 3 Cloud Run services and zero GKE/static-IP/Cloud Armor resources."
+  }
+
+  assert {
+    condition = var.deploy_mode != "serverless" || (
+      google_cloud_run_v2_service.web[0].ingress == "INGRESS_TRAFFIC_ALL"
+      && google_cloud_run_v2_service.api[0].ingress == "INGRESS_TRAFFIC_INTERNAL_ONLY"
+      && google_cloud_run_v2_service.simulator[0].ingress == "INGRESS_TRAFFIC_INTERNAL_ONLY"
+    )
+    error_message = "Only settlebook-web may be public; settlebook-api and external-simulator must stay INGRESS_TRAFFIC_INTERNAL_ONLY."
+  }
+
+  assert {
+    condition = var.deploy_mode != "serverless" || (
+      google_cloud_run_v2_service.web[0].template[0].scaling[0].min_instance_count == 0
+      && google_cloud_run_v2_service.api[0].template[0].scaling[0].min_instance_count == 0
+      && google_cloud_run_v2_service.simulator[0].template[0].scaling[0].min_instance_count == 0
+      && google_cloud_run_v2_service.web[0].template[0].containers[0].resources[0].cpu_idle
+      && google_cloud_run_v2_service.api[0].template[0].containers[0].resources[0].cpu_idle
+      && google_cloud_run_v2_service.simulator[0].template[0].containers[0].resources[0].cpu_idle
+    )
+    error_message = "All Cloud Run services must stay scale-to-zero (min_instance_count = 0, cpu_idle = true)."
+  }
+}
+
+check "cloudsql_private_durability_and_connection_budget" {
+  assert {
+    condition = (
+      !google_sql_database_instance.postgres.settings[0].ip_configuration[0].ipv4_enabled
+      && google_sql_database_instance.postgres.settings[0].ip_configuration[0].ssl_mode == "ENCRYPTED_ONLY"
+      && google_sql_database_instance.postgres.settings[0].backup_configuration[0].point_in_time_recovery_enabled
+      && google_sql_database_instance.postgres.settings[0].disk_size <= 20
+    )
+    error_message = "Cloud SQL must remain private-IP-only, TLS-only, PITR-enabled, and <= 20 GB disk."
+  }
+
+  assert {
+    condition = (
+      var.deploy_mode != "serverless"
+      || var.db_tier != "db-f1-micro"
+      || (google_cloud_run_v2_service.api[0].template[0].scaling[0].max_instance_count * 4 + 2 <= 25)
+    )
+    error_message = "API max instances * HikariCP pool (4) + headroom (2) must stay within db-f1-micro 25-connection limit."
+  }
+}
+
+check "wif_repository_owner_guard" {
+  assert {
+    condition = (
+      strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, "assertion.repository_owner")
+      && strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, "refs/heads/main")
+    )
+    error_message = "GitHub Actions OIDC Workload Identity Federation must enforce both repository_owner and refs/heads/main."
+  }
+}

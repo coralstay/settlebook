@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-18'
 # ---
 
 REGION ?= asia-northeast3
@@ -13,7 +13,7 @@ ORDERS ?= 100000
 SCENARIO ?= ALL
 ARGS ?=
 
-.PHONY: help hooks lint security pricing cost test-pricing verify-cost report report-check ops-report ops-report-check deploy-status rollout-status rollout-advance rollout-rollback sql-guard branch-protection-check experiment experiment-compare experiment-report experiment-report-check
+.PHONY: help hooks lint security gcp-validate pricing cost test-pricing verify-cost report report-check ops-report ops-report-check deploy-status rollout-status rollout-advance rollout-rollback sql-guard branch-protection-check experiment experiment-compare experiment-report experiment-report-check
 
 help: ## 사용 가능한 타깃 목록 출력
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-20s %s\n", $$1, $$2}'
@@ -28,6 +28,14 @@ lint: ## GitHub Actions 워크플로(actionlint)·소스 헤더(source-header --
 security: ## 비밀 유출(gitleaks)·인프라 설정 취약점(trivy config) 로컬 일괄 스캔
 	@if command -v gitleaks >/dev/null 2>&1; then gitleaks detect --source . --no-git --redact --config .gitleaks.toml; fi
 	@if command -v trivy >/dev/null 2>&1; then trivy config --exit-code 1 --severity HIGH,CRITICAL --skip-dirs references --skip-dirs docs/reports .; fi
+
+gcp-validate: ## Google Cloud Platform Terraform 포맷·유효성·오프라인 목 단위 테스트(terraform test)·tflint
+	terraform -chdir=infra/terraform fmt -check -recursive
+	terraform -chdir=infra/terraform init -backend=false -input=false
+	terraform -chdir=infra/terraform validate
+	terraform -chdir=infra/terraform test
+	tflint --chdir=infra/terraform
+	python3 infra/terraform/check_cost_guardrails.py
 
 pricing: ## 서울 리전(asia-northeast3) 실시간 GCP 서버리스 단가 및 주문 단위 원가 시뮬레이션
 	python3 scripts/live_pricing.py --region $(REGION) --orders $(ORDERS) $(ARGS)
