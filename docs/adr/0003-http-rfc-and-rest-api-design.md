@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-14'
-updated_date: '2026-12-14'
+updated_date: '2026-12-19'
 ---
 
 # ADR-0003: HTTP/1.1 · HTTP/2 · HTTP/3 표준 RFC 및 REST API 설계 명세
@@ -85,7 +85,7 @@ Roy Fielding(2000) 박사논문 5장·6장의 6대 제약 조건과 `RFC 9110`/`
 | :--- | :--- | :--- |
 | **무상태성 (`Stateless`, Fielding §5.1.3)** | 서버가 세션 상태를 메모리에 보관하지 않고 매 요청에 인증·컨텍스트를 완결 | `SessionCreationPolicy.STATELESS`, `RFC 7519` `RS256` `JWT` + `RFC 6750` `Authorization: Bearer` 헤더로 매 요청 `tenant_id`·`role` 복원 |
 | **자원 지향 URI (`Uniform Interface`, Fielding §5.1.5)** | 명사 복수형 계층 URI, 버전 접두사(`/api/v1/`), 동사 RPC 최소화 | `/api/v1/rules`, `/api/v1/reports/stores`, `/api/v1/reports/daily-settlements`, `/api/v1/reports/ledgers`, `/api/v1/vouchers`, `/api/v1/reconciliations` |
-| **안전성·멱등성 (`RFC 9110 §9.2`)** | `GET`은 안전·멱등, `POST` 상태 생성은 도메인 멱등 키로 중복 안전 보장 | 웹훅 `POST /webhooks/{platform}/events`는 `(tenant_id, platform_code, external_event_id, business_date)` 복합 유니크 `ON CONFLICT DO NOTHING`으로 멱등 처리 (`IETF Idempotency-Key` 의미론 준수), 전표 전송은 `idempotencyKey`로 중복 기표 방지 |
+| **안전성·멱등성 (`RFC 9110 §9.2.1 · §9.2.2`)** | `GET`은 안전·멱등이나 `POST`는 프로토콜 계층에서 항상 **비안전 · 비멱등**이며, 중복 억제는 애플리케이션 계층에서 별도 보장 | 모든 `POST`는 `HTTP/3 0-RTT`·중개자 자동 재시도 대상에서 제외. 웹훅 `POST /webhooks/{platform}/events`는 `(tenant_id, platform_code, external_event_id, business_date)` 복합 유니크 제약 `ON CONFLICT DO NOTHING`으로, 전표 전송·재처리는 `idempotencyKey`(`IETF Idempotency-Key` 의미론)로 애플리케이션 계층 중복 안전성 강제 |
 | **표준 상태 코드 (`RFC 9110 §15`)** | 의미에 맞는 정확한 상태 코드 반환 | 생성 `201 Created` + `Location` + `ETag`, 비동기 수집 `202 Accepted`, 로그아웃 `204 No Content`, 미변경 `304 Not Modified`, 검증 오류 `400`, 인증 실패 `401`, 권한 부족 `403`, 미존재 `404`, 도메인 충돌 `409`, 본문 초과 `413`, 속도 제한 `429`, 회로 차단·외부 장애 `503` |
 | **조건부 요청 및 캐시 제어 (`RFC 9111` · `RFC 9110 §13`)** | 불변/버전 자원은 `ETag` 재검증, 민감 인증·원장 응답은 공유 캐시 저장 금지 | `GET /api/v1/rules`에 `Cache-Control: private, no-cache` + 강한 `ETag("rules-{tenantId}-v{n}")` + `If-None-Match` → **`304 Not Modified`** 구현. `POST /api/v1/auth/{login,refresh}`에 `Cache-Control: no-store`·`Pragma: no-cache`, `GET /api/v1/reports/ledgers`에 `Cache-Control: no-store, private` 적용 |
 | **하이퍼미디어 링크 (`RFC 8288 Web Linking`)** | 페이지네이션 다음 탐색 경로를 표준 `Link` 헤더로 제공 | `GET /api/v1/reports/ledgers` 키셋 페이지네이션 응답에 `Link: </api/v1/reports/ledgers?limit=...&cursorDate=...&cursorId=...>; rel="next"` 헤더 자동 부착 |
@@ -108,25 +108,27 @@ Roy Fielding(2000) 박사논문 5장·6장의 6대 제약 조건과 `RFC 9110`/`
 
 ## 5. Settlebook 전체 REST API 계약 매트릭스 (16개 엔드포인트)
 
-| 메서드 | 경로 | 안전 / 멱등 (`RFC 9110`) | 인증 (`RFC 6750` / HMAC) | 성공 코드 | 핵심 HTTP 표준 헤더 |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/auth/login` | 비안전 / 비멱등 | 공개(이메일·비밀번호) | `200 OK` | `Cache-Control: no-store`, `Pragma: no-cache`, `Set-Cookie (HttpOnly; SameSite=Strict)` |
-| `POST` | `/api/v1/auth/refresh` | 비안전 / 비멱등(회전) | `HttpOnly` 리프레시 쿠키 | `200 OK` | `Cache-Control: no-store`, 회전된 `Set-Cookie` |
-| `POST` | `/api/v1/auth/logout` | 비안전 / 멱등 | `HttpOnly` 리프레시 쿠키 | `204 No Content` | `Set-Cookie (Max-Age=0)` |
-| `GET` | `/api/v1/rules` | **안전 / 멱등** | `Bearer JWT` (전 역할) | `200 OK` / `304 Not Modified` | `Cache-Control: no-cache, private`, `ETag`, `If-None-Match` |
-| `GET` | `/api/v1/rules/effective` | **안전 / 멱등** | `Bearer JWT` (전 역할) | `200 OK` | `X-Content-Type-Options: nosniff` |
-| `POST` | `/api/v1/rules` | 비안전 / 비멱등(버전 추가) | `Bearer JWT` (`ADMIN`) | **`201 Created`** | `Location: /api/v1/rules?version={v}`, `ETag` |
-| `POST` | `/api/v1/rules/preview` | **안전**(상태 무변경) / **멱등** | `Bearer JWT` (전 역할) | `200 OK` | 계산 시뮬레이션 전용(영속화 없음) |
-| `POST` | `/webhooks/{platform}/events` | 비안전 / **도메인 멱등** | `HMAC-SHA256` + 5분 창 | **`202 Accepted`** | `256 KiB` 초과 `413`, `CSP: default-src 'none'` |
-| `GET` | `/api/v1/reports/stores` | **안전 / 멱등** | `Bearer JWT` (전 역할) | `200 OK` | `PostgreSQL` 행 수준 보안 자동 격리 |
-| `GET` | `/api/v1/reports/daily-settlements` | **안전 / 멱등** | `Bearer JWT` (전 역할) | `200 OK` | 최대 500행 상한 + `gzip` 압축 대상 |
-| `GET` | `/api/v1/reports/ledgers` | **안전 / 멱등** | `Bearer JWT` (전 역할) | `200 OK` | `Cache-Control: no-store, private`, **`Link: <...>; rel="next"` (`RFC 8288`)** |
-| `POST` | `/api/v1/reconciliations/run` | 비안전 / 재실행 안전 | `Bearer JWT` (`ADMIN`) | `200 OK` | 3자 차액 대사 스냅샷 기록 |
-| `GET` | `/api/v1/reconciliations` | **안전 / 멱등** | `Bearer JWT` (전 역할) | `200 OK` | 최근 100건 감사 이력 |
-| `GET` | `/api/v1/vouchers` | **안전 / 멱등** | `Bearer JWT` (전 역할) | `200 OK` | 상태·영업일 필터 조회 |
-| `POST` | `/api/v1/vouchers/{voucherId}/replay` | 비안전 / **도메인 멱등** | `Bearer JWT` (`ADMIN`) | `200 OK` | `idempotencyKey` 기반 중복 기표 방지 |
-| `POST` | `/api/v1/vouchers/replay-failed` | 비안전 / **도메인 멱등** | `Bearer JWT` (`ADMIN`) | `200 OK` | `FAILED`/`DEAD_LETTER` 일괄 재처리 |
-| `GET` | `/api/v1/vouchers/circuit-breaker` | **안전 / 멱등** | `Bearer JWT` (전 역할) | `200 OK` | `Resilience4j` 실시간 텔레메트리 |
+> **`RFC 9110 §9.2.1`(안전 메서드) · `§9.2.2`(멱등 메서드) 분류 원칙 (`SB-01` 정정)**: HTTP `POST` 메서드는 서버 구현이 영속 상태를 변경하지 않더라도(예: `POST /api/v1/rules/preview`) HTTP 프로토콜 규격상 **안전하지도 멱등하지도 않은(Neither Safe nor Idempotent)** 메서드입니다. 따라서 중개자·프록시·`HTTP/3 0-RTT`는 어떤 `POST` 요청도 자동 재시도하거나 캐시해서는 안 되며, 아래 표에서는 `RFC 9110` 프로토콜 계층 분류와 애플리케이션 계층 보장(복합 유니크 제약, `idempotencyKey`, 무부작용 계산)을 엄격히 분리해 표기합니다.
+
+| 메서드 | 경로 | 프로토콜 분류 (`RFC 9110 §9.2`) | 애플리케이션 계층 보장 | 인증 (`RFC 6750` / HMAC) | 성공 코드 | 핵심 HTTP 표준 헤더 |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/auth/login` | 비안전 / 비멱등 | 신규 세션·토큰 발급 | 공개(이메일·비밀번호) | `200 OK` | `Cache-Control: no-store`, `Pragma: no-cache`, `Set-Cookie (HttpOnly; SameSite=Strict)` |
+| `POST` | `/api/v1/auth/refresh` | 비안전 / 비멱등 | 리프레시 토큰 회전(재사용 시 가족 폐기) | `HttpOnly` 리프레시 쿠키 | `200 OK` | `Cache-Control: no-store`, 회전된 `Set-Cookie` |
+| `POST` | `/api/v1/auth/logout` | 비안전 / 비멱등 | 앱 계층 반복 호출 시 동일 `204` 수렴(쿠키 만료) | `HttpOnly` 리프레시 쿠키 | `204 No Content` | `Set-Cookie (Max-Age=0)` |
+| `GET` | `/api/v1/rules` | **안전 / 멱등** | 읽기 전용 조회 | `Bearer JWT` (전 역할) | `200 OK` / `304 Not Modified` | `Cache-Control: no-cache, private`, `ETag`, `If-None-Match` |
+| `GET` | `/api/v1/rules/effective` | **안전 / 멱등** | 읽기 전용 조회 | `Bearer JWT` (전 역할) | `200 OK` | `X-Content-Type-Options: nosniff` |
+| `POST` | `/api/v1/rules` | 비안전 / 비멱등 | 불변 정산 규칙 신규 버전 추가 | `Bearer JWT` (`ADMIN`) | **`201 Created`** | `Location: /api/v1/rules?version={v}`, `ETag` |
+| `POST` | `/api/v1/rules/preview` | 비안전 / 비멱등 | 앱 계층 영속 상태 미변경 시뮬레이션(JSON 본문 전달용 `POST`, 프로토콜 캐시·자동 재시도 비대상) | `Bearer JWT` (전 역할) | `200 OK` | 계산 시뮬레이션 전용(영속화 없음) |
+| `POST` | `/webhooks/{platform}/events` | 비안전 / 비멱등 | 앱 계층 복합 유니크 제약(`ON CONFLICT DO NOTHING`)으로 중복 억제 | `HMAC-SHA256` + 5분 창 | **`202 Accepted`** | `256 KiB` 초과 `413`, `CSP: default-src 'none'` |
+| `GET` | `/api/v1/reports/stores` | **안전 / 멱등** | 읽기 전용 조회 | `Bearer JWT` (전 역할) | `200 OK` | `PostgreSQL` 행 수준 보안 자동 격리 |
+| `GET` | `/api/v1/reports/daily-settlements` | **안전 / 멱등** | 읽기 전용 조회 | `Bearer JWT` (전 역할) | `200 OK` | 최대 500행 상한 + `gzip` 압축 대상 |
+| `GET` | `/api/v1/reports/ledgers` | **안전 / 멱등** | 읽기 전용 조회 | `Bearer JWT` (전 역할) | `200 OK` | `Cache-Control: no-store, private`, **`Link: <...>; rel="next"` (`RFC 8288`)** |
+| `POST` | `/api/v1/reconciliations/run` | 비안전 / 비멱등 | 앱 계층 동일 영업일 재실행 허용(감사 스냅샷 신규 기록) | `Bearer JWT` (`ADMIN`) | `200 OK` | 3자 차액 대사 스냅샷 기록 |
+| `GET` | `/api/v1/reconciliations` | **안전 / 멱등** | 읽기 전용 조회 | `Bearer JWT` (전 역할) | `200 OK` | 최근 100건 감사 이력 |
+| `GET` | `/api/v1/vouchers` | **안전 / 멱등** | 읽기 전용 조회 | `Bearer JWT` (전 역할) | `200 OK` | 상태·영업일 필터 조회 |
+| `POST` | `/api/v1/vouchers/{voucherId}/replay` | 비안전 / 비멱등 | 앱 계층 `idempotencyKey` + 선조회로 중복 기표 억제 | `Bearer JWT` (`ADMIN`) | `200 OK` | `idempotencyKey` 기반 중복 기표 방지 |
+| `POST` | `/api/v1/vouchers/replay-failed` | 비안전 / 비멱등 | 앱 계층 `idempotencyKey` 기반 `FAILED`/`DEAD_LETTER` 일괄 재처리 | `Bearer JWT` (`ADMIN`) | `200 OK` | `FAILED`/`DEAD_LETTER` 일괄 재처리 |
+| `GET` | `/api/v1/vouchers/circuit-breaker` | **안전 / 멱등** | 읽기 전용 조회 | `Bearer JWT` (전 역할) | `200 OK` | `Resilience4j` 실시간 텔레메트리 |
 
 ---
 

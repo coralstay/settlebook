@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-19'
 # ---
 # [왜] 동시성 최적화와 2계층 외부 원천 3자 대사 수정 효과를 일회성 로그가 아니라 누구나 같은 명령으로
 #   재현·비교하고, 마크다운 리포트와 백엔드 웹 콘솔 API가 동일한 실측 JSON 정본을 공유하도록 강제해야 한다.
@@ -106,6 +106,19 @@ def render_four_axis_tradeoff_table(before: dict[str, Any], after: dict[str, Any
     a_c1_err = _nested(after, "expC1_webhookContention", "tieredProgressive", "errors")
     a_c1_roy = _nested(after, "expC1_webhookContention", "tieredProgressive", "royaltyFeeKrw")
 
+    a_c1_flat_err = _nested(after, "expC1_webhookContention", "flatRate", "errors")
+    a_c1_flat_roy = _nested(after, "expC1_webhookContention", "flatRate", "royaltyFeeKrw")
+    b_c1_flat_dup50 = _nested(before, "expC1_webhookContention", "flatRate", "dupP50Ms")
+    a_c1_flat_dup50 = _nested(after, "expC1_webhookContention", "flatRate", "dupP50Ms")
+    b_c1_flat_dup95 = _nested(before, "expC1_webhookContention", "flatRate", "dupP95Ms")
+    a_c1_flat_dup95 = _nested(after, "expC1_webhookContention", "flatRate", "dupP95Ms")
+    b_c1_flat_fresh50 = _nested(before, "expC1_webhookContention", "flatRate", "freshP50Ms")
+    a_c1_flat_fresh50 = _nested(after, "expC1_webhookContention", "flatRate", "freshP50Ms")
+    b_c1_flat_fresh95 = _nested(before, "expC1_webhookContention", "flatRate", "freshP95Ms")
+    a_c1_flat_fresh95 = _nested(after, "expC1_webhookContention", "flatRate", "freshP95Ms")
+    b_c1_flat_wall = _nested(before, "expC1_webhookContention", "flatRate", "wallMs")
+    a_c1_flat_wall = _nested(after, "expC1_webhookContention", "flatRate", "wallMs")
+
     b_c2_post = _nested(before, "expC2_singleVoucherAmplification", "erpPostCallsOnSuccess")
     a_c2_post = _nested(after, "expC2_singleVoucherAmplification", "erpPostCallsOnSuccess")
     b_c2_cb = _nested(before, "expC2_singleVoucherAmplification", "circuitBreakerStateAfterSingleVoucher")
@@ -134,7 +147,12 @@ def render_four_axis_tradeoff_table(before: dict[str, Any], after: dict[str, Any
     lines = [
         "| 락 · 격리 지점 (시나리오) | 1. 일관성 (`Consistency`) | 2. 처리량 (`Throughput`) | 3. 지연 시간 (`Latency`) | 4. 단순성 (`Simplicity` · 대가) |",
         "| :--- | :--- | :--- | :--- | :--- |",
-        f"| 매장 정산 쓰기 락 (`C1`) | 오류 `{a_c1_err}`건 · 누진 로열티 `{a_c1_roy} KRW` (쓰기 스큐 `0`) | 중복 선차단 + 정액제 무잠금 분기 | 누진 `p95` `{b_c1_p95} -> {a_c1_p95}ms` (소표본 참고) | 규칙 분기 추가 · 누진제 동일 매장 직렬화 잔존 |",
+        (
+            f"| 매장 정산 쓰기 락 (`C1`) | 오류 누진 `{a_c1_err}`·정액 `{a_c1_flat_err}`건 · 로열티 누진 `{a_c1_roy}` / 정액 `{a_c1_flat_roy} KRW` (쓰기 스큐 `0`) "
+            f"| 중복 선차단 + 정액제 무잠금 분기 (단, 소표본 실측에서 정액제 5개 시간 지표 전원 악화 — 지연 개선 미입증) "
+            f"| 누진 신규 `p95` `{b_c1_p95} -> {a_c1_p95}ms`; **정액제 5개 지표 전원 악화** (`dupP50` `{b_c1_flat_dup50} -> {a_c1_flat_dup50}`, `dupP95` `{b_c1_flat_dup95} -> {a_c1_flat_dup95}`, `freshP50` `{b_c1_flat_fresh50} -> {a_c1_flat_fresh50}`, `freshP95` `{b_c1_flat_fresh95} -> {a_c1_flat_fresh95}`, `wall` `{b_c1_flat_wall} -> {a_c1_flat_wall}ms`, 소표본 참고) "
+            f"| 규칙 분기 추가 · 누진제 동일 매장 직렬화 잔존 · 정액제 무잠금 지연 개선 미입증 |"
+        ),
         f"| 전표 외부 전송 락 (`C2 · R4`) | 504 재시도 중복 `POST` `{b_r4_post} -> {a_r4_post}`회 (`GET` `{a_r4_get}`회) | 8스레드 `POST` `{b_c2_post} -> {a_c2_post}`회 · 차단기 `{b_c2_cb} -> {a_c2_cb}` | 외부 `HTTP` 중 DB 커넥션 미점유 · 재시도 시 `GET` 1회 추가 | 단일 JVM 메모리 한정 (다중 파드 시 DB 락·외부 멱등 키 위임) |",
         f"| 3자 대사 읽기 격리 (`C3`) | 찢어진 읽기 `{a_c3_torn}`건 · 단일 시점 스냅샷 보장 | 쓰기 비차단 · 중복 대사 즉시 `409` 거절 | 진행 중 거짓 경보 `{b_c3_fp} -> {a_c3_fp}`건 억제 | 스냅샷 고정 시점(`set_config`) 및 5분 유예 운영 관리 |",
         f"| 2계층 외부 원천 대사 (`R1~R3`) | 유실·삭제/고아·상쇄 `{b_r_det}/3 -> {a_r_det}/3` 탐지 | 주문 수집 트랜잭션과 분리 실행 | 트랜잭션 밖 외부 `GET` 조회 왕복 추가 | 2단계 커밋 대신 사후 키 차집합 대사로 복잡도 상한 고정 |",
@@ -153,7 +171,7 @@ def render_report_markdown(before: dict[str, Any], after: dict[str, Any]) -> str
         "license: Apache-2.0",
         "status: draft",
         "created_date: '2026-12-17'",
-        "updated_date: '2026-12-17'",
+        "updated_date: '2026-12-19'",
         "---",
         "",
         "# Settlebook 동시성 · 3자 대사 실측 리포트 (트레이드오프 4축 기준)",
@@ -187,13 +205,13 @@ def render_report_markdown(before: dict[str, Any], after: dict[str, Any]) -> str
         "",
         "## 4. 해결되지 않는 구조적 한계와 트레이드오프",
         "",
-        "동시성 문제에는 일관성·처리량·지연 시간·단순성을 동시에 만족하는 은탄환이 없으며, 아래 네 가지 경계는 의도적으로 인지·격리해야 합니다.",
+        "동시성 문제에는 일관성·처리량·지연 시간·단순성을 동시에 만족하는 은탄환이 없으며, 아래 다섯 가지 경계는 의도적으로 인지·격리해야 합니다.",
         "",
         "1. **단일 자바 가상 머신 프로세스 메모리 경계**: `Single-Flight (단일 비행 병합)`은 동일 인스턴스 내부 스레드만 합칩니다. 수평 확장된 다중 인스턴스 간 동시 실행은 데이터베이스 행 수준 잠금과 외부 전사적 자원 관리 시스템의 멱등성 키에 의존합니다.",
         "2. **순차 의존 계산의 본질적 직렬화 비용**: 누진 로열티(`TIERED_PROGRESSIVE`)는 직전 누적 매출액에 의존하므로 동일 테넌트·동일 월 신규 주문이 몰릴 때 직렬화 대기 자체를 없앨 수 없습니다.",
         "3. **네트워크 분할과 두 장군 문제 (`Two Generals' Problem`)**: `Read-Before-Retry (재시도 전 선조회)`는 커밋 후 시간 초과 중복 전송을 크게 줄이지만, 선조회(`GET`)와 실제 전송(`POST`) 사이의 네트워크 분할 경합을 이론적으로 `0`으로 만들지는 못합니다.",
         "4. **독립 시스템 간 2단계 커밋 불가**: 배달 플랫폼·Settlebook·외부 회계 시스템은 독립 저장소이므로 실시간 원자적 일관성 대신 불변 복식부기 원장 + 멱등성 키 + 2계층 외부 원천 사후 차집합 대사 및 보정으로 복구 시간을 최소화합니다.",
-        "5. **소표본 지연 노이즈와 인프로세스 관찰자 효과 (방법론적 경계)**: `C1`(신규 4건)·`C3`(스냅샷 8건)의 `p50`/`p95` 밀리초 수치는 워밍업 없는 소표본 참고치이므로 성능 벤치마크 근거로 단정하지 않고 결정론적 불변식(호출 횟수·차단기 상태·찢어진 읽기·거짓 경보·외부 탐지)을 1급 판정 기준으로 삼습니다. 통계적 꼬리 지연 검증은 외부 독립 부하 생성기(워밍업·다회 반복·신뢰구간·Prometheus 수집)로 별도 분리합니다.",
+        "5. **소표본 지연 노이즈와 인프로세스 관찰자 효과 (방법론적 경계)**: `C1`(신규 4건)·`C3`(스냅샷 8건)의 `p50`/`p95` 밀리초 수치는 워밍업 없는 단발 소표본 참고치이며, 실제로 `C1` 정액제(`flatRate`)의 5개 시간 지표(`dupP50Ms`, `dupP95Ms`, `freshP50Ms`, `freshP95Ms`, `wallMs`)는 기준선 대비 전원 악화(`+24ms`~`+100ms`)했습니다. 따라서 밀리초 수치는 성능 벤치마크 근거로 단정하지 않고 결정론적 불변식(호출 횟수·차단기 상태·찢어진 읽기·거짓 경보·외부 탐지)을 1급 판정 기준으로 삼으며, 통계적 꼬리 지연 검증은 외부 독립 부하 생성기(워밍업·다회 반복·신뢰구간·Prometheus 수집)로 별도 분리합니다.",
         "",
     ]
     return "\n".join(lines)

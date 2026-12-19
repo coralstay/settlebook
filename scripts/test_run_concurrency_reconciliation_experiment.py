@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-19'
 # ---
 # [왜] 재현 가능한 실험 러너가 기준선 대비 개선 수치를 잘못 계산하거나 시나리오 필터·리포트 동기화 검증이 누락되면
 #   웹 콘솔 리포트와 CLI 실행 근거가 서로 어긋난다.
@@ -82,6 +82,16 @@ class RunConcurrencyReconciliationExperimentTest(unittest.TestCase):
 
             four_axis = runner.render_four_axis_tradeoff_table(
                 {
+                    "expC1_webhookContention": {
+                        "flatRate": {
+                            "dupP50Ms": 68,
+                            "dupP95Ms": 78,
+                            "freshP50Ms": 179,
+                            "freshP95Ms": 239,
+                            "wallMs": 326,
+                        },
+                        "tieredProgressive": {"freshP95Ms": 247},
+                    },
                     "expC2_singleVoucherAmplification": {
                         "erpPostCallsOnSuccess": 8,
                         "circuitBreakerStateAfterSingleVoucher": "OPEN",
@@ -89,6 +99,18 @@ class RunConcurrencyReconciliationExperimentTest(unittest.TestCase):
                     "expC3_liveReconciliationInFlight": {"falsePositiveMismatchedOnFreshPending": 3},
                 },
                 {
+                    "expC1_webhookContention": {
+                        "flatRate": {
+                            "dupP50Ms": 92,
+                            "dupP95Ms": 122,
+                            "errors": 0,
+                            "freshP50Ms": 279,
+                            "freshP95Ms": 319,
+                            "royaltyFeeKrw": 3000,
+                            "wallMs": 387,
+                        },
+                        "tieredProgressive": {"errors": 0, "freshP95Ms": 157, "royaltyFeeKrw": 4400},
+                    },
                     "expC2_singleVoucherAmplification": {
                         "erpPostCallsOnSuccess": 1,
                         "circuitBreakerStateAfterSingleVoucher": "CLOSED",
@@ -100,6 +122,9 @@ class RunConcurrencyReconciliationExperimentTest(unittest.TestCase):
                 },
             )
             self.assertIn("1. 일관성 (`Consistency`)", four_axis)
+            self.assertIn("정액제 5개 지표 전원 악화", four_axis)
+            self.assertIn("`68 -> 92`", four_axis)
+            self.assertIn("`326 -> 387ms`", four_axis)
             self.assertIn("`8 -> 1`회 · 차단기 `OPEN -> CLOSED`", four_axis)
             self.assertIn("`3 -> 0`건 억제", four_axis)
 
