@@ -302,6 +302,20 @@ class TechStackDocsUnitTests(unittest.TestCase):
             self.assertIn(new_sha, synced["technologies"][0]["oss_traces"][0]["url"])
             self.assertEqual(tech_mod.validate_catalog(synced, root, tech_dir), [])
 
+    def test_partition_link_failures_separates_rate_limit_warnings_from_hard_errors(self) -> None:
+        mixed = [
+            ("https://docs.vllm.ai/en/latest/", "HTTP 429"),
+            ("https://example.org/broken", "HTTP 404"),
+            ("https://example.org/doc#missing", "HTML 내 #missing 앵커 없음"),
+        ]
+        hard_strict, warned_strict = tech_mod._partition_link_failures(mixed, warn_on_rate_limit=False)
+        self.assertEqual(len(hard_strict), 3)
+        self.assertEqual(warned_strict, [])
+
+        hard_warn, warned = tech_mod._partition_link_failures(mixed, warn_on_rate_limit=True)
+        self.assertEqual(len(warned), 1)
+        self.assertEqual(len(hard_warn), 2)
+
     def test_committed_repository_catalog_passes_check(self) -> None:
         catalog_path = REPO_ROOT / "docs" / "tech-stack" / "catalog.json"
         if not catalog_path.is_file():
