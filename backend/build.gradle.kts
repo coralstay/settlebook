@@ -1,29 +1,35 @@
 import groovy.json.JsonOutput
+import org.gradle.api.GradleException
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.result.ResolvedArtifactResult
+import org.gradle.api.artifacts.result.UnresolvedArtifactResult
+import org.gradle.api.plugins.JavaPlugin
 import org.gradle.maven.MavenModule
 import org.gradle.maven.MavenPomArtifact
 import org.w3c.dom.Element
 import javax.xml.parsers.DocumentBuilderFactory
 
 subprojects {
-	tasks.register("exportRuntimeLicenses") {
-		group = "verification"
-		description = "Exports runtimeClasspath Maven POM license metadata to build/reports/licenses/runtime-licenses.json"
+	plugins.withType<JavaPlugin> {
+		tasks.register("exportRuntimeLicenses") {
+			group = "verification"
+			description = "Exports runtimeClasspath Maven POM license metadata to build/reports/licenses/runtime-licenses.json"
 
-		val outFile = layout.buildDirectory.file("reports/licenses/runtime-licenses.json")
-		inputs.file(project.buildFile).withPathSensitivity(PathSensitivity.RELATIVE)
-		inputs.file(rootProject.buildFile).withPathSensitivity(PathSensitivity.RELATIVE)
-		inputs.property("runtimeCoordinates", provider {
-			val runtimeConfig = configurations.findByName("runtimeClasspath")
-				?: return@provider emptyList<String>()
-			runtimeConfig.incoming.resolutionResult.allComponents
-				.mapNotNull { it.id as? ModuleComponentIdentifier }
-				.map { "${it.group}:${it.module}:${it.version}" }
-				.distinct()
-				.sorted()
-		})
-		outputs.file(outFile)
+			val outFile = layout.buildDirectory.file("reports/licenses/runtime-licenses.json")
+			inputs.file(project.buildFile).withPathSensitivity(PathSensitivity.RELATIVE)
+			inputs.file(rootProject.buildFile).withPathSensitivity(PathSensitivity.RELATIVE)
+			inputs.property("runtimeCoordinates", provider {
+				val runtimeConfig = configurations.findByName("runtimeClasspath")
+				if (runtimeConfig == null || !runtimeConfig.isCanBeResolved) {
+					return@provider emptyList<String>()
+				}
+				runtimeConfig.incoming.resolutionResult.allComponents
+					.mapNotNull { it.id as? ModuleComponentIdentifier }
+					.map { "${it.group}:${it.module}:${it.version}" }
+					.distinct()
+					.sorted()
+			})
+			outputs.file(outFile)
 
 		doLast {
 			val runtimeConfig = configurations.findByName("runtimeClasspath")
@@ -125,17 +131,33 @@ subprojects {
 					.forComponents(ids)
 					.withArtifacts(MavenModule::class.java, MavenPomArtifact::class.java)
 					.execute()
+				val unresolvedErrors = mutableListOf<String>()
 				for (resolved in result.resolvedComponents) {
 					val id = resolved.id as? ModuleComponentIdentifier ?: continue
 					val key = "${id.group}:${id.module}:${id.version}"
 					if (parsedByKey.containsKey(key)) continue
-					val pomFile = resolved.getArtifacts(MavenPomArtifact::class.java)
+					val artifacts = resolved.getArtifacts(MavenPomArtifact::class.java)
+					val unresolved = artifacts.filterIsInstance<UnresolvedArtifactResult>()
+					if (unresolved.isNotEmpty()) {
+						val reason = unresolved.joinToString("; ") { it.failure.message ?: it.failure.javaClass.simpleName }
+						unresolvedErrors.add("$key ($reason)")
+						continue
+					}
+					val pomFile = artifacts
 						.filterIsInstance<ResolvedArtifactResult>()
 						.firstOrNull()
 						?.file
 					if (pomFile != null) {
 						parsedByKey[key] = parsePom(pomFile)
+					} else {
+						unresolvedErrors.add("$key (missing Maven POM artifact)")
 					}
+				}
+				if (unresolvedErrors.isNotEmpty()) {
+					throw GradleException(
+						"Failed to resolve Maven POM license metadata for ${unresolvedErrors.size} component(s) in ${project.name}: " +
+							unresolvedErrors.joinToString(", ")
+					)
 				}
 			}
 
@@ -189,5 +211,6 @@ subprojects {
 			target.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(payload)) + "\n", Charsets.UTF_8)
 			logger.lifecycle("[exportRuntimeLicenses] ${project.name}: wrote ${entries.size} runtime components -> ${target.relativeTo(rootDir)}")
 		}
+	}
 	}
 }

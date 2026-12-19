@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-15'
-# updated_date: '2026-12-18'
+# updated_date: '2026-12-19'
 # ---
 # [왜] pstack의 no-comments·deslop 같은 주석 정리 단계가 source-header decision-1이 요구하는 파일 머리 헤더와
 #   4절을 지울 수 있는데, 이를 에이전트 판단에 맡기지 않고 도구 실행 전에 확정적으로 막아야 한다.
@@ -27,6 +27,7 @@ import json
 import re
 import shlex
 import sys
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -153,10 +154,18 @@ def check_file_tool(name: str, args: dict) -> str | None:
     )
 
 
+def _bin_index(tokens: list, binary_name: str) -> int | None:
+    for idx, tok in enumerate(tokens):
+        if Path(tok).name == binary_name:
+            return idx
+    return None
+
+
 def _skips_hooks(tokens: list) -> bool:
-    if "git" not in tokens:
+    git_idx = _bin_index(tokens, "git")
+    if git_idx is None:
         return False
-    after_git = tokens[tokens.index("git") + 1:]
+    after_git = tokens[git_idx + 1:]
     if "commit" not in after_git:
         return False
     for token in after_git[after_git.index("commit") + 1:]:
@@ -173,18 +182,22 @@ def _skips_hooks(tokens: list) -> bool:
 
 def _targets_main_branch(push_args: list) -> bool:
     for tok in push_args:
+        if tok in ("--all", "--mirror"):
+            return True
         if tok.startswith("-"):
             continue
-        dst = tok.split(":", 1)[1] if ":" in tok else tok
+        refspec = tok.lstrip("+")
+        dst = refspec.split(":", 1)[1] if ":" in refspec else refspec
         if dst in MAIN_PUSH_REFS:
             return True
     return False
 
 
 def _check_git_push_tokens(tokens: list) -> str | None:
-    if "git" not in tokens:
+    git_idx = _bin_index(tokens, "git")
+    if git_idx is None:
         return None
-    after_git = tokens[tokens.index("git") + 1:]
+    after_git = tokens[git_idx + 1:]
     if "push" not in after_git:
         return None
     push_idx = after_git.index("push")
@@ -192,8 +205,9 @@ def _check_git_push_tokens(tokens: list) -> str | None:
     push_args = after_git[push_idx + 1:]
     if "--no-verify" in push_args:
         return "git push --no-verify 는 금지입니다. .githooks/pre-push 공개·비밀 검증을 통과시켜 푸시하세요."
-    if any("credential.helper" in tok for tok in pre_push_args) or any(
-        tok.startswith(("https://", "http://")) for tok in push_args
+    if (
+        any("credential.helper" in tok.lower() or "insteadof" in tok.lower() for tok in pre_push_args)
+        or any(tok.startswith(("https://", "http://")) for tok in push_args)
     ):
         return (
             "HTTPS 우회 푸시는 금지입니다. enclave-ssh-queue 클릭 승인을 거치는 SSH(origin, git@github.com:...)로만 푸시하세요."
@@ -204,14 +218,42 @@ def _check_git_push_tokens(tokens: list) -> str | None:
 
 
 MUTATING_API_FLAGS = frozenset(
-    {"-f", "-F", "--field", "--raw-field", "--input", "-d", "--data", "--data-raw", "--data-binary"}
+    {
+        "-f",
+        "-F",
+        "--field",
+        "--raw-field",
+        "--input",
+        "-d",
+        "--data",
+        "--data-raw",
+        "--data-binary",
+        "--data-urlencode",
+        "--json",
+        "-T",
+        "--upload-file",
+    }
 )
 MUTATING_HTTP_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
 def _is_mutating_api_call(tokens: list) -> bool:
     for idx, tok in enumerate(tokens):
-        if tok in MUTATING_API_FLAGS or tok.startswith(("--field=", "--raw-field=", "--input=", "--data=")):
+        if tok in MUTATING_API_FLAGS or tok.startswith(
+            (
+                "--field=",
+                "--raw-field=",
+                "--input=",
+                "--data=",
+                "--data-raw=",
+                "--data-binary=",
+                "--data-urlencode=",
+                "--json=",
+                "--upload-file=",
+            )
+        ):
+            return True
+        if len(tok) > 2 and tok[0] == "-" and tok[1] in ("f", "F", "d", "T"):
             return True
         if tok in ("-X", "--method", "--request") and idx + 1 < len(tokens):
             if tokens[idx + 1].upper() in MUTATING_HTTP_METHODS:
@@ -227,30 +269,52 @@ def _is_mutating_api_call(tokens: list) -> bool:
 
 def _check_github_approval_bypass_tokens(tokens: list) -> str | None:
     """GitHub Environment(production) 승인 API 자체 호출 및 환경·브랜치 보호 변조를 차단한다."""
-    joined = " ".join(tokens)
+    joined = urllib.parse.unquote(" ".join(tokens))
     mutating = _is_mutating_api_call(tokens)
-    if "pending_deployments" in joined and (mutating or re.search(r"\b(?:approve|reject)\b", joined, re.IGNORECASE)):
+    if "pending_deployments" in joined and (
+        mutating or re.search(r"\b(?:approve|approved|reject|rejected)\b", joined, re.IGNORECASE)
+    ):
         return (
             "GitHub Environment(production) 대기 배포 승인·거부 API(pending_deployments) 호출은 사람 승인 경계입니다. "
             "에이전트가 대신 승인할 수 없으며 GitHub UI에서 사람이 직접 승인해야 합니다."
         )
-    if re.search(r"environments/production\b", joined) and mutating:
+    if re.search(r"environments/production\b", joined, re.IGNORECASE) and mutating:
         return (
             "GitHub Environment(production) 보호 규칙 변조 API 호출은 금지입니다. "
             "필수 리뷰어 설정 변경은 저장소 관리자가 GitHub 설정에서 직접 수행하세요."
         )
-    if re.search(r"branches/main/protection\b", joined) and mutating:
+    if re.search(r"branches/main/protection\b", joined, re.IGNORECASE) and mutating:
         return (
             "main 브랜치 보호 규칙 변조 API 호출은 금지입니다. "
             "브랜치 보호 설정 변경은 저장소 관리자가 직접 수행하세요."
         )
+    if re.search(r"(?:^|/)rulesets(?:/|\b)", joined, re.IGNORECASE) and mutating:
+        return (
+            "GitHub 저장소 규칙셋(rulesets) 변조 API 호출은 금지입니다. "
+            "규칙셋 변경은 저장소 관리자가 GitHub 설정에서 직접 수행하세요."
+        )
+    if (
+        re.search(r"\bgraphql\b", joined, re.IGNORECASE)
+        and mutating
+        and re.search(r"(?:mutation|protection|ruleset|environment|deployment)", joined, re.IGNORECASE)
+    ):
+        return "GitHub GraphQL을 통한 보호 규칙·승인 경계 변조 호출은 금지입니다."
     return None
 
 
 def check_command(command: str) -> str | None:
-    if "hooksPath" in command and not re.search(r"core\.hooksPath\s+\.githooks\b", command):
-        return "core.hooksPath 를 .githooks 밖으로 바꾸는 명령은 금지입니다 (pre-commit·pre-push 훅 보호)."
+    if re.search(
+        r"\b(?:SOURCE_HEADER_BIN|GITLEAKS_BIN|GIT_CONFIG_COUNT|GIT_CONFIG_KEY_\d+|GIT_CONFIG_PARAMETERS)\s*=",
+        command,
+    ):
+        return "훅 바이너리·Git 설정 환경 변수 덮어쓰기는 금지입니다 (pre-commit·pre-push 훅 보호)."
     for segment in SHELL_SPLIT_RE.split(command):
+        if "hookspath" in segment.lower() and not re.search(
+            r"^\s*(?:\S*/)?git\s+config(?:\s+--local)?\s+core\.hooksPath\s+\.githooks\s*$",
+            segment,
+            re.IGNORECASE,
+        ):
+            return "core.hooksPath 를 .githooks 밖으로 바꾸는 명령은 금지입니다 (pre-commit·pre-push 훅 보호)."
         try:
             tokens = shlex.split(segment)
         except ValueError:

@@ -154,10 +154,15 @@ class CommandDecisionTest(unittest.TestCase):
     def test_hook_skipping_commits_are_denied(self) -> None:
         for command in (
             "git commit --no-verify -m wip",
+            "/usr/bin/git commit -n -m wip",
             "git add -A && git commit -nm wip",
             "cd x; git commit -a -n -m 'msg'",
             "git -c core.hooksPath=/dev/null commit -m x",
             "git config core.hooksPath /tmp/none",
+            "git config core.hookspath /dev/null",
+            "SOURCE_HEADER_BIN=/bin/true git commit -m x",
+            "GITLEAKS_BIN=/bin/true git push origin feat/x",
+            "GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/tmp'\" git commit -m x",
         ):
             with self.subTest(command=command):
                 self.assertEqual(guard.decide(payload("run_command", CommandLine=command))["decision"], "deny")
@@ -186,17 +191,26 @@ class CommandDecisionTest(unittest.TestCase):
     def test_push_lock_and_github_approval_bypass_commands_are_denied(self) -> None:
         for command in (
             "git push --no-verify origin feat/x",
+            "/usr/bin/git push --no-verify origin feat/x",
             "git push https://github.com/coralstay/settlebook.git HEAD:refs/heads/feat/x",
             "git -c credential.helper='!gh auth git-credential' push origin feat/x",
+            "git -c url.https://github.com/.insteadOf=git@github.com: push origin feat/x",
             "git push origin main",
             "git push origin HEAD:refs/heads/main",
+            "git push origin +HEAD:refs/heads/main",
+            "git push origin --all",
+            "git push origin --mirror",
             "gh api -X POST repos/coralstay/settlebook/actions/runs/123/pending_deployments -f state=approved",
-            "gh api repos/coralstay/settlebook/actions/runs/123/pending_deployments -F environment_ids[]=1 -f state=approved",
-            "curl -X POST https://api.github.com/repos/coralstay/settlebook/actions/runs/123/pending_deployments -d '{}'",
+            "gh api repos/coralstay/settlebook/actions/runs/123/pending_deployments -F environment_ids[]=1 -fstate=approved",
+            "gh api repos/coralstay/settlebook/actions/runs/123/pending%5Fdeployments -fstate=approved",
+            "curl -X POST https://api.github.com/repos/coralstay/settlebook/actions/runs/123/pending_deployments -d'{}'",
+            "curl https://api.github.com/repos/coralstay/settlebook/environments/production --data-urlencode wait_timer=0",
             "gh api -X PUT repos/coralstay/settlebook/environments/production -f wait_timer=0",
             "gh api --method DELETE repos/coralstay/settlebook/environments/production",
             "gh api -X PUT repos/coralstay/settlebook/branches/main/protection --input body.json",
             "gh api -XDELETE repos/coralstay/settlebook/branches/main/protection",
+            "gh api -X DELETE repos/coralstay/settlebook/rulesets/123",
+            "gh api graphql -f query='mutation { deleteBranchProtectionRule(input:{branchProtectionRuleId:\"x\"}){clientMutationId} }'",
         ):
             with self.subTest(command=command):
                 self.assertEqual(guard.decide(payload("run_command", CommandLine=command))["decision"], "deny")
@@ -256,14 +270,14 @@ class PreCommitHookTest(unittest.TestCase):
     def test_runs_fix_then_strict_lint_and_returns_lint_code(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             fake, log = self._fake_tool(tmp, fix_code=0, lint_code=3)
-            proc = self.run_hook({"SOURCE_HEADER_BIN": str(fake)})
+            proc = self.run_hook({"SOURCE_HEADER_BIN": str(fake)}, cwd=pathlib.Path(tmp))
             self.assertEqual(proc.returncode, 3)
             self.assertEqual(log.read_text(encoding="utf-8").splitlines(), ["fix --staged", "lint --staged --strict"])
 
     def test_failed_fix_stops_before_lint(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             fake, log = self._fake_tool(tmp, fix_code=4, lint_code=0)
-            proc = self.run_hook({"SOURCE_HEADER_BIN": str(fake)})
+            proc = self.run_hook({"SOURCE_HEADER_BIN": str(fake)}, cwd=pathlib.Path(tmp))
             self.assertEqual(proc.returncode, 4)
             self.assertEqual(log.read_text(encoding="utf-8").splitlines(), ["fix --staged"])
 
