@@ -254,6 +254,14 @@ jobs:
           extract_tag_url() {
             python3 -c 'import json,sys; d=json.load(sys.stdin); urls=[t.get("url","") for t in d.get("status",{}).get("traffic",[]) if t.get("tag")=="dev" and t.get("url")]; print(urls[0] if urls else "")'
           }
+          extract_stable_image() {
+            local svc="$1"
+            local rev
+            rev="$(describe_service "$svc" | python3 -c 'import json,sys; d=json.load(sys.stdin); t=d.get("status",{}).get("traffic",[]) or []; st=[x.get("revisionName","") for x in t if x.get("tag")=="stable" and x.get("revisionName")]; top=sorted([x for x in t if x.get("revisionName")], key=lambda x: int(x.get("percent") or 0), reverse=True); print(st[0] if st else (top[0]["revisionName"] if top else ""))')"
+            if [ -n "${rev}" ]; then
+              gcloud run revisions describe "${rev}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(spec.containers[0].image)' --quiet
+            fi
+          }
           clear_dev_tag() {
             local svc="$1"
             if describe_service "$svc" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if any(t.get("tag")=="dev" for t in d.get("status",{}).get("traffic",[])) else 1)'; then
@@ -271,32 +279,73 @@ jobs:
           }
 
           API_PROD_URL="$(gcloud run services describe "${API_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
+          API_DETERMINISTIC_URL="$(describe_service "${API_SERVICE}" | python3 -c 'import json,sys; d=json.load(sys.stdin); urls=json.loads((d.get("metadata",{}).get("annotations") or {}).get("run.googleapis.com/urls") or "[]"); det=[u for u in urls if u.endswith("." + sys.argv[1] + ".run.app")]; print(det[0] if det else (d.get("status",{}).get("url") or ""))' "${GCP_REGION}")"
+          SIM_PROD_URL="$(gcloud run services describe "${SIM_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
+          WEB_CORS_PATTERNS="$(describe_service "${WEB_SERVICE}" | python3 -c 'import json,sys,urllib.parse; d=json.load(sys.stdin); urls=([d.get("status",{}).get("url")] if d.get("status",{}).get("url") else [])+json.loads((d.get("metadata",{}).get("annotations") or {}).get("run.googleapis.com/urls") or "[]"); pats=[]; [pats.append(c) for u in urls for p in [urllib.parse.urlparse(str(u).strip())] if p.scheme in ("http","https") and p.netloc for c in (f"{p.scheme}://{p.netloc}",f"{p.scheme}://*---{p.netloc}") if c not in pats]; print(",".join(pats))')"
+          SIM_STABLE_IMG="$(extract_stable_image "${SIM_SERVICE}")"
+          API_STABLE_IMG="$(extract_stable_image "${API_SERVICE}")"
+          WEB_STABLE_IMG="$(extract_stable_image "${WEB_SERVICE}")"
           API_DEV_PREVIEW_URL="https://dev---${API_PROD_URL#https://}"
 
+          RESTORED=0
+          RESTORE_SIM=0
+          RESTORE_API=0
+          RESTORE_WEB=0
+
+          # Cloud Run은 마지막 배포 리비전의 spec.template을 서비스 기본 템플릿으로 유지하므로,
+          # dev 프리뷰 태그 배포 후 운영 stable=100%·dev=0% 태그를 보존한 채 prod 템플릿을 복원해 Terraform 드리프트(PLAN_RC=2)를 방지한다.
+          restore_prod_templates() {
+            if [ "${RESTORED}" = "1" ]; then
+              return 0
+            fi
+            RESTORED=1
+            if [ "${RESTORE_SIM}" = "1" ] && [ -n "${SIM_STABLE_IMG}" ]; then
+              gcloud run deploy "${SIM_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
+                --image="${SIM_STABLE_IMG}" --platform=managed --no-traffic \
+                --update-env-vars="SIMULATOR_TARGET_API_BASE_URL=${API_DETERMINISTIC_URL}" --quiet
+            fi
+            if [ "${RESTORE_API}" = "1" ] && [ -n "${API_STABLE_IMG}" ]; then
+              gcloud run deploy "${API_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
+                --image="${API_STABLE_IMG}" --platform=managed --no-traffic \
+                --update-env-vars="^|^SPRING_PROFILES_ACTIVE=serverless,demo|SETTLEBOOK_ENVIRONMENT=prod|SETTLEBOOK_ERP_BASE_URL=${SIM_PROD_URL}|SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS=${WEB_CORS_PATTERNS}" --quiet
+            fi
+            if [ "${RESTORE_WEB}" = "1" ] && [ -n "${WEB_STABLE_IMG}" ]; then
+              gcloud run deploy "${WEB_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
+                --image="${WEB_STABLE_IMG}" --platform=managed --no-traffic --session-affinity \
+                --update-env-vars="INTERNAL_API_URL=${API_PROD_URL},INTERNAL_SIM_URL=${SIM_PROD_URL}" --quiet
+            fi
+          }
+          trap 'restore_prod_templates || true' EXIT
+
           clear_dev_tag "${SIM_SERVICE}"
+          RESTORE_SIM=1
           gcloud run deploy "${SIM_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
             --image="${SIM_IMAGE_DIGEST}" --platform=managed --no-traffic --tag=dev \
             --update-env-vars="SIMULATOR_TARGET_API_BASE_URL=${API_DEV_PREVIEW_URL}" --quiet
           SIM_DEV_URL="$(describe_service "${SIM_SERVICE}" | extract_tag_url)"
 
           clear_dev_tag "${API_SERVICE}"
+          RESTORE_API=1
           gcloud run deploy "${API_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
             --image="${API_IMAGE_DIGEST}" --platform=managed --no-traffic --tag=dev \
             --update-env-vars="^|^SPRING_PROFILES_ACTIVE=serverless,demo|SETTLEBOOK_ENVIRONMENT=dev|SETTLEBOOK_ERP_BASE_URL=${SIM_DEV_URL}" --quiet
           API_DEV_URL="$(describe_service "${API_SERVICE}" | extract_tag_url)"
 
           clear_dev_tag "${WEB_SERVICE}"
+          RESTORE_WEB=1
           gcloud run deploy "${WEB_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
             --image="${WEB_IMAGE_DIGEST}" --platform=managed --no-traffic --tag=dev --session-affinity \
             --update-env-vars="INTERNAL_API_URL=${API_DEV_URL},INTERNAL_SIM_URL=${SIM_DEV_URL}" --quiet
           WEB_DEV_URL="$(describe_service "${WEB_SERVICE}" | extract_tag_url)"
 
+          restore_prod_templates
           probe_http "${WEB_DEV_URL}/" && probe_http "${WEB_DEV_URL}/v3/api-docs" && probe_http "${WEB_DEV_URL}/sim/chaos"
           {
             echo "### Cloud Run 개발 프리뷰(dev) 3종 스택 배포 완료 (외부 운영 트래픽 0%)"
             echo "- 개발 프리뷰 콘솔: ${WEB_DEV_URL}"
             echo "- 내부 백엔드 프리뷰: ${API_DEV_URL}"
             echo "- 내부 시뮬레이터 프리뷰: ${SIM_DEV_URL}"
+            echo "- 서비스 기본 템플릿(\`spec.template\`): 운영 환경 변수 자동 복원 완료 (\`Terraform PLAN_RC=0\` 유지)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Start production tiered Canary Rollout (S07 sequential tiers + S14 immutable digests)
