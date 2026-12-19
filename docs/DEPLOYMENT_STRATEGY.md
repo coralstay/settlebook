@@ -65,23 +65,23 @@ flowchart TD
 
 | 순서 | 서비스 | 노출(`ingress`) | 배포 및 승격 방식 | 롤백 보존 태그 |
 | :--- | :--- | :--- | :--- | :--- |
-| **1** | `external-simulator` | `internal` (내부 전용) | 불변 `@sha256` 검증(S14) → `--no-traffic` 기동 및 `Ready` 확인 → `--update-tags="stable=NEW,prev-stable=OLD"` + `100%` 선행 전환 (`dev` 프리뷰 태그 유지) | `prev-stable` 보존 (S11 자동·수동 롤백 가능) |
-| **2** | `settlebook-api` | `internal` (내부 전용) | 불변 `@sha256` 검증(S14) → `--no-traffic` 기동 및 `Ready` 확인 → `--update-tags="stable=NEW,prev-stable=OLD"` + `100%` 선행 전환 (`SPRING_PROFILES_ACTIVE=serverless,demo`, `SETTLEBOOK_ENVIRONMENT=prod`) | `prev-stable` 보존 (S11 자동·수동 롤백 가능) |
+| **1** | `external-simulator` | `internal` (내부 전용) | 불변 `@sha256` 검증(S14) → 활성 카나리 차단(S10) → `--no-traffic --tag=canary` 기동 및 `Ready`/다이제스트 확인(실패 시 임시 태그 정리) → `--update-tags="stable=NEW,prev-stable=OLD"` + `100%` 선행 전환 (`dev` 프리뷰 태그 유지) | `prev-stable` 보존 (이번 실행 승격 계층만 S11 자동 복구) |
+| **2** | `settlebook-api` | `internal` (내부 전용) | 불변 `@sha256` 검증(S14) → 활성 카나리 차단(S10) → `--no-traffic --tag=canary` 기동 및 `Ready`/다이제스트 확인(실패 시 임시 태그 정리) → `--update-tags="stable=NEW,prev-stable=OLD"` + `100%` 선행 전환 (`SPRING_PROFILES_ACTIVE=serverless,demo`, `SETTLEBOOK_ENVIRONMENT=prod`) | `prev-stable` 보존 (이번 실행 승격 계층만 S11 자동 복구) |
 | **3** | `settlebook-web` | `all` (외부 공개 · `session_affinity: true`) | `coralstay/canary-rollout-lab` 고정 엔진 실행: 워밍업 3회 + 읽기 전용 합성 프로브 15건(`/` · `/v3/api-docs` · `/sim/chaos` × 5라운드) + S01 맹목 승격 차단 → **`99% stable : 1% canary`** 개방 + 120초 집중 관찰 | `stable` + `prev-stable` 보존 (실패 시 3계층 연쇄 자동 롤백) |
 
 ### 3.2 카나리 중 A/B 테스트 운용 규칙 (`50% : 50%` 정지 구간 활용)
 
 1. **`1% → 5% → 25%` 구간 (안전성 가드레일 전용)**:
    - 이 구간은 통계적 A/B 승부 구간이 아니라 장애 조기 차단 구간입니다(`1:99`는 `50:50` 대비 동일 통계 검정력을 얻는 데 약 25배 많은 표본 필요).
-   - 자동 중단 임계치([rollout.json](../deploy/rollout.json)): 오류율 `> 2.0%` (또는 대조군 대비 `+1.5%p`, `25%` 이상 즉시 중단), 95번째 백분위수 지연 `> 4,000ms` (또는 대조군 `2배` 초과 & `300ms` 이상 회귀), 인스턴스 크래시 `> 0`, 합성 점검 실패 `> 0`.
+   - 자동 중단 임계치([rollout.json](../deploy/rollout.json)): 오류율 `> 2.0%` (또는 대조군 대비 `+1.5%p`, `25%` 이상 즉시 중단, 소표본 구간에서도 실트래픽 치명적 5xx 발생 시 즉시 차단), 95번째 백분위수 지연 `> 4,000ms` (또는 대조군 `2배` 초과 & `300ms` 이상 회귀), 합성 점검 실패 `> 0`, 인스턴스 크래시 `> 0` *(참고: 현재 `CloudMonitoringBackend`는 `request_count`·`request_latencies`를 실측하며 `instance_crashes`는 향후 Cloud Logging 연동 확장용 임계치로 예약되어 있고, 실제 컨테이너 크래시는 Cloud Run `Ready` 검증·5xx 오류율·합성 점검으로 즉시 탐지합니다)*.
 2. **`50% : 50%` 정지 구간 (A/B 실험 창)**:
    - [rollout-control.yml](../.github/workflows/rollout-control.yml)에서 `advance`로 `50%`에 도달한 뒤 즉시 `promote`하지 않고 실험 관찰 창을 유지합니다.
    - Cloud Run이 컨테이너에 자동 주입하는 **`K_REVISION`**을 기준으로 A(`stable` 리비전)와 B(`canary` 리비전)의 지표를 **동일 시간 창**에서만 비교합니다(이전 `1%`·`5%` 구간의 데이터와 합산하지 않아 심슨의 역설을 방지).
    - 표본 비율 불일치(Sample Ratio Mismatch) 여부와 목표 지표(예: 응답 지연 분포, `/lock-lab` 실험 완료율, 화면 상호작용 지표)를 확인한 뒤 `promote (100%)` 또는 `rollback (prev-stable 100%)`을 결정합니다.
 3. **고정 배정(Sticky Assignment) 단계별 선택 기준**:
    - **추가 비용 `$0` 기본 모드**: Cloud Run `session_affinity: true` + `K_REVISION` 로그 비교 — 단일 요청 성능·응답 지연·API 효율·단일 페이지 상호작용 검증에 적합.
-   - **엄밀한 다중 페이지·재방문 A/B 확장 모드**: Next.js 미들웨어 익명 쿠키(`sb_exp_uid`) + 결정론적 해시(`SHA-256(experiment_id + ":" + uid) % 100`) 또는 엣지 라우터(Cloudflare Workers / Application Load Balancer)의 `stable---` / `canary---` 리비전 태그 라우팅으로 확장.
-4. **지속 감시**: 카나리 활성 중 [canary-watchdog.yml](../.github/workflows/canary-watchdog.yml)이 30분마다 `observe`를 자동 실행하며, 24시간(`max_canary_age_hours: 24.0`)을 넘기면 방치 카나리로 경고합니다.
+   - **애플리케이션 `OpenFeature` 고정 배정 모드 (구현 완료)**: 백엔드 `FeatureFlagDefinition.DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY` (`SHA-256(flagKey + ":" + targetingKey) % 100`, `AuditTelemetryHook` `Micrometer` 카운터 집계) + `GET /api/v1/capabilities`(`X-Settlebook-Cohort` 요청 헤더 · `X-Settlebook-Revision` 응답 헤더 · `CapabilitiesView.revision` [`settlebook-api`의 Cloud Run `K_REVISION`] / `experiments`) + 프론트엔드 `sessionStorage` 익명 코호트(`settlebook_exp_cohort`) 및 읽기 전용 대시보드 배너 A/B 분기로 종단 구현 완료. 외부 다중 일자 리비전 고정 시 엣지 라우터의 `stable---` / `canary---` 태그 라우팅으로 추가 확장 가능.
+4. **지속 감시**: 카나리 활성 중 [canary-watchdog.yml](../.github/workflows/canary-watchdog.yml)이 `rollout-settlebook` 직렬화 그룹 안에서 30분마다 `observe`를 자동 실행하며, 퇴행 시 즉시 자동 롤백하고 24시간(`max_canary_age_hours: 24.0`)을 넘기면 방치 카나리로 경고합니다(자동 중단까지 원하면 `observe --rollback-on-stale` 옵션을 전달).
 
 ### 3.3 승인 게이트 및 권한 경계
 - **사람 승인 필수 경계**: [deploy-cloudrun.yml](../.github/workflows/deploy-cloudrun.yml)의 `prod` 실행과 [rollout-control.yml](../.github/workflows/rollout-control.yml)의 `advance`/`promote`는 모두 GitHub Environment `production` (`required_reviewers: [coralstay]`)을 통과해야만 Google Cloud 단기 OpenID Connect (오픈아이디 커넥트) 인증으로 진행합니다.

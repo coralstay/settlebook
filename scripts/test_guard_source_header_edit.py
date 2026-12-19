@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-15'
-# updated_date: '2026-12-18'
+# updated_date: '2026-12-19'
 # ---
 # [왜] 파일 머리 YAML 헤더와 [왜] [동작] [확인] [한계] 4절 삭제를 막는 세 겹(에이전트 훅·커밋 훅·지속적 통합)이
 #   조용히 풀리거나 오판하면 보호가 사라지므로, 판정 규칙과 배선을 결정적으로 고정해야 한다.
@@ -154,10 +154,15 @@ class CommandDecisionTest(unittest.TestCase):
     def test_hook_skipping_commits_are_denied(self) -> None:
         for command in (
             "git commit --no-verify -m wip",
+            "/usr/bin/git commit -n -m wip",
             "git add -A && git commit -nm wip",
             "cd x; git commit -a -n -m 'msg'",
             "git -c core.hooksPath=/dev/null commit -m x",
             "git config core.hooksPath /tmp/none",
+            "git config core.hookspath /dev/null",
+            "SOURCE_HEADER_BIN=/bin/true git commit -m x",
+            "GITLEAKS_BIN=/bin/true git push origin feat/x",
+            "GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/tmp'\" git commit -m x",
         ):
             with self.subTest(command=command):
                 self.assertEqual(guard.decide(payload("run_command", CommandLine=command))["decision"], "deny")
@@ -186,17 +191,26 @@ class CommandDecisionTest(unittest.TestCase):
     def test_push_lock_and_github_approval_bypass_commands_are_denied(self) -> None:
         for command in (
             "git push --no-verify origin feat/x",
+            "/usr/bin/git push --no-verify origin feat/x",
             "git push https://github.com/coralstay/settlebook.git HEAD:refs/heads/feat/x",
             "git -c credential.helper='!gh auth git-credential' push origin feat/x",
+            "git -c url.https://github.com/.insteadOf=git@github.com: push origin feat/x",
             "git push origin main",
             "git push origin HEAD:refs/heads/main",
+            "git push origin +HEAD:refs/heads/main",
+            "git push origin --all",
+            "git push origin --mirror",
             "gh api -X POST repos/coralstay/settlebook/actions/runs/123/pending_deployments -f state=approved",
-            "gh api repos/coralstay/settlebook/actions/runs/123/pending_deployments -F environment_ids[]=1 -f state=approved",
-            "curl -X POST https://api.github.com/repos/coralstay/settlebook/actions/runs/123/pending_deployments -d '{}'",
+            "gh api repos/coralstay/settlebook/actions/runs/123/pending_deployments -F environment_ids[]=1 -fstate=approved",
+            "gh api repos/coralstay/settlebook/actions/runs/123/pending%5Fdeployments -fstate=approved",
+            "curl -X POST https://api.github.com/repos/coralstay/settlebook/actions/runs/123/pending_deployments -d'{}'",
+            "curl https://api.github.com/repos/coralstay/settlebook/environments/production --data-urlencode wait_timer=0",
             "gh api -X PUT repos/coralstay/settlebook/environments/production -f wait_timer=0",
             "gh api --method DELETE repos/coralstay/settlebook/environments/production",
             "gh api -X PUT repos/coralstay/settlebook/branches/main/protection --input body.json",
             "gh api -XDELETE repos/coralstay/settlebook/branches/main/protection",
+            "gh api -X DELETE repos/coralstay/settlebook/rulesets/123",
+            "gh api graphql -f query='mutation { deleteBranchProtectionRule(input:{branchProtectionRuleId:\"x\"}){clientMutationId} }'",
         ):
             with self.subTest(command=command):
                 self.assertEqual(guard.decide(payload("run_command", CommandLine=command))["decision"], "deny")
@@ -223,11 +237,16 @@ class MainContractTest(unittest.TestCase):
 
 
 class PreCommitHookTest(unittest.TestCase):
-    def run_hook(self, env_extra: dict) -> subprocess.CompletedProcess:
+    def run_hook(self, env_extra: dict, cwd: pathlib.Path | None = None) -> subprocess.CompletedProcess:
         with tempfile.TemporaryDirectory() as home:
             env = {"PATH": "/usr/bin:/bin", "HOME": home, **env_extra}
             return subprocess.run(
-                [sys.executable, str(PRE_COMMIT)], env=env, capture_output=True, text=True, check=False
+                [sys.executable, str(PRE_COMMIT)],
+                env=env,
+                cwd=str(cwd) if cwd is not None else None,
+                capture_output=True,
+                text=True,
+                check=False,
             )
 
     def test_missing_tool_blocks_the_commit(self) -> None:
@@ -251,16 +270,51 @@ class PreCommitHookTest(unittest.TestCase):
     def test_runs_fix_then_strict_lint_and_returns_lint_code(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             fake, log = self._fake_tool(tmp, fix_code=0, lint_code=3)
-            proc = self.run_hook({"SOURCE_HEADER_BIN": str(fake)})
+            proc = self.run_hook({"SOURCE_HEADER_BIN": str(fake)}, cwd=pathlib.Path(tmp))
             self.assertEqual(proc.returncode, 3)
             self.assertEqual(log.read_text(encoding="utf-8").splitlines(), ["fix --staged", "lint --staged --strict"])
 
     def test_failed_fix_stops_before_lint(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             fake, log = self._fake_tool(tmp, fix_code=4, lint_code=0)
-            proc = self.run_hook({"SOURCE_HEADER_BIN": str(fake)})
+            proc = self.run_hook({"SOURCE_HEADER_BIN": str(fake)}, cwd=pathlib.Path(tmp))
             self.assertEqual(proc.returncode, 4)
             self.assertEqual(log.read_text(encoding="utf-8").splitlines(), ["fix --staged"])
+
+    def test_merge_commit_skips_fix_but_still_enforces_strict_lint(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = pathlib.Path(tmp) / "repo"
+            repo.mkdir()
+            git_env = {
+                "PATH": "/usr/bin:/bin",
+                "HOME": tmp,
+                "GIT_AUTHOR_NAME": "test",
+                "GIT_AUTHOR_EMAIL": "test@example.com",
+                "GIT_COMMITTER_NAME": "test",
+                "GIT_COMMITTER_EMAIL": "test@example.com",
+            }
+            for args in (
+                ["git", "init", "-b", "main"],
+                ["git", "config", "commit.gpgsign", "false"],
+            ):
+                subprocess.run(args, cwd=repo, env=git_env, check=True, stdout=subprocess.DEVNULL)
+            (repo / "a.txt").write_text("base\n", encoding="utf-8")
+            subprocess.run(["git", "add", "a.txt"], cwd=repo, env=git_env, check=True)
+            subprocess.run(["git", "commit", "-m", "base"], cwd=repo, env=git_env, check=True, stdout=subprocess.DEVNULL)
+            subprocess.run(["git", "checkout", "-b", "feat"], cwd=repo, env=git_env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            (repo / "b.txt").write_text("feat\n", encoding="utf-8")
+            subprocess.run(["git", "add", "b.txt"], cwd=repo, env=git_env, check=True)
+            subprocess.run(["git", "commit", "-m", "feat"], cwd=repo, env=git_env, check=True, stdout=subprocess.DEVNULL)
+            subprocess.run(["git", "checkout", "main"], cwd=repo, env=git_env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            (repo / "c.txt").write_text("main\n", encoding="utf-8")
+            subprocess.run(["git", "add", "c.txt"], cwd=repo, env=git_env, check=True)
+            subprocess.run(["git", "commit", "-m", "main"], cwd=repo, env=git_env, check=True, stdout=subprocess.DEVNULL)
+            subprocess.run(["git", "merge", "--no-commit", "--no-ff", "feat"], cwd=repo, env=git_env, check=True, stdout=subprocess.DEVNULL)
+
+            fake, log = self._fake_tool(tmp, fix_code=0, lint_code=5)
+            proc = self.run_hook({"SOURCE_HEADER_BIN": str(fake)}, cwd=repo)
+            self.assertEqual(proc.returncode, 5)
+            self.assertEqual(log.read_text(encoding="utf-8").splitlines(), ["lint --staged --strict"])
 
     def test_hook_file_is_executable(self) -> None:
         self.assertTrue(os.access(PRE_COMMIT, os.X_OK))

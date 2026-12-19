@@ -41,6 +41,8 @@ public class AuditTelemetryHook implements Hook<Object> {
 	) {
 	}
 
+	public static final String METRIC_EVALUATIONS_TOTAL = "settlebook_feature_flag_evaluations_total";
+
 	private static final Logger log = LoggerFactory.getLogger(AuditTelemetryHook.class);
 	private static final int MAX_RECORDS = 256;
 
@@ -86,7 +88,7 @@ public class AuditTelemetryHook implements Hook<Object> {
 
 		if (meterRegistry != null) {
 			meterRegistry.counter(
-				"settlebook_feature_flag_evaluations_total",
+				METRIC_EVALUATIONS_TOTAL,
 				"flag", details.getFlagKey(),
 				"reason", reason,
 				"variant", variant

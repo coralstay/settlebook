@@ -25,8 +25,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: canary-watchdog-settlebook
-  cancel-in-progress: true
+  group: rollout-settlebook
+  cancel-in-progress: false
 
 env:
   GCP_REGION: asia-northeast3
@@ -50,7 +50,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: coralstay/canary-rollout-lab
-          ref: 2d801cc4d86bc4e79bd6151cab74896bca72e79c
+          ref: b73134a3b33b05c851a753819d54fab9f0aafac5
           path: .rollout-engine
 
       - name: Authenticate to Google Cloud via Workload Identity Federation (Keyless OIDC)
@@ -66,6 +66,10 @@ jobs:
       - name: Observe active canary across all tiers (no-op exit in ~3s if idle; auto-rollback if failing)
         run: |
           set -euo pipefail
+          if [[ ! "${LOOKBACK_MINUTES}" =~ ^[0-9]+$ ]]; then
+            echo "::error::유효하지 않은 lookback_minutes 형식입니다: ${LOOKBACK_MINUTES}"
+            exit 1
+          fi
           PYTHONPATH=".rollout-engine" \
             python3 .rollout-engine/engine/canary_rollout.py \
               --manifest deploy/rollout.json \

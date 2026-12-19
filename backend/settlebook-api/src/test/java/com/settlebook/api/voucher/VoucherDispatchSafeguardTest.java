@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 외부 회계 시스템이 HTTP 200을 반환하면서 본문이나 externalVoucherNo를 누락하거나 128자를 초과할 때 회로 차단기가
 //   성공으로 오인하지 않고 실패로 집계해야 하며, 이미 OPEN인 회로 차단기에서 일괄 재전송이 불필요한 DB 조회를 생략해야 한다.
@@ -17,10 +17,12 @@
 package com.settlebook.api.voucher;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -34,9 +36,15 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
@@ -127,5 +135,119 @@ class VoucherDispatchSafeguardTest {
 
 		assertThat(outcomes).isEmpty();
 		verifyNoInteractions(tenantTx, repo, erpClient);
+	}
+
+	@Test
+	void singleFlightCoalescingIsScopedByTenantAndPreventsCrossTenantRlsBypass() throws Exception {
+		VoucherRepository repo = mock(VoucherRepository.class);
+		TenantTransactionExecutor tenantTx = mock(TenantTransactionExecutor.class);
+		AccountingErpClient erpClient = mock(AccountingErpClient.class);
+		ErpClientProperties props = new ErpClientProperties(
+			"http://localhost:8081",
+			Duration.ofSeconds(3),
+			Duration.ofSeconds(5),
+			3,
+			5,
+			Duration.ofSeconds(1),
+			new ErpClientProperties.CircuitBreakerSettings(4, 50.0f, Duration.ofSeconds(30), 1)
+		);
+		CircuitBreaker cb = new ErpClientConfig().accountingErpCircuitBreaker(props, new SimpleMeterRegistry());
+		VoucherDispatchService service = new VoucherDispatchService(
+			repo, tenantTx, erpClient, cb, new Semaphore(5, true), props, FIXED_CLOCK
+		);
+
+		UUID tenantA = UUID.randomUUID();
+		UUID tenantB = UUID.randomUUID();
+		UUID voucherA = UUID.randomUUID();
+		OffsetDateTime now = OffsetDateTime.ofInstant(FIXED_CLOCK.instant(), ZoneOffset.UTC);
+
+		when(tenantTx.executeAsTenant(any(), any())).thenAnswer(inv -> {
+			@SuppressWarnings("unchecked")
+			Supplier<Object> action = inv.getArgument(1);
+			return action.get();
+		});
+
+		AccountingVoucher voucher = AccountingVoucher.createPending(
+			voucherA, tenantA, LocalDate.of(2026, 12, 19), UUID.randomUUID(), "VCH:TENANT-A", "ERP_SIM", now
+		);
+		when(repo.findForDispatch(tenantA, voucherA)).thenAnswer(inv -> {
+			var req = new AccountingErpClient.ErpVoucherRequest(
+				tenantA, "VCH:TENANT-A", LocalDate.of(2026, 12, 19), "ORIGINAL", "desc", List.of()
+			);
+			return Optional.of(new VoucherRepository.VoucherDispatchBundle(voucher, req));
+		});
+		when(repo.findForDispatch(tenantB, voucherA)).thenReturn(Optional.empty());
+		when(repo.findByIdForUpdate(voucherA)).thenAnswer(inv -> Optional.of(voucher));
+
+		CountDownLatch tenantAInErp = new CountDownLatch(1);
+		CountDownLatch releaseTenantA = new CountDownLatch(1);
+		when(erpClient.postVoucher(any())).thenAnswer(inv -> {
+			tenantAInErp.countDown();
+			assertThat(releaseTenantA.await(5, TimeUnit.SECONDS)).isTrue();
+			return new AccountingErpClient.ErpVoucherResponse("ERP-SECRET-A", "POSTED", 10_000L, Instant.now());
+		});
+
+		try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+			Future<VoucherDispatchService.DispatchOutcome> futureA = pool.submit(() -> service.dispatch(tenantA, voucherA));
+			assertThat(tenantAInErp.await(5, TimeUnit.SECONDS)).isTrue();
+
+			// While tenant A is in-flight, tenant B MUST NOT coalesce onto tenant A's future or observe ERP-SECRET-A
+			assertThatThrownBy(() -> service.dispatch(tenantB, voucherA))
+				.isInstanceOf(NoSuchElementException.class);
+
+			releaseTenantA.countDown();
+			VoucherDispatchService.DispatchOutcome outcomeA = futureA.get(5, TimeUnit.SECONDS);
+			assertThat(outcomeA.status()).isEqualTo("SENT");
+			assertThat(outcomeA.externalVoucherNo()).isEqualTo("ERP-SECRET-A");
+		}
+	}
+
+	@Test
+	void readBeforeRetryProbeIsSkippedWhenCircuitBreakerIsOpen() {
+		VoucherRepository repo = mock(VoucherRepository.class);
+		TenantTransactionExecutor tenantTx = mock(TenantTransactionExecutor.class);
+		AccountingErpClient erpClient = mock(AccountingErpClient.class);
+		ErpClientProperties props = new ErpClientProperties(
+			"http://localhost:8081",
+			Duration.ofSeconds(3),
+			Duration.ofSeconds(5),
+			3,
+			5,
+			Duration.ofSeconds(1),
+			new ErpClientProperties.CircuitBreakerSettings(2, 50.0f, Duration.ofSeconds(30), 1)
+		);
+		CircuitBreaker cb = new ErpClientConfig().accountingErpCircuitBreaker(props, new SimpleMeterRegistry());
+		cb.transitionToOpenState();
+		VoucherDispatchService service = new VoucherDispatchService(
+			repo, tenantTx, erpClient, cb, new Semaphore(5, true), props, FIXED_CLOCK
+		);
+
+		UUID tenantId = UUID.randomUUID();
+		UUID voucherId = UUID.randomUUID();
+		OffsetDateTime now = OffsetDateTime.ofInstant(FIXED_CLOCK.instant(), ZoneOffset.UTC);
+		AccountingVoucher failedVoucher = AccountingVoucher.createPending(
+			voucherId, tenantId, LocalDate.of(2026, 12, 19), UUID.randomUUID(), "VCH:OPEN", "ERP_SIM", now
+		);
+		failedVoucher.recordDispatchFailure("previous 503", 3, now);
+
+		when(tenantTx.executeAsTenant(eq(tenantId), any())).thenAnswer(inv -> {
+			@SuppressWarnings("unchecked")
+			Supplier<Object> action = inv.getArgument(1);
+			return action.get();
+		});
+		when(repo.findForDispatch(tenantId, voucherId)).thenReturn(Optional.of(new VoucherRepository.VoucherDispatchBundle(
+			failedVoucher,
+			new AccountingErpClient.ErpVoucherRequest(
+				tenantId, "VCH:OPEN", LocalDate.of(2026, 12, 19), "ORIGINAL", "desc", List.of()
+			)
+		)));
+		when(repo.findByIdForUpdate(voucherId)).thenReturn(Optional.of(failedVoucher));
+
+		VoucherDispatchService.DispatchOutcome outcome = service.dispatch(tenantId, voucherId);
+
+		assertThat(outcome.status()).isEqualTo("FAILED");
+		assertThat(outcome.error()).contains("CIRCUIT_BREAKER_OPEN");
+		verify(erpClient, never()).listVouchers(any(), any(), any());
+		verify(erpClient, never()).postVoucher(any());
 	}
 }

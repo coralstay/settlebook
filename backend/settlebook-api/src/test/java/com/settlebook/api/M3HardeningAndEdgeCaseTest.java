@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 다중 워커 동시성 하 FOR UPDATE SKIP LOCKED 정확히 1회 릴레이, RLS 기반 타 테넌트 전표 재전송 공격 차단,
 //   비활성 계정·정지 테넌트·손상 JSON·미등록 매장·선취소 충돌의 표준 오류 응답 및 CORS 프리플라이트를 검증한다.
@@ -13,8 +13,7 @@
 //   실행: 8개 가상 스레드 동시 relayPendingForTenant, 테넌트 B 토큰으로 테넌트 A 전표 재전송, 부정 경로 5종 및 OPTIONS CORS 호출 →
 //   단언: 총 발행·ERP 수신 각 10건(잔여 PENDING 0건), 교차 테넌트 404, 부정 경로 401/400/404/409, CORS 허용 헤더 일치 확인.
 // [확인] 이 테스트 파일 자체 실행 통과(./gradlew check, 2026-12-13).
-// [한계] 워커 크래시 후 아웃박스 가시성 리스(Visibility Lease) 만료 재획득 경로와
-//   허용되지 않은 Origin의 CORS 차단 응답은 검증하지 않는다.
+// [한계] 워커 크래시 후 아웃박스 가시성 리스(Visibility Lease) 만료 재획득 경로는 ConcurrencyStressIntegrationTest가 별도 검증한다.
 
 package com.settlebook.api;
 
@@ -22,6 +21,7 @@ import static com.settlebook.api.jooq.Tables.OUTBOX_EVENTS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -272,17 +272,31 @@ class M3HardeningAndEdgeCaseTest {
 		sendSigned(activeCode, "neg-secret", baeminPayload("e-ooo-cancel", "ORDER_CANCELLED", "NEG-01", "O-NEVER-EXISTED", now))
 			.andExpect(status().isConflict());
 
-		// 6. CORS preflight & OWASP A05 security response headers
-		mockMvc.perform(options("/api/v1/auth/login")
+		// 6. CORS preflight (X-Settlebook-Cohort allowed) + actual CORS response (X-Settlebook-Revision exposed) & OWASP A05 headers
+		mockMvc.perform(options("/api/v1/capabilities")
 				.header("Origin", "http://localhost:5173")
-				.header("Access-Control-Request-Method", "POST"))
+				.header("Access-Control-Request-Method", "GET")
+				.header("Access-Control-Request-Headers", "Authorization, X-Settlebook-Cohort"))
 			.andExpect(status().isOk())
 			.andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"))
 			.andExpect(header().string("Access-Control-Allow-Credentials", "true"))
+			.andExpect(header().string("Access-Control-Allow-Headers", org.hamcrest.Matchers.containsString("X-Settlebook-Cohort")))
 			.andExpect(header().string("X-Content-Type-Options", "nosniff"))
 			.andExpect(header().string("X-Frame-Options", "DENY"))
 			.andExpect(header().string("Referrer-Policy", "no-referrer"))
 			.andExpect(header().exists("Content-Security-Policy"));
+
+		mockMvc.perform(post("/api/v1/auth/logout")
+				.header("Origin", "http://localhost:3000"))
+			.andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"))
+			.andExpect(header().string("Access-Control-Expose-Headers", org.hamcrest.Matchers.containsString("X-Settlebook-Revision")))
+			.andExpect(header().string("Access-Control-Expose-Headers", org.hamcrest.Matchers.containsString("Retry-After")));
+
+		// Untrusted cross-origin caller MUST still be rejected with 403 Invalid CORS request
+		mockMvc.perform(post("/api/v1/auth/logout")
+				.header("Origin", "https://evil.example.com"))
+			.andExpect(status().isForbidden())
+			.andExpect(content().string("Invalid CORS request"));
 	}
 
 	private org.springframework.test.web.servlet.ResultActions sendSigned(String tenantCode, String secret, String payload) throws Exception {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] Cloud Run·GKE·로컬 환경 변수가 달라져도 경로 누락, 이중 슬래시, 잘못된 스킴 주입, 비허용 경로 프록시 오류가 없음을 보장해야 한다.
 // [동작] normalizeOrigin과 resolveRuntimeProxyTarget에 정상 HTTPS URL, 후행 슬래시, 빈 문자열, 잘못된 스킴,
@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_API_ORIGIN,
   DEFAULT_SIM_ORIGIN,
+  isSameOriginProxyRequest,
   normalizeOrigin,
   resolveRuntimeProxyTarget,
 } from "./runtime-proxy";
@@ -81,11 +82,88 @@ describe("resolveRuntimeProxyTarget", () => {
     );
   });
 
-  it("returns null for UI pages and lookalike prefixes to prevent unintended proxying", () => {
+  it("returns null for UI pages, local Next.js /api/grpc Route Handlers, and lookalike prefixes", () => {
     expect(resolveRuntimeProxyTarget("/", "", cloudRunEnv)).toBeNull();
     expect(resolveRuntimeProxyTarget("/ledgers", "", cloudRunEnv)).toBeNull();
     expect(resolveRuntimeProxyTarget("/healthz", "", cloudRunEnv)).toBeNull();
     expect(resolveRuntimeProxyTarget("/simulator", "", cloudRunEnv)).toBeNull();
     expect(resolveRuntimeProxyTarget("/api-docs-ui", "", cloudRunEnv)).toBeNull();
+    expect(resolveRuntimeProxyTarget("/api/grpc", "", cloudRunEnv)).toBeNull();
+    expect(resolveRuntimeProxyTarget("/api/grpc/experiments/runs", "", cloudRunEnv)).toBeNull();
+    expect(resolveRuntimeProxyTarget("/api/grpc/experiments/stream", "?axis=isolation", cloudRunEnv)).toBeNull();
+  });
+});
+
+describe("isSameOriginProxyRequest", () => {
+  it("returns true only when Origin strictly matches gateway Host and scheme", () => {
+    expect(
+      isSameOriginProxyRequest(
+        "https://settlebook-web-nwdgfa6bwq-du.a.run.app",
+        "settlebook-web-nwdgfa6bwq-du.a.run.app",
+        "https",
+        "http:",
+        "same-origin",
+      ),
+    ).toBe(true);
+    expect(
+      isSameOriginProxyRequest(
+        "https://dev---settlebook-web-nwdgfa6bwq-du.a.run.app",
+        "dev---settlebook-web-nwdgfa6bwq-du.a.run.app:443",
+        "https, http",
+        "http:",
+        null,
+      ),
+    ).toBe(true);
+    expect(
+      isSameOriginProxyRequest("http://localhost:3000", "localhost:3000", null, "http:", "same-origin"),
+    ).toBe(true);
+  });
+
+  it("returns false for cross-origin, null origin, mismatched scheme, malformed host, or cross-site fetch metadata", () => {
+    expect(
+      isSameOriginProxyRequest(
+        "https://evil.example.com",
+        "settlebook-web-nwdgfa6bwq-du.a.run.app",
+        "https",
+        "https:",
+        "cross-site",
+      ),
+    ).toBe(false);
+    expect(
+      isSameOriginProxyRequest(
+        "null",
+        "settlebook-web-nwdgfa6bwq-du.a.run.app",
+        "https",
+        "https:",
+        null,
+      ),
+    ).toBe(false);
+    expect(
+      isSameOriginProxyRequest(
+        "http://settlebook-web-nwdgfa6bwq-du.a.run.app",
+        "settlebook-web-nwdgfa6bwq-du.a.run.app",
+        "https",
+        "https:",
+        "same-origin",
+      ),
+    ).toBe(false);
+    expect(
+      isSameOriginProxyRequest(
+        "https://settlebook-web-nwdgfa6bwq-du.a.run.app",
+        "settlebook-web-nwdgfa6bwq-du.a.run.app",
+        "https",
+        "https:",
+        "cross-site",
+      ),
+    ).toBe(false);
+    expect(
+      isSameOriginProxyRequest(
+        "https://evil.example.com",
+        "evil.example.com/inject",
+        "https",
+        "https:",
+        null,
+      ),
+    ).toBe(false);
   });
 });

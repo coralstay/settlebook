@@ -9,7 +9,7 @@
 // ---
 // [왜] 피처 플래그를 단순 열거형 기본값이 아니라 소유자·만료일·합성 규칙·변형 맵을 갖춘
 //   1급 객체로 정의해야 기술 부채 누적 방지와 전략 패턴 라우팅을 일관되게 강제할 수 있다.
-// [동작] FeatureFlagDefinition 불변 레코드와 settlebook 기본 8종(Capabilities 7종 + 전략 라우터 변형 1종)
+// [동작] FeatureFlagDefinition 불변 레코드와 settlebook 기본 9종(Capabilities 7종 + 전략 라우터 변형 1종 + 읽기 전용 A/B 레이아웃 실험 1종)
 //   표준 카탈로그(defaultCatalog)를 제공한다.
 // [확인] OpenFeatureOopTest 및 FeatureFlagServiceTest로 검증한다.
 // [한계] 신규 임시 출시/실험 플래그 등록 시 반드시 expiresAt을 지정해야 FlagLifecycleAuditor를 통과한다.
@@ -36,6 +36,7 @@ public record FeatureFlagDefinition(
 	boolean exposeInCapabilities
 ) {
 	public static final String PREVIEW_PROBE_MODE_FLAG_KEY = "preview_probe_mode";
+	public static final String DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY = "dashboard_insight_layout";
 
 	public FeatureFlagDefinition {
 		Objects.requireNonNull(key, "flag key must not be null");
@@ -85,6 +86,22 @@ public record FeatureFlagDefinition(
 				"standard",
 				"프리뷰 프로브 응답 전략 라우터 변형(standard vs detailed)",
 				false
+			)
+		);
+		catalog.put(
+			DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY,
+			new FeatureFlagDefinition(
+				DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY,
+				FeatureKey.Category.EXPERIMENT,
+				"settlebook-platform",
+				LocalDate.of(2027, 3, 31),
+				new ActivationRule.PercentageRolloutRule(50),
+				"treatment",
+				"control",
+				Map.of("control", "control", "treatment", "treatment"),
+				"control",
+				"대시보드 읽기 전용 정산 인사이트 배너 A/B 실험(control vs treatment, 회계 원장 무변경)",
+				true
 			)
 		);
 		return Collections.unmodifiableMap(catalog);

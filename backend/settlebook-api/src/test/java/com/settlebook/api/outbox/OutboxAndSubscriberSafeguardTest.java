@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 브로커 발행 성공 직후 데이터베이스 저장이 일시 실패할 때 이미 발행된 아웃박스 행이 실패 누적·사서함 이동되는 오판과,
 //   공백·누락 필드 Pub/Sub 독약 메시지가 dispatchService에 null 인자로 유입되는 결함을 단위 수준에서 차단해야 한다.
@@ -87,9 +87,9 @@ class OutboxAndSubscriberSafeguardTest {
 		when(repo.claimPendingBatch(anyInt(), any(), any())).thenReturn(List.of(firstEvent, secondEvent));
 		when(repo.findByIdForUpdate(firstOutboxId)).thenReturn(Optional.of(firstMsg));
 		when(repo.findByIdForUpdate(secondOutboxId)).thenReturn(Optional.of(secondMsg));
-		doThrow(new RuntimeException("transient DB timeout"))
-			.doNothing()
-			.when(repo).saveState(any());
+		when(repo.saveState(any()))
+			.thenThrow(new RuntimeException("transient DB timeout"))
+			.thenReturn(true);
 
 		int published = worker.relayPendingForTenant(tenantId);
 
@@ -139,6 +139,7 @@ class OutboxAndSubscriberSafeguardTest {
 		doNothing().when(publisher).publish(secondEvent);
 		when(repo.findByIdForUpdate(firstOutboxId)).thenThrow(new RuntimeException("db connection lost"));
 		when(repo.findByIdForUpdate(secondOutboxId)).thenReturn(Optional.of(secondMsg));
+		when(repo.saveState(any())).thenReturn(true);
 
 		int published = worker.relayPendingForTenant(tenantId);
 
@@ -211,5 +212,62 @@ class OutboxAndSubscriberSafeguardTest {
 		when(dispatchService.dispatch(tenantId, voucherId)).thenThrow(new NoSuchElementException("missing voucher"));
 		assertThat(subscriber.processMessagePayload(validJson, "msg-missing")).isFalse();
 		verify(dispatchService, never()).replayFailedAndDeadLetter(any());
+	}
+
+	@Test
+	void directVoucherEventPublisherPropagatesFailedAndPendingOutcomesForOutboxRetry() {
+		VoucherDispatchService dispatchService = mock(VoucherDispatchService.class);
+		DirectVoucherEventPublisher publisher = new DirectVoucherEventPublisher(dispatchService);
+		UUID tenantId = UUID.randomUUID();
+		UUID voucherId = UUID.randomUUID();
+		VoucherCreatedEvent event = new VoucherCreatedEvent(
+			UUID.randomUUID(), tenantId, voucherId, UUID.randomUUID(), LocalDate.of(2026, 12, 19), "topic"
+		);
+
+		when(dispatchService.dispatch(tenantId, voucherId))
+			.thenReturn(new VoucherDispatchService.DispatchOutcome(voucherId, "FAILED", null, "ERP 503"))
+			.thenReturn(new VoucherDispatchService.DispatchOutcome(voucherId, "PENDING", null, "deferred"))
+			.thenReturn(new VoucherDispatchService.DispatchOutcome(voucherId, "SENT", "ERP-100", null))
+			.thenReturn(new VoucherDispatchService.DispatchOutcome(voucherId, "DEAD_LETTER", null, "max attempts"));
+
+		assertThatThrownBy(() -> publisher.publish(event))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("FAILED");
+		assertThatThrownBy(() -> publisher.publish(event))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("PENDING");
+
+		// Terminal states (SENT / DEAD_LETTER) succeed cleanly so outbox marks PUBLISHED
+		publisher.publish(event);
+		publisher.publish(event);
+	}
+
+	@Test
+	void relayDoesNotIncrementPublishedCountWhenSaveStateRejectsStaleUpdate() {
+		OutboxMessageRepository repo = mock(OutboxMessageRepository.class);
+		TenantTransactionExecutor tenantTx = mock(TenantTransactionExecutor.class);
+		VoucherEventPublisher publisher = mock(VoucherEventPublisher.class);
+		OutboxRelayWorker worker = new OutboxRelayWorker(repo, tenantTx, publisher, FIXED_CLOCK);
+
+		UUID tenantId = UUID.randomUUID();
+		UUID outboxId = UUID.randomUUID();
+		OffsetDateTime now = OffsetDateTime.ofInstant(FIXED_CLOCK.instant(), ZoneOffset.UTC);
+		VoucherCreatedEvent event = new VoucherCreatedEvent(
+			outboxId, tenantId, UUID.randomUUID(), UUID.randomUUID(), LocalDate.of(2026, 12, 19), "topic"
+		);
+		OutboxMessage msg = OutboxMessage.reconstitute(outboxId, tenantId, OutboxStatus.DEAD_LETTER, 5, now, null, "old err");
+
+		when(tenantTx.executeAsTenant(eq(tenantId), any())).thenAnswer(inv -> {
+			@SuppressWarnings("unchecked")
+			Supplier<Object> action = inv.getArgument(1);
+			return action.get();
+		});
+		when(repo.claimPendingBatch(anyInt(), any(), any())).thenReturn(List.of(event));
+		when(repo.findByIdForUpdate(outboxId)).thenReturn(Optional.of(msg));
+		when(repo.saveState(any())).thenReturn(false);
+
+		int published = worker.relayPendingForTenant(tenantId);
+
+		assertThat(published).isZero();
 	}
 }
