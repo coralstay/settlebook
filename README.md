@@ -15,7 +15,7 @@ updated_date: '2026-12-19'
 [![변이 테스트](docs/badges/mutation.svg)](docs/docsync/VERIFICATION.md)
 
 <!-- docsync:start id="verification.summary" -->
-> **표준 문서일치 요약 (`docsync v1`)**: 종합 판정 **`PASS`** · `JUnit 89/89` (`20 스위트`) · 현행 `ArchUnit 23규칙` · `JaCoCo 줄 86.06% / 분기 68.29%` · `PIT 변이 91.14% (288/316)` · `Vitest 72/72` · 기술 스택 `62종` — [표준 실측 리포트](docs/docsync/VERIFICATION.md) · [구 리포트 아카이브(`.legacy`)](docs/.legacy/README.md)
+> **표준 문서일치 요약 (`docsync v1`)**: 종합 판정 **`PASS`** · `JUnit 89/89` (`20 스위트`) · 현행 `ArchUnit 23규칙` · `JaCoCo 줄 86.06% / 분기 68.29%` · `PIT 변이 91.14% (288/316)` · `Vitest 72/72` · 기술 스택 `63종` — [표준 실측 리포트](docs/docsync/VERIFICATION.md) · [구 리포트 아카이브(`.legacy`)](docs/.legacy/README.md)
 <!-- docsync:end id="verification.summary" -->
 
 외식 프랜차이즈·다점포 기업을 위한 **배달 매출 통합 정산 및 회계 자동 전표화 백엔드 플랫폼**입니다.
@@ -272,7 +272,7 @@ docker compose up -d
 | [배포 전략 — 서버리스 카나리 배포 및 A/B 테스트 결합 명세 (`DEPLOYMENT_STRATEGY.md`)](docs/DEPLOYMENT_STRATEGY.md) | 카나리·A/B 결합 1차 공식 출처 검증 링크, 3계층 Cloud Run 카나리(`1% → 5% → 25% → 50%`), `50:50` A/B 판정 창, `production` 승인 게이트 및 10~20초 롤백 전략 정본 |
 | [지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드](docs/runbooks/cicd-and-code-review.md) | `GitHub Actions` 워크플로(`ci` · `security` · `cost` · `drift-check` · `deploy-cloudrun` · `canary-watchdog` 등), `act` 로컬 검증, `Dependabot`, 매주 월요일 기계 실측·서비스 운영 리포트 및 개인 구독 기반 `GitHub Copilot` 증분 코드 리뷰 동작·설정 절차 |
 | [적용 도구 및 명령줄 인터페이스(CLI) 인벤토리](docs/runbooks/applied-tools-and-cli-inventory.md) | `terraform` (`test`·`drift-check`) · `tflint` · `checkov` · `trivy` · `infracost` · `gitleaks` · `actionlint` · `source-header` 등 적용 도구 전체 목록, 실행 위치, 로컬 재검증 명령 모음 및 미적용 도구 사유 |
-| [기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브 (`docs/tech-stack/`)](docs/tech-stack/README.md) | 백엔드·데이터·프론트엔드·인프라·지속적 통합·지속적 배포·관측성 <!-- ds:tech.count -->`62종`<!-- /ds:tech.count --> 기술의 **우리 코드 → 공식 문서 세부 절 → 오픈소스 구현 원리 고정 퍼머링크** 4단 추적 지도 및 [`catalog.json`](docs/tech-stack/catalog.json) 자동 검증 |
+| [기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브 (`docs/tech-stack/`)](docs/tech-stack/README.md) | 백엔드·데이터·프론트엔드·인프라·지속적 통합·지속적 배포·관측성 <!-- ds:tech.count -->`63종`<!-- /ds:tech.count --> 기술의 **우리 코드 → 공식 문서 세부 절 → 오픈소스 구현 원리 고정 퍼머링크** 4단 추적 지도 및 [`catalog.json`](docs/tech-stack/catalog.json) 자동 검증 |
 | [표준 기계 실측 검증 리포트 (`docsync v1`)](docs/docsync/VERIFICATION.md) | `docsync` 단일 사실 원장([`facts.v1.json`](docs/docsync/facts.v1.json)) 기반 통일 포맷 실측 리포트 및 [구 리포트 아카이브(`.legacy`)](docs/.legacy/README.md) |
 | [주간 서비스 운영 기계 실측 리포트 (`OPS_REPORT.md`)](docs/ops-reports/OPS_REPORT.md) | 라이브 가용성·`TLS` 인증서 만료·보안 헤더·서울 리전 실시간 단가·의존성 공급망·주간 활동 원시 JSON 및 `SHA-256` 무결성 대조 |
 | [주간 GitHub Copilot 코드 리뷰 (`LATEST.md`)](docs/reviews/LATEST.md) | 매주 월요일 증분 변경분 읽기 전용 코드 리뷰 누적 인덱스 ([안내](docs/reviews/README.md)) |

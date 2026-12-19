@@ -2626,6 +2626,56 @@
       ]
     },
     {
+      "id": "docsync",
+      "domain": "04-ci-security-and-quality",
+      "name": "docsync",
+      "version": "v1.0.1 (pinned SHA 98c233d00df4)",
+      "category": "오프라인 결정론적 문서일치·슬롯 주입·SVG 배지·산문 주장 린터 (CI · 로컬 CLI)",
+      "role": "실시간 매니페스트·원시 리포트 재파싱 기반 facts.v1.json 생성, README 마커 슬롯 자동 주입, 오프라인 WCAG SVG 배지 생성 및 산문 드리프트 차단",
+      "official_doc_root": "https://github.com/coralstay/docsync",
+      "oss_repo": "https://github.com/coralstay/docsync",
+      "oss_ref": "98c233d00df4c616838481c74a312551802ee1dc",
+      "used_in": [
+        {
+          "path": ".docsync.json",
+          "note": "선언적 수집기·마커 슬롯·오프라인 배지·산문 주장 린트 규칙 매니페스트"
+        },
+        {
+          "path": "Makefile",
+          "note": "docsync-sync 및 docsync-check 로컬 검증 타깃"
+        },
+        {
+          "path": ".github/workflows/ci.yml",
+          "note": "source-header 잡 내 40자리 커밋 해시 고정 복합 액션으로 오프라인 문서일치 게이트 강제"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "docsync 표준 문서 포맷 및 출력물 CC0-1.0 라이선스 예외 규격",
+          "url": "https://github.com/coralstay/docsync/blob/98c233d00df4c616838481c74a312551802ee1dc/docs/DOCUMENT_FORMAT_SPEC.md",
+          "principle": "2-평면 사실 원장(facts.v1.json + evidence.v1.json)과 .legacy 아카이브 경계를 정의해 Apache-2.0 저장소와 프로세스 외 격리 실행"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "docsync_core/commands.py 오프라인 동기화·검증 오케스트레이터",
+          "url": "https://github.com/coralstay/docsync/blob/98c233d00df4c616838481c74a312551802ee1dc/docsync_core/commands.py#L140-L195",
+          "principle": "원시 XML/JSON 재파싱·슬롯 치환·SVG 배지 렌더링·산문 주장 린트를 오프라인 결정론적으로 실행"
+        }
+      ],
+      "tracks": {
+        "actions": [
+          "coralstay/docsync/actions/check"
+        ]
+      },
+      "pinned_ref_sources": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "pattern": "coralstay/docsync/actions/check@([0-9a-f]{40})"
+        }
+      ]
+    },
+    {
       "id": "sonarqube",
       "domain": "04-ci-security-and-quality",
       "name": "SonarQube Community",

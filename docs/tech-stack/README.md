@@ -12,7 +12,7 @@ updated_date: '2026-12-19'
 
 이 디렉터리는 `settlebook` 저장소의 **애플리케이션 · 데이터 · 프론트엔드 · 인프라 · 지속적 통합(CI) · 지속적 배포(CD)** 전 기술 스택을 **우리 코드 → 공식 문서 루트 → 공식 문서 세부 절 → 오픈소스 구현 원리·예시(고정 커밋/태그 퍼머링크)** 4단계로 추적하는 단일 정본 허브입니다.
 
-- **단일 정본 데이터**: [`catalog.json`](catalog.json) (총 **62종 기술** · 공식 문서 세부 절 **102건** · 오픈소스 고정 퍼머링크 **92건**)
+- **단일 정본 데이터**: [`catalog.json`](catalog.json) (총 **63종 기술** · 공식 문서 세부 절 **103건** · 오픈소스 고정 퍼머링크 **93건**)
 - **자동 무결성 검증**: `python3 scripts/generate_tech_stack_docs.py --check` (로컬 코드 파일 실존 · 움직이는 브랜치 금지 · 매니페스트 역방향 커버리지 · GitHub 앵커 및 마크다운 1:1 일치 검증)
 - **외부 링크 실측 확인**: `python3 scripts/generate_tech_stack_docs.py --verify-links` (`HTTP 200` · HTML `#앵커` 실존 · 오픈소스 코드 슬라이스 품질 검증)
 - **연계 문서**: [적용 도구 및 명령줄 인터페이스(CLI) 인벤토리](../runbooks/applied-tools-and-cli-inventory.md)
@@ -28,7 +28,7 @@ updated_date: '2026-12-19'
 | [01. 백엔드 · 데이터베이스 · 메시징](01-backend-and-data.md) | 17 | Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, jOOQ, Flyway, PostgreSQL 18, gRPC/Protobuf, Resilience4j, HikariCP, Gradle 등 핵심 백엔드·데이터 기술 |
 | [02. 프론트엔드 · 브라우저 검증](02-frontend.md) | 12 | Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-Node, Node.js 24, ESLint, Vitest, Playwright 등 웹 콘솔·계약·종단 검증 기술 |
 | [03. 인프라 · 지속적 배포(CD) · 공급망](03-infra-and-cd.md) | 13 | Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billing, Terraform 1.16, Docker/Compose, Helm, Argo CD, 카나리 롤아웃 엔진, Workload Identity Federation, CycloneDX SBOM, SLSA v1.0 |
-| [04. 지속적 통합(CI) · 보안 · 품질 검증](04-ci-security-and-quality.md) | 17 | GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellCheck, source-header, SonarQube, Dependabot, npm audit, JUnit, ArchUnit, QuickTheories, Testcontainers, JaCoCo, PITest, k6 |
+| [04. 지속적 통합(CI) · 보안 · 품질 검증](04-ci-security-and-quality.md) | 18 | GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellCheck, source-header, SonarQube, Dependabot, npm audit, JUnit, ArchUnit, QuickTheories, Testcontainers, JaCoCo, PITest, k6 |
 | [05. 관측성 · 추적 · 지표](05-observability.md) | 3 | OpenTelemetry, Micrometer, Prometheus 기반 분산 추적·비즈니스 지표·컨테이너 스크래핑 구성 |
 
 ---
@@ -87,6 +87,7 @@ updated_date: '2026-12-19'
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **Gitleaks** | `v8.30.1 (Action v3.0.0)` | 전체 커밋 이력 및 푸시 직전 발신 커밋 범위에서 API 키·개인키·토큰 유출을 fail-closed 차단 | [공식 문서](https://github.com/gitleaks/gitleaks) | [원리·오픈소스 추적](04-ci-security-and-quality.md#gitleaks-v8301-action-v300) |
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **actionlint & ShellCheck** | `actionlint v1.7.12 · ShellCheck` | GitHub Actions YAML 구문·표현식 타입·권한 오류와 워크플로 내장 bash 스크립트 결함(SC 코드)을 동시 차단 | [공식 문서](https://github.com/rhysd/actionlint/blob/main/docs/usage.md) | [원리·오픈소스 추적](04-ci-security-and-quality.md#actionlint--shellcheck-actionlint-v1712--shellcheck) |
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **source-header** | `pinned SHA e3b8c121f6a4` | 모든 파일의 YAML 헤더와 소스·테스트 파일의 [왜][동작][확인][한계] 4절 주석을 커밋·CI에서 엄격 강제 | [공식 문서](https://github.com/coralstay/source-header) | [원리·오픈소스 추적](04-ci-security-and-quality.md#source-header-pinned-sha-e3b8c121f6a4) |
+| 04. 지속적 통합(CI) · 보안 · 품질 검증 | **docsync** | `v1.0.1 (pinned SHA 98c233d00df4)` | 실시간 매니페스트·원시 리포트 재파싱 기반 facts.v1.json 생성, README 마커 슬롯 자동 주입, 오프라인 WCAG SVG 배지 생성 및 산문 드리프트 차단 | [공식 문서](https://github.com/coralstay/docsync) | [원리·오픈소스 추적](04-ci-security-and-quality.md#docsync-v101-pinned-sha-98c233d00df4) |
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **SonarQube Community** | `sonarqube:community · scanner-cli 11` | 매 PR마다 임시 SonarQube 서비스 컨테이너를 기동해 Java 25(JaCoCo 연동)와 TypeScript 품질 게이트 검증 | [공식 문서](https://docs.sonarsource.com/sonarqube-server/latest/) | [원리·오픈소스 추적](04-ci-security-and-quality.md#sonarqube-community-sonarqubecommunity--scanner-cli-11) |
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **Dependabot** | `version: 2` | Gradle·npm·Docker·Terraform·GitHub Actions 5개 생태계의 주간 그룹화 버전 업데이트 PR 자동 생성 | [공식 문서](https://docs.github.com/en/code-security/dependabot) | [원리·오픈소스 추적](04-ci-security-and-quality.md#dependabot-version-2) |
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **npm audit & SPDX 오픈소스 라이선스 게이트** | `npm (Node 24) · check_license_policy.py` | 프론트엔드 HIGH/CRITICAL 취약점 차단 및 Gradle·npm·CycloneDX SBOM 전체 대상 재귀 SPDX 라이선스 정책 강제 | [공식 문서](https://docs.npmjs.com/cli/v11/) | [원리·오픈소스 추적](04-ci-security-and-quality.md#npm-audit--spdx-오픈소스-라이선스-게이트-npm-node-24--check_license_policypy) |

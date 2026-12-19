@@ -21,7 +21,7 @@ updated_date: '2026-12-19'
 | :--- | :--- |
 | **대상 저장소** | `coralstay/settlebook` |
 | **종합 판정** | **`PASS`** (`12/12` 스냅샷 통과) |
-| **단일 사실 원장 (`facts.v1.json`)** | `docs/docsync/facts.v1.json` (`SHA-256` `7f2a059e10facd88...`) |
+| **단일 사실 원장 (`facts.v1.json`)** | `docs/docsync/facts.v1.json` (`SHA-256` `247dbc31dd6366ca...`) |
 | **증거 매니페스트 (`evidence.v1.json`)** | `docs/docsync/evidence.v1.json` |
 | **구 포맷 아카이브 (`.legacy`)** | `docs/.legacy` |
 
@@ -30,7 +30,7 @@ updated_date: '2026-12-19'
 | 검증 항목 | 현행 정본 값 |
 | :--- | :--- |
 | **아키텍처 경계 규칙 (`@ArchTest`)** | `23개` |
-| **기술 스택 카탈로그 (`catalog.json`)** | `62종` (`5개 영역`) |
+| **기술 스택 카탈로그 (`catalog.json`)** | `63종` (`5개 영역`) |
 | **자바 런타임 (`Gradle`)** | `Java 25` |
 | **Spring Boot** | `4.2.0` |
 | **프론트엔드 `next`** | `16.5.1` |
