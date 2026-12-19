@@ -432,6 +432,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "roles/iam.workloadIdentityPoolViewer",
             "roles/artifactregistry.reader",
             "roles/run.viewer",
+            "roles/serviceusage.serviceUsageConsumer",
             "settlebook-ci-deployer",
             "settlebook-ci-rollback",
             "settlebook-ci-drift-ro",
