@@ -149,6 +149,12 @@
           "environment": {
             "type": "string"
           },
+          "experiments": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "features": {
             "additionalProperties": {
               "type": "boolean"
@@ -160,6 +166,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "revision": {
+            "type": "string"
           },
           "role": {
             "type": "string"
@@ -173,8 +182,10 @@
         },
         "required": [
           "environment",
+          "experiments",
           "features",
           "releaseFlags",
+          "revision",
           "role",
           "tenantId"
         ],
@@ -1929,6 +1940,19 @@
     "/api/v1/capabilities": {
       "get": {
         "operationId": "getCapabilities",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Settlebook-Cohort",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -1949,6 +1973,19 @@
     "/api/v1/capabilities/preview-probe": {
       "get": {
         "operationId": "previewProbe",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Settlebook-Cohort",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

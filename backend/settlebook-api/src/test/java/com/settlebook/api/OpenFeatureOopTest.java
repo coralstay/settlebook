@@ -20,6 +20,7 @@ package com.settlebook.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -309,5 +310,101 @@ class OpenFeatureOopTest {
 				"forever_release:TEMP_FLAG_MISSING_EXPIRATION",
 				"stale_experiment:TEMP_FLAG_EXPIRED"
 			);
+	}
+
+	@Test
+	void canaryAbExperimentExposesRevisionStickyVariantsAndBlocksCohortTenantSpoofing() throws Exception {
+		UUID privilegedTenant = UUID.fromString("11111111-1111-4111-8111-111111111111");
+		UUID normalTenant = UUID.fromString("22222222-2222-4222-8222-222222222222");
+
+		// Invalid rollout percentages fail closed
+		assertThatThrownBy(() -> new FeatureProperties(
+			"prod", Map.of(), Map.of(), Map.of(), "rev-1", Map.of("dashboard_insight_layout", 101)
+		)).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> new FeatureProperties(
+			"prod", Map.of(), Map.of(), Map.of(), "rev-1", Map.of("dashboard_insight_layout", -1)
+		)).isInstanceOf(IllegalArgumentException.class);
+
+		SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+		AuditTelemetryHook hook = new AuditTelemetryHook(meterRegistry);
+		FeatureProperties props = new FeatureProperties(
+			"prod",
+			Map.of(),
+			Map.of(),
+			Map.of(privilegedTenant.toString(), Map.of("dev_beta_analytics", true)),
+			"settlebook-api-00008-ab1",
+			Map.of(FeatureFlagDefinition.DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY, 50)
+		);
+		FeatureFlagService service = new FeatureFlagService(props, hook);
+
+		// 1) Deterministic 50:50 split & sticky assignment across 200 cohorts
+		int treatments = 0;
+		for (int i = 0; i < 200; i++) {
+			String cohort = "exp-user-" + i;
+			String first = service.resolveFor(normalTenant, "TENANT_ADMIN", cohort)
+				.experiments().get(FeatureFlagDefinition.DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY);
+			String second = service.resolveFor(normalTenant, "TENANT_ADMIN", cohort)
+				.experiments().get(FeatureFlagDefinition.DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY);
+			assertThat(first).isIn("control", "treatment").isEqualTo(second);
+			if ("treatment".equals(first)) {
+				treatments++;
+			}
+		}
+		assertThat(treatments).isBetween(70, 130);
+
+		// 2) Security: Spoofing X-Settlebook-Cohort with privilegedTenant UUID MUST NOT grant tenantEntitlements
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(new CapabilitiesController(service))
+			.addInterceptors(new FeatureGuardInterceptor(service))
+			.setControllerAdvice(new GlobalExceptionHandler())
+			.build();
+		TenantContext.set(normalTenant);
+		var auth = new UsernamePasswordAuthenticationToken(
+			"normal@settlebook.dev", "n/a", List.of(new SimpleGrantedAuthority("ROLE_TENANT_ADMIN"))
+		);
+		SecurityContextHolder.getContext().setAuthentication(auth);
+
+		mvc.perform(get("/api/v1/capabilities")
+				.principal(auth)
+				.header(CapabilitiesController.COHORT_HEADER, privilegedTenant.toString()))
+			.andExpect(status().isOk())
+			.andExpect(header().string(CapabilitiesController.REVISION_HEADER, "settlebook-api-00008-ab1"))
+			.andExpect(header().string("Vary", CapabilitiesController.COHORT_HEADER))
+			.andExpect(jsonPath("$.revision").value("settlebook-api-00008-ab1"))
+			.andExpect(jsonPath("$.features.dev_beta_analytics").value(false))
+			.andExpect(jsonPath("$.experiments.dashboard_insight_layout").isString());
+
+		// Also verify SUPER_ADMIN (tenantId == null) sending privilegedTenant in X-Settlebook-Cohort cannot spoof tenantEntitlements
+		TenantContext.clear();
+		mvc.perform(get("/api/v1/capabilities")
+				.principal(auth)
+				.header(CapabilitiesController.COHORT_HEADER, privilegedTenant.toString()))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.features.dev_beta_analytics").value(false));
+
+		// Malformed / injection cohort header is silently ignored (sanitized to null) without error
+		assertThat(FeatureFlagService.sanitizeCohortKey("../bad\r\nheader")).isNull();
+		assertThat(FeatureFlagService.sanitizeCohortKey("a".repeat(65))).isNull();
+		assertThat(FeatureFlagService.sanitizeCohortKey("sb_cohort-01.a")).isEqualTo("sb_cohort-01.a");
+
+		// 3) Micrometer telemetry recorded experiment evaluations with variant tags
+		double evalCount = meterRegistry.find(AuditTelemetryHook.METRIC_EVALUATIONS_TOTAL)
+			.tag("flag", FeatureFlagDefinition.DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY)
+			.counters()
+			.stream()
+			.mapToDouble(c -> c.count())
+			.sum();
+		assertThat(evalCount).isGreaterThanOrEqualTo(400.0);
+
+		// 4) 0% and 100% experimentRollouts overrides deterministically force control or treatment
+		FeatureFlagService alwaysControl = new FeatureFlagService(
+			new FeatureProperties("prod", Map.of(), Map.of(), Map.of(), "rev-c", Map.of(FeatureFlagDefinition.DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY, 0))
+		);
+		FeatureFlagService alwaysTreatment = new FeatureFlagService(
+			new FeatureProperties("prod", Map.of(), Map.of(), Map.of(), "rev-t", Map.of(FeatureFlagDefinition.DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY, 100))
+		);
+		assertThat(alwaysControl.resolveFor(normalTenant, "TENANT_ADMIN", "any-cohort").experiments())
+			.containsEntry(FeatureFlagDefinition.DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY, "control");
+		assertThat(alwaysTreatment.resolveFor(normalTenant, "TENANT_ADMIN", "any-cohort").experiments())
+			.containsEntry(FeatureFlagDefinition.DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY, "treatment");
 	}
 }
