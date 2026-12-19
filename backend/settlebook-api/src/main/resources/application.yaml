@@ -76,6 +76,9 @@ server:
     mime-types: application/json,application/problem+json,text/plain
 
 settlebook:
+  cors:
+    allowed-origins: ${SETTLEBOOK_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3001,http://localhost:3000,http://127.0.0.1:3000}
+    allowed-origin-patterns: ${SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS:}
   features:
     environment: ${SETTLEBOOK_ENVIRONMENT:prod}
     revision: ${K_REVISION:local}

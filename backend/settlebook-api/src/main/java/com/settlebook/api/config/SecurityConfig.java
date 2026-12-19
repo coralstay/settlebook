@@ -118,14 +118,30 @@ public class SecurityConfig {
 
 	@Bean
 	CorsConfigurationSource corsConfigurationSource(
-		@Value("${settlebook.cors.allowed-origins:http://localhost:5173,http://localhost:3001}") String allowedOriginsCsv
+		@Value("${settlebook.cors.allowed-origins:http://localhost:5173,http://localhost:3001,http://localhost:3000,http://127.0.0.1:3000}") String allowedOriginsCsv,
+		@Value("${settlebook.cors.allowed-origin-patterns:}") String allowedOriginPatternsCsv
 	) {
 		List<String> origins = Arrays.stream(allowedOriginsCsv.split(","))
 			.map(String::trim)
 			.filter(s -> !s.isBlank())
 			.toList();
+		List<String> originPatterns = Arrays.stream(allowedOriginPatternsCsv.split(","))
+			.map(String::trim)
+			.filter(s -> !s.isBlank())
+			.toList();
+		for (String pattern : originPatterns) {
+			String normalized = pattern.toLowerCase(java.util.Locale.ROOT);
+			if ("*".equals(normalized) || "http://*".equals(normalized) || "https://*".equals(normalized)) {
+				throw new IllegalArgumentException(
+					"Wildcard CORS origin pattern is forbidden with allowCredentials=true: " + pattern
+				);
+			}
+		}
 		CorsConfiguration config = new CorsConfiguration();
 		config.setAllowedOrigins(origins);
+		if (!originPatterns.isEmpty()) {
+			config.setAllowedOriginPatterns(originPatterns);
+		}
 		config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 		config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "X-Settlebook-Cohort"));
 		config.setExposedHeaders(List.of("X-Settlebook-Revision", "Retry-After"));

@@ -13,8 +13,7 @@
 //   실행: 8개 가상 스레드 동시 relayPendingForTenant, 테넌트 B 토큰으로 테넌트 A 전표 재전송, 부정 경로 5종 및 OPTIONS CORS 호출 →
 //   단언: 총 발행·ERP 수신 각 10건(잔여 PENDING 0건), 교차 테넌트 404, 부정 경로 401/400/404/409, CORS 허용 헤더 일치 확인.
 // [확인] 이 테스트 파일 자체 실행 통과(./gradlew check, 2026-12-13).
-// [한계] 워커 크래시 후 아웃박스 가시성 리스(Visibility Lease) 만료 재획득 경로와
-//   허용되지 않은 Origin의 CORS 차단 응답은 검증하지 않는다.
+// [한계] 워커 크래시 후 아웃박스 가시성 리스(Visibility Lease) 만료 재획득 경로는 ConcurrencyStressIntegrationTest가 별도 검증한다.
 
 package com.settlebook.api;
 
@@ -22,6 +21,7 @@ import static com.settlebook.api.jooq.Tables.OUTBOX_EVENTS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -287,10 +287,16 @@ class M3HardeningAndEdgeCaseTest {
 			.andExpect(header().exists("Content-Security-Policy"));
 
 		mockMvc.perform(post("/api/v1/auth/logout")
-				.header("Origin", "http://localhost:5173"))
-			.andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"))
+				.header("Origin", "http://localhost:3000"))
+			.andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"))
 			.andExpect(header().string("Access-Control-Expose-Headers", org.hamcrest.Matchers.containsString("X-Settlebook-Revision")))
 			.andExpect(header().string("Access-Control-Expose-Headers", org.hamcrest.Matchers.containsString("Retry-After")));
+
+		// Untrusted cross-origin caller MUST still be rejected with 403 Invalid CORS request
+		mockMvc.perform(post("/api/v1/auth/logout")
+				.header("Origin", "https://evil.example.com"))
+			.andExpect(status().isForbidden())
+			.andExpect(content().string("Invalid CORS request"));
 	}
 
 	private org.springframework.test.web.servlet.ResultActions sendSigned(String tenantCode, String secret, String payload) throws Exception {
