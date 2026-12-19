@@ -61,6 +61,7 @@ function Probe() {
       <p data-testid="can-write">{String(auth.canWrite)}</p>
       <p data-testid="beta">{String(auth.hasFeature("dev_beta_analytics"))}</p>
       <p data-testid="ledger">{String(auth.hasFeature("ledger_explorer"))}</p>
+      <p data-testid="ab-variant">{auth.experimentVariant("dashboard_insight_layout")}</p>
       <ul>
         {auth.toasts.map((t) => (
           <li key={t.id}>
@@ -242,6 +243,57 @@ describe("AuthProvider", () => {
       await vi.advanceTimersByTimeAsync(1);
     });
     expect(api.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not leak stale capabilities across BroadcastChannel logout or account switch and survives missing experiments skew", async () => {
+    api.refresh.mockResolvedValue(makeSession({ accessToken: "token-a", expiresAt: "2099-01-01T00:00:00Z" }));
+    api.getCapabilities
+      .mockResolvedValueOnce({
+        environment: "prod",
+        tenantId: "tenant-a",
+        role: "TENANT_ADMIN",
+        features: { ledger_explorer: true, dev_beta_analytics: true },
+        releaseFlags: [],
+        revision: "settlebook-api-00008-ab1",
+        experiments: { dashboard_insight_layout: "treatment" },
+      })
+      .mockResolvedValueOnce({
+        environment: "prod",
+        tenantId: "tenant-b",
+        role: "FINANCE_VIEWER",
+        features: { ledger_explorer: true, dev_beta_analytics: false },
+        releaseFlags: [],
+      } as unknown as Awaited<ReturnType<typeof apiClient.getCapabilities>>);
+
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>
+    );
+    await screen.findByText("true", { selector: "[data-testid=beta]" });
+    expect(screen.getByTestId("ab-variant").textContent).toBe("treatment");
+
+    const channel = FakeChannel.instances[0];
+    if (!channel) throw new Error("BroadcastChannel not opened");
+
+    act(() => channel.emit({ type: "LOGGED_OUT" }));
+    expect(screen.getByTestId("beta").textContent).toBe("false");
+    expect(screen.getByTestId("ab-variant").textContent).toBe("control");
+
+    act(() =>
+      channel.emit({
+        type: "SESSION_UPDATED",
+        session: makeSession({
+          accessToken: "token-b",
+          email: "viewer@settlebook.dev",
+          role: "FINANCE_VIEWER",
+          expiresAt: "2099-01-01T00:00:00Z",
+        }),
+      })
+    );
+    await waitFor(() => expect(api.getCapabilities).toHaveBeenCalledWith("token-b"));
+    expect(screen.getByTestId("beta").textContent).toBe("false");
+    expect(screen.getByTestId("ab-variant").textContent).toBe("control");
   });
 
   it("refuses to be used outside the provider", () => {

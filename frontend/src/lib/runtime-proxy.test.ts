@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] Cloud Run·GKE·로컬 환경 변수가 달라져도 경로 누락, 이중 슬래시, 잘못된 스킴 주입, 비허용 경로 프록시 오류가 없음을 보장해야 한다.
 // [동작] normalizeOrigin과 resolveRuntimeProxyTarget에 정상 HTTPS URL, 후행 슬래시, 빈 문자열, 잘못된 스킴,
@@ -81,11 +81,14 @@ describe("resolveRuntimeProxyTarget", () => {
     );
   });
 
-  it("returns null for UI pages and lookalike prefixes to prevent unintended proxying", () => {
+  it("returns null for UI pages, local Next.js /api/grpc Route Handlers, and lookalike prefixes", () => {
     expect(resolveRuntimeProxyTarget("/", "", cloudRunEnv)).toBeNull();
     expect(resolveRuntimeProxyTarget("/ledgers", "", cloudRunEnv)).toBeNull();
     expect(resolveRuntimeProxyTarget("/healthz", "", cloudRunEnv)).toBeNull();
     expect(resolveRuntimeProxyTarget("/simulator", "", cloudRunEnv)).toBeNull();
     expect(resolveRuntimeProxyTarget("/api-docs-ui", "", cloudRunEnv)).toBeNull();
+    expect(resolveRuntimeProxyTarget("/api/grpc", "", cloudRunEnv)).toBeNull();
+    expect(resolveRuntimeProxyTarget("/api/grpc/experiments/runs", "", cloudRunEnv)).toBeNull();
+    expect(resolveRuntimeProxyTarget("/api/grpc/experiments/stream", "?axis=isolation", cloudRunEnv)).toBeNull();
   });
 });

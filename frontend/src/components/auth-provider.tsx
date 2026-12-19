@@ -45,7 +45,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(null);
-  const [capabilities, setCapabilities] = useState<CapabilitiesView | null>(null);
+  const [capabilitiesEntry, setCapabilitiesEntry] = useState<{ token: string; view: CapabilitiesView } | null>(null);
   const [hydrating, setHydrating] = useState(true);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastSeqRef = useRef(0);
@@ -88,6 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           } else if (msg?.type === "LOGGED_OUT") {
             syncKnownSession(null);
             setSession(null);
+            setCapabilitiesEntry(null);
           }
         };
       } catch {
@@ -136,26 +137,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [session?.expiresAt]);
 
-  // Load per-tenant / per-role capabilities from backend single source of truth whenever session changes
+  // Load per-tenant / per-role capabilities from backend single source of truth whenever session token changes
   useEffect(() => {
-    if (!session?.accessToken) {
+    const token = session?.accessToken;
+    if (!token) {
       return;
     }
     let active = true;
     apiClient
-      .getCapabilities(session.accessToken)
+      .getCapabilities(token)
       .then((view) => {
-        if (active) setCapabilities(view);
+        if (active) setCapabilitiesEntry({ token, view });
       })
       .catch(() => {
-        if (active) setCapabilities(null);
+        if (active) setCapabilitiesEntry(null);
       });
     return () => {
       active = false;
     };
   }, [session?.accessToken]);
 
-  const activeCapabilities = session ? capabilities : null;
+  const activeCapabilities =
+    session && capabilitiesEntry?.token === session.accessToken ? capabilitiesEntry.view : null;
 
   const hasFeature = useCallback(
     (feature: SettlebookFeatureKey): boolean => {
@@ -167,8 +170,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const experimentVariant = useCallback(
     (experiment: SettlebookExperimentKey, fallback = "control"): string => {
-      const assigned = activeCapabilities?.experiments[experiment];
-      return assigned && assigned.trim().length > 0 ? assigned : fallback;
+      // Defensive runtime guard for cross-tier skew if settlebook-api rolls back to a revision omitting experiments.
+      const experimentsMap = (activeCapabilities as { experiments?: Partial<Record<string, string>> } | null)
+        ?.experiments;
+      const assigned = experimentsMap?.[experiment];
+      return typeof assigned === "string" && assigned.trim().length > 0 ? assigned : fallback;
     },
     [activeCapabilities]
   );
@@ -176,6 +182,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (email: string, password: string) => {
       const auth = await apiClient.login(email, password);
+      setCapabilitiesEntry(null);
       setSession(auth);
       notify("success", `${auth.email} (${auth.role}) 계정으로 로그인되었습니다.`);
     },
@@ -190,7 +197,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       notify("error", "서버 세션 종료를 확인하지 못했습니다. 이 브라우저의 세션은 비웠습니다.");
     } finally {
       setSession(null);
-      setCapabilities(null);
+      setCapabilitiesEntry(null);
     }
   }, [notify]);
 
