@@ -438,9 +438,16 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "settlebook-ci-drift-ro",
             "settlebookCloudRunTrafficOperator",
             "attribute.job_workflow_ref",
-            "environment:production-rollback",
+            "attribute.repo_env",
+            "has(assertion.environment)",
+            ":production-rollback",
         ):
             self.assertIn(token, iam_tf, f"iam_wif.tf missing {token}")
+        self.assertNotIn(
+            "/subject/repo:${var.github_repository}:environment:",
+            iam_tf,
+            "iam_wif.tf must use attribute.repo_env instead of raw subject/repo:... to support GitHub use_immutable_subject",
+        )
         self.assertNotIn(
             "/attribute.repository/${var.github_repository}",
             iam_tf,
