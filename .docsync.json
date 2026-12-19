@@ -119,7 +119,7 @@
       "bindings": {
         "verification.summary": {
           "kind": "block",
-          "template": "> **표준 문서일치 요약 (`docsync v2`)**: 종합 판정 **`{overall_status}`** · `JUnit {snapshots.junit_backend.metrics.passed}/{snapshots.junit_backend.metrics.tests}` (`{snapshots.junit_backend.metrics.suites} 스위트`) · `ArchUnit {snapshots.junit_backend.metrics.archunit_passed}/{snapshots.junit_backend.metrics.archunit_total}` · `JaCoCo 줄 {snapshots.jacoco.metrics.line_percent}% / 분기 {snapshots.jacoco.metrics.branch_percent}%` · `PIT 변이 {snapshots.pitest.metrics.score_percent}% ({snapshots.pitest.metrics.killed}/{snapshots.pitest.metrics.total_mutants})` · `Vitest {snapshots.vitest_frontend.metrics.passed}/{snapshots.vitest_frontend.metrics.tests}` — [표준 실측 리포트](docs/docsync/VERIFICATION.md) · [구 리포트 아카이브(`.legacy`)](docs/.legacy/README.md)"
+          "template": "> **표준 문서일치 요약 (`docsync v2`)**: 종합 판정 **`{overall_status}`** · `JUnit {snapshots.junit_backend.metrics.passed}/{snapshots.junit_backend.metrics.tests}` (`{snapshots.junit_backend.metrics.suites} 스위트`) · `ArchUnit {snapshots.junit_backend.metrics.archunit_passed}/{snapshots.junit_backend.metrics.archunit_total}` · `JaCoCo 줄 {snapshots.jacoco.metrics.line_percent}% / 분기 {snapshots.jacoco.metrics.branch_percent}%` · `PIT 변이 {snapshots.pitest.metrics.score_percent}% ({snapshots.pitest.metrics.killed}/{snapshots.pitest.metrics.total_mutants})` · `Vitest {snapshots.vitest_frontend.metrics.passed}/{snapshots.vitest_frontend.metrics.tests}` — [표준 실측 리포트](docs/docsync/VERIFICATION.md)"
         }
       }
     }
