@@ -1,31 +1,29 @@
 // ---
 // title: settlebook-api/domain/outbox/OutboxEventEntity
-// description: '도메인 상태와 같은 트랜잭션에 원자적으로 기록되는 트랜잭셔널 아웃박스 JPA 엔티티'
+// description: '도메인 상태와 같은 트랜잭션에 원자 적재되고 단건 발행 상태가 전이되는 트랜잭셔널 아웃박스 JPA 엔티티'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
-// [왜] 정산 분개·전표 저장과 외부 메시지 발행(Google Cloud Pub/Sub 또는 회계 전표 디스패치) 사이의
-//   이중 쓰기 유실을 방지하려면 발행 대상 이벤트를 같은 데이터베이스 트랜잭션에 아웃박스 행으로
-//   기록해야 한다.
-// [동작] outbox_events 테이블에 매핑되며 집합체 정보·토픽·JSONB 페이로드는 불변으로 두고, 중계 상태
-//   (PENDING, PUBLISHED, DEAD_LETTER)·재시도 횟수·다음 시도 시각·발행 시각·최근 오류 컬럼은 중계 워커
-//   갱신을 허용한다. 데이터베이스에는 강제 행 수준 보안과 PENDING 대상 부분 인덱스가 적용된다.
-// [확인] SettlebookApiApplicationTests 및 통합 테스트 기동 시 Hibernate 7 ddl-auto=validate로 스키마
-//   매핑이 검증되며 ArchitectureBoundaryTest를 통과함. (실제 outbox_events 적재·동시성 잠금·발행은
-//   jOOQ 경로로 M3EndToEndPipelineIntegrationTest·M3HardeningAndEdgeCaseTest·
-//   M3PubSubEmulatorIntegrationTest에서 검증되며, 이 JPA 엔티티 자체는 런타임에 직접 사용되지 않음.)
-// [한계] Spring Data JPA 저장소와 상태 전이 메서드가 없어 실제 중계·임대(FOR UPDATE SKIP LOCKED)
-//   처리는 OutboxRelayWorker가 jOOQ로 수행하며, 이 엔티티는 스키마 계약 검증 용도로 유지된다.
+// [왜] 복식부기 원장·전표 저장과 같은 데이터베이스 트랜잭션에 아웃박스 행을 JPA로 원자 적재하고,
+//   단건 발행 완료(PUBLISHED)·재시도 지연·실패 격리(DEAD_LETTER) 상태 전이를 JPA 더티 체킹으로 일관 관리한다.
+// [동작] Persistable<UUID>로 신규 삽입 시 SELECT 없는 직접 INSERT를 수행하며,
+//   applyDomainState()로 순수 DDD OutboxMessage가 검증한 상태 전이를 반영한다.
+// [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, M3PubSubEmulatorIntegrationTest,
+//   ConcurrencyStressIntegrationTest 및 ArchitectureBoundaryTest로 검증한다.
+// [한계] 다중 워커 배치 선점(FOR UPDATE SKIP LOCKED + 임대 시각 일괄 갱신)은 PostgreSQL 집합 쿼리인 jOOQ가 담당한다.
 
 package com.settlebook.api.domain.outbox;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -33,12 +31,13 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import org.springframework.data.domain.Persistable;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "outbox_events")
-public class OutboxEventEntity {
+public class OutboxEventEntity implements Persistable<UUID> {
 
 	@Id
 	@Column(name = "id", nullable = false, updatable = false)
@@ -81,6 +80,8 @@ public class OutboxEventEntity {
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
+	@Transient
+	private boolean isNew = true;
 	public OutboxEventEntity(
 		UUID id,
 		UUID tenantId,
@@ -109,5 +110,30 @@ public class OutboxEventEntity {
 		this.publishedAt = publishedAt;
 		this.lastError = lastError;
 		this.createdAt = createdAt;
+		this.isNew = true;
+	}
+	@Override
+	public boolean isNew() {
+		return isNew;
+	}
+
+	@PostLoad
+	@PostPersist
+	void markNotNew() {
+		this.isNew = false;
+	}
+
+	public void applyDomainState(
+		String status,
+		int retryCount,
+		Instant nextAttemptAt,
+		Instant publishedAt,
+		String lastError
+	) {
+		this.status = status;
+		this.retryCount = retryCount;
+		this.nextAttemptAt = nextAttemptAt;
+		this.publishedAt = publishedAt;
+		this.lastError = lastError;
 	}
 }

@@ -5,18 +5,19 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 프론트엔드 화면 조립과 백엔드 엔드포인트 가드가 문자열 오타 없이 동일한 기능 키와
-//   임시 출시 플래그(RELEASE) / 영구 권한(ENTITLEMENT) 수명 분류를 공유해야 한다.
-// [동작] 각 기능의 외부 키 문자열, 분류, 운영(prod)·개발(dev) 기본값을 불변 열거형으로 선언하고
-//   키 문자열 역조회(fromKey)를 제공한다.
-// [확인] FeatureFlagServiceTest 및 ArchitectureBoundaryTest로 검증한다.
-// [한계] 신규 기능 추가 시 이 열거형과 프론트엔드 types.ts에 동일 키를 등록해야 한다.
+//   Pete Hodgson 4종 수명 분류(ENTITLEMENT / RELEASE / EXPERIMENT / OPS_KILL_SWITCH)를 공유해야 한다.
+// [동작] 각 기능의 외부 키 문자열, 수명 분류, 운영(prod)·개발(dev) 기본값을 불변 열거형으로 선언하고
+//   키 문자열 역조회(fromKey)와 단기 플래그 만료 의무 판정(requiresExpiration)을 제공한다.
+// [확인] FeatureFlagServiceTest, OpenFeatureOopTest 및 ArchitectureBoundaryTest로 검증한다.
+// [한계] 신규 기능 추가 시 이 열거형과 FeatureFlagDefinition 기본 카탈로그, 프론트엔드 types.ts에 동일 키를 등록해야 한다.
 
 package com.settlebook.api.feature;
 
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Optional;
 
 public enum FeatureKey {
@@ -30,7 +31,13 @@ public enum FeatureKey {
 
 	public enum Category {
 		ENTITLEMENT,
-		RELEASE
+		RELEASE,
+		EXPERIMENT,
+		OPS_KILL_SWITCH;
+
+		public boolean requiresExpiration() {
+			return this == RELEASE || this == EXPERIMENT;
+		}
 	}
 
 	private final String key;
@@ -65,7 +72,7 @@ public enum FeatureKey {
 		if (rawKey == null || rawKey.isBlank()) {
 			return Optional.empty();
 		}
-		String normalized = rawKey.trim().toLowerCase();
+		String normalized = rawKey.trim().toLowerCase(Locale.ROOT);
 		return Arrays.stream(values())
 			.filter(item -> item.key.equals(normalized))
 			.findFirst();

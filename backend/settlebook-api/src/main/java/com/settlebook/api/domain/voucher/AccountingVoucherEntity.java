@@ -1,43 +1,42 @@
 // ---
 // title: settlebook-api/domain/voucher/AccountingVoucherEntity
-// description: '외부 회계 시스템 전표 전송 상태와 멱등 재시도 이력을 표현하는 JPA 엔티티'
+// description: '외부 회계 전표 단건 생성·잠금·상태 전이를 Spring Data JPA로 영속화하는 엔티티'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
-// [왜] 복식부기 분개를 외부 회계 전사적 자원 관리 시스템에 전송할 때 중복 발행을 막는 멱등성 키,
-//   외부 전표 번호, 전송 상태(PENDING, SENT, FAILED, DEAD_LETTER)와 재시도 이력을 영속화해야 한다.
-// [동작] accounting_vouchers 테이블에 매핑되며 분개 참조(ledgerEntryId, businessDate)·멱등성 키·
-//   외부 회계 공급자는 불변이고, 전송 상태·외부 전표 번호·시도 횟수·최근 오류·전송 시각은 전송 및
-//   재처리 과정에서 갱신되도록 선언한다. 데이터베이스에는 강제 행 수준 보안, (tenant_id, idempotency_key)
-//   유일 제약, ledger_entries 복합 외래 키가 적용된다.
-// [확인] SettlebookApiApplicationTests 및 통합 테스트 기동 시 Hibernate 7 ddl-auto=validate로 스키마
-//   매핑이 검증되며 ArchitectureBoundaryTest를 통과함. (실제 전표 생성·전송·서킷브레이커 장애 후 재처리·
-//   타 테넌트 접근 차단은 jOOQ 경로로 M3EndToEndPipelineIntegrationTest·M3HardeningAndEdgeCaseTest·
-//   M4ReconciliationAndQueryOptimizationTest에서 검증되며, 이 JPA 엔티티 자체는 런타임에 인스턴스화되지 않음.)
-// [한계] 공개 생성자·상태 전이 메서드·Spring Data JPA 저장소가 없는 스키마 검증 전용 매핑 클래스이며,
-//   실제 전표 적재와 재처리는 DeliveryEventIngestionService와 VoucherDispatchService가 jOOQ로 담당한다.
+// [왜] 복식부기 분개에 1:1 대응하는 회계 전표의 단건 생성과 전송 상태 전이(PENDING/SENT/FAILED/DEAD_LETTER)를
+//   JPA 영속성 컨텍스트·비관적 잠금·더티 체킹 경계로 일관 관리하고, 순수 DDD AccountingVoucher의 불변식을 영속화한다.
+// [동작] Persistable<UUID>로 신규 삽입 시 불필요한 SELECT 없이 직접 INSERT를 수행하며,
+//   applyDomainState()로 도메인 모델(AccountingVoucher)이 검증한 상태 전이 결과만 갱신한다.
+// [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, M4ReconciliationAndQueryOptimizationTest,
+//   ConcurrencyStressIntegrationTest 및 ArchitectureBoundaryTest로 검증한다.
+// [한계] 다건 목록 조인(listViews)과 재처리 대상 배치 ID 선택·3자 대사 합계 집계는 jOOQ 읽기 경로가 담당한다.
 
 package com.settlebook.api.domain.voucher;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.springframework.data.domain.Persistable;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "accounting_vouchers")
-public class AccountingVoucherEntity {
+public class AccountingVoucherEntity implements Persistable<UUID> {
 
 	@Id
 	@Column(name = "id", nullable = false, updatable = false)
@@ -78,4 +77,64 @@ public class AccountingVoucherEntity {
 
 	@Column(name = "updated_at", nullable = false)
 	private Instant updatedAt;
+	@Transient
+	private boolean isNew = true;
+
+	public AccountingVoucherEntity(
+		UUID id,
+		UUID tenantId,
+		LocalDate businessDate,
+		UUID ledgerEntryId,
+		String idempotencyKey,
+		String erpProvider,
+		String status,
+		String externalVoucherNo,
+		int attemptCount,
+		String lastError,
+		Instant sentAt,
+		Instant createdAt,
+		Instant updatedAt
+	) {
+		this.id = id;
+		this.tenantId = tenantId;
+		this.businessDate = businessDate;
+		this.ledgerEntryId = ledgerEntryId;
+		this.idempotencyKey = idempotencyKey;
+		this.erpProvider = erpProvider;
+		this.status = status;
+		this.externalVoucherNo = externalVoucherNo;
+		this.attemptCount = attemptCount;
+		this.lastError = lastError;
+		this.sentAt = sentAt;
+		this.createdAt = createdAt;
+		this.updatedAt = updatedAt;
+		this.isNew = true;
+	}
+
+	@Override
+	public boolean isNew() {
+		return isNew;
+	}
+
+	@PostLoad
+	@PostPersist
+	void markNotNew() {
+		this.isNew = false;
+	}
+
+	public void applyDomainState(
+		String status,
+		String externalVoucherNo,
+		int attemptCount,
+		String lastError,
+		Instant sentAt,
+		Instant updatedAt
+	) {
+		this.status = status;
+		this.externalVoucherNo = externalVoucherNo;
+		this.attemptCount = attemptCount;
+		this.lastError = lastError;
+		this.sentAt = sentAt;
+		this.updatedAt = updatedAt;
+	}
 }

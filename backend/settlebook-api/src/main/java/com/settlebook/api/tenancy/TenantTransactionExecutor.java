@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 커넥션 풀 공유 환경에서 애플리케이션 버그로 인한 교차 고객사 데이터 노출을 PostgreSQL 엔진 수준에서 원천 차단해야 한다.
 // [동작] REQUIRES_NEW 트랜잭션을 열어 SET LOCAL ROLE settlebook_app과 트랜잭션 로컬 set_config(app.current_tenant_id)를
@@ -90,6 +90,21 @@ public class TenantTransactionExecutor {
 			action.run();
 			return null;
 		});
+	}
+
+	/**
+	 * Acquires a PostgreSQL transaction-scoped advisory lock inside an active tenant transaction
+	 * so application services do not depend directly on JdbcTemplate.
+	 */
+	public void acquireAdvisoryXactLock(String lockKey) {
+		if (lockKey == null || lockKey.isBlank()) {
+			throw new IllegalArgumentException("lockKey must not be blank");
+		}
+		jdbcTemplate.queryForObject(
+			"SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
+			Object.class,
+			lockKey
+		);
 	}
 
 	/**

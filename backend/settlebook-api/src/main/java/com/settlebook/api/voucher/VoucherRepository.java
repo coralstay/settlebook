@@ -1,27 +1,35 @@
 // ---
 // title: settlebook-api/voucher/VoucherRepository
-// description: 'AccountingVoucher 도메인 집합 루트를 jOOQ로 복원·저장·조회하는 육각형 영속 어댑터'
+// description: 'AccountingVoucher 단건 복원·상태 전이는 Spring Data JPA로, 다건 조인 조회·배치 재처리 ID 선택은 jOOQ로 분리한 영속 어댑터'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
-// [왜] VoucherDispatchService가 SQL/jOOQ 세부 사항을 직접 다루지 않고 풍부한 AccountingVoucher 도메인 객체만 조율하도록 영속 경계를 분리한다.
-// [동작] 행 수준 보안 트랜잭션 내부에서 전표·원장·분개선을 읽어 AccountingVoucher와 ERP 전송 페이로드를 복원하고,
-//   상태 저장 직전 FOR UPDATE 행 잠금으로 최신 전표를 재조회해 동시 실패 갱신 손실과 사서함 역행을 차단한다.
-// [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
+// [왜] DDD(AccountingVoucher 도메인 규칙 보호) + JPA(단건 상태/비관적 잠금/트랜잭션) + jOOQ(다건 조인·집합 조회)
+//   책임 분리를 강제하고 VoucherDispatchService를 영속 세부 구현에서 격리한다.
+// [동작] findForDispatch와 saveState는 AccountingVoucherJpaRepository·LedgerEntryRepository·LedgerLineRepository(JPA)로
+//   단건 애그리거트와 SENT 덮어쓰기 방지 잠금을 처리하고, listViews와 findReplayableVoucherIds는 jOOQ로 조회한다.
+// [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, M4ReconciliationAndQueryOptimizationTest,
+//   ConcurrencyStressIntegrationTest 및 ArchitectureBoundaryTest로 검증한다.
 // [한계] 호출자는 반드시 TenantTransactionExecutor 행 수준 보안 트랜잭션 경계 안에서 본 어댑터를 호출해야 한다.
 
 package com.settlebook.api.voucher;
 
 import static com.settlebook.api.jooq.Tables.ACCOUNTING_VOUCHERS;
 import static com.settlebook.api.jooq.Tables.LEDGER_ENTRIES;
-import static com.settlebook.api.jooq.Tables.LEDGER_LINES;
 
+import com.settlebook.api.domain.ledger.LedgerEntryEntity;
+import com.settlebook.api.domain.ledger.LedgerEntryId;
+import com.settlebook.api.domain.ledger.LedgerEntryRepository;
+import com.settlebook.api.domain.ledger.LedgerLineRepository;
+import com.settlebook.api.domain.voucher.AccountingVoucherEntity;
+import com.settlebook.api.domain.voucher.AccountingVoucherJpaRepository;
 import com.settlebook.api.kernel.VoucherStatus;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -32,22 +40,23 @@ import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
 /**
- * Hexagonal jOOQ persistence adapter translating between PostgreSQL tables and the rich AccountingVoucher aggregate.
+ * Hexagonal persistence adapter splitting single-aggregate AccountingVoucher state transitions (JPA)
+ * from multi-table voucher list views and batch replay queries (jOOQ).
  */
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class VoucherRepository {
 
+	private final AccountingVoucherJpaRepository voucherJpaRepository;
+	private final LedgerEntryRepository ledgerEntryRepository;
+	private final LedgerLineRepository ledgerLineRepository;
 	private final DSLContext dsl;
-
 	Optional<VoucherDispatchBundle> findForDispatch(UUID tenantId, UUID voucherId) {
-		var maybeRow = dsl.selectFrom(ACCOUNTING_VOUCHERS)
-			.where(ACCOUNTING_VOUCHERS.ID.eq(voucherId))
-			.fetchOptional();
-		if (maybeRow.isEmpty()) {
+		Optional<AccountingVoucherEntity> maybeVoucher = voucherJpaRepository.findById(voucherId);
+		if (maybeVoucher.isEmpty()) {
 			return Optional.empty();
 		}
-		var row = maybeRow.get();
+		AccountingVoucherEntity row = maybeVoucher.get();
 
 		AccountingVoucher voucher = AccountingVoucher.reconstitute(
 			row.getId(),
@@ -60,30 +69,32 @@ class VoucherRepository {
 			row.getExternalVoucherNo(),
 			row.getAttemptCount(),
 			row.getLastError(),
-			row.getSentAt(),
-			row.getUpdatedAt()
+			row.getSentAt() == null ? null : OffsetDateTime.ofInstant(row.getSentAt(), ZoneOffset.UTC),
+			OffsetDateTime.ofInstant(row.getUpdatedAt(), ZoneOffset.UTC)
 		);
 
-		var maybeEntry = dsl.selectFrom(LEDGER_ENTRIES)
-			.where(LEDGER_ENTRIES.ID.eq(voucher.ledgerEntryId()))
-			.and(LEDGER_ENTRIES.BUSINESS_DATE.eq(voucher.businessDate()))
-			.fetchOptional();
+		Optional<LedgerEntryEntity> maybeEntry = ledgerEntryRepository.findById(
+			new LedgerEntryId(voucher.ledgerEntryId(), voucher.businessDate())
+		);
 		if (maybeEntry.isEmpty()) {
 			return Optional.empty();
 		}
-		var entry = maybeEntry.get();
+		LedgerEntryEntity entry = maybeEntry.get();
 
-		List<AccountingErpClient.ErpVoucherLine> lines = dsl.selectFrom(LEDGER_LINES)
-			.where(LEDGER_LINES.LEDGER_ENTRY_ID.eq(entry.getId()))
-			.and(LEDGER_LINES.BUSINESS_DATE.eq(entry.getBusinessDate()))
-			.orderBy(LEDGER_LINES.LINE_NO.asc())
-			.fetch(l -> new AccountingErpClient.ErpVoucherLine(
-				l.getEntrySide(),
-				l.getAccountCode(),
-				l.getAccountName(),
-				l.getAmountKrw(),
-				l.getMemo()
-			));
+		List<AccountingErpClient.ErpVoucherLine> lines = ledgerLineRepository
+			.findByLedgerEntryIdAndIdBusinessDateOrderByLineNoAsc(
+				entry.getId().getId(),
+				entry.getId().getBusinessDate()
+			)
+			.stream()
+			.map(line -> new AccountingErpClient.ErpVoucherLine(
+				line.getEntrySide(),
+				line.getAccountCode(),
+				line.getAccountName(),
+				line.getAmountKrw(),
+				line.getMemo()
+			))
+			.toList();
 
 		var request = new AccountingErpClient.ErpVoucherRequest(
 			tenantId,
@@ -97,10 +108,8 @@ class VoucherRepository {
 	}
 
 	Optional<AccountingVoucher> findByIdForUpdate(UUID voucherId) {
-		return dsl.selectFrom(ACCOUNTING_VOUCHERS)
-			.where(ACCOUNTING_VOUCHERS.ID.eq(voucherId))
-			.forUpdate()
-			.fetchOptional(row -> AccountingVoucher.reconstitute(
+		return voucherJpaRepository.findForUpdateById(voucherId)
+			.map(row -> AccountingVoucher.reconstitute(
 				row.getId(),
 				row.getTenantId(),
 				row.getBusinessDate(),
@@ -111,23 +120,26 @@ class VoucherRepository {
 				row.getExternalVoucherNo(),
 				row.getAttemptCount(),
 				row.getLastError(),
-				row.getSentAt(),
-				row.getUpdatedAt()
+				row.getSentAt() == null ? null : OffsetDateTime.ofInstant(row.getSentAt(), ZoneOffset.UTC),
+				OffsetDateTime.ofInstant(row.getUpdatedAt(), ZoneOffset.UTC)
 			));
 	}
 
 	void saveState(AccountingVoucher voucher) {
-		// Guard against stale concurrent failure overwriting an already SENT voucher
-		dsl.update(ACCOUNTING_VOUCHERS)
-			.set(ACCOUNTING_VOUCHERS.STATUS, voucher.status().name())
-			.set(ACCOUNTING_VOUCHERS.EXTERNAL_VOUCHER_NO, voucher.externalVoucherNo())
-			.set(ACCOUNTING_VOUCHERS.ATTEMPT_COUNT, voucher.attemptCount())
-			.set(ACCOUNTING_VOUCHERS.LAST_ERROR, voucher.lastError())
-			.set(ACCOUNTING_VOUCHERS.SENT_AT, voucher.sentAt())
-			.set(ACCOUNTING_VOUCHERS.UPDATED_AT, voucher.updatedAt())
-			.where(ACCOUNTING_VOUCHERS.ID.eq(voucher.id()))
-			.and(ACCOUNTING_VOUCHERS.STATUS.ne(VoucherStatus.SENT.name()))
-			.execute();
+		// Pessimistic row lock + SENT guard via JPA prevents stale concurrent failure overwriting an already SENT voucher
+		voucherJpaRepository.findForUpdateById(voucher.id()).ifPresent(entity -> {
+			if (!VoucherStatus.SENT.name().equals(entity.getStatus())) {
+				entity.applyDomainState(
+					voucher.status().name(),
+					voucher.externalVoucherNo(),
+					voucher.attemptCount(),
+					voucher.lastError(),
+					voucher.sentAt() == null ? null : voucher.sentAt().toInstant(),
+					voucher.updatedAt().toInstant()
+				);
+				voucherJpaRepository.saveAndFlush(entity);
+			}
+		});
 	}
 
 	List<UUID> findReplayableVoucherIds(int limit, OffsetDateTime stalePendingBefore) {

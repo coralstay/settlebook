@@ -1,18 +1,19 @@
 // ---
 // title: settlebook-api/test/ArchitectureBoundaryTest
-// description: '계층 경계·순수 공유 커널·도메인 모델 격리·영속 어댑터 분리·JPA 지연 로딩·엔티티/도메인 세터 금지·모든 인스턴스 필드 private 강제·부동소수점 금지·PreAuthorize 필수·순환 의존성을 강제하는 ArchUnit 19규칙 테스트'
+// description: '계층 경계·순수 공유 커널·DDD+JPA+jOOQ 책임 분리·OpenFeature 격리·JPA 지연 로딩·엔티티/도메인 세터 금지·모든 인스턴스 필드 private 강제·부동소수점 금지·PreAuthorize 필수·순환 의존성을 강제하는 ArchUnit 23규칙 테스트'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
-// [왜] 정산 코어·공유 커널·풍부한 도메인 모델의 순수성, 응용 서비스의 원시 jOOQ 우회 차단, 부동소수점 화폐 금지,
+// [왜] 정산 코어·공유 커널·풍부한 도메인 모델의 순수성, DDD+JPA(단건 쓰기)+jOOQ(대량 3자 대사/집합 쿼리) 경계,
+//   응용 서비스의 원시 jOOQ·JdbcTemplate 우회 차단, OpenFeature 피처 계층의 영속성 무의존, 부동소수점 화폐 금지,
 //   컨트롤러 영속성 직접 접근 차단, 보호 API @PreAuthorize 누락과 모듈 순환 의존을 빌드 시점에 자동 강제한다.
 // [동작] 준비: @AnalyzeClasses로 com.settlebook.api 운영 바이트코드 전체 스캔 →
-//   실행: 19개 @ArchTest 규칙 평가(일반 규칙·공유 커널·풍부한 도메인 모델·영속 어댑터·JPA 지연 로딩·엔티티/도메인 캡슐화·private 필드 강제·보안·무순환 슬라이스) →
+//   실행: 23개 @ArchTest 규칙 평가(일반 규칙·공유 커널·풍부한 도메인 모델·DDD/JPA/jOOQ 경계·OpenFeature 격리·JPA 지연 로딩·엔티티/도메인 캡슐화·private 필드 강제·보안·무순환 슬라이스) →
 //   단언: 모든 아키텍처 불변식 위반 0건 확인.
-// [확인] 이 테스트 파일 자체 실행 통과(./gradlew check, 2026-12-14).
+// [확인] 이 테스트 파일 자체 실행 통과(./gradlew :settlebook-api:check).
 // [한계] 정적 바이트코드 의존성만 검사하므로 런타임 @PreAuthorize SpEL 표현식 오타나 동적 리플렉션 우회,
 //   그리고 테스트 코드 자체(DoNotIncludeTests)의 규칙 위반은 검출하지 않는다.
 
@@ -65,7 +66,10 @@ import java.util.Calendar;
 import java.util.Date;
 import org.jooq.DSLContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.stereotype.Repository;
+import org.springframework.stereotype.Service;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -130,16 +134,16 @@ class ArchitectureBoundaryTest {
 
 	@ArchTest
 	static final ArchRule domainPackageMustNotDependOnOuterApplicationLayers = noClasses()
-		.that().resideInAPackage("..domain..")
+		.that().resideInAPackage("com.settlebook.api.domain..")
 		.should().dependOnClassesThat().resideInAnyPackage(
-			"..security..",
-			"..ingestion..",
-			"..outbox..",
-			"..voucher..",
-			"..reconciliation..",
-			"..settlement.api..",
-			"..settlement.service..",
-			"..config.."
+			"com.settlebook.api.security..",
+			"com.settlebook.api.ingestion..",
+			"com.settlebook.api.outbox..",
+			"com.settlebook.api.voucher..",
+			"com.settlebook.api.reconciliation..",
+			"com.settlebook.api.settlement.api..",
+			"com.settlebook.api.settlement.service..",
+			"com.settlebook.api.config.."
 		);
 
 	@ArchTest
@@ -224,6 +228,36 @@ class ArchitectureBoundaryTest {
 				}
 			}
 		});
+
+	@ArchTest
+	static final ArchRule applicationServicesMustNotDependOnRawJdbcTemplateOrEntityManager = noClasses()
+		.that().areAnnotatedWith(Service.class)
+		.should().dependOnClassesThat().areAssignableTo(JdbcTemplate.class)
+		.orShould().dependOnClassesThat().areAssignableTo(NamedParameterJdbcTemplate.class)
+		.orShould().dependOnClassesThat().areAssignableTo(EntityManager.class)
+		.orShould().dependOnClassesThat().areAssignableTo(DSLContext.class);
+
+	@ArchTest
+	static final ArchRule singleAggregateLedgerPostingWriteAdapterMustUseJpaOnly = noClasses()
+		.that().haveSimpleName("LedgerPostingRepository")
+		.should().dependOnClassesThat().areAssignableTo(DSLContext.class)
+		.orShould().dependOnClassesThat().areAssignableTo(JdbcTemplate.class);
+
+	@ArchTest
+	static final ArchRule repositoriesMustNotBypassJpaOrJooqWithRawJdbcTemplate = noClasses()
+		.that().areAnnotatedWith(Repository.class)
+		.should().dependOnClassesThat().areAssignableTo(JdbcTemplate.class)
+		.orShould().dependOnClassesThat().areAssignableTo(NamedParameterJdbcTemplate.class);
+
+	@ArchTest
+	static final ArchRule openFeatureLayerMustStayDecoupledFromPersistenceAdapters = noClasses()
+		.that().resideInAPackage("..feature..")
+		.should().dependOnClassesThat().resideInAnyPackage(
+			"jakarta.persistence..",
+			"org.jooq..",
+			"org.springframework.jdbc..",
+			"org.springframework.data.."
+		);
 
 	@ArchTest
 	static final ArchRule jpaEntitiesAndRichDomainModelsMustNeverExposePublicSetters = noMethods()

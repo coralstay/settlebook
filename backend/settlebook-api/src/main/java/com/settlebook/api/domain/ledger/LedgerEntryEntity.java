@@ -1,44 +1,41 @@
 // ---
 // title: settlebook-api/domain/ledger/LedgerEntryEntity
-// description: '월별 범위 파티셔닝과 불변 원장 원칙을 반영한 복식부기 분개 헤더 JPA 엔티티'
+// description: '월별 범위 파티셔닝과 불변 원장 원칙을 반영해 복식부기 분개 헤더를 JPA로 영속화하는 엔티티'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
-// [왜] 정산 회계 원장은 사후 수정 없이 추가·역분개(REVERSAL)로만 이력을 남겨야 하며, 대량 분개 조회
-//   성능과 감사 추적을 위해 영업일 기준 월별 파티션과 멱등성·차대변 합계 일치를 스키마 계층에서
-//   보장해야 한다.
-// [동작] ledger_entries 테이블에 매핑되며 복합 기본 키 LedgerEntryId(id, businessDate)를 사용한다.
-//   모든 컬럼을 updatable = false로 선언해 JPA 갱신을 막고, 차변·대변 합계는 부동소수점 오차를 피하기
-//   위해 원화 정수(long / BIGINT)로 저장한다. 데이터베이스 계층에서는 강제 행 수준 보안, 차대변 합계
-//   CHECK 제약, (tenant_id, idempotency_key, business_date) 유일 제약이 함께 적용된다.
-// [확인] Hibernate 7 ddl-auto=validate, M1FoundationIntegrationTest(월별 파티션 배치·지연 대차균형
-//   트리거 롤백), M2SecurityAndRulesIntegrationTest(규칙 엔진 분개 초안 저장), ArchitectureBoundaryTest
-//   (부동소수점 필드 금지·도메인 계층 격리)로 검증됨.
-// [한계] 실제 수집·조회 파이프라인은 jOOQ 생성 테이블로 직접 읽고 쓰며, 이 엔티티는 스키마 계약 검증과
-//   기반 통합 테스트 저장 경로에 주로 쓰인다. 일부 컬럼(storeId, orderId, entryType 등)의 getter가
-//   생략되어 있고 분개 라인 대차 균형 검증은 엔티티 내부가 아닌 데이터베이스 지연 트리거와 정산 엔진이
-//   담당한다.
+// [왜] 정산 회계 원장의 단건 기장·역분개 헤더 저장과 원분개·전표 조회 복원을 Spring Data JPA 쓰기 경계로 일관 관리하고,
+//   커밋 시점 데이터베이스 지연 대차균형 트리거와 월별 파티션 라우팅을 실운영 경로에서 직접 활용한다.
+// [동작] ledger_entries 테이블에 복합 키 LedgerEntryId(id, businessDate)로 매핑되며 모든 컬럼이 updatable = false다.
+//   Persistable<LedgerEntryId> 구현으로 신규 기장 시 불필요한 SELECT 없이 직접 INSERT를 수행한다.
+// [확인] M1FoundationIntegrationTest, M2SecurityAndRulesIntegrationTest, M3EndToEndPipelineIntegrationTest,
+//   M4ReconciliationAndQueryOptimizationTest 및 ArchitectureBoundaryTest로 검증한다.
+// [한계] 다건 키셋 페이지네이션(LedgerQueryRepository)과 3자 대사 합계 집계(ReconciliationRepository)는 jOOQ 읽기 경로가 담당한다.
 
 package com.settlebook.api.domain.ledger;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.springframework.data.domain.Persistable;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "ledger_entries")
-public class LedgerEntryEntity {
+public class LedgerEntryEntity implements Persistable<LedgerEntryId> {
 
 	@EmbeddedId
 	private LedgerEntryId id;
@@ -76,6 +73,8 @@ public class LedgerEntryEntity {
 	@Column(name = "posted_at", nullable = false, updatable = false)
 	private Instant postedAt;
 
+	@Transient
+	private boolean isNew = true;
 	public LedgerEntryEntity(
 		LedgerEntryId id,
 		UUID tenantId,
@@ -102,5 +101,16 @@ public class LedgerEntryEntity {
 		this.totalCreditKrw = totalCreditKrw;
 		this.description = description;
 		this.postedAt = postedAt;
+		this.isNew = true;
+	}
+	@Override
+	public boolean isNew() {
+		return isNew;
+	}
+
+	@PostLoad
+	@PostPersist
+	void markNotNew() {
+		this.isNew = false;
 	}
 }

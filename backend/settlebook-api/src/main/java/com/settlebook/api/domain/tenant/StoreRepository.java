@@ -1,29 +1,36 @@
 // ---
 // title: settlebook-api/domain/tenant/StoreRepository
-// description: '가맹점 엔티티(StoreEntity)의 저장과 테넌트별 목록 조회용 Spring Data JPA 저장소'
+// description: '가맹점 엔티티(StoreEntity) 저장·테넌트별 조회·주문 수집 시 매장 단위 비관적 잠금을 담당하는 Spring Data JPA 저장소'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-19'
 // ---
-// [왜] 로컬 시더와 통합 테스트에서 테넌트 소속 매장을 영속화하고 필요 시 특정 테넌트의 매장 목록을
-//   조회할 Spring Data JPA 저장소가 필요하다.
-// [동작] JpaRepository<StoreEntity, UUID>를 확장해 기본 저장 메서드를 제공하며 findAllByTenantId로
-//   테넌트 식별자 기준 매장 목록 조회 파생 메서드를 선언한다.
-// [확인] saveAndFlush 저장과 행 수준 보안 WITH CHECK 위반 차단이 M1FoundationIntegrationTest·
-//   M2SecurityAndRulesIntegrationTest·M3EndToEndPipelineIntegrationTest·M3HardeningAndEdgeCaseTest·
-//   M3PubSubEmulatorIntegrationTest·M4ReconciliationAndQueryOptimizationTest와 ArchitectureBoundaryTest로
-//   검증됨. findAllByTenantId 메서드는 현재 호출처와 전용 테스트가 없어 미검증.
-// [한계] stores 테이블에 강제 행 수준 보안이 적용되어 있으므로 반드시 TenantTransactionExecutor 안에서
-//   호출해야 하며, 테넌트 문맥 없이 호출하면 저장 실패 또는 빈 목록을 반환한다.
+// [왜] 테넌트 소속 매장을 영속화·조회하고, 동일 매장의 동시 주문 처리 시 구간 누진 로열티 Write Skew를
+//   차단하는 매장 단위 비관적 행 잠금(PESSIMISTIC_WRITE)을 JPA 단건 트랜잭션 경계로 일관 제공해야 한다.
+// [동작] JpaRepository<StoreEntity, UUID>, findAllByTenantId, findForUpdateByStoreCode(@Lock PESSIMISTIC_WRITE)를 제공한다.
+// [확인] M1~M4 통합 테스트, ConcurrencyStressIntegrationTest 및 ArchitectureBoundaryTest로 검증한다.
+// [한계] stores 테이블에 강제 행 수준 보안이 적용되어 있으므로 반드시 TenantTransactionExecutor 안에서 호출해야 한다.
 
 package com.settlebook.api.domain.tenant;
 
+import jakarta.persistence.LockModeType;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface StoreRepository extends JpaRepository<StoreEntity, UUID> {
+
 	List<StoreEntity> findAllByTenantId(UUID tenantId);
+
+	Optional<StoreEntity> findByStoreCode(String storeCode);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("SELECT s FROM StoreEntity s WHERE s.storeCode = :storeCode")
+	Optional<StoreEntity> findForUpdateByStoreCode(@Param("storeCode") String storeCode);
 }

@@ -1,18 +1,18 @@
 // ---
 // title: settlebook-api/settlement/service/TenantRuleService
-// description: '행 수준 보안 트랜잭션으로 고객사 불변 버전 정산 규칙을 생성·조회·시점 해석·미리보기하는 서비스'
+// description: '행 수준 보안 트랜잭션과 Spring Data JPA로 고객사 불변 버전 정산 규칙을 생성·조회·시점 해석·미리보기하는 서비스'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
-// [왜] 정산 규칙이 변경되어도 과거 주문 시점에 적용되었던 규칙 스냅샷을 재현할 수 있도록 불변 버전 관리가 필요하다.
-// [동작] 행 수준 보안 트랜잭션 안에서 고객사별 최신 버전 번호를 증가시켜 JSONB 명세를 저장하고,
-//   특정 시각 기준 유효 규칙을 조회해 SettlementCalculationEngine 미리보기 계산을 실행한다.
-// [확인] M2SecurityAndRulesIntegrationTest, M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest,
-//   M3PubSubEmulatorIntegrationTest, M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
-// [한계] 동일 테넌트 규칙 생성은 트랜잭션 범위 PostgreSQL 자문 잠금(pg_advisory_xact_lock)으로 직렬화되므로 초당 수천 건의 동시 규칙 변경 워크로드에는 적합하지 않다.
+// [왜] 정산 규칙이 변경되어도 과거 주문 시점에 적용되었던 규칙 스냅샷을 재현할 수 있도록 불변 버전 관리가 필요하며,
+//   응용 서비스는 원시 JdbcTemplate 없이 도메인 규칙과 Spring Data JPA 저장소·TenantTransactionExecutor만 조율해야 한다.
+// [동작] 행 수준 보안 트랜잭션 안에서 TenantTransactionExecutor.acquireAdvisoryXactLock()으로 테넌트 버전 채번을
+//   직렬화하고, TenantSettlementRuleRepository(JPA)로 버전 저장·유효 규칙 해석 후 SettlementCalculationEngine을 실행한다.
+// [확인] M2~M4 통합 테스트, ConcurrencyStressIntegrationTest 및 ArchitectureBoundaryTest로 검증한다.
+// [한계] 동일 테넌트 규칙 생성은 트랜잭션 범위 PostgreSQL 자문 잠금으로 직렬화된다.
 
 package com.settlebook.api.settlement.service;
 
@@ -34,7 +34,6 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -51,10 +50,8 @@ public class TenantRuleService {
 	private final TenantSettlementRuleRepository ruleRepository;
 	private final TenantTransactionExecutor tenantTx;
 	private final SettlementCalculationEngine calculationEngine;
-	private final JdbcTemplate jdbcTemplate;
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
-
 	public RuleSnapshot createNewVersion(
 		@NonNull UUID tenantId,
 		@Nullable Instant effectiveFrom,
@@ -68,13 +65,7 @@ public class TenantRuleService {
 		String specJson = objectMapper.writeValueAsString(spec);
 
 		return tenantTx.executeAsTenant(tenantId, () -> {
-			// Serialize version numbering per tenant using a transaction-scoped advisory lock
-			// so concurrent rule updates produce contiguous versions without duplicate-key collisions.
-			jdbcTemplate.queryForObject(
-				"SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
-				Object.class,
-				"tenant-rule-version:" + tenantId
-			);
+			tenantTx.acquireAdvisoryXactLock("tenant-rule-version:" + tenantId);
 			int nextVersion = ruleRepository.findTopByTenantIdOrderByVersionDesc(tenantId)
 				.map(r -> r.getVersion() + 1)
 				.orElse(1);

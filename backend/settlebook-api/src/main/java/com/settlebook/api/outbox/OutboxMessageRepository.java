@@ -1,25 +1,30 @@
 // ---
 // title: settlebook-api/outbox/OutboxMessageRepository
-// description: 'OutboxMessage 도메인 집합 루트의 비차단 선점(FOR UPDATE SKIP LOCKED)·복원·저장을 담당하는 jOOQ 영속 어댑터'
+// description: 'OutboxMessage 단건 조회·상태 전이는 Spring Data JPA로, 배치 비차단 선점(FOR UPDATE SKIP LOCKED)은 jOOQ로 분리한 영속 어댑터'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
-// [왜] OutboxRelayWorker가 SQL 잠금·갱신 세부 사항을 직접 다루지 않고 OutboxMessage 도메인 행위와 외부 발행만 조율하도록 영속 경계를 분리한다.
-// [동작] 활성 고객사 조회, FOR UPDATE SKIP LOCKED 30초 가시성 임대 선점, 단건 OutboxMessage 복원 및 상태 저장을 jOOQ로 수행한다.
-// [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest(8스레드 동시 경합), ArchitectureBoundaryTest로 검증했다.
+// [왜] DDD(OutboxMessage 도메인 규칙) + JPA(단건 상태/잠금/트랜잭션) + jOOQ(배치 집합 선점 쿼리)
+//   책임 분리를 일관 적용해 단건 상태 전이와 고동시성 배치 선점의 장점을 동시에 확보한다.
+// [동작] findActiveTenantIds·findById·saveState(PESSIMISTIC_WRITE + PENDING 가드)는 JPA 저장소로 처리하고,
+//   claimPendingBatch(FOR UPDATE SKIP LOCKED + 30초 가시성 임대 일괄 갱신)는 jOOQ로 수행한다.
+// [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest(8스레드 동시 경합),
+//   M3PubSubEmulatorIntegrationTest 및 ArchitectureBoundaryTest로 검증한다.
 // [한계] claimPendingBatch·findById·saveState는 반드시 TenantTransactionExecutor 행 수준 보안 트랜잭션 안에서 호출해야 한다.
 
 package com.settlebook.api.outbox;
 
 import static com.settlebook.api.jooq.Tables.OUTBOX_EVENTS;
-import static com.settlebook.api.jooq.Tables.TENANTS;
 
+import com.settlebook.api.domain.outbox.OutboxEventJpaRepository;
+import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.kernel.OutboxStatus;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -33,21 +38,20 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Hexagonal jOOQ persistence adapter for OutboxMessage locking, claiming, and state transitions.
+ * Hexagonal persistence adapter splitting single-entity OutboxMessage state transitions (JPA)
+ * from PostgreSQL FOR UPDATE SKIP LOCKED batch queue claiming (jOOQ).
  */
 @Slf4j
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class OutboxMessageRepository {
 
+	private final OutboxEventJpaRepository outboxEventJpaRepository;
+	private final TenantRepository tenantRepository;
 	private final DSLContext dsl;
 	private final ObjectMapper objectMapper;
-
 	List<UUID> findActiveTenantIds() {
-		return dsl.select(TENANTS.ID)
-			.from(TENANTS)
-			.where(TENANTS.STATUS.eq("ACTIVE"))
-			.fetch(TENANTS.ID);
+		return tenantRepository.findIdsByStatus("ACTIVE");
 	}
 
 	List<VoucherCreatedEvent> claimPendingBatch(int batchSize, OffsetDateTime now, OffsetDateTime leaseUntil) {
@@ -98,31 +102,32 @@ class OutboxMessageRepository {
 	}
 
 	Optional<OutboxMessage> findByIdForUpdate(UUID outboxId) {
-		return dsl.selectFrom(OUTBOX_EVENTS)
-			.where(OUTBOX_EVENTS.ID.eq(outboxId))
-			.forUpdate()
-			.fetchOptional(rec -> OutboxMessage.reconstitute(
-				rec.getId(),
-				rec.getTenantId(),
-				OutboxStatus.fromCode(rec.getStatus()),
-				rec.getRetryCount(),
-				rec.getNextAttemptAt(),
-				rec.getPublishedAt(),
-				rec.getLastError()
+		return outboxEventJpaRepository.findForUpdateById(outboxId)
+			.map(entity -> OutboxMessage.reconstitute(
+				entity.getId(),
+				entity.getTenantId(),
+				OutboxStatus.fromCode(entity.getStatus()),
+				entity.getRetryCount(),
+				OffsetDateTime.ofInstant(entity.getNextAttemptAt(), ZoneOffset.UTC),
+				entity.getPublishedAt() == null ? null : OffsetDateTime.ofInstant(entity.getPublishedAt(), ZoneOffset.UTC),
+				entity.getLastError()
 			));
 	}
 
 	void saveState(OutboxMessage message) {
-		// Guard against an expired-lease slow worker overwriting an already-PUBLISHED row
-		dsl.update(OUTBOX_EVENTS)
-			.set(OUTBOX_EVENTS.STATUS, message.status().name())
-			.set(OUTBOX_EVENTS.RETRY_COUNT, message.retryCount())
-			.set(OUTBOX_EVENTS.NEXT_ATTEMPT_AT, message.nextAttemptAt())
-			.set(OUTBOX_EVENTS.PUBLISHED_AT, message.publishedAt())
-			.set(OUTBOX_EVENTS.LAST_ERROR, message.lastError())
-			.where(OUTBOX_EVENTS.ID.eq(message.id()))
-			.and(OUTBOX_EVENTS.STATUS.eq(OutboxStatus.PENDING.name()))
-			.execute();
+		// Pessimistic lock + PENDING guard via JPA prevents an expired-lease slow worker overwriting PUBLISHED rows
+		outboxEventJpaRepository.findForUpdateById(message.id()).ifPresent(entity -> {
+			if (OutboxStatus.PENDING.name().equals(entity.getStatus())) {
+				entity.applyDomainState(
+					message.status().name(),
+					message.retryCount(),
+					message.nextAttemptAt().toInstant(),
+					message.publishedAt() == null ? null : message.publishedAt().toInstant(),
+					message.lastError()
+				);
+				outboxEventJpaRepository.saveAndFlush(entity);
+			}
+		});
 	}
 }
 
