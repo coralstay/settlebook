@@ -546,8 +546,9 @@ class CiCdPipelineContractTest(unittest.TestCase):
         )
 
         review_text = (WORKFLOWS_DIR / "weekly-copilot-review.yml").read_text(encoding="utf-8")
+        self.assertNotIn("schedule:", review_text, "weekly-copilot-review.yml must be manual workflow_dispatch only (ADR-0001 T2)")
         for token in (
-            'cron: "30 0 * * 1"',
+            "workflow_dispatch:",
             "dry_run",
             "COPILOT_GITHUB_TOKEN",
             "@github/copilot@1.0.125",

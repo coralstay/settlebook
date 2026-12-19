@@ -1,19 +1,18 @@
 # ---
 # title: .github/workflows/weekly-copilot-review.yml
-# description: '매주 월요일 오전 09:30 KST(00:30 UTC)에 지난주 증분 변경분을 GitHub Copilot으로 읽기 전용 코드 리뷰해 docs/reviews/ 파일로 기록·검증하고 풀 리퀘스트를 여는 워크플로'
+# description: '수동 실행(workflow_dispatch)으로 증분·전체 변경분을 GitHub Copilot 읽기 전용 코드 리뷰해 docs/reviews/ 파일로 기록·검증하고 풀 리퀘스트를 여는 감사 워크플로'
 # authors: [coralstay]
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-19'
 # ---
 
 name: Weekly Copilot Code Review
 
 on:
-  schedule:
-    # 매주 월요일 00:30 UTC = 09:30 Asia/Seoul (weekly-report.yml 09:00 KST와 30분 시차)
-    - cron: "30 0 * * 1"
+  # 일상 코드 리뷰는 저장소 규칙 집합(coralstay-main-standard)의 네이티브 Pull Request Copilot 리뷰로 일원화하고,
+  # 본 워크플로는 아카이브 감사가 필요할 때만 수동 실행(workflow_dispatch)한다 (coralstay/.github ADR-0001 T2).
   workflow_dispatch:
     inputs:
       review_mode:
@@ -201,11 +200,11 @@ jobs:
           fi
           BRANCH="chore/weekly-copilot-review"
           DATE_TAG="$(date -u +%Y-%m-%d)"
-          PR_TITLE="chore(reviews): 주간 GitHub Copilot 코드 리뷰 기록 (${DATE_TAG})"
-          PR_BODY="매주 월요일 오전 09:30 KST 자동 실행으로 기록된 증분 GitHub Copilot 코드 리뷰(\`${REVIEW_FILE}\`, 비교 범위 \`${REVIEW_RANGE}\`, 인덱스 \`docs/reviews/LATEST.md\`)입니다."
+          PR_TITLE="chore(reviews): 수동 GitHub Copilot 코드 리뷰 감사 기록 (${DATE_TAG})"
+          PR_BODY="\`workflow_dispatch\` 수동 감사 실행(${DATE_TAG})으로 기록된 GitHub Copilot 코드 리뷰(\`${REVIEW_FILE}\`, 비교 범위 \`${REVIEW_RANGE}\`, 인덱스 \`docs/reviews/LATEST.md\`)입니다."
           python3 scripts/create_verified_pr_commit.py \
             --branch "$BRANCH" \
-            --headline "chore(reviews): 주간 GitHub Copilot 코드 리뷰 기록 (${DATE_TAG})" \
+            --headline "chore(reviews): 수동 GitHub Copilot 코드 리뷰 감사 기록 (${DATE_TAG})" \
             --allowed-prefix "docs/reviews/"
           EXISTING="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
           if [ -z "$EXISTING" ]; then

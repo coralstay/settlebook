@@ -46,7 +46,7 @@ flowchart TD
     MON0900["매주 월요일 09:00 한국 표준시"] --> DEP["dependabot.yml (Gradle · npm · Docker · Terraform · Actions)"]
     MON0900 --> WREP["weekly-report.yml (기계 실측 리포트 -> docs/reports/ 풀 리퀘스트)"]
     MON0915["매주 월요일 09:15 한국 표준시"] --> WOPS["weekly-ops-report.yml (라이브 가용성·TLS·단가·공급망 -> docs/ops-reports/ 풀 리퀘스트)"]
-    MON0930["매주 월요일 09:30 한국 표준시"] --> WREV["weekly-copilot-review.yml (증분 변경분 읽기 전용 리뷰 -> docs/reviews/ 풀 리퀘스트)"]
+    MANUAL_REV["수동 감사 실행 (workflow_dispatch)"] --> WREV["weekly-copilot-review.yml (증분·스냅샷 읽기 전용 리뷰 -> docs/reviews/ 풀 리퀘스트)"]
 ```
 
 ---
@@ -67,7 +67,7 @@ flowchart TD
 | [`cloudbuild.yaml`](../../cloudbuild.yaml) | `Google Cloud Build` 트리거 또는 수동 제출 | `Gradle` 실행 `JAR` 빌드 → 이미지 3종 빌드·`Artifact Registry` 푸시 → `Google Cloud Deploy` 릴리즈(`rel-${SHORT_SHA}`, `skaffold.yaml`) 생성 | `Google Kubernetes Engine` 배포 릴리즈 | `Google Cloud` 서비스 계정 권한 |
 | [`.github/workflows/weekly-report.yml`](../../.github/workflows/weekly-report.yml) | 매주 월요일 09:00 한국 표준시(`0 0 * * 1`), 수동 실행 | 백엔드 9계층 전체 검증(`./gradlew check pitest`), 프론트엔드·`Terraform`·`Helm`·`gitleaks`·`trivy`·`actionlint` 실측 후 `scripts/generate_verification_reports.py` 실행 및 `--check` 무결성 검증 | `docs/reports/` 갱신 시 `chore/weekly-verification-report` 브랜치 풀 리퀘스트 생성·갱신 | 기본 `GITHUB_TOKEN` |
 | [`.github/workflows/weekly-ops-report.yml`](../../.github/workflows/weekly-ops-report.yml) | 매주 월요일 09:15 한국 표준시(`15 0 * * 1`), 수동 실행 | [`scripts/generate_ops_report.py`](../../scripts/generate_ops_report.py)로 라이브 엔드포인트·`TLS` 만료·보안 헤더·서울 리전 실시간 단가·의존성 공급망·주간 활동을 원시 JSON으로 수집하고 `--check` 무결성 검증 | `docs/ops-reports/OPS_REPORT.md` 및 원시 JSON 갱신 시 `chore/weekly-ops-report` 브랜치 풀 리퀘스트 생성·갱신 | 기본 `GITHUB_TOKEN` (선택: `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DRIFT_SERVICE_ACCOUNT`) |
-| [`.github/workflows/weekly-copilot-review.yml`](../../.github/workflows/weekly-copilot-review.yml) | 매주 월요일 09:30 한국 표준시(`30 0 * * 1`), 수동 실행 | 2단계 권한 분리 잡: ① `review` 잡(`contents: read`, 버전 고정 `@github/copilot@1.0.125`)으로 증분 변경분 읽기 전용 코드 리뷰·검증·아티팩트 업로드 → ② `open-pr` 잡(`contents: write`, `pull-requests: write`, `COPILOT_GITHUB_TOKEN` 미접근)으로 아티팩트 재검증 후 풀 리퀘스트 생성 | `docs/reviews/weekly/YYYY-MM-DD.md`·`docs/reviews/LATEST.md`를 `chore/weekly-copilot-review` 브랜치 풀 리퀘스트로 생성·갱신 | 필수 비밀값: `COPILOT_GITHUB_TOKEN` (개인 구독 세분화 개인 접근 토큰, `review` 잡에만 주입) |
+| [`.github/workflows/weekly-copilot-review.yml`](../../.github/workflows/weekly-copilot-review.yml) | 수동 실행 전용(`workflow_dispatch`; 일상 리뷰는 저장소 규칙 집합 네이티브 Copilot 리뷰로 일원화) | 2단계 권한 분리 잡: ① `review` 잡(`contents: read`, 버전 고정 `@github/copilot@1.0.125`)으로 증분 변경분 읽기 전용 코드 리뷰·검증·아티팩트 업로드 → ② `open-pr` 잡(`contents: write`, `pull-requests: write`, `COPILOT_GITHUB_TOKEN` 미접근)으로 아티팩트 재검증 후 풀 리퀘스트 생성 | `docs/reviews/weekly/YYYY-MM-DD.md`·`docs/reviews/LATEST.md`를 `chore/weekly-copilot-review` 브랜치 풀 리퀘스트로 생성·갱신 | 필수 비밀값: `COPILOT_GITHUB_TOKEN` (개인 구독 세분화 개인 접근 토큰, `review` 잡에만 주입) |
 | [`.github/dependabot.yml`](../../.github/dependabot.yml) | 매주 월요일 09:00 한국 표준시 | `gradle(/backend)`, `npm(/frontend)`, `docker`(3개 경로), `terraform(/infra/terraform)`, `github-actions` 5개 생태계 묶음 업데이트 | 생태계별 그룹 풀 리퀘스트 자동 생성 | 없음 |
 
 ---
@@ -76,7 +76,7 @@ flowchart TD
 
 ### 4.1 기계 실측 리포트와 분리한 이유 (`Why · How · Verify · Limit`)
 
-- **왜 분리했는가**: `weekly-report.yml`은 `JUnit`·`PIT`·`JaCoCo`·`Trivy` 같은 **결정적 기계 실측(`docs/reports/`)**을 담당하며 `SHA-256` 무결성 검증(`--check`)과 연결됩니다. 반면 코파일럿 코드 리뷰는 **비결정적 대규모 언어 모델(Large Language Model) 정성 리뷰**이므로, 별도 워크플로·시차(09:00 vs 09:30)·별도 브랜치(`chore/weekly-copilot-review`)·별도 디렉터리(`docs/reviews/`)로 분리해 토큰 만료나 요청 한도 초과가 기계 실측 리포트에 영향을 주지 않게 했습니다.
+- **왜 분리했는가**: `weekly-report.yml`은 `JUnit`·`PIT`·`JaCoCo`·`Trivy` 같은 **결정적 기계 실측(`docs/reports/`)**을 담당하며 `SHA-256` 무결성 검증(`--check`)과 연결됩니다. 반면 코파일럿 코드 리뷰는 **비결정적 대규모 언어 모델(Large Language Model) 정성 리뷰**이므로, 일상 코드 리뷰는 저장소 규칙 집합(`coralstay-main-standard`)의 네이티브 Pull Request Copilot 리뷰로 일원화하고 파일 기반 아카이브 리뷰는 `workflow_dispatch` 수동 감사 워크플로·별도 브랜치(`chore/weekly-copilot-review`)·별도 디렉터리(`docs/reviews/`)로 분리해 토큰 만료나 요청 한도 초과가 기계 실측 리포트에 영향을 주지 않게 했습니다.
 - **어떻게 동작하는가**:
   1. `actions/checkout@v7.0.1`(`fetch-depth: 0`)으로 전체 커밋 이력을 내려받습니다.
   2. `COPILOT_GITHUB_TOKEN` 비밀값 존재 여부를 선행 검사합니다(미설정 시 실행 요약에 설정 안내를 남기고 실패).
@@ -96,9 +96,9 @@ flowchart TD
   - 로컬 단위 테스트(`python3 -m unittest discover -s scripts -p "test_*.py" -v`), 정적 검사(`actionlint`, `source-header lint`), 미리보기 실행(`python3 scripts/weekly_copilot_review.py --dry-run`)으로 로직을 검증합니다.
   - 원격에서는 `workflow_dispatch` 1회 수동 실행으로 실제 리뷰 파일과 풀 리퀘스트 생성을 확인합니다.
 - **대가와 한계**:
-  - **기준 커밋 전진 조건**: 열린 `chore/weekly-copilot-review` 풀 리퀘스트를 `main`에 병합해야 다음 주 월요일 실행 시 그 파일의 `head_commit`이 새 기준점이 됩니다. 병합하지 않고 두면 다음 주에도 직전 `main` 기준 커밋부터 누적 비교합니다.
-  - **대규모 변경 절단**: 주간 변경분이 `65,000`바이트를 넘으면 초과 패치가 절단되며, 대규모 언어 모델 특성상 오탐 가능성은 검토자가 최종 판정합니다.
-  - **60일 비활성 중지**: 저장소에 60일 이상 커밋이 없으면 GitHub 정책상 정기 스케줄이 자동 비활성화되므로, 필요 시 `Actions` 탭에서 수동 재활성화해야 합니다.
+  - **기준 커밋 전진 조건**: 열린 `chore/weekly-copilot-review` 풀 리퀘스트를 `main`에 병합해야 다음 수동 감사 실행(`workflow_dispatch`) 시 그 파일의 `head_commit`이 새 기준점이 됩니다. 병합하지 않고 두면 다음 실행에도 직전 `main` 기준 커밋부터 누적 비교합니다.
+  - **대규모 변경 절단**: 비교 범위 변경분이 `65,000`바이트를 넘으면 초과 패치가 절단되며, 대규모 언어 모델 특성상 오탐 가능성은 검토자가 최종 판정합니다.
+  - **토큰 만료 관리**: 정기 스케줄은 제거했으므로 60일 비활성 중지 대상은 아니지만, 수동 감사 실행 시점에 `COPILOT_GITHUB_TOKEN` 만료 여부를 확인해야 합니다.
 
 ---
 
@@ -119,7 +119,7 @@ flowchart TD
    - 이름: 예 `coralstay-weekly-pr-bot` (개인 계정 전용 `Only on this account`, Webhook `Active` 체크 해제)
    - Repository permissions: **`Contents: Read and write`**, **`Pull requests: Read and write`** (2개만 부여)
 2. 생성 후 앱 화면에서 **`Client ID`**를 복사하고, 하단 `Private keys`에서 **`Generate a private key`**로 `.pem` 키 파일을 내려받습니다.
-3. 좌측 `Install App`에서 본인 계정의 대상 저장소(`media-orchestrator`, `settlebook`, `coralstay`)에만 선택 설치합니다.
+3. 좌측 `Install App`에서 본인 계정의 대상 저장소(`pdf-flow-server`, `settlebook`, `coralstay`)에만 선택 설치합니다.
 4. 각 저장소의 `Settings` → `Secrets and variables` → `Actions`에 아래 2개 항목을 등록합니다.
    - Variables 탭 → `PR_APP_CLIENT_ID`: 2단계에서 복사한 `Client ID`
    - Secrets 탭 → `PR_APP_PRIVATE_KEY`: 2단계 `.pem` 파일 전문
