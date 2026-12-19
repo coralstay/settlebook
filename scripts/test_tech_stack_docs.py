@@ -250,6 +250,58 @@ class TechStackDocsUnitTests(unittest.TestCase):
         self.assertTrue(tech_mod._html_has_fragment(html, "psutil.Process.memory_info"))
         self.assertFalse(tech_mod._html_has_fragment(html, "nonexistent-anchor"))
 
+    def test_pinned_ref_sources_catches_drift_and_sync_flag_repairs_it(self) -> None:
+        old_sha = "a" * 40
+        new_sha = "b" * 40
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "app.py").write_text("print('ok')\n", encoding="utf-8")
+            wf_dir = root / ".github" / "workflows"
+            wf_dir.mkdir(parents=True)
+            (wf_dir / "ci.yml").write_text(
+                f"repository: postgres/postgres\nref: {new_sha}\n",
+                encoding="utf-8",
+            )
+            tech_dir = root / "docs" / "tech-stack"
+            tech_dir.mkdir(parents=True)
+            cat = _sample_catalog()
+            tech = cat["technologies"][0]
+            tech["version"] = f"pinned SHA {old_sha[:12]}"
+            tech["oss_ref"] = old_sha
+            tech["official_doc_topics"][0]["url"] = f"https://github.com/postgres/postgres/blob/{old_sha}/README.md"
+            tech["oss_traces"][0]["url"] = f"https://github.com/postgres/postgres/blob/{old_sha}/src/a.c#L10-L20"
+            tech["pinned_ref_sources"] = [
+                {
+                    "path": ".github/workflows/ci.yml",
+                    "pattern": r"repository:\s*postgres/postgres\s*\n\s*ref:\s*([0-9a-f]{40})",
+                }
+            ]
+            errs = tech_mod.validate_catalog(cat, root, tech_dir)
+            self.assertTrue(any("oss_ref" in e and "불일치" in e for e in errs))
+            self.assertTrue(any("단축 해시" in e for e in errs))
+            self.assertTrue(any("official_doc_topics" in e and "불일치" in e for e in errs))
+            self.assertTrue(any("oss_traces" in e and "불일치" in e for e in errs))
+
+            catalog_path = tech_dir / "catalog.json"
+            catalog_path.write_text(json.dumps(cat, ensure_ascii=False, indent=2), encoding="utf-8")
+            rc = tech_mod.main(
+                [
+                    "--catalog",
+                    str(catalog_path),
+                    "--out-dir",
+                    str(tech_dir),
+                    "--repo-root",
+                    str(root),
+                    "--sync-pinned-refs",
+                ]
+            )
+            self.assertEqual(rc, 0)
+            synced = json.loads(catalog_path.read_text(encoding="utf-8"))
+            self.assertEqual(synced["technologies"][0]["oss_ref"], new_sha)
+            self.assertIn(new_sha[:12], synced["technologies"][0]["version"])
+            self.assertIn(new_sha, synced["technologies"][0]["oss_traces"][0]["url"])
+            self.assertEqual(tech_mod.validate_catalog(synced, root, tech_dir), [])
+
     def test_committed_repository_catalog_passes_check(self) -> None:
         catalog_path = REPO_ROOT / "docs" / "tech-stack" / "catalog.json"
         if not catalog_path.is_file():
