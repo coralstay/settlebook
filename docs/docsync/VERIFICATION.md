@@ -36,7 +36,7 @@ updated_date: '2026-12-19'
 | **Helm 프로덕션 차트 린트 (helm lint)** | `PASS` | `collected` | failed=0, passed=3, total=3 | `docs/reports/raw/helm-lint.json` | `76ef0a55e431fff5...` |
 | **L9 줄·분기 커버리지 (JaCoCo XML)** | `PASS` | `collected` | 줄 86.06% (2526/2935) · 분기 68.29% | `docs/reports/raw/jacocoTestReport.xml` | `5e1460c39ea0fa88...` |
 | **백엔드 9계층 JUnit·ArchUnit·Testcontainers 테스트** | `PASS` | `collected` | 89/89 통과 (20 스위트) · ArchUnit 16/16 | `docs/reports/raw/junit` | `d64643ce9a15f449...` |
-| **주간 서비스 운영 스냅샷** | `PASS` | `collected` | 운영 4/4 · 월 정가 $15.04 / 실부담 $0.0 | `docs/ops-reports/summary.json` | `681eca9ff1416dd1...` |
+| **주간 서비스 운영 스냅샷** | `PASS` | `collected` | 운영 4/4 · 월 정가 $15.04 / 실부담 $0.0 | `docs/ops-reports/summary.json` | `0a6c5d56f9999551...` |
 | **L8 변이 테스트 (PIT mutations.xml)** | `PASS` | `collected` | 변이 91.14% (288/316 사멸) | `docs/reports/raw/pitest-mutations.xml` | `72a809da3b8b8959...` |
 | **소스·문서 4절 헤더 정합성 (source-header)** | `PASS` | `collected` | exit_code=0 | `docs/reports/raw/source-header.json` | `0765c95806b10add...` |
 | **GCP Terraform 구성 검증 (terraform validate)** | `PASS` | `collected` | errors=0, valid=True, warnings=0 | `docs/reports/raw/terraform-validate.json` | `4cd9eddc4d07c5af...` |
