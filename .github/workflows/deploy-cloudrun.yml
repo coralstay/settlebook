@@ -41,6 +41,11 @@ on:
         required: false
         default: "120"
         type: string
+      hotfix_immediate_promote:
+        description: "운영 핫픽스 즉시 100% 승격 여부 (true 시 합성 점검 15건·관찰 통과 직후 prev-stable 보존하며 web 100% 승격)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -76,6 +81,7 @@ jobs:
       TARGET_TIER: ${{ inputs.target_tier || 'all-sequential' }}
       CANARY_STEPS: ${{ inputs.canary_steps || '1,5,25,50' }}
       SOAK_SECONDS: ${{ inputs.soak_seconds || '120' }}
+      HOTFIX_IMMEDIATE_PROMOTE: ${{ inputs.hotfix_immediate_promote && 'true' || 'false' }}
       PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -315,6 +321,7 @@ jobs:
           )
           API_PROD_URL="$(gcloud run services describe "${API_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
           SIM_PROD_URL="$(gcloud run services describe "${SIM_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
+          WEB_CORS_PATTERNS="$(gcloud run services describe "${WEB_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format=json --quiet | python3 -c 'import json,sys,urllib.parse; d=json.load(sys.stdin); urls=([d.get("status",{}).get("url")] if d.get("status",{}).get("url") else [])+json.loads((d.get("metadata",{}).get("annotations") or {}).get("run.googleapis.com/urls") or "[]"); pats=[]; [pats.append(c) for u in urls for p in [urllib.parse.urlparse(str(u).strip())] if p.scheme in ("http","https") and p.netloc for c in (f"{p.scheme}://{p.netloc}",f"{p.scheme}://*---{p.netloc}") if c not in pats]; print(",".join(pats))')"
           PROMOTED_TIERS=()
 
           record_promoted_tiers() {
@@ -393,13 +400,17 @@ jobs:
               # 1) Tier 1: external-simulator (ingress: internal — Ready 확인 후 prev-stable 태그 보존 선행 승격)
               promote_internal_tier "simulator" "${SIM_SERVICE}" "${SIM_IMAGE_DIGEST}" \
                 "SIMULATOR_TARGET_API_BASE_URL=${API_PROD_URL}"
-              # 2) Tier 2: settlebook-api (ingress: internal — Ready 확인 후 prev-stable 태그 보존 선행 승격)
+              # 2) Tier 2: settlebook-api (ingress: internal — Ready 확인 후 prev-stable 태그 보존 선행 승격 + web 출처 CORS 이중 방어)
               promote_internal_tier "api" "${API_SERVICE}" "${API_IMAGE_DIGEST}" \
-                "^|^SPRING_PROFILES_ACTIVE=serverless,demo|SETTLEBOOK_ENVIRONMENT=prod|SETTLEBOOK_ERP_BASE_URL=${SIM_PROD_URL}"
+                "^|^SPRING_PROFILES_ACTIVE=serverless,demo|SETTLEBOOK_ENVIRONMENT=prod|SETTLEBOOK_ERP_BASE_URL=${SIM_PROD_URL}|SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS=${WEB_CORS_PATTERNS}"
               # 3) Tier 3: settlebook-web (외부 공개 게이트웨이 — 15건 합성 점검 + S01 맹목 승격 차단 카나리 1단계 개방)
               "${RUN_CMD[@]}" start --tier web --image "${WEB_IMAGE_DIGEST}" --soak-seconds "${SOAK_SECONDS}" \
                 --env "INTERNAL_API_URL=${API_PROD_URL}" \
                 --env "INTERNAL_SIM_URL=${SIM_PROD_URL}" | tee rollout-result.json
+              if [ "${HOTFIX_IMMEDIATE_PROMOTE}" = "true" ]; then
+                echo "[HOTFIX PROMOTE] 15건 합성 점검·관찰 통과 확인 -> settlebook-web 100% 즉시 승격(prev-stable 보존)"
+                "${RUN_CMD[@]}" advance --tier web --promote --soak-seconds "${SOAK_SECONDS}" | tee rollout-result.json
+              fi
               ;;
             simulator)
               "${RUN_CMD[@]}" start --tier simulator --image "${SIM_IMAGE_DIGEST}" --soak-seconds "${SOAK_SECONDS}" \
@@ -407,12 +418,17 @@ jobs:
               ;;
             api)
               "${RUN_CMD[@]}" start --tier api --image "${API_IMAGE_DIGEST}" --soak-seconds "${SOAK_SECONDS}" \
-                --env "SETTLEBOOK_ERP_BASE_URL=${SIM_PROD_URL}" | tee rollout-result.json
+                --env "SETTLEBOOK_ERP_BASE_URL=${SIM_PROD_URL}" \
+                --env "SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS=${WEB_CORS_PATTERNS}" | tee rollout-result.json
               ;;
             web)
               "${RUN_CMD[@]}" start --tier web --image "${WEB_IMAGE_DIGEST}" --soak-seconds "${SOAK_SECONDS}" \
                 --env "INTERNAL_API_URL=${API_PROD_URL}" \
                 --env "INTERNAL_SIM_URL=${SIM_PROD_URL}" | tee rollout-result.json
+              if [ "${HOTFIX_IMMEDIATE_PROMOTE}" = "true" ]; then
+                echo "[HOTFIX PROMOTE] 15건 합성 점검·관찰 통과 확인 -> settlebook-web 100% 즉시 승격(prev-stable 보존)"
+                "${RUN_CMD[@]}" advance --tier web --promote --soak-seconds "${SOAK_SECONDS}" | tee rollout-result.json
+              fi
               ;;
             *)
               echo "::error::지원하지 않는 target_tier: ${TARGET_TIER}"

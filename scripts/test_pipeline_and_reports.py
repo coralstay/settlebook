@@ -327,6 +327,8 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "PROMOTED_INTERNAL_TIERS",
             "--abort-canary-only",
             "--strict-prev-stable",
+            "SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS",
+            "hotfix_immediate_promote",
         ):
             self.assertIn(token, cloudrun_text, f"deploy-cloudrun.yml missing {token}")
 

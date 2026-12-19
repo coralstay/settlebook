@@ -252,12 +252,21 @@ public class FeatureFlagService {
 		if (authentication == null || authentication.getAuthorities() == null) {
 			return "ANONYMOUS";
 		}
+		// Spring Security 7 attaches MFA factor authorities (e.g., FACTOR_BEARER) alongside ROLE_*.
+		// Always resolve explicit ROLE_* authorities first and ignore FACTOR_* metadata authorities.
+		String fallback = null;
 		for (GrantedAuthority authority : authentication.getAuthorities()) {
 			String value = authority.getAuthority();
-			if (value != null && !value.isBlank()) {
-				return value.startsWith("ROLE_") ? value.substring(5) : value;
+			if (value == null || value.isBlank()) {
+				continue;
+			}
+			if (value.startsWith("ROLE_")) {
+				return value.substring(5);
+			}
+			if (fallback == null && !value.startsWith("FACTOR_")) {
+				fallback = value;
 			}
 		}
-		return "ANONYMOUS";
+		return fallback != null ? fallback : "ANONYMOUS";
 	}
 }
