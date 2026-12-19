@@ -84,7 +84,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: coralstay/canary-rollout-lab
-          ref: b72508f8960035bd45e625777ff50299eb64db72
+          ref: b73134a3b33b05c851a753819d54fab9f0aafac5
           path: .rollout-engine
 
       - name: Set up Java 25
@@ -264,9 +264,13 @@ jobs:
             return 1
           }
 
+          API_PROD_URL="$(gcloud run services describe "${API_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
+          API_DEV_PREVIEW_URL="https://dev---${API_PROD_URL#https://}"
+
           clear_dev_tag "${SIM_SERVICE}"
           gcloud run deploy "${SIM_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
-            --image="${SIM_IMAGE_DIGEST}" --platform=managed --no-traffic --tag=dev --quiet
+            --image="${SIM_IMAGE_DIGEST}" --platform=managed --no-traffic --tag=dev \
+            --update-env-vars="SIMULATOR_TARGET_API_BASE_URL=${API_DEV_PREVIEW_URL}" --quiet
           SIM_DEV_URL="$(describe_service "${SIM_SERVICE}" | extract_tag_url)"
 
           clear_dev_tag "${API_SERVICE}"
@@ -294,15 +298,35 @@ jobs:
         run: |
           set -euo pipefail
           export PYTHONPATH=".rollout-engine"
-          RUN_CMD="python3 .rollout-engine/engine/canary_rollout.py --manifest deploy/rollout.json --project ${PROJECT_ID} --region ${GCP_REGION} --steps ${CANARY_STEPS}"
+          if [[ ! "${CANARY_STEPS}" =~ ^[0-9]+(,[0-9]+)*$ ]]; then
+            echo "::error::유효하지 않은 canary_steps 형식입니다: ${CANARY_STEPS}"
+            exit 1
+          fi
+          if [[ ! "${SOAK_SECONDS}" =~ ^[0-9]+$ ]]; then
+            echo "::error::유효하지 않은 soak_seconds 형식입니다: ${SOAK_SECONDS}"
+            exit 1
+          fi
+          RUN_CMD=(
+            python3 .rollout-engine/engine/canary_rollout.py
+            --manifest deploy/rollout.json
+            --project "${PROJECT_ID}"
+            --region "${GCP_REGION}"
+            --steps "${CANARY_STEPS}"
+          )
           API_PROD_URL="$(gcloud run services describe "${API_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
           SIM_PROD_URL="$(gcloud run services describe "${SIM_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
+          PROMOTED_TIERS=()
+
+          record_promoted_tiers() {
+            echo "PROMOTED_INTERNAL_TIERS=${PROMOTED_TIERS[*]}" >> "$GITHUB_ENV"
+          }
 
           promote_internal_tier() {
-            local svc="$1"
-            local img="$2"
-            local env_spec="$3"
-            local desc_json post_json old_rev created_rev ready_rev canary_rev new_rev has_canary actual_img
+            local tier_key="$1"
+            local svc="$2"
+            local img="$3"
+            local env_spec="$4"
+            local desc_json post_json old_rev created_rev ready_rev canary_rev new_rev active_canary_pct has_canary actual_img
 
             case "${img}" in
               *@sha256:*) ;;
@@ -314,6 +338,11 @@ jobs:
 
             desc_json="$(gcloud run services describe "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format=json --quiet)"
             old_rev="$(printf '%s' "${desc_json}" | python3 -c 'import json,sys; d=json.load(sys.stdin); t=d.get("status",{}).get("traffic",[]) or []; st=[x.get("revisionName","") for x in t if x.get("tag")=="stable" and x.get("revisionName")]; top=sorted([x for x in t if x.get("revisionName")], key=lambda x: int(x.get("percent") or 0), reverse=True); print(st[0] if st else (top[0]["revisionName"] if top else ""))')"
+            active_canary_pct="$(printf '%s' "${desc_json}" | python3 -c 'import json,sys; d=json.load(sys.stdin); pcts=[int(x.get("percent") or 0) for x in (d.get("status",{}).get("traffic",[]) or []) if x.get("tag")=="canary"]; print(max(pcts) if pcts else 0)')"
+            if [ "${active_canary_pct}" -gt 0 ]; then
+              echo "::error::${svc}에 활성 카나리 트래픽(${active_canary_pct}%)이 존재하므로 내부 계층 승격을 중단합니다(S10)."
+              exit 1
+            fi
             has_canary="$(printf '%s' "${desc_json}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("1" if any(x.get("tag")=="canary" for x in (d.get("status",{}).get("traffic",[]) or [])) else "0")')"
             if [ "${has_canary}" = "1" ]; then
               gcloud run services update-traffic "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --remove-tags=canary --quiet
@@ -331,12 +360,14 @@ jobs:
             canary_rev="$(printf '%s' "${post_json}" | python3 -c 'import json,sys; t=(json.load(sys.stdin).get("status") or {}).get("traffic",[]) or []; c=[x.get("revisionName","") for x in t if x.get("tag")=="canary" and x.get("revisionName")]; print(c[0] if c else "")')"
             new_rev="${canary_rev:-${ready_rev}}"
             if [ -z "${new_rev}" ] || [ "${new_rev}" != "${ready_rev}" ] || [ "${created_rev}" != "${ready_rev}" ]; then
+              gcloud run services update-traffic "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --remove-tags=canary --quiet || true
               echo "::error::${svc} 새 리비전 Ready 일치 검증 실패 (created=${created_rev:-<none>}, ready=${ready_rev:-<none>}, canary=${canary_rev:-<none>})"
               exit 1
             fi
 
             actual_img="$(gcloud run revisions describe "${new_rev}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(spec.containers[0].image)' --quiet)"
             if [ "${actual_img}" != "${img}" ]; then
+              gcloud run services update-traffic "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --remove-tags=canary --quiet || true
               echo "::error::${svc} 리비전(${new_rev}) 이미지 다이제스트 불일치: expected=${img}, actual=${actual_img:-<none>}"
               exit 1
             fi
@@ -352,32 +383,34 @@ jobs:
                 --remove-tags=canary \
                 --update-tags="stable=${new_rev}" --quiet
             fi
+            PROMOTED_TIERS=("${tier_key}" "${PROMOTED_TIERS[@]}")
+            record_promoted_tiers
             echo "[INTERNAL TIER PROMOTED] ${svc}: ${old_rev:-<none>} -> ${new_rev} (${actual_img}, prev-stable 보존)"
           }
 
           case "${TARGET_TIER}" in
             all-sequential)
               # 1) Tier 1: external-simulator (ingress: internal — Ready 확인 후 prev-stable 태그 보존 선행 승격)
-              promote_internal_tier "${SIM_SERVICE}" "${SIM_IMAGE_DIGEST}" \
+              promote_internal_tier "simulator" "${SIM_SERVICE}" "${SIM_IMAGE_DIGEST}" \
                 "SIMULATOR_TARGET_API_BASE_URL=${API_PROD_URL}"
               # 2) Tier 2: settlebook-api (ingress: internal — Ready 확인 후 prev-stable 태그 보존 선행 승격)
-              promote_internal_tier "${API_SERVICE}" "${API_IMAGE_DIGEST}" \
+              promote_internal_tier "api" "${API_SERVICE}" "${API_IMAGE_DIGEST}" \
                 "^|^SPRING_PROFILES_ACTIVE=serverless,demo|SETTLEBOOK_ENVIRONMENT=prod|SETTLEBOOK_ERP_BASE_URL=${SIM_PROD_URL}"
               # 3) Tier 3: settlebook-web (외부 공개 게이트웨이 — 15건 합성 점검 + S01 맹목 승격 차단 카나리 1단계 개방)
-              ${RUN_CMD} start --tier web --image "${WEB_IMAGE_DIGEST}" --soak-seconds "${SOAK_SECONDS}" \
+              "${RUN_CMD[@]}" start --tier web --image "${WEB_IMAGE_DIGEST}" --soak-seconds "${SOAK_SECONDS}" \
                 --env "INTERNAL_API_URL=${API_PROD_URL}" \
                 --env "INTERNAL_SIM_URL=${SIM_PROD_URL}" | tee rollout-result.json
               ;;
             simulator)
-              ${RUN_CMD} start --tier simulator --image "${SIM_IMAGE_DIGEST}" --soak-seconds "${SOAK_SECONDS}" \
+              "${RUN_CMD[@]}" start --tier simulator --image "${SIM_IMAGE_DIGEST}" --soak-seconds "${SOAK_SECONDS}" \
                 --env "SIMULATOR_TARGET_API_BASE_URL=${API_PROD_URL}" | tee rollout-result.json
               ;;
             api)
-              ${RUN_CMD} start --tier api --image "${API_IMAGE_DIGEST}" --soak-seconds "${SOAK_SECONDS}" \
+              "${RUN_CMD[@]}" start --tier api --image "${API_IMAGE_DIGEST}" --soak-seconds "${SOAK_SECONDS}" \
                 --env "SETTLEBOOK_ERP_BASE_URL=${SIM_PROD_URL}" | tee rollout-result.json
               ;;
             web)
-              ${RUN_CMD} start --tier web --image "${WEB_IMAGE_DIGEST}" --soak-seconds "${SOAK_SECONDS}" \
+              "${RUN_CMD[@]}" start --tier web --image "${WEB_IMAGE_DIGEST}" --soak-seconds "${SOAK_SECONDS}" \
                 --env "INTERNAL_API_URL=${API_PROD_URL}" \
                 --env "INTERNAL_SIM_URL=${SIM_PROD_URL}" | tee rollout-result.json
               ;;
@@ -397,11 +430,27 @@ jobs:
       - name: Safety cleanup rollback on workflow failure or cancellation (S11)
         if: (failure() || cancelled()) && env.DEPLOY_ENV == 'prod' && env.WEB_IMAGE_DIGEST != ''
         run: |
+          set -euo pipefail
           export PYTHONPATH=".rollout-engine"
-          for tier in web api simulator; do
+          # 카나리 개방 대상 계층은 활성 카나리만 stable=100으로 중단(--abort-canary-only)해 이중 롤백(S11)을 방지한다.
+          if [ "${TARGET_TIER}" = "all-sequential" ] || [ "${TARGET_TIER}" = "web" ]; then
             python3 .rollout-engine/engine/canary_rollout.py \
               --manifest deploy/rollout.json \
               --project "${PROJECT_ID}" \
               --region "${GCP_REGION}" \
-              rollback --tier "${tier}" || true
+              rollback --tier web --abort-canary-only || true
+          elif [ "${TARGET_TIER}" = "api" ] || [ "${TARGET_TIER}" = "simulator" ]; then
+            python3 .rollout-engine/engine/canary_rollout.py \
+              --manifest deploy/rollout.json \
+              --project "${PROJECT_ID}" \
+              --region "${GCP_REGION}" \
+              rollback --tier "${TARGET_TIER}" --abort-canary-only || true
+          fi
+          # 이번 실행에서 실제로 승격한 내부 계층(PROMOTED_INTERNAL_TIERS)만 정확히 직전 안정(prev-stable)으로 복구한다.
+          for tier in ${PROMOTED_INTERNAL_TIERS:-}; do
+            python3 .rollout-engine/engine/canary_rollout.py \
+              --manifest deploy/rollout.json \
+              --project "${PROJECT_ID}" \
+              --region "${GCP_REGION}" \
+              rollback --tier "${tier}" --strict-prev-stable || true
           done
