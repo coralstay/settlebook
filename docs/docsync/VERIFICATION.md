@@ -21,7 +21,7 @@ updated_date: '2026-12-19'
 | :--- | :--- |
 | **대상 저장소** | `coralstay/settlebook` |
 | **종합 판정** | **`PASS`** (`12/12` 스냅샷 통과) |
-| **단일 사실 원장 (`facts.v1.json`)** | `docs/docsync/facts.v1.json` (`SHA-256` `247dbc31dd6366ca...`) |
+| **단일 사실 원장 (`facts.v1.json`)** | `docs/docsync/facts.v1.json` (`SHA-256` `ddedbf9ff7cfdff9...`) |
 | **증거 매니페스트 (`evidence.v1.json`)** | `docs/docsync/evidence.v1.json` |
 | **구 포맷 아카이브 (`.legacy`)** | `docs/.legacy` |
 

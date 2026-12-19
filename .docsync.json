@@ -119,10 +119,6 @@
         "tech.count": {
           "kind": "inline",
           "template": "`{live_code.tech_stack.tech_count}종`"
-        },
-        "junit.suites": {
-          "kind": "inline",
-          "template": "`{snapshots.junit_backend.metrics.suites}종`"
         }
       }
     }
