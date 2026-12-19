@@ -42,6 +42,44 @@ export function normalizeOrigin(raw: string | undefined, fallback: string): stri
   }
 }
 
+export function isSameOriginProxyRequest(
+  originHeader: string | null,
+  hostHeader: string | null,
+  forwardedProtoHeader: string | null,
+  fallbackProtocol: string,
+  secFetchSiteHeader: string | null = null,
+): boolean {
+  if (originHeader === null || hostHeader === null) {
+    return false;
+  }
+  const fetchSite = secFetchSiteHeader?.trim().toLowerCase();
+  if (fetchSite !== undefined && fetchSite !== "" && fetchSite !== "same-origin") {
+    return false;
+  }
+  const trimmedOrigin = originHeader.trim();
+  const trimmedHost = hostHeader.trim();
+  if (trimmedOrigin === "" || trimmedHost === "" || /[\s/@,]/.test(trimmedHost)) {
+    return false;
+  }
+  const forwardedProto = forwardedProtoHeader?.split(",")[0]?.trim();
+  const rawProto = (forwardedProto !== undefined && forwardedProto !== "" ? forwardedProto : fallbackProtocol)
+    .replace(/:$/, "")
+    .toLowerCase();
+  if (rawProto !== "http" && rawProto !== "https") {
+    return false;
+  }
+  try {
+    const parsedOrigin = new URL(trimmedOrigin);
+    if (parsedOrigin.protocol !== "http:" && parsedOrigin.protocol !== "https:") {
+      return false;
+    }
+    const expectedOrigin = new URL(`${rawProto}://${trimmedHost}`).origin;
+    return parsedOrigin.origin === expectedOrigin;
+  } catch {
+    return false;
+  }
+}
+
 export function resolveRuntimeProxyTarget(
   pathname: string,
   search: string,

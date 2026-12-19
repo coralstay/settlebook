@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_API_ORIGIN,
   DEFAULT_SIM_ORIGIN,
+  isSameOriginProxyRequest,
   normalizeOrigin,
   resolveRuntimeProxyTarget,
 } from "./runtime-proxy";
@@ -90,5 +91,79 @@ describe("resolveRuntimeProxyTarget", () => {
     expect(resolveRuntimeProxyTarget("/api/grpc", "", cloudRunEnv)).toBeNull();
     expect(resolveRuntimeProxyTarget("/api/grpc/experiments/runs", "", cloudRunEnv)).toBeNull();
     expect(resolveRuntimeProxyTarget("/api/grpc/experiments/stream", "?axis=isolation", cloudRunEnv)).toBeNull();
+  });
+});
+
+describe("isSameOriginProxyRequest", () => {
+  it("returns true only when Origin strictly matches gateway Host and scheme", () => {
+    expect(
+      isSameOriginProxyRequest(
+        "https://settlebook-web-nwdgfa6bwq-du.a.run.app",
+        "settlebook-web-nwdgfa6bwq-du.a.run.app",
+        "https",
+        "http:",
+        "same-origin",
+      ),
+    ).toBe(true);
+    expect(
+      isSameOriginProxyRequest(
+        "https://dev---settlebook-web-nwdgfa6bwq-du.a.run.app",
+        "dev---settlebook-web-nwdgfa6bwq-du.a.run.app:443",
+        "https, http",
+        "http:",
+        null,
+      ),
+    ).toBe(true);
+    expect(
+      isSameOriginProxyRequest("http://localhost:3000", "localhost:3000", null, "http:", "same-origin"),
+    ).toBe(true);
+  });
+
+  it("returns false for cross-origin, null origin, mismatched scheme, malformed host, or cross-site fetch metadata", () => {
+    expect(
+      isSameOriginProxyRequest(
+        "https://evil.example.com",
+        "settlebook-web-nwdgfa6bwq-du.a.run.app",
+        "https",
+        "https:",
+        "cross-site",
+      ),
+    ).toBe(false);
+    expect(
+      isSameOriginProxyRequest(
+        "null",
+        "settlebook-web-nwdgfa6bwq-du.a.run.app",
+        "https",
+        "https:",
+        null,
+      ),
+    ).toBe(false);
+    expect(
+      isSameOriginProxyRequest(
+        "http://settlebook-web-nwdgfa6bwq-du.a.run.app",
+        "settlebook-web-nwdgfa6bwq-du.a.run.app",
+        "https",
+        "https:",
+        "same-origin",
+      ),
+    ).toBe(false);
+    expect(
+      isSameOriginProxyRequest(
+        "https://settlebook-web-nwdgfa6bwq-du.a.run.app",
+        "settlebook-web-nwdgfa6bwq-du.a.run.app",
+        "https",
+        "https:",
+        "cross-site",
+      ),
+    ).toBe(false);
+    expect(
+      isSameOriginProxyRequest(
+        "https://evil.example.com",
+        "evil.example.com/inject",
+        "https",
+        "https:",
+        null,
+      ),
+    ).toBe(false);
   });
 });

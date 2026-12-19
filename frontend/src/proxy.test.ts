@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] Next.js 16 src/proxy.ts가 런타임 process.env 변화에 즉시 반응해 NextResponse.rewrite와 NextResponse.next를
 //   올바르게 분기하는지 빌드 전 단위 테스트로 확인해야 한다.
@@ -44,5 +44,45 @@ describe("Next.js runtime proxy", () => {
     expect(response.headers.get("x-middleware-next")).toBe("1");
     expect(config.matcher).toContain("/api/:path*");
     expect(config.matcher).toContain("/sim/:path*");
+  });
+
+  it("strips Origin only for verified same-origin browser requests while preserving cross-origin Origin", () => {
+    vi.stubEnv("INTERNAL_API_URL", "https://settlebook-api-xyz.a.run.app");
+
+    const sameOriginRes = proxy(
+      new NextRequest("https://settlebook-web-xyz.a.run.app/api/v1/auth/login", {
+        method: "POST",
+        headers: {
+          host: "settlebook-web-xyz.a.run.app",
+          "x-forwarded-proto": "https",
+          origin: "https://settlebook-web-xyz.a.run.app",
+          "sec-fetch-site": "same-origin",
+          "content-type": "application/json",
+        },
+      }),
+    );
+    expect(sameOriginRes.headers.get("x-middleware-rewrite")).toBe(
+      "https://settlebook-api-xyz.a.run.app/api/v1/auth/login",
+    );
+    expect(sameOriginRes.headers.get("x-middleware-override-headers")).toBeTruthy();
+    expect(sameOriginRes.headers.get("x-middleware-request-origin")).toBeNull();
+    expect(sameOriginRes.headers.get("x-middleware-request-content-type")).toBe("application/json");
+
+    const crossOriginRes = proxy(
+      new NextRequest("https://settlebook-web-xyz.a.run.app/api/v1/auth/login", {
+        method: "POST",
+        headers: {
+          host: "settlebook-web-xyz.a.run.app",
+          "x-forwarded-proto": "https",
+          origin: "https://evil.example.com",
+          "sec-fetch-site": "cross-site",
+        },
+      }),
+    );
+    expect(crossOriginRes.headers.get("x-middleware-rewrite")).toBe(
+      "https://settlebook-api-xyz.a.run.app/api/v1/auth/login",
+    );
+    // Cross-origin requests are NOT stripped so Spring Security CorsFilter rejects them with 403
+    expect(crossOriginRes.headers.get("x-middleware-override-headers")).toBeNull();
   });
 });
