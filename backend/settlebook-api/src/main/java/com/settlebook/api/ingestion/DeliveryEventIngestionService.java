@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 중복·지연 배달 웹훅이 유입되어도 원장 이중 기장과 회계 전표 누락 없이 고객사 격리 상태로 원자 반영하되, 서비스는 SQL이 아닌 도메인 흐름 조율에 집중해야 한다.
 // [동작] 플랫폼 전문 정규화 후 행 수준 보안 트랜잭션에서 DeliveryEventIngestionRepository, SettlementCalculationEngine, NormalizedOrder,
@@ -138,7 +138,9 @@ public class DeliveryEventIngestionService {
 		SettlementRuleSpec ruleSpec,
 		OffsetDateTime now
 	) {
-		long monthToDateSales = ingestionRepository.findMonthToDateGrossSalesKrw(storeId, businessDate);
+		long monthToDateSales = ruleSpec.royaltyPolicy().type() == SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE
+			? ingestionRepository.findMonthToDateGrossSalesKrw(storeId, businessDate)
+			: 0L;
 		SettlementOrderInput input = new SettlementOrderInput(
 			cmd.platformCode(),
 			cmd.externalOrderId(),

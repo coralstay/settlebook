@@ -128,6 +128,60 @@ class RunConcurrencyReconciliationExperimentTest(unittest.TestCase):
             self.assertIn("`8 -> 1`회 · 차단기 `OPEN -> CLOSED`", four_axis)
             self.assertIn("`3 -> 0`건 억제", four_axis)
 
+            warmed_axis = runner.render_four_axis_tradeoff_table(
+                {
+                    "expC1_webhookContention": {
+                        "flatRate": {
+                            "dupP50Ms": 68,
+                            "dupP95Ms": 78,
+                            "freshP50Ms": 179,
+                            "freshP95Ms": 239,
+                            "wallMs": 326,
+                        },
+                        "tieredProgressive": {"freshP95Ms": 247},
+                    },
+                    "expC2_singleVoucherAmplification": {
+                        "erpPostCallsOnSuccess": 8,
+                        "circuitBreakerStateAfterSingleVoucher": "OPEN",
+                    },
+                    "expC3_liveReconciliationInFlight": {"falsePositiveMismatchedOnFreshPending": 3},
+                },
+                {
+                    "expC1_webhookContention": {
+                        "flatRate": {
+                            "dupP50Ms": 13,
+                            "dupP95Ms": 25,
+                            "errors": 0,
+                            "freshP50Ms": 47,
+                            "freshP95Ms": 57,
+                            "measuredRounds": 5,
+                            "royaltyFeeKrw": 3000,
+                            "wallMs": 57,
+                            "warmupRounds": 2,
+                        },
+                        "tieredProgressive": {
+                            "errors": 0,
+                            "freshP50Ms": 82,
+                            "freshP95Ms": 202,
+                            "measuredRounds": 5,
+                            "royaltyFeeKrw": 4400,
+                            "wallMs": 110,
+                            "warmupRounds": 2,
+                        },
+                    },
+                    "expC2_singleVoucherAmplification": {
+                        "erpPostCallsOnSuccess": 1,
+                        "circuitBreakerStateAfterSingleVoucher": "CLOSED",
+                    },
+                    "expC3_liveReconciliationInFlight": {
+                        "tornReads": 0,
+                        "falsePositiveMismatchedOnFreshPending": 0,
+                    },
+                },
+            )
+            self.assertIn("동일 워밍업 `W=2·R=5` 대조에서 정액제 완료 `57ms` vs 누진제 `110ms`", warmed_axis)
+            self.assertIn("구 콜드 기준선(`N=1`) 대비 정액 5지표 5/5 단축", warmed_axis)
+
             # Tamper backend resource copy and confirm drift is caught
             (backend_dir / "after.json").write_text('{"expC2": {"calls": 999}}\n', encoding="utf-8")
             errors = runner.check_report_artifacts(baseline, after, report, backend_dir)

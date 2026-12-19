@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 웹 콘솔 리포트 화면에 수치를 하드코딩하면 마크다운 리포트나 실측 JSON 스냅샷과 값이 어긋난다.
 //   단일 정본 JSON(resources/experiments/baseline.json·after.json)만 파싱해 비교 지표를 기계적으로 생성해야 한다.
@@ -135,16 +135,18 @@ class ExperimentReportCatalog {
 			"CONCURRENCY",
 			"웹훅 중복 폭주(12스레드) + 신규 주문(4스레드) 동시 경합",
 			"배달 플랫폼 중복 재전송 12스레드와 신규 주문 4스레드가 동일 가맹점에 동시 유입될 때 정액제/누진제 행 잠금 경합과 계산 정확도를 측정합니다.",
-			"중복 이벤트를 잠금 획득 전에 선제거하고 누진 로열티(TIERED_PROGRESSIVE)만 FOR NO KEY UPDATE 잠금을 획득하며 정액제(FLAT_RATE)는 무잠금 경로로 처리합니다.",
-			"오류 0건, 정액제·누진제 주문 각 5건, 로열티 3,000 KRW / 4,400 KRW 정확 일치",
+			"중복 이벤트를 잠금 획득 전에 선제거하고 누진 로열티(TIERED_PROGRESSIVE)만 FOR NO KEY UPDATE 잠금·월 누적 매출 조회를 수행하며 정액제(FLAT_RATE)는 무잠금·월매출 조회 생략 경로로 처리합니다.",
+			"오류 0건, 정액제·누진제 5회 교차 반복 전 라운드 주문 각 5건 및 로열티 3,000 KRW / 4,400 KRW 정확 일치",
 			"make experiment SCENARIO=C1",
 			List.of(
 				exactMetric("tiered.royaltyFeeKrw", "누진제 로열티 정산 합계 (KRW · 결정론적)", bTier.path("royaltyFeeKrw"), aTier.path("royaltyFeeKrw"), true),
 				exactMetric("tiered.errors", "동시 처리 오류 건수 (결정론적)", bTier.path("errors"), aTier.path("errors"), true),
-				observationalMetric("tiered.freshP50Ms", "누진제 신규 주문 p50 지연 (ms · 참고 소표본 n=4)", bTier.path("freshP50Ms"), aTier.path("freshP50Ms")),
-				observationalMetric("tiered.freshP95Ms", "누진제 신규 주문 p95 지연 (ms · 참고 소표본 n=4)", bTier.path("freshP95Ms"), aTier.path("freshP95Ms")),
-				observationalMetric("tiered.wallMs", "누진제 전체 완료 시간 (ms · 참고 소표본)", bTier.path("wallMs"), aTier.path("wallMs")),
-				observationalMetric("flat.dupP95Ms", "정액제 중복 차단 p95 지연 (ms · 참고 소표본)", bFlat.path("dupP95Ms"), aFlat.path("dupP95Ms"))
+				observationalMetric("tiered.freshP50Ms", "누진제 신규 주문 p50 지연 (ms · 워밍업 2회 · 교차 5회 n=20)", bTier.path("freshP50Ms"), aTier.path("freshP50Ms")),
+				observationalMetric("tiered.freshP95Ms", "누진제 신규 주문 p95 지연 (ms · 워밍업 2회 · 교차 5회 n=20)", bTier.path("freshP95Ms"), aTier.path("freshP95Ms")),
+				observationalMetric("flat.freshP95Ms", "정액제 신규 주문 p95 지연 (ms · 워밍업 2회 · 교차 5회 n=20)", bFlat.path("freshP95Ms"), aFlat.path("freshP95Ms")),
+				observationalMetric("flat.wallMs", "정액제 중앙 완료 시간 (ms · 워밍업 2회 · 교차 5회)", bFlat.path("wallMs"), aFlat.path("wallMs")),
+				observationalMetric("tiered.wallMs", "누진제 중앙 완료 시간 (ms · 워밍업 2회 · 교차 5회)", bTier.path("wallMs"), aTier.path("wallMs")),
+				observationalMetric("flat.dupP95Ms", "정액제 중복 차단 p95 지연 (ms · 워밍업 2회 · 교차 5회 n=60)", bFlat.path("dupP95Ms"), aFlat.path("dupP95Ms"))
 			)
 		);
 	}

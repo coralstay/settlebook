@@ -19,7 +19,7 @@ updated_date: '2026-12-19'
 <!-- docsync:end id="verification.summary" -->
 
 - **소개**: 외식 프랜차이즈·다점포 기업을 위한 배달 매출 통합 정산 및 회계 자동 전표화 플랫폼입니다. 복수 배달 플랫폼 이벤트를 수집·정규화하고 버전 관리되는 정산 규칙으로 불변 복식부기 원장·트랜잭션 아웃박스 전표 발행·3자 차액 대사를 수행합니다.
-- **실측 · 특징**: 커밋된 원시 산출물 기준 `JUnit 89/89` (`ArchUnit 16/16` · 현행 소스 23규칙), `JaCoCo` 줄 `86.06%`·분기 `68.29%`, `PIT` 변이 사멸률 `91.14%` (`288/316`), `Vitest 72/72`, `Trivy` `HIGH/CRITICAL 0건`, 서버리스 월 추정 정가 `$15.04 USD` (크레딧 적용 실부담 `$0.00`). 대용량 조회 실측은 3중 교란 단발 참고치이며 동시성 `C1` 정액제 소표본 시간 지표는 개선 미입증 상태입니다.
+- **실측 · 특징**: 커밋된 원시 산출물 기준 `JUnit 89/89` (`ArchUnit 16/16` · 현행 소스 23규칙), `JaCoCo` 줄 `86.06%`·분기 `68.29%`, `PIT` 변이 사멸률 `91.14%` (`288/316`), `Vitest 72/72`, `Trivy` `HIGH/CRITICAL 0건`, 서버리스 월 추정 정가 `$15.04 USD` (크레딧 적용 실부담 `$0.00`). 대용량 조회는 5단계 변인 소거(`3`워밍업+`15`반복)로 키셋(`87~142배`)·복합 인덱스(`4.8배`)·파티션 프루닝 기여도를 분리 실측했고, `C1` 동시성은 워밍업 `2`회·교차 `5`회 반복에서 정액제(`57ms`)가 누진제(`110ms`) 대비 `1.93배` 단축됨을 확인했습니다.
 - **웹 · API**: 라이브 운영 콘솔 [`https://settlebook-web-nwdgfa6bwq-du.a.run.app`](https://settlebook-web-nwdgfa6bwq-du.a.run.app) (`Cloud Run v2`, `asia-northeast3`) · [HTTP/REST API 계약(16개 경로)](docs/adr/0003-http-rfc-and-rest-api-design.md) · [`contracts/openapi/settlebook-v1.openapi.json`](contracts/openapi/settlebook-v1.openapi.json)
 - **설계 · 운영 문서**: [아키텍처](docs/adr/0001-architecture-and-tech-stack.md) · [데이터베이스 설계](docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md) · [API 설계](docs/adr/0003-http-rfc-and-rest-api-design.md) · [배포 전략](docs/DEPLOYMENT_STRATEGY.md) · [CI/CD 가이드](docs/runbooks/cicd-and-code-review.md) · [장애 런북](docs/runbooks/incident-response.md) · [보안 감사](docs/security/owasp-audit-report.md) · [기술 스택 63종](docs/tech-stack/README.md) · [상세 가이드](docs/GUIDE.md) · [전체 문서 색인](docs/README.md)
 - **주간 실측 · 근거**: [표준 실측 리포트](docs/docsync/VERIFICATION.md) · [주간 운영 리포트](docs/ops-reports/OPS_REPORT.md) · [주간 코드 리뷰](docs/reviews/LATEST.md) · [동시성·3자 대사 실측](docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) · [참고 자료](references/README.md)
@@ -114,13 +114,13 @@ make pricing && make experiment-report-check && make deploy-status
 | **전체 색인** | [전체 문서 색인 (`docs/README.md`)](docs/README.md) | `docs/` 및 `references/` 전체 문서 역할별 단일 색인 |
 | **상세 가이드** | [상세 운영·비용·감사 가이드 (`docs/GUIDE.md`)](docs/GUIDE.md) | 확정 기술 스택 11영역, `Infracost`·주문 단위 원가 표, M1~M7 이력, Priority 0 감사 보수, 로컬·배포 절차 |
 | **아키텍처** | [ADR-0001 (핵심 아키텍처·3NF)](docs/adr/0001-architecture-and-tech-stack.md) · [ADR-0004 (2계층 대사)](docs/adr/0004-two-tier-external-ground-truth-reconciliation.md) | `DDD + JPA + jOOQ` 경계, 제3정규형 상한 14개 테이블, `OpenFeature`, 외부 정본 2계층 차집합 대사 |
-| **데이터베이스** | [ADR-0002 (PostgreSQL 파티셔닝·키셋)](docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md) | 24만 행 월별 `RANGE` 파티셔닝·복합 인덱스·키셋 결합 실측(`PostgreSQL 18.7`/과거 `17.12`) 및 3중 교란 공개 |
+| **데이터베이스** | [ADR-0002 (PostgreSQL 파티셔닝·키셋)](docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md) | 24만 행 대칭 `LOGGED` 5단계 단일 변인 소거(`3`워밍업+`15`반복)로 복합 인덱스·키셋·파티션 프루닝 기여도 분리 실측 |
 | **HTTP · API** | [ADR-0003 (HTTP/1.1~3 RFC·REST 계약)](docs/adr/0003-http-rfc-and-rest-api-design.md) | `RFC 9110~9114`·`9457`·`8288` 매핑, `POST` 프로토콜 비안전/비멱등 분류 및 앱 계층 멱등 키 계약 |
 | **배포 전략** | [서버리스 카나리·A/B 결합 명세 (`DEPLOYMENT_STRATEGY.md`)](docs/DEPLOYMENT_STRATEGY.md) | Cloud Run v2 3계층 카나리(`1% → 5% → 25% → 50%`), `50:50` A/B 판정 창, 1차 공식 출처 링크 및 10~20초 롤백 |
 | **CI/CD · 런북** | [CI/CD·주간 리뷰 가이드](docs/runbooks/cicd-and-code-review.md) · [장애 대응 런북](docs/runbooks/incident-response.md) · [적용 도구 인벤토리](docs/runbooks/applied-tools-and-cli-inventory.md) | 워크플로 13종·브랜치 보호, 외부 회계 장애·대사 불일치·무중단 롤백 절차, 정적·보안 CLI 도구 목록 |
 | **보안 · 기술 스택** | [OWASP 보안 감사 리포트](docs/security/owasp-audit-report.md) · [기술 스택 추적 허브 (63종)](docs/tech-stack/README.md) | `OWASP Top 10`·`API Security`·`STRIDE` F1~F6 조치, 우리 코드→공식 문서→오픈소스 고정 퍼머링크 4단 추적 |
 | **기계 실측** | [표준 실측 리포트 (`docsync v2`)](docs/docsync/VERIFICATION.md) · [상세 검증 리포트](docs/reports/VERIFICATION_REPORT.md) | 원시 XML/JSON 재파싱 단일 사실 원장(`facts.v1.json`) 및 31건 원시 출력 `SHA-256` 무결성 봉인 |
-| **동시성 실험** | [동시성·3자 대사 실측 리포트](docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) | `baseline.json` 대비 `after.json` 트레이드오프 4축 전수 비교(`C1` 정액제 5개 시간 지표 악화 포함) |
+| **동시성 실험** | [동시성·3자 대사 실측 리포트](docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) | `baseline.json` 대비 `after.json` 트레이드오프 4축 비교 및 워밍업 `2`회·교차 `5`회 `C1` 정액(`57ms`) 대 누진(`110ms`) 대조 |
 | **주간 운영 · 참고** | [주간 운영 리포트](docs/ops-reports/OPS_REPORT.md) · [주간 코드 리뷰](docs/reviews/LATEST.md) · [배포 점검기](scripts/check_deploy_status.py) · [참고 자료](references/README.md) | 라이브 가용성·TLS·서울 단가·공급망, 증분 Copilot 리뷰, 고아 자원 0건 감시, 도서·공식 문서 48건 스냅샷 |
 
 ---
@@ -128,6 +128,6 @@ make pricing && make experiment-report-check && make deploy-status
 ## 5. 적용 경계 및 라이선스
 
 - **서버리스 데모 및 비용 게이트 경계**: 월 실부담 `$10` 예산 가드레일 준수를 위해 기본 운영은 `Cloud Run v2` (`min=0`) + 단일 존 `Cloud SQL db-f1-micro` + `serverless,demo` 프로필로 유지합니다. 상용 고객사 전환 시 지역 고가용성 데이터베이스·자체 도메인·무중단 다중 `HMAC`/`JWKS` 키 회전·별도 워커 분리가 필요합니다.
-- **실측 방법론 경계**: [ADR-0002](docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md)의 24만 행 조회 실측은 파티셔닝·복합 인덱스·키셋 3변수를 분리하지 않은 단발(`N=1`) 비교이며, [동시성·3자 대사 실측 리포트](docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md)의 `C1` 정액제 5개 시간 지표는 소표본 실측에서 전원 악화해 지연 개선이 미입증 상태입니다(상세 경계는 [docs/GUIDE.md](docs/GUIDE.md) 참조).
+- **실측 방법론 경계**: [ADR-0002](docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md)의 5단계 소거 실측은 로컬 단일 `PostgreSQL 18` 핫 캐시 기준이며 `S3·S4`는 행 수준 보안이 활성화된 보수적 조건입니다. [동시성·3자 대사 실측 리포트](docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md)의 구 `baseline.json`은 콜드 `N=1` 기록이므로, 동등 조건 지연 대조는 워밍업 `2`회·교차 `5`회 실행 내 정액제 대 누진제 비교를 기준으로 삼습니다(상세 경계는 [docs/GUIDE.md](docs/GUIDE.md) 참조).
 - **외부 연동 범위**: 상용 배달 플랫폼·외부 회계 시스템의 비공개 가맹점 인증 정보 대신 독립 `external-simulator` 컨테이너로 전문·장애 패턴을 검증합니다.
 - **라이선스**: [Apache License 2.0](LICENSE)
