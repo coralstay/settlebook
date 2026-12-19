@@ -113,7 +113,7 @@ jobs:
             echo "#### 활성 블루-그린(\`green\`) 태그 점검"
             for svc in "${SIM_SERVICE}" "${API_SERVICE}" "${WEB_SERVICE}"; do
               gcloud run services describe "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format=json --quiet \
-                | python3 -c 'import json,sys; d=json.load(sys.stdin); t=(d.get("status") or {}).get("traffic",[]) or []; g=[x for x in t if x.get("tag")=="green"]; s=[x for x in t if x.get("tag")=="stable"]; p=[x for x in t if x.get("tag")=="prev-stable"]; b=chr(96); print(f"- {b}{sys.argv[1]}{b}: stable={b}{s[0].get(\"revisionName\",\"-\") if s else \"-\"}{b} | prev-stable={b}{p[0].get(\"revisionName\",\"-\") if p else \"-\"}{b} | green={b}{g[0].get(\"revisionName\",\"none\") if g else \"none\"}{b} ({g[0].get(\"url\",\"-\") if g else \"-\"})")' "${svc}"
+                | python3 -c 'import json,sys; d=json.load(sys.stdin); t=(d.get("status") or {}).get("traffic",[]) or []; by={x.get("tag"):x for x in t if x.get("tag")}; s=by.get("stable",{}); p=by.get("prev-stable",{}); g=by.get("green",{}); b=chr(96); srev=s.get("revisionName","-"); prev=p.get("revisionName","-"); grev=g.get("revisionName","none"); gurl=g.get("url","-"); print(f"- {b}{sys.argv[1]}{b}: stable={b}{srev}{b} | prev-stable={b}{prev}{b} | green={b}{grev}{b} ({gurl})")' "${svc}"
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
