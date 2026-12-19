@@ -63,8 +63,9 @@ check "wif_repository_owner_guard" {
       strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, "assertion.repository_owner")
       && strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, "refs/heads/main")
       && lookup(google_iam_workload_identity_pool_provider.github.attribute_mapping, "attribute.job_workflow_ref", "") == "assertion.job_workflow_ref"
+      && strcontains(lookup(google_iam_workload_identity_pool_provider.github.attribute_mapping, "attribute.repo_env", ""), "has(assertion.environment)")
     )
-    error_message = "GitHub Actions OIDC Workload Identity Federation must enforce repository_owner, refs/heads/main, and attribute.job_workflow_ref mapping."
+    error_message = "GitHub Actions OIDC Workload Identity Federation must enforce repository_owner, refs/heads/main, attribute.job_workflow_ref, and attribute.repo_env mapping."
   }
 
   assert {

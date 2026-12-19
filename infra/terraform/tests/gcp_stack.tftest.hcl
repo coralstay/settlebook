@@ -110,6 +110,7 @@ run "serverless_defaults_and_isolation" {
       && google_service_account.ci_deployer.account_id != google_service_account.ci_drift_readonly.account_id
       && google_service_account.ci_rollback_watchdog.account_id != google_service_account.ci_drift_readonly.account_id
       && lookup(google_iam_workload_identity_pool_provider.github.attribute_mapping, "attribute.job_workflow_ref", "") == "assertion.job_workflow_ref"
+      && strcontains(lookup(google_iam_workload_identity_pool_provider.github.attribute_mapping, "attribute.repo_env", ""), "has(assertion.environment)")
       && !contains(google_project_iam_custom_role.cloudrun_traffic_operator[0].permissions, "run.services.delete")
       && !contains(google_project_iam_custom_role.cloudrun_traffic_operator[0].permissions, "run.services.create")
       && !contains(google_project_iam_custom_role.cloudrun_traffic_operator[0].permissions, "run.services.setIamPolicy")
