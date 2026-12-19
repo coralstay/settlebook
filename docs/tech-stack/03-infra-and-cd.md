@@ -25,7 +25,7 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 - [Docker & Docker Compose (`Multi-stage · Compose v5` — 컨테이너 패키징 · 로컬 오케스트레이션)](#docker--docker-compose-multi-stage--compose-v5)
 - [Helm (`Chart API v2 · Helm v4.3.3` — Kubernetes 패키지 매니저 (선택 GKE 모드))](#helm-chart-api-v2--helm-v433)
 - [Argo CD (GitOps) (`argoproj.io/v1alpha1 · v3.x` — 선언적 GitOps 지속적 배포 (선택 GKE 모드))](#argo-cd-gitops-argoprojiov1alpha1--v3x)
-- [Progressive Delivery & Canary Rollout (canary-rollout-lab) (`pinned SHA b72508f89600` — 점진적 배포 · 자동 롤백 · SQL 마이그레이션 가드)](#progressive-delivery--canary-rollout-canary-rollout-lab-pinned-sha-b72508f89600)
+- [Progressive Delivery & Canary Rollout (canary-rollout-lab) (`pinned SHA b73134a3b33b` — 점진적 배포 · 자동 롤백 · SQL 마이그레이션 가드)](#progressive-delivery--canary-rollout-canary-rollout-lab-pinned-sha-b73134a3b33b)
 - [Workload Identity Federation (Keyless OIDC) (`google-github-actions/auth v3 (SHA 고정)` — 무키 클라우드 인증 (CD 보안))](#workload-identity-federation-keyless-oidc-google-github-actionsauth-v3-sha-고정)
 - [CycloneDX SBOM (`1.6 (Trivy 생성)` — 소프트웨어 자재 명세서 (공급망 투명성))](#cyclonedx-sbom-16-trivy-생성)
 - [SLSA v1.0 Build Provenance (`actions/attest-build-provenance v4` — 빌드 출처 암호화 증명 (공급망 무결성))](#slsa-v10-build-provenance-actionsattest-build-provenance-v4)
@@ -297,11 +297,11 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 
 ---
 
-## Progressive Delivery & Canary Rollout (canary-rollout-lab) (`pinned SHA b72508f89600`)
+## Progressive Delivery & Canary Rollout (canary-rollout-lab) (`pinned SHA b73134a3b33b`)
 
 - **분류 · 역할**: `점진적 배포 · 자동 롤백 · SQL 마이그레이션 가드` — 3계층 순차 카나리(1→5→25→50→100%), 30분 감시 자동 롤백, 10초 비상 수동 롤백, 파괴적 SQL 차단(S05/S06)
 - **공식 문서 루트**: [https://github.com/coralstay/canary-rollout-lab](https://github.com/coralstay/canary-rollout-lab)
-- **오픈소스 저장소 (고정 기준 `b72508f8960035bd45e625777ff50299eb64db72`)**: [https://github.com/coralstay/canary-rollout-lab](https://github.com/coralstay/canary-rollout-lab)
+- **오픈소스 저장소 (고정 기준 `b73134a3b33b05c851a753819d54fab9f0aafac5`)**: [https://github.com/coralstay/canary-rollout-lab](https://github.com/coralstay/canary-rollout-lab)
 
 ### 우리 저장소 사용 위치
 
@@ -316,14 +316,14 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 
 | 세부 기술 · 개념 | 공식 문서 절 링크 | 동작 원리 및 적용 포인트 |
 | :--- | :--- | :--- |
-| **14대 점진적 배포 시나리오 단일 정본 (canary-rollout-lab)** | [바로가기](https://github.com/coralstay/canary-rollout-lab/blob/b72508f8960035bd45e625777ff50299eb64db72/README.md) | S01 맹목 승격 차단·S05 파괴적 SQL 차단·S07 계층 순차 승격·S11 자동 롤백·S14 불변 다이제스트 |
+| **14대 점진적 배포 시나리오 단일 정본 (canary-rollout-lab)** | [바로가기](https://github.com/coralstay/canary-rollout-lab/blob/b73134a3b33b05c851a753819d54fab9f0aafac5/README.md) | S01 맹목 승격 차단·S05 파괴적 SQL 차단·S07 계층 순차 승격·S11 자동 롤백·S14 불변 다이제스트 |
 
 ### 오픈소스 구현 원리 · 예시 추적
 
 | 추적 대상 | 고정 퍼머링크 (태그 / 커밋 해시) | 원리 및 코드 포인트 |
 | :--- | :--- | :--- |
-| **카나리 롤아웃 엔진 (canary_rollout.py)** | [소스 코드 보기](https://github.com/coralstay/canary-rollout-lab/blob/b72508f8960035bd45e625777ff50299eb64db72/engine/canary_rollout.py#L52-L82) | 매니페스트 검증·0% 합성 프로브·트래픽 분할·Cloud Monitoring 비교 자동 롤백 로직 |
-| **SQL 마이그레이션 안전성 가드 (sql_migration_guard.py)** | [소스 코드 보기](https://github.com/coralstay/canary-rollout-lab/blob/b72508f8960035bd45e625777ff50299eb64db72/engine/sql_migration_guard.py#L72-L102) | 주석을 제거한 SQL에서 DROP/ALTER 파괴적 DDL(S05)과 Flyway *:future 누락(S06)을 정적 차단 |
+| **카나리 롤아웃 엔진 (canary_rollout.py)** | [소스 코드 보기](https://github.com/coralstay/canary-rollout-lab/blob/b73134a3b33b05c851a753819d54fab9f0aafac5/engine/canary_rollout.py#L396-L490) | 매니페스트 검증·0% 합성 프로브·트래픽 분할·Cloud Monitoring 비교 자동 롤백 로직 |
+| **SQL 마이그레이션 안전성 가드 (sql_migration_guard.py)** | [소스 코드 보기](https://github.com/coralstay/canary-rollout-lab/blob/b73134a3b33b05c851a753819d54fab9f0aafac5/engine/sql_migration_guard.py#L136-L199) | 주석을 제거한 SQL에서 DROP/ALTER 파괴적 DDL(S05)과 Flyway *:future 누락(S06)을 정적 차단 |
 
 ---
 
