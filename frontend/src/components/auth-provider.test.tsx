@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 모든 화면이 AuthProvider의 세션·권한·알림에 기대므로, 새로고침 시 세션 복원, 다른 탭 로그아웃 반영, 만료 전 갱신,
 //   알림 표시 순서가 깨지면 콘솔 전체가 잘못된 권한으로 동작하거나 알림이 뒤섞인다.
@@ -106,6 +106,8 @@ describe("AuthProvider", () => {
       role: "TENANT_ADMIN",
       features: { ledger_explorer: true, dev_beta_analytics: true },
       releaseFlags: [],
+      revision: "settlebook-api-00008-ab1",
+      experiments: { dashboard_insight_layout: "treatment" },
     });
   });
 

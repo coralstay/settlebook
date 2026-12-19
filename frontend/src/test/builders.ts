@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 컴포넌트 테스트(Vitest)와 브라우저 종단간 테스트(Playwright)가 같은 API 응답 모양을 써야 타입 변경 시 둘이 함께
 //   깨지는데, 기존 fixtures.ts는 vitest를 가져와 Playwright에서 불러올 수 없었다.
@@ -219,6 +219,8 @@ export function makeCapabilities(overrides: Partial<CapabilitiesView> = {}): Cap
     role: "TENANT_ADMIN",
     features: { dashboard_overview: true, ledger_explorer: true },
     releaseFlags: [],
+    revision: "settlebook-api-00008-ab1",
+    experiments: { dashboard_insight_layout: "control" },
     ...overrides,
   };
 }

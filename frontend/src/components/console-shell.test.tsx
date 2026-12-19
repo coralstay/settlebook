@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 사이드바는 업무 흐름(대시보드 → 원장 → 규칙 → 대사 → 전표 → 시뮬레이터) 순서로 그려져야 하고, 권한이 없는
 //   메뉴를 숨겨도 남은 메뉴의 순서가 바뀌면 안 되며, 머리글 제목은 현재 경로와 일치해야 한다.
@@ -90,20 +90,43 @@ describe("ConsoleShell", () => {
       authValue({
         session: makeSession({ role: "FINANCE_VIEWER" }),
         canWrite: false,
-        capabilities: { environment: "dev", tenantId: "tenant-1", role: "FINANCE_VIEWER", features: {}, releaseFlags: [] },
+        capabilities: {
+          environment: "dev",
+          tenantId: "tenant-1",
+          role: "FINANCE_VIEWER",
+          features: {},
+          releaseFlags: [],
+          revision: "settlebook-api-00008-dev",
+          experiments: { dashboard_insight_layout: "treatment" },
+        },
+        experimentVariant: () => "treatment",
       })
     );
     render(<ConsoleShell>본문</ConsoleShell>);
     expect(screen.getByText("읽기 전용")).toBeTruthy();
     expect(screen.getByTestId("dev-preview-badge").textContent).toBe("DEV PREVIEW (dev)");
+    expect(screen.getByTestId("runtime-revision-badge").textContent).toContain("settlebook-api-00008-dev");
+    expect(screen.getByTestId("runtime-revision-badge").textContent).toContain("A/B:treatment");
   });
 
   it("hides the dev preview badge in production", () => {
     vi.mocked(useAuth).mockReturnValue(
-      authValue({ capabilities: { environment: "prod", tenantId: "tenant-1", role: "TENANT_ADMIN", features: {}, releaseFlags: [] } })
+      authValue({
+        capabilities: {
+          environment: "prod",
+          tenantId: "tenant-1",
+          role: "TENANT_ADMIN",
+          features: {},
+          releaseFlags: [],
+          revision: "settlebook-api-00008-prod",
+          experiments: { dashboard_insight_layout: "control" },
+        },
+      })
     );
     render(<ConsoleShell>본문</ConsoleShell>);
     expect(screen.queryByTestId("dev-preview-badge")).toBeNull();
+    expect(screen.getByTestId("runtime-revision-badge").textContent).toContain("settlebook-api-00008-prod");
+    expect(screen.getByTestId("runtime-revision-badge").textContent).toContain("A/B:control");
     expect(screen.getByText("운영 쓰기 권한")).toBeTruthy();
   });
 
