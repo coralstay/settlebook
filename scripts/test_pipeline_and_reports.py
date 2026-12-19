@@ -348,7 +348,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         self.assertNotIn("\n  push:\n", rollout_ctrl_text, "rollout-control.yml must be manual workflow_dispatch only")
         for token in (
             "coralstay/canary-rollout-lab",
-            "2d801cc4d86bc4e79bd6151cab74896bca72e79c",
+            "b72508f8960035bd45e625777ff50299eb64db72",
             "set -euo pipefail",
             "deploy/rollout.json",
             "environment: production",
@@ -369,7 +369,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         for token in (
             'cron: "*/30 * * * *"',
             "coralstay/canary-rollout-lab",
-            "2d801cc4d86bc4e79bd6151cab74896bca72e79c",
+            "b72508f8960035bd45e625777ff50299eb64db72",
             "set -euo pipefail",
             "deploy/rollout.json",
             "observe",
