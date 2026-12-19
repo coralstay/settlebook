@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.DomainModelInvariantTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-15T00:13:51.570Z" hostname="runnervmdxvd2" time="0.032">
+<testsuite name="com.settlebook.api.DomainModelInvariantTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:17:40.367Z" hostname="runnervmdxvd2" time="0.026">
   <properties/>
   <testcase name="accountingVoucherEncapsulatesLifecycleReconstitutionAndGuards()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.003"/>
-  <testcase name="roundingAndRoyaltyStrategiesHandleExactMultiplesZeroAndInvalidFractions()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.003"/>
+  <testcase name="contractGuardsAndSettlementRecordGuardsEnforceAllBoundaryInvariants()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.01"/>
+  <testcase name="roundingAndRoyaltyStrategiesHandleExactMultiplesZeroAndInvalidFractions()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.002"/>
   <testcase name="strategyRegistriesRejectDuplicateStrategyBeans()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.001"/>
-  <testcase name="transientDeferralDoesNotConsumeAttemptsAndSettlementGuardsPreventLeaksAndCrashes()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.01"/>
-  <testcase name="outboxMessageComputesExponentialBackoffReconstitutionAndDeadLettersAtRetryLimit()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.002"/>
-  <testcase name="reconciliationSnapshotEnforcesZeroDiscrepancyAndEachUnresolvedVoucherCategory()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.002"/>
-  <testcase name="sharedKernelValueObjectsAndEnumsEnforceAllBoundariesAndParsing()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.005"/>
-  <testcase name="normalizedOrderAndLedgerDraftCollaborateCleanlyForCancellationReversal()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.005"/>
+  <testcase name="transientDeferralDoesNotConsumeAttemptsAndSettlementGuardsPreventLeaksAndCrashes()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.002"/>
+  <testcase name="outboxMessageComputesExponentialBackoffReconstitutionAndDeadLettersAtRetryLimit()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.001"/>
+  <testcase name="reconciliationSnapshotEnforcesZeroDiscrepancyAndEachUnresolvedVoucherCategory()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.0"/>
+  <testcase name="sharedKernelValueObjectsAndEnumsEnforceAllBoundariesAndParsing()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.004"/>
+  <testcase name="normalizedOrderAndLedgerDraftCollaborateCleanlyForCancellationReversal()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.003"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

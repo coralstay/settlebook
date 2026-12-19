@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="3. LoginRequest 3-Value Boundary-Value Analysis (ISO/IEC/IEEE 29119-4)" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:17:40.653Z" hostname="runnervmdxvd2" time="0.02">
+  <properties/>
+  <testcase name="email length=&quot;0&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$LoginRequestBoundaryValueAnalysis" time="0.011"/>
+  <testcase name="email length=&quot;1&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$LoginRequestBoundaryValueAnalysis" time="0.001"/>
+  <testcase name="email length=&quot;253&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$LoginRequestBoundaryValueAnalysis" time="0.001"/>
+  <testcase name="email length=&quot;254&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$LoginRequestBoundaryValueAnalysis" time="0.0"/>
+  <testcase name="email length=&quot;255&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$LoginRequestBoundaryValueAnalysis" time="0.0"/>
+  <testcase name="password length=&quot;0&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$LoginRequestBoundaryValueAnalysis" time="0.001"/>
+  <testcase name="password length=&quot;1&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$LoginRequestBoundaryValueAnalysis" time="0.001"/>
+  <testcase name="password length=&quot;127&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$LoginRequestBoundaryValueAnalysis" time="0.0"/>
+  <testcase name="password length=&quot;128&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$LoginRequestBoundaryValueAnalysis" time="0.0"/>
+  <testcase name="password length=&quot;129&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$LoginRequestBoundaryValueAnalysis" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

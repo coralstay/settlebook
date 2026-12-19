@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.settlebook.api.outbox.OutboxAndSubscriberSafeguardTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:19:30.433Z" hostname="runnervmdxvd2" time="0.475">
+  <properties/>
+  <testcase name="directVoucherEventPublisherPropagatesFailedAndPendingOutcomesForOutboxRetry()" classname="com.settlebook.api.outbox.OutboxAndSubscriberSafeguardTest" time="0.121"/>
+  <testcase name="relayDoesNotIncrementPublishedCountWhenSaveStateRejectsStaleUpdate()" classname="com.settlebook.api.outbox.OutboxAndSubscriberSafeguardTest" time="0.211"/>
+  <testcase name="latePublishFailureOnAlreadyPublishedOutboxRowIsSafelyIgnoredUnderRowLock()" classname="com.settlebook.api.outbox.OutboxAndSubscriberSafeguardTest" time="0.003"/>
+  <testcase name="publishFailureFollowedByRecordFailureDbErrorStillContinuesRemainingBatch()" classname="com.settlebook.api.outbox.OutboxAndSubscriberSafeguardTest" time="0.004"/>
+  <testcase name="voucherCreatedEventAndSubscriberGuardAgainstBlankAndMissingRequiredFields()" classname="com.settlebook.api.outbox.OutboxAndSubscriberSafeguardTest" time="0.132"/>
+  <testcase name="publishSuccessFollowedByDbCompletionErrorNeverRecordsPublishFailureAndContinuesBatch()" classname="com.settlebook.api.outbox.OutboxAndSubscriberSafeguardTest" time="0.003"/>
+  <system-out><![CDATA[2026-12-19T14:19:30.769Z  WARN 2975 --- [    Test worker] [                                                 ] c.s.api.outbox.OutboxRelayWorker         : Outbox publish failed for outboxId=9434eb8b-5702-4bf1-834b-9076bce7f7a1 voucherId=f0fb6bda-d962-4fee-9f60-8b0331c5ce23: stale slow worker failure
+2026-12-19T14:19:30.773Z  WARN 2975 --- [    Test worker] [                                                 ] c.s.api.outbox.OutboxRelayWorker         : Outbox publish failed for outboxId=2d80c2ec-f161-4bec-a7ca-4c446d9b3f60 voucherId=cb4c79f3-a23e-4123-b08c-fec9622806d9: broker down
+2026-12-19T14:19:30.773Z ERROR 2975 --- [    Test worker] [                                                 ] c.s.api.outbox.OutboxRelayWorker         : Failed to record outbox publish failure for outboxId=2d80c2ec-f161-4bec-a7ca-4c446d9b3f60 voucherId=cb4c79f3-a23e-4123-b08c-fec9622806d9: db connection lost
+2026-12-19T14:19:30.902Z ERROR 2975 --- [    Test worker] [                                                 ] c.s.api.outbox.PubSubVoucherSubscriber   : Poison Pub/Sub voucher message (blank payload) id=msg-null; NACKing for Dead-Letter Topic routing
+2026-12-19T14:19:30.902Z ERROR 2975 --- [    Test worker] [                                                 ] c.s.api.outbox.PubSubVoucherSubscriber   : Poison Pub/Sub voucher message (blank payload) id=msg-blank; NACKing for Dead-Letter Topic routing
+2026-12-19T14:19:30.903Z ERROR 2975 --- [    Test worker] [                                                 ] c.s.api.outbox.PubSubVoucherSubscriber   : Non-retryable poison Pub/Sub voucher message id=msg-empty-obj reason=Cannot construct instance of `com.settlebook.api.outbox.VoucherCreatedEvent`, problem: outboxEventId is marked non-null but is null
+ at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #UNKNOWN]; NACKing for Dead-Letter Topic routing
+2026-12-19T14:19:30.905Z ERROR 2975 --- [    Test worker] [                                                 ] c.s.api.outbox.PubSubVoucherSubscriber   : Non-retryable poison Pub/Sub voucher message id=msg-missing reason=missing voucher; NACKing for Dead-Letter Topic routing
+2026-12-19T14:19:30.908Z ERROR 2975 --- [    Test worker] [                                                 ] c.s.api.outbox.OutboxRelayWorker         : Outbox broker publish succeeded but DB completion failed for outboxId=a12cd691-0300-46c0-a86e-d0908708125a voucherId=56303a8a-cf5a-434d-88e8-76ff9a087691: transient DB timeout
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

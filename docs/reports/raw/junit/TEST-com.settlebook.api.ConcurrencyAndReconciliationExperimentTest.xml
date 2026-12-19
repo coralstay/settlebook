@@ -1,0 +1,408 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.settlebook.api.ConcurrencyAndReconciliationExperimentTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:17:10.317Z" hostname="runnervmdxvd2" time="21.364">
+  <properties/>
+  <testcase name="expC1_measureWebhookDuplicateStormAndFreshOrderContention()" classname="com.settlebook.api.ConcurrencyAndReconciliationExperimentTest" time="3.945"/>
+  <testcase name="expC2_measureSingleVoucherConcurrentDispatchAmplification()" classname="com.settlebook.api.ConcurrencyAndReconciliationExperimentTest" time="0.411"/>
+  <testcase name="expC3_measureReconciliationDuringActiveInFlightTraffic()" classname="com.settlebook.api.ConcurrencyAndReconciliationExperimentTest" time="0.615"/>
+  <testcase name="expR1_measureSilentWebhookDropDetection()" classname="com.settlebook.api.ConcurrencyAndReconciliationExperimentTest" time="0.176"/>
+  <testcase name="expR2_measureExternalErpManualDeleteAndOrphanDetection()" classname="com.settlebook.api.ConcurrencyAndReconciliationExperimentTest" time="0.129"/>
+  <testcase name="expR3_measureOffsettingSumZeroKeyDivergenceDetection()" classname="com.settlebook.api.ConcurrencyAndReconciliationExperimentTest" time="0.103"/>
+  <testcase name="expR4_measureCommitThenTimeoutReadBeforeRetry()" classname="com.settlebook.api.ConcurrencyAndReconciliationExperimentTest" time="0.058"/>
+  <system-out><![CDATA[14:17:10.440 [Test worker] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.settlebook.api.ConcurrencyAndReconciliationExperimentTest]: ConcurrencyAndReconciliationExperimentTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+14:17:10.615 [Test worker] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.settlebook.api.SettlebookApiApplication for test class com.settlebook.api.ConcurrencyAndReconciliationExperimentTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::                (v4.2.0)
+
+2026-12-19T14:17:11.769Z  INFO 2975 --- [    Test worker] [                                                 ] ncurrencyAndReconciliationExperimentTest : Starting ConcurrencyAndReconciliationExperimentTest using Java 25.0.5.1 with PID 2975 (started by runner in /home/runner/work/settlebook/settlebook/backend/settlebook-api)
+2026-12-19T14:17:11.773Z  INFO 2975 --- [    Test worker] [                                                 ] ncurrencyAndReconciliationExperimentTest : No active profile set, falling back to 1 default profile: "default"
+2026-12-19T14:17:13.170Z  INFO 2975 --- [    Test worker] [                                                 ] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data JPA repositories in DEFAULT mode.
+2026-12-19T14:17:13.266Z  INFO 2975 --- [    Test worker] [                                                 ] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 86 ms. Found 12 JPA repository interfaces.
+2026-12-19T14:17:13.637Z  INFO 2975 --- [    Test worker] [                                                 ] o.s.cloud.context.scope.GenericScope     : BeanFactory id=73bb0ae0-540c-3584-a5d4-bef96bb36329
+2026-12-19T14:17:14.270Z  INFO 2975 --- [    Test worker] [                                                 ] org.testcontainers.images.PullPolicy     : Image pull policy will be performed by: DefaultPullPolicy()
+2026-12-19T14:17:14.273Z  INFO 2975 --- [    Test worker] [                                                 ] o.t.utility.ImageNameSubstitutor         : Image name substitution will be performed by: DefaultImageNameSubstitutor (composite of 'ConfigurationFileImageNameSubstitutor' and 'PrefixingImageNameSubstitutor')
+2026-12-19T14:17:14.295Z  INFO 2975 --- [    Test worker] [                                                 ] org.testcontainers.DockerClientFactory   : Testcontainers version: 2.0.5
+2026-12-19T14:17:14.623Z  INFO 2975 --- [    Test worker] [                                                 ] o.t.d.DockerClientProviderStrategy       : Loaded org.testcontainers.dockerclient.UnixSocketClientProviderStrategy from ~/.testcontainers.properties, will try it first
+2026-12-19T14:17:14.928Z  INFO 2975 --- [    Test worker] [                                                 ] o.t.d.DockerClientProviderStrategy       : Found Docker environment with local Unix socket (unix:///var/run/docker.sock)
+2026-12-19T14:17:14.930Z  INFO 2975 --- [    Test worker] [                                                 ] org.testcontainers.DockerClientFactory   : Docker host IP address is localhost
+2026-12-19T14:17:14.944Z  INFO 2975 --- [    Test worker] [                                                 ] org.testcontainers.DockerClientFactory   : Connected to docker: 
+  Server Version: 28.0.4
+  API Version: 1.48
+  Operating System: Ubuntu 24.04.5 LTS
+  Total Memory: 15983 MB
+2026-12-19T14:17:14.966Z  INFO 2975 --- [    Test worker] [                                                 ] tc.testcontainers/ryuk:0.14.0            : Creating container for image: testcontainers/ryuk:0.14.0
+2026-12-19T14:17:15.080Z  INFO 2975 --- [    Test worker] [                                                 ] tc.testcontainers/ryuk:0.14.0            : Container testcontainers/ryuk:0.14.0 is starting: a43a00fae7bafc90e07a49cfa8b546ca10600458d748c8e28ca86b96f58c7386
+2026-12-19T14:17:15.343Z  INFO 2975 --- [    Test worker] [                                                 ] tc.testcontainers/ryuk:0.14.0            : Container testcontainers/ryuk:0.14.0 started in PT0.376404074S
+2026-12-19T14:17:15.346Z  INFO 2975 --- [    Test worker] [                                                 ] o.t.utility.RyukResourceReaper           : Ryuk started - will monitor and terminate Testcontainers containers on JVM exit
+2026-12-19T14:17:15.347Z  INFO 2975 --- [    Test worker] [                                                 ] org.testcontainers.DockerClientFactory   : Checking the system...
+2026-12-19T14:17:15.347Z  INFO 2975 --- [    Test worker] [                                                 ] org.testcontainers.DockerClientFactory   : ✔︎ Docker server version should be at least 1.6.0
+2026-12-19T14:17:15.348Z  INFO 2975 --- [    Test worker] [                                                 ] tc.postgres:18-alpine                    : Creating container for image: postgres:18-alpine
+2026-12-19T14:17:15.395Z  INFO 2975 --- [    Test worker] [                                                 ] tc.postgres:18-alpine                    : Container postgres:18-alpine is starting: 757c2628f58c16c28e6e4a5830c65c41988f76e471100c1c50e3cb607b0c7a9c
+2026-12-19T14:17:16.933Z  INFO 2975 --- [    Test worker] [                                                 ] tc.postgres:18-alpine                    : Container postgres:18-alpine started in PT1.584850265S
+2026-12-19T14:17:16.934Z  INFO 2975 --- [    Test worker] [                                                 ] tc.postgres:18-alpine                    : Container is started (JDBC URL: jdbc:postgresql://localhost:32771/settlebook_settlement?loggerLevel=OFF)
+2026-12-19T14:17:17.499Z  INFO 2975 --- [    Test worker] [                                                 ] org.flywaydb.core.FlywayExecutor         : Database: jdbc:postgresql://localhost:32771/settlebook_settlement?loggerLevel=OFF (PostgreSQL 18.7)
+2026-12-19T14:17:17.561Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.s.JdbcTableSchemaHistory         : Schema history table "public"."flyway_schema_history" does not exist yet
+2026-12-19T14:17:17.564Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.core.internal.command.DbValidate     : Successfully validated 5 migrations (execution time 00:00.019s)
+2026-12-19T14:17:17.575Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.s.JdbcTableSchemaHistory         : Creating Schema History table "public"."flyway_schema_history" ...
+2026-12-19T14:17:17.618Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.core.internal.command.DbMigrate      : Current version of schema "public": << Empty Schema >>
+2026-12-19T14:17:17.646Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "1 - init settlement ledger"
+2026-12-19T14:17:18.257Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "2 - enable row level security"
+2026-12-19T14:17:18.291Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "3 - auth and webhook security"
+2026-12-19T14:17:18.314Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "4 - production resilience indexes and default partitions"
+2026-12-19T14:17:18.963Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.core.internal.command.DbMigrate      : Migrating schema "public" to version "5 - security rls child partitions and immutability"
+2026-12-19T14:17:19.190Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2026_01" does not exist, skipping
+2026-12-19T14:17:19.190Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2026_01" does not exist, skipping
+2026-12-19T14:17:19.190Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2026_01" does not exist, skipping
+2026-12-19T14:17:19.190Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2026_02" does not exist, skipping
+2026-12-19T14:17:19.190Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2026_02" does not exist, skipping
+2026-12-19T14:17:19.190Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2026_02" does not exist, skipping
+2026-12-19T14:17:19.190Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2026_03" does not exist, skipping
+2026-12-19T14:17:19.191Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2026_03" does not exist, skipping
+2026-12-19T14:17:19.191Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2026_03" does not exist, skipping
+2026-12-19T14:17:19.191Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2026_04" does not exist, skipping
+2026-12-19T14:17:19.191Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2026_04" does not exist, skipping
+2026-12-19T14:17:19.191Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2026_04" does not exist, skipping
+2026-12-19T14:17:19.191Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2026_05" does not exist, skipping
+2026-12-19T14:17:19.191Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2026_05" does not exist, skipping
+2026-12-19T14:17:19.191Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2026_05" does not exist, skipping
+2026-12-19T14:17:19.192Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2026_06" does not exist, skipping
+2026-12-19T14:17:19.192Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2026_06" does not exist, skipping
+2026-12-19T14:17:19.192Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2026_06" does not exist, skipping
+2026-12-19T14:17:19.192Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2026_07" does not exist, skipping
+2026-12-19T14:17:19.192Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2026_07" does not exist, skipping
+2026-12-19T14:17:19.192Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2026_07" does not exist, skipping
+2026-12-19T14:17:19.192Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2026_08" does not exist, skipping
+2026-12-19T14:17:19.193Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2026_08" does not exist, skipping
+2026-12-19T14:17:19.193Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2026_08" does not exist, skipping
+2026-12-19T14:17:19.193Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2026_09" does not exist, skipping
+2026-12-19T14:17:19.193Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2026_09" does not exist, skipping
+2026-12-19T14:17:19.193Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2026_09" does not exist, skipping
+2026-12-19T14:17:19.193Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2026_10" does not exist, skipping
+2026-12-19T14:17:19.193Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2026_10" does not exist, skipping
+2026-12-19T14:17:19.193Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2026_10" does not exist, skipping
+2026-12-19T14:17:19.193Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2026_11" does not exist, skipping
+2026-12-19T14:17:19.193Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2026_11" does not exist, skipping
+2026-12-19T14:17:19.193Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2026_11" does not exist, skipping
+2026-12-19T14:17:19.193Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2026_12" does not exist, skipping
+2026-12-19T14:17:19.193Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2026_12" does not exist, skipping
+2026-12-19T14:17:19.193Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2026_12" does not exist, skipping
+2026-12-19T14:17:19.194Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2027_01" does not exist, skipping
+2026-12-19T14:17:19.194Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2027_01" does not exist, skipping
+2026-12-19T14:17:19.194Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2027_01" does not exist, skipping
+2026-12-19T14:17:19.194Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2027_02" does not exist, skipping
+2026-12-19T14:17:19.194Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2027_02" does not exist, skipping
+2026-12-19T14:17:19.194Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2027_02" does not exist, skipping
+2026-12-19T14:17:19.194Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2027_03" does not exist, skipping
+2026-12-19T14:17:19.194Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2027_03" does not exist, skipping
+2026-12-19T14:17:19.195Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2027_03" does not exist, skipping
+2026-12-19T14:17:19.195Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2027_04" does not exist, skipping
+2026-12-19T14:17:19.195Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2027_04" does not exist, skipping
+2026-12-19T14:17:19.195Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2027_04" does not exist, skipping
+2026-12-19T14:17:19.195Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2027_05" does not exist, skipping
+2026-12-19T14:17:19.195Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2027_05" does not exist, skipping
+2026-12-19T14:17:19.195Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2027_05" does not exist, skipping
+2026-12-19T14:17:19.195Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2027_06" does not exist, skipping
+2026-12-19T14:17:19.195Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2027_06" does not exist, skipping
+2026-12-19T14:17:19.195Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2027_06" does not exist, skipping
+2026-12-19T14:17:19.196Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2027_07" does not exist, skipping
+2026-12-19T14:17:19.196Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2027_07" does not exist, skipping
+2026-12-19T14:17:19.196Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2027_07" does not exist, skipping
+2026-12-19T14:17:19.196Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2027_08" does not exist, skipping
+2026-12-19T14:17:19.196Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2027_08" does not exist, skipping
+2026-12-19T14:17:19.196Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2027_08" does not exist, skipping
+2026-12-19T14:17:19.196Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2027_09" does not exist, skipping
+2026-12-19T14:17:19.196Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2027_09" does not exist, skipping
+2026-12-19T14:17:19.196Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2027_09" does not exist, skipping
+2026-12-19T14:17:19.196Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2027_10" does not exist, skipping
+2026-12-19T14:17:19.196Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2027_10" does not exist, skipping
+2026-12-19T14:17:19.196Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2027_10" does not exist, skipping
+2026-12-19T14:17:19.196Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2027_11" does not exist, skipping
+2026-12-19T14:17:19.196Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2027_11" does not exist, skipping
+2026-12-19T14:17:19.196Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2027_11" does not exist, skipping
+2026-12-19T14:17:19.197Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2027_12" does not exist, skipping
+2026-12-19T14:17:19.197Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2027_12" does not exist, skipping
+2026-12-19T14:17:19.197Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2027_12" does not exist, skipping
+2026-12-19T14:17:19.197Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2028_01" does not exist, skipping
+2026-12-19T14:17:19.197Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2028_01" does not exist, skipping
+2026-12-19T14:17:19.197Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2028_01" does not exist, skipping
+2026-12-19T14:17:19.197Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2028_02" does not exist, skipping
+2026-12-19T14:17:19.197Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2028_02" does not exist, skipping
+2026-12-19T14:17:19.197Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2028_02" does not exist, skipping
+2026-12-19T14:17:19.197Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2028_03" does not exist, skipping
+2026-12-19T14:17:19.197Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2028_03" does not exist, skipping
+2026-12-19T14:17:19.198Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2028_03" does not exist, skipping
+2026-12-19T14:17:19.198Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2028_04" does not exist, skipping
+2026-12-19T14:17:19.198Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2028_04" does not exist, skipping
+2026-12-19T14:17:19.198Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2028_04" does not exist, skipping
+2026-12-19T14:17:19.198Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2028_05" does not exist, skipping
+2026-12-19T14:17:19.198Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2028_05" does not exist, skipping
+2026-12-19T14:17:19.198Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2028_05" does not exist, skipping
+2026-12-19T14:17:19.198Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2028_06" does not exist, skipping
+2026-12-19T14:17:19.198Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2028_06" does not exist, skipping
+2026-12-19T14:17:19.198Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2028_06" does not exist, skipping
+2026-12-19T14:17:19.198Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2028_07" does not exist, skipping
+2026-12-19T14:17:19.198Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2028_07" does not exist, skipping
+2026-12-19T14:17:19.198Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2028_07" does not exist, skipping
+2026-12-19T14:17:19.198Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2028_08" does not exist, skipping
+2026-12-19T14:17:19.198Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2028_08" does not exist, skipping
+2026-12-19T14:17:19.198Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2028_08" does not exist, skipping
+2026-12-19T14:17:19.199Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2028_09" does not exist, skipping
+2026-12-19T14:17:19.199Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2028_09" does not exist, skipping
+2026-12-19T14:17:19.199Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2028_09" does not exist, skipping
+2026-12-19T14:17:19.199Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2028_10" does not exist, skipping
+2026-12-19T14:17:19.199Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2028_10" does not exist, skipping
+2026-12-19T14:17:19.199Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2028_10" does not exist, skipping
+2026-12-19T14:17:19.199Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2028_11" does not exist, skipping
+2026-12-19T14:17:19.199Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2028_11" does not exist, skipping
+2026-12-19T14:17:19.199Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2028_11" does not exist, skipping
+2026-12-19T14:17:19.199Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2028_12" does not exist, skipping
+2026-12-19T14:17:19.199Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2028_12" does not exist, skipping
+2026-12-19T14:17:19.199Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2028_12" does not exist, skipping
+2026-12-19T14:17:19.199Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2029_01" does not exist, skipping
+2026-12-19T14:17:19.199Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2029_01" does not exist, skipping
+2026-12-19T14:17:19.199Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2029_01" does not exist, skipping
+2026-12-19T14:17:19.199Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2029_02" does not exist, skipping
+2026-12-19T14:17:19.200Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2029_02" does not exist, skipping
+2026-12-19T14:17:19.200Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2029_02" does not exist, skipping
+2026-12-19T14:17:19.200Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2029_03" does not exist, skipping
+2026-12-19T14:17:19.200Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2029_03" does not exist, skipping
+2026-12-19T14:17:19.200Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2029_03" does not exist, skipping
+2026-12-19T14:17:19.200Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2029_04" does not exist, skipping
+2026-12-19T14:17:19.200Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2029_04" does not exist, skipping
+2026-12-19T14:17:19.200Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2029_04" does not exist, skipping
+2026-12-19T14:17:19.200Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2029_05" does not exist, skipping
+2026-12-19T14:17:19.200Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2029_05" does not exist, skipping
+2026-12-19T14:17:19.200Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2029_05" does not exist, skipping
+2026-12-19T14:17:19.200Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2029_06" does not exist, skipping
+2026-12-19T14:17:19.200Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2029_06" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2029_06" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2029_07" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2029_07" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2029_07" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2029_08" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2029_08" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2029_08" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2029_09" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2029_09" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2029_09" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2029_10" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2029_10" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2029_10" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2029_11" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2029_11" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2029_11" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_2029_12" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_2029_12" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_2029_12" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "raw_delivery_events_default" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_entries_default" does not exist, skipping
+2026-12-19T14:17:19.201Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.c.i.p.ErrorOverridesSupportStub      : DB: policy "tenant_isolation_policy" for relation "ledger_lines_default" does not exist, skipping
+2026-12-19T14:17:19.216Z  INFO 2975 --- [    Test worker] [                                                 ] o.f.core.internal.command.DbMigrate      : Successfully applied 5 migrations to schema "public", now at version v5 (execution time 00:01.509s)
+2026-12-19T14:17:19.360Z  INFO 2975 --- [    Test worker] [                                                 ] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-19T14:17:19.387Z  INFO 2975 --- [    Test worker] [                                                 ] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Added connection org.postgresql.jdbc.PgConnection@7a37f526
+2026-12-19T14:17:19.389Z  INFO 2975 --- [    Test worker] [                                                 ] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-19T14:17:19.428Z  INFO 2975 --- [    Test worker] [                                                 ] org.hibernate.orm.jpa                    : HHH008540: Processing PersistenceUnitInfo [name: default]
+2026-12-19T14:17:19.505Z  INFO 2975 --- [    Test worker] [                                                 ] org.hibernate.orm.core                   : HHH000001: Hibernate ORM core version 7.4.15.Final
+2026-12-19T14:17:20.088Z  INFO 2975 --- [    Test worker] [                                                 ] o.s.o.j.p.SpringPersistenceUnitInfo      : No LoadTimeWeaver setup: ignoring JPA class transformer
+2026-12-19T14:17:20.198Z  INFO 2975 --- [    Test worker] [                                                 ] org.hibernate.orm.connections.pooling    : HHH10001005: Database info:
+	Database JDBC URL [jdbc:postgresql://localhost:32771/settlebook_settlement?loggerLevel=OFF]
+	Database driver: PostgreSQL JDBC Driver
+	Database dialect: PostgreSQLDialect
+	Database version: 18.7
+	Default catalog/schema: settlebook_settlement/public
+	Autocommit mode: undefined/unknown
+	Isolation level: READ_COMMITTED [default READ_COMMITTED]
+	JDBC fetch size: none
+	Pool: DataSourceConnectionProvider
+	Minimum pool size: undefined/unknown
+	Maximum pool size: undefined/unknown
+2026-12-19T14:17:21.348Z  INFO 2975 --- [    Test worker] [                                                 ] org.hibernate.orm.core                   : HHH000489: No JTA platform available (set 'hibernate.transaction.jta.platform' to enable JTA platform integration)
+2026-12-19T14:17:21.355Z  INFO 2975 --- [    Test worker] [                                                 ] j.LocalContainerEntityManagerFactoryBean : Initialized JPA EntityManagerFactory for persistence unit 'default'
+2026-12-19T14:17:22.403Z  INFO 2975 --- [    Test worker] [                                                 ] o.s.d.j.r.query.QueryEnhancerFactories   : Hibernate is in classpath; If applicable, HQL parser will be used.
+2026-12-19T14:17:24.123Z  WARN 2975 --- [    Test worker] [                                                 ] c.settlebook.api.security.JwtKeyConfig   : RS256 PEM keys not configured; generating ephemeral 2048-bit RSA keypair for non-prod environment
+2026-12-19T14:17:24.718Z  WARN 2975 --- [    Test worker] [                                                 ] JpaBaseConfiguration$JpaWebConfiguration : spring.jpa.open-in-view is enabled by default. Therefore, database queries may be performed during view rendering. Explicitly configure spring.jpa.open-in-view to disable this warning
+2026-12-19T14:17:25.313Z  WARN 2975 --- [    Test worker] [                                                 ] c.g.c.s.core.DefaultCredentialsProvider  : No core credentials are set. Service-specific credentials (e.g., spring.cloud.gcp.pubsub.credentials.*) should be used if your app uses services that require credentials.
+
+java.io.IOException: Your default credentials were not found. To set up Application Default Credentials for your environment, see https://docs.cloud.google.com/docs/authentication/provide-credentials-adc#how-to
+	at com.google.auth.oauth2.DefaultCredentialsProvider.getDefaultCredentials(DefaultCredentialsProvider.java:130) ~[google-auth-library-oauth2-http-1.59.0.jar:1.59.0]
+	at com.google.auth.oauth2.GoogleCredentials.getApplicationDefault(GoogleCredentials.java:211) ~[google-auth-library-oauth2-http-1.59.0.jar:1.59.0]
+	at com.google.auth.oauth2.GoogleCredentials.getApplicationDefault(GoogleCredentials.java:176) ~[google-auth-library-oauth2-http-1.59.0.jar:1.59.0]
+	at com.google.api.gax.core.GoogleCredentialsProvider.getCredentials(GoogleCredentialsProvider.java:71) ~[gax-2.92.0.jar:2.92.0]
+	at com.google.cloud.spring.core.DefaultCredentialsProvider.<init>(DefaultCredentialsProvider.java:101) ~[spring-cloud-gcp-core-9.0.0.jar:9.0.0]
+	at com.google.cloud.spring.autoconfigure.core.GcpContextAutoConfiguration.googleCredentials(GcpContextAutoConfiguration.java:56) ~[spring-cloud-gcp-autoconfigure-9.0.0.jar:9.0.0]
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104) ~[na:na]
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565) ~[na:na]
+	at org.springframework.beans.factory.support.SimpleInstantiationStrategy.lambda$instantiate$0(SimpleInstantiationStrategy.java:155) ~[spring-beans-7.1.0.jar:7.1.0]
+	at org.springframework.beans.factory.support.SimpleInstantiationStrategy.instantiateWithFactoryMethod(SimpleInstantiationStrategy.java:72) ~[spring-beans-7.1.0.jar:7.1.0]
+	at org.springframework.beans.factory.support.SimpleInstantiationStrategy.instantiate(SimpleInstantiationStrategy.java:152) ~[spring-beans-7.1.0.jar:7.1.0]
+	at org.springframework.beans.factory.support.ConstructorResolver.instantiate(ConstructorResolver.java:653) ~[spring-beans-7.1.0.jar:7.1.0]
+	at org.springframework.beans.factory.support.ConstructorResolver.instantiateUsingFactoryMethod(ConstructorResolver.java:489) ~[spring-beans-7.1.0.jar:7.1.0]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.instantiateUsingFactoryMethod(AbstractAutowireCapableBeanFactory.java:1358) ~[spring-beans-7.1.0.jar:7.1.0]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.createBeanInstance(AbstractAutowireCapableBeanFactory.java:1190) ~[spring-beans-7.1.0.jar:7.1.0]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.doCreateBean(AbstractAutowireCapableBeanFactory.java:563) ~[spring-beans-7.1.0.jar:7.1.0]
+	at org.springframework.beans.factory.support.AbstractAutowireCapableBeanFactory.createBean(AbstractAutowireCapableBeanFactory.java:523) ~[spring-beans-7.1.0.jar:7.1.0]
+	at org.springframework.beans.factory.support.AbstractBeanFactory.lambda$doGetBean$0(AbstractBeanFactory.java:346) ~[spring-beans-7.1.0.jar:7.1.0]
+	at org.springframework.beans.factory.support.DefaultSingletonBeanRegistry.getSingleton(DefaultSingletonBeanRegistry.java:371) ~[spring-beans-7.1.0.jar:7.1.0]
+	at org.springframework.beans.factory.support.AbstractBeanFactory.doGetBean(AbstractBeanFactory.java:344) ~[spring-beans-7.1.0.jar:7.1.0]
+	at org.springframework.beans.factory.support.AbstractBeanFactory.getBean(AbstractBeanFactory.java:198) ~[spring-beans-7.1.0.jar:7.1.0]
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.instantiateSingleton(DefaultListableBeanFactory.java:1222) ~[spring-beans-7.1.0.jar:7.1.0]
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.preInstantiateSingleton(DefaultListableBeanFactory.java:1188) ~[spring-beans-7.1.0.jar:7.1.0]
+	at org.springframework.beans.factory.support.DefaultListableBeanFactory.preInstantiateSingletons(DefaultListableBeanFactory.java:1118) ~[spring-beans-7.1.0.jar:7.1.0]
+	at org.springframework.context.support.AbstractApplicationContext.finishBeanFactoryInitialization(AbstractApplicationContext.java:995) ~[spring-context-7.1.0.jar:7.1.0]
+	at org.springframework.context.support.AbstractApplicationContext.refresh(AbstractApplicationContext.java:622) ~[spring-context-7.1.0.jar:7.1.0]
+	at org.springframework.boot.SpringApplication.refresh(SpringApplication.java:742) ~[spring-boot-4.2.0.jar:4.2.0]
+	at org.springframework.boot.SpringApplication.refreshContext(SpringApplication.java:431) ~[spring-boot-4.2.0.jar:4.2.0]
+	at org.springframework.boot.SpringApplication.run(SpringApplication.java:309) ~[spring-boot-4.2.0.jar:4.2.0]
+	at org.springframework.boot.test.context.SpringBootContextLoader.lambda$loadContext$2(SpringBootContextLoader.java:143) ~[spring-boot-test-4.2.0.jar:4.2.0]
+	at org.springframework.util.function.ThrowingSupplier.get(ThrowingSupplier.java:58) ~[spring-core-7.1.0.jar:7.1.0]
+	at org.springframework.util.function.ThrowingSupplier.get(ThrowingSupplier.java:46) ~[spring-core-7.1.0.jar:7.1.0]
+	at org.springframework.boot.SpringApplication.withHook(SpringApplication.java:1454) ~[spring-boot-4.2.0.jar:4.2.0]
+	at org.springframework.boot.test.context.SpringBootContextLoader$ContextLoaderHook.run(SpringBootContextLoader.java:588) ~[spring-boot-test-4.2.0.jar:4.2.0]
+	at org.springframework.boot.test.context.SpringBootContextLoader.loadContext(SpringBootContextLoader.java:143) ~[spring-boot-test-4.2.0.jar:4.2.0]
+	at org.springframework.boot.test.context.SpringBootContextLoader.loadContext(SpringBootContextLoader.java:102) ~[spring-boot-test-4.2.0.jar:4.2.0]
+	at org.springframework.test.context.cache.DefaultCacheAwareContextLoaderDelegate.loadContextInternal(DefaultCacheAwareContextLoaderDelegate.java:247) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.test.context.cache.DefaultCacheAwareContextLoaderDelegate.lambda$loadContext$0(DefaultCacheAwareContextLoaderDelegate.java:167) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.test.context.cache.DefaultContextCache.put(DefaultContextCache.java:214) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.test.context.cache.DefaultCacheAwareContextLoaderDelegate.loadContext(DefaultCacheAwareContextLoaderDelegate.java:160) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.test.context.support.DefaultTestContext.getApplicationContext(DefaultTestContext.java:128) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.test.context.web.ServletTestExecutionListener.setUpRequestContextIfNecessary(ServletTestExecutionListener.java:200) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.test.context.web.ServletTestExecutionListener.prepareTestInstance(ServletTestExecutionListener.java:139) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.test.context.TestContextManager.prepareTestInstance(TestContextManager.java:260) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.springframework.test.context.junit.jupiter.SpringExtension.postProcessTestInstance(SpringExtension.java:245) ~[spring-test-7.1.0.jar:7.1.0]
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.lambda$invokeTestInstancePostProcessors$1(ClassBasedTestDescriptor.java:423) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.executeAndMaskThrowable(ClassBasedTestDescriptor.java:428) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.lambda$invokeTestInstancePostProcessors$0(ClassBasedTestDescriptor.java:422) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at java.base/java.util.stream.ForEachOps$ForEachOp$OfRef.accept(ForEachOps.java:186) ~[na:na]
+	at java.base/java.util.stream.ReferencePipeline$3$1.accept(ReferencePipeline.java:214) ~[na:na]
+	at java.base/java.util.stream.ReferencePipeline$2$1.accept(ReferencePipeline.java:197) ~[na:na]
+	at java.base/java.util.stream.ReferencePipeline$3$1.accept(ReferencePipeline.java:214) ~[na:na]
+	at java.base/java.util.ArrayList$ArrayListSpliterator.forEachRemaining(ArrayList.java:1716) ~[na:na]
+	at java.base/java.util.stream.AbstractPipeline.copyInto(AbstractPipeline.java:570) ~[na:na]
+	at java.base/java.util.stream.AbstractPipeline.wrapAndCopyInto(AbstractPipeline.java:560) ~[na:na]
+	at java.base/java.util.stream.ForEachOps$ForEachOp.evaluateSequential(ForEachOps.java:153) ~[na:na]
+	at java.base/java.util.stream.ForEachOps$ForEachOp$OfRef.evaluateSequential(ForEachOps.java:176) ~[na:na]
+	at java.base/java.util.stream.AbstractPipeline.evaluate(AbstractPipeline.java:265) ~[na:na]
+	at java.base/java.util.stream.ReferencePipeline.forEach(ReferencePipeline.java:632) ~[na:na]
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.invokeTestInstancePostProcessors(ClassBasedTestDescriptor.java:422) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.lambda$instantiateAndPostProcessTestInstance$0(ClassBasedTestDescriptor.java:334) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.instantiateAndPostProcessTestInstance(ClassBasedTestDescriptor.java:333) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.lambda$testInstancesProvider$1(ClassBasedTestDescriptor.java:322) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at java.base/java.util.Optional.orElseGet(Optional.java:364) ~[na:na]
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.lambda$testInstancesProvider$0(ClassBasedTestDescriptor.java:321) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.execution.TestInstancesProvider.getTestInstances(TestInstancesProvider.java:27) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$prepare$0(TestMethodTestDescriptor.java:127) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.prepare(TestMethodTestDescriptor.java:126) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.prepare(TestMethodTestDescriptor.java:70) ~[junit-jupiter-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$prepare$0(NodeTestTask.java:144) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.prepare(NodeTestTask.java:144) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:110) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604) ~[na:na]
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:42) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$2(NodeTestTask.java:180) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$1(NodeTestTask.java:166) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:139) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$0(NodeTestTask.java:164) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:163) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:116) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604) ~[na:na]
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:42) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$2(NodeTestTask.java:180) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$1(NodeTestTask.java:166) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:139) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$0(NodeTestTask.java:164) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:74) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:163) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:116) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.submit(SameThreadHierarchicalTestExecutorService.java:36) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutor.execute(HierarchicalTestExecutor.java:52) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine.execute(HierarchicalTestEngine.java:58) ~[junit-platform-engine-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.executeEngine(EngineExecutionOrchestrator.java:256) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.failOrExecuteEngine(EngineExecutionOrchestrator.java:228) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:189) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:109) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.lambda$execute$0(EngineExecutionOrchestrator.java:66) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.withInterceptedStreams(EngineExecutionOrchestrator.java:168) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:65) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:137) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:126) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:100) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.DelegatingLauncher.execute(DelegatingLauncher.java:57) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.InterceptingLauncher.lambda$execute$0(InterceptingLauncher.java:46) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.ClasspathAlignmentCheckingLauncherInterceptor.intercept(ClasspathAlignmentCheckingLauncherInterceptor.java:25) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.InterceptingLauncher.execute(InterceptingLauncher.java:45) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.junit.platform.launcher.core.DelegatingLauncher.execute(DelegatingLauncher.java:57) ~[junit-platform-launcher-6.1.3.jar:6.1.3]
+	at org.gradle.api.internal.tasks.testing.junitplatform.JUnitPlatformTestDefinitionProcessor$CollectThenExecuteTestDefinitionConsumer.processAllTestDefinitions(JUnitPlatformTestDefinitionProcessor.java:203) ~[na:na]
+	at org.gradle.api.internal.tasks.testing.junitplatform.JUnitPlatformTestDefinitionProcessor$CollectThenExecuteTestDefinitionConsumer.access$000(JUnitPlatformTestDefinitionProcessor.java:121) ~[na:na]
+	at org.gradle.api.internal.tasks.testing.junitplatform.JUnitPlatformTestDefinitionProcessor.stop(JUnitPlatformTestDefinitionProcessor.java:115) ~[na:na]
+	at org.gradle.api.internal.tasks.testing.SuiteTestDefinitionProcessor.stop(SuiteTestDefinitionProcessor.java:63) ~[na:na]
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104) ~[na:na]
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565) ~[na:na]
+	at org.gradle.internal.dispatch.MethodInvocation.invokeOn(MethodInvocation.java:77) ~[na:na]
+	at org.gradle.internal.dispatch.ReflectionDispatch.dispatch(ReflectionDispatch.java:28) ~[na:na]
+	at org.gradle.internal.dispatch.ReflectionDispatch.dispatch(ReflectionDispatch.java:19) ~[na:na]
+	at org.gradle.internal.dispatch.ContextClassLoaderDispatch.dispatch(ContextClassLoaderDispatch.java:33) ~[na:na]
+	at org.gradle.internal.dispatch.ProxyDispatchAdapter$DispatchingInvocationHandler.invoke(ProxyDispatchAdapter.java:88) ~[na:na]
+	at jdk.proxy2/jdk.proxy2.$Proxy6.stop(Unknown Source) ~[na:na]
+	at org.gradle.api.internal.tasks.testing.worker.TestWorker$3.run(TestWorker.java:195) ~[na:na]
+	at org.gradle.api.internal.tasks.testing.worker.TestWorker.executeAndMaintainThreadName(TestWorker.java:126) ~[na:na]
+	at org.gradle.api.internal.tasks.testing.worker.TestWorker.execute(TestWorker.java:103) ~[na:na]
+	at org.gradle.api.internal.tasks.testing.worker.TestWorker.execute(TestWorker.java:63) ~[na:na]
+	at org.gradle.process.internal.worker.child.ActionExecutionWorker.execute(ActionExecutionWorker.java:56) ~[na:na]
+	at org.gradle.process.internal.worker.child.SystemApplicationClassLoaderWorker.call(SystemApplicationClassLoaderWorker.java:122) ~[na:na]
+	at org.gradle.process.internal.worker.child.SystemApplicationClassLoaderWorker.call(SystemApplicationClassLoaderWorker.java:72) ~[na:na]
+	at worker.org.gradle.process.internal.worker.GradleWorkerMain.run(GradleWorkerMain.java:69) ~[gradle-worker.jar:na]
+	at worker.org.gradle.process.internal.worker.GradleWorkerMain.main(GradleWorkerMain.java:74) ~[gradle-worker.jar:na]
+
+2026-12-19T14:17:25.338Z  INFO 2975 --- [    Test worker] [                                                 ] c.g.c.s.a.c.GcpContextAutoConfiguration  : The default project ID is null
+2026-12-19T14:17:26.024Z  INFO 2975 --- [    Test worker] [                                                 ] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 1 endpoint beneath base path '/actuator'
+2026-12-19T14:17:26.153Z  INFO 2975 --- [    Test worker] [                                                 ] ncurrencyAndReconciliationExperimentTest : Started ConcurrencyAndReconciliationExperimentTest in 14.887 seconds (process running for 22.584)
+2026-12-19T14:17:26.222Z  WARN 2975 --- [    Test worker] [                                                 ] o.s.core.events.SpringDocAppInitializer  : SpringDoc /v3/api-docs endpoint is enabled by default. To disable it in production, set the property 'springdoc.api-docs.enabled=false'
+2026-12-19T14:17:26.222Z  WARN 2975 --- [    Test worker] [                                                 ] o.s.core.events.SpringDocAppInitializer  : SpringDoc /swagger-ui.html endpoint is enabled by default. To disable it in production, set the property 'springdoc.swagger-ui.enabled=false'
+2026-12-19T14:17:26.969Z  INFO 2975 --- [    Test worker] [                                                 ] org.jooq.Constants                       : 
+                                      
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+@@@@@@@@@@@@@@@@  @@        @@@@@@@@@@
+@@@@@@@@@@@@@@@@@@@@        @@@@@@@@@@
+@@@@@@@@@@@@@@@@  @@  @@    @@@@@@@@@@
+@@@@@@@@@@  @@@@  @@  @@    @@@@@@@@@@
+@@@@@@@@@@        @@        @@@@@@@@@@
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+@@@@@@@@@@        @@        @@@@@@@@@@
+@@@@@@@@@@    @@  @@  @@@@  @@@@@@@@@@
+@@@@@@@@@@    @@  @@  @@@@  @@@@@@@@@@
+@@@@@@@@@@        @@  @  @  @@@@@@@@@@
+@@@@@@@@@@        @@        @@@@@@@@@@
+@@@@@@@@@@@@@@@@@@@@@@@  @@@@@@@@@@@@@
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@  Thank you for using jOOQ 3.21.9 (Build date: 2026-09-24T13:35:23Z)
+                                      
+2026-12-19T14:17:26.970Z  INFO 2975 --- [    Test worker] [                                                 ] org.jooq.Constants                       : 
+
+jOOQ tip of the day: When it comes to using Converter or Binding, only the first UNION subquery is relevant. Learn more about this here: https://blog.jooq.org/how-to-use-jooqs-converters-with-union-operations/
+
+2026-12-19T14:17:26.999Z  INFO 2975 --- [    Test worker] [                                                 ] o.j.i.D.logVersionSupport                : Version                  : Database version is supported by dialect SQLDialect.POSTGRES: 18.7
+2026-12-19T14:17:30.587Z  WARN 2975 --- [    virtual-304] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP voucher dispatch failed voucherId=ca41c32e-9a4d-4fd1-b7b1-6208267b20b5 status=FAILED cbState=CLOSED reason=ServiceUnavailable: 503 Service Unavailable: "{"error":"SIM_503"}"
+2026-12-19T14:17:31.662Z  WARN 2975 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP voucher dispatch failed voucherId=d26bb5f4-85d7-497b-a42c-07a6051a6908 status=FAILED cbState=CLOSED reason=GatewayTimeout: 504 Gateway Timeout: "{"error":"COMMITTED_THEN_504_TIMEOUT"}"
+2026-12-19T14:17:31.675Z  INFO 2975 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : Read-before-retry recovered already-posted ERP voucherId=d26bb5f4-85d7-497b-a42c-07a6051a6908 externalVoucherNo=ERP-EXP-00017
+]]></system-out>
+  <system-err><![CDATA[Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
+WARNING: A Java agent has been loaded dynamically (/home/runner/.gradle/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy-agent/1.18.17/16c2b8827ef3d3bd0009885203ab81498b04b0a8/byte-buddy-agent-1.18.17.jar)
+WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
+WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
+WARNING: Dynamic loading of agents will be disallowed by default in a future release
+]]></system-err>
+</testsuite>
