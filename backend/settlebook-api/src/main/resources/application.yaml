@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-18'
+# updated_date: '2026-12-19'
 # ---
 
 spring:
@@ -78,6 +78,7 @@ server:
 settlebook:
   features:
     environment: ${SETTLEBOOK_ENVIRONMENT:prod}
+    revision: ${K_REVISION:local}
   grpc:
     enabled: ${SETTLEBOOK_GRPC_ENABLED:false}
     port: ${SETTLEBOOK_GRPC_PORT:9091}

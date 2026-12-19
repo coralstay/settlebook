@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import lombok.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,12 +41,16 @@ import org.springframework.stereotype.Service;
 @Service
 public class FeatureFlagService {
 
+	private static final Pattern SAFE_COHORT_PATTERN = Pattern.compile("^[A-Za-z0-9._-]{1,64}$");
+
 	public record CapabilitiesView(
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String environment,
 		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String tenantId,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String role,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, Boolean> features,
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> releaseFlags
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> releaseFlags,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String revision,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, String> experiments
 	) {
 		public CapabilitiesView {
 			ContractGuards.requireNonBlank(environment, "environment");
@@ -57,6 +62,13 @@ public class FeatureFlagService {
 			releaseFlags = ContractGuards.immutableList(releaseFlags, "releaseFlags");
 			for (String flag : releaseFlags) {
 				ContractGuards.requireNonBlank(flag, "releaseFlags[]");
+			}
+			ContractGuards.requireNonBlank(revision, "revision");
+			ContractGuards.requireMaxLength(revision, 128, "revision");
+			experiments = ContractGuards.immutableMap(experiments, "experiments", false);
+			for (Map.Entry<String, String> entry : experiments.entrySet()) {
+				ContractGuards.requireNonBlank(entry.getValue(), "experiments[" + entry.getKey() + "]");
+				ContractGuards.requireMaxLength(entry.getValue(), 64, "experiments[" + entry.getKey() + "]");
 			}
 		}
 	}
@@ -101,25 +113,60 @@ public class FeatureFlagService {
 	}
 
 	public EvaluationContext buildContext(UUID tenantId, String role) {
-		return buildContext(tenantId, role, Map.of());
+		return buildContext(tenantId, role, null, Map.of());
 	}
 
 	public EvaluationContext buildContext(UUID tenantId, String role, Map<String, String> extraAttributes) {
+		return buildContext(tenantId, role, null, extraAttributes);
+	}
+
+	public EvaluationContext buildContext(
+		@Nullable UUID tenantId,
+		@Nullable String role,
+		@Nullable String cohortKey,
+		@Nullable Map<String, String> extraAttributes
+	) {
 		MutableContext ctx = new MutableContext();
-		if (tenantId != null) {
+		String normalizedRole = role == null || role.isBlank() ? "ANONYMOUS" : role.trim();
+		String sanitizedCohort = sanitizeCohortKey(cohortKey);
+		if (sanitizedCohort != null) {
+			ctx.setTargetingKey("cohort:" + sanitizedCohort);
+			ctx.add("cohortKey", sanitizedCohort);
+		} else if (tenantId != null) {
 			ctx.setTargetingKey(tenantId.toString());
+		} else {
+			ctx.setTargetingKey("role:" + normalizedRole);
+		}
+		if (tenantId != null) {
 			ctx.add("tenantId", tenantId.toString());
 		}
 		ctx.add("environment", properties.environment());
-		ctx.add("role", role == null || role.isBlank() ? "ANONYMOUS" : role);
+		ctx.add("revision", properties.revision());
+		ctx.add("role", normalizedRole);
 		if (extraAttributes != null) {
 			extraAttributes.forEach(ctx::add);
 		}
 		return ctx;
 	}
 
+	public static @Nullable String sanitizeCohortKey(@Nullable String rawCohortKey) {
+		if (rawCohortKey == null) {
+			return null;
+		}
+		String trimmed = rawCohortKey.trim();
+		return SAFE_COHORT_PATTERN.matcher(trimmed).matches() ? trimmed : null;
+	}
+
+	public String runtimeRevision() {
+		return properties.revision();
+	}
+
 	public CapabilitiesView resolveFor(UUID tenantId, String role) {
-		EvaluationContext ctx = buildContext(tenantId, role);
+		return resolveFor(tenantId, role, null);
+	}
+
+	public CapabilitiesView resolveFor(@Nullable UUID tenantId, @Nullable String role, @Nullable String cohortKey) {
+		EvaluationContext ctx = buildContext(tenantId, role, cohortKey, Map.of());
 		Map<String, Boolean> resolved = new LinkedHashMap<>();
 		for (FeatureKey item : FeatureKey.values()) {
 			boolean enabled = openFeatureClient.getBooleanValue(item.key(), false, ctx);
@@ -131,12 +178,22 @@ public class FeatureFlagService {
 			.map(FeatureKey::key)
 			.toList();
 
+		Map<String, String> experiments = new LinkedHashMap<>();
+		for (FeatureFlagDefinition def : provider.definitions().values()) {
+			if (def.category() == FeatureKey.Category.EXPERIMENT && def.exposeInCapabilities()) {
+				String variant = openFeatureClient.getStringValue(def.key(), def.defaultVariant(), ctx);
+				experiments.put(def.key(), variant);
+			}
+		}
+
 		return new CapabilitiesView(
 			properties.environment(),
 			tenantId == null ? null : tenantId.toString(),
 			role == null ? "ANONYMOUS" : role,
 			resolved,
-			releaseFlags
+			releaseFlags,
+			properties.revision(),
+			experiments
 		);
 	}
 
