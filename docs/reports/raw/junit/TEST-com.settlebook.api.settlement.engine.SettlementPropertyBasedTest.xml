@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-15T00:15:11.279Z" hostname="runnervmdxvd2" time="0.23">
+<testsuite name="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:19:30.929Z" hostname="runnervmdxvd2" time="0.138">
   <properties/>
-  <testcase name="doubleEntryBalanceAndZeroWonConservationAlwaysHold()" classname="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" time="0.102"/>
-  <testcase name="progressiveRoyaltyIsBoundedBetweenMinAndMaxTierRates()" classname="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" time="0.058"/>
-  <testcase name="completedAndCancelledDailySettlementDeltasAlwaysCancelToZero()" classname="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" time="0.034"/>
-  <testcase name="reversalAlwaysNetsEveryAccountToZeroWon()" classname="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" time="0.029"/>
-  <testcase name="accountingVoucherDeadLettersExactlyAtMaxAttemptThreshold()" classname="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" time="0.005"/>
+  <testcase name="doubleEntryBalanceAndZeroWonConservationAlwaysHold()" classname="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" time="0.068"/>
+  <testcase name="progressiveRoyaltyIsBoundedBetweenMinAndMaxTierRates()" classname="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" time="0.021"/>
+  <testcase name="completedAndCancelledDailySettlementDeltasAlwaysCancelToZero()" classname="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" time="0.018"/>
+  <testcase name="reversalAlwaysNetsEveryAccountToZeroWon()" classname="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" time="0.023"/>
+  <testcase name="accountingVoucherDeadLettersExactlyAtMaxAttemptThreshold()" classname="com.settlebook.api.settlement.engine.SettlementPropertyBasedTest" time="0.004"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

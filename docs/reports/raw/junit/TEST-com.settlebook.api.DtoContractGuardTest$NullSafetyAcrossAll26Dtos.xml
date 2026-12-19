@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="2. Null-Safety Guard Coverage Across All 26 DTOs (Code Complete Bad-Data Class)" tests="42" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:17:40.510Z" hostname="runnervmdxvd2" time="0.089">
+  <properties/>
+  <testcase name="&quot;AccountCodeMapping&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.002"/>
+  <testcase name="&quot;ArchitecturalLimitView&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.001"/>
+  <testcase name="&quot;AuthResponse&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.001"/>
+  <testcase name="&quot;CapabilitiesView&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.001"/>
+  <testcase name="&quot;CircuitBreakerStatus&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.002"/>
+  <testcase name="&quot;CouponPolicy&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.0"/>
+  <testcase name="&quot;CreateRuleVersionRequest&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.001"/>
+  <testcase name="&quot;DailySettlementView&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.002"/>
+  <testcase name="&quot;DispatchOutcome&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.001"/>
+  <testcase name="&quot;ExperimentExecutionView&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.002"/>
+  <testcase name="&quot;ExperimentReportView&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.001"/>
+  <testcase name="&quot;ExperimentScenarioReportView&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.002"/>
+  <testcase name="&quot;ExternalGroundTruthReport&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.003"/>
+  <testcase name="&quot;ExternalPlatformOrderItem&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.002"/>
+  <testcase name="&quot;FourAxisScoreView&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.004"/>
+  <testcase name="&quot;IngestionOutcome&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.002"/>
+  <testcase name="&quot;KeysetLedgerPage&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.002"/>
+  <testcase name="&quot;LedgerDraft&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.002"/>
+  <testcase name="&quot;LedgerEntryView&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.002"/>
+  <testcase name="&quot;LedgerLineDraft&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.002"/>
+  <testcase name="&quot;LedgerLineView&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.001"/>
+  <testcase name="&quot;LockLabHistoryPageView&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.001"/>
+  <testcase name="&quot;LockLabRunRecordView&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.002"/>
+  <testcase name="&quot;LockLabVariantResultView&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.003"/>
+  <testcase name="&quot;LoginRequest&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.002"/>
+  <testcase name="&quot;MetricComparisonView&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.001"/>
+  <testcase name="&quot;PreviewSettlementRequest&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.0"/>
+  <testcase name="&quot;ReconciliationRunView&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.002"/>
+  <testcase name="&quot;ReproducibleCommandView&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.001"/>
+  <testcase name="&quot;RoyaltyPolicy&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.001"/>
+  <testcase name="&quot;RoyaltyTier&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.0"/>
+  <testcase name="&quot;RuleSnapshot&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.002"/>
+  <testcase name="&quot;RunExperimentRequest&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.001"/>
+  <testcase name="&quot;RunLockLabRequest&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.001"/>
+  <testcase name="&quot;RunReconciliationRequest&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.001"/>
+  <testcase name="&quot;ScenarioExecutionResultView&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.003"/>
+  <testcase name="&quot;SettlementCalculationResult&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.002"/>
+  <testcase name="&quot;SettlementOrderInput&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.002"/>
+  <testcase name="&quot;SettlementRuleSpec&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.001"/>
+  <testcase name="&quot;StoreView&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.001"/>
+  <testcase name="&quot;VerifyExternalReconciliationRequest&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.001"/>
+  <testcase name="&quot;VoucherView&quot; rejects null on every non-null component" classname="com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="6. IngestionOutcome Complete 12-Row Decision Table (ISO/IEC/IEEE 29119-4)" tests="13" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:17:40.639Z" hostname="runnervmdxvd2" time="0.013">
+  <properties/>
+  <testcase name="rejectsUndeclaredIngestionStatus()" classname="com.settlebook.api.DtoContractGuardTest$IngestionOutcomeDecisionTable" time="0.001"/>
+  <testcase name="status=&quot;PROCESSED&quot;, hasLedgerId=&quot;true&quot;, hasVoucherId=&quot;true&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$IngestionOutcomeDecisionTable" time="0.001"/>
+  <testcase name="status=&quot;PROCESSED&quot;, hasLedgerId=&quot;true&quot;, hasVoucherId=&quot;false&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$IngestionOutcomeDecisionTable" time="0.001"/>
+  <testcase name="status=&quot;PROCESSED&quot;, hasLedgerId=&quot;false&quot;, hasVoucherId=&quot;true&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$IngestionOutcomeDecisionTable" time="0.0"/>
+  <testcase name="status=&quot;PROCESSED&quot;, hasLedgerId=&quot;false&quot;, hasVoucherId=&quot;false&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$IngestionOutcomeDecisionTable" time="0.0"/>
+  <testcase name="status=&quot;REVERSED&quot;, hasLedgerId=&quot;true&quot;, hasVoucherId=&quot;true&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$IngestionOutcomeDecisionTable" time="0.001"/>
+  <testcase name="status=&quot;REVERSED&quot;, hasLedgerId=&quot;true&quot;, hasVoucherId=&quot;false&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$IngestionOutcomeDecisionTable" time="0.0"/>
+  <testcase name="status=&quot;REVERSED&quot;, hasLedgerId=&quot;false&quot;, hasVoucherId=&quot;true&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$IngestionOutcomeDecisionTable" time="0.0"/>
+  <testcase name="status=&quot;REVERSED&quot;, hasLedgerId=&quot;false&quot;, hasVoucherId=&quot;false&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$IngestionOutcomeDecisionTable" time="0.001"/>
+  <testcase name="status=&quot;DUPLICATE_IGNORED&quot;, hasLedgerId=&quot;false&quot;, hasVoucherId=&quot;false&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$IngestionOutcomeDecisionTable" time="0.0"/>
+  <testcase name="status=&quot;DUPLICATE_IGNORED&quot;, hasLedgerId=&quot;true&quot;, hasVoucherId=&quot;false&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$IngestionOutcomeDecisionTable" time="0.0"/>
+  <testcase name="status=&quot;DUPLICATE_IGNORED&quot;, hasLedgerId=&quot;false&quot;, hasVoucherId=&quot;true&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$IngestionOutcomeDecisionTable" time="0.001"/>
+  <testcase name="status=&quot;DUPLICATE_IGNORED&quot;, hasLedgerId=&quot;true&quot;, hasVoucherId=&quot;true&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$IngestionOutcomeDecisionTable" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
