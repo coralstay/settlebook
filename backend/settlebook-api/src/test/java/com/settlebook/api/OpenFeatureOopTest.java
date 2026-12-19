@@ -434,5 +434,22 @@ class OpenFeatureOopTest {
 			.containsEntry(FeatureFlagDefinition.DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY, "control");
 		assertThat(alwaysTreatment.resolveFor(normalTenant, "TENANT_ADMIN", "any-cohort").experiments())
 			.containsEntry(FeatureFlagDefinition.DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY, "treatment");
+
+		// 5) Spring Security 7 FACTOR_BEARER authority must not shadow ROLE_* during extractRole()
+		var factorFirstAuth = new UsernamePasswordAuthenticationToken(
+			"admin@settlebook.dev",
+			"n/a",
+			List.of(
+				new SimpleGrantedAuthority("FACTOR_BEARER"),
+				new SimpleGrantedAuthority("ROLE_TENANT_ADMIN")
+			)
+		);
+		assertThat(service.extractRole(factorFirstAuth)).isEqualTo("TENANT_ADMIN");
+		var factorOnlyAuth = new UsernamePasswordAuthenticationToken(
+			"factor-only@settlebook.dev",
+			"n/a",
+			List.of(new SimpleGrantedAuthority("FACTOR_BEARER"))
+		);
+		assertThat(service.extractRole(factorOnlyAuth)).isEqualTo("ANONYMOUS");
 	}
 }
