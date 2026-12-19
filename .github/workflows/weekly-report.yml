@@ -130,6 +130,7 @@ jobs:
             docs/reports/
             docs/docsync/
             docs/badges/
+            docs/GUIDE.md
             README.md
 
       - name: Check GitHub App PR automation credentials
@@ -164,8 +165,8 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_RUN_ID: ${{ github.run_id }}
         run: |
-          if git diff --quiet docs/reports/ docs/docsync/ docs/badges/ README.md \
-            && [ -z "$(git ls-files --others --exclude-standard docs/reports/ docs/docsync/ docs/badges/ README.md)" ]; then
+          if git diff --quiet docs/reports/ docs/docsync/ docs/badges/ docs/GUIDE.md README.md \
+            && [ -z "$(git ls-files --others --exclude-standard docs/reports/ docs/docsync/ docs/badges/ docs/GUIDE.md README.md)" ]; then
             echo "No report changes detected."
             exit 0
           fi
@@ -175,13 +176,14 @@ jobs:
           BRANCH="chore/weekly-verification-report"
           DATE_TAG="$(date -u +%Y-%m-%d)"
           PR_TITLE="chore(reports): 주간 기계 생성 실측 검증 리포트 (${DATE_TAG})"
-          PR_BODY="매주 월요일 오전 09:00 KST 자동 실행으로 갱신된 기계 생성 실측 검증 리포트(\`docs/reports/VERIFICATION_REPORT.md\`, 원시 파일 \`SHA-256\`, \`docsync v2\` 사실 원장·배지·\`README.md\` 슬롯)입니다."
+          PR_BODY="매주 월요일 오전 09:00 KST 자동 실행으로 갱신된 기계 생성 실측 검증 리포트(\`docs/reports/VERIFICATION_REPORT.md\`, 원시 파일 \`SHA-256\`, \`docsync v2\` 사실 원장·배지·\`README.md\`·\`docs/GUIDE.md\` 슬롯)입니다."
           python3 scripts/create_verified_pr_commit.py \
             --branch "$BRANCH" \
             --headline "chore(reports): 주간 기계 생성 실측 검증 리포트 갱신 (${DATE_TAG})" \
             --allowed-prefix "docs/reports/" \
             --allowed-prefix "docs/docsync/" \
             --allowed-prefix "docs/badges/" \
+            --allowed-prefix "docs/GUIDE.md" \
             --allowed-prefix "README.md"
           EXISTING="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
           if [ -z "$EXISTING" ]; then

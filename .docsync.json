@@ -120,6 +120,27 @@
         "verification.summary": {
           "kind": "block",
           "template": "> **표준 문서일치 요약 (`docsync v2`)**: 종합 판정 **`{overall_status}`** · `JUnit {snapshots.junit_backend.metrics.passed}/{snapshots.junit_backend.metrics.tests}` (`{snapshots.junit_backend.metrics.suites} 스위트`) · `ArchUnit {snapshots.junit_backend.metrics.archunit_passed}/{snapshots.junit_backend.metrics.archunit_total}` · `JaCoCo 줄 {snapshots.jacoco.metrics.line_percent}% / 분기 {snapshots.jacoco.metrics.branch_percent}%` · `PIT 변이 {snapshots.pitest.metrics.score_percent}% ({snapshots.pitest.metrics.killed}/{snapshots.pitest.metrics.total_mutants})` · `Vitest {snapshots.vitest_frontend.metrics.passed}/{snapshots.vitest_frontend.metrics.tests}` — [표준 실측 리포트](docs/docsync/VERIFICATION.md)"
+        },
+        "readme.live_metrics": {
+          "kind": "inline",
+          "template": "`JUnit {snapshots.junit_backend.metrics.passed}/{snapshots.junit_backend.metrics.tests}` (`ArchUnit {snapshots.junit_backend.metrics.archunit_passed}/{snapshots.junit_backend.metrics.archunit_total}`), `JaCoCo` 줄 `{snapshots.jacoco.metrics.line_percent}%`·분기 `{snapshots.jacoco.metrics.branch_percent}%`, `PIT` 변이 사멸률 `{snapshots.pitest.metrics.score_percent}%` (`{snapshots.pitest.metrics.killed}/{snapshots.pitest.metrics.total_mutants}`), `Vitest {snapshots.vitest_frontend.metrics.passed}/{snapshots.vitest_frontend.metrics.tests}`, `Trivy` `CRITICAL {snapshots.trivy_config.metrics.critical} / HIGH {snapshots.trivy_config.metrics.high}건`, 서버리스 월 추정 정가 `${snapshots.ops_snapshot.metrics.monthly_gross_usd} USD` (크레딧 적용 실부담 `${snapshots.ops_snapshot.metrics.monthly_net_usd}`)"
+        }
+      }
+    },
+    {
+      "file": "docs/GUIDE.md",
+      "bindings": {
+        "guide.archunit_snapshot": {
+          "kind": "inline",
+          "template": "`ArchUnit {snapshots.junit_backend.metrics.archunit_passed}/{snapshots.junit_backend.metrics.archunit_total}` 통과"
+        },
+        "guide.pitest_snapshot": {
+          "kind": "inline",
+          "template": "`{snapshots.pitest.metrics.score_percent}%` 사멸률 `{snapshots.pitest.metrics.killed}/{snapshots.pitest.metrics.total_mutants}`, `>= 80%`"
+        },
+        "guide.jacoco_snapshot": {
+          "kind": "inline",
+          "template": "줄 `{snapshots.jacoco.metrics.line_percent}%`·분기 `{snapshots.jacoco.metrics.branch_percent}%`, `>= 80%` 게이트"
         }
       }
     }
