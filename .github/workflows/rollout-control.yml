@@ -1,20 +1,20 @@
 # ---
 # title: .github/workflows/rollout-control.yml
-# description: '빌드 없이 10~20초 내에 settlebook Cloud Run 3계층의 상태 조회(즉시), 단계 승격(production 사람 승인 필수), 비상 수동 롤백(production-rollback 즉시 실행)을 수행하는 고속 롤아웃 제어 워크플로'
+# description: '빌드 없이 10~20초 내에 settlebook Cloud Run 3계층의 상태 조회(즉시), 카나리 승격·블루-그린 일괄 전환(production 사람 승인 필수), 비상 롤백·green 스테이징 폐기(production-rollback 즉시 실행)를 수행하는 고속 롤아웃 제어 워크플로'
 # authors: [coralstay]
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-19'
+# updated_date: '2026-12-20'
 # ---
 
-name: Rollout Control (Advance / Promote / Emergency Rollback)
+name: Rollout Control (Advance / Promote / Blue-Green Cutover / Emergency Rollback)
 
 on:
   workflow_dispatch:
     inputs:
       action:
-        description: "실행 동작 (status: 즉시 조회, advance/promote: production 사람 승인 후 승격, rollback: 즉시 비상 복구)"
+        description: "실행 동작 (status: 즉시 조회, advance/promote/cutover-green: production 사람 승인 후 전환, rollback/abort-green: 즉시 비상 복구·정리)"
         required: true
         default: "status"
         type: choice
@@ -22,9 +22,11 @@ on:
           - status
           - advance
           - promote
+          - cutover-green
           - rollback
+          - abort-green
       tier:
-        description: "대상 계층 (web / api / simulator)"
+        description: "대상 계층 (web / api / simulator, 또는 cutover-green·abort-green용 all-sequential)"
         required: false
         default: "web"
         type: choice
@@ -32,6 +34,7 @@ on:
           - web
           - api
           - simulator
+          - all-sequential
       canary_steps:
         description: "카나리 단계 비율 배열(쉼표 구분, 예: 1,5,25,50 또는 10,50)"
         required: false
@@ -57,6 +60,9 @@ concurrency:
 
 env:
   GCP_REGION: asia-northeast3
+  SIM_SERVICE: external-simulator
+  API_SERVICE: settlebook-api
+  WEB_SERVICE: settlebook-web
 
 jobs:
   rollout-status:
@@ -90,7 +96,7 @@ jobs:
         with:
           project_id: ${{ secrets.GCP_PROJECT_ID }}
 
-      - name: Query Cloud Run 3-tier rollout status
+      - name: Query Cloud Run 3-tier rollout and Blue-Green status
         run: |
           set -euo pipefail
           PYTHONPATH=".rollout-engine" python3 .rollout-engine/engine/canary_rollout.py \
@@ -104,11 +110,16 @@ jobs:
             echo '```json'
             cat control-result.json
             echo '```'
+            echo "#### 활성 블루-그린(\`green\`) 태그 점검"
+            for svc in "${SIM_SERVICE}" "${API_SERVICE}" "${WEB_SERVICE}"; do
+              gcloud run services describe "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format=json --quiet \
+                | python3 -c 'import json,sys; d=json.load(sys.stdin); t=(d.get("status") or {}).get("traffic",[]) or []; g=[x for x in t if x.get("tag")=="green"]; s=[x for x in t if x.get("tag")=="stable"]; p=[x for x in t if x.get("tag")=="prev-stable"]; b=chr(96); print(f"- {b}{sys.argv[1]}{b}: stable={b}{s[0].get(\"revisionName\",\"-\") if s else \"-\"}{b} | prev-stable={b}{p[0].get(\"revisionName\",\"-\") if p else \"-\"}{b} | green={b}{g[0].get(\"revisionName\",\"none\") if g else \"none\"}{b} ({g[0].get(\"url\",\"-\") if g else \"-\"})")' "${svc}"
+            done
           } >> "$GITHUB_STEP_SUMMARY"
 
   rollout-advance-promote:
-    name: Production Rollout Advance / Promote (Human Approval Required)
-    if: github.ref == 'refs/heads/main' && (inputs.action == 'advance' || inputs.action == 'promote')
+    name: Production Rollout Advance / Promote / Blue-Green Cutover (Human Approval Required)
+    if: github.ref == 'refs/heads/main' && (inputs.action == 'advance' || inputs.action == 'promote' || inputs.action == 'cutover-green')
     environment: production
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -141,9 +152,93 @@ jobs:
         with:
           project_id: ${{ secrets.GCP_PROJECT_ID }}
 
-      - name: Execute human-approved advance or promote (${{ inputs.action }})
+      - name: Execute human-approved advance, promote, or Blue-Green cutover (${{ inputs.action }})
         run: |
           set -euo pipefail
+          if [ "${ROLLOUT_ACTION}" = "cutover-green" ]; then
+            describe_service() {
+              gcloud run services describe "$1" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format=json --quiet
+            }
+            cutover_green_tier() {
+              local svc="$1"
+              local desc_json active_canary_pct green_rev blue_rev ready_status
+              desc_json="$(describe_service "${svc}")"
+              active_canary_pct="$(printf '%s' "${desc_json}" | python3 -c 'import json,sys; d=json.load(sys.stdin); pcts=[int(x.get("percent") or 0) for x in (d.get("status",{}).get("traffic",[]) or []) if x.get("tag")=="canary"]; print(max(pcts) if pcts else 0)')"
+              if [ "${active_canary_pct}" -gt 0 ]; then
+                echo "::error::${svc}에 활성 카나리(${active_canary_pct}%)가 있어 블루-그린 전환을 차단합니다(S10 상호 배제)."
+                exit 1
+              fi
+              green_rev="$(printf '%s' "${desc_json}" | python3 -c 'import json,sys; t=(json.load(sys.stdin).get("status") or {}).get("traffic",[]) or []; g=[x.get("revisionName","") for x in t if x.get("tag")=="green" and x.get("revisionName")]; print(g[0] if g else "")')"
+              if [ -z "${green_rev}" ]; then
+                echo "::error::${svc}에 스테이징된 green 태그가 없습니다. 먼저 deploy-cloudrun.yml (deploy_env=prod, deploy_strategy=blue-green)을 실행하세요."
+                exit 1
+              fi
+              ready_status="$(gcloud run revisions describe "${green_rev}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format=json --quiet | python3 -c 'import json,sys; conds=(json.load(sys.stdin).get("status") or {}).get("conditions",[]) or []; r=[c.get("status","") for c in conds if c.get("type")=="Ready"]; print(r[0] if r else "")')"
+              if [ "${ready_status}" != "True" ]; then
+                echo "::error::${svc} green 리비전(${green_rev})이 Ready=True 상태가 아닙니다(actual=${ready_status:-<none>})."
+                exit 1
+              fi
+              blue_rev="$(printf '%s' "${desc_json}" | python3 -c 'import json,sys; d=json.load(sys.stdin); t=d.get("status",{}).get("traffic",[]) or []; st=[x.get("revisionName","") for x in t if x.get("tag")=="stable" and x.get("revisionName")]; top=sorted([x for x in t if x.get("revisionName") and x.get("tag")!="green"], key=lambda x: int(x.get("percent") or 0), reverse=True); print(st[0] if st else (top[0]["revisionName"] if top else ""))')"
+              if [ -n "${blue_rev}" ] && [ "${blue_rev}" != "${green_rev}" ]; then
+                gcloud run services update-traffic "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
+                  --to-revisions="${green_rev}=100" \
+                  --remove-tags=green \
+                  --update-tags="stable=${green_rev},prev-stable=${blue_rev}" --quiet
+              else
+                gcloud run services update-traffic "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
+                  --to-revisions="${green_rev}=100" \
+                  --remove-tags=green \
+                  --update-tags="stable=${green_rev}" --quiet
+              fi
+              echo "[BLUE-GREEN CUTOVER] ${svc}: blue(${blue_rev:-<none>} -> prev-stable 0%) | green(${green_rev} -> stable 100%)"
+            }
+            verify_prod_web() {
+              local web_url path code
+              web_url="$(gcloud run services describe "${WEB_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
+              for path in "/" "/v3/api-docs" "/sim/chaos"; do
+                code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 45 "${web_url}${path}")"
+                if [ "${code}" != "200" ]; then
+                  echo "::error::블루-그린 전환 직후 운영 프로브 실패 (${web_url}${path} -> HTTP ${code}). 즉시 action=rollback 실행을 권장합니다."
+                  exit 1
+                fi
+              done
+              echo "[BLUE-GREEN POST-CUTOVER PASS] ${web_url}: /, /v3/api-docs, /sim/chaos HTTP 200"
+            }
+
+            case "${ROLLOUT_TIER}" in
+              all-sequential)
+                cutover_green_tier "${SIM_SERVICE}"
+                cutover_green_tier "${API_SERVICE}"
+                cutover_green_tier "${WEB_SERVICE}"
+                verify_prod_web
+                ;;
+              simulator)
+                cutover_green_tier "${SIM_SERVICE}"
+                ;;
+              api)
+                cutover_green_tier "${API_SERVICE}"
+                ;;
+              web)
+                cutover_green_tier "${WEB_SERVICE}"
+                verify_prod_web
+                ;;
+              *)
+                echo "::error::지원하지 않는 tier: ${ROLLOUT_TIER}"
+                exit 1
+                ;;
+            esac
+            {
+              echo "### Settlebook 블루-그린(Blue-Green) 일괄 전환 완료 (\`${ROLLOUT_TIER}\`)"
+              echo "- 신규 \`green\` 리비전이 \`stable=100%\`로 승격되었고, 이전 \`blue\` 리비전은 \`prev-stable=0%\`로 보존되었습니다."
+              echo "- 이상 발견 시 즉시 복구: \`gh workflow run rollout-control.yml --ref main -f action=rollback -f tier=web\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [ "${ROLLOUT_TIER}" = "all-sequential" ]; then
+            echo "::error::카나리 advance/promote는 단일 계층(web/api/simulator)만 지정해야 합니다."
+            exit 1
+          fi
           if [[ ! "${CANARY_STEPS}" =~ ^[0-9]+(,[0-9]+)*$ ]]; then
             echo "::error::유효하지 않은 canary_steps 형식입니다: ${CANARY_STEPS}"
             exit 1
@@ -174,8 +269,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   rollout-emergency-rollback:
-    name: Emergency Manual Rollback (Immediate Recovery)
-    if: github.ref == 'refs/heads/main' && inputs.action == 'rollback'
+    name: Emergency Manual Rollback or Blue-Green Abort (Immediate Recovery)
+    if: github.ref == 'refs/heads/main' && (inputs.action == 'rollback' || inputs.action == 'abort-green')
     environment: production-rollback
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -183,6 +278,7 @@ jobs:
       contents: read
       id-token: write
     env:
+      ROLLOUT_ACTION: ${{ inputs.action }}
       ROLLOUT_TIER: ${{ inputs.tier || 'web' }}
       TARGET_REVISION: ${{ inputs.target_revision || '' }}
       PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
@@ -206,9 +302,45 @@ jobs:
         with:
           project_id: ${{ secrets.GCP_PROJECT_ID }}
 
-      - name: Execute immediate emergency rollback (stable / prev-stable 100%)
+      - name: Execute immediate emergency rollback or Blue-Green abort (${{ inputs.action }})
         run: |
           set -euo pipefail
+          if [ "${ROLLOUT_ACTION}" = "abort-green" ]; then
+            abort_green_tier() {
+              local svc="$1"
+              if gcloud run services describe "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format=json --quiet \
+                | python3 -c 'import json,sys; t=(json.load(sys.stdin).get("status") or {}).get("traffic",[]) or []; sys.exit(0 if any(x.get("tag")=="green" for x in t) else 1)'; then
+                gcloud run services update-traffic "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --remove-tags=green --quiet
+                echo "[BLUE-GREEN ABORTED] ${svc}: removed green tag (stable 100% untouched)"
+              else
+                echo "[BLUE-GREEN NO-OP] ${svc}: no green tag present"
+              fi
+            }
+            case "${ROLLOUT_TIER}" in
+              all-sequential)
+                abort_green_tier "${WEB_SERVICE}"
+                abort_green_tier "${API_SERVICE}"
+                abort_green_tier "${SIM_SERVICE}"
+                ;;
+              web) abort_green_tier "${WEB_SERVICE}" ;;
+              api) abort_green_tier "${API_SERVICE}" ;;
+              simulator) abort_green_tier "${SIM_SERVICE}" ;;
+              *)
+                echo "::error::지원하지 않는 tier: ${ROLLOUT_TIER}"
+                exit 1
+                ;;
+            esac
+            {
+              echo "### Settlebook 블루-그린 \`green\` 스테이징 폐기 완료 (\`${ROLLOUT_TIER}\`)"
+              echo "- 운영 \`stable(blue)=100%\` 트래픽에는 영향이 없습니다."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [ "${ROLLOUT_TIER}" = "all-sequential" ]; then
+            echo "::error::비상 롤백(rollback)은 S11 이중 롤백 방지를 위해 단일 계층(web/api/simulator)만 명시적으로 실행해야 합니다."
+            exit 1
+          fi
           PYTHONPATH=".rollout-engine" python3 .rollout-engine/engine/canary_rollout.py \
             --manifest deploy/rollout.json \
             --project "${PROJECT_ID}" \
