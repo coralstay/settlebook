@@ -68,7 +68,7 @@ variable "db_tier" {
 }
 
 variable "tfstate_bucket" {
-  description = "Optional Google Cloud Storage bucket name holding remote Terraform state (grants read-only drift-check access to ci_deployer)"
+  description = "Optional Google Cloud Storage bucket name holding remote Terraform state (grants read-only drift-check access to ci_drift_readonly)"
   type        = string
   default     = ""
 }

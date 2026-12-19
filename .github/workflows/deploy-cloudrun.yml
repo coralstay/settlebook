@@ -320,6 +320,7 @@ jobs:
             --steps "${CANARY_STEPS}"
           )
           API_PROD_URL="$(gcloud run services describe "${API_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
+          API_DETERMINISTIC_URL="$(gcloud run services describe "${API_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format=json --quiet | python3 -c 'import json,sys; d=json.load(sys.stdin); urls=json.loads((d.get("metadata",{}).get("annotations") or {}).get("run.googleapis.com/urls") or "[]"); det=[u for u in urls if u.endswith("." + sys.argv[1] + ".run.app")]; print(det[0] if det else (d.get("status",{}).get("url") or ""))' "${GCP_REGION}")"
           SIM_PROD_URL="$(gcloud run services describe "${SIM_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
           WEB_CORS_PATTERNS="$(gcloud run services describe "${WEB_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format=json --quiet | python3 -c 'import json,sys,urllib.parse; d=json.load(sys.stdin); urls=([d.get("status",{}).get("url")] if d.get("status",{}).get("url") else [])+json.loads((d.get("metadata",{}).get("annotations") or {}).get("run.googleapis.com/urls") or "[]"); pats=[]; [pats.append(c) for u in urls for p in [urllib.parse.urlparse(str(u).strip())] if p.scheme in ("http","https") and p.netloc for c in (f"{p.scheme}://{p.netloc}",f"{p.scheme}://*---{p.netloc}") if c not in pats]; print(",".join(pats))')"
           PROMOTED_TIERS=()
@@ -399,7 +400,7 @@ jobs:
             all-sequential)
               # 1) Tier 1: external-simulator (ingress: internal — Ready 확인 후 prev-stable 태그 보존 선행 승격)
               promote_internal_tier "simulator" "${SIM_SERVICE}" "${SIM_IMAGE_DIGEST}" \
-                "SIMULATOR_TARGET_API_BASE_URL=${API_PROD_URL}"
+                "SIMULATOR_TARGET_API_BASE_URL=${API_DETERMINISTIC_URL}"
               # 2) Tier 2: settlebook-api (ingress: internal — Ready 확인 후 prev-stable 태그 보존 선행 승격 + web 출처 CORS 이중 방어)
               promote_internal_tier "api" "${API_SERVICE}" "${API_IMAGE_DIGEST}" \
                 "^|^SPRING_PROFILES_ACTIVE=serverless,demo|SETTLEBOOK_ENVIRONMENT=prod|SETTLEBOOK_ERP_BASE_URL=${SIM_PROD_URL}|SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS=${WEB_CORS_PATTERNS}"
@@ -414,7 +415,7 @@ jobs:
               ;;
             simulator)
               "${RUN_CMD[@]}" start --tier simulator --image "${SIM_IMAGE_DIGEST}" --soak-seconds "${SOAK_SECONDS}" \
-                --env "SIMULATOR_TARGET_API_BASE_URL=${API_PROD_URL}" | tee rollout-result.json
+                --env "SIMULATOR_TARGET_API_BASE_URL=${API_DETERMINISTIC_URL}" | tee rollout-result.json
               ;;
             api)
               "${RUN_CMD[@]}" start --tier api --image "${API_IMAGE_DIGEST}" --soak-seconds "${SOAK_SECONDS}" \

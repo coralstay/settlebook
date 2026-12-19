@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-19'
 # ---
 
 name: Build Images & GitOps Release (Argo CD)
@@ -40,6 +40,7 @@ jobs:
     name: Build, CVE Gate, SBOM, Push, SLSA Attest & Update Helm Tag (Argo CD)
     needs: ci
     if: github.ref == 'refs/heads/main'
+    environment: production
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

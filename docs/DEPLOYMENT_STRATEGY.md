@@ -84,7 +84,11 @@ flowchart TD
 4. **지속 감시**: 카나리 활성 중 [canary-watchdog.yml](../.github/workflows/canary-watchdog.yml)이 `rollout-settlebook` 직렬화 그룹 안에서 30분마다 `observe`를 자동 실행하며, 퇴행 시 즉시 자동 롤백하고 24시간(`max_canary_age_hours: 24.0`)을 넘기면 방치 카나리로 경고합니다(자동 중단까지 원하면 `observe --rollback-on-stale` 옵션을 전달).
 
 ### 3.3 승인 게이트 및 권한 경계
-- **사람 승인 필수 경계**: [deploy-cloudrun.yml](../.github/workflows/deploy-cloudrun.yml)의 `prod` 실행과 [rollout-control.yml](../.github/workflows/rollout-control.yml)의 `advance`/`promote`는 모두 GitHub Environment `production` (`required_reviewers: [coralstay]`)을 통과해야만 Google Cloud 단기 OpenID Connect (오픈아이디 커넥트) 인증으로 진행합니다.
+- **사람 승인 필수 경계**: [deploy-cloudrun.yml](../.github/workflows/deploy-cloudrun.yml)의 `prod` 실행, [rollout-control.yml](../.github/workflows/rollout-control.yml)의 `advance`/`promote`, [cd-image-release.yml](../.github/workflows/cd-image-release.yml)은 모두 GitHub Environment `production` (`required_reviewers: [coralstay]`)을 통과해야만 Google Cloud 단기 OpenID Connect (오픈아이디 커넥트) 인증으로 진행합니다.
+- **최소 권한 워크로드 아이덴티티 페더레이션(Workload Identity Federation) 3계정 분리** ([iam_wif.tf](../infra/terraform/iam_wif.tf)):
+  1. `settlebook-ci-deployer` (`GCP_DEPLOYER_SERVICE_ACCOUNT`): `environment:production`·`environment:development` 주체만 수임 가능(이미지 푸시·리비전 배포·트래픽 승격 전용, Secret Manager·Terraform 상태 버킷 읽기 권한 없음).
+  2. `settlebook-ci-rollback` (`GCP_ROLLBACK_SERVICE_ACCOUNT`): `environment:production-rollback`·`canary-watchdog.yml@refs/heads/main`만 수임 가능(사용자 지정 `settlebookCloudRunTrafficOperator` 트래픽 전환 + 모니터링 읽기 전용, 서비스 생성·삭제·IAM 변경·이미지 푸시·비밀값 접근 권한 없음).
+  3. `settlebook-ci-drift-ro` (`GCP_DRIFT_SERVICE_ACCOUNT`): `drift-check.yml`·`rollout-control.yml` 상태 조회·`weekly-ops-report.yml`만 수임 가능(읽기 전용 드리프트 감사·상태 조회·단가 조회 전용, 쓰기·배포 권한 0건).
 - **에이전트 자가 승인 차단**: [guard_source_header_edit.py](../scripts/guard_source_header_edit.py) 훅이 `pending_deployments` 승인/거부 API와 `environments/production`·`branches/main/protection` 변조를 차단하며, [check_branch_protection.py](../scripts/check_branch_protection.py)가 서버 설정 드리프트를 상시 감시합니다.
 
 ---

@@ -80,7 +80,11 @@ resource "google_service_account_iam_member" "api_workload_identity_binding" {
   depends_on         = [google_container_cluster.autopilot]
 }
 
-# Keyless GitHub Actions OIDC Workload Identity Federation for Artifact Registry pushes & Cloud Run deployments
+# Keyless GitHub Actions OIDC Workload Identity Federation — 3 least-privilege service accounts:
+#   1. ci_deployer          (settlebook-ci-deployer) : environment:production & development only (build/push/deploy/promote)
+#   2. ci_rollback_watchdog (settlebook-ci-rollback) : environment:production-rollback & canary-watchdog.yml only (traffic shift + metrics)
+#   3. ci_drift_readonly    (settlebook-ci-drift-ro) : drift-check.yml, rollout-control.yml status, weekly-ops-report.yml only (read-only)
+
 resource "google_service_account" "ci_deployer" {
   account_id   = "settlebook-ci-deployer"
   display_name = "Settlebook GitHub Actions Image Builder and Deployer"
@@ -107,56 +111,6 @@ resource "google_project_iam_member" "ci_monitoring_viewer" {
   member  = "serviceAccount:${google_service_account.ci_deployer.email}"
 }
 
-# Read-only least-privilege roles for scheduled drift detection (terraform plan -detailed-exitcode -lock=false)
-# and orphan-resource verification (scripts/check_deploy_status.py). Avoids primitive roles/viewer.
-resource "google_project_iam_member" "ci_drift_readonly_roles" {
-  for_each = toset(var.deploy_mode == "serverless" ? [
-    "roles/iam.securityReviewer",
-    "roles/iam.workloadIdentityPoolViewer",
-    "roles/compute.viewer",
-    "roles/compute.networkViewer",
-    "roles/cloudsql.viewer",
-    "roles/secretmanager.viewer",
-    "roles/serviceusage.serviceUsageViewer",
-    "roles/container.clusterViewer",
-    "roles/cloudscheduler.viewer",
-    "roles/vpcaccess.viewer",
-  ] : [])
-  project = var.project_id
-  role    = each.value
-  member  = "serviceAccount:${google_service_account.ci_deployer.email}"
-}
-
-# Terraform google_secret_manager_secret_version refresh calls versions.access;
-# scope secretAccessor strictly to the 5 Terraform-managed secrets instead of project-wide.
-resource "google_secret_manager_secret_iam_member" "ci_drift_secret_versions" {
-  for_each = var.deploy_mode == "serverless" ? {
-    db_admin_password = google_secret_manager_secret.db_admin_password.secret_id
-    db_app_password   = google_secret_manager_secret.db_app_password.secret_id
-    datasource_url    = google_secret_manager_secret.datasource_url.secret_id
-    jwt_private_key   = google_secret_manager_secret.jwt_private_key.secret_id
-    jwt_public_key    = google_secret_manager_secret.jwt_public_key.secret_id
-  } : {}
-  project   = var.project_id
-  secret_id = each.value
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.ci_deployer.email}"
-}
-
-resource "google_storage_bucket_iam_member" "ci_tfstate_reader" {
-  count  = var.tfstate_bucket != "" ? 1 : 0
-  bucket = var.tfstate_bucket
-  role   = "roles/storage.objectViewer"
-  member = "serviceAccount:${google_service_account.ci_deployer.email}"
-}
-
-resource "google_billing_account_iam_member" "ci_billing_viewer" {
-  count              = var.billing_account_id != "" ? 1 : 0
-  billing_account_id = var.billing_account_id
-  role               = "roles/billing.viewer"
-  member             = "serviceAccount:${google_service_account.ci_deployer.email}"
-}
-
 resource "google_service_account_iam_member" "ci_act_as_api_runtime" {
   count              = var.deploy_mode == "serverless" ? 1 : 0
   service_account_id = google_service_account.api_runtime.name
@@ -178,6 +132,132 @@ resource "google_service_account_iam_member" "ci_act_as_sim_runtime" {
   member             = "serviceAccount:${google_service_account.ci_deployer.email}"
 }
 
+# Custom minimal Cloud Run role for emergency rollback & canary watchdog:
+# permits describing services/revisions and shifting traffic, without service create/delete or IAM policy mutation.
+resource "google_project_iam_custom_role" "cloudrun_traffic_operator" {
+  count       = var.deploy_mode == "serverless" ? 1 : 0
+  project     = var.project_id
+  role_id     = "settlebookCloudRunTrafficOperator"
+  title       = "Settlebook Cloud Run Traffic Operator"
+  description = "Least-privilege role for canary-watchdog and emergency rollback traffic shifts without create/delete/setIamPolicy."
+  permissions = [
+    "resourcemanager.projects.get",
+    "run.operations.get",
+    "run.operations.list",
+    "run.revisions.get",
+    "run.revisions.list",
+    "run.routes.get",
+    "run.routes.list",
+    "run.services.get",
+    "run.services.list",
+    "run.services.update",
+  ]
+  depends_on = [google_project_service.required]
+}
+
+resource "google_service_account" "ci_rollback_watchdog" {
+  account_id   = "settlebook-ci-rollback"
+  display_name = "Settlebook GitHub Actions Rollback and Canary Watchdog"
+  depends_on   = [google_project_service.required]
+}
+
+resource "google_project_iam_member" "ci_rollback_traffic_operator" {
+  count   = var.deploy_mode == "serverless" ? 1 : 0
+  project = var.project_id
+  role    = google_project_iam_custom_role.cloudrun_traffic_operator[0].name
+  member  = "serviceAccount:${google_service_account.ci_rollback_watchdog.email}"
+}
+
+resource "google_project_iam_member" "ci_rollback_monitoring_viewer" {
+  count   = var.deploy_mode == "serverless" ? 1 : 0
+  project = var.project_id
+  role    = "roles/monitoring.viewer"
+  member  = "serviceAccount:${google_service_account.ci_rollback_watchdog.email}"
+}
+
+# Cloud Run v1 services.update (gcloud run services update-traffic) requires iam.serviceAccounts.actAs
+# on the target service's user-managed runtime service account to preserve its identity during rollback.
+resource "google_service_account_iam_member" "ci_rollback_act_as_api_runtime" {
+  count              = var.deploy_mode == "serverless" ? 1 : 0
+  service_account_id = google_service_account.api_runtime.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.ci_rollback_watchdog.email}"
+}
+
+resource "google_service_account_iam_member" "ci_rollback_act_as_web_runtime" {
+  count              = var.deploy_mode == "serverless" ? 1 : 0
+  service_account_id = google_service_account.web_runtime[0].name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.ci_rollback_watchdog.email}"
+}
+
+resource "google_service_account_iam_member" "ci_rollback_act_as_sim_runtime" {
+  count              = var.deploy_mode == "serverless" ? 1 : 0
+  service_account_id = google_service_account.sim_runtime[0].name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.ci_rollback_watchdog.email}"
+}
+
+# Strictly read-only service account for scheduled Terraform drift detection (plan -lock=false),
+# orphan-resource verification (scripts/check_deploy_status.py), rollout status queries, and billing pricing lookup.
+resource "google_service_account" "ci_drift_readonly" {
+  account_id   = "settlebook-ci-drift-ro"
+  display_name = "Settlebook GitHub Actions Read-Only Drift and Status Auditor"
+  depends_on   = [google_project_service.required]
+}
+
+# Read-only least-privilege roles (avoids primitive roles/viewer and grants zero write/deploy/actAs rights).
+resource "google_project_iam_member" "ci_drift_readonly_roles" {
+  for_each = toset(var.deploy_mode == "serverless" ? [
+    "roles/artifactregistry.reader",
+    "roles/run.viewer",
+    "roles/monitoring.viewer",
+    "roles/iam.securityReviewer",
+    "roles/iam.workloadIdentityPoolViewer",
+    "roles/compute.viewer",
+    "roles/compute.networkViewer",
+    "roles/cloudsql.viewer",
+    "roles/secretmanager.viewer",
+    "roles/serviceusage.serviceUsageViewer",
+    "roles/container.clusterViewer",
+    "roles/cloudscheduler.viewer",
+    "roles/vpcaccess.viewer",
+  ] : [])
+  project = var.project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.ci_drift_readonly.email}"
+}
+
+# Terraform google_secret_manager_secret_version refresh calls versions.access;
+# scope secretAccessor strictly to the 5 Terraform-managed secrets on the read-only auditor only.
+resource "google_secret_manager_secret_iam_member" "ci_drift_secret_versions" {
+  for_each = var.deploy_mode == "serverless" ? {
+    db_admin_password = google_secret_manager_secret.db_admin_password.secret_id
+    db_app_password   = google_secret_manager_secret.db_app_password.secret_id
+    datasource_url    = google_secret_manager_secret.datasource_url.secret_id
+    jwt_private_key   = google_secret_manager_secret.jwt_private_key.secret_id
+    jwt_public_key    = google_secret_manager_secret.jwt_public_key.secret_id
+  } : {}
+  project   = var.project_id
+  secret_id = each.value
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.ci_drift_readonly.email}"
+}
+
+resource "google_storage_bucket_iam_member" "ci_tfstate_reader" {
+  count  = var.tfstate_bucket != "" ? 1 : 0
+  bucket = var.tfstate_bucket
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${google_service_account.ci_drift_readonly.email}"
+}
+
+resource "google_billing_account_iam_member" "ci_billing_viewer" {
+  count              = var.billing_account_id != "" ? 1 : 0
+  billing_account_id = var.billing_account_id
+  role               = "roles/billing.viewer"
+  member             = "serviceAccount:${google_service_account.ci_drift_readonly.email}"
+}
+
 resource "google_iam_workload_identity_pool" "github" {
   workload_identity_pool_id = "settlebook-github-pool"
   display_name              = "Settlebook GitHub Actions Pool"
@@ -195,6 +275,7 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "attribute.repository_owner" = "assertion.repository_owner"
     "attribute.repository"       = "assertion.repository"
     "attribute.ref"              = "assertion.ref"
+    "attribute.job_workflow_ref" = "assertion.job_workflow_ref"
   }
 
   attribute_condition = "assertion.repository_owner == '${split("/", var.github_repository)[0]}' && assertion.repository == '${var.github_repository}' && assertion.ref == 'refs/heads/main'"
@@ -204,10 +285,37 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   }
 }
 
-resource "google_service_account_iam_member" "github_wif_binding" {
+# Only jobs running inside protected GitHub Environments (production or development) may assume ci_deployer.
+resource "google_service_account_iam_member" "github_wif_deployer_bindings" {
+  for_each           = toset(["production", "development"])
   service_account_id = google_service_account.ci_deployer.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repository}"
+  member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/repo:${var.github_repository}:environment:${each.value}"
+}
+
+# Only emergency production-rollback environment and scheduled canary-watchdog.yml may assume ci_rollback_watchdog.
+resource "google_service_account_iam_member" "github_wif_rollback_env_binding" {
+  service_account_id = google_service_account.ci_rollback_watchdog.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/repo:${var.github_repository}:environment:production-rollback"
+}
+
+resource "google_service_account_iam_member" "github_wif_watchdog_workflow_binding" {
+  service_account_id = google_service_account.ci_rollback_watchdog.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.job_workflow_ref/${var.github_repository}/.github/workflows/canary-watchdog.yml@refs/heads/main"
+}
+
+# Only read-only audit/status workflows on main may assume ci_drift_readonly.
+resource "google_service_account_iam_member" "github_wif_drift_workflow_bindings" {
+  for_each = toset([
+    "drift-check.yml",
+    "rollout-control.yml",
+    "weekly-ops-report.yml",
+  ])
+  service_account_id = google_service_account.ci_drift_readonly.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.job_workflow_ref/${var.github_repository}/.github/workflows/${each.value}@refs/heads/main"
 }
 
 resource "google_billing_budget" "monthly_guard" {

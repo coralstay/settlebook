@@ -50,6 +50,14 @@ output "github_deployer_service_account" {
   value = google_service_account.ci_deployer.email
 }
 
+output "github_rollback_watchdog_service_account" {
+  value = google_service_account.ci_rollback_watchdog.email
+}
+
+output "github_drift_readonly_service_account" {
+  value = google_service_account.ci_drift_readonly.email
+}
+
 output "cloud_armor_policy" {
   value = try(google_compute_security_policy.settlebook_waf[0].name, null)
 }

@@ -283,6 +283,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "uses: ./.github/workflows/ci.yml",
             "needs: ci",
             "if: github.ref == 'refs/heads/main'",
+            "environment: production",
             "type: choice",
             "values-${DEPLOY_ENV}.yaml",
             'exit-code: "1"',
@@ -328,6 +329,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "--abort-canary-only",
             "--strict-prev-stable",
             "SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS",
+            "API_DETERMINISTIC_URL",
             "hotfix_immediate_promote",
         ):
             self.assertIn(token, cloudrun_text, f"deploy-cloudrun.yml missing {token}")
@@ -359,6 +361,9 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "deploy/rollout.json",
             "environment: production",
             "environment: production-rollback",
+            "GCP_DRIFT_SERVICE_ACCOUNT",
+            "GCP_DEPLOYER_SERVICE_ACCOUNT",
+            "GCP_ROLLBACK_SERVICE_ACCOUNT",
             "advance",
             "promote",
             "rollback",
@@ -371,6 +376,13 @@ class CiCdPipelineContractTest(unittest.TestCase):
             3,
             "rollout-control.yml must enforce pipefail on status, advance/promote, and rollback jobs",
         )
+        status_section, rest_ctrl = rollout_ctrl_text.split("\n  rollout-advance-promote:\n", 1)
+        advance_section, rollback_section = rest_ctrl.split("\n  rollout-emergency-rollback:\n", 1)
+        self.assertIn("GCP_DRIFT_SERVICE_ACCOUNT", status_section)
+        self.assertNotIn("GCP_DEPLOYER_SERVICE_ACCOUNT", status_section)
+        self.assertIn("GCP_DEPLOYER_SERVICE_ACCOUNT", advance_section)
+        self.assertIn("GCP_ROLLBACK_SERVICE_ACCOUNT", rollback_section)
+        self.assertNotIn("GCP_DEPLOYER_SERVICE_ACCOUNT", rollback_section)
 
         watchdog_text = (WORKFLOWS_DIR / "canary-watchdog.yml").read_text(encoding="utf-8")
         for token in (
@@ -381,8 +393,14 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "set -euo pipefail",
             "deploy/rollout.json",
             "observe",
+            "GCP_ROLLBACK_SERVICE_ACCOUNT",
         ):
             self.assertIn(token, watchdog_text, f"canary-watchdog.yml missing {token}")
+        self.assertNotIn(
+            "GCP_DEPLOYER_SERVICE_ACCOUNT",
+            watchdog_text,
+            "canary-watchdog.yml must use least-privilege GCP_ROLLBACK_SERVICE_ACCOUNT instead of deployer",
+        )
 
         # S06: Flyway 롤백 후 미래 버전 허용 설정 확인
         app_yaml = (REPO_ROOT / "backend" / "settlebook-api" / "src" / "main" / "resources" / "application.yaml").read_text(encoding="utf-8")
@@ -406,12 +424,31 @@ class CiCdPipelineContractTest(unittest.TestCase):
                 "template[0].revision",
             ):
                 self.assertIn(attr, block, f"cloudrun.tf ignore_changes missing {attr}")
+        self.assertIn("SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS", cloudrun_tf)
+        self.assertIn("session_affinity = true", cloudrun_tf)
         iam_tf = (REPO_ROOT / "infra" / "terraform" / "iam_wif.tf").read_text(encoding="utf-8")
-        self.assertIn("roles/monitoring.viewer", iam_tf, "iam_wif.tf must grant roles/monitoring.viewer for canary metrics")
-        self.assertIn("roles/iam.workloadIdentityPoolViewer", iam_tf, "iam_wif.tf must grant WIF viewer for drift check")
+        for token in (
+            "roles/monitoring.viewer",
+            "roles/iam.workloadIdentityPoolViewer",
+            "roles/artifactregistry.reader",
+            "roles/run.viewer",
+            "settlebook-ci-deployer",
+            "settlebook-ci-rollback",
+            "settlebook-ci-drift-ro",
+            "settlebookCloudRunTrafficOperator",
+            "attribute.job_workflow_ref",
+            "environment:production-rollback",
+        ):
+            self.assertIn(token, iam_tf, f"iam_wif.tf missing {token}")
+        self.assertNotIn(
+            "/attribute.repository/${var.github_repository}",
+            iam_tf,
+            "iam_wif.tf must not grant repository-wide WIF impersonation on ci_deployer",
+        )
         drift_text = (WORKFLOWS_DIR / "drift-check.yml").read_text(encoding="utf-8")
-        for token in ("-detailed-exitcode", "-lock=false", "scripts/check_deploy_status.py"):
+        for token in ("-detailed-exitcode", "-lock=false", "scripts/check_deploy_status.py", "GCP_DRIFT_SERVICE_ACCOUNT"):
             self.assertIn(token, drift_text, f"drift-check.yml missing {token}")
+        self.assertNotIn("GCP_DEPLOYER_SERVICE_ACCOUNT", drift_text, "drift-check.yml must use read-only GCP_DRIFT_SERVICE_ACCOUNT")
         self.assertNotIn("terraform apply", drift_text, "drift-check.yml must remain strictly read-only (notify-only)")
 
         # S07/S13/S14: deploy/rollout.json 계층 순서·읽기 전용 프로브·불변 다이제스트 확인
@@ -477,8 +514,14 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "PR_APP_PRIVATE_KEY",
             "scripts/create_verified_pr_commit.py",
             "WEEKLY_PR_BOT_TOKEN",
+            "GCP_DRIFT_SERVICE_ACCOUNT",
         ):
             self.assertIn(token, ops_text, f"weekly-ops-report.yml missing {token}")
+        self.assertNotIn(
+            "GCP_DEPLOYER_SERVICE_ACCOUNT",
+            ops_text,
+            "weekly-ops-report.yml must use read-only GCP_DRIFT_SERVICE_ACCOUNT",
+        )
 
         review_text = (WORKFLOWS_DIR / "weekly-copilot-review.yml").read_text(encoding="utf-8")
         for token in (

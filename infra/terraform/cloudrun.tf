@@ -2,6 +2,20 @@
 # Request-based billing on Cloud Run v2 + $0 Direct VPC Egress to private Cloud SQL PostgreSQL 18.
 # settlebook-web is the single public HTTPS gateway; settlebook-api & external-simulator stay internal-only.
 
+locals {
+  web_hash_host = try(
+    replace(trimprefix(google_cloud_run_v2_service.simulator[0].uri, "https://"), "external-simulator-", "settlebook-web-"),
+    ""
+  )
+  web_project_number_host = "settlebook-web-${data.google_project.current.number}.${var.region}.run.app"
+  web_cors_allowed_origin_patterns = local.web_hash_host != "" ? join(",", [
+    "https://${local.web_hash_host}",
+    "https://*---${local.web_hash_host}",
+    "https://${local.web_project_number_host}",
+    "https://*---${local.web_project_number_host}",
+  ]) : "https://${local.web_project_number_host},https://*---${local.web_project_number_host}"
+}
+
 resource "google_cloud_run_v2_service" "simulator" {
   count               = var.deploy_mode == "serverless" ? 1 : 0
   name                = "external-simulator"
@@ -167,6 +181,10 @@ resource "google_cloud_run_v2_service" "api" {
         value = google_cloud_run_v2_service.simulator[0].uri
       }
       env {
+        name  = "SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS"
+        value = local.web_cors_allowed_origin_patterns
+      }
+      env {
         name  = "SETTLEBOOK_SECURITY_COOKIE_SECURE"
         value = "true"
       }
@@ -308,8 +326,9 @@ resource "google_cloud_run_v2_service" "web" {
   labels              = local.common_labels
 
   template {
-    service_account = google_service_account.web_runtime[0].email
-    timeout         = "60s"
+    service_account  = google_service_account.web_runtime[0].email
+    timeout          = "60s"
+    session_affinity = true
 
     scaling {
       min_instance_count = 0

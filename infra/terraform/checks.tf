@@ -62,7 +62,17 @@ check "wif_repository_owner_guard" {
     condition = (
       strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, "assertion.repository_owner")
       && strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, "refs/heads/main")
+      && lookup(google_iam_workload_identity_pool_provider.github.attribute_mapping, "attribute.job_workflow_ref", "") == "assertion.job_workflow_ref"
     )
-    error_message = "GitHub Actions OIDC Workload Identity Federation must enforce both repository_owner and refs/heads/main."
+    error_message = "GitHub Actions OIDC Workload Identity Federation must enforce repository_owner, refs/heads/main, and attribute.job_workflow_ref mapping."
+  }
+
+  assert {
+    condition = (
+      google_service_account.ci_deployer.account_id != google_service_account.ci_rollback_watchdog.account_id
+      && google_service_account.ci_deployer.account_id != google_service_account.ci_drift_readonly.account_id
+      && google_service_account.ci_rollback_watchdog.account_id != google_service_account.ci_drift_readonly.account_id
+    )
+    error_message = "Deployer, rollback/watchdog, and read-only drift service accounts must remain separated."
   }
 }
