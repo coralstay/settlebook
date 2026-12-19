@@ -84,7 +84,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: coralstay/canary-rollout-lab
-          ref: a5539614c402d0f6f22ab72b8574348c93c4350f
+          ref: 2d801cc4d86bc4e79bd6151cab74896bca72e79c
           path: .rollout-engine
 
       - name: Set up Java 25
