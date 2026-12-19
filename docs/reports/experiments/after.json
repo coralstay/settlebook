@@ -1,24 +1,32 @@
 {
   "expC1_webhookContention": {
     "flatRate": {
-      "dupP50Ms": 92,
-      "dupP95Ms": 122,
+      "dupP50Ms": 13,
+      "dupP95Ms": 25,
+      "dupSamples": 60,
       "errors": 0,
-      "freshP50Ms": 279,
-      "freshP95Ms": 319,
+      "freshP50Ms": 47,
+      "freshP95Ms": 57,
+      "freshSamples": 20,
+      "measuredRounds": 5,
       "orderCount": 5,
       "royaltyFeeKrw": 3000,
-      "wallMs": 387
+      "wallMs": 57,
+      "warmupRounds": 2
     },
     "tieredProgressive": {
-      "dupP50Ms": 12,
-      "dupP95Ms": 23,
+      "dupP50Ms": 21,
+      "dupP95Ms": 44,
+      "dupSamples": 60,
       "errors": 0,
-      "freshP50Ms": 93,
-      "freshP95Ms": 157,
+      "freshP50Ms": 82,
+      "freshP95Ms": 202,
+      "freshSamples": 20,
+      "measuredRounds": 5,
       "orderCount": 5,
       "royaltyFeeKrw": 4400,
-      "wallMs": 158
+      "wallMs": 110,
+      "warmupRounds": 2
     }
   },
   "expC2_singleVoucherAmplification": {
@@ -30,10 +38,10 @@
   },
   "expC3_liveReconciliationInFlight": {
     "falsePositiveMismatchedOnFreshPending": 0,
-    "inFlightClassified": 4,
+    "inFlightClassified": 2,
     "lockConflicts409": 0,
-    "p50LatencyMs": 15,
-    "p95LatencyMs": 131,
+    "p50LatencyMs": 17,
+    "p95LatencyMs": 214,
     "tornReads": 0,
     "totalSnapshots": 8
   },
