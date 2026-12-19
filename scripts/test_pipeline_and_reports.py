@@ -437,6 +437,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "settlebook-ci-rollback",
             "settlebook-ci-drift-ro",
             "settlebookCloudRunTrafficOperator",
+            "ci_rollback_artifact_reader",
             "attribute.job_workflow_ref",
             "attribute.repo_env",
             "has(assertion.environment)",

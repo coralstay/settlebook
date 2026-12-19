@@ -175,6 +175,17 @@ resource "google_project_iam_member" "ci_rollback_monitoring_viewer" {
   member  = "serviceAccount:${google_service_account.ci_rollback_watchdog.email}"
 }
 
+# Cloud Run v1 services.update (gcloud run services update-traffic) re-validates read access to the
+# service template's container image; scope strictly to read-only roles/artifactregistry.reader on the single repo.
+resource "google_artifact_registry_repository_iam_member" "ci_rollback_artifact_reader" {
+  count      = var.deploy_mode == "serverless" ? 1 : 0
+  project    = var.project_id
+  location   = google_artifact_registry_repository.docker.location
+  repository = google_artifact_registry_repository.docker.name
+  role       = "roles/artifactregistry.reader"
+  member     = "serviceAccount:${google_service_account.ci_rollback_watchdog.email}"
+}
+
 # Cloud Run v1 services.update (gcloud run services update-traffic) requires iam.serviceAccounts.actAs
 # on the target service's user-managed runtime service account to preserve its identity during rollback.
 resource "google_service_account_iam_member" "ci_rollback_act_as_api_runtime" {
