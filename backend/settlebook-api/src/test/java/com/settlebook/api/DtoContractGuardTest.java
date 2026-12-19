@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 단일 거대 테스트에 여러 DTO 검증을 몰아넣으면 Assertion Roulette(Gerard Meszaros)이 생기고, 경계 한쪽만 검증하면
 //   off-by-one 결함과 복합 조건 조합 누락이 숨어든다. OpenAPI 계약 26개 스키마와 자바 DTO의 1:1 매핑·null 가드·
@@ -528,9 +528,13 @@ class DtoContractGuardTest {
 				.isInstanceOf(IllegalArgumentException.class);
 			assertThatThrownBy(() -> new SettlementReportService.StoreView(ID, " ", "강남", "111", "ACTIVE"))
 				.isInstanceOf(IllegalArgumentException.class);
-			assertThatThrownBy(() -> new FeatureFlagService.CapabilitiesView("prod", "  ", "TENANT_ADMIN", Map.of(), List.of()))
+			assertThatThrownBy(() -> new FeatureFlagService.CapabilitiesView("prod", "  ", "TENANT_ADMIN", Map.of(), List.of(), "local", Map.of()))
 				.isInstanceOf(IllegalArgumentException.class);
-			assertThatThrownBy(() -> new FeatureFlagService.CapabilitiesView("prod", null, "TENANT_ADMIN", Map.of(), List.of(" ")))
+			assertThatThrownBy(() -> new FeatureFlagService.CapabilitiesView("prod", null, "TENANT_ADMIN", Map.of(), List.of(" "), "local", Map.of()))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> new FeatureFlagService.CapabilitiesView("prod", null, "TENANT_ADMIN", Map.of(), List.of(), " ", Map.of()))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> new FeatureFlagService.CapabilitiesView("prod", null, "TENANT_ADMIN", Map.of(), List.of(), "local", Map.of("dashboard_insight_layout", " ")))
 				.isInstanceOf(IllegalArgumentException.class);
 			assertThatThrownBy(() -> new ReconciliationService.ReconciliationRunView(ID, DAY, "PARTIAL", 0, 0, 0, 0, Map.of(), NOW_OFFSET))
 				.isInstanceOf(IllegalArgumentException.class);
@@ -648,13 +652,16 @@ class DtoContractGuardTest {
 			);
 			var mutableItems = new ArrayList<>(List.of(entryView));
 
+			var mutableExperiments = new HashMap<String, String>();
+			mutableExperiments.put("dashboard_insight_layout", "treatment");
 			// Act: construct DTOs then mutate all caller-owned collections
-			var caps = new FeatureFlagService.CapabilitiesView("prod", null, "SUPER_ADMIN", mutableFeatures, mutableHidden);
+			var caps = new FeatureFlagService.CapabilitiesView("prod", null, "SUPER_ADMIN", mutableFeatures, mutableHidden, "settlebook-api-00008-ab1", mutableExperiments);
 			var recon = new ReconciliationService.ReconciliationRunView(ID, DAY, "MATCHED", 0, 0, 0, 0, mutableDetails, NOW_OFFSET);
 			var page = new SettlementReportService.KeysetLedgerPage(mutableItems, false, null, null);
 
 			mutableFeatures.put("dashboard_overview", false);
 			mutableHidden.clear();
+			mutableExperiments.put("dashboard_insight_layout", "control");
 			mutableDetails.put("pendingVoucherCount", 99);
 			mutableLines.clear();
 			mutableItems.clear();
@@ -662,6 +669,8 @@ class DtoContractGuardTest {
 			// Assert: every DTO retains its immutable snapshot
 			assertThat(caps.features()).containsEntry("dashboard_overview", true);
 			assertThat(caps.releaseFlags()).containsExactly("dev_beta_analytics");
+			assertThat(caps.revision()).isEqualTo("settlebook-api-00008-ab1");
+			assertThat(caps.experiments()).containsEntry("dashboard_insight_layout", "treatment");
 			assertThat(recon.details()).containsEntry("pendingVoucherCount", 0);
 			assertThat(entryView.lines()).hasSize(1);
 			assertThat(page.items()).hasSize(1);
@@ -848,7 +857,7 @@ class DtoContractGuardTest {
 		args.put("AccountCodeMapping", new Object[]{"1080", "4010", "4020", "2550", "2510", "8310", "8320", "2520", "8331", "8332"});
 		args.put("ArchitecturalLimitView", new Object[]{"L1", "메모리 경계", "Single-Flight", "한계", "완화"});
 		args.put("AuthResponse", new Object[]{"token", "Bearer", NOW, ID, ID, "admin@settlebook.dev", "TENANT_ADMIN"});
-		args.put("CapabilitiesView", new Object[]{"prod", ID.toString(), "TENANT_ADMIN", Map.of("dashboard_overview", true), List.of("dev_beta_analytics")});
+		args.put("CapabilitiesView", new Object[]{"prod", ID.toString(), "TENANT_ADMIN", Map.of("dashboard_overview", true), List.of("dev_beta_analytics"), "settlebook-api-00008-ab1", Map.of("dashboard_insight_layout", "treatment")});
 		args.put("CircuitBreakerStatus", new Object[]{"erp", "CLOSED", 0.0f, 0, 5, 0L});
 		args.put("CouponPolicy", new Object[]{5_000, 5_000, 0, SettlementRuleSpec.VatCouponTreatment.REDUCE_SUPPLY});
 		args.put("CreateRuleVersionRequest", new Object[]{null, NOW, ruleSpec});

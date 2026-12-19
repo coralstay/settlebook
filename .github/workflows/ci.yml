@@ -146,7 +146,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: coralstay/canary-rollout-lab
-          ref: 2d801cc4d86bc4e79bd6151cab74896bca72e79c
+          ref: b73134a3b33b05c851a753819d54fab9f0aafac5
           path: .rollout-engine
 
       - name: Enforce non-destructive SQL migrations (S05) and Flyway *:future rollback tolerance (S06)

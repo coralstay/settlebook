@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 401 토큰 갱신 후 재요청 오류 삼킴, 탭 간 리프레시 중복 호출, HTML 오류 페이지 노출, 경로 파라미터 미인코딩 버그의 재발을 차단해야 한다.
 // [동작] globalThis.fetch와 navigator.locks를 모킹해 requestJson·refresh·logout·replayVoucher의 보안·오류 계약을 검증한다.
@@ -209,5 +209,28 @@ describe("apiClient regression guards", () => {
     await expect(
       apiClient.streamExperimentRun("tok-1", { engine: "IN_PROCESS_JVM", scenario: "C2" }, () => undefined)
     ).rejects.toThrow("Bad Request");
+  });
+
+  it("attaches sanitized sticky X-Settlebook-Cohort header when requesting capabilities", async () => {
+    const mockCaps = {
+      environment: "prod",
+      tenantId: "tenant-1",
+      role: "TENANT_ADMIN",
+      features: { dashboard_overview: true },
+      releaseFlags: [],
+      revision: "settlebook-api-00008-ab1",
+      experiments: { dashboard_insight_layout: "treatment" },
+    };
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify(mockCaps), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(mockCaps), { status: 200 }));
+
+    await apiClient.getCapabilities("tok-1", "sb-cohort-fixed-01");
+    await apiClient.getCapabilities("tok-1", "../bad\r\nheader");
+
+    const validHeaders = new Headers(fetchMock.mock.calls[0]?.[1]?.headers);
+    const invalidHeaders = new Headers(fetchMock.mock.calls[1]?.[1]?.headers);
+    expect(validHeaders.get("X-Settlebook-Cohort")).toBe("sb-cohort-fixed-01");
+    expect(invalidHeaders.get("X-Settlebook-Cohort")).toBeNull();
   });
 });

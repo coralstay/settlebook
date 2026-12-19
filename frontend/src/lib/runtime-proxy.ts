@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] next.config.ts rewrites()는 Docker 이미지 빌드 시점의 환경 변수를 고정하므로, 단일 불변 컨테이너 이미지를
 //   Cloud Run dev·prod·GKE·로컬에서 재빌드 없이 재사용하려면 요청 시점에 INTERNAL_API_URL·INTERNAL_SIM_URL을 읽어야 한다.
@@ -42,11 +42,55 @@ export function normalizeOrigin(raw: string | undefined, fallback: string): stri
   }
 }
 
+export function isSameOriginProxyRequest(
+  originHeader: string | null,
+  hostHeader: string | null,
+  forwardedProtoHeader: string | null,
+  fallbackProtocol: string,
+  secFetchSiteHeader: string | null = null,
+): boolean {
+  if (originHeader === null || hostHeader === null) {
+    return false;
+  }
+  const fetchSite = secFetchSiteHeader?.trim().toLowerCase();
+  if (fetchSite !== undefined && fetchSite !== "" && fetchSite !== "same-origin") {
+    return false;
+  }
+  const trimmedOrigin = originHeader.trim();
+  const trimmedHost = hostHeader.trim();
+  if (trimmedOrigin === "" || trimmedHost === "" || /[\s/@,]/.test(trimmedHost)) {
+    return false;
+  }
+  const forwardedProto = forwardedProtoHeader?.split(",")[0]?.trim();
+  const rawProto = (forwardedProto !== undefined && forwardedProto !== "" ? forwardedProto : fallbackProtocol)
+    .replace(/:$/, "")
+    .toLowerCase();
+  if (rawProto !== "http" && rawProto !== "https") {
+    return false;
+  }
+  try {
+    const parsedOrigin = new URL(trimmedOrigin);
+    if (parsedOrigin.protocol !== "http:" && parsedOrigin.protocol !== "https:") {
+      return false;
+    }
+    const expectedOrigin = new URL(`${rawProto}://${trimmedHost}`).origin;
+    return parsedOrigin.origin === expectedOrigin;
+  } catch {
+    return false;
+  }
+}
+
 export function resolveRuntimeProxyTarget(
   pathname: string,
   search: string,
   env: RuntimeProxyEnv,
 ): URL | null {
+  // Keep local Next.js App Router Route Handlers (/api/grpc/*) inside settlebook-web
+  // instead of rewriting them to Spring Boot (which only serves /api/v1/**).
+  if (matchesPrefix(pathname, "/api/grpc")) {
+    return null;
+  }
+
   const isApiRoute =
     matchesPrefix(pathname, "/api") ||
     matchesPrefix(pathname, "/webhooks") ||

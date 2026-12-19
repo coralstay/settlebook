@@ -2071,12 +2071,12 @@
       "id": "canary-rollout-lab",
       "domain": "03-infra-and-cd",
       "name": "Progressive Delivery & Canary Rollout (canary-rollout-lab)",
-      "version": "pinned SHA 2d801cc4d86b",
+      "version": "pinned SHA b73134a3b33b",
       "category": "점진적 배포 · 자동 롤백 · SQL 마이그레이션 가드",
       "role": "3계층 순차 카나리(1→5→25→50→100%), 30분 감시 자동 롤백, 10초 비상 수동 롤백, 파괴적 SQL 차단(S05/S06)",
       "official_doc_root": "https://github.com/coralstay/canary-rollout-lab",
       "oss_repo": "https://github.com/coralstay/canary-rollout-lab",
-      "oss_ref": "2d801cc4d86bc4e79bd6151cab74896bca72e79c",
+      "oss_ref": "b73134a3b33b05c851a753819d54fab9f0aafac5",
       "used_in": [
         {
           "path": "deploy/rollout.json",
@@ -2098,19 +2098,19 @@
       "official_doc_topics": [
         {
           "topic": "14대 점진적 배포 시나리오 단일 정본 (canary-rollout-lab)",
-          "url": "https://github.com/coralstay/canary-rollout-lab/blob/2d801cc4d86bc4e79bd6151cab74896bca72e79c/README.md",
+          "url": "https://github.com/coralstay/canary-rollout-lab/blob/b73134a3b33b05c851a753819d54fab9f0aafac5/README.md",
           "principle": "S01 맹목 승격 차단·S05 파괴적 SQL 차단·S07 계층 순차 승격·S11 자동 롤백·S14 불변 다이제스트"
         }
       ],
       "oss_traces": [
         {
           "label": "카나리 롤아웃 엔진 (canary_rollout.py)",
-          "url": "https://github.com/coralstay/canary-rollout-lab/blob/2d801cc4d86bc4e79bd6151cab74896bca72e79c/engine/canary_rollout.py#L52-L82",
+          "url": "https://github.com/coralstay/canary-rollout-lab/blob/b73134a3b33b05c851a753819d54fab9f0aafac5/engine/canary_rollout.py#L396-L490",
           "principle": "매니페스트 검증·0% 합성 프로브·트래픽 분할·Cloud Monitoring 비교 자동 롤백 로직"
         },
         {
           "label": "SQL 마이그레이션 안전성 가드 (sql_migration_guard.py)",
-          "url": "https://github.com/coralstay/canary-rollout-lab/blob/2d801cc4d86bc4e79bd6151cab74896bca72e79c/engine/sql_migration_guard.py#L72-L102",
+          "url": "https://github.com/coralstay/canary-rollout-lab/blob/b73134a3b33b05c851a753819d54fab9f0aafac5/engine/sql_migration_guard.py#L136-L199",
           "principle": "주석을 제거한 SQL에서 DROP/ALTER 파괴적 DDL(S05)과 Flyway *:future 누락(S06)을 정적 차단"
         }
       ],
@@ -2785,14 +2785,14 @@
       "name": "ArchUnit",
       "version": "1.5.1",
       "category": "아키텍처 경계 피트니스 테스트 (CI)",
-      "role": "바이트코드 정적 분석으로 도메인 순수성·계층 방향·JPA/jOOQ 경계·Lombok @Setter/@Data 금지 등 19개 규칙 강제",
+      "role": "바이트코드 정적 분석으로 도메인 순수성·계층 방향·JPA/jOOQ 경계·Lombok @Setter/@Data 금지 등 23개 규칙 강제",
       "official_doc_root": "https://www.archunit.org/userguide/html/000_Index.html",
       "oss_repo": "https://github.com/TNG/ArchUnit",
       "oss_ref": "v1.5.1",
       "used_in": [
         {
           "path": "backend/settlebook-api/src/test/java/com/settlebook/api/ArchitectureBoundaryTest.java",
-          "note": "19개 @ArchTest 규칙으로 패키지 의존성·순환 의존·엔티티 불변성 검증"
+          "note": "23개 @ArchTest 규칙으로 패키지 의존성·순환 의존·엔티티 불변성 검증"
         }
       ],
       "official_doc_topics": [

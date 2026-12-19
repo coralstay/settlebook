@@ -62,11 +62,12 @@ def find_forbidden_paths(paths: list[str]) -> list[str]:
 def find_gitleaks() -> str | None:
     override = os.environ.get("GITLEAKS_BIN")
     if override:
-        return override if Path(override).exists() else None
+        p = Path(override)
+        return override if p.is_file() and os.access(p, os.X_OK) else None
     found = shutil.which("gitleaks")
     if found:
         return found
-    if GITLEAKS_FALLBACK.exists():
+    if GITLEAKS_FALLBACK.is_file() and os.access(GITLEAKS_FALLBACK, os.X_OK):
         return str(GITLEAKS_FALLBACK)
     return None
 
@@ -84,8 +85,37 @@ def _git_ls_tree(commit_sha: str) -> list[str]:
     return [line for line in proc.stdout.splitlines() if line.strip()]
 
 
+def _git_outgoing_paths(local_sha: str, remote_sha: str) -> list[str]:
+    """발신 대상 전체 커밋에서 추가·수정된 모든 파일 경로와 최종 트리 경로를 수집한다."""
+    git_bin = shutil.which("git") or "git"
+    rev_args = [f"{remote_sha}..{local_sha}"] if remote_sha != ZERO_SHA else [local_sha, "--not", "--remotes"]
+    rev_proc = subprocess.run(  # noqa: S603
+        [git_bin, "rev-list", *rev_args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if rev_proc.returncode != 0:
+        raise RuntimeError(f"git rev-list 실패({local_sha}): {rev_proc.stderr.strip()}")
+
+    seen: set[str] = set(_git_ls_tree(local_sha))
+    for commit in (line.strip() for line in rev_proc.stdout.splitlines() if line.strip()):
+        diff_proc = subprocess.run(  # noqa: S603
+            [git_bin, "diff-tree", "--no-commit-id", "--name-only", "-r", "--root", commit],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if diff_proc.returncode != 0:
+            raise RuntimeError(f"git diff-tree 실패({commit}): {diff_proc.stderr.strip()}")
+        for path in diff_proc.stdout.splitlines():
+            if path.strip():
+                seen.add(path.strip())
+    return sorted(seen)
+
+
 def _run_gitleaks_range(gitleaks_bin: str, local_sha: str, remote_sha: str) -> int:
-    log_opts = f"{remote_sha}..{local_sha}" if remote_sha != ZERO_SHA else f"-n 20 {local_sha}"
+    log_opts = f"{remote_sha}..{local_sha}" if remote_sha != ZERO_SHA else f"--not --remotes {local_sha}"
     cmd = [gitleaks_bin, "git", "--no-banner", "--redact", f"--log-opts={log_opts}"]
     if Path(".gitleaks.toml").is_file():
         cmd.extend(["--config", ".gitleaks.toml"])
@@ -138,7 +168,7 @@ def main(argv: list[str] | None = None, stdin_lines: list[str] | None = None) ->
         if local_sha == ZERO_SHA:
             continue
         try:
-            tracked = _git_ls_tree(local_sha)
+            tracked = _git_outgoing_paths(local_sha, remote_sha)
         except RuntimeError as exc:
             sys.stderr.write(f"[pre-push] BLOCKED: {exc}\n")
             return 1

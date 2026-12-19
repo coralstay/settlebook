@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 외부 배달 플랫폼 웹훅(/webhooks/**)은 테넌트별 해시 기반 메시지 인증 코드 서명과 재전송 시간
 //   창으로 인증하고, 콘솔 요청(/api/v1/**)은 RS256 JSON 웹 토큰과 역할 기반 접근 제어로 인증해야
@@ -118,16 +118,33 @@ public class SecurityConfig {
 
 	@Bean
 	CorsConfigurationSource corsConfigurationSource(
-		@Value("${settlebook.cors.allowed-origins:http://localhost:5173,http://localhost:3001}") String allowedOriginsCsv
+		@Value("${settlebook.cors.allowed-origins:http://localhost:5173,http://localhost:3001,http://localhost:3000,http://127.0.0.1:3000}") String allowedOriginsCsv,
+		@Value("${settlebook.cors.allowed-origin-patterns:}") String allowedOriginPatternsCsv
 	) {
 		List<String> origins = Arrays.stream(allowedOriginsCsv.split(","))
 			.map(String::trim)
 			.filter(s -> !s.isBlank())
 			.toList();
+		List<String> originPatterns = Arrays.stream(allowedOriginPatternsCsv.split(","))
+			.map(String::trim)
+			.filter(s -> !s.isBlank())
+			.toList();
+		for (String pattern : originPatterns) {
+			String normalized = pattern.toLowerCase(java.util.Locale.ROOT);
+			if ("*".equals(normalized) || "http://*".equals(normalized) || "https://*".equals(normalized)) {
+				throw new IllegalArgumentException(
+					"Wildcard CORS origin pattern is forbidden with allowCredentials=true: " + pattern
+				);
+			}
+		}
 		CorsConfiguration config = new CorsConfiguration();
 		config.setAllowedOrigins(origins);
+		if (!originPatterns.isEmpty()) {
+			config.setAllowedOriginPatterns(originPatterns);
+		}
 		config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-		config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With"));
+		config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "X-Settlebook-Cohort"));
+		config.setExposedHeaders(List.of("X-Settlebook-Revision", "Retry-After"));
 		config.setAllowCredentials(true);
 		config.setMaxAge(3600L);
 

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 7개 Next.js App Router 업무 페이지가 공통 인증 보호, 일관된 좌측 내비게이션,
 //   현재 사용자 역할 표시, OpenAPI 문서 링크, 실시간 토스트 알림을 중복 없이 공유해야 한다.
@@ -70,7 +70,7 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 export function ConsoleShell({ children }: { children: ReactNode }) {
-  const { session, capabilities, hasFeature, hydrating, logout, toasts, dismissToast } = useAuth();
+  const { session, capabilities, hasFeature, experimentVariant, hydrating, logout, toasts, dismissToast } = useAuth();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -239,6 +239,19 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
                 className="inline-flex items-center rounded-full bg-amber-50 border border-amber-300 px-3 py-1 text-[11px] font-semibold text-amber-800"
               >
                 DEV PREVIEW ({capabilities?.environment})
+              </span>
+            )}
+            {typeof capabilities?.revision === "string" && capabilities.revision.trim().length > 0 && (
+              <span
+                data-testid="runtime-revision-badge"
+                title={`API Cloud Run K_REVISION: ${capabilities.revision} · OpenFeature A/B: ${experimentVariant("dashboard_insight_layout")}`}
+                className="hidden xl:inline-flex items-center gap-1.5 rounded-full bg-slate-100 border border-slate-200 px-3 py-1 text-[11px] font-mono text-slate-600"
+              >
+                <span>{capabilities.revision}</span>
+                <span className="text-slate-400">·</span>
+                <span className="font-semibold text-indigo-700">
+                  A/B:{experimentVariant("dashboard_insight_layout")}
+                </span>
               </span>
             )}
             <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-[11px] font-semibold text-emerald-700">

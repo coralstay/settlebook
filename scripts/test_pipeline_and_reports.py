@@ -215,6 +215,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         "deploy-cloudrun.yml",
         "rollout-control.yml",
         "canary-watchdog.yml",
+        "drift-check.yml",
         "cost.yml",
         "sonar.yml",
         "weekly-report.yml",
@@ -323,6 +324,9 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "prev-stable=",
             "--update-tags=",
             "start --tier web",
+            "PROMOTED_INTERNAL_TIERS",
+            "--abort-canary-only",
+            "--strict-prev-stable",
         ):
             self.assertIn(token, cloudrun_text, f"deploy-cloudrun.yml missing {token}")
 
@@ -348,7 +352,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         self.assertNotIn("\n  push:\n", rollout_ctrl_text, "rollout-control.yml must be manual workflow_dispatch only")
         for token in (
             "coralstay/canary-rollout-lab",
-            "2d801cc4d86bc4e79bd6151cab74896bca72e79c",
+            "b73134a3b33b05c851a753819d54fab9f0aafac5",
             "set -euo pipefail",
             "deploy/rollout.json",
             "environment: production",
@@ -356,6 +360,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "advance",
             "promote",
             "rollback",
+            "--strict-prev-stable",
             "rollout-settlebook",
         ):
             self.assertIn(token, rollout_ctrl_text, f"rollout-control.yml missing {token}")
@@ -369,7 +374,8 @@ class CiCdPipelineContractTest(unittest.TestCase):
         for token in (
             'cron: "*/30 * * * *"',
             "coralstay/canary-rollout-lab",
-            "2d801cc4d86bc4e79bd6151cab74896bca72e79c",
+            "b73134a3b33b05c851a753819d54fab9f0aafac5",
+            "rollout-settlebook",
             "set -euo pipefail",
             "deploy/rollout.json",
             "observe",

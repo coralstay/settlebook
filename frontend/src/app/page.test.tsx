@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 대시보드는 다섯 API 응답을 한 화면에 모으므로, 조회 기간(당월 1일~오늘)이 어긋나거나 차트에 영업일 내림차순
 //   그대로 넘기거나 새로고침이 같은 범위를 다시 부르지 않으면 숫자가 다른 기간을 가리킨다.
@@ -91,5 +91,56 @@ describe("OverviewPage", () => {
     api.listStores.mockRejectedValue(new Error("HTTP 502 요청 처리 중 오류가 발생했습니다."));
     render(<OverviewPage />);
     await waitFor(() => expect(auth.notify).toHaveBeenCalledWith("error", "HTTP 502 요청 처리 중 오류가 발생했습니다."));
+  });
+
+  it("renders read-only OpenFeature A/B treatment insight banner only when assigned to treatment", async () => {
+    // Control variant hides treatment banner
+    const { unmount } = render(<OverviewPage />);
+    await screen.findByText("최근 분개");
+    expect(screen.queryByTestId("ab-treatment-insight-banner")).toBeNull();
+    unmount();
+
+    // Treatment variant displays effective fee rate, reconciliation status, and revision metadata
+    vi.mocked(useAuth).mockReturnValue(
+      authValue({
+        capabilities: {
+          environment: "prod",
+          tenantId: "tenant-1",
+          role: "TENANT_ADMIN",
+          features: { dashboard_overview: true },
+          releaseFlags: [],
+          revision: "settlebook-api-00008-ab1",
+          experiments: { dashboard_insight_layout: "treatment" },
+        },
+        experimentVariant: () => "treatment",
+      })
+    );
+    render(<OverviewPage />);
+    const banner = await screen.findByTestId("ab-treatment-insight-banner");
+    expect(banner.textContent).toContain("OpenFeature A/B · treatment");
+    expect(banner.textContent).toContain("api rev settlebook-api-00008-ab1");
+    expect(banner.textContent).toContain("MATCHED");
+    expect(screen.getByRole("link", { name: "3자 대사 점검" })).toBeTruthy();
+
+    // Hides reconciliation/lock-lab shortcuts inside treatment banner when reconciliation_audit feature is disabled
+    vi.mocked(useAuth).mockReturnValue(
+      authValue({
+        capabilities: {
+          environment: "prod",
+          tenantId: "tenant-1",
+          role: "TENANT_ADMIN",
+          features: { dashboard_overview: true, reconciliation_audit: false },
+          releaseFlags: [],
+          revision: "settlebook-api-00008-ab1",
+          experiments: { dashboard_insight_layout: "treatment" },
+        },
+        hasFeature: (feature) => feature !== "reconciliation_audit",
+        experimentVariant: () => "treatment",
+      })
+    );
+    const { container } = render(<OverviewPage />);
+    await screen.findAllByTestId("ab-treatment-insight-banner");
+    expect(container.querySelector('a[href="/reconciliation"]')).toBeNull();
+    expect(container.querySelector('a[href="/lock-lab"]')).toBeNull();
   });
 });

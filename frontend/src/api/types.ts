@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] HTTP 전송·인증 재시도 로직(client.ts)과 순수 계약 타입 정의를 분리해 파일 가독성과 유지보수성을 높인다.
 // [동작] 인증 세션, 가맹점, 정산 규칙, 복식부기 원장, 3자 대사, 전표, 회로 차단기, 시뮬레이터 응답 인터페이스를 내보낸다.
@@ -31,12 +31,16 @@ export type SettlebookFeatureKey =
   | "chaos_simulator"
   | "dev_beta_analytics";
 
+export type SettlebookExperimentKey = "dashboard_insight_layout";
+
 export interface CapabilitiesView {
   environment: string;
   tenantId: string | null;
   role: string;
   features: Record<string, boolean>;
   releaseFlags: string[];
+  revision: string;
+  experiments: Record<string, string>;
 }
 
 export interface StoreView {

@@ -57,7 +57,30 @@ public class ProgrammableOpenFeatureProvider implements FeatureProvider {
 		AuditTelemetryHook auditHook
 	) {
 		Objects.requireNonNull(properties, "FeatureProperties must not be null");
-		this.definitions.putAll(initialDefinitions == null ? FeatureFlagDefinition.defaultCatalog() : initialDefinitions);
+		Map<String, FeatureFlagDefinition> seed = initialDefinitions == null
+			? FeatureFlagDefinition.defaultCatalog()
+			: initialDefinitions;
+		Map<String, Integer> rollouts = properties.experimentRollouts();
+		for (Map.Entry<String, FeatureFlagDefinition> entry : seed.entrySet()) {
+			FeatureFlagDefinition def = entry.getValue();
+			Integer configuredPct = rollouts.get(normalizeKey(def.key()));
+			if (configuredPct != null && def.category() == FeatureKey.Category.EXPERIMENT) {
+				def = new FeatureFlagDefinition(
+					def.key(),
+					def.category(),
+					def.owner(),
+					def.expiresAt(),
+					new ActivationRule.PercentageRolloutRule(configuredPct),
+					def.enabledVariant(),
+					def.disabledVariant(),
+					def.variants(),
+					def.defaultVariant(),
+					def.description(),
+					def.exposeInCapabilities()
+				);
+			}
+			this.definitions.put(def.key(), def);
+		}
 		this.globalOverrides = normalizeBooleanMap(properties.overrides());
 		this.roleEntitlements = normalizeNestedMap(properties.roleEntitlements());
 		this.tenantEntitlements = normalizeNestedMap(properties.tenantEntitlements());
@@ -196,9 +219,14 @@ public class ProgrammableOpenFeatureProvider implements FeatureProvider {
 			}
 		}
 
-		String tenantId = ctx == null || ctx.getTargetingKey() == null
-			? contextString(ctx, "tenantId")
-			: ctx.getTargetingKey().trim();
+		String tenantId = contextString(ctx, "tenantId");
+		if (tenantId.isEmpty() && ctx != null && ctx.getTargetingKey() != null) {
+			String rawTarget = ctx.getTargetingKey().trim();
+			// Never allow client-supplied cohort/role targeting keys to spoof tenantEntitlements
+			if (!rawTarget.startsWith("cohort:") && !rawTarget.startsWith("role:")) {
+				tenantId = rawTarget;
+			}
+		}
 		if (!tenantId.isEmpty()) {
 			Boolean tenantOverride = lookupScoped(tenantEntitlements, tenantId, definition.key());
 			if (tenantOverride != null) {

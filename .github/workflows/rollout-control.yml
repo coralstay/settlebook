@@ -77,7 +77,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: coralstay/canary-rollout-lab
-          ref: 2d801cc4d86bc4e79bd6151cab74896bca72e79c
+          ref: b73134a3b33b05c851a753819d54fab9f0aafac5
           path: .rollout-engine
 
       - name: Authenticate to Google Cloud via Workload Identity Federation (Keyless OIDC)
@@ -128,7 +128,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: coralstay/canary-rollout-lab
-          ref: 2d801cc4d86bc4e79bd6151cab74896bca72e79c
+          ref: b73134a3b33b05c851a753819d54fab9f0aafac5
           path: .rollout-engine
 
       - name: Authenticate to Google Cloud via Workload Identity Federation (Keyless OIDC)
@@ -144,10 +144,18 @@ jobs:
       - name: Execute human-approved advance or promote (${{ inputs.action }})
         run: |
           set -euo pipefail
+          if [[ ! "${CANARY_STEPS}" =~ ^[0-9]+(,[0-9]+)*$ ]]; then
+            echo "::error::유효하지 않은 canary_steps 형식입니다: ${CANARY_STEPS}"
+            exit 1
+          fi
+          if [[ ! "${SOAK_SECONDS}" =~ ^[0-9]+$ ]]; then
+            echo "::error::유효하지 않은 soak_seconds 형식입니다: ${SOAK_SECONDS}"
+            exit 1
+          fi
           export PYTHONPATH=".rollout-engine"
-          EXTRA_ARGS=""
+          EXTRA_ARGS=()
           if [ "${ROLLOUT_ACTION}" = "promote" ]; then
-            EXTRA_ARGS="--promote"
+            EXTRA_ARGS=(--promote)
           fi
           python3 .rollout-engine/engine/canary_rollout.py \
             --manifest deploy/rollout.json \
@@ -156,7 +164,7 @@ jobs:
             --steps "${CANARY_STEPS}" \
             advance \
             --tier "${ROLLOUT_TIER}" \
-            ${EXTRA_ARGS} \
+            "${EXTRA_ARGS[@]}" \
             --soak-seconds "${SOAK_SECONDS}" | tee control-result.json
           {
             echo "### Settlebook Production Rollout 결과 (\`${ROLLOUT_ACTION}\` / \`${ROLLOUT_TIER}\`)"
@@ -185,7 +193,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: coralstay/canary-rollout-lab
-          ref: 2d801cc4d86bc4e79bd6151cab74896bca72e79c
+          ref: b73134a3b33b05c851a753819d54fab9f0aafac5
           path: .rollout-engine
 
       - name: Authenticate to Google Cloud via Workload Identity Federation (Keyless OIDC)
@@ -207,6 +215,7 @@ jobs:
             --region "${GCP_REGION}" \
             rollback \
             --tier "${ROLLOUT_TIER}" \
+            --strict-prev-stable \
             --target-revision "${TARGET_REVISION}" | tee control-result.json
           {
             echo "### Settlebook 비상 수동 롤백 완료 (production-rollback / \`${ROLLOUT_TIER}\`)"

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 토큰 갱신·로그아웃 시 쿠키 토큰 해시로 단일 레코드를 찾고, 토큰 탈취 의심(재사용 탐지) 또는
 //   로그아웃 시 동일 familyId에 속한 미철회 토큰 전체를 단일 질의로 무효화해야 한다.
@@ -36,6 +36,12 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshTokenEntity
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("SELECT r FROM RefreshTokenEntity r WHERE r.tokenHash = :tokenHash")
 	Optional<RefreshTokenEntity> findForUpdateByTokenHash(@Param("tokenHash") String tokenHash);
+
+	@Query(
+		value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtextextended('refresh-family:' || CAST(:familyId AS text), 0))) AS family_lock",
+		nativeQuery = true
+	)
+	int lockFamilyForTransaction(@Param("familyId") UUID familyId);
 
 	@Modifying(clearAutomatically = true, flushAutomatically = true)
 	@Query("UPDATE RefreshTokenEntity r SET r.revokedAt = :now WHERE r.familyId = :familyId AND r.revokedAt IS NULL")
