@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 정산·회계 API의 장기 세션 탈취 위험을 줄이기 위해 리프레시 토큰을 매 갱신마다 1회용으로 회전시키고,
 //   이미 사용된 토큰이 재제출되면 탈취로 간주해 해당 세션 패밀리 전체를 즉시 무효화해야 했다.
@@ -107,9 +107,18 @@ public class AuthService {
 		Instant now = clock.instant();
 		String tokenHash = jwtTokenService.sha256Hex(rawRefreshToken);
 
-		// Lock and rotate inside a short transaction; if reuse is detected, exit and release the row lock
-		// BEFORE calling revokeFamilyImmediately() so REQUIRES_NEW never self-deadlocks on the locked token row.
+		// Look up immutable familyId outside the lock transaction so we always acquire locks in the exact
+		// same order as RefreshTokenRevocationService: (1) family-scoped pg_advisory_xact_lock, then (2) row locks.
+		// This closes the READ COMMITTED EvalPlanQual phantom-insert race where a concurrent refresh(T2) could
+		// insert child T3 after revokeFamilyImmediately(F) scans existing rows, while remaining deadlock-free.
+		UUID familyId = refreshTokenRepository.findByTokenHash(tokenHash)
+			.map(RefreshTokenEntity::getFamilyId)
+			.orElseThrow(() -> new BadCredentialsException("Invalid refresh token"));
+
+		// Lock and rotate inside a short transaction; if reuse is detected, exit and release both the advisory lock
+		// and row lock BEFORE calling revokeFamilyImmediately() so REQUIRES_NEW never self-deadlocks.
 		RefreshAttempt attempt = transactionTemplate.execute(status -> {
+			refreshTokenRepository.lockFamilyForTransaction(familyId);
 			RefreshTokenEntity existing = refreshTokenRepository.findForUpdateByTokenHash(tokenHash)
 				.orElseThrow(() -> new BadCredentialsException("Invalid refresh token"));
 

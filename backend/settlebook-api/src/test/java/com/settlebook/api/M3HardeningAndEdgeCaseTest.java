@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 다중 워커 동시성 하 FOR UPDATE SKIP LOCKED 정확히 1회 릴레이, RLS 기반 타 테넌트 전표 재전송 공격 차단,
 //   비활성 계정·정지 테넌트·손상 JSON·미등록 매장·선취소 충돌의 표준 오류 응답 및 CORS 프리플라이트를 검증한다.
@@ -272,17 +272,25 @@ class M3HardeningAndEdgeCaseTest {
 		sendSigned(activeCode, "neg-secret", baeminPayload("e-ooo-cancel", "ORDER_CANCELLED", "NEG-01", "O-NEVER-EXISTED", now))
 			.andExpect(status().isConflict());
 
-		// 6. CORS preflight & OWASP A05 security response headers
-		mockMvc.perform(options("/api/v1/auth/login")
+		// 6. CORS preflight (X-Settlebook-Cohort allowed) + actual CORS response (X-Settlebook-Revision exposed) & OWASP A05 headers
+		mockMvc.perform(options("/api/v1/capabilities")
 				.header("Origin", "http://localhost:5173")
-				.header("Access-Control-Request-Method", "POST"))
+				.header("Access-Control-Request-Method", "GET")
+				.header("Access-Control-Request-Headers", "Authorization, X-Settlebook-Cohort"))
 			.andExpect(status().isOk())
 			.andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"))
 			.andExpect(header().string("Access-Control-Allow-Credentials", "true"))
+			.andExpect(header().string("Access-Control-Allow-Headers", org.hamcrest.Matchers.containsString("X-Settlebook-Cohort")))
 			.andExpect(header().string("X-Content-Type-Options", "nosniff"))
 			.andExpect(header().string("X-Frame-Options", "DENY"))
 			.andExpect(header().string("Referrer-Policy", "no-referrer"))
 			.andExpect(header().exists("Content-Security-Policy"));
+
+		mockMvc.perform(post("/api/v1/auth/logout")
+				.header("Origin", "http://localhost:5173"))
+			.andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"))
+			.andExpect(header().string("Access-Control-Expose-Headers", org.hamcrest.Matchers.containsString("X-Settlebook-Revision")))
+			.andExpect(header().string("Access-Control-Expose-Headers", org.hamcrest.Matchers.containsString("Retry-After")));
 	}
 
 	private org.springframework.test.web.servlet.ResultActions sendSigned(String tenantCode, String secret, String payload) throws Exception {
