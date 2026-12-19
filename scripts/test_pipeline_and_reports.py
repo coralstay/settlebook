@@ -347,6 +347,8 @@ class CiCdPipelineContractTest(unittest.TestCase):
         self.assertNotIn("\n  push:\n", rollout_ctrl_text, "rollout-control.yml must be manual workflow_dispatch only")
         for token in (
             "coralstay/canary-rollout-lab",
+            "2d801cc4d86bc4e79bd6151cab74896bca72e79c",
+            "set -euo pipefail",
             "deploy/rollout.json",
             "environment: production",
             "environment: production-rollback",
@@ -356,9 +358,21 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "rollout-settlebook",
         ):
             self.assertIn(token, rollout_ctrl_text, f"rollout-control.yml missing {token}")
+        self.assertGreaterEqual(
+            rollout_ctrl_text.count("set -euo pipefail"),
+            3,
+            "rollout-control.yml must enforce pipefail on status, advance/promote, and rollback jobs",
+        )
 
         watchdog_text = (WORKFLOWS_DIR / "canary-watchdog.yml").read_text(encoding="utf-8")
-        for token in ('cron: "*/30 * * * *"', "coralstay/canary-rollout-lab", "deploy/rollout.json", "observe"):
+        for token in (
+            'cron: "*/30 * * * *"',
+            "coralstay/canary-rollout-lab",
+            "2d801cc4d86bc4e79bd6151cab74896bca72e79c",
+            "set -euo pipefail",
+            "deploy/rollout.json",
+            "observe",
+        ):
             self.assertIn(token, watchdog_text, f"canary-watchdog.yml missing {token}")
 
         # S06: Flyway 롤백 후 미래 버전 허용 설정 확인
