@@ -114,20 +114,28 @@ class OutboxMessageRepository {
 			));
 	}
 
-	void saveState(OutboxMessage message) {
-		// Pessimistic lock + PENDING guard via JPA prevents an expired-lease slow worker overwriting PUBLISHED rows
-		outboxEventJpaRepository.findForUpdateById(message.id()).ifPresent(entity -> {
-			if (OutboxStatus.PENDING.name().equals(entity.getStatus())) {
-				entity.applyDomainState(
-					message.status().name(),
-					message.retryCount(),
-					message.nextAttemptAt().toInstant(),
-					message.publishedAt() == null ? null : message.publishedAt().toInstant(),
-					message.lastError()
-				);
-				outboxEventJpaRepository.saveAndFlush(entity);
+	boolean saveState(OutboxMessage message) {
+		// Pessimistic lock guard via JPA:
+		// - PENDING rows accept any domain transition (PENDING retry backoff, PUBLISHED, DEAD_LETTER).
+		// - DEAD_LETTER rows may still reconcile forward to PUBLISHED if an expired-lease slow worker
+		//   succeeded in publishing, while never allowing a stale failure to overwrite PUBLISHED or DEAD_LETTER.
+		return outboxEventJpaRepository.findForUpdateById(message.id()).map(entity -> {
+			boolean currentlyPending = OutboxStatus.PENDING.name().equals(entity.getStatus());
+			boolean reconcilingToPublished = message.status() == OutboxStatus.PUBLISHED
+				&& !OutboxStatus.PUBLISHED.name().equals(entity.getStatus());
+			if (!currentlyPending && !reconcilingToPublished) {
+				return false;
 			}
-		});
+			entity.applyDomainState(
+				message.status().name(),
+				message.retryCount(),
+				message.nextAttemptAt().toInstant(),
+				message.publishedAt() == null ? null : message.publishedAt().toInstant(),
+				message.lastError()
+			);
+			outboxEventJpaRepository.saveAndFlush(entity);
+			return true;
+		}).orElse(false);
 	}
 }
 

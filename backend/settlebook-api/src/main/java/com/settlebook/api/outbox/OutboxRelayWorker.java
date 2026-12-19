@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] BYPASSRLS 권한 없이 다중 파드·스레드 환경에서 아웃박스 전표 이벤트를 교착·중복 없이 발행하고, 재시도·사서함 규칙은 OutboxMessage 도메인에 위임한다.
 // [동작] 활성 고객사별로 짧은 행 수준 보안 트랜잭션에서 OutboxMessageRepository로 배치 선점 후, 트랜잭션 밖에서 발행하고
@@ -86,8 +86,9 @@ public class OutboxRelayWorker {
 			// Phase 3: Mark PUBLISHED outside publish catch so a transient DB commit error never
 			// calls recordFailure() or pushes an already-published event toward DEAD_LETTER.
 			try {
-				completePublished(tenantId, event.outboxEventId());
-				publishedCount++;
+				if (completePublished(tenantId, event.outboxEventId())) {
+					publishedCount++;
+				}
 			} catch (Exception dbEx) {
 				log.error("Outbox broker publish succeeded but DB completion failed for outboxId={} voucherId={}: {}",
 					event.outboxEventId(), event.voucherId(), dbEx.getMessage());
@@ -96,15 +97,17 @@ public class OutboxRelayWorker {
 		return publishedCount;
 	}
 
-	private void completePublished(UUID tenantId, UUID outboxId) {
+	private boolean completePublished(UUID tenantId, UUID outboxId) {
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-		tenantTx.runAsTenant(tenantId, () -> outboxRepository.findByIdForUpdate(outboxId).ifPresent(message -> {
-			if (message.status() == OutboxStatus.PUBLISHED) {
-				return;
-			}
-			message.markPublished(now);
-			outboxRepository.saveState(message);
-		}));
+		return Boolean.TRUE.equals(tenantTx.executeAsTenant(tenantId, () -> outboxRepository.findByIdForUpdate(outboxId)
+			.map(message -> {
+				if (message.status() == OutboxStatus.PUBLISHED) {
+					return false;
+				}
+				message.markPublished(now);
+				return outboxRepository.saveState(message);
+			})
+			.orElse(false)));
 	}
 
 	private void recordFailure(UUID tenantId, UUID outboxId, String error) {

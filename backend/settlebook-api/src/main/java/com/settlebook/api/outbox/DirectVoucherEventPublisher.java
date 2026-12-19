@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 외부 메시지 브로커 컨테이너 없이 경량 통합 테스트에서도 아웃박스에서 전표 전송까지 종단 검증할 수 있어야 한다.
 // [동작] spring.cloud.gcp.pubsub.enabled=false 조건에서 활성화되어 VoucherCreatedEvent를 수신하면
@@ -16,13 +16,17 @@
 
 package com.settlebook.api.outbox;
 
+import com.settlebook.api.kernel.VoucherStatus;
 import com.settlebook.api.voucher.VoucherDispatchService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * In-process fallback publisher used when Google Cloud Pub/Sub is explicitly disabled in lightweight tests.
+ * In-process fallback publisher used when Google Cloud Pub/Sub is explicitly disabled in lightweight tests
+ * or serverless Cloud Run profile. Propagates non-terminal dispatch outcomes (FAILED/PENDING) as transient
+ * exceptions so OutboxRelayWorker retains the outbox row in PENDING with exponential backoff rather than
+ * prematurely marking it PUBLISHED.
  */
 @Component
 @RequiredArgsConstructor
@@ -33,6 +37,19 @@ public class DirectVoucherEventPublisher implements VoucherEventPublisher {
 
 	@Override
 	public void publish(VoucherCreatedEvent event) {
-		voucherDispatchService.dispatch(event.tenantId(), event.voucherId());
+		VoucherDispatchService.DispatchOutcome outcome = voucherDispatchService.dispatch(
+			event.tenantId(),
+			event.voucherId()
+		);
+		if (outcome == null
+			|| VoucherStatus.FAILED.name().equals(outcome.status())
+			|| VoucherStatus.PENDING.name().equals(outcome.status())) {
+			String status = outcome == null ? "NULL" : outcome.status();
+			String error = outcome == null ? "null outcome" : outcome.error();
+			throw new IllegalStateException(
+				"Direct voucher dispatch deferred/failed (status=" + status
+					+ ", voucherId=" + event.voucherId() + ", error=" + error + ")"
+			);
+		}
 	}
 }
