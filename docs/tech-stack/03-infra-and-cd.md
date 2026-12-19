@@ -16,16 +16,16 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 
 ## 목차
 
-- [Google Cloud Run (v2) (`Cloud Run v2 (hashicorp/google ~> 6.12)` — 서버리스 컨테이너 런타임 (CD 타깃))](#google-cloud-run-v2-cloud-run-v2-hashicorpgoogle-612)
-- [Google Cloud SQL (PostgreSQL 18) (`POSTGRES_18 · ENTERPRISE · db-f1-micro` — 관리형 관계형 데이터베이스)](#google-cloud-sql-postgresql-18-postgres_18-enterprise-db-f1-micro)
-- [Google Artifact Registry (`Docker Format · asia-northeast3` — 컨테이너 이미지 레지스트리)](#google-artifact-registry-docker-format-asia-northeast3)
-- [Google Cloud Secret Manager & VPC (`GCP Managed (hashicorp/google ~> 6.12)` — 비밀 관리 · 사설 네트워크)](#google-cloud-secret-manager-vpc-gcp-managed-hashicorpgoogle-612)
-- [Google Cloud Billing Budget & Catalog API (`Billing Budgets · Catalog API v1` — 클라우드 비용 통제 · 단가 실측)](#google-cloud-billing-budget-catalog-api-billing-budgets-catalog-api-v1)
-- [Terraform (IaC · Test · Check · Drift) (`1.16.0` — 코드형 인프라 (Infrastructure as Code))](#terraform-iac-test-check-drift-1160)
-- [Docker & Docker Compose (`Multi-stage · Compose v5` — 컨테이너 패키징 · 로컬 오케스트레이션)](#docker-docker-compose-multi-stage-compose-v5)
-- [Helm (`Chart API v2 · Helm v4.3.3` — Kubernetes 패키지 매니저 (선택 GKE 모드))](#helm-chart-api-v2-helm-v433)
-- [Argo CD (GitOps) (`argoproj.io/v1alpha1 · v3.x` — 선언적 GitOps 지속적 배포 (선택 GKE 모드))](#argo-cd-gitops-argoprojiov1alpha1-v3x)
-- [Progressive Delivery & Canary Rollout (canary-rollout-lab) (`pinned SHA a5539614c402` — 점진적 배포 · 자동 롤백 · SQL 마이그레이션 가드)](#progressive-delivery-canary-rollout-canary-rollout-lab-pinned-sha-a5539614c402)
+- [Google Cloud Run (v2) (`Cloud Run v2 (hashicorp/google ~> 6.12)` — 서버리스 컨테이너 런타임 (CD 타깃))](#google-cloud-run-v2-cloud-run-v2-hashicorpgoogle--612)
+- [Google Cloud SQL (PostgreSQL 18) (`POSTGRES_18 · ENTERPRISE · db-f1-micro` — 관리형 관계형 데이터베이스)](#google-cloud-sql-postgresql-18-postgres_18--enterprise--db-f1-micro)
+- [Google Artifact Registry (`Docker Format · asia-northeast3` — 컨테이너 이미지 레지스트리)](#google-artifact-registry-docker-format--asia-northeast3)
+- [Google Cloud Secret Manager & VPC (`GCP Managed (hashicorp/google ~> 6.12)` — 비밀 관리 · 사설 네트워크)](#google-cloud-secret-manager--vpc-gcp-managed-hashicorpgoogle--612)
+- [Google Cloud Billing Budget & Catalog API (`Billing Budgets · Catalog API v1` — 클라우드 비용 통제 · 단가 실측)](#google-cloud-billing-budget--catalog-api-billing-budgets--catalog-api-v1)
+- [Terraform (IaC · Test · Check · Drift) (`1.16.0` — 코드형 인프라 (Infrastructure as Code))](#terraform-iac--test--check--drift-1160)
+- [Docker & Docker Compose (`Multi-stage · Compose v5` — 컨테이너 패키징 · 로컬 오케스트레이션)](#docker--docker-compose-multi-stage--compose-v5)
+- [Helm (`Chart API v2 · Helm v4.3.3` — Kubernetes 패키지 매니저 (선택 GKE 모드))](#helm-chart-api-v2--helm-v433)
+- [Argo CD (GitOps) (`argoproj.io/v1alpha1 · v3.x` — 선언적 GitOps 지속적 배포 (선택 GKE 모드))](#argo-cd-gitops-argoprojiov1alpha1--v3x)
+- [Progressive Delivery & Canary Rollout (canary-rollout-lab) (`pinned SHA a5539614c402` — 점진적 배포 · 자동 롤백 · SQL 마이그레이션 가드)](#progressive-delivery--canary-rollout-canary-rollout-lab-pinned-sha-a5539614c402)
 - [Workload Identity Federation (Keyless OIDC) (`google-github-actions/auth v3 (SHA 고정)` — 무키 클라우드 인증 (CD 보안))](#workload-identity-federation-keyless-oidc-google-github-actionsauth-v3-sha-고정)
 - [CycloneDX SBOM (`1.6 (Trivy 생성)` — 소프트웨어 자재 명세서 (공급망 투명성))](#cyclonedx-sbom-16-trivy-생성)
 - [SLSA v1.0 Build Provenance (`actions/attest-build-provenance v4` — 빌드 출처 암호화 증명 (공급망 무결성))](#slsa-v10-build-provenance-actionsattest-build-provenance-v4)
@@ -151,7 +151,7 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 ## Google Cloud Billing Budget & Catalog API (`Billing Budgets · Catalog API v1`)
 
 - **분류 · 역할**: `클라우드 비용 통제 · 단가 실측` — 크레딧 포함 월간 예산 경보(50/80/100%)와 서울 리전 실시간 SKU 단가·주문당 원가 시뮬레이션
-- **공식 문서 루트**: [https://cloud.google.com/billing/docs/how-to/budgets](https://cloud.google.com/billing/docs/how-to/budgets)
+- **공식 문서 루트**: [https://cloud.google.com/billing/docs](https://cloud.google.com/billing/docs)
 - **오픈소스 저장소 (고정 기준 `v8.12.0`)**: [https://github.com/hashicorp/terraform-provider-google](https://github.com/hashicorp/terraform-provider-google)
 
 ### 우리 저장소 사용 위치
@@ -330,7 +330,7 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 ## Workload Identity Federation (Keyless OIDC) (`google-github-actions/auth v3 (SHA 고정)`)
 
 - **분류 · 역할**: `무키 클라우드 인증 (CD 보안)` — 장기 JSON 서비스 계정 키 없이 GitHub Actions OIDC 단기 토큰을 GCP IAM 단기 액세스 토큰으로 교환
-- **공식 문서 루트**: [https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines](https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines)
+- **공식 문서 루트**: [https://cloud.google.com/iam/docs/workload-identity-federation](https://cloud.google.com/iam/docs/workload-identity-federation)
 - **오픈소스 저장소 (고정 기준 `7c6bc770dae815cd3e89ee6cdf493a5fab2cc093`)**: [https://github.com/google-github-actions/auth](https://github.com/google-github-actions/auth)
 
 ### 우리 저장소 사용 위치
@@ -358,7 +358,7 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 ## CycloneDX SBOM (`1.6 (Trivy 생성)`)
 
 - **분류 · 역할**: `소프트웨어 자재 명세서 (공급망 투명성)` — 컨테이너 3종의 OS·앱 패키지 구성 요소를 기계 판독 가능한 JSON으로 추출해 라이선스·취약점 추적
-- **공식 문서 루트**: [https://cyclonedx.org/specification/overview/](https://cyclonedx.org/specification/overview/)
+- **공식 문서 루트**: [https://cyclonedx.org/docs/](https://cyclonedx.org/docs/)
 - **오픈소스 저장소 (고정 기준 `1.7.2`)**: [https://github.com/CycloneDX/specification](https://github.com/CycloneDX/specification)
 
 ### 우리 저장소 사용 위치
@@ -385,7 +385,7 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 ## SLSA v1.0 Build Provenance (`actions/attest-build-provenance v4`)
 
 - **분류 · 역할**: `빌드 출처 암호화 증명 (공급망 무결성)` — Artifact Registry에 푸시된 @sha256 컨테이너 다이제스트에 서명된 SLSA v1.0 빌드 출처 증명서 부착
-- **공식 문서 루트**: [https://slsa.dev/spec/v1.0/provenance](https://slsa.dev/spec/v1.0/provenance)
+- **공식 문서 루트**: [https://slsa.dev/spec/v1.0/](https://slsa.dev/spec/v1.0/)
 - **오픈소스 저장소 (고정 기준 `v4.2.2`)**: [https://github.com/actions/attest-build-provenance](https://github.com/actions/attest-build-provenance)
 
 ### 우리 저장소 사용 위치

@@ -22,11 +22,11 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 - [Tailwind CSS (`4.3.5` — 유틸리티 우선 CSS 엔진)](#tailwind-css-435)
 - [Recharts (`3.11.3` — 데이터 시각화 (SVG 차트))](#recharts-3113)
 - [Lucide React (`1.91.0` — 벡터 아이콘 라이브러리)](#lucide-react-1910)
-- [Ajv & ajv-formats (`8.20.0 · 3.0.1` — JSON Schema 2020-12 계약 검증기)](#ajv-ajv-formats-8200-301)
-- [@grpc/grpc-js & @grpc/proto-loader (`1.14.7 · 0.8.1` — Node.js 순수 JS gRPC 클라이언트)](#grpcgrpc-js-grpcproto-loader-1147-081)
-- [Node.js 24 & Web Streams (`24 (node:24-alpine)` — 서버 JavaScript 런타임)](#nodejs-24-web-streams-24-node24-alpine)
-- [ESLint & typescript-eslint (`10.16.0 · 8.75.0` — 프론트엔드 정적 분석 린터)](#eslint-typescript-eslint-10160-8750)
-- [Vitest & Testing Library (`5.1.2 · @testing-library/react 16.3.3` — 프론트엔드 단위 · 슬라이스 테스트)](#vitest-testing-library-512-testing-libraryreact-1633)
+- [Ajv & ajv-formats (`8.20.0 · 3.0.1` — JSON Schema 2020-12 계약 검증기)](#ajv--ajv-formats-8200--301)
+- [@grpc/grpc-js & @grpc/proto-loader (`1.14.7 · 0.8.1` — Node.js 순수 JS gRPC 클라이언트)](#grpcgrpc-js--grpcproto-loader-1147--081)
+- [Node.js 24 & Web Streams (`24 (node:24-alpine)` — 서버 JavaScript 런타임)](#nodejs-24--web-streams-24-node24-alpine)
+- [ESLint & typescript-eslint (`10.16.0 · 8.75.0` — 프론트엔드 정적 분석 린터)](#eslint--typescript-eslint-10160--8750)
+- [Vitest & Testing Library (`5.1.2 · @testing-library/react 16.3.3` — 프론트엔드 단위 · 슬라이스 테스트)](#vitest--testing-library-512--testing-libraryreact-1633)
 - [Playwright (`1.66.0` — 브라우저 종단(E2E) 테스트)](#playwright-1660)
 
 ---
@@ -177,7 +177,7 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 ## Lucide React (`1.91.0`)
 
 - **분류 · 역할**: `벡터 아이콘 라이브러리` — 트리 셰이킹 지원 SVG 아이콘으로 대시보드 KPI·내비게이션·테마 토글 표현
-- **공식 문서 루트**: [https://lucide.dev/guide/packages/lucide-react](https://lucide.dev/guide/packages/lucide-react)
+- **공식 문서 루트**: [https://lucide.dev/guide/](https://lucide.dev/guide/)
 - **오픈소스 저장소 (고정 기준 `1.94.0`)**: [https://github.com/lucide-icons/lucide](https://github.com/lucide-icons/lucide)
 
 ### 우리 저장소 사용 위치
@@ -197,7 +197,7 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 
 | 추적 대상 | 고정 퍼머링크 (태그 / 커밋 해시) | 원리 및 코드 포인트 |
 | :--- | :--- | :--- |
-| **createLucideIcon SVG 팩토리** | [소스 코드 보기](https://github.com/lucide-icons/lucide/blob/1.94.0/packages/lucide-react/src/createLucideIcon.ts#L54-L54) | 아이콘 노드 배열을 표준 24x24 SVG React 엘리먼트로 감싸는 공통 팩토리 |
+| **createLucideIcon SVG 팩토리** | [소스 코드 보기](https://github.com/lucide-icons/lucide/blob/1.94.0/packages/lucide-react/src/createLucideIcon.ts#L28-L54) | 아이콘 노드 배열을 표준 24x24 SVG React 엘리먼트로 감싸는 공통 팩토리 |
 
 ---
 
