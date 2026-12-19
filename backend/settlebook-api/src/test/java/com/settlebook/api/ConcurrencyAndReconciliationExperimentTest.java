@@ -5,15 +5,15 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] 동시성 최적화와 2계층 외부 정본 3자 대사 개선 전후의 실제 지연·외부 호출 증폭·거짓 경보율·결함 탐지율을
 //   추측이 아닌 실제 PostgreSQL 18 측정 수치로 비교 검증해야 한다.
-// [동작] C1(중복 폭주+신규 주문 지연), C2(단일 전표 8스레드 동시 호출 증폭 및 회로 차단기 오개방),
+// [동작] C1(워밍업 2회 후 교차 순서 5회 반복으로 중복 폭주+신규 주문 지연 및 정산 불변식 측정), C2(단일 전표 8스레드 동시 호출 증폭 및 회로 차단기 오개방),
 //   C3(전송 중 3자 대사 거짓 불일치율), R1~R4(웹훅 누락·외부 회계 삭제/유령·상쇄 착시·커밋 후 타임아웃 재시도)를
 //   실행하고 구조화된 JSON 측정치를 출력한다.
 // [확인] ./gradlew :settlebook-api:test --tests com.settlebook.api.ConcurrencyAndReconciliationExperimentTest 실행으로 검증한다.
-// [한계] 로컬 Testcontainers PostgreSQL 18 및 가상 스레드 환경 실측치이며 운영 네트워크 RTT 편차는 반영하지 않는다.
+// [한계] 로컬 Testcontainers PostgreSQL 18 및 가상 스레드 환경 실측치이며 운영 네트워크 RTT 편차와 다중 인스턴스 분산 경합은 반영하지 않는다.
 
 package com.settlebook.api;
 
@@ -232,13 +232,47 @@ class ConcurrencyAndReconciliationExperimentTest {
 		accountingErpCircuitBreaker.reset();
 	}
 
+	private record StoreStormSample(
+		long wallMs,
+		int errors,
+		List<Long> freshLatenciesMs,
+		List<Long> dupLatenciesMs,
+		int orderCount,
+		long royaltyFeeKrw
+	) {}
+
 	@Test
 	@Order(1)
 	void expC1_measureWebhookDuplicateStormAndFreshOrderContention() throws Exception {
+		final int warmupRounds = 2;
+		final int measuredRounds = 5;
 		Instant now = Instant.parse("2026-12-17T03:00:00Z");
+
+		// Warm up JVM JIT, HikariCP pool, prepared statements, and PostgreSQL buffers symmetrically
+		for (int w = 0; w < warmupRounds; w++) {
+			runStoreStormRaw("WFLAT" + w, flatRule(), now);
+			runStoreStormRaw("WTIER" + w, tieredRule(), now);
+		}
+
+		List<StoreStormSample> flatSamples = new ArrayList<>(measuredRounds);
+		List<StoreStormSample> tierSamples = new ArrayList<>(measuredRounds);
+		// Counterbalance execution order across rounds to eliminate ordering bias
+		for (int r = 0; r < measuredRounds; r++) {
+			if (r % 2 == 0) {
+				flatSamples.add(runStoreStormRaw("FLAT" + r, flatRule(), now));
+				tierSamples.add(runStoreStormRaw("TIER" + r, tieredRule(), now));
+			} else {
+				tierSamples.add(runStoreStormRaw("TIER" + r, tieredRule(), now));
+				flatSamples.add(runStoreStormRaw("FLAT" + r, flatRule(), now));
+			}
+		}
+
+		Map<String, Object> flatAgg = aggregateStoreStormSamples(flatSamples, warmupRounds, 3_000L);
+		Map<String, Object> tierAgg = aggregateStoreStormSamples(tierSamples, warmupRounds, 4_400L);
+
 		Map<String, Object> c1 = new LinkedHashMap<>();
-		c1.put("flatRate", runStoreStorm("FLAT", flatRule(), now));
-		c1.put("tieredProgressive", runStoreStorm("TIER", tieredRule(), now));
+		c1.put("flatRate", flatAgg);
+		c1.put("tieredProgressive", tierAgg);
 		METRICS.put("expC1_webhookContention", c1);
 		assertThat(c1).containsKeys("flatRate", "tieredProgressive");
 	}
@@ -496,7 +530,7 @@ class ConcurrencyAndReconciliationExperimentTest {
 		assertThat(erpPostAttempts.get()).isEqualTo(1);
 	}
 
-	private Map<String, Object> runStoreStorm(String prefix, SettlementRuleSpec rule, Instant now) throws Exception {
+	private StoreStormSample runStoreStormRaw(String prefix, SettlementRuleSpec rule, Instant now) throws Exception {
 		Seeded fx = seedTenant(prefix, rule, now);
 		String dupPayload = baeminPayload("evt-dup-" + prefix, fx.storeCode(), "ORD-DUP-" + prefix, now);
 		ingestionService.ingest(fx.tenantId(), "BAEMIN_SIM", "sig-seed", dupPayload);
@@ -549,20 +583,53 @@ class ConcurrencyAndReconciliationExperimentTest {
 			}
 		}
 		long wallMs = (System.nanoTime() - wallStart) / 1_000_000L;
-		Collections.sort(freshLatenciesMs);
-		Collections.sort(dupLatenciesMs);
-
 		var summary = tenantTx.executeAsTenant(fx.tenantId(), () -> dsl.selectFrom(DAILY_STORE_SETTLEMENTS).fetchSingle());
-		return Map.of(
-			"wallMs", wallMs,
-			"errors", errors.get(),
-			"freshP50Ms", percentile(freshLatenciesMs, 50),
-			"freshP95Ms", percentile(freshLatenciesMs, 95),
-			"dupP50Ms", percentile(dupLatenciesMs, 50),
-			"dupP95Ms", percentile(dupLatenciesMs, 95),
-			"orderCount", summary.getOrderCount(),
-			"royaltyFeeKrw", summary.getRoyaltyFeeKrw()
+		return new StoreStormSample(
+			wallMs,
+			errors.get(),
+			new ArrayList<>(freshLatenciesMs),
+			new ArrayList<>(dupLatenciesMs),
+			summary.getOrderCount(),
+			summary.getRoyaltyFeeKrw()
 		);
+	}
+
+	private Map<String, Object> aggregateStoreStormSamples(
+		List<StoreStormSample> samples,
+		int warmupRounds,
+		long expectedRoyaltyKrw
+	) {
+		List<Long> allFresh = new ArrayList<>();
+		List<Long> allDup = new ArrayList<>();
+		List<Long> walls = new ArrayList<>(samples.size());
+		int totalErrors = 0;
+		for (StoreStormSample sample : samples) {
+			totalErrors += sample.errors();
+			assertThat(sample.errors()).isZero();
+			assertThat(sample.orderCount()).isEqualTo(5);
+			assertThat(sample.royaltyFeeKrw()).isEqualTo(expectedRoyaltyKrw);
+			walls.add(sample.wallMs());
+			allFresh.addAll(sample.freshLatenciesMs());
+			allDup.addAll(sample.dupLatenciesMs());
+		}
+		Collections.sort(allFresh);
+		Collections.sort(allDup);
+		Collections.sort(walls);
+
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("wallMs", percentile(walls, 50));
+		result.put("errors", totalErrors);
+		result.put("freshP50Ms", percentile(allFresh, 50));
+		result.put("freshP95Ms", percentile(allFresh, 95));
+		result.put("dupP50Ms", percentile(allDup, 50));
+		result.put("dupP95Ms", percentile(allDup, 95));
+		result.put("orderCount", 5);
+		result.put("royaltyFeeKrw", expectedRoyaltyKrw);
+		result.put("warmupRounds", warmupRounds);
+		result.put("measuredRounds", samples.size());
+		result.put("freshSamples", allFresh.size());
+		result.put("dupSamples", allDup.size());
+		return result;
 	}
 
 	private void runConcurrentDispatch(UUID tenantId, UUID voucherId, int threads) throws Exception {
