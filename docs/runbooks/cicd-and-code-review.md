@@ -46,7 +46,7 @@ flowchart TD
     MON0900["매주 월요일 09:00 한국 표준시"] --> DEP["dependabot.yml (Gradle · npm · Docker · Terraform · Actions)"]
     MON0900 --> WREP["weekly-report.yml (기계 실측 리포트 -> docs/reports/ 풀 리퀘스트)"]
     MON0915["매주 월요일 09:15 한국 표준시"] --> WOPS["weekly-ops-report.yml (라이브 가용성·TLS·단가·공급망 -> docs/ops-reports/ 풀 리퀘스트)"]
-    MON0930["매주 월요일 09:30 한국 표준시"] --> WREV["weekly-copilot-review.yml (증분 변경분 읽기 전용 리뷰 -> docs/reviews/ 풀 리퀘스트)"]
+    MANUAL_REV["수동 감사 실행 (workflow_dispatch)"] --> WREV["weekly-copilot-review.yml (증분·스냅샷 읽기 전용 리뷰 -> docs/reviews/ 풀 리퀘스트)"]
 ```
 
 ---
@@ -67,7 +67,7 @@ flowchart TD
 | [`cloudbuild.yaml`](../../cloudbuild.yaml) | `Google Cloud Build` 트리거 또는 수동 제출 | `Gradle` 실행 `JAR` 빌드 → 이미지 3종 빌드·`Artifact Registry` 푸시 → `Google Cloud Deploy` 릴리즈(`rel-${SHORT_SHA}`, `skaffold.yaml`) 생성 | `Google Kubernetes Engine` 배포 릴리즈 | `Google Cloud` 서비스 계정 권한 |
 | [`.github/workflows/weekly-report.yml`](../../.github/workflows/weekly-report.yml) | 매주 월요일 09:00 한국 표준시(`0 0 * * 1`), 수동 실행 | 백엔드 9계층 전체 검증(`./gradlew check pitest`), 프론트엔드·`Terraform`·`Helm`·`gitleaks`·`trivy`·`actionlint` 실측 후 `scripts/generate_verification_reports.py` 실행 및 `--check` 무결성 검증 | `docs/reports/` 갱신 시 `chore/weekly-verification-report` 브랜치 풀 리퀘스트 생성·갱신 | 기본 `GITHUB_TOKEN` |
 | [`.github/workflows/weekly-ops-report.yml`](../../.github/workflows/weekly-ops-report.yml) | 매주 월요일 09:15 한국 표준시(`15 0 * * 1`), 수동 실행 | [`scripts/generate_ops_report.py`](../../scripts/generate_ops_report.py)로 라이브 엔드포인트·`TLS` 만료·보안 헤더·서울 리전 실시간 단가·의존성 공급망·주간 활동을 원시 JSON으로 수집하고 `--check` 무결성 검증 | `docs/ops-reports/OPS_REPORT.md` 및 원시 JSON 갱신 시 `chore/weekly-ops-report` 브랜치 풀 리퀘스트 생성·갱신 | 기본 `GITHUB_TOKEN` (선택: `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DRIFT_SERVICE_ACCOUNT`) |
-| [`.github/workflows/weekly-copilot-review.yml`](../../.github/workflows/weekly-copilot-review.yml) | 매주 월요일 09:30 한국 표준시(`30 0 * * 1`), 수동 실행 | 2단계 권한 분리 잡: ① `review` 잡(`contents: read`, 버전 고정 `@github/copilot@1.0.125`)으로 증분 변경분 읽기 전용 코드 리뷰·검증·아티팩트 업로드 → ② `open-pr` 잡(`contents: write`, `pull-requests: write`, `COPILOT_GITHUB_TOKEN` 미접근)으로 아티팩트 재검증 후 풀 리퀘스트 생성 | `docs/reviews/weekly/YYYY-MM-DD.md`·`docs/reviews/LATEST.md`를 `chore/weekly-copilot-review` 브랜치 풀 리퀘스트로 생성·갱신 | 필수 비밀값: `COPILOT_GITHUB_TOKEN` (개인 구독 세분화 개인 접근 토큰, `review` 잡에만 주입) |
+| [`.github/workflows/weekly-copilot-review.yml`](../../.github/workflows/weekly-copilot-review.yml) | 수동 실행 전용(`workflow_dispatch`; 일상 리뷰는 저장소 규칙 집합 네이티브 Copilot 리뷰로 일원화) | 2단계 권한 분리 잡: ① `review` 잡(`contents: read`, 버전 고정 `@github/copilot@1.0.125`)으로 증분 변경분 읽기 전용 코드 리뷰·검증·아티팩트 업로드 → ② `open-pr` 잡(`contents: write`, `pull-requests: write`, `COPILOT_GITHUB_TOKEN` 미접근)으로 아티팩트 재검증 후 풀 리퀘스트 생성 | `docs/reviews/weekly/YYYY-MM-DD.md`·`docs/reviews/LATEST.md`를 `chore/weekly-copilot-review` 브랜치 풀 리퀘스트로 생성·갱신 | 필수 비밀값: `COPILOT_GITHUB_TOKEN` (개인 구독 세분화 개인 접근 토큰, `review` 잡에만 주입) |
 | [`.github/dependabot.yml`](../../.github/dependabot.yml) | 매주 월요일 09:00 한국 표준시 | `gradle(/backend)`, `npm(/frontend)`, `docker`(3개 경로), `terraform(/infra/terraform)`, `github-actions` 5개 생태계 묶음 업데이트 | 생태계별 그룹 풀 리퀘스트 자동 생성 | 없음 |
 
 ---

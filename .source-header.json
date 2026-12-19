@@ -19,6 +19,8 @@
     "references/docs/**",
     "references/oss/**",
     "references/books/**",
+    ".github/instructions/**",
+    ".github/pull_request_template.md",
     "**/*.bak",
     "**/*.bak/**"
   ]
