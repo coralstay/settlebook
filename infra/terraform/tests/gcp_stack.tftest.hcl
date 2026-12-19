@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-18'
-# updated_date: '2026-12-18'
+# updated_date: '2026-12-19'
 # ---
 # [왜] 클라우드 자격 증명이나 실제 과금 없이 deploy_mode 토글(serverless/gke), Cloud Run 0대 축소·내부 전용 격리,
 #   Cloud SQL 비공개·시점 복구·연결 예산, 드리프트 감지 최소 읽기 권한, 잘못된 변수 입력 차단을 CI마다 자동 검증한다.
@@ -22,6 +22,15 @@ override_data {
   target = data.google_project.current
   values = {
     number = "521402389757"
+  }
+}
+
+override_resource {
+  target          = google_service_account.ci_drift_readonly
+  override_during = plan
+  values = {
+    email = "settlebook-ci-drift-ro@settlebook-test.iam.gserviceaccount.com"
+    name  = "projects/settlebook-test/serviceAccounts/settlebook-ci-drift-ro@settlebook-test.iam.gserviceaccount.com"
   }
 }
 
@@ -82,12 +91,14 @@ run "serverless_defaults_and_isolation" {
 
   assert {
     condition = (
-      length(google_monitoring_alert_policy.cloudrun_5xx_spike) == 1
+      google_cloud_run_v2_service.web[0].template[0].session_affinity
+      && length(google_monitoring_alert_policy.cloudrun_5xx_spike) == 1
       && length(google_monitoring_alert_policy.gke_container_restarts) == 0
-      && length(google_artifact_registry_repository.docker.cleanup_policies) >= 1
-      && alltrue([for p in google_artifact_registry_repository.docker.cleanup_policies : p.most_recent_versions[0].keep_count <= 5])
+      && length([for p in google_artifact_registry_repository.docker.cleanup_policies : p if p.action == "KEEP"]) >= 1
+      && length([for p in google_artifact_registry_repository.docker.cleanup_policies : p if p.action == "DELETE"]) >= 1
+      && alltrue([for p in google_artifact_registry_repository.docker.cleanup_policies : p.most_recent_versions[0].keep_count <= 5 if p.action == "KEEP"])
     )
-    error_message = "서버리스 모드에서는 Cloud Run 5xx 경보와 Artifact Registry 최근 5개 정리 정책이 활성화되어야 합니다."
+    error_message = "서버리스 모드에서는 웹 세션 고정, Cloud Run 5xx 경보, Artifact Registry 14일 정리 + 최근 5개 보존 정책이 활성화되어야 합니다."
   }
 
   assert {
@@ -95,10 +106,17 @@ run "serverless_defaults_and_isolation" {
       google_service_account.api_runtime.account_id != google_service_account.ci_deployer.account_id
       && google_service_account.web_runtime[0].account_id != google_service_account.api_runtime.account_id
       && google_service_account.sim_runtime[0].account_id != google_service_account.api_runtime.account_id
+      && google_service_account.ci_deployer.account_id != google_service_account.ci_rollback_watchdog.account_id
+      && google_service_account.ci_deployer.account_id != google_service_account.ci_drift_readonly.account_id
+      && google_service_account.ci_rollback_watchdog.account_id != google_service_account.ci_drift_readonly.account_id
+      && lookup(google_iam_workload_identity_pool_provider.github.attribute_mapping, "attribute.job_workflow_ref", "") == "assertion.job_workflow_ref"
+      && !contains(google_project_iam_custom_role.cloudrun_traffic_operator[0].permissions, "run.services.delete")
+      && !contains(google_project_iam_custom_role.cloudrun_traffic_operator[0].permissions, "run.services.create")
+      && !contains(google_project_iam_custom_role.cloudrun_traffic_operator[0].permissions, "run.services.setIamPolicy")
       && length(google_storage_bucket_iam_member.ci_tfstate_reader) == 0
       && length(google_billing_budget.monthly_guard) == 0
     )
-    error_message = "서비스 계정은 역할별로 분리되어야 하며, 선택 변수 미지정 시 버킷·예산 리소스를 만들지 않아야 합니다."
+    error_message = "배포·롤백/워치독·읽기전용 드리프트 서비스 계정 3종과 런타임 계정이 분리되어야 하며, 롤백 사용자 지정 역할은 생성/삭제/IAM 변조 권한을 포함하지 않아야 합니다."
   }
 }
 
@@ -120,10 +138,12 @@ run "billing_budget_and_drift_tfstate_iam" {
       && google_billing_budget.monthly_guard[0].amount[0].specified_amount[0].units == "15000"
       && length(google_billing_account_iam_member.ci_billing_viewer) == 1
       && google_billing_account_iam_member.ci_billing_viewer[0].role == "roles/billing.viewer"
+      && strcontains(google_billing_account_iam_member.ci_billing_viewer[0].member, google_service_account.ci_drift_readonly.account_id)
       && length(google_storage_bucket_iam_member.ci_tfstate_reader) == 1
       && google_storage_bucket_iam_member.ci_tfstate_reader[0].role == "roles/storage.objectViewer"
+      && strcontains(google_storage_bucket_iam_member.ci_tfstate_reader[0].member, google_service_account.ci_drift_readonly.account_id)
     )
-    error_message = "결제 계정과 상태 버킷 지정 시 예산 경보(INCLUDE_ALL_CREDITS)와 드리프트 점검용 읽기 전용 권한이 생성되어야 합니다."
+    error_message = "결제 계정과 상태 버킷 지정 시 예산 경보(INCLUDE_ALL_CREDITS)와 드리프트 전용 계정(ci_drift_readonly)의 읽기 전용 권한이 생성되어야 합니다."
   }
 }
 

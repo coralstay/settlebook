@@ -7,7 +7,16 @@ resource "google_artifact_registry_repository" "docker" {
   labels        = local.common_labels
 
   cleanup_policies {
-    id     = "keep-recent-images"
+    id     = "delete-older-than-14d"
+    action = "DELETE"
+    condition {
+      older_than = "1209600s"
+      tag_state  = "ANY"
+    }
+  }
+
+  cleanup_policies {
+    id     = "keep-recent-5"
     action = "KEEP"
     most_recent_versions {
       keep_count = 5
