@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-19'
 # ---
 # [왜] 테스트·ArchUnit·JaCoCo·PIT·Trivy·gitleaks·Terraform·비용 가드레일 수치를 수작업으로 옮겨 적을 때 생기는 문서 불일치를 원천 차단한다.
 # [동작] Gradle 산출물(JUnit/JaCoCo/PIT XML) 또는 공식 GitHub Actions 아티팩트와 로컬 보안·인프라 도구(gitleaks/Trivy/Terraform/비용 가드/actionlint/source-header)의
@@ -487,7 +487,7 @@ def collect_backend_reports(
 def format_metrics(tool_id: str, m: dict[str, Any]) -> str:
     """도구별 원시 출력에서 추출한 핵심 수치를 한 줄 문자열로 반환한다."""
     fmt = {
-        "junit_backend": lambda x: f"{x['passed']}/{x['tests']} 통과 ({x['suites']} 스위트, ArchUnit {x['archunit_passed']}/16, {x['duration_s']}s)",
+        "junit_backend": lambda x: f"{x['passed']}/{x['tests']} 통과 ({x['suites']} 스위트, ArchUnit {x['archunit_passed']}/{x.get('archunit_total', 16)}, {x['duration_s']}s)",
         "jacoco": lambda x: f"줄 {x['line_percent']}% ({x['lines_covered']}/{x['lines_total']}) · 분기 {x['branch_percent']}% ({x['branches_covered']}/{x['branches_total']})",
         "pitest": lambda x: f"변이 {x['mutation_coverage_percent']}% ({x['killed_mutations']}/{x['generated_mutations']} 사멸, 미커버 {x.get('no_coverage_mutations', 0)})",
         "vitest_frontend": lambda x: f"{x['passed']}/{x['tests']} 통과 ({x['suites']} 스위트, 실패 {x['failed']})",
