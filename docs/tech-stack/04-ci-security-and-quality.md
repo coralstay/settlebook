@@ -16,7 +16,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 
 ## 목차
 
-- [GitHub Actions & Ephemeral App Tokens (`ubuntu-24.04 · 40자 SHA 고정 · 12개 워크플로` — 지속적 통합 · 지속적 배포 오케스트레이션)](#github-actions--ephemeral-app-tokens-ubuntu-2404--40자-sha-고정--12개-워크플로)
+- [GitHub Actions & Ephemeral App Tokens (`ubuntu-24.04 · 40자 SHA 고정 · 13개 워크플로` — 지속적 통합 · 지속적 배포 오케스트레이션)](#github-actions--ephemeral-app-tokens-ubuntu-2404--40자-sha-고정--13개-워크플로)
 - [TFLint (`0.64.0` — Terraform 정적 분석 린터 (CI))](#tflint-0640)
 - [Checkov (`v12 (Action) · 3.3.10` — IaC · Dockerfile · 워크플로 정적 보안 스캐너 (CI))](#checkov-v12-action--3310)
 - [Trivy (`v0.74.0 (Action v0.36.0)` — 취약점 · IaC 오구성 · SBOM 통합 스캐너 (CI/CD))](#trivy-v0740-action-v0360)
@@ -36,7 +36,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 
 ---
 
-## GitHub Actions & Ephemeral App Tokens (`ubuntu-24.04 · 40자 SHA 고정 · 12개 워크플로`)
+## GitHub Actions & Ephemeral App Tokens (`ubuntu-24.04 · 40자 SHA 고정 · 13개 워크플로`)
 
 - **분류 · 역할**: `지속적 통합 · 지속적 배포 오케스트레이션` — 재사용 가능한 CI(workflow_call), 보안·비용·드리프트·주간 리포트 자동화, 최소 권한 GitHub App 단기 토큰
 - **공식 문서 루트**: [https://docs.github.com/en/actions](https://docs.github.com/en/actions)
@@ -49,6 +49,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | 4개 잡(source-header, backend-verify, frontend-verify, infra-and-security) 재사용 CI |
 | [`.github/workflows/weekly-report.yml`](../../.github/workflows/weekly-report.yml) | actions/create-github-app-token + GraphQL 서명 커밋 주간 리포트 PR |
 | [`scripts/create_verified_pr_commit.py`](../../scripts/create_verified_pr_commit.py) | GitHub GraphQL createCommitOnBranch 기반 서버 서명 Verified 커밋 생성 |
+| [`.github/workflows/weekly-tech-stack-link-check.yml`](../../.github/workflows/weekly-tech-stack-link-check.yml) | 매주 월요일 09:45 KST 기술 스택 공식 문서·HTML 앵커·오픈소스 코드 슬라이스 자동 실측 |
 
 ### 공식 문서 세부 기술 절
 
