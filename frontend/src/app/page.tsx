@@ -34,7 +34,7 @@ import { cn, monthStartKstIso, todayKstIso } from "@/lib/format";
 import { buildDailyChartData, buildPlatformBreakdown, summarizeKpis } from "@/lib/overview-aggregates";
 
 export default function OverviewPage() {
-  const { session, capabilities, experimentVariant, notify } = useAuth();
+  const { session, capabilities, hasFeature, experimentVariant, notify } = useAuth();
   const [loading, setLoading] = useState(true);
   const [daily, setDaily] = useState<DailySettlementView[]>([]);
   const [ledgers, setLedgers] = useState<LedgerEntryView[]>([]);
@@ -158,8 +158,8 @@ export default function OverviewPage() {
               <span className="inline-flex items-center rounded-full bg-indigo-600 px-2.5 py-0.5 text-[10px] font-semibold text-white">
                 OpenFeature A/B · treatment
               </span>
-              {capabilities?.revision && (
-                <span className="text-[11px] font-mono text-slate-500">rev {capabilities.revision}</span>
+              {typeof capabilities?.revision === "string" && capabilities.revision.trim().length > 0 && (
+                <span className="text-[11px] font-mono text-slate-500">api rev {capabilities.revision}</span>
               )}
             </div>
             <p className="text-sm font-semibold text-slate-900">
@@ -170,22 +170,24 @@ export default function OverviewPage() {
               읽기 전용 대시보드 실험 변형입니다(복식부기 원장 및 정산 금액 계산 불변).
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Link
-              href="/reconciliation"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-indigo-200 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 transition"
-            >
-              <Scale className="h-3.5 w-3.5" />
-              3자 대사 점검
-            </Link>
-            <Link
-              href="/lock-lab"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-            >
-              <Gauge className="h-3.5 w-3.5" />
-              동시성 실험실
-            </Link>
-          </div>
+          {hasFeature("reconciliation_audit") && (
+            <div className="flex items-center gap-2">
+              <Link
+                href="/reconciliation"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-indigo-200 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 transition"
+              >
+                <Scale className="h-3.5 w-3.5" />
+                3자 대사 점검
+              </Link>
+              <Link
+                href="/lock-lab"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+              >
+                <Gauge className="h-3.5 w-3.5" />
+                동시성 실험실
+              </Link>
+            </div>
+          )}
         </section>
       )}
 

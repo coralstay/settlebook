@@ -118,7 +118,29 @@ describe("OverviewPage", () => {
     render(<OverviewPage />);
     const banner = await screen.findByTestId("ab-treatment-insight-banner");
     expect(banner.textContent).toContain("OpenFeature A/B · treatment");
-    expect(banner.textContent).toContain("rev settlebook-api-00008-ab1");
+    expect(banner.textContent).toContain("api rev settlebook-api-00008-ab1");
     expect(banner.textContent).toContain("MATCHED");
+    expect(screen.getByRole("link", { name: "3자 대사 점검" })).toBeTruthy();
+
+    // Hides reconciliation/lock-lab shortcuts inside treatment banner when reconciliation_audit feature is disabled
+    vi.mocked(useAuth).mockReturnValue(
+      authValue({
+        capabilities: {
+          environment: "prod",
+          tenantId: "tenant-1",
+          role: "TENANT_ADMIN",
+          features: { dashboard_overview: true, reconciliation_audit: false },
+          releaseFlags: [],
+          revision: "settlebook-api-00008-ab1",
+          experiments: { dashboard_insight_layout: "treatment" },
+        },
+        hasFeature: (feature) => feature !== "reconciliation_audit",
+        experimentVariant: () => "treatment",
+      })
+    );
+    const { container } = render(<OverviewPage />);
+    await screen.findAllByTestId("ab-treatment-insight-banner");
+    expect(container.querySelector('a[href="/reconciliation"]')).toBeNull();
+    expect(container.querySelector('a[href="/lock-lab"]')).toBeNull();
   });
 });

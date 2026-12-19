@@ -241,10 +241,10 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
                 DEV PREVIEW ({capabilities?.environment})
               </span>
             )}
-            {capabilities && (
+            {typeof capabilities?.revision === "string" && capabilities.revision.trim().length > 0 && (
               <span
                 data-testid="runtime-revision-badge"
-                title={`Cloud Run K_REVISION: ${capabilities.revision} · OpenFeature A/B: ${experimentVariant("dashboard_insight_layout")}`}
+                title={`API Cloud Run K_REVISION: ${capabilities.revision} · OpenFeature A/B: ${experimentVariant("dashboard_insight_layout")}`}
                 className="hidden xl:inline-flex items-center gap-1.5 rounded-full bg-slate-100 border border-slate-200 px-3 py-1 text-[11px] font-mono text-slate-600"
               >
                 <span>{capabilities.revision}</span>

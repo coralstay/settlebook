@@ -130,6 +130,24 @@ describe("ConsoleShell", () => {
     expect(screen.getByText("운영 쓰기 권한")).toBeTruthy();
   });
 
+  it("omits runtime revision badge safely if an older API revision omits the revision field", () => {
+    vi.mocked(useAuth).mockReturnValue(
+      authValue({
+        capabilities: {
+          environment: "prod",
+          tenantId: "tenant-1",
+          role: "TENANT_ADMIN",
+          features: {},
+          releaseFlags: [],
+          revision: "",
+          experiments: {},
+        },
+      })
+    );
+    render(<ConsoleShell>본문</ConsoleShell>);
+    expect(screen.queryByTestId("runtime-revision-badge")).toBeNull();
+  });
+
   it("keeps the toast stack on the login screen so logout notices stay visible", () => {
     const dismissToast = vi.fn();
     vi.mocked(useAuth).mockReturnValue(
