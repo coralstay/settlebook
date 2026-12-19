@@ -1,26 +1,34 @@
 # ---
 # title: .github/workflows/deploy-cloudrun.yml
-# description: '사람 수동 실행(workflow_dispatch) 시 CI·Trivy CVE·SBOM·SLSA v1.0 통과 후 Cloud Run 3종(simulator·api·web)을 dev 0% 프리뷰 또는 canary-rollout-lab 기반 계층 순차 카나리 1단계로 배포하는 워크플로'
+# description: '사람 수동 실행(workflow_dispatch) 시 CI·Trivy CVE·SBOM·SLSA v1.0 통과 후 Cloud Run 3종(simulator·api·web)을 dev 0% 프리뷰, prod 계층 순차 카나리 1단계 또는 prod 블루-그린 0% green 스테이징으로 배포하는 워크플로'
 # authors: [coralstay]
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-19'
+# updated_date: '2026-12-20'
 # ---
 
-name: Deploy Serverless (Cloud Run dev/prod Canary Start)
+name: Deploy Serverless (Cloud Run dev/prod Canary & Blue-Green)
 
 on:
   workflow_dispatch:
     inputs:
       deploy_env:
-        description: "배포 대상 (dev: 외부 트래픽 0% 개발 프리뷰, prod: 계층 순차 카나리 1단계 개방)"
+        description: "배포 대상 (dev: 외부 트래픽 0% 개발 프리뷰, prod: 운영 카나리 1단계 개방 또는 블루-그린 green 0% 스테이징)"
         required: true
         default: "dev"
         type: choice
         options:
           - dev
           - prod
+      deploy_strategy:
+        description: "운영(prod) 배포 전략 (canary: 계층 순차 카나리 1% 개방, blue-green: 트래픽 0% green 태그 격리 스테이징 후 rollout-control cutover-green 일괄 전환)"
+        required: false
+        default: "canary"
+        type: choice
+        options:
+          - canary
+          - blue-green
       target_tier:
         description: "운영(prod) 대상 계층 (all-sequential: simulator->api 승격 후 web 카나리 1단계, 또는 단일 계층 지정)"
         required: false
@@ -66,7 +74,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   deploy-cloudrun:
-    name: Build, CVE Gate, SBOM, SLSA & Cloud Run Release (${{ inputs.deploy_env || 'dev' }})
+    name: Build, CVE Gate, SBOM, SLSA & Cloud Run Release (${{ inputs.deploy_env || 'dev' }} / ${{ inputs.deploy_strategy || 'canary' }})
     needs: ci
     if: github.ref == 'refs/heads/main'
     environment: ${{ inputs.deploy_env == 'prod' && 'production' || 'development' }}
@@ -78,6 +86,7 @@ jobs:
       attestations: write
     env:
       DEPLOY_ENV: ${{ inputs.deploy_env || 'dev' }}
+      DEPLOY_STRATEGY: ${{ inputs.deploy_strategy || 'canary' }}
       TARGET_TIER: ${{ inputs.target_tier || 'all-sequential' }}
       CANARY_STEPS: ${{ inputs.canary_steps || '1,5,25,50' }}
       SOAK_SECONDS: ${{ inputs.soak_seconds || '120' }}
@@ -349,7 +358,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Start production tiered Canary Rollout (S07 sequential tiers + S14 immutable digests)
-        if: env.DEPLOY_ENV == 'prod'
+        if: env.DEPLOY_ENV == 'prod' && env.DEPLOY_STRATEGY == 'canary'
         run: |
           set -euo pipefail
           export PYTHONPATH=".rollout-engine"
@@ -493,10 +502,169 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Stage production Blue-Green revision (0% traffic --tag=green + 15 synthetic probes + S10/S14)
+        if: env.DEPLOY_ENV == 'prod' && env.DEPLOY_STRATEGY == 'blue-green'
+        run: |
+          set -euo pipefail
+          describe_service() {
+            gcloud run services describe "$1" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format=json --quiet
+          }
+          API_PROD_URL="$(gcloud run services describe "${API_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
+          API_DETERMINISTIC_URL="$(describe_service "${API_SERVICE}" | python3 -c 'import json,sys; d=json.load(sys.stdin); urls=json.loads((d.get("metadata",{}).get("annotations") or {}).get("run.googleapis.com/urls") or "[]"); det=[u for u in urls if u.endswith("." + sys.argv[1] + ".run.app")]; print(det[0] if det else (d.get("status",{}).get("url") or ""))' "${GCP_REGION}")"
+          SIM_PROD_URL="$(gcloud run services describe "${SIM_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
+          WEB_CORS_PATTERNS="$(describe_service "${WEB_SERVICE}" | python3 -c 'import json,sys,urllib.parse; d=json.load(sys.stdin); urls=([d.get("status",{}).get("url")] if d.get("status",{}).get("url") else [])+json.loads((d.get("metadata",{}).get("annotations") or {}).get("run.googleapis.com/urls") or "[]"); pats=[]; [pats.append(c) for u in urls for p in [urllib.parse.urlparse(str(u).strip())] if p.scheme in ("http","https") and p.netloc for c in (f"{p.scheme}://{p.netloc}",f"{p.scheme}://*---{p.netloc}") if c not in pats]; print(",".join(pats))')"
+
+          STAGED_TIERS=()
+          STAGED_SUMMARY=()
+          WEB_GREEN_URL=""
+
+          record_staged_green_tiers() {
+            echo "STAGED_GREEN_TIERS=${STAGED_TIERS[*]}" >> "$GITHUB_ENV"
+          }
+
+          stage_green_tier() {
+            local tier_key="$1"
+            local svc="$2"
+            local img="$3"
+            local env_spec="$4"
+            local extra_flag="$5"
+            local desc_json post_json blue_rev active_canary_pct has_green created_rev ready_rev green_rev green_url actual_img
+
+            case "${img}" in
+              *@sha256:*) ;;
+              *)
+                echo "::error::${svc} 블루-그린 스테이징은 불변 @sha256 다이제스트가 필수입니다(S14): ${img}"
+                exit 1
+                ;;
+            esac
+
+            desc_json="$(describe_service "${svc}")"
+            active_canary_pct="$(printf '%s' "${desc_json}" | python3 -c 'import json,sys; d=json.load(sys.stdin); pcts=[int(x.get("percent") or 0) for x in (d.get("status",{}).get("traffic",[]) or []) if x.get("tag")=="canary"]; print(max(pcts) if pcts else 0)')"
+            if [ "${active_canary_pct}" -gt 0 ]; then
+              echo "::error::${svc}에 활성 카나리 트래픽(${active_canary_pct}%)이 존재하므로 블루-그린 스테이징을 차단합니다(S10 상호 배제)."
+              exit 1
+            fi
+            blue_rev="$(printf '%s' "${desc_json}" | python3 -c 'import json,sys; d=json.load(sys.stdin); t=d.get("status",{}).get("traffic",[]) or []; st=[x.get("revisionName","") for x in t if x.get("tag")=="stable" and x.get("revisionName")]; top=sorted([x for x in t if x.get("revisionName")], key=lambda x: int(x.get("percent") or 0), reverse=True); print(st[0] if st else (top[0]["revisionName"] if top else ""))')"
+            has_green="$(printf '%s' "${desc_json}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("1" if any(x.get("tag")=="green" for x in (d.get("status",{}).get("traffic",[]) or [])) else "0")')"
+            if [ "${has_green}" = "1" ]; then
+              gcloud run services update-traffic "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --remove-tags=green --quiet
+            fi
+
+            # 운영 환경 변수 그대로 --no-traffic --tag=green 스테이징 (Terraform cloudrun.tf ignore_changes와 정합 -> PLAN_RC=0 유지)
+            if [ -n "${extra_flag}" ]; then
+              gcloud run deploy "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
+                --image="${img}" --platform=managed --no-traffic --tag=green "${extra_flag}" \
+                --update-env-vars="${env_spec}" --quiet
+            else
+              gcloud run deploy "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
+                --image="${img}" --platform=managed --no-traffic --tag=green \
+                --update-env-vars="${env_spec}" --quiet
+            fi
+
+            post_json="$(describe_service "${svc}")"
+            created_rev="$(printf '%s' "${post_json}" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("status") or {}).get("latestCreatedRevisionName",""))')"
+            ready_rev="$(printf '%s' "${post_json}" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("status") or {}).get("latestReadyRevisionName",""))')"
+            green_rev="$(printf '%s' "${post_json}" | python3 -c 'import json,sys; t=(json.load(sys.stdin).get("status") or {}).get("traffic",[]) or []; g=[x.get("revisionName","") for x in t if x.get("tag")=="green" and x.get("revisionName")]; print(g[0] if g else "")')"
+            green_url="$(printf '%s' "${post_json}" | python3 -c 'import json,sys; t=(json.load(sys.stdin).get("status") or {}).get("traffic",[]) or []; u=[x.get("url","") for x in t if x.get("tag")=="green" and x.get("url")]; print(u[0] if u else "")')"
+            if [ -z "${green_rev}" ] || [ "${green_rev}" != "${ready_rev}" ] || [ "${created_rev}" != "${ready_rev}" ]; then
+              gcloud run services update-traffic "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --remove-tags=green --quiet || true
+              echo "::error::${svc} green 리비전 Ready 검증 실패 (created=${created_rev:-<none>}, ready=${ready_rev:-<none>}, green=${green_rev:-<none>})"
+              exit 1
+            fi
+
+            actual_img="$(gcloud run revisions describe "${green_rev}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(spec.containers[0].image)' --quiet)"
+            if [ "${actual_img}" != "${img}" ]; then
+              gcloud run services update-traffic "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --remove-tags=green --quiet || true
+              echo "::error::${svc} green 리비전(${green_rev}) 이미지 다이제스트 불일치: expected=${img}, actual=${actual_img:-<none>}"
+              exit 1
+            fi
+
+            STAGED_TIERS+=("${tier_key}")
+            record_staged_green_tiers
+            STAGED_SUMMARY+=("- \`${svc}\`: blue(\`stable\` 100%)=\`${blue_rev:-<none>}\` | green(0%)=\`${green_rev}\` | URL: ${green_url}")
+            if [ "${tier_key}" = "web" ]; then
+              WEB_GREEN_URL="${green_url}"
+            fi
+            echo "[BLUE-GREEN STAGED] ${svc}: blue=${blue_rev:-<none>}(100%) -> green=${green_rev}(0%, ${green_url})"
+          }
+
+          probe_green_web() {
+            local base_url="$1"
+            local round path code
+            if [ -z "${base_url}" ]; then
+              echo "::error::green---settlebook-web URL을 확인할 수 없습니다."
+              exit 1
+            fi
+            for _ in 1 2 3; do
+              curl -fsS --max-time 45 "${base_url}/" >/dev/null || true
+            done
+            for round in 1 2 3 4 5; do
+              for path in "/" "/v3/api-docs" "/sim/chaos"; do
+                code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 45 "${base_url}${path}")"
+                if [ "${code}" != "200" ]; then
+                  echo "::error::블루-그린 합성 점검 실패 (round ${round}/5, ${base_url}${path} -> HTTP ${code})"
+                  exit 1
+                fi
+              done
+            done
+            echo "[BLUE-GREEN PROBE PASS] ${base_url}: 15/15 read-only synthetic probes returned HTTP 200"
+          }
+
+          case "${TARGET_TIER}" in
+            all-sequential)
+              stage_green_tier "simulator" "${SIM_SERVICE}" "${SIM_IMAGE_DIGEST}" \
+                "SIMULATOR_TARGET_API_BASE_URL=${API_DETERMINISTIC_URL}" ""
+              stage_green_tier "api" "${API_SERVICE}" "${API_IMAGE_DIGEST}" \
+                "^|^SPRING_PROFILES_ACTIVE=serverless,demo|SETTLEBOOK_ENVIRONMENT=prod|SETTLEBOOK_ERP_BASE_URL=${SIM_PROD_URL}|SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS=${WEB_CORS_PATTERNS}" ""
+              stage_green_tier "web" "${WEB_SERVICE}" "${WEB_IMAGE_DIGEST}" \
+                "INTERNAL_API_URL=${API_PROD_URL},INTERNAL_SIM_URL=${SIM_PROD_URL}" "--session-affinity"
+              probe_green_web "${WEB_GREEN_URL}"
+              ;;
+            simulator)
+              stage_green_tier "simulator" "${SIM_SERVICE}" "${SIM_IMAGE_DIGEST}" \
+                "SIMULATOR_TARGET_API_BASE_URL=${API_DETERMINISTIC_URL}" ""
+              ;;
+            api)
+              stage_green_tier "api" "${API_SERVICE}" "${API_IMAGE_DIGEST}" \
+                "^|^SPRING_PROFILES_ACTIVE=serverless,demo|SETTLEBOOK_ENVIRONMENT=prod|SETTLEBOOK_ERP_BASE_URL=${SIM_PROD_URL}|SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS=${WEB_CORS_PATTERNS}" ""
+              ;;
+            web)
+              stage_green_tier "web" "${WEB_SERVICE}" "${WEB_IMAGE_DIGEST}" \
+                "INTERNAL_API_URL=${API_PROD_URL},INTERNAL_SIM_URL=${SIM_PROD_URL}" "--session-affinity"
+              probe_green_web "${WEB_GREEN_URL}"
+              ;;
+            *)
+              echo "::error::지원하지 않는 target_tier: ${TARGET_TIER}"
+              exit 1
+              ;;
+          esac
+
+          {
+            echo "### Cloud Run 블루-그린(Blue-Green) 0% \`green\` 스테이징 완료 (\`${TARGET_TIER}\`)"
+            for line in "${STAGED_SUMMARY[@]}"; do
+              echo "${line}"
+            done
+            echo "- 일괄 전환 (\`production\` 사람 승인): \`gh workflow run rollout-control.yml --ref main -f action=cutover-green -f tier=${TARGET_TIER}\`"
+            echo "- 스테이징 폐기 (\`production-rollback\` 즉시 실행): \`gh workflow run rollout-control.yml --ref main -f action=abort-green -f tier=${TARGET_TIER}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Safety cleanup rollback on workflow failure or cancellation (S11)
         if: (failure() || cancelled()) && env.DEPLOY_ENV == 'prod' && env.WEB_IMAGE_DIGEST != ''
         run: |
           set -euo pipefail
+          if [ "${DEPLOY_STRATEGY}" = "blue-green" ]; then
+            # 블루-그린 스테이징 실패/취소 시 운영 stable(blue)=100%를 건드리지 않고 green 태그만 정리한다.
+            for tier in ${STAGED_GREEN_TIERS:-}; do
+              case "${tier}" in
+                simulator) svc="${SIM_SERVICE}" ;;
+                api) svc="${API_SERVICE}" ;;
+                web) svc="${WEB_SERVICE}" ;;
+                *) continue ;;
+              esac
+              gcloud run services update-traffic "${svc}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --remove-tags=green --quiet || true
+            done
+            exit 0
+          fi
           export PYTHONPATH=".rollout-engine"
           # 카나리 개방 대상 계층은 활성 카나리만 stable=100으로 중단(--abort-canary-only)해 이중 롤백(S11)을 방지한다.
           if [ "${TARGET_TIER}" = "all-sequential" ] || [ "${TARGET_TIER}" = "web" ]; then

@@ -1,16 +1,16 @@
 ---
-title: Settlebook 배포 전략 — 서버리스 카나리 배포 및 A/B 테스트 결합 명세
-description: '카나리 배포를 A/B 테스트에 활용하는 업계 1차 근거·직접 검증 링크와 Settlebook Cloud Run 3계층 서버리스 카나리·승인 게이트·롤백 전략 단일 명세'
+title: Settlebook 배포 전략 — 서버리스 카나리 · A/B · 블루-그린 결합 명세
+description: '카나리·A/B·블루-그린 배포의 1차 근거·직접 검증 링크와 Settlebook Cloud Run v2 3계층 서버리스 배포·승인 게이트·롤백 전략 단일 명세'
 authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-19'
+updated_date: '2026-12-20'
 ---
 
-# Settlebook 배포 전략 — 서버리스 카나리 배포 및 A/B 테스트 결합 명세
+# Settlebook 배포 전략 — 서버리스 카나리 · A/B · 블루-그린 결합 명세
 
-이 문서는 **① "카나리 배포를 A/B 테스트에 함께 태우는 방식이 실제로 쓰이는가?"에 대한 1차 공식 출처 검증 링크**와 **② `settlebook` Google Cloud Run 3계층 서버리스 배포·카나리·승인 게이트·롤백 전략의 단일 정본(Single Source of Truth)**을 한 파일로 정리합니다.
+이 문서는 **① 카나리 배포·A/B 테스트·블루-그린(Blue-Green) 전환의 1차 공식 출처 검증 링크**와 **② `settlebook` Google Cloud Run v2 3계층 서버리스 배포(카나리·`50:50` A/B·블루-그린)·승인 게이트·롤백 전략의 단일 정본(Single Source of Truth)**을 한 파일로 정리합니다.
 
 ---
 
@@ -91,6 +91,32 @@ flowchart TD
   3. `settlebook-ci-drift-ro` (`GCP_DRIFT_SERVICE_ACCOUNT`): `drift-check.yml`·`rollout-control.yml` 상태 조회·`weekly-ops-report.yml`만 수임 가능(읽기 전용 드리프트 감사·상태 조회·단가 조회 전용, 쓰기·배포 권한 0건).
 - **에이전트 자가 승인 차단**: [guard_source_header_edit.py](../scripts/guard_source_header_edit.py) 훅이 `pending_deployments` 승인/거부 API와 `environments/production`·`branches/main/protection` 변조를 차단하며, [check_branch_protection.py](../scripts/check_branch_protection.py)가 서버 설정 드리프트를 상시 감시합니다.
 
+### 3.4 블루-그린(Blue-Green) 2단계 배포 전략 (`deploy_strategy=blue-green`)
+
+운영 트래픽 `0%` 상태에서 격리된 `green---` 주소로 신규 리비전을 사전 검증한 뒤 사람 승인 1회로 `blue(100%) → green(100%)`을 일괄 전환하고, 이상 시 직전 `blue`(`prev-stable`)로 10~20초 내 즉시 복귀하는 `Google Cloud Run v2` 네이티브 태그 기반 블루-그린 모드입니다(추가 인프라 비용 `$0`).
+
+```mermaid
+flowchart LR
+    BUILD["deploy-cloudrun.yml (prod · deploy_strategy=blue-green)"] --> S10["S10 상호 배제: 활성 canary > 0% 시 차단"]
+    S10 --> STAGE["--no-traffic --tag=green 스테이징 (blue=stable 100% 유지 · 운영 환경 변수 동일 -> PLAN_RC=0)"]
+    STAGE --> PROBE["green---settlebook-web 15건 읽기 전용 합성 프로브 (/ · /v3/api-docs · /sim/chaos x 5)"]
+    PROBE -->|실패| CLEAN["S11 자동 정리: green 태그 제거 (blue 100% 무영향)"]
+    PROBE -->|통과 · 운영자 수동 검증| DECIDE{"rollout-control.yml"}
+    DECIDE -->|action=cutover-green (production 승인)| CUT["simulator -> api -> web 순차 일괄 전환: green=100%(stable) · blue=0%(prev-stable) + 전환 직후 프로브 3종"]
+    DECIDE -->|action=abort-green (production-rollback)| ABORT["green 태그 즉시 제거 (blue 100% 유지)"]
+    CUT -->|전환 후 이상| RB["action=rollback (production-rollback): 10~20초 내 prev-stable(blue)=100% 복구"]
+```
+
+#### 배포 모드 선택 기준 (`dev` vs `canary` + `50:50` A/B vs `blue-green`)
+
+| 기준 | `deploy_env=dev` (개발 프리뷰) | `prod` · `deploy_strategy=canary` (기본) | `prod` · `deploy_strategy=blue-green` |
+| :--- | :--- | :--- | :--- |
+| **적합한 상황** | 3계층(`dev-web → dev-api → dev-sim`) 격리 통합 검증 | 점진 노출(`1%→5%→25%→50%`)로 실트래픽 위험 완화 및 `50:50` A/B 판정 | 트래픽 `0%` 사전 검증 후 전체 사용자를 한 번에 일괄 전환(화면·계약 일괄 교체, 긴급 패치) |
+| **운영 트래픽 노출** | `0%` (`dev---` 전용, `spec.template` 자동 복원) | `1% → 5% → 25% → 50% → 100%` | 스테이징 중 `0%` (`green---` 전용) → `cutover-green` 시 즉시 `100%` |
+| **전환·롤백 명령** | 자동 복원 (`PLAN_RC=0`) | `rollout-control.yml`: `advance` / `promote` / `rollback` + `canary-watchdog.yml`(30분) | `rollout-control.yml`: `cutover-green` (`production`) / `abort-green`·`rollback` (`production-rollback`) |
+| **Terraform 드리프트** | `restore_prod_templates`로 `PLAN_RC=0` | `cloudrun.tf` `ignore_changes`로 `PLAN_RC=0` | 운영 환경 변수 그대로 스테이징해 `PLAN_RC=0` |
+| **추가 인프라 비용** | `$0` | `$0` | `$0` |
+
 ---
 
 ## 4. 무엇으로 확인하는가 (Verify · 직접 실행 검증 절차)
@@ -107,11 +133,16 @@ python3 scripts/check_branch_protection.py
 # 3) source-header 엄격 검사 (본 문서 포함 전 파일)
 ~/githubs/bin/source-header lint --strict .
 
-# 4) 운영 Cloud Run 3계층 현재 트래픽 분배·태그(stable/canary/prev-stable) 즉시 조회
+# 4) 운영 Cloud Run 3계층 현재 트래픽 분배·태그(stable/canary/green/prev-stable) 즉시 조회
 gh workflow run rollout-control.yml --ref main -f action=status
 
 # 5) 운영 카나리 1단계(1%) 시작 요청 (GitHub production 환경에서 coralstay 클릭 승인 필요)
-gh workflow run deploy-cloudrun.yml --ref main -f deploy_env=prod -f target_tier=all-sequential
+gh workflow run deploy-cloudrun.yml --ref main -f deploy_env=prod -f deploy_strategy=canary -f target_tier=all-sequential
+
+# 6) 운영 블루-그린 0% green 스테이징 → 일괄 전환(cutover-green) / 스테이징 폐기(abort-green)
+gh workflow run deploy-cloudrun.yml --ref main -f deploy_env=prod -f deploy_strategy=blue-green -f target_tier=all-sequential
+gh workflow run rollout-control.yml --ref main -f action=cutover-green -f tier=all-sequential
+gh workflow run rollout-control.yml --ref main -f action=abort-green -f tier=all-sequential
 ```
 
 ---
@@ -119,6 +150,8 @@ gh workflow run deploy-cloudrun.yml --ref main -f deploy_env=prod -f target_tier
 ## 5. 어디까지이고 대가·한계는 무엇인가 (Limit & Trade-off)
 
 - **회계 원장 불변식 불침범 (도메인 경계)**: `settlebook`은 3자 대사 회계 정산 시스템이므로, A/B 실험은 화면 사용자 경험(User Experience)·안내 문구·`/lock-lab` 실험 구성·읽기 전용 조회 전략 등에 한정합니다. 복식부기 원장 스키마나 정산 차액 계산 규칙 자체를 A와 B로 다르게 쓰면 데이터 오염이 발생하므로 금지하며, 데이터베이스 마이그레이션은 반드시 확장-전환-축소(Expand-and-Contract, `S05`)와 `Flyway *:future` (`S06`)를 지킵니다.
+- **블루-그린 공유 데이터베이스 및 0% 스테이징 호출 경계**: 블루-그린 모드 역시 단일 비공개 `Cloud SQL PostgreSQL 18`을 공유하므로 `Flyway` 확장-축소 하위 호환 규칙을 준수해야 합니다. 또한 `blue-green` 스테이징 중 `green---settlebook-web`은 전환 직후 주소 드리프트를 막기 위해 운영 `API_PROD_URL`을 바라보며 `cutover-green` 시 `simulator → api → web` 순차 전환(~15초)으로 정합을 맞춥니다. 신규 `web → api → simulator` 간 완전 격리 통합 검증은 `deploy_env=dev`(`dev---` 3계층 프리뷰)로 선행 수행합니다.
+- **카나리·블루-그린 상호 배제 (`S10`)**: 동일 서비스에서 활성 `canary` 트래픽(`> 0%`)과 `blue-green` 스테이징·전환을 동시에 실행할 수 없으며, 워크플로가 자동 차단합니다.
 - **Cloud Run 기본 `session_affinity` 한계**: Cloud Run의 최선형 세션 고정은 컨테이너가 스케일-투-제로로 내려가거나 재시작되면 동일 사용자가 재방문 시 다른 리비전으로 배정될 수 있습니다. 다중 일자·재방문 전환율 A/B가 필요할 때는 애플리케이션 내부 쿠키 해시 버킷팅 또는 엣지 태그 라우팅을 추가해야 합니다.
 - **내부 계층(`simulator`·`api`) 검증 경계**: 내부 전용 계층은 `ingress: internal` 제약상 외부 러너에서 개별 15건 프로브를 직접 호출하지 않으므로, Cloud Run `Ready` 스타트업 검증 + `prev-stable` 보존 선행 승격 후 `settlebook-web` 카나리 1%와 15건 합성 점검을 통해 종단간으로 검증합니다.
 - **동시 1개 리비전 A/B 제약**: 리비전 트래픽 분할 기반 A/B는 한 서비스당 동시에 1개 실험만 수행할 수 있으며, 소규모 트래픽에서는 통계적 유의성 확보에 충분한 관찰 기간이 필요합니다.
