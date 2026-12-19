@@ -17,6 +17,7 @@
 """Settlebook CI/CD 파이프라인 계약·오프라인 비용 가드레일·기계 리포트 단위 테스트."""
 from __future__ import annotations
 
+import ast
 import json
 import re
 import shutil
@@ -625,6 +626,61 @@ class CiCdPipelineContractTest(unittest.TestCase):
         self.assertTrue(referenced)
         for rel in sorted(referenced):
             self.assertTrue((REPO_ROOT / rel).is_file(), f"Workflow references missing script: {rel}")
+
+    def test_all_workflow_inline_python_snippets_parse(self) -> None:
+        inline_pattern = re.compile(r"python3\s+-c\s+('[^']*'|\"[^\"]*\")")
+        checked = 0
+        for wf_file in sorted(WORKFLOWS_DIR.glob("*.yml")):
+            for lineno, line in enumerate(wf_file.read_text(encoding="utf-8").splitlines(), 1):
+                if "python3 -c" not in line:
+                    continue
+                match = inline_pattern.search(line)
+                self.assertIsNotNone(match, f"{wf_file.name}:{lineno} unparseable python3 -c invocation")
+                raw = match.group(1)
+                code = raw[1:-1] if raw.startswith("'") else raw[1:-1].replace('\\"', '"')
+                try:
+                    ast.parse(code)
+                except SyntaxError as exc:
+                    self.fail(f"{wf_file.name}:{lineno} invalid inline Python syntax: {exc}")
+                checked += 1
+        self.assertGreaterEqual(checked, 20)
+
+        rollout_text = (WORKFLOWS_DIR / "rollout-control.yml").read_text(encoding="utf-8")
+        status_snippets = [
+            inline_pattern.search(line).group(1)[1:-1]
+            for line in rollout_text.splitlines()
+            if "prev-stable" in line and "python3 -c" in line
+        ]
+        self.assertEqual(len(status_snippets), 1)
+        sample_payload = json.dumps(
+            {
+                "status": {
+                    "traffic": [
+                        {"tag": "stable", "revisionName": "settlebook-web-00016-gov", "percent": 100},
+                        {"tag": "prev-stable", "revisionName": "settlebook-web-00002-gfm", "percent": 0},
+                        {
+                            "tag": "green",
+                            "revisionName": "settlebook-web-00023-abc",
+                            "percent": 0,
+                            "url": "https://green---settlebook-web.a.run.app",
+                        },
+                    ]
+                }
+            }
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", status_snippets[0], "settlebook-web"],
+            input=sample_payload,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(
+            proc.stdout.strip(),
+            "- `settlebook-web`: stable=`settlebook-web-00016-gov` | prev-stable=`settlebook-web-00002-gfm` "
+            "| green=`settlebook-web-00023-abc` (https://green---settlebook-web.a.run.app)",
+        )
 
 
 if __name__ == "__main__":
