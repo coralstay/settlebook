@@ -12,6 +12,17 @@ subprojects {
 		description = "Exports runtimeClasspath Maven POM license metadata to build/reports/licenses/runtime-licenses.json"
 
 		val outFile = layout.buildDirectory.file("reports/licenses/runtime-licenses.json")
+		inputs.file(project.buildFile).withPathSensitivity(PathSensitivity.RELATIVE)
+		inputs.file(rootProject.buildFile).withPathSensitivity(PathSensitivity.RELATIVE)
+		inputs.property("runtimeCoordinates", provider {
+			val runtimeConfig = configurations.findByName("runtimeClasspath")
+				?: return@provider emptyList<String>()
+			runtimeConfig.incoming.resolutionResult.allComponents
+				.mapNotNull { it.id as? ModuleComponentIdentifier }
+				.map { "${it.group}:${it.module}:${it.version}" }
+				.distinct()
+				.sorted()
+		})
 		outputs.file(outFile)
 
 		doLast {

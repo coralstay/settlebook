@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-15'
-# updated_date: '2026-12-18'
+# updated_date: '2026-12-19'
 # ---
 # [왜] 파일 머리 YAML 헤더와 [왜] [동작] [확인] [한계] 4절 삭제를 막는 세 겹(에이전트 훅·커밋 훅·지속적 통합)이
 #   조용히 풀리거나 오판하면 보호가 사라지므로, 판정 규칙과 배선을 결정적으로 고정해야 한다.
@@ -223,11 +223,16 @@ class MainContractTest(unittest.TestCase):
 
 
 class PreCommitHookTest(unittest.TestCase):
-    def run_hook(self, env_extra: dict) -> subprocess.CompletedProcess:
+    def run_hook(self, env_extra: dict, cwd: pathlib.Path | None = None) -> subprocess.CompletedProcess:
         with tempfile.TemporaryDirectory() as home:
             env = {"PATH": "/usr/bin:/bin", "HOME": home, **env_extra}
             return subprocess.run(
-                [sys.executable, str(PRE_COMMIT)], env=env, capture_output=True, text=True, check=False
+                [sys.executable, str(PRE_COMMIT)],
+                env=env,
+                cwd=str(cwd) if cwd is not None else None,
+                capture_output=True,
+                text=True,
+                check=False,
             )
 
     def test_missing_tool_blocks_the_commit(self) -> None:
@@ -261,6 +266,41 @@ class PreCommitHookTest(unittest.TestCase):
             proc = self.run_hook({"SOURCE_HEADER_BIN": str(fake)})
             self.assertEqual(proc.returncode, 4)
             self.assertEqual(log.read_text(encoding="utf-8").splitlines(), ["fix --staged"])
+
+    def test_merge_commit_skips_fix_but_still_enforces_strict_lint(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = pathlib.Path(tmp) / "repo"
+            repo.mkdir()
+            git_env = {
+                "PATH": "/usr/bin:/bin",
+                "HOME": tmp,
+                "GIT_AUTHOR_NAME": "test",
+                "GIT_AUTHOR_EMAIL": "test@example.com",
+                "GIT_COMMITTER_NAME": "test",
+                "GIT_COMMITTER_EMAIL": "test@example.com",
+            }
+            for args in (
+                ["git", "init", "-b", "main"],
+                ["git", "config", "commit.gpgsign", "false"],
+            ):
+                subprocess.run(args, cwd=repo, env=git_env, check=True, stdout=subprocess.DEVNULL)
+            (repo / "a.txt").write_text("base\n", encoding="utf-8")
+            subprocess.run(["git", "add", "a.txt"], cwd=repo, env=git_env, check=True)
+            subprocess.run(["git", "commit", "-m", "base"], cwd=repo, env=git_env, check=True, stdout=subprocess.DEVNULL)
+            subprocess.run(["git", "checkout", "-b", "feat"], cwd=repo, env=git_env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            (repo / "b.txt").write_text("feat\n", encoding="utf-8")
+            subprocess.run(["git", "add", "b.txt"], cwd=repo, env=git_env, check=True)
+            subprocess.run(["git", "commit", "-m", "feat"], cwd=repo, env=git_env, check=True, stdout=subprocess.DEVNULL)
+            subprocess.run(["git", "checkout", "main"], cwd=repo, env=git_env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            (repo / "c.txt").write_text("main\n", encoding="utf-8")
+            subprocess.run(["git", "add", "c.txt"], cwd=repo, env=git_env, check=True)
+            subprocess.run(["git", "commit", "-m", "main"], cwd=repo, env=git_env, check=True, stdout=subprocess.DEVNULL)
+            subprocess.run(["git", "merge", "--no-commit", "--no-ff", "feat"], cwd=repo, env=git_env, check=True, stdout=subprocess.DEVNULL)
+
+            fake, log = self._fake_tool(tmp, fix_code=0, lint_code=5)
+            proc = self.run_hook({"SOURCE_HEADER_BIN": str(fake)}, cwd=repo)
+            self.assertEqual(proc.returncode, 5)
+            self.assertEqual(log.read_text(encoding="utf-8").splitlines(), ["lint --staged --strict"])
 
     def test_hook_file_is_executable(self) -> None:
         self.assertTrue(os.access(PRE_COMMIT, os.X_OK))

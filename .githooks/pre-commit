@@ -6,14 +6,16 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-15'
-# updated_date: '2026-12-15'
+# updated_date: '2026-12-19'
 # ---
 # [왜] 에이전트 훅(.agents/hooks.json)은 edit_file·write_file만 막으므로, 셸 명령(sed -i, 스크립트 쓰기)으로
 #   YAML 헤더나 [왜] [동작] [확인] [한계] 4절이 지워진 파일도 커밋 단계에서 반드시 걸러야 한다.
+#   반면 병합 커밋(MERGE_HEAD 존재) 중 `fix --staged`를 실행하면 타 브랜치에서 유입된 무관한 파일의 updated_date까지 대량 수정되므로 병합 시에는 lint만 강제한다.
 # [동작] 입력: git이 넘기는 커밋 시점 인덱스 → 처리: PATH 또는 ~/githubs/bin에서 source-header를 찾아
-#   `fix --staged`(updated_date 갱신) 뒤 `lint --staged --strict`를 실행 → 출력: 첫 실패 단계의 종료 코드 또는 0.
+#   일반 커밋이면 `fix --staged`(updated_date 갱신) 뒤 `lint --staged --strict`를 실행하고,
+#   병합 커밋(MERGE_HEAD 존재)이면 `fix --staged`를 건너뛰고 `lint --staged --strict`만 실행 → 출력: 첫 실패 단계의 종료 코드 또는 0.
 #   도구를 못 찾으면 검사를 건너뛰지 않고 1로 커밋을 막는다(fail-closed).
-# [확인] scripts/test_guard_source_header_edit.py의 pre-commit 훅 테스트, 임시 클론에서 [한계] 줄을 지운 커밋 차단 실측.
+# [확인] scripts/test_guard_source_header_edit.py의 pre-commit 훅 테스트(일반 커밋·병합 커밋 MERGE_HEAD), 임시 클론에서 [한계] 줄을 지운 커밋 차단 실측.
 #   `source-header hook pre-commit`은 lint를 --strict 없이 돌려 4절 누락(Q001)이 경고로만 남는 것을 실측해
 #   두 단계를 직접 부른다(2026-12-15).
 # [한계] `git commit --no-verify`로 건너뛸 수 있다. 이 경우는 .agents/hooks.json의 명령 거부와
@@ -43,6 +45,20 @@ def find_tool() -> str | None:
     return None
 
 
+def is_merge_in_progress() -> bool:
+    """병합 커밋(MERGE_HEAD 존재) 중인지 판별한다."""
+    try:
+        probe = subprocess.run(
+            ["git", "rev-parse", "--verify", "-q", "MERGE_HEAD"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    except OSError:
+        return False
+    return probe.returncode == 0
+
+
 def main() -> int:
     tool = find_tool()
     if tool is None:
@@ -51,7 +67,11 @@ def main() -> int:
             "~/githubs/bin 을 PATH 에 두거나 SOURCE_HEADER_BIN 을 지정하세요.\n"
         )
         return 1
-    for step in (["fix", "--staged"], ["lint", "--staged", "--strict"]):
+    steps = (["lint", "--staged", "--strict"],) if is_merge_in_progress() else (
+        ["fix", "--staged"],
+        ["lint", "--staged", "--strict"],
+    )
+    for step in steps:
         code = subprocess.call([tool, *step])
         if code != 0:
             return code
