@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] Next.js 운영 콘솔의 6개 업무 화면이 백엔드 16개 엔드포인트와 외부 시뮬레이터를 일관된
 //   TypeScript 타입 계약, HttpOnly 쿠키 리프레시, RFC 9457 오류 파싱 규칙으로 호출하기 위해 단일 클라이언트로 분리한다.
@@ -49,6 +49,28 @@ const SIM_BASE = process.env.NEXT_PUBLIC_SIM_BASE_URL ?? "";
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 const EXPERIMENT_RUN_TIMEOUT_MS = 60_000;
 const AUTH_BROADCAST_CHANNEL = "settlebook-auth";
+const STICKY_COHORT_STORAGE_KEY = "settlebook_exp_cohort";
+const SAFE_COHORT_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+
+export function getOrCreateStickyCohortId(): string | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    const existing = window.sessionStorage.getItem(STICKY_COHORT_STORAGE_KEY);
+    if (existing && SAFE_COHORT_ID_PATTERN.test(existing)) {
+      return existing;
+    }
+    const generated =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? `sb-${crypto.randomUUID()}`
+        : `sb-${Date.now().toString(36)}`;
+    window.sessionStorage.setItem(STICKY_COHORT_STORAGE_KEY, generated);
+    return generated;
+  } catch {
+    return null;
+  }
+}
 
 let inFlightRefresh: Promise<AuthSession> | null = null;
 let lastKnownSession: AuthSession | null = null;
@@ -249,8 +271,13 @@ export const apiClient = {
   listStores(token: string): Promise<StoreView[]> {
     return requestJson<StoreView[]>(`${API_BASE}/api/v1/reports/stores`, {}, token);
   },
-  getCapabilities(token: string): Promise<CapabilitiesView> {
-    return requestJson<CapabilitiesView>(`${API_BASE}/api/v1/capabilities`, {}, token);
+  getCapabilities(token: string, cohortId?: string | null): Promise<CapabilitiesView> {
+    const resolvedCohort = cohortId === undefined ? getOrCreateStickyCohortId() : cohortId;
+    const headers: Record<string, string> = {};
+    if (resolvedCohort && SAFE_COHORT_ID_PATTERN.test(resolvedCohort)) {
+      headers["X-Settlebook-Cohort"] = resolvedCohort;
+    }
+    return requestJson<CapabilitiesView>(`${API_BASE}/api/v1/capabilities`, { headers }, token);
   },
   listRules(token: string): Promise<RuleSnapshot[]> {
     return requestJson<RuleSnapshot[]>(`${API_BASE}/api/v1/rules`, {}, token);

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-19'
 // ---
 // [왜] localStorage에 제이슨 웹 토큰을 저장하지 않으면서도 새로고침 시 HttpOnly 리프레시 토큰 쿠키로
 //   세션을 안전하게 복원하고, 모든 하위 페이지에 역할 기반 쓰기 권한(canWrite)과 토스트 알림을 공유해야 한다.
@@ -18,7 +18,7 @@
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { apiClient, AuthSession, CapabilitiesView, registerSessionSyncHandler, syncKnownSession } from "@/api/client";
-import type { SettlebookFeatureKey } from "@/api/types";
+import type { SettlebookExperimentKey, SettlebookFeatureKey } from "@/api/types";
 import { DEFAULT_SETTLEBOOK_FEATURES } from "@/components/feature-gate";
 
 export interface ToastItem {
@@ -33,6 +33,7 @@ interface AuthContextValue {
   hydrating: boolean;
   canWrite: boolean;
   hasFeature: (feature: SettlebookFeatureKey) => boolean;
+  experimentVariant: (experiment: SettlebookExperimentKey, fallback?: string) => string;
   toasts: ToastItem[];
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -164,6 +165,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [activeCapabilities]
   );
 
+  const experimentVariant = useCallback(
+    (experiment: SettlebookExperimentKey, fallback = "control"): string => {
+      const assigned = activeCapabilities?.experiments[experiment];
+      return assigned && assigned.trim().length > 0 ? assigned : fallback;
+    },
+    [activeCapabilities]
+  );
+
   const login = useCallback(
     async (email: string, password: string) => {
       const auth = await apiClient.login(email, password);
@@ -192,13 +201,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       hydrating,
       canWrite: session?.role === "TENANT_ADMIN" || session?.role === "SUPER_ADMIN",
       hasFeature,
+      experimentVariant,
       toasts,
       login,
       logout,
       notify,
       dismissToast,
     }),
-    [session, activeCapabilities, hydrating, hasFeature, toasts, login, logout, notify, dismissToast]
+    [session, activeCapabilities, hydrating, hasFeature, experimentVariant, toasts, login, logout, notify, dismissToast]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
