@@ -277,6 +277,8 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 | [`.docsync.json`](../../.docsync.json) | schema_version 2 선언적 문서 매트릭스·README 규격·원시 수집기·마커 슬롯·오프라인 배지 매니페스트 |
 | [`Makefile`](../../Makefile) | docsync-sync 및 docsync-check 로컬 검증 타깃 |
 | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | source-header 잡 내 40자리 커밋 해시 고정 복합 액션으로 오프라인 문서일치 게이트 강제 |
+| [`.github/workflows/weekly-report.yml`](../../.github/workflows/weekly-report.yml) | 주간 검증 리포트 생성 직후 docsync v2 사실 원장·배지·README 슬롯 자동 동기화 및 엄격 검증 |
+| [`.github/workflows/weekly-ops-report.yml`](../../.github/workflows/weekly-ops-report.yml) | 주간 운영 리포트 생성 직후 docsync v2 사실 원장·배지·README 슬롯 자동 동기화 및 엄격 검증 |
 
 ### 공식 문서 세부 기술 절
 

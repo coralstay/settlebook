@@ -1,11 +1,11 @@
 # ---
 # title: .github/workflows/weekly-report.yml
-# description: '매주 월요일 오전 09:00 KST(00:00 UTC)에 기계 생성 실측 검증 리포트를 재생성하고 변경 시 PR을 여는 워크플로'
+# description: '매주 월요일 오전 09:00 KST(00:00 UTC)에 기계 생성 실측 검증 리포트와 docsync v2 사실 원장·배지·README 슬롯을 재생성하고 변경 시 풀 리퀘스트를 여는 워크플로'
 # authors: [coralstay]
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-19'
 # ---
 
 name: Weekly Verification Report
@@ -77,7 +77,9 @@ jobs:
       - name: Setup Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
 
-      - name: Install SHA-256 verified CLI tools (gitleaks, trivy, actionlint)
+      - name: Install SHA-256 verified CLI tools (gitleaks, trivy, actionlint, source-header)
+        env:
+          SOURCE_HEADER_SHA: e3b8c121f6a47f93b2f4fe8f9902bd37998b4c17
         run: |
           BIN_DIR="$RUNNER_TEMP/report-bin"
           mkdir -p "$BIN_DIR"
@@ -95,6 +97,14 @@ jobs:
             "2ae6fe3ee734b7fdf11335663e18c75ea12dccc76062f09f164a3b0f8be4371a" "trivy"
           install_tar "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz" \
             "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8" "actionlint"
+          git clone --quiet https://github.com/coralstay/source-header.git "$RUNNER_TEMP/source-header"
+          git -C "$RUNNER_TEMP/source-header" checkout --quiet "$SOURCE_HEADER_SHA"
+          cat <<EOF > "$BIN_DIR/source-header"
+          #!/usr/bin/env python3
+          import os, sys
+          os.execv(sys.executable, [sys.executable, "${RUNNER_TEMP}/source-header/source-header.py", *sys.argv[1:]])
+          EOF
+          chmod +x "$BIN_DIR/source-header"
           echo "$BIN_DIR" >> "$GITHUB_PATH"
 
       - name: Generate weekly machine verification reports & verify SHA-256
@@ -104,11 +114,23 @@ jobs:
             --step-summary "$GITHUB_STEP_SUMMARY"
           python3 scripts/generate_verification_reports.py --check
 
+      - name: Sync docsync v2 facts, canonical verification doc, badges, and README slot
+        uses: coralstay/docsync/actions/sync@72af3e40225236dafcda09ea668db8650ca8585f # v2.1.0
+        with:
+          commit_sha: ${{ github.sha }}
+
+      - name: Verify offline docsync v2 strict consistency
+        uses: coralstay/docsync/actions/check@72af3e40225236dafcda09ea668db8650ca8585f # v2.1.0
+
       - name: Upload weekly verification reports artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: weekly-verification-reports
-          path: docs/reports/
+          path: |
+            docs/reports/
+            docs/docsync/
+            docs/badges/
+            README.md
 
       - name: Check GitHub App PR automation credentials
         id: check-pr-app
@@ -142,7 +164,8 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_RUN_ID: ${{ github.run_id }}
         run: |
-          if git diff --quiet docs/reports/ && [ -z "$(git ls-files --others --exclude-standard docs/reports/)" ]; then
+          if git diff --quiet docs/reports/ docs/docsync/ docs/badges/ README.md \
+            && [ -z "$(git ls-files --others --exclude-standard docs/reports/ docs/docsync/ docs/badges/ README.md)" ]; then
             echo "No report changes detected."
             exit 0
           fi
@@ -152,11 +175,14 @@ jobs:
           BRANCH="chore/weekly-verification-report"
           DATE_TAG="$(date -u +%Y-%m-%d)"
           PR_TITLE="chore(reports): 주간 기계 생성 실측 검증 리포트 (${DATE_TAG})"
-          PR_BODY="매주 월요일 오전 09:00 KST 자동 실행으로 갱신된 기계 생성 실측 검증 리포트(\`docs/reports/VERIFICATION_REPORT.md\` 및 원시 파일 \`SHA-256\`)입니다."
+          PR_BODY="매주 월요일 오전 09:00 KST 자동 실행으로 갱신된 기계 생성 실측 검증 리포트(\`docs/reports/VERIFICATION_REPORT.md\`, 원시 파일 \`SHA-256\`, \`docsync v2\` 사실 원장·배지·\`README.md\` 슬롯)입니다."
           python3 scripts/create_verified_pr_commit.py \
             --branch "$BRANCH" \
             --headline "chore(reports): 주간 기계 생성 실측 검증 리포트 갱신 (${DATE_TAG})" \
-            --allowed-prefix "docs/reports/"
+            --allowed-prefix "docs/reports/" \
+            --allowed-prefix "docs/docsync/" \
+            --allowed-prefix "docs/badges/" \
+            --allowed-prefix "README.md"
           EXISTING="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
           if [ -z "$EXISTING" ]; then
             gh pr create \

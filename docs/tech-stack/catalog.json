@@ -2647,6 +2647,14 @@
         {
           "path": ".github/workflows/ci.yml",
           "note": "source-header 잡 내 40자리 커밋 해시 고정 복합 액션으로 오프라인 문서일치 게이트 강제"
+        },
+        {
+          "path": ".github/workflows/weekly-report.yml",
+          "note": "주간 검증 리포트 생성 직후 docsync v2 사실 원장·배지·README 슬롯 자동 동기화 및 엄격 검증"
+        },
+        {
+          "path": ".github/workflows/weekly-ops-report.yml",
+          "note": "주간 운영 리포트 생성 직후 docsync v2 사실 원장·배지·README 슬롯 자동 동기화 및 엄격 검증"
         }
       ],
       "official_doc_topics": [
@@ -2675,13 +2683,22 @@
       ],
       "tracks": {
         "actions": [
-          "coralstay/docsync/actions/check"
+          "coralstay/docsync/actions/check",
+          "coralstay/docsync/actions/sync"
         ]
       },
       "pinned_ref_sources": [
         {
           "path": ".github/workflows/ci.yml",
           "pattern": "coralstay/docsync/actions/check@([0-9a-f]{40})"
+        },
+        {
+          "path": ".github/workflows/weekly-report.yml",
+          "pattern": "coralstay/docsync/actions/sync@([0-9a-f]{40})"
+        },
+        {
+          "path": ".github/workflows/weekly-ops-report.yml",
+          "pattern": "coralstay/docsync/actions/sync@([0-9a-f]{40})"
         }
       ]
     },

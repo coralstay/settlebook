@@ -80,11 +80,23 @@ jobs:
             --step-summary "$GITHUB_STEP_SUMMARY"
           python3 scripts/generate_ops_report.py --check
 
+      - name: Sync docsync v2 facts, canonical verification doc, badges, and README slot
+        uses: coralstay/docsync/actions/sync@72af3e40225236dafcda09ea668db8650ca8585f # v2.1.0
+        with:
+          commit_sha: ${{ github.sha }}
+
+      - name: Verify offline docsync v2 strict consistency
+        uses: coralstay/docsync/actions/check@72af3e40225236dafcda09ea668db8650ca8585f # v2.1.0
+
       - name: Upload weekly service operations report artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: weekly-ops-reports
-          path: docs/ops-reports/
+          path: |
+            docs/ops-reports/
+            docs/docsync/
+            docs/badges/
+            README.md
 
       - name: Check GitHub App PR automation credentials
         id: check-pr-app
@@ -118,7 +130,8 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_RUN_ID: ${{ github.run_id }}
         run: |
-          if git diff --quiet docs/ops-reports/ && [ -z "$(git ls-files --others --exclude-standard docs/ops-reports/)" ]; then
+          if git diff --quiet docs/ops-reports/ docs/docsync/ docs/badges/ README.md \
+            && [ -z "$(git ls-files --others --exclude-standard docs/ops-reports/ docs/docsync/ docs/badges/ README.md)" ]; then
             echo "No ops report changes detected."
             exit 0
           fi
@@ -128,11 +141,14 @@ jobs:
           BRANCH="chore/weekly-ops-report"
           DATE_TAG="$(date -u +%Y-%m-%d)"
           PR_TITLE="chore(ops): 주간 서비스 운영 기계 실측 리포트 갱신 (${DATE_TAG})"
-          PR_BODY="매주 월요일 오전 09:15 KST 자동 실행으로 갱신된 서비스 운영 기계 실측 리포트(\`docs/ops-reports/OPS_REPORT.md\` 및 원시 JSON \`SHA-256\`)입니다."
+          PR_BODY="매주 월요일 오전 09:15 KST 자동 실행으로 갱신된 서비스 운영 기계 실측 리포트(\`docs/ops-reports/OPS_REPORT.md\`, 원시 JSON \`SHA-256\`, \`docsync v2\` 사실 원장·배지·\`README.md\` 슬롯)입니다."
           python3 scripts/create_verified_pr_commit.py \
             --branch "$BRANCH" \
             --headline "chore(ops): 주간 서비스 운영 기계 실측 리포트 갱신 (${DATE_TAG})" \
-            --allowed-prefix "docs/ops-reports/"
+            --allowed-prefix "docs/ops-reports/" \
+            --allowed-prefix "docs/docsync/" \
+            --allowed-prefix "docs/badges/" \
+            --allowed-prefix "README.md"
           EXISTING="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
           if [ -z "$EXISTING" ]; then
             gh pr create \
