@@ -1,7 +1,33 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "repository": "coralstay/settlebook",
+  "project_type": "web_service",
   "mode": "service",
+  "documents": {
+    "architecture": "docs/adr/0001-architecture-and-tech-stack.md",
+    "database": "docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md",
+    "api": "docs/adr/0003-http-rfc-and-rest-api-design.md",
+    "deployment": "docs/DEPLOYMENT_STRATEGY.md",
+    "cicd": "docs/runbooks/cicd-and-code-review.md",
+    "runbook": "docs/runbooks/incident-response.md",
+    "security": "docs/security/owasp-audit-report.md",
+    "tech_stack": "docs/tech-stack/README.md",
+    "docs_index": "docs/README.md",
+    "verification": "docs/docsync/VERIFICATION.md",
+    "ops_report": "docs/ops-reports/OPS_REPORT.md",
+    "weekly_review": "docs/reviews/LATEST.md",
+    "references": "references/README.md"
+  },
+  "readme_format": {
+    "files": ["README.md", "docs/README.md", "docs/GUIDE.md"],
+    "check_summary_card": true,
+    "check_sections": true,
+    "forbid_heading_emoji": true,
+    "check_relative_links": true,
+    "check_tables": true,
+    "max_readme_lines": 220,
+    "min_doc_chars": 40
+  },
   "facts_output": "docs/docsync/facts.v1.json",
   "evidence_output": "docs/docsync/evidence.v1.json",
   "verification_doc": "docs/docsync/VERIFICATION.md",
@@ -10,19 +36,6 @@
     "docs/reports/VERIFICATION_REPORT.md",
     "docs/ops-reports/OPS_REPORT.md"
   ],
-  "live_code": {
-    "gradle_files": [
-      "backend/build.gradle.kts",
-      "backend/settlebook-api/build.gradle.kts"
-    ],
-    "package_json_files": ["frontend/package.json"],
-    "archunit_files": [
-      "backend/settlebook-api/src/test/java/com/settlebook/api/ArchitectureBoundaryTest.java"
-    ],
-    "tech_stack_catalog": "docs/tech-stack/catalog.json",
-    "makefile_path": "Makefile",
-    "workflow_dir": ".github/workflows"
-  },
   "raw_collectors": [
     {
       "id": "junit_backend",
@@ -106,19 +119,7 @@
       "bindings": {
         "verification.summary": {
           "kind": "block",
-          "template": "> **표준 문서일치 요약 (`docsync v1`)**: 종합 판정 **`{overall_status}`** · `JUnit {snapshots.junit_backend.metrics.passed}/{snapshots.junit_backend.metrics.tests}` (`{snapshots.junit_backend.metrics.suites} 스위트`) · 현행 `ArchUnit {live_code.archunit_rule_count}규칙` · `JaCoCo 줄 {snapshots.jacoco.metrics.line_percent}% / 분기 {snapshots.jacoco.metrics.branch_percent}%` · `PIT 변이 {snapshots.pitest.metrics.score_percent}% ({snapshots.pitest.metrics.killed}/{snapshots.pitest.metrics.total_mutants})` · `Vitest {snapshots.vitest_frontend.metrics.passed}/{snapshots.vitest_frontend.metrics.tests}` · 기술 스택 `{live_code.tech_stack.tech_count}종` — [표준 실측 리포트](docs/docsync/VERIFICATION.md) · [구 리포트 아카이브(`.legacy`)](docs/.legacy/README.md)"
-        },
-        "archunit.rules": {
-          "kind": "inline",
-          "template": "`{live_code.archunit_rule_count}`"
-        },
-        "ts.version": {
-          "kind": "inline",
-          "template": "`{live_code.npm.typescript}`"
-        },
-        "tech.count": {
-          "kind": "inline",
-          "template": "`{live_code.tech_stack.tech_count}종`"
+          "template": "> **표준 문서일치 요약 (`docsync v2`)**: 종합 판정 **`{overall_status}`** · `JUnit {snapshots.junit_backend.metrics.passed}/{snapshots.junit_backend.metrics.tests}` (`{snapshots.junit_backend.metrics.suites} 스위트`) · `ArchUnit {snapshots.junit_backend.metrics.archunit_passed}/{snapshots.junit_backend.metrics.archunit_total}` · `JaCoCo 줄 {snapshots.jacoco.metrics.line_percent}% / 분기 {snapshots.jacoco.metrics.branch_percent}%` · `PIT 변이 {snapshots.pitest.metrics.score_percent}% ({snapshots.pitest.metrics.killed}/{snapshots.pitest.metrics.total_mutants})` · `Vitest {snapshots.vitest_frontend.metrics.passed}/{snapshots.vitest_frontend.metrics.tests}` — [표준 실측 리포트](docs/docsync/VERIFICATION.md) · [구 리포트 아카이브(`.legacy`)](docs/.legacy/README.md)"
         }
       }
     }
@@ -142,25 +143,5 @@
       "value_template": "PIT {snapshots.pitest.metrics.score_percent}% ({snapshots.pitest.metrics.killed}/{snapshots.pitest.metrics.total_mutants})",
       "color": "#6e56cf"
     }
-  ],
-  "claim_lint": {
-    "files": ["README.md"],
-    "check_relative_links": true,
-    "check_make_targets": true,
-    "check_format_spec": true,
-    "numeric_claims": [
-      {
-        "id": "archunit_rules",
-        "subject": "ArchUnit",
-        "fact_key": "live_code.archunit_rule_count",
-        "mode": "exact"
-      },
-      {
-        "id": "typescript_version",
-        "subject": "TypeScript",
-        "fact_key": "live_code.npm.typescript",
-        "mode": "version_major_minor"
-      }
-    ]
-  }
+  ]
 }

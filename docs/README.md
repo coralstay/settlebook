@@ -1,0 +1,51 @@
+---
+title: Settlebook 전체 문서 색인
+description: 'Settlebook 아키텍처 결정 기록·배포 전략·운영 런북·보안 감사·기술 스택 추적·기계 실측 리포트 및 참고 자료 단일 색인'
+authors: [coralstay, ai-antigravity]
+license: Apache-2.0
+status: draft
+created_date: '2026-12-19'
+updated_date: '2026-12-19'
+---
+
+# Settlebook 전체 문서 색인 (`docs/`)
+
+<!-- [왜] web_service 유형의 필수 설계·운영·보안·실측·참고 문서를 한곳에서 탐색하고 docsync v2 문서 매트릭스(docs_index)의 단일 진입점을 제공한다. -->
+<!-- [동작] 아키텍처 결정 기록(ADR 0001~0004), 상세 운영 가이드, 배포·런북·보안·기술 스택 추적·기계 실측·주간 리뷰·구 아카이브·참고 자료로의 상대 링크 표를 유지한다. -->
+<!-- [확인] ~/githubs/bin/docsync check --strict . 실행으로 모든 상대 링크 실존과 표 정합성을 검증한다. -->
+<!-- [한계] 개별 문서의 기계 실측 수치 생성과 원시 SHA-256 봉인은 각 생성기(docsync·scripts/)에 위임한다. -->
+
+> 저장소 대문: [`README.md`](../README.md) · 상세 운영·비용·감사 가이드: [`GUIDE.md`](GUIDE.md)
+
+## 1. 아키텍처 · 데이터베이스 · API 결정 기록 (`adr/`)
+
+| 문서 | 역할 (`docsync`) | 다루는 범위 |
+| :--- | :---: | :--- |
+| [ADR-0001: 핵심 아키텍처 및 기술 스택 결정](adr/0001-architecture-and-tech-stack.md) | `architecture` | `Java 25`·`DDD + JPA + jOOQ` 3계층 경계, 제3정규형(3NF) 상한 14개 테이블, `OpenFeature`, 9계층 테스트 피라미드 |
+| [ADR-0002: PostgreSQL 파티셔닝·복합 인덱스·키셋 실측](adr/0002-postgresql-partitioning-and-keyset-benchmark.md) | `database` | 24만 행 월별 `RANGE` 파티셔닝·키셋 탐색 결합 실측(`PostgreSQL 18.7` / 과거 `17.12`), 3중 변수 교란 및 단발 측정 경계 공개 |
+| [ADR-0003: HTTP/1.1·HTTP/2·HTTP/3 RFC 및 REST API 설계](adr/0003-http-rfc-and-rest-api-design.md) | `api` | `RFC 9110~9114`·`RFC 9000`·`RFC 9457`·`RFC 8288` 매핑, `POST` 프로토콜 비안전/비멱등 분류 및 앱 계층 멱등 키 계약 |
+| [ADR-0004: 2계층 외부 정본 3자 대사 아키텍처](adr/0004-two-tier-external-ground-truth-reconciliation.md) | - | 내부 1계층 대사와 D+1 외부 정본 2계층 차집합 대사, `Read-Before-Retry`, 회계 기간 마감 잠금 설계 |
+
+## 2. 배포 · 지속적 통합/전달 · 운영 · 보안 · 기술 스택
+
+| 문서 | 역할 (`docsync`) | 다루는 범위 |
+| :--- | :---: | :--- |
+| [상세 운영·비용·마일스톤·Priority 0 감사 가이드](GUIDE.md) | - | 확정 기술 스택 11영역, `Infracost`·실시간 단가 시뮬레이션, 마일스톤 M1~M7, 전수 감사 보수 및 로컬/클라우드 실행 절차 |
+| [배포 전략 — 서버리스 카나리 및 A/B 테스트 결합 명세](DEPLOYMENT_STRATEGY.md) | `deployment` | Cloud Run v2 3계층 카나리(`1% → 5% → 25% → 50%`), `50:50` A/B 판정 창, 1차 출처 링크 및 10~20초 비상 롤백 |
+| [지속적 통합·전달 파이프라인 및 주간 코드 리뷰 가이드](runbooks/cicd-and-code-review.md) | `cicd` | 확장형 트렁크 전략, `GitHub Actions` 워크플로 13종, `Dependabot`, 주간 기계 리포트 및 `GitHub Copilot` 리뷰 절차 |
+| [운영 장애 대응 런북](runbooks/incident-response.md) | `runbook` | 외부 회계 전사적 자원 관리 시스템 장애(`HTTP 503`/회로 차단기), 3자 대사 불일치(`MISMATCHED`), 무중단 롤백 절차 |
+| [적용 도구 및 명령줄 인터페이스 인벤토리](runbooks/applied-tools-and-cli-inventory.md) | - | `terraform`, `tflint`, `checkov`, `trivy`, `infracost`, `gitleaks`, `actionlint`, `source-header` 적용 목록 및 로컬 검증 명령 |
+| [OWASP Top 10 · API Security 감사 및 조치 리포트](security/owasp-audit-report.md) | `security` | `OWASP Top 10:2021`·`API Security Top 10:2023`·`STRIDE` 감사 취약점 6건(F1~F6) 조치 및 검증 결과 |
+| [기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브](tech-stack/README.md) | `tech_stack` | 63종 기술 5개 영역([백엔드·데이터](tech-stack/01-backend-and-data.md), [프론트엔드](tech-stack/02-frontend.md), [인프라·CD](tech-stack/03-infra-and-cd.md), [CI·보안·품질](tech-stack/04-ci-security-and-quality.md), [관측성](tech-stack/05-observability.md)) 및 정본 [`catalog.json`](tech-stack/catalog.json) |
+
+## 3. 기계 실측 검증 · 동시성 실험 · 운영 리포트 · 참고 자료
+
+| 문서 | 역할 (`docsync`) | 다루는 범위 |
+| :--- | :---: | :--- |
+| [표준 기계 실측 검증 리포트 (`docsync v2`)](docsync/VERIFICATION.md) | `verification` | 원시 산출물 재파싱 기반 단일 사실 원장([`facts.v1.json`](docsync/facts.v1.json))·증거 매니페스트([`evidence.v1.json`](docsync/evidence.v1.json)) |
+| [동시성 및 3자 대사 실측 리포트](reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) | - | `baseline.json` 대비 `after.json` 트레이드오프 4축 비교(정액제 C1 5개 시간 지표 악화 포함 전수 공개) |
+| [기계 생성 실측 검증 리포트 (상세)](reports/VERIFICATION_REPORT.md) | - | 백엔드 9계층·프론트엔드·인프라·보안 원시 산출물 31건 파싱 및 `SHA-256` 무결성 대조 |
+| [주간 서비스 운영 기계 실측 리포트](ops-reports/OPS_REPORT.md) | `ops_report` | 라이브 가용성, `TLS` 인증서 만료, 보안 헤더, 서울 리전 단가, 공급망 및 주간 활동 원시 JSON 검증 |
+| [최신 주간 GitHub Copilot 코드 리뷰](reviews/LATEST.md) | `weekly_review` | 주간 증분 코드 리뷰 누적 인덱스 및 안내([`reviews/README.md`](reviews/README.md)) |
+| [구 포맷 리포트 보존 아카이브 (`.legacy`)](.legacy/README.md) | - | `docsync` 도입 이전 구 포맷 문서 읽기 전용 보존 아카이브 |
+| [통합 레퍼런스 허브 (`references/`)](../references/README.md) | `references` | 도서·논문·법령 선별 목록, 공식 문서 48건 스냅샷, 오픈소스 미러 및 동기화 도구 |
