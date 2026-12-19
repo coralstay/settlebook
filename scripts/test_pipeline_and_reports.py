@@ -220,6 +220,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         "weekly-report.yml",
         "weekly-ops-report.yml",
         "weekly-copilot-review.yml",
+        "weekly-tech-stack-link-check.yml",
     }
 
     _IMMUTABLE_SHA_RE = re.compile(r"^[0-9a-f]{40}$")

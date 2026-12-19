@@ -2071,12 +2071,12 @@
       "id": "canary-rollout-lab",
       "domain": "03-infra-and-cd",
       "name": "Progressive Delivery & Canary Rollout (canary-rollout-lab)",
-      "version": "pinned SHA a5539614c402",
+      "version": "pinned SHA 2d801cc4d86b",
       "category": "점진적 배포 · 자동 롤백 · SQL 마이그레이션 가드",
       "role": "3계층 순차 카나리(1→5→25→50→100%), 30분 감시 자동 롤백, 10초 비상 수동 롤백, 파괴적 SQL 차단(S05/S06)",
       "official_doc_root": "https://github.com/coralstay/canary-rollout-lab",
       "oss_repo": "https://github.com/coralstay/canary-rollout-lab",
-      "oss_ref": "a5539614c402d0f6f22ab72b8574348c93c4350f",
+      "oss_ref": "2d801cc4d86bc4e79bd6151cab74896bca72e79c",
       "used_in": [
         {
           "path": "deploy/rollout.json",
@@ -2098,20 +2098,38 @@
       "official_doc_topics": [
         {
           "topic": "14대 점진적 배포 시나리오 단일 정본 (canary-rollout-lab)",
-          "url": "https://github.com/coralstay/canary-rollout-lab/blob/a5539614c402d0f6f22ab72b8574348c93c4350f/README.md",
+          "url": "https://github.com/coralstay/canary-rollout-lab/blob/2d801cc4d86bc4e79bd6151cab74896bca72e79c/README.md",
           "principle": "S01 맹목 승격 차단·S05 파괴적 SQL 차단·S07 계층 순차 승격·S11 자동 롤백·S14 불변 다이제스트"
         }
       ],
       "oss_traces": [
         {
           "label": "카나리 롤아웃 엔진 (canary_rollout.py)",
-          "url": "https://github.com/coralstay/canary-rollout-lab/blob/a5539614c402d0f6f22ab72b8574348c93c4350f/engine/canary_rollout.py#L52-L82",
+          "url": "https://github.com/coralstay/canary-rollout-lab/blob/2d801cc4d86bc4e79bd6151cab74896bca72e79c/engine/canary_rollout.py#L52-L82",
           "principle": "매니페스트 검증·0% 합성 프로브·트래픽 분할·Cloud Monitoring 비교 자동 롤백 로직"
         },
         {
           "label": "SQL 마이그레이션 안전성 가드 (sql_migration_guard.py)",
-          "url": "https://github.com/coralstay/canary-rollout-lab/blob/a5539614c402d0f6f22ab72b8574348c93c4350f/engine/sql_migration_guard.py#L72-L102",
+          "url": "https://github.com/coralstay/canary-rollout-lab/blob/2d801cc4d86bc4e79bd6151cab74896bca72e79c/engine/sql_migration_guard.py#L72-L102",
           "principle": "주석을 제거한 SQL에서 DROP/ALTER 파괴적 DDL(S05)과 Flyway *:future 누락(S06)을 정적 차단"
+        }
+      ],
+      "pinned_ref_sources": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "pattern": "repository:\\s*coralstay/canary-rollout-lab\\s*\\n\\s*ref:\\s*([0-9a-f]{40})"
+        },
+        {
+          "path": ".github/workflows/deploy-cloudrun.yml",
+          "pattern": "repository:\\s*coralstay/canary-rollout-lab\\s*\\n\\s*ref:\\s*([0-9a-f]{40})"
+        },
+        {
+          "path": ".github/workflows/rollout-control.yml",
+          "pattern": "repository:\\s*coralstay/canary-rollout-lab\\s*\\n\\s*ref:\\s*([0-9a-f]{40})"
+        },
+        {
+          "path": ".github/workflows/canary-watchdog.yml",
+          "pattern": "repository:\\s*coralstay/canary-rollout-lab\\s*\\n\\s*ref:\\s*([0-9a-f]{40})"
         }
       ]
     },
@@ -2243,7 +2261,7 @@
       "id": "github-actions",
       "domain": "04-ci-security-and-quality",
       "name": "GitHub Actions & Ephemeral App Tokens",
-      "version": "ubuntu-24.04 · 40자 SHA 고정 · 12개 워크플로",
+      "version": "ubuntu-24.04 · 40자 SHA 고정 · 13개 워크플로",
       "category": "지속적 통합 · 지속적 배포 오케스트레이션",
       "role": "재사용 가능한 CI(workflow_call), 보안·비용·드리프트·주간 리포트 자동화, 최소 권한 GitHub App 단기 토큰",
       "official_doc_root": "https://docs.github.com/en/actions",
@@ -2261,6 +2279,10 @@
         {
           "path": "scripts/create_verified_pr_commit.py",
           "note": "GitHub GraphQL createCommitOnBranch 기반 서버 서명 Verified 커밋 생성"
+        },
+        {
+          "path": ".github/workflows/weekly-tech-stack-link-check.yml",
+          "note": "매주 월요일 09:45 KST 기술 스택 공식 문서·HTML 앵커·오픈소스 코드 슬라이스 자동 실측"
         }
       ],
       "official_doc_topics": [
@@ -2594,6 +2616,12 @@
           "label": "source-header.py 설정 로더 및 린트 엔진",
           "url": "https://github.com/coralstay/source-header/blob/e3b8c121f6a47f93b2f4fe8f9902bd37998b4c17/source-header.py#L172-L202",
           "principle": "워크스페이스 규칙을 로드해 YAML 메타데이터·필수 4절·줄 끝 노트 표식을 검사"
+        }
+      ],
+      "pinned_ref_sources": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "pattern": "SOURCE_HEADER_SHA:\\s*([0-9a-f]{40})"
         }
       ]
     },
