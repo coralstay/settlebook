@@ -18,7 +18,7 @@ OpenTelemetry, Micrometer, Prometheus 기반 분산 추적·비즈니스 지표�
 
 - [OpenTelemetry Java (`BOM 1.69.0` — 분산 추적 · 관측성 표준)](#opentelemetry-java-bom-1690)
 - [Micrometer (`1.x (Spring Boot 4.2.0 관리)` — 애플리케이션 지표 파사드)](#micrometer-1x-spring-boot-420-관리)
-- [Prometheus (`v3.1.0 (GKE Managed · 로컬 LGTM)` — 시계열 지표 수집 · 경보)](#prometheus-v310-gke-managed-로컬-lgtm)
+- [Prometheus (`v3.1.0 (GKE Managed · 로컬 LGTM)` — 시계열 지표 수집 · 경보)](#prometheus-v310-gke-managed--로컬-lgtm)
 
 ---
 

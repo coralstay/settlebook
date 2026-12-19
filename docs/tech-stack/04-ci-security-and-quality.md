@@ -16,22 +16,22 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 
 ## 목차
 
-- [GitHub Actions & Ephemeral App Tokens (`ubuntu-24.04 · 40자 SHA 고정 · 12개 워크플로` — 지속적 통합 · 지속적 배포 오케스트레이션)](#github-actions-ephemeral-app-tokens-ubuntu-2404-40자-sha-고정-12개-워크플로)
+- [GitHub Actions & Ephemeral App Tokens (`ubuntu-24.04 · 40자 SHA 고정 · 12개 워크플로` — 지속적 통합 · 지속적 배포 오케스트레이션)](#github-actions--ephemeral-app-tokens-ubuntu-2404--40자-sha-고정--12개-워크플로)
 - [TFLint (`0.64.0` — Terraform 정적 분석 린터 (CI))](#tflint-0640)
-- [Checkov (`v12 (Action) · 3.3.10` — IaC · Dockerfile · 워크플로 정적 보안 스캐너 (CI))](#checkov-v12-action-3310)
+- [Checkov (`v12 (Action) · 3.3.10` — IaC · Dockerfile · 워크플로 정적 보안 스캐너 (CI))](#checkov-v12-action--3310)
 - [Trivy (`v0.74.0 (Action v0.36.0)` — 취약점 · IaC 오구성 · SBOM 통합 스캐너 (CI/CD))](#trivy-v0740-action-v0360)
-- [Infracost & 오프라인 정적 비용 가드레일 (`CLI v2.24.0 / v0.10.47 + check_cost_guardrails.py` — 클라우드 FinOps 비용 게이트 (CI))](#infracost-오프라인-정적-비용-가드레일-cli-v2240-v01047-check_cost_guardrailspy)
+- [Infracost & 오프라인 정적 비용 가드레일 (`CLI v2.24.0 / v0.10.47 + check_cost_guardrails.py` — 클라우드 FinOps 비용 게이트 (CI))](#infracost--오프라인-정적-비용-가드레일-cli-v2240--v01047--check_cost_guardrailspy)
 - [Gitleaks (`v8.30.1 (Action v3.0.0)` — 비밀 유출 탐지 (CI · Git pre-push 훅))](#gitleaks-v8301-action-v300)
-- [actionlint & ShellCheck (`actionlint v1.7.12 · ShellCheck` — CI 워크플로 · 셸 스크립트 정적 분석)](#actionlint-shellcheck-actionlint-v1712-shellcheck)
+- [actionlint & ShellCheck (`actionlint v1.7.12 · ShellCheck` — CI 워크플로 · 셸 스크립트 정적 분석)](#actionlint--shellcheck-actionlint-v1712--shellcheck)
 - [source-header (`pinned SHA e3b8c121f6a4` — 문서·코드 헤더 및 4절 주석 계약 린터 (CI · pre-commit))](#source-header-pinned-sha-e3b8c121f6a4)
-- [SonarQube Community (`sonarqube:community · scanner-cli 11` — 정적 코드 품질 · 보안 핫스팟 게이트 (CI))](#sonarqube-community-sonarqubecommunity-scanner-cli-11)
+- [SonarQube Community (`sonarqube:community · scanner-cli 11` — 정적 코드 품질 · 보안 핫스팟 게이트 (CI))](#sonarqube-community-sonarqubecommunity--scanner-cli-11)
 - [Dependabot (`version: 2` — 의존성 자동 보안 패치 (CI))](#dependabot-version-2)
-- [npm audit & SPDX 오픈소스 라이선스 게이트 (`npm (Node 24) · check_license_policy.py` — 의존성 취약점 · 라이선스 컴플라이언스 (CI/CD))](#npm-audit-spdx-오픈소스-라이선스-게이트-npm-node-24-check_license_policypy)
-- [JUnit (Jupiter API · Platform 6.1.3) (`Platform 6.1.3 (Boot 4.2 정렬)` — Java 테스트 실행 프레임워크)](#junit-jupiter-api-platform-613-platform-613-boot-42-정렬)
+- [npm audit & SPDX 오픈소스 라이선스 게이트 (`npm (Node 24) · check_license_policy.py` — 의존성 취약점 · 라이선스 컴플라이언스 (CI/CD))](#npm-audit--spdx-오픈소스-라이선스-게이트-npm-node-24--check_license_policypy)
+- [JUnit (Jupiter API · Platform 6.1.3) (`Platform 6.1.3 (Boot 4.2 정렬)` — Java 테스트 실행 프레임워크)](#junit-jupiter-api--platform-613-platform-613-boot-42-정렬)
 - [ArchUnit (`1.5.1` — 아키텍처 경계 피트니스 테스트 (CI))](#archunit-151)
 - [QuickTheories (`0.26` — 속성 기반 테스트 (Property-Based Testing))](#quicktheories-026)
-- [Testcontainers Java (`Spring Boot 4.2 관리 (PostgreSQL · GCloud · Grafana)` — 실제 컨테이너 기반 통합 테스트 (CI))](#testcontainers-java-spring-boot-42-관리-postgresql-gcloud-grafana)
-- [JaCoCo & PITest (`JaCoCo 0.8.16 · PITest 1.19.0` — 코드 커버리지 · 바이트코드 변이 테스트 (CI))](#jacoco-pitest-jacoco-0816-pitest-1190)
+- [Testcontainers Java (`Spring Boot 4.2 관리 (PostgreSQL · GCloud · Grafana)` — 실제 컨테이너 기반 통합 테스트 (CI))](#testcontainers-java-spring-boot-42-관리-postgresql--gcloud--grafana)
+- [JaCoCo & PITest (`JaCoCo 0.8.16 · PITest 1.19.0` — 코드 커버리지 · 바이트코드 변이 테스트 (CI))](#jacoco--pitest-jacoco-0816--pitest-1190)
 - [Grafana k6 (`k6 (Go 기반 부하 엔진)` — 성능 · 무중단 부하 검증)](#grafana-k6-k6-go-기반-부하-엔진)
 
 ---
@@ -209,7 +209,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 ## actionlint & ShellCheck (`actionlint v1.7.12 · ShellCheck`)
 
 - **분류 · 역할**: `CI 워크플로 · 셸 스크립트 정적 분석` — GitHub Actions YAML 구문·표현식 타입·권한 오류와 워크플로 내장 bash 스크립트 결함(SC 코드)을 동시 차단
-- **공식 문서 루트**: [https://github.com/rhysd/actionlint/blob/main/docs/checks.md](https://github.com/rhysd/actionlint/blob/main/docs/checks.md)
+- **공식 문서 루트**: [https://github.com/rhysd/actionlint/blob/main/docs/usage.md](https://github.com/rhysd/actionlint/blob/main/docs/usage.md)
 - **오픈소스 저장소 (고정 기준 `011a6d15e749bb3f2d771eed9c7aa0e7e3e10ee7`)**: [https://github.com/rhysd/actionlint](https://github.com/rhysd/actionlint)
 
 ### 우리 저장소 사용 위치
@@ -318,7 +318,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 ## npm audit & SPDX 오픈소스 라이선스 게이트 (`npm (Node 24) · check_license_policy.py`)
 
 - **분류 · 역할**: `의존성 취약점 · 라이선스 컴플라이언스 (CI/CD)` — 프론트엔드 HIGH/CRITICAL 취약점 차단 및 Gradle·npm·CycloneDX SBOM 전체 대상 재귀 SPDX 라이선스 정책 강제
-- **공식 문서 루트**: [https://docs.npmjs.com/cli/v11/commands/npm-audit](https://docs.npmjs.com/cli/v11/commands/npm-audit)
+- **공식 문서 루트**: [https://docs.npmjs.com/cli/v11/](https://docs.npmjs.com/cli/v11/)
 - **오픈소스 저장소 (고정 기준 `libnpmpack-v8.0.6`)**: [https://github.com/npm/cli](https://github.com/npm/cli)
 
 ### 우리 저장소 사용 위치
@@ -347,7 +347,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 ## JUnit (Jupiter API · Platform 6.1.3) (`Platform 6.1.3 (Boot 4.2 정렬)`)
 
 - **분류 · 역할**: `Java 테스트 실행 프레임워크` — 단위·WebMVC 슬라이스·실제 PostgreSQL/PubSub 통합·동시성·계약 회귀 9계층 백엔드 테스트 실행
-- **공식 문서 루트**: [https://junit.org/junit5/docs/current/user-guide/](https://junit.org/junit5/docs/current/user-guide/)
+- **공식 문서 루트**: [https://docs.junit.org/current/user-guide/](https://docs.junit.org/current/user-guide/)
 - **오픈소스 저장소 (고정 기준 `r5.11.4`)**: [https://github.com/junit-team/junit5](https://github.com/junit-team/junit5)
 
 ### 우리 저장소 사용 위치
@@ -362,7 +362,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 
 | 세부 기술 · 개념 | 공식 문서 절 링크 | 동작 원리 및 적용 포인트 |
 | :--- | :--- | :--- |
-| **JUnit Jupiter 확장 모델 및 생명주기** | [바로가기](https://junit.org/junit5/docs/current/user-guide/#extensions) | HierarchicalTestEngine이 ExtensionContext 트리를 구성해 Spring/Testcontainers 확장 생명주기를 조율 |
+| **JUnit Jupiter 확장 모델 및 생명주기** | [바로가기](https://docs.junit.org/current/extensions/overview.html) | HierarchicalTestEngine이 ExtensionContext 트리를 구성해 Spring/Testcontainers 확장 생명주기를 조율 |
 
 ### 오픈소스 구현 원리 · 예시 추적
 
@@ -394,7 +394,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 
 | 추적 대상 | 고정 퍼머링크 (태그 / 커밋 해시) | 원리 및 코드 포인트 |
 | :--- | :--- | :--- |
-| **ArchUnit Architectures 레이어 규칙 빌더** | [소스 코드 보기](https://github.com/TNG/ArchUnit/blob/v1.5.1/archunit/src/main/java/com/tngtech/archunit/library/Architectures.java#L1-L31) | layeredArchitecture() DSL로 계층 정의와 허용 접근 방향을 ArchRule로 컴파일 |
+| **ArchUnit Architectures 레이어 규칙 빌더** | [소스 코드 보기](https://github.com/TNG/ArchUnit/blob/v1.5.1/archunit/src/main/java/com/tngtech/archunit/library/Architectures.java#L113-L143) | layeredArchitecture() DSL로 계층 정의와 허용 접근 방향을 ArchRule로 컴파일 |
 
 ---
 

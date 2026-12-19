@@ -20,17 +20,17 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 - [Spring Boot (`4.2.0` — 애플리케이션 프레임워크)](#spring-boot-420)
 - [Spring Framework (`7.x (Spring Boot 4.2.0 관리)` — 코어 컨테이너 · 웹 · 트랜잭션)](#spring-framework-7x-spring-boot-420-관리)
 - [Spring Security (`7.x (Spring Boot 4.2.0 관리)` — 인증 · 인가 · 웹 보안)](#spring-security-7x-spring-boot-420-관리)
-- [Spring Data JPA & Hibernate ORM (`Hibernate 7.x (Spring Boot 4.2.0 관리)` — 객체 관계 매핑 (ORM · 명령 모델))](#spring-data-jpa-hibernate-orm-hibernate-7x-spring-boot-420-관리)
+- [Spring Data JPA & Hibernate ORM (`Hibernate 7.x (Spring Boot 4.2.0 관리)` — 객체 관계 매핑 (ORM · 명령 모델))](#spring-data-jpa--hibernate-orm-hibernate-7x-spring-boot-420-관리)
 - [jOOQ (`3.x (Spring Boot 4.2.0 관리)` — 타입 안전 SQL DSL (질의 · 고성능 쓰기))](#jooq-3x-spring-boot-420-관리)
 - [Flyway (`11.x (Spring Boot 4.2.0 관리)` — 데이터베이스 스키마 마이그레이션)](#flyway-11x-spring-boot-420-관리)
-- [PostgreSQL (`18 (운영 Cloud SQL · 통합 테스트)` — 관계형 데이터베이스)](#postgresql-18-운영-cloud-sql-통합-테스트)
-- [gRPC Java & Protocol Buffers (`protoc 4.33.6 · plugin 0.9.5 · grpc-java` — 원격 프로시저 호출 · 직렬화)](#grpc-java-protocol-buffers-protoc-4336-plugin-095-grpc-java)
+- [PostgreSQL (`18 (운영 Cloud SQL · 통합 테스트)` — 관계형 데이터베이스)](#postgresql-18-운영-cloud-sql--통합-테스트)
+- [gRPC Java & Protocol Buffers (`protoc 4.33.6 · plugin 0.9.5 · grpc-java` — 원격 프로시저 호출 · 직렬화)](#grpc-java--protocol-buffers-protoc-4336--plugin-095--grpc-java)
 - [Resilience4j (`2.x (Spring Cloud 2026.0.0 관리)` — 회복 탄력성 · 장애 격리)](#resilience4j-2x-spring-cloud-202600-관리)
 - [springdoc-openapi (`3.2.1` — API 명세 · 계약 자동화)](#springdoc-openapi-321)
 - [Spring Cloud GCP Pub/Sub (`9.0.0` — 비동기 메시징 (GKE 선택 모드))](#spring-cloud-gcp-pubsub-900)
 - [HikariCP (`6.x (Spring Boot 4.2.0 관리)` — JDBC 커넥션 풀)](#hikaricp-6x-spring-boot-420-관리)
 - [Jackson 3 (tools.jackson) (`3.x (Spring Boot 4.2.0 관리)` — JSON 직렬화 · 역직렬화)](#jackson-3-toolsjackson-3x-spring-boot-420-관리)
-- [Lombok · JSpecify · Jakarta Bean Validation (`Boot 4.2 관리 · JSpecify 1.0 · Jakarta Validation` — 컴파일 타임 코드 생성 · 널 안전성 · 입력 검증)](#lombok-jspecify-jakarta-bean-validation-boot-42-관리-jspecify-10-jakarta-validation)
+- [Lombok · JSpecify · Jakarta Bean Validation (`Boot 4.2 관리 · JSpecify 1.0 · Jakarta Validation` — 컴파일 타임 코드 생성 · 널 안전성 · 입력 검증)](#lombok--jspecify--jakarta-bean-validation-boot-42-관리--jspecify-10--jakarta-validation)
 - [Gradle (Kotlin DSL) (`9.9.4` — JVM 빌드 자동화)](#gradle-kotlin-dsl-994)
 
 ---
@@ -223,7 +223,7 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 | 추적 대상 | 고정 퍼머링크 (태그 / 커밋 해시) | 원리 및 코드 포인트 |
 | :--- | :--- | :--- |
 | **SelectSeekStepN 키셋 DSL 인터페이스** | [소스 코드 보기](https://github.com/jOOQ/jOOQ/blob/version-3.21.10/jOOQ/src/main/java/org/jooq/SelectSeekStepN.java#L85-L115) | 복합 정렬 키를 튜플 비교 조건(row value expression)으로 조립하는 플루언트 API 계약 |
-| **SelectForUpdateWaitStep.skipLocked()** | [소스 코드 보기](https://github.com/jOOQ/jOOQ/blob/version-3.21.10/jOOQ/src/main/java/org/jooq/SelectForUpdateWaitStep.java#L148-L149) | PostgreSQL FOR UPDATE SKIP LOCKED 구문을 AST 노드로 렌더링하는 단계 인터페이스 |
+| **SelectForUpdateWaitStep.skipLocked()** | [소스 코드 보기](https://github.com/jOOQ/jOOQ/blob/version-3.21.10/jOOQ/src/main/java/org/jooq/SelectForUpdateWaitStep.java#L140-L149) | PostgreSQL FOR UPDATE SKIP LOCKED 구문을 AST 노드로 렌더링하는 단계 인터페이스 |
 | **GenerationTool 코드 생성 진입점** | [소스 코드 보기](https://github.com/jOOQ/jOOQ/blob/version-3.21.10/jOOQ-codegen/src/main/java/org/jooq/codegen/GenerationTool.java#L123-L158) | JDBC 메타데이터를 읽어 테이블·레코드·키 Java 클래스를 출력하는 코드 생성 엔진 |
 
 ---
@@ -492,7 +492,7 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 | 추적 대상 | 고정 퍼머링크 (태그 / 커밋 해시) | 원리 및 코드 포인트 |
 | :--- | :--- | :--- |
 | **Lombok HandleBuilder AST 핸들러** | [소스 코드 보기](https://github.com/projectlombok/lombok/blob/effbae9382a9c5e93d141446287af82d50cda53f/src/core/lombok/javac/handlers/HandleBuilder.java#L88-L118) | javac 내부 AST를 조작해 불변 빌더 클래스와 toBuilder 메서드를 컴파일 시 생성 |
-| **JSpecify @Nullable 타입 어노테이션 정의** | [소스 코드 보기](https://github.com/jspecify/jspecify/blob/v1.0.1/src/main/java/org/jspecify/annotations/Nullable.java#L148-L148) | TYPE_USE 타깃으로 제네릭·반환값·필드의 널 허용 계약을 표준화 |
+| **JSpecify @Nullable 타입 어노테이션 정의** | [소스 코드 보기](https://github.com/jspecify/jspecify/blob/v1.0.1/src/main/java/org/jspecify/annotations/Nullable.java#L145-L148) | TYPE_USE 타깃으로 제네릭·반환값·필드의 널 허용 계약을 표준화 |
 | **Jakarta Bean Validation Validator 인터페이스** | [소스 코드 보기](https://github.com/jakartaee/validation/blob/4.0.0-M1/src/main/java/jakarta/validation/Validator.java#L23-L53) | 객체 그래프의 제약 위반 집합(Set<ConstraintViolation>)을 산출하는 핵심 검증 계약 |
 
 ---

@@ -20,6 +20,22 @@
       "path": "../adr/0001-architecture-and-tech-stack.md"
     }
   ],
+  "manifest_coverage": {
+    "gradle_files": [
+      "backend/build.gradle.kts",
+      "backend/settlebook-api/build.gradle.kts",
+      "backend/external-simulator/build.gradle.kts"
+    ],
+    "pyproject_files": [],
+    "package_json_files": [
+      "frontend/package.json"
+    ],
+    "workflow_dir": ".github/workflows",
+    "terraform_dirs": [
+      "infra/terraform"
+    ],
+    "ignore": {}
+  },
   "domains": [
     {
       "id": "01-backend-and-data",
@@ -109,7 +125,12 @@
           "url": "https://github.com/openjdk/jdk/blob/jdk-25+36/src/hotspot/share/oops/markWord.hpp#L77-L107",
           "principle": "UseCompactObjectHeaders 활성화 시 클래스 포인터와 잠금 비트를 단일 64비트 워드에 압축 배치"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "actions/setup-java"
+        ]
+      }
     },
     {
       "id": "spring-boot",
@@ -167,7 +188,16 @@
           "url": "https://github.com/spring-projects/spring-boot/blob/v4.2.0/module/spring-boot-web-server/src/main/java/org/springframework/boot/web/server/GracefulShutdownCallback.java#L15-L23",
           "principle": "임베디드 서블릿 컨테이너가 활성 요청 소진 완료 또는 타임아웃 결과를 콜백으로 보고하는 계약"
         }
-      ]
+      ],
+      "tracks": {
+        "gradle": [
+          "org.springframework.boot:spring-boot-starter-actuator",
+          "org.springframework.boot:spring-boot-starter-actuator-test",
+          "org.springframework.boot:spring-boot-starter-webmvc",
+          "org.springframework.boot:spring-boot-starter-webmvc-test",
+          "org.springframework.cloud:spring-cloud-dependencies"
+        ]
+      }
     },
     {
       "id": "spring-framework",
@@ -230,7 +260,12 @@
           "url": "https://github.com/spring-projects/spring-framework/blob/v6.2.1/spring-web/src/main/java/org/springframework/http/ProblemDetail.java#L52-L87",
           "principle": "type·title·status·detail·instance 및 확장 properties 필드를 보관하는 RFC 9457 값 객체"
         }
-      ]
+      ],
+      "tracks": {
+        "gradle": [
+          "org.springframework.boot:spring-boot-starter-restclient"
+        ]
+      }
     },
     {
       "id": "spring-security",
@@ -288,7 +323,15 @@
           "url": "https://github.com/spring-projects/spring-security/blob/6.4.2/oauth2/oauth2-resource-server/src/main/java/org/springframework/security/oauth2/server/resource/authentication/JwtAuthenticationProvider.java#L86-L121",
           "principle": "JwtDecoder로 서명을 검증한 뒤 JwtAuthenticationConverter로 GrantedAuthority 목록 생성"
         }
-      ]
+      ],
+      "tracks": {
+        "gradle": [
+          "org.springframework.boot:spring-boot-starter-security",
+          "org.springframework.boot:spring-boot-starter-security-test",
+          "org.springframework.boot:spring-boot-starter-security-oauth2-resource-server",
+          "org.springframework.boot:spring-boot-starter-security-oauth2-resource-server-test"
+        ]
+      }
     },
     {
       "id": "spring-data-jpa-hibernate",
@@ -341,7 +384,13 @@
           "url": "https://github.com/hibernate/hibernate-orm/blob/6.6.4/hibernate-core/src/main/java/org/hibernate/internal/SessionImpl.java#L202-L232",
           "principle": "1차 캐시·더티 체킹·쓰기 지연(ActionQueue) 플러시 주기를 관리하는 핵심 세션 구현"
         }
-      ]
+      ],
+      "tracks": {
+        "gradle": [
+          "org.springframework.boot:spring-boot-starter-data-jpa",
+          "org.springframework.boot:spring-boot-starter-data-jpa-test"
+        ]
+      }
     },
     {
       "id": "jooq",
@@ -396,7 +445,7 @@
         },
         {
           "label": "SelectForUpdateWaitStep.skipLocked()",
-          "url": "https://github.com/jOOQ/jOOQ/blob/version-3.21.10/jOOQ/src/main/java/org/jooq/SelectForUpdateWaitStep.java#L148-L149",
+          "url": "https://github.com/jOOQ/jOOQ/blob/version-3.21.10/jOOQ/src/main/java/org/jooq/SelectForUpdateWaitStep.java#L140-L149",
           "principle": "PostgreSQL FOR UPDATE SKIP LOCKED 구문을 AST 노드로 렌더링하는 단계 인터페이스"
         },
         {
@@ -404,7 +453,14 @@
           "url": "https://github.com/jOOQ/jOOQ/blob/version-3.21.10/jOOQ-codegen/src/main/java/org/jooq/codegen/GenerationTool.java#L123-L158",
           "principle": "JDBC 메타데이터를 읽어 테이블·레코드·키 Java 클래스를 출력하는 코드 생성 엔진"
         }
-      ]
+      ],
+      "tracks": {
+        "gradle": [
+          "org.jooq:jooq-codegen",
+          "org.springframework.boot:spring-boot-starter-jooq",
+          "org.springframework.boot:spring-boot-starter-jooq-test"
+        ]
+      }
     },
     {
       "id": "flyway",
@@ -457,7 +513,14 @@
           "url": "https://github.com/flyway/flyway/blob/flyway-13.15.0/flyway-core/src/main/java/org/flywaydb/core/internal/command/DbValidate.java#L51-L86",
           "principle": "로컬 마이그레이션 파일과 DB 이력의 상태·체크섬·ignoreMigrationPatterns 규칙을 대조"
         }
-      ]
+      ],
+      "tracks": {
+        "gradle": [
+          "org.flywaydb:flyway-database-postgresql",
+          "org.springframework.boot:spring-boot-starter-flyway",
+          "org.springframework.boot:spring-boot-starter-flyway-test"
+        ]
+      }
     },
     {
       "id": "postgresql-18",
@@ -525,7 +588,12 @@
           "url": "https://github.com/postgres/postgres/blob/REL_17_2/src/backend/access/nbtree/nbtsearch.c#L75-L110",
           "principle": "_bt_search()가 루트에서 리프까지 키셋 스캔 키로 직접 하강해 OFFSET 풀스캔 제거"
         }
-      ]
+      ],
+      "tracks": {
+        "gradle": [
+          "org.postgresql:postgresql"
+        ]
+      }
     },
     {
       "id": "grpc-protobuf-java",
@@ -583,7 +651,17 @@
           "url": "https://github.com/protocolbuffers/protobuf/blob/v37.0/java/core/src/main/java/com/google/protobuf/CodedInputStream.java#L41-L71",
           "principle": "와이어 타입과 Varint 필드를 제로카피 버퍼로 순차 디코딩하는 핵심 스트림 구현"
         }
-      ]
+      ],
+      "tracks": {
+        "gradle": [
+          "com.google.protobuf:protoc",
+          "io.grpc:grpc-inprocess",
+          "io.grpc:grpc-netty-shaded",
+          "io.grpc:grpc-protobuf",
+          "io.grpc:grpc-stub",
+          "javax.annotation:javax.annotation-api"
+        ]
+      }
     },
     {
       "id": "resilience4j",
@@ -632,7 +710,12 @@
           "url": "https://github.com/resilience4j/resilience4j/blob/v2.4.0/resilience4j-micrometer/src/main/java/io/github/resilience4j/micrometer/tagged/TaggedCircuitBreakerMetrics.java#L29-L59",
           "principle": "CircuitBreaker 이벤트와 상태를 Micrometer Gauge/Counter 태그로 등록하는 어댑터"
         }
-      ]
+      ],
+      "tracks": {
+        "gradle": [
+          "org.springframework.cloud:spring-cloud-starter-circuitbreaker-resilience4j"
+        ]
+      }
     },
     {
       "id": "springdoc-openapi",
@@ -671,7 +754,12 @@
           "url": "https://github.com/springdoc/springdoc-openapi/blob/v3.3.0/springdoc-openapi-starter-webmvc-api/src/main/java/org/springdoc/webmvc/api/OpenApiWebMvcResource.java#L55-L85",
           "principle": "RequestMappingHandlerMapping을 순회해 경로·요청·응답 스키마를 조립하는 WebMVC 컨트롤러"
         }
-      ]
+      ],
+      "tracks": {
+        "gradle": [
+          "org.springdoc:springdoc-openapi-starter-webmvc-ui"
+        ]
+      }
     },
     {
       "id": "spring-cloud-gcp-pubsub",
@@ -710,7 +798,13 @@
           "url": "https://github.com/GoogleCloudPlatform/spring-cloud-gcp/blob/v9.0.0/spring-cloud-gcp-pubsub/src/main/java/com/google/cloud/spring/pubsub/core/PubSubTemplate.java#L43-L78",
           "principle": "PublisherFactory·SubscriberFactory와 Jackson/메시지 변환기를 조율하는 템플릿 클래스"
         }
-      ]
+      ],
+      "tracks": {
+        "gradle": [
+          "com.google.cloud:spring-cloud-gcp-dependencies",
+          "com.google.cloud:spring-cloud-gcp-starter-pubsub"
+        ]
+      }
     },
     {
       "id": "hikaricp",
@@ -831,7 +925,7 @@
         },
         {
           "label": "JSpecify @Nullable 타입 어노테이션 정의",
-          "url": "https://github.com/jspecify/jspecify/blob/v1.0.1/src/main/java/org/jspecify/annotations/Nullable.java#L148-L148",
+          "url": "https://github.com/jspecify/jspecify/blob/v1.0.1/src/main/java/org/jspecify/annotations/Nullable.java#L145-L148",
           "principle": "TYPE_USE 타깃으로 제네릭·반환값·필드의 널 허용 계약을 표준화"
         },
         {
@@ -839,7 +933,14 @@
           "url": "https://github.com/jakartaee/validation/blob/4.0.0-M1/src/main/java/jakarta/validation/Validator.java#L23-L53",
           "principle": "객체 그래프의 제약 위반 집합(Set<ConstraintViolation>)을 산출하는 핵심 검증 계약"
         }
-      ]
+      ],
+      "tracks": {
+        "gradle": [
+          "org.projectlombok:lombok",
+          "org.springframework.boot:spring-boot-starter-validation",
+          "org.springframework.boot:spring-boot-starter-validation-test"
+        ]
+      }
     },
     {
       "id": "gradle",
@@ -883,7 +984,12 @@
           "url": "https://github.com/gradle/gradle/blob/v9.9.4/platforms/jvm/toolchains-jvm/src/main/java/org/gradle/jvm/toolchain/internal/DefaultJavaToolchainService.java#L34-L64",
           "principle": "JavaToolchainSpec 요구 사양에 일치하는 JDK를 로컬 탐색·프로비저닝해 컴파일러에 주입"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "gradle/actions/setup-gradle"
+        ]
+      }
     },
     {
       "id": "nextjs-16",
@@ -936,7 +1042,13 @@
           "url": "https://github.com/vercel/next.js/blob/v15.1.3/packages/next/src/server/web/spec-extension/response.ts#L36-L66",
           "principle": "표준 Web Response를 확장해 프록시 리라이트·쿠키·보안 헤더를 주입하는 응답 객체"
         }
-      ]
+      ],
+      "tracks": {
+        "npm": [
+          "next",
+          "eslint-config-next"
+        ]
+      }
     },
     {
       "id": "react-19",
@@ -985,7 +1097,15 @@
           "url": "https://github.com/facebook/react/blob/v19.0.0/packages/react/src/ReactHooks.js#L114-L144",
           "principle": "현재 렌더링 중인 Fiber의 ReactCurrentDispatcher로 효과 훅을 위임하는 진입점"
         }
-      ]
+      ],
+      "tracks": {
+        "npm": [
+          "react",
+          "react-dom",
+          "@types/react",
+          "@types/react-dom"
+        ]
+      }
     },
     {
       "id": "typescript",
@@ -1024,7 +1144,13 @@
           "url": "https://github.com/microsoft/TypeScript/blob/v5.7.2/src/compiler/checker.ts#L1470-L1500",
           "principle": "바인딩된 AST 심볼 테이블을 순회하며 구조적 서브타이핑과 제어 흐름 타입 좁히기를 수행"
         }
-      ]
+      ],
+      "tracks": {
+        "npm": [
+          "typescript",
+          "@types/node"
+        ]
+      }
     },
     {
       "id": "tailwindcss-4",
@@ -1059,7 +1185,13 @@
           "url": "https://github.com/tailwindlabs/tailwindcss/blob/v4.3.5/packages/tailwindcss/src/index.ts#L714-L744",
           "principle": "CSS 규칙과 테마 변수를 AST로 파싱하고 사용된 유틸리티 후보 클래스만 주문형 컴파일"
         }
-      ]
+      ],
+      "tracks": {
+        "npm": [
+          "tailwindcss",
+          "@tailwindcss/postcss"
+        ]
+      }
     },
     {
       "id": "recharts",
@@ -1094,7 +1226,12 @@
           "url": "https://github.com/recharts/recharts/blob/v3.11.3/src/chart/BarChart.tsx#L15-L30",
           "principle": "CartesianChartProps를 받아 직교 좌표계 레이아웃과 막대 시리즈를 렌더링하는 래퍼"
         }
-      ]
+      ],
+      "tracks": {
+        "npm": [
+          "recharts"
+        ]
+      }
     },
     {
       "id": "lucide-react",
@@ -1103,7 +1240,7 @@
       "version": "1.91.0",
       "category": "벡터 아이콘 라이브러리",
       "role": "트리 셰이킹 지원 SVG 아이콘으로 대시보드 KPI·내비게이션·테마 토글 표현",
-      "official_doc_root": "https://lucide.dev/guide/packages/lucide-react",
+      "official_doc_root": "https://lucide.dev/guide/",
       "oss_repo": "https://github.com/lucide-icons/lucide",
       "oss_ref": "1.94.0",
       "used_in": [
@@ -1126,10 +1263,15 @@
       "oss_traces": [
         {
           "label": "createLucideIcon SVG 팩토리",
-          "url": "https://github.com/lucide-icons/lucide/blob/1.94.0/packages/lucide-react/src/createLucideIcon.ts#L54-L54",
+          "url": "https://github.com/lucide-icons/lucide/blob/1.94.0/packages/lucide-react/src/createLucideIcon.ts#L28-L54",
           "principle": "아이콘 노드 배열을 표준 24x24 SVG React 엘리먼트로 감싸는 공통 팩토리"
         }
-      ]
+      ],
+      "tracks": {
+        "npm": [
+          "lucide-react"
+        ]
+      }
     },
     {
       "id": "ajv",
@@ -1168,7 +1310,13 @@
           "url": "https://github.com/ajv-validator/ajv/blob/v8.20.0/lib/2020.ts#L10-L40",
           "principle": "AjvCore를 확장해 OpenAPI 3.1 호환 2020-12 메타 스키마와 키워드 집합을 등록"
         }
-      ]
+      ],
+      "tracks": {
+        "npm": [
+          "ajv",
+          "ajv-formats"
+        ]
+      }
     },
     {
       "id": "grpc-node",
@@ -1207,7 +1355,13 @@
           "url": "https://github.com/grpc/grpc-node/blob/5e0c170d4c3ccb7c027344663c009fde8db8bee9/packages/grpc-js/src/client.ts#L120-L150",
           "principle": "HTTP/2 채널 위에서 단항(makeUnaryRequest) 및 서버 스트림(makeServerStreamRequest)을 조율"
         }
-      ]
+      ],
+      "tracks": {
+        "npm": [
+          "@grpc/grpc-js",
+          "@grpc/proto-loader"
+        ]
+      }
     },
     {
       "id": "nodejs-24",
@@ -1246,7 +1400,12 @@
           "url": "https://github.com/nodejs/node/blob/v24.0.0/lib/internal/webstreams/readablestream.js#L243-L273",
           "principle": "컨트롤러 큐·리더 락·cancel() 프로미스 전파를 구현하는 WHATWG Web Streams 코어"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "actions/setup-node"
+        ]
+      }
     },
     {
       "id": "eslint",
@@ -1286,7 +1445,13 @@
           "url": "https://github.com/eslint/eslint/blob/v10.17.0/lib/linter/linter.js#L772-L802",
           "principle": "소스를 ESTree AST로 파싱하고 등록된 규칙 리스너를 순회하며 진단 메시지를 수집"
         }
-      ]
+      ],
+      "tracks": {
+        "npm": [
+          "eslint",
+          "typescript-eslint"
+        ]
+      }
     },
     {
       "id": "vitest",
@@ -1335,7 +1500,17 @@
           "url": "https://github.com/testing-library/react-testing-library/blob/v16.3.3/src/pure.js#L238-L268",
           "principle": "DOM 컨테이너에 컴포넌트를 마운트하고 쿼리 바인딩 및 사후 cleanup 레지스트리에 등록"
         }
-      ]
+      ],
+      "tracks": {
+        "npm": [
+          "vitest",
+          "@testing-library/react",
+          "@testing-library/jest-dom",
+          "@vitejs/plugin-react",
+          "@vitest/coverage-v8",
+          "jsdom"
+        ]
+      }
     },
     {
       "id": "playwright",
@@ -1383,7 +1558,12 @@
           "url": "https://github.com/microsoft/playwright/blob/v1.66.1/packages/playwright-core/src/client/page.ts#L574-L604",
           "principle": "URL 매칭 패턴과 비동기 핸들러를 브라우저 컨텍스트 네트워크 파이프라인에 등록"
         }
-      ]
+      ],
+      "tracks": {
+        "npm": [
+          "@playwright/test"
+        ]
+      }
     },
     {
       "id": "google-cloud-run",
@@ -1432,7 +1612,16 @@
           "url": "https://github.com/hashicorp/terraform-provider-google/blob/v8.12.0/google/services/cloudrunv2/resource_cloud_run_v2_service.go#L96-L126",
           "principle": "google_cloud_run_v2_service 스키마·스케일링·인그레스·Direct VPC 필드를 API 요청으로 변환"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "google-github-actions/setup-gcloud"
+        ],
+        "terraform_providers": [
+          "hashicorp/google",
+          "hashicorp/google-beta"
+        ]
+      }
     },
     {
       "id": "google-cloud-sql",
@@ -1570,7 +1759,7 @@
       "version": "Billing Budgets · Catalog API v1",
       "category": "클라우드 비용 통제 · 단가 실측",
       "role": "크레딧 포함 월간 예산 경보(50/80/100%)와 서울 리전 실시간 SKU 단가·주문당 원가 시뮬레이션",
-      "official_doc_root": "https://cloud.google.com/billing/docs/how-to/budgets",
+      "official_doc_root": "https://cloud.google.com/billing/docs",
       "oss_repo": "https://github.com/hashicorp/terraform-provider-google",
       "oss_ref": "v8.12.0",
       "used_in": [
@@ -1663,7 +1852,16 @@
           "url": "https://github.com/hashicorp/terraform/blob/b32cc59736f35b2498b267aa683ae043cbb05a59/internal/terraform/node_check.go#L153-L183",
           "principle": "DAG 평가 그래프 말단에서 assert 조건식을 평가하고 진단 경고를 수집하는 구현"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "hashicorp/setup-terraform"
+        ],
+        "terraform_providers": [
+          "hashicorp/random",
+          "hashicorp/tls"
+        ]
+      }
     },
     {
       "id": "docker-compose",
@@ -1760,7 +1958,12 @@
           "url": "https://github.com/helm/helm/blob/v4.3.3/pkg/action/upgrade.go#L164-L194",
           "principle": "이전 릴리스와 신규 매니페스트의 3-way 전략적 병합 및 실패 시 자동 롤백 처리"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "azure/setup-helm"
+        ]
+      }
     },
     {
       "id": "argocd",
@@ -1856,7 +2059,7 @@
       "version": "google-github-actions/auth v3 (SHA 고정)",
       "category": "무키 클라우드 인증 (CD 보안)",
       "role": "장기 JSON 서비스 계정 키 없이 GitHub Actions OIDC 단기 토큰을 GCP IAM 단기 액세스 토큰으로 교환",
-      "official_doc_root": "https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines",
+      "official_doc_root": "https://cloud.google.com/iam/docs/workload-identity-federation",
       "oss_repo": "https://github.com/google-github-actions/auth",
       "oss_ref": "7c6bc770dae815cd3e89ee6cdf493a5fab2cc093",
       "used_in": [
@@ -1886,7 +2089,12 @@
           "url": "https://github.com/google-github-actions/auth/blob/7c6bc770dae815cd3e89ee6cdf493a5fab2cc093/src/main.ts#L62-L92",
           "principle": "GitHub Actions OIDC ID 토큰을 받아 GCP STS 교환 후 서비스 계정 액세스 토큰으로 변환"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "google-github-actions/auth"
+        ]
+      }
     },
     {
       "id": "cyclonedx-sbom",
@@ -1895,7 +2103,7 @@
       "version": "1.6 (Trivy 생성)",
       "category": "소프트웨어 자재 명세서 (공급망 투명성)",
       "role": "컨테이너 3종의 OS·앱 패키지 구성 요소를 기계 판독 가능한 JSON으로 추출해 라이선스·취약점 추적",
-      "official_doc_root": "https://cyclonedx.org/specification/overview/",
+      "official_doc_root": "https://cyclonedx.org/docs/",
       "oss_repo": "https://github.com/CycloneDX/specification",
       "oss_ref": "1.7.2",
       "used_in": [
@@ -1930,7 +2138,7 @@
       "version": "actions/attest-build-provenance v4",
       "category": "빌드 출처 암호화 증명 (공급망 무결성)",
       "role": "Artifact Registry에 푸시된 @sha256 컨테이너 다이제스트에 서명된 SLSA v1.0 빌드 출처 증명서 부착",
-      "official_doc_root": "https://slsa.dev/spec/v1.0/provenance",
+      "official_doc_root": "https://slsa.dev/spec/v1.0/",
       "oss_repo": "https://github.com/actions/attest-build-provenance",
       "oss_ref": "v4.2.2",
       "used_in": [
@@ -1961,7 +2169,12 @@
           "url": "https://github.com/actions/attest-build-provenance/blob/v4.2.2/action.yml#L1-L36",
           "principle": "subject-name/subject-digest 입력을 받아 Sigstore Fulcio 인증서로 SLSA 증명서 발급"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "actions/attest-build-provenance"
+        ]
+      }
     },
     {
       "id": "github-actions",
@@ -2010,7 +2223,16 @@
           "url": "https://github.com/actions/create-github-app-token/blob/f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc/action.yml#L1-L31",
           "principle": "정적 PAT 대신 1시간 유효 설치 토큰을 최소 권한으로 발급해 PR 자동화 수행"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "actions/checkout",
+          "actions/create-github-app-token",
+          "actions/download-artifact",
+          "actions/upload-artifact",
+          "github/codeql-action/upload-sarif"
+        ]
+      }
     },
     {
       "id": "tflint",
@@ -2049,7 +2271,12 @@
           "url": "https://github.com/terraform-linters/tflint/blob/v0.64.0/tflint/runner.go#L42-L72",
           "principle": "HCL 모듈 트리와 어노테이션을 로드해 규칙 플러그인에 평가 컨텍스트를 제공"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "terraform-linters/setup-tflint"
+        ]
+      }
     },
     {
       "id": "checkov",
@@ -2084,7 +2311,12 @@
           "url": "https://github.com/bridgecrewio/checkov/blob/3.3.10/checkov/common/runners/runner_registry.py#L81-L111",
           "principle": "선택된 프레임워크 러너를 병렬 실행하고 정책 위반 결과를 집계해 종료 코드를 결정"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "bridgecrewio/checkov-action"
+        ]
+      }
     },
     {
       "id": "trivy",
@@ -2128,7 +2360,12 @@
           "url": "https://github.com/aquasecurity/trivy/blob/4cdb2db63d52cfb5f6c9199e2d08196f2bb9dc77/pkg/misconf/scanner.go#L148-L178",
           "principle": "파일시스템에서 IaC 파일을 탐지해 내장 OPA Rego 정책 엔진으로 오구성 판정"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "aquasecurity/trivy-action"
+        ]
+      }
     },
     {
       "id": "infracost",
@@ -2167,7 +2404,12 @@
           "url": "https://github.com/infracost/infracost/blob/v0.10.47/internal/prices/prices.go#L45-L75",
           "principle": "리소스별 비용 컴포넌트를 Cloud Pricing API에 일괄 질의해 월간 추정 단가를 채우는 엔진"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "infracost/actions/setup"
+        ]
+      }
     },
     {
       "id": "gitleaks",
@@ -2206,7 +2448,12 @@
           "url": "https://github.com/gitleaks/gitleaks/blob/v8.30.1/detect/detect.go#L196-L226",
           "principle": "Aho-Corasick 프리필터 후 규칙 정규식·엔트로피·allowlist를 순차 평가해 Finding 반환"
         }
-      ]
+      ],
+      "tracks": {
+        "actions": [
+          "gitleaks/gitleaks-action"
+        ]
+      }
     },
     {
       "id": "actionlint-shellcheck",
@@ -2215,7 +2462,7 @@
       "version": "actionlint v1.7.12 · ShellCheck",
       "category": "CI 워크플로 · 셸 스크립트 정적 분석",
       "role": "GitHub Actions YAML 구문·표현식 타입·권한 오류와 워크플로 내장 bash 스크립트 결함(SC 코드)을 동시 차단",
-      "official_doc_root": "https://github.com/rhysd/actionlint/blob/main/docs/checks.md",
+      "official_doc_root": "https://github.com/rhysd/actionlint/blob/main/docs/usage.md",
       "oss_repo": "https://github.com/rhysd/actionlint",
       "oss_ref": "011a6d15e749bb3f2d771eed9c7aa0e7e3e10ee7",
       "used_in": [
@@ -2360,7 +2607,7 @@
       "version": "npm (Node 24) · check_license_policy.py",
       "category": "의존성 취약점 · 라이선스 컴플라이언스 (CI/CD)",
       "role": "프론트엔드 HIGH/CRITICAL 취약점 차단 및 Gradle·npm·CycloneDX SBOM 전체 대상 재귀 SPDX 라이선스 정책 강제",
-      "official_doc_root": "https://docs.npmjs.com/cli/v11/commands/npm-audit",
+      "official_doc_root": "https://docs.npmjs.com/cli/v11/",
       "oss_repo": "https://github.com/npm/cli",
       "oss_ref": "libnpmpack-v8.0.6",
       "used_in": [
@@ -2404,7 +2651,7 @@
       "version": "Platform 6.1.3 (Boot 4.2 정렬)",
       "category": "Java 테스트 실행 프레임워크",
       "role": "단위·WebMVC 슬라이스·실제 PostgreSQL/PubSub 통합·동시성·계약 회귀 9계층 백엔드 테스트 실행",
-      "official_doc_root": "https://junit.org/junit5/docs/current/user-guide/",
+      "official_doc_root": "https://docs.junit.org/current/user-guide/",
       "oss_repo": "https://github.com/junit-team/junit5",
       "oss_ref": "r5.11.4",
       "used_in": [
@@ -2424,7 +2671,7 @@
       "official_doc_topics": [
         {
           "topic": "JUnit Jupiter 확장 모델 및 생명주기",
-          "url": "https://junit.org/junit5/docs/current/user-guide/#extensions",
+          "url": "https://docs.junit.org/current/extensions/overview.html",
           "principle": "HierarchicalTestEngine이 ExtensionContext 트리를 구성해 Spring/Testcontainers 확장 생명주기를 조율"
         }
       ],
@@ -2434,7 +2681,12 @@
           "url": "https://github.com/junit-team/junit5/blob/r5.11.4/junit-jupiter-engine/src/main/java/org/junit/jupiter/engine/JupiterTestEngine.java#L41-L71",
           "principle": "테스트 클래스·메서드 디스크립터 트리를 탐색하고 확장 콜백 순서대로 실행"
         }
-      ]
+      ],
+      "tracks": {
+        "gradle": [
+          "org.junit.platform:junit-platform-launcher"
+        ]
+      }
     },
     {
       "id": "archunit",
@@ -2462,10 +2714,15 @@
       "oss_traces": [
         {
           "label": "ArchUnit Architectures 레이어 규칙 빌더",
-          "url": "https://github.com/TNG/ArchUnit/blob/v1.5.1/archunit/src/main/java/com/tngtech/archunit/library/Architectures.java#L1-L31",
+          "url": "https://github.com/TNG/ArchUnit/blob/v1.5.1/archunit/src/main/java/com/tngtech/archunit/library/Architectures.java#L113-L143",
           "principle": "layeredArchitecture() DSL로 계층 정의와 허용 접근 방향을 ArchRule로 컴파일"
         }
-      ]
+      ],
+      "tracks": {
+        "gradle": [
+          "com.tngtech.archunit:archunit-junit5"
+        ]
+      }
     },
     {
       "id": "quicktheories",
@@ -2496,7 +2753,12 @@
           "url": "https://github.com/quicktheories/QuickTheories/blob/quicktheories-parent-0.25/core/src/main/java/org/quicktheories/QuickTheory.java#L23-L53",
           "principle": "forAll() 생성기 조합과 checkAssert() 실행·반례 축소 루프를 연결하는 API"
         }
-      ]
+      ],
+      "tracks": {
+        "gradle": [
+          "org.quicktheories:quicktheories"
+        ]
+      }
     },
     {
       "id": "testcontainers",
@@ -2540,7 +2802,16 @@
           "url": "https://github.com/testcontainers/testcontainers-java/blob/2.0.5/modules/postgresql/src/main/java/org/testcontainers/containers/PostgreSQLContainer.java#L21-L51",
           "principle": "동적 포트 바인딩·JDBC URL 합성·WaitStrategy 준비 대기를 캡슐화한 컨테이너 래퍼"
         }
-      ]
+      ],
+      "tracks": {
+        "gradle": [
+          "org.springframework.boot:spring-boot-testcontainers",
+          "org.testcontainers:testcontainers-gcloud",
+          "org.testcontainers:testcontainers-grafana",
+          "org.testcontainers:testcontainers-junit-jupiter",
+          "org.testcontainers:testcontainers-postgresql"
+        ]
+      }
     },
     {
       "id": "jacoco-pitest",
@@ -2663,7 +2934,14 @@
           "url": "https://github.com/open-telemetry/opentelemetry-java/blob/v1.69.1/sdk/trace/src/main/java/io/opentelemetry/sdk/trace/SdkTracerProvider.java#L34-L64",
           "principle": "Sampler·SpanProcessor·Resource를 조합해 스팬을 배치 내보내기하는 SDK 코어"
         }
-      ]
+      ],
+      "tracks": {
+        "gradle": [
+          "io.opentelemetry:opentelemetry-bom",
+          "org.springframework.boot:spring-boot-starter-opentelemetry",
+          "org.springframework.boot:spring-boot-starter-opentelemetry-test"
+        ]
+      }
     },
     {
       "id": "micrometer",
@@ -2698,7 +2976,12 @@
           "url": "https://github.com/micrometer-metrics/micrometer/blob/v1.18.1/micrometer-core/src/main/java/io/micrometer/core/instrument/MeterRegistry.java#L69-L99",
           "principle": "Meter.Id 기반 동시성 맵에 Counter/Timer/Gauge 인스턴스를 등록하고 필터링·내보내기 수행"
         }
-      ]
+      ],
+      "tracks": {
+        "gradle": [
+          "io.micrometer:micrometer-registry-prometheus"
+        ]
+      }
     },
     {
       "id": "prometheus",
