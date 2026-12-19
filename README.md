@@ -10,6 +10,14 @@ updated_date: '2026-12-19'
 
 # Settlebook
 
+[![검증 체계](docs/badges/verification.svg)](docs/docsync/VERIFICATION.md)
+[![커버리지](docs/badges/coverage.svg)](docs/docsync/VERIFICATION.md)
+[![변이 테스트](docs/badges/mutation.svg)](docs/docsync/VERIFICATION.md)
+
+<!-- docsync:start id="verification.summary" -->
+> **표준 문서일치 요약 (`docsync v1`)**: 종합 판정 **`PASS`** · `JUnit 89/89` (`20 스위트`) · 현행 `ArchUnit 23규칙` · `JaCoCo 줄 86.06% / 분기 68.29%` · `PIT 변이 91.14% (288/316)` · `Vitest 72/72` · 기술 스택 `63종` — [표준 실측 리포트](docs/docsync/VERIFICATION.md) · [구 리포트 아카이브(`.legacy`)](docs/.legacy/README.md)
+<!-- docsync:end id="verification.summary" -->
+
 외식 프랜차이즈·다점포 기업을 위한 **배달 매출 통합 정산 및 회계 자동 전표화 백엔드 플랫폼**입니다.
 
 복수 배달 플랫폼에서 들어오는 주문·취소·쿠폰·배달비 이벤트를 수집·정규화하고, 고객사별로 버전 관리되는 정산 규칙에 따라 수수료·로열티·부가가치세를 계산해 불변 복식부기 원장을 생성합니다. 이후 트랜잭션 아웃박스와 `Google Cloud Pub/Sub` 파이프라인을 거쳐 외부 회계 전사적 자원 관리 시스템에 전표를 자동 발행하고 3자 차액 대사를 수행합니다.
@@ -48,9 +56,9 @@ flowchart LR
 | **원장·격리·최적화** | 불변 복식부기 원장(역분개 + 지연 균형 검증 트리거), 영업일 월별 `RANGE` 파티셔닝, `Row-Level Security (행 수준 보안)` |
 | **인증·보안** | 이중 `Spring Security` 체인 (`RS256` 제이슨 웹 토큰·역할 기반 접근 제어·리프레시 로테이션 재사용 탐지 / 외부 콜백 `HMAC-SHA256` + 5분 재전송 차단), `Google Cloud Armor` 웹 방화벽, `Secret Manager` |
 | **비동기·회복 탄력성** | `PostgreSQL` 트랜잭션 아웃박스(단건 쓰기 `JPA`, 배치 `FOR UPDATE SKIP LOCKED` 선점 `jOOQ`), `Google Cloud Pub/Sub` (`Spring Framework on Google Cloud 9.0.0`), `@HttpExchange` + `Resilience4j` |
-| **아키텍처 경계 강제** | `ArchUnit 1.5.1` (**20개 경계 규칙**: 공유 커널 무의존, 풍부한 도메인 모델 무영속성, 응용 서비스 원시 `jOOQ`·`JdbcTemplate`·`EntityManager` 차단, `LedgerPostingRepository` 순수 `JPA` 전용 쓰기, 저장소 `JdbcTemplate` 차단, `OpenFeature` 계층 영속성 무의존, 부동소수점 화폐 금지, 모든 관리 엔드포인트 `@PreAuthorize` 필수, `JPA` 연관관계 `FetchType.LAZY` 강제, 순환 의존성 0) |
-| **9계층 테스트·비용 게이트** | `QuickTheories` 속성 기반 테스트(2,500건), `ArchUnit` 23규칙, `WebMvc` 슬라이스, `OpenAPI 3` 계약 스냅샷(`contracts/openapi/`), `Testcontainers` `PostgreSQL 18` + `Pub/Sub` + 동시성 11종, 라이브 `HTTPS` 종단 검증, `gitleaks`·`Trivy`·`k6`, `PIT` 변이 테스트(`91%` 사멸률 `288/316`, `>= 80%`), `JaCoCo` 커버리지 검증(`>= 80%` 게이트), `Terraform` 오프라인·`Infracost`·실운영 `15,000 KRW`(`~$10 USD` 크레딧 차감 실부담) 비용 게이트 — [기계 생성 실측 리포트](docs/reports/VERIFICATION_REPORT.md) |
-| **프론트엔드** | `Next.js 16 + React 19 + TypeScript 5.8 + Tailwind CSS 4 + Recharts` (6개 업무 화면, 비루트 `standalone` 컨테이너 분리 배포) |
+| **아키텍처 경계 강제** | `ArchUnit 1.5.1` (<!-- ds:archunit.rules -->`23`<!-- /ds:archunit.rules -->개 경계 규칙: 공유 커널 무의존, 풍부한 도메인 모델 무영속성, 응용 서비스 원시 `jOOQ`·`JdbcTemplate`·`EntityManager` 차단, `LedgerPostingRepository` 순수 `JPA` 전용 쓰기, 저장소 `JdbcTemplate` 차단, `OpenFeature` 계층 영속성 무의존, 부동소수점 화폐 금지, 모든 관리 엔드포인트 `@PreAuthorize` 필수, `JPA` 연관관계 `FetchType.LAZY` 강제, 순환 의존성 0) <!-- docsync:ignore claim="archunit_rules" reason="ArchUnit version 1.5.1 precedes rule count" --> |
+| **9계층 테스트·비용 게이트** | `QuickTheories` 속성 기반 테스트(2,500건), `ArchUnit` <!-- ds:archunit.rules -->`23`<!-- /ds:archunit.rules -->규칙, `WebMvc` 슬라이스, `OpenAPI 3` 계약 스냅샷(`contracts/openapi/`), `Testcontainers` `PostgreSQL 18` + `Pub/Sub` + 동시성 11종, 라이브 `HTTPS` 종단 검증, `gitleaks`·`Trivy`·`k6`, `PIT` 변이 테스트(`91%` 사멸률 `288/316`, `>= 80%`), `JaCoCo` 커버리지 검증(`>= 80%` 게이트), `Terraform` 오프라인·`Infracost`·실운영 `15,000 KRW`(`~$10 USD` 크레딧 차감 실부담) 비용 게이트 — [표준 실측 리포트](docs/docsync/VERIFICATION.md) |
+| **프론트엔드** | `Next.js 16` + `React 19` + `TypeScript` <!-- ds:ts.version -->`6.0.3`<!-- /ds:ts.version --> + `Tailwind CSS 4` + `Recharts` (6개 업무 화면, 비루트 `standalone` 컨테이너 분리 배포) |
 | **관측성·계약·부하** | `OpenTelemetry`, `Micrometer`, `Managed Service for Prometheus`, `Cloud Monitoring`, `Grafana`, `springdoc-openapi 3.2.1`, `Testcontainers`, `k6` |
 | **클라우드·배포** | **기본 서버리스(`deploy_mode = "serverless"`, 100% `Google Cloud Platform`)**: `Google Cloud Run v2` 3종(`settlebook-web` 공개 게이트웨이 · `settlebook-api` 비공개 내부 · `external-simulator` 비공개 내부, 최소 인스턴스 0·요청 시 과금) + `$0 Direct VPC Egress`(`settlebook-run-subnet`) + 비공개 `Cloud SQL PostgreSQL 18` + `Artifact Registry` + `Secret Manager` + `GitHub Actions` 수동 `dev`/`prod` 배포([deploy-cloudrun.yml](.github/workflows/deploy-cloudrun.yml)) + `coralstay/canary-rollout-lab` 서버리스 카나리(`1% → 5% → 25% → 50%`)·`50:50` A/B 테스트 정지 창·`production` 사람 승인 게이트([배포 전략 명세서](docs/DEPLOYMENT_STRATEGY.md))<br>**선택 상시 클러스터(`deploy_mode = "gke"`)**: `Google Kubernetes Engine Autopilot` + `Cloud SQL PostgreSQL 18` + `Cloud Armor` + `Cloud Pub/Sub` + `Helm` + `Argo CD` + `Cloud Deploy` |
 
@@ -139,7 +147,7 @@ settlebook/
 
 - [x] **M1. 기반 인프라·스키마·테스트 토대**: `Docker Compose`, `Flyway` V1·V2(12개 테이블, 월별 범위 파티셔닝, 지연 복식부기 균형 트리거, 비슈퍼유저 행 수준 보안), `jOOQ` 자동 코드 생성, `Testcontainers` 통합 검증
 - [x] **M2. 이중 보안 체인·버전 관리 규칙 엔진·복식부기 분개 엔진**: `Flyway` V3, `RS256` 제이슨 웹 토큰·리프레시 토큰 가족 폐기, 역할 기반 접근 제어, `HMAC-SHA256` 웹훅 필터, 전략 레지스트리(정률·구간 누진·정액 로열티 및 반올림), 순수 함수형 복식부기 분개·역분개 엔진
-- [x] **M3. 외부 시뮬레이터·비동기 파이프라인·`ArchUnit` 경계 강제**: 배달앱 2종·회계 시스템·장애 주입 시뮬레이터, 원시 수집·정규화·아웃박스 릴레이(`FOR UPDATE SKIP LOCKED` 8스레드 경합 검증) → `Google Cloud Pub/Sub Emulator` → `@HttpExchange` + `Resilience4j` 회로 차단기 전표 전송·재처리, `ArchUnit` 20개 경계 규칙(`DDD + JPA + jOOQ` 분리 및 `OpenFeature` 격리 포함) 및 극단 경계값·교차 테넌트 침투·다중 스레드 동시성 11종 테스트
+- [x] **M3. 외부 시뮬레이터·비동기 파이프라인·`ArchUnit` 경계 강제**: 배달앱 2종·회계 시스템·장애 주입 시뮬레이터, 원시 수집·정규화·아웃박스 릴레이(`FOR UPDATE SKIP LOCKED` 8스레드 경합 검증) → `Google Cloud Pub/Sub Emulator` → `@HttpExchange` + `Resilience4j` 회로 차단기 전표 전송·재처리, `ArchUnit` <!-- ds:archunit.rules -->`23`<!-- /ds:archunit.rules -->개 경계 규칙(`DDD + JPA + jOOQ` 분리 및 `OpenFeature` 격리 포함) 및 극단 경계값·교차 테넌트 침투·다중 스레드 동시성 11종 테스트
 - [x] **M4. 3자 차액 대사·집계·대용량 쿼리 최적화**: 3자 대사 API, 점포별 집계, 키셋 페이지네이션(`N+1` 0건), 24만 행 `PostgreSQL 17` 실측 벤치마크([ADR-0002](docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md))
 - [x] **M5. 프론트엔드 운영 콘솔**: `Next.js 16 + React 19 + TypeScript + Tailwind CSS 4 + Recharts` 6개 업무 화면 및 프로덕션 비루트 `standalone` 컨테이너
 - [x] **M6. 관측성·계약 문서·부하 테스트·지속적 통합**: `OpenAPI 3` (`/v3/api-docs`), `Grafana` 대시보드, `k6` 스크립트 3종 실측 완료, `GitHub Actions` 지속적 통합 및 장애 대응 런북
@@ -264,7 +272,8 @@ docker compose up -d
 | [배포 전략 — 서버리스 카나리 배포 및 A/B 테스트 결합 명세 (`DEPLOYMENT_STRATEGY.md`)](docs/DEPLOYMENT_STRATEGY.md) | 카나리·A/B 결합 1차 공식 출처 검증 링크, 3계층 Cloud Run 카나리(`1% → 5% → 25% → 50%`), `50:50` A/B 판정 창, `production` 승인 게이트 및 10~20초 롤백 전략 정본 |
 | [지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드](docs/runbooks/cicd-and-code-review.md) | `GitHub Actions` 워크플로(`ci` · `security` · `cost` · `drift-check` · `deploy-cloudrun` · `canary-watchdog` 등), `act` 로컬 검증, `Dependabot`, 매주 월요일 기계 실측·서비스 운영 리포트 및 개인 구독 기반 `GitHub Copilot` 증분 코드 리뷰 동작·설정 절차 |
 | [적용 도구 및 명령줄 인터페이스(CLI) 인벤토리](docs/runbooks/applied-tools-and-cli-inventory.md) | `terraform` (`test`·`drift-check`) · `tflint` · `checkov` · `trivy` · `infracost` · `gitleaks` · `actionlint` · `source-header` 등 적용 도구 전체 목록, 실행 위치, 로컬 재검증 명령 모음 및 미적용 도구 사유 |
-| [기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브 (`docs/tech-stack/`)](docs/tech-stack/README.md) | 백엔드·데이터·프론트엔드·인프라·지속적 통합·지속적 배포·관측성 61종 기술의 **우리 코드 → 공식 문서 세부 절 → 오픈소스 구현 원리 고정 퍼머링크** 4단 추적 지도 및 [`catalog.json`](docs/tech-stack/catalog.json) 자동 검증 |
+| [기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브 (`docs/tech-stack/`)](docs/tech-stack/README.md) | 백엔드·데이터·프론트엔드·인프라·지속적 통합·지속적 배포·관측성 <!-- ds:tech.count -->`63종`<!-- /ds:tech.count --> 기술의 **우리 코드 → 공식 문서 세부 절 → 오픈소스 구현 원리 고정 퍼머링크** 4단 추적 지도 및 [`catalog.json`](docs/tech-stack/catalog.json) 자동 검증 |
+| [표준 기계 실측 검증 리포트 (`docsync v1`)](docs/docsync/VERIFICATION.md) | `docsync` 단일 사실 원장([`facts.v1.json`](docs/docsync/facts.v1.json)) 기반 통일 포맷 실측 리포트 및 [구 리포트 아카이브(`.legacy`)](docs/.legacy/README.md) |
 | [주간 서비스 운영 기계 실측 리포트 (`OPS_REPORT.md`)](docs/ops-reports/OPS_REPORT.md) | 라이브 가용성·`TLS` 인증서 만료·보안 헤더·서울 리전 실시간 단가·의존성 공급망·주간 활동 원시 JSON 및 `SHA-256` 무결성 대조 |
 | [주간 GitHub Copilot 코드 리뷰 (`LATEST.md`)](docs/reviews/LATEST.md) | 매주 월요일 증분 변경분 읽기 전용 코드 리뷰 누적 인덱스 ([안내](docs/reviews/README.md)) |
 | [기계 생성 실측 검증 리포트](docs/reports/VERIFICATION_REPORT.md) | 백엔드 9계층 검증·프론트엔드·인프라·보안 도구 원시 출력 파싱 결과 및 `SHA-256` 무결성 대조 |

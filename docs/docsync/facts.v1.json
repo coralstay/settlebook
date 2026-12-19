@@ -1,0 +1,288 @@
+{
+  "license": "Apache-2.0",
+  "live_code": {
+    "archunit_rule_count": 23,
+    "gradle": {
+      "dependencies": {
+        "com.tngtech.archunit:archunit-junit5": "1.5.1",
+        "dev.openfeature:sdk": "1.23.0",
+        "io.opentelemetry:opentelemetry-bom": "1.69.0",
+        "javax.annotation:javax.annotation-api": "1.3.2",
+        "org.quicktheories:quicktheories": "0.26",
+        "org.springdoc:springdoc-openapi-starter-webmvc-ui": "3.2.1",
+        "spring_boot": "4.2.0"
+      },
+      "java_major": 25
+    },
+    "makefile_targets": [
+      "branch-protection-check",
+      "cost",
+      "deploy-status",
+      "docsync-check",
+      "docsync-sync",
+      "experiment",
+      "experiment-compare",
+      "experiment-report",
+      "experiment-report-check",
+      "gcp-validate",
+      "help",
+      "hooks",
+      "lint",
+      "ops-report",
+      "ops-report-check",
+      "pricing",
+      "report",
+      "report-check",
+      "rollout-advance",
+      "rollout-rollback",
+      "rollout-status",
+      "security",
+      "sql-guard",
+      "tech-links-check",
+      "tech-stack",
+      "tech-stack-check",
+      "test-pricing",
+      "verify-cost"
+    ],
+    "npm": {
+      "@grpc/grpc-js": "1.14.7",
+      "@grpc/proto-loader": "0.8.1",
+      "@playwright/test": "1.66.0",
+      "@tailwindcss/postcss": "4.3.5",
+      "@testing-library/jest-dom": "8.0.0",
+      "@testing-library/react": "16.3.3",
+      "@types/node": "26.6.12",
+      "@types/react": "19.0.0",
+      "@types/react-dom": "19.0.0",
+      "@vitejs/plugin-react": "6.3.1",
+      "@vitest/coverage-v8": "5.1.2",
+      "ajv": "8.20.0",
+      "ajv-formats": "3.0.1",
+      "eslint": "10.16.0",
+      "eslint-config-next": "16.5.1",
+      "jsdom": "31.3.0",
+      "lucide-react": "1.91.0",
+      "next": "16.5.1",
+      "react": "19.0.0",
+      "react-dom": "19.0.0",
+      "recharts": "3.11.3",
+      "tailwindcss": "4.3.5",
+      "typescript": "6.0.3",
+      "typescript-eslint": "8.75.0",
+      "vitest": "5.1.2"
+    },
+    "tech_stack": {
+      "domain_count": 5,
+      "tech_count": 63
+    },
+    "workflow_pins": {
+      "actions/attest-build-provenance": [
+        "4d101475d8b20a2381f78447822ac1eab6504dd8"
+      ],
+      "actions/checkout": [
+        "3d3c42e5aac5ba805825da76410c181273ba90b1"
+      ],
+      "actions/create-github-app-token": [
+        "f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc"
+      ],
+      "actions/download-artifact": [
+        "9000827ccba6bdab643e8b6fd33ac0654aef8333"
+      ],
+      "actions/setup-java": [
+        "d1374f8ac74474200d16ef8ecee22c7ae7a51880"
+      ],
+      "actions/setup-node": [
+        "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce"
+      ],
+      "actions/upload-artifact": [
+        "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+      ],
+      "aquasecurity/trivy-action": [
+        "ed142fd0673e97e23eac54620cfb913e5ce36c25"
+      ],
+      "azure/setup-helm": [
+        "2f5e7bc67f1f9972ab16657bb795f36d8f04de0e"
+      ],
+      "bridgecrewio/checkov-action": [
+        "172e92467db810283fc976574dcdd08a704bc432"
+      ],
+      "coralstay/docsync/actions/check": [
+        "4988408391cbbab2b49b7a5d0297f81b1262a35f"
+      ],
+      "github/codeql-action/upload-sarif": [
+        "536ab0cf61cdc964bbc218ac93b5274e7c297b2c"
+      ],
+      "gitleaks/gitleaks-action": [
+        "e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e"
+      ],
+      "google-github-actions/auth": [
+        "7c6bc770dae815cd3e89ee6cdf493a5fab2cc093"
+      ],
+      "google-github-actions/setup-gcloud": [
+        "aa5489c8933f4cc7a4f7d45035b3b1440c9c10db"
+      ],
+      "gradle/actions/setup-gradle": [
+        "e8fca55a592a1b6a1217db26eec54c8faaf5aceb"
+      ],
+      "hashicorp/setup-terraform": [
+        "dfe3c3f87815947d99a8997f908cb6525fc44e9e"
+      ],
+      "infracost/actions/setup": [
+        "57439dfedd082925ec2ea437469312b772518f17"
+      ],
+      "terraform-linters/setup-tflint": [
+        "6ffdbaa3be476b3431f7275c26966ef32ff60337"
+      ]
+    }
+  },
+  "overall_status": "PASS",
+  "repository": "coralstay/settlebook",
+  "schema_version": 1,
+  "snapshots": [
+    {
+      "id": "actionlint",
+      "kind": "policy_check.v1",
+      "metrics": {
+        "errors": 0
+      },
+      "status": "PASS",
+      "title": "GitHub Actions 워크플로 검사 (actionlint)"
+    },
+    {
+      "id": "cost_guardrails",
+      "kind": "policy_check.v1",
+      "metrics": {
+        "exit_code": 0
+      },
+      "status": "PASS",
+      "title": "오프라인 $10 실부담 비용 가드레일"
+    },
+    {
+      "id": "gitleaks",
+      "kind": "security_findings.v1",
+      "metrics": {
+        "findings": 0
+      },
+      "status": "PASS",
+      "title": "비밀 키 유출 감사 (gitleaks)"
+    },
+    {
+      "id": "helm_lint",
+      "kind": "policy_check.v1",
+      "metrics": {
+        "failed": 0,
+        "passed": 3,
+        "total": 3
+      },
+      "status": "PASS",
+      "title": "Helm 프로덕션 차트 린트 (helm lint)"
+    },
+    {
+      "id": "jacoco",
+      "kind": "coverage.v1",
+      "metrics": {
+        "branch_percent": 68.29,
+        "branches_covered": 534,
+        "branches_total": 782,
+        "line_percent": 86.06,
+        "lines_covered": 2526,
+        "lines_total": 2935,
+        "min_score_percent": 80.0
+      },
+      "status": "PASS",
+      "title": "L9 줄·분기 커버리지 (JaCoCo XML)"
+    },
+    {
+      "id": "junit_backend",
+      "kind": "test_suite.v1",
+      "metrics": {
+        "archunit_passed": 16,
+        "archunit_total": 16,
+        "errors": 0,
+        "failures": 0,
+        "passed": 89,
+        "skipped": 0,
+        "suites": 20,
+        "tests": 89
+      },
+      "status": "PASS",
+      "title": "백엔드 9계층 JUnit·ArchUnit·Testcontainers 테스트"
+    },
+    {
+      "id": "ops_snapshot",
+      "kind": "ops_snapshot.v1",
+      "metrics": {
+        "checks_passed": 4,
+        "checks_total": 4,
+        "monthly_gross_usd": 15.04,
+        "monthly_net_usd": 0.0,
+        "npm_critical": 0,
+        "npm_high": 0
+      },
+      "status": "PASS",
+      "title": "주간 서비스 운영 스냅샷"
+    },
+    {
+      "id": "pitest",
+      "kind": "mutation.v1",
+      "metrics": {
+        "killed": 288,
+        "min_score_percent": 80.0,
+        "no_coverage": 0,
+        "score_percent": 91.14,
+        "survived": 28,
+        "timeout": 0,
+        "total_mutants": 316
+      },
+      "status": "PASS",
+      "title": "L8 변이 테스트 (PIT mutations.xml)"
+    },
+    {
+      "id": "source_header",
+      "kind": "policy_check.v1",
+      "metrics": {
+        "exit_code": 0
+      },
+      "status": "PASS",
+      "title": "소스·문서 4절 헤더 정합성 (source-header)"
+    },
+    {
+      "id": "terraform_validate",
+      "kind": "policy_check.v1",
+      "metrics": {
+        "errors": 0,
+        "valid": true,
+        "warnings": 0
+      },
+      "status": "PASS",
+      "title": "GCP Terraform 구성 검증 (terraform validate)"
+    },
+    {
+      "id": "trivy_config",
+      "kind": "security_findings.v1",
+      "metrics": {
+        "critical": 0,
+        "high": 0,
+        "low": 0,
+        "medium": 0,
+        "passed_checks": 309
+      },
+      "status": "PASS",
+      "title": "인프라·Helm·Dockerfile 보안 감사 (Trivy)"
+    },
+    {
+      "id": "vitest_frontend",
+      "kind": "test_suite.v1",
+      "metrics": {
+        "errors": 0,
+        "failures": 0,
+        "passed": 72,
+        "skipped": 0,
+        "suites": 36,
+        "tests": 72
+      },
+      "status": "PASS",
+      "title": "프론트엔드 단위·컴포넌트 테스트 (Vitest)"
+    }
+  ]
+}
