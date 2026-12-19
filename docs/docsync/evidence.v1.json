@@ -85,7 +85,7 @@
       "source": "collected"
     }
   ],
-  "facts_sha256": "ddedbf9ff7cfdff9f283249dfc6697ba643c4acc8ce0621af7bbe9c3edc1de7c",
+  "facts_sha256": "1aa9296695cda1ce9ae167e38332bdc2b98c6c9ac0a352168def8afe783bff2e",
   "repository": "coralstay/settlebook",
   "schema_version": 1
 }
