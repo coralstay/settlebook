@@ -218,7 +218,7 @@ resource "google_project_iam_member" "ci_drift_readonly_roles" {
     "roles/compute.networkViewer",
     "roles/cloudsql.viewer",
     "roles/secretmanager.viewer",
-    "roles/serviceusage.serviceUsageViewer",
+    "roles/serviceusage.serviceUsageConsumer",
     "roles/container.clusterViewer",
     "roles/cloudscheduler.viewer",
     "roles/vpcaccess.viewer",
