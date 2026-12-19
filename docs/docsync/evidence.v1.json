@@ -2,6 +2,7 @@
   "entries": [
     {
       "id": "actionlint",
+      "observed_commit_sha": "ed3a9d48e0e097be9f8927556fffded0745d09a8",
       "parser": "actionlint_json",
       "raw_path": "docs/reports/raw/actionlint.json",
       "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
@@ -9,13 +10,15 @@
     },
     {
       "id": "cost_guardrails",
+      "observed_commit_sha": "ed3a9d48e0e097be9f8927556fffded0745d09a8",
       "parser": "exit_code_json",
       "raw_path": "docs/reports/raw/cost-guardrails.json",
-      "sha256": "06fea0cad99e4896cac83d2cb7e76ba48f8e72dd7a428d197a1fbb097f23c6d4",
+      "sha256": "af079bdf1f64a33ab553c2d510b9f99bd0ed233417e5dfe7947bb57ae3d1f53a",
       "source": "collected"
     },
     {
       "id": "gitleaks",
+      "observed_commit_sha": "ed3a9d48e0e097be9f8927556fffded0745d09a8",
       "parser": "gitleaks_json",
       "raw_path": "docs/reports/raw/gitleaks.json",
       "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
@@ -23,6 +26,7 @@
     },
     {
       "id": "helm_lint",
+      "observed_commit_sha": "ed3a9d48e0e097be9f8927556fffded0745d09a8",
       "parser": "helm_lint_json",
       "raw_path": "docs/reports/raw/helm-lint.json",
       "sha256": "76ef0a55e431fff56fadb7b01b649ea3562bd9212da96d31f0232edb965b6698",
@@ -30,34 +34,39 @@
     },
     {
       "id": "jacoco",
+      "observed_commit_sha": "ed3a9d48e0e097be9f8927556fffded0745d09a8",
       "parser": "jacoco_xml",
       "raw_path": "docs/reports/raw/jacocoTestReport.xml",
-      "sha256": "5e1460c39ea0fa8888bef096f3960bdf55199e8534ba3987e9dd30d1c4e8660f",
+      "sha256": "5c2dd0c8d44fe1306924a1da9b6173194c7491288b2432b85207d377ae5b8f87",
       "source": "collected"
     },
     {
       "id": "junit_backend",
+      "observed_commit_sha": "ed3a9d48e0e097be9f8927556fffded0745d09a8",
       "parser": "junit_dir",
       "raw_path": "docs/reports/raw/junit",
-      "sha256": "d64643ce9a15f449041698298ce491529779d41e55b27e54b5808a9d70d18d55",
+      "sha256": "226baed98e49fab674391e20c919894a9b30869b053d7da6bf782954981c0f6a",
       "source": "collected"
     },
     {
       "id": "ops_snapshot",
+      "observed_commit_sha": "ed3a9d48e0e097be9f8927556fffded0745d09a8",
       "parser": "ops_summary_json",
       "raw_path": "docs/ops-reports/summary.json",
-      "sha256": "681eca9ff1416dd190ed0af7fcac933dfb376e5aed5cfaada6d0d672659803f1",
+      "sha256": "0a6c5d56f9999551f01ce8a6f6d53135256dc01908f8e5c4ad22d026db434061",
       "source": "collected"
     },
     {
       "id": "pitest",
+      "observed_commit_sha": "ed3a9d48e0e097be9f8927556fffded0745d09a8",
       "parser": "pitest_xml",
       "raw_path": "docs/reports/raw/pitest-mutations.xml",
-      "sha256": "72a809da3b8b89594b44d7b2be87da7adb0832f1e4d7f2b769b68851ab342ccb",
+      "sha256": "bd94009dadd24aa4d0ed313c6e4672745d363b0c364616dcc4d19181374f966d",
       "source": "collected"
     },
     {
       "id": "source_header",
+      "observed_commit_sha": "ed3a9d48e0e097be9f8927556fffded0745d09a8",
       "parser": "exit_code_json",
       "raw_path": "docs/reports/raw/source-header.json",
       "sha256": "0765c95806b10addb2925536a0666d0b35b8703c31ba49a46d8b52c83412f8be",
@@ -65,6 +74,7 @@
     },
     {
       "id": "terraform_validate",
+      "observed_commit_sha": "ed3a9d48e0e097be9f8927556fffded0745d09a8",
       "parser": "terraform_validate_json",
       "raw_path": "docs/reports/raw/terraform-validate.json",
       "sha256": "4cd9eddc4d07c5aff74dadb6b3544f98186f6705ac60e0d94d545fc42b45b9b6",
@@ -72,20 +82,22 @@
     },
     {
       "id": "trivy_config",
+      "observed_commit_sha": "ed3a9d48e0e097be9f8927556fffded0745d09a8",
       "parser": "trivy_config_json",
       "raw_path": "docs/reports/raw/trivy-config.json",
-      "sha256": "e8ce6726452b357e7f68bf4f2c6c4b75f6bd149dfd9980eed081600155749145",
+      "sha256": "06f7c3784af032d386ffd6ba2f0ff560acbbf58e5c8b21eff399bc13ca666c15",
       "source": "collected"
     },
     {
       "id": "vitest_frontend",
+      "observed_commit_sha": "ed3a9d48e0e097be9f8927556fffded0745d09a8",
       "parser": "vitest_json",
       "raw_path": "docs/reports/raw/frontend-vitest.json",
-      "sha256": "2f8346f457a9bb859949e7d196c99344b25af88a605d633864775e729540cd02",
+      "sha256": "c33cebffa6f6d6f25983227425c9dcdaaef8346a063fe95c54104493272891a1",
       "source": "collected"
     }
   ],
-  "facts_sha256": "1aa9296695cda1ce9ae167e38332bdc2b98c6c9ac0a352168def8afe783bff2e",
+  "facts_sha256": "4d4e4d490a65b2ec34f3b4cfb0d006089d3fb7f466a85a793c9f24c107df0a92",
   "repository": "coralstay/settlebook",
   "schema_version": 1
 }

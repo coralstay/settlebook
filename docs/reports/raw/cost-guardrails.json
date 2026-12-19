@@ -1,5 +1,5 @@
 {
   "exit_code": 0,
-  "stdout": "[COST GATE PASS] Terraform static guardrails verified (db-f1-micro, ZONAL, <=20GB, no GPU/node_pool, $10 net budget).",
+  "stdout": "[COST GATE PASS] Terraform static guardrails verified (deploy_mode=serverless, Cloud Run min=0/cpu_idle=true/max<=2, no VPC connector, optional GKE db-f1-micro/ZONAL/<=20GB, no GPU/node_pool, $10 budget).",
   "stderr": ""
 }

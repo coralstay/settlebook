@@ -96,6 +96,7 @@ jobs:
             docs/ops-reports/
             docs/docsync/
             docs/badges/
+            docs/GUIDE.md
             README.md
 
       - name: Check GitHub App PR automation credentials
@@ -130,8 +131,8 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_RUN_ID: ${{ github.run_id }}
         run: |
-          if git diff --quiet docs/ops-reports/ docs/docsync/ docs/badges/ README.md \
-            && [ -z "$(git ls-files --others --exclude-standard docs/ops-reports/ docs/docsync/ docs/badges/ README.md)" ]; then
+          if git diff --quiet docs/ops-reports/ docs/docsync/ docs/badges/ docs/GUIDE.md README.md \
+            && [ -z "$(git ls-files --others --exclude-standard docs/ops-reports/ docs/docsync/ docs/badges/ docs/GUIDE.md README.md)" ]; then
             echo "No ops report changes detected."
             exit 0
           fi
@@ -141,13 +142,14 @@ jobs:
           BRANCH="chore/weekly-ops-report"
           DATE_TAG="$(date -u +%Y-%m-%d)"
           PR_TITLE="chore(ops): 주간 서비스 운영 기계 실측 리포트 갱신 (${DATE_TAG})"
-          PR_BODY="매주 월요일 오전 09:15 KST 자동 실행으로 갱신된 서비스 운영 기계 실측 리포트(\`docs/ops-reports/OPS_REPORT.md\`, 원시 JSON \`SHA-256\`, \`docsync v2\` 사실 원장·배지·\`README.md\` 슬롯)입니다."
+          PR_BODY="매주 월요일 오전 09:15 KST 자동 실행으로 갱신된 서비스 운영 기계 실측 리포트(\`docs/ops-reports/OPS_REPORT.md\`, 원시 JSON \`SHA-256\`, \`docsync v2\` 사실 원장·배지·\`README.md\`·\`docs/GUIDE.md\` 슬롯)입니다."
           python3 scripts/create_verified_pr_commit.py \
             --branch "$BRANCH" \
             --headline "chore(ops): 주간 서비스 운영 기계 실측 리포트 갱신 (${DATE_TAG})" \
             --allowed-prefix "docs/ops-reports/" \
             --allowed-prefix "docs/docsync/" \
             --allowed-prefix "docs/badges/" \
+            --allowed-prefix "docs/GUIDE.md" \
             --allowed-prefix "README.md"
           EXISTING="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
           if [ -z "$EXISTING" ]; then

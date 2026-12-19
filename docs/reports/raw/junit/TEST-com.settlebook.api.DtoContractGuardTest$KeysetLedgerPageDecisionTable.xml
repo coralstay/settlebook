@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="5. KeysetLedgerPage Complete 8-Row Boolean Decision Table (ISO/IEC/IEEE 29119-4)" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:17:40.394Z" hostname="runnervmdxvd2" time="0.062">
+  <properties/>
+  <testcase name="hasNext=&quot;true&quot;, hasDate=&quot;true&quot;, hasId=&quot;true&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable" time="0.01"/>
+  <testcase name="hasNext=&quot;true&quot;, hasDate=&quot;true&quot;, hasId=&quot;false&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable" time="0.002"/>
+  <testcase name="hasNext=&quot;true&quot;, hasDate=&quot;false&quot;, hasId=&quot;true&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable" time="0.001"/>
+  <testcase name="hasNext=&quot;true&quot;, hasDate=&quot;false&quot;, hasId=&quot;false&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable" time="0.0"/>
+  <testcase name="hasNext=&quot;false&quot;, hasDate=&quot;true&quot;, hasId=&quot;true&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable" time="0.0"/>
+  <testcase name="hasNext=&quot;false&quot;, hasDate=&quot;true&quot;, hasId=&quot;false&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable" time="0.0"/>
+  <testcase name="hasNext=&quot;false&quot;, hasDate=&quot;false&quot;, hasId=&quot;true&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable" time="0.0"/>
+  <testcase name="hasNext=&quot;false&quot;, hasDate=&quot;false&quot;, hasId=&quot;false&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

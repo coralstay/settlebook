@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.settlebook.simulator.chaos.ChaosControlStateTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:16:30.688Z" hostname="runnervmdxvd2" time="0.061">
+  <properties/>
+  <testcase name="rejectsNullFailureModeAndNegativeLatencyOnRecords()" classname="com.settlebook.simulator.chaos.ChaosControlStateTest" time="0.002"/>
+  <testcase name="transitionsFiniteFailureCountdownToNoneAndRestoresOnReset()" classname="com.settlebook.simulator.chaos.ChaosControlStateTest" time="0.001"/>
+  <testcase name="normalizesNullConfigureArgumentsToSafeDefaults()" classname="com.settlebook.simulator.chaos.ChaosControlStateTest" time="0.0"/>
+  <testcase name="latency=&quot;-1&quot; -&gt; clamped=&quot;0&quot;, failCount=&quot;-5&quot; -&gt; clamped=&quot;-1&quot;" classname="com.settlebook.simulator.chaos.ChaosControlStateTest" time="0.015"/>
+  <testcase name="latency=&quot;0&quot; -&gt; clamped=&quot;0&quot;, failCount=&quot;-1&quot; -&gt; clamped=&quot;-1&quot;" classname="com.settlebook.simulator.chaos.ChaosControlStateTest" time="0.002"/>
+  <testcase name="latency=&quot;1&quot; -&gt; clamped=&quot;1&quot;, failCount=&quot;0&quot; -&gt; clamped=&quot;0&quot;" classname="com.settlebook.simulator.chaos.ChaosControlStateTest" time="0.001"/>
+  <testcase name="latency=&quot;5000&quot; -&gt; clamped=&quot;5000&quot;, failCount=&quot;50&quot; -&gt; clamped=&quot;50&quot;" classname="com.settlebook.simulator.chaos.ChaosControlStateTest" time="0.0"/>
+  <testcase name="latency=&quot;5001&quot; -&gt; clamped=&quot;5000&quot;, failCount=&quot;51&quot; -&gt; clamped=&quot;50&quot;" classname="com.settlebook.simulator.chaos.ChaosControlStateTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

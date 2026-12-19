@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="1. 웹훅 정규화·수집 경계 (64비트 정수 절삭, 극단 시각, 길이, 빈 본문)" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:17:49.648Z" hostname="runnervmdxvd2" time="0.292">
+  <properties/>
+  <testcase name="coupangRejectsBigIntegerOverflowAndExtremeEpochMillisWithoutDateTimeException()" classname="com.settlebook.api.FailurePointSafeguardTest$WebhookIngestionSafeguards" time="0.28"/>
+  <testcase name="ingestionServiceRejectsBlankAndNonObjectPayloadsBeforeOpeningTransaction()" classname="com.settlebook.api.FailurePointSafeguardTest$WebhookIngestionSafeguards" time="0.004"/>
+  <testcase name="normalizedDeliveryCommandEnforcesColumnLengthAndAmountBounds()" classname="com.settlebook.api.FailurePointSafeguardTest$WebhookIngestionSafeguards" time="0.002"/>
+  <testcase name="baeminRejectsBigIntegerOverflowAndNonObjectPayload()" classname="com.settlebook.api.FailurePointSafeguardTest$WebhookIngestionSafeguards" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

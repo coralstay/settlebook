@@ -1,6 +1,6 @@
 {
-  "backend_declared_dependencies": 43,
-  "collected_at_utc": "2026-12-17T10:36:36Z",
+  "backend_declared_dependencies": 48,
+  "collected_at_utc": "2026-12-19T14:02:50Z",
   "dependabot_ecosystems": [
     "gradle",
     "npm",
@@ -8,7 +8,7 @@
     "terraform",
     "github-actions"
   ],
-  "frontend_locked_packages": 581,
+  "frontend_locked_packages": 615,
   "frontend_npm_audit": {
     "audit_executed": true,
     "vulnerabilities": {
