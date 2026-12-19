@@ -184,10 +184,14 @@ public sealed interface ActivationRule permits
 
 		@Override
 		public RuleDecision evaluate(String flagKey, EvaluationContext context) {
-			String targetingKey = context == null || context.getTargetingKey() == null
-				? attributeString(context, "tenantId")
-				: context.getTargetingKey();
-			boolean matched = allowedTenants.contains(targetingKey.trim());
+			String tenantId = attributeString(context, "tenantId").trim();
+			if (tenantId.isEmpty() && context != null && context.getTargetingKey() != null) {
+				String fallbackKey = context.getTargetingKey().trim();
+				if (!fallbackKey.startsWith("cohort:") && !fallbackKey.startsWith("role:")) {
+					tenantId = fallbackKey;
+				}
+			}
+			boolean matched = !tenantId.isEmpty() && allowedTenants.contains(tenantId);
 			return new RuleDecision(
 				matched,
 				matched ? Reason.TARGETING_MATCH : Reason.DEFAULT,

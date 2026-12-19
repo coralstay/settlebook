@@ -127,6 +127,9 @@ public class FeatureFlagService {
 		@Nullable Map<String, String> extraAttributes
 	) {
 		MutableContext ctx = new MutableContext();
+		if (extraAttributes != null) {
+			extraAttributes.forEach(ctx::add);
+		}
 		String normalizedRole = role == null || role.isBlank() ? "ANONYMOUS" : role.trim();
 		String sanitizedCohort = sanitizeCohortKey(cohortKey);
 		if (sanitizedCohort != null) {
@@ -143,9 +146,6 @@ public class FeatureFlagService {
 		ctx.add("environment", properties.environment());
 		ctx.add("revision", properties.revision());
 		ctx.add("role", normalizedRole);
-		if (extraAttributes != null) {
-			extraAttributes.forEach(ctx::add);
-		}
 		return ctx;
 	}
 
@@ -166,10 +166,12 @@ public class FeatureFlagService {
 	}
 
 	public CapabilitiesView resolveFor(@Nullable UUID tenantId, @Nullable String role, @Nullable String cohortKey) {
-		EvaluationContext ctx = buildContext(tenantId, role, cohortKey, Map.of());
+		// Feature access flags MUST be evaluated strictly against authenticated tenant/role context (matching
+		// FeatureGuardInterceptor), never influenced by an untrusted client-supplied X-Settlebook-Cohort header.
+		EvaluationContext featureCtx = buildContext(tenantId, role);
 		Map<String, Boolean> resolved = new LinkedHashMap<>();
 		for (FeatureKey item : FeatureKey.values()) {
-			boolean enabled = openFeatureClient.getBooleanValue(item.key(), false, ctx);
+			boolean enabled = openFeatureClient.getBooleanValue(item.key(), false, featureCtx);
 			resolved.put(item.key(), enabled);
 		}
 
@@ -178,10 +180,11 @@ public class FeatureFlagService {
 			.map(FeatureKey::key)
 			.toList();
 
+		EvaluationContext experimentCtx = buildContext(tenantId, role, cohortKey, Map.of());
 		Map<String, String> experiments = new LinkedHashMap<>();
 		for (FeatureFlagDefinition def : provider.definitions().values()) {
 			if (def.category() == FeatureKey.Category.EXPERIMENT && def.exposeInCapabilities()) {
-				String variant = openFeatureClient.getStringValue(def.key(), def.defaultVariant(), ctx);
+				String variant = openFeatureClient.getStringValue(def.key(), def.defaultVariant(), experimentCtx);
 				experiments.put(def.key(), variant);
 			}
 		}

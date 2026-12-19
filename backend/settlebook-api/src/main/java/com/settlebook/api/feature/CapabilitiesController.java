@@ -53,7 +53,7 @@ public class CapabilitiesController {
 		FeatureFlagService.CapabilitiesView view = featureFlagService.resolveFor(tenantId, role, cohortHeader);
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
-			.header(HttpHeaders.VARY, COHORT_HEADER)
+			.header(HttpHeaders.VARY, HttpHeaders.AUTHORIZATION + ", " + COHORT_HEADER)
 			.header(REVISION_HEADER, view.revision())
 			.body(view);
 	}
@@ -77,7 +77,7 @@ public class CapabilitiesController {
 		);
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
-			.header(HttpHeaders.VARY, COHORT_HEADER)
+			.header(HttpHeaders.VARY, HttpHeaders.AUTHORIZATION + ", " + COHORT_HEADER)
 			.header(REVISION_HEADER, view.revision())
 			.body(body);
 	}

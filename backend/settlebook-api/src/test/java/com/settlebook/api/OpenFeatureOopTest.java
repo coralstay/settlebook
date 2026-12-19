@@ -368,10 +368,38 @@ class OpenFeatureOopTest {
 				.header(CapabilitiesController.COHORT_HEADER, privilegedTenant.toString()))
 			.andExpect(status().isOk())
 			.andExpect(header().string(CapabilitiesController.REVISION_HEADER, "settlebook-api-00008-ab1"))
-			.andExpect(header().string("Vary", CapabilitiesController.COHORT_HEADER))
+			.andExpect(header().string("Vary", "Authorization, " + CapabilitiesController.COHORT_HEADER))
 			.andExpect(jsonPath("$.revision").value("settlebook-api-00008-ab1"))
 			.andExpect(jsonPath("$.features.dev_beta_analytics").value(false))
 			.andExpect(jsonPath("$.experiments.dashboard_insight_layout").isString());
+
+		// Also verify legitimate privilegedTenant STILL keeps its tenantEntitlement even when X-Settlebook-Cohort is sent
+		TenantContext.set(privilegedTenant);
+		mvc.perform(get("/api/v1/capabilities")
+				.principal(auth)
+				.header(CapabilitiesController.COHORT_HEADER, "sticky-cohort-99"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.features.dev_beta_analytics").value(true))
+			.andExpect(jsonPath("$.experiments.dashboard_insight_layout").isString());
+
+		// TenantAllowlistRule directly honors tenantId attribute over cohort targetingKey and rejects cohort:/role: fallback
+		var allowlist = ActivationRule.TenantAllowlistRule.of(List.of(privilegedTenant.toString(), "cohort:evil"));
+		assertThat(allowlist.evaluate("dev_beta_analytics", service.buildContext(privilegedTenant, "TENANT_ADMIN", "other", Map.of())).matched())
+			.isTrue();
+		assertThat(allowlist.evaluate("dev_beta_analytics", service.buildContext(null, "TENANT_ADMIN", "evil", Map.of())).matched())
+			.isFalse();
+
+		// Reserved security attributes (tenantId/role/environment) cannot be overridden via extraAttributes
+		EvaluationContext hardenedCtx = service.buildContext(
+			normalTenant,
+			"TENANT_ADMIN",
+			"cohort-1",
+			Map.of("tenantId", privilegedTenant.toString(), "role", "SUPER_ADMIN", "environment", "dev", "plan", "enterprise")
+		);
+		assertThat(hardenedCtx.getValue("tenantId").asString()).isEqualTo(normalTenant.toString());
+		assertThat(hardenedCtx.getValue("role").asString()).isEqualTo("TENANT_ADMIN");
+		assertThat(hardenedCtx.getValue("environment").asString()).isEqualTo("prod");
+		assertThat(hardenedCtx.getValue("plan").asString()).isEqualTo("enterprise");
 
 		// Also verify SUPER_ADMIN (tenantId == null) sending privilegedTenant in X-Settlebook-Cohort cannot spoof tenantEntitlements
 		TenantContext.clear();
