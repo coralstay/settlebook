@@ -330,6 +330,9 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "--strict-prev-stable",
             "SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS",
             "API_DETERMINISTIC_URL",
+            "extract_stable_image()",
+            "restore_prod_templates()",
+            "trap 'restore_prod_templates || true' EXIT",
             "hotfix_immediate_promote",
         ):
             self.assertIn(token, cloudrun_text, f"deploy-cloudrun.yml missing {token}")
