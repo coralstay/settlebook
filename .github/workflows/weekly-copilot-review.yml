@@ -200,11 +200,11 @@ jobs:
           fi
           BRANCH="chore/weekly-copilot-review"
           DATE_TAG="$(date -u +%Y-%m-%d)"
-          PR_TITLE="chore(reviews): 주간 GitHub Copilot 코드 리뷰 기록 (${DATE_TAG})"
-          PR_BODY="매주 월요일 오전 09:30 KST 자동 실행으로 기록된 증분 GitHub Copilot 코드 리뷰(\`${REVIEW_FILE}\`, 비교 범위 \`${REVIEW_RANGE}\`, 인덱스 \`docs/reviews/LATEST.md\`)입니다."
+          PR_TITLE="chore(reviews): 수동 GitHub Copilot 코드 리뷰 감사 기록 (${DATE_TAG})"
+          PR_BODY="\`workflow_dispatch\` 수동 감사 실행(${DATE_TAG})으로 기록된 GitHub Copilot 코드 리뷰(\`${REVIEW_FILE}\`, 비교 범위 \`${REVIEW_RANGE}\`, 인덱스 \`docs/reviews/LATEST.md\`)입니다."
           python3 scripts/create_verified_pr_commit.py \
             --branch "$BRANCH" \
-            --headline "chore(reviews): 주간 GitHub Copilot 코드 리뷰 기록 (${DATE_TAG})" \
+            --headline "chore(reviews): 수동 GitHub Copilot 코드 리뷰 감사 기록 (${DATE_TAG})" \
             --allowed-prefix "docs/reviews/"
           EXISTING="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
           if [ -z "$EXISTING" ]; then

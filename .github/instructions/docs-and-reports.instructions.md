@@ -1,6 +1,6 @@
 ---
-applyTo: "docs/**,README.md,references/**"
-excludeAgent: "coding-agent"
+applyTo: "docs/**,README.md"
+excludeAgent: "cloud-agent"
 ---
 
 # Settlebook 문서 · 리포트 경로 리뷰 기준
