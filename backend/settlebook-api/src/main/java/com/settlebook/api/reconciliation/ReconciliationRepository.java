@@ -1,15 +1,17 @@
 // ---
 // title: settlebook-api/reconciliation/ReconciliationRepository
-// description: '3자 대사 원천 금액 집계와 ReconciliationSnapshot 저장·이력 조회를 담당하는 jOOQ 영속 어댑터'
+// description: '대량 3자 대사 다중 테이블 집합 집계는 jOOQ로, 단건 감사 스냅샷(ReconciliationRunEntity) 저장은 Spring Data JPA로 분리한 영속 어댑터'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
-// [왜] ReconciliationService에서 SQL 집계 구문을 분리해 도메인 판정(ReconciliationSnapshot)과 영속 쿼리 책임을 명확히 나눈다.
-// [동작] 파티션 키(business_date)를 포함한 복합 조인으로 주문·원장·전표 합계와 전표 상태 건수를 집계하고, 대사 실행 스냅샷을 저장·조회한다.
-// [확인] M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
+// [왜] DDD(ReconciliationSnapshot 3자 차액 판정) + JPA(단건 감사 스냅샷 영속화) + jOOQ(대량 3자 대사 및 집합 쿼리)
+//   역할 분리를 정확히 구현해 복합 파티션 조인 성능과 단건 쓰기 일관성을 모두 지킨다.
+// [동작] 파티션 키(business_date)를 포함한 복합 조인·집계·이력 조회는 jOOQ로 수행하고,
+//   saveSnapshot()은 ReconciliationRunJpaRepository(JPA)로 불변 감사 스냅샷을 저장한다.
+// [확인] M4ReconciliationAndQueryOptimizationTest 및 ArchitectureBoundaryTest로 검증한다.
 // [한계] 호출자는 반드시 TenantTransactionExecutor 행 수준 보안 트랜잭션 경계 안에서 실행해야 한다.
 
 package com.settlebook.api.reconciliation;
@@ -21,6 +23,8 @@ import static com.settlebook.api.jooq.Tables.NORMALIZED_ORDERS;
 import static com.settlebook.api.jooq.Tables.RECONCILIATION_RUNS;
 import static com.settlebook.api.jooq.Tables.TENANT_SETTLEMENT_RULES;
 
+import com.settlebook.api.domain.settlement.ReconciliationRunEntity;
+import com.settlebook.api.domain.settlement.ReconciliationRunJpaRepository;
 import com.settlebook.api.kernel.EntryType;
 import com.settlebook.api.kernel.MoneyKrw;
 import com.settlebook.api.kernel.VoucherStatus;
@@ -43,13 +47,15 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Hexagonal jOOQ persistence adapter for 3-way reconciliation aggregation and audit run storage.
+ * Hexagonal persistence adapter splitting bulk 3-way reconciliation set aggregations (jOOQ)
+ * from single ReconciliationSnapshot audit persistence (Spring Data JPA).
  */
 @Slf4j
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ReconciliationRepository {
 
+	private final ReconciliationRunJpaRepository reconciliationRunJpaRepository;
 	private final DSLContext dsl;
 	private final ObjectMapper objectMapper;
 
@@ -203,18 +209,19 @@ class ReconciliationRepository {
 
 	void saveSnapshot(ReconciliationSnapshot snapshot) {
 		String detailsJson = objectMapper.writeValueAsString(snapshot.details());
-		dsl.insertInto(RECONCILIATION_RUNS)
-			.set(RECONCILIATION_RUNS.ID, snapshot.id())
-			.set(RECONCILIATION_RUNS.TENANT_ID, snapshot.tenantId())
-			.set(RECONCILIATION_RUNS.BUSINESS_DATE, snapshot.businessDate())
-			.set(RECONCILIATION_RUNS.STATUS, snapshot.status().name())
-			.set(RECONCILIATION_RUNS.PLATFORM_TOTAL_KRW, snapshot.platformNetTotal().amountKrw())
-			.set(RECONCILIATION_RUNS.LEDGER_TOTAL_KRW, snapshot.ledgerNetTotal().amountKrw())
-			.set(RECONCILIATION_RUNS.ERP_VOUCHER_TOTAL_KRW, snapshot.erpVoucherNetTotal().amountKrw())
-			.set(RECONCILIATION_RUNS.DISCREPANCY_KRW, snapshot.discrepancy().amountKrw())
-			.set(RECONCILIATION_RUNS.DETAILS, JSONB.jsonb(detailsJson))
-			.set(RECONCILIATION_RUNS.EXECUTED_AT, snapshot.executedAt())
-			.execute();
+		ReconciliationRunEntity entity = new ReconciliationRunEntity(
+			snapshot.id(),
+			snapshot.tenantId(),
+			snapshot.businessDate(),
+			snapshot.status().name(),
+			snapshot.platformNetTotal().amountKrw(),
+			snapshot.ledgerNetTotal().amountKrw(),
+			snapshot.erpVoucherNetTotal().amountKrw(),
+			snapshot.discrepancy().amountKrw(),
+			detailsJson,
+			snapshot.executedAt().toInstant()
+		);
+		reconciliationRunJpaRepository.saveAndFlush(entity);
 	}
 
 	List<ReconciliationService.ReconciliationRunView> findRuns(LocalDate from, LocalDate to) {

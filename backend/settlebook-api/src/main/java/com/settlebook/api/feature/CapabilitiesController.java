@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] Next.js 콘솔이 하드코딩된 분기 대신 서버 단일 정본 capabilities 응답을 받아 유저·테넌트별 화면을
 //   안전하게 조립하고, 개발 전용 기능 엔드포인트가 운영에서 403으로 차단됨을 계약 수준에서 보장한다.
@@ -53,13 +53,15 @@ public class CapabilitiesController {
 		UUID tenantId = TenantContext.get().orElse(null);
 		String role = featureFlagService.extractRole(authentication);
 		FeatureFlagService.CapabilitiesView view = featureFlagService.resolveFor(tenantId, role);
+		FeatureStrategyRouter.PreviewProbePayloadStrategy strategy = featureFlagService
+			.previewProbeStrategyRouter()
+			.resolve(featureFlagService.buildContext(tenantId, role));
+		Map<String, Object> body = strategy.buildPayload(
+			view,
+			featureFlagService.provider().getMetadata().getName()
+		);
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
-			.body(Map.of(
-				"status", "enabled",
-				"environment", view.environment(),
-				"role", view.role(),
-				"tenantId", view.tenantId() == null ? "none" : view.tenantId()
-			));
+			.body(body);
 	}
 }

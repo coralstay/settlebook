@@ -5,37 +5,37 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
-// [왜] 하나의 분개 헤더에 속하는 개별 차변(DEBIT)·대변(CREDIT) 계정 과목과 원화 정수 금액을 불변
-//   레코드로 기록해 복식부기 대차 균형 검증과 계정별 잔액 집계를 지원해야 한다.
-// [동작] ledger_lines 테이블에 복합 키 LedgerLineId(id, businessDate)로 매핑되며 모든 컬럼이
-//   updatable = false다. 각 월별 자식 파티션에는 커밋 시점에 라인 수 2건 이상 및 차변·대변·헤더 합계
-//   일치를 검증하는 지연 제약 트리거(verify_ledger_entry_balance)와 강제 행 수준 보안이 부착된다.
-// [확인] Hibernate 7 ddl-auto=validate, M1FoundationIntegrationTest(대차 불균형 1,000원 커밋 거부 및
-//   계정별 합계 검증), M2SecurityAndRulesIntegrationTest, ArchitectureBoundaryTest(부동소수점 필드 금지)로
-//   검증됨.
-// [한계] 운영 수집·리포트 경로는 jOOQ 생성 테이블을 직접 사용하며, 이 엔티티는 일부 필드(lineNo,
-//   accountCode, accountName, memo 등)의 getter를 제공하지 않는다. entrySide 허용값과 amountKrw 양수
-//   제약은 엔티티 생성자가 아닌 데이터베이스 CHECK 제약에 의존한다.
+// [왜] 하나의 분개 헤더에 속하는 개별 차변(DEBIT)·대변(CREDIT) 분개 라인을 Spring Data JPA 배치 삽입으로
+//   원자 영속화하고, 역분개 생성 및 회계 전표 페이로드 조립 시 단건 분개의 라인을 복원해야 한다.
+// [동작] ledger_lines 테이블에 복합 키 LedgerLineId(id, businessDate)로 매핑되며 모든 컬럼이 updatable = false다.
+//   Persistable<LedgerLineId> 구현으로 신규 삽입 시 SELECT 없이 배치 INSERT를 수행한다.
+// [확인] M1FoundationIntegrationTest, M2SecurityAndRulesIntegrationTest, M3EndToEndPipelineIntegrationTest,
+//   M4ReconciliationAndQueryOptimizationTest 및 ArchitectureBoundaryTest로 검증한다.
+// [한계] 일별 3자 대사 계정 합계 집계는 jOOQ 읽기 경로(ReconciliationRepository)가 담당한다.
 
 package com.settlebook.api.domain.ledger;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.springframework.data.domain.Persistable;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "ledger_lines")
-public class LedgerLineEntity {
+public class LedgerLineEntity implements Persistable<LedgerLineId> {
 
 	@EmbeddedId
 	private LedgerLineId id;
@@ -67,6 +67,8 @@ public class LedgerLineEntity {
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
+	@Transient
+	private boolean isNew = true;
 	public LedgerLineEntity(
 		LedgerLineId id,
 		UUID tenantId,
@@ -89,5 +91,16 @@ public class LedgerLineEntity {
 		this.amountKrw = amountKrw;
 		this.memo = memo;
 		this.createdAt = createdAt;
+		this.isNew = true;
+	}
+	@Override
+	public boolean isNew() {
+		return isNew;
+	}
+
+	@PostLoad
+	@PostPersist
+	void markNotNew() {
+		this.isNew = false;
 	}
 }

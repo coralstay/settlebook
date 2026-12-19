@@ -1,16 +1,18 @@
 // ---
 // title: settlebook-api/ingestion/DeliveryEventIngestionRepository
-// description: '매장 조회·원시 이벤트 멱등 삽입·정규화 주문 저장 및 잠금·일별 집계 업서트를 담당하는 jOOQ 영속 어댑터'
+// description: '매장 잠금·정규화 주문 단건 생애주기는 Spring Data JPA로, 원시 웹훅 멱등 삽입·월매출 집계·CQRS 일별 프로젝션은 jOOQ로 분리한 영속 어댑터'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
-// [왜] DeliveryEventIngestionService에서 원시 이벤트·주문·일별 집계 SQL 구현을 분리해 도메인 흐름 가독성과 테스트 용이성을 높인다.
-// [동작] 비잠금 매장 조회, 누진 로열티용 FOR NO KEY UPDATE 매장 잠금, ON CONFLICT DO NOTHING 멱등 삽입,
-//   FOR UPDATE 주문 취소 잠금, 일별 정산 집계 원자적 업서트를 jOOQ로 수행한다.
-// [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
+// [왜] DDD(NormalizedOrder 도메인 규칙) + JPA(단건 매장/주문 조회·잠금 및 상태 전이) + jOOQ(PostgreSQL FOR NO KEY UPDATE·집합 집계·ON CONFLICT 업서트)
+//   책임 분리를 명확히 적용해 단건 쓰기 일관성과 대량 집계·프로젝션 성능을 동시에 확보한다.
+// [동작] StoreRepository·NormalizedOrderJpaRepository(JPA)로 비잠금 매장 조회·취소 비관적 잠금 및 상태 전이를 수행하고,
+//   jOOQ로 누진 로열티용 FOR NO KEY UPDATE 매장 잠금, raw_delivery_events·normalized_orders ON CONFLICT DO NOTHING 멱등 삽입, 월 누적 매출 SUM, daily_store_settlements 원자 업서트를 처리한다.
+// [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, M4ReconciliationAndQueryOptimizationTest,
+//   ConcurrencyStressIntegrationTest 및 ArchitectureBoundaryTest로 검증한다.
 // [한계] 모든 메서드는 TenantTransactionExecutor 행 수준 보안 트랜잭션 안에서 호출해야 한다.
 
 package com.settlebook.api.ingestion;
@@ -20,6 +22,9 @@ import static com.settlebook.api.jooq.Tables.NORMALIZED_ORDERS;
 import static com.settlebook.api.jooq.Tables.RAW_DELIVERY_EVENTS;
 import static com.settlebook.api.jooq.Tables.STORES;
 
+import com.settlebook.api.domain.order.NormalizedOrderJpaRepository;
+import com.settlebook.api.domain.tenant.StoreEntity;
+import com.settlebook.api.domain.tenant.StoreRepository;
 import com.settlebook.api.kernel.MoneyKrw;
 import com.settlebook.api.kernel.OrderStatus;
 import java.math.BigDecimal;
@@ -36,19 +41,20 @@ import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
 /**
- * Hexagonal jOOQ persistence adapter for raw events, NormalizedOrder aggregates, and daily settlement projections.
+ * Hexagonal persistence adapter splitting single-aggregate Store/NormalizedOrder lifecycle (JPA)
+ * from PostgreSQL idempotent raw webhook dedup, MTD sum aggregation, and CQRS projection upserts (jOOQ).
  */
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class DeliveryEventIngestionRepository {
 
+	private final StoreRepository storeRepository;
+	private final NormalizedOrderJpaRepository normalizedOrderJpaRepository;
 	private final DSLContext dsl;
 
 	Optional<UUID> findStoreId(String storeCode) {
-		return dsl.select(STORES.ID)
-			.from(STORES)
-			.where(STORES.STORE_CODE.eq(storeCode))
-			.fetchOptional(STORES.ID);
+		return storeRepository.findByStoreCode(storeCode)
+			.map(StoreEntity::getId);
 	}
 
 	void lockStoreForNoKeyUpdate(UUID storeId) {
@@ -102,6 +108,8 @@ class DeliveryEventIngestionRepository {
 	}
 
 	boolean insertNormalizedOrderIdempotently(NormalizedOrder order) {
+		// PostgreSQL ON CONFLICT DO NOTHING avoids check-then-act TOCTOU races and transaction aborts (25P02)
+		// when concurrent webhooks carry distinct external_event_id values for the same external_order_id.
 		int inserted = dsl.insertInto(NORMALIZED_ORDERS)
 			.set(NORMALIZED_ORDERS.ID, order.id())
 			.set(NORMALIZED_ORDERS.TENANT_ID, order.tenantId())
@@ -132,38 +140,35 @@ class DeliveryEventIngestionRepository {
 	}
 
 	Optional<NormalizedOrder> findOrderForUpdate(String platformCode, String externalOrderId) {
-		return dsl.selectFrom(NORMALIZED_ORDERS)
-			.where(NORMALIZED_ORDERS.PLATFORM_CODE.eq(platformCode))
-			.and(NORMALIZED_ORDERS.EXTERNAL_ORDER_ID.eq(externalOrderId))
-			.forUpdate() // ---- 3
-			.fetchOptional(rec -> NormalizedOrder.reconstitute(
-				rec.getId(),
-				rec.getTenantId(),
-				rec.getStoreId(),
-				rec.getRawEventId(),
-				rec.getBusinessDate(),
-				rec.getPlatformCode(),
-				rec.getExternalOrderId(),
-				OrderStatus.fromCode(rec.getOrderStatus()),
-				rec.getOrderedAt().toInstant(),
-				MoneyKrw.of(rec.getGrossAmountKrw()),
-				MoneyKrw.of(rec.getDeliveryFeeKrw()),
-				MoneyKrw.of(rec.getPlatformCouponKrw()),
-				MoneyKrw.of(rec.getHqCouponKrw()),
-				MoneyKrw.of(rec.getStoreCouponKrw()),
-				MoneyKrw.of(rec.getVatExemptKrw()),
-				MoneyKrw.of(rec.getNetPaymentKrw()),
-				rec.getCreatedAt(),
-				rec.getUpdatedAt()
+		return normalizedOrderJpaRepository
+			.findForUpdateByPlatformCodeAndExternalOrderId(platformCode, externalOrderId) // ---- 3
+			.map(entity -> NormalizedOrder.reconstitute(
+				entity.getId(),
+				entity.getTenantId(),
+				entity.getStoreId(),
+				entity.getRawEventId(),
+				entity.getBusinessDate(),
+				entity.getPlatformCode(),
+				entity.getExternalOrderId(),
+				OrderStatus.fromCode(entity.getOrderStatus()),
+				entity.getOrderedAt(),
+				MoneyKrw.of(entity.getGrossAmountKrw()),
+				MoneyKrw.of(entity.getDeliveryFeeKrw()),
+				MoneyKrw.of(entity.getPlatformCouponKrw()),
+				MoneyKrw.of(entity.getHqCouponKrw()),
+				MoneyKrw.of(entity.getStoreCouponKrw()),
+				MoneyKrw.of(entity.getVatExemptKrw()),
+				MoneyKrw.of(entity.getNetPaymentKrw()),
+				OffsetDateTime.ofInstant(entity.getCreatedAt(), ZoneOffset.UTC),
+				OffsetDateTime.ofInstant(entity.getUpdatedAt(), ZoneOffset.UTC)
 			));
 	}
 
 	void saveOrderStatus(NormalizedOrder order) {
-		dsl.update(NORMALIZED_ORDERS)
-			.set(NORMALIZED_ORDERS.ORDER_STATUS, order.status().name())
-			.set(NORMALIZED_ORDERS.UPDATED_AT, order.updatedAt())
-			.where(NORMALIZED_ORDERS.ID.eq(order.id()))
-			.execute();
+		normalizedOrderJpaRepository.findById(order.id()).ifPresent(entity -> {
+			entity.applyOrderStatus(order.status().name(), order.updatedAt().toInstant());
+			normalizedOrderJpaRepository.saveAndFlush(entity);
+		});
 	}
 
 	void applyDailySettlementDelta(
@@ -224,6 +229,6 @@ class DeliveryEventIngestionRepository {
 //   관련: docs/adr/0001-architecture-and-tech-stack.md, M3EndToEndPipelineIntegrationTest.java
 //   개념: 멱등성(Idempotency), PostgreSQL ON CONFLICT DO NOTHING
 // 3 주문 취소 행 배타 잠금
-//   설명: 취소 웹훅 처리 시 원본 주문 행에 FOR UPDATE 잠금을 걸어 동시 중복 취소 요청이 역분개를 두 번 생성하는 경합을 막는다.
+//   설명: 취소 웹훅 처리 시 NormalizedOrderJpaRepository PESSIMISTIC_WRITE 잠금을 걸어 동시 중복 취소 요청이 역분개를 두 번 생성하는 경합을 막는다.
 //   관련: NormalizedOrder.java, M3EndToEndPipelineIntegrationTest.java
 //   개념: 비관적 행 잠금(Pessimistic Row Lock), 불변 역분개(Immutable Reversal)

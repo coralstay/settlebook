@@ -5,24 +5,30 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-13'
-updated_date: '2026-12-14'
+updated_date: '2026-12-19'
 ---
 
 # ADR-0001: Settlebook 핵심 아키텍처 및 기술 스택 결정 기록
 
-- **상태**: 확정 (`Accepted`)
-- **일자**: 2026-12-13
+- **상태**: 확정 (`Accepted`, 2026-12-18 영속성 3계층 분리 및 CNCF `OpenFeature` 표준 확정 반영)
+- **일자**: 2026-12-13 (개정 2026-12-18)
 
 ## 1. 왜 필요한가 (Why · 문제와 배경)
 외식 프랜차이즈·다점포 환경에서는 복수 배달 플랫폼(상이한 `JSON` 구조, 중복·지연 콜백)에서 유입되는 매출 데이터를 고객사별 정산 규칙(영업일 마감 시각, 수수료, 쿠폰 분담, 구간 누진 로열티, 부가가치세 처리)으로 계산하고, 금전 오차 없이 복식부기 원장 생성 및 회계 전사적 자원 관리 시스템 전표 전송·차액 대사까지 자동화해야 합니다.
 
 ## 2. 결정 사항 (How · 핵심 설계)
 1. **백엔드 런타임**: `Java 25 (장기 지원 버전)` + `Spring Boot 4.2.0` + `Gradle 9.9.4` (`Kotlin` 빌드 스크립트) + `Java` 가상 스레드 활성화
-2. **도메인 모델 · 함수형 코어 · 명령형 셸 경계 + `ArchUnit` 16규칙 강제**: 무의존 공유 커널(`kernel`: `MoneyKrw`, `BasisPoints`, `EntrySide`, `EntryType`, `VoucherStatus`, `OutboxStatus`, `OrderStatus`, `ReconciliationStatus`)과 순수 정산 코어(`settlement.engine`·`settlement.rule` 1급 전략 빈 6종), 데이터와 행위를 함께 캡슐화한 도메인 모델(`LedgerDraft`, `AccountingVoucher`, `OutboxMessage`, `NormalizedOrder`, `DailySettlementDelta`, `ReconciliationSnapshot`, 마틴 파울러 *PoEAA* p.122·톰 홈버그 *만들면서 배우는 클린 아키텍처* p.48·최범균 *도메인 주도 개발 시작하기* 1장 기준)을 영속·웹·프레임워크와 완전 분리하고, `jOOQ` SQL은 육각형 영속 어댑터(`@Repository`)에만 격리합니다. `ArchitectureBoundaryTest`(`ArchUnit 1.5.1`) 16개 규칙(`JPA` 연관관계 `FetchType.LAZY` 강제 포함)으로 빌드 단계에서 자동 강제합니다.
-3. **데이터베이스 및 접근 계층**: `PostgreSQL 18` + `Flyway`(스키마 단일 정본) + `Spring Data JPA`(`Hibernate 7`, `ddl-auto=validate`, `open-in-view=false`, 애그리거트 간 `UUID` 식별자 참조 및 `FetchType.LAZY` 강제) + `jOOQ`(실제 `PostgreSQL 18` 기반 자동 코드 생성). 모든 고객사 스코프 테이블에 비슈퍼유저 역할(`settlebook_app`, `NOBYPASSRLS`) 기반 행 수준 보안(`Row-Level Security`)을 적용합니다.
+2. **도메인 주도 설계(DDD) + Jakarta Persistence API(JPA) + jOOQ 3계층 책임 분리 및 `ArchUnit` 23규칙 강제**:
+   - **도메인 주도 설계(도메인 규칙 보호)**: 무의존 공유 커널(`kernel`), 순수 정산 코어(`settlement.engine`·`settlement.rule` 1급 전략 빈 6종), 데이터와 행위를 함께 캡슐화한 풍부한 도메인 모델(`LedgerDraft`, `AccountingVoucher`, `OutboxMessage`, `NormalizedOrder`, `DailySettlementDelta`, `ReconciliationSnapshot`)은 영속·웹·프레임워크 의존성 `0`을 강제합니다.
+   - **Spring Data JPA / Hibernate 7(단건 상태·잠금·트랜잭션 쓰기)**: 단건 애그리거트 생성(`Persistable` 0-SELECT 직접 삽입), 비관적 행 잠금(`@Lock(PESSIMISTIC_WRITE)`), 상태 전이 더티 체킹(`StoreRepository`, `NormalizedOrderJpaRepository`, `LedgerEntryRepository`, `LedgerLineRepository`, `AccountingVoucherJpaRepository`, `OutboxEventJpaRepository`, `ReconciliationRunJpaRepository`, 마스터·인증 저장소 5종)은 전량 `Spring Data JPA`로 통일하고 `ddl-auto=validate`, `open-in-view=false`, `FetchType.LAZY`를 강제합니다.
+   - **jOOQ(대량 3자 대사 및 집합 쿼리 · PostgreSQL 전용 연산)**: 다중 테이블 3자 차액 대사 집계(`ReconciliationRepository`), 점포·플랫폼 일별 리포트(`SettlementReportRepository`), 월별 파티션 키셋 페이지네이션(`LedgerQueryRepository`), 전표 다건 조인 목록(`VoucherRepository.listViews`), 비차단 배치 선점(`FOR UPDATE SKIP LOCKED`, `OutboxMessageRepository.claimPendingBatch`), 웹훅 중복 흡수(`ON CONFLICT DO NOTHING`) 및 읽기 투영 원자 증감(`ON CONFLICT DO UPDATE`)만 `PostgreSQL 18` 기반 컴파일 타임 타입 안전 `jOOQ`로 수행합니다.
+   - **원시 SQL + 린터 단독 대체안을 기각한 이유**: 원시 SQL 문자열과 SQL 린터 조합은 문법·스타일은 점검하지만, `Flyway` 스키마 변경 시 Java 컴파일 타임 컬럼·타입 불일치 탐지, 단건 애그리거트 더티 체킹·비관적 잠금 일관성, 도메인 불변식 강제를 보장하지 못합니다. `DDD + JPA + jOOQ`를 정본으로 고정하되 `Flyway` 마이그레이션 파일에는 정적 파괴적 SQL 차단기(`sql_migration_guard.py`)를 병행 적용합니다.
+   - **아키텍처 피트니스**: `ArchitectureBoundaryTest`(`ArchUnit 1.5.1`) **23개 규칙**으로 응용 서비스의 원시 `DSLContext`·`JdbcTemplate`·`EntityManager` 접근 차단, `LedgerPostingRepository`의 순수 JPA 전용 쓰기, 저장소의 `JdbcTemplate` 차단, `OpenFeature` 계층의 영속성 격리, 엔티티·도메인 캡슐화 및 `private` 필드 강제, `FetchType.LAZY` 강제, 순환 의존성 `0`을 빌드 시점에 강제합니다.
+3. **데이터베이스 및 격리**: `PostgreSQL 18` + `Flyway`(스키마 단일 정본) + 비슈퍼유저 역할(`settlebook_app`, `NOBYPASSRLS`) 기반 강제 행 수준 보안(`Row-Level Security`). 저수준 `SET LOCAL ROLE`·`set_config`·`pg_advisory_xact_lock`은 `TenantTransactionExecutor` 단일 경계에만 격리합니다.
 4. **불변 복식부기 원장**: 수정 덮어쓰기 대신 역분개(`REVERSAL`)를 추가하고, `PostgreSQL` 지연 제약 트리거(`DEFERRABLE INITIALLY DEFERRED`)로 `COMMIT` 시점 차변 합계 = 대변 합계를 엔진 수준에서 강제합니다.
-5. **비동기 연동 및 회복 탄력성**: `PostgreSQL` 트랜잭션 아웃박스(`FOR UPDATE SKIP LOCKED`) → `Google Cloud Pub/Sub` → 선언형 `@HttpExchange` + `Resilience4j` 회로 차단기로 데이터베이스 트랜잭션과 외부 `HTTP` 통신을 엄격히 분리합니다.
-6. **배포·관측성·보안**: `Next.js 16 + React 19 + TypeScript` `standalone` 분리 배포, `OpenTelemetry` + `Micrometer` + `Managed Service for Prometheus` + `Cloud Monitoring` + `Grafana`, `Google Kubernetes Engine Autopilot` + `Cloud SQL PostgreSQL 18` + `Secret Manager` + `Cloud Armor` + `Cloud Build` + `Cloud Deploy` + `Infrastructure Manager` + `Terraform` + `Helm` + `Argo CD`.
+5. **비동기 연동 및 회복 탄력성**: `PostgreSQL` 트랜잭션 아웃박스(단건 적재·상태 전이 `JPA`, 배치 `FOR UPDATE SKIP LOCKED` 선점 `jOOQ`) → `Google Cloud Pub/Sub` → 선언형 `@HttpExchange` + `Resilience4j` 회로 차단기로 데이터베이스 트랜잭션과 외부 `HTTP` 통신을 엄격히 분리합니다.
+6. **클라우드 네이티브 컴퓨팅 재단(`CNCF`) `OpenFeature` 객체지향 피처 플래그 표준 고정**: `dev.openfeature:sdk:1.23.0` 공식 표준 위에서 `$0/월` 인프로세스 `ProgrammableOpenFeatureProvider`, Java 25 `sealed interface ActivationRule`(논리곱·논리합·부정 및 `SHA-256` 단조 비율 버킷팅), `AuditTelemetryHook`(`SLF4J` + `Micrometer`), `FeatureStrategyRouter<T>`(Toggle Router + GoF Strategy 패턴), `FlagLifecycleAuditor`(임시 플래그 만료일 강제)를 운영합니다.
+7. **배포·관측성·보안**: `Next.js 16 + React 19 + TypeScript` `standalone` 분리 배포, `OpenTelemetry` + `Micrometer` + `Cloud Monitoring`, **기본 서버리스 `Google Cloud Run v2` (스케일-투-제로, `min=0`) + 비공개 `Cloud SQL PostgreSQL 18` + `$0 Direct VPC Egress` + `Secret Manager` + `GitHub Actions` 수동 승인 게이트(`production` Environment) 및 `canary-rollout-lab` 3계층 순차 카나리**(선택 레거시 `GKE Autopilot` + `Helm` + `Argo CD`는 `deploy_mode = "gke"`로 보존).
 
 ## 3. 데이터베이스 정규화 상한 결정 (제3정규형, Third Normal Form)
 
@@ -51,7 +57,7 @@ updated_date: '2026-12-14'
 
 ### 3.3 무엇으로 확인하는가 (Verify)
 - `Flyway` `V1~V5` 마이그레이션 → `Spring Data JPA` `ddl-auto=validate` → 실제 `PostgreSQL 18` 기반 `jOOQ` 코드 생성 일치 확인.
-- `M1FoundationIntegrationTest`~`M4ReconciliationAndQueryOptimizationTest` 및 `ArchitectureBoundaryTest`(`ArchUnit` 16개 규칙)로 행 수준 보안 격리·지연 대차 균형 제약·파티션 프루닝(`EXPLAIN ANALYZE`)을 자동 검증.
+- `M1FoundationIntegrationTest`~`M4ReconciliationAndQueryOptimizationTest` 및 `ArchitectureBoundaryTest`(`ArchUnit` 23개 규칙)로 행 수준 보안 격리·지연 대차 균형 제약·파티션 프루닝(`EXPLAIN ANALYZE`)·`DDD + JPA + jOOQ` 경계를 자동 검증.
 
 ### 3.4 경계 및 대가 (Limit & Trade-off)
 - **의도적 반정규화 4곳의 동기화 책임**: `tenant_id` 중복(`Row-Level Security` 단일 행 평가), `ledger_entries.total_*_krw`(지연 트리거 교차 검증), `ledger_lines.account_name`(불변 감사 스냅샷), `daily_store_settlements`(읽기 집계 투영)는 각각 데이터베이스 트리거·트랜잭션 내 원자적 업서트·불변성 정책으로 정합성을 관리하며, 그 외 일반 마스터/트랜잭션 테이블에는 반정규화를 허용하지 않습니다.
@@ -59,7 +65,7 @@ updated_date: '2026-12-14'
 
 ## 4. 전체 아키텍처 검증 기준 (Verify · 9계층 테스트 피라미드)
 - **L1 단위 + 속성 기반(`QuickTheories`)**: `DomainModelInvariantTest`·`SettlementCalculationEngine*Test` + `SettlementPropertyBasedTest` 5개 속성 × 500회(총 `2,500`건 자동 축소 검증)
-- **L2 아키텍처 피트니스(`ArchUnit`)**: 16개 경계 규칙 자동 검증 통과 (공유 커널 무외부의존, 도메인 모델 무영속성, 응용 서비스 원시 `DSLContext` 차단, `JPA` 연관관계 `FetchType.LAZY` 강제 포함)
+- **L2 아키텍처 피트니스(`ArchUnit`)**: 23개 경계 규칙 자동 검증 통과 (공유 커널 무외부의존, 도메인 모델 무영속성, 응용 서비스 원시 `DSLContext`·`JdbcTemplate`·`EntityManager` 차단, `LedgerPostingRepository` 순수 `JPA` 쓰기, 저장소 `JdbcTemplate` 차단, `OpenFeature` 영속성 격리, 엔티티·도메인 캡슐화 및 `private` 필드 강제, `JPA` 연관관계 `FetchType.LAZY` 강제 포함)
 - **L3 초고속 HTTP 슬라이스(`MockMvc`)**: `WebMvcSliceTest` (컨테이너 없이 `RFC 9110/9111/8288/9457` 헤더·쿠키·`ETag 304` 검증)
 - **L4 계약 스냅샷(`OpenAPI 3`)**: `OpenApiContractSnapshotTest` (`contracts/openapi/settlebook-v1.openapi.json` 16개 경로·25개 스키마 회귀 차단)
 - **L5 통합 + 동시성(`Testcontainers PostgreSQL 18` + `Pub/Sub Emulator`)**: `M1~M4` + `ConcurrencyStressIntegrationTest` 9건 + `AccountingErpSimulatorTests` 20스레드 CAS 포함 멀티스레드 동시성 11종 통과

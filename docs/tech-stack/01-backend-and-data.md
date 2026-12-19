@@ -31,6 +31,7 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 - [HikariCP (`6.x (Spring Boot 4.2.0 관리)` — JDBC 커넥션 풀)](#hikaricp-6x-spring-boot-420-관리)
 - [Jackson 3 (tools.jackson) (`3.x (Spring Boot 4.2.0 관리)` — JSON 직렬화 · 역직렬화)](#jackson-3-toolsjackson-3x-spring-boot-420-관리)
 - [Lombok · JSpecify · Jakarta Bean Validation (`Boot 4.2 관리 · JSpecify 1.0 · Jakarta Validation` — 컴파일 타임 코드 생성 · 널 안전성 · 입력 검증)](#lombok--jspecify--jakarta-bean-validation-boot-42-관리--jspecify-10--jakarta-validation)
+- [OpenFeature Java SDK (CNCF) (`1.23.0` — 피처 플래그 표준 · 런타임 토글 라우팅)](#openfeature-java-sdk-cncf-1230)
 - [Gradle (Kotlin DSL) (`9.9.4` — JVM 빌드 자동화)](#gradle-kotlin-dsl-994)
 
 ---
@@ -494,6 +495,38 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 | **Lombok HandleBuilder AST 핸들러** | [소스 코드 보기](https://github.com/projectlombok/lombok/blob/effbae9382a9c5e93d141446287af82d50cda53f/src/core/lombok/javac/handlers/HandleBuilder.java#L88-L118) | javac 내부 AST를 조작해 불변 빌더 클래스와 toBuilder 메서드를 컴파일 시 생성 |
 | **JSpecify @Nullable 타입 어노테이션 정의** | [소스 코드 보기](https://github.com/jspecify/jspecify/blob/v1.0.1/src/main/java/org/jspecify/annotations/Nullable.java#L145-L148) | TYPE_USE 타깃으로 제네릭·반환값·필드의 널 허용 계약을 표준화 |
 | **Jakarta Bean Validation Validator 인터페이스** | [소스 코드 보기](https://github.com/jakartaee/validation/blob/4.0.0-M1/src/main/java/jakarta/validation/Validator.java#L23-L53) | 객체 그래프의 제약 위반 집합(Set<ConstraintViolation>)을 산출하는 핵심 검증 계약 |
+
+---
+
+## OpenFeature Java SDK (CNCF) (`1.23.0`)
+
+- **분류 · 역할**: `피처 플래그 표준 · 런타임 토글 라우팅` — 벤더 중립 Cloud Native Computing Foundation(CNCF) 피처 플래그 표준 평가 파이프라인, 인프로세스 공급자, 생명주기 훅 및 전략 라우팅
+- **공식 문서 루트**: [https://openfeature.dev/docs/reference/intro/](https://openfeature.dev/docs/reference/intro/)
+- **오픈소스 저장소 (고정 기준 `v1.23.0`)**: [https://github.com/open-feature/java-sdk](https://github.com/open-feature/java-sdk)
+
+### 우리 저장소 사용 위치
+
+| 파일 경로 | 적용 내용 |
+| :--- | :--- |
+| [`backend/settlebook-api/build.gradle.kts`](../../backend/settlebook-api/build.gradle.kts) | dev.openfeature:sdk:1.23.0 의존성 선언 |
+| [`backend/settlebook-api/src/main/java/com/settlebook/api/feature/OpenFeatureConfig.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/feature/OpenFeatureConfig.java) | OpenFeatureAPI 공급자 등록, AuditTelemetryHook 바인딩 및 Client 빈 구성 |
+| [`backend/settlebook-api/src/main/java/com/settlebook/api/feature/ProgrammableOpenFeatureProvider.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/feature/ProgrammableOpenFeatureProvider.java) | Java 25 sealed ActivationRule 기반 $0/월 인프로세스 FeatureProvider 구현 |
+| [`backend/settlebook-api/src/main/java/com/settlebook/api/feature/FeatureFlagService.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/feature/FeatureFlagService.java) | EvaluationContext 조합·Boolean 평가·클라이언트 역량 응답 제공 |
+
+### 공식 문서 세부 기술 절
+
+| 세부 기술 · 개념 | 공식 문서 절 링크 | 동작 원리 및 적용 포인트 |
+| :--- | :--- | :--- |
+| **OpenFeature 플래그 평가 API 개념 (Evaluation API)** | [바로가기](https://openfeature.dev/docs/reference/concepts/evaluation-api/) | 애플리케이션 코드가 벤더 구현 대신 Client와 EvaluationContext에만 의존하도록 표준 평가 계약을 정의 |
+| **OpenFeature 평가 생명주기 훅 (Hooks)** | [바로가기](https://openfeature.dev/docs/reference/concepts/hooks/) | before·after·error·finally 단계에 감사 로깅과 Micrometer 메트릭 횡단 관심사를 분리 주입 |
+| **OpenFeature Java Server SDK 레퍼런스** | [바로가기](https://openfeature.dev/docs/reference/sdks/server/java) | OpenFeatureAPI 도메인별 공급자 등록, 불변 EvaluationContext 생성, 타입 안전 플래그 조회 방식 규정 |
+
+### 오픈소스 구현 원리 · 예시 추적
+
+| 추적 대상 | 고정 퍼머링크 (태그 / 커밋 해시) | 원리 및 코드 포인트 |
+| :--- | :--- | :--- |
+| **OpenFeatureClient 훅 파이프라인 및 공급자 평가 실행** | [소스 코드 보기](https://github.com/open-feature/java-sdk/blob/v1.23.0/src/main/java/dev/openfeature/sdk/OpenFeatureClient.java#L190-L244) | before 훅 실행, 공급자 상태 단락 검사, 타입별 평가 호출, after/error/finally 훅 보장을 단일 경로로 직렬화 |
+| **OpenFeatureAPI 격리 인스턴스 및 싱글톤 레지스트리** | [소스 코드 보기](https://github.com/open-feature/java-sdk/blob/v1.23.0/src/main/java/dev/openfeature/sdk/OpenFeatureAPI.java#L67-L96) | 전역 싱글톤과 테스트·멀티테넌트용 createIsolated() 독립 레지스트리를 AutoCloseableReentrantReadWriteLock으로 보호 |
 
 ---
 

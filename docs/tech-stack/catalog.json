@@ -943,6 +943,69 @@
       }
     },
     {
+      "id": "openfeature-java-sdk",
+      "domain": "01-backend-and-data",
+      "name": "OpenFeature Java SDK (CNCF)",
+      "version": "1.23.0",
+      "category": "피처 플래그 표준 · 런타임 토글 라우팅",
+      "role": "벤더 중립 Cloud Native Computing Foundation(CNCF) 피처 플래그 표준 평가 파이프라인, 인프로세스 공급자, 생명주기 훅 및 전략 라우팅",
+      "official_doc_root": "https://openfeature.dev/docs/reference/intro/",
+      "oss_repo": "https://github.com/open-feature/java-sdk",
+      "oss_ref": "v1.23.0",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/build.gradle.kts",
+          "note": "dev.openfeature:sdk:1.23.0 의존성 선언"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/feature/OpenFeatureConfig.java",
+          "note": "OpenFeatureAPI 공급자 등록, AuditTelemetryHook 바인딩 및 Client 빈 구성"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/feature/ProgrammableOpenFeatureProvider.java",
+          "note": "Java 25 sealed ActivationRule 기반 $0/월 인프로세스 FeatureProvider 구현"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/feature/FeatureFlagService.java",
+          "note": "EvaluationContext 조합·Boolean 평가·클라이언트 역량 응답 제공"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "OpenFeature 플래그 평가 API 개념 (Evaluation API)",
+          "url": "https://openfeature.dev/docs/reference/concepts/evaluation-api/",
+          "principle": "애플리케이션 코드가 벤더 구현 대신 Client와 EvaluationContext에만 의존하도록 표준 평가 계약을 정의"
+        },
+        {
+          "topic": "OpenFeature 평가 생명주기 훅 (Hooks)",
+          "url": "https://openfeature.dev/docs/reference/concepts/hooks/",
+          "principle": "before·after·error·finally 단계에 감사 로깅과 Micrometer 메트릭 횡단 관심사를 분리 주입"
+        },
+        {
+          "topic": "OpenFeature Java Server SDK 레퍼런스",
+          "url": "https://openfeature.dev/docs/reference/sdks/server/java",
+          "principle": "OpenFeatureAPI 도메인별 공급자 등록, 불변 EvaluationContext 생성, 타입 안전 플래그 조회 방식 규정"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "OpenFeatureClient 훅 파이프라인 및 공급자 평가 실행",
+          "url": "https://github.com/open-feature/java-sdk/blob/v1.23.0/src/main/java/dev/openfeature/sdk/OpenFeatureClient.java#L190-L244",
+          "principle": "before 훅 실행, 공급자 상태 단락 검사, 타입별 평가 호출, after/error/finally 훅 보장을 단일 경로로 직렬화"
+        },
+        {
+          "label": "OpenFeatureAPI 격리 인스턴스 및 싱글톤 레지스트리",
+          "url": "https://github.com/open-feature/java-sdk/blob/v1.23.0/src/main/java/dev/openfeature/sdk/OpenFeatureAPI.java#L67-L96",
+          "principle": "전역 싱글톤과 테스트·멀티테넌트용 createIsolated() 독립 레지스트리를 AutoCloseableReentrantReadWriteLock으로 보호"
+        }
+      ],
+      "tracks": {
+        "gradle": [
+          "dev.openfeature:sdk"
+        ]
+      }
+    },
+    {
       "id": "gradle",
       "domain": "01-backend-and-data",
       "name": "Gradle (Kotlin DSL)",

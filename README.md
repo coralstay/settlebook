@@ -43,12 +43,13 @@ flowchart LR
 | 영역 | 기술 스택 |
 | :--- | :--- |
 | **백엔드 런타임** | `Java 25 (장기 지원 버전)`, `Spring Boot 4.2.0`, `Gradle 9.9.4` (`Kotlin` 빌드 스크립트), `Java` 가상 스레드 |
-| **데이터베이스·접근** | `PostgreSQL 18` (제3정규형 상한 설계, [ADR-0001](docs/adr/0001-architecture-and-tech-stack.md)), `Spring Data JPA` (`Hibernate 7`, `ddl-auto=validate`, `open-in-view=false`, 식별자 참조 및 `FetchType.LAZY` 강제), `jOOQ` (실제 `PostgreSQL 18` 자동 코드 생성), `Flyway` |
+| **데이터베이스·접근** | `PostgreSQL 18` (제3정규형 상한 설계, [ADR-0001](docs/adr/0001-architecture-and-tech-stack.md)), **`DDD`(도메인 규칙 보호) + `Spring Data JPA`(단건 상태·잠금·트랜잭션 쓰기, `Hibernate 7`, `Persistable`, `ddl-auto=validate`, `open-in-view=false`, `FetchType.LAZY`) + `jOOQ`(대량 3자 대사·집합 집계·키셋 페이지네이션·`FOR UPDATE SKIP LOCKED` 배치 선점)**, `Flyway` |
+| **피처 플래그 표준** | **클라우드 네이티브 컴퓨팅 재단(`CNCF`) `OpenFeature` (`dev.openfeature:sdk:1.23.0`)**: `$0/월` 인프로세스 `ProgrammableOpenFeatureProvider`, Java 25 `sealed interface ActivationRule`(합성 규칙·`SHA-256` 단조 비율), `AuditTelemetryHook`(`SLF4J`+`Micrometer`), `FeatureStrategyRouter<T>`, `FlagLifecycleAuditor` |
 | **원장·격리·최적화** | 불변 복식부기 원장(역분개 + 지연 균형 검증 트리거), 영업일 월별 `RANGE` 파티셔닝, `Row-Level Security (행 수준 보안)` |
 | **인증·보안** | 이중 `Spring Security` 체인 (`RS256` 제이슨 웹 토큰·역할 기반 접근 제어·리프레시 로테이션 재사용 탐지 / 외부 콜백 `HMAC-SHA256` + 5분 재전송 차단), `Google Cloud Armor` 웹 방화벽, `Secret Manager` |
-| **비동기·회복 탄력성** | `PostgreSQL` 트랜잭션 아웃박스(`FOR UPDATE SKIP LOCKED`), `Google Cloud Pub/Sub` (`Spring Framework on Google Cloud 9.0.0`), `@HttpExchange` + `Resilience4j` |
-| **아키텍처 경계 강제** | `ArchUnit 1.5.1` (16개 경계 규칙: 공유 커널 무의존, 풍부한 도메인 모델 무영속성, 응용 서비스 원시 `jOOQ` 차단, 부동소수점 화폐 금지, 모든 관리 엔드포인트 `@PreAuthorize` 필수, `JPA` 연관관계 `FetchType.LAZY` 강제, 순환 의존성 0) |
-| **9계층 테스트·비용 게이트** | `QuickTheories` 속성 기반 테스트(2,500건), `ArchUnit` 16규칙, `WebMvc` 슬라이스, `OpenAPI 3` 계약 스냅샷(`contracts/openapi/`), `Testcontainers` `PostgreSQL 18` + `Pub/Sub` + 동시성 11종, 라이브 `HTTPS` 종단 검증, `gitleaks`·`Trivy`·`k6`, `PIT` 변이 테스트(`91%` 사멸률 `288/316`, `>= 80%`), `JaCoCo` 커버리지 검증(`>= 80%` 게이트), `Terraform` 오프라인·`Infracost`·실운영 `15,000 KRW`(`~$10 USD` 크레딧 차감 실부담) 비용 게이트 — [기계 생성 실측 리포트](docs/reports/VERIFICATION_REPORT.md) |
+| **비동기·회복 탄력성** | `PostgreSQL` 트랜잭션 아웃박스(단건 쓰기 `JPA`, 배치 `FOR UPDATE SKIP LOCKED` 선점 `jOOQ`), `Google Cloud Pub/Sub` (`Spring Framework on Google Cloud 9.0.0`), `@HttpExchange` + `Resilience4j` |
+| **아키텍처 경계 강제** | `ArchUnit 1.5.1` (**20개 경계 규칙**: 공유 커널 무의존, 풍부한 도메인 모델 무영속성, 응용 서비스 원시 `jOOQ`·`JdbcTemplate`·`EntityManager` 차단, `LedgerPostingRepository` 순수 `JPA` 전용 쓰기, 저장소 `JdbcTemplate` 차단, `OpenFeature` 계층 영속성 무의존, 부동소수점 화폐 금지, 모든 관리 엔드포인트 `@PreAuthorize` 필수, `JPA` 연관관계 `FetchType.LAZY` 강제, 순환 의존성 0) |
+| **9계층 테스트·비용 게이트** | `QuickTheories` 속성 기반 테스트(2,500건), `ArchUnit` 23규칙, `WebMvc` 슬라이스, `OpenAPI 3` 계약 스냅샷(`contracts/openapi/`), `Testcontainers` `PostgreSQL 18` + `Pub/Sub` + 동시성 11종, 라이브 `HTTPS` 종단 검증, `gitleaks`·`Trivy`·`k6`, `PIT` 변이 테스트(`91%` 사멸률 `288/316`, `>= 80%`), `JaCoCo` 커버리지 검증(`>= 80%` 게이트), `Terraform` 오프라인·`Infracost`·실운영 `15,000 KRW`(`~$10 USD` 크레딧 차감 실부담) 비용 게이트 — [기계 생성 실측 리포트](docs/reports/VERIFICATION_REPORT.md) |
 | **프론트엔드** | `Next.js 16 + React 19 + TypeScript 5.8 + Tailwind CSS 4 + Recharts` (6개 업무 화면, 비루트 `standalone` 컨테이너 분리 배포) |
 | **관측성·계약·부하** | `OpenTelemetry`, `Micrometer`, `Managed Service for Prometheus`, `Cloud Monitoring`, `Grafana`, `springdoc-openapi 3.2.1`, `Testcontainers`, `k6` |
 | **클라우드·배포** | **기본 서버리스(`deploy_mode = "serverless"`, 100% `Google Cloud Platform`)**: `Google Cloud Run v2` 3종(`settlebook-web` 공개 게이트웨이 · `settlebook-api` 비공개 내부 · `external-simulator` 비공개 내부, 최소 인스턴스 0·요청 시 과금) + `$0 Direct VPC Egress`(`settlebook-run-subnet`) + 비공개 `Cloud SQL PostgreSQL 18` + `Artifact Registry` + `Secret Manager` + `GitHub Actions` 수동 `dev`/`prod` 배포([deploy-cloudrun.yml](.github/workflows/deploy-cloudrun.yml)) + `coralstay/canary-rollout-lab` 서버리스 카나리(`1% → 5% → 25% → 50%`)·`50:50` A/B 테스트 정지 창·`production` 사람 승인 게이트([배포 전략 명세서](docs/DEPLOYMENT_STRATEGY.md))<br>**선택 상시 클러스터(`deploy_mode = "gke"`)**: `Google Kubernetes Engine Autopilot` + `Cloud SQL PostgreSQL 18` + `Cloud Armor` + `Cloud Pub/Sub` + `Helm` + `Argo CD` + `Cloud Deploy` |
@@ -138,7 +139,7 @@ settlebook/
 
 - [x] **M1. 기반 인프라·스키마·테스트 토대**: `Docker Compose`, `Flyway` V1·V2(12개 테이블, 월별 범위 파티셔닝, 지연 복식부기 균형 트리거, 비슈퍼유저 행 수준 보안), `jOOQ` 자동 코드 생성, `Testcontainers` 통합 검증
 - [x] **M2. 이중 보안 체인·버전 관리 규칙 엔진·복식부기 분개 엔진**: `Flyway` V3, `RS256` 제이슨 웹 토큰·리프레시 토큰 가족 폐기, 역할 기반 접근 제어, `HMAC-SHA256` 웹훅 필터, 전략 레지스트리(정률·구간 누진·정액 로열티 및 반올림), 순수 함수형 복식부기 분개·역분개 엔진
-- [x] **M3. 외부 시뮬레이터·비동기 파이프라인·`ArchUnit` 경계 강제**: 배달앱 2종·회계 시스템·장애 주입 시뮬레이터, 원시 수집·정규화·아웃박스 릴레이(`FOR UPDATE SKIP LOCKED` 8스레드 경합 검증) → `Google Cloud Pub/Sub Emulator` → `@HttpExchange` + `Resilience4j` 회로 차단기 전표 전송·재처리, `ArchUnit` 16개 경계 규칙 및 극단 경계값·교차 테넌트 침투·다중 스레드 동시성 11종 테스트
+- [x] **M3. 외부 시뮬레이터·비동기 파이프라인·`ArchUnit` 경계 강제**: 배달앱 2종·회계 시스템·장애 주입 시뮬레이터, 원시 수집·정규화·아웃박스 릴레이(`FOR UPDATE SKIP LOCKED` 8스레드 경합 검증) → `Google Cloud Pub/Sub Emulator` → `@HttpExchange` + `Resilience4j` 회로 차단기 전표 전송·재처리, `ArchUnit` 20개 경계 규칙(`DDD + JPA + jOOQ` 분리 및 `OpenFeature` 격리 포함) 및 극단 경계값·교차 테넌트 침투·다중 스레드 동시성 11종 테스트
 - [x] **M4. 3자 차액 대사·집계·대용량 쿼리 최적화**: 3자 대사 API, 점포별 집계, 키셋 페이지네이션(`N+1` 0건), 24만 행 `PostgreSQL 17` 실측 벤치마크([ADR-0002](docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md))
 - [x] **M5. 프론트엔드 운영 콘솔**: `Next.js 16 + React 19 + TypeScript + Tailwind CSS 4 + Recharts` 6개 업무 화면 및 프로덕션 비루트 `standalone` 컨테이너
 - [x] **M6. 관측성·계약 문서·부하 테스트·지속적 통합**: `OpenAPI 3` (`/v3/api-docs`), `Grafana` 대시보드, `k6` 스크립트 3종 실측 완료, `GitHub Actions` 지속적 통합 및 장애 대응 런북
@@ -156,7 +157,7 @@ settlebook/
   - **표준 `4xx` 오류 보존 (`GlobalExceptionHandler.java`)**: `ResponseEntityExceptionHandler` 상속으로 `404`·`405`·`415`·타입 불일치 `400`이 `500`으로 오분류되던 결함을 제거하고, `DeadlockLoserDataAccessException`·`CannotGetJdbcConnectionException`을 `503 Retry-After: 2`로, `ArithmeticException`을 `400`으로 매핑함.
   - **암호화·스케줄러·타임아웃 보강 (`JwtKeyConfig.java`, `SchedulingConfig.java`, `application.yaml`)**: `prod` 프로필 `RSA` 개인키 누락 시 즉시 기동 실패, `iss` 클레임 검증 추가, 전용 `@Primary` 4스레드 `taskScheduler` 등록(단일 스레드 기아·경고 제거), `socketTimeout(20s)`·`leak-detection-threshold(25s)`를 `statement_timeout(15s)`보다 크게 정렬함.
   - **정산 계산·입력 경계 보수 (`SettlementCalculationEngine.java`, `SettlementOrderInput.java`, `SettlementRuleSpec.java`)**: `FLOOR_KRW` + 플랫폼 분담률 `0%` 조건의 `1원` 누수 제거, `100%` 가맹점 쿠폰·수수료 `0원` 주문의 균형 대조 분개(`4090`/`4010`) 생성, 쿠폰 합계 `Math.addExact` 오버플로 차단 및 상한 부여, 소문자 플랫폼 키 정규화·`null` 수수료율·중복 로열티 구간 거부.
-- **남는 상용화 과제**: 무중단 다중 `HMAC`·`JWKS` 키 회전, 웹훅 비밀 키 `KMS` 봉투 암호화, `domain/` 내 미사용 `Java Persistence API` 껍데기 정리, 미구현 `DAILY_STORE_BATCH` 옵션 제거.
+- **남는 상용화 과제**: 무중단 다중 `HMAC`·`JWKS` 키 회전, 웹훅 비밀 키 `KMS` 봉투 암호화, 미구현 `DAILY_STORE_BATCH` 옵션 제거. (`domain/` 내 미사용 `JPA` 껍데기는 `DDD + JPA(단건 상태/트랜잭션) + jOOQ(대량 3자 대사/집합 쿼리)` 실운영 전환으로 2026-12-18 해소 완료.)
 
 ### 2. 원장 · 적재 파이프라인 · 아웃박스 · 대사 · 데이터베이스 · 시뮬레이터
 - **강점 및 보수 완료 (`A안` 반영)**:
@@ -187,7 +188,7 @@ make hooks   # git pre-commit 훅(.githooks/pre-commit): source-header fix --sta
 ```
 - 파일 머리 YAML 헤더와 `[왜] [동작] [확인] [한계]` 4절은 세 겹으로 지킨다: ① `.agents/hooks.json` Antigravity `PreToolUse` 훅([guard_source_header_edit.py](scripts/guard_source_header_edit.py))이 헤더 요소를 지우는 `edit_file`·`write_file`과 `git commit --no-verify`를 실행 전에 거부, ② git pre-commit 훅이 커밋을 차단, ③ `ci.yml` `source-header` 잡이 고정 커밋의 `source-header lint --strict .`로 병합을 차단.
 
-### 1. 백엔드 전체 검증 (9계층 테스트: `QuickTheories` + `ArchUnit` 16규칙 + `WebMvc` + `OpenAPI` 스냅샷 + `Testcontainers` + `JaCoCo` + `PIT` 변이 테스트)
+### 1. 백엔드 전체 검증 (9계층 테스트: `QuickTheories` + `ArchUnit` 23규칙 + `WebMvc` + `OpenAPI` 스냅샷 + `Testcontainers` + `JaCoCo` + `PIT` 변이 테스트)
 ```bash
 cd backend
 ./gradlew check pitest bootJar

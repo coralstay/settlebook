@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-19'
 // ---
 // [왜] Settlebook 운영 장애 포인트인 64비트 정수 절삭, 컬럼 길이 초과 409 오판, 계정과목 중복으로 인한 3자 대사 거짓 불일치,
 //   수년 치 파티션 풀스캔, 잘못된 회로 차단기 설정이 회귀하지 않도록 경계값 단위 테스트로 고정해야 한다.
@@ -50,7 +50,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 class FailurePointSafeguardTest {
@@ -226,7 +225,6 @@ class FailurePointSafeguardTest {
 				mock(TenantSettlementRuleRepository.class),
 				tenantTx,
 				mock(SettlementCalculationEngine.class),
-				mock(JdbcTemplate.class),
 				OBJECT_MAPPER,
 				FIXED_CLOCK
 			);
