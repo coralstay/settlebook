@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-18'
+# updated_date: '2026-12-19'
 # ---
 
 name: Canary Watchdog (Baseline vs Canary Auto-Rollback)
@@ -50,7 +50,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: coralstay/canary-rollout-lab
-          ref: a5539614c402d0f6f22ab72b8574348c93c4350f
+          ref: 2d801cc4d86bc4e79bd6151cab74896bca72e79c
           path: .rollout-engine
 
       - name: Authenticate to Google Cloud via Workload Identity Federation (Keyless OIDC)
@@ -65,6 +65,7 @@ jobs:
 
       - name: Observe active canary across all tiers (no-op exit in ~3s if idle; auto-rollback if failing)
         run: |
+          set -euo pipefail
           PYTHONPATH=".rollout-engine" \
             python3 .rollout-engine/engine/canary_rollout.py \
               --manifest deploy/rollout.json \
