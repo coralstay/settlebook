@@ -80,7 +80,7 @@ flowchart TD
    - 표본 비율 불일치(Sample Ratio Mismatch) 여부와 목표 지표(예: 응답 지연 분포, `/lock-lab` 실험 완료율, 화면 상호작용 지표)를 확인한 뒤 `promote (100%)` 또는 `rollback (prev-stable 100%)`을 결정합니다.
 3. **고정 배정(Sticky Assignment) 단계별 선택 기준**:
    - **추가 비용 `$0` 기본 모드**: Cloud Run `session_affinity: true` + `K_REVISION` 로그 비교 — 단일 요청 성능·응답 지연·API 효율·단일 페이지 상호작용 검증에 적합.
-   - **엄밀한 다중 페이지·재방문 A/B 확장 모드**: Next.js 미들웨어 익명 쿠키(`sb_exp_uid`) + 결정론적 해시(`SHA-256(experiment_id + ":" + uid) % 100`) 또는 엣지 라우터(Cloudflare Workers / Application Load Balancer)의 `stable---` / `canary---` 리비전 태그 라우팅으로 확장.
+   - **애플리케이션 `OpenFeature` 고정 배정 모드 (구현 완료)**: 백엔드 `FeatureFlagDefinition.DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY` (`SHA-256(flagKey + ":" + targetingKey) % 100`, `AuditTelemetryHook` `Micrometer` 카운터 집계) + `GET /api/v1/capabilities`(`X-Settlebook-Cohort` 요청 헤더 · `X-Settlebook-Revision` 응답 헤더 · `CapabilitiesView.revision`/`experiments`) + 프론트엔드 `sessionStorage` 익명 코호트(`settlebook_exp_cohort`) 및 읽기 전용 대시보드 배너 A/B 분기로 종단 구현 완료. 외부 다중 일자 리비전 고정 시 엣지 라우터의 `stable---` / `canary---` 태그 라우팅으로 추가 확장 가능.
 4. **지속 감시**: 카나리 활성 중 [canary-watchdog.yml](../.github/workflows/canary-watchdog.yml)이 30분마다 `observe`를 자동 실행하며, 24시간(`max_canary_age_hours: 24.0`)을 넘기면 방치 카나리로 경고합니다.
 
 ### 3.3 승인 게이트 및 권한 경계
