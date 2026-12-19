@@ -507,6 +507,11 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "PR_APP_CLIENT_ID",
             "PR_APP_PRIVATE_KEY",
             "scripts/create_verified_pr_commit.py",
+            "coralstay/docsync/actions/sync@",
+            "coralstay/docsync/actions/check@",
+            '--allowed-prefix "docs/docsync/"',
+            '--allowed-prefix "docs/badges/"',
+            '--allowed-prefix "README.md"',
             "WEEKLY_PR_BOT_TOKEN",
             "gh pr edit",
         ):
@@ -525,6 +530,11 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "PR_APP_CLIENT_ID",
             "PR_APP_PRIVATE_KEY",
             "scripts/create_verified_pr_commit.py",
+            "coralstay/docsync/actions/sync@",
+            "coralstay/docsync/actions/check@",
+            '--allowed-prefix "docs/docsync/"',
+            '--allowed-prefix "docs/badges/"',
+            '--allowed-prefix "README.md"',
             "WEEKLY_PR_BOT_TOKEN",
             "GCP_DRIFT_SERVICE_ACCOUNT",
         ):
