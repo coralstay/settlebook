@@ -83,3 +83,11 @@ output "secret_manager_ids" {
     google_secret_manager_secret.jwt_public_key.secret_id,
   ]
 }
+
+output "monitoring_dashboard_id" {
+  value = try(google_monitoring_dashboard.settlebook_ops[0].id, null)
+}
+
+output "monitoring_notification_channels" {
+  value = local.alert_notification_channels
+}

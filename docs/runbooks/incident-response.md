@@ -13,7 +13,7 @@ updated_date: '2026-12-20'
 <!-- [왜] 과거 GKE·Argo CD 기준 런북은 현행 Google Cloud Run v2 서버리스 3계층과 비공개 Cloud SQL·WIF 3계정·블루-그린/카나리 롤백 구조와 어긋나므로, 실제 운영 제어면과 일치하는 심각도·목표 복구 시간·6대 시나리오별 복구 절차를 단일 정본으로 확립한다. -->
 <!-- [동작] 심각도(SEV-1~SEV-3)와 목표 복구 시간(RTO)·목표 복구 시점(RPO) 기준, 탐지-격리-복구-검증 결정 트리, 6대 장애 시나리오별 실행 명령, 종료 조건 및 사후 회고 양식, 선택 GKE 부록을 명세한다. -->
 <!-- [확인] scripts/test_pipeline_and_reports.py에서 본 런북과 실제 워크플로(rollout-control.yml·drift-check.yml·canary-watchdog.yml)·점검 스크립트 계약을 검증하고, source-header lint --strict 및 docsync check --strict로 정합성을 확인한다. -->
-<!-- [한계] 실시간 외부 푸시 경보 채널(Slack·PagerDuty 등)은 월 $10 비용 게이트 및 시크릿 경계에 따라 별도 연결 전까지 canary-watchdog.yml(30분)·drift-check.yml(일간)·수동 점검에 의존한다. -->
+<!-- [한계] 이메일(GCP_ALERT_EMAIL)·웹훅(GCP_ALERT_WEBHOOK_URL) 알림 채널은 시크릿·변수 주입 후 terraform apply로 활성화하며, Cloud Run min_instance_count=0 보호를 위해 매분 Uptime Check는 제외한다. -->
 
 > 관련 정본: [배포 전략 (카나리·A/B·블루-그린)](../DEPLOYMENT_STRATEGY.md) · [CI/CD 가이드](cicd-and-code-review.md) · [2계층 3자 대사 ADR-0004](../adr/0004-two-tier-external-ground-truth-reconciliation.md) · [OWASP 보안 감사](../security/owasp-audit-report.md)
 
@@ -33,6 +33,21 @@ updated_date: '2026-12-20'
 - **비상 복구 무대기 원칙**: `rollout-control.yml`(`action=rollback`, `action=abort-green`)과 `canary-watchdog.yml`은 `production-rollback` 환경의 `settlebook-ci-rollback`(`settlebookCloudRunTrafficOperator` 최소 권한)을 사용해 **빌드·사람 승인 대기 없이 10~20초 내 트래픽만 안전하게 복구**합니다.
 - **정방향 변경 사람 승인 원칙**: 신규 이미지 배포·승격(`deploy-cloudrun.yml` `prod`, `rollout-control.yml` `advance`/`promote`/`cutover-green`)은 반드시 GitHub Environment `production`(`coralstay` 승인 필수)을 거칩니다.
 - **데이터 무결성 불변 원칙**: 장애 복구 중에도 `ledger_entries`·`ledger_lines`에 직접 `UPDATE`/`DELETE`를 실행하지 않으며(`Flyway V5` 불변 트리거 강제), 정산 오차 보정은 항상 역분개·보정 전표와 2계층 외부 원천 대사로 수행합니다.
+
+### 1.3 `Google Cloud Monitoring` 경보 6종 · 로그 메트릭 · 운영 대시보드 ([monitoring.tf](../../infra/terraform/monitoring.tf))
+모든 서버리스 경보 정책은 월 `$0` 무료 한도 내에서 Terraform으로 관리되며, 각 경보의 `documentation` 본문에 본 런북 직행 링크와 즉시 조치 명령이 내장되어 있습니다.
+
+| 경보 정책 (`infra/terraform/monitoring.tf`) | 심각도 | 탐지 조건 (지속 시간) | 연결 시나리오 |
+| :--- | :---: | :--- | :---: |
+| `Settlebook Cloud Run 5xx Spike Alert` | `SEV-1` (`CRITICAL`) | `run.googleapis.com/request_count` (`5xx`) `> 5` (`5분`) | 시나리오 1 |
+| `Settlebook Cloud Run High Latency (p95 > 5s)` | `SEV-2` (`WARNING`) | `run.googleapis.com/request_latencies` `p95 > 5,000ms` (`5분`, 단발 콜드 스타트 제외) | 시나리오 1·2 |
+| `Settlebook Cloud SQL High CPU (>80%)` | `SEV-2` (`WARNING`) | `cloudsql.googleapis.com/database/cpu/utilization > 80%` (`5분`) | 시나리오 4 |
+| `Settlebook Cloud SQL Disk (>80%) or Connections (>20/25)` | `SEV-1` (`CRITICAL`) | 디스크 `> 80%` (`5분`) 또는 활성 연결 `num_backends > 20` (`3분`, `db-f1-micro` 상한 `25`) | 시나리오 4 |
+| `Settlebook ERP Circuit Breaker OPEN / Bulkhead Saturated` | `SEV-2` (`WARNING`) | 로그 기반 메트릭 `settlebook_erp_circuit_breaker_events > 0` (`1분`) | 시나리오 2 |
+| `Settlebook API Severe Errors / DB Pool Saturation (>=3 in 5m)` | `SEV-1` (`CRITICAL`) | 로그 기반 메트릭 `settlebook_api_severe_errors >= 3` (`5분`) | 시나리오 1·4 |
+
+- **운영 대시보드**: `google_monitoring_dashboard.settlebook_ops` (Cloud Run 3계층 요청·`p95` 지연·인스턴스 수·메모리 + Cloud SQL CPU·디스크·연결 수 + 도메인 로그 이벤트 6패널).
+- **이메일·웹훅 알림 채널 연결**: `GCP_ALERT_EMAIL` 또는 `GCP_ALERT_WEBHOOK_URL`(Slack/Discord/PagerDuty 호환 `https://`)을 GitHub 시크릿 및 `terraform apply -var="alert_email=..." -var="alert_webhook_url=..."`로 주입하면 위 경보 6종과 `google_billing_budget`에 자동 바인딩됩니다(`drift-check.yml`도 동일 시크릿을 참조해 `PLAN_RC: 0` 유지).
 
 ---
 

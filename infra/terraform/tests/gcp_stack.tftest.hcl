@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-18'
-# updated_date: '2026-12-19'
+# updated_date: '2026-12-20'
 # ---
 # [왜] 클라우드 자격 증명이나 실제 과금 없이 deploy_mode 토글(serverless/gke), Cloud Run 0대 축소·내부 전용 격리,
 #   Cloud SQL 비공개·시점 복구·연결 예산, 드리프트 감지 최소 읽기 권한, 잘못된 변수 입력 차단을 CI마다 자동 검증한다.
@@ -93,12 +93,21 @@ run "serverless_defaults_and_isolation" {
     condition = (
       google_cloud_run_v2_service.web[0].template[0].session_affinity
       && length(google_monitoring_alert_policy.cloudrun_5xx_spike) == 1
+      && length(google_monitoring_alert_policy.cloudrun_high_latency) == 1
+      && length(google_monitoring_alert_policy.erp_circuit_breaker_open) == 1
+      && length(google_monitoring_alert_policy.api_severe_errors) == 1
+      && length(google_logging_metric.erp_circuit_breaker_events) == 1
+      && length(google_logging_metric.api_severe_errors) == 1
+      && length(google_monitoring_dashboard.settlebook_ops) == 1
+      && length(google_monitoring_notification_channel.email) == 0
+      && length(google_monitoring_notification_channel.webhook) == 0
       && length(google_monitoring_alert_policy.gke_container_restarts) == 0
+      && contains(keys(google_project_iam_member.ci_drift_readonly_roles), "roles/logging.viewer")
       && length([for p in google_artifact_registry_repository.docker.cleanup_policies : p if p.action == "KEEP"]) >= 1
       && length([for p in google_artifact_registry_repository.docker.cleanup_policies : p if p.action == "DELETE"]) >= 1
       && alltrue([for p in google_artifact_registry_repository.docker.cleanup_policies : p.most_recent_versions[0].keep_count <= 5 if p.action == "KEEP"])
     )
-    error_message = "서버리스 모드에서는 웹 세션 고정, Cloud Run 5xx 경보, Artifact Registry 14일 정리 + 최근 5개 보존 정책이 활성화되어야 합니다."
+    error_message = "서버리스 모드에서는 웹 세션 고정, Cloud Monitoring 경보 6종·로그 메트릭 2종·대시보드 1종, ci_drift_readonly logging.viewer, Artifact Registry 정리 정책이 활성화되어야 합니다."
   }
 
   assert {
@@ -179,6 +188,43 @@ run "reject_excessive_cloud_run_max_instances" {
 
   expect_failures = [
     var.cloud_run_max_instances,
+  ]
+}
+
+run "monitoring_notification_channels_and_budget_routing" {
+  command = plan
+
+  variables {
+    billing_account_id    = "011993-8376E4-60BCF2"
+    budget_currency       = "KRW"
+    monthly_budget_amount = 15000
+    alert_email           = "ops@example.com"
+    alert_webhook_url     = "https://hooks.example.com/services/settlebook"
+  }
+
+  assert {
+    condition = (
+      length(google_monitoring_notification_channel.email) == 1
+      && google_monitoring_notification_channel.email[0].type == "email"
+      && length(google_monitoring_notification_channel.webhook) == 1
+      && google_monitoring_notification_channel.webhook[0].type == "webhook_tokenauth"
+      && length(google_monitoring_alert_policy.cloudrun_5xx_spike[0].notification_channels) == 2
+      && length(google_monitoring_alert_policy.cloudsql_disk_and_connections.notification_channels) == 2
+      && length(google_billing_budget.monthly_guard[0].all_updates_rule) == 1
+    )
+    error_message = "alert_email과 alert_webhook_url 지정 시 알림 채널 2종이 생성되어 모든 경보 정책과 예산 규칙에 연결되어야 합니다."
+  }
+}
+
+run "reject_plaintext_alert_webhook_url" {
+  command = plan
+
+  variables {
+    alert_webhook_url = "http://insecure.example.com/hook"
+  }
+
+  expect_failures = [
+    var.alert_webhook_url,
   ]
 }
 

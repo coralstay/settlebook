@@ -8,3 +8,5 @@ db_tier                 = "db-f1-micro"
 billing_account_id      = ""
 budget_currency         = "USD"
 monthly_budget_amount   = 10
+alert_email             = ""
+alert_webhook_url       = ""
