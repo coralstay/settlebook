@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-19'
+updated_date: '2026-12-20'
 ---
 
 # 01. 백엔드 · 데이터베이스 · 메시징 (`settlebook`)
@@ -38,7 +38,7 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 
 ## Java 25 (Eclipse Temurin) (`25`)
 
-- **분류 · 역할**: `런타임 · 언어` — 가상 스레드(Virtual Threads), 압축 객체 헤더(Compact Object Headers), Record 불변 모델 기반 백엔드 런타임
+- **분류 · 역할**: `런타임 · 언어` — 가상 스레드(Virtual Threads), 압축 객체 헤더(Compact Object Headers), 사전 컴파일 캐시(Ahead-of-Time Cache), Record 불변 모델 기반 백엔드 런타임
 - **공식 문서 루트**: [https://docs.oracle.com/en/java/javase/25/](https://docs.oracle.com/en/java/javase/25/)
 - **오픈소스 저장소 (고정 기준 `jdk-25+36`)**: [https://github.com/openjdk/jdk](https://github.com/openjdk/jdk)
 
@@ -47,7 +47,7 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 | 파일 경로 | 적용 내용 |
 | :--- | :--- |
 | [`backend/settlebook-api/build.gradle.kts`](../../backend/settlebook-api/build.gradle.kts) | Gradle Java 25 툴체인(JavaLanguageVersion.of(25)) 고정 |
-| [`backend/settlebook-api/Dockerfile`](../../backend/settlebook-api/Dockerfile) | eclipse-temurin:25-jre-alpine + -XX:+UseCompactObjectHeaders 메모리 절감 |
+| [`backend/settlebook-api/Dockerfile`](../../backend/settlebook-api/Dockerfile) | eclipse-temurin:25-jre-alpine + Spring Boot unpacked 레이아웃 + -XX:+UseCompactObjectHeaders -XX:+UseG1GC -XX:AOTCache=/app/app.aot 콜드 스타트 단축 |
 | [`backend/settlebook-api/src/main/resources/application.yaml`](../../backend/settlebook-api/src/main/resources/application.yaml) | spring.threads.virtual.enabled: true 전역 가상 스레드 활성화 |
 | [`backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/SettlementReportRepository.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/SettlementReportRepository.java) | record DTO 및 SequencedCollection.getLast() 활용 |
 
@@ -57,6 +57,7 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 | :--- | :--- | :--- |
 | **가상 스레드 (Virtual Threads · JEP 444)** | [바로가기](https://openjdk.org/jeps/444) | 입출력 대기 시 플랫폼 스레드를 반납하고 힙의 연속체(Continuation)로 언마운트해 높은 동시성 처리 |
 | **압축 객체 헤더 (Compact Object Headers · JEP 519)** | [바로가기](https://openjdk.org/jeps/519) | HotSpot 객체 헤더를 128비트에서 64비트로 축소해 Cloud Run 소형 메모리 컨테이너 힙 밀도 개선 |
+| **사전 컴파일 캐시 및 메서드 프로파일링 (Ahead-of-Time Cache · JEP 514/515)** | [바로가기](https://openjdk.org/jeps/514) | 빌드 시 단일 명령(-XX:AOTCacheOutput)으로 로드·링크된 클래스와 핫 메서드 프로파일을 아카이브해 서버리스 콜드 스타트 단축 |
 | **레코드 클래스 (Record Classes · JEP 395)** | [바로가기](https://openjdk.org/jeps/395) | 얕은 불변 데이터 전달 객체(DTO)의 생성자·equals·hashCode를 컴파일러가 결정론적으로 생성 |
 
 ### 오픈소스 구현 원리 · 예시 추적

@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-19'
+updated_date: '2026-12-20'
 ---
 
 # 03. 인프라 · 지속적 배포(CD) · 공급망 (`settlebook`)
@@ -220,7 +220,7 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 | 파일 경로 | 적용 내용 |
 | :--- | :--- |
 | [`frontend/Dockerfile`](../../frontend/Dockerfile) | 3단계 빌드(deps->builder->runtime), 비루트 nextjs(UID 1001), HEALTHCHECK |
-| [`backend/settlebook-api/Dockerfile`](../../backend/settlebook-api/Dockerfile) | Alpine JRE 25 + apk upgrade + 비루트 appuser + Actuator readiness HEALTHCHECK |
+| [`backend/settlebook-api/Dockerfile`](../../backend/settlebook-api/Dockerfile) | 2단계 빌드(builder AOT 캐시 학습 -> runtime Alpine JRE 25), 비루트 appuser, Actuator readiness HEALTHCHECK |
 | [`docker-compose.yml`](../../docker-compose.yml) | PostgreSQL 18 + Pub/Sub 에뮬레이터 + Grafana OTEL LGTM 로컬 개발 스택 |
 
 ### 공식 문서 세부 기술 절

@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-19'
+updated_date: '2026-12-20'
 ---
 
 # Settlebook 상세 운영 · 비용 · 감사 가이드
@@ -81,6 +81,23 @@ make verify-cost                # 오프라인 Terraform 비용 가드레일 + �
 
 - **서울 리전(`asia-northeast3`) 실측 통합 원가 (`2026-12-14` 기준)**: `Terraform` 인프라 + `Autopilot` 파드 3종(`1.00 vCPU · 1.75 GiB RAM · 3.0 GiB` 임시 디스크, `$49.91/월`) 합계 정가 **`$148.90/월`**, 크레딧(`$174.40/월`) 차감 후 **월 실부담 `$0.00`**.
 - **정산 주문 단위 원가**: 순수 추가 1건당 한계 변동 원가 **`$0.00000125` (`₩0.0018/건`, 1만 건당 `₩17.56`)** · 총배부 원가(정가 기준) 월 1만 건 `₩20.85/건`, 10만 건 `₩2.08/건`, 100만 건 `₩0.21/건`.
+
+### 서버리스 콜드 스타트 최적화: Java 25 Project Leyden Ahead-of-Time Cache 실측 (`2026-12-20`)
+
+- **왜 (Why)**: Cloud Run `min_instance_count=0` 스케일-투-제로 운영에서 유휴 후 첫 요청 시 중첩 Fat JAR 클래스 로딩과 Hibernate·Spring Security 부트스트랩 지연(`openapi` 첫 호출 최대 `27.9초`)이 발생하며, 추가 상시 인스턴스 비용(`$0` 예산 초과) 없이 기동 시간을 줄여야 합니다.
+- **어떻게 (How)**: [backend/settlebook-api/Dockerfile](../backend/settlebook-api/Dockerfile)과 [backend/external-simulator/Dockerfile](../backend/external-simulator/Dockerfile)을 2단계 빌드로 전환해 `java -Djarmode=tools -jar /tmp/app.jar extract --destination /app`으로 Fat JAR 중첩 클래스로더를 제거하고, 빌드 시점 동일 경로(`/app/app.jar`)에서 `-XX:+UseCompactObjectHeaders -XX:+UseG1GC -XX:AOTCacheOutput=/app/app.aot -Dspring.context.exit=onRefresh`로 Java 25 사전 컴파일 캐시(`JEP 483/514/515`)를 생성합니다. 또한 [application-serverless.yaml](../backend/settlebook-api/src/main/resources/application-serverless.yaml)에서 미사용 `spring.cloud.gcp.core.enabled: false`를 명시해 기동 중 불필요한 메타데이터 자격 증명 조회를 제거했습니다.
+- **무엇으로 확인 (Verify)**: Cloud Run과 동일한 컨테이너 자원 한도(`settlebook-api`: `1 vCPU · 1 GiB` + 실제 PostgreSQL 18 `serverless,demo`, `external-simulator`: `1 vCPU · 512 MiB`)에서 `-XX:AOTMode=on -Xlog:aot=info` 엄격 로드(`Using AOT-linked classes: true`, 오류 `0건`)와 기준 대비 5라운드 교차 반복(`B,A, A,B, ...`) 실측을 수행했습니다.
+
+| 대상 컨테이너 (자원 한도) | 지표 (5라운드 교차 중앙값) | 기준 (`Fat JAR`) | 최적화 (`Unpacked + Java 25 AOT Cache`) | 변화 |
+| :--- | :--- | ---: | ---: | ---: |
+| `settlebook-api` (`1 vCPU · 1 GiB` + PG 18) | Spring Boot 기동 완료 (`Started ...`) | `17.17 s` | `11.01 s` | **`-35.9%` (`1.56x`)** |
+| `settlebook-api` (`1 vCPU · 1 GiB` + PG 18) | 컨테이너 기동 → `/actuator/health/readiness` `200` | `19,230.0 ms` | `13,463.6 ms` | **`-30.0%` (`-5.77 s`)** |
+| `settlebook-api` (`1 vCPU · 1 GiB` + PG 18) | 컨테이너 기동 → 첫 `/v3/api-docs` `200` | `20,963.0 ms` | `15,113.0 ms` | **`-27.9%` (`-5.85 s`)** |
+| `external-simulator` (`1 vCPU · 512 MiB`) | Spring Boot 기동 완료 (`Started ...`) | `4.58 s` | `2.30 s` | **`-49.8%` (`1.99x`)** |
+| `external-simulator` (`1 vCPU · 512 MiB`) | 컨테이너 기동 → `/actuator/health/readiness` `200` | `5,811.3 ms` | `3,783.5 ms` | **`-34.9%` (`-2.03 s`)** |
+| `external-simulator` (`1 vCPU · 512 MiB`) | 첫 `/sim/chaos` `200` 응답 지연 | `55.9 ms` | `10.3 ms` | **`-81.6%`** |
+
+- **한계·대가 (Limit & Trade-off)**: 컨테이너 이미지 크기(`settlebook-api` `493.3 → 533.3 MiB`, `+40.0 MiB`; `external-simulator` `291.2 → 325.9 MiB`, `+34.7 MiB`)와 빌드 시간(학습 약 10~20초)이 소폭 증가하며, 런타임 가비지 수집기(`-XX:+UseG1GC`)와 객체 헤더(`-XX:+UseCompactObjectHeaders`) 플래그는 AOT 학습 시점과 동일하게 유지해야 합니다. Cloud Run 실운영 `min_instance_count=0` 환경에서는 네트워크·데이터베이스 첫 연결 지연이 별도로 남습니다.
 
 ---
 

@@ -683,6 +683,30 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "| green=`settlebook-web-00023-abc` (https://green---settlebook-web.a.run.app)",
         )
 
+    def test_backend_dockerfiles_enforce_java25_aot_cache_and_gc_alignment(self) -> None:
+        for rel in ("backend/settlebook-api/Dockerfile", "backend/external-simulator/Dockerfile"):
+            text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            for token in (
+                "FROM eclipse-temurin:25-jre-alpine AS builder",
+                "FROM eclipse-temurin:25-jre-alpine AS runtime",
+                "-Djarmode=tools",
+                "extract --destination /app",
+                "-XX:+UseCompactObjectHeaders",
+                "-XX:+UseG1GC",
+                "-XX:AOTCacheOutput=/app/app.aot",
+                "-Dspring.context.exit=onRefresh",
+                "-XX:AOTCache=/app/app.aot",
+                "USER appuser",
+                "HEALTHCHECK",
+            ):
+                self.assertIn(token, text, f"{rel} missing {token}")
+
+        serverless_cfg = (
+            REPO_ROOT / "backend" / "settlebook-api" / "src" / "main" / "resources" / "application-serverless.yaml"
+        ).read_text(encoding="utf-8")
+        self.assertIn("core:\n        enabled: false", serverless_cfg)
+        self.assertIn("pubsub:\n        enabled: false", serverless_cfg)
+
 
 if __name__ == "__main__":
     unittest.main()
