@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 정산 콘솔 사용자의 이메일·비밀번호 해시·소속 테넌트·역할(SUPER_ADMIN, TENANT_ADMIN,
 //   FINANCE_VIEWER)·활성 상태를 영속화해 JSON 웹 토큰 발급과 역할 기반 접근 제어를 지원해야 한다.
@@ -83,5 +83,11 @@ public class UserEntity {
 		this.enabled = enabled;
 		this.createdAt = createdAt;
 		this.updatedAt = updatedAt;
+	}
+
+	public void updateAccess(String role, boolean enabled, Instant now) {
+		this.role = role;
+		this.enabled = enabled;
+		this.updatedAt = now;
 	}
 }

@@ -218,7 +218,8 @@ pitest {
 			"com.settlebook.api.ingestion.BaeminSimNormalizer",
 			"com.settlebook.api.ingestion.CoupangEatsSimNormalizer",
 			"com.settlebook.api.ingestion.YogiyoSimNormalizer",
-			"com.settlebook.api.ingestion.DailySettlementDelta"
+			"com.settlebook.api.ingestion.DailySettlementDelta",
+			"com.settlebook.api.admin.AdminSecretMasker"
 		)
 	)
 	targetTests.set(
@@ -229,7 +230,8 @@ pitest {
 			"com.settlebook.api.outbox.OutboxAndSubscriberSafeguardTest",
 			"com.settlebook.api.reconciliation.CsvExportFormatterPropertyTest",
 			"com.settlebook.api.reconciliation.ExternalReconciliationEvaluatorUnitTest",
-			"com.settlebook.api.settlement.engine.*"
+			"com.settlebook.api.settlement.engine.*",
+			"com.settlebook.api.admin.AdminSecretMaskerPropertyTest"
 		)
 	)
 	threads.set(4)

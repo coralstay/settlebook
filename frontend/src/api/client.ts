@@ -18,6 +18,8 @@
 import type {
   AccountingPeriodEventView,
   AccountingPeriodStatusView,
+  AdminStoreView,
+  AdminUserView,
   AuthSession,
   CapabilitiesView,
   ChaosSnapshot,
@@ -41,15 +43,19 @@ import type {
   LockLabRunRecordView,
   LockLabVariantId,
   ManualAdjustmentResultView,
+  OpsStatusView,
   OrderDetailView,
   OrderSummaryView,
   PartialRefundResultView,
   ReconciliationRunView,
+  RetentionPurgeSummary,
+  RotateWebhookSecretResponse,
   RuleSnapshot,
   SettlementCalculationResult,
   SettlementRuleSpec,
   StoreView,
   VoucherView,
+  WebhookSecretSummaryView,
 } from "./types";
 
 export type * from "./types";
@@ -700,6 +706,78 @@ export const apiClient = {
     return requestJson<CircuitBreakerStatus>(
       `${API_BASE}/api/v1/vouchers/circuit-breaker`,
       { signal: signal ?? null },
+      token
+    );
+  },
+  listAdminStores(token: string, signal?: AbortSignal): Promise<AdminStoreView[]> {
+    return requestJson<AdminStoreView[]>(`${API_BASE}/api/v1/admin/stores`, { signal: signal ?? null }, token);
+  },
+  createAdminStore(
+    token: string,
+    payload: { storeCode: string; name: string; businessRegistrationNo: string }
+  ): Promise<AdminStoreView> {
+    return requestJson<AdminStoreView>(
+      `${API_BASE}/api/v1/admin/stores`,
+      { method: "POST", body: JSON.stringify(payload) },
+      token
+    );
+  },
+  updateAdminStore(
+    token: string,
+    storeId: string,
+    payload: { name: string; businessRegistrationNo: string; status: "ACTIVE" | "INACTIVE" | "CLOSED" }
+  ): Promise<AdminStoreView> {
+    return requestJson<AdminStoreView>(
+      `${API_BASE}/api/v1/admin/stores/${encodeURIComponent(storeId)}`,
+      { method: "PATCH", body: JSON.stringify(payload) },
+      token
+    );
+  },
+  listAdminUsers(token: string, signal?: AbortSignal): Promise<AdminUserView[]> {
+    return requestJson<AdminUserView[]>(`${API_BASE}/api/v1/admin/users`, { signal: signal ?? null }, token);
+  },
+  createAdminUser(
+    token: string,
+    payload: { email: string; password: string; role: "TENANT_ADMIN" | "FINANCE_VIEWER" }
+  ): Promise<AdminUserView> {
+    return requestJson<AdminUserView>(
+      `${API_BASE}/api/v1/admin/users`,
+      { method: "POST", body: JSON.stringify(payload) },
+      token
+    );
+  },
+  updateAdminUser(
+    token: string,
+    userId: string,
+    payload: { role: "TENANT_ADMIN" | "FINANCE_VIEWER"; enabled: boolean }
+  ): Promise<AdminUserView> {
+    return requestJson<AdminUserView>(
+      `${API_BASE}/api/v1/admin/users/${encodeURIComponent(userId)}`,
+      { method: "PATCH", body: JSON.stringify(payload) },
+      token
+    );
+  },
+  listWebhookSecrets(token: string, signal?: AbortSignal): Promise<WebhookSecretSummaryView[]> {
+    return requestJson<WebhookSecretSummaryView[]>(
+      `${API_BASE}/api/v1/admin/webhook-secrets`,
+      { signal: signal ?? null },
+      token
+    );
+  },
+  rotateWebhookSecret(token: string, platformCode: string): Promise<RotateWebhookSecretResponse> {
+    return requestJson<RotateWebhookSecretResponse>(
+      `${API_BASE}/api/v1/admin/webhook-secrets/rotate`,
+      { method: "POST", body: JSON.stringify({ platformCode }) },
+      token
+    );
+  },
+  getAdminOpsStatus(token: string, signal?: AbortSignal): Promise<OpsStatusView> {
+    return requestJson<OpsStatusView>(`${API_BASE}/api/v1/admin/ops/status`, { signal: signal ?? null }, token);
+  },
+  triggerRetentionPurge(token: string): Promise<RetentionPurgeSummary> {
+    return requestJson<RetentionPurgeSummary>(
+      `${API_BASE}/api/v1/admin/maintenance/retention`,
+      { method: "POST" },
       token
     );
   },

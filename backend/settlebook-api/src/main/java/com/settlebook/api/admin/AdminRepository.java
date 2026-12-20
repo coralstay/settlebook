@@ -1,0 +1,97 @@
+// ---
+// title: settlebook-api/admin/AdminRepository
+// description: '운영 관리 콘솔 상태 점검(OpsStatus)용 매장·사용자·비밀키·전표·아웃박스·회계 마감일 다중 테이블 집계를 jOOQ로 조회하는 영속 어댑터'
+// authors: [coralstay, ai-antigravity]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-20'
+// updated_date: '2026-12-20'
+// ---
+// [왜] 운영 상태 점검 API는 stores·users·tenant_webhook_secrets·accounting_vouchers·outbox_events·accounting_periods
+//   6개 테이블의 건수·최신 마감일을 단일 행 수준 보안 트랜잭션에서 집계해야 하며, 서비스 계층이 jOOQ DSLContext에 직접 의존할 수 없다.
+// [동작] TenantTransactionExecutor 경계 내부에서 테넌트 격리된 jOOQ 카운트 쿼리와 최신 회계 마감일 조회를 수행해 OpsStatusView를 구성한다.
+// [확인] AdminConsoleAndSecretRotationIntegrationTest 및 ArchitectureBoundaryTest로 검증한다.
+// [한계] 호출자는 반드시 TenantTransactionExecutor 행 수준 보안 트랜잭션 경계 안에서 실행해야 한다.
+
+package com.settlebook.api.admin;
+
+import static com.settlebook.api.jooq.Tables.ACCOUNTING_PERIODS;
+import static com.settlebook.api.jooq.Tables.ACCOUNTING_VOUCHERS;
+import static com.settlebook.api.jooq.Tables.OUTBOX_EVENTS;
+import static com.settlebook.api.jooq.Tables.STORES;
+import static com.settlebook.api.jooq.Tables.TENANT_WEBHOOK_SECRETS;
+import static com.settlebook.api.jooq.Tables.USERS;
+
+import com.settlebook.api.kernel.OutboxStatus;
+import com.settlebook.api.kernel.VoucherStatus;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import org.jooq.DSLContext;
+import org.springframework.stereotype.Repository;
+
+/**
+ * jOOQ read adapter aggregating real-time tenant operational counts for the Admin Console Ops Status view.
+ */
+@Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+class AdminRepository {
+
+	private final DSLContext dsl;
+
+	AdminService.OpsStatusView fetchOpsStatus(UUID tenantId, String revision, OffsetDateTime checkedAt) {
+		long activeStoreCount = dsl.fetchCount(
+			STORES,
+			STORES.TENANT_ID.eq(tenantId).and(STORES.STATUS.eq("ACTIVE"))
+		);
+		long activeUserCount = dsl.fetchCount(
+			USERS,
+			USERS.TENANT_ID.eq(tenantId).and(USERS.ENABLED.isTrue())
+		);
+		long activeWebhookSecretCount = dsl.fetchCount(
+			TENANT_WEBHOOK_SECRETS,
+			TENANT_WEBHOOK_SECRETS.TENANT_ID.eq(tenantId).and(TENANT_WEBHOOK_SECRETS.ACTIVE.isTrue())
+		);
+		long pendingVoucherCount = dsl.fetchCount(
+			ACCOUNTING_VOUCHERS,
+			ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.PENDING.name())
+		);
+		long failedVoucherCount = dsl.fetchCount(
+			ACCOUNTING_VOUCHERS,
+			ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.FAILED.name())
+		);
+		long deadLetterVoucherCount = dsl.fetchCount(
+			ACCOUNTING_VOUCHERS,
+			ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.DEAD_LETTER.name())
+		);
+		long pendingOutboxCount = dsl.fetchCount(
+			OUTBOX_EVENTS,
+			OUTBOX_EVENTS.STATUS.eq(OutboxStatus.PENDING.name())
+		);
+		long deadLetterOutboxCount = dsl.fetchCount(
+			OUTBOX_EVENTS,
+			OUTBOX_EVENTS.STATUS.eq(OutboxStatus.DEAD_LETTER.name())
+		);
+		LocalDate closedThroughDate = dsl.select(ACCOUNTING_PERIODS.CLOSED_THROUGH_DATE)
+			.from(ACCOUNTING_PERIODS)
+			.orderBy(ACCOUNTING_PERIODS.CREATED_AT.desc(), ACCOUNTING_PERIODS.ID.desc())
+			.limit(1)
+			.fetchOne(ACCOUNTING_PERIODS.CLOSED_THROUGH_DATE);
+
+		return new AdminService.OpsStatusView(
+			revision,
+			activeStoreCount,
+			activeUserCount,
+			activeWebhookSecretCount,
+			pendingVoucherCount,
+			failedVoucherCount,
+			deadLetterVoucherCount,
+			pendingOutboxCount,
+			deadLetterOutboxCount,
+			closedThroughDate,
+			checkedAt
+		);
+	}
+}

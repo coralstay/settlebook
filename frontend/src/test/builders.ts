@@ -16,6 +16,8 @@
 import type {
   AccountingPeriodEventView,
   AccountingPeriodStatusView,
+  AdminStoreView,
+  AdminUserView,
   AuthSession,
   CapabilitiesView,
   CircuitBreakerStatus,
@@ -32,6 +34,7 @@ import type {
   LockLabRunRecordView,
   LockLabVariantResultView,
   ManualAdjustmentResultView,
+  OpsStatusView,
   OrderDetailView,
   OrderLedgerLineView,
   OrderLedgerView,
@@ -39,12 +42,15 @@ import type {
   OrderVoucherView,
   PartialRefundResultView,
   ReconciliationRunView,
+  RetentionPurgeSummary,
+  RotateWebhookSecretResponse,
   RuleSnapshot,
   ScenarioExecutionResultView,
   SettlementCalculationResult,
   SettlementRuleSpec,
   StoreView,
   VoucherView,
+  WebhookSecretSummaryView,
 } from "@/api/types";
 
 /** 계약의 format: uuid를 만족하는 결정적 식별자. 같은 번호는 항상 같은 값이다. */
@@ -718,6 +724,89 @@ export function makeDailyBatchGenerationResult(
     batchesCreated: 1,
     entriesConsolidated: 2,
     createdVoucherIds: [uuid(901)],
+    ...overrides,
+  };
+}
+
+export function makeAdminStore(overrides: Partial<AdminStoreView> = {}): AdminStoreView {
+  return {
+    id: uuid(201),
+    storeCode: "CK-GANGNAM",
+    name: "강남직영점",
+    businessRegistrationNo: "111-11-11111",
+    status: "ACTIVE",
+    createdAt: "2026-12-01T00:00:00Z",
+    updatedAt: "2026-12-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeAdminUser(overrides: Partial<AdminUserView> = {}): AdminUserView {
+  return {
+    id: uuid(901),
+    email: "admin@settlebook.dev",
+    role: "TENANT_ADMIN",
+    enabled: true,
+    createdAt: "2026-12-01T00:00:00Z",
+    updatedAt: "2026-12-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeWebhookSecretSummary(
+  overrides: Partial<WebhookSecretSummaryView> = {}
+): WebhookSecretSummaryView {
+  return {
+    id: uuid(951),
+    platformCode: "BAEMIN_SIM",
+    maskedSecret: "dev-****cret",
+    active: true,
+    createdAt: "2026-12-01T00:00:00Z",
+    rotatedAt: null,
+    ...overrides,
+  };
+}
+
+export function makeRotateWebhookSecretResponse(
+  overrides: Partial<RotateWebhookSecretResponse> = {}
+): RotateWebhookSecretResponse {
+  return {
+    id: uuid(959),
+    platformCode: "BAEMIN_SIM",
+    maskedSecret: "abcd****ef01",
+    rawSecretOnce: "abcd00000000000000000000000000000000000000000000000000000000ef01",
+    active: true,
+    createdAt: "2026-12-20T09:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeOpsStatus(overrides: Partial<OpsStatusView> = {}): OpsStatusView {
+  return {
+    revision: "settlebook-api-00012-abc",
+    activeStoreCount: 2,
+    activeUserCount: 2,
+    activeWebhookSecretCount: 3,
+    pendingVoucherCount: 0,
+    failedVoucherCount: 0,
+    deadLetterVoucherCount: 0,
+    pendingOutboxCount: 0,
+    deadLetterOutboxCount: 0,
+    accountingClosedThroughDate: "2026-12-14",
+    checkedAt: "2026-12-20T09:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeRetentionPurgeSummary(
+  overrides: Partial<RetentionPurgeSummary> = {}
+): RetentionPurgeSummary {
+  return {
+    purgedExpiredRefreshTokens: 3,
+    purgedPublishedOutboxEvents: 12,
+    missingUpcomingPartitions: [],
+    stepErrors: [],
+    executedAt: "2026-12-20T09:01:00Z",
     ...overrides,
   };
 }

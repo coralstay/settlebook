@@ -58,6 +58,7 @@ const ROUTE_TITLES: Record<ConsoleRoute, string> = {
   "/lock-lab": "동시성 · 락 4축 실험실",
   "/vouchers": "회계 전표 · 회로 차단기",
   "/simulator": "외부 시뮬레이터 · 장애 주입",
+  "/admin": "운영 관리 · 비밀키 회전",
 };
 
 const VOUCHER_FILTER_META: Record<
