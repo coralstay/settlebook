@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-18'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 주문 취소 웹훅 처리 시 동시 중복 취소를 막는 비관적 행 잠금과 단건 상태 전이를
 //   Spring Data JPA 단건 트랜잭션 경계에서 일관되게 처리해야 한다.
@@ -36,4 +36,8 @@ public interface NormalizedOrderJpaRepository extends JpaRepository<NormalizedOr
 		@Param("platformCode") String platformCode,
 		@Param("externalOrderId") String externalOrderId
 	);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("SELECT o FROM NormalizedOrderEntity o WHERE o.id = :id")
+	Optional<NormalizedOrderEntity> findForUpdateById(@Param("id") UUID id);
 }

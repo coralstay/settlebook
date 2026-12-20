@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 읽기 전용 리포트 응용 계층에서 원시 jOOQ SQL을 분리해 모든 응용 서비스가 동일한 육각형 영속 어댑터 관례를 따르게 한다.
 // [동작] TenantTransactionExecutor 행 수준 보안 경계 안에서 SettlementReportRepository로 매장 목록, 일별 정산, 1~100건 범위의 키셋 원장을 조회한다.
@@ -38,6 +38,7 @@ public class SettlementReportService {
 
 	private static final int MIN_KEYSET_LIMIT = 1;
 	private static final int MAX_KEYSET_LIMIT = 100;
+	private static final int MAX_CSV_EXPORT_ENTRIES = 2_000;
 	static final int MAX_QUERY_RANGE_DAYS = 366;
 
 	private final SettlementReportRepository repository;
@@ -81,6 +82,32 @@ public class SettlementReportService {
 			tenantId,
 			() -> repository.findLedgersKeyset(from, to, cursorBusinessDate, cursorId, limit)
 		);
+	}
+
+	public byte[] exportDailySettlementsCsv(
+		@NonNull UUID tenantId,
+		@Nullable LocalDate from,
+		@Nullable LocalDate to,
+		@Nullable UUID storeId,
+		@Nullable String platformCode
+	) {
+		List<DailySettlementView> rows = listDailyStoreSettlements(tenantId, from, to, storeId, platformCode);
+		return CsvExportFormatter.formatDailySettlements(rows);
+	}
+
+	public byte[] exportLedgersCsv(
+		@NonNull UUID tenantId,
+		@Nullable LocalDate from,
+		@Nullable LocalDate to,
+		int requestedLimit
+	) {
+		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "ledger-export");
+		int limit = Math.clamp(requestedLimit, MIN_KEYSET_LIMIT, MAX_CSV_EXPORT_ENTRIES);
+		List<LedgerEntryView> entries = tenantTx.executeAsTenant(
+			tenantId,
+			() -> repository.findLedgersForExport(from, to, limit)
+		);
+		return CsvExportFormatter.formatLedgerEntries(entries);
 	}
 
 	public record StoreView(

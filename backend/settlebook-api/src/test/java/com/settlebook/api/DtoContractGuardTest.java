@@ -36,6 +36,8 @@ import com.settlebook.api.ingestion.NormalizedDeliveryCommand;
 import com.settlebook.api.kernel.EntrySide;
 import com.settlebook.api.kernel.EntryType;
 import com.settlebook.api.maintenance.MaintenanceRetentionWorker;
+import com.settlebook.api.order.OrderController;
+import com.settlebook.api.order.OrderService;
 import com.settlebook.api.reconciliation.ExternalReconciliationEvaluator;
 import com.settlebook.api.reconciliation.ReconciliationController;
 import com.settlebook.api.reconciliation.ReconciliationService;
@@ -99,6 +101,7 @@ class DtoContractGuardTest {
 		Map.entry("CloseAccountingPeriodRequest", AccountingController.CloseAccountingPeriodRequest.class),
 		Map.entry("CouponPolicy", SettlementRuleSpec.CouponPolicy.class),
 		Map.entry("CreateManualAdjustmentRequest", AccountingController.CreateManualAdjustmentRequest.class),
+		Map.entry("CreatePartialRefundRequest", OrderController.CreatePartialRefundRequest.class),
 		Map.entry("CreateRuleVersionRequest", TenantRuleController.CreateRuleVersionRequest.class),
 		Map.entry("DailySettlementView", SettlementReportService.DailySettlementView.class),
 		Map.entry("DispatchOutcome", VoucherDispatchService.DispatchOutcome.class),
@@ -121,6 +124,12 @@ class DtoContractGuardTest {
 		Map.entry("LoginRequest", AuthController.LoginRequest.class),
 		Map.entry("ManualAdjustmentResultView", AccountingPeriodService.ManualAdjustmentResultView.class),
 		Map.entry("MetricComparisonView", ExperimentViews.MetricComparisonView.class),
+		Map.entry("OrderDetailView", OrderService.OrderDetailView.class),
+		Map.entry("OrderLedgerLineView", OrderService.OrderLedgerLineView.class),
+		Map.entry("OrderLedgerView", OrderService.OrderLedgerView.class),
+		Map.entry("OrderSummaryView", OrderService.OrderSummaryView.class),
+		Map.entry("OrderVoucherView", OrderService.OrderVoucherView.class),
+		Map.entry("PartialRefundResultView", OrderService.PartialRefundResultView.class),
 		Map.entry("PreviewSettlementRequest", TenantRuleController.PreviewSettlementRequest.class),
 		Map.entry("ReconciliationRunView", ReconciliationService.ReconciliationRunView.class),
 		Map.entry("ReopenAccountingPeriodRequest", AccountingController.ReopenAccountingPeriodRequest.class),
@@ -144,6 +153,7 @@ class DtoContractGuardTest {
 	private static final Set<String> REQUEST_ONLY_SCHEMAS = Set.of(
 		"CloseAccountingPeriodRequest",
 		"CreateManualAdjustmentRequest",
+		"CreatePartialRefundRequest",
 		"CreateRuleVersionRequest",
 		"PreviewSettlementRequest",
 		"ReopenAccountingPeriodRequest",
@@ -871,6 +881,19 @@ class DtoContractGuardTest {
 			new AccountingPeriodService.AccountingPeriodEventView(
 				ID, "CLOSED", DAY, null, "월말 마감 확정", "admin@settlebook.dev", "SOLO_SELF_APPROVED", NOW_OFFSET
 			);
+		OrderService.OrderSummaryView orderSummary = new OrderService.OrderSummaryView(
+			ID, ID, "CK-1", "강남점", DAY, "BAEMIN_SIM", "ORD-1", "COMPLETED", NOW_OFFSET,
+			32_000L, 3_000L, 1_000L, 0L, 0L, 0L, 35_000L
+		);
+		OrderService.OrderLedgerLineView orderLedgerLine = new OrderService.OrderLedgerLineView(
+			(short) 1, "DEBIT", "1080", "미수금", 10_000L, null
+		);
+		OrderService.OrderLedgerView orderLedger = new OrderService.OrderLedgerView(
+			ID, DAY, 1, "ORIGINAL", null, 10_000L, 10_000L, "분개", NOW_OFFSET, List.of(orderLedgerLine)
+		);
+		OrderService.OrderVoucherView orderVoucher = new OrderService.OrderVoucherView(
+			ID, DAY, ID, "idem-1", "ERP_SIM", "SENT", "ERP-1", 1, null, NOW_OFFSET, "ORIGINAL", 10_000L
+		);
 
 		Map<String, Object[]> args = new LinkedHashMap<>();
 		args.put("AccountCodeMapping", new Object[]{"1080", "4010", "4020", "2550", "2510", "8310", "8320", "2520", "8331", "8332"});
@@ -883,6 +906,7 @@ class DtoContractGuardTest {
 		args.put("CloseAccountingPeriodRequest", new Object[]{null, DAY, "월말 마감 확정"});
 		args.put("CouponPolicy", new Object[]{5_000, 5_000, 0, SettlementRuleSpec.VatCouponTreatment.REDUCE_SUPPLY});
 		args.put("CreateManualAdjustmentRequest", new Object[]{null, ID, DAY, "1080", "미수금", "4010", "매출", 15_000L, "정산 차액 수동 보정", "adj-20261217-01", null});
+		args.put("CreatePartialRefundRequest", new Object[]{null, DAY, 5_000L, "메뉴 일부 품절 환불", "pref-20261217-01"});
 		args.put("CreateRuleVersionRequest", new Object[]{null, NOW, ruleSpec});
 		args.put("DailySettlementView", new Object[]{ID, ID, "CK-1", "강남점", DAY, "BAEMIN_SIM", 10, 1, 100_000L, 6_800L, 3_000L, 3_000L, 0L, 0L, 9_091L, 80_000L});
 		args.put("DispatchOutcome", new Object[]{ID, "SENT", "ERP-1", null});
@@ -905,6 +929,12 @@ class DtoContractGuardTest {
 		args.put("LoginRequest", new Object[]{"admin@settlebook.dev", "Settlebook!2026"});
 		args.put("ManualAdjustmentResultView", new Object[]{ID, ID, ID, DAY, 15_000L, "SOLO_SELF_APPROVED", false, "[ADJUSTMENT|SOLO_SELF_APPROVED|admin@settlebook.dev] 보정", NOW_OFFSET});
 		args.put("MetricComparisonView", new Object[]{"erpPostCallsOnSuccess", "외부 POST 호출 수", "8", "1", "-7", true});
+		args.put("OrderDetailView", new Object[]{orderSummary, 5_000L, 30_000L, List.of(orderLedger), List.of(orderVoucher)});
+		args.put("OrderLedgerLineView", new Object[]{(short) 1, "DEBIT", "1080", "미수금", 10_000L, null});
+		args.put("OrderLedgerView", new Object[]{ID, DAY, 1, "ORIGINAL", null, 10_000L, 10_000L, "분개", NOW_OFFSET, List.of(orderLedgerLine)});
+		args.put("OrderSummaryView", new Object[]{ID, ID, "CK-1", "강남점", DAY, "BAEMIN_SIM", "ORD-1", "COMPLETED", NOW_OFFSET, 32_000L, 3_000L, 1_000L, 0L, 0L, 0L, 35_000L});
+		args.put("OrderVoucherView", new Object[]{ID, DAY, ID, "idem-1", "ERP_SIM", "SENT", "ERP-1", 1, null, NOW_OFFSET, "ORIGINAL", 10_000L});
+		args.put("PartialRefundResultView", new Object[]{ID, ID, ID, DAY, 5_000L, 30_000L, "PARTIALLY_CANCELLED", false, "[PARTIAL_REFUND|ORD-1|admin@settlebook.dev] 환불", NOW_OFFSET});
 		args.put("PreviewSettlementRequest", new Object[]{null, null, null, orderInput});
 		args.put("ReconciliationRunView", new Object[]{ID, DAY, "MATCHED", 100_000L, 100_000L, 100_000L, 0L, Map.of("pendingVoucherCount", 0), NOW_OFFSET});
 		args.put("ReopenAccountingPeriodRequest", new Object[]{null, null, "오류 수정 위해 임시 해제", null});

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 로그인 후 콘솔 진입, 새로고침 시 세션 복원, 메뉴 순서와 현재 화면 표시, 전체 새로고침 없는 화면 이동, 모바일 메뉴는
 //   실제 브라우저와 Next.js 라우터가 있어야만 확인된다.
@@ -20,6 +20,7 @@ import { expect, test } from "./support/test";
 const MENU_FLOW = [
   { href: "/", title: "통합 대시보드" },
   { href: "/ledgers", title: "일별 정산 · 복식부기 원장" },
+  { href: "/orders", title: "주문 검색 · 부분 환불" },
   { href: "/rules", title: "정산 규칙 · 시뮬레이터" },
   { href: "/reconciliation", title: "3자 차액 대사" },
   { href: "/lock-lab", title: "동시성 · 락 4축 실험실" },
@@ -57,6 +58,7 @@ test("restores the session on reload and renders the sidebar in business-flow or
     - navigation:
       - link "통합 대시보드 Overview"
       - link "일별 정산 · 복식부기 원장 Ledgers & T-Account"
+      - link "주문 검색 · 부분 환불 Orders & Refunds"
       - link "정산 규칙 · 시뮬레이터 Versioned Rules"
       - link "3자 차액 대사 3-Way Audit"
       - link "동시성 · 락 4축 실험실 4-Axis Lock Lab"
@@ -66,7 +68,7 @@ test("restores the session on reload and renders the sidebar in business-flow or
 
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("통합 대시보드");
-  await expect(nav.getByRole("link")).toHaveCount(7);
+  await expect(nav.getByRole("link")).toHaveCount(8);
 });
 
 test("hides menus the tenant is not entitled to without reordering the rest", async ({ page, backend }) => {
@@ -75,6 +77,7 @@ test("hides menus the tenant is not entitled to without reordering the rest", as
   await expect(page.getByRole("navigation").getByRole("link")).toHaveText([
     /통합 대시보드/,
     /일별 정산 · 복식부기 원장/,
+    /주문 검색 · 부분 환불/,
     /3자 차액 대사/,
     /동시성 · 락 4축 실험실/,
     /회계 전표 · 회로 차단기/,

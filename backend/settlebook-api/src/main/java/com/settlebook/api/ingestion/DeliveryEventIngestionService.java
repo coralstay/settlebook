@@ -24,6 +24,7 @@ import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleEntity;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleRepository;
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.kernel.OrderStatus;
 import com.settlebook.api.kernel.OutboxFlushRequestedEvent;
 import com.settlebook.api.settlement.engine.SettlementCalculationEngine;
 import com.settlebook.api.settlement.engine.SettlementCalculationResult;
@@ -207,6 +208,11 @@ public class DeliveryEventIngestionService {
 		}
 		if (order.isAlreadyCancelled()) {
 			return IngestionOutcome.duplicateIgnored(tenantId, cmd, reversalDate);
+		}
+		if (order.status() == OrderStatus.PARTIALLY_CANCELLED) {
+			throw new IllegalStateException(
+				"Order has already been partially refunded; complete refund via partial-refund API: " + order.id()
+			);
 		}
 
 		LocalDate closedThroughDate = resolveClosedThroughDate(tenantId);

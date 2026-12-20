@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-20'
 // ---
 // [왜] SettlementReportService에서 원시 jOOQ 조회 코드를 분리해 모든 응용 서비스가 육각형 영속 어댑터를 통해서만 SQL에 접근하는 일관된 경계를 유지해야 한다.
 // [동작] 행 수준 보안 트랜잭션 내부에서 가맹점 목록, 일별 정산 집계(최대 500건), (business_date, id) 키셋 원장 조회와 단일 IN 배치 분개 적재(N+1 0건)를 수행한다.
@@ -174,6 +174,43 @@ class SettlementReportRepository {
 			hasNext ? last.businessDate() : null,
 			hasNext ? last.id() : null
 		);
+	}
+
+	List<SettlementReportService.LedgerEntryView> findLedgersForExport(
+		LocalDate from,
+		LocalDate to,
+		int limit
+	) {
+		var query = dsl.selectFrom(LEDGER_ENTRIES).where(DSL.trueCondition());
+		if (from != null) {
+			query = query.and(LEDGER_ENTRIES.BUSINESS_DATE.ge(from));
+		}
+		if (to != null) {
+			query = query.and(LEDGER_ENTRIES.BUSINESS_DATE.le(to));
+		}
+		var records = query
+			.orderBy(LEDGER_ENTRIES.BUSINESS_DATE.desc(), LEDGER_ENTRIES.ID.desc())
+			.limit(limit)
+			.fetch();
+		if (records.isEmpty()) {
+			return List.of();
+		}
+		Map<UUID, List<SettlementReportService.LedgerLineView>> linesByEntry = loadLinesBatch(records);
+		return records.stream()
+			.map(e -> new SettlementReportService.LedgerEntryView(
+				e.getId(),
+				e.getStoreId(),
+				e.getBusinessDate(),
+				e.getRuleVersion(),
+				e.getEntryType(),
+				e.getReversedEntryId(),
+				e.getTotalDebitKrw(),
+				e.getTotalCreditKrw(),
+				e.getDescription(),
+				e.getPostedAt(),
+				linesByEntry.getOrDefault(e.getId(), List.of())
+			))
+			.toList();
 	}
 
 	private Map<UUID, List<SettlementReportService.LedgerLineView>> loadLinesBatch(

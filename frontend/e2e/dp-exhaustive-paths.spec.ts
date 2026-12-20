@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 수작업 대표 시나리오나 0-스위치(단일 간선)만 돌리면 연속 조작 조합(예: 2페이지→1페이지 즉시 복귀, 키보드 펼침→엔터 접힘,
 //   신규 폼 취소 후 재오픈→발효)과 비허용 전이(Sneak Path: 초기 상태에서 취소·이전 버튼 차단)에서 발생하는 회귀를 놓친다.
@@ -52,6 +52,7 @@ import { expect, test } from "./support/test";
 const ROUTE_TITLES: Record<ConsoleRoute, string> = {
   "/": "통합 대시보드",
   "/ledgers": "일별 정산 · 복식부기 원장",
+  "/orders": "주문 검색 · 부분 환불",
   "/rules": "정산 규칙 · 시뮬레이터",
   "/reconciliation": "3자 차액 대사",
   "/lock-lab": "동시성 · 락 4축 실험실",
@@ -70,7 +71,7 @@ const VOUCHER_FILTER_META: Record<
   DEAD_LETTER: { label: "격리 보관 (DEAD_LETTER)", queryStatus: "DEAD_LETTER", expectedTotalRows: 2 },
 };
 
-test("executes the complete 7x6=42 directed route transition Eulerian tour without full reloads", async ({ page }) => {
+test("executes the complete N*(N-1) directed route transition Eulerian tour without full reloads", async ({ page }) => {
   test.setTimeout(90_000);
 
   // Arrange
@@ -104,7 +105,7 @@ test("executes the complete 7x6=42 directed route transition Eulerian tour witho
   }
 
   // Assert
-  expect(coveredEdgeIds.size).toBe(42);
+  expect(coveredEdgeIds.size).toBe(CONSOLE_ROUTES.length * (CONSOLE_ROUTES.length - 1));
   expect(currentRoute).toBe("/");
   expect(await page.evaluate(() => (window as unknown as { __dpSpaMarker?: string }).__dpSpaMarker)).toBe("alive");
 });
@@ -263,7 +264,7 @@ test("executes all 6 AUTH_DECISION_DAG paths and recovers transparently from 401
           });
           backend.features = { ...defaultFeatures, rule_studio: false, chaos_simulator: false };
           await page.goto("/");
-          await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(5);
+          await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(CONSOLE_ROUTES.length - 2);
           break;
         case "auth:logout-admin":
         case "auth:logout-viewer":

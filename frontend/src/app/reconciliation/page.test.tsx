@@ -191,5 +191,40 @@ describe("ReconciliationPage", () => {
     fireEvent.change(screen.getByLabelText(/보정 사유/), { target: { value: "프로모션 차액 정정" } });
     fireEvent.click(screen.getByRole("button", { name: /수동 보정 전표 발행/ }));
     await waitFor(() => expect(api.createManualAdjustment).toHaveBeenCalledTimes(1));
+
+    // Reopen period & validation error branches
+    fireEvent.click(screen.getByRole("button", { name: /마감 잠금 전체 해제/ }));
+    expect(auth.notify).toHaveBeenCalledWith("error", expect.stringContaining("해제 사유"));
+    fireEvent.change(screen.getByLabelText(/해제 사유/), { target: { value: "오류 수정" } });
+    fireEvent.click(screen.getByRole("button", { name: /마감 잠금 전체 해제/ }));
+    await waitFor(() => expect(api.reopenAccountingPeriod).toHaveBeenCalledTimes(1));
+  });
+
+  it("handles external reconciliation JSON validation errors, sample preset, and MISMATCHED diff cards", async () => {
+    render(<ReconciliationPage />);
+    await screen.findByText("최근 대사 검증 결과 (2026-12-14)");
+    fireEvent.click(screen.getByRole("button", { name: /2계층 외부 정본 대사/ }));
+    await screen.findByText(/2계층 외부 차집합 영속 감사 이력/);
+
+    const textarea = screen.getByLabelText(/외부 배달 플랫폼 정산서/);
+    fireEvent.change(textarea, { target: { value: "{bad" } });
+    fireEvent.click(screen.getByRole("button", { name: /2계층 외부 정본 대사 실행/ }));
+    expect(auth.notify).toHaveBeenCalledWith("error", expect.stringContaining("JSON 형식"));
+
+    fireEvent.change(textarea, { target: { value: "{}" } });
+    fireEvent.click(screen.getByRole("button", { name: /2계층 외부 정본 대사 실행/ }));
+    expect(auth.notify).toHaveBeenCalledWith("error", expect.stringContaining("JSON 배열"));
+
+    fireEvent.click(screen.getByRole("button", { name: /샘플 정산서 채우기/ }));
+    api.verifyExternalReconciliation.mockResolvedValueOnce(
+      makeExternalGroundTruthReport({
+        status: "MISMATCHED",
+        alertable: true,
+        reasonCodes: ["EXTERNAL_PLATFORM_DRIFT"],
+        missingInSettlebookOrders: ["BAEMIN_SIM:ORD-1", "BAEMIN_SIM:ORD-2", "BAEMIN_SIM:ORD-3", "BAEMIN_SIM:ORD-4"],
+      })
+    );
+    fireEvent.click(screen.getByRole("button", { name: /2계층 외부 정본 대사 실행/ }));
+    expect(await screen.findByText(/외 1건/)).toBeTruthy();
   });
 });

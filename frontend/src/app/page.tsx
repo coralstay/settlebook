@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 경영진과 재무 운영자가 로그인 직후 당월 매출·수수료·순정산액, 플랫폼별 비중, 최근 대사·회로 차단기 상태를 한눈에 보되 각 섹션 컴포넌트를 명확히 분리한다.
 // [동작] Promise.all로 5개 API를 병렬 조회해 lib/overview-aggregates의 순수 함수로 KPI·영업일 오름차순 시계열·총매출 내림차순 플랫폼 집계를 계산하고 OverviewKpiCards, DailySalesTrendChart, PlatformAndStoreSidebar, RecentLedgersTable에 전달한다.
@@ -16,7 +16,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlaskConical, Gauge, RefreshCw, Scale } from "lucide-react";
+import { Download, FlaskConical, Gauge, RefreshCw, Scale } from "lucide-react";
 import {
   apiClient,
   CircuitBreakerStatus,
@@ -30,6 +30,7 @@ import { DailySalesTrendChart } from "@/components/overview/daily-sales-trend-ch
 import { OverviewKpiCards } from "@/components/overview/overview-kpi-cards";
 import { PlatformAndStoreSidebar } from "@/components/overview/platform-and-store-sidebar";
 import { RecentLedgersTable } from "@/components/overview/recent-ledgers-table";
+import { triggerCsvDownload } from "@/lib/csv-download";
 import { cn, monthStartKstIso, todayKstIso } from "@/lib/format";
 import { buildDailyChartData, buildPlatformBreakdown, summarizeKpis } from "@/lib/overview-aggregates";
 
@@ -122,6 +123,20 @@ export default function OverviewPage() {
     return ((totalCost / kpis.gross) * 100).toFixed(1);
   }, [kpis.gross, kpis.net]);
 
+  async function handleExportOverviewCsv() {
+    const token = accessTokenRef.current;
+    if (!token) return;
+    const from = monthStartKstIso();
+    const to = todayKstIso();
+    try {
+      const csvText = await apiClient.downloadDailySettlementsCsv(token, from, to);
+      triggerCsvDownload(`daily-settlements_${from}_${to}.csv`, csvText);
+      notify("success", `당월 일별 정산 CSV (${from}~${to}) 다운로드를 시작했습니다.`);
+    } catch (err) {
+      notify("error", err instanceof Error ? err.message : "정산 CSV 다운로드에 실패했습니다.");
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -129,6 +144,14 @@ export default function OverviewPage() {
           당월 누적 집계 ({monthStartKstIso()} ~ {todayKstIso()}) · 활성 점포 {stores.length}개
         </p>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleExportOverviewCsv()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5 text-emerald-600" />
+            정산 CSV
+          </button>
           <Link
             href="/simulator"
             className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"

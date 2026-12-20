@@ -210,6 +210,8 @@ pitest {
 			"com.settlebook.api.voucher.ErpClientProperties",
 			"com.settlebook.api.outbox.OutboxMessage",
 			"com.settlebook.api.outbox.VoucherCreatedEvent",
+			"com.settlebook.api.reconciliation.CsvExportFormatter",
+			"com.settlebook.api.reconciliation.ExternalReconciliationEvaluator",
 			"com.settlebook.api.reconciliation.ReconciliationSnapshot",
 			"com.settlebook.api.ingestion.NormalizedOrder",
 			"com.settlebook.api.ingestion.NormalizedDeliveryCommand",
@@ -223,6 +225,8 @@ pitest {
 			"com.settlebook.api.DomainModelInvariantTest",
 			"com.settlebook.api.FailurePointSafeguardTest",
 			"com.settlebook.api.outbox.OutboxAndSubscriberSafeguardTest",
+			"com.settlebook.api.reconciliation.CsvExportFormatterPropertyTest",
+			"com.settlebook.api.reconciliation.ExternalReconciliationEvaluatorUnitTest",
 			"com.settlebook.api.settlement.engine.*"
 		)
 	)
