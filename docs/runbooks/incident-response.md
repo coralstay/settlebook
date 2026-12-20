@@ -50,11 +50,16 @@ updated_date: '2026-12-20'
 - **이메일·웹훅 알림 채널 연결**: `GCP_ALERT_EMAIL` 또는 `GCP_ALERT_WEBHOOK_URL`(Slack/Discord/PagerDuty 호환 `https://`)을 GitHub 시크릿 및 `terraform apply -var="alert_email=..." -var="alert_webhook_url=..."`로 주입하면 위 경보 6종과 `google_billing_budget`에 자동 바인딩됩니다(`drift-check.yml`도 동일 시크릿을 참조해 `PLAN_RC: 0` 유지).
 
 ### 1.4 GitHub Actions 자동 인시던트 이슈 발행 · 복구 추적 · 웹훅 알림 ([report_workflow_incident.py](../../scripts/report_workflow_incident.py))
-- **권한 분리 원칙**: `drift-check.yml`(`drift-and-live-check`)과 `canary-watchdog.yml`(`watchdog`)의 GCP OIDC 인증 잡은 `issues: write`를 갖지 않으며, 하류 전용 잡 `notify-incident`(`contents: read`, `issues: write`, `id-token` 미부여)에서만 인시던트 이슈를 기록합니다.
+- **권한 분리 원칙**: `drift-check.yml`(`drift-and-live-check`), `canary-watchdog.yml`(`watchdog`), `synthetic-traffic.yml`(`run-traffic`)의 실행 잡은 `issues: write`를 갖지 않으며, 하류 전용 잡 `notify-incident`(`contents: read`, `issues: write`, `id-token` 미부여)에서만 인시던트 이슈를 기록합니다.
 - **중복 방지·자동 복구**:
-  - `drift-check.yml` 실패(`PLAN_RC != 0` → `SEV-3`, `AUDIT_RC != 0` → `SEV-2`) 또는 `canary-watchdog.yml` 실패·카나리 자동 롤백(`SEV-2`) 시 `<!-- incident-key:<key> -->` 마커로 열린 `incident` 이슈를 조회해 신규 이슈 생성 또는 중복 방지 코멘트를 기록합니다.
-  - `drift-check.yml`이 정상(`PLAN_RC: 0`, `AUDIT_RC: 0`)으로 복귀하면 열려 있던 자동 인시던트 이슈에 `[AUTO-RECOVERED]` 코멘트를 자동 기록합니다(종료 판정 4항목 확인 후 수동 종료).
+  - `drift-check.yml` 실패(`PLAN_RC != 0` → `SEV-3`, `AUDIT_RC != 0` → `SEV-2`), `canary-watchdog.yml` 실패·카나리 자동 롤백(`SEV-2`), 또는 `synthetic-traffic.yml` 합성 업무 트랜잭션 실패(`dedup-key: synthetic-traffic-prod`, `SEV-2`) 시 `<!-- incident-key:<key> -->` 마커로 열린 `incident` 이슈를 조회해 신규 이슈 생성 또는 중복 방지 코멘트를 기록합니다.
+  - 정상으로 복귀하면 열려 있던 자동 인시던트 이슈에 `[AUTO-RECOVERED]` 코멘트를 자동 기록합니다(종료 판정 4항목 확인 후 수동 종료).
   - 저장소 시크릿 `ALERT_WEBHOOK_URL`(`https://` Slack 또는 Discord 웹훅)을 등록하면 동일 이벤트가 외부 메신저로도 즉시 푸시됩니다(미등록 시 GitHub Issue만 기록).
+
+### 1.5 정기 합성 트랜잭션 및 회계 503 장애 훈련 ([synthetic-traffic.yml](../../.github/workflows/synthetic-traffic.yml) · [run_synthetic_traffic.py](../../scripts/run_synthetic_traffic.py))
+- **6시간 주기 저빈도 하트비트 (`heartbeat`)**: `Cloud Scheduler` 대신 `GitHub Actions` 스케줄(`15 1,7,13,19 * * *`)로 하루 4회 실제 업무 시퀀스(배민 완료·중복 멱등성·시뮬레이터 경유 쿠팡이츠·취소 역분개·원장 키셋 조회·3자 대사 `MATCHED`)를 실행해 대시보드 곡선과 연속 가용성을 축적합니다.
+- **회계 전사적 자원 관리(ERP) HTTP 503 장애 훈련 (`chaos-drill`)**: 수동 실행(`confirm_chaos_drill=true` 필수)으로 시나리오 2·3의 전체 복구 경로(503 주입 → 회로 차단기 `OPEN` 및 `settlebook_erp_circuit_breaker_events` 로그 지표 발화 → 대사 `MISMATCHED` 탐지 → `finally` `DELETE /sim/chaos` 강제 원복 → `HALF_OPEN` 대기 → `replay-failed` 일괄 복구 → 최종 `MATCHED`)를 실운영에서 비파괴적으로 검증합니다.
+- **Cloud Run 부하·스파이크 프로파일 (`loadtest/k6/`)**: `k6-cloudrun-mixed`, `k6-zero-downtime`, `k6-ledger-query`, `k6-webhook-bounded` 모드를 `SHA-256` 검증된 `k6 v2.4.0`으로 실행하되 쓰기 건수(`<= 30~40`)와 가상 사용자(`<= 10`)를 코드로 제한해 `db-f1-micro` 연결(25개)·디스크(20 GB) 한계를 보호합니다.
 
 ---
 

@@ -117,6 +117,17 @@ flowchart LR
 | **Terraform 드리프트** | `restore_prod_templates`로 `PLAN_RC=0` | `cloudrun.tf` `ignore_changes`로 `PLAN_RC=0` | 운영 환경 변수 그대로 스테이징해 `PLAN_RC=0` |
 | **추가 인프라 비용** | `$0` | `$0` | `$0` |
 
+### 3.5 합성 업무 트래픽 · 카나리 표본 충전 · `k6` 부하 · 장애 훈련 ([synthetic-traffic.yml](../.github/workflows/synthetic-traffic.yml))
+
+실제 외부 고객·배달 플랫폼 패킷이 없는 서버리스(`min_instance_count=0`) 운영 환경에서도 카나리 최소 표본(`min_canary_requests: 15`), `Cloud Monitoring` 대시보드 6패널·경보 6종, 회계 회로 차단기 및 3자 대사 복구 경로를 상시 실측하기 위해 아래 3축을 결합합니다(추가 인프라 비용 `$0`, 매분 `Cloud Scheduler` 미사용).
+
+| 모드 (`synthetic-traffic.yml`) | 트리거 | 동작 요약 | 비용·DB 보호 경계 |
+| :--- | :--- | :--- | :--- |
+| **`heartbeat`** (정기 하트비트) | 6시간 스케줄(`15 1,7,13,19 * * *`, 하루 4회) · 수동 실행 | 3계층 워밍업 → 배민 완료 + 중복 멱등성(`DUPLICATE_IGNORED`) + 시뮬레이터 3계층 경유 쿠팡이츠(`duplicateCount=2`) + 취소 역분개(`REVERSED`) → 원장 키셋 조회 → 3자 대사 `MATCHED`(차액 0원) 검증 | 회당 신규 주문 3건(연간 수 MB), 실패 시 `notify-incident` 자동 `SEV-2` 이슈 발행 |
+| **`canary-fill`** (카나리·그린 표본 충전) | 수동 실행 (`target_url`에 `canary---`/`green---` 지정 가능) | 제한 쓰기(`<=10`건) + 읽기 표본(`<=200`건, 기본 `40`건)으로 [rollout.json](../deploy/rollout.json) 최소 모수(`>=15`) 충전 및 `오류율 <= 2%`·`p95 <= 4,000ms`·3자 대사 `MATCHED` 검증 | `settlebook-web-*.run.app` 호스트 화이트리스트(SSRF 차단), 쓰기·읽기 상한 강제 |
+| **`k6-cloudrun-mixed` · `k6-zero-downtime` · `k6-ledger-query` · `k6-webhook-bounded`** | 수동 실행 (`SHA-256` 검증된 `k6 v2.4.0`) | [loadtest/k6/](../loadtest/k6) 4종 스크립트로 피크 읽기 스파이크(`<=8` 가상 사용자)·무중단 전환 스모크(`오류율 0%`)·원장 키셋 조회·다중 플랫폼 제한 쓰기 실측 | `MAX_WRITES <= 30~40` 및 `VUS <= 10` 상한으로 `db-f1-micro` 25연결·20 GB 보호 |
+| **`chaos-drill`** (회계 503 장애 훈련) | 수동 실행 (`confirm_chaos_drill=true` 필수) | `PUT /sim/chaos`(`HTTP_503`) 주입 → 순차 웹훅으로 회로 차단기 `OPEN` 및 `settlebook_erp_circuit_breaker_events` 로그 지표 발화·대사 `MISMATCHED` 탐지 → `finally` 블록에서 `DELETE /sim/chaos` 강제 원복 → `HALF_OPEN` 대기 후 `replay-failed` 일괄 복구·최종 `MATCHED` 검증 | 스케줄 실행 금지, 예외 발생 시에도 `finally`에서 시뮬레이터 원복 보장 |
+
 ---
 
 ## 4. 무엇으로 확인하는가 (Verify · 직접 실행 검증 절차)
@@ -143,6 +154,13 @@ gh workflow run deploy-cloudrun.yml --ref main -f deploy_env=prod -f deploy_stra
 gh workflow run deploy-cloudrun.yml --ref main -f deploy_env=prod -f deploy_strategy=blue-green -f target_tier=all-sequential
 gh workflow run rollout-control.yml --ref main -f action=cutover-green -f tier=all-sequential
 gh workflow run rollout-control.yml --ref main -f action=abort-green -f tier=all-sequential
+
+# 7) 합성 업무 트래픽 · 카나리 모수 충전 · k6 Cloud Run 혼합 스파이크 · 회계 503 장애 훈련
+python3 scripts/run_synthetic_traffic.py --mode heartbeat --dry-run
+gh workflow run synthetic-traffic.yml --ref main -f mode=heartbeat
+gh workflow run synthetic-traffic.yml --ref main -f mode=canary-fill -f read_requests=40 -f write_orders=4
+gh workflow run synthetic-traffic.yml --ref main -f mode=k6-cloudrun-mixed
+gh workflow run synthetic-traffic.yml --ref main -f mode=chaos-drill -f confirm_chaos_drill=true
 ```
 
 ---

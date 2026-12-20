@@ -217,6 +217,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         "rollout-control.yml",
         "canary-watchdog.yml",
         "drift-check.yml",
+        "synthetic-traffic.yml",
         "cost.yml",
         "sonar.yml",
         "weekly-report.yml",
@@ -745,6 +746,52 @@ class CiCdPipelineContractTest(unittest.TestCase):
         self.assertNotIn("issues: write", wd_main, "GCP OIDC watchdog job must not hold issues: write")
         self.assertIn("issues: write", wd_notify)
         self.assertNotIn("id-token: write", wd_notify, "watchdog notify-incident job must not hold id-token: write")
+
+    def test_synthetic_traffic_workflow_cli_and_k6_cloudrun_contracts(self) -> None:
+        wf_text = (WORKFLOWS_DIR / "synthetic-traffic.yml").read_text(encoding="utf-8")
+        for token in (
+            'cron: "15 1,7,13,19 * * *"',
+            "synthetic-traffic-settlebook",
+            "scripts/run_synthetic_traffic.py",
+            "scripts/report_workflow_incident.py",
+            "synthetic-traffic-prod",
+            "confirm_chaos_drill",
+            'K6_VERSION="v2.4.0"',
+            "k6-${K6_VERSION}-linux-amd64.tar.gz",
+            "sha256sum -c -",
+            "loadtest/k6/cloudrun-mixed-traffic-profile.js",
+            "loadtest/k6/zero-downtime-smoke.js",
+            "loadtest/k6/ledger-keyset-query-load.js",
+            "loadtest/k6/webhook-ingestion-load.js",
+            "settlebook-web-",
+        ):
+            self.assertIn(token, wf_text, f"synthetic-traffic.yml missing {token}")
+
+        run_section, notify_section = wf_text.split("\n  notify-incident:\n", 1)
+        self.assertNotIn("issues: write", run_section, "run-traffic job must not hold issues: write")
+        self.assertNotIn("id-token: write", run_section, "run-traffic job does not need GCP OIDC id-token: write")
+        self.assertIn("issues: write", notify_section)
+        self.assertNotIn("id-token: write", notify_section, "notify-incident job must not hold id-token: write")
+
+        for k6_name in (
+            "zero-downtime-smoke.js",
+            "ledger-keyset-query-load.js",
+            "webhook-ingestion-load.js",
+            "cloudrun-mixed-traffic-profile.js",
+        ):
+            k6_path = REPO_ROOT / "loadtest" / "k6" / k6_name
+            self.assertTrue(k6_path.is_file(), f"Missing k6 script: {k6_name}")
+            k6_text = k6_path.read_text(encoding="utf-8")
+            self.assertIn("setupTimeout", k6_text, f"{k6_name} missing Cloud Run cold-start setupTimeout")
+            self.assertIn("phase:measured", k6_text, f"{k6_name} missing phase:measured post-warmup threshold tag")
+
+        for doc_rel in (
+            "docs/DEPLOYMENT_STRATEGY.md",
+            "docs/runbooks/incident-response.md",
+            "docs/runbooks/cicd-and-code-review.md",
+        ):
+            doc_text = (REPO_ROOT / doc_rel).read_text(encoding="utf-8")
+            self.assertIn("synthetic-traffic.yml", doc_text, f"{doc_rel} must document synthetic-traffic.yml")
 
 
 if __name__ == "__main__":

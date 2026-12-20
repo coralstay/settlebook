@@ -32,7 +32,7 @@ updated_date: '2026-12-20'
 | :--- | :---: | :--- |
 | [상세 운영·비용·마일스톤·Priority 0 감사 가이드](GUIDE.md) | - | 확정 기술 스택 11영역, `Infracost`·실시간 단가 시뮬레이션, 마일스톤 M1~M7, 전수 감사 보수 및 로컬/클라우드 실행 절차 |
 | [배포 전략 — 서버리스 카나리·A/B·블루-그린 결합 명세](DEPLOYMENT_STRATEGY.md) | `deployment` | Cloud Run v2 3계층 카나리(`1% → 5% → 25% → 50%`), `50:50` A/B 판정 창, 블루-그린 2단계(`green` 0% → `cutover-green`), 10~20초 비상 롤백 |
-| [지속적 통합·전달 파이프라인 및 주간 코드 리뷰 가이드](runbooks/cicd-and-code-review.md) | `cicd` | 확장형 트렁크 전략, `GitHub Actions` 워크플로 13종, `Dependabot`, 주간 기계 리포트 및 `GitHub Copilot` 리뷰 절차 |
+| [지속적 통합·전달 파이프라인 및 주간 코드 리뷰 가이드](runbooks/cicd-and-code-review.md) | `cicd` | 확장형 트렁크 전략, `GitHub Actions` 워크플로 14종(합성 트래픽·장애 훈련 포함), `Dependabot`, 주간 기계 리포트 및 `GitHub Copilot` 리뷰 절차 |
 | [운영 장애 대응 아키텍처 및 런북](runbooks/incident-response.md) | `runbook` | 심각도 `SEV-1~SEV-3`·목표 복구 시간(`RTO`)/시점(`RPO`), 결정 트리, Cloud Run·외부 회계·3자 대사·Cloud SQL·WIF·비용 6대 장애 복구 절차 및 사후 회고 양식 |
 | [적용 도구 및 명령줄 인터페이스 인벤토리](runbooks/applied-tools-and-cli-inventory.md) | - | `terraform`, `tflint`, `checkov`, `trivy`, `infracost`, `gitleaks`, `actionlint`, `source-header` 적용 목록 및 로컬 검증 명령 |
 | [OWASP Top 10 · API Security 감사 및 조치 리포트](security/owasp-audit-report.md) | `security` | `OWASP Top 10:2021`·`API Security Top 10:2023`·`STRIDE` 감사 취약점 6건(F1~F6) 조치 및 검증 결과 |

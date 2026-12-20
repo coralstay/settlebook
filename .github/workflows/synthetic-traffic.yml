@@ -1,0 +1,300 @@
+# ---
+# title: .github/workflows/synthetic-traffic.yml
+# description: '6시간 주기 저빈도 합성 업무 트랜잭션(heartbeat)과 수동 실행(카나리 표본 충전·k6 Cloud Run 프로파일·회계 ERP 503 장애 훈련) 및 자동 장애 이슈 추적 워크플로'
+# authors: [coralstay, ai-antigravity]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-20'
+# updated_date: '2026-12-20'
+# ---
+
+name: Synthetic Business Traffic & Chaos Drill
+
+on:
+  schedule:
+    # 6시간 간격(하루 4회: 04:15·10:15·16:15·22:15 KST) 저빈도 합성 업무 하트비트 (Cloud Scheduler 미사용, $0)
+    - cron: "15 1,7,13,19 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "실행 모드 (heartbeat | canary-fill | k6-cloudrun-mixed | k6-zero-downtime | k6-ledger-query | k6-webhook-bounded | chaos-drill)"
+        required: true
+        default: "heartbeat"
+        type: choice
+        options:
+          - heartbeat
+          - canary-fill
+          - k6-cloudrun-mixed
+          - k6-zero-downtime
+          - k6-ledger-query
+          - k6-webhook-bounded
+          - chaos-drill
+      target_url:
+        description: "대상 settlebook-web Cloud Run 공개 주소 (canary--- 또는 green--- 태그 주소 허용)"
+        required: false
+        default: "https://settlebook-web-nwdgfa6bwq-du.a.run.app"
+        type: string
+      read_requests:
+        description: "canary-fill 모드 읽기 요청 수 (1..200)"
+        required: false
+        default: "40"
+        type: string
+      write_orders:
+        description: "canary-fill 모드 쓰기 주문 수 (1..10)"
+        required: false
+        default: "4"
+        type: string
+      confirm_chaos_drill:
+        description: "chaos-drill(회계 ERP HTTP 503 주입 및 자동 복구 훈련) 실행 명시적 확인"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: synthetic-traffic-settlebook
+  cancel-in-progress: false
+
+jobs:
+  run-traffic:
+    name: Execute Synthetic Traffic or Chaos Drill
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      mode: ${{ steps.cfg.outputs.mode }}
+      target_url: ${{ steps.cfg.outputs.target_url }}
+      traffic_rc: ${{ steps.exec.outputs.traffic_rc }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate mode, SSRF target whitelist, and safety bounds
+        id: cfg
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_MODE: ${{ inputs.mode || 'heartbeat' }}
+          INPUT_TARGET_URL: ${{ inputs.target_url || 'https://settlebook-web-nwdgfa6bwq-du.a.run.app' }}
+          INPUT_READ_REQUESTS: ${{ inputs.read_requests || '40' }}
+          INPUT_WRITE_ORDERS: ${{ inputs.write_orders || '4' }}
+          INPUT_CONFIRM_CHAOS: ${{ inputs.confirm_chaos_drill && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "schedule" ]; then
+            MODE="heartbeat"
+            TARGET_URL="https://settlebook-web-nwdgfa6bwq-du.a.run.app"
+            READ_REQUESTS="40"
+            WRITE_ORDERS="4"
+            CONFIRM_CHAOS="false"
+          else
+            MODE="${INPUT_MODE}"
+            TARGET_URL="${INPUT_TARGET_URL%/}"
+            READ_REQUESTS="${INPUT_READ_REQUESTS}"
+            WRITE_ORDERS="${INPUT_WRITE_ORDERS}"
+            CONFIRM_CHAOS="${INPUT_CONFIRM_CHAOS}"
+          fi
+
+          if [[ ! "${TARGET_URL}" =~ ^https://([a-z0-9-]+---)?settlebook-web-[a-z0-9-]+\.(a\.run\.app|asia-northeast3\.run\.app)$ ]]; then
+            echo "::error::허용되지 않은 target_url입니다(SSRF 차단): ${TARGET_URL}"
+            exit 1
+          fi
+          if [[ ! "${READ_REQUESTS}" =~ ^[0-9]+$ ]] || [ "${READ_REQUESTS}" -lt 1 ] || [ "${READ_REQUESTS}" -gt 200 ]; then
+            echo "::error::read_requests는 1..200 범위의 정수여야 합니다: ${READ_REQUESTS}"
+            exit 1
+          fi
+          if [[ ! "${WRITE_ORDERS}" =~ ^[0-9]+$ ]] || [ "${WRITE_ORDERS}" -lt 1 ] || [ "${WRITE_ORDERS}" -gt 10 ]; then
+            echo "::error::write_orders는 1..10 범위의 정수여야 합니다: ${WRITE_ORDERS}"
+            exit 1
+          fi
+          if [ "${MODE}" = "chaos-drill" ] && [ "${CONFIRM_CHAOS}" != "true" ]; then
+            echo "::error::chaos-drill 모드는 confirm_chaos_drill=true 명시적 확인이 필요합니다."
+            exit 1
+          fi
+
+          {
+            echo "mode=${MODE}"
+            echo "target_url=${TARGET_URL}"
+            echo "read_requests=${READ_REQUESTS}"
+            echo "write_orders=${WRITE_ORDERS}"
+            echo "confirm_chaos=${CONFIRM_CHAOS}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Install pinned k6 CLI v2.4.0 (SHA-256 verified)
+        if: startsWith(steps.cfg.outputs.mode, 'k6-')
+        run: |
+          set -euo pipefail
+          K6_VERSION="v2.4.0"
+          K6_SHA256="5a5ecf23529ccf93135bc7e5b0c1cd5126ecf5f2672e22eed1556a0ab74abb87"
+          TARBALL="${RUNNER_TEMP}/k6-${K6_VERSION}-linux-amd64.tar.gz"
+          curl -fsSL "https://github.com/grafana/k6/releases/download/${K6_VERSION}/k6-${K6_VERSION}-linux-amd64.tar.gz" -o "${TARBALL}"
+          echo "${K6_SHA256}  ${TARBALL}" | sha256sum -c -
+          tar -xzf "${TARBALL}" -C "${RUNNER_TEMP}"
+          chmod +x "${RUNNER_TEMP}/k6-${K6_VERSION}-linux-amd64/k6"
+          echo "${RUNNER_TEMP}/k6-${K6_VERSION}-linux-amd64" >> "${GITHUB_PATH}"
+          "${RUNNER_TEMP}/k6-${K6_VERSION}-linux-amd64/k6" version
+
+      - name: Run synthetic traffic scenario
+        id: exec
+        env:
+          MODE: ${{ steps.cfg.outputs.mode }}
+          TARGET_URL: ${{ steps.cfg.outputs.target_url }}
+          READ_REQUESTS: ${{ steps.cfg.outputs.read_requests }}
+          WRITE_ORDERS: ${{ steps.cfg.outputs.write_orders }}
+          CONFIRM_CHAOS: ${{ steps.cfg.outputs.confirm_chaos }}
+        run: |
+          set -euo pipefail
+          set +e
+          case "${MODE}" in
+            heartbeat)
+              python3 scripts/run_synthetic_traffic.py \
+                --mode heartbeat \
+                --target-url "${TARGET_URL}" \
+                --json-out synthetic-result.json \
+                --markdown-out synthetic-summary.md
+              TRAFFIC_RC=$?
+              ;;
+            canary-fill)
+              python3 scripts/run_synthetic_traffic.py \
+                --mode canary-fill \
+                --target-url "${TARGET_URL}" \
+                --read-requests "${READ_REQUESTS}" \
+                --write-orders "${WRITE_ORDERS}" \
+                --json-out synthetic-result.json \
+                --markdown-out synthetic-summary.md
+              TRAFFIC_RC=$?
+              ;;
+            chaos-drill)
+              python3 scripts/run_synthetic_traffic.py \
+                --mode chaos-drill \
+                --target-url "${TARGET_URL}" \
+                --allow-chaos \
+                --json-out synthetic-result.json \
+                --markdown-out synthetic-summary.md
+              TRAFFIC_RC=$?
+              ;;
+            k6-cloudrun-mixed)
+              k6 run \
+                -e BASE_URL="${TARGET_URL}" \
+                -e PEAK_READ_VUS=8 \
+                -e MAX_WRITES=12 \
+                --summary-export=synthetic-result.json \
+                loadtest/k6/cloudrun-mixed-traffic-profile.js | tee k6-output.txt
+              TRAFFIC_RC=${PIPESTATUS[0]}
+              ;;
+            k6-zero-downtime)
+              k6 run \
+                -e PROFILE=cloudrun \
+                -e BASE_URL="${TARGET_URL}" \
+                -e VUS=4 \
+                -e DURATION=30s \
+                --summary-export=synthetic-result.json \
+                loadtest/k6/zero-downtime-smoke.js | tee k6-output.txt
+              TRAFFIC_RC=${PIPESTATUS[0]}
+              ;;
+            k6-ledger-query)
+              k6 run \
+                -e PROFILE=cloudrun \
+                -e BASE_URL="${TARGET_URL}" \
+                -e VUS=6 \
+                -e DURATION=30s \
+                --summary-export=synthetic-result.json \
+                loadtest/k6/ledger-keyset-query-load.js | tee k6-output.txt
+              TRAFFIC_RC=${PIPESTATUS[0]}
+              ;;
+            k6-webhook-bounded)
+              k6 run \
+                -e PROFILE=cloudrun \
+                -e BASE_URL="${TARGET_URL}" \
+                -e VUS=4 \
+                -e MAX_WRITES=16 \
+                --summary-export=synthetic-result.json \
+                loadtest/k6/webhook-ingestion-load.js | tee k6-output.txt
+              TRAFFIC_RC=${PIPESTATUS[0]}
+              ;;
+            *)
+              echo "::error::지원하지 않는 실행 모드입니다: ${MODE}"
+              TRAFFIC_RC=2
+              ;;
+          esac
+          set -e
+
+          echo "traffic_rc=${TRAFFIC_RC}" >> "${GITHUB_OUTPUT}"
+
+          if [ -f synthetic-summary.md ]; then
+            cat synthetic-summary.md >> "${GITHUB_STEP_SUMMARY}"
+          elif [ -f k6-output.txt ]; then
+            {
+              echo "## Settlebook k6 부하 프로파일 실행 결과 (\`${MODE}\`)"
+              echo ""
+              echo "- **대상 주소**: \`${TARGET_URL}\`"
+              echo "- **종료 코드**: \`${TRAFFIC_RC}\`"
+              echo ""
+              echo '```text'
+              tail -n 60 k6-output.txt
+              echo '```'
+            } > synthetic-summary.md
+            cat synthetic-summary.md >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+          exit "${TRAFFIC_RC}"
+
+      - name: Upload synthetic traffic report artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: synthetic-traffic-${{ steps.cfg.outputs.mode || 'run' }}-${{ github.run_id }}
+          path: |
+            synthetic-result.json
+            synthetic-summary.md
+          if-no-files-found: ignore
+          retention-days: 14
+
+  notify-incident:
+    name: Automated Incident Issue & Optional Webhook Notification
+    needs: run-traffic
+    if: always() && github.ref == 'refs/heads/main' && needs.run-traffic.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      JOB_RESULT: ${{ needs.run-traffic.result }}
+      MODE: ${{ needs.run-traffic.outputs.mode || 'unknown' }}
+      TARGET_URL: ${{ needs.run-traffic.outputs.target_url || 'unknown' }}
+      TRAFFIC_RC: ${{ needs.run-traffic.outputs.traffic_rc || '1' }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Record incident or recovery on GitHub Issues and optional webhook
+        run: |
+          set -euo pipefail
+          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          SUMMARY="mode=${MODE}, target_url=${TARGET_URL}, job_result=${JOB_RESULT}, traffic_rc=${TRAFFIC_RC}"
+          if [ "${JOB_RESULT}" != "success" ]; then
+            python3 scripts/report_workflow_incident.py \
+              --repo "${GITHUB_REPOSITORY}" \
+              --dedup-key "synthetic-traffic-prod" \
+              --status "failed" \
+              --severity "SEV-2" \
+              --title "[SEV-2] Synthetic Business Traffic or Drill Failure (${MODE})" \
+              --run-url "${RUN_URL}" \
+              --runbook-section "시나리오 2 · 시나리오 3" \
+              --summary-text "${SUMMARY}"
+          else
+            python3 scripts/report_workflow_incident.py \
+              --repo "${GITHUB_REPOSITORY}" \
+              --dedup-key "synthetic-traffic-prod" \
+              --status "recovered" \
+              --severity "SEV-2" \
+              --title "[RECOVERED] Synthetic Business Traffic Normal (${MODE})" \
+              --run-url "${RUN_URL}" \
+              --runbook-section "시나리오 2 · 시나리오 3" \
+              --summary-text "${SUMMARY}"
+          fi
