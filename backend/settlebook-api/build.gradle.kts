@@ -217,6 +217,7 @@ pitest {
 			"com.settlebook.api.ingestion.NormalizedDeliveryCommand",
 			"com.settlebook.api.ingestion.BaeminSimNormalizer",
 			"com.settlebook.api.ingestion.CoupangEatsSimNormalizer",
+			"com.settlebook.api.ingestion.YogiyoSimNormalizer",
 			"com.settlebook.api.ingestion.DailySettlementDelta"
 		)
 	)
@@ -224,6 +225,7 @@ pitest {
 		setOf(
 			"com.settlebook.api.DomainModelInvariantTest",
 			"com.settlebook.api.FailurePointSafeguardTest",
+			"com.settlebook.api.ingestion.YogiyoSimNormalizerPropertyAndUnitTest",
 			"com.settlebook.api.outbox.OutboxAndSubscriberSafeguardTest",
 			"com.settlebook.api.reconciliation.CsvExportFormatterPropertyTest",
 			"com.settlebook.api.reconciliation.ExternalReconciliationEvaluatorUnitTest",

@@ -46,6 +46,7 @@ import {
   makeCapabilities,
   makeCircuitBreaker,
   makeDaily,
+  makeDailyBatchGenerationResult,
   makeEntry,
   makeExperimentExecution,
   makeExperimentReport,
@@ -560,6 +561,18 @@ export class MockBackend {
         const replayed = this.vouchers.filter((v) => v.status !== "SENT");
         this.vouchers = this.vouchers.map((v) => ({ ...v, status: "SENT", lastError: null }));
         return respond(200, replayed.map((v) => ({ voucherId: v.id, status: "SENT", externalVoucherNo: "ERP-REPLAYED", error: null })));
+      }
+      case "POST /api/v1/vouchers/generate-daily-batch": {
+        const { businessDate } = body as { businessDate: string };
+        return respond(
+          200,
+          makeDailyBatchGenerationResult({
+            businessDate,
+            batchesCreated: 1,
+            entriesConsolidated: 2,
+            createdVoucherIds: [uuid(901)],
+          })
+        );
       }
       case "GET /api/v1/vouchers/circuit-breaker":
         return respond(200, this.circuitBreaker);

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 리프레시 토큰 회전 및 재사용 시 세션 패밀리 전체 폐기, 역할 기반 접근 제어(TENANT_ADMIN vs FINANCE_VIEWER),
 //   시점별 정산 규칙 버전 소급 적용·복식부기 영속성, 웹훅 HMAC 서명·타임스탬프 허용 창 차단을 실제 DB에서 검증한다.
@@ -420,7 +420,7 @@ class M2SecurityAndRulesIntegrationTest {
 				0
 			),
 			SettlementRuleSpec.RoundingMode.HALF_UP,
-			SettlementRuleSpec.VoucherGrouping.DAILY_STORE_BATCH,
+			SettlementRuleSpec.VoucherGrouping.PER_ORDER,
 			SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault()
 		);
 	}

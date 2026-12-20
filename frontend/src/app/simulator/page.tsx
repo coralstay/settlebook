@@ -7,7 +7,7 @@
 // created_date: '2026-12-14'
 // updated_date: '2026-12-20'
 // ---
-// [왜] 검수자와 운영자가 별도 스크립트 없이 웹 콘솔에서 상이한 배달 플랫폼 전문(배민/쿠팡이츠),
+// [왜] 검수자와 운영자가 별도 스크립트 없이 웹 콘솔에서 상이한 배달 플랫폼 전문(배민/쿠팡이츠/요기요),
 //   중복 웹훅 멱등성, 주문 취소 역분개, 외부 회계 시스템 503/429 장애 주입을 원클릭으로 재현해야 한다.
 // [동작] external-simulator의 /sim/delivery/dispatch와 /sim/chaos를 호출하고, 최근 주문 번호를
 //   기억해 주문 취소 역분개 프리셋을 즉시 실행하며, 응답 HTTP 상태 코드와 본문을 로그 콘솔에 최신순 8건까지 누적한다(로그 키는 시각이 아닌 증가 번호).
@@ -31,6 +31,20 @@ import { apiClient, ChaosSnapshot, DispatchResult } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
 import { cn } from "@/lib/format";
 
+type SimPlatform = "BAEMIN_SIM" | "COUPANG_EATS_SIM" | "YOGIYO_SIM";
+
+const PLATFORM_ORDER_PREFIX: Record<SimPlatform, string> = {
+  BAEMIN_SIM: "BM",
+  COUPANG_EATS_SIM: "CE",
+  YOGIYO_SIM: "YG",
+};
+
+const PLATFORM_DEMO_SECRET: Record<SimPlatform, string> = {
+  BAEMIN_SIM: "dev-baemin-hmac-secret",
+  COUPANG_EATS_SIM: "dev-coupang-hmac-secret",
+  YOGIYO_SIM: "dev-yogiyo-hmac-secret",
+};
+
 interface LogEntry {
   id: string;
   at: string;
@@ -41,7 +55,7 @@ interface LogEntry {
 export default function SimulatorPage() {
   const { session, canWrite, notify } = useAuth();
   const [chaos, setChaos] = useState<ChaosSnapshot | null>(null);
-  const [platform, setPlatform] = useState<"BAEMIN_SIM" | "COUPANG_EATS_SIM">("BAEMIN_SIM");
+  const [platform, setPlatform] = useState<SimPlatform>("BAEMIN_SIM");
   const [storeCode, setStoreCode] = useState("CK-GANGNAM");
   const [eventType, setEventType] = useState<"ORDER_COMPLETED" | "ORDER_CANCELLED">("ORDER_COMPLETED");
   const [orderId, setOrderId] = useState("");
@@ -49,7 +63,7 @@ export default function SimulatorPage() {
   const [duplicateCount, setDuplicateCount] = useState(1);
   const [sending, setSending] = useState(false);
   const [updatingChaos, setUpdatingChaos] = useState(false);
-  const [lastOrder, setLastOrder] = useState<{ platform: "BAEMIN_SIM" | "COUPANG_EATS_SIM"; store: string; orderId: string; amount: number } | null>(null);
+  const [lastOrder, setLastOrder] = useState<{ platform: SimPlatform; store: string; orderId: string; amount: number } | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const logSeqRef = useRef(0);
 
@@ -72,7 +86,7 @@ export default function SimulatorPage() {
 
   async function sendWebhook(params: {
     title: string;
-    platformCode: "BAEMIN_SIM" | "COUPANG_EATS_SIM";
+    platformCode: SimPlatform;
     store: string;
     type: "ORDER_COMPLETED" | "ORDER_CANCELLED";
     targetOrderId?: string;
@@ -92,13 +106,12 @@ export default function SimulatorPage() {
     const ts = Date.now();
     const requestedOrderId = params.targetOrderId?.trim() ?? "";
     const resolvedOrderId =
-      requestedOrderId !== "" ? requestedOrderId : `ORD-${params.platformCode === "BAEMIN_SIM" ? "BM" : "CE"}-${ts}`;
+      requestedOrderId !== "" ? requestedOrderId : `ORD-${PLATFORM_ORDER_PREFIX[params.platformCode]}-${ts}`;
     try {
       const res = await apiClient.dispatchSimulatedWebhook({
         platformCode: params.platformCode,
         tenantCode: "CHICKEN_KING",
-        webhookSecret:
-          params.platformCode === "BAEMIN_SIM" ? "dev-baemin-hmac-secret" : "dev-coupang-hmac-secret",
+        webhookSecret: PLATFORM_DEMO_SECRET[params.platformCode],
         storeCode: params.store,
         eventId: `evt-${ts}-${Math.floor(Math.random() * 1000)}`,
         orderId: resolvedOrderId,
@@ -167,7 +180,7 @@ export default function SimulatorPage() {
         </div>
       )}
       {/* Quick Scenario Presets */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
         <button
           type="button"
           disabled={!canWrite || sending}
@@ -206,6 +219,26 @@ export default function SimulatorPage() {
           <Zap className="h-4 w-4 text-emerald-600 mb-2" />
           <p className="text-xs font-bold text-slate-900">쿠팡이츠 주문 발송</p>
           <p className="text-[11px] text-slate-500 mt-1">홍대점 27,000원 · 평면 snake_case HMAC</p>
+        </button>
+
+        <button
+          type="button"
+          disabled={!canWrite || sending}
+          onClick={() =>
+            void sendWebhook({
+              title: "요기요 정상 주문 완료 (봉투형 meta/shop/order)",
+              platformCode: "YOGIYO_SIM",
+              store: "CK-GANGNAM",
+              type: "ORDER_COMPLETED",
+              amount: 29000,
+              dups: 1,
+            })
+          }
+          className="text-left rounded-2xl border border-slate-200 bg-white hover:border-rose-300 hover:bg-rose-50/40 disabled:opacity-50 p-4 shadow-xs transition cursor-pointer"
+        >
+          <Zap className="h-4 w-4 text-rose-600 mb-2" />
+          <p className="text-xs font-bold text-slate-900">요기요 주문 발송</p>
+          <p className="text-[11px] text-slate-500 mt-1">강남직영점 29,000원 · 봉투형 meta/shop/order HMAC</p>
         </button>
 
         <button
@@ -266,11 +299,12 @@ export default function SimulatorPage() {
               <span className="font-semibold text-slate-600">배달 플랫폼</span>
               <select
                 value={platform}
-                onChange={(e) => setPlatform(e.target.value as "BAEMIN_SIM" | "COUPANG_EATS_SIM")}
+                onChange={(e) => setPlatform(e.target.value as SimPlatform)}
                 className="w-full rounded-xl border border-slate-200 px-3 py-2"
               >
                 <option value="BAEMIN_SIM">BAEMIN_SIM</option>
                 <option value="COUPANG_EATS_SIM">COUPANG_EATS_SIM</option>
+                <option value="YOGIYO_SIM">YOGIYO_SIM</option>
               </select>
             </label>
             <label className="space-y-1">

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 외부 회계 ERP 시뮬레이터가 동일 idempotencyKey 재전송 시 중복 기표를 방지하고,
 //   /sim/chaos 설정에 따라 HTTP 503과 Retry-After 포함 HTTP 429를 정확히 반환하는지 검증한다.
@@ -27,6 +27,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.settlebook.simulator.delivery.DeliveryWebhookDispatcherController;
+import com.settlebook.simulator.delivery.SimulatedWebhookPayloadFactory;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -381,5 +384,23 @@ class AccountingErpSimulatorTests {
 		mockMvc.perform(get("/erp/v1/vouchers").param("tenantId", tenantB.toString()))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.count").value(1));
+	}
+
+	@Test
+	void yogiyoPayloadFactoryFormatsEnvelopeSchemaAndAcceptsYogiyoDispatchValidation() throws Exception {
+		SimulatedWebhookPayloadFactory factory = new SimulatedWebhookPayloadFactory(objectMapper);
+		var req = new DeliveryWebhookDispatcherController.DispatchRequest(
+			"YOGIYO_SIM", "CHICKEN_KING", "dev-yogiyo-hmac-secret", "CK-GANGNAM",
+			"ygy-evt-1", "YGY-1001", "ORDER_COMPLETED", Instant.parse("2026-08-12T06:00:00Z"),
+			32_000L, 3_000L, 1_000L, 500L, 500L, 200L, 0L, 1, null
+		);
+		String payload = factory.buildPlatformPayload("YOGIYO_SIM", req, Instant.parse("2026-08-12T06:00:00Z"));
+		var node = objectMapper.readTree(payload);
+		assertThat(node.path("meta").path("eventId").asString()).isEqualTo("ygy-evt-1");
+		assertThat(node.path("meta").path("eventType").asString()).isEqualTo("COMPLETED");
+		assertThat(node.path("shop").path("code").asString()).isEqualTo("CK-GANGNAM");
+		assertThat(node.path("order").path("id").asString()).isEqualTo("YGY-1001");
+		assertThat(node.path("order").path("grossKrw").asLong()).isEqualTo(32_000L);
+		assertThat(node.path("order").path("yogiyoDiscountKrw").asLong()).isEqualTo(1_000L);
 	}
 }

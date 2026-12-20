@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 규칙 생성 폼이 latestRule의 타 플랫폼 수수료·쿠폰 분담·구간 정책을 덮어쓰거나 0 입력값을 기본값으로 변환하는 회귀를 막아야 한다.
 // [동작] 커스텀 플랫폼(YOGIYO_SIM)과 0 bps 정률 로열티가 포함된 latestRule을 주입하고 폼 제출 결과를 단언한다.
@@ -78,5 +78,25 @@ describe("RuleVersionCreateForm", () => {
     expect(submitted.royaltyPolicy.excludeDeliveryFee).toBe(false);
     expect(submitted.voucherGrouping).toBe("DAILY_STORE_BATCH");
     expect(submitted.accounts.platformReceivable).toBe("1081");
+  });
+
+  it("allows editing YOGIYO_SIM commission bps and switching voucherGrouping to DAILY_STORE_BATCH", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(
+      <RuleVersionCreateForm
+        submitting={false}
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText(/요기요/), { target: { value: "1300" } });
+    fireEvent.change(screen.getByLabelText(/전표 묶음 전략/), { target: { value: "DAILY_STORE_BATCH" } });
+    fireEvent.click(screen.getByRole("button", { name: "버전 저장 및 발효" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    const submitted = onSubmit.mock.calls[0]?.[0] as SettlementRuleSpec;
+    expect(submitted.platformCommissionBps.YOGIYO_SIM).toBe(1300);
+    expect(submitted.voucherGrouping).toBe("DAILY_STORE_BATCH");
   });
 });

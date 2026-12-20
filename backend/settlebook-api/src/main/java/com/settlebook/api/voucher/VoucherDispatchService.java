@@ -5,29 +5,36 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-20'
 // ---
-// [왜] 외부 회계 전사적 자원 관리 시스템의 지연·장애가 데이터베이스 커넥션 풀 고갈로 전파되지 않게 트랜잭션 경계를 격리하고, 상태 전이 규칙은 AccountingVoucher 도메인 객체에 위임한다.
+// [왜] 외부 회계 전사적 자원 관리 시스템의 지연·장애가 데이터베이스 커넥션 풀 고갈로 전파되지 않게 트랜잭션 경계를 격리하고,
+//   상태 전이 규칙은 AccountingVoucher 도메인 객체에 위임하며, DAILY_STORE_BATCH 정책에서는 영업일·매장별 합산 전표를 원자 생성해야 한다.
 // [동작] 짧은 행 수준 보안 트랜잭션으로 전표를 조회한 뒤 트랜잭션 밖에서 회로 차단기로 전송하고,
 //   3단계 저장 트랜잭션에서 FOR UPDATE 행 잠금으로 최신 전표에 상태 전이를 반영해 동시 갱신 손실과 사서함 역행을 방지한다.
+//   일별 합산 전표 생성(generateDailyStoreBatchVouchers)은 (tenantId, businessDate) 자문 잠금 아래 미전표 ORIGINAL 분개를
+//   매장별로 묶어 계정·차대변 기준 합산한 단일 전표와 voucher_ledger_links 연결을 원자 저장하고 커밋 직후 아웃박스 플러시를 요청한다.
 // [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, M4ReconciliationAndQueryOptimizationTest,
-//   ConcurrencyStressIntegrationTest, VoucherDispatchSafeguardTest, ArchitectureBoundaryTest로 검증했다.
+//   ConcurrencyStressIntegrationTest, DailyBatchVoucherAndYogiyoIntegrationTest, VoucherDispatchSafeguardTest, ArchitectureBoundaryTest로 검증했다.
 // [한계] 일괄 재전송 중복 차단은 단일 JVM 프로세스 내 테넌트 단위 상호 배제이며, 다중 파드 간 동시 일괄 재전송 직렬화는 외부 회계 시스템 멱등 키와 단건 FOR UPDATE 전이에 의존한다.
 
 package com.settlebook.api.voucher;
 
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.kernel.OutboxFlushRequestedEvent;
 import com.settlebook.api.kernel.VoucherStatus;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
@@ -43,6 +50,8 @@ import lombok.NonNull;
 import lombok.With;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 /**
@@ -64,7 +73,11 @@ public class VoucherDispatchService {
 	private final Semaphore erpBulkhead;
 	private final ErpClientProperties properties;
 	private final Clock clock;
+	private final @Nullable ApplicationEventPublisher eventPublisher;
 	private record DispatchKey(UUID tenantId, UUID voucherId) {
+	}
+
+	private record AccountSideKey(String entrySide, String accountCode) {
 	}
 
 	private final Set<UUID> activeBatchReplays = ConcurrentHashMap.newKeySet();
@@ -79,6 +92,29 @@ public class VoucherDispatchService {
 		ErpClientProperties properties,
 		Clock clock
 	) {
+		this(
+			voucherRepository,
+			tenantTx,
+			erpClient,
+			accountingErpCircuitBreaker,
+			accountingErpBulkhead,
+			properties,
+			clock,
+			null
+		);
+	}
+
+	@Autowired
+	public VoucherDispatchService(
+		VoucherRepository voucherRepository,
+		TenantTransactionExecutor tenantTx,
+		AccountingErpClient erpClient,
+		CircuitBreaker accountingErpCircuitBreaker,
+		Semaphore accountingErpBulkhead,
+		ErpClientProperties properties,
+		Clock clock,
+		@Nullable ApplicationEventPublisher eventPublisher
+	) {
 		this.voucherRepository = voucherRepository;
 		this.tenantTx = tenantTx;
 		this.erpClient = erpClient;
@@ -86,6 +122,7 @@ public class VoucherDispatchService {
 		this.erpBulkhead = accountingErpBulkhead;
 		this.properties = properties;
 		this.clock = clock;
+		this.eventPublisher = eventPublisher;
 	}
 
 	public DispatchOutcome dispatch(@NonNull UUID tenantId, @NonNull UUID voucherId) {
@@ -320,6 +357,79 @@ public class VoucherDispatchService {
 		}
 	}
 
+	public DailyBatchGenerationResult generateDailyStoreBatchVouchers(
+		@NonNull UUID tenantId,
+		@NonNull LocalDate businessDate
+	) {
+		ContractGuards.requireBusinessDateWindow(businessDate, "businessDate");
+		Instant now = clock.instant();
+		DailyBatchGenerationResult result = tenantTx.executeAsTenant(tenantId, () -> {
+			voucherRepository.acquireDailyBatchLock(tenantId, businessDate);
+			List<VoucherRepository.UnvoucheredEntryRecord> unvouchered =
+				voucherRepository.findUnvoucheredOriginalEntries(businessDate);
+			if (unvouchered.isEmpty()) {
+				return new DailyBatchGenerationResult(businessDate, 0, 0, List.of());
+			}
+			Map<UUID, List<VoucherRepository.UnvoucheredEntryRecord>> byStore = new LinkedHashMap<>();
+			List<UUID> allEntryIds = new ArrayList<>(unvouchered.size());
+			for (VoucherRepository.UnvoucheredEntryRecord entry : unvouchered) {
+				byStore.computeIfAbsent(entry.storeId(), ignored -> new ArrayList<>()).add(entry);
+				allEntryIds.add(entry.entryId());
+			}
+			Map<UUID, List<VoucherRepository.RawLedgerLineRecord>> linesByEntry = new LinkedHashMap<>();
+			for (VoucherRepository.RawLedgerLineRecord line : voucherRepository.loadLinesForEntries(businessDate, allEntryIds)) {
+				linesByEntry.computeIfAbsent(line.entryId(), ignored -> new ArrayList<>()).add(line);
+			}
+			List<UUID> createdIds = new ArrayList<>(byStore.size());
+			for (Map.Entry<UUID, List<VoucherRepository.UnvoucheredEntryRecord>> storeGroup : byStore.entrySet()) {
+				UUID storeId = storeGroup.getKey();
+				List<VoucherRepository.UnvoucheredEntryRecord> entries = storeGroup.getValue();
+				List<UUID> entryIds = new ArrayList<>(entries.size());
+				long totalDebitKrw = 0L;
+				Map<AccountSideKey, Long> summedAmounts = new LinkedHashMap<>();
+				Map<AccountSideKey, String> accountNames = new LinkedHashMap<>();
+				for (VoucherRepository.UnvoucheredEntryRecord entry : entries) {
+					entryIds.add(entry.entryId());
+					totalDebitKrw = Math.addExact(totalDebitKrw, entry.totalDebitKrw());
+					for (VoucherRepository.RawLedgerLineRecord line : linesByEntry.getOrDefault(entry.entryId(), List.of())) {
+						AccountSideKey key = new AccountSideKey(line.entrySide(), line.accountCode());
+						summedAmounts.merge(key, line.amountKrw(), Math::addExact);
+						accountNames.putIfAbsent(key, line.accountName());
+					}
+				}
+				String memo = "DAILY_BATCH(" + entries.size() + "건)";
+				List<AccountingErpClient.ErpVoucherLine> aggregatedLines = summedAmounts.entrySet().stream()
+					.sorted((a, b) -> {
+						int sideCmp = a.getKey().entrySide().compareTo(b.getKey().entrySide());
+						return sideCmp != 0 ? sideCmp : a.getKey().accountCode().compareTo(b.getKey().accountCode());
+					})
+					.map(e -> new AccountingErpClient.ErpVoucherLine(
+						e.getKey().entrySide(),
+						e.getKey().accountCode(),
+						accountNames.get(e.getKey()),
+						e.getValue(),
+						memo
+					))
+					.toList();
+				UUID voucherId = voucherRepository.persistDailyStoreBatchVoucher(
+					tenantId,
+					storeId,
+					businessDate,
+					entryIds,
+					totalDebitKrw,
+					aggregatedLines,
+					now
+				);
+				createdIds.add(voucherId);
+			}
+			return new DailyBatchGenerationResult(businessDate, createdIds.size(), unvouchered.size(), createdIds);
+		});
+		if (!result.createdVoucherIds().isEmpty() && eventPublisher != null) {
+			eventPublisher.publishEvent(new OutboxFlushRequestedEvent(tenantId));
+		}
+		return result;
+	}
+
 	public List<VoucherView> listVouchers(
 		@NonNull UUID tenantId,
 		@Nullable String status,
@@ -398,6 +508,28 @@ public class VoucherDispatchService {
 			ContractGuards.requireNonNegative(attemptCount, "attemptCount");
 			ContractGuards.requireAllowed(entryType, ALLOWED_ENTRY_TYPES, "entryType");
 			ContractGuards.requireNonNegative(totalAmountKrw, "totalAmountKrw");
+		}
+	}
+
+	public record DailyBatchGenerationResult(
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate businessDate,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int batchesCreated,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int entriesConsolidated,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<UUID> createdVoucherIds
+	) {
+		public DailyBatchGenerationResult {
+			ContractGuards.requireNonNegative(batchesCreated, "batchesCreated");
+			ContractGuards.requireNonNegative(entriesConsolidated, "entriesConsolidated");
+			createdVoucherIds = ContractGuards.immutableList(createdVoucherIds, "createdVoucherIds");
+			if (batchesCreated != createdVoucherIds.size()) {
+				throw new IllegalArgumentException("batchesCreated must equal createdVoucherIds.size()");
+			}
+			if (batchesCreated == 0 && entriesConsolidated != 0) {
+				throw new IllegalArgumentException("entriesConsolidated must be 0 when batchesCreated is 0");
+			}
+			if (batchesCreated > 0 && entriesConsolidated < batchesCreated) {
+				throw new IllegalArgumentException("entriesConsolidated must be >= batchesCreated");
+			}
 		}
 	}
 

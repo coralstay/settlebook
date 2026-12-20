@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 운영자가 실패·사서함 회계 전표를 점검하고 장애 복구 후 단건 또는 일괄 재전송을 트리거할 인가 API가 필요하다.
 // [동작] /api/v1/vouchers 아래 목록·단건 재전송·실패 일괄 재전송·회로 차단기 상태 엔드포인트를 @PreAuthorize로 보호하고
@@ -17,14 +17,20 @@
 package com.settlebook.api.voucher;
 
 import com.settlebook.api.tenancy.TenantContext;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -63,6 +69,17 @@ public class VoucherController {
 		return dispatchService.replayFailedAndDeadLetter(resolveTenantId(requestedTenantId));
 	}
 
+	@PostMapping("/generate-daily-batch")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public VoucherDispatchService.DailyBatchGenerationResult generateDailyBatch(
+		@Valid @RequestBody GenerateDailyBatchRequest request
+	) {
+		return dispatchService.generateDailyStoreBatchVouchers(
+			resolveTenantId(request.tenantId()),
+			request.businessDate()
+		);
+	}
+
 	@GetMapping("/circuit-breaker")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
 	public VoucherDispatchService.CircuitBreakerStatus circuitBreakerStatus() {
@@ -76,5 +93,11 @@ public class VoucherController {
 			}
 			return requestedTenantId;
 		});
+	}
+
+	public record GenerateDailyBatchRequest(
+		@Nullable @Schema(nullable = true) UUID tenantId,
+		@NonNull @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate businessDate
+	) {
 	}
 }

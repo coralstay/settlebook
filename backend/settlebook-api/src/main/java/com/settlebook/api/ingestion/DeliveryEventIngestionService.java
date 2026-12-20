@@ -179,12 +179,15 @@ public class DeliveryEventIngestionService {
 		UUID ledgerEntryId = ledgerPostingRepository.persistLedgerDraft(
 			tenantId, storeId, order.id(), ruleVersion, null, ledgerIdemKey, calc.ledgerDraft(), now
 		);
-		UUID voucherId = ledgerPostingRepository.persistPendingVoucherAndOutbox(
-			tenantId, businessDate, ledgerEntryId, "VCH:" + ledgerIdemKey, DEFAULT_ERP_PROVIDER, VOUCHER_TOPIC, now
-		);
 		ingestionRepository.applyDailySettlementDelta(
 			tenantId, storeId, businessDate, cmd.platformCode(),
 			DailySettlementDelta.forCompletedOrder(calc), now
+		);
+		if (ruleSpec.voucherGrouping() == SettlementRuleSpec.VoucherGrouping.DAILY_STORE_BATCH) {
+			return IngestionOutcome.batchDeferred(tenantId, cmd, businessDate, ledgerEntryId);
+		}
+		UUID voucherId = ledgerPostingRepository.persistPendingVoucherAndOutbox(
+			tenantId, businessDate, ledgerEntryId, "VCH:" + ledgerIdemKey, DEFAULT_ERP_PROVIDER, VOUCHER_TOPIC, now
 		);
 		return IngestionOutcome.processed(tenantId, cmd, businessDate, ledgerEntryId, voucherId);
 	}
@@ -276,7 +279,7 @@ public class DeliveryEventIngestionService {
 	public record IngestionOutcome(
 		@NonNull @Schema(
 			requiredMode = Schema.RequiredMode.REQUIRED,
-			allowableValues = {"PROCESSED", "REVERSED", "DUPLICATE_IGNORED"}
+			allowableValues = {"PROCESSED", "REVERSED", "DUPLICATE_IGNORED", "BATCH_DEFERRED"}
 		) String status,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID tenantId,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String platformCode,
@@ -285,7 +288,7 @@ public class DeliveryEventIngestionService {
 		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) UUID ledgerEntryId,
 		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) UUID voucherId
 	) {
-		private static final Set<String> ALLOWED_STATUSES = Set.of("PROCESSED", "REVERSED", "DUPLICATE_IGNORED");
+		private static final Set<String> ALLOWED_STATUSES = Set.of("PROCESSED", "REVERSED", "DUPLICATE_IGNORED", "BATCH_DEFERRED");
 
 		public IngestionOutcome {
 			ContractGuards.requireAllowed(status, ALLOWED_STATUSES, "status");
@@ -294,7 +297,10 @@ public class DeliveryEventIngestionService {
 			if ("DUPLICATE_IGNORED".equals(status) && (ledgerEntryId != null || voucherId != null)) {
 				throw new IllegalArgumentException("ledgerEntryId and voucherId must be null when DUPLICATE_IGNORED");
 			}
-			if (!"DUPLICATE_IGNORED".equals(status) && (ledgerEntryId == null || voucherId == null)) {
+			if ("BATCH_DEFERRED".equals(status) && (ledgerEntryId == null || voucherId != null)) {
+				throw new IllegalArgumentException("ledgerEntryId must be non-null and voucherId must be null when BATCH_DEFERRED");
+			}
+			if (("PROCESSED".equals(status) || "REVERSED".equals(status)) && (ledgerEntryId == null || voucherId == null)) {
 				throw new IllegalArgumentException("ledgerEntryId and voucherId are required when status is " + status);
 			}
 		}
@@ -304,6 +310,10 @@ public class DeliveryEventIngestionService {
 
 		static IngestionOutcome processed(UUID tenantId, NormalizedDeliveryCommand cmd, LocalDate businessDate, UUID ledgerEntryId, UUID voucherId) {
 			return new IngestionOutcome("PROCESSED", tenantId, cmd.platformCode(), cmd.externalEventId(), businessDate, ledgerEntryId, voucherId);
+		}
+
+		static IngestionOutcome batchDeferred(UUID tenantId, NormalizedDeliveryCommand cmd, LocalDate businessDate, UUID ledgerEntryId) {
+			return new IngestionOutcome("BATCH_DEFERRED", tenantId, cmd.platformCode(), cmd.externalEventId(), businessDate, ledgerEntryId, null);
 		}
 
 		static IngestionOutcome reversed(UUID tenantId, NormalizedDeliveryCommand cmd, LocalDate businessDate, UUID ledgerEntryId, UUID voucherId) {

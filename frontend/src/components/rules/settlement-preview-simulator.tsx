@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 규칙 페이지에서 미리보기 입력 상태와 분개 결과 표를 독립 컴포넌트로 분리해 가독성을 높인다.
 // [동작] 플랫폼·매출·배달비·공동 쿠폰·당월 누적 매출을 입력받아 /api/v1/rules/preview 결과를 요약 카드와 차대변 표로 출력한다.
@@ -79,6 +79,7 @@ export function SettlementPreviewSimulator({ accessToken, onError }: SettlementP
           >
             <option value="BAEMIN_SIM">BAEMIN_SIM</option>
             <option value="COUPANG_EATS_SIM">COUPANG_EATS_SIM</option>
+            <option value="YOGIYO_SIM">YOGIYO_SIM</option>
           </select>
         </label>
         <label className="space-y-1">
