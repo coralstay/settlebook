@@ -184,10 +184,10 @@ Google SRE 도서 제21장([Handling Overload](https://sre.google/sre-book/handl
 | :--- | :--- | :--- | :--- | :--- |
 | **합성 업무 하트비트 (`heartbeat`)** | 매 6시간 (`15 1,7,13,19 * * *` UTC, 일 4회) | `synthetic-traffic.yml` | 워밍업 + 배민·중복·쿠팡(시뮬레이터)·역분개 + 키셋 조회 + 대사 `MATCHED` (`0 KRW`) | 회당 주문 3건, `$0` (`Cloud Scheduler` 미사용) |
 | **서버리스 보존·파티션 정비 (`retention-maintenance`)** | 매주 일요일 03:30 KST (`30 18 * * 6` UTC) | `synthetic-traffic.yml` | `POST /api/v1/admin/maintenance/retention` `200 OK`, `stepErrors=[]`, `missingUpcomingPartitions=[]` | 배치 상한 `10,000행/실행` |
-| **카나리·그린 표본 충전 (`canary-fill`)** | 매 `prod` 카나리·블루-그린 배포 시 | `synthetic-traffic.yml` (수동) | `>= 15` 표본 충족, 오류율 `<= 2%`, `p95 <= 4,000ms`, 대사 `MATCHED` | `read <= 200`, `write <= 10`, SSRF 화이트리스트 |
+| **카나리·그린 표본 충전 (`canary-fill`)** | 매 `prod` 카나리·블루-그린 배포 시 | `synthetic-traffic.yml` (수동) | `>= 15` 표본 충족(기본 읽기 `120건`으로 콜드 스타트 표본 비중 `<3%` 유지), 오류율 `<= 2%`, `p95 <= 4,000ms`, 대사 `MATCHED` | `read <= 200`, `write <= 10`, SSRF 화이트리스트 |
 | **Cloud Run 혼합 부하 (`k6-cloudrun-mixed`)** | 월 1회 또는 성능·쿼리 변경 PR 머지 후 | `synthetic-traffic.yml` (수동, `k6 v2.4.0`) | 실패율 `0%`, `read_spike p95 < 1,500ms`, `bounded_writes p95 < 2,500ms`, `teardown MATCHED` | `VUS <= 8`, `MAX_WRITES <= 12`, 이그레스 `< 10 MB` |
 | **회계 503 장애 훈련 (`chaos-drill`)** | 월 1회 Game Day | `synthetic-traffic.yml` (`confirm_chaos_drill=true`) | 503 주입 → 차단기 `OPEN` 로그 발화 → `finally` 강제 원복 → `replay-failed` → 최종 `MATCHED` | 예외 시에도 `DELETE /sim/chaos` 강제 원복 |
-| **Cloud SQL PITR 복구 훈련 (DiRT)** | 분기 1회 또는 대규모 마이그레이션 전 | `scripts/run_cloudsql_restore_drill.py --execute-clone` | 임시 복제본 `RUNNABLE`/`PRIVATE_ONLY`/`ENCRYPTED_ONLY` + `finally` 삭제 완료 + 고아 자원 `$0.00` | 임시 복제 수 분 실행(약 `$0.01` 미만) 후 즉시 소멸 |
+| **Cloud SQL PITR 복구 훈련 (DiRT)** | 분기 1회 또는 대규모 마이그레이션 전 | `scripts/run_cloudsql_restore_drill.py --execute-clone` | 임시 복제본 `RUNNABLE`/`PRIVATE_ONLY`/`ENCRYPTED_ONLY` + `finally` 삭제 완료 + 고아 자원 `$0.00` *(2026-12-20 실측: 복원 `485.8초`, 삭제 `136.6초`)* | 임시 복제 수 분 실행(약 `$0.01` 미만) 후 즉시 소멸 |
 | **인프라 드리프트 · 고아 과금 감사** | 매일 09:30 KST (`30 0 * * *` UTC) | `drift-check.yml` + `scripts/check_deploy_status.py` | `PLAN_RC: 0`, `AUDIT_RC: 0`, 고아 과금 자원 누수 `$0.00 USD/월` | 읽기 전용 (`notify-only`, 자동 적용 금지) |
 | **주간 운영·SLI/SLO 리포트** | 매주 월요일 09:15 KST (`15 0 * * 1` UTC) | `weekly-ops-report.yml` (`generate_ops_report.py`) | 프로브·단가(`<= $10` 실부담)·공급망·활동·`sre_slo` 5종 `SHA-256` 봉인 및 `--check` 통과 | 미병합 주간 PR 누적 경고 |
 
@@ -202,7 +202,7 @@ Google SRE 도서 제21장([Handling Overload](https://sre.google/sre-book/handl
 | **배포 빈도 (Deployment Frequency)** | `deploy-cloudrun.yml` (`prod` 성공 실행) + `main` Squash 병합 주간 빈도 (`ops-activity.json`) | 온디맨드 수시 배포 가능 (`main` 항시 배포 가능 상태 유지) |
 | **변경 리드 타임 (Lead Time for Changes)** | 단기 브랜치 최초 커밋 → `main` Squash 병합 → `deploy-cloudrun.yml` `prod` 승격 소요 시간 | 소규모 배치 기준 `< 1일` (단기 브랜치 수명 1~2일 이하) |
 | **변경 실패율 (Change Failure Rate)** | `prod` 배포 중 `rollout-control.yml` `rollback`·`abort-green` 또는 `canary-watchdog.yml` 자동 롤백 비율 | **`< 5%`** (9계층 테스트·Trivy·SLSA·15건 합성 프로브 사전 차단) |
-| **실패 배포 복구 시간 (Failed Deployment Recovery Time)** | 장애 탐지 → `rollout-control.yml` `action=rollback`(`prev-stable=100%`) 또는 `PITR` 복원 완료 시간 | 리비전 장애 **`10~20초`** (`SEV-1 RTO <= 15분`), DB 시점 복구 **`< 15분`** (실측 기록 유지) |
+| **실패 배포 복구 시간 (Failed Deployment Recovery Time)** | 장애 탐지 → `rollout-control.yml` `action=rollback`(`prev-stable=100%`) 또는 `PITR` 복원 완료 시간 | 리비전 장애 **`10~20초`** (`SEV-1 RTO <= 15분`), DB 시점 복구 **`< 15분`** *(2026-12-20 라이브 실측 **`485.8초` = `8분 5.8초`**)* |
 
 ### 8.2 1차 참고 문헌 — `doctree` 로컬 도서 서고 및 실시간 검증 공식 문헌
 

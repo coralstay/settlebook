@@ -742,10 +742,20 @@ class CiCdPipelineContractTest(unittest.TestCase):
 
         watchdog_wf = (WORKFLOWS_DIR / "canary-watchdog.yml").read_text(encoding="utf-8")
         self.assertIn("scripts/report_workflow_incident.py", watchdog_wf)
+        for token in (
+            "OBSERVE_RC=${PIPESTATUS[0]}",
+            "detail=${DETAIL}",
+            '--status "failed"',
+            '--status "recovered"',
+        ):
+            self.assertIn(token, watchdog_wf, f"canary-watchdog.yml missing Issue #55 fix token: {token}")
         wd_main, wd_notify = watchdog_wf.split("\n  notify-incident:\n", 1)
         self.assertNotIn("issues: write", wd_main, "GCP OIDC watchdog job must not hold issues: write")
         self.assertIn("issues: write", wd_notify)
         self.assertNotIn("id-token: write", wd_notify, "watchdog notify-incident job must not hold id-token: write")
+
+        synth_wf = (WORKFLOWS_DIR / "synthetic-traffic.yml").read_text(encoding="utf-8")
+        self.assertIn('default: "120"', synth_wf, "synthetic-traffic.yml canary-fill default read_requests must be 120 to dilute cold-start tail")
 
     def test_synthetic_traffic_workflow_cli_and_k6_cloudrun_contracts(self) -> None:
         wf_text = (WORKFLOWS_DIR / "synthetic-traffic.yml").read_text(encoding="utf-8")

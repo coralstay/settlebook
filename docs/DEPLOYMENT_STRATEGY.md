@@ -125,7 +125,7 @@ flowchart LR
 | :--- | :--- | :--- | :--- |
 | **`heartbeat`** (정기 하트비트) | 6시간 스케줄(`15 1,7,13,19 * * *`, 하루 4회) · 수동 실행 | 3계층 워밍업 → 배민 완료 + 중복 멱등성(`DUPLICATE_IGNORED`) + 인증된 시뮬레이터 3계층 경유 쿠팡이츠(`duplicateCount=2`) + 취소 역분개(`REVERSED`) → 원장 키셋 조회 → 3자 대사 `MATCHED`(차액 0원) 검증 | 회당 신규 주문 3건(연간 수 MB), 실패 시 `notify-incident` 자동 `SEV-2` 이슈 발행 |
 | **`retention-maintenance`** (서버리스 보존·파티션 정비) | 매주 일요일 03:30 KST(`30 18 * * 6` UTC) · 수동 실행 | 관리자 인증 토큰으로 `POST /api/v1/admin/maintenance/retention` 호출 → 만료 토큰(`30일`)·발행 완료 아웃박스(`14일`) 제한 배치 정리 및 향후 `3개월` 월별 파티션 존재 검증 | 배치 상한 `10,000행/실행`, 파티션 누락·단계 오류 시 즉시 `SEV-2` 이슈 발행 |
-| **`canary-fill`** (카나리·그린 표본 충전) | 수동 실행 (`target_url`에 `canary---`/`green---` 지정 가능) | 제한 쓰기(`<=10`건) + 읽기 표본(`<=200`건, 기본 `40`건)으로 [rollout.json](../deploy/rollout.json) 최소 모수(`>=15`) 충전 및 `오류율 <= 2%`·`p95 <= 4,000ms`·3자 대사 `MATCHED` 검증 | `settlebook-web-*.run.app` 호스트 화이트리스트(SSRF 차단), 쓰기·읽기 상한 강제 |
+| **`canary-fill`** (카나리·그린 표본 충전) | 수동 실행 (`target_url`에 `canary---`/`green---` 지정 가능) | 제한 쓰기(`<=10`건) + 읽기 표본(`<=200`건, 기본 `120`건으로 초기 콜드 스타트 표본 비중 `<3%` 유지)으로 [rollout.json](../deploy/rollout.json) 최소 모수(`>=15`) 충전 및 `오류율 <= 2%`·`p95 <= 4,000ms`·3자 대사 `MATCHED` 검증 | `settlebook-web-*.run.app` 호스트 화이트리스트(SSRF 차단), 쓰기·읽기 상한 강제 |
 | **`k6-cloudrun-mixed` · `k6-zero-downtime` · `k6-ledger-query` · `k6-webhook-bounded`** | 수동 실행 (`SHA-256` 검증된 `k6 v2.4.0`) | [loadtest/k6/](../loadtest/k6) 4종 스크립트로 피크 읽기 스파이크(`<=8` 가상 사용자)·무중단 전환 스모크(`오류율 0%`)·원장 키셋 조회·다중 플랫폼 제한 쓰기 실측 | `MAX_WRITES <= 30~40` 및 `VUS <= 10` 상한으로 `db-f1-micro` 25연결·20 GB 보호 |
 | **`chaos-drill`** (회계 503 장애 훈련) | 수동 실행 (`confirm_chaos_drill=true` 필수) | `PUT /sim/chaos`(`HTTP_503`) 주입 → 순차 웹훅으로 회로 차단기 `OPEN` 및 `settlebook_erp_circuit_breaker_events` 로그 지표 발화·대사 `MISMATCHED` 탐지 → `finally` 블록에서 `DELETE /sim/chaos` 강제 원복 → `HALF_OPEN` 대기 후 `replay-failed` 일괄 복구·최종 `MATCHED` 검증 | 스케줄 실행 금지, 예외 발생 시에도 `finally`에서 시뮬레이터 원복 보장 |
 
@@ -160,7 +160,7 @@ gh workflow run rollout-control.yml --ref main -f action=abort-green -f tier=all
 python3 scripts/run_synthetic_traffic.py --mode heartbeat --dry-run
 gh workflow run synthetic-traffic.yml --ref main -f mode=heartbeat
 gh workflow run synthetic-traffic.yml --ref main -f mode=retention-maintenance
-gh workflow run synthetic-traffic.yml --ref main -f mode=canary-fill -f read_requests=40 -f write_orders=4
+gh workflow run synthetic-traffic.yml --ref main -f mode=canary-fill -f read_requests=120 -f write_orders=4
 gh workflow run synthetic-traffic.yml --ref main -f mode=k6-cloudrun-mixed
 gh workflow run synthetic-traffic.yml --ref main -f mode=chaos-drill -f confirm_chaos_drill=true
 ```

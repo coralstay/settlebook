@@ -466,7 +466,7 @@ class TrafficConfig:
     admin_password: str = DEFAULT_ADMIN_PASSWORD
     baemin_secret: str = DEFAULT_BAEMIN_SECRET
     coupang_secret: str = DEFAULT_COUPANG_SECRET
-    read_requests: int = 40
+    read_requests: int = 120
     write_orders: int = 4
     allow_chaos: bool = False
     warmup_timeout: float = WARMUP_TIMEOUT_SECONDS
@@ -1475,7 +1475,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--admin-password", default=os.environ.get("SETTLEBOOK_ADMIN_PASSWORD", DEFAULT_ADMIN_PASSWORD))
     parser.add_argument("--baemin-secret", default=os.environ.get("SETTLEBOOK_BAEMIN_SECRET", DEFAULT_BAEMIN_SECRET))
     parser.add_argument("--coupang-secret", default=os.environ.get("SETTLEBOOK_COUPANG_SECRET", DEFAULT_COUPANG_SECRET))
-    parser.add_argument("--read-requests", type=int, default=40, help=f"Read sample count for canary-fill (1..{MAX_CANARY_READ_REQUESTS})")
+    parser.add_argument("--read-requests", type=int, default=120, help=f"Read sample count for canary-fill (1..{MAX_CANARY_READ_REQUESTS})")
     parser.add_argument("--write-orders", type=int, default=4, help=f"Bounded write orders for canary-fill (1..{MAX_CANARY_WRITE_ORDERS})")
     parser.add_argument("--allow-chaos", action="store_true", help="Explicit confirmation required to run chaos-drill")
     parser.add_argument("--dry-run", action="store_true", help="Validate inputs and emit planned steps without HTTP calls")

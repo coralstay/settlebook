@@ -38,9 +38,9 @@ on:
         default: "https://settlebook-web-nwdgfa6bwq-du.a.run.app"
         type: string
       read_requests:
-        description: "canary-fill 모드 읽기 요청 수 (1..200)"
+        description: "canary-fill 모드 읽기 요청 수 (1..200, 스케일-투-제로 콜드 스타트 p95 희석을 위해 기본 120건)"
         required: false
-        default: "40"
+        default: "120"
         type: string
       write_orders:
         description: "canary-fill 모드 쓰기 주문 수 (1..10)"
@@ -83,7 +83,7 @@ jobs:
           SCHEDULE_CRON: ${{ github.event.schedule || '' }}
           INPUT_MODE: ${{ inputs.mode || 'heartbeat' }}
           INPUT_TARGET_URL: ${{ inputs.target_url || 'https://settlebook-web-nwdgfa6bwq-du.a.run.app' }}
-          INPUT_READ_REQUESTS: ${{ inputs.read_requests || '40' }}
+          INPUT_READ_REQUESTS: ${{ inputs.read_requests || '120' }}
           INPUT_WRITE_ORDERS: ${{ inputs.write_orders || '4' }}
           INPUT_CONFIRM_CHAOS: ${{ inputs.confirm_chaos_drill && 'true' || 'false' }}
         run: |
@@ -95,7 +95,7 @@ jobs:
               MODE="heartbeat"
             fi
             TARGET_URL="https://settlebook-web-nwdgfa6bwq-du.a.run.app"
-            READ_REQUESTS="40"
+            READ_REQUESTS="120"
             WRITE_ORDERS="4"
             CONFIRM_CHAOS="false"
           else
