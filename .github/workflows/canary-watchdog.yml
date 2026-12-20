@@ -43,6 +43,7 @@ jobs:
     outputs:
       rolled_back: ${{ steps.observe.outputs.rolled_back }}
       passed: ${{ steps.observe.outputs.passed }}
+      detail: ${{ steps.observe.outputs.detail }}
     env:
       LOOKBACK_MINUTES: ${{ inputs.lookback_minutes || '15' }}
       PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
@@ -74,6 +75,7 @@ jobs:
             echo "::error::유효하지 않은 lookback_minutes 형식입니다: ${LOOKBACK_MINUTES}"
             exit 1
           fi
+          set +e
           PYTHONPATH=".rollout-engine" \
             python3 .rollout-engine/engine/canary_rollout.py \
               --manifest deploy/rollout.json \
@@ -81,23 +83,33 @@ jobs:
               --region "${GCP_REGION}" \
               observe \
               --lookback-minutes "${LOOKBACK_MINUTES}" | tee watchdog-result.json
-          ROLLED_BACK="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); print("true" if any(bool(r.get("rolled_back")) for r in (d.get("results") or [])) else "false")' watchdog-result.json)"
-          PASSED="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); print("true" if bool(d.get("passed", True)) else "false")' watchdog-result.json)"
+          OBSERVE_RC=${PIPESTATUS[0]}
+          set -e
+          ROLLED_BACK="false"
+          PASSED="false"
+          DETAIL="no_result_json"
+          if [ -s watchdog-result.json ]; then
+            ROLLED_BACK="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); print("true" if any(bool(r.get("rolled_back")) for r in (d.get("results") or [])) else "false")' watchdog-result.json || echo "false")"
+            PASSED="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); print("true" if bool(d.get("passed", False)) else "false")' watchdog-result.json || echo "false")"
+            DETAIL="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); parts=[]; [parts.append(str(r.get("tier")) + ":rb=" + str(bool(r.get("rolled_back"))) + ",req=" + str(((r.get("verdict") or {}).get("canary") or {}).get("requests", 0)) + ",5xx=" + str(((r.get("verdict") or {}).get("canary") or {}).get("errors_5xx", 0)) + ",p95=" + str(((r.get("verdict") or {}).get("canary") or {}).get("latency_p95_ms", 0)) + "ms") for r in (d.get("results") or []) if r.get("active") or r.get("rolled_back")]; print("; ".join(parts) if parts else "idle")' watchdog-result.json || echo "parse_error")"
+          fi
           {
             echo "rolled_back=${ROLLED_BACK}"
             echo "passed=${PASSED}"
+            echo "detail=${DETAIL}"
           } >> "${GITHUB_OUTPUT}"
           {
-            echo "### Settlebook Canary Watchdog 점검 결과"
+            echo "### Settlebook Canary Watchdog 점검 결과 (rc=${OBSERVE_RC})"
             echo '```json'
-            cat watchdog-result.json
+            cat watchdog-result.json || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          exit "${OBSERVE_RC}"
 
   notify-incident:
     name: Automated Canary Incident Issue & Optional Webhook Notification
     needs: watchdog
-    if: always() && github.ref == 'refs/heads/main' && needs.watchdog.result != 'skipped' && (needs.watchdog.result != 'success' || needs.watchdog.outputs.rolled_back == 'true' || needs.watchdog.outputs.passed == 'false')
+    if: always() && github.ref == 'refs/heads/main' && needs.watchdog.result != 'skipped'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -107,22 +119,35 @@ jobs:
       JOB_RESULT: ${{ needs.watchdog.result }}
       ROLLED_BACK: ${{ needs.watchdog.outputs.rolled_back }}
       PASSED: ${{ needs.watchdog.outputs.passed }}
+      DETAIL: ${{ needs.watchdog.outputs.detail }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Record canary auto-rollback or watchdog failure incident
+      - name: Record canary incident or automatic recovery
         run: |
           set -euo pipefail
           RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
-          SUMMARY="job_result=${JOB_RESULT}, passed=${PASSED:-unknown}, rolled_back=${ROLLED_BACK:-unknown}"
-          python3 scripts/report_workflow_incident.py \
-            --repo "${GITHUB_REPOSITORY}" \
-            --dedup-key "canary-watchdog-prod" \
-            --status "failed" \
-            --severity "SEV-2" \
-            --title "[SEV-2] Canary Watchdog Auto-Rollback or Observation Failure" \
-            --run-url "${RUN_URL}" \
-            --runbook-section "시나리오 1" \
-            --summary-text "${SUMMARY}"
+          SUMMARY="job_result=${JOB_RESULT}, passed=${PASSED:-unknown}, rolled_back=${ROLLED_BACK:-unknown}, detail=${DETAIL:-none}"
+          if [ "${JOB_RESULT}" != "success" ] || [ "${ROLLED_BACK:-false}" = "true" ] || [ "${PASSED:-true}" = "false" ]; then
+            python3 scripts/report_workflow_incident.py \
+              --repo "${GITHUB_REPOSITORY}" \
+              --dedup-key "canary-watchdog-prod" \
+              --status "failed" \
+              --severity "SEV-2" \
+              --title "[SEV-2] Canary Watchdog Auto-Rollback or Observation Failure" \
+              --run-url "${RUN_URL}" \
+              --runbook-section "시나리오 1" \
+              --summary-text "${SUMMARY}"
+          else
+            python3 scripts/report_workflow_incident.py \
+              --repo "${GITHUB_REPOSITORY}" \
+              --dedup-key "canary-watchdog-prod" \
+              --status "recovered" \
+              --severity "SEV-2" \
+              --title "[RECOVERED] Canary Watchdog Normal" \
+              --run-url "${RUN_URL}" \
+              --runbook-section "시나리오 1" \
+              --summary-text "${SUMMARY}"
+          fi
