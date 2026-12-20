@@ -16,6 +16,8 @@
 //   동일 출처(/api, /sim) 프록시 또는 NEXT_PUBLIC_* 환경 변수 설정을 전제로 동작한다.
 
 import type {
+  AccountingPeriodEventView,
+  AccountingPeriodStatusView,
   AuthSession,
   CapabilitiesView,
   ChaosSnapshot,
@@ -29,11 +31,15 @@ import type {
   ExperimentRunPage,
   ExperimentScenarioId,
   ExperimentStreamEvent,
+  ExternalGroundTruthReport,
+  ExternalPlatformOrderItem,
+  ExternalReconciliationDiffView,
   KeysetLedgerPage,
   LockLabExperimentId,
   LockLabHistoryPageView,
   LockLabRunRecordView,
   LockLabVariantId,
+  ManualAdjustmentResultView,
   ReconciliationRunView,
   RuleSnapshot,
   SettlementCalculationResult,
@@ -346,6 +352,89 @@ export const apiClient = {
   },
   listReconciliations(token: string): Promise<ReconciliationRunView[]> {
     return requestJson<ReconciliationRunView[]>(`${API_BASE}/api/v1/reconciliations`, {}, token);
+  },
+  verifyExternalReconciliation(
+    token: string,
+    businessDate: string,
+    externalPlatformOrders: ExternalPlatformOrderItem[]
+  ): Promise<ExternalGroundTruthReport> {
+    return requestJson<ExternalGroundTruthReport>(
+      `${API_BASE}/api/v1/reconciliations/verify-external`,
+      {
+        method: "POST",
+        body: JSON.stringify({ businessDate, externalPlatformOrders }),
+      },
+      token
+    );
+  },
+  listExternalReconciliations(
+    token: string,
+    from?: string,
+    to?: string
+  ): Promise<ExternalReconciliationDiffView[]> {
+    const qs = new URLSearchParams();
+    if (from) qs.set("from", from);
+    if (to) qs.set("to", to);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<ExternalReconciliationDiffView[]>(
+      `${API_BASE}/api/v1/reconciliations/external-history${suffix}`,
+      {},
+      token
+    );
+  },
+  getAccountingPeriods(token: string): Promise<AccountingPeriodStatusView> {
+    return requestJson<AccountingPeriodStatusView>(`${API_BASE}/api/v1/accounting/periods`, {}, token);
+  },
+  closeAccountingPeriod(
+    token: string,
+    closedThroughDate: string,
+    reason: string
+  ): Promise<AccountingPeriodEventView> {
+    return requestJson<AccountingPeriodEventView>(
+      `${API_BASE}/api/v1/accounting/periods/close`,
+      {
+        method: "POST",
+        body: JSON.stringify({ closedThroughDate, reason }),
+      },
+      token
+    );
+  },
+  reopenAccountingPeriod(
+    token: string,
+    newClosedThroughDate: string | null,
+    reason: string
+  ): Promise<AccountingPeriodEventView> {
+    return requestJson<AccountingPeriodEventView>(
+      `${API_BASE}/api/v1/accounting/periods/reopen`,
+      {
+        method: "POST",
+        body: JSON.stringify({ newClosedThroughDate, reason }),
+      },
+      token
+    );
+  },
+  createManualAdjustment(
+    token: string,
+    payload: {
+      storeId: string;
+      businessDate: string;
+      debitAccountCode: string;
+      debitAccountName: string;
+      creditAccountCode: string;
+      creditAccountName: string;
+      amountKrw: number;
+      reason: string;
+      idempotencyKey: string;
+    }
+  ): Promise<ManualAdjustmentResultView> {
+    return requestJson<ManualAdjustmentResultView>(
+      `${API_BASE}/api/v1/accounting/adjustments`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      token
+    );
   },
   getExperimentReport(token: string, signal?: AbortSignal): Promise<ExperimentReportView> {
     return requestJson<ExperimentReportView>(

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 주문 정산 기장·취소 역분개 시 단건 복식부기 분개 헤더 저장과 원분개·전표용 단건 조회를
 //   Spring Data JPA 쓰기 경계로 일관 수행해야 한다.
@@ -27,5 +27,11 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
 		UUID orderId,
 		LocalDate businessDate,
 		String entryType
+	);
+
+	Optional<LedgerEntryEntity> findByTenantIdAndIdempotencyKeyAndIdBusinessDate(
+		UUID tenantId,
+		String idempotencyKey,
+		LocalDate businessDate
 	);
 }

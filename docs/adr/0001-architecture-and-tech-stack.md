@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-13'
-updated_date: '2026-12-19'
+updated_date: '2026-12-20'
 ---
 
 # ADR-0001: Settlebook 핵심 아키텍처 및 기술 스택 결정 기록
@@ -36,7 +36,7 @@ updated_date: '2026-12-19'
 외식 프랜차이즈 매출 정산 및 복식부기 원장 데이터베이스는 **데이터 중복으로 인한 갱신 이상(Update Anomaly)을 차단**하되, 보이스-코드 정규형(Boyce-Codd Normal Form)이나 제4정규형(Fourth Normal Form)·제5정규형(Fifth Normal Form)까지 과도하게 테이블을 쪼개면 정산 조회·감사 원장 재구성 시 불필요한 다중 조인(Multi-Way Join) 비용과 스키마 복잡도가 급증합니다. 따라서 `Settlebook`의 관계형 데이터베이스 설계 상한을 **제3정규형(Third Normal Form, 3NF)**으로 명시 고정합니다.
 
 ### 3.2 어떻게 적용했는가 (How · 전 테이블 14종 정규화 판정)
-`Flyway` 마이그레이션(`V1__init_settlement_ledger.sql` 12개 테이블, `V2__enable_row_level_security.sql` 행 수준 보안, `V3__auth_and_webhook_security.sql` 2개 테이블, `V4__production_resilience_indexes_and_default_partitions.sql` 운영 인덱스·기본 파티션, `V5__security_rls_child_partitions_and_immutability.sql` 자식 파티션 행 수준 보안·불변성) 전수 점검 결과, 14개 테이블 모두 제1정규형(원자값)·제2정규형(부분 함수 종속 제거)·제3정규형(이행 함수 종속 제거) 선에서 정지하며 보이스-코드·제4·제5정규형 분해를 도입하지 않았습니다.
+`Flyway` 마이그레이션(`V1__init_settlement_ledger.sql` 12개 테이블, `V2__enable_row_level_security.sql` 행 수준 보안, `V3__auth_and_webhook_security.sql` 2개 테이블, `V4__production_resilience_indexes_and_default_partitions.sql` 운영 인덱스·기본 파티션, `V5__security_rls_child_partitions_and_immutability.sql` 자식 파티션 행 수준 보안·불변성, `V6__accounting_period_close_and_external_recon_diffs.sql` 2개 불변 감사 테이블 `accounting_periods` · `external_reconciliation_diffs`) 전수 점검 결과, 16개 테이블 모두 제1정규형(원자값)·제2정규형(부분 함수 종속 제거)·제3정규형(이행 함수 종속 제거) 선에서 정지하며 보이스-코드·제4·제5정규형 분해를 도입하지 않았습니다.
 
 | 테이블 | 정규화 수준 | 제3정규형 상한 유지 및 의도적 운영 경계 |
 | :--- | :--- | :--- |
@@ -56,7 +56,7 @@ updated_date: '2026-12-19'
 | `tenant_webhook_secrets` | **3NF** | 고객사·플랫폼별 서명 키 이력을 단일 테이블 + 활성 키 부분 고유 인덱스(`WHERE active = TRUE`)로 관리. |
 
 ### 3.3 무엇으로 확인하는가 (Verify)
-- `Flyway` `V1~V5` 마이그레이션 → `Spring Data JPA` `ddl-auto=validate` → 실제 `PostgreSQL 18` 기반 `jOOQ` 코드 생성 일치 확인.
+- `Flyway` `V1~V6` 마이그레이션 → `Spring Data JPA` `ddl-auto=validate` → 실제 `PostgreSQL 18` 기반 `jOOQ` 코드 생성 일치 확인.
 - `M1FoundationIntegrationTest`~`M4ReconciliationAndQueryOptimizationTest` 및 `ArchitectureBoundaryTest`(`ArchUnit` 23개 규칙)로 행 수준 보안 격리·지연 대차 균형 제약·파티션 프루닝(`EXPLAIN ANALYZE`)·`DDD + JPA + jOOQ` 경계를 자동 검증.
 
 ### 3.4 경계 및 대가 (Limit & Trade-off)

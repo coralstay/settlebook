@@ -23,6 +23,8 @@ package com.settlebook.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.settlebook.api.accounting.AccountingController;
+import com.settlebook.api.accounting.AccountingPeriodService;
 import com.settlebook.api.domain.auth.RefreshTokenEntity;
 import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;
 import com.settlebook.api.domain.tenant.UserEntity;
@@ -88,11 +90,15 @@ class DtoContractGuardTest {
 
 	private static final Map<String, Class<? extends Record>> CONTRACT_TO_DTO = Map.ofEntries(
 		Map.entry("AccountCodeMapping", SettlementRuleSpec.AccountCodeMapping.class),
+		Map.entry("AccountingPeriodEventView", AccountingPeriodService.AccountingPeriodEventView.class),
+		Map.entry("AccountingPeriodStatusView", AccountingPeriodService.AccountingPeriodStatusView.class),
 		Map.entry("ArchitecturalLimitView", ExperimentViews.ArchitecturalLimitView.class),
 		Map.entry("AuthResponse", AuthController.AuthResponse.class),
 		Map.entry("CapabilitiesView", FeatureFlagService.CapabilitiesView.class),
 		Map.entry("CircuitBreakerStatus", VoucherDispatchService.CircuitBreakerStatus.class),
+		Map.entry("CloseAccountingPeriodRequest", AccountingController.CloseAccountingPeriodRequest.class),
 		Map.entry("CouponPolicy", SettlementRuleSpec.CouponPolicy.class),
+		Map.entry("CreateManualAdjustmentRequest", AccountingController.CreateManualAdjustmentRequest.class),
 		Map.entry("CreateRuleVersionRequest", TenantRuleController.CreateRuleVersionRequest.class),
 		Map.entry("DailySettlementView", SettlementReportService.DailySettlementView.class),
 		Map.entry("DispatchOutcome", VoucherDispatchService.DispatchOutcome.class),
@@ -101,6 +107,7 @@ class DtoContractGuardTest {
 		Map.entry("ExperimentScenarioReportView", ExperimentViews.ExperimentScenarioReportView.class),
 		Map.entry("ExternalGroundTruthReport", ExternalReconciliationEvaluator.ExternalGroundTruthReport.class),
 		Map.entry("ExternalPlatformOrderItem", ExternalReconciliationEvaluator.ExternalPlatformOrderItem.class),
+		Map.entry("ExternalReconciliationDiffView", ReconciliationService.ExternalReconciliationDiffView.class),
 		Map.entry("FourAxisScoreView", LockLabViews.FourAxisScoreView.class),
 		Map.entry("IngestionOutcome", DeliveryEventIngestionService.IngestionOutcome.class),
 		Map.entry("KeysetLedgerPage", SettlementReportService.KeysetLedgerPage.class),
@@ -112,9 +119,11 @@ class DtoContractGuardTest {
 		Map.entry("LockLabRunRecordView", LockLabViews.LockLabRunRecordView.class),
 		Map.entry("LockLabVariantResultView", LockLabViews.LockLabVariantResultView.class),
 		Map.entry("LoginRequest", AuthController.LoginRequest.class),
+		Map.entry("ManualAdjustmentResultView", AccountingPeriodService.ManualAdjustmentResultView.class),
 		Map.entry("MetricComparisonView", ExperimentViews.MetricComparisonView.class),
 		Map.entry("PreviewSettlementRequest", TenantRuleController.PreviewSettlementRequest.class),
 		Map.entry("ReconciliationRunView", ReconciliationService.ReconciliationRunView.class),
+		Map.entry("ReopenAccountingPeriodRequest", AccountingController.ReopenAccountingPeriodRequest.class),
 		Map.entry("ReproducibleCommandView", ExperimentViews.ReproducibleCommandView.class),
 		Map.entry("RetentionPurgeSummary", MaintenanceRetentionWorker.RetentionPurgeSummary.class),
 		Map.entry("RoyaltyPolicy", SettlementRuleSpec.RoyaltyPolicy.class),
@@ -133,8 +142,11 @@ class DtoContractGuardTest {
 	);
 
 	private static final Set<String> REQUEST_ONLY_SCHEMAS = Set.of(
+		"CloseAccountingPeriodRequest",
+		"CreateManualAdjustmentRequest",
 		"CreateRuleVersionRequest",
 		"PreviewSettlementRequest",
+		"ReopenAccountingPeriodRequest",
 		"RunReconciliationRequest",
 		"VerifyExternalReconciliationRequest"
 	);
@@ -855,13 +867,22 @@ class DtoContractGuardTest {
 			1L, "locklab-exp1-c-1", "EXP1", "C", NOW, 165L, List.of(lockVariantResult)
 		);
 
+		AccountingPeriodService.AccountingPeriodEventView periodEventView =
+			new AccountingPeriodService.AccountingPeriodEventView(
+				ID, "CLOSED", DAY, null, "월말 마감 확정", "admin@settlebook.dev", "SOLO_SELF_APPROVED", NOW_OFFSET
+			);
+
 		Map<String, Object[]> args = new LinkedHashMap<>();
 		args.put("AccountCodeMapping", new Object[]{"1080", "4010", "4020", "2550", "2510", "8310", "8320", "2520", "8331", "8332"});
+		args.put("AccountingPeriodEventView", new Object[]{ID, "CLOSED", DAY, null, "월말 마감 확정", "admin@settlebook.dev", "SOLO_SELF_APPROVED", NOW_OFFSET});
+		args.put("AccountingPeriodStatusView", new Object[]{DAY, true, "SOLO_SELF_APPROVED", List.of(periodEventView)});
 		args.put("ArchitecturalLimitView", new Object[]{"L1", "메모리 경계", "Single-Flight", "한계", "완화"});
 		args.put("AuthResponse", new Object[]{"token", "Bearer", NOW, ID, ID, "admin@settlebook.dev", "TENANT_ADMIN"});
 		args.put("CapabilitiesView", new Object[]{"prod", ID.toString(), "TENANT_ADMIN", Map.of("dashboard_overview", true), List.of("dev_beta_analytics"), "settlebook-api-00008-ab1", Map.of("dashboard_insight_layout", "treatment")});
 		args.put("CircuitBreakerStatus", new Object[]{"erp", "CLOSED", 0.0f, 0, 5, 0L});
+		args.put("CloseAccountingPeriodRequest", new Object[]{null, DAY, "월말 마감 확정"});
 		args.put("CouponPolicy", new Object[]{5_000, 5_000, 0, SettlementRuleSpec.VatCouponTreatment.REDUCE_SUPPLY});
+		args.put("CreateManualAdjustmentRequest", new Object[]{null, ID, DAY, "1080", "미수금", "4010", "매출", 15_000L, "정산 차액 수동 보정", "adj-20261217-01", null});
 		args.put("CreateRuleVersionRequest", new Object[]{null, NOW, ruleSpec});
 		args.put("DailySettlementView", new Object[]{ID, ID, "CK-1", "강남점", DAY, "BAEMIN_SIM", 10, 1, 100_000L, 6_800L, 3_000L, 3_000L, 0L, 0L, 9_091L, 80_000L});
 		args.put("DispatchOutcome", new Object[]{ID, "SENT", "ERP-1", null});
@@ -870,6 +891,7 @@ class DtoContractGuardTest {
 		args.put("ExperimentScenarioReportView", new Object[]{"C2", "CONCURRENCY", "단일 전표 증폭", "문제", "수정", "기대", "make experiment SCENARIO=C2", List.of(metricView)});
 		args.put("ExternalGroundTruthReport", new Object[]{DAY, "MATCHED", false, List.of("MATCHED"), reconView, 1, 1, 1, 1, List.of(), List.of(), List.of(), List.of(), List.of(), List.of()});
 		args.put("ExternalPlatformOrderItem", new Object[]{"BAEMIN_SIM", "ORD-1", 22_000L});
+		args.put("ExternalReconciliationDiffView", new Object[]{ID, DAY, "MATCHED", false, List.of("MATCHED"), ID, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, Map.of("truncated", false), "admin@settlebook.dev", NOW_OFFSET});
 		args.put("FourAxisScoreView", new Object[]{true, 0, "오류 0건", 61L, "61건/초", 55L, 125L, "p95 125ms", "LOW", "규칙 분기 필요"});
 		args.put("IngestionOutcome", new Object[]{"PROCESSED", ID, "BAEMIN_SIM", "evt-1", DAY, ID, ID});
 		args.put("KeysetLedgerPage", new Object[]{List.of(entryView), true, DAY, ID});
@@ -881,9 +903,11 @@ class DtoContractGuardTest {
 		args.put("LockLabRunRecordView", new Object[]{1L, "locklab-exp1-c-1", "EXP1", "C", NOW, 165L, List.of(lockVariantResult)});
 		args.put("LockLabVariantResultView", new Object[]{"EXP1", "C", "C안", "FOR NO KEY UPDATE", "균형", 165L, fourAxisScore, Map.of("royalty", "3400"), List.of("통과")});
 		args.put("LoginRequest", new Object[]{"admin@settlebook.dev", "Settlebook!2026"});
+		args.put("ManualAdjustmentResultView", new Object[]{ID, ID, ID, DAY, 15_000L, "SOLO_SELF_APPROVED", false, "[ADJUSTMENT|SOLO_SELF_APPROVED|admin@settlebook.dev] 보정", NOW_OFFSET});
 		args.put("MetricComparisonView", new Object[]{"erpPostCallsOnSuccess", "외부 POST 호출 수", "8", "1", "-7", true});
 		args.put("PreviewSettlementRequest", new Object[]{null, null, null, orderInput});
 		args.put("ReconciliationRunView", new Object[]{ID, DAY, "MATCHED", 100_000L, 100_000L, 100_000L, 0L, Map.of("pendingVoucherCount", 0), NOW_OFFSET});
+		args.put("ReopenAccountingPeriodRequest", new Object[]{null, null, "오류 수정 위해 임시 해제", null});
 		args.put("ReproducibleCommandView", new Object[]{"CMD_ALL", "전체 실행", "make experiment", "설명"});
 		args.put("RetentionPurgeSummary", new Object[]{5, 12, List.of(), List.of(), NOW});
 		args.put("RoyaltyPolicy", new Object[]{SettlementRuleSpec.RoyaltyType.FLAT_RATE, 300, 0L, true, List.of(), 0});

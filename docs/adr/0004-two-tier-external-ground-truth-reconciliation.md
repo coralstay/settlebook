@@ -5,17 +5,19 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-17'
-updated_date: '2026-12-17'
+updated_date: '2026-12-20'
 ---
 
 # ADR-0004: 2계층 외부 정본 3자 대사 및 비코드 장애 방어 아키텍처 (다음 마일스톤 M5)
 
-- **상태**: 제안됨 (`Proposed` · M5 적용 대상)
-- **일자**: 2026-12-17
+- **상태**: 적용 완료 (`Accepted & Implemented` · `V6` 마이그레이션 및 1인 운영자 즉시 실행 + 불변 감사 기본 모드 반영)
+- **일자**: 2026-12-17 (구현 완료: 2026-12-20)
 - **관련 코드**:
   - [ReconciliationService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationService.java)
   - [ReconciliationRepository.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationRepository.java)
   - [ReconciliationSnapshot.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationSnapshot.java)
+  - [AccountingPeriodService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/accounting/AccountingPeriodService.java)
+  - [V6__accounting_period_close_and_external_recon_diffs.sql](../../backend/settlebook-api/src/main/resources/db/migration/V6__accounting_period_close_and_external_recon_diffs.sql)
   - [VoucherDispatchService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/voucher/VoucherDispatchService.java)
 
 ---
@@ -69,11 +71,11 @@ updated_date: '2026-12-17'
   - 타임아웃·네트워크 단절 등 불확정 실패 전표를 재전송하기 전, 외부 회계 시스템 조회 포트(`GET /erp/v1/vouchers?idempotencyKey=...`)로 선행 존재 여부를 확인합니다.
   - 이미 외부에 생성되어 있으면 중복 `POST` 없이 `externalVoucherNo`를 동기화해 `SENT`로 수렴시키고, 미존재가 확인된 경우에만 멱등 `POST` 재전송을 수행합니다.
 
-### 2.4. 회계 기간 마감 잠금(Accounting Period Close) 및 2인 승인 보정
+### 2.4. 회계 기간 마감 잠금(Accounting Period Close) 및 단독 운영자 수동 보정 (`SOLO_SELF_APPROVED` 기본 · `DUAL_APPROVED` 플래그 확장)
 - **처리**:
-  - 고객사별 마감 기준 영업일(`accounting_periods.closed_through_date`) 테이블을 도입합니다.
-  - 이미 마감된 영업일로 유입된 지연 취소·수수료 정정 이벤트는 과거 영업일 집계를 흔들지 않고 **현재 개방 회계 기간의 `REVERSAL` 또는 `ADJUSTMENT` 분개**로 전기합니다.
-  - 수동 `ADJUSTMENT` 보정 분개 발행, 마감 해제, 과거 소급 정산 규칙 등록은 작성자와 승인자를 분리하는 2인 승인(Four-Eyes Principle)과 불변 감사 로그를 적용합니다.
+  - 고객사별 마감 기준 영업일 불변 감사 로그 테이블(`accounting_periods`, `UPDATE`/`DELETE` 금지 트리거 + 행 수준 보안)을 도입했습니다.
+  - 이미 마감된 영업일로 유입된 완료 주문 및 수동 보정은 `409 Conflict`로 차단하며, 마감 영업일의 지연 취소(`ORDER_CANCELLED`)는 과거 마감 영업일 집계를 흔들지 않고 **마감 다음 개방 영업일(`closed_through_date + 1`)의 `REVERSAL` 분개(`[LATE_CANCEL orig=...]`)**로 자동 전기합니다.
+  - 단독 운영자 환경에서 즉시 작업할 수 있도록 `OpenFeature` 플래그 `settlement_adjustment_require_dual_approval = false`를 기본값(`SOLO_SELF_APPROVED`, 필수 사유 + 불변 감사 로그)으로 두고, 다인 조직 전환 시 플래그를 활성화해 2인 승인(`DUAL_APPROVED`)으로 전환할 수 있습니다.
 
 ### 2.5. 무인 자동 일일 대사 스케줄러 및 운영 경보(Service Level Objective & Alerting)
 - **처리**:

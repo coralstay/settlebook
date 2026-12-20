@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 피처 플래그를 단순 열거형 기본값이 아니라 소유자·만료일·합성 규칙·변형 맵을 갖춘
 //   1급 객체로 정의해야 기술 부채 누적 방지와 전략 패턴 라우팅을 일관되게 강제할 수 있다.
@@ -37,6 +37,7 @@ public record FeatureFlagDefinition(
 ) {
 	public static final String PREVIEW_PROBE_MODE_FLAG_KEY = "preview_probe_mode";
 	public static final String DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY = "dashboard_insight_layout";
+	public static final String DUAL_APPROVAL_ADJUSTMENT_FLAG_KEY = "settlement_adjustment_require_dual_approval";
 
 	public FeatureFlagDefinition {
 		Objects.requireNonNull(key, "flag key must not be null");
@@ -102,6 +103,22 @@ public record FeatureFlagDefinition(
 				"control",
 				"대시보드 읽기 전용 정산 인사이트 배너 A/B 실험(control vs treatment, 회계 원장 무변경)",
 				true
+			)
+		);
+		catalog.put(
+			DUAL_APPROVAL_ADJUSTMENT_FLAG_KEY,
+			new FeatureFlagDefinition(
+				DUAL_APPROVAL_ADJUSTMENT_FLAG_KEY,
+				FeatureKey.Category.OPS_KILL_SWITCH,
+				"settlebook-platform",
+				null,
+				ActivationRule.never(),
+				"dual",
+				"solo",
+				Map.of(),
+				"solo",
+				"수동 보정 전표 및 마감 해제 시 2인 승인 강제 여부 (1인 운영자 기본 false = SOLO_SELF_APPROVED)",
+				false
 			)
 		);
 		return Collections.unmodifiableMap(catalog);

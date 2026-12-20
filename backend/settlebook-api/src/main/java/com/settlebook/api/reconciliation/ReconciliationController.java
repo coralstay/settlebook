@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-20'
 // ---
-// [왜] 운영자·재무 담당자가 테넌트별 영업일 정산 대사를 수동 실행하고 불일치 이력을 조회할 안전한 API 진입점이 필요하다.
-// [동작] POST /api/v1/reconciliations/run과 GET /api/v1/reconciliations 요청을 @PreAuthorize로 인가하고,
-//   TenantContext 또는 SUPER_ADMIN 요청 파라미터의 tenantId를 확정해 ReconciliationService에 위임한다.
-// [확인] M4ReconciliationAndQueryOptimizationTest와 ArchitectureBoundaryTest(@PreAuthorize 및 계층 경계)로 검증했다.
-// [한계] 실행 이력 조회는 서비스 측 최대 100건 제한을 따르며 일괄 다중 영업일 대사 예약 기능은 제공하지 않는다.
+// [왜] 운영자·재무 담당자가 테넌트별 영업일 1계층·2계층 정산 대사를 수동 실행하고 영속 불일치 이력을 조회할 안전한 API 진입점이 필요하다.
+// [동작] POST /api/v1/reconciliations/run, POST /api/v1/reconciliations/verify-external, GET /api/v1/reconciliations,
+//   GET /api/v1/reconciliations/external-history 요청을 @PreAuthorize로 인가하고 ReconciliationService에 위임한다.
+// [확인] M4ReconciliationAndQueryOptimizationTest, AccountingPeriodAndExternalReconIntegrationTest와 ArchitectureBoundaryTest로 검증했다.
+// [한계] 1계층 이력은 최근 100건, 2계층 외부 차집합 이력은 최근 50건 제한을 따른다.
 
 package com.settlebook.api.reconciliation;
 
@@ -29,6 +29,8 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -54,12 +56,14 @@ public class ReconciliationController {
 	@PostMapping("/verify-external")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
 	public ExternalReconciliationEvaluator.ExternalGroundTruthReport verifyExternalGroundTruth(
+		Authentication authentication,
 		@Valid @RequestBody VerifyExternalReconciliationRequest request
 	) {
 		return reconciliationService.verifyExternalGroundTruth(
 			resolveTenantId(request.tenantId()),
 			request.businessDate(),
-			request.externalPlatformOrders()
+			request.externalPlatformOrders(),
+			extractActorEmail(authentication)
 		);
 	}
 
@@ -71,6 +75,29 @@ public class ReconciliationController {
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
 		return reconciliationService.listRuns(resolveTenantId(requestedTenantId), from, to);
+	}
+
+	@GetMapping("/external-history")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
+	public List<ReconciliationService.ExternalReconciliationDiffView> listExternalHistory(
+		@RequestParam(name = "from", required = false) LocalDate from,
+		@RequestParam(name = "to", required = false) LocalDate to,
+		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
+	) {
+		return reconciliationService.listExternalDiffs(resolveTenantId(requestedTenantId), from, to);
+	}
+
+	private String extractActorEmail(Authentication authentication) {
+		if (authentication instanceof JwtAuthenticationToken jwtAuth) {
+			String email = jwtAuth.getToken().getClaimAsString("email");
+			if (email != null && !email.isBlank()) {
+				return email;
+			}
+		}
+		if (authentication != null && authentication.getName() != null && !authentication.getName().isBlank()) {
+			return authentication.getName();
+		}
+		return "admin@settlebook.local";
 	}
 
 	private UUID resolveTenantId(UUID requestedTenantId) {

@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-20'
 // ---
-// [왜] DDD(ReconciliationSnapshot 3자 차액 판정) + JPA(단건 감사 스냅샷 영속화) + jOOQ(대량 3자 대사 및 집합 쿼리)
+// [왜] DDD(ReconciliationSnapshot 3자 차액 판정) + JPA(단건 감사 스냅샷 및 2계층 차집합 영속화) + jOOQ(대량 3자 대사 및 집합 쿼리)
 //   역할 분리를 정확히 구현해 복합 파티션 조인 성능과 단건 쓰기 일관성을 모두 지킨다.
-// [동작] 파티션 키(business_date)를 포함한 복합 조인·집계·이력 조회는 jOOQ로 수행하고,
-//   saveSnapshot()은 ReconciliationRunJpaRepository(JPA)로 불변 감사 스냅샷을 저장한다.
-// [확인] M4ReconciliationAndQueryOptimizationTest 및 ArchitectureBoundaryTest로 검증한다.
+// [동작] 파티션 키(business_date)를 포함한 복합 조인·집계·이력 조회는 jOOQ로 수행하고(플랫폼 순이동 집계는 ORIGINAL/REVERSAL로 한정해
+//   수동 ADJUSTMENT 분개로 인한 오탐을 방지), saveSnapshot()과 saveExternalDiff()는 JPA로 불변 감사 레코드를 저장한다.
+// [확인] M4ReconciliationAndQueryOptimizationTest, AccountingPeriodAndExternalReconIntegrationTest 및 ArchitectureBoundaryTest로 검증한다.
 // [한계] 호출자는 반드시 TenantTransactionExecutor 행 수준 보안 트랜잭션 경계 안에서 실행해야 한다.
 
 package com.settlebook.api.reconciliation;
@@ -23,6 +23,8 @@ import static com.settlebook.api.jooq.Tables.NORMALIZED_ORDERS;
 import static com.settlebook.api.jooq.Tables.RECONCILIATION_RUNS;
 import static com.settlebook.api.jooq.Tables.TENANT_SETTLEMENT_RULES;
 
+import com.settlebook.api.domain.settlement.ExternalReconciliationDiffEntity;
+import com.settlebook.api.domain.settlement.ExternalReconciliationDiffJpaRepository;
 import com.settlebook.api.domain.settlement.ReconciliationRunEntity;
 import com.settlebook.api.domain.settlement.ReconciliationRunJpaRepository;
 import com.settlebook.api.kernel.EntryType;
@@ -32,6 +34,8 @@ import com.settlebook.api.settlement.engine.SettlementCalculationEngine;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -42,20 +46,26 @@ import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.JSONB;
 import org.jooq.impl.DSL;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 /**
  * Hexagonal persistence adapter splitting bulk 3-way reconciliation set aggregations (jOOQ)
- * from single ReconciliationSnapshot audit persistence (Spring Data JPA).
+ * from single ReconciliationSnapshot and ExternalReconciliationDiff audit persistence (Spring Data JPA).
  */
 @Slf4j
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ReconciliationRepository {
 
+	private static final int MAX_PERSISTED_DIFF_ITEMS = 500;
+	private static final LocalDate MIN_FILTER_DATE = LocalDate.of(2000, 1, 1);
+	private static final LocalDate MAX_FILTER_DATE = LocalDate.of(2100, 12, 31);
+
 	private final ReconciliationRunJpaRepository reconciliationRunJpaRepository;
+	private final ExternalReconciliationDiffJpaRepository externalDiffJpaRepository;
 	private final DSLContext dsl;
 	private final ObjectMapper objectMapper;
 
@@ -121,6 +131,7 @@ class ReconciliationRepository {
 				.and(TENANT_SETTLEMENT_RULES.VERSION.eq(LEDGER_ENTRIES.RULE_VERSION)))
 			.where(LEDGER_LINES.BUSINESS_DATE.eq(businessDate))
 			.and(LEDGER_ENTRIES.BUSINESS_DATE.eq(businessDate))
+			.and(LEDGER_ENTRIES.ENTRY_TYPE.in(EntryType.ORIGINAL.name(), EntryType.REVERSAL.name()))
 			.and(LEDGER_LINES.ACCOUNT_CODE.eq(receivableAcct)
 				.or(LEDGER_LINES.ACCOUNT_CODE.eq(commissionAcct))
 				.or(LEDGER_LINES.ACCOUNT_CODE.eq(SettlementCalculationEngine.PLATFORM_PAYABLE_ACCOUNT_CODE)))
@@ -222,6 +233,132 @@ class ReconciliationRepository {
 			snapshot.executedAt().toInstant()
 		);
 		reconciliationRunJpaRepository.saveAndFlush(entity);
+	}
+
+	void saveExternalDiff(
+		UUID id,
+		UUID tenantId,
+		ExternalReconciliationEvaluator.ExternalGroundTruthReport report,
+		String executedByEmail,
+		OffsetDateTime executedAt
+	) {
+		Map<String, Object> detailsMap = new LinkedHashMap<>();
+		detailsMap.put("missingInSettlebookOrders", capList(report.missingInSettlebookOrders()));
+		detailsMap.put("extraInSettlebookOrders", capList(report.extraInSettlebookOrders()));
+		detailsMap.put("platformAmountDriftOrders", capList(report.platformAmountDriftOrders()));
+		detailsMap.put("missingInExternalErpVouchers", capList(report.missingInExternalErpVouchers()));
+		detailsMap.put("orphanInExternalErpVouchers", capList(report.orphanInExternalErpVouchers()));
+		detailsMap.put("erpAmountDriftVouchers", capList(report.erpAmountDriftVouchers()));
+		boolean truncated = report.missingInSettlebookOrders().size() > MAX_PERSISTED_DIFF_ITEMS
+			|| report.extraInSettlebookOrders().size() > MAX_PERSISTED_DIFF_ITEMS
+			|| report.platformAmountDriftOrders().size() > MAX_PERSISTED_DIFF_ITEMS
+			|| report.missingInExternalErpVouchers().size() > MAX_PERSISTED_DIFF_ITEMS
+			|| report.orphanInExternalErpVouchers().size() > MAX_PERSISTED_DIFF_ITEMS
+			|| report.erpAmountDriftVouchers().size() > MAX_PERSISTED_DIFF_ITEMS;
+		detailsMap.put("truncated", truncated);
+
+		String reasonCodesJson = objectMapper.writeValueAsString(report.reasonCodes());
+		String detailsJson = objectMapper.writeValueAsString(detailsMap);
+		ExternalReconciliationDiffEntity entity = new ExternalReconciliationDiffEntity(
+			id,
+			tenantId,
+			report.businessDate(),
+			report.status(),
+			report.alertable(),
+			reasonCodesJson,
+			report.internalRun().id(),
+			report.externalPlatformOrderCount(),
+			report.internalOrderCount(),
+			report.externalErpVoucherCount(),
+			report.internalSentVoucherCount(),
+			report.missingInSettlebookOrders().size(),
+			report.extraInSettlebookOrders().size(),
+			report.platformAmountDriftOrders().size(),
+			report.missingInExternalErpVouchers().size(),
+			report.orphanInExternalErpVouchers().size(),
+			report.erpAmountDriftVouchers().size(),
+			detailsJson,
+			executedByEmail,
+			executedAt.toInstant()
+		);
+		externalDiffJpaRepository.saveAndFlush(entity);
+	}
+
+	List<ReconciliationService.ExternalReconciliationDiffView> findExternalDiffs(
+		UUID tenantId,
+		@Nullable LocalDate from,
+		@Nullable LocalDate to
+	) {
+		List<ExternalReconciliationDiffEntity> entities = (from == null && to == null)
+			? externalDiffJpaRepository.findTop50ByTenantIdOrderByBusinessDateDescExecutedAtDesc(tenantId)
+			: externalDiffJpaRepository.findTop50ByTenantIdAndBusinessDateBetweenOrderByBusinessDateDescExecutedAtDesc(
+				tenantId,
+				from != null ? from : MIN_FILTER_DATE,
+				to != null ? to : MAX_FILTER_DATE
+			);
+		return entities.stream().map(this::toExternalDiffView).toList();
+	}
+
+	private ReconciliationService.ExternalReconciliationDiffView toExternalDiffView(ExternalReconciliationDiffEntity e) {
+		return new ReconciliationService.ExternalReconciliationDiffView(
+			e.getId(),
+			e.getBusinessDate(),
+			e.getStatus(),
+			e.isAlertable(),
+			parseStringListSafely(e.getId(), e.getReasonCodesJson()),
+			e.getInternalRunId(),
+			e.getExternalPlatformOrderCount(),
+			e.getInternalOrderCount(),
+			e.getExternalErpVoucherCount(),
+			e.getInternalSentVoucherCount(),
+			e.getMissingInSettlebookCount(),
+			e.getExtraInSettlebookCount(),
+			e.getPlatformAmountDriftCount(),
+			e.getMissingInErpCount(),
+			e.getOrphanInErpCount(),
+			e.getErpAmountDriftCount(),
+			parseJsonObjectSafely(e.getId(), e.getDetailsJson()),
+			e.getExecutedByEmail(),
+			OffsetDateTime.ofInstant(e.getExecutedAt(), ZoneOffset.UTC)
+		);
+	}
+
+	private static List<String> capList(List<String> items) {
+		if (items.size() <= MAX_PERSISTED_DIFF_ITEMS) {
+			return items;
+		}
+		return items.subList(0, MAX_PERSISTED_DIFF_ITEMS);
+	}
+
+	@SuppressWarnings("unchecked")
+	private List<String> parseStringListSafely(UUID diffId, String rawJson) {
+		if (rawJson == null || rawJson.isBlank()) {
+			return List.of("MATCHED");
+		}
+		try {
+			List<Object> raw = objectMapper.readValue(rawJson, List.class);
+			if (raw == null || raw.isEmpty()) {
+				return List.of("MATCHED");
+			}
+			return raw.stream().map(String::valueOf).toList();
+		} catch (JacksonException ex) {
+			log.error("Corrupted external reconciliation reasonCodes JSONB diffId={}", diffId, ex);
+			return List.of("CORRUPTED_REASON_CODES");
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private Map<String, Object> parseJsonObjectSafely(UUID diffId, String rawJson) {
+		if (rawJson == null || rawJson.isBlank()) {
+			return Map.of();
+		}
+		try {
+			Map<String, Object> parsed = objectMapper.readValue(rawJson, Map.class);
+			return parsed != null ? parsed : Map.of();
+		} catch (JacksonException ex) {
+			log.error("Corrupted external reconciliation details JSONB diffId={}", diffId, ex);
+			return Map.of("corruptedDetails", true);
+		}
 	}
 
 	List<ReconciliationService.ReconciliationRunView> findRuns(LocalDate from, LocalDate to) {
