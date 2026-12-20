@@ -77,9 +77,11 @@ class CloudSqlRestoreDrillUnitTest(unittest.TestCase):
             if args[:3] == ["sql", "backups", "list"]:
                 return 0, json.dumps([{"status": "SUCCESSFUL", "endTime": "2026-12-19T18:05:00Z"}]), ""
             if args[:3] == ["sql", "instances", "clone"]:
+                return 0, "op-clone-123\n", ""
+            if args[:3] == ["sql", "operations", "wait"]:
                 return 0, "", ""
             if args[:3] == ["sql", "instances", "delete"]:
-                return 0, "", ""
+                return 0, "op-del-456\n", ""
             return 1, "", "unexpected"
 
         fixed_now = lambda: dt.datetime(2026, 12, 20, 3, 10, 0, tzinfo=dt.timezone.utc)
@@ -91,9 +93,11 @@ class CloudSqlRestoreDrillUnitTest(unittest.TestCase):
             now_fn=fixed_now,
         )
         self.assertEqual(report["status"], "PASS", report["failures"])
+        self.assertEqual(report["clone_drill"]["clone_operation"], "op-clone-123")
         self.assertTrue(report["clone_drill"]["clone_created"])
         self.assertTrue(report["clone_drill"]["clone_deleted"])
         self.assertTrue(report["clone_drill"]["clone_verification"]["passed"])
+        self.assertTrue(any(c[:3] == ("sql", "operations", "wait") and "op-clone-123" in c for c in calls))
         self.assertTrue(any(c[:3] == ("sql", "instances", "delete") for c in calls))
 
     def test_execute_clone_deletes_clone_in_finally_even_when_verification_fails(self) -> None:
@@ -110,10 +114,12 @@ class CloudSqlRestoreDrillUnitTest(unittest.TestCase):
             if args[:3] == ["sql", "backups", "list"]:
                 return 0, json.dumps([{"status": "SUCCESSFUL", "endTime": "2026-12-19T18:05:00Z"}]), ""
             if args[:3] == ["sql", "instances", "clone"]:
+                return 0, "op-clone-bad\n", ""
+            if args[:3] == ["sql", "operations", "wait"]:
                 return 0, "", ""
             if args[:3] == ["sql", "instances", "delete"]:
                 deleted_names.append(args[3])
-                return 0, "", ""
+                return 0, "op-del-bad\n", ""
             return 1, "", "unexpected"
 
         report = dr.run_restore_drill(

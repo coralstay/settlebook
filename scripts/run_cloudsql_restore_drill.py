@@ -37,6 +37,7 @@ DEFAULT_PROJECT_ID = "settlebook-coralstay"
 DEFAULT_INSTANCE_NAME = "settlebook-pg-9623ed"
 MIN_PITR_RETENTION_DAYS = 7
 MAX_BACKUP_AGE_HOURS = 48.0
+DEFAULT_CLONE_WAIT_TIMEOUT_SECONDS = 1800
 DRILL_CLONE_PREFIX = "settlebook-pitr-drill-"
 SAFE_INSTANCE_RE = re.compile(r"^[a-z][a-z0-9-]{2,60}$")
 
@@ -190,6 +191,7 @@ def run_restore_drill(
     project_id: str,
     source_instance: str,
     execute_clone: bool = False,
+    wait_timeout_seconds: int = DEFAULT_CLONE_WAIT_TIMEOUT_SECONDS,
     runner: Callable[[Sequence[str]], Tuple[int, str, str]] = _default_gcloud_runner,
     now_fn: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.timezone.utc),
     monotonic_fn: Callable[[], float] = time.perf_counter,
@@ -220,34 +222,96 @@ def run_restore_drill(
         clone_name = f"{DRILL_CLONE_PREFIX}{now_utc.strftime('%Y%m%d%H%M%S')}"
         clone_created = False
         clone_deleted = False
+        clone_operation = ""
         clone_elapsed_s = 0.0
         delete_elapsed_s = 0.0
         clone_verification: Dict[str, Any] = {}
         try:
             t0 = monotonic_fn()
-            rc_clone, _, err_clone = runner(
-                ["sql", "instances", "clone", validated_source, clone_name, f"--project={project_id}", "--quiet"]
+            # Use --async + operations wait so db-f1-micro clones exceeding gcloud's default 600s client timeout complete cleanly
+            rc_clone, out_clone, err_clone = runner(
+                [
+                    "sql",
+                    "instances",
+                    "clone",
+                    validated_source,
+                    clone_name,
+                    f"--project={project_id}",
+                    "--async",
+                    "--format=value(name)",
+                    "--quiet",
+                ]
             )
-            clone_elapsed_s = round(monotonic_fn() - t0, 1)
             if rc_clone != 0:
-                failures.append(f"clone failed (rc={rc_clone}): {err_clone.strip()}")
+                clone_elapsed_s = round(monotonic_fn() - t0, 1)
+                failures.append(f"clone start failed (rc={rc_clone}): {err_clone.strip()}")
             else:
-                clone_created = True
-                rc_cdesc, out_cdesc, err_cdesc = runner(
-                    ["sql", "instances", "describe", clone_name, f"--project={project_id}", "--format=json", "--quiet"]
-                )
-                if rc_cdesc != 0:
-                    failures.append(f"clone describe failed: {err_cdesc.strip()}")
+                clone_operation = out_clone.strip().splitlines()[-1].strip() if out_clone.strip() else ""
+                if not clone_operation:
+                    clone_elapsed_s = round(monotonic_fn() - t0, 1)
+                    failures.append("clone --async did not return an operation ID")
                 else:
-                    clone_doc = json.loads(out_cdesc)
-                    clone_verification = evaluate_clone_verification(clone_doc)
-                    failures.extend(clone_verification["failures"])
+                    rc_wait, _, err_wait = runner(
+                        [
+                            "sql",
+                            "operations",
+                            "wait",
+                            clone_operation,
+                            f"--project={project_id}",
+                            f"--timeout={wait_timeout_seconds}",
+                            "--quiet",
+                        ]
+                    )
+                    clone_elapsed_s = round(monotonic_fn() - t0, 1)
+                    if rc_wait != 0:
+                        failures.append(f"clone wait failed (op={clone_operation}, rc={rc_wait}): {err_wait.strip()}")
+                    else:
+                        clone_created = True
+                        rc_cdesc, out_cdesc, err_cdesc = runner(
+                            [
+                                "sql",
+                                "instances",
+                                "describe",
+                                clone_name,
+                                f"--project={project_id}",
+                                "--format=json",
+                                "--quiet",
+                            ]
+                        )
+                        if rc_cdesc != 0:
+                            failures.append(f"clone describe failed: {err_cdesc.strip()}")
+                        else:
+                            clone_doc = json.loads(out_cdesc)
+                            clone_verification = evaluate_clone_verification(clone_doc)
+                            failures.extend(clone_verification["failures"])
         finally:
             # Guaranteed cleanup: ALWAYS attempt to delete the drill clone so orphan leak stays $0.00
             t_del = monotonic_fn()
-            rc_del, _, err_del = runner(
-                ["sql", "instances", "delete", clone_name, f"--project={project_id}", "--quiet"]
+            rc_del, out_del, err_del = runner(
+                [
+                    "sql",
+                    "instances",
+                    "delete",
+                    clone_name,
+                    f"--project={project_id}",
+                    "--async",
+                    "--format=value(name)",
+                    "--quiet",
+                ]
             )
+            del_op = out_del.strip().splitlines()[-1].strip() if rc_del == 0 and out_del.strip() else ""
+            if rc_del == 0 and del_op:
+                rc_del, _, err_del = runner(
+                    [
+                        "sql",
+                        "operations",
+                        "wait",
+                        del_op,
+                        f"--project={project_id}",
+                        f"--timeout={wait_timeout_seconds}",
+                        "--quiet",
+                    ]
+                )
             delete_elapsed_s = round(monotonic_fn() - t_del, 1)
             if rc_del == 0:
                 clone_deleted = True
@@ -264,6 +328,7 @@ def run_restore_drill(
 
         clone_report = {
             "clone_name": clone_name,
+            "clone_operation": clone_operation,
             "clone_created": clone_created,
             "clone_elapsed_seconds": clone_elapsed_s,
             "clone_verification": clone_verification,
