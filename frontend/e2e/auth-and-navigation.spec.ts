@@ -26,6 +26,7 @@ const MENU_FLOW = [
   { href: "/lock-lab", title: "동시성 · 락 4축 실험실" },
   { href: "/vouchers", title: "회계 전표 · 회로 차단기" },
   { href: "/simulator", title: "외부 시뮬레이터 · 장애 주입" },
+  { href: "/admin", title: "운영 관리 · 비밀키 회전" },
 ];
 
 test("logs in from the login screen, lands on the dashboard and logs out", async ({ page, backend }) => {
@@ -64,11 +65,12 @@ test("restores the session on reload and renders the sidebar in business-flow or
       - link "동시성 · 락 4축 실험실 4-Axis Lock Lab"
       - link "회계 전표 · 회로 차단기 ERP Dispatch"
       - link "외부 시뮬레이터 · 장애 주입 Chaos & Webhooks"
+      - link "운영 관리 · 비밀키 회전 Admin & Secrets"
   `);
 
   await page.reload();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("통합 대시보드");
-  await expect(nav.getByRole("link")).toHaveCount(8);
+  await expect(nav.getByRole("link")).toHaveCount(9);
 });
 
 test("hides menus the tenant is not entitled to without reordering the rest", async ({ page, backend }) => {
@@ -81,6 +83,7 @@ test("hides menus the tenant is not entitled to without reordering the rest", as
     /3자 차액 대사/,
     /동시성 · 락 4축 실험실/,
     /회계 전표 · 회로 차단기/,
+    /운영 관리 · 비밀키 회전/,
   ]);
 });
 

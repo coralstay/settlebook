@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-20'
 // ---
 // [왜] WebhookSignatureVerificationFilter가 수신된 웹훅의 테넌트와 플랫폼 경로에 해당하는 현재 활성
 //   비밀키 1건을 빠르게 조회해 해시 기반 메시지 인증 코드 서명을 검증해야 한다.
@@ -18,10 +18,13 @@
 
 package com.settlebook.api.domain.auth;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface TenantWebhookSecretRepository extends JpaRepository<TenantWebhookSecretEntity, UUID> {
 	Optional<TenantWebhookSecretEntity> findByTenantIdAndPlatformCodeAndActiveTrue(UUID tenantId, String platformCode);
+
+	List<TenantWebhookSecretEntity> findAllByTenantIdOrderByPlatformCodeAscCreatedAtDesc(UUID tenantId);
 }

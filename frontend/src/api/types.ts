@@ -376,6 +376,65 @@ export interface DailyBatchGenerationResult {
   createdVoucherIds: string[];
 }
 
+export interface AdminStoreView {
+  id: string;
+  storeCode: string;
+  name: string;
+  businessRegistrationNo: string;
+  status: "ACTIVE" | "INACTIVE" | "CLOSED";
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminUserView {
+  id: string;
+  email: string;
+  role: "TENANT_ADMIN" | "FINANCE_VIEWER";
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WebhookSecretSummaryView {
+  id: string;
+  platformCode: string;
+  maskedSecret: string;
+  active: boolean;
+  createdAt: string;
+  rotatedAt: string | null;
+}
+
+export interface RotateWebhookSecretResponse {
+  id: string;
+  platformCode: string;
+  maskedSecret: string;
+  rawSecretOnce: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface OpsStatusView {
+  revision: string;
+  activeStoreCount: number;
+  activeUserCount: number;
+  activeWebhookSecretCount: number;
+  pendingVoucherCount: number;
+  failedVoucherCount: number;
+  deadLetterVoucherCount: number;
+  pendingOutboxCount: number;
+  deadLetterOutboxCount: number;
+  accountingClosedThroughDate: string | null;
+  checkedAt: string;
+}
+
+export interface RetentionPurgeSummary {
+  purgedExpiredRefreshTokens: number;
+  purgedPublishedOutboxEvents: number;
+  missingUpcomingPartitions: string[];
+  stepErrors: string[];
+  executedAt: string;
+}
+
 export interface CircuitBreakerStatus {
   name: string;
   state: "CLOSED" | "OPEN" | "HALF_OPEN" | "DISABLED" | "FORCED_OPEN" | "METRICS_ONLY";

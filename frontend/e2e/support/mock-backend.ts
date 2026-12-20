@@ -20,6 +20,8 @@
 import type { Page, Route } from "@playwright/test";
 import type {
   AccountingPeriodEventView,
+  AdminStoreView,
+  AdminUserView,
   AuthSession,
   ChaosSnapshot,
   CircuitBreakerStatus,
@@ -40,9 +42,12 @@ import type {
   SettlementRuleSpec,
   StoreView,
   VoucherView,
+  WebhookSecretSummaryView,
 } from "../../src/api/types";
 import {
   makeAccountingPeriodEvent,
+  makeAdminStore,
+  makeAdminUser,
   makeCapabilities,
   makeCircuitBreaker,
   makeDaily,
@@ -56,18 +61,22 @@ import {
   makeLockLabRunRecord,
   makeLockLabVariantResult,
   makeManualAdjustmentResult,
+  makeOpsStatus,
   makeOrderDetail,
   makeOrderSummary,
   makePage,
   makePartialRefundResult,
   makePreview,
   makeRecon,
+  makeRetentionPurgeSummary,
+  makeRotateWebhookSecretResponse,
   makeRule,
   makeRuleSpec,
   makeScenarioExecutionResult,
   makeSession,
   makeStore,
   makeVoucher,
+  makeWebhookSecretSummary,
   uuid,
 } from "../../src/test/builders";
 import { checkRequest, checkResponse } from "../../src/test/contract";
@@ -112,6 +121,19 @@ export class MockBackend {
   stores: StoreView[] = [
     makeStore({ id: IDS.storeGangnam, storeCode: "CK-GANGNAM", name: "강남직영점", businessRegistrationNo: "111-11-11111" }),
     makeStore({ id: IDS.storeHongdae, storeCode: "CK-HONGDAE", name: "홍대가맹점", businessRegistrationNo: "222-22-22222" }),
+  ];
+  adminStores: AdminStoreView[] = [
+    makeAdminStore({ id: IDS.storeGangnam, storeCode: "CK-GANGNAM", name: "강남직영점", businessRegistrationNo: "111-11-11111" }),
+    makeAdminStore({ id: IDS.storeHongdae, storeCode: "CK-HONGDAE", name: "홍대가맹점", businessRegistrationNo: "222-22-22222" }),
+  ];
+  adminUsers: AdminUserView[] = [
+    makeAdminUser({ id: uuid(901), email: "admin@settlebook.dev", role: "TENANT_ADMIN", enabled: true }),
+    makeAdminUser({ id: uuid(902), email: "viewer@settlebook.dev", role: "FINANCE_VIEWER", enabled: true }),
+  ];
+  webhookSecrets: WebhookSecretSummaryView[] = [
+    makeWebhookSecretSummary({ id: uuid(951), platformCode: "BAEMIN_SIM", maskedSecret: "dev-****cret" }),
+    makeWebhookSecretSummary({ id: uuid(952), platformCode: "COUPANG_EATS_SIM", maskedSecret: "dev-****cret" }),
+    makeWebhookSecretSummary({ id: uuid(953), platformCode: "YOGIYO_SIM", maskedSecret: "dev-****cret" }),
   ];
   daily: DailySettlementView[] = [
     makeDaily({ id: uuid(101), storeId: IDS.storeGangnam, businessDate: "2026-12-14", storeName: "강남직영점", platformCode: "COUPANG_EATS_SIM", grossSalesKrw: 30_000, netSettlementKrw: 24_000 }),
@@ -576,6 +598,50 @@ export class MockBackend {
       }
       case "GET /api/v1/vouchers/circuit-breaker":
         return respond(200, this.circuitBreaker);
+      case "GET /api/v1/admin/stores":
+        return respond(200, this.adminStores);
+      case "POST /api/v1/admin/stores": {
+        const req = body as { storeCode: string; name: string; businessRegistrationNo: string };
+        const created = makeAdminStore({
+          id: uuid(250 + this.adminStores.length),
+          storeCode: req.storeCode,
+          name: req.name,
+          businessRegistrationNo: req.businessRegistrationNo,
+        });
+        this.adminStores = [...this.adminStores, created];
+        return respond(201, created);
+      }
+      case "GET /api/v1/admin/users":
+        return respond(200, this.adminUsers);
+      case "POST /api/v1/admin/users": {
+        const req = body as { email: string; role: "TENANT_ADMIN" | "FINANCE_VIEWER" };
+        const created = makeAdminUser({
+          id: uuid(910 + this.adminUsers.length),
+          email: req.email,
+          role: req.role,
+          enabled: true,
+        });
+        this.adminUsers = [...this.adminUsers, created];
+        return respond(201, created);
+      }
+      case "GET /api/v1/admin/webhook-secrets":
+        return respond(200, this.webhookSecrets);
+      case "POST /api/v1/admin/webhook-secrets/rotate": {
+        const { platformCode } = body as { platformCode: string };
+        const rotated = makeRotateWebhookSecretResponse({
+          id: uuid(960 + this.webhookSecrets.length),
+          platformCode,
+        });
+        this.webhookSecrets = [
+          makeWebhookSecretSummary({ id: rotated.id, platformCode, maskedSecret: rotated.maskedSecret, active: true }),
+          ...this.webhookSecrets.map((s) => (s.platformCode === platformCode ? { ...s, active: false, rotatedAt: "2026-12-20T09:00:00Z" } : s)),
+        ];
+        return respond(200, rotated);
+      }
+      case "GET /api/v1/admin/ops/status":
+        return respond(200, makeOpsStatus({ activeStoreCount: this.adminStores.length, activeUserCount: this.adminUsers.length }));
+      case "POST /api/v1/admin/maintenance/retention":
+        return respond(200, makeRetentionPurgeSummary());
       case "GET /sim/chaos":
         return respond(200, this.chaos);
       case "PUT /sim/chaos": {
@@ -618,6 +684,23 @@ export class MockBackend {
           const id = decodeURIComponent(replay[1] ?? "");
           this.vouchers = this.vouchers.map((v) => (v.id === id ? { ...v, status: "SENT", lastError: null, externalVoucherNo: "ERP-REPLAYED" } : v));
           return respond(200, { voucherId: id, status: "SENT", externalVoucherNo: "ERP-REPLAYED", error: null });
+        }
+        const patchStore = /^PATCH \/api\/v1\/admin\/stores\/([^/]+)$/.exec(key);
+        if (patchStore) {
+          const id = decodeURIComponent(patchStore[1] ?? "");
+          const req = body as { name: string; businessRegistrationNo: string; status: "ACTIVE" | "INACTIVE" | "CLOSED" };
+          const updated = makeAdminStore({ id, name: req.name, businessRegistrationNo: req.businessRegistrationNo, status: req.status });
+          this.adminStores = this.adminStores.map((s) => (s.id === id ? updated : s));
+          return respond(200, updated);
+        }
+        const patchUser = /^PATCH \/api\/v1\/admin\/users\/([^/]+)$/.exec(key);
+        if (patchUser) {
+          const id = decodeURIComponent(patchUser[1] ?? "");
+          const req = body as { role: "TENANT_ADMIN" | "FINANCE_VIEWER"; enabled: boolean };
+          const existing = this.adminUsers.find((u) => u.id === id) ?? makeAdminUser({ id });
+          const updated = { ...existing, role: req.role, enabled: req.enabled };
+          this.adminUsers = this.adminUsers.map((u) => (u.id === id ? updated : u));
+          return respond(200, updated);
         }
         this.unhandled.push(`${key}${url.search}`);
         return respond(501, { detail: `unmocked ${key}` });

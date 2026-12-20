@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 주문 정규화, 복식부기 분개, 일일 정산 집계를 테넌트 내부 매장 단위로 분리 귀속하고 사업자
 //   등록번호와 운영 상태를 관리할 가맹점 마스터 모델이 필요하다.
@@ -80,5 +80,12 @@ public class StoreEntity {
 		this.status = status;
 		this.createdAt = createdAt;
 		this.updatedAt = updatedAt;
+	}
+
+	public void updateProfile(String name, String businessRegistrationNo, String status, Instant now) {
+		this.name = name;
+		this.businessRegistrationNo = businessRegistrationNo;
+		this.status = status;
+		this.updatedAt = now;
 	}
 }

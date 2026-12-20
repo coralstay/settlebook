@@ -159,6 +159,87 @@
         ],
         "type": "object"
       },
+      "AdminStoreView": {
+        "properties": {
+          "businessRegistrationNo": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE",
+              "CLOSED"
+            ],
+            "type": "string"
+          },
+          "storeCode": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessRegistrationNo",
+          "createdAt",
+          "id",
+          "name",
+          "status",
+          "storeCode",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "AdminUserView": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "TENANT_ADMIN",
+              "FINANCE_VIEWER"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "createdAt",
+          "email",
+          "enabled",
+          "id",
+          "role",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "ArchitecturalLimitView": {
         "properties": {
           "id": {
@@ -521,6 +602,68 @@
         },
         "required": [
           "ruleSpec"
+        ],
+        "type": "object"
+      },
+      "CreateStoreRequest": {
+        "properties": {
+          "businessRegistrationNo": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "storeCode": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "businessRegistrationNo",
+          "name",
+          "storeCode"
+        ],
+        "type": "object"
+      },
+      "CreateUserRequest": {
+        "properties": {
+          "email": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "password": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "TENANT_ADMIN",
+              "FINANCE_VIEWER"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "email",
+          "password",
+          "role"
         ],
         "type": "object"
       },
@@ -1632,6 +1775,78 @@
         ],
         "type": "object"
       },
+      "OpsStatusView": {
+        "properties": {
+          "accountingClosedThroughDate": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "activeStoreCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "activeUserCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "activeWebhookSecretCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "checkedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "deadLetterOutboxCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "deadLetterVoucherCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "failedVoucherCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pendingOutboxCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pendingVoucherCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "revision": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accountingClosedThroughDate",
+          "activeStoreCount",
+          "activeUserCount",
+          "activeWebhookSecretCount",
+          "checkedAt",
+          "deadLetterOutboxCount",
+          "deadLetterVoucherCount",
+          "failedVoucherCount",
+          "pendingOutboxCount",
+          "pendingVoucherCount",
+          "revision"
+        ],
+        "type": "object"
+      },
       "OrderDetailView": {
         "properties": {
           "ledgerEntries": {
@@ -2199,6 +2414,63 @@
         ],
         "type": "object"
       },
+      "RotateWebhookSecretRequest": {
+        "properties": {
+          "platformCode": {
+            "enum": [
+              "BAEMIN_SIM",
+              "COUPANG_EATS_SIM",
+              "YOGIYO_SIM"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "platformCode"
+        ],
+        "type": "object"
+      },
+      "RotateWebhookSecretResponse": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maskedSecret": {
+            "type": "string"
+          },
+          "platformCode": {
+            "type": "string"
+          },
+          "rawSecretOnce": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "active",
+          "createdAt",
+          "id",
+          "maskedSecret",
+          "platformCode",
+          "rawSecretOnce"
+        ],
+        "type": "object"
+      },
       "RoyaltyPolicy": {
         "properties": {
           "excludeDeliveryFee": {
@@ -2658,6 +2930,67 @@
         ],
         "type": "object"
       },
+      "UpdateStoreRequest": {
+        "properties": {
+          "businessRegistrationNo": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE",
+              "CLOSED"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "businessRegistrationNo",
+          "name",
+          "status"
+        ],
+        "type": "object"
+      },
+      "UpdateUserRequest": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "role": {
+            "enum": [
+              "TENANT_ADMIN",
+              "FINANCE_VIEWER"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "enabled",
+          "role"
+        ],
+        "type": "object"
+      },
       "VerifyExternalReconciliationRequest": {
         "properties": {
           "businessDate": {
@@ -2766,6 +3099,43 @@
           "sentAt",
           "status",
           "totalAmountKrw"
+        ],
+        "type": "object"
+      },
+      "WebhookSecretSummaryView": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maskedSecret": {
+            "type": "string"
+          },
+          "platformCode": {
+            "type": "string"
+          },
+          "rotatedAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "active",
+          "createdAt",
+          "id",
+          "maskedSecret",
+          "platformCode",
+          "rotatedAt"
         ],
         "type": "object"
       }
@@ -2923,6 +3293,307 @@
         },
         "tags": [
           "maintenance-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/ops/status": {
+      "get": {
+        "operationId": "getOpsStatus",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpsStatusView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "admin-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/stores": {
+      "get": {
+        "operationId": "listStores",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdminStoreView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "admin-controller"
+        ]
+      },
+      "post": {
+        "operationId": "createStore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminStoreView"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "tags": [
+          "admin-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/stores/{storeId}": {
+      "patch": {
+        "operationId": "updateStore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "storeId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminStoreView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "admin-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "operationId": "listUsers",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdminUserView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "admin-controller"
+        ]
+      },
+      "post": {
+        "operationId": "createUser",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserView"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "tags": [
+          "admin-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{userId}": {
+      "patch": {
+        "operationId": "updateUser",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "admin-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/webhook-secrets": {
+      "get": {
+        "operationId": "listWebhookSecrets",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WebhookSecretSummaryView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "admin-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/webhook-secrets/rotate": {
+      "post": {
+        "operationId": "rotateWebhookSecret",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateWebhookSecretRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotateWebhookSecretResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "admin-controller"
         ]
       }
     },
@@ -3802,7 +4473,7 @@
     },
     "/api/v1/reports/stores": {
       "get": {
-        "operationId": "listStores",
+        "operationId": "listStores_1",
         "parameters": [
           {
             "in": "query",

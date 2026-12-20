@@ -553,6 +553,7 @@ export const CONSOLE_ROUTES = [
   "/lock-lab",
   "/vouchers",
   "/simulator",
+  "/admin",
 ] as const;
 export type ConsoleRoute = (typeof CONSOLE_ROUTES)[number];
 

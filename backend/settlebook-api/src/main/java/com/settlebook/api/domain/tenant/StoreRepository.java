@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 테넌트 소속 매장을 영속화·조회하고, 동일 매장의 동시 주문 처리 시 구간 누진 로열티 Write Skew를
 //   차단하는 매장 단위 비관적 행 잠금(PESSIMISTIC_WRITE)을 JPA 단건 트랜잭션 경계로 일관 제공해야 한다.
@@ -27,6 +27,12 @@ import org.springframework.data.repository.query.Param;
 public interface StoreRepository extends JpaRepository<StoreEntity, UUID> {
 
 	List<StoreEntity> findAllByTenantId(UUID tenantId);
+
+	List<StoreEntity> findAllByTenantIdOrderByCreatedAtAsc(UUID tenantId);
+
+	Optional<StoreEntity> findByIdAndTenantId(UUID id, UUID tenantId);
+
+	Optional<StoreEntity> findByTenantIdAndStoreCodeIgnoreCase(UUID tenantId, String storeCode);
 
 	Optional<StoreEntity> findByStoreCode(String storeCode);
 

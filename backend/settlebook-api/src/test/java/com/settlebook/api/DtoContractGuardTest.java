@@ -25,6 +25,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.settlebook.api.accounting.AccountingController;
 import com.settlebook.api.accounting.AccountingPeriodService;
+import com.settlebook.api.admin.AdminController;
+import com.settlebook.api.admin.AdminService;
 import com.settlebook.api.domain.auth.RefreshTokenEntity;
 import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;
 import com.settlebook.api.domain.tenant.UserEntity;
@@ -95,6 +97,8 @@ class DtoContractGuardTest {
 		Map.entry("AccountCodeMapping", SettlementRuleSpec.AccountCodeMapping.class),
 		Map.entry("AccountingPeriodEventView", AccountingPeriodService.AccountingPeriodEventView.class),
 		Map.entry("AccountingPeriodStatusView", AccountingPeriodService.AccountingPeriodStatusView.class),
+		Map.entry("AdminStoreView", AdminService.AdminStoreView.class),
+		Map.entry("AdminUserView", AdminService.AdminUserView.class),
 		Map.entry("ArchitecturalLimitView", ExperimentViews.ArchitecturalLimitView.class),
 		Map.entry("AuthResponse", AuthController.AuthResponse.class),
 		Map.entry("CapabilitiesView", FeatureFlagService.CapabilitiesView.class),
@@ -104,6 +108,8 @@ class DtoContractGuardTest {
 		Map.entry("CreateManualAdjustmentRequest", AccountingController.CreateManualAdjustmentRequest.class),
 		Map.entry("CreatePartialRefundRequest", OrderController.CreatePartialRefundRequest.class),
 		Map.entry("CreateRuleVersionRequest", TenantRuleController.CreateRuleVersionRequest.class),
+		Map.entry("CreateStoreRequest", AdminController.CreateStoreRequest.class),
+		Map.entry("CreateUserRequest", AdminController.CreateUserRequest.class),
 		Map.entry("DailyBatchGenerationResult", VoucherDispatchService.DailyBatchGenerationResult.class),
 		Map.entry("DailySettlementView", SettlementReportService.DailySettlementView.class),
 		Map.entry("DispatchOutcome", VoucherDispatchService.DispatchOutcome.class),
@@ -127,6 +133,7 @@ class DtoContractGuardTest {
 		Map.entry("LoginRequest", AuthController.LoginRequest.class),
 		Map.entry("ManualAdjustmentResultView", AccountingPeriodService.ManualAdjustmentResultView.class),
 		Map.entry("MetricComparisonView", ExperimentViews.MetricComparisonView.class),
+		Map.entry("OpsStatusView", AdminService.OpsStatusView.class),
 		Map.entry("OrderDetailView", OrderService.OrderDetailView.class),
 		Map.entry("OrderLedgerLineView", OrderService.OrderLedgerLineView.class),
 		Map.entry("OrderLedgerView", OrderService.OrderLedgerView.class),
@@ -138,6 +145,8 @@ class DtoContractGuardTest {
 		Map.entry("ReopenAccountingPeriodRequest", AccountingController.ReopenAccountingPeriodRequest.class),
 		Map.entry("ReproducibleCommandView", ExperimentViews.ReproducibleCommandView.class),
 		Map.entry("RetentionPurgeSummary", MaintenanceRetentionWorker.RetentionPurgeSummary.class),
+		Map.entry("RotateWebhookSecretRequest", AdminController.RotateWebhookSecretRequest.class),
+		Map.entry("RotateWebhookSecretResponse", AdminService.RotateWebhookSecretResponse.class),
 		Map.entry("RoyaltyPolicy", SettlementRuleSpec.RoyaltyPolicy.class),
 		Map.entry("RoyaltyTier", SettlementRuleSpec.RoyaltyTier.class),
 		Map.entry("RuleSnapshot", TenantRuleService.RuleSnapshot.class),
@@ -149,8 +158,11 @@ class DtoContractGuardTest {
 		Map.entry("SettlementOrderInput", SettlementOrderInput.class),
 		Map.entry("SettlementRuleSpec", SettlementRuleSpec.class),
 		Map.entry("StoreView", SettlementReportService.StoreView.class),
+		Map.entry("UpdateStoreRequest", AdminController.UpdateStoreRequest.class),
+		Map.entry("UpdateUserRequest", AdminController.UpdateUserRequest.class),
 		Map.entry("VerifyExternalReconciliationRequest", ReconciliationController.VerifyExternalReconciliationRequest.class),
-		Map.entry("VoucherView", VoucherDispatchService.VoucherView.class)
+		Map.entry("VoucherView", VoucherDispatchService.VoucherView.class),
+		Map.entry("WebhookSecretSummaryView", AdminService.WebhookSecretSummaryView.class)
 	);
 
 	private static final Set<String> REQUEST_ONLY_SCHEMAS = Set.of(
@@ -158,10 +170,15 @@ class DtoContractGuardTest {
 		"CreateManualAdjustmentRequest",
 		"CreatePartialRefundRequest",
 		"CreateRuleVersionRequest",
+		"CreateStoreRequest",
+		"CreateUserRequest",
 		"GenerateDailyBatchRequest",
 		"PreviewSettlementRequest",
 		"ReopenAccountingPeriodRequest",
+		"RotateWebhookSecretRequest",
 		"RunReconciliationRequest",
+		"UpdateStoreRequest",
+		"UpdateUserRequest",
 		"VerifyExternalReconciliationRequest"
 	);
 
@@ -726,6 +743,8 @@ class DtoContractGuardTest {
 			var userEntity = new UserEntity(ID, ID, "admin@settlebook.dev", "$2a$10$secretBcryptHash", "TENANT_ADMIN", true, NOW, NOW);
 			var refreshEntity = new RefreshTokenEntity(ID, ID, ID, ID, "deadbeef-refresh-sha256-hash", NOW, NOW);
 			var webhookSecret = new TenantWebhookSecretEntity(ID, ID, "BAEMIN_SIM", "hmac-super-secret-key", true, NOW);
+			var createUserReq = new AdminController.CreateUserRequest(ID, "new@settlebook.dev", "SecretAdminPass99", "TENANT_ADMIN");
+			var rotateResp = new AdminService.RotateWebhookSecretResponse(ID, "BAEMIN_SIM", "abcd****ef01", "abcd-raw-secret-never-log-ef01", true, NOW_OFFSET);
 
 			// Act & Assert: no raw secret ever appears in toString()
 			assertThat(login.toString())
@@ -747,6 +766,12 @@ class DtoContractGuardTest {
 			assertThat(webhookSecret.toString())
 				.doesNotContain("hmac-super-secret-key")
 				.contains("BAEMIN_SIM");
+			assertThat(createUserReq.toString())
+				.doesNotContain("SecretAdminPass99")
+				.contains("[REDACTED]");
+			assertThat(rotateResp.toString())
+				.doesNotContain("abcd-raw-secret-never-log-ef01")
+				.contains("[REDACTED]");
 		}
 
 		@Test
@@ -907,6 +932,8 @@ class DtoContractGuardTest {
 		args.put("AccountCodeMapping", new Object[]{"1080", "4010", "4020", "2550", "2510", "8310", "8320", "2520", "8331", "8332"});
 		args.put("AccountingPeriodEventView", new Object[]{ID, "CLOSED", DAY, null, "월말 마감 확정", "admin@settlebook.dev", "SOLO_SELF_APPROVED", NOW_OFFSET});
 		args.put("AccountingPeriodStatusView", new Object[]{DAY, true, "SOLO_SELF_APPROVED", List.of(periodEventView)});
+		args.put("AdminStoreView", new Object[]{ID, "CK-1", "강남점", "111-11-11111", "ACTIVE", NOW_OFFSET, NOW_OFFSET});
+		args.put("AdminUserView", new Object[]{ID, "admin@settlebook.dev", "TENANT_ADMIN", true, NOW_OFFSET, NOW_OFFSET});
 		args.put("ArchitecturalLimitView", new Object[]{"L1", "메모리 경계", "Single-Flight", "한계", "완화"});
 		args.put("AuthResponse", new Object[]{"token", "Bearer", NOW, ID, ID, "admin@settlebook.dev", "TENANT_ADMIN"});
 		args.put("CapabilitiesView", new Object[]{"prod", ID.toString(), "TENANT_ADMIN", Map.of("dashboard_overview", true), List.of("dev_beta_analytics"), "settlebook-api-00008-ab1", Map.of("dashboard_insight_layout", "treatment")});
@@ -916,6 +943,8 @@ class DtoContractGuardTest {
 		args.put("CreateManualAdjustmentRequest", new Object[]{null, ID, DAY, "1080", "미수금", "4010", "매출", 15_000L, "정산 차액 수동 보정", "adj-20261217-01", null});
 		args.put("CreatePartialRefundRequest", new Object[]{null, DAY, 5_000L, "메뉴 일부 품절 환불", "pref-20261217-01"});
 		args.put("CreateRuleVersionRequest", new Object[]{null, NOW, ruleSpec});
+		args.put("CreateStoreRequest", new Object[]{null, "CK-SEONGSU", "성수직영점", "123-45-67890"});
+		args.put("CreateUserRequest", new Object[]{null, "ops@settlebook.dev", "InitPass2026", "FINANCE_VIEWER"});
 		args.put("DailyBatchGenerationResult", new Object[]{DAY, 1, 2, List.of(ID)});
 		args.put("DailySettlementView", new Object[]{ID, ID, "CK-1", "강남점", DAY, "BAEMIN_SIM", 10, 1, 100_000L, 6_800L, 3_000L, 3_000L, 0L, 0L, 9_091L, 80_000L});
 		args.put("DispatchOutcome", new Object[]{ID, "SENT", "ERP-1", null});
@@ -939,6 +968,7 @@ class DtoContractGuardTest {
 		args.put("LoginRequest", new Object[]{"admin@settlebook.dev", "Settlebook!2026"});
 		args.put("ManualAdjustmentResultView", new Object[]{ID, ID, ID, DAY, 15_000L, "SOLO_SELF_APPROVED", false, "[ADJUSTMENT|SOLO_SELF_APPROVED|admin@settlebook.dev] 보정", NOW_OFFSET});
 		args.put("MetricComparisonView", new Object[]{"erpPostCallsOnSuccess", "외부 POST 호출 수", "8", "1", "-7", true});
+		args.put("OpsStatusView", new Object[]{"settlebook-api-00012-abc", 2L, 2L, 3L, 0L, 0L, 0L, 0L, 0L, DAY, NOW_OFFSET});
 		args.put("OrderDetailView", new Object[]{orderSummary, 5_000L, 30_000L, List.of(orderLedger), List.of(orderVoucher)});
 		args.put("OrderLedgerLineView", new Object[]{(short) 1, "DEBIT", "1080", "미수금", 10_000L, null});
 		args.put("OrderLedgerView", new Object[]{ID, DAY, 1, "ORIGINAL", null, 10_000L, 10_000L, "분개", NOW_OFFSET, List.of(orderLedgerLine)});
@@ -950,6 +980,8 @@ class DtoContractGuardTest {
 		args.put("ReopenAccountingPeriodRequest", new Object[]{null, null, "오류 수정 위해 임시 해제", null});
 		args.put("ReproducibleCommandView", new Object[]{"CMD_ALL", "전체 실행", "make experiment", "설명"});
 		args.put("RetentionPurgeSummary", new Object[]{5, 12, List.of(), List.of(), NOW});
+		args.put("RotateWebhookSecretRequest", new Object[]{null, "BAEMIN_SIM"});
+		args.put("RotateWebhookSecretResponse", new Object[]{ID, "BAEMIN_SIM", "abcd****ef01", "abcd0000ef01", true, NOW_OFFSET});
 		args.put("RoyaltyPolicy", new Object[]{SettlementRuleSpec.RoyaltyType.FLAT_RATE, 300, 0L, true, List.of(), 0});
 		args.put("RoyaltyTier", new Object[]{10_000_000L, 250});
 		args.put("RuleSnapshot", new Object[]{ID, ID, 1, NOW, ruleSpec});
@@ -961,8 +993,11 @@ class DtoContractGuardTest {
 		args.put("SettlementOrderInput", new Object[]{"BAEMIN_SIM", "ORD-1", NOW, 32_000L, 3_000L, 1_000L, 0L, 0L, 0L, 0L, 0L});
 		args.put("SettlementRuleSpec", new Object[]{4, Map.of("BAEMIN_SIM", 680), false, couponPolicy, royaltyPolicy, SettlementRuleSpec.RoundingMode.HALF_UP, SettlementRuleSpec.VoucherGrouping.PER_ORDER, accounts});
 		args.put("StoreView", new Object[]{ID, "CK-1", "강남점", "111-11-11111", "ACTIVE"});
+		args.put("UpdateStoreRequest", new Object[]{null, "성수직영점", "123-45-67890", "ACTIVE"});
+		args.put("UpdateUserRequest", new Object[]{null, "FINANCE_VIEWER", true});
 		args.put("VerifyExternalReconciliationRequest", new Object[]{null, DAY, List.of(extOrderItem)});
 		args.put("VoucherView", new Object[]{ID, DAY, ID, "idem-1", "ERP_SIM", "SENT", "ERP-1", 1, null, NOW_OFFSET, "ORIGINAL", 10_000L});
+		args.put("WebhookSecretSummaryView", new Object[]{ID, "BAEMIN_SIM", "dev-****cret", true, NOW_OFFSET, null});
 		return args;
 	}
 

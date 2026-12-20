@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 배달 플랫폼 웹훅 요청을 테넌트별로 독립 검증하려면 테넌트와 플랫폼 코드 조합마다 별도의
 //   해시 기반 메시지 인증 코드(HMAC-SHA256) 비밀키와 활성 여부를 데이터베이스에 관리해야 한다.
@@ -76,5 +76,10 @@ public class TenantWebhookSecretEntity {
 		this.secretKey = secretKey;
 		this.active = active;
 		this.createdAt = createdAt;
+	}
+
+	public void markRotated(Instant now) {
+		this.active = false;
+		this.rotatedAt = now;
 	}
 }
