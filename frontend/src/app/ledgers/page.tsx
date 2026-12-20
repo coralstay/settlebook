@@ -5,14 +5,14 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 재무 담당자가 기간별 점포 정산 내역과 개별 복식부기 원장의 차변·대변 분개 균형(DEBIT == CREDIT)을
-//   OFFSET 성능 저하 없는 키셋 커서 탐색으로 정밀하게 감사할 수 있어야 한다.
+//   OFFSET 성능 저하 없는 키셋 커서 탐색으로 감사하고, Excel 호환 CSV 파일로 즉시 내보낼 수 있어야 한다.
 // [동작] 기간 필터로 /api/v1/reports/daily-settlements와 /api/v1/reports/ledgers를 조회하고,
-//   원장 행 클릭 시 차변·대변 좌우 2단 T-계정 명세를 펼치며 커서 스택으로 이전·다음 페이지를 탐색한다. 시작일이 종료일보다 늦으면 자동 조회를 건너뛴다.
-// [확인] npm run build(Next.js 프로덕션 빌드) 및 실운영 GKE 배포 환경 키셋 페이지네이션 조회로 검증한다. Vitest 회귀 테스트 src/app/ledgers/page.test.tsx도 실행한다.
-// [한계] 원장 CSV 내보내기와 계정과목별 검색 필터는 추후 확장 대상으로 남겨두었다.
+//   원장 행 클릭 시 T-계정 명세를 펼치며 일별 정산·복식부기 원장 CSV 내보내기 다운로드를 제공한다.
+// [확인] npm run build, src/app/ledgers/page.test.tsx 및 e2e/ledgers.spec.ts로 검증한다.
+// [한계] 계정과목별 검색 필터는 추후 확장 대상으로 남겨두었으며 CSV 내보내기는 서비스 상한(500일별/2,000전표)을 따른다.
 
 "use client";
 
@@ -24,10 +24,12 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Download,
   Search,
 } from "lucide-react";
 import { apiClient, DailySettlementView, KeysetLedgerPage } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
+import { triggerCsvDownload } from "@/lib/csv-download";
 import { cn, formatKrw, formatKstDateTime, monthStartKstIso, todayKstIso } from "@/lib/format";
 
 interface CursorPoint {
@@ -155,6 +157,29 @@ export default function LedgersPage() {
     }
   }
 
+  async function handleExportCsv(kind: "daily" | "ledgers") {
+    const token = accessTokenRef.current;
+    if (!token) return;
+    if (from && to && from > to) {
+      notify("error", "시작 영업일은 종료 영업일보다 늦을 수 없습니다.");
+      return;
+    }
+    try {
+      const csvText =
+        kind === "daily"
+          ? await apiClient.downloadDailySettlementsCsv(token, from, to)
+          : await apiClient.downloadLedgersCsv(token, from, to);
+      const filename =
+        kind === "daily"
+          ? `daily-settlements_${from || "all"}_${to || "all"}.csv`
+          : `ledgers_${from || "all"}_${to || "all"}.csv`;
+      triggerCsvDownload(filename, csvText);
+      notify("success", `${filename} 다운로드를 시작했습니다.`);
+    } catch (err) {
+      notify("error", err instanceof Error ? err.message : "CSV 내보내기에 실패했습니다.");
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* Filter Bar */}
@@ -187,6 +212,24 @@ export default function LedgersPage() {
         >
           <Search className="h-3.5 w-3.5" />
           기간 조회
+        </button>
+        <button
+          type="button"
+          onClick={() => void handleExportCsv("daily")}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 transition cursor-pointer"
+        >
+          <Download className="h-3.5 w-3.5 text-indigo-600" />
+          일별 정산 CSV
+        </button>
+        <button
+          type="button"
+          onClick={() => void handleExportCsv("ledgers")}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 transition cursor-pointer"
+        >
+          <Download className="h-3.5 w-3.5 text-emerald-600" />
+          복식부기 원장 CSV
         </button>
         <p className="ml-auto text-[11px] text-slate-500">
           PostgreSQL 18 월별 RANGE 파티션 프루닝 + 복합 키셋 커서 탐색 (N+1 쿼리 0건)

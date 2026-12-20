@@ -40,6 +40,9 @@ import type {
   LockLabRunRecordView,
   LockLabVariantId,
   ManualAdjustmentResultView,
+  OrderDetailView,
+  OrderSummaryView,
+  PartialRefundResultView,
   ReconciliationRunView,
   RuleSnapshot,
   SettlementCalculationResult,
@@ -339,6 +342,82 @@ export const apiClient = {
       params.set("cursorId", cursorId);
     }
     return requestJson<KeysetLedgerPage>(`${API_BASE}/api/v1/reports/ledgers?${params}`, { signal: signal ?? null }, token);
+  },
+  async downloadDailySettlementsCsv(token: string, from: string, to: string): Promise<string> {
+    const params = new URLSearchParams();
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    const resp = await fetch(`${API_BASE}/api/v1/reports/daily-settlements/export.csv?${params}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      credentials: "include",
+    });
+    if (!resp.ok) {
+      throw new Error(`일별 정산 CSV 다운로드 실패 (HTTP ${resp.status})`);
+    }
+    return resp.text();
+  },
+  async downloadLedgersCsv(token: string, from: string, to: string, limit = 500): Promise<string> {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    const resp = await fetch(`${API_BASE}/api/v1/reports/ledgers/export.csv?${params}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      credentials: "include",
+    });
+    if (!resp.ok) {
+      throw new Error(`복식부기 원장 CSV 다운로드 실패 (HTTP ${resp.status})`);
+    }
+    return resp.text();
+  },
+  listOrders(
+    token: string,
+    filters: {
+      from?: string;
+      to?: string;
+      storeId?: string;
+      platformCode?: string;
+      status?: string;
+      query?: string;
+      limit?: number;
+    } = {},
+    signal?: AbortSignal
+  ): Promise<OrderSummaryView[]> {
+    const params = new URLSearchParams();
+    if (filters.from) params.set("from", filters.from);
+    if (filters.to) params.set("to", filters.to);
+    if (filters.storeId) params.set("storeId", filters.storeId);
+    if (filters.platformCode) params.set("platformCode", filters.platformCode);
+    if (filters.status) params.set("status", filters.status);
+    if (filters.query) params.set("query", filters.query);
+    if (filters.limit) params.set("limit", String(filters.limit));
+    const suffix = params.toString() ? `?${params.toString()}` : "";
+    return requestJson<OrderSummaryView[]>(`${API_BASE}/api/v1/orders${suffix}`, { signal: signal ?? null }, token);
+  },
+  getOrderDetail(token: string, orderId: string, signal?: AbortSignal): Promise<OrderDetailView> {
+    return requestJson<OrderDetailView>(
+      `${API_BASE}/api/v1/orders/${encodeURIComponent(orderId)}`,
+      { signal: signal ?? null },
+      token
+    );
+  },
+  createPartialRefund(
+    token: string,
+    orderId: string,
+    payload: {
+      businessDate: string;
+      refundAmountKrw: number;
+      reason: string;
+      idempotencyKey: string;
+    }
+  ): Promise<PartialRefundResultView> {
+    return requestJson<PartialRefundResultView>(
+      `${API_BASE}/api/v1/orders/${encodeURIComponent(orderId)}/partial-refund`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      token
+    );
   },
   runReconciliation(token: string, businessDate: string): Promise<ReconciliationRunView> {
     return requestJson<ReconciliationRunView>(

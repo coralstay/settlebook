@@ -31,6 +31,12 @@ import type {
   LockLabRunRecordView,
   LockLabVariantResultView,
   ManualAdjustmentResultView,
+  OrderDetailView,
+  OrderLedgerLineView,
+  OrderLedgerView,
+  OrderSummaryView,
+  OrderVoucherView,
+  PartialRefundResultView,
   ReconciliationRunView,
   RuleSnapshot,
   ScenarioExecutionResultView,
@@ -601,6 +607,104 @@ export function makeExternalReconciliationDiff(
     details: { truncated: false },
     executedByEmail: "admin@settlebook.dev",
     executedAt: "2026-12-14T15:05:00Z",
+    ...overrides,
+  };
+}
+
+export function makeOrderSummary(overrides: Partial<OrderSummaryView> = {}): OrderSummaryView {
+  return {
+    id: uuid(801),
+    storeId: uuid(201),
+    storeCode: "CK-GANGNAM",
+    storeName: "강남직영점",
+    businessDate: "2026-12-14",
+    platformCode: "BAEMIN_SIM",
+    externalOrderId: "BM-ORD-1001",
+    orderStatus: "COMPLETED",
+    orderedAt: "2026-12-14T03:00:00Z",
+    grossAmountKrw: 30_000,
+    deliveryFeeKrw: 3_000,
+    platformCouponKrw: 0,
+    hqCouponKrw: 0,
+    storeCouponKrw: 0,
+    vatExemptKrw: 0,
+    netPaymentKrw: 33_000,
+    ...overrides,
+  };
+}
+
+export function makeOrderLedgerLine(overrides: Partial<OrderLedgerLineView> = {}): OrderLedgerLineView {
+  return {
+    lineNo: 1,
+    entrySide: "DEBIT",
+    accountCode: "1080",
+    accountName: "외상매출금(플랫폼)",
+    amountKrw: 33_000,
+    memo: null,
+    ...overrides,
+  };
+}
+
+export function makeOrderLedger(overrides: Partial<OrderLedgerView> = {}): OrderLedgerView {
+  return {
+    id: uuid(811),
+    businessDate: "2026-12-14",
+    ruleVersion: 2,
+    entryType: "ORIGINAL",
+    reversedEntryId: null,
+    totalDebitKrw: 33_000,
+    totalCreditKrw: 33_000,
+    description: "배달 주문 정산 분개",
+    postedAt: "2026-12-14T03:01:00Z",
+    lines: [
+      makeOrderLedgerLine({ lineNo: 1, entrySide: "DEBIT", accountCode: "1080" }),
+      makeOrderLedgerLine({ lineNo: 2, entrySide: "CREDIT", accountCode: "4010", accountName: "과세매출" }),
+    ],
+    ...overrides,
+  };
+}
+
+export function makeOrderVoucher(overrides: Partial<OrderVoucherView> = {}): OrderVoucherView {
+  return {
+    id: uuid(821),
+    businessDate: "2026-12-14",
+    ledgerEntryId: uuid(811),
+    idempotencyKey: "VCH:ORIG:BAEMIN_SIM:BM-ORD-1001",
+    erpProvider: "ERP_SIM",
+    status: "SENT",
+    externalVoucherNo: "ERP-0801",
+    attemptCount: 1,
+    lastError: null,
+    sentAt: "2026-12-14T03:01:05Z",
+    entryType: "ORIGINAL",
+    totalAmountKrw: 33_000,
+    ...overrides,
+  };
+}
+
+export function makeOrderDetail(overrides: Partial<OrderDetailView> = {}): OrderDetailView {
+  return {
+    order: makeOrderSummary(),
+    totalRefundedKrw: 0,
+    remainingRefundableKrw: 33_000,
+    ledgerEntries: [makeOrderLedger()],
+    vouchers: [makeOrderVoucher()],
+    ...overrides,
+  };
+}
+
+export function makePartialRefundResult(overrides: Partial<PartialRefundResultView> = {}): PartialRefundResultView {
+  return {
+    orderId: uuid(801),
+    ledgerEntryId: uuid(831),
+    voucherId: uuid(832),
+    businessDate: "2026-12-15",
+    refundAmountKrw: 11_000,
+    remainingRefundableKrw: 22_000,
+    orderStatus: "PARTIALLY_CANCELLED",
+    duplicateIgnored: false,
+    description: "[PARTIAL_REFUND|BM-ORD-1001|admin@settlebook.dev] 사이드 품절 환불",
+    postedAt: "2026-12-15T04:00:00Z",
     ...overrides,
   };
 }

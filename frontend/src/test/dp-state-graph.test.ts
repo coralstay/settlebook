@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 동적 계획법 경로 생성기 자체에 경계값·오류 처리 결함이 있거나, 새 라우트·링크·피처·필터가 그래프 모델에서 누락되면
 //   전수 회귀 검증이 거짓 통과한다. Code Complete 2판 22장(경계값·잘못된 데이터), Vladimir Khorikov 단위 테스트(출력 기반 AAA),
@@ -147,14 +147,15 @@ describe("Held-Karp Bitmask DP & Eulerian Circuit (Boundary-Value Analysis: n=0,
     expect(weighted.order).toEqual([...CONSOLE_ROUTES, "/"]);
   });
 
-  it("covers all 7x6 = 42 directed route transitions in an exact 42-step Eulerian circuit", () => {
+  it("covers all N*(N-1) directed route transitions in an exact Eulerian circuit", () => {
     // Act
+    const expectedEdges = CONSOLE_ROUTES.length * (CONSOLE_ROUTES.length - 1);
     const tour = buildEulerianRouteTransitionTour(CONSOLE_ROUTES);
     const uniquePairs = new Set(tour.map((e) => `${e.from}->${e.to}`));
 
     // Assert
-    expect(tour).toHaveLength(42);
-    expect(uniquePairs.size).toBe(42);
+    expect(tour).toHaveLength(expectedEdges);
+    expect(uniquePairs.size).toBe(expectedEdges);
     expect(tour[0]?.from).toBe("/");
     expect(tour.at(-1)?.to).toBe("/");
     for (let i = 1; i < tour.length; i += 1) {

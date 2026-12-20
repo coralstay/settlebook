@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 원장 화면은 키셋 커서 스택으로 앞뒤 페이지를 오가므로 커서가 한 칸이라도 어긋나면 같은 페이지를 다시 보거나
 //   페이지를 건너뛰고, T-계정은 차변·대변 라인이 섞여 와도 각 칸에 라인 번호 순서대로 그려져야 한다.
@@ -33,6 +33,8 @@ import LedgersPage from "./page";
 const api = vi.hoisted(() => ({
   listDailySettlements: vi.fn<typeof apiClient.listDailySettlements>(),
   listLedgersKeyset: vi.fn<typeof apiClient.listLedgersKeyset>(),
+  downloadDailySettlementsCsv: vi.fn<typeof apiClient.downloadDailySettlementsCsv>(),
+  downloadLedgersCsv: vi.fn<typeof apiClient.downloadLedgersCsv>(),
 }));
 
 vi.mock("@/components/auth-provider", () => ({ useAuth: vi.fn() }));
@@ -201,5 +203,30 @@ describe("LedgersPage", () => {
     expect(auth.notify).toHaveBeenCalledWith("error", "시작 영업일은 종료 영업일보다 늦을 수 없습니다.");
     expect(listLedgers.mock.calls.length).toBe(callsBefore);
     expect(listDaily.mock.calls.length).toBe(callsBefore);
+  });
+
+  it("downloads daily settlements and ledger CSV files and reports download errors", async () => {
+    listLedgers.mockResolvedValue(makePage([makeEntry()]));
+    api.downloadDailySettlementsCsv.mockResolvedValue("\uFEFFbusinessDate\r\n2026-12-14\r\n");
+    api.downloadLedgersCsv.mockRejectedValueOnce(new Error("CSV failed"));
+    const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:ledger-csv");
+    const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+
+    render(<LedgersPage />);
+    await screen.findByText("홍대점");
+
+    fireEvent.click(screen.getByRole("button", { name: /일별 정산 CSV/ }));
+    await waitFor(() =>
+      expect(api.downloadDailySettlementsCsv).toHaveBeenCalledWith("access-token", "2026-12-01", "2026-12-15")
+    );
+    expect(auth.notify).toHaveBeenCalledWith("success", expect.stringContaining("daily-settlements_"));
+
+    fireEvent.click(screen.getByRole("button", { name: /복식부기 원장 CSV/ }));
+    await waitFor(() => expect(auth.notify).toHaveBeenCalledWith("error", "CSV failed"));
+
+    createUrl.mockRestore();
+    revokeUrl.mockRestore();
+    clickSpy.mockRestore();
   });
 });

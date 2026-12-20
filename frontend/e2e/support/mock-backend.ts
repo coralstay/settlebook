@@ -34,6 +34,7 @@ import type {
   LockLabExperimentId,
   LockLabRunRecordView,
   LockLabVariantId,
+  OrderSummaryView,
   ReconciliationRunView,
   RuleSnapshot,
   SettlementRuleSpec,
@@ -54,7 +55,10 @@ import {
   makeLockLabRunRecord,
   makeLockLabVariantResult,
   makeManualAdjustmentResult,
+  makeOrderDetail,
+  makeOrderSummary,
   makePage,
+  makePartialRefundResult,
   makePreview,
   makeRecon,
   makeRule,
@@ -145,6 +149,7 @@ export class MockBackend {
   externalDiffs: ExternalReconciliationDiffView[] = [makeExternalReconciliationDiff()];
   accountingPeriodEvents: AccountingPeriodEventView[] = [makeAccountingPeriodEvent()];
   closedThroughDate: string | null = "2026-12-14";
+  orders: OrderSummaryView[] = [makeOrderSummary()];
   rules: RuleSnapshot[] = [
     makeRule({ id: uuid(602), version: 2, effectiveFrom: "2026-12-10T00:00:00Z", ruleSpec: makeRuleSpec({ businessDayCutoffHour: 5 }) }),
     makeRule({ id: uuid(601), version: 1, effectiveFrom: "2026-12-01T00:00:00Z" }),
@@ -258,6 +263,20 @@ export class MockBackend {
         return respond(200, this.stores);
       case "GET /api/v1/reports/daily-settlements":
         return respond(200, this.daily);
+      case "GET /api/v1/reports/daily-settlements/export.csv":
+        return route.fulfill({
+          status: 200,
+          contentType: "text/csv;charset=UTF-8",
+          body: "\uFEFFbusinessDate,storeCode,storeName\r\n2026-12-14,CK-GANGNAM,강남직영점\r\n",
+        });
+      case "GET /api/v1/reports/ledgers/export.csv":
+        return route.fulfill({
+          status: 200,
+          contentType: "text/csv;charset=UTF-8",
+          body: "\uFEFFbusinessDate,ledgerEntryId,entryType\r\n2026-12-14,00000000-0000-4000-8000-000000000314,ORIGINAL\r\n",
+        });
+      case "GET /api/v1/orders":
+        return respond(200, this.orders);
       case "GET /api/v1/reports/ledgers": {
         const page = this.ledgerPages.get(`${query.cursorDate ?? ""}|${query.cursorId ?? ""}`);
         return page ? respond(200, page) : respond(400, { detail: "unknown cursor" });
@@ -562,6 +581,25 @@ export class MockBackend {
         });
       }
       default: {
+        const orderDetail = /^GET \/api\/v1\/orders\/([^/]+)$/.exec(key);
+        if (orderDetail) {
+          const orderId = decodeURIComponent(orderDetail[1] ?? "");
+          const found = this.orders.find((o) => o.id === orderId) ?? this.orders[0];
+          return respond(200, makeOrderDetail({ order: found ?? makeOrderSummary({ id: orderId }) }));
+        }
+        const partialRefund = /^POST \/api\/v1\/orders\/([^/]+)\/partial-refund$/.exec(key);
+        if (partialRefund) {
+          const orderId = decodeURIComponent(partialRefund[1] ?? "");
+          const req = body as { businessDate: string; refundAmountKrw: number; reason: string };
+          return respond(
+            200,
+            makePartialRefundResult({
+              orderId,
+              businessDate: req.businessDate,
+              refundAmountKrw: req.refundAmountKrw,
+            })
+          );
+        }
         const replay = /^POST \/api\/v1\/vouchers\/([^/]+)\/replay$/.exec(key);
         if (replay) {
           const id = decodeURIComponent(replay[1] ?? "");

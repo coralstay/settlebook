@@ -462,6 +462,43 @@
         ],
         "type": "object"
       },
+      "CreatePartialRefundRequest": {
+        "properties": {
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "maxLength": 64,
+            "minLength": 0,
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 400,
+            "minLength": 0,
+            "type": "string"
+          },
+          "refundAmountKrw": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "businessDate",
+          "idempotencyKey",
+          "reason",
+          "refundAmountKrw"
+        ],
+        "type": "object"
+      },
       "CreateRuleVersionRequest": {
         "properties": {
           "effectiveFrom": {
@@ -1540,6 +1577,395 @@
           "improved",
           "key",
           "label"
+        ],
+        "type": "object"
+      },
+      "OrderDetailView": {
+        "properties": {
+          "ledgerEntries": {
+            "items": {
+              "$ref": "#/components/schemas/OrderLedgerView"
+            },
+            "type": "array"
+          },
+          "order": {
+            "$ref": "#/components/schemas/OrderSummaryView"
+          },
+          "remainingRefundableKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "totalRefundedKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "vouchers": {
+            "items": {
+              "$ref": "#/components/schemas/OrderVoucherView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ledgerEntries",
+          "order",
+          "remainingRefundableKrw",
+          "totalRefundedKrw",
+          "vouchers"
+        ],
+        "type": "object"
+      },
+      "OrderLedgerLineView": {
+        "properties": {
+          "accountCode": {
+            "type": "string"
+          },
+          "accountName": {
+            "type": "string"
+          },
+          "amountKrw": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "entrySide": {
+            "enum": [
+              "DEBIT",
+              "CREDIT"
+            ],
+            "type": "string"
+          },
+          "lineNo": {
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "memo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "accountCode",
+          "accountName",
+          "amountKrw",
+          "entrySide",
+          "lineNo",
+          "memo"
+        ],
+        "type": "object"
+      },
+      "OrderLedgerView": {
+        "properties": {
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "entryType": {
+            "enum": [
+              "ORIGINAL",
+              "REVERSAL",
+              "ADJUSTMENT"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/OrderLedgerLineView"
+            },
+            "type": "array"
+          },
+          "postedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reversedEntryId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ruleVersion": {
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "totalCreditKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "totalDebitKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "businessDate",
+          "description",
+          "entryType",
+          "id",
+          "lines",
+          "postedAt",
+          "reversedEntryId",
+          "ruleVersion",
+          "totalCreditKrw",
+          "totalDebitKrw"
+        ],
+        "type": "object"
+      },
+      "OrderSummaryView": {
+        "properties": {
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "deliveryFeeKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "externalOrderId": {
+            "type": "string"
+          },
+          "grossAmountKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hqCouponKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "netPaymentKrw": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "orderStatus": {
+            "enum": [
+              "COMPLETED",
+              "PARTIALLY_CANCELLED",
+              "CANCELLED",
+              "ADJUSTED"
+            ],
+            "type": "string"
+          },
+          "orderedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "platformCode": {
+            "type": "string"
+          },
+          "platformCouponKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "storeCode": {
+            "type": "string"
+          },
+          "storeCouponKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "storeId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "storeName": {
+            "type": "string"
+          },
+          "vatExemptKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "businessDate",
+          "deliveryFeeKrw",
+          "externalOrderId",
+          "grossAmountKrw",
+          "hqCouponKrw",
+          "id",
+          "netPaymentKrw",
+          "orderStatus",
+          "orderedAt",
+          "platformCode",
+          "platformCouponKrw",
+          "storeCode",
+          "storeCouponKrw",
+          "storeId",
+          "storeName",
+          "vatExemptKrw"
+        ],
+        "type": "object"
+      },
+      "OrderVoucherView": {
+        "properties": {
+          "attemptCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "entryType": {
+            "enum": [
+              "ORIGINAL",
+              "REVERSAL",
+              "ADJUSTMENT"
+            ],
+            "type": "string"
+          },
+          "erpProvider": {
+            "type": "string"
+          },
+          "externalVoucherNo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "type": "string"
+          },
+          "lastError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ledgerEntryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sentAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "SENT",
+              "FAILED",
+              "DEAD_LETTER"
+            ],
+            "type": "string"
+          },
+          "totalAmountKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "attemptCount",
+          "businessDate",
+          "entryType",
+          "erpProvider",
+          "externalVoucherNo",
+          "id",
+          "idempotencyKey",
+          "lastError",
+          "ledgerEntryId",
+          "sentAt",
+          "status",
+          "totalAmountKrw"
+        ],
+        "type": "object"
+      },
+      "PartialRefundResultView": {
+        "properties": {
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "duplicateIgnored": {
+            "type": "boolean"
+          },
+          "ledgerEntryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "orderId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "orderStatus": {
+            "enum": [
+              "COMPLETED",
+              "PARTIALLY_CANCELLED",
+              "CANCELLED",
+              "ADJUSTED"
+            ],
+            "type": "string"
+          },
+          "postedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "refundAmountKrw": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "remainingRefundableKrw": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "voucherId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "businessDate",
+          "description",
+          "duplicateIgnored",
+          "ledgerEntryId",
+          "orderId",
+          "orderStatus",
+          "postedAt",
+          "refundAmountKrw",
+          "remainingRefundableKrw",
+          "voucherId"
         ],
         "type": "object"
       },
@@ -2709,6 +3135,182 @@
         ]
       }
     },
+    "/api/v1/orders": {
+      "get": {
+        "operationId": "listOrders",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "storeId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "platformCode",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OrderSummaryView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "order-controller"
+        ]
+      }
+    },
+    "/api/v1/orders/{orderId}": {
+      "get": {
+        "operationId": "getOrderDetail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDetailView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "order-controller"
+        ]
+      }
+    },
+    "/api/v1/orders/{orderId}/partial-refund": {
+      "post": {
+        "operationId": "createPartialRefund",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePartialRefundRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartialRefundResultView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "order-controller"
+        ]
+      }
+    },
     "/api/v1/reconciliations": {
       "get": {
         "operationId": "listRuns",
@@ -2942,6 +3544,73 @@
         ]
       }
     },
+    "/api/v1/reports/daily-settlements/export.csv": {
+      "get": {
+        "operationId": "exportDailySettlementsCsv",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "storeId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "platformCode",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv;charset=UTF-8": {
+                "schema": {
+                  "format": "byte",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "settlement-report-controller"
+        ]
+      }
+    },
     "/api/v1/reports/ledgers": {
       "get": {
         "operationId": "listLedgersKeyset",
@@ -3008,6 +3677,66 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/KeysetLedgerPage"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "settlement-report-controller"
+        ]
+      }
+    },
+    "/api/v1/reports/ledgers/export.csv": {
+      "get": {
+        "operationId": "exportLedgersCsv",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv;charset=UTF-8": {
+                "schema": {
+                  "format": "byte",
+                  "type": "string"
                 }
               }
             },

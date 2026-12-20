@@ -277,6 +277,83 @@ export interface ManualAdjustmentResultView {
   postedAt: string;
 }
 
+export interface OrderSummaryView {
+  id: string;
+  storeId: string;
+  storeCode: string;
+  storeName: string;
+  businessDate: string;
+  platformCode: string;
+  externalOrderId: string;
+  orderStatus: "COMPLETED" | "PARTIALLY_CANCELLED" | "CANCELLED" | "ADJUSTED";
+  orderedAt: string;
+  grossAmountKrw: number;
+  deliveryFeeKrw: number;
+  platformCouponKrw: number;
+  hqCouponKrw: number;
+  storeCouponKrw: number;
+  vatExemptKrw: number;
+  netPaymentKrw: number;
+}
+
+export interface OrderLedgerLineView {
+  lineNo: number;
+  entrySide: "DEBIT" | "CREDIT";
+  accountCode: string;
+  accountName: string;
+  amountKrw: number;
+  memo: string | null;
+}
+
+export interface OrderLedgerView {
+  id: string;
+  businessDate: string;
+  ruleVersion: number;
+  entryType: "ORIGINAL" | "REVERSAL" | "ADJUSTMENT";
+  reversedEntryId: string | null;
+  totalDebitKrw: number;
+  totalCreditKrw: number;
+  description: string;
+  postedAt: string;
+  lines: OrderLedgerLineView[];
+}
+
+export interface OrderVoucherView {
+  id: string;
+  businessDate: string;
+  ledgerEntryId: string;
+  idempotencyKey: string;
+  erpProvider: string;
+  status: "PENDING" | "SENT" | "FAILED" | "DEAD_LETTER";
+  externalVoucherNo: string | null;
+  attemptCount: number;
+  lastError: string | null;
+  sentAt: string | null;
+  entryType: "ORIGINAL" | "REVERSAL" | "ADJUSTMENT";
+  totalAmountKrw: number;
+}
+
+export interface OrderDetailView {
+  order: OrderSummaryView;
+  totalRefundedKrw: number;
+  remainingRefundableKrw: number;
+  ledgerEntries: OrderLedgerView[];
+  vouchers: OrderVoucherView[];
+}
+
+export interface PartialRefundResultView {
+  orderId: string;
+  ledgerEntryId: string;
+  voucherId: string | null;
+  businessDate: string;
+  refundAmountKrw: number;
+  remainingRefundableKrw: number;
+  orderStatus: "COMPLETED" | "PARTIALLY_CANCELLED" | "CANCELLED" | "ADJUSTED";
+  duplicateIgnored: boolean;
+  description: string;
+  postedAt: string;
+}
+
 export interface VoucherView {
   id: string;
   businessDate: string;
