@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-18'
-# updated_date: '2026-12-19'
+# updated_date: '2026-12-20'
 # ---
 
 name: Infrastructure Drift & Live Guardrail Check
@@ -72,6 +72,8 @@ jobs:
         env:
           PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
           BILLING_ACCOUNT_ID: ${{ secrets.GCP_BILLING_ACCOUNT_ID }}
+          ALERT_EMAIL: ${{ secrets.GCP_ALERT_EMAIL }}
+          ALERT_WEBHOOK_URL: ${{ secrets.GCP_ALERT_WEBHOOK_URL }}
         run: |
           TFSTATE_BUCKET="${PROJECT_ID}-tfstate"
           terraform -chdir="${TF_DIR}" init -input=false \
@@ -88,6 +90,8 @@ jobs:
             -var="billing_account_id=${BILLING_ACCOUNT_ID}" \
             -var="budget_currency=KRW" \
             -var="monthly_budget_amount=15000" \
+            -var="alert_email=${ALERT_EMAIL}" \
+            -var="alert_webhook_url=${ALERT_WEBHOOK_URL}" \
             > tf-drift-plan.txt 2>&1
           PLAN_RC=$?
           set -e

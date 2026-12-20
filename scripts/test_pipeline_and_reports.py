@@ -707,6 +707,33 @@ class CiCdPipelineContractTest(unittest.TestCase):
         self.assertIn("core:\n        enabled: false", serverless_cfg)
         self.assertIn("pubsub:\n        enabled: false", serverless_cfg)
 
+    def test_cloud_monitoring_alerts_dashboard_and_drift_logging_viewer_contract(self) -> None:
+        monitoring_tf = (TERRAFORM_DIR / "monitoring.tf").read_text(encoding="utf-8")
+        for token in (
+            'resource "google_monitoring_notification_channel" "email"',
+            'resource "google_monitoring_notification_channel" "webhook"',
+            'resource "google_logging_metric" "erp_circuit_breaker_events"',
+            'resource "google_logging_metric" "api_severe_errors"',
+            'resource "google_monitoring_alert_policy" "cloudsql_high_cpu"',
+            'resource "google_monitoring_alert_policy" "cloudsql_disk_and_connections"',
+            'resource "google_monitoring_alert_policy" "cloudrun_5xx_spike"',
+            'resource "google_monitoring_alert_policy" "cloudrun_high_latency"',
+            'resource "google_monitoring_alert_policy" "erp_circuit_breaker_open"',
+            'resource "google_monitoring_alert_policy" "api_severe_errors"',
+            'resource "google_monitoring_dashboard" "settlebook_ops"',
+            "notification_channels = local.alert_notification_channels",
+            "docs/runbooks/incident-response.md",
+        ):
+            self.assertIn(token, monitoring_tf, f"monitoring.tf missing {token}")
+
+        iam_tf = (TERRAFORM_DIR / "iam_wif.tf").read_text(encoding="utf-8")
+        self.assertIn('"roles/logging.viewer"', iam_tf)
+        self.assertIn("monitoring_notification_channels = local.alert_notification_channels", iam_tf)
+
+        drift_wf = (WORKFLOWS_DIR / "drift-check.yml").read_text(encoding="utf-8")
+        self.assertIn("GCP_ALERT_EMAIL", drift_wf)
+        self.assertIn("GCP_ALERT_WEBHOOK_URL", drift_wf)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -91,6 +91,29 @@ variable "monthly_budget_amount" {
   default     = 10
 }
 
+variable "alert_email" {
+  description = "Optional email address for Google Cloud Monitoring and Billing budget alerts (empty disables email channel)"
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.alert_email == "" || strcontains(var.alert_email, "@")
+    error_message = "alert_email must be empty or a valid email address containing '@'."
+  }
+}
+
+variable "alert_webhook_url" {
+  description = "Optional HTTPS webhook URL (Slack/Discord/PagerDuty compatible) for Cloud Monitoring alerts (empty disables webhook channel)"
+  type        = string
+  default     = ""
+  sensitive   = true
+
+  validation {
+    condition     = var.alert_webhook_url == "" || startswith(var.alert_webhook_url, "https://")
+    error_message = "alert_webhook_url must be empty or start with 'https://'."
+  }
+}
+
 variable "authorized_control_plane_cidrs" {
   description = "CIDR blocks authorized to reach the GKE control plane endpoint"
   type = list(object({

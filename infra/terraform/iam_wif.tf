@@ -223,6 +223,7 @@ resource "google_project_iam_member" "ci_drift_readonly_roles" {
     "roles/artifactregistry.reader",
     "roles/run.viewer",
     "roles/monitoring.viewer",
+    "roles/logging.viewer",
     "roles/iam.securityReviewer",
     "roles/iam.workloadIdentityPoolViewer",
     "roles/compute.viewer",
@@ -356,5 +357,13 @@ resource "google_billing_budget" "monthly_guard" {
   }
   threshold_rules {
     threshold_percent = 1.0
+  }
+
+  dynamic "all_updates_rule" {
+    for_each = length(local.alert_notification_channels) > 0 ? [1] : []
+    content {
+      monitoring_notification_channels = local.alert_notification_channels
+      disable_default_iam_recipients   = false
+    }
   }
 }
