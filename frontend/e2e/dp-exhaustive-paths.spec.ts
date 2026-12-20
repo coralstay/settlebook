@@ -71,7 +71,7 @@ const VOUCHER_FILTER_META: Record<
   DEAD_LETTER: { label: "격리 보관 (DEAD_LETTER)", queryStatus: "DEAD_LETTER", expectedTotalRows: 2 },
 };
 
-test("executes the complete 7x6=42 directed route transition Eulerian tour without full reloads", async ({ page }) => {
+test("executes the complete N*(N-1) directed route transition Eulerian tour without full reloads", async ({ page }) => {
   test.setTimeout(90_000);
 
   // Arrange
@@ -105,7 +105,7 @@ test("executes the complete 7x6=42 directed route transition Eulerian tour witho
   }
 
   // Assert
-  expect(coveredEdgeIds.size).toBe(42);
+  expect(coveredEdgeIds.size).toBe(CONSOLE_ROUTES.length * (CONSOLE_ROUTES.length - 1));
   expect(currentRoute).toBe("/");
   expect(await page.evaluate(() => (window as unknown as { __dpSpaMarker?: string }).__dpSpaMarker)).toBe("alive");
 });
@@ -264,7 +264,7 @@ test("executes all 6 AUTH_DECISION_DAG paths and recovers transparently from 401
           });
           backend.features = { ...defaultFeatures, rule_studio: false, chaos_simulator: false };
           await page.goto("/");
-          await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(5);
+          await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(CONSOLE_ROUTES.length - 2);
           break;
         case "auth:logout-admin":
         case "auth:logout-viewer":
