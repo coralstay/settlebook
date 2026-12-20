@@ -5,26 +5,40 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-20'
 // ---
-// [왜] 화면은 이력의 첫 행(백엔드 영업일·실행 시각 내림차순)을 최신 결과로 요약하므로, 요약 대상이나 흐름 단계 순서가
-//   바뀌면 과거 결과를 현재 결과로 오인하고, 읽기 전용 사용자가 대사를 실행할 수 있으면 권한 경계가 깨진다.
-// [동작] 준비: apiClient·useAuth 모의, Date만 2026-12-15(KST) 고정 → 실행: ReconciliationPage render, 실행 클릭 →
-//   단언: 요약 제목의 영업일, 1·2·3단계 순서, 머리글·행 순서, 누락 상세값 0 표시, 실행 인자·결과 알림·재조회,
-//   권한 비활성화, PIPELINE_IN_FLIGHT 배지 및 /lock-lab 이동 링크.
+// [왜] 화면은 1계층 대사 이력 첫 행 요약·흐름 순서·권한 경계뿐 아니라 2계층 외부 정본 대사 실행·감사 이력과
+//   회계 기간 마감 잠금·단독 운영자 수동 보정 전표(ADJUSTMENT) 발행 탭도 계약대로 동작해야 한다.
+// [동작] 준비: apiClient·useAuth 모의, Date만 2026-12-15(KST) 고정 → 실행: ReconciliationPage render 및 3개 탭 전환·실행 →
+//   단언: 1계층 요약·이력·권한·PIPELINE_IN_FLIGHT 배지, 2계층 외부 대사 실행 및 차집합 이력, 회계 기간 마감·수동 보정 호출 검증.
 // [확인] cd frontend && npx vitest run src/app/reconciliation
-// [한계] 불일치 원인 분석(어느 주문이 빠졌는지)은 2계층 외부 원천 대사 API 영역이라 여기서는 검증하지 않는다.
+// [한계] 실제 DB 불변 트리거 및 행 수준 보안 격리는 백엔드 AccountingPeriodAndExternalReconIntegrationTest가 검증한다.
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { apiClient } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
+import {
+  makeAccountingPeriodEvent,
+  makeAccountingPeriodStatus,
+  makeExternalGroundTruthReport,
+  makeExternalReconciliationDiff,
+  makeManualAdjustmentResult,
+  makeStore,
+} from "@/test/builders";
 import { authValue, bodyRows, firstCellTexts, headerTexts, makeRecon } from "@/test/fixtures";
 import ReconciliationPage from "./page";
 
 const api = vi.hoisted(() => ({
   listReconciliations: vi.fn<typeof apiClient.listReconciliations>(),
   runReconciliation: vi.fn<typeof apiClient.runReconciliation>(),
+  listExternalReconciliations: vi.fn<typeof apiClient.listExternalReconciliations>(),
+  verifyExternalReconciliation: vi.fn<typeof apiClient.verifyExternalReconciliation>(),
+  getAccountingPeriods: vi.fn<typeof apiClient.getAccountingPeriods>(),
+  closeAccountingPeriod: vi.fn<typeof apiClient.closeAccountingPeriod>(),
+  reopenAccountingPeriod: vi.fn<typeof apiClient.reopenAccountingPeriod>(),
+  createManualAdjustment: vi.fn<typeof apiClient.createManualAdjustment>(),
+  listStores: vi.fn<typeof apiClient.listStores>(),
 }));
 
 vi.mock("@/components/auth-provider", () => ({ useAuth: vi.fn() }));
@@ -53,6 +67,13 @@ describe("ReconciliationPage", () => {
     auth = authValue();
     vi.mocked(useAuth).mockReturnValue(auth);
     listRuns.mockResolvedValue(RUNS);
+    api.listExternalReconciliations.mockResolvedValue([makeExternalReconciliationDiff()]);
+    api.verifyExternalReconciliation.mockResolvedValue(makeExternalGroundTruthReport());
+    api.getAccountingPeriods.mockResolvedValue(makeAccountingPeriodStatus());
+    api.closeAccountingPeriod.mockResolvedValue(makeAccountingPeriodEvent());
+    api.reopenAccountingPeriod.mockResolvedValue(makeAccountingPeriodEvent({ action: "REOPENED", closedThroughDate: null }));
+    api.createManualAdjustment.mockResolvedValue(makeManualAdjustmentResult());
+    api.listStores.mockResolvedValue([makeStore()]);
   });
 
   afterEach(() => {
@@ -135,5 +156,40 @@ describe("ReconciliationPage", () => {
 
     render(<ReconciliationPage />);
     expect(await screen.findByText(/PIPELINE_IN_FLIGHT · 경보 억제/)).toBeTruthy();
+  });
+
+  it("switches to Tier-2 external ground-truth tab, runs verification, and displays persisted history", async () => {
+    render(<ReconciliationPage />);
+    await screen.findByText("최근 대사 검증 결과 (2026-12-14)");
+
+    fireEvent.click(screen.getByRole("button", { name: /2계층 외부 정본 대사/ }));
+    expect(await screen.findByText(/2계층 외부 차집합 영속 감사 이력/)).toBeTruthy();
+    expect(api.listExternalReconciliations).toHaveBeenCalledWith("access-token");
+
+    fireEvent.click(screen.getByRole("button", { name: /2계층 외부 정본 대사 실행/ }));
+    await waitFor(() =>
+      expect(api.verifyExternalReconciliation).toHaveBeenCalledWith("access-token", "2026-12-15", [])
+    );
+    expect(await screen.findByText(/방금 실행한 2계층 대사 결과/)).toBeTruthy();
+  });
+
+  it("switches to accounting period tab, closes period, and submits solo-admin manual adjustment", async () => {
+    render(<ReconciliationPage />);
+    await screen.findByText("최근 대사 검증 결과 (2026-12-14)");
+
+    fireEvent.click(screen.getByRole("button", { name: /회계 기간 마감 · 수동 보정/ }));
+    expect(await screen.findByText(/SOLO_SELF_APPROVED/)).toBeTruthy();
+    expect(api.getAccountingPeriods).toHaveBeenCalledWith("access-token");
+    expect(api.listStores).toHaveBeenCalledWith("access-token");
+
+    fireEvent.change(screen.getByLabelText("마감 사유 (필수)"), { target: { value: "12월 마감 확정" } });
+    fireEvent.click(screen.getByRole("button", { name: /회계 기간 마감 잠금/ }));
+    await waitFor(() =>
+      expect(api.closeAccountingPeriod).toHaveBeenCalledWith("access-token", "2026-12-15", "12월 마감 확정")
+    );
+
+    fireEvent.change(screen.getByLabelText(/보정 사유/), { target: { value: "프로모션 차액 정정" } });
+    fireEvent.click(screen.getByRole("button", { name: /수동 보정 전표 발행/ }));
+    await waitFor(() => expect(api.createManualAdjustment).toHaveBeenCalledTimes(1));
   });
 });

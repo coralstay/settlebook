@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-20'
 // ---
 // [왜] HTTP 전송·인증 재시도 로직(client.ts)과 순수 계약 타입 정의를 분리해 파일 가독성과 유지보수성을 높인다.
 // [동작] 인증 세션, 가맹점, 정산 규칙, 복식부기 원장, 3자 대사, 전표, 회로 차단기, 시뮬레이터 응답 인터페이스를 내보낸다.
@@ -223,6 +223,58 @@ export interface ExternalGroundTruthReport {
   missingInExternalErpVouchers: string[];
   orphanInExternalErpVouchers: string[];
   erpAmountDriftVouchers: string[];
+}
+
+export interface ExternalReconciliationDiffView {
+  id: string;
+  businessDate: string;
+  status: "MATCHED" | "MISMATCHED";
+  alertable: boolean;
+  reasonCodes: string[];
+  internalRunId: string;
+  externalPlatformOrderCount: number;
+  internalOrderCount: number;
+  externalErpVoucherCount: number;
+  internalSentVoucherCount: number;
+  missingInSettlebookCount: number;
+  extraInSettlebookCount: number;
+  platformAmountDriftCount: number;
+  missingInErpCount: number;
+  orphanInErpCount: number;
+  erpAmountDriftCount: number;
+  details: Record<string, unknown>;
+  executedByEmail: string;
+  executedAt: string;
+}
+
+export interface AccountingPeriodEventView {
+  id: string;
+  action: "CLOSED" | "REOPENED";
+  closedThroughDate: string | null;
+  previousClosedThroughDate: string | null;
+  reason: string;
+  actorEmail: string;
+  approvalMode: "SOLO_SELF_APPROVED" | "DUAL_APPROVED";
+  createdAt: string;
+}
+
+export interface AccountingPeriodStatusView {
+  closedThroughDate: string | null;
+  soloApprovalMode: boolean;
+  approvalMode: "SOLO_SELF_APPROVED" | "DUAL_APPROVED";
+  recentEvents: AccountingPeriodEventView[];
+}
+
+export interface ManualAdjustmentResultView {
+  ledgerEntryId: string;
+  voucherId: string | null;
+  storeId: string;
+  businessDate: string;
+  amountKrw: number;
+  approvalMode: "SOLO_SELF_APPROVED" | "DUAL_APPROVED";
+  duplicateIgnored: boolean;
+  description: string;
+  postedAt: string;
 }
 
 export interface VoucherView {

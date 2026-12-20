@@ -5,18 +5,22 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-20'
 // ---
-// [왜] 중복·지연 배달 웹훅이 유입되어도 원장 이중 기장과 회계 전표 누락 없이 고객사 격리 상태로 원자 반영하되, 서비스는 SQL이 아닌 도메인 흐름 조율에 집중해야 한다.
-// [동작] 플랫폼 전문 정규화 후 행 수준 보안 트랜잭션에서 DeliveryEventIngestionRepository, SettlementCalculationEngine, NormalizedOrder,
-//   LedgerDraft.reverse(), LedgerPostingRepository를 조율해 완료·취소 정산을 원자 커밋하고, 신규 전표가 생성되면 커밋 직후
-//   OutboxFlushRequestedEvent를 발행해 서버리스 환경의 인라인 아웃박스 중계를 트리거한다.
+// [왜] 중복·지연 배달 웹훅이 유입되어도 원장 이중 기장과 회계 전표 누락 없이 고객사 격리 상태로 원자 반영하고,
+//   마감된 회계 기간의 과거 정산을 변조하지 않으면서 지연 취소를 개방 영업일로 안전하게 역분개해야 한다.
+// [동작] 플랫폼 전문 정규화 후 행 수준 보안 트랜잭션에서 마감 기준일(AccountingPeriodJpaRepository)을 조회해
+//   마감 기간 내 완료 주문은 차단(409)하고 지연 취소는 마감 다음 개방일(closedThroughDate + 1일)로 역분개 기장하며,
+//   신규 전표가 생성되면 커밋 직후 OutboxFlushRequestedEvent를 발행해 서버리스 인라인 아웃박스 중계를 트리거한다.
 // [확인] M2SecurityAndRulesIntegrationTest, M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest,
-//   M3PubSubEmulatorIntegrationTest, M4ReconciliationAndQueryOptimizationTest, ServerlessInlineOutboxListenerTest, ArchitectureBoundaryTest로 검증했다.
+//   M3PubSubEmulatorIntegrationTest, M4ReconciliationAndQueryOptimizationTest, AccountingPeriodAndExternalReconIntegrationTest,
+//   ServerlessInlineOutboxListenerTest, ArchitectureBoundaryTest로 검증했다.
 // [한계] 원 주문 도착 전 취소 웹훅이 선행 도착하는 역순 이벤트 보류 큐는 없으며 예외로 거부한다.
 
 package com.settlebook.api.ingestion;
 
+import com.settlebook.api.domain.settlement.AccountingPeriodEntity;
+import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleEntity;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleRepository;
 import com.settlebook.api.kernel.ContractGuards;
@@ -61,6 +65,7 @@ public class DeliveryEventIngestionService {
 	private final SettlementCalculationEngine calculationEngine;
 	private final DeliveryEventIngestionRepository ingestionRepository;
 	private final LedgerPostingRepository ledgerPostingRepository;
+	private final AccountingPeriodJpaRepository accountingPeriodRepository;
 	private final TenantTransactionExecutor tenantTx;
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
@@ -138,6 +143,12 @@ public class DeliveryEventIngestionService {
 		SettlementRuleSpec ruleSpec,
 		OffsetDateTime now
 	) {
+		LocalDate closedThroughDate = resolveClosedThroughDate(tenantId);
+		if (closedThroughDate != null && !businessDate.isAfter(closedThroughDate)) {
+			throw new IllegalStateException(
+				"Accounting period is closed through " + closedThroughDate + "; completed order cannot post on " + businessDate
+			);
+		}
 		long monthToDateSales = ruleSpec.royaltyPolicy().type() == SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE
 			? ingestionRepository.findMonthToDateGrossSalesKrw(storeId, businessDate)
 			: 0L;
@@ -198,10 +209,19 @@ public class DeliveryEventIngestionService {
 			return IngestionOutcome.duplicateIgnored(tenantId, cmd, reversalDate);
 		}
 
+		LocalDate closedThroughDate = resolveClosedThroughDate(tenantId);
+		LocalDate effectiveReversalDate = (closedThroughDate != null && !reversalDate.isAfter(closedThroughDate))
+			? closedThroughDate.plusDays(1)
+			: reversalDate;
+		String reversalDescription = effectiveReversalDate.equals(reversalDate)
+			? "배달 주문 취소"
+			: "[LATE_CANCEL orig=" + order.businessDate() + "] 배달 주문 취소";
+
 		LedgerPostingRepository.OriginalLedgerRecord original = ledgerPostingRepository
 			.findOriginalLedgerForOrder(order.id(), order.businessDate())
 			.orElseThrow(() -> new IllegalStateException("Original ledger entry missing for order " + order.id()));
-		SettlementCalculationResult.LedgerDraft reversalDraft = original.draft().reverse(reversalDate, "배달 주문 취소");
+		SettlementCalculationResult.LedgerDraft reversalDraft =
+			original.draft().reverse(effectiveReversalDate, reversalDescription);
 
 		order.cancel(now);
 		ingestionRepository.saveOrderStatus(order);
@@ -211,7 +231,7 @@ public class DeliveryEventIngestionService {
 			tenantId, order.storeId(), order.id(), original.ruleVersion(), original.entryId(), revIdemKey, reversalDraft, now
 		);
 		UUID voucherId = ledgerPostingRepository.persistPendingVoucherAndOutbox(
-			tenantId, reversalDate, reversalEntryId, "VCH:" + revIdemKey, DEFAULT_ERP_PROVIDER, VOUCHER_TOPIC, now
+			tenantId, effectiveReversalDate, reversalEntryId, "VCH:" + revIdemKey, DEFAULT_ERP_PROVIDER, VOUCHER_TOPIC, now
 		);
 
 		SettlementRuleSpec.AccountCodeMapping origAcc = ruleRepository
@@ -225,9 +245,15 @@ public class DeliveryEventIngestionService {
 
 		DailySettlementDelta reversalDelta = DailySettlementDelta.forCancelledOrder(order, original.draft(), origAcc);
 		ingestionRepository.applyDailySettlementDelta(
-			tenantId, order.storeId(), reversalDate, cmd.platformCode(), reversalDelta, now
+			tenantId, order.storeId(), effectiveReversalDate, cmd.platformCode(), reversalDelta, now
 		);
-		return IngestionOutcome.reversed(tenantId, cmd, reversalDate, reversalEntryId, voucherId);
+		return IngestionOutcome.reversed(tenantId, cmd, effectiveReversalDate, reversalEntryId, voucherId);
+	}
+
+	private @Nullable LocalDate resolveClosedThroughDate(UUID tenantId) {
+		return accountingPeriodRepository.findTopByTenantIdOrderByCreatedAtDescIdDesc(tenantId)
+			.map(AccountingPeriodEntity::getClosedThroughDate)
+			.orElse(null);
 	}
 
 	private SettlementRuleSpec parseRuleSpec(UUID tenantId, TenantSettlementRuleEntity entity) {

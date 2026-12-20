@@ -68,6 +68,97 @@
         ],
         "type": "object"
       },
+      "AccountingPeriodEventView": {
+        "properties": {
+          "action": {
+            "enum": [
+              "CLOSED",
+              "REOPENED"
+            ],
+            "type": "string"
+          },
+          "actorEmail": {
+            "type": "string"
+          },
+          "approvalMode": {
+            "enum": [
+              "SOLO_SELF_APPROVED",
+              "DUAL_APPROVED"
+            ],
+            "type": "string"
+          },
+          "closedThroughDate": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "previousClosedThroughDate": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "actorEmail",
+          "approvalMode",
+          "closedThroughDate",
+          "createdAt",
+          "id",
+          "previousClosedThroughDate",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "AccountingPeriodStatusView": {
+        "properties": {
+          "approvalMode": {
+            "enum": [
+              "SOLO_SELF_APPROVED",
+              "DUAL_APPROVED"
+            ],
+            "type": "string"
+          },
+          "closedThroughDate": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recentEvents": {
+            "items": {
+              "$ref": "#/components/schemas/AccountingPeriodEventView"
+            },
+            "type": "array"
+          },
+          "soloApprovalMode": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "approvalMode",
+          "closedThroughDate",
+          "recentEvents",
+          "soloApprovalMode"
+        ],
+        "type": "object"
+      },
       "ArchitecturalLimitView": {
         "properties": {
           "id": {
@@ -237,6 +328,31 @@
         ],
         "type": "object"
       },
+      "CloseAccountingPeriodRequest": {
+        "properties": {
+          "closedThroughDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "closedThroughDate",
+          "reason"
+        ],
+        "type": "object"
+      },
       "CouponPolicy": {
         "properties": {
           "hqShareBps": {
@@ -270,6 +386,79 @@
           "platformShareBps",
           "storeShareBps",
           "vatTreatment"
+        ],
+        "type": "object"
+      },
+      "CreateManualAdjustmentRequest": {
+        "properties": {
+          "amountKrw": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "approverUserId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "creditAccountCode": {
+            "maxLength": 32,
+            "minLength": 0,
+            "type": "string"
+          },
+          "creditAccountName": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "debitAccountCode": {
+            "maxLength": 32,
+            "minLength": 0,
+            "type": "string"
+          },
+          "debitAccountName": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "maxLength": 96,
+            "minLength": 0,
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 400,
+            "minLength": 0,
+            "type": "string"
+          },
+          "storeId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "amountKrw",
+          "businessDate",
+          "creditAccountCode",
+          "creditAccountName",
+          "debitAccountCode",
+          "debitAccountName",
+          "idempotencyKey",
+          "reason",
+          "storeId"
         ],
         "type": "object"
       },
@@ -646,6 +835,121 @@
           "externalOrderId",
           "netPaymentKrw",
           "platformCode"
+        ],
+        "type": "object"
+      },
+      "ExternalReconciliationDiffView": {
+        "properties": {
+          "alertable": {
+            "type": "boolean"
+          },
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "erpAmountDriftCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "executedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "executedByEmail": {
+            "type": "string"
+          },
+          "externalErpVoucherCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "externalPlatformOrderCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "extraInSettlebookCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "internalOrderCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "internalRunId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "internalSentVoucherCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "missingInErpCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "missingInSettlebookCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "orphanInErpCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "platformAmountDriftCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reasonCodes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "MATCHED",
+              "MISMATCHED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "alertable",
+          "businessDate",
+          "details",
+          "erpAmountDriftCount",
+          "executedAt",
+          "executedByEmail",
+          "externalErpVoucherCount",
+          "externalPlatformOrderCount",
+          "extraInSettlebookCount",
+          "id",
+          "internalOrderCount",
+          "internalRunId",
+          "internalSentVoucherCount",
+          "missingInErpCount",
+          "missingInSettlebookCount",
+          "orphanInErpCount",
+          "platformAmountDriftCount",
+          "reasonCodes",
+          "status"
         ],
         "type": "object"
       },
@@ -1151,6 +1455,63 @@
         ],
         "type": "object"
       },
+      "ManualAdjustmentResultView": {
+        "properties": {
+          "amountKrw": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "approvalMode": {
+            "enum": [
+              "SOLO_SELF_APPROVED",
+              "DUAL_APPROVED"
+            ],
+            "type": "string"
+          },
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "duplicateIgnored": {
+            "type": "boolean"
+          },
+          "ledgerEntryId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "postedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "storeId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "voucherId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "amountKrw",
+          "approvalMode",
+          "businessDate",
+          "description",
+          "duplicateIgnored",
+          "ledgerEntryId",
+          "postedAt",
+          "storeId",
+          "voucherId"
+        ],
+        "type": "object"
+      },
       "MetricComparisonView": {
         "properties": {
           "afterValue": {
@@ -1262,6 +1623,40 @@
           "ledgerTotalKrw",
           "platformTotalKrw",
           "status"
+        ],
+        "type": "object"
+      },
+      "ReopenAccountingPeriodRequest": {
+        "properties": {
+          "approverUserId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "newClosedThroughDate": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "reason"
         ],
         "type": "object"
       },
@@ -1912,6 +2307,127 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/accounting/adjustments": {
+      "post": {
+        "operationId": "createManualAdjustment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateManualAdjustmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualAdjustmentResultView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "accounting-controller"
+        ]
+      }
+    },
+    "/api/v1/accounting/periods": {
+      "get": {
+        "operationId": "getPeriodStatus",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingPeriodStatusView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "accounting-controller"
+        ]
+      }
+    },
+    "/api/v1/accounting/periods/close": {
+      "post": {
+        "operationId": "closePeriod",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseAccountingPeriodRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingPeriodEventView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "accounting-controller"
+        ]
+      }
+    },
+    "/api/v1/accounting/periods/reopen": {
+      "post": {
+        "operationId": "reopenPeriod",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenAccountingPeriodRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingPeriodEventView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "accounting-controller"
+        ]
+      }
+    },
     "/api/v1/admin/maintenance/retention": {
       "post": {
         "operationId": "triggerRetentionPurge",
@@ -2232,6 +2748,58 @@
                 "schema": {
                   "items": {
                     "$ref": "#/components/schemas/ReconciliationRunView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "reconciliation-controller"
+        ]
+      }
+    },
+    "/api/v1/reconciliations/external-history": {
+      "get": {
+        "operationId": "listExternalHistory",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExternalReconciliationDiffView"
                   },
                   "type": "array"
                 }

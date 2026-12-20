@@ -5,13 +5,15 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-20'
 // ---
-// [왜] 3자 대사 응용 계층이 SQL 세부 구현과 도메인 일치 판정식을 직접 섞지 않고 명확한 흐름으로 조율해야 한다.
+// [왜] 3자 대사 응용 계층이 SQL 세부 구현과 도메인 일치 판정식을 직접 섞지 않고 명확한 흐름으로 조율하며,
+//   2계층 외부 정본 대사 결과도 불변 감사 원장으로 영속 저장·조회할 수 있어야 한다.
 // [동작] 행 수준 보안 REPEATABLE READ 트랜잭션에서 (tenantId, businessDate) 비차단 자문 잠금(pg_try_advisory_xact_lock)을 확보한 뒤
-//   원천 집계를 로드해 ReconciliationSnapshot.evaluate()에 판정을 위임하고, 저장 후 Micrometer 카운터를 증가시킨다.
-// [확인] M4ReconciliationAndQueryOptimizationTest, DomainModelInvariantTest, ArchitectureBoundaryTest로 검증했다.
-// [한계] 차액 자동 보정 분개는 생성하지 않으며, 판정 기준 불변식은 ReconciliationSnapshot이 단독으로 관리한다.
+//   원천 집계를 로드해 ReconciliationSnapshot.evaluate()에 판정을 위임하고, 2계층 외부 대사는 트랜잭션 밖에서 외부 ERP를 조회한 뒤
+//   짧은 Phase 4 트랜잭션으로 external_reconciliation_diffs에 차집합 감사 기록을 영속 저장한다.
+// [확인] M4ReconciliationAndQueryOptimizationTest, AccountingPeriodAndExternalReconIntegrationTest, DomainModelInvariantTest, ArchitectureBoundaryTest로 검증했다.
+// [한계] 차액 자동 보정 분개는 생성하지 않으며, 판정 기준 불변식은 ReconciliationSnapshot과 ExternalReconciliationEvaluator가 단독으로 관리한다.
 
 package com.settlebook.api.reconciliation;
 
@@ -69,17 +71,28 @@ public class ReconciliationService {
 		return ReconciliationRunView.from(snapshot);
 	}
 
-	/**
-	 * Executes 2-tier External Ground-Truth 3-Way Reconciliation:
-	 * captures Tier-1 snapshot + internal order/voucher keys under one REPEATABLE READ transaction,
-	 * then queries external Accounting ERP OUTSIDE the DB transaction and evaluates key-level set differences.
-	 */
 	public ExternalReconciliationEvaluator.ExternalGroundTruthReport verifyExternalGroundTruth(
 		@NonNull UUID tenantId,
 		@NonNull LocalDate businessDate,
 		@NonNull List<ExternalReconciliationEvaluator.ExternalPlatformOrderItem> externalPlatformOrders
 	) {
+		return verifyExternalGroundTruth(tenantId, businessDate, externalPlatformOrders, "system@settlebook.local");
+	}
+
+	/**
+	 * Executes 2-tier External Ground-Truth 3-Way Reconciliation:
+	 * captures Tier-1 snapshot + internal order/voucher keys under one REPEATABLE READ transaction,
+	 * queries external Accounting ERP OUTSIDE the DB transaction, evaluates key-level set differences,
+	 * and persists the immutable audit diff record in a short Phase 4 tenant transaction.
+	 */
+	public ExternalReconciliationEvaluator.ExternalGroundTruthReport verifyExternalGroundTruth(
+		@NonNull UUID tenantId,
+		@NonNull LocalDate businessDate,
+		@NonNull List<ExternalReconciliationEvaluator.ExternalPlatformOrderItem> externalPlatformOrders,
+		@NonNull String executedByEmail
+	) {
 		ContractGuards.requireBusinessDateWindow(businessDate, "businessDate");
+		ContractGuards.requireNonBlank(executedByEmail, "executedByEmail");
 		List<ExternalReconciliationEvaluator.ExternalPlatformOrderItem> safePlatformOrders =
 			ContractGuards.immutableList(externalPlatformOrders, "externalPlatformOrders");
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
@@ -108,12 +121,32 @@ public class ReconciliationService {
 			externalErpVouchers
 		);
 
+		// Phase 4: Persist immutable 2-tier external diff audit log in short tenant transaction
+		String safeActorEmail = executedByEmail.trim();
+		if (safeActorEmail.length() > 160) {
+			safeActorEmail = safeActorEmail.substring(0, 160);
+		}
+		final String actorEmailForPersist = safeActorEmail;
+		tenantTx.executeAsTenant(tenantId, () -> {
+			repository.saveExternalDiff(UUID.randomUUID(), tenantId, report, actorEmailForPersist, now);
+			return null;
+		});
+
 		meterRegistry.counter(
 			"settlebook.reconciliations.external.total",
 			"status", report.status(),
 			"alertable", String.valueOf(report.alertable())
 		).increment();
 		return report;
+	}
+
+	public List<ExternalReconciliationDiffView> listExternalDiffs(
+		@NonNull UUID tenantId,
+		@Nullable LocalDate from,
+		@Nullable LocalDate to
+	) {
+		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "external-reconciliation");
+		return tenantTx.executeAsTenant(tenantId, () -> repository.findExternalDiffs(tenantId, from, to));
 	}
 
 	private ReconciliationSnapshot evaluateAndPersistInternalSnapshot(
@@ -202,6 +235,53 @@ public class ReconciliationService {
 				snapshot.details(),
 				snapshot.executedAt()
 			);
+		}
+	}
+
+	public record ExternalReconciliationDiffView(
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate businessDate,
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"MATCHED", "MISMATCHED"}
+		) String status,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean alertable,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> reasonCodes,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID internalRunId,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int externalPlatformOrderCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int internalOrderCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int externalErpVoucherCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int internalSentVoucherCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int missingInSettlebookCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int extraInSettlebookCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int platformAmountDriftCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int missingInErpCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int orphanInErpCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int erpAmountDriftCount,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, Object> details,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String executedByEmail,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) OffsetDateTime executedAt
+	) {
+		private static final Set<String> ALLOWED_STATUSES = Set.of("MATCHED", "MISMATCHED");
+
+		public ExternalReconciliationDiffView {
+			ContractGuards.requireAllowed(status, ALLOWED_STATUSES, "status");
+			reasonCodes = ContractGuards.immutableList(reasonCodes, "reasonCodes");
+			if (reasonCodes.isEmpty()) {
+				throw new IllegalArgumentException("reasonCodes must not be empty");
+			}
+			ContractGuards.requireNonNegative(externalPlatformOrderCount, "externalPlatformOrderCount");
+			ContractGuards.requireNonNegative(internalOrderCount, "internalOrderCount");
+			ContractGuards.requireNonNegative(externalErpVoucherCount, "externalErpVoucherCount");
+			ContractGuards.requireNonNegative(internalSentVoucherCount, "internalSentVoucherCount");
+			ContractGuards.requireNonNegative(missingInSettlebookCount, "missingInSettlebookCount");
+			ContractGuards.requireNonNegative(extraInSettlebookCount, "extraInSettlebookCount");
+			ContractGuards.requireNonNegative(platformAmountDriftCount, "platformAmountDriftCount");
+			ContractGuards.requireNonNegative(missingInErpCount, "missingInErpCount");
+			ContractGuards.requireNonNegative(orphanInErpCount, "orphanInErpCount");
+			ContractGuards.requireNonNegative(erpAmountDriftCount, "erpAmountDriftCount");
+			details = ContractGuards.immutableMap(details, "details", true);
+			ContractGuards.requireNonBlank(executedByEmail, "executedByEmail");
 		}
 	}
 }

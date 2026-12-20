@@ -1,0 +1,108 @@
+// ---
+// title: settlebook-api/domain/settlement/AccountingPeriodEntity
+// description: '고객사별 회계 기간 마감·해제 이력(accounting_periods)을 불변 영속화하는 Spring Data JPA 엔티티'
+// authors: [coralstay, ai-antigravity]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-20'
+// updated_date: '2026-12-20'
+// ---
+// [왜] 회계 기간 마감 기준일과 해제 사유·행위자·승인 모드를 덮어쓰기 없이 추가 전용 감사 로그로 보존해야
+//   지연 취소 개방일 전기와 수동 보정 전표 가드의 기준 시점을 추적·감사할 수 있다.
+// [동작] accounting_periods 테이블에 매핑되며 모든 컬럼이 updatable = false이고 Persistable<UUID>로 SELECT 없는 직접 INSERT를 수행한다.
+// [확인] AccountingPeriodAndExternalReconIntegrationTest 및 ArchitectureBoundaryTest로 검증한다.
+// [한계] 현재 테넌트 마감 기준일은 최신 1건 조회(findTopByTenantIdOrderByCreatedAtDescIdDesc)로 해석한다.
+
+package com.settlebook.api.domain.settlement;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
+import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.springframework.data.domain.Persistable;
+
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Entity
+@Table(name = "accounting_periods")
+public class AccountingPeriodEntity implements Persistable<UUID> {
+
+	@Id
+	@Column(name = "id", nullable = false, updatable = false)
+	private UUID id;
+
+	@Column(name = "tenant_id", nullable = false, updatable = false)
+	private UUID tenantId;
+
+	@Column(name = "action", nullable = false, length = 24, updatable = false)
+	private String action;
+
+	@Column(name = "closed_through_date", updatable = false)
+	private LocalDate closedThroughDate;
+
+	@Column(name = "previous_closed_through_date", updatable = false)
+	private LocalDate previousClosedThroughDate;
+
+	@Column(name = "reason", nullable = false, length = 500, updatable = false)
+	private String reason;
+
+	@Column(name = "actor_user_id", updatable = false)
+	private UUID actorUserId;
+
+	@Column(name = "actor_email", nullable = false, length = 160, updatable = false)
+	private String actorEmail;
+
+	@Column(name = "approval_mode", nullable = false, length = 32, updatable = false)
+	private String approvalMode;
+
+	@Column(name = "created_at", nullable = false, updatable = false)
+	private Instant createdAt;
+
+	@Transient
+	private boolean isNew = true;
+
+	public AccountingPeriodEntity(
+		UUID id,
+		UUID tenantId,
+		String action,
+		LocalDate closedThroughDate,
+		LocalDate previousClosedThroughDate,
+		String reason,
+		UUID actorUserId,
+		String actorEmail,
+		String approvalMode,
+		Instant createdAt
+	) {
+		this.id = id;
+		this.tenantId = tenantId;
+		this.action = action;
+		this.closedThroughDate = closedThroughDate;
+		this.previousClosedThroughDate = previousClosedThroughDate;
+		this.reason = reason;
+		this.actorUserId = actorUserId;
+		this.actorEmail = actorEmail;
+		this.approvalMode = approvalMode;
+		this.createdAt = createdAt;
+		this.isNew = true;
+	}
+
+	@Override
+	public boolean isNew() {
+		return isNew;
+	}
+
+	@PostLoad
+	@PostPersist
+	void markNotNew() {
+		this.isNew = false;
+	}
+}

@@ -5,12 +5,12 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-20'
 // ---
-// [왜] 배달 플랫폼·복식부기 원장·회계 전표의 일별 3자 차액 대사를 실행·감사하고, 차액의 원인인 동시성·락
-//   트레이드오프 4축 실험실(/lock-lab)로 바로 이동할 수 있어야 한다.
-// [동작] POST /api/v1/reconciliations/run과 GET /api/v1/reconciliations로 3단계 흐름 요약, PIPELINE_IN_FLIGHT
-//   유예 상태, 감사 이력 테이블을 표시하고 상단에서 /lock-lab 전용 페이지로 이동하는 링크를 제공한다.
+// [왜] 배달 플랫폼·복식부기 원장·회계 전표의 1계층 3자 차액 대사, 2계층 외부 정본 대사 차집합 영속 감사,
+//   그리고 회계 기간 마감 잠금·단독 운영자 수동 보정 전표(ADJUSTMENT) 발행을 한 화면의 3개 탭에서 일관되게 운영해야 한다.
+// [동작] 기본 탭에서 POST /api/v1/reconciliations/run과 GET /api/v1/reconciliations로 1계층 대사를 표시하고,
+//   탭 전환 시 ExternalReconPanel(2계층 외부 정본 대사)과 AccountingPeriodPanel(마감·수동 보정)을 지연 마운트한다.
 // [확인] src/app/reconciliation/page.test.tsx(Vitest), e2e/operations.spec.ts, e2e/dp-exhaustive-paths.spec.ts(Playwright)로 검증한다.
 // [한계] 다중 영업일 일괄 대사 예약과 불일치 건 자동 재전송 트리거는 별도 회계 전표 탭과 연계해 수동 수행한다.
 
@@ -18,13 +18,18 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowRight, CheckCircle2, Gauge, Lock, Play, RefreshCw, Scale } from "lucide-react";
+import { AlertTriangle, ArrowRight, CalendarCheck, CheckCircle2, FileSearch, Gauge, Lock, Play, RefreshCw, Scale } from "lucide-react";
 import { apiClient, ReconciliationRunView } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
+import { AccountingPeriodPanel } from "@/components/reconciliation/accounting-period-panel";
+import { ExternalReconPanel } from "@/components/reconciliation/external-recon-panel";
 import { cn, formatKrw, formatKstDateTime, todayKstIso } from "@/lib/format";
+
+type ReconTab = "tier1" | "external" | "accounting";
 
 export default function ReconciliationPage() {
   const { session, canWrite, notify } = useAuth();
+  const [activeTab, setActiveTab] = useState<ReconTab>("tier1");
   const [businessDate, setBusinessDate] = useState(todayKstIso());
   const [runs, setRuns] = useState<ReconciliationRunView[]>([]);
   const [loading, setLoading] = useState(false);
@@ -107,6 +112,51 @@ export default function ReconciliationPage() {
         </Link>
       </section>
 
+      <section className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab("tier1")}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer",
+            activeTab === "tier1"
+              ? "bg-indigo-600 text-white shadow-xs"
+              : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
+          )}
+        >
+          <Scale className="h-3.5 w-3.5" />
+          1계층 3자 대사
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("external")}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer",
+            activeTab === "external"
+              ? "bg-indigo-600 text-white shadow-xs"
+              : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
+          )}
+        >
+          <FileSearch className="h-3.5 w-3.5" />
+          2계층 외부 정본 대사
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("accounting")}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer",
+            activeTab === "accounting"
+              ? "bg-indigo-600 text-white shadow-xs"
+              : "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
+          )}
+        >
+          <CalendarCheck className="h-3.5 w-3.5" />
+          회계 기간 마감 · 수동 보정
+        </button>
+      </section>
+
+      {activeTab === "external" && <ExternalReconPanel />}
+      {activeTab === "accounting" && <AccountingPeriodPanel />}
+      {activeTab === "tier1" && (
       <div className="space-y-6">
           {/* Control Bar */}
           <section className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-wrap items-end justify-between gap-4">
@@ -293,6 +343,7 @@ export default function ReconciliationPage() {
             </div>
           </section>
       </div>
+      )}
     </div>
   );
 }

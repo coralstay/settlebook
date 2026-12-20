@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 컴포넌트 테스트(Vitest)와 브라우저 종단간 테스트(Playwright)가 같은 API 응답 모양을 써야 타입 변경 시 둘이 함께
 //   깨지는데, 기존 fixtures.ts는 vitest를 가져와 Playwright에서 불러올 수 없었다.
@@ -14,18 +14,23 @@
 // [한계] 서버 응답의 실제 정렬은 백엔드 저장소 테스트가 보장하며, 여기서는 그 순서를 받은 화면 동작만 다룬다.
 
 import type {
+  AccountingPeriodEventView,
+  AccountingPeriodStatusView,
   AuthSession,
   CapabilitiesView,
   CircuitBreakerStatus,
   DailySettlementView,
   ExperimentExecutionView,
   ExperimentReportView,
+  ExternalGroundTruthReport,
+  ExternalReconciliationDiffView,
   KeysetLedgerPage,
   LedgerEntryView,
   LedgerLineView,
   LockLabHistoryPageView,
   LockLabRunRecordView,
   LockLabVariantResultView,
+  ManualAdjustmentResultView,
   ReconciliationRunView,
   RuleSnapshot,
   ScenarioExecutionResultView,
@@ -501,6 +506,101 @@ export function makeLockLabHistoryPage(
     hasNext: false,
     nextCursorSeq: 0,
     totalCount: 1,
+    ...overrides,
+  };
+}
+
+export function makeAccountingPeriodEvent(
+  overrides: Partial<AccountingPeriodEventView> = {}
+): AccountingPeriodEventView {
+  return {
+    id: uuid(701),
+    action: "CLOSED",
+    closedThroughDate: "2026-12-14",
+    previousClosedThroughDate: null,
+    reason: "월말 마감 확정",
+    actorEmail: "admin@settlebook.dev",
+    approvalMode: "SOLO_SELF_APPROVED",
+    createdAt: "2026-12-15T00:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeAccountingPeriodStatus(
+  overrides: Partial<AccountingPeriodStatusView> = {}
+): AccountingPeriodStatusView {
+  return {
+    closedThroughDate: "2026-12-14",
+    soloApprovalMode: true,
+    approvalMode: "SOLO_SELF_APPROVED",
+    recentEvents: [makeAccountingPeriodEvent()],
+    ...overrides,
+  };
+}
+
+export function makeManualAdjustmentResult(
+  overrides: Partial<ManualAdjustmentResultView> = {}
+): ManualAdjustmentResultView {
+  return {
+    ledgerEntryId: uuid(711),
+    voucherId: uuid(712),
+    storeId: uuid(201),
+    businessDate: "2026-12-15",
+    amountKrw: 12_000,
+    approvalMode: "SOLO_SELF_APPROVED",
+    duplicateIgnored: false,
+    description: "[ADJUSTMENT|SOLO_SELF_APPROVED|admin@settlebook.dev] 프로모션 차액 보정",
+    postedAt: "2026-12-15T03:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeExternalGroundTruthReport(
+  overrides: Partial<ExternalGroundTruthReport> = {}
+): ExternalGroundTruthReport {
+  return {
+    businessDate: "2026-12-14",
+    status: "MATCHED",
+    alertable: false,
+    reasonCodes: ["MATCHED"],
+    internalRun: makeRecon(),
+    externalPlatformOrderCount: 1,
+    internalOrderCount: 1,
+    externalErpVoucherCount: 1,
+    internalSentVoucherCount: 1,
+    missingInSettlebookOrders: [],
+    extraInSettlebookOrders: [],
+    platformAmountDriftOrders: [],
+    missingInExternalErpVouchers: [],
+    orphanInExternalErpVouchers: [],
+    erpAmountDriftVouchers: [],
+    ...overrides,
+  };
+}
+
+export function makeExternalReconciliationDiff(
+  overrides: Partial<ExternalReconciliationDiffView> = {}
+): ExternalReconciliationDiffView {
+  return {
+    id: uuid(721),
+    businessDate: "2026-12-14",
+    status: "MATCHED",
+    alertable: false,
+    reasonCodes: ["MATCHED"],
+    internalRunId: uuid(501),
+    externalPlatformOrderCount: 1,
+    internalOrderCount: 1,
+    externalErpVoucherCount: 1,
+    internalSentVoucherCount: 1,
+    missingInSettlebookCount: 0,
+    extraInSettlebookCount: 0,
+    platformAmountDriftCount: 0,
+    missingInErpCount: 0,
+    orphanInErpCount: 0,
+    erpAmountDriftCount: 0,
+    details: { truncated: false },
+    executedByEmail: "admin@settlebook.dev",
+    executedAt: "2026-12-14T15:05:00Z",
     ...overrides,
   };
 }

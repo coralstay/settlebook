@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 브라우저 종단간 테스트를 결정적으로 돌리려면 PostgreSQL·Pub/Sub·Spring 백엔드 없이도 화면이 부르는 모든 API에 응답해야
 //   하는데, 손으로 만든 응답이 실제 백엔드와 어긋나면 테스트가 거짓 통과한다. 백엔드가 필드 단위로 고정하는 같은 계약 파일
@@ -19,6 +19,7 @@
 
 import type { Page, Route } from "@playwright/test";
 import type {
+  AccountingPeriodEventView,
   AuthSession,
   ChaosSnapshot,
   CircuitBreakerStatus,
@@ -28,6 +29,7 @@ import type {
   ExperimentRunRecord,
   ExperimentScenarioId,
   ExperimentStreamEvent,
+  ExternalReconciliationDiffView,
   KeysetLedgerPage,
   LockLabExperimentId,
   LockLabRunRecordView,
@@ -39,15 +41,19 @@ import type {
   VoucherView,
 } from "../../src/api/types";
 import {
+  makeAccountingPeriodEvent,
   makeCapabilities,
   makeCircuitBreaker,
   makeDaily,
   makeEntry,
   makeExperimentExecution,
   makeExperimentReport,
+  makeExternalGroundTruthReport,
+  makeExternalReconciliationDiff,
   makeLine,
   makeLockLabRunRecord,
   makeLockLabVariantResult,
+  makeManualAdjustmentResult,
   makePage,
   makePreview,
   makeRecon,
@@ -136,6 +142,9 @@ export class MockBackend {
     makeRecon({ id: uuid(514), businessDate: "2026-12-14", status: "MISMATCHED", discrepancyKrw: 1_500, details: { pendingVoucherCount: 1, failedVoucherCount: 1, deadLetterVoucherCount: 0, ledgerOriginalKrw: 101_500, ledgerReversalKrw: 0 } }),
     makeRecon({ id: uuid(513), businessDate: "2026-12-13" }),
   ];
+  externalDiffs: ExternalReconciliationDiffView[] = [makeExternalReconciliationDiff()];
+  accountingPeriodEvents: AccountingPeriodEventView[] = [makeAccountingPeriodEvent()];
+  closedThroughDate: string | null = "2026-12-14";
   rules: RuleSnapshot[] = [
     makeRule({ id: uuid(602), version: 2, effectiveFrom: "2026-12-10T00:00:00Z", ruleSpec: makeRuleSpec({ businessDayCutoffHour: 5 }) }),
     makeRule({ id: uuid(601), version: 1, effectiveFrom: "2026-12-01T00:00:00Z" }),
@@ -260,6 +269,70 @@ export class MockBackend {
         const run = makeRecon({ id: uuid(590 + this.recons.length), businessDate, status: "MATCHED" });
         this.recons = [run, ...this.recons];
         return respond(200, run);
+      }
+      case "GET /api/v1/reconciliations/external-history":
+        return respond(200, this.externalDiffs);
+      case "POST /api/v1/reconciliations/verify-external": {
+        const { businessDate, externalPlatformOrders } = body as {
+          businessDate: string;
+          externalPlatformOrders: { platformCode: string; externalOrderId: string; netPaymentKrw: number }[];
+        };
+        const report = makeExternalGroundTruthReport({
+          businessDate,
+          externalPlatformOrderCount: externalPlatformOrders.length,
+        });
+        const diff = makeExternalReconciliationDiff({
+          id: uuid(720 + this.externalDiffs.length + 1),
+          businessDate,
+          externalPlatformOrderCount: externalPlatformOrders.length,
+        });
+        this.externalDiffs = [diff, ...this.externalDiffs];
+        return respond(200, report);
+      }
+      case "GET /api/v1/accounting/periods":
+        return respond(200, {
+          closedThroughDate: this.closedThroughDate,
+          soloApprovalMode: true,
+          approvalMode: "SOLO_SELF_APPROVED",
+          recentEvents: this.accountingPeriodEvents,
+        });
+      case "POST /api/v1/accounting/periods/close": {
+        const { closedThroughDate, reason } = body as { closedThroughDate: string; reason: string };
+        const ev = makeAccountingPeriodEvent({
+          id: uuid(700 + this.accountingPeriodEvents.length + 1),
+          action: "CLOSED",
+          closedThroughDate,
+          previousClosedThroughDate: this.closedThroughDate,
+          reason,
+        });
+        this.closedThroughDate = closedThroughDate;
+        this.accountingPeriodEvents = [ev, ...this.accountingPeriodEvents];
+        return respond(200, ev);
+      }
+      case "POST /api/v1/accounting/periods/reopen": {
+        const { newClosedThroughDate, reason } = body as { newClosedThroughDate: string | null; reason: string };
+        const ev = makeAccountingPeriodEvent({
+          id: uuid(700 + this.accountingPeriodEvents.length + 1),
+          action: "REOPENED",
+          closedThroughDate: newClosedThroughDate ?? null,
+          previousClosedThroughDate: this.closedThroughDate,
+          reason,
+        });
+        this.closedThroughDate = newClosedThroughDate ?? null;
+        this.accountingPeriodEvents = [ev, ...this.accountingPeriodEvents];
+        return respond(200, ev);
+      }
+      case "POST /api/v1/accounting/adjustments": {
+        const req = body as { storeId: string; businessDate: string; amountKrw: number; reason: string };
+        return respond(
+          200,
+          makeManualAdjustmentResult({
+            storeId: req.storeId,
+            businessDate: req.businessDate,
+            amountKrw: req.amountKrw,
+            description: `[ADJUSTMENT|SOLO_SELF_APPROVED|admin@settlebook.dev] ${req.reason}`,
+          })
+        );
       }
       case "GET /api/v1/experiments/lock-lab/runs": {
         const cursorSeq = Number(query.cursorSeq ?? "0");
