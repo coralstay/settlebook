@@ -5,14 +5,14 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-19'
+updated_date: '2026-12-20'
 ---
 
 # Settlebook 기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브
 
 이 디렉터리는 `settlebook` 저장소의 **애플리케이션 · 데이터 · 프론트엔드 · 인프라 · 지속적 통합(CI) · 지속적 배포(CD)** 전 기술 스택을 **우리 코드 → 공식 문서 루트 → 공식 문서 세부 절 → 오픈소스 구현 원리·예시(고정 커밋/태그 퍼머링크)** 4단계로 추적하는 단일 정본 허브입니다.
 
-- **단일 정본 데이터**: [`catalog.json`](catalog.json) (총 **63종 기술** · 공식 문서 세부 절 **104건** · 오픈소스 고정 퍼머링크 **94건**)
+- **단일 정본 데이터**: [`catalog.json`](catalog.json) (총 **63종 기술** · 공식 문서 세부 절 **105건** · 오픈소스 고정 퍼머링크 **94건**)
 - **자동 무결성 검증**: `python3 scripts/generate_tech_stack_docs.py --check` (로컬 코드 파일 실존 · 움직이는 브랜치 금지 · 매니페스트 역방향 커버리지 · GitHub 앵커 및 마크다운 1:1 일치 검증)
 - **외부 링크 실측 확인**: `python3 scripts/generate_tech_stack_docs.py --verify-links` (`HTTP 200` · HTML `#앵커` 실존 · 오픈소스 코드 슬라이스 품질 검증)
 - **연계 문서**: [적용 도구 및 명령줄 인터페이스(CLI) 인벤토리](../runbooks/applied-tools-and-cli-inventory.md)
@@ -37,7 +37,7 @@ updated_date: '2026-12-19'
 
 | 영역 | 기술 | 버전 / 고정 기준 | 역할 요약 | 공식 문서 | 상세 추적 카드 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| 01. 백엔드 · 데이터베이스 · 메시징 | **Java 25 (Eclipse Temurin)** | `25` | 가상 스레드(Virtual Threads), 압축 객체 헤더(Compact Object Headers), Record 불변 모델 기반 백엔드 런타임 | [공식 문서](https://docs.oracle.com/en/java/javase/25/) | [원리·오픈소스 추적](01-backend-and-data.md#java-25-eclipse-temurin-25) |
+| 01. 백엔드 · 데이터베이스 · 메시징 | **Java 25 (Eclipse Temurin)** | `25` | 가상 스레드(Virtual Threads), 압축 객체 헤더(Compact Object Headers), 사전 컴파일 캐시(Ahead-of-Time Cache), Record 불변 모델 기반 백엔드 런타임 | [공식 문서](https://docs.oracle.com/en/java/javase/25/) | [원리·오픈소스 추적](01-backend-and-data.md#java-25-eclipse-temurin-25) |
 | 01. 백엔드 · 데이터베이스 · 메시징 | **Spring Boot** | `4.2.0` | 모듈화 스타터, 자동 구성, 가상 스레드, 우아한 종료, 서버리스 프로파일, ECS 구조화 로깅 통합 | [공식 문서](https://docs.spring.io/spring-boot/reference/) | [원리·오픈소스 추적](01-backend-and-data.md#spring-boot-420) |
 | 01. 백엔드 · 데이터베이스 · 메시징 | **Spring Framework** | `7.x (Spring Boot 4.2.0 관리)` | 선언적 HTTP 인터페이스(@HttpExchange), RestClient, 프로그래매틱 트랜잭션(TransactionTemplate), RFC 9457 오류 응답 | [공식 문서](https://docs.spring.io/spring-framework/reference/) | [원리·오픈소스 추적](01-backend-and-data.md#spring-framework-7x-spring-boot-420-관리) |
 | 01. 백엔드 · 데이터베이스 · 메시징 | **Spring Security** | `7.x (Spring Boot 4.2.0 관리)` | 이중 SecurityFilterChain(웹훅 HMAC vs API RS256 JWT), OAuth 2.0 리소스 서버, 메서드 권한 제어 | [공식 문서](https://docs.spring.io/spring-security/reference/) | [원리·오픈소스 추적](01-backend-and-data.md#spring-security-7x-spring-boot-420-관리) |

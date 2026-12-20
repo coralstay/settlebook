@@ -3,7 +3,7 @@
   "repo": "settlebook",
   "license": "Apache-2.0",
   "created_date": "2026-12-19",
-  "updated_date": "2026-12-19",
+  "updated_date": "2026-12-20",
   "overview_title": "Settlebook 기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브",
   "overview_description": "Settlebook의 백엔드·데이터·프론트엔드·인프라·지속적 통합(CI)·지속적 배포(CD)·관측성 전 기술 스택과 공식 문서 세부 절·오픈소스 고정 퍼머링크 추적 지도",
   "related_docs": [
@@ -75,7 +75,7 @@
       "name": "Java 25 (Eclipse Temurin)",
       "version": "25",
       "category": "런타임 · 언어",
-      "role": "가상 스레드(Virtual Threads), 압축 객체 헤더(Compact Object Headers), Record 불변 모델 기반 백엔드 런타임",
+      "role": "가상 스레드(Virtual Threads), 압축 객체 헤더(Compact Object Headers), 사전 컴파일 캐시(Ahead-of-Time Cache), Record 불변 모델 기반 백엔드 런타임",
       "official_doc_root": "https://docs.oracle.com/en/java/javase/25/",
       "oss_repo": "https://github.com/openjdk/jdk",
       "oss_ref": "jdk-25+36",
@@ -86,7 +86,7 @@
         },
         {
           "path": "backend/settlebook-api/Dockerfile",
-          "note": "eclipse-temurin:25-jre-alpine + -XX:+UseCompactObjectHeaders 메모리 절감"
+          "note": "eclipse-temurin:25-jre-alpine + Spring Boot unpacked 레이아웃 + -XX:+UseCompactObjectHeaders -XX:+UseG1GC -XX:AOTCache=/app/app.aot 콜드 스타트 단축"
         },
         {
           "path": "backend/settlebook-api/src/main/resources/application.yaml",
@@ -107,6 +107,11 @@
           "topic": "압축 객체 헤더 (Compact Object Headers · JEP 519)",
           "url": "https://openjdk.org/jeps/519",
           "principle": "HotSpot 객체 헤더를 128비트에서 64비트로 축소해 Cloud Run 소형 메모리 컨테이너 힙 밀도 개선"
+        },
+        {
+          "topic": "사전 컴파일 캐시 및 메서드 프로파일링 (Ahead-of-Time Cache · JEP 514/515)",
+          "url": "https://openjdk.org/jeps/514",
+          "principle": "빌드 시 단일 명령(-XX:AOTCacheOutput)으로 로드·링크된 클래스와 핫 메서드 프로파일을 아카이브해 서버리스 콜드 스타트 단축"
         },
         {
           "topic": "레코드 클래스 (Record Classes · JEP 395)",
@@ -1943,7 +1948,7 @@
         },
         {
           "path": "backend/settlebook-api/Dockerfile",
-          "note": "Alpine JRE 25 + apk upgrade + 비루트 appuser + Actuator readiness HEALTHCHECK"
+          "note": "2단계 빌드(builder AOT 캐시 학습 -> runtime Alpine JRE 25), 비루트 appuser, Actuator readiness HEALTHCHECK"
         },
         {
           "path": "docker-compose.yml",

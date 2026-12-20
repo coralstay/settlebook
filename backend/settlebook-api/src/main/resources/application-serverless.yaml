@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-20'
 # ---
 
 spring:
@@ -24,6 +24,8 @@ spring:
     user: ${SPRING_FLYWAY_USER:settlebook_admin}
   cloud:
     gcp:
+      core:
+        enabled: false
       pubsub:
         enabled: false
 
