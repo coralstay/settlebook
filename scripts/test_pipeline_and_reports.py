@@ -733,6 +733,18 @@ class CiCdPipelineContractTest(unittest.TestCase):
         drift_wf = (WORKFLOWS_DIR / "drift-check.yml").read_text(encoding="utf-8")
         self.assertIn("GCP_ALERT_EMAIL", drift_wf)
         self.assertIn("GCP_ALERT_WEBHOOK_URL", drift_wf)
+        self.assertIn("scripts/report_workflow_incident.py", drift_wf)
+        drift_main, drift_notify = drift_wf.split("\n  notify-incident:\n", 1)
+        self.assertNotIn("issues: write", drift_main, "GCP OIDC drift job must not hold issues: write")
+        self.assertIn("issues: write", drift_notify)
+        self.assertNotIn("id-token: write", drift_notify, "notify-incident job must not hold id-token: write")
+
+        watchdog_wf = (WORKFLOWS_DIR / "canary-watchdog.yml").read_text(encoding="utf-8")
+        self.assertIn("scripts/report_workflow_incident.py", watchdog_wf)
+        wd_main, wd_notify = watchdog_wf.split("\n  notify-incident:\n", 1)
+        self.assertNotIn("issues: write", wd_main, "GCP OIDC watchdog job must not hold issues: write")
+        self.assertIn("issues: write", wd_notify)
+        self.assertNotIn("id-token: write", wd_notify, "watchdog notify-incident job must not hold id-token: write")
 
 
 if __name__ == "__main__":

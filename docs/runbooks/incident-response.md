@@ -49,6 +49,13 @@ updated_date: '2026-12-20'
 - **운영 대시보드**: `google_monitoring_dashboard.settlebook_ops` (Cloud Run 3계층 요청·`p95` 지연·인스턴스 수·메모리 + Cloud SQL CPU·디스크·연결 수 + 도메인 로그 이벤트 6패널).
 - **이메일·웹훅 알림 채널 연결**: `GCP_ALERT_EMAIL` 또는 `GCP_ALERT_WEBHOOK_URL`(Slack/Discord/PagerDuty 호환 `https://`)을 GitHub 시크릿 및 `terraform apply -var="alert_email=..." -var="alert_webhook_url=..."`로 주입하면 위 경보 6종과 `google_billing_budget`에 자동 바인딩됩니다(`drift-check.yml`도 동일 시크릿을 참조해 `PLAN_RC: 0` 유지).
 
+### 1.4 GitHub Actions 자동 인시던트 이슈 발행 · 복구 추적 · 웹훅 알림 ([report_workflow_incident.py](../../scripts/report_workflow_incident.py))
+- **권한 분리 원칙**: `drift-check.yml`(`drift-and-live-check`)과 `canary-watchdog.yml`(`watchdog`)의 GCP OIDC 인증 잡은 `issues: write`를 갖지 않으며, 하류 전용 잡 `notify-incident`(`contents: read`, `issues: write`, `id-token` 미부여)에서만 인시던트 이슈를 기록합니다.
+- **중복 방지·자동 복구**:
+  - `drift-check.yml` 실패(`PLAN_RC != 0` → `SEV-3`, `AUDIT_RC != 0` → `SEV-2`) 또는 `canary-watchdog.yml` 실패·카나리 자동 롤백(`SEV-2`) 시 `<!-- incident-key:<key> -->` 마커로 열린 `incident` 이슈를 조회해 신규 이슈 생성 또는 중복 방지 코멘트를 기록합니다.
+  - `drift-check.yml`이 정상(`PLAN_RC: 0`, `AUDIT_RC: 0`)으로 복귀하면 열려 있던 자동 인시던트 이슈에 `[AUTO-RECOVERED]` 코멘트를 자동 기록합니다(종료 판정 4항목 확인 후 수동 종료).
+  - 저장소 시크릿 `ALERT_WEBHOOK_URL`(`https://` Slack 또는 Discord 웹훅)을 등록하면 동일 이벤트가 외부 메신저로도 즉시 푸시됩니다(미등록 시 GitHub Issue만 기록).
+
 ---
 
 ## 2. 장애 탐지 · 격리 · 복구 결정 트리

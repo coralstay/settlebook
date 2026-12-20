@@ -316,14 +316,14 @@ resource "google_monitoring_dashboard" "settlebook_ops" {
       columns = 12
       tiles = [
         {
-          xPos   = 0
-          yPos   = 0
           width  = 6
           height = 4
           widget = {
             title = "Cloud Run Request Count (by Service & Response Class)"
             xyChart = {
               dataSets = [{
+                plotType   = "LINE"
+                targetAxis = "Y1"
                 timeSeriesQuery = {
                   timeSeriesFilter = {
                     filter = "resource.type=\"cloud_run_revision\" metric.type=\"run.googleapis.com/request_count\""
@@ -335,20 +335,20 @@ resource "google_monitoring_dashboard" "settlebook_ops" {
                     }
                   }
                 }
-                plotType = "LINE"
               }]
             }
           }
         },
         {
           xPos   = 6
-          yPos   = 0
           width  = 6
           height = 4
           widget = {
             title = "Cloud Run Request Latency p95 (ms)"
             xyChart = {
               dataSets = [{
+                plotType   = "LINE"
+                targetAxis = "Y1"
                 timeSeriesQuery = {
                   timeSeriesFilter = {
                     filter = "resource.type=\"cloud_run_revision\" metric.type=\"run.googleapis.com/request_latencies\""
@@ -360,13 +360,11 @@ resource "google_monitoring_dashboard" "settlebook_ops" {
                     }
                   }
                 }
-                plotType = "LINE"
               }]
             }
           }
         },
         {
-          xPos   = 0
           yPos   = 4
           width  = 6
           height = 4
@@ -374,6 +372,8 @@ resource "google_monitoring_dashboard" "settlebook_ops" {
             title = "Cloud Run Container Instances (Scale-to-Zero Guard)"
             xyChart = {
               dataSets = [{
+                plotType   = "STACKED_AREA"
+                targetAxis = "Y1"
                 timeSeriesQuery = {
                   timeSeriesFilter = {
                     filter = "resource.type=\"cloud_run_revision\" metric.type=\"run.googleapis.com/container/instance_count\""
@@ -385,7 +385,6 @@ resource "google_monitoring_dashboard" "settlebook_ops" {
                     }
                   }
                 }
-                plotType = "STACKED_AREA"
               }]
             }
           }
@@ -399,6 +398,8 @@ resource "google_monitoring_dashboard" "settlebook_ops" {
             title = "Cloud Run Container Memory Utilization (p95)"
             xyChart = {
               dataSets = [{
+                plotType   = "LINE"
+                targetAxis = "Y1"
                 timeSeriesQuery = {
                   timeSeriesFilter = {
                     filter = "resource.type=\"cloud_run_revision\" metric.type=\"run.googleapis.com/container/memory/utilizations\""
@@ -410,13 +411,11 @@ resource "google_monitoring_dashboard" "settlebook_ops" {
                     }
                   }
                 }
-                plotType = "LINE"
               }]
             }
           }
         },
         {
-          xPos   = 0
           yPos   = 8
           width  = 6
           height = 4
@@ -425,6 +424,8 @@ resource "google_monitoring_dashboard" "settlebook_ops" {
             xyChart = {
               dataSets = [
                 {
+                  plotType   = "LINE"
+                  targetAxis = "Y1"
                   timeSeriesQuery = {
                     timeSeriesFilter = {
                       filter = "resource.type=\"cloudsql_database\" metric.type=\"cloudsql.googleapis.com/database/cpu/utilization\""
@@ -434,9 +435,10 @@ resource "google_monitoring_dashboard" "settlebook_ops" {
                       }
                     }
                   }
-                  plotType = "LINE"
                 },
                 {
+                  plotType   = "LINE"
+                  targetAxis = "Y1"
                   timeSeriesQuery = {
                     timeSeriesFilter = {
                       filter = "resource.type=\"cloudsql_database\" metric.type=\"cloudsql.googleapis.com/database/disk/utilization\""
@@ -446,7 +448,6 @@ resource "google_monitoring_dashboard" "settlebook_ops" {
                       }
                     }
                   }
-                  plotType = "LINE"
                 }
               ]
             }
@@ -462,6 +463,8 @@ resource "google_monitoring_dashboard" "settlebook_ops" {
             xyChart = {
               dataSets = [
                 {
+                  plotType   = "LINE"
+                  targetAxis = "Y1"
                   timeSeriesQuery = {
                     timeSeriesFilter = {
                       filter = "resource.type=\"cloudsql_database\" metric.type=\"cloudsql.googleapis.com/database/postgresql/num_backends\""
@@ -471,9 +474,10 @@ resource "google_monitoring_dashboard" "settlebook_ops" {
                       }
                     }
                   }
-                  plotType = "LINE"
                 },
                 {
+                  plotType   = "LINE"
+                  targetAxis = "Y1"
                   timeSeriesQuery = {
                     timeSeriesFilter = {
                       filter = "resource.type=\"cloud_run_revision\" metric.type=\"logging.googleapis.com/user/${google_logging_metric.erp_circuit_breaker_events[0].name}\""
@@ -483,9 +487,10 @@ resource "google_monitoring_dashboard" "settlebook_ops" {
                       }
                     }
                   }
-                  plotType = "LINE"
                 },
                 {
+                  plotType   = "LINE"
+                  targetAxis = "Y1"
                   timeSeriesQuery = {
                     timeSeriesFilter = {
                       filter = "resource.type=\"cloud_run_revision\" metric.type=\"logging.googleapis.com/user/${google_logging_metric.api_severe_errors[0].name}\""
@@ -495,7 +500,6 @@ resource "google_monitoring_dashboard" "settlebook_ops" {
                       }
                     }
                   }
-                  plotType = "LINE"
                 }
               ]
             }

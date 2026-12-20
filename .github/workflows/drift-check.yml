@@ -37,6 +37,9 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    outputs:
+      plan_rc: ${{ steps.tf_drift.outputs.plan_rc }}
+      audit_rc: ${{ steps.live_audit.outputs.audit_rc }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -155,3 +158,52 @@ jobs:
             FAILED=1
           fi
           exit "${FAILED}"
+
+  notify-incident:
+    name: Automated Incident Issue & Optional Webhook Notification
+    needs: drift-and-live-check
+    if: always() && github.ref == 'refs/heads/main' && needs.drift-and-live-check.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      JOB_RESULT: ${{ needs.drift-and-live-check.result }}
+      PLAN_RC: ${{ needs.drift-and-live-check.outputs.plan_rc }}
+      AUDIT_RC: ${{ needs.drift-and-live-check.outputs.audit_rc }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Record incident or recovery on GitHub Issues and optional webhook
+        run: |
+          set -euo pipefail
+          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          if [ "${JOB_RESULT}" != "success" ]; then
+            SEVERITY="SEV-3"
+            if [ "${AUDIT_RC:-1}" != "0" ]; then
+              SEVERITY="SEV-2"
+            fi
+            SUMMARY="job_result=${JOB_RESULT}, PLAN_RC=${PLAN_RC:-unknown}, AUDIT_RC=${AUDIT_RC:-unknown}"
+            python3 scripts/report_workflow_incident.py \
+              --repo "${GITHUB_REPOSITORY}" \
+              --dedup-key "drift-check-prod" \
+              --status "failed" \
+              --severity "${SEVERITY}" \
+              --title "[${SEVERITY}] Infrastructure Drift or Live Guardrail Failure" \
+              --run-url "${RUN_URL}" \
+              --runbook-section "시나리오 6" \
+              --summary-text "${SUMMARY}"
+          else
+            python3 scripts/report_workflow_incident.py \
+              --repo "${GITHUB_REPOSITORY}" \
+              --dedup-key "drift-check-prod" \
+              --status "recovered" \
+              --severity "SEV-3" \
+              --title "[RECOVERED] Infrastructure Drift and Live Guardrails Normal" \
+              --run-url "${RUN_URL}" \
+              --runbook-section "시나리오 6" \
+              --summary-text "PLAN_RC=${PLAN_RC:-0}, AUDIT_RC=${AUDIT_RC:-0}"
+          fi
