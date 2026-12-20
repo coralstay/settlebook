@@ -109,8 +109,9 @@ flowchart TD
      gh workflow run rollout-control.yml --ref main -f action=rollback -f tier=api
      gh workflow run rollout-control.yml --ref main -f action=rollback -f tier=simulator
      ```
-  4. **데이터베이스 호환성 원칙**: `Flyway` 마이그레이션은 전진 전용(확장-전환-축소 `S05` + `ignore-migration-patterns: "*:future"` `S06`)이므로 애플리케이션 리비전 롤백 시 스키마 파괴적 롤백을 실행하지 않습니다.
-  5. 복구 검증: `python3 scripts/check_deploy_status.py --project settlebook-coralstay --region asia-northeast3`로 5종 라이브 프로브 `PASS` 확인.
+  4. **유휴 콜드 스타트 비대칭 오탐 재발 방지 (Issue #61 교훈)**: `min_instance_count=0` 환경에서 `canary-watchdog.yml`이 `HTTP 5xx 0건`·합성 프로브 `15/15 PASS`임에도 `canary p95`만 급등해 자동 롤백된 경우, `canary---` 재개방 후 `synthetic-traffic.yml` (`mode=canary-fill`, `target_url=https://canary---...`, `read_requests=200`, `prewarm_baseline=true`)을 실행해 `stable---` 대조군 선예열 후 동등 조건에서 카나리 표본을 충전합니다.
+  5. **데이터베이스 호환성 원칙**: `Flyway` 마이그레이션은 전진 전용(확장-전환-축소 `S05` + `ignore-migration-patterns: "*:future"` `S06`)이므로 애플리케이션 리비전 롤백 시 스키마 파괴적 롤백을 실행하지 않습니다.
+  6. 복구 검증: `python3 scripts/check_deploy_status.py --project settlebook-coralstay --region asia-northeast3`로 5종 라이브 프로브 `PASS` 확인.
 
 ### 시나리오 2. 외부 회계 시스템 장애 (`HTTP 503` / `Resilience4j` 회로 차단기 `OPEN`)
 - **징후**: `Grafana`의 `resilience4j_circuitbreaker_state{name="accounting-erp",state="open"} == 1` 경보 발생, `accounting_vouchers.status`에 `FAILED` 또는 `DEAD_LETTER` 증가.

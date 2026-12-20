@@ -39,6 +39,7 @@ class FakeSettlebookBackend:
         self.cold_failures_remaining = cold_failures_before_ready
         self.fail_on_chaos_order = fail_on_chaos_order
         self.calls: List[Tuple[str, str]] = []
+        self.full_calls: List[Tuple[str, str]] = []
         self.seen_events: Set[str] = set()
         self.chaos_mode = "NONE"
         self.chaos_remaining = -1
@@ -63,6 +64,7 @@ class FakeSettlebookBackend:
     ) -> st.HttpResponse:
         path = url.split(".run.app", 1)[-1]
         self.calls.append((method, path))
+        self.full_calls.append((method, url))
 
         if self.cold_failures_remaining > 0 and path == "/":
             self.cold_failures_remaining -= 1
@@ -357,6 +359,95 @@ class SyntheticTrafficUnitTest(unittest.TestCase):
         bad_cfg = st.TrafficConfig(mode="canary-fill", target_url=st.DEFAULT_TARGET_URL, read_requests=999)
         with self.assertRaises(ValueError):
             st.run_canary_fill(stub, bad_cfg, run_id="badcap")
+
+    def test_resolve_canary_baseline_url_derives_stable_and_enforces_ssrf_whitelist(self) -> None:
+        canary_url = "https://canary---settlebook-web-nwdgfa6bwq-du.a.run.app"
+        stable_url = "https://stable---settlebook-web-nwdgfa6bwq-du.a.run.app"
+        self.assertEqual(st.derive_stable_baseline_url(canary_url), stable_url)
+        self.assertIsNone(st.derive_stable_baseline_url(stable_url))
+        self.assertIsNone(st.derive_stable_baseline_url(st.DEFAULT_TARGET_URL))
+        self.assertIsNone(st.derive_stable_baseline_url("https://green---settlebook-web-nwdgfa6bwq-du.a.run.app"))
+
+        self.assertEqual(st.resolve_canary_baseline_url(canary_url), stable_url)
+        self.assertIsNone(st.resolve_canary_baseline_url(canary_url, skip_baseline_prewarm=True))
+        self.assertIsNone(st.resolve_canary_baseline_url(stable_url, baseline_url=stable_url))
+
+        with self.assertRaises(ValueError):
+            st.resolve_canary_baseline_url(canary_url, baseline_url="https://evil.example.com")
+
+    def test_canary_fill_prewarms_stable_baseline_strictly_before_canary_requests(self) -> None:
+        stub = FakeSettlebookBackend()
+        canary_url = "https://canary---settlebook-web-nwdgfa6bwq-du.a.run.app"
+        stable_url = "https://stable---settlebook-web-nwdgfa6bwq-du.a.run.app"
+        cfg = st.TrafficConfig(
+            mode="canary-fill",
+            target_url=canary_url,
+            read_requests=20,
+            write_orders=4,
+            warmup_retry_sleep=0.0,
+        )
+        self.assertEqual(st.TrafficConfig(mode="canary-fill", target_url=canary_url).read_requests, 200)
+        report = st.run_canary_fill(stub, cfg, run_id="symtest01", sleep_fn=lambda _: None)
+
+        self.assertEqual(report["status"], "PASS", report["failures"])
+        self.assertIn("baseline_prewarm", report)
+        bp = report["baseline_prewarm"]
+        self.assertEqual(bp["baseline_url"], stable_url)
+        self.assertEqual(bp["status"], "PASS")
+        self.assertEqual(bp["total_requests"], 20)
+        self.assertEqual(bp["failed_requests"], 0)
+        self.assertIn("대조군 선예열", st.render_markdown_summary(report))
+
+        stable_indices = [idx for idx, (_, url) in enumerate(stub.full_calls) if url.startswith(stable_url)]
+        canary_indices = [idx for idx, (_, url) in enumerate(stub.full_calls) if url.startswith(canary_url)]
+        self.assertTrue(stable_indices, "expected stable--- baseline pre-warm calls")
+        self.assertTrue(canary_indices, "expected canary--- fill calls")
+        self.assertLess(
+            max(stable_indices),
+            min(canary_indices),
+            "all stable--- pre-warm calls must complete before the first canary--- call",
+        )
+        # Baseline pre-warm must remain read-only (no webhook writes against stable---)
+        stable_methods_paths = [(m, u) for m, u in stub.full_calls if u.startswith(stable_url)]
+        self.assertFalse(any("/webhooks/" in u for _, u in stable_methods_paths))
+
+    def test_cli_dry_run_canary_fill_includes_baseline_prewarm_and_200_default(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_json = Path(tmp) / "canary-plan.json"
+            rc = st.main(
+                [
+                    "--mode",
+                    "canary-fill",
+                    "--target-url",
+                    "https://canary---settlebook-web-nwdgfa6bwq-du.a.run.app",
+                    "--dry-run",
+                    "--json-out",
+                    str(out_json),
+                ]
+            )
+            self.assertEqual(rc, 0)
+            plan = json.loads(out_json.read_text(encoding="utf-8"))
+            self.assertEqual(plan["bounds"]["read_requests"], 200)
+            self.assertEqual(plan["baseline_url"], "https://stable---settlebook-web-nwdgfa6bwq-du.a.run.app")
+            self.assertTrue(plan["planned_steps"][0].startswith("baseline_prewarm("))
+
+            out_skip = Path(tmp) / "canary-skip.json"
+            rc_skip = st.main(
+                [
+                    "--mode",
+                    "canary-fill",
+                    "--target-url",
+                    "https://canary---settlebook-web-nwdgfa6bwq-du.a.run.app",
+                    "--skip-baseline-prewarm",
+                    "--dry-run",
+                    "--json-out",
+                    str(out_skip),
+                ]
+            )
+            self.assertEqual(rc_skip, 0)
+            skip_plan = json.loads(out_skip.read_text(encoding="utf-8"))
+            self.assertNotIn("baseline_url", skip_plan)
+            self.assertTrue(skip_plan["planned_steps"][0].startswith("warmup("))
 
     def test_chaos_drill_opens_circuit_breaker_and_recovers_cleanly(self) -> None:
         stub = FakeSettlebookBackend()

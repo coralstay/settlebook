@@ -755,7 +755,21 @@ class CiCdPipelineContractTest(unittest.TestCase):
         self.assertNotIn("id-token: write", wd_notify, "watchdog notify-incident job must not hold id-token: write")
 
         synth_wf = (WORKFLOWS_DIR / "synthetic-traffic.yml").read_text(encoding="utf-8")
-        self.assertIn('default: "120"', synth_wf, "synthetic-traffic.yml canary-fill default read_requests must be 120 to dilute cold-start tail")
+        self.assertIn(
+            'default: "200"',
+            synth_wf,
+            "synthetic-traffic.yml canary-fill default read_requests must be 200 to dilute cold-start p95 tail (Issue #61)",
+        )
+        self.assertIn(
+            "prewarm_baseline:",
+            synth_wf,
+            "synthetic-traffic.yml must expose prewarm_baseline toggle for symmetric stable--- pre-warming (Issue #61)",
+        )
+        self.assertIn(
+            "--skip-baseline-prewarm",
+            synth_wf,
+            "synthetic-traffic.yml must wire --skip-baseline-prewarm when prewarm_baseline is false",
+        )
 
     def test_synthetic_traffic_workflow_cli_and_k6_cloudrun_contracts(self) -> None:
         wf_text = (WORKFLOWS_DIR / "synthetic-traffic.yml").read_text(encoding="utf-8")

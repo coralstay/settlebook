@@ -11,11 +11,12 @@
 # [왜] 실제 고객·배달 플랫폼 패킷이 없는 서버리스(min_instance_count=0) 운영 환경에서는 Cloud Monitoring 경보·대시보드와
 #   카나리 워치독(deploy/rollout.json 최소 표본 15/10건), 회계 전사적 자원 관리(ERP) 회로 차단기 및 3자 대사 복구 경로가
 #   실전 검증되지 않는다. 월 $10 비용 가드레일과 db-f1-micro 20 GB 디스크 한계를 지키면서 실제 업무 패킷을 안전하게 주입해야 한다.
-# [동작] 입력: --mode(heartbeat|canary-fill|chaos-drill), --target-url(settlebook-web Cloud Run 호스트 화이트리스트),
-#   --read-requests(<=200), --write-orders(<=10), --allow-chaos, --dry-run →
-#   처리: 콜드 스타트 워밍업 후 모드별 시나리오(배민·쿠팡이츠 HMAC-SHA256 서명 웹훅, 중복 멱등성, 취소 역분개, 시뮬레이터 3계층 경유 발송,
-#   원장 키셋 조회, 3자 대사 MATCHED 검증, chaos-drill 시 PUT /sim/chaos 503 주입→회로 차단기 OPEN 확인→finally DELETE /sim/chaos·일괄 재전송 복구)를 실행 →
-#   출력: 단계별 지연(p50·p95)·오류율·복구 판정을 담은 JSON 및 마크다운 요약과 종료 코드(0=PASS, 1=FAIL).
+# [동작] 입력: --mode(heartbeat|canary-fill|chaos-drill|retention-maintenance), --target-url(settlebook-web Cloud Run 호스트 화이트리스트),
+#   --read-requests(1..200, 기본 200), --write-orders(1..10), --baseline-url(선택 대조군 주소), --skip-baseline-prewarm, --allow-chaos, --dry-run →
+#   처리: canary-fill에서 canary--- 대상 실행 시 stable--- 대조군을 먼저 읽기 전용으로 선예열·동등 표본 충전한 뒤 본 시나리오(콜드 스타트 워밍업,
+#   배민·쿠팡이츠 HMAC-SHA256 서명 웹훅, 중복 멱등성, 취소 역분개, 시뮬레이터 3계층 경유 발송, 원장 키셋 조회, 3자 대사 MATCHED 검증,
+#   chaos-drill 시 PUT /sim/chaos 503 주입→회로 차단기 OPEN 확인→finally DELETE /sim/chaos·일괄 재전송 복구)를 실행 →
+#   출력: 대조군 선예열 및 단계별 지연(p50·p95)·오류율·복구 판정을 담은 JSON 및 마크다운 요약과 종료 코드(0=PASS, 1=FAIL).
 # [확인] python3 -m unittest scripts/test_run_synthetic_traffic.py -v, --dry-run 오프라인 검증,
 #   및 GitHub Actions synthetic-traffic.yml 원격 라이브 실행으로 검증한다.
 # [한계] 시연 프로필(SPRING_PROFILES_ACTIVE=serverless,demo)의 CHICKEN_KING 테넌트와 시뮬레이터(/sim/*)를 대상으로 하므로
@@ -54,6 +55,7 @@ ALLOWED_CLOUDRUN_HOST_RE = re.compile(
 )
 LOCAL_HOSTS = {"localhost", "127.0.0.1"}
 
+DEFAULT_CANARY_READ_REQUESTS = 200
 MAX_CANARY_READ_REQUESTS = 200
 MAX_CANARY_WRITE_ORDERS = 10
 MAX_CHAOS_ORDERS = 8
@@ -149,6 +151,32 @@ def validate_target_url(raw_url: str, *, allow_local: bool = False) -> str:
             "(SSRF guardrail)"
         )
     return cleaned
+
+
+def derive_stable_baseline_url(target_url: str) -> Optional[str]:
+    """Derive paired stable--- Cloud Run URL when targeting a canary--- revision tag."""
+    parsed = urllib.parse.urlparse(target_url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not host.startswith("canary---"):
+        return None
+    baseline_host = "stable---" + host[len("canary---") :]
+    return validate_target_url(f"https://{baseline_host}")
+
+
+def resolve_canary_baseline_url(
+    target_url: str,
+    *,
+    baseline_url: str = "",
+    skip_baseline_prewarm: bool = False,
+    allow_local: bool = False,
+) -> Optional[str]:
+    """Resolve symmetric stable--- baseline URL to pre-warm before canary-fill execution."""
+    if skip_baseline_prewarm:
+        return None
+    if baseline_url.strip():
+        validated = validate_target_url(baseline_url, allow_local=allow_local)
+        return None if validated == target_url else validated
+    return derive_stable_baseline_url(target_url)
 
 
 def sign_webhook(secret: str, timestamp: int, payload_bytes: bytes) -> str:
@@ -318,7 +346,22 @@ def build_dry_run_plan(
     read_requests: int,
     write_orders: int,
     allow_chaos: bool,
+    baseline_url: Optional[str] = None,
 ) -> Dict[str, Any]:
+    canary_steps: List[str] = []
+    if baseline_url:
+        canary_steps.append(
+            f"baseline_prewarm({baseline_url}: warmup + {read_requests} read-only samples before canary)"
+        )
+    canary_steps.extend(
+        [
+            "warmup(GET /, GET /v3/api-docs, GET /sim/chaos, POST /api/v1/auth/login)",
+            f"bounded_writes({write_orders} alternating BAEMIN_SIM/COUPANG_EATS_SIM webhooks)",
+            f"read_sample_fill({read_requests} requests across /, /v3/api-docs, /sim/chaos, reports, circuit-breaker)",
+            "reconcile(POST /api/v1/reconciliations/run -> MATCHED, discrepancyKrw=0)",
+            "evaluate_canary_fill_gate(error_rate<=0.02, p95<=4000ms)",
+        ]
+    )
     planned_steps: Dict[str, List[str]] = {
         "heartbeat": [
             "warmup(GET /, GET /v3/api-docs, GET /sim/chaos, POST /api/v1/auth/login)",
@@ -329,13 +372,7 @@ def build_dry_run_plan(
             "read_reports_and_vouchers(stores, ledgers keyset, daily-settlements, vouchers, circuit-breaker)",
             "reconcile(POST /api/v1/reconciliations/run -> MATCHED, discrepancyKrw=0)",
         ],
-        "canary-fill": [
-            "warmup(GET /, GET /v3/api-docs, GET /sim/chaos, POST /api/v1/auth/login)",
-            f"bounded_writes({write_orders} alternating BAEMIN_SIM/COUPANG_EATS_SIM webhooks)",
-            f"read_sample_fill({read_requests} requests across /, /v3/api-docs, /sim/chaos, reports, circuit-breaker)",
-            "reconcile(POST /api/v1/reconciliations/run -> MATCHED, discrepancyKrw=0)",
-            "evaluate_canary_fill_gate(error_rate<=0.02, p95<=4000ms)",
-        ],
+        "canary-fill": canary_steps,
         "chaos-drill": [
             "warmup_and_precheck(circuit-breaker CLOSED, chaos NONE)",
             "inject_erp_503(PUT /sim/chaos erpFailureMode=HTTP_503 failNextCount=16)",
@@ -350,7 +387,7 @@ def build_dry_run_plan(
             "trigger_retention_purge(POST /api/v1/admin/maintenance/retention -> 200 OK, stepErrors=[], missingUpcomingPartitions=[])",
         ],
     }
-    return {
+    plan: Dict[str, Any] = {
         "schema_version": 1,
         "status": "DRY_RUN",
         "mode": mode,
@@ -365,6 +402,9 @@ def build_dry_run_plan(
         },
         "planned_steps": planned_steps[mode],
     }
+    if baseline_url:
+        plan["baseline_url"] = baseline_url
+    return plan
 
 
 def render_markdown_summary(report: Dict[str, Any]) -> str:
@@ -407,6 +447,14 @@ def render_markdown_summary(report: Dict[str, Any]) -> str:
                 f"- 일괄 재전송 복구 건수: `{cd.get('replayed_vouchers_count')}`건 / "
                 f"최종 회로 차단기 상태: `{cd.get('final_circuit_breaker', {}).get('state')}`",
             ]
+        )
+    if report.get("baseline_prewarm"):
+        bp = report["baseline_prewarm"]
+        bp_lat = bp.get("post_warmup_latency_ms") or {}
+        lines.append(
+            f"- **대조군 선예열 (`{bp.get('baseline_url')}`)**: `{bp.get('status')}` "
+            f"(읽기 `{bp.get('total_requests')}`건, 실패 `{bp.get('failed_requests')}`건, "
+            f"`p50={bp_lat.get('p50_ms', 0.0)}ms`, `p95={bp_lat.get('p95_ms', 0.0)}ms`)"
         )
     if report.get("canary_gate"):
         gate = report["canary_gate"]
@@ -466,8 +514,11 @@ class TrafficConfig:
     admin_password: str = DEFAULT_ADMIN_PASSWORD
     baemin_secret: str = DEFAULT_BAEMIN_SECRET
     coupang_secret: str = DEFAULT_COUPANG_SECRET
-    read_requests: int = 120
+    read_requests: int = DEFAULT_CANARY_READ_REQUESTS
     write_orders: int = 4
+    baseline_url: str = ""
+    skip_baseline_prewarm: bool = False
+    allow_local: bool = False
     allow_chaos: bool = False
     warmup_timeout: float = WARMUP_TIMEOUT_SECONDS
     request_timeout: float = REQUEST_TIMEOUT_SECONDS
@@ -955,6 +1006,71 @@ def run_heartbeat(
     }
 
 
+def _canary_read_endpoints(business_date: str) -> List[Tuple[str, str, bool]]:
+    return [
+        ("read_web_root", "/", False),
+        ("read_openapi", "/v3/api-docs", False),
+        ("read_sim_chaos", "/sim/chaos", False),
+        ("read_stores", "/api/v1/reports/stores", True),
+        ("read_ledgers", f"/api/v1/reports/ledgers?from={business_date}&to={business_date}&limit=20", True),
+        ("read_daily_settlements", f"/api/v1/reports/daily-settlements?from={business_date}&to={business_date}", True),
+        ("read_circuit_breaker", "/api/v1/vouchers/circuit-breaker", True),
+    ]
+
+
+def _prewarm_baseline_for_canary(
+    transport: HttpTransport,
+    cfg: TrafficConfig,
+    baseline_url: str,
+    *,
+    business_date: str,
+    sleep_fn: Callable[[float], None] = time.sleep,
+) -> Dict[str, Any]:
+    """Warm shared downstream tiers and populate baseline Cloud Monitoring samples before canary."""
+    baseline_cfg = TrafficConfig(
+        mode=cfg.mode,
+        target_url=baseline_url,
+        tenant_code=cfg.tenant_code,
+        admin_email=cfg.admin_email,
+        admin_password=cfg.admin_password,
+        baemin_secret=cfg.baemin_secret,
+        coupang_secret=cfg.coupang_secret,
+        read_requests=cfg.read_requests,
+        write_orders=cfg.write_orders,
+        warmup_timeout=cfg.warmup_timeout,
+        request_timeout=cfg.request_timeout,
+        warmup_retry_sleep=cfg.warmup_retry_sleep,
+    )
+    baseline_rec = ScenarioRecorder()
+    token, _ = _warmup_and_login(transport, baseline_cfg, baseline_rec, sleep_fn=sleep_fn)
+    baseline_total = 0
+    baseline_failed = 0
+    if token:
+        read_endpoints = _canary_read_endpoints(business_date)
+        for idx in range(cfg.read_requests):
+            label, path, needs_auth = read_endpoints[idx % len(read_endpoints)]
+            baseline_total += 1
+            resp, _ = _fetch_json(
+                transport,
+                "GET",
+                f"{baseline_url}{path}",
+                token=(token if needs_auth else ""),
+                timeout=cfg.request_timeout,
+            )
+            ok = resp.status == 200
+            if not ok:
+                baseline_failed += 1
+            baseline_rec.record(f"baseline_{label}_{idx + 1}", resp, ok=ok, detail=path)
+    return {
+        "baseline_url": baseline_url,
+        "status": "PASS" if not baseline_rec.failures else "FAIL",
+        "total_requests": baseline_total,
+        "failed_requests": baseline_failed,
+        "post_warmup_latency_ms": summarize_latencies(baseline_rec.post_warmup_latencies),
+        "failures": baseline_rec.failures,
+    }
+
+
 def run_canary_fill(
     transport: HttpTransport,
     cfg: TrafficConfig,
@@ -968,7 +1084,26 @@ def run_canary_fill(
     if not (1 <= cfg.write_orders <= MAX_CANARY_WRITE_ORDERS):
         raise ValueError(f"write_orders must be between 1 and {MAX_CANARY_WRITE_ORDERS} (got {cfg.write_orders})")
 
+    resolved_baseline = resolve_canary_baseline_url(
+        cfg.target_url,
+        baseline_url=cfg.baseline_url,
+        skip_baseline_prewarm=cfg.skip_baseline_prewarm,
+        allow_local=cfg.allow_local,
+    )
+    baseline_prewarm: Optional[Dict[str, Any]] = None
     rec = ScenarioRecorder()
+    if resolved_baseline:
+        default_bd = now_fn().astimezone(dt.timezone.utc).strftime("%Y-%m-%d")
+        baseline_prewarm = _prewarm_baseline_for_canary(
+            transport,
+            cfg,
+            resolved_baseline,
+            business_date=default_bd,
+            sleep_fn=sleep_fn,
+        )
+        for reason in baseline_prewarm["failures"]:
+            rec.failures.append(f"baseline_prewarm: {reason}")
+
     token, _ = _warmup_and_login(transport, cfg, rec, sleep_fn=sleep_fn)
     business_date = ""
     recon_data: Dict[str, Any] = {}
@@ -1035,15 +1170,7 @@ def run_canary_fill(
         bd = business_date or now_fn().astimezone(dt.timezone.utc).strftime("%Y-%m-%d")
         business_date = bd
 
-        read_endpoints: List[Tuple[str, str, bool]] = [
-            ("read_web_root", "/", False),
-            ("read_openapi", "/v3/api-docs", False),
-            ("read_sim_chaos", "/sim/chaos", False),
-            ("read_stores", "/api/v1/reports/stores", True),
-            ("read_ledgers", f"/api/v1/reports/ledgers?from={bd}&to={bd}&limit=20", True),
-            ("read_daily_settlements", f"/api/v1/reports/daily-settlements?from={bd}&to={bd}", True),
-            ("read_circuit_breaker", "/api/v1/vouchers/circuit-breaker", True),
-        ]
+        read_endpoints = _canary_read_endpoints(bd)
         for idx in range(cfg.read_requests):
             label, path, needs_auth = read_endpoints[idx % len(read_endpoints)]
             total_measured += 1
@@ -1085,7 +1212,7 @@ def run_canary_fill(
         for reason in gate["reasons"]:
             rec.failures.append(f"canary_gate: {reason}")
 
-    return {
+    report: Dict[str, Any] = {
         "schema_version": 1,
         "mode": "canary-fill",
         "status": "PASS" if not rec.failures else "FAIL",
@@ -1099,6 +1226,9 @@ def run_canary_fill(
         "failures": rec.failures,
         "steps": rec.steps,
     }
+    if baseline_prewarm is not None:
+        report["baseline_prewarm"] = baseline_prewarm
+    return report
 
 
 def run_chaos_drill(
@@ -1475,8 +1605,23 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--admin-password", default=os.environ.get("SETTLEBOOK_ADMIN_PASSWORD", DEFAULT_ADMIN_PASSWORD))
     parser.add_argument("--baemin-secret", default=os.environ.get("SETTLEBOOK_BAEMIN_SECRET", DEFAULT_BAEMIN_SECRET))
     parser.add_argument("--coupang-secret", default=os.environ.get("SETTLEBOOK_COUPANG_SECRET", DEFAULT_COUPANG_SECRET))
-    parser.add_argument("--read-requests", type=int, default=120, help=f"Read sample count for canary-fill (1..{MAX_CANARY_READ_REQUESTS})")
+    parser.add_argument(
+        "--read-requests",
+        type=int,
+        default=DEFAULT_CANARY_READ_REQUESTS,
+        help=f"Read sample count for canary-fill (1..{MAX_CANARY_READ_REQUESTS}, default {DEFAULT_CANARY_READ_REQUESTS})",
+    )
     parser.add_argument("--write-orders", type=int, default=4, help=f"Bounded write orders for canary-fill (1..{MAX_CANARY_WRITE_ORDERS})")
+    parser.add_argument(
+        "--baseline-url",
+        default="",
+        help="Optional stable--- baseline URL to pre-warm before canary-fill (auto-derived when target is canary---)",
+    )
+    parser.add_argument(
+        "--skip-baseline-prewarm",
+        action="store_true",
+        help="Skip automatic stable--- baseline pre-warming before canary-fill",
+    )
     parser.add_argument("--allow-chaos", action="store_true", help="Explicit confirmation required to run chaos-drill")
     parser.add_argument("--dry-run", action="store_true", help="Validate inputs and emit planned steps without HTTP calls")
     parser.add_argument("--json-out", default="", help="Optional path to write structured JSON report")
@@ -1488,11 +1633,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
     try:
         target_url = validate_target_url(args.target_url, allow_local=args.allow_local)
+        resolved_baseline: Optional[str] = None
         if args.mode == "canary-fill":
             if not (1 <= args.read_requests <= MAX_CANARY_READ_REQUESTS):
                 raise ValueError(f"--read-requests must be in 1..{MAX_CANARY_READ_REQUESTS}")
             if not (1 <= args.write_orders <= MAX_CANARY_WRITE_ORDERS):
                 raise ValueError(f"--write-orders must be in 1..{MAX_CANARY_WRITE_ORDERS}")
+            resolved_baseline = resolve_canary_baseline_url(
+                target_url,
+                baseline_url=args.baseline_url,
+                skip_baseline_prewarm=args.skip_baseline_prewarm,
+                allow_local=args.allow_local,
+            )
         if args.mode == "chaos-drill" and not args.allow_chaos:
             raise ValueError("--mode chaos-drill requires explicit --allow-chaos")
     except ValueError as exc:
@@ -1506,6 +1658,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             read_requests=args.read_requests,
             write_orders=args.write_orders,
             allow_chaos=args.allow_chaos,
+            baseline_url=resolved_baseline,
         )
         encoded = json.dumps(plan, ensure_ascii=False, indent=2)
         if args.json_out:
@@ -1523,6 +1676,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         coupang_secret=args.coupang_secret,
         read_requests=args.read_requests,
         write_orders=args.write_orders,
+        baseline_url=args.baseline_url,
+        skip_baseline_prewarm=args.skip_baseline_prewarm,
+        allow_local=args.allow_local,
         allow_chaos=args.allow_chaos,
     )
     run_id = uuid.uuid4().hex[:10]
