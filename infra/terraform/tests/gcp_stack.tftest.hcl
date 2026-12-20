@@ -85,8 +85,11 @@ run "serverless_defaults_and_isolation" {
       && google_sql_database_instance.postgres.settings[0].ip_configuration[0].ssl_mode == "ENCRYPTED_ONLY"
       && google_sql_database_instance.postgres.settings[0].backup_configuration[0].point_in_time_recovery_enabled
       && google_sql_database_instance.postgres.settings[0].disk_size <= 20
+      && !google_sql_database_instance.postgres.deletion_protection
+      && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "OTEL_TRACING_PROBABILITY"]) == "0.1"
+      && one([for e in google_cloud_run_v2_service.web[0].template[0].containers[0].env : e.value if e.name == "SIM_MUTATION_REQUIRE_AUTH"]) == "true"
     )
-    error_message = "Cloud SQL은 db-f1-micro·ZONAL·비공개 IP 전용·TLS 전용·시점 복구·20GB 이하 불변식을 지켜야 합니다."
+    error_message = "Cloud SQL 불변식(db-f1-micro·ZONAL·비공개·TLS·PITR·20GB·deletion_protection 기본 false)과 Cloud Run SRE 환경변수(OTEL 0.1·SIM_MUTATION_REQUIRE_AUTH=true)를 지켜야 합니다."
   }
 
   assert {

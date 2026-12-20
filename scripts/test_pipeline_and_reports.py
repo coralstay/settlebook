@@ -751,6 +751,8 @@ class CiCdPipelineContractTest(unittest.TestCase):
         wf_text = (WORKFLOWS_DIR / "synthetic-traffic.yml").read_text(encoding="utf-8")
         for token in (
             'cron: "15 1,7,13,19 * * *"',
+            'cron: "30 18 * * 6"',
+            "retention-maintenance",
             "synthetic-traffic-settlebook",
             "scripts/run_synthetic_traffic.py",
             "scripts/report_workflow_incident.py",
@@ -787,11 +789,61 @@ class CiCdPipelineContractTest(unittest.TestCase):
 
         for doc_rel in (
             "docs/DEPLOYMENT_STRATEGY.md",
+            "docs/SRE_OPERATIONS_STANDARD.md",
             "docs/runbooks/incident-response.md",
             "docs/runbooks/cicd-and-code-review.md",
         ):
             doc_text = (REPO_ROOT / doc_rel).read_text(encoding="utf-8")
             self.assertIn("synthetic-traffic.yml", doc_text, f"{doc_rel} must document synthetic-traffic.yml")
+
+    def test_sre_operations_standard_and_hardening_controls_contract(self) -> None:
+        sre_doc = REPO_ROOT / "docs" / "SRE_OPERATIONS_STANDARD.md"
+        self.assertTrue(sre_doc.is_file(), "docs/SRE_OPERATIONS_STANDARD.md missing")
+        sre_text = sre_doc.read_text(encoding="utf-8")
+        for token in (
+            "99.5%",
+            "14.4x",
+            "CANARY_ONLY",
+            "FREEZE",
+            "POST /api/v1/admin/maintenance/retention",
+            "SIM_MUTATION_REQUIRE_AUTH",
+            "OTEL_TRACING_PROBABILITY",
+            "db_deletion_protection",
+            "scripts/run_cloudsql_restore_drill.py",
+            "ApiRateLimitFilter",
+            "Evernote",
+            "The Home Depot",
+            "Pokémon GO",
+            "https://sre.google/books/",
+            "https://sre.google/workbook/alerting-on-slos/",
+            "https://sre.google/workbook/slo-engineering-case-studies/",
+            "https://cloud.google.com/architecture/framework/reliability",
+            "https://cloud.google.com/sql/docs/postgres/backup-recovery/pitr",
+            "https://dora.dev/guides/dora-metrics-four-keys/",
+            "Building Secure and Reliable Systems",
+        ):
+            self.assertIn(token, sre_text, f"SRE_OPERATIONS_STANDARD.md missing required token: {token}")
+
+        self.assertIn("docs/SRE_OPERATIONS_STANDARD.md", (REPO_ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("SRE_OPERATIONS_STANDARD.md", (REPO_ROOT / "docs" / "README.md").read_text(encoding="utf-8"))
+
+        cloudrun_tf = (TERRAFORM_DIR / "cloudrun.tf").read_text(encoding="utf-8")
+        self.assertIn("OTEL_TRACING_PROBABILITY", cloudrun_tf)
+        self.assertIn("var.otel_tracing_probability", cloudrun_tf)
+        self.assertIn("SIM_MUTATION_REQUIRE_AUTH", cloudrun_tf)
+        self.assertIn("var.sim_mutation_require_auth", cloudrun_tf)
+
+        cloudsql_tf = (TERRAFORM_DIR / "cloudsql.tf").read_text(encoding="utf-8")
+        self.assertIn("deletion_protection = var.db_deletion_protection", cloudsql_tf)
+
+        for required_file in (
+            "backend/settlebook-api/src/main/java/com/settlebook/api/maintenance/MaintenanceController.java",
+            "backend/settlebook-api/src/main/java/com/settlebook/api/security/ApiRateLimitFilter.java",
+            "backend/settlebook-api/src/main/java/com/settlebook/api/security/RateLimitProperties.java",
+            "scripts/run_cloudsql_restore_drill.py",
+            "scripts/test_run_cloudsql_restore_drill.py",
+        ):
+            self.assertTrue((REPO_ROOT / required_file).is_file(), f"Missing SRE hardening file: {required_file}")
 
 
 if __name__ == "__main__":

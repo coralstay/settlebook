@@ -72,6 +72,10 @@ class FakeSettlebookBackend:
             return st.HttpResponse(status=200, body="{}", latency_ms=25.0)
 
         if path == "/sim/chaos":
+            if method in ("PUT", "DELETE"):
+                auth = (headers or {}).get("Authorization", "")
+                if auth != "Bearer stub-jwt-token":
+                    return st.HttpResponse(status=401, body="unauthorized", latency_ms=5.0, error="HTTP 401")
             if method == "GET":
                 return self._ok_json(
                     {
@@ -141,6 +145,9 @@ class FakeSettlebookBackend:
             )
 
         if method == "POST" and path == "/sim/delivery/dispatch":
+            auth = (headers or {}).get("Authorization", "")
+            if auth != "Bearer stub-jwt-token":
+                return st.HttpResponse(status=401, body="unauthorized", latency_ms=5.0, error="HTTP 401")
             req = json.loads((body or b"{}").decode("utf-8"))
             dup = int(req.get("duplicateCount", 1))
             resps = []
@@ -221,6 +228,17 @@ class FakeSettlebookBackend:
             self.failed_vouchers.clear()
             self.cb_state = "CLOSED"
             return self._ok_json(replayed)
+
+        if method == "POST" and path == "/api/v1/admin/maintenance/retention":
+            return self._ok_json(
+                {
+                    "purgedExpiredRefreshTokens": 4,
+                    "purgedPublishedOutboxEvents": 12,
+                    "missingUpcomingPartitions": [],
+                    "stepErrors": [],
+                    "executedAt": "2026-12-20T03:00:00Z",
+                }
+            )
 
         if method == "POST" and path == "/api/v1/reconciliations/run":
             if self.failed_vouchers:
@@ -380,6 +398,15 @@ class SyntheticTrafficUnitTest(unittest.TestCase):
 
     def test_chaos_drill_rejected_without_explicit_confirmation(self) -> None:
         self.assertEqual(st.main(["--mode", "chaos-drill"]), 2)
+
+    def test_retention_maintenance_triggers_admin_purge_and_renders_summary(self) -> None:
+        stub = FakeSettlebookBackend()
+        cfg = st.TrafficConfig(mode="retention-maintenance", target_url=st.DEFAULT_TARGET_URL, warmup_retry_sleep=0.0)
+        report = st.run_retention_maintenance(stub, cfg, run_id="rettest01", sleep_fn=lambda _: None)
+        self.assertEqual(report["status"], "PASS", report["failures"])
+        self.assertEqual(report["retention"]["purgedExpiredRefreshTokens"], 4)
+        self.assertEqual(report["retention"]["purgedPublishedOutboxEvents"], 12)
+        self.assertIn("만료 토큰 삭제 `4`건", st.render_markdown_summary(report))
 
     def test_cli_dry_run_writes_valid_json_without_network(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

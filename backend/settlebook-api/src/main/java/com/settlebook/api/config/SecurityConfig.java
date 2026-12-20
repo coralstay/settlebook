@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 외부 배달 플랫폼 웹훅(/webhooks/**)은 테넌트별 해시 기반 메시지 인증 코드 서명과 재전송 시간
 //   창으로 인증하고, 콘솔 요청(/api/v1/**)은 RS256 JSON 웹 토큰과 역할 기반 접근 제어로 인증해야
@@ -30,13 +30,18 @@ package com.settlebook.api.config;
 
 import com.settlebook.api.domain.auth.TenantWebhookSecretRepository;
 import com.settlebook.api.domain.tenant.TenantRepository;
+import com.settlebook.api.security.ApiRateLimitFilter;
 import com.settlebook.api.security.JwtTenantContextFilter;
+import com.settlebook.api.security.RateLimitProperties;
 import com.settlebook.api.security.SecurityProperties;
 import com.settlebook.api.security.WebhookSignatureVerificationFilter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.util.Arrays;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -61,7 +66,26 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  */
 @Configuration
 @EnableMethodSecurity
+@EnableConfigurationProperties(RateLimitProperties.class)
 public class SecurityConfig {
+
+	@Bean
+	ApiRateLimitFilter apiRateLimitFilter(
+		RateLimitProperties rateLimitProperties,
+		Clock clock,
+		MeterRegistry meterRegistry
+	) {
+		return new ApiRateLimitFilter(rateLimitProperties, clock, meterRegistry);
+	}
+
+	@Bean
+	FilterRegistrationBean<ApiRateLimitFilter> disableAutoServletRegistrationForRateLimitFilter(
+		ApiRateLimitFilter apiRateLimitFilter
+	) {
+		FilterRegistrationBean<ApiRateLimitFilter> registration = new FilterRegistrationBean<>(apiRateLimitFilter);
+		registration.setEnabled(false);
+		return registration;
+	}
 
 	@Bean
 	@Order(1)
@@ -70,7 +94,8 @@ public class SecurityConfig {
 		TenantRepository tenantRepository,
 		TenantWebhookSecretRepository secretRepository,
 		SecurityProperties securityProperties,
-		Clock clock
+		Clock clock,
+		ApiRateLimitFilter apiRateLimitFilter
 	) throws Exception {
 		var webhookFilter = new WebhookSignatureVerificationFilter(
 			tenantRepository, secretRepository, securityProperties, clock
@@ -85,13 +110,14 @@ public class SecurityConfig {
 				.contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'")))
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.addFilterBefore(webhookFilter, UsernamePasswordAuthenticationFilter.class)
+			.addFilterBefore(apiRateLimitFilter, WebhookSignatureVerificationFilter.class)
 			.authorizeHttpRequests(auth -> auth.anyRequest().hasRole("WEBHOOK"))
 			.build();
 	}
 
 	@Bean
 	@Order(2)
-	SecurityFilterChain apiSecurityFilterChain(HttpSecurity http) throws Exception {
+	SecurityFilterChain apiSecurityFilterChain(HttpSecurity http, ApiRateLimitFilter apiRateLimitFilter) throws Exception {
 		var jwtTenantFilter = new JwtTenantContextFilter();
 		return http
 			.cors(Customizer.withDefaults())
@@ -112,6 +138,7 @@ public class SecurityConfig {
 				.anyRequest().authenticated())
 			.oauth2ResourceServer(oauth2 -> oauth2
 				.jwt(jwt -> jwt.jwtAuthenticationConverter(roleJwtAuthenticationConverter())))
+			.addFilterBefore(apiRateLimitFilter, BearerTokenAuthenticationFilter.class)
 			.addFilterAfter(jwtTenantFilter, BearerTokenAuthenticationFilter.class)
 			.build();
 	}
@@ -144,7 +171,7 @@ public class SecurityConfig {
 		}
 		config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 		config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "X-Settlebook-Cohort"));
-		config.setExposedHeaders(List.of("X-Settlebook-Revision", "Retry-After"));
+		config.setExposedHeaders(List.of("X-Settlebook-Revision", "Retry-After", "X-RateLimit-Limit", "X-RateLimit-Remaining"));
 		config.setAllowCredentials(true);
 		config.setMaxAge(3600L);
 

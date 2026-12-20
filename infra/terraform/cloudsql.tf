@@ -16,7 +16,7 @@ resource "google_sql_database_instance" "postgres" {
   name                = "settlebook-pg-${random_id.sql_suffix.hex}"
   database_version    = "POSTGRES_18"
   region              = var.region
-  deletion_protection = false
+  deletion_protection = var.db_deletion_protection
 
   settings {
     edition           = "ENTERPRISE"

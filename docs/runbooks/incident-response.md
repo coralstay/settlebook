@@ -15,7 +15,7 @@ updated_date: '2026-12-20'
 <!-- [확인] scripts/test_pipeline_and_reports.py에서 본 런북과 실제 워크플로(rollout-control.yml·drift-check.yml·canary-watchdog.yml)·점검 스크립트 계약을 검증하고, source-header lint --strict 및 docsync check --strict로 정합성을 확인한다. -->
 <!-- [한계] 이메일(GCP_ALERT_EMAIL)·웹훅(GCP_ALERT_WEBHOOK_URL) 알림 채널은 시크릿·변수 주입 후 terraform apply로 활성화하며, Cloud Run min_instance_count=0 보호를 위해 매분 Uptime Check는 제외한다. -->
 
-> 관련 정본: [배포 전략 (카나리·A/B·블루-그린)](../DEPLOYMENT_STRATEGY.md) · [CI/CD 가이드](cicd-and-code-review.md) · [2계층 3자 대사 ADR-0004](../adr/0004-two-tier-external-ground-truth-reconciliation.md) · [OWASP 보안 감사](../security/owasp-audit-report.md)
+> 관련 정본: [SRE 운영 기준 명세서](../SRE_OPERATIONS_STANDARD.md) · [배포 전략 (카나리·A/B·블루-그린)](../DEPLOYMENT_STRATEGY.md) · [CI/CD 가이드](cicd-and-code-review.md) · [2계층 3자 대사 ADR-0004](../adr/0004-two-tier-external-ground-truth-reconciliation.md) · [OWASP 보안 감사](../security/owasp-audit-report.md)
 
 ---
 
@@ -57,7 +57,8 @@ updated_date: '2026-12-20'
   - 저장소 시크릿 `ALERT_WEBHOOK_URL`(`https://` Slack 또는 Discord 웹훅)을 등록하면 동일 이벤트가 외부 메신저로도 즉시 푸시됩니다(미등록 시 GitHub Issue만 기록).
 
 ### 1.5 정기 합성 트랜잭션 및 회계 503 장애 훈련 ([synthetic-traffic.yml](../../.github/workflows/synthetic-traffic.yml) · [run_synthetic_traffic.py](../../scripts/run_synthetic_traffic.py))
-- **6시간 주기 저빈도 하트비트 (`heartbeat`)**: `Cloud Scheduler` 대신 `GitHub Actions` 스케줄(`15 1,7,13,19 * * *`)로 하루 4회 실제 업무 시퀀스(배민 완료·중복 멱등성·시뮬레이터 경유 쿠팡이츠·취소 역분개·원장 키셋 조회·3자 대사 `MATCHED`)를 실행해 대시보드 곡선과 연속 가용성을 축적합니다.
+- **6시간 주기 저빈도 하트비트 (`heartbeat`) 및 주간 보존 정비 (`retention-maintenance`)**: `Cloud Scheduler` 대신 `GitHub Actions` 스케줄로 하루 4회(`15 1,7,13,19 * * *` UTC) 실제 업무 시퀀스(배민 완료·중복 멱등성·관리자 인증 시뮬레이터 경유 쿠팡이츠·취소 역분개·원장 키셋 조회·3자 대사 `MATCHED`)를, 매주 일요일 03:30 KST(`30 18 * * 6` UTC)에는 `POST /api/v1/admin/maintenance/retention` 보존·파티션 점검을 실행합니다.
+- **엣지 과부하 차단 (`ApiRateLimitFilter`) 및 `/sim/*` 쓰기 인증 가드**: `settlebook-api` 3등급 토큰 버킷(`auth 30/min`, `webhook 600/min`, `api 1,200/min`, `HTTP 429` + `Retry-After`)과 `settlebook-web` `SIM_MUTATION_REQUIRE_AUTH=true`(`TENANT_ADMIN`/`SUPER_ADMIN` JWT 필수)로 오남용과 연결 고갈을 사전 차단합니다.
 - **회계 전사적 자원 관리(ERP) HTTP 503 장애 훈련 (`chaos-drill`)**: 수동 실행(`confirm_chaos_drill=true` 필수)으로 시나리오 2·3의 전체 복구 경로(503 주입 → 회로 차단기 `OPEN` 및 `settlebook_erp_circuit_breaker_events` 로그 지표 발화 → 대사 `MISMATCHED` 탐지 → `finally` `DELETE /sim/chaos` 강제 원복 → `HALF_OPEN` 대기 → `replay-failed` 일괄 복구 → 최종 `MATCHED`)를 실운영에서 비파괴적으로 검증합니다.
 - **Cloud Run 부하·스파이크 프로파일 (`loadtest/k6/`)**: `k6-cloudrun-mixed`, `k6-zero-downtime`, `k6-ledger-query`, `k6-webhook-bounded` 모드를 `SHA-256` 검증된 `k6 v2.4.0`으로 실행하되 쓰기 건수(`<= 30~40`)와 가상 사용자(`<= 10`)를 코드로 제한해 `db-f1-micro` 연결(25개)·디스크(20 GB) 한계를 보호합니다.
 
@@ -137,7 +138,7 @@ flowchart TD
      ```
   2. **연결 포화·장시간 잠금**: `settlebook-api`가 `max_instance_count=2`·`socketTimeout=20s`·`statement_timeout=15s` 상한을 유지하는지 확인하고, 누진 로열티(`TIERED_PROGRESSIVE`) 특정 매장 집중 유입으로 인한 `FOR NO KEY UPDATE` 대기인지 로그(`traceId`, `storeId`)로 분리합니다.
   3. **월별 파티션 누락**: 신규 월 진입 전 파티션이 없으면 `SELECT ensure_monthly_partitions(CURRENT_DATE + INTERVAL '1 month');`로 파티션을 즉시 생성합니다(행 수준 보안·불변 트리거 포함).
-  4. **데이터 손상·시점 복구(`PITR`) 필요 시**: `Cloud SQL` 백업에서 별도 임시 인스턴스로 복원 검증 후 전환하며, 복원 직후 `POST /api/v1/reconciliations/verify-external`로 복원 시점 이후 외부 회계에 이미 발행된 고아 전표(`R2`)를 반드시 대조합니다.
+  4. **데이터 손상·시점 복구(`PITR`) 훈련 및 실복구**: 분기별 복구 검증과 백업 감사는 `python3 scripts/run_cloudsql_restore_drill.py --execute-clone`(임시 복제본 `RUNNABLE`·`PRIVATE_ONLY`·`ENCRYPTED_ONLY` 검증 후 `finally` 강제 삭제)으로 수행합니다. 실제 장애로 복원한 직후에는 `POST /api/v1/reconciliations/verify-external`로 복원 시점 이후 외부 회계에 이미 발행된 고아 전표(`R2`)를 반드시 대조하며, 상용 전환 시 `var.db_deletion_protection=true` 절차는 [SRE 운영 기준 명세서 제5절](../SRE_OPERATIONS_STANDARD.md#5-재해-복구-훈련dirt--cloud-sql-시점-복구pitr--deletion_protection-전환-기준)을 따릅니다.
 
 ### 시나리오 5. `Secret Manager` · Workload Identity Federation (워크로드 아이덴티티 페더레이션) 3계정 인증 실패
 - **징후**: `GitHub Actions` 워크플로에서 `google-github-actions/auth` `403 Permission Denied` 또는 `iam.serviceAccounts.getAccessToken` 거부, 운영 컨테이너 기동 시 `JWT`/`DB` 시크릿 로드 실패.

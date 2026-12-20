@@ -1,27 +1,33 @@
 // ---
 // title: settlebook-api/maintenance/MaintenanceRetentionWorker
-// description: '만료 리프레시 토큰과 발행 완료 아웃박스 행을 제한 배치로 주기 정리하는 운영 유지보수 워커'
-// authors: [coralstay]
+// description: '만료 리프레시 토큰과 발행 완료 아웃박스 행을 제한 배치로 주기·수동 정리하는 운영 유지보수 워커'
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-20'
 // ---
-// [왜] 완료된 아웃박스 행과 만료·폐기된 리프레시 토큰이 무한 누적되어 Cloud SQL 20 GB 디스크 고갈과 인덱스 팽창을 일으키는 장애를 예방한다.
-// [동작] 매일 새벽 03:15(Asia/Seoul)에 리프레시 토큰 정리·발행 완료 아웃박스 정리·향후 3개월 월별 파티션 존재 점검을
-//   독립 장애 격리 블록으로 실행하며, 삭제 배치는 FOR UPDATE SKIP LOCKED로 다중 파드 경합을 피한다.
-// [확인] ProductionResilienceIntegrationTest와 ArchitectureBoundaryTest로 검증한다.
-// [한계] 다중 파드 환경에서 동시에 실행되어도 멱등하게 동작하지만 분산 스케줄러 잠금은 별도 도입하지 않았다.
+// [왜] 완료된 아웃박스 행과 만료·폐기된 리프레시 토큰이 무한 누적되어 Cloud SQL 20 GB 디스크 고갈과 인덱스 팽창을
+//   일으키는 장애를 예방하고, 스케줄링이 비활성화된 Cloud Run 서버리스 환경에서도 관리자 API 호출로 동일 정리를 실행해야 한다.
+// [동작] 매일 새벽 03:15(Asia/Seoul) 또는 runRetentionPurgeNow() 수동 호출 시 리프레시 토큰 정리(30일)·발행 완료 아웃박스
+//   정리(14일)·향후 3개월 월별 파티션 존재 점검을 독립 장애 격리 블록으로 실행해 RetentionPurgeSummary를 반환한다.
+// [확인] MaintenanceRetentionWorkerTest, ProductionResilienceIntegrationTest, DtoContractGuardTest 및 ArchitectureBoundaryTest로 검증한다.
+// [한계] 다중 인스턴스 환경에서 동시에 실행되어도 FOR UPDATE SKIP LOCKED로 멱등하게 동작하지만 분산 스케줄러 잠금은 별도 도입하지 않았다.
 
 package com.settlebook.api.maintenance;
 
+import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -29,7 +35,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Periodically purges stale PUBLISHED outbox rows and expired/revoked refresh tokens in bounded batches.
+ * Periodically or on-demand purges stale PUBLISHED outbox rows and expired/revoked refresh tokens in bounded batches.
  */
 @Slf4j
 @Component
@@ -60,32 +66,56 @@ public class MaintenanceRetentionWorker {
 
 	@Scheduled(cron = "0 15 3 * * *", zone = "Asia/Seoul")
 	public void runScheduledRetentionPurge() {
-		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+		runRetentionPurgeNow();
+	}
+
+	public RetentionPurgeSummary runRetentionPurgeNow() {
+		Instant nowInstant = clock.instant();
+		OffsetDateTime now = OffsetDateTime.ofInstant(nowInstant, ZoneOffset.UTC);
 		int purgedTokens = 0;
 		int purgedOutbox = 0;
+		List<String> missingPartitions = List.of();
+		List<String> stepErrors = new ArrayList<>();
+
 		try {
 			purgedTokens = purgeExpiredRefreshTokens(now.minusDays(REFRESH_TOKEN_RETENTION_DAYS));
 		} catch (Exception ex) {
 			log.error("Expired refresh token purge failed; continuing remaining maintenance steps", ex);
+			stepErrors.add("refresh_token_purge_failed");
 		}
 		try {
 			purgedOutbox = purgePublishedOutboxEvents(now.minusDays(OUTBOX_RETENTION_DAYS));
 		} catch (Exception ex) {
 			log.error("Published outbox purge failed; continuing remaining maintenance steps", ex);
+			stepErrors.add("outbox_purge_failed");
 		}
 		try {
-			List<String> missingPartitions = checkUpcomingMonthlyPartitions(now.toLocalDate());
+			missingPartitions = checkUpcomingMonthlyPartitions(now.toLocalDate());
 			if (!missingPartitions.isEmpty()) {
-				log.warn("Missing upcoming monthly partitions within {} months (run ensure_monthly_partitions as admin): {}",
-					PARTITION_HORIZON_MONTHS, missingPartitions);
+				log.warn(
+					"Missing upcoming monthly partitions within {} months (run ensure_monthly_partitions as admin): {}",
+					PARTITION_HORIZON_MONTHS,
+					missingPartitions
+				);
 			}
 		} catch (Exception ex) {
 			log.warn("Monthly partition horizon check failed: {}", ex.getMessage());
+			stepErrors.add("partition_horizon_check_failed");
 		}
 		if (purgedTokens > 0 || purgedOutbox > 0) {
-			log.info("Retention purge completed: expiredRefreshTokens={} publishedOutboxEvents={}",
-				purgedTokens, purgedOutbox);
+			log.info(
+				"Retention purge completed: expiredRefreshTokens={} publishedOutboxEvents={}",
+				purgedTokens,
+				purgedOutbox
+			);
 		}
+		return new RetentionPurgeSummary(
+			purgedTokens,
+			purgedOutbox,
+			missingPartitions,
+			stepErrors,
+			nowInstant
+		);
 	}
 
 	public List<String> checkUpcomingMonthlyPartitions(LocalDate referenceDate) {
@@ -130,5 +160,20 @@ public class MaintenanceRetentionWorker {
 			}
 		}
 		return totalDeleted;
+	}
+
+	public record RetentionPurgeSummary(
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int purgedExpiredRefreshTokens,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int purgedPublishedOutboxEvents,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> missingUpcomingPartitions,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> stepErrors,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant executedAt
+	) {
+		public RetentionPurgeSummary {
+			ContractGuards.requireNonNegative(purgedExpiredRefreshTokens, "purgedExpiredRefreshTokens");
+			ContractGuards.requireNonNegative(purgedPublishedOutboxEvents, "purgedPublishedOutboxEvents");
+			missingUpcomingPartitions = ContractGuards.immutableList(missingUpcomingPartitions, "missingUpcomingPartitions");
+			stepErrors = ContractGuards.immutableList(stepErrors, "stepErrors");
+		}
 	}
 }

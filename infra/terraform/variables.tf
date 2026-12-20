@@ -67,6 +67,29 @@ variable "db_tier" {
   default     = "db-f1-micro"
 }
 
+variable "db_deletion_protection" {
+  description = "Protect Cloud SQL PostgreSQL 18 instance against accidental deletion (set true for live customer production)"
+  type        = bool
+  default     = false
+}
+
+variable "otel_tracing_probability" {
+  description = "OpenTelemetry W3C trace sampling ratio (0.0..1.0) for Cloud Logging trace correlation across api and simulator"
+  type        = string
+  default     = "0.1"
+
+  validation {
+    condition     = can(tonumber(var.otel_tracing_probability)) && tonumber(var.otel_tracing_probability) >= 0.0 && tonumber(var.otel_tracing_probability) <= 1.0
+    error_message = "otel_tracing_probability must be a numeric string between 0.0 and 1.0."
+  }
+}
+
+variable "sim_mutation_require_auth" {
+  description = "Require TENANT_ADMIN or SUPER_ADMIN Bearer JWT verification at settlebook-web proxy for mutating /sim/* requests"
+  type        = bool
+  default     = true
+}
+
 variable "tfstate_bucket" {
   description = "Optional Google Cloud Storage bucket name holding remote Terraform state (grants read-only drift-check access to ci_drift_readonly)"
   type        = string

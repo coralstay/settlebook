@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-20'
 # ---
 # [왜] 서비스 운영 기계 리포트 생성기가 TLS 만료 경보, 엔드포인트 실패 판정, 월 실부담 상한 초과, 공급망 취약점 차단, 원시 파일 및 마크다운 수동 변조 감지를 오프라인에서 정확히 수행하는지 보증한다.
 # [동작] 모의 프로브·단가·공급망·활동 페이로드로 평가 함수와 verify_existing() 변조 차단 및 --preserve-missing 보존 동작을 unittest로 검증한다.
@@ -75,6 +75,48 @@ class OpsReportUnitTests(unittest.TestCase):
         self.assertEqual(ops_mod.evaluate_ops_activity(act)[0], "PASS")
         act_warn = {**act, "remote": {**act["remote"], "open_weekly_prs": [{"number": 3}]}}
         self.assertEqual(ops_mod.evaluate_ops_activity(act_warn)[0], "WARN")
+
+        # SRE SLO & Error Budget evaluator (99.5% SLO, 0.5% error budget)
+        slo_ok = {
+            "slo_target_pct": 99.5,
+            "error_budget_ratio": 0.005,
+            "window_30d": {"total": 200, "success": 200, "failed": 0},
+            "window_7d": {"total": 28, "success": 28, "failed": 0},
+        }
+        s_ok, m_ok = ops_mod.evaluate_sre_slo(slo_ok)
+        self.assertEqual(s_ok, "PASS")
+        self.assertEqual(m_ok["deployment_policy"], "NORMAL")
+        self.assertEqual(m_ok["error_budget_remaining_pct"], 100.0)
+
+        slo_warn = {
+            "slo_target_pct": 99.5,
+            "error_budget_ratio": 0.005,
+            "window_30d": {"total": 300, "success": 299, "failed": 1},
+            "window_7d": {"total": 28, "success": 27, "failed": 1},
+        }
+        s_warn, m_warn = ops_mod.evaluate_sre_slo(slo_warn)
+        self.assertEqual(s_warn, "WARN")
+        self.assertEqual(m_warn["deployment_policy"], "CANARY_ONLY")
+
+        slo_freeze = {
+            "slo_target_pct": 99.5,
+            "error_budget_ratio": 0.005,
+            "window_30d": {"total": 100, "success": 99, "failed": 1},
+            "window_7d": {"total": 20, "success": 19, "failed": 1},
+        }
+        s_frz, m_frz = ops_mod.evaluate_sre_slo(slo_freeze)
+        self.assertEqual(s_frz, "FAIL")
+        self.assertEqual(m_frz["deployment_policy"], "FREEZE")
+
+        slo_empty = {
+            "slo_target_pct": 99.5,
+            "error_budget_ratio": 0.005,
+            "window_30d": {"total": 0, "success": 0, "failed": 0},
+            "window_7d": {"total": 0, "success": 0, "failed": 0},
+        }
+        s_empty, m_empty = ops_mod.evaluate_sre_slo(slo_empty)
+        self.assertEqual(s_empty, "WARN")
+        self.assertEqual(m_empty["deployment_policy"], "INSUFFICIENT_SAMPLES")
 
     def test_render_verify_tamper_detection_and_preserve(self) -> None:
         with tempfile.TemporaryDirectory() as td:
