@@ -524,6 +524,38 @@
         ],
         "type": "object"
       },
+      "DailyBatchGenerationResult": {
+        "properties": {
+          "batchesCreated": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "createdVoucherIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "entriesConsolidated": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batchesCreated",
+          "businessDate",
+          "createdVoucherIds",
+          "entriesConsolidated"
+        ],
+        "type": "object"
+      },
       "DailySettlementView": {
         "properties": {
           "businessDate": {
@@ -1046,6 +1078,25 @@
         ],
         "type": "object"
       },
+      "GenerateDailyBatchRequest": {
+        "properties": {
+          "businessDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "businessDate"
+        ],
+        "type": "object"
+      },
       "IngestionOutcome": {
         "properties": {
           "businessDate": {
@@ -1069,7 +1120,8 @@
             "enum": [
               "PROCESSED",
               "REVERSED",
-              "DUPLICATE_IGNORED"
+              "DUPLICATE_IGNORED",
+              "BATCH_DEFERRED"
             ],
             "type": "string"
           },
@@ -3982,6 +4034,36 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/CircuitBreakerStatus"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "voucher-controller"
+        ]
+      }
+    },
+    "/api/v1/vouchers/generate-daily-batch": {
+      "post": {
+        "operationId": "generateDailyBatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateDailyBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyBatchGenerationResult"
                 }
               }
             },

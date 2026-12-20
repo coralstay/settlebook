@@ -19,6 +19,7 @@ import type {
   AuthSession,
   CapabilitiesView,
   CircuitBreakerStatus,
+  DailyBatchGenerationResult,
   DailySettlementView,
   ExperimentExecutionView,
   ExperimentReportView,
@@ -705,6 +706,18 @@ export function makePartialRefundResult(overrides: Partial<PartialRefundResultVi
     duplicateIgnored: false,
     description: "[PARTIAL_REFUND|BM-ORD-1001|admin@settlebook.dev] 사이드 품절 환불",
     postedAt: "2026-12-15T04:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeDailyBatchGenerationResult(
+  overrides: Partial<DailyBatchGenerationResult> = {}
+): DailyBatchGenerationResult {
+  return {
+    businessDate: "2026-12-14",
+    batchesCreated: 1,
+    entriesConsolidated: 2,
+    createdVoucherIds: [uuid(901)],
     ...overrides,
   };
 }

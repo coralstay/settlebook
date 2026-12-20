@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 응답 로그는 가장 최근 발송이 맨 위에 와야 하고 8건까지만 남아야 하며, 로그 키가 시각에 묶여 있으면 같은
 //   밀리초에 연달아 발송될 때 React 키가 겹쳐 로그가 사라지거나 순서가 꼬인다.
@@ -89,5 +89,23 @@ describe("SimulatorPage response log", () => {
     expect(button.disabled).toBe(true);
     fireEvent.click(button);
     expect(api.dispatchSimulatedWebhook).not.toHaveBeenCalled();
+  });
+
+  it("dispatches YOGIYO_SIM envelope webhook preset with yogiyo secret", async () => {
+    api.dispatchSimulatedWebhook.mockResolvedValueOnce({
+      ...DISPATCHED,
+      platformCode: "YOGIYO_SIM",
+      endpoint: "/webhooks/yogiyo_sim/events",
+    });
+    render(<SimulatorPage />);
+    await clickAndWait(/요기요 주문 발송/, 1);
+    expect(api.dispatchSimulatedWebhook).toHaveBeenCalledWith(
+      expect.objectContaining({
+        platformCode: "YOGIYO_SIM",
+        webhookSecret: "dev-yogiyo-hmac-secret",
+      }),
+      "access-token"
+    );
+    expect(screen.getByText(/요기요 정상 주문 완료/)).toBeTruthy();
   });
 });

@@ -369,6 +369,13 @@ export interface VoucherView {
   totalAmountKrw: number;
 }
 
+export interface DailyBatchGenerationResult {
+  businessDate: string;
+  batchesCreated: number;
+  entriesConsolidated: number;
+  createdVoucherIds: string[];
+}
+
 export interface CircuitBreakerStatus {
   name: string;
   state: "CLOSED" | "OPEN" | "HALF_OPEN" | "DISABLED" | "FORCED_OPEN" | "METRICS_ONLY";

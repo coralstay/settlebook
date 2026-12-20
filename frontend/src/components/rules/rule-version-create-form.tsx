@@ -5,10 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 규칙 페이지에서 신규 버전 입력 상태와 조립 로직을 분리해 페이지 가독성과 단일 책임을 지킨다.
-// [동작] 최신 규칙 값을 초기값으로 받아 마감 시각·수수료·로열티·부가세·절사 옵션을 편집하고 제출 시 SettlementRuleSpec을 구성해 전달한다.
+// [동작] 최신 규칙 값을 초기값으로 받아 마감 시각·배민/쿠팡/요기요 수수료·로열티·부가세·절사·전표 묶음 전략(PER_ORDER/DAILY_STORE_BATCH)을
+//   편집하고 제출 시 SettlementRuleSpec을 구성해 전달한다.
 // [확인] npm run build(Next.js 프로덕션 빌드)로 검증한다.
 // [한계] 계정과목 코드는 최신 규칙 스냅샷 또는 한국 표준 기본값을 그대로 승계한다.
 
@@ -46,6 +47,7 @@ export function RuleVersionCreateForm({
   const [cutoffHour, setCutoffHour] = useState(latestRule?.businessDayCutoffHour ?? 4);
   const [baeminBps, setBaeminBps] = useState(latestRule?.platformCommissionBps.BAEMIN_SIM ?? 680);
   const [coupangBps, setCoupangBps] = useState(latestRule?.platformCommissionBps.COUPANG_EATS_SIM ?? 980);
+  const [yogiyoBps, setYogiyoBps] = useState(latestRule?.platformCommissionBps.YOGIYO_SIM ?? 1250);
   const [royaltyType, setRoyaltyType] = useState<SettlementRuleSpec["royaltyPolicy"]["type"]>(
     latestRule?.royaltyPolicy.type ?? "TIERED_PROGRESSIVE"
   );
@@ -56,6 +58,9 @@ export function RuleVersionCreateForm({
   );
   const [roundingMode, setRoundingMode] = useState<SettlementRuleSpec["roundingMode"]>(
     latestRule?.roundingMode ?? "HALF_UP"
+  );
+  const [voucherGrouping, setVoucherGrouping] = useState<SettlementRuleSpec["voucherGrouping"]>(
+    latestRule?.voucherGrouping ?? "PER_ORDER"
   );
 
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
@@ -71,6 +76,7 @@ export function RuleVersionCreateForm({
         ...(latestRule?.platformCommissionBps ?? {}),
         BAEMIN_SIM: baeminBps,
         COUPANG_EATS_SIM: coupangBps,
+        YOGIYO_SIM: yogiyoBps,
       },
       includeDeliveryFeeInCommissionBase: latestRule?.includeDeliveryFeeInCommissionBase ?? false,
       couponPolicy: {
@@ -88,7 +94,7 @@ export function RuleVersionCreateForm({
         topTierRateBps: royaltyType === "TIERED_PROGRESSIVE" ? existingTopTier : 0,
       },
       roundingMode,
-      voucherGrouping: latestRule?.voucherGrouping ?? "PER_ORDER",
+      voucherGrouping,
       accounts: latestRule?.accounts ?? KOREAN_STANDARD_ACCOUNTS,
     };
     await onSubmit(spec);
@@ -135,6 +141,17 @@ export function RuleVersionCreateForm({
           />
         </label>
         <label className="space-y-1">
+          <span className="font-semibold text-slate-700">요기요 (bps)</span>
+          <input
+            type="number"
+            min={0}
+            max={5000}
+            value={yogiyoBps}
+            onChange={(e) => setYogiyoBps(Number(e.target.value))}
+            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+          />
+        </label>
+        <label className="space-y-1">
           <span className="font-semibold text-slate-700">로열티 전략</span>
           <select
             value={royaltyType}
@@ -167,6 +184,17 @@ export function RuleVersionCreateForm({
             <option value="HALF_UP">반올림 (HALF_UP)</option>
             <option value="FLOOR_KRW">원 단위 절사</option>
             <option value="CEIL_KRW">원 단위 올림</option>
+          </select>
+        </label>
+        <label className="space-y-1">
+          <span className="font-semibold text-slate-700">전표 묶음 전략</span>
+          <select
+            value={voucherGrouping}
+            onChange={(e) => setVoucherGrouping(e.target.value as SettlementRuleSpec["voucherGrouping"])}
+            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
+          >
+            <option value="PER_ORDER">건별 발행 (PER_ORDER)</option>
+            <option value="DAILY_STORE_BATCH">일별 매장 합산 (DAILY_STORE_BATCH)</option>
           </select>
         </label>
       </div>

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-20'
 // ---
 // [왜] DDD(AccountingVoucher 도메인 규칙 보호) + JPA(단건 상태/비관적 잠금/트랜잭션) + jOOQ(다건 조인·집합 조회)
 //   책임 분리를 강제하고 VoucherDispatchService를 영속 세부 구현에서 격리한다.
@@ -19,18 +19,29 @@ package com.settlebook.api.voucher;
 
 import static com.settlebook.api.jooq.Tables.ACCOUNTING_VOUCHERS;
 import static com.settlebook.api.jooq.Tables.LEDGER_ENTRIES;
+import static com.settlebook.api.jooq.Tables.LEDGER_LINES;
+import static com.settlebook.api.jooq.Tables.VOUCHER_LEDGER_LINKS;
 
 import com.settlebook.api.domain.ledger.LedgerEntryEntity;
 import com.settlebook.api.domain.ledger.LedgerEntryId;
 import com.settlebook.api.domain.ledger.LedgerEntryRepository;
 import com.settlebook.api.domain.ledger.LedgerLineRepository;
+import com.settlebook.api.domain.outbox.OutboxEventEntity;
+import com.settlebook.api.domain.outbox.OutboxEventJpaRepository;
 import com.settlebook.api.domain.voucher.AccountingVoucherEntity;
 import com.settlebook.api.domain.voucher.AccountingVoucherJpaRepository;
+import com.settlebook.api.domain.voucher.VoucherLedgerLinkEntity;
+import com.settlebook.api.domain.voucher.VoucherLedgerLinkId;
+import com.settlebook.api.domain.voucher.VoucherLedgerLinkJpaRepository;
+import com.settlebook.api.kernel.EntryType;
+import com.settlebook.api.kernel.OutboxStatus;
 import com.settlebook.api.kernel.VoucherStatus;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -38,6 +49,8 @@ import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Hexagonal persistence adapter splitting single-aggregate AccountingVoucher state transitions (JPA)
@@ -47,10 +60,16 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class VoucherRepository {
 
+	static final String VOUCHER_TOPIC = "settlebook.vouchers.created";
+	static final String DEFAULT_ERP_PROVIDER = "ERP_SIM";
+
 	private final AccountingVoucherJpaRepository voucherJpaRepository;
+	private final VoucherLedgerLinkJpaRepository voucherLedgerLinkJpaRepository;
 	private final LedgerEntryRepository ledgerEntryRepository;
 	private final LedgerLineRepository ledgerLineRepository;
+	private final OutboxEventJpaRepository outboxEventJpaRepository;
 	private final DSLContext dsl;
+	private final ObjectMapper objectMapper;
 	Optional<VoucherDispatchBundle> findForDispatch(UUID tenantId, UUID voucherId) {
 		Optional<AccountingVoucherEntity> maybeVoucher = voucherJpaRepository.findById(voucherId);
 		if (maybeVoucher.isEmpty()) {
@@ -81,27 +100,38 @@ class VoucherRepository {
 		}
 		LedgerEntryEntity entry = maybeEntry.get();
 
-		List<AccountingErpClient.ErpVoucherLine> lines = ledgerLineRepository
-			.findByLedgerEntryIdAndIdBusinessDateOrderByLineNoAsc(
-				entry.getId().getId(),
-				entry.getId().getBusinessDate()
-			)
-			.stream()
-			.map(line -> new AccountingErpClient.ErpVoucherLine(
-				line.getEntrySide(),
-				line.getAccountCode(),
-				line.getAccountName(),
-				line.getAmountKrw(),
-				line.getMemo()
-			))
-			.toList();
+		List<AccountingErpClient.ErpVoucherLine> lines;
+		String description;
+		if ("DAILY_STORE_BATCH".equals(row.getBatchGrouping()) && row.getBatchLinesJson() != null) {
+			lines = objectMapper.readValue(
+				row.getBatchLinesJson(),
+				new TypeReference<List<AccountingErpClient.ErpVoucherLine>>() {}
+			);
+			description = "[DAILY_STORE_BATCH] " + voucher.businessDate() + " (" + row.getBatchEntryCount() + "건 합산)";
+		} else {
+			lines = ledgerLineRepository
+				.findByLedgerEntryIdAndIdBusinessDateOrderByLineNoAsc(
+					entry.getId().getId(),
+					entry.getId().getBusinessDate()
+				)
+				.stream()
+				.map(line -> new AccountingErpClient.ErpVoucherLine(
+					line.getEntrySide(),
+					line.getAccountCode(),
+					line.getAccountName(),
+					line.getAmountKrw(),
+					line.getMemo()
+				))
+				.toList();
+			description = entry.getDescription();
+		}
 
 		var request = new AccountingErpClient.ErpVoucherRequest(
 			tenantId,
 			voucher.idempotencyKey(),
 			voucher.businessDate(),
 			entry.getEntryType(),
-			entry.getDescription(),
+			description,
 			lines
 		);
 		return Optional.of(new VoucherDispatchBundle(voucher, request));
@@ -168,7 +198,7 @@ class VoucherRepository {
 				ACCOUNTING_VOUCHERS.LAST_ERROR,
 				ACCOUNTING_VOUCHERS.SENT_AT,
 				LEDGER_ENTRIES.ENTRY_TYPE,
-				LEDGER_ENTRIES.TOTAL_DEBIT_KRW
+				DSL.coalesce(ACCOUNTING_VOUCHERS.BATCH_TOTAL_DEBIT_KRW, LEDGER_ENTRIES.TOTAL_DEBIT_KRW).as("effective_total_krw")
 			)
 			.from(ACCOUNTING_VOUCHERS)
 			.join(LEDGER_ENTRIES)
@@ -197,8 +227,130 @@ class VoucherRepository {
 				r.get(ACCOUNTING_VOUCHERS.LAST_ERROR),
 				r.get(ACCOUNTING_VOUCHERS.SENT_AT),
 				r.get(LEDGER_ENTRIES.ENTRY_TYPE),
+				r.get("effective_total_krw", Long.class)
+			));
+	}
+
+	void acquireDailyBatchLock(UUID tenantId, LocalDate businessDate) {
+		String lockKey = "daily-batch:" + tenantId + ":" + businessDate;
+		dsl.fetchValue(
+			DSL.field("pg_advisory_xact_lock(hashtextextended({0}, 0))", Object.class, DSL.val(lockKey))
+		);
+	}
+
+	List<UnvoucheredEntryRecord> findUnvoucheredOriginalEntries(LocalDate businessDate) {
+		return dsl.select(LEDGER_ENTRIES.ID, LEDGER_ENTRIES.STORE_ID, LEDGER_ENTRIES.TOTAL_DEBIT_KRW)
+			.from(LEDGER_ENTRIES)
+			.where(LEDGER_ENTRIES.BUSINESS_DATE.eq(businessDate))
+			.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.ORIGINAL.name()))
+			.andNotExists(
+				DSL.selectOne()
+					.from(ACCOUNTING_VOUCHERS)
+					.where(ACCOUNTING_VOUCHERS.LEDGER_ENTRY_ID.eq(LEDGER_ENTRIES.ID)
+						.and(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(LEDGER_ENTRIES.BUSINESS_DATE)))
+			)
+			.andNotExists(
+				DSL.selectOne()
+					.from(VOUCHER_LEDGER_LINKS)
+					.where(VOUCHER_LEDGER_LINKS.LEDGER_ENTRY_ID.eq(LEDGER_ENTRIES.ID)
+						.and(VOUCHER_LEDGER_LINKS.BUSINESS_DATE.eq(LEDGER_ENTRIES.BUSINESS_DATE)))
+			)
+			.orderBy(LEDGER_ENTRIES.STORE_ID.asc(), LEDGER_ENTRIES.ID.asc())
+			.fetch(r -> new UnvoucheredEntryRecord(
+				r.get(LEDGER_ENTRIES.ID),
+				r.get(LEDGER_ENTRIES.STORE_ID),
 				r.get(LEDGER_ENTRIES.TOTAL_DEBIT_KRW)
 			));
+	}
+
+	List<RawLedgerLineRecord> loadLinesForEntries(LocalDate businessDate, List<UUID> entryIds) {
+		return dsl.select(
+				LEDGER_LINES.LEDGER_ENTRY_ID,
+				LEDGER_LINES.ENTRY_SIDE,
+				LEDGER_LINES.ACCOUNT_CODE,
+				LEDGER_LINES.ACCOUNT_NAME,
+				LEDGER_LINES.AMOUNT_KRW
+			)
+			.from(LEDGER_LINES)
+			.where(LEDGER_LINES.BUSINESS_DATE.eq(businessDate))
+			.and(LEDGER_LINES.LEDGER_ENTRY_ID.in(entryIds))
+			.orderBy(LEDGER_LINES.ENTRY_SIDE.asc(), LEDGER_LINES.ACCOUNT_CODE.asc(), LEDGER_LINES.LINE_NO.asc())
+			.fetch(r -> new RawLedgerLineRecord(
+				r.get(LEDGER_LINES.LEDGER_ENTRY_ID),
+				r.get(LEDGER_LINES.ENTRY_SIDE),
+				r.get(LEDGER_LINES.ACCOUNT_CODE),
+				r.get(LEDGER_LINES.ACCOUNT_NAME),
+				r.get(LEDGER_LINES.AMOUNT_KRW)
+			));
+	}
+
+	UUID persistDailyStoreBatchVoucher(
+		UUID tenantId,
+		UUID storeId,
+		LocalDate businessDate,
+		List<UUID> entryIds,
+		long totalDebitKrw,
+		List<AccountingErpClient.ErpVoucherLine> aggregatedLines,
+		Instant now
+	) {
+		UUID voucherId = UUID.randomUUID();
+		UUID anchorEntryId = entryIds.getFirst();
+		String idempotencyKey = "BATCH:" + storeId + ":" + businessDate + ":" + anchorEntryId.toString().substring(0, 8);
+		String linesJson = objectMapper.writeValueAsString(aggregatedLines);
+
+		AccountingVoucherEntity voucher = AccountingVoucherEntity.createDailyBatch(
+			voucherId,
+			tenantId,
+			businessDate,
+			anchorEntryId,
+			idempotencyKey,
+			DEFAULT_ERP_PROVIDER,
+			storeId,
+			totalDebitKrw,
+			entryIds.size(),
+			linesJson,
+			now
+		);
+		voucherJpaRepository.saveAndFlush(voucher);
+
+		List<VoucherLedgerLinkEntity> links = entryIds.stream()
+			.map(entryId -> new VoucherLedgerLinkEntity(
+				new VoucherLedgerLinkId(voucherId, entryId, businessDate),
+				tenantId,
+				now
+			))
+			.toList();
+		voucherLedgerLinkJpaRepository.saveAllAndFlush(links);
+
+		String outboxPayload = objectMapper.writeValueAsString(Map.of(
+			"voucherId", voucherId.toString(),
+			"tenantId", tenantId.toString(),
+			"ledgerEntryId", anchorEntryId.toString(),
+			"businessDate", businessDate.toString()
+		));
+		OutboxEventEntity outbox = new OutboxEventEntity(
+			UUID.randomUUID(),
+			tenantId,
+			"ACCOUNTING_VOUCHER",
+			voucherId,
+			"VOUCHER_CREATED",
+			VOUCHER_TOPIC,
+			outboxPayload,
+			OutboxStatus.PENDING.name(),
+			0,
+			now,
+			null,
+			null,
+			now
+		);
+		outboxEventJpaRepository.saveAndFlush(outbox);
+		return voucherId;
+	}
+
+	record UnvoucheredEntryRecord(UUID entryId, UUID storeId, long totalDebitKrw) {
+	}
+
+	record RawLedgerLineRecord(UUID entryId, String entrySide, String accountCode, String accountName, long amountKrw) {
 	}
 
 	record VoucherDispatchBundle(

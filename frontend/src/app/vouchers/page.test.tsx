@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 필터 칩 순서와 선택 상태가 조회 인자와 어긋나거나, 전송 완료 전표에 재전송 버튼이 보이거나, 읽기 전용 사용자가
 //   재전송을 누를 수 있으면 회계 전표가 중복 전송될 수 있다.
@@ -26,6 +26,7 @@ const api = vi.hoisted(() => ({
   circuitBreakerStatus: vi.fn<typeof apiClient.circuitBreakerStatus>(),
   replayVoucher: vi.fn<typeof apiClient.replayVoucher>(),
   replayFailedVouchers: vi.fn<typeof apiClient.replayFailedVouchers>(),
+  generateDailyBatchVouchers: vi.fn<typeof apiClient.generateDailyBatchVouchers>(),
 }));
 
 vi.mock("@/components/auth-provider", () => ({ useAuth: vi.fn() }));
@@ -136,6 +137,23 @@ describe("VouchersPage", () => {
     if (!firstReplay) throw new Error("replay button not rendered");
     fireEvent.click(firstReplay);
     expect(api.replayVoucher).not.toHaveBeenCalled();
+  });
+
+  it("generates daily store batch vouchers for the chosen business date", async () => {
+    api.generateDailyBatchVouchers.mockResolvedValue({
+      businessDate: "2026-12-15",
+      batchesCreated: 2,
+      entriesConsolidated: 5,
+      createdVoucherIds: ["00000000-0000-4000-8000-000000000901", "00000000-0000-4000-8000-000000000902"],
+    });
+    render(<VouchersPage />);
+    await screen.findByText("HTTP 503 from ERP");
+
+    fireEvent.change(screen.getByLabelText("일별 합산 기준 영업일"), { target: { value: "2026-12-15" } });
+    fireEvent.click(screen.getByRole("button", { name: /일별 합산 전표 생성/ }));
+
+    await waitFor(() => expect(api.generateDailyBatchVouchers).toHaveBeenCalledWith("access-token", "2026-12-15"));
+    expect(auth.notify).toHaveBeenCalledWith("success", expect.stringContaining("2건"));
   });
 
   it("renders a full-width empty row when no voucher matches", async () => {

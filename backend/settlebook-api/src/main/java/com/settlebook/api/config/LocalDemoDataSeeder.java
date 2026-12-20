@@ -5,20 +5,18 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 로컬 개발 및 웹 콘솔 시연 시 수동 데이터베이스 입력 없이 곧바로 로그인·웹훅 수신·정산 규칙
 //   미리보기를 실행할 수 있는 기본 프랜차이즈 데이터 세트가 필요하다.
 // [동작] @Profile({"dev", "demo"})에서만 ApplicationRunner로 실행되며, 코드가 CHICKEN_KING인 테넌트가 이미 있으면
-//   즉시 종료해 멱등성을 지킨다. 없으면 테넌트 1건, 행 수준 보안 트랜잭션(TenantTransactionExecutor)
-//   내부에 매장 2건(CK-GANGNAM, CK-HONGDAE), 역할별 사용자 2명(TENANT_ADMIN, FINANCE_VIEWER), 배달 플랫폼
-//   시뮬레이터 웹훅 비밀키 2건(BAEMIN_SIM, COUPANG_EATS_SIM), 그리고 누진 로열티 정책이 포함된 초기 정산
-//   규칙 버전 1을 생성한다.
-// [확인] 로컬 전체 스택 실기동(SPRING_PROFILES_ACTIVE=dev + docker compose up -d, 2026-12-13)으로
-//   CHICKEN_KING 시드 생성·로그인·웹훅 서명 검증·3자 대사(MATCHED, 0원) 및 ArchitectureBoundaryTest 통과를 확인함.
+//   누락된 YOGIYO_SIM 웹훅 비밀키와 최신 규칙의 YOGIYO_SIM 수수료율만 멱등 보완한다. 없으면 테넌트 1건, 행 수준 보안
+//   트랜잭션(TenantTransactionExecutor) 내부에 매장 2건(CK-GANGNAM, CK-HONGDAE), 역할별 사용자 2명(TENANT_ADMIN, FINANCE_VIEWER),
+//   배달 플랫폼 시뮬레이터 웹훅 비밀키 3건(BAEMIN_SIM, COUPANG_EATS_SIM, YOGIYO_SIM), 그리고 초기 정산 규칙 버전 1을 생성한다.
+// [확인] 로컬 전체 스택 실기동(SPRING_PROFILES_ACTIVE=dev + docker compose up -d, 2026-12-13)과
+//   DailyBatchVoucherAndYogiyoIntegrationTest·ArchitectureBoundaryTest 통과를 확인함.
 // [한계] 시연 편의를 위해 기본 비밀번호(Settlebook!2026)와 웹훅 비밀키가 코드에 평문 상수로 포함되어
-//   있으므로 dev·demo 시연 프로필에서만 활성화하고 실고객 prod 프로필에서는 비활성화한다. 이미 CHICKEN_KING 테넌트가 존재하면 하위
-//   매장·계정·규칙의 부분 누락 여부는 재검사하지 않고 건너뛴다.
+//   있으므로 dev·demo 시연 프로필에서만 활성화하고 실고객 prod 프로필에서는 비활성화한다.
 
 package com.settlebook.api.config;
 
@@ -35,8 +33,10 @@ import com.settlebook.api.settlement.service.TenantRuleService;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -96,32 +96,44 @@ public class LocalDemoDataSeeder implements ApplicationRunner {
 	@Override
 	public void run(ApplicationArguments args) {
 		try {
-			UUID seededTenantId = seedCoreTenantEntities();
-			if (seededTenantId == null) {
-				return;
+			SeedOutcome outcome = seedCoreTenantEntities();
+			if (outcome.createdNewTenant()) {
+				seedDemoStores(outcome.tenantId());
+				tenantRuleService.createNewVersion(
+					outcome.tenantId(),
+					Instant.parse("2026-01-01T00:00:00Z"),
+					defaultDemoRuleSpec(),
+					"admin@settlebook.dev"
+				);
+				log.info("Seeded local dev tenant CHICKEN_KING (tenantId={})", outcome.tenantId());
+			} else {
+				ensureYogiyoRuleRateForExistingDemoTenant(outcome.tenantId());
 			}
-			seedDemoStores(seededTenantId);
-			tenantRuleService.createNewVersion(
-				seededTenantId,
-				Instant.parse("2026-01-01T00:00:00Z"),
-				defaultDemoRuleSpec(),
-				"admin@settlebook.dev"
-			);
-			log.info("Seeded local dev tenant CHICKEN_KING (tenantId={})", seededTenantId);
 		} catch (DataIntegrityViolationException ex) {
 			log.info("Demo tenant CHICKEN_KING already seeded concurrently by another replica: {}", ex.getMostSpecificCause().getMessage());
 		}
 	}
 
-	private UUID seedCoreTenantEntities() {
+	private record SeedOutcome(UUID tenantId, boolean createdNewTenant) {
+	}
+
+	private SeedOutcome seedCoreTenantEntities() {
 		return transactionTemplate.execute(status -> {
 			jdbcTemplate.queryForObject(
 				"SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
 				Object.class,
 				"settlebook-demo-seed:CHICKEN_KING"
 			);
-			if (tenantRepository.findByCode("CHICKEN_KING").isPresent()) {
-				return null;
+			Optional<TenantEntity> existing = tenantRepository.findByCode("CHICKEN_KING");
+			if (existing.isPresent()) {
+				UUID existingTenantId = existing.get().getId();
+				if (secretRepository.findByTenantIdAndPlatformCodeAndActiveTrue(existingTenantId, "YOGIYO_SIM").isEmpty()) {
+					secretRepository.saveAndFlush(new TenantWebhookSecretEntity(
+						UUID.randomUUID(), existingTenantId, "YOGIYO_SIM", "dev-yogiyo-hmac-secret", true, clock.instant()
+					));
+					log.info("Backfilled YOGIYO_SIM demo webhook secret for existing tenant CHICKEN_KING");
+				}
+				return new SeedOutcome(existingTenantId, false);
 			}
 			Instant now = clock.instant();
 			UUID tenantId = UUID.randomUUID();
@@ -140,8 +152,34 @@ public class LocalDemoDataSeeder implements ApplicationRunner {
 			secretRepository.saveAndFlush(new TenantWebhookSecretEntity(
 				UUID.randomUUID(), tenantId, "COUPANG_EATS_SIM", "dev-coupang-hmac-secret", true, now
 			));
-			return tenantId;
+			secretRepository.saveAndFlush(new TenantWebhookSecretEntity(
+				UUID.randomUUID(), tenantId, "YOGIYO_SIM", "dev-yogiyo-hmac-secret", true, now
+			));
+			return new SeedOutcome(tenantId, true);
 		});
+	}
+
+	private void ensureYogiyoRuleRateForExistingDemoTenant(UUID tenantId) {
+		List<TenantRuleService.RuleSnapshot> versions = tenantRuleService.listVersions(tenantId);
+		if (versions.isEmpty()) {
+			return;
+		}
+		TenantRuleService.RuleSnapshot latest = versions.getFirst();
+		if (latest.ruleSpec().platformCommissionBps().containsKey("YOGIYO_SIM")) {
+			return;
+		}
+		Map<String, Integer> upgradedRates = new LinkedHashMap<>(latest.ruleSpec().platformCommissionBps());
+		upgradedRates.put("YOGIYO_SIM", 1250);
+		SettlementRuleSpec upgradedSpec = latest.ruleSpec().toBuilder()
+			.platformCommissionBps(upgradedRates)
+			.build();
+		tenantRuleService.createNewVersion(
+			tenantId,
+			latest.effectiveFrom(),
+			upgradedSpec,
+			"system-demo-seeder@settlebook.dev"
+		);
+		log.info("Appended rule version with YOGIYO_SIM commission rate for existing demo tenant CHICKEN_KING");
 	}
 
 	private void seedDemoStores(UUID tenantId) {
@@ -159,7 +197,7 @@ public class LocalDemoDataSeeder implements ApplicationRunner {
 	private static SettlementRuleSpec defaultDemoRuleSpec() {
 		return new SettlementRuleSpec(
 			4,
-			Map.of("BAEMIN_SIM", 680, "COUPANG_EATS_SIM", 980),
+			Map.of("BAEMIN_SIM", 680, "COUPANG_EATS_SIM", 980, "YOGIYO_SIM", 1250),
 			false,
 			new SettlementRuleSpec.CouponPolicy(5_000, 5_000, 0, SettlementRuleSpec.VatCouponTreatment.REDUCE_SUPPLY),
 			new SettlementRuleSpec.RoyaltyPolicy(

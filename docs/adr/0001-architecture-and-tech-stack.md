@@ -35,8 +35,8 @@ updated_date: '2026-12-20'
 ### 3.1 왜 필요한가 (Why)
 외식 프랜차이즈 매출 정산 및 복식부기 원장 데이터베이스는 **데이터 중복으로 인한 갱신 이상(Update Anomaly)을 차단**하되, 보이스-코드 정규형(Boyce-Codd Normal Form)이나 제4정규형(Fourth Normal Form)·제5정규형(Fifth Normal Form)까지 과도하게 테이블을 쪼개면 정산 조회·감사 원장 재구성 시 불필요한 다중 조인(Multi-Way Join) 비용과 스키마 복잡도가 급증합니다. 따라서 `Settlebook`의 관계형 데이터베이스 설계 상한을 **제3정규형(Third Normal Form, 3NF)**으로 명시 고정합니다.
 
-### 3.2 어떻게 적용했는가 (How · 전 테이블 14종 정규화 판정)
-`Flyway` 마이그레이션(`V1__init_settlement_ledger.sql` 12개 테이블, `V2__enable_row_level_security.sql` 행 수준 보안, `V3__auth_and_webhook_security.sql` 2개 테이블, `V4__production_resilience_indexes_and_default_partitions.sql` 운영 인덱스·기본 파티션, `V5__security_rls_child_partitions_and_immutability.sql` 자식 파티션 행 수준 보안·불변성, `V6__accounting_period_close_and_external_recon_diffs.sql` 2개 불변 감사 테이블 `accounting_periods` · `external_reconciliation_diffs`) 전수 점검 결과, 16개 테이블 모두 제1정규형(원자값)·제2정규형(부분 함수 종속 제거)·제3정규형(이행 함수 종속 제거) 선에서 정지하며 보이스-코드·제4·제5정규형 분해를 도입하지 않았습니다.
+### 3.2 어떻게 적용했는가 (How · 전 테이블 17종 정규화 판정)
+`Flyway` 마이그레이션(`V1__init_settlement_ledger.sql` 12개 테이블, `V2__enable_row_level_security.sql` 행 수준 보안, `V3__auth_and_webhook_security.sql` 2개 테이블, `V4__production_resilience_indexes_and_default_partitions.sql` 운영 인덱스·기본 파티션, `V5__security_rls_child_partitions_and_immutability.sql` 자식 파티션 행 수준 보안·불변성, `V6__accounting_period_close_and_external_recon_diffs.sql` 2개 불변 감사 테이블 `accounting_periods` · `external_reconciliation_diffs`, `V7__daily_store_batch_vouchers.sql` 1개 불변 매핑 테이블 `voucher_ledger_links` 및 합산 전표 메타데이터 컬럼) 전수 점검 결과, 17개 테이블 모두 제1정규형(원자값)·제2정규형(부분 함수 종속 제거)·제3정규형(이행 함수 종속 제거) 선에서 정지하며 보이스-코드·제4·제5정규형 분해를 도입하지 않았습니다.
 
 | 테이블 | 정규화 수준 | 제3정규형 상한 유지 및 의도적 운영 경계 |
 | :--- | :--- | :--- |
@@ -49,14 +49,17 @@ updated_date: '2026-12-20'
 | `ledger_entries` | **3NF + 무결성 경계** | `total_debit_krw`·`total_credit_krw`는 커밋 시점 지연 제약 트리거(`verify_ledger_entry_balance`)가 라인 합계와 교차 검증하는 회계 불변식 수단. |
 | `ledger_lines` | **3NF + 감사 스냅샷** | `account_name`을 별도 `chart_of_accounts` 마스터로 분리하지 않고 분개 시점 명칭을 불변 스냅샷으로 보존(후속 계정명 개편 시 과거 원장 오염 방지). |
 | `outbox_events` | **3NF** | 발행 단위 메시지 1건이 단일 기본키 `id`에 완전 종속. |
-| `accounting_vouchers` | **3NF** | 전표 전송 상태·외부 전표 번호·멱등키를 원장 1건과 1:1로 추적. |
+| `accounting_vouchers` | **3NF** | 전표 전송 상태·외부 전표 번호·멱등키를 추적하며 `DAILY_STORE_BATCH` 합산 전표 시 합산 금액·라인 JSONB를 불변 스냅샷으로 보존. |
+| `voucher_ledger_links` | **3NF** | 일별 매장 합산 전표 1건과 복수 원장 분개 간 N:1 불변 매핑(`UNIQUE(ledger_entry_id, business_date)` + `prevent_immutable_audit_mutation`). |
 | `daily_store_settlements` | **읽기 전용 집계 투영** | 정규화된 원장 정본과 분리된 명령-조회 책임 분리(`CQRS`) 읽기 전용 일별 집계 테이블(대시보드 조회 성능용 의도적 파생 테이블). |
 | `reconciliation_runs` | **3NF** | 3자 대사 실행 시점의 불변 감사 스냅샷 기록. |
 | `refresh_tokens` | **3NF** | `family_id` 회전·재사용 이력을 단일 테이블로 유지(`token_families` 별도 분해 배제). |
 | `tenant_webhook_secrets` | **3NF** | 고객사·플랫폼별 서명 키 이력을 단일 테이블 + 활성 키 부분 고유 인덱스(`WHERE active = TRUE`)로 관리. |
+| `accounting_periods` | **3NF** | 회계 기간 마감·재개방 변경 이력을 단일 불변 감사 원장으로 기록. |
+| `external_reconciliation_diffs` | **3NF** | 2계층 외부 정본 대사 실행 시점의 누락·초과·차액 집계와 상세 JSONB를 불변 감사 스냅샷으로 보존. |
 
 ### 3.3 무엇으로 확인하는가 (Verify)
-- `Flyway` `V1~V6` 마이그레이션 → `Spring Data JPA` `ddl-auto=validate` → 실제 `PostgreSQL 18` 기반 `jOOQ` 코드 생성 일치 확인.
+- `Flyway` `V1~V7` 마이그레이션 → `Spring Data JPA` `ddl-auto=validate` → 실제 `PostgreSQL 18` 기반 `jOOQ` 코드 생성 일치 확인.
 - `M1FoundationIntegrationTest`~`M4ReconciliationAndQueryOptimizationTest` 및 `ArchitectureBoundaryTest`(`ArchUnit` 23개 규칙)로 행 수준 보안 격리·지연 대차 균형 제약·파티션 프루닝(`EXPLAIN ANALYZE`)·`DDD + JPA + jOOQ` 경계를 자동 검증.
 
 ### 3.4 경계 및 대가 (Limit & Trade-off)

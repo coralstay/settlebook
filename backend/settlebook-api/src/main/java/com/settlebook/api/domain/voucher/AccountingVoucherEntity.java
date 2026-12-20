@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 복식부기 분개에 1:1 대응하는 회계 전표의 단건 생성과 전송 상태 전이(PENDING/SENT/FAILED/DEAD_LETTER)를
 //   JPA 영속성 컨텍스트·비관적 잠금·더티 체킹 경계로 일관 관리하고, 순수 DDD AccountingVoucher의 불변식을 영속화한다.
@@ -30,6 +30,8 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.springframework.data.domain.Persistable;
 
 @Getter
@@ -77,6 +79,23 @@ public class AccountingVoucherEntity implements Persistable<UUID> {
 
 	@Column(name = "updated_at", nullable = false)
 	private Instant updatedAt;
+
+	@Column(name = "batch_grouping", nullable = false, length = 32, updatable = false)
+	private String batchGrouping = "PER_ORDER";
+
+	@Column(name = "batch_store_id", updatable = false)
+	private UUID batchStoreId;
+
+	@Column(name = "batch_total_debit_krw", updatable = false)
+	private Long batchTotalDebitKrw;
+
+	@Column(name = "batch_entry_count", nullable = false, updatable = false)
+	private int batchEntryCount = 1;
+
+	@JdbcTypeCode(SqlTypes.JSON)
+	@Column(name = "batch_lines", columnDefinition = "jsonb", updatable = false)
+	private String batchLinesJson;
+
 	@Transient
 	private boolean isNew = true;
 
@@ -108,7 +127,37 @@ public class AccountingVoucherEntity implements Persistable<UUID> {
 		this.sentAt = sentAt;
 		this.createdAt = createdAt;
 		this.updatedAt = updatedAt;
+		this.batchGrouping = "PER_ORDER";
+		this.batchStoreId = null;
+		this.batchTotalDebitKrw = null;
+		this.batchEntryCount = 1;
+		this.batchLinesJson = null;
 		this.isNew = true;
+	}
+
+	public static AccountingVoucherEntity createDailyBatch(
+		UUID id,
+		UUID tenantId,
+		LocalDate businessDate,
+		UUID anchorLedgerEntryId,
+		String idempotencyKey,
+		String erpProvider,
+		UUID storeId,
+		long totalDebitKrw,
+		int entryCount,
+		String batchLinesJson,
+		Instant now
+	) {
+		AccountingVoucherEntity entity = new AccountingVoucherEntity(
+			id, tenantId, businessDate, anchorLedgerEntryId, idempotencyKey, erpProvider,
+			"PENDING", null, 0, null, null, now, now
+		);
+		entity.batchGrouping = "DAILY_STORE_BATCH";
+		entity.batchStoreId = storeId;
+		entity.batchTotalDebitKrw = totalDebitKrw;
+		entity.batchEntryCount = entryCount;
+		entity.batchLinesJson = batchLinesJson;
+		return entity;
 	}
 
 	@Override

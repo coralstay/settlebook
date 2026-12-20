@@ -1,16 +1,16 @@
 // ---
 // title: external-simulator/delivery/SimulatedWebhookPayloadFactory
-// description: '배민·쿠팡이츠 상이 스키마 JSON 페이로드 조립과 HMAC-SHA256 서명 계산을 담당하는 팩터리 컴포넌트'
+// description: '배민·쿠팡이츠·요기요 상이 스키마 JSON 페이로드 조립과 HMAC-SHA256 서명 계산을 담당하는 팩터리 컴포넌트'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-20'
 // ---
 // [왜] DeliveryWebhookDispatcherController에서 플랫폼별 JSON 포맷 조립과 암호학적 서명 코드를 분리해 컨트롤러가 검증·전송 조율에만 집중하게 한다.
-// [동작] BAEMIN_SIM 중첩 camelCase와 COUPANG_EATS_SIM 평면 snake_case JSON 직렬화 및 v1= HMAC-SHA256 서명 헤더 생성을 수행한다.
-// [확인] AccountingErpSimulatorTests와 실운영 GKE 웹훅 연동으로 검증한다.
-// [한계] BAEMIN_SIM과 COUPANG_EATS_SIM 두 플랫폼 형식만 생성한다.
+// [동작] BAEMIN_SIM 중첩 camelCase, COUPANG_EATS_SIM 평면 snake_case, YOGIYO_SIM 봉투형(meta/shop/order) JSON 직렬화 및 v1= HMAC-SHA256 서명 헤더 생성을 수행한다.
+// [확인] AccountingErpSimulatorTests와 실운영 Cloud Run 웹훅 연동으로 검증한다.
+// [한계] BAEMIN_SIM, COUPANG_EATS_SIM, YOGIYO_SIM 세 플랫폼 형식만 생성한다.
 
 package com.settlebook.simulator.delivery;
 
@@ -22,7 +22,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -31,15 +30,16 @@ import tools.jackson.databind.ObjectMapper;
  * Builds platform-divergent simulated delivery webhook payloads and computes HMAC-SHA256 signatures.
  */
 @Component
-@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class SimulatedWebhookPayloadFactory {
+@RequiredArgsConstructor
+public class SimulatedWebhookPayloadFactory {
 
 	private final ObjectMapper objectMapper;
 
-	String buildPlatformPayload(String platform, DeliveryWebhookDispatcherController.DispatchRequest req, Instant orderedAt) {
+	public String buildPlatformPayload(String platform, DeliveryWebhookDispatcherController.DispatchRequest req, Instant orderedAt) {
 		return switch (platform) {
 			case "BAEMIN_SIM" -> buildBaeminPayload(req, orderedAt);
 			case "COUPANG_EATS_SIM" -> buildCoupangEatsPayload(req, orderedAt);
+			case "YOGIYO_SIM" -> buildYogiyoPayload(req, orderedAt);
 			default -> throw new IllegalArgumentException("Unsupported simulated delivery platform: " + platform);
 		};
 	}
@@ -90,5 +90,31 @@ class SimulatedWebhookPayloadFactory {
 		body.put("promo_shared_krw", req.sharedPromoCouponKrw());
 		body.put("tax_free_krw", req.vatExemptKrw());
 		return objectMapper.writeValueAsString(body);
+	}
+
+	private String buildYogiyoPayload(DeliveryWebhookDispatcherController.DispatchRequest req, Instant orderedAt) {
+		Map<String, Object> meta = new LinkedHashMap<>();
+		meta.put("eventId", req.eventId());
+		meta.put("eventType", "ORDER_CANCELLED".equals(req.eventType()) ? "CANCELLED" : "COMPLETED");
+		meta.put("occurredAt", orderedAt.toString());
+
+		Map<String, Object> shop = new LinkedHashMap<>();
+		shop.put("code", req.storeCode());
+
+		Map<String, Object> order = new LinkedHashMap<>();
+		order.put("id", req.orderId());
+		order.put("grossKrw", req.grossAmountKrw());
+		order.put("deliveryKrw", req.deliveryFeeKrw());
+		order.put("yogiyoDiscountKrw", req.platformCouponKrw());
+		order.put("franchiseDiscountKrw", req.hqCouponKrw());
+		order.put("shopDiscountKrw", req.storeCouponKrw());
+		order.put("coPromoDiscountKrw", req.sharedPromoCouponKrw());
+		order.put("nonTaxableKrw", req.vatExemptKrw());
+
+		Map<String, Object> envelope = new LinkedHashMap<>();
+		envelope.put("meta", meta);
+		envelope.put("shop", shop);
+		envelope.put("order", order);
+		return objectMapper.writeValueAsString(envelope);
 	}
 }

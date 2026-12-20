@@ -5,12 +5,12 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 임의 호스트 SSRF와 대량 반복 발송 DoS를 차단하면서 SimulatedWebhookPayloadFactory에 페이로드·서명 책임을 위임해 컨트롤러 가독성을 높인다.
 // [동작] 플랫폼·targetBaseUrl·duplicateCount(1~5)를 검증한 뒤 서명된 웹훅을 3초/5초 타임아웃 RestClient로 전송하고 상태·응답을 반환한다.
-// [확인] AccountingErpSimulatorTests(SSRF 400·duplicateCount 400)와 실운영 GKE 시뮬레이터 연동으로 검증한다.
-// [한계] BAEMIN_SIM과 COUPANG_EATS_SIM 두 플랫폼만 지원하며, 운영 데모 환경에서는 클러스터 내부 settlebook-api 대상 발송만 허용한다.
+// [확인] AccountingErpSimulatorTests(SSRF 400·duplicateCount 400·YOGIYO_SIM 봉투형 스키마)와 실운영 Cloud Run 시뮬레이터 연동으로 검증한다.
+// [한계] BAEMIN_SIM, COUPANG_EATS_SIM, YOGIYO_SIM 세 플랫폼만 지원하며, 운영 데모 환경에서는 클러스터 내부 settlebook-api 대상 발송만 허용한다.
 
 package com.settlebook.simulator.delivery;
 
@@ -90,7 +90,7 @@ public class DeliveryWebhookDispatcherController {
 
 	private String validatePlatform(String rawPlatform) {
 		String platform = rawPlatform.toUpperCase(Locale.ROOT);
-		if (!"BAEMIN_SIM".equals(platform) && !"COUPANG_EATS_SIM".equals(platform)) {
+		if (!"BAEMIN_SIM".equals(platform) && !"COUPANG_EATS_SIM".equals(platform) && !"YOGIYO_SIM".equals(platform)) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported simulated delivery platform");
 		}
 		return platform;

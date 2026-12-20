@@ -153,7 +153,11 @@ class ReconciliationRepository {
 	}
 
 	MoneyKrw sumErpVouchersByStatusAndType(LocalDate businessDate, VoucherStatus status, EntryType entryType) {
-		long sum = dsl.select(DSL.coalesce(DSL.sum(LEDGER_ENTRIES.TOTAL_DEBIT_KRW), BigDecimal.ZERO))
+		Field<Long> effectiveTotal = DSL.coalesce(
+			ACCOUNTING_VOUCHERS.BATCH_TOTAL_DEBIT_KRW,
+			LEDGER_ENTRIES.TOTAL_DEBIT_KRW
+		);
+		long sum = dsl.select(DSL.coalesce(DSL.sum(effectiveTotal), BigDecimal.ZERO))
 			.from(ACCOUNTING_VOUCHERS)
 			.join(LEDGER_ENTRIES)
 			.on(ACCOUNTING_VOUCHERS.LEDGER_ENTRY_ID.eq(LEDGER_ENTRIES.ID)
@@ -200,10 +204,14 @@ class ReconciliationRepository {
 	}
 
 	List<ExternalReconciliationEvaluator.InternalSentVoucherRecord> findSentVoucherKeysForDate(LocalDate businessDate) {
+		Field<Long> effectiveTotal = DSL.coalesce(
+			ACCOUNTING_VOUCHERS.BATCH_TOTAL_DEBIT_KRW,
+			LEDGER_ENTRIES.TOTAL_DEBIT_KRW
+		).as("effective_total_krw");
 		return dsl.select(
 				ACCOUNTING_VOUCHERS.IDEMPOTENCY_KEY,
 				ACCOUNTING_VOUCHERS.EXTERNAL_VOUCHER_NO,
-				LEDGER_ENTRIES.TOTAL_DEBIT_KRW
+				effectiveTotal
 			)
 			.from(ACCOUNTING_VOUCHERS)
 			.join(LEDGER_ENTRIES)
@@ -214,7 +222,7 @@ class ReconciliationRepository {
 			.fetch(r -> new ExternalReconciliationEvaluator.InternalSentVoucherRecord(
 				r.get(ACCOUNTING_VOUCHERS.IDEMPOTENCY_KEY),
 				r.get(ACCOUNTING_VOUCHERS.EXTERNAL_VOUCHER_NO),
-				r.get(LEDGER_ENTRIES.TOTAL_DEBIT_KRW)
+				r.get(effectiveTotal)
 			));
 	}
 

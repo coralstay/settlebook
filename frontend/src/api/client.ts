@@ -22,6 +22,7 @@ import type {
   CapabilitiesView,
   ChaosSnapshot,
   CircuitBreakerStatus,
+  DailyBatchGenerationResult,
   DailySettlementView,
   DispatchResult,
   ExperimentCliCommandId,
@@ -684,6 +685,16 @@ export const apiClient = {
   },
   replayFailedVouchers(token: string): Promise<unknown[]> {
     return requestJson<unknown[]>(`${API_BASE}/api/v1/vouchers/replay-failed`, { method: "POST" }, token);
+  },
+  generateDailyBatchVouchers(token: string, businessDate: string): Promise<DailyBatchGenerationResult> {
+    return requestJson<DailyBatchGenerationResult>(
+      `${API_BASE}/api/v1/vouchers/generate-daily-batch`,
+      {
+        method: "POST",
+        body: JSON.stringify({ businessDate }),
+      },
+      token
+    );
   },
   circuitBreakerStatus(token: string, signal?: AbortSignal): Promise<CircuitBreakerStatus> {
     return requestJson<CircuitBreakerStatus>(

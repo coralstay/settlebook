@@ -51,6 +51,7 @@ import com.settlebook.api.settlement.engine.SettlementOrderInput;
 import com.settlebook.api.settlement.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.service.TenantRuleService;
 import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.voucher.VoucherController;
 import com.settlebook.api.voucher.VoucherDispatchService;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
@@ -103,6 +104,7 @@ class DtoContractGuardTest {
 		Map.entry("CreateManualAdjustmentRequest", AccountingController.CreateManualAdjustmentRequest.class),
 		Map.entry("CreatePartialRefundRequest", OrderController.CreatePartialRefundRequest.class),
 		Map.entry("CreateRuleVersionRequest", TenantRuleController.CreateRuleVersionRequest.class),
+		Map.entry("DailyBatchGenerationResult", VoucherDispatchService.DailyBatchGenerationResult.class),
 		Map.entry("DailySettlementView", SettlementReportService.DailySettlementView.class),
 		Map.entry("DispatchOutcome", VoucherDispatchService.DispatchOutcome.class),
 		Map.entry("ExperimentExecutionView", ExperimentViews.ExperimentExecutionView.class),
@@ -112,6 +114,7 @@ class DtoContractGuardTest {
 		Map.entry("ExternalPlatformOrderItem", ExternalReconciliationEvaluator.ExternalPlatformOrderItem.class),
 		Map.entry("ExternalReconciliationDiffView", ReconciliationService.ExternalReconciliationDiffView.class),
 		Map.entry("FourAxisScoreView", LockLabViews.FourAxisScoreView.class),
+		Map.entry("GenerateDailyBatchRequest", VoucherController.GenerateDailyBatchRequest.class),
 		Map.entry("IngestionOutcome", DeliveryEventIngestionService.IngestionOutcome.class),
 		Map.entry("KeysetLedgerPage", SettlementReportService.KeysetLedgerPage.class),
 		Map.entry("LedgerDraft", SettlementCalculationResult.LedgerDraft.class),
@@ -155,6 +158,7 @@ class DtoContractGuardTest {
 		"CreateManualAdjustmentRequest",
 		"CreatePartialRefundRequest",
 		"CreateRuleVersionRequest",
+		"GenerateDailyBatchRequest",
 		"PreviewSettlementRequest",
 		"ReopenAccountingPeriodRequest",
 		"RunReconciliationRequest",
@@ -414,7 +418,11 @@ class DtoContractGuardTest {
 			"DUPLICATE_IGNORED, false, false, true",
 			"DUPLICATE_IGNORED, true, false, false",
 			"DUPLICATE_IGNORED, false, true, false",
-			"DUPLICATE_IGNORED, true, true, false"
+			"DUPLICATE_IGNORED, true, true, false",
+			"BATCH_DEFERRED, true, false, true",
+			"BATCH_DEFERRED, true, true, false",
+			"BATCH_DEFERRED, false, false, false",
+			"BATCH_DEFERRED, false, true, false"
 		})
 		void enforcesAll12CombinationsOfStatusAndArtifacts(
 			String status,
@@ -908,6 +916,7 @@ class DtoContractGuardTest {
 		args.put("CreateManualAdjustmentRequest", new Object[]{null, ID, DAY, "1080", "미수금", "4010", "매출", 15_000L, "정산 차액 수동 보정", "adj-20261217-01", null});
 		args.put("CreatePartialRefundRequest", new Object[]{null, DAY, 5_000L, "메뉴 일부 품절 환불", "pref-20261217-01"});
 		args.put("CreateRuleVersionRequest", new Object[]{null, NOW, ruleSpec});
+		args.put("DailyBatchGenerationResult", new Object[]{DAY, 1, 2, List.of(ID)});
 		args.put("DailySettlementView", new Object[]{ID, ID, "CK-1", "강남점", DAY, "BAEMIN_SIM", 10, 1, 100_000L, 6_800L, 3_000L, 3_000L, 0L, 0L, 9_091L, 80_000L});
 		args.put("DispatchOutcome", new Object[]{ID, "SENT", "ERP-1", null});
 		args.put("ExperimentExecutionView", new Object[]{"ALL", NOW, 250L, true, List.of(execResultView)});
@@ -917,6 +926,7 @@ class DtoContractGuardTest {
 		args.put("ExternalPlatformOrderItem", new Object[]{"BAEMIN_SIM", "ORD-1", 22_000L});
 		args.put("ExternalReconciliationDiffView", new Object[]{ID, DAY, "MATCHED", false, List.of("MATCHED"), ID, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, Map.of("truncated", false), "admin@settlebook.dev", NOW_OFFSET});
 		args.put("FourAxisScoreView", new Object[]{true, 0, "오류 0건", 61L, "61건/초", 55L, 125L, "p95 125ms", "LOW", "규칙 분기 필요"});
+		args.put("GenerateDailyBatchRequest", new Object[]{null, DAY});
 		args.put("IngestionOutcome", new Object[]{"PROCESSED", ID, "BAEMIN_SIM", "evt-1", DAY, ID, ID});
 		args.put("KeysetLedgerPage", new Object[]{List.of(entryView), true, DAY, ID});
 		args.put("LedgerDraft", new Object[]{DAY, EntryType.ORIGINAL, 10_000L, 10_000L, "분개", List.of(lineDraft1, lineDraft2)});
