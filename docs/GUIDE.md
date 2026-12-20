@@ -15,7 +15,7 @@ updated_date: '2026-12-20'
 <!-- [확인] ~/githubs/bin/docsync check --strict . 로 상대 링크·표 정합성을, ~/githubs/bin/source-header lint --strict 로 헤더 규격을 검증한다. -->
 <!-- [한계] 기계 실측 수치 정본은 docs/docsync/VERIFICATION.md에, 배포 전략 1차 출처는 docs/DEPLOYMENT_STRATEGY.md에, 벤치마크 원시 로그는 docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md에 위임한다. -->
 
-> 루트 개요: [`README.md`](../README.md) · 전체 문서 색인: [`docs/README.md`](README.md) · 표준 기계 실측 리포트: [`docs/docsync/VERIFICATION.md`](docsync/VERIFICATION.md)
+> 루트 개요: [`README.md`](../README.md) · 전체 문서 색인: [`docs/README.md`](README.md) · SRE 운영 기준: [`docs/SRE_OPERATIONS_STANDARD.md`](SRE_OPERATIONS_STANDARD.md) · 표준 기계 실측 리포트: [`docs/docsync/VERIFICATION.md`](docsync/VERIFICATION.md)
 
 ---
 
@@ -141,7 +141,7 @@ make verify-cost                # 오프라인 Terraform 비용 가드레일 + �
 ### 5.4 인프라 · 지속적 통합/전달 · 관측성 · 테스트 피라미드
 - **강점**: 공인 `HTTPS` `TLS 1.3`, `Google Cloud Armor` 웹 애플리케이션 방화벽, 워크로드 신원 연합, 실제 `PostgreSQL 18` 동시성 11종 + `Flyway V5` 보안·불변성·3자 대사 회귀 테스트 포함 백엔드 전량 통과(`PIT` 변이 사멸률 `91.14%`·미커버 `0건`), `Helm values-prod.yaml` 지속적 통합 린트 강제.
 - **남는 상용화 과제 (비용 `$10` 예산 게이트 및 데모 검수 경계로 유지 중)**:
-  - **실운영 데모·서버리스 경계**: 현재 월 실부담 `$10` 비용 게이트 준수와 검수 편의상 `SPRING_PROFILES_ACTIVE=serverless,demo`, Cloud Run `min=0` 스케일-투-제로(`https://settlebook-web-nwdgfa6bwq-du.a.run.app`), `Cloud SQL` 단일 존 `db-f1-micro`·삭제 보호 `false`, `/sim`·`/swagger-ui` 경로를 유지함. 상용 고객사 오픈 시 `prod` 프로필·지역 고가용성 데이터베이스·자체 도메인·별도 워커 전환 필요.
+  - **실운영 데모·서버리스 경계**: 현재 월 실부담 `$10` 비용 게이트 준수와 검수 편의상 `SPRING_PROFILES_ACTIVE=serverless,demo`, Cloud Run `min=0` 스케일-투-제로(`https://settlebook-web-nwdgfa6bwq-du.a.run.app`), `Cloud SQL` 단일 존 `db-f1-micro`·삭제 보호 변수(`var.db_deletion_protection`, 기본 `false`), `SIM_MUTATION_REQUIRE_AUTH=true`(`/sim/*` 쓰기 관리자 JWT 필수), `ApiRateLimitFilter` 3등급 토큰 버킷(`HTTP 429`), `OTEL_TRACING_PROBABILITY=0.1` 추적 상관관계, 주간 서버리스 보존 API(`POST /api/v1/admin/maintenance/retention`) 및 `scripts/run_cloudsql_restore_drill.py` PITR 훈련 도구를 적용했습니다. 상용 고객사 오픈 전환 기준은 [SRE 운영 기준 명세서 제6.3절](SRE_OPERATIONS_STANDARD.md#63-데모serverlessdemo--상용-고객사prod-전환cutover-체크리스트)을 참조합니다.
   - **인프라·관측성 고도화 대상**: `Terraform` 원격 `Google Cloud Storage` 상태 백엔드 유지·보강, `Secret Manager` 시크릿별 최소 권한 및 자동 동기화, 가변 태그 대신 다이제스트 고정, `Continuous Delivery (지속적 전달)` 3갈래(`cd-image-release`·`Argo CD`·`Cloud Deploy`) 단일화, `Google Cloud Trace` 실제 분산 추적 수출 및 `Cloud Monitoring` 알림 채널 연결, `OpenAPI` 본문 필드 단위 계약 검사·실제 `Pub/Sub` 스트리밍 구독자 통합 테스트 확장.
 
 ---

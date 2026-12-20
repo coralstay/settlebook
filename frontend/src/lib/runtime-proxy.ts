@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-20'
 // ---
 // [왜] next.config.ts rewrites()는 Docker 이미지 빌드 시점의 환경 변수를 고정하므로, 단일 불변 컨테이너 이미지를
 //   Cloud Run dev·prod·GKE·로컬에서 재빌드 없이 재사용하려면 요청 시점에 INTERNAL_API_URL·INTERNAL_SIM_URL을 읽어야 한다.
@@ -20,6 +20,22 @@ export const DEFAULT_SIM_ORIGIN = "http://127.0.0.1:8081";
 export interface RuntimeProxyEnv {
   readonly INTERNAL_API_URL?: string | undefined;
   readonly INTERNAL_SIM_URL?: string | undefined;
+  readonly SIM_MUTATION_REQUIRE_AUTH?: string | undefined;
+}
+
+const READ_ONLY_HTTP_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+const SIMULATOR_ADMIN_ROLES = new Set(["TENANT_ADMIN", "SUPER_ADMIN"]);
+
+export function isSimulatorMutationRequest(pathname: string, method: string): boolean {
+  return matchesPrefix(pathname, "/sim") && !READ_ONLY_HTTP_METHODS.has(method.toUpperCase());
+}
+
+export function isSimulatorMutationAuthRequired(env: RuntimeProxyEnv): boolean {
+  return (env.SIM_MUTATION_REQUIRE_AUTH ?? "").trim().toLowerCase() === "true";
+}
+
+export function isAllowedSimulatorAdminRole(role: unknown): boolean {
+  return typeof role === "string" && SIMULATOR_ADMIN_ROLES.has(role);
 }
 
 function matchesPrefix(pathname: string, prefix: string): boolean {

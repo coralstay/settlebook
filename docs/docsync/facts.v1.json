@@ -78,8 +78,8 @@
       "id": "ops_snapshot",
       "kind": "ops_snapshot.v1",
       "metrics": {
-        "checks_passed": 4,
-        "checks_total": 4,
+        "checks_passed": 5,
+        "checks_total": 5,
         "monthly_gross_usd": 15.04,
         "monthly_net_usd": 0.0,
         "npm_critical": 0,

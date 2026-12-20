@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-19'
+# updated_date: '2026-12-20'
 # ---
 
 spring:
@@ -90,6 +90,15 @@ settlebook:
     cli-enabled: ${SETTLEBOOK_EXPERIMENT_CLI_ENABLED:false}
   scheduling:
     enabled: ${SETTLEBOOK_SCHEDULING_ENABLED:true}
+  rate-limit:
+    enabled: ${SETTLEBOOK_RATE_LIMIT_ENABLED:true}
+    auth-requests-per-minute: ${SETTLEBOOK_RATE_LIMIT_AUTH_RPM:30}
+    auth-burst-capacity: ${SETTLEBOOK_RATE_LIMIT_AUTH_BURST:10}
+    webhook-requests-per-minute: ${SETTLEBOOK_RATE_LIMIT_WEBHOOK_RPM:600}
+    webhook-burst-capacity: ${SETTLEBOOK_RATE_LIMIT_WEBHOOK_BURST:120}
+    api-requests-per-minute: ${SETTLEBOOK_RATE_LIMIT_API_RPM:1200}
+    api-burst-capacity: ${SETTLEBOOK_RATE_LIMIT_API_BURST:200}
+    max-tracked-clients: ${SETTLEBOOK_RATE_LIMIT_MAX_CLIENTS:10000}
   outbox:
     poll-delay-ms: ${SETTLEBOOK_OUTBOX_POLL_DELAY_MS:2000}
     inline-flush: ${SETTLEBOOK_OUTBOX_INLINE_FLUSH:false}

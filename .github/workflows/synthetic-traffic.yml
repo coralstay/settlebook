@@ -14,16 +14,19 @@ on:
   schedule:
     # 6시간 간격(하루 4회: 04:15·10:15·16:15·22:15 KST) 저빈도 합성 업무 하트비트 (Cloud Scheduler 미사용, $0)
     - cron: "15 1,7,13,19 * * *"
+    # 매주 일요일 03:30 KST (토요일 18:30 UTC) 서버리스 데이터베이스 보존 정리 및 월별 파티션 점검
+    - cron: "30 18 * * 6"
   workflow_dispatch:
     inputs:
       mode:
-        description: "실행 모드 (heartbeat | canary-fill | k6-cloudrun-mixed | k6-zero-downtime | k6-ledger-query | k6-webhook-bounded | chaos-drill)"
+        description: "실행 모드 (heartbeat | canary-fill | retention-maintenance | k6-cloudrun-mixed | k6-zero-downtime | k6-ledger-query | k6-webhook-bounded | chaos-drill)"
         required: true
         default: "heartbeat"
         type: choice
         options:
           - heartbeat
           - canary-fill
+          - retention-maintenance
           - k6-cloudrun-mixed
           - k6-zero-downtime
           - k6-ledger-query
@@ -77,6 +80,7 @@ jobs:
         id: cfg
         env:
           EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE_CRON: ${{ github.event.schedule || '' }}
           INPUT_MODE: ${{ inputs.mode || 'heartbeat' }}
           INPUT_TARGET_URL: ${{ inputs.target_url || 'https://settlebook-web-nwdgfa6bwq-du.a.run.app' }}
           INPUT_READ_REQUESTS: ${{ inputs.read_requests || '40' }}
@@ -85,7 +89,11 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${EVENT_NAME}" = "schedule" ]; then
-            MODE="heartbeat"
+            if [ "${SCHEDULE_CRON}" = "30 18 * * 6" ]; then
+              MODE="retention-maintenance"
+            else
+              MODE="heartbeat"
+            fi
             TARGET_URL="https://settlebook-web-nwdgfa6bwq-du.a.run.app"
             READ_REQUESTS="40"
             WRITE_ORDERS="4"
@@ -163,6 +171,14 @@ jobs:
                 --target-url "${TARGET_URL}" \
                 --read-requests "${READ_REQUESTS}" \
                 --write-orders "${WRITE_ORDERS}" \
+                --json-out synthetic-result.json \
+                --markdown-out synthetic-summary.md
+              TRAFFIC_RC=$?
+              ;;
+            retention-maintenance)
+              python3 scripts/run_synthetic_traffic.py \
+                --mode retention-maintenance \
+                --target-url "${TARGET_URL}" \
                 --json-out synthetic-result.json \
                 --markdown-out synthetic-summary.md
               TRAFFIC_RC=$?

@@ -345,6 +345,10 @@ def build_dry_run_plan(
             "wait_half_open_and_replay(poll circuit-breaker != OPEN -> POST /api/v1/vouchers/replay-failed)",
             "verify_full_recovery(circuit-breaker CLOSED, FAILED=0, DEAD_LETTER=0, reconciliation MATCHED)",
         ],
+        "retention-maintenance": [
+            "warmup(GET /, GET /v3/api-docs, GET /sim/chaos, POST /api/v1/auth/login)",
+            "trigger_retention_purge(POST /api/v1/admin/maintenance/retention -> 200 OK, stepErrors=[], missingUpcomingPartitions=[])",
+        ],
     }
     return {
         "schema_version": 1,
@@ -410,6 +414,14 @@ def render_markdown_summary(report: Dict[str, Any]) -> str:
             f"- **카나리 표본 게이트**: `passed={gate.get('passed')}` "
             f"(요청 `{gate.get('total_requests')}`건, 실패 `{gate.get('failed_requests')}`건, "
             f"오류율 `{gate.get('error_rate')}`, `p95={gate.get('post_warmup_p95_ms')}ms`)"
+        )
+    if report.get("retention"):
+        ret = report["retention"]
+        lines.append(
+            f"- **서버리스 보존 정리**: 만료 토큰 삭제 `{ret.get('purgedExpiredRefreshTokens')}`건, "
+            f"완료 아웃박스 삭제 `{ret.get('purgedPublishedOutboxEvents')}`건, "
+            f"향후 3개월 누락 파티션 `{len(ret.get('missingUpcomingPartitions') or [])}`건, "
+            f"단계 오류 `{len(ret.get('stepErrors') or [])}`건"
         )
 
     failures = report.get("failures") or []
@@ -760,6 +772,7 @@ def run_heartbeat(
             transport,
             "POST",
             f"{cfg.target_url}/sim/delivery/dispatch",
+            token=token,
             body=sim_body,
             timeout=cfg.request_timeout,
         )
@@ -1132,6 +1145,7 @@ def run_chaos_drill(
                 transport,
                 "PUT",
                 f"{cfg.target_url}/sim/chaos",
+                token=token,
                 body=chaos_req,
                 timeout=cfg.request_timeout,
             )
@@ -1244,6 +1258,7 @@ def run_chaos_drill(
                 transport,
                 "DELETE",
                 f"{cfg.target_url}/sim/chaos",
+                token=token,
                 timeout=cfg.request_timeout,
             )
             chaos_reset_verified = (
@@ -1387,6 +1402,62 @@ def run_chaos_drill(
     }
 
 
+def run_retention_maintenance(
+    transport: HttpTransport,
+    cfg: TrafficConfig,
+    *,
+    run_id: str,
+    now_fn: Callable[[], dt.datetime] = lambda: dt.datetime.now(dt.timezone.utc),
+    sleep_fn: Callable[[float], None] = time.sleep,
+) -> Dict[str, Any]:
+    rec = ScenarioRecorder()
+    token, _ = _warmup_and_login(transport, cfg, rec, sleep_fn=sleep_fn)
+    retention_data: Dict[str, Any] = {}
+
+    if token:
+        r_ret, p_ret = _fetch_json(
+            transport,
+            "POST",
+            f"{cfg.target_url}/api/v1/admin/maintenance/retention",
+            token=token,
+            timeout=cfg.request_timeout,
+        )
+        if isinstance(p_ret, dict):
+            retention_data = p_ret
+        missing = retention_data.get("missingUpcomingPartitions")
+        step_errors = retention_data.get("stepErrors")
+        ok_ret = (
+            r_ret.status == 200
+            and isinstance(missing, list)
+            and len(missing) == 0
+            and isinstance(step_errors, list)
+            and len(step_errors) == 0
+        )
+        rec.record(
+            "retention_maintenance_purge",
+            r_ret,
+            ok=ok_ret,
+            detail=(
+                f"tokens={retention_data.get('purgedExpiredRefreshTokens')} "
+                f"outbox={retention_data.get('purgedPublishedOutboxEvents')} "
+                f"missingPartitions={len(missing) if isinstance(missing, list) else 'invalid'}"
+            ),
+        )
+
+    return {
+        "schema_version": 1,
+        "mode": "retention-maintenance",
+        "status": "PASS" if not rec.failures else "FAIL",
+        "executed_at_utc": _now_utc_iso(now_fn),
+        "target_url": cfg.target_url,
+        "run_id": run_id,
+        "post_warmup_latency_ms": summarize_latencies(rec.post_warmup_latencies),
+        "retention": retention_data,
+        "failures": rec.failures,
+        "steps": rec.steps,
+    }
+
+
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Settlebook Cloud Run synthetic business traffic & chaos fire-drill CLI"
@@ -1394,8 +1465,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "--mode",
         required=True,
-        choices=("heartbeat", "canary-fill", "chaos-drill"),
-        help="Execution mode: heartbeat (scheduled/smoke), canary-fill (rollout sample fill), chaos-drill (ERP 503 game day)",
+        choices=("heartbeat", "canary-fill", "chaos-drill", "retention-maintenance"),
+        help="Execution mode: heartbeat, canary-fill, chaos-drill, or retention-maintenance",
     )
     parser.add_argument("--target-url", default=DEFAULT_TARGET_URL, help="Target settlebook-web Cloud Run origin URL")
     parser.add_argument("--allow-local", action="store_true", help="Permit http(s)://localhost or 127.0.0.1 for local testing")
@@ -1461,6 +1532,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         report = run_heartbeat(transport, cfg, run_id=run_id)
     elif args.mode == "canary-fill":
         report = run_canary_fill(transport, cfg, run_id=run_id)
+    elif args.mode == "retention-maintenance":
+        report = run_retention_maintenance(transport, cfg, run_id=run_id)
     else:
         report = run_chaos_drill(transport, cfg, run_id=run_id)
 

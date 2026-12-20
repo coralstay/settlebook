@@ -7,12 +7,12 @@
         "endpoints_passed": 4,
         "endpoints_total": 4,
         "hsts_present": true,
-        "max_latency_ms": 27872.3,
+        "max_latency_ms": 17902.5,
         "tls_days_remaining": 64,
         "tls_version": "TLSv1.3"
       },
       "raw_file": "docs/ops-reports/raw/live-probe.json",
-      "sha256": "fc19dc7a615fe0ae3abbc9dc84781bc63a5cb7294d683c3badc18690be472419",
+      "sha256": "af751ffce577af324679202ecca0c7086f36f569102d4b8fa20ce34994743b65",
       "source": "live",
       "status": "PASS",
       "title": "라이브 가용성 · TLS 만료 · 보안 헤더"
@@ -28,7 +28,7 @@
         "sku_count": 9
       },
       "raw_file": "docs/ops-reports/raw/live-pricing.json",
-      "sha256": "7c8fcd43e0334622a9863c3cd2a8a5a00015587d9bebb5974046532a468881c3",
+      "sha256": "b87a2e0b4350145ec4a3b7d6599cd4d800129859bdfb3280ca913ad543f93920",
       "source": "live",
       "status": "PASS",
       "title": "서울 리전 실시간 단가 · 월 실부담 원가"
@@ -45,7 +45,7 @@
         "npm_high": 0
       },
       "raw_file": "docs/ops-reports/raw/supply-chain.json",
-      "sha256": "fd8c0b1d5cd92d8eab0c811dfd9b86c4e6ea99e6c69bf14f08567a938fb683c2",
+      "sha256": "d4b6b0dc59f303398b7ed80ca3a7ee87c305d23bcc82806bf924066faa3b51ba",
       "source": "live",
       "status": "PASS",
       "title": "의존성 선언·잠금 · 공급망 취약점 · Dependabot"
@@ -54,42 +54,63 @@
       "collector_program": "scripts/generate_ops_report.py + git + GitHub REST API",
       "id": "ops_activity",
       "metrics": {
-        "commits_last_30d": 80,
-        "commits_last_7d": 80,
+        "commits_last_30d": 90,
+        "commits_last_7d": 90,
         "open_weekly_prs_count": 0,
         "recent_runs_success_rate": 95.0,
         "remote_collected": true,
         "weekly_review_files_count": 1
       },
       "raw_file": "docs/ops-reports/raw/ops-activity.json",
-      "sha256": "e2230aac6cef0e0b2225261d680b45726da68fa43193f8f4070879514e653571",
+      "sha256": "59f30dd8818fb05bc95dcb6e4c33871cd92b9d369dc95647131369c0cdf74fb0",
       "source": "live",
       "status": "PASS",
       "title": "주간 커밋 · 리뷰 · 자동화 풀 리퀘스트 현황"
+    },
+    {
+      "collector_program": "scripts/generate_ops_report.py (GitHub Actions synthetic-traffic.yml SLI/SLO)",
+      "id": "sre_slo",
+      "metrics": {
+        "availability_sli_30d_pct": 100.0,
+        "burn_rate_30d": 0.0,
+        "deployment_policy": "NORMAL",
+        "error_budget_remaining_pct": 100.0,
+        "runs_30d_success": 4,
+        "runs_30d_total": 4,
+        "runs_7d_success": 4,
+        "runs_7d_total": 4,
+        "slo_target_pct": 99.5
+      },
+      "raw_file": "docs/ops-reports/raw/sre-slo.json",
+      "sha256": "8b9f13bc61e29efa0ffb10f4307b82feea78bf8af3f874efca36c05076ae4199",
+      "source": "live",
+      "status": "PASS",
+      "title": "SRE 가용성 SLI · 오류 예산 · 배포 정책 (30일)"
     }
   ],
-  "generated_at_utc": "2026-12-19T14:02:50Z",
+  "generated_at_utc": "2026-12-20T03:19:19Z",
   "generator": {
     "collectors": {
       "live_pricing": "scripts/live_pricing.py (Google Cloud Billing Catalog API)",
       "live_probe": "scripts/generate_ops_report.py (Python urllib.request + ssl)",
       "ops_activity": "scripts/generate_ops_report.py + git + GitHub REST API",
+      "sre_slo": "scripts/generate_ops_report.py (GitHub Actions synthetic-traffic.yml SLI/SLO)",
       "supply_chain": "scripts/generate_ops_report.py + npm audit --json"
     },
     "command": "python3 scripts/generate_ops_report.py --preserve-missing",
     "program": "scripts/generate_ops_report.py",
-    "program_sha256": "3b60ab7bf37f71e856f9a99a44d824175388e418b6bd15b34f76f92a0747c65d",
-    "runtime": "Python 3.12.3",
-    "trigger": "GitHub Actions (Weekly Service Operations Report, event=workflow_dispatch, run_id=50496383883)",
+    "program_sha256": "efa7aae08ad11ed57cc1369e836fe66421a721ceabeb24090c8d6a5932593a33",
+    "runtime": "Python 3.14.11",
+    "trigger": "로컬 CLI 직접 실행",
     "verify_command": "python3 scripts/generate_ops_report.py --check",
     "workflow": ".github/workflows/weekly-ops-report.yml"
   },
-  "git_commit_sha": "7484d6e69d5f46bbf46237ceca8e8353c55c9d23",
+  "git_commit_sha": "8ebc70d82cb22f910f238a8bfa9a31d679be0ed7",
   "license": "Apache-2.0",
   "overall_status": "PASS",
-  "passed_checks": 4,
+  "passed_checks": 5,
   "repository": "coralstay/settlebook",
   "schema_version": 1,
   "service_url": "https://settlebook-web-nwdgfa6bwq-du.a.run.app",
-  "total_checks": 4
+  "total_checks": 5
 }

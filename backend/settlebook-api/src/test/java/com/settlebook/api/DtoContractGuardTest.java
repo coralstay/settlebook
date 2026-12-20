@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 단일 거대 테스트에 여러 DTO 검증을 몰아넣으면 Assertion Roulette(Gerard Meszaros)이 생기고, 경계 한쪽만 검증하면
 //   off-by-one 결함과 복합 조건 조합 누락이 숨어든다. OpenAPI 계약 26개 스키마와 자바 DTO의 1:1 매핑·null 가드·
@@ -33,6 +33,7 @@ import com.settlebook.api.ingestion.DeliveryEventIngestionService;
 import com.settlebook.api.ingestion.NormalizedDeliveryCommand;
 import com.settlebook.api.kernel.EntrySide;
 import com.settlebook.api.kernel.EntryType;
+import com.settlebook.api.maintenance.MaintenanceRetentionWorker;
 import com.settlebook.api.reconciliation.ExternalReconciliationEvaluator;
 import com.settlebook.api.reconciliation.ReconciliationController;
 import com.settlebook.api.reconciliation.ReconciliationService;
@@ -115,6 +116,7 @@ class DtoContractGuardTest {
 		Map.entry("PreviewSettlementRequest", TenantRuleController.PreviewSettlementRequest.class),
 		Map.entry("ReconciliationRunView", ReconciliationService.ReconciliationRunView.class),
 		Map.entry("ReproducibleCommandView", ExperimentViews.ReproducibleCommandView.class),
+		Map.entry("RetentionPurgeSummary", MaintenanceRetentionWorker.RetentionPurgeSummary.class),
 		Map.entry("RoyaltyPolicy", SettlementRuleSpec.RoyaltyPolicy.class),
 		Map.entry("RoyaltyTier", SettlementRuleSpec.RoyaltyTier.class),
 		Map.entry("RuleSnapshot", TenantRuleService.RuleSnapshot.class),
@@ -883,6 +885,7 @@ class DtoContractGuardTest {
 		args.put("PreviewSettlementRequest", new Object[]{null, null, null, orderInput});
 		args.put("ReconciliationRunView", new Object[]{ID, DAY, "MATCHED", 100_000L, 100_000L, 100_000L, 0L, Map.of("pendingVoucherCount", 0), NOW_OFFSET});
 		args.put("ReproducibleCommandView", new Object[]{"CMD_ALL", "전체 실행", "make experiment", "설명"});
+		args.put("RetentionPurgeSummary", new Object[]{5, 12, List.of(), List.of(), NOW});
 		args.put("RoyaltyPolicy", new Object[]{SettlementRuleSpec.RoyaltyType.FLAT_RATE, 300, 0L, true, List.of(), 0});
 		args.put("RoyaltyTier", new Object[]{10_000_000L, 250});
 		args.put("RuleSnapshot", new Object[]{ID, ID, 1, NOW, ruleSpec});

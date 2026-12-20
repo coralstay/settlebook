@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-20'
 // ---
 // [왜] 검수자와 운영자가 별도 스크립트 없이 웹 콘솔에서 상이한 배달 플랫폼 전문(배민/쿠팡이츠),
 //   중복 웹훅 멱등성, 주문 취소 역분개, 외부 회계 시스템 503/429 장애 주입을 원클릭으로 재현해야 한다.
@@ -39,7 +39,7 @@ interface LogEntry {
 }
 
 export default function SimulatorPage() {
-  const { canWrite, notify } = useAuth();
+  const { session, canWrite, notify } = useAuth();
   const [chaos, setChaos] = useState<ChaosSnapshot | null>(null);
   const [platform, setPlatform] = useState<"BAEMIN_SIM" | "COUPANG_EATS_SIM">("BAEMIN_SIM");
   const [storeCode, setStoreCode] = useState("CK-GANGNAM");
@@ -112,7 +112,7 @@ export default function SimulatorPage() {
         sharedPromoCouponKrw: 1000,
         vatExemptKrw: 0,
         duplicateCount: safeDups,
-      });
+      }, session?.accessToken);
 
       if (params.type === "ORDER_COMPLETED") {
         setLastOrder({
@@ -141,7 +141,12 @@ export default function SimulatorPage() {
     }
     setUpdatingChaos(true);
     try {
-      const updated = await apiClient.setChaosState(mode, mode === "NONE" ? 0 : -1, latencyMs);
+      const updated = await apiClient.setChaosState(
+        mode,
+        mode === "NONE" ? 0 : -1,
+        latencyMs,
+        session?.accessToken
+      );
       setChaos(updated);
       notify(
         mode === "NONE" ? "success" : "info",

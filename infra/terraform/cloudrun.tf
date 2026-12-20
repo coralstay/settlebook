@@ -67,7 +67,7 @@ resource "google_cloud_run_v2_service" "simulator" {
       }
       env {
         name  = "OTEL_TRACING_PROBABILITY"
-        value = "0.0"
+        value = var.otel_tracing_probability
       }
       env {
         name  = "MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED"
@@ -202,7 +202,7 @@ resource "google_cloud_run_v2_service" "api" {
       }
       env {
         name  = "OTEL_TRACING_PROBABILITY"
-        value = "0.0"
+        value = var.otel_tracing_probability
       }
       env {
         name  = "MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED"
@@ -366,6 +366,10 @@ resource "google_cloud_run_v2_service" "web" {
       env {
         name  = "INTERNAL_SIM_URL"
         value = google_cloud_run_v2_service.simulator[0].uri
+      }
+      env {
+        name  = "SIM_MUTATION_REQUIRE_AUTH"
+        value = tostring(var.sim_mutation_require_auth)
       }
 
       startup_probe {

@@ -6,10 +6,10 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-20'
 # ---
-# [왜] 코드·빌드 검증(docs/reports/)만으로는 실운영 중인 Cloud Run 서버리스·Cloud SQL 서비스의 가용성, TLS 인증서 만료 임박, 서울 리전 실시간 단가와 실부담 상한($10), 의존성 취약점, 미병합 주간 풀 리퀘스트 적체를 추적할 수 없으므로 매주 기계 실측 운영 리포트를 파일로 남긴다.
-# [동작] 라이브 HTTP/TLS 프로브, scripts/live_pricing.py --no-infracost --json, 백엔드·프론트엔드 의존성 공급망, 주간 Git·GitHub 활동 4종 원시 JSON을 docs/ops-reports/raw/에 저장하고 SHA-256 해시와 1:1 대조되는 OPS_REPORT.md를 생성·검증한다.
+# [왜] 코드·빌드 검증(docs/reports/)만으로는 실운영 중인 Cloud Run 서버리스·Cloud SQL 서비스의 가용성, TLS 인증서 만료 임박, 서울 리전 실시간 단가와 실부담 상한($10), 의존성 취약점, 미병합 주간 풀 리퀘스트 적체 및 30일 SLI/SLO 오류 예산을 추적할 수 없으므로 매주 기계 실측 운영 리포트를 파일로 남긴다.
+# [동작] 라이브 HTTP/TLS 프로브, scripts/live_pricing.py --no-infracost --json, 백엔드·프론트엔드 의존성 공급망, 주간 Git·GitHub 활동, synthetic-traffic.yml 기반 30일 SRE SLI/SLO 오류 예산 5종 원시 JSON을 docs/ops-reports/raw/에 저장하고 SHA-256 해시와 1:1 대조되는 OPS_REPORT.md를 생성·검증한다.
 # [확인] python3 -m unittest discover -s scripts -p "test_*.py" -v, python3 scripts/generate_ops_report.py --check, actionlint, source-header lint로 검증한다.
 # [한계] 실시간 분 단위 알림과 실제 청구서 정산(부가세·변동 트래픽)은 Google Cloud Monitoring·Billing 콘솔이 정본이며, 오프라인 환경에서는 --preserve-missing으로 기존 검증된 원시 스냅샷을 보존한다.
 """Settlebook 주간 서비스 운영 기계 리포트 생성·무결성 검증 CLI."""
@@ -46,7 +46,10 @@ CHECK_COLLECTOR_PROGRAMS: dict[str, str] = {
     "live_pricing": "scripts/live_pricing.py (Google Cloud Billing Catalog API)",
     "supply_chain": "scripts/generate_ops_report.py + npm audit --json",
     "ops_activity": "scripts/generate_ops_report.py + git + GitHub REST API",
+    "sre_slo": "scripts/generate_ops_report.py (GitHub Actions synthetic-traffic.yml SLI/SLO)",
 }
+SRE_AVAILABILITY_SLO_PCT = 99.5
+SRE_ERROR_BUDGET_RATIO = 0.005
 TLS_WARN_DAYS = 14
 REQUEST_TIMEOUT_SECONDS = 45
 EXPECTED_DEPENDABOT_ECOSYSTEMS = 5
@@ -436,6 +439,121 @@ def evaluate_ops_activity(payload: dict[str, Any]) -> tuple[str, dict[str, Any]]
 
 
 # ---------------------------------------------------------------------------
+# 5. Site Reliability Engineering (사이트 신뢰성 공학) SLI · SLO · 오류 예산 집계
+# ---------------------------------------------------------------------------
+
+
+def collect_sre_slo(
+    *,
+    repository: str,
+    now_utc: datetime,
+    token: str | None = None,
+) -> dict[str, Any]:
+    """최근 30일·7일 synthetic-traffic.yml 실행 이력으로 가용성 SLI와 오류 예산 소진율을 수집한다."""
+    resolved_token = token if token is not None else (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "")
+    if not resolved_token or "/" not in repository:
+        return {
+            "collected_at_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "repository": repository,
+            "slo_target_pct": SRE_AVAILABILITY_SLO_PCT,
+            "error_budget_ratio": SRE_ERROR_BUDGET_RATIO,
+            "remote_collected": False,
+            "window_30d": {"total": 0, "success": 0, "failed": 0},
+            "window_7d": {"total": 0, "success": 0, "failed": 0},
+        }
+    runs_data = _fetch_github_json(
+        f"https://api.github.com/repos/{repository}/actions/workflows/synthetic-traffic.yml/runs?branch=main&status=completed&per_page=100",
+        resolved_token,
+    )
+    runs = runs_data.get("workflow_runs") or []
+    cutoff_30d = now_utc.timestamp() - 30 * 86400
+    cutoff_7d = now_utc.timestamp() - 7 * 86400
+    w30 = {"total": 0, "success": 0, "failed": 0}
+    w7 = {"total": 0, "success": 0, "failed": 0}
+    for run in runs:
+        conclusion = str(run.get("conclusion") or "")
+        if conclusion in ("cancelled", "skipped", "neutral", ""):
+            continue
+        raw_created = str(run.get("created_at") or "")
+        if not raw_created:
+            continue
+        try:
+            created_ts = datetime.fromisoformat(raw_created.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            continue
+        is_ok = conclusion == "success"
+        if created_ts >= cutoff_30d:
+            w30["total"] += 1
+            w30["success" if is_ok else "failed"] += 1
+        if created_ts >= cutoff_7d:
+            w7["total"] += 1
+            w7["success" if is_ok else "failed"] += 1
+    return {
+        "collected_at_utc": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "repository": repository,
+        "slo_target_pct": SRE_AVAILABILITY_SLO_PCT,
+        "error_budget_ratio": SRE_ERROR_BUDGET_RATIO,
+        "remote_collected": True,
+        "window_30d": w30,
+        "window_7d": w7,
+    }
+
+
+def evaluate_sre_slo(payload: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """Google SRE Workbook 5장 기준 가용성 SLI·오류 예산 잔량·소진율(Burn Rate)·배포 동결 정책을 판정한다."""
+    slo_target = float(payload.get("slo_target_pct", SRE_AVAILABILITY_SLO_PCT))
+    budget_ratio = float(payload.get("error_budget_ratio", SRE_ERROR_BUDGET_RATIO))
+    w30 = payload.get("window_30d") or {}
+    w7 = payload.get("window_7d") or {}
+    total_30d = int(w30.get("total", 0))
+    success_30d = int(w30.get("success", 0))
+    failed_30d = int(w30.get("failed", 0))
+    total_7d = int(w7.get("total", 0))
+    success_7d = int(w7.get("success", 0))
+
+    if total_30d == 0:
+        return "WARN", {
+            "slo_target_pct": slo_target,
+            "runs_30d_total": 0,
+            "runs_30d_success": 0,
+            "runs_7d_total": total_7d,
+            "runs_7d_success": success_7d,
+            "availability_sli_30d_pct": None,
+            "error_budget_remaining_pct": 100.0,
+            "burn_rate_30d": 0.0,
+            "deployment_policy": "INSUFFICIENT_SAMPLES",
+        }
+
+    sli_pct = round((success_30d / total_30d) * 100.0, 2)
+    error_ratio = failed_30d / total_30d
+    burn_rate = round(error_ratio / budget_ratio, 2) if budget_ratio > 0 else 0.0
+    consumed_pct = min(100.0, round((error_ratio / budget_ratio) * 100.0, 1)) if budget_ratio > 0 else 0.0
+    remaining_pct = round(max(0.0, 100.0 - consumed_pct), 1)
+
+    if consumed_pct >= 80.0:
+        status = "FAIL"
+        policy = "FREEZE"
+    elif consumed_pct >= 50.0:
+        status = "WARN"
+        policy = "CANARY_ONLY"
+    else:
+        status = "PASS"
+        policy = "NORMAL"
+
+    return status, {
+        "slo_target_pct": slo_target,
+        "runs_30d_total": total_30d,
+        "runs_30d_success": success_30d,
+        "runs_7d_total": total_7d,
+        "runs_7d_success": success_7d,
+        "availability_sli_30d_pct": sli_pct,
+        "error_budget_remaining_pct": remaining_pct,
+        "burn_rate_30d": burn_rate,
+        "deployment_policy": policy,
+    }
+
+
+# ---------------------------------------------------------------------------
 # 마크다운 렌더링 · 무결성 검증(--check) · 보존 폴백
 # ---------------------------------------------------------------------------
 
@@ -469,6 +587,13 @@ def _format_check_metric(check_id: str, m: dict[str, Any]) -> str:
             f"최근 7일 커밋 {m['commits_last_7d']}건 (30일 {m['commits_last_30d']}건) · "
             f"누적 주간 리뷰 {m['weekly_review_files_count']}건 · "
             f"원격 성공률 {rate} · 미병합 주간 풀 리퀘스트 {m['open_weekly_prs_count']}건"
+        )
+    if check_id == "sre_slo":
+        sli = f"{m['availability_sli_30d_pct']}%" if m.get("availability_sli_30d_pct") is not None else "표본 수집 중"
+        return (
+            f"30일 가용성 SLI {sli} (목표 {m['slo_target_pct']}%, 표본 {m['runs_30d_success']}/{m['runs_30d_total']}건) · "
+            f"오류 예산 잔량 {m['error_budget_remaining_pct']}% · Burn Rate {m['burn_rate_30d']}x · "
+            f"배포 정책 {m['deployment_policy']}"
         )
     return json.dumps(m, ensure_ascii=False)
 
@@ -545,7 +670,7 @@ def render_ops_markdown(summary: dict[str, Any]) -> str:
             f"- **대상 서비스 주소**: `{summary['service_url']}`",
             f"- **전체 판정**: **`{summary['overall_status']}`** (`{summary['passed_checks']}/{summary['total_checks']}` 정상)",
             "",
-            "## 1. 서비스 운영 4대 실측 요약",
+            "## 1. 서비스 운영 실측 요약",
             "",
             "| 운영 점검 영역 | 판정 | 수집 출처 | 수집 프로그램 | 기계 추출 실측 수치 | 원시 JSON | `SHA-256` (앞 16자리) |",
             "| :--- | :---: | :---: | :--- | :--- | :--- | :--- |",
@@ -556,6 +681,7 @@ def render_ops_markdown(summary: dict[str, Any]) -> str:
             f"- 이 리포트는 [`{program}`](../../{program})가 [`scripts/live_pricing.py`](../../scripts/live_pricing.py)·`npm audit`·`git`·`GitHub REST API`·`Python urllib.request/ssl` 결과를 원시 JSON(`docs/ops-reports/raw/`)으로 저장한 뒤 1:1 결정적으로 렌더링했습니다.",
             "- 실시간 Cloud Run·Cloud SQL 배포 상태 및 고아 과금 자원(구글 쿠버네티스 엔진·외부 고정 주소·로드밸런서·커넥터·매분 스케줄러) 현장 점검은 [`scripts/check_deploy_status.py`](../../scripts/check_deploy_status.py)(`python3 scripts/check_deploy_status.py`)로 실행합니다.",
             "- 실시간 분 단위 장애 경보와 실제 청구서 정산(부가세·변동 트래픽)은 `Google Cloud Monitoring` 및 `Google Cloud Billing` 콘솔이 정본입니다.",
+            "- 가용성 목표(`99.5%`)·오류 예산·소진율(Burn Rate)·배포 동결 정책·보존 정리·재해 복구 훈련 기준은 [`docs/SRE_OPERATIONS_STANDARD.md`](../SRE_OPERATIONS_STANDARD.md)를 따릅니다.",
             "- 코드·테스트·보안 정적 실측은 [`docs/reports/VERIFICATION_REPORT.md`](../reports/VERIFICATION_REPORT.md), 주간 증분 코드 리뷰는 [`docs/reviews/LATEST.md`](../reviews/LATEST.md)에서 확인할 수 있습니다.",
             "",
         ]
@@ -696,6 +822,16 @@ def main(argv: list[str] | None = None) -> int:
             filename="ops-activity.json",
             collector=lambda: collect_ops_activity(repo_root, repository=args.repository, now_utc=now_utc),
             evaluator=evaluate_ops_activity,
+            preserve_missing=args.preserve_missing,
+        ),
+        _run_or_preserve(
+            out_dir=out_dir,
+            repo_root=repo_root,
+            check_id="sre_slo",
+            title="SRE 가용성 SLI · 오류 예산 · 배포 정책 (30일)",
+            filename="sre-slo.json",
+            collector=lambda: collect_sre_slo(repository=args.repository, now_utc=now_utc),
+            evaluator=evaluate_sre_slo,
             preserve_missing=args.preserve_missing,
         ),
     ]

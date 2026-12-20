@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-20'
 # ---
 
 spring:
@@ -24,6 +24,8 @@ settlebook:
     enabled: true
     cli-enabled: false
   scheduling:
+    enabled: false
+  rate-limit:
     enabled: false
   erp:
     circuit-breaker:

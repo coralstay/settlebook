@@ -1288,6 +1288,44 @@
         ],
         "type": "object"
       },
+      "RetentionPurgeSummary": {
+        "properties": {
+          "executedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "missingUpcomingPartitions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "purgedExpiredRefreshTokens": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "purgedPublishedOutboxEvents": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "stepErrors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "executedAt",
+          "missingUpcomingPartitions",
+          "purgedExpiredRefreshTokens",
+          "purgedPublishedOutboxEvents",
+          "stepErrors"
+        ],
+        "type": "object"
+      },
       "RoyaltyPolicy": {
         "properties": {
           "excludeDeliveryFee": {
@@ -1874,6 +1912,26 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/maintenance/retention": {
+      "post": {
+        "operationId": "triggerRetentionPurge",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPurgeSummary"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "maintenance-controller"
+        ]
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "operationId": "login",

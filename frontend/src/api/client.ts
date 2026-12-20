@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-20'
 // ---
 // [왜] Next.js 운영 콘솔의 6개 업무 화면이 백엔드 16개 엔드포인트와 외부 시뮬레이터를 일관된
 //   TypeScript 타입 계약, HttpOnly 쿠키 리프레시, RFC 9457 오류 파싱 규칙으로 호출하기 위해 단일 클라이언트로 분리한다.
@@ -530,17 +530,26 @@ export const apiClient = {
   setChaosState(
     erpFailureMode: ChaosSnapshot["erpFailureMode"],
     failNextCount: number,
-    latencyMs = 0
+    latencyMs = 0,
+    token?: string
   ): Promise<ChaosSnapshot> {
-    return requestJson<ChaosSnapshot>(`${SIM_BASE}/sim/chaos`, {
-      method: "PUT",
-      body: JSON.stringify({ erpFailureMode, failNextCount, latencyMs }),
-    });
+    return requestJson<ChaosSnapshot>(
+      `${SIM_BASE}/sim/chaos`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ erpFailureMode, failNextCount, latencyMs }),
+      },
+      token
+    );
   },
-  dispatchSimulatedWebhook(payload: Record<string, unknown>): Promise<DispatchResult> {
-    return requestJson<DispatchResult>(`${SIM_BASE}/sim/delivery/dispatch`, {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
+  dispatchSimulatedWebhook(payload: Record<string, unknown>, token?: string): Promise<DispatchResult> {
+    return requestJson<DispatchResult>(
+      `${SIM_BASE}/sim/delivery/dispatch`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      token
+    );
   },
 };
