@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 요청 필터·컨트롤러·로그 출력 전반이 동일한 활성 고객사 식별자를 참조하고 스레드 재사용 시 오염을 방지해야 한다.
 // [동작] ThreadLocal과 SLF4J MDC의 tenantId 키를 함께 설정·조회·필수 검증·제거하며 null 설정 시 즉시 초기화한다.
@@ -18,6 +18,7 @@ package com.settlebook.api.tenancy;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;
 
 /**
@@ -48,6 +49,21 @@ public class TenantContext {
 			throw new IllegalStateException("TenantContext is not set for the current execution");
 		}
 		return tenantId;
+	}
+
+	/**
+	 * Resolves the active tenant ID from TenantContext (tenant-scoped JWT) or falls back to an explicit
+	 * request parameter for SUPER_ADMIN operators.
+	 */
+	public static UUID resolveRequired(@Nullable UUID requestedTenantId) {
+		UUID scoped = CURRENT_TENANT.get();
+		if (scoped != null) {
+			return scoped;
+		}
+		if (requestedTenantId == null) {
+			throw new IllegalArgumentException("tenantId is required for SUPER_ADMIN requests");
+		}
+		return requestedTenantId;
 	}
 
 	public static void clear() {

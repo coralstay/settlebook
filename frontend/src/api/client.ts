@@ -16,8 +16,10 @@
 //   동일 출처(/api, /sim) 프록시 또는 NEXT_PUBLIC_* 환경 변수 설정을 전제로 동작한다.
 
 import type {
+  AccountSecurityProfileView,
   AccountingPeriodEventView,
   AccountingPeriodStatusView,
+  ActiveSessionView,
   AdminStoreView,
   AdminUserView,
   AuthSession,
@@ -42,6 +44,7 @@ import type {
   ExternalPlatformOrderItem,
   ExternalReconciliationDiffView,
   KeysetLedgerPage,
+  LogoutAllSessionsResponse,
   ManualAdjustmentResultView,
   OpsStatusView,
   OrderDetailView,
@@ -51,14 +54,32 @@ import type {
   RetentionPurgeSummary,
   RotateWebhookSecretResponse,
   RuleSnapshot,
+  SecurityAuditLogView,
+  SecurityAuditSummaryView,
   SettlementCalculationResult,
   SettlementRuleSpec,
   StoreView,
+  TenantComplianceExportView,
+  TenantOffboardingReceiptView,
+  TotpActivationView,
+  TotpSetupView,
   VoucherView,
   WebhookSecretSummaryView,
 } from "./types";
 
 export type * from "./types";
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string | undefined;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 const SIM_BASE = process.env.NEXT_PUBLIC_SIM_BASE_URL ?? "";
@@ -144,6 +165,7 @@ interface RawFetchResult {
   status: number;
   data?: unknown;
   errorMessage?: string;
+  errorCode?: string | undefined;
 }
 
 async function rawFetchJson(
@@ -169,16 +191,18 @@ async function rawFetchJson(
     const text = await resp.text();
     const trimmed = text.trim();
     let detail = `HTTP ${resp.status}`;
+    let errorCode: string | undefined;
     if (trimmed) {
       try {
-        const parsed = JSON.parse(trimmed) as { detail?: string; title?: string; message?: string };
+        const parsed = JSON.parse(trimmed) as { detail?: string; title?: string; message?: string; code?: string };
         detail = parsed.detail ?? parsed.message ?? parsed.title ?? detail;
+        errorCode = typeof parsed.code === "string" ? parsed.code : undefined;
       } catch {
         // Avoid dumping raw HTML proxy error pages (502/504) into UI toasts
         detail = trimmed.startsWith("<") ? `HTTP ${resp.status} 요청 처리 중 오류가 발생했습니다.` : trimmed.slice(0, 200);
       }
     }
-    return { status: resp.status, errorMessage: `${detail}${formatRetryAfterHint(resp)}` };
+    return { status: resp.status, errorMessage: `${detail}${formatRetryAfterHint(resp)}`, errorCode };
   }
   if (resp.status === 204) {
     return { status: 204 };
@@ -259,9 +283,9 @@ async function requestJson<T>(
     if (retried.errorMessage === undefined) {
       return retried.data as T;
     }
-    throw new Error(retried.errorMessage);
+    throw new ApiError(retried.errorMessage, retried.status, retried.errorCode);
   }
-  throw new Error(first.errorMessage);
+  throw new ApiError(first.errorMessage, first.status, first.errorCode);
 }
 
 async function rawFetchText(
@@ -320,13 +344,74 @@ async function requestTextWithAuthRetry(
 }
 
 export const apiClient = {
-  async login(email: string, password: string): Promise<AuthSession> {
+  async login(
+    email: string,
+    password: string,
+    mfa?: { totpCode?: string; backupCode?: string }
+  ): Promise<AuthSession> {
+    const payload: Record<string, string> = { email, password };
+    if (mfa?.totpCode) payload.totpCode = mfa.totpCode;
+    if (mfa?.backupCode) payload.backupCode = mfa.backupCode;
     const session = await requestJson<AuthSession>(`${API_BASE}/api/v1/auth/login`, {
       method: "POST",
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify(payload),
     });
     broadcastAuthEvent({ type: "SESSION_UPDATED", session });
     return session;
+  },
+  getSecurityProfile(token: string, signal?: AbortSignal): Promise<AccountSecurityProfileView> {
+    return requestJson<AccountSecurityProfileView>(`${API_BASE}/api/v1/auth/me`, { signal: signal ?? null }, token);
+  },
+  async changePassword(
+    token: string,
+    payload: { currentPassword: string; newPassword: string }
+  ): Promise<AuthSession> {
+    const session = await requestJson<AuthSession>(
+      `${API_BASE}/api/v1/auth/change-password`,
+      { method: "POST", body: JSON.stringify(payload) },
+      token
+    );
+    broadcastAuthEvent({ type: "SESSION_UPDATED", session });
+    return session;
+  },
+  beginTotpSetup(token: string): Promise<TotpSetupView> {
+    return requestJson<TotpSetupView>(`${API_BASE}/api/v1/auth/mfa/totp/setup`, { method: "POST" }, token);
+  },
+  confirmTotpSetup(token: string, totpCode: string): Promise<TotpActivationView> {
+    return requestJson<TotpActivationView>(
+      `${API_BASE}/api/v1/auth/mfa/totp/verify`,
+      { method: "POST", body: JSON.stringify({ totpCode }) },
+      token
+    );
+  },
+  async disableTotp(
+    token: string,
+    payload: { currentPassword: string; totpCode?: string; backupCode?: string }
+  ): Promise<void> {
+    await requestJson<undefined>(
+      `${API_BASE}/api/v1/auth/mfa/totp/disable`,
+      { method: "POST", body: JSON.stringify(payload) },
+      token
+    );
+  },
+  listActiveSessions(token: string, signal?: AbortSignal): Promise<ActiveSessionView[]> {
+    return requestJson<ActiveSessionView[]>(`${API_BASE}/api/v1/auth/sessions`, { signal: signal ?? null }, token);
+  },
+  async revokeSession(token: string, familyId: string): Promise<void> {
+    await requestJson<undefined>(
+      `${API_BASE}/api/v1/auth/sessions/${encodeURIComponent(familyId)}`,
+      { method: "DELETE" },
+      token
+    );
+  },
+  async logoutAllSessions(token: string): Promise<LogoutAllSessionsResponse> {
+    const res = await requestJson<LogoutAllSessionsResponse>(
+      `${API_BASE}/api/v1/auth/logout-all`,
+      { method: "POST" },
+      token
+    );
+    broadcastAuthEvent({ type: "LOGGED_OUT" });
+    return res;
   },
   refresh(): Promise<AuthSession> {
     return refreshSingleFlight();
@@ -805,6 +890,97 @@ export const apiClient = {
     return requestJson<AdminUserView>(
       `${API_BASE}/api/v1/admin/users/${encodeURIComponent(userId)}`,
       { method: "PATCH", body: JSON.stringify(payload) },
+      token
+    );
+  },
+  unlockAdminUser(token: string, userId: string): Promise<AdminUserView> {
+    return requestJson<AdminUserView>(
+      `${API_BASE}/api/v1/admin/users/${encodeURIComponent(userId)}/unlock`,
+      { method: "POST" },
+      token
+    );
+  },
+  resetAdminUserMfa(token: string, userId: string): Promise<AdminUserView> {
+    return requestJson<AdminUserView>(
+      `${API_BASE}/api/v1/admin/users/${encodeURIComponent(userId)}/reset-mfa`,
+      { method: "POST" },
+      token
+    );
+  },
+  listSecurityAuditLogs(
+    token: string,
+    params: { category?: string; outcome?: string; from?: string; to?: string; limit?: number } = {},
+    signal?: AbortSignal
+  ): Promise<SecurityAuditLogView[]> {
+    const qs = new URLSearchParams();
+    if (params.category) qs.set("category", params.category);
+    if (params.outcome) qs.set("outcome", params.outcome);
+    if (params.from) qs.set("from", params.from);
+    if (params.to) qs.set("to", params.to);
+    if (params.limit !== undefined) qs.set("limit", String(params.limit));
+    const query = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<SecurityAuditLogView[]>(
+      `${API_BASE}/api/v1/admin/audit-logs${query}`,
+      { signal: signal ?? null },
+      token
+    );
+  },
+  summarizeSecurityAuditLogs(
+    token: string,
+    params: { from?: string; to?: string } = {},
+    signal?: AbortSignal
+  ): Promise<SecurityAuditSummaryView> {
+    const qs = new URLSearchParams();
+    if (params.from) qs.set("from", params.from);
+    if (params.to) qs.set("to", params.to);
+    const query = qs.toString() ? `?${qs.toString()}` : "";
+    return requestJson<SecurityAuditSummaryView>(
+      `${API_BASE}/api/v1/admin/audit-logs/summary${query}`,
+      { signal: signal ?? null },
+      token
+    );
+  },
+  recordMonthlyAuditInspection(
+    token: string,
+    payload: { inspectionPeriod: string; reviewerNote?: string }
+  ): Promise<SecurityAuditLogView> {
+    return requestJson<SecurityAuditLogView>(
+      `${API_BASE}/api/v1/admin/audit-logs/inspections`,
+      { method: "POST", body: JSON.stringify(payload) },
+      token
+    );
+  },
+  exportSecurityAuditLogsCsv(
+    token: string,
+    params: { category?: string; outcome?: string; from?: string; to?: string; limit?: number } = {}
+  ): Promise<string> {
+    const qs = new URLSearchParams();
+    if (params.category) qs.set("category", params.category);
+    if (params.outcome) qs.set("outcome", params.outcome);
+    if (params.from) qs.set("from", params.from);
+    if (params.to) qs.set("to", params.to);
+    if (params.limit !== undefined) qs.set("limit", String(params.limit));
+    const query = qs.toString() ? `?${qs.toString()}` : "";
+    return requestTextWithAuthRetry(
+      `${API_BASE}/api/v1/admin/audit-logs/export.csv${query}`,
+      token,
+      "보안 감사 로그 CSV 다운로드 실패"
+    );
+  },
+  exportTenantComplianceBundle(token: string): Promise<TenantComplianceExportView> {
+    return requestJson<TenantComplianceExportView>(
+      `${API_BASE}/api/v1/admin/compliance/tenant-export`,
+      {},
+      token
+    );
+  },
+  offboardTenant(
+    token: string,
+    payload: { confirmationPhrase: string; anonymizeUserPii: boolean; reason?: string }
+  ): Promise<TenantOffboardingReceiptView> {
+    return requestJson<TenantOffboardingReceiptView>(
+      `${API_BASE}/api/v1/admin/compliance/offboard`,
+      { method: "POST", body: JSON.stringify(payload) },
       token
     );
   },

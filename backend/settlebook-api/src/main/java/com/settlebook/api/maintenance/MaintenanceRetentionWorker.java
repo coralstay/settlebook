@@ -18,6 +18,8 @@ package com.settlebook.api.maintenance;
 
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.Instant;
@@ -29,6 +31,7 @@ import java.util.List;
 import java.util.UUID;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -51,6 +54,7 @@ public class MaintenanceRetentionWorker {
 	private final TenantTransactionExecutor tenantTx;
 	private final TransactionTemplate transactionTemplate;
 	private final Clock clock;
+	private final MeterRegistry meterRegistry;
 
 	public MaintenanceRetentionWorker(
 		MaintenanceRetentionRepository retentionRepository,
@@ -58,10 +62,22 @@ public class MaintenanceRetentionWorker {
 		PlatformTransactionManager transactionManager,
 		Clock clock
 	) {
+		this(retentionRepository, tenantTx, transactionManager, clock, new SimpleMeterRegistry());
+	}
+
+	@Autowired
+	public MaintenanceRetentionWorker(
+		MaintenanceRetentionRepository retentionRepository,
+		TenantTransactionExecutor tenantTx,
+		PlatformTransactionManager transactionManager,
+		Clock clock,
+		MeterRegistry meterRegistry
+	) {
 		this.retentionRepository = retentionRepository;
 		this.tenantTx = tenantTx;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
 		this.clock = clock;
+		this.meterRegistry = meterRegistry != null ? meterRegistry : new SimpleMeterRegistry();
 	}
 
 	@Scheduled(cron = "0 15 3 * * *", zone = "Asia/Seoul")
@@ -90,18 +106,26 @@ public class MaintenanceRetentionWorker {
 			purgedTokens = scopedTenantId == null
 				? purgeExpiredRefreshTokens(tokenCutoff)
 				: purgeExpiredRefreshTokensForTenant(scopedTenantId, tokenCutoff);
+			if (purgedTokens > 0) {
+				meterRegistry.counter("settlebook.maintenance.purged.total", "target", "refresh_tokens").increment(purgedTokens);
+			}
 		} catch (Exception ex) {
 			log.error("Expired refresh token purge failed; continuing remaining maintenance steps", ex);
 			stepErrors.add("refresh_token_purge_failed");
+			meterRegistry.counter("settlebook.maintenance.errors.total", "step", "refresh_tokens").increment();
 		}
 		try {
 			OffsetDateTime outboxCutoff = now.minusDays(OUTBOX_RETENTION_DAYS);
 			purgedOutbox = scopedTenantId == null
 				? purgePublishedOutboxEvents(outboxCutoff)
 				: purgePublishedOutboxEventsForTenant(scopedTenantId, outboxCutoff);
+			if (purgedOutbox > 0) {
+				meterRegistry.counter("settlebook.maintenance.purged.total", "target", "outbox_events").increment(purgedOutbox);
+			}
 		} catch (Exception ex) {
 			log.error("Published outbox purge failed; continuing remaining maintenance steps", ex);
 			stepErrors.add("outbox_purge_failed");
+			meterRegistry.counter("settlebook.maintenance.errors.total", "step", "outbox_events").increment();
 		}
 		try {
 			missingPartitions = checkUpcomingMonthlyPartitions(now.toLocalDate());
@@ -110,6 +134,7 @@ public class MaintenanceRetentionWorker {
 					List<String> created = ensureUpcomingMonthlyPartitions(now.toLocalDate());
 					if (!created.isEmpty()) {
 						log.info("Auto-created upcoming monthly partitions: {}", created);
+						meterRegistry.counter("settlebook.maintenance.partitions.created.total").increment(created.size());
 					}
 					missingPartitions = checkUpcomingMonthlyPartitions(now.toLocalDate());
 				} catch (Exception ensureEx) {
@@ -119,6 +144,7 @@ public class MaintenanceRetentionWorker {
 						ensureEx.getMessage()
 					);
 					stepErrors.add("partition_auto_ensure_failed");
+					meterRegistry.counter("settlebook.maintenance.errors.total", "step", "partition_auto_ensure").increment();
 				}
 			}
 			if (!missingPartitions.isEmpty()) {
@@ -131,6 +157,7 @@ public class MaintenanceRetentionWorker {
 		} catch (Exception ex) {
 			log.warn("Monthly partition horizon check failed: {}", ex.getMessage());
 			stepErrors.add("partition_horizon_check_failed");
+			meterRegistry.counter("settlebook.maintenance.errors.total", "step", "partition_check").increment();
 		}
 		if (purgedTokens > 0 || purgedOutbox > 0) {
 			log.info(

@@ -391,8 +391,52 @@ export interface AdminUserView {
   email: string;
   role: "TENANT_ADMIN" | "FINANCE_VIEWER";
   enabled: boolean;
+  failedLoginAttempts: number;
+  locked: boolean;
+  lockedUntil: string | null;
+  totpEnabled: boolean;
+  passwordChangedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AccountSecurityProfileView {
+  userId: string;
+  tenantId: string | null;
+  email: string;
+  role: "SUPER_ADMIN" | "TENANT_ADMIN" | "FINANCE_VIEWER";
+  totpEnabled: boolean;
+  totpVerifiedAt: string | null;
+  passwordChangedAt: string | null;
+  passwordAgeDays: number | null;
+  passwordRotationRecommended: boolean;
+  activeSessionCount: number;
+}
+
+export interface ActiveSessionView {
+  familyId: string;
+  issuedAt: string;
+  expiresAt: string;
+  clientIp: string;
+  userAgentSummary: string;
+  currentSession: boolean;
+}
+
+export interface TotpSetupView {
+  secretBase32: string;
+  otpauthUri: string;
+  issuer: string;
+  accountEmail: string;
+}
+
+export interface TotpActivationView {
+  totpEnabled: boolean;
+  verifiedAt: string;
+  backupCodesOnce: string[];
+}
+
+export interface LogoutAllSessionsResponse {
+  revokedSessionCount: number;
 }
 
 export interface WebhookSecretSummaryView {
@@ -448,6 +492,41 @@ export interface SecurityAuditLogView {
   clientIp: string;
   detail: string | null;
   createdAt: string;
+}
+
+export interface SecurityAuditAnomalyView {
+  ruleCode: string;
+  severity: "CRITICAL" | "HIGH" | "MEDIUM";
+  subject: string;
+  count: number;
+  description: string;
+}
+
+export interface SecurityAuditSummaryView {
+  from: string;
+  to: string;
+  totalEvents: number;
+  authFailureCount: number;
+  accountLockoutCount: number;
+  mfaFailureCount: number;
+  refreshReuseCount: number;
+  dataExportCount: number;
+  privilegeChangeCount: number;
+  offHoursEventCount: number;
+  lastMonthlyInspectionAt: string | null;
+  anomalies: SecurityAuditAnomalyView[];
+}
+
+export interface TenantOffboardingReceiptView {
+  tenantId: string;
+  tenantCode: string;
+  newTenantStatus: "ARCHIVED";
+  offboardedAt: string;
+  disabledUserCount: number;
+  userPiiAnonymized: boolean;
+  revokedSessionCount: number;
+  deactivatedWebhookSecretCount: number;
+  preservedStatutoryRecords: StatutoryRetentionPolicyView[];
 }
 
 export interface TenantExportCountsView {

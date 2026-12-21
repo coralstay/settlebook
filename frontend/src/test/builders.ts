@@ -14,8 +14,10 @@
 // [한계] 서버 응답의 실제 정렬은 백엔드 저장소 테스트가 보장하며, 여기서는 그 순서를 받은 화면 동작만 다룬다.
 
 import type {
+  AccountSecurityProfileView,
   AccountingPeriodEventView,
   AccountingPeriodStatusView,
+  ActiveSessionView,
   AdminStoreView,
   AdminUserView,
   AuthSession,
@@ -33,6 +35,7 @@ import type {
   KeysetLedgerPage,
   LedgerEntryView,
   LedgerLineView,
+  LogoutAllSessionsResponse,
   ManualAdjustmentResultView,
   OpsStatusView,
   OrderDetailView,
@@ -46,7 +49,9 @@ import type {
   RotateWebhookSecretResponse,
   RuleSnapshot,
   ScenarioExecutionResultView,
+  SecurityAuditAnomalyView,
   SecurityAuditLogView,
+  SecurityAuditSummaryView,
   SettlementCalculationResult,
   SettlementRuleSpec,
   StatutoryRetentionPolicyView,
@@ -54,6 +59,9 @@ import type {
   TenantComplianceExportView,
   TenantExportCountsView,
   TenantExportRuleSummaryView,
+  TenantOffboardingReceiptView,
+  TotpActivationView,
+  TotpSetupView,
   VoucherView,
   WebhookSecretSummaryView,
 } from "@/api/types";
@@ -752,8 +760,71 @@ export function makeAdminUser(overrides: Partial<AdminUserView> = {}): AdminUser
     email: "admin@settlebook.dev",
     role: "TENANT_ADMIN",
     enabled: true,
+    failedLoginAttempts: 0,
+    locked: false,
+    lockedUntil: null,
+    totpEnabled: false,
+    passwordChangedAt: "2026-12-01T00:00:00Z",
     createdAt: "2026-12-01T00:00:00Z",
     updatedAt: "2026-12-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeAccountSecurityProfile(
+  overrides: Partial<AccountSecurityProfileView> = {}
+): AccountSecurityProfileView {
+  return {
+    userId: uuid(901),
+    tenantId: uuid(101),
+    email: "admin@settlebook.dev",
+    role: "TENANT_ADMIN",
+    totpEnabled: false,
+    totpVerifiedAt: null,
+    passwordChangedAt: "2026-12-01T00:00:00Z",
+    passwordAgeDays: 20,
+    passwordRotationRecommended: false,
+    activeSessionCount: 1,
+    ...overrides,
+  };
+}
+
+export function makeActiveSession(overrides: Partial<ActiveSessionView> = {}): ActiveSessionView {
+  return {
+    familyId: uuid(921),
+    issuedAt: "2026-12-21T08:00:00Z",
+    expiresAt: "2027-01-04T08:00:00Z",
+    clientIp: "127.0.0.1",
+    userAgentSummary: "Mozilla/5.0",
+    currentSession: true,
+    ...overrides,
+  };
+}
+
+export function makeTotpSetup(overrides: Partial<TotpSetupView> = {}): TotpSetupView {
+  return {
+    secretBase32: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+    otpauthUri: "otpauth://totp/Settlebook%3Aadmin%40settlebook.dev?secret=JBSWY3DPEHPK3PXP&issuer=Settlebook&algorithm=SHA1&digits=6&period=30",
+    issuer: "Settlebook",
+    accountEmail: "admin@settlebook.dev",
+    ...overrides,
+  };
+}
+
+export function makeTotpActivation(overrides: Partial<TotpActivationView> = {}): TotpActivationView {
+  return {
+    totpEnabled: true,
+    verifiedAt: "2026-12-21T09:00:00Z",
+    backupCodesOnce: ["ABCD-EFGH", "IJKL-MNOP"],
+    ...overrides,
+  };
+}
+
+export function makeLogoutAllSessionsResponse(
+  overrides: Partial<LogoutAllSessionsResponse> = {}
+): LogoutAllSessionsResponse {
+  return {
+    revokedSessionCount: 2,
     ...overrides,
   };
 }
@@ -895,6 +966,56 @@ export function makeTenantComplianceExport(
     users: [makeAdminUser()],
     settlementRules: [makeTenantExportRuleSummary()],
     recentAuditLogs: [makeSecurityAuditLog()],
+    ...overrides,
+  };
+}
+
+export function makeSecurityAuditAnomaly(
+  overrides: Partial<SecurityAuditAnomalyView> = {}
+): SecurityAuditAnomalyView {
+  return {
+    ruleCode: "ACCOUNT_LOCKOUT_TRIGGERED",
+    severity: "HIGH",
+    subject: "ALL",
+    count: 1,
+    description: "One or more accounts reached consecutive authentication failure lockout threshold.",
+    ...overrides,
+  };
+}
+
+export function makeSecurityAuditSummary(
+  overrides: Partial<SecurityAuditSummaryView> = {}
+): SecurityAuditSummaryView {
+  return {
+    from: "2026-11-21",
+    to: "2026-12-21",
+    totalEvents: 12,
+    authFailureCount: 2,
+    accountLockoutCount: 1,
+    mfaFailureCount: 0,
+    refreshReuseCount: 0,
+    dataExportCount: 2,
+    privilegeChangeCount: 3,
+    offHoursEventCount: 0,
+    lastMonthlyInspectionAt: "2026-12-21T09:00:00Z",
+    anomalies: [makeSecurityAuditAnomaly()],
+    ...overrides,
+  };
+}
+
+export function makeTenantOffboardingReceipt(
+  overrides: Partial<TenantOffboardingReceiptView> = {}
+): TenantOffboardingReceiptView {
+  return {
+    tenantId: uuid(101),
+    tenantCode: "CHICKEN_KING",
+    newTenantStatus: "ARCHIVED",
+    offboardedAt: "2026-12-21T09:30:00Z",
+    disabledUserCount: 2,
+    userPiiAnonymized: true,
+    revokedSessionCount: 1,
+    deactivatedWebhookSecretCount: 3,
+    preservedStatutoryRecords: [makeStatutoryRetentionPolicy()],
     ...overrides,
   };
 }

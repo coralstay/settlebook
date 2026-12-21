@@ -64,6 +64,21 @@ resource "google_logging_metric" "api_severe_errors" {
   depends_on = [google_project_service.required]
 }
 
+resource "google_logging_metric" "auth_security_anomalies" {
+  count       = var.deploy_mode == "serverless" ? 1 : 0
+  name        = "settlebook_auth_security_anomalies"
+  description = "Count of settlebook-api account lockouts, refresh-token reuse detections, and webhook secret decryption failures"
+  filter      = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"settlebook-api\" AND (jsonPayload.message:\"account temporarily locked\" OR jsonPayload.message:\"Refresh token reuse detected\" OR jsonPayload.message:\"failed to decrypt active webhook secret\" OR textPayload:\"account temporarily locked\" OR textPayload:\"Refresh token reuse detected\" OR textPayload:\"failed to decrypt active webhook secret\")"
+
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+    unit        = "1"
+  }
+
+  depends_on = [google_project_service.required]
+}
+
 resource "google_monitoring_alert_policy" "cloudsql_high_cpu" {
   display_name          = "Settlebook Cloud SQL High CPU (>80%)"
   combiner              = "OR"
@@ -305,6 +320,39 @@ resource "google_monitoring_alert_policy" "api_severe_errors" {
   }
 
   depends_on = [google_logging_metric.api_severe_errors]
+}
+
+resource "google_monitoring_alert_policy" "auth_security_anomalies" {
+  count                 = var.deploy_mode == "serverless" ? 1 : 0
+  display_name          = "Settlebook Security Anomalies (Lockout / Token Reuse / Cipher Failure)"
+  combiner              = "OR"
+  severity              = "CRITICAL"
+  notification_channels = local.alert_notification_channels
+
+  conditions {
+    display_name = "settlebook-api detected account lockout, refresh-token reuse, or webhook cipher failure"
+    condition_threshold {
+      filter          = "resource.type = \"cloud_run_revision\" AND metric.type = \"logging.googleapis.com/user/${google_logging_metric.auth_security_anomalies[0].name}\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 0
+      duration        = "0s"
+      aggregations {
+        alignment_period   = "300s"
+        per_series_aligner = "ALIGN_SUM"
+      }
+    }
+  }
+
+  alert_strategy {
+    auto_close = "1800s"
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = "SEV-1 Security: Account lockout, refresh-token replay, or AES-256-GCM secret decryption failure observed on settlebook-api. Review GET /api/v1/admin/audit-logs/summary immediately per Runbook: ${local.incident_runbook_url}"
+  }
+
+  depends_on = [google_logging_metric.auth_security_anomalies]
 }
 
 resource "google_monitoring_dashboard" "settlebook_ops" {

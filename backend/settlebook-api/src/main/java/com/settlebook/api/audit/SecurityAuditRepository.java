@@ -97,4 +97,16 @@ class SecurityAuditRepository {
 	long countAuditLogs(UUID tenantId) {
 		return dsl.fetchCount(SECURITY_AUDIT_LOGS, SECURITY_AUDIT_LOGS.TENANT_ID.eq(tenantId));
 	}
+
+	@Nullable
+	OffsetDateTime findLastMonthlyInspectionAt(UUID tenantId) {
+		return dsl.select(DSL.max(SECURITY_AUDIT_LOGS.CREATED_AT))
+			.from(SECURITY_AUDIT_LOGS)
+			.where(
+				SECURITY_AUDIT_LOGS.TENANT_ID.eq(tenantId)
+					.and(SECURITY_AUDIT_LOGS.ACTION.eq("AUDIT_LOG_MONTHLY_REVIEWED"))
+					.and(SECURITY_AUDIT_LOGS.OUTCOME.eq(SecurityAuditService.OUTCOME_SUCCESS))
+			)
+			.fetchOneInto(OffsetDateTime.class);
+	}
 }

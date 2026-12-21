@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] DDD(AccountingVoucher 도메인 규칙 보호) + JPA(단건 상태/비관적 잠금/트랜잭션) + jOOQ(다건 조인·집합 조회)
 //   책임 분리를 강제하고 VoucherDispatchService를 영속 세부 구현에서 격리한다.
@@ -76,21 +76,7 @@ class VoucherRepository {
 			return Optional.empty();
 		}
 		AccountingVoucherEntity row = maybeVoucher.get();
-
-		AccountingVoucher voucher = AccountingVoucher.reconstitute(
-			row.getId(),
-			row.getTenantId(),
-			row.getBusinessDate(),
-			row.getLedgerEntryId(),
-			row.getIdempotencyKey(),
-			row.getErpProvider(),
-			VoucherStatus.fromCode(row.getStatus()),
-			row.getExternalVoucherNo(),
-			row.getAttemptCount(),
-			row.getLastError(),
-			row.getSentAt() == null ? null : OffsetDateTime.ofInstant(row.getSentAt(), ZoneOffset.UTC),
-			OffsetDateTime.ofInstant(row.getUpdatedAt(), ZoneOffset.UTC)
-		);
+		AccountingVoucher voucher = toDomain(row);
 
 		Optional<LedgerEntryEntity> maybeEntry = ledgerEntryRepository.findById(
 			new LedgerEntryId(voucher.ledgerEntryId(), voucher.businessDate())
@@ -138,21 +124,24 @@ class VoucherRepository {
 	}
 
 	Optional<AccountingVoucher> findByIdForUpdate(UUID voucherId) {
-		return voucherJpaRepository.findForUpdateById(voucherId)
-			.map(row -> AccountingVoucher.reconstitute(
-				row.getId(),
-				row.getTenantId(),
-				row.getBusinessDate(),
-				row.getLedgerEntryId(),
-				row.getIdempotencyKey(),
-				row.getErpProvider(),
-				VoucherStatus.fromCode(row.getStatus()),
-				row.getExternalVoucherNo(),
-				row.getAttemptCount(),
-				row.getLastError(),
-				row.getSentAt() == null ? null : OffsetDateTime.ofInstant(row.getSentAt(), ZoneOffset.UTC),
-				OffsetDateTime.ofInstant(row.getUpdatedAt(), ZoneOffset.UTC)
-			));
+		return voucherJpaRepository.findForUpdateById(voucherId).map(VoucherRepository::toDomain);
+	}
+
+	private static AccountingVoucher toDomain(AccountingVoucherEntity row) {
+		return AccountingVoucher.reconstitute(
+			row.getId(),
+			row.getTenantId(),
+			row.getBusinessDate(),
+			row.getLedgerEntryId(),
+			row.getIdempotencyKey(),
+			row.getErpProvider(),
+			VoucherStatus.fromCode(row.getStatus()),
+			row.getExternalVoucherNo(),
+			row.getAttemptCount(),
+			row.getLastError(),
+			row.getSentAt() == null ? null : OffsetDateTime.ofInstant(row.getSentAt(), ZoneOffset.UTC),
+			OffsetDateTime.ofInstant(row.getUpdatedAt(), ZoneOffset.UTC)
+		);
 	}
 
 	void saveState(AccountingVoucher voucher) {

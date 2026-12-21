@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-21'
 // ---
 // [왜] HttpOnly 쿠키 기반 리프레시 토큰의 1회성 회전을 추적하고 이미 회전된 토큰이 재사용될 때
 //   같은 패밀리의 전체 세션을 즉시 철회하려면 토큰 해시와 상태 시각을 영속화해야 한다.
@@ -31,6 +31,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
+import org.jspecify.annotations.Nullable;
 
 @Getter
 @ToString
@@ -68,6 +69,14 @@ public class RefreshTokenEntity {
 	@Column(name = "revoked_at")
 	private Instant revokedAt;
 
+	@Nullable
+	@Column(name = "client_ip", length = 64, updatable = false)
+	private String clientIp;
+
+	@Nullable
+	@Column(name = "user_agent_summary", length = 128, updatable = false)
+	private String userAgentSummary;
+
 	public RefreshTokenEntity(
 		UUID id,
 		UUID userId,
@@ -77,6 +86,20 @@ public class RefreshTokenEntity {
 		Instant issuedAt,
 		Instant expiresAt
 	) {
+		this(id, userId, tenantId, familyId, tokenHash, issuedAt, expiresAt, null, null);
+	}
+
+	public RefreshTokenEntity(
+		UUID id,
+		UUID userId,
+		UUID tenantId,
+		UUID familyId,
+		String tokenHash,
+		Instant issuedAt,
+		Instant expiresAt,
+		@Nullable String clientIp,
+		@Nullable String userAgentSummary
+	) {
 		this.id = id;
 		this.userId = userId;
 		this.tenantId = tenantId;
@@ -84,6 +107,8 @@ public class RefreshTokenEntity {
 		this.tokenHash = tokenHash;
 		this.issuedAt = issuedAt;
 		this.expiresAt = expiresAt;
+		this.clientIp = clientIp;
+		this.userAgentSummary = userAgentSummary;
 	}
 
 	public void markRotated(Instant now) {

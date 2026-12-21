@@ -34,11 +34,13 @@ import {
   Receipt,
   Scale,
   Settings,
+  ShieldCheck,
   Sliders,
   X,
   XCircle,
 } from "lucide-react";
 import type { SettlebookFeatureKey } from "@/api/types";
+import { AccountSecurityModal } from "@/components/account-security-modal";
 import { useAuth, type ToastItem } from "@/components/auth-provider";
 import { isNonProductionEnvironment } from "@/components/feature-gate";
 import { LoginScreen } from "@/components/login-screen";
@@ -77,6 +79,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   const { session, capabilities, hasFeature, experimentVariant, hydrating, logout, toasts, dismissToast } = useAuth();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [securityModalOpen, setSecurityModalOpen] = useState(false);
 
   if (hydrating) {
     return (
@@ -177,7 +180,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold text-white truncate">{session.email}</span>
           </div>
-          <div className="mt-1.5 flex items-center justify-between">
+          <div className="mt-1.5 flex items-center justify-between gap-2">
             <span
               className={cn(
                 "inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-semibold",
@@ -188,14 +191,27 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
             >
               {session.role}
             </span>
-            <button
-              type="button"
-              onClick={() => void logout()}
-              className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-rose-300 transition cursor-pointer"
-            >
-              <LogOut className="h-3 w-3" />
-              로그아웃
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  setSecurityModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1 text-[11px] text-slate-300 hover:text-indigo-300 transition cursor-pointer"
+              >
+                <ShieldCheck className="h-3 w-3" />
+                계정 보안
+              </button>
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-rose-300 transition cursor-pointer"
+              >
+                <LogOut className="h-3 w-3" />
+                로그아웃
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -278,6 +294,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
         <main className="flex-1 p-4 sm:p-8 max-w-[1440px] w-full mx-auto">{children}</main>
       </div>
 
+      {securityModalOpen && <AccountSecurityModal onClose={() => setSecurityModalOpen(false)} />}
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   );

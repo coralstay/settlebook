@@ -8,11 +8,10 @@
 // updated_date: '2026-12-21'
 // ---
 // [왜] 정산 콘솔 사용자의 이메일·비밀번호 해시·소속 테넌트·역할(SUPER_ADMIN, TENANT_ADMIN,
-//   FINANCE_VIEWER)·활성 상태와 연속 로그인 실패 잠금(안전성 확보조치 기준 제5조 제6항)을
-//   영속화해 JSON 웹 토큰 발급과 역할 기반 접근 제어를 안전하게 집행해야 한다.
+//   FINANCE_VIEWER)·활성 상태·연속 로그인 실패 잠금(안전성 확보조치 기준 제5조 제6항)·TOTP 2차 인증
+//   상태(제6조 제2항)·계약 종료 오프보딩 비식별화(개인정보 보호법 제21조)를 영속화해야 한다.
 // [동작] users 테이블에 매핑되며 SUPER_ADMIN은 테넌트 소속이 없으므로 tenantId가 null을 허용한다.
-//   recordFailedLogin()으로 연속 실패 횟수를 누적해 임계 도달 시 lockedUntil을 설정하고,
-//   resetLoginLockout()·clearLockoutOnly()로 정상 로그인 또는 관리자 확인 후 잠금을 해제한다.
+//   잠금·비밀번호 변경·TOTP 등록/활성/사용기록/비활성·오프보딩 비식별화는 의도가 드러나는 도메인 메서드로만 전이한다.
 // [확인] Hibernate 7 ddl-auto=validate, M2SecurityAndRulesIntegrationTest, M3HardeningAndEdgeCaseTest,
 //   ComplianceHardeningIntegrationTest 및 ArchitectureBoundaryTest로 검증한다.
 // [한계] 로그인 시점에는 테넌트 문맥 확정 전 조회가 필요해 행 수준 보안 대상 테이블에서는 제외된다.
@@ -69,6 +68,27 @@ public class UserEntity {
 	@Nullable
 	@Column(name = "password_changed_at")
 	private Instant passwordChangedAt;
+
+	@ToString.Exclude
+	@Nullable
+	@Column(name = "totp_secret_encrypted", length = 512)
+	private String totpSecretEncrypted;
+
+	@Column(name = "totp_enabled", nullable = false)
+	private boolean totpEnabled;
+
+	@Nullable
+	@Column(name = "totp_verified_at")
+	private Instant totpVerifiedAt;
+
+	@Nullable
+	@Column(name = "totp_last_used_step")
+	private Long totpLastUsedStep;
+
+	@ToString.Exclude
+	@Nullable
+	@Column(name = "totp_backup_codes_hash")
+	private String totpBackupCodesHash;
 
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
@@ -139,6 +159,66 @@ public class UserEntity {
 	public void clearLockoutOnly(Instant now) {
 		this.failedLoginAttempts = 0;
 		this.lockedUntil = null;
+		this.updatedAt = now;
+	}
+
+	public void changePassword(String newPasswordHash, Instant now) {
+		this.passwordHash = newPasswordHash;
+		this.passwordChangedAt = now;
+		this.failedLoginAttempts = 0;
+		this.lockedUntil = null;
+		this.updatedAt = now;
+	}
+
+	public void beginTotpEnrollment(String encryptedSecret, Instant now) {
+		this.totpSecretEncrypted = encryptedSecret;
+		this.totpEnabled = false;
+		this.totpVerifiedAt = null;
+		this.totpLastUsedStep = null;
+		this.totpBackupCodesHash = null;
+		this.updatedAt = now;
+	}
+
+	public void activateTotp(long verifiedStep, String backupCodesHashJson, Instant now) {
+		this.totpEnabled = true;
+		this.totpVerifiedAt = now;
+		this.totpLastUsedStep = verifiedStep;
+		this.totpBackupCodesHash = backupCodesHashJson;
+		this.updatedAt = now;
+	}
+
+	public void recordTotpUse(long step, Instant now) {
+		this.totpLastUsedStep = step;
+		this.updatedAt = now;
+	}
+
+	public void updateBackupCodesHash(String backupCodesHashJson, Instant now) {
+		this.totpBackupCodesHash = backupCodesHashJson;
+		this.updatedAt = now;
+	}
+
+	public void disableTotp(Instant now) {
+		this.totpSecretEncrypted = null;
+		this.totpEnabled = false;
+		this.totpVerifiedAt = null;
+		this.totpLastUsedStep = null;
+		this.totpBackupCodesHash = null;
+		this.updatedAt = now;
+	}
+
+	public void offboardAndAnonymize(String unusablePasswordHash, boolean anonymizeEmail, Instant now) {
+		this.enabled = false;
+		this.passwordHash = unusablePasswordHash;
+		this.failedLoginAttempts = 0;
+		this.lockedUntil = null;
+		this.totpSecretEncrypted = null;
+		this.totpEnabled = false;
+		this.totpVerifiedAt = null;
+		this.totpLastUsedStep = null;
+		this.totpBackupCodesHash = null;
+		if (anonymizeEmail) {
+			this.email = "offboarded-" + this.id + "@anonymized.invalid";
+		}
 		this.updatedAt = now;
 	}
 }

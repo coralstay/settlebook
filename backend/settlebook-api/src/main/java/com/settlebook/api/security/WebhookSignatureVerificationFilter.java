@@ -27,6 +27,8 @@ import com.settlebook.api.domain.auth.TenantWebhookSecretRepository;
 import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.tenancy.TenantContext;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -58,6 +60,7 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 	private final SecurityProperties securityProperties;
 	private final Clock clock;
 	private final WebhookSecretCipher secretCipher;
+	private final MeterRegistry meterRegistry;
 
 	public WebhookSignatureVerificationFilter(
 		TenantRepository tenantRepository,
@@ -65,7 +68,7 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		SecurityProperties securityProperties,
 		Clock clock
 	) {
-		this(tenantRepository, secretRepository, securityProperties, clock, WebhookSecretCipher.noop());
+		this(tenantRepository, secretRepository, securityProperties, clock, WebhookSecretCipher.noop(), new SimpleMeterRegistry());
 	}
 
 	public WebhookSignatureVerificationFilter(
@@ -75,11 +78,23 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		Clock clock,
 		WebhookSecretCipher secretCipher
 	) {
+		this(tenantRepository, secretRepository, securityProperties, clock, secretCipher, new SimpleMeterRegistry());
+	}
+
+	public WebhookSignatureVerificationFilter(
+		TenantRepository tenantRepository,
+		TenantWebhookSecretRepository secretRepository,
+		SecurityProperties securityProperties,
+		Clock clock,
+		WebhookSecretCipher secretCipher,
+		MeterRegistry meterRegistry
+	) {
 		this.tenantRepository = tenantRepository;
 		this.secretRepository = secretRepository;
 		this.securityProperties = securityProperties;
 		this.clock = clock;
 		this.secretCipher = secretCipher != null ? secretCipher : WebhookSecretCipher.noop();
+		this.meterRegistry = meterRegistry != null ? meterRegistry : new SimpleMeterRegistry();
 	}
 
 	@Override
@@ -94,6 +109,7 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		String signatureHeader = request.getHeader(WebhookHmacSigner.HEADER_SIGNATURE);
 
 		if (platformCode == null || isBlank(tenantCode) || isBlank(timestampHeader) || isBlank(signatureHeader)) {
+			recordRejection("missing_headers");
 			log.warn("Rejected webhook: missing auth headers platform={} remoteAddr={}", platformCode, request.getRemoteAddr());
 			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", "Missing required webhook authentication headers");
 			return;
@@ -121,6 +137,7 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 			signatureHeader.trim()
 		);
 		if (!valid) {
+			recordRejection("invalid_signature");
 			log.warn("Rejected webhook: invalid HMAC signature tenantId={} platform={} remoteAddr={}",
 				verified.tenant().getId(), platformCode, request.getRemoteAddr());
 			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", GENERIC_AUTH_FAILURE);
@@ -140,6 +157,7 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		try {
 			timestampSeconds = Long.parseLong(timestampHeader.trim());
 		} catch (NumberFormatException e) {
+			recordRejection("invalid_timestamp");
 			log.warn("Rejected webhook: invalid timestamp header platform={} remoteAddr={}", platformCode, remoteAddr);
 			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", "Invalid webhook timestamp header");
 			return null;
@@ -149,6 +167,7 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		try {
 			requestTimestamp = Instant.ofEpochSecond(timestampSeconds);
 		} catch (DateTimeException | ArithmeticException e) {
+			recordRejection("invalid_timestamp");
 			log.warn("Rejected webhook: out-of-range timestamp header platform={} remoteAddr={}", platformCode, remoteAddr);
 			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", "Invalid webhook timestamp header");
 			return null;
@@ -156,6 +175,7 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 
 		Duration skew = Duration.between(requestTimestamp, clock.instant()).abs();
 		if (skew.compareTo(securityProperties.webhook().maxClockSkew()) > 0) {  // ---- 1
+			recordRejection("clock_skew");
 			log.warn("Rejected webhook: timestamp skew={}s platform={} remoteAddr={}", skew.getSeconds(), platformCode, remoteAddr);
 			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", "Webhook timestamp outside allowed replay window");
 			return null;
@@ -171,6 +191,7 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		try {
 			return new CachedBodyHttpServletRequest(request, CachedBodyHttpServletRequest.DEFAULT_MAX_BODY_BYTES);  // ---- 2
 		} catch (CachedBodyHttpServletRequest.PayloadTooLargeException e) {
+			recordRejection("payload_too_large");
 			log.warn("Rejected webhook: payload exceeded {} bytes platform={} remoteAddr={}",
 				e.getMaxBodyBytes(), platformCode, request.getRemoteAddr());
 			writeProblem(response, 413, "Payload Too Large", "Webhook request body exceeds maximum allowed size");
@@ -187,6 +208,7 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		Optional<TenantEntity> tenantOpt = tenantRepository.findByCode(tenantCode)
 			.filter(t -> "ACTIVE".equals(t.getStatus()));
 		if (tenantOpt.isEmpty()) {
+			recordRejection("tenant_invalid");
 			log.warn("Rejected webhook: unknown or inactive tenant platform={} remoteAddr={}", platformCode, remoteAddr);
 			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", GENERIC_AUTH_FAILURE);
 			return null;
@@ -196,6 +218,7 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		Optional<TenantWebhookSecretEntity> secretOpt =
 			secretRepository.findByTenantIdAndPlatformCodeAndActiveTrue(tenant.getId(), platformCode);
 		if (secretOpt.isEmpty()) {
+			recordRejection("secret_missing");
 			log.warn("Rejected webhook: secret not configured tenantId={} platform={}", tenant.getId(), platformCode);
 			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", GENERIC_AUTH_FAILURE);
 			return null;
@@ -204,12 +227,17 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		try {
 			plaintextSecret = secretCipher.decrypt(secretOpt.get().getSecretKey());
 		} catch (RuntimeException ex) {
+			recordRejection("decrypt_failed");
 			log.error("Rejected webhook: failed to decrypt active webhook secret tenantId={} platform={}: {}",
 				tenant.getId(), platformCode, ex.getMessage());
 			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", GENERIC_AUTH_FAILURE);
 			return null;
 		}
 		return new VerifiedTenantSecret(tenant, plaintextSecret);
+	}
+
+	private void recordRejection(String reason) {
+		meterRegistry.counter("settlebook.webhook.rejected.total", "reason", reason).increment();
 	}
 
 	private void authenticateAndContinue(

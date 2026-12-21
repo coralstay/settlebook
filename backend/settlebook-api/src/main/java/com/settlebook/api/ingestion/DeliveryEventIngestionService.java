@@ -31,6 +31,8 @@ import com.settlebook.api.settlement.engine.SettlementCalculationResult;
 import com.settlebook.api.settlement.engine.SettlementOrderInput;
 import com.settlebook.api.settlement.rule.SettlementRuleSpec;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -40,9 +42,9 @@ import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.UUID;
 import lombok.NonNull;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
@@ -55,7 +57,6 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class DeliveryEventIngestionService {
 
 	public static final String VOUCHER_TOPIC = "settlebook.vouchers.created";
@@ -71,6 +72,61 @@ public class DeliveryEventIngestionService {
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
 	private final ApplicationEventPublisher eventPublisher;
+	private final MeterRegistry meterRegistry;
+
+	public DeliveryEventIngestionService(
+		DeliveryPlatformNormalizerRegistry normalizerRegistry,
+		TenantSettlementRuleRepository ruleRepository,
+		SettlementCalculationEngine calculationEngine,
+		DeliveryEventIngestionRepository ingestionRepository,
+		LedgerPostingRepository ledgerPostingRepository,
+		AccountingPeriodJpaRepository accountingPeriodRepository,
+		TenantTransactionExecutor tenantTx,
+		ObjectMapper objectMapper,
+		Clock clock,
+		ApplicationEventPublisher eventPublisher
+	) {
+		this(
+			normalizerRegistry,
+			ruleRepository,
+			calculationEngine,
+			ingestionRepository,
+			ledgerPostingRepository,
+			accountingPeriodRepository,
+			tenantTx,
+			objectMapper,
+			clock,
+			eventPublisher,
+			new SimpleMeterRegistry()
+		);
+	}
+
+	@Autowired
+	public DeliveryEventIngestionService(
+		DeliveryPlatformNormalizerRegistry normalizerRegistry,
+		TenantSettlementRuleRepository ruleRepository,
+		SettlementCalculationEngine calculationEngine,
+		DeliveryEventIngestionRepository ingestionRepository,
+		LedgerPostingRepository ledgerPostingRepository,
+		AccountingPeriodJpaRepository accountingPeriodRepository,
+		TenantTransactionExecutor tenantTx,
+		ObjectMapper objectMapper,
+		Clock clock,
+		ApplicationEventPublisher eventPublisher,
+		MeterRegistry meterRegistry
+	) {
+		this.normalizerRegistry = normalizerRegistry;
+		this.ruleRepository = ruleRepository;
+		this.calculationEngine = calculationEngine;
+		this.ingestionRepository = ingestionRepository;
+		this.ledgerPostingRepository = ledgerPostingRepository;
+		this.accountingPeriodRepository = accountingPeriodRepository;
+		this.tenantTx = tenantTx;
+		this.objectMapper = objectMapper;
+		this.clock = clock;
+		this.eventPublisher = eventPublisher;
+		this.meterRegistry = meterRegistry != null ? meterRegistry : new SimpleMeterRegistry();
+	}
 
 	public IngestionOutcome ingest(
 		@NonNull UUID tenantId,
@@ -130,6 +186,12 @@ public class DeliveryEventIngestionService {
 			}
 			return processCancelledOrder(tenantId, storeId, businessDate, cmd, now);
 		});
+
+		meterRegistry.counter(
+			"settlebook.ingestion.events.total",
+			"platform", outcome.platformCode(),
+			"status", outcome.status()
+		).increment();
 
 		if (outcome.voucherId() != null) {
 			eventPublisher.publishEvent(new OutboxFlushRequestedEvent(tenantId));

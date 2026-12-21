@@ -24,6 +24,7 @@ import { useAuth } from "@/components/auth-provider";
 import { PageContextGuide } from "@/components/page-context-guide";
 import { VOUCHERS_CONTEXT_GUIDE } from "@/components/page-context-guides";
 import { cn, formatKrw, formatKstDateTime, todayKstIso } from "@/lib/format";
+import { useStableAccessToken } from "@/lib/use-stable-access-token";
 
 const STATUS_FILTERS = [
   { value: "", label: "전체" },
@@ -44,14 +45,10 @@ export default function VouchersPage() {
   const [batchDate, setBatchDate] = useState(() => todayKstIso());
   const [generatingBatch, setGeneratingBatch] = useState(false);
 
-  const accessTokenRef = useRef<string | null>(session?.accessToken ?? null);
+  const accessTokenRef = useStableAccessToken(session?.accessToken);
   const abortControllerRef = useRef<AbortController | null>(null);
   const requestSeqRef = useRef(0);
   const userId = session?.userId ?? null;
-
-  useEffect(() => {
-    accessTokenRef.current = session?.accessToken ?? null;
-  }, [session?.accessToken]);
 
   const load = useCallback(async () => {
     const token = accessTokenRef.current;
@@ -77,7 +74,7 @@ export default function VouchersPage() {
         setLoading(false);
       }
     }
-  }, [filter, notify]);
+  }, [accessTokenRef, filter, notify]);
 
   useEffect(() => {
     if (!userId) return;

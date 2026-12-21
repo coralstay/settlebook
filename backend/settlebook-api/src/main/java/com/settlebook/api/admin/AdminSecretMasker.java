@@ -17,6 +17,7 @@
 
 package com.settlebook.api.admin;
 
+import com.settlebook.api.kernel.PasswordPolicyValidator;
 import java.security.SecureRandom;
 import java.util.HexFormat;
 import java.util.Locale;
@@ -35,11 +36,6 @@ public final class AdminSecretMasker {
 	private static final int SECRET_BYTES = 32;
 	private static final int MIN_VISIBLE_MASK_LENGTH = 9;
 	private static final int MAX_EMAIL_LENGTH = 254;
-	private static final int MIN_PASSWORD_LENGTH_THREE_CLASSES = 8;
-	private static final int MIN_PASSWORD_LENGTH_TWO_CLASSES = 10;
-	private static final int MAX_PASSWORD_LENGTH = 128;
-	private static final int MAX_IDENTICAL_CONSECUTIVE_CHARS = 3;
-	private static final int MIN_EMAIL_LOCAL_PART_FOR_REUSE_CHECK = 4;
 
 	private AdminSecretMasker() {
 		throw new UnsupportedOperationException("Utility class");
@@ -121,75 +117,9 @@ public final class AdminSecretMasker {
 	}
 
 	/**
-	 * Enforces Korean KISA / PIPA Safety Measures password composition rules:
-	 * - 8..128 chars, no whitespace or control characters
-	 * - >= 3 character classes (upper/lower/digit/special) for 8+ chars, OR 2 classes for 10+ chars
-	 * - no 4+ consecutive identical characters
-	 * - must not contain the user's email local-part (when length >= 4)
+	 * Enforces Korean KISA / PIPA Safety Measures password composition rules via shared kernel validator.
 	 */
 	public static void validateStrongPassword(String rawPassword, @Nullable String email) {
-		if (rawPassword == null) {
-			throw new IllegalArgumentException("password must not be null");
-		}
-		int len = rawPassword.length();
-		if (len < MIN_PASSWORD_LENGTH_THREE_CLASSES || len > MAX_PASSWORD_LENGTH) {
-			throw new IllegalArgumentException("password length must be between 8 and 128 characters");
-		}
-		boolean hasUpper = false;
-		boolean hasLower = false;
-		boolean hasDigit = false;
-		boolean hasSpecial = false;
-		int consecutiveRun = 0;
-		char previousNormalized = '\0';
-
-		for (int i = 0; i < len; i++) {
-			char ch = rawPassword.charAt(i);
-			if (Character.isWhitespace(ch) || Character.isISOControl(ch)) {
-				throw new IllegalArgumentException("password must not contain whitespace or control characters");
-			}
-			char normalizedCh = Character.toLowerCase(ch);
-			if (i > 0 && normalizedCh == previousNormalized) {
-				consecutiveRun += 1;
-				if (consecutiveRun > MAX_IDENTICAL_CONSECUTIVE_CHARS) {
-					throw new IllegalArgumentException(
-						"password must not contain 4 or more identical consecutive characters"
-					);
-				}
-			} else {
-				consecutiveRun = 1;
-				previousNormalized = normalizedCh;
-			}
-			if (ch >= 'A' && ch <= 'Z') {
-				hasUpper = true;
-			} else if (ch >= 'a' && ch <= 'z') {
-				hasLower = true;
-			} else if (ch >= '0' && ch <= '9') {
-				hasDigit = true;
-			} else {
-				hasSpecial = true;
-			}
-		}
-
-		int classCount = (hasUpper ? 1 : 0) + (hasLower ? 1 : 0) + (hasDigit ? 1 : 0) + (hasSpecial ? 1 : 0);
-		if (classCount < 2) {
-			throw new IllegalArgumentException(
-				"password must combine at least 2 character classes (uppercase, lowercase, digit, special)"
-			);
-		}
-		if (classCount == 2 && len < MIN_PASSWORD_LENGTH_TWO_CLASSES) {
-			throw new IllegalArgumentException(
-				"password with 2 character classes must be at least 10 characters long"
-			);
-		}
-		if (email != null && !email.isBlank()) {
-			String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
-			int at = normalizedEmail.indexOf('@');
-			if (at >= MIN_EMAIL_LOCAL_PART_FOR_REUSE_CHECK) {
-				String localPart = normalizedEmail.substring(0, at);
-				if (rawPassword.toLowerCase(Locale.ROOT).contains(localPart)) {
-					throw new IllegalArgumentException("password must not contain the account email identifier");
-				}
-			}
-		}
+		PasswordPolicyValidator.validateStrongPassword(rawPassword, email);
 	}
 }

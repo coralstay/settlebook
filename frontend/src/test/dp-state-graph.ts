@@ -558,6 +558,7 @@ export const CONSOLE_ROUTES = [
 export type ConsoleRoute = (typeof CONSOLE_ROUTES)[number];
 
 export const SYSTEM_ROUTES = [
+  "/.well-known/security.txt",
   "/api/grpc/experiments/runs",
   "/api/grpc/experiments/stream",
   "/healthz",

@@ -5,9 +5,9 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
-// [왜] CSV 내보내기 직렬화기가 임의의 한글·쉼표·큰따옴표·개행 및 수식 시작 문자(=, +, -, @, 탭, CR) 조합에서도
+// [왜] CSV 내보내기 직렬화기가 임의의 한글·쉼표·큰따옴표·개행 및 수식 시작 문자(=, +, -, @, 탭, CR, LF, 선두 공백 뒤 수식) 조합에서도
 //   RFC 4180 규격과 OWASP 수식 주입 중화 불변식을 항상 지키는지 속성 기반·변이 테스트로 검증해야 한다.
 // [동작] QuickTheories 500회 무작위 문자열 생성 + 위험 접두어 전수 분할 테스트 + 일별 정산/원장 CSV 포맷 경계값 검증을 수행한다.
 // [확인] ./gradlew :settlebook-api:test --tests CsvExportFormatterPropertyTest :settlebook-api:pitest
@@ -38,7 +38,7 @@ class CsvExportFormatterPropertyTest {
 	private static final OffsetDateTime NOW = OffsetDateTime.of(2026, 12, 20, 3, 0, 0, 0, ZoneOffset.UTC);
 
 	@ParameterizedTest
-	@ValueSource(strings = {"=1+1", "+CMD|' /C calc'", "-2+3", "@SUM(A1:A2)", "\t=1", "\r=1"})
+	@ValueSource(strings = {"=1+1", "+CMD|' /C calc'", "-2+3", "@SUM(A1:A2)", "\t=1", "\r=1", "\n=1", " =1+1"})
 	void neutralizesEveryOwaspFormulaInjectionPrefix(String dangerous) {
 		String escaped = CsvExportFormatter.escapeText(dangerous);
 		String unquoted = escaped.startsWith("\"") && escaped.endsWith("\"")
@@ -72,7 +72,10 @@ class CsvExportFormatterPropertyTest {
 				char first = prefixes.charAt(prefixIdx);
 				String input = first + suffix;
 				String escaped = CsvExportFormatter.escapeText(input);
-				boolean dangerous = first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r';
+				String afterLeadingSpaces = input.replaceFirst("^ +", "");
+				char effectiveFirst = afterLeadingSpaces.isEmpty() ? '\0' : afterLeadingSpaces.charAt(0);
+				boolean dangerous = effectiveFirst == '=' || effectiveFirst == '+' || effectiveFirst == '-'
+					|| effectiveFirst == '@' || effectiveFirst == '\t' || effectiveFirst == '\r' || effectiveFirst == '\n';
 				String unquoted = escaped.startsWith("\"") && escaped.endsWith("\"")
 					? escaped.substring(1, escaped.length() - 1).replace("\"\"", "\"")
 					: escaped;

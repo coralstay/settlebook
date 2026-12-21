@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 프랜차이즈 고객사가 기존 정산 이력을 훼손하지 않고 신규 규칙 버전을 등록·검증할 수 있는 인가 API가 필요하다.
 // [동작] GET/POST /api/v1/rules와 /effective, /preview 요청을 @PreAuthorize로 제어하고,
@@ -60,7 +60,7 @@ public class TenantRuleController {
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId,
 		@RequestHeader(name = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch
 	) {
-		UUID tenantId = resolveTenantId(requestedTenantId);
+		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
 		List<TenantRuleService.RuleSnapshot> versions = tenantRuleService.listVersions(tenantId);
 		int latestVersion = versions.isEmpty() ? 0 : versions.get(0).version();
 		String eTag = "\"rules-" + tenantId + "-v" + latestVersion + "\"";
@@ -82,7 +82,7 @@ public class TenantRuleController {
 		@RequestParam(name = "asOf", required = false) Instant asOf,
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
-		UUID tenantId = resolveTenantId(requestedTenantId);
+		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
 		return tenantRuleService.resolveEffectiveRule(tenantId, asOf);
 	}
 
@@ -93,7 +93,7 @@ public class TenantRuleController {
 		@Valid @RequestBody CreateRuleVersionRequest request,
 		@AuthenticationPrincipal Jwt jwt
 	) {
-		UUID tenantId = resolveTenantId(request.tenantId());
+		UUID tenantId = TenantContext.resolveRequired(request.tenantId());
 		String actor = jwt.getClaimAsString("email");
 		TenantRuleService.RuleSnapshot created = tenantRuleService.createNewVersion(
 			tenantId,
@@ -109,23 +109,13 @@ public class TenantRuleController {
 	@PostMapping("/preview")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
 	public SettlementCalculationResult preview(@Valid @RequestBody PreviewSettlementRequest request) {
-		UUID tenantId = resolveTenantId(request.tenantId());
+		UUID tenantId = TenantContext.resolveRequired(request.tenantId());
 		return tenantRuleService.preview(
 			tenantId,
 			request.sampleOrder(),
 			request.overrideRuleSpec(),
 			request.asOf()
 		);
-	}
-
-	private UUID resolveTenantId(UUID requestedTenantId) {
-		// Tenant-scoped users are strictly pinned to their JWT tenant_id claim
-		return TenantContext.get().orElseGet(() -> {
-			if (requestedTenantId == null) {
-				throw new IllegalArgumentException("tenantId is required for SUPER_ADMIN requests");
-			}
-			return requestedTenantId;
-		});
 	}
 
 	public record CreateRuleVersionRequest(

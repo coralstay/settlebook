@@ -17,6 +17,7 @@
 
 package com.settlebook.api.order;
 
+import com.settlebook.api.audit.AuditEventCommand;
 import com.settlebook.api.audit.SecurityAuditService;
 import com.settlebook.api.domain.ledger.LedgerEntryEntity;
 import com.settlebook.api.domain.order.NormalizedOrderEntity;
@@ -32,7 +33,6 @@ import com.settlebook.api.settlement.rule.RoundingStrategyRegistry;
 import com.settlebook.api.settlement.rule.SettlementRuleSpec;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import io.swagger.v3.oas.annotations.media.Schema;
-import java.math.BigInteger;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -112,150 +112,65 @@ public class OrderService {
 		String voucherIdemKey = "VCH:" + ledgerIdemKey;
 
 		PartialRefundTxResult txResult = tenantTx.executeAsTenant(tenantId, () -> {
-			// Match ingestion lock hierarchy: accounting-period shared -> store FOR NO KEY UPDATE -> order FOR NO KEY UPDATE
-			tenantTx.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
-
-			UUID storeIdForLock = orderRepository.findOrderStoreId(orderId)
-				.orElseThrow(() -> new NoSuchElementException("Order not found: " + orderId));
-			SettlementRuleSpec activeRuleSpec = ruleRepository.findEffectiveRule(tenantId, now)
-				.map(r -> parseRuleSpec(tenantId, r))
-				.orElse(null);
-			if (activeRuleSpec != null
-				&& activeRuleSpec.royaltyPolicy().type() == SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE) {
-				orderRepository.lockStoreForNoKeyUpdate(storeIdForLock);
-			}
-
-			NormalizedOrderEntity order = orderRepository.findOrderForUpdate(orderId)
-				.filter(o -> tenantId.equals(o.getTenantId()))
-				.orElseThrow(() -> new NoSuchElementException("Order not found: " + orderId));
+			NormalizedOrderEntity order = acquireLocksAndLoadOrder(tenantId, orderId, now);
 
 			Optional<LedgerEntryEntity> existing = orderRepository.findExistingRefundLedger(tenantId, ledgerIdemKey);
 			if (existing.isPresent()) {
-				LedgerEntryEntity entry = existing.get();
-				UUID existingVoucherId = orderRepository.findExistingVoucher(tenantId, voucherIdemKey)
-					.map(v -> v.getId())
-					.orElse(null);
-				long alreadyRefunded = orderRepository.sumAlreadyRefundedKrw(orderId);
-				long remaining = Math.max(0L, order.getNetPaymentKrw() - alreadyRefunded);
-				return new PartialRefundTxResult(
-					new PartialRefundResultView(
-						orderId,
-						entry.getId().getId(),
-						existingVoucherId,
-						entry.getId().getBusinessDate(),
-						entry.getTotalDebitKrw(),
-						remaining,
-						order.getOrderStatus(),
-						true,
-						entry.getDescription(),
-						OffsetDateTime.ofInstant(entry.getPostedAt(), ZoneOffset.UTC)
-					),
-					false
-				);
+				return buildIdempotentRefundResult(tenantId, orderId, order, existing.get(), voucherIdemKey);
 			}
 
-			LocalDate closedThrough = accountingPeriodJpaRepository
-				.findTopByTenantIdOrderByCreatedAtDescIdDesc(tenantId)
-				.map(AccountingPeriodEntity::getClosedThroughDate)
-				.orElse(null);
-			if (closedThrough != null && !cmd.businessDate().isAfter(closedThrough)) {
-				throw new IllegalStateException(
-					"Cannot post partial refund into closed accounting period through " + closedThrough
-				);
-			}
-
-			OrderStatus currentStatus = OrderStatus.fromCode(order.getOrderStatus());
-			if (currentStatus == OrderStatus.CANCELLED) {
-				throw new IllegalStateException("Order is already fully cancelled: " + orderId);
-			}
-			if (order.getNetPaymentKrw() <= 0L) {
-				throw new IllegalStateException("Order has no refundable net payment: " + orderId);
-			}
+			ensureRefundAllowedInPeriodAndState(tenantId, orderId, order, cmd.businessDate());
 
 			long alreadyRefunded = orderRepository.sumAlreadyRefundedKrw(orderId);
-			long remainingBefore = order.getNetPaymentKrw() - alreadyRefunded;
-			if (cmd.refundAmountKrw() > remainingBefore) {
-				throw new IllegalStateException(
-					"Refund amount (" + cmd.refundAmountKrw() + ") exceeds remaining refundable amount (" + remainingBefore + ")"
-				);
-			}
-
 			OrderRepository.OriginalOrderLedgerMeta origMeta = orderRepository
 				.findOriginalOrderLedgerMeta(orderId, order.getBusinessDate())
 				.orElse(null);
-			int ruleVersion = origMeta != null
-				? origMeta.ruleVersion()
-				: ruleRepository.findTopByTenantIdOrderByVersionDesc(tenantId)
-					.map(TenantSettlementRuleEntity::getVersion)
-					.orElse(1);
-			SettlementRuleSpec orderRuleSpec = ruleRepository
-				.findByTenantIdAndVersion(tenantId, ruleVersion)
-				.map(r -> parseRuleSpec(tenantId, r))
-				.orElse(null);
-			SettlementRuleSpec.AccountCodeMapping accounts = orderRuleSpec != null
-				? orderRuleSpec.accounts()
-				: SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault();
-			RoundingStrategy rounding = roundingRegistry.resolve(
-				orderRuleSpec != null ? orderRuleSpec.roundingMode() : SettlementRuleSpec.RoundingMode.HALF_UP
-			);
-
-			// Separate refundable goods portion from non-taxable delivery fee portion
-			long maxGoodsRefundable = Math.max(0L, order.getNetPaymentKrw() - order.getDeliveryFeeKrw());
-			long goodsRemainingBefore = Math.max(0L, maxGoodsRefundable - alreadyRefunded);
-			long goodsRefundKrw = Math.min(cmd.refundAmountKrw(), goodsRemainingBefore);
-			long deliveryRefundKrw = cmd.refundAmountKrw() - goodsRefundKrw;
+			RefundRuleContext ruleContext = resolveRefundRuleContext(tenantId, origMeta);
 
 			long originalVatKrw = origMeta != null
-				? orderRepository.sumOriginalVatKrw(origMeta.entryId(), order.getBusinessDate(), accounts.vatPayable())
-				: estimateOriginalVatKrw(order, rounding);
-			long alreadyRefundedVatKrw = orderRepository.sumAlreadyRefundedVatKrw(orderId, accounts.vatPayable());
-			long remainingOriginalVatKrw = Math.max(0L, originalVatKrw - alreadyRefundedVatKrw);
+				? orderRepository.sumOriginalVatKrw(origMeta.entryId(), order.getBusinessDate(), ruleContext.accounts().vatPayable())
+				: PartialRefundCalculator.estimateOriginalVatKrw(order.getGrossAmountKrw(), order.getVatExemptKrw(), ruleContext.rounding());
+			long alreadyRefundedVatKrw = orderRepository.sumAlreadyRefundedVatKrw(orderId, ruleContext.accounts().vatPayable());
 
-			long refundVatKrw = computePartialRefundVatKrw(
-				order,
-				goodsRefundKrw,
-				remainingOriginalVatKrw,
-				rounding
+			PartialRefundCalculator.PartialRefundBreakdown breakdown = PartialRefundCalculator.calculate(
+				order.getGrossAmountKrw(),
+				order.getDeliveryFeeKrw(),
+				order.getVatExemptKrw(),
+				order.getNetPaymentKrw(),
+				alreadyRefunded,
+				originalVatKrw,
+				alreadyRefundedVatKrw,
+				cmd.refundAmountKrw(),
+				ruleContext.rounding()
 			);
-			long refundSupplyKrw = goodsRefundKrw - refundVatKrw;
-			if (goodsRefundKrw > 0L && refundSupplyKrw <= 0L) {
-				refundSupplyKrw = goodsRefundKrw;
-				refundVatKrw = 0L;
-			}
 
-			long remainingAfter = remainingBefore - cmd.refundAmountKrw();
-			String newStatus = remainingAfter == 0L
-				? OrderStatus.CANCELLED.name()
-				: OrderStatus.PARTIALLY_CANCELLED.name();
-
-			String rawDesc = "[PARTIAL_REFUND|" + order.getExternalOrderId() + "|" + actorEmail.trim() + "] " + cmd.reason().trim();
-			String boundedDesc = rawDesc.length() > 500 ? rawDesc.substring(0, 500) : rawDesc;
-			String boundedMemo = cmd.reason().trim().length() > 300
-				? cmd.reason().trim().substring(0, 300)
-				: cmd.reason().trim();
+			String newStatus = breakdown.nextStatus().name();
+			String boundedDesc = truncate("[PARTIAL_REFUND|" + order.getExternalOrderId() + "|" + actorEmail.trim() + "] " + cmd.reason().trim(), 500);
+			String boundedMemo = truncate(cmd.reason().trim(), 300);
 
 			OrderRepository.PersistedPartialRefund persisted = orderRepository.persistPartialRefundAtomically(
-				order,
-				newStatus,
-				cmd.businessDate(),
-				ruleVersion,
-				origMeta != null ? origMeta.entryId() : null,
-				ledgerIdemKey,
-				cmd.refundAmountKrw(),
-				goodsRefundKrw,
-				refundSupplyKrw,
-				refundVatKrw,
-				deliveryRefundKrw,
-				SALES_ALLOWANCE_ACCOUNT_CODE,
-				accounts.vatPayable(),
-				accounts.deliveryFeePayable(),
-				accounts.platformReceivable(),
-				boundedDesc,
-				boundedMemo,
-				now
+				new OrderRepository.PartialRefundPersistenceCommand(
+					order,
+					newStatus,
+					cmd.businessDate(),
+					ruleContext.ruleVersion(),
+					origMeta != null ? origMeta.entryId() : null,
+					ledgerIdemKey,
+					cmd.refundAmountKrw(),
+					breakdown.goodsRefundKrw(),
+					breakdown.refundSupplyKrw(),
+					breakdown.refundVatKrw(),
+					breakdown.deliveryRefundKrw(),
+					SALES_ALLOWANCE_ACCOUNT_CODE,
+					ruleContext.accounts().vatPayable(),
+					ruleContext.accounts().deliveryFeePayable(),
+					ruleContext.accounts().platformReceivable(),
+					boundedDesc,
+					boundedMemo,
+					now
+				)
 			);
-			securityAuditService.recordWithinTenantTransaction(
-				tenantId,
+			securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.withActor(
 				null,
 				actorEmail,
 				null,
@@ -265,7 +180,7 @@ public class OrderService {
 				orderId.toString(),
 				SecurityAuditService.OUTCOME_SUCCESS,
 				"ledgerEntryId=" + persisted.ledgerEntryId() + ",refundKrw=" + cmd.refundAmountKrw() + ",status=" + newStatus
-			);
+			));
 			return new PartialRefundTxResult(
 				new PartialRefundResultView(
 					orderId,
@@ -273,7 +188,7 @@ public class OrderService {
 					persisted.voucherId(),
 					cmd.businessDate(),
 					cmd.refundAmountKrw(),
-					remainingAfter,
+					breakdown.remainingRefundableKrw(),
 					newStatus,
 					false,
 					boundedDesc,
@@ -289,43 +204,103 @@ public class OrderService {
 		return txResult.view();
 	}
 
-	private long computePartialRefundVatKrw(
-		NormalizedOrderEntity order,
-		long goodsRefundKrw,
-		long remainingOriginalVatKrw,
-		RoundingStrategy rounding
-	) {
-		if (goodsRefundKrw <= 0L || remainingOriginalVatKrw <= 0L || order.getGrossAmountKrw() <= 0L) {
-			return 0L;
+	private NormalizedOrderEntity acquireLocksAndLoadOrder(UUID tenantId, UUID orderId, Instant now) {
+		// Match ingestion lock hierarchy: accounting-period shared -> store FOR NO KEY UPDATE -> order FOR NO KEY UPDATE
+		tenantTx.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
+		UUID storeIdForLock = orderRepository.findOrderStoreId(orderId)
+			.orElseThrow(() -> new NoSuchElementException("Order not found: " + orderId));
+		SettlementRuleSpec activeRuleSpec = ruleRepository.findEffectiveRule(tenantId, now)
+			.map(r -> parseRuleSpec(tenantId, r))
+			.orElse(null);
+		if (activeRuleSpec != null
+			&& activeRuleSpec.royaltyPolicy().type() == SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE) {
+			orderRepository.lockStoreForNoKeyUpdate(storeIdForLock);
 		}
-		long taxableGross = Math.max(0L, order.getGrossAmountKrw() - order.getVatExemptKrw());
-		if (taxableGross <= 0L) {
-			return 0L;
-		}
-		long taxableRefundKrw;
-		if (order.getVatExemptKrw() <= 0L) {
-			taxableRefundKrw = goodsRefundKrw;
-		} else {
-			// Exact integer proration for mixed taxable/exempt orders without floating point or long overflow
-			BigInteger numerator = BigInteger.valueOf(goodsRefundKrw).multiply(BigInteger.valueOf(taxableGross));
-			BigInteger denominator = BigInteger.valueOf(order.getGrossAmountKrw());
-			taxableRefundKrw = numerator.divide(denominator).longValueExact();
-		}
-		if (taxableRefundKrw <= 0L) {
-			return 0L;
-		}
-		long computedSupplyKrw = rounding.divideToKrw(Math.multiplyExact(taxableRefundKrw, 10L), 11L);
-		long computedVatKrw = Math.max(0L, taxableRefundKrw - computedSupplyKrw);
-		return Math.min(computedVatKrw, remainingOriginalVatKrw);
+		return orderRepository.findOrderForUpdate(orderId)
+			.filter(o -> tenantId.equals(o.getTenantId()))
+			.orElseThrow(() -> new NoSuchElementException("Order not found: " + orderId));
 	}
 
-	private long estimateOriginalVatKrw(NormalizedOrderEntity order, RoundingStrategy rounding) {
-		long taxableGross = Math.max(0L, order.getGrossAmountKrw() - order.getVatExemptKrw());
-		if (taxableGross <= 0L) {
-			return 0L;
+	private PartialRefundTxResult buildIdempotentRefundResult(
+		UUID tenantId,
+		UUID orderId,
+		NormalizedOrderEntity order,
+		LedgerEntryEntity entry,
+		String voucherIdemKey
+	) {
+		UUID existingVoucherId = orderRepository.findExistingVoucher(tenantId, voucherIdemKey)
+			.map(v -> v.getId())
+			.orElse(null);
+		long alreadyRefunded = orderRepository.sumAlreadyRefundedKrw(orderId);
+		long remaining = Math.max(0L, order.getNetPaymentKrw() - alreadyRefunded);
+		return new PartialRefundTxResult(
+			new PartialRefundResultView(
+				orderId,
+				entry.getId().getId(),
+				existingVoucherId,
+				entry.getId().getBusinessDate(),
+				entry.getTotalDebitKrw(),
+				remaining,
+				order.getOrderStatus(),
+				true,
+				entry.getDescription(),
+				OffsetDateTime.ofInstant(entry.getPostedAt(), ZoneOffset.UTC)
+			),
+			false
+		);
+	}
+
+	private void ensureRefundAllowedInPeriodAndState(
+		UUID tenantId,
+		UUID orderId,
+		NormalizedOrderEntity order,
+		LocalDate refundBusinessDate
+	) {
+		LocalDate closedThrough = accountingPeriodJpaRepository
+			.findTopByTenantIdOrderByCreatedAtDescIdDesc(tenantId)
+			.map(AccountingPeriodEntity::getClosedThroughDate)
+			.orElse(null);
+		if (closedThrough != null && !refundBusinessDate.isAfter(closedThrough)) {
+			throw new IllegalStateException(
+				"Cannot post partial refund into closed accounting period through " + closedThrough
+			);
 		}
-		long supply = rounding.divideToKrw(Math.multiplyExact(taxableGross, 10L), 11L);
-		return Math.max(0L, taxableGross - supply);
+		if (OrderStatus.fromCode(order.getOrderStatus()) == OrderStatus.CANCELLED) {
+			throw new IllegalStateException("Order is already fully cancelled: " + orderId);
+		}
+	}
+
+	private RefundRuleContext resolveRefundRuleContext(
+		UUID tenantId,
+		OrderRepository.@Nullable OriginalOrderLedgerMeta origMeta
+	) {
+		int ruleVersion = origMeta != null
+			? origMeta.ruleVersion()
+			: ruleRepository.findTopByTenantIdOrderByVersionDesc(tenantId)
+				.map(TenantSettlementRuleEntity::getVersion)
+				.orElse(1);
+		SettlementRuleSpec orderRuleSpec = ruleRepository
+			.findByTenantIdAndVersion(tenantId, ruleVersion)
+			.map(r -> parseRuleSpec(tenantId, r))
+			.orElse(null);
+		SettlementRuleSpec.AccountCodeMapping accounts = orderRuleSpec != null
+			? orderRuleSpec.accounts()
+			: SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault();
+		RoundingStrategy rounding = roundingRegistry.resolve(
+			orderRuleSpec != null ? orderRuleSpec.roundingMode() : SettlementRuleSpec.RoundingMode.HALF_UP
+		);
+		return new RefundRuleContext(ruleVersion, accounts, rounding);
+	}
+
+	private static String truncate(String value, int maxLen) {
+		return value.length() > maxLen ? value.substring(0, maxLen) : value;
+	}
+
+	private record RefundRuleContext(
+		int ruleVersion,
+		SettlementRuleSpec.AccountCodeMapping accounts,
+		RoundingStrategy rounding
+	) {
 	}
 
 	private @Nullable SettlementRuleSpec parseRuleSpec(UUID tenantId, TenantSettlementRuleEntity entity) {

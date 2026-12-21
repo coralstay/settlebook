@@ -30,7 +30,10 @@ test("serves the console with the OWASP security headers", async ({ page }) => {
   expect(headers["x-frame-options"]).toBe("DENY");
   expect(headers["x-content-type-options"]).toBe("nosniff");
   expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
-  expect(headers["strict-transport-security"]).toBe("max-age=31536000; includeSubDomains");
+  expect(headers["strict-transport-security"]).toBe("max-age=63072000; includeSubDomains; preload");
+  expect(headers["cross-origin-opener-policy"]).toBe("same-origin");
+  expect(headers["cross-origin-resource-policy"]).toBe("same-origin");
+  expect(headers["permissions-policy"]).toContain("usb=()");
   expect(headers["x-powered-by"]).toBeUndefined();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("통합 대시보드");
 
@@ -47,6 +50,15 @@ test("answers the container health check", async ({ request }) => {
   expect(response.status()).toBe(200);
   expect(await response.text()).toBe("ok\n");
   expect(response.headers()["cache-control"]).toBe("no-store");
+});
+
+test("serves RFC 9116 security.txt disclosure metadata", async ({ request }) => {
+  const response = await request.get("/.well-known/security.txt");
+  expect(response.status()).toBe(200);
+  const body = await response.text();
+  expect(body).toContain("Contact:");
+  expect(body).toContain("Expires:");
+  expect(body).toContain("Canonical:");
 });
 
 test("renders the not-found page for unknown routes", async ({ page, browserProblems }) => {

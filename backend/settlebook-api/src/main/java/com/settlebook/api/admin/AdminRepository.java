@@ -46,7 +46,7 @@ class AdminRepository {
 
 	private final DSLContext dsl;
 
-	AdminService.OpsStatusView fetchOpsStatus(UUID tenantId, String revision, OffsetDateTime checkedAt) {
+	AdminViews.OpsStatusView fetchOpsStatus(UUID tenantId, String revision, OffsetDateTime checkedAt) {
 		long activeStoreCount = dsl.fetchCount(
 			STORES,
 			STORES.TENANT_ID.eq(tenantId).and(STORES.STATUS.eq("ACTIVE"))
@@ -85,7 +85,7 @@ class AdminRepository {
 			.limit(1)
 			.fetchOne(ACCOUNTING_PERIODS.CLOSED_THROUGH_DATE);
 
-		return new AdminService.OpsStatusView(
+		return new AdminViews.OpsStatusView(
 			revision,
 			activeStoreCount,
 			activeUserCount,
@@ -100,7 +100,7 @@ class AdminRepository {
 		);
 	}
 
-	AdminService.TenantExportCountsView fetchTenantExportCounts(UUID tenantId) {
+	AdminViews.TenantExportCountsView fetchTenantExportCounts(UUID tenantId) {
 		long storeCount = dsl.fetchCount(STORES, STORES.TENANT_ID.eq(tenantId));
 		long userCount = dsl.fetchCount(USERS, USERS.TENANT_ID.eq(tenantId));
 		long settlementRuleCount = dsl.fetchCount(TENANT_SETTLEMENT_RULES, TENANT_SETTLEMENT_RULES.TENANT_ID.eq(tenantId));
@@ -110,7 +110,7 @@ class AdminRepository {
 		long reconciliationRunCount = dsl.fetchCount(RECONCILIATION_RUNS, RECONCILIATION_RUNS.TENANT_ID.eq(tenantId));
 		long accountingPeriodCount = dsl.fetchCount(ACCOUNTING_PERIODS, ACCOUNTING_PERIODS.TENANT_ID.eq(tenantId));
 		long securityAuditLogCount = dsl.fetchCount(SECURITY_AUDIT_LOGS, SECURITY_AUDIT_LOGS.TENANT_ID.eq(tenantId));
-		return new AdminService.TenantExportCountsView(
+		return new AdminViews.TenantExportCountsView(
 			storeCount,
 			userCount,
 			settlementRuleCount,

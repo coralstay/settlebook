@@ -267,6 +267,15 @@ resource "google_cloud_run_v2_service" "api" {
           }
         }
       }
+      env {
+        name = "SETTLEBOOK_SECURITY_WEBHOOK_ENCRYPTION_KEY_BASE64"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.webhook_encryption_key.secret_id
+            version = "latest"
+          }
+        }
+      }
 
       startup_probe {
         http_get {
@@ -308,12 +317,13 @@ resource "google_cloud_run_v2_service" "api" {
 
   depends_on = [
     google_project_service.required,
-    google_project_iam_member.api_secret_accessor,
+    google_secret_manager_secret_iam_member.api_secret_accessor,
     google_secret_manager_secret_version.datasource_url,
     google_secret_manager_secret_version.db_app_password,
     google_secret_manager_secret_version.db_admin_password,
     google_secret_manager_secret_version.jwt_private_key,
     google_secret_manager_secret_version.jwt_public_key,
+    google_secret_manager_secret_version.webhook_encryption_key,
   ]
 }
 

@@ -219,7 +219,10 @@ pitest {
 			"com.settlebook.api.ingestion.CoupangEatsSimNormalizer",
 			"com.settlebook.api.ingestion.YogiyoSimNormalizer",
 			"com.settlebook.api.ingestion.DailySettlementDelta",
-			"com.settlebook.api.admin.AdminSecretMasker"
+			"com.settlebook.api.admin.AdminSecretMasker",
+			"com.settlebook.api.security.TotpAuthenticator",
+			"com.settlebook.api.audit.SecurityAuditAnomalyAnalyzer",
+			"com.settlebook.api.order.PartialRefundCalculator"
 		)
 	)
 	targetTests.set(
@@ -231,7 +234,10 @@ pitest {
 			"com.settlebook.api.reconciliation.CsvExportFormatterPropertyTest",
 			"com.settlebook.api.reconciliation.ExternalReconciliationEvaluatorUnitTest",
 			"com.settlebook.api.settlement.engine.*",
-			"com.settlebook.api.admin.AdminSecretMaskerPropertyTest"
+			"com.settlebook.api.admin.AdminSecretMaskerPropertyTest",
+			"com.settlebook.api.security.TotpAuthenticatorTest",
+			"com.settlebook.api.audit.SecurityAuditAnomalyAnalyzerTest",
+			"com.settlebook.api.order.PartialRefundCalculatorTest"
 		)
 	)
 	threads.set(4)

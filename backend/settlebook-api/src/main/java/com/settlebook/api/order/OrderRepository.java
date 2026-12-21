@@ -397,105 +397,34 @@ class OrderRepository {
 			));
 	}
 
-	PersistedPartialRefund persistPartialRefundAtomically(
-		NormalizedOrderEntity lockedOrder,
-		String newOrderStatus,
-		LocalDate refundBusinessDate,
-		int ruleVersion,
-		@Nullable UUID originalEntryId,
-		String ledgerIdemKey,
-		long refundAmountKrw,
-		long goodsRefundKrw,
-		long refundSupplyKrw,
-		long refundVatKrw,
-		long deliveryRefundKrw,
-		String allowanceAccountCode,
-		String vatPayableAccountCode,
-		String deliveryFeePayableAccountCode,
-		String receivableAccountCode,
-		String description,
-		String lineMemo,
-		Instant now
-	) {
+	PersistedPartialRefund persistPartialRefundAtomically(PartialRefundPersistenceCommand cmd) {
+		NormalizedOrderEntity lockedOrder = cmd.lockedOrder();
 		UUID tenantId = lockedOrder.getTenantId();
 		UUID entryId = UUID.randomUUID();
+		LocalDate refundBusinessDate = cmd.refundBusinessDate();
+		Instant now = cmd.now();
 
 		LedgerEntryEntity header = new LedgerEntryEntity(
 			new LedgerEntryId(entryId, refundBusinessDate),
 			tenantId,
 			lockedOrder.getStoreId(),
 			lockedOrder.getId(),
-			ruleVersion,
+			cmd.ruleVersion(),
 			EntryType.ADJUSTMENT.name(),
-			originalEntryId,
-			ledgerIdemKey,
-			refundAmountKrw,
-			refundAmountKrw,
-			description,
+			cmd.originalEntryId(),
+			cmd.ledgerIdemKey(),
+			cmd.refundAmountKrw(),
+			cmd.refundAmountKrw(),
+			cmd.description(),
 			now
 		);
 		ledgerEntryRepository.saveAndFlush(header);
 
-		List<LedgerLineEntity> lines = new ArrayList<>();
-		short lineNo = 1;
-		if (refundSupplyKrw > 0L) {
-			lines.add(new LedgerLineEntity(
-				new LedgerLineId(UUID.randomUUID(), refundBusinessDate),
-				tenantId,
-				entryId,
-				lineNo++,
-				EntrySide.DEBIT.name(),
-				allowanceAccountCode,
-				"매출환입(부분환불)",
-				refundSupplyKrw,
-				lineMemo,
-				now
-			));
-		}
-		if (refundVatKrw > 0L) {
-			lines.add(new LedgerLineEntity(
-				new LedgerLineId(UUID.randomUUID(), refundBusinessDate),
-				tenantId,
-				entryId,
-				lineNo++,
-				EntrySide.DEBIT.name(),
-				vatPayableAccountCode,
-				"부가세예수금(부분환불)",
-				refundVatKrw,
-				lineMemo,
-				now
-			));
-		}
-		if (deliveryRefundKrw > 0L) {
-			lines.add(new LedgerLineEntity(
-				new LedgerLineId(UUID.randomUUID(), refundBusinessDate),
-				tenantId,
-				entryId,
-				lineNo++,
-				EntrySide.DEBIT.name(),
-				deliveryFeePayableAccountCode,
-				"미지급금(배달대행비환불)",
-				deliveryRefundKrw,
-				lineMemo,
-				now
-			));
-		}
-		lines.add(new LedgerLineEntity(
-			new LedgerLineId(UUID.randomUUID(), refundBusinessDate),
-			tenantId,
-			entryId,
-			lineNo,
-			EntrySide.CREDIT.name(),
-			receivableAccountCode,
-			"외상매출금(플랫폼)",
-			refundAmountKrw,
-			lineMemo,
-			now
-		));
+		List<LedgerLineEntity> lines = buildPartialRefundLedgerLines(tenantId, entryId, cmd);
 		ledgerLineRepository.saveAllAndFlush(lines);
 
 		UUID voucherId = UUID.randomUUID();
-		String voucherIdemKey = "VCH:" + ledgerIdemKey;
+		String voucherIdemKey = "VCH:" + cmd.ledgerIdemKey();
 		AccountingVoucherEntity voucher = new AccountingVoucherEntity(
 			voucherId,
 			tenantId,
@@ -536,27 +465,77 @@ class OrderRepository {
 		);
 		outboxEventJpaRepository.saveAndFlush(outbox);
 
-		lockedOrder.applyOrderStatus(newOrderStatus, now);
+		lockedOrder.applyOrderStatus(cmd.newOrderStatus(), now);
 		orderJpaRepository.saveAndFlush(lockedOrder);
 
-		OffsetDateTime nowUtc = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
-		int cancelledDelta = "CANCELLED".equals(newOrderStatus) ? 1 : 0;
+		upsertDailySettlementRefundDelta(tenantId, lockedOrder, cmd);
+
+		return new PersistedPartialRefund(entryId, voucherId);
+	}
+
+	private List<LedgerLineEntity> buildPartialRefundLedgerLines(
+		UUID tenantId,
+		UUID entryId,
+		PartialRefundPersistenceCommand cmd
+	) {
+		List<LedgerLineEntity> lines = new ArrayList<>();
+		short lineNo = 1;
+		LocalDate refundDate = cmd.refundBusinessDate();
+		String lineMemo = cmd.lineMemo();
+		Instant now = cmd.now();
+
+		if (cmd.refundSupplyKrw() > 0L) {
+			lines.add(new LedgerLineEntity(
+				new LedgerLineId(UUID.randomUUID(), refundDate),
+				tenantId, entryId, lineNo++, EntrySide.DEBIT.name(),
+				cmd.allowanceAccountCode(), "매출환입(부분환불)", cmd.refundSupplyKrw(), lineMemo, now
+			));
+		}
+		if (cmd.refundVatKrw() > 0L) {
+			lines.add(new LedgerLineEntity(
+				new LedgerLineId(UUID.randomUUID(), refundDate),
+				tenantId, entryId, lineNo++, EntrySide.DEBIT.name(),
+				cmd.vatPayableAccountCode(), "부가세예수금(부분환불)", cmd.refundVatKrw(), lineMemo, now
+			));
+		}
+		if (cmd.deliveryRefundKrw() > 0L) {
+			lines.add(new LedgerLineEntity(
+				new LedgerLineId(UUID.randomUUID(), refundDate),
+				tenantId, entryId, lineNo++, EntrySide.DEBIT.name(),
+				cmd.deliveryFeePayableAccountCode(), "미지급금(배달대행비환불)", cmd.deliveryRefundKrw(), lineMemo, now
+			));
+		}
+		lines.add(new LedgerLineEntity(
+			new LedgerLineId(UUID.randomUUID(), refundDate),
+			tenantId, entryId, lineNo, EntrySide.CREDIT.name(),
+			cmd.receivableAccountCode(), "외상매출금(플랫폼)", cmd.refundAmountKrw(), lineMemo, now
+		));
+		return lines;
+	}
+
+	private void upsertDailySettlementRefundDelta(
+		UUID tenantId,
+		NormalizedOrderEntity lockedOrder,
+		PartialRefundPersistenceCommand cmd
+	) {
+		OffsetDateTime nowUtc = OffsetDateTime.ofInstant(cmd.now(), ZoneOffset.UTC);
+		int cancelledDelta = "CANCELLED".equals(cmd.newOrderStatus()) ? 1 : 0;
 		dsl.insertInto(DAILY_STORE_SETTLEMENTS)
 			.set(DAILY_STORE_SETTLEMENTS.ID, UUID.randomUUID())
 			.set(DAILY_STORE_SETTLEMENTS.TENANT_ID, tenantId)
 			.set(DAILY_STORE_SETTLEMENTS.STORE_ID, lockedOrder.getStoreId())
-			.set(DAILY_STORE_SETTLEMENTS.BUSINESS_DATE, refundBusinessDate)
+			.set(DAILY_STORE_SETTLEMENTS.BUSINESS_DATE, cmd.refundBusinessDate())
 			.set(DAILY_STORE_SETTLEMENTS.PLATFORM_CODE, lockedOrder.getPlatformCode())
 			.set(DAILY_STORE_SETTLEMENTS.ORDER_COUNT, 0)
 			.set(DAILY_STORE_SETTLEMENTS.CANCELLED_COUNT, cancelledDelta)
-			.set(DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW, -goodsRefundKrw)
+			.set(DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW, -cmd.goodsRefundKrw())
 			.set(DAILY_STORE_SETTLEMENTS.PLATFORM_FEE_KRW, 0L)
 			.set(DAILY_STORE_SETTLEMENTS.ROYALTY_FEE_KRW, 0L)
-			.set(DAILY_STORE_SETTLEMENTS.DELIVERY_FEE_KRW, -deliveryRefundKrw)
+			.set(DAILY_STORE_SETTLEMENTS.DELIVERY_FEE_KRW, -cmd.deliveryRefundKrw())
 			.set(DAILY_STORE_SETTLEMENTS.COUPON_HQ_KRW, 0L)
 			.set(DAILY_STORE_SETTLEMENTS.COUPON_STORE_KRW, 0L)
-			.set(DAILY_STORE_SETTLEMENTS.VAT_AMOUNT_KRW, -refundVatKrw)
-			.set(DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW, -goodsRefundKrw)
+			.set(DAILY_STORE_SETTLEMENTS.VAT_AMOUNT_KRW, -cmd.refundVatKrw())
+			.set(DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW, -cmd.goodsRefundKrw())
 			.set(DAILY_STORE_SETTLEMENTS.UPDATED_AT, nowUtc)
 			.onConflict(
 				DAILY_STORE_SETTLEMENTS.TENANT_ID,
@@ -566,14 +545,34 @@ class OrderRepository {
 			)
 			.doUpdate()
 			.set(DAILY_STORE_SETTLEMENTS.CANCELLED_COUNT, DAILY_STORE_SETTLEMENTS.CANCELLED_COUNT.plus(cancelledDelta))
-			.set(DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW, DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW.minus(goodsRefundKrw))
-			.set(DAILY_STORE_SETTLEMENTS.DELIVERY_FEE_KRW, DAILY_STORE_SETTLEMENTS.DELIVERY_FEE_KRW.minus(deliveryRefundKrw))
-			.set(DAILY_STORE_SETTLEMENTS.VAT_AMOUNT_KRW, DAILY_STORE_SETTLEMENTS.VAT_AMOUNT_KRW.minus(refundVatKrw))
-			.set(DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW, DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW.minus(goodsRefundKrw))
+			.set(DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW, DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW.minus(cmd.goodsRefundKrw()))
+			.set(DAILY_STORE_SETTLEMENTS.DELIVERY_FEE_KRW, DAILY_STORE_SETTLEMENTS.DELIVERY_FEE_KRW.minus(cmd.deliveryRefundKrw()))
+			.set(DAILY_STORE_SETTLEMENTS.VAT_AMOUNT_KRW, DAILY_STORE_SETTLEMENTS.VAT_AMOUNT_KRW.minus(cmd.refundVatKrw()))
+			.set(DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW, DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW.minus(cmd.goodsRefundKrw()))
 			.set(DAILY_STORE_SETTLEMENTS.UPDATED_AT, nowUtc)
 			.execute();
+	}
 
-		return new PersistedPartialRefund(entryId, voucherId);
+	record PartialRefundPersistenceCommand(
+		NormalizedOrderEntity lockedOrder,
+		String newOrderStatus,
+		LocalDate refundBusinessDate,
+		int ruleVersion,
+		@Nullable UUID originalEntryId,
+		String ledgerIdemKey,
+		long refundAmountKrw,
+		long goodsRefundKrw,
+		long refundSupplyKrw,
+		long refundVatKrw,
+		long deliveryRefundKrw,
+		String allowanceAccountCode,
+		String vatPayableAccountCode,
+		String deliveryFeePayableAccountCode,
+		String receivableAccountCode,
+		String description,
+		String lineMemo,
+		Instant now
+	) {
 	}
 
 	record OriginalOrderLedgerMeta(UUID entryId, int ruleVersion) {

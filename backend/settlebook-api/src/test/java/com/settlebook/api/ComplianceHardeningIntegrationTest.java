@@ -36,6 +36,7 @@ import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
+import com.settlebook.api.security.TotpAuthenticator;
 import com.settlebook.api.settlement.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.service.TenantRuleService;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
@@ -299,6 +300,238 @@ class ComplianceHardeningIntegrationTest {
 			.doesNotContain("ACCOUNTING_PERIOD_CLOSED");
 	}
 
+	@Test
+	void enforcesTotpMfaPasswordChangeMultiSessionRevokeAuditSummaryCsvOffboardingAndSecurityTxt() throws Exception {
+		Instant now = Instant.now();
+		UUID tenantId = UUID.randomUUID();
+		String suf = tenantId.toString().substring(0, 8);
+		String tenantCode = "V11_COMP_" + suf;
+		String adminEmail = "v11-admin-" + suf + "@brand.test";
+		String viewerEmail = "v11-viewer-" + suf + "@brand.test";
+
+		seedTenant(tenantId, tenantCode, "V11-" + suf, adminEmail, now);
+		UUID viewerId = seedUser(tenantId, viewerEmail, "ViewerPass!2026", "FINANCE_VIEWER", now);
+
+		// 1. RFC 9116 /.well-known/security.txt & OWASP hardening headers (COOP/CORP/Permissions-Policy)
+		mockMvc.perform(get("/.well-known/security.txt"))
+			.andExpect(status().isOk())
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("public")))
+			.andExpect(header().string("Cross-Origin-Opener-Policy", "same-origin"))
+			.andExpect(header().string("Cross-Origin-Resource-Policy", "same-origin"))
+			.andExpect(header().string("Permissions-Policy", containsString("usb=()")))
+			.andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().string(containsString("Contact:")));
+
+		// 2. Two logins create 2 active sessions; /me & /sessions list them accurately
+		String adminToken1 = login(adminEmail, "AdminPass!2026");
+		MvcResult secondLoginRes = mockMvc.perform(post("/api/v1/auth/login")
+				.header(HttpHeaders.USER_AGENT, "SettlebookTestBrowser/1.0")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"email":"%s","password":"AdminPass!2026"}
+					""".formatted(adminEmail)))
+			.andExpect(status().isOk())
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("private")))
+			.andReturn();
+		String adminToken2 = objectMapper.readTree(secondLoginRes.getResponse().getContentAsString()).get("accessToken").asString();
+		jakarta.servlet.http.Cookie refreshCookie2 = extractRefreshCookie(secondLoginRes);
+		assertThat(refreshCookie2).isNotNull();
+
+		mockMvc.perform(get("/api/v1/auth/me")
+				.header("Authorization", "Bearer " + adminToken2))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.totpEnabled").value(false))
+			.andExpect(jsonPath("$.activeSessionCount").value(2));
+
+		mockMvc.perform(get("/api/v1/auth/sessions")
+				.cookie(refreshCookie2)
+				.header("Authorization", "Bearer " + adminToken2))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.length()").value(2));
+
+		// 3. TOTP 2FA setup -> verify -> login challenge -> TOTP login -> replay blocked -> backup code login -> admin reset-mfa
+		String viewerToken = login(viewerEmail, "ViewerPass!2026");
+
+		// Trigger an AccessDeniedException (FINANCE_VIEWER calling admin endpoint) and verify audit trail later
+		mockMvc.perform(get("/api/v1/admin/users")
+				.header("Authorization", "Bearer " + viewerToken))
+			.andExpect(status().isForbidden());
+
+		MvcResult setupRes = mockMvc.perform(post("/api/v1/auth/mfa/totp/setup")
+				.header("Authorization", "Bearer " + viewerToken))
+			.andExpect(status().isOk())
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
+			.andExpect(jsonPath("$.issuer").value("Settlebook"))
+			.andExpect(jsonPath("$.otpauthUri", containsString("otpauth://totp/")))
+			.andReturn();
+		String totpSecret = objectMapper.readTree(setupRes.getResponse().getContentAsString()).get("secretBase32").asString();
+
+		long step = TotpAuthenticator.timeStepFor(Instant.now());
+		String verifyCode = TotpAuthenticator.computeCode(totpSecret, step);
+		MvcResult activationRes = mockMvc.perform(post("/api/v1/auth/mfa/totp/verify")
+				.header("Authorization", "Bearer " + viewerToken)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"totpCode":"%s"}
+					""".formatted(verifyCode)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.totpEnabled").value(true))
+			.andExpect(jsonPath("$.backupCodesOnce.length()").value(8))
+			.andReturn();
+		String firstBackupCode = objectMapper.readTree(activationRes.getResponse().getContentAsString())
+			.get("backupCodesOnce").get(0).asString();
+
+		// Wrong password on MFA-enabled account returns generic 401 (no MFA enumeration)
+		mockMvc.perform(post("/api/v1/auth/login")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"email":"%s","password":"WrongPass!99"}
+					""".formatted(viewerEmail)))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.detail").value("Invalid credentials"));
+
+		// Correct password without TOTP code returns structured MFA_REQUIRED 401
+		mockMvc.perform(post("/api/v1/auth/login")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"email":"%s","password":"ViewerPass!2026"}
+					""".formatted(viewerEmail)))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.code").value("MFA_REQUIRED"));
+
+		// Replaying the same step code already used during verify is rejected
+		mockMvc.perform(post("/api/v1/auth/login")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"email":"%s","password":"ViewerPass!2026","totpCode":"%s"}
+					""".formatted(viewerEmail, verifyCode)))
+			.andExpect(status().isUnauthorized());
+
+		// Next step (+1 within skew tolerance) succeeds
+		String nextStepCode = TotpAuthenticator.computeCode(totpSecret, step + 1);
+		mockMvc.perform(post("/api/v1/auth/login")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"email":"%s","password":"ViewerPass!2026","totpCode":"%s"}
+					""".formatted(viewerEmail, nextStepCode)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.accessToken").isNotEmpty());
+
+		// Single-use backup code succeeds once, then fails on reuse
+		mockMvc.perform(post("/api/v1/auth/login")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"email":"%s","password":"ViewerPass!2026","backupCode":"%s"}
+					""".formatted(viewerEmail, firstBackupCode)))
+			.andExpect(status().isOk());
+		mockMvc.perform(post("/api/v1/auth/login")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"email":"%s","password":"ViewerPass!2026","backupCode":"%s"}
+					""".formatted(viewerEmail, firstBackupCode)))
+			.andExpect(status().isUnauthorized());
+
+		// Admin resets viewer's MFA
+		mockMvc.perform(post("/api/v1/admin/users/" + viewerId + "/reset-mfa")
+				.header("Authorization", "Bearer " + adminToken2))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.totpEnabled").value(false));
+
+		// 4. Self-service password change enforces KISA strength, revokes old sessions, and allows new login
+		MvcResult changePwRes = mockMvc.perform(post("/api/v1/auth/change-password")
+				.header("Authorization", "Bearer " + adminToken2)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"currentPassword":"AdminPass!2026","newPassword":"RotatedAdmin!2027"}
+					"""))
+			.andExpect(status().isOk())
+			.andReturn();
+		String freshAdminToken = objectMapper.readTree(changePwRes.getResponse().getContentAsString()).get("accessToken").asString();
+
+		// Prior refresh cookie2 was revoked by change-password
+		mockMvc.perform(post("/api/v1/auth/refresh").cookie(refreshCookie2))
+			.andExpect(status().isUnauthorized());
+
+		// 5. PIPA Art. 8(2) audit summary, monthly inspection sign-off, CSV export, and manual retention audit
+		mockMvc.perform(post("/api/v1/admin/maintenance/retention")
+				.header("Authorization", "Bearer " + freshAdminToken))
+			.andExpect(status().isOk());
+
+		mockMvc.perform(post("/api/v1/admin/audit-logs/inspections")
+				.header("Authorization", "Bearer " + freshAdminToken)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"inspectionPeriod":"2026-12","reviewerNote":"월간 접속기록 이상행위 점검 완료"}
+					"""))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.action").value("AUDIT_LOG_MONTHLY_REVIEWED"));
+
+		mockMvc.perform(get("/api/v1/admin/audit-logs/summary")
+				.header("Authorization", "Bearer " + freshAdminToken))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.totalEvents").isNumber())
+			.andExpect(jsonPath("$.mfaFailureCount").value(2))
+			.andExpect(jsonPath("$.lastMonthlyInspectionAt").isNotEmpty());
+
+		MvcResult csvRes = mockMvc.perform(get("/api/v1/admin/audit-logs/export.csv?limit=50")
+				.header("Authorization", "Bearer " + freshAdminToken))
+			.andExpect(status().isOk())
+			.andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("settlebook-security-audit-logs.csv")))
+			.andReturn();
+		String csvText = csvRes.getResponse().getContentAsString();
+		assertThat(csvText)
+			.startsWith("\uFEFFcreatedAt,id,eventCategory,action")
+			.contains("ACCESS_DENIED")
+			.contains("SETTLEMENT_RULE_CREATED")
+			.contains("RETENTION_PURGE_TRIGGERED")
+			.contains("AUDIT_LOG_MONTHLY_REVIEWED");
+
+		// 6. Logout-all revokes all sessions cleanly
+		mockMvc.perform(post("/api/v1/auth/logout-all")
+				.header("Authorization", "Bearer " + freshAdminToken))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.revokedSessionCount").value(1));
+
+		// 7. Cloud Computing Act Art. 27(3)-(4) & PIPA Art. 21 confirmed tenant offboarding
+		String freshTokenAfterLogoutAll = login(adminEmail, "RotatedAdmin!2027");
+		mockMvc.perform(post("/api/v1/admin/compliance/offboard")
+				.header("Authorization", "Bearer " + freshTokenAfterLogoutAll)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"confirmationPhrase":"WRONG-CONFIRM","anonymizeUserPii":true,"reason":"test"}
+					"""))
+			.andExpect(status().isBadRequest());
+
+		mockMvc.perform(post("/api/v1/admin/compliance/offboard")
+				.header("Authorization", "Bearer " + freshTokenAfterLogoutAll)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"confirmationPhrase":"OFFBOARD-%s","anonymizeUserPii":true,"reason":"계약 종료 반환 및 파기"}
+					""".formatted(tenantCode)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.newTenantStatus").value("ARCHIVED"))
+			.andExpect(jsonPath("$.disabledUserCount").value(2))
+			.andExpect(jsonPath("$.userPiiAnonymized").value(true))
+			.andExpect(jsonPath("$.preservedStatutoryRecords.length()").value(4));
+
+		// Archived tenant login is blocked and user PII email was anonymized
+		mockMvc.perform(post("/api/v1/auth/login")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+					{"email":"%s","password":"RotatedAdmin!2027"}
+					""".formatted(adminEmail)))
+			.andExpect(status().isUnauthorized());
+		UserEntity anonymizedViewer = userRepository.findById(viewerId).orElseThrow();
+		assertThat(anonymizedViewer.isEnabled()).isFalse();
+		assertThat(anonymizedViewer.getEmail()).endsWith("@anonymized.invalid");
+		// Statutory immutable audit logs survive offboarding
+		Integer preservedAuditRows = jdbcTemplate.queryForObject(
+			"SELECT count(*) FROM security_audit_logs WHERE tenant_id = ? AND action = 'TENANT_OFFBOARDED'",
+			Integer.class,
+			tenantId
+		);
+		assertThat(preservedAuditRows).isEqualTo(1);
+	}
+
 	private UUID seedTenant(UUID tenantId, String code, String storeCode, String adminEmail, Instant now) {
 		tenantRepository.saveAndFlush(new TenantEntity(tenantId, code, "Compliance " + code, "ACTIVE", now, now));
 		tenantTx.runAsTenant(tenantId, () -> storeRepository.saveAndFlush(
@@ -336,5 +569,17 @@ class ComplianceHardeningIntegrationTest {
 			.andExpect(status().isOk())
 			.andReturn();
 		return objectMapper.readTree(res.getResponse().getContentAsString()).get("accessToken").asString();
+	}
+
+	private jakarta.servlet.http.Cookie extractRefreshCookie(MvcResult result) {
+		for (String header : result.getResponse().getHeaders(HttpHeaders.SET_COOKIE)) {
+			if (header.startsWith("settlebook_refresh_token=")) {
+				String value = header.substring("settlebook_refresh_token=".length()).split(";", 2)[0];
+				jakarta.servlet.http.Cookie cookie = new jakarta.servlet.http.Cookie("settlebook_refresh_token", value);
+				cookie.setHttpOnly(header.toLowerCase(java.util.Locale.ROOT).contains("httponly"));
+				return cookie;
+			}
+		}
+		return null;
 	}
 }

@@ -75,8 +75,42 @@ resource "google_secret_manager_secret_version" "jwt_public_key" {
   secret_data = tls_private_key.jwt_signing.public_key_pem
 }
 
-resource "google_project_iam_member" "api_secret_accessor" {
-  project = var.project_id
-  role    = "roles/secretmanager.secretAccessor"
-  member  = "serviceAccount:${google_service_account.api_runtime.email}"
+# 6th active secret version (strictly within GCP Secret Manager 6 free active versions/month tier = $0)
+# Encrypts tenant webhook HMAC keys & user TOTP secrets at rest with AES-256-GCM (NIST SP 800-38D / PIPA Art. 7)
+resource "random_bytes" "webhook_encryption_key" {
+  length = 32
+}
+
+resource "google_secret_manager_secret" "webhook_encryption_key" {
+  secret_id = "settlebook-webhook-encryption-key"
+  labels    = local.common_labels
+  replication {
+    auto {}
+  }
+  depends_on = [google_project_service.required]
+}
+
+resource "google_secret_manager_secret_version" "webhook_encryption_key" {
+  secret      = google_secret_manager_secret.webhook_encryption_key.id
+  secret_data = random_bytes.webhook_encryption_key.base64
+}
+
+# Least-privilege per-secret IAM bindings ($0) replacing project-wide roles/secretmanager.secretAccessor
+locals {
+  api_accessible_secrets = {
+    db_admin_password      = google_secret_manager_secret.db_admin_password.id
+    db_app_password        = google_secret_manager_secret.db_app_password.id
+    datasource_url         = google_secret_manager_secret.datasource_url.id
+    jwt_private_key        = google_secret_manager_secret.jwt_private_key.id
+    jwt_public_key         = google_secret_manager_secret.jwt_public_key.id
+    webhook_encryption_key = google_secret_manager_secret.webhook_encryption_key.id
+  }
+}
+
+resource "google_secret_manager_secret_iam_member" "api_secret_accessor" {
+  for_each  = local.api_accessible_secrets
+  project   = var.project_id
+  secret_id = each.value
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.api_runtime.email}"
 }

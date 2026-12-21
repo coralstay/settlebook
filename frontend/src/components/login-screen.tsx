@@ -5,19 +5,20 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 미인증 사용자가 Settlebook의 보안·정산 아키텍처 특성을 한눈에 파악하고,
-//   관리자(TENANT_ADMIN)와 재무 읽기 전용(FINANCE_VIEWER) 역할별 권한 차이를 즉시 체험할 수 있어야 한다.
+//   관리자(TENANT_ADMIN)와 재무 읽기 전용(FINANCE_VIEWER) 역할별 권한 차이와 2차 인증(TOTP) 절차를 즉시 체험할 수 있어야 한다.
 // [동작] 이메일·비밀번호 폼 제출 시 useAuth().login을 호출해 RS256 액세스 토큰과 HttpOnly 리프레시
-//   쿠키를 발급받으며, 데모 계정 프리셋 버튼으로 역할별 자격 증명을 즉시 입력한다.
+//   쿠키를 발급받으며, 서버가 MFA_REQUIRED(401)를 반환하면 TOTP 6자리 또는 일회용 복구 코드 입력 단계를 전개한다.
 // [확인] Next.js 프로덕션 빌드 및 GKE 배포 환경 로그인 시나리오로 검증한다. Vitest 회귀 테스트 src/components/login-screen.test.tsx도 실행한다.
 // [한계] 소셜 로그인이나 비밀번호 재설정 메일 발송 기능은 포함하지 않는다.
 
 "use client";
 
 import { SubmitEvent, useState } from "react";
-import { ArrowRight, BookCheck, Cloud, Lock, ShieldCheck, Zap } from "lucide-react";
+import { ArrowRight, BookCheck, Cloud, KeyRound, Lock, ShieldCheck, Zap } from "lucide-react";
+import { ApiError } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -25,17 +26,39 @@ export function LoginScreen() {
   const { login } = useAuth();
   const [email, setEmail] = useState("admin@settlebook.dev");
   const [password, setPassword] = useState("Settlebook!2026");
+  const [mfaRequired, setMfaRequired] = useState(false);
+  const [mfaMode, setMfaMode] = useState<"totp" | "backup">("totp");
+  const [totpCode, setTotpCode] = useState("");
+  const [backupCode, setBackupCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function resetMfaChallenge() {
+    setMfaRequired(false);
+    setTotpCode("");
+    setBackupCode("");
+    setError(null);
+  }
 
   async function onSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
     try {
-      await login(email, password);
+      if (mfaRequired) {
+        const mfaPayload =
+          mfaMode === "totp" ? { totpCode: totpCode.trim() } : { backupCode: backupCode.trim() };
+        await login(email, password, mfaPayload);
+      } else {
+        await login(email, password);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "로그인에 실패했습니다.");
+      if (err instanceof ApiError && err.code === "MFA_REQUIRED") {
+        setMfaRequired(true);
+        setError("2차 인증이 활성화된 계정입니다. 인증 앱의 6자리 TOTP 코드 또는 일회용 복구 코드를 입력하세요.");
+      } else {
+        setError(err instanceof Error ? err.message : "로그인에 실패했습니다.");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -179,12 +202,71 @@ export function LoginScreen() {
                 />
               </div>
 
+              {mfaRequired && (
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-900">
+                      <KeyRound className="h-3.5 w-3.5" />
+                      2차 인증 (TOTP · RFC 6238)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setMfaMode((prev) => (prev === "totp" ? "backup" : "totp"))}
+                      className="text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                    >
+                      {mfaMode === "totp" ? "복구 코드로 인증" : "6자리 TOTP 코드로 인증"}
+                    </button>
+                  </div>
+                  {mfaMode === "totp" ? (
+                    <div className="space-y-1">
+                      <label htmlFor="totp-code" className="block text-xs font-semibold text-slate-700">
+                        TOTP 6자리 인증 코드
+                      </label>
+                      <input
+                        id="totp-code"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        required
+                        maxLength={6}
+                        value={totpCode}
+                        onChange={(e) => setTotpCode(e.target.value)}
+                        placeholder="000000"
+                        className="w-full rounded-xl border border-indigo-200 bg-white px-3.5 py-2 text-sm font-mono tracking-widest text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                      />
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      <label htmlFor="backup-code" className="block text-xs font-semibold text-slate-700">
+                        일회용 복구 코드
+                      </label>
+                      <input
+                        id="backup-code"
+                        type="text"
+                        required
+                        value={backupCode}
+                        onChange={(e) => setBackupCode(e.target.value)}
+                        placeholder="XXXX-XXXX"
+                        className="w-full rounded-xl border border-indigo-200 bg-white px-3.5 py-2 text-sm font-mono uppercase text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                      />
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={resetMfaChallenge}
+                    className="text-[11px] text-slate-500 hover:text-slate-700 cursor-pointer"
+                  >
+                    다른 계정으로 로그인
+                  </button>
+                </div>
+              )}
+
               <button
                 type="submit"
                 disabled={submitting}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60 transition cursor-pointer"
               >
-                {submitting ? "인증 중..." : "콘솔 입장"}
+                {submitting ? "인증 중..." : mfaRequired ? "2차 인증 확인 후 입장" : "콘솔 입장"}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>
@@ -198,6 +280,7 @@ export function LoginScreen() {
                 <button
                   type="button"
                   onClick={() => {
+                    resetMfaChallenge();
                     setEmail("admin@settlebook.dev");
                     setPassword("Settlebook!2026");
                   }}
@@ -209,6 +292,7 @@ export function LoginScreen() {
                 <button
                   type="button"
                   onClick={() => {
+                    resetMfaChallenge();
                     setEmail("viewer@settlebook.dev");
                     setPassword("Settlebook!2026");
                   }}

@@ -16,6 +16,7 @@
 
 package com.settlebook.api.reconciliation;
 
+import com.settlebook.api.audit.AuditEventCommand;
 import com.settlebook.api.audit.SecurityAuditService;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
@@ -97,18 +98,14 @@ public class SettlementReportService {
 	) {
 		List<DailySettlementView> rows = listDailyStoreSettlements(tenantId, from, to, storeId, platformCode);
 		byte[] csv = CsvExportFormatter.formatDailySettlements(rows);
-		securityAuditService.recordCommitted(
-			tenantId,
-			null,
-			null,
-			null,
+		securityAuditService.recordCommitted(tenantId, AuditEventCommand.of(
 			SecurityAuditService.CATEGORY_DATA_EXPORT,
 			"CSV_DAILY_SETTLEMENTS_EXPORT",
 			"DAILY_STORE_SETTLEMENTS",
 			"rows=" + rows.size(),
 			SecurityAuditService.OUTCOME_SUCCESS,
 			"from=" + from + ",to=" + to + ",storeId=" + storeId + ",platform=" + platformCode + ",bytes=" + csv.length
-		);
+		));
 		return csv;
 	}
 
@@ -125,18 +122,14 @@ public class SettlementReportService {
 			() -> repository.findLedgersForExport(from, to, limit)
 		);
 		byte[] csv = CsvExportFormatter.formatLedgerEntries(entries);
-		securityAuditService.recordCommitted(
-			tenantId,
-			null,
-			null,
-			null,
+		securityAuditService.recordCommitted(tenantId, AuditEventCommand.of(
 			SecurityAuditService.CATEGORY_DATA_EXPORT,
 			"CSV_LEDGERS_EXPORT",
 			"LEDGER_ENTRIES",
 			"entries=" + entries.size(),
 			SecurityAuditService.OUTCOME_SUCCESS,
 			"from=" + from + ",to=" + to + ",limit=" + limit + ",bytes=" + csv.length
-		);
+		));
 		return csv;
 	}
 

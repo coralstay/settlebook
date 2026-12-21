@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 인증·인가 실패, 입력 검증 오류, 잘못된 JSON 요청, 자원 미존재, 도메인 상태 충돌, 미처리 내부 오류를
 //   컨트롤러마다 중복 처리하지 않고 내부 클래스명·스택 트레이스 노출 없이 RFC 9457 ProblemDetail로 반환해야 한다.
@@ -19,12 +19,21 @@
 
 package com.settlebook.api.config;
 
+import com.settlebook.api.audit.AuditEventCommand;
+import com.settlebook.api.audit.SecurityAuditService;
 import com.settlebook.api.feature.FeatureDisabledException;
+import com.settlebook.api.security.MfaRequiredException;
+import com.settlebook.api.tenancy.TenantContext;
+import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DeadlockLoserDataAccessException;
@@ -51,6 +60,31 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	private static final String PROBLEM_TYPE_BASE = "https://settlebook.dev/problems/";
 
+	private final @Nullable ObjectProvider<SecurityAuditService> auditServiceProvider;
+	private final @Nullable ObjectProvider<MeterRegistry> meterRegistryProvider;
+
+	public GlobalExceptionHandler() {
+		this(null, null);
+	}
+
+	@Autowired
+	public GlobalExceptionHandler(
+		@Nullable ObjectProvider<SecurityAuditService> auditServiceProvider,
+		@Nullable ObjectProvider<MeterRegistry> meterRegistryProvider
+	) {
+		this.auditServiceProvider = auditServiceProvider;
+		this.meterRegistryProvider = meterRegistryProvider;
+	}
+
+	@ExceptionHandler(MfaRequiredException.class)
+	ProblemDetail handleMfaRequired(MfaRequiredException ex) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
+		problem.setType(URI.create(PROBLEM_TYPE_BASE + "mfa-required"));
+		problem.setTitle("Multi-Factor Authentication Required");
+		problem.setProperty("code", "MFA_REQUIRED");
+		return problem;
+	}
+
 	@ExceptionHandler(BadCredentialsException.class)
 	ProblemDetail handleBadCredentials(BadCredentialsException ex) {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
@@ -60,8 +94,24 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	}
 
 	@ExceptionHandler(AccessDeniedException.class)
-	ProblemDetail handleAccessDenied(AccessDeniedException ex) {
-		log.warn("Access denied: {}", ex.getMessage());
+	ProblemDetail handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
+		log.warn("Access denied: path={} message={}", request.getRequestURI(), ex.getMessage());
+		incrementErrorMetric("access_denied");
+		SecurityAuditService auditService = auditServiceProvider != null ? auditServiceProvider.getIfAvailable() : null;
+		if (auditService != null) {
+			try {
+				auditService.recordCommitted(TenantContext.get().orElse(null), AuditEventCommand.of(
+					SecurityAuditService.CATEGORY_ACCESS_CONTROL,
+					"ACCESS_DENIED",
+					"HTTP_ENDPOINT",
+					request.getMethod() + " " + request.getRequestURI(),
+					SecurityAuditService.OUTCOME_DENIED,
+					"insufficient_permissions"
+				));
+			} catch (RuntimeException auditEx) {
+				log.warn("Failed to persist ACCESS_DENIED audit event: {}", auditEx.getMessage());
+			}
+		}
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Insufficient permissions");
 		problem.setType(URI.create(PROBLEM_TYPE_BASE + "access-denied"));
 		problem.setTitle("Access Denied");
@@ -163,6 +213,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(IllegalStateException.class)
 	ProblemDetail handleConflict(IllegalStateException ex) {
 		log.warn("Domain state conflict: {}", ex.getMessage());
+		incrementErrorMetric("conflict");
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.CONFLICT,
 			sanitizeMessage(ex.getMessage(), "Request conflicted with current resource state")
@@ -175,6 +226,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	ProblemDetail handleDataIntegrityConflict(DataIntegrityViolationException ex) {
 		log.warn("Data integrity constraint conflict: {}", ex.getMostSpecificCause().getMessage());
+		incrementErrorMetric("conflict");
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.CONFLICT,
 			"Request conflicted with a concurrent update or uniqueness constraint"
@@ -192,6 +244,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	})
 	ResponseEntity<ProblemDetail> handleDatabaseSaturation(Exception ex) {
 		log.warn("Database timeout, deadlock, or pool saturation: {}", ex.getMessage());
+		incrementErrorMetric("db_saturation");
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.SERVICE_UNAVAILABLE,
 			"Database temporarily busy; please retry shortly"
@@ -206,6 +259,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(Exception.class)
 	ProblemDetail handleUnexpected(Exception ex) {
 		log.error("Unhandled server exception", ex);
+		incrementErrorMetric("internal");
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.INTERNAL_SERVER_ERROR,
 			"An unexpected internal error occurred"
@@ -213,6 +267,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		problem.setType(URI.create(PROBLEM_TYPE_BASE + "internal-error"));
 		problem.setTitle("Internal Server Error");
 		return problem;
+	}
+
+	private void incrementErrorMetric(String category) {
+		MeterRegistry registry = meterRegistryProvider != null ? meterRegistryProvider.getIfAvailable() : null;
+		if (registry != null) {
+			registry.counter("settlebook.api.errors.total", "category", category).increment();
+		}
 	}
 
 	private static String extractSafeDomainArgumentMessage(Throwable ex) {

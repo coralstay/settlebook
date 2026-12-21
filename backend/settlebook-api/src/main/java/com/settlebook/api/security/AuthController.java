@@ -1,22 +1,21 @@
 // ---
 // title: settlebook-api/security/AuthController
-// description: '로그인·토큰 갱신·로그아웃 HTTP 엔드포인트와 HttpOnly 리프레시 쿠키 관리 컨트롤러'
-// authors: [coralstay]
+// description: '로그인·토큰 갱신·로그아웃·자가 비밀번호 변경·TOTP 2차 인증·다중 디바이스 세션 제어 REST 컨트롤러'
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-21'
 // ---
-// [왜] 웹 콘솔이 JavaScript에서 접근 불가능한 HttpOnly 쿠키로 리프레시 토큰을 안전하게 보관하면서
-//   단기 수명 RS256 액세스 토큰을 발급·회전·폐기할 인증 REST API 경계가 필요했다.
-// [동작] 입력: /api/v1/auth/{login,refresh,logout} HTTP 요청(자격 증명 JSON 또는 리프레시 쿠키) →
-//   처리: AuthService에 인증·회전·패밀리 폐기를 위임하고 쿠키 경로(/api/v1/auth)·HttpOnly·SameSite·Secure 속성을 조합 →
-//   출력: 200 OK + AuthResponse(Set-Cookie 갱신) 또는 로그아웃 시 204 No Content(Max-Age=0 쿠키 삭제).
-// [확인] M2SecurityAndRulesIntegrationTest · M3EndToEndPipelineIntegrationTest ·
-//   M3HardeningAndEdgeCaseTest · M4ReconciliationAndQueryOptimizationTest · DtoContractGuardTest ·
-//   OpenApiContractSnapshotTest · ArchitectureBoundaryTest(./gradlew check, 2026-12-17).
-// [한계] /api/v1/auth/logout 경로 자체의 쿠키 만료(Max-Age=0) 동작은 별도 통합 테스트로 검증하지 않았으며,
-//   다중 디바이스 세션 선택 로그아웃이나 로그인 속도 제한(Rate Limiting)은 포함하지 않는다.
+// [왜] 웹 콘솔이 HttpOnly 리프레시 쿠키로 단기 RS256 액세스 토큰을 안전하게 회전하면서, 사용자가 직접
+//   비밀번호 변경, RFC 6238 TOTP 2차 인증 등록·해제, 다중 디바이스 활성 세션 조회·개별/전체 로그아웃을 수행할
+//   인증 REST API 경계가 필요하다.
+// [동작] 공개 경로(/login, /refresh, /logout)와 인증 보호 경로(/me, /change-password, /mfa/totp/*, /sessions,
+//   /logout-all)를 AuthService에 위임하고 모든 응답에 Cache-Control: no-store, private 헤더를 강제한다.
+// [확인] M2SecurityAndRulesIntegrationTest, ComplianceHardeningIntegrationTest, DtoContractGuardTest,
+//   OpenApiContractSnapshotTest 및 ArchitectureBoundaryTest(./gradlew check)로 검증한다.
+// [한계] 로그인 IP 속도 제한은 앞단 ApiRateLimitFilter가 담당하며, 본 컨트롤러는 요청 메타데이터 추출과
+//   HttpOnly 쿠키 속성에 집중한다.
 
 package com.settlebook.api.security;
 
@@ -32,6 +31,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import lombok.NonNull;
@@ -42,6 +42,12 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -58,15 +64,29 @@ public class AuthController {
 	private final Clock clock;
 
 	@PostMapping("/login")
-	public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
-		AuthService.AuthTokens tokens = authService.login(request.email(), request.password());
+	public ResponseEntity<AuthResponse> login(
+		@Valid @RequestBody LoginRequest request,
+		HttpServletRequest servletRequest
+	) {
+		AuthService.AuthTokens tokens = authService.login(
+			request.email(),
+			request.password(),
+			request.totpCode(),
+			request.backupCode(),
+			extractClientIp(servletRequest),
+			extractUserAgentSummary(servletRequest)
+		);
 		return buildAuthResponse(tokens);
 	}
 
 	@PostMapping("/refresh")
 	public ResponseEntity<AuthResponse> refresh(HttpServletRequest request) {
 		String rawRefresh = extractRefreshCookie(request);
-		AuthService.AuthTokens tokens = authService.refresh(rawRefresh);
+		AuthService.AuthTokens tokens = authService.refresh(
+			rawRefresh,
+			extractClientIp(request),
+			extractUserAgentSummary(request)
+		);
 		return buildAuthResponse(tokens);
 	}
 
@@ -75,16 +95,111 @@ public class AuthController {
 	public ResponseEntity<Void> logout(HttpServletRequest request) {
 		String rawRefresh = extractRefreshCookie(request);
 		authService.logout(rawRefresh);
-		ResponseCookie cleared = ResponseCookie.from(securityProperties.cookie().refreshCookieName(), "")
-			.httpOnly(true)
-			.secure(securityProperties.cookie().secure())
-			.sameSite(securityProperties.cookie().sameSite())
-			.path("/api/v1/auth")
-			.maxAge(0)
-			.build();
+		return noContentClearingCookie();
+	}
+
+	@GetMapping("/me")
+	@PreAuthorize("isAuthenticated()")
+	public ResponseEntity<AuthService.AccountSecurityProfileView> getSecurityProfile(Authentication authentication) {
+		UUID userId = requireAuthenticatedUserId(authentication);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.body(authService.getSecurityProfile(userId));
+	}
+
+	@PostMapping("/change-password")
+	@PreAuthorize("isAuthenticated()")
+	public ResponseEntity<AuthResponse> changePassword(
+		@Valid @RequestBody ChangePasswordRequest request,
+		Authentication authentication,
+		HttpServletRequest servletRequest
+	) {
+		UUID userId = requireAuthenticatedUserId(authentication);
+		AuthService.AuthTokens freshTokens = authService.changePassword(
+			userId,
+			request.currentPassword(),
+			request.newPassword(),
+			extractClientIp(servletRequest),
+			extractUserAgentSummary(servletRequest)
+		);
+		return buildAuthResponse(freshTokens);
+	}
+
+	@PostMapping("/mfa/totp/setup")
+	@PreAuthorize("isAuthenticated()")
+	public ResponseEntity<AuthService.TotpSetupView> beginTotpSetup(Authentication authentication) {
+		UUID userId = requireAuthenticatedUserId(authentication);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.body(authService.beginTotpSetup(userId));
+	}
+
+	@PostMapping("/mfa/totp/verify")
+	@PreAuthorize("isAuthenticated()")
+	public ResponseEntity<AuthService.TotpActivationView> confirmTotpSetup(
+		@Valid @RequestBody VerifyTotpRequest request,
+		Authentication authentication
+	) {
+		UUID userId = requireAuthenticatedUserId(authentication);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.body(authService.confirmTotpSetup(userId, request.totpCode()));
+	}
+
+	@PostMapping("/mfa/totp/disable")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	@PreAuthorize("isAuthenticated()")
+	public ResponseEntity<Void> disableTotp(
+		@Valid @RequestBody DisableTotpRequest request,
+		Authentication authentication
+	) {
+		UUID userId = requireAuthenticatedUserId(authentication);
+		authService.disableTotp(userId, request.currentPassword(), request.totpCode(), request.backupCode());
 		return ResponseEntity.noContent()
-			.header(HttpHeaders.SET_COOKIE, cleared.toString())
+			.cacheControl(CacheControl.noStore().cachePrivate())
 			.build();
+	}
+
+	@GetMapping("/sessions")
+	@PreAuthorize("isAuthenticated()")
+	public ResponseEntity<List<AuthService.ActiveSessionView>> listActiveSessions(
+		Authentication authentication,
+		HttpServletRequest servletRequest
+	) {
+		UUID userId = requireAuthenticatedUserId(authentication);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.body(authService.listActiveSessions(userId, extractRefreshCookie(servletRequest)));
+	}
+
+	@DeleteMapping("/sessions/{familyId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	@PreAuthorize("isAuthenticated()")
+	public ResponseEntity<Void> revokeSession(
+		@PathVariable("familyId") UUID familyId,
+		Authentication authentication,
+		HttpServletRequest servletRequest
+	) {
+		UUID userId = requireAuthenticatedUserId(authentication);
+		boolean revokedCurrent = authService.revokeSessionFamily(userId, familyId, extractRefreshCookie(servletRequest));
+		if (revokedCurrent) {
+			return noContentClearingCookie();
+		}
+		return ResponseEntity.noContent()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.build();
+	}
+
+	@PostMapping("/logout-all")
+	@PreAuthorize("isAuthenticated()")
+	public ResponseEntity<LogoutAllSessionsResponse> logoutAllSessions(Authentication authentication) {
+		UUID userId = requireAuthenticatedUserId(authentication);
+		int revokedCount = authService.logoutAllSessions(userId);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.header(HttpHeaders.PRAGMA, "no-cache")
+			.header(HttpHeaders.SET_COOKIE, buildClearedCookie().toString())
+			.body(new LogoutAllSessionsResponse(revokedCount));
 	}
 
 	private ResponseEntity<AuthResponse> buildAuthResponse(AuthService.AuthTokens tokens) {
@@ -110,13 +225,38 @@ public class AuthController {
 			tokens.role()
 		);
 		return ResponseEntity.ok()
-			.cacheControl(CacheControl.noStore())
+			.cacheControl(CacheControl.noStore().cachePrivate())
 			.header(HttpHeaders.PRAGMA, "no-cache")
 			.header(HttpHeaders.SET_COOKIE, refreshCookie.toString())
 			.body(body);
 	}
 
-	private String extractRefreshCookie(HttpServletRequest request) {
+	private ResponseEntity<Void> noContentClearingCookie() {
+		return ResponseEntity.noContent()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.header(HttpHeaders.PRAGMA, "no-cache")
+			.header(HttpHeaders.SET_COOKIE, buildClearedCookie().toString())
+			.build();
+	}
+
+	private ResponseCookie buildClearedCookie() {
+		return ResponseCookie.from(securityProperties.cookie().refreshCookieName(), "")
+			.httpOnly(true)
+			.secure(securityProperties.cookie().secure())
+			.sameSite(securityProperties.cookie().sameSite())
+			.path("/api/v1/auth")
+			.maxAge(0)
+			.build();
+	}
+
+	private UUID requireAuthenticatedUserId(Authentication authentication) {
+		if (authentication instanceof JwtAuthenticationToken jwtAuth) {
+			return UUID.fromString(jwtAuth.getToken().getSubject());
+		}
+		throw new IllegalStateException("Authenticated JWT principal with user subject is required");
+	}
+
+	private @Nullable String extractRefreshCookie(HttpServletRequest request) {
 		Cookie[] cookies = request.getCookies();
 		if (cookies == null) {
 			return null;
@@ -129,10 +269,30 @@ public class AuthController {
 			.orElse(null);
 	}
 
+	private static @Nullable String extractClientIp(HttpServletRequest request) {
+		String remoteAddr = request.getRemoteAddr();
+		return (remoteAddr == null || remoteAddr.isBlank()) ? null : remoteAddr.trim();
+	}
+
+	private static @Nullable String extractUserAgentSummary(HttpServletRequest request) {
+		String ua = request.getHeader(HttpHeaders.USER_AGENT);
+		if (ua == null || ua.isBlank()) {
+			return null;
+		}
+		String clean = ua.replace('\r', ' ').replace('\n', ' ').trim();
+		return clean.length() <= 128 ? clean : clean.substring(0, 128);
+	}
+
 	public record LoginRequest(
 		@NonNull @NotBlank @Email @Size(max = 254) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String email,
-		@NonNull @NotBlank @Size(max = 128) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String password
+		@NonNull @NotBlank @Size(max = 128) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String password,
+		@Nullable @Size(max = 16) @Schema(nullable = true) String totpCode,
+		@Nullable @Size(max = 32) @Schema(nullable = true) String backupCode
 	) {
+		public LoginRequest(String email, String password) {
+			this(email, password, null, null);
+		}
+
 		public LoginRequest {
 			ContractGuards.requireNonBlank(email, "email");
 			ContractGuards.requireNonBlank(password, "password");
@@ -146,7 +306,58 @@ public class AuthController {
 
 		@Override
 		public String toString() {
-			return "LoginRequest[email=" + email + ", password=[REDACTED]]";
+			return "LoginRequest[email=" + email + ", password=[REDACTED], totpCode=[REDACTED], backupCode=[REDACTED]]";
+		}
+	}
+
+	public record ChangePasswordRequest(
+		@NonNull @NotBlank @Size(max = 128) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String currentPassword,
+		@NonNull @NotBlank @Size(max = 128) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String newPassword
+	) {
+		public ChangePasswordRequest {
+			ContractGuards.requireNonBlank(currentPassword, "currentPassword");
+			ContractGuards.requireNonBlank(newPassword, "newPassword");
+		}
+
+		@Override
+		public String toString() {
+			return "ChangePasswordRequest[currentPassword=[REDACTED], newPassword=[REDACTED]]";
+		}
+	}
+
+	public record VerifyTotpRequest(
+		@NonNull @NotBlank @Size(max = 16) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String totpCode
+	) {
+		public VerifyTotpRequest {
+			ContractGuards.requireNonBlank(totpCode, "totpCode");
+		}
+
+		@Override
+		public String toString() {
+			return "VerifyTotpRequest[totpCode=[REDACTED]]";
+		}
+	}
+
+	public record DisableTotpRequest(
+		@NonNull @NotBlank @Size(max = 128) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String currentPassword,
+		@Nullable @Size(max = 16) @Schema(nullable = true) String totpCode,
+		@Nullable @Size(max = 32) @Schema(nullable = true) String backupCode
+	) {
+		public DisableTotpRequest {
+			ContractGuards.requireNonBlank(currentPassword, "currentPassword");
+		}
+
+		@Override
+		public String toString() {
+			return "DisableTotpRequest[currentPassword=[REDACTED], totpCode=[REDACTED], backupCode=[REDACTED]]";
+		}
+	}
+
+	public record LogoutAllSessionsResponse(
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int revokedSessionCount
+	) {
+		public LogoutAllSessionsResponse {
+			ContractGuards.requireNonNegative(revokedSessionCount, "revokedSessionCount");
 		}
 	}
 

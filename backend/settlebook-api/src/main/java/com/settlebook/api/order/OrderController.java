@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 재무 담당자와 운영자가 개별 주문 번호 기준으로 정산·복식부기 원장·ERP 전표를 1:1 감사하고,
 //   마감 규칙을 지키며 부분 환불을 멱등 실행할 안전한 REST API 진입점이 필요하다.
@@ -65,7 +65,7 @@ public class OrderController {
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
 			.body(orderService.listOrders(
-				resolveTenantId(requestedTenantId), from, to, storeId, platformCode, status, query, limit
+				TenantContext.resolveRequired(requestedTenantId), from, to, storeId, platformCode, status, query, limit
 			));
 	}
 
@@ -77,7 +77,7 @@ public class OrderController {
 	) {
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
-			.body(orderService.getOrderDetail(resolveTenantId(requestedTenantId), orderId));
+			.body(orderService.getOrderDetail(TenantContext.resolveRequired(requestedTenantId), orderId));
 	}
 
 	@PostMapping("/{orderId}/partial-refund")
@@ -87,7 +87,7 @@ public class OrderController {
 		@PathVariable("orderId") UUID orderId,
 		@Valid @RequestBody CreatePartialRefundRequest request
 	) {
-		UUID tenantId = resolveTenantId(request.tenantId());
+		UUID tenantId = TenantContext.resolveRequired(request.tenantId());
 		var cmd = new OrderService.CreatePartialRefundCommand(
 			request.businessDate(),
 			request.refundAmountKrw(),
@@ -97,15 +97,6 @@ public class OrderController {
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
 			.body(orderService.createPartialRefund(tenantId, extractActorEmail(authentication), orderId, cmd));
-	}
-
-	private UUID resolveTenantId(UUID requestedTenantId) {
-		return TenantContext.get().orElseGet(() -> {
-			if (requestedTenantId == null) {
-				throw new IllegalArgumentException("tenantId is required for SUPER_ADMIN requests");
-			}
-			return requestedTenantId;
-		});
 	}
 
 	private String extractActorEmail(Authentication authentication) {

@@ -1,17 +1,17 @@
 // ---
 // title: settlebook-api/admin/AdminController
-// description: '매장 CRUD·사용자 권한 관리·웹훅 HMAC 비밀키 마스킹 조회/로테이션·운영 상태 점검을 제공하는 관리자 전용 REST 컨트롤러'
+// description: '매장·사용자·잠금해제·MFA 초기화·웹훅 비밀키 회전·보안 감사 월간 점검/CSV·이식성 내보내기·오프보딩 REST 컨트롤러'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
 // updated_date: '2026-12-21'
 // ---
-// [왜] 프랜차이즈 운영자가 매장·계정·계정 잠금 해제·웹훅 비밀키 회전·불변 보안 감사 로그 점검·
-//   계약 종료 데이터 이식 내보내기와 실시간 운영 상태를 SQL 직접 조작 없이 관리자 권한과 테넌트 격리
-//   아래 안전하게 관리할 수 있어야 한다.
-// [동작] /api/v1/admin 아래 모든 엔드포인트를 @PreAuthorize로 보호하고, 민감 관리·감사·비밀키·내보내기
-//   응답에 Cache-Control: no-store, private 헤더를 강제해 프록시·브라우저 캐시 저장을 차단한다.
+// [왜] 프랜차이즈 운영자가 매장·사용자·계정 잠금 해제·MFA 초기화·웹훅 비밀키 회전·접속기록 월간 점검과
+//   이상행위 요약/CSV 내보내기·계약 종료 데이터 이식성 반환·오프보딩을 관리자 권한과 테넌트 격리 아래 안전하게
+//   수행할 수 있어야 한다.
+// [동작] /api/v1/admin 아래 모든 엔드포인트를 @PreAuthorize로 보호하고, 모든 응답에 Cache-Control: no-store, private를
+//   일관 적용하며, 일반 운영은 AdminService로, 규제 준수·감사 점검·오프보딩은 TenantComplianceService로 위임한다.
 // [확인] AdminConsoleAndSecretRotationIntegrationTest, ComplianceHardeningIntegrationTest,
 //   DtoContractGuardTest, OpenApiContractSnapshotTest 및 ArchitectureBoundaryTest로 검증한다.
 // [한계] 신규 테넌트 자체 생성(온보딩)은 포함하지 않으며 현재 테넌트 범위 내 자원만 관리한다.
@@ -24,6 +24,7 @@ import com.settlebook.api.tenancy.TenantContext;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -34,6 +35,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -47,93 +49,106 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Tenant-admin REST controller for stores, users, webhook HMAC secret rotation, and operational status.
+ * Tenant-admin REST controller for stores, users, webhook HMAC secrets, operational status,
+ * PIPA Art. 8(2) audit inspection, and Cloud Computing Act data portability/offboarding.
  */
 @RestController
 @RequestMapping("/api/v1/admin")
 @RequiredArgsConstructor
 public class AdminController {
 
+	private static final CacheControl NO_STORE_PRIVATE = CacheControl.noStore().cachePrivate();
+
 	private final AdminService adminService;
+	private final TenantComplianceService complianceService;
 
 	@GetMapping("/stores")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public List<AdminService.AdminStoreView> listStores(
+	public ResponseEntity<List<AdminViews.AdminStoreView>> listStores(
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
-		return adminService.listStores(resolveTenantId(requestedTenantId));
+		return noStoreOk(adminService.listStores(TenantContext.resolveRequired(requestedTenantId)));
 	}
 
 	@PostMapping("/stores")
 	@ResponseStatus(HttpStatus.CREATED)
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public AdminService.AdminStoreView createStore(@Valid @RequestBody CreateStoreRequest request) {
-		return adminService.createStore(
-			resolveTenantId(request.tenantId()),
+	public ResponseEntity<AdminViews.AdminStoreView> createStore(@Valid @RequestBody CreateStoreRequest request) {
+		AdminViews.AdminStoreView created = adminService.createStore(
+			TenantContext.resolveRequired(request.tenantId()),
 			request.storeCode(),
 			request.name(),
 			request.businessRegistrationNo()
 		);
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(NO_STORE_PRIVATE).body(created);
 	}
 
 	@PatchMapping("/stores/{storeId}")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public AdminService.AdminStoreView updateStore(
+	public ResponseEntity<AdminViews.AdminStoreView> updateStore(
 		@PathVariable("storeId") UUID storeId,
 		@Valid @RequestBody UpdateStoreRequest request
 	) {
-		return adminService.updateStore(
-			resolveTenantId(request.tenantId()),
+		return noStoreOk(adminService.updateStore(
+			TenantContext.resolveRequired(request.tenantId()),
 			storeId,
 			request.name(),
 			request.businessRegistrationNo(),
 			request.status()
-		);
+		));
 	}
 
 	@GetMapping("/users")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public List<AdminService.AdminUserView> listUsers(
+	public ResponseEntity<List<AdminViews.AdminUserView>> listUsers(
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
-		return adminService.listUsers(resolveTenantId(requestedTenantId));
+		return noStoreOk(adminService.listUsers(TenantContext.resolveRequired(requestedTenantId)));
 	}
 
 	@PostMapping("/users")
 	@ResponseStatus(HttpStatus.CREATED)
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public AdminService.AdminUserView createUser(@Valid @RequestBody CreateUserRequest request) {
-		return adminService.createUser(
-			resolveTenantId(request.tenantId()),
+	public ResponseEntity<AdminViews.AdminUserView> createUser(@Valid @RequestBody CreateUserRequest request) {
+		AdminViews.AdminUserView created = adminService.createUser(
+			TenantContext.resolveRequired(request.tenantId()),
 			request.email(),
 			request.password(),
 			request.role()
 		);
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(NO_STORE_PRIVATE).body(created);
 	}
 
 	@PatchMapping("/users/{userId}")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public AdminService.AdminUserView updateUser(
+	public ResponseEntity<AdminViews.AdminUserView> updateUser(
 		@PathVariable("userId") UUID userId,
 		@Valid @RequestBody UpdateUserRequest request
 	) {
-		return adminService.updateUser(
-			resolveTenantId(request.tenantId()),
+		return noStoreOk(adminService.updateUser(
+			TenantContext.resolveRequired(request.tenantId()),
 			userId,
 			request.role(),
 			request.enabled()
-		);
+		));
 	}
 
 	@PostMapping("/users/{userId}/unlock")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public ResponseEntity<AdminService.AdminUserView> unlockUser(
+	public ResponseEntity<AdminViews.AdminUserView> unlockUser(
 		@PathVariable("userId") UUID userId,
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
-		return ResponseEntity.ok()
-			.cacheControl(CacheControl.noStore().cachePrivate())
-			.body(adminService.unlockUser(resolveTenantId(requestedTenantId), userId));
+		return noStoreOk(adminService.unlockUser(TenantContext.resolveRequired(requestedTenantId), userId));
+	}
+
+	@PostMapping("/users/{userId}/reset-mfa")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public ResponseEntity<AdminViews.AdminUserView> resetUserMfa(
+		@PathVariable("userId") UUID userId,
+		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
+	) {
+		return noStoreOk(adminService.resetUserMfa(TenantContext.resolveRequired(requestedTenantId), userId));
 	}
 
 	@GetMapping("/audit-logs")
@@ -146,23 +161,70 @@ public class AdminController {
 		@RequestParam(name = "limit", defaultValue = "100") int limit,
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
+		return noStoreOk(complianceService.listAuditLogs(
+			TenantContext.resolveRequired(requestedTenantId), category, outcome, from, to, limit
+		));
+	}
+
+	@GetMapping("/audit-logs/summary")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public ResponseEntity<SecurityAuditService.SecurityAuditSummaryView> summarizeAuditLogs(
+		@RequestParam(name = "from", required = false) LocalDate from,
+		@RequestParam(name = "to", required = false) LocalDate to,
+		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
+	) {
+		return noStoreOk(complianceService.summarizeAuditLogs(
+			TenantContext.resolveRequired(requestedTenantId), from, to
+		));
+	}
+
+	@PostMapping("/audit-logs/inspections")
+	@ResponseStatus(HttpStatus.CREATED)
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public ResponseEntity<SecurityAuditService.SecurityAuditLogView> recordMonthlyInspection(
+		@Valid @RequestBody RecordAuditInspectionRequest request
+	) {
+		SecurityAuditService.SecurityAuditLogView created = complianceService.recordMonthlyInspection(
+			TenantContext.resolveRequired(request.tenantId()),
+			request.inspectionPeriod(),
+			request.reviewerNote()
+		);
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(NO_STORE_PRIVATE).body(created);
+	}
+
+	@GetMapping(value = "/audit-logs/export.csv", produces = "text/csv")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public ResponseEntity<byte[]> exportAuditLogsCsv(
+		@RequestParam(name = "category", required = false) String category,
+		@RequestParam(name = "outcome", required = false) String outcome,
+		@RequestParam(name = "from", required = false) LocalDate from,
+		@RequestParam(name = "to", required = false) LocalDate to,
+		@RequestParam(name = "limit", defaultValue = "500") int limit,
+		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
+	) {
+		byte[] csvBytes = complianceService.exportAuditLogsCsv(
+			TenantContext.resolveRequired(requestedTenantId), category, outcome, from, to, limit
+		);
 		return ResponseEntity.ok()
-			.cacheControl(CacheControl.noStore().cachePrivate())
-			.body(adminService.listAuditLogs(
-				resolveTenantId(requestedTenantId), category, outcome, from, to, limit
-			));
+			.cacheControl(NO_STORE_PRIVATE)
+			.contentType(MediaType.parseMediaType("text/csv; charset=utf-8"))
+			.header(
+				HttpHeaders.CONTENT_DISPOSITION,
+				ContentDisposition.attachment().filename("settlebook-security-audit-logs.csv").build().toString()
+			)
+			.body(csvBytes);
 	}
 
 	@GetMapping("/compliance/tenant-export")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public ResponseEntity<AdminService.TenantComplianceExportView> exportTenantComplianceBundle(
+	public ResponseEntity<AdminViews.TenantComplianceExportView> exportTenantComplianceBundle(
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
-		AdminService.TenantComplianceExportView bundle = adminService.exportTenantComplianceBundle(
-			resolveTenantId(requestedTenantId)
+		AdminViews.TenantComplianceExportView bundle = complianceService.exportTenantComplianceBundle(
+			TenantContext.resolveRequired(requestedTenantId)
 		);
 		return ResponseEntity.ok()
-			.cacheControl(CacheControl.noStore().cachePrivate())
+			.cacheControl(NO_STORE_PRIVATE)
 			.header(
 				HttpHeaders.CONTENT_DISPOSITION,
 				ContentDisposition.attachment().filename("settlebook-tenant-export.json").build().toString()
@@ -170,43 +232,48 @@ public class AdminController {
 			.body(bundle);
 	}
 
+	@PostMapping("/compliance/offboard")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public ResponseEntity<AdminViews.TenantOffboardingReceiptView> offboardTenant(
+		@Valid @RequestBody OffboardTenantRequest request
+	) {
+		return noStoreOk(complianceService.offboardTenant(
+			TenantContext.resolveRequired(request.tenantId()),
+			request.confirmationPhrase(),
+			request.anonymizeUserPii(),
+			request.reason()
+		));
+	}
+
 	@GetMapping("/webhook-secrets")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public List<AdminService.WebhookSecretSummaryView> listWebhookSecrets(
+	public ResponseEntity<List<AdminViews.WebhookSecretSummaryView>> listWebhookSecrets(
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
-		return adminService.listWebhookSecrets(resolveTenantId(requestedTenantId));
+		return noStoreOk(adminService.listWebhookSecrets(TenantContext.resolveRequired(requestedTenantId)));
 	}
 
 	@PostMapping("/webhook-secrets/rotate")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public ResponseEntity<AdminService.RotateWebhookSecretResponse> rotateWebhookSecret(
+	public ResponseEntity<AdminViews.RotateWebhookSecretResponse> rotateWebhookSecret(
 		@Valid @RequestBody RotateWebhookSecretRequest request
 	) {
-		AdminService.RotateWebhookSecretResponse response = adminService.rotateWebhookSecret(
-			resolveTenantId(request.tenantId()),
+		return noStoreOk(adminService.rotateWebhookSecret(
+			TenantContext.resolveRequired(request.tenantId()),
 			request.platformCode()
-		);
-		return ResponseEntity.ok()
-			.cacheControl(CacheControl.noStore().cachePrivate())
-			.body(response);
+		));
 	}
 
 	@GetMapping("/ops/status")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public AdminService.OpsStatusView getOpsStatus(
+	public ResponseEntity<AdminViews.OpsStatusView> getOpsStatus(
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
-		return adminService.getOpsStatus(resolveTenantId(requestedTenantId));
+		return noStoreOk(adminService.getOpsStatus(TenantContext.resolveRequired(requestedTenantId)));
 	}
 
-	private UUID resolveTenantId(UUID requestedTenantId) {
-		return TenantContext.get().orElseGet(() -> {
-			if (requestedTenantId == null) {
-				throw new IllegalArgumentException("tenantId is required for SUPER_ADMIN requests");
-			}
-			return requestedTenantId;
-		});
+	private static <T> ResponseEntity<T> noStoreOk(T body) {
+		return ResponseEntity.ok().cacheControl(NO_STORE_PRIVATE).body(body);
 	}
 
 	public record CreateStoreRequest(
@@ -284,6 +351,27 @@ public class AdminController {
 	) {
 		public RotateWebhookSecretRequest {
 			ContractGuards.requireNonBlank(platformCode, "platformCode");
+		}
+	}
+
+	public record RecordAuditInspectionRequest(
+		@Nullable @Schema(nullable = true) UUID tenantId,
+		@NonNull @NotBlank @Size(max = 32) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String inspectionPeriod,
+		@Nullable @Size(max = 300) @Schema(nullable = true) String reviewerNote
+	) {
+		public RecordAuditInspectionRequest {
+			ContractGuards.requireNonBlank(inspectionPeriod, "inspectionPeriod");
+		}
+	}
+
+	public record OffboardTenantRequest(
+		@Nullable @Schema(nullable = true) UUID tenantId,
+		@NonNull @NotBlank @Size(max = 128) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String confirmationPhrase,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean anonymizeUserPii,
+		@Nullable @Size(max = 200) @Schema(nullable = true) String reason
+	) {
+		public OffboardTenantRequest {
+			ContractGuards.requireNonBlank(confirmationPhrase, "confirmationPhrase");
 		}
 	}
 }

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 컨테이너를 띄우는 통합 테스트 전 단계에서 컨트롤러 라우팅, 보안 쿠키 속성, 캐시 제어, ETag 304, Link rel="next",
 //   RFC 9457 오류 응답 정제를 1초 미만 피드백으로 검증해야 한다.
@@ -20,6 +20,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -76,7 +77,14 @@ class WebMvcSliceTest {
 		UUID userId = UUID.randomUUID();
 		UUID tenantId = UUID.randomUUID();
 		Instant now = Instant.now();
-		when(authService.login("admin@settlebook.dev", "Settlebook!2026")).thenReturn(
+		when(authService.login(
+			eq("admin@settlebook.dev"),
+			eq("Settlebook!2026"),
+			isNull(),
+			isNull(),
+			any(),
+			any()
+		)).thenReturn(
 			new AuthService.AuthTokens(
 				"jwt-access-token", now.plusSeconds(900),
 				"opaque-refresh-token", now.plusSeconds(3600),

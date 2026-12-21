@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 운영자가 실패·사서함 회계 전표를 점검하고 장애 복구 후 단건 또는 일괄 재전송을 트리거할 인가 API가 필요하다.
 // [동작] /api/v1/vouchers 아래 목록·단건 재전송·실패 일괄 재전송·회로 차단기 상태 엔드포인트를 @PreAuthorize로 보호하고
@@ -49,7 +49,7 @@ public class VoucherController {
 		@RequestParam(name = "businessDate", required = false) LocalDate businessDate,
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
-		return dispatchService.listVouchers(resolveTenantId(requestedTenantId), status, businessDate);
+		return dispatchService.listVouchers(TenantContext.resolveRequired(requestedTenantId), status, businessDate);
 	}
 
 	@PostMapping("/{voucherId}/replay")
@@ -58,7 +58,7 @@ public class VoucherController {
 		@PathVariable("voucherId") UUID voucherId,
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
-		return dispatchService.dispatch(resolveTenantId(requestedTenantId), voucherId);
+		return dispatchService.dispatch(TenantContext.resolveRequired(requestedTenantId), voucherId);
 	}
 
 	@PostMapping("/replay-failed")
@@ -66,7 +66,7 @@ public class VoucherController {
 	public List<VoucherDispatchService.DispatchOutcome> replayFailed(
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
-		return dispatchService.replayFailedAndDeadLetter(resolveTenantId(requestedTenantId));
+		return dispatchService.replayFailedAndDeadLetter(TenantContext.resolveRequired(requestedTenantId));
 	}
 
 	@PostMapping("/generate-daily-batch")
@@ -75,7 +75,7 @@ public class VoucherController {
 		@Valid @RequestBody GenerateDailyBatchRequest request
 	) {
 		return dispatchService.generateDailyStoreBatchVouchers(
-			resolveTenantId(request.tenantId()),
+			TenantContext.resolveRequired(request.tenantId()),
 			request.businessDate()
 		);
 	}
@@ -84,15 +84,6 @@ public class VoucherController {
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
 	public VoucherDispatchService.CircuitBreakerStatus circuitBreakerStatus() {
 		return dispatchService.circuitBreakerStatus();
-	}
-
-	private UUID resolveTenantId(UUID requestedTenantId) {
-		return TenantContext.get().orElseGet(() -> {
-			if (requestedTenantId == null) {
-				throw new IllegalArgumentException("tenantId is required for SUPER_ADMIN requests");
-			}
-			return requestedTenantId;
-		});
 	}
 
 	public record GenerateDailyBatchRequest(

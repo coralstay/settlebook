@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 정산 규칙이 변경되어도 과거 주문 시점에 적용되었던 규칙 스냅샷을 재현할 수 있도록 불변 버전 관리가 필요하며,
 //   응용 서비스는 원시 JdbcTemplate 없이 도메인 규칙과 Spring Data JPA 저장소·TenantTransactionExecutor만 조율해야 한다.
@@ -16,6 +16,8 @@
 
 package com.settlebook.api.settlement.service;
 
+import com.settlebook.api.audit.AuditEventCommand;
+import com.settlebook.api.audit.SecurityAuditService;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleEntity;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleRepository;
 import com.settlebook.api.kernel.ContractGuards;
@@ -31,9 +33,9 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import lombok.NonNull;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -44,7 +46,6 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class TenantRuleService {
 
 	private final TenantSettlementRuleRepository ruleRepository;
@@ -52,6 +53,34 @@ public class TenantRuleService {
 	private final SettlementCalculationEngine calculationEngine;
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
+	private final @Nullable SecurityAuditService securityAuditService;
+
+	public TenantRuleService(
+		TenantSettlementRuleRepository ruleRepository,
+		TenantTransactionExecutor tenantTx,
+		SettlementCalculationEngine calculationEngine,
+		ObjectMapper objectMapper,
+		Clock clock
+	) {
+		this(ruleRepository, tenantTx, calculationEngine, objectMapper, clock, null);
+	}
+
+	@Autowired
+	public TenantRuleService(
+		TenantSettlementRuleRepository ruleRepository,
+		TenantTransactionExecutor tenantTx,
+		SettlementCalculationEngine calculationEngine,
+		ObjectMapper objectMapper,
+		Clock clock,
+		@Nullable SecurityAuditService securityAuditService
+	) {
+		this.ruleRepository = ruleRepository;
+		this.tenantTx = tenantTx;
+		this.calculationEngine = calculationEngine;
+		this.objectMapper = objectMapper;
+		this.clock = clock;
+		this.securityAuditService = securityAuditService;
+	}
 	public RuleSnapshot createNewVersion(
 		@NonNull UUID tenantId,
 		@Nullable Instant effectiveFrom,
@@ -79,6 +108,16 @@ public class TenantRuleService {
 				createdBy,
 				now
 			));
+			if (securityAuditService != null) {
+				securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.of(
+					SecurityAuditService.CATEGORY_ACCOUNTING_CONTROL,
+					"SETTLEMENT_RULE_CREATED",
+					"SETTLEMENT_RULE",
+					saved.getId().toString(),
+					SecurityAuditService.OUTCOME_SUCCESS,
+					"version=" + nextVersion + ",effectiveFrom=" + effective
+				));
+			}
 			return toSnapshot(saved);
 		});
 	}

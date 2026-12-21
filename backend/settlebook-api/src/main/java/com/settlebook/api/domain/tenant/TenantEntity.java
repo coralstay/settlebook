@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 모든 가맹점·정산 규칙·원장·전표·대사 데이터의 소유 경계이자 웹훅 헤더의 테넌트 코드 해석
 //   기준이 되는 최상위 테넌트 마스터 엔티티가 필요하다.
@@ -16,8 +16,7 @@
 //   M3EndToEndPipelineIntegrationTest·M3HardeningAndEdgeCaseTest(SUSPENDED 테넌트 웹훅 401 차단)·
 //   M3PubSubEmulatorIntegrationTest·M4ReconciliationAndQueryOptimizationTest 및 ArchitectureBoundaryTest로
 //   검증됨.
-// [한계] 테넌트 정지·보관 상태 전환 메서드는 제공하지 않으며, status를 열거형 대신 문자열로 유지해
-//   값 유효성을 데이터베이스 CHECK 제약과 호출부의 ACTIVE 문자열 비교에 의존한다.
+// [한계] status를 열거형 대신 문자열로 유지하되 transitionStatus()에서 허용 집합(ACTIVE, SUSPENDED, ARCHIVED)을 검증한다.
 
 package com.settlebook.api.domain.tenant;
 
@@ -26,6 +25,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -36,6 +36,8 @@ import lombok.NoArgsConstructor;
 @Entity
 @Table(name = "tenants")
 public class TenantEntity {
+
+	private static final Set<String> ALLOWED_STATUSES = Set.of("ACTIVE", "SUSPENDED", "ARCHIVED");
 
 	@Id
 	@Column(name = "id", nullable = false, updatable = false)
@@ -63,5 +65,13 @@ public class TenantEntity {
 		this.status = status;
 		this.createdAt = createdAt;
 		this.updatedAt = updatedAt;
+	}
+
+	public void transitionStatus(String nextStatus, Instant now) {
+		if (nextStatus == null || !ALLOWED_STATUSES.contains(nextStatus)) {
+			throw new IllegalArgumentException("Unsupported tenant status: " + nextStatus);
+		}
+		this.status = nextStatus;
+		this.updatedAt = now;
 	}
 }

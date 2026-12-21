@@ -21,6 +21,7 @@ package com.settlebook.api.domain.auth;
 
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -50,4 +51,29 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshTokenEntity
 	@Modifying(clearAutomatically = true, flushAutomatically = true)
 	@Query("UPDATE RefreshTokenEntity r SET r.revokedAt = :now WHERE r.userId = :userId AND r.revokedAt IS NULL")
 	int revokeAllActiveByUserId(@Param("userId") UUID userId, @Param("now") Instant now);
+
+	@Modifying(clearAutomatically = true, flushAutomatically = true)
+	@Query("UPDATE RefreshTokenEntity r SET r.revokedAt = :now WHERE r.tenantId = :tenantId AND r.revokedAt IS NULL")
+	int revokeAllActiveByTenantId(@Param("tenantId") UUID tenantId, @Param("now") Instant now);
+
+	@Query("""
+		SELECT r FROM RefreshTokenEntity r
+		WHERE r.userId = :userId
+		  AND r.revokedAt IS NULL
+		  AND r.rotatedAt IS NULL
+		  AND r.expiresAt > :now
+		ORDER BY r.issuedAt DESC
+		""")
+	List<RefreshTokenEntity> findActiveSessionsByUserId(@Param("userId") UUID userId, @Param("now") Instant now);
+
+	@Query("""
+		SELECT r FROM RefreshTokenEntity r
+		WHERE r.userId = :userId
+		  AND r.familyId = :familyId
+		  AND r.revokedAt IS NULL
+		""")
+	List<RefreshTokenEntity> findActiveByUserIdAndFamilyId(
+		@Param("userId") UUID userId,
+		@Param("familyId") UUID familyId
+	);
 }

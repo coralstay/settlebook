@@ -99,8 +99,12 @@ run "serverless_defaults_and_isolation" {
       && length(google_monitoring_alert_policy.cloudrun_high_latency) == 1
       && length(google_monitoring_alert_policy.erp_circuit_breaker_open) == 1
       && length(google_monitoring_alert_policy.api_severe_errors) == 1
+      && length(google_monitoring_alert_policy.auth_security_anomalies) == 1
       && length(google_logging_metric.erp_circuit_breaker_events) == 1
       && length(google_logging_metric.api_severe_errors) == 1
+      && length(google_logging_metric.auth_security_anomalies) == 1
+      && length(google_secret_manager_secret_iam_member.api_secret_accessor) == 6
+      && anytrue([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.name == "SETTLEBOOK_SECURITY_WEBHOOK_ENCRYPTION_KEY_BASE64"])
       && length(google_monitoring_dashboard.settlebook_ops) == 1
       && length(google_monitoring_notification_channel.email) == 0
       && length(google_monitoring_notification_channel.webhook) == 0

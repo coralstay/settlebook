@@ -17,7 +17,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, ArrowRight, CalendarCheck, CheckCircle2, FileSearch, Gauge, Lock, Play, RefreshCw, Scale } from "lucide-react";
 import { apiClient, ReconciliationRunView } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
@@ -26,6 +26,7 @@ import { RECONCILIATION_CONTEXT_GUIDE } from "@/components/page-context-guides";
 import { AccountingPeriodPanel } from "@/components/reconciliation/accounting-period-panel";
 import { ExternalReconPanel } from "@/components/reconciliation/external-recon-panel";
 import { cn, formatKrw, formatKstDateTime, todayKstIso } from "@/lib/format";
+import { useStableAccessToken } from "@/lib/use-stable-access-token";
 
 type ReconTab = "tier1" | "external" | "accounting";
 
@@ -37,12 +38,8 @@ export default function ReconciliationPage() {
   const [loading, setLoading] = useState(false);
   const [running, setRunning] = useState(false);
 
-  const accessTokenRef = useRef<string | null>(session?.accessToken ?? null);
+  const accessTokenRef = useStableAccessToken(session?.accessToken);
   const userId = session?.userId ?? null;
-
-  useEffect(() => {
-    accessTokenRef.current = session?.accessToken ?? null;
-  }, [session?.accessToken]);
 
   const loadRuns = useCallback(async () => {
     const token = accessTokenRef.current;
@@ -55,7 +52,7 @@ export default function ReconciliationPage() {
     } finally {
       setLoading(false);
     }
-  }, [notify]);
+  }, [accessTokenRef, notify]);
 
   useEffect(() => {
     if (!userId) return;
@@ -73,7 +70,7 @@ export default function ReconciliationPage() {
     return () => {
       cancelled = true;
     };
-  }, [userId, notify]);
+  }, [accessTokenRef, userId, notify]);
 
   async function handleRun() {
     if (!session || !canWrite) return;

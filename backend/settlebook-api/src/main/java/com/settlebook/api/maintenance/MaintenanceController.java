@@ -17,9 +17,13 @@
 
 package com.settlebook.api.maintenance;
 
+import com.settlebook.api.audit.AuditEventCommand;
+import com.settlebook.api.audit.SecurityAuditService;
 import com.settlebook.api.tenancy.TenantContext;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -33,10 +37,23 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/v1/admin/maintenance")
-@RequiredArgsConstructor
 public class MaintenanceController {
 
 	private final MaintenanceRetentionWorker retentionWorker;
+	private final @Nullable ObjectProvider<SecurityAuditService> securityAuditServiceProvider;
+
+	public MaintenanceController(MaintenanceRetentionWorker retentionWorker) {
+		this(retentionWorker, null);
+	}
+
+	@Autowired
+	public MaintenanceController(
+		MaintenanceRetentionWorker retentionWorker,
+		@Nullable ObjectProvider<SecurityAuditService> securityAuditServiceProvider
+	) {
+		this.retentionWorker = retentionWorker;
+		this.securityAuditServiceProvider = securityAuditServiceProvider;
+	}
 
 	@PostMapping("/retention")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
@@ -45,16 +62,33 @@ public class MaintenanceController {
 	) {
 		boolean superAdmin = authentication != null && authentication.getAuthorities().stream()
 			.anyMatch(a -> "ROLE_SUPER_ADMIN".equals(a.getAuthority()));
+		UUID auditTenantId = null;
 		MaintenanceRetentionWorker.RetentionPurgeSummary summary;
 		if (superAdmin) {
 			summary = retentionWorker.runRetentionPurgeNow();
 		} else if (authentication != null) {
-			summary = retentionWorker.runRetentionPurgeForTenant(TenantContext.require());
+			auditTenantId = TenantContext.require();
+			summary = retentionWorker.runRetentionPurgeForTenant(auditTenantId);
 		} else {
-			UUID scopedTenantId = TenantContext.get().orElse(null);
-			summary = scopedTenantId != null
-				? retentionWorker.runRetentionPurgeForTenant(scopedTenantId)
+			auditTenantId = TenantContext.get().orElse(null);
+			summary = auditTenantId != null
+				? retentionWorker.runRetentionPurgeForTenant(auditTenantId)
 				: retentionWorker.runRetentionPurgeNow();
+		}
+		SecurityAuditService auditService = securityAuditServiceProvider != null
+			? securityAuditServiceProvider.getIfAvailable()
+			: null;
+		if (auditService != null) {
+			auditService.recordCommitted(auditTenantId, AuditEventCommand.of(
+				SecurityAuditService.CATEGORY_ACCOUNTING_CONTROL,
+				"RETENTION_PURGE_TRIGGERED",
+				"MAINTENANCE",
+				auditTenantId != null ? auditTenantId.toString() : "GLOBAL",
+				summary.stepErrors().isEmpty() ? SecurityAuditService.OUTCOME_SUCCESS : SecurityAuditService.OUTCOME_FAILURE,
+				"purgedTokens=" + summary.purgedExpiredRefreshTokens()
+					+ ",purgedOutbox=" + summary.purgedPublishedOutboxEvents()
+					+ ",missingPartitions=" + summary.missingUpcomingPartitions().size()
+			));
 		}
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())

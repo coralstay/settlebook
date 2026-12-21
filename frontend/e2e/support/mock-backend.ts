@@ -45,7 +45,9 @@ import type {
   WebhookSecretSummaryView,
 } from "../../src/api/types";
 import {
+  makeAccountSecurityProfile,
   makeAccountingPeriodEvent,
+  makeActiveSession,
   makeAdminStore,
   makeAdminUser,
   makeCapabilities,
@@ -60,6 +62,7 @@ import {
   makeExternalGroundTruthReport,
   makeExternalReconciliationDiff,
   makeLine,
+  makeLogoutAllSessionsResponse,
   makeManualAdjustmentResult,
   makeOpsStatus,
   makeOrderDetail,
@@ -73,8 +76,14 @@ import {
   makeRule,
   makeRuleSpec,
   makeScenarioExecutionResult,
+  makeSecurityAuditLog,
+  makeSecurityAuditSummary,
   makeSession,
   makeStore,
+  makeTenantComplianceExport,
+  makeTenantOffboardingReceipt,
+  makeTotpActivation,
+  makeTotpSetup,
   makeVoucher,
   makeWebhookSecretSummary,
   uuid,
@@ -246,8 +255,11 @@ export class MockBackend {
         : route.fulfill({ status, contentType: "application/json", body: JSON.stringify(payload) });
     };
 
-    const isAuthApi = url.pathname.startsWith("/api/v1/auth/");
-    if (inContract && !isAuthApi) {
+    const isPublicAuthApi =
+      url.pathname === "/api/v1/auth/login" ||
+      url.pathname === "/api/v1/auth/refresh" ||
+      url.pathname === "/api/v1/auth/logout";
+    if (inContract && !isPublicAuthApi) {
       if (this.expireTokenOnce) {
         this.expireTokenOnce = false;
         return respond(401, { detail: "Access token expired" });
@@ -280,6 +292,27 @@ export class MockBackend {
       case "POST /api/v1/auth/logout":
         this.session = null;
         return respond(204);
+      case "GET /api/v1/auth/me":
+        return respond(
+          200,
+          makeAccountSecurityProfile({
+            email: this.session?.email ?? "admin@settlebook.dev",
+            role: this.session?.role ?? "TENANT_ADMIN",
+          })
+        );
+      case "POST /api/v1/auth/change-password":
+        return respond(200, this.session ?? makeSession({ accessToken: ACCESS_TOKEN, expiresAt: SESSION_EXPIRES_AT }));
+      case "POST /api/v1/auth/mfa/totp/setup":
+        return respond(200, makeTotpSetup());
+      case "POST /api/v1/auth/mfa/totp/verify":
+        return respond(200, makeTotpActivation());
+      case "POST /api/v1/auth/mfa/totp/disable":
+        return respond(204);
+      case "GET /api/v1/auth/sessions":
+        return respond(200, [makeActiveSession()]);
+      case "POST /api/v1/auth/logout-all":
+        this.session = null;
+        return respond(200, makeLogoutAllSessionsResponse());
       case "GET /api/v1/capabilities":
         return respond(200, makeCapabilities({ environment: this.environment, role: this.session?.role ?? "FINANCE_VIEWER", features: this.features }));
       case "GET /api/v1/reports/stores":
@@ -642,6 +675,22 @@ export class MockBackend {
         return respond(200, makeOpsStatus({ activeStoreCount: this.adminStores.length, activeUserCount: this.adminUsers.length }));
       case "POST /api/v1/admin/maintenance/retention":
         return respond(200, makeRetentionPurgeSummary());
+      case "GET /api/v1/admin/audit-logs":
+        return respond(200, [makeSecurityAuditLog()]);
+      case "GET /api/v1/admin/audit-logs/summary":
+        return respond(200, makeSecurityAuditSummary());
+      case "POST /api/v1/admin/audit-logs/inspections":
+        return respond(201, makeSecurityAuditLog({ action: "AUDIT_LOG_MONTHLY_INSPECTION_RECORDED" }));
+      case "GET /api/v1/admin/audit-logs/export.csv":
+        return route.fulfill({
+          status: 200,
+          contentType: "text/csv;charset=UTF-8",
+          body: "\uFEFFid,createdAt,eventCategory,action,outcome\r\n1,2026-12-21T09:00:00Z,ACCESS_CONTROL,USER_CREATED,SUCCESS\r\n",
+        });
+      case "GET /api/v1/admin/compliance/tenant-export":
+        return respond(200, makeTenantComplianceExport());
+      case "POST /api/v1/admin/compliance/offboard":
+        return respond(200, makeTenantOffboardingReceipt());
       case "GET /sim/chaos":
         return respond(200, this.chaos);
       case "PUT /sim/chaos": {
@@ -691,6 +740,26 @@ export class MockBackend {
           const req = body as { name: string; businessRegistrationNo: string; status: "ACTIVE" | "INACTIVE" | "CLOSED" };
           const updated = makeAdminStore({ id, name: req.name, businessRegistrationNo: req.businessRegistrationNo, status: req.status });
           this.adminStores = this.adminStores.map((s) => (s.id === id ? updated : s));
+          return respond(200, updated);
+        }
+        const revokeSession = /^DELETE \/api\/v1\/auth\/sessions\/([^/]+)$/.exec(key);
+        if (revokeSession) {
+          return respond(204);
+        }
+        const unlockUser = /^POST \/api\/v1\/admin\/users\/([^/]+)\/unlock$/.exec(key);
+        if (unlockUser) {
+          const id = decodeURIComponent(unlockUser[1] ?? "");
+          const existing = this.adminUsers.find((u) => u.id === id) ?? makeAdminUser({ id });
+          const updated = { ...existing, failedLoginAttempts: 0, locked: false, lockedUntil: null };
+          this.adminUsers = this.adminUsers.map((u) => (u.id === id ? updated : u));
+          return respond(200, updated);
+        }
+        const resetUserMfa = /^POST \/api\/v1\/admin\/users\/([^/]+)\/reset-mfa$/.exec(key);
+        if (resetUserMfa) {
+          const id = decodeURIComponent(resetUserMfa[1] ?? "");
+          const existing = this.adminUsers.find((u) => u.id === id) ?? makeAdminUser({ id });
+          const updated = { ...existing, totpEnabled: false };
+          this.adminUsers = this.adminUsers.map((u) => (u.id === id ? updated : u));
           return respond(200, updated);
         }
         const patchUser = /^PATCH \/api\/v1\/admin\/users\/([^/]+)$/.exec(key);

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 프랜차이즈 관리자와 재무 열람자가 테넌트 격리 범위 안에서 매장·정산·복식부기 원장을 조회하고 CSV 파일로 내보낼 읽기 API가 필요하다.
 // [동작] GET /api/v1/reports 아래 stores, daily-settlements, ledgers 및 CSV 내보내기 2종 엔드포인트를 @PreAuthorize로 보호하고
@@ -44,7 +44,7 @@ public class SettlementReportController {
 	public List<SettlementReportService.StoreView> listStores(
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
-		return reportService.listStores(resolveTenantId(requestedTenantId));
+		return reportService.listStores(TenantContext.resolveRequired(requestedTenantId));
 	}
 
 	@GetMapping("/daily-settlements")
@@ -57,7 +57,7 @@ public class SettlementReportController {
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
 		return reportService.listDailyStoreSettlements(
-			resolveTenantId(requestedTenantId), from, to, storeId, platformCode
+			TenantContext.resolveRequired(requestedTenantId), from, to, storeId, platformCode
 		);
 	}
 
@@ -72,7 +72,7 @@ public class SettlementReportController {
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
 		SettlementReportService.KeysetLedgerPage page = reportService.listLedgersKeyset(
-			resolveTenantId(requestedTenantId), from, to, cursorDate, cursorId, limit
+			TenantContext.resolveRequired(requestedTenantId), from, to, cursorDate, cursorId, limit
 		);
 		ResponseEntity.BodyBuilder response = ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate());
@@ -102,7 +102,7 @@ public class SettlementReportController {
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
 		byte[] csv = reportService.exportDailySettlementsCsv(
-			resolveTenantId(requestedTenantId), from, to, storeId, platformCode
+			TenantContext.resolveRequired(requestedTenantId), from, to, storeId, platformCode
 		);
 		return csvResponse("daily-settlements.csv", csv);
 	}
@@ -116,7 +116,7 @@ public class SettlementReportController {
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
 		byte[] csv = reportService.exportLedgersCsv(
-			resolveTenantId(requestedTenantId), from, to, limit
+			TenantContext.resolveRequired(requestedTenantId), from, to, limit
 		);
 		return csvResponse("ledgers.csv", csv);
 	}
@@ -127,14 +127,5 @@ public class SettlementReportController {
 			.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(filename).build().toString())
 			.contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
 			.body(body);
-	}
-
-	private UUID resolveTenantId(UUID requestedTenantId) {
-		return TenantContext.get().orElseGet(() -> {
-			if (requestedTenantId == null) {
-				throw new IllegalArgumentException("tenantId is required for SUPER_ADMIN requests");
-			}
-			return requestedTenantId;
-		});
 	}
 }

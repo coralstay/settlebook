@@ -17,6 +17,7 @@
 
 package com.settlebook.api.accounting;
 
+import com.settlebook.api.audit.AuditEventCommand;
 import com.settlebook.api.audit.SecurityAuditService;
 import com.settlebook.api.domain.ledger.LedgerEntryEntity;
 import com.settlebook.api.domain.settlement.AccountingPeriodEntity;
@@ -108,10 +109,7 @@ public class AccountingPeriodService {
 
 		return tenantTx.executeAsTenant(tenantId, () -> {
 			tenantTx.acquireAdvisoryXactLock("accounting-period:" + tenantId);
-			LocalDate previousClosed = accountingPeriodJpaRepository
-				.findTopByTenantIdOrderByCreatedAtDescIdDesc(tenantId)
-				.map(AccountingPeriodEntity::getClosedThroughDate)
-				.orElse(null);
+			LocalDate previousClosed = resolveClosedThroughDate(tenantId);
 			if (previousClosed != null && !closedThroughDate.isAfter(previousClosed)) {
 				throw new IllegalStateException(
 					"closedThroughDate (" + closedThroughDate + ") must be after current closed date (" + previousClosed + ")"
@@ -132,8 +130,7 @@ public class AccountingPeriodService {
 					now
 				)
 			);
-			securityAuditService.recordWithinTenantTransaction(
-				tenantId,
+			securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.withActor(
 				actorUserId,
 				actorEmail,
 				actorRole,
@@ -143,7 +140,7 @@ public class AccountingPeriodService {
 				saved.getId().toString(),
 				SecurityAuditService.OUTCOME_SUCCESS,
 				"closedThrough=" + closedThroughDate + ",previous=" + previousClosed + ",mode=" + approvalMode
-			);
+			));
 			return AccountingPeriodEventView.from(saved);
 		});
 	}
@@ -169,10 +166,7 @@ public class AccountingPeriodService {
 			tenantTx.acquireAdvisoryXactLock("accounting-period:" + tenantId);
 			String approvalMode = resolveApprovalModeAndValidate(tenantId, actorUserId, actorRole, approverUserId);
 			UUID verifiedApproverId = MODE_DUAL.equals(approvalMode) ? approverUserId : null;
-			LocalDate previousClosed = accountingPeriodJpaRepository
-				.findTopByTenantIdOrderByCreatedAtDescIdDesc(tenantId)
-				.map(AccountingPeriodEntity::getClosedThroughDate)
-				.orElse(null);
+			LocalDate previousClosed = resolveClosedThroughDate(tenantId);
 			if (previousClosed == null) {
 				throw new IllegalStateException("Accounting period is already fully open");
 			}
@@ -196,8 +190,7 @@ public class AccountingPeriodService {
 					now
 				)
 			);
-			securityAuditService.recordWithinTenantTransaction(
-				tenantId,
+			securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.withActor(
 				actorUserId,
 				actorEmail,
 				actorRole,
@@ -208,7 +201,7 @@ public class AccountingPeriodService {
 				SecurityAuditService.OUTCOME_SUCCESS,
 				"newClosedThrough=" + newClosedThroughDate + ",previous=" + previousClosed
 					+ ",mode=" + approvalMode + ",approver=" + verifiedApproverId
-			);
+			));
 			return AccountingPeriodEventView.from(saved);
 		});
 	}
@@ -253,10 +246,7 @@ public class AccountingPeriodService {
 				);
 			}
 
-			LocalDate closedThrough = accountingPeriodJpaRepository
-				.findTopByTenantIdOrderByCreatedAtDescIdDesc(tenantId)
-				.map(AccountingPeriodEntity::getClosedThroughDate)
-				.orElse(null);
+			LocalDate closedThrough = resolveClosedThroughDate(tenantId);
 			if (closedThrough != null && !cmd.businessDate().isAfter(closedThrough)) {
 				throw new IllegalStateException(
 					"Cannot post manual adjustment into closed accounting period through " + closedThrough
@@ -294,8 +284,7 @@ public class AccountingPeriodService {
 				boundedMemo,
 				now
 			);
-			securityAuditService.recordWithinTenantTransaction(
-				tenantId,
+			securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.withActor(
 				actorUserId,
 				actorEmail,
 				actorRole,
@@ -305,7 +294,7 @@ public class AccountingPeriodService {
 				persisted.ledgerEntryId().toString(),
 				SecurityAuditService.OUTCOME_SUCCESS,
 				"businessDate=" + cmd.businessDate() + ",amountKrw=" + cmd.amountKrw() + ",mode=" + approvalMode
-			);
+			));
 			return new ManualAdjustmentTxResult(
 				new ManualAdjustmentResultView(
 					persisted.ledgerEntryId(),
@@ -326,6 +315,13 @@ public class AccountingPeriodService {
 			eventPublisher.publishEvent(new OutboxFlushRequestedEvent(tenantId));
 		}
 		return txResult.view();
+	}
+
+	private @Nullable LocalDate resolveClosedThroughDate(UUID tenantId) {
+		return accountingPeriodJpaRepository
+			.findTopByTenantIdOrderByCreatedAtDescIdDesc(tenantId)
+			.map(AccountingPeriodEntity::getClosedThroughDate)
+			.orElse(null);
 	}
 
 	private boolean isDualApprovalRequired(UUID tenantId, String actorRole) {
