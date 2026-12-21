@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-19'
+# updated_date: '2026-12-21'
 # ---
 
 REGION ?= asia-northeast3
@@ -94,7 +94,7 @@ sql-guard: ## 파괴적 SQL 마이그레이션(S05) 및 Flyway *:future 롤백 �
 branch-protection-check: ## GitHub main 브랜치 보호 정책(필수 검사 8종·enforce_admins·서명) 드리프트 점검
 	python3 scripts/check_branch_protection.py
 
-experiment: ## 동시성·락·3자 대사 실측 실험 재현 실행 및 JSON 스냅샷 출력 (SCENARIO=ALL|C1..R4)
+experiment: ## 동시성 제어·3자 대사 실측 실험 재현 실행 및 JSON 스냅샷 출력 (SCENARIO=ALL|C1..R4)
 	python3 scripts/run_concurrency_reconciliation_experiment.py --scenario $(SCENARIO) $(ARGS)
 
 experiment-compare: ## 두 실험 JSON 스냅샷 전후 비교 (BEFORE=... AFTER=...)

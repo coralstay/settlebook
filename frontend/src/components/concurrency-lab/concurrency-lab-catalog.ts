@@ -1,19 +1,19 @@
 // ---
-// title: frontend/src/components/lock-lab/lock-lab-catalog.ts
-// description: '동시성·락 4축 실험실의 서두 이론 용어(ACID·아웃박스·CAP·PACELC), 1~3장 개념 모델(Flyway·jOOQ·JPA 정합, 플러시·락 타임라인, PostgreSQL 18 락 지도) 및 4장 실험 메타데이터'
+// title: frontend/src/components/concurrency-lab/concurrency-lab-catalog.ts
+// description: '동시성 제어 4축 실험실의 서두 이론 용어(ACID·아웃박스·CAP·PACELC), 1~3장 개념 모델(Flyway·jOOQ·JPA 정합, 플러시·락 타임라인, PostgreSQL 18 락 지도) 및 4장 실험 메타데이터'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-21'
 // ---
-// [왜] 4축 비교 실험실 화면에서 개념 설명 데이터와 UI 렌더링을 분리해 가독성을 높이고,
+// [왜] 동시성 제어 4축 비교 실험실 화면에서 개념 설명 데이터와 UI 렌더링을 분리해 가독성을 높이고,
 //   실제 코드·바이트코드 검증 근거(Flyway→jOOQ↔JPA, Hibernate 7.4 FOR NO KEY UPDATE, PostgreSQL 18 행 잠금 충돌)를 단일 위치에 고정한다.
 // [동작] 최상단 이론·용어 소개 데이터(THEORETICAL_CONCEPTS), 1~3장 구조화 데이터와 EXP1·EXP2·EXP3 실험 설명, 단순성 등급 라벨 매핑 함수를 순수 상수·함수로 제공한다.
-// [확인] src/app/lock-lab/page.test.tsx 및 e2e/dp-exhaustive-paths.spec.ts로 검증한다.
-// [한계] 실행 수치 자체는 정적 상수가 아니라 백엔드 HTTP REST(/api/v1/experiments/lock-lab/*) 응답을 그대로 렌더링한다.
+// [확인] src/app/concurrency-lab/page.test.tsx 및 e2e/dp-exhaustive-paths.spec.ts로 검증한다.
+// [한계] 실행 수치 자체는 정적 상수가 아니라 백엔드 HTTP REST(/api/v1/experiments/concurrency-lab/*) 응답을 그대로 렌더링한다.
 
-import type { SimplicityGrade, SingleLockLabExperimentId, SingleLockLabVariantId } from "@/api/types";
+import type { SimplicityGrade, SingleConcurrencyLabExperimentId, SingleConcurrencyLabVariantId } from "@/api/types";
 
 export interface TheoreticalConceptItem {
   id: string;
@@ -46,14 +46,14 @@ export interface PgRowLockRow {
   usage: string;
 }
 
-export interface LockLabExperimentMeta {
-  id: SingleLockLabExperimentId;
+export interface ConcurrencyLabExperimentMeta {
+  id: SingleConcurrencyLabExperimentId;
   shortTitle: string;
   title: string;
   reconciliationLink: string;
   workloadSummary: string;
   variants: Record<
-    SingleLockLabVariantId,
+    SingleConcurrencyLabVariantId,
     {
       label: string;
       focus: string;
@@ -193,10 +193,10 @@ export const PG_ROW_LOCKS: readonly PgRowLockRow[] = [
   },
 ];
 
-export const LOCK_LAB_EXPERIMENTS_BY_ID: Record<SingleLockLabExperimentId, LockLabExperimentMeta> = {
+export const CONCURRENCY_LAB_EXPERIMENTS_BY_ID: Record<SingleConcurrencyLabExperimentId, ConcurrencyLabExperimentMeta> = {
   EXP1: {
     id: "EXP1",
-    shortTitle: "실험 1 · 매장 쓰기 행 락",
+    shortTitle: "실험 1 · 매장 쓰기 경합 제어",
     title: "매장 누진 로열티 쓰기 경합 + 자식 외래 키 FOR KEY SHARE 충돌 비교",
     reconciliationLink: "원장 기장 단계에서 Write Skew가 발생하면 배달 플랫폼 주문 순액과 복식부기 원장이 처음부터 어긋납니다.",
     workloadSummary: "동일 매장에 누진제 신규 주문 4스레드 + 중복 웹훅 3스레드 + 자식 외래 키(FOR KEY SHARE) 삽입 3스레드 = 총 10스레드(HikariCP 풀 10 이내 순수 DB 락 경합)",
@@ -232,10 +232,10 @@ export const LOCK_LAB_EXPERIMENTS_BY_ID: Record<SingleLockLabExperimentId, LockL
   },
 };
 
-export const LOCK_LAB_EXPERIMENTS: readonly LockLabExperimentMeta[] = [
-  LOCK_LAB_EXPERIMENTS_BY_ID.EXP1,
-  LOCK_LAB_EXPERIMENTS_BY_ID.EXP2,
-  LOCK_LAB_EXPERIMENTS_BY_ID.EXP3,
+export const CONCURRENCY_LAB_EXPERIMENTS: readonly ConcurrencyLabExperimentMeta[] = [
+  CONCURRENCY_LAB_EXPERIMENTS_BY_ID.EXP1,
+  CONCURRENCY_LAB_EXPERIMENTS_BY_ID.EXP2,
+  CONCURRENCY_LAB_EXPERIMENTS_BY_ID.EXP3,
 ];
 
 export function simplicityGradeLabel(grade: SimplicityGrade): string {

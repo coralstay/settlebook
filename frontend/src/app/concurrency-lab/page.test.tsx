@@ -1,59 +1,59 @@
 // ---
-// title: frontend/src/app/lock-lab/page.test.tsx
-// description: '동시성·락 4축 실험실(/lock-lab) 5장 구성·고정 4축 게이지·순수 HTTP A/B/C 라이브 실행·키셋 무한 스크롤·권한 분기 테스트'
+// title: frontend/src/app/concurrency-lab/page.test.tsx
+// description: '동시성 제어 4축 실험실(/concurrency-lab) 5장 구성·고정 4축 게이지·순수 HTTP A/B/C 라이브 실행·키셋 무한 스크롤·권한 분기 테스트'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-21'
 // ---
-// [왜] 독립 메뉴(/lock-lab) 최상단의 3자 대사 연결 설명, Flyway→jOOQ↔JPA·플러시 시점·PostgreSQL 18 락 지도,
+// [왜] 독립 메뉴(/concurrency-lab) 최상단의 3자 대사 연결 설명, Flyway→jOOQ↔JPA·플러시 시점·PostgreSQL 18 락 지도,
 //   표준 HTTP REST A/B/C 실행 및 키셋 커서 무한 스크롤, 읽기 전용 권한 차단이 회귀 없이 동작해야 한다.
-// [동작] 준비: apiClient.listLockLabRuns·runLockLab 및 useAuth 모의 → 실행: LockLabPage 렌더링·전략 포커스 전환·
+// [동작] 준비: apiClient.listConcurrencyLabRuns·runConcurrencyLab 및 useAuth 모의 → 실행: ConcurrencyLabPage 렌더링·전략 포커스 전환·
 //   EXP1/EXP2 전환·A안/COMPARE_ALL 실행·키셋 다음 페이지 로드 → 단언: 5개 섹션 노출, 4축 게이지 갱신, REST 호출 인자, 권한 비활성화.
-// [확인] cd frontend && npx vitest run src/app/lock-lab
-// [한계] 실제 PostgreSQL 18 락 경합과 IntersectionObserver 스크롤은 LockLabIntegrationTest 및 Playwright E2E가 검증한다.
+// [확인] cd frontend && npx vitest run src/app/concurrency-lab
+// [한계] 실제 PostgreSQL 18 동시성 경합과 IntersectionObserver 스크롤은 ConcurrencyLabIntegrationTest 및 Playwright E2E가 검증한다.
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { apiClient } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
-import { makeLockLabHistoryPage, makeLockLabRunRecord, makeLockLabVariantResult } from "@/test/builders";
+import { makeConcurrencyLabHistoryPage, makeConcurrencyLabRunRecord, makeConcurrencyLabVariantResult } from "@/test/builders";
 import { authValue } from "@/test/fixtures";
-import LockLabPage from "./page";
+import ConcurrencyLabPage from "./page";
 
 const api = vi.hoisted(() => ({
-  listLockLabRuns: vi.fn<typeof apiClient.listLockLabRuns>(),
-  runLockLab: vi.fn<typeof apiClient.runLockLab>(),
+  listConcurrencyLabRuns: vi.fn<typeof apiClient.listConcurrencyLabRuns>(),
+  runConcurrencyLab: vi.fn<typeof apiClient.runConcurrencyLab>(),
 }));
 
 vi.mock("@/components/auth-provider", () => ({ useAuth: vi.fn() }));
 vi.mock("@/api/client", () => ({ apiClient: api }));
 
-describe("LockLabPage", () => {
+describe("ConcurrencyLabPage", () => {
   let auth: ReturnType<typeof authValue>;
 
   beforeEach(() => {
     auth = authValue();
     vi.mocked(useAuth).mockReturnValue(auth);
-    api.listLockLabRuns.mockReset();
-    api.runLockLab.mockReset();
-    api.listLockLabRuns.mockResolvedValue(
-      makeLockLabHistoryPage({
-        items: [makeLockLabRunRecord({ seq: 3 })],
+    api.listConcurrencyLabRuns.mockReset();
+    api.runConcurrencyLab.mockReset();
+    api.listConcurrencyLabRuns.mockResolvedValue(
+      makeConcurrencyLabHistoryPage({
+        items: [makeConcurrencyLabRunRecord({ seq: 3 })],
         hasNext: true,
         nextCursorSeq: 3,
         totalCount: 5,
       })
     );
-    api.runLockLab.mockResolvedValue(
-      makeLockLabRunRecord({
+    api.runConcurrencyLab.mockResolvedValue(
+      makeConcurrencyLabRunRecord({
         seq: 4,
-        runId: "locklab-exp1-a-4",
+        runId: "concurrencylab-exp1-a-4",
         experimentId: "EXP1",
         variant: "A",
         results: [
-          makeLockLabVariantResult({
+          makeConcurrencyLabVariantResult({
             experimentId: "EXP1",
             variant: "A",
             variantTitle: "A안 · 무잠금 (READ COMMITTED)",
@@ -76,9 +76,9 @@ describe("LockLabPage", () => {
   });
 
   it("renders the top 3-way reconciliation explanation, core theory glossary, chapters 1-5, and updates the sticky 4-axis gauge when focusing A/B/C", async () => {
-    render(<LockLabPage />);
-    expect(await screen.findByTestId("lock-lab-why-reconciliation")).toBeTruthy();
-    const glossary = screen.getByTestId("lock-lab-theory-glossary");
+    render(<ConcurrencyLabPage />);
+    expect(await screen.findByTestId("concurrency-lab-why-reconciliation")).toBeTruthy();
+    const glossary = screen.getByTestId("concurrency-lab-theory-glossary");
     expect(glossary.textContent).toContain("ACID");
     expect(glossary.textContent).toContain("트랜잭션 아웃박스 패턴");
     expect(glossary.textContent).toContain("CAP 정리");
@@ -103,13 +103,13 @@ describe("LockLabPage", () => {
   });
 
   it("executes live A/B/C comparisons via standard HTTP REST and loads next keyset page", async () => {
-    render(<LockLabPage />);
-    await screen.findByTestId("locklab-history-seq-3");
+    render(<ConcurrencyLabPage />);
+    await screen.findByTestId("concurrencylab-history-seq-3");
 
-    // Run EXP1 A안 via POST /api/v1/experiments/lock-lab/run
+    // Run EXP1 A안 via POST /api/v1/experiments/concurrency-lab/run
     fireEvent.click(screen.getByRole("button", { name: "A안 실행" }));
     await waitFor(() => {
-      expect(api.runLockLab).toHaveBeenCalledWith("access-token", "EXP1", "A");
+      expect(api.runConcurrencyLab).toHaveBeenCalledWith("access-token", "EXP1", "A");
     });
     expect(auth.notify).toHaveBeenCalledWith("success", expect.stringContaining("EXP1 (A) 실측 완료"));
 
@@ -117,13 +117,13 @@ describe("LockLabPage", () => {
     fireEvent.click(screen.getByTestId("exp-tab-EXP2"));
     fireEvent.click(screen.getByRole("button", { name: /EXP2 A·B·C 3종 동시 비교 실행/ }));
     await waitFor(() => {
-      expect(api.runLockLab).toHaveBeenCalledWith("access-token", "EXP2", "COMPARE_ALL");
+      expect(api.runConcurrencyLab).toHaveBeenCalledWith("access-token", "EXP2", "COMPARE_ALL");
     });
 
     // Filter history by EXP1 and load next keyset page
-    api.listLockLabRuns.mockResolvedValueOnce(
-      makeLockLabHistoryPage({
-        items: [makeLockLabRunRecord({ seq: 2, runId: "locklab-exp1-2" })],
+    api.listConcurrencyLabRuns.mockResolvedValueOnce(
+      makeConcurrencyLabHistoryPage({
+        items: [makeConcurrencyLabRunRecord({ seq: 2, runId: "concurrencylab-exp1-2" })],
         hasNext: false,
         nextCursorSeq: 0,
         totalCount: 2,
@@ -131,18 +131,18 @@ describe("LockLabPage", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /이전 실행 이력 더 불러오기/ }));
     await waitFor(() => {
-      expect(api.listLockLabRuns).toHaveBeenCalledWith(
+      expect(api.listConcurrencyLabRuns).toHaveBeenCalledWith(
         "access-token",
         { cursorSeq: 3, limit: 3, experimentId: "ALL" }
       );
     });
-    expect(await screen.findByTestId("locklab-history-seq-2")).toBeTruthy();
+    expect(await screen.findByTestId("concurrencylab-history-seq-2")).toBeTruthy();
   });
 
   it("disables execution buttons for read-only viewers while keeping all chapters readable", async () => {
     vi.mocked(useAuth).mockReturnValue(authValue({ canWrite: false }));
-    render(<LockLabPage />);
-    await screen.findByTestId("lock-lab-why-reconciliation");
+    render(<ConcurrencyLabPage />);
+    await screen.findByTestId("concurrency-lab-why-reconciliation");
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "A안 실행" }).disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>("button", { name: /EXP1 A·B·C 3종 동시 비교 실행/ }).disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>("button", { name: /전체 3개 실험\(9종\) 일괄 실행/ }).disabled).toBe(true);

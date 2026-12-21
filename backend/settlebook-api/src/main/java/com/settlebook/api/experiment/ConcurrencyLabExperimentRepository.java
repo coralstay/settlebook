@@ -1,18 +1,18 @@
 // ---
-// title: settlebook-api/experiment/LockLabExperimentRepository
+// title: settlebook-api/experiment/ConcurrencyLabExperimentRepository
 // description: '4축 무게중심 비교 실험(EXP1·EXP2·EXP3)의 대조군(무잠금·FOR UPDATE·트랜잭션 내 외부 입출력·READ COMMITTED) SQL을 격리 실행하는 jOOQ 어댑터'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-21'
 // ---
-// [왜] 운영 서비스(DeliveryEventIngestionService·VoucherDispatchService·ReconciliationService)의 안전한 락 구현을
+// [왜] 운영 서비스(DeliveryEventIngestionService·VoucherDispatchService·ReconciliationService)의 안전한 동시성 제어 구현을
 //   실험 플래그로 오염시키지 않고, 실제 PostgreSQL 18에서 A/B/C 무게중심 전략 차이를 실측 비교해야 한다.
 // [동작] ARCHIVED 임시 테넌트의 행 수준 보안 트랜잭션 내부에서 ① stores FOR UPDATE vs FOR NO KEY UPDATE 및
 //   자식 테이블 외래 키 FOR KEY SHARE 삽입, ② accounting_vouchers FOR UPDATE 잠금 유지,
 //   ③ READ COMMITTED vs REPEATABLE READ 찢어진 읽기 대조 쿼리를 jOOQ로 수행한다.
-// [확인] LockLabIntegrationTest 및 ArchitectureBoundaryTest로 검증한다.
+// [확인] ConcurrencyLabIntegrationTest 및 ArchitectureBoundaryTest로 검증한다.
 // [한계] 모든 메서드는 실험 전용 ARCHIVED 테넌트의 TenantTransactionExecutor 경계 안에서만 호출해야 한다.
 
 package com.settlebook.api.experiment;
@@ -40,11 +40,11 @@ import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
 /**
- * Isolated jOOQ persistence adapter for real PostgreSQL 18 A/B/C lock trade-off experiments.
+ * Isolated jOOQ persistence adapter for real PostgreSQL 18 A/B/C concurrency control trade-off experiments.
  */
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class LockLabExperimentRepository {
+class ConcurrencyLabExperimentRepository {
 
 	private final DSLContext dsl;
 
@@ -243,7 +243,7 @@ class LockLabExperimentRepository {
 	}
 
 	boolean tryAcquireAdvisoryLock(UUID tenantId, LocalDate businessDate) {
-		String key = "locklab-recon:" + tenantId + ":" + businessDate;
+		String key = "concurrency-lab-recon:" + tenantId + ":" + businessDate;
 		Boolean acquired = dsl.fetchValue(
 			DSL.field("pg_try_advisory_xact_lock(hashtextextended({0}, 0))", Boolean.class, DSL.val(key))
 		);

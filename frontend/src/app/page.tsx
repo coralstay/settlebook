@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 경영진과 재무 운영자가 로그인 직후 당월 매출·수수료·순정산액, 플랫폼별 비중, 최근 대사·회로 차단기 상태를 한눈에 보되 각 섹션 컴포넌트를 명확히 분리한다.
 // [동작] Promise.all로 5개 API를 병렬 조회해 lib/overview-aggregates의 순수 함수로 KPI·영업일 오름차순 시계열·총매출 내림차순 플랫폼 집계를 계산하고 OverviewKpiCards, DailySalesTrendChart, PlatformAndStoreSidebar, RecentLedgersTable에 전달한다.
@@ -203,11 +203,11 @@ export default function OverviewPage() {
                 3자 대사 점검
               </Link>
               <Link
-                href="/lock-lab"
+                href="/concurrency-lab"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
               >
                 <Gauge className="h-3.5 w-3.5" />
-                동시성 실험실
+                동시성 제어 실험실
               </Link>
             </div>
           )}

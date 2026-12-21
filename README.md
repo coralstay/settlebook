@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-13'
-updated_date: '2026-12-20'
+updated_date: '2026-12-21'
 ---
 
 # Settlebook
@@ -52,7 +52,7 @@ flowchart LR
 | **데이터·영속성** | `PostgreSQL 18` 제3정규형 상한 17개 테이블, `Flyway V1~V7`, 월별 `RANGE` 파티셔닝, 비슈퍼유저 행 수준 보안, `DDD + JPA(단건 쓰기·잠금) + jOOQ(대사·키셋·배치)` |
 | **인증·보안** | 이중 `Spring Security` 체인 (`RS256` 제이슨 웹 토큰·리프레시 회전 / 외부 웹훅 `HMAC-SHA256` 5분 창), `Cloud Armor`, `Secret Manager` |
 | **비동기·회복** | `PostgreSQL` 트랜잭션 아웃박스(`FOR UPDATE SKIP LOCKED`) + `Google Cloud Pub/Sub` + `@HttpExchange` + `Resilience4j` 회로 차단기 |
-| **프론트엔드** | `Next.js 16`, `React 19`, `TypeScript 6.0.3`, `Tailwind CSS 4`, `Recharts` 9개 업무 화면(대시보드·원장·주문/부분환불·규칙·대사/마감·락 실험실·전표·시뮬레이터·운영관리/비밀키회전), 비루트 `standalone` 컨테이너 |
+| **프론트엔드** | `Next.js 16`, `React 19`, `TypeScript 6.0.3`, `Tailwind CSS 4`, `Recharts` 9개 업무 화면(대시보드·원장·주문/부분환불·규칙·대사/마감·동시성 제어 실험실·전표·시뮬레이터·운영관리/비밀키회전), 비루트 `standalone` 컨테이너 |
 | **클라우드·배포** | 기본 `Google Cloud Run v2` 서버리스(`min=0`, `Direct VPC Egress`, 비공개 `Cloud SQL 18`), `production` 승인 + 3계층 카나리(`1% → 5% → 25% → 50%`)·`50:50` A/B 창·블루-그린(`0% green` 스테이징→일괄 전환) |
 
 - **정산 · 전표 · 대사 흐름**: ① 배달 플랫폼 웹훅 서명 검증·복합 유니크 중복 억제 → ② 고객사 버전 규칙 기반 수수료·로열티·부가가치세 계산 및 불변 복식부기 원장(지연 균형 트리거)·아웃박스 원자 기록 → ③ `Pub/Sub` + 회로 차단기 + `idempotencyKey` 기반 외부 회계 전표 발행 → ④ 내부 1계층 및 외부 정본 2계층 3자 차액 대사.

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 브라우저 종단간 테스트를 결정적으로 돌리려면 PostgreSQL·Pub/Sub·Spring 백엔드 없이도 화면이 부르는 모든 API에 응답해야
 //   하는데, 손으로 만든 응답이 실제 백엔드와 어긋나면 테스트가 거짓 통과한다. 백엔드가 필드 단위로 고정하는 같은 계약 파일
@@ -25,6 +25,9 @@ import type {
   AuthSession,
   ChaosSnapshot,
   CircuitBreakerStatus,
+  ConcurrencyLabExperimentId,
+  ConcurrencyLabRunRecordView,
+  ConcurrencyLabVariantId,
   DailySettlementView,
   ExperimentExecutionEngine,
   ExperimentReportView,
@@ -33,9 +36,6 @@ import type {
   ExperimentStreamEvent,
   ExternalReconciliationDiffView,
   KeysetLedgerPage,
-  LockLabExperimentId,
-  LockLabRunRecordView,
-  LockLabVariantId,
   OrderSummaryView,
   ReconciliationRunView,
   RuleSnapshot,
@@ -50,6 +50,8 @@ import {
   makeAdminUser,
   makeCapabilities,
   makeCircuitBreaker,
+  makeConcurrencyLabRunRecord,
+  makeConcurrencyLabVariantResult,
   makeDaily,
   makeDailyBatchGenerationResult,
   makeEntry,
@@ -58,8 +60,6 @@ import {
   makeExternalGroundTruthReport,
   makeExternalReconciliationDiff,
   makeLine,
-  makeLockLabRunRecord,
-  makeLockLabVariantResult,
   makeManualAdjustmentResult,
   makeOpsStatus,
   makeOrderDetail,
@@ -184,12 +184,12 @@ export class MockBackend {
   circuitBreaker: CircuitBreakerStatus = makeCircuitBreaker();
   chaos: ChaosSnapshot = { erpFailureMode: "NONE", remainingFailures: 0, latencyMs: 0 };
   experimentReport: ExperimentReportView = makeExperimentReport();
-  lockLabRuns: LockLabRunRecordView[] = [
-    makeLockLabRunRecord({ seq: 5, runId: "seed-exp3-5", experimentId: "EXP3", variant: "COMPARE_ALL", executedAt: "2026-12-17T09:00:40Z", results: [makeLockLabVariantResult({ experimentId: "EXP3", variant: "C" })] }),
-    makeLockLabRunRecord({ seq: 4, runId: "seed-exp2-4", experimentId: "EXP2", variant: "COMPARE_ALL", executedAt: "2026-12-17T09:00:30Z", results: [makeLockLabVariantResult({ experimentId: "EXP2", variant: "C" })] }),
-    makeLockLabRunRecord({ seq: 3, runId: "seed-exp1-3", experimentId: "EXP1", variant: "COMPARE_ALL", executedAt: "2026-12-17T09:00:20Z" }),
-    makeLockLabRunRecord({ seq: 2, runId: "seed-exp2-2", experimentId: "EXP2", variant: "B", executedAt: "2026-12-17T09:00:10Z", results: [makeLockLabVariantResult({ experimentId: "EXP2", variant: "B" })] }),
-    makeLockLabRunRecord({ seq: 1, runId: "seed-exp1-1", experimentId: "EXP1", variant: "A", executedAt: "2026-12-17T09:00:00Z", results: [makeLockLabVariantResult({ experimentId: "EXP1", variant: "A", axes: { consistencyPassed: false, consistencyViolations: 1, consistencySummary: "쓰기 스큐 발생", throughputOpsPerSec: 155, throughputSummary: "155건/초", latencyP50Ms: 18, latencyP95Ms: 35, latencySummary: "p95 35ms", simplicityGrade: "HIGH", simplicitySummary: "행 잠금 0개" } })] }),
+  concurrencyLabRuns: ConcurrencyLabRunRecordView[] = [
+    makeConcurrencyLabRunRecord({ seq: 5, runId: "seed-exp3-5", experimentId: "EXP3", variant: "COMPARE_ALL", executedAt: "2026-12-17T09:00:40Z", results: [makeConcurrencyLabVariantResult({ experimentId: "EXP3", variant: "C" })] }),
+    makeConcurrencyLabRunRecord({ seq: 4, runId: "seed-exp2-4", experimentId: "EXP2", variant: "COMPARE_ALL", executedAt: "2026-12-17T09:00:30Z", results: [makeConcurrencyLabVariantResult({ experimentId: "EXP2", variant: "C" })] }),
+    makeConcurrencyLabRunRecord({ seq: 3, runId: "seed-exp1-3", experimentId: "EXP1", variant: "COMPARE_ALL", executedAt: "2026-12-17T09:00:20Z" }),
+    makeConcurrencyLabRunRecord({ seq: 2, runId: "seed-exp2-2", experimentId: "EXP2", variant: "B", executedAt: "2026-12-17T09:00:10Z", results: [makeConcurrencyLabVariantResult({ experimentId: "EXP2", variant: "B" })] }),
+    makeConcurrencyLabRunRecord({ seq: 1, runId: "seed-exp1-1", experimentId: "EXP1", variant: "A", executedAt: "2026-12-17T09:00:00Z", results: [makeConcurrencyLabVariantResult({ experimentId: "EXP1", variant: "A", axes: { consistencyPassed: false, consistencyViolations: 1, consistencySummary: "쓰기 스큐 발생", throughputOpsPerSec: 155, throughputSummary: "155건/초", latencyP50Ms: 18, latencyP95Ms: 35, latencySummary: "p95 35ms", simplicityGrade: "HIGH", simplicitySummary: "행 잠금 0개" } })] }),
   ];
   experimentRuns: ExperimentRunRecord[] = makeExperimentReport().scenarios.map((s, idx): ExperimentRunRecord => ({
     seq: idx + 1,
@@ -376,11 +376,11 @@ export class MockBackend {
           })
         );
       }
-      case "GET /api/v1/experiments/lock-lab/runs": {
+      case "GET /api/v1/experiments/concurrency-lab/runs": {
         const cursorSeq = Number(query.cursorSeq ?? "0");
         const limit = Math.max(1, Math.min(50, Number(query.limit ?? "4")));
         const expFilter = query.experimentId;
-        const filtered = this.lockLabRuns.filter(
+        const filtered = this.concurrencyLabRuns.filter(
           (r) => !expFilter || expFilter === "ALL" || r.experimentId === expFilter || r.results.some((x) => x.experimentId === expFilter)
         );
         const afterCursor = cursorSeq > 0 ? filtered.filter((r) => r.seq < cursorSeq) : filtered;
@@ -389,14 +389,14 @@ export class MockBackend {
         const nextCursorSeq = hasNext ? (items.at(-1)?.seq ?? 0) : 0;
         return respond(200, { items, hasNext, nextCursorSeq, totalCount: filtered.length });
       }
-      case "POST /api/v1/experiments/lock-lab/run": {
-        const { experimentId, variant } = body as { experimentId: LockLabExperimentId; variant: LockLabVariantId };
-        const nextSeq = (this.lockLabRuns[0]?.seq ?? 0) + 1;
+      case "POST /api/v1/experiments/concurrency-lab/run": {
+        const { experimentId, variant } = body as { experimentId: ConcurrencyLabExperimentId; variant: ConcurrencyLabVariantId };
+        const nextSeq = (this.concurrencyLabRuns[0]?.seq ?? 0) + 1;
         const exps = experimentId === "ALL" ? (["EXP1", "EXP2", "EXP3"] as const) : ([experimentId] as const);
         const variants = variant === "COMPARE_ALL" ? (["A", "B", "C"] as const) : ([variant] as const);
         const results = exps.flatMap((exp) =>
           variants.map((v) =>
-            makeLockLabVariantResult({
+            makeConcurrencyLabVariantResult({
               experimentId: exp,
               variant: v,
               variantTitle: `${v}안 · ${exp} 실측`,
@@ -415,16 +415,16 @@ export class MockBackend {
             })
           )
         );
-        const record = makeLockLabRunRecord({
+        const record = makeConcurrencyLabRunRecord({
           seq: nextSeq,
-          runId: `locklab-${experimentId.toLowerCase()}-${variant.toLowerCase()}-${nextSeq}`,
+          runId: `concurrencylab-${experimentId.toLowerCase()}-${variant.toLowerCase()}-${nextSeq}`,
           experimentId,
           variant,
           executedAt: "2026-12-17T09:10:00Z",
           totalDurationMs: 240,
           results,
         });
-        this.lockLabRuns = [record, ...this.lockLabRuns];
+        this.concurrencyLabRuns = [record, ...this.concurrencyLabRuns];
         return respond(200, record);
       }
       case "GET /api/grpc/experiments/runs": {

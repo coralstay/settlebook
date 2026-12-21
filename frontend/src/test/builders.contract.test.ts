@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 생성기는 api/types.ts 타입으로 모든 필드를 채우므로, 그 출력이 계약의 "모든 필드 존재·선언 안 된 필드 없음·형식 일치"를
 //   통과하면 프론트엔드 타입과 백엔드 계약이 필드 이름·타입·형식까지 같다는 뜻이 된다(StoreView.businessNumber처럼 이름이 어긋난
@@ -23,6 +23,9 @@ import {
   makeAdminUser,
   makeCapabilities,
   makeCircuitBreaker,
+  makeConcurrencyLabHistoryPage,
+  makeConcurrencyLabRunRecord,
+  makeConcurrencyLabVariantResult,
   makeDaily,
   makeDailyBatchGenerationResult,
   makeEntry,
@@ -31,9 +34,6 @@ import {
   makeExternalGroundTruthReport,
   makeExternalReconciliationDiff,
   makeLine,
-  makeLockLabHistoryPage,
-  makeLockLabRunRecord,
-  makeLockLabVariantResult,
   makeManualAdjustmentResult,
   makeOpsStatus,
   makeOrderDetail,
@@ -92,9 +92,9 @@ const SAMPLES: Record<string, unknown> = {
   ExperimentReportView: makeExperimentReport(),
   ExperimentExecutionView: makeExperimentExecution(),
   ScenarioExecutionResultView: makeScenarioExecutionResult(),
-  LockLabHistoryPageView: makeLockLabHistoryPage(),
-  LockLabRunRecordView: makeLockLabRunRecord(),
-  LockLabVariantResultView: makeLockLabVariantResult(),
+  ConcurrencyLabHistoryPageView: makeConcurrencyLabHistoryPage(),
+  ConcurrencyLabRunRecordView: makeConcurrencyLabRunRecord(),
+  ConcurrencyLabVariantResultView: makeConcurrencyLabVariantResult(),
 };
 
 /** 응답 픽스처가 없는 계약 스키마와 그 이유. */
@@ -121,8 +121,8 @@ const NOT_A_FRONTEND_RESPONSE: Record<string, string> = {
   ReopenAccountingPeriodRequest: "요청 전용(회계 기간 마감 해제 요청 본문)",
   RotateWebhookSecretRequest: "요청 전용(웹훅 비밀키 회전 요청 본문)",
   RunExperimentRequest: "요청 전용(Playwright가 화면이 보낸 본문을 검사)",
-  RunLockLabRequest: "요청 전용(Playwright가 화면이 보낸 본문을 검사)",
-  FourAxisScoreView: "LockLabVariantResultView 안에서 검사",
+  RunConcurrencyLabRequest: "요청 전용(Playwright가 화면이 보낸 본문을 검사)",
+  FourAxisScoreView: "ConcurrencyLabVariantResultView 안에서 검사",
   RunReconciliationRequest: "요청 전용(Playwright가 화면이 보낸 본문을 검사)",
   UpdateStoreRequest: "요청 전용(매장 수정 요청 본문)",
   UpdateUserRequest: "요청 전용(사용자 수정 요청 본문)",

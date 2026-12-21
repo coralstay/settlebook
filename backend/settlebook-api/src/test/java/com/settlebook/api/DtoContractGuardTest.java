@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 단일 거대 테스트에 여러 DTO 검증을 몰아넣으면 Assertion Roulette(Gerard Meszaros)이 생기고, 경계 한쪽만 검증하면
 //   off-by-one 결함과 복합 조건 조합 누락이 숨어든다. OpenAPI 계약 26개 스키마와 자바 DTO의 1:1 매핑·null 가드·
@@ -30,8 +30,8 @@ import com.settlebook.api.admin.AdminService;
 import com.settlebook.api.domain.auth.RefreshTokenEntity;
 import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;
 import com.settlebook.api.domain.tenant.UserEntity;
+import com.settlebook.api.experiment.ConcurrencyLabViews;
 import com.settlebook.api.experiment.ExperimentViews;
-import com.settlebook.api.experiment.LockLabViews;
 import com.settlebook.api.feature.FeatureFlagService;
 import com.settlebook.api.ingestion.DeliveryEventIngestionService;
 import com.settlebook.api.ingestion.NormalizedDeliveryCommand;
@@ -104,6 +104,9 @@ class DtoContractGuardTest {
 		Map.entry("CapabilitiesView", FeatureFlagService.CapabilitiesView.class),
 		Map.entry("CircuitBreakerStatus", VoucherDispatchService.CircuitBreakerStatus.class),
 		Map.entry("CloseAccountingPeriodRequest", AccountingController.CloseAccountingPeriodRequest.class),
+		Map.entry("ConcurrencyLabHistoryPageView", ConcurrencyLabViews.ConcurrencyLabHistoryPageView.class),
+		Map.entry("ConcurrencyLabRunRecordView", ConcurrencyLabViews.ConcurrencyLabRunRecordView.class),
+		Map.entry("ConcurrencyLabVariantResultView", ConcurrencyLabViews.ConcurrencyLabVariantResultView.class),
 		Map.entry("CouponPolicy", SettlementRuleSpec.CouponPolicy.class),
 		Map.entry("CreateManualAdjustmentRequest", AccountingController.CreateManualAdjustmentRequest.class),
 		Map.entry("CreatePartialRefundRequest", OrderController.CreatePartialRefundRequest.class),
@@ -119,7 +122,7 @@ class DtoContractGuardTest {
 		Map.entry("ExternalGroundTruthReport", ExternalReconciliationEvaluator.ExternalGroundTruthReport.class),
 		Map.entry("ExternalPlatformOrderItem", ExternalReconciliationEvaluator.ExternalPlatformOrderItem.class),
 		Map.entry("ExternalReconciliationDiffView", ReconciliationService.ExternalReconciliationDiffView.class),
-		Map.entry("FourAxisScoreView", LockLabViews.FourAxisScoreView.class),
+		Map.entry("FourAxisScoreView", ConcurrencyLabViews.FourAxisScoreView.class),
 		Map.entry("GenerateDailyBatchRequest", VoucherController.GenerateDailyBatchRequest.class),
 		Map.entry("IngestionOutcome", DeliveryEventIngestionService.IngestionOutcome.class),
 		Map.entry("KeysetLedgerPage", SettlementReportService.KeysetLedgerPage.class),
@@ -127,9 +130,6 @@ class DtoContractGuardTest {
 		Map.entry("LedgerEntryView", SettlementReportService.LedgerEntryView.class),
 		Map.entry("LedgerLineDraft", SettlementCalculationResult.LedgerLineDraft.class),
 		Map.entry("LedgerLineView", SettlementReportService.LedgerLineView.class),
-		Map.entry("LockLabHistoryPageView", LockLabViews.LockLabHistoryPageView.class),
-		Map.entry("LockLabRunRecordView", LockLabViews.LockLabRunRecordView.class),
-		Map.entry("LockLabVariantResultView", LockLabViews.LockLabVariantResultView.class),
 		Map.entry("LoginRequest", AuthController.LoginRequest.class),
 		Map.entry("ManualAdjustmentResultView", AccountingPeriodService.ManualAdjustmentResultView.class),
 		Map.entry("MetricComparisonView", ExperimentViews.MetricComparisonView.class),
@@ -150,8 +150,8 @@ class DtoContractGuardTest {
 		Map.entry("RoyaltyPolicy", SettlementRuleSpec.RoyaltyPolicy.class),
 		Map.entry("RoyaltyTier", SettlementRuleSpec.RoyaltyTier.class),
 		Map.entry("RuleSnapshot", TenantRuleService.RuleSnapshot.class),
+		Map.entry("RunConcurrencyLabRequest", ConcurrencyLabViews.RunConcurrencyLabRequest.class),
 		Map.entry("RunExperimentRequest", ExperimentViews.RunExperimentRequest.class),
-		Map.entry("RunLockLabRequest", LockLabViews.RunLockLabRequest.class),
 		Map.entry("RunReconciliationRequest", ReconciliationController.RunReconciliationRequest.class),
 		Map.entry("ScenarioExecutionResultView", ExperimentViews.ScenarioExecutionResultView.class),
 		Map.entry("SettlementCalculationResult", SettlementCalculationResult.class),
@@ -900,14 +900,14 @@ class DtoContractGuardTest {
 			new ExperimentViews.ReproducibleCommandView("CMD_ALL", "전체 실행", "make experiment", "설명");
 		ExperimentViews.ScenarioExecutionResultView execResultView =
 			new ExperimentViews.ScenarioExecutionResultView("C2", "CONCURRENCY", "단일 전표 증폭", true, 120L, "통과", "make experiment SCENARIO=C2", Map.of("erpPostCallsOnSuccess", 1), List.of("POST 1회"));
-		LockLabViews.FourAxisScoreView fourAxisScore = new LockLabViews.FourAxisScoreView(
+		ConcurrencyLabViews.FourAxisScoreView fourAxisScore = new ConcurrencyLabViews.FourAxisScoreView(
 			true, 0, "오류 0건", 61L, "61건/초", 55L, 125L, "p95 125ms", "LOW", "규칙 분기 필요"
 		);
-		LockLabViews.LockLabVariantResultView lockVariantResult = new LockLabViews.LockLabVariantResultView(
+		ConcurrencyLabViews.ConcurrencyLabVariantResultView concurrencyVariantResult = new ConcurrencyLabViews.ConcurrencyLabVariantResultView(
 			"EXP1", "C", "C안", "FOR NO KEY UPDATE", "균형", 165L, fourAxisScore, Map.of("royalty", "3400"), List.of("통과")
 		);
-		LockLabViews.LockLabRunRecordView lockRunRecord = new LockLabViews.LockLabRunRecordView(
-			1L, "locklab-exp1-c-1", "EXP1", "C", NOW, 165L, List.of(lockVariantResult)
+		ConcurrencyLabViews.ConcurrencyLabRunRecordView concurrencyRunRecord = new ConcurrencyLabViews.ConcurrencyLabRunRecordView(
+			1L, "concurrencylab-exp1-c-1", "EXP1", "C", NOW, 165L, List.of(concurrencyVariantResult)
 		);
 
 		AccountingPeriodService.AccountingPeriodEventView periodEventView =
@@ -939,6 +939,9 @@ class DtoContractGuardTest {
 		args.put("CapabilitiesView", new Object[]{"prod", ID.toString(), "TENANT_ADMIN", Map.of("dashboard_overview", true), List.of("dev_beta_analytics"), "settlebook-api-00008-ab1", Map.of("dashboard_insight_layout", "treatment")});
 		args.put("CircuitBreakerStatus", new Object[]{"erp", "CLOSED", 0.0f, 0, 5, 0L});
 		args.put("CloseAccountingPeriodRequest", new Object[]{null, DAY, "월말 마감 확정"});
+		args.put("ConcurrencyLabHistoryPageView", new Object[]{List.of(concurrencyRunRecord), true, 1L, 3});
+		args.put("ConcurrencyLabRunRecordView", new Object[]{1L, "concurrencylab-exp1-c-1", "EXP1", "C", NOW, 165L, List.of(concurrencyVariantResult)});
+		args.put("ConcurrencyLabVariantResultView", new Object[]{"EXP1", "C", "C안", "FOR NO KEY UPDATE", "균형", 165L, fourAxisScore, Map.of("royalty", "3400"), List.of("통과")});
 		args.put("CouponPolicy", new Object[]{5_000, 5_000, 0, SettlementRuleSpec.VatCouponTreatment.REDUCE_SUPPLY});
 		args.put("CreateManualAdjustmentRequest", new Object[]{null, ID, DAY, "1080", "미수금", "4010", "매출", 15_000L, "정산 차액 수동 보정", "adj-20261217-01", null});
 		args.put("CreatePartialRefundRequest", new Object[]{null, DAY, 5_000L, "메뉴 일부 품절 환불", "pref-20261217-01"});
@@ -962,9 +965,6 @@ class DtoContractGuardTest {
 		args.put("LedgerEntryView", new Object[]{ID, ID, DAY, 1, "ORIGINAL", null, 10_000L, 10_000L, "분개", NOW_OFFSET, List.of(lineView)});
 		args.put("LedgerLineDraft", new Object[]{(short) 1, EntrySide.DEBIT, "1080", "미수금", 10_000L, null});
 		args.put("LedgerLineView", new Object[]{(short) 1, "DEBIT", "1080", "미수금", 10_000L, null});
-		args.put("LockLabHistoryPageView", new Object[]{List.of(lockRunRecord), true, 1L, 3});
-		args.put("LockLabRunRecordView", new Object[]{1L, "locklab-exp1-c-1", "EXP1", "C", NOW, 165L, List.of(lockVariantResult)});
-		args.put("LockLabVariantResultView", new Object[]{"EXP1", "C", "C안", "FOR NO KEY UPDATE", "균형", 165L, fourAxisScore, Map.of("royalty", "3400"), List.of("통과")});
 		args.put("LoginRequest", new Object[]{"admin@settlebook.dev", "Settlebook!2026"});
 		args.put("ManualAdjustmentResultView", new Object[]{ID, ID, ID, DAY, 15_000L, "SOLO_SELF_APPROVED", false, "[ADJUSTMENT|SOLO_SELF_APPROVED|admin@settlebook.dev] 보정", NOW_OFFSET});
 		args.put("MetricComparisonView", new Object[]{"erpPostCallsOnSuccess", "외부 POST 호출 수", "8", "1", "-7", true});
@@ -985,8 +985,8 @@ class DtoContractGuardTest {
 		args.put("RoyaltyPolicy", new Object[]{SettlementRuleSpec.RoyaltyType.FLAT_RATE, 300, 0L, true, List.of(), 0});
 		args.put("RoyaltyTier", new Object[]{10_000_000L, 250});
 		args.put("RuleSnapshot", new Object[]{ID, ID, 1, NOW, ruleSpec});
+		args.put("RunConcurrencyLabRequest", new Object[]{"EXP1", "COMPARE_ALL"});
 		args.put("RunExperimentRequest", new Object[]{"ALL"});
-		args.put("RunLockLabRequest", new Object[]{"EXP1", "COMPARE_ALL"});
 		args.put("RunReconciliationRequest", new Object[]{null, DAY});
 		args.put("ScenarioExecutionResultView", new Object[]{"C2", "CONCURRENCY", "단일 전표 증폭", true, 120L, "통과", "make experiment SCENARIO=C2", Map.of("erpPostCallsOnSuccess", 1), List.of("POST 1회")});
 		args.put("SettlementCalculationResult", new Object[]{DAY, 1, 32_000L, 3_000L, 1_000L, 0L, 0L, 26_364L, 2_636L, 0L, 2_176L, 960L, 31_000L, 27_864L, ledgerDraft});

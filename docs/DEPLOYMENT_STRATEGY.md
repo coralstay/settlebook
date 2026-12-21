@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-20'
+updated_date: '2026-12-21'
 ---
 
 # Settlebook 배포 전략 — 서버리스 카나리 · A/B · 블루-그린 결합 명세
@@ -77,7 +77,7 @@ flowchart TD
 2. **`50% : 50%` 정지 구간 (A/B 실험 창)**:
    - [rollout-control.yml](../.github/workflows/rollout-control.yml)에서 `advance`로 `50%`에 도달한 뒤 즉시 `promote`하지 않고 실험 관찰 창을 유지합니다.
    - Cloud Run이 컨테이너에 자동 주입하는 **`K_REVISION`**을 기준으로 A(`stable` 리비전)와 B(`canary` 리비전)의 지표를 **동일 시간 창**에서만 비교합니다(이전 `1%`·`5%` 구간의 데이터와 합산하지 않아 심슨의 역설을 방지).
-   - 표본 비율 불일치(Sample Ratio Mismatch) 여부와 목표 지표(예: 응답 지연 분포, `/lock-lab` 실험 완료율, 화면 상호작용 지표)를 확인한 뒤 `promote (100%)` 또는 `rollback (prev-stable 100%)`을 결정합니다.
+   - 표본 비율 불일치(Sample Ratio Mismatch) 여부와 목표 지표(예: 응답 지연 분포, `/concurrency-lab` 실험 완료율, 화면 상호작용 지표)를 확인한 뒤 `promote (100%)` 또는 `rollback (prev-stable 100%)`을 결정합니다.
 3. **고정 배정(Sticky Assignment) 단계별 선택 기준**:
    - **추가 비용 `$0` 기본 모드**: Cloud Run `session_affinity: true` + `K_REVISION` 로그 비교 — 단일 요청 성능·응답 지연·API 효율·단일 페이지 상호작용 검증에 적합.
    - **애플리케이션 `OpenFeature` 고정 배정 모드 (구현 완료)**: 백엔드 `FeatureFlagDefinition.DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY` (`SHA-256(flagKey + ":" + targetingKey) % 100`, `AuditTelemetryHook` `Micrometer` 카운터 집계) + `GET /api/v1/capabilities`(`X-Settlebook-Cohort` 요청 헤더 · `X-Settlebook-Revision` 응답 헤더 · `CapabilitiesView.revision` [`settlebook-api`의 Cloud Run `K_REVISION`] / `experiments`) + 프론트엔드 `sessionStorage` 익명 코호트(`settlebook_exp_cohort`) 및 읽기 전용 대시보드 배너 A/B 분기로 종단 구현 완료. 외부 다중 일자 리비전 고정 시 엣지 라우터의 `stable---` / `canary---` 태그 라우팅으로 추가 확장 가능.
@@ -169,7 +169,7 @@ gh workflow run synthetic-traffic.yml --ref main -f mode=chaos-drill -f confirm_
 
 ## 5. 어디까지이고 대가·한계는 무엇인가 (Limit & Trade-off)
 
-- **회계 원장 불변식 불침범 (도메인 경계)**: `settlebook`은 3자 대사 회계 정산 시스템이므로, A/B 실험은 화면 사용자 경험(User Experience)·안내 문구·`/lock-lab` 실험 구성·읽기 전용 조회 전략 등에 한정합니다. 복식부기 원장 스키마나 정산 차액 계산 규칙 자체를 A와 B로 다르게 쓰면 데이터 오염이 발생하므로 금지하며, 데이터베이스 마이그레이션은 반드시 확장-전환-축소(Expand-and-Contract, `S05`)와 `Flyway *:future` (`S06`)를 지킵니다.
+- **회계 원장 불변식 불침범 (도메인 경계)**: `settlebook`은 3자 대사 회계 정산 시스템이므로, A/B 실험은 화면 사용자 경험(User Experience)·안내 문구·`/concurrency-lab` 실험 구성·읽기 전용 조회 전략 등에 한정합니다. 복식부기 원장 스키마나 정산 차액 계산 규칙 자체를 A와 B로 다르게 쓰면 데이터 오염이 발생하므로 금지하며, 데이터베이스 마이그레이션은 반드시 확장-전환-축소(Expand-and-Contract, `S05`)와 `Flyway *:future` (`S06`)를 지킵니다.
 - **블루-그린 공유 데이터베이스 및 0% 스테이징 호출 경계**: 블루-그린 모드 역시 단일 비공개 `Cloud SQL PostgreSQL 18`을 공유하므로 `Flyway` 확장-축소 하위 호환 규칙을 준수해야 합니다. 또한 `blue-green` 스테이징 중 `green---settlebook-web`은 전환 직후 주소 드리프트를 막기 위해 운영 `API_PROD_URL`을 바라보며 `cutover-green` 시 `simulator → api → web` 순차 전환(~15초)으로 정합을 맞춥니다. 신규 `web → api → simulator` 간 완전 격리 통합 검증은 `deploy_env=dev`(`dev---` 3계층 프리뷰)로 선행 수행합니다.
 - **카나리·블루-그린 상호 배제 (`S10`)**: 동일 서비스에서 활성 `canary` 트래픽(`> 0%`)과 `blue-green` 스테이징·전환을 동시에 실행할 수 없으며, 워크플로가 자동 차단합니다.
 - **Cloud Run 기본 `session_affinity` 한계**: Cloud Run의 최선형 세션 고정은 컨테이너가 스케일-투-제로로 내려가거나 재시작되면 동일 사용자가 재방문 시 다른 리비전으로 배정될 수 있습니다. 다중 일자·재방문 전환율 A/B가 필요할 때는 애플리케이션 내부 쿠키 해시 버킷팅 또는 엣지 태그 라우팅을 추가해야 합니다.

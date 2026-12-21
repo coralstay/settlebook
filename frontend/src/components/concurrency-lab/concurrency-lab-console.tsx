@@ -1,19 +1,20 @@
 // ---
-// title: frontend/src/components/lock-lab/lock-lab-console.tsx
+// title: frontend/src/components/concurrency-lab/concurrency-lab-console.tsx
 // description: '서두 이론 용어(ACID·아웃박스·CAP·PACELC) 및 3자 대사 연결 도입, 고정 4축 무게중심 게이지, 1~3장 스키마·플러시·PostgreSQL 락 지도, 4장 A/B/C 라이브 비교 실행, 5장 HTTP 키셋 무한 스크롤 컴포넌트'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-21'
 // ---
-// [왜] 동시성·락 문제를 3자 차액 대사의 원인 구조부터 시작해 Flyway→jOOQ↔JPA 스키마 정합, em.save→flush→commit 락 생명주기,
-//   PostgreSQL 18 락 종류까지 순서대로 이해한 뒤, gRPC 별도 포트 없이 표준 HTTP REST로 A/B/C 무게중심 실험을 직접 돌려
+// [왜] 동시성 경합과 제어 해법(격리 수준·잠금·중복 선차단·트랜잭션 경계 분리)을 3자 차액 대사의 원인 구조부터 시작해
+//   Flyway→jOOQ↔JPA 스키마 정합, em.save→flush→commit 락 생명주기, PostgreSQL 18 락 종류까지 순서대로 이해한 뒤,
+//   gRPC 별도 포트 없이 표준 HTTP REST로 A/B/C 무게중심 실험을 직접 돌려
 //   트레이드오프 4축(일관성·처리량·지연 시간·단순성)의 변화를 눈으로 검증해야 한다.
 // [동작] ① 최상단 이론·용어 서두(ACID·아웃박스·CAP·PACELC) 및 3자 대사 연결 배너·/reconciliation 링크, ② sticky 4축 무게중심 게이지,
-//   ③ 1~3장 아키텍처·플러시·PostgreSQL 락 스펙트럼, ④ POST /api/v1/experiments/lock-lab/run으로 EXP1~EXP3 A/B/C 실측 실행 및
-//   나란히 4축 비교표 출력, ⑤ GET /api/v1/experiments/lock-lab/runs + IntersectionObserver 순수 HTTP 키셋 무한 스크롤.
-// [확인] src/app/lock-lab/page.test.tsx(Vitest) 및 e2e/dp-exhaustive-paths.spec.ts(Playwright 1-스위치·무한 스크롤)로 검증한다.
+//   ③ 1~3장 아키텍처·플러시·PostgreSQL 락 스펙트럼, ④ POST /api/v1/experiments/concurrency-lab/run으로 EXP1~EXP3 A/B/C 실측 실행 및
+//   나란히 4축 비교표 출력, ⑤ GET /api/v1/experiments/concurrency-lab/runs + IntersectionObserver 순수 HTTP 키셋 무한 스크롤.
+// [확인] src/app/concurrency-lab/page.test.tsx(Vitest) 및 e2e/dp-exhaustive-paths.spec.ts(Playwright 1-스위치·무한 스크롤)로 검증한다.
 // [한계] 라이브 실행은 비운영 환경(settlebook.experiment.enabled=true)과 관리자(TENANT_ADMIN) 권한에서 동작하며 운영에서는 참조 결과 열람만 허용한다.
 
 "use client";
@@ -39,39 +40,39 @@ import {
 } from "lucide-react";
 import {
   apiClient,
-  type LockLabExperimentId,
-  type LockLabRunRecordView,
-  type LockLabVariantId,
-  type LockLabVariantResultView,
-  type SingleLockLabExperimentId,
-  type SingleLockLabVariantId,
+  type ConcurrencyLabExperimentId,
+  type ConcurrencyLabRunRecordView,
+  type ConcurrencyLabVariantId,
+  type ConcurrencyLabVariantResultView,
+  type SingleConcurrencyLabExperimentId,
+  type SingleConcurrencyLabVariantId,
 } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
 import {
+  CONCURRENCY_LAB_EXPERIMENTS,
+  CONCURRENCY_LAB_EXPERIMENTS_BY_ID,
   JPA_FLUSH_TIMELINE,
-  LOCK_LAB_EXPERIMENTS,
-  LOCK_LAB_EXPERIMENTS_BY_ID,
   PG_ROW_LOCKS,
   SCHEMA_SYNC_STAGES,
   THEORETICAL_CONCEPTS,
   simplicityGradeLabel,
-} from "@/components/lock-lab/lock-lab-catalog";
+} from "@/components/concurrency-lab/concurrency-lab-catalog";
 import { cn, formatKstDateTime } from "@/lib/format";
 
 const HISTORY_PAGE_SIZE = 3;
-const VARIANT_ORDER: readonly SingleLockLabVariantId[] = ["A", "B", "C"];
+const VARIANT_ORDER: readonly SingleConcurrencyLabVariantId[] = ["A", "B", "C"];
 
-export function LockLabConsole() {
+export function ConcurrencyLabConsole() {
   const { session, canWrite, hasFeature, notify } = useAuth();
-  const [selectedExp, setSelectedExp] = useState<SingleLockLabExperimentId>("EXP1");
-  const [focusedVariant, setFocusedVariant] = useState<SingleLockLabVariantId>("C");
-  const [historyFilter, setHistoryFilter] = useState<LockLabExperimentId>("ALL");
+  const [selectedExp, setSelectedExp] = useState<SingleConcurrencyLabExperimentId>("EXP1");
+  const [focusedVariant, setFocusedVariant] = useState<SingleConcurrencyLabVariantId>("C");
+  const [historyFilter, setHistoryFilter] = useState<ConcurrencyLabExperimentId>("ALL");
 
   const [runningKey, setRunningKey] = useState<string | null>(null);
-  const [latestByKey, setLatestByKey] = useState<Record<string, LockLabVariantResultView>>({});
+  const [latestByKey, setLatestByKey] = useState<Record<string, ConcurrencyLabVariantResultView>>({});
 
   // Pure HTTP REST keyset cursor infinite scroll state (no gRPC port required)
-  const [historyItems, setHistoryItems] = useState<LockLabRunRecordView[]>([]);
+  const [historyItems, setHistoryItems] = useState<ConcurrencyLabRunRecordView[]>([]);
   const [historyHasNext, setHistoryHasNext] = useState(false);
   const [historyCursorSeq, setHistoryCursorSeq] = useState(0);
   const [historyTotalCount, setHistoryTotalCount] = useState(0);
@@ -87,7 +88,7 @@ export function LockLabConsole() {
     accessTokenRef.current = session?.accessToken ?? null;
   }, [session?.accessToken]);
 
-  const absorbResults = useCallback((records: LockLabRunRecordView[]) => {
+  const absorbResults = useCallback((records: ConcurrencyLabRunRecordView[]) => {
     setLatestByKey((prev) => {
       const next = { ...prev };
       // Process oldest-to-newest so newer runs overwrite older entries for the same EXP+Variant
@@ -101,13 +102,13 @@ export function LockLabConsole() {
   }, []);
 
   const loadHistoryPage = useCallback(
-    async (cursorSeq: number, replace: boolean, filterExp: LockLabExperimentId) => {
+    async (cursorSeq: number, replace: boolean, filterExp: ConcurrencyLabExperimentId) => {
       const token = accessTokenRef.current;
       if (!token || loadingHistoryRef.current) return;
       loadingHistoryRef.current = true;
       setLoadingHistory(true);
       try {
-        const page = await apiClient.listLockLabRuns(token, {
+        const page = await apiClient.listConcurrencyLabRuns(token, {
           cursorSeq,
           limit: HISTORY_PAGE_SIZE,
           experimentId: filterExp,
@@ -122,7 +123,7 @@ export function LockLabConsole() {
         });
         absorbResults(page.items);
       } catch (err) {
-        notify("error", err instanceof Error ? err.message : "4축 락 실험 이력 조회에 실패했습니다.");
+        notify("error", err instanceof Error ? err.message : "동시성 제어 4축 실험 이력 조회에 실패했습니다.");
       } finally {
         loadingHistoryRef.current = false;
         setLoadingHistory(false);
@@ -155,12 +156,12 @@ export function LockLabConsole() {
     return () => observer.disconnect();
   }, [historyHasNext, historyCursorSeq, historyFilter, loadHistoryPage]);
 
-  async function handleRun(experimentId: LockLabExperimentId, variant: LockLabVariantId) {
+  async function handleRun(experimentId: ConcurrencyLabExperimentId, variant: ConcurrencyLabVariantId) {
     if (!session || !canExecuteLab || runningKey !== null) return;
     const key = `${experimentId}:${variant}`;
     setRunningKey(key);
     try {
-      const record = await apiClient.runLockLab(session.accessToken, experimentId, variant);
+      const record = await apiClient.runConcurrencyLab(session.accessToken, experimentId, variant);
       absorbResults([record]);
       if (variant !== "COMPARE_ALL") {
         setFocusedVariant(variant);
@@ -175,13 +176,13 @@ export function LockLabConsole() {
       );
       await loadHistoryPage(0, true, historyFilter);
     } catch (err) {
-      notify("error", err instanceof Error ? err.message : "4축 락 실험 실행에 실패했습니다.");
+      notify("error", err instanceof Error ? err.message : "동시성 제어 4축 실험 실행에 실패했습니다.");
     } finally {
       setRunningKey(null);
     }
   }
 
-  const activeMeta = LOCK_LAB_EXPERIMENTS_BY_ID[selectedExp];
+  const activeMeta = CONCURRENCY_LAB_EXPERIMENTS_BY_ID[selectedExp];
 
   const activeResults = useMemo(() => {
     return VARIANT_ORDER.map((v) => latestByKey[`${selectedExp}:${v}`] ?? null);
@@ -196,17 +197,17 @@ export function LockLabConsole() {
     <div className="space-y-6">
       {/* TOP INTRO BANNER: Theoretical Foundations (ACID · Outbox · CAP · PACELC) & 3-Way Reconciliation Link */}
       <section
-        data-testid="lock-lab-why-reconciliation"
+        data-testid="concurrency-lab-why-reconciliation"
         className="rounded-2xl border border-indigo-200/80 bg-indigo-50/70 p-5 shadow-xs space-y-4"
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-1.5 max-w-4xl">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800">
               <Scale className="h-3.5 w-3.5" />
-              회계 정산 3자 대사 · 트랜잭션 경계 분리(아웃박스) · 동시성(락·격리 수준) · CAP / PACELC 실험실
+              회계 정산 3자 대사 · 트랜잭션 경계 분리(아웃박스) · 동시성 제어(격리 수준·잠금·중복 차단) · CAP / PACELC 실험실
             </div>
             <h2 className="text-base font-bold text-slate-900">
-              왜 3자 차액 대사, 트랜잭션 경계 분리(아웃박스 패턴), 동시성·락 문제는 한 몸인가?
+              왜 3자 차액 대사, 트랜잭션 경계 분리(아웃박스 패턴), 동시성 제어는 한 몸인가?
             </h2>
             <p className="text-xs text-slate-700 leading-relaxed">
               이 실험은 배달 플랫폼 주문(1) ↔ Settlebook 불변 복식부기 원장(2) ↔ 외부 회계 전표(3)로 이어지는{" "}
@@ -227,7 +228,7 @@ export function LockLabConsole() {
 
         {/* Concise Core Terminology & Theoretical Grounding */}
         <div
-          data-testid="lock-lab-theory-glossary"
+          data-testid="concurrency-lab-theory-glossary"
           className="rounded-xl border border-indigo-200/80 bg-white/85 p-3.5 space-y-2.5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -599,7 +600,7 @@ export function LockLabConsole() {
 
         {/* Experiment Switcher Tabs (EXP1 / EXP2 / EXP3) */}
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="4축 비교 실험 선택">
-          {LOCK_LAB_EXPERIMENTS.map((exp) => {
+          {CONCURRENCY_LAB_EXPERIMENTS.map((exp) => {
             const active = selectedExp === exp.id;
             return (
               <button
@@ -689,8 +690,8 @@ export function LockLabConsole() {
                   </div>
 
                   <p className="text-[11px] text-slate-600 leading-relaxed">
-                    <span className="font-semibold text-slate-800">락 전략: </span>
-                    {result?.lockMechanism ?? vMeta.shortDesc}
+                    <span className="font-semibold text-slate-800">제어 전략: </span>
+                    {result?.controlStrategy ?? vMeta.shortDesc}
                   </p>
 
                   {result ? (
@@ -816,7 +817,7 @@ export function LockLabConsole() {
             {historyItems.map((run) => (
               <div
                 key={run.seq}
-                data-testid={`locklab-history-seq-${run.seq}`}
+                data-testid={`concurrencylab-history-seq-${run.seq}`}
                 className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5 text-xs"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -871,7 +872,7 @@ export function LockLabConsole() {
         )}
 
         {/* Keyset Infinite Scroll Sentinel & Accessible Load-More Trigger */}
-        <div ref={sentinelRef} data-testid="locklab-scroll-sentinel" className="pt-2 flex items-center justify-center">
+        <div ref={sentinelRef} data-testid="concurrencylab-scroll-sentinel" className="pt-2 flex items-center justify-center">
           {historyHasNext ? (
             <button
               type="button"

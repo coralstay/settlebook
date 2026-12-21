@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 7개 Next.js App Router 업무 페이지가 공통 인증 보호, 일관된 좌측 내비게이션,
 //   현재 사용자 역할 표시, OpenAPI 문서 링크, 실시간 토스트 알림을 중복 없이 공유해야 한다.
@@ -67,7 +67,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/orders", label: "주문 검색 · 부분 환불", sub: "Orders & Refunds", feature: "ledger_explorer", icon: Receipt },
   { href: "/rules", label: "정산 규칙 · 시뮬레이터", sub: "Versioned Rules", feature: "rule_studio", icon: Sliders },
   { href: "/reconciliation", label: "3자 차액 대사", sub: "3-Way Audit", feature: "reconciliation_audit", icon: Scale },
-  { href: "/lock-lab", label: "동시성 · 락 4축 실험실", sub: "4-Axis Lock Lab", feature: "reconciliation_audit", icon: Gauge },
+  { href: "/concurrency-lab", label: "동시성 제어 4축 실험실", sub: "Concurrency Control Lab", feature: "reconciliation_audit", icon: Gauge },
   { href: "/vouchers", label: "회계 전표 · 회로 차단기", sub: "ERP Dispatch", feature: "voucher_dispatch", icon: FileSpreadsheet },
   { href: "/simulator", label: "외부 시뮬레이터 · 장애 주입", sub: "Chaos & Webhooks", feature: "chaos_simulator", icon: FlaskConical },
   { href: "/admin", label: "운영 관리 · 비밀키 회전", sub: "Admin & Secrets", feature: "dashboard_overview", icon: Settings },

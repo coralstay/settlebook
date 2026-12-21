@@ -434,6 +434,147 @@
         ],
         "type": "object"
       },
+      "ConcurrencyLabHistoryPageView": {
+        "properties": {
+          "hasNext": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConcurrencyLabRunRecordView"
+            },
+            "type": "array"
+          },
+          "nextCursorSeq": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hasNext",
+          "items",
+          "nextCursorSeq",
+          "totalCount"
+        ],
+        "type": "object"
+      },
+      "ConcurrencyLabRunRecordView": {
+        "properties": {
+          "executedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "experimentId": {
+            "enum": [
+              "EXP1",
+              "EXP2",
+              "EXP3",
+              "ALL"
+            ],
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ConcurrencyLabVariantResultView"
+            },
+            "type": "array"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "seq": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalDurationMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "variant": {
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "COMPARE_ALL"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "executedAt",
+          "experimentId",
+          "results",
+          "runId",
+          "seq",
+          "totalDurationMs",
+          "variant"
+        ],
+        "type": "object"
+      },
+      "ConcurrencyLabVariantResultView": {
+        "properties": {
+          "axes": {
+            "$ref": "#/components/schemas/FourAxisScoreView"
+          },
+          "controlStrategy": {
+            "type": "string"
+          },
+          "durationMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "experimentId": {
+            "enum": [
+              "EXP1",
+              "EXP2",
+              "EXP3"
+            ],
+            "type": "string"
+          },
+          "observations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rawMetrics": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "variant": {
+            "enum": [
+              "A",
+              "B",
+              "C"
+            ],
+            "type": "string"
+          },
+          "variantTitle": {
+            "type": "string"
+          },
+          "weightFocus": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "axes",
+          "controlStrategy",
+          "durationMs",
+          "experimentId",
+          "observations",
+          "rawMetrics",
+          "variant",
+          "variantTitle",
+          "weightFocus"
+        ],
+        "type": "object"
+      },
       "CouponPolicy": {
         "properties": {
           "hqShareBps": {
@@ -1526,147 +1667,6 @@
         ],
         "type": "object"
       },
-      "LockLabHistoryPageView": {
-        "properties": {
-          "hasNext": {
-            "type": "boolean"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/LockLabRunRecordView"
-            },
-            "type": "array"
-          },
-          "nextCursorSeq": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "totalCount": {
-            "format": "int32",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "hasNext",
-          "items",
-          "nextCursorSeq",
-          "totalCount"
-        ],
-        "type": "object"
-      },
-      "LockLabRunRecordView": {
-        "properties": {
-          "executedAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "experimentId": {
-            "enum": [
-              "EXP1",
-              "EXP2",
-              "EXP3",
-              "ALL"
-            ],
-            "type": "string"
-          },
-          "results": {
-            "items": {
-              "$ref": "#/components/schemas/LockLabVariantResultView"
-            },
-            "type": "array"
-          },
-          "runId": {
-            "type": "string"
-          },
-          "seq": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "totalDurationMs": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "variant": {
-            "enum": [
-              "A",
-              "B",
-              "C",
-              "COMPARE_ALL"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "executedAt",
-          "experimentId",
-          "results",
-          "runId",
-          "seq",
-          "totalDurationMs",
-          "variant"
-        ],
-        "type": "object"
-      },
-      "LockLabVariantResultView": {
-        "properties": {
-          "axes": {
-            "$ref": "#/components/schemas/FourAxisScoreView"
-          },
-          "durationMs": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "experimentId": {
-            "enum": [
-              "EXP1",
-              "EXP2",
-              "EXP3"
-            ],
-            "type": "string"
-          },
-          "lockMechanism": {
-            "type": "string"
-          },
-          "observations": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "rawMetrics": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object"
-          },
-          "variant": {
-            "enum": [
-              "A",
-              "B",
-              "C"
-            ],
-            "type": "string"
-          },
-          "variantTitle": {
-            "type": "string"
-          },
-          "weightFocus": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "axes",
-          "durationMs",
-          "experimentId",
-          "lockMechanism",
-          "observations",
-          "rawMetrics",
-          "variant",
-          "variantTitle",
-          "weightFocus"
-        ],
-        "type": "object"
-      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -2573,19 +2573,7 @@
         ],
         "type": "object"
       },
-      "RunExperimentRequest": {
-        "properties": {
-          "scenario": {
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "scenario"
-        ],
-        "type": "object"
-      },
-      "RunLockLabRequest": {
+      "RunConcurrencyLabRequest": {
         "properties": {
           "experimentId": {
             "enum": [
@@ -2611,6 +2599,18 @@
         "required": [
           "experimentId",
           "variant"
+        ],
+        "type": "object"
+      },
+      "RunExperimentRequest": {
+        "properties": {
+          "scenario": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "scenario"
         ],
         "type": "object"
       },
@@ -3727,14 +3727,14 @@
         ]
       }
     },
-    "/api/v1/experiments/lock-lab/run": {
+    "/api/v1/experiments/concurrency-lab/run": {
       "post": {
-        "operationId": "runLockLab",
+        "operationId": "runConcurrencyLab",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RunLockLabRequest"
+                "$ref": "#/components/schemas/RunConcurrencyLabRequest"
               }
             }
           },
@@ -3745,7 +3745,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/LockLabRunRecordView"
+                  "$ref": "#/components/schemas/ConcurrencyLabRunRecordView"
                 }
               }
             },
@@ -3757,9 +3757,9 @@
         ]
       }
     },
-    "/api/v1/experiments/lock-lab/runs": {
+    "/api/v1/experiments/concurrency-lab/runs": {
       "get": {
-        "operationId": "listLockLabRuns",
+        "operationId": "listConcurrencyLabRuns",
         "parameters": [
           {
             "in": "query",
@@ -3796,7 +3796,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/LockLabHistoryPageView"
+                  "$ref": "#/components/schemas/ConcurrencyLabHistoryPageView"
                 }
               }
             },

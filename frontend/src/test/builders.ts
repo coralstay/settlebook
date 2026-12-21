@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 컴포넌트 테스트(Vitest)와 브라우저 종단간 테스트(Playwright)가 같은 API 응답 모양을 써야 타입 변경 시 둘이 함께
 //   깨지는데, 기존 fixtures.ts는 vitest를 가져와 Playwright에서 불러올 수 없었다.
@@ -21,6 +21,9 @@ import type {
   AuthSession,
   CapabilitiesView,
   CircuitBreakerStatus,
+  ConcurrencyLabHistoryPageView,
+  ConcurrencyLabRunRecordView,
+  ConcurrencyLabVariantResultView,
   DailyBatchGenerationResult,
   DailySettlementView,
   ExperimentExecutionView,
@@ -30,9 +33,6 @@ import type {
   KeysetLedgerPage,
   LedgerEntryView,
   LedgerLineView,
-  LockLabHistoryPageView,
-  LockLabRunRecordView,
-  LockLabVariantResultView,
   ManualAdjustmentResultView,
   OpsStatusView,
   OrderDetailView,
@@ -420,14 +420,14 @@ export function makeExperimentExecution(
   };
 }
 
-export function makeLockLabVariantResult(
-  overrides: Partial<LockLabVariantResultView> = {}
-): LockLabVariantResultView {
+export function makeConcurrencyLabVariantResult(
+  overrides: Partial<ConcurrencyLabVariantResultView> = {}
+): ConcurrencyLabVariantResultView {
   return {
     experimentId: "EXP1",
     variant: "C",
     variantTitle: "C안 · 중복 선차단 + stores FOR NO KEY UPDATE (현행)",
-    lockMechanism: "ON CONFLICT 선제거 → 누진제만 FOR NO KEY UPDATE (외래 키 비충돌)",
+    controlStrategy: "ON CONFLICT 선제거 → 누진제만 FOR NO KEY UPDATE (외래 키 비충돌)",
     weightFocus: "일관성 + 처리량 · 지연 균형",
     durationMs: 165,
     axes: {
@@ -452,21 +452,21 @@ export function makeLockLabVariantResult(
   };
 }
 
-export function makeLockLabRunRecord(
-  overrides: Partial<LockLabRunRecordView> = {}
-): LockLabRunRecordView {
+export function makeConcurrencyLabRunRecord(
+  overrides: Partial<ConcurrencyLabRunRecordView> = {}
+): ConcurrencyLabRunRecordView {
   return {
     seq: 3,
-    runId: "locklab-exp1-compare_all-3",
+    runId: "concurrencylab-exp1-compare_all-3",
     experimentId: "EXP1",
     variant: "COMPARE_ALL",
     executedAt: "2026-12-17T09:00:00Z",
     totalDurationMs: 420,
     results: [
-      makeLockLabVariantResult({
+      makeConcurrencyLabVariantResult({
         variant: "A",
         variantTitle: "A안 · 무잠금 (READ COMMITTED)",
-        lockMechanism: "명시적 행 잠금 없음",
+        controlStrategy: "명시적 행 잠금 없음",
         weightFocus: "단순성 · 처리량 우선",
         durationMs: 45,
         axes: {
@@ -484,10 +484,10 @@ export function makeLockLabRunRecord(
         rawMetrics: { expectedRoyaltyKrw: "3400", actualRoyaltyKrw: "1600", writeSkewDiffKrw: "-1800" },
         observations: ["무잠금 시 동시 주문이 모두 2% 구간으로 계산되어 쓰기 스큐가 발생합니다."],
       }),
-      makeLockLabVariantResult({
+      makeConcurrencyLabVariantResult({
         variant: "B",
         variantTitle: "B안 · stores FOR UPDATE (중복 선차단 없음)",
-        lockMechanism: "SELECT ... FROM stores FOR UPDATE",
+        controlStrategy: "SELECT ... FROM stores FOR UPDATE",
         weightFocus: "일관성 · 단순성 우선",
         durationMs: 240,
         axes: {
@@ -505,17 +505,17 @@ export function makeLockLabRunRecord(
         rawMetrics: { expectedRoyaltyKrw: "3400", actualRoyaltyKrw: "3400", fkPassedWhileLocked: "0/3" },
         observations: ["FOR UPDATE는 정합성을 지키지만 자식 외래 키 FOR KEY SHARE까지 차단합니다."],
       }),
-      makeLockLabVariantResult(),
+      makeConcurrencyLabVariantResult(),
     ],
     ...overrides,
   };
 }
 
-export function makeLockLabHistoryPage(
-  overrides: Partial<LockLabHistoryPageView> = {}
-): LockLabHistoryPageView {
+export function makeConcurrencyLabHistoryPage(
+  overrides: Partial<ConcurrencyLabHistoryPageView> = {}
+): ConcurrencyLabHistoryPageView {
   return {
-    items: [makeLockLabRunRecord()],
+    items: [makeConcurrencyLabRunRecord()],
     hasNext: false,
     nextCursorSeq: 0,
     totalCount: 1,

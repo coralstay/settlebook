@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # ---
 # title: scripts/run_concurrency_reconciliation_experiment
-# description: '동시성·락·3자 대사 실측 실험을 시나리오별로 재현 실행하고 기준선 대비 개선 리포트·백엔드 리소스를 동기화하는 CLI'
+# description: '동시성 제어·3자 대사 실측 실험을 시나리오별로 재현 실행하고 기준선 대비 개선 리포트·백엔드 리소스를 동기화하는 CLI'
 # authors: [coralstay]
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-19'
+# updated_date: '2026-12-21'
 # ---
 # [왜] 동시성 최적화와 2계층 외부 원천 3자 대사 수정 효과를 일회성 로그가 아니라 누구나 같은 명령으로
 #   재현·비교하고, 마크다운 리포트와 백엔드 웹 콘솔 API가 동일한 실측 JSON 정본을 공유하도록 강제해야 한다.
@@ -212,12 +212,12 @@ def render_report_markdown(before: dict[str, Any], after: dict[str, Any]) -> str
     lines = [
         "---",
         "title: Settlebook 동시성 및 3자 대사 실측 리포트",
-        "description: '트레이드오프 4축(일관성·처리량·지연 시간·단순성) 기준 동시성·락·3자 대사 기준선(Before) 대비 개선 후(After) 실측 비교 보고서'",
+        "description: '트레이드오프 4축(일관성·처리량·지연 시간·단순성) 기준 동시성 제어·3자 대사 기준선(Before) 대비 개선 후(After) 실측 비교 보고서'",
         "authors: [coralstay]",
         "license: Apache-2.0",
         "status: draft",
         "created_date: '2026-12-17'",
-        "updated_date: '2026-12-19'",
+        "updated_date: '2026-12-21'",
         "---",
         "",
         "# Settlebook 동시성 · 3자 대사 실측 리포트 (트레이드오프 4축 기준)",

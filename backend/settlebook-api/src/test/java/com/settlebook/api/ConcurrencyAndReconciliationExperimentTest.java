@@ -1,11 +1,11 @@
 // ---
 // title: settlebook-api/test/ConcurrencyAndReconciliationExperimentTest
-// description: '동시성 락 경합·단일 전표 호출 증폭·전송 중 거짓 불일치·3자 대사 4대 사각지대를 정량 측정하는 실험 하네스'
+// description: '동시성 쓰기 경합·단일 전표 호출 증폭·전송 중 거짓 불일치·3자 대사 4대 사각지대를 정량 측정하는 실험 하네스'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 동시성 최적화와 2계층 외부 정본 3자 대사 개선 전후의 실제 지연·외부 호출 증폭·거짓 경보율·결함 탐지율을
 //   추측이 아닌 실제 PostgreSQL 18 측정 수치로 비교 검증해야 한다.

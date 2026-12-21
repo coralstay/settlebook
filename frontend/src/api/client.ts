@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] Next.js 운영 콘솔의 6개 업무 화면이 백엔드 16개 엔드포인트와 외부 시뮬레이터를 일관된
 //   TypeScript 타입 계약, HttpOnly 쿠키 리프레시, RFC 9457 오류 파싱 규칙으로 호출하기 위해 단일 클라이언트로 분리한다.
@@ -24,6 +24,10 @@ import type {
   CapabilitiesView,
   ChaosSnapshot,
   CircuitBreakerStatus,
+  ConcurrencyLabExperimentId,
+  ConcurrencyLabHistoryPageView,
+  ConcurrencyLabRunRecordView,
+  ConcurrencyLabVariantId,
   DailyBatchGenerationResult,
   DailySettlementView,
   DispatchResult,
@@ -38,10 +42,6 @@ import type {
   ExternalPlatformOrderItem,
   ExternalReconciliationDiffView,
   KeysetLedgerPage,
-  LockLabExperimentId,
-  LockLabHistoryPageView,
-  LockLabRunRecordView,
-  LockLabVariantId,
   ManualAdjustmentResultView,
   OpsStatusView,
   OrderDetailView,
@@ -641,15 +641,15 @@ export const apiClient = {
       }
     }
   },
-  listLockLabRuns(
+  listConcurrencyLabRuns(
     token: string,
     params: {
       cursorSeq?: number;
       limit?: number;
-      experimentId?: LockLabExperimentId;
+      experimentId?: ConcurrencyLabExperimentId;
     } = {},
     signal?: AbortSignal
-  ): Promise<LockLabHistoryPageView> {
+  ): Promise<ConcurrencyLabHistoryPageView> {
     const qs = new URLSearchParams();
     if (params.cursorSeq && params.cursorSeq > 0) {
       qs.set("cursorSeq", String(params.cursorSeq));
@@ -661,19 +661,19 @@ export const apiClient = {
       qs.set("experimentId", params.experimentId);
     }
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
-    return requestJson<LockLabHistoryPageView>(
-      `${API_BASE}/api/v1/experiments/lock-lab/runs${suffix}`,
+    return requestJson<ConcurrencyLabHistoryPageView>(
+      `${API_BASE}/api/v1/experiments/concurrency-lab/runs${suffix}`,
       { signal: signal ?? null },
       token
     );
   },
-  runLockLab(
+  runConcurrencyLab(
     token: string,
-    experimentId: LockLabExperimentId,
-    variant: LockLabVariantId
-  ): Promise<LockLabRunRecordView> {
-    return requestJson<LockLabRunRecordView>(
-      `${API_BASE}/api/v1/experiments/lock-lab/run`,
+    experimentId: ConcurrencyLabExperimentId,
+    variant: ConcurrencyLabVariantId
+  ): Promise<ConcurrencyLabRunRecordView> {
+    return requestJson<ConcurrencyLabRunRecordView>(
+      `${API_BASE}/api/v1/experiments/concurrency-lab/run`,
       {
         method: "POST",
         body: JSON.stringify({ experimentId, variant }),

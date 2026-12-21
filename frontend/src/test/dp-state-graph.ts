@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 손으로 몇 개 시나리오만 고르면 특정 화면 전환 조합·필터 전이·권한/빈 상태 분기가 빠지기 쉽다.
 //   화면과 전이를 유향 그래프로 모델링하고 동적 계획법(Dynamic Programming)으로 모든 정점·모든 간선·모든 결정 경로를
@@ -550,7 +550,7 @@ export const CONSOLE_ROUTES = [
   "/orders",
   "/rules",
   "/reconciliation",
-  "/lock-lab",
+  "/concurrency-lab",
   "/vouchers",
   "/simulator",
   "/admin",
@@ -570,8 +570,8 @@ export const INTERNAL_PAGE_LINKS: readonly StateEdge<ConsoleRoute>[] = [
   { id: "link:overview-table-to-ledgers", from: "/", to: "/ledgers", action: "click:전체 원장 · T-계정 보기" },
   { id: "link:overview-empty-cta-to-simulator", from: "/", to: "/simulator", action: "click:첫 주문 웹훅 발송하기" },
   { id: "link:brand-logo-to-overview", from: "/simulator", to: "/", action: "click:brand-logo" },
-  { id: "link:recon-to-lock-lab", from: "/reconciliation", to: "/lock-lab", action: "click:동시성 · 락 4축 실험실로 이동" },
-  { id: "link:lock-lab-to-recon", from: "/lock-lab", to: "/reconciliation", action: "click:3자 차액 대사 화면 보기" },
+  { id: "link:recon-to-concurrency-lab", from: "/reconciliation", to: "/concurrency-lab", action: "click:동시성 제어 4축 실험실로 이동" },
+  { id: "link:concurrency-lab-to-recon", from: "/concurrency-lab", to: "/reconciliation", action: "click:3자 차액 대사 화면 보기" },
 ];
 
 export type VoucherFilterState = "ALL" | "SENT" | "PENDING" | "FAILED" | "DEAD_LETTER";
@@ -649,7 +649,7 @@ export const SIMULATOR_STATE_GRAPH: StateGraph<SimulatorUiState> = {
   ],
 };
 
-export type LockLabUiState =
+export type ConcurrencyLabUiState =
   | "EXP1_VIEW"
   | "FOCUS_A"
   | "EXP1_RAN_A"
@@ -658,8 +658,8 @@ export type LockLabUiState =
   | "EXP3_VIEW"
   | "HIST_FILTERED";
 
-/** 독립 /lock-lab 화면의 4축 무게중심 전환·EXP1~EXP3 전환·순수 HTTP 실행·이력 필터 전이 그래프. */
-export const LOCK_LAB_GRAPH: StateGraph<LockLabUiState> = {
+/** 독립 /concurrency-lab 화면의 4축 무게중심 전환·EXP1~EXP3 전환·순수 HTTP 실행·이력 필터 전이 그래프. */
+export const CONCURRENCY_LAB_GRAPH: StateGraph<ConcurrencyLabUiState> = {
   states: [
     "EXP1_VIEW",
     "FOCUS_A",

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] HTTP 전송·인증 재시도 로직(client.ts)과 순수 계약 타입 정의를 분리해 파일 가독성과 유지보수성을 높인다.
 // [동작] 인증 세션, 가맹점, 정산 규칙, 복식부기 원장, 3자 대사, 전표, 회로 차단기, 시뮬레이터 응답 인터페이스를 내보낸다.
@@ -582,10 +582,10 @@ export interface ExperimentRunPage {
   totalCount: number;
 }
 
-export type LockLabExperimentId = "EXP1" | "EXP2" | "EXP3" | "ALL";
-export type SingleLockLabExperimentId = Exclude<LockLabExperimentId, "ALL">;
-export type LockLabVariantId = "A" | "B" | "C" | "COMPARE_ALL";
-export type SingleLockLabVariantId = Exclude<LockLabVariantId, "COMPARE_ALL">;
+export type ConcurrencyLabExperimentId = "EXP1" | "EXP2" | "EXP3" | "ALL";
+export type SingleConcurrencyLabExperimentId = Exclude<ConcurrencyLabExperimentId, "ALL">;
+export type ConcurrencyLabVariantId = "A" | "B" | "C" | "COMPARE_ALL";
+export type SingleConcurrencyLabVariantId = Exclude<ConcurrencyLabVariantId, "COMPARE_ALL">;
 export type SimplicityGrade = "HIGH" | "MEDIUM" | "LOW";
 
 export interface FourAxisScoreView {
@@ -601,11 +601,11 @@ export interface FourAxisScoreView {
   simplicitySummary: string;
 }
 
-export interface LockLabVariantResultView {
-  experimentId: SingleLockLabExperimentId;
-  variant: SingleLockLabVariantId;
+export interface ConcurrencyLabVariantResultView {
+  experimentId: SingleConcurrencyLabExperimentId;
+  variant: SingleConcurrencyLabVariantId;
   variantTitle: string;
-  lockMechanism: string;
+  controlStrategy: string;
   weightFocus: string;
   durationMs: number;
   axes: FourAxisScoreView;
@@ -613,18 +613,18 @@ export interface LockLabVariantResultView {
   observations: string[];
 }
 
-export interface LockLabRunRecordView {
+export interface ConcurrencyLabRunRecordView {
   seq: number;
   runId: string;
-  experimentId: LockLabExperimentId;
-  variant: LockLabVariantId;
+  experimentId: ConcurrencyLabExperimentId;
+  variant: ConcurrencyLabVariantId;
   executedAt: string;
   totalDurationMs: number;
-  results: LockLabVariantResultView[];
+  results: ConcurrencyLabVariantResultView[];
 }
 
-export interface LockLabHistoryPageView {
-  items: LockLabRunRecordView[];
+export interface ConcurrencyLabHistoryPageView {
+  items: ConcurrencyLabRunRecordView[];
   hasNext: boolean;
   nextCursorSeq: number;
   totalCount: number;
