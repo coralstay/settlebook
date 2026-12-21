@@ -4,7 +4,7 @@ plugins {
 	id("org.springframework.boot") version "4.2.0"
 	id("io.spring.dependency-management") version "1.1.7"
 	id("info.solidsoft.pitest") version "1.19.0"
-	id("com.google.protobuf") version "0.9.5"
+	id("com.google.protobuf") version "0.10.1"
 }
 
 group = "com.settlebook"
@@ -26,7 +26,7 @@ repositories {
 
 extra["springCloudGcpVersion"] = "9.0.0"
 extra["springCloudVersion"] = "2026.0.0"
-val protocVersion = "4.33.6"
+val protocVersion = "4.37.0"
 
 val jooqCodegenSourceSet = sourceSets.create("jooqCodegen") {
 	java.srcDir("src/jooqCodegen/java")
@@ -46,7 +46,7 @@ dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-validation")
 	implementation("org.springframework.boot:spring-boot-starter-restclient")
 	implementation("org.springframework.boot:spring-boot-starter-webmvc")
-	implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1")
+	implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0")
 	implementation("com.google.cloud:spring-cloud-gcp-starter-pubsub")
 	implementation("org.flywaydb:flyway-database-postgresql")
 	implementation("org.springframework.cloud:spring-cloud-starter-circuitbreaker-resilience4j")
@@ -90,7 +90,7 @@ dependencyManagement {
 		mavenBom("com.google.cloud:spring-cloud-gcp-dependencies:${property("springCloudGcpVersion")}")
 		mavenBom("org.springframework.cloud:spring-cloud-dependencies:${property("springCloudVersion")}")
 		// Align OpenTelemetry API/SDK versions with Spring Boot 4.2.0 (prevents GCP libraries-bom downgrading opentelemetry-api to 1.62.0)
-		mavenBom("io.opentelemetry:opentelemetry-bom:1.69.0")
+		mavenBom("io.opentelemetry:opentelemetry-bom:1.69.1")
 	}
 }
 
