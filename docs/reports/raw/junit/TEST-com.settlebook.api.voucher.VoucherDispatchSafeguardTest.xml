@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-21T10:13:42.230Z" hostname="M1PRO-13.local" time="0.188">
+<testsuite name="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-21T12:08:56.129Z" hostname="M1PRO-13.local" time="0.229">
   <properties/>
-  <testcase name="singleFlightCoalescingIsScopedByTenantAndPreventsCrossTenantRlsBypass()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.183"/>
-  <testcase name="emptyOrOversizedExternalVoucherNoCountsAsCircuitBreakerFailureAndTransitionsVoucher()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.002"/>
+  <testcase name="singleFlightCoalescingIsScopedByTenantAndPreventsCrossTenantRlsBypass()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.222"/>
+  <testcase name="emptyOrOversizedExternalVoucherNoCountsAsCircuitBreakerFailureAndTransitionsVoucher()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.004"/>
   <testcase name="readBeforeRetryProbeIsSkippedWhenCircuitBreakerIsOpen()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.002"/>
-  <testcase name="batchReplayShortCircuitsImmediatelyWhenCircuitBreakerIsAlreadyOpen()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.0"/>
-  <system-out><![CDATA[2026-12-21T19:13:42.415+09:00  WARN 37180 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP voucher dispatch failed voucherId=0bef4f25-10b1-4003-a96b-fc2e91a50911 status=FAILED cbState=CLOSED reason=IllegalStateException: ERP returned empty externalVoucherNo
-2026-12-21T19:13:42.416+09:00  WARN 37180 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP voucher dispatch failed voucherId=0bef4f25-10b1-4003-a96b-fc2e91a50911 status=FAILED cbState=OPEN reason=IllegalStateException: ERP returned oversized externalVoucherNo length=129
-2026-12-21T19:13:42.417+09:00  WARN 37180 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP circuit breaker OPEN; deferring voucherId=cf34a3b4-497d-40fb-89bb-221104df8b68 without consuming attemptCount=1 cbState=OPEN
-2026-12-21T19:13:42.419+09:00  WARN 37180 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : Skipping voucher replay batch for tenantId=fb42fb69-0403-432e-9847-b890fce9f4ec because ERP circuit breaker is OPEN
+  <testcase name="batchReplayShortCircuitsImmediatelyWhenCircuitBreakerIsAlreadyOpen()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.001"/>
+  <system-out><![CDATA[2026-12-21T21:08:56.354+09:00  WARN 56678 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP voucher dispatch failed voucherId=120e928c-1c72-4943-b763-ba89d84c0b37 status=FAILED cbState=CLOSED reason=IllegalStateException: ERP returned empty externalVoucherNo
+2026-12-21T21:08:56.355+09:00  WARN 56678 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP voucher dispatch failed voucherId=120e928c-1c72-4943-b763-ba89d84c0b37 status=FAILED cbState=OPEN reason=IllegalStateException: ERP returned oversized externalVoucherNo length=129
+2026-12-21T21:08:56.356+09:00  WARN 56678 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP circuit breaker OPEN; deferring voucherId=3928e38a-422f-4883-9bfe-1706eb2baa19 without consuming attemptCount=1 cbState=OPEN
+2026-12-21T21:08:56.358+09:00  WARN 56678 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : Skipping voucher replay batch for tenantId=5d0dd095-01c6-4c61-bd5a-789d4cacf38f because ERP circuit breaker is OPEN
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

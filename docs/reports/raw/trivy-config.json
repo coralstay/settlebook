@@ -3,16 +3,16 @@
   "Trivy": {
     "Version": "0.74.0"
   },
-  "ReportID": "01a2981d-9841-7d0b-8979-bff84a1ff8ec",
-  "CreatedAt": "2026-12-21T19:20:06.081857+09:00",
-  "ArtifactID": "sha256:582b3fe68da2080c44371e712556b5465a21ac3dcdcca6ae4a35d431a37d95a6",
+  "ReportID": "01a29888-780d-7501-8245-d62f61b095eb",
+  "CreatedAt": "2026-12-21T21:16:50.189329+09:00",
+  "ArtifactID": "sha256:d38f86ff972477304fbbddbe3eb12f80b2d52c3b3f0430a5159f1af46db3ab42",
   "ArtifactName": ".",
   "ArtifactType": "repository",
   "Metadata": {
     "RepoURL": "git@github.com:coralstay/settlebook.git",
     "Branch": "feat/concurrency-lab-and-context-guides",
-    "Commit": "95a2d1a0f3a38e23d5c9908fcb3c3589e45c0fe0",
-    "CommitMsg": "docs(compliance,sla): archive 55 official standard/law/KISA references and publish SLA/SLO \u0026 SaaS compliance standards",
+    "Commit": "3d663a7f30870cf11cc71581bcfe355b65b90a78",
+    "CommitMsg": "feat(security,refactor): add V11 free compliance controls and doctree readability refactorings",
     "Author": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e",
     "Committer": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e"
   },
