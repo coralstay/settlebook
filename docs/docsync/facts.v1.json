@@ -1,7 +1,7 @@
 {
   "license": "Apache-2.0",
   "live_code": {},
-  "overall_status": "PASS",
+  "overall_status": "WARN",
   "repository": "coralstay/settlebook",
   "schema_version": 1,
   "snapshots": [
@@ -78,14 +78,14 @@
       "id": "ops_snapshot",
       "kind": "ops_snapshot.v1",
       "metrics": {
-        "checks_passed": 5,
+        "checks_passed": 4,
         "checks_total": 5,
         "monthly_gross_usd": 15.04,
         "monthly_net_usd": 0.0,
         "npm_critical": 0,
         "npm_high": 0
       },
-      "status": "PASS",
+      "status": "WARN",
       "title": "주간 서비스 운영 스냅샷"
     },
     {

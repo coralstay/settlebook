@@ -1,17 +1,17 @@
 {
-  "collected_at_utc": "2026-12-20T03:19:19Z",
+  "collected_at_utc": "2026-12-21T05:38:36Z",
   "error_budget_ratio": 0.005,
   "remote_collected": true,
   "repository": "coralstay/settlebook",
   "slo_target_pct": 99.5,
   "window_30d": {
     "failed": 0,
-    "success": 4,
-    "total": 4
+    "success": 15,
+    "total": 15
   },
   "window_7d": {
     "failed": 0,
-    "success": 4,
-    "total": 4
+    "success": 15,
+    "total": 15
   }
 }

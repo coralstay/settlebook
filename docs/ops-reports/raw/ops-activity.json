@@ -1,12 +1,18 @@
 {
-  "collected_at_utc": "2026-12-20T03:19:19Z",
-  "commits_last_30d": 90,
-  "commits_last_7d": 90,
-  "head_commit": "8ebc70d82cb22f910f238a8bfa9a31d679be0ed7",
+  "collected_at_utc": "2026-12-21T05:38:36Z",
+  "commits_last_30d": 97,
+  "commits_last_7d": 72,
+  "head_commit": "c8b13c7f9797376452c4093821a4fbeeba027a58",
   "latest_review_file": "2026-12-14.md",
   "remote": {
-    "open_weekly_prs": [],
-    "recent_runs_success": 19,
+    "open_weekly_prs": [
+      {
+        "head": "chore/weekly-verification-report",
+        "number": 65,
+        "title": "chore(reports): 주간 기계 생성 실측 검증 리포트 (2026-12-21)"
+      }
+    ],
+    "recent_runs_success": 20,
     "recent_runs_total": 20,
     "remote_collected": true
   },

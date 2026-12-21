@@ -4,32 +4,32 @@ description: 'coralstay/settlebook 라이브 가용성·TLS·실시간 단가·�
 authors: [coralstay]
 license: Apache-2.0
 status: draft
-created_date: '2026-12-20'
-updated_date: '2026-12-20'
+created_date: '2026-12-21'
+updated_date: '2026-12-21'
 ---
 
 # 주간 서비스 운영 기계 실측 리포트 (`coralstay/settlebook`)
 
 > 이 문서는 수작업 전사 없이 [`scripts/generate_ops_report.py`](../../scripts/generate_ops_report.py)가 라이브 엔드포인트·`TLS` 인증서·실시간 서울 리전 단가·의존성 공급망·저장소 활동을 직접 수집한 **원시 JSON(`docs/ops-reports/raw/`)만 파싱해 자동 생성**했습니다.
 
-- **리포트 생성 프로그램**: [`scripts/generate_ops_report.py`](../../scripts/generate_ops_report.py) (Python 3.14.11, 스크립트 `SHA-256` `efa7aae08ad11ed5...`)
-- **자동 실행 워크플로**: [`.github/workflows/weekly-ops-report.yml`](../../.github/workflows/weekly-ops-report.yml) (`로컬 CLI 직접 실행`)
+- **리포트 생성 프로그램**: [`scripts/generate_ops_report.py`](../../scripts/generate_ops_report.py) (Python 3.12.3, 스크립트 `SHA-256` `efa7aae08ad11ed5...`)
+- **자동 실행 워크플로**: [`.github/workflows/weekly-ops-report.yml`](../../.github/workflows/weekly-ops-report.yml) (`GitHub Actions (Weekly Service Operations Report, event=schedule, run_id=50736766825)`)
 - **생성 실행 명령**: `python3 scripts/generate_ops_report.py --preserve-missing`
 - **무결성 검증 명령**: `python3 scripts/generate_ops_report.py --check`
-- **기준 커밋 (`HEAD`)**: `8ebc70d82cb22f910f238a8bfa9a31d679be0ed7`
-- **생성 시각 (협정 세계시)**: `2026-12-20T03:19:19Z`
+- **기준 커밋 (`HEAD`)**: `c8b13c7f9797376452c4093821a4fbeeba027a58`
+- **생성 시각 (협정 세계시)**: `2026-12-21T05:38:36Z`
 - **대상 서비스 주소**: `https://settlebook-web-nwdgfa6bwq-du.a.run.app`
-- **전체 판정**: **`PASS`** (`5/5` 정상)
+- **전체 판정**: **`WARN`** (`4/5` 정상)
 
 ## 1. 서비스 운영 실측 요약
 
 | 운영 점검 영역 | 판정 | 수집 출처 | 수집 프로그램 | 기계 추출 실측 수치 | 원시 JSON | `SHA-256` (앞 16자리) |
 | :--- | :---: | :---: | :--- | :--- | :--- | :--- |
-| **라이브 가용성 · TLS 만료 · 보안 헤더** | `PASS` | `live` | `scripts/generate_ops_report.py (Python urllib.request + ssl)` | 엔드포인트 4/4 정상 · TLSv1.3 만료 64일 남음 · 최대 지연 17902.5ms · HSTS 확인 | [`live-probe.json`](./raw/live-probe.json) | `af751ffce577af32...` |
-| **서울 리전 실시간 단가 · 월 실부담 원가** | `PASS` | `live` | `scripts/live_pricing.py (Google Cloud Billing Catalog API)` | asia-northeast3 9종 SKU · 월 정가 $15.04 · 크레딧 차감 실부담 $0.00 (상한 $10.00) | [`live-pricing.json`](./raw/live-pricing.json) | `b87a2e0b4350145e...` |
-| **의존성 선언·잠금 · 공급망 취약점 · Dependabot** | `PASS` | `live` | `scripts/generate_ops_report.py + npm audit --json` | Gradle 선언 48건 · 프론트엔드 잠금 615종 · Dependabot 5생태계 · npm CRITICAL 0 / HIGH 0 | [`supply-chain.json`](./raw/supply-chain.json) | `d4b6b0dc59f30339...` |
-| **주간 커밋 · 리뷰 · 자동화 풀 리퀘스트 현황** | `PASS` | `live` | `scripts/generate_ops_report.py + git + GitHub REST API` | 최근 7일 커밋 90건 (30일 90건) · 누적 주간 리뷰 1건 · 원격 성공률 95.0% · 미병합 주간 풀 리퀘스트 0건 | [`ops-activity.json`](./raw/ops-activity.json) | `59f30dd8818fb05b...` |
-| **SRE 가용성 SLI · 오류 예산 · 배포 정책 (30일)** | `PASS` | `live` | `scripts/generate_ops_report.py (GitHub Actions synthetic-traffic.yml SLI/SLO)` | 30일 가용성 SLI 100.0% (목표 99.5%, 표본 4/4건) · 오류 예산 잔량 100.0% · Burn Rate 0.0x · 배포 정책 NORMAL | [`sre-slo.json`](./raw/sre-slo.json) | `8b9f13bc61e29efa...` |
+| **라이브 가용성 · TLS 만료 · 보안 헤더** | `PASS` | `live` | `scripts/generate_ops_report.py (Python urllib.request + ssl)` | 엔드포인트 4/4 정상 · TLSv1.3 만료 63일 남음 · 최대 지연 4217.0ms · HSTS 확인 | [`live-probe.json`](./raw/live-probe.json) | `e0a28edebeb4f12b...` |
+| **서울 리전 실시간 단가 · 월 실부담 원가** | `PASS` | `live` | `scripts/live_pricing.py (Google Cloud Billing Catalog API)` | asia-northeast3 9종 SKU · 월 정가 $15.04 · 크레딧 차감 실부담 $0.00 (상한 $10.00) | [`live-pricing.json`](./raw/live-pricing.json) | `721e0dab39a0030f...` |
+| **의존성 선언·잠금 · 공급망 취약점 · Dependabot** | `PASS` | `live` | `scripts/generate_ops_report.py + npm audit --json` | Gradle 선언 48건 · 프론트엔드 잠금 615종 · Dependabot 5생태계 · npm CRITICAL 0 / HIGH 0 | [`supply-chain.json`](./raw/supply-chain.json) | `af9f6441272fdc4c...` |
+| **주간 커밋 · 리뷰 · 자동화 풀 리퀘스트 현황** | `WARN` | `live` | `scripts/generate_ops_report.py + git + GitHub REST API` | 최근 7일 커밋 72건 (30일 97건) · 누적 주간 리뷰 1건 · 원격 성공률 100.0% · 미병합 주간 풀 리퀘스트 1건 | [`ops-activity.json`](./raw/ops-activity.json) | `146b64e83ce0fad0...` |
+| **SRE 가용성 SLI · 오류 예산 · 배포 정책 (30일)** | `PASS` | `live` | `scripts/generate_ops_report.py (GitHub Actions synthetic-traffic.yml SLI/SLO)` | 30일 가용성 SLI 100.0% (목표 99.5%, 표본 15/15건) · 오류 예산 잔량 100.0% · Burn Rate 0.0x · 배포 정책 NORMAL | [`sre-slo.json`](./raw/sre-slo.json) | `03e791dbaf5da1e9...` |
 
 ## 2. 리포트 생성 프로그램 및 운영 경계
 

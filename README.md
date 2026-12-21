@@ -15,7 +15,7 @@ updated_date: '2026-12-20'
 [![변이 테스트](docs/badges/mutation.svg)](docs/docsync/VERIFICATION.md)
 
 <!-- docsync:start id="verification.summary" -->
-> **표준 문서일치 요약 (`docsync v2`)**: 종합 판정 **`PASS`** · `JUnit 287/287` (`45 스위트`) · `ArchUnit 23/23` · `JaCoCo 줄 91.73% / 분기 73.75%` · `PIT 변이 84.2% (325/386)` · `Vitest 169/169` — [표준 실측 리포트](docs/docsync/VERIFICATION.md)
+> **표준 문서일치 요약 (`docsync v2`)**: 종합 판정 **`WARN`** · `JUnit 287/287` (`45 스위트`) · `ArchUnit 23/23` · `JaCoCo 줄 91.73% / 분기 73.75%` · `PIT 변이 84.2% (325/386)` · `Vitest 169/169` — [표준 실측 리포트](docs/docsync/VERIFICATION.md)
 <!-- docsync:end id="verification.summary" -->
 
 - **소개**: 외식 프랜차이즈·다점포 기업을 위한 배달 매출 통합 정산 및 회계 자동 전표화 플랫폼입니다. 복수 배달 플랫폼 이벤트를 수집·정규화하고 버전 관리되는 정산 규칙으로 불변 복식부기 원장·트랜잭션 아웃박스 전표 발행·3자 차액 대사를 수행합니다.
