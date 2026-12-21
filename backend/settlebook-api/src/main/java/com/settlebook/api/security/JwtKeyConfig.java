@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 액세스 토큰 서명에 비대칭 RSA(RS256) 키를 사용하고, 운영 환경의 PEM 키 주입과 로컬·테스트 환경의
 //   무설정 임시 키 자동 생성을 단일 스프링 설정 클래스에서 일관되게 제공해야 했다.
@@ -70,9 +70,15 @@ public class JwtKeyConfig {
 				throw new IllegalStateException("Configured RSA JWT key must be at least 2048 bits");
 			}
 		} else {
-			boolean prodActive = Arrays.asList(environment.getActiveProfiles()).contains("prod");
-			if (prodActive) {
-				throw new IllegalStateException("Persistent RS256 PEM keys are required when 'prod' profile is active");
+			var activeProfiles = Arrays.asList(environment.getActiveProfiles());
+			boolean prodActive = activeProfiles.contains("prod");
+			boolean nonDemoServerless = activeProfiles.contains("serverless")
+				&& !activeProfiles.contains("demo")
+				&& !activeProfiles.contains("test");
+			if (prodActive || nonDemoServerless) {
+				throw new IllegalStateException(
+					"Persistent RS256 PEM keys are required when 'prod' or non-demo 'serverless' profile is active"
+				);
 			}
 			log.warn("RS256 PEM keys not configured; generating ephemeral 2048-bit RSA keypair for non-prod environment");
 			KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");

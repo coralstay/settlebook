@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 회계 기간 마감 기준일과 해제 사유·행위자·승인 모드를 덮어쓰기 없이 추가 전용 감사 로그로 보존해야
 //   지연 취소 개방일 전기와 수동 보정 전표 가드의 기준 시점을 추적·감사할 수 있다.
@@ -64,6 +64,9 @@ public class AccountingPeriodEntity implements Persistable<UUID> {
 	@Column(name = "approval_mode", nullable = false, length = 32, updatable = false)
 	private String approvalMode;
 
+	@Column(name = "approver_user_id", updatable = false)
+	private UUID approverUserId;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
@@ -82,6 +85,34 @@ public class AccountingPeriodEntity implements Persistable<UUID> {
 		String approvalMode,
 		Instant createdAt
 	) {
+		this(
+			id,
+			tenantId,
+			action,
+			closedThroughDate,
+			previousClosedThroughDate,
+			reason,
+			actorUserId,
+			actorEmail,
+			approvalMode,
+			null,
+			createdAt
+		);
+	}
+
+	public AccountingPeriodEntity(
+		UUID id,
+		UUID tenantId,
+		String action,
+		LocalDate closedThroughDate,
+		LocalDate previousClosedThroughDate,
+		String reason,
+		UUID actorUserId,
+		String actorEmail,
+		String approvalMode,
+		UUID approverUserId,
+		Instant createdAt
+	) {
 		this.id = id;
 		this.tenantId = tenantId;
 		this.action = action;
@@ -91,6 +122,7 @@ public class AccountingPeriodEntity implements Persistable<UUID> {
 		this.actorUserId = actorUserId;
 		this.actorEmail = actorEmail;
 		this.approvalMode = approvalMode;
+		this.approverUserId = approverUserId;
 		this.createdAt = createdAt;
 		this.isNew = true;
 	}

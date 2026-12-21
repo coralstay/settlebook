@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-21'
 // ---
 // [왜] DDD(NormalizedOrder 도메인 규칙) + JPA(단건 매장/주문 조회·잠금 및 상태 전이) + jOOQ(PostgreSQL FOR NO KEY UPDATE·집합 집계·ON CONFLICT 업서트)
 //   책임 분리를 명확히 적용해 단건 쓰기 일관성과 대량 집계·프로젝션 성능을 동시에 확보한다.
@@ -97,7 +97,7 @@ class DeliveryEventIngestionRepository {
 
 	long findMonthToDateGrossSalesKrw(UUID storeId, LocalDate businessDate) {
 		LocalDate monthStart = businessDate.withDayOfMonth(1);
-		return dsl.select(DSL.coalesce(DSL.sum(DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW), BigDecimal.ZERO))
+		long raw = dsl.select(DSL.coalesce(DSL.sum(DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW), BigDecimal.ZERO))
 			.from(DAILY_STORE_SETTLEMENTS)
 			.where(DAILY_STORE_SETTLEMENTS.STORE_ID.eq(storeId))
 			.and(DAILY_STORE_SETTLEMENTS.BUSINESS_DATE.ge(monthStart))
@@ -105,6 +105,7 @@ class DeliveryEventIngestionRepository {
 			.fetchSingle()
 			.value1()
 			.longValueExact();
+		return Math.max(0L, raw);
 	}
 
 	boolean insertNormalizedOrderIdempotently(NormalizedOrder order) {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 3자 대사 응용 계층이 SQL 세부 구현과 도메인 일치 판정식을 직접 섞지 않고 명확한 흐름으로 조율하며,
 //   2계층 외부 정본 대사 결과도 불변 감사 원장으로 영속 저장·조회할 수 있어야 한다.
@@ -171,10 +171,12 @@ public class ReconciliationService {
 			repository.sumActiveOrderNetPayments(businessDate),
 			repository.sumLedgerPlatformMovement(businessDate),
 			repository.sumLedgerEntries(businessDate, EntryType.ORIGINAL),
-			repository.sumLedgerEntries(businessDate, EntryType.ADJUSTMENT),
+			repository.sumLedgerManualAdjustments(businessDate),
+			repository.sumLedgerPartialRefunds(businessDate),
 			repository.sumLedgerEntries(businessDate, EntryType.REVERSAL),
 			repository.sumErpVouchersByStatusAndType(businessDate, VoucherStatus.SENT, EntryType.ORIGINAL),
-			repository.sumErpVouchersByStatusAndType(businessDate, VoucherStatus.SENT, EntryType.ADJUSTMENT),
+			repository.sumErpVouchersManualAdjustments(businessDate, VoucherStatus.SENT),
+			repository.sumErpVouchersPartialRefunds(businessDate, VoucherStatus.SENT),
 			repository.sumErpVouchersByStatusAndType(businessDate, VoucherStatus.SENT, EntryType.REVERSAL),
 			pendingCount,
 			stalePendingCount,

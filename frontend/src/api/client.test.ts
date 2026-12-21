@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 401 토큰 갱신 후 재요청 오류 삼킴, 탭 간 리프레시 중복 호출, HTML 오류 페이지 노출, 경로 파라미터 미인코딩 버그의 재발을 차단해야 한다.
 // [동작] globalThis.fetch와 navigator.locks를 모킹해 requestJson·refresh·logout·replayVoucher의 보안·오류 계약을 검증한다.
@@ -68,6 +68,36 @@ describe("apiClient regression guards", () => {
     const resolved = await apiClient.refresh();
     expect(resolved.accessToken).toBe("synced-from-other-tab");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("never short-circuits 401 refresh when the cached token with >2m remaining is the exact rejected token", async () => {
+    const revokedEarly = makeSession("revoked-early-token", 10 * 60_000);
+    syncKnownSession(revokedEarly);
+
+    const requestLock = vi.fn(async (_name: string, cb: () => Promise<AuthSession>) => cb());
+    vi.stubGlobal("navigator", { locks: { request: requestLock } });
+
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Token revoked" }), { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(makeSession("newly-issued-token")), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));
+
+    const stores = await apiClient.listStores("revoked-early-token");
+    expect(stores).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const retriedAuthHeader = new Headers(fetchMock.mock.calls[2]?.[1]?.headers).get("Authorization");
+    expect(retriedAuthHeader).toBe("Bearer newly-issued-token");
+  });
+
+  it("retries CSV export once after 401 single-flight refresh", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Expired" }), { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(makeSession("csv-fresh-token")), { status: 200 }))
+      .mockResolvedValueOnce(new Response("\uFEFFbusinessDate,storeCode\r\n2026-12-21,S1\r\n", { status: 200 }));
+
+    const csv = await apiClient.downloadDailySettlementsCsv("expired-csv-token", "2026-12-01", "2026-12-21");
+    expect(csv).toContain("2026-12-21,S1");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("sends X-Requested-With anti-CSRF header on cookie-authenticated refresh and logout", async () => {

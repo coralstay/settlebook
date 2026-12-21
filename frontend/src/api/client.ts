@@ -194,7 +194,7 @@ async function rawFetchJson(
   }
 }
 
-async function executeRefreshLocked(): Promise<AuthSession> {
+async function executeRefreshLocked(rejectedToken?: string): Promise<AuthSession> {
   const runRefresh = async (): Promise<AuthSession> => {
     const res = await rawFetchJson(`${API_BASE}/api/v1/auth/refresh`, {
       method: "POST",
@@ -212,12 +212,14 @@ async function executeRefreshLocked(): Promise<AuthSession> {
     return session;
   };
 
-  // Serialize cross-tab refresh calls so 2 tabs reloading simultaneously never submit the same 1-time refresh cookie
+  // Serialize cross-tab refresh calls so 2 tabs reloading simultaneously never submit the same 1-time refresh cookie.
+  // Never short-circuit when the cached token is the exact token just rejected with HTTP 401 (e.g. early revocation).
   if (typeof navigator !== "undefined" && "locks" in navigator && typeof navigator.locks.request === "function") {
     return navigator.locks.request("settlebook-refresh-lock", async () => {
       if (lastKnownSession) {
         const remainingMs = Date.parse(lastKnownSession.expiresAt) - Date.now();
-        if (remainingMs > 120_000) {
+        const isRejectedToken = Boolean(rejectedToken && lastKnownSession.accessToken === rejectedToken);
+        if (remainingMs > 120_000 && !isRejectedToken) {
           return lastKnownSession;
         }
       }
@@ -227,8 +229,8 @@ async function executeRefreshLocked(): Promise<AuthSession> {
   return runRefresh();
 }
 
-function refreshSingleFlight(): Promise<AuthSession> {
-  inFlightRefresh ??= executeRefreshLocked().finally(() => {
+function refreshSingleFlight(rejectedToken?: string): Promise<AuthSession> {
+  inFlightRefresh ??= executeRefreshLocked(rejectedToken).finally(() => {
     inFlightRefresh = null;
   });
   return inFlightRefresh;
@@ -244,11 +246,11 @@ async function requestJson<T>(
   if (first.errorMessage === undefined) {
     return first.data as T;
   }
-  // Auto-refresh once on expired access token (401) for authenticated non-auth API calls
+  // Auto-refresh once on expired or early-revoked access token (401) for authenticated non-auth API calls
   if (first.status === 401 && accessToken && !url.includes("/api/v1/auth/")) {
     let refreshed: AuthSession;
     try {
-      refreshed = await refreshSingleFlight();
+      refreshed = await refreshSingleFlight(accessToken);
     } catch {
       throw new Error(first.errorMessage);
     }
@@ -260,6 +262,61 @@ async function requestJson<T>(
     throw new Error(retried.errorMessage);
   }
   throw new Error(first.errorMessage);
+}
+
+async function rawFetchText(
+  url: string,
+  accessToken: string,
+  fallbackErrorPrefix: string,
+  timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS
+): Promise<{ status: number; text?: string; errorMessage?: string }> {
+  const headers: Record<string, string> = { Authorization: `Bearer ${accessToken}` };
+  const resp = await fetch(url, {
+    headers,
+    credentials: "include",
+    signal: withDefaultTimeout(undefined, timeoutMs) ?? null,
+  });
+  if (!resp.ok) {
+    const bodyText = await resp.text().catch(() => "");
+    let detail = `${fallbackErrorPrefix} (HTTP ${resp.status})`;
+    const trimmed = bodyText.trim();
+    if (trimmed) {
+      try {
+        const parsed = JSON.parse(trimmed) as { detail?: string; message?: string; title?: string };
+        detail = parsed.detail ?? parsed.message ?? parsed.title ?? detail;
+      } catch {
+        detail = trimmed.startsWith("<") ? detail : trimmed.slice(0, 200);
+      }
+    }
+    return { status: resp.status, errorMessage: `${detail}${formatRetryAfterHint(resp)}` };
+  }
+  return { status: resp.status, text: await resp.text() };
+}
+
+async function requestTextWithAuthRetry(
+  url: string,
+  accessToken: string,
+  fallbackErrorPrefix: string,
+  timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS
+): Promise<string> {
+  const first = await rawFetchText(url, accessToken, fallbackErrorPrefix, timeoutMs);
+  if (first.errorMessage === undefined && first.text !== undefined) {
+    return first.text;
+  }
+  if (first.status === 401 && accessToken) {
+    let refreshed: AuthSession;
+    try {
+      refreshed = await refreshSingleFlight(accessToken);
+    } catch {
+      throw new Error(first.errorMessage ?? fallbackErrorPrefix);
+    }
+    const retried = await rawFetchText(url, refreshed.accessToken, fallbackErrorPrefix, timeoutMs);
+    if (retried.errorMessage === undefined && retried.text !== undefined) {
+      return retried.text;
+    }
+    throw new Error(retried.errorMessage ?? fallbackErrorPrefix);
+  }
+  throw new Error(first.errorMessage ?? fallbackErrorPrefix);
 }
 
 export const apiClient = {
@@ -354,27 +411,21 @@ export const apiClient = {
     const params = new URLSearchParams();
     if (from) params.set("from", from);
     if (to) params.set("to", to);
-    const resp = await fetch(`${API_BASE}/api/v1/reports/daily-settlements/export.csv?${params}`, {
-      headers: { Authorization: `Bearer ${token}` },
-      credentials: "include",
-    });
-    if (!resp.ok) {
-      throw new Error(`일별 정산 CSV 다운로드 실패 (HTTP ${resp.status})`);
-    }
-    return resp.text();
+    return requestTextWithAuthRetry(
+      `${API_BASE}/api/v1/reports/daily-settlements/export.csv?${params}`,
+      token,
+      "일별 정산 CSV 다운로드 실패"
+    );
   },
   async downloadLedgersCsv(token: string, from: string, to: string, limit = 500): Promise<string> {
     const params = new URLSearchParams({ limit: String(limit) });
     if (from) params.set("from", from);
     if (to) params.set("to", to);
-    const resp = await fetch(`${API_BASE}/api/v1/reports/ledgers/export.csv?${params}`, {
-      headers: { Authorization: `Bearer ${token}` },
-      credentials: "include",
-    });
-    if (!resp.ok) {
-      throw new Error(`복식부기 원장 CSV 다운로드 실패 (HTTP ${resp.status})`);
-    }
-    return resp.text();
+    return requestTextWithAuthRetry(
+      `${API_BASE}/api/v1/reports/ledgers/export.csv?${params}`,
+      token,
+      "복식부기 원장 CSV 다운로드 실패"
+    );
   },
   listOrders(
     token: string,

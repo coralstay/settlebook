@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 중복·지연 배달 웹훅이 유입되어도 원장 이중 기장과 회계 전표 누락 없이 고객사 격리 상태로 원자 반영하고,
 //   마감된 회계 기간의 과거 정산을 변조하지 않으면서 지연 취소를 개방 영업일로 안전하게 역분개해야 한다.
@@ -118,6 +118,9 @@ public class DeliveryEventIngestionService {
 				return IngestionOutcome.duplicateIgnored(tenantId, cmd, businessDate);
 			}
 
+			// Serialize against concurrent accounting period close/reopen without blocking parallel order ingestion
+			tenantTx.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
+
 			if (ruleSpec.royaltyPolicy().type() == SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE) {
 				ingestionRepository.lockStoreForNoKeyUpdate(storeId);
 			}
@@ -125,7 +128,7 @@ public class DeliveryEventIngestionService {
 			if (cmd.eventType() == NormalizedDeliveryCommand.EventType.ORDER_COMPLETED) {
 				return processCompletedOrder(tenantId, storeId, rawEventId, businessDate, cmd, ruleEntity.getVersion(), ruleSpec, now);
 			}
-			return processCancelledOrder(tenantId, storeId, businessDate, cmd, ruleEntity.getVersion(), now);
+			return processCancelledOrder(tenantId, storeId, businessDate, cmd, now);
 		});
 
 		if (outcome.voucherId() != null) {
@@ -151,7 +154,7 @@ public class DeliveryEventIngestionService {
 			);
 		}
 		long monthToDateSales = ruleSpec.royaltyPolicy().type() == SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE
-			? ingestionRepository.findMonthToDateGrossSalesKrw(storeId, businessDate)
+			? Math.max(0L, ingestionRepository.findMonthToDateGrossSalesKrw(storeId, businessDate))
 			: 0L;
 		SettlementOrderInput input = new SettlementOrderInput(
 			cmd.platformCode(),
@@ -197,7 +200,6 @@ public class DeliveryEventIngestionService {
 		UUID storeId,
 		LocalDate reversalDate,
 		NormalizedDeliveryCommand cmd,
-		int ruleVersion,
 		OffsetDateTime now
 	) {
 		NormalizedOrder order = ingestionRepository.findOrderForUpdate(cmd.platformCode(), cmd.externalOrderId())

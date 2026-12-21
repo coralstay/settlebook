@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] DDD(ReconciliationSnapshot 3자 차액 판정) + JPA(단건 감사 스냅샷 및 2계층 차집합 영속화) + jOOQ(대량 3자 대사 및 집합 쿼리)
 //   역할 분리를 정확히 구현해 복합 파티션 조인 성능과 단건 쓰기 일관성을 모두 지킨다.
@@ -80,8 +80,9 @@ class ReconciliationRepository {
 	/**
 	 * Computes true business-date order-book net platform settlement:
 	 * SUM(net_payment_krw for orders completed on businessDate)
-	 * - SUM(net_payment_krw for orders reversed on businessDate).
-	 * Preserves immutable historical reconciliation even across midnight cancellations.
+	 * - SUM(net_payment_krw for orders reversed on businessDate)
+	 * - SUM(total_debit_krw for order-linked partial refund ADJUSTMENT entries on businessDate).
+	 * Preserves immutable historical reconciliation even across midnight cancellations and partial refunds.
 	 */
 	MoneyKrw sumActiveOrderNetPayments(LocalDate businessDate) {
 		long completedOnDate = dsl.select(DSL.coalesce(DSL.sum(NORMALIZED_ORDERS.NET_PAYMENT_KRW), BigDecimal.ZERO))
@@ -101,13 +102,16 @@ class ReconciliationRepository {
 			.value1()
 			.longValueExact();
 
-		return MoneyKrw.of(Math.subtractExact(completedOnDate, reversedOnDate));
+		long partialRefundedOnDate = sumLedgerPartialRefunds(businessDate).amountKrw();
+
+		return MoneyKrw.of(Math.subtractExact(Math.subtractExact(completedOnDate, reversedOnDate), partialRefundedOnDate));
 	}
 
 	/**
 	 * Computes the net platform settlement movement posted in double-entry ledger lines on businessDate
 	 * across platform receivable, platform payable (2590), and platform commission expense accounts
-	 * (which algebraically equals net_payment_krw for both ORIGINAL and REVERSAL entries under every rule).
+	 * for ORIGINAL, REVERSAL, and order-linked partial refund ADJUSTMENT entries (excluding standalone
+	 * manual ADJUSTMENT entries so manual non-platform adjustments never cause false-positive mismatches).
 	 */
 	MoneyKrw sumLedgerPlatformMovement(LocalDate businessDate) {
 		Field<String> receivableAcct = DSL.coalesce(
@@ -131,7 +135,9 @@ class ReconciliationRepository {
 				.and(TENANT_SETTLEMENT_RULES.VERSION.eq(LEDGER_ENTRIES.RULE_VERSION)))
 			.where(LEDGER_LINES.BUSINESS_DATE.eq(businessDate))
 			.and(LEDGER_ENTRIES.BUSINESS_DATE.eq(businessDate))
-			.and(LEDGER_ENTRIES.ENTRY_TYPE.in(EntryType.ORIGINAL.name(), EntryType.REVERSAL.name()))
+			.and(LEDGER_ENTRIES.ENTRY_TYPE.in(EntryType.ORIGINAL.name(), EntryType.REVERSAL.name())
+				.or(LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.ADJUSTMENT.name())
+					.and(LEDGER_ENTRIES.ORDER_ID.isNotNull())))
 			.and(LEDGER_LINES.ACCOUNT_CODE.eq(receivableAcct)
 				.or(LEDGER_LINES.ACCOUNT_CODE.eq(commissionAcct))
 				.or(LEDGER_LINES.ACCOUNT_CODE.eq(SettlementCalculationEngine.PLATFORM_PAYABLE_ACCOUNT_CODE)))
@@ -152,6 +158,30 @@ class ReconciliationRepository {
 		return MoneyKrw.of(sum);
 	}
 
+	MoneyKrw sumLedgerManualAdjustments(LocalDate businessDate) {
+		long sum = dsl.select(DSL.coalesce(DSL.sum(LEDGER_ENTRIES.TOTAL_DEBIT_KRW), BigDecimal.ZERO))
+			.from(LEDGER_ENTRIES)
+			.where(LEDGER_ENTRIES.BUSINESS_DATE.eq(businessDate))
+			.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.ADJUSTMENT.name()))
+			.and(LEDGER_ENTRIES.ORDER_ID.isNull())
+			.fetchSingle()
+			.value1()
+			.longValueExact();
+		return MoneyKrw.of(sum);
+	}
+
+	MoneyKrw sumLedgerPartialRefunds(LocalDate businessDate) {
+		long sum = dsl.select(DSL.coalesce(DSL.sum(LEDGER_ENTRIES.TOTAL_DEBIT_KRW), BigDecimal.ZERO))
+			.from(LEDGER_ENTRIES)
+			.where(LEDGER_ENTRIES.BUSINESS_DATE.eq(businessDate))
+			.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.ADJUSTMENT.name()))
+			.and(LEDGER_ENTRIES.ORDER_ID.isNotNull())
+			.fetchSingle()
+			.value1()
+			.longValueExact();
+		return MoneyKrw.of(sum);
+	}
+
 	MoneyKrw sumErpVouchersByStatusAndType(LocalDate businessDate, VoucherStatus status, EntryType entryType) {
 		Field<Long> effectiveTotal = DSL.coalesce(
 			ACCOUNTING_VOUCHERS.BATCH_TOTAL_DEBIT_KRW,
@@ -165,6 +195,46 @@ class ReconciliationRepository {
 			.where(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(businessDate))
 			.and(ACCOUNTING_VOUCHERS.STATUS.eq(status.name()))
 			.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(entryType.name()))
+			.fetchSingle()
+			.value1()
+			.longValueExact();
+		return MoneyKrw.of(sum);
+	}
+
+	MoneyKrw sumErpVouchersManualAdjustments(LocalDate businessDate, VoucherStatus status) {
+		Field<Long> effectiveTotal = DSL.coalesce(
+			ACCOUNTING_VOUCHERS.BATCH_TOTAL_DEBIT_KRW,
+			LEDGER_ENTRIES.TOTAL_DEBIT_KRW
+		);
+		long sum = dsl.select(DSL.coalesce(DSL.sum(effectiveTotal), BigDecimal.ZERO))
+			.from(ACCOUNTING_VOUCHERS)
+			.join(LEDGER_ENTRIES)
+			.on(ACCOUNTING_VOUCHERS.LEDGER_ENTRY_ID.eq(LEDGER_ENTRIES.ID)
+				.and(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(LEDGER_ENTRIES.BUSINESS_DATE)))
+			.where(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(businessDate))
+			.and(ACCOUNTING_VOUCHERS.STATUS.eq(status.name()))
+			.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.ADJUSTMENT.name()))
+			.and(LEDGER_ENTRIES.ORDER_ID.isNull())
+			.fetchSingle()
+			.value1()
+			.longValueExact();
+		return MoneyKrw.of(sum);
+	}
+
+	MoneyKrw sumErpVouchersPartialRefunds(LocalDate businessDate, VoucherStatus status) {
+		Field<Long> effectiveTotal = DSL.coalesce(
+			ACCOUNTING_VOUCHERS.BATCH_TOTAL_DEBIT_KRW,
+			LEDGER_ENTRIES.TOTAL_DEBIT_KRW
+		);
+		long sum = dsl.select(DSL.coalesce(DSL.sum(effectiveTotal), BigDecimal.ZERO))
+			.from(ACCOUNTING_VOUCHERS)
+			.join(LEDGER_ENTRIES)
+			.on(ACCOUNTING_VOUCHERS.LEDGER_ENTRY_ID.eq(LEDGER_ENTRIES.ID)
+				.and(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(LEDGER_ENTRIES.BUSINESS_DATE)))
+			.where(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(businessDate))
+			.and(ACCOUNTING_VOUCHERS.STATUS.eq(status.name()))
+			.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.ADJUSTMENT.name()))
+			.and(LEDGER_ENTRIES.ORDER_ID.isNotNull())
 			.fetchSingle()
 			.value1()
 			.longValueExact();

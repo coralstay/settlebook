@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] JWT Bearer 인증 헤더로 내려받은 CSV 텍스트를 브라우저 파일 저장 대화상자로 일관되게 전달해야 한다.
 // [동작] UTF-8 text/csv Blob과 임시 Object URL을 생성해 앵커 클릭을 트리거한 뒤 즉시 URL을 해제한다.
@@ -21,5 +21,6 @@ export function triggerCsvDownload(filename: string, csvText: string): void {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  // Delay object URL revocation so Safari/WebKit finishes reading the Blob stream before cleanup
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

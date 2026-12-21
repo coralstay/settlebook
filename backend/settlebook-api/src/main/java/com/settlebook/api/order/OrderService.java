@@ -5,15 +5,15 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 운영자가 특정 배달 주문 번호로 주문-원장-회계 전표를 1:1 추적하고, 마감 기간을 침범하지 않으면서
-//   정확한 복식부기·부가가치세 안분으로 부분 환불(PARTIALLY_CANCELLED)을 멱등 실행할 수 있어야 한다.
-// [동작] 행 수준 보안 트랜잭션에서 필터링된 주문 목록과 연관 원장·전표 일괄 드릴다운을 조회하고,
-//   부분 환불 시 주문 비관적 잠금·마감 기준일 검증·잔여 환불 가능액 검증·ADJUSTMENT 분개/전표/아웃박스 원자 저장 후
-//   OutboxFlushRequestedEvent를 발행한다.
+//   정수 반올림 규칙·과세/면세 혼합 안분·누적 부가가치세 상한·배달비 분해를 지켜 부분 환불(PARTIALLY_CANCELLED)을 멱등 실행해야 한다.
+// [동작] 행 수준 보안 트랜잭션에서 필터링된 주문 목록과 연관 원장·합산 포함 전표 일괄 드릴다운을 조회하고,
+//   부분 환불 시 회계 기간 공유 자문 잠금·누진 매장 잠금·주문 비관적 잠금·교차 영업일 멱등 조회·마감 기준일 검증·
+//   잔여 환불 가능액 검증·정수 부가세/배달비 분해 후 ADJUSTMENT 분개/전표/아웃박스를 원자 저장하고 OutboxFlushRequestedEvent를 발행한다.
 // [확인] OrderSearchPartialRefundAndCsvIntegrationTest, DtoContractGuardTest 및 ArchitectureBoundaryTest로 검증한다.
-// [한계] 주문 목록은 최대 200건 제한을 따르며 부분 환불의 부가가치세 안분은 표준 과세율 10%(1/11) 기준을 적용한다.
+// [한계] 주문 목록은 최대 200건 제한을 따르며 부분 환불 시 플랫폼 중개수수료·로열티 자동 환급은 별도 정산 규칙 확장 대상이다.
 
 package com.settlebook.api.order;
 
@@ -26,9 +26,12 @@ import com.settlebook.api.domain.tenant.TenantSettlementRuleRepository;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.OrderStatus;
 import com.settlebook.api.kernel.OutboxFlushRequestedEvent;
+import com.settlebook.api.settlement.rule.RoundingStrategy;
+import com.settlebook.api.settlement.rule.RoundingStrategyRegistry;
 import com.settlebook.api.settlement.rule.SettlementRuleSpec;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.math.BigInteger;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -65,6 +68,7 @@ public class OrderService {
 	private final OrderRepository orderRepository;
 	private final AccountingPeriodJpaRepository accountingPeriodJpaRepository;
 	private final TenantSettlementRuleRepository ruleRepository;
+	private final RoundingStrategyRegistry roundingRegistry;
 	private final TenantTransactionExecutor tenantTx;
 	private final ApplicationEventPublisher eventPublisher;
 	private final ObjectMapper objectMapper;
@@ -106,13 +110,24 @@ public class OrderService {
 		String voucherIdemKey = "VCH:" + ledgerIdemKey;
 
 		PartialRefundTxResult txResult = tenantTx.executeAsTenant(tenantId, () -> {
+			// Match ingestion lock hierarchy: accounting-period shared -> store FOR NO KEY UPDATE -> order FOR NO KEY UPDATE
+			tenantTx.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
+
+			UUID storeIdForLock = orderRepository.findOrderStoreId(orderId)
+				.orElseThrow(() -> new NoSuchElementException("Order not found: " + orderId));
+			SettlementRuleSpec activeRuleSpec = ruleRepository.findEffectiveRule(tenantId, now)
+				.map(r -> parseRuleSpec(tenantId, r))
+				.orElse(null);
+			if (activeRuleSpec != null
+				&& activeRuleSpec.royaltyPolicy().type() == SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE) {
+				orderRepository.lockStoreForNoKeyUpdate(storeIdForLock);
+			}
+
 			NormalizedOrderEntity order = orderRepository.findOrderForUpdate(orderId)
 				.filter(o -> tenantId.equals(o.getTenantId()))
 				.orElseThrow(() -> new NoSuchElementException("Order not found: " + orderId));
 
-			Optional<LedgerEntryEntity> existing = orderRepository.findExistingRefundLedger(
-				tenantId, ledgerIdemKey, cmd.businessDate()
-			);
+			Optional<LedgerEntryEntity> existing = orderRepository.findExistingRefundLedger(tenantId, ledgerIdemKey);
 			if (existing.isPresent()) {
 				LedgerEntryEntity entry = existing.get();
 				UUID existingVoucherId = orderRepository.findExistingVoucher(tenantId, voucherIdemKey)
@@ -171,17 +186,38 @@ public class OrderService {
 				: ruleRepository.findTopByTenantIdOrderByVersionDesc(tenantId)
 					.map(TenantSettlementRuleEntity::getVersion)
 					.orElse(1);
-			SettlementRuleSpec.AccountCodeMapping accounts = ruleRepository
+			SettlementRuleSpec orderRuleSpec = ruleRepository
 				.findByTenantIdAndVersion(tenantId, ruleVersion)
-				.map(r -> parseRuleAccounts(tenantId, r))
-				.orElseGet(SettlementRuleSpec.AccountCodeMapping::koreanStandardDefault);
+				.map(r -> parseRuleSpec(tenantId, r))
+				.orElse(null);
+			SettlementRuleSpec.AccountCodeMapping accounts = orderRuleSpec != null
+				? orderRuleSpec.accounts()
+				: SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault();
+			RoundingStrategy rounding = roundingRegistry.resolve(
+				orderRuleSpec != null ? orderRuleSpec.roundingMode() : SettlementRuleSpec.RoundingMode.HALF_UP
+			);
 
-			boolean fullyVatExempt = order.getGrossAmountKrw() > 0L
-				&& order.getVatExemptKrw() >= order.getGrossAmountKrw();
-			long refundVatKrw = fullyVatExempt ? 0L : Math.round(cmd.refundAmountKrw() / 11.0d);
-			long refundSupplyKrw = cmd.refundAmountKrw() - refundVatKrw;
-			if (refundSupplyKrw <= 0L) {
-				refundSupplyKrw = cmd.refundAmountKrw();
+			// Separate refundable goods portion from non-taxable delivery fee portion
+			long maxGoodsRefundable = Math.max(0L, order.getNetPaymentKrw() - order.getDeliveryFeeKrw());
+			long goodsRemainingBefore = Math.max(0L, maxGoodsRefundable - alreadyRefunded);
+			long goodsRefundKrw = Math.min(cmd.refundAmountKrw(), goodsRemainingBefore);
+			long deliveryRefundKrw = cmd.refundAmountKrw() - goodsRefundKrw;
+
+			long originalVatKrw = origMeta != null
+				? orderRepository.sumOriginalVatKrw(origMeta.entryId(), order.getBusinessDate(), accounts.vatPayable())
+				: estimateOriginalVatKrw(order, rounding);
+			long alreadyRefundedVatKrw = orderRepository.sumAlreadyRefundedVatKrw(orderId, accounts.vatPayable());
+			long remainingOriginalVatKrw = Math.max(0L, originalVatKrw - alreadyRefundedVatKrw);
+
+			long refundVatKrw = computePartialRefundVatKrw(
+				order,
+				goodsRefundKrw,
+				remainingOriginalVatKrw,
+				rounding
+			);
+			long refundSupplyKrw = goodsRefundKrw - refundVatKrw;
+			if (goodsRefundKrw > 0L && refundSupplyKrw <= 0L) {
+				refundSupplyKrw = goodsRefundKrw;
 				refundVatKrw = 0L;
 			}
 
@@ -204,10 +240,13 @@ public class OrderService {
 				origMeta != null ? origMeta.entryId() : null,
 				ledgerIdemKey,
 				cmd.refundAmountKrw(),
+				goodsRefundKrw,
 				refundSupplyKrw,
 				refundVatKrw,
+				deliveryRefundKrw,
 				SALES_ALLOWANCE_ACCOUNT_CODE,
 				accounts.vatPayable(),
+				accounts.deliveryFeePayable(),
 				accounts.platformReceivable(),
 				boundedDesc,
 				boundedMemo,
@@ -236,13 +275,52 @@ public class OrderService {
 		return txResult.view();
 	}
 
-	private SettlementRuleSpec.AccountCodeMapping parseRuleAccounts(UUID tenantId, TenantSettlementRuleEntity entity) {
+	private long computePartialRefundVatKrw(
+		NormalizedOrderEntity order,
+		long goodsRefundKrw,
+		long remainingOriginalVatKrw,
+		RoundingStrategy rounding
+	) {
+		if (goodsRefundKrw <= 0L || remainingOriginalVatKrw <= 0L || order.getGrossAmountKrw() <= 0L) {
+			return 0L;
+		}
+		long taxableGross = Math.max(0L, order.getGrossAmountKrw() - order.getVatExemptKrw());
+		if (taxableGross <= 0L) {
+			return 0L;
+		}
+		long taxableRefundKrw;
+		if (order.getVatExemptKrw() <= 0L) {
+			taxableRefundKrw = goodsRefundKrw;
+		} else {
+			// Exact integer proration for mixed taxable/exempt orders without floating point or long overflow
+			BigInteger numerator = BigInteger.valueOf(goodsRefundKrw).multiply(BigInteger.valueOf(taxableGross));
+			BigInteger denominator = BigInteger.valueOf(order.getGrossAmountKrw());
+			taxableRefundKrw = numerator.divide(denominator).longValueExact();
+		}
+		if (taxableRefundKrw <= 0L) {
+			return 0L;
+		}
+		long computedSupplyKrw = rounding.divideToKrw(Math.multiplyExact(taxableRefundKrw, 10L), 11L);
+		long computedVatKrw = Math.max(0L, taxableRefundKrw - computedSupplyKrw);
+		return Math.min(computedVatKrw, remainingOriginalVatKrw);
+	}
+
+	private long estimateOriginalVatKrw(NormalizedOrderEntity order, RoundingStrategy rounding) {
+		long taxableGross = Math.max(0L, order.getGrossAmountKrw() - order.getVatExemptKrw());
+		if (taxableGross <= 0L) {
+			return 0L;
+		}
+		long supply = rounding.divideToKrw(Math.multiplyExact(taxableGross, 10L), 11L);
+		return Math.max(0L, taxableGross - supply);
+	}
+
+	private @Nullable SettlementRuleSpec parseRuleSpec(UUID tenantId, TenantSettlementRuleEntity entity) {
 		try {
-			return objectMapper.readValue(entity.getRuleSpec(), SettlementRuleSpec.class).accounts();
+			return objectMapper.readValue(entity.getRuleSpec(), SettlementRuleSpec.class);
 		} catch (JacksonException ex) {
-			log.warn("Failed to parse settlement rule accounts tenantId={} version={}; falling back to defaults",
+			log.warn("Failed to parse settlement rule spec tenantId={} version={}; falling back to defaults",
 				tenantId, entity.getVersion(), ex);
-			return SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault();
+			return null;
 		}
 	}
 

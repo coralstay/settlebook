@@ -90,6 +90,30 @@ variable "sim_mutation_require_auth" {
   default     = true
 }
 
+variable "enable_demo_profile" {
+  description = "Include the Spring 'demo' profile (LocalDemoDataSeeder) on settlebook-api; set false for live customer production"
+  type        = bool
+  default     = true
+}
+
+variable "cloud_run_deletion_protection" {
+  description = "Enable deletion_protection on Cloud Run v2 services (set true for live customer production)"
+  type        = bool
+  default     = false
+}
+
+variable "enable_otlp_export" {
+  description = "Enable OpenTelemetry OTLP metric and trace export on Cloud Run api and simulator services"
+  type        = bool
+  default     = false
+}
+
+variable "restrict_internal_run_invoker" {
+  description = "Restrict internal Cloud Run roles/run.invoker from allUsers to web_runtime/api_runtime service accounts (requires Cloud Run ID token proxy)"
+  type        = bool
+  default     = false
+}
+
 variable "tfstate_bucket" {
   description = "Optional Google Cloud Storage bucket name holding remote Terraform state (grants read-only drift-check access to ci_drift_readonly)"
   type        = string
@@ -126,7 +150,7 @@ variable "alert_email" {
 }
 
 variable "alert_webhook_url" {
-  description = "Optional HTTPS webhook URL (Slack/Discord/PagerDuty compatible) for Cloud Monitoring alerts (empty disables webhook channel)"
+  description = "Optional HTTPS webhook URL compatible with Google Cloud Monitoring webhook_tokenauth JSON payload (empty disables webhook channel)"
   type        = string
   default     = ""
   sensitive   = true

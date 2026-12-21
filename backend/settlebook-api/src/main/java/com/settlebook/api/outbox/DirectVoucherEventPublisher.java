@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 외부 메시지 브로커 컨테이너 없이 경량 통합 테스트에서도 아웃박스에서 전표 전송까지 종단 검증할 수 있어야 한다.
 // [동작] spring.cloud.gcp.pubsub.enabled=false 조건에서 활성화되어 VoucherCreatedEvent를 수신하면
@@ -46,10 +46,21 @@ public class DirectVoucherEventPublisher implements VoucherEventPublisher {
 			|| VoucherStatus.PENDING.name().equals(outcome.status())) {
 			String status = outcome == null ? "NULL" : outcome.status();
 			String error = outcome == null ? "null outcome" : outcome.error();
-			throw new IllegalStateException(
-				"Direct voucher dispatch deferred/failed (status=" + status
-					+ ", voucherId=" + event.voucherId() + ", error=" + error + ")"
-			);
+			String detail = "Direct voucher dispatch deferred/failed (status=" + status
+				+ ", voucherId=" + event.voucherId() + ", error=" + error + ")";
+			if (isTransientDeferral(error)) {
+				throw new VoucherDispatchDeferredException(detail);
+			}
+			throw new IllegalStateException(detail);
 		}
+	}
+
+	private static boolean isTransientDeferral(String error) {
+		if (error == null) {
+			return false;
+		}
+		return error.startsWith("CIRCUIT_BREAKER_OPEN:")
+			|| error.startsWith("ERP_BULKHEAD_SATURATED:")
+			|| error.startsWith("DISPATCH_INTERRUPTED");
 	}
 }

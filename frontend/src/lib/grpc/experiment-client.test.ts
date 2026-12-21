@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-21'
 // ---
 // [왜] Next.js gRPC 브리지가 contracts/proto/experiment_lab.proto를 정상 해석해 Protocol Buffers 바이너리 직렬화,
 //   Metadata 인증 전달, 서버 스트리밍 이벤트 수신, gRPC→HTTP 상태 매핑을 정확히 수행하는지 실제 HTTP/2 채널로 검증해야 한다.
@@ -15,6 +15,8 @@
 // [한계] 실제 Java Netty gRPC 서버와의 교차 프로세스 검증은 풀스택 기동 검증에서 수행한다.
 // @vitest-environment node
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import * as grpc from "@grpc/grpc-js";
 import * as protoLoader from "@grpc/proto-loader";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -169,5 +171,17 @@ describe("experiment-client (gRPC + Protocol Buffers loopback wire test)", () =>
     expect(mapGrpcErrorToHttpStatus(grpc.status.UNAVAILABLE)).toBe(503);
     expect(mapGrpcErrorToHttpStatus(grpc.status.DEADLINE_EXCEEDED)).toBe(504);
     expect(mapGrpcErrorToHttpStatus(grpc.status.UNKNOWN)).toBe(500);
+  });
+
+  it("keeps bundled frontend/proto/experiment_lab.proto byte-identical to contracts/proto/experiment_lab.proto", () => {
+    const extractProtoBody = (filePath: string): string => {
+      const content = readFileSync(filePath, "utf-8");
+      const idx = content.indexOf('syntax = "proto3";');
+      if (idx < 0) throw new Error(`Missing proto3 syntax header in ${filePath}`);
+      return content.slice(idx).trim();
+    };
+    const rootProto = path.resolve(process.cwd(), "../contracts/proto/experiment_lab.proto");
+    const bundledProto = path.resolve(process.cwd(), "proto/experiment_lab.proto");
+    expect(extractProtoBody(bundledProto)).toBe(extractProtoBody(rootProto));
   });
 });

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 정산 코어·공유 커널·풍부한 도메인 모델의 순수성, DDD+JPA(단건 쓰기)+jOOQ(대량 3자 대사/집합 쿼리) 경계,
 //   응용 서비스의 원시 jOOQ·JdbcTemplate 우회 차단, OpenFeature 피처 계층의 영속성 무의존, 부동소수점 화폐 금지,
@@ -120,7 +120,7 @@ class ArchitectureBoundaryTest {
 
 	@ArchTest
 	static final ArchRule noFloatingPointFieldsInSettlementCoreKernelOrDomain = fields()
-		.that().areDeclaredInClassesThat().resideInAnyPackage("..kernel..", "..settlement.engine..", "..settlement.rule..", "..domain..")
+		.that().areDeclaredInClassesThat().resideInAnyPackage("..kernel..", "..settlement.engine..", "..settlement.rule..", "..domain..", "..order..")
 		.should().notHaveRawType(float.class)
 		.andShould().notHaveRawType(Float.class)
 		.andShould().notHaveRawType(double.class)

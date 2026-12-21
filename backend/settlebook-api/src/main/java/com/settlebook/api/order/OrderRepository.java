@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 주문 단위 검색과 주문-원장-전표 1:1 드릴다운 조회는 복합 조인·일괄 로딩이 필요하고,
 //   부분 환불 쓰기는 주문 비관적 잠금과 불변 ADJUSTMENT 원장·전표·아웃박스를 단일 트랜잭션에 원자 반영해야 한다.
@@ -22,6 +22,7 @@ import static com.settlebook.api.jooq.Tables.LEDGER_ENTRIES;
 import static com.settlebook.api.jooq.Tables.LEDGER_LINES;
 import static com.settlebook.api.jooq.Tables.NORMALIZED_ORDERS;
 import static com.settlebook.api.jooq.Tables.STORES;
+import static com.settlebook.api.jooq.Tables.VOUCHER_LEDGER_LINKS;
 
 import com.settlebook.api.domain.ledger.LedgerEntryEntity;
 import com.settlebook.api.domain.ledger.LedgerEntryId;
@@ -234,6 +235,22 @@ class OrderRepository {
 					)
 				));
 
+			List<UUID> linkedBatchVoucherIds = dsl.selectDistinct(VOUCHER_LEDGER_LINKS.VOUCHER_ID)
+				.from(VOUCHER_LEDGER_LINKS)
+				.where(VOUCHER_LEDGER_LINKS.BUSINESS_DATE.between(minDate, maxDate))
+				.and(VOUCHER_LEDGER_LINKS.LEDGER_ENTRY_ID.in(entryIds))
+				.fetch(VOUCHER_LEDGER_LINKS.VOUCHER_ID);
+
+			var voucherCondition = linkedBatchVoucherIds.isEmpty()
+				? ACCOUNTING_VOUCHERS.LEDGER_ENTRY_ID.in(entryIds)
+				: ACCOUNTING_VOUCHERS.LEDGER_ENTRY_ID.in(entryIds)
+					.or(ACCOUNTING_VOUCHERS.ID.in(linkedBatchVoucherIds));
+
+			var effectiveTotal = DSL.coalesce(
+				ACCOUNTING_VOUCHERS.BATCH_TOTAL_DEBIT_KRW,
+				LEDGER_ENTRIES.TOTAL_DEBIT_KRW
+			).as("effective_total_krw");
+
 			vouchers = dsl.select(
 					ACCOUNTING_VOUCHERS.ID,
 					ACCOUNTING_VOUCHERS.BUSINESS_DATE,
@@ -246,13 +263,13 @@ class OrderRepository {
 					ACCOUNTING_VOUCHERS.LAST_ERROR,
 					ACCOUNTING_VOUCHERS.SENT_AT,
 					LEDGER_ENTRIES.ENTRY_TYPE,
-					LEDGER_ENTRIES.TOTAL_DEBIT_KRW
+					effectiveTotal
 				)
 				.from(ACCOUNTING_VOUCHERS)
 				.join(LEDGER_ENTRIES)
 				.on(ACCOUNTING_VOUCHERS.LEDGER_ENTRY_ID.eq(LEDGER_ENTRIES.ID)
 					.and(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(LEDGER_ENTRIES.BUSINESS_DATE)))
-				.where(ACCOUNTING_VOUCHERS.LEDGER_ENTRY_ID.in(entryIds))
+				.where(voucherCondition)
 				.orderBy(ACCOUNTING_VOUCHERS.CREATED_AT.asc())
 				.fetch(v -> new OrderService.OrderVoucherView(
 					v.get(ACCOUNTING_VOUCHERS.ID),
@@ -266,7 +283,7 @@ class OrderRepository {
 					v.get(ACCOUNTING_VOUCHERS.LAST_ERROR),
 					v.get(ACCOUNTING_VOUCHERS.SENT_AT),
 					v.get(LEDGER_ENTRIES.ENTRY_TYPE),
-					v.get(LEDGER_ENTRIES.TOTAL_DEBIT_KRW)
+					v.get("effective_total_krw", Long.class)
 				));
 		}
 
@@ -303,12 +320,27 @@ class OrderRepository {
 		));
 	}
 
+	Optional<UUID> findOrderStoreId(UUID orderId) {
+		return dsl.select(NORMALIZED_ORDERS.STORE_ID)
+			.from(NORMALIZED_ORDERS)
+			.where(NORMALIZED_ORDERS.ID.eq(orderId))
+			.fetchOptional(NORMALIZED_ORDERS.STORE_ID);
+	}
+
+	void lockStoreForNoKeyUpdate(UUID storeId) {
+		dsl.select(STORES.ID)
+			.from(STORES)
+			.where(STORES.ID.eq(storeId))
+			.forNoKeyUpdate()
+			.fetchOne();
+	}
+
 	Optional<NormalizedOrderEntity> findOrderForUpdate(UUID orderId) {
 		return orderJpaRepository.findForUpdateById(orderId);
 	}
 
-	Optional<LedgerEntryEntity> findExistingRefundLedger(UUID tenantId, String ledgerIdemKey, LocalDate businessDate) {
-		return ledgerEntryRepository.findByTenantIdAndIdempotencyKeyAndIdBusinessDate(tenantId, ledgerIdemKey, businessDate);
+	Optional<LedgerEntryEntity> findExistingRefundLedger(UUID tenantId, String ledgerIdemKey) {
+		return ledgerEntryRepository.findFirstByTenantIdAndIdempotencyKey(tenantId, ledgerIdemKey);
 	}
 
 	Optional<AccountingVoucherEntity> findExistingVoucher(UUID tenantId, String voucherIdemKey) {
@@ -320,6 +352,33 @@ class OrderRepository {
 			.from(LEDGER_ENTRIES)
 			.where(LEDGER_ENTRIES.ORDER_ID.eq(orderId))
 			.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.ADJUSTMENT.name()))
+			.fetchSingle()
+			.value1()
+			.longValueExact();
+	}
+
+	long sumOriginalVatKrw(UUID originalEntryId, LocalDate orderBusinessDate, String vatPayableAccountCode) {
+		return dsl.select(DSL.coalesce(DSL.sum(LEDGER_LINES.AMOUNT_KRW), BigDecimal.ZERO))
+			.from(LEDGER_LINES)
+			.where(LEDGER_LINES.LEDGER_ENTRY_ID.eq(originalEntryId))
+			.and(LEDGER_LINES.BUSINESS_DATE.eq(orderBusinessDate))
+			.and(LEDGER_LINES.ENTRY_SIDE.eq(EntrySide.CREDIT.name()))
+			.and(LEDGER_LINES.ACCOUNT_CODE.eq(vatPayableAccountCode))
+			.fetchSingle()
+			.value1()
+			.longValueExact();
+	}
+
+	long sumAlreadyRefundedVatKrw(UUID orderId, String vatPayableAccountCode) {
+		return dsl.select(DSL.coalesce(DSL.sum(LEDGER_LINES.AMOUNT_KRW), BigDecimal.ZERO))
+			.from(LEDGER_LINES)
+			.join(LEDGER_ENTRIES)
+			.on(LEDGER_LINES.LEDGER_ENTRY_ID.eq(LEDGER_ENTRIES.ID)
+				.and(LEDGER_LINES.BUSINESS_DATE.eq(LEDGER_ENTRIES.BUSINESS_DATE)))
+			.where(LEDGER_ENTRIES.ORDER_ID.eq(orderId))
+			.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.ADJUSTMENT.name()))
+			.and(LEDGER_LINES.ENTRY_SIDE.eq(EntrySide.DEBIT.name()))
+			.and(LEDGER_LINES.ACCOUNT_CODE.eq(vatPayableAccountCode))
 			.fetchSingle()
 			.value1()
 			.longValueExact();
@@ -346,10 +405,13 @@ class OrderRepository {
 		@Nullable UUID originalEntryId,
 		String ledgerIdemKey,
 		long refundAmountKrw,
+		long goodsRefundKrw,
 		long refundSupplyKrw,
 		long refundVatKrw,
+		long deliveryRefundKrw,
 		String allowanceAccountCode,
 		String vatPayableAccountCode,
+		String deliveryFeePayableAccountCode,
 		String receivableAccountCode,
 		String description,
 		String lineMemo,
@@ -400,6 +462,20 @@ class OrderRepository {
 				vatPayableAccountCode,
 				"부가세예수금(부분환불)",
 				refundVatKrw,
+				lineMemo,
+				now
+			));
+		}
+		if (deliveryRefundKrw > 0L) {
+			lines.add(new LedgerLineEntity(
+				new LedgerLineId(UUID.randomUUID(), refundBusinessDate),
+				tenantId,
+				entryId,
+				lineNo++,
+				EntrySide.DEBIT.name(),
+				deliveryFeePayableAccountCode,
+				"미지급금(배달대행비환불)",
+				deliveryRefundKrw,
 				lineMemo,
 				now
 			));
@@ -473,14 +549,14 @@ class OrderRepository {
 			.set(DAILY_STORE_SETTLEMENTS.PLATFORM_CODE, lockedOrder.getPlatformCode())
 			.set(DAILY_STORE_SETTLEMENTS.ORDER_COUNT, 0)
 			.set(DAILY_STORE_SETTLEMENTS.CANCELLED_COUNT, cancelledDelta)
-			.set(DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW, -refundAmountKrw)
+			.set(DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW, -goodsRefundKrw)
 			.set(DAILY_STORE_SETTLEMENTS.PLATFORM_FEE_KRW, 0L)
 			.set(DAILY_STORE_SETTLEMENTS.ROYALTY_FEE_KRW, 0L)
-			.set(DAILY_STORE_SETTLEMENTS.DELIVERY_FEE_KRW, 0L)
+			.set(DAILY_STORE_SETTLEMENTS.DELIVERY_FEE_KRW, -deliveryRefundKrw)
 			.set(DAILY_STORE_SETTLEMENTS.COUPON_HQ_KRW, 0L)
 			.set(DAILY_STORE_SETTLEMENTS.COUPON_STORE_KRW, 0L)
 			.set(DAILY_STORE_SETTLEMENTS.VAT_AMOUNT_KRW, -refundVatKrw)
-			.set(DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW, -refundAmountKrw)
+			.set(DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW, -goodsRefundKrw)
 			.set(DAILY_STORE_SETTLEMENTS.UPDATED_AT, nowUtc)
 			.onConflict(
 				DAILY_STORE_SETTLEMENTS.TENANT_ID,
@@ -490,9 +566,10 @@ class OrderRepository {
 			)
 			.doUpdate()
 			.set(DAILY_STORE_SETTLEMENTS.CANCELLED_COUNT, DAILY_STORE_SETTLEMENTS.CANCELLED_COUNT.plus(cancelledDelta))
-			.set(DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW, DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW.minus(refundAmountKrw))
+			.set(DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW, DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW.minus(goodsRefundKrw))
+			.set(DAILY_STORE_SETTLEMENTS.DELIVERY_FEE_KRW, DAILY_STORE_SETTLEMENTS.DELIVERY_FEE_KRW.minus(deliveryRefundKrw))
 			.set(DAILY_STORE_SETTLEMENTS.VAT_AMOUNT_KRW, DAILY_STORE_SETTLEMENTS.VAT_AMOUNT_KRW.minus(refundVatKrw))
-			.set(DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW, DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW.minus(refundAmountKrw))
+			.set(DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW, DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW.minus(goodsRefundKrw))
 			.set(DAILY_STORE_SETTLEMENTS.UPDATED_AT, nowUtc)
 			.execute();
 

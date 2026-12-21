@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 완료된 아웃박스 행과 만료·폐기된 리프레시 토큰이 무한 누적되어 Cloud SQL 20 GB 디스크 고갈과 인덱스 팽창을
 //   일으키는 장애를 예방하고, 스케줄링이 비활성화된 Cloud Run 서버리스 환경에서도 관리자 API 호출로 동일 정리를 실행해야 한다.
@@ -70,6 +70,14 @@ public class MaintenanceRetentionWorker {
 	}
 
 	public RetentionPurgeSummary runRetentionPurgeNow() {
+		return executeRetentionPurge(null);
+	}
+
+	public RetentionPurgeSummary runRetentionPurgeForTenant(@NonNull UUID tenantId) {
+		return executeRetentionPurge(tenantId);
+	}
+
+	private RetentionPurgeSummary executeRetentionPurge(UUID scopedTenantId) {
 		Instant nowInstant = clock.instant();
 		OffsetDateTime now = OffsetDateTime.ofInstant(nowInstant, ZoneOffset.UTC);
 		int purgedTokens = 0;
@@ -78,13 +86,19 @@ public class MaintenanceRetentionWorker {
 		List<String> stepErrors = new ArrayList<>();
 
 		try {
-			purgedTokens = purgeExpiredRefreshTokens(now.minusDays(REFRESH_TOKEN_RETENTION_DAYS));
+			OffsetDateTime tokenCutoff = now.minusDays(REFRESH_TOKEN_RETENTION_DAYS);
+			purgedTokens = scopedTenantId == null
+				? purgeExpiredRefreshTokens(tokenCutoff)
+				: purgeExpiredRefreshTokensForTenant(scopedTenantId, tokenCutoff);
 		} catch (Exception ex) {
 			log.error("Expired refresh token purge failed; continuing remaining maintenance steps", ex);
 			stepErrors.add("refresh_token_purge_failed");
 		}
 		try {
-			purgedOutbox = purgePublishedOutboxEvents(now.minusDays(OUTBOX_RETENTION_DAYS));
+			OffsetDateTime outboxCutoff = now.minusDays(OUTBOX_RETENTION_DAYS);
+			purgedOutbox = scopedTenantId == null
+				? purgePublishedOutboxEvents(outboxCutoff)
+				: purgePublishedOutboxEventsForTenant(scopedTenantId, outboxCutoff);
 		} catch (Exception ex) {
 			log.error("Published outbox purge failed; continuing remaining maintenance steps", ex);
 			stepErrors.add("outbox_purge_failed");
@@ -104,7 +118,8 @@ public class MaintenanceRetentionWorker {
 		}
 		if (purgedTokens > 0 || purgedOutbox > 0) {
 			log.info(
-				"Retention purge completed: expiredRefreshTokens={} publishedOutboxEvents={}",
+				"Retention purge completed: tenantScope={} expiredRefreshTokens={} publishedOutboxEvents={}",
+				scopedTenantId != null ? scopedTenantId : "ALL",
 				purgedTokens,
 				purgedOutbox
 			);
@@ -141,22 +156,43 @@ public class MaintenanceRetentionWorker {
 		return totalDeleted;
 	}
 
+	public int purgeExpiredRefreshTokensForTenant(@NonNull UUID tenantId, OffsetDateTime cutoff) {
+		int totalDeleted = 0;
+		for (int i = 0; i < MAX_BATCHES_PER_RUN; i++) {
+			Integer deleted = transactionTemplate.execute(
+				status -> retentionRepository.purgeExpiredRefreshTokensForTenantBatch(tenantId, cutoff, cutoff, BATCH_LIMIT)
+			);
+			int count = deleted != null ? deleted : 0;
+			totalDeleted += count;
+			if (count < BATCH_LIMIT) {
+				break;
+			}
+		}
+		return totalDeleted;
+	}
+
 	public int purgePublishedOutboxEvents(OffsetDateTime cutoff) {
 		int totalDeleted = 0;
 		for (UUID tenantId : retentionRepository.findActiveTenantIds()) {
 			try {
-				for (int i = 0; i < MAX_BATCHES_PER_RUN; i++) {
-					int deleted = tenantTx.executeAsTenant(
-						tenantId,
-						() -> retentionRepository.purgePublishedOutboxBatch(cutoff, BATCH_LIMIT)
-					);
-					totalDeleted += deleted;
-					if (deleted < BATCH_LIMIT) {
-						break;
-					}
-				}
+				totalDeleted += purgePublishedOutboxEventsForTenant(tenantId, cutoff);
 			} catch (Exception ex) {
 				log.warn("Retention purge failed for tenantId={}: {}", tenantId, ex.getMessage());
+			}
+		}
+		return totalDeleted;
+	}
+
+	public int purgePublishedOutboxEventsForTenant(@NonNull UUID tenantId, OffsetDateTime cutoff) {
+		int totalDeleted = 0;
+		for (int i = 0; i < MAX_BATCHES_PER_RUN; i++) {
+			int deleted = tenantTx.executeAsTenant(
+				tenantId,
+				() -> retentionRepository.purgePublishedOutboxBatch(cutoff, BATCH_LIMIT)
+			);
+			totalDeleted += deleted;
+			if (deleted < BATCH_LIMIT) {
+				break;
 			}
 		}
 		return totalDeleted;

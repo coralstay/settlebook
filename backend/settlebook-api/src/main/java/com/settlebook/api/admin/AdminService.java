@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 매장·사용자·웹훅 비밀키 회전과 운영 상태 점검을 테넌트 격리(행 수준 보안 + 명시적 tenantId 필터)와
 //   PostgreSQL 자문 잠금(pg_advisory_xact_lock) 아래 원자적으로 처리해 최후 관리자 잠금과 비밀키 중복 활성을 차단해야 한다.
@@ -17,6 +17,7 @@
 
 package com.settlebook.api.admin;
 
+import com.settlebook.api.domain.auth.RefreshTokenRepository;
 import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;
 import com.settlebook.api.domain.auth.TenantWebhookSecretRepository;
 import com.settlebook.api.domain.tenant.StoreEntity;
@@ -53,6 +54,7 @@ public class AdminService {
 
 	private final StoreRepository storeRepository;
 	private final UserRepository userRepository;
+	private final RefreshTokenRepository refreshTokenRepository;
 	private final TenantWebhookSecretRepository secretRepository;
 	private final AdminRepository adminRepository;
 	private final TenantTransactionExecutor tenantTx;
@@ -63,6 +65,7 @@ public class AdminService {
 	public AdminService(
 		StoreRepository storeRepository,
 		UserRepository userRepository,
+		RefreshTokenRepository refreshTokenRepository,
 		TenantWebhookSecretRepository secretRepository,
 		AdminRepository adminRepository,
 		TenantTransactionExecutor tenantTx,
@@ -72,6 +75,7 @@ public class AdminService {
 	) {
 		this.storeRepository = storeRepository;
 		this.userRepository = userRepository;
+		this.refreshTokenRepository = refreshTokenRepository;
 		this.secretRepository = secretRepository;
 		this.adminRepository = adminRepository;
 		this.tenantTx = tenantTx;
@@ -163,7 +167,7 @@ public class AdminService {
 		return tenantTx.executeAsTenant(tenantId, () -> {
 			tenantTx.acquireAdvisoryXactLock("admin-users:" + tenantId);
 			if (userRepository.findByEmailIgnoreCase(normalizedEmail).isPresent()) {
-				throw new IllegalStateException("User email already exists: " + normalizedEmail);
+				throw new IllegalStateException("User email is not available");
 			}
 			UserEntity saved = userRepository.saveAndFlush(new UserEntity(
 				UUID.randomUUID(),
@@ -200,8 +204,12 @@ public class AdminService {
 					throw new IllegalStateException("Cannot disable or demote the last active TENANT_ADMIN");
 				}
 			}
+			boolean revokeSessions = !enabled || !entity.getRole().equals(cleanRole);
 			entity.updateAccess(cleanRole, enabled, now);
 			UserEntity saved = userRepository.saveAndFlush(entity);
+			if (revokeSessions) {
+				refreshTokenRepository.revokeAllActiveByUserId(userId, now);
+			}
 			return AdminUserView.from(saved);
 		});
 	}

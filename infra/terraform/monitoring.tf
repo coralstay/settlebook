@@ -185,7 +185,7 @@ resource "google_monitoring_alert_policy" "cloudrun_5xx_spike" {
   conditions {
     display_name = "Cloud Run HTTP 5xx responses exceed 5 in 5m"
     condition_threshold {
-      filter          = "resource.type = \"cloud_run_revision\" AND metric.type = \"run.googleapis.com/request_count\" AND metric.labels.response_code_class = \"5xx\""
+      filter          = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name != \"external-simulator\" AND metric.type = \"run.googleapis.com/request_count\" AND metric.labels.response_code_class = \"5xx\""
       comparison      = "COMPARISON_GT"
       threshold_value = 5
       duration        = "300s"
@@ -218,7 +218,7 @@ resource "google_monitoring_alert_policy" "cloudrun_high_latency" {
   conditions {
     display_name = "Cloud Run request latency p95 above 5000ms for 5m"
     condition_threshold {
-      filter          = "resource.type = \"cloud_run_revision\" AND metric.type = \"run.googleapis.com/request_latencies\""
+      filter          = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name != \"external-simulator\" AND metric.type = \"run.googleapis.com/request_latencies\""
       comparison      = "COMPARISON_GT"
       threshold_value = 5000
       duration        = "300s"

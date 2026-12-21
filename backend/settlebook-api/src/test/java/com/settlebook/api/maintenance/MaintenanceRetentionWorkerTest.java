@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 스케줄러 또는 서버리스 관리자 유지보수 API(POST /api/v1/admin/maintenance/retention) 실행 중
 //   일부 정리 단계가 실패하더라도 나머지 단계와 파티션 점검이 계속 수행되고 구조화된 요약이 반환되어야 한다.
@@ -29,6 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.settlebook.api.tenancy.TenantContext;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
@@ -39,6 +40,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -97,5 +99,29 @@ class MaintenanceRetentionWorkerTest {
 			.andExpect(jsonPath("$.purgedPublishedOutboxEvents").value(45))
 			.andExpect(jsonPath("$.missingUpcomingPartitions").isEmpty())
 			.andExpect(jsonPath("$.stepErrors").isEmpty());
+	}
+
+	@Test
+	void tenantAdminRetentionPurgeIsStrictlyScopedToAuthenticatedTenant() throws Exception {
+		MaintenanceRetentionWorker worker = mock(MaintenanceRetentionWorker.class);
+		UUID tenantA = UUID.randomUUID();
+		Instant executedAt = Instant.parse("2026-12-21T03:00:00Z");
+		when(worker.runRetentionPurgeForTenant(tenantA)).thenReturn(
+			new MaintenanceRetentionWorker.RetentionPurgeSummary(2, 5, List.of(), List.of(), executedAt)
+		);
+
+		TestingAuthenticationToken tenantAdminAuth =
+			new TestingAuthenticationToken("admin@tenant-a.test", "n/a", "ROLE_TENANT_ADMIN");
+		TenantContext.set(tenantA);
+		try {
+			MockMvc mvc = MockMvcBuilders.standaloneSetup(new MaintenanceController(worker)).build();
+			mvc.perform(post("/api/v1/admin/maintenance/retention").principal(tenantAdminAuth))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.purgedExpiredRefreshTokens").value(2))
+				.andExpect(jsonPath("$.purgedPublishedOutboxEvents").value(5));
+			verify(worker).runRetentionPurgeForTenant(tenantA);
+		} finally {
+			TenantContext.clear();
+		}
 	}
 }

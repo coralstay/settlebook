@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-21'
 // ---
 // [왜] refresh_tokens와 outbox_events가 정리 없이 누적되면 장기 운영 시 디스크 고갈과 인덱스 팽창(Bloat)을 유발하므로 제한된 배치로 안전하게 삭제해야 한다.
 // [동작] 활성 고객사 목록을 조회하고, 만료·폐기된 refresh_tokens와 PUBLISHED 상태의 오래된 outbox_events를 LIMIT 배치 단위로 삭제한다.
@@ -69,6 +69,30 @@ class MaintenanceRetentionRepository {
 		}
 		return dsl.deleteFrom(REFRESH_TOKENS)
 			.where(REFRESH_TOKENS.ID.in(ids))
+			.execute();
+	}
+
+	int purgeExpiredRefreshTokensForTenantBatch(
+		UUID tenantId,
+		OffsetDateTime expiredBefore,
+		OffsetDateTime revokedBefore,
+		int batchLimit
+	) {
+		List<UUID> ids = dsl.select(REFRESH_TOKENS.ID)
+			.from(REFRESH_TOKENS)
+			.where(REFRESH_TOKENS.TENANT_ID.eq(tenantId))
+			.and(REFRESH_TOKENS.EXPIRES_AT.lt(expiredBefore)
+				.or(REFRESH_TOKENS.REVOKED_AT.isNotNull().and(REFRESH_TOKENS.REVOKED_AT.lt(revokedBefore))))
+			.limit(batchLimit)
+			.forUpdate()
+			.skipLocked()
+			.fetch(REFRESH_TOKENS.ID);
+		if (ids.isEmpty()) {
+			return 0;
+		}
+		return dsl.deleteFrom(REFRESH_TOKENS)
+			.where(REFRESH_TOKENS.ID.in(ids))
+			.and(REFRESH_TOKENS.TENANT_ID.eq(tenantId))
 			.execute();
 	}
 

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 마감된 영업일의 과거 원장·대사 집계가 변조되지 않도록 기간 잠금과 변경 감사 이력을 제공하고,
 //   1인 운영자 환경에서도 필수 사유·불변 감사 기록으로 수동 보정 전표(ADJUSTMENT)를 안전하게 발행해야 한다.
@@ -23,6 +23,8 @@ import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
 import com.settlebook.api.domain.tenant.StoreRepository;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleEntity;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleRepository;
+import com.settlebook.api.domain.tenant.UserEntity;
+import com.settlebook.api.domain.tenant.UserRepository;
 import com.settlebook.api.feature.FeatureFlagDefinition;
 import com.settlebook.api.feature.FeatureFlagService;
 import com.settlebook.api.kernel.ContractGuards;
@@ -62,6 +64,7 @@ public class AccountingPeriodService {
 	private final AccountingAdjustmentRepository adjustmentRepository;
 	private final StoreRepository storeRepository;
 	private final TenantSettlementRuleRepository ruleRepository;
+	private final UserRepository userRepository;
 	private final TenantTransactionExecutor tenantTx;
 	private final FeatureFlagService featureFlagService;
 	private final ApplicationEventPublisher eventPublisher;
@@ -101,6 +104,7 @@ public class AccountingPeriodService {
 		String approvalMode = isDualApprovalRequired(tenantId, actorRole) ? MODE_DUAL : MODE_SOLO;
 
 		return tenantTx.executeAsTenant(tenantId, () -> {
+			tenantTx.acquireAdvisoryXactLock("accounting-period:" + tenantId);
 			LocalDate previousClosed = accountingPeriodJpaRepository
 				.findTopByTenantIdOrderByCreatedAtDescIdDesc(tenantId)
 				.map(AccountingPeriodEntity::getClosedThroughDate)
@@ -121,6 +125,7 @@ public class AccountingPeriodService {
 					actorUserId,
 					actorEmail.trim(),
 					approvalMode,
+					null,
 					now
 				)
 			);
@@ -143,10 +148,12 @@ public class AccountingPeriodService {
 		ContractGuards.requireNonBlank(reason, "reason");
 		ContractGuards.requireMaxLength(reason, 500, "reason");
 		ContractGuards.requireNonBlank(actorEmail, "actorEmail");
-		String approvalMode = resolveApprovalModeAndValidate(tenantId, actorUserId, actorRole, approverUserId);
 		Instant now = clock.instant();
 
 		return tenantTx.executeAsTenant(tenantId, () -> {
+			tenantTx.acquireAdvisoryXactLock("accounting-period:" + tenantId);
+			String approvalMode = resolveApprovalModeAndValidate(tenantId, actorUserId, actorRole, approverUserId);
+			UUID verifiedApproverId = MODE_DUAL.equals(approvalMode) ? approverUserId : null;
 			LocalDate previousClosed = accountingPeriodJpaRepository
 				.findTopByTenantIdOrderByCreatedAtDescIdDesc(tenantId)
 				.map(AccountingPeriodEntity::getClosedThroughDate)
@@ -170,6 +177,7 @@ public class AccountingPeriodService {
 					actorUserId,
 					actorEmail.trim(),
 					approvalMode,
+					verifiedApproverId,
 					now
 				)
 			);
@@ -186,17 +194,16 @@ public class AccountingPeriodService {
 	) {
 		ContractGuards.requireBusinessDateWindow(cmd.businessDate(), "businessDate");
 		ContractGuards.requireNonBlank(actorEmail, "actorEmail");
-		String approvalMode = resolveApprovalModeAndValidate(tenantId, actorUserId, actorRole, cmd.approverUserId());
 		Instant now = clock.instant();
 		String ledgerIdemKey = "ADJ:" + cmd.idempotencyKey().trim();
 		String voucherIdemKey = "VCH:" + ledgerIdemKey;
 
 		ManualAdjustmentTxResult txResult = tenantTx.executeAsTenant(tenantId, () -> {
-			Optional<LedgerEntryEntity> existing = adjustmentRepository.findExistingAdjustment(
-				tenantId,
-				ledgerIdemKey,
-				cmd.businessDate()
-			);
+			tenantTx.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
+			tenantTx.acquireAdvisoryXactLock("manual-adjustment:" + tenantId + ":" + ledgerIdemKey);
+			String approvalMode = resolveApprovalModeAndValidate(tenantId, actorUserId, actorRole, cmd.approverUserId());
+
+			Optional<LedgerEntryEntity> existing = adjustmentRepository.findExistingAdjustment(tenantId, ledgerIdemKey);
 			if (existing.isPresent()) {
 				LedgerEntryEntity entry = existing.get();
 				UUID existingVoucherId = adjustmentRepository.findExistingVoucher(tenantId, voucherIdemKey)
@@ -304,6 +311,18 @@ public class AccountingPeriodService {
 		if (approverUserId == null || (actorUserId != null && approverUserId.equals(actorUserId))) {
 			throw new IllegalStateException(
 				"Dual approval policy requires a distinct approverUserId different from the requesting user"
+			);
+		}
+		UserEntity approver = userRepository.findByIdAndTenantId(approverUserId, tenantId)
+			.orElseThrow(() -> new IllegalStateException(
+				"Dual approval requires an existing approver belonging to the same tenant: " + approverUserId
+			));
+		if (!approver.isEnabled()) {
+			throw new IllegalStateException("Dual approval approver account is disabled: " + approverUserId);
+		}
+		if (!"TENANT_ADMIN".equals(approver.getRole()) && !"SUPER_ADMIN".equals(approver.getRole())) {
+			throw new IllegalStateException(
+				"Dual approval approver must hold TENANT_ADMIN or SUPER_ADMIN role: " + approverUserId
 			);
 		}
 		return MODE_DUAL;

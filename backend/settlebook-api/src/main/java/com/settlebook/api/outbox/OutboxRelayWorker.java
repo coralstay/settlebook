@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-21'
 // ---
 // [왜] BYPASSRLS 권한 없이 다중 파드·스레드 환경에서 아웃박스 전표 이벤트를 교착·중복 없이 발행하고, 재시도·사서함 규칙은 OutboxMessage 도메인에 위임한다.
 // [동작] 활성 고객사별로 짧은 행 수준 보안 트랜잭션에서 OutboxMessageRepository로 배치 선점 후, 트랜잭션 밖에서 발행하고
@@ -18,6 +18,7 @@ package com.settlebook.api.outbox;
 import com.settlebook.api.kernel.OutboxStatus;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -39,6 +40,7 @@ public class OutboxRelayWorker {
 	private static final int BATCH_SIZE = 50;
 	private static final int MAX_RETRIES = 5;
 	private static final long CLAIM_LEASE_SECONDS = 30L;
+	private static final Duration DEFER_BACKOFF = Duration.ofSeconds(30L);
 
 	private final OutboxMessageRepository outboxRepository;
 	private final TenantTransactionExecutor tenantTx;
@@ -71,6 +73,16 @@ public class OutboxRelayWorker {
 		for (VoucherCreatedEvent event : claimed) {
 			try {
 				publisher.publish(event); // ---- 1
+			} catch (VoucherDispatchDeferredException deferredEx) {
+				log.warn("Outbox publish deferred without retry burn for outboxId={} voucherId={}: {}",
+					event.outboxEventId(), event.voucherId(), deferredEx.getMessage());
+				try {
+					recordDeferral(tenantId, event.outboxEventId(), deferredEx.getMessage());
+				} catch (Exception dbEx) {
+					log.error("Failed to record outbox deferral for outboxId={} voucherId={}: {}",
+						event.outboxEventId(), event.voucherId(), dbEx.getMessage());
+				}
+				continue;
 			} catch (Exception ex) {
 				log.warn("Outbox publish failed for outboxId={} voucherId={}: {}",
 					event.outboxEventId(), event.voucherId(), ex.getMessage());
@@ -108,6 +120,17 @@ public class OutboxRelayWorker {
 				return outboxRepository.saveState(message);
 			})
 			.orElse(false)));
+	}
+
+	private void recordDeferral(UUID tenantId, UUID outboxId, String reason) {
+		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+		tenantTx.runAsTenant(tenantId, () -> outboxRepository.findByIdForUpdate(outboxId).ifPresent(message -> {
+			if (message.status() == OutboxStatus.PUBLISHED) {
+				return;
+			}
+			message.deferWithoutBudgetBurn(reason, DEFER_BACKOFF, now);
+			outboxRepository.saveState(message);
+		}));
 	}
 
 	private void recordFailure(UUID tenantId, UUID outboxId, String error) {

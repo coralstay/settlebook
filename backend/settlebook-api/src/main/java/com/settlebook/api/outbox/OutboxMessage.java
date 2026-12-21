@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 아웃박스 발행 성공·지수 백오프 대기 시간 계산·재시도 한도 초과 사서함 격리 로직을 워커의 절차적 SQL 갱신에서 도메인 객체로 분리해야 한다.
 // [동작] 영속성·브로커 의존성 없는 순수 도메인 집합 루트로 markPublished()와 recordPublishFailure() 상태 전이 및 2^retry*5초 백오프를 계산한다.
@@ -101,6 +101,27 @@ public final class OutboxMessage {
 			this.status = OutboxStatus.PENDING;
 			this.nextAttemptAt = now.plus(computeExponentialBackoff(this.retryCount));
 		}
+	}
+
+	/**
+	 * Reschedules an outbox message when downstream dispatch was transiently deferred (circuit breaker OPEN
+	 * or bulkhead saturated) WITHOUT consuming retryCount or transitioning to DEAD_LETTER.
+	 */
+	public void deferWithoutBudgetBurn(String rawReason, Duration deferDuration, OffsetDateTime now) {
+		Objects.requireNonNull(deferDuration, "deferDuration must not be null");
+		Objects.requireNonNull(now, "now must not be null");
+		if (deferDuration.isNegative() || deferDuration.isZero()) {
+			throw new IllegalArgumentException("deferDuration must be positive: " + deferDuration);
+		}
+		if (this.status == OutboxStatus.PUBLISHED) {
+			throw new IllegalStateException("Cannot defer an already PUBLISHED outbox message: " + id);
+		}
+		String sanitized = rawReason != null && rawReason.length() > MAX_ERROR_LENGTH
+			? rawReason.substring(0, MAX_ERROR_LENGTH)
+			: rawReason;
+		this.status = OutboxStatus.PENDING;
+		this.lastError = sanitized;
+		this.nextAttemptAt = now.plus(deferDuration);
 	}
 
 	public static Duration computeExponentialBackoff(int retryCount) {

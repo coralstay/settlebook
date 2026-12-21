@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-21'
 # ---
 
 apiVersion: apps/v1
@@ -52,6 +52,8 @@ spec:
               value: "http://settlebook-api:8080"
             - name: INTERNAL_SIM_URL
               value: "http://external-simulator:8081"
+            - name: SIM_MUTATION_REQUIRE_AUTH
+              value: {{ .Values.simMutationRequireAuth | default true | quote }}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
