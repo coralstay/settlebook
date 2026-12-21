@@ -15,11 +15,11 @@ updated_date: '2026-12-21'
 [![변이 테스트](docs/badges/mutation.svg)](docs/docsync/VERIFICATION.md)
 
 <!-- docsync:start id="verification.summary" -->
-> **표준 문서일치 요약 (`docsync v2`)**: 종합 판정 **`PASS`** · `JUnit 287/287` (`45 스위트`) · `ArchUnit 23/23` · `JaCoCo 줄 91.73% / 분기 73.75%` · `PIT 변이 84.2% (325/386)` · `Vitest 169/169` — [표준 실측 리포트](docs/docsync/VERIFICATION.md)
+> **표준 문서일치 요약 (`docsync v2`)**: 종합 판정 **`PASS`** · `JUnit 378/378` (`58 스위트`) · `ArchUnit 23/23` · `JaCoCo 줄 92.63% / 분기 74.62%` · `PIT 변이 87.13% (447/513)` · `Vitest 212/212` — [표준 실측 리포트](docs/docsync/VERIFICATION.md)
 <!-- docsync:end id="verification.summary" -->
 
 - **소개**: 외식 프랜차이즈·다점포 기업을 위한 배달 매출 통합 정산 및 회계 자동 전표화 플랫폼입니다. 복수 배달 플랫폼 이벤트를 수집·정규화하고 버전 관리되는 정산 규칙으로 불변 복식부기 원장·트랜잭션 아웃박스 전표 발행·3자 차액 대사를 수행합니다.
-- **실측 · 특징**: 커밋된 원시 산출물 기준 <!-- ds:readme.live_metrics -->`JUnit 287/287` (`ArchUnit 23/23`), `JaCoCo` 줄 `91.73%`·분기 `73.75%`, `PIT` 변이 사멸률 `84.2%` (`325/386`), `Vitest 169/169`, `Trivy` `CRITICAL 0 / HIGH 0건`, 서버리스 월 추정 정가 `$15.04 USD` (크레딧 적용 실부담 `$0.0`)<!-- /ds:readme.live_metrics -->. 대용량 조회는 5단계 변인 소거(`3`워밍업+`15`반복)로 키셋(`87~142배`)·복합 인덱스(`4.8배`)·파티션 프루닝 기여도를 분리 실측했고, `C1` 동시성은 워밍업 `2`회·교차 `5`회 반복에서 정액제(`57ms`)가 누진제(`110ms`) 대비 `1.93배` 단축됨을 확인했습니다. Java 25 Ahead-of-Time Cache (사전 컴파일 캐시) + unpacked 컨테이너 적용으로 `1 vCPU` 콜드 스타트 기동 중앙값을 `settlebook-api` `-35.9%`(`17.17s → 11.01s`), `external-simulator` `-49.8%`(`4.58s → 2.30s`) 단축했습니다.
+- **실측 · 특징**: 커밋된 원시 산출물 기준 <!-- ds:readme.live_metrics -->`JUnit 378/378` (`ArchUnit 23/23`), `JaCoCo` 줄 `92.63%`·분기 `74.62%`, `PIT` 변이 사멸률 `87.13%` (`447/513`), `Vitest 212/212`, `Trivy` `CRITICAL 0 / HIGH 0건`, 서버리스 월 추정 정가 `$15.04 USD` (크레딧 적용 실부담 `$0.0`)<!-- /ds:readme.live_metrics -->. 대용량 조회는 5단계 변인 소거(`3`워밍업+`15`반복)로 키셋(`87~142배`)·복합 인덱스(`4.8배`)·파티션 프루닝 기여도를 분리 실측했고, `C1` 동시성은 워밍업 `2`회·교차 `5`회 반복에서 정액제(`57ms`)가 누진제(`110ms`) 대비 `1.93배` 단축됨을 확인했습니다. Java 25 Ahead-of-Time Cache (사전 컴파일 캐시) + unpacked 컨테이너 적용으로 `1 vCPU` 콜드 스타트 기동 중앙값을 `settlebook-api` `-35.9%`(`17.17s → 11.01s`), `external-simulator` `-49.8%`(`4.58s → 2.30s`) 단축했습니다.
 - **웹 · API**: 라이브 운영 콘솔 [`https://settlebook-web-nwdgfa6bwq-du.a.run.app`](https://settlebook-web-nwdgfa6bwq-du.a.run.app) (`Cloud Run v2`, `asia-northeast3`) · [HTTP/REST API 설계](docs/adr/0003-http-rfc-and-rest-api-design.md) · [`contracts/openapi/settlebook-v1.openapi.json`](contracts/openapi/settlebook-v1.openapi.json) (`42개 경로`)
 - **설계 · 운영 문서**: [아키텍처](docs/adr/0001-architecture-and-tech-stack.md) · [데이터베이스 설계](docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md) · [API 설계](docs/adr/0003-http-rfc-and-rest-api-design.md) · [배포 전략](docs/DEPLOYMENT_STRATEGY.md) · [SRE 운영 기준](docs/SRE_OPERATIONS_STANDARD.md) · [CI/CD 가이드](docs/runbooks/cicd-and-code-review.md) · [장애 런북](docs/runbooks/incident-response.md) · [보안 감사](docs/security/owasp-audit-report.md) · [기술 스택 63종](docs/tech-stack/README.md) · [상세 가이드](docs/GUIDE.md) · [전체 문서 색인](docs/README.md)
 - **주간 실측 · 근거**: [표준 실측 리포트](docs/docsync/VERIFICATION.md) · [주간 운영 리포트](docs/ops-reports/OPS_REPORT.md) · [주간 코드 리뷰](docs/reviews/LATEST.md) · [동시성·3자 대사 실측](docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) · [참고 자료](references/README.md)
@@ -49,7 +49,7 @@ flowchart LR
 | 계층 | 핵심 구성 (상세 기술 스택 11개 영역 · 비용 · 마일스톤은 [docs/GUIDE.md](docs/GUIDE.md) 참조) |
 | :--- | :--- |
 | **백엔드 코어** | `Java 25`, `Spring Boot 4.2.0`, `Gradle 9.9.4`, 가상 스레드, Ahead-of-Time Cache (사전 컴파일 캐시), 순수 함수형 정산·복식부기 엔진, `OpenFeature` 피처 플래그 |
-| **데이터·영속성** | `PostgreSQL 18` 제3정규형 상한 17개 테이블, `Flyway V1~V7`, 월별 `RANGE` 파티셔닝, 비슈퍼유저 행 수준 보안, `DDD + JPA(단건 쓰기·잠금) + jOOQ(대사·키셋·배치)` |
+| **데이터·영속성** | `PostgreSQL 18` 제3정규형 상한 17개 테이블, `Flyway V1~V8`, 월별 `RANGE` 파티셔닝, 비슈퍼유저 행 수준 보안, `DDD + JPA(단건 쓰기·잠금) + jOOQ(대사·키셋·배치)` |
 | **인증·보안** | 이중 `Spring Security` 체인 (`RS256` 제이슨 웹 토큰·리프레시 회전 / 외부 웹훅 `HMAC-SHA256` 5분 창), `Cloud Armor`, `Secret Manager` |
 | **비동기·회복** | `PostgreSQL` 트랜잭션 아웃박스(`FOR UPDATE SKIP LOCKED`) + `Google Cloud Pub/Sub` + `@HttpExchange` + `Resilience4j` 회로 차단기 |
 | **프론트엔드** | `Next.js 16`, `React 19`, `TypeScript 6.0.3`, `Tailwind CSS 4`, `Recharts` 9개 업무 화면(대시보드·원장·주문/부분환불·규칙·대사/마감·동시성 제어 실험실·전표·시뮬레이터·운영관리/비밀키회전), 비루트 `standalone` 컨테이너 |

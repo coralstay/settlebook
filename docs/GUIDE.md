@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-20'
+updated_date: '2026-12-21'
 ---
 
 # Settlebook 상세 운영 · 비용 · 감사 가이드
@@ -30,7 +30,7 @@ updated_date: '2026-12-20'
 | **인증·보안** | 이중 `Spring Security` 체인 (`RS256` 제이슨 웹 토큰·역할 기반 접근 제어·리프레시 로테이션 재사용 탐지 / 외부 콜백 `HMAC-SHA256` + 5분 재전송 차단), `Google Cloud Armor` 웹 방화벽, `Secret Manager` |
 | **비동기·회복 탄력성** | `PostgreSQL` 트랜잭션 아웃박스(단건 쓰기 `JPA`, 배치 `FOR UPDATE SKIP LOCKED` 선점 `jOOQ`), `Google Cloud Pub/Sub` (`Spring Framework on Google Cloud 9.0.0`), `@HttpExchange` + `Resilience4j` |
 | **아키텍처 경계 강제** | `ArchUnit 1.5.1` (커밋된 JUnit 원시 스냅샷 <!-- ds:guide.archunit_snapshot -->`ArchUnit 23/23` 통과<!-- /ds:guide.archunit_snapshot -->: 공유 커널 무의존, 풍부한 도메인 모델 무영속성, 응용 서비스 원시 `jOOQ`·`JdbcTemplate`·`EntityManager` 차단, `LedgerPostingRepository` 순수 `JPA` 전용 쓰기, 저장소 `JdbcTemplate` 차단, `OpenFeature` 계층 영속성 무의존, 부동소수점 화폐 금지, 모든 관리 엔드포인트 `@PreAuthorize` 필수, `JPA` 연관관계 `FetchType.LAZY` 강제, 순환 의존성 0) |
-| **9계층 테스트·비용 게이트** | `QuickTheories` 속성 기반 테스트(2,500건), `ArchUnit`, `WebMvc` 슬라이스, `OpenAPI 3` 계약 스냅샷(`contracts/openapi/`), `Testcontainers` `PostgreSQL 18` + `Pub/Sub` + 동시성 11종, 라이브 `HTTPS` 종단 검증, `gitleaks`·`Trivy`·`k6`, `PIT` 변이 테스트(<!-- ds:guide.pitest_snapshot -->`84.2%` 사멸률 `325/386`, `>= 80%`<!-- /ds:guide.pitest_snapshot -->), `JaCoCo` 커버리지 검증(<!-- ds:guide.jacoco_snapshot -->줄 `91.73%`·분기 `73.75%`, `>= 80%` 게이트<!-- /ds:guide.jacoco_snapshot -->), `Terraform` 오프라인·`Infracost`·실운영 `15,000 KRW` (`~$10 USD` 크레딧 차감 실부담) 비용 게이트 — [표준 실측 리포트](docsync/VERIFICATION.md) |
+| **9계층 테스트·비용 게이트** | `QuickTheories` 속성 기반 테스트(2,500건), `ArchUnit`, `WebMvc` 슬라이스, `OpenAPI 3` 계약 스냅샷(`contracts/openapi/`), `Testcontainers` `PostgreSQL 18` + `Pub/Sub` + 동시성 11종, 라이브 `HTTPS` 종단 검증, `gitleaks`·`Trivy`·`k6`, `PIT` 변이 테스트(<!-- ds:guide.pitest_snapshot -->`87.13%` 사멸률 `447/513`, `>= 80%`<!-- /ds:guide.pitest_snapshot -->), `JaCoCo` 커버리지 검증(<!-- ds:guide.jacoco_snapshot -->줄 `92.63%`·분기 `74.62%`, `>= 80%` 게이트<!-- /ds:guide.jacoco_snapshot -->), `Terraform` 오프라인·`Infracost`·실운영 `15,000 KRW` (`~$10 USD` 크레딧 차감 실부담) 비용 게이트 — [표준 실측 리포트](docsync/VERIFICATION.md) |
 | **프론트엔드** | `Next.js 16` + `React 19` + `TypeScript 6.0.3` + `Tailwind CSS 4` + `Recharts` (6개 업무 화면, 비루트 `standalone` 컨테이너 분리 배포) |
 | **관측성·계약·부하** | `OpenTelemetry`, `Micrometer`, `Managed Service for Prometheus`, `Cloud Monitoring`, `Grafana`, `springdoc-openapi 3.2.1`, `Testcontainers`, `k6` |
 | **클라우드·배포** | 기본 서버리스(`deploy_mode = "serverless"`, 100% `Google Cloud Platform`): `Google Cloud Run v2` 3종(`settlebook-web` 공개 게이트웨이 · `settlebook-api` 비공개 내부 · `external-simulator` 비공개 내부, 최소 인스턴스 0·요청 시 과금) + `$0 Direct VPC Egress` (`settlebook-run-subnet`) + 비공개 `Cloud SQL PostgreSQL 18` + `Artifact Registry` + `Secret Manager` + `GitHub Actions` 수동 `dev`/`prod` 배포([deploy-cloudrun.yml](../.github/workflows/deploy-cloudrun.yml)) + `coralstay/canary-rollout-lab` 서버리스 카나리(`1% → 5% → 25% → 50%`)·`50:50` A/B 테스트 정지 창·`production` 사람 승인 게이트([배포 전략 명세서](DEPLOYMENT_STRATEGY.md)). 선택 상시 클러스터(`deploy_mode = "gke"`): `Google Kubernetes Engine Autopilot` + `Cloud SQL PostgreSQL 18` + `Cloud Armor` + `Cloud Pub/Sub` + `Helm` + `Argo CD` + `Cloud Deploy` |
@@ -123,7 +123,7 @@ make verify-cost                # 오프라인 Terraform 비용 가드레일 + �
   - **표준 `4xx` 오류 보존 (`GlobalExceptionHandler.java`)**: `ResponseEntityExceptionHandler` 상속으로 `404`·`405`·`415`·타입 불일치 `400`이 `500`으로 오분류되던 결함을 제거하고, `DeadlockLoserDataAccessException`·`CannotGetJdbcConnectionException`을 `503 Retry-After: 2`로, `ArithmeticException`을 `400`으로 매핑함.
   - **암호화·스케줄러·타임아웃 보강 (`JwtKeyConfig.java`, `SchedulingConfig.java`, `application.yaml`)**: `prod` 프로필 `RSA` 개인키 누락 시 즉시 기동 실패, `iss` 클레임 검증 추가, 전용 `@Primary` 4스레드 `taskScheduler` 등록(단일 스레드 기아·경고 제거), `socketTimeout(20s)`·`leak-detection-threshold(25s)`를 `statement_timeout(15s)`보다 크게 정렬함.
   - **정산 계산·입력 경계 보수 (`SettlementCalculationEngine.java`, `SettlementOrderInput.java`, `SettlementRuleSpec.java`)**: `FLOOR_KRW` + 플랫폼 분담률 `0%` 조건의 `1원` 누수 제거, `100%` 가맹점 쿠폰·수수료 `0원` 주문의 균형 대조 분개(`4090`/`4010`) 생성, 쿠폰 합계 `Math.addExact` 오버플로 차단 및 상한 부여, 소문자 플랫폼 키 정규화·`null` 수수료율·중복 로열티 구간 거부.
-- **남는 상용화 과제**: 무중단 다중 `HMAC`·`JWKS` 키 회전, 웹훅 비밀 키 `KMS` 봉투 암호화, 미구현 `DAILY_STORE_BATCH` 옵션 제거. (`domain/` 내 미사용 `JPA` 껍데기는 `DDD + JPA(단건 상태/트랜잭션) + jOOQ(대량 3자 대사/집합 쿼리)` 실운영 전환으로 2026-12-18 해소 완료.)
+- **남는 상용화 과제**: 무중단 다중 `HMAC`·`JWKS` 키 회전, 웹훅 비밀 키 `KMS` 봉투 암호화. (`domain/` 내 미사용 `JPA` 껍데기는 `DDD + JPA(단건 상태/트랜잭션) + jOOQ(대량 3자 대사/집합 쿼리)` 실운영 전환으로 2026-12-18 해소 완료, `DAILY_STORE_BATCH` 합산 전표 및 주문 드릴다운은 `Flyway V7`·`V8`로 구현 완료.)
 
 ### 5.2 원장 · 적재 파이프라인 · 아웃박스 · 대사 · 데이터베이스 · 시뮬레이터
 - **강점 및 보수 완료**:
@@ -143,6 +143,12 @@ make verify-cost                # 오프라인 Terraform 비용 가드레일 + �
 - **남는 상용화 과제 (비용 `$10` 예산 게이트 및 데모 검수 경계로 유지 중)**:
   - **실운영 데모·서버리스 경계**: 현재 월 실부담 `$10` 비용 게이트 준수와 검수 편의상 `SPRING_PROFILES_ACTIVE=serverless,demo`, Cloud Run `min=0` 스케일-투-제로(`https://settlebook-web-nwdgfa6bwq-du.a.run.app`), `Cloud SQL` 단일 존 `db-f1-micro`·삭제 보호 변수(`var.db_deletion_protection`, 기본 `false`), `SIM_MUTATION_REQUIRE_AUTH=true`(`/sim/*` 쓰기 관리자 JWT 필수), `ApiRateLimitFilter` 3등급 토큰 버킷(`HTTP 429`), `OTEL_TRACING_PROBABILITY=0.1` 추적 상관관계, 주간 서버리스 보존 API(`POST /api/v1/admin/maintenance/retention`) 및 `scripts/run_cloudsql_restore_drill.py` PITR 훈련 도구를 적용했습니다. 상용 고객사 오픈 전환 기준은 [SRE 운영 기준 명세서 제6.3절](SRE_OPERATIONS_STANDARD.md#63-데모serverlessdemo--상용-고객사prod-전환cutover-체크리스트)을 참조합니다.
   - **인프라·관측성 고도화 대상**: `Terraform` 원격 `Google Cloud Storage` 상태 백엔드 유지·보강, `Secret Manager` 시크릿별 최소 권한 및 자동 동기화, 가변 태그 대신 다이제스트 고정, `Continuous Delivery (지속적 전달)` 3갈래(`cd-image-release`·`Argo CD`·`Cloud Deploy`) 단일화, `Google Cloud Trace` 실제 분산 추적 수출 및 `Cloud Monitoring` 알림 채널 연결, `OpenAPI` 본문 필드 단위 계약 검사·실제 `Pub/Sub` 스트리밍 구독자 통합 테스트 확장.
+
+### 5.5 2026-12-21 Priority 0·Priority 1 하드닝 보수 (`Flyway V8`)
+- **적재·보존 격리 (Priority 0)**: 월초 익월 취소로 월 누적 매출이 음수가 되어도 누진 로열티 구간 계산 입력을 `0`으로 하한 고정(`DeliveryEventIngestionRepository`, `DeliveryEventIngestionService`)했고, `TENANT_ADMIN`의 보존 정리(`POST /api/v1/admin/maintenance/retention`)가 타 고객사의 만료 토큰·발행 완료 아웃박스를 삭제하지 못하도록 테넌트 단위 실행 경로를 분리했습니다(`MaintenanceController`, `MaintenanceRetentionWorker`, `MaintenanceRetentionRepository`).
+- **부분 환불·3자 대사·합산 전표 (Priority 1)**: 혼합 면세 비율·누적 부가세 상한·배달비(`2510`) 분해·교차 영업일 멱등성·3자 대사 부분 환불 차감 부호(`ReconciliationSnapshot`, `ReconciliationRepository`) 및 `DAILY_STORE_BATCH` 비대표 주문 드릴다운(`OrderRepository`)을 보강했습니다.
+- **감사 불변성·2인 승인·보안·아웃박스 (Priority 1)**: `Flyway V8`로 `tenant_settlement_rules`·`reconciliation_runs` 불변 트리거와 `voucher_ledger_links` 수정·삭제 권한 회수, `accounting_periods.approver_user_id` 컬럼, `refresh_tokens` 인덱스 2종을 추가했습니다. 2인 승인(`DUAL_APPROVED`) 시 승인자 실존·활성·관리자 권한을 검증하고, 사용자 비활성화 시 활성 리프레시 토큰을 즉시 폐기하며, 교차 테넌트 이메일 중복 오류에서 타 고객사 이메일 노출을 제거했습니다. 또한 회로 차단기 개방 등 일시 유예(`VoucherDispatchDeferredException`) 시 아웃박스 재시도 예산을 차감하지 않도록 분리했고, 비데모 `serverless` 프로파일의 영구 `RS256` 키 누락 시 즉시 기동 실패를 강제했습니다.
+- **프론트엔드·인프라 (Priority 1)**: `401` 거절 토큰과 동일한 캐시 세션의 갱신 단락 차단, CSV 다운로드 `401` 단일 갱신 재시도·Safari Object URL 해제 지연, `frontend/proto/experiment_lab.proto` 컨테이너 번들링, Terraform 운영 전환 변수 4종(`enable_demo_profile`, `cloud_run_deletion_protection`, `enable_otlp_export`, `restrict_internal_run_invoker`), Cloud Monitoring 5xx·지연 경보의 `external-simulator` 제외, Helm `SIM_MUTATION_REQUIRE_AUTH` 기본 강제를 반영했습니다.
 
 ---
 

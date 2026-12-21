@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-20'
-updated_date: '2026-12-20'
+updated_date: '2026-12-21'
 ---
 
 # Settlebook 사이트 신뢰성 공학(Site Reliability Engineering) 운영 기준 명세서
@@ -102,16 +102,16 @@ Cloud Run 서버리스 프로필(`application-serverless.yaml`)은 스케일-투
 
 ### 4.2 보존 기준 및 자동 실행 명세 (How)
 - **관리자 API 엔드포인트**: `POST /api/v1/admin/maintenance/retention` ([MaintenanceController.java](../backend/settlebook-api/src/main/java/com/settlebook/api/maintenance/MaintenanceController.java))
-  - 권한: `@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")`, 응답 헤더 `Cache-Control: no-store, private`.
+  - 권한 및 테넌트 격리: `@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")`, 응답 헤더 `Cache-Control: no-store, private`. `TENANT_ADMIN` 호출 시 본인 테넌트의 만료 토큰·발행 완료 아웃박스만 정리하며, 전역 정리는 `SUPER_ADMIN`으로 제한합니다.
   - 반환 계약 (`RetentionPurgeSummary`): `purgedExpiredRefreshTokens`, `purgedPublishedOutboxEvents`, `missingUpcomingPartitions`, `stepErrors`, `executedAt`.
 - **보존·점검 규칙 ([MaintenanceRetentionWorker.java](../backend/settlebook-api/src/main/java/com/settlebook/api/maintenance/MaintenanceRetentionWorker.java))**:
 
 | 대상 테이블 / 항목 | 보존·점검 기준 | 배치 상한 (1회 실행) | 불변성·안전 경계 |
 | :--- | :---: | :---: | :--- |
-| `refresh_tokens` (만료·폐기 토큰) | **`30일`** 경과 시 삭제 | `1,000행 x 최대 10배치` | 활성 유효 토큰 보존 |
+| `refresh_tokens` (만료·폐기 토큰) | **`30일`** 경과 시 삭제 | `1,000행 x 최대 10배치` | 활성 유효 토큰 보존 (`idx_refresh_tokens_tenant_expiry`로 테넌트 단위 격리 정리) |
 | `outbox_events` (`status = 'PUBLISHED'`) | **`14일`** 경과 시 테넌트별 삭제 | `1,000행 x 최대 10배치 / 테넌트` | `PENDING`/`DEAD_LETTER` 미전송 행 보존, `FOR UPDATE SKIP LOCKED` 멱등 |
 | 월별 `RANGE` 파티션 (`orders`, `ledger_entries`, `ledger_lines`) | 현재 월 기준 **향후 `3개월`** 존재 확인 | 점검 전용 (`missingUpcomingPartitions` 반환) | 누락 감지 시 `settlebook_admin`으로 `ensure_monthly_partitions()` 실행 (`SEV-2` 경보) |
-| 복식부기 원장 (`ledger_entries`, `ledger_lines`) | **영구 보존 (삭제 금지)** | 삭제 대상 제외 | `Flyway V5` `BEFORE UPDATE OR DELETE` 트리거로 물리 변경 원천 차단 |
+| 복식부기 원장 및 감사 스냅샷 (`ledger_entries`, `ledger_lines`, `tenant_settlement_rules`, `reconciliation_runs`, `voucher_ledger_links`) | **영구 보존 (삭제 금지)** | 삭제 대상 제외 | `Flyway V5`·`V8` `BEFORE UPDATE OR DELETE` 트리거 및 `settlebook_app` `UPDATE`/`DELETE` 회수로 물리 변경 원천 차단 |
 
 - **서버리스 자동화 스케줄**: [`.github/workflows/synthetic-traffic.yml`](../.github/workflows/synthetic-traffic.yml)이 **매주 일요일 03:30 KST (`cron: "30 18 * * 6"` UTC)**에 `retention-maintenance` 모드를 실행해 `POST /api/v1/admin/maintenance/retention`을 호출하고, `stepErrors`나 `missingUpcomingPartitions`가 1건이라도 존재하면 실패 종료(`exit 1`)와 `SEV-2` 인시던트 이슈를 자동 발행합니다(`Cloud Scheduler` 미사용, `$0`).
 
@@ -158,7 +158,7 @@ Google SRE 도서 제21장([Handling Overload](https://sre.google/sre-book/handl
 | **우회 (`bypass`)** | `/actuator/**` | 무제한 | 무제한 | Cloud Run 스타트업·라이브니스 프로브가 속도 제한으로 오판·재시작되는 자기 장애 방지 |
 
 ### 6.2 게이트웨이 `/sim/*` 쓰기 관리자 인증 가드 ([frontend/src/proxy.ts](../frontend/src/proxy.ts))
-- **적용 변수**: `SIM_MUTATION_REQUIRE_AUTH=true` ([infra/terraform/cloudrun.tf](../infra/terraform/cloudrun.tf) 기본 활성화).
+- **적용 변수**: `SIM_MUTATION_REQUIRE_AUTH=true` ([infra/terraform/cloudrun.tf](../infra/terraform/cloudrun.tf) 및 [deploy/helm/settlebook-web/values.yaml](../deploy/helm/settlebook-web/values.yaml) 기본 활성화).
 - **동작 규칙**: `settlebook-web` 게이트웨이가 `/sim/*` 경로의 변경 요청(`POST`, `PUT`, `PATCH`, `DELETE` — 예: `PUT /sim/chaos`, `DELETE /sim/chaos`, `POST /sim/delivery/dispatch`)을 수신하면 내부 `INTERNAL_API_URL/api/v1/capabilities`로 `Authorization: Bearer <token>`을 검증합니다.
   - 토큰 누락·만료·위조: `HTTP 401 Unauthorized` (`application/problem+json`)
   - 일반 조회 역할(`FINANCE_VIEWER` 등): `HTTP 403 Forbidden` (`application/problem+json`)
@@ -168,8 +168,8 @@ Google SRE 도서 제21장([Handling Overload](https://sre.google/sre-book/handl
 ### 6.3 데모(`serverless,demo`) → 상용 고객사(`prod`) 전환(Cutover) 체크리스트
 실제 외부 가맹점 고객과 과금 트래픽을 수용할 때는 아래 7항목을 모두 전환한 뒤 오픈합니다.
 
-1. **프로필 전환**: `SPRING_PROFILES_ACTIVE=serverless,prod` 전환(데모 시드 `CHICKEN_KING` 및 데모 로그인 버튼 비활성화, `/sim/*` 및 `/swagger-ui` 외부 라우트 비활성화).
-2. **고가용성·삭제 보호**: `Cloud SQL` `availability_type = "REGIONAL"`(멀티 존) + 상위 머신 티어 + `db_deletion_protection = true`.
+1. **프로필 및 인증 키 강제 전환**: Terraform 변수 `enable_demo_profile = false` 적용(`SPRING_PROFILES_ACTIVE=serverless`, 데모 시드 `CHICKEN_KING` 및 데모 로그인 비활성화, `/sim/*`·`/swagger-ui` 외부 라우트 비활성화). 비데모 `serverless` 프로파일은 영구 `RS256` 개인키 누락 시 `JwtKeyConfig`에서 즉시 기동 실패합니다.
+2. **고가용성·삭제 보호·내부 호출 격리**: `Cloud SQL` `availability_type = "REGIONAL"`(멀티 존) + 상위 머신 티어 + `db_deletion_protection = true` + `cloud_run_deletion_protection = true` + `restrict_internal_run_invoker = true` + `enable_otlp_export = true`.
 3. **콜드 스타트 제거**: Google Cloud Run 문서([Configure minimum instances](https://cloud.google.com/run/docs/configuring/min-instances)) 기준 `settlebook-api`·`settlebook-web` `min_instance_count >= 1` 전환 및 예산 상한 상향 조정.
 4. **자체 도메인·엣지 WAF**: 전용 도메인 연결 + `Cloud Armor` 또는 글로벌 엣지 WAF의 분산 IP 속도 제한과 `ApiRateLimitFilter` 다층 결합.
 5. **무중단 키 회전**: `JWT` `JWKS` 다중 키 ID(`kid`) 및 배달 플랫폼 `HMAC` 이중 시크릿 회전 창 적용.
