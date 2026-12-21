@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.settlement.engine.SettlementCalculationEngineEdgeCaseTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-19T14:19:30.916Z" hostname="runnervmdxvd2" time="0.01">
+<testsuite name="com.settlebook.api.settlement.engine.SettlementCalculationEngineEdgeCaseTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-21T04:16:14.923Z" hostname="runnervmdxvd2" time="0.012">
   <properties/>
-  <testcase name="[1] roundingMode = HALF_UP" classname="com.settlebook.api.settlement.engine.SettlementCalculationEngineEdgeCaseTest" time="0.001"/>
+  <testcase name="[1] roundingMode = HALF_UP" classname="com.settlebook.api.settlement.engine.SettlementCalculationEngineEdgeCaseTest" time="0.002"/>
   <testcase name="[2] roundingMode = FLOOR_KRW" classname="com.settlebook.api.settlement.engine.SettlementCalculationEngineEdgeCaseTest" time="0.0"/>
-  <testcase name="[3] roundingMode = CEIL_KRW" classname="com.settlebook.api.settlement.engine.SettlementCalculationEngineEdgeCaseTest" time="0.001"/>
+  <testcase name="[3] roundingMode = CEIL_KRW" classname="com.settlebook.api.settlement.engine.SettlementCalculationEngineEdgeCaseTest" time="0.0"/>
   <testcase name="fullVatExemptOrderWithMerchantCouponReducesExemptSalesWithoutImbalance()" classname="com.settlebook.api.settlement.engine.SettlementCalculationEngineEdgeCaseTest" time="0.0"/>
   <testcase name="fullMerchantCouponProducesNegativeReceivableBalancedByPayableAccount()" classname="com.settlebook.api.settlement.engine.SettlementCalculationEngineEdgeCaseTest" time="0.001"/>
   <testcase name="cutoffBoundaryExactSecondSwitchesBusinessDate()" classname="com.settlebook.api.settlement.engine.SettlementCalculationEngineEdgeCaseTest" time="0.0"/>

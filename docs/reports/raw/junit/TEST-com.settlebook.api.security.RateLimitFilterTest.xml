@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.settlebook.api.security.RateLimitFilterTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-21T04:16:14.914Z" hostname="runnervmdxvd2" time="0.009">
+  <properties/>
+  <testcase name="boundedClientTrackingEvictsBucketsAndDisabledFilterPassesAll()" classname="com.settlebook.api.security.RateLimitFilterTest" time="0.006"/>
+  <testcase name="actuatorProbesBypassRateLimitWhileWebhookAndApiTiersAreIsolated()" classname="com.settlebook.api.security.RateLimitFilterTest" time="0.002"/>
+  <testcase name="authTierBlocksBurstWithRfc9457429AndRefillsOverTime()" classname="com.settlebook.api.security.RateLimitFilterTest" time="0.001"/>
+  <system-out><![CDATA[2026-12-21T04:16:14.921Z  WARN 2920 --- [    Test worker] [                                                 ] c.s.api.security.ApiRateLimitFilter      : Rate limit exceeded tier=webhook path=/webhooks/baemin_sim/events retryAfterSeconds=1
+2026-12-21T04:16:14.923Z  WARN 2920 --- [    Test worker] [                                                 ] c.s.api.security.ApiRateLimitFilter      : Rate limit exceeded tier=auth path=/api/v1/auth/login retryAfterSeconds=2
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
