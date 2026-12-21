@@ -7,11 +7,11 @@
 // created_date: '2026-12-21'
 // updated_date: '2026-12-21'
 // ---
-// [왜] 회계 전표(회로 차단기), 외부 시뮬레이터(장애 주입), 운영 관리(비밀키 회전) 화면에서
+// [왜] 원장·주문·정산 규칙·3자 대사·회계 전표·외부 시뮬레이터·운영 관리 화면에서
 //   기능 제어 UI보다 앞서 "왜 이 장치가 필요하고 어떤 흐름에서 동작하는지"를 일관된 시각 구조로 설명해야 한다.
 // [동작] PageContextGuideSpec 데이터를 받아 상단 도입, 배경 vs 부재 시 문제 2단 카드,
 //   1~4단계 순차 흐름 카드, 핵심 용어 3단 카드를 반응형 그리드로 렌더링한다.
-// [확인] src/app/vouchers/page.test.tsx, src/app/simulator/page.test.tsx, src/app/admin/page.test.tsx 및 npm run verify로 검증한다.
+// [확인] src/app/{ledgers,orders,rules,reconciliation,vouchers,simulator,admin}/page.test.tsx 및 npm run verify로 검증한다.
 // [한계] 정적 설명 전용 컴포넌트이며 별도 API 호출이나 페이지 간 링크를 추가하지 않는다.
 
 "use client";

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 재무 담당자가 기간별 점포 정산 내역과 개별 복식부기 원장의 차변·대변 분개 균형(DEBIT == CREDIT)을
 //   OFFSET 성능 저하 없는 키셋 커서 탐색으로 감사하고, Excel 호환 CSV 파일로 즉시 내보낼 수 있어야 한다.
@@ -29,6 +29,8 @@ import {
 } from "lucide-react";
 import { apiClient, DailySettlementView, KeysetLedgerPage } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
+import { PageContextGuide } from "@/components/page-context-guide";
+import { LEDGERS_CONTEXT_GUIDE } from "@/components/page-context-guides";
 import { triggerCsvDownload } from "@/lib/csv-download";
 import { cn, formatKrw, formatKstDateTime, monthStartKstIso, todayKstIso } from "@/lib/format";
 
@@ -182,6 +184,8 @@ export default function LedgersPage() {
 
   return (
     <div className="space-y-6">
+      <PageContextGuide guide={LEDGERS_CONTEXT_GUIDE} />
+
       {/* Filter Bar */}
       <section className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs flex flex-wrap items-end gap-3">
         <div>

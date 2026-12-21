@@ -80,6 +80,16 @@ describe("ReconciliationPage", () => {
     vi.useRealTimers();
   });
 
+  it("renders the first-principles two-tier reconciliation and period-close context guide", async () => {
+    render(<ReconciliationPage />);
+    await screen.findByText("최근 대사 검증 결과 (2026-12-14)");
+    const guide = screen.getByTestId("reconciliation-three-way-guide");
+    expect(guide.textContent).toContain("왜 2단계 3자 차액 대사와 회계 기간 마감이 함께 필요한가?");
+    expect(guide.textContent).toContain("REPEATABLE READ");
+    expect(guide.textContent).toContain("pg_try_advisory_xact_lock");
+    expect(guide.textContent).toContain("1인 운영자 즉시 승인");
+  });
+
   it("summarizes the first (latest) run, lists the three sources in flow order, and links to /concurrency-lab", async () => {
     render(<ReconciliationPage />);
     expect(await screen.findByText("최근 대사 검증 결과 (2026-12-14)")).toBeTruthy();

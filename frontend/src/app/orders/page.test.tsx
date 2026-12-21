@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 주문 목록 검색 필터, 행 클릭 시 1:1 상세 원장·전표 조회, 부분 환불 실행·입력 검증·오류 처리·읽기 전용 잠금이
 //   API 계약과 정확히 연동되는지 자동 검증해야 한다.
@@ -51,6 +51,16 @@ describe("OrdersPage", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("renders the first-principles order drill-down and idempotent partial refund context guide", async () => {
+    render(<OrdersPage />);
+    await screen.findByText("BM-ORD-1001");
+    const guide = screen.getByTestId("orders-partial-refund-guide");
+    expect(guide.textContent).toContain("왜 주문 1:1 추적과 멱등 부분 환불 절차가 필요한가?");
+    expect(guide.textContent).toContain("FOR UPDATE");
+    expect(guide.textContent).toContain("4090");
+    expect(guide.textContent).toContain("Idempotency Key");
   });
 
   it("loads orders, drills down into linked ledgers and vouchers, and submits partial refund", async () => {

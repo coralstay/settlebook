@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 운영자가 특정 배달 주문 번호·점포·플랫폼·상태로 개별 주문을 검색하고, 해당 주문에 연결된
 //   복식부기 원장과 ERP 전표를 1:1로 대조한 뒤 개방 영업일에 부분 환불을 멱등 실행할 수 있어야 한다.
@@ -20,6 +20,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FileSpreadsheet, Lock, Receipt, RefreshCw, RotateCcw, Search } from "lucide-react";
 import { apiClient, OrderDetailView, OrderSummaryView, StoreView } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
+import { PageContextGuide } from "@/components/page-context-guide";
+import { ORDERS_CONTEXT_GUIDE } from "@/components/page-context-guides";
 import { cn, formatKrw, formatKstDateTime, monthStartKstIso, todayKstIso } from "@/lib/format";
 
 export default function OrdersPage() {
@@ -154,6 +156,8 @@ export default function OrdersPage() {
 
   return (
     <div className="space-y-6">
+      <PageContextGuide guide={ORDERS_CONTEXT_GUIDE} />
+
       {/* Search Filter Bar */}
       <section className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">

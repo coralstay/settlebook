@@ -21,6 +21,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowRight, CalendarCheck, CheckCircle2, FileSearch, Gauge, Lock, Play, RefreshCw, Scale } from "lucide-react";
 import { apiClient, ReconciliationRunView } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
+import { PageContextGuide } from "@/components/page-context-guide";
+import { RECONCILIATION_CONTEXT_GUIDE } from "@/components/page-context-guides";
 import { AccountingPeriodPanel } from "@/components/reconciliation/accounting-period-panel";
 import { ExternalReconPanel } from "@/components/reconciliation/external-recon-panel";
 import { cn, formatKrw, formatKstDateTime, todayKstIso } from "@/lib/format";
@@ -94,6 +96,8 @@ export default function ReconciliationPage() {
 
   return (
     <div className="space-y-6">
+      <PageContextGuide guide={RECONCILIATION_CONTEXT_GUIDE} />
+
       {/* Direct Link Banner to Dedicated 4-Axis Concurrency Control Lab */}
       <section className="rounded-2xl border border-indigo-200/80 bg-indigo-50/70 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 text-xs text-slate-700">

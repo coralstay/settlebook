@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 원장 화면은 키셋 커서 스택으로 앞뒤 페이지를 오가므로 커서가 한 칸이라도 어긋나면 같은 페이지를 다시 보거나
 //   페이지를 건너뛰고, T-계정은 차변·대변 라인이 섞여 와도 각 칸에 라인 번호 순서대로 그려져야 한다.
@@ -70,6 +70,17 @@ describe("LedgersPage", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("renders the first-principles double-entry ledger and keyset context guide", async () => {
+    listLedgers.mockResolvedValue(makePage([makeEntry({ id: "e1", businessDate: "2026-12-14" })]));
+    render(<LedgersPage />);
+    await screen.findByText("홍대점");
+    const guide = screen.getByTestId("ledgers-double-entry-guide");
+    expect(guide.textContent).toContain("왜 불변 복식부기 원장과 키셋 커서 탐색이 필요한가?");
+    expect(guide.textContent).toContain("RANGE 파티션");
+    expect(guide.textContent).toContain("Keyset Pagination");
+    expect(guide.textContent).toContain("UTF-8 BOM");
   });
 
   it("renders both tables with fixed column order and API row order", async () => {
