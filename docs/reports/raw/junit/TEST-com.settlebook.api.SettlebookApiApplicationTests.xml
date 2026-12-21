@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.SettlebookApiApplicationTests" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-21T08:39:41.823Z" hostname="M1PRO-13.local" time="0.011">
+<testsuite name="com.settlebook.api.SettlebookApiApplicationTests" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-21T10:13:29.225Z" hostname="M1PRO-13.local" time="0.014">
   <properties/>
   <testcase name="contextLoads()" classname="com.settlebook.api.SettlebookApiApplicationTests" time="0.002"/>
-  <system-out><![CDATA[2026-12-21T17:39:41.825+09:00  INFO 97249 --- [    Test worker] [                                                 ] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.settlebook.api.SettlebookApiApplicationTests]: SettlebookApiApplicationTests does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
-2026-12-21T17:39:41.828+09:00  INFO 97249 --- [    Test worker] [                                                 ] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.settlebook.api.SettlebookApiApplication for test class com.settlebook.api.SettlebookApiApplicationTests
+  <system-out><![CDATA[2026-12-21T19:13:29.227+09:00  INFO 37180 --- [    Test worker] [                                                 ] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.settlebook.api.SettlebookApiApplicationTests]: SettlebookApiApplicationTests does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-21T19:13:29.232+09:00  INFO 37180 --- [    Test worker] [                                                 ] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.settlebook.api.SettlebookApiApplication for test class com.settlebook.api.SettlebookApiApplicationTests
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

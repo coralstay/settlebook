@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-21T08:39:53.699Z" hostname="M1PRO-13.local" time="0.198">
+<testsuite name="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-21T10:13:42.230Z" hostname="M1PRO-13.local" time="0.188">
   <properties/>
-  <testcase name="singleFlightCoalescingIsScopedByTenantAndPreventsCrossTenantRlsBypass()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.193"/>
-  <testcase name="emptyOrOversizedExternalVoucherNoCountsAsCircuitBreakerFailureAndTransitionsVoucher()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.003"/>
+  <testcase name="singleFlightCoalescingIsScopedByTenantAndPreventsCrossTenantRlsBypass()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.183"/>
+  <testcase name="emptyOrOversizedExternalVoucherNoCountsAsCircuitBreakerFailureAndTransitionsVoucher()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.002"/>
   <testcase name="readBeforeRetryProbeIsSkippedWhenCircuitBreakerIsOpen()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.002"/>
   <testcase name="batchReplayShortCircuitsImmediatelyWhenCircuitBreakerIsAlreadyOpen()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.0"/>
-  <system-out><![CDATA[2026-12-21T17:39:53.894+09:00  WARN 97249 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP voucher dispatch failed voucherId=524f8136-1d72-434b-a32d-49fa3ff543a1 status=FAILED cbState=CLOSED reason=IllegalStateException: ERP returned empty externalVoucherNo
-2026-12-21T17:39:53.895+09:00  WARN 97249 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP voucher dispatch failed voucherId=524f8136-1d72-434b-a32d-49fa3ff543a1 status=FAILED cbState=OPEN reason=IllegalStateException: ERP returned oversized externalVoucherNo length=129
-2026-12-21T17:39:53.897+09:00  WARN 97249 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP circuit breaker OPEN; deferring voucherId=39b10208-6ef7-4a36-a9ba-7779a941584f without consuming attemptCount=1 cbState=OPEN
-2026-12-21T17:39:53.898+09:00  WARN 97249 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : Skipping voucher replay batch for tenantId=c9e2c003-5c2f-4c06-9660-ea8179a01bb1 because ERP circuit breaker is OPEN
+  <system-out><![CDATA[2026-12-21T19:13:42.415+09:00  WARN 37180 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP voucher dispatch failed voucherId=0bef4f25-10b1-4003-a96b-fc2e91a50911 status=FAILED cbState=CLOSED reason=IllegalStateException: ERP returned empty externalVoucherNo
+2026-12-21T19:13:42.416+09:00  WARN 37180 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP voucher dispatch failed voucherId=0bef4f25-10b1-4003-a96b-fc2e91a50911 status=FAILED cbState=OPEN reason=IllegalStateException: ERP returned oversized externalVoucherNo length=129
+2026-12-21T19:13:42.417+09:00  WARN 37180 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP circuit breaker OPEN; deferring voucherId=cf34a3b4-497d-40fb-89bb-221104df8b68 without consuming attemptCount=1 cbState=OPEN
+2026-12-21T19:13:42.419+09:00  WARN 37180 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : Skipping voucher replay batch for tenantId=fb42fb69-0403-432e-9847-b890fce9f4ec because ERP circuit breaker is OPEN
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

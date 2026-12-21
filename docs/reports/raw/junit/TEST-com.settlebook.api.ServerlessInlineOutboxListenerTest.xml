@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.ServerlessInlineOutboxListenerTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-21T08:39:41.625Z" hostname="M1PRO-13.local" time="0.198">
+<testsuite name="com.settlebook.api.ServerlessInlineOutboxListenerTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-21T10:13:28.931Z" hostname="M1PRO-13.local" time="0.294">
   <properties/>
-  <testcase name="isolatesRelayExceptionsSoCommittedWebhookSucceeds()" classname="com.settlebook.api.ServerlessInlineOutboxListenerTest" time="0.195"/>
-  <testcase name="delegatesCommittedTenantToOutboxRelayWorker()" classname="com.settlebook.api.ServerlessInlineOutboxListenerTest" time="0.0"/>
+  <testcase name="isolatesRelayExceptionsSoCommittedWebhookSucceeds()" classname="com.settlebook.api.ServerlessInlineOutboxListenerTest" time="0.289"/>
+  <testcase name="delegatesCommittedTenantToOutboxRelayWorker()" classname="com.settlebook.api.ServerlessInlineOutboxListenerTest" time="0.004"/>
   <testcase name="rejectsNullTenantIdInEvent()" classname="com.settlebook.api.ServerlessInlineOutboxListenerTest" time="0.001"/>
-  <system-out><![CDATA[2026-12-21T17:39:41.822+09:00  WARN 97249 --- [    Test worker] [                                                 ] c.s.a.o.ServerlessInlineOutboxListener   : Inline outbox flush deferred for tenantId=81ee7936-2322-4b02-80d0-bd1c5cc21d45; durable outbox row remains pending: ERP simulator cold start timeout
+  <system-out><![CDATA[2026-12-21T19:13:29.215+09:00  WARN 37180 --- [    Test worker] [                                                 ] c.s.a.o.ServerlessInlineOutboxListener   : Inline outbox flush deferred for tenantId=e3952ddd-5b73-48c4-8a93-7a3424c5bb5e; durable outbox row remains pending: ERP simulator cold start timeout
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

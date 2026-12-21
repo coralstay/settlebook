@@ -3,16 +3,16 @@
   "Trivy": {
     "Version": "0.74.0"
   },
-  "ReportID": "01a297cc-1094-7478-a993-4af36bd2d034",
-  "CreatedAt": "2026-12-21T17:51:02.932297+09:00",
-  "ArtifactID": "sha256:1d8199c1964a0329fd0f4fe2223172a4b3bb3e9bdff30af614441c8ecaac3d7f",
+  "ReportID": "01a2981d-9841-7d0b-8979-bff84a1ff8ec",
+  "CreatedAt": "2026-12-21T19:20:06.081857+09:00",
+  "ArtifactID": "sha256:582b3fe68da2080c44371e712556b5465a21ac3dcdcca6ae4a35d431a37d95a6",
   "ArtifactName": ".",
   "ArtifactType": "repository",
   "Metadata": {
     "RepoURL": "git@github.com:coralstay/settlebook.git",
     "Branch": "feat/concurrency-lab-and-context-guides",
-    "Commit": "7402292ce1cbabf34ba830ffa813fc78fb9fb266",
-    "CommitMsg": "fix(security,accounting,infra): harden P0/P1 tenant isolation, immutability, refunds, auth, and Cloud Run controls\n\n- P0: clamp negative MTD gross sales for tiered progressive royalty and isolate TENANT_ADMIN retention purges per tenant\n- P1: fix mixed-exempt partial refund VAT cap, delivery fee split, cross-date idempotency, 3-way reconciliation partial-refund sign, and DAILY_STORE_BATCH drill-down\n- P1: add Flyway V8 immutability triggers, REVOKE grants, approver_user_id column, dual-approval verifier checks, immediate refresh-token revocation, outbox deferral without retry budget burn, and non-demo serverless RS256 fail-fast\n- P1: fix frontend 401 rejected-token refresh guard, CSV 401 retry/revoke delay, bundled frontend/proto for standalone Docker build, Terraform prod cutover toggles, monitoring filter, and Helm SIM_MUTATION_REQUIRE_AUTH",
+    "Commit": "95a2d1a0f3a38e23d5c9908fcb3c3589e45c0fe0",
+    "CommitMsg": "docs(compliance,sla): archive 55 official standard/law/KISA references and publish SLA/SLO \u0026 SaaS compliance standards",
     "Author": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e",
     "Committer": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e"
   },
@@ -185,15 +185,6 @@
       "Type": "helm",
       "MisconfSummary": {
         "Successes": 11,
-        "Failures": 0
-      }
-    },
-    {
-      "Target": "frontend/.next/standalone/Dockerfile",
-      "Class": "config",
-      "Type": "dockerfile",
-      "MisconfSummary": {
-        "Successes": 20,
         "Failures": 0
       }
     },

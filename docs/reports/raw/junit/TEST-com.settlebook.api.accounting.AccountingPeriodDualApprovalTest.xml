@@ -1,12 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.accounting.AccountingPeriodDualApprovalTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-21T08:37:52.327Z" hostname="M1PRO-13.local" time="1.23">
+<testsuite name="com.settlebook.api.accounting.AccountingPeriodDualApprovalTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-21T10:13:35.027Z" hostname="M1PRO-13.local" time="0.58">
   <properties/>
-  <testcase name="dualApprovalRejectsInvalidApproversAndPersistsVerifiedSecondAdmin()" classname="com.settlebook.api.accounting.AccountingPeriodDualApprovalTest" time="1.223"/>
+  <testcase name="dualApprovalRejectsInvalidApproversAndPersistsVerifiedSecondAdmin()" classname="com.settlebook.api.accounting.AccountingPeriodDualApprovalTest" time="0.58"/>
   <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
-WARNING: A Java agent has been loaded dynamically (/Users/flynn_macpro/.gradle/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy-agent/1.18.17/16c2b8827ef3d3bd0009885203ab81498b04b0a8/byte-buddy-agent-1.18.17.jar)
-WARNING: If a serviceability tool is in use, please run with -XX:+EnableDynamicAgentLoading to hide this warning
-WARNING: If a serviceability tool is not in use, please run with -Djdk.instrument.traceUsage for more information
-WARNING: Dynamic loading of agents will be disallowed by default in a future release
-]]></system-err>
+  <system-err><![CDATA[]]></system-err>
 </testsuite>

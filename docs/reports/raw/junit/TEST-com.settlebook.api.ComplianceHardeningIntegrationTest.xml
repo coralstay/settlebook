@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.settlebook.api.ComplianceHardeningIntegrationTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-21T10:11:56.822Z" hostname="M1PRO-13.local" time="1.283">
+  <properties/>
+  <testcase name="enforcesFiveFailureLockoutAdminUnlockImmutableAuditTrailAndKisaPasswordPolicy()" classname="com.settlebook.api.ComplianceHardeningIntegrationTest" time="1.277"/>
+  <system-out><![CDATA[2026-12-21T19:11:56.823+09:00  INFO 37180 --- [    Test worker] [                                                 ] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.settlebook.api.ComplianceHardeningIntegrationTest]: ComplianceHardeningIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-21T19:11:56.827+09:00  INFO 37180 --- [    Test worker] [                                                 ] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.settlebook.api.SettlebookApiApplication for test class com.settlebook.api.ComplianceHardeningIntegrationTest
+2026-12-21T19:11:57.347+09:00  WARN 37180 --- [    Test worker] [2bc1f83c942799fb61e10272b46379fb-492c8e25e374a789] c.settlebook.api.security.AuthService    : Authentication failed: userId=139708ca-0cf6-407e-8e6c-facf37e2253f attempts=1 newlyLocked=false
+2026-12-21T19:11:57.433+09:00  WARN 37180 --- [    Test worker] [d70a0a0371ad16e9799aaf357ef3e8aa-b54bfde0ceaab1dc] c.settlebook.api.security.AuthService    : Authentication failed: userId=139708ca-0cf6-407e-8e6c-facf37e2253f attempts=2 newlyLocked=false
+2026-12-21T19:11:57.520+09:00  WARN 37180 --- [    Test worker] [9128b4034baafb8a2197037d5697df73-2322ed6a1e275f82] c.settlebook.api.security.AuthService    : Authentication failed: userId=139708ca-0cf6-407e-8e6c-facf37e2253f attempts=3 newlyLocked=false
+2026-12-21T19:11:57.606+09:00  WARN 37180 --- [    Test worker] [b2767cd686acb19e31fa6020d09ea22b-a4ca1293537fbb30] c.settlebook.api.security.AuthService    : Authentication failed: userId=139708ca-0cf6-407e-8e6c-facf37e2253f attempts=4 newlyLocked=false
+2026-12-21T19:11:57.693+09:00  WARN 37180 --- [    Test worker] [ab33b39ee45357bce6c1850cde8b2f96-2fe6726e2c28fcd5] c.settlebook.api.security.AuthService    : Authentication failed: userId=139708ca-0cf6-407e-8e6c-facf37e2253f attempts=5 newlyLocked=true
+2026-12-21T19:11:57.778+09:00  WARN 37180 --- [    Test worker] [3ec14561bd102d8ed6a830fc29513ea1-9510e61286666d2d] c.settlebook.api.security.AuthService    : Authentication blocked: account temporarily locked userId=139708ca-0cf6-407e-8e6c-facf37e2253f
+2026-12-21T19:11:57.898+09:00  WARN 37180 --- [    Test worker] [099530f42f259e5c7207c053edf997e4-b5a6b2cc8305f359] c.s.api.config.GlobalExceptionHandler    : Access denied: Access Denied
+2026-12-21T19:11:57.902+09:00  WARN 37180 --- [    Test worker] [5fa7010023cfb01ed7b82dcd16d5318c-a22a2d0f4501aa5c] c.s.api.config.GlobalExceptionHandler    : Access denied: Access Denied
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
