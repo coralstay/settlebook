@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 매장 CRUD, 사용자 추가·비활성화, 웹훅 HMAC 비밀키 1회성 로테이션 표시, 운영 상태 조회 및 보존 정리 트리거가
 //   관리자 권한에서만 동작하고 읽기 전용 계정에서는 차단되는지 구현 전 테스트(Red)로 먼저 고정한다.
@@ -98,9 +98,13 @@ describe("AdminPage", () => {
     });
   });
 
-  it("blocks admin API fetches and displays admin-only notice for FINANCE_VIEWER", () => {
+  it("blocks admin API fetches and displays both context guide and admin-only notice for FINANCE_VIEWER", () => {
     vi.mocked(useAuth).mockReturnValue(authValue({ canWrite: false }));
     render(<AdminPage />);
+    const guide = screen.getByTestId("admin-secret-rotation-guide");
+    expect(guide.textContent).toContain("왜 운영 관리와 웹훅 비밀키 회전이 필요한가?");
+    expect(guide.textContent).toContain("HMAC-SHA256");
+    expect(guide.textContent).toContain("Secret Rotation");
     expect(screen.getByText(/관리자 전용/)).toBeTruthy();
     expect(api.listAdminStores).not.toHaveBeenCalled();
     expect(api.listAdminUsers).not.toHaveBeenCalled();

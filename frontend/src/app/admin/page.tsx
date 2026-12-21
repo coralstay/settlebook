@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 프랜차이즈 운영자가 매장 등록/상태 변경, RBAC 사용자 추가/비활성화, 배달 플랫폼 웹훅 HMAC 비밀키 즉시 회전,
 //   실시간 운영 지표·데이터 보존 정리를 SQL 직접 접근 없이 웹 콘솔에서 안전하게 수행해야 한다.
@@ -38,6 +38,8 @@ import {
   type WebhookSecretSummaryView,
 } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
+import { PageContextGuide } from "@/components/page-context-guide";
+import { ADMIN_CONTEXT_GUIDE } from "@/components/page-context-guides";
 import { cn, formatKstDateTime } from "@/lib/format";
 
 type AdminTab = "stores" | "users" | "secrets" | "ops";
@@ -223,20 +225,25 @@ export default function AdminPage() {
 
   if (!canWrite) {
     return (
-      <section className="rounded-2xl border border-amber-200 bg-amber-50 p-6 shadow-xs flex items-start gap-3">
-        <Lock className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
-        <div className="space-y-1">
-          <h2 className="text-sm font-bold text-amber-950">관리자 전용(TENANT_ADMIN) 권한이 필요합니다</h2>
-          <p className="text-xs text-amber-800">
-            매장 마스터 변경, 사용자·역할 관리, 웹훅 HMAC 비밀키 로테이션 및 운영 보존 정리는 테넌트 관리자만 접근할 수 있습니다.
-          </p>
-        </div>
-      </section>
+      <div className="space-y-6">
+        <PageContextGuide guide={ADMIN_CONTEXT_GUIDE} />
+        <section className="rounded-2xl border border-amber-200 bg-amber-50 p-6 shadow-xs flex items-start gap-3">
+          <Lock className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
+          <div className="space-y-1">
+            <h2 className="text-sm font-bold text-amber-950">관리자 전용(TENANT_ADMIN) 권한이 필요합니다</h2>
+            <p className="text-xs text-amber-800">
+              매장 마스터 변경, 사용자·역할 관리, 웹훅 HMAC 비밀키 로테이션 및 운영 보존 정리는 테넌트 관리자만 접근할 수 있습니다.
+            </p>
+          </div>
+        </section>
+      </div>
     );
   }
 
   return (
     <div className="space-y-6">
+      <PageContextGuide guide={ADMIN_CONTEXT_GUIDE} />
+
       {/* Tabs & Refresh */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="tablist" aria-label="운영 관리 탭" className="inline-flex flex-wrap gap-1.5 rounded-2xl bg-slate-100 p-1.5">
@@ -525,6 +532,15 @@ export default function AdminPage() {
                   </button>
                 ))}
               </div>
+            </div>
+
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 text-[11px] text-slate-700 leading-relaxed space-y-1">
+              <p className="font-bold text-slate-900">비밀키 회전 직후 반드시 이어서 수행할 절차</p>
+              <p>
+                ① 회전 직후 상단에 1회만 표시되는 256비트 새 비밀키를 복사합니다 →
+                ② 해당 배달 플랫폼 웹훅 설정(또는 시뮬레이터)의 서명 키를 새 값으로 교체합니다 →
+                ③ 교체 직후부터 구 키 서명은 WebhookSignatureVerificationFilter에서 즉시 401로 차단되며, 새 키로 서명된 요청만 5분 허용 창 안에서 통과합니다.
+              </p>
             </div>
 
             <div className="overflow-x-auto">

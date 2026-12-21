@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 필터 칩 순서와 선택 상태가 조회 인자와 어긋나거나, 전송 완료 전표에 재전송 버튼이 보이거나, 읽기 전용 사용자가
 //   재전송을 누를 수 있으면 회계 전표가 중복 전송될 수 있다.
@@ -67,6 +67,16 @@ describe("VouchersPage", () => {
     vi.mocked(useAuth).mockReturnValue(auth);
     listVouchers.mockResolvedValue(VOUCHERS);
     api.circuitBreakerStatus.mockResolvedValue(makeCircuitBreaker());
+  });
+
+  it("renders the first-principles circuit breaker context guide before telemetry and filters", async () => {
+    render(<VouchersPage />);
+    await screen.findByText("HTTP 503 from ERP");
+    const guide = screen.getByTestId("vouchers-circuit-breaker-guide");
+    expect(guide.textContent).toContain("왜 회계 전표 전송에 회로 차단기가 필요한가?");
+    expect(guide.textContent).toContain("sliding-window-size 4");
+    expect(guide.textContent).toContain("attemptCount");
+    expect(guide.textContent).toContain("Idempotency Key");
   });
 
   it("renders status filters in order with only the active one pressed, and queries by the chosen status", async () => {

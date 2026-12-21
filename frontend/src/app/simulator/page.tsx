@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 검수자와 운영자가 별도 스크립트 없이 웹 콘솔에서 상이한 배달 플랫폼 전문(배민/쿠팡이츠/요기요),
 //   중복 웹훅 멱등성, 주문 취소 역분개, 외부 회계 시스템 503/429 장애 주입을 원클릭으로 재현해야 한다.
@@ -29,6 +29,8 @@ import {
 } from "lucide-react";
 import { apiClient, ChaosSnapshot, DispatchResult } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
+import { PageContextGuide } from "@/components/page-context-guide";
+import { SIMULATOR_CONTEXT_GUIDE } from "@/components/page-context-guides";
 import { cn } from "@/lib/format";
 
 type SimPlatform = "BAEMIN_SIM" | "COUPANG_EATS_SIM" | "YOGIYO_SIM";
@@ -174,6 +176,8 @@ export default function SimulatorPage() {
 
   return (
     <div className="space-y-6">
+      <PageContextGuide guide={SIMULATOR_CONTEXT_GUIDE} />
+
       {!canWrite && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
           읽기 전용 권한(FINANCE_VIEWER)으로 접속 중입니다. 웹훅 발송 및 외부 회계 장애 주입은 관리자 계정에서만 실행할 수 있습니다.
