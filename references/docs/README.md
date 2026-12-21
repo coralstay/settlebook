@@ -1,4 +1,4 @@
-# 확정 기술 스택 · 표준 · 법령 · KISA 가이드라인 공식 문서 로컬 스냅샷 목차 (119건)
+# 확정 기술 스택 · 표준 · 법령 · KISA 가이드라인 공식 문서 로컬 스냅샷 목차 (127건)
 
 > 모든 문서는 `references/manifest.json` 기준으로 `references/sync_references.py --docs`로 수집되었으며, 각 파일 상단에 원문 주소(`source_url`), 수집 시각(`fetched_at`), 형식(`content_format`) 및 원문 `SHA-256` 해시가 기록되어 있습니다.
 
@@ -20,16 +20,24 @@
 - [gcp-compliance-k-isms.md](sla-sre-standards/gcp-compliance-k-isms.md) — Google Cloud `K-ISMS` 한국 정보보호 관리체계 준수 명세
 - [gcp-compliance-soc-2.md](sla-sre-standards/gcp-compliance-soc-2.md) — Google Cloud `SOC 2` 신뢰 서비스 기준 준수 명세
 
-## `security-standards` (13건 — IETF RFC · W3C CSP3 · NIST SP · OWASP)
+## `security-standards` (21건 — IETF RFC · W3C CSP3 · NIST SP · OWASP)
 - [rfc7515-jws.md](security-standards/rfc7515-jws.md) — `RFC 7515`: JSON Web Signature (`JWS`)
 - [rfc7517-jwk.md](security-standards/rfc7517-jwk.md) — `RFC 7517`: JSON Web Key (`JWK / JWKS`)
 - [rfc7638-jwk-thumbprint.md](security-standards/rfc7638-jwk-thumbprint.md) — `RFC 7638`: JSON Web Key (`JWK`) 지문 (`kid`)
+- [rfc4226-hotp.md](security-standards/rfc4226-hotp.md) — `RFC 4226`: `HOTP` HMAC 기반 일회용 비밀번호 알고리즘
+- [rfc6238-totp.md](security-standards/rfc6238-totp.md) — `RFC 6238`: `TOTP` 시간 기반 일회용 비밀번호 (`2FA/MFA`)
+- [rfc9116-security-txt.md](security-standards/rfc9116-security-txt.md) — `RFC 9116`: 취약점 공개 파일 형식 (`/.well-known/security.txt`)
 - [w3c-csp-level-3.md](security-standards/w3c-csp-level-3.md) — `W3C` Content Security Policy Level 3 (`Nonce` · `'strict-dynamic'`)
 - [nist-sp-800-38d-aes-gcm.md](security-standards/nist-sp-800-38d-aes-gcm.md) — `NIST SP 800-38D`: `AES-GCM` 인증된 암호화 표준
 - [nist-sp-800-53-r5-controls.md](security-standards/nist-sp-800-53-r5-controls.md) — `NIST SP 800-53 Rev. 5`: 정보시스템 보안·프라이버시 통제
 - [nist-sp-800-57-key-management.md](security-standards/nist-sp-800-57-key-management.md) — `NIST SP 800-57 Part 1 Rev. 5`: 암호 키 관리 권고안
 - [nist-sp-800-63b-authentication.md](security-standards/nist-sp-800-63b-authentication.md) — `NIST SP 800-63B-4`: 디지털 신원 인증 및 인증기 관리
+- [nist-sp-800-88-media-sanitization.md](security-standards/nist-sp-800-88-media-sanitization.md) — `NIST SP 800-88 Rev. 2`: 데이터 파기·매체 소거 가이드라인
 - [owasp-authentication-cheat-sheet.md](security-standards/owasp-authentication-cheat-sheet.md) — `OWASP` 인증 보안 치트시트
+- [owasp-mfa-cheat-sheet.md](security-standards/owasp-mfa-cheat-sheet.md) — `OWASP` 다중 인증 (`MFA`) 치트시트
+- [owasp-session-management-cheat-sheet.md](security-standards/owasp-session-management-cheat-sheet.md) — `OWASP` 세션 관리 치트시트
+- [owasp-password-storage-cheat-sheet.md](security-standards/owasp-password-storage-cheat-sheet.md) — `OWASP` 비밀번호 저장 치트시트
+- [owasp-http-headers-cheat-sheet.md](security-standards/owasp-http-headers-cheat-sheet.md) — `OWASP` HTTP 보안 헤더 치트시트
 - [owasp-cryptographic-storage-cheat-sheet.md](security-standards/owasp-cryptographic-storage-cheat-sheet.md) — `OWASP` 암호학적 저장 보안 치트시트
 - [owasp-csp-cheat-sheet.md](security-standards/owasp-csp-cheat-sheet.md) — `OWASP` 콘텐츠 보안 정책 (`CSP`) 치트시트
 - [owasp-logging-cheat-sheet.md](security-standards/owasp-logging-cheat-sheet.md) — `OWASP` 보안 감사 로깅 치트시트

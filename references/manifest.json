@@ -562,6 +562,54 @@
       "url": "https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html"
     },
     {
+      "category": "security-standards",
+      "slug": "rfc4226-hotp",
+      "title": "RFC 4226 — HOTP: An HMAC-Based One-Time Password Algorithm",
+      "url": "https://www.rfc-editor.org/rfc/rfc4226.txt"
+    },
+    {
+      "category": "security-standards",
+      "slug": "rfc6238-totp",
+      "title": "RFC 6238 — TOTP: Time-Based One-Time Password Algorithm",
+      "url": "https://www.rfc-editor.org/rfc/rfc6238.txt"
+    },
+    {
+      "category": "security-standards",
+      "slug": "rfc9116-security-txt",
+      "title": "RFC 9116 — A File Format to Aid in Security Vulnerability Disclosure (security.txt)",
+      "url": "https://www.rfc-editor.org/rfc/rfc9116.txt"
+    },
+    {
+      "category": "security-standards",
+      "slug": "nist-sp-800-88-media-sanitization",
+      "title": "NIST SP 800-88 Rev. 2 — Guidelines for Media Sanitization",
+      "url": "https://csrc.nist.gov/pubs/sp/800/88/r2/final"
+    },
+    {
+      "category": "security-standards",
+      "slug": "owasp-mfa-cheat-sheet",
+      "title": "OWASP Cheat Sheet — Multifactor Authentication",
+      "url": "https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Multifactor_Authentication_Cheat_Sheet.md"
+    },
+    {
+      "category": "security-standards",
+      "slug": "owasp-session-management-cheat-sheet",
+      "title": "OWASP Cheat Sheet — Session Management",
+      "url": "https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Session_Management_Cheat_Sheet.md"
+    },
+    {
+      "category": "security-standards",
+      "slug": "owasp-http-headers-cheat-sheet",
+      "title": "OWASP Cheat Sheet — HTTP Headers",
+      "url": "https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/HTTP_Headers_Cheat_Sheet.md"
+    },
+    {
+      "category": "security-standards",
+      "slug": "owasp-password-storage-cheat-sheet",
+      "title": "OWASP Cheat Sheet — Password Storage",
+      "url": "https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Password_Storage_Cheat_Sheet.md"
+    },
+    {
       "category": "korean-laws-saas",
       "slug": "pipa-act",
       "title": "개인정보 보호법 (국가법령정보센터 현행 전문)",
