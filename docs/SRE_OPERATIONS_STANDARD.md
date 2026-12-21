@@ -15,7 +15,7 @@ updated_date: '2026-12-21'
 <!-- [확인] scripts/test_pipeline_and_reports.py 계약 테스트, scripts/generate_ops_report.py --check(sre_slo 집계), scripts/run_cloudsql_restore_drill.py, ~/githubs/bin/source-header lint --strict, ~/githubs/bin/docsync check --strict로 정합성을 검증한다. -->
 <!-- [한계] 본 명세는 Cloud Run v2(min_instance_count=0)·단일 존 Cloud SQL db-f1-micro·월 실부담 $10 USD 예산 가드레일 전제 위에서 수립되었으며, 외부 고객사 상용 트래픽 유입 시 제6절의 상용 전환(Cutover) 체크리스트를 선행 완료해야 한다. -->
 
-> 관련 정본: [배포 전략 (카나리·A/B·블루-그린)](DEPLOYMENT_STRATEGY.md) · [장애 대응 아키텍처 및 런북](runbooks/incident-response.md) · [CI/CD·주간 리뷰 가이드](runbooks/cicd-and-code-review.md) · [주간 서비스 운영 기계 리포트](ops-reports/OPS_REPORT.md) · [2계층 3자 대사 ADR-0004](adr/0004-two-tier-external-ground-truth-reconciliation.md)
+> 관련 정본: [배포 전략 (카나리·A/B·블루-그린)](DEPLOYMENT_STRATEGY.md) · [SLA/SLO·용량 한계 계약](SLA_SLO_CONTRACT.md) · [SaaS 납품·KISA·개인정보 규제 준수](SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) · [장애 대응 아키텍처 및 런북](runbooks/incident-response.md) · [CI/CD·주간 리뷰 가이드](runbooks/cicd-and-code-review.md) · [주간 서비스 운영 기계 리포트](ops-reports/OPS_REPORT.md) · [2계층 3자 대사 ADR-0004](adr/0004-two-tier-external-ground-truth-reconciliation.md)
 
 ---
 
@@ -110,7 +110,7 @@ Cloud Run 서버리스 프로필(`application-serverless.yaml`)은 스케일-투
 | :--- | :---: | :---: | :--- |
 | `refresh_tokens` (만료·폐기 토큰) | **`30일`** 경과 시 삭제 | `1,000행 x 최대 10배치` | 활성 유효 토큰 보존 (`idx_refresh_tokens_tenant_expiry`로 테넌트 단위 격리 정리) |
 | `outbox_events` (`status = 'PUBLISHED'`) | **`14일`** 경과 시 테넌트별 삭제 | `1,000행 x 최대 10배치 / 테넌트` | `PENDING`/`DEAD_LETTER` 미전송 행 보존, `FOR UPDATE SKIP LOCKED` 멱등 |
-| 월별 `RANGE` 파티션 (`orders`, `ledger_entries`, `ledger_lines`) | 현재 월 기준 **향후 `3개월`** 존재 확인 | 점검 전용 (`missingUpcomingPartitions` 반환) | 누락 감지 시 `settlebook_admin`으로 `ensure_monthly_partitions()` 실행 (`SEV-2` 경보) |
+| 월별 `RANGE` 파티션 (`raw_delivery_events`, `ledger_entries`, `ledger_lines`) | 현재 월 기준 **향후 `3개월`** 존재 확인 및 자동 보장 | 누락 감지 시 `V9` `ensure_upcoming_monthly_partitions()` 자동 생성 | `SECURITY DEFINER` + 날짜(`2020~2100`)·개월 수(`1~24`) 상한 검증, 실패 시 `SEV-2` 경보 |
 | 복식부기 원장 및 감사 스냅샷 (`ledger_entries`, `ledger_lines`, `tenant_settlement_rules`, `reconciliation_runs`, `voucher_ledger_links`) | **영구 보존 (삭제 금지)** | 삭제 대상 제외 | `Flyway V5`·`V8` `BEFORE UPDATE OR DELETE` 트리거 및 `settlebook_app` `UPDATE`/`DELETE` 회수로 물리 변경 원천 차단 |
 
 - **서버리스 자동화 스케줄**: [`.github/workflows/synthetic-traffic.yml`](../.github/workflows/synthetic-traffic.yml)이 **매주 일요일 03:30 KST (`cron: "30 18 * * 6"` UTC)**에 `retention-maintenance` 모드를 실행해 `POST /api/v1/admin/maintenance/retention`을 호출하고, `stepErrors`나 `missingUpcomingPartitions`가 1건이라도 존재하면 실패 종료(`exit 1`)와 `SEV-2` 인시던트 이슈를 자동 발행합니다(`Cloud Scheduler` 미사용, `$0`).
@@ -172,7 +172,7 @@ Google SRE 도서 제21장([Handling Overload](https://sre.google/sre-book/handl
 2. **고가용성·삭제 보호·내부 호출 격리**: `Cloud SQL` `availability_type = "REGIONAL"`(멀티 존) + 상위 머신 티어 + `db_deletion_protection = true` + `cloud_run_deletion_protection = true` + `restrict_internal_run_invoker = true` + `enable_otlp_export = true`.
 3. **콜드 스타트 제거**: Google Cloud Run 문서([Configure minimum instances](https://cloud.google.com/run/docs/configuring/min-instances)) 기준 `settlebook-api`·`settlebook-web` `min_instance_count >= 1` 전환 및 예산 상한 상향 조정.
 4. **자체 도메인·엣지 WAF**: 전용 도메인 연결 + `Cloud Armor` 또는 글로벌 엣지 WAF의 분산 IP 속도 제한과 `ApiRateLimitFilter` 다층 결합.
-5. **무중단 키 회전**: `JWT` `JWKS` 다중 키 ID(`kid`) 및 배달 플랫폼 `HMAC` 이중 시크릿 회전 창 적용.
+5. **무중단 키 회전 · 암호화 · SLA 계약 체결**: `JwtKeyConfig` 다중 `JWKS kid`(`previousPublicKeyPem` + `/.well-known/jwks.json`) 및 `WebhookSecretCipher` `AES-256-GCM` 마스터 키 회전 설정, [서비스 수준 계약(SLA)·목표(SLO) 및 용량 한계 명세서](SLA_SLO_CONTRACT.md) 기준 Tier 1/2 목표 티어 실부하 검증 완료.
 6. **알림 채널 필수 바인딩**: `GCP_ALERT_EMAIL`, `GCP_ALERT_WEBHOOK_URL`, `ALERT_WEBHOOK_URL` 3종 모두 실제 온콜 채널로 연결 및 테스트 경보 수신 확인.
 7. **실제 외부 회계·배달 플랫폼 연동**: `external-simulator` 대신 상용 배달 플랫폼·회계 시스템 엔드포인트 및 `Cloud Pub/Sub` 전용 비동기 워커 분리 활성화.
 

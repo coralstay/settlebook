@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-20'
+updated_date: '2026-12-21'
 ---
 
 # Settlebook 전체 문서 색인 (`docs/`)
@@ -33,6 +33,8 @@ updated_date: '2026-12-20'
 | [상세 운영·비용·마일스톤·Priority 0 감사 가이드](GUIDE.md) | - | 확정 기술 스택 11영역, `Infracost`·실시간 단가 시뮬레이션, 마일스톤 M1~M7, 전수 감사 보수 및 로컬/클라우드 실행 절차 |
 | [배포 전략 — 서버리스 카나리·A/B·블루-그린 결합 명세](DEPLOYMENT_STRATEGY.md) | `deployment` | Cloud Run v2 3계층 카나리(`1% → 5% → 25% → 50%`), `50:50` A/B 판정 창, 블루-그린 2단계(`green` 0% → `cutover-green`), 10~20초 비상 롤백 |
 | [사이트 신뢰성 공학(SRE) 운영 기준 명세서](SRE_OPERATIONS_STANDARD.md) | - | Google SRE·Cloud Architecture Framework·DORA·`doctree` 도서 기반 4대 황금 신호·`99.5%` SLO·오류 예산·보존 주기·PITR 훈련·토큰 버킷 속도 제한·상용 전환 기준 |
+| [서비스 수준 계약(SLA)·목표(SLO) 및 용량 한계 명세서](SLA_SLO_CONTRACT.md) | - | `ISO/IEC 20000-1`·`ISO/IEC 25010`·Google SRE·리틀의 법칙·직렬 가용성 상한 기반 Tier 0/1/2 용량 한계, SLI/SLO/SLA 매트릭스, 크레딧 보상 표, 장애 대응 시간 |
+| [SaaS B2B 납품 계약·보안·개인정보보호·KISA 규제 준수 명세서](SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) | - | 개인정보 보호법·안전성 확보조치 기준(제2026-9호)·클라우드컴퓨팅법·KISA 개발보안/암호/제로트러스트/ISMS-P/CSAP·상법/세법 1:1 추적표 및 적용 경계 |
 | [지속적 통합·전달 파이프라인 및 주간 코드 리뷰 가이드](runbooks/cicd-and-code-review.md) | `cicd` | 확장형 트렁크 전략, `GitHub Actions` 워크플로 14종(합성 트래픽·장애 훈련 포함), `Dependabot`, 주간 기계 리포트 및 `GitHub Copilot` 리뷰 절차 |
 | [운영 장애 대응 아키텍처 및 런북](runbooks/incident-response.md) | `runbook` | 심각도 `SEV-1~SEV-3`·목표 복구 시간(`RTO`)/시점(`RPO`), 결정 트리, Cloud Run·외부 회계·3자 대사·Cloud SQL·WIF·비용 6대 장애 복구 절차 및 사후 회고 양식 |
 | [적용 도구 및 명령줄 인터페이스 인벤토리](runbooks/applied-tools-and-cli-inventory.md) | - | `terraform`, `tflint`, `checkov`, `trivy`, `infracost`, `gitleaks`, `actionlint`, `source-header` 적용 목록 및 로컬 검증 명령 |
@@ -49,4 +51,4 @@ updated_date: '2026-12-20'
 | [주간 서비스 운영 기계 실측 리포트](ops-reports/OPS_REPORT.md) | `ops_report` | 라이브 가용성, `TLS` 인증서 만료, 보안 헤더, 서울 리전 단가, 공급망, 주간 활동 및 30일 `SLI/SLO` 오류 예산 원시 JSON 검증 |
 | [최신 주간 GitHub Copilot 코드 리뷰](reviews/LATEST.md) | `weekly_review` | 주간 증분 코드 리뷰 누적 인덱스 및 안내([`reviews/README.md`](reviews/README.md)) |
 | [구 포맷 리포트 보존 아카이브 (`.legacy`)](.legacy/README.md) | - | `docsync` 도입 이전 구 포맷 문서 읽기 전용 보존 아카이브 |
-| [통합 레퍼런스 허브 (`references/`)](../references/README.md) | `references` | 도서·논문·법령 선별 목록, 공식 문서 48건 스냅샷, 오픈소스 미러 및 동기화 도구 |
+| [통합 레퍼런스 허브 (`references/`)](../references/README.md) | `references` | 도서·논문·법령 선별 목록, 공식 문서·표준·법령·KISA 가이드라인 119건 스냅샷, 오픈소스 미러 및 동기화 도구 |

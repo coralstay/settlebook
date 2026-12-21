@@ -1,6 +1,73 @@
-# 확정 기술 스택 공식 문서 로컬 스냅샷 목차 (48건)
+# 확정 기술 스택 · 표준 · 법령 · KISA 가이드라인 공식 문서 로컬 스냅샷 목차 (119건)
 
-> 모든 문서는 `references/manifest.json` 기준으로 `references/sync_references.py --docs`로 수집되었으며, 각 파일 상단에 원문 주소(`source_url`)와 수집 시각(`fetched_at`)이 기록되어 있습니다.
+> 모든 문서는 `references/manifest.json` 기준으로 `references/sync_references.py --docs`로 수집되었으며, 각 파일 상단에 원문 주소(`source_url`), 수집 시각(`fetched_at`), 형식(`content_format`) 및 원문 `SHA-256` 해시가 기록되어 있습니다.
+
+## `sla-sre-standards` (16건 — SLA · SLO · SRE · Google Cloud SLA · ISO/SOC 2)
+- [google-sre-book-ch03-embracing-risk.md](sla-sre-standards/google-sre-book-ch03-embracing-risk.md) — Google SRE Book Ch. 3: 위험 수용·오류 예산·복합 가용성
+- [google-sre-book-ch04-service-level-objectives.md](sla-sre-standards/google-sre-book-ch04-service-level-objectives.md) — Google SRE Book Ch. 4: 서비스 수준 지표·목표·계약 (`SLI/SLO/SLA`)
+- [google-sre-book-ch06-monitoring-distributed-systems.md](sla-sre-standards/google-sre-book-ch06-monitoring-distributed-systems.md) — Google SRE Book Ch. 6: 분산 시스템 모니터링 (4대 황금 신호)
+- [google-sre-book-ch21-handling-overload.md](sla-sre-standards/google-sre-book-ch21-handling-overload.md) — Google SRE Book Ch. 21: 과부하 제어·용량 한계·부하 차단
+- [google-sre-workbook-ch02-implementing-slos.md](sla-sre-standards/google-sre-workbook-ch02-implementing-slos.md) — Google SRE Workbook Ch. 2: SLO 구현 절차
+- [google-sre-workbook-ch05-alerting-on-slos.md](sla-sre-standards/google-sre-workbook-ch05-alerting-on-slos.md) — Google SRE Workbook Ch. 5: 다중 창 오류 예산 소진율 경보
+- [google-sre-workbook-appendix-b-error-budget-policy.md](sla-sre-standards/google-sre-workbook-appendix-b-error-budget-policy.md) — Google SRE Workbook Appendix B: 오류 예산 정책 표본
+- [gcp-cloud-run-sla.md](sla-sre-standards/gcp-cloud-run-sla.md) — Google Cloud Run 공식 서비스 수준 계약 (`99.95%`)
+- [gcp-cloud-sql-sla.md](sla-sre-standards/gcp-cloud-sql-sla.md) — Google Cloud SQL 공식 서비스 수준 계약 (`Regional HA 99.95%`, `Zonal` 비대상)
+- [gcp-secret-manager-sla.md](sla-sre-standards/gcp-secret-manager-sla.md) — Google Cloud Secret Manager 공식 서비스 수준 계약 (`99.95%`)
+- [iso-iec-25010-quality-model.md](sla-sre-standards/iso-iec-25010-quality-model.md) — `ISO/IEC 25010` 시스템·소프트웨어 품질 모델 (공개 포털)
+- [gcp-compliance-iso-27001.md](sla-sre-standards/gcp-compliance-iso-27001.md) — Google Cloud `ISO/IEC 27001` 정보보호 관리체계 준수 명세
+- [gcp-compliance-iso-27017.md](sla-sre-standards/gcp-compliance-iso-27017.md) — Google Cloud `ISO/IEC 27017` 클라우드 보안 통제 준수 명세
+- [gcp-compliance-iso-27018.md](sla-sre-standards/gcp-compliance-iso-27018.md) — Google Cloud `ISO/IEC 27018` 퍼블릭 클라우드 개인정보 보호 명세
+- [gcp-compliance-k-isms.md](sla-sre-standards/gcp-compliance-k-isms.md) — Google Cloud `K-ISMS` 한국 정보보호 관리체계 준수 명세
+- [gcp-compliance-soc-2.md](sla-sre-standards/gcp-compliance-soc-2.md) — Google Cloud `SOC 2` 신뢰 서비스 기준 준수 명세
+
+## `security-standards` (13건 — IETF RFC · W3C CSP3 · NIST SP · OWASP)
+- [rfc7515-jws.md](security-standards/rfc7515-jws.md) — `RFC 7515`: JSON Web Signature (`JWS`)
+- [rfc7517-jwk.md](security-standards/rfc7517-jwk.md) — `RFC 7517`: JSON Web Key (`JWK / JWKS`)
+- [rfc7638-jwk-thumbprint.md](security-standards/rfc7638-jwk-thumbprint.md) — `RFC 7638`: JSON Web Key (`JWK`) 지문 (`kid`)
+- [w3c-csp-level-3.md](security-standards/w3c-csp-level-3.md) — `W3C` Content Security Policy Level 3 (`Nonce` · `'strict-dynamic'`)
+- [nist-sp-800-38d-aes-gcm.md](security-standards/nist-sp-800-38d-aes-gcm.md) — `NIST SP 800-38D`: `AES-GCM` 인증된 암호화 표준
+- [nist-sp-800-53-r5-controls.md](security-standards/nist-sp-800-53-r5-controls.md) — `NIST SP 800-53 Rev. 5`: 정보시스템 보안·프라이버시 통제
+- [nist-sp-800-57-key-management.md](security-standards/nist-sp-800-57-key-management.md) — `NIST SP 800-57 Part 1 Rev. 5`: 암호 키 관리 권고안
+- [nist-sp-800-63b-authentication.md](security-standards/nist-sp-800-63b-authentication.md) — `NIST SP 800-63B-4`: 디지털 신원 인증 및 인증기 관리
+- [owasp-authentication-cheat-sheet.md](security-standards/owasp-authentication-cheat-sheet.md) — `OWASP` 인증 보안 치트시트
+- [owasp-cryptographic-storage-cheat-sheet.md](security-standards/owasp-cryptographic-storage-cheat-sheet.md) — `OWASP` 암호학적 저장 보안 치트시트
+- [owasp-csp-cheat-sheet.md](security-standards/owasp-csp-cheat-sheet.md) — `OWASP` 콘텐츠 보안 정책 (`CSP`) 치트시트
+- [owasp-logging-cheat-sheet.md](security-standards/owasp-logging-cheat-sheet.md) — `OWASP` 보안 감사 로깅 치트시트
+- [owasp-rest-security-cheat-sheet.md](security-standards/owasp-rest-security-cheat-sheet.md) — `OWASP` REST API 보안 치트시트
+
+## `korean-laws-saas` (15건 — 국가법령정보센터 현행 법령·행정규칙 전문)
+- [pipa-act.md](korean-laws-saas/pipa-act.md) — 개인정보 보호법 (현행 전문)
+- [pipa-enforcement-decree.md](korean-laws-saas/pipa-enforcement-decree.md) — 개인정보 보호법 시행령 (현행 전문)
+- [pipa-safety-measures-standard.md](korean-laws-saas/pipa-safety-measures-standard.md) — 개인정보의 안전성 확보조치 기준 (개인정보보호위원회고시 제2026-9호)
+- [cloud-computing-act.md](korean-laws-saas/cloud-computing-act.md) — 클라우드컴퓨팅 발전 및 이용자 보호에 관한 법률 (제23~29조)
+- [cloud-computing-enforcement-decree.md](korean-laws-saas/cloud-computing-enforcement-decree.md) — 클라우드컴퓨팅 발전 및 이용자 보호에 관한 법률 시행령
+- [cloud-service-quality-performance-standard.md](korean-laws-saas/cloud-service-quality-performance-standard.md) — 클라우드컴퓨팅서비스 품질·성능에 관한 기준 (과기정통부 고시)
+- [cloud-service-csap-security-notice.md](korean-laws-saas/cloud-service-csap-security-notice.md) — 클라우드컴퓨팅서비스 보안인증에 관한 고시 (`CSAP`)
+- [isms-p-certification-notice.md](korean-laws-saas/isms-p-certification-notice.md) — 정보보호 및 개인정보보호 관리체계 인증 등에 관한 고시 (`ISMS-P`)
+- [public-system-secure-dev-directive.md](korean-laws-saas/public-system-secure-dev-directive.md) — 행정기관 및 공공기관 정보시스템 구축·운영 지침 (소프트웨어 개발보안 기준)
+- [standard-contracts-regulation-act.md](korean-laws-saas/standard-contracts-regulation-act.md) — 약관의 규제에 관한 법률 (SaaS 계약·면책·해지 한계)
+- [information-network-act.md](korean-laws-saas/information-network-act.md) — 정보통신망 이용촉진 및 정보보호 등에 관한 법률
+- [electronic-financial-transactions-act.md](korean-laws-saas/electronic-financial-transactions-act.md) — 전자금융거래법 (거래기록 5년 보존 및 안전성 기준)
+- [framework-act-on-national-taxes.md](korean-laws-saas/framework-act-on-national-taxes.md) — 국세기본법 (제85조의3 장부·증거서류 5년 보존)
+- [commercial-act.md](korean-laws-saas/commercial-act.md) — 상법 (제33조 상업장부 10년 보존)
+- [value-added-tax-act.md](korean-laws-saas/value-added-tax-act.md) — 부가가치세법 (과세·면세 매출 및 에누리 기준)
+
+## `kisa-pipc-guidelines` (11건 — KISA · 개인정보보호위원회 공식 PDF 추출 및 안내서)
+- [kisa-sw-dev-security-guide.md](kisa-pipc-guidelines/kisa-sw-dev-security-guide.md) — KISA·행정안전부 소프트웨어 개발보안 가이드 (PDF 추출)
+- [kisa-sw-weakness-diagnosis-guide.md](kisa-pipc-guidelines/kisa-sw-weakness-diagnosis-guide.md) — KISA·행정안전부 소프트웨어 보안약점 진단가이드 (PDF 추출)
+- [kisa-js-secure-coding-guide.md](kisa-pipc-guidelines/kisa-js-secure-coding-guide.md) — KISA JavaScript 시큐어코딩 가이드 2023년 개정본 (PDF 추출)
+- [kisa-zero-trust-guideline-2-0.md](kisa-pipc-guidelines/kisa-zero-trust-guideline-2-0.md) — KISA 제로트러스트 가이드라인 2.0 (PDF 추출)
+- [kisa-ismsp-criteria-guide.md](kisa-pipc-guidelines/kisa-ismsp-criteria-guide.md) — KISA 정보보호 및 개인정보보호 관리체계(`ISMS-P`) 인증기준 안내서 (PDF 추출)
+- [kisa-pqc-transition-guide-2026.md](kisa-pipc-guidelines/kisa-pqc-transition-guide-2026.md) — KISA 민간 양자내성암호 전환 가이드 2026.12. (암호·키 길이 기준 PDF 추출)
+- [kisa-seed-kcmvp-algorithms.md](kisa-pipc-guidelines/kisa-seed-kcmvp-algorithms.md) — KISA 암호이용활성화(`SEED`) 암호모듈검증 검증대상 암호알고리즘 목록
+- [kisa-crypto-algorithm-key-length-guide.md](kisa-pipc-guidelines/kisa-crypto-algorithm-key-length-guide.md) — KISA 암호 알고리즘 및 키 길이 이용 안내서 (공식 안내 페이지)
+- [kisa-crypto-key-management-guide.md](kisa-pipc-guidelines/kisa-crypto-key-management-guide.md) — KISA 암호 키 관리 안내서 (공식 안내 페이지)
+- [pipc-safety-measures-manual-2026.md](kisa-pipc-guidelines/pipc-safety-measures-manual-2026.md) — 개인정보보호위원회 개인정보의 안전성 확보조치 기준 안내서 2026.11. (PDF 추출)
+- [pipc-breach-response-manual-2026.md](kisa-pipc-guidelines/pipc-breach-response-manual-2026.md) — 개인정보보호위원회 개인정보 유출등 대응 안내서 2026.09. (PDF 추출)
+
+## `http-rest-rfc` (14건) 및 `security-owasp` (2건)
+- `http-rest-rfc`: `RFC 9110~9114`, `RFC 9000`, `RFC 9457`, `RFC 7838`, `RFC 8288`, `RFC 7519`, `RFC 6750`, IETF `Idempotency-Key`, Fielding 2000 REST Ch. 5·6
+- `security-owasp`: [owasp-top-10-2021.md](security-owasp/owasp-top-10-2021.md), [owasp-api-security-top-10-2023.md](security-owasp/owasp-api-security-top-10-2023.md)
 
 ## `spring-boot-4.2` (8건)
 - [web-servlet.md](spring-boot-4.2/web-servlet.md) — Spring Boot 4.2 서블릿 웹 개발
