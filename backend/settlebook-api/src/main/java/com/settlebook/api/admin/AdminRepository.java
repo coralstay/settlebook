@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 운영 상태 점검 API는 stores·users·tenant_webhook_secrets·accounting_vouchers·outbox_events·accounting_periods
 //   6개 테이블의 건수·최신 마감일을 단일 행 수준 보안 트랜잭션에서 집계해야 하며, 서비스 계층이 jOOQ DSLContext에 직접 의존할 수 없다.
@@ -17,8 +17,13 @@ package com.settlebook.api.admin;
 
 import static com.settlebook.api.jooq.Tables.ACCOUNTING_PERIODS;
 import static com.settlebook.api.jooq.Tables.ACCOUNTING_VOUCHERS;
+import static com.settlebook.api.jooq.Tables.LEDGER_ENTRIES;
+import static com.settlebook.api.jooq.Tables.NORMALIZED_ORDERS;
 import static com.settlebook.api.jooq.Tables.OUTBOX_EVENTS;
+import static com.settlebook.api.jooq.Tables.RECONCILIATION_RUNS;
+import static com.settlebook.api.jooq.Tables.SECURITY_AUDIT_LOGS;
 import static com.settlebook.api.jooq.Tables.STORES;
+import static com.settlebook.api.jooq.Tables.TENANT_SETTLEMENT_RULES;
 import static com.settlebook.api.jooq.Tables.TENANT_WEBHOOK_SECRETS;
 import static com.settlebook.api.jooq.Tables.USERS;
 
@@ -92,6 +97,29 @@ class AdminRepository {
 			deadLetterOutboxCount,
 			closedThroughDate,
 			checkedAt
+		);
+	}
+
+	AdminService.TenantExportCountsView fetchTenantExportCounts(UUID tenantId) {
+		long storeCount = dsl.fetchCount(STORES, STORES.TENANT_ID.eq(tenantId));
+		long userCount = dsl.fetchCount(USERS, USERS.TENANT_ID.eq(tenantId));
+		long settlementRuleCount = dsl.fetchCount(TENANT_SETTLEMENT_RULES, TENANT_SETTLEMENT_RULES.TENANT_ID.eq(tenantId));
+		long normalizedOrderCount = dsl.fetchCount(NORMALIZED_ORDERS, NORMALIZED_ORDERS.TENANT_ID.eq(tenantId));
+		long ledgerEntryCount = dsl.fetchCount(LEDGER_ENTRIES, LEDGER_ENTRIES.TENANT_ID.eq(tenantId));
+		long accountingVoucherCount = dsl.fetchCount(ACCOUNTING_VOUCHERS, ACCOUNTING_VOUCHERS.TENANT_ID.eq(tenantId));
+		long reconciliationRunCount = dsl.fetchCount(RECONCILIATION_RUNS, RECONCILIATION_RUNS.TENANT_ID.eq(tenantId));
+		long accountingPeriodCount = dsl.fetchCount(ACCOUNTING_PERIODS, ACCOUNTING_PERIODS.TENANT_ID.eq(tenantId));
+		long securityAuditLogCount = dsl.fetchCount(SECURITY_AUDIT_LOGS, SECURITY_AUDIT_LOGS.TENANT_ID.eq(tenantId));
+		return new AdminService.TenantExportCountsView(
+			storeCount,
+			userCount,
+			settlementRuleCount,
+			normalizedOrderCount,
+			ledgerEntryCount,
+			accountingVoucherCount,
+			reconciliationRunCount,
+			accountingPeriodCount,
+			securityAuditLogCount
 		);
 	}
 }

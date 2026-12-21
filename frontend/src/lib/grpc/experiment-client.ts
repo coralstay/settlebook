@@ -108,7 +108,7 @@ export function resolveExperimentProtoPath(): string {
     path.resolve(process.cwd(), "../../contracts/proto/experiment_lab.proto"),
   ];
   for (const candidate of candidates) {
-    if (existsSync(candidate)) {
+    if (existsSync(/* turbopackIgnore: true */ candidate)) {
       return candidate;
     }
   }

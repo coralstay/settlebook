@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 외부 배달 플랫폼 웹훅 엔드포인트는 사용자 JWT 없이 노출되므로 위조 요청, 정지 테넌트 접근,
 //   과거 서명 재전송 공격, 초대형 본문 메모리 고갈(OOM), 테넌트 코드 열거를 차단하고
@@ -39,7 +39,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -50,7 +49,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * per-tenant HMAC-SHA256 signatures, bounded payload sizing, and a timestamp replay window.
  */
 @Slf4j
-@RequiredArgsConstructor
 public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 
 	private static final String GENERIC_AUTH_FAILURE = "Webhook authentication failed";
@@ -59,6 +57,30 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 	private final TenantWebhookSecretRepository secretRepository;
 	private final SecurityProperties securityProperties;
 	private final Clock clock;
+	private final WebhookSecretCipher secretCipher;
+
+	public WebhookSignatureVerificationFilter(
+		TenantRepository tenantRepository,
+		TenantWebhookSecretRepository secretRepository,
+		SecurityProperties securityProperties,
+		Clock clock
+	) {
+		this(tenantRepository, secretRepository, securityProperties, clock, WebhookSecretCipher.noop());
+	}
+
+	public WebhookSignatureVerificationFilter(
+		TenantRepository tenantRepository,
+		TenantWebhookSecretRepository secretRepository,
+		SecurityProperties securityProperties,
+		Clock clock,
+		WebhookSecretCipher secretCipher
+	) {
+		this.tenantRepository = tenantRepository;
+		this.secretRepository = secretRepository;
+		this.securityProperties = securityProperties;
+		this.clock = clock;
+		this.secretCipher = secretCipher != null ? secretCipher : WebhookSecretCipher.noop();
+	}
 
 	@Override
 	protected void doFilterInternal(
@@ -178,7 +200,16 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", GENERIC_AUTH_FAILURE);
 			return null;
 		}
-		return new VerifiedTenantSecret(tenant, secretOpt.get().getSecretKey());
+		String plaintextSecret;
+		try {
+			plaintextSecret = secretCipher.decrypt(secretOpt.get().getSecretKey());
+		} catch (RuntimeException ex) {
+			log.error("Rejected webhook: failed to decrypt active webhook secret tenantId={} platform={}: {}",
+				tenant.getId(), platformCode, ex.getMessage());
+			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", GENERIC_AUTH_FAILURE);
+			return null;
+		}
+		return new VerifiedTenantSecret(tenant, plaintextSecret);
 	}
 
 	private void authenticateAndContinue(

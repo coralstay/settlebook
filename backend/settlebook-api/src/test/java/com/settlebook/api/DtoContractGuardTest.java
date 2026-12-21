@@ -27,6 +27,7 @@ import com.settlebook.api.accounting.AccountingController;
 import com.settlebook.api.accounting.AccountingPeriodService;
 import com.settlebook.api.admin.AdminController;
 import com.settlebook.api.admin.AdminService;
+import com.settlebook.api.audit.SecurityAuditService;
 import com.settlebook.api.domain.auth.RefreshTokenEntity;
 import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;
 import com.settlebook.api.domain.tenant.UserEntity;
@@ -154,10 +155,15 @@ class DtoContractGuardTest {
 		Map.entry("RunExperimentRequest", ExperimentViews.RunExperimentRequest.class),
 		Map.entry("RunReconciliationRequest", ReconciliationController.RunReconciliationRequest.class),
 		Map.entry("ScenarioExecutionResultView", ExperimentViews.ScenarioExecutionResultView.class),
+		Map.entry("SecurityAuditLogView", SecurityAuditService.SecurityAuditLogView.class),
 		Map.entry("SettlementCalculationResult", SettlementCalculationResult.class),
 		Map.entry("SettlementOrderInput", SettlementOrderInput.class),
 		Map.entry("SettlementRuleSpec", SettlementRuleSpec.class),
+		Map.entry("StatutoryRetentionPolicyView", AdminService.StatutoryRetentionPolicyView.class),
 		Map.entry("StoreView", SettlementReportService.StoreView.class),
+		Map.entry("TenantComplianceExportView", AdminService.TenantComplianceExportView.class),
+		Map.entry("TenantExportCountsView", AdminService.TenantExportCountsView.class),
+		Map.entry("TenantExportRuleSummaryView", AdminService.TenantExportRuleSummaryView.class),
 		Map.entry("UpdateStoreRequest", AdminController.UpdateStoreRequest.class),
 		Map.entry("UpdateUserRequest", AdminController.UpdateUserRequest.class),
 		Map.entry("VerifyExternalReconciliationRequest", ReconciliationController.VerifyExternalReconciliationRequest.class),
@@ -927,6 +933,25 @@ class DtoContractGuardTest {
 		OrderService.OrderVoucherView orderVoucher = new OrderService.OrderVoucherView(
 			ID, DAY, ID, "idem-1", "ERP_SIM", "SENT", "ERP-1", 1, null, NOW_OFFSET, "ORIGINAL", 10_000L
 		);
+		SecurityAuditService.SecurityAuditLogView auditLogView = new SecurityAuditService.SecurityAuditLogView(
+			ID, ID, "a***@settlebook.dev", "TENANT_ADMIN", "ACCESS_CONTROL", "USER_CREATED",
+			"USER", ID.toString(), "SUCCESS", "127.0.0.1", "role=FINANCE_VIEWER", NOW_OFFSET
+		);
+		AdminService.TenantExportCountsView exportCounts = new AdminService.TenantExportCountsView(
+			2L, 2L, 1L, 10L, 10L, 10L, 1L, 1L, 5L
+		);
+		AdminService.StatutoryRetentionPolicyView retentionPolicy = new AdminService.StatutoryRetentionPolicyView(
+			"COMMERCIAL_ACCOUNTING_BOOKS", "상법 제33조", 10, "PostgreSQL immutable trigger"
+		);
+		AdminService.AdminStoreView adminStoreView = new AdminService.AdminStoreView(
+			ID, "CK-1", "강남점", "111-11-11111", "ACTIVE", NOW_OFFSET, NOW_OFFSET
+		);
+		AdminService.AdminUserView adminUserView = new AdminService.AdminUserView(
+			ID, "admin@settlebook.dev", "TENANT_ADMIN", true, NOW_OFFSET, NOW_OFFSET
+		);
+		AdminService.TenantExportRuleSummaryView exportRuleSummary = new AdminService.TenantExportRuleSummaryView(
+			ID, 1, NOW_OFFSET, "admin@settlebook.dev", NOW_OFFSET
+		);
 
 		Map<String, Object[]> args = new LinkedHashMap<>();
 		args.put("AccountCodeMapping", new Object[]{"1080", "4010", "4020", "2550", "2510", "8310", "8320", "2520", "8331", "8332"});
@@ -989,10 +1014,15 @@ class DtoContractGuardTest {
 		args.put("RunExperimentRequest", new Object[]{"ALL"});
 		args.put("RunReconciliationRequest", new Object[]{null, DAY});
 		args.put("ScenarioExecutionResultView", new Object[]{"C2", "CONCURRENCY", "단일 전표 증폭", true, 120L, "통과", "make experiment SCENARIO=C2", Map.of("erpPostCallsOnSuccess", 1), List.of("POST 1회")});
+		args.put("SecurityAuditLogView", new Object[]{ID, ID, "a***@settlebook.dev", "TENANT_ADMIN", "ACCESS_CONTROL", "USER_CREATED", "USER", ID.toString(), "SUCCESS", "127.0.0.1", "role=FINANCE_VIEWER", NOW_OFFSET});
 		args.put("SettlementCalculationResult", new Object[]{DAY, 1, 32_000L, 3_000L, 1_000L, 0L, 0L, 26_364L, 2_636L, 0L, 2_176L, 960L, 31_000L, 27_864L, ledgerDraft});
 		args.put("SettlementOrderInput", new Object[]{"BAEMIN_SIM", "ORD-1", NOW, 32_000L, 3_000L, 1_000L, 0L, 0L, 0L, 0L, 0L});
 		args.put("SettlementRuleSpec", new Object[]{4, Map.of("BAEMIN_SIM", 680), false, couponPolicy, royaltyPolicy, SettlementRuleSpec.RoundingMode.HALF_UP, SettlementRuleSpec.VoucherGrouping.PER_ORDER, accounts});
+		args.put("StatutoryRetentionPolicyView", new Object[]{"COMMERCIAL_ACCOUNTING_BOOKS", "상법 제33조", 10, "PostgreSQL immutable trigger"});
 		args.put("StoreView", new Object[]{ID, "CK-1", "강남점", "111-11-11111", "ACTIVE"});
+		args.put("TenantComplianceExportView", new Object[]{"1.0", NOW_OFFSET, "asia-northeast3", ID, "CHICKEN_KING", "치킨킹", "ACTIVE", exportCounts, List.of(retentionPolicy), List.of(adminStoreView), List.of(adminUserView), List.of(exportRuleSummary), List.of(auditLogView)});
+		args.put("TenantExportCountsView", new Object[]{2L, 2L, 1L, 10L, 10L, 10L, 1L, 1L, 5L});
+		args.put("TenantExportRuleSummaryView", new Object[]{ID, 1, NOW_OFFSET, "admin@settlebook.dev", NOW_OFFSET});
 		args.put("UpdateStoreRequest", new Object[]{null, "성수직영점", "123-45-67890", "ACTIVE"});
 		args.put("UpdateUserRequest", new Object[]{null, "FINANCE_VIEWER", true});
 		args.put("VerifyExternalReconciliationRequest", new Object[]{null, DAY, List.of(extOrderItem)});

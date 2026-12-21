@@ -115,7 +115,7 @@ export default function SimulatorPage() {
         tenantCode: "CHICKEN_KING",
         webhookSecret: PLATFORM_DEMO_SECRET[params.platformCode],
         storeCode: params.store,
-        eventId: `evt-${ts}-${Math.floor(Math.random() * 1000)}`,
+        eventId: `evt-${ts}-${crypto.randomUUID().slice(0, 8)}`,
         orderId: resolvedOrderId,
         eventType: params.type,
         orderedAt: new Date().toISOString(),

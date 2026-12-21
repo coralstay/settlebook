@@ -5,15 +5,18 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
-// [왜] 읽기 전용 리포트 응용 계층에서 원시 jOOQ SQL을 분리해 모든 응용 서비스가 동일한 육각형 영속 어댑터 관례를 따르게 한다.
-// [동작] TenantTransactionExecutor 행 수준 보안 경계 안에서 SettlementReportRepository로 매장 목록, 일별 정산, 1~100건 범위의 키셋 원장을 조회한다.
-// [확인] M4ReconciliationAndQueryOptimizationTest(중복·누락·N+1 부재 및 24만 행 벤치마크)와 ArchitectureBoundaryTest로 검증했다.
+// [왜] 읽기 전용 리포트 응용 계층에서 원시 jOOQ SQL을 분리해 모든 응용 서비스가 동일한 육각형 영속 어댑터 관례를
+//   따르게 하고, CSV 대량 출력·다운로드(개인정보 안전성 확보조치 기준 제8조·제12조)를 불변 감사 로그에 남겨야 한다.
+// [동작] TenantTransactionExecutor 행 수준 보안 경계 안에서 SettlementReportRepository로 매장 목록, 일별 정산,
+//   1~100건 범위의 키셋 원장을 조회하고, CSV 내보내기 수행 시 행 수·조회 기간과 함께 DATA_EXPORT 감사 로그를 기록한다.
+// [확인] M4ReconciliationAndQueryOptimizationTest, ComplianceHardeningIntegrationTest 및 ArchitectureBoundaryTest로 검증한다.
 // [한계] 페이지 크기는 1~100건으로 고정 제한되며 전체 건수(COUNT) 합계나 임의 페이지 번호 점프는 제공하지 않는다.
 
 package com.settlebook.api.reconciliation;
 
+import com.settlebook.api.audit.SecurityAuditService;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -43,6 +46,7 @@ public class SettlementReportService {
 
 	private final SettlementReportRepository repository;
 	private final TenantTransactionExecutor tenantTx;
+	private final SecurityAuditService securityAuditService;
 
 	public List<StoreView> listStores(@NonNull UUID tenantId) {
 		return tenantTx.executeAsTenant(tenantId, repository::findStores);
@@ -92,7 +96,20 @@ public class SettlementReportService {
 		@Nullable String platformCode
 	) {
 		List<DailySettlementView> rows = listDailyStoreSettlements(tenantId, from, to, storeId, platformCode);
-		return CsvExportFormatter.formatDailySettlements(rows);
+		byte[] csv = CsvExportFormatter.formatDailySettlements(rows);
+		securityAuditService.recordCommitted(
+			tenantId,
+			null,
+			null,
+			null,
+			SecurityAuditService.CATEGORY_DATA_EXPORT,
+			"CSV_DAILY_SETTLEMENTS_EXPORT",
+			"DAILY_STORE_SETTLEMENTS",
+			"rows=" + rows.size(),
+			SecurityAuditService.OUTCOME_SUCCESS,
+			"from=" + from + ",to=" + to + ",storeId=" + storeId + ",platform=" + platformCode + ",bytes=" + csv.length
+		);
+		return csv;
 	}
 
 	public byte[] exportLedgersCsv(
@@ -107,7 +124,20 @@ public class SettlementReportService {
 			tenantId,
 			() -> repository.findLedgersForExport(from, to, limit)
 		);
-		return CsvExportFormatter.formatLedgerEntries(entries);
+		byte[] csv = CsvExportFormatter.formatLedgerEntries(entries);
+		securityAuditService.recordCommitted(
+			tenantId,
+			null,
+			null,
+			null,
+			SecurityAuditService.CATEGORY_DATA_EXPORT,
+			"CSV_LEDGERS_EXPORT",
+			"LEDGER_ENTRIES",
+			"entries=" + entries.size(),
+			SecurityAuditService.OUTCOME_SUCCESS,
+			"from=" + from + ",to=" + to + ",limit=" + limit + ",bytes=" + csv.length
+		);
+		return csv;
 	}
 
 	public record StoreView(

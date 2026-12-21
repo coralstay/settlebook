@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 웹훅 HMAC 비밀키 마스킹이 원문을 노출하거나 짧은 키에서 인덱스 예외를 일으키면 안 되며,
 //   매장 코드·이메일·비밀번호·플랫폼 검증 경계값은 변이 테스트(PIT)로 누락 분기가 없음을 증명해야 한다.
@@ -114,12 +114,31 @@ class AdminSecretMaskerPropertyTest {
 		assertThatThrownBy(() -> AdminSecretMasker.normalizeAndValidateEmail("bad email@domain.com")).isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> AdminSecretMasker.normalizeAndValidateEmail("a@" + "x".repeat(250) + ".com")).isInstanceOf(IllegalArgumentException.class);
 
+		// KISA password composition rules: >= 3 classes for 8+ chars, OR 2 classes for 10+ chars
 		AdminSecretMasker.validateStrongPassword("Pass1234");
-		AdminSecretMasker.validateStrongPassword("a".repeat(127) + "1");
+		AdminSecretMasker.validateStrongPassword("lower12345");
+		AdminSecretMasker.validateStrongPassword("UPPER12345");
+		AdminSecretMasker.validateStrongPassword("ab!@#123");
+		AdminSecretMasker.validateStrongPassword("aaabbb1234");
+		AdminSecretMasker.validateStrongPassword("ab12".repeat(32));
+		AdminSecretMasker.validateStrongPassword("Strong!99", "ops@settlebook.dev");
+		AdminSecretMasker.validateStrongPassword("Strong!99", "   ");
+		AdminSecretMasker.validateStrongPassword("Strong!99", "no-at-sign");
+		AdminSecretMasker.validateStrongPassword("abcStrong!99", "abc@settlebook.dev");
+
 		assertThatThrownBy(() -> AdminSecretMasker.validateStrongPassword(null)).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> AdminSecretMasker.validateStrongPassword("Short1a")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> AdminSecretMasker.validateStrongPassword("Short1!")).isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> AdminSecretMasker.validateStrongPassword("onlyletters")).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> AdminSecretMasker.validateStrongPassword("12345678")).isInstanceOf(IllegalArgumentException.class);
-		assertThatThrownBy(() -> AdminSecretMasker.validateStrongPassword("a".repeat(128) + "1")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> AdminSecretMasker.validateStrongPassword("1234567890")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> AdminSecretMasker.validateStrongPassword("lower1234")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> AdminSecretMasker.validateStrongPassword("Pass 1234!")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> AdminSecretMasker.validateStrongPassword("Pass\u00071234!")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> AdminSecretMasker.validateStrongPassword("Aaaa1234!")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> AdminSecretMasker.validateStrongPassword("aaaa123456")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> AdminSecretMasker.validateStrongPassword("ab12".repeat(32) + "9")).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> AdminSecretMasker.validateStrongPassword("MyAdminPass!99", "admin@settlebook.dev"))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> AdminSecretMasker.validateStrongPassword("Pass_abcd_12!", "abcd@settlebook.dev"))
+			.isInstanceOf(IllegalArgumentException.class);
 	}
 }

@@ -435,6 +435,64 @@ export interface RetentionPurgeSummary {
   executedAt: string;
 }
 
+export interface SecurityAuditLogView {
+  id: string;
+  actorUserId: string | null;
+  actorEmailMasked: string;
+  actorRole: string;
+  eventCategory: "AUTH" | "ACCESS_CONTROL" | "SECRET_MANAGEMENT" | "DATA_EXPORT" | "ACCOUNTING_CONTROL";
+  action: string;
+  targetType: string | null;
+  targetId: string | null;
+  outcome: "SUCCESS" | "FAILURE" | "LOCKED" | "DENIED";
+  clientIp: string;
+  detail: string | null;
+  createdAt: string;
+}
+
+export interface TenantExportCountsView {
+  storeCount: number;
+  userCount: number;
+  settlementRuleCount: number;
+  normalizedOrderCount: number;
+  ledgerEntryCount: number;
+  accountingVoucherCount: number;
+  reconciliationRunCount: number;
+  accountingPeriodCount: number;
+  securityAuditLogCount: number;
+}
+
+export interface StatutoryRetentionPolicyView {
+  dataCategory: string;
+  legalBasis: string;
+  minimumRetentionYears: number;
+  enforcementMechanism: string;
+}
+
+export interface TenantExportRuleSummaryView {
+  id: string;
+  version: number;
+  effectiveFrom: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface TenantComplianceExportView {
+  schemaVersion: string;
+  exportedAt: string;
+  dataResidencyRegion: string;
+  tenantId: string;
+  tenantCode: string;
+  tenantName: string;
+  tenantStatus: "ACTIVE" | "SUSPENDED" | "ARCHIVED";
+  recordCounts: TenantExportCountsView;
+  statutoryRetentionPolicies: StatutoryRetentionPolicyView[];
+  stores: AdminStoreView[];
+  users: AdminUserView[];
+  settlementRules: TenantExportRuleSummaryView[];
+  recentAuditLogs: SecurityAuditLogView[];
+}
+
 export interface CircuitBreakerStatus {
   name: string;
   state: "CLOSED" | "OPEN" | "HALF_OPEN" | "DISABLED" | "FORCED_OPEN" | "METRICS_ONLY";

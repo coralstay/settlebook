@@ -69,15 +69,17 @@ class MaintenanceRetentionWorkerTest {
 		});
 		when(repo.purgePublishedOutboxBatch(any(), anyInt())).thenReturn(3);
 		when(repo.findMissingMonthlyPartitions(LocalDate.of(2026, 12, 1), 3))
+			.thenReturn(List.of("ledger_entries_2030_01"), List.of());
+		when(repo.ensureUpcomingMonthlyPartitions(LocalDate.of(2026, 12, 1), 3))
 			.thenReturn(List.of("ledger_entries_2030_01"));
 
 		MaintenanceRetentionWorker.RetentionPurgeSummary summary = worker.runRetentionPurgeNow();
 
 		verify(repo).purgePublishedOutboxBatch(any(), eq(1_000));
-		verify(repo).findMissingMonthlyPartitions(LocalDate.of(2026, 12, 1), 3);
+		verify(repo).ensureUpcomingMonthlyPartitions(LocalDate.of(2026, 12, 1), 3);
 		assertThat(summary.purgedExpiredRefreshTokens()).isZero();
 		assertThat(summary.purgedPublishedOutboxEvents()).isEqualTo(3);
-		assertThat(summary.missingUpcomingPartitions()).containsExactly("ledger_entries_2030_01");
+		assertThat(summary.missingUpcomingPartitions()).isEmpty();
 		assertThat(summary.stepErrors()).containsExactly("refresh_token_purge_failed");
 		assertThat(summary.executedAt()).isEqualTo(Instant.parse("2026-12-17T06:00:00Z"));
 	}

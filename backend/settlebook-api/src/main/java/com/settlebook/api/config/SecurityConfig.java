@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 외부 배달 플랫폼 웹훅(/webhooks/**)은 테넌트별 해시 기반 메시지 인증 코드 서명과 재전송 시간
 //   창으로 인증하고, 콘솔 요청(/api/v1/**)은 RS256 JSON 웹 토큰과 역할 기반 접근 제어로 인증해야
@@ -34,6 +34,7 @@ import com.settlebook.api.security.ApiRateLimitFilter;
 import com.settlebook.api.security.JwtTenantContextFilter;
 import com.settlebook.api.security.RateLimitProperties;
 import com.settlebook.api.security.SecurityProperties;
+import com.settlebook.api.security.WebhookSecretCipher;
 import com.settlebook.api.security.WebhookSignatureVerificationFilter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
@@ -94,16 +95,21 @@ public class SecurityConfig {
 		TenantRepository tenantRepository,
 		TenantWebhookSecretRepository secretRepository,
 		SecurityProperties securityProperties,
+		WebhookSecretCipher webhookSecretCipher,
 		Clock clock,
 		ApiRateLimitFilter apiRateLimitFilter
 	) throws Exception {
 		var webhookFilter = new WebhookSignatureVerificationFilter(
-			tenantRepository, secretRepository, securityProperties, clock
+			tenantRepository, secretRepository, securityProperties, clock, webhookSecretCipher
 		);
 		return http
 			.securityMatcher("/webhooks/**")
 			.csrf(csrf -> csrf.disable())
 			.headers(headers -> headers
+				.httpStrictTransportSecurity(hsts -> hsts
+					.includeSubDomains(true)
+					.maxAgeInSeconds(63_072_000L)
+					.preload(true))
 				.contentTypeOptions(Customizer.withDefaults())
 				.frameOptions(frame -> frame.deny())
 				.referrerPolicy(ref -> ref.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
@@ -117,23 +123,49 @@ public class SecurityConfig {
 
 	@Bean
 	@Order(2)
+	SecurityFilterChain swaggerDocsSecurityFilterChain(HttpSecurity http) throws Exception {
+		return http
+			.securityMatcher("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
+			.csrf(csrf -> csrf.disable())
+			.headers(headers -> headers
+				.httpStrictTransportSecurity(hsts -> hsts
+					.includeSubDomains(true)
+					.maxAgeInSeconds(63_072_000L)
+					.preload(true))
+				.contentTypeOptions(Customizer.withDefaults())
+				.frameOptions(frame -> frame.deny())
+				.referrerPolicy(ref -> ref.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
+				.contentSecurityPolicy(csp -> csp.policyDirectives(
+					"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+				)))
+			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+			.authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+			.build();
+	}
+
+	@Bean
+	@Order(3)
 	SecurityFilterChain apiSecurityFilterChain(HttpSecurity http, ApiRateLimitFilter apiRateLimitFilter) throws Exception {
 		var jwtTenantFilter = new JwtTenantContextFilter();
 		return http
 			.cors(Customizer.withDefaults())
 			.csrf(csrf -> csrf.disable())
 			.headers(headers -> headers
+				.httpStrictTransportSecurity(hsts -> hsts
+					.includeSubDomains(true)
+					.maxAgeInSeconds(63_072_000L)
+					.preload(true))
 				.contentTypeOptions(Customizer.withDefaults())
 				.frameOptions(frame -> frame.deny())
 				.referrerPolicy(ref -> ref.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
 				.permissionsPolicyHeader(p -> p.policy("camera=(), microphone=(), geolocation=()"))
 				.contentSecurityPolicy(csp -> csp.policyDirectives(
-					"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+					"default-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 				)))
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(auth -> auth
 				.requestMatchers("/actuator/health/**", "/actuator/prometheus").permitAll()
-				.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+				.requestMatchers("/.well-known/jwks.json").permitAll()
 				.requestMatchers("/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
 				.anyRequest().authenticated())
 			.oauth2ResourceServer(oauth2 -> oauth2

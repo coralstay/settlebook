@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 콘솔 로그인 요청에서 사용자가 입력한 이메일 주소의 대소문자 차이와 무관하게 단일 사용자
 //   계정을 찾아 비밀번호 해시와 활성 상태를 검증해야 한다.
@@ -19,13 +19,21 @@
 
 package com.settlebook.api.domain.tenant;
 
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface UserRepository extends JpaRepository<UserEntity, UUID> {
 	Optional<UserEntity> findByEmailIgnoreCase(String email);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("SELECT u FROM UserEntity u WHERE u.id = :id")
+	Optional<UserEntity> findForUpdateById(@Param("id") UUID id);
 
 	List<UserEntity> findAllByTenantIdOrderByCreatedAtAsc(UUID tenantId);
 

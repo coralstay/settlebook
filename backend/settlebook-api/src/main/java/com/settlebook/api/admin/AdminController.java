@@ -5,28 +5,34 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
-// [왜] 프랜차이즈 운영자가 매장·계정·웹훅 비밀키 회전과 실시간 운영 상태를 SQL 직접 조작 없이
-//   관리자 권한(SUPER_ADMIN·TENANT_ADMIN)과 테넌트 격리 아래 안전하게 관리할 수 있어야 한다.
-// [동작] /api/v1/admin 아래 모든 엔드포인트를 @PreAuthorize로 보호하고, 비밀키 로테이션 응답에는
-//   Cache-Control: no-store, private 헤더를 강제해 프록시·브라우저 캐시 저장을 차단한다.
-// [확인] AdminConsoleAndSecretRotationIntegrationTest, DtoContractGuardTest, OpenApiContractSnapshotTest 및 ArchitectureBoundaryTest로 검증한다.
+// [왜] 프랜차이즈 운영자가 매장·계정·계정 잠금 해제·웹훅 비밀키 회전·불변 보안 감사 로그 점검·
+//   계약 종료 데이터 이식 내보내기와 실시간 운영 상태를 SQL 직접 조작 없이 관리자 권한과 테넌트 격리
+//   아래 안전하게 관리할 수 있어야 한다.
+// [동작] /api/v1/admin 아래 모든 엔드포인트를 @PreAuthorize로 보호하고, 민감 관리·감사·비밀키·내보내기
+//   응답에 Cache-Control: no-store, private 헤더를 강제해 프록시·브라우저 캐시 저장을 차단한다.
+// [확인] AdminConsoleAndSecretRotationIntegrationTest, ComplianceHardeningIntegrationTest,
+//   DtoContractGuardTest, OpenApiContractSnapshotTest 및 ArchitectureBoundaryTest로 검증한다.
 // [한계] 신규 테넌트 자체 생성(온보딩)은 포함하지 않으며 현재 테넌트 범위 내 자원만 관리한다.
 
 package com.settlebook.api.admin;
 
+import com.settlebook.api.audit.SecurityAuditService;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.tenancy.TenantContext;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -117,6 +123,51 @@ public class AdminController {
 			request.role(),
 			request.enabled()
 		);
+	}
+
+	@PostMapping("/users/{userId}/unlock")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public ResponseEntity<AdminService.AdminUserView> unlockUser(
+		@PathVariable("userId") UUID userId,
+		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
+	) {
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.body(adminService.unlockUser(resolveTenantId(requestedTenantId), userId));
+	}
+
+	@GetMapping("/audit-logs")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public ResponseEntity<List<SecurityAuditService.SecurityAuditLogView>> listAuditLogs(
+		@RequestParam(name = "category", required = false) String category,
+		@RequestParam(name = "outcome", required = false) String outcome,
+		@RequestParam(name = "from", required = false) LocalDate from,
+		@RequestParam(name = "to", required = false) LocalDate to,
+		@RequestParam(name = "limit", defaultValue = "100") int limit,
+		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
+	) {
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.body(adminService.listAuditLogs(
+				resolveTenantId(requestedTenantId), category, outcome, from, to, limit
+			));
+	}
+
+	@GetMapping("/compliance/tenant-export")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public ResponseEntity<AdminService.TenantComplianceExportView> exportTenantComplianceBundle(
+		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
+	) {
+		AdminService.TenantComplianceExportView bundle = adminService.exportTenantComplianceBundle(
+			resolveTenantId(requestedTenantId)
+		);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.header(
+				HttpHeaders.CONTENT_DISPOSITION,
+				ContentDisposition.attachment().filename("settlebook-tenant-export.json").build().toString()
+			)
+			.body(bundle);
 	}
 
 	@GetMapping("/webhook-secrets")

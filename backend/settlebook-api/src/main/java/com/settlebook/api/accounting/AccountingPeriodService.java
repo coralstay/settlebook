@@ -17,6 +17,7 @@
 
 package com.settlebook.api.accounting;
 
+import com.settlebook.api.audit.SecurityAuditService;
 import com.settlebook.api.domain.ledger.LedgerEntryEntity;
 import com.settlebook.api.domain.settlement.AccountingPeriodEntity;
 import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
@@ -67,6 +68,7 @@ public class AccountingPeriodService {
 	private final UserRepository userRepository;
 	private final TenantTransactionExecutor tenantTx;
 	private final FeatureFlagService featureFlagService;
+	private final SecurityAuditService securityAuditService;
 	private final ApplicationEventPublisher eventPublisher;
 	private final Clock clock;
 
@@ -101,7 +103,8 @@ public class AccountingPeriodService {
 		ContractGuards.requireMaxLength(reason, 500, "reason");
 		ContractGuards.requireNonBlank(actorEmail, "actorEmail");
 		Instant now = clock.instant();
-		String approvalMode = isDualApprovalRequired(tenantId, actorRole) ? MODE_DUAL : MODE_SOLO;
+		// Period close is a one-way protective lock without a second approver; never label a null-approver row DUAL_APPROVED.
+		String approvalMode = MODE_SOLO;
 
 		return tenantTx.executeAsTenant(tenantId, () -> {
 			tenantTx.acquireAdvisoryXactLock("accounting-period:" + tenantId);
@@ -128,6 +131,18 @@ public class AccountingPeriodService {
 					null,
 					now
 				)
+			);
+			securityAuditService.recordWithinTenantTransaction(
+				tenantId,
+				actorUserId,
+				actorEmail,
+				actorRole,
+				SecurityAuditService.CATEGORY_ACCOUNTING_CONTROL,
+				"ACCOUNTING_PERIOD_CLOSED",
+				"ACCOUNTING_PERIOD",
+				saved.getId().toString(),
+				SecurityAuditService.OUTCOME_SUCCESS,
+				"closedThrough=" + closedThroughDate + ",previous=" + previousClosed + ",mode=" + approvalMode
 			);
 			return AccountingPeriodEventView.from(saved);
 		});
@@ -180,6 +195,19 @@ public class AccountingPeriodService {
 					verifiedApproverId,
 					now
 				)
+			);
+			securityAuditService.recordWithinTenantTransaction(
+				tenantId,
+				actorUserId,
+				actorEmail,
+				actorRole,
+				SecurityAuditService.CATEGORY_ACCOUNTING_CONTROL,
+				"ACCOUNTING_PERIOD_REOPENED",
+				"ACCOUNTING_PERIOD",
+				saved.getId().toString(),
+				SecurityAuditService.OUTCOME_SUCCESS,
+				"newClosedThrough=" + newClosedThroughDate + ",previous=" + previousClosed
+					+ ",mode=" + approvalMode + ",approver=" + verifiedApproverId
 			);
 			return AccountingPeriodEventView.from(saved);
 		});
@@ -265,6 +293,18 @@ public class AccountingPeriodService {
 				boundedDesc,
 				boundedMemo,
 				now
+			);
+			securityAuditService.recordWithinTenantTransaction(
+				tenantId,
+				actorUserId,
+				actorEmail,
+				actorRole,
+				SecurityAuditService.CATEGORY_ACCOUNTING_CONTROL,
+				"MANUAL_ADJUSTMENT_POSTED",
+				"LEDGER_ENTRY",
+				persisted.ledgerEntryId().toString(),
+				SecurityAuditService.OUTCOME_SUCCESS,
+				"businessDate=" + cmd.businessDate() + ",amountKrw=" + cmd.amountKrw() + ",mode=" + approvalMode
 			);
 			return new ManualAdjustmentTxResult(
 				new ManualAdjustmentResultView(

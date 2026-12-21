@@ -46,9 +46,14 @@ import type {
   RotateWebhookSecretResponse,
   RuleSnapshot,
   ScenarioExecutionResultView,
+  SecurityAuditLogView,
   SettlementCalculationResult,
   SettlementRuleSpec,
+  StatutoryRetentionPolicyView,
   StoreView,
+  TenantComplianceExportView,
+  TenantExportCountsView,
+  TenantExportRuleSummaryView,
   VoucherView,
   WebhookSecretSummaryView,
 } from "@/api/types";
@@ -807,6 +812,89 @@ export function makeRetentionPurgeSummary(
     missingUpcomingPartitions: [],
     stepErrors: [],
     executedAt: "2026-12-20T09:01:00Z",
+    ...overrides,
+  };
+}
+
+export function makeSecurityAuditLog(
+  overrides: Partial<SecurityAuditLogView> = {}
+): SecurityAuditLogView {
+  return {
+    id: uuid(961),
+    actorUserId: uuid(901),
+    actorEmailMasked: "a***@settlebook.dev",
+    actorRole: "TENANT_ADMIN",
+    eventCategory: "ACCESS_CONTROL",
+    action: "USER_CREATED",
+    targetType: "USER",
+    targetId: uuid(902),
+    outcome: "SUCCESS",
+    clientIp: "127.0.0.1",
+    detail: "role=FINANCE_VIEWER",
+    createdAt: "2026-12-21T09:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeTenantExportCounts(
+  overrides: Partial<TenantExportCountsView> = {}
+): TenantExportCountsView {
+  return {
+    storeCount: 2,
+    userCount: 2,
+    settlementRuleCount: 1,
+    normalizedOrderCount: 10,
+    ledgerEntryCount: 10,
+    accountingVoucherCount: 10,
+    reconciliationRunCount: 1,
+    accountingPeriodCount: 1,
+    securityAuditLogCount: 5,
+    ...overrides,
+  };
+}
+
+export function makeStatutoryRetentionPolicy(
+  overrides: Partial<StatutoryRetentionPolicyView> = {}
+): StatutoryRetentionPolicyView {
+  return {
+    dataCategory: "COMMERCIAL_ACCOUNTING_BOOKS",
+    legalBasis: "상법 제33조 (상업장부 및 영업 중요서류 10년 보존)",
+    minimumRetentionYears: 10,
+    enforcementMechanism: "PostgreSQL V5/V8 immutable trigger + REVOKE UPDATE/DELETE",
+    ...overrides,
+  };
+}
+
+export function makeTenantExportRuleSummary(
+  overrides: Partial<TenantExportRuleSummaryView> = {}
+): TenantExportRuleSummaryView {
+  return {
+    id: uuid(971),
+    version: 1,
+    effectiveFrom: "2026-01-01T00:00:00Z",
+    createdBy: "admin@settlebook.dev",
+    createdAt: "2026-01-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeTenantComplianceExport(
+  overrides: Partial<TenantComplianceExportView> = {}
+): TenantComplianceExportView {
+  return {
+    schemaVersion: "1.0",
+    exportedAt: "2026-12-21T09:10:00Z",
+    dataResidencyRegion: "asia-northeast3",
+    tenantId: uuid(101),
+    tenantCode: "CHICKEN_KING",
+    tenantName: "치킨킹 프랜차이즈 본사",
+    tenantStatus: "ACTIVE",
+    recordCounts: makeTenantExportCounts(),
+    statutoryRetentionPolicies: [makeStatutoryRetentionPolicy()],
+    stores: [makeAdminStore()],
+    users: [makeAdminUser()],
+    settlementRules: [makeTenantExportRuleSummary()],
+    recentAuditLogs: [makeSecurityAuditLog()],
     ...overrides,
   };
 }

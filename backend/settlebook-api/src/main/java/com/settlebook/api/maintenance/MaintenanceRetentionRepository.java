@@ -30,6 +30,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
+import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -137,5 +138,12 @@ class MaintenanceRetentionRepository {
 			}
 		}
 		return List.copyOf(missing);
+	}
+
+	List<String> ensureUpcomingMonthlyPartitions(LocalDate startMonth, int monthsAhead) {
+		String[] created = dsl.fetchValue(
+			DSL.field("ensure_upcoming_monthly_partitions({0}, {1})", String[].class, DSL.val(startMonth), DSL.val(monthsAhead))
+		);
+		return created != null ? List.of(created) : List.of();
 	}
 }

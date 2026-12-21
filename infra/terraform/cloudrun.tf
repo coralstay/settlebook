@@ -380,6 +380,10 @@ resource "google_cloud_run_v2_service" "web" {
         name  = "SIM_MUTATION_REQUIRE_AUTH"
         value = tostring(var.sim_mutation_require_auth)
       }
+      env {
+        name  = "INTERNAL_IAM_AUTH_ENABLED"
+        value = tostring(var.restrict_internal_run_invoker)
+      }
 
       startup_probe {
         http_get {

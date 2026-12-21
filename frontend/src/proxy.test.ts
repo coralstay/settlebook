@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] Next.js 16 src/proxy.ts가 런타임 환경 변수에 따라 안전하게 리라이트하고, SIM_MUTATION_REQUIRE_AUTH=true일 때
 //   비인가 /sim/* 변경 요청을 401·403으로 차단하며 GET /sim/chaos 읽기 프로브와 관리자 쓰기는 허용하는지 검증해야 한다.
@@ -16,10 +16,12 @@
 
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { clearCloudRunIdTokenCache } from "./lib/cloudrun-iam";
 import { config, proxy } from "./proxy";
 
 describe("Next.js runtime proxy", () => {
   afterEach(() => {
+    clearCloudRunIdTokenCache();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
@@ -43,12 +45,65 @@ describe("Next.js runtime proxy", () => {
     );
   });
 
-  it("passes non-proxied routes through via NextResponse.next()", async () => {
-    const response = await proxy(new NextRequest("https://settlebook-web.a.run.app/simulator"));
-    expect(response.headers.get("x-middleware-rewrite")).toBeNull();
-    expect(response.headers.get("x-middleware-next")).toBe("1");
-    expect(config.matcher).toContain("/api/:path*");
-    expect(config.matcher).toContain("/sim/:path*");
+  it("passes non-proxied routes through via NextResponse.next() with a unique per-request CSP nonce", async () => {
+    const first = await proxy(new NextRequest("https://settlebook-web.a.run.app/simulator"));
+    const second = await proxy(new NextRequest("https://settlebook-web.a.run.app/simulator"));
+    expect(first.headers.get("x-middleware-rewrite")).toBeNull();
+    expect(first.headers.get("x-middleware-next")).toBe("1");
+    const firstCsp = first.headers.get("content-security-policy") ?? "";
+    const secondCsp = second.headers.get("content-security-policy") ?? "";
+    expect(firstCsp).toContain("script-src 'self' 'nonce-");
+    expect(firstCsp).toContain("'strict-dynamic'");
+    expect(firstCsp).not.toContain("script-src 'self' 'unsafe-inline'");
+    expect(firstCsp).not.toBe(secondCsp);
+    expect(first.headers.get("x-middleware-request-x-nonce")).toBeTruthy();
+    expect(config.matcher).toEqual(["/((?!_next/static|_next/image|favicon.ico).*)"]);
+  });
+
+  it("attaches X-Serverless-Authorization ID token when INTERNAL_IAM_AUTH_ENABLED=true and strips spoofed headers", async () => {
+    vi.stubEnv("INTERNAL_API_URL", "https://settlebook-api-xyz.a.run.app");
+    vi.stubEnv("INTERNAL_SIM_URL", "https://external-simulator-xyz.a.run.app");
+    vi.stubEnv("INTERNAL_IAM_AUTH_ENABLED", "true");
+    vi.stubEnv("SIM_MUTATION_REQUIRE_AUTH", "true");
+
+    const expFuture = Math.floor(Date.now() / 1_000) + 600;
+    const fakeIdToken = `${Buffer.from('{"alg":"RS256"}').toString("base64url")}.${Buffer.from(JSON.stringify({ exp: expFuture })).toString("base64url")}.sig`;
+
+    const fetchMock = vi.fn().mockImplementation((input: string | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("metadata.google.internal")) {
+        return Promise.resolve(new Response(fakeIdToken, { status: 200 }));
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ role: "TENANT_ADMIN" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const res = await proxy(
+      new NextRequest("https://settlebook-web-xyz.a.run.app/sim/chaos", {
+        method: "PUT",
+        headers: {
+          authorization: "Bearer user-jwt",
+          "x-serverless-authorization": "Bearer attacker-spoofed-token",
+        },
+      }),
+    );
+    expect(res.headers.get("x-middleware-rewrite")).toBe("https://external-simulator-xyz.a.run.app/sim/chaos");
+    expect(res.headers.get("x-middleware-request-x-serverless-authorization")).toBe(`Bearer ${fakeIdToken}`);
+    expect(res.headers.get("x-middleware-request-authorization")).toBe("Bearer user-jwt");
+
+    // Fail-closed 503 when metadata server fails
+    clearCloudRunIdTokenCache();
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("metadata unreachable")));
+    const failRes = await proxy(
+      new NextRequest("https://settlebook-web-xyz.a.run.app/api/v1/stores", { method: "GET" }),
+    );
+    expect(failRes.status).toBe(503);
+    expect(failRes.headers.get("content-type")).toContain("application/problem+json");
   });
 
   it("strips Origin only for verified same-origin browser requests while preserving cross-origin Origin", async () => {

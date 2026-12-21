@@ -2681,6 +2681,89 @@
         ],
         "type": "object"
       },
+      "SecurityAuditLogView": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actorEmailMasked": {
+            "type": "string"
+          },
+          "actorRole": {
+            "type": "string"
+          },
+          "actorUserId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clientIp": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "eventCategory": {
+            "enum": [
+              "AUTH",
+              "ACCESS_CONTROL",
+              "SECRET_MANAGEMENT",
+              "DATA_EXPORT",
+              "ACCOUNTING_CONTROL"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "SUCCESS",
+              "FAILURE",
+              "LOCKED",
+              "DENIED"
+            ],
+            "type": "string"
+          },
+          "targetId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "action",
+          "actorEmailMasked",
+          "actorRole",
+          "actorUserId",
+          "clientIp",
+          "createdAt",
+          "detail",
+          "eventCategory",
+          "id",
+          "outcome",
+          "targetId",
+          "targetType"
+        ],
+        "type": "object"
+      },
       "SettlementCalculationResult": {
         "properties": {
           "businessDate": {
@@ -2897,6 +2980,31 @@
         ],
         "type": "object"
       },
+      "StatutoryRetentionPolicyView": {
+        "properties": {
+          "dataCategory": {
+            "type": "string"
+          },
+          "enforcementMechanism": {
+            "type": "string"
+          },
+          "legalBasis": {
+            "type": "string"
+          },
+          "minimumRetentionYears": {
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataCategory",
+          "enforcementMechanism",
+          "legalBasis",
+          "minimumRetentionYears"
+        ],
+        "type": "object"
+      },
       "StoreView": {
         "properties": {
           "businessRegistrationNo": {
@@ -2927,6 +3035,180 @@
           "name",
           "status",
           "storeCode"
+        ],
+        "type": "object"
+      },
+      "TenantComplianceExportView": {
+        "properties": {
+          "dataResidencyRegion": {
+            "type": "string"
+          },
+          "exportedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recentAuditLogs": {
+            "items": {
+              "$ref": "#/components/schemas/SecurityAuditLogView"
+            },
+            "type": "array"
+          },
+          "recordCounts": {
+            "$ref": "#/components/schemas/TenantExportCountsView"
+          },
+          "schemaVersion": {
+            "type": "string"
+          },
+          "settlementRules": {
+            "items": {
+              "$ref": "#/components/schemas/TenantExportRuleSummaryView"
+            },
+            "type": "array"
+          },
+          "statutoryRetentionPolicies": {
+            "items": {
+              "$ref": "#/components/schemas/StatutoryRetentionPolicyView"
+            },
+            "type": "array"
+          },
+          "stores": {
+            "items": {
+              "$ref": "#/components/schemas/AdminStoreView"
+            },
+            "type": "array"
+          },
+          "tenantCode": {
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "tenantName": {
+            "type": "string"
+          },
+          "tenantStatus": {
+            "enum": [
+              "ACTIVE",
+              "SUSPENDED",
+              "ARCHIVED"
+            ],
+            "type": "string"
+          },
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/AdminUserView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "dataResidencyRegion",
+          "exportedAt",
+          "recentAuditLogs",
+          "recordCounts",
+          "schemaVersion",
+          "settlementRules",
+          "statutoryRetentionPolicies",
+          "stores",
+          "tenantCode",
+          "tenantId",
+          "tenantName",
+          "tenantStatus",
+          "users"
+        ],
+        "type": "object"
+      },
+      "TenantExportCountsView": {
+        "properties": {
+          "accountingPeriodCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "accountingVoucherCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "ledgerEntryCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "normalizedOrderCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reconciliationRunCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "securityAuditLogCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "settlementRuleCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "storeCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "userCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accountingPeriodCount",
+          "accountingVoucherCount",
+          "ledgerEntryCount",
+          "normalizedOrderCount",
+          "reconciliationRunCount",
+          "securityAuditLogCount",
+          "settlementRuleCount",
+          "storeCount",
+          "userCount"
+        ],
+        "type": "object"
+      },
+      "TenantExportRuleSummaryView": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "effectiveFrom": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "createdAt",
+          "createdBy",
+          "effectiveFrom",
+          "id",
+          "version"
         ],
         "type": "object"
       },
@@ -3276,6 +3558,115 @@
         ]
       }
     },
+    "/api/v1/admin/audit-logs": {
+      "get": {
+        "operationId": "listAuditLogs",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SecurityAuditLogView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "admin-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/compliance/tenant-export": {
+      "get": {
+        "operationId": "exportTenantComplianceBundle",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantComplianceExportView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "admin-controller"
+        ]
+      }
+    },
     "/api/v1/admin/maintenance/retention": {
       "post": {
         "operationId": "triggerRetentionPurge",
@@ -3516,6 +3907,46 @@
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "admin-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{userId}/unlock": {
+      "post": {
+        "operationId": "unlockUser",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

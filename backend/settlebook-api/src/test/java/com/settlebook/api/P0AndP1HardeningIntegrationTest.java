@@ -38,6 +38,7 @@ import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
 import com.settlebook.api.ingestion.DeliveryEventIngestionService;
 import com.settlebook.api.kernel.OutboxStatus;
+import com.settlebook.api.maintenance.MaintenanceRetentionWorker;
 import com.settlebook.api.order.OrderService;
 import com.settlebook.api.outbox.OutboxRelayWorker;
 import com.settlebook.api.reconciliation.ReconciliationService;
@@ -148,6 +149,9 @@ class P0AndP1HardeningIntegrationTest {
 
 	@Autowired
 	private OutboxRelayWorker outboxRelayWorker;
+
+	@Autowired
+	private MaintenanceRetentionWorker maintenanceRetentionWorker;
 
 	@Autowired
 	private ReconciliationService reconciliationService;
@@ -446,6 +450,30 @@ class P0AndP1HardeningIntegrationTest {
 		assertThat(dupRes.getResponse().getContentAsString())
 			.contains("User email is not available")
 			.doesNotContain(adminB);
+	}
+
+	@Test
+	void jwksEndpointPublishesPublicKeysAndV9AutoEnsuresPost2030MonthlyPartitions() throws Exception {
+		// 1. Standard RFC 7517 JWKS endpoint is publicly accessible and never leaks private key fields
+		MvcResult jwksRes = mockMvc.perform(get("/.well-known/jwks.json"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.keys[0].kty").value("RSA"))
+			.andExpect(jsonPath("$.keys[0].kid").isNotEmpty())
+			.andReturn();
+		String jwksJson = jwksRes.getResponse().getContentAsString();
+		assertThat(jwksJson).doesNotContain("\"d\":");
+
+		// 2. V9 SECURITY DEFINER wrapper lets the unprivileged app role auto-create post-2030 monthly partitions
+		LocalDate futureRef = LocalDate.of(2030, 6, 15);
+		List<String> missingBefore = maintenanceRetentionWorker.checkUpcomingMonthlyPartitions(futureRef);
+		assertThat(missingBefore).hasSize(12);
+
+		List<String> created = maintenanceRetentionWorker.ensureUpcomingMonthlyPartitions(futureRef);
+		assertThat(created).hasSize(12);
+		assertThat(created).contains("ledger_entries_2030_06", "ledger_lines_2030_09", "raw_delivery_events_2030_07");
+
+		List<String> missingAfter = maintenanceRetentionWorker.checkUpcomingMonthlyPartitions(futureRef);
+		assertThat(missingAfter).isEmpty();
 	}
 
 	private static SettlementRuleSpec flatRule(SettlementRuleSpec.VoucherGrouping grouping) {

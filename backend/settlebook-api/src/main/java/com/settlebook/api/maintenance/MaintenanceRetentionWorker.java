@@ -106,8 +106,24 @@ public class MaintenanceRetentionWorker {
 		try {
 			missingPartitions = checkUpcomingMonthlyPartitions(now.toLocalDate());
 			if (!missingPartitions.isEmpty()) {
+				try {
+					List<String> created = ensureUpcomingMonthlyPartitions(now.toLocalDate());
+					if (!created.isEmpty()) {
+						log.info("Auto-created upcoming monthly partitions: {}", created);
+					}
+					missingPartitions = checkUpcomingMonthlyPartitions(now.toLocalDate());
+				} catch (Exception ensureEx) {
+					log.warn(
+						"Automatic monthly partition creation failed for missing partitions {}: {}",
+						missingPartitions,
+						ensureEx.getMessage()
+					);
+					stepErrors.add("partition_auto_ensure_failed");
+				}
+			}
+			if (!missingPartitions.isEmpty()) {
 				log.warn(
-					"Missing upcoming monthly partitions within {} months (run ensure_monthly_partitions as admin): {}",
+					"Missing upcoming monthly partitions within {} months after auto-ensure attempt: {}",
 					PARTITION_HORIZON_MONTHS,
 					missingPartitions
 				);
@@ -139,6 +155,14 @@ public class MaintenanceRetentionWorker {
 			status -> retentionRepository.findMissingMonthlyPartitions(monthStart, PARTITION_HORIZON_MONTHS)
 		);
 		return missing != null ? missing : List.of();
+	}
+
+	public List<String> ensureUpcomingMonthlyPartitions(LocalDate referenceDate) {
+		LocalDate monthStart = referenceDate.withDayOfMonth(1);
+		List<String> created = transactionTemplate.execute(
+			status -> retentionRepository.ensureUpcomingMonthlyPartitions(monthStart, PARTITION_HORIZON_MONTHS)
+		);
+		return created != null ? created : List.of();
 	}
 
 	public int purgeExpiredRefreshTokens(OffsetDateTime cutoff) {

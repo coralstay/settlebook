@@ -25,6 +25,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.settlebook.api.audit.SecurityAuditService;
 import com.settlebook.api.domain.settlement.AccountingPeriodEntity;
 import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
 import com.settlebook.api.domain.tenant.StoreRepository;
@@ -98,8 +99,9 @@ class AccountingPeriodDualApprovalTest {
 			new UserEntity(validApproverId, tenantId, "admin2@brand.test", "h", "TENANT_ADMIN", true, clock.instant(), clock.instant())
 		));
 
+		SecurityAuditService auditService = mock(SecurityAuditService.class);
 		AccountingPeriodService service = new AccountingPeriodService(
-			periodRepo, adjRepo, storeRepo, ruleRepo, userRepo, tenantTx, flagService, publisher, clock
+			periodRepo, adjRepo, storeRepo, ruleRepo, userRepo, tenantTx, flagService, auditService, publisher, clock
 		);
 
 		assertThatThrownBy(() -> service.reopenPeriod(tenantId, actorId, "a@brand.test", "TENANT_ADMIN", null, "reopen", null))
@@ -123,5 +125,12 @@ class AccountingPeriodDualApprovalTest {
 		verify(periodRepo).saveAndFlush(captor.capture());
 		assertThat(captor.getValue().getApproverUserId()).isEqualTo(validApproverId);
 		verify(tenantTx, times(6)).acquireAdvisoryXactLock("accounting-period:" + tenantId);
+
+		// Closing a period is a one-way lock without a second approver and must always record SOLO_SELF_APPROVED with null approverUserId
+		var closeEvent = service.closePeriod(tenantId, actorId, "a@brand.test", "TENANT_ADMIN", LocalDate.of(2026, 12, 15), "month close");
+		assertThat(closeEvent.approvalMode()).isEqualTo("SOLO_SELF_APPROVED");
+		ArgumentCaptor<AccountingPeriodEntity> allSaved = ArgumentCaptor.forClass(AccountingPeriodEntity.class);
+		verify(periodRepo, times(2)).saveAndFlush(allSaved.capture());
+		assertThat(allSaved.getAllValues().get(1).getApproverUserId()).isNull();
 	}
 }

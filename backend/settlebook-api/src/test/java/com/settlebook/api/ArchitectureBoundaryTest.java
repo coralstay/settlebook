@@ -39,6 +39,7 @@ import com.settlebook.api.reconciliation.ReconciliationService;
 import com.settlebook.api.reconciliation.ReconciliationSnapshot;
 import com.settlebook.api.reconciliation.SettlementReportService;
 import com.settlebook.api.security.AuthController;
+import com.settlebook.api.security.JwksController;
 import com.settlebook.api.voucher.AccountingErpClient;
 import com.settlebook.api.voucher.AccountingVoucher;
 import com.settlebook.api.voucher.VoucherDispatchService;
@@ -163,6 +164,7 @@ class ArchitectureBoundaryTest {
 	static final ArchRule everyProtectedApiControllerEndpointMustDeclareExplicitPreAuthorize = methods()
 		.that().areDeclaredInClassesThat().areAnnotatedWith(RestController.class)
 		.and().areDeclaredInClassesThat().areNotAssignableTo(AuthController.class)
+		.and().areDeclaredInClassesThat().areNotAssignableTo(JwksController.class)
 		.and().areDeclaredInClassesThat().resideOutsideOfPackage("..ingestion..")
 		.and().arePublic()
 		.and().areMetaAnnotatedWith(RequestMapping.class)

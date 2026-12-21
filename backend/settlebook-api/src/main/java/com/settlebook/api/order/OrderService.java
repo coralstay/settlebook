@@ -17,6 +17,7 @@
 
 package com.settlebook.api.order;
 
+import com.settlebook.api.audit.SecurityAuditService;
 import com.settlebook.api.domain.ledger.LedgerEntryEntity;
 import com.settlebook.api.domain.order.NormalizedOrderEntity;
 import com.settlebook.api.domain.settlement.AccountingPeriodEntity;
@@ -70,6 +71,7 @@ public class OrderService {
 	private final TenantSettlementRuleRepository ruleRepository;
 	private final RoundingStrategyRegistry roundingRegistry;
 	private final TenantTransactionExecutor tenantTx;
+	private final SecurityAuditService securityAuditService;
 	private final ApplicationEventPublisher eventPublisher;
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
@@ -251,6 +253,18 @@ public class OrderService {
 				boundedDesc,
 				boundedMemo,
 				now
+			);
+			securityAuditService.recordWithinTenantTransaction(
+				tenantId,
+				null,
+				actorEmail,
+				null,
+				SecurityAuditService.CATEGORY_ACCOUNTING_CONTROL,
+				"PARTIAL_REFUND_POSTED",
+				"NORMALIZED_ORDER",
+				orderId.toString(),
+				SecurityAuditService.OUTCOME_SUCCESS,
+				"ledgerEntryId=" + persisted.ledgerEntryId() + ",refundKrw=" + cmd.refundAmountKrw() + ",status=" + newStatus
 			);
 			return new PartialRefundTxResult(
 				new PartialRefundResultView(
