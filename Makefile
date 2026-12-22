@@ -5,15 +5,17 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-19'
+# updated_date: '2026-12-21'
 # ---
 
 REGION ?= asia-northeast3
 ORDERS ?= 100000
 SCENARIO ?= ALL
 ARGS ?=
+DOCSYNC_BIN ?= $(firstword $(wildcard ../bin/docsync ../../bin/docsync) docsync)
+CANARY_LAB_DIR ?= $(firstword $(wildcard ../canary-rollout-lab ../../canary-rollout-lab))
 
-.PHONY: help hooks lint security gcp-validate pricing cost test-pricing verify-cost report report-check ops-report ops-report-check docsync-sync docsync-check tech-stack tech-stack-check tech-links-check deploy-status rollout-status rollout-advance rollout-rollback sql-guard branch-protection-check experiment experiment-compare experiment-report experiment-report-check
+.PHONY: help hooks lint security gcp-validate pricing cost test-pricing verify-cost report report-check ops-report ops-report-check docsync-sync docsync-check tech-stack tech-stack-check tech-links-check deploy-status rollout-status rollout-advance rollout-rollback sql-guard branch-protection-check experiment experiment-compare experiment-report experiment-report-check tenant-ab-reports
 
 help: ## 사용 가능한 타깃 목록 출력
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-20s %s\n", $$1, $$2}'
@@ -62,10 +64,10 @@ ops-report-check: ## 커밋된 주간 운영 리포트 원시 JSON SHA-256과 OP
 	python3 scripts/generate_ops_report.py --check
 
 docsync-sync: ## docsync 단일 사실 원장·표준 VERIFICATION.md·README 슬롯·SVG 배지 동기화
-	../bin/docsync sync .
+	$(DOCSYNC_BIN) sync .
 
 docsync-check: ## docsync 오프라인 재파싱 무결성·슬롯·배지·산문 주장 린트 검증
-	../bin/docsync check . --strict
+	$(DOCSYNC_BIN) check . --strict
 
 tech-stack: ## 기술 스택·공식 문서·오픈소스 원리 퍼머링크 허브(docs/tech-stack/) 재생성
 	python3 scripts/generate_tech_stack_docs.py
@@ -80,21 +82,21 @@ deploy-status: ## 실시간 Cloud Run·Cloud SQL 배포 상태 및 고아 과금
 	python3 scripts/check_deploy_status.py
 
 rollout-status: ## Cloud Run 3계층(simulator·api·web) 카나리·롤아웃 현황 조회 (canary-rollout-lab 연동)
-	PYTHONPATH="../canary-rollout-lab" python3 ../canary-rollout-lab/engine/canary_rollout.py --manifest deploy/rollout.json status
+	PYTHONPATH="$(CANARY_LAB_DIR)" python3 $(CANARY_LAB_DIR)/engine/canary_rollout.py --manifest deploy/rollout.json status
 
 rollout-advance: ## 사람 승인 후 web(또는 TIER=api|simulator) 카나리 1단계 전진(1->5->25->50->100%)
-	PYTHONPATH="../canary-rollout-lab" python3 ../canary-rollout-lab/engine/canary_rollout.py --manifest deploy/rollout.json advance --tier $(or $(TIER),web)
+	PYTHONPATH="$(CANARY_LAB_DIR)" python3 $(CANARY_LAB_DIR)/engine/canary_rollout.py --manifest deploy/rollout.json advance --tier $(or $(TIER),web)
 
 rollout-rollback: ## 카나리 중단(stable=100) 또는 승격 후 10초 비상 수동 롤백(prev-stable=100)
-	PYTHONPATH="../canary-rollout-lab" python3 ../canary-rollout-lab/engine/canary_rollout.py --manifest deploy/rollout.json rollback --tier $(or $(TIER),web)
+	PYTHONPATH="$(CANARY_LAB_DIR)" python3 $(CANARY_LAB_DIR)/engine/canary_rollout.py --manifest deploy/rollout.json rollback --tier $(or $(TIER),web)
 
 sql-guard: ## 파괴적 SQL 마이그레이션(S05) 및 Flyway *:future 롤백 안전성(S06) 정적 점검
-	python3 ../canary-rollout-lab/engine/sql_migration_guard.py --dir backend/settlebook-api/src/main/resources/db/migration --spring-config backend/settlebook-api/src/main/resources/application.yaml
+	python3 $(CANARY_LAB_DIR)/engine/sql_migration_guard.py --dir backend/settlebook-api/src/main/resources/db/migration --spring-config backend/settlebook-api/src/main/resources/application.yaml
 
 branch-protection-check: ## GitHub main 브랜치 보호 정책(필수 검사 8종·enforce_admins·서명) 드리프트 점검
 	python3 scripts/check_branch_protection.py
 
-experiment: ## 동시성·락·3자 대사 실측 실험 재현 실행 및 JSON 스냅샷 출력 (SCENARIO=ALL|C1..R4)
+experiment: ## 동시성 제어·3자 대사 실측 실험 재현 실행 및 JSON 스냅샷 출력 (SCENARIO=ALL|C1..R4)
 	python3 scripts/run_concurrency_reconciliation_experiment.py --scenario $(SCENARIO) $(ARGS)
 
 experiment-compare: ## 두 실험 JSON 스냅샷 전후 비교 (BEFORE=... AFTER=...)
@@ -105,3 +107,6 @@ experiment-report: ## 커밋된 baseline/after JSON으로 마크다운 리포트
 
 experiment-report-check: ## 동시성·3자 대사 리포트와 백엔드 정본 JSON 1:1 무결성 검증
 	python3 scripts/run_concurrency_reconciliation_experiment.py --check-report
+
+tenant-ab-reports: ## 테넌트 ID별 UX·OpenFeature A/B 리포트(JSON·Markdown·CSV·가드레일 판정) 생성 및 reports/tenants/ 적재
+	python3 scripts/generate_tenant_ux_ab_reports.py $(ARGS)

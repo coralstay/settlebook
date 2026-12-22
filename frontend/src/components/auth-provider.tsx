@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-22'
 // ---
 // [왜] localStorage에 제이슨 웹 토큰을 저장하지 않으면서도 새로고침 시 HttpOnly 리프레시 토큰 쿠키로
 //   세션을 안전하게 복원하고, 모든 하위 페이지에 역할 기반 쓰기 권한(canWrite)과 토스트 알림을 공유해야 한다.
@@ -18,7 +18,7 @@
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { apiClient, AuthSession, CapabilitiesView, registerSessionSyncHandler, syncKnownSession } from "@/api/client";
-import type { SettlebookExperimentKey, SettlebookFeatureKey } from "@/api/types";
+import type { SettlebookFeatureKey } from "@/api/types";
 import { DEFAULT_SETTLEBOOK_FEATURES } from "@/components/feature-gate";
 
 export interface ToastItem {
@@ -33,9 +33,11 @@ interface AuthContextValue {
   hydrating: boolean;
   canWrite: boolean;
   hasFeature: (feature: SettlebookFeatureKey) => boolean;
-  experimentVariant: (experiment: SettlebookExperimentKey, fallback?: string) => string;
+  experimentVariant: (experiment: string, fallback?: string) => string;
   toasts: ToastItem[];
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, mfa?: { totpCode?: string; backupCode?: string }) => Promise<void>;
+  refreshCapabilities: () => Promise<void>;
+  updateSession: (next: AuthSession) => void;
   logout: () => Promise<void>;
   notify: (kind: ToastItem["kind"], message: string) => void;
   dismissToast: (id: number) => void;
@@ -169,7 +171,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const experimentVariant = useCallback(
-    (experiment: SettlebookExperimentKey, fallback = "control"): string => {
+    (experiment: string, fallback = "control"): string => {
       // Defensive runtime guard for cross-tier skew if settlebook-api rolls back to a revision omitting experiments.
       const experimentsMap = (activeCapabilities as { experiments?: Partial<Record<string, string>> } | null)
         ?.experiments;
@@ -180,14 +182,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const login = useCallback(
-    async (email: string, password: string) => {
-      const auth = await apiClient.login(email, password);
+    async (email: string, password: string, mfa?: { totpCode?: string; backupCode?: string }) => {
+      const auth = mfa ? await apiClient.login(email, password, mfa) : await apiClient.login(email, password);
       setCapabilitiesEntry(null);
       setSession(auth);
       notify("success", `${auth.email} (${auth.role}) 계정으로 로그인되었습니다.`);
     },
     [notify]
   );
+
+  const updateSession = useCallback((next: AuthSession) => {
+    syncKnownSession(next);
+    setSession(next);
+  }, []);
+
+  const refreshCapabilities = useCallback(async () => {
+    const token = session?.accessToken;
+    if (!token) {
+      return;
+    }
+    try {
+      const view = await apiClient.getCapabilities(token);
+      setCapabilitiesEntry({ token, view });
+    } catch {
+      // Keep prior capabilities snapshot on transient error
+    }
+  }, [session?.accessToken]);
 
   const logout = useCallback(async () => {
     try {
@@ -211,11 +231,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       experimentVariant,
       toasts,
       login,
+      refreshCapabilities,
+      updateSession,
       logout,
       notify,
       dismissToast,
     }),
-    [session, activeCapabilities, hydrating, hasFeature, experimentVariant, toasts, login, logout, notify, dismissToast]
+    [session, activeCapabilities, hydrating, hasFeature, experimentVariant, toasts, login, refreshCapabilities, updateSession, logout, notify, dismissToast]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 외부 회계 전사적 자원 관리 시스템 장애 시 Resilience4j 회로 차단기 상태 전환(CLOSED/OPEN/HALF_OPEN)과
 //   실패·보관 전표의 멱등 재전송 복구 과정을 운영자가 실시간으로 제어·추적하고, DAILY_STORE_BATCH 규칙에서
@@ -21,7 +21,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Layers, Lock, RefreshCw, RotateCcw, ShieldAlert, ShieldCheck } from "lucide-react";
 import { apiClient, CircuitBreakerStatus, VoucherView } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
+import { PageContextGuide } from "@/components/page-context-guide";
+import { VOUCHERS_CONTEXT_GUIDE } from "@/components/page-context-guides";
 import { cn, formatKrw, formatKstDateTime, todayKstIso } from "@/lib/format";
+import { useStableAccessToken } from "@/lib/use-stable-access-token";
 
 const STATUS_FILTERS = [
   { value: "", label: "전체" },
@@ -42,14 +45,10 @@ export default function VouchersPage() {
   const [batchDate, setBatchDate] = useState(() => todayKstIso());
   const [generatingBatch, setGeneratingBatch] = useState(false);
 
-  const accessTokenRef = useRef<string | null>(session?.accessToken ?? null);
+  const accessTokenRef = useStableAccessToken(session?.accessToken);
   const abortControllerRef = useRef<AbortController | null>(null);
   const requestSeqRef = useRef(0);
   const userId = session?.userId ?? null;
-
-  useEffect(() => {
-    accessTokenRef.current = session?.accessToken ?? null;
-  }, [session?.accessToken]);
 
   const load = useCallback(async () => {
     const token = accessTokenRef.current;
@@ -75,7 +74,7 @@ export default function VouchersPage() {
         setLoading(false);
       }
     }
-  }, [filter, notify]);
+  }, [accessTokenRef, filter, notify]);
 
   useEffect(() => {
     if (!userId) return;
@@ -138,6 +137,8 @@ export default function VouchersPage() {
 
   return (
     <div className="space-y-6">
+      <PageContextGuide guide={VOUCHERS_CONTEXT_GUIDE} />
+
       {/* Circuit Breaker Telemetry Card */}
       <section
         className={cn(

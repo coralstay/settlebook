@@ -3,18 +3,18 @@
   "Trivy": {
     "Version": "0.74.0"
   },
-  "ReportID": "01a28ead-a68f-7bd8-a1c1-2c5b8c6209c5",
-  "CreatedAt": "2026-12-19T14:21:14.76777841Z",
-  "ArtifactID": "sha256:37b32b63ae4e2716f0b90a907c515fe8b5a0a8d57fd9bb44f74411d29f27ad6e",
+  "ReportID": "01a29c92-cf18-76dd-9e5d-5931c60e9139",
+  "CreatedAt": "2026-12-22T16:06:36.696452+09:00",
+  "ArtifactID": "sha256:ff9637490447a4797a4361e06acb139244b1650daf269468c273c49556c3294c",
   "ArtifactName": ".",
   "ArtifactType": "repository",
   "Metadata": {
-    "RepoURL": "https://github.com/coralstay/settlebook",
-    "Branch": "main",
-    "Commit": "ed3a9d48e0e097be9f8927556fffded0745d09a8",
-    "CommitMsg": "chore(ops): 주간 서비스 운영 기계 실측 리포트 갱신 (2026-12-19) (#45)\n\n매주 월요일 오전 09:15 KST 자동 실행으로 갱신된 서비스 운영 기계 실측\n리포트(`docs/ops-reports/OPS_REPORT.md`, 원시 JSON `SHA-256`, `docsync v2` 사실\n원장·배지·`README.md` 슬롯)입니다.\n\nCo-authored-by: coralstay-weekly-pr-bot[bot] \u003c370151026+coralstay-weekly-pr-bot[bot]@users.noreply.github.com\u003e",
-    "Author": "coralstay-weekly-pr-bot[bot] \u003c370151026+coralstay-weekly-pr-bot[bot]@users.noreply.github.com\u003e",
-    "Committer": "GitHub \u003cnoreply@github.com\u003e"
+    "RepoURL": "git@github.com:coralstay/settlebook.git",
+    "Branch": "feat/concurrency-lab-and-context-guides",
+    "Commit": "028be03e1d5ee936013fc9921b0b260cf2557dad",
+    "CommitMsg": "feat(analytics): add per-tenant UX A/B report generator CLI and reports/tenants directory",
+    "Author": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e",
+    "Committer": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e"
   },
   "Results": [
     {

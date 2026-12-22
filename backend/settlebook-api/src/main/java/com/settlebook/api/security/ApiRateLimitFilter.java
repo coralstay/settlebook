@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 외부 라이브러리·유료 Redis 없이도 로그인 무차별 대입 공격과 API/웹훅 플러딩을 애플리케이션 경계에서 즉시 차단하고
 //   RFC 9457 ProblemDetail·Retry-After·X-RateLimit-* 헤더 및 Micrometer 거부 카운터를 일관되게 제공해야 한다.
@@ -123,6 +123,10 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
 		}
 		if (rawPath.equals("/api/v1/auth/login") || rawPath.equals("/api/v1/auth/refresh")) {
 			return new TierSpec("auth", properties.authRequestsPerMinute(), properties.authBurstCapacity());
+		}
+		if (rawPath.equals("/api/v1/analytics/events")) {
+			int rpm = Math.min(60, Math.max(10, properties.apiRequestsPerMinute() / 10));
+			return new TierSpec("analytics", rpm, Math.min(20, rpm));
 		}
 		if (rawPath.startsWith("/webhooks/")) {
 			return new TierSpec("webhook", properties.webhookRequestsPerMinute(), properties.webhookBurstCapacity());

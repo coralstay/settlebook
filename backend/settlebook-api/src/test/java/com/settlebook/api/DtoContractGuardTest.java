@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 단일 거대 테스트에 여러 DTO 검증을 몰아넣으면 Assertion Roulette(Gerard Meszaros)이 생기고, 경계 한쪽만 검증하면
 //   off-by-one 결함과 복합 조건 조합 누락이 숨어든다. OpenAPI 계약 26개 스키마와 자바 DTO의 1:1 매핑·null 가드·
@@ -26,12 +26,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.settlebook.api.accounting.AccountingController;
 import com.settlebook.api.accounting.AccountingPeriodService;
 import com.settlebook.api.admin.AdminController;
-import com.settlebook.api.admin.AdminService;
+import com.settlebook.api.admin.AdminViews;
+import com.settlebook.api.analytics.UxAnalyticsViews;
+import com.settlebook.api.audit.SecurityAuditService;
 import com.settlebook.api.domain.auth.RefreshTokenEntity;
 import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;
 import com.settlebook.api.domain.tenant.UserEntity;
+import com.settlebook.api.experiment.ConcurrencyLabViews;
 import com.settlebook.api.experiment.ExperimentViews;
-import com.settlebook.api.experiment.LockLabViews;
 import com.settlebook.api.feature.FeatureFlagService;
 import com.settlebook.api.ingestion.DeliveryEventIngestionService;
 import com.settlebook.api.ingestion.NormalizedDeliveryCommand;
@@ -94,24 +96,35 @@ class DtoContractGuardTest {
 	private static final OffsetDateTime NOW_OFFSET = OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC);
 
 	private static final Map<String, Class<? extends Record>> CONTRACT_TO_DTO = Map.ofEntries(
+		Map.entry("AbStatisticalComparisonView", UxAnalyticsViews.AbStatisticalComparisonView.class),
+		Map.entry("AbVariantMetricsView", UxAnalyticsViews.AbVariantMetricsView.class),
 		Map.entry("AccountCodeMapping", SettlementRuleSpec.AccountCodeMapping.class),
+		Map.entry("AccountSecurityProfileView", AuthService.AccountSecurityProfileView.class),
 		Map.entry("AccountingPeriodEventView", AccountingPeriodService.AccountingPeriodEventView.class),
 		Map.entry("AccountingPeriodStatusView", AccountingPeriodService.AccountingPeriodStatusView.class),
-		Map.entry("AdminStoreView", AdminService.AdminStoreView.class),
-		Map.entry("AdminUserView", AdminService.AdminUserView.class),
+		Map.entry("ActiveSessionView", AuthService.ActiveSessionView.class),
+		Map.entry("AdminStoreView", AdminViews.AdminStoreView.class),
+		Map.entry("AdminUserView", AdminViews.AdminUserView.class),
+		Map.entry("AnalyticsTenantScopeView", UxAnalyticsViews.AnalyticsTenantScopeView.class),
 		Map.entry("ArchitecturalLimitView", ExperimentViews.ArchitecturalLimitView.class),
 		Map.entry("AuthResponse", AuthController.AuthResponse.class),
 		Map.entry("CapabilitiesView", FeatureFlagService.CapabilitiesView.class),
+		Map.entry("ChangePasswordRequest", AuthController.ChangePasswordRequest.class),
 		Map.entry("CircuitBreakerStatus", VoucherDispatchService.CircuitBreakerStatus.class),
 		Map.entry("CloseAccountingPeriodRequest", AccountingController.CloseAccountingPeriodRequest.class),
+		Map.entry("ConcurrencyLabHistoryPageView", ConcurrencyLabViews.ConcurrencyLabHistoryPageView.class),
+		Map.entry("ConcurrencyLabRunRecordView", ConcurrencyLabViews.ConcurrencyLabRunRecordView.class),
+		Map.entry("ConcurrencyLabVariantResultView", ConcurrencyLabViews.ConcurrencyLabVariantResultView.class),
 		Map.entry("CouponPolicy", SettlementRuleSpec.CouponPolicy.class),
 		Map.entry("CreateManualAdjustmentRequest", AccountingController.CreateManualAdjustmentRequest.class),
 		Map.entry("CreatePartialRefundRequest", OrderController.CreatePartialRefundRequest.class),
 		Map.entry("CreateRuleVersionRequest", TenantRuleController.CreateRuleVersionRequest.class),
 		Map.entry("CreateStoreRequest", AdminController.CreateStoreRequest.class),
+		Map.entry("CreateTenantExperimentRequest", UxAnalyticsViews.CreateTenantExperimentRequest.class),
 		Map.entry("CreateUserRequest", AdminController.CreateUserRequest.class),
 		Map.entry("DailyBatchGenerationResult", VoucherDispatchService.DailyBatchGenerationResult.class),
 		Map.entry("DailySettlementView", SettlementReportService.DailySettlementView.class),
+		Map.entry("DisableTotpRequest", AuthController.DisableTotpRequest.class),
 		Map.entry("DispatchOutcome", VoucherDispatchService.DispatchOutcome.class),
 		Map.entry("ExperimentExecutionView", ExperimentViews.ExperimentExecutionView.class),
 		Map.entry("ExperimentReportView", ExperimentViews.ExperimentReportView.class),
@@ -119,21 +132,24 @@ class DtoContractGuardTest {
 		Map.entry("ExternalGroundTruthReport", ExternalReconciliationEvaluator.ExternalGroundTruthReport.class),
 		Map.entry("ExternalPlatformOrderItem", ExternalReconciliationEvaluator.ExternalPlatformOrderItem.class),
 		Map.entry("ExternalReconciliationDiffView", ReconciliationService.ExternalReconciliationDiffView.class),
-		Map.entry("FourAxisScoreView", LockLabViews.FourAxisScoreView.class),
+		Map.entry("FourAxisScoreView", ConcurrencyLabViews.FourAxisScoreView.class),
 		Map.entry("GenerateDailyBatchRequest", VoucherController.GenerateDailyBatchRequest.class),
+		Map.entry("IngestUxTelemetryRequest", UxAnalyticsViews.IngestUxTelemetryRequest.class),
+		Map.entry("IngestUxTelemetryResponse", UxAnalyticsViews.IngestUxTelemetryResponse.class),
 		Map.entry("IngestionOutcome", DeliveryEventIngestionService.IngestionOutcome.class),
 		Map.entry("KeysetLedgerPage", SettlementReportService.KeysetLedgerPage.class),
 		Map.entry("LedgerDraft", SettlementCalculationResult.LedgerDraft.class),
 		Map.entry("LedgerEntryView", SettlementReportService.LedgerEntryView.class),
 		Map.entry("LedgerLineDraft", SettlementCalculationResult.LedgerLineDraft.class),
 		Map.entry("LedgerLineView", SettlementReportService.LedgerLineView.class),
-		Map.entry("LockLabHistoryPageView", LockLabViews.LockLabHistoryPageView.class),
-		Map.entry("LockLabRunRecordView", LockLabViews.LockLabRunRecordView.class),
-		Map.entry("LockLabVariantResultView", LockLabViews.LockLabVariantResultView.class),
 		Map.entry("LoginRequest", AuthController.LoginRequest.class),
+		Map.entry("LogoutAllSessionsResponse", AuthController.LogoutAllSessionsResponse.class),
 		Map.entry("ManualAdjustmentResultView", AccountingPeriodService.ManualAdjustmentResultView.class),
 		Map.entry("MetricComparisonView", ExperimentViews.MetricComparisonView.class),
-		Map.entry("OpsStatusView", AdminService.OpsStatusView.class),
+		Map.entry("OffboardTenantRequest", AdminController.OffboardTenantRequest.class),
+		Map.entry("OnboardTenantRequest", AdminController.OnboardTenantRequest.class),
+		Map.entry("OnboardTenantResponse", AdminViews.OnboardTenantResponse.class),
+		Map.entry("OpsStatusView", AdminViews.OpsStatusView.class),
 		Map.entry("OrderDetailView", OrderService.OrderDetailView.class),
 		Map.entry("OrderLedgerLineView", OrderService.OrderLedgerLineView.class),
 		Map.entry("OrderLedgerView", OrderService.OrderLedgerView.class),
@@ -141,28 +157,51 @@ class DtoContractGuardTest {
 		Map.entry("OrderVoucherView", OrderService.OrderVoucherView.class),
 		Map.entry("PartialRefundResultView", OrderService.PartialRefundResultView.class),
 		Map.entry("PreviewSettlementRequest", TenantRuleController.PreviewSettlementRequest.class),
+		Map.entry("ProvisionedWebhookSecretView", AdminViews.ProvisionedWebhookSecretView.class),
 		Map.entry("ReconciliationRunView", ReconciliationService.ReconciliationRunView.class),
+		Map.entry("RecordAuditInspectionRequest", AdminController.RecordAuditInspectionRequest.class),
 		Map.entry("ReopenAccountingPeriodRequest", AccountingController.ReopenAccountingPeriodRequest.class),
 		Map.entry("ReproducibleCommandView", ExperimentViews.ReproducibleCommandView.class),
 		Map.entry("RetentionPurgeSummary", MaintenanceRetentionWorker.RetentionPurgeSummary.class),
 		Map.entry("RotateWebhookSecretRequest", AdminController.RotateWebhookSecretRequest.class),
-		Map.entry("RotateWebhookSecretResponse", AdminService.RotateWebhookSecretResponse.class),
+		Map.entry("RotateWebhookSecretResponse", AdminViews.RotateWebhookSecretResponse.class),
+		Map.entry("RouteEngagementView", UxAnalyticsViews.RouteEngagementView.class),
 		Map.entry("RoyaltyPolicy", SettlementRuleSpec.RoyaltyPolicy.class),
 		Map.entry("RoyaltyTier", SettlementRuleSpec.RoyaltyTier.class),
 		Map.entry("RuleSnapshot", TenantRuleService.RuleSnapshot.class),
+		Map.entry("RunConcurrencyLabRequest", ConcurrencyLabViews.RunConcurrencyLabRequest.class),
 		Map.entry("RunExperimentRequest", ExperimentViews.RunExperimentRequest.class),
-		Map.entry("RunLockLabRequest", LockLabViews.RunLockLabRequest.class),
 		Map.entry("RunReconciliationRequest", ReconciliationController.RunReconciliationRequest.class),
 		Map.entry("ScenarioExecutionResultView", ExperimentViews.ScenarioExecutionResultView.class),
+		Map.entry("SecurityAuditAnomalyView", SecurityAuditService.SecurityAuditAnomalyView.class),
+		Map.entry("SecurityAuditLogView", SecurityAuditService.SecurityAuditLogView.class),
+		Map.entry("SecurityAuditSummaryView", SecurityAuditService.SecurityAuditSummaryView.class),
 		Map.entry("SettlementCalculationResult", SettlementCalculationResult.class),
 		Map.entry("SettlementOrderInput", SettlementOrderInput.class),
 		Map.entry("SettlementRuleSpec", SettlementRuleSpec.class),
+		Map.entry("StatutoryRetentionPolicyView", AdminViews.StatutoryRetentionPolicyView.class),
 		Map.entry("StoreView", SettlementReportService.StoreView.class),
+		Map.entry("TenantAbExperimentView", UxAnalyticsViews.TenantAbExperimentView.class),
+		Map.entry("TenantComplianceExportView", AdminViews.TenantComplianceExportView.class),
+		Map.entry("TenantExperimentReportEntryView", UxAnalyticsViews.TenantExperimentReportEntryView.class),
+		Map.entry("TenantExportCountsView", AdminViews.TenantExportCountsView.class),
+		Map.entry("TenantExportRuleSummaryView", AdminViews.TenantExportRuleSummaryView.class),
+		Map.entry("TenantOffboardingReceiptView", AdminViews.TenantOffboardingReceiptView.class),
+		Map.entry("TenantUsageMeterView", AdminViews.TenantUsageMeterView.class),
+		Map.entry("TenantUxReportBundleView", UxAnalyticsViews.TenantUxReportBundleView.class),
+		Map.entry("TotpActivationView", AuthService.TotpActivationView.class),
+		Map.entry("TotpSetupView", AuthService.TotpSetupView.class),
+		Map.entry("TrackedElementSummaryView", UxAnalyticsViews.TrackedElementSummaryView.class),
+		Map.entry("ExperimentRolloutControlView", UxAnalyticsViews.ExperimentRolloutControlView.class),
+		Map.entry("UpdateExperimentRolloutRequest", UxAnalyticsViews.UpdateExperimentRolloutRequest.class),
 		Map.entry("UpdateStoreRequest", AdminController.UpdateStoreRequest.class),
 		Map.entry("UpdateUserRequest", AdminController.UpdateUserRequest.class),
+		Map.entry("UxAbReportView", UxAnalyticsViews.UxAbReportView.class),
+		Map.entry("UxTelemetryEventInput", UxAnalyticsViews.UxTelemetryEventInput.class),
 		Map.entry("VerifyExternalReconciliationRequest", ReconciliationController.VerifyExternalReconciliationRequest.class),
+		Map.entry("VerifyTotpRequest", AuthController.VerifyTotpRequest.class),
 		Map.entry("VoucherView", VoucherDispatchService.VoucherView.class),
-		Map.entry("WebhookSecretSummaryView", AdminService.WebhookSecretSummaryView.class)
+		Map.entry("WebhookSecretSummaryView", AdminViews.WebhookSecretSummaryView.class)
 	);
 
 	private static final Set<String> REQUEST_ONLY_SCHEMAS = Set.of(
@@ -171,14 +210,23 @@ class DtoContractGuardTest {
 		"CreatePartialRefundRequest",
 		"CreateRuleVersionRequest",
 		"CreateStoreRequest",
+		"CreateTenantExperimentRequest",
 		"CreateUserRequest",
+		"DisableTotpRequest",
 		"GenerateDailyBatchRequest",
+		"IngestUxTelemetryRequest",
+		"LoginRequest",
+		"OffboardTenantRequest",
+		"OnboardTenantRequest",
 		"PreviewSettlementRequest",
+		"RecordAuditInspectionRequest",
 		"ReopenAccountingPeriodRequest",
 		"RotateWebhookSecretRequest",
 		"RunReconciliationRequest",
+		"UpdateExperimentRolloutRequest",
 		"UpdateStoreRequest",
 		"UpdateUserRequest",
+		"UxTelemetryEventInput",
 		"VerifyExternalReconciliationRequest"
 	);
 
@@ -744,7 +792,11 @@ class DtoContractGuardTest {
 			var refreshEntity = new RefreshTokenEntity(ID, ID, ID, ID, "deadbeef-refresh-sha256-hash", NOW, NOW);
 			var webhookSecret = new TenantWebhookSecretEntity(ID, ID, "BAEMIN_SIM", "hmac-super-secret-key", true, NOW);
 			var createUserReq = new AdminController.CreateUserRequest(ID, "new@settlebook.dev", "SecretAdminPass99", "TENANT_ADMIN");
-			var rotateResp = new AdminService.RotateWebhookSecretResponse(ID, "BAEMIN_SIM", "abcd****ef01", "abcd-raw-secret-never-log-ef01", true, NOW_OFFSET);
+			var rotateResp = new AdminViews.RotateWebhookSecretResponse(ID, "BAEMIN_SIM", "abcd****ef01", "abcd-raw-secret-never-log-ef01", true, NOW_OFFSET);
+			var changePwReq = new AuthController.ChangePasswordRequest("OldSecret!1", "NewSecret!2");
+			var disableTotpReq = new AuthController.DisableTotpRequest("CurPass!1", "123456", "ABCD-EFGH");
+			var totpSetup = new AuthService.TotpSetupView("JBSWY3DPEHPK3PXP", "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP", "Settlebook", "admin@settlebook.dev");
+			var totpActivation = new AuthService.TotpActivationView(true, NOW_OFFSET, List.of("ABCD-EFGH"));
 
 			// Act & Assert: no raw secret ever appears in toString()
 			assertThat(login.toString())
@@ -772,6 +824,21 @@ class DtoContractGuardTest {
 			assertThat(rotateResp.toString())
 				.doesNotContain("abcd-raw-secret-never-log-ef01")
 				.contains("[REDACTED]");
+			assertThat(changePwReq.toString())
+				.doesNotContain("OldSecret!1")
+				.doesNotContain("NewSecret!2")
+				.contains("[REDACTED]");
+			assertThat(disableTotpReq.toString())
+				.doesNotContain("CurPass!1")
+				.doesNotContain("123456")
+				.doesNotContain("ABCD-EFGH")
+				.contains("[REDACTED]");
+			assertThat(totpSetup.toString())
+				.doesNotContain("JBSWY3DPEHPK3PXP")
+				.contains("[REDACTED]");
+			assertThat(totpActivation.toString())
+				.doesNotContain("ABCD-EFGH")
+				.contains("[REDACTED");
 		}
 
 		@Test
@@ -900,14 +967,14 @@ class DtoContractGuardTest {
 			new ExperimentViews.ReproducibleCommandView("CMD_ALL", "전체 실행", "make experiment", "설명");
 		ExperimentViews.ScenarioExecutionResultView execResultView =
 			new ExperimentViews.ScenarioExecutionResultView("C2", "CONCURRENCY", "단일 전표 증폭", true, 120L, "통과", "make experiment SCENARIO=C2", Map.of("erpPostCallsOnSuccess", 1), List.of("POST 1회"));
-		LockLabViews.FourAxisScoreView fourAxisScore = new LockLabViews.FourAxisScoreView(
+		ConcurrencyLabViews.FourAxisScoreView fourAxisScore = new ConcurrencyLabViews.FourAxisScoreView(
 			true, 0, "오류 0건", 61L, "61건/초", 55L, 125L, "p95 125ms", "LOW", "규칙 분기 필요"
 		);
-		LockLabViews.LockLabVariantResultView lockVariantResult = new LockLabViews.LockLabVariantResultView(
+		ConcurrencyLabViews.ConcurrencyLabVariantResultView concurrencyVariantResult = new ConcurrencyLabViews.ConcurrencyLabVariantResultView(
 			"EXP1", "C", "C안", "FOR NO KEY UPDATE", "균형", 165L, fourAxisScore, Map.of("royalty", "3400"), List.of("통과")
 		);
-		LockLabViews.LockLabRunRecordView lockRunRecord = new LockLabViews.LockLabRunRecordView(
-			1L, "locklab-exp1-c-1", "EXP1", "C", NOW, 165L, List.of(lockVariantResult)
+		ConcurrencyLabViews.ConcurrencyLabRunRecordView concurrencyRunRecord = new ConcurrencyLabViews.ConcurrencyLabRunRecordView(
+			1L, "concurrencylab-exp1-c-1", "EXP1", "C", NOW, 165L, List.of(concurrencyVariantResult)
 		);
 
 		AccountingPeriodService.AccountingPeriodEventView periodEventView =
@@ -927,26 +994,91 @@ class DtoContractGuardTest {
 		OrderService.OrderVoucherView orderVoucher = new OrderService.OrderVoucherView(
 			ID, DAY, ID, "idem-1", "ERP_SIM", "SENT", "ERP-1", 1, null, NOW_OFFSET, "ORIGINAL", 10_000L
 		);
+		SecurityAuditService.SecurityAuditLogView auditLogView = new SecurityAuditService.SecurityAuditLogView(
+			ID, ID, "a***@settlebook.dev", "TENANT_ADMIN", "ACCESS_CONTROL", "USER_CREATED",
+			"USER", ID.toString(), "SUCCESS", "127.0.0.1", "role=FINANCE_VIEWER", NOW_OFFSET
+		);
+		SecurityAuditService.SecurityAuditAnomalyView anomalyView = new SecurityAuditService.SecurityAuditAnomalyView(
+			"ACCOUNT_LOCKOUT_TRIGGERED", "HIGH", "ALL", 1L, "Account lockout detected"
+		);
+		AdminViews.TenantExportCountsView exportCounts = new AdminViews.TenantExportCountsView(
+			2L, 2L, 1L, 10L, 10L, 10L, 1L, 1L, 5L
+		);
+		AdminViews.StatutoryRetentionPolicyView retentionPolicy = new AdminViews.StatutoryRetentionPolicyView(
+			"COMMERCIAL_ACCOUNTING_BOOKS", "상법 제33조", 10, "PostgreSQL immutable trigger"
+		);
+		AdminViews.AdminStoreView adminStoreView = new AdminViews.AdminStoreView(
+			ID, "CK-1", "강남점", "111-11-11111", "ACTIVE", NOW_OFFSET, NOW_OFFSET
+		);
+		AdminViews.AdminUserView adminUserView = new AdminViews.AdminUserView(
+			ID, "admin@settlebook.dev", "TENANT_ADMIN", true, 0, false, null, false, NOW_OFFSET, NOW_OFFSET, NOW_OFFSET
+		);
+		AdminViews.TenantExportRuleSummaryView exportRuleSummary = new AdminViews.TenantExportRuleSummaryView(
+			ID, 1, NOW_OFFSET, "admin@settlebook.dev", NOW_OFFSET
+		);
+		AdminViews.ProvisionedWebhookSecretView provisionedSecret = new AdminViews.ProvisionedWebhookSecretView(
+			"BAEMIN_SIM", "abcd****ef01", "abcd0000ef01"
+		);
+		UxAnalyticsViews.UxTelemetryEventInput uxEventInput = new UxAnalyticsViews.UxTelemetryEventInput(
+			"sess-1", "/", "PAGE_VIEW", null, null, null, null, null, null, null, "DESKTOP"
+		);
+		UxAnalyticsViews.AbVariantMetricsView abVariantView = new UxAnalyticsViews.AbVariantMetricsView(
+			"control", 20L, 40L, 12L, 4L, 4L, 20.0, 90.0, 75.0, 50.0, 25.0, 0L, 0.0, 950L, 65L, 40L
+		);
+		UxAnalyticsViews.AbStatisticalComparisonView abComparisonView = new UxAnalyticsViews.AbStatisticalComparisonView(
+			"control", "treatment", 20.0, 45.0, 25.0, 125.0, 1.71, 0.087, -2.5, 52.5, false, 20, "NO_SIGNIFICANT_DIFFERENCE"
+		);
+		UxAnalyticsViews.TrackedElementSummaryView trackedElementView = new UxAnalyticsViews.TrackedElementSummaryView(
+			"ab-recon-cta", "ab-insight-banner", 10L, 0L, 4L
+		);
+		UxAnalyticsViews.RouteEngagementView routeEngagementView = new UxAnalyticsViews.RouteEngagementView(
+			"/", 40L, 20L, 50.0, 12L, 0L
+		);
+		UxAnalyticsViews.UxAbReportView uxAbReportView = new UxAnalyticsViews.UxAbReportView(
+			"dashboard_insight_layout", 14, 100L, 20L, NOW,
+			List.of(abVariantView), abComparisonView, List.of(trackedElementView), List.of(routeEngagementView)
+		);
+		UxAnalyticsViews.ExperimentRolloutControlView rolloutControlView = new UxAnalyticsViews.ExperimentRolloutControlView(
+			"dashboard_insight_layout", 50, "RUNNING", "DEFAULT_CONFIG", "baseline", "admin@settlebook.dev", NOW, 0L
+		);
+		UxAnalyticsViews.TenantAbExperimentView tenantExperimentView = new UxAnalyticsViews.TenantAbExperimentView(
+			ID, ID, "refund_cta_test", "환불 CTA 개선", "하단 고정 카드가 환불 완료 전환을 높인다",
+			"/orders", "order-refund-submit", "control", "treatment", 50, "RUNNING", "TENANT_CUSTOM",
+			DAY, "admin@settlebook.dev", "admin@settlebook.dev", NOW, NOW, 0L
+		);
+		UxAnalyticsViews.TenantExperimentReportEntryView tenantExperimentReportEntryView =
+			new UxAnalyticsViews.TenantExperimentReportEntryView(tenantExperimentView, rolloutControlView, uxAbReportView);
 
 		Map<String, Object[]> args = new LinkedHashMap<>();
+		args.put("AbStatisticalComparisonView", new Object[]{"control", "treatment", 20.0, 45.0, 25.0, 125.0, 1.71, 0.087, -2.5, 52.5, false, 20, "NO_SIGNIFICANT_DIFFERENCE"});
+		args.put("AbVariantMetricsView", new Object[]{"control", 20L, 40L, 12L, 4L, 4L, 20.0, 90.0, 75.0, 50.0, 25.0, 0L, 0.0, 950L, 65L, 40L});
 		args.put("AccountCodeMapping", new Object[]{"1080", "4010", "4020", "2550", "2510", "8310", "8320", "2520", "8331", "8332"});
+		args.put("AccountSecurityProfileView", new Object[]{ID, ID, "admin@settlebook.dev", "TENANT_ADMIN", false, null, NOW_OFFSET, 10L, false, 1});
 		args.put("AccountingPeriodEventView", new Object[]{ID, "CLOSED", DAY, null, "월말 마감 확정", "admin@settlebook.dev", "SOLO_SELF_APPROVED", NOW_OFFSET});
 		args.put("AccountingPeriodStatusView", new Object[]{DAY, true, "SOLO_SELF_APPROVED", List.of(periodEventView)});
+		args.put("ActiveSessionView", new Object[]{ID, NOW_OFFSET, NOW_OFFSET, "127.0.0.1", "Mozilla/5.0", true});
 		args.put("AdminStoreView", new Object[]{ID, "CK-1", "강남점", "111-11-11111", "ACTIVE", NOW_OFFSET, NOW_OFFSET});
-		args.put("AdminUserView", new Object[]{ID, "admin@settlebook.dev", "TENANT_ADMIN", true, NOW_OFFSET, NOW_OFFSET});
+		args.put("AdminUserView", new Object[]{ID, "admin@settlebook.dev", "TENANT_ADMIN", true, 0, false, null, false, NOW_OFFSET, NOW_OFFSET, NOW_OFFSET});
+		args.put("AnalyticsTenantScopeView", new Object[]{ID, "CHICKEN_KING", "치킨킹", "ACTIVE"});
 		args.put("ArchitecturalLimitView", new Object[]{"L1", "메모리 경계", "Single-Flight", "한계", "완화"});
 		args.put("AuthResponse", new Object[]{"token", "Bearer", NOW, ID, ID, "admin@settlebook.dev", "TENANT_ADMIN"});
 		args.put("CapabilitiesView", new Object[]{"prod", ID.toString(), "TENANT_ADMIN", Map.of("dashboard_overview", true), List.of("dev_beta_analytics"), "settlebook-api-00008-ab1", Map.of("dashboard_insight_layout", "treatment")});
+		args.put("ChangePasswordRequest", new Object[]{"OldPass!2026", "NewPass!2027"});
 		args.put("CircuitBreakerStatus", new Object[]{"erp", "CLOSED", 0.0f, 0, 5, 0L});
 		args.put("CloseAccountingPeriodRequest", new Object[]{null, DAY, "월말 마감 확정"});
+		args.put("ConcurrencyLabHistoryPageView", new Object[]{List.of(concurrencyRunRecord), true, 1L, 3});
+		args.put("ConcurrencyLabRunRecordView", new Object[]{1L, "concurrencylab-exp1-c-1", "EXP1", "C", NOW, 165L, List.of(concurrencyVariantResult)});
+		args.put("ConcurrencyLabVariantResultView", new Object[]{"EXP1", "C", "C안", "FOR NO KEY UPDATE", "균형", 165L, fourAxisScore, Map.of("royalty", "3400"), List.of("통과")});
 		args.put("CouponPolicy", new Object[]{5_000, 5_000, 0, SettlementRuleSpec.VatCouponTreatment.REDUCE_SUPPLY});
 		args.put("CreateManualAdjustmentRequest", new Object[]{null, ID, DAY, "1080", "미수금", "4010", "매출", 15_000L, "정산 차액 수동 보정", "adj-20261217-01", null});
 		args.put("CreatePartialRefundRequest", new Object[]{null, DAY, 5_000L, "메뉴 일부 품절 환불", "pref-20261217-01"});
 		args.put("CreateRuleVersionRequest", new Object[]{null, NOW, ruleSpec});
 		args.put("CreateStoreRequest", new Object[]{null, "CK-SEONGSU", "성수직영점", "123-45-67890"});
+		args.put("CreateTenantExperimentRequest", new Object[]{"refund_cta_test", "환불 CTA 개선", "하단 고정 카드가 환불 완료 전환을 높인다", "/orders", "order-refund-submit", "control", "treatment", 50, DAY});
 		args.put("CreateUserRequest", new Object[]{null, "ops@settlebook.dev", "InitPass2026", "FINANCE_VIEWER"});
 		args.put("DailyBatchGenerationResult", new Object[]{DAY, 1, 2, List.of(ID)});
 		args.put("DailySettlementView", new Object[]{ID, ID, "CK-1", "강남점", DAY, "BAEMIN_SIM", 10, 1, 100_000L, 6_800L, 3_000L, 3_000L, 0L, 0L, 9_091L, 80_000L});
+		args.put("DisableTotpRequest", new Object[]{"CurPass!2026", "123456", null});
 		args.put("DispatchOutcome", new Object[]{ID, "SENT", "ERP-1", null});
 		args.put("ExperimentExecutionView", new Object[]{"ALL", NOW, 250L, true, List.of(execResultView)});
 		args.put("ExperimentReportView", new Object[]{"2026-12-17", List.of(scenarioReportView), List.of(limitView), List.of(cmdView)});
@@ -956,18 +1088,21 @@ class DtoContractGuardTest {
 		args.put("ExternalReconciliationDiffView", new Object[]{ID, DAY, "MATCHED", false, List.of("MATCHED"), ID, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, Map.of("truncated", false), "admin@settlebook.dev", NOW_OFFSET});
 		args.put("FourAxisScoreView", new Object[]{true, 0, "오류 0건", 61L, "61건/초", 55L, 125L, "p95 125ms", "LOW", "규칙 분기 필요"});
 		args.put("GenerateDailyBatchRequest", new Object[]{null, DAY});
+		args.put("IngestUxTelemetryRequest", new Object[]{List.of(uxEventInput)});
+		args.put("IngestUxTelemetryResponse", new Object[]{1, "dashboard_insight_layout", "control"});
 		args.put("IngestionOutcome", new Object[]{"PROCESSED", ID, "BAEMIN_SIM", "evt-1", DAY, ID, ID});
 		args.put("KeysetLedgerPage", new Object[]{List.of(entryView), true, DAY, ID});
 		args.put("LedgerDraft", new Object[]{DAY, EntryType.ORIGINAL, 10_000L, 10_000L, "분개", List.of(lineDraft1, lineDraft2)});
 		args.put("LedgerEntryView", new Object[]{ID, ID, DAY, 1, "ORIGINAL", null, 10_000L, 10_000L, "분개", NOW_OFFSET, List.of(lineView)});
 		args.put("LedgerLineDraft", new Object[]{(short) 1, EntrySide.DEBIT, "1080", "미수금", 10_000L, null});
 		args.put("LedgerLineView", new Object[]{(short) 1, "DEBIT", "1080", "미수금", 10_000L, null});
-		args.put("LockLabHistoryPageView", new Object[]{List.of(lockRunRecord), true, 1L, 3});
-		args.put("LockLabRunRecordView", new Object[]{1L, "locklab-exp1-c-1", "EXP1", "C", NOW, 165L, List.of(lockVariantResult)});
-		args.put("LockLabVariantResultView", new Object[]{"EXP1", "C", "C안", "FOR NO KEY UPDATE", "균형", 165L, fourAxisScore, Map.of("royalty", "3400"), List.of("통과")});
-		args.put("LoginRequest", new Object[]{"admin@settlebook.dev", "Settlebook!2026"});
+		args.put("LoginRequest", new Object[]{"admin@settlebook.dev", "Settlebook!2026", null, null});
+		args.put("LogoutAllSessionsResponse", new Object[]{2});
 		args.put("ManualAdjustmentResultView", new Object[]{ID, ID, ID, DAY, 15_000L, "SOLO_SELF_APPROVED", false, "[ADJUSTMENT|SOLO_SELF_APPROVED|admin@settlebook.dev] 보정", NOW_OFFSET});
 		args.put("MetricComparisonView", new Object[]{"erpPostCallsOnSuccess", "외부 POST 호출 수", "8", "1", "-7", true});
+		args.put("OffboardTenantRequest", new Object[]{null, "OFFBOARD-CHICKEN_KING", true, "계약 종료"});
+		args.put("OnboardTenantRequest", new Object[]{"NEW_BRAND", "신규 브랜드 본사", "owner@newbrand.co.kr", "StrongPass!2026", "NB-001", "신규 1호점", "123-45-67890"});
+		args.put("OnboardTenantResponse", new Object[]{ID, "NEW_BRAND", "신규 브랜드 본사", "ACTIVE", ID, "owner@newbrand.co.kr", ID, 1, "asia-northeast3", List.of(provisionedSecret), NOW_OFFSET});
 		args.put("OpsStatusView", new Object[]{"settlebook-api-00012-abc", 2L, 2L, 3L, 0L, 0L, 0L, 0L, 0L, DAY, NOW_OFFSET});
 		args.put("OrderDetailView", new Object[]{orderSummary, 5_000L, 30_000L, List.of(orderLedger), List.of(orderVoucher)});
 		args.put("OrderLedgerLineView", new Object[]{(short) 1, "DEBIT", "1080", "미수금", 10_000L, null});
@@ -976,26 +1111,49 @@ class DtoContractGuardTest {
 		args.put("OrderVoucherView", new Object[]{ID, DAY, ID, "idem-1", "ERP_SIM", "SENT", "ERP-1", 1, null, NOW_OFFSET, "ORIGINAL", 10_000L});
 		args.put("PartialRefundResultView", new Object[]{ID, ID, ID, DAY, 5_000L, 30_000L, "PARTIALLY_CANCELLED", false, "[PARTIAL_REFUND|ORD-1|admin@settlebook.dev] 환불", NOW_OFFSET});
 		args.put("PreviewSettlementRequest", new Object[]{null, null, null, orderInput});
+		args.put("ProvisionedWebhookSecretView", new Object[]{"BAEMIN_SIM", "abcd****ef01", "abcd0000ef01"});
 		args.put("ReconciliationRunView", new Object[]{ID, DAY, "MATCHED", 100_000L, 100_000L, 100_000L, 0L, Map.of("pendingVoucherCount", 0), NOW_OFFSET});
+		args.put("RecordAuditInspectionRequest", new Object[]{null, "2026-12", "월간 접속기록 이상 없음 확인"});
 		args.put("ReopenAccountingPeriodRequest", new Object[]{null, null, "오류 수정 위해 임시 해제", null});
 		args.put("ReproducibleCommandView", new Object[]{"CMD_ALL", "전체 실행", "make experiment", "설명"});
-		args.put("RetentionPurgeSummary", new Object[]{5, 12, List.of(), List.of(), NOW});
+		args.put("RetentionPurgeSummary", new Object[]{5, 12, 8, List.of(), List.of(), NOW});
 		args.put("RotateWebhookSecretRequest", new Object[]{null, "BAEMIN_SIM"});
 		args.put("RotateWebhookSecretResponse", new Object[]{ID, "BAEMIN_SIM", "abcd****ef01", "abcd0000ef01", true, NOW_OFFSET});
+		args.put("RouteEngagementView", new Object[]{"/", 40L, 20L, 50.0, 12L, 0L});
 		args.put("RoyaltyPolicy", new Object[]{SettlementRuleSpec.RoyaltyType.FLAT_RATE, 300, 0L, true, List.of(), 0});
 		args.put("RoyaltyTier", new Object[]{10_000_000L, 250});
 		args.put("RuleSnapshot", new Object[]{ID, ID, 1, NOW, ruleSpec});
+		args.put("RunConcurrencyLabRequest", new Object[]{"EXP1", "COMPARE_ALL"});
 		args.put("RunExperimentRequest", new Object[]{"ALL"});
-		args.put("RunLockLabRequest", new Object[]{"EXP1", "COMPARE_ALL"});
 		args.put("RunReconciliationRequest", new Object[]{null, DAY});
 		args.put("ScenarioExecutionResultView", new Object[]{"C2", "CONCURRENCY", "단일 전표 증폭", true, 120L, "통과", "make experiment SCENARIO=C2", Map.of("erpPostCallsOnSuccess", 1), List.of("POST 1회")});
+		args.put("SecurityAuditAnomalyView", new Object[]{"ACCOUNT_LOCKOUT_TRIGGERED", "HIGH", "ALL", 1L, "Account lockout detected"});
+		args.put("SecurityAuditLogView", new Object[]{ID, ID, "a***@settlebook.dev", "TENANT_ADMIN", "ACCESS_CONTROL", "USER_CREATED", "USER", ID.toString(), "SUCCESS", "127.0.0.1", "role=FINANCE_VIEWER", NOW_OFFSET});
+		args.put("SecurityAuditSummaryView", new Object[]{DAY, DAY, 10L, 2L, 1L, 0L, 0L, 1L, 2L, 0L, NOW_OFFSET, List.of(anomalyView)});
 		args.put("SettlementCalculationResult", new Object[]{DAY, 1, 32_000L, 3_000L, 1_000L, 0L, 0L, 26_364L, 2_636L, 0L, 2_176L, 960L, 31_000L, 27_864L, ledgerDraft});
 		args.put("SettlementOrderInput", new Object[]{"BAEMIN_SIM", "ORD-1", NOW, 32_000L, 3_000L, 1_000L, 0L, 0L, 0L, 0L, 0L});
 		args.put("SettlementRuleSpec", new Object[]{4, Map.of("BAEMIN_SIM", 680), false, couponPolicy, royaltyPolicy, SettlementRuleSpec.RoundingMode.HALF_UP, SettlementRuleSpec.VoucherGrouping.PER_ORDER, accounts});
+		args.put("StatutoryRetentionPolicyView", new Object[]{"COMMERCIAL_ACCOUNTING_BOOKS", "상법 제33조", 10, "PostgreSQL immutable trigger"});
 		args.put("StoreView", new Object[]{ID, "CK-1", "강남점", "111-11-11111", "ACTIVE"});
+		args.put("TenantAbExperimentView", new Object[]{ID, ID, "refund_cta_test", "환불 CTA 개선", "하단 고정 카드가 환불 완료 전환을 높인다", "/orders", "order-refund-submit", "control", "treatment", 50, "RUNNING", "TENANT_CUSTOM", DAY, "admin@settlebook.dev", "admin@settlebook.dev", NOW, NOW, 0L});
+		args.put("TenantComplianceExportView", new Object[]{"1.0", NOW_OFFSET, "asia-northeast3", ID, "CHICKEN_KING", "치킨킹", "ACTIVE", exportCounts, List.of(retentionPolicy), List.of(adminStoreView), List.of(adminUserView), List.of(exportRuleSummary), List.of(auditLogView)});
+		args.put("TenantExperimentReportEntryView", new Object[]{tenantExperimentView, rolloutControlView, uxAbReportView});
+		args.put("TenantExportCountsView", new Object[]{2L, 2L, 1L, 10L, 10L, 10L, 1L, 1L, 5L});
+		args.put("TenantExportRuleSummaryView", new Object[]{ID, 1, NOW_OFFSET, "admin@settlebook.dev", NOW_OFFSET});
+		args.put("TenantOffboardingReceiptView", new Object[]{ID, "CHICKEN_KING", "ARCHIVED", NOW_OFFSET, 2, true, 1, 1, List.of(retentionPolicy)});
+		args.put("TenantUsageMeterView", new Object[]{ID, "CHICKEN_KING", "2026-12", LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), "asia-northeast3", 2L, 2L, 10L, 1L, 11L, 10L, 1L, 0L, 5L, 20L, 300_000L, NOW_OFFSET});
+		args.put("TenantUxReportBundleView", new Object[]{ID, "CHICKEN_KING", "치킨킹", 14, NOW, List.of(tenantExperimentReportEntryView)});
+		args.put("TotpActivationView", new Object[]{true, NOW_OFFSET, List.of("ABCD-EFGH")});
+		args.put("TotpSetupView", new Object[]{"JBSWY3DPEHPK3PXP", "otpauth://totp/Settlebook:a@b.c?secret=JBSWY3DPEHPK3PXP", "Settlebook", "a@b.c"});
+		args.put("TrackedElementSummaryView", new Object[]{"ab-recon-cta", "ab-insight-banner", 10L, 0L, 4L});
+		args.put("ExperimentRolloutControlView", new Object[]{"dashboard_insight_layout", 50, "RUNNING", "DEFAULT_CONFIG", "baseline", "admin@settlebook.dev", NOW, 0L});
+		args.put("UpdateExperimentRolloutRequest", new Object[]{"SET_ROLLOUT", 50, "canary-50"});
 		args.put("UpdateStoreRequest", new Object[]{null, "성수직영점", "123-45-67890", "ACTIVE"});
 		args.put("UpdateUserRequest", new Object[]{null, "FINANCE_VIEWER", true});
-		args.put("VerifyExternalReconciliationRequest", new Object[]{null, DAY, List.of(extOrderItem)});
+		args.put("UxAbReportView", new Object[]{"dashboard_insight_layout", 14, 100L, 20L, NOW, List.of(abVariantView), abComparisonView, List.of(trackedElementView), List.of(routeEngagementView)});
+		args.put("UxTelemetryEventInput", new Object[]{"sess-1", "/", "PAGE_VIEW", null, null, null, null, null, null, null, "DESKTOP"});
+		args.put("VerifyExternalReconciliationRequest", new Object[]{null, DAY, List.of(extOrderItem), null});
+		args.put("VerifyTotpRequest", new Object[]{"123456"});
 		args.put("VoucherView", new Object[]{ID, DAY, ID, "idem-1", "ERP_SIM", "SENT", "ERP-1", 1, null, NOW_OFFSET, "ORIGINAL", 10_000L});
 		args.put("WebhookSecretSummaryView", new Object[]{ID, "BAEMIN_SIM", "dev-****cret", true, NOW_OFFSET, null});
 		return args;

@@ -1,0 +1,85 @@
+# ---
+# title: .github/workflows/ab-guardrail-watchdog.yml
+# description: 'OpenFeature UX A/B 리포트를 주기·수동 점검해 전환율 하락·분노 클릭 급증·LCP 회귀를 판정하고 필요 시 Control 0% 자동 롤백을 실행하는 0원 가드레일 워치독 워크플로'
+# authors: [coralstay, ai-antigravity]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-22'
+# updated_date: '2026-12-22'
+# ---
+
+name: OpenFeature A/B Guardrail Watchdog
+
+on:
+  schedule:
+    - cron: "0 2 * * 1"
+  workflow_dispatch:
+    inputs:
+      experiment_key:
+        description: "점검 대상 OpenFeature A/B 실험 키"
+        required: true
+        default: "dashboard_insight_layout"
+        type: string
+      window_days:
+        description: "집계 구간(일, 1~90)"
+        required: true
+        default: "14"
+        type: string
+      auto_rollback:
+        description: "회귀 탐지 시 Control 0% 자동 롤백 API 실행 여부"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ab-guardrail-watchdog
+  cancel-in-progress: false
+
+jobs:
+  ab-guardrail:
+    name: Evaluate OpenFeature UX A/B Guardrails
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      EXPERIMENT_KEY: ${{ inputs.experiment_key || 'dashboard_insight_layout' }}
+      WINDOW_DAYS: ${{ inputs.window_days || '14' }}
+      AUTO_ROLLBACK: ${{ inputs.auto_rollback && 'true' || 'false' }}
+      SETTLEBOOK_API_URL: ${{ vars.SETTLEBOOK_API_URL || 'https://settlebook-web-nwdgfa6bwq-du.a.run.app' }}
+      SETTLEBOOK_WATCHDOG_TOKEN: ${{ secrets.SETTLEBOOK_WATCHDOG_TOKEN }}
+      SETTLEBOOK_WATCHDOG_EMAIL: ${{ secrets.SETTLEBOOK_WATCHDOG_EMAIL }}
+      SETTLEBOOK_WATCHDOG_PASSWORD: ${{ secrets.SETTLEBOOK_WATCHDOG_PASSWORD }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify guardrail engine offline unit tests
+        run: python3 -m unittest scripts/test_evaluate_ab_guardrail.py -v
+
+      - name: Evaluate live OpenFeature A/B report (idle no-op if watchdog credentials are not configured)
+        run: |
+          set -euo pipefail
+          HAS_AUTH="false"
+          if [ -n "${SETTLEBOOK_WATCHDOG_TOKEN}" ]; then
+            HAS_AUTH="true"
+          elif [ -n "${SETTLEBOOK_WATCHDOG_EMAIL}" ] && [ -n "${SETTLEBOOK_WATCHDOG_PASSWORD}" ]; then
+            HAS_AUTH="true"
+          fi
+          if [ -z "${SETTLEBOOK_API_URL}" ] || [ "${HAS_AUTH}" != "true" ]; then
+            echo "### OpenFeature A/B 가드레일 워치독: 유휴 통과 (인증 시크릿 미설정)" >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+          ARGS=(
+            --api-url "${SETTLEBOOK_API_URL}"
+            --token-env SETTLEBOOK_WATCHDOG_TOKEN
+            --email-env SETTLEBOOK_WATCHDOG_EMAIL
+            --password-env SETTLEBOOK_WATCHDOG_PASSWORD
+            --experiment-key "${EXPERIMENT_KEY}"
+            --days "${WINDOW_DAYS}"
+            --step-summary "${GITHUB_STEP_SUMMARY}"
+          )
+          if [ "${AUTO_ROLLBACK}" = "true" ]; then
+            ARGS+=(--auto-rollback)
+          fi
+          python3 scripts/evaluate_ab_guardrail.py "${ARGS[@]}"

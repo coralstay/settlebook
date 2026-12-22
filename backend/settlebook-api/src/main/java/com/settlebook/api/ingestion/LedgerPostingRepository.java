@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-22'
 // ---
 // [왜] DDD(도메인 규칙 보호) + JPA(단건 상태/트랜잭션) + jOOQ(대량 3자 대사 및 집합 쿼리) 경계에 따라
 //   단건 원장 기장, 원분개 복원, 전표 생성, 트랜잭션 아웃박스 적재를 Spring Data JPA 쓰기 경로로 통일한다.
@@ -82,7 +82,7 @@ class LedgerPostingRepository {
 			draft.description(),
 			postedInstant
 		);
-		ledgerEntryRepository.saveAndFlush(header);
+		ledgerEntryRepository.save(header);
 
 		List<LedgerLineEntity> lineEntities = draft.lines().stream()
 			.map(line -> new LedgerLineEntity(
@@ -98,7 +98,7 @@ class LedgerPostingRepository {
 				postedInstant
 			))
 			.toList();
-		ledgerLineRepository.saveAllAndFlush(lineEntities);
+		ledgerLineRepository.saveAll(lineEntities);
 		return entryId;
 	}
 
@@ -165,7 +165,7 @@ class LedgerPostingRepository {
 			nowInstant,
 			nowInstant
 		);
-		voucherJpaRepository.saveAndFlush(voucherEntity);
+		voucherJpaRepository.save(voucherEntity);
 
 		String outboxPayload = objectMapper.writeValueAsString(Map.of(
 			"voucherId", voucherId.toString(),
@@ -189,7 +189,7 @@ class LedgerPostingRepository {
 			null,
 			nowInstant
 		);
-		outboxEventJpaRepository.saveAndFlush(outboxEntity);
+		outboxEventJpaRepository.save(outboxEntity);
 		return voucherId;
 	}
 

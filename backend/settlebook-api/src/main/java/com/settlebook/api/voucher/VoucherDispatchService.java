@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 외부 회계 전사적 자원 관리 시스템의 지연·장애가 데이터베이스 커넥션 풀 고갈로 전파되지 않게 트랜잭션 경계를 격리하고,
 //   상태 전이 규칙은 AccountingVoucher 도메인 객체에 위임하며, DAILY_STORE_BATCH 정책에서는 영업일·매장별 합산 전표를 원자 생성해야 한다.
@@ -19,12 +19,15 @@
 
 package com.settlebook.api.voucher;
 
+import com.settlebook.api.domain.settlement.AccountingPeriodEntity;
+import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.OutboxFlushRequestedEvent;
 import com.settlebook.api.kernel.VoucherStatus;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.Instant;
@@ -74,10 +77,19 @@ public class VoucherDispatchService {
 	private final ErpClientProperties properties;
 	private final Clock clock;
 	private final @Nullable ApplicationEventPublisher eventPublisher;
+	private final @Nullable MeterRegistry meterRegistry;
+	private final @Nullable AccountingPeriodJpaRepository accountingPeriodRepository;
 	private record DispatchKey(UUID tenantId, UUID voucherId) {
 	}
 
 	private record AccountSideKey(String entrySide, String accountCode) {
+	}
+
+	private record ConsolidatedStoreBatch(
+		List<UUID> entryIds,
+		long totalDebitKrw,
+		List<AccountingErpClient.ErpVoucherLine> aggregatedLines
+	) {
 	}
 
 	private final Set<UUID> activeBatchReplays = ConcurrentHashMap.newKeySet();
@@ -100,6 +112,55 @@ public class VoucherDispatchService {
 			accountingErpBulkhead,
 			properties,
 			clock,
+			null,
+			null
+		);
+	}
+
+	public VoucherDispatchService(
+		VoucherRepository voucherRepository,
+		TenantTransactionExecutor tenantTx,
+		AccountingErpClient erpClient,
+		CircuitBreaker accountingErpCircuitBreaker,
+		Semaphore accountingErpBulkhead,
+		ErpClientProperties properties,
+		Clock clock,
+		@Nullable ApplicationEventPublisher eventPublisher
+	) {
+		this(
+			voucherRepository,
+			tenantTx,
+			erpClient,
+			accountingErpCircuitBreaker,
+			accountingErpBulkhead,
+			properties,
+			clock,
+			eventPublisher,
+			null
+		);
+	}
+
+	public VoucherDispatchService(
+		VoucherRepository voucherRepository,
+		TenantTransactionExecutor tenantTx,
+		AccountingErpClient erpClient,
+		CircuitBreaker accountingErpCircuitBreaker,
+		Semaphore accountingErpBulkhead,
+		ErpClientProperties properties,
+		Clock clock,
+		@Nullable ApplicationEventPublisher eventPublisher,
+		@Nullable MeterRegistry meterRegistry
+	) {
+		this(
+			voucherRepository,
+			tenantTx,
+			erpClient,
+			accountingErpCircuitBreaker,
+			accountingErpBulkhead,
+			properties,
+			clock,
+			eventPublisher,
+			meterRegistry,
 			null
 		);
 	}
@@ -113,7 +174,9 @@ public class VoucherDispatchService {
 		Semaphore accountingErpBulkhead,
 		ErpClientProperties properties,
 		Clock clock,
-		@Nullable ApplicationEventPublisher eventPublisher
+		@Nullable ApplicationEventPublisher eventPublisher,
+		@Nullable MeterRegistry meterRegistry,
+		@Nullable AccountingPeriodJpaRepository accountingPeriodRepository
 	) {
 		this.voucherRepository = voucherRepository;
 		this.tenantTx = tenantTx;
@@ -123,6 +186,8 @@ public class VoucherDispatchService {
 		this.properties = properties;
 		this.clock = clock;
 		this.eventPublisher = eventPublisher;
+		this.meterRegistry = meterRegistry;
+		this.accountingPeriodRepository = accountingPeriodRepository;
 	}
 
 	public DispatchOutcome dispatch(@NonNull UUID tenantId, @NonNull UUID voucherId) {
@@ -177,6 +242,7 @@ public class VoucherDispatchService {
 			if (!permitAcquired) {
 				OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 				log.warn("ERP bulkhead saturated; deferring voucherId={} without consuming attemptCount", voucher.id());
+				recordDispatchMetric("DEFERRED_BULKHEAD");
 				return applyLockedTransition(
 					tenantId, voucherId,
 					fresh -> fresh.recordTransientDeferral("ERP_BULKHEAD_SATURATED: max concurrent ERP calls reached", now)
@@ -222,6 +288,7 @@ public class VoucherDispatchService {
 			OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 			log.warn("ERP circuit breaker OPEN; deferring voucherId={} without consuming attemptCount={} cbState={}",
 				voucher.id(), voucher.attemptCount(), erpCircuitBreaker.getState());
+			recordDispatchMetric("DEFERRED_CIRCUIT_OPEN");
 			return applyLockedTransition(
 				tenantId, voucherId,
 				fresh -> fresh.recordTransientDeferral("CIRCUIT_BREAKER_OPEN: " + cbEx.getMessage(), now)
@@ -233,6 +300,7 @@ public class VoucherDispatchService {
 				tenantId, voucherId,
 				fresh -> fresh.recordDispatchFailure(errorReason, properties.maxVoucherAttempts(), now) // ---- 3
 			);
+			recordDispatchMetric(outcome.status());
 			log.warn("ERP voucher dispatch failed voucherId={} status={} cbState={} reason={}",
 				voucher.id(), outcome.status(), erpCircuitBreaker.getState(), outcome.error());
 			return outcome;
@@ -249,10 +317,18 @@ public class VoucherDispatchService {
 			String existingNo = recoveredExternalNo;
 			log.info("Read-before-retry recovered already-posted ERP voucherId={} externalVoucherNo={}",
 				voucher.id(), existingNo);
+			recordDispatchMetric("RECOVERED_SENT");
 			return applyLockedTransition(tenantId, voucherId, fresh -> fresh.markSent(existingNo, sentAt));
 		}
 		String externalNo = response.externalVoucherNo();
+		recordDispatchMetric("SENT");
 		return applyLockedTransition(tenantId, voucherId, fresh -> fresh.markSent(externalNo, sentAt));
+	}
+
+	private void recordDispatchMetric(String outcome) {
+		if (meterRegistry != null) {
+			meterRegistry.counter("settlebook.voucher.dispatch.total", "outcome", outcome).increment();
+		}
 	}
 
 	private Optional<String> probeExistingVoucherOnErp(UUID tenantId, AccountingVoucher voucher) {
@@ -364,7 +440,19 @@ public class VoucherDispatchService {
 		ContractGuards.requireBusinessDateWindow(businessDate, "businessDate");
 		Instant now = clock.instant();
 		DailyBatchGenerationResult result = tenantTx.executeAsTenant(tenantId, () -> {
-			voucherRepository.acquireDailyBatchLock(tenantId, businessDate);
+			tenantTx.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
+			tenantTx.acquireAdvisoryXactLock("daily-batch:" + tenantId + ":" + businessDate);
+			if (accountingPeriodRepository != null) {
+				LocalDate closedThrough = accountingPeriodRepository
+					.findTopByTenantIdOrderBySequenceNoDescCreatedAtDescIdDesc(tenantId)
+					.map(AccountingPeriodEntity::getClosedThroughDate)
+					.orElse(null);
+				if (closedThrough != null && !businessDate.isAfter(closedThrough)) {
+					throw new IllegalStateException(
+						"Cannot generate DAILY_STORE_BATCH vouchers into closed accounting period through " + closedThrough
+					);
+				}
+			}
 			List<VoucherRepository.UnvoucheredEntryRecord> unvouchered =
 				voucherRepository.findUnvoucheredOriginalEntries(businessDate);
 			if (unvouchered.isEmpty()) {
@@ -382,42 +470,14 @@ public class VoucherDispatchService {
 			}
 			List<UUID> createdIds = new ArrayList<>(byStore.size());
 			for (Map.Entry<UUID, List<VoucherRepository.UnvoucheredEntryRecord>> storeGroup : byStore.entrySet()) {
-				UUID storeId = storeGroup.getKey();
-				List<VoucherRepository.UnvoucheredEntryRecord> entries = storeGroup.getValue();
-				List<UUID> entryIds = new ArrayList<>(entries.size());
-				long totalDebitKrw = 0L;
-				Map<AccountSideKey, Long> summedAmounts = new LinkedHashMap<>();
-				Map<AccountSideKey, String> accountNames = new LinkedHashMap<>();
-				for (VoucherRepository.UnvoucheredEntryRecord entry : entries) {
-					entryIds.add(entry.entryId());
-					totalDebitKrw = Math.addExact(totalDebitKrw, entry.totalDebitKrw());
-					for (VoucherRepository.RawLedgerLineRecord line : linesByEntry.getOrDefault(entry.entryId(), List.of())) {
-						AccountSideKey key = new AccountSideKey(line.entrySide(), line.accountCode());
-						summedAmounts.merge(key, line.amountKrw(), Math::addExact);
-						accountNames.putIfAbsent(key, line.accountName());
-					}
-				}
-				String memo = "DAILY_BATCH(" + entries.size() + "건)";
-				List<AccountingErpClient.ErpVoucherLine> aggregatedLines = summedAmounts.entrySet().stream()
-					.sorted((a, b) -> {
-						int sideCmp = a.getKey().entrySide().compareTo(b.getKey().entrySide());
-						return sideCmp != 0 ? sideCmp : a.getKey().accountCode().compareTo(b.getKey().accountCode());
-					})
-					.map(e -> new AccountingErpClient.ErpVoucherLine(
-						e.getKey().entrySide(),
-						e.getKey().accountCode(),
-						accountNames.get(e.getKey()),
-						e.getValue(),
-						memo
-					))
-					.toList();
+				ConsolidatedStoreBatch batch = consolidateStoreEntries(storeGroup.getValue(), linesByEntry);
 				UUID voucherId = voucherRepository.persistDailyStoreBatchVoucher(
 					tenantId,
-					storeId,
+					storeGroup.getKey(),
 					businessDate,
-					entryIds,
-					totalDebitKrw,
-					aggregatedLines,
+					batch.entryIds(),
+					batch.totalDebitKrw(),
+					batch.aggregatedLines(),
 					now
 				);
 				createdIds.add(voucherId);
@@ -430,13 +490,47 @@ public class VoucherDispatchService {
 		return result;
 	}
 
+	private ConsolidatedStoreBatch consolidateStoreEntries(
+		List<VoucherRepository.UnvoucheredEntryRecord> entries,
+		Map<UUID, List<VoucherRepository.RawLedgerLineRecord>> linesByEntry
+	) {
+		List<UUID> entryIds = new ArrayList<>(entries.size());
+		long totalDebitKrw = 0L;
+		Map<AccountSideKey, Long> summedAmounts = new LinkedHashMap<>();
+		Map<AccountSideKey, String> accountNames = new LinkedHashMap<>();
+		for (VoucherRepository.UnvoucheredEntryRecord entry : entries) {
+			entryIds.add(entry.entryId());
+			totalDebitKrw = Math.addExact(totalDebitKrw, entry.totalDebitKrw());
+			for (VoucherRepository.RawLedgerLineRecord line : linesByEntry.getOrDefault(entry.entryId(), List.of())) {
+				AccountSideKey key = new AccountSideKey(line.entrySide(), line.accountCode());
+				summedAmounts.merge(key, line.amountKrw(), Math::addExact);
+				accountNames.putIfAbsent(key, line.accountName());
+			}
+		}
+		String memo = "DAILY_BATCH(" + entries.size() + "건)";
+		List<AccountingErpClient.ErpVoucherLine> aggregatedLines = summedAmounts.entrySet().stream()
+			.sorted((a, b) -> {
+				int sideCmp = a.getKey().entrySide().compareTo(b.getKey().entrySide());
+				return sideCmp != 0 ? sideCmp : a.getKey().accountCode().compareTo(b.getKey().accountCode());
+			})
+			.map(e -> new AccountingErpClient.ErpVoucherLine(
+				e.getKey().entrySide(),
+				e.getKey().accountCode(),
+				accountNames.get(e.getKey()),
+				e.getValue(),
+				memo
+			))
+			.toList();
+		return new ConsolidatedStoreBatch(entryIds, totalDebitKrw, aggregatedLines);
+	}
+
 	public List<VoucherView> listVouchers(
 		@NonNull UUID tenantId,
 		@Nullable String status,
 		@Nullable LocalDate businessDate
 	) {
 		VoucherStatus statusFilter = (status != null && !status.isBlank()) ? VoucherStatus.fromCode(status) : null;
-		return tenantTx.executeAsTenant(tenantId, () -> voucherRepository.listViews(statusFilter, businessDate));
+		return tenantTx.executeAsTenantReadOnly(tenantId, () -> voucherRepository.listViews(statusFilter, businessDate));
 	}
 
 	public CircuitBreakerStatus circuitBreakerStatus() {

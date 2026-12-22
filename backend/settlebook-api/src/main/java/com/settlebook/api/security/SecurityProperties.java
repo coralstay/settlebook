@@ -1,25 +1,24 @@
 // ---
 // title: settlebook-api/security/SecurityProperties
-// description: 'JWT·웹훅 허용 시각 오차·리프레시 쿠키 보안 설정을 바인딩하는 타입 안전 프로퍼티 레코드'
-// authors: [coralstay]
+// description: 'JWT(다중 JWKS 키 회전 포함)·웹훅(허용 시각 오차·AES-256-GCM 봉투 암호화 키 회전)·리프레시 쿠키 보안 설정 프로퍼티 레코드'
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-21'
 // ---
-// [왜] 인증 토큰 수명, PEM 키, 웹훅 재전송 허용 창, 쿠키 보안 속성을 여러 클래스에 문자열로 흩뿌리지 않고
-//   settlebook.security 네임스페이스 아래 안전한 기본값과 함께 단일 불변 객체로 관리해야 했다.
-// [동작] 입력: application.yml·환경 변수의 settlebook.security.* 속성 → 처리: 레코드 컴팩트 생성자에서
-//   null·공백 항목을 안전한 기본값(액세스 15분, 리프레시 7일, 웹훅 오차 5분, SameSite=Strict)으로 보정 →
-//   출력: 불변 SecurityProperties 스프링 설정 빈.
-// [확인] M2SecurityAndRulesIntegrationTest · SettlebookApiApplicationTests(./gradlew check, 2026-12-13).
-// [한계] 음수·0 Duration이나 잘못된 SameSite 문자열에 대한 Bean Validation 검증은 두지 않았으며,
-//   운영 배포 시 cookie.secure=true 및 PEM 키 주입은 외부 환경 설정에 의존한다.
+// [왜] 인증 토큰 수명, RS256 현재/이전 공개키(JWKS 회전), 웹훅 재전송 창 및 비밀 키 봉투 암호화 마스터 키,
+//   쿠키 보안 속성을 단일 불변 객체(settlebook.security)로 관리해야 무중단 키 회전과 안전한 기본값을 보장한다.
+// [동작] application.yaml·환경 변수의 settlebook.security.* 속성을 바인딩하고, null·공백 항목을 안전한 기본값
+//   (액세스 15분, 리프레시 7일, 웹훅 오차 5분, 암호화 키 ID k1/k0, SameSite=Strict)으로 보정한다.
+// [확인] JwtKeyConfigTest, WebhookSecretCipherTest, M2SecurityAndRulesIntegrationTest, WebMvcSliceTest로 검증한다.
+// [한계] 운영 환경의 PEM·AES 마스터 키 주입과 cookie.secure=true 활성화는 외부 Secret Manager 및 환경 변수에 의존한다.
 
 package com.settlebook.api.security;
 
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
 @ConfigurationProperties(prefix = "settlebook.security")
 public record SecurityProperties(
@@ -29,10 +28,19 @@ public record SecurityProperties(
 ) {
 	public SecurityProperties {
 		if (jwt == null) {
-			jwt = new JwtProperties("settlebook-settlement-api", Duration.ofMinutes(15), Duration.ofDays(7), null, null);
+			jwt = new JwtProperties(
+				"settlebook-settlement-api",
+				Duration.ofMinutes(15),
+				Duration.ofDays(7),
+				null,
+				null,
+				null,
+				null,
+				null
+			);
 		}
 		if (webhook == null) {
-			webhook = new WebhookProperties(Duration.ofMinutes(5));
+			webhook = new WebhookProperties(Duration.ofMinutes(5), null, "k1", null, "k0");
 		}
 		if (cookie == null) {
 			cookie = new CookieProperties("settlebook_refresh_token", false, "Strict");
@@ -44,8 +52,12 @@ public record SecurityProperties(
 		Duration accessTokenTtl,
 		Duration refreshTokenTtl,
 		String publicKeyPem,
-		String privateKeyPem
+		String privateKeyPem,
+		String keyId,
+		String previousPublicKeyPem,
+		String previousKeyId
 	) {
+		@ConstructorBinding
 		public JwtProperties {
 			if (issuer == null || issuer.isBlank()) {
 				issuer = "settlebook-settlement-api";
@@ -57,13 +69,40 @@ public record SecurityProperties(
 				refreshTokenTtl = Duration.ofDays(7);
 			}
 		}
+
+		public JwtProperties(
+			String issuer,
+			Duration accessTokenTtl,
+			Duration refreshTokenTtl,
+			String publicKeyPem,
+			String privateKeyPem
+		) {
+			this(issuer, accessTokenTtl, refreshTokenTtl, publicKeyPem, privateKeyPem, null, null, null);
+		}
 	}
 
-	public record WebhookProperties(Duration maxClockSkew) {
+	public record WebhookProperties(
+		Duration maxClockSkew,
+		String encryptionKeyBase64,
+		String encryptionKeyId,
+		String previousEncryptionKeyBase64,
+		String previousEncryptionKeyId
+	) {
+		@ConstructorBinding
 		public WebhookProperties {
 			if (maxClockSkew == null) {
 				maxClockSkew = Duration.ofMinutes(5);
 			}
+			if (encryptionKeyId == null || encryptionKeyId.isBlank()) {
+				encryptionKeyId = "k1";
+			}
+			if (previousEncryptionKeyId == null || previousEncryptionKeyId.isBlank()) {
+				previousEncryptionKeyId = "k0";
+			}
+		}
+
+		public WebhookProperties(Duration maxClockSkew) {
+			this(maxClockSkew, null, "k1", null, "k0");
 		}
 	}
 

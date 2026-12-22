@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-14'
-updated_date: '2026-12-14'
+updated_date: '2026-12-22'
 ---
 
 # Settlebook OWASP 보안 감사 및 조치 리포트
@@ -98,3 +98,17 @@ updated_date: '2026-12-14'
 - **데모 시드 및 시뮬레이터 경로 격리**: 현재 검수 편의를 위해 `SPRING_PROFILES_ACTIVE=demo`와 `/sim/**`·`/swagger-ui/**` 인그레스 경로가 열려 있습니다. 실제 고객사 운영 전환 시 `prod` 프로필(`LocalDemoDataSeeder` 비활성화)로 전환하고 `/sim`·`/swagger-ui`·`/v3/api-docs`는 사내 VPN 또는 `Identity-Aware Proxy` 내부 경로로 제한해야 합니다.
 - **Next.js `CSP` `'unsafe-inline'`**: Next.js 16 정적 하이드레이션과 차트 인라인 스타일 호환을 위해 `script-src`/`style-src`에 `'unsafe-inline'`을 유지했습니다. 추후 동적 미들웨어 기반 요청별 암호학적 `Nonce` 방식으로 고도화할 수 있습니다.
 - **컨테이너 서명 및 쿠버네티스 `NetworkPolicy`**: 이미지 다이제스트 고정과 `Cosign`/`Binary Authorization` 서명 검증, 네임스페이스 내부 포드 간 `NetworkPolicy` 세분화는 2단계 보안 고도화 범위로 남겨둡니다.
+
+---
+
+## 6. 2차 보안·규제 준수 감사 업데이트 (`2026-12-21` ~ `2026-12-22` · Cloud Run 서버리스 · `Flyway V9~V11`)
+
+1차 감사(`2026-12-14` GKE Autopilot) 이후 서버리스 아키텍처 전환(`Cloud Run v2`)과 무료(`$0`) 범위의 법령·보안 심화 강화를 완료해 1차 잔여 항목 상당수를 해소했습니다. 상세 법령·KISA 추적표는 [SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md](../SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md)를 단일 정본으로 삼습니다.
+
+| 1차 잔여 과제 또는 신규 기준 | 2차 보강 구현 내역 | 검증 근거 (`Verify`) |
+| :--- | :--- | :--- |
+| **Next.js `CSP` `'unsafe-inline'` 제거** | 요청별 128비트 암호학적 `Nonce` + `'strict-dynamic'` `Content Security Policy (콘텐츠 보안 정책)` 적용(`frontend/src/lib/csp.ts`, `frontend/src/proxy.ts`), `HSTS preload`, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`, `Permissions-Policy(usb=())` 추가 | `frontend/e2e/platform.spec.ts` (2회 로드 Nonce 유일성 및 전 헤더 단언) |
+| **데모·문서 경로 상용 격리 및 내부 IAM** | `Terraform` `enable_demo_profile=false` 연동으로 비데모 `serverless` 프로필 및 `SETTLEBOOK_SECURITY_PUBLIC_DOCS_ENABLED=false` 자동 전환, `restrict_internal_run_invoker=true` 시 `X-Serverless-Authorization` OIDC ID 토큰 프록시 강제 | `infra/terraform/cloudrun.tf`, `gcp_stack.tftest.hcl`, `frontend/src/proxy.test.ts` |
+| **다중 키 회전 및 저장 키 암호화** | `RFC 7517/7638` 다중 `JWKS kid` 무중단 키 회전(`GET /.well-known/jwks.json`), 웹훅 비밀키·TOTP 비밀키 `AES-256-GCM` 봉투 암호화(`WebhookSecretCipher`), `Secret Manager` 6번째 무료 시크릿 + 시크릿별 개별 IAM 최소 권한(`google_secret_manager_secret_iam_member`) | `JwtKeyConfigTest`, `WebhookSecretCipherTest`, `make gcp-validate` (`8/8`) |
+| **계정 잠금 · 2차 인증(TOTP) · 세션 통제 · 비밀번호 사전** | `V10/V11` 5회 연속 실패 15분 계정 잠금·관리자 해제, `RFC 4226/6238` `TOTP` 2차 인증 + 일회용 SHA-256 복구 코드, 자가 비밀번호 변경(타 기기 세션 폐기) + `NIST SP 800-63B-4` 오프라인 흔한 비밀번호·순차문자·키보드 패턴 차단(`PasswordPolicyValidator`), 다중 기기 활성 세션 조회·개별/전체 폐기 | `TotpAuthenticatorTest`, `AdminSecretMaskerPropertyTest`, `ComplianceHardeningIntegrationTest`, `frontend/e2e/account-security.spec.ts` |
+| **불변 접속기록 · 월간 이상행위 점검 · 오프보딩 · `security.txt`** | `V10` `security_audit_logs` 불변 RLS 테이블, 5대 이상행위 자동 탐지(`SecurityAuditAnomalyAnalyzer`), 월간 점검 서명·수식 방어 CSV 내보내기, 클라우드컴퓨팅법 데이터 이식성 JSON 및 확인 문구 기반 테넌트 오프보딩(`TenantComplianceService`), `RFC 9116 /.well-known/security.txt`(백엔드·프론트엔드 이중 제공), `ArchUnit` `23/23` | `SecurityAuditAnomalyAnalyzerTest`, `ComplianceHardeningIntegrationTest`, `ArchitectureBoundaryTest`, `make security` (`Gitleaks 0`, `Trivy 0/24`) |

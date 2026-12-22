@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 재무 담당자가 기간별 점포 정산 내역과 개별 복식부기 원장의 차변·대변 분개 균형(DEBIT == CREDIT)을
 //   OFFSET 성능 저하 없는 키셋 커서 탐색으로 감사하고, Excel 호환 CSV 파일로 즉시 내보낼 수 있어야 한다.
@@ -16,21 +16,16 @@
 
 "use client";
 
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronUp,
-  Download,
-  Search,
-} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Download, Search } from "lucide-react";
 import { apiClient, DailySettlementView, KeysetLedgerPage } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
+import { LedgerTAccountRow } from "@/components/ledgers/ledger-t-account-row";
+import { PageContextGuide } from "@/components/page-context-guide";
+import { LEDGERS_CONTEXT_GUIDE } from "@/components/page-context-guides";
 import { triggerCsvDownload } from "@/lib/csv-download";
-import { cn, formatKrw, formatKstDateTime, monthStartKstIso, todayKstIso } from "@/lib/format";
+import { cn, formatKrw, monthStartKstIso, todayKstIso } from "@/lib/format";
+import { useStableAccessToken } from "@/lib/use-stable-access-token";
 
 interface CursorPoint {
   date: string | null;
@@ -48,13 +43,9 @@ export default function LedgersPage() {
   const [cursorStack, setCursorStack] = useState<CursorPoint[]>([{ date: null, id: null }]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  const accessTokenRef = useRef<string | null>(session?.accessToken ?? null);
+  const accessTokenRef = useStableAccessToken(session?.accessToken);
   const abortRef = useRef<AbortController | null>(null);
   const userId = session?.userId ?? null;
-
-  useEffect(() => {
-    accessTokenRef.current = session?.accessToken ?? null;
-  }, [session?.accessToken]);
 
   const fetchAll = useCallback(
     async (cursor: CursorPoint, resetDaily: boolean): Promise<boolean> => {
@@ -89,7 +80,7 @@ export default function LedgersPage() {
         }
       }
     },
-    [from, to, notify]
+    [accessTokenRef, from, to, notify]
   );
 
   // Trigger initial & date-range fetch on userId/date change only (not on background 13.5-min token refresh)
@@ -123,7 +114,7 @@ export default function LedgersPage() {
       cancelled = true;
       controller.abort();
     };
-  }, [userId, from, to, notify]);
+  }, [accessTokenRef, userId, from, to, notify]);
 
   function handleSearch() {
     if (from && to && from > to) {
@@ -182,6 +173,8 @@ export default function LedgersPage() {
 
   return (
     <div className="space-y-6">
+      <PageContextGuide guide={LEDGERS_CONTEXT_GUIDE} />
+
       {/* Filter Bar */}
       <section className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs flex flex-wrap items-end gap-3">
         <div>
@@ -363,143 +356,14 @@ export default function LedgersPage() {
                   </td>
                 </tr>
               ) : (
-                page.items.map((entry) => {
-                  const isOpen = expandedId === entry.id;
-                  const debits = entry.lines.filter((l) => l.entrySide === "DEBIT");
-                  const credits = entry.lines.filter((l) => l.entrySide === "CREDIT");
-                  const balanced = entry.totalDebitKrw === entry.totalCreditKrw;
-
-                  return (
-                    <Fragment key={entry.id}>
-                      <tr
-                        tabIndex={0}
-                        aria-expanded={isOpen}
-                        onClick={() => setExpandedId(isOpen ? null : entry.id)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            setExpandedId(isOpen ? null : entry.id);
-                          }
-                        }}
-                        className={cn(
-                          "cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500",
-                          isOpen ? "bg-indigo-50/50" : "hover:bg-slate-50/80"
-                        )}
-                      >
-                        <td className="py-3 pl-2 text-slate-400">
-                          {isOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                        </td>
-                        <td className="py-3 pr-3 font-mono text-slate-600">{entry.businessDate}</td>
-                        <td className="py-3 pr-3">
-                          <span
-                            className={cn(
-                              "inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold",
-                              entry.entryType === "REVERSAL"
-                                ? "bg-rose-100 text-rose-700"
-                                : "bg-indigo-100 text-indigo-700"
-                            )}
-                          >
-                            {entry.entryType}
-                          </span>
-                        </td>
-                        <td className="py-3 pr-3 font-mono text-slate-600">v{entry.ruleVersion}</td>
-                        <td className="py-3 pr-3 text-right tabular-nums font-semibold text-slate-900">
-                          {formatKrw(entry.totalDebitKrw)}
-                        </td>
-                        <td className="py-3 pr-3 text-right tabular-nums font-semibold text-slate-900">
-                          {formatKrw(entry.totalCreditKrw)}
-                        </td>
-                        <td className="py-3 pr-3">
-                          <span
-                            className={cn(
-                              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold",
-                              balanced ? "bg-emerald-50 text-emerald-700" : "bg-rose-100 text-rose-700"
-                            )}
-                          >
-                            {balanced ? <CheckCircle2 className="h-3 w-3" /> : <AlertTriangle className="h-3 w-3" />}
-                            {balanced ? "BALANCED" : "UNBALANCED"}
-                          </span>
-                        </td>
-                        <td className="py-3">
-                          <p className="text-slate-800 font-medium">{entry.description}</p>
-                          <p className="text-[11px] text-slate-400 font-mono">
-                            {formatKstDateTime(entry.postedAt)} · {entry.lines.length} lines
-                          </p>
-                        </td>
-                      </tr>
-
-                      {isOpen && (
-                        <tr className="bg-slate-50/90">
-                          <td colSpan={8} className="p-4">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                              {/* DEBIT column */}
-                              <div className="rounded-xl border border-indigo-200/70 bg-white p-4">
-                                <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-2.5">
-                                  <span className="text-xs font-bold text-indigo-700">차변 (DEBIT)</span>
-                                  <span className="text-xs font-bold tabular-nums text-slate-900">
-                                    합계 {formatKrw(entry.totalDebitKrw)}
-                                  </span>
-                                </div>
-                                <div className="space-y-2">
-                                  {debits.map((line) => (
-                                    <div
-                                      key={line.lineNo}
-                                      className="flex items-start justify-between gap-2 text-xs"
-                                    >
-                                      <div>
-                                        <span className="font-mono text-[11px] text-indigo-600 mr-1.5">
-                                          {line.accountCode}
-                                        </span>
-                                        <span className="font-semibold text-slate-800">{line.accountName}</span>
-                                        {line.memo && (
-                                          <p className="text-[11px] text-slate-400 mt-0.5">{line.memo}</p>
-                                        )}
-                                      </div>
-                                      <span className="font-semibold tabular-nums text-slate-900 shrink-0">
-                                        {formatKrw(line.amountKrw)}
-                                      </span>
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-
-                              {/* CREDIT column */}
-                              <div className="rounded-xl border border-emerald-200/70 bg-white p-4">
-                                <div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-2.5">
-                                  <span className="text-xs font-bold text-emerald-700">대변 (CREDIT)</span>
-                                  <span className="text-xs font-bold tabular-nums text-slate-900">
-                                    합계 {formatKrw(entry.totalCreditKrw)}
-                                  </span>
-                                </div>
-                                <div className="space-y-2">
-                                  {credits.map((line) => (
-                                    <div
-                                      key={line.lineNo}
-                                      className="flex items-start justify-between gap-2 text-xs"
-                                    >
-                                      <div>
-                                        <span className="font-mono text-[11px] text-emerald-600 mr-1.5">
-                                          {line.accountCode}
-                                        </span>
-                                        <span className="font-semibold text-slate-800">{line.accountName}</span>
-                                        {line.memo && (
-                                          <p className="text-[11px] text-slate-400 mt-0.5">{line.memo}</p>
-                                        )}
-                                      </div>
-                                      <span className="font-semibold tabular-nums text-slate-900 shrink-0">
-                                        {formatKrw(line.amountKrw)}
-                                      </span>
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  );
-                })
+                page.items.map((entry) => (
+                  <LedgerTAccountRow
+                    key={entry.id}
+                    entry={entry}
+                    isOpen={expandedId === entry.id}
+                    onToggle={(entryId) => setExpandedId((prev) => (prev === entryId ? null : entryId))}
+                  />
+                ))
               )}
             </tbody>
           </table>

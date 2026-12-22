@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 수작업 대표 시나리오나 0-스위치(단일 간선)만 돌리면 연속 조작 조합(예: 2페이지→1페이지 즉시 복귀, 키보드 펼침→엔터 접힘,
 //   신규 폼 취소 후 재오픈→발효)과 비허용 전이(Sneak Path: 초기 상태에서 취소·이전 버튼 차단)에서 발생하는 회귀를 놓친다.
@@ -32,12 +32,12 @@ import {
 import {
   AUTH_DECISION_DAG,
   buildEulerianRouteTransitionTour,
+  CONCURRENCY_LAB_GRAPH,
   CONSOLE_ROUTES,
   enumerateDagDecisionPaths,
   enumerateEdgePairs,
   INTERNAL_PAGE_LINKS,
   LEDGER_STATE_GRAPH,
-  LOCK_LAB_GRAPH,
   RULE_STATE_GRAPH,
   SIMULATOR_STATE_GRAPH,
   solveBitmaskRouteTour,
@@ -55,10 +55,12 @@ const ROUTE_TITLES: Record<ConsoleRoute, string> = {
   "/orders": "주문 검색 · 부분 환불",
   "/rules": "정산 규칙 · 시뮬레이터",
   "/reconciliation": "3자 차액 대사",
-  "/lock-lab": "동시성 · 락 4축 실험실",
   "/vouchers": "회계 전표 · 회로 차단기",
-  "/simulator": "외부 시뮬레이터 · 장애 주입",
   "/admin": "운영 관리 · 비밀키 회전",
+  "/labs": "실험실 맵 · 기능↔장애 매트릭스",
+  "/concurrency-lab": "동시성 · 락 · 균형 실험실",
+  "/simulator": "웹훅 · 카오스 장애 실험실",
+  "/labs/ux-analytics": "UX 태깅 · A/B 리포트 실험실",
 };
 
 const VOUCHER_FILTER_META: Record<
@@ -73,7 +75,7 @@ const VOUCHER_FILTER_META: Record<
 };
 
 test("executes the complete N*(N-1) directed route transition Eulerian tour without full reloads", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
 
   // Arrange
   const bitmaskTour = solveBitmaskRouteTour(CONSOLE_ROUTES);
@@ -166,14 +168,14 @@ test("traverses every internal in-page link and verifies empty states across con
   await expect(
     page.getByText("실행된 대사 이력이 없습니다. 상단에서 영업일을 선택해 대사를 실행해 보세요.")
   ).toBeVisible();
-  await page.getByRole("link", { name: /동시성 · 락 4축 실험실로 이동/ }).click();
-  await expect(page).toHaveURL("/lock-lab");
-  await expect(page.getByTestId("lock-lab-why-reconciliation")).toBeVisible();
-  coveredLinkIds.add("link:recon-to-lock-lab");
+  await page.getByRole("link", { name: /동시성 제어 4축 실험실로 이동/ }).click();
+  await expect(page).toHaveURL("/concurrency-lab");
+  await expect(page.getByTestId("concurrency-lab-why-reconciliation")).toBeVisible();
+  coveredLinkIds.add("link:recon-to-concurrency-lab");
 
   await page.getByRole("link", { name: /3자 차액 대사 화면 보기/ }).click();
   await expect(page).toHaveURL("/reconciliation");
-  coveredLinkIds.add("link:lock-lab-to-recon");
+  coveredLinkIds.add("link:concurrency-lab-to-recon");
 
   await page.goto("/vouchers");
   await expect(page.getByText("표시할 회계 전표가 없습니다.")).toBeVisible();
@@ -701,22 +703,22 @@ test("covers every mobile drawer close path: X button, backdrop click, and menu 
   await expect(page.getByRole("navigation")).toBeHidden();
 });
 
-test("executes 100% of LOCK_LAB_GRAPH 1-Switch (7 edge pairs), sticky 4-axis header, pure HTTP keyset infinite scroll, and dark mode", async ({
+test("executes 100% of CONCURRENCY_LAB_GRAPH 1-Switch (7 edge pairs), sticky 4-axis header, pure HTTP keyset infinite scroll, and dark mode", async ({
   page,
   backend,
 }) => {
   test.setTimeout(60_000);
 
   // Arrange
-  const walk = solveEdgePairCoverWalk(LOCK_LAB_GRAPH, "EXP1_VIEW");
-  const expectedPairs = enumerateEdgePairs(LOCK_LAB_GRAPH);
+  const walk = solveEdgePairCoverWalk(CONCURRENCY_LAB_GRAPH, "EXP1_VIEW");
+  const expectedPairs = enumerateEdgePairs(CONCURRENCY_LAB_GRAPH);
   const executedEdgeIds = new Set<string>();
   const executedPairIds = new Set<string>();
   let prevEdgeId: string | null = null;
 
-  await page.goto("/lock-lab");
-  await expect(page.getByTestId("lock-lab-why-reconciliation")).toBeVisible();
-  await expect(page.getByTestId("lock-lab-theory-glossary")).toBeVisible();
+  await page.goto("/concurrency-lab");
+  await expect(page.getByTestId("concurrency-lab-why-reconciliation")).toBeVisible();
+  await expect(page.getByTestId("concurrency-lab-theory-glossary")).toBeVisible();
   await expect(page.getByTestId("chapter-1-schema-sync")).toBeVisible();
   await expect(page.getByTestId("chapter-2-flush-lifecycle")).toBeVisible();
   await expect(page.getByTestId("chapter-3-pg-locks")).toBeVisible();
@@ -755,7 +757,7 @@ test("executes 100% of LOCK_LAB_GRAPH 1-Switch (7 edge pairs), sticky 4-axis hea
         await expect(page.getByTestId("variant-card-EXP1-C")).toBeVisible();
         break;
       default:
-        throw new Error(`처리되지 않은 4축 락 실험실 전이: ${step.action}`);
+        throw new Error(`처리되지 않은 동시성 제어 4축 실험실 전이: ${step.action}`);
     }
     if (prevEdgeId !== null) executedPairIds.add(`${prevEdgeId}>>${step.id}`);
     prevEdgeId = step.id;
@@ -763,17 +765,17 @@ test("executes 100% of LOCK_LAB_GRAPH 1-Switch (7 edge pairs), sticky 4-axis hea
   }
 
   // Assert 100% 0-Switch & 1-Switch coverage via pure HTTP REST (zero gRPC calls!)
-  expect(executedEdgeIds).toEqual(new Set(LOCK_LAB_GRAPH.edges.map((e) => e.id)));
+  expect(executedEdgeIds).toEqual(new Set(CONCURRENCY_LAB_GRAPH.edges.map((e) => e.id)));
   expect(executedPairIds).toEqual(new Set(expectedPairs.map((p) => p.id)));
-  expect(backend.requestsTo("POST", "/api/v1/experiments/lock-lab/run").length).toBeGreaterThanOrEqual(2);
-  expect(backend.requestsTo("GET", "/api/v1/experiments/lock-lab/runs").length).toBeGreaterThanOrEqual(2);
+  expect(backend.requestsTo("POST", "/api/v1/experiments/concurrency-lab/run").length).toBeGreaterThanOrEqual(2);
+  expect(backend.requestsTo("GET", "/api/v1/experiments/concurrency-lab/runs").length).toBeGreaterThanOrEqual(2);
   expect(backend.requestsTo("POST", "/api/grpc/experiments/stream")).toHaveLength(0);
 
   // Verify Sticky 4-Axis Header CSS position + Pure HTTP Keyset Infinite Scroll via IntersectionObserver
   const stickyPos = await page.getByTestId("sticky-4axis-header").evaluate((el) => getComputedStyle(el).position);
   expect(stickyPos).toBe("sticky");
 
-  const sentinel = page.getByTestId("locklab-scroll-sentinel");
+  const sentinel = page.getByTestId("concurrencylab-scroll-sentinel");
   for (let i = 0; i < 6; i += 1) {
     await sentinel.scrollIntoViewIfNeeded();
     if (await page.getByText(/모든 4축 실험 이력을 불러왔습니다/).isVisible()) {

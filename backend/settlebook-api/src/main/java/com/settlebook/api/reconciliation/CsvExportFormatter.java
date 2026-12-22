@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 재무·세무 담당자가 정산 집계와 복식부기 원장을 Excel/회계 프로그램으로 내려받을 때 한글 깨짐(BOM 누락)과
 //   악의적 매장명·적요 문자열(=, +, -, @ 시작)에 의한 CSV 수식 주입(DDE) 공격을 동시에 차단해야 한다.
@@ -16,6 +16,7 @@
 
 package com.settlebook.api.reconciliation;
 
+import com.settlebook.api.kernel.CsvCellSanitizer;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import lombok.experimental.UtilityClass;
@@ -26,11 +27,10 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public class CsvExportFormatter {
 
-	private static final String UTF8_BOM = "\uFEFF";
 	private static final String CRLF = "\r\n";
 
 	public static byte[] formatDailySettlements(List<SettlementReportService.DailySettlementView> rows) {
-		StringBuilder sb = new StringBuilder(UTF8_BOM);
+		StringBuilder sb = new StringBuilder(CsvCellSanitizer.UTF8_BOM);
 		sb.append("businessDate,storeCode,storeName,platformCode,orderCount,cancelledCount,")
 			.append("grossSalesKrw,platformFeeKrw,royaltyFeeKrw,deliveryFeeKrw,")
 			.append("couponHqKrw,couponStoreKrw,vatAmountKrw,netSettlementKrw")
@@ -56,7 +56,7 @@ public class CsvExportFormatter {
 	}
 
 	public static byte[] formatLedgerEntries(List<SettlementReportService.LedgerEntryView> entries) {
-		StringBuilder sb = new StringBuilder(UTF8_BOM);
+		StringBuilder sb = new StringBuilder(CsvCellSanitizer.UTF8_BOM);
 		sb.append("businessDate,ledgerEntryId,storeId,entryType,ruleVersion,postedAt,")
 			.append("lineNo,entrySide,accountCode,accountName,amountKrw,description,memo")
 			.append(CRLF);
@@ -82,21 +82,6 @@ public class CsvExportFormatter {
 	}
 
 	static String escapeText(String raw) {
-		if (raw == null || raw.isEmpty()) {
-			return "";
-		}
-		String safe = raw;
-		char first = safe.charAt(0);
-		if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
-			safe = "'" + safe;
-		}
-		boolean needsQuotes = safe.indexOf(',') >= 0
-			|| safe.indexOf('"') >= 0
-			|| safe.indexOf('\n') >= 0
-			|| safe.indexOf('\r') >= 0;
-		if (!needsQuotes) {
-			return safe;
-		}
-		return "\"" + safe.replace("\"", "\"\"") + "\"";
+		return CsvCellSanitizer.escapeCell(raw);
 	}
 }

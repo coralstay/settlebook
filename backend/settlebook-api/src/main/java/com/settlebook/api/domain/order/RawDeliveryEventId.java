@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-22'
 // ---
 // [왜] business_date 기준 월별 범위 파티셔닝이 적용된 raw_delivery_events 테이블의 복합 기본 키
 //   (id, business_date)를 RawDeliveryEventEntity에서 JPA 규칙에 맞게 매핑해야 한다.
@@ -28,6 +28,8 @@ import java.util.UUID;
 
 @Embeddable
 public class RawDeliveryEventId implements Serializable {
+
+	private static final long serialVersionUID = 1L;
 
 	@Column(name = "id", nullable = false, updatable = false)
 	private UUID id;

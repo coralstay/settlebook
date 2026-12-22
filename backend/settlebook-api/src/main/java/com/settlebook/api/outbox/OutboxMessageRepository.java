@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-22'
 // ---
 // [왜] DDD(OutboxMessage 도메인 규칙) + JPA(단건 상태/잠금/트랜잭션) + jOOQ(배치 집합 선점 쿼리)
 //   책임 분리를 일관 적용해 단건 상태 전이와 고동시성 배치 선점의 장점을 동시에 확보한다.
@@ -55,7 +55,13 @@ class OutboxMessageRepository {
 	}
 
 	List<VoucherCreatedEvent> claimPendingBatch(int batchSize, OffsetDateTime now, OffsetDateTime leaseUntil) {
-		var records = dsl.selectFrom(OUTBOX_EVENTS)
+		var records = dsl.select(
+				OUTBOX_EVENTS.ID,
+				OUTBOX_EVENTS.TENANT_ID,
+				OUTBOX_EVENTS.TOPIC_NAME,
+				OUTBOX_EVENTS.PAYLOAD
+			)
+			.from(OUTBOX_EVENTS)
 			.where(OUTBOX_EVENTS.STATUS.eq(OutboxStatus.PENDING.name()))
 			.and(OUTBOX_EVENTS.NEXT_ATTEMPT_AT.le(now))
 			.orderBy(OUTBOX_EVENTS.CREATED_AT.asc())
@@ -67,28 +73,35 @@ class OutboxMessageRepository {
 		List<VoucherCreatedEvent> rows = new ArrayList<>();
 		List<UUID> claimedIds = new ArrayList<>();
 		for (var rec : records) {
+			UUID outboxId = rec.get(OUTBOX_EVENTS.ID);
+			UUID rowTenantId = rec.get(OUTBOX_EVENTS.TENANT_ID);
 			try {
-				JsonNode node = objectMapper.readTree(rec.getPayload().data());
+				JsonNode node = objectMapper.readTree(rec.get(OUTBOX_EVENTS.PAYLOAD).data());
 				VoucherCreatedEvent event = new VoucherCreatedEvent(
-					rec.getId(),
-					rec.getTenantId(),
+					outboxId,
+					rowTenantId,
 					UUID.fromString(node.get("voucherId").asString()),
 					UUID.fromString(node.get("ledgerEntryId").asString()),
 					LocalDate.parse(node.get("businessDate").asString()),
-					rec.getTopicName()
+					rec.get(OUTBOX_EVENTS.TOPIC_NAME)
 				);
 				rows.add(event);
-				claimedIds.add(rec.getId());
+				claimedIds.add(outboxId);
 			} catch (Exception ex) {
-				// Quarantine single poison-pill row as DEAD_LETTER so it never blocks healthy rows in the same tenant batch
+				// Quarantine single poison-pill row via JPA aggregate state transition so it never blocks healthy rows
 				String reason = "MALFORMED_OUTBOX_PAYLOAD: " + ex.getClass().getSimpleName();
 				log.error("Quarantining malformed outbox row id={} tenantId={} reason={}",
-					rec.getId(), rec.getTenantId(), reason);
-				dsl.update(OUTBOX_EVENTS)
-					.set(OUTBOX_EVENTS.STATUS, OutboxStatus.DEAD_LETTER.name())
-					.set(OUTBOX_EVENTS.LAST_ERROR, reason)
-					.where(OUTBOX_EVENTS.ID.eq(rec.getId()))
-					.execute();
+					outboxId, rowTenantId, reason);
+				outboxEventJpaRepository.findById(outboxId).ifPresent(entity -> {
+					entity.applyDomainState(
+						OutboxStatus.DEAD_LETTER.name(),
+						entity.getRetryCount(),
+						entity.getNextAttemptAt(),
+						entity.getPublishedAt(),
+						reason
+					);
+					outboxEventJpaRepository.save(entity);
+				});
 			}
 		}
 
@@ -115,11 +128,9 @@ class OutboxMessageRepository {
 	}
 
 	boolean saveState(OutboxMessage message) {
-		// Pessimistic lock guard via JPA:
-		// - PENDING rows accept any domain transition (PENDING retry backoff, PUBLISHED, DEAD_LETTER).
-		// - DEAD_LETTER rows may still reconcile forward to PUBLISHED if an expired-lease slow worker
-		//   succeeded in publishing, while never allowing a stale failure to overwrite PUBLISHED or DEAD_LETTER.
-		return outboxEventJpaRepository.findForUpdateById(message.id()).map(entity -> {
+		// Reuses the already PESSIMISTIC_WRITE-locked managed entity from Hibernate L1 cache via em.find() (zero second SELECT)
+		// while @Version optimistic locking + status guards prevent stale failures overwriting PUBLISHED or DEAD_LETTER rows.
+		return outboxEventJpaRepository.findById(message.id()).map(entity -> {
 			boolean currentlyPending = OutboxStatus.PENDING.name().equals(entity.getStatus());
 			boolean reconcilingToPublished = message.status() == OutboxStatus.PUBLISHED
 				&& !OutboxStatus.PUBLISHED.name().equals(entity.getStatus());
@@ -133,7 +144,7 @@ class OutboxMessageRepository {
 				message.publishedAt() == null ? null : message.publishedAt().toInstant(),
 				message.lastError()
 			);
-			outboxEventJpaRepository.saveAndFlush(entity);
+			outboxEventJpaRepository.save(entity);
 			return true;
 		}).orElse(false);
 	}

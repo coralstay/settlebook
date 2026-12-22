@@ -1,25 +1,29 @@
 // ---
 // title: frontend/src/proxy.ts
-// description: 'Next.js 16 Node.js 런타임 프록시: API·웹훅·Swagger·시뮬레이터 동적 리라이트 및 운영 환경 /sim/* 쓰기 관리자 인증 가드'
+// description: 'Next.js 16 Node.js 런타임 프록시: API·시뮬레이터 리라이트, Cloud Run IAM ID 토큰 주입, /sim/* 관리자 가드 및 요청별 Nonce CSP'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
-// [왜] Cloud Run 서버리스 환경에서 별도 유료 로드밸런서 없이 settlebook-web 단일 HTTPS 진입점이
-//   내부 settlebook-api·external-simulator로 요청을 전달하되, 운영 환경에서 /sim/* 쓰기(POST·PUT·DELETE)가
-//   인증 없는 외부 호출에 악용되지 않도록 백엔드 JWT·관리자 역할을 게이트웨이에서 선행 검증해야 한다.
-// [동작] SIM_MUTATION_REQUIRE_AUTH=true일 때 /sim/*의 변경 메서드(POST·PUT·PATCH·DELETE)는
-//   Authorization Bearer 토큰으로 INTERNAL_API_URL/api/v1/capabilities를 조회해 TENANT_ADMIN·SUPER_ADMIN 역할일 때만
-//   external-simulator로 전달하고, 미인증은 RFC 9457 401, 권한 부족은 403을 반환한다. 읽기(GET /sim/chaos)는 유지한다.
-// [확인] frontend/src/proxy.test.ts(Vitest), npm run verify, Playwright 종단간 테스트 및 라이브 Cloud Run 호출로 검증한다.
-// [한계] 업스트림 응답 대기 시간은 next.config.ts의 experimental.proxyTimeout(55초)과 Cloud Run 타임아웃(60초) 상한을 따른다.
+// [왜] Cloud Run 서버리스 환경에서 settlebook-web 단일 진입점이 내부 settlebook-api·external-simulator로
+//   요청을 전달할 때, /sim/* 쓰기 관리자 인증, 비공개 IAM(roles/run.invoker)용 X-Serverless-Authorization ID 토큰 주입,
+//   그리고 모든 HTML 문서 응답의 요청별 암호학적 Nonce Content-Security-Policy를 한 경계에서 강제해야 한다.
+// [동작] 프록시 경로는 외부 X-Serverless-Authorization 스푸핑 헤더를 제거하고, 필요 시 /sim/* 관리자 JWT 검증 및
+//   Cloud Run 메타데이터 OIDC ID 토큰을 X-Serverless-Authorization에 주입해 리라이트한다. 비프록시 페이지 경로는
+//   128비트 Nonce를 생성해 x-nonce 요청 헤더와 script-src 'nonce-...' 'strict-dynamic' CSP 응답 헤더를 부착한다.
+// [확인] frontend/src/proxy.test.ts(Vitest), npm run verify, Playwright 33건(platform.spec.ts Nonce 단언 포함)으로 검증한다.
+// [한계] 업스트림 응답 대기 시간은 next.config.ts experimental.proxyTimeout(55초)과 Cloud Run 타임아웃(60초) 상한을 따른다.
 
 import { type NextRequest, NextResponse } from "next/server";
+import { fetchCloudRunIdToken } from "@/lib/cloudrun-iam";
+import { buildNonceContentSecurityPolicy, generateCspNonce } from "@/lib/csp";
 import {
   DEFAULT_API_ORIGIN,
+  hasDisallowedProxyPathSyntax,
   isAllowedSimulatorAdminRole,
+  isInternalIamAuthEnabled,
   isSameOriginProxyRequest,
   isSimulatorMutationAuthRequired,
   isSimulatorMutationRequest,
@@ -45,7 +49,10 @@ function problemResponse(status: number, typeSlug: string, title: string, detail
   );
 }
 
-async function authorizeSimulatorMutation(request: NextRequest): Promise<NextResponse | null> {
+async function authorizeSimulatorMutation(
+  request: NextRequest,
+  useInternalIam: boolean,
+): Promise<NextResponse | null> {
   const authHeader = request.headers.get("authorization")?.trim() ?? "";
   if (!authHeader.startsWith("Bearer ") || authHeader.slice(7).trim() === "") {
     return problemResponse(
@@ -59,12 +66,17 @@ async function authorizeSimulatorMutation(request: NextRequest): Promise<NextRes
   const apiOrigin = normalizeOrigin(process.env.INTERNAL_API_URL, DEFAULT_API_ORIGIN);
   const verifyUrl = new URL("/api/v1/capabilities", apiOrigin);
   try {
+    const verifyHeaders: Record<string, string> = {
+      Authorization: authHeader,
+      Accept: "application/json",
+    };
+    if (useInternalIam) {
+      const idToken = await fetchCloudRunIdToken(apiOrigin);
+      verifyHeaders["X-Serverless-Authorization"] = `Bearer ${idToken}`;
+    }
     const verifyResp = await fetch(verifyUrl, {
       method: "GET",
-      headers: {
-        Authorization: authHeader,
-        Accept: "application/json",
-      },
+      headers: verifyHeaders,
       cache: "no-store",
       signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
         ? AbortSignal.timeout(5_000)
@@ -78,13 +90,24 @@ async function authorizeSimulatorMutation(request: NextRequest): Promise<NextRes
         "Administrator token verification failed",
       );
     }
-    const payload = (await verifyResp.json()) as { role?: unknown } | null;
+    const payload = (await verifyResp.json()) as {
+      role?: unknown;
+      features?: Record<string, unknown>;
+    } | null;
     if (!isAllowedSimulatorAdminRole(payload?.role)) {
       return problemResponse(
         403,
         "access-denied",
         "Access Denied",
         "Simulator mutation requires TENANT_ADMIN or SUPER_ADMIN role",
+      );
+    }
+    if (payload?.features?.chaos_simulator === false) {
+      return problemResponse(
+        403,
+        "feature-disabled",
+        "Feature Disabled",
+        "Simulator mutation requires the chaos_simulator feature entitlement",
       );
     }
     return null;
@@ -99,59 +122,91 @@ async function authorizeSimulatorMutation(request: NextRequest): Promise<NextRes
 }
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
+  if (hasDisallowedProxyPathSyntax(request.nextUrl.pathname) || hasDisallowedProxyPathSyntax(request.url)) {
+    return problemResponse(
+      400,
+      "invalid-path",
+      "Invalid Request Path",
+      "Path traversal or percent-encoded path separator sequences are not allowed",
+    );
+  }
+
+  const runtimeEnv = {
+    INTERNAL_API_URL: process.env.INTERNAL_API_URL,
+    INTERNAL_SIM_URL: process.env.INTERNAL_SIM_URL,
+    SIM_MUTATION_REQUIRE_AUTH: process.env.SIM_MUTATION_REQUIRE_AUTH,
+    INTERNAL_IAM_AUTH_ENABLED: process.env.INTERNAL_IAM_AUTH_ENABLED,
+  };
   const target = resolveRuntimeProxyTarget(
     request.nextUrl.pathname,
     request.nextUrl.search,
-    {
-      INTERNAL_API_URL: process.env.INTERNAL_API_URL,
-      INTERNAL_SIM_URL: process.env.INTERNAL_SIM_URL,
-      SIM_MUTATION_REQUIRE_AUTH: process.env.SIM_MUTATION_REQUIRE_AUTH,
-    },
+    runtimeEnv,
   );
   if (target !== null) {
+    const useInternalIam = isInternalIamAuthEnabled(runtimeEnv);
     if (
       isSimulatorMutationRequest(request.nextUrl.pathname, request.method) &&
-      isSimulatorMutationAuthRequired({
-        SIM_MUTATION_REQUIRE_AUTH: process.env.SIM_MUTATION_REQUIRE_AUTH,
-      })
+      isSimulatorMutationAuthRequired(runtimeEnv)
     ) {
-      const denied = await authorizeSimulatorMutation(request);
+      const denied = await authorizeSimulatorMutation(request, useInternalIam);
       if (denied !== null) {
         return denied;
       }
     }
 
-    // Browsers send an Origin header on every same-origin POST/PUT/PATCH/DELETE.
-    // Strip Origin ONLY when it strictly matches this gateway's own Host + protocol (same-origin);
-    // preserve Origin untouched for any cross-origin request so backend CORS/CSRF defenses stay intact.
-    if (
-      isSameOriginProxyRequest(
-        request.headers.get("origin"),
-        request.headers.get("host"),
-        request.headers.get("x-forwarded-proto"),
-        request.nextUrl.protocol,
-        request.headers.get("sec-fetch-site"),
-      )
-    ) {
+    const sameOrigin = isSameOriginProxyRequest(
+      request.headers.get("origin"),
+      request.headers.get("host"),
+      request.headers.get("x-forwarded-proto"),
+      request.nextUrl.protocol,
+      request.headers.get("sec-fetch-site"),
+    );
+    const hasSpoofedServerlessAuth = request.headers.has("x-serverless-authorization");
+
+    if (sameOrigin || useInternalIam || hasSpoofedServerlessAuth) {
       const requestHeaders = new Headers(request.headers);
-      requestHeaders.delete("origin");
+      // Never allow external callers to spoof internal Cloud Run IAM authorization headers
+      requestHeaders.delete("x-serverless-authorization");
+      if (sameOrigin) {
+        // Strip Origin ONLY for verified same-origin browser requests; keep cross-origin Origin intact for backend CORS/CSRF
+        requestHeaders.delete("origin");
+      }
+      if (useInternalIam) {
+        try {
+          const idToken = await fetchCloudRunIdToken(target.origin);
+          requestHeaders.set("x-serverless-authorization", `Bearer ${idToken}`);
+        } catch {
+          return problemResponse(
+            503,
+            "internal-iam-unavailable",
+            "Service Temporarily Unavailable",
+            "Unable to acquire internal Cloud Run IAM identity token",
+          );
+        }
+      }
       return NextResponse.rewrite(target, {
         request: { headers: requestHeaders },
       });
     }
     return NextResponse.rewrite(target);
   }
-  return NextResponse.next();
+
+  // Non-proxied page/route requests receive a per-request cryptographic CSP Nonce
+  const nonce = generateCspNonce();
+  const cspHeader = buildNonceContentSecurityPolicy(nonce);
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("content-security-policy", cspHeader);
+
+  const response = NextResponse.next({
+    request: { headers: requestHeaders },
+  });
+  response.headers.set("Content-Security-Policy", cspHeader);
+  return response;
 }
 
 export const config = {
   matcher: [
-    "/api/:path*",
-    "/webhooks/:path*",
-    "/sim/:path*",
-    "/swagger-ui/:path*",
-    "/swagger-ui.html",
-    "/v3/api-docs",
-    "/v3/api-docs/:path*",
+    "/((?!_next/static|_next/image|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|llms\\.txt|llms-full\\.txt)$).*)",
   ],
 };

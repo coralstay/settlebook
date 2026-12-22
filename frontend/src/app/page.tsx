@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 경영진과 재무 운영자가 로그인 직후 당월 매출·수수료·순정산액, 플랫폼별 비중, 최근 대사·회로 차단기 상태를 한눈에 보되 각 섹션 컴포넌트를 명확히 분리한다.
 // [동작] Promise.all로 5개 API를 병렬 조회해 lib/overview-aggregates의 순수 함수로 KPI·영업일 오름차순 시계열·총매출 내림차순 플랫폼 집계를 계산하고 OverviewKpiCards, DailySalesTrendChart, PlatformAndStoreSidebar, RecentLedgersTable에 전달한다.
@@ -138,7 +138,7 @@ export default function OverviewPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" data-track-section="dashboard-overview">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs font-medium text-slate-500">
           당월 누적 집계 ({monthStartKstIso()} ~ {todayKstIso()}) · 활성 점포 {stores.length}개
@@ -146,21 +146,26 @@ export default function OverviewPage() {
         <div className="flex items-center gap-2">
           <button
             type="button"
+            data-track-id="dashboard-export-csv"
             onClick={() => void handleExportOverviewCsv()}
             className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
           >
             <Download className="h-3.5 w-3.5 text-emerald-600" />
             정산 CSV
           </button>
-          <Link
-            href="/simulator"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-          >
-            <FlaskConical className="h-3.5 w-3.5 text-indigo-600" />
-            배달 주문 시뮬레이션
-          </Link>
+          {hasFeature("chaos_simulator") && (
+            <Link
+              href="/simulator"
+              data-track-id="dashboard-open-simulator"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+            >
+              <FlaskConical className="h-3.5 w-3.5 text-indigo-600" />
+              배달 주문 시뮬레이션
+            </Link>
+          )}
           <button
             type="button"
+            data-track-id="dashboard-refresh"
             onClick={() => void load()}
             disabled={loading}
             className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 transition cursor-pointer"
@@ -171,9 +176,10 @@ export default function OverviewPage() {
         </div>
       </div>
 
-      {insightLayoutVariant === "treatment" && (
+      {insightLayoutVariant === "treatment" ? (
         <section
           data-testid="ab-treatment-insight-banner"
+          data-track-section="ab-insight-banner"
           className="rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50/90 via-white to-emerald-50/70 px-5 py-4 flex flex-wrap items-center justify-between gap-4"
         >
           <div className="space-y-1">
@@ -197,21 +203,46 @@ export default function OverviewPage() {
             <div className="flex items-center gap-2">
               <Link
                 href="/reconciliation"
+                data-track-id="ab-treatment-recon-cta"
+                data-track-conversion="dashboard_ab_cta"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-indigo-200 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 transition"
               >
                 <Scale className="h-3.5 w-3.5" />
                 3자 대사 점검
               </Link>
               <Link
-                href="/lock-lab"
+                href="/concurrency-lab"
+                data-track-id="ab-treatment-lab-cta"
+                data-track-conversion="dashboard_ab_cta"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
               >
                 <Gauge className="h-3.5 w-3.5" />
-                동시성 실험실
+                동시성 제어 실험실
               </Link>
             </div>
           )}
         </section>
+      ) : (
+        hasFeature("reconciliation_audit") && (
+          <div
+            data-testid="ab-control-quick-bar"
+            data-track-section="ab-control-bar"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-4 py-2.5 text-xs text-slate-600"
+          >
+            <span>
+              OpenFeature A/B · <strong className="text-slate-900">control</strong> · 당월 실효 공제율 {effectiveFeeRatePct}%
+            </span>
+            <Link
+              href="/reconciliation"
+              data-track-id="ab-control-recon-cta"
+              data-track-conversion="dashboard_ab_cta"
+              className="inline-flex items-center gap-1 font-semibold text-indigo-700 hover:text-indigo-900"
+            >
+              <Scale className="h-3.5 w-3.5" />
+              3자 대사 바로가기
+            </Link>
+          </div>
+        )
       )}
 
       <OverviewKpiCards kpis={kpis} latestRecon={recons[0] ?? null} circuitBreaker={circuitBreaker} />

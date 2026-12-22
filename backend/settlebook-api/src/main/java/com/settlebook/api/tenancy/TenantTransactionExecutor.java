@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 커넥션 풀 공유 환경에서 애플리케이션 버그로 인한 교차 고객사 데이터 노출을 PostgreSQL 엔진 수준에서 원천 차단해야 한다.
 // [동작] REQUIRES_NEW 트랜잭션을 열어 SET LOCAL ROLE settlebook_app과 트랜잭션 로컬 set_config(app.current_tenant_id)를
@@ -36,12 +36,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class TenantTransactionExecutor {
 
 	private final TransactionTemplate requiresNewTemplate;
+	private final TransactionTemplate requiresNewReadOnlyTemplate;
 	private final TransactionTemplate repeatableReadTemplate;
 	private final JdbcTemplate jdbcTemplate;
 
 	public TenantTransactionExecutor(PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate) {
 		this.requiresNewTemplate = new TransactionTemplate(transactionManager);
 		this.requiresNewTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW); // ---- 1
+		this.requiresNewReadOnlyTemplate = new TransactionTemplate(transactionManager);
+		this.requiresNewReadOnlyTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		this.requiresNewReadOnlyTemplate.setReadOnly(true);
 		this.repeatableReadTemplate = new TransactionTemplate(transactionManager);
 		this.repeatableReadTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 		this.repeatableReadTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -50,6 +54,14 @@ public class TenantTransactionExecutor {
 
 	public <T> T executeAsTenant(UUID tenantId, Supplier<T> action) {
 		return executeWithTemplate(requiresNewTemplate, tenantId, action);
+	}
+
+	/**
+	 * Executes a read-only tenant-isolated transaction (SET TRANSACTION READ ONLY + Hibernate flush MANUAL),
+	 * skipping dirty-checking snapshot allocation on JPA reads while preserving PostgreSQL RLS isolation.
+	 */
+	public <T> T executeAsTenantReadOnly(UUID tenantId, Supplier<T> action) {
+		return executeWithTemplate(requiresNewReadOnlyTemplate, tenantId, action);
 	}
 
 	/**
@@ -93,7 +105,7 @@ public class TenantTransactionExecutor {
 	}
 
 	/**
-	 * Acquires a PostgreSQL transaction-scoped advisory lock inside an active tenant transaction
+	 * Acquires a PostgreSQL transaction-scoped exclusive advisory lock inside an active tenant transaction
 	 * so application services do not depend directly on JdbcTemplate.
 	 */
 	public void acquireAdvisoryXactLock(String lockKey) {
@@ -102,6 +114,44 @@ public class TenantTransactionExecutor {
 		}
 		jdbcTemplate.queryForObject(
 			"SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
+			Object.class,
+			lockKey
+		);
+	}
+
+	/**
+	 * Attempts to acquire a PostgreSQL transaction-scoped exclusive advisory lock without blocking.
+	 * Returns true if the lock was obtained in the active transaction, false if held concurrently.
+	 */
+	public boolean tryAcquireAdvisoryXactLock(String lockKey) {
+		if (lockKey == null || lockKey.isBlank()) {
+			throw new IllegalArgumentException("lockKey must not be blank");
+		}
+		Boolean acquired = jdbcTemplate.queryForObject(
+			"SELECT pg_try_advisory_xact_lock(hashtextextended(?, 0))",
+			Boolean.class,
+			lockKey
+		);
+		return Boolean.TRUE.equals(acquired);
+	}
+
+	/**
+	 * Executes a system-scoped (non-RLS root table) transaction for tenant provisioning or demo seeding.
+	 */
+	public <T> T executeSystemTransaction(Supplier<T> action) {
+		return requiresNewTemplate.execute(status -> action.get());
+	}
+
+	/**
+	 * Acquires a PostgreSQL transaction-scoped shared advisory lock so concurrent write transactions
+	 * proceed in parallel while serializing strictly against exclusive transitions (e.g. period close/reopen).
+	 */
+	public void acquireSharedAdvisoryXactLock(String lockKey) {
+		if (lockKey == null || lockKey.isBlank()) {
+			throw new IllegalArgumentException("lockKey must not be blank");
+		}
+		jdbcTemplate.queryForObject(
+			"SELECT pg_advisory_xact_lock_shared(hashtextextended(?, 0))",
 			Object.class,
 			lockKey
 		);

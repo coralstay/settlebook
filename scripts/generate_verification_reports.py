@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-19'
+# updated_date: '2026-12-21'
 # ---
 # [왜] 테스트·ArchUnit·JaCoCo·PIT·Trivy·gitleaks·Terraform·비용 가드레일 수치를 수작업으로 옮겨 적을 때 생기는 문서 불일치를 원천 차단한다.
 # [동작] Gradle 산출물(JUnit/JaCoCo/PIT XML) 또는 공식 GitHub Actions 아티팩트와 로컬 보안·인프라 도구(gitleaks/Trivy/Terraform/비용 가드/actionlint/source-header)의
@@ -32,14 +32,15 @@ _UTC_TZ = timezone(timedelta(0))
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUT_DIR = REPO_ROOT / "docs" / "reports"
-BIN_HUB = REPO_ROOT.parent / "bin"
+BIN_HUB_CANDIDATES = (REPO_ROOT.parent / "bin", REPO_ROOT.parent.parent / "bin")
 
 
 def resolve_binary(name: str) -> str | None:
     """~/githubs/bin 허브와 시스템 PATH 순으로 실행 파일 절대 경로를 찾는다."""
-    hub_candidate = BIN_HUB / name
-    if hub_candidate.is_file() and os.access(hub_candidate, os.X_OK):
-        return str(hub_candidate)
+    for bin_hub in BIN_HUB_CANDIDATES:
+        hub_candidate = bin_hub / name
+        if hub_candidate.is_file() and os.access(hub_candidate, os.X_OK):
+            return str(hub_candidate)
     return shutil.which(name)
 
 
@@ -92,7 +93,7 @@ def probe_version(binary: str, args: list[str]) -> str:
 def parse_junit_dir(xml_files: list[Path]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Gradle JUnit XML 파일 목록에서 전체·스위트별 통계를 추출한다."""
     suites: list[dict[str, Any]] = []
-    tests = failures = errors = skipped = arch_passed = 0
+    tests = failures = errors = skipped = arch_passed = arch_total = 0
     duration = 0.0
     for xml_path in sorted(xml_files):
         root = ET.parse(xml_path).getroot()
@@ -109,6 +110,7 @@ def parse_junit_dir(xml_files: list[Path]) -> tuple[dict[str, Any], list[dict[st
         duration += tm
         if name == "ArchitectureBoundaryTest":
             arch_passed = t - f - e
+            arch_total = t
         suites.append({
             "suite": name,
             "tests": t,
@@ -129,6 +131,7 @@ def parse_junit_dir(xml_files: list[Path]) -> tuple[dict[str, Any], list[dict[st
         "skipped": skipped,
         "duration_s": round(duration, 2),
         "archunit_passed": arch_passed,
+        "archunit_total": arch_total,
     }
     return totals, suites
 
@@ -487,7 +490,7 @@ def collect_backend_reports(
 def format_metrics(tool_id: str, m: dict[str, Any]) -> str:
     """도구별 원시 출력에서 추출한 핵심 수치를 한 줄 문자열로 반환한다."""
     fmt = {
-        "junit_backend": lambda x: f"{x['passed']}/{x['tests']} 통과 ({x['suites']} 스위트, ArchUnit {x['archunit_passed']}/{x.get('archunit_total', 16)}, {x['duration_s']}s)",
+        "junit_backend": lambda x: f"{x['passed']}/{x['tests']} 통과 ({x['suites']} 스위트, ArchUnit {x['archunit_passed']}/{x.get('archunit_total') or x['archunit_passed']}, {x['duration_s']}s)",
         "jacoco": lambda x: f"줄 {x['line_percent']}% ({x['lines_covered']}/{x['lines_total']}) · 분기 {x['branch_percent']}% ({x['branches_covered']}/{x['branches_total']})",
         "pitest": lambda x: f"변이 {x['mutation_coverage_percent']}% ({x['killed_mutations']}/{x['generated_mutations']} 사멸, 미커버 {x.get('no_coverage_mutations', 0)})",
         "vitest_frontend": lambda x: f"{x['passed']}/{x['tests']} 통과 ({x['suites']} 스위트, 실패 {x['failed']})",
@@ -588,7 +591,7 @@ def render_ci_backend_summary() -> str:
         totals, _suites = parse_junit_dir(xml_files)
         lines.append(
             f"- **JUnit / ArchUnit**: `{totals['passed']}/{totals['tests']}` 통과 "
-            f"(`{totals['suites']}` 스위트, `ArchUnit {totals['archunit_passed']}/16`, `{totals['duration_s']}s`)"
+            f"(`{totals['suites']}` 스위트, `ArchUnit {totals['archunit_passed']}/{totals.get('archunit_total') or totals['archunit_passed']}`, `{totals['duration_s']}s`)"
         )
     jacoco_xml = REPO_ROOT / "backend" / "settlebook-api" / "build" / "reports" / "jacoco" / "test" / "jacocoTestReport.xml"
     if jacoco_xml.is_file():

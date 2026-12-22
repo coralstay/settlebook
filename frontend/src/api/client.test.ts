@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 401 토큰 갱신 후 재요청 오류 삼킴, 탭 간 리프레시 중복 호출, HTML 오류 페이지 노출, 경로 파라미터 미인코딩 버그의 재발을 차단해야 한다.
 // [동작] globalThis.fetch와 navigator.locks를 모킹해 requestJson·refresh·logout·replayVoucher의 보안·오류 계약을 검증한다.
@@ -13,7 +13,7 @@
 // [한계] 실제 브라우저 HttpOnly 쿠키 저장소와 네트워크 TLS 검증은 별도 라이브 종단간 스크립트에서 수행한다.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiClient, AuthSession, syncKnownSession } from "./client";
+import { ApiError, apiClient, AuthSession, syncKnownSession } from "./client";
 
 function makeSession(accessToken: string, ttlMs = 15 * 60_000): AuthSession {
   return {
@@ -68,6 +68,36 @@ describe("apiClient regression guards", () => {
     const resolved = await apiClient.refresh();
     expect(resolved.accessToken).toBe("synced-from-other-tab");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("never short-circuits 401 refresh when the cached token with >2m remaining is the exact rejected token", async () => {
+    const revokedEarly = makeSession("revoked-early-token", 10 * 60_000);
+    syncKnownSession(revokedEarly);
+
+    const requestLock = vi.fn(async (_name: string, cb: () => Promise<AuthSession>) => cb());
+    vi.stubGlobal("navigator", { locks: { request: requestLock } });
+
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Token revoked" }), { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(makeSession("newly-issued-token")), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));
+
+    const stores = await apiClient.listStores("revoked-early-token");
+    expect(stores).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const retriedAuthHeader = new Headers(fetchMock.mock.calls[2]?.[1]?.headers).get("Authorization");
+    expect(retriedAuthHeader).toBe("Bearer newly-issued-token");
+  });
+
+  it("retries CSV export once after 401 single-flight refresh", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Expired" }), { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(makeSession("csv-fresh-token")), { status: 200 }))
+      .mockResolvedValueOnce(new Response("\uFEFFbusinessDate,storeCode\r\n2026-12-21,S1\r\n", { status: 200 }));
+
+    const csv = await apiClient.downloadDailySettlementsCsv("expired-csv-token", "2026-12-01", "2026-12-21");
+    expect(csv).toContain("2026-12-21,S1");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("sends X-Requested-With anti-CSRF header on cookie-authenticated refresh and logout", async () => {
@@ -232,5 +262,76 @@ describe("apiClient regression guards", () => {
     const invalidHeaders = new Headers(fetchMock.mock.calls[1]?.[1]?.headers);
     expect(validHeaders.get("X-Settlebook-Cohort")).toBe("sb-cohort-fixed-01");
     expect(invalidHeaders.get("X-Settlebook-Cohort")).toBeNull();
+  });
+
+  it("supports V11 MFA login, self-service security, session control, and compliance admin APIs", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ detail: "TOTP required", code: "MFA_REQUIRED" }), { status: 401 })
+    );
+    await expect(apiClient.login("admin@settlebook.dev", "pw")).rejects.toSatisfy(
+      (err: unknown) => err instanceof ApiError && err.status === 401 && err.code === "MFA_REQUIRED"
+    );
+
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify(makeSession("mfa-tok")), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ email: "admin@settlebook.dev" }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(makeSession("pw-tok")), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ secretBase32: "ABC" }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ totpEnabled: true }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ revokedSessionCount: 2 }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: "u-1" }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: "u-1" }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ totalEvents: 1 }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: "log-1" }), { status: 201 }))
+      .mockResolvedValueOnce(new Response("id,action\n1,LOGIN\n", { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ tenantCode: "CHICKEN_KING" }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ newTenantStatus: "ARCHIVED" }), { status: 200 }));
+
+    await apiClient.login("admin@settlebook.dev", "pw", { totpCode: "123456", backupCode: "ABCD-EFGH" });
+    await apiClient.getSecurityProfile("tok");
+    await apiClient.changePassword("tok", { currentPassword: "old", newPassword: "NewPassword#2026" });
+    await apiClient.beginTotpSetup("tok");
+    await apiClient.confirmTotpSetup("tok", "123456");
+    await apiClient.disableTotp("tok", { currentPassword: "pw", totpCode: "123456" });
+    await apiClient.listActiveSessions("tok");
+    await apiClient.revokeSession("tok", "fam-1");
+    await apiClient.logoutAllSessions("tok");
+    await apiClient.unlockAdminUser("tok", "u-1");
+    await apiClient.resetAdminUserMfa("tok", "u-1");
+    await apiClient.listSecurityAuditLogs("tok", {
+      category: "AUTH",
+      outcome: "FAILURE",
+      from: "2026-12-01",
+      to: "2026-12-21",
+      limit: 50,
+    });
+    await apiClient.summarizeSecurityAuditLogs("tok", { from: "2026-12-01", to: "2026-12-21" });
+    await apiClient.recordMonthlyAuditInspection("tok", { inspectionPeriod: "2026-12", reviewerNote: "ok" });
+    const auditCsv = await apiClient.exportSecurityAuditLogsCsv("tok", {
+      category: "AUTH",
+      outcome: "SUCCESS",
+      from: "2026-12-01",
+      to: "2026-12-21",
+      limit: 100,
+    });
+    expect(auditCsv).toContain("LOGIN");
+    await apiClient.exportTenantComplianceBundle("tok");
+    await apiClient.offboardTenant("tok", {
+      confirmationPhrase: "OFFBOARD-CHICKEN_KING",
+      anonymizeUserPii: true,
+      reason: "contract ended",
+    });
+
+    expect(fetchMock.mock.calls[12]?.[0]).toBe(
+      "/api/v1/admin/audit-logs?category=AUTH&outcome=FAILURE&from=2026-12-01&to=2026-12-21&limit=50"
+    );
+    expect(fetchMock.mock.calls[13]?.[0]).toBe("/api/v1/admin/audit-logs/summary?from=2026-12-01&to=2026-12-21");
+    expect(fetchMock.mock.calls[15]?.[0]).toBe(
+      "/api/v1/admin/audit-logs/export.csv?category=AUTH&outcome=SUCCESS&from=2026-12-01&to=2026-12-21&limit=100"
+    );
   });
 });

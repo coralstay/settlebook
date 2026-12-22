@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 3자 대사의 순합계 산식, 차액 판정, 미완료 전표 0건 일치 불변식을 데이터베이스 조회 서비스에서 분리해 순수 도메인 규칙으로 검증해야 한다.
 // [동작] 원장·전표의 원분개·조정·역분개 금액과 미완료 전표 건수(신선 대기·장기 체류 대기 구분)를 받아
@@ -113,31 +113,72 @@ public final class ReconciliationSnapshot {
 		int deadLetterVoucherCount,
 		OffsetDateTime executedAt
 	) {
+		return evaluate(
+			id, tenantId, businessDate, platformNetTotal, ledgerPlatformNetTotal,
+			ledgerOriginal, ledgerAdjustment, MoneyKrw.ZERO, ledgerReversal,
+			erpSentOriginal, erpSentAdjustment, MoneyKrw.ZERO, erpSentReversal,
+			pendingVoucherCount, stalePendingVoucherCount, failedVoucherCount, deadLetterVoucherCount,
+			executedAt
+		);
+	}
+
+	public static ReconciliationSnapshot evaluate(
+		UUID id,
+		UUID tenantId,
+		LocalDate businessDate,
+		MoneyKrw platformNetTotal,
+		MoneyKrw ledgerPlatformNetTotal,
+		MoneyKrw ledgerOriginal,
+		MoneyKrw ledgerManualAdjustment,
+		MoneyKrw ledgerPartialRefund,
+		MoneyKrw ledgerReversal,
+		MoneyKrw erpSentOriginal,
+		MoneyKrw erpSentManualAdjustment,
+		MoneyKrw erpSentPartialRefund,
+		MoneyKrw erpSentReversal,
+		int pendingVoucherCount,
+		int stalePendingVoucherCount,
+		int failedVoucherCount,
+		int deadLetterVoucherCount,
+		OffsetDateTime executedAt
+	) {
 		Objects.requireNonNull(platformNetTotal, "platformNetTotal must not be null");
 		Objects.requireNonNull(ledgerPlatformNetTotal, "ledgerPlatformNetTotal must not be null");
 		Objects.requireNonNull(ledgerOriginal, "ledgerOriginal must not be null");
-		Objects.requireNonNull(ledgerAdjustment, "ledgerAdjustment must not be null");
+		Objects.requireNonNull(ledgerManualAdjustment, "ledgerManualAdjustment must not be null");
+		Objects.requireNonNull(ledgerPartialRefund, "ledgerPartialRefund must not be null");
 		Objects.requireNonNull(ledgerReversal, "ledgerReversal must not be null");
 		Objects.requireNonNull(erpSentOriginal, "erpSentOriginal must not be null");
-		Objects.requireNonNull(erpSentAdjustment, "erpSentAdjustment must not be null");
+		Objects.requireNonNull(erpSentManualAdjustment, "erpSentManualAdjustment must not be null");
+		Objects.requireNonNull(erpSentPartialRefund, "erpSentPartialRefund must not be null");
 		Objects.requireNonNull(erpSentReversal, "erpSentReversal must not be null");
 		if (pendingVoucherCount < 0 || stalePendingVoucherCount < 0 || stalePendingVoucherCount > pendingVoucherCount
 			|| failedVoucherCount < 0 || deadLetterVoucherCount < 0) {
 			throw new IllegalArgumentException("Voucher counts must be non-negative and stalePending <= pending");
 		}
 		int freshPendingVoucherCount = pendingVoucherCount - stalePendingVoucherCount;
-		MoneyKrw ledgerNetTotal = ledgerOriginal.plus(ledgerAdjustment).minus(ledgerReversal); // ---- 1
-		MoneyKrw erpVoucherNetTotal = erpSentOriginal.plus(erpSentAdjustment).minus(erpSentReversal);
+		MoneyKrw ledgerAdjustmentTotal = ledgerManualAdjustment.plus(ledgerPartialRefund);
+		MoneyKrw erpSentAdjustmentTotal = erpSentManualAdjustment.plus(erpSentPartialRefund);
+		MoneyKrw ledgerNetTotal = ledgerOriginal.plus(ledgerManualAdjustment)
+			.minus(ledgerReversal)
+			.minus(ledgerPartialRefund); // ---- 1
+		MoneyKrw erpVoucherNetTotal = erpSentOriginal.plus(erpSentManualAdjustment)
+			.minus(erpSentReversal)
+			.minus(erpSentPartialRefund);
 		MoneyKrw platformVsLedgerDiscrepancy = platformNetTotal.minus(ledgerPlatformNetTotal);
-		MoneyKrw ledgerVsErpDiscrepancy = ledgerNetTotal.minus(erpVoucherNetTotal);
-		MoneyKrw discrepancy = platformVsLedgerDiscrepancy.abs().plus(ledgerVsErpDiscrepancy.abs());
+		MoneyKrw ledgerVsErpNetDiff = ledgerNetTotal.minus(erpVoucherNetTotal);
+		MoneyKrw ledgerVsErpGrossDrift = ledgerOriginal.minus(erpSentOriginal).abs()
+			.plus(ledgerManualAdjustment.minus(erpSentManualAdjustment).abs())
+			.plus(ledgerPartialRefund.minus(erpSentPartialRefund).abs())
+			.plus(ledgerReversal.minus(erpSentReversal).abs());
+		MoneyKrw discrepancy = platformVsLedgerDiscrepancy.abs().plus(ledgerVsErpGrossDrift);
 
 		int unresolvedCount = Math.addExact(
 			Math.addExact(pendingVoucherCount, failedVoucherCount),
 			deadLetterVoucherCount
 		);
 		ReconciliationStatus status = (platformVsLedgerDiscrepancy.isZero()
-			&& ledgerVsErpDiscrepancy.isZero()
+			&& ledgerVsErpGrossDrift.isZero()
 			&& unresolvedCount == 0) // ---- 2
 			? ReconciliationStatus.MATCHED
 			: ReconciliationStatus.MISMATCHED;
@@ -164,12 +205,17 @@ public final class ReconciliationSnapshot {
 		Map<String, Object> details = new LinkedHashMap<>();
 		details.put("ledgerPlatformNetTotalKrw", ledgerPlatformNetTotal.amountKrw());
 		details.put("platformVsLedgerDiscrepancyKrw", platformVsLedgerDiscrepancy.amountKrw());
-		details.put("ledgerVsErpDiscrepancyKrw", ledgerVsErpDiscrepancy.amountKrw());
+		details.put("ledgerVsErpDiscrepancyKrw", ledgerVsErpNetDiff.amountKrw());
+		details.put("ledgerVsErpGrossDriftKrw", ledgerVsErpGrossDrift.amountKrw());
 		details.put("ledgerOriginalKrw", ledgerOriginal.amountKrw());
-		details.put("ledgerAdjustmentKrw", ledgerAdjustment.amountKrw());
+		details.put("ledgerAdjustmentKrw", ledgerAdjustmentTotal.amountKrw());
+		details.put("ledgerManualAdjustmentKrw", ledgerManualAdjustment.amountKrw());
+		details.put("ledgerPartialRefundKrw", ledgerPartialRefund.amountKrw());
 		details.put("ledgerReversalKrw", ledgerReversal.amountKrw());
 		details.put("erpSentOriginalKrw", erpSentOriginal.amountKrw());
-		details.put("erpSentAdjustmentKrw", erpSentAdjustment.amountKrw());
+		details.put("erpSentAdjustmentKrw", erpSentAdjustmentTotal.amountKrw());
+		details.put("erpSentManualAdjustmentKrw", erpSentManualAdjustment.amountKrw());
+		details.put("erpSentPartialRefundKrw", erpSentPartialRefund.amountKrw());
 		details.put("erpSentReversalKrw", erpSentReversal.amountKrw());
 		details.put("pendingVoucherCount", pendingVoucherCount);
 		details.put("freshPendingVoucherCount", freshPendingVoucherCount);

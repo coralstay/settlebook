@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 컴포넌트 테스트(Vitest)와 브라우저 종단간 테스트(Playwright)가 같은 API 응답 모양을 써야 타입 변경 시 둘이 함께
 //   깨지는데, 기존 fixtures.ts는 vitest를 가져와 Playwright에서 불러올 수 없었다.
@@ -14,41 +14,68 @@
 // [한계] 서버 응답의 실제 정렬은 백엔드 저장소 테스트가 보장하며, 여기서는 그 순서를 받은 화면 동작만 다룬다.
 
 import type {
+  AbStatisticalComparisonView,
+  AbVariantMetricsView,
+  AccountSecurityProfileView,
   AccountingPeriodEventView,
   AccountingPeriodStatusView,
+  ActiveSessionView,
   AdminStoreView,
   AdminUserView,
+  AnalyticsTenantScopeView,
   AuthSession,
   CapabilitiesView,
   CircuitBreakerStatus,
+  ConcurrencyLabHistoryPageView,
+  ConcurrencyLabRunRecordView,
+  ConcurrencyLabVariantResultView,
   DailyBatchGenerationResult,
   DailySettlementView,
   ExperimentExecutionView,
   ExperimentReportView,
   ExternalGroundTruthReport,
   ExternalReconciliationDiffView,
+  IngestUxTelemetryResponse,
   KeysetLedgerPage,
   LedgerEntryView,
   LedgerLineView,
-  LockLabHistoryPageView,
-  LockLabRunRecordView,
-  LockLabVariantResultView,
+  LogoutAllSessionsResponse,
   ManualAdjustmentResultView,
   OpsStatusView,
+  OnboardTenantResponse,
   OrderDetailView,
   OrderLedgerLineView,
   OrderLedgerView,
   OrderSummaryView,
   OrderVoucherView,
   PartialRefundResultView,
+  ProvisionedWebhookSecretView,
   ReconciliationRunView,
   RetentionPurgeSummary,
   RotateWebhookSecretResponse,
+  RouteEngagementView,
   RuleSnapshot,
   ScenarioExecutionResultView,
+  SecurityAuditAnomalyView,
+  SecurityAuditLogView,
+  SecurityAuditSummaryView,
   SettlementCalculationResult,
   SettlementRuleSpec,
+  StatutoryRetentionPolicyView,
   StoreView,
+  TenantAbExperimentView,
+  TenantComplianceExportView,
+  TenantExperimentReportEntryView,
+  TenantExportCountsView,
+  TenantExportRuleSummaryView,
+  TenantOffboardingReceiptView,
+  TenantUsageMeterView,
+  TenantUxReportBundleView,
+  TotpActivationView,
+  TotpSetupView,
+  ExperimentRolloutControlView,
+  TrackedElementSummaryView,
+  UxAbReportView,
   VoucherView,
   WebhookSecretSummaryView,
 } from "@/api/types";
@@ -420,14 +447,14 @@ export function makeExperimentExecution(
   };
 }
 
-export function makeLockLabVariantResult(
-  overrides: Partial<LockLabVariantResultView> = {}
-): LockLabVariantResultView {
+export function makeConcurrencyLabVariantResult(
+  overrides: Partial<ConcurrencyLabVariantResultView> = {}
+): ConcurrencyLabVariantResultView {
   return {
     experimentId: "EXP1",
     variant: "C",
     variantTitle: "C안 · 중복 선차단 + stores FOR NO KEY UPDATE (현행)",
-    lockMechanism: "ON CONFLICT 선제거 → 누진제만 FOR NO KEY UPDATE (외래 키 비충돌)",
+    controlStrategy: "ON CONFLICT 선제거 → 누진제만 FOR NO KEY UPDATE (외래 키 비충돌)",
     weightFocus: "일관성 + 처리량 · 지연 균형",
     durationMs: 165,
     axes: {
@@ -452,21 +479,21 @@ export function makeLockLabVariantResult(
   };
 }
 
-export function makeLockLabRunRecord(
-  overrides: Partial<LockLabRunRecordView> = {}
-): LockLabRunRecordView {
+export function makeConcurrencyLabRunRecord(
+  overrides: Partial<ConcurrencyLabRunRecordView> = {}
+): ConcurrencyLabRunRecordView {
   return {
     seq: 3,
-    runId: "locklab-exp1-compare_all-3",
+    runId: "concurrencylab-exp1-compare_all-3",
     experimentId: "EXP1",
     variant: "COMPARE_ALL",
     executedAt: "2026-12-17T09:00:00Z",
     totalDurationMs: 420,
     results: [
-      makeLockLabVariantResult({
+      makeConcurrencyLabVariantResult({
         variant: "A",
         variantTitle: "A안 · 무잠금 (READ COMMITTED)",
-        lockMechanism: "명시적 행 잠금 없음",
+        controlStrategy: "명시적 행 잠금 없음",
         weightFocus: "단순성 · 처리량 우선",
         durationMs: 45,
         axes: {
@@ -484,10 +511,10 @@ export function makeLockLabRunRecord(
         rawMetrics: { expectedRoyaltyKrw: "3400", actualRoyaltyKrw: "1600", writeSkewDiffKrw: "-1800" },
         observations: ["무잠금 시 동시 주문이 모두 2% 구간으로 계산되어 쓰기 스큐가 발생합니다."],
       }),
-      makeLockLabVariantResult({
+      makeConcurrencyLabVariantResult({
         variant: "B",
         variantTitle: "B안 · stores FOR UPDATE (중복 선차단 없음)",
-        lockMechanism: "SELECT ... FROM stores FOR UPDATE",
+        controlStrategy: "SELECT ... FROM stores FOR UPDATE",
         weightFocus: "일관성 · 단순성 우선",
         durationMs: 240,
         axes: {
@@ -505,17 +532,17 @@ export function makeLockLabRunRecord(
         rawMetrics: { expectedRoyaltyKrw: "3400", actualRoyaltyKrw: "3400", fkPassedWhileLocked: "0/3" },
         observations: ["FOR UPDATE는 정합성을 지키지만 자식 외래 키 FOR KEY SHARE까지 차단합니다."],
       }),
-      makeLockLabVariantResult(),
+      makeConcurrencyLabVariantResult(),
     ],
     ...overrides,
   };
 }
 
-export function makeLockLabHistoryPage(
-  overrides: Partial<LockLabHistoryPageView> = {}
-): LockLabHistoryPageView {
+export function makeConcurrencyLabHistoryPage(
+  overrides: Partial<ConcurrencyLabHistoryPageView> = {}
+): ConcurrencyLabHistoryPageView {
   return {
-    items: [makeLockLabRunRecord()],
+    items: [makeConcurrencyLabRunRecord()],
     hasNext: false,
     nextCursorSeq: 0,
     totalCount: 1,
@@ -747,8 +774,71 @@ export function makeAdminUser(overrides: Partial<AdminUserView> = {}): AdminUser
     email: "admin@settlebook.dev",
     role: "TENANT_ADMIN",
     enabled: true,
+    failedLoginAttempts: 0,
+    locked: false,
+    lockedUntil: null,
+    totpEnabled: false,
+    passwordChangedAt: "2026-12-01T00:00:00Z",
     createdAt: "2026-12-01T00:00:00Z",
     updatedAt: "2026-12-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeAccountSecurityProfile(
+  overrides: Partial<AccountSecurityProfileView> = {}
+): AccountSecurityProfileView {
+  return {
+    userId: uuid(901),
+    tenantId: uuid(101),
+    email: "admin@settlebook.dev",
+    role: "TENANT_ADMIN",
+    totpEnabled: false,
+    totpVerifiedAt: null,
+    passwordChangedAt: "2026-12-01T00:00:00Z",
+    passwordAgeDays: 20,
+    passwordRotationRecommended: false,
+    activeSessionCount: 1,
+    ...overrides,
+  };
+}
+
+export function makeActiveSession(overrides: Partial<ActiveSessionView> = {}): ActiveSessionView {
+  return {
+    familyId: uuid(921),
+    issuedAt: "2026-12-21T08:00:00Z",
+    expiresAt: "2027-01-04T08:00:00Z",
+    clientIp: "127.0.0.1",
+    userAgentSummary: "Mozilla/5.0",
+    currentSession: true,
+    ...overrides,
+  };
+}
+
+export function makeTotpSetup(overrides: Partial<TotpSetupView> = {}): TotpSetupView {
+  return {
+    secretBase32: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+    otpauthUri: "otpauth://totp/Settlebook%3Aadmin%40settlebook.dev?secret=JBSWY3DPEHPK3PXP&issuer=Settlebook&algorithm=SHA1&digits=6&period=30",
+    issuer: "Settlebook",
+    accountEmail: "admin@settlebook.dev",
+    ...overrides,
+  };
+}
+
+export function makeTotpActivation(overrides: Partial<TotpActivationView> = {}): TotpActivationView {
+  return {
+    totpEnabled: true,
+    verifiedAt: "2026-12-21T09:00:00Z",
+    backupCodesOnce: ["ABCD-EFGH", "IJKL-MNOP"],
+    ...overrides,
+  };
+}
+
+export function makeLogoutAllSessionsResponse(
+  overrides: Partial<LogoutAllSessionsResponse> = {}
+): LogoutAllSessionsResponse {
+  return {
+    revokedSessionCount: 2,
     ...overrides,
   };
 }
@@ -804,9 +894,397 @@ export function makeRetentionPurgeSummary(
   return {
     purgedExpiredRefreshTokens: 3,
     purgedPublishedOutboxEvents: 12,
+    purgedUxTelemetryEvents: 18,
     missingUpcomingPartitions: [],
     stepErrors: [],
     executedAt: "2026-12-20T09:01:00Z",
+    ...overrides,
+  };
+}
+
+export function makeSecurityAuditLog(
+  overrides: Partial<SecurityAuditLogView> = {}
+): SecurityAuditLogView {
+  return {
+    id: uuid(961),
+    actorUserId: uuid(901),
+    actorEmailMasked: "a***@settlebook.dev",
+    actorRole: "TENANT_ADMIN",
+    eventCategory: "ACCESS_CONTROL",
+    action: "USER_CREATED",
+    targetType: "USER",
+    targetId: uuid(902),
+    outcome: "SUCCESS",
+    clientIp: "127.0.0.1",
+    detail: "role=FINANCE_VIEWER",
+    createdAt: "2026-12-21T09:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeTenantExportCounts(
+  overrides: Partial<TenantExportCountsView> = {}
+): TenantExportCountsView {
+  return {
+    storeCount: 2,
+    userCount: 2,
+    settlementRuleCount: 1,
+    normalizedOrderCount: 10,
+    ledgerEntryCount: 10,
+    accountingVoucherCount: 10,
+    reconciliationRunCount: 1,
+    accountingPeriodCount: 1,
+    securityAuditLogCount: 5,
+    ...overrides,
+  };
+}
+
+export function makeStatutoryRetentionPolicy(
+  overrides: Partial<StatutoryRetentionPolicyView> = {}
+): StatutoryRetentionPolicyView {
+  return {
+    dataCategory: "COMMERCIAL_ACCOUNTING_BOOKS",
+    legalBasis: "상법 제33조 (상업장부 및 영업 중요서류 10년 보존)",
+    minimumRetentionYears: 10,
+    enforcementMechanism: "PostgreSQL V5/V8 immutable trigger + REVOKE UPDATE/DELETE",
+    ...overrides,
+  };
+}
+
+export function makeTenantExportRuleSummary(
+  overrides: Partial<TenantExportRuleSummaryView> = {}
+): TenantExportRuleSummaryView {
+  return {
+    id: uuid(971),
+    version: 1,
+    effectiveFrom: "2026-01-01T00:00:00Z",
+    createdBy: "admin@settlebook.dev",
+    createdAt: "2026-01-01T00:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeTenantComplianceExport(
+  overrides: Partial<TenantComplianceExportView> = {}
+): TenantComplianceExportView {
+  return {
+    schemaVersion: "1.0",
+    exportedAt: "2026-12-21T09:10:00Z",
+    dataResidencyRegion: "asia-northeast3",
+    tenantId: uuid(101),
+    tenantCode: "CHICKEN_KING",
+    tenantName: "치킨킹 프랜차이즈 본사",
+    tenantStatus: "ACTIVE",
+    recordCounts: makeTenantExportCounts(),
+    statutoryRetentionPolicies: [makeStatutoryRetentionPolicy()],
+    stores: [makeAdminStore()],
+    users: [makeAdminUser()],
+    settlementRules: [makeTenantExportRuleSummary()],
+    recentAuditLogs: [makeSecurityAuditLog()],
+    ...overrides,
+  };
+}
+
+export function makeSecurityAuditAnomaly(
+  overrides: Partial<SecurityAuditAnomalyView> = {}
+): SecurityAuditAnomalyView {
+  return {
+    ruleCode: "ACCOUNT_LOCKOUT_TRIGGERED",
+    severity: "HIGH",
+    subject: "ALL",
+    count: 1,
+    description: "One or more accounts reached consecutive authentication failure lockout threshold.",
+    ...overrides,
+  };
+}
+
+export function makeSecurityAuditSummary(
+  overrides: Partial<SecurityAuditSummaryView> = {}
+): SecurityAuditSummaryView {
+  return {
+    from: "2026-11-21",
+    to: "2026-12-21",
+    totalEvents: 12,
+    authFailureCount: 2,
+    accountLockoutCount: 1,
+    mfaFailureCount: 0,
+    refreshReuseCount: 0,
+    dataExportCount: 2,
+    privilegeChangeCount: 3,
+    offHoursEventCount: 0,
+    lastMonthlyInspectionAt: "2026-12-21T09:00:00Z",
+    anomalies: [makeSecurityAuditAnomaly()],
+    ...overrides,
+  };
+}
+
+export function makeTenantOffboardingReceipt(
+  overrides: Partial<TenantOffboardingReceiptView> = {}
+): TenantOffboardingReceiptView {
+  return {
+    tenantId: uuid(101),
+    tenantCode: "CHICKEN_KING",
+    newTenantStatus: "ARCHIVED",
+    offboardedAt: "2026-12-21T09:30:00Z",
+    disabledUserCount: 2,
+    userPiiAnonymized: true,
+    revokedSessionCount: 1,
+    deactivatedWebhookSecretCount: 3,
+    preservedStatutoryRecords: [makeStatutoryRetentionPolicy()],
+    ...overrides,
+  };
+}
+
+export function makeProvisionedWebhookSecret(
+  overrides: Partial<ProvisionedWebhookSecretView> = {}
+): ProvisionedWebhookSecretView {
+  return {
+    platformCode: "BAEMIN_SIM",
+    maskedSecret: "abcd****ef01",
+    rawSecretOnce: "abcd00000000000000000000000000000000000000000000000000000000ef01",
+    ...overrides,
+  };
+}
+
+export function makeOnboardTenantResponse(
+  overrides: Partial<OnboardTenantResponse> = {}
+): OnboardTenantResponse {
+  return {
+    tenantId: uuid(109),
+    tenantCode: "NEW_BRAND",
+    tenantName: "신규 브랜드 본사",
+    tenantStatus: "ACTIVE",
+    adminUserId: uuid(909),
+    adminEmail: "owner@newbrand.co.kr",
+    initialStoreId: uuid(209),
+    initialRuleVersion: 1,
+    dataResidencyRegion: "asia-northeast3",
+    webhookSecretsOnce: [
+      makeProvisionedWebhookSecret({ platformCode: "BAEMIN_SIM" }),
+      makeProvisionedWebhookSecret({ platformCode: "COUPANG_EATS_SIM" }),
+      makeProvisionedWebhookSecret({ platformCode: "YOGIYO_SIM" }),
+    ],
+    onboardedAt: "2026-12-22T01:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeTenantUsageMeter(
+  overrides: Partial<TenantUsageMeterView> = {}
+): TenantUsageMeterView {
+  return {
+    tenantId: uuid(101),
+    tenantCode: "CHICKEN_KING",
+    billingMonth: "2026-12",
+    periodStart: "2026-12-01",
+    periodEnd: "2026-12-31",
+    dataResidencyRegion: "asia-northeast3",
+    activeStoreCount: 2,
+    activeUserCount: 2,
+    monthlyOrderCount: 142,
+    monthlyPartialRefundCount: 3,
+    monthlyLedgerEntryCount: 145,
+    monthlySentVoucherCount: 144,
+    monthlyPendingOrFailedVoucherCount: 1,
+    monthlyDeadLetterVoucherCount: 0,
+    monthlyDailySettlementRowCount: 38,
+    monthlySecurityAuditLogCount: 64,
+    monthlyGrossSalesKrw: 4_560_000,
+    measuredAt: "2026-12-22T01:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeIngestUxTelemetryResponse(
+  overrides: Partial<IngestUxTelemetryResponse> = {}
+): IngestUxTelemetryResponse {
+  return {
+    acceptedCount: 3,
+    assignedExperimentKey: "dashboard_insight_layout",
+    assignedVariant: "treatment",
+    ...overrides,
+  };
+}
+
+export function makeAbVariantMetrics(
+  overrides: Partial<AbVariantMetricsView> = {}
+): AbVariantMetricsView {
+  return {
+    variant: "control",
+    uniqueSessions: 40,
+    pageViews: 96,
+    uiClicks: 62,
+    ctaConversions: 8,
+    convertedSessions: 8,
+    conversionRatePct: 20.0,
+    scrollDepth25RatePct: 92.5,
+    scrollDepth50RatePct: 77.5,
+    scrollDepth75RatePct: 55.0,
+    scrollDepth100RatePct: 30.0,
+    rageClicks: 1,
+    rageClickRatePct: 1.59,
+    p95LcpMs: 920,
+    p95InpMs: 72,
+    p95ClsMilli: 24,
+    ...overrides,
+  };
+}
+
+export function makeAbStatisticalComparison(
+  overrides: Partial<AbStatisticalComparisonView> = {}
+): AbStatisticalComparisonView {
+  return {
+    controlVariant: "control",
+    treatmentVariant: "treatment",
+    controlRatePct: 20.0,
+    treatmentRatePct: 52.5,
+    absoluteLiftPct: 32.5,
+    relativeLiftPct: 162.5,
+    zScore: 3.0218,
+    pValue: 0.0025,
+    confidenceInterval95LowPct: 12.71,
+    confidenceInterval95HighPct: 52.29,
+    statisticallySignificant: true,
+    minSessionsPerVariant: 20,
+    verdict: "TREATMENT_WINS",
+    ...overrides,
+  };
+}
+
+export function makeTrackedElementSummary(
+  overrides: Partial<TrackedElementSummaryView> = {}
+): TrackedElementSummaryView {
+  return {
+    trackId: "ab-treatment-recon-cta",
+    trackSection: "ab-insight-banner",
+    clicks: 28,
+    rageClicks: 0,
+    conversions: 21,
+    ...overrides,
+  };
+}
+
+export function makeRouteEngagement(
+  overrides: Partial<RouteEngagementView> = {}
+): RouteEngagementView {
+  return {
+    routePath: "/",
+    pageViews: 184,
+    uniqueSessions: 80,
+    scroll75RatePct: 68.75,
+    clicks: 142,
+    rageClicks: 1,
+    ...overrides,
+  };
+}
+
+export function makeUxAbReport(overrides: Partial<UxAbReportView> = {}): UxAbReportView {
+  return {
+    experimentKey: "dashboard_insight_layout",
+    windowDays: 14,
+    totalEvents: 412,
+    totalSessions: 80,
+    generatedAt: "2026-12-22T03:00:00Z",
+    variants: [
+      makeAbVariantMetrics({ variant: "control" }),
+      makeAbVariantMetrics({
+        variant: "treatment",
+        uniqueSessions: 40,
+        pageViews: 108,
+        uiClicks: 80,
+        ctaConversions: 21,
+        convertedSessions: 21,
+        conversionRatePct: 52.5,
+        scrollDepth75RatePct: 82.5,
+        rageClicks: 0,
+        rageClickRatePct: 0.0,
+        p95LcpMs: 860,
+        p95InpMs: 64,
+        p95ClsMilli: 18,
+      }),
+    ],
+    comparison: makeAbStatisticalComparison(),
+    topElements: [makeTrackedElementSummary()],
+    routeBreakdown: [makeRouteEngagement()],
+    ...overrides,
+  };
+}
+
+export function makeExperimentRolloutControl(
+  overrides: Partial<ExperimentRolloutControlView> = {}
+): ExperimentRolloutControlView {
+  return {
+    experimentKey: "dashboard_insight_layout",
+    rolloutPercentage: 50,
+    status: "RUNNING",
+    source: "DEFAULT_CONFIG",
+    reason: "기본 OpenFeature 설정 비율 적용 중",
+    updatedBy: "system-config",
+    updatedAt: "2026-12-22T03:00:00Z",
+    version: 0,
+    ...overrides,
+  };
+}
+
+export function makeTenantAbExperiment(
+  overrides: Partial<TenantAbExperimentView> = {}
+): TenantAbExperimentView {
+  return {
+    id: uuid(981),
+    tenantId: uuid(101),
+    experimentKey: "dashboard_insight_layout",
+    name: "대시보드 정산 인사이트 레이아웃 기본 실험",
+    hypothesis: "대시보드 정산 인사이트 배너·빠른 작업 카드 노출에 따른 전환율 비교",
+    targetRoute: "/",
+    primaryConversionTrackId: "ab-treatment-recon-cta",
+    controlVariant: "control",
+    treatmentVariant: "treatment",
+    rolloutPercentage: 50,
+    status: "RUNNING",
+    source: "BUILTIN_CATALOG",
+    expiresAt: "2027-06-30",
+    createdBy: "system-config",
+    updatedBy: "system-config",
+    createdAt: "2026-12-22T03:00:00Z",
+    updatedAt: "2026-12-22T03:00:00Z",
+    version: 0,
+    ...overrides,
+  };
+}
+
+export function makeAnalyticsTenantScope(
+  overrides: Partial<AnalyticsTenantScopeView> = {}
+): AnalyticsTenantScopeView {
+  return {
+    tenantId: uuid(101),
+    tenantCode: "CHICKEN_KING",
+    tenantName: "치킨킹 프랜차이즈 본사",
+    status: "ACTIVE",
+    ...overrides,
+  };
+}
+
+export function makeTenantExperimentReportEntry(
+  overrides: Partial<TenantExperimentReportEntryView> = {}
+): TenantExperimentReportEntryView {
+  return {
+    experiment: makeTenantAbExperiment(),
+    control: makeExperimentRolloutControl(),
+    report: makeUxAbReport(),
+    ...overrides,
+  };
+}
+
+export function makeTenantUxReportBundle(
+  overrides: Partial<TenantUxReportBundleView> = {}
+): TenantUxReportBundleView {
+  return {
+    tenantId: uuid(101),
+    tenantCode: "CHICKEN_KING",
+    tenantName: "치킨킹 프랜차이즈 본사",
+    windowDays: 14,
+    generatedAt: "2026-12-22T03:00:00Z",
+    experiments: [makeTenantExperimentReportEntry()],
     ...overrides,
   };
 }

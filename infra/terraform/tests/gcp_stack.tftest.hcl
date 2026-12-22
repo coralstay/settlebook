@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-18'
-# updated_date: '2026-12-20'
+# updated_date: '2026-12-21'
 # ---
 # [왜] 클라우드 자격 증명이나 실제 과금 없이 deploy_mode 토글(serverless/gke), Cloud Run 0대 축소·내부 전용 격리,
 #   Cloud SQL 비공개·시점 복구·연결 예산, 드리프트 감지 최소 읽기 권한, 잘못된 변수 입력 차단을 CI마다 자동 검증한다.
@@ -70,6 +70,7 @@ run "serverless_defaults_and_isolation" {
       && google_cloud_run_v2_service.api[0].template[0].scaling[0].min_instance_count == 0
       && google_cloud_run_v2_service.simulator[0].template[0].scaling[0].min_instance_count == 0
       && google_cloud_run_v2_service.api[0].template[0].scaling[0].max_instance_count <= 2
+      && google_cloud_run_v2_service.api[0].template[0].max_instance_request_concurrency == 16
       && google_cloud_run_v2_service.web[0].template[0].containers[0].resources[0].cpu_idle
       && google_cloud_run_v2_service.api[0].template[0].containers[0].resources[0].cpu_idle
       && google_cloud_run_v2_service.simulator[0].template[0].containers[0].resources[0].cpu_idle
@@ -87,6 +88,7 @@ run "serverless_defaults_and_isolation" {
       && google_sql_database_instance.postgres.settings[0].disk_size <= 20
       && !google_sql_database_instance.postgres.deletion_protection
       && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "OTEL_TRACING_PROBABILITY"]) == "0.1"
+      && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "SETTLEBOOK_SECURITY_PUBLIC_DOCS_ENABLED"]) == "true"
       && one([for e in google_cloud_run_v2_service.web[0].template[0].containers[0].env : e.value if e.name == "SIM_MUTATION_REQUIRE_AUTH"]) == "true"
     )
     error_message = "Cloud SQL 불변식(db-f1-micro·ZONAL·비공개·TLS·PITR·20GB·deletion_protection 기본 false)과 Cloud Run SRE 환경변수(OTEL 0.1·SIM_MUTATION_REQUIRE_AUTH=true)를 지켜야 합니다."
@@ -99,8 +101,13 @@ run "serverless_defaults_and_isolation" {
       && length(google_monitoring_alert_policy.cloudrun_high_latency) == 1
       && length(google_monitoring_alert_policy.erp_circuit_breaker_open) == 1
       && length(google_monitoring_alert_policy.api_severe_errors) == 1
+      && length(google_monitoring_alert_policy.auth_security_anomalies) == 1
+      && length(google_monitoring_alert_policy.cloudrun_scaleout_pressure) == 1
       && length(google_logging_metric.erp_circuit_breaker_events) == 1
       && length(google_logging_metric.api_severe_errors) == 1
+      && length(google_logging_metric.auth_security_anomalies) == 1
+      && length(google_secret_manager_secret_iam_member.api_secret_accessor) == 6
+      && anytrue([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.name == "SETTLEBOOK_SECURITY_WEBHOOK_ENCRYPTION_KEY_BASE64"])
       && length(google_monitoring_dashboard.settlebook_ops) == 1
       && length(google_monitoring_notification_channel.email) == 0
       && length(google_monitoring_notification_channel.webhook) == 0
@@ -194,6 +201,18 @@ run "reject_excessive_cloud_run_max_instances" {
   ]
 }
 
+run "reject_excessive_api_max_concurrency" {
+  command = plan
+
+  variables {
+    api_max_concurrency = 80
+  }
+
+  expect_failures = [
+    var.api_max_concurrency,
+  ]
+}
+
 run "monitoring_notification_channels_and_budget_routing" {
   command = plan
 
@@ -241,4 +260,41 @@ run "reject_unknown_deploy_mode" {
   expect_failures = [
     var.deploy_mode,
   ]
+}
+
+run "prod_cutover_toggles_and_simulator_alert_exclusion" {
+  command = plan
+
+  variables {
+    enable_demo_profile           = false
+    cloud_run_deletion_protection = true
+    enable_otlp_export            = true
+    restrict_internal_run_invoker = true
+  }
+
+  assert {
+    condition = (
+      one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "SPRING_PROFILES_ACTIVE"]) == "serverless"
+      && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "SETTLEBOOK_SECURITY_PUBLIC_DOCS_ENABLED"]) == "false"
+      && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED"]) == "true"
+      && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "MANAGEMENT_TRACING_EXPORT_ENABLED"]) == "true"
+      && one([for e in google_cloud_run_v2_service.simulator[0].template[0].containers[0].env : e.value if e.name == "MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED"]) == "true"
+      && google_cloud_run_v2_service.web[0].deletion_protection
+      && google_cloud_run_v2_service.api[0].deletion_protection
+      && google_cloud_run_v2_service.simulator[0].deletion_protection
+    )
+    error_message = "상용 전환 토글 활성화 시 non-demo serverless 프로필, OTLP 내보내기, Cloud Run 3종 삭제 보호가 모두 적용되어야 합니다."
+  }
+
+  assert {
+    condition = (
+      google_cloud_run_v2_service_iam_member.api_internal_invoker[0].member != "allUsers"
+      && google_cloud_run_v2_service_iam_member.simulator_internal_invoker[0].member != "allUsers"
+      && length(google_cloud_run_v2_service_iam_member.simulator_internal_invoker_api) == 1
+      && one([for e in google_cloud_run_v2_service.web[0].template[0].containers[0].env : e.value if e.name == "INTERNAL_IAM_AUTH_ENABLED"]) == "true"
+      && strcontains(google_monitoring_alert_policy.cloudrun_5xx_spike[0].conditions[0].condition_threshold[0].filter, "service_name != \"external-simulator\"")
+      && strcontains(google_monitoring_alert_policy.cloudrun_high_latency[0].conditions[0].condition_threshold[0].filter, "service_name != \"external-simulator\"")
+    )
+    error_message = "restrict_internal_run_invoker=true 시 allUsers 대신 서비스 계정 IAM 바인딩이 적용되고, 5xx·지연 경보는 external-simulator를 제외해야 합니다."
+  }
 }

@@ -1,11 +1,11 @@
 // ---
 // title: frontend/src/app/reconciliation/page.tsx
-// description: '배달 플랫폼·복식부기 원장·회계 전표 3자 차액 대사 실행·이력 및 동시성·락 4축 실험실 연결 페이지'
+// description: '배달 플랫폼·복식부기 원장·회계 전표 3자 차액 대사 실행·이력 및 동시성 제어 4축 실험실 연결 페이지'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 배달 플랫폼·복식부기 원장·회계 전표의 1계층 3자 차액 대사, 2계층 외부 정본 대사 차집합 영속 감사,
 //   그리고 회계 기간 마감 잠금·단독 운영자 수동 보정 전표(ADJUSTMENT) 발행을 한 화면의 3개 탭에서 일관되게 운영해야 한다.
@@ -17,13 +17,16 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, ArrowRight, CalendarCheck, CheckCircle2, FileSearch, Gauge, Lock, Play, RefreshCw, Scale } from "lucide-react";
 import { apiClient, ReconciliationRunView } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
+import { PageContextGuide } from "@/components/page-context-guide";
+import { RECONCILIATION_CONTEXT_GUIDE } from "@/components/page-context-guides";
 import { AccountingPeriodPanel } from "@/components/reconciliation/accounting-period-panel";
 import { ExternalReconPanel } from "@/components/reconciliation/external-recon-panel";
 import { cn, formatKrw, formatKstDateTime, todayKstIso } from "@/lib/format";
+import { useStableAccessToken } from "@/lib/use-stable-access-token";
 
 type ReconTab = "tier1" | "external" | "accounting";
 
@@ -35,12 +38,8 @@ export default function ReconciliationPage() {
   const [loading, setLoading] = useState(false);
   const [running, setRunning] = useState(false);
 
-  const accessTokenRef = useRef<string | null>(session?.accessToken ?? null);
+  const accessTokenRef = useStableAccessToken(session?.accessToken);
   const userId = session?.userId ?? null;
-
-  useEffect(() => {
-    accessTokenRef.current = session?.accessToken ?? null;
-  }, [session?.accessToken]);
 
   const loadRuns = useCallback(async () => {
     const token = accessTokenRef.current;
@@ -53,7 +52,7 @@ export default function ReconciliationPage() {
     } finally {
       setLoading(false);
     }
-  }, [notify]);
+  }, [accessTokenRef, notify]);
 
   useEffect(() => {
     if (!userId) return;
@@ -71,7 +70,7 @@ export default function ReconciliationPage() {
     return () => {
       cancelled = true;
     };
-  }, [userId, notify]);
+  }, [accessTokenRef, userId, notify]);
 
   async function handleRun() {
     if (!session || !canWrite) return;
@@ -94,20 +93,22 @@ export default function ReconciliationPage() {
 
   return (
     <div className="space-y-6">
-      {/* Direct Link Banner to Dedicated 4-Axis Lock Lab */}
+      <PageContextGuide guide={RECONCILIATION_CONTEXT_GUIDE} />
+
+      {/* Direct Link Banner to Dedicated 4-Axis Concurrency Control Lab */}
       <section className="rounded-2xl border border-indigo-200/80 bg-indigo-50/70 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 text-xs text-slate-700">
           <Gauge className="h-4 w-4 text-indigo-600 shrink-0" />
           <span>
-            <strong className="text-slate-900">3자 대사 차액이 왜 동시성·락에서 생기는지</strong> Flyway·jOOQ·JPA 플러시 시점과
-            PostgreSQL 18 락 A/B/C 실측으로 직접 비교해 볼 수 있습니다.
+            <strong className="text-slate-900">3자 대사 차액이 왜 동시성 경합과 트랜잭션 경계에서 생기는지</strong> Flyway·jOOQ·JPA 플러시 시점과
+            PostgreSQL 18 동시성 제어 전략 A/B/C 실측으로 직접 비교해 볼 수 있습니다.
           </span>
         </div>
         <Link
-          href="/lock-lab"
+          href="/concurrency-lab"
           className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 transition"
         >
-          동시성 · 락 4축 실험실로 이동
+          동시성 제어 4축 실험실로 이동
           <ArrowRight className="h-3.5 w-3.5" />
         </Link>
       </section>

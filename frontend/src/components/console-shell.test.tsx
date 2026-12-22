@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 사이드바는 업무 흐름(대시보드 → 원장 → 규칙 → 대사 → 전표 → 시뮬레이터) 순서로 그려져야 하고, 권한이 없는
 //   메뉴를 숨겨도 남은 메뉴의 순서가 바뀌면 안 되며, 머리글 제목은 현재 경로와 일치해야 한다.
@@ -32,10 +32,12 @@ const ALL_MENUS = [
   "주문 검색 · 부분 환불",
   "정산 규칙 · 시뮬레이터",
   "3자 차액 대사",
-  "동시성 · 락 4축 실험실",
   "회계 전표 · 회로 차단기",
-  "외부 시뮬레이터 · 장애 주입",
   "운영 관리 · 비밀키 회전",
+  "실험실 맵 · 기능↔장애 매트릭스",
+  "동시성 · 락 · 균형 실험실",
+  "웹훅 · 카오스 장애 실험실",
+  "UX 태깅 · A/B 리포트 실험실",
 ];
 
 function menuLabels(): string[] {
@@ -52,10 +54,20 @@ describe("ConsoleShell", () => {
     vi.mocked(useAuth).mockReturnValue(authValue());
   });
 
-  it("renders sidebar menus in the business-flow order", () => {
+  it("renders sidebar menus separated into core product and engineering labs", () => {
     render(<ConsoleShell>본문</ConsoleShell>);
     expect(menuLabels()).toEqual(ALL_MENUS);
+    expect(screen.getByText("정산 서비스 기능")).toBeTruthy();
+    expect(screen.getByText("엔지니어링 실험실")).toBeTruthy();
+    expect(screen.getByTestId("workspace-group-badge").textContent).toBe("정산 기능");
     expect(screen.getByText("본문")).toBeTruthy();
+  });
+
+  it("switches workspace header badge to 실험실 on engineering lab routes", () => {
+    pathname.current = "/labs/ux-analytics";
+    render(<ConsoleShell>실험 본문</ConsoleShell>);
+    expect(screen.getByTestId("workspace-group-badge").textContent).toBe("실험실");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("UX 태깅 · A/B 리포트 실험실");
   });
 
   it("keeps the remaining order when features hide some menus", () => {
@@ -67,9 +79,11 @@ describe("ConsoleShell", () => {
       "일별 정산 · 복식부기 원장",
       "주문 검색 · 부분 환불",
       "3자 차액 대사",
-      "동시성 · 락 4축 실험실",
       "회계 전표 · 회로 차단기",
       "운영 관리 · 비밀키 회전",
+      "실험실 맵 · 기능↔장애 매트릭스",
+      "동시성 · 락 · 균형 실험실",
+      "UX 태깅 · A/B 리포트 실험실",
     ]);
   });
 

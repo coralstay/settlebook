@@ -1,22 +1,25 @@
 // ---
 // title: settlebook-api/admin/AdminService
-// description: '테넌트 범위 매장 CRUD·사용자 권한 관리(최후 활성 관리자 잠금 차단)·웹훅 HMAC 비밀키 로테이션·운영 상태 조회를 조율하는 응용 서비스'
+// description: '테넌트 범위 매장 CRUD·사용자 권한 관리(최후 관리자 잠금 차단·잠금 해제·MFA 초기화)·웹훅 비밀키 회전·운영 상태 조회 서비스'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
-// [왜] 매장·사용자·웹훅 비밀키 회전과 운영 상태 점검을 테넌트 격리(행 수준 보안 + 명시적 tenantId 필터)와
-//   PostgreSQL 자문 잠금(pg_advisory_xact_lock) 아래 원자적으로 처리해 최후 관리자 잠금과 비밀키 중복 활성을 차단해야 한다.
-// [동작] stores·users·tenant_webhook_secrets 쓰기는 JPA 단건 저장/갱신으로, 6개 테이블 운영 상태 집계는
-//   AdminRepository(jOOQ)로 위임하며, 비밀키 목록 조회는 항상 마스킹 값만 반환하고 로테이션 응답만 1회 평문을 반환한다.
-// [확인] AdminConsoleAndSecretRotationIntegrationTest(6스레드 최후 관리자 경합·구키 401/신키 202·타 테넌트 격리·RBAC 403),
-//   DtoContractGuardTest 및 ArchitectureBoundaryTest로 검증한다.
-// [한계] 웹훅 비밀키 로테이션은 즉시 전환 방식이며 구키·신키 병행 유예 기간(dual-key grace window)은 추후 과제이다.
+// [왜] 운영 관리자의 일상 관리 업무(매장·사용자·잠금 해제·MFA 초기화·웹훅 비밀키 회전·운영 상태 점검)를
+//   테넌트 격리와 자문 잠금 아래 원자적으로 처리하고, DTO와 규제 이식성·오프보딩은 AdminViews·TenantComplianceService로
+//   분리해 가독성과 단일 책임을 확보해야 한다.
+// [동작] 매장·사용자·웹훅 비밀키 쓰기는 JPA 단건 저장/갱신 + 동일 트랜잭션 불변 감사 로그 기록으로,
+//   운영 상태 집계는 AdminRepository(jOOQ)로 위임한다.
+// [확인] AdminConsoleAndSecretRotationIntegrationTest, ComplianceHardeningIntegrationTest 및 ArchitectureBoundaryTest로 검증한다.
+// [한계] 웹훅 비밀키 로테이션은 즉시 전환 방식이며, 규제 이식성·오프보딩·월간 감사 점검은 TenantComplianceService가 담당한다.
 
 package com.settlebook.api.admin;
 
+import com.settlebook.api.audit.AuditEventCommand;
+import com.settlebook.api.audit.SecurityAuditService;
+import com.settlebook.api.domain.auth.RefreshTokenRepository;
 import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;
 import com.settlebook.api.domain.auth.TenantWebhookSecretRepository;
 import com.settlebook.api.domain.tenant.StoreEntity;
@@ -24,71 +27,74 @@ import com.settlebook.api.domain.tenant.StoreRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.security.WebhookSecretCipher;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
-import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.NoSuchElementException;
-import java.util.Set;
 import java.util.UUID;
 import lombok.NonNull;
-import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 /**
- * Application service governing tenant-scoped store CRUD, user RBAC administration with last-admin lockout guard,
- * atomic webhook HMAC secret rotation, and live operational status metrics.
+ * Application service governing tenant-scoped store CRUD, user RBAC administration with last-admin guard,
+ * lockout unlock, MFA reset, atomic webhook HMAC secret rotation, and live operational status metrics.
  */
 @Service
 public class AdminService {
 
-	private static final Set<String> ALLOWED_STORE_STATUSES = Set.of("ACTIVE", "INACTIVE", "CLOSED");
-	private static final Set<String> ALLOWED_TENANT_ROLES = Set.of("TENANT_ADMIN", "FINANCE_VIEWER");
-
 	private final StoreRepository storeRepository;
 	private final UserRepository userRepository;
+	private final RefreshTokenRepository refreshTokenRepository;
 	private final TenantWebhookSecretRepository secretRepository;
 	private final AdminRepository adminRepository;
+	private final SecurityAuditService securityAuditService;
 	private final TenantTransactionExecutor tenantTx;
 	private final PasswordEncoder passwordEncoder;
+	private final WebhookSecretCipher webhookSecretCipher;
 	private final Clock clock;
 	private final String runtimeRevision;
 
 	public AdminService(
 		StoreRepository storeRepository,
 		UserRepository userRepository,
+		RefreshTokenRepository refreshTokenRepository,
 		TenantWebhookSecretRepository secretRepository,
 		AdminRepository adminRepository,
+		SecurityAuditService securityAuditService,
 		TenantTransactionExecutor tenantTx,
 		PasswordEncoder passwordEncoder,
+		WebhookSecretCipher webhookSecretCipher,
 		Clock clock,
 		@Value("${K_REVISION:local}") String runtimeRevision
 	) {
 		this.storeRepository = storeRepository;
 		this.userRepository = userRepository;
+		this.refreshTokenRepository = refreshTokenRepository;
 		this.secretRepository = secretRepository;
 		this.adminRepository = adminRepository;
+		this.securityAuditService = securityAuditService;
 		this.tenantTx = tenantTx;
 		this.passwordEncoder = passwordEncoder;
+		this.webhookSecretCipher = webhookSecretCipher;
 		this.clock = clock;
 		this.runtimeRevision = (runtimeRevision == null || runtimeRevision.isBlank()) ? "local" : runtimeRevision.trim();
 	}
 
-	public List<AdminStoreView> listStores(@NonNull UUID tenantId) {
-		return tenantTx.executeAsTenant(tenantId, () ->
+	public List<AdminViews.AdminStoreView> listStores(@NonNull UUID tenantId) {
+		return tenantTx.executeAsTenantReadOnly(tenantId, () ->
 			storeRepository.findAllByTenantIdOrderByCreatedAtAsc(tenantId).stream()
-				.map(AdminStoreView::from)
+				.map(AdminViews.AdminStoreView::from)
 				.toList()
 		);
 	}
 
-	public AdminStoreView createStore(
+	public AdminViews.AdminStoreView createStore(
 		@NonNull UUID tenantId,
 		@NonNull String storeCode,
 		@NonNull String name,
@@ -114,11 +120,19 @@ public class AdminService {
 				now,
 				now
 			));
-			return AdminStoreView.from(saved);
+			securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.of(
+				SecurityAuditService.CATEGORY_ACCESS_CONTROL,
+				"STORE_CREATED",
+				"STORE",
+				saved.getId().toString(),
+				SecurityAuditService.OUTCOME_SUCCESS,
+				"storeCode=" + normalizedCode
+			));
+			return AdminViews.AdminStoreView.from(saved);
 		});
 	}
 
-	public AdminStoreView updateStore(
+	public AdminViews.AdminStoreView updateStore(
 		@NonNull UUID tenantId,
 		@NonNull UUID storeId,
 		@NonNull String name,
@@ -127,43 +141,52 @@ public class AdminService {
 	) {
 		String cleanName = ContractGuards.requireMaxLength(name.trim(), 200, "name");
 		String cleanBizNo = ContractGuards.requireMaxLength(businessRegistrationNo.trim(), 32, "businessRegistrationNo");
-		String cleanStatus = ContractGuards.requireAllowed(status.trim(), ALLOWED_STORE_STATUSES, "status");
+		String cleanStatus = ContractGuards.requireAllowed(status.trim(), AdminViews.ALLOWED_STORE_STATUSES, "status");
 		Instant now = clock.instant();
 
 		return tenantTx.executeAsTenant(tenantId, () -> {
 			tenantTx.acquireAdvisoryXactLock("admin-stores:" + tenantId);
-			StoreEntity entity = storeRepository.findByIdAndTenantId(storeId, tenantId)
+			StoreEntity entity = storeRepository.findForUpdateByIdAndTenantId(storeId, tenantId)
 				.orElseThrow(() -> new NoSuchElementException("Store not found: " + storeId));
 			entity.updateProfile(cleanName, cleanBizNo, cleanStatus, now);
 			StoreEntity saved = storeRepository.saveAndFlush(entity);
-			return AdminStoreView.from(saved);
+			securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.of(
+				SecurityAuditService.CATEGORY_ACCESS_CONTROL,
+				"STORE_UPDATED",
+				"STORE",
+				saved.getId().toString(),
+				SecurityAuditService.OUTCOME_SUCCESS,
+				"storeCode=" + saved.getStoreCode() + ",status=" + cleanStatus
+			));
+			return AdminViews.AdminStoreView.from(saved);
 		});
 	}
 
-	public List<AdminUserView> listUsers(@NonNull UUID tenantId) {
-		return tenantTx.executeAsTenant(tenantId, () ->
+	public List<AdminViews.AdminUserView> listUsers(@NonNull UUID tenantId) {
+		Instant now = clock.instant();
+		return tenantTx.executeAsTenantReadOnly(tenantId, () ->
 			userRepository.findAllByTenantIdOrderByCreatedAtAsc(tenantId).stream()
-				.map(AdminUserView::from)
+				.map(user -> AdminViews.AdminUserView.from(user, now))
 				.toList()
 		);
 	}
 
-	public AdminUserView createUser(
+	public AdminViews.AdminUserView createUser(
 		@NonNull UUID tenantId,
 		@NonNull String email,
 		@NonNull String rawPassword,
 		@NonNull String role
 	) {
 		String normalizedEmail = AdminSecretMasker.normalizeAndValidateEmail(email);
-		AdminSecretMasker.validateStrongPassword(rawPassword);
-		String cleanRole = ContractGuards.requireAllowed(role.trim(), ALLOWED_TENANT_ROLES, "role");
+		AdminSecretMasker.validateStrongPassword(rawPassword, normalizedEmail);
+		String cleanRole = ContractGuards.requireAllowed(role.trim(), AdminViews.ALLOWED_TENANT_ROLES, "role");
 		String hashedPassword = passwordEncoder.encode(rawPassword);
 		Instant now = clock.instant();
 
 		return tenantTx.executeAsTenant(tenantId, () -> {
 			tenantTx.acquireAdvisoryXactLock("admin-users:" + tenantId);
 			if (userRepository.findByEmailIgnoreCase(normalizedEmail).isPresent()) {
-				throw new IllegalStateException("User email already exists: " + normalizedEmail);
+				throw new IllegalStateException("User email is not available");
 			}
 			UserEntity saved = userRepository.saveAndFlush(new UserEntity(
 				UUID.randomUUID(),
@@ -175,57 +198,125 @@ public class AdminService {
 				now,
 				now
 			));
-			return AdminUserView.from(saved);
+			securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.of(
+				SecurityAuditService.CATEGORY_ACCESS_CONTROL,
+				"USER_CREATED",
+				"USER",
+				saved.getId().toString(),
+				SecurityAuditService.OUTCOME_SUCCESS,
+				"targetEmail=" + SecurityAuditService.maskEmail(normalizedEmail) + ",role=" + cleanRole
+			));
+			return AdminViews.AdminUserView.from(saved, now);
 		});
 	}
 
-	public AdminUserView updateUser(
+	public AdminViews.AdminUserView updateUser(
 		@NonNull UUID tenantId,
 		@NonNull UUID userId,
 		@NonNull String role,
 		boolean enabled
 	) {
-		String cleanRole = ContractGuards.requireAllowed(role.trim(), ALLOWED_TENANT_ROLES, "role");
+		String cleanRole = ContractGuards.requireAllowed(role.trim(), AdminViews.ALLOWED_TENANT_ROLES, "role");
 		Instant now = clock.instant();
 
 		return tenantTx.executeAsTenant(tenantId, () -> {
 			tenantTx.acquireAdvisoryXactLock("admin-users:" + tenantId);
-			UserEntity entity = userRepository.findByIdAndTenantId(userId, tenantId)
+			tenantTx.acquireAdvisoryXactLock("user-sessions:" + userId);
+			UserEntity entity = userRepository.findForUpdateByIdAndTenantId(userId, tenantId)
 				.orElseThrow(() -> new NoSuchElementException("User not found: " + userId));
-			boolean wasActiveAdmin = "TENANT_ADMIN".equals(entity.getRole()) && entity.isEnabled();
-			boolean willRemainActiveAdmin = "TENANT_ADMIN".equals(cleanRole) && enabled;
-			if (wasActiveAdmin && !willRemainActiveAdmin) {
-				long activeAdmins = userRepository.countByTenantIdAndRoleAndEnabledTrue(tenantId, "TENANT_ADMIN");
-				if (activeAdmins <= 1L) {
-					throw new IllegalStateException("Cannot disable or demote the last active TENANT_ADMIN");
-				}
-			}
+			String previousRole = entity.getRole();
+			boolean previousEnabled = entity.isEnabled();
+			guardLastActiveAdmin(tenantId, previousRole, previousEnabled, cleanRole, enabled);
+
+			boolean revokeSessions = !enabled || !previousRole.equals(cleanRole);
 			entity.updateAccess(cleanRole, enabled, now);
 			UserEntity saved = userRepository.saveAndFlush(entity);
-			return AdminUserView.from(saved);
+			if (revokeSessions) {
+				refreshTokenRepository.revokeAllActiveByUserId(userId, now);
+			}
+			securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.of(
+				SecurityAuditService.CATEGORY_ACCESS_CONTROL,
+				"USER_ACCESS_UPDATED",
+				"USER",
+				saved.getId().toString(),
+				SecurityAuditService.OUTCOME_SUCCESS,
+				"role=" + previousRole + "->" + cleanRole
+					+ ",enabled=" + previousEnabled + "->" + enabled
+					+ ",sessionsRevoked=" + revokeSessions
+			));
+			return AdminViews.AdminUserView.from(saved, now);
 		});
 	}
 
-	public List<WebhookSecretSummaryView> listWebhookSecrets(@NonNull UUID tenantId) {
-		return tenantTx.executeAsTenant(tenantId, () ->
+	public AdminViews.AdminUserView unlockUser(@NonNull UUID tenantId, @NonNull UUID userId) {
+		Instant now = clock.instant();
+		return tenantTx.executeAsTenant(tenantId, () -> {
+			tenantTx.acquireAdvisoryXactLock("admin-users:" + tenantId);
+			UserEntity entity = userRepository.findForUpdateByIdAndTenantId(userId, tenantId)
+				.orElseThrow(() -> new NoSuchElementException("User not found: " + userId));
+			int priorFailures = entity.getFailedLoginAttempts();
+			Instant priorLockedUntil = entity.getLockedUntil();
+			entity.clearLockoutOnly(now);
+			UserEntity saved = userRepository.saveAndFlush(entity);
+			securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.of(
+				SecurityAuditService.CATEGORY_ACCESS_CONTROL,
+				"USER_LOCKOUT_CLEARED",
+				"USER",
+				saved.getId().toString(),
+				SecurityAuditService.OUTCOME_SUCCESS,
+				"priorFailedAttempts=" + priorFailures + ",priorLockedUntil=" + priorLockedUntil
+			));
+			return AdminViews.AdminUserView.from(saved, now);
+		});
+	}
+
+	/**
+	 * Resets TOTP MFA for a locked-out tenant operator after identity verification and revokes all active sessions.
+	 */
+	public AdminViews.AdminUserView resetUserMfa(@NonNull UUID tenantId, @NonNull UUID userId) {
+		Instant now = clock.instant();
+		return tenantTx.executeAsTenant(tenantId, () -> {
+			tenantTx.acquireAdvisoryXactLock("admin-users:" + tenantId);
+			tenantTx.acquireAdvisoryXactLock("user-sessions:" + userId);
+			UserEntity entity = userRepository.findForUpdateByIdAndTenantId(userId, tenantId)
+				.orElseThrow(() -> new NoSuchElementException("User not found: " + userId));
+			boolean wasEnabled = entity.isTotpEnabled();
+			entity.disableTotp(now);
+			UserEntity saved = userRepository.saveAndFlush(entity);
+			int revokedSessions = refreshTokenRepository.revokeAllActiveByUserId(userId, now);
+			securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.of(
+				SecurityAuditService.CATEGORY_ACCESS_CONTROL,
+				"USER_MFA_RESET",
+				"USER",
+				saved.getId().toString(),
+				SecurityAuditService.OUTCOME_SUCCESS,
+				"wasEnabled=" + wasEnabled + ",revokedSessions=" + revokedSessions
+			));
+			return AdminViews.AdminUserView.from(saved, now);
+		});
+	}
+
+	public List<AdminViews.WebhookSecretSummaryView> listWebhookSecrets(@NonNull UUID tenantId) {
+		return tenantTx.executeAsTenantReadOnly(tenantId, () ->
 			secretRepository.findAllByTenantIdOrderByPlatformCodeAscCreatedAtDesc(tenantId).stream()
-				.map(WebhookSecretSummaryView::from)
+				.map(entity -> AdminViews.WebhookSecretSummaryView.from(entity, webhookSecretCipher))
 				.toList()
 		);
 	}
 
-	public RotateWebhookSecretResponse rotateWebhookSecret(
+	public AdminViews.RotateWebhookSecretResponse rotateWebhookSecret(
 		@NonNull UUID tenantId,
 		@NonNull String platformCode
 	) {
 		String normalizedPlatform = AdminSecretMasker.normalizeAndValidatePlatformCode(platformCode);
 		String rawSecret = AdminSecretMasker.generateHexSecret();
+		String storedSecret = webhookSecretCipher.encrypt(rawSecret);
 		String masked = AdminSecretMasker.maskSecret(rawSecret);
 		Instant now = clock.instant();
 
 		return tenantTx.executeAsTenant(tenantId, () -> {
 			tenantTx.acquireAdvisoryXactLock("webhook-secret-rotate:" + tenantId + ":" + normalizedPlatform);
-			secretRepository.findByTenantIdAndPlatformCodeAndActiveTrue(tenantId, normalizedPlatform)
+			secretRepository.findForUpdateByTenantIdAndPlatformCodeAndActiveTrue(tenantId, normalizedPlatform)
 				.ifPresent(existing -> {
 					existing.markRotated(now);
 					secretRepository.saveAndFlush(existing);
@@ -234,11 +325,19 @@ public class AdminService {
 				UUID.randomUUID(),
 				tenantId,
 				normalizedPlatform,
-				rawSecret,
+				storedSecret,
 				true,
 				now
 			));
-			return new RotateWebhookSecretResponse(
+			securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.of(
+				SecurityAuditService.CATEGORY_SECRET_MANAGEMENT,
+				"WEBHOOK_SECRET_ROTATED",
+				"WEBHOOK_SECRET",
+				created.getId().toString(),
+				SecurityAuditService.OUTCOME_SUCCESS,
+				"platformCode=" + normalizedPlatform + ",masked=" + masked
+			));
+			return new AdminViews.RotateWebhookSecretResponse(
 				created.getId(),
 				created.getPlatformCode(),
 				masked,
@@ -249,144 +348,25 @@ public class AdminService {
 		});
 	}
 
-	public OpsStatusView getOpsStatus(@NonNull UUID tenantId) {
+	public AdminViews.OpsStatusView getOpsStatus(@NonNull UUID tenantId) {
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-		return tenantTx.executeAsTenant(tenantId, () -> adminRepository.fetchOpsStatus(tenantId, runtimeRevision, now));
+		return tenantTx.executeAsTenantReadOnly(tenantId, () -> adminRepository.fetchOpsStatus(tenantId, runtimeRevision, now));
 	}
 
-	public record AdminStoreView(
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String storeCode,
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String businessRegistrationNo,
-		@NonNull @Schema(
-			requiredMode = Schema.RequiredMode.REQUIRED,
-			allowableValues = {"ACTIVE", "INACTIVE", "CLOSED"}
-		) String status,
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) OffsetDateTime createdAt,
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) OffsetDateTime updatedAt
+	private void guardLastActiveAdmin(
+		UUID tenantId,
+		String previousRole,
+		boolean previousEnabled,
+		String nextRole,
+		boolean nextEnabled
 	) {
-		public AdminStoreView {
-			ContractGuards.requireNonBlank(storeCode, "storeCode");
-			ContractGuards.requireNonBlank(name, "name");
-			ContractGuards.requireNonBlank(businessRegistrationNo, "businessRegistrationNo");
-			ContractGuards.requireAllowed(status, ALLOWED_STORE_STATUSES, "status");
-		}
-
-		static AdminStoreView from(StoreEntity entity) {
-			return new AdminStoreView(
-				entity.getId(),
-				entity.getStoreCode(),
-				entity.getName(),
-				entity.getBusinessRegistrationNo(),
-				entity.getStatus(),
-				OffsetDateTime.ofInstant(entity.getCreatedAt(), ZoneOffset.UTC),
-				OffsetDateTime.ofInstant(entity.getUpdatedAt(), ZoneOffset.UTC)
-			);
-		}
-	}
-
-	public record AdminUserView(
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String email,
-		@NonNull @Schema(
-			requiredMode = Schema.RequiredMode.REQUIRED,
-			allowableValues = {"TENANT_ADMIN", "FINANCE_VIEWER"}
-		) String role,
-		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean enabled,
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) OffsetDateTime createdAt,
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) OffsetDateTime updatedAt
-	) {
-		public AdminUserView {
-			ContractGuards.requireNonBlank(email, "email");
-			ContractGuards.requireAllowed(role, ALLOWED_TENANT_ROLES, "role");
-		}
-
-		static AdminUserView from(UserEntity entity) {
-			return new AdminUserView(
-				entity.getId(),
-				entity.getEmail(),
-				entity.getRole(),
-				entity.isEnabled(),
-				OffsetDateTime.ofInstant(entity.getCreatedAt(), ZoneOffset.UTC),
-				OffsetDateTime.ofInstant(entity.getUpdatedAt(), ZoneOffset.UTC)
-			);
-		}
-	}
-
-	public record WebhookSecretSummaryView(
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String platformCode,
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String maskedSecret,
-		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean active,
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) OffsetDateTime createdAt,
-		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) OffsetDateTime rotatedAt
-	) {
-		public WebhookSecretSummaryView {
-			ContractGuards.requireNonBlank(platformCode, "platformCode");
-			ContractGuards.requireNonBlank(maskedSecret, "maskedSecret");
-		}
-
-		static WebhookSecretSummaryView from(TenantWebhookSecretEntity entity) {
-			return new WebhookSecretSummaryView(
-				entity.getId(),
-				entity.getPlatformCode(),
-				AdminSecretMasker.maskSecret(entity.getSecretKey()),
-				entity.isActive(),
-				OffsetDateTime.ofInstant(entity.getCreatedAt(), ZoneOffset.UTC),
-				entity.getRotatedAt() != null ? OffsetDateTime.ofInstant(entity.getRotatedAt(), ZoneOffset.UTC) : null
-			);
-		}
-	}
-
-	public record RotateWebhookSecretResponse(
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String platformCode,
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String maskedSecret,
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String rawSecretOnce,
-		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean active,
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) OffsetDateTime createdAt
-	) {
-		public RotateWebhookSecretResponse {
-			ContractGuards.requireNonBlank(platformCode, "platformCode");
-			ContractGuards.requireNonBlank(maskedSecret, "maskedSecret");
-			ContractGuards.requireNonBlank(rawSecretOnce, "rawSecretOnce");
-		}
-
-		@Override
-		public String toString() {
-			return "RotateWebhookSecretResponse[id=" + id
-				+ ", platformCode=" + platformCode
-				+ ", maskedSecret=" + maskedSecret
-				+ ", rawSecretOnce=[REDACTED]"
-				+ ", active=" + active
-				+ ", createdAt=" + createdAt + "]";
-		}
-	}
-
-	public record OpsStatusView(
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String revision,
-		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long activeStoreCount,
-		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long activeUserCount,
-		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long activeWebhookSecretCount,
-		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long pendingVoucherCount,
-		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long failedVoucherCount,
-		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long deadLetterVoucherCount,
-		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long pendingOutboxCount,
-		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long deadLetterOutboxCount,
-		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) LocalDate accountingClosedThroughDate,
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) OffsetDateTime checkedAt
-	) {
-		public OpsStatusView {
-			ContractGuards.requireNonBlank(revision, "revision");
-			ContractGuards.requireNonNegative(activeStoreCount, "activeStoreCount");
-			ContractGuards.requireNonNegative(activeUserCount, "activeUserCount");
-			ContractGuards.requireNonNegative(activeWebhookSecretCount, "activeWebhookSecretCount");
-			ContractGuards.requireNonNegative(pendingVoucherCount, "pendingVoucherCount");
-			ContractGuards.requireNonNegative(failedVoucherCount, "failedVoucherCount");
-			ContractGuards.requireNonNegative(deadLetterVoucherCount, "deadLetterVoucherCount");
-			ContractGuards.requireNonNegative(pendingOutboxCount, "pendingOutboxCount");
-			ContractGuards.requireNonNegative(deadLetterOutboxCount, "deadLetterOutboxCount");
+		boolean wasActiveAdmin = "TENANT_ADMIN".equals(previousRole) && previousEnabled;
+		boolean willRemainActiveAdmin = "TENANT_ADMIN".equals(nextRole) && nextEnabled;
+		if (wasActiveAdmin && !willRemainActiveAdmin) {
+			long activeAdmins = userRepository.countByTenantIdAndRoleAndEnabledTrue(tenantId, "TENANT_ADMIN");
+			if (activeAdmins <= 1L) {
+				throw new IllegalStateException("Cannot disable or demote the last active TENANT_ADMIN");
+			}
 		}
 	}
 }

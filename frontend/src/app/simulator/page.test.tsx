@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 응답 로그는 가장 최근 발송이 맨 위에 와야 하고 8건까지만 남아야 하며, 로그 키가 시각에 묶여 있으면 같은
 //   밀리초에 연달아 발송될 때 React 키가 겹쳐 로그가 사라지거나 순서가 꼬인다.
@@ -63,6 +63,15 @@ describe("SimulatorPage response log", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("renders the first-principles external simulator and chaos injection guide", async () => {
+    render(<SimulatorPage />);
+    await waitFor(() => expect(api.getChaosState).toHaveBeenCalled());
+    const guide = screen.getByTestId("simulator-chaos-guide");
+    expect(guide.textContent).toContain("왜 외부 시뮬레이터와 장애 주입 화면이 함께 필요한가?");
+    expect(guide.textContent).toContain("HMAC-SHA256");
+    expect(guide.textContent).toContain("Chaos Injection");
   });
 
   it("puts the most recent dispatch on top", async () => {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 배달 플랫폼 웹훅 요청을 테넌트별로 독립 검증하려면 테넌트와 플랫폼 코드 조합마다 별도의
 //   해시 기반 메시지 인증 코드(HMAC-SHA256) 비밀키와 활성 여부를 데이터베이스에 관리해야 한다.
@@ -21,11 +21,14 @@
 
 package com.settlebook.api.domain.auth;
 
+import com.settlebook.api.domain.AssignedIdEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -37,11 +40,15 @@ import lombok.ToString;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "tenant_webhook_secrets")
-public class TenantWebhookSecretEntity {
+public class TenantWebhookSecretEntity extends AssignedIdEntity<UUID> {
 
 	@Id
 	@Column(name = "id", nullable = false, updatable = false)
 	private UUID id;
+
+	@Version
+	@Column(name = "version", nullable = false)
+	private long version;
 
 	@Column(name = "tenant_id", nullable = false, updatable = false)
 	private UUID tenantId;
@@ -79,6 +86,10 @@ public class TenantWebhookSecretEntity {
 	}
 
 	public void markRotated(Instant now) {
+		Objects.requireNonNull(now, "now must not be null");
+		if (!this.active) {
+			throw new IllegalStateException("Webhook secret is already rotated/inactive: " + this.id);
+		}
 		this.active = false;
 		this.rotatedAt = now;
 	}

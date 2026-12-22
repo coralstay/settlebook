@@ -6,17 +6,17 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-13'
+# updated_date: '2026-12-21'
 # ---
-# [왜] 오프라인 환경이나 일관된 버전 기준으로 Spring Boot 4.2, PostgreSQL 17 등 확정 기술 스택의
-#   공식 문서와 오픈소스 구현을 참조할 수 있도록 단일 매니페스트(manifest.json) 기반 동기화를 자동화한다.
-# [동작] Python 3 표준 라이브러리만 사용해 --docs(최대 8 스레드로 HTML 수집 후 ReadableTextExtractor로
-#   Markdown 변환·600,000자 상한 절단)와 --oss(최대 4 스레드로 shallow git clone 및 로컬 미러 심볼릭
-#   링크 생성)를 수행하고 결과를 references/sync_report.json에 기록한다.
-# [확인] manifest.json 기준으로 공식 문서 48건(HTTP 200 OK) 동기화와 오픈소스 저장소 14건 클론·로컬
-#   참조 저장소 21건 심볼릭 링크 생성을 sync_report.json으로 검증했다.
-# [한계] 표준 라이브러리 HTMLParser 기반의 단순 변환기이므로 JavaScript 동적 렌더링 페이지나 복잡한
-#   표 서식은 손실될 수 있고, 600,000자를 넘는 문서는 잘리며 외부 네트워크와 로컬 미러 경로 존재에 의존한다.
+# [왜] 오프라인 환경이나 일관된 버전 기준으로 Spring Boot 4.2, PostgreSQL 17, SLA/SLO·보안 표준·한국 법령·
+#   KISA·개인정보보호위원회 가이드라인 공식 문서를 단일 매니페스트(manifest.json) 기반으로 수집·검증해야 한다.
+# [동작] Python 3 표준 라이브러리와 선택적 pdftotext만 사용해 --docs(최대 8 스레드로 HTML·Markdown·PDF 수집,
+#   SHA-256 해시 기록, 600,000자 상한 절단, --category/--only-missing 지원)와 --oss(얕은 git clone 및 로컬 미러
+#   심볼릭 링크 생성)를 수행하고 결과를 references/sync_report.json에 기록한다.
+# [확인] manifest.json 기준으로 공식 문서·표준·법령·KISA 가이드라인(HTTP 200 OK) 동기화와 오픈소스 저장소
+#   클론·로컬 참조 저장소 심볼릭 링크 생성을 sync_report.json으로 검증했다.
+# [한계] 표준 라이브러리 HTMLParser 및 pdftotext 기반의 텍스트 추출기이므로 JavaScript 동적 렌더링 페이지나
+#   복잡한 도표 서식은 손실될 수 있고, 상한 초과 문서는 절단되며 외부 네트워크와 로컬 미러 경로 존재에 의존한다.
 
 """Synchronize official documentation snapshots and open-source references from manifest.json.
 
@@ -28,10 +28,12 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import datetime
+import hashlib
 import html
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -45,7 +47,9 @@ DOCS_DIR = ROOT / "docs"
 OSS_CLONED_DIR = ROOT / "oss" / "cloned"
 OSS_LINKED_DIR = ROOT / "oss" / "linked"
 
-USER_AGENT = "settlebook-reference-sync/1.0 (+https://github.com)"
+USER_AGENT = "settlebook-reference-sync/1.1 (+https://github.com)"
+PDF_MAX_CHARS = 400_000
+HTML_MAX_CHARS = 600_000
 
 
 class ReadableTextExtractor(HTMLParser):
@@ -125,7 +129,35 @@ class ReadableTextExtractor(HTMLParser):
         return "\n".join(collapsed).strip() + "\n"
 
 
-def fetch_one_doc(entry: dict[str, str], timeout: int = 25) -> dict[str, str]:
+def extract_pdf_text(raw_bytes: bytes) -> str:
+    pdftotext_bin = shutil.which("pdftotext")
+    if not pdftotext_bin:
+        raise RuntimeError("pdftotext binary not found in PATH")
+    proc = subprocess.run(
+        [pdftotext_bin, "-enc", "UTF-8", "-", "-"],
+        input=raw_bytes,
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        err_msg = proc.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"pdftotext failed ({proc.returncode}): {err_msg}")
+    raw_text = proc.stdout.decode("utf-8", errors="replace")
+    lines = [line.rstrip() for line in raw_text.replace("\x0c", "\n\n---\n\n").splitlines()]
+    collapsed: list[str] = []
+    blank_count = 0
+    for line in lines:
+        if not line.strip():
+            blank_count += 1
+            if blank_count <= 2:
+                collapsed.append("")
+        else:
+            blank_count = 0
+            collapsed.append(line)
+    return "\n".join(collapsed).strip() + "\n"
+
+
+def fetch_one_doc(entry: dict[str, str], timeout: int = 40) -> dict[str, str]:
     url = entry["url"]
     category = entry["category"]
     slug = entry["slug"]
@@ -134,28 +166,50 @@ def fetch_one_doc(entry: dict[str, str], timeout: int = 25) -> dict[str, str]:
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"{slug}.md"
 
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "text/html,text/plain,*/*"})
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": USER_AGENT,
+            "Accept": "text/html,application/xhtml+xml,text/plain,application/pdf,*/*",
+        },
+    )
     fetched_at = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             status = getattr(resp, "status", 200)
             content_type = resp.headers.get("Content-Type", "")
             raw_bytes = resp.read()
-        encoding = "utf-8"
-        m = re.search(r"charset=([^\s;]+)", content_type, re.I)
-        if m:
-            encoding = m.group(1).strip("\"'")
-        body_html = raw_bytes.decode(encoding, errors="replace")
+        source_sha256 = hashlib.sha256(raw_bytes).hexdigest()
+        source_bytes = len(raw_bytes)
 
-        parser = ReadableTextExtractor()
-        parser.feed(body_html)
-        body_text = parser.get_text()
+        is_pdf = raw_bytes.startswith(b"%PDF-") or "application/pdf" in content_type.lower()
+        if is_pdf:
+            content_format = "pdf-extracted-text"
+            body_text = extract_pdf_text(raw_bytes)
+            max_chars = PDF_MAX_CHARS
+        else:
+            encoding = "utf-8"
+            m = re.search(r"charset=([^\s;]+)", content_type, re.I)
+            if m:
+                encoding = m.group(1).strip("\"'")
+            body_raw = raw_bytes.decode(encoding, errors="replace")
+            if url.lower().endswith(".md") or "text/markdown" in content_type.lower():
+                content_format = "markdown"
+                body_text = body_raw.strip() + "\n"
+            else:
+                content_format = "html-extracted-text"
+                parser = ReadableTextExtractor()
+                parser.feed(body_raw)
+                body_text = parser.get_text()
+            max_chars = HTML_MAX_CHARS
 
-        # Trim ultra-long single-page manuals (e.g., Spring Cloud GCP full index) safely if > 600KB
         truncated_note = ""
-        if len(body_text) > 600_000:
-            body_text = body_text[:600_000] + "\n\n... [Truncated at 600,000 chars; full source in references/oss/cloned/] ...\n"
-            truncated_note = " (truncated to 600KB)"
+        if len(body_text) > max_chars:
+            body_text = (
+                body_text[:max_chars]
+                + f"\n\n... [Truncated at {max_chars:,} chars; original {source_bytes:,} bytes sha256={source_sha256}] ...\n"
+            )
+            truncated_note = f" (truncated to {max_chars // 1000}KB)"
 
         header = (
             f"---\n"
@@ -164,19 +218,23 @@ def fetch_one_doc(entry: dict[str, str], timeout: int = 25) -> dict[str, str]:
             f"source_url: \"{url}\"\n"
             f"fetched_at: \"{fetched_at}\"\n"
             f"http_status: {status}\n"
+            f"content_format: \"{content_format}\"\n"
+            f"source_bytes: {source_bytes}\n"
+            f"source_sha256: \"{source_sha256}\"\n"
             f"---\n\n"
             f"# {title}\n\n"
-            f"> 원문 공식 문서: {url} (수집 시각: {fetched_at})\n\n"
+            f"> 원문 공식 문서: {url} (수집 시각: {fetched_at}, 형식: `{content_format}`, 원문 SHA-256: `{source_sha256[:16]}...`)\n\n"
         )
         out_path.write_text(header + body_text, encoding="utf-8")
         return {
             "category": category,
             "slug": slug,
-            "status": f"OK ({status}, {len(body_text):,} chars{truncated_note})",
+            "status": f"OK ({status}, {content_format}, {len(body_text):,} chars{truncated_note})",
             "path": str(out_path.relative_to(ROOT)),
+            "source_sha256": source_sha256,
             "ok": "true",
         }
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+    except (urllib.error.URLError, TimeoutError, OSError, RuntimeError) as exc:
         return {
             "category": category,
             "slug": slug,
@@ -186,8 +244,16 @@ def fetch_one_doc(entry: dict[str, str], timeout: int = 25) -> dict[str, str]:
         }
 
 
-def sync_docs(manifest: dict) -> list[dict[str, str]]:
+def sync_docs(
+    manifest: dict,
+    categories: set[str] | None = None,
+    only_missing: bool = False,
+) -> list[dict[str, str]]:
     entries = manifest.get("official_docs", [])
+    if categories:
+        entries = [e for e in entries if e["category"] in categories]
+    if only_missing:
+        entries = [e for e in entries if not (DOCS_DIR / e["category"] / f"{e['slug']}.md").exists()]
     results: list[dict[str, str]] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         future_map = {pool.submit(fetch_one_doc, e): e for e in entries}
@@ -279,6 +345,8 @@ def main() -> int:
     parser.add_argument("--docs", action="store_true", help="Fetch official documentation snapshots")
     parser.add_argument("--oss", action="store_true", help="Clone OSS repos and link local mirrors")
     parser.add_argument("--all", action="store_true", help="Run both --docs and --oss")
+    parser.add_argument("--category", action="append", default=[], help="Filter --docs to specific category (repeatable)")
+    parser.add_argument("--only-missing", action="store_true", help="Only fetch docs whose local snapshot does not yet exist")
     args = parser.parse_args()
 
     if not (args.docs or args.oss or args.all):
@@ -291,7 +359,8 @@ def main() -> int:
     failures = 0
 
     if args.docs or args.all:
-        doc_res = sync_docs(manifest)
+        cat_filter = set(args.category) if args.category else None
+        doc_res = sync_docs(manifest, categories=cat_filter, only_missing=args.only_missing)
         report["docs"] = doc_res
         failures += sum(1 for r in doc_res if r["ok"] != "true")
 

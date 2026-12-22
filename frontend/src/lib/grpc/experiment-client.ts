@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 웹 브라우저는 네이티브 gRPC의 HTTP/2 트레일러를 직접 소비할 수 없으므로, Next.js 서버 Route Handler가
 //   단일 Protocol Buffers 계약(experiment_lab.proto)으로 백엔드 gRPC 서버와 바이너리 통신하는 브리지 클라이언트가 필요하다.
@@ -102,12 +102,13 @@ let cachedTarget: string | null = null;
 
 export function resolveExperimentProtoPath(): string {
   const candidates = [
-    path.resolve(process.cwd(), "../contracts/proto/experiment_lab.proto"),
     path.resolve(process.cwd(), "contracts/proto/experiment_lab.proto"),
+    path.resolve(process.cwd(), "proto/experiment_lab.proto"),
+    path.resolve(process.cwd(), "../contracts/proto/experiment_lab.proto"),
     path.resolve(process.cwd(), "../../contracts/proto/experiment_lab.proto"),
   ];
   for (const candidate of candidates) {
-    if (existsSync(candidate)) {
+    if (existsSync(/* turbopackIgnore: true */ candidate)) {
       return candidate;
     }
   }
@@ -135,6 +136,9 @@ export function getExperimentGrpcClient(overrideTarget?: string): ExperimentLabG
   const target = overrideTarget ?? process.env.INTERNAL_GRPC_TARGET ?? "127.0.0.1:9091";
   if (cachedClient && cachedTarget === target) {
     return cachedClient;
+  }
+  if (cachedClient) {
+    cachedClient.close();
   }
   const Ctor = loadServiceConstructor();
   cachedClient = new Ctor(target, grpc.credentials.createInsecure());

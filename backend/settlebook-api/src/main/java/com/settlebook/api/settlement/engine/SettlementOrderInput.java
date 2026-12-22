@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 매출액을 초과하는 면세 금액이나 쿠폰 금액 같은 비정상 주문 입력이 정산 계산 단계로 진입하는 것을 조기 차단해야 한다.
 // [동작] 주문 식별자·시각·매출·배달비·쿠폰·면세액·월 누적 매출을 빈 검증 애너테이션과 콤팩트 생성자 조건식으로 검사한다.
@@ -66,6 +66,11 @@ public record SettlementOrderInput(
 		long merchantAndPromoCoupons = Math.addExact(Math.addExact(hqCouponKrw, storeCouponKrw), sharedPromoCouponKrw);
 		if (merchantAndPromoCoupons > grossAmountKrw) {
 			throw new IllegalArgumentException("Merchant/promo coupons cannot exceed grossAmountKrw");
+		}
+		long totalCoupons = Math.addExact(merchantAndPromoCoupons, platformCouponKrw);
+		long grossPlusDelivery = Math.addExact(grossAmountKrw, deliveryFeeKrw);
+		if (totalCoupons > grossPlusDelivery) {
+			throw new IllegalArgumentException("Total coupons cannot exceed grossAmountKrw + deliveryFeeKrw");
 		}
 	}
 

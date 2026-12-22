@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 브라우저 종단간 테스트를 결정적으로 돌리려면 PostgreSQL·Pub/Sub·Spring 백엔드 없이도 화면이 부르는 모든 API에 응답해야
 //   하는데, 손으로 만든 응답이 실제 백엔드와 어긋나면 테스트가 거짓 통과한다. 백엔드가 필드 단위로 고정하는 같은 계약 파일
@@ -25,31 +25,38 @@ import type {
   AuthSession,
   ChaosSnapshot,
   CircuitBreakerStatus,
+  ConcurrencyLabExperimentId,
+  ConcurrencyLabRunRecordView,
+  ConcurrencyLabVariantId,
   DailySettlementView,
   ExperimentExecutionEngine,
   ExperimentReportView,
+  ExperimentRolloutControlView,
   ExperimentRunRecord,
   ExperimentScenarioId,
   ExperimentStreamEvent,
   ExternalReconciliationDiffView,
   KeysetLedgerPage,
-  LockLabExperimentId,
-  LockLabRunRecordView,
-  LockLabVariantId,
   OrderSummaryView,
   ReconciliationRunView,
   RuleSnapshot,
   SettlementRuleSpec,
   StoreView,
+  TenantAbExperimentView,
   VoucherView,
   WebhookSecretSummaryView,
 } from "../../src/api/types";
 import {
+  makeAccountSecurityProfile,
   makeAccountingPeriodEvent,
+  makeActiveSession,
   makeAdminStore,
   makeAdminUser,
+  makeAnalyticsTenantScope,
   makeCapabilities,
   makeCircuitBreaker,
+  makeConcurrencyLabRunRecord,
+  makeConcurrencyLabVariantResult,
   makeDaily,
   makeDailyBatchGenerationResult,
   makeEntry,
@@ -57,9 +64,9 @@ import {
   makeExperimentReport,
   makeExternalGroundTruthReport,
   makeExternalReconciliationDiff,
+  makeIngestUxTelemetryResponse,
   makeLine,
-  makeLockLabRunRecord,
-  makeLockLabVariantResult,
+  makeLogoutAllSessionsResponse,
   makeManualAdjustmentResult,
   makeOpsStatus,
   makeOrderDetail,
@@ -73,8 +80,21 @@ import {
   makeRule,
   makeRuleSpec,
   makeScenarioExecutionResult,
+  makeSecurityAuditLog,
+  makeSecurityAuditSummary,
   makeSession,
   makeStore,
+  makeTenantAbExperiment,
+  makeTenantComplianceExport,
+  makeTenantExperimentReportEntry,
+  makeTenantOffboardingReceipt,
+  makeTenantUsageMeter,
+  makeTenantUxReportBundle,
+  makeOnboardTenantResponse,
+  makeTotpActivation,
+  makeTotpSetup,
+  makeExperimentRolloutControl,
+  makeUxAbReport,
   makeVoucher,
   makeWebhookSecretSummary,
   uuid,
@@ -107,6 +127,12 @@ export class MockBackend {
 
   session: AuthSession | null = makeSession({ accessToken: ACCESS_TOKEN, expiresAt: SESSION_EXPIRES_AT });
   failNextLoginWith401 = false;
+  requireMfaForNextLogin = false;
+  totpEnabled = false;
+  activeSessions = [
+    makeActiveSession({ familyId: uuid(921), clientIp: "127.0.0.1", userAgentSummary: "Chromium/E2E", currentSession: true }),
+    makeActiveSession({ familyId: uuid(922), clientIp: "10.0.0.5", userAgentSummary: "Safari/Mobile", currentSession: false }),
+  ];
   expireTokenOnce = false;
   environment = "prod";
   features: Record<string, boolean> = {
@@ -117,6 +143,13 @@ export class MockBackend {
     voucher_dispatch: true,
     chaos_simulator: true,
     dev_beta_analytics: false,
+  };
+  experiments: Record<string, string> = {
+    dashboard_insight_layout: "control",
+  };
+  tenantExperiments: TenantAbExperimentView[] = [makeTenantAbExperiment()];
+  experimentControls: Record<string, ExperimentRolloutControlView> = {
+    dashboard_insight_layout: makeExperimentRolloutControl(),
   };
   stores: StoreView[] = [
     makeStore({ id: IDS.storeGangnam, storeCode: "CK-GANGNAM", name: "강남직영점", businessRegistrationNo: "111-11-11111" }),
@@ -184,12 +217,12 @@ export class MockBackend {
   circuitBreaker: CircuitBreakerStatus = makeCircuitBreaker();
   chaos: ChaosSnapshot = { erpFailureMode: "NONE", remainingFailures: 0, latencyMs: 0 };
   experimentReport: ExperimentReportView = makeExperimentReport();
-  lockLabRuns: LockLabRunRecordView[] = [
-    makeLockLabRunRecord({ seq: 5, runId: "seed-exp3-5", experimentId: "EXP3", variant: "COMPARE_ALL", executedAt: "2026-12-17T09:00:40Z", results: [makeLockLabVariantResult({ experimentId: "EXP3", variant: "C" })] }),
-    makeLockLabRunRecord({ seq: 4, runId: "seed-exp2-4", experimentId: "EXP2", variant: "COMPARE_ALL", executedAt: "2026-12-17T09:00:30Z", results: [makeLockLabVariantResult({ experimentId: "EXP2", variant: "C" })] }),
-    makeLockLabRunRecord({ seq: 3, runId: "seed-exp1-3", experimentId: "EXP1", variant: "COMPARE_ALL", executedAt: "2026-12-17T09:00:20Z" }),
-    makeLockLabRunRecord({ seq: 2, runId: "seed-exp2-2", experimentId: "EXP2", variant: "B", executedAt: "2026-12-17T09:00:10Z", results: [makeLockLabVariantResult({ experimentId: "EXP2", variant: "B" })] }),
-    makeLockLabRunRecord({ seq: 1, runId: "seed-exp1-1", experimentId: "EXP1", variant: "A", executedAt: "2026-12-17T09:00:00Z", results: [makeLockLabVariantResult({ experimentId: "EXP1", variant: "A", axes: { consistencyPassed: false, consistencyViolations: 1, consistencySummary: "쓰기 스큐 발생", throughputOpsPerSec: 155, throughputSummary: "155건/초", latencyP50Ms: 18, latencyP95Ms: 35, latencySummary: "p95 35ms", simplicityGrade: "HIGH", simplicitySummary: "행 잠금 0개" } })] }),
+  concurrencyLabRuns: ConcurrencyLabRunRecordView[] = [
+    makeConcurrencyLabRunRecord({ seq: 5, runId: "seed-exp3-5", experimentId: "EXP3", variant: "COMPARE_ALL", executedAt: "2026-12-17T09:00:40Z", results: [makeConcurrencyLabVariantResult({ experimentId: "EXP3", variant: "C" })] }),
+    makeConcurrencyLabRunRecord({ seq: 4, runId: "seed-exp2-4", experimentId: "EXP2", variant: "COMPARE_ALL", executedAt: "2026-12-17T09:00:30Z", results: [makeConcurrencyLabVariantResult({ experimentId: "EXP2", variant: "C" })] }),
+    makeConcurrencyLabRunRecord({ seq: 3, runId: "seed-exp1-3", experimentId: "EXP1", variant: "COMPARE_ALL", executedAt: "2026-12-17T09:00:20Z" }),
+    makeConcurrencyLabRunRecord({ seq: 2, runId: "seed-exp2-2", experimentId: "EXP2", variant: "B", executedAt: "2026-12-17T09:00:10Z", results: [makeConcurrencyLabVariantResult({ experimentId: "EXP2", variant: "B" })] }),
+    makeConcurrencyLabRunRecord({ seq: 1, runId: "seed-exp1-1", experimentId: "EXP1", variant: "A", executedAt: "2026-12-17T09:00:00Z", results: [makeConcurrencyLabVariantResult({ experimentId: "EXP1", variant: "A", axes: { consistencyPassed: false, consistencyViolations: 1, consistencySummary: "쓰기 스큐 발생", throughputOpsPerSec: 155, throughputSummary: "155건/초", latencyP50Ms: 18, latencyP95Ms: 35, latencySummary: "p95 35ms", simplicityGrade: "HIGH", simplicitySummary: "행 잠금 0개" } })] }),
   ];
   experimentRuns: ExperimentRunRecord[] = makeExperimentReport().scenarios.map((s, idx): ExperimentRunRecord => ({
     seq: idx + 1,
@@ -246,8 +279,11 @@ export class MockBackend {
         : route.fulfill({ status, contentType: "application/json", body: JSON.stringify(payload) });
     };
 
-    const isAuthApi = url.pathname.startsWith("/api/v1/auth/");
-    if (inContract && !isAuthApi) {
+    const isPublicAuthApi =
+      url.pathname === "/api/v1/auth/login" ||
+      url.pathname === "/api/v1/auth/refresh" ||
+      url.pathname === "/api/v1/auth/logout";
+    if (inContract && !isPublicAuthApi) {
       if (this.expireTokenOnce) {
         this.expireTokenOnce = false;
         return respond(401, { detail: "Access token expired" });
@@ -266,7 +302,14 @@ export class MockBackend {
           this.failNextLoginWith401 = false;
           return respond(401, { detail: "이메일 또는 비밀번호가 올바르지 않습니다." });
         }
-        const { email } = body as { email: string };
+        const { email, totpCode, backupCode } = body as { email: string; totpCode?: string; backupCode?: string };
+        if (this.requireMfaForNextLogin && !totpCode && !backupCode) {
+          return respond(401, {
+            detail: "Two-factor authentication code is required",
+            code: "MFA_REQUIRED",
+          });
+        }
+        this.requireMfaForNextLogin = false;
         const role = this.roleFor(email);
         this.session = makeSession({
           accessToken: ACCESS_TOKEN,
@@ -280,8 +323,43 @@ export class MockBackend {
       case "POST /api/v1/auth/logout":
         this.session = null;
         return respond(204);
+      case "GET /api/v1/auth/me":
+        return respond(
+          200,
+          makeAccountSecurityProfile({
+            email: this.session?.email ?? "admin@settlebook.dev",
+            role: this.session?.role ?? "TENANT_ADMIN",
+            totpEnabled: this.totpEnabled,
+            totpVerifiedAt: this.totpEnabled ? "2026-12-21T09:00:00Z" : null,
+            activeSessionCount: this.activeSessions.length,
+          })
+        );
+      case "POST /api/v1/auth/change-password":
+        return respond(200, this.session ?? makeSession({ accessToken: ACCESS_TOKEN, expiresAt: SESSION_EXPIRES_AT }));
+      case "POST /api/v1/auth/mfa/totp/setup":
+        return respond(200, makeTotpSetup());
+      case "POST /api/v1/auth/mfa/totp/verify":
+        this.totpEnabled = true;
+        return respond(200, makeTotpActivation());
+      case "POST /api/v1/auth/mfa/totp/disable":
+        this.totpEnabled = false;
+        return respond(204);
+      case "GET /api/v1/auth/sessions":
+        return respond(200, this.activeSessions);
+      case "POST /api/v1/auth/logout-all":
+        this.activeSessions = [];
+        this.session = null;
+        return respond(200, makeLogoutAllSessionsResponse());
       case "GET /api/v1/capabilities":
-        return respond(200, makeCapabilities({ environment: this.environment, role: this.session?.role ?? "FINANCE_VIEWER", features: this.features }));
+        return respond(
+          200,
+          makeCapabilities({
+            environment: this.environment,
+            role: this.session?.role ?? "FINANCE_VIEWER",
+            features: this.features,
+            experiments: this.experiments,
+          })
+        );
       case "GET /api/v1/reports/stores":
         return respond(200, this.stores);
       case "GET /api/v1/reports/daily-settlements":
@@ -376,11 +454,11 @@ export class MockBackend {
           })
         );
       }
-      case "GET /api/v1/experiments/lock-lab/runs": {
+      case "GET /api/v1/experiments/concurrency-lab/runs": {
         const cursorSeq = Number(query.cursorSeq ?? "0");
         const limit = Math.max(1, Math.min(50, Number(query.limit ?? "4")));
         const expFilter = query.experimentId;
-        const filtered = this.lockLabRuns.filter(
+        const filtered = this.concurrencyLabRuns.filter(
           (r) => !expFilter || expFilter === "ALL" || r.experimentId === expFilter || r.results.some((x) => x.experimentId === expFilter)
         );
         const afterCursor = cursorSeq > 0 ? filtered.filter((r) => r.seq < cursorSeq) : filtered;
@@ -389,14 +467,14 @@ export class MockBackend {
         const nextCursorSeq = hasNext ? (items.at(-1)?.seq ?? 0) : 0;
         return respond(200, { items, hasNext, nextCursorSeq, totalCount: filtered.length });
       }
-      case "POST /api/v1/experiments/lock-lab/run": {
-        const { experimentId, variant } = body as { experimentId: LockLabExperimentId; variant: LockLabVariantId };
-        const nextSeq = (this.lockLabRuns[0]?.seq ?? 0) + 1;
+      case "POST /api/v1/experiments/concurrency-lab/run": {
+        const { experimentId, variant } = body as { experimentId: ConcurrencyLabExperimentId; variant: ConcurrencyLabVariantId };
+        const nextSeq = (this.concurrencyLabRuns[0]?.seq ?? 0) + 1;
         const exps = experimentId === "ALL" ? (["EXP1", "EXP2", "EXP3"] as const) : ([experimentId] as const);
         const variants = variant === "COMPARE_ALL" ? (["A", "B", "C"] as const) : ([variant] as const);
         const results = exps.flatMap((exp) =>
           variants.map((v) =>
-            makeLockLabVariantResult({
+            makeConcurrencyLabVariantResult({
               experimentId: exp,
               variant: v,
               variantTitle: `${v}안 · ${exp} 실측`,
@@ -415,16 +493,16 @@ export class MockBackend {
             })
           )
         );
-        const record = makeLockLabRunRecord({
+        const record = makeConcurrencyLabRunRecord({
           seq: nextSeq,
-          runId: `locklab-${experimentId.toLowerCase()}-${variant.toLowerCase()}-${nextSeq}`,
+          runId: `concurrencylab-${experimentId.toLowerCase()}-${variant.toLowerCase()}-${nextSeq}`,
           experimentId,
           variant,
           executedAt: "2026-12-17T09:10:00Z",
           totalDurationMs: 240,
           results,
         });
-        this.lockLabRuns = [record, ...this.lockLabRuns];
+        this.concurrencyLabRuns = [record, ...this.concurrencyLabRuns];
         return respond(200, record);
       }
       case "GET /api/grpc/experiments/runs": {
@@ -642,6 +720,138 @@ export class MockBackend {
         return respond(200, makeOpsStatus({ activeStoreCount: this.adminStores.length, activeUserCount: this.adminUsers.length }));
       case "POST /api/v1/admin/maintenance/retention":
         return respond(200, makeRetentionPurgeSummary());
+      case "GET /api/v1/admin/audit-logs":
+        return respond(200, [makeSecurityAuditLog()]);
+      case "GET /api/v1/admin/audit-logs/summary":
+        return respond(200, makeSecurityAuditSummary());
+      case "POST /api/v1/admin/audit-logs/inspections":
+        return respond(201, makeSecurityAuditLog({ action: "AUDIT_LOG_MONTHLY_INSPECTION_RECORDED" }));
+      case "GET /api/v1/admin/audit-logs/export.csv":
+        return route.fulfill({
+          status: 200,
+          contentType: "text/csv;charset=UTF-8",
+          body: "\uFEFFid,createdAt,eventCategory,action,outcome\r\n1,2026-12-21T09:00:00Z,ACCESS_CONTROL,USER_CREATED,SUCCESS\r\n",
+        });
+      case "GET /api/v1/admin/compliance/tenant-export":
+        return respond(200, makeTenantComplianceExport());
+      case "GET /api/v1/admin/compliance/usage-meter":
+        return respond(200, makeTenantUsageMeter());
+      case "POST /api/v1/admin/tenants/onboard":
+        return respond(201, makeOnboardTenantResponse());
+      case "POST /api/v1/admin/compliance/offboard":
+        return respond(200, makeTenantOffboardingReceipt());
+      case "POST /api/v1/analytics/events": {
+        const req = body as { events?: { experimentKey?: string | null }[] } | null;
+        const count = Array.isArray(req?.events) ? req.events.length : 0;
+        const firstKey = req?.events?.[0]?.experimentKey ?? "dashboard_insight_layout";
+        const assignedVariant = this.experiments[firstKey] ?? "control";
+        return respond(
+          200,
+          makeIngestUxTelemetryResponse({
+            acceptedCount: count,
+            assignedExperimentKey: firstKey,
+            assignedVariant,
+          })
+        );
+      }
+      case "GET /api/v1/analytics/tenants":
+        return respond(200, [makeAnalyticsTenantScope()]);
+      case "GET /api/v1/analytics/reports/tenant-bundle":
+        return respond(
+          200,
+          makeTenantUxReportBundle({
+            windowDays: Number(query.days ?? "14"),
+            experiments: this.tenantExperiments.map((exp) =>
+              makeTenantExperimentReportEntry({
+                experiment: exp,
+                control:
+                  this.experimentControls[exp.experimentKey] ??
+                  makeExperimentRolloutControl({
+                    experimentKey: exp.experimentKey,
+                    rolloutPercentage: exp.rolloutPercentage,
+                  }),
+                report: makeUxAbReport({ experimentKey: exp.experimentKey }),
+              })
+            ),
+          })
+        );
+      case "GET /api/v1/analytics/experiments":
+        return respond(200, this.tenantExperiments);
+      case "POST /api/v1/analytics/experiments": {
+        const req = (body ?? {}) as {
+          experimentKey: string;
+          name: string;
+          hypothesis: string;
+          targetRoute?: string | null;
+          primaryConversionTrackId?: string | null;
+          controlVariant?: string | null;
+          treatmentVariant?: string | null;
+          rolloutPercentage?: number | null;
+          expiresAt?: string | null;
+        };
+        const rolloutPct = req.rolloutPercentage ?? 50;
+        const status =
+          rolloutPct === 100 ? "PROMOTED_TREATMENT" : rolloutPct === 0 ? "PAUSED" : "RUNNING";
+        const created = makeTenantAbExperiment({
+          id: uuid(982 + this.tenantExperiments.length),
+          experimentKey: req.experimentKey,
+          name: req.name,
+          hypothesis: req.hypothesis,
+          targetRoute: req.targetRoute && req.targetRoute.trim() !== "" ? req.targetRoute : "/",
+          primaryConversionTrackId: req.primaryConversionTrackId ?? null,
+          controlVariant: req.controlVariant && req.controlVariant.trim() !== "" ? req.controlVariant : "control",
+          treatmentVariant:
+            req.treatmentVariant && req.treatmentVariant.trim() !== "" ? req.treatmentVariant : "treatment",
+          rolloutPercentage: rolloutPct,
+          status,
+          source: "TENANT_CUSTOM",
+          expiresAt: req.expiresAt ?? null,
+          createdBy: this.session?.email ?? "admin@settlebook.dev",
+          updatedBy: this.session?.email ?? "admin@settlebook.dev",
+        });
+        this.tenantExperiments = [...this.tenantExperiments, created];
+        this.experimentControls[created.experimentKey] = makeExperimentRolloutControl({
+          experimentKey: created.experimentKey,
+          rolloutPercentage: created.rolloutPercentage,
+          status: created.status === "DRAFT" || created.status === "ARCHIVED" ? "PAUSED" : created.status,
+          source: "TENANT_DB_OVERRIDE",
+          reason: created.hypothesis,
+          updatedBy: created.updatedBy,
+        });
+        this.experiments = {
+          ...this.experiments,
+          [created.experimentKey]: rolloutPct >= 50 ? created.treatmentVariant : created.controlVariant,
+        };
+        return respond(201, created);
+      }
+      case "GET /api/v1/analytics/reports/ab-summary": {
+        const expKey = query.experimentKey ?? "dashboard_insight_layout";
+        const exp = this.tenantExperiments.find((item) => item.experimentKey === expKey);
+        const ctrl = exp?.controlVariant ?? "control";
+        const trt = exp?.treatmentVariant ?? "treatment";
+        const base = makeUxAbReport({ experimentKey: expKey });
+        const [firstVariant, secondVariant] = base.variants;
+        return respond(200, {
+          ...base,
+          variants: [
+            ...(firstVariant ? [{ ...firstVariant, variant: ctrl }] : []),
+            ...(secondVariant ? [{ ...secondVariant, variant: trt }] : []),
+          ],
+          comparison: {
+            ...base.comparison,
+            controlVariant: ctrl,
+            treatmentVariant: trt,
+          },
+        });
+      }
+      case "GET /api/v1/analytics/reports/ab-summary.csv": {
+        const expKey = query.experimentKey ?? "dashboard_insight_layout";
+        return route.fulfill({
+          status: 200,
+          contentType: "text/csv;charset=UTF-8",
+          body: `\uFEFFsection,key,variant_or_group,sessions\r\nVARIANT,${expKey},control,40\r\nVARIANT,${expKey},treatment,40\r\n`,
+        });
+      }
       case "GET /sim/chaos":
         return respond(200, this.chaos);
       case "PUT /sim/chaos": {
@@ -660,6 +870,61 @@ export class MockBackend {
         });
       }
       default: {
+        const getExpControl = /^GET \/api\/v1\/analytics\/experiments\/([^/]+)\/control$/.exec(key);
+        if (getExpControl) {
+          const expKey = decodeURIComponent(getExpControl[1] ?? "");
+          const control =
+            this.experimentControls[expKey] ?? makeExperimentRolloutControl({ experimentKey: expKey });
+          return respond(200, control);
+        }
+        const putExpControl = /^PUT \/api\/v1\/analytics\/experiments\/([^/]+)\/control$/.exec(key);
+        if (putExpControl) {
+          const expKey = decodeURIComponent(putExpControl[1] ?? "");
+          const req = (body ?? {}) as { action?: string; rolloutPercentage?: number | null; reason?: string | null };
+          const action = req.action ?? "SET_ROLLOUT";
+          const pct =
+            action === "PROMOTE_TREATMENT"
+              ? 100
+              : action === "ROLLBACK_CONTROL" || action === "PAUSE"
+                ? 0
+                : Math.max(0, Math.min(100, req.rolloutPercentage ?? 50));
+          const status =
+            action === "PROMOTE_TREATMENT"
+              ? "PROMOTED_TREATMENT"
+              : action === "ROLLBACK_CONTROL"
+                ? "ROLLED_BACK_CONTROL"
+                : action === "PAUSE"
+                  ? "PAUSED"
+                  : "RUNNING";
+          const prev =
+            this.experimentControls[expKey] ?? makeExperimentRolloutControl({ experimentKey: expKey });
+          const next: ExperimentRolloutControlView = {
+            ...prev,
+            experimentKey: expKey,
+            rolloutPercentage: pct,
+            status,
+            source: "TENANT_DB_OVERRIDE",
+            reason: req.reason ?? null,
+            updatedBy: this.session?.email ?? "admin@settlebook.dev",
+            updatedAt: "2026-12-22T04:20:00Z",
+            version: prev.version + 1,
+          };
+          this.experimentControls[expKey] = next;
+          this.tenantExperiments = this.tenantExperiments.map((item) =>
+            item.experimentKey === expKey
+              ? { ...item, rolloutPercentage: pct, status, version: next.version }
+              : item
+          );
+          const expMeta = this.tenantExperiments.find((item) => item.experimentKey === expKey);
+          const ctrlVariant = expMeta?.controlVariant ?? "control";
+          const trtVariant = expMeta?.treatmentVariant ?? "treatment";
+          if (pct === 100) {
+            this.experiments = { ...this.experiments, [expKey]: trtVariant };
+          } else if (pct === 0) {
+            this.experiments = { ...this.experiments, [expKey]: ctrlVariant };
+          }
+          return respond(200, next);
+        }
         const orderDetail = /^GET \/api\/v1\/orders\/([^/]+)$/.exec(key);
         if (orderDetail) {
           const orderId = decodeURIComponent(orderDetail[1] ?? "");
@@ -691,6 +956,28 @@ export class MockBackend {
           const req = body as { name: string; businessRegistrationNo: string; status: "ACTIVE" | "INACTIVE" | "CLOSED" };
           const updated = makeAdminStore({ id, name: req.name, businessRegistrationNo: req.businessRegistrationNo, status: req.status });
           this.adminStores = this.adminStores.map((s) => (s.id === id ? updated : s));
+          return respond(200, updated);
+        }
+        const revokeSession = /^DELETE \/api\/v1\/auth\/sessions\/([^/]+)$/.exec(key);
+        if (revokeSession) {
+          const familyId = decodeURIComponent(revokeSession[1] ?? "");
+          this.activeSessions = this.activeSessions.filter((s) => s.familyId !== familyId);
+          return respond(204);
+        }
+        const unlockUser = /^POST \/api\/v1\/admin\/users\/([^/]+)\/unlock$/.exec(key);
+        if (unlockUser) {
+          const id = decodeURIComponent(unlockUser[1] ?? "");
+          const existing = this.adminUsers.find((u) => u.id === id) ?? makeAdminUser({ id });
+          const updated = { ...existing, failedLoginAttempts: 0, locked: false, lockedUntil: null };
+          this.adminUsers = this.adminUsers.map((u) => (u.id === id ? updated : u));
+          return respond(200, updated);
+        }
+        const resetUserMfa = /^POST \/api\/v1\/admin\/users\/([^/]+)\/reset-mfa$/.exec(key);
+        if (resetUserMfa) {
+          const id = decodeURIComponent(resetUserMfa[1] ?? "");
+          const existing = this.adminUsers.find((u) => u.id === id) ?? makeAdminUser({ id });
+          const updated = { ...existing, totpEnabled: false };
+          this.adminUsers = this.adminUsers.map((u) => (u.id === id ? updated : u));
           return respond(200, updated);
         }
         const patchUser = /^PATCH \/api\/v1\/admin\/users\/([^/]+)$/.exec(key);

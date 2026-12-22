@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 로컬 개발 및 웹 콘솔 시연 시 수동 데이터베이스 입력 없이 곧바로 로그인·웹훅 수신·정산 규칙
 //   미리보기를 실행할 수 있는 기본 프랜차이즈 데이터 세트가 필요하다.
@@ -43,11 +43,8 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Seeds a realistic demo franchise tenant, stores, RBAC users, webhook secrets, and initial rule version
@@ -65,8 +62,6 @@ public class LocalDemoDataSeeder implements ApplicationRunner {
 	private final TenantRuleService tenantRuleService;
 	private final TenantTransactionExecutor tenantTx;
 	private final PasswordEncoder passwordEncoder;
-	private final JdbcTemplate jdbcTemplate;
-	private final TransactionTemplate transactionTemplate;
 	private final Clock clock;
 
 	public LocalDemoDataSeeder(
@@ -77,8 +72,6 @@ public class LocalDemoDataSeeder implements ApplicationRunner {
 		TenantRuleService tenantRuleService,
 		TenantTransactionExecutor tenantTx,
 		PasswordEncoder passwordEncoder,
-		JdbcTemplate jdbcTemplate,
-		PlatformTransactionManager transactionManager,
 		Clock clock
 	) {
 		this.tenantRepository = tenantRepository;
@@ -88,8 +81,6 @@ public class LocalDemoDataSeeder implements ApplicationRunner {
 		this.tenantRuleService = tenantRuleService;
 		this.tenantTx = tenantTx;
 		this.passwordEncoder = passwordEncoder;
-		this.jdbcTemplate = jdbcTemplate;
-		this.transactionTemplate = new TransactionTemplate(transactionManager);
 		this.clock = clock;
 	}
 
@@ -118,12 +109,8 @@ public class LocalDemoDataSeeder implements ApplicationRunner {
 	}
 
 	private SeedOutcome seedCoreTenantEntities() {
-		return transactionTemplate.execute(status -> {
-			jdbcTemplate.queryForObject(
-				"SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
-				Object.class,
-				"settlebook-demo-seed:CHICKEN_KING"
-			);
+		return tenantTx.executeSystemTransaction(() -> {
+			tenantTx.acquireAdvisoryXactLock("settlebook-demo-seed:CHICKEN_KING");
 			Optional<TenantEntity> existing = tenantRepository.findByCode("CHICKEN_KING");
 			if (existing.isPresent()) {
 				UUID existingTenantId = existing.get().getId();

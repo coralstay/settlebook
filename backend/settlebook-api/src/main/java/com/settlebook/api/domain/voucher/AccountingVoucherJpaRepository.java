@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-18'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 회계 전표 단건 저장과 동시 재시도 환경에서의 SENT 덮어쓰기 방지 상태 전이를
 //   Spring Data JPA 비관적 행 잠금 경계로 일관되게 처리해야 한다.
@@ -16,6 +16,8 @@
 package com.settlebook.api.domain.voucher;
 
 import jakarta.persistence.LockModeType;
+import java.time.LocalDate;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -30,4 +32,10 @@ public interface AccountingVoucherJpaRepository extends JpaRepository<Accounting
 	Optional<AccountingVoucherEntity> findForUpdateById(@Param("id") UUID id);
 
 	Optional<AccountingVoucherEntity> findByTenantIdAndIdempotencyKey(UUID tenantId, String idempotencyKey);
+
+	long countByTenantIdAndBusinessDateLessThanEqualAndStatusIn(
+		UUID tenantId,
+		LocalDate businessDate,
+		Collection<String> statuses
+	);
 }

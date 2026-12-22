@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 화면은 1계층 대사 이력 첫 행 요약·흐름 순서·권한 경계뿐 아니라 2계층 외부 정본 대사 실행·감사 이력과
 //   회계 기간 마감 잠금·단독 운영자 수동 보정 전표(ADJUSTMENT) 발행 탭도 계약대로 동작해야 한다.
@@ -80,15 +80,25 @@ describe("ReconciliationPage", () => {
     vi.useRealTimers();
   });
 
-  it("summarizes the first (latest) run, lists the three sources in flow order, and links to /lock-lab", async () => {
+  it("renders the first-principles two-tier reconciliation and period-close context guide", async () => {
+    render(<ReconciliationPage />);
+    await screen.findByText("최근 대사 검증 결과 (2026-12-14)");
+    const guide = screen.getByTestId("reconciliation-three-way-guide");
+    expect(guide.textContent).toContain("왜 2단계 3자 차액 대사와 회계 기간 마감이 함께 필요한가?");
+    expect(guide.textContent).toContain("REPEATABLE READ");
+    expect(guide.textContent).toContain("pg_try_advisory_xact_lock");
+    expect(guide.textContent).toContain("1인 운영자 즉시 승인");
+  });
+
+  it("summarizes the first (latest) run, lists the three sources in flow order, and links to /concurrency-lab", async () => {
     render(<ReconciliationPage />);
     expect(await screen.findByText("최근 대사 검증 결과 (2026-12-14)")).toBeTruthy();
     expect(screen.getByText("불일치 감지 (MISMATCHED)")).toBeTruthy();
     const steps = screen.getAllByText(/^[123]\. /).map((el) => el.textContent);
     expect(steps).toEqual(["1. 배달 플랫폼 정규화 주문 순액", "2. 불변 복식부기 원장 순액", "3. 회계 ERP 전송 완료 합계"]);
     expect(screen.getByText(/차액: 1,500원 \(대기 2 · 실패 1 · 보관 0\)/)).toBeTruthy();
-    const labLink = screen.getByRole("link", { name: /동시성 · 락 4축 실험실로 이동/ });
-    expect(labLink.getAttribute("href")).toBe("/lock-lab");
+    const labLink = screen.getByRole("link", { name: /동시성 제어 4축 실험실로 이동/ });
+    expect(labLink.getAttribute("href")).toBe("/concurrency-lab");
   });
 
   it("keeps history columns and the API newest-first row order, filling missing counts with 0", async () => {

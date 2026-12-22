@@ -21,7 +21,7 @@ resource "google_cloud_run_v2_service" "simulator" {
   name                = "external-simulator"
   location            = var.region
   ingress             = "INGRESS_TRAFFIC_INTERNAL_ONLY"
-  deletion_protection = false
+  deletion_protection = var.cloud_run_deletion_protection
   labels              = local.common_labels
 
   template {
@@ -71,11 +71,11 @@ resource "google_cloud_run_v2_service" "simulator" {
       }
       env {
         name  = "MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED"
-        value = "false"
+        value = tostring(var.enable_otlp_export)
       }
       env {
         name  = "MANAGEMENT_TRACING_EXPORT_ENABLED"
-        value = "false"
+        value = tostring(var.enable_otlp_export)
       }
 
       startup_probe {
@@ -120,7 +120,16 @@ resource "google_cloud_run_v2_service_iam_member" "simulator_internal_invoker" {
   location = google_cloud_run_v2_service.simulator[0].location
   name     = google_cloud_run_v2_service.simulator[0].name
   role     = "roles/run.invoker"
-  member   = "allUsers"
+  member   = var.restrict_internal_run_invoker ? "serviceAccount:${google_service_account.web_runtime[0].email}" : "allUsers"
+}
+
+resource "google_cloud_run_v2_service_iam_member" "simulator_internal_invoker_api" {
+  count    = var.deploy_mode == "serverless" && var.restrict_internal_run_invoker ? 1 : 0
+  project  = google_cloud_run_v2_service.simulator[0].project
+  location = google_cloud_run_v2_service.simulator[0].location
+  name     = google_cloud_run_v2_service.simulator[0].name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.api_runtime.email}"
 }
 
 resource "google_cloud_run_v2_service" "api" {
@@ -128,12 +137,13 @@ resource "google_cloud_run_v2_service" "api" {
   name                = "settlebook-api"
   location            = var.region
   ingress             = "INGRESS_TRAFFIC_INTERNAL_ONLY"
-  deletion_protection = false
+  deletion_protection = var.cloud_run_deletion_protection
   labels              = local.common_labels
 
   template {
-    service_account = google_service_account.api_runtime.email
-    timeout         = "60s"
+    service_account                  = google_service_account.api_runtime.email
+    timeout                          = "60s"
+    max_instance_request_concurrency = var.api_max_concurrency
 
     scaling {
       min_instance_count = 0
@@ -166,7 +176,11 @@ resource "google_cloud_run_v2_service" "api" {
 
       env {
         name  = "SPRING_PROFILES_ACTIVE"
-        value = "serverless,demo"
+        value = var.enable_demo_profile ? "serverless,demo" : "serverless"
+      }
+      env {
+        name  = "SETTLEBOOK_SECURITY_PUBLIC_DOCS_ENABLED"
+        value = var.enable_demo_profile ? "true" : "false"
       }
       env {
         name  = "SETTLEBOOK_ENVIRONMENT"
@@ -178,7 +192,11 @@ resource "google_cloud_run_v2_service" "api" {
       }
       env {
         name  = "SETTLEBOOK_ERP_BASE_URL"
-        value = google_cloud_run_v2_service.simulator[0].uri
+        value = var.erp_base_url != "" ? var.erp_base_url : google_cloud_run_v2_service.simulator[0].uri
+      }
+      env {
+        name  = "SETTLEBOOK_ERP_INTERNAL_IAM_AUTH_ENABLED"
+        value = var.restrict_internal_run_invoker && var.erp_base_url == "" ? "true" : "false"
       }
       env {
         name  = "SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS"
@@ -206,11 +224,11 @@ resource "google_cloud_run_v2_service" "api" {
       }
       env {
         name  = "MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED"
-        value = "false"
+        value = tostring(var.enable_otlp_export)
       }
       env {
         name  = "MANAGEMENT_TRACING_EXPORT_ENABLED"
-        value = "false"
+        value = tostring(var.enable_otlp_export)
       }
 
       env {
@@ -258,6 +276,15 @@ resource "google_cloud_run_v2_service" "api" {
           }
         }
       }
+      env {
+        name = "SETTLEBOOK_SECURITY_WEBHOOK_ENCRYPTION_KEY_BASE64"
+        value_source {
+          secret_key_ref {
+            secret  = google_secret_manager_secret.webhook_encryption_key.secret_id
+            version = "latest"
+          }
+        }
+      }
 
       startup_probe {
         http_get {
@@ -299,12 +326,13 @@ resource "google_cloud_run_v2_service" "api" {
 
   depends_on = [
     google_project_service.required,
-    google_project_iam_member.api_secret_accessor,
+    google_secret_manager_secret_iam_member.api_secret_accessor,
     google_secret_manager_secret_version.datasource_url,
     google_secret_manager_secret_version.db_app_password,
     google_secret_manager_secret_version.db_admin_password,
     google_secret_manager_secret_version.jwt_private_key,
     google_secret_manager_secret_version.jwt_public_key,
+    google_secret_manager_secret_version.webhook_encryption_key,
   ]
 }
 
@@ -314,7 +342,7 @@ resource "google_cloud_run_v2_service_iam_member" "api_internal_invoker" {
   location = google_cloud_run_v2_service.api[0].location
   name     = google_cloud_run_v2_service.api[0].name
   role     = "roles/run.invoker"
-  member   = "allUsers"
+  member   = var.restrict_internal_run_invoker ? "serviceAccount:${google_service_account.web_runtime[0].email}" : "allUsers"
 }
 
 resource "google_cloud_run_v2_service" "web" {
@@ -322,7 +350,7 @@ resource "google_cloud_run_v2_service" "web" {
   name                = "settlebook-web"
   location            = var.region
   ingress             = "INGRESS_TRAFFIC_ALL"
-  deletion_protection = false
+  deletion_protection = var.cloud_run_deletion_protection
   labels              = local.common_labels
 
   template {
@@ -370,6 +398,10 @@ resource "google_cloud_run_v2_service" "web" {
       env {
         name  = "SIM_MUTATION_REQUIRE_AUTH"
         value = tostring(var.sim_mutation_require_auth)
+      }
+      env {
+        name  = "INTERNAL_IAM_AUTH_ENABLED"
+        value = tostring(var.restrict_internal_run_invoker)
       }
 
       startup_probe {

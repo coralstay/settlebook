@@ -64,6 +64,21 @@ resource "google_logging_metric" "api_severe_errors" {
   depends_on = [google_project_service.required]
 }
 
+resource "google_logging_metric" "auth_security_anomalies" {
+  count       = var.deploy_mode == "serverless" ? 1 : 0
+  name        = "settlebook_auth_security_anomalies"
+  description = "Count of settlebook-api account lockouts, refresh-token reuse detections, and webhook secret decryption failures"
+  filter      = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"settlebook-api\" AND (jsonPayload.message:\"account temporarily locked\" OR jsonPayload.message:\"Refresh token reuse detected\" OR jsonPayload.message:\"failed to decrypt active webhook secret\" OR textPayload:\"account temporarily locked\" OR textPayload:\"Refresh token reuse detected\" OR textPayload:\"failed to decrypt active webhook secret\")"
+
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+    unit        = "1"
+  }
+
+  depends_on = [google_project_service.required]
+}
+
 resource "google_monitoring_alert_policy" "cloudsql_high_cpu" {
   display_name          = "Settlebook Cloud SQL High CPU (>80%)"
   combiner              = "OR"
@@ -185,7 +200,7 @@ resource "google_monitoring_alert_policy" "cloudrun_5xx_spike" {
   conditions {
     display_name = "Cloud Run HTTP 5xx responses exceed 5 in 5m"
     condition_threshold {
-      filter          = "resource.type = \"cloud_run_revision\" AND metric.type = \"run.googleapis.com/request_count\" AND metric.labels.response_code_class = \"5xx\""
+      filter          = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name != \"external-simulator\" AND metric.type = \"run.googleapis.com/request_count\" AND metric.labels.response_code_class = \"5xx\""
       comparison      = "COMPARISON_GT"
       threshold_value = 5
       duration        = "300s"
@@ -218,7 +233,7 @@ resource "google_monitoring_alert_policy" "cloudrun_high_latency" {
   conditions {
     display_name = "Cloud Run request latency p95 above 5000ms for 5m"
     condition_threshold {
-      filter          = "resource.type = \"cloud_run_revision\" AND metric.type = \"run.googleapis.com/request_latencies\""
+      filter          = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name != \"external-simulator\" AND metric.type = \"run.googleapis.com/request_latencies\""
       comparison      = "COMPARISON_GT"
       threshold_value = 5000
       duration        = "300s"
@@ -305,6 +320,86 @@ resource "google_monitoring_alert_policy" "api_severe_errors" {
   }
 
   depends_on = [google_logging_metric.api_severe_errors]
+}
+
+resource "google_monitoring_alert_policy" "auth_security_anomalies" {
+  count                 = var.deploy_mode == "serverless" ? 1 : 0
+  display_name          = "Settlebook Security Anomalies (Lockout / Token Reuse / Cipher Failure)"
+  combiner              = "OR"
+  severity              = "CRITICAL"
+  notification_channels = local.alert_notification_channels
+
+  conditions {
+    display_name = "settlebook-api detected account lockout, refresh-token reuse, or webhook cipher failure"
+    condition_threshold {
+      filter          = "resource.type = \"cloud_run_revision\" AND metric.type = \"logging.googleapis.com/user/${google_logging_metric.auth_security_anomalies[0].name}\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 0
+      duration        = "0s"
+      aggregations {
+        alignment_period   = "300s"
+        per_series_aligner = "ALIGN_SUM"
+      }
+    }
+  }
+
+  alert_strategy {
+    auto_close = "1800s"
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = "SEV-1 Security: Account lockout, refresh-token replay, or AES-256-GCM secret decryption failure observed on settlebook-api. Review GET /api/v1/admin/audit-logs/summary immediately per Runbook: ${local.incident_runbook_url}"
+  }
+
+  depends_on = [google_logging_metric.auth_security_anomalies]
+}
+
+resource "google_monitoring_alert_policy" "cloudrun_scaleout_pressure" {
+  count                 = var.deploy_mode == "serverless" ? 1 : 0
+  display_name          = "Settlebook API Scale-Out Trigger (CPU > 70% or Max Instances Reached)"
+  combiner              = "OR"
+  severity              = "WARNING"
+  notification_channels = local.alert_notification_channels
+
+  conditions {
+    display_name = "settlebook-api Cloud Run CPU p95 above 70% for 5m"
+    condition_threshold {
+      filter          = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"settlebook-api\" AND metric.type = \"run.googleapis.com/container/cpu/utilizations\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 0.70
+      duration        = "300s"
+      aggregations {
+        alignment_period   = "60s"
+        per_series_aligner = "ALIGN_PERCENTILE_95"
+      }
+    }
+  }
+
+  conditions {
+    display_name = "settlebook-api active instances at or above max_instances cap for 5m"
+    condition_threshold {
+      filter          = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"settlebook-api\" AND metric.type = \"run.googleapis.com/container/instance_count\" AND metric.labels.state = \"active\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = var.cloud_run_max_instances - 0.5
+      duration        = "300s"
+      aggregations {
+        alignment_period   = "60s"
+        per_series_aligner = "ALIGN_MIN"
+      }
+    }
+  }
+
+  alert_strategy {
+    auto_close = "1800s"
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = "CAPACITY WARNING: settlebook-api sustained >70% CPU p95 or pinned at max_instance_count (${var.cloud_run_max_instances}) for 5 minutes. Follow the Scale-Out Trigger Matrix in docs/SLA_SLO_CONTRACT.md (raise cloud_run_max_instances + Cloud SQL tier + HikariCP budget)."
+  }
+
+  depends_on = [google_project_service.required]
 }
 
 resource "google_monitoring_dashboard" "settlebook_ops" {
@@ -502,6 +597,31 @@ resource "google_monitoring_dashboard" "settlebook_ops" {
                   }
                 }
               ]
+            }
+          }
+        },
+        {
+          yPos   = 12
+          width  = 12
+          height = 4
+          widget = {
+            title = "Cloud Run Container CPU Utilization p95 (Scale-Out Trigger: >70%)"
+            xyChart = {
+              dataSets = [{
+                plotType   = "LINE"
+                targetAxis = "Y1"
+                timeSeriesQuery = {
+                  timeSeriesFilter = {
+                    filter = "resource.type=\"cloud_run_revision\" metric.type=\"run.googleapis.com/container/cpu/utilizations\""
+                    aggregation = {
+                      alignmentPeriod    = "60s"
+                      perSeriesAligner   = "ALIGN_PERCENTILE_95"
+                      crossSeriesReducer = "REDUCE_MAX"
+                      groupByFields      = ["resource.label.service_name"]
+                    }
+                  }
+                }
+              }]
             }
           }
         }

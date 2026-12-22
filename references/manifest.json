@@ -386,6 +386,384 @@
       "slug": "owasp-api-security-top-10-2023",
       "title": "OWASP API Security Top 10:2023",
       "url": "https://owasp.org/API-Security/editions/2023/en/0x11-t10/"
+    },
+    {
+      "category": "sla-sre-standards",
+      "slug": "google-sre-book-ch03-embracing-risk",
+      "title": "Google SRE Book Ch. 3 — Embracing Risk (Error Budgets & Composite Availability)",
+      "url": "https://sre.google/sre-book/embracing-risk/"
+    },
+    {
+      "category": "sla-sre-standards",
+      "slug": "google-sre-book-ch04-service-level-objectives",
+      "title": "Google SRE Book Ch. 4 — Service Level Objectives (SLI, SLO, SLA)",
+      "url": "https://sre.google/sre-book/service-level-objectives/"
+    },
+    {
+      "category": "sla-sre-standards",
+      "slug": "google-sre-book-ch06-monitoring-distributed-systems",
+      "title": "Google SRE Book Ch. 6 — Monitoring Distributed Systems (Four Golden Signals)",
+      "url": "https://sre.google/sre-book/monitoring-distributed-systems/"
+    },
+    {
+      "category": "sla-sre-standards",
+      "slug": "google-sre-book-ch21-handling-overload",
+      "title": "Google SRE Book Ch. 21 — Handling Overload (Capacity Limits & Load Shedding)",
+      "url": "https://sre.google/sre-book/handling-overload/"
+    },
+    {
+      "category": "sla-sre-standards",
+      "slug": "google-sre-workbook-ch02-implementing-slos",
+      "title": "Google SRE Workbook Ch. 2 — Implementing SLOs",
+      "url": "https://sre.google/workbook/implementing-slos/"
+    },
+    {
+      "category": "sla-sre-standards",
+      "slug": "google-sre-workbook-ch05-alerting-on-slos",
+      "title": "Google SRE Workbook Ch. 5 — Alerting on SLOs (Multi-Window Burn Rates)",
+      "url": "https://sre.google/workbook/alerting-on-slos/"
+    },
+    {
+      "category": "sla-sre-standards",
+      "slug": "google-sre-workbook-appendix-b-error-budget-policy",
+      "title": "Google SRE Workbook Appendix B — Example Error Budget Policy",
+      "url": "https://sre.google/workbook/error-budget-policy/"
+    },
+    {
+      "category": "sla-sre-standards",
+      "slug": "gcp-cloud-run-sla",
+      "title": "Google Cloud Run Service Level Agreement (SLA)",
+      "url": "https://cloud.google.com/run/sla"
+    },
+    {
+      "category": "sla-sre-standards",
+      "slug": "gcp-cloud-sql-sla",
+      "title": "Google Cloud SQL Service Level Agreement (SLA)",
+      "url": "https://cloud.google.com/sql/sla"
+    },
+    {
+      "category": "sla-sre-standards",
+      "slug": "gcp-secret-manager-sla",
+      "title": "Google Cloud Secret Manager Service Level Agreement (SLA)",
+      "url": "https://cloud.google.com/secret-manager/sla"
+    },
+    {
+      "category": "sla-sre-standards",
+      "slug": "iso-iec-25010-quality-model",
+      "title": "ISO/IEC 25010 — Systems and Software Quality Model (SQuaRE Public Portal)",
+      "url": "https://iso25000.com/index.php/en/iso-25000-standards/iso-25010"
+    },
+    {
+      "category": "sla-sre-standards",
+      "slug": "gcp-compliance-iso-27001",
+      "title": "Google Cloud Compliance — ISO/IEC 27001 Information Security Management",
+      "url": "https://cloud.google.com/security/compliance/iso-27001"
+    },
+    {
+      "category": "sla-sre-standards",
+      "slug": "gcp-compliance-iso-27017",
+      "title": "Google Cloud Compliance — ISO/IEC 27017 Cloud Security Controls",
+      "url": "https://cloud.google.com/security/compliance/iso-27017"
+    },
+    {
+      "category": "sla-sre-standards",
+      "slug": "gcp-compliance-iso-27018",
+      "title": "Google Cloud Compliance — ISO/IEC 27018 Protection of PII in Public Clouds",
+      "url": "https://cloud.google.com/security/compliance/iso-27018"
+    },
+    {
+      "category": "sla-sre-standards",
+      "slug": "gcp-compliance-k-isms",
+      "title": "Google Cloud Compliance — Korea Information Security Management System (K-ISMS)",
+      "url": "https://cloud.google.com/security/compliance/k-isms"
+    },
+    {
+      "category": "sla-sre-standards",
+      "slug": "gcp-compliance-soc-2",
+      "title": "Google Cloud Compliance — SOC 2 Trust Services Criteria",
+      "url": "https://cloud.google.com/security/compliance/soc-2"
+    },
+    {
+      "category": "security-standards",
+      "slug": "rfc7515-jws",
+      "title": "RFC 7515 — JSON Web Signature (JWS)",
+      "url": "https://www.rfc-editor.org/rfc/rfc7515.html"
+    },
+    {
+      "category": "security-standards",
+      "slug": "rfc7517-jwk",
+      "title": "RFC 7517 — JSON Web Key (JWK / JWKS)",
+      "url": "https://www.rfc-editor.org/rfc/rfc7517.html"
+    },
+    {
+      "category": "security-standards",
+      "slug": "rfc7638-jwk-thumbprint",
+      "title": "RFC 7638 — JSON Web Key (JWK) Thumbprint",
+      "url": "https://www.rfc-editor.org/rfc/rfc7638.html"
+    },
+    {
+      "category": "security-standards",
+      "slug": "w3c-csp-level-3",
+      "title": "W3C Content Security Policy Level 3 (Nonce & strict-dynamic Specification)",
+      "url": "https://w3c.github.io/webappsec-csp/"
+    },
+    {
+      "category": "security-standards",
+      "slug": "nist-sp-800-38d-aes-gcm",
+      "title": "NIST SP 800-38D — Recommendation for Block Cipher Modes of Operation: Galois/Counter Mode (GCM)",
+      "url": "https://csrc.nist.gov/pubs/sp/800/38/d/final"
+    },
+    {
+      "category": "security-standards",
+      "slug": "nist-sp-800-63b-authentication",
+      "title": "NIST SP 800-63B-4 — Digital Identity Guidelines: Authentication and Authenticator Management",
+      "url": "https://pages.nist.gov/800-63-4/sp800-63b.html"
+    },
+    {
+      "category": "security-standards",
+      "slug": "nist-sp-800-53-r5-controls",
+      "title": "NIST SP 800-53 Rev. 5 — Security and Privacy Controls for Information Systems",
+      "url": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
+    },
+    {
+      "category": "security-standards",
+      "slug": "nist-sp-800-57-key-management",
+      "title": "NIST SP 800-57 Part 1 Rev. 5 — Recommendation for Key Management: General",
+      "url": "https://csrc.nist.gov/pubs/sp/800/57/pt1/r5/final"
+    },
+    {
+      "category": "security-standards",
+      "slug": "owasp-csp-cheat-sheet",
+      "title": "OWASP Cheat Sheet — Content Security Policy",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html"
+    },
+    {
+      "category": "security-standards",
+      "slug": "owasp-cryptographic-storage-cheat-sheet",
+      "title": "OWASP Cheat Sheet — Cryptographic Storage",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html"
+    },
+    {
+      "category": "security-standards",
+      "slug": "owasp-authentication-cheat-sheet",
+      "title": "OWASP Cheat Sheet — Authentication",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html"
+    },
+    {
+      "category": "security-standards",
+      "slug": "owasp-logging-cheat-sheet",
+      "title": "OWASP Cheat Sheet — Logging & Audit Trail",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html"
+    },
+    {
+      "category": "security-standards",
+      "slug": "owasp-rest-security-cheat-sheet",
+      "title": "OWASP Cheat Sheet — REST Security",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html"
+    },
+    {
+      "category": "security-standards",
+      "slug": "rfc4226-hotp",
+      "title": "RFC 4226 — HOTP: An HMAC-Based One-Time Password Algorithm",
+      "url": "https://www.rfc-editor.org/rfc/rfc4226.txt"
+    },
+    {
+      "category": "security-standards",
+      "slug": "rfc6238-totp",
+      "title": "RFC 6238 — TOTP: Time-Based One-Time Password Algorithm",
+      "url": "https://www.rfc-editor.org/rfc/rfc6238.txt"
+    },
+    {
+      "category": "security-standards",
+      "slug": "rfc9116-security-txt",
+      "title": "RFC 9116 — A File Format to Aid in Security Vulnerability Disclosure (security.txt)",
+      "url": "https://www.rfc-editor.org/rfc/rfc9116.txt"
+    },
+    {
+      "category": "security-standards",
+      "slug": "nist-sp-800-88-media-sanitization",
+      "title": "NIST SP 800-88 Rev. 2 — Guidelines for Media Sanitization",
+      "url": "https://csrc.nist.gov/pubs/sp/800/88/r2/final"
+    },
+    {
+      "category": "security-standards",
+      "slug": "owasp-mfa-cheat-sheet",
+      "title": "OWASP Cheat Sheet — Multifactor Authentication",
+      "url": "https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Multifactor_Authentication_Cheat_Sheet.md"
+    },
+    {
+      "category": "security-standards",
+      "slug": "owasp-session-management-cheat-sheet",
+      "title": "OWASP Cheat Sheet — Session Management",
+      "url": "https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Session_Management_Cheat_Sheet.md"
+    },
+    {
+      "category": "security-standards",
+      "slug": "owasp-http-headers-cheat-sheet",
+      "title": "OWASP Cheat Sheet — HTTP Headers",
+      "url": "https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/HTTP_Headers_Cheat_Sheet.md"
+    },
+    {
+      "category": "security-standards",
+      "slug": "owasp-password-storage-cheat-sheet",
+      "title": "OWASP Cheat Sheet — Password Storage",
+      "url": "https://raw.githubusercontent.com/OWASP/CheatSheetSeries/master/cheatsheets/Password_Storage_Cheat_Sheet.md"
+    },
+    {
+      "category": "korean-laws-saas",
+      "slug": "pipa-act",
+      "title": "개인정보 보호법 (국가법령정보센터 현행 전문)",
+      "url": "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=283839&efYd=20260911&ancYnChk=0"
+    },
+    {
+      "category": "korean-laws-saas",
+      "slug": "pipa-enforcement-decree",
+      "title": "개인정보 보호법 시행령 (국가법령정보센터 현행 전문)",
+      "url": "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=291731&efYd=20261110&ancYnChk=0"
+    },
+    {
+      "category": "korean-laws-saas",
+      "slug": "pipa-safety-measures-standard",
+      "title": "개인정보의 안전성 확보조치 기준 (개인정보보호위원회 고시 현행 전문)",
+      "url": "https://www.law.go.kr/LSW/admRulInfoR.do?admRulSeq=2100000281400"
+    },
+    {
+      "category": "korean-laws-saas",
+      "slug": "cloud-computing-act",
+      "title": "클라우드컴퓨팅 발전 및 이용자 보호에 관한 법률 (국가법령정보센터 현행 전문)",
+      "url": "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=277387&efYd=20251001&ancYnChk=0"
+    },
+    {
+      "category": "korean-laws-saas",
+      "slug": "cloud-computing-enforcement-decree",
+      "title": "클라우드컴퓨팅 발전 및 이용자 보호에 관한 법률 시행령 (국가법령정보센터 현행 전문)",
+      "url": "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=280955&efYd=20260102&ancYnChk=0"
+    },
+    {
+      "category": "korean-laws-saas",
+      "slug": "cloud-service-quality-performance-standard",
+      "title": "클라우드컴퓨팅서비스 품질·성능에 관한 기준 (과학기술정보통신부 고시 현행 전문)",
+      "url": "https://www.law.go.kr/LSW/admRulInfoR.do?admRulSeq=2100000095957"
+    },
+    {
+      "category": "korean-laws-saas",
+      "slug": "cloud-service-csap-security-notice",
+      "title": "클라우드컴퓨팅서비스 보안인증에 관한 고시 (CSAP, 과학기술정보통신부 고시 현행 전문)",
+      "url": "https://www.law.go.kr/LSW/admRulInfoR.do?admRulSeq=2100000218804"
+    },
+    {
+      "category": "korean-laws-saas",
+      "slug": "isms-p-certification-notice",
+      "title": "정보보호 및 개인정보보호 관리체계 인증 등에 관한 고시 (ISMS-P, 과기정통부·개인정보위 공동 고시)",
+      "url": "https://www.law.go.kr/LSW/admRulInfoR.do?admRulSeq=2100000244750"
+    },
+    {
+      "category": "korean-laws-saas",
+      "slug": "public-system-secure-dev-directive",
+      "title": "행정기관 및 공공기관 정보시스템 구축·운영 지침 (소프트웨어 개발보안 기준 포함)",
+      "url": "https://www.law.go.kr/LSW/admRulInfoR.do?admRulSeq=2100000252582"
+    },
+    {
+      "category": "korean-laws-saas",
+      "slug": "standard-contracts-regulation-act",
+      "title": "약관의 규제에 관한 법률 (SaaS 표준계약·면책·해지 조항 법적 한계)",
+      "url": "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=260021&efYd=20240807&ancYnChk=0"
+    },
+    {
+      "category": "korean-laws-saas",
+      "slug": "information-network-act",
+      "title": "정보통신망 이용촉진 및 정보보호 등에 관한 법률 (국가법령정보센터 현행 전문)",
+      "url": "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=290001&efYd=20261002&ancYnChk=0"
+    },
+    {
+      "category": "korean-laws-saas",
+      "slug": "electronic-financial-transactions-act",
+      "title": "전자금융거래법 (거래기록 5년 보존 및 전자금융 안전성 확보 기준)",
+      "url": "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=280277&efYd=20261217&ancYnChk=0"
+    },
+    {
+      "category": "korean-laws-saas",
+      "slug": "framework-act-on-national-taxes",
+      "title": "국세기본법 (제85조의3 장부 및 증거서류 5년 보존)",
+      "url": "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=289999&efYd=20261002&ancYnChk=0"
+    },
+    {
+      "category": "korean-laws-saas",
+      "slug": "commercial-act",
+      "title": "상법 (제33조 상업장부 및 영업 중요서류 10년 보존)",
+      "url": "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=273629&efYd=20260910&ancYnChk=0"
+    },
+    {
+      "category": "korean-laws-saas",
+      "slug": "value-added-tax-act",
+      "title": "부가가치세법 (과세·면세 매출 및 에누리·세금계산서 기준)",
+      "url": "https://www.law.go.kr/LSW/lsInfoR.do?lsiSeq=276117&efYd=20260102&ancYnChk=0"
+    },
+    {
+      "category": "kisa-pipc-guidelines",
+      "slug": "kisa-sw-dev-security-guide",
+      "title": "KISA·행정안전부 — 소프트웨어 개발보안 가이드 (공식 PDF 추출)",
+      "url": "https://www.kisa.or.kr/post/fileDownload?menuSeq=2060204&postSeq=5&attachSeq=2&lang_type=KO"
+    },
+    {
+      "category": "kisa-pipc-guidelines",
+      "slug": "kisa-sw-weakness-diagnosis-guide",
+      "title": "KISA·행정안전부 — 소프트웨어 보안약점 진단가이드 (공식 PDF 추출)",
+      "url": "https://www.kisa.or.kr/post/fileDownload?menuSeq=2060204&postSeq=9&attachSeq=1&lang_type=KO"
+    },
+    {
+      "category": "kisa-pipc-guidelines",
+      "slug": "kisa-js-secure-coding-guide",
+      "title": "KISA — JavaScript 시큐어코딩 가이드 2023년 개정본 (공식 PDF 추출)",
+      "url": "https://www.kisa.or.kr/post/fileDownload?menuSeq=2060204&postSeq=14&attachSeq=1&lang_type=KO"
+    },
+    {
+      "category": "kisa-pipc-guidelines",
+      "slug": "kisa-zero-trust-guideline-2-0",
+      "title": "KISA — 제로트러스트 가이드라인 2.0 (공식 PDF 추출)",
+      "url": "https://www.kisa.or.kr/post/fileDownload?menuSeq=2060204&postSeq=18&attachSeq=1&lang_type=KO"
+    },
+    {
+      "category": "kisa-pipc-guidelines",
+      "slug": "kisa-crypto-algorithm-key-length-guide",
+      "title": "KISA — 암호 알고리즘 및 키 길이 이용 안내서 (공식 안내 페이지; PDF 원문은 이미지 스캔본)",
+      "url": "https://www.kisa.or.kr/2060305/form?postSeq=5&page=2"
+    },
+    {
+      "category": "kisa-pipc-guidelines",
+      "slug": "kisa-crypto-key-management-guide",
+      "title": "KISA — 암호 키 관리 안내서 (공식 안내 페이지; PDF 원문은 이미지 스캔본)",
+      "url": "https://www.kisa.or.kr/2060305/form?postSeq=10&page=1"
+    },
+    {
+      "category": "kisa-pipc-guidelines",
+      "slug": "kisa-pqc-transition-guide-2026",
+      "title": "KISA — 민간 양자내성암호 전환 가이드 2026.12. (현행 암호 알고리즘·키 길이 및 전환 기준 PDF 추출)",
+      "url": "https://www.kisa.or.kr/post/fileDownload?menuSeq=2060305&postSeq=15&attachSeq=1&lang_type=KO"
+    },
+    {
+      "category": "kisa-pipc-guidelines",
+      "slug": "kisa-ismsp-criteria-guide",
+      "title": "KISA — 정보보호 및 개인정보보호 관리체계(ISMS-P) 인증기준 안내서 (공식 PDF 추출)",
+      "url": "https://www.kisa.or.kr/post/fileDownload?menuSeq=2060301&postSeq=54&attachSeq=1&lang_type=KO"
+    },
+    {
+      "category": "kisa-pipc-guidelines",
+      "slug": "kisa-seed-kcmvp-algorithms",
+      "title": "KISA 암호이용활성화(SEED) — 암호모듈검증 검증대상 암호알고리즘 목록",
+      "url": "https://seed.kisa.or.kr/kisa/kcmvp/EgovVerification.do"
+    },
+    {
+      "category": "kisa-pipc-guidelines",
+      "slug": "pipc-safety-measures-manual-2026",
+      "title": "개인정보보호위원회 — 개인정보의 안전성 확보조치 기준 안내서 2026.11. (공식 PDF 추출)",
+      "url": "https://www.pipc.go.kr/np/cmm/fms/FileDown.do?atchFileId=FILE_000000000561687&fileSn=0"
+    },
+    {
+      "category": "kisa-pipc-guidelines",
+      "slug": "pipc-breach-response-manual-2026",
+      "title": "개인정보보호위원회 — 개인정보 유출등 대응 안내서 2026.09. (공식 PDF 추출)",
+      "url": "https://www.pipc.go.kr/np/cmm/fms/FileDown.do?atchFileId=FILE_000000000561437&fileSn=0"
     }
   ],
   "oss_clones": [

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 신규 규칙 버전을 저장하면 즉시 발효 시각(현재)으로 생성되고 이력 맨 위가 ACTIVE로 바뀌어야 하며, 분개 미리보기는
 //   서버가 준 라인 번호 순서 그대로 차변·대변을 보여 줘야 한다.
@@ -84,6 +84,16 @@ describe("RulesPage", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("renders the first-principles immutable rule versioning and basis-points context guide", async () => {
+    render(<RulesPage />);
+    await screen.findByText("v2");
+    const guide = screen.getByTestId("rules-versioning-guide");
+    expect(guide.textContent).toContain("왜 정산 규칙을 불변 버전과 정수 만분율로 관리해야 하는가?");
+    expect(guide.textContent).toContain("10,000 bps = 100%");
+    expect(guide.textContent).toContain("JSONB");
+    expect(guide.textContent).toContain("tenant-rule-version");
   });
 
   it("creates a new version effective now from the latest rule and moves ACTIVE to it", async () => {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 동적 계획법 경로 생성기 자체에 경계값·오류 처리 결함이 있거나, 새 라우트·링크·피처·필터가 그래프 모델에서 누락되면
 //   전수 회귀 검증이 거짓 통과한다. Code Complete 2판 22장(경계값·잘못된 데이터), Vladimir Khorikov 단위 테스트(출력 기반 AAA),
@@ -24,13 +24,13 @@ import { describe, expect, it } from "vitest";
 import {
   AUTH_DECISION_DAG,
   buildEulerianRouteTransitionTour,
+  CONCURRENCY_LAB_GRAPH,
   CONSOLE_ROUTES,
   enumerateDagDecisionPaths,
   enumerateEdgePairs,
   floydWarshall,
   INTERNAL_PAGE_LINKS,
   LEDGER_STATE_GRAPH,
-  LOCK_LAB_GRAPH,
   reconstructShortestPath,
   RULE_STATE_GRAPH,
   SIMULATOR_STATE_GRAPH,
@@ -170,7 +170,7 @@ describe("ISO/IEC/IEEE 29119-4 State Transition Coverage (0-Switch Edge & 1-Swit
     { name: "ledger cursors & T-account", graph: LEDGER_STATE_GRAPH, start: "P1_COLLAPSED", expectedPairs: 26 },
     { name: "rules lifecycle (non-strongly-connected)", graph: RULE_STATE_GRAPH, start: "LIST_V2", expectedPairs: 4 },
     { name: "simulator presets & chaos", graph: SIMULATOR_STATE_GRAPH, start: "IDLE", expectedPairs: 11 },
-    { name: "4-axis lock lab workflow", graph: LOCK_LAB_GRAPH, start: "EXP1_VIEW", expectedPairs: 7 },
+    { name: "4-axis concurrency control lab workflow", graph: CONCURRENCY_LAB_GRAPH, start: "EXP1_VIEW", expectedPairs: 7 },
   ];
 
   it.each(stateMachines)(
@@ -305,7 +305,19 @@ describe("Zero-gap static completeness gate against real Next.js source tree", (
 
     // Assert
     expect(missing).toEqual([]);
-    expect(allStaticHrefs).toEqual(new Set(["/", "/ledgers", "/lock-lab", "/reconciliation", "/simulator"]));
+    expect(allStaticHrefs).toEqual(
+      new Set([
+        "/",
+        "/concurrency-lab",
+        "/labs",
+        "/labs/ux-analytics",
+        "/ledgers",
+        "/orders",
+        "/reconciliation",
+        "/simulator",
+        "/vouchers",
+      ])
+    );
   });
 
   it("includes 100% of Voucher status filters declared in src/app/vouchers/page.tsx", () => {

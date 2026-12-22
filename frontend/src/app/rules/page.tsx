@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 고객사별 상이한 정산 정책을 버전 스냅샷으로 관리하고 발효 전 분개를 시뮬레이션하는 화면을 하위 컴포넌트 조합으로 간결하게 유지한다.
 // [동작] /api/v1/rules 이력을 로드해 RuleVersionCreateForm, RuleVersionHistoryList, SettlementPreviewSimulator를 조율한다.
@@ -18,6 +18,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Lock, Plus } from "lucide-react";
 import { apiClient, RuleSnapshot, SettlementRuleSpec } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
+import { PageContextGuide } from "@/components/page-context-guide";
+import { RULES_CONTEXT_GUIDE } from "@/components/page-context-guides";
 import { RuleVersionCreateForm } from "@/components/rules/rule-version-create-form";
 import { RuleVersionHistoryList } from "@/components/rules/rule-version-history-list";
 import { SettlementPreviewSimulator } from "@/components/rules/settlement-preview-simulator";
@@ -80,6 +82,8 @@ export default function RulesPage() {
 
   return (
     <div className="space-y-6">
+      <PageContextGuide guide={RULES_CONTEXT_GUIDE} />
+
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <section className="xl:col-span-6 space-y-4">
           <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">

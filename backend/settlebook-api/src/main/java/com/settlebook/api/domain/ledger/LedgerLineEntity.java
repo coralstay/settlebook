@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 하나의 분개 헤더에 속하는 개별 차변(DEBIT)·대변(CREDIT) 분개 라인을 Spring Data JPA 배치 삽입으로
 //   원자 영속화하고, 역분개 생성 및 회계 전표 페이로드 조립 시 단건 분개의 라인을 복원해야 한다.
@@ -17,25 +17,25 @@
 
 package com.settlebook.api.domain.ledger;
 
+import com.settlebook.api.domain.AssignedIdEntity;
+import com.settlebook.api.kernel.EntrySide;
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
-import jakarta.persistence.PostLoad;
-import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.springframework.data.domain.Persistable;
+import org.hibernate.annotations.Immutable;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Immutable
 @Entity
 @Table(name = "ledger_lines")
-public class LedgerLineEntity implements Persistable<LedgerLineId> {
+public class LedgerLineEntity extends AssignedIdEntity<LedgerLineId> {
 
 	@EmbeddedId
 	private LedgerLineId id;
@@ -67,8 +67,6 @@ public class LedgerLineEntity implements Persistable<LedgerLineId> {
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
-	@Transient
-	private boolean isNew = true;
 	public LedgerLineEntity(
 		LedgerLineId id,
 		UUID tenantId,
@@ -81,26 +79,18 @@ public class LedgerLineEntity implements Persistable<LedgerLineId> {
 		String memo,
 		Instant createdAt
 	) {
+		if (amountKrw <= 0L) {
+			throw new IllegalArgumentException("LedgerLine amountKrw must be positive: " + amountKrw);
+		}
 		this.id = id;
 		this.tenantId = tenantId;
 		this.ledgerEntryId = ledgerEntryId;
 		this.lineNo = lineNo;
-		this.entrySide = entrySide;
+		this.entrySide = EntrySide.fromCode(entrySide).name();
 		this.accountCode = accountCode;
 		this.accountName = accountName;
 		this.amountKrw = amountKrw;
 		this.memo = memo;
 		this.createdAt = createdAt;
-		this.isNew = true;
-	}
-	@Override
-	public boolean isNew() {
-		return isNew;
-	}
-
-	@PostLoad
-	@PostPersist
-	void markNotNew() {
-		this.isNew = false;
 	}
 }

@@ -1,11 +1,11 @@
 ---
 title: Settlebook 동시성 및 3자 대사 실측 리포트
-description: '트레이드오프 4축(일관성·처리량·지연 시간·단순성) 기준 동시성·락·3자 대사 기준선(Before) 대비 개선 후(After) 실측 비교 보고서'
+description: '트레이드오프 4축(일관성·처리량·지연 시간·단순성) 기준 동시성 제어·3자 대사 기준선(Before) 대비 개선 후(After) 실측 비교 보고서'
 authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-17'
-updated_date: '2026-12-19'
+updated_date: '2026-12-21'
 ---
 
 # Settlebook 동시성 · 3자 대사 실측 리포트 (트레이드오프 4축 기준)

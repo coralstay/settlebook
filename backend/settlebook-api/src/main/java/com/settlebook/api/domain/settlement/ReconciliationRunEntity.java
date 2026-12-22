@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-22'
 // ---
 // [왜] jOOQ로 집계하고 순수 DDD ReconciliationSnapshot이 판정한 일별 3자 대사(배달 플랫폼 vs 원장 vs 외부 회계 전표)
 //   결과를 Spring Data JPA 단건 트랜잭션 경계로 불변 감사 이력에 영속화해야 한다.
@@ -16,28 +16,27 @@
 
 package com.settlebook.api.domain.settlement;
 
+import com.settlebook.api.domain.AssignedIdEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
-import jakarta.persistence.PostLoad;
-import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
-import org.springframework.data.domain.Persistable;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Immutable
 @Entity
 @Table(name = "reconciliation_runs")
-public class ReconciliationRunEntity implements Persistable<UUID> {
+public class ReconciliationRunEntity extends AssignedIdEntity<UUID> {
 
 	@Id
 	@Column(name = "id", nullable = false, updatable = false)
@@ -70,8 +69,6 @@ public class ReconciliationRunEntity implements Persistable<UUID> {
 
 	@Column(name = "executed_at", nullable = false, updatable = false)
 	private Instant executedAt;
-	@Transient
-	private boolean isNew = true;
 
 	public ReconciliationRunEntity(
 		UUID id,
@@ -95,17 +92,5 @@ public class ReconciliationRunEntity implements Persistable<UUID> {
 		this.discrepancyKrw = discrepancyKrw;
 		this.details = details;
 		this.executedAt = executedAt;
-		this.isNew = true;
-	}
-
-	@Override
-	public boolean isNew() {
-		return isNew;
-	}
-
-	@PostLoad
-	@PostPersist
-	void markNotNew() {
-		this.isNew = false;
 	}
 }

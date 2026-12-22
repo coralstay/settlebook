@@ -1,27 +1,33 @@
 // ---
 // title: settlebook-api/security/JwtKeyConfig
-// description: 'RS256 비대칭 JWT 서명·검증 키와 BCrypt 비밀번호 인코더 스프링 빈 설정'
-// authors: [coralstay]
+// description: 'RS256 비대칭 JWT 다중 키(JWKS kid 회전) 서명·검증 및 BCrypt 비밀번호 인코더 스프링 빈 설정'
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-21'
 // ---
-// [왜] 액세스 토큰 서명에 비대칭 RSA(RS256) 키를 사용하고, 운영 환경의 PEM 키 주입과 로컬·테스트 환경의
-//   무설정 임시 키 자동 생성을 단일 스프링 설정 클래스에서 일관되게 제공해야 했다.
-// [동작] 입력: SecurityProperties(PEM 공개키·개인키 설정) → 처리: PEM이 설정되어 있으면 X.509/PKCS#8 디코딩,
-//   미설정이면 2048비트 임시 RSA 키 쌍을 생성해 RSAKey·NimbusJwtEncoder·NimbusJwtDecoder·BCryptPasswordEncoder 빈 등록 →
-//   출력: JWT 인코더·디코더·비밀번호 인코더 스프링 빈.
-// [확인] M2SecurityAndRulesIntegrationTest · M3EndToEndPipelineIntegrationTest ·
-//   SettlebookApiApplicationTests(./gradlew check, 2026-12-13).
-// [한계] 다중 키 식별자(JWKS 키 회전)나 외부 KMS 연동을 지원하지 않으며, 운영 환경에서 PEM 미설정 시
-//   임시 키로 조용히 폴백되므로 기동 시 재시작마다 기존 액세스 토큰이 무효화된다.
+// [왜] 단일 RSA 키는 교체 시 기존 활성 액세스 토큰(최대 15분)을 즉시 무효화하므로,
+//   RFC 7517 JWKS 기반 활성 서명 키 + 이전 공개키(검증 전용) 병행 회전과 결정론적 kid를 지원해야 한다.
+// [동작] 활성 PEM(미설정 비운영 시 2048비트 임시 키, prod·비데모 serverless는 fail-fast)에 명시 kid 또는
+//   RFC 7638 공개키 SHA-256 thumbprint를 부여하고, previousPublicKeyPem이 있으면 검증 전용 공개키로 JWKSet에 함께 등록해
+//   JwtEncoder(활성 키 서명)·JwtDecoder(kid 기반 다중 키 검증)·/.well-known/jwks.json 공개키 노출을 구성한다.
+// [확인] JwtKeyConfigTest(다중 키 무중단 회전·위조 키 거부·fail-fast), M2SecurityAndRulesIntegrationTest로 검증한다.
+// [한계] 동시 병행 키는 활성 1개 + 이전 검증 전용 1개(총 2개)로 제한하며, 키 수명 주기 자동 교체는 Secret Manager 버전 배포에 의존한다.
 
 package com.settlebook.api.security;
 
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.KeyUse;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
+import com.nimbusds.jose.jwk.source.JWKSource;
+import com.nimbusds.jose.proc.JWSVerificationKeySelector;
+import com.nimbusds.jose.proc.SecurityContext;
+import com.nimbusds.jwt.proc.ConfigurableJWTProcessor;
+import com.nimbusds.jwt.proc.DefaultJWTProcessor;
 import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -29,9 +35,10 @@ import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.UUID;
+import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -46,8 +53,8 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
 /**
- * Configures RS256 asymmetric JWT signing/verification keys and BCrypt password hashing.
- * Fails fast in the 'prod' profile when PEM keys are missing; generates an ephemeral 2048-bit RSA keypair locally.
+ * Configures RS256 asymmetric JWT signing/verification with RFC 7517 JWKS kid rotation support.
+ * Fails fast in 'prod' or non-demo 'serverless' profiles when PEM keys are missing.
  */
 @Slf4j
 @Configuration
@@ -70,9 +77,15 @@ public class JwtKeyConfig {
 				throw new IllegalStateException("Configured RSA JWT key must be at least 2048 bits");
 			}
 		} else {
-			boolean prodActive = Arrays.asList(environment.getActiveProfiles()).contains("prod");
-			if (prodActive) {
-				throw new IllegalStateException("Persistent RS256 PEM keys are required when 'prod' profile is active");
+			var activeProfiles = Arrays.asList(environment.getActiveProfiles());
+			boolean prodActive = activeProfiles.contains("prod");
+			boolean nonDemoServerless = activeProfiles.contains("serverless")
+				&& !activeProfiles.contains("demo")
+				&& !activeProfiles.contains("test");
+			if (prodActive || nonDemoServerless) {
+				throw new IllegalStateException(
+					"Persistent RS256 PEM keys are required when 'prod' or non-demo 'serverless' profile is active"
+				);
 			}
 			log.warn("RS256 PEM keys not configured; generating ephemeral 2048-bit RSA keypair for non-prod environment");
 			KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
@@ -82,10 +95,43 @@ public class JwtKeyConfig {
 			privateKey = (RSAPrivateKey) keyPair.getPrivate();
 		}
 
-		return new RSAKey.Builder(publicKey)
+		RSAKey withoutKid = new RSAKey.Builder(publicKey)
 			.privateKey(privateKey)
-			.keyID(UUID.randomUUID().toString())
+			.keyUse(KeyUse.SIGNATURE)
+			.algorithm(JWSAlgorithm.RS256)
 			.build();
+		String resolvedKid = resolveKeyId(props.jwt().keyId(), withoutKid);
+		return new RSAKey.Builder(withoutKid)
+			.keyID(resolvedKid)
+			.build();
+	}
+
+	@Bean
+	JWKSet jwtJwkSet(RSAKey jwtRsaKey, SecurityProperties props) throws Exception {
+		List<JWK> keys = new ArrayList<>();
+		keys.add(jwtRsaKey);
+
+		String prevPubPem = props.jwt().previousPublicKeyPem();
+		if (prevPubPem != null && !prevPubPem.isBlank()) {
+			KeyFactory keyFactory = KeyFactory.getInstance("RSA");
+			RSAPublicKey prevPublicKey = (RSAPublicKey) keyFactory.generatePublic(
+				new X509EncodedKeySpec(decodePem(prevPubPem))
+			);
+			if (prevPublicKey.getModulus().bitLength() < 2048) {
+				throw new IllegalStateException("Configured previous RSA JWT public key must be at least 2048 bits");
+			}
+			RSAKey prevWithoutKid = new RSAKey.Builder(prevPublicKey)
+				.keyUse(KeyUse.SIGNATURE)
+				.algorithm(JWSAlgorithm.RS256)
+				.build();
+			String prevKid = resolveKeyId(props.jwt().previousKeyId(), prevWithoutKid);
+			if (prevKid.equals(jwtRsaKey.getKeyID())) {
+				throw new IllegalStateException("Previous JWT keyId must differ from active keyId: " + prevKid);
+			}
+			keys.add(new RSAKey.Builder(prevWithoutKid).keyID(prevKid).build());
+		}
+
+		return new JWKSet(keys);
 	}
 
 	@Bean
@@ -94,8 +140,11 @@ public class JwtKeyConfig {
 	}
 
 	@Bean
-	JwtDecoder jwtDecoder(RSAKey rsaKey, SecurityProperties props) throws Exception {
-		NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey(rsaKey.toRSAPublicKey()).build();
+	JwtDecoder jwtDecoder(JWKSet jwtJwkSet, SecurityProperties props) {
+		JWKSource<SecurityContext> keySource = new ImmutableJWKSet<>(jwtJwkSet.toPublicJWKSet());
+		ConfigurableJWTProcessor<SecurityContext> processor = new DefaultJWTProcessor<>();
+		processor.setJWSKeySelector(new JWSVerificationKeySelector<>(JWSAlgorithm.RS256, keySource));
+		NimbusJwtDecoder decoder = new NimbusJwtDecoder(processor);
 		decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(props.jwt().issuer()));
 		return decoder;
 	}
@@ -103,6 +152,13 @@ public class JwtKeyConfig {
 	@Bean
 	PasswordEncoder passwordEncoder() {
 		return new BCryptPasswordEncoder();
+	}
+
+	private static String resolveKeyId(String configuredKeyId, RSAKey key) throws Exception {
+		if (configuredKeyId != null && !configuredKeyId.isBlank()) {
+			return configuredKeyId.trim();
+		}
+		return key.computeThumbprint().toString();
 	}
 
 	private static byte[] decodePem(String pem) {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 다점포 프랜차이즈별 상이한 마감 시각·쿠폰·부가가치세·로열티 규칙을 1원 오차 없이 결정적으로 계산하고 역분개해야 한다.
 // [동작] 영업일 산출, 쿠폰 분담, 중개수수료, 부가가치세·공급가액, 전략 기반 로열티, 복식부기 분개선 조립을 단계별 순수 메서드로 분해하고
@@ -304,10 +304,19 @@ public class SettlementCalculationEngine {
 				seq++, EntrySide.DEBIT, SALES_ALLOWANCE_ACCOUNT_CODE, "매출에누리(쿠폰전액할인)", input.grossAmountKrw(),
 				"가맹점·본사 쿠폰 전액 차감 주문 (" + input.externalOrderId() + ")"
 			));
-			lines.add(new SettlementCalculationResult.LedgerLineDraft(
-				seq++, EntrySide.CREDIT, acc.taxableSales(), "배달매출(과세)", input.grossAmountKrw(),
-				"쿠폰 전액 상계 기준 총매출"
-			));
+			long taxableGross = Math.subtractExact(input.grossAmountKrw(), input.vatExemptKrw());
+			if (taxableGross > 0L) {
+				lines.add(new SettlementCalculationResult.LedgerLineDraft(
+					seq++, EntrySide.CREDIT, acc.taxableSales(), "배달매출(과세)", taxableGross,
+					"쿠폰 전액 상계 기준 과세 총매출"
+				));
+			}
+			if (input.vatExemptKrw() > 0L) {
+				lines.add(new SettlementCalculationResult.LedgerLineDraft(
+					seq++, EntrySide.CREDIT, acc.exemptSales(), "배달매출(면세)", input.vatExemptKrw(),
+					"쿠폰 전액 상계 기준 면세 총매출"
+				));
+			}
 		}
 		return lines;
 	}

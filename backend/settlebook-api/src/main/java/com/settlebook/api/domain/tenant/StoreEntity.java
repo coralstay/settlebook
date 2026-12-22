@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 주문 정규화, 복식부기 분개, 일일 정산 집계를 테넌트 내부 매장 단위로 분리 귀속하고 사업자
 //   등록번호와 운영 상태를 관리할 가맹점 마스터 모델이 필요하다.
@@ -21,11 +21,15 @@
 
 package com.settlebook.api.domain.tenant;
 
+import com.settlebook.api.domain.AssignedIdEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -35,11 +39,17 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "stores")
-public class StoreEntity {
+public class StoreEntity extends AssignedIdEntity<UUID> {
+
+	private static final Set<String> ALLOWED_STATUSES = Set.of("ACTIVE", "INACTIVE", "CLOSED");
 
 	@Id
 	@Column(name = "id", nullable = false, updatable = false)
 	private UUID id;
+
+	@Version
+	@Column(name = "version", nullable = false)
+	private long version;
 
 	@Column(name = "tenant_id", nullable = false, updatable = false)
 	private UUID tenantId;
@@ -83,9 +93,18 @@ public class StoreEntity {
 	}
 
 	public void updateProfile(String name, String businessRegistrationNo, String status, Instant now) {
-		this.name = name;
-		this.businessRegistrationNo = businessRegistrationNo;
+		if (name == null || name.isBlank()) {
+			throw new IllegalArgumentException("Store name must not be blank");
+		}
+		if (businessRegistrationNo == null || businessRegistrationNo.isBlank()) {
+			throw new IllegalArgumentException("Store businessRegistrationNo must not be blank");
+		}
+		if (status == null || !ALLOWED_STATUSES.contains(status)) {
+			throw new IllegalArgumentException("Unsupported store status: " + status);
+		}
+		this.name = name.trim();
+		this.businessRegistrationNo = businessRegistrationNo.trim();
 		this.status = status;
-		this.updatedAt = now;
+		this.updatedAt = Objects.requireNonNull(now, "now must not be null");
 	}
 }

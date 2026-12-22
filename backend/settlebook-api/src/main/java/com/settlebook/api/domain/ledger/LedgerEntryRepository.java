@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 주문 정산 기장·취소 역분개 시 단건 복식부기 분개 헤더 저장과 원분개·전표용 단건 조회를
 //   Spring Data JPA 쓰기 경계로 일관 수행해야 한다.
@@ -20,6 +20,8 @@ import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, LedgerEntryId> {
 
@@ -34,4 +36,25 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity, 
 		String idempotencyKey,
 		LocalDate businessDate
 	);
+
+	Optional<LedgerEntryEntity> findFirstByTenantIdAndIdempotencyKey(
+		UUID tenantId,
+		String idempotencyKey
+	);
+
+	@Query("""
+		SELECT COUNT(e) FROM LedgerEntryEntity e
+		WHERE e.tenantId = :tenantId
+		  AND e.id.businessDate <= :businessDate
+		  AND e.entryType = 'ORIGINAL'
+		  AND NOT EXISTS (
+		      SELECT 1 FROM AccountingVoucherEntity v
+		      WHERE v.ledgerEntryId = e.id.id AND v.businessDate = e.id.businessDate
+		  )
+		  AND NOT EXISTS (
+		      SELECT 1 FROM VoucherLedgerLinkEntity l
+		      WHERE l.id.ledgerEntryId = e.id.id AND l.id.businessDate = e.id.businessDate
+		  )
+		""")
+	long countUnvoucheredOriginalEntriesUpTo(@Param("tenantId") UUID tenantId, @Param("businessDate") LocalDate businessDate);
 }

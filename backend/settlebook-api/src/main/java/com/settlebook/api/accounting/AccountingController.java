@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 운영자가 회계 기간 마감 기준일을 잠그거나 사유와 함께 해제하고, 개방 영업일에 수동 보정 분개(ADJUSTMENT)를
 //   불변 감사 로그와 함께 발행할 수 있는 역할 기반 REST API 진입점이 필요하다.
@@ -56,7 +56,7 @@ public class AccountingController {
 		Authentication authentication,
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
-		UUID tenantId = resolveTenantId(requestedTenantId);
+		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
 		String role = featureFlagService.extractRole(authentication);
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
@@ -69,7 +69,7 @@ public class AccountingController {
 		Authentication authentication,
 		@Valid @RequestBody CloseAccountingPeriodRequest request
 	) {
-		UUID tenantId = resolveTenantId(request.tenantId());
+		UUID tenantId = TenantContext.resolveRequired(request.tenantId());
 		ActorIdentity actor = extractActor(authentication);
 		String role = featureFlagService.extractRole(authentication);
 		return ResponseEntity.ok()
@@ -85,7 +85,7 @@ public class AccountingController {
 		Authentication authentication,
 		@Valid @RequestBody ReopenAccountingPeriodRequest request
 	) {
-		UUID tenantId = resolveTenantId(request.tenantId());
+		UUID tenantId = TenantContext.resolveRequired(request.tenantId());
 		ActorIdentity actor = extractActor(authentication);
 		String role = featureFlagService.extractRole(authentication);
 		return ResponseEntity.ok()
@@ -107,7 +107,7 @@ public class AccountingController {
 		Authentication authentication,
 		@Valid @RequestBody CreateManualAdjustmentRequest request
 	) {
-		UUID tenantId = resolveTenantId(request.tenantId());
+		UUID tenantId = TenantContext.resolveRequired(request.tenantId());
 		ActorIdentity actor = extractActor(authentication);
 		String role = featureFlagService.extractRole(authentication);
 		var cmd = new AccountingPeriodService.CreateManualAdjustmentCommand(
@@ -125,15 +125,6 @@ public class AccountingController {
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
 			.body(accountingPeriodService.createManualAdjustment(tenantId, actor.userId(), actor.email(), role, cmd));
-	}
-
-	private UUID resolveTenantId(UUID requestedTenantId) {
-		return TenantContext.get().orElseGet(() -> {
-			if (requestedTenantId == null) {
-				throw new IllegalArgumentException("tenantId is required for SUPER_ADMIN requests");
-			}
-			return requestedTenantId;
-		});
 	}
 
 	private ActorIdentity extractActor(Authentication authentication) {

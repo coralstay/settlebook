@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 환경별 회계 시스템 주소, 네트워크 타임아웃, 전표 최대 시도 횟수, 회로 차단기 민감도를 코드 변경 없이 제어해야 한다.
 // [동작] settlebook.erp 접두사 설정을 불변 레코드로 바인딩하고 누락·비양수·범위 초과(0초·음수 타임아웃, 100% 초과·NaN 실패율, 비정상 URI)를
@@ -19,6 +19,8 @@ package com.settlebook.api.voucher;
 import java.net.URI;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 
 @ConfigurationProperties(prefix = "settlebook.erp")
 public record ErpClientProperties(
@@ -28,10 +30,12 @@ public record ErpClientProperties(
 	int maxVoucherAttempts,
 	int maxConcurrentCalls,
 	Duration bulkheadMaxWait,
-	CircuitBreakerSettings circuitBreaker
+	CircuitBreakerSettings circuitBreaker,
+	@DefaultValue("false") boolean internalIamAuthEnabled
 ) {
 	private static final String DEFAULT_BASE_URL = "http://localhost:8081";
 
+	@ConstructorBinding
 	public ErpClientProperties {
 		if (!isValidHttpBaseUrl(baseUrl)) {
 			baseUrl = DEFAULT_BASE_URL;
@@ -54,6 +58,18 @@ public record ErpClientProperties(
 		if (circuitBreaker == null) {
 			circuitBreaker = new CircuitBreakerSettings(4, 50.0f, Duration.ofSeconds(30), 2);
 		}
+	}
+
+	public ErpClientProperties(
+		String baseUrl,
+		Duration connectTimeout,
+		Duration readTimeout,
+		int maxVoucherAttempts,
+		int maxConcurrentCalls,
+		Duration bulkheadMaxWait,
+		CircuitBreakerSettings circuitBreaker
+	) {
+		this(baseUrl, connectTimeout, readTimeout, maxVoucherAttempts, maxConcurrentCalls, bulkheadMaxWait, circuitBreaker, false);
 	}
 
 	private static boolean isValidHttpBaseUrl(String candidate) {

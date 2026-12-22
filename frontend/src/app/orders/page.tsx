@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 운영자가 특정 배달 주문 번호·점포·플랫폼·상태로 개별 주문을 검색하고, 해당 주문에 연결된
 //   복식부기 원장과 ERP 전표를 1:1로 대조한 뒤 개방 영업일에 부분 환불을 멱등 실행할 수 있어야 한다.
@@ -16,11 +16,15 @@
 
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { FileSpreadsheet, Lock, Receipt, RefreshCw, RotateCcw, Search } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Receipt, RefreshCw, Search } from "lucide-react";
 import { apiClient, OrderDetailView, OrderSummaryView, StoreView } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
+import { OrderDetailPanel, OrderStatusBadge } from "@/components/orders/order-detail-panel";
+import { PageContextGuide } from "@/components/page-context-guide";
+import { ORDERS_CONTEXT_GUIDE } from "@/components/page-context-guides";
 import { cn, formatKrw, formatKstDateTime, monthStartKstIso, todayKstIso } from "@/lib/format";
+import { useStableAccessToken } from "@/lib/use-stable-access-token";
 
 export default function OrdersPage() {
   const { session, canWrite, notify } = useAuth();
@@ -44,12 +48,8 @@ export default function OrdersPage() {
   const [refundIdemKey, setRefundIdemKey] = useState(`pref-${todayKstIso()}-01`);
   const [submittingRefund, setSubmittingRefund] = useState(false);
 
-  const accessTokenRef = useRef<string | null>(session?.accessToken ?? null);
+  const accessTokenRef = useStableAccessToken(session?.accessToken);
   const userId = session?.userId ?? null;
-
-  useEffect(() => {
-    accessTokenRef.current = session?.accessToken ?? null;
-  }, [session?.accessToken]);
 
   const fetchOrders = useCallback(async () => {
     const token = accessTokenRef.current;
@@ -75,7 +75,7 @@ export default function OrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [from, to, storeId, platformCode, statusFilter, queryText, notify]);
+  }, [accessTokenRef, from, to, storeId, platformCode, statusFilter, queryText, notify]);
 
   useEffect(() => {
     if (!userId) return;
@@ -100,7 +100,7 @@ export default function OrdersPage() {
     return () => {
       cancelled = true;
     };
-  }, [userId, from, to, notify]);
+  }, [accessTokenRef, userId, from, to, notify]);
 
   async function handleSelectOrder(orderId: string) {
     const token = accessTokenRef.current;
@@ -154,6 +154,8 @@ export default function OrdersPage() {
 
   return (
     <div className="space-y-6">
+      <PageContextGuide guide={ORDERS_CONTEXT_GUIDE} />
+
       {/* Search Filter Bar */}
       <section className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
@@ -320,206 +322,21 @@ export default function OrdersPage() {
       )}
 
       {detail && !loadingDetail && (
-        <section className="bg-white rounded-2xl border border-indigo-200/80 p-6 shadow-xs space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">
-                주문 1:1 추적 상세 — <span className="font-mono text-indigo-700">{detail.order.externalOrderId}</span>
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {detail.order.storeName} ({detail.order.storeCode}) · {detail.order.platformCode} · 영업일 {detail.order.businessDate}
-              </p>
-            </div>
-            <OrderStatusBadge status={detail.order.orderStatus} />
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-              <p className="text-[11px] font-semibold text-slate-500">원 주문 순결제액</p>
-              <p className="mt-1 text-base font-bold tabular-nums text-slate-900">{formatKrw(detail.order.netPaymentKrw)}</p>
-            </div>
-            <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5">
-              <p className="text-[11px] font-semibold text-amber-700">누적 환불액</p>
-              <p className="mt-1 text-base font-bold tabular-nums text-amber-900">{formatKrw(detail.totalRefundedKrw)}</p>
-            </div>
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5">
-              <p className="text-[11px] font-semibold text-emerald-700">잔여 환불 가능액</p>
-              <p className="mt-1 text-base font-bold tabular-nums text-emerald-900">
-                {formatKrw(detail.remainingRefundableKrw)}
-              </p>
-            </div>
-            <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5">
-              <p className="text-[11px] font-semibold text-indigo-700">연결 원장 / 전표</p>
-              <p className="mt-1 text-base font-bold tabular-nums text-indigo-900">
-                {detail.ledgerEntries.length}건 / {detail.vouchers.length}건
-              </p>
-            </div>
-          </div>
-
-          {/* Partial Refund Form */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
-            <div className="flex items-center gap-1.5">
-              <RotateCcw className="h-3.5 w-3.5 text-indigo-600" />
-              <h4 className="text-xs font-bold text-slate-900">부분 환불 실행 (부가세 10% 자동 안분 · ADJUSTMENT 분개)</h4>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              <div>
-                <label htmlFor="pref-date" className="block text-[11px] font-semibold text-slate-500 mb-1">환불 기장 영업일</label>
-                <input
-                  id="pref-date"
-                  type="date"
-                  value={refundDate}
-                  onChange={(e) => setRefundDate(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800"
-                />
-              </div>
-              <div>
-                <label htmlFor="pref-amount" className="block text-[11px] font-semibold text-slate-500 mb-1">환불 금액 (KRW)</label>
-                <input
-                  id="pref-amount"
-                  type="number"
-                  min={1}
-                  max={detail.remainingRefundableKrw}
-                  value={refundAmount}
-                  onChange={(e) => setRefundAmount(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 tabular-nums"
-                />
-              </div>
-              <div>
-                <label htmlFor="pref-idem" className="block text-[11px] font-semibold text-slate-500 mb-1">멱등 키</label>
-                <input
-                  id="pref-idem"
-                  type="text"
-                  value={refundIdemKey}
-                  onChange={(e) => setRefundIdemKey(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-800"
-                />
-              </div>
-              <div>
-                <label htmlFor="pref-reason" className="block text-[11px] font-semibold text-slate-500 mb-1">환불 사유 (필수)</label>
-                <input
-                  id="pref-reason"
-                  type="text"
-                  placeholder="예: 사이드 메뉴 누락 부분 환불"
-                  value={refundReason}
-                  onChange={(e) => setRefundReason(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800"
-                />
-              </div>
-            </div>
-            <button
-              type="button"
-              disabled={!canWrite || submittingRefund || detail.remainingRefundableKrw <= 0}
-              onClick={() => void handlePartialRefund()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40 cursor-pointer"
-            >
-              {canWrite ? <RotateCcw className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
-              {submittingRefund ? "부분 환불 처리 중..." : "부분 환불 실행"}
-            </button>
-          </div>
-
-          {/* Linked Double-Entry Ledgers */}
-          <div className="space-y-3">
-            <h4 className="text-xs font-bold text-slate-900">연결된 불변 복식부기 원장 ({detail.ledgerEntries.length}건)</h4>
-            {detail.ledgerEntries.map((entry) => (
-              <div key={entry.id} className="rounded-xl border border-slate-200 p-4 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-[10px] font-bold text-indigo-700">
-                      {entry.entryType}
-                    </span>
-                    <span className="font-mono text-slate-700">{entry.businessDate}</span>
-                    <span className="text-slate-600">{entry.description}</span>
-                  </div>
-                  <span className="font-mono font-bold text-slate-900 tabular-nums">
-                    차변 {formatKrw(entry.totalDebitKrw)} / 대변 {formatKrw(entry.totalCreditKrw)}
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px]">
-                  <div className="rounded-lg bg-slate-50 p-2.5 space-y-1">
-                    <p className="font-semibold text-slate-500">차변 (DEBIT)</p>
-                    {entry.lines
-                      .filter((l) => l.entrySide === "DEBIT")
-                      .map((l) => (
-                        <div key={l.lineNo} className="flex justify-between gap-2">
-                          <span className="text-slate-700">
-                            <code className="font-mono text-slate-500">{l.accountCode}</code> {l.accountName}
-                          </span>
-                          <span className="font-mono font-semibold tabular-nums">{formatKrw(l.amountKrw)}</span>
-                        </div>
-                      ))}
-                  </div>
-                  <div className="rounded-lg bg-slate-50 p-2.5 space-y-1">
-                    <p className="font-semibold text-slate-500">대변 (CREDIT)</p>
-                    {entry.lines
-                      .filter((l) => l.entrySide === "CREDIT")
-                      .map((l) => (
-                        <div key={l.lineNo} className="flex justify-between gap-2">
-                          <span className="text-slate-700">
-                            <code className="font-mono text-slate-500">{l.accountCode}</code> {l.accountName}
-                          </span>
-                          <span className="font-mono font-semibold tabular-nums">{formatKrw(l.amountKrw)}</span>
-                        </div>
-                      ))}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Linked ERP Vouchers */}
-          <div className="space-y-2.5">
-            <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-              <FileSpreadsheet className="h-3.5 w-3.5 text-indigo-600" />
-              연결된 회계 ERP 전표 ({detail.vouchers.length}건)
-            </h4>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 text-[11px] font-semibold text-slate-500">
-                    <th className="py-2 pr-3">영업일</th>
-                    <th className="py-2 pr-3">유형</th>
-                    <th className="py-2 pr-3">상태</th>
-                    <th className="py-2 pr-3">외부 전표번호</th>
-                    <th className="py-2 pr-3 text-right">금액</th>
-                    <th className="py-2">전송 시각</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {detail.vouchers.map((v) => (
-                    <tr key={v.id}>
-                      <td className="py-2 pr-3 font-mono">{v.businessDate}</td>
-                      <td className="py-2 pr-3 font-mono text-[11px]">{v.entryType}</td>
-                      <td className="py-2 pr-3 font-mono text-[11px] font-bold">{v.status}</td>
-                      <td className="py-2 pr-3 font-mono text-[11px] text-slate-600">{v.externalVoucherNo ?? "-"}</td>
-                      <td className="py-2 pr-3 text-right tabular-nums font-semibold">{formatKrw(v.totalAmountKrw)}</td>
-                      <td className="py-2 font-mono text-[11px] text-slate-500">
-                        {v.sentAt ? formatKstDateTime(v.sentAt) : "-"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
+        <OrderDetailPanel
+          detail={detail}
+          canWrite={canWrite}
+          refundDate={refundDate}
+          refundAmount={refundAmount}
+          refundIdemKey={refundIdemKey}
+          refundReason={refundReason}
+          submittingRefund={submittingRefund}
+          onRefundDateChange={setRefundDate}
+          onRefundAmountChange={setRefundAmount}
+          onRefundIdemKeyChange={setRefundIdemKey}
+          onRefundReasonChange={setRefundReason}
+          onSubmitPartialRefund={handlePartialRefund}
+        />
       )}
     </div>
-  );
-}
-
-function OrderStatusBadge({ status }: { status: OrderSummaryView["orderStatus"] }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold",
-        status === "COMPLETED" && "bg-emerald-100 text-emerald-700",
-        status === "PARTIALLY_CANCELLED" && "bg-amber-100 text-amber-800",
-        status === "CANCELLED" && "bg-rose-100 text-rose-700",
-        status === "ADJUSTED" && "bg-indigo-100 text-indigo-700"
-      )}
-    >
-      {status}
-    </span>
   );
 }

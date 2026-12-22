@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 정산 규칙이 변경되어도 과거 주문 시점에 적용되었던 규칙 스냅샷을 재현할 수 있도록 불변 버전 관리가 필요하며,
 //   응용 서비스는 원시 JdbcTemplate 없이 도메인 규칙과 Spring Data JPA 저장소·TenantTransactionExecutor만 조율해야 한다.
@@ -16,6 +16,10 @@
 
 package com.settlebook.api.settlement.service;
 
+import com.settlebook.api.audit.AuditEventCommand;
+import com.settlebook.api.audit.SecurityAuditService;
+import com.settlebook.api.domain.settlement.AccountingPeriodEntity;
+import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleEntity;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleRepository;
 import com.settlebook.api.kernel.ContractGuards;
@@ -27,13 +31,14 @@ import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import lombok.NonNull;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -44,7 +49,6 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class TenantRuleService {
 
 	private final TenantSettlementRuleRepository ruleRepository;
@@ -52,6 +56,37 @@ public class TenantRuleService {
 	private final SettlementCalculationEngine calculationEngine;
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
+	private final @Nullable SecurityAuditService securityAuditService;
+	private final @Nullable AccountingPeriodJpaRepository accountingPeriodRepository;
+
+	public TenantRuleService(
+		TenantSettlementRuleRepository ruleRepository,
+		TenantTransactionExecutor tenantTx,
+		SettlementCalculationEngine calculationEngine,
+		ObjectMapper objectMapper,
+		Clock clock
+	) {
+		this(ruleRepository, tenantTx, calculationEngine, objectMapper, clock, null, null);
+	}
+
+	@Autowired
+	public TenantRuleService(
+		TenantSettlementRuleRepository ruleRepository,
+		TenantTransactionExecutor tenantTx,
+		SettlementCalculationEngine calculationEngine,
+		ObjectMapper objectMapper,
+		Clock clock,
+		@Nullable SecurityAuditService securityAuditService,
+		@Nullable AccountingPeriodJpaRepository accountingPeriodRepository
+	) {
+		this.ruleRepository = ruleRepository;
+		this.tenantTx = tenantTx;
+		this.calculationEngine = calculationEngine;
+		this.objectMapper = objectMapper;
+		this.clock = clock;
+		this.securityAuditService = securityAuditService;
+		this.accountingPeriodRepository = accountingPeriodRepository;
+	}
 	public RuleSnapshot createNewVersion(
 		@NonNull UUID tenantId,
 		@Nullable Instant effectiveFrom,
@@ -65,7 +100,22 @@ public class TenantRuleService {
 		String specJson = objectMapper.writeValueAsString(spec);
 
 		return tenantTx.executeAsTenant(tenantId, () -> {
+			tenantTx.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
 			tenantTx.acquireAdvisoryXactLock("tenant-rule-version:" + tenantId);
+			if (accountingPeriodRepository != null) {
+				LocalDate closedThrough = accountingPeriodRepository
+					.findTopByTenantIdOrderBySequenceNoDescCreatedAtDescIdDesc(tenantId)
+					.map(AccountingPeriodEntity::getClosedThroughDate)
+					.orElse(null);
+				LocalDate effectiveBusinessDate = calculationEngine.resolveBusinessDate(
+					effective, spec.businessDayCutoffHour()
+				);
+				if (closedThrough != null && !effectiveBusinessDate.isAfter(closedThrough)) {
+					throw new IllegalStateException(
+						"Cannot create settlement rule effective on or before closed accounting period " + closedThrough
+					);
+				}
+			}
 			int nextVersion = ruleRepository.findTopByTenantIdOrderByVersionDesc(tenantId)
 				.map(r -> r.getVersion() + 1)
 				.orElse(1);
@@ -79,12 +129,22 @@ public class TenantRuleService {
 				createdBy,
 				now
 			));
+			if (securityAuditService != null) {
+				securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.of(
+					SecurityAuditService.CATEGORY_ACCOUNTING_CONTROL,
+					"SETTLEMENT_RULE_CREATED",
+					"SETTLEMENT_RULE",
+					saved.getId().toString(),
+					SecurityAuditService.OUTCOME_SUCCESS,
+					"version=" + nextVersion + ",effectiveFrom=" + effective
+				));
+			}
 			return toSnapshot(saved);
 		});
 	}
 
 	public List<RuleSnapshot> listVersions(@NonNull UUID tenantId) {
-		return tenantTx.executeAsTenant(tenantId, () ->
+		return tenantTx.executeAsTenantReadOnly(tenantId, () ->
 			ruleRepository.findTop100ByTenantIdOrderByVersionDesc(tenantId).stream()
 				.map(this::toSnapshot)
 				.toList()
@@ -93,7 +153,7 @@ public class TenantRuleService {
 
 	public RuleSnapshot resolveEffectiveRule(@NonNull UUID tenantId, @Nullable Instant asOf) {
 		Instant target = asOf != null ? asOf : clock.instant();
-		return tenantTx.executeAsTenant(tenantId, () ->
+		return tenantTx.executeAsTenantReadOnly(tenantId, () ->
 			ruleRepository.findEffectiveRule(tenantId, target)
 				.map(this::toSnapshot)
 				.orElseThrow(() -> new NoSuchElementException(

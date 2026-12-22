@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 복식부기 원장·전표 저장과 같은 데이터베이스 트랜잭션에 아웃박스 행을 JPA로 원자 적재하고,
 //   단건 발행 완료(PUBLISHED)·재시도 지연·실패 격리(DEAD_LETTER) 상태 전이를 JPA 더티 체킹으로 일관 관리한다.
@@ -17,31 +17,35 @@
 
 package com.settlebook.api.domain.outbox;
 
+import com.settlebook.api.domain.AssignedIdEntity;
+import com.settlebook.api.kernel.OutboxStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
-import jakarta.persistence.PostLoad;
-import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
+import jakarta.persistence.Version;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
-import org.springframework.data.domain.Persistable;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "outbox_events")
-public class OutboxEventEntity implements Persistable<UUID> {
+public class OutboxEventEntity extends AssignedIdEntity<UUID> {
 
 	@Id
 	@Column(name = "id", nullable = false, updatable = false)
 	private UUID id;
+
+	@Version
+	@Column(name = "version", nullable = false)
+	private long version;
 
 	@Column(name = "tenant_id", nullable = false, updatable = false)
 	private UUID tenantId;
@@ -80,8 +84,6 @@ public class OutboxEventEntity implements Persistable<UUID> {
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
-	@Transient
-	private boolean isNew = true;
 	public OutboxEventEntity(
 		UUID id,
 		UUID tenantId,
@@ -104,23 +106,12 @@ public class OutboxEventEntity implements Persistable<UUID> {
 		this.eventType = eventType;
 		this.topicName = topicName;
 		this.payload = payload;
-		this.status = status;
+		this.status = OutboxStatus.fromCode(status).name();
 		this.retryCount = retryCount;
 		this.nextAttemptAt = nextAttemptAt;
 		this.publishedAt = publishedAt;
 		this.lastError = lastError;
 		this.createdAt = createdAt;
-		this.isNew = true;
-	}
-	@Override
-	public boolean isNew() {
-		return isNew;
-	}
-
-	@PostLoad
-	@PostPersist
-	void markNotNew() {
-		this.isNew = false;
 	}
 
 	public void applyDomainState(
@@ -130,9 +121,12 @@ public class OutboxEventEntity implements Persistable<UUID> {
 		Instant publishedAt,
 		String lastError
 	) {
-		this.status = status;
+		this.status = OutboxStatus.fromCode(status).name();
+		if (retryCount < 0) {
+			throw new IllegalArgumentException("retryCount must be >= 0");
+		}
 		this.retryCount = retryCount;
-		this.nextAttemptAt = nextAttemptAt;
+		this.nextAttemptAt = Objects.requireNonNull(nextAttemptAt, "nextAttemptAt must not be null");
 		this.publishedAt = publishedAt;
 		this.lastError = lastError;
 	}

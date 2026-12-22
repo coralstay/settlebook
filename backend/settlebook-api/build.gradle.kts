@@ -26,6 +26,7 @@ repositories {
 
 extra["springCloudGcpVersion"] = "9.0.0"
 extra["springCloudVersion"] = "2026.0.0"
+extra["tomcat.version"] = "11.0.29" // CVE-2026-118028 (CRITICAL) remediated in Apache Tomcat 11.0.29
 val protocVersion = "4.33.6"
 
 val jooqCodegenSourceSet = sourceSets.create("jooqCodegen") {
@@ -219,7 +220,11 @@ pitest {
 			"com.settlebook.api.ingestion.CoupangEatsSimNormalizer",
 			"com.settlebook.api.ingestion.YogiyoSimNormalizer",
 			"com.settlebook.api.ingestion.DailySettlementDelta",
-			"com.settlebook.api.admin.AdminSecretMasker"
+			"com.settlebook.api.admin.AdminSecretMasker",
+			"com.settlebook.api.security.TotpAuthenticator",
+			"com.settlebook.api.audit.SecurityAuditAnomalyAnalyzer",
+			"com.settlebook.api.order.PartialRefundCalculator",
+			"com.settlebook.api.analytics.AbExperimentStatistics"
 		)
 	)
 	targetTests.set(
@@ -231,7 +236,11 @@ pitest {
 			"com.settlebook.api.reconciliation.CsvExportFormatterPropertyTest",
 			"com.settlebook.api.reconciliation.ExternalReconciliationEvaluatorUnitTest",
 			"com.settlebook.api.settlement.engine.*",
-			"com.settlebook.api.admin.AdminSecretMaskerPropertyTest"
+			"com.settlebook.api.admin.AdminSecretMaskerPropertyTest",
+			"com.settlebook.api.security.TotpAuthenticatorTest",
+			"com.settlebook.api.audit.SecurityAuditAnomalyAnalyzerTest",
+			"com.settlebook.api.order.PartialRefundCalculatorTest",
+			"com.settlebook.api.analytics.AbExperimentStatisticsTest"
 		)
 	)
 	threads.set(4)

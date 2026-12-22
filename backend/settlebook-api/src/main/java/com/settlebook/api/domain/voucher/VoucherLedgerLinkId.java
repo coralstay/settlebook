@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 월별 파티션 테이블(ledger_entries)을 참조하는 voucher_ledger_links의 (voucher_id, ledger_entry_id, business_date)
 //   복합 기본 키를 Spring Data JPA에서 안전하게 표현해야 한다.
@@ -32,6 +32,8 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @Embeddable
 public class VoucherLedgerLinkId implements Serializable {
+
+	private static final long serialVersionUID = 1L;
 
 	@Column(name = "voucher_id", nullable = false, updatable = false)
 	private UUID voucherId;

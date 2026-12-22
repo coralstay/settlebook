@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-21'
 // ---
 // [왜] 브로커 발행 성공 직후 데이터베이스 저장이 일시 실패할 때 이미 발행된 아웃박스 행이 실패 누적·사서함 이동되는 오판과,
 //   공백·누락 필드 Pub/Sub 독약 메시지가 dispatchService에 null 인자로 유입되는 결함을 단위 수준에서 차단해야 한다.
@@ -35,6 +35,7 @@ import com.settlebook.api.kernel.OutboxStatus;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import com.settlebook.api.voucher.VoucherDispatchService;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -269,5 +270,67 @@ class OutboxAndSubscriberSafeguardTest {
 		int published = worker.relayPendingForTenant(tenantId);
 
 		assertThat(published).isZero();
+	}
+
+	@Test
+	void circuitBreakerAndBulkheadDeferralsRescheduleOutboxWithoutBurningRetryBudget() {
+		OutboxMessageRepository repo = mock(OutboxMessageRepository.class);
+		TenantTransactionExecutor tenantTx = mock(TenantTransactionExecutor.class);
+		VoucherDispatchService dispatchService = mock(VoucherDispatchService.class);
+		DirectVoucherEventPublisher publisher = new DirectVoucherEventPublisher(dispatchService);
+		OutboxRelayWorker worker = new OutboxRelayWorker(repo, tenantTx, publisher, FIXED_CLOCK);
+
+		UUID tenantId = UUID.randomUUID();
+		UUID outboxId = UUID.randomUUID();
+		UUID voucherId = UUID.randomUUID();
+		OffsetDateTime now = OffsetDateTime.ofInstant(FIXED_CLOCK.instant(), ZoneOffset.UTC);
+		VoucherCreatedEvent event = new VoucherCreatedEvent(
+			outboxId, tenantId, voucherId, UUID.randomUUID(), LocalDate.of(2026, 12, 21), "topic"
+		);
+		OutboxMessage msg = OutboxMessage.reconstitute(outboxId, tenantId, OutboxStatus.PENDING, 0, now, null, null);
+
+		when(tenantTx.executeAsTenant(eq(tenantId), any())).thenAnswer(inv -> {
+			@SuppressWarnings("unchecked")
+			Supplier<Object> action = inv.getArgument(1);
+			return action.get();
+		});
+		doAnswer(inv -> {
+			Runnable action = inv.getArgument(1);
+			action.run();
+			return null;
+		}).when(tenantTx).runAsTenant(eq(tenantId), any());
+
+		when(repo.claimPendingBatch(anyInt(), any(), any())).thenReturn(List.of(event));
+		when(repo.findByIdForUpdate(outboxId)).thenReturn(Optional.of(msg));
+		when(repo.saveState(any())).thenReturn(true);
+		when(dispatchService.dispatch(tenantId, voucherId))
+			.thenReturn(new VoucherDispatchService.DispatchOutcome(voucherId, "FAILED", null, "CIRCUIT_BREAKER_OPEN: open"))
+			.thenReturn(new VoucherDispatchService.DispatchOutcome(voucherId, "FAILED", null, "ERP_BULKHEAD_SATURATED: full"))
+			.thenReturn(new VoucherDispatchService.DispatchOutcome(voucherId, "FAILED", null, "DISPATCH_INTERRUPTED"));
+
+		// Even after repeated deferrals exceeding MAX_RETRIES, retryCount stays 0 and status stays PENDING
+		for (int i = 0; i < 6; i++) {
+			assertThat(worker.relayPendingForTenant(tenantId)).isZero();
+		}
+		assertThat(msg.retryCount()).isZero();
+		assertThat(msg.status()).isEqualTo(OutboxStatus.PENDING);
+		assertThat(msg.isDeadLetter()).isFalse();
+		assertThat(msg.nextAttemptAt()).isEqualTo(now.plusSeconds(30L));
+		assertThat(msg.lastError()).contains("DISPATCH_INTERRUPTED");
+
+		// Direct domain guards on deferWithoutBudgetBurn
+		assertThatThrownBy(() -> msg.deferWithoutBudgetBurn("reason", Duration.ZERO, now))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> msg.deferWithoutBudgetBurn("reason", Duration.ofSeconds(-5), now))
+			.isInstanceOf(IllegalArgumentException.class);
+		String longReason = "x".repeat(1200);
+		msg.deferWithoutBudgetBurn(longReason, Duration.ofSeconds(15), now);
+		assertThat(msg.lastError()).hasSize(1000);
+		msg.deferWithoutBudgetBurn(null, Duration.ofSeconds(15), now);
+		assertThat(msg.lastError()).isNull();
+
+		OutboxMessage publishedMsg = OutboxMessage.reconstitute(outboxId, tenantId, OutboxStatus.PUBLISHED, 0, now, now, null);
+		assertThatThrownBy(() -> publishedMsg.deferWithoutBudgetBurn("cb open", Duration.ofSeconds(30), now))
+			.isInstanceOf(IllegalStateException.class);
 	}
 }

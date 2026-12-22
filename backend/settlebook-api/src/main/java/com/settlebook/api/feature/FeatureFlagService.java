@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 백엔드 컨트롤러 가드와 프론트엔드 화면 조립이 CNCF OpenFeature 단일 표준 계약을 통해
 //   테넌트·역할·환경별 기능을 평가하고, 전략 패턴 라우팅과 수명 감사를 일관되게 제공해야 한다.
@@ -29,10 +29,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import lombok.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -78,6 +81,8 @@ public class FeatureFlagService {
 	private final Client openFeatureClient;
 	private final AuditTelemetryHook auditHook;
 	private final FlagLifecycleAuditor lifecycleAuditor;
+	private final Supplier<ExperimentRolloutOverrideLookup> rolloutOverrideLookupSupplier;
+	private final Supplier<TenantExperimentRegistryLookup> tenantExperimentRegistryLookupSupplier;
 
 	public FeatureFlagService(FeatureProperties properties) {
 		this(properties, new AuditTelemetryHook());
@@ -92,6 +97,24 @@ public class FeatureFlagService {
 		api.setProviderAndWait(isolatedDomain, this.provider);
 		this.openFeatureClient = api.getClient(isolatedDomain);
 		this.lifecycleAuditor = new FlagLifecycleAuditor();
+		this.rolloutOverrideLookupSupplier = () -> ExperimentRolloutOverrideLookup.NONE;
+		this.tenantExperimentRegistryLookupSupplier = () -> TenantExperimentRegistryLookup.NONE;
+	}
+
+	public FeatureFlagService(
+		FeatureProperties properties,
+		ProgrammableOpenFeatureProvider provider,
+		Client openFeatureClient,
+		AuditTelemetryHook auditHook
+	) {
+		this(
+			properties,
+			provider,
+			openFeatureClient,
+			auditHook,
+			ExperimentRolloutOverrideLookup.NONE,
+			TenantExperimentRegistryLookup.NONE
+		);
 	}
 
 	@Autowired
@@ -99,13 +122,54 @@ public class FeatureFlagService {
 		FeatureProperties properties,
 		ProgrammableOpenFeatureProvider provider,
 		Client openFeatureClient,
-		AuditTelemetryHook auditHook
+		AuditTelemetryHook auditHook,
+		ObjectProvider<ExperimentRolloutOverrideLookup> rolloutOverrideLookupProvider,
+		ObjectProvider<TenantExperimentRegistryLookup> tenantExperimentRegistryLookupProvider
 	) {
 		this.properties = properties;
 		this.provider = provider;
 		this.openFeatureClient = openFeatureClient;
 		this.auditHook = auditHook;
 		this.lifecycleAuditor = new FlagLifecycleAuditor();
+		this.rolloutOverrideLookupSupplier = rolloutOverrideLookupProvider == null
+			? () -> ExperimentRolloutOverrideLookup.NONE
+			: () -> rolloutOverrideLookupProvider.getIfAvailable(() -> ExperimentRolloutOverrideLookup.NONE);
+		this.tenantExperimentRegistryLookupSupplier = tenantExperimentRegistryLookupProvider == null
+			? () -> TenantExperimentRegistryLookup.NONE
+			: () -> tenantExperimentRegistryLookupProvider.getIfAvailable(() -> TenantExperimentRegistryLookup.NONE);
+	}
+
+	public FeatureFlagService(
+		FeatureProperties properties,
+		ProgrammableOpenFeatureProvider provider,
+		Client openFeatureClient,
+		AuditTelemetryHook auditHook,
+		@Nullable ExperimentRolloutOverrideLookup rolloutOverrideLookup
+	) {
+		this(properties, provider, openFeatureClient, auditHook, rolloutOverrideLookup, TenantExperimentRegistryLookup.NONE);
+	}
+
+	public FeatureFlagService(
+		FeatureProperties properties,
+		ProgrammableOpenFeatureProvider provider,
+		Client openFeatureClient,
+		AuditTelemetryHook auditHook,
+		@Nullable ExperimentRolloutOverrideLookup rolloutOverrideLookup,
+		@Nullable TenantExperimentRegistryLookup tenantExperimentRegistryLookup
+	) {
+		this.properties = properties;
+		this.provider = provider;
+		this.openFeatureClient = openFeatureClient;
+		this.auditHook = auditHook;
+		this.lifecycleAuditor = new FlagLifecycleAuditor();
+		ExperimentRolloutOverrideLookup resolvedOverride = rolloutOverrideLookup == null
+			? ExperimentRolloutOverrideLookup.NONE
+			: rolloutOverrideLookup;
+		TenantExperimentRegistryLookup resolvedRegistry = tenantExperimentRegistryLookup == null
+			? TenantExperimentRegistryLookup.NONE
+			: tenantExperimentRegistryLookup;
+		this.rolloutOverrideLookupSupplier = () -> resolvedOverride;
+		this.tenantExperimentRegistryLookupSupplier = () -> resolvedRegistry;
 	}
 	public boolean isProduction() {
 		String env = properties.environment().toLowerCase(Locale.ROOT);
@@ -161,6 +225,19 @@ public class FeatureFlagService {
 		return properties.revision();
 	}
 
+	public int defaultExperimentRolloutPercentage(String experimentKey) {
+		String normalized = experimentKey == null ? "" : experimentKey.trim().toLowerCase(Locale.ROOT);
+		Integer configured = properties.experimentRollouts().get(normalized);
+		if (configured != null) {
+			return configured;
+		}
+		FeatureFlagDefinition def = provider.definitions().get(normalized);
+		if (def != null && def.defaultRule() instanceof ActivationRule.PercentageRolloutRule pctRule) {
+			return pctRule.percentage();
+		}
+		return 50;
+	}
+
 	public CapabilitiesView resolveFor(UUID tenantId, String role) {
 		return resolveFor(tenantId, role, null);
 	}
@@ -184,8 +261,44 @@ public class FeatureFlagService {
 		Map<String, String> experiments = new LinkedHashMap<>();
 		for (FeatureFlagDefinition def : provider.definitions().values()) {
 			if (def.category() == FeatureKey.Category.EXPERIMENT && def.exposeInCapabilities()) {
-				String variant = openFeatureClient.getStringValue(def.key(), def.defaultVariant(), experimentCtx);
+				EvaluationContext perExperimentCtx = experimentCtx;
+				if (tenantId != null) {
+					ExperimentRolloutOverrideLookup lookup = rolloutOverrideLookupSupplier.get();
+					OptionalInt overridePct = lookup == null
+						? OptionalInt.empty()
+						: lookup.findRolloutPercentage(tenantId, def.key());
+					if (overridePct.isPresent()) {
+						perExperimentCtx = buildContext(
+							tenantId,
+							role,
+							cohortKey,
+							Map.of(
+								ProgrammableOpenFeatureProvider.EXPERIMENT_ROLLOUT_OVERRIDE_PCT_ATTR,
+								String.valueOf(overridePct.getAsInt())
+							)
+						);
+					}
+				}
+				String variant = openFeatureClient.getStringValue(def.key(), def.defaultVariant(), perExperimentCtx);
 				experiments.put(def.key(), variant);
+			}
+		}
+
+		if (tenantId != null) {
+			TenantExperimentRegistryLookup registryLookup = tenantExperimentRegistryLookupSupplier.get();
+			List<TenantExperimentRegistryLookup.TenantExperimentDescriptor> customExperiments = registryLookup == null
+				? List.of()
+				: registryLookup.findActiveExperimentsForTenant(tenantId);
+			for (TenantExperimentRegistryLookup.TenantExperimentDescriptor desc : customExperiments) {
+				if (experiments.containsKey(desc.experimentKey())) {
+					continue;
+				}
+				ActivationRule.RuleDecision decision = new ActivationRule.PercentageRolloutRule(desc.rolloutPercentage())
+					.evaluate(desc.experimentKey(), experimentCtx);
+				experiments.put(
+					desc.experimentKey(),
+					decision.matched() ? desc.treatmentVariant() : desc.controlVariant()
+				);
 			}
 		}
 

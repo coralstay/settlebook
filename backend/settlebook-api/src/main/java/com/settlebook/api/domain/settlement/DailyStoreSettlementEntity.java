@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 매장·영업일·배달 플랫폼 단위 CQRS 읽기 전용 정산 집계 모델의 스키마 계약을 Hibernate ddl-auto=validate로
 //   검증하고 부동소수점 금지 규칙(ArchUnit)을 유지해야 한다.
@@ -15,6 +15,7 @@
 
 package com.settlebook.api.domain.settlement;
 
+import com.settlebook.api.domain.AssignedIdEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -30,7 +31,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "daily_store_settlements")
-public class DailyStoreSettlementEntity {
+public class DailyStoreSettlementEntity extends AssignedIdEntity<UUID> {
 
 	@Id
 	@Column(name = "id", nullable = false, updatable = false)

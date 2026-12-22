@@ -1,176 +1,51 @@
 // ---
 // title: frontend/src/components/reconciliation/accounting-period-panel.tsx
-// description: '회계 기간 마감 잠금·해제 감사 원장 관리 및 단독 운영자 수동 보정 전표(ADJUSTMENT) 발행 패널'
+// description: '회계 기간 마감 잠금·해제 감사 원장 관리 및 수동 보정 전표(ADJUSTMENT) 발행 패널'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
-// [왜] 마감된 영업일의 과거 원장·대사 집계를 잠가 변조를 방지하고, 단독 운영자가 필수 사유·불변 감사 기록으로
-//   마감 해제 및 수동 보정 전표(ADJUSTMENT)를 안전하게 발행할 수 있어야 한다.
-// [동작] GET /api/v1/accounting/periods 및 GET /api/v1/reports/stores로 현재 마감 기준일·승인 모드·매장 목록을 표시하고,
-//   마감 확정·해제 및 2행 균형 수동 보정 분개 발행 요청을 실행한 뒤 이력을 갱신한다.
-// [확인] src/app/reconciliation/page.test.tsx 및 npm run typecheck / npm run lint / npm run build로 검증한다.
-// [한계] 2인 승인(DUAL_APPROVED) 모드는 현재 단독 운영자 기본값(SOLO_SELF_APPROVED) 아래 비활성화되어 있다.
+// [왜] 회계 기간 잠금·해제 제어와 불변 감사 이력 표시를 수동 보정 폼·데이터 훅과 분리해
+//   200줄 내외의 읽기 쉬운 조합 패널로 유지한다.
+// [동작] useAccountingPeriod 훅으로 기간 상태·매장 목록을 조회하고 마감/해제 카드, ManualAdjustmentForm,
+//   마감·해제 불변 감사 이력 테이블을 렌더링한다.
+// [확인] src/app/reconciliation/page.test.tsx 및 e2e/accounting-and-orders.spec.ts로 검증한다.
+// [한계] 2인 승인(DUAL_APPROVED) 모드는 OpenFeature 플래그 활성화 시 백엔드에서 강제된다.
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { CalendarCheck, FilePlus2, Lock, RefreshCw, ShieldCheck, Unlock } from "lucide-react";
-import { AccountingPeriodStatusView, apiClient, StoreView } from "@/api/client";
-import { useAuth } from "@/components/auth-provider";
-import { cn, formatKrw, formatKstDateTime, todayKstIso } from "@/lib/format";
+import { useState } from "react";
+import { CalendarCheck, Lock, RefreshCw, ShieldCheck, Unlock } from "lucide-react";
+import { ManualAdjustmentForm } from "@/components/reconciliation/manual-adjustment-form";
+import { useAccountingPeriod } from "@/components/reconciliation/use-accounting-period";
+import { cn, formatKstDateTime, todayKstIso } from "@/lib/format";
 
 export function AccountingPeriodPanel() {
-  const { session, canWrite, notify } = useAuth();
-  const [status, setStatus] = useState<AccountingPeriodStatusView | null>(null);
-  const [stores, setStores] = useState<StoreView[]>([]);
-  const [loading, setLoading] = useState(false);
-
+  const period = useAccountingPeriod();
   const [closeDate, setCloseDate] = useState(todayKstIso());
   const [closeReason, setCloseReason] = useState("");
   const [reopenReason, setReopenReason] = useState("");
-  const [submittingPeriod, setSubmittingPeriod] = useState(false);
 
-  const [storeId, setStoreId] = useState("");
-  const [adjDate, setAdjDate] = useState(todayKstIso());
-  const [debitCode, setDebitCode] = useState("1080");
-  const [debitName, setDebitName] = useState("외상매출금(플랫폼)");
-  const [creditCode, setCreditCode] = useState("4010");
-  const [creditName, setCreditName] = useState("과세매출");
-  const [amountKrw, setAmountKrw] = useState("10000");
-  const [adjReason, setAdjReason] = useState("");
-  const [idempotencyKey, setIdempotencyKey] = useState(`adj-${todayKstIso()}-01`);
-  const [submittingAdj, setSubmittingAdj] = useState(false);
-
-  const loadData = useCallback(async () => {
-    if (!session) return;
-    setLoading(true);
-    try {
-      const [periodStatus, storeList] = await Promise.all([
-        apiClient.getAccountingPeriods(session.accessToken),
-        apiClient.listStores(session.accessToken),
-      ]);
-      setStatus(periodStatus);
-      setStores(storeList);
-      const firstStore = storeList[0];
-      if (firstStore) {
-        setStoreId((prev) => prev || firstStore.id);
-      }
-    } catch (err) {
-      notify("error", err instanceof Error ? err.message : "회계 기간 상태 조회에 실패했습니다.");
-    } finally {
-      setLoading(false);
-    }
-  }, [session, notify]);
-
-  useEffect(() => {
-    if (!session) return;
-    let cancelled = false;
-    void Promise.all([
-      apiClient.getAccountingPeriods(session.accessToken),
-      apiClient.listStores(session.accessToken),
-    ])
-      .then(([periodStatus, storeList]) => {
-        if (cancelled) return;
-        setStatus(periodStatus);
-        setStores(storeList);
-        const firstStore = storeList[0];
-        if (firstStore) {
-          setStoreId((prev) => prev || firstStore.id);
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          notify("error", err instanceof Error ? err.message : "회계 기간 상태 조회에 실패했습니다.");
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [session, notify]);
-
-  async function handleClosePeriod() {
-    if (!session || !canWrite) return;
-    if (!closeReason.trim()) {
-      notify("error", "회계 기간 마감 사유를 입력해야 합니다.");
-      return;
-    }
-    setSubmittingPeriod(true);
-    try {
-      const ev = await apiClient.closeAccountingPeriod(session.accessToken, closeDate, closeReason.trim());
-      notify("success", `${ev.closedThroughDate ?? closeDate} 기준 회계 기간 마감이 확정되었습니다.`);
+  async function handleClose() {
+    const ok = await period.closePeriod(closeDate, closeReason);
+    if (ok) {
       setCloseReason("");
-      await loadData();
-    } catch (err) {
-      notify("error", err instanceof Error ? err.message : "회계 기간 마감에 실패했습니다.");
-    } finally {
-      setSubmittingPeriod(false);
     }
   }
 
-  async function handleReopenPeriod() {
-    if (!session || !canWrite) return;
-    if (!reopenReason.trim()) {
-      notify("error", "회계 기간 마감 해제 사유를 입력해야 합니다.");
-      return;
-    }
-    setSubmittingPeriod(true);
-    try {
-      await apiClient.reopenAccountingPeriod(session.accessToken, null, reopenReason.trim());
-      notify("success", "회계 기간 잠금이 전체 해제되었습니다 (불변 감사 로그 기록 완료).");
+  async function handleReopen() {
+    const ok = await period.reopenPeriod(reopenReason);
+    if (ok) {
       setReopenReason("");
-      await loadData();
-    } catch (err) {
-      notify("error", err instanceof Error ? err.message : "회계 기간 마감 해제에 실패했습니다.");
-    } finally {
-      setSubmittingPeriod(false);
     }
   }
 
-  async function handleCreateAdjustment() {
-    if (!session || !canWrite) return;
-    const parsedAmount = Number(amountKrw);
-    if (!storeId || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
-      notify("error", "매장과 양수 금액(원)을 정확히 입력하세요.");
-      return;
-    }
-    if (!adjReason.trim() || !idempotencyKey.trim()) {
-      notify("error", "보정 사유와 멱등 키를 모두 입력해야 합니다.");
-      return;
-    }
-    setSubmittingAdj(true);
-    try {
-      const res = await apiClient.createManualAdjustment(session.accessToken, {
-        storeId,
-        businessDate: adjDate,
-        debitAccountCode: debitCode.trim(),
-        debitAccountName: debitName.trim(),
-        creditAccountCode: creditCode.trim(),
-        creditAccountName: creditName.trim(),
-        amountKrw: Math.trunc(parsedAmount),
-        reason: adjReason.trim(),
-        idempotencyKey: idempotencyKey.trim(),
-      });
-      notify(
-        "success",
-        res.duplicateIgnored
-          ? `동일 멱등 키의 기존 보정 전표를 반환했습니다 (${formatKrw(res.amountKrw)}).`
-          : `수동 보정 전표(ADJUSTMENT)가 기장되었습니다 (${formatKrw(res.amountKrw)}, ${res.approvalMode}).`
-      );
-      setAdjReason("");
-      setIdempotencyKey(`adj-${adjDate}-${Date.now().toString(36).slice(-4)}`);
-    } catch (err) {
-      notify("error", err instanceof Error ? err.message : "수동 보정 전표 기장에 실패했습니다.");
-    } finally {
-      setSubmittingAdj(false);
-    }
-  }
+  const { status } = period;
 
   return (
     <div className="space-y-6">
-      {/* Period Lock Status & Controls */}
       <section className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -184,11 +59,11 @@ export function AccountingPeriodPanel() {
             </span>
             <button
               type="button"
-              onClick={() => void loadData()}
-              disabled={loading}
+              onClick={period.reload}
+              disabled={period.isLoading}
               className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
-              <RefreshCw className={cn("h-3 w-3", loading && "animate-spin")} />
+              <RefreshCw className={cn("h-3 w-3", period.isLoading && "animate-spin")} />
               새로고침
             </button>
           </div>
@@ -241,8 +116,8 @@ export function AccountingPeriodPanel() {
             </div>
             <button
               type="button"
-              disabled={!canWrite || submittingPeriod}
-              onClick={() => void handleClosePeriod()}
+              disabled={!period.canWrite || period.submittingPeriod}
+              onClick={() => void handleClose()}
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40 cursor-pointer"
             >
               <Lock className="h-3.5 w-3.5" />
@@ -270,8 +145,8 @@ export function AccountingPeriodPanel() {
             </div>
             <button
               type="button"
-              disabled={!canWrite || submittingPeriod || !status?.closedThroughDate}
-              onClick={() => void handleReopenPeriod()}
+              disabled={!period.canWrite || period.submittingPeriod || !status?.closedThroughDate}
+              onClick={() => void handleReopen()}
               className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-40 cursor-pointer"
             >
               <Unlock className="h-3.5 w-3.5" />
@@ -281,148 +156,13 @@ export function AccountingPeriodPanel() {
         </div>
       </section>
 
-      {/* Manual ADJUSTMENT Double-Entry Form */}
-      <section className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
-        <div className="flex items-center gap-2">
-          <FilePlus2 className="h-4 w-4 text-indigo-600" />
-          <h2 className="text-sm font-bold text-slate-900">단독 운영자 수동 보정 전표 발행 (ADJUSTMENT · 복식부기 2행)</h2>
-        </div>
+      <ManualAdjustmentForm
+        stores={period.stores}
+        canWrite={period.canWrite}
+        submitting={period.submittingAdj}
+        onSubmit={period.createAdjustment}
+      />
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <div>
-            <label htmlFor="adj-store" className="block text-[11px] font-semibold text-slate-500 mb-1">
-              대상 매장
-            </label>
-            <select
-              id="adj-store"
-              value={storeId}
-              onChange={(e) => setStoreId(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 bg-white"
-            >
-              {stores.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.storeCode})
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="adj-date" className="block text-[11px] font-semibold text-slate-500 mb-1">
-              개방 영업일
-            </label>
-            <input
-              id="adj-date"
-              type="date"
-              value={adjDate}
-              onChange={(e) => setAdjDate(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
-            />
-          </div>
-          <div>
-            <label htmlFor="adj-amount" className="block text-[11px] font-semibold text-slate-500 mb-1">
-              보정 금액 (KRW)
-            </label>
-            <input
-              id="adj-amount"
-              type="number"
-              min={1}
-              value={amountKrw}
-              onChange={(e) => setAmountKrw(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 tabular-nums"
-            />
-          </div>
-          <div>
-            <label htmlFor="adj-idem" className="block text-[11px] font-semibold text-slate-500 mb-1">
-              멱등 키 (중복 방지)
-            </label>
-            <input
-              id="adj-idem"
-              type="text"
-              value={idempotencyKey}
-              onChange={(e) => setIdempotencyKey(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800"
-            />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <div>
-            <label htmlFor="adj-debit-code" className="block text-[11px] font-semibold text-slate-500 mb-1">
-              차변 계정코드
-            </label>
-            <input
-              id="adj-debit-code"
-              type="text"
-              value={debitCode}
-              onChange={(e) => setDebitCode(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800"
-            />
-          </div>
-          <div>
-            <label htmlFor="adj-debit-name" className="block text-[11px] font-semibold text-slate-500 mb-1">
-              차변 계정명
-            </label>
-            <input
-              id="adj-debit-name"
-              type="text"
-              value={debitName}
-              onChange={(e) => setDebitName(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
-            />
-          </div>
-          <div>
-            <label htmlFor="adj-credit-code" className="block text-[11px] font-semibold text-slate-500 mb-1">
-              대변 계정코드
-            </label>
-            <input
-              id="adj-credit-code"
-              type="text"
-              value={creditCode}
-              onChange={(e) => setCreditCode(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800"
-            />
-          </div>
-          <div>
-            <label htmlFor="adj-credit-name" className="block text-[11px] font-semibold text-slate-500 mb-1">
-              대변 계정명
-            </label>
-            <input
-              id="adj-credit-name"
-              type="text"
-              value={creditName}
-              onChange={(e) => setCreditName(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="flex-1 min-w-[240px]">
-            <label htmlFor="adj-reason" className="block text-[11px] font-semibold text-slate-500 mb-1">
-              보정 사유 (필수 · 원장 적요에 기록)
-            </label>
-            <input
-              id="adj-reason"
-              type="text"
-              placeholder="예: 배달앱 프로모션 수수료 정정 차액 반영"
-              value={adjReason}
-              onChange={(e) => setAdjReason(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
-            />
-          </div>
-          <button
-            type="button"
-            disabled={!canWrite || submittingAdj}
-            onClick={() => void handleCreateAdjustment()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40 cursor-pointer"
-          >
-            <FilePlus2 className="h-3.5 w-3.5" />
-            {submittingAdj ? "보정 전표 기장 중..." : "수동 보정 전표 발행"}
-          </button>
-        </div>
-      </section>
-
-      {/* Period Audit History Table */}
       <section className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
         <h3 className="text-sm font-bold text-slate-900 mb-4">회계 기간 마감·해제 불변 감사 이력</h3>
         <div className="overflow-x-auto">

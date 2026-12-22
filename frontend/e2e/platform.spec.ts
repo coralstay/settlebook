@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-21'
 // ---
 // [왜] next.config.ts의 보안 헤더(Content-Security-Policy·X-Frame-Options 등)와 /healthz는 서버를 실제로 띄워야만
 //   확인되고, CSP가 프로덕션 번들의 스크립트를 막으면 화면이 하얗게 비므로 브라우저에서 위반 0건을 확인해야 한다.
@@ -20,15 +20,29 @@ test("serves the console with the OWASP security headers", async ({ page }) => {
   const response = await page.goto("/");
   expect(response?.status()).toBe(200);
   const headers = response?.headers() ?? {};
-  expect(headers["content-security-policy"]).toContain("default-src 'self'");
-  expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
-  expect(headers["content-security-policy"]).toContain("object-src 'none'");
+  const csp = headers["content-security-policy"] ?? "";
+  expect(csp).toContain("default-src 'self'");
+  expect(csp).toContain("script-src 'self' 'nonce-");
+  expect(csp).toContain("'strict-dynamic'");
+  expect(csp).not.toContain("script-src 'self' 'unsafe-inline'");
+  expect(csp).toContain("frame-ancestors 'none'");
+  expect(csp).toContain("object-src 'none'");
   expect(headers["x-frame-options"]).toBe("DENY");
   expect(headers["x-content-type-options"]).toBe("nosniff");
   expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
-  expect(headers["strict-transport-security"]).toBe("max-age=31536000; includeSubDomains");
+  expect(headers["strict-transport-security"]).toBe("max-age=63072000; includeSubDomains; preload");
+  expect(headers["cross-origin-opener-policy"]).toBe("same-origin");
+  expect(headers["cross-origin-resource-policy"]).toBe("same-origin");
+  expect(headers["permissions-policy"]).toContain("usb=()");
   expect(headers["x-powered-by"]).toBeUndefined();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("통합 대시보드");
+
+  // Reload issues a distinct cryptographic nonce on every request
+  const reloadResponse = await page.reload();
+  expect(reloadResponse?.status()).toBe(200);
+  const secondCsp = reloadResponse?.headers()["content-security-policy"] ?? "";
+  expect(secondCsp).toContain("script-src 'self' 'nonce-");
+  expect(secondCsp).not.toBe(csp);
 });
 
 test("answers the container health check", async ({ request }) => {
@@ -36,6 +50,15 @@ test("answers the container health check", async ({ request }) => {
   expect(response.status()).toBe(200);
   expect(await response.text()).toBe("ok\n");
   expect(response.headers()["cache-control"]).toBe("no-store");
+});
+
+test("serves RFC 9116 security.txt disclosure metadata", async ({ request }) => {
+  const response = await request.get("/.well-known/security.txt");
+  expect(response.status()).toBe(200);
+  const body = await response.text();
+  expect(body).toContain("Contact:");
+  expect(body).toContain("Expires:");
+  expect(body).toContain("Canonical:");
 });
 
 test("renders the not-found page for unknown routes", async ({ page, browserProblems }) => {
