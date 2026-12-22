@@ -222,7 +222,8 @@ pitest {
 			"com.settlebook.api.admin.AdminSecretMasker",
 			"com.settlebook.api.security.TotpAuthenticator",
 			"com.settlebook.api.audit.SecurityAuditAnomalyAnalyzer",
-			"com.settlebook.api.order.PartialRefundCalculator"
+			"com.settlebook.api.order.PartialRefundCalculator",
+			"com.settlebook.api.analytics.AbExperimentStatistics"
 		)
 	)
 	targetTests.set(
@@ -237,7 +238,8 @@ pitest {
 			"com.settlebook.api.admin.AdminSecretMaskerPropertyTest",
 			"com.settlebook.api.security.TotpAuthenticatorTest",
 			"com.settlebook.api.audit.SecurityAuditAnomalyAnalyzerTest",
-			"com.settlebook.api.order.PartialRefundCalculatorTest"
+			"com.settlebook.api.order.PartialRefundCalculatorTest",
+			"com.settlebook.api.analytics.AbExperimentStatisticsTest"
 		)
 	)
 	threads.set(4)

@@ -1,0 +1,114 @@
+// ---
+// title: settlebook-api/analytics/UxAnalyticsController
+// description: '퍼스트파티 UX 태깅 이벤트 배치 수집과 OpenFeature A/B 실험 통계 리포트(JSON·CSV) 조회 REST 컨트롤러'
+// authors: [coralstay, ai-antigravity]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-22'
+// updated_date: '2026-12-22'
+// ---
+// [왜] 프론트엔드 UX 태깅 배치 전송과 A/B 실험 통계 리포트 열람·CSV 내보내기를 역할 기반 인증과
+//   테넌트 행 수준 보안 경계 아래 단일 REST API로 제공해야 한다.
+// [동작] POST /api/v1/analytics/events, GET /api/v1/analytics/reports/ab-summary,
+//   GET /api/v1/analytics/reports/ab-summary.csv를 @PreAuthorize로 보호하고 UxAnalyticsService에 위임한다.
+// [확인] UxAnalyticsIntegrationTest, DtoContractGuardTest, OpenApiContractSnapshotTest, ArchitectureBoundaryTest로 검증한다.
+// [한계] 미인증 공개 방문자의 익명 수집은 제외하며 로그인된 테넌트 세션 기준으로만 집계한다.
+
+package com.settlebook.api.analytics;
+
+import com.settlebook.api.feature.CapabilitiesController;
+import com.settlebook.api.feature.FeatureFlagService;
+import com.settlebook.api.tenancy.TenantContext;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/analytics")
+@RequiredArgsConstructor
+public class UxAnalyticsController {
+
+	private static final MediaType TEXT_CSV_UTF8 = new MediaType("text", "csv", StandardCharsets.UTF_8);
+
+	private final UxAnalyticsService analyticsService;
+	private final FeatureFlagService featureFlagService;
+
+	@PostMapping("/events")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
+	public ResponseEntity<UxAnalyticsViews.IngestUxTelemetryResponse> ingestEvents(
+		Authentication authentication,
+		@RequestHeader(name = CapabilitiesController.COHORT_HEADER, required = false) @Nullable String cohortHeader,
+		@RequestParam(name = "tenantId", required = false) @Nullable UUID requestedTenantId,
+		@RequestBody UxAnalyticsViews.IngestUxTelemetryRequest request
+	) {
+		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
+		UUID actorUserId = extractActorUserId(authentication);
+		String role = featureFlagService.extractRole(authentication);
+		UxAnalyticsViews.IngestUxTelemetryResponse response = analyticsService.ingestBatch(
+			tenantId, actorUserId, role, cohortHeader, request
+		);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.body(response);
+	}
+
+	@GetMapping("/reports/ab-summary")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
+	public ResponseEntity<UxAnalyticsViews.UxAbReportView> getAbReport(
+		@RequestParam(name = "experimentKey", required = false) @Nullable String experimentKey,
+		@RequestParam(name = "days", defaultValue = "14") int days,
+		@RequestParam(name = "tenantId", required = false) @Nullable UUID requestedTenantId
+	) {
+		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
+		UxAnalyticsViews.UxAbReportView report = analyticsService.generateAbReport(tenantId, experimentKey, days);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.body(report);
+	}
+
+	@GetMapping(value = "/reports/ab-summary.csv", produces = "text/csv;charset=UTF-8")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
+	public ResponseEntity<byte[]> exportAbReportCsv(
+		@RequestParam(name = "experimentKey", required = false) @Nullable String experimentKey,
+		@RequestParam(name = "days", defaultValue = "14") int days,
+		@RequestParam(name = "tenantId", required = false) @Nullable UUID requestedTenantId
+	) {
+		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
+		byte[] csv = analyticsService.exportAbReportCsv(tenantId, experimentKey, days);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.contentType(TEXT_CSV_UTF8)
+			.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename("ux-ab-report.csv").build().toString())
+			.body(csv);
+	}
+
+	private static @Nullable UUID extractActorUserId(@Nullable Authentication authentication) {
+		if (authentication instanceof JwtAuthenticationToken jwtAuth) {
+			String sub = jwtAuth.getToken().getSubject();
+			if (sub != null && !sub.isBlank()) {
+				try {
+					return UUID.fromString(sub);
+				} catch (IllegalArgumentException ignored) {
+					return null;
+				}
+			}
+		}
+		return null;
+	}
+}

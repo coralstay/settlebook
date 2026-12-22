@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 외부 배달 플랫폼 웹훅(/webhooks/**), OpenAPI 문서(/v3/api-docs/**), 콘솔 REST API(/api/v1/**)는
 //   서로 다른 인증 수단과 콘텐츠 보안 정책을 요구하므로 3개 필터 체인으로 격리하고, 모든 응답에 OWASP·KISA 기준
@@ -19,13 +19,11 @@
 
 package com.settlebook.api.config;
 
-import com.settlebook.api.domain.auth.TenantWebhookSecretRepository;
-import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.security.ApiRateLimitFilter;
 import com.settlebook.api.security.JwtTenantContextFilter;
 import com.settlebook.api.security.RateLimitProperties;
 import com.settlebook.api.security.SecurityProperties;
-import com.settlebook.api.security.WebhookSecretCipher;
+import com.settlebook.api.security.WebhookCredentialResolver;
 import com.settlebook.api.security.WebhookSignatureVerificationFilter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
@@ -98,16 +96,14 @@ public class SecurityConfig {
 	@Order(1)
 	SecurityFilterChain webhookSecurityFilterChain(
 		HttpSecurity http,
-		TenantRepository tenantRepository,
-		TenantWebhookSecretRepository secretRepository,
+		WebhookCredentialResolver credentialResolver,
 		SecurityProperties securityProperties,
-		WebhookSecretCipher webhookSecretCipher,
 		Clock clock,
 		MeterRegistry meterRegistry,
 		ApiRateLimitFilter apiRateLimitFilter
 	) throws Exception {
 		var webhookFilter = new WebhookSignatureVerificationFilter(
-			tenantRepository, secretRepository, securityProperties, clock, webhookSecretCipher, meterRegistry
+			credentialResolver, securityProperties, clock, meterRegistry
 		);
 		return http
 			.securityMatcher("/webhooks/**")
