@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "git_commit_sha": "3d663a7f30870cf11cc71581bcfe355b65b90a78",
-  "generated_at_utc": "2026-12-21T12:16:53Z",
+  "git_commit_sha": "5c7b2d9bd6d4a63aafb1905dda8dfc7fdc407986",
+  "generated_at_utc": "2026-12-22T01:50:53Z",
   "overall_status": "PASS",
   "passed_tools": 11,
   "total_tools": 11,
@@ -13,9 +13,9 @@
       "command": "cd backend && ./gradlew check pitest --console=plain",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 146.89,
+      "elapsed_s": 188.13,
       "raw_file": "docs/reports/raw/junit-summary.json",
-      "sha256": "a93a11fd826ddda5aee7cf610a5c8e428322f3712e9bd0f6974250f5d91221fe",
+      "sha256": "8f9578a1a4030f7507ec51ffa01507ba33807e09b1ab54916c61c56252473207",
       "metrics": {
         "suites": 63,
         "tests": 429,
@@ -23,7 +23,7 @@
         "failures": 0,
         "errors": 0,
         "skipped": 0,
-        "duration_s": 146.89,
+        "duration_s": 188.13,
         "archunit_passed": 23,
         "archunit_total": 23
       }
@@ -37,14 +37,14 @@
       "exit_code": 0,
       "elapsed_s": 0.0,
       "raw_file": "docs/reports/raw/jacocoTestReport.xml",
-      "sha256": "95f10a67bdf7b55b9accf9b084ac8f2ee961fc904bf6f3a86b94212b367be000",
+      "sha256": "a5115583a3ef809dd361194ea594a05db05b44cebbcebcca2bd7d894149b4729",
       "metrics": {
-        "lines_covered": 9103,
-        "lines_total": 9830,
-        "line_percent": 92.6,
-        "branches_covered": 3064,
-        "branches_total": 4092,
-        "branch_percent": 74.88
+        "lines_covered": 9132,
+        "lines_total": 9859,
+        "line_percent": 92.63,
+        "branches_covered": 3093,
+        "branches_total": 4122,
+        "branch_percent": 75.04
       }
     },
     {
@@ -56,13 +56,13 @@
       "exit_code": 0,
       "elapsed_s": 0.0,
       "raw_file": "docs/reports/raw/pitest-mutations.xml",
-      "sha256": "a11da6c748ab3d9a5c22c91baab2708b2431bed6439cfab1195ce56a0302292c",
+      "sha256": "b9fd0502ba6d1a4db6693e3ba50fd456626c3fead23ce26788dc318bb8003748",
       "metrics": {
-        "generated_mutations": 764,
-        "killed_mutations": 663,
-        "survived_mutations": 85,
+        "generated_mutations": 790,
+        "killed_mutations": 685,
+        "survived_mutations": 89,
         "no_coverage_mutations": 16,
-        "mutation_coverage_percent": 86.78
+        "mutation_coverage_percent": 86.71
       }
     },
     {
@@ -72,9 +72,9 @@
       "command": "cd frontend && npx vitest run --reporter=json --outputFile=../docs/reports/raw/frontend-vitest.json",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 8.057,
+      "elapsed_s": 6.728,
       "raw_file": "docs/reports/raw/frontend-vitest.json",
-      "sha256": "fd15756826e1f999df0e800fccc313c32448356ffb2ba092f3b8b7bdb9971654",
+      "sha256": "5a4ffb52086cbe5cb1afd992c1a847dbfddcb2d97039a9d2ce1aa6969d065293",
       "metrics": {
         "tests": 234,
         "passed": 234,
@@ -89,7 +89,7 @@
       "command": "gitleaks detect --source . --no-git --redact --config .gitleaks.toml --report-format json",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 5.102,
+      "elapsed_s": 4.304,
       "raw_file": "docs/reports/raw/gitleaks.json",
       "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
       "metrics": {
@@ -103,9 +103,9 @@
       "command": "trivy config --format json --severity HIGH,CRITICAL --exit-code 1 .",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 3.636,
+      "elapsed_s": 3.953,
       "raw_file": "docs/reports/raw/trivy-config.json",
-      "sha256": "8a03b90c3789deb55f1c97c72425cd4cc24bd9b5bc987dc0f989fe6774ecfa76",
+      "sha256": "c885c22b0ba3b1293fe649d63c5a8245ba7c7b8f448971427997881f7fd9aa0d",
       "metrics": {
         "passed_checks": 303,
         "critical": 0,
@@ -121,7 +121,7 @@
       "command": "terraform -chdir=infra/terraform validate -json",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.895,
+      "elapsed_s": 0.822,
       "raw_file": "docs/reports/raw/terraform-validate.json",
       "sha256": "4cd9eddc4d07c5aff74dadb6b3544f98186f6705ac60e0d94d545fc42b45b9b6",
       "metrics": {
@@ -137,7 +137,7 @@
       "command": "helm lint deploy/helm/{settlebook-api,external-simulator,settlebook-web} -f values-prod.yaml",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.213,
+      "elapsed_s": 0.203,
       "raw_file": "docs/reports/raw/helm-lint.json",
       "sha256": "76ef0a55e431fff56fadb7b01b649ea3562bd9212da96d31f0232edb965b6698",
       "metrics": {
@@ -153,7 +153,7 @@
       "command": "python3 infra/terraform/check_cost_guardrails.py",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.032,
+      "elapsed_s": 0.024,
       "raw_file": "docs/reports/raw/cost-guardrails.json",
       "sha256": "af079bdf1f64a33ab553c2d510b9f99bd0ed233417e5dfe7947bb57ae3d1f53a",
       "metrics": {
@@ -168,7 +168,7 @@
       "command": "actionlint -format '{{json .}}'",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.6,
+      "elapsed_s": 0.488,
       "raw_file": "docs/reports/raw/actionlint.json",
       "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
       "metrics": {
@@ -182,7 +182,7 @@
       "command": "source-header lint --strict .",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.521,
+      "elapsed_s": 0.472,
       "raw_file": "docs/reports/raw/source-header.json",
       "sha256": "0765c95806b10addb2925536a0666d0b35b8703c31ba49a46d8b52c83412f8be",
       "metrics": {
@@ -198,9 +198,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 17.466,
+      "time_s": 40.179,
       "file": "TEST-com.settlebook.api.AccountingPeriodAndExternalReconIntegrationTest.xml",
-      "sha256": "f0100db5bfb837f362e2b13453ee600fe1d706cfe55def0633301b6d4521aff0"
+      "sha256": "d6a229b95737c263d82a9611a067bb849322604f4495b160f1df57ffa158ed9c"
     },
     {
       "suite": "AdminConsoleAndSecretRotationIntegrationTest",
@@ -209,9 +209,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 6.069,
+      "time_s": 39.286,
       "file": "TEST-com.settlebook.api.AdminConsoleAndSecretRotationIntegrationTest.xml",
-      "sha256": "40cc4ec69b47b60127dfc7652c4389560e210407acc43d7cc58e804e826ed4d0"
+      "sha256": "3d8ec86b4406364f392e25a643b41cfa7a5e37582a24cde182e72a545deed0e7"
     },
     {
       "suite": "ArchitectureBoundaryTest",
@@ -220,9 +220,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 4.112,
+      "time_s": 5.233,
       "file": "TEST-com.settlebook.api.ArchitectureBoundaryTest.xml",
-      "sha256": "8ff107abf5568f199c74463ad4feed66f64c61b6f5f77a18860c3c9bd0d9ef87"
+      "sha256": "c6141a8c2483cb37d3f66487aabdb453a17c9331f0d74eef477f8c0e00856d4d"
     },
     {
       "suite": "ComplianceHardeningIntegrationTest",
@@ -231,9 +231,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 3.033,
+      "time_s": 2.887,
       "file": "TEST-com.settlebook.api.ComplianceHardeningIntegrationTest.xml",
-      "sha256": "9b433bbaa88cc4c398de4a562ceb29597d6eaaca0d1700fe2f8b259ba2f24ac6"
+      "sha256": "36ce14b93a3c6a1a2b3cd50be93f3b825fd05c3eecebdc3864b5a2c376bf9008"
     },
     {
       "suite": "ConcurrencyAndReconciliationExperimentTest",
@@ -242,9 +242,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 7.12,
+      "time_s": 6.755,
       "file": "TEST-com.settlebook.api.ConcurrencyAndReconciliationExperimentTest.xml",
-      "sha256": "9f8ac50d996d563cf59112005fde0a0b7194dc27afe559e77a363add51a88f4e"
+      "sha256": "2bd614f31dee44a025bdd616b4e2bc4d5d08041a45298d645e0806f959618e19"
     },
     {
       "suite": "ConcurrencyLabIntegrationTest",
@@ -253,9 +253,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 6.135,
+      "time_s": 5.391,
       "file": "TEST-com.settlebook.api.ConcurrencyLabIntegrationTest.xml",
-      "sha256": "1ae6eea0b8cf1932996d9b6ab8e7e6231a9816bc3629a52870ea639bcbd4244f"
+      "sha256": "f5cde8a241bb079aeef4262d49855a7ae73a542d202d24c4350ab2c33e58e1e3"
     },
     {
       "suite": "ConcurrencyStressIntegrationTest",
@@ -264,9 +264,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 6.586,
+      "time_s": 5.913,
       "file": "TEST-com.settlebook.api.ConcurrencyStressIntegrationTest.xml",
-      "sha256": "7d3cd8dcb792a30f8a1941c1c723382497750386bca76a2767d6042ba74078fd"
+      "sha256": "b92b3714657b511ce860ac119b0bd907e75bef2ab0f37c621bcb3c824b24b94f"
     },
     {
       "suite": "DailyBatchVoucherAndYogiyoIntegrationTest",
@@ -275,9 +275,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 4.876,
+      "time_s": 4.321,
       "file": "TEST-com.settlebook.api.DailyBatchVoucherAndYogiyoIntegrationTest.xml",
-      "sha256": "584d8a316c7cc49571bd8cb276b26a485208924c11124d39f234efdf96f6eb3b"
+      "sha256": "41c25c6e10f1428e0397decbacc2b280ee729a084dded6b6b513cc8d386c3a5f"
     },
     {
       "suite": "DomainModelInvariantTest",
@@ -286,9 +286,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.02,
+      "time_s": 0.017,
       "file": "TEST-com.settlebook.api.DomainModelInvariantTest.xml",
-      "sha256": "ed81c40cdd0b621bb7b8e0fe836e38a3f0011d98361a71b3c3cefa490fa60046"
+      "sha256": "410e2e59d7f3360c503e17442b4931c144a7809a84474b222c7989994d5c0086"
     },
     {
       "suite": " AuthResponse Complete 6-Row Decision Table (ISO/IEC/IEEE 29119-4)",
@@ -297,9 +297,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.006,
+      "time_s": 0.004,
       "file": "TEST-com.settlebook.api.DtoContractGuardTest$AuthResponseDecisionTable.xml",
-      "sha256": "df8bb59bb95784606e9e89e43c222c06826b7e6b35488974f600c12f278753b8"
+      "sha256": "7763fa141cb251a2840115ff83a8fd21ce3d84ceafc03d195fdbd6dddfafdb04"
     },
     {
       "suite": " Defensive Copy & Collection Immutability (Code Complete Data-Flow Integrity)",
@@ -308,9 +308,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.001,
+      "time_s": 0.0,
       "file": "TEST-com.settlebook.api.DtoContractGuardTest$DefensiveCopyImmutability.xml",
-      "sha256": "9fcced73f0aaf648a9a154ae2f32366f549a7b95161eedd5e68b2413bb42fd74"
+      "sha256": "265eb9177a478d697b63238efd80bb8acb2c46deefbddfb1fc5415b18079dfd5"
     },
     {
       "suite": " IngestionOutcome Complete 12-Row Decision Table (ISO/IEC/IEEE 29119-4)",
@@ -321,7 +321,7 @@
       "skipped": 0,
       "time_s": 0.008,
       "file": "TEST-com.settlebook.api.DtoContractGuardTest$IngestionOutcomeDecisionTable.xml",
-      "sha256": "eda382707db492fc9e0f3031c2011364f7e860a8bb6521d08782d66b6eb8c59e"
+      "sha256": "d0651c5f513a31179003e6a1b4d1efdbd4bc713d2ea5fd62807fd4efc45e85b4"
     },
     {
       "suite": " KeysetLedgerPage Complete 8-Row Boolean Decision Table (ISO/IEC/IEEE 29119-4)",
@@ -330,9 +330,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.066,
+      "time_s": 0.053,
       "file": "TEST-com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable.xml",
-      "sha256": "46a6c7942c8f3764382bee9a00af00a0ea0ea6382de38f12dd483b32d6adac4f"
+      "sha256": "c6732e5ed02b7fb9507d0e004aa7ef08c8f61317035bf71404555eab6dbc759b"
     },
     {
       "suite": " Ledger & DailySettlement Boundary-Value and Balance Guards",
@@ -341,9 +341,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.017,
+      "time_s": 0.016,
       "file": "TEST-com.settlebook.api.DtoContractGuardTest$LedgerAndDailySettlementBoundaries.xml",
-      "sha256": "c6546a66829255bfc92d5f914f3eccce74ee73fc45a7565efd566bbe74d63c6c"
+      "sha256": "8a5da4b4480fb3ba795757ce289646bb9edd215131abb4b12e53cfb27885af6f"
     },
     {
       "suite": " LoginRequest 3-Value Boundary-Value Analysis (ISO/IEC/IEEE 29119-4)",
@@ -352,9 +352,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.006,
+      "time_s": 0.005,
       "file": "TEST-com.settlebook.api.DtoContractGuardTest$LoginRequestBoundaryValueAnalysis.xml",
-      "sha256": "c3f7d0d19ae227e2d22e47ca044243a7c46fb68821789f4d01d5b0f4aff95029"
+      "sha256": "f6f202fbe21b18849388b5b36ac81701d9463644f1cea4fb73d45005ce377ba2"
     },
     {
       "suite": " Lombok Builder, With, Security Redaction, and UtilityClass Guards",
@@ -363,9 +363,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.012,
+      "time_s": 0.008,
       "file": "TEST-com.settlebook.api.DtoContractGuardTest$LombokBuilderSecurityAndUtilityGuards.xml",
-      "sha256": "0b95ab3033a3ad14b7772400b879194f559ec5e60da5ef6a33ce6422be29d896"
+      "sha256": "c1ad5aa6f46a17b1434402bc0b23938223cda442d70164b48a4730ae35ed2880"
     },
     {
       "suite": " Null-Safety Guard Coverage Across All 26 DTOs (Code Complete Bad-Data Class)",
@@ -374,9 +374,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.117,
+      "time_s": 0.096,
       "file": "TEST-com.settlebook.api.DtoContractGuardTest$NullSafetyAcrossAll26Dtos.xml",
-      "sha256": "a563388dfc6c5cbd811d6de705010bd8a53733ee669774da29f277208c14b143"
+      "sha256": "709795d98ec77599de94ea2970a1ed9ab4bc36e2b806ed06c24e546239ce3e06"
     },
     {
       "suite": "0 <-> Java Record 1:1 Schema Mapping",
@@ -385,9 +385,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.019,
+      "time_s": 0.015,
       "file": "TEST-com.settlebook.api.DtoContractGuardTest$OpenApiOneToOneSchemaMapping.xml",
-      "sha256": "e86effbe6899083e3dc066610eeac805bbd7cb57db27ba9aa97b54944f5b0c5a"
+      "sha256": "52ce52efcfd38c9fa634aed48ef257dc597daa60fec4e89af0f2bda7803af203"
     },
     {
       "suite": " Store, Voucher, Reconciliation, CircuitBreaker, and RuleSnapshot Guards",
@@ -396,9 +396,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.026,
+      "time_s": 0.019,
       "file": "TEST-com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries.xml",
-      "sha256": "e324615eec572c9c8bee771b4ba4f07b3ea449db38274f549aeb33d846da008d"
+      "sha256": "3b9f7122a1bf575803773bab709ea514723078d99569d1e4b61c68c761ffe9fc"
     },
     {
       "suite": "ExperimentLabIntegrationTest",
@@ -407,9 +407,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 6.55,
+      "time_s": 6.317,
       "file": "TEST-com.settlebook.api.ExperimentLabIntegrationTest.xml",
-      "sha256": "95053f7f863860510efb66ffe1bfdd7f48dbc5f12d27f5dbaf0cdde3c6d9c4c3"
+      "sha256": "f26460955c5ca642b2a59fffc43bb5386783baf623d5b4934bb6f1e23b0cd7e4"
     },
     {
       "suite": " 리포트·대사 기간 상한, 대사 오버플로 및 ErpClientProperties 설정 보정",
@@ -418,9 +418,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.011,
+      "time_s": 0.008,
       "file": "TEST-com.settlebook.api.FailurePointSafeguardTest$ReportReconciliationAndConfigGuards.xml",
-      "sha256": "02e90d8be2b29475cabc15f4ea9b5f1c8563f36ed33e30968724ffd10710cdca"
+      "sha256": "87e40aa06a1e705d0764ea3549ec9b2b1edf7aaea92e31fc016633c4f258b04c"
     },
     {
       "suite": " 정산 규칙 계정과목 무결성 (32자 길이·중복·시스템 예약 코드 차단)",
@@ -429,9 +429,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.543,
+      "time_s": 0.441,
       "file": "TEST-com.settlebook.api.FailurePointSafeguardTest$SettlementRuleAccountGuards.xml",
-      "sha256": "efec0b19b172d90510d23f7f998b23da082f1e4596563b6ad8cce8e95c0f9382"
+      "sha256": "b7325ec7a70e95d04544c04fb65c6780f50a4eca0a026eb68815844094f8de51"
     },
     {
       "suite": " 웹훅 정규화·수집 경계 (64비트 정수 절삭, 극단 시각, 길이, 빈 본문)",
@@ -440,9 +440,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.146,
+      "time_s": 0.114,
       "file": "TEST-com.settlebook.api.FailurePointSafeguardTest$WebhookIngestionSafeguards.xml",
-      "sha256": "20b8244f9ad7758bd66f6a0a19cf4e21dc6d4bae27241b2fda1a4ab17160f7aa"
+      "sha256": "2f7bf68d3f9522c32d822cc0367bb5ba80ca437370810ef5616169bffbf5b0bf"
     },
     {
       "suite": "FeatureFlagServiceTest",
@@ -451,9 +451,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.066,
+      "time_s": 0.054,
       "file": "TEST-com.settlebook.api.FeatureFlagServiceTest.xml",
-      "sha256": "834f00f523fb22a07e127fd98f95586b968ff53970e0b268d01f596cca14ca32"
+      "sha256": "e17dc4413252e9271696c3a88fe7faf8880a631cf8e5dcb52b7b435df3c6a568"
     },
     {
       "suite": "M1FoundationIntegrationTest",
@@ -462,9 +462,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 6.594,
+      "time_s": 5.085,
       "file": "TEST-com.settlebook.api.M1FoundationIntegrationTest.xml",
-      "sha256": "b31f38894bdfae54518e5be3225b307b0c89fc234a97e9da1832eea9d02a620c"
+      "sha256": "7032edd0e22582fa60784744db2257286f6ce418c769d0084314fd4bbbd66ca3"
     },
     {
       "suite": "M2SecurityAndRulesIntegrationTest",
@@ -473,9 +473,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.842,
+      "time_s": 0.746,
       "file": "TEST-com.settlebook.api.M2SecurityAndRulesIntegrationTest.xml",
-      "sha256": "99def60311cbb66ba2e8fa256d51dcaadd6bfb62e87906b3ef0663c3e1d89bc0"
+      "sha256": "b176030b4c8361367cba290b96c62f6cce7b85d432af74bbdc9cfeac145f3419"
     },
     {
       "suite": "M3EndToEndPipelineIntegrationTest",
@@ -484,9 +484,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 6.985,
+      "time_s": 6.36,
       "file": "TEST-com.settlebook.api.M3EndToEndPipelineIntegrationTest.xml",
-      "sha256": "eb4ea2b3a8572d8ebf6aaf00f7d21a8975f9ccc5751b10d502f9c16b27d3c3c7"
+      "sha256": "6a02708cc48bbf8b5bf08e45d652003a3662ef0393baf805253d131e1804e326"
     },
     {
       "suite": "M3HardeningAndEdgeCaseTest",
@@ -495,9 +495,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 4.993,
+      "time_s": 5.094,
       "file": "TEST-com.settlebook.api.M3HardeningAndEdgeCaseTest.xml",
-      "sha256": "e78eb8eefb7a59a165277287ff4cdadd0d2f15dc5d99714f0f29c8a678926aa3"
+      "sha256": "27380a6e44e968772c7f4c2e665905bbc705eb6441bb387bcf3855cae21f43ed"
     },
     {
       "suite": "M3PubSubEmulatorIntegrationTest",
@@ -506,9 +506,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 9.47,
+      "time_s": 7.608,
       "file": "TEST-com.settlebook.api.M3PubSubEmulatorIntegrationTest.xml",
-      "sha256": "1f003c9ad1836da09086262dba6eae450c031187b992dbd3ef1e7c6454a8e542"
+      "sha256": "ed59cb74192e541088edc72bf2f26a3036cc38e6ff7810b3bbda312cf6157b37"
     },
     {
       "suite": "M4ReconciliationAndQueryOptimizationTest",
@@ -517,9 +517,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 11.531,
+      "time_s": 9.684,
       "file": "TEST-com.settlebook.api.M4ReconciliationAndQueryOptimizationTest.xml",
-      "sha256": "1ab9f8f835c8b46fb28935daa6a801b506055345b8c19bba00b4c4b5d994ced6"
+      "sha256": "b31dab4814c9a7eaf65251d730282d2cf1e34c80e8130032910cc44d7b7673be"
     },
     {
       "suite": "OpenApiContractSnapshotTest",
@@ -528,9 +528,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.779,
+      "time_s": 0.529,
       "file": "TEST-com.settlebook.api.OpenApiContractSnapshotTest.xml",
-      "sha256": "68c9b51b371446c1eb23cb024fb0475239b863bf16a53a1c51900fdbe934353f"
+      "sha256": "33f4696430a9bb4d18124b047d26ef72bb558d0dc97f07e3cb50e91844a103bf"
     },
     {
       "suite": "OpenFeatureOopTest",
@@ -539,9 +539,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.085,
+      "time_s": 0.206,
       "file": "TEST-com.settlebook.api.OpenFeatureOopTest.xml",
-      "sha256": "cf43cf42585aed6ab63c8e59acb1d54abffd6e36b358b6e0e13179409ab60a5b"
+      "sha256": "8a3925abde7d732da17d13444b20d466316676bbc05975188ae4a214be398ddf"
     },
     {
       "suite": "OrderSearchPartialRefundAndCsvIntegrationTest",
@@ -550,9 +550,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 6.999,
+      "time_s": 5.809,
       "file": "TEST-com.settlebook.api.OrderSearchPartialRefundAndCsvIntegrationTest.xml",
-      "sha256": "3ecb364fbadad270a6599a9de6ca5338ff12270512928487d83647621b831435"
+      "sha256": "e1ab70be54e7ac12f970ce35cd68ea36cdbbffa0cde591ca668723e069bda3e9"
     },
     {
       "suite": "P0AndP1HardeningIntegrationTest",
@@ -561,9 +561,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 7.421,
+      "time_s": 5.626,
       "file": "TEST-com.settlebook.api.P0AndP1HardeningIntegrationTest.xml",
-      "sha256": "4ff9b69f44661bd8825344349bc3bc32d043e3bb7b651debae6ffd4960b24e69"
+      "sha256": "aa58339d41494049ed73077a607f0b7c2c1f0ea1dc3dc69485585735da5d2e34"
     },
     {
       "suite": "ProductionResilienceIntegrationTest",
@@ -572,9 +572,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 5.772,
+      "time_s": 5.329,
       "file": "TEST-com.settlebook.api.ProductionResilienceIntegrationTest.xml",
-      "sha256": "c03a5ca9c00c61113a5e931e561b9680e427d55da1eeafb90606cb75381fadcb"
+      "sha256": "f3d97dafaa9e184810f135309793f3714af806109dbbb45b354c97df416fb9b3"
     },
     {
       "suite": "SafeguardLiveVerificationIntegrationTest",
@@ -583,9 +583,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 5.569,
+      "time_s": 4.709,
       "file": "TEST-com.settlebook.api.SafeguardLiveVerificationIntegrationTest.xml",
-      "sha256": "7fdb752adc67f28be6dd81e595130665cf46b938322e36e08e1e5b14b2c6152c"
+      "sha256": "bc9e2818db22ed41871d6077a0ab5d3db17e157dab644a27802c90bf90ab716d"
     },
     {
       "suite": "ServerlessInlineOutboxListenerTest",
@@ -594,9 +594,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.204,
+      "time_s": 0.156,
       "file": "TEST-com.settlebook.api.ServerlessInlineOutboxListenerTest.xml",
-      "sha256": "5318ca94e39571d2acb9e976d503b1f9da9711acb6ae851195ad9e6c34f7a347"
+      "sha256": "496e35ec2577c76aa3b4d5df6579a0c278d6d6321ab87d31b8f7e4665e0ce1d0"
     },
     {
       "suite": "SettlebookApiApplicationTests",
@@ -607,7 +607,7 @@
       "skipped": 0,
       "time_s": 0.01,
       "file": "TEST-com.settlebook.api.SettlebookApiApplicationTests.xml",
-      "sha256": "2ca4caa651390804070ced76d8c46f7544ad5e92c7c348398efc9d9f06a9d856"
+      "sha256": "871b79131f4a70b08c18f559b325aa27a7a66d6762ce8d407c68ae9b1e041405"
     },
     {
       "suite": "Slice1And2ConcurrencyStressIntegrationTest",
@@ -616,9 +616,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 5.338,
+      "time_s": 4.571,
       "file": "TEST-com.settlebook.api.Slice1And2ConcurrencyStressIntegrationTest.xml",
-      "sha256": "6d281a723d5f0e6cd7b2f930c44813b976050e290976fb021612d7a5c70e951d"
+      "sha256": "32a8690741449494ab5c8314a230c40cf1ea64f3cc3b94d0cd62059ccf89c589"
     },
     {
       "suite": "WebMvcSliceTest",
@@ -627,9 +627,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.394,
+      "time_s": 0.399,
       "file": "TEST-com.settlebook.api.WebMvcSliceTest.xml",
-      "sha256": "16988262453b1cbd77aed4c284291ae8bc614d480f867ad8b8b52dca51f530c1"
+      "sha256": "4ea4e0c5d8d0a466c7584a8960f91e5a876018f118a8d2593aa7a01ee126dbee"
     },
     {
       "suite": "AccountingPeriodDualApprovalTest",
@@ -638,9 +638,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.608,
+      "time_s": 0.511,
       "file": "TEST-com.settlebook.api.accounting.AccountingPeriodDualApprovalTest.xml",
-      "sha256": "e0ad61b628a60e2a3ff5c2d767fd8a674068ae26eb4616446cfa75102a8ec594"
+      "sha256": "ebeacad4baa29f7a2f251cc6a2534863f1ddaa36c93d9d5df9647cd9d216002c"
     },
     {
       "suite": "AdminSecretMaskerPropertyTest",
@@ -649,9 +649,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.055,
+      "time_s": 0.038,
       "file": "TEST-com.settlebook.api.admin.AdminSecretMaskerPropertyTest.xml",
-      "sha256": "71b62e7abf8b309357c8df29269b028d18d0ba3cf066b740ddab76688c3638c6"
+      "sha256": "ce840093dbfd240514e017730063bfd99641f4c654011f378eaa976d597fbce0"
     },
     {
       "suite": "SecurityAuditAnomalyAnalyzerTest",
@@ -660,9 +660,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.003,
+      "time_s": 0.002,
       "file": "TEST-com.settlebook.api.audit.SecurityAuditAnomalyAnalyzerTest.xml",
-      "sha256": "1803a5976d8e77fdec5579e4c38f9daa3c1468d21a0bd73c6c2f3b8e940fb417"
+      "sha256": "6241a5bf223e77bb920f93503313a71cd8947c46705a837190ffe5b1a24901b1"
     },
     {
       "suite": "GlobalExceptionHandlerTest",
@@ -673,7 +673,7 @@
       "skipped": 0,
       "time_s": 0.001,
       "file": "TEST-com.settlebook.api.config.GlobalExceptionHandlerTest.xml",
-      "sha256": "555b1446c123a33a8db1cf35df3a4e9d030676eb10fa6348e0e099b1117c9146"
+      "sha256": "4088f11340ce9a90c9ce348faf59ee2453fed82cd43f0aeb49f44de9d475f1f9"
     },
     {
       "suite": "ExperimentGrpcIntegrationTest",
@@ -682,9 +682,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 5.647,
+      "time_s": 4.797,
       "file": "TEST-com.settlebook.api.experiment.ExperimentGrpcIntegrationTest.xml",
-      "sha256": "5ad4cf9eea89b479d840962ff7c92fa81737bd9f47583ca1a0e2cc2d53b8bd09"
+      "sha256": "2ad981d96f40af9c7e8c7076551b7b00cf299645378f8667b5b2982bd85d600d"
     },
     {
       "suite": "YogiyoSimNormalizerPropertyAndUnitTest",
@@ -693,9 +693,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.026,
+      "time_s": 0.018,
       "file": "TEST-com.settlebook.api.ingestion.YogiyoSimNormalizerPropertyAndUnitTest.xml",
-      "sha256": "ffc45fb5224bca4ea4e042388116c4997315e0ba3721feb3e3f2fdb47cec789a"
+      "sha256": "677fe05ebbb69bc95eeb8b85a8de8ef419037c594adcda68d37785ce5bbeb1b2"
     },
     {
       "suite": "MaintenanceRetentionWorkerTest",
@@ -704,9 +704,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.351,
+      "time_s": 0.292,
       "file": "TEST-com.settlebook.api.maintenance.MaintenanceRetentionWorkerTest.xml",
-      "sha256": "202439cf07d34b4835654e4d3fad71824d3451387149b5c10368af5e79cef791"
+      "sha256": "3148301779eaaf1733578e187669a187b9358093eff2ffa655a1110f6501fc8d"
     },
     {
       "suite": "PartialRefundCalculatorTest",
@@ -717,7 +717,7 @@
       "skipped": 0,
       "time_s": 0.002,
       "file": "TEST-com.settlebook.api.order.PartialRefundCalculatorTest.xml",
-      "sha256": "41d4db186362084d3f9fbc9723ef8a5ab5583e11500bd1b79a8620f420443749"
+      "sha256": "83a75758569a95b6eb53d51463071656004b04bd42f2b14873f6760300c2b93d"
     },
     {
       "suite": "OutboxAndSubscriberSafeguardTest",
@@ -726,9 +726,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.417,
+      "time_s": 0.356,
       "file": "TEST-com.settlebook.api.outbox.OutboxAndSubscriberSafeguardTest.xml",
-      "sha256": "3d01e075edddba78e07bc0f013e10b734dde8c11d7a8a9017b17e322cdfb20ba"
+      "sha256": "79e43569673aa18feaa71575cf0fdea7261cdf3bad016b98d835b859b127a73a"
     },
     {
       "suite": "PubSubVoucherSubscriberTest",
@@ -737,9 +737,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.012,
+      "time_s": 0.006,
       "file": "TEST-com.settlebook.api.outbox.PubSubVoucherSubscriberTest.xml",
-      "sha256": "2304b55faa4885408768f68d80b3b9650d1e0378b5216d04fb2f0d66224aacfe"
+      "sha256": "3686e320c5dd75697262967131cc413953c8e414302f824f4518464b9632d0b1"
     },
     {
       "suite": "CsvExportFormatterPropertyTest",
@@ -748,9 +748,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.014,
+      "time_s": 0.011,
       "file": "TEST-com.settlebook.api.reconciliation.CsvExportFormatterPropertyTest.xml",
-      "sha256": "c225f0dc43196e4ba2aa6274ca4463d18f701a83c7fe78b40ead27d314e6e049"
+      "sha256": "4ac043b753203b5dc97e783a966b41dd25660a407764ad0352307b6ade6c69b9"
     },
     {
       "suite": "ExternalReconciliationEvaluatorUnitTest",
@@ -759,9 +759,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.004,
+      "time_s": 0.002,
       "file": "TEST-com.settlebook.api.reconciliation.ExternalReconciliationEvaluatorUnitTest.xml",
-      "sha256": "0f79cc0f8edc6fcc9149a9a9a75809be6568aba40c2cb7f22aea208ce6324d82"
+      "sha256": "ff30efdcc61c72fc066f91e5922700da0a9142270b53127251ee5b0a6f835369"
     },
     {
       "suite": "JwtKeyConfigTest",
@@ -770,9 +770,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.272,
+      "time_s": 0.43,
       "file": "TEST-com.settlebook.api.security.JwtKeyConfigTest.xml",
-      "sha256": "f1486685b2a6b3931500ca9a918ce93d65efd67b992fa9566996d3438ece15ca"
+      "sha256": "3f391b2c24b0915dbf3a1747323807ab5ff2fae4d878cbda709e743768627de5"
     },
     {
       "suite": "RateLimitFilterTest",
@@ -781,9 +781,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.007,
+      "time_s": 0.005,
       "file": "TEST-com.settlebook.api.security.RateLimitFilterTest.xml",
-      "sha256": "975b7f7ed183c418fb073bdce891861af53b173ea44657dbb43d7e2bc08ea8a2"
+      "sha256": "34079ea28ab9d66ec2109e1672d147b7a386fd6adf1f4e94046f79ef7b594083"
     },
     {
       "suite": "TotpAuthenticatorTest",
@@ -792,9 +792,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.015,
+      "time_s": 0.012,
       "file": "TEST-com.settlebook.api.security.TotpAuthenticatorTest.xml",
-      "sha256": "a35e6fa9b5ea5147e9b6b1c72b10d7b8eb1fef64b5b5142db17d9b08b709f7d2"
+      "sha256": "8969c83ebecda5fa9e3729acd1946bbe5eacb0420c9c2f6858c14fc507bdb9c9"
     },
     {
       "suite": "WebhookSecretCipherTest",
@@ -803,9 +803,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.012,
+      "time_s": 0.009,
       "file": "TEST-com.settlebook.api.security.WebhookSecretCipherTest.xml",
-      "sha256": "cfb2b6116397fb3fc101c42fdacb8f1918266b8a5bd5321ffe3fddfa46aaa216"
+      "sha256": "c03ee7259c7cf2a5984ee8203e9ae2a0ada367ae4890434f4090d73c34471e26"
     },
     {
       "suite": "SettlementCalculationEngineEdgeCaseTest",
@@ -816,7 +816,7 @@
       "skipped": 0,
       "time_s": 0.006,
       "file": "TEST-com.settlebook.api.settlement.engine.SettlementCalculationEngineEdgeCaseTest.xml",
-      "sha256": "67f4f9f616474730efbd6278627331d531ee7caee5744d7cb9788edec41ae190"
+      "sha256": "8e404c8db34deb173639bd4c28e33a5f69133d2f17697e53c161ff18291b7226"
     },
     {
       "suite": "SettlementCalculationEngineTest",
@@ -825,9 +825,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.005,
+      "time_s": 0.001,
       "file": "TEST-com.settlebook.api.settlement.engine.SettlementCalculationEngineTest.xml",
-      "sha256": "d9fa60e155d93cc85317ac85d00d98d36a4f56e6c4dc86c9c45aceacdebdc0ef"
+      "sha256": "f2aff835b1731e715d852345e95ddd8de1ea2596d7b5d3f11e91eee7b8caca21"
     },
     {
       "suite": "SettlementPropertyBasedTest",
@@ -836,9 +836,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.068,
+      "time_s": 0.062,
       "file": "TEST-com.settlebook.api.settlement.engine.SettlementPropertyBasedTest.xml",
-      "sha256": "bed45fc8b3d597963eda0836965bdcd4d1a7874ed4d523e586b5f7da1fca6752"
+      "sha256": "47895764a827826a49e3c984bc644f46ed5978415d55c713f4223b2c80457939"
     },
     {
       "suite": "VoucherDispatchSafeguardTest",
@@ -847,9 +847,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.229,
+      "time_s": 0.183,
       "file": "TEST-com.settlebook.api.voucher.VoucherDispatchSafeguardTest.xml",
-      "sha256": "3832c118bbe123f8e79a8796a050ec2006426ed225e22b35c3fe5c02bcacec23"
+      "sha256": "cb20b59635ee08e5a8b26b8a360c47b17925b50e7d7b49b599ca7d2374e6751f"
     },
     {
       "suite": "AccountingErpSimulatorTests",
@@ -858,9 +858,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 2.801,
+      "time_s": 2.089,
       "file": "TEST-com.settlebook.simulator.AccountingErpSimulatorTests.xml",
-      "sha256": "a280eada5ce51ef36bc37b1511b2de377ea0e8a4ce65d00706f308ab67fbee61"
+      "sha256": "c97f72695456d68f84058edafbb9070487d1dbb006cc6b59876c9e18b61b5221"
     },
     {
       "suite": "ExternalSimulatorApplicationTests",
@@ -869,9 +869,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.292,
+      "time_s": 0.204,
       "file": "TEST-com.settlebook.simulator.ExternalSimulatorApplicationTests.xml",
-      "sha256": "7969f4ce8cb7af4226d1d830a6f02790d7c5be2c3176aa9fa43f621e1af9dc33"
+      "sha256": "50fd2d490177ba5910c1c975e29f9363150808dc4aba2a47345db1bba1939ccf"
     },
     {
       "suite": "ChaosControlStateTest",
@@ -880,9 +880,9 @@
       "failures": 0,
       "errors": 0,
       "skipped": 0,
-      "time_s": 0.048,
+      "time_s": 0.034,
       "file": "TEST-com.settlebook.simulator.chaos.ChaosControlStateTest.xml",
-      "sha256": "663e034d73135fb2af4b53e7b8d214f3fd2d37bb795154dfead07125c487e3cc"
+      "sha256": "423c02385b647e93e8c6eef852959202f46f4345527355728070ca5c68b651c7"
     }
   ]
 }

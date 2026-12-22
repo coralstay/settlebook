@@ -3,16 +3,16 @@
   "Trivy": {
     "Version": "0.74.0"
   },
-  "ReportID": "01a29888-780d-7501-8245-d62f61b095eb",
-  "CreatedAt": "2026-12-21T21:16:50.189329+09:00",
-  "ArtifactID": "sha256:d38f86ff972477304fbbddbe3eb12f80b2d52c3b3f0430a5159f1af46db3ab42",
+  "ReportID": "01a29b71-b36a-7ee0-a208-de16a8f07e3f",
+  "CreatedAt": "2026-12-22T10:50:49.706976+09:00",
+  "ArtifactID": "sha256:b9832fbb86f0496631940d1b7458e82ec8576a286f684f3dc29337017d2d1411",
   "ArtifactName": ".",
   "ArtifactType": "repository",
   "Metadata": {
     "RepoURL": "git@github.com:coralstay/settlebook.git",
     "Branch": "feat/concurrency-lab-and-context-guides",
-    "Commit": "3d663a7f30870cf11cc71581bcfe355b65b90a78",
-    "CommitMsg": "feat(security,refactor): add V11 free compliance controls and doctree readability refactorings",
+    "Commit": "5c7b2d9bd6d4a63aafb1905dda8dfc7fdc407986",
+    "CommitMsg": "feat(security,refactor): wire Terraform docs toggle, add NIST password denylist, split AuthService/client, and add MFA E2E",
     "Author": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e",
     "Committer": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e"
   },
