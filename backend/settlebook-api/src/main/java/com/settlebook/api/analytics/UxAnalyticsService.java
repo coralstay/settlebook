@@ -45,23 +45,23 @@ public class UxAnalyticsService {
 	public static final String DEFAULT_EXPERIMENT_KEY = FeatureFlagDefinition.DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY;
 	public static final int MIN_WINDOW_DAYS = 1;
 	public static final int MAX_WINDOW_DAYS = 90;
-	private static final Pattern SAFE_SESSION_ID_RE = Pattern.compile("^[A-Za-z0-9._-]{1,64}$");
-	private static final Pattern SAFE_TRACK_TOKEN_RE = Pattern.compile("[^A-Za-z0-9._:/-]");
-	private static final Pattern SAFE_ROUTE_CHAR_RE = Pattern.compile("[^A-Za-z0-9._/-]");
+	private static final Pattern SAFE_SESSION_ID_PATTERN = Pattern.compile("^[A-Za-z0-9._-]{1,64}$");
+	private static final Pattern SAFE_TRACK_TOKEN_PATTERN = Pattern.compile("[^A-Za-z0-9._:/-]");
+	private static final Pattern SAFE_ROUTE_CHAR_PATTERN = Pattern.compile("[^A-Za-z0-9._/-]");
 
 	private final UxAnalyticsRepository analyticsRepository;
 	private final ExperimentRolloutControlService rolloutControlService;
 	private final TenantRepository tenantRepository;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final FeatureFlagService featureFlagService;
 	private final Clock clock;
 
 	public UxAnalyticsViews.IngestUxTelemetryResponse ingestBatch(
 		UUID tenantId,
 		@Nullable UUID actorUserId,
-		String role,
+		String actorRole,
 		@Nullable String cohortHeader,
-		UxAnalyticsViews.IngestUxTelemetryRequest request
+		UxAnalyticsViews.IngestUxTelemetryRequest ingestRequest
 	) {
 		// In production, ignore untrusted client cohort headers and derive server-authoritative cohort from (tenantId, actorUserId)
 		String authoritativeCohort = featureFlagService.isProduction() && actorUserId != null
@@ -69,39 +69,39 @@ public class UxAnalyticsService {
 			: FeatureFlagService.sanitizeCohortKey(cohortHeader);
 		String cohortId = authoritativeCohort != null ? authoritativeCohort : "tenant:" + tenantId;
 
-		FeatureFlagService.CapabilitiesView capabilities = featureFlagService.resolveFor(tenantId, role, authoritativeCohort);
-		String assignedExperimentKey = resolveExperimentKey(request.events().getFirst().experimentKey(), capabilities);
+		FeatureFlagService.CapabilitiesView capabilities = featureFlagService.resolveFor(tenantId, actorRole, authoritativeCohort);
+		String assignedExperimentKey = resolveExperimentKey(ingestRequest.events().getFirst().experimentKey(), capabilities);
 		String assignedVariant = capabilities.experiments().getOrDefault(assignedExperimentKey, "control");
 
-		Instant now = clock.instant();
-		List<UxTelemetryEventEntity> entities = new ArrayList<>(request.events().size());
-		for (UxAnalyticsViews.UxTelemetryEventInput input : request.events()) {
-			String expKey = resolveExperimentKey(input.experimentKey(), capabilities);
-			String expVariant = capabilities.experiments().getOrDefault(expKey, "control");
-			Short scrollDepth = input.scrollDepthPct() == null ? null : input.scrollDepthPct().shortValue();
-			entities.add(new UxTelemetryEventEntity(
+		Instant currentInstant = clock.instant();
+		List<UxTelemetryEventEntity> telemetryEntities = new ArrayList<>(ingestRequest.events().size());
+		for (UxAnalyticsViews.UxTelemetryEventInput eventInput : ingestRequest.events()) {
+			String experimentKey = resolveExperimentKey(eventInput.experimentKey(), capabilities);
+			String experimentVariant = capabilities.experiments().getOrDefault(experimentKey, "control");
+			Short scrollDepthPercent = eventInput.scrollDepthPct() == null ? null : eventInput.scrollDepthPct().shortValue();
+			telemetryEntities.add(new UxTelemetryEventEntity(
 				UUID.randomUUID(),
 				tenantId,
 				actorUserId,
-				sanitizeToken(input.sessionId(), 64),
+				sanitizeToken(eventInput.sessionId(), 64),
 				cohortId,
-				sanitizeRoutePath(input.routePath()),
-				input.eventType(),
-				sanitizeNullableToken(input.trackId(), 96),
-				sanitizeNullableToken(input.trackSection(), 64),
-				sanitizeNullableToken(input.elementRole(), 32),
-				scrollDepth,
-				input.vitalName(),
-				input.vitalValueMillis(),
-				expKey,
-				expVariant,
-				input.viewportBucket(),
-				now
+				sanitizeRoutePath(eventInput.routePath()),
+				eventInput.eventType(),
+				sanitizeNullableToken(eventInput.trackId(), 96),
+				sanitizeNullableToken(eventInput.trackSection(), 64),
+				sanitizeNullableToken(eventInput.elementRole(), 32),
+				scrollDepthPercent,
+				eventInput.vitalName(),
+				eventInput.vitalValueMillis(),
+				experimentKey,
+				experimentVariant,
+				eventInput.viewportBucket(),
+				currentInstant
 			));
 		}
 
-		int saved = tenantTx.executeAsTenant(tenantId, () -> analyticsRepository.saveAll(entities));
-		return new UxAnalyticsViews.IngestUxTelemetryResponse(saved, assignedExperimentKey, assignedVariant);
+		int savedCount = tenantTransactionExecutor.executeAsTenant(tenantId, () -> analyticsRepository.saveAll(telemetryEntities));
+		return new UxAnalyticsViews.IngestUxTelemetryResponse(savedCount, assignedExperimentKey, assignedVariant);
 	}
 
 	public UxAnalyticsViews.UxAbReportView generateAbReport(
@@ -109,41 +109,54 @@ public class UxAnalyticsService {
 		@Nullable String requestedExperimentKey,
 		int requestedWindowDays
 	) {
-		ExperimentRolloutControlService.ResolvedExperimentMeta meta =
+		ExperimentRolloutControlService.ResolvedExperimentMeta resolvedExperiment =
 			rolloutControlService.resolveExperimentForTenant(tenantId, requestedExperimentKey);
-		int windowDays = Math.max(MIN_WINDOW_DAYS, Math.min(requestedWindowDays, MAX_WINDOW_DAYS));
-		Instant now = clock.instant();
-		OffsetDateTime fromInclusive = OffsetDateTime.ofInstant(now.minus(windowDays, ChronoUnit.DAYS), ZoneOffset.UTC);
+		int clampedWindowDays = Math.max(MIN_WINDOW_DAYS, Math.min(requestedWindowDays, MAX_WINDOW_DAYS));
+		Instant currentInstant = clock.instant();
+		OffsetDateTime fromInclusiveUtc = OffsetDateTime.ofInstant(
+			currentInstant.minus(clampedWindowDays, ChronoUnit.DAYS),
+			ZoneOffset.UTC
+		);
 
-		return tenantTx.executeAsTenantReadOnly(
+		return tenantTransactionExecutor.executeAsTenantReadOnly(
 			tenantId,
 			() -> analyticsRepository.fetchAggregatedReport(
 				tenantId,
-				meta.experimentKey(),
-				windowDays,
-				fromInclusive,
-				now,
-				meta.controlVariant(),
-				meta.treatmentVariant()
+				resolvedExperiment.experimentKey(),
+				clampedWindowDays,
+				fromInclusiveUtc,
+				currentInstant,
+				resolvedExperiment.controlVariant(),
+				resolvedExperiment.treatmentVariant()
 			)
 		);
 	}
 
 	public List<UxAnalyticsViews.AnalyticsTenantScopeView> listAccessibleTenants(
-		boolean superAdmin,
+		boolean isSuperAdmin,
 		@Nullable UUID actorTenantId
 	) {
-		if (superAdmin) {
-			return tenantTx.executeSystemTransaction(() -> tenantRepository.findAll().stream()
-				.filter(t -> "ACTIVE".equals(t.getStatus()))
-				.map(t -> new UxAnalyticsViews.AnalyticsTenantScopeView(t.getId(), t.getCode(), t.getName(), t.getStatus()))
+		if (isSuperAdmin) {
+			return tenantTransactionExecutor.executeSystemTransaction(() -> tenantRepository.findAll().stream()
+				.filter(tenant -> "ACTIVE".equals(tenant.getStatus()))
+				.map(tenant -> new UxAnalyticsViews.AnalyticsTenantScopeView(
+					tenant.getId(),
+					tenant.getCode(),
+					tenant.getName(),
+					tenant.getStatus()
+				))
 				.toList());
 		}
 		if (actorTenantId == null) {
 			return List.of();
 		}
-		return tenantTx.executeSystemTransaction(() -> tenantRepository.findById(actorTenantId)
-			.map(t -> List.of(new UxAnalyticsViews.AnalyticsTenantScopeView(t.getId(), t.getCode(), t.getName(), t.getStatus())))
+		return tenantTransactionExecutor.executeSystemTransaction(() -> tenantRepository.findById(actorTenantId)
+			.map(tenant -> List.of(new UxAnalyticsViews.AnalyticsTenantScopeView(
+				tenant.getId(),
+				tenant.getCode(),
+				tenant.getName(),
+				tenant.getStatus()
+			)))
 			.orElseGet(List::of));
 	}
 
@@ -151,39 +164,43 @@ public class UxAnalyticsService {
 		UUID tenantId,
 		int requestedWindowDays
 	) {
-		int windowDays = Math.max(MIN_WINDOW_DAYS, Math.min(requestedWindowDays, MAX_WINDOW_DAYS));
-		TenantEntity tenant = tenantTx.executeSystemTransaction(
+		int clampedWindowDays = Math.max(MIN_WINDOW_DAYS, Math.min(requestedWindowDays, MAX_WINDOW_DAYS));
+		TenantEntity tenant = tenantTransactionExecutor.executeSystemTransaction(
 			() -> tenantRepository.findById(tenantId)
 				.orElseThrow(() -> new IllegalArgumentException("Unknown tenantId: " + tenantId))
 		);
-		Instant now = clock.instant();
-		OffsetDateTime fromInclusive = OffsetDateTime.ofInstant(now.minus(windowDays, ChronoUnit.DAYS), ZoneOffset.UTC);
+		Instant currentInstant = clock.instant();
+		OffsetDateTime fromInclusiveUtc = OffsetDateTime.ofInstant(
+			currentInstant.minus(clampedWindowDays, ChronoUnit.DAYS),
+			ZoneOffset.UTC
+		);
 
-		List<UxAnalyticsViews.TenantAbExperimentView> experiments = rolloutControlService.listExperiments(tenantId);
-		List<UxAnalyticsViews.TenantExperimentReportEntryView> entries = new ArrayList<>(experiments.size());
-		for (UxAnalyticsViews.TenantAbExperimentView exp : experiments) {
-			UxAnalyticsViews.ExperimentRolloutControlView control = rolloutControlService.getControl(tenantId, exp.experimentKey());
-			UxAnalyticsViews.UxAbReportView report = tenantTx.executeAsTenantReadOnly(
+		List<UxAnalyticsViews.TenantAbExperimentView> tenantExperiments = rolloutControlService.listExperiments(tenantId);
+		List<UxAnalyticsViews.TenantExperimentReportEntryView> reportEntries = new ArrayList<>(tenantExperiments.size());
+		for (UxAnalyticsViews.TenantAbExperimentView experiment : tenantExperiments) {
+			UxAnalyticsViews.ExperimentRolloutControlView rolloutControl =
+				rolloutControlService.getControl(tenantId, experiment.experimentKey());
+			UxAnalyticsViews.UxAbReportView abReport = tenantTransactionExecutor.executeAsTenantReadOnly(
 				tenantId,
 				() -> analyticsRepository.fetchAggregatedReport(
 					tenantId,
-					exp.experimentKey(),
-					windowDays,
-					fromInclusive,
-					now,
-					exp.controlVariant(),
-					exp.treatmentVariant()
+					experiment.experimentKey(),
+					clampedWindowDays,
+					fromInclusiveUtc,
+					currentInstant,
+					experiment.controlVariant(),
+					experiment.treatmentVariant()
 				)
 			);
-			entries.add(new UxAnalyticsViews.TenantExperimentReportEntryView(exp, control, report));
+			reportEntries.add(new UxAnalyticsViews.TenantExperimentReportEntryView(experiment, rolloutControl, abReport));
 		}
 		return new UxAnalyticsViews.TenantUxReportBundleView(
 			tenant.getId(),
 			tenant.getCode(),
 			tenant.getName(),
-			windowDays,
-			now,
-			entries
+			clampedWindowDays,
+			currentInstant,
+			reportEntries
 		);
 	}
 
@@ -192,150 +209,150 @@ public class UxAnalyticsService {
 		@Nullable String requestedExperimentKey,
 		int requestedWindowDays
 	) {
-		UxAnalyticsViews.UxAbReportView report = generateAbReport(tenantId, requestedExperimentKey, requestedWindowDays);
-		StringBuilder sb = new StringBuilder(1024);
-		sb.append(CsvCellSanitizer.UTF8_BOM);
-		sb.append("section,key,variant_or_group,sessions,page_views,clicks,conversions,conversion_rate_pct,scroll_75_rate_pct,rage_clicks,p95_lcp_ms,p95_inp_ms,detail\r\n");
+		UxAnalyticsViews.UxAbReportView abReport = generateAbReport(tenantId, requestedExperimentKey, requestedWindowDays);
+		StringBuilder csvBuilder = new StringBuilder(1024);
+		csvBuilder.append(CsvCellSanitizer.UTF8_BOM);
+		csvBuilder.append("section,key,variant_or_group,sessions,page_views,clicks,conversions,conversion_rate_pct,scroll_75_rate_pct,rage_clicks,p95_lcp_ms,p95_inp_ms,detail\r\n");
 
-		for (UxAnalyticsViews.AbVariantMetricsView v : report.variants()) {
+		for (UxAnalyticsViews.AbVariantMetricsView variantMetrics : abReport.variants()) {
 			appendCsvRow(
-				sb,
+				csvBuilder,
 				"VARIANT",
-				report.experimentKey(),
-				v.variant(),
-				String.valueOf(v.uniqueSessions()),
-				String.valueOf(v.pageViews()),
-				String.valueOf(v.uiClicks()),
-				String.valueOf(v.ctaConversions()),
-				String.valueOf(v.conversionRatePct()),
-				String.valueOf(v.scrollDepth75RatePct()),
-				String.valueOf(v.rageClicks()),
-				v.p95LcpMs() == null ? "" : String.valueOf(v.p95LcpMs()),
-				v.p95InpMs() == null ? "" : String.valueOf(v.p95InpMs()),
-				"scroll25=" + v.scrollDepth25RatePct() + "%,scroll50=" + v.scrollDepth50RatePct()
-					+ "%,scroll100=" + v.scrollDepth100RatePct() + "%"
+				abReport.experimentKey(),
+				variantMetrics.variant(),
+				String.valueOf(variantMetrics.uniqueSessions()),
+				String.valueOf(variantMetrics.pageViews()),
+				String.valueOf(variantMetrics.uiClicks()),
+				String.valueOf(variantMetrics.ctaConversions()),
+				String.valueOf(variantMetrics.conversionRatePct()),
+				String.valueOf(variantMetrics.scrollDepth75RatePct()),
+				String.valueOf(variantMetrics.rageClicks()),
+				variantMetrics.p95LcpMs() == null ? "" : String.valueOf(variantMetrics.p95LcpMs()),
+				variantMetrics.p95InpMs() == null ? "" : String.valueOf(variantMetrics.p95InpMs()),
+				"scroll25=" + variantMetrics.scrollDepth25RatePct() + "%,scroll50=" + variantMetrics.scrollDepth50RatePct()
+					+ "%,scroll100=" + variantMetrics.scrollDepth100RatePct() + "%"
 			);
 		}
 
-		UxAnalyticsViews.AbStatisticalComparisonView cmp = report.comparison();
+		UxAnalyticsViews.AbStatisticalComparisonView statisticalComparison = abReport.comparison();
 		appendCsvRow(
-			sb,
+			csvBuilder,
 			"STAT_TEST",
-			report.experimentKey(),
-			cmp.controlVariant() + "_vs_" + cmp.treatmentVariant(),
-			String.valueOf(report.totalSessions()),
+			abReport.experimentKey(),
+			statisticalComparison.controlVariant() + "_vs_" + statisticalComparison.treatmentVariant(),
+			String.valueOf(abReport.totalSessions()),
 			"",
 			"",
 			"",
-			String.valueOf(cmp.absoluteLiftPct()),
+			String.valueOf(statisticalComparison.absoluteLiftPct()),
 			"",
 			"",
 			"",
 			"",
-			"verdict=" + cmp.verdict() + ";z=" + cmp.zScore() + ";p=" + cmp.pValue()
-				+ ";ci95=[" + cmp.confidenceInterval95LowPct() + "%," + cmp.confidenceInterval95HighPct() + "%]"
+			"verdict=" + statisticalComparison.verdict() + ";z=" + statisticalComparison.zScore() + ";p=" + statisticalComparison.pValue()
+				+ ";ci95=[" + statisticalComparison.confidenceInterval95LowPct() + "%," + statisticalComparison.confidenceInterval95HighPct() + "%]"
 		);
 
-		for (UxAnalyticsViews.TrackedElementSummaryView elem : report.topElements()) {
+		for (UxAnalyticsViews.TrackedElementSummaryView trackedElement : abReport.topElements()) {
 			appendCsvRow(
-				sb,
+				csvBuilder,
 				"ELEMENT",
-				elem.trackId(),
-				elem.trackSection(),
+				trackedElement.trackId(),
+				trackedElement.trackSection(),
 				"",
 				"",
-				String.valueOf(elem.clicks()),
-				String.valueOf(elem.conversions()),
+				String.valueOf(trackedElement.clicks()),
+				String.valueOf(trackedElement.conversions()),
 				"",
 				"",
-				String.valueOf(elem.rageClicks()),
+				String.valueOf(trackedElement.rageClicks()),
 				"",
 				"",
 				""
 			);
 		}
 
-		for (UxAnalyticsViews.RouteEngagementView route : report.routeBreakdown()) {
+		for (UxAnalyticsViews.RouteEngagementView routeEngagement : abReport.routeBreakdown()) {
 			appendCsvRow(
-				sb,
+				csvBuilder,
 				"ROUTE",
-				route.routePath(),
+				routeEngagement.routePath(),
 				"all",
-				String.valueOf(route.uniqueSessions()),
-				String.valueOf(route.pageViews()),
-				String.valueOf(route.clicks()),
+				String.valueOf(routeEngagement.uniqueSessions()),
+				String.valueOf(routeEngagement.pageViews()),
+				String.valueOf(routeEngagement.clicks()),
 				"",
 				"",
-				String.valueOf(route.scroll75RatePct()),
-				String.valueOf(route.rageClicks()),
+				String.valueOf(routeEngagement.scroll75RatePct()),
+				String.valueOf(routeEngagement.rageClicks()),
 				"",
 				"",
 				""
 			);
 		}
-		return sb.toString().getBytes(StandardCharsets.UTF_8);
+		return csvBuilder.toString().getBytes(StandardCharsets.UTF_8);
 	}
 
 	private String resolveExperimentKey(
-		@Nullable String candidate,
+		@Nullable String candidateExperimentKey,
 		FeatureFlagService.CapabilitiesView capabilities
 	) {
-		if (candidate != null && !candidate.isBlank()) {
-			String trimmed = candidate.trim();
-			if (capabilities.experiments().containsKey(trimmed)) {
-				return trimmed;
+		if (candidateExperimentKey != null && !candidateExperimentKey.isBlank()) {
+			String trimmedKey = candidateExperimentKey.trim();
+			if (capabilities.experiments().containsKey(trimmedKey)) {
+				return trimmedKey;
 			}
 		}
 		return DEFAULT_EXPERIMENT_KEY;
 	}
 
 	static String sanitizeRoutePath(String rawPath) {
-		String trimmed = rawPath.trim();
-		int qIdx = trimmed.indexOf('?');
-		if (qIdx >= 0) {
-			trimmed = trimmed.substring(0, qIdx);
+		String sanitizedPath = rawPath.trim();
+		int querySeparatorIndex = sanitizedPath.indexOf('?');
+		if (querySeparatorIndex >= 0) {
+			sanitizedPath = sanitizedPath.substring(0, querySeparatorIndex);
 		}
-		int hashIdx = trimmed.indexOf('#');
-		if (hashIdx >= 0) {
-			trimmed = trimmed.substring(0, hashIdx);
+		int fragmentSeparatorIndex = sanitizedPath.indexOf('#');
+		if (fragmentSeparatorIndex >= 0) {
+			sanitizedPath = sanitizedPath.substring(0, fragmentSeparatorIndex);
 		}
-		trimmed = trimmed.replaceAll("[\\r\\n\\t\\u0000-\\u001F]", "");
-		if (trimmed.indexOf('@') >= 0) {
-			trimmed = "/";
+		sanitizedPath = sanitizedPath.replaceAll("[\\r\\n\\t\\u0000-\\u001F]", "");
+		if (sanitizedPath.indexOf('@') >= 0) {
+			sanitizedPath = "/";
 		}
-		trimmed = SAFE_ROUTE_CHAR_RE.matcher(trimmed).replaceAll("-");
-		if (trimmed.isEmpty() || !trimmed.startsWith("/")) {
-			trimmed = "/" + trimmed;
+		sanitizedPath = SAFE_ROUTE_CHAR_PATTERN.matcher(sanitizedPath).replaceAll("-");
+		if (sanitizedPath.isEmpty() || !sanitizedPath.startsWith("/")) {
+			sanitizedPath = "/" + sanitizedPath;
 		}
-		return trimmed.length() > 160 ? trimmed.substring(0, 160) : trimmed;
+		return sanitizedPath.length() > 160 ? sanitizedPath.substring(0, 160) : sanitizedPath;
 	}
 
-	private static String sanitizeToken(String raw, int maxLength) {
-		String cleaned = raw.trim().replaceAll("[\\r\\n\\t\\u0000-\\u001F]", "");
-		if (cleaned.isEmpty() || !SAFE_SESSION_ID_RE.matcher(cleaned).matches()) {
+	private static String sanitizeToken(String rawToken, int maxLength) {
+		String cleanedToken = rawToken.trim().replaceAll("[\\r\\n\\t\\u0000-\\u001F]", "");
+		if (cleanedToken.isEmpty() || !SAFE_SESSION_ID_PATTERN.matcher(cleanedToken).matches()) {
 			throw new IllegalArgumentException("sessionId must match ^[A-Za-z0-9._-]{1,64}$");
 		}
-		return cleaned.length() > maxLength ? cleaned.substring(0, maxLength) : cleaned;
+		return cleanedToken.length() > maxLength ? cleanedToken.substring(0, maxLength) : cleanedToken;
 	}
 
-	private static @Nullable String sanitizeNullableToken(@Nullable String raw, int maxLength) {
-		if (raw == null || raw.isBlank()) {
+	private static @Nullable String sanitizeNullableToken(@Nullable String rawToken, int maxLength) {
+		if (rawToken == null || rawToken.isBlank()) {
 			return null;
 		}
-		String cleaned = SAFE_TRACK_TOKEN_RE.matcher(raw.trim()).replaceAll("-");
-		if (cleaned.isEmpty()) {
+		String cleanedToken = SAFE_TRACK_TOKEN_PATTERN.matcher(rawToken.trim()).replaceAll("-");
+		if (cleanedToken.isEmpty()) {
 			return null;
 		}
-		return cleaned.length() > maxLength ? cleaned.substring(0, maxLength) : cleaned;
+		return cleanedToken.length() > maxLength ? cleanedToken.substring(0, maxLength) : cleanedToken;
 	}
 
-	private static void appendCsvRow(StringBuilder sb, String... cells) {
-		for (int i = 0; i < cells.length; i++) {
-			if (i > 0) {
-				sb.append(',');
+	private static void appendCsvRow(StringBuilder csvBuilder, String... cells) {
+		for (int columnIndex = 0; columnIndex < cells.length; columnIndex++) {
+			if (columnIndex > 0) {
+				csvBuilder.append(',');
 			}
-			sb.append(CsvCellSanitizer.escapeCell(cells[i]));
+			csvBuilder.append(CsvCellSanitizer.escapeCell(cells[columnIndex]));
 		}
-		sb.append("\r\n");
+		csvBuilder.append("\r\n");
 	}
 }

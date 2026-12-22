@@ -29,6 +29,7 @@ import com.settlebook.api.domain.tenant.TenantSettlementRuleRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.kernel.event.TenantOnboardedEvent;
 import com.settlebook.api.security.WebhookSecretCipher;
 import com.settlebook.api.settlement.rule.SettlementRuleSpec;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
@@ -46,6 +47,7 @@ import java.util.regex.Pattern;
 import lombok.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
@@ -70,6 +72,7 @@ public class TenantOnboardingService {
 	private final PasswordEncoder passwordEncoder;
 	private final WebhookSecretCipher webhookSecretCipher;
 	private final ObjectMapper objectMapper;
+	private final ApplicationEventPublisher domainEventPublisher;
 	private final Clock clock;
 	private final String dataResidencyRegion;
 
@@ -84,6 +87,7 @@ public class TenantOnboardingService {
 		PasswordEncoder passwordEncoder,
 		WebhookSecretCipher webhookSecretCipher,
 		ObjectMapper objectMapper,
+		ApplicationEventPublisher domainEventPublisher,
 		Clock clock,
 		@Value("${settlebook.compliance.data-residency-region:asia-northeast3}") String dataResidencyRegion
 	) {
@@ -97,6 +101,7 @@ public class TenantOnboardingService {
 		this.passwordEncoder = passwordEncoder;
 		this.webhookSecretCipher = webhookSecretCipher;
 		this.objectMapper = objectMapper;
+		this.domainEventPublisher = domainEventPublisher;
 		this.clock = clock;
 		this.dataResidencyRegion = (dataResidencyRegion == null || dataResidencyRegion.isBlank())
 			? "asia-northeast3"
@@ -133,7 +138,7 @@ public class TenantOnboardingService {
 		UUID adminUserId = UUID.randomUUID();
 		Instant now = clock.instant();
 
-		return tenantTx.executeAsTenant(newTenantId, () -> {
+		AdminViews.OnboardTenantResponse onboardingResponse = tenantTx.executeAsTenant(newTenantId, () -> {
 			tenantTx.acquireAdvisoryXactLock("tenant-onboard:" + normalizedTenantCode);
 			if (tenantRepository.findByCode(normalizedTenantCode).isPresent()) {
 				throw new IllegalStateException("Tenant code already exists: " + normalizedTenantCode);
@@ -215,6 +220,16 @@ public class TenantOnboardingService {
 				OffsetDateTime.ofInstant(now, ZoneOffset.UTC)
 			);
 		});
+
+		domainEventPublisher.publishEvent(new TenantOnboardedEvent(
+			onboardingResponse.tenantId(),
+			onboardingResponse.tenantCode(),
+			onboardingResponse.tenantName(),
+			onboardingResponse.adminUserId(),
+			onboardingResponse.dataResidencyRegion(),
+			now
+		));
+		return onboardingResponse;
 	}
 
 	private static String normalizeTenantCode(String rawCode) {

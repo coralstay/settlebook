@@ -53,22 +53,22 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 	private static final long CACHE_TTL_NANOS = 2_000_000_000L;
 	private static final int MAX_CACHE_ENTRIES = 2_000;
 	private static final int MAX_CUSTOM_EXPERIMENTS_PER_TENANT = 50;
-	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+	private static final ZoneId KST_ZONE = ZoneId.of("Asia/Seoul");
 
 	private final ExperimentRolloutOverrideJpaRepository overrideJpaRepository;
 	private final TenantAbExperimentJpaRepository tenantExperimentJpaRepository;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final ObjectProvider<FeatureFlagService> featureFlagServiceProvider;
 	private final SecurityAuditService securityAuditService;
 	private final Clock clock;
 
-	private final Map<String, CachedOverride> overrideCache = new ConcurrentHashMap<>();
+	private final Map<String, CachedRolloutOverride> overrideCache = new ConcurrentHashMap<>();
 	private final Map<UUID, CachedTenantExperiments> registryCache = new ConcurrentHashMap<>();
 
-	private record CachedOverride(OptionalInt percentage, long expiresAtNanos) {
+	private record CachedRolloutOverride(OptionalInt rolloutPercentage, long expiresAtNanos) {
 	}
 
-	private record CachedTenantExperiments(List<TenantExperimentDescriptor> descriptors, long expiresAtNanos) {
+	private record CachedTenantExperiments(List<TenantExperimentDescriptor> experimentDescriptors, long expiresAtNanos) {
 	}
 
 	public record ResolvedExperimentMeta(
@@ -84,24 +84,24 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 		if (tenantId == null || experimentKey == null || experimentKey.isBlank()) {
 			return OptionalInt.empty();
 		}
-		String normalizedKey = experimentKey.trim().toLowerCase(Locale.ROOT);
-		String cacheKey = tenantId + ":" + normalizedKey;
-		long nowNanos = System.nanoTime();
-		CachedOverride cached = overrideCache.get(cacheKey);
-		if (cached != null && nowNanos < cached.expiresAtNanos()) {
-			return cached.percentage();
+		String normalizedExperimentKey = experimentKey.trim().toLowerCase(Locale.ROOT);
+		String cacheKey = tenantId + ":" + normalizedExperimentKey;
+		long currentNanos = System.nanoTime();
+		CachedRolloutOverride cachedOverride = overrideCache.get(cacheKey);
+		if (cachedOverride != null && currentNanos < cachedOverride.expiresAtNanos()) {
+			return cachedOverride.rolloutPercentage();
 		}
-		OptionalInt loaded = tenantTx.executeAsTenantReadOnly(
+		OptionalInt loadedPercentage = tenantTransactionExecutor.executeAsTenantReadOnly(
 			tenantId,
-			() -> overrideJpaRepository.findByTenantIdAndExperimentKey(tenantId, normalizedKey)
-				.map(entity -> OptionalInt.of(entity.getRolloutPercentage()))
+			() -> overrideJpaRepository.findByTenantIdAndExperimentKey(tenantId, normalizedExperimentKey)
+				.map(overrideEntity -> OptionalInt.of(overrideEntity.getRolloutPercentage()))
 				.orElseGet(OptionalInt::empty)
 		);
 		if (overrideCache.size() >= MAX_CACHE_ENTRIES) {
 			overrideCache.clear();
 		}
-		overrideCache.put(cacheKey, new CachedOverride(loaded, nowNanos + CACHE_TTL_NANOS));
-		return loaded;
+		overrideCache.put(cacheKey, new CachedRolloutOverride(loadedPercentage, currentNanos + CACHE_TTL_NANOS));
+		return loadedPercentage;
 	}
 
 	@Override
@@ -109,99 +109,114 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 		if (tenantId == null) {
 			return List.of();
 		}
-		long nowNanos = System.nanoTime();
-		CachedTenantExperiments cached = registryCache.get(tenantId);
-		if (cached != null && nowNanos < cached.expiresAtNanos()) {
-			return cached.descriptors();
+		long currentNanos = System.nanoTime();
+		CachedTenantExperiments cachedTenantExperiments = registryCache.get(tenantId);
+		if (cachedTenantExperiments != null && currentNanos < cachedTenantExperiments.expiresAtNanos()) {
+			return cachedTenantExperiments.experimentDescriptors();
 		}
-		LocalDate today = LocalDate.ofInstant(clock.instant(), KST);
-		List<TenantExperimentDescriptor> loaded = tenantTx.executeAsTenantReadOnly(
+		LocalDate currentDateKst = LocalDate.ofInstant(clock.instant(), KST_ZONE);
+		List<TenantExperimentDescriptor> activeDescriptors = tenantTransactionExecutor.executeAsTenantReadOnly(
 			tenantId,
 			() -> tenantExperimentJpaRepository.findByTenantIdOrderByCreatedAtDesc(tenantId).stream()
-				.filter(e -> e.isActiveForAssignment(today))
-				.map(e -> new TenantExperimentDescriptor(
-					e.getExperimentKey(),
-					e.getControlVariant(),
-					e.getTreatmentVariant(),
-					e.getRolloutPercentage()
+				.filter(experimentEntity -> experimentEntity.isActiveForAssignment(currentDateKst))
+				.map(experimentEntity -> new TenantExperimentDescriptor(
+					experimentEntity.getExperimentKey(),
+					experimentEntity.getControlVariant(),
+					experimentEntity.getTreatmentVariant(),
+					experimentEntity.getRolloutPercentage()
 				))
 				.toList()
 		);
 		if (registryCache.size() >= MAX_CACHE_ENTRIES) {
 			registryCache.clear();
 		}
-		registryCache.put(tenantId, new CachedTenantExperiments(loaded, nowNanos + CACHE_TTL_NANOS));
-		return loaded;
+		registryCache.put(tenantId, new CachedTenantExperiments(activeDescriptors, currentNanos + CACHE_TTL_NANOS));
+		return activeDescriptors;
 	}
 
-	public ResolvedExperimentMeta resolveExperimentForTenant(UUID tenantId, @Nullable String requested) {
+	public ResolvedExperimentMeta resolveExperimentForTenant(UUID tenantId, @Nullable String requestedExperimentKey) {
 		FeatureFlagService featureFlagService = requireFeatureFlagService();
-		if (requested == null || requested.isBlank()) {
+		if (requestedExperimentKey == null || requestedExperimentKey.isBlank()) {
 			return new ResolvedExperimentMeta(UxAnalyticsService.DEFAULT_EXPERIMENT_KEY, "control", "treatment", true);
 		}
-		String trimmed = requested.trim().toLowerCase(Locale.ROOT);
-		FeatureFlagDefinition builtin = featureFlagService.provider().definitions().get(trimmed);
-		if (builtin != null) {
-			if (builtin.category() == FeatureKey.Category.EXPERIMENT && builtin.exposeInCapabilities()) {
-				return new ResolvedExperimentMeta(trimmed, builtin.disabledVariant(), builtin.enabledVariant(), true);
+		String normalizedExperimentKey = requestedExperimentKey.trim().toLowerCase(Locale.ROOT);
+		FeatureFlagDefinition builtinDefinition = featureFlagService.provider().definitions().get(normalizedExperimentKey);
+		if (builtinDefinition != null) {
+			if (builtinDefinition.category() == FeatureKey.Category.EXPERIMENT && builtinDefinition.exposeInCapabilities()) {
+				return new ResolvedExperimentMeta(
+					normalizedExperimentKey,
+					builtinDefinition.disabledVariant(),
+					builtinDefinition.enabledVariant(),
+					true
+				);
 			}
-			throw new IllegalArgumentException("Unknown experimentKey: " + trimmed);
+			throw new IllegalArgumentException("Unknown experimentKey: " + normalizedExperimentKey);
 		}
-		Optional<TenantAbExperimentEntity> custom = tenantTx.executeAsTenantReadOnly(
+		Optional<TenantAbExperimentEntity> customExperiment = tenantTransactionExecutor.executeAsTenantReadOnly(
 			tenantId,
-			() -> tenantExperimentJpaRepository.findByTenantIdAndExperimentKey(tenantId, trimmed)
+			() -> tenantExperimentJpaRepository.findByTenantIdAndExperimentKey(tenantId, normalizedExperimentKey)
 		);
-		if (custom.isPresent()) {
-			TenantAbExperimentEntity e = custom.get();
-			return new ResolvedExperimentMeta(e.getExperimentKey(), e.getControlVariant(), e.getTreatmentVariant(), false);
+		if (customExperiment.isPresent()) {
+			TenantAbExperimentEntity experimentEntity = customExperiment.get();
+			return new ResolvedExperimentMeta(
+				experimentEntity.getExperimentKey(),
+				experimentEntity.getControlVariant(),
+				experimentEntity.getTreatmentVariant(),
+				false
+			);
 		}
-		throw new IllegalArgumentException("Unknown experimentKey: " + trimmed);
+		throw new IllegalArgumentException("Unknown experimentKey: " + normalizedExperimentKey);
 	}
 
 	public List<UxAnalyticsViews.TenantAbExperimentView> listExperiments(UUID tenantId) {
 		FeatureFlagService featureFlagService = requireFeatureFlagService();
-		Instant now = clock.instant();
-		return tenantTx.executeAsTenantReadOnly(tenantId, () -> {
-			List<UxAnalyticsViews.TenantAbExperimentView> result = new ArrayList<>();
-			for (FeatureFlagDefinition def : featureFlagService.provider().definitions().values()) {
-				if (def.category() != FeatureKey.Category.EXPERIMENT || !def.exposeInCapabilities()) {
+		Instant currentInstant = clock.instant();
+		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () -> {
+			List<UxAnalyticsViews.TenantAbExperimentView> experiments = new ArrayList<>();
+			for (FeatureFlagDefinition flagDefinition : featureFlagService.provider().definitions().values()) {
+				if (flagDefinition.category() != FeatureKey.Category.EXPERIMENT || !flagDefinition.exposeInCapabilities()) {
 					continue;
 				}
-				Optional<ExperimentRolloutOverrideEntity> ov =
-					overrideJpaRepository.findByTenantIdAndExperimentKey(tenantId, def.key());
-				int pct = ov.map(ExperimentRolloutOverrideEntity::getRolloutPercentage)
-					.orElseGet(() -> featureFlagService.defaultExperimentRolloutPercentage(def.key()));
-				String status = ov.map(ExperimentRolloutOverrideEntity::getStatus)
+				Optional<ExperimentRolloutOverrideEntity> rolloutOverride =
+					overrideJpaRepository.findByTenantIdAndExperimentKey(tenantId, flagDefinition.key());
+				int rolloutPercentage = rolloutOverride.map(ExperimentRolloutOverrideEntity::getRolloutPercentage)
+					.orElseGet(() -> featureFlagService.defaultExperimentRolloutPercentage(flagDefinition.key()));
+				String rolloutStatus = rolloutOverride.map(ExperimentRolloutOverrideEntity::getStatus)
 					.orElse(ExperimentRolloutOverrideEntity.STATUS_RUNNING);
-				String updatedBy = ov.map(ExperimentRolloutOverrideEntity::getUpdatedBy).orElse("system-config");
-				Instant updatedAt = ov.map(ExperimentRolloutOverrideEntity::getUpdatedAt).orElse(now);
-				long version = ov.map(ExperimentRolloutOverrideEntity::getVersion).orElse(0L);
-				UUID stableId = UUID.nameUUIDFromBytes((tenantId + ":" + def.key()).getBytes(StandardCharsets.UTF_8));
-				result.add(new UxAnalyticsViews.TenantAbExperimentView(
-					stableId,
+				String updatedBy = rolloutOverride.map(ExperimentRolloutOverrideEntity::getUpdatedBy).orElse("system-config");
+				Instant updatedAt = rolloutOverride.map(ExperimentRolloutOverrideEntity::getUpdatedAt).orElse(currentInstant);
+				long version = rolloutOverride.map(ExperimentRolloutOverrideEntity::getVersion).orElse(0L);
+				UUID deterministicCatalogId = UUID.nameUUIDFromBytes(
+					(tenantId + ":" + flagDefinition.key()).getBytes(StandardCharsets.UTF_8)
+				);
+				String experimentHypothesis = flagDefinition.description().isBlank()
+					? "대시보드 정산 인사이트 배너·빠른 작업 카드 노출에 따른 전환율 비교"
+					: flagDefinition.description();
+				experiments.add(new UxAnalyticsViews.TenantAbExperimentView(
+					deterministicCatalogId,
 					tenantId,
-					def.key(),
+					flagDefinition.key(),
 					"대시보드 정산 인사이트 레이아웃 기본 실험",
-					def.description().isBlank() ? "대시보드 정산 인사이트 배너·빠른 작업 카드 노출에 따른 전환율 비교" : def.description(),
+					experimentHypothesis,
 					"/",
 					"ab-treatment-recon-cta",
-					def.disabledVariant(),
-					def.enabledVariant(),
-					pct,
-					status,
+					flagDefinition.disabledVariant(),
+					flagDefinition.enabledVariant(),
+					rolloutPercentage,
+					rolloutStatus,
 					"BUILTIN_CATALOG",
-					def.expiresAt(),
+					flagDefinition.expiresAt(),
 					"system-config",
 					updatedBy,
-					ov.map(ExperimentRolloutOverrideEntity::getCreatedAt).orElse(now),
+					rolloutOverride.map(ExperimentRolloutOverrideEntity::getCreatedAt).orElse(currentInstant),
 					updatedAt,
 					version
 				));
 			}
-			for (TenantAbExperimentEntity custom : tenantExperimentJpaRepository.findByTenantIdOrderByCreatedAtDesc(tenantId)) {
-				result.add(toExperimentView(custom));
+			for (TenantAbExperimentEntity customExperiment : tenantExperimentJpaRepository.findByTenantIdOrderByCreatedAtDesc(tenantId)) {
+				experiments.add(toExperimentView(customExperiment));
 			}
-			return List.copyOf(result);
+			return List.copyOf(experiments);
 		});
 	}
 
@@ -210,88 +225,96 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 		@Nullable UUID actorUserId,
 		String actorLabel,
 		String actorRole,
-		UxAnalyticsViews.CreateTenantExperimentRequest request
+		UxAnalyticsViews.CreateTenantExperimentRequest createRequest
 	) {
 		FeatureFlagService featureFlagService = requireFeatureFlagService();
-		String normalizedKey = request.experimentKey().trim().toLowerCase(Locale.ROOT);
-		if (featureFlagService.provider().definitions().containsKey(normalizedKey)) {
-			throw new IllegalArgumentException("Experiment key collides with built-in catalog key: " + normalizedKey);
+		String normalizedExperimentKey = createRequest.experimentKey().trim().toLowerCase(Locale.ROOT);
+		if (featureFlagService.provider().definitions().containsKey(normalizedExperimentKey)) {
+			throw new IllegalArgumentException("Experiment key collides with built-in catalog key: " + normalizedExperimentKey);
 		}
-		int rolloutPct = request.rolloutPercentage() == null ? 50 : request.rolloutPercentage();
-		String targetRoute = (request.targetRoute() == null || request.targetRoute().isBlank()) ? "/" : request.targetRoute().trim();
-		String controlVariant = (request.controlVariant() == null || request.controlVariant().isBlank()) ? "control" : request.controlVariant().trim().toLowerCase(Locale.ROOT);
-		String treatmentVariant = (request.treatmentVariant() == null || request.treatmentVariant().isBlank()) ? "treatment" : request.treatmentVariant().trim().toLowerCase(Locale.ROOT);
-		String safeActor = (actorLabel == null || actorLabel.isBlank()) ? "tenant-admin" : actorLabel.trim();
-		Instant now = clock.instant();
+		int initialRolloutPercentage = createRequest.rolloutPercentage() == null ? 50 : createRequest.rolloutPercentage();
+		String targetRoute = (createRequest.targetRoute() == null || createRequest.targetRoute().isBlank())
+			? "/"
+			: createRequest.targetRoute().trim();
+		String controlVariantName = (createRequest.controlVariant() == null || createRequest.controlVariant().isBlank())
+			? "control"
+			: createRequest.controlVariant().trim().toLowerCase(Locale.ROOT);
+		String treatmentVariantName = (createRequest.treatmentVariant() == null || createRequest.treatmentVariant().isBlank())
+			? "treatment"
+			: createRequest.treatmentVariant().trim().toLowerCase(Locale.ROOT);
+		String normalizedActorLabel = (actorLabel == null || actorLabel.isBlank()) ? "tenant-admin" : actorLabel.trim();
+		Instant currentInstant = clock.instant();
 
-		TenantAbExperimentEntity saved = tenantTx.executeAsTenant(tenantId, () -> {
-			tenantTx.acquireAdvisoryXactLock("tenant-experiments:" + tenantId);
-			if (tenantExperimentJpaRepository.findByTenantIdAndExperimentKey(tenantId, normalizedKey).isPresent()) {
-				throw new IllegalArgumentException("Experiment already exists for tenant: " + normalizedKey);
+		TenantAbExperimentEntity savedExperiment = tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
+			tenantTransactionExecutor.acquireAdvisoryXactLock("tenant-experiments:" + tenantId);
+			if (tenantExperimentJpaRepository.findByTenantIdAndExperimentKey(tenantId, normalizedExperimentKey).isPresent()) {
+				throw new IllegalArgumentException("Experiment already exists for tenant: " + normalizedExperimentKey);
 			}
 			if (tenantExperimentJpaRepository.countByTenantId(tenantId) >= MAX_CUSTOM_EXPERIMENTS_PER_TENANT) {
-				throw new IllegalStateException("Maximum custom A/B experiments per tenant reached (" + MAX_CUSTOM_EXPERIMENTS_PER_TENANT + ")");
+				throw new IllegalStateException(
+					"Maximum custom A/B experiments per tenant reached (" + MAX_CUSTOM_EXPERIMENTS_PER_TENANT + ")"
+				);
 			}
-			TenantAbExperimentEntity entity = new TenantAbExperimentEntity(
+			TenantAbExperimentEntity newExperimentEntity = new TenantAbExperimentEntity(
 				UUID.randomUUID(),
 				tenantId,
-				normalizedKey,
-				request.name(),
-				request.hypothesis(),
+				normalizedExperimentKey,
+				createRequest.name(),
+				createRequest.hypothesis(),
 				targetRoute,
-				request.primaryConversionTrackId(),
-				controlVariant,
-				treatmentVariant,
-				rolloutPct,
-				request.expiresAt(),
-				safeActor,
-				now
+				createRequest.primaryConversionTrackId(),
+				controlVariantName,
+				treatmentVariantName,
+				initialRolloutPercentage,
+				createRequest.expiresAt(),
+				normalizedActorLabel,
+				currentInstant
 			);
-			TenantAbExperimentEntity persisted = tenantExperimentJpaRepository.saveAndFlush(entity);
+			TenantAbExperimentEntity persistedExperiment = tenantExperimentJpaRepository.saveAndFlush(newExperimentEntity);
 			securityAuditService.recordWithinTenantTransaction(
 				tenantId,
 				actorUserId,
-				safeActor,
+				normalizedActorLabel,
 				actorRole,
 				SecurityAuditService.CATEGORY_ACCESS_CONTROL,
 				"EXPERIMENT_CREATED",
 				"TENANT_AB_EXPERIMENT",
-				normalizedKey,
+				normalizedExperimentKey,
 				SecurityAuditService.OUTCOME_SUCCESS,
-				"experimentKey=" + normalizedKey + ", route=" + targetRoute + ", rollout=" + rolloutPct + "%"
+				"experimentKey=" + normalizedExperimentKey + ", route=" + targetRoute + ", rollout=" + initialRolloutPercentage + "%"
 			);
-			return persisted;
+			return persistedExperiment;
 		});
 
 		registryCache.remove(tenantId);
-		return toExperimentView(saved);
+		return toExperimentView(savedExperiment);
 	}
 
 	public UxAnalyticsViews.ExperimentRolloutControlView getControl(
 		UUID tenantId,
 		@Nullable String requestedExperimentKey
 	) {
-		ResolvedExperimentMeta meta = resolveExperimentForTenant(tenantId, requestedExperimentKey);
-		if (!meta.builtinCatalog()) {
-			TenantAbExperimentEntity custom = tenantTx.executeAsTenantReadOnly(
+		ResolvedExperimentMeta resolvedExperiment = resolveExperimentForTenant(tenantId, requestedExperimentKey);
+		if (!resolvedExperiment.builtinCatalog()) {
+			TenantAbExperimentEntity customExperiment = tenantTransactionExecutor.executeAsTenantReadOnly(
 				tenantId,
-				() -> tenantExperimentJpaRepository.findByTenantIdAndExperimentKey(tenantId, meta.experimentKey())
-					.orElseThrow(() -> new IllegalArgumentException("Unknown experimentKey: " + meta.experimentKey()))
+				() -> tenantExperimentJpaRepository.findByTenantIdAndExperimentKey(tenantId, resolvedExperiment.experimentKey())
+					.orElseThrow(() -> new IllegalArgumentException("Unknown experimentKey: " + resolvedExperiment.experimentKey()))
 			);
-			return toControlView(custom);
+			return toControlView(customExperiment);
 		}
 		FeatureFlagService featureFlagService = requireFeatureFlagService();
-		Optional<ExperimentRolloutOverrideEntity> found = tenantTx.executeAsTenantReadOnly(
+		Optional<ExperimentRolloutOverrideEntity> existingOverride = tenantTransactionExecutor.executeAsTenantReadOnly(
 			tenantId,
-			() -> overrideJpaRepository.findByTenantIdAndExperimentKey(tenantId, meta.experimentKey())
+			() -> overrideJpaRepository.findByTenantIdAndExperimentKey(tenantId, resolvedExperiment.experimentKey())
 		);
-		if (found.isPresent()) {
-			return toControlView(found.get());
+		if (existingOverride.isPresent()) {
+			return toControlView(existingOverride.get());
 		}
-		int defaultPct = featureFlagService.defaultExperimentRolloutPercentage(meta.experimentKey());
+		int defaultRolloutPercentage = featureFlagService.defaultExperimentRolloutPercentage(resolvedExperiment.experimentKey());
 		return new UxAnalyticsViews.ExperimentRolloutControlView(
-			meta.experimentKey(),
-			defaultPct,
+			resolvedExperiment.experimentKey(),
+			defaultRolloutPercentage,
 			ExperimentRolloutOverrideEntity.STATUS_RUNNING,
 			"DEFAULT_CONFIG",
 			"기본 OpenFeature 설정 비율 적용 중",
@@ -307,176 +330,209 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 		String actorLabel,
 		String actorRole,
 		@Nullable String requestedExperimentKey,
-		UxAnalyticsViews.UpdateExperimentRolloutRequest request
+		UxAnalyticsViews.UpdateExperimentRolloutRequest updateRequest
 	) {
-		ResolvedExperimentMeta meta = resolveExperimentForTenant(tenantId, requestedExperimentKey);
-		ResolvedAction resolved = resolveAction(request);
-		Instant now = clock.instant();
-		String safeActor = (actorLabel == null || actorLabel.isBlank()) ? "tenant-admin" : actorLabel.trim();
+		ResolvedExperimentMeta resolvedExperiment = resolveExperimentForTenant(tenantId, requestedExperimentKey);
+		ResolvedRolloutAction resolvedAction = resolveAction(updateRequest);
+		Instant currentInstant = clock.instant();
+		String normalizedActorLabel = (actorLabel == null || actorLabel.isBlank()) ? "tenant-admin" : actorLabel.trim();
 
-		if (!meta.builtinCatalog()) {
-			TenantAbExperimentEntity updatedCustom = tenantTx.executeAsTenant(tenantId, () -> {
-				tenantTx.acquireAdvisoryXactLock("experiment-rollout:" + tenantId + ":" + meta.experimentKey());
-				TenantAbExperimentEntity entity = tenantExperimentJpaRepository
-					.findByTenantIdAndExperimentKey(tenantId, meta.experimentKey())
-					.orElseThrow(() -> new IllegalArgumentException("Unknown experimentKey: " + meta.experimentKey()));
-				entity.applyRollout(resolved.percentage(), resolved.status(), safeActor, now);
-				TenantAbExperimentEntity persisted = tenantExperimentJpaRepository.saveAndFlush(entity);
-				recordRolloutAudit(tenantId, actorUserId, safeActor, actorRole, meta.experimentKey(), request, resolved);
-				return persisted;
+		if (!resolvedExperiment.builtinCatalog()) {
+			TenantAbExperimentEntity updatedCustomExperiment = tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
+				tenantTransactionExecutor.acquireAdvisoryXactLock(
+					"experiment-rollout:" + tenantId + ":" + resolvedExperiment.experimentKey()
+				);
+				TenantAbExperimentEntity experimentEntity = tenantExperimentJpaRepository
+					.findByTenantIdAndExperimentKey(tenantId, resolvedExperiment.experimentKey())
+					.orElseThrow(() -> new IllegalArgumentException("Unknown experimentKey: " + resolvedExperiment.experimentKey()));
+				experimentEntity.applyRollout(
+					resolvedAction.rolloutPercentage(),
+					resolvedAction.status(),
+					normalizedActorLabel,
+					currentInstant
+				);
+				TenantAbExperimentEntity persistedExperiment = tenantExperimentJpaRepository.saveAndFlush(experimentEntity);
+				recordRolloutAudit(
+					tenantId,
+					actorUserId,
+					normalizedActorLabel,
+					actorRole,
+					resolvedExperiment.experimentKey(),
+					updateRequest,
+					resolvedAction
+				);
+				return persistedExperiment;
 			});
 			registryCache.remove(tenantId);
-			return toControlView(updatedCustom);
+			return toControlView(updatedCustomExperiment);
 		}
 
-		ExperimentRolloutOverrideEntity saved = tenantTx.executeAsTenant(tenantId, () -> {
-			tenantTx.acquireAdvisoryXactLock("experiment-rollout:" + tenantId + ":" + meta.experimentKey());
-			Optional<ExperimentRolloutOverrideEntity> existing =
-				overrideJpaRepository.findByTenantIdAndExperimentKey(tenantId, meta.experimentKey());
-			ExperimentRolloutOverrideEntity entity;
-			if (existing.isPresent()) {
-				entity = existing.get();
-				entity.applyRollout(resolved.percentage(), resolved.status(), request.reason(), safeActor, now);
+		ExperimentRolloutOverrideEntity savedOverride = tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
+			tenantTransactionExecutor.acquireAdvisoryXactLock(
+				"experiment-rollout:" + tenantId + ":" + resolvedExperiment.experimentKey()
+			);
+			Optional<ExperimentRolloutOverrideEntity> existingOverride =
+				overrideJpaRepository.findByTenantIdAndExperimentKey(tenantId, resolvedExperiment.experimentKey());
+			ExperimentRolloutOverrideEntity overrideEntity;
+			if (existingOverride.isPresent()) {
+				overrideEntity = existingOverride.get();
+				overrideEntity.applyRollout(
+					resolvedAction.rolloutPercentage(),
+					resolvedAction.status(),
+					updateRequest.reason(),
+					normalizedActorLabel,
+					currentInstant
+				);
 			} else {
-				entity = new ExperimentRolloutOverrideEntity(
+				overrideEntity = new ExperimentRolloutOverrideEntity(
 					UUID.randomUUID(),
 					tenantId,
-					meta.experimentKey(),
-					resolved.percentage(),
-					resolved.status(),
-					request.reason(),
-					safeActor,
-					now
+					resolvedExperiment.experimentKey(),
+					resolvedAction.rolloutPercentage(),
+					resolvedAction.status(),
+					updateRequest.reason(),
+					normalizedActorLabel,
+					currentInstant
 				);
 			}
-			ExperimentRolloutOverrideEntity persisted = overrideJpaRepository.saveAndFlush(entity);
-			recordRolloutAudit(tenantId, actorUserId, safeActor, actorRole, meta.experimentKey(), request, resolved);
-			return persisted;
+			ExperimentRolloutOverrideEntity persistedOverride = overrideJpaRepository.saveAndFlush(overrideEntity);
+			recordRolloutAudit(
+				tenantId,
+				actorUserId,
+				normalizedActorLabel,
+				actorRole,
+				resolvedExperiment.experimentKey(),
+				updateRequest,
+				resolvedAction
+			);
+			return persistedOverride;
 		});
 
-		overrideCache.remove(tenantId + ":" + meta.experimentKey());
-		return toControlView(saved);
+		overrideCache.remove(tenantId + ":" + resolvedExperiment.experimentKey());
+		return toControlView(savedOverride);
 	}
 
 	private void recordRolloutAudit(
 		UUID tenantId,
 		@Nullable UUID actorUserId,
-		String safeActor,
+		String normalizedActorLabel,
 		String actorRole,
 		String experimentKey,
-		UxAnalyticsViews.UpdateExperimentRolloutRequest request,
-		ResolvedAction resolved
+		UxAnalyticsViews.UpdateExperimentRolloutRequest updateRequest,
+		ResolvedRolloutAction resolvedAction
 	) {
-		String detail = "experimentKey=" + experimentKey
-			+ ", action=" + request.action()
-			+ ", rolloutPercentage=" + resolved.percentage()
-			+ ", status=" + resolved.status()
-			+ (request.reason() != null && !request.reason().isBlank() ? ", reason=" + request.reason().trim() : "");
+		String auditDetail = "experimentKey=" + experimentKey
+			+ ", action=" + updateRequest.action()
+			+ ", rolloutPercentage=" + resolvedAction.rolloutPercentage()
+			+ ", status=" + resolvedAction.status()
+			+ (updateRequest.reason() != null && !updateRequest.reason().isBlank()
+				? ", reason=" + updateRequest.reason().trim()
+				: "");
 		securityAuditService.recordWithinTenantTransaction(
 			tenantId,
 			actorUserId,
-			safeActor,
+			normalizedActorLabel,
 			actorRole,
 			SecurityAuditService.CATEGORY_ACCESS_CONTROL,
-			resolved.auditAction(),
+			resolvedAction.auditAction(),
 			"EXPERIMENT_ROLLOUT",
 			experimentKey,
 			SecurityAuditService.OUTCOME_SUCCESS,
-			detail
+			auditDetail
 		);
 	}
 
-	private record ResolvedAction(int percentage, String status, String auditAction) {
+	private record ResolvedRolloutAction(int rolloutPercentage, String status, String auditAction) {
 	}
 
-	private static ResolvedAction resolveAction(UxAnalyticsViews.UpdateExperimentRolloutRequest request) {
-		return switch (request.action()) {
-			case "PROMOTE_TREATMENT" -> new ResolvedAction(
+	private static ResolvedRolloutAction resolveAction(UxAnalyticsViews.UpdateExperimentRolloutRequest updateRequest) {
+		return switch (updateRequest.action()) {
+			case "PROMOTE_TREATMENT" -> new ResolvedRolloutAction(
 				100,
 				ExperimentRolloutOverrideEntity.STATUS_PROMOTED_TREATMENT,
 				"EXPERIMENT_PROMOTED"
 			);
-			case "ROLLBACK_CONTROL" -> new ResolvedAction(
+			case "ROLLBACK_CONTROL" -> new ResolvedRolloutAction(
 				0,
 				ExperimentRolloutOverrideEntity.STATUS_ROLLED_BACK_CONTROL,
 				"EXPERIMENT_ROLLED_BACK"
 			);
-			case "PAUSE" -> new ResolvedAction(
+			case "PAUSE" -> new ResolvedRolloutAction(
 				0,
 				ExperimentRolloutOverrideEntity.STATUS_PAUSED,
 				"EXPERIMENT_PAUSED"
 			);
 			case "SET_ROLLOUT" -> {
-				int pct = request.rolloutPercentage() == null ? 50 : request.rolloutPercentage();
-				yield new ResolvedAction(
-					pct,
+				int targetPercentage = updateRequest.rolloutPercentage() == null ? 50 : updateRequest.rolloutPercentage();
+				yield new ResolvedRolloutAction(
+					targetPercentage,
 					ExperimentRolloutOverrideEntity.STATUS_RUNNING,
 					"EXPERIMENT_ROLLOUT_UPDATED"
 				);
 			}
-			default -> throw new IllegalArgumentException("Unsupported control action: " + request.action());
+			default -> throw new IllegalArgumentException("Unsupported control action: " + updateRequest.action());
 		};
 	}
 
 	private FeatureFlagService requireFeatureFlagService() {
-		FeatureFlagService svc = featureFlagServiceProvider.getIfAvailable();
-		if (svc == null) {
+		FeatureFlagService featureFlagService = featureFlagServiceProvider.getIfAvailable();
+		if (featureFlagService == null) {
 			throw new IllegalStateException("FeatureFlagService is not available");
 		}
-		return svc;
+		return featureFlagService;
 	}
 
-	private static UxAnalyticsViews.ExperimentRolloutControlView toControlView(ExperimentRolloutOverrideEntity entity) {
+	private static UxAnalyticsViews.ExperimentRolloutControlView toControlView(ExperimentRolloutOverrideEntity overrideEntity) {
 		return new UxAnalyticsViews.ExperimentRolloutControlView(
-			entity.getExperimentKey(),
-			entity.getRolloutPercentage(),
-			entity.getStatus(),
+			overrideEntity.getExperimentKey(),
+			overrideEntity.getRolloutPercentage(),
+			overrideEntity.getStatus(),
 			"TENANT_DB_OVERRIDE",
-			entity.getReason(),
-			entity.getUpdatedBy(),
-			entity.getUpdatedAt(),
-			entity.getVersion()
+			overrideEntity.getReason(),
+			overrideEntity.getUpdatedBy(),
+			overrideEntity.getUpdatedAt(),
+			overrideEntity.getVersion()
 		);
 	}
 
-	private static UxAnalyticsViews.ExperimentRolloutControlView toControlView(TenantAbExperimentEntity entity) {
-		String controlStatus = UxAnalyticsViews.ALLOWED_CONTROL_STATUSES.contains(entity.getStatus())
-			? entity.getStatus()
+	private static UxAnalyticsViews.ExperimentRolloutControlView toControlView(TenantAbExperimentEntity experimentEntity) {
+		String controlStatus = UxAnalyticsViews.ALLOWED_CONTROL_STATUSES.contains(experimentEntity.getStatus())
+			? experimentEntity.getStatus()
 			: ExperimentRolloutOverrideEntity.STATUS_PAUSED;
-		String hypothesis = entity.getHypothesis();
+		String hypothesis = experimentEntity.getHypothesis();
 		String truncatedReason = hypothesis.length() > 240 ? hypothesis.substring(0, 240) : hypothesis;
 		return new UxAnalyticsViews.ExperimentRolloutControlView(
-			entity.getExperimentKey(),
-			entity.getRolloutPercentage(),
+			experimentEntity.getExperimentKey(),
+			experimentEntity.getRolloutPercentage(),
 			controlStatus,
 			"TENANT_DB_OVERRIDE",
 			truncatedReason,
-			entity.getUpdatedBy(),
-			entity.getUpdatedAt(),
-			entity.getVersion()
+			experimentEntity.getUpdatedBy(),
+			experimentEntity.getUpdatedAt(),
+			experimentEntity.getVersion()
 		);
 	}
 
-	private static UxAnalyticsViews.TenantAbExperimentView toExperimentView(TenantAbExperimentEntity entity) {
+	private static UxAnalyticsViews.TenantAbExperimentView toExperimentView(TenantAbExperimentEntity experimentEntity) {
 		return new UxAnalyticsViews.TenantAbExperimentView(
-			entity.getId(),
-			entity.getTenantId(),
-			entity.getExperimentKey(),
-			entity.getName(),
-			entity.getHypothesis(),
-			entity.getTargetRoute(),
-			entity.getPrimaryConversionTrackId(),
-			entity.getControlVariant(),
-			entity.getTreatmentVariant(),
-			entity.getRolloutPercentage(),
-			entity.getStatus(),
+			experimentEntity.getId(),
+			experimentEntity.getTenantId(),
+			experimentEntity.getExperimentKey(),
+			experimentEntity.getName(),
+			experimentEntity.getHypothesis(),
+			experimentEntity.getTargetRoute(),
+			experimentEntity.getPrimaryConversionTrackId(),
+			experimentEntity.getControlVariant(),
+			experimentEntity.getTreatmentVariant(),
+			experimentEntity.getRolloutPercentage(),
+			experimentEntity.getStatus(),
 			"TENANT_CUSTOM",
-			entity.getExpiresAt(),
-			entity.getCreatedBy(),
-			entity.getUpdatedBy(),
-			entity.getCreatedAt(),
-			entity.getUpdatedAt(),
-			entity.getVersion()
+			experimentEntity.getExpiresAt(),
+			experimentEntity.getCreatedBy(),
+			experimentEntity.getUpdatedBy(),
+			experimentEntity.getCreatedAt(),
+			experimentEntity.getUpdatedAt(),
+			experimentEntity.getVersion()
 		);
 	}
 }

@@ -51,10 +51,10 @@ export function useUxAbReport() {
       return apiClient.listTenantExperiments(accessToken, signal);
     },
     fallbackError: "테넌트별 A/B 실험 목록 조회에 실패했습니다.",
-    onError: (msg) => notify("error", msg),
+    onError: (errorMessage) => notify("error", errorMessage),
   });
 
-  const resource = useAsyncResource<UxAbReportView>({
+  const reportResource = useAsyncResource<UxAbReportView>({
     enabled: Boolean(accessToken) && hasTenant,
     queryKey: `ux-ab:${accessToken ?? ""}:${experimentKey}:${windowDays}`,
     load: (signal) => {
@@ -64,7 +64,7 @@ export function useUxAbReport() {
       return apiClient.getUxAbReport(accessToken, experimentKey, windowDays, signal);
     },
     fallbackError: "UX · OpenFeature A/B 리포트 조회에 실패했습니다.",
-    onError: (msg) => notify("error", msg),
+    onError: (errorMessage) => notify("error", errorMessage),
   });
 
   const controlResource = useAsyncResource<ExperimentRolloutControlView>({
@@ -77,63 +77,63 @@ export function useUxAbReport() {
       return apiClient.getExperimentControl(accessToken, experimentKey, signal);
     },
     fallbackError: "OpenFeature A/B 런타임 제어 상태 조회에 실패했습니다.",
-    onError: (msg) => notify("error", msg),
+    onError: (errorMessage) => notify("error", errorMessage),
   });
 
   const createExperimentAction = useAsyncAction(
-    async (payload: CreateTenantExperimentRequest) => {
+    async (createRequest: CreateTenantExperimentRequest) => {
       if (!accessToken || !hasTenant) return false;
-      const created = await apiClient.createTenantExperiment(accessToken, payload);
-      setExperimentKey(created.experimentKey);
+      const createdExperiment = await apiClient.createTenantExperiment(accessToken, createRequest);
+      setExperimentKey(createdExperiment.experimentKey);
       experimentsResource.reload();
       await refreshCapabilities();
       notify(
         "success",
-        `새 테넌트 A/B 실험(${created.experimentKey})이 등록되어 OpenFeature 평가에 즉시 활성화되었습니다.`
+        `새 테넌트 A/B 실험(${createdExperiment.experimentKey})이 등록되어 OpenFeature 평가에 즉시 활성화되었습니다.`
       );
       return true;
     },
     {
       fallbackError: "새 테넌트 A/B 실험 등록에 실패했습니다.",
-      onError: (msg) => notify("error", msg),
+      onError: (errorMessage) => notify("error", errorMessage),
     }
   );
 
   const updateControlAction = useAsyncAction(
-    async (action: ExperimentRolloutAction, rolloutPercentage: number | null, reason: string) => {
+    async (action: ExperimentRolloutAction, rolloutPercentage: number | null, changeReason: string) => {
       if (!accessToken || !hasTenant) return;
-      const updated = await apiClient.updateExperimentControl(accessToken, experimentKey, {
+      const updatedControl = await apiClient.updateExperimentControl(accessToken, experimentKey, {
         action,
         rolloutPercentage,
-        reason: reason.trim() || null,
+        reason: changeReason.trim() || null,
       });
       experimentsResource.reload();
       controlResource.reload();
       await refreshCapabilities();
-      resource.reload();
+      reportResource.reload();
       notify(
         "success",
-        `OpenFeature A/B 비율이 Treatment ${updated.rolloutPercentage}% (${updated.status})로 즉시 반영되었습니다.`
+        `OpenFeature A/B 비율이 Treatment ${updatedControl.rolloutPercentage}% (${updatedControl.status})로 즉시 반영되었습니다.`
       );
     },
     {
       fallbackError: "OpenFeature A/B 런타임 제어 반영에 실패했습니다.",
-      onError: (msg) => notify("error", msg),
+      onError: (errorMessage) => notify("error", errorMessage),
     }
   );
 
   const flushAndRefreshAction = useAsyncAction(
     async () => {
-      const sent = await telemetry.flushNow();
-      resource.reload();
+      const flushedEventCount = await telemetry.flushNow();
+      reportResource.reload();
       notify(
         "success",
-        sent > 0
-          ? `대기 중 UX 태그 ${sent}건을 백엔드로 전송하고 A/B 리포트를 갱신했습니다.`
+        flushedEventCount > 0
+          ? `대기 중 UX 태그 ${flushedEventCount}건을 백엔드로 전송하고 A/B 리포트를 갱신했습니다.`
           : "최신 백엔드 A/B 리포트를 새로고침했습니다."
       );
     },
-    { fallbackError: "UX 이벤트 플러시에 실패했습니다.", onError: (msg) => notify("error", msg) }
+    { fallbackError: "UX 이벤트 플러시에 실패했습니다.", onError: (errorMessage) => notify("error", errorMessage) }
   );
 
   const simulateConversionAction = useAsyncAction(
@@ -171,31 +171,31 @@ export function useUxAbReport() {
           },
         ],
       });
-      resource.reload();
+      reportResource.reload();
       notify("success", "현재 OpenFeature 코호트 변형에 샘플 클릭·스크롤·전환 3건을 기록하고 리포트를 갱신했습니다.");
     },
-    { fallbackError: "샘플 UX 태그 전송에 실패했습니다.", onError: (msg) => notify("error", msg) }
+    { fallbackError: "샘플 UX 태그 전송에 실패했습니다.", onError: (errorMessage) => notify("error", errorMessage) }
   );
 
   const exportCsvAction = useAsyncAction(
     async () => {
       if (!accessToken || !hasTenant) return;
-      const csv = await apiClient.downloadUxAbReportCsv(accessToken, experimentKey, windowDays);
-      triggerCsvDownload(`ux-ab-report_${experimentKey}_${windowDays}d.csv`, csv);
+      const csvContent = await apiClient.downloadUxAbReportCsv(accessToken, experimentKey, windowDays);
+      triggerCsvDownload(`ux-ab-report_${experimentKey}_${windowDays}d.csv`, csvContent);
       notify("success", `OpenFeature A/B 리포트 CSV(${windowDays}일) 다운로드를 시작했습니다.`);
     },
-    { fallbackError: "UX A/B CSV 다운로드에 실패했습니다.", onError: (msg) => notify("error", msg) }
+    { fallbackError: "UX A/B CSV 다운로드에 실패했습니다.", onError: (errorMessage) => notify("error", errorMessage) }
   );
 
   function exportJsonReport() {
-    if (!resource.data) return;
-    const jsonText = JSON.stringify(resource.data, null, 2);
+    if (!reportResource.data) return;
+    const jsonText = JSON.stringify(reportResource.data, null, 2);
     triggerCsvDownload(`ux-ab-report_${experimentKey}_${windowDays}d.json`, jsonText, "application/json;charset=utf-8;");
     notify("success", "현재 A/B 통계 리포트 JSON 다운로드를 시작했습니다.");
   }
 
   const experiments = experimentsResource.data ?? [];
-  const selectedExperiment = experiments.find((item) => item.experimentKey === experimentKey);
+  const selectedExperiment = experiments.find((experiment) => experiment.experimentKey === experimentKey);
 
   return {
     experimentKey,
@@ -206,10 +206,10 @@ export function useUxAbReport() {
     hasTenant,
     windowDays,
     setWindowDays,
-    report: resource.data,
+    report: reportResource.data,
     control: controlResource.data,
-    isLoading: resource.isLoading,
-    errorMessage: resource.errorMessage,
+    isLoading: reportResource.isLoading,
+    errorMessage: reportResource.errorMessage,
     telemetry,
     flushing: flushAndRefreshAction.isRunning,
     simulating: simulateConversionAction.isRunning,
@@ -219,12 +219,12 @@ export function useUxAbReport() {
     flushAndRefresh: () => void flushAndRefreshAction.run(),
     simulateSampleBurst: () => void simulateConversionAction.run(),
     exportCsv: () => void exportCsvAction.run(),
-    createExperiment: async (payload: CreateTenantExperimentRequest) => {
-      const result = await createExperimentAction.run(payload);
-      return Boolean(result);
+    createExperiment: async (createRequest: CreateTenantExperimentRequest) => {
+      const createdSuccessfully = await createExperimentAction.run(createRequest);
+      return Boolean(createdSuccessfully);
     },
-    applyRolloutControl: (action: ExperimentRolloutAction, pct: number | null, reason: string) =>
-      void updateControlAction.run(action, pct, reason),
+    applyRolloutControl: (action: ExperimentRolloutAction, rolloutPercentage: number | null, changeReason: string) =>
+      void updateControlAction.run(action, rolloutPercentage, changeReason),
     exportJsonReport,
   };
 }

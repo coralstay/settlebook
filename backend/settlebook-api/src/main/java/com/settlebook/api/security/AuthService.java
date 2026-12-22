@@ -28,6 +28,7 @@ import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.kernel.event.UserAuthenticatedEvent;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -42,6 +43,7 @@ import java.util.UUID;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -79,6 +81,7 @@ public class AuthService {
 	private final MeterRegistry meterRegistry;
 	private final TenantTransactionExecutor tenantTx;
 	private final TransactionTemplate transactionTemplate;
+	private final ApplicationEventPublisher domainEventPublisher;
 	private final Clock clock;
 
 	public AuthService(
@@ -95,6 +98,7 @@ public class AuthService {
 		MeterRegistry meterRegistry,
 		TenantTransactionExecutor tenantTx,
 		PlatformTransactionManager transactionManager,
+		ApplicationEventPublisher domainEventPublisher,
 		Clock clock
 	) {
 		this.userRepository = userRepository;
@@ -110,6 +114,7 @@ public class AuthService {
 		this.meterRegistry = meterRegistry;
 		this.tenantTx = tenantTx;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
+		this.domainEventPublisher = domainEventPublisher;
 		this.clock = clock;
 	}
 
@@ -162,6 +167,14 @@ public class AuthService {
 			auditForUser(user, "AUTH_MFA_BACKUP_USED", "USER", user.getId().toString(),
 				SecurityAuditService.OUTCOME_SUCCESS, "remaining_codes=" + mfaOutcome.remainingBackupCodes().size());
 		}
+		domainEventPublisher.publishEvent(new UserAuthenticatedEvent(
+			user.getId(),
+			user.getTenantId(),
+			user.getRole(),
+			familyId,
+			user.isTotpEnabled(),
+			now
+		));
 		return tokens;
 	}
 

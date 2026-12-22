@@ -26,7 +26,7 @@ import { REPORT_WINDOW_PRESETS, useUxAbReport } from "@/components/analytics/use
 import { cn } from "@/lib/format";
 
 export default function UxAnalyticsLabPage() {
-  const vm = useUxAbReport();
+  const reportState = useUxAbReport();
 
   return (
     <div className="space-y-6" data-track-section="ux-analytics-lab">
@@ -54,7 +54,7 @@ export default function UxAnalyticsLabPage() {
               외부 유료 분석 SaaS 없이 프론트엔드에서 수집한 시맨틱 클릭(<code className="font-mono">data-track-id</code>),
               스크롤 깊이(25/50/75/100%), 분노 클릭, 브라우저 네이티브 Web Vitals를{" "}
               <code className="font-mono text-indigo-700">POST /api/v1/analytics/events</code>로 전송하고, 서버가
-              확정한 OpenFeature 변형(<code className="font-mono">{vm.experimentKey}</code>)과 결합해{" "}
+              확정한 OpenFeature 변형(<code className="font-mono">{reportState.experimentKey}</code>)과 결합해{" "}
               <code className="font-mono text-indigo-700">GET /api/v1/analytics/reports/ab-summary</code>에서 즉시
               리포트를 산출합니다.
             </p>
@@ -64,35 +64,35 @@ export default function UxAnalyticsLabPage() {
             <button
               type="button"
               data-track-id="ux-lab-toggle-consent"
-              onClick={() => vm.telemetry.setEnabled(!vm.telemetry.enabled)}
+              onClick={() => reportState.telemetry.setEnabled(!reportState.telemetry.enabled)}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer",
-                vm.telemetry.enabled
+                reportState.telemetry.enabled
                   ? "bg-emerald-50 border-emerald-300 text-emerald-800"
                   : "bg-slate-100 border-slate-300 text-slate-600"
               )}
             >
               <ShieldCheck className="h-3.5 w-3.5" />
-              {vm.telemetry.enabled ? "UX 태깅 활성 (Opt-in)" : "UX 태깅 중지 (Opt-out)"}
+              {reportState.telemetry.enabled ? "UX 태깅 활성 (Opt-in)" : "UX 태깅 중지 (Opt-out)"}
             </button>
             <button
               type="button"
               data-track-id="ux-lab-simulate-burst"
-              disabled={!vm.hasTenant || vm.simulating}
-              onClick={vm.simulateSampleBurst}
+              disabled={!reportState.hasTenant || reportState.simulating}
+              onClick={reportState.simulateSampleBurst}
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 transition cursor-pointer"
             >
               <Send className="h-3.5 w-3.5" />
-              {vm.simulating ? "전송 중..." : "샘플 A/B 전환 태그 전송"}
+              {reportState.simulating ? "전송 중..." : "샘플 A/B 전환 태그 전송"}
             </button>
             <button
               type="button"
               data-track-id="ux-lab-flush-refresh"
-              disabled={vm.flushing}
-              onClick={vm.flushAndRefresh}
+              disabled={reportState.flushing}
+              onClick={reportState.flushAndRefresh}
               className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer"
             >
-              <RefreshCw className={cn("h-3.5 w-3.5", (vm.flushing || vm.isLoading) && "animate-spin")} />
+              <RefreshCw className={cn("h-3.5 w-3.5", (reportState.flushing || reportState.isLoading) && "animate-spin")} />
               즉시 플러시 · 갱신
             </button>
           </div>
@@ -100,34 +100,34 @@ export default function UxAnalyticsLabPage() {
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-indigo-100 text-[11px] font-mono text-slate-600">
           <div className="flex flex-wrap items-center gap-3">
-            <span>할당 변형: <strong className="text-indigo-700">{vm.assignedVariant}</strong></span>
-            <span>코호트: <strong>{vm.telemetry.cohortId ?? "tenant-default"}</strong></span>
-            <span>대기 큐: <strong>{vm.telemetry.pendingCount}건</strong></span>
-            <span>세션 전송 완료: <strong>{vm.telemetry.flushedCount}건</strong></span>
+            <span>할당 변형: <strong className="text-indigo-700">{reportState.assignedVariant}</strong></span>
+            <span>코호트: <strong>{reportState.telemetry.cohortId ?? "tenant-default"}</strong></span>
+            <span>대기 큐: <strong>{reportState.telemetry.pendingCount}건</strong></span>
+            <span>세션 전송 완료: <strong>{reportState.telemetry.flushedCount}건</strong></span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {REPORT_WINDOW_PRESETS.map((days) => (
+            {REPORT_WINDOW_PRESETS.map((presetDays) => (
               <button
-                key={days}
+                key={presetDays}
                 type="button"
-                data-track-id={`ux-lab-window-${days}d`}
-                onClick={() => vm.setWindowDays(days)}
+                data-track-id={`ux-lab-window-${presetDays}d`}
+                onClick={() => reportState.setWindowDays(presetDays)}
                 className={cn(
                   "rounded-lg px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer",
-                  vm.windowDays === days
+                  reportState.windowDays === presetDays
                     ? "bg-slate-900 text-white"
                     : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100"
                 )}
               >
-                최근 {days}일
+                최근 {presetDays}일
               </button>
             ))}
             <button
               type="button"
               data-track-id="ux-lab-export-csv"
-              disabled={!vm.hasTenant || vm.exportingCsv}
-              onClick={vm.exportCsv}
+              disabled={!reportState.hasTenant || reportState.exportingCsv}
+              onClick={reportState.exportCsv}
               className="inline-flex items-center gap-1 rounded-lg bg-white border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
             >
               <Download className="h-3 w-3 text-emerald-600" />
@@ -136,8 +136,8 @@ export default function UxAnalyticsLabPage() {
             <button
               type="button"
               data-track-id="ux-lab-export-json"
-              disabled={!vm.report}
-              onClick={vm.exportJsonReport}
+              disabled={!reportState.report}
+              onClick={reportState.exportJsonReport}
               className="inline-flex items-center gap-1 rounded-lg bg-white border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
             >
               <FileJson className="h-3 w-3 text-indigo-600" />
@@ -147,39 +147,39 @@ export default function UxAnalyticsLabPage() {
         </div>
       </section>
 
-      {vm.errorMessage && (
+      {reportState.errorMessage && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
-          {vm.errorMessage}
+          {reportState.errorMessage}
         </div>
       )}
 
-      {vm.hasTenant && (
+      {reportState.hasTenant && (
         <TenantExperimentRegistryCard
-          experiments={vm.experiments}
-          selectedExperimentKey={vm.experimentKey}
-          canWrite={vm.canWrite}
-          creating={vm.creatingExperiment}
-          onSelect={vm.setExperimentKey}
-          onCreate={vm.createExperiment}
+          experiments={reportState.experiments}
+          selectedExperimentKey={reportState.experimentKey}
+          canWrite={reportState.canWrite}
+          creating={reportState.creatingExperiment}
+          onSelect={reportState.setExperimentKey}
+          onCreate={reportState.createExperiment}
         />
       )}
 
-      {vm.control && (
+      {reportState.control && (
         <ExperimentRolloutControlCard
-          key={vm.control.experimentKey}
-          control={vm.control}
-          canWrite={vm.canWrite}
-          updating={vm.updatingControl}
-          onApply={vm.applyRolloutControl}
+          key={reportState.control.experimentKey}
+          control={reportState.control}
+          canWrite={reportState.canWrite}
+          updating={reportState.updatingControl}
+          onApply={reportState.applyRolloutControl}
         />
       )}
 
-      {vm.report && <AbComparisonPanel report={vm.report} />}
+      {reportState.report && <AbComparisonPanel report={reportState.report} />}
 
       <LiveTagStreamCard
-        topElements={vm.report?.topElements ?? []}
-        routeBreakdown={vm.report?.routeBreakdown ?? []}
-        recentEvents={vm.telemetry.recentEvents}
+        topElements={reportState.report?.topElements ?? []}
+        routeBreakdown={reportState.report?.routeBreakdown ?? []}
+        recentEvents={reportState.telemetry.recentEvents}
       />
     </div>
   );
