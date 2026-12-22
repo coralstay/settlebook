@@ -29,6 +29,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 
 @Entity
@@ -90,6 +92,14 @@ public class TenantAbExperimentEntity extends AssignedIdEntity<UUID> {
 	@Column(name = "expires_at")
 	private @Nullable LocalDate expiresAt;
 
+	@JdbcTypeCode(SqlTypes.JSON)
+	@Column(name = "control_payload_json", nullable = false, columnDefinition = "jsonb")
+	private String controlPayloadJson;
+
+	@JdbcTypeCode(SqlTypes.JSON)
+	@Column(name = "treatment_payload_json", nullable = false, columnDefinition = "jsonb")
+	private String treatmentPayloadJson;
+
 	@Column(name = "created_by", nullable = false, updatable = false, length = 120)
 	private String createdBy;
 
@@ -124,13 +134,119 @@ public class TenantAbExperimentEntity extends AssignedIdEntity<UUID> {
 		String actor,
 		Instant now
 	) {
+		this(
+			id,
+			tenantId,
+			experimentKey,
+			name,
+			hypothesis,
+			targetRoute,
+			primaryConversionTrackId,
+			controlVariant,
+			treatmentVariant,
+			rolloutPercentage,
+			expiresAt,
+			"{}",
+			"{}",
+			actor,
+			now
+		);
+	}
+
+	public TenantAbExperimentEntity(
+		UUID id,
+		UUID tenantId,
+		String experimentKey,
+		String name,
+		String hypothesis,
+		String targetRoute,
+		@Nullable String primaryConversionTrackId,
+		String controlVariant,
+		String treatmentVariant,
+		int rolloutPercentage,
+		@Nullable LocalDate expiresAt,
+		String controlPayloadJson,
+		String treatmentPayloadJson,
+		String actor,
+		Instant now
+	) {
 		this.id = Objects.requireNonNull(id, "id must not be null");
 		this.tenantId = Objects.requireNonNull(tenantId, "tenantId must not be null");
-		String normKey = experimentKey == null ? "" : experimentKey.trim().toLowerCase(Locale.ROOT);
-		if (!KEY_RE.matcher(normKey).matches()) {
+		String normalizedKey = experimentKey == null ? "" : experimentKey.trim().toLowerCase(Locale.ROOT);
+		if (!KEY_RE.matcher(normalizedKey).matches()) {
 			throw new IllegalArgumentException("experimentKey must match ^[a-z][a-z0-9_]{2,63}$");
 		}
-		this.experimentKey = normKey;
+		this.experimentKey = normalizedKey;
+		applyValidatedDesignFields(name, hypothesis, targetRoute, primaryConversionTrackId, expiresAt, controlPayloadJson, treatmentPayloadJson);
+
+		String normalizedControl = (controlVariant == null || controlVariant.isBlank())
+			? "control"
+			: controlVariant.trim().toLowerCase(Locale.ROOT);
+		String normalizedTreatment = (treatmentVariant == null || treatmentVariant.isBlank())
+			? "treatment"
+			: treatmentVariant.trim().toLowerCase(Locale.ROOT);
+		if (!VARIANT_RE.matcher(normalizedControl).matches() || !VARIANT_RE.matcher(normalizedTreatment).matches()) {
+			throw new IllegalArgumentException("controlVariant and treatmentVariant must match ^[a-z][a-z0-9_-]{1,31}$");
+		}
+		if (normalizedControl.equals(normalizedTreatment)) {
+			throw new IllegalArgumentException("controlVariant and treatmentVariant must differ");
+		}
+		this.controlVariant = normalizedControl;
+		this.treatmentVariant = normalizedTreatment;
+		String safeActor = normalizeActor(actor);
+		this.createdBy = safeActor;
+		this.createdAt = Objects.requireNonNull(now, "now must not be null");
+		String initialStatus = rolloutPercentage == 100
+			? STATUS_PROMOTED_TREATMENT
+			: (rolloutPercentage == 0 ? STATUS_PAUSED : STATUS_RUNNING);
+		applyRollout(rolloutPercentage, initialStatus, safeActor, now);
+	}
+
+	public void updateMetadata(
+		String name,
+		String hypothesis,
+		String targetRoute,
+		@Nullable String primaryConversionTrackId,
+		@Nullable LocalDate expiresAt,
+		String controlPayloadJson,
+		String treatmentPayloadJson,
+		String actor,
+		Instant updatedAtInstant
+	) {
+		if (STATUS_ARCHIVED.equals(this.status)) {
+			throw new IllegalStateException("Archived experiment must be restored before editing: " + this.experimentKey);
+		}
+		applyValidatedDesignFields(name, hypothesis, targetRoute, primaryConversionTrackId, expiresAt, controlPayloadJson, treatmentPayloadJson);
+		this.updatedBy = normalizeActor(actor);
+		this.updatedAt = Objects.requireNonNull(updatedAtInstant, "updatedAtInstant must not be null");
+	}
+
+	public void archive(String actor, Instant archivedAtInstant) {
+		this.rolloutPercentage = 0;
+		this.status = STATUS_ARCHIVED;
+		this.updatedBy = normalizeActor(actor);
+		this.updatedAt = Objects.requireNonNull(archivedAtInstant, "archivedAtInstant must not be null");
+	}
+
+	public void restore(int nextRolloutPercentage, String actor, Instant restoredAtInstant) {
+		if (!STATUS_ARCHIVED.equals(this.status)) {
+			throw new IllegalStateException("Only ARCHIVED experiments can be restored: " + this.experimentKey);
+		}
+		String nextStatus = nextRolloutPercentage == 100
+			? STATUS_PROMOTED_TREATMENT
+			: (nextRolloutPercentage == 0 ? STATUS_PAUSED : STATUS_RUNNING);
+		applyRollout(nextRolloutPercentage, nextStatus, actor, restoredAtInstant);
+	}
+
+	private void applyValidatedDesignFields(
+		String name,
+		String hypothesis,
+		String targetRoute,
+		@Nullable String primaryConversionTrackId,
+		@Nullable LocalDate expiresAt,
+		String controlPayloadJson,
+		String treatmentPayloadJson
+	) {
 		if (name == null || name.isBlank() || name.trim().length() > 120) {
 			throw new IllegalArgumentException("name must be 1..120 non-blank characters");
 		}
@@ -139,41 +255,32 @@ public class TenantAbExperimentEntity extends AssignedIdEntity<UUID> {
 			throw new IllegalArgumentException("hypothesis must be 1..400 non-blank characters");
 		}
 		this.hypothesis = hypothesis.trim();
-		String normRoute = (targetRoute == null || targetRoute.isBlank()) ? "/" : targetRoute.trim();
-		if (!normRoute.startsWith("/") || normRoute.length() > 160) {
+		String normalizedRoute = (targetRoute == null || targetRoute.isBlank()) ? "/" : targetRoute.trim();
+		if (!normalizedRoute.startsWith("/") || normalizedRoute.length() > 160) {
 			throw new IllegalArgumentException("targetRoute must start with '/' and be <= 160 characters");
 		}
-		this.targetRoute = normRoute;
-		String normTrack = (primaryConversionTrackId == null || primaryConversionTrackId.isBlank())
+		this.targetRoute = normalizedRoute;
+		String normalizedTrackId = (primaryConversionTrackId == null || primaryConversionTrackId.isBlank())
 			? null
 			: primaryConversionTrackId.trim();
-		if (normTrack != null && normTrack.length() > 96) {
+		if (normalizedTrackId != null && normalizedTrackId.length() > 96) {
 			throw new IllegalArgumentException("primaryConversionTrackId length must be <= 96");
 		}
-		this.primaryConversionTrackId = normTrack;
-
-		String normControl = (controlVariant == null || controlVariant.isBlank())
-			? "control"
-			: controlVariant.trim().toLowerCase(Locale.ROOT);
-		String normTreatment = (treatmentVariant == null || treatmentVariant.isBlank())
-			? "treatment"
-			: treatmentVariant.trim().toLowerCase(Locale.ROOT);
-		if (!VARIANT_RE.matcher(normControl).matches() || !VARIANT_RE.matcher(normTreatment).matches()) {
-			throw new IllegalArgumentException("controlVariant and treatmentVariant must match ^[a-z][a-z0-9_-]{1,31}$");
-		}
-		if (normControl.equals(normTreatment)) {
-			throw new IllegalArgumentException("controlVariant and treatmentVariant must differ");
-		}
-		this.controlVariant = normControl;
-		this.treatmentVariant = normTreatment;
+		this.primaryConversionTrackId = normalizedTrackId;
 		this.expiresAt = expiresAt;
-		String safeActor = normalizeActor(actor);
-		this.createdBy = safeActor;
-		this.createdAt = Objects.requireNonNull(now, "now must not be null");
-		String initialStatus = rolloutPercentage == 100
-			? STATUS_PROMOTED_TREATMENT
-			: (rolloutPercentage == 0 ? STATUS_PAUSED : STATUS_RUNNING);
-		applyRollout(rolloutPercentage, initialStatus, safeActor, now);
+		this.controlPayloadJson = normalizePayloadJson(controlPayloadJson, "controlPayloadJson");
+		this.treatmentPayloadJson = normalizePayloadJson(treatmentPayloadJson, "treatmentPayloadJson");
+	}
+
+	private static String normalizePayloadJson(@Nullable String rawJson, String fieldName) {
+		String trimmedJson = (rawJson == null || rawJson.isBlank()) ? "{}" : rawJson.trim();
+		if (!trimmedJson.startsWith("{") || !trimmedJson.endsWith("}")) {
+			throw new IllegalArgumentException(fieldName + " must be a JSON object");
+		}
+		if (trimmedJson.length() > 4096) {
+			throw new IllegalArgumentException(fieldName + " length must be <= 4096");
+		}
+		return trimmedJson;
 	}
 
 	public void applyRollout(int percentage, String nextStatus, String actor, Instant now) {
@@ -257,6 +364,14 @@ public class TenantAbExperimentEntity extends AssignedIdEntity<UUID> {
 
 	public @Nullable LocalDate getExpiresAt() {
 		return expiresAt;
+	}
+
+	public String getControlPayloadJson() {
+		return controlPayloadJson == null ? "{}" : controlPayloadJson;
+	}
+
+	public String getTreatmentPayloadJson() {
+		return treatmentPayloadJson == null ? "{}" : treatmentPayloadJson;
 	}
 
 	public String getCreatedBy() {

@@ -20,6 +20,7 @@ package com.settlebook.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -406,13 +407,39 @@ class UxAnalyticsIntegrationTest {
 			.andExpect(jsonPath("$.length()").value(1))
 			.andExpect(jsonPath("$[0].experimentKey").value("dashboard_insight_layout"));
 
-		// Tenant A ingests UX events scoped to the new custom experiment -> server assigns sticky_card
+		// Tenant A ingests UX events: 1 exposed session (ASSIGNED + VIEWED + target CTA + unrelated CTA) + 1 unexposed session
 		Map<String, Object> customBatch = Map.of(
 			"events", List.of(
 				Map.of(
 					"sessionId", "sess-dyn-1",
 					"routePath", "/orders",
+					"eventType", "EXPERIMENT_EXPOSURE",
+					"exposureStage", "ASSIGNED",
+					"experimentKey", "refund_cta_test",
+					"viewportBucket", "DESKTOP"
+				),
+				Map.of(
+					"sessionId", "sess-dyn-1",
+					"routePath", "/orders",
+					"eventType", "EXPERIMENT_EXPOSURE",
+					"exposureStage", "VIEWED",
+					"experimentKey", "refund_cta_test",
+					"viewportBucket", "DESKTOP"
+				),
+				Map.of(
+					"sessionId", "sess-dyn-1",
+					"routePath", "/orders",
 					"eventType", "PAGE_VIEW",
+					"experimentKey", "refund_cta_test",
+					"viewportBucket", "DESKTOP"
+				),
+				Map.of(
+					"sessionId", "sess-dyn-1",
+					"routePath", "/orders",
+					"eventType", "CTA_CONVERSION",
+					"trackId", "unrelated-other-cta",
+					"trackSection", "orders-header",
+					"elementRole", "button",
 					"experimentKey", "refund_cta_test",
 					"viewportBucket", "DESKTOP"
 				),
@@ -425,6 +452,13 @@ class UxAnalyticsIntegrationTest {
 					"elementRole", "button",
 					"experimentKey", "refund_cta_test",
 					"viewportBucket", "DESKTOP"
+				),
+				Map.of(
+					"sessionId", "sess-unexposed-noise",
+					"routePath", "/ledgers",
+					"eventType", "PAGE_VIEW",
+					"experimentKey", "refund_cta_test",
+					"viewportBucket", "DESKTOP"
 				)
 			)
 		);
@@ -434,11 +468,11 @@ class UxAnalyticsIntegrationTest {
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(objectMapper.writeValueAsString(customBatch)))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.acceptedCount").value(2))
+			.andExpect(jsonPath("$.acceptedCount").value(6))
 			.andExpect(jsonPath("$.assignedExperimentKey").value("refund_cta_test"))
 			.andExpect(jsonPath("$.assignedVariant").value("sticky_card"));
 
-		// Tenant report bundle returns both built-in and custom experiments with custom variant comparison
+		// Tenant report bundle scopes denominator to exposed sessions and conversions to primaryConversionTrackId
 		mockMvc.perform(get("/api/v1/analytics/reports/tenant-bundle")
 				.param("days", "14")
 				.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokenA))
@@ -446,11 +480,69 @@ class UxAnalyticsIntegrationTest {
 			.andExpect(jsonPath("$.tenantId").value(tenantA.toString()))
 			.andExpect(jsonPath("$.experiments.length()").value(2))
 			.andExpect(jsonPath("$.experiments[1].experiment.experimentKey").value("refund_cta_test"))
-			.andExpect(jsonPath("$.experiments[1].report.totalEvents").value(2))
+			.andExpect(jsonPath("$.experiments[1].report.totalSessions").value(1))
 			.andExpect(jsonPath("$.experiments[1].report.comparison.controlVariant").value("legacy_btn"))
 			.andExpect(jsonPath("$.experiments[1].report.comparison.treatmentVariant").value("sticky_card"))
+			.andExpect(jsonPath("$.experiments[1].report.comparison.expectedTreatmentRolloutPct").value(100))
 			.andExpect(jsonPath("$.experiments[1].report.variants[1].variant").value("sticky_card"))
+			.andExpect(jsonPath("$.experiments[1].report.variants[1].assignedExposures").value(1))
+			.andExpect(jsonPath("$.experiments[1].report.variants[1].viewedExposures").value(1))
 			.andExpect(jsonPath("$.experiments[1].report.variants[1].ctaConversions").value(1));
+
+		// PATCH updates experiment metadata and variant payloads
+		mockMvc.perform(patch("/api/v1/analytics/experiments/refund_cta_test")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokenA)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of(
+					"name", "주문 환불 CTA 하단 카드 v2",
+					"hypothesis", "개선된 안내 문구와 하단 고정 카드로 부분 환불 완료율을 높인다",
+					"targetRoute", "/orders",
+					"primaryConversionTrackId", "order-refund-submit",
+					"controlPayload", Map.of("ctaLabel", "기존 환불"),
+					"treatmentPayload", Map.of("ctaLabel", "빠른 부분 환불")
+				))))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.name").value("주문 환불 CTA 하단 카드 v2"))
+			.andExpect(jsonPath("$.treatmentPayload.ctaLabel").value("빠른 부분 환불"));
+
+		// Archive disables experiment in capabilities and blocks PATCH until restored
+		mockMvc.perform(post("/api/v1/analytics/experiments/refund_cta_test/archive")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokenA)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of("reason", "실험 종료 보관"))))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("ARCHIVED"))
+			.andExpect(jsonPath("$.rolloutPercentage").value(0));
+
+		mockMvc.perform(get("/api/v1/capabilities")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokenA)
+				.header(CapabilitiesController.COHORT_HEADER, "cohort-dyn-1"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.experiments.refund_cta_test").doesNotExist());
+
+		mockMvc.perform(patch("/api/v1/analytics/experiments/refund_cta_test")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokenA)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of(
+					"name", "보관 중 수정 차단",
+					"hypothesis", "보관 상태에서는 수정이 거절되어야 한다"
+				))))
+			.andExpect(status().isConflict());
+
+		// Restore re-activates experiment at requested rollout percentage
+		mockMvc.perform(post("/api/v1/analytics/experiments/refund_cta_test/restore")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokenA)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of("rolloutPercentage", 100, "reason", "재검증 복구"))))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("PROMOTED_TREATMENT"))
+			.andExpect(jsonPath("$.rolloutPercentage").value(100));
+
+		mockMvc.perform(get("/api/v1/capabilities")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokenA)
+				.header(CapabilitiesController.COHORT_HEADER, "cohort-dyn-1"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.experiments.refund_cta_test").value("sticky_card"));
 
 		// Accessible tenants endpoint returns only Tenant A for TENANT_ADMIN, and includes both for SUPER_ADMIN
 		mockMvc.perform(get("/api/v1/analytics/tenants")

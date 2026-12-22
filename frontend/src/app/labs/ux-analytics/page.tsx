@@ -22,6 +22,7 @@ import { AbComparisonPanel } from "@/components/analytics/ab-comparison-panel";
 import { AcquisitionFunnelCard } from "@/components/analytics/acquisition-funnel-card";
 import { ExperimentRolloutControlCard } from "@/components/analytics/experiment-rollout-control-card";
 import { LiveTagStreamCard } from "@/components/analytics/live-tag-stream-card";
+import { SampleSizeCalculatorCard } from "@/components/analytics/sample-size-calculator-card";
 import { TenantExperimentRegistryCard } from "@/components/analytics/tenant-experiment-registry-card";
 import { REPORT_WINDOW_PRESETS, useUxAbReport } from "@/components/analytics/use-ux-ab-report";
 import { cn } from "@/lib/format";
@@ -160,8 +161,12 @@ export default function UxAnalyticsLabPage() {
           selectedExperimentKey={reportState.experimentKey}
           canWrite={reportState.canWrite}
           creating={reportState.creatingExperiment}
+          mutatingExperiment={reportState.mutatingExperiment}
           onSelect={reportState.setExperimentKey}
           onCreate={reportState.createExperiment}
+          onUpdate={reportState.updateExperiment}
+          onArchive={reportState.archiveExperiment}
+          onRestore={reportState.restoreExperiment}
         />
       )}
 
@@ -176,6 +181,8 @@ export default function UxAnalyticsLabPage() {
       )}
 
       {reportState.report && <AbComparisonPanel report={reportState.report} />}
+
+      <SampleSizeCalculatorCard />
 
       {reportState.acquisitionSummary && (
         <AcquisitionFunnelCard summary={reportState.acquisitionSummary} />

@@ -79,6 +79,8 @@ describe("UxAnalyticsLabPage", () => {
       expect(screen.getByText(/테넌트별 A\/B 실험 설계 레지스트리/)).toBeTruthy();
       expect(screen.getByText(/런타임 OpenFeature A\/B 제어면/)).toBeTruthy();
       expect(screen.getByText(/유입 귀속 · 로그인 전환 퍼널/)).toBeTruthy();
+      expect(screen.getByText(/최소 표본 크기 · 예상 실험 기간 계산기/)).toBeTruthy();
+      expect(screen.getByTestId("srm-status-badge").textContent).toContain("배분 비율 정상");
     });
     expect(listExperimentsSpy).toHaveBeenCalledTimes(1);
     expect(getReportSpy).toHaveBeenCalledTimes(1);

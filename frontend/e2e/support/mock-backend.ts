@@ -925,6 +925,113 @@ export class MockBackend {
           }
           return respond(200, makePublicTenantPortal({ tenantCode: normalizedCode }));
         }
+        const patchExperimentMatch = /^PATCH \/api\/v1\/analytics\/experiments\/([^/]+)$/.exec(key);
+        if (patchExperimentMatch) {
+          const targetExperimentKey = decodeURIComponent(patchExperimentMatch[1] ?? "");
+          const updatePayload = (body ?? {}) as {
+            name?: string;
+            hypothesis?: string;
+            targetRoute?: string | null;
+            primaryConversionTrackId?: string | null;
+            expiresAt?: string | null;
+            controlPayload?: Record<string, string> | null;
+            treatmentPayload?: Record<string, string> | null;
+          };
+          const existingExperiment = this.tenantExperiments.find(
+            (item) => item.experimentKey === targetExperimentKey
+          );
+          if (!existingExperiment) {
+            return respond(400, { detail: "Unknown experimentKey" });
+          }
+          const updatedExperiment: TenantAbExperimentView = {
+            ...existingExperiment,
+            name: updatePayload.name ?? existingExperiment.name,
+            hypothesis: updatePayload.hypothesis ?? existingExperiment.hypothesis,
+            targetRoute:
+              updatePayload.targetRoute && updatePayload.targetRoute.trim() !== ""
+                ? updatePayload.targetRoute
+                : existingExperiment.targetRoute,
+            primaryConversionTrackId:
+              updatePayload.primaryConversionTrackId === undefined
+                ? existingExperiment.primaryConversionTrackId
+                : updatePayload.primaryConversionTrackId,
+            expiresAt:
+              updatePayload.expiresAt === undefined
+                ? existingExperiment.expiresAt
+                : updatePayload.expiresAt,
+            controlPayload: updatePayload.controlPayload ?? existingExperiment.controlPayload,
+            treatmentPayload: updatePayload.treatmentPayload ?? existingExperiment.treatmentPayload,
+            updatedBy: this.session?.email ?? "admin@settlebook.dev",
+            updatedAt: "2026-12-22T06:30:00Z",
+            version: existingExperiment.version + 1,
+          };
+          this.tenantExperiments = this.tenantExperiments.map((item) =>
+            item.experimentKey === targetExperimentKey ? updatedExperiment : item
+          );
+          return respond(200, updatedExperiment);
+        }
+        const archiveExperimentMatch = /^POST \/api\/v1\/analytics\/experiments\/([^/]+)\/archive$/.exec(key);
+        if (archiveExperimentMatch) {
+          const targetExperimentKey = decodeURIComponent(archiveExperimentMatch[1] ?? "");
+          const existingExperiment = this.tenantExperiments.find(
+            (item) => item.experimentKey === targetExperimentKey
+          );
+          if (!existingExperiment) {
+            return respond(400, { detail: "Unknown experimentKey" });
+          }
+          const archivedExperiment: TenantAbExperimentView = {
+            ...existingExperiment,
+            rolloutPercentage: 0,
+            status: "ARCHIVED",
+            updatedBy: this.session?.email ?? "admin@settlebook.dev",
+            updatedAt: "2026-12-22T06:35:00Z",
+            version: existingExperiment.version + 1,
+          };
+          this.tenantExperiments = this.tenantExperiments.map((item) =>
+            item.experimentKey === targetExperimentKey ? archivedExperiment : item
+          );
+          this.experiments = Object.fromEntries(
+            Object.entries(this.experiments).filter(([entryKey]) => entryKey !== targetExperimentKey)
+          );
+          return respond(200, archivedExperiment);
+        }
+        const restoreExperimentMatch = /^POST \/api\/v1\/analytics\/experiments\/([^/]+)\/restore$/.exec(key);
+        if (restoreExperimentMatch) {
+          const targetExperimentKey = decodeURIComponent(restoreExperimentMatch[1] ?? "");
+          const lifecycleRequest = (body ?? {}) as { rolloutPercentage?: number | null };
+          const restoredRollout = lifecycleRequest.rolloutPercentage ?? 50;
+          const existingExperiment = this.tenantExperiments.find(
+            (item) => item.experimentKey === targetExperimentKey
+          );
+          if (!existingExperiment) {
+            return respond(400, { detail: "Unknown experimentKey" });
+          }
+          const restoredStatus =
+            restoredRollout === 100
+              ? "PROMOTED_TREATMENT"
+              : restoredRollout === 0
+                ? "PAUSED"
+                : "RUNNING";
+          const restoredExperiment: TenantAbExperimentView = {
+            ...existingExperiment,
+            rolloutPercentage: restoredRollout,
+            status: restoredStatus,
+            updatedBy: this.session?.email ?? "admin@settlebook.dev",
+            updatedAt: "2026-12-22T06:40:00Z",
+            version: existingExperiment.version + 1,
+          };
+          this.tenantExperiments = this.tenantExperiments.map((item) =>
+            item.experimentKey === targetExperimentKey ? restoredExperiment : item
+          );
+          this.experiments = {
+            ...this.experiments,
+            [targetExperimentKey]:
+              restoredRollout >= 50
+                ? existingExperiment.treatmentVariant
+                : existingExperiment.controlVariant,
+          };
+          return respond(200, restoredExperiment);
+        }
         const getExpControl = /^GET \/api\/v1\/analytics\/experiments\/([^/]+)\/control$/.exec(key);
         if (getExpControl) {
           const expKey = decodeURIComponent(getExpControl[1] ?? "");

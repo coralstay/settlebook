@@ -34,6 +34,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -45,6 +46,8 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 @RequiredArgsConstructor
@@ -60,7 +63,11 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final ObjectProvider<FeatureFlagService> featureFlagServiceProvider;
 	private final SecurityAuditService securityAuditService;
+	private final ObjectMapper objectMapper;
 	private final Clock clock;
+
+	private static final TypeReference<Map<String, String>> STRING_MAP_TYPE = new TypeReference<>() {
+	};
 
 	private final Map<String, CachedRolloutOverride> overrideCache = new ConcurrentHashMap<>();
 	private final Map<UUID, CachedTenantExperiments> registryCache = new ConcurrentHashMap<>();
@@ -75,7 +82,9 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 		String experimentKey,
 		String controlVariant,
 		String treatmentVariant,
-		boolean builtinCatalog
+		boolean builtinCatalog,
+		int rolloutPercentage,
+		@Nullable String primaryConversionTrackId
 	) {
 	}
 
@@ -136,18 +145,21 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 
 	public ResolvedExperimentMeta resolveExperimentForTenant(UUID tenantId, @Nullable String requestedExperimentKey) {
 		FeatureFlagService featureFlagService = requireFeatureFlagService();
-		if (requestedExperimentKey == null || requestedExperimentKey.isBlank()) {
-			return new ResolvedExperimentMeta(UxAnalyticsService.DEFAULT_EXPERIMENT_KEY, "control", "treatment", true);
-		}
-		String normalizedExperimentKey = requestedExperimentKey.trim().toLowerCase(Locale.ROOT);
+		String normalizedExperimentKey = (requestedExperimentKey == null || requestedExperimentKey.isBlank())
+			? UxAnalyticsService.DEFAULT_EXPERIMENT_KEY
+			: requestedExperimentKey.trim().toLowerCase(Locale.ROOT);
 		FeatureFlagDefinition builtinDefinition = featureFlagService.provider().definitions().get(normalizedExperimentKey);
 		if (builtinDefinition != null) {
 			if (builtinDefinition.category() == FeatureKey.Category.EXPERIMENT && builtinDefinition.exposeInCapabilities()) {
+				int effectiveRolloutPercentage = findRolloutPercentage(tenantId, normalizedExperimentKey)
+					.orElseGet(() -> featureFlagService.defaultExperimentRolloutPercentage(normalizedExperimentKey));
 				return new ResolvedExperimentMeta(
 					normalizedExperimentKey,
 					builtinDefinition.disabledVariant(),
 					builtinDefinition.enabledVariant(),
-					true
+					true,
+					effectiveRolloutPercentage,
+					null
 				);
 			}
 			throw new IllegalArgumentException("Unknown experimentKey: " + normalizedExperimentKey);
@@ -162,7 +174,9 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 				experimentEntity.getExperimentKey(),
 				experimentEntity.getControlVariant(),
 				experimentEntity.getTreatmentVariant(),
-				false
+				false,
+				experimentEntity.getRolloutPercentage(),
+				experimentEntity.getPrimaryConversionTrackId()
 			);
 		}
 		throw new IllegalArgumentException("Unknown experimentKey: " + normalizedExperimentKey);
@@ -206,6 +220,8 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 					rolloutStatus,
 					"BUILTIN_CATALOG",
 					flagDefinition.expiresAt(),
+					Map.of(),
+					Map.of(),
 					"system-config",
 					updatedBy,
 					rolloutOverride.map(ExperimentRolloutOverrideEntity::getCreatedAt).orElse(currentInstant),
@@ -242,6 +258,8 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 		String treatmentVariantName = (createRequest.treatmentVariant() == null || createRequest.treatmentVariant().isBlank())
 			? "treatment"
 			: createRequest.treatmentVariant().trim().toLowerCase(Locale.ROOT);
+		String controlPayloadJson = serializePayloadMap(createRequest.controlPayload());
+		String treatmentPayloadJson = serializePayloadMap(createRequest.treatmentPayload());
 		String normalizedActorLabel = (actorLabel == null || actorLabel.isBlank()) ? "tenant-admin" : actorLabel.trim();
 		Instant currentInstant = clock.instant();
 
@@ -267,6 +285,8 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 				treatmentVariantName,
 				initialRolloutPercentage,
 				createRequest.expiresAt(),
+				controlPayloadJson,
+				treatmentPayloadJson,
 				normalizedActorLabel,
 				currentInstant
 			);
@@ -288,6 +308,165 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 
 		registryCache.remove(tenantId);
 		return toExperimentView(savedExperiment);
+	}
+
+	public UxAnalyticsViews.TenantAbExperimentView updateExperiment(
+		UUID tenantId,
+		@Nullable UUID actorUserId,
+		String actorLabel,
+		String actorRole,
+		String requestedExperimentKey,
+		UxAnalyticsViews.UpdateTenantExperimentRequest updateRequest
+	) {
+		ResolvedExperimentMeta resolvedExperiment = resolveExperimentForTenant(tenantId, requestedExperimentKey);
+		if (resolvedExperiment.builtinCatalog()) {
+			throw new IllegalArgumentException("Built-in catalog experiment metadata cannot be modified: " + resolvedExperiment.experimentKey());
+		}
+		String normalizedActorLabel = (actorLabel == null || actorLabel.isBlank()) ? "tenant-admin" : actorLabel.trim();
+		String targetRoute = (updateRequest.targetRoute() == null || updateRequest.targetRoute().isBlank())
+			? "/"
+			: updateRequest.targetRoute().trim();
+		Instant currentInstant = clock.instant();
+
+		TenantAbExperimentEntity updatedExperiment = tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
+			tenantTransactionExecutor.acquireAdvisoryXactLock(
+				"experiment-rollout:" + tenantId + ":" + resolvedExperiment.experimentKey()
+			);
+			TenantAbExperimentEntity experimentEntity = tenantExperimentJpaRepository
+				.findByTenantIdAndExperimentKey(tenantId, resolvedExperiment.experimentKey())
+				.orElseThrow(() -> new IllegalArgumentException("Unknown experimentKey: " + resolvedExperiment.experimentKey()));
+			String nextControlPayloadJson = updateRequest.controlPayload() == null
+				? experimentEntity.getControlPayloadJson()
+				: serializePayloadMap(updateRequest.controlPayload());
+			String nextTreatmentPayloadJson = updateRequest.treatmentPayload() == null
+				? experimentEntity.getTreatmentPayloadJson()
+				: serializePayloadMap(updateRequest.treatmentPayload());
+			experimentEntity.updateMetadata(
+				updateRequest.name(),
+				updateRequest.hypothesis(),
+				targetRoute,
+				updateRequest.primaryConversionTrackId(),
+				updateRequest.expiresAt(),
+				nextControlPayloadJson,
+				nextTreatmentPayloadJson,
+				normalizedActorLabel,
+				currentInstant
+			);
+			TenantAbExperimentEntity persistedExperiment = tenantExperimentJpaRepository.saveAndFlush(experimentEntity);
+			securityAuditService.recordWithinTenantTransaction(
+				tenantId,
+				actorUserId,
+				normalizedActorLabel,
+				actorRole,
+				SecurityAuditService.CATEGORY_ACCESS_CONTROL,
+				"EXPERIMENT_METADATA_UPDATED",
+				"TENANT_AB_EXPERIMENT",
+				resolvedExperiment.experimentKey(),
+				SecurityAuditService.OUTCOME_SUCCESS,
+				"experimentKey=" + resolvedExperiment.experimentKey() + ", route=" + targetRoute
+			);
+			return persistedExperiment;
+		});
+
+		registryCache.remove(tenantId);
+		return toExperimentView(updatedExperiment);
+	}
+
+	public UxAnalyticsViews.TenantAbExperimentView archiveExperiment(
+		UUID tenantId,
+		@Nullable UUID actorUserId,
+		String actorLabel,
+		String actorRole,
+		String requestedExperimentKey,
+		UxAnalyticsViews.@Nullable ExperimentLifecycleRequest lifecycleRequest
+	) {
+		ResolvedExperimentMeta resolvedExperiment = resolveExperimentForTenant(tenantId, requestedExperimentKey);
+		if (resolvedExperiment.builtinCatalog()) {
+			throw new IllegalArgumentException("Built-in catalog experiment cannot be archived: " + resolvedExperiment.experimentKey());
+		}
+		String normalizedActorLabel = (actorLabel == null || actorLabel.isBlank()) ? "tenant-admin" : actorLabel.trim();
+		String auditReason = (lifecycleRequest != null && lifecycleRequest.reason() != null && !lifecycleRequest.reason().isBlank())
+			? lifecycleRequest.reason().trim()
+			: "operator-archive";
+		Instant currentInstant = clock.instant();
+
+		TenantAbExperimentEntity archivedExperiment = tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
+			tenantTransactionExecutor.acquireAdvisoryXactLock(
+				"experiment-rollout:" + tenantId + ":" + resolvedExperiment.experimentKey()
+			);
+			TenantAbExperimentEntity experimentEntity = tenantExperimentJpaRepository
+				.findByTenantIdAndExperimentKey(tenantId, resolvedExperiment.experimentKey())
+				.orElseThrow(() -> new IllegalArgumentException("Unknown experimentKey: " + resolvedExperiment.experimentKey()));
+			experimentEntity.archive(normalizedActorLabel, currentInstant);
+			TenantAbExperimentEntity persistedExperiment = tenantExperimentJpaRepository.saveAndFlush(experimentEntity);
+			securityAuditService.recordWithinTenantTransaction(
+				tenantId,
+				actorUserId,
+				normalizedActorLabel,
+				actorRole,
+				SecurityAuditService.CATEGORY_ACCESS_CONTROL,
+				"EXPERIMENT_ARCHIVED",
+				"TENANT_AB_EXPERIMENT",
+				resolvedExperiment.experimentKey(),
+				SecurityAuditService.OUTCOME_SUCCESS,
+				"experimentKey=" + resolvedExperiment.experimentKey() + ", reason=" + auditReason
+			);
+			return persistedExperiment;
+		});
+
+		registryCache.remove(tenantId);
+		return toExperimentView(archivedExperiment);
+	}
+
+	public UxAnalyticsViews.TenantAbExperimentView restoreExperiment(
+		UUID tenantId,
+		@Nullable UUID actorUserId,
+		String actorLabel,
+		String actorRole,
+		String requestedExperimentKey,
+		UxAnalyticsViews.@Nullable ExperimentLifecycleRequest lifecycleRequest
+	) {
+		ResolvedExperimentMeta resolvedExperiment = resolveExperimentForTenant(tenantId, requestedExperimentKey);
+		if (resolvedExperiment.builtinCatalog()) {
+			throw new IllegalArgumentException("Built-in catalog experiment cannot be restored: " + resolvedExperiment.experimentKey());
+		}
+		int restoredRolloutPercentage = (lifecycleRequest != null && lifecycleRequest.rolloutPercentage() != null)
+			? lifecycleRequest.rolloutPercentage()
+			: 50;
+		String normalizedActorLabel = (actorLabel == null || actorLabel.isBlank()) ? "tenant-admin" : actorLabel.trim();
+		String auditReason = (lifecycleRequest != null && lifecycleRequest.reason() != null && !lifecycleRequest.reason().isBlank())
+			? lifecycleRequest.reason().trim()
+			: "operator-restore";
+		Instant currentInstant = clock.instant();
+
+		TenantAbExperimentEntity restoredExperiment = tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
+			tenantTransactionExecutor.acquireAdvisoryXactLock(
+				"experiment-rollout:" + tenantId + ":" + resolvedExperiment.experimentKey()
+			);
+			TenantAbExperimentEntity experimentEntity = tenantExperimentJpaRepository
+				.findByTenantIdAndExperimentKey(tenantId, resolvedExperiment.experimentKey())
+				.orElseThrow(() -> new IllegalArgumentException("Unknown experimentKey: " + resolvedExperiment.experimentKey()));
+			experimentEntity.restore(restoredRolloutPercentage, normalizedActorLabel, currentInstant);
+			TenantAbExperimentEntity persistedExperiment = tenantExperimentJpaRepository.saveAndFlush(experimentEntity);
+			securityAuditService.recordWithinTenantTransaction(
+				tenantId,
+				actorUserId,
+				normalizedActorLabel,
+				actorRole,
+				SecurityAuditService.CATEGORY_ACCESS_CONTROL,
+				"EXPERIMENT_RESTORED",
+				"TENANT_AB_EXPERIMENT",
+				resolvedExperiment.experimentKey(),
+				SecurityAuditService.OUTCOME_SUCCESS,
+				"experimentKey=" + resolvedExperiment.experimentKey()
+					+ ", rolloutPercentage=" + restoredRolloutPercentage
+					+ ", reason=" + auditReason
+			);
+			return persistedExperiment;
+		});
+
+		registryCache.remove(tenantId);
+		return toExperimentView(restoredExperiment);
 	}
 
 	public UxAnalyticsViews.ExperimentRolloutControlView getControl(
@@ -513,7 +692,7 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 		);
 	}
 
-	private static UxAnalyticsViews.TenantAbExperimentView toExperimentView(TenantAbExperimentEntity experimentEntity) {
+	private UxAnalyticsViews.TenantAbExperimentView toExperimentView(TenantAbExperimentEntity experimentEntity) {
 		return new UxAnalyticsViews.TenantAbExperimentView(
 			experimentEntity.getId(),
 			experimentEntity.getTenantId(),
@@ -528,11 +707,32 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 			experimentEntity.getStatus(),
 			"TENANT_CUSTOM",
 			experimentEntity.getExpiresAt(),
+			deserializePayloadMap(experimentEntity.getControlPayloadJson()),
+			deserializePayloadMap(experimentEntity.getTreatmentPayloadJson()),
 			experimentEntity.getCreatedBy(),
 			experimentEntity.getUpdatedBy(),
 			experimentEntity.getCreatedAt(),
 			experimentEntity.getUpdatedAt(),
 			experimentEntity.getVersion()
 		);
+	}
+
+	private String serializePayloadMap(@Nullable Map<String, String> payloadMap) {
+		if (payloadMap == null || payloadMap.isEmpty()) {
+			return "{}";
+		}
+		return objectMapper.writeValueAsString(new LinkedHashMap<>(payloadMap));
+	}
+
+	private Map<String, String> deserializePayloadMap(@Nullable String rawPayloadJson) {
+		if (rawPayloadJson == null || rawPayloadJson.isBlank() || "{}".equals(rawPayloadJson.trim())) {
+			return Map.of();
+		}
+		try {
+			Map<String, String> parsedMap = objectMapper.readValue(rawPayloadJson, STRING_MAP_TYPE);
+			return parsedMap == null ? Map.of() : Map.copyOf(parsedMap);
+		} catch (RuntimeException ignored) {
+			return Map.of();
+		}
 	}
 }

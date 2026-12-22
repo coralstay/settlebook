@@ -53,6 +53,18 @@ test("navigates separated labs hub and verifies first-party UX tagging with Open
   await page.getByRole("button", { name: /실험 설계 저장 및 즉시 활성화/ }).click();
   await expect(page.getByRole("tab", { name: /refund_cta_test/ })).toBeVisible();
   expect(backend.requestsTo("POST", "/api/v1/analytics/experiments").length).toBe(1);
+
+  await page.getByRole("button", { name: /가설 · 메타 수정/ }).click();
+  await page.getByRole("button", { name: /실험 수정 저장/ }).click();
+  expect(backend.requestsTo("PATCH", "/api/v1/analytics/experiments/refund_cta_test").length).toBe(1);
+
+  await page.getByRole("button", { name: /실험 보관 \(중단\)/ }).click();
+  expect(backend.requestsTo("POST", "/api/v1/analytics/experiments/refund_cta_test/archive").length).toBe(1);
+  await page.getByRole("button", { name: /실험 복구 \(50% 재개\)/ }).click();
+  expect(backend.requestsTo("POST", "/api/v1/analytics/experiments/refund_cta_test/restore").length).toBe(1);
+
+  await expect(page.getByTestId("srm-status-badge")).toContainText("배분 비율 정상");
+  await expect(page.getByText(/최소 표본 크기 · 예상 실험 기간 계산기/)).toBeVisible();
   await expect(page.getByText(/유입 귀속 · 로그인 전환 퍼널/)).toBeVisible();
   expect(backend.requestsTo("GET", "/api/v1/analytics/reports/acquisition-summary").length).toBeGreaterThanOrEqual(1);
 });

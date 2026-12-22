@@ -24,6 +24,7 @@ import {
   type ExperimentRolloutAction,
   type ExperimentRolloutControlView,
   type TenantAbExperimentView,
+  type UpdateTenantExperimentRequest,
   type UxAbReportView,
 } from "@/api/client";
 import { useUxTelemetry } from "@/components/analytics/ux-telemetry-provider";
@@ -109,6 +110,56 @@ export function useUxAbReport() {
     },
     {
       fallbackError: "새 테넌트 A/B 실험 등록에 실패했습니다.",
+      onError: (errorMessage) => notify("error", errorMessage),
+    }
+  );
+
+  const updateExperimentAction = useAsyncAction(
+    async (targetKey: string, updatePayload: UpdateTenantExperimentRequest) => {
+      if (!accessToken || !hasTenant) return false;
+      await apiClient.updateTenantExperiment(accessToken, targetKey, updatePayload);
+      experimentsResource.reload();
+      reportResource.reload();
+      notify("success", `테넌트 A/B 실험(${targetKey}) 메타데이터를 수정했습니다.`);
+      return true;
+    },
+    {
+      fallbackError: "테넌트 A/B 실험 수정에 실패했습니다.",
+      onError: (errorMessage) => notify("error", errorMessage),
+    }
+  );
+
+  const archiveExperimentAction = useAsyncAction(
+    async (targetKey: string) => {
+      if (!accessToken || !hasTenant) return false;
+      await apiClient.archiveTenantExperiment(accessToken, targetKey, { reason: "console-archive" });
+      experimentsResource.reload();
+      controlResource.reload();
+      await refreshCapabilities();
+      notify("success", `테넌트 A/B 실험(${targetKey})을 보관(ARCHIVED) 처리했습니다.`);
+      return true;
+    },
+    {
+      fallbackError: "테넌트 A/B 실험 보관에 실패했습니다.",
+      onError: (errorMessage) => notify("error", errorMessage),
+    }
+  );
+
+  const restoreExperimentAction = useAsyncAction(
+    async (targetKey: string) => {
+      if (!accessToken || !hasTenant) return false;
+      await apiClient.restoreTenantExperiment(accessToken, targetKey, {
+        rolloutPercentage: 50,
+        reason: "console-restore",
+      });
+      experimentsResource.reload();
+      controlResource.reload();
+      await refreshCapabilities();
+      notify("success", `테넌트 A/B 실험(${targetKey})을 50% 비율로 복구했습니다.`);
+      return true;
+    },
+    {
+      fallbackError: "테넌트 A/B 실험 복구에 실패했습니다.",
       onError: (errorMessage) => notify("error", errorMessage),
     }
   );
@@ -232,12 +283,28 @@ export function useUxAbReport() {
     exportingCsv: exportCsvAction.isRunning,
     updatingControl: updateControlAction.isRunning,
     creatingExperiment: createExperimentAction.isRunning,
+    mutatingExperiment:
+      updateExperimentAction.isRunning ||
+      archiveExperimentAction.isRunning ||
+      restoreExperimentAction.isRunning,
     flushAndRefresh: () => void flushAndRefreshAction.run(),
     simulateSampleBurst: () => void simulateConversionAction.run(),
     exportCsv: () => void exportCsvAction.run(),
     createExperiment: async (createRequest: CreateTenantExperimentRequest) => {
       const createdSuccessfully = await createExperimentAction.run(createRequest);
       return Boolean(createdSuccessfully);
+    },
+    updateExperiment: async (targetKey: string, updatePayload: UpdateTenantExperimentRequest) => {
+      const updatedSuccessfully = await updateExperimentAction.run(targetKey, updatePayload);
+      return Boolean(updatedSuccessfully);
+    },
+    archiveExperiment: async (targetKey: string) => {
+      const archivedSuccessfully = await archiveExperimentAction.run(targetKey);
+      return Boolean(archivedSuccessfully);
+    },
+    restoreExperiment: async (targetKey: string) => {
+      const restoredSuccessfully = await restoreExperimentAction.run(targetKey);
+      return Boolean(restoredSuccessfully);
     },
     applyRolloutControl: (action: ExperimentRolloutAction, rolloutPercentage: number | null, changeReason: string) =>
       void updateControlAction.run(action, rolloutPercentage, changeReason),

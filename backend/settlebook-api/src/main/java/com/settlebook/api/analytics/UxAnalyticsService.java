@@ -79,6 +79,11 @@ public class UxAnalyticsService {
 			String experimentKey = resolveExperimentKey(eventInput.experimentKey(), capabilities);
 			String experimentVariant = capabilities.experiments().getOrDefault(experimentKey, "control");
 			Short scrollDepthPercent = eventInput.scrollDepthPct() == null ? null : eventInput.scrollDepthPct().shortValue();
+			String resolvedExposureStage = "EXPERIMENT_EXPOSURE".equals(eventInput.eventType())
+				? (eventInput.exposureStage() == null || eventInput.exposureStage().isBlank()
+					? "ASSIGNED"
+					: eventInput.exposureStage())
+				: null;
 			telemetryEntities.add(new UxTelemetryEventEntity(
 				UUID.randomUUID(),
 				tenantId,
@@ -96,6 +101,7 @@ public class UxAnalyticsService {
 				experimentKey,
 				experimentVariant,
 				eventInput.viewportBucket(),
+				resolvedExposureStage,
 				currentInstant
 			));
 		}
@@ -127,7 +133,9 @@ public class UxAnalyticsService {
 				fromInclusiveUtc,
 				currentInstant,
 				resolvedExperiment.controlVariant(),
-				resolvedExperiment.treatmentVariant()
+				resolvedExperiment.treatmentVariant(),
+				resolvedExperiment.rolloutPercentage(),
+				resolvedExperiment.primaryConversionTrackId()
 			)
 		);
 	}
@@ -180,6 +188,9 @@ public class UxAnalyticsService {
 		for (UxAnalyticsViews.TenantAbExperimentView experiment : tenantExperiments) {
 			UxAnalyticsViews.ExperimentRolloutControlView rolloutControl =
 				rolloutControlService.getControl(tenantId, experiment.experimentKey());
+			String primaryTrackIdFilter = "TENANT_CUSTOM".equals(experiment.source())
+				? experiment.primaryConversionTrackId()
+				: null;
 			UxAnalyticsViews.UxAbReportView abReport = tenantTransactionExecutor.executeAsTenantReadOnly(
 				tenantId,
 				() -> analyticsRepository.fetchAggregatedReport(
@@ -189,7 +200,9 @@ public class UxAnalyticsService {
 					fromInclusiveUtc,
 					currentInstant,
 					experiment.controlVariant(),
-					experiment.treatmentVariant()
+					experiment.treatmentVariant(),
+					rolloutControl.rolloutPercentage(),
+					primaryTrackIdFilter
 				)
 			);
 			reportEntries.add(new UxAnalyticsViews.TenantExperimentReportEntryView(experiment, rolloutControl, abReport));
@@ -229,7 +242,9 @@ public class UxAnalyticsService {
 				String.valueOf(variantMetrics.rageClicks()),
 				variantMetrics.p95LcpMs() == null ? "" : String.valueOf(variantMetrics.p95LcpMs()),
 				variantMetrics.p95InpMs() == null ? "" : String.valueOf(variantMetrics.p95InpMs()),
-				"scroll25=" + variantMetrics.scrollDepth25RatePct() + "%,scroll50=" + variantMetrics.scrollDepth50RatePct()
+				"assignedExposures=" + variantMetrics.assignedExposures()
+					+ ",viewedExposures=" + variantMetrics.viewedExposures()
+					+ ",scroll25=" + variantMetrics.scrollDepth25RatePct() + "%,scroll50=" + variantMetrics.scrollDepth50RatePct()
 					+ "%,scroll100=" + variantMetrics.scrollDepth100RatePct() + "%"
 			);
 		}
@@ -251,6 +266,8 @@ public class UxAnalyticsService {
 			"",
 			"verdict=" + statisticalComparison.verdict() + ";z=" + statisticalComparison.zScore() + ";p=" + statisticalComparison.pValue()
 				+ ";ci95=[" + statisticalComparison.confidenceInterval95LowPct() + "%," + statisticalComparison.confidenceInterval95HighPct() + "%]"
+				+ ";srmDetected=" + statisticalComparison.sampleRatioMismatchDetected()
+				+ ";srmP=" + statisticalComparison.sampleRatioPValue()
 		);
 
 		for (UxAnalyticsViews.TrackedElementSummaryView trackedElement : abReport.topElements()) {

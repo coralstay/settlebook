@@ -1116,6 +1116,8 @@ export function makeAbVariantMetrics(
   return {
     variant: "control",
     uniqueSessions: 40,
+    assignedExposures: 40,
+    viewedExposures: 36,
     pageViews: 96,
     uiClicks: 62,
     ctaConversions: 8,
@@ -1150,6 +1152,10 @@ export function makeAbStatisticalComparison(
     confidenceInterval95HighPct: 52.29,
     statisticallySignificant: true,
     minSessionsPerVariant: 20,
+    expectedTreatmentRolloutPct: 50,
+    sampleRatioChiSquare: 0.0,
+    sampleRatioPValue: 1.0,
+    sampleRatioMismatchDetected: false,
     verdict: "TREATMENT_WINS",
     ...overrides,
   };
@@ -1247,6 +1253,8 @@ export function makeTenantAbExperiment(
     status: "RUNNING",
     source: "BUILTIN_CATALOG",
     expiresAt: "2027-06-30",
+    controlPayload: {},
+    treatmentPayload: {},
     createdBy: "system-config",
     updatedBy: "system-config",
     createdAt: "2026-12-22T03:00:00Z",

@@ -32,7 +32,10 @@ import org.jspecify.annotations.Nullable;
 public final class AbExperimentStatistics {
 
 	public static final int MIN_SESSIONS_PER_VARIANT = 20;
+	public static final int MIN_TOTAL_SESSIONS_FOR_SRM = 30;
 	public static final double ALPHA_SIGNIFICANCE = 0.05;
+	public static final double SAMPLE_RATIO_MISMATCH_ALPHA = 0.01;
+	public static final int DEFAULT_EXPECTED_ROLLOUT_PERCENT = 50;
 	private static final double Z_CRITICAL_95 = 1.959963984540054;
 	private static final int TOP_ELEMENTS_LIMIT = 15;
 	private static final int ROUTE_BREAKDOWN_LIMIT = 20;
@@ -46,8 +49,33 @@ public final class AbExperimentStatistics {
 		@Nullable Integer scrollDepthPct,
 		@Nullable String vitalName,
 		@Nullable Long vitalValueMillis,
-		String experimentVariant
+		String experimentVariant,
+		@Nullable String exposureStage
 	) {
+		public TelemetrySample(
+			String sessionId,
+			String routePath,
+			String eventType,
+			@Nullable String trackId,
+			@Nullable String trackSection,
+			@Nullable Integer scrollDepthPct,
+			@Nullable String vitalName,
+			@Nullable Long vitalValueMillis,
+			String experimentVariant
+		) {
+			this(
+				sessionId,
+				routePath,
+				eventType,
+				trackId,
+				trackSection,
+				scrollDepthPct,
+				vitalName,
+				vitalValueMillis,
+				experimentVariant,
+				null
+			);
+		}
 	}
 
 	private AbExperimentStatistics() {
@@ -162,18 +190,54 @@ public final class AbExperimentStatistics {
 		String controlVariantName,
 		String treatmentVariantName
 	) {
-		String ctrlKey = (controlVariantName == null || controlVariantName.isBlank()) ? "control" : controlVariantName;
-		String trtKey = (treatmentVariantName == null || treatmentVariantName.isBlank()) ? "treatment" : treatmentVariantName;
-		Map<String, UxAnalyticsViews.AbVariantMetricsView> ordered = new LinkedHashMap<>();
-		ordered.put(ctrlKey, emptyVariant(ctrlKey));
-		ordered.put(trtKey, emptyVariant(trtKey));
-		for (UxAnalyticsViews.AbVariantMetricsView v : rawVariants) {
-			ordered.put(v.variant(), v);
+		return assembleReport(
+			experimentKey,
+			windowDays,
+			totalEvents,
+			totalSessions,
+			rawVariants,
+			topElements,
+			routeBreakdown,
+			generatedAt,
+			controlVariantName,
+			treatmentVariantName,
+			DEFAULT_EXPECTED_ROLLOUT_PERCENT
+		);
+	}
+
+	public static UxAnalyticsViews.UxAbReportView assembleReport(
+		String experimentKey,
+		int windowDays,
+		long totalEvents,
+		long totalSessions,
+		List<UxAnalyticsViews.AbVariantMetricsView> rawVariants,
+		List<UxAnalyticsViews.TrackedElementSummaryView> topElements,
+		List<UxAnalyticsViews.RouteEngagementView> routeBreakdown,
+		Instant generatedAt,
+		String controlVariantName,
+		String treatmentVariantName,
+		int expectedTreatmentRolloutPercent
+	) {
+		String resolvedControlName = (controlVariantName == null || controlVariantName.isBlank())
+			? "control"
+			: controlVariantName;
+		String resolvedTreatmentName = (treatmentVariantName == null || treatmentVariantName.isBlank())
+			? "treatment"
+			: treatmentVariantName;
+		Map<String, UxAnalyticsViews.AbVariantMetricsView> orderedVariants = new LinkedHashMap<>();
+		orderedVariants.put(resolvedControlName, emptyVariant(resolvedControlName));
+		orderedVariants.put(resolvedTreatmentName, emptyVariant(resolvedTreatmentName));
+		for (UxAnalyticsViews.AbVariantMetricsView variantMetrics : rawVariants) {
+			orderedVariants.put(variantMetrics.variant(), variantMetrics);
 		}
-		List<UxAnalyticsViews.AbVariantMetricsView> variantViews = List.copyOf(ordered.values());
-		UxAnalyticsViews.AbVariantMetricsView control = ordered.get(ctrlKey);
-		UxAnalyticsViews.AbVariantMetricsView treatment = ordered.get(trtKey);
-		UxAnalyticsViews.AbStatisticalComparisonView comparison = compareTwoProportions(control, treatment);
+		List<UxAnalyticsViews.AbVariantMetricsView> variantViews = List.copyOf(orderedVariants.values());
+		UxAnalyticsViews.AbVariantMetricsView controlMetrics = orderedVariants.get(resolvedControlName);
+		UxAnalyticsViews.AbVariantMetricsView treatmentMetrics = orderedVariants.get(resolvedTreatmentName);
+		UxAnalyticsViews.AbStatisticalComparisonView statisticalComparison = compareTwoProportions(
+			controlMetrics,
+			treatmentMetrics,
+			expectedTreatmentRolloutPercent
+		);
 
 		return new UxAnalyticsViews.UxAbReportView(
 			experimentKey,
@@ -182,7 +246,7 @@ public final class AbExperimentStatistics {
 			totalSessions,
 			generatedAt,
 			variantViews,
-			comparison,
+			statisticalComparison,
 			topElements,
 			routeBreakdown
 		);
@@ -190,7 +254,7 @@ public final class AbExperimentStatistics {
 
 	public static UxAnalyticsViews.AbVariantMetricsView emptyVariant(String variant) {
 		return new UxAnalyticsViews.AbVariantMetricsView(
-			variant, 0L, 0L, 0L, 0L, 0L, 0.0, 0.0, 0.0, 0.0, 0.0, 0L, 0.0, null, null, null
+			variant, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0.0, 0.0, 0.0, 0.0, 0.0, 0L, 0.0, null, null, null
 		);
 	}
 
@@ -210,48 +274,77 @@ public final class AbExperimentStatistics {
 	}
 
 	/**
-	 * Two-proportion z-test (pooled standard error for hypothesis test, unpooled Wald 95% CI for effect size).
+	 * Two-proportion z-test + Pearson Chi-Square Sample Ratio Mismatch (SRM) goodness-of-fit test.
 	 */
 	public static UxAnalyticsViews.AbStatisticalComparisonView compareTwoProportions(
 		UxAnalyticsViews.AbVariantMetricsView control,
 		UxAnalyticsViews.AbVariantMetricsView treatment
 	) {
-		long n1 = control.uniqueSessions();
-		long x1 = Math.min(control.convertedSessions(), n1);
-		long n2 = treatment.uniqueSessions();
-		long x2 = Math.min(treatment.convertedSessions(), n2);
+		return compareTwoProportions(control, treatment, DEFAULT_EXPECTED_ROLLOUT_PERCENT);
+	}
 
-		double p1 = n1 > 0 ? (double) x1 / n1 : 0.0;
-		double p2 = n2 > 0 ? (double) x2 / n2 : 0.0;
-		double absLift = (p2 - p1) * 100.0;
-		double relLift = p1 > 0.0 ? ((p2 - p1) / p1) * 100.0 : 0.0;
+	public static UxAnalyticsViews.AbStatisticalComparisonView compareTwoProportions(
+		UxAnalyticsViews.AbVariantMetricsView control,
+		UxAnalyticsViews.AbVariantMetricsView treatment,
+		int expectedTreatmentRolloutPercent
+	) {
+		int clampedExpectedRolloutPercent = Math.max(0, Math.min(100, expectedTreatmentRolloutPercent));
+		long controlSessions = control.uniqueSessions();
+		long controlConversions = Math.min(control.convertedSessions(), controlSessions);
+		long treatmentSessions = treatment.uniqueSessions();
+		long treatmentConversions = Math.min(treatment.convertedSessions(), treatmentSessions);
+
+		double controlRate = controlSessions > 0 ? (double) controlConversions / controlSessions : 0.0;
+		double treatmentRate = treatmentSessions > 0 ? (double) treatmentConversions / treatmentSessions : 0.0;
+		double absoluteLiftPercent = (treatmentRate - controlRate) * 100.0;
+		double relativeLiftPercent = controlRate > 0.0 ? ((treatmentRate - controlRate) / controlRate) * 100.0 : 0.0;
 
 		double zScore = 0.0;
 		double pValue = 1.0;
-		double ciLowPct = 0.0;
-		double ciHighPct = 0.0;
+		double confidenceIntervalLowPercent = 0.0;
+		double confidenceIntervalHighPercent = 0.0;
 
-		if (n1 > 0 && n2 > 0) {
-			double pooled = (double) (x1 + x2) / (n1 + n2);
-			double sePooled = Math.sqrt(pooled * (1.0 - pooled) * (1.0 / n1 + 1.0 / n2));
-			if (sePooled > 0.0) {
-				zScore = (p2 - p1) / sePooled;
+		if (controlSessions > 0 && treatmentSessions > 0) {
+			double pooledConversionRate = (double) (controlConversions + treatmentConversions)
+				/ (controlSessions + treatmentSessions);
+			double pooledStandardError = Math.sqrt(
+				pooledConversionRate * (1.0 - pooledConversionRate)
+					* (1.0 / controlSessions + 1.0 / treatmentSessions)
+			);
+			if (pooledStandardError > 0.0) {
+				zScore = (treatmentRate - controlRate) / pooledStandardError;
 				pValue = twoSidedNormalPValue(zScore);
 			}
-			double seUnpooled = Math.sqrt((p1 * (1.0 - p1)) / n1 + (p2 * (1.0 - p2)) / n2);
-			ciLowPct = Math.max(-100.0, Math.min(100.0, ((p2 - p1) - Z_CRITICAL_95 * seUnpooled) * 100.0));
-			ciHighPct = Math.max(-100.0, Math.min(100.0, ((p2 - p1) + Z_CRITICAL_95 * seUnpooled) * 100.0));
+			double unpooledStandardError = Math.sqrt(
+				(controlRate * (1.0 - controlRate)) / controlSessions
+					+ (treatmentRate * (1.0 - treatmentRate)) / treatmentSessions
+			);
+			confidenceIntervalLowPercent = Math.max(
+				-100.0,
+				Math.min(100.0, ((treatmentRate - controlRate) - Z_CRITICAL_95 * unpooledStandardError) * 100.0)
+			);
+			confidenceIntervalHighPercent = Math.max(
+				-100.0,
+				Math.min(100.0, ((treatmentRate - controlRate) + Z_CRITICAL_95 * unpooledStandardError) * 100.0)
+			);
 		}
 
+		SampleRatioCheckResult sampleRatioCheck = evaluateSampleRatioMismatch(
+			controlSessions,
+			treatmentSessions,
+			clampedExpectedRolloutPercent
+		);
+
 		double roundedPValue = round4(pValue);
-		boolean sufficientSample = n1 >= MIN_SESSIONS_PER_VARIANT && n2 >= MIN_SESSIONS_PER_VARIANT;
-		boolean significant = sufficientSample && roundedPValue < ALPHA_SIGNIFICANCE;
+		boolean hasSufficientSample = controlSessions >= MIN_SESSIONS_PER_VARIANT
+			&& treatmentSessions >= MIN_SESSIONS_PER_VARIANT;
+		boolean isStatisticallySignificant = hasSufficientSample && roundedPValue < ALPHA_SIGNIFICANCE;
 		String verdict;
-		if (!sufficientSample) {
+		if (!hasSufficientSample) {
 			verdict = "INSUFFICIENT_SAMPLE";
-		} else if (!significant) {
+		} else if (!isStatisticallySignificant) {
 			verdict = "NO_SIGNIFICANT_DIFFERENCE";
-		} else if (p2 > p1) {
+		} else if (treatmentRate > controlRate) {
 			verdict = "TREATMENT_WINS";
 		} else {
 			verdict = "CONTROL_WINS";
@@ -260,18 +353,49 @@ public final class AbExperimentStatistics {
 		return new UxAnalyticsViews.AbStatisticalComparisonView(
 			control.variant(),
 			treatment.variant(),
-			round2(p1 * 100.0),
-			round2(p2 * 100.0),
-			round2(absLift),
-			round2(relLift),
+			round2(controlRate * 100.0),
+			round2(treatmentRate * 100.0),
+			round2(absoluteLiftPercent),
+			round2(relativeLiftPercent),
 			round4(zScore),
 			roundedPValue,
-			round2(ciLowPct),
-			round2(ciHighPct),
-			significant,
+			round2(confidenceIntervalLowPercent),
+			round2(confidenceIntervalHighPercent),
+			isStatisticallySignificant,
 			MIN_SESSIONS_PER_VARIANT,
+			clampedExpectedRolloutPercent,
+			round4(sampleRatioCheck.chiSquareStatistic()),
+			round4(sampleRatioCheck.pValue()),
+			sampleRatioCheck.mismatchDetected(),
 			verdict
 		);
+	}
+
+	private record SampleRatioCheckResult(double chiSquareStatistic, double pValue, boolean mismatchDetected) {
+	}
+
+	static SampleRatioCheckResult evaluateSampleRatioMismatch(
+		long controlSessions,
+		long treatmentSessions,
+		int expectedTreatmentRolloutPercent
+	) {
+		long totalSessions = controlSessions + treatmentSessions;
+		if (totalSessions < MIN_TOTAL_SESSIONS_FOR_SRM
+			|| expectedTreatmentRolloutPercent <= 0
+			|| expectedTreatmentRolloutPercent >= 100) {
+			return new SampleRatioCheckResult(0.0, 1.0, false);
+		}
+		double expectedTreatmentRatio = expectedTreatmentRolloutPercent / 100.0;
+		double expectedTreatmentSessions = totalSessions * expectedTreatmentRatio;
+		double expectedControlSessions = totalSessions - expectedTreatmentSessions;
+		double controlDelta = controlSessions - expectedControlSessions;
+		double treatmentDelta = treatmentSessions - expectedTreatmentSessions;
+		double chiSquareStatistic = (controlDelta * controlDelta) / expectedControlSessions
+			+ (treatmentDelta * treatmentDelta) / expectedTreatmentSessions;
+		// For 1 degree of freedom, P(ChiSquare_1 >= x) == 2 * (1 - Phi(sqrt(x))) == erfc(sqrt(x / 2))
+		double sampleRatioPValue = twoSidedNormalPValue(Math.sqrt(chiSquareStatistic));
+		boolean mismatchDetected = sampleRatioPValue < SAMPLE_RATIO_MISMATCH_ALPHA;
+		return new SampleRatioCheckResult(chiSquareStatistic, sampleRatioPValue, mismatchDetected);
 	}
 
 	/**
@@ -321,6 +445,8 @@ public final class AbExperimentStatistics {
 	private static final class VariantAccumulator {
 		private final String variant;
 		private final Set<String> sessions = new HashSet<>();
+		private final Set<String> assignedExposureSessions = new HashSet<>();
+		private final Set<String> viewedExposureSessions = new HashSet<>();
 		private final Set<String> convertedSessions = new HashSet<>();
 		private final Set<String> scroll25Sessions = new HashSet<>();
 		private final Set<String> scroll50Sessions = new HashSet<>();
@@ -350,6 +476,13 @@ public final class AbExperimentStatistics {
 				case "RAGE_CLICK" -> rageClicks++;
 				case "SCROLL_DEPTH" -> recordScroll(sample.sessionId(), sample.scrollDepthPct());
 				case "WEB_VITAL" -> recordVital(sample.vitalName(), sample.vitalValueMillis());
+				case "EXPERIMENT_EXPOSURE" -> {
+					if ("VIEWED".equals(sample.exposureStage())) {
+						viewedExposureSessions.add(sample.sessionId());
+					} else {
+						assignedExposureSessions.add(sample.sessionId());
+					}
+				}
 				default -> {
 					// Ignore unrecognized event type defensively
 				}
@@ -389,20 +522,22 @@ public final class AbExperimentStatistics {
 		}
 
 		private UxAnalyticsViews.AbVariantMetricsView toView() {
-			long n = sessions.size();
+			long sessionCount = sessions.size();
 			long clickDenominator = Math.max(1L, uiClicks + ctaConversions + rageClicks);
 			return new UxAnalyticsViews.AbVariantMetricsView(
 				variant,
-				n,
+				sessionCount,
+				assignedExposureSessions.size(),
+				viewedExposureSessions.size(),
 				pageViews,
 				uiClicks,
 				ctaConversions,
 				convertedSessions.size(),
-				pct(convertedSessions.size(), n),
-				pct(scroll25Sessions.size(), n),
-				pct(scroll50Sessions.size(), n),
-				pct(scroll75Sessions.size(), n),
-				pct(scroll100Sessions.size(), n),
+				pct(convertedSessions.size(), sessionCount),
+				pct(scroll25Sessions.size(), sessionCount),
+				pct(scroll50Sessions.size(), sessionCount),
+				pct(scroll75Sessions.size(), sessionCount),
+				pct(scroll100Sessions.size(), sessionCount),
 				rageClicks,
 				rageClicks == 0 ? 0.0 : pct(rageClicks, clickDenominator),
 				percentile95(lcpSamples),

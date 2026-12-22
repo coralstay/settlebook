@@ -94,6 +94,10 @@ public class UxTelemetryEventEntity extends AssignedIdEntity<UUID> {
 	@Column(name = "viewport_bucket", nullable = false, updatable = false, length = 16)
 	private String viewportBucket;
 
+	@Nullable
+	@Column(name = "exposure_stage", updatable = false, length = 16)
+	private String exposureStage;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
@@ -116,6 +120,48 @@ public class UxTelemetryEventEntity extends AssignedIdEntity<UUID> {
 		String viewportBucket,
 		Instant createdAt
 	) {
+		this(
+			id,
+			tenantId,
+			actorUserId,
+			sessionId,
+			cohortId,
+			routePath,
+			eventType,
+			trackId,
+			trackSection,
+			elementRole,
+			scrollDepthPct,
+			vitalName,
+			vitalValueMillis,
+			experimentKey,
+			experimentVariant,
+			viewportBucket,
+			null,
+			createdAt
+		);
+	}
+
+	public UxTelemetryEventEntity(
+		UUID id,
+		UUID tenantId,
+		@Nullable UUID actorUserId,
+		String sessionId,
+		String cohortId,
+		String routePath,
+		String eventType,
+		@Nullable String trackId,
+		@Nullable String trackSection,
+		@Nullable String elementRole,
+		@Nullable Short scrollDepthPct,
+		@Nullable String vitalName,
+		@Nullable Long vitalValueMillis,
+		String experimentKey,
+		String experimentVariant,
+		String viewportBucket,
+		@Nullable String exposureStage,
+		Instant createdAt
+	) {
 		this.id = id;
 		this.tenantId = tenantId;
 		this.actorUserId = actorUserId;
@@ -132,6 +178,7 @@ public class UxTelemetryEventEntity extends AssignedIdEntity<UUID> {
 		this.experimentKey = experimentKey;
 		this.experimentVariant = experimentVariant;
 		this.viewportBucket = viewportBucket;
+		this.exposureStage = exposureStage;
 		this.createdAt = createdAt;
 	}
 }

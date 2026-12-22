@@ -19,6 +19,7 @@ import type {
   AcquisitionFunnelSummaryView,
   AnalyticsTenantScopeView,
   CreateTenantExperimentRequest,
+  ExperimentLifecycleRequest,
   ExperimentRolloutControlView,
   IngestUxTelemetryRequest,
   IngestUxTelemetryResponse,
@@ -28,6 +29,7 @@ import type {
   TenantAbExperimentView,
   TenantUxReportBundleView,
   UpdateExperimentRolloutRequest,
+  UpdateTenantExperimentRequest,
   UxAbReportView,
 } from "./types";
 
@@ -129,6 +131,51 @@ export const analyticsApi = {
       {
         method: "POST",
         body: JSON.stringify(payload),
+      },
+      token
+    );
+  },
+
+  updateTenantExperiment(
+    token: string,
+    experimentKey: string,
+    updatePayload: UpdateTenantExperimentRequest
+  ): Promise<TenantAbExperimentView> {
+    return requestJson<TenantAbExperimentView>(
+      `${API_BASE}/api/v1/analytics/experiments/${encodeURIComponent(experimentKey)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(updatePayload),
+      },
+      token
+    );
+  },
+
+  archiveTenantExperiment(
+    token: string,
+    experimentKey: string,
+    lifecycleRequest: ExperimentLifecycleRequest = {}
+  ): Promise<TenantAbExperimentView> {
+    return requestJson<TenantAbExperimentView>(
+      `${API_BASE}/api/v1/analytics/experiments/${encodeURIComponent(experimentKey)}/archive`,
+      {
+        method: "POST",
+        body: JSON.stringify(lifecycleRequest),
+      },
+      token
+    );
+  },
+
+  restoreTenantExperiment(
+    token: string,
+    experimentKey: string,
+    lifecycleRequest: ExperimentLifecycleRequest = {}
+  ): Promise<TenantAbExperimentView> {
+    return requestJson<TenantAbExperimentView>(
+      `${API_BASE}/api/v1/analytics/experiments/${encodeURIComponent(experimentKey)}/restore`,
+      {
+        method: "POST",
+        body: JSON.stringify(lifecycleRequest),
       },
       token
     );
