@@ -194,6 +194,7 @@ class DtoContractGuardTest {
 		Map.entry("TenantExportCountsView", AdminViews.TenantExportCountsView.class),
 		Map.entry("TenantExportRuleSummaryView", AdminViews.TenantExportRuleSummaryView.class),
 		Map.entry("TenantOffboardingReceiptView", AdminViews.TenantOffboardingReceiptView.class),
+		Map.entry("TenantUiProfileView", AdminViews.TenantUiProfileView.class),
 		Map.entry("TenantUsageMeterView", AdminViews.TenantUsageMeterView.class),
 		Map.entry("TenantUxReportBundleView", UxAnalyticsViews.TenantUxReportBundleView.class),
 		Map.entry("TotpActivationView", AuthService.TotpActivationView.class),
@@ -203,6 +204,7 @@ class DtoContractGuardTest {
 		Map.entry("UpdateExperimentRolloutRequest", UxAnalyticsViews.UpdateExperimentRolloutRequest.class),
 		Map.entry("UpdateStoreRequest", AdminController.UpdateStoreRequest.class),
 		Map.entry("UpdateTenantExperimentRequest", UxAnalyticsViews.UpdateTenantExperimentRequest.class),
+		Map.entry("UpdateTenantUiProfileRequest", AdminController.UpdateTenantUiProfileRequest.class),
 		Map.entry("UpdateUserRequest", AdminController.UpdateUserRequest.class),
 		Map.entry("UxAbReportView", UxAnalyticsViews.UxAbReportView.class),
 		Map.entry("UxTelemetryEventInput", UxAnalyticsViews.UxTelemetryEventInput.class),
@@ -236,6 +238,7 @@ class DtoContractGuardTest {
 		"UpdateExperimentRolloutRequest",
 		"UpdateStoreRequest",
 		"UpdateTenantExperimentRequest",
+		"UpdateTenantUiProfileRequest",
 		"UpdateUserRequest",
 		"UxTelemetryEventInput",
 		"VerifyExternalReconciliationRequest"
@@ -1162,6 +1165,7 @@ class DtoContractGuardTest {
 		args.put("TenantExportCountsView", new Object[]{2L, 2L, 1L, 10L, 10L, 10L, 1L, 1L, 5L});
 		args.put("TenantExportRuleSummaryView", new Object[]{ID, 1, NOW_OFFSET, "admin@settlebook.dev", NOW_OFFSET});
 		args.put("TenantOffboardingReceiptView", new Object[]{ID, "CHICKEN_KING", "ARCHIVED", NOW_OFFSET, 2, true, 1, 1, List.of(retentionPolicy)});
+		args.put("TenantUiProfileView", new Object[]{ID, "CHICKEN_KING", "치킨킹", "emerald", "치킨킹 정산 포털", "설명", "/", Map.of("dashboard_overview", true), "TENANT_DB_PROFILE", "admin@settlebook.dev", NOW, 1L});
 		args.put("TenantUsageMeterView", new Object[]{ID, "CHICKEN_KING", "2026-12", LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), "asia-northeast3", 2L, 2L, 10L, 1L, 11L, 10L, 1L, 0L, 5L, 20L, 300_000L, NOW_OFFSET});
 		args.put("TenantUxReportBundleView", new Object[]{ID, "CHICKEN_KING", "치킨킹", 14, NOW, List.of(tenantExperimentReportEntryView)});
 		args.put("TotpActivationView", new Object[]{true, NOW_OFFSET, List.of("ABCD-EFGH")});
@@ -1170,6 +1174,7 @@ class DtoContractGuardTest {
 		args.put("ExperimentRolloutControlView", new Object[]{"dashboard_insight_layout", 50, "RUNNING", "DEFAULT_CONFIG", "baseline", "admin@settlebook.dev", NOW, 0L});
 		args.put("UpdateExperimentRolloutRequest", new Object[]{"SET_ROLLOUT", 50, "canary-50"});
 		args.put("UpdateTenantExperimentRequest", new Object[]{"환불 CTA 개선 v2", "가설 수정", "/orders", "order-refund-submit", DAY, Map.of("ctaLabel", "기존 환불"), Map.of("ctaLabel", "즉시 환불")});
+		args.put("UpdateTenantUiProfileRequest", new Object[]{null, "치킨킹", "emerald", "치킨킹 정산 포털", "설명", "/", Map.of("dashboard_overview", true)});
 		args.put("UpdateStoreRequest", new Object[]{null, "성수직영점", "123-45-67890", "ACTIVE"});
 		args.put("UpdateUserRequest", new Object[]{null, "FINANCE_VIEWER", true});
 		args.put("UxAbReportView", new Object[]{"dashboard_insight_layout", 14, 100L, 20L, NOW, List.of(abVariantView), abComparisonView, List.of(trackedElementView), List.of(routeEngagementView)});

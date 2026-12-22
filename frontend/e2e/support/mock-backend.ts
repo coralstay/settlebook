@@ -43,6 +43,7 @@ import type {
   SettlementRuleSpec,
   StoreView,
   TenantAbExperimentView,
+  TenantUiProfileView,
   VoucherView,
   WebhookSecretSummaryView,
 } from "../../src/api/types";
@@ -91,6 +92,7 @@ import {
   makeTenantComplianceExport,
   makeTenantExperimentReportEntry,
   makeTenantOffboardingReceipt,
+  makeTenantUiProfile,
   makeTenantUsageMeter,
   makeTenantUxReportBundle,
   makeOnboardTenantResponse,
@@ -159,6 +161,7 @@ export class MockBackend {
     dashboard_insight_layout: "control",
   };
   tenantExperiments: TenantAbExperimentView[] = [makeTenantAbExperiment()];
+  tenantUiProfile: TenantUiProfileView = makeTenantUiProfile();
   experimentControls: Record<string, ExperimentRolloutControlView> = {
     dashboard_insight_layout: makeExperimentRolloutControl(),
   };
@@ -753,6 +756,41 @@ export class MockBackend {
         return respond(201, makeOnboardTenantResponse());
       case "POST /api/v1/admin/compliance/offboard":
         return respond(200, makeTenantOffboardingReceipt());
+      case "GET /api/v1/admin/ui-profile":
+        return respond(200, this.tenantUiProfile);
+      case "PUT /api/v1/admin/ui-profile": {
+        const updateRequest = (body ?? {}) as {
+          displayName?: string;
+          brandAccentToken?: TenantUiProfileView["brandAccentToken"];
+          landingHeadline?: string;
+          landingSubheadline?: string;
+          defaultHomeRoute?: TenantUiProfileView["defaultHomeRoute"];
+          featureEntitlements?: Record<string, boolean>;
+        };
+        const nextEntitlements = {
+          ...this.tenantUiProfile.featureEntitlements,
+          ...(updateRequest.featureEntitlements ?? {}),
+        };
+        this.tenantUiProfile = {
+          ...this.tenantUiProfile,
+          displayName: updateRequest.displayName ?? this.tenantUiProfile.displayName,
+          brandAccentToken: updateRequest.brandAccentToken ?? this.tenantUiProfile.brandAccentToken,
+          landingHeadline: updateRequest.landingHeadline ?? this.tenantUiProfile.landingHeadline,
+          landingSubheadline: updateRequest.landingSubheadline ?? this.tenantUiProfile.landingSubheadline,
+          defaultHomeRoute: updateRequest.defaultHomeRoute ?? this.tenantUiProfile.defaultHomeRoute,
+          featureEntitlements: nextEntitlements,
+          source: "TENANT_DB_PROFILE",
+          updatedBy: this.session?.email ?? "admin@settlebook.dev",
+          updatedAt: "2026-12-22T08:15:00Z",
+          version: this.tenantUiProfile.version + 1,
+        };
+        for (const [featureKey, enabled] of Object.entries(nextEntitlements)) {
+          if (!enabled) {
+            this.features = { ...this.features, [featureKey]: false };
+          }
+        }
+        return respond(200, this.tenantUiProfile);
+      }
       case "POST /api/v1/public/analytics/acquisition": {
         const acquisitionRequest = (body ?? {}) as {
           tenantCode?: string;

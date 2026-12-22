@@ -97,6 +97,29 @@ test("captures public tenant portal UTM acquisition and stitches visitor identit
   expect(backend.lastLoginVisitorId).toBe(capturedTouch?.anonymousVisitorId);
 });
 
+test("configures tenant UI profile and renders multi-screen A/B experiment slot on /orders", async ({
+  page,
+  backend,
+}) => {
+  backend.experiments = {
+    ...backend.experiments,
+    orders_refund_guidance: "treatment",
+  };
+
+  await page.goto("/orders");
+  await expect(page.getByTestId("orders-refund-ab-slot")).toBeVisible();
+  await expect(page.getByText(/부분 환불 안전 체크리스트/)).toBeVisible();
+
+  await page.goto("/admin");
+  await page.getByRole("tab", { name: /브랜드 · 메뉴 설정/ }).click();
+  await expect(page.getByText(/테넌트 브랜드 · 공개 포털 · 메뉴 권한 설정/)).toBeVisible();
+  await page.getByRole("button", { name: "Emerald" }).click();
+  await page.getByRole("button", { name: /브랜드 · 메뉴 설정 저장/ }).click();
+
+  await expect(page.getByText(/테넌트 UI 프로필\(emerald/)).toBeVisible();
+  expect(backend.requestsTo("PUT", "/api/v1/admin/ui-profile").length).toBe(1);
+});
+
 test("serves SEO and GEO endpoints (robots.txt, sitemap.xml, llms.txt, llms-full.txt, manifest, JSON-LD)", async ({
   page,
   request,

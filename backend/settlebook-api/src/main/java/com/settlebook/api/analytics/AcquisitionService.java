@@ -21,6 +21,7 @@ import com.settlebook.api.domain.analytics.AcquisitionTouchEntity;
 import com.settlebook.api.domain.analytics.VisitorIdentityLinkEntity;
 import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
+import com.settlebook.api.feature.TenantUiProfileLookup;
 import com.settlebook.api.kernel.event.UserAuthenticatedEvent;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import java.time.Clock;
@@ -35,6 +36,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -48,12 +50,27 @@ public class AcquisitionService {
 	private final AcquisitionRepository acquisitionRepository;
 	private final TenantRepository tenantRepository;
 	private final TenantTransactionExecutor tenantTransactionExecutor;
+	private final ObjectProvider<TenantUiProfileLookup> tenantUiProfileLookupProvider;
 	private final Clock clock;
 
 	public AcquisitionViews.PublicTenantPortalView resolvePublicTenantPortal(String rawTenantCode) {
 		String normalizedTenantCode = normalizeTenantCode(rawTenantCode);
 		TenantEntity activeTenant = findActiveTenantByCode(normalizedTenantCode)
 			.orElseThrow(() -> new NoSuchElementException("Active tenant not found for code: " + normalizedTenantCode));
+		TenantUiProfileLookup uiProfileLookup = tenantUiProfileLookupProvider.getIfAvailable(() -> TenantUiProfileLookup.NONE);
+		Optional<TenantUiProfileLookup.TenantUiProfileSnapshot> configuredProfile =
+			uiProfileLookup.findUiProfileForTenant(activeTenant.getId());
+		if (configuredProfile.isPresent()) {
+			TenantUiProfileLookup.TenantUiProfileSnapshot profile = configuredProfile.get();
+			return new AcquisitionViews.PublicTenantPortalView(
+				activeTenant.getCode(),
+				profile.displayName(),
+				profile.brandAccentToken(),
+				profile.landingHeadline(),
+				profile.landingSubheadline(),
+				true
+			);
+		}
 		return new AcquisitionViews.PublicTenantPortalView(
 			activeTenant.getCode(),
 			activeTenant.getName(),

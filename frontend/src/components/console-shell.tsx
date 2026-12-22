@@ -42,6 +42,7 @@ import {
   type NavItem,
   resolveCurrentNav,
 } from "@/components/shell/nav-config";
+import { TenantSwitcher } from "@/components/shell/tenant-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/format";
 
@@ -280,6 +281,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
             </div>
 
             <div className="flex items-center gap-2.5">
+              <TenantSwitcher />
               <ThemeToggle />
               {showPreviewBadge && (
                 <span

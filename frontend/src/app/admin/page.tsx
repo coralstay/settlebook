@@ -17,7 +17,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, Building2, KeyRound, Lock, RefreshCw, ShieldCheck, Users } from "lucide-react";
+import { Activity, Building2, KeyRound, Lock, Palette, RefreshCw, ShieldCheck, Users } from "lucide-react";
 import {
   apiClient,
   type AdminStoreView,
@@ -25,12 +25,15 @@ import {
   type OpsStatusView,
   type RetentionPurgeSummary,
   type RotateWebhookSecretResponse,
+  type TenantUiProfileView,
+  type UpdateTenantUiProfileRequest,
   type WebhookSecretSummaryView,
 } from "@/api/client";
 import { ComplianceAuditTab } from "@/components/admin/compliance-audit-tab";
 import { OpsTab } from "@/components/admin/ops-tab";
 import { SecretsTab } from "@/components/admin/secrets-tab";
 import { StoresTab } from "@/components/admin/stores-tab";
+import { UiProfileTab } from "@/components/admin/ui-profile-tab";
 import { UsersTab } from "@/components/admin/users-tab";
 import { useAuth } from "@/components/auth-provider";
 import { PageContextGuide } from "@/components/page-context-guide";
@@ -38,7 +41,7 @@ import { ADMIN_CONTEXT_GUIDE } from "@/components/page-context-guides";
 import { cn } from "@/lib/format";
 import { useStableAccessToken } from "@/lib/use-stable-access-token";
 
-type AdminTab = "stores" | "users" | "secrets" | "ops" | "compliance";
+type AdminTab = "stores" | "users" | "secrets" | "ops" | "compliance" | "ui-profile";
 
 const ADMIN_TABS = [
   { id: "stores" as const, label: "매장 관리", icon: Building2 },
@@ -46,10 +49,11 @@ const ADMIN_TABS = [
   { id: "secrets" as const, label: "웹훅 HMAC 비밀키", icon: KeyRound },
   { id: "ops" as const, label: "운영 · 보존 점검", icon: Activity },
   { id: "compliance" as const, label: "보안 감사 · 규제 준수", icon: ShieldCheck },
+  { id: "ui-profile" as const, label: "브랜드 · 메뉴 설정", icon: Palette },
 ];
 
 export default function AdminPage() {
-  const { session, canWrite, notify } = useAuth();
+  const { session, canWrite, refreshCapabilities, notify } = useAuth();
   const [activeTab, setActiveTab] = useState<AdminTab>("stores");
   const [loading, setLoading] = useState(false);
 
@@ -57,6 +61,8 @@ export default function AdminPage() {
   const [users, setUsers] = useState<AdminUserView[]>([]);
   const [secrets, setSecrets] = useState<WebhookSecretSummaryView[]>([]);
   const [opsStatus, setOpsStatus] = useState<OpsStatusView | null>(null);
+  const [uiProfile, setUiProfile] = useState<TenantUiProfileView | null>(null);
+  const [savingUiProfile, setSavingUiProfile] = useState(false);
   const [lastPurge, setLastPurge] = useState<RetentionPurgeSummary | null>(null);
   const [rotatedSecretOnce, setRotatedSecretOnce] = useState<RotateWebhookSecretResponse | null>(null);
   const [rotatingPlatform, setRotatingPlatform] = useState<string | null>(null);
@@ -102,6 +108,37 @@ export default function AdminPage() {
       abortRef.current?.abort();
     };
   }, [userId, canWrite, loadAll]);
+
+  useEffect(() => {
+    if (activeTab !== "ui-profile" || !canWrite || !userId) return;
+    const token = accessTokenRef.current;
+    if (!token) return;
+    const controller = new AbortController();
+    apiClient
+      .getTenantUiProfile(token, undefined, controller.signal)
+      .then((loadedProfile) => setUiProfile(loadedProfile))
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          notify("error", error instanceof Error ? error.message : "테넌트 UI 프로필 조회에 실패했습니다.");
+        }
+      });
+    return () => controller.abort();
+  }, [activeTab, canWrite, userId, accessTokenRef, notify]);
+
+  async function handleSaveUiProfile(updateRequest: UpdateTenantUiProfileRequest) {
+    if (!session || !canWrite) return;
+    setSavingUiProfile(true);
+    try {
+      const updatedProfile = await apiClient.updateTenantUiProfile(session.accessToken, updateRequest);
+      setUiProfile(updatedProfile);
+      await refreshCapabilities();
+      notify("success", `테넌트 UI 프로필(${updatedProfile.brandAccentToken} · v${updatedProfile.version})이 저장되었습니다.`);
+    } catch (error) {
+      notify("error", error instanceof Error ? error.message : "테넌트 UI 프로필 저장에 실패했습니다.");
+    } finally {
+      setSavingUiProfile(false);
+    }
+  }
 
   async function handleCreateStore(payload: { storeCode: string; name: string; businessRegistrationNo: string }) {
     if (!session || !canWrite) return;
@@ -303,6 +340,15 @@ export default function AdminPage() {
 
       {activeTab === "compliance" && session && (
         <ComplianceAuditTab accessToken={session.accessToken} onNotify={notify} />
+      )}
+
+      {activeTab === "ui-profile" && (
+        <UiProfileTab
+          key={uiProfile ? `${uiProfile.tenantId}:${uiProfile.version}` : "loading"}
+          profile={uiProfile}
+          saving={savingUiProfile}
+          onSave={handleSaveUiProfile}
+        />
       )}
     </div>
   );

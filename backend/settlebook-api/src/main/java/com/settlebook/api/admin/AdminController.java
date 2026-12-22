@@ -19,6 +19,7 @@
 package com.settlebook.api.admin;
 
 import com.settlebook.api.audit.SecurityAuditService;
+import com.settlebook.api.feature.FeatureFlagService;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.tenancy.TenantContext;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -27,6 +28,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -38,10 +41,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -62,6 +68,43 @@ public class AdminController {
 	private final AdminService adminService;
 	private final TenantComplianceService complianceService;
 	private final TenantOnboardingService onboardingService;
+	private final TenantUiProfileService uiProfileService;
+	private final FeatureFlagService featureFlagService;
+
+	@GetMapping("/ui-profile")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public ResponseEntity<AdminViews.TenantUiProfileView> getTenantUiProfile(
+		@RequestParam(name = "tenantId", required = false) @Nullable UUID requestedTenantId
+	) {
+		return noStoreOk(uiProfileService.getProfile(TenantContext.resolveRequired(requestedTenantId)));
+	}
+
+	@PutMapping("/ui-profile")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public ResponseEntity<AdminViews.TenantUiProfileView> updateTenantUiProfile(
+		Authentication authentication,
+		@RequestParam(name = "tenantId", required = false) @Nullable UUID requestedTenantId,
+		@Valid @RequestBody UpdateTenantUiProfileRequest updateRequest
+	) {
+		UUID resolvedTenantId = TenantContext.resolveRequired(
+			updateRequest.tenantId() != null ? updateRequest.tenantId() : requestedTenantId
+		);
+		UUID actorUserId = extractActorUserId(authentication);
+		String actorRole = featureFlagService.extractRole(authentication);
+		String actorLabel = extractActorLabel(authentication);
+		return noStoreOk(uiProfileService.upsertProfile(
+			resolvedTenantId,
+			actorUserId,
+			actorLabel,
+			actorRole,
+			updateRequest.displayName(),
+			updateRequest.brandAccentToken(),
+			updateRequest.landingHeadline(),
+			updateRequest.landingSubheadline(),
+			updateRequest.defaultHomeRoute(),
+			updateRequest.featureEntitlements()
+		));
+	}
 
 	@PostMapping("/tenants/onboard")
 	@ResponseStatus(HttpStatus.CREATED)
@@ -431,5 +474,62 @@ public class AdminController {
 				+ ", adminEmail=" + adminEmail
 				+ ", adminPassword=[REDACTED]]";
 		}
+	}
+
+	public record UpdateTenantUiProfileRequest(
+		@Nullable @Schema(nullable = true) UUID tenantId,
+		@NonNull @NotBlank @Size(max = 120) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String displayName,
+		@NonNull @NotBlank @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"indigo", "emerald", "sky", "amber", "rose"}
+		) String brandAccentToken,
+		@NonNull @NotBlank @Size(max = 160) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String landingHeadline,
+		@NonNull @NotBlank @Size(max = 320) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String landingSubheadline,
+		@NonNull @NotBlank @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"/", "/ledgers", "/orders", "/rules", "/reconciliation", "/vouchers"}
+		) String defaultHomeRoute,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, Boolean> featureEntitlements
+	) {
+		public UpdateTenantUiProfileRequest {
+			ContractGuards.requireNonBlank(displayName, "displayName");
+			ContractGuards.requireAllowed(
+				brandAccentToken,
+				Set.of("indigo", "emerald", "sky", "amber", "rose"),
+				"brandAccentToken"
+			);
+			ContractGuards.requireNonBlank(landingHeadline, "landingHeadline");
+			ContractGuards.requireNonBlank(landingSubheadline, "landingSubheadline");
+			ContractGuards.requireAllowed(
+				defaultHomeRoute,
+				Set.of("/", "/ledgers", "/orders", "/rules", "/reconciliation", "/vouchers"),
+				"defaultHomeRoute"
+			);
+			featureEntitlements = ContractGuards.immutableMap(featureEntitlements, "featureEntitlements", false);
+		}
+	}
+
+	private static String extractActorLabel(@Nullable Authentication authentication) {
+		if (authentication instanceof JwtAuthenticationToken jwtAuth) {
+			String email = jwtAuth.getToken().getClaimAsString("email");
+			if (email != null && !email.isBlank()) {
+				return email.trim();
+			}
+		}
+		return authentication != null && authentication.getName() != null ? authentication.getName() : "tenant-admin";
+	}
+
+	private static @Nullable UUID extractActorUserId(@Nullable Authentication authentication) {
+		if (authentication instanceof JwtAuthenticationToken jwtAuth) {
+			String subject = jwtAuth.getToken().getSubject();
+			if (subject != null && !subject.isBlank()) {
+				try {
+					return UUID.fromString(subject);
+				} catch (IllegalArgumentException ignored) {
+					return null;
+				}
+			}
+		}
+		return null;
 	}
 }

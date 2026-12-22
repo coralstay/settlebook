@@ -169,6 +169,17 @@ class EvaluateAbGuardrailTest(unittest.TestCase):
         fetch_mock.assert_called_once()
         logout_mock.assert_called_once_with("https://settlebook-web-nwdgfa6bwq-du.a.run.app", "jwt-short")
 
+    def test_blocks_promotion_and_flags_breach_when_sample_ratio_mismatch_detected(self) -> None:
+        srm_report = _make_report(abs_lift=8.0, p_value=0.005, significant=True)
+        srm_report["comparison"]["sampleRatioMismatchDetected"] = True
+        srm_report["comparison"]["sampleRatioChiSquare"] = 18.42
+        srm_report["comparison"]["sampleRatioPValue"] = 0.0001
+
+        verdict = guardrail.evaluate_ab_report(srm_report)
+        self.assertEqual(verdict["verdict"], "REGRESSION_DETECTED")
+        self.assertTrue(verdict["shouldFailGate"])
+        self.assertTrue(any("sample_ratio_mismatch" in breach for breach in verdict["breaches"]))
+
 
 if __name__ == "__main__":
     unittest.main()

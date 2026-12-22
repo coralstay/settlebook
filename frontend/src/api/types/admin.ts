@@ -220,3 +220,36 @@ export interface TenantUsageMeterView {
   monthlyGrossSalesKrw: number;
   measuredAt: string;
 }
+
+export type TenantDefaultHomeRoute =
+  | "/"
+  | "/ledgers"
+  | "/orders"
+  | "/rules"
+  | "/reconciliation"
+  | "/vouchers";
+
+export interface TenantUiProfileView {
+  tenantId: string;
+  tenantCode: string;
+  displayName: string;
+  brandAccentToken: "indigo" | "emerald" | "sky" | "amber" | "rose";
+  landingHeadline: string;
+  landingSubheadline: string;
+  defaultHomeRoute: TenantDefaultHomeRoute;
+  featureEntitlements: Record<string, boolean>;
+  source: "DEFAULT_PROFILE" | "TENANT_DB_PROFILE";
+  updatedBy: string;
+  updatedAt: string;
+  version: number;
+}
+
+export interface UpdateTenantUiProfileRequest {
+  tenantId?: string | null;
+  displayName: string;
+  brandAccentToken: "indigo" | "emerald" | "sky" | "amber" | "rose";
+  landingHeadline: string;
+  landingSubheadline: string;
+  defaultHomeRoute: TenantDefaultHomeRoute;
+  featureEntitlements: Record<string, boolean>;
+}

@@ -87,6 +87,16 @@ def evaluate_ab_report(
     significant = bool(comparison.get("statisticallySignificant", False))
     abs_lift = float(comparison.get("absoluteLiftPct") or 0.0)
     p_value = float(comparison.get("pValue") if comparison.get("pValue") is not None else 1.0)
+    sample_ratio_mismatch = bool(comparison.get("sampleRatioMismatchDetected", False))
+    sample_ratio_p_value = float(
+        comparison.get("sampleRatioPValue") if comparison.get("sampleRatioPValue") is not None else 1.0
+    )
+
+    if sample_ratio_mismatch:
+        breaches.append(
+            f"sample_ratio_mismatch: chi2={float(comparison.get('sampleRatioChiSquare') or 0.0):.2f} "
+            f"(p={sample_ratio_p_value:.4f}, threshold<0.01)"
+        )
 
     if significant and abs_lift <= -thresholds.max_conversion_drop_pct:
         breaches.append(

@@ -73,6 +73,7 @@ import type {
   TenantExportCountsView,
   TenantExportRuleSummaryView,
   TenantOffboardingReceiptView,
+  TenantUiProfileView,
   TenantUsageMeterView,
   TenantUxReportBundleView,
   TotpActivationView,
@@ -1355,6 +1356,34 @@ export function makeAcquisitionFunnelSummary(
     overallLoginConversionRatePct: 37.5,
     generatedAt: "2026-12-22T06:00:00Z",
     channels: [makeAcquisitionChannelRow()],
+    ...overrides,
+  };
+}
+
+export function makeTenantUiProfile(
+  overrides: Partial<TenantUiProfileView> = {}
+): TenantUiProfileView {
+  return {
+    tenantId: uuid(101),
+    tenantCode: "CHICKEN_KING",
+    displayName: "치킨킹 프랜차이즈 본사",
+    brandAccentToken: "indigo",
+    landingHeadline: "치킨킹 프랜차이즈 본사 정산 · 운영 포털",
+    landingSubheadline: "실시간 배달 정산, 복식부기 원장, 3자 대사 및 UX 실험 콘솔로 안전하게 진입합니다.",
+    defaultHomeRoute: "/",
+    featureEntitlements: {
+      dashboard_overview: true,
+      ledger_explorer: true,
+      rule_studio: true,
+      reconciliation_audit: true,
+      voucher_dispatch: true,
+      chaos_simulator: true,
+      dev_beta_analytics: false,
+    },
+    source: "DEFAULT_PROFILE",
+    updatedBy: "system-default",
+    updatedAt: "2026-12-22T08:00:00Z",
+    version: 0,
     ...overrides,
   };
 }

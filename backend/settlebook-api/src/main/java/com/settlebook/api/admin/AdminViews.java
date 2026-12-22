@@ -30,6 +30,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.NonNull;
@@ -399,6 +400,55 @@ public final class AdminViews {
 			ContractGuards.requireNonNegative(monthlyDeadLetterVoucherCount, "monthlyDeadLetterVoucherCount");
 			ContractGuards.requireNonNegative(monthlyDailySettlementRowCount, "monthlyDailySettlementRowCount");
 			ContractGuards.requireNonNegative(monthlySecurityAuditLogCount, "monthlySecurityAuditLogCount");
+		}
+	}
+
+	public record TenantUiProfileView(
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID tenantId,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String tenantCode,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String displayName,
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"indigo", "emerald", "sky", "amber", "rose"}
+		) String brandAccentToken,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String landingHeadline,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String landingSubheadline,
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"/", "/ledgers", "/orders", "/rules", "/reconciliation", "/vouchers"}
+		) String defaultHomeRoute,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, Boolean> featureEntitlements,
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"DEFAULT_PROFILE", "TENANT_DB_PROFILE"}
+		) String source,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String updatedBy,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant updatedAt,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long version
+	) {
+		public TenantUiProfileView {
+			if (tenantId == null) {
+				throw new IllegalArgumentException("tenantId must not be null");
+			}
+			ContractGuards.requireNonBlank(tenantCode, "tenantCode");
+			ContractGuards.requireNonBlank(displayName, "displayName");
+			ContractGuards.requireAllowed(
+				brandAccentToken,
+				Set.of("indigo", "emerald", "sky", "amber", "rose"),
+				"brandAccentToken"
+			);
+			ContractGuards.requireNonBlank(landingHeadline, "landingHeadline");
+			ContractGuards.requireNonBlank(landingSubheadline, "landingSubheadline");
+			ContractGuards.requireAllowed(
+				defaultHomeRoute,
+				Set.of("/", "/ledgers", "/orders", "/rules", "/reconciliation", "/vouchers"),
+				"defaultHomeRoute"
+			);
+			featureEntitlements = ContractGuards.immutableMap(featureEntitlements, "featureEntitlements", false);
+			ContractGuards.requireAllowed(source, Set.of("DEFAULT_PROFILE", "TENANT_DB_PROFILE"), "source");
+			ContractGuards.requireNonBlank(updatedBy, "updatedBy");
+			ContractGuards.requireBusinessTimestampWindow(updatedAt, "updatedAt");
+			ContractGuards.requireNonNegative(version, "version");
 		}
 	}
 }

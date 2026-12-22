@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-22'
 // ---
 // [왜] Next.js 콘솔이 하드코딩된 분기 대신 서버 단일 정본 capabilities 응답을 받아 유저·테넌트별 화면을
 //   안전하게 조립하고, 개발 전용 기능 엔드포인트가 운영에서 403으로 차단됨을 계약 수준에서 보장한다.
@@ -30,6 +30,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -46,10 +47,12 @@ public class CapabilitiesController {
 	@PreAuthorize("isAuthenticated()")
 	public ResponseEntity<FeatureFlagService.CapabilitiesView> getCapabilities(
 		Authentication authentication,
-		@RequestHeader(name = COHORT_HEADER, required = false) @Nullable String cohortHeader
+		@RequestHeader(name = COHORT_HEADER, required = false) @Nullable String cohortHeader,
+		@RequestParam(name = "tenantId", required = false) @Nullable UUID requestedTenantId
 	) {
-		UUID tenantId = TenantContext.get().orElse(null);
 		String role = featureFlagService.extractRole(authentication);
+		UUID tenantId = TenantContext.get()
+			.orElseGet(() -> "SUPER_ADMIN".equals(role) ? requestedTenantId : null);
 		FeatureFlagService.CapabilitiesView view = featureFlagService.resolveFor(tenantId, role, cohortHeader);
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())

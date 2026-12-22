@@ -4560,6 +4560,87 @@
         ],
         "type": "object"
       },
+      "TenantUiProfileView": {
+        "properties": {
+          "brandAccentToken": {
+            "enum": [
+              "indigo",
+              "emerald",
+              "sky",
+              "amber",
+              "rose"
+            ],
+            "type": "string"
+          },
+          "defaultHomeRoute": {
+            "enum": [
+              "/",
+              "/ledgers",
+              "/orders",
+              "/rules",
+              "/reconciliation",
+              "/vouchers"
+            ],
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "featureEntitlements": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object"
+          },
+          "landingHeadline": {
+            "type": "string"
+          },
+          "landingSubheadline": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "DEFAULT_PROFILE",
+              "TENANT_DB_PROFILE"
+            ],
+            "type": "string"
+          },
+          "tenantCode": {
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "brandAccentToken",
+          "defaultHomeRoute",
+          "displayName",
+          "featureEntitlements",
+          "landingHeadline",
+          "landingSubheadline",
+          "source",
+          "tenantCode",
+          "tenantId",
+          "updatedAt",
+          "updatedBy",
+          "version"
+        ],
+        "type": "object"
+      },
       "TenantUsageMeterView": {
         "properties": {
           "activeStoreCount": {
@@ -4884,6 +4965,70 @@
         "required": [
           "hypothesis",
           "name"
+        ],
+        "type": "object"
+      },
+      "UpdateTenantUiProfileRequest": {
+        "properties": {
+          "brandAccentToken": {
+            "enum": [
+              "indigo",
+              "emerald",
+              "sky",
+              "amber",
+              "rose"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "defaultHomeRoute": {
+            "enum": [
+              "/",
+              "/ledgers",
+              "/orders",
+              "/rules",
+              "/reconciliation",
+              "/vouchers"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "displayName": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "featureEntitlements": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object"
+          },
+          "landingHeadline": {
+            "maxLength": 160,
+            "minLength": 0,
+            "type": "string"
+          },
+          "landingSubheadline": {
+            "maxLength": 320,
+            "minLength": 0,
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "brandAccentToken",
+          "defaultHomeRoute",
+          "displayName",
+          "featureEntitlements",
+          "landingHeadline",
+          "landingSubheadline"
         ],
         "type": "object"
       },
@@ -5857,6 +6002,82 @@
               }
             },
             "description": "Created"
+          }
+        },
+        "tags": [
+          "admin-controller"
+        ]
+      }
+    },
+    "/api/v1/admin/ui-profile": {
+      "get": {
+        "operationId": "getTenantUiProfile",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantUiProfileView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "admin-controller"
+        ]
+      },
+      "put": {
+        "operationId": "updateTenantUiProfile",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTenantUiProfileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantUiProfileView"
+                }
+              }
+            },
+            "description": "OK"
           }
         },
         "tags": [
@@ -6988,6 +7209,18 @@
             "name": "X-Settlebook-Cohort",
             "required": false,
             "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
               "type": [
                 "string",
                 "null"
