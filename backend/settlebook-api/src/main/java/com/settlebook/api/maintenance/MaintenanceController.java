@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 스케줄러가 꺼진 서버리스 환경에서 만료 토큰·완료 아웃박스 정리와 월별 파티션 점검을 수동·주간 호출하는 관리자 API가 필요하며,
 //   TENANT_ADMIN은 반드시 자기 테넌트 데이터만 정리하고 SUPER_ADMIN만 전역 정리를 수행해야 테넌트 경계가 유지된다.
@@ -87,6 +87,7 @@ public class MaintenanceController {
 				summary.stepErrors().isEmpty() ? SecurityAuditService.OUTCOME_SUCCESS : SecurityAuditService.OUTCOME_FAILURE,
 				"purgedTokens=" + summary.purgedExpiredRefreshTokens()
 					+ ",purgedOutbox=" + summary.purgedPublishedOutboxEvents()
+					+ ",purgedUxTelemetry=" + summary.purgedUxTelemetryEvents()
 					+ ",missingPartitions=" + summary.missingUpcomingPartitions().size()
 			));
 		}

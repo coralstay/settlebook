@@ -71,6 +71,7 @@ export interface OpsStatusView {
 export interface RetentionPurgeSummary {
   purgedExpiredRefreshTokens: number;
   purgedPublishedOutboxEvents: number;
+  purgedUxTelemetryEvents: number;
   missingUpcomingPartitions: string[];
   stepErrors: string[];
   executedAt: string;

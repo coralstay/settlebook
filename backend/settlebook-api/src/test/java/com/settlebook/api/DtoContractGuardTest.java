@@ -1094,7 +1094,7 @@ class DtoContractGuardTest {
 		args.put("RecordAuditInspectionRequest", new Object[]{null, "2026-12", "월간 접속기록 이상 없음 확인"});
 		args.put("ReopenAccountingPeriodRequest", new Object[]{null, null, "오류 수정 위해 임시 해제", null});
 		args.put("ReproducibleCommandView", new Object[]{"CMD_ALL", "전체 실행", "make experiment", "설명"});
-		args.put("RetentionPurgeSummary", new Object[]{5, 12, List.of(), List.of(), NOW});
+		args.put("RetentionPurgeSummary", new Object[]{5, 12, 8, List.of(), List.of(), NOW});
 		args.put("RotateWebhookSecretRequest", new Object[]{null, "BAEMIN_SIM"});
 		args.put("RotateWebhookSecretResponse", new Object[]{ID, "BAEMIN_SIM", "abcd****ef01", "abcd0000ef01", true, NOW_OFFSET});
 		args.put("RouteEngagementView", new Object[]{"/", 40L, 20L, 50.0, 12L, 0L});

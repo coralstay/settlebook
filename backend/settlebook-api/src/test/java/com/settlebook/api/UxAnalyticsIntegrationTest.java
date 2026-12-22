@@ -182,6 +182,32 @@ class UxAnalyticsIntegrationTest {
 		assertThatThrownBy(() -> jdbcTemplate.update(
 			"DELETE FROM ux_telemetry_events WHERE tenant_id = ?", tenantA
 		)).isInstanceOf(DataAccessException.class);
+
+		// V15 90-day retention batch purges >90d expired rows while preserving recent rows and blocking direct DELETE
+		UUID expiredEventId = UUID.randomUUID();
+		jdbcTemplate.update(
+			"""
+			INSERT INTO ux_telemetry_events (
+				id, tenant_id, session_id, cohort_id, route_path, event_type,
+				experiment_key, experiment_variant, viewport_bucket, created_at
+			) VALUES (?, ?, 'sess-old', 'cohort-old', '/', 'PAGE_VIEW',
+				'dashboard_insight_layout', 'control', 'DESKTOP', now() - interval '95 days')
+			""",
+			expiredEventId,
+			tenantA
+		);
+		mockMvc.perform(post("/api/v1/admin/maintenance/retention")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenA))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.purgedUxTelemetryEvents").value(1))
+			.andExpect(jsonPath("$.stepErrors").isEmpty());
+
+		Integer remainingForTenantA = jdbcTemplate.queryForObject(
+			"SELECT COUNT(*) FROM ux_telemetry_events WHERE tenant_id = ?",
+			Integer.class,
+			tenantA
+		);
+		assertThat(remainingForTenantA).isEqualTo(4);
 	}
 
 	@Test

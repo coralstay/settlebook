@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 스케줄러 또는 서버리스 관리자 유지보수 API(POST /api/v1/admin/maintenance/retention) 실행 중
 //   일부 정리 단계가 실패하더라도 나머지 단계와 파티션 점검이 계속 수행되고 구조화된 요약이 반환되어야 한다.
@@ -68,6 +68,7 @@ class MaintenanceRetentionWorkerTest {
 			return action.get();
 		});
 		when(repo.purgePublishedOutboxBatch(any(), anyInt())).thenReturn(3);
+		when(repo.purgeExpiredUxTelemetryBatch(any(), anyInt())).thenReturn(7);
 		when(repo.findMissingMonthlyPartitions(LocalDate.of(2026, 12, 1), 3))
 			.thenReturn(List.of("ledger_entries_2030_01"), List.of());
 		when(repo.ensureUpcomingMonthlyPartitions(LocalDate.of(2026, 12, 1), 3))
@@ -76,9 +77,11 @@ class MaintenanceRetentionWorkerTest {
 		MaintenanceRetentionWorker.RetentionPurgeSummary summary = worker.runRetentionPurgeNow();
 
 		verify(repo).purgePublishedOutboxBatch(any(), eq(1_000));
+		verify(repo).purgeExpiredUxTelemetryBatch(any(), eq(1_000));
 		verify(repo).ensureUpcomingMonthlyPartitions(LocalDate.of(2026, 12, 1), 3);
 		assertThat(summary.purgedExpiredRefreshTokens()).isZero();
 		assertThat(summary.purgedPublishedOutboxEvents()).isEqualTo(3);
+		assertThat(summary.purgedUxTelemetryEvents()).isEqualTo(7);
 		assertThat(summary.missingUpcomingPartitions()).isEmpty();
 		assertThat(summary.stepErrors()).containsExactly("refresh_token_purge_failed");
 		assertThat(summary.executedAt()).isEqualTo(Instant.parse("2026-12-17T06:00:00Z"));
@@ -89,7 +92,7 @@ class MaintenanceRetentionWorkerTest {
 		MaintenanceRetentionWorker worker = mock(MaintenanceRetentionWorker.class);
 		Instant executedAt = Instant.parse("2026-12-20T03:00:00Z");
 		when(worker.runRetentionPurgeNow()).thenReturn(
-			new MaintenanceRetentionWorker.RetentionPurgeSummary(12, 45, List.of(), List.of(), executedAt)
+			new MaintenanceRetentionWorker.RetentionPurgeSummary(12, 45, 9, List.of(), List.of(), executedAt)
 		);
 
 		MockMvc mvc = MockMvcBuilders.standaloneSetup(new MaintenanceController(worker)).build();
@@ -99,6 +102,7 @@ class MaintenanceRetentionWorkerTest {
 			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("private")))
 			.andExpect(jsonPath("$.purgedExpiredRefreshTokens").value(12))
 			.andExpect(jsonPath("$.purgedPublishedOutboxEvents").value(45))
+			.andExpect(jsonPath("$.purgedUxTelemetryEvents").value(9))
 			.andExpect(jsonPath("$.missingUpcomingPartitions").isEmpty())
 			.andExpect(jsonPath("$.stepErrors").isEmpty());
 	}
@@ -109,7 +113,7 @@ class MaintenanceRetentionWorkerTest {
 		UUID tenantA = UUID.randomUUID();
 		Instant executedAt = Instant.parse("2026-12-21T03:00:00Z");
 		when(worker.runRetentionPurgeForTenant(tenantA)).thenReturn(
-			new MaintenanceRetentionWorker.RetentionPurgeSummary(2, 5, List.of(), List.of(), executedAt)
+			new MaintenanceRetentionWorker.RetentionPurgeSummary(2, 5, 3, List.of(), List.of(), executedAt)
 		);
 
 		TestingAuthenticationToken tenantAdminAuth =

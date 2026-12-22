@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 실시간 리비전·마감 기준일·전표 적체 현황 및 수동 보존 정리 UI를 독립 탭 컴포넌트로 분리해
 //   관리자 콘솔 구조를 간결하게 유지한다.
@@ -63,7 +63,7 @@ export function OpsTab({ opsStatus, lastPurge, purging, onTriggerRetentionPurge 
           <div>
             <h2 className="text-sm font-bold text-slate-900">데이터 보존 정리 · 월별 파티션 점검</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              만료 리프레시 토큰과 전송 완료된 아웃박스 행을 제한된 배치로 정리하고 향후 월별 파티션 존재 여부를 점검합니다.
+              만료 리프레시 토큰(30일)·전송 완료 아웃박스(14일)·UX 텔레메트리(90일)를 제한된 배치로 정리하고 향후 월별 파티션 존재 여부를 점검합니다.
             </p>
           </div>
           <button
@@ -80,8 +80,8 @@ export function OpsTab({ opsStatus, lastPurge, purging, onTriggerRetentionPurge 
           <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-xs text-emerald-900 space-y-1">
             <p className="font-bold">보존 정리 완료 ({formatKstDateTime(lastPurge.executedAt)})</p>
             <p className="tabular-nums">
-              만료 토큰 {lastPurge.purgedExpiredRefreshTokens}건 정리 · 완료 아웃박스{" "}
-              {lastPurge.purgedPublishedOutboxEvents}건 정리 · 누락 파티션{" "}
+              만료 토큰 {lastPurge.purgedExpiredRefreshTokens}건 · 완료 아웃박스{" "}
+              {lastPurge.purgedPublishedOutboxEvents}건 · UX 텔레메트리(90일) {lastPurge.purgedUxTelemetryEvents}건 정리 · 누락 파티션{" "}
               {lastPurge.missingUpcomingPartitions.length}건 · 단계 오류 {lastPurge.stepErrors.length}건
             </p>
           </div>

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 프랜차이즈 운영자가 매장·사용자·잠금 해제·MFA 초기화·웹훅 HMAC 비밀키 회전·운영 보존 정리·보안 감사 월간
 //   점검·데이터 이식성 반환·오프보딩을 단일 콘솔에서 수행하되, 각 탭을 독립 컴포넌트로 분리해 가독성을 확보해야 한다.
@@ -203,7 +203,7 @@ export default function AdminPage() {
       setLastPurge(summary);
       notify(
         "success",
-        `보존 정리 완료 · 만료 토큰 ${summary.purgedExpiredRefreshTokens}건, 완료 아웃박스 ${summary.purgedPublishedOutboxEvents}건 정리`
+        `보존 정리 완료 · 만료 토큰 ${summary.purgedExpiredRefreshTokens}건, 완료 아웃박스 ${summary.purgedPublishedOutboxEvents}건, UX 텔레메트리 ${summary.purgedUxTelemetryEvents}건 정리`
       );
       await loadAll();
     } catch (err) {

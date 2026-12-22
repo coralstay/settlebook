@@ -113,6 +113,11 @@ class MaintenanceRetentionRepository {
 			.execute();
 	}
 
+	int purgeExpiredUxTelemetryBatch(OffsetDateTime createdBefore, int batchLimit) {
+		Integer deleted = Routines.purgeExpiredUxTelemetryEvents(dsl.configuration(), createdBefore, batchLimit);
+		return deleted != null ? deleted : 0;
+	}
+
 	List<String> findMissingMonthlyPartitions(LocalDate startMonth, int monthsAhead) {
 		String[] rawExisting = Routines.listExistingAuditPartitions(dsl.configuration());
 		Set<String> existing = rawExisting != null ? new HashSet<>(Arrays.asList(rawExisting)) : Set.of();

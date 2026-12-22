@@ -890,6 +890,7 @@ export function makeRetentionPurgeSummary(
   return {
     purgedExpiredRefreshTokens: 3,
     purgedPublishedOutboxEvents: 12,
+    purgedUxTelemetryEvents: 18,
     missingUpcomingPartitions: [],
     stepErrors: [],
     executedAt: "2026-12-20T09:01:00Z",

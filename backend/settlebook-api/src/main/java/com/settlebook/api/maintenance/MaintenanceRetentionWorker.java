@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 완료된 아웃박스 행과 만료·폐기된 리프레시 토큰이 무한 누적되어 Cloud SQL 20 GB 디스크 고갈과 인덱스 팽창을
 //   일으키는 장애를 예방하고, 스케줄링이 비활성화된 Cloud Run 서버리스 환경에서도 관리자 API 호출로 동일 정리를 실행해야 한다.
@@ -48,6 +48,7 @@ public class MaintenanceRetentionWorker {
 	private static final int MAX_BATCHES_PER_RUN = 10;
 	private static final long REFRESH_TOKEN_RETENTION_DAYS = 30L;
 	private static final long OUTBOX_RETENTION_DAYS = 14L;
+	private static final long UX_TELEMETRY_RETENTION_DAYS = 90L;
 	private static final int PARTITION_HORIZON_MONTHS = 3;
 
 	private final MaintenanceRetentionRepository retentionRepository;
@@ -98,6 +99,7 @@ public class MaintenanceRetentionWorker {
 		OffsetDateTime now = OffsetDateTime.ofInstant(nowInstant, ZoneOffset.UTC);
 		int purgedTokens = 0;
 		int purgedOutbox = 0;
+		int purgedUxTelemetry = 0;
 		List<String> missingPartitions = List.of();
 		List<String> stepErrors = new ArrayList<>();
 
@@ -126,6 +128,19 @@ public class MaintenanceRetentionWorker {
 			log.error("Published outbox purge failed; continuing remaining maintenance steps", ex);
 			stepErrors.add("outbox_purge_failed");
 			meterRegistry.counter("settlebook.maintenance.errors.total", "step", "outbox_events").increment();
+		}
+		try {
+			OffsetDateTime uxCutoff = now.minusDays(UX_TELEMETRY_RETENTION_DAYS);
+			purgedUxTelemetry = scopedTenantId == null
+				? purgeExpiredUxTelemetryEvents(uxCutoff)
+				: purgeExpiredUxTelemetryEventsForTenant(scopedTenantId, uxCutoff);
+			if (purgedUxTelemetry > 0) {
+				meterRegistry.counter("settlebook.maintenance.purged.total", "target", "ux_telemetry_events").increment(purgedUxTelemetry);
+			}
+		} catch (Exception ex) {
+			log.error("UX telemetry retention purge failed; continuing remaining maintenance steps", ex);
+			stepErrors.add("ux_telemetry_purge_failed");
+			meterRegistry.counter("settlebook.maintenance.errors.total", "step", "ux_telemetry_events").increment();
 		}
 		try {
 			missingPartitions = checkUpcomingMonthlyPartitions(now.toLocalDate());
@@ -159,17 +174,19 @@ public class MaintenanceRetentionWorker {
 			stepErrors.add("partition_horizon_check_failed");
 			meterRegistry.counter("settlebook.maintenance.errors.total", "step", "partition_check").increment();
 		}
-		if (purgedTokens > 0 || purgedOutbox > 0) {
+		if (purgedTokens > 0 || purgedOutbox > 0 || purgedUxTelemetry > 0) {
 			log.info(
-				"Retention purge completed: tenantScope={} expiredRefreshTokens={} publishedOutboxEvents={}",
+				"Retention purge completed: tenantScope={} expiredRefreshTokens={} publishedOutboxEvents={} expiredUxTelemetryEvents={}",
 				scopedTenantId != null ? scopedTenantId : "ALL",
 				purgedTokens,
-				purgedOutbox
+				purgedOutbox,
+				purgedUxTelemetry
 			);
 		}
 		return new RetentionPurgeSummary(
 			purgedTokens,
 			purgedOutbox,
+			purgedUxTelemetry,
 			missingPartitions,
 			stepErrors,
 			nowInstant
@@ -249,9 +266,37 @@ public class MaintenanceRetentionWorker {
 		return totalDeleted;
 	}
 
+	public int purgeExpiredUxTelemetryEvents(OffsetDateTime cutoff) {
+		int totalDeleted = 0;
+		for (UUID tenantId : retentionRepository.findActiveTenantIds()) {
+			try {
+				totalDeleted += purgeExpiredUxTelemetryEventsForTenant(tenantId, cutoff);
+			} catch (Exception ex) {
+				log.warn("UX telemetry retention purge failed for tenantId={}: {}", tenantId, ex.getMessage());
+			}
+		}
+		return totalDeleted;
+	}
+
+	public int purgeExpiredUxTelemetryEventsForTenant(@NonNull UUID tenantId, OffsetDateTime cutoff) {
+		int totalDeleted = 0;
+		for (int i = 0; i < MAX_BATCHES_PER_RUN; i++) {
+			int deleted = tenantTx.executeAsTenant(
+				tenantId,
+				() -> retentionRepository.purgeExpiredUxTelemetryBatch(cutoff, BATCH_LIMIT)
+			);
+			totalDeleted += deleted;
+			if (deleted < BATCH_LIMIT) {
+				break;
+			}
+		}
+		return totalDeleted;
+	}
+
 	public record RetentionPurgeSummary(
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int purgedExpiredRefreshTokens,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int purgedPublishedOutboxEvents,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") int purgedUxTelemetryEvents,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> missingUpcomingPartitions,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<String> stepErrors,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant executedAt
@@ -259,6 +304,7 @@ public class MaintenanceRetentionWorker {
 		public RetentionPurgeSummary {
 			ContractGuards.requireNonNegative(purgedExpiredRefreshTokens, "purgedExpiredRefreshTokens");
 			ContractGuards.requireNonNegative(purgedPublishedOutboxEvents, "purgedPublishedOutboxEvents");
+			ContractGuards.requireNonNegative(purgedUxTelemetryEvents, "purgedUxTelemetryEvents");
 			missingUpcomingPartitions = ContractGuards.immutableList(missingUpcomingPartitions, "missingUpcomingPartitions");
 			stepErrors = ContractGuards.immutableList(stepErrors, "stepErrors");
 		}
