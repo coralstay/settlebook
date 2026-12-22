@@ -26,6 +26,7 @@ repositories {
 
 extra["springCloudGcpVersion"] = "9.0.0"
 extra["springCloudVersion"] = "2026.0.0"
+extra["tomcat.version"] = "11.0.29" // CVE-2026-118028 (CRITICAL) remediated in Apache Tomcat 11.0.29
 val protocVersion = "4.33.6"
 
 val jooqCodegenSourceSet = sourceSets.create("jooqCodegen") {

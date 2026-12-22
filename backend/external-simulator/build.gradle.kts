@@ -7,6 +7,8 @@ plugins {
 group = "com.settlebook"
 version = "0.0.1-SNAPSHOT"
 
+extra["tomcat.version"] = "11.0.29" // CVE-2026-118028 (CRITICAL) remediated in Apache Tomcat 11.0.29
+
 java {
 	toolchain {
 		languageVersion = JavaLanguageVersion.of(25)
