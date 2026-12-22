@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.UxAnalyticsIntegrationTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-22T06:35:06.536Z" hostname="M1PRO-13.local" time="1.244">
+<testsuite name="com.settlebook.api.UxAnalyticsIntegrationTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-22T07:04:49.267Z" hostname="M1PRO-13.local" time="2.029">
   <properties/>
-  <testcase name="ingestsUxTelemetryAttributesOpenFeatureVariantEnforcesRlsImmutabilityAndNeutralizesCsv()" classname="com.settlebook.api.UxAnalyticsIntegrationTest" time="0.572"/>
-  <testcase name="runtimeExperimentRolloutControlUpdatesOpenFeatureImmediatelyIsolatesTenantsAndAuditsChanges()" classname="com.settlebook.api.UxAnalyticsIntegrationTest" time="0.66"/>
-  <system-out><![CDATA[2026-12-22T15:35:06.538+09:00  INFO 95201 --- [    Test worker] [                                                 ] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.settlebook.api.UxAnalyticsIntegrationTest]: UxAnalyticsIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
-2026-12-22T15:35:06.544+09:00  INFO 95201 --- [    Test worker] [                                                 ] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.settlebook.api.SettlebookApiApplication for test class com.settlebook.api.UxAnalyticsIntegrationTest
-2026-12-22T15:35:07.112+09:00  INFO 95201 --- [    Test worker] [6ec5a10f67e8cf23cfb6edcff0ea8a69-e164247980f6ff6c] c.s.a.m.MaintenanceRetentionWorker       : Retention purge completed: tenantScope=f3c8f1b9-f9c7-4795-a4a0-17df4b581b9b expiredRefreshTokens=0 publishedOutboxEvents=0 expiredUxTelemetryEvents=1
-2026-12-22T15:35:07.724+09:00  WARN 95201 --- [    Test worker] [792ea5c2a28f5acff521337184f6097b-2f3cda80ddce392b] c.s.api.config.GlobalExceptionHandler    : Access denied: path=/api/v1/analytics/experiments/dashboard_insight_layout/control message=Access Denied
+  <testcase name="ingestsUxTelemetryAttributesOpenFeatureVariantEnforcesRlsImmutabilityAndNeutralizesCsv()" classname="com.settlebook.api.UxAnalyticsIntegrationTest" time="0.416"/>
+  <testcase name="dynamicPerTenantExperimentCreationIsolatesTenantsEvaluatesOpenFeatureAndGeneratesTenantBundle()" classname="com.settlebook.api.UxAnalyticsIntegrationTest" time="1.012"/>
+  <testcase name="runtimeExperimentRolloutControlUpdatesOpenFeatureImmediatelyIsolatesTenantsAndAuditsChanges()" classname="com.settlebook.api.UxAnalyticsIntegrationTest" time="0.591"/>
+  <system-out><![CDATA[2026-12-22T16:04:49.270+09:00  INFO 461 --- [    Test worker] [                                                 ] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.settlebook.api.UxAnalyticsIntegrationTest]: UxAnalyticsIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-22T16:04:49.273+09:00  INFO 461 --- [    Test worker] [                                                 ] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.settlebook.api.SettlebookApiApplication for test class com.settlebook.api.UxAnalyticsIntegrationTest
+2026-12-22T16:04:49.686+09:00  INFO 461 --- [    Test worker] [16c534f83442d83bc6f03b6bf9a0ed7f-2f02dfcbe1cdba1d] c.s.a.m.MaintenanceRetentionWorker       : Retention purge completed: tenantScope=9d438a76-3d25-4197-a6e5-d03f32f5e656 expiredRefreshTokens=0 publishedOutboxEvents=0 expiredUxTelemetryEvents=1
+2026-12-22T16:04:50.346+09:00  WARN 461 --- [    Test worker] [30f252cf268ee7a20ffbf8b18d65c6ed-002246fb218535ae] c.s.api.config.GlobalExceptionHandler    : Access denied: path=/api/v1/analytics/experiments message=Access Denied
+2026-12-22T16:04:51.244+09:00  WARN 461 --- [    Test worker] [79eb2fde9bbf26eca0cd4445dc56cf4b-ebde216b726457e1] c.s.api.config.GlobalExceptionHandler    : Access denied: path=/api/v1/analytics/experiments/dashboard_insight_layout/control message=Access Denied
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

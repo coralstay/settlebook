@@ -3,16 +3,16 @@
   "Trivy": {
     "Version": "0.74.0"
   },
-  "ReportID": "01a29c79-a8ce-70e6-a964-98a4991b853b",
-  "CreatedAt": "2026-12-22T15:39:08.49406+09:00",
-  "ArtifactID": "sha256:94ee9502814e7b468d93c8149a06254cd658e669c9f9702d9353ae94d8c2407a",
+  "ReportID": "01a29c92-cf18-76dd-9e5d-5931c60e9139",
+  "CreatedAt": "2026-12-22T16:06:36.696452+09:00",
+  "ArtifactID": "sha256:ff9637490447a4797a4361e06acb139244b1650daf269468c273c49556c3294c",
   "ArtifactName": ".",
   "ArtifactType": "repository",
   "Metadata": {
     "RepoURL": "git@github.com:coralstay/settlebook.git",
     "Branch": "feat/concurrency-lab-and-context-guides",
-    "Commit": "ac86db52188f68f6115ab80feb001a840aa5721c",
-    "CommitMsg": "feat(ci): support short-lived JWT login/logout in A/B guardrail watchdog",
+    "Commit": "028be03e1d5ee936013fc9921b0b260cf2557dad",
+    "CommitMsg": "feat(analytics): add per-tenant UX A/B report generator CLI and reports/tenants directory",
     "Author": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e",
     "Committer": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e"
   },

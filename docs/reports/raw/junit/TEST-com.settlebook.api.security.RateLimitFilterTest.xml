@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.security.RateLimitFilterTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-22T06:35:22.375Z" hostname="M1PRO-13.local" time="0.013">
+<testsuite name="com.settlebook.api.security.RateLimitFilterTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-22T07:04:58.588Z" hostname="M1PRO-13.local" time="0.015">
   <properties/>
-  <testcase name="boundedClientTrackingEvictsBucketsAndDisabledFilterPassesAll()" classname="com.settlebook.api.security.RateLimitFilterTest" time="0.006"/>
-  <testcase name="actuatorProbesBypassRateLimitWhileWebhookAndApiTiersAreIsolated()" classname="com.settlebook.api.security.RateLimitFilterTest" time="0.004"/>
-  <testcase name="authTierBlocksBurstWithRfc9457429AndRefillsOverTime()" classname="com.settlebook.api.security.RateLimitFilterTest" time="0.002"/>
-  <system-out><![CDATA[2026-12-22T15:35:22.383+09:00  WARN 95201 --- [    Test worker] [                                                 ] c.s.api.security.ApiRateLimitFilter      : Rate limit exceeded tier=webhook path=/webhooks/baemin_sim/events retryAfterSeconds=1
-2026-12-22T15:35:22.387+09:00  WARN 95201 --- [    Test worker] [                                                 ] c.s.api.security.ApiRateLimitFilter      : Rate limit exceeded tier=auth path=/api/v1/auth/login retryAfterSeconds=2
+  <testcase name="boundedClientTrackingEvictsBucketsAndDisabledFilterPassesAll()" classname="com.settlebook.api.security.RateLimitFilterTest" time="0.01"/>
+  <testcase name="actuatorProbesBypassRateLimitWhileWebhookAndApiTiersAreIsolated()" classname="com.settlebook.api.security.RateLimitFilterTest" time="0.002"/>
+  <testcase name="authTierBlocksBurstWithRfc9457429AndRefillsOverTime()" classname="com.settlebook.api.security.RateLimitFilterTest" time="0.001"/>
+  <system-out><![CDATA[2026-12-22T16:04:58.602+09:00  WARN 461 --- [    Test worker] [                                                 ] c.s.api.security.ApiRateLimitFilter      : Rate limit exceeded tier=webhook path=/webhooks/baemin_sim/events retryAfterSeconds=1
+2026-12-22T16:04:58.604+09:00  WARN 461 --- [    Test worker] [                                                 ] c.s.api.security.ApiRateLimitFilter      : Rate limit exceeded tier=auth path=/api/v1/auth/login retryAfterSeconds=2
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

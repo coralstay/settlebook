@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.audit.SecurityAuditAnomalyAnalyzerTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-22T06:35:10.095Z" hostname="M1PRO-13.local" time="0.002">
+<testsuite name="com.settlebook.api.audit.SecurityAuditAnomalyAnalyzerTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-22T07:04:52.342Z" hostname="M1PRO-13.local" time="0.002">
   <properties/>
   <testcase name="formatsAuditLogsCsvWithUtf8BomAndFormulaInjectionNeutralization()" classname="com.settlebook.api.audit.SecurityAuditAnomalyAnalyzerTest" time="0.001"/>
   <testcase name="returnsZeroAnomaliesForBenignDaytimeTraffic()" classname="com.settlebook.api.audit.SecurityAuditAnomalyAnalyzerTest" time="0.0"/>

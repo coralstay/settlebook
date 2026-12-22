@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.reconciliation.CsvExportFormatterPropertyTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-22T06:35:21.952Z" hostname="M1PRO-13.local" time="0.031">
+<testsuite name="com.settlebook.api.reconciliation.CsvExportFormatterPropertyTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-22T07:04:58.205Z" hostname="M1PRO-13.local" time="0.011">
   <properties/>
   <testcase name="[1] dangerous = &quot;=1+1&quot;" classname="com.settlebook.api.reconciliation.CsvExportFormatterPropertyTest" time="0.0"/>
   <testcase name="[2] dangerous = &quot;+CMD|' /C calc'&quot;" classname="com.settlebook.api.reconciliation.CsvExportFormatterPropertyTest" time="0.0"/>
@@ -9,9 +9,9 @@
   <testcase name="[6] dangerous = &quot;\r=1&quot;" classname="com.settlebook.api.reconciliation.CsvExportFormatterPropertyTest" time="0.0"/>
   <testcase name="[7] dangerous = &quot;\n=1&quot;" classname="com.settlebook.api.reconciliation.CsvExportFormatterPropertyTest" time="0.0"/>
   <testcase name="[8] dangerous = &quot; =1+1&quot;" classname="com.settlebook.api.reconciliation.CsvExportFormatterPropertyTest" time="0.001"/>
-  <testcase name="quickTheoriesVerifiesNoDangerousFormulaPrefixSurvivesUnescaped()" classname="com.settlebook.api.reconciliation.CsvExportFormatterPropertyTest" time="0.024"/>
+  <testcase name="quickTheoriesVerifiesNoDangerousFormulaPrefixSurvivesUnescaped()" classname="com.settlebook.api.reconciliation.CsvExportFormatterPropertyTest" time="0.007"/>
   <testcase name="formatsDailySettlementsAndLedgersWithBomCrlfAndExactColumns()" classname="com.settlebook.api.reconciliation.CsvExportFormatterPropertyTest" time="0.0"/>
-  <testcase name="escapeTextHandlesNullEmptyAndRfc4180SpecialChars()" classname="com.settlebook.api.reconciliation.CsvExportFormatterPropertyTest" time="0.002"/>
+  <testcase name="escapeTextHandlesNullEmptyAndRfc4180SpecialChars()" classname="com.settlebook.api.reconciliation.CsvExportFormatterPropertyTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

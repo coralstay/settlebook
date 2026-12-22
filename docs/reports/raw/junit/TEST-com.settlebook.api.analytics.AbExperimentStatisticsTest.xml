@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.analytics.AbExperimentStatisticsTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-22T06:35:10.003Z" hostname="M1PRO-13.local" time="0.091">
+<testsuite name="com.settlebook.api.analytics.AbExperimentStatisticsTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-22T07:04:52.337Z" hostname="M1PRO-13.local" time="0.005">
   <properties/>
   <testcase name="sanitizesRoutePathByStrippingQueryAndControlCharacters()" classname="com.settlebook.api.analytics.AbExperimentStatisticsTest" time="0.0"/>
-  <testcase name="returnsInsufficientSampleWhenSessionsBelowMinimumThreshold()" classname="com.settlebook.api.analytics.AbExperimentStatisticsTest" time="0.089"/>
+  <testcase name="returnsInsufficientSampleWhenSessionsBelowMinimumThreshold()" classname="com.settlebook.api.analytics.AbExperimentStatisticsTest" time="0.003"/>
   <testcase name="detectsStatisticallySignificantTreatmentWinAndSummarizesVitalsAndElements()" classname="com.settlebook.api.analytics.AbExperimentStatisticsTest" time="0.002"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
