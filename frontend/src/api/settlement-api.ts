@@ -174,11 +174,19 @@ export const settlementApi = {
   verifyExternalReconciliation(
     token: string,
     businessDate: string,
-    externalPlatformOrders: ExternalPlatformOrderItem[]
+    externalPlatformOrders: ExternalPlatformOrderItem[],
+    verifyPlatformStatement?: boolean
   ): Promise<ExternalGroundTruthReport> {
     return requestJson<ExternalGroundTruthReport>(
       `${API_BASE}/api/v1/reconciliations/verify-external`,
-      { method: "POST", body: JSON.stringify({ businessDate, externalPlatformOrders }) },
+      {
+        method: "POST",
+        body: JSON.stringify({
+          businessDate,
+          externalPlatformOrders,
+          ...(verifyPlatformStatement !== undefined ? { verifyPlatformStatement } : {}),
+        }),
+      },
       token
     );
   },

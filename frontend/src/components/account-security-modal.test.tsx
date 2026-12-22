@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 개인정보 안전성 확보조치 기준 제5~6조의 비밀번호 자가 변경, TOTP 2차 인증 등록·복구 코드 노출,
 //   다중 기기 세션 폐기 흐름이 회귀 없이 동작하는지 단위 테스트로 고정한다.
@@ -76,6 +76,9 @@ describe("AccountSecurityModal", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "TOTP 2차 인증 등록 시작" }));
     expect(await screen.findByText("JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP")).toBeTruthy();
+    const qrSvg = screen.getByTestId("totp-offline-qr-svg");
+    expect(qrSvg.tagName.toLowerCase()).toBe("svg");
+    expect(qrSvg.querySelector("path")?.getAttribute("d")).toContain("M");
     fireEvent.change(screen.getByLabelText("인증 앱 6자리 코드 확인"), { target: { value: "123456" } });
     fireEvent.click(screen.getByRole("button", { name: "2차 인증 활성화" }));
     expect(await screen.findByText("ABCD-EFGH")).toBeTruthy();

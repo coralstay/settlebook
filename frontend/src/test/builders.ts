@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 컴포넌트 테스트(Vitest)와 브라우저 종단간 테스트(Playwright)가 같은 API 응답 모양을 써야 타입 변경 시 둘이 함께
 //   깨지는데, 기존 fixtures.ts는 vitest를 가져와 Playwright에서 불러올 수 없었다.
@@ -14,6 +14,8 @@
 // [한계] 서버 응답의 실제 정렬은 백엔드 저장소 테스트가 보장하며, 여기서는 그 순서를 받은 화면 동작만 다룬다.
 
 import type {
+  AbStatisticalComparisonView,
+  AbVariantMetricsView,
   AccountSecurityProfileView,
   AccountingPeriodEventView,
   AccountingPeriodStatusView,
@@ -32,21 +34,25 @@ import type {
   ExperimentReportView,
   ExternalGroundTruthReport,
   ExternalReconciliationDiffView,
+  IngestUxTelemetryResponse,
   KeysetLedgerPage,
   LedgerEntryView,
   LedgerLineView,
   LogoutAllSessionsResponse,
   ManualAdjustmentResultView,
   OpsStatusView,
+  OnboardTenantResponse,
   OrderDetailView,
   OrderLedgerLineView,
   OrderLedgerView,
   OrderSummaryView,
   OrderVoucherView,
   PartialRefundResultView,
+  ProvisionedWebhookSecretView,
   ReconciliationRunView,
   RetentionPurgeSummary,
   RotateWebhookSecretResponse,
+  RouteEngagementView,
   RuleSnapshot,
   ScenarioExecutionResultView,
   SecurityAuditAnomalyView,
@@ -60,8 +66,11 @@ import type {
   TenantExportCountsView,
   TenantExportRuleSummaryView,
   TenantOffboardingReceiptView,
+  TenantUsageMeterView,
   TotpActivationView,
   TotpSetupView,
+  TrackedElementSummaryView,
+  UxAbReportView,
   VoucherView,
   WebhookSecretSummaryView,
 } from "@/api/types";
@@ -1016,6 +1025,181 @@ export function makeTenantOffboardingReceipt(
     revokedSessionCount: 1,
     deactivatedWebhookSecretCount: 3,
     preservedStatutoryRecords: [makeStatutoryRetentionPolicy()],
+    ...overrides,
+  };
+}
+
+export function makeProvisionedWebhookSecret(
+  overrides: Partial<ProvisionedWebhookSecretView> = {}
+): ProvisionedWebhookSecretView {
+  return {
+    platformCode: "BAEMIN_SIM",
+    maskedSecret: "abcd****ef01",
+    rawSecretOnce: "abcd00000000000000000000000000000000000000000000000000000000ef01",
+    ...overrides,
+  };
+}
+
+export function makeOnboardTenantResponse(
+  overrides: Partial<OnboardTenantResponse> = {}
+): OnboardTenantResponse {
+  return {
+    tenantId: uuid(109),
+    tenantCode: "NEW_BRAND",
+    tenantName: "신규 브랜드 본사",
+    tenantStatus: "ACTIVE",
+    adminUserId: uuid(909),
+    adminEmail: "owner@newbrand.co.kr",
+    initialStoreId: uuid(209),
+    initialRuleVersion: 1,
+    dataResidencyRegion: "asia-northeast3",
+    webhookSecretsOnce: [
+      makeProvisionedWebhookSecret({ platformCode: "BAEMIN_SIM" }),
+      makeProvisionedWebhookSecret({ platformCode: "COUPANG_EATS_SIM" }),
+      makeProvisionedWebhookSecret({ platformCode: "YOGIYO_SIM" }),
+    ],
+    onboardedAt: "2026-12-22T01:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeTenantUsageMeter(
+  overrides: Partial<TenantUsageMeterView> = {}
+): TenantUsageMeterView {
+  return {
+    tenantId: uuid(101),
+    tenantCode: "CHICKEN_KING",
+    billingMonth: "2026-12",
+    periodStart: "2026-12-01",
+    periodEnd: "2026-12-31",
+    dataResidencyRegion: "asia-northeast3",
+    activeStoreCount: 2,
+    activeUserCount: 2,
+    monthlyOrderCount: 142,
+    monthlyPartialRefundCount: 3,
+    monthlyLedgerEntryCount: 145,
+    monthlySentVoucherCount: 144,
+    monthlyPendingOrFailedVoucherCount: 1,
+    monthlyDeadLetterVoucherCount: 0,
+    monthlyDailySettlementRowCount: 38,
+    monthlySecurityAuditLogCount: 64,
+    monthlyGrossSalesKrw: 4_560_000,
+    measuredAt: "2026-12-22T01:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeIngestUxTelemetryResponse(
+  overrides: Partial<IngestUxTelemetryResponse> = {}
+): IngestUxTelemetryResponse {
+  return {
+    acceptedCount: 3,
+    assignedExperimentKey: "dashboard_insight_layout",
+    assignedVariant: "treatment",
+    ...overrides,
+  };
+}
+
+export function makeAbVariantMetrics(
+  overrides: Partial<AbVariantMetricsView> = {}
+): AbVariantMetricsView {
+  return {
+    variant: "control",
+    uniqueSessions: 40,
+    pageViews: 96,
+    uiClicks: 62,
+    ctaConversions: 8,
+    convertedSessions: 8,
+    conversionRatePct: 20.0,
+    scrollDepth25RatePct: 92.5,
+    scrollDepth50RatePct: 77.5,
+    scrollDepth75RatePct: 55.0,
+    scrollDepth100RatePct: 30.0,
+    rageClicks: 1,
+    rageClickRatePct: 1.59,
+    p95LcpMs: 920,
+    p95InpMs: 72,
+    p95ClsMilli: 24,
+    ...overrides,
+  };
+}
+
+export function makeAbStatisticalComparison(
+  overrides: Partial<AbStatisticalComparisonView> = {}
+): AbStatisticalComparisonView {
+  return {
+    controlVariant: "control",
+    treatmentVariant: "treatment",
+    controlRatePct: 20.0,
+    treatmentRatePct: 52.5,
+    absoluteLiftPct: 32.5,
+    relativeLiftPct: 162.5,
+    zScore: 3.0218,
+    pValue: 0.0025,
+    confidenceInterval95LowPct: 12.71,
+    confidenceInterval95HighPct: 52.29,
+    statisticallySignificant: true,
+    minSessionsPerVariant: 20,
+    verdict: "TREATMENT_WINS",
+    ...overrides,
+  };
+}
+
+export function makeTrackedElementSummary(
+  overrides: Partial<TrackedElementSummaryView> = {}
+): TrackedElementSummaryView {
+  return {
+    trackId: "ab-treatment-recon-cta",
+    trackSection: "ab-insight-banner",
+    clicks: 28,
+    rageClicks: 0,
+    conversions: 21,
+    ...overrides,
+  };
+}
+
+export function makeRouteEngagement(
+  overrides: Partial<RouteEngagementView> = {}
+): RouteEngagementView {
+  return {
+    routePath: "/",
+    pageViews: 184,
+    uniqueSessions: 80,
+    scroll75RatePct: 68.75,
+    clicks: 142,
+    rageClicks: 1,
+    ...overrides,
+  };
+}
+
+export function makeUxAbReport(overrides: Partial<UxAbReportView> = {}): UxAbReportView {
+  return {
+    experimentKey: "dashboard_insight_layout",
+    windowDays: 14,
+    totalEvents: 412,
+    totalSessions: 80,
+    generatedAt: "2026-12-22T03:00:00Z",
+    variants: [
+      makeAbVariantMetrics({ variant: "control" }),
+      makeAbVariantMetrics({
+        variant: "treatment",
+        uniqueSessions: 40,
+        pageViews: 108,
+        uiClicks: 80,
+        ctaConversions: 21,
+        convertedSessions: 21,
+        conversionRatePct: 52.5,
+        scrollDepth75RatePct: 82.5,
+        rageClicks: 0,
+        rageClickRatePct: 0.0,
+        p95LcpMs: 860,
+        p95InpMs: 64,
+        p95ClsMilli: 18,
+      }),
+    ],
+    comparison: makeAbStatisticalComparison(),
+    topElements: [makeTrackedElementSummary()],
+    routeBreakdown: [makeRouteEngagement()],
     ...overrides,
   };
 }

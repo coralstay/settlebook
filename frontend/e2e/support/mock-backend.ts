@@ -61,6 +61,7 @@ import {
   makeExperimentReport,
   makeExternalGroundTruthReport,
   makeExternalReconciliationDiff,
+  makeIngestUxTelemetryResponse,
   makeLine,
   makeLogoutAllSessionsResponse,
   makeManualAdjustmentResult,
@@ -82,8 +83,11 @@ import {
   makeStore,
   makeTenantComplianceExport,
   makeTenantOffboardingReceipt,
+  makeTenantUsageMeter,
+  makeOnboardTenantResponse,
   makeTotpActivation,
   makeTotpSetup,
+  makeUxAbReport,
   makeVoucher,
   makeWebhookSecretSummary,
   uuid,
@@ -708,8 +712,25 @@ export class MockBackend {
         });
       case "GET /api/v1/admin/compliance/tenant-export":
         return respond(200, makeTenantComplianceExport());
+      case "GET /api/v1/admin/compliance/usage-meter":
+        return respond(200, makeTenantUsageMeter());
+      case "POST /api/v1/admin/tenants/onboard":
+        return respond(201, makeOnboardTenantResponse());
       case "POST /api/v1/admin/compliance/offboard":
         return respond(200, makeTenantOffboardingReceipt());
+      case "POST /api/v1/analytics/events": {
+        const req = body as { events?: unknown[] } | null;
+        const count = Array.isArray(req?.events) ? req.events.length : 0;
+        return respond(200, makeIngestUxTelemetryResponse({ acceptedCount: count }));
+      }
+      case "GET /api/v1/analytics/reports/ab-summary":
+        return respond(200, makeUxAbReport());
+      case "GET /api/v1/analytics/reports/ab-summary.csv":
+        return route.fulfill({
+          status: 200,
+          contentType: "text/csv;charset=UTF-8",
+          body: "\uFEFFsection,key,variant_or_group,sessions\r\nVARIANT,dashboard_insight_layout,control,40\r\nVARIANT,dashboard_insight_layout,treatment,40\r\n",
+        });
       case "GET /sim/chaos":
         return respond(200, this.chaos);
       case "PUT /sim/chaos": {

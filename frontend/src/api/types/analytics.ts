@@ -1,0 +1,120 @@
+// ---
+// title: frontend/src/api/types/analytics.ts
+// description: '퍼스트파티 UX 태깅 텔레메트리 수집 및 OpenFeature A/B 실험 통계 리포트 TypeScript DTO 계약'
+// authors: [coralstay, ai-antigravity]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-22'
+// updated_date: '2026-12-22'
+// ---
+// [왜] 프론트엔드 UX 태깅 수집기와 A/B 실험 리포트 콘솔이 백엔드 UxAnalyticsViews OpenAPI 스키마와
+//   1:1 일치하는 타입 계약을 독립 도메인 모듈로 유지해야 한다.
+// [동작] UxTelemetryEventInput, IngestUxTelemetryRequest/Response, AbVariantMetricsView,
+//   AbStatisticalComparisonView, TrackedElementSummaryView, RouteEngagementView, UxAbReportView 타입을 내보낸다.
+// [확인] npm --prefix frontend run typecheck 및 src/test/builders.contract.test.ts로 검증한다.
+// [한계] 백엔드 UxAnalyticsViews 레코드 변경 시 OpenAPI 계약 테스트가 필드 드리프트를 탐지한다.
+
+export type UxTelemetryEventType =
+  | "PAGE_VIEW"
+  | "UI_CLICK"
+  | "SCROLL_DEPTH"
+  | "WEB_VITAL"
+  | "RAGE_CLICK"
+  | "CTA_CONVERSION";
+
+export type UxVitalName = "LCP" | "INP" | "CLS" | "FCP" | "TTFB";
+export type UxViewportBucket = "MOBILE" | "TABLET" | "DESKTOP";
+
+export interface UxTelemetryEventInput {
+  sessionId: string;
+  routePath: string;
+  eventType: UxTelemetryEventType;
+  trackId?: string | null;
+  trackSection?: string | null;
+  elementRole?: string | null;
+  scrollDepthPct?: 25 | 50 | 75 | 100 | null;
+  vitalName?: UxVitalName | null;
+  vitalValueMillis?: number | null;
+  experimentKey?: string | null;
+  viewportBucket: UxViewportBucket;
+}
+
+export interface IngestUxTelemetryRequest {
+  events: UxTelemetryEventInput[];
+}
+
+export interface IngestUxTelemetryResponse {
+  acceptedCount: number;
+  assignedExperimentKey: string;
+  assignedVariant: string;
+}
+
+export interface AbVariantMetricsView {
+  variant: string;
+  uniqueSessions: number;
+  pageViews: number;
+  uiClicks: number;
+  ctaConversions: number;
+  convertedSessions: number;
+  conversionRatePct: number;
+  scrollDepth25RatePct: number;
+  scrollDepth50RatePct: number;
+  scrollDepth75RatePct: number;
+  scrollDepth100RatePct: number;
+  rageClicks: number;
+  rageClickRatePct: number;
+  p95LcpMs: number | null;
+  p95InpMs: number | null;
+  p95ClsMilli: number | null;
+}
+
+export type AbStatisticalVerdict =
+  | "INSUFFICIENT_SAMPLE"
+  | "TREATMENT_WINS"
+  | "CONTROL_WINS"
+  | "NO_SIGNIFICANT_DIFFERENCE";
+
+export interface AbStatisticalComparisonView {
+  controlVariant: string;
+  treatmentVariant: string;
+  controlRatePct: number;
+  treatmentRatePct: number;
+  absoluteLiftPct: number;
+  relativeLiftPct: number;
+  zScore: number;
+  pValue: number;
+  confidenceInterval95LowPct: number;
+  confidenceInterval95HighPct: number;
+  statisticallySignificant: boolean;
+  minSessionsPerVariant: number;
+  verdict: AbStatisticalVerdict;
+}
+
+export interface TrackedElementSummaryView {
+  trackId: string;
+  trackSection: string;
+  clicks: number;
+  rageClicks: number;
+  conversions: number;
+}
+
+export interface RouteEngagementView {
+  routePath: string;
+  pageViews: number;
+  uniqueSessions: number;
+  scroll75RatePct: number;
+  clicks: number;
+  rageClicks: number;
+}
+
+export interface UxAbReportView {
+  experimentKey: string;
+  windowDays: number;
+  totalEvents: number;
+  totalSessions: number;
+  generatedAt: string;
+  variants: AbVariantMetricsView[];
+  comparison: AbStatisticalComparisonView;
+  topElements: TrackedElementSummaryView[];
+  routeBreakdown: RouteEngagementView[];
+}

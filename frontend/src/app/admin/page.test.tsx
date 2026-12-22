@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 매장 CRUD, 사용자 추가·비활성화·잠금 해제·MFA 초기화, 웹훅 HMAC 비밀키 1회성 로테이션 표시,
 //   운영 보존 점검 및 PIPA 제8조 월간 접속기록 점검·이상행위 조회가 관리자 권한에서만 동작하는지 고정한다.
@@ -25,6 +25,7 @@ import {
   makeSecurityAuditSummary,
   makeTenantComplianceExport,
   makeTenantOffboardingReceipt,
+  makeTenantUsageMeter,
 } from "@/test/fixtures";
 import AdminPage from "./page";
 
@@ -46,6 +47,7 @@ const api = vi.hoisted(() => ({
   recordMonthlyAuditInspection: vi.fn<typeof apiClient.recordMonthlyAuditInspection>(),
   exportSecurityAuditLogsCsv: vi.fn<typeof apiClient.exportSecurityAuditLogsCsv>(),
   exportTenantComplianceBundle: vi.fn<typeof apiClient.exportTenantComplianceBundle>(),
+  getTenantUsageMeter: vi.fn<typeof apiClient.getTenantUsageMeter>(),
   offboardTenant: vi.fn<typeof apiClient.offboardTenant>(),
 }));
 
@@ -118,6 +120,7 @@ describe("AdminPage", () => {
     );
     api.exportSecurityAuditLogsCsv.mockResolvedValue("id,createdAt\n1,2026-12-21T09:00:00Z\n");
     api.exportTenantComplianceBundle.mockResolvedValue(makeTenantComplianceExport());
+    api.getTenantUsageMeter.mockResolvedValue(makeTenantUsageMeter());
     api.offboardTenant.mockResolvedValue(makeTenantOffboardingReceipt());
   });
 
@@ -269,6 +272,7 @@ describe("AdminPage", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "보안 감사 · 규제 준수" }));
     expect(await screen.findByText("ACCOUNT_LOCKOUT_TRIGGERED")).toBeTruthy();
+    expect(screen.getByTestId("b2b-usage-meter-card").textContent).toContain("asia-northeast3");
     fireEvent.change(screen.getByLabelText("점검 대상 월"), { target: { value: "2026-12" } });
     fireEvent.change(screen.getByLabelText("점검 소견"), { target: { value: "월간 점검 이상 없음" } });
     fireEvent.click(screen.getByRole("button", { name: "월간 점검 완료 서명 기록" }));

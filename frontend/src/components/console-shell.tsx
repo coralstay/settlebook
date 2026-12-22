@@ -1,79 +1,49 @@
 // ---
 // title: frontend/src/components/console-shell.tsx
-// description: '인증 가드, 반응형 좌측 내비게이션 사이드바, 역할 배지 헤더 및 토스트 알림을 렌더링하는 앱 셸'
-// authors: [coralstay]
+// description: '인증 가드, 정산 서비스 기능·엔지니어링 실험실 분리 좌측 사이드바, UX 텔레메트리 프로바이더, 역할 배지 헤더 및 토스트 알림 앱 셸'
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
-// [왜] 7개 Next.js App Router 업무 페이지가 공통 인증 보호, 일관된 좌측 내비게이션,
-//   현재 사용자 역할 표시, OpenAPI 문서 링크, 실시간 토스트 알림을 중복 없이 공유해야 한다.
-// [동작] hydrating 중 스켈레톤을 표시하고 미인증이면 LoginScreen과 토스트 스택(로그아웃 알림 표시)을 렌더링하며, 인증 상태에서는
-//   현재 pathname에 맞춘 활성 내비게이션과 본문 영역·토스트 스택을 출력한다.
-// [확인] e2e/auth-and-navigation.spec.ts(Playwright: 메뉴 aria 스냅숏·모바일 서랍·로그아웃 알림) 및 Next.js 프로덕션 빌드 및 실운영 페이지 전환 검증으로 확인한다. Vitest 회귀 테스트 src/components/console-shell.test.tsx도 실행한다.
+// [왜] 정산 업무 화면(7개)과 동시성·카오스·UX A/B 실험 화면(4개)을 명확히 분리된 두 메뉴 그룹으로 제공하고,
+//   공통 인증 보호·퍼스트파티 UX 태깅·역할/버전 배지·토스트 알림을 중복 없이 공유해야 한다.
+// [동작] hydrating 중 스켈레톤을, 미인증이면 LoginScreen을 표시하며, 인증 시 UxTelemetryProvider 아래에서
+//   CORE_PRODUCT_NAV_ITEMS(정산 서비스 기능)와 ENGINEERING_LAB_NAV_ITEMS(엔지니어링 실험실)를 분리 렌더링한다.
+// [확인] src/components/console-shell.test.tsx 및 e2e/auth-and-navigation.spec.ts로 검증한다.
 // [한계] 다중 테넌트 SUPER_ADMIN의 테넌트 전환 드롭다운은 아직 제공하지 않으며 현재 로그인 테넌트 기준으로 동작한다.
 
 "use client";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   Activity,
   BookCheck,
-  BookOpen,
   CheckCircle2,
   ExternalLink,
-  FileSpreadsheet,
   FlaskConical,
-  Gauge,
-  LayoutDashboard,
   LogOut,
   Menu,
-  Receipt,
-  Scale,
-  Settings,
   ShieldCheck,
-  Sliders,
   X,
   XCircle,
 } from "lucide-react";
-import type { SettlebookFeatureKey } from "@/api/types";
 import { AccountSecurityModal } from "@/components/account-security-modal";
-import { useAuth, type ToastItem } from "@/components/auth-provider";
+import { UxTelemetryProvider } from "@/components/analytics/ux-telemetry-provider";
+import { type ToastItem, useAuth } from "@/components/auth-provider";
 import { isNonProductionEnvironment } from "@/components/feature-gate";
 import { LoginScreen } from "@/components/login-screen";
+import {
+  CORE_PRODUCT_NAV_ITEMS,
+  ENGINEERING_LAB_NAV_ITEMS,
+  type NavItem,
+  resolveCurrentNav,
+} from "@/components/shell/nav-config";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/format";
-
-interface NavItem {
-  href: string;
-  label: string;
-  sub: string;
-  feature: SettlebookFeatureKey;
-  icon: typeof LayoutDashboard;
-}
-
-const OVERVIEW_NAV: NavItem = {
-  href: "/",
-  label: "통합 대시보드",
-  sub: "Overview",
-  feature: "dashboard_overview",
-  icon: LayoutDashboard,
-};
-
-const NAV_ITEMS: NavItem[] = [
-  OVERVIEW_NAV,
-  { href: "/ledgers", label: "일별 정산 · 복식부기 원장", sub: "Ledgers & T-Account", feature: "ledger_explorer", icon: BookOpen },
-  { href: "/orders", label: "주문 검색 · 부분 환불", sub: "Orders & Refunds", feature: "ledger_explorer", icon: Receipt },
-  { href: "/rules", label: "정산 규칙 · 시뮬레이터", sub: "Versioned Rules", feature: "rule_studio", icon: Sliders },
-  { href: "/reconciliation", label: "3자 차액 대사", sub: "3-Way Audit", feature: "reconciliation_audit", icon: Scale },
-  { href: "/concurrency-lab", label: "동시성 제어 4축 실험실", sub: "Concurrency Control Lab", feature: "reconciliation_audit", icon: Gauge },
-  { href: "/vouchers", label: "회계 전표 · 회로 차단기", sub: "ERP Dispatch", feature: "voucher_dispatch", icon: FileSpreadsheet },
-  { href: "/simulator", label: "외부 시뮬레이터 · 장애 주입", sub: "Chaos & Webhooks", feature: "chaos_simulator", icon: FlaskConical },
-  { href: "/admin", label: "운영 관리 · 비밀키 회전", sub: "Admin & Secrets", feature: "dashboard_overview", icon: Settings },
-];
 
 export function ConsoleShell({ children }: { children: ReactNode }) {
   const { session, capabilities, hasFeature, experimentVariant, hydrating, logout, toasts, dismissToast } = useAuth();
@@ -103,20 +73,62 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
     );
   }
 
-  const visibleNavItems = NAV_ITEMS.filter((item) => hasFeature(item.feature));
-  const currentNav = visibleNavItems.find((n) => n.href === pathname) ?? NAV_ITEMS.find((n) => n.href === pathname) ?? OVERVIEW_NAV;
+  const visibleProductItems = CORE_PRODUCT_NAV_ITEMS.filter((item) => hasFeature(item.feature));
+  const visibleLabItems = ENGINEERING_LAB_NAV_ITEMS.filter((item) => hasFeature(item.feature));
+  const visibleNavItems = [...visibleProductItems, ...visibleLabItems];
+  const currentNav = resolveCurrentNav(pathname, visibleNavItems);
+  const isLabWorkspace = currentNav.group === "labs";
   const showPreviewBadge = isNonProductionEnvironment(capabilities?.environment);
+
+  const renderNavLink = (item: NavItem) => {
+    const active = pathname === item.href;
+    const labTone = item.group === "labs";
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        aria-current={active ? "page" : undefined}
+        data-track-id={item.trackId}
+        onClick={() => setMobileOpen(false)}
+        className={cn(
+          "group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm transition",
+          active
+            ? labTone
+              ? "bg-emerald-600 text-white shadow-sm shadow-emerald-950/50"
+              : "bg-indigo-600 text-white shadow-sm shadow-indigo-950/50"
+            : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
+        )}
+      >
+        <item.icon
+          className={cn(
+            "h-4 w-4 shrink-0",
+            active
+              ? "text-white"
+              : labTone
+                ? "text-emerald-400/80 group-hover:text-emerald-300"
+                : "text-slate-400 group-hover:text-indigo-300"
+          )}
+        />
+        <div className="min-w-0">
+          <p className="text-xs font-semibold truncate">{item.label}</p>
+          <p className={cn("text-[10px] truncate", active ? "text-white/85" : "text-slate-500")}>
+            {item.sub}
+          </p>
+        </div>
+      </Link>
+    );
+  };
 
   const SidebarContent = (
     <div className="flex h-full flex-col bg-slate-950 text-slate-200">
       <div className="flex items-center justify-between px-5 py-5 border-b border-white/10">
-        <Link href="/" className="flex items-center gap-2.5">
+        <Link href="/" data-track-id="brand-logo" className="flex items-center gap-2.5">
           <div className="h-9 w-9 rounded-xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center">
             <BookCheck className="h-5 w-5 text-indigo-300" />
           </div>
           <div>
             <p className="text-sm font-bold text-white tracking-tight">Settlebook</p>
-            <p className="text-[10px] text-slate-400 uppercase tracking-wider">Settlement Console</p>
+            <p className="text-[10px] text-slate-400 uppercase tracking-wider">Settlement &amp; Labs</p>
           </div>
         </Link>
         <button
@@ -129,44 +141,31 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
         </button>
       </div>
 
-      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-        {visibleNavItems.map((item) => {
-          const active = pathname === item.href;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={active ? "page" : undefined}
-              onClick={() => setMobileOpen(false)}
-              className={cn(
-                "group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm transition",
-                active
-                  ? "bg-indigo-600 text-white shadow-sm shadow-indigo-950/50"
-                  : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
-              )}
-            >
-              <item.icon
-                className={cn(
-                  "h-4 w-4 shrink-0",
-                  active ? "text-white" : "text-slate-400 group-hover:text-indigo-300"
-                )}
-              />
-              <div className="min-w-0">
-                <p className="text-xs font-semibold truncate">{item.label}</p>
-                <p className={cn("text-[10px] truncate", active ? "text-indigo-100" : "text-slate-500")}>
-                  {item.sub}
-                </p>
-              </div>
-            </Link>
-          );
-        })}
+      <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto" aria-label="주 내비게이션">
+        <div data-track-section="sidebar-core" className="space-y-1">
+          <p className="px-3.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            정산 서비스 기능
+          </p>
+          {visibleProductItems.map(renderNavLink)}
+        </div>
+
+        {visibleLabItems.length > 0 && (
+          <div data-track-section="sidebar-labs" className="space-y-1 pt-4 border-t border-white/10">
+            <p className="px-3.5 pb-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+              <FlaskConical className="h-3 w-3" />
+              엔지니어링 실험실
+            </p>
+            {visibleLabItems.map(renderNavLink)}
+          </div>
+        )}
       </nav>
 
-      <div className="p-4 border-t border-white/10 space-y-3">
+      <div className="p-4 border-t border-white/10 space-y-3" data-track-section="sidebar-footer">
         <a
           href="/swagger-ui/index.html"
           target="_blank"
           rel="noopener noreferrer"
+          data-track-id="sidebar-openapi-docs"
           className="flex items-center justify-between rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 px-3 py-2 text-xs text-slate-300 transition"
         >
           <span className="inline-flex items-center gap-2">
@@ -194,6 +193,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                data-track-id="sidebar-account-security"
                 onClick={() => {
                   setMobileOpen(false);
                   setSecurityModalOpen(true);
@@ -205,6 +205,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
               </button>
               <button
                 type="button"
+                data-track-id="sidebar-logout"
                 onClick={() => void logout()}
                 className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-rose-300 transition cursor-pointer"
               >
@@ -219,84 +220,102 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen flex bg-slate-50">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">{SidebarContent}</aside>
+    <UxTelemetryProvider>
+      <div className="min-h-screen flex bg-slate-50">
+        {/* Desktop Sidebar */}
+        <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">{SidebarContent}</aside>
 
-      {/* Mobile Drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-64 h-full shadow-2xl">{SidebarContent}</div>
-          <div className="flex-1 bg-slate-950/50 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
-        </div>
-      )}
+        {/* Mobile Drawer */}
+        {mobileOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden flex">
+            <div className="w-64 h-full shadow-2xl">{SidebarContent}</div>
+            <div className="flex-1 bg-slate-950/50 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
+          </div>
+        )}
 
-      {/* Main Content */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100"
-              aria-label="메뉴 열기"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-            <div className="min-w-0">
-              <h1 className="text-base font-bold text-slate-900 truncate">{currentNav.label}</h1>
-              <p className="text-[11px] text-slate-500 hidden sm:block">
-                CHICKEN_KING 프랜차이즈 · 행 수준 보안 격리 세션 · PostgreSQL 18
-              </p>
+        {/* Main Content */}
+        <div className="flex-1 min-w-0 flex flex-col">
+          <header
+            data-track-section="console-header"
+            className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 h-16 flex items-center justify-between"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileOpen(true)}
+                className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100"
+                aria-label="메뉴 열기"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span
+                    data-testid="workspace-group-badge"
+                    className={cn(
+                      "hidden sm:inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+                      isLabWorkspace
+                        ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                        : "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                    )}
+                  >
+                    {isLabWorkspace ? "실험실" : "정산 기능"}
+                  </span>
+                  <h1 className="text-base font-bold text-slate-900 truncate">{currentNav.label}</h1>
+                </div>
+                <p className="text-[11px] text-slate-500 hidden sm:block">
+                  멀티테넌트 정산 · 행 수준 보안 격리 세션 · PostgreSQL 18
+                </p>
+              </div>
             </div>
-          </div>
 
-          <div className="flex items-center gap-2.5">
-            <ThemeToggle />
-            {showPreviewBadge && (
-              <span
-                data-testid="dev-preview-badge"
-                className="inline-flex items-center rounded-full bg-amber-50 border border-amber-300 px-3 py-1 text-[11px] font-semibold text-amber-800"
-              >
-                DEV PREVIEW ({capabilities?.environment})
-              </span>
-            )}
-            {typeof capabilities?.revision === "string" && capabilities.revision.trim().length > 0 && (
-              <span
-                data-testid="runtime-revision-badge"
-                title={`API Cloud Run K_REVISION: ${capabilities.revision} · OpenFeature A/B: ${experimentVariant("dashboard_insight_layout")}`}
-                className="hidden xl:inline-flex items-center gap-1.5 rounded-full bg-slate-100 border border-slate-200 px-3 py-1 text-[11px] font-mono text-slate-600"
-              >
-                <span>{capabilities.revision}</span>
-                <span className="text-slate-400">·</span>
-                <span className="font-semibold text-indigo-700">
-                  A/B:{experimentVariant("dashboard_insight_layout")}
+            <div className="flex items-center gap-2.5">
+              <ThemeToggle />
+              {showPreviewBadge && (
+                <span
+                  data-testid="dev-preview-badge"
+                  className="inline-flex items-center rounded-full bg-amber-50 border border-amber-300 px-3 py-1 text-[11px] font-semibold text-amber-800"
+                >
+                  DEV PREVIEW ({capabilities?.environment})
                 </span>
-              </span>
-            )}
-            <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-[11px] font-semibold text-emerald-700">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              GCP Seoul Live
-            </span>
-            <span
-              className={cn(
-                "inline-flex items-center rounded-full px-3 py-1 text-[11px] font-semibold border",
-                session.role === "FINANCE_VIEWER"
-                  ? "bg-slate-100 border-slate-200 text-slate-600"
-                  : "bg-indigo-50 border-indigo-200 text-indigo-700"
               )}
-            >
-              {session.role === "FINANCE_VIEWER" ? "읽기 전용" : "운영 쓰기 권한"}
-            </span>
-          </div>
-        </header>
+              {typeof capabilities?.revision === "string" && capabilities.revision.trim().length > 0 && (
+                <span
+                  data-testid="runtime-revision-badge"
+                  title={`API Cloud Run K_REVISION: ${capabilities.revision} · OpenFeature A/B: ${experimentVariant("dashboard_insight_layout")}`}
+                  className="hidden xl:inline-flex items-center gap-1.5 rounded-full bg-slate-100 border border-slate-200 px-3 py-1 text-[11px] font-mono text-slate-600"
+                >
+                  <span>{capabilities.revision}</span>
+                  <span className="text-slate-400">·</span>
+                  <span className="font-semibold text-indigo-700">
+                    A/B:{experimentVariant("dashboard_insight_layout")}
+                  </span>
+                </span>
+              )}
+              <span className="hidden md:inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-[11px] font-semibold text-emerald-700">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                GCP Seoul Live
+              </span>
+              <span
+                className={cn(
+                  "inline-flex items-center rounded-full px-3 py-1 text-[11px] font-semibold border",
+                  session.role === "FINANCE_VIEWER"
+                    ? "bg-slate-100 border-slate-200 text-slate-600"
+                    : "bg-indigo-50 border-indigo-200 text-indigo-700"
+                )}
+              >
+                {session.role === "FINANCE_VIEWER" ? "읽기 전용" : "운영 쓰기 권한"}
+              </span>
+            </div>
+          </header>
 
-        <main className="flex-1 p-4 sm:p-8 max-w-[1440px] w-full mx-auto">{children}</main>
+          <main className="flex-1 p-4 sm:p-8 max-w-[1440px] w-full mx-auto">{children}</main>
+        </div>
+
+        {securityModalOpen && <AccountSecurityModal onClose={() => setSecurityModalOpen(false)} />}
+        <ToastStack toasts={toasts} onDismiss={dismissToast} />
       </div>
-
-      {securityModalOpen && <AccountSecurityModal onClose={() => setSecurityModalOpen(false)} />}
-      <ToastStack toasts={toasts} onDismiss={dismissToast} />
-    </div>
+    </UxTelemetryProvider>
   );
 }
 

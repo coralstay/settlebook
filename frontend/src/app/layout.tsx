@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 모든 Next.js 페이지에 한국어 메타데이터, Noto Sans KR·JetBrains Mono 서체,
 //   다크 모드 초기 깜빡임 방지 스크립트(요청별 CSP Nonce 부착), 전역 스타일 및 ThemeProvider·AuthProvider·ConsoleShell을 일관되게 주입한다.
@@ -21,6 +21,7 @@ import { ReactNode } from "react";
 import { AuthProvider } from "@/components/auth-provider";
 import { ConsoleShell } from "@/components/console-shell";
 import { ThemeProvider } from "@/components/theme-provider";
+import { buildRootStructuredData, resolveSiteUrl, serializeJsonLdSafe, SITE_META } from "@/lib/seo/site-config";
 import "./globals.css";
 
 const notoSansKr = Noto_Sans_KR({
@@ -39,19 +40,49 @@ const jetbrainsMono = JetBrains_Mono({
 
 const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("settlebook-theme");if(t==="dark"||(!t&&window.matchMedia("(prefers-color-scheme: dark)").matches)){document.documentElement.classList.add("dark");document.documentElement.style.colorScheme="dark";}}catch(e){}})();`;
 
+const ROOT_SITE_URL = resolveSiteUrl();
+
 export const metadata: Metadata = {
-  title: "Settlebook — 배달 매출 통합 정산 · 회계 자동 전표화 콘솔",
-  description:
-    "외식 프랜차이즈·다점포 기업을 위한 멀티테넌트 배달 매출 정산, 불변 복식부기 원장, 3자 차액 대사 운영 콘솔",
+  metadataBase: new URL(ROOT_SITE_URL),
+  applicationName: SITE_META.name,
+  title: {
+    default: `${SITE_META.name} — ${SITE_META.tagline}`,
+    template: `%s | ${SITE_META.name}`,
+  },
+  description: SITE_META.description,
+  keywords: [...SITE_META.keywords],
+  authors: [{ name: "coralstay" }],
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    locale: SITE_META.locale,
+    url: ROOT_SITE_URL,
+    siteName: SITE_META.name,
+    title: `${SITE_META.name} — ${SITE_META.tagline}`,
+    description: SITE_META.description,
+  },
+  twitter: {
+    card: "summary",
+    title: `${SITE_META.name} — ${SITE_META.tagline}`,
+    description: SITE_META.description,
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
 };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const headerStore = await headers();
   const nonce = headerStore.get("x-nonce") ?? undefined;
+  const jsonLd = serializeJsonLdSafe(buildRootStructuredData());
   return (
     <html lang="ko" suppressHydrationWarning className={`${notoSansKr.variable} ${jetbrainsMono.variable}`}>
       <head>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script nonce={nonce} type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
       </head>
       <body className="font-sans antialiased">
         <ThemeProvider>

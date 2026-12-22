@@ -14,6 +14,7 @@
 // [한계] 오프라인 요청 큐잉이나 네트워크 단절 시 지수 백오프 자동 재전송은 제공하지 않는다.
 
 import { adminApi } from "./admin-api";
+import { analyticsApi } from "./analytics-api";
 import { authApi } from "./auth-api";
 import { experimentSimApi } from "./experiment-sim-api";
 import { settlementApi } from "./settlement-api";
@@ -32,4 +33,5 @@ export const apiClient = {
   ...settlementApi,
   ...adminApi,
   ...experimentSimApi,
+  ...analyticsApi,
 };

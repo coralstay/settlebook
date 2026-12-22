@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] next.config.ts rewrites()는 Docker 이미지 빌드 시점의 환경 변수를 고정하므로, 단일 불변 컨테이너 이미지를
 //   Cloud Run dev·prod·GKE·로컬에서 재빌드 없이 재사용하려면 요청 시점에 INTERNAL_API_URL·INTERNAL_SIM_URL을 읽어야 한다.
@@ -101,32 +101,57 @@ export function isSameOriginProxyRequest(
   }
 }
 
+const PATH_TRAVERSAL_PATTERN = /(?:^|\/)\.\.(?:\/|$)|%2e|%2f|%5c|\\/i;
+
+export function hasDisallowedProxyPathSyntax(pathname: string): boolean {
+  return PATH_TRAVERSAL_PATTERN.test(pathname);
+}
+
 export function resolveRuntimeProxyTarget(
   pathname: string,
   search: string,
   env: RuntimeProxyEnv,
 ): URL | null {
+  if (hasDisallowedProxyPathSyntax(pathname)) {
+    return null;
+  }
+
   // Keep local Next.js App Router Route Handlers (/api/grpc/*) inside settlebook-web
   // instead of rewriting them to Spring Boot (which only serves /api/v1/**).
   if (matchesPrefix(pathname, "/api/grpc")) {
     return null;
   }
 
-  const isApiRoute =
-    matchesPrefix(pathname, "/api") ||
-    matchesPrefix(pathname, "/webhooks") ||
-    matchesPrefix(pathname, "/swagger-ui") ||
-    pathname === "/swagger-ui.html" ||
-    matchesPrefix(pathname, "/v3/api-docs");
+  const matchedApiPrefix =
+    matchesPrefix(pathname, "/api")
+      ? "/api"
+      : matchesPrefix(pathname, "/webhooks")
+        ? "/webhooks"
+        : matchesPrefix(pathname, "/swagger-ui") || pathname === "/swagger-ui.html"
+          ? "/swagger-ui"
+          : matchesPrefix(pathname, "/v3/api-docs")
+            ? "/v3/api-docs"
+            : null;
 
-  if (isApiRoute) {
+  if (matchedApiPrefix !== null) {
     const origin = normalizeOrigin(env.INTERNAL_API_URL, DEFAULT_API_ORIGIN);
-    return new URL(`${pathname}${search}`, origin);
+    const target = new URL(`${pathname}${search}`, origin);
+    if (
+      target.origin !== origin ||
+      (!matchesPrefix(target.pathname, matchedApiPrefix) && target.pathname !== "/swagger-ui.html")
+    ) {
+      return null;
+    }
+    return target;
   }
 
   if (matchesPrefix(pathname, "/sim")) {
     const origin = normalizeOrigin(env.INTERNAL_SIM_URL, DEFAULT_SIM_ORIGIN);
-    return new URL(`${pathname}${search}`, origin);
+    const target = new URL(`${pathname}${search}`, origin);
+    if (target.origin !== origin || !matchesPrefix(target.pathname, "/sim")) {
+      return null;
+    }
+    return target;
   }
 
   return null;

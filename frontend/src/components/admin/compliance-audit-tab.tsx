@@ -1,34 +1,30 @@
 // ---
 // title: frontend/src/components/admin/compliance-audit-tab.tsx
-// description: '개인정보 안전성 확보조치 제8조 접속기록 월간 점검·이상행위 요약·CSV 다운로드 및 클라우드컴퓨팅법 데이터 이식성 반환·오프보딩 탭'
+// description: 'B2B 월간 사용량 미터링·PIPA 제8조 월간 접속기록 점검·이상행위 요약·CSV/이식성 내보내기·오프보딩 탭'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
-// [왜] 개인정보 보호법 제8조 제2항(월간 접속기록 점검·이상행위 탐지·증적 보관)과 클라우드컴퓨팅법 제26~27조
-//   (데이터 저장 리전 고지·계약 종료 이식성 반환·오프보딩 파기)를 관리자가 콘솔에서 직접 실행·증빙할 수 있어야 한다.
-// [동작] 최근 30일 이상행위 요약, 월간 점검 서명 폼, 카테고리/결과 필터링 불변 감사 로그 테이블, 감사 CSV 및
-//   테넌트 이식성 JSON 다운로드, 확인 문구 보호 테넌트 오프보딩 패널을 제공한다.
+// [왜] 개인정보 보호법 제8조 제2항, 클라우드컴퓨팅법 제26~27조, B2B 월간 사용량 미터링을 한 화면에서 관리하되,
+//   비동기 상태 조율(useComplianceAudit)과 미터링 카드(UsageMeterCard)를 분리해 가독성과 유지보수성을 높인다.
+// [동작] useComplianceAudit 훅 상태를 받아 사용량 미터링 카드, 30일 이상행위 요약, 월간 점검 서명 폼,
+//   데이터 이식성/감사 CSV 다운로드, 불변 감사 로그 테이블, 확인 문구 보호 오프보딩 폼을 렌더링한다.
 // [확인] src/app/admin/page.test.tsx 및 e2e/admin-console.spec.ts로 검증한다.
 // [한계] 오프보딩은 되돌릴 수 없는 ARCHIVED 전이이므로 정확한 확인 문구(OFFBOARD-<테넌트코드>) 입력이 필수이다.
 
 "use client";
 
-import { SubmitEvent, useCallback, useEffect, useState } from "react";
+import { SubmitEvent, useState } from "react";
 import { AlertTriangle, CheckCircle2, Download, FileJson, ShieldAlert, ShieldCheck } from "lucide-react";
-import { apiClient } from "@/api/client";
-import type {
-  SecurityAuditLogView,
-  SecurityAuditSummaryView,
-  TenantOffboardingReceiptView,
-} from "@/api/types";
-import { cn, formatKstDateTime } from "@/lib/format";
+import { UsageMeterCard } from "@/components/admin/usage-meter-card";
+import { useComplianceAudit } from "@/components/admin/use-compliance-audit";
+import { cn, formatKstDateTime, todayKstIso } from "@/lib/format";
 
 interface ComplianceAuditTabProps {
-  accessToken: string;
-  onNotify: (kind: "success" | "error" | "info", message: string) => void;
+  readonly accessToken: string;
+  readonly onNotify: (kind: "success" | "error" | "info", message: string) => void;
 }
 
 const AUDIT_CATEGORIES = [
@@ -41,156 +37,35 @@ const AUDIT_CATEGORIES = [
 ] as const;
 
 export function ComplianceAuditTab({ accessToken, onNotify }: ComplianceAuditTabProps) {
-  const [summary, setSummary] = useState<SecurityAuditSummaryView | null>(null);
-  const [logs, setLogs] = useState<SecurityAuditLogView[]>([]);
-  const [category, setCategory] = useState<string>("");
-  const [loading, setLoading] = useState(false);
-
-  const [inspectionPeriod, setInspectionPeriod] = useState(() => new Date().toISOString().slice(0, 7));
+  const compliance = useComplianceAudit(accessToken, onNotify);
+  const [inspectionPeriod, setInspectionPeriod] = useState(() => todayKstIso().slice(0, 7));
   const [reviewerNote, setReviewerNote] = useState("");
-  const [recordingInspection, setRecordingInspection] = useState(false);
-
-  const [exportingCsv, setExportingCsv] = useState(false);
-  const [exportingBundle, setExportingBundle] = useState(false);
-
   const [offboardPhrase, setOffboardPhrase] = useState("");
   const [anonymizePii, setAnonymizePii] = useState(true);
   const [offboardReason, setOffboardReason] = useState("");
-  const [offboarding, setOffboarding] = useState(false);
-  const [offboardReceipt, setOffboardReceipt] = useState<TenantOffboardingReceiptView | null>(null);
-
-  const loadComplianceData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [auditSummary, auditLogs] = await Promise.all([
-        apiClient.summarizeSecurityAuditLogs(accessToken),
-        apiClient.listSecurityAuditLogs(accessToken, {
-          ...(category ? { category } : {}),
-          limit: 100,
-        }),
-      ]);
-      setSummary(auditSummary);
-      setLogs(auditLogs);
-    } catch (err) {
-      onNotify("error", err instanceof Error ? err.message : "보안 감사 로그 조회에 실패했습니다.");
-    } finally {
-      setLoading(false);
-    }
-  }, [accessToken, category, onNotify]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const controller = new AbortController();
-    void Promise.all([
-      apiClient.summarizeSecurityAuditLogs(accessToken, {}, controller.signal),
-      apiClient.listSecurityAuditLogs(
-        accessToken,
-        {
-          ...(category ? { category } : {}),
-          limit: 100,
-        },
-        controller.signal
-      ),
-    ])
-      .then(([auditSummary, auditLogs]) => {
-        if (cancelled) return;
-        setSummary(auditSummary);
-        setLogs(auditLogs);
-      })
-      .catch((err: unknown) => {
-        if (cancelled || controller.signal.aborted) return;
-        onNotify("error", err instanceof Error ? err.message : "보안 감사 로그 조회에 실패했습니다.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [accessToken, category, onNotify]);
 
   async function handleRecordInspection(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (recordingInspection) return;
-    setRecordingInspection(true);
-    try {
-      await apiClient.recordMonthlyAuditInspection(accessToken, {
-        inspectionPeriod: inspectionPeriod.trim(),
-        ...(reviewerNote.trim() ? { reviewerNote: reviewerNote.trim() } : {}),
-      });
+    const ok = await compliance.recordInspection(inspectionPeriod, reviewerNote);
+    if (ok) {
       setReviewerNote("");
-      onNotify("success", `${inspectionPeriod} 월간 접속기록 점검 증적을 불변 감사 로그에 기록했습니다.`);
-      await loadComplianceData();
-    } catch (err) {
-      onNotify("error", err instanceof Error ? err.message : "월간 점검 기록에 실패했습니다.");
-    } finally {
-      setRecordingInspection(false);
-    }
-  }
-
-  async function handleExportAuditCsv() {
-    if (exportingCsv) return;
-    setExportingCsv(true);
-    try {
-      const csv = await apiClient.exportSecurityAuditLogsCsv(accessToken, {
-        ...(category ? { category } : {}),
-        limit: 500,
-      });
-      triggerBrowserDownload("settlebook-security-audit-logs.csv", csv, "text/csv;charset=utf-8");
-      onNotify("success", "보안 감사 로그 CSV를 내려받았습니다.");
-      await loadComplianceData();
-    } catch (err) {
-      onNotify("error", err instanceof Error ? err.message : "감사 로그 CSV 다운로드에 실패했습니다.");
-    } finally {
-      setExportingCsv(false);
-    }
-  }
-
-  async function handleExportTenantBundle() {
-    if (exportingBundle) return;
-    setExportingBundle(true);
-    try {
-      const bundle = await apiClient.exportTenantComplianceBundle(accessToken);
-      triggerBrowserDownload(
-        `settlebook-tenant-export-${bundle.tenantCode}.json`,
-        JSON.stringify(bundle, null, 2),
-        "application/json;charset=utf-8"
-      );
-      onNotify(
-        "success",
-        `테넌트 이식성 번들(${bundle.dataResidencyRegion}, 원장 ${bundle.recordCounts.ledgerEntryCount}건)을 내려받았습니다.`
-      );
-      await loadComplianceData();
-    } catch (err) {
-      onNotify("error", err instanceof Error ? err.message : "테넌트 이식성 번들 다운로드에 실패했습니다.");
-    } finally {
-      setExportingBundle(false);
     }
   }
 
   async function handleOffboard(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (offboarding) return;
-    setOffboarding(true);
-    try {
-      const receipt = await apiClient.offboardTenant(accessToken, {
-        confirmationPhrase: offboardPhrase.trim(),
-        anonymizeUserPii: anonymizePii,
-        ...(offboardReason.trim() ? { reason: offboardReason.trim() } : {}),
-      });
-      setOffboardReceipt(receipt);
+    const ok = await compliance.offboardTenant(offboardPhrase, anonymizePii, offboardReason);
+    if (ok) {
       setOffboardPhrase("");
-      onNotify("info", `테넌트 ${receipt.tenantCode} 오프보딩(ARCHIVED)을 완료했습니다.`);
-    } catch (err) {
-      onNotify("error", err instanceof Error ? err.message : "테넌트 오프보딩 처리에 실패했습니다.");
-    } finally {
-      setOffboarding(false);
     }
   }
 
+  const { summary, logs, offboardReceipt } = compliance;
+
   return (
     <div className="space-y-6">
+      <UsageMeterCard meter={compliance.usageMeter} />
+
       {/* PIPA Art. 8(2) Monthly Inspection Summary Cards */}
       <section className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
         <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs">
@@ -200,17 +75,13 @@ export function ComplianceAuditTab({ accessToken, onNotify }: ComplianceAuditTab
         <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs">
           <p className="text-[11px] text-slate-500">인증 실패 · 계정 잠금 · 토큰 재사용</p>
           <p className="font-bold text-rose-700 tabular-nums mt-1">
-            {summary
-              ? `${summary.authFailureCount} / ${summary.accountLockoutCount} / ${summary.refreshReuseCount}`
-              : "-"}
+            {summary ? `${summary.authFailureCount} / ${summary.accountLockoutCount} / ${summary.refreshReuseCount}` : "-"}
           </p>
         </div>
         <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs">
           <p className="text-[11px] text-slate-500">권한 변경 · 다운로드 · 심야(22~06시)</p>
           <p className="font-bold text-indigo-700 tabular-nums mt-1">
-            {summary
-              ? `${summary.privilegeChangeCount} / ${summary.dataExportCount} / ${summary.offHoursEventCount}`
-              : "-"}
+            {summary ? `${summary.privilegeChangeCount} / ${summary.dataExportCount} / ${summary.offHoursEventCount}` : "-"}
           </p>
         </div>
         <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs">
@@ -221,7 +92,6 @@ export function ComplianceAuditTab({ accessToken, onNotify }: ComplianceAuditTab
         </div>
       </section>
 
-      {/* Detected Anomalies */}
       {summary && summary.anomalies.length > 0 && (
         <section className="rounded-2xl border border-amber-200 bg-amber-50/70 p-5 space-y-2.5 text-xs">
           <h3 className="font-bold text-amber-950 flex items-center gap-1.5">
@@ -292,11 +162,11 @@ export function ComplianceAuditTab({ accessToken, onNotify }: ComplianceAuditTab
           </div>
           <button
             type="submit"
-            disabled={recordingInspection}
+            disabled={compliance.recordingInspection}
             className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
-            {recordingInspection ? "기록 중..." : "월간 점검 완료 서명 기록"}
+            {compliance.recordingInspection ? "기록 중..." : "월간 점검 완료 서명 기록"}
           </button>
         </form>
 
@@ -312,21 +182,21 @@ export function ComplianceAuditTab({ accessToken, onNotify }: ComplianceAuditTab
           <div className="flex flex-wrap gap-2 pt-1">
             <button
               type="button"
-              disabled={exportingBundle}
-              onClick={() => void handleExportTenantBundle()}
+              disabled={compliance.exportingBundle}
+              onClick={() => void compliance.exportTenantBundle()}
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
-              {exportingBundle ? "생성 중..." : "테넌트 이식성 번들(JSON) 다운로드"}
+              {compliance.exportingBundle ? "생성 중..." : "테넌트 이식성 번들(JSON) 다운로드"}
             </button>
             <button
               type="button"
-              disabled={exportingCsv}
-              onClick={() => void handleExportAuditCsv()}
+              disabled={compliance.exportingCsv}
+              onClick={() => void compliance.exportAuditCsv()}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
-              {exportingCsv ? "생성 중..." : "감사 로그 CSV 다운로드"}
+              {compliance.exportingCsv ? "생성 중..." : "감사 로그 CSV 다운로드"}
             </button>
           </div>
         </section>
@@ -339,8 +209,8 @@ export function ComplianceAuditTab({ accessToken, onNotify }: ComplianceAuditTab
           <label className="inline-flex items-center gap-2 text-xs">
             <span className="font-semibold text-slate-600">감사 분류</span>
             <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
+              value={compliance.category}
+              onChange={(e) => compliance.setCategory(e.target.value)}
               className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
             >
               {AUDIT_CATEGORIES.map((cat) => (
@@ -365,7 +235,7 @@ export function ComplianceAuditTab({ accessToken, onNotify }: ComplianceAuditTab
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {loading && logs.length === 0 ? (
+              {compliance.isLoading && logs.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-6 text-center text-slate-400">
                     불변 감사 로그를 불러오는 중...
@@ -414,7 +284,7 @@ export function ComplianceAuditTab({ accessToken, onNotify }: ComplianceAuditTab
         </div>
       </section>
 
-      {/* Confirmed Tenant Offboarding (Cloud Computing Act Art. 27(3)-(4), PIPA Art. 21) */}
+      {/* Confirmed Tenant Offboarding */}
       <form
         onSubmit={(e) => void handleOffboard(e)}
         className="rounded-2xl border border-rose-200 bg-rose-50/40 p-6 space-y-3 text-xs"
@@ -461,10 +331,10 @@ export function ComplianceAuditTab({ accessToken, onNotify }: ComplianceAuditTab
         </div>
         <button
           type="submit"
-          disabled={offboarding}
+          disabled={compliance.offboarding}
           className="inline-flex items-center gap-1.5 rounded-xl bg-rose-700 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50 cursor-pointer"
         >
-          {offboarding ? "오프보딩 처리 중..." : "테넌트 오프보딩 확정 실행"}
+          {compliance.offboarding ? "오프보딩 처리 중..." : "테넌트 오프보딩 확정 실행"}
         </button>
         {offboardReceipt && (
           <div className="rounded-xl border border-rose-300 bg-white p-3 font-mono text-[11px] text-rose-950">
@@ -477,14 +347,4 @@ export function ComplianceAuditTab({ accessToken, onNotify }: ComplianceAuditTab
       </form>
     </div>
   );
-}
-
-function triggerBrowserDownload(filename: string, content: string, mimeType: string) {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
 }

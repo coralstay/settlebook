@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 수작업 대표 시나리오나 0-스위치(단일 간선)만 돌리면 연속 조작 조합(예: 2페이지→1페이지 즉시 복귀, 키보드 펼침→엔터 접힘,
 //   신규 폼 취소 후 재오픈→발효)과 비허용 전이(Sneak Path: 초기 상태에서 취소·이전 버튼 차단)에서 발생하는 회귀를 놓친다.
@@ -55,10 +55,12 @@ const ROUTE_TITLES: Record<ConsoleRoute, string> = {
   "/orders": "주문 검색 · 부분 환불",
   "/rules": "정산 규칙 · 시뮬레이터",
   "/reconciliation": "3자 차액 대사",
-  "/concurrency-lab": "동시성 제어 4축 실험실",
   "/vouchers": "회계 전표 · 회로 차단기",
-  "/simulator": "외부 시뮬레이터 · 장애 주입",
   "/admin": "운영 관리 · 비밀키 회전",
+  "/labs": "실험실 맵 · 기능↔장애 매트릭스",
+  "/concurrency-lab": "동시성 · 락 · 균형 실험실",
+  "/simulator": "웹훅 · 카오스 장애 실험실",
+  "/labs/ux-analytics": "UX 태깅 · A/B 리포트 실험실",
 };
 
 const VOUCHER_FILTER_META: Record<
@@ -73,7 +75,7 @@ const VOUCHER_FILTER_META: Record<
 };
 
 test("executes the complete N*(N-1) directed route transition Eulerian tour without full reloads", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
 
   // Arrange
   const bitmaskTour = solveBitmaskRouteTour(CONSOLE_ROUTES);

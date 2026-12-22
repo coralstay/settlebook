@@ -17,6 +17,8 @@ import { API_BASE, requestJson, requestTextWithAuthRetry } from "./http-core";
 import type {
   AdminStoreView,
   AdminUserView,
+  OnboardTenantRequest,
+  OnboardTenantResponse,
   OpsStatusView,
   RetentionPurgeSummary,
   RotateWebhookSecretResponse,
@@ -24,6 +26,7 @@ import type {
   SecurityAuditSummaryView,
   TenantComplianceExportView,
   TenantOffboardingReceiptView,
+  TenantUsageMeterView,
   WebhookSecretSummaryView,
 } from "./types";
 
@@ -152,6 +155,25 @@ export const adminApi = {
   },
   exportTenantComplianceBundle(token: string): Promise<TenantComplianceExportView> {
     return requestJson<TenantComplianceExportView>(`${API_BASE}/api/v1/admin/compliance/tenant-export`, {}, token);
+  },
+  getTenantUsageMeter(
+    token: string,
+    billingMonth?: string,
+    signal?: AbortSignal
+  ): Promise<TenantUsageMeterView> {
+    const query = billingMonth ? `?billingMonth=${encodeURIComponent(billingMonth)}` : "";
+    return requestJson<TenantUsageMeterView>(
+      `${API_BASE}/api/v1/admin/compliance/usage-meter${query}`,
+      { signal: signal ?? null },
+      token
+    );
+  },
+  onboardTenant(token: string, payload: OnboardTenantRequest): Promise<OnboardTenantResponse> {
+    return requestJson<OnboardTenantResponse>(
+      `${API_BASE}/api/v1/admin/tenants/onboard`,
+      { method: "POST", body: JSON.stringify(payload) },
+      token
+    );
   },
   offboardTenant(
     token: string,

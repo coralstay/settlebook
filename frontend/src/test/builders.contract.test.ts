@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 생성기는 api/types.ts 타입으로 모든 필드를 채우므로, 그 출력이 계약의 "모든 필드 존재·선언 안 된 필드 없음·형식 일치"를
 //   통과하면 프론트엔드 타입과 백엔드 계약이 필드 이름·타입·형식까지 같다는 뜻이 된다(StoreView.businessNumber처럼 이름이 어긋난
@@ -17,6 +17,8 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  makeAbStatisticalComparison,
+  makeAbVariantMetrics,
   makeAccountSecurityProfile,
   makeAccountingPeriodEvent,
   makeAccountingPeriodStatus,
@@ -35,10 +37,12 @@ import {
   makeExperimentReport,
   makeExternalGroundTruthReport,
   makeExternalReconciliationDiff,
+  makeIngestUxTelemetryResponse,
   makeLine,
   makeLogoutAllSessionsResponse,
   makeManualAdjustmentResult,
   makeOpsStatus,
+  makeOnboardTenantResponse,
   makeOrderDetail,
   makeOrderLedger,
   makeOrderLedgerLine,
@@ -47,9 +51,11 @@ import {
   makePage,
   makePartialRefundResult,
   makePreview,
+  makeProvisionedWebhookSecret,
   makeRecon,
   makeRetentionPurgeSummary,
   makeRotateWebhookSecretResponse,
+  makeRouteEngagement,
   makeRule,
   makeRuleSpec,
   makeScenarioExecutionResult,
@@ -63,8 +69,11 @@ import {
   makeTenantExportCounts,
   makeTenantExportRuleSummary,
   makeTenantOffboardingReceipt,
+  makeTenantUsageMeter,
   makeTotpActivation,
   makeTotpSetup,
+  makeTrackedElementSummary,
+  makeUxAbReport,
   makeVoucher,
   makeWebhookSecretSummary,
 } from "./builders";
@@ -101,6 +110,8 @@ const SAMPLES: Record<string, unknown> = {
   WebhookSecretSummaryView: makeWebhookSecretSummary(),
   RotateWebhookSecretResponse: makeRotateWebhookSecretResponse(),
   OpsStatusView: makeOpsStatus(),
+  OnboardTenantResponse: makeOnboardTenantResponse(),
+  ProvisionedWebhookSecretView: makeProvisionedWebhookSecret(),
   RetentionPurgeSummary: makeRetentionPurgeSummary(),
   SecurityAuditAnomalyView: makeSecurityAuditAnomaly(),
   SecurityAuditLogView: makeSecurityAuditLog(),
@@ -110,6 +121,7 @@ const SAMPLES: Record<string, unknown> = {
   TenantExportRuleSummaryView: makeTenantExportRuleSummary(),
   TenantComplianceExportView: makeTenantComplianceExport(),
   TenantOffboardingReceiptView: makeTenantOffboardingReceipt(),
+  TenantUsageMeterView: makeTenantUsageMeter(),
   VoucherView: makeVoucher(),
   CircuitBreakerStatus: makeCircuitBreaker(),
   SettlementRuleSpec: makeRuleSpec(),
@@ -121,6 +133,12 @@ const SAMPLES: Record<string, unknown> = {
   ConcurrencyLabHistoryPageView: makeConcurrencyLabHistoryPage(),
   ConcurrencyLabRunRecordView: makeConcurrencyLabRunRecord(),
   ConcurrencyLabVariantResultView: makeConcurrencyLabVariantResult(),
+  IngestUxTelemetryResponse: makeIngestUxTelemetryResponse(),
+  AbVariantMetricsView: makeAbVariantMetrics(),
+  AbStatisticalComparisonView: makeAbStatisticalComparison(),
+  TrackedElementSummaryView: makeTrackedElementSummary(),
+  RouteEngagementView: makeRouteEngagement(),
+  UxAbReportView: makeUxAbReport(),
 };
 
 /** 응답 픽스처가 없는 계약 스키마와 그 이유. */
@@ -144,8 +162,11 @@ const NOT_A_FRONTEND_RESPONSE: Record<string, string> = {
   CreateUserRequest: "요청 전용(사용자 생성 요청 본문)",
   DisableTotpRequest: "요청 전용(TOTP 2차 인증 해제 요청 본문)",
   GenerateDailyBatchRequest: "요청 전용(일별 매장 합산 전표 생성 요청 본문)",
+  IngestUxTelemetryRequest: "요청 전용(프론트엔드 UX 텔레메트리 이벤트 배치 전송 본문)",
+  UxTelemetryEventInput: "요청 전용(IngestUxTelemetryRequest 안에서 검사)",
   LoginRequest: "요청 전용(Playwright가 화면이 보낸 본문을 검사)",
   OffboardTenantRequest: "요청 전용(테넌트 계약 종료 오프보딩 요청 본문)",
+  OnboardTenantRequest: "요청 전용(SUPER_ADMIN 신규 B2B 고객사 온보딩 요청 본문)",
   PreviewSettlementRequest: "요청 전용(Playwright가 화면이 보낸 본문을 검사)",
   RecordAuditInspectionRequest: "요청 전용(접속기록 월간 점검 서명 요청 본문)",
   ReopenAccountingPeriodRequest: "요청 전용(회계 기간 마감 해제 요청 본문)",

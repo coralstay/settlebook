@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 동적 계획법 경로 생성기 자체에 경계값·오류 처리 결함이 있거나, 새 라우트·링크·피처·필터가 그래프 모델에서 누락되면
 //   전수 회귀 검증이 거짓 통과한다. Code Complete 2판 22장(경계값·잘못된 데이터), Vladimir Khorikov 단위 테스트(출력 기반 AAA),
@@ -305,7 +305,19 @@ describe("Zero-gap static completeness gate against real Next.js source tree", (
 
     // Assert
     expect(missing).toEqual([]);
-    expect(allStaticHrefs).toEqual(new Set(["/", "/concurrency-lab", "/ledgers", "/reconciliation", "/simulator"]));
+    expect(allStaticHrefs).toEqual(
+      new Set([
+        "/",
+        "/concurrency-lab",
+        "/labs",
+        "/labs/ux-analytics",
+        "/ledgers",
+        "/orders",
+        "/reconciliation",
+        "/simulator",
+        "/vouchers",
+      ])
+    );
   });
 
   it("includes 100% of Voucher status filters declared in src/app/vouchers/page.tsx", () => {

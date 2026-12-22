@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] Next.js 16 src/proxy.ts가 런타임 환경 변수에 따라 안전하게 리라이트하고, SIM_MUTATION_REQUIRE_AUTH=true일 때
 //   비인가 /sim/* 변경 요청을 401·403으로 차단하며 GET /sim/chaos 읽기 프로브와 관리자 쓰기는 허용하는지 검증해야 한다.
@@ -18,6 +18,7 @@ import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearCloudRunIdTokenCache } from "./lib/cloudrun-iam";
 import { config, proxy } from "./proxy";
+import { resolveRuntimeProxyTarget } from "@/lib/runtime-proxy";
 
 describe("Next.js runtime proxy", () => {
   afterEach(() => {
@@ -57,7 +58,57 @@ describe("Next.js runtime proxy", () => {
     expect(firstCsp).not.toContain("script-src 'self' 'unsafe-inline'");
     expect(firstCsp).not.toBe(secondCsp);
     expect(first.headers.get("x-middleware-request-x-nonce")).toBeTruthy();
-    expect(config.matcher).toEqual(["/((?!_next/static|_next/image|favicon.ico).*)"]);
+    expect(config.matcher).toEqual([
+      "/((?!_next/static|_next/image|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|llms\\.txt|llms-full\\.txt)$).*)",
+    ]);
+  });
+
+  it("blocks percent-encoded path traversal before proxying with Cloud Run IAM tokens", async () => {
+    vi.stubEnv("INTERNAL_SIM_URL", "https://external-simulator-xyz.a.run.app");
+    vi.stubEnv("INTERNAL_API_URL", "https://settlebook-api-xyz.a.run.app");
+    vi.stubEnv("INTERNAL_IAM_AUTH_ENABLED", "true");
+
+    // Direct resolver defense against raw percent-encoded traversal
+    expect(
+      resolveRuntimeProxyTarget("/sim/%2e%2e/erp/v1/vouchers", "", {
+        INTERNAL_SIM_URL: "https://external-simulator-xyz.a.run.app",
+      })
+    ).toBeNull();
+    expect(
+      resolveRuntimeProxyTarget("/api/%2e%2e/actuator/prometheus", "", {
+        INTERNAL_API_URL: "https://settlebook-api-xyz.a.run.app",
+      })
+    ).toBeNull();
+
+    // Proxy defense against encoded separators / double-encoded dot segments
+    const simEncodedSlash = await proxy(new NextRequest("https://settlebook-web.a.run.app/sim/..%2ferp/v1/vouchers"));
+    expect(simEncodedSlash.status).toBe(400);
+
+    const apiEncodedSlash = await proxy(
+      new NextRequest("https://settlebook-web.a.run.app/api/v1/%2f..%2factuator/prometheus")
+    );
+    expect(apiEncodedSlash.status).toBe(400);
+  });
+
+  it("rejects simulator mutations with 403 when chaos_simulator feature entitlement is disabled", async () => {
+    vi.stubEnv("INTERNAL_API_URL", "https://settlebook-api-xyz.a.run.app");
+    vi.stubEnv("INTERNAL_SIM_URL", "https://external-simulator-xyz.a.run.app");
+    vi.stubEnv("SIM_MUTATION_REQUIRE_AUTH", "true");
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ role: "TENANT_ADMIN", features: { chaos_simulator: false } }), { status: 200 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const resp = await proxy(
+      new NextRequest("https://settlebook-web.a.run.app/sim/chaos", {
+        method: "PUT",
+        headers: { Authorization: "Bearer valid-admin-jwt" },
+      })
+    );
+    expect(resp.status).toBe(403);
+    const body = (await resp.json()) as { type: string };
+    expect(body.type).toContain("feature-disabled");
   });
 
   it("attaches X-Serverless-Authorization ID token when INTERNAL_IAM_AUTH_ENABLED=true and strips spoofed headers", async () => {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] Cloud Run 서버리스 환경에서 settlebook-web 단일 진입점이 내부 settlebook-api·external-simulator로
 //   요청을 전달할 때, /sim/* 쓰기 관리자 인증, 비공개 IAM(roles/run.invoker)용 X-Serverless-Authorization ID 토큰 주입,
@@ -21,6 +21,7 @@ import { fetchCloudRunIdToken } from "@/lib/cloudrun-iam";
 import { buildNonceContentSecurityPolicy, generateCspNonce } from "@/lib/csp";
 import {
   DEFAULT_API_ORIGIN,
+  hasDisallowedProxyPathSyntax,
   isAllowedSimulatorAdminRole,
   isInternalIamAuthEnabled,
   isSameOriginProxyRequest,
@@ -89,13 +90,24 @@ async function authorizeSimulatorMutation(
         "Administrator token verification failed",
       );
     }
-    const payload = (await verifyResp.json()) as { role?: unknown } | null;
+    const payload = (await verifyResp.json()) as {
+      role?: unknown;
+      features?: Record<string, unknown>;
+    } | null;
     if (!isAllowedSimulatorAdminRole(payload?.role)) {
       return problemResponse(
         403,
         "access-denied",
         "Access Denied",
         "Simulator mutation requires TENANT_ADMIN or SUPER_ADMIN role",
+      );
+    }
+    if (payload?.features?.chaos_simulator === false) {
+      return problemResponse(
+        403,
+        "feature-disabled",
+        "Feature Disabled",
+        "Simulator mutation requires the chaos_simulator feature entitlement",
       );
     }
     return null;
@@ -110,6 +122,15 @@ async function authorizeSimulatorMutation(
 }
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
+  if (hasDisallowedProxyPathSyntax(request.nextUrl.pathname) || hasDisallowedProxyPathSyntax(request.url)) {
+    return problemResponse(
+      400,
+      "invalid-path",
+      "Invalid Request Path",
+      "Path traversal or percent-encoded path separator sequences are not allowed",
+    );
+  }
+
   const runtimeEnv = {
     INTERNAL_API_URL: process.env.INTERNAL_API_URL,
     INTERNAL_SIM_URL: process.env.INTERNAL_SIM_URL,
@@ -186,6 +207,6 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico).*)",
+    "/((?!_next/static|_next/image|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|llms\\.txt|llms-full\\.txt)$).*)",
   ],
 };
