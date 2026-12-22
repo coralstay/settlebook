@@ -20,12 +20,14 @@ import com.settlebook.api.feature.CapabilitiesController;
 import com.settlebook.api.feature.FeatureFlagService;
 import com.settlebook.api.tenancy.TenantContext;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -39,6 +41,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -99,6 +102,65 @@ public class UxAnalyticsController {
 			.contentType(TEXT_CSV_UTF8)
 			.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename("ux-ab-report.csv").build().toString())
 			.body(csv);
+	}
+
+	@GetMapping("/tenants")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
+	public ResponseEntity<List<UxAnalyticsViews.AnalyticsTenantScopeView>> listAccessibleTenants(
+		Authentication authentication
+	) {
+		boolean superAdmin = authentication != null && authentication.getAuthorities().stream()
+			.anyMatch(a -> "ROLE_SUPER_ADMIN".equals(a.getAuthority()));
+		UUID actorTenantId = TenantContext.get().orElse(null);
+		List<UxAnalyticsViews.AnalyticsTenantScopeView> tenants = analyticsService.listAccessibleTenants(superAdmin, actorTenantId);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.body(tenants);
+	}
+
+	@GetMapping("/reports/tenant-bundle")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
+	public ResponseEntity<UxAnalyticsViews.TenantUxReportBundleView> getTenantReportBundle(
+		@RequestParam(name = "days", defaultValue = "14") int days,
+		@RequestParam(name = "tenantId", required = false) @Nullable UUID requestedTenantId
+	) {
+		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
+		UxAnalyticsViews.TenantUxReportBundleView bundle = analyticsService.generateTenantReportBundle(tenantId, days);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.body(bundle);
+	}
+
+	@GetMapping("/experiments")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
+	public ResponseEntity<List<UxAnalyticsViews.TenantAbExperimentView>> listExperiments(
+		@RequestParam(name = "tenantId", required = false) @Nullable UUID requestedTenantId
+	) {
+		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
+		List<UxAnalyticsViews.TenantAbExperimentView> experiments = rolloutControlService.listExperiments(tenantId);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.body(experiments);
+	}
+
+	@PostMapping("/experiments")
+	@ResponseStatus(HttpStatus.CREATED)
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public ResponseEntity<UxAnalyticsViews.TenantAbExperimentView> createExperiment(
+		Authentication authentication,
+		@RequestParam(name = "tenantId", required = false) @Nullable UUID requestedTenantId,
+		@RequestBody UxAnalyticsViews.CreateTenantExperimentRequest request
+	) {
+		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
+		UUID actorUserId = extractActorUserId(authentication);
+		String actorRole = featureFlagService.extractRole(authentication);
+		String actorLabel = extractActorLabel(authentication);
+		UxAnalyticsViews.TenantAbExperimentView created = rolloutControlService.createExperiment(
+			tenantId, actorUserId, actorLabel, actorRole, request
+		);
+		return ResponseEntity.status(HttpStatus.CREATED)
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.body(created);
 	}
 
 	@GetMapping("/experiments/{experimentKey}/control")

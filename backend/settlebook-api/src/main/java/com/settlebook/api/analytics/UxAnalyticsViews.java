@@ -19,8 +19,11 @@ package com.settlebook.api.analytics;
 import com.settlebook.api.kernel.ContractGuards;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
 import lombok.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -42,6 +45,12 @@ public final class UxAnalyticsViews {
 		"RUNNING", "PROMOTED_TREATMENT", "ROLLED_BACK_CONTROL", "PAUSED"
 	);
 	public static final Set<String> ALLOWED_CONTROL_SOURCES = Set.of("DEFAULT_CONFIG", "TENANT_DB_OVERRIDE");
+	public static final Set<String> ALLOWED_EXPERIMENT_STATUSES = Set.of(
+		"DRAFT", "RUNNING", "PROMOTED_TREATMENT", "ROLLED_BACK_CONTROL", "PAUSED", "ARCHIVED"
+	);
+	public static final Set<String> ALLOWED_EXPERIMENT_SOURCES = Set.of("BUILTIN_CATALOG", "TENANT_CUSTOM");
+	private static final Pattern SAFE_EXP_KEY_RE = Pattern.compile("^[a-z][a-z0-9_]{2,63}$");
+	private static final Pattern SAFE_VARIANT_RE = Pattern.compile("^[a-z][a-z0-9_-]{1,31}$");
 
 	private UxAnalyticsViews() {
 	}
@@ -270,6 +279,141 @@ public final class UxAnalyticsViews {
 			ContractGuards.requireNonBlank(updatedBy, "updatedBy");
 			ContractGuards.requireBusinessTimestampWindow(updatedAt, "updatedAt");
 			ContractGuards.requireNonNegative(version, "version");
+		}
+	}
+
+	public record CreateTenantExperimentRequest(
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String experimentKey,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String hypothesis,
+		@Nullable @Schema(nullable = true) String targetRoute,
+		@Nullable @Schema(nullable = true) String primaryConversionTrackId,
+		@Nullable @Schema(nullable = true) String controlVariant,
+		@Nullable @Schema(nullable = true) String treatmentVariant,
+		@Nullable @Schema(nullable = true) Integer rolloutPercentage,
+		@Nullable @Schema(nullable = true) LocalDate expiresAt
+	) {
+		public CreateTenantExperimentRequest {
+			ContractGuards.requireNonBlank(experimentKey, "experimentKey");
+			String normKey = experimentKey.trim();
+			if (!SAFE_EXP_KEY_RE.matcher(normKey).matches()) {
+				throw new IllegalArgumentException("experimentKey must match ^[a-z][a-z0-9_]{2,63}$");
+			}
+			ContractGuards.requireNonBlank(name, "name");
+			ContractGuards.requireMaxLength(name.trim(), 120, "name");
+			ContractGuards.requireNonBlank(hypothesis, "hypothesis");
+			ContractGuards.requireMaxLength(hypothesis.trim(), 400, "hypothesis");
+			if (targetRoute != null && !targetRoute.isBlank()) {
+				String trimmedRoute = targetRoute.trim();
+				if (!trimmedRoute.startsWith("/") || trimmedRoute.length() > 160) {
+					throw new IllegalArgumentException("targetRoute must start with '/' and be <= 160 chars");
+				}
+			}
+			if (primaryConversionTrackId != null && primaryConversionTrackId.trim().length() > 96) {
+				throw new IllegalArgumentException("primaryConversionTrackId length must be <= 96");
+			}
+			String ctrl = (controlVariant == null || controlVariant.isBlank()) ? "control" : controlVariant.trim();
+			String trt = (treatmentVariant == null || treatmentVariant.isBlank()) ? "treatment" : treatmentVariant.trim();
+			if (!SAFE_VARIANT_RE.matcher(ctrl).matches() || !SAFE_VARIANT_RE.matcher(trt).matches()) {
+				throw new IllegalArgumentException("controlVariant and treatmentVariant must match ^[a-z][a-z0-9_-]{1,31}$");
+			}
+			if (ctrl.equals(trt)) {
+				throw new IllegalArgumentException("controlVariant and treatmentVariant must differ");
+			}
+			if (rolloutPercentage != null && (rolloutPercentage < 0 || rolloutPercentage > 100)) {
+				throw new IllegalArgumentException("rolloutPercentage must be between 0 and 100");
+			}
+		}
+	}
+
+	public record TenantAbExperimentView(
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID tenantId,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String experimentKey,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String hypothesis,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String targetRoute,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String primaryConversionTrackId,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String controlVariant,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String treatmentVariant,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) int rolloutPercentage,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String status,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String source,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) LocalDate expiresAt,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String createdBy,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String updatedBy,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant updatedAt,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long version
+	) {
+		public TenantAbExperimentView {
+			if (id == null || tenantId == null) {
+				throw new IllegalArgumentException("id and tenantId must not be null");
+			}
+			ContractGuards.requireNonBlank(experimentKey, "experimentKey");
+			ContractGuards.requireNonBlank(name, "name");
+			ContractGuards.requireNonBlank(hypothesis, "hypothesis");
+			ContractGuards.requireNonBlank(targetRoute, "targetRoute");
+			ContractGuards.requireNonBlank(controlVariant, "controlVariant");
+			ContractGuards.requireNonBlank(treatmentVariant, "treatmentVariant");
+			if (rolloutPercentage < 0 || rolloutPercentage > 100) {
+				throw new IllegalArgumentException("rolloutPercentage must be between 0 and 100");
+			}
+			ContractGuards.requireAllowed(status, ALLOWED_EXPERIMENT_STATUSES, "status");
+			ContractGuards.requireAllowed(source, ALLOWED_EXPERIMENT_SOURCES, "source");
+			ContractGuards.requireNonBlank(createdBy, "createdBy");
+			ContractGuards.requireNonBlank(updatedBy, "updatedBy");
+			ContractGuards.requireBusinessTimestampWindow(createdAt, "createdAt");
+			ContractGuards.requireBusinessTimestampWindow(updatedAt, "updatedAt");
+			ContractGuards.requireNonNegative(version, "version");
+		}
+	}
+
+	public record AnalyticsTenantScopeView(
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID tenantId,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String tenantCode,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String tenantName,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String status
+	) {
+		public AnalyticsTenantScopeView {
+			if (tenantId == null) {
+				throw new IllegalArgumentException("tenantId must not be null");
+			}
+			ContractGuards.requireNonBlank(tenantCode, "tenantCode");
+			ContractGuards.requireNonBlank(tenantName, "tenantName");
+			ContractGuards.requireNonBlank(status, "status");
+		}
+	}
+
+	public record TenantExperimentReportEntryView(
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) TenantAbExperimentView experiment,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ExperimentRolloutControlView control,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UxAbReportView report
+	) {
+		public TenantExperimentReportEntryView {
+			if (experiment == null || control == null || report == null) {
+				throw new IllegalArgumentException("experiment, control, and report must not be null");
+			}
+		}
+	}
+
+	public record TenantUxReportBundleView(
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID tenantId,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String tenantCode,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String tenantName,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) int windowDays,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant generatedAt,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<TenantExperimentReportEntryView> experiments
+	) {
+		public TenantUxReportBundleView {
+			if (tenantId == null) {
+				throw new IllegalArgumentException("tenantId must not be null");
+			}
+			ContractGuards.requireNonBlank(tenantCode, "tenantCode");
+			ContractGuards.requireNonBlank(tenantName, "tenantName");
+			ContractGuards.requirePositive(windowDays, "windowDays");
+			ContractGuards.requireBusinessTimestampWindow(generatedAt, "generatedAt");
+			experiments = ContractGuards.immutableList(experiments, "experiments");
 		}
 	}
 }

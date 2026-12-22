@@ -139,3 +139,68 @@ export interface ExperimentRolloutControlView {
   updatedAt: string;
   version: number;
 }
+
+export type TenantAbExperimentStatus =
+  | "DRAFT"
+  | "RUNNING"
+  | "PROMOTED_TREATMENT"
+  | "ROLLED_BACK_CONTROL"
+  | "PAUSED"
+  | "ARCHIVED";
+
+export type TenantAbExperimentSource = "BUILTIN_CATALOG" | "TENANT_CUSTOM";
+
+export interface CreateTenantExperimentRequest {
+  experimentKey: string;
+  name: string;
+  hypothesis: string;
+  targetRoute?: string | null;
+  primaryConversionTrackId?: string | null;
+  controlVariant?: string | null;
+  treatmentVariant?: string | null;
+  rolloutPercentage?: number | null;
+  expiresAt?: string | null;
+}
+
+export interface TenantAbExperimentView {
+  id: string;
+  tenantId: string;
+  experimentKey: string;
+  name: string;
+  hypothesis: string;
+  targetRoute: string;
+  primaryConversionTrackId: string | null;
+  controlVariant: string;
+  treatmentVariant: string;
+  rolloutPercentage: number;
+  status: TenantAbExperimentStatus;
+  source: TenantAbExperimentSource;
+  expiresAt: string | null;
+  createdBy: string;
+  updatedBy: string;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+}
+
+export interface AnalyticsTenantScopeView {
+  tenantId: string;
+  tenantCode: string;
+  tenantName: string;
+  status: string;
+}
+
+export interface TenantExperimentReportEntryView {
+  experiment: TenantAbExperimentView;
+  control: ExperimentRolloutControlView;
+  report: UxAbReportView;
+}
+
+export interface TenantUxReportBundleView {
+  tenantId: string;
+  tenantCode: string;
+  tenantName: string;
+  windowDays: number;
+  generatedAt: string;
+  experiments: TenantExperimentReportEntryView[];
+}

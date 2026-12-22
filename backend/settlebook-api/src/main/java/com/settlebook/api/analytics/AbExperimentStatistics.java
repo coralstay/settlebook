@@ -136,15 +136,43 @@ public final class AbExperimentStatistics {
 		List<UxAnalyticsViews.RouteEngagementView> routeBreakdown,
 		Instant generatedAt
 	) {
+		return assembleReport(
+			experimentKey,
+			windowDays,
+			totalEvents,
+			totalSessions,
+			rawVariants,
+			topElements,
+			routeBreakdown,
+			generatedAt,
+			"control",
+			"treatment"
+		);
+	}
+
+	public static UxAnalyticsViews.UxAbReportView assembleReport(
+		String experimentKey,
+		int windowDays,
+		long totalEvents,
+		long totalSessions,
+		List<UxAnalyticsViews.AbVariantMetricsView> rawVariants,
+		List<UxAnalyticsViews.TrackedElementSummaryView> topElements,
+		List<UxAnalyticsViews.RouteEngagementView> routeBreakdown,
+		Instant generatedAt,
+		String controlVariantName,
+		String treatmentVariantName
+	) {
+		String ctrlKey = (controlVariantName == null || controlVariantName.isBlank()) ? "control" : controlVariantName;
+		String trtKey = (treatmentVariantName == null || treatmentVariantName.isBlank()) ? "treatment" : treatmentVariantName;
 		Map<String, UxAnalyticsViews.AbVariantMetricsView> ordered = new LinkedHashMap<>();
-		ordered.put("control", emptyVariant("control"));
-		ordered.put("treatment", emptyVariant("treatment"));
+		ordered.put(ctrlKey, emptyVariant(ctrlKey));
+		ordered.put(trtKey, emptyVariant(trtKey));
 		for (UxAnalyticsViews.AbVariantMetricsView v : rawVariants) {
 			ordered.put(v.variant(), v);
 		}
 		List<UxAnalyticsViews.AbVariantMetricsView> variantViews = List.copyOf(ordered.values());
-		UxAnalyticsViews.AbVariantMetricsView control = ordered.get("control");
-		UxAnalyticsViews.AbVariantMetricsView treatment = ordered.get("treatment");
+		UxAnalyticsViews.AbVariantMetricsView control = ordered.get(ctrlKey);
+		UxAnalyticsViews.AbVariantMetricsView treatment = ordered.get(trtKey);
 		UxAnalyticsViews.AbStatisticalComparisonView comparison = compareTwoProportions(control, treatment);
 
 		return new UxAnalyticsViews.UxAbReportView(

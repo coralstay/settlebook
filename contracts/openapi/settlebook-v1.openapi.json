@@ -539,6 +539,30 @@
         ],
         "type": "object"
       },
+      "AnalyticsTenantScopeView": {
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "tenantCode": {
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "tenantName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "tenantCode",
+          "tenantId",
+          "tenantName"
+        ],
+        "type": "object"
+      },
       "ArchitecturalLimitView": {
         "properties": {
           "id": {
@@ -1090,6 +1114,63 @@
           "businessRegistrationNo",
           "name",
           "storeCode"
+        ],
+        "type": "object"
+      },
+      "CreateTenantExperimentRequest": {
+        "properties": {
+          "controlVariant": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "experimentKey": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hypothesis": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "primaryConversionTrackId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rolloutPercentage": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "targetRoute": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "treatmentVariant": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "experimentKey",
+          "hypothesis",
+          "name"
         ],
         "type": "object"
       },
@@ -3854,6 +3935,98 @@
         ],
         "type": "object"
       },
+      "TenantAbExperimentView": {
+        "properties": {
+          "controlVariant": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "experimentKey": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hypothesis": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "primaryConversionTrackId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rolloutPercentage": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "targetRoute": {
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "treatmentVariant": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "controlVariant",
+          "createdAt",
+          "createdBy",
+          "experimentKey",
+          "expiresAt",
+          "hypothesis",
+          "id",
+          "name",
+          "primaryConversionTrackId",
+          "rolloutPercentage",
+          "source",
+          "status",
+          "targetRoute",
+          "tenantId",
+          "treatmentVariant",
+          "updatedAt",
+          "updatedBy",
+          "version"
+        ],
+        "type": "object"
+      },
       "TenantComplianceExportView": {
         "properties": {
           "dataResidencyRegion": {
@@ -3932,6 +4105,25 @@
           "tenantName",
           "tenantStatus",
           "users"
+        ],
+        "type": "object"
+      },
+      "TenantExperimentReportEntryView": {
+        "properties": {
+          "control": {
+            "$ref": "#/components/schemas/ExperimentRolloutControlView"
+          },
+          "experiment": {
+            "$ref": "#/components/schemas/TenantAbExperimentView"
+          },
+          "report": {
+            "$ref": "#/components/schemas/UxAbReportView"
+          }
+        },
+        "required": [
+          "control",
+          "experiment",
+          "report"
         ],
         "type": "object"
       },
@@ -4186,6 +4378,43 @@
           "periodStart",
           "tenantCode",
           "tenantId"
+        ],
+        "type": "object"
+      },
+      "TenantUxReportBundleView": {
+        "properties": {
+          "experiments": {
+            "items": {
+              "$ref": "#/components/schemas/TenantExperimentReportEntryView"
+            },
+            "type": "array"
+          },
+          "generatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "tenantCode": {
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "tenantName": {
+            "type": "string"
+          },
+          "windowDays": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "experiments",
+          "generatedAt",
+          "tenantCode",
+          "tenantId",
+          "tenantName",
+          "windowDays"
         ],
         "type": "object"
       },
@@ -5596,6 +5825,85 @@
         ]
       }
     },
+    "/api/v1/analytics/experiments": {
+      "get": {
+        "operationId": "listExperiments",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TenantAbExperimentView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ux-analytics-controller"
+        ]
+      },
+      "post": {
+        "operationId": "createExperiment",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTenantExperimentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantAbExperimentView"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "tags": [
+          "ux-analytics-controller"
+        ]
+      }
+    },
     "/api/v1/analytics/experiments/{experimentKey}/control": {
       "get": {
         "operationId": "getExperimentControl",
@@ -5788,6 +6096,73 @@
                 "schema": {
                   "format": "byte",
                   "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ux-analytics-controller"
+        ]
+      }
+    },
+    "/api/v1/analytics/reports/tenant-bundle": {
+      "get": {
+        "operationId": "getTenantReportBundle",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 14,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantUxReportBundleView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ux-analytics-controller"
+        ]
+      }
+    },
+    "/api/v1/analytics/tenants": {
+      "get": {
+        "operationId": "listAccessibleTenants",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AnalyticsTenantScopeView"
+                  },
+                  "type": "array"
                 }
               }
             },

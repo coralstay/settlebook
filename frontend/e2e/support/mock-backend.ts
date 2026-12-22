@@ -42,6 +42,7 @@ import type {
   RuleSnapshot,
   SettlementRuleSpec,
   StoreView,
+  TenantAbExperimentView,
   VoucherView,
   WebhookSecretSummaryView,
 } from "../../src/api/types";
@@ -51,6 +52,7 @@ import {
   makeActiveSession,
   makeAdminStore,
   makeAdminUser,
+  makeAnalyticsTenantScope,
   makeCapabilities,
   makeCircuitBreaker,
   makeConcurrencyLabRunRecord,
@@ -82,9 +84,12 @@ import {
   makeSecurityAuditSummary,
   makeSession,
   makeStore,
+  makeTenantAbExperiment,
   makeTenantComplianceExport,
+  makeTenantExperimentReportEntry,
   makeTenantOffboardingReceipt,
   makeTenantUsageMeter,
+  makeTenantUxReportBundle,
   makeOnboardTenantResponse,
   makeTotpActivation,
   makeTotpSetup,
@@ -142,7 +147,10 @@ export class MockBackend {
   experiments: Record<string, string> = {
     dashboard_insight_layout: "control",
   };
-  experimentControl: ExperimentRolloutControlView = makeExperimentRolloutControl();
+  tenantExperiments: TenantAbExperimentView[] = [makeTenantAbExperiment()];
+  experimentControls: Record<string, ExperimentRolloutControlView> = {
+    dashboard_insight_layout: makeExperimentRolloutControl(),
+  };
   stores: StoreView[] = [
     makeStore({ id: IDS.storeGangnam, storeCode: "CK-GANGNAM", name: "강남직영점", businessRegistrationNo: "111-11-11111" }),
     makeStore({ id: IDS.storeHongdae, storeCode: "CK-HONGDAE", name: "홍대가맹점", businessRegistrationNo: "222-22-22222" }),
@@ -733,53 +741,116 @@ export class MockBackend {
       case "POST /api/v1/admin/compliance/offboard":
         return respond(200, makeTenantOffboardingReceipt());
       case "POST /api/v1/analytics/events": {
-        const req = body as { events?: unknown[] } | null;
+        const req = body as { events?: { experimentKey?: string | null }[] } | null;
         const count = Array.isArray(req?.events) ? req.events.length : 0;
-        return respond(200, makeIngestUxTelemetryResponse({ acceptedCount: count }));
+        const firstKey = req?.events?.[0]?.experimentKey ?? "dashboard_insight_layout";
+        const assignedVariant = this.experiments[firstKey] ?? "control";
+        return respond(
+          200,
+          makeIngestUxTelemetryResponse({
+            acceptedCount: count,
+            assignedExperimentKey: firstKey,
+            assignedVariant,
+          })
+        );
       }
-      case "GET /api/v1/analytics/reports/ab-summary":
-        return respond(200, makeUxAbReport());
-      case "GET /api/v1/analytics/reports/ab-summary.csv":
+      case "GET /api/v1/analytics/tenants":
+        return respond(200, [makeAnalyticsTenantScope()]);
+      case "GET /api/v1/analytics/reports/tenant-bundle":
+        return respond(
+          200,
+          makeTenantUxReportBundle({
+            windowDays: Number(query.days ?? "14"),
+            experiments: this.tenantExperiments.map((exp) =>
+              makeTenantExperimentReportEntry({
+                experiment: exp,
+                control:
+                  this.experimentControls[exp.experimentKey] ??
+                  makeExperimentRolloutControl({
+                    experimentKey: exp.experimentKey,
+                    rolloutPercentage: exp.rolloutPercentage,
+                  }),
+                report: makeUxAbReport({ experimentKey: exp.experimentKey }),
+              })
+            ),
+          })
+        );
+      case "GET /api/v1/analytics/experiments":
+        return respond(200, this.tenantExperiments);
+      case "POST /api/v1/analytics/experiments": {
+        const req = (body ?? {}) as {
+          experimentKey: string;
+          name: string;
+          hypothesis: string;
+          targetRoute?: string | null;
+          primaryConversionTrackId?: string | null;
+          controlVariant?: string | null;
+          treatmentVariant?: string | null;
+          rolloutPercentage?: number | null;
+          expiresAt?: string | null;
+        };
+        const rolloutPct = req.rolloutPercentage ?? 50;
+        const status =
+          rolloutPct === 100 ? "PROMOTED_TREATMENT" : rolloutPct === 0 ? "PAUSED" : "RUNNING";
+        const created = makeTenantAbExperiment({
+          id: uuid(982 + this.tenantExperiments.length),
+          experimentKey: req.experimentKey,
+          name: req.name,
+          hypothesis: req.hypothesis,
+          targetRoute: req.targetRoute && req.targetRoute.trim() !== "" ? req.targetRoute : "/",
+          primaryConversionTrackId: req.primaryConversionTrackId ?? null,
+          controlVariant: req.controlVariant && req.controlVariant.trim() !== "" ? req.controlVariant : "control",
+          treatmentVariant:
+            req.treatmentVariant && req.treatmentVariant.trim() !== "" ? req.treatmentVariant : "treatment",
+          rolloutPercentage: rolloutPct,
+          status,
+          source: "TENANT_CUSTOM",
+          expiresAt: req.expiresAt ?? null,
+          createdBy: this.session?.email ?? "admin@settlebook.dev",
+          updatedBy: this.session?.email ?? "admin@settlebook.dev",
+        });
+        this.tenantExperiments = [...this.tenantExperiments, created];
+        this.experimentControls[created.experimentKey] = makeExperimentRolloutControl({
+          experimentKey: created.experimentKey,
+          rolloutPercentage: created.rolloutPercentage,
+          status: created.status === "DRAFT" || created.status === "ARCHIVED" ? "PAUSED" : created.status,
+          source: "TENANT_DB_OVERRIDE",
+          reason: created.hypothesis,
+          updatedBy: created.updatedBy,
+        });
+        this.experiments = {
+          ...this.experiments,
+          [created.experimentKey]: rolloutPct >= 50 ? created.treatmentVariant : created.controlVariant,
+        };
+        return respond(201, created);
+      }
+      case "GET /api/v1/analytics/reports/ab-summary": {
+        const expKey = query.experimentKey ?? "dashboard_insight_layout";
+        const exp = this.tenantExperiments.find((item) => item.experimentKey === expKey);
+        const ctrl = exp?.controlVariant ?? "control";
+        const trt = exp?.treatmentVariant ?? "treatment";
+        const base = makeUxAbReport({ experimentKey: expKey });
+        const [firstVariant, secondVariant] = base.variants;
+        return respond(200, {
+          ...base,
+          variants: [
+            ...(firstVariant ? [{ ...firstVariant, variant: ctrl }] : []),
+            ...(secondVariant ? [{ ...secondVariant, variant: trt }] : []),
+          ],
+          comparison: {
+            ...base.comparison,
+            controlVariant: ctrl,
+            treatmentVariant: trt,
+          },
+        });
+      }
+      case "GET /api/v1/analytics/reports/ab-summary.csv": {
+        const expKey = query.experimentKey ?? "dashboard_insight_layout";
         return route.fulfill({
           status: 200,
           contentType: "text/csv;charset=UTF-8",
-          body: "\uFEFFsection,key,variant_or_group,sessions\r\nVARIANT,dashboard_insight_layout,control,40\r\nVARIANT,dashboard_insight_layout,treatment,40\r\n",
+          body: `\uFEFFsection,key,variant_or_group,sessions\r\nVARIANT,${expKey},control,40\r\nVARIANT,${expKey},treatment,40\r\n`,
         });
-      case "GET /api/v1/analytics/experiments/dashboard_insight_layout/control":
-        return respond(200, this.experimentControl);
-      case "PUT /api/v1/analytics/experiments/dashboard_insight_layout/control": {
-        const req = (body ?? {}) as { action?: string; rolloutPercentage?: number | null; reason?: string | null };
-        const action = req.action ?? "SET_ROLLOUT";
-        const pct =
-          action === "PROMOTE_TREATMENT"
-            ? 100
-            : action === "ROLLBACK_CONTROL" || action === "PAUSE"
-              ? 0
-              : Math.max(0, Math.min(100, req.rolloutPercentage ?? 50));
-        const status =
-          action === "PROMOTE_TREATMENT"
-            ? "PROMOTED_TREATMENT"
-            : action === "ROLLBACK_CONTROL"
-              ? "ROLLED_BACK_CONTROL"
-              : action === "PAUSE"
-                ? "PAUSED"
-                : "RUNNING";
-        this.experimentControl = {
-          ...this.experimentControl,
-          rolloutPercentage: pct,
-          status,
-          source: "TENANT_DB_OVERRIDE",
-          reason: req.reason ?? null,
-          updatedBy: this.session?.email ?? "admin@settlebook.dev",
-          updatedAt: "2026-12-22T04:20:00Z",
-          version: this.experimentControl.version + 1,
-        };
-        if (pct === 100) {
-          this.experiments = { ...this.experiments, dashboard_insight_layout: "treatment" };
-        } else if (pct === 0) {
-          this.experiments = { ...this.experiments, dashboard_insight_layout: "control" };
-        }
-        return respond(200, this.experimentControl);
       }
       case "GET /sim/chaos":
         return respond(200, this.chaos);
@@ -799,6 +870,61 @@ export class MockBackend {
         });
       }
       default: {
+        const getExpControl = /^GET \/api\/v1\/analytics\/experiments\/([^/]+)\/control$/.exec(key);
+        if (getExpControl) {
+          const expKey = decodeURIComponent(getExpControl[1] ?? "");
+          const control =
+            this.experimentControls[expKey] ?? makeExperimentRolloutControl({ experimentKey: expKey });
+          return respond(200, control);
+        }
+        const putExpControl = /^PUT \/api\/v1\/analytics\/experiments\/([^/]+)\/control$/.exec(key);
+        if (putExpControl) {
+          const expKey = decodeURIComponent(putExpControl[1] ?? "");
+          const req = (body ?? {}) as { action?: string; rolloutPercentage?: number | null; reason?: string | null };
+          const action = req.action ?? "SET_ROLLOUT";
+          const pct =
+            action === "PROMOTE_TREATMENT"
+              ? 100
+              : action === "ROLLBACK_CONTROL" || action === "PAUSE"
+                ? 0
+                : Math.max(0, Math.min(100, req.rolloutPercentage ?? 50));
+          const status =
+            action === "PROMOTE_TREATMENT"
+              ? "PROMOTED_TREATMENT"
+              : action === "ROLLBACK_CONTROL"
+                ? "ROLLED_BACK_CONTROL"
+                : action === "PAUSE"
+                  ? "PAUSED"
+                  : "RUNNING";
+          const prev =
+            this.experimentControls[expKey] ?? makeExperimentRolloutControl({ experimentKey: expKey });
+          const next: ExperimentRolloutControlView = {
+            ...prev,
+            experimentKey: expKey,
+            rolloutPercentage: pct,
+            status,
+            source: "TENANT_DB_OVERRIDE",
+            reason: req.reason ?? null,
+            updatedBy: this.session?.email ?? "admin@settlebook.dev",
+            updatedAt: "2026-12-22T04:20:00Z",
+            version: prev.version + 1,
+          };
+          this.experimentControls[expKey] = next;
+          this.tenantExperiments = this.tenantExperiments.map((item) =>
+            item.experimentKey === expKey
+              ? { ...item, rolloutPercentage: pct, status, version: next.version }
+              : item
+          );
+          const expMeta = this.tenantExperiments.find((item) => item.experimentKey === expKey);
+          const ctrlVariant = expMeta?.controlVariant ?? "control";
+          const trtVariant = expMeta?.treatmentVariant ?? "treatment";
+          if (pct === 100) {
+            this.experiments = { ...this.experiments, [expKey]: trtVariant };
+          } else if (pct === 0) {
+            this.experiments = { ...this.experiments, [expKey]: ctrlVariant };
+          }
+          return respond(200, next);
+        }
         const orderDetail = /^GET \/api\/v1\/orders\/([^/]+)$/.exec(key);
         if (orderDetail) {
           const orderId = decodeURIComponent(orderDetail[1] ?? "");

@@ -16,9 +16,13 @@
 
 import { API_BASE, getOrCreateStickyCohortId, requestJson, requestTextWithAuthRetry } from "./http-core";
 import type {
+  AnalyticsTenantScopeView,
+  CreateTenantExperimentRequest,
   ExperimentRolloutControlView,
   IngestUxTelemetryRequest,
   IngestUxTelemetryResponse,
+  TenantAbExperimentView,
+  TenantUxReportBundleView,
   UpdateExperimentRolloutRequest,
   UxAbReportView,
 } from "./types";
@@ -76,6 +80,53 @@ export const analyticsApi = {
       `${API_BASE}/api/v1/analytics/reports/ab-summary.csv?${params.toString()}`,
       token,
       "UX A/B 리포트 CSV 내보내기 실패"
+    );
+  },
+
+  listAnalyticsTenants(token: string, signal?: AbortSignal): Promise<AnalyticsTenantScopeView[]> {
+    return requestJson<AnalyticsTenantScopeView[]>(
+      `${API_BASE}/api/v1/analytics/tenants`,
+      { signal: signal ?? null },
+      token
+    );
+  },
+
+  getTenantReportBundle(
+    token: string,
+    days = 14,
+    tenantId?: string,
+    signal?: AbortSignal
+  ): Promise<TenantUxReportBundleView> {
+    const params = new URLSearchParams({ days: String(days) });
+    if (tenantId) {
+      params.set("tenantId", tenantId);
+    }
+    return requestJson<TenantUxReportBundleView>(
+      `${API_BASE}/api/v1/analytics/reports/tenant-bundle?${params.toString()}`,
+      { signal: signal ?? null },
+      token
+    );
+  },
+
+  listTenantExperiments(token: string, signal?: AbortSignal): Promise<TenantAbExperimentView[]> {
+    return requestJson<TenantAbExperimentView[]>(
+      `${API_BASE}/api/v1/analytics/experiments`,
+      { signal: signal ?? null },
+      token
+    );
+  },
+
+  createTenantExperiment(
+    token: string,
+    payload: CreateTenantExperimentRequest
+  ): Promise<TenantAbExperimentView> {
+    return requestJson<TenantAbExperimentView>(
+      `${API_BASE}/api/v1/analytics/experiments`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+      token
     );
   },
 

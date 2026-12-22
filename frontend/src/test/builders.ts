@@ -22,6 +22,7 @@ import type {
   ActiveSessionView,
   AdminStoreView,
   AdminUserView,
+  AnalyticsTenantScopeView,
   AuthSession,
   CapabilitiesView,
   CircuitBreakerStatus,
@@ -62,11 +63,14 @@ import type {
   SettlementRuleSpec,
   StatutoryRetentionPolicyView,
   StoreView,
+  TenantAbExperimentView,
   TenantComplianceExportView,
+  TenantExperimentReportEntryView,
   TenantExportCountsView,
   TenantExportRuleSummaryView,
   TenantOffboardingReceiptView,
   TenantUsageMeterView,
+  TenantUxReportBundleView,
   TotpActivationView,
   TotpSetupView,
   ExperimentRolloutControlView,
@@ -1218,6 +1222,69 @@ export function makeExperimentRolloutControl(
     updatedBy: "system-config",
     updatedAt: "2026-12-22T03:00:00Z",
     version: 0,
+    ...overrides,
+  };
+}
+
+export function makeTenantAbExperiment(
+  overrides: Partial<TenantAbExperimentView> = {}
+): TenantAbExperimentView {
+  return {
+    id: uuid(981),
+    tenantId: uuid(101),
+    experimentKey: "dashboard_insight_layout",
+    name: "대시보드 정산 인사이트 레이아웃 기본 실험",
+    hypothesis: "대시보드 정산 인사이트 배너·빠른 작업 카드 노출에 따른 전환율 비교",
+    targetRoute: "/",
+    primaryConversionTrackId: "ab-treatment-recon-cta",
+    controlVariant: "control",
+    treatmentVariant: "treatment",
+    rolloutPercentage: 50,
+    status: "RUNNING",
+    source: "BUILTIN_CATALOG",
+    expiresAt: "2027-06-30",
+    createdBy: "system-config",
+    updatedBy: "system-config",
+    createdAt: "2026-12-22T03:00:00Z",
+    updatedAt: "2026-12-22T03:00:00Z",
+    version: 0,
+    ...overrides,
+  };
+}
+
+export function makeAnalyticsTenantScope(
+  overrides: Partial<AnalyticsTenantScopeView> = {}
+): AnalyticsTenantScopeView {
+  return {
+    tenantId: uuid(101),
+    tenantCode: "CHICKEN_KING",
+    tenantName: "치킨킹 프랜차이즈 본사",
+    status: "ACTIVE",
+    ...overrides,
+  };
+}
+
+export function makeTenantExperimentReportEntry(
+  overrides: Partial<TenantExperimentReportEntryView> = {}
+): TenantExperimentReportEntryView {
+  return {
+    experiment: makeTenantAbExperiment(),
+    control: makeExperimentRolloutControl(),
+    report: makeUxAbReport(),
+    ...overrides,
+  };
+}
+
+export function makeTenantUxReportBundle(
+  overrides: Partial<TenantUxReportBundleView> = {}
+): TenantUxReportBundleView {
+  return {
+    tenantId: uuid(101),
+    tenantCode: "CHICKEN_KING",
+    tenantName: "치킨킹 프랜차이즈 본사",
+    windowDays: 14,
+    generatedAt: "2026-12-22T03:00:00Z",
+    experiments: [makeTenantExperimentReportEntry()],
     ...overrides,
   };
 }

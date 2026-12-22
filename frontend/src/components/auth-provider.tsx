@@ -18,7 +18,7 @@
 
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { apiClient, AuthSession, CapabilitiesView, registerSessionSyncHandler, syncKnownSession } from "@/api/client";
-import type { SettlebookExperimentKey, SettlebookFeatureKey } from "@/api/types";
+import type { SettlebookFeatureKey } from "@/api/types";
 import { DEFAULT_SETTLEBOOK_FEATURES } from "@/components/feature-gate";
 
 export interface ToastItem {
@@ -33,7 +33,7 @@ interface AuthContextValue {
   hydrating: boolean;
   canWrite: boolean;
   hasFeature: (feature: SettlebookFeatureKey) => boolean;
-  experimentVariant: (experiment: SettlebookExperimentKey, fallback?: string) => string;
+  experimentVariant: (experiment: string, fallback?: string) => string;
   toasts: ToastItem[];
   login: (email: string, password: string, mfa?: { totpCode?: string; backupCode?: string }) => Promise<void>;
   refreshCapabilities: () => Promise<void>;
@@ -171,7 +171,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const experimentVariant = useCallback(
-    (experiment: SettlebookExperimentKey, fallback = "control"): string => {
+    (experiment: string, fallback = "control"): string => {
       // Defensive runtime guard for cross-tier skew if settlebook-api rolls back to a revision omitting experiments.
       const experimentsMap = (activeCapabilities as { experiments?: Partial<Record<string, string>> } | null)
         ?.experiments;

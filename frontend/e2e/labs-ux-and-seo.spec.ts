@@ -36,12 +36,23 @@ test("navigates separated labs hub and verifies first-party UX tagging with Open
   expect(backend.requestsTo("POST", "/api/v1/analytics/events").length).toBeGreaterThanOrEqual(1);
   expect(backend.requestsTo("GET", "/api/v1/analytics/reports/ab-summary").length).toBeGreaterThanOrEqual(1);
 
+  await expect(page.getByText(/테넌트별 A\/B 실험 설계 레지스트리/)).toBeVisible();
   await expect(page.getByText(/런타임 OpenFeature A\/B 제어면/)).toBeVisible();
   await page.getByRole("button", { name: /Treatment 100% 승격/ }).click();
   await expect(page.getByText(/Treatment 100% 승격 완료/)).toBeVisible();
   expect(
     backend.requestsTo("PUT", "/api/v1/analytics/experiments/dashboard_insight_layout/control").length
   ).toBe(1);
+
+  await page.getByRole("button", { name: /새 A\/B 실험 설계 추가/ }).click();
+  await page.getByPlaceholder(/refund_cta_test/).fill("refund_cta_test");
+  await page.getByPlaceholder(/부분 환불 하단 고정 CTA 실험/).fill("주문 환불 CTA 하단 카드");
+  await page
+    .getByPlaceholder(/부분 환불 CTA를 하단 고정 카드로/)
+    .fill("하단 고정 카드 배치 시 환불 완료 전환율이 증가한다");
+  await page.getByRole("button", { name: /실험 설계 저장 및 즉시 활성화/ }).click();
+  await expect(page.getByRole("tab", { name: /refund_cta_test/ })).toBeVisible();
+  expect(backend.requestsTo("POST", "/api/v1/analytics/experiments").length).toBe(1);
 });
 
 test("serves SEO and GEO endpoints (robots.txt, sitemap.xml, llms.txt, llms-full.txt, manifest, JSON-LD)", async ({

@@ -18,9 +18,10 @@
 package com.settlebook.api.analytics;
 
 import com.settlebook.api.domain.analytics.UxTelemetryEventEntity;
+import com.settlebook.api.domain.tenant.TenantEntity;
+import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.feature.FeatureFlagDefinition;
 import com.settlebook.api.feature.FeatureFlagService;
-import com.settlebook.api.feature.FeatureKey;
 import com.settlebook.api.kernel.CsvCellSanitizer;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import java.nio.charset.StandardCharsets;
@@ -49,6 +50,8 @@ public class UxAnalyticsService {
 	private static final Pattern SAFE_ROUTE_CHAR_RE = Pattern.compile("[^A-Za-z0-9._/-]");
 
 	private final UxAnalyticsRepository analyticsRepository;
+	private final ExperimentRolloutControlService rolloutControlService;
+	private final TenantRepository tenantRepository;
 	private final TenantTransactionExecutor tenantTx;
 	private final FeatureFlagService featureFlagService;
 	private final Clock clock;
@@ -106,14 +109,81 @@ public class UxAnalyticsService {
 		@Nullable String requestedExperimentKey,
 		int requestedWindowDays
 	) {
-		String experimentKey = normalizeRegisteredExperimentKey(requestedExperimentKey);
+		ExperimentRolloutControlService.ResolvedExperimentMeta meta =
+			rolloutControlService.resolveExperimentForTenant(tenantId, requestedExperimentKey);
 		int windowDays = Math.max(MIN_WINDOW_DAYS, Math.min(requestedWindowDays, MAX_WINDOW_DAYS));
 		Instant now = clock.instant();
 		OffsetDateTime fromInclusive = OffsetDateTime.ofInstant(now.minus(windowDays, ChronoUnit.DAYS), ZoneOffset.UTC);
 
 		return tenantTx.executeAsTenantReadOnly(
 			tenantId,
-			() -> analyticsRepository.fetchAggregatedReport(tenantId, experimentKey, windowDays, fromInclusive, now)
+			() -> analyticsRepository.fetchAggregatedReport(
+				tenantId,
+				meta.experimentKey(),
+				windowDays,
+				fromInclusive,
+				now,
+				meta.controlVariant(),
+				meta.treatmentVariant()
+			)
+		);
+	}
+
+	public List<UxAnalyticsViews.AnalyticsTenantScopeView> listAccessibleTenants(
+		boolean superAdmin,
+		@Nullable UUID actorTenantId
+	) {
+		if (superAdmin) {
+			return tenantTx.executeSystemTransaction(() -> tenantRepository.findAll().stream()
+				.filter(t -> "ACTIVE".equals(t.getStatus()))
+				.map(t -> new UxAnalyticsViews.AnalyticsTenantScopeView(t.getId(), t.getCode(), t.getName(), t.getStatus()))
+				.toList());
+		}
+		if (actorTenantId == null) {
+			return List.of();
+		}
+		return tenantTx.executeSystemTransaction(() -> tenantRepository.findById(actorTenantId)
+			.map(t -> List.of(new UxAnalyticsViews.AnalyticsTenantScopeView(t.getId(), t.getCode(), t.getName(), t.getStatus())))
+			.orElseGet(List::of));
+	}
+
+	public UxAnalyticsViews.TenantUxReportBundleView generateTenantReportBundle(
+		UUID tenantId,
+		int requestedWindowDays
+	) {
+		int windowDays = Math.max(MIN_WINDOW_DAYS, Math.min(requestedWindowDays, MAX_WINDOW_DAYS));
+		TenantEntity tenant = tenantTx.executeSystemTransaction(
+			() -> tenantRepository.findById(tenantId)
+				.orElseThrow(() -> new IllegalArgumentException("Unknown tenantId: " + tenantId))
+		);
+		Instant now = clock.instant();
+		OffsetDateTime fromInclusive = OffsetDateTime.ofInstant(now.minus(windowDays, ChronoUnit.DAYS), ZoneOffset.UTC);
+
+		List<UxAnalyticsViews.TenantAbExperimentView> experiments = rolloutControlService.listExperiments(tenantId);
+		List<UxAnalyticsViews.TenantExperimentReportEntryView> entries = new ArrayList<>(experiments.size());
+		for (UxAnalyticsViews.TenantAbExperimentView exp : experiments) {
+			UxAnalyticsViews.ExperimentRolloutControlView control = rolloutControlService.getControl(tenantId, exp.experimentKey());
+			UxAnalyticsViews.UxAbReportView report = tenantTx.executeAsTenantReadOnly(
+				tenantId,
+				() -> analyticsRepository.fetchAggregatedReport(
+					tenantId,
+					exp.experimentKey(),
+					windowDays,
+					fromInclusive,
+					now,
+					exp.controlVariant(),
+					exp.treatmentVariant()
+				)
+			);
+			entries.add(new UxAnalyticsViews.TenantExperimentReportEntryView(exp, control, report));
+		}
+		return new UxAnalyticsViews.TenantUxReportBundleView(
+			tenant.getId(),
+			tenant.getCode(),
+			tenant.getName(),
+			windowDays,
+			now,
+			entries
 		);
 	}
 
@@ -217,18 +287,6 @@ public class UxAnalyticsService {
 			}
 		}
 		return DEFAULT_EXPERIMENT_KEY;
-	}
-
-	private String normalizeRegisteredExperimentKey(@Nullable String requested) {
-		if (requested == null || requested.isBlank()) {
-			return DEFAULT_EXPERIMENT_KEY;
-		}
-		String trimmed = requested.trim();
-		FeatureFlagDefinition def = featureFlagService.provider().definitions().get(trimmed);
-		if (def != null && def.category() == FeatureKey.Category.EXPERIMENT && def.exposeInCapabilities()) {
-			return trimmed;
-		}
-		throw new IllegalArgumentException("Unknown experimentKey: " + trimmed);
 	}
 
 	static String sanitizeRoutePath(String rawPath) {

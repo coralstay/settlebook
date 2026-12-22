@@ -17,7 +17,14 @@
 "use client";
 
 import { useState } from "react";
-import { apiClient, type ExperimentRolloutAction, type ExperimentRolloutControlView, type UxAbReportView } from "@/api/client";
+import {
+  apiClient,
+  type CreateTenantExperimentRequest,
+  type ExperimentRolloutAction,
+  type ExperimentRolloutControlView,
+  type TenantAbExperimentView,
+  type UxAbReportView,
+} from "@/api/client";
 import { useUxTelemetry } from "@/components/analytics/ux-telemetry-provider";
 import { useAuth } from "@/components/auth-provider";
 import { useAsyncAction } from "@/hooks/use-async-action";
@@ -30,9 +37,22 @@ export function useUxAbReport() {
   const { session, canWrite, experimentVariant, refreshCapabilities, notify } = useAuth();
   const telemetry = useUxTelemetry();
   const [windowDays, setWindowDays] = useState<number>(14);
-  const experimentKey = "dashboard_insight_layout";
+  const [experimentKey, setExperimentKey] = useState<string>("dashboard_insight_layout");
   const accessToken = session?.accessToken ?? null;
   const hasTenant = Boolean(session?.tenantId);
+
+  const experimentsResource = useAsyncResource<TenantAbExperimentView[]>({
+    enabled: Boolean(accessToken) && hasTenant,
+    queryKey: `ux-ab-experiments:${accessToken ?? ""}`,
+    load: (signal) => {
+      if (!accessToken) {
+        return Promise.reject(new Error("인증 세션이 필요합니다."));
+      }
+      return apiClient.listTenantExperiments(accessToken, signal);
+    },
+    fallbackError: "테넌트별 A/B 실험 목록 조회에 실패했습니다.",
+    onError: (msg) => notify("error", msg),
+  });
 
   const resource = useAsyncResource<UxAbReportView>({
     enabled: Boolean(accessToken) && hasTenant,
@@ -60,6 +80,25 @@ export function useUxAbReport() {
     onError: (msg) => notify("error", msg),
   });
 
+  const createExperimentAction = useAsyncAction(
+    async (payload: CreateTenantExperimentRequest) => {
+      if (!accessToken || !hasTenant) return false;
+      const created = await apiClient.createTenantExperiment(accessToken, payload);
+      setExperimentKey(created.experimentKey);
+      experimentsResource.reload();
+      await refreshCapabilities();
+      notify(
+        "success",
+        `새 테넌트 A/B 실험(${created.experimentKey})이 등록되어 OpenFeature 평가에 즉시 활성화되었습니다.`
+      );
+      return true;
+    },
+    {
+      fallbackError: "새 테넌트 A/B 실험 등록에 실패했습니다.",
+      onError: (msg) => notify("error", msg),
+    }
+  );
+
   const updateControlAction = useAsyncAction(
     async (action: ExperimentRolloutAction, rolloutPercentage: number | null, reason: string) => {
       if (!accessToken || !hasTenant) return;
@@ -68,6 +107,7 @@ export function useUxAbReport() {
         rolloutPercentage,
         reason: reason.trim() || null,
       });
+      experimentsResource.reload();
       controlResource.reload();
       await refreshCapabilities();
       resource.reload();
@@ -154,9 +194,14 @@ export function useUxAbReport() {
     notify("success", "현재 A/B 통계 리포트 JSON 다운로드를 시작했습니다.");
   }
 
+  const experiments = experimentsResource.data ?? [];
+  const selectedExperiment = experiments.find((item) => item.experimentKey === experimentKey);
+
   return {
     experimentKey,
-    assignedVariant: experimentVariant("dashboard_insight_layout", "control"),
+    setExperimentKey,
+    experiments,
+    assignedVariant: experimentVariant(experimentKey, selectedExperiment?.controlVariant ?? "control"),
     canWrite,
     hasTenant,
     windowDays,
@@ -170,9 +215,14 @@ export function useUxAbReport() {
     simulating: simulateConversionAction.isRunning,
     exportingCsv: exportCsvAction.isRunning,
     updatingControl: updateControlAction.isRunning,
+    creatingExperiment: createExperimentAction.isRunning,
     flushAndRefresh: () => void flushAndRefreshAction.run(),
     simulateSampleBurst: () => void simulateConversionAction.run(),
     exportCsv: () => void exportCsvAction.run(),
+    createExperiment: async (payload: CreateTenantExperimentRequest) => {
+      const result = await createExperimentAction.run(payload);
+      return Boolean(result);
+    },
     applyRolloutControl: (action: ExperimentRolloutAction, pct: number | null, reason: string) =>
       void updateControlAction.run(action, pct, reason),
     exportJsonReport,

@@ -21,6 +21,7 @@ import { Activity, ArrowLeft, Download, FileJson, RefreshCw, Send, ShieldCheck }
 import { AbComparisonPanel } from "@/components/analytics/ab-comparison-panel";
 import { ExperimentRolloutControlCard } from "@/components/analytics/experiment-rollout-control-card";
 import { LiveTagStreamCard } from "@/components/analytics/live-tag-stream-card";
+import { TenantExperimentRegistryCard } from "@/components/analytics/tenant-experiment-registry-card";
 import { REPORT_WINDOW_PRESETS, useUxAbReport } from "@/components/analytics/use-ux-ab-report";
 import { cn } from "@/lib/format";
 
@@ -152,8 +153,20 @@ export default function UxAnalyticsLabPage() {
         </div>
       )}
 
+      {vm.hasTenant && (
+        <TenantExperimentRegistryCard
+          experiments={vm.experiments}
+          selectedExperimentKey={vm.experimentKey}
+          canWrite={vm.canWrite}
+          creating={vm.creatingExperiment}
+          onSelect={vm.setExperimentKey}
+          onCreate={vm.createExperiment}
+        />
+      )}
+
       {vm.control && (
         <ExperimentRolloutControlCard
+          key={vm.control.experimentKey}
           control={vm.control}
           canWrite={vm.canWrite}
           updating={vm.updatingControl}

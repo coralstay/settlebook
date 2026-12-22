@@ -21,6 +21,7 @@ import {
   authValue,
   makeExperimentRolloutControl,
   makeIngestUxTelemetryResponse,
+  makeTenantAbExperiment,
   makeUxAbReport,
 } from "@/test/fixtures";
 import UxAnalyticsLabPage from "./page";
@@ -34,7 +35,22 @@ describe("UxAnalyticsLabPage", () => {
     vi.mocked(useAuth).mockReturnValue(authValue());
   });
 
-  it("renders backend OpenFeature A/B report, runtime rollout control, sends sample burst, and exports CSV", async () => {
+  it("renders backend OpenFeature A/B report, tenant experiment registry, runtime rollout control, sends sample burst, and exports CSV", async () => {
+    const listExperimentsSpy = vi
+      .spyOn(apiClient, "listTenantExperiments")
+      .mockResolvedValue([makeTenantAbExperiment()]);
+    const createExperimentSpy = vi.spyOn(apiClient, "createTenantExperiment").mockResolvedValue(
+      makeTenantAbExperiment({
+        experimentKey: "refund_cta_test",
+        name: "부분 환불 하단 CTA 실험",
+        hypothesis: "하단 고정 카드 노출 시 환불 전환율 상승",
+        targetRoute: "/orders",
+        controlVariant: "legacy_btn",
+        treatmentVariant: "sticky_card",
+        rolloutPercentage: 50,
+        source: "TENANT_CUSTOM",
+      })
+    );
     const getReportSpy = vi.spyOn(apiClient, "getUxAbReport").mockResolvedValue(makeUxAbReport());
     const getControlSpy = vi
       .spyOn(apiClient, "getExperimentControl")
@@ -56,17 +72,42 @@ describe("UxAnalyticsLabPage", () => {
 
     await waitFor(() => {
       expect(screen.getByText(/통계적 유의 승리/)).toBeTruthy();
+      expect(screen.getByText(/테넌트별 A\/B 실험 설계 레지스트리/)).toBeTruthy();
       expect(screen.getByText(/런타임 OpenFeature A\/B 제어면/)).toBeTruthy();
     });
+    expect(listExperimentsSpy).toHaveBeenCalledTimes(1);
     expect(getReportSpy).toHaveBeenCalledTimes(1);
     expect(getControlSpy).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("ab-treatment-recon-cta")).toBeTruthy();
+    expect(screen.getAllByText("ab-treatment-recon-cta").length).toBeGreaterThanOrEqual(2);
 
-    fireEvent.click(screen.getByRole("button", { name: /Treatment 100% 승격/ }));
+    fireEvent.click(screen.getByRole("button", { name: /새 A\/B 실험 설계 추가/ }));
+    fireEvent.change(screen.getByPlaceholderText(/refund_cta_test/), {
+      target: { value: "refund_cta_test" },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/부분 환불 하단 고정 CTA 실험/), {
+      target: { value: "부분 환불 하단 CTA 실험" },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/부분 환불 CTA를 하단 고정 카드로/), {
+      target: { value: "하단 고정 카드 노출 시 환불 전환율 상승" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /실험 설계 저장 및 즉시 활성화/ }));
+
+    await waitFor(() => {
+      expect(createExperimentSpy).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          experimentKey: "refund_cta_test",
+          name: "부분 환불 하단 CTA 실험",
+        })
+      );
+    });
+
+    const promoteButton = await screen.findByRole("button", { name: /Treatment 100% 승격/ });
+    fireEvent.click(promoteButton);
     await waitFor(() => {
       expect(updateControlSpy).toHaveBeenCalledWith(
         expect.any(String),
-        "dashboard_insight_layout",
+        "refund_cta_test",
         expect.objectContaining({ action: "PROMOTE_TREATMENT", rolloutPercentage: 100 })
       );
     });

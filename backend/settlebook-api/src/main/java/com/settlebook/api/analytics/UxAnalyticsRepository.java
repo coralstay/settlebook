@@ -57,6 +57,18 @@ class UxAnalyticsRepository {
 		OffsetDateTime fromInclusive,
 		Instant generatedAt
 	) {
+		return fetchAggregatedReport(tenantId, experimentKey, windowDays, fromInclusive, generatedAt, "control", "treatment");
+	}
+
+	UxAnalyticsViews.UxAbReportView fetchAggregatedReport(
+		UUID tenantId,
+		String experimentKey,
+		int windowDays,
+		OffsetDateTime fromInclusive,
+		Instant generatedAt,
+		String controlVariant,
+		String treatmentVariant
+	) {
 		Condition base = UX_TELEMETRY_EVENTS.TENANT_ID.eq(tenantId)
 			.and(UX_TELEMETRY_EVENTS.EXPERIMENT_KEY.eq(experimentKey))
 			.and(UX_TELEMETRY_EVENTS.CREATED_AT.ge(fromInclusive));
@@ -96,7 +108,9 @@ class UxAnalyticsRepository {
 			variants,
 			topElements,
 			routeBreakdown,
-			generatedAt
+			generatedAt,
+			controlVariant,
+			treatmentVariant
 		);
 	}
 

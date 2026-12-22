@@ -314,6 +314,173 @@ class UxAnalyticsIntegrationTest {
 		assertThat(auditCount).isEqualTo(3);
 	}
 
+	@Test
+	void dynamicPerTenantExperimentCreationIsolatesTenantsEvaluatesOpenFeatureAndGeneratesTenantBundle() throws Exception {
+		UUID tenantA = UUID.randomUUID();
+		UUID tenantB = UUID.randomUUID();
+		String adminA = "dyn-admin-a-" + tenantA.toString().substring(0, 8) + "@settlebook.dev";
+		String viewerA = "dyn-viewer-a-" + tenantA.toString().substring(0, 8) + "@settlebook.dev";
+		String adminB = "dyn-admin-b-" + tenantB.toString().substring(0, 8) + "@settlebook.dev";
+		String superEmail = "dyn-super-" + tenantA.toString().substring(0, 8) + "@settlebook.dev";
+		String password = "DynExp!2026#Safe";
+
+		Instant now = Instant.now();
+		tenantRepository.save(new TenantEntity(tenantA, "DYN_A_" + tenantA.toString().substring(0, 6), "Dynamic Tenant A", "ACTIVE", now, now));
+		tenantRepository.save(new TenantEntity(tenantB, "DYN_B_" + tenantB.toString().substring(0, 6), "Dynamic Tenant B", "ACTIVE", now, now));
+		userRepository.save(new UserEntity(UUID.randomUUID(), tenantA, adminA, passwordEncoder.encode(password), "TENANT_ADMIN", true, now, now));
+		userRepository.save(new UserEntity(UUID.randomUUID(), tenantA, viewerA, passwordEncoder.encode(password), "FINANCE_VIEWER", true, now, now));
+		userRepository.save(new UserEntity(UUID.randomUUID(), tenantB, adminB, passwordEncoder.encode(password), "TENANT_ADMIN", true, now, now));
+		userRepository.save(new UserEntity(UUID.randomUUID(), null, superEmail, passwordEncoder.encode(password), "SUPER_ADMIN", true, now, now));
+
+		String adminTokenA = loginAndGetToken(adminA, password);
+		String viewerTokenA = loginAndGetToken(viewerA, password);
+		String adminTokenB = loginAndGetToken(adminB, password);
+		String superToken = loginAndGetToken(superEmail, password);
+
+		Map<String, Object> createPayload = Map.of(
+			"experimentKey", "refund_cta_test",
+			"name", "주문 환불 CTA 하단 고정 카드 실험",
+			"hypothesis", "하단 고정 카드를 배치하면 부분 환불 완료 전환율이 15% 이상 상승한다",
+			"targetRoute", "/orders",
+			"primaryConversionTrackId", "order-refund-submit",
+			"controlVariant", "legacy_btn",
+			"treatmentVariant", "sticky_card",
+			"rolloutPercentage", 100
+		);
+
+		// FINANCE_VIEWER cannot create new tenant experiments
+		mockMvc.perform(post("/api/v1/analytics/experiments")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + viewerTokenA)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(createPayload)))
+			.andExpect(status().isForbidden());
+
+		// TENANT_ADMIN creates custom experiment -> HTTP 201 Created
+		mockMvc.perform(post("/api/v1/analytics/experiments")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokenA)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(createPayload)))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.experimentKey").value("refund_cta_test"))
+			.andExpect(jsonPath("$.controlVariant").value("legacy_btn"))
+			.andExpect(jsonPath("$.treatmentVariant").value("sticky_card"))
+			.andExpect(jsonPath("$.rolloutPercentage").value(100))
+			.andExpect(jsonPath("$.status").value("PROMOTED_TREATMENT"))
+			.andExpect(jsonPath("$.source").value("TENANT_CUSTOM"));
+
+		// Duplicate key on same tenant rejected with 400
+		mockMvc.perform(post("/api/v1/analytics/experiments")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokenA)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(createPayload)))
+			.andExpect(status().isBadRequest());
+
+		// Built-in catalog collision rejected with 400
+		mockMvc.perform(post("/api/v1/analytics/experiments")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokenA)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of(
+					"experimentKey", "dashboard_insight_layout",
+					"name", "중복 충돌",
+					"hypothesis", "기본 카탈로그 키 충돌 테스트"
+				))))
+			.andExpect(status().isBadRequest());
+
+		// Tenant A immediately observes custom experiment in /api/v1/capabilities
+		mockMvc.perform(get("/api/v1/capabilities")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokenA)
+				.header(CapabilitiesController.COHORT_HEADER, "cohort-dyn-1"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.experiments.refund_cta_test").value("sticky_card"));
+
+		// Tenant B is isolated by PostgreSQL RLS: neither capabilities nor experiment list leaks Tenant A's experiment
+		mockMvc.perform(get("/api/v1/capabilities")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokenB)
+				.header(CapabilitiesController.COHORT_HEADER, "cohort-dyn-1"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.experiments.refund_cta_test").doesNotExist());
+
+		mockMvc.perform(get("/api/v1/analytics/experiments")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokenB))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.length()").value(1))
+			.andExpect(jsonPath("$[0].experimentKey").value("dashboard_insight_layout"));
+
+		// Tenant A ingests UX events scoped to the new custom experiment -> server assigns sticky_card
+		Map<String, Object> customBatch = Map.of(
+			"events", List.of(
+				Map.of(
+					"sessionId", "sess-dyn-1",
+					"routePath", "/orders",
+					"eventType", "PAGE_VIEW",
+					"experimentKey", "refund_cta_test",
+					"viewportBucket", "DESKTOP"
+				),
+				Map.of(
+					"sessionId", "sess-dyn-1",
+					"routePath", "/orders",
+					"eventType", "CTA_CONVERSION",
+					"trackId", "order-refund-submit",
+					"trackSection", "orders-refund-card",
+					"elementRole", "button",
+					"experimentKey", "refund_cta_test",
+					"viewportBucket", "DESKTOP"
+				)
+			)
+		);
+		mockMvc.perform(post("/api/v1/analytics/events")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokenA)
+				.header(CapabilitiesController.COHORT_HEADER, "cohort-dyn-1")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(customBatch)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.acceptedCount").value(2))
+			.andExpect(jsonPath("$.assignedExperimentKey").value("refund_cta_test"))
+			.andExpect(jsonPath("$.assignedVariant").value("sticky_card"));
+
+		// Tenant report bundle returns both built-in and custom experiments with custom variant comparison
+		mockMvc.perform(get("/api/v1/analytics/reports/tenant-bundle")
+				.param("days", "14")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokenA))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.tenantId").value(tenantA.toString()))
+			.andExpect(jsonPath("$.experiments.length()").value(2))
+			.andExpect(jsonPath("$.experiments[1].experiment.experimentKey").value("refund_cta_test"))
+			.andExpect(jsonPath("$.experiments[1].report.totalEvents").value(2))
+			.andExpect(jsonPath("$.experiments[1].report.comparison.controlVariant").value("legacy_btn"))
+			.andExpect(jsonPath("$.experiments[1].report.comparison.treatmentVariant").value("sticky_card"))
+			.andExpect(jsonPath("$.experiments[1].report.variants[1].variant").value("sticky_card"))
+			.andExpect(jsonPath("$.experiments[1].report.variants[1].ctaConversions").value(1));
+
+		// Accessible tenants endpoint returns only Tenant A for TENANT_ADMIN, and includes both for SUPER_ADMIN
+		mockMvc.perform(get("/api/v1/analytics/tenants")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokenA))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.length()").value(1))
+			.andExpect(jsonPath("$[0].tenantId").value(tenantA.toString()));
+
+		mockMvc.perform(get("/api/v1/analytics/tenants")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + superToken))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$[?(@.tenantId == '" + tenantA + "')]").exists())
+			.andExpect(jsonPath("$[?(@.tenantId == '" + tenantB + "')]").exists());
+
+		// Runtime rollback on custom experiment immediately flips /api/v1/capabilities back to legacy_btn
+		mockMvc.perform(put("/api/v1/analytics/experiments/refund_cta_test/control")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokenA)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(objectMapper.writeValueAsString(Map.of("action", "ROLLBACK_CONTROL", "reason", "custom-guardrail"))))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.rolloutPercentage").value(0))
+			.andExpect(jsonPath("$.status").value("ROLLED_BACK_CONTROL"));
+
+		mockMvc.perform(get("/api/v1/capabilities")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokenA)
+				.header(CapabilitiesController.COHORT_HEADER, "cohort-dyn-1"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.experiments.refund_cta_test").value("legacy_btn"));
+	}
+
 	private String loginAndGetToken(String email, String password) throws Exception {
 		MvcResult res = mockMvc.perform(post("/api/v1/auth/login")
 				.contentType(MediaType.APPLICATION_JSON)

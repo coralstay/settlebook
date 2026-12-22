@@ -82,6 +82,7 @@ public class FeatureFlagService {
 	private final AuditTelemetryHook auditHook;
 	private final FlagLifecycleAuditor lifecycleAuditor;
 	private final Supplier<ExperimentRolloutOverrideLookup> rolloutOverrideLookupSupplier;
+	private final Supplier<TenantExperimentRegistryLookup> tenantExperimentRegistryLookupSupplier;
 
 	public FeatureFlagService(FeatureProperties properties) {
 		this(properties, new AuditTelemetryHook());
@@ -97,6 +98,7 @@ public class FeatureFlagService {
 		this.openFeatureClient = api.getClient(isolatedDomain);
 		this.lifecycleAuditor = new FlagLifecycleAuditor();
 		this.rolloutOverrideLookupSupplier = () -> ExperimentRolloutOverrideLookup.NONE;
+		this.tenantExperimentRegistryLookupSupplier = () -> TenantExperimentRegistryLookup.NONE;
 	}
 
 	public FeatureFlagService(
@@ -105,7 +107,14 @@ public class FeatureFlagService {
 		Client openFeatureClient,
 		AuditTelemetryHook auditHook
 	) {
-		this(properties, provider, openFeatureClient, auditHook, ExperimentRolloutOverrideLookup.NONE);
+		this(
+			properties,
+			provider,
+			openFeatureClient,
+			auditHook,
+			ExperimentRolloutOverrideLookup.NONE,
+			TenantExperimentRegistryLookup.NONE
+		);
 	}
 
 	@Autowired
@@ -114,7 +123,8 @@ public class FeatureFlagService {
 		ProgrammableOpenFeatureProvider provider,
 		Client openFeatureClient,
 		AuditTelemetryHook auditHook,
-		ObjectProvider<ExperimentRolloutOverrideLookup> rolloutOverrideLookupProvider
+		ObjectProvider<ExperimentRolloutOverrideLookup> rolloutOverrideLookupProvider,
+		ObjectProvider<TenantExperimentRegistryLookup> tenantExperimentRegistryLookupProvider
 	) {
 		this.properties = properties;
 		this.provider = provider;
@@ -124,6 +134,9 @@ public class FeatureFlagService {
 		this.rolloutOverrideLookupSupplier = rolloutOverrideLookupProvider == null
 			? () -> ExperimentRolloutOverrideLookup.NONE
 			: () -> rolloutOverrideLookupProvider.getIfAvailable(() -> ExperimentRolloutOverrideLookup.NONE);
+		this.tenantExperimentRegistryLookupSupplier = tenantExperimentRegistryLookupProvider == null
+			? () -> TenantExperimentRegistryLookup.NONE
+			: () -> tenantExperimentRegistryLookupProvider.getIfAvailable(() -> TenantExperimentRegistryLookup.NONE);
 	}
 
 	public FeatureFlagService(
@@ -133,15 +146,30 @@ public class FeatureFlagService {
 		AuditTelemetryHook auditHook,
 		@Nullable ExperimentRolloutOverrideLookup rolloutOverrideLookup
 	) {
+		this(properties, provider, openFeatureClient, auditHook, rolloutOverrideLookup, TenantExperimentRegistryLookup.NONE);
+	}
+
+	public FeatureFlagService(
+		FeatureProperties properties,
+		ProgrammableOpenFeatureProvider provider,
+		Client openFeatureClient,
+		AuditTelemetryHook auditHook,
+		@Nullable ExperimentRolloutOverrideLookup rolloutOverrideLookup,
+		@Nullable TenantExperimentRegistryLookup tenantExperimentRegistryLookup
+	) {
 		this.properties = properties;
 		this.provider = provider;
 		this.openFeatureClient = openFeatureClient;
 		this.auditHook = auditHook;
 		this.lifecycleAuditor = new FlagLifecycleAuditor();
-		ExperimentRolloutOverrideLookup resolved = rolloutOverrideLookup == null
+		ExperimentRolloutOverrideLookup resolvedOverride = rolloutOverrideLookup == null
 			? ExperimentRolloutOverrideLookup.NONE
 			: rolloutOverrideLookup;
-		this.rolloutOverrideLookupSupplier = () -> resolved;
+		TenantExperimentRegistryLookup resolvedRegistry = tenantExperimentRegistryLookup == null
+			? TenantExperimentRegistryLookup.NONE
+			: tenantExperimentRegistryLookup;
+		this.rolloutOverrideLookupSupplier = () -> resolvedOverride;
+		this.tenantExperimentRegistryLookupSupplier = () -> resolvedRegistry;
 	}
 	public boolean isProduction() {
 		String env = properties.environment().toLowerCase(Locale.ROOT);
@@ -253,6 +281,24 @@ public class FeatureFlagService {
 				}
 				String variant = openFeatureClient.getStringValue(def.key(), def.defaultVariant(), perExperimentCtx);
 				experiments.put(def.key(), variant);
+			}
+		}
+
+		if (tenantId != null) {
+			TenantExperimentRegistryLookup registryLookup = tenantExperimentRegistryLookupSupplier.get();
+			List<TenantExperimentRegistryLookup.TenantExperimentDescriptor> customExperiments = registryLookup == null
+				? List.of()
+				: registryLookup.findActiveExperimentsForTenant(tenantId);
+			for (TenantExperimentRegistryLookup.TenantExperimentDescriptor desc : customExperiments) {
+				if (experiments.containsKey(desc.experimentKey())) {
+					continue;
+				}
+				ActivationRule.RuleDecision decision = new ActivationRule.PercentageRolloutRule(desc.rolloutPercentage())
+					.evaluate(desc.experimentKey(), experimentCtx);
+				experiments.put(
+					desc.experimentKey(),
+					decision.matched() ? desc.treatmentVariant() : desc.controlVariant()
+				);
 			}
 		}
 

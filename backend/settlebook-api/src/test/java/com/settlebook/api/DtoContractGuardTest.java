@@ -105,6 +105,7 @@ class DtoContractGuardTest {
 		Map.entry("ActiveSessionView", AuthService.ActiveSessionView.class),
 		Map.entry("AdminStoreView", AdminViews.AdminStoreView.class),
 		Map.entry("AdminUserView", AdminViews.AdminUserView.class),
+		Map.entry("AnalyticsTenantScopeView", UxAnalyticsViews.AnalyticsTenantScopeView.class),
 		Map.entry("ArchitecturalLimitView", ExperimentViews.ArchitecturalLimitView.class),
 		Map.entry("AuthResponse", AuthController.AuthResponse.class),
 		Map.entry("CapabilitiesView", FeatureFlagService.CapabilitiesView.class),
@@ -119,6 +120,7 @@ class DtoContractGuardTest {
 		Map.entry("CreatePartialRefundRequest", OrderController.CreatePartialRefundRequest.class),
 		Map.entry("CreateRuleVersionRequest", TenantRuleController.CreateRuleVersionRequest.class),
 		Map.entry("CreateStoreRequest", AdminController.CreateStoreRequest.class),
+		Map.entry("CreateTenantExperimentRequest", UxAnalyticsViews.CreateTenantExperimentRequest.class),
 		Map.entry("CreateUserRequest", AdminController.CreateUserRequest.class),
 		Map.entry("DailyBatchGenerationResult", VoucherDispatchService.DailyBatchGenerationResult.class),
 		Map.entry("DailySettlementView", SettlementReportService.DailySettlementView.class),
@@ -179,11 +181,14 @@ class DtoContractGuardTest {
 		Map.entry("SettlementRuleSpec", SettlementRuleSpec.class),
 		Map.entry("StatutoryRetentionPolicyView", AdminViews.StatutoryRetentionPolicyView.class),
 		Map.entry("StoreView", SettlementReportService.StoreView.class),
+		Map.entry("TenantAbExperimentView", UxAnalyticsViews.TenantAbExperimentView.class),
 		Map.entry("TenantComplianceExportView", AdminViews.TenantComplianceExportView.class),
+		Map.entry("TenantExperimentReportEntryView", UxAnalyticsViews.TenantExperimentReportEntryView.class),
 		Map.entry("TenantExportCountsView", AdminViews.TenantExportCountsView.class),
 		Map.entry("TenantExportRuleSummaryView", AdminViews.TenantExportRuleSummaryView.class),
 		Map.entry("TenantOffboardingReceiptView", AdminViews.TenantOffboardingReceiptView.class),
 		Map.entry("TenantUsageMeterView", AdminViews.TenantUsageMeterView.class),
+		Map.entry("TenantUxReportBundleView", UxAnalyticsViews.TenantUxReportBundleView.class),
 		Map.entry("TotpActivationView", AuthService.TotpActivationView.class),
 		Map.entry("TotpSetupView", AuthService.TotpSetupView.class),
 		Map.entry("TrackedElementSummaryView", UxAnalyticsViews.TrackedElementSummaryView.class),
@@ -205,6 +210,7 @@ class DtoContractGuardTest {
 		"CreatePartialRefundRequest",
 		"CreateRuleVersionRequest",
 		"CreateStoreRequest",
+		"CreateTenantExperimentRequest",
 		"CreateUserRequest",
 		"DisableTotpRequest",
 		"GenerateDailyBatchRequest",
@@ -1028,6 +1034,20 @@ class DtoContractGuardTest {
 		UxAnalyticsViews.RouteEngagementView routeEngagementView = new UxAnalyticsViews.RouteEngagementView(
 			"/", 40L, 20L, 50.0, 12L, 0L
 		);
+		UxAnalyticsViews.UxAbReportView uxAbReportView = new UxAnalyticsViews.UxAbReportView(
+			"dashboard_insight_layout", 14, 100L, 20L, NOW,
+			List.of(abVariantView), abComparisonView, List.of(trackedElementView), List.of(routeEngagementView)
+		);
+		UxAnalyticsViews.ExperimentRolloutControlView rolloutControlView = new UxAnalyticsViews.ExperimentRolloutControlView(
+			"dashboard_insight_layout", 50, "RUNNING", "DEFAULT_CONFIG", "baseline", "admin@settlebook.dev", NOW, 0L
+		);
+		UxAnalyticsViews.TenantAbExperimentView tenantExperimentView = new UxAnalyticsViews.TenantAbExperimentView(
+			ID, ID, "refund_cta_test", "환불 CTA 개선", "하단 고정 카드가 환불 완료 전환을 높인다",
+			"/orders", "order-refund-submit", "control", "treatment", 50, "RUNNING", "TENANT_CUSTOM",
+			DAY, "admin@settlebook.dev", "admin@settlebook.dev", NOW, NOW, 0L
+		);
+		UxAnalyticsViews.TenantExperimentReportEntryView tenantExperimentReportEntryView =
+			new UxAnalyticsViews.TenantExperimentReportEntryView(tenantExperimentView, rolloutControlView, uxAbReportView);
 
 		Map<String, Object[]> args = new LinkedHashMap<>();
 		args.put("AbStatisticalComparisonView", new Object[]{"control", "treatment", 20.0, 45.0, 25.0, 125.0, 1.71, 0.087, -2.5, 52.5, false, 20, "NO_SIGNIFICANT_DIFFERENCE"});
@@ -1039,6 +1059,7 @@ class DtoContractGuardTest {
 		args.put("ActiveSessionView", new Object[]{ID, NOW_OFFSET, NOW_OFFSET, "127.0.0.1", "Mozilla/5.0", true});
 		args.put("AdminStoreView", new Object[]{ID, "CK-1", "강남점", "111-11-11111", "ACTIVE", NOW_OFFSET, NOW_OFFSET});
 		args.put("AdminUserView", new Object[]{ID, "admin@settlebook.dev", "TENANT_ADMIN", true, 0, false, null, false, NOW_OFFSET, NOW_OFFSET, NOW_OFFSET});
+		args.put("AnalyticsTenantScopeView", new Object[]{ID, "CHICKEN_KING", "치킨킹", "ACTIVE"});
 		args.put("ArchitecturalLimitView", new Object[]{"L1", "메모리 경계", "Single-Flight", "한계", "완화"});
 		args.put("AuthResponse", new Object[]{"token", "Bearer", NOW, ID, ID, "admin@settlebook.dev", "TENANT_ADMIN"});
 		args.put("CapabilitiesView", new Object[]{"prod", ID.toString(), "TENANT_ADMIN", Map.of("dashboard_overview", true), List.of("dev_beta_analytics"), "settlebook-api-00008-ab1", Map.of("dashboard_insight_layout", "treatment")});
@@ -1053,6 +1074,7 @@ class DtoContractGuardTest {
 		args.put("CreatePartialRefundRequest", new Object[]{null, DAY, 5_000L, "메뉴 일부 품절 환불", "pref-20261217-01"});
 		args.put("CreateRuleVersionRequest", new Object[]{null, NOW, ruleSpec});
 		args.put("CreateStoreRequest", new Object[]{null, "CK-SEONGSU", "성수직영점", "123-45-67890"});
+		args.put("CreateTenantExperimentRequest", new Object[]{"refund_cta_test", "환불 CTA 개선", "하단 고정 카드가 환불 완료 전환을 높인다", "/orders", "order-refund-submit", "control", "treatment", 50, DAY});
 		args.put("CreateUserRequest", new Object[]{null, "ops@settlebook.dev", "InitPass2026", "FINANCE_VIEWER"});
 		args.put("DailyBatchGenerationResult", new Object[]{DAY, 1, 2, List.of(ID)});
 		args.put("DailySettlementView", new Object[]{ID, ID, "CK-1", "강남점", DAY, "BAEMIN_SIM", 10, 1, 100_000L, 6_800L, 3_000L, 3_000L, 0L, 0L, 9_091L, 80_000L});
@@ -1113,11 +1135,14 @@ class DtoContractGuardTest {
 		args.put("SettlementRuleSpec", new Object[]{4, Map.of("BAEMIN_SIM", 680), false, couponPolicy, royaltyPolicy, SettlementRuleSpec.RoundingMode.HALF_UP, SettlementRuleSpec.VoucherGrouping.PER_ORDER, accounts});
 		args.put("StatutoryRetentionPolicyView", new Object[]{"COMMERCIAL_ACCOUNTING_BOOKS", "상법 제33조", 10, "PostgreSQL immutable trigger"});
 		args.put("StoreView", new Object[]{ID, "CK-1", "강남점", "111-11-11111", "ACTIVE"});
+		args.put("TenantAbExperimentView", new Object[]{ID, ID, "refund_cta_test", "환불 CTA 개선", "하단 고정 카드가 환불 완료 전환을 높인다", "/orders", "order-refund-submit", "control", "treatment", 50, "RUNNING", "TENANT_CUSTOM", DAY, "admin@settlebook.dev", "admin@settlebook.dev", NOW, NOW, 0L});
 		args.put("TenantComplianceExportView", new Object[]{"1.0", NOW_OFFSET, "asia-northeast3", ID, "CHICKEN_KING", "치킨킹", "ACTIVE", exportCounts, List.of(retentionPolicy), List.of(adminStoreView), List.of(adminUserView), List.of(exportRuleSummary), List.of(auditLogView)});
+		args.put("TenantExperimentReportEntryView", new Object[]{tenantExperimentView, rolloutControlView, uxAbReportView});
 		args.put("TenantExportCountsView", new Object[]{2L, 2L, 1L, 10L, 10L, 10L, 1L, 1L, 5L});
 		args.put("TenantExportRuleSummaryView", new Object[]{ID, 1, NOW_OFFSET, "admin@settlebook.dev", NOW_OFFSET});
 		args.put("TenantOffboardingReceiptView", new Object[]{ID, "CHICKEN_KING", "ARCHIVED", NOW_OFFSET, 2, true, 1, 1, List.of(retentionPolicy)});
 		args.put("TenantUsageMeterView", new Object[]{ID, "CHICKEN_KING", "2026-12", LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), "asia-northeast3", 2L, 2L, 10L, 1L, 11L, 10L, 1L, 0L, 5L, 20L, 300_000L, NOW_OFFSET});
+		args.put("TenantUxReportBundleView", new Object[]{ID, "CHICKEN_KING", "치킨킹", 14, NOW, List.of(tenantExperimentReportEntryView)});
 		args.put("TotpActivationView", new Object[]{true, NOW_OFFSET, List.of("ABCD-EFGH")});
 		args.put("TotpSetupView", new Object[]{"JBSWY3DPEHPK3PXP", "otpauth://totp/Settlebook:a@b.c?secret=JBSWY3DPEHPK3PXP", "Settlebook", "a@b.c"});
 		args.put("TrackedElementSummaryView", new Object[]{"ab-recon-cta", "ab-insight-banner", 10L, 0L, 4L});
