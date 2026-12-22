@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 개인정보의 안전성 확보조치 기준 제5조(권한 변경 3년 보관·연속 실패 접근 제한·해제 통제), 제8조(5대 항목
 //   접속기록·다운로드 기록·위변조 방지·점검 조회), KISA 비밀번호 작성규칙, 클라우드컴퓨팅법 제26~27조(저장 리전 고지·
@@ -37,6 +37,7 @@ import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
 import com.settlebook.api.security.TotpAuthenticator;
+import com.settlebook.api.security.WebhookHmacSigner;
 import com.settlebook.api.settlement.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.service.TenantRuleService;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
@@ -530,6 +531,127 @@ class ComplianceHardeningIntegrationTest {
 			tenantId
 		);
 		assertThat(preservedAuditRows).isEqualTo(1);
+	}
+
+	@Test
+	void onboardsB2bTenantAtomicallyAndMetersMonthlyUsageUnderRbacAndRls() throws Exception {
+		Instant now = Instant.now();
+		UUID opsTenantId = UUID.randomUUID();
+		String suf = opsTenantId.toString().substring(0, 8);
+		String tenantAdminEmail = "onb-tadmin-" + suf + "@ops.test";
+		String superAdminEmail = "onb-super-" + suf + "@ops.test";
+		String viewerEmail = "onb-viewer-" + suf + "@ops.test";
+		seedTenant(opsTenantId, "OPS_" + suf, "OP-" + suf, tenantAdminEmail, now);
+		seedUser(null, superAdminEmail, "SuperPass!2026", "SUPER_ADMIN", now);
+		seedUser(opsTenantId, viewerEmail, "ViewerPass!2026", "FINANCE_VIEWER", now);
+
+		String tenantAdminToken = login(tenantAdminEmail, "AdminPass!2026");
+		String superAdminToken = login(superAdminEmail, "SuperPass!2026");
+		String viewerToken = login(viewerEmail, "ViewerPass!2026");
+
+		String newTenantCode = "B2B_" + suf.toUpperCase(java.util.Locale.ROOT);
+		String newAdminEmail = "owner-" + suf + "@newbrand.co.kr";
+		String newStoreCode = "NB-" + suf.toUpperCase(java.util.Locale.ROOT);
+		String onboardJson = """
+			{
+			  "tenantCode":"%s",
+			  "tenantName":"신규 B2B 브랜드",
+			  "adminEmail":"%s",
+			  "adminPassword":"NewBrand!2026",
+			  "initialStoreCode":"%s",
+			  "initialStoreName":"강남 1호점",
+			  "initialBusinessRegistrationNo":"220-81-00001"
+			}
+			""".formatted(newTenantCode, newAdminEmail, newStoreCode);
+
+		// 1. RBAC: TENANT_ADMIN and FINANCE_VIEWER are strictly forbidden (403)
+		mockMvc.perform(post("/api/v1/admin/tenants/onboard")
+				.header("Authorization", "Bearer " + tenantAdminToken)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(onboardJson))
+			.andExpect(status().isForbidden());
+		mockMvc.perform(post("/api/v1/admin/tenants/onboard")
+				.header("Authorization", "Bearer " + viewerToken)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(onboardJson))
+			.andExpect(status().isForbidden());
+
+		// 2. SUPER_ADMIN atomically provisions tenant + initial TENANT_ADMIN + store + 3 secrets + v1 rule
+		MvcResult onboardedRes = mockMvc.perform(post("/api/v1/admin/tenants/onboard")
+				.header("Authorization", "Bearer " + superAdminToken)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(onboardJson))
+			.andExpect(status().isCreated())
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
+			.andExpect(jsonPath("$.tenantCode").value(newTenantCode))
+			.andExpect(jsonPath("$.tenantStatus").value("ACTIVE"))
+			.andExpect(jsonPath("$.initialRuleVersion").value(1))
+			.andExpect(jsonPath("$.dataResidencyRegion").value("asia-northeast3"))
+			.andExpect(jsonPath("$.webhookSecretsOnce.length()").value(3))
+			.andReturn();
+		JsonNode onboarded = objectMapper.readTree(onboardedRes.getResponse().getContentAsString());
+		String baeminRawSecret = null;
+		for (JsonNode s : onboarded.get("webhookSecretsOnce")) {
+			if ("BAEMIN_SIM".equals(s.get("platformCode").asString())) {
+				baeminRawSecret = s.get("rawSecretOnce").asString();
+			}
+		}
+		assertThat(baeminRawSecret).hasSize(64);
+
+		// Duplicate tenantCode fails closed with 409 Conflict
+		mockMvc.perform(post("/api/v1/admin/tenants/onboard")
+				.header("Authorization", "Bearer " + superAdminToken)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(onboardJson.replace(newAdminEmail, "other-" + suf + "@newbrand.co.kr")))
+			.andExpect(status().isConflict());
+
+		// 3. Provisioned tenant admin logs in immediately and receives a signed BAEMIN_SIM webhook
+		String newAdminToken = login(newAdminEmail, "NewBrand!2026");
+		long ts = Instant.now().getEpochSecond();
+		String webhookBody = """
+			{
+			  "eventId":"evt-onb-%s",
+			  "eventType":"ORDER_COMPLETED",
+			  "storeCode":"%s",
+			  "orderNo":"ORD-ONB-%s",
+			  "orderedAt":"%s",
+			  "amounts":{"foodAmount":45000,"deliveryTip":3000}
+			}
+			""".formatted(suf, newStoreCode, suf, Instant.now().toString());
+		String sig = WebhookHmacSigner.sign(baeminRawSecret, ts, webhookBody.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+		mockMvc.perform(post("/webhooks/baemin_sim/events")
+				.contentType(MediaType.APPLICATION_JSON)
+				.header(WebhookHmacSigner.HEADER_TENANT_CODE, newTenantCode)
+				.header(WebhookHmacSigner.HEADER_TIMESTAMP, String.valueOf(ts))
+				.header(WebhookHmacSigner.HEADER_SIGNATURE, sig)
+				.content(webhookBody))
+			.andExpect(status().isAccepted())
+			.andExpect(jsonPath("$.status").value("PROCESSED"));
+
+		// 4. Tenant usage meter returns exact monthly counts isolated to the new tenant
+		mockMvc.perform(get("/api/v1/admin/compliance/usage-meter")
+				.header("Authorization", "Bearer " + newAdminToken))
+			.andExpect(status().isOk())
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
+			.andExpect(jsonPath("$.tenantCode").value(newTenantCode))
+			.andExpect(jsonPath("$.activeStoreCount").value(1))
+			.andExpect(jsonPath("$.activeUserCount").value(1))
+			.andExpect(jsonPath("$.monthlyOrderCount").value(1))
+			.andExpect(jsonPath("$.monthlyLedgerEntryCount").value(1))
+			.andExpect(jsonPath("$.monthlyGrossSalesKrw").value(45000))
+			.andExpect(jsonPath("$.dataResidencyRegion").value("asia-northeast3"));
+
+		// Other tenant's usage meter stays strictly isolated (0 orders) & FINANCE_VIEWER receives 403
+		mockMvc.perform(get("/api/v1/admin/compliance/usage-meter")
+				.header("Authorization", "Bearer " + tenantAdminToken))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.monthlyOrderCount").value(0));
+		mockMvc.perform(get("/api/v1/admin/compliance/usage-meter")
+				.header("Authorization", "Bearer " + viewerToken))
+			.andExpect(status().isForbidden());
+		mockMvc.perform(get("/api/v1/admin/compliance/usage-meter?billingMonth=invalid")
+				.header("Authorization", "Bearer " + newAdminToken))
+			.andExpect(status().isBadRequest());
 	}
 
 	private UUID seedTenant(UUID tenantId, String code, String storeCode, String adminEmail, Instant now) {

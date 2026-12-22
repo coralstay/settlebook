@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 운영 관리자의 일상 관리 업무(매장·사용자·잠금 해제·MFA 초기화·웹훅 비밀키 회전·운영 상태 점검)를
 //   테넌트 격리와 자문 잠금 아래 원자적으로 처리하고, DTO와 규제 이식성·오프보딩은 AdminViews·TenantComplianceService로
@@ -87,7 +87,7 @@ public class AdminService {
 	}
 
 	public List<AdminViews.AdminStoreView> listStores(@NonNull UUID tenantId) {
-		return tenantTx.executeAsTenant(tenantId, () ->
+		return tenantTx.executeAsTenantReadOnly(tenantId, () ->
 			storeRepository.findAllByTenantIdOrderByCreatedAtAsc(tenantId).stream()
 				.map(AdminViews.AdminStoreView::from)
 				.toList()
@@ -146,7 +146,7 @@ public class AdminService {
 
 		return tenantTx.executeAsTenant(tenantId, () -> {
 			tenantTx.acquireAdvisoryXactLock("admin-stores:" + tenantId);
-			StoreEntity entity = storeRepository.findByIdAndTenantId(storeId, tenantId)
+			StoreEntity entity = storeRepository.findForUpdateByIdAndTenantId(storeId, tenantId)
 				.orElseThrow(() -> new NoSuchElementException("Store not found: " + storeId));
 			entity.updateProfile(cleanName, cleanBizNo, cleanStatus, now);
 			StoreEntity saved = storeRepository.saveAndFlush(entity);
@@ -164,7 +164,7 @@ public class AdminService {
 
 	public List<AdminViews.AdminUserView> listUsers(@NonNull UUID tenantId) {
 		Instant now = clock.instant();
-		return tenantTx.executeAsTenant(tenantId, () ->
+		return tenantTx.executeAsTenantReadOnly(tenantId, () ->
 			userRepository.findAllByTenantIdOrderByCreatedAtAsc(tenantId).stream()
 				.map(user -> AdminViews.AdminUserView.from(user, now))
 				.toList()
@@ -221,7 +221,8 @@ public class AdminService {
 
 		return tenantTx.executeAsTenant(tenantId, () -> {
 			tenantTx.acquireAdvisoryXactLock("admin-users:" + tenantId);
-			UserEntity entity = userRepository.findByIdAndTenantId(userId, tenantId)
+			tenantTx.acquireAdvisoryXactLock("user-sessions:" + userId);
+			UserEntity entity = userRepository.findForUpdateByIdAndTenantId(userId, tenantId)
 				.orElseThrow(() -> new NoSuchElementException("User not found: " + userId));
 			String previousRole = entity.getRole();
 			boolean previousEnabled = entity.isEnabled();
@@ -251,7 +252,7 @@ public class AdminService {
 		Instant now = clock.instant();
 		return tenantTx.executeAsTenant(tenantId, () -> {
 			tenantTx.acquireAdvisoryXactLock("admin-users:" + tenantId);
-			UserEntity entity = userRepository.findByIdAndTenantId(userId, tenantId)
+			UserEntity entity = userRepository.findForUpdateByIdAndTenantId(userId, tenantId)
 				.orElseThrow(() -> new NoSuchElementException("User not found: " + userId));
 			int priorFailures = entity.getFailedLoginAttempts();
 			Instant priorLockedUntil = entity.getLockedUntil();
@@ -276,7 +277,8 @@ public class AdminService {
 		Instant now = clock.instant();
 		return tenantTx.executeAsTenant(tenantId, () -> {
 			tenantTx.acquireAdvisoryXactLock("admin-users:" + tenantId);
-			UserEntity entity = userRepository.findByIdAndTenantId(userId, tenantId)
+			tenantTx.acquireAdvisoryXactLock("user-sessions:" + userId);
+			UserEntity entity = userRepository.findForUpdateByIdAndTenantId(userId, tenantId)
 				.orElseThrow(() -> new NoSuchElementException("User not found: " + userId));
 			boolean wasEnabled = entity.isTotpEnabled();
 			entity.disableTotp(now);
@@ -295,7 +297,7 @@ public class AdminService {
 	}
 
 	public List<AdminViews.WebhookSecretSummaryView> listWebhookSecrets(@NonNull UUID tenantId) {
-		return tenantTx.executeAsTenant(tenantId, () ->
+		return tenantTx.executeAsTenantReadOnly(tenantId, () ->
 			secretRepository.findAllByTenantIdOrderByPlatformCodeAscCreatedAtDesc(tenantId).stream()
 				.map(entity -> AdminViews.WebhookSecretSummaryView.from(entity, webhookSecretCipher))
 				.toList()
@@ -314,7 +316,7 @@ public class AdminService {
 
 		return tenantTx.executeAsTenant(tenantId, () -> {
 			tenantTx.acquireAdvisoryXactLock("webhook-secret-rotate:" + tenantId + ":" + normalizedPlatform);
-			secretRepository.findByTenantIdAndPlatformCodeAndActiveTrue(tenantId, normalizedPlatform)
+			secretRepository.findForUpdateByTenantIdAndPlatformCodeAndActiveTrue(tenantId, normalizedPlatform)
 				.ifPresent(existing -> {
 					existing.markRotated(now);
 					secretRepository.saveAndFlush(existing);
@@ -348,7 +350,7 @@ public class AdminService {
 
 	public AdminViews.OpsStatusView getOpsStatus(@NonNull UUID tenantId) {
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-		return tenantTx.executeAsTenant(tenantId, () -> adminRepository.fetchOpsStatus(tenantId, runtimeRevision, now));
+		return tenantTx.executeAsTenantReadOnly(tenantId, () -> adminRepository.fetchOpsStatus(tenantId, runtimeRevision, now));
 	}
 
 	private void guardLastActiveAdmin(

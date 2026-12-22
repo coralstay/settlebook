@@ -23,6 +23,7 @@ import com.settlebook.api.domain.auth.RefreshTokenRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
 import com.settlebook.api.kernel.PasswordPolicyValidator;
+import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -38,6 +39,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -56,6 +58,7 @@ public class AccountSecurityService {
 	private final PasswordEncoder passwordEncoder;
 	private final JwtTokenService jwtTokenService;
 	private final WebhookSecretCipher secretCipher;
+	private final TenantTransactionExecutor tenantTx;
 	private final TransactionTemplate transactionTemplate;
 	private final Clock clock;
 
@@ -67,6 +70,7 @@ public class AccountSecurityService {
 		PasswordEncoder passwordEncoder,
 		JwtTokenService jwtTokenService,
 		WebhookSecretCipher secretCipher,
+		TenantTransactionExecutor tenantTx,
 		PlatformTransactionManager transactionManager,
 		Clock clock
 	) {
@@ -77,10 +81,12 @@ public class AccountSecurityService {
 		this.passwordEncoder = passwordEncoder;
 		this.jwtTokenService = jwtTokenService;
 		this.secretCipher = secretCipher;
+		this.tenantTx = tenantTx;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
 		this.clock = clock;
 	}
 
+	@Transactional(readOnly = true)
 	public AuthService.AccountSecurityProfileView getSecurityProfile(@NonNull UUID userId) {
 		Instant now = clock.instant();
 		UserEntity user = userRepository.findById(userId)
@@ -135,6 +141,7 @@ public class AccountSecurityService {
 		int[] revokedHolder = {0};
 
 		AuthService.AuthTokens freshTokens = transactionTemplate.execute(status -> {
+			tenantTx.acquireAdvisoryXactLock("user-sessions:" + userId);
 			UserEntity locked = userRepository.findForUpdateById(userId)
 				.orElseThrow(() -> new NoSuchElementException("User not found: " + userId));
 			locked.changePassword(encodedNewPassword, now);
@@ -243,6 +250,7 @@ public class AccountSecurityService {
 			SecurityAuditService.OUTCOME_SUCCESS, "self_service_disabled");
 	}
 
+	@Transactional(readOnly = true)
 	public List<AuthService.ActiveSessionView> listActiveSessions(
 		@NonNull UUID userId,
 		@Nullable String currentRawRefreshToken
@@ -271,7 +279,7 @@ public class AccountSecurityService {
 		if (owned.isEmpty()) {
 			throw new NoSuchElementException("Active session not found: " + familyId);
 		}
-		int revoked = revocationService.revokeFamilyImmediately(familyId, now);
+		int revoked = revocationService.revokeFamilyImmediately(userId, familyId, now);
 		UserEntity user = userRepository.findById(userId).orElse(null);
 		if (user != null) {
 			authService.auditForUser(user, "AUTH_SESSION_REVOKED", "REFRESH_FAMILY", familyId.toString(),
@@ -283,9 +291,10 @@ public class AccountSecurityService {
 
 	public int logoutAllSessions(@NonNull UUID userId) {
 		Instant now = clock.instant();
-		Integer revoked = transactionTemplate.execute(
-			status -> refreshTokenRepository.revokeAllActiveByUserId(userId, now)
-		);
+		Integer revoked = transactionTemplate.execute(status -> {
+			tenantTx.acquireAdvisoryXactLock("user-sessions:" + userId);
+			return refreshTokenRepository.revokeAllActiveByUserId(userId, now);
+		});
 		int count = revoked != null ? revoked : 0;
 		UserEntity user = userRepository.findById(userId).orElse(null);
 		if (user != null) {

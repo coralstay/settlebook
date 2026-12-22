@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-21'
+# updated_date: '2026-12-22'
 # ---
 
 spring:
@@ -30,6 +30,7 @@ spring:
       data-source-properties:
         connectTimeout: 5
         socketTimeout: 20
+        reWriteBatchedInserts: true
         options: "-c statement_timeout=${DB_STATEMENT_TIMEOUT_MS:15000} -c lock_timeout=${DB_LOCK_TIMEOUT_MS:5000} -c idle_in_transaction_session_timeout=${DB_IDLE_IN_TX_TIMEOUT_MS:30000}"
 
   lifecycle:
@@ -52,8 +53,13 @@ spring:
         jdbc:
           time_zone: UTC
           batch_size: 50
+          fetch_size: 50
+        default_batch_fetch_size: 50
         order_inserts: true
         order_updates: true
+        query:
+          in_clause_parameter_padding: true
+          fail_on_pagination_over_collection_fetch: true
 
   jooq:
     sql-dialect: postgres

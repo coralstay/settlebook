@@ -28,6 +28,7 @@ import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
@@ -76,6 +77,7 @@ public class AuthService {
 	private final SecurityProperties securityProperties;
 	private final ObjectMapper objectMapper;
 	private final MeterRegistry meterRegistry;
+	private final TenantTransactionExecutor tenantTx;
 	private final TransactionTemplate transactionTemplate;
 	private final Clock clock;
 
@@ -91,6 +93,7 @@ public class AuthService {
 		SecurityProperties securityProperties,
 		ObjectMapper objectMapper,
 		MeterRegistry meterRegistry,
+		TenantTransactionExecutor tenantTx,
 		PlatformTransactionManager transactionManager,
 		Clock clock
 	) {
@@ -105,6 +108,7 @@ public class AuthService {
 		this.securityProperties = securityProperties;
 		this.objectMapper = objectMapper;
 		this.meterRegistry = meterRegistry;
+		this.tenantTx = tenantTx;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
 		this.clock = clock;
 	}
@@ -177,14 +181,16 @@ public class AuthService {
 		Instant now = clock.instant();
 		String tokenHash = jwtTokenService.sha256Hex(rawRefreshToken);
 
-		// Look up familyId before locking so lock acquisition order matches RefreshTokenRevocationService:
-		// (1) family-scoped pg_advisory_xact_lock, then (2) row locks.
-		UUID familyId = refreshTokenRepository.findByTokenHash(tokenHash)
-			.map(RefreshTokenEntity::getFamilyId)
+		// Look up familyId and userId before locking so lock acquisition order stays deadlock-free:
+		// (1) shared user-sessions lock (serializes against bulk user revocation), (2) family lock, (3) row lock.
+		RefreshTokenEntity preflight = refreshTokenRepository.findByTokenHash(tokenHash)
 			.orElseThrow(() -> new BadCredentialsException("Invalid refresh token"));
+		UUID familyId = preflight.getFamilyId();
+		UUID userId = preflight.getUserId();
 
 		RefreshAttempt attempt = transactionTemplate.execute(status -> {
-			refreshTokenRepository.lockFamilyForTransaction(familyId);
+			tenantTx.acquireSharedAdvisoryXactLock("user-sessions:" + userId);
+			tenantTx.acquireAdvisoryXactLock("refresh-family:" + familyId);
 			RefreshTokenEntity existing = refreshTokenRepository.findForUpdateByTokenHash(tokenHash)
 				.orElseThrow(() -> new BadCredentialsException("Invalid refresh token"));
 
@@ -230,7 +236,7 @@ public class AuthService {
 		if (token == null) {
 			return;
 		}
-		int revoked = revocationService.revokeFamilyImmediately(token.getFamilyId(), clock.instant());
+		int revoked = revocationService.revokeFamilyImmediately(token.getUserId(), token.getFamilyId(), clock.instant());
 		securityAuditService.recordCommitted(token.getTenantId(), AuditEventCommand.withActor(
 			token.getUserId(),
 			"session:" + token.getUserId(),
@@ -369,7 +375,7 @@ public class AuthService {
 	}
 
 	private void handleRefreshTokenReuse(RefreshAttempt attempt, Instant now) {
-		int revoked = revocationService.revokeFamilyImmediately(attempt.reuseFamilyId(), now); // ---- 1
+		int revoked = revocationService.revokeFamilyImmediately(attempt.reuseUserId(), attempt.reuseFamilyId(), now); // ---- 1
 		meterRegistry.counter("settlebook.auth.refresh_reuse.total").increment();
 		log.warn("Refresh token reuse detected for familyId={} userId={}, revoked={}",
 			attempt.reuseFamilyId(), attempt.reuseUserId(), revoked);

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 프랜차이즈 운영자가 매장·사용자·계정 잠금 해제·MFA 초기화·웹훅 비밀키 회전·접속기록 월간 점검과
 //   이상행위 요약/CSV 내보내기·계약 종료 데이터 이식성 반환·오프보딩을 관리자 권한과 테넌트 격리 아래 안전하게
@@ -14,7 +14,7 @@
 //   일관 적용하며, 일반 운영은 AdminService로, 규제 준수·감사 점검·오프보딩은 TenantComplianceService로 위임한다.
 // [확인] AdminConsoleAndSecretRotationIntegrationTest, ComplianceHardeningIntegrationTest,
 //   DtoContractGuardTest, OpenApiContractSnapshotTest 및 ArchitectureBoundaryTest로 검증한다.
-// [한계] 신규 테넌트 자체 생성(온보딩)은 포함하지 않으며 현재 테넌트 범위 내 자원만 관리한다.
+// [한계] 신규 테넌트 원자적 온보딩(POST /api/v1/admin/tenants/onboard)은 SUPER_ADMIN 전용이며 일반 매장·사용자·규칙 운영은 현재 테넌트 범위 내 자원만 관리한다.
 
 package com.settlebook.api.admin;
 
@@ -61,6 +61,39 @@ public class AdminController {
 
 	private final AdminService adminService;
 	private final TenantComplianceService complianceService;
+	private final TenantOnboardingService onboardingService;
+
+	@PostMapping("/tenants/onboard")
+	@ResponseStatus(HttpStatus.CREATED)
+	@PreAuthorize("hasRole('SUPER_ADMIN')")
+	public ResponseEntity<AdminViews.OnboardTenantResponse> onboardTenant(
+		@Valid @RequestBody OnboardTenantRequest request
+	) {
+		AdminViews.OnboardTenantResponse created = onboardingService.onboardTenant(
+			new TenantOnboardingService.OnboardTenantCommand(
+				request.tenantCode(),
+				request.tenantName(),
+				request.adminEmail(),
+				request.adminPassword(),
+				request.initialStoreCode(),
+				request.initialStoreName(),
+				request.initialBusinessRegistrationNo()
+			)
+		);
+		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(NO_STORE_PRIVATE).body(created);
+	}
+
+	@GetMapping("/compliance/usage-meter")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public ResponseEntity<AdminViews.TenantUsageMeterView> getTenantUsageMeter(
+		@RequestParam(name = "billingMonth", required = false) String billingMonth,
+		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
+	) {
+		return noStoreOk(complianceService.getUsageMeter(
+			TenantContext.resolveRequired(requestedTenantId),
+			billingMonth
+		));
+	}
 
 	@GetMapping("/stores")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
@@ -372,6 +405,31 @@ public class AdminController {
 	) {
 		public OffboardTenantRequest {
 			ContractGuards.requireNonBlank(confirmationPhrase, "confirmationPhrase");
+		}
+	}
+
+	public record OnboardTenantRequest(
+		@NonNull @NotBlank @Size(max = 64) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String tenantCode,
+		@NonNull @NotBlank @Size(max = 200) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String tenantName,
+		@NonNull @NotBlank @Size(max = 200) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String adminEmail,
+		@NonNull @NotBlank @Size(max = 128) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String adminPassword,
+		@Nullable @Size(max = 64) @Schema(nullable = true) String initialStoreCode,
+		@Nullable @Size(max = 200) @Schema(nullable = true) String initialStoreName,
+		@Nullable @Size(max = 32) @Schema(nullable = true) String initialBusinessRegistrationNo
+	) {
+		public OnboardTenantRequest {
+			ContractGuards.requireNonBlank(tenantCode, "tenantCode");
+			ContractGuards.requireNonBlank(tenantName, "tenantName");
+			ContractGuards.requireNonBlank(adminEmail, "adminEmail");
+			ContractGuards.requireNonBlank(adminPassword, "adminPassword");
+		}
+
+		@Override
+		public String toString() {
+			return "OnboardTenantRequest[tenantCode=" + tenantCode
+				+ ", tenantName=" + tenantName
+				+ ", adminEmail=" + adminEmail
+				+ ", adminPassword=[REDACTED]]";
 		}
 	}
 }

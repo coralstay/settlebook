@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 로그인 성공·실패·잠금, 리프레시 토큰 재사용 폐기, 사용자 권한 변경, 웹훅 비밀키 회전, 대량 CSV·이식성
 //   다운로드, 회계 마감·보정·부분 환불 이력을 5대 법정 항목(식별자·접속일시·접속지 IP·처리 대상·수행 업무)으로
@@ -178,7 +178,7 @@ public class SecurityAuditService {
 		int limit = Math.clamp(requestedLimit, MIN_LIMIT, MAX_LIMIT);
 		OffsetDateTime fromTs = from != null ? from.atStartOfDay().atOffset(ZoneOffset.UTC) : null;
 		OffsetDateTime toTs = to != null ? to.plusDays(1).atStartOfDay().atOffset(ZoneOffset.UTC).minusNanos(1) : null;
-		return tenantTx.executeAsTenant(
+		return tenantTx.executeAsTenantReadOnly(
 			tenantId,
 			() -> auditRepository.findAuditLogs(tenantId, normalizedCategory, normalizedOutcome, fromTs, toTs, limit)
 		);
@@ -198,7 +198,7 @@ public class SecurityAuditService {
 		OffsetDateTime fromTs = effectiveFrom.atStartOfDay().atOffset(ZoneOffset.UTC);
 		OffsetDateTime toTs = effectiveTo.plusDays(1).atStartOfDay().atOffset(ZoneOffset.UTC).minusNanos(1);
 
-		return tenantTx.executeAsTenant(tenantId, () -> {
+		return tenantTx.executeAsTenantReadOnly(tenantId, () -> {
 			List<SecurityAuditLogView> logs = auditRepository.findAuditLogs(
 				tenantId, null, null, fromTs, toTs, MAX_SUMMARY_SCAN_LIMIT
 			);

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 일반 운영 관리(매장·사용자 CRUD)와 법령 준수 워크플로(이식성 내보내기·오프보딩 비식별화·접속기록 월간 점검)를
 //   분리해 각 서비스가 단일 책임과 얕은 추상화 계층을 유지하도록 설계해야 한다(리팩터링 2판 클래스 추출).
@@ -32,7 +32,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
@@ -135,6 +138,41 @@ public class TenantComplianceService {
 	}
 
 	/**
+	 * Aggregates monthly billable and SLA-relevant tenant usage metrics inside a read-only RLS transaction.
+	 */
+	public AdminViews.TenantUsageMeterView getUsageMeter(
+		@NonNull UUID tenantId,
+		@Nullable String requestedBillingMonth
+	) {
+		Instant now = clock.instant();
+		YearMonth billingMonth = resolveBillingMonth(requestedBillingMonth, now);
+		TenantEntity tenant = tenantRepository.findById(tenantId)
+			.orElseThrow(() -> new NoSuchElementException("Tenant not found: " + tenantId));
+		OffsetDateTime measuredAt = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
+		return tenantTx.executeAsTenantReadOnly(
+			tenantId,
+			() -> adminRepository.fetchTenantUsageMeter(
+				tenantId, tenant.getCode(), billingMonth, dataResidencyRegion, measuredAt
+			)
+		);
+	}
+
+	private static YearMonth resolveBillingMonth(@Nullable String requestedBillingMonth, Instant now) {
+		if (requestedBillingMonth == null || requestedBillingMonth.isBlank()) {
+			return YearMonth.from(now.atZone(ZoneId.of("Asia/Seoul")));
+		}
+		try {
+			YearMonth parsed = YearMonth.parse(requestedBillingMonth.trim());
+			if (parsed.getYear() < 2020 || parsed.getYear() > 2035) {
+				throw new IllegalArgumentException("billingMonth must be between 2020-01 and 2035-12");
+			}
+			return parsed;
+		} catch (DateTimeParseException ex) {
+			throw new IllegalArgumentException("billingMonth must use YYYY-MM format");
+		}
+	}
+
+	/**
 	 * Produces a tenant-isolated portability bundle aligned with Cloud Computing Act Art. 26 & 27(3),
 	 * strictly excluding password hashes, TOTP secrets, and raw webhook secrets.
 	 */
@@ -216,25 +254,34 @@ public class TenantComplianceService {
 		String unusableHash = passwordEncoder.encode(AdminSecretMasker.generateHexSecret());
 
 		return tenantTx.executeAsTenant(tenantId, () -> {
+			// Global lock order: tenant-offboard -> admin-users -> user-sessions(id ASC) -> users(id ASC) -> refresh_tokens
 			tenantTx.acquireAdvisoryXactLock("tenant-offboard:" + tenantId);
+			tenantTx.acquireAdvisoryXactLock("admin-users:" + tenantId);
 			TenantEntity lockedTenant = tenantRepository.findById(tenantId)
 				.orElseThrow(() -> new NoSuchElementException("Tenant not found: " + tenantId));
+			if ("ARCHIVED".equals(lockedTenant.getStatus())) {
+				throw new IllegalStateException("Tenant is already archived: " + lockedTenant.getCode());
+			}
+			for (UUID uid : userRepository.findIdsByTenantIdOrderByIdAsc(tenantId)) {
+				tenantTx.acquireAdvisoryXactLock("user-sessions:" + uid);
+			}
 			lockedTenant.transitionStatus("ARCHIVED", now);
 			tenantRepository.saveAndFlush(lockedTenant);
 
-			List<UserEntity> tenantUsers = userRepository.findAllByTenantIdOrderByCreatedAtAsc(tenantId);
+			List<UserEntity> tenantUsers = userRepository.findAllForUpdateByTenantId(tenantId);
 			for (UserEntity user : tenantUsers) {
 				user.offboardAndAnonymize(unusableHash, anonymizeUserPii, now);
 			}
 			userRepository.saveAllAndFlush(tenantUsers);
 
-			int revokedSessions = refreshTokenRepository.revokeAllActiveByTenantId(tenantId, now);
-
-			List<TenantWebhookSecretEntity> activeSecrets = secretRepository.findAllByTenantIdAndActiveTrue(tenantId);
+			List<TenantWebhookSecretEntity> activeSecrets = secretRepository.findAllActiveForUpdateByTenantId(tenantId);
 			for (TenantWebhookSecretEntity secret : activeSecrets) {
 				secret.markRotated(now);
 			}
 			secretRepository.saveAllAndFlush(activeSecrets);
+
+			// Run @Modifying(clearAutomatically = true) AFTER all JPA entity writes so L1 cache stays coherent
+			int revokedSessions = refreshTokenRepository.revokeAllActiveByTenantId(tenantId, now);
 
 			String cleanReason = (reason == null || reason.isBlank()) ? "contract_termination" : reason.trim();
 			securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.of(

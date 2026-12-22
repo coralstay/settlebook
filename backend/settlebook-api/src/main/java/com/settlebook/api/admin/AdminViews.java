@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] AdminService 안에 9종 이상의 DTO 레코드가 혼재하면 파일 길이가 비대해지고 서비스 조율 흐름이 가려지므로
 //   리팩터링 2판·굿 코드 배드 코드의 모듈 분리 원칙에 따라 불변 응답 계약을 전용 뷰 클래스로 분리한다.
@@ -313,6 +313,92 @@ public final class AdminViews {
 			ContractGuards.requireNonNegative(revokedSessionCount, "revokedSessionCount");
 			ContractGuards.requireNonNegative(deactivatedWebhookSecretCount, "deactivatedWebhookSecretCount");
 			preservedStatutoryRecords = ContractGuards.immutableList(preservedStatutoryRecords, "preservedStatutoryRecords");
+		}
+	}
+
+	public record ProvisionedWebhookSecretView(
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"BAEMIN_SIM", "COUPANG_EATS_SIM", "YOGIYO_SIM"}
+		) String platformCode,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String maskedSecret,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String rawSecretOnce
+	) {
+		public ProvisionedWebhookSecretView {
+			ContractGuards.requireNonBlank(platformCode, "platformCode");
+			ContractGuards.requireNonBlank(maskedSecret, "maskedSecret");
+			ContractGuards.requireNonBlank(rawSecretOnce, "rawSecretOnce");
+		}
+
+		@Override
+		public String toString() {
+			return "ProvisionedWebhookSecretView[platformCode=" + platformCode
+				+ ", maskedSecret=" + maskedSecret
+				+ ", rawSecretOnce=[REDACTED]]";
+		}
+	}
+
+	public record OnboardTenantResponse(
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID tenantId,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String tenantCode,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String tenantName,
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"ACTIVE"}
+		) String tenantStatus,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID adminUserId,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String adminEmail,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) UUID initialStoreId,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") int initialRuleVersion,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String dataResidencyRegion,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<ProvisionedWebhookSecretView> webhookSecretsOnce,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) OffsetDateTime onboardedAt
+	) {
+		public OnboardTenantResponse {
+			ContractGuards.requireNonBlank(tenantCode, "tenantCode");
+			ContractGuards.requireNonBlank(tenantName, "tenantName");
+			ContractGuards.requireAllowed(tenantStatus, Set.of("ACTIVE"), "tenantStatus");
+			ContractGuards.requireNonBlank(adminEmail, "adminEmail");
+			ContractGuards.requirePositive(initialRuleVersion, "initialRuleVersion");
+			ContractGuards.requireNonBlank(dataResidencyRegion, "dataResidencyRegion");
+			webhookSecretsOnce = ContractGuards.immutableList(webhookSecretsOnce, "webhookSecretsOnce");
+		}
+	}
+
+	public record TenantUsageMeterView(
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID tenantId,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String tenantCode,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String billingMonth,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate periodStart,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate periodEnd,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String dataResidencyRegion,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long activeStoreCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long activeUserCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long monthlyOrderCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long monthlyPartialRefundCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long monthlyLedgerEntryCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long monthlySentVoucherCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long monthlyPendingOrFailedVoucherCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long monthlyDeadLetterVoucherCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long monthlyDailySettlementRowCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long monthlySecurityAuditLogCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long monthlyGrossSalesKrw,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) OffsetDateTime measuredAt
+	) {
+		public TenantUsageMeterView {
+			ContractGuards.requireNonBlank(tenantCode, "tenantCode");
+			ContractGuards.requireNonBlank(billingMonth, "billingMonth");
+			ContractGuards.requireNonBlank(dataResidencyRegion, "dataResidencyRegion");
+			ContractGuards.requireNonNegative(activeStoreCount, "activeStoreCount");
+			ContractGuards.requireNonNegative(activeUserCount, "activeUserCount");
+			ContractGuards.requireNonNegative(monthlyOrderCount, "monthlyOrderCount");
+			ContractGuards.requireNonNegative(monthlyPartialRefundCount, "monthlyPartialRefundCount");
+			ContractGuards.requireNonNegative(monthlyLedgerEntryCount, "monthlyLedgerEntryCount");
+			ContractGuards.requireNonNegative(monthlySentVoucherCount, "monthlySentVoucherCount");
+			ContractGuards.requireNonNegative(monthlyPendingOrFailedVoucherCount, "monthlyPendingOrFailedVoucherCount");
+			ContractGuards.requireNonNegative(monthlyDeadLetterVoucherCount, "monthlyDeadLetterVoucherCount");
+			ContractGuards.requireNonNegative(monthlyDailySettlementRowCount, "monthlyDailySettlementRowCount");
+			ContractGuards.requireNonNegative(monthlySecurityAuditLogCount, "monthlySecurityAuditLogCount");
 		}
 	}
 }
