@@ -3,16 +3,16 @@
   "Trivy": {
     "Version": "0.74.0"
   },
-  "ReportID": "01a29c92-cf18-76dd-9e5d-5931c60e9139",
-  "CreatedAt": "2026-12-22T16:06:36.696452+09:00",
-  "ArtifactID": "sha256:ff9637490447a4797a4361e06acb139244b1650daf269468c273c49556c3294c",
+  "ReportID": "01a29d15-4d85-7d52-96a9-f4aafb4c65d2",
+  "CreatedAt": "2026-12-22T18:29:08.741875+09:00",
+  "ArtifactID": "sha256:7312133c4ffe496b45329d12dcff4916192dbad97b7d10c40ee0b2f80b047bd0",
   "ArtifactName": ".",
   "ArtifactType": "repository",
   "Metadata": {
     "RepoURL": "git@github.com:coralstay/settlebook.git",
-    "Branch": "feat/concurrency-lab-and-context-guides",
-    "Commit": "028be03e1d5ee936013fc9921b0b260cf2557dad",
-    "CommitMsg": "feat(analytics): add per-tenant UX A/B report generator CLI and reports/tenants directory",
+    "Branch": "feat/modular-monolith-and-acquisition-ab",
+    "Commit": "35e502ff1d990143f1ddf659b6d0b597d1acb07c",
+    "CommitMsg": "feat(ui-profile): add V19 tenant UI profiles, multi-screen experiment slots, SUPER_ADMIN tenant switcher, and SRM watchdog sweep",
     "Author": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e",
     "Committer": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e"
   },

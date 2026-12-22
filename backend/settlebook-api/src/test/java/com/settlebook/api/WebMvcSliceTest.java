@@ -84,7 +84,8 @@ class WebMvcSliceTest {
 			isNull(),
 			isNull(),
 			any(),
-			any()
+			any(),
+			isNull()
 		)).thenReturn(
 			new AuthService.AuthTokens(
 				"jwt-access-token", now.plusSeconds(900),
