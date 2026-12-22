@@ -141,8 +141,9 @@ resource "google_cloud_run_v2_service" "api" {
   labels              = local.common_labels
 
   template {
-    service_account = google_service_account.api_runtime.email
-    timeout         = "60s"
+    service_account                  = google_service_account.api_runtime.email
+    timeout                          = "60s"
+    max_instance_request_concurrency = var.api_max_concurrency
 
     scaling {
       min_instance_count = 0
@@ -191,7 +192,11 @@ resource "google_cloud_run_v2_service" "api" {
       }
       env {
         name  = "SETTLEBOOK_ERP_BASE_URL"
-        value = google_cloud_run_v2_service.simulator[0].uri
+        value = var.erp_base_url != "" ? var.erp_base_url : google_cloud_run_v2_service.simulator[0].uri
+      }
+      env {
+        name  = "SETTLEBOOK_ERP_INTERNAL_IAM_AUTH_ENABLED"
+        value = var.restrict_internal_run_invoker && var.erp_base_url == "" ? "true" : "false"
       }
       env {
         name  = "SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS"

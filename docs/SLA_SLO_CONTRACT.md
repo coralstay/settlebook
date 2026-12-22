@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-21'
-updated_date: '2026-12-21'
+updated_date: '2026-12-22'
 ---
 
 # Settlebook 서비스 수준 계약(SLA) · 목표(SLO) 및 용량 한계 명세서
@@ -51,7 +51,12 @@ updated_date: '2026-12-21'
 
 | 측정 항목 | 측정 환경 및 조건 | 실측 결과 | 근거 출처 |
 | :--- | :--- | :--- | :--- |
-| **웹훅 수집 지속 부하 (`k6`)** | 로컬 전체 스택 (`PostgreSQL 18`), `10 -> 30 -> 0 VU`, `60s` | 총 `6,248`건 (`~104.1 req/s`), `p95 = 151.84 ms`, 실패 `0.00%` | [webhook-ingestion-load.js](../loadtest/k6/webhook-ingestion-load.js) |
+| **웹훅 수집 지속 부하 (`k6` VU 루프)** | 로컬 전체 스택 (`PostgreSQL 18`), `10 -> 30 -> 0 VU`, `60s` | 총 `6,248`건 (`~104.1 req/s`), `p95 = 151.84 ms`, 실패 `0.00%` | [webhook-ingestion-load.js](../loadtest/k6/webhook-ingestion-load.js) |
+| **단계별 도착률 부하 — 정액제 멀티매장 (`pool=10`)** | 로컬 `PostgreSQL 18` + `external-simulator` + `settlebook-api` (`serverless,demo`), `20 -> 50 -> 100 -> 150 -> 200 RPS`, `40s` | `3,980`건 처리 (`90.06 req/s` 평균, 실패 `0.00%`, 5xx `0`건), `p50 = 40.23 ms`, `p95 = 920.20 ms`, `p99 = 1,418.80 ms`; `HikariCP 10/10` 포화(`pending=154`, CPU `30.7%`, Heap `155.1 MiB`); 종료 후 대사 **`0 KRW`** | [settlement-capacity-ramp.js](../loadtest/k6/settlement-capacity-ramp.js) |
+| **단계별 도착률 부하 — Tier 0 풀(`pool=4`) 비교** | 동일 워크로드(`20 -> 200 RPS`), **`HIKARI_MAX_POOL_SIZE=4`** (Cloud Run 단일 복제본 풀 크기 동일) | `3,741`건 처리 (`84.44 req/s`, 실패 `0.00%`, 5xx `0`건, drop `358`), `p50 = 406.10 ms`(10배 상승), `p95 = 1,896.61 ms`(2.1배 상승), `HikariCP 4/4`(`pending=196`, CPU `28.2%`); 누적 `10,084`건(`319,971,000 KRW`) 대사 **`0 KRW`** | [settlement-capacity-ramp.js](../loadtest/k6/settlement-capacity-ramp.js) |
+| **단계별 도착률 부하 — 누진제 단일매장 경합 (`pool=10`)** | `TIERED_PROGRESSIVE` 규칙, 단일 매장(`CK-GANGNAM`) 집중 `10 -> 15 -> 30 -> 50 -> 75 RPS`, `40s` (`FOR NO KEY UPDATE`) | `1,374`건 처리 (`31.74 req/s` 평균, 피크 `75 req/s`, drop `0`, 실패 `0.00%`), `p50 = 22.03 ms`, `p95 = 52.32 ms`, `p99 = 131.65 ms`; `HikariCP 4/10`(`pending=0`, CPU `11.9%`); 종료 후 대사 **`0 KRW`** | [settlement-capacity-ramp.js](../loadtest/k6/settlement-capacity-ramp.js) |
+| **단계별 도착률 부하 — 80:20 혼합 워크로드 (`pool=10`)** | 80% 인증 키셋 원장·일별정산 읽기(`readOnly=true`) + 20% 서명 웹훅 쓰기, `30 -> 60 -> 120 -> 180 -> 240 RPS`, `40s` | `4,949`건 처리 (`114.62 req/s` 평균, 피크 `240 req/s`, drop `0`, 실패 `0.00%`), 읽기 **`p50 = 2.90 ms · p95 = 4.78 ms · p99 = 9.78 ms`**, 쓰기 **`p50 = 20.34 ms · p95 = 27.67 ms · p99 = 54.71 ms`**; `HikariCP 2/10`(`pending=0`, CPU `9.3%`); 종료 후 대사 **`0 KRW`** | [settlement-capacity-ramp.js](../loadtest/k6/settlement-capacity-ramp.js) |
+| **단계별 도착률 부하 — UX 태깅·A/B 리포트 + 정산 웹훅 혼합 (`pool=10`)** | 60% 퍼스트파티 UX 배치 수집(`3건/요청`) + 20% OpenFeature A/B z-검정 리포트 조회 + 20% 서명 정산 웹훅, `20 -> 40 -> 80 -> 120 RPS`, `30s` | `1,899`건 처리 (피크 `120 req/s`, drop `0`, 실패 `0.00%`), UX 수집 **`p50 = 5.53 ms · p95 = 9.56 ms`**, A/B 리포트 **`p50 = 6.34 ms · p95 = 9.76 ms`**, 정산 웹훅 **`p50 = 30.65 ms · p95 = 50.75 ms`**; 종료 후 3자 대사 **`0 KRW`**, A/A 균형 검증(`3,420`건 · `669`세션, `control 57.45%` vs `treatment 57.34%`, `p = 0.9774`) | [settlement-capacity-ramp.js](../loadtest/k6/settlement-capacity-ramp.js) |
 | **동시 주문 쓰기 경합 (`C1`)** | 로컬 `PostgreSQL 18`, 워밍업 `2`회 · 교차 `5`회, 5건 동시 | 정액제 `freshP50 = 47 ms` · `freshP95 = 57 ms` · `wall = 57 ms`; 누진제 `freshP50 = 82 ms` · `freshP95 = 202 ms` · `wall = 110 ms`; 중복 차단 `dupP50 = 13 ms`; 쓰기 스큐 `0`건 | [CONCURRENCY_AND_RECONCILIATION_REPORT.md](reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) |
 | **3자 대사 스냅샷 읽기 (`C3`)** | `REPEATABLE READ` 스냅샷, 쓰기 동시 실행 | `p50 = 17 ms`, `p95 = 214 ms`, 찢어진 읽기 `0`건 | [CONCURRENCY_AND_RECONCILIATION_REPORT.md](reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) |
 | **대용량 원장 조회 (`24만 행`)** | `PostgreSQL 18` 5단계 단일 변인 소거 (`3`워밍업+`15`반복) | 키셋 페이지네이션이 오프셋 대비 `87~142배`, 복합 인덱스 `4.8배` 단축 | [ADR-0002](adr/0002-postgresql-partitioning-and-keyset-benchmark.md) |
@@ -80,6 +85,23 @@ updated_date: '2026-12-21'
   - **한계선**: 지속 쓰기가 `25 req/s`를 넘거나 `db-f1-micro` CPU/메모리가 포화되면 지연이 급증하고 `HTTP 429` 또는 `503`으로 안전하게 부하를 차단합니다(원장 정합성·차변=대변 불변식은 `0`건 손상).
 - **Tier 1 (상용 Standard HA 전환 시, 이론 산출치 · 실부하 미검증)**:
   - **안전 상시 수용량**: **초당 `100~150`건 (`6,000~9,000/min`) · 일간 `100만~300만` 건** 규모(대형 프랜차이즈 가맹점 수천 개 동시 운영 수준).
+
+### 2.4 정량적 스케일아웃 · 스케일업 의사결정 지표 매트릭스 (언제 무엇을 확장하는가)
+
+실측 결과(`pool=4` vs `pool=10` 비교)에서 확인되었듯, `settlebook-api`의 1차 포화점은 JVM CPU(`30.7%`)나 힙 메모리(`155 MiB`)가 아니라 **HikariCP 데이터베이스 커넥션 풀(인라인 아웃박스 전표 전송과 공유)**입니다. 따라서 스케일아웃·스케일업은 감이 아니라 아래 6개 계측 지표가 연속 임계치를 넘을 때 단계별로 실행합니다.
+
+| 확장 단계 | 감시 메트릭 (실측 · Cloud Monitoring) | 경보 / 확장 트리거 임계치 (5분 지속) | 즉시 실행 조치 (`Terraform` / 아키텍처) | 기대 효과 및 비용·복잡도 대가 (`Trade-off`) |
+| :--- | :--- | :--- | :--- | :--- |
+| **1단계: Cloud Run 수평 스케일아웃 (인스턴스 증설)** | `run.googleapis.com/container/cpu/utilizations` (`p95`) · `container/instance_count` · `hikaricp_connections_pending` | API CPU `p95 > 70%` **또는** 활성 인스턴스가 `cloud_run_max_instances` 상한에 5분 고정 **또는** `hikaricp_connections_pending > 0`이 2분 지속 (`cloudrun_scaleout_pressure` 경보 발화) | `api_max_concurrency = 16` 유지(HikariCP 풀 `4` 대비 4배 상한으로 헤드-오브-라인 대기 차단) 상태에서 `cloud_run_max_instances` 상향 (단, `max_instances × HIKARI_MAX_POOL_SIZE + 2 <= DB max_connections` 불변식 필수) | 무중단 수평 확장, 읽기 위주 80:20 트래픽 기준 복제본당 `120~200 RPS` 선형 수용. `db-f1-micro`(`max_connections=25`)에서는 최대 `max_instances=5`(풀 4)까지만 가능 |
+| **2단계: Cloud SQL 수직 스케일업 (DB 티어 승격)** | `cloudsql.googleapis.com/database/cpu/utilization` · `postgresql/num_backends` · `webhook p95` | Cloud SQL CPU `> 70%` (5분) **또는** `num_backends > 18/25` (`72%`) **또는** 웜 상태 웹훅 `p95 > 800 ms` 지속 | `db-f1-micro (ZONAL, 25 conn)` → `db-custom-2-8192 (REGIONAL HA, ~100 conn)` 승격 + `HIKARI_MAX_POOL_SIZE` `4 -> 8`, `cloud_run_max_instances` `2 -> 8` | 쓰기 병목(`pool=4` `p50=406 ms` → `pool=10` `p50=40 ms`, 10배 단축 실측 근거) 해소 + 동기 HA 자동 장애 조치(RPO 0초). 월 상용 인프라 비용 발생 |
+| **3단계: 비동기 워커 분리 (인라인 아웃박스 해제)** | `outbox_events` 체류 시간 · `settlebook_erp_circuit_breaker_events` · 웹훅 쓰기 RPS | 순수 쓰기 유입이 **`60~80 RPS` 이상** 지속되어 인라인 아웃박스 전표 전송이 API HikariCP 풀의 `> 40%`를 점유하거나 외부 ERP 지연(`> 300 ms`)이 웹훅 응답 지연을 끌고 올라갈 때 | `settlebook.outbox.inline-flush=false` 전환 + 전용 `Pub/Sub` + Cloud Run 워커 서비스 분리 + 정산 규칙 `DAILY_STORE_BATCH` 일괄 전표 활성화 | 웹훅 수집 경로와 외부 ERP I/O를 물리적으로 분리해 외부 ERP 호출 수 `95%+` 절감 및 수집 RPS `2배+` 상승. 운영 서비스 1종 증가 |
+| **4단계: 커넥션 풀러 (`PgBouncer` 트랜잭션 풀링)** | 총 Cloud Run 인스턴스 × `HIKARI_MAX_POOL_SIZE` vs Cloud SQL `max_connections` | `max_instances × pool > 0.70 × max_connections` 도달 시 (예: API 15대+ 확장 시) | 트랜잭션 모드 `PgBouncer` 도입 (주의: `SET LOCAL app.current_tenant_id`·`pg_advisory_xact_lock`은 트랜잭션 범위이므로 트랜잭션 풀링과 완전 호환) | 수백 개 서버리스 인스턴스를 `40~80`개 실제 PostgreSQL 백엔드로 다중화. 중간 네트워크 홉 `~1 ms` 및 풀러 운영 컴포넌트 추가 |
+| **5단계: 읽기 전용 복제본 (`Read Replica`) 분리** | 읽기 요청 비율 · 대시보드/원장 `GET` `p95` · 주 DB CPU | 읽기 비율 `>= 70%`이면서 주 DB CPU `> 65%` 또는 대량 CSV/원장 조회가 웹훅 쓰기 지연을 유발할 때 | `@Transactional(readOnly = true)` (`executeAsTenantReadOnly`) 경계를 읽기 전용 복제본 `DataSource`로 라우팅 | 이미 코드에 `executeAsTenantReadOnly` 읽기 경계가 분리되어 있어 최소 변경으로 대시보드·리포트 부하 격리 가능. 복제 지연(`ms~s`) 감수 필요 |
+| **6단계: 단일 매장 핫스팟 완화 및 파티션 아카이브** | `pg_stat_activity` `Lock:tuple`/`transactionid` 대기 · Cloud SQL 디스크 사용률 | 단일 매장 `TIERED_PROGRESSIVE` 주문이 **`50~75 RPS/매장`** 초과(실측 `75 RPS`에서 `p95=52 ms`, `p99=132 ms`) **또는** Cloud SQL 디스크 `> 75%` | 핫스팟 매장은 정산 규칙을 정액제/구간 사후 정산으로 전환해 행 잠금 제거; 2년 경과 과거 월별 파티션은 `Cloud Storage` 콜드 아카이브로 `DETACH` 이전 | 단일 매장 직렬 병목 해소 및 상법 10년 보존 비용 최소화. 사후 구간 정산 도입 시 월말 차액 보정 배치 추가 필요 |
+
+- **인프라 코드 반영 (`$0` 무료 범위)**:
+  - `infra/terraform/cloudrun.tf`에 `max_instance_request_concurrency = var.api_max_concurrency` (기본 `16`, 허용 범위 `4..40`)를 명시 고정해 기본값 `80`에 의한 커넥션 대기열 폭주를 차단했습니다.
+  - `infra/terraform/monitoring.tf`에 `$0` 무료 경보 정책 `cloudrun_scaleout_pressure` (CPU `p95 > 70%` 또는 `active instances` 상한 도달 5분 지속)와 운영 대시보드 CPU `p95` 타일을 추가해 스케일아웃 시점을 자동 통지합니다.
 
 ---
 

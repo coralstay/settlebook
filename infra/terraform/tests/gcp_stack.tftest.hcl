@@ -70,6 +70,7 @@ run "serverless_defaults_and_isolation" {
       && google_cloud_run_v2_service.api[0].template[0].scaling[0].min_instance_count == 0
       && google_cloud_run_v2_service.simulator[0].template[0].scaling[0].min_instance_count == 0
       && google_cloud_run_v2_service.api[0].template[0].scaling[0].max_instance_count <= 2
+      && google_cloud_run_v2_service.api[0].template[0].max_instance_request_concurrency == 16
       && google_cloud_run_v2_service.web[0].template[0].containers[0].resources[0].cpu_idle
       && google_cloud_run_v2_service.api[0].template[0].containers[0].resources[0].cpu_idle
       && google_cloud_run_v2_service.simulator[0].template[0].containers[0].resources[0].cpu_idle
@@ -101,6 +102,7 @@ run "serverless_defaults_and_isolation" {
       && length(google_monitoring_alert_policy.erp_circuit_breaker_open) == 1
       && length(google_monitoring_alert_policy.api_severe_errors) == 1
       && length(google_monitoring_alert_policy.auth_security_anomalies) == 1
+      && length(google_monitoring_alert_policy.cloudrun_scaleout_pressure) == 1
       && length(google_logging_metric.erp_circuit_breaker_events) == 1
       && length(google_logging_metric.api_severe_errors) == 1
       && length(google_logging_metric.auth_security_anomalies) == 1
@@ -196,6 +198,18 @@ run "reject_excessive_cloud_run_max_instances" {
 
   expect_failures = [
     var.cloud_run_max_instances,
+  ]
+}
+
+run "reject_excessive_api_max_concurrency" {
+  command = plan
+
+  variables {
+    api_max_concurrency = 80
+  }
+
+  expect_failures = [
+    var.api_max_concurrency,
   ]
 }
 

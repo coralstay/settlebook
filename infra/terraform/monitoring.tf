@@ -355,6 +355,53 @@ resource "google_monitoring_alert_policy" "auth_security_anomalies" {
   depends_on = [google_logging_metric.auth_security_anomalies]
 }
 
+resource "google_monitoring_alert_policy" "cloudrun_scaleout_pressure" {
+  count                 = var.deploy_mode == "serverless" ? 1 : 0
+  display_name          = "Settlebook API Scale-Out Trigger (CPU > 70% or Max Instances Reached)"
+  combiner              = "OR"
+  severity              = "WARNING"
+  notification_channels = local.alert_notification_channels
+
+  conditions {
+    display_name = "settlebook-api Cloud Run CPU p95 above 70% for 5m"
+    condition_threshold {
+      filter          = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"settlebook-api\" AND metric.type = \"run.googleapis.com/container/cpu/utilizations\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 0.70
+      duration        = "300s"
+      aggregations {
+        alignment_period   = "60s"
+        per_series_aligner = "ALIGN_PERCENTILE_95"
+      }
+    }
+  }
+
+  conditions {
+    display_name = "settlebook-api active instances at or above max_instances cap for 5m"
+    condition_threshold {
+      filter          = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"settlebook-api\" AND metric.type = \"run.googleapis.com/container/instance_count\" AND metric.labels.state = \"active\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = var.cloud_run_max_instances - 0.5
+      duration        = "300s"
+      aggregations {
+        alignment_period   = "60s"
+        per_series_aligner = "ALIGN_MIN"
+      }
+    }
+  }
+
+  alert_strategy {
+    auto_close = "1800s"
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = "CAPACITY WARNING: settlebook-api sustained >70% CPU p95 or pinned at max_instance_count (${var.cloud_run_max_instances}) for 5 minutes. Follow the Scale-Out Trigger Matrix in docs/SLA_SLO_CONTRACT.md (raise cloud_run_max_instances + Cloud SQL tier + HikariCP budget)."
+  }
+
+  depends_on = [google_project_service.required]
+}
+
 resource "google_monitoring_dashboard" "settlebook_ops" {
   count = var.deploy_mode == "serverless" ? 1 : 0
 
@@ -550,6 +597,31 @@ resource "google_monitoring_dashboard" "settlebook_ops" {
                   }
                 }
               ]
+            }
+          }
+        },
+        {
+          yPos   = 12
+          width  = 12
+          height = 4
+          widget = {
+            title = "Cloud Run Container CPU Utilization p95 (Scale-Out Trigger: >70%)"
+            xyChart = {
+              dataSets = [{
+                plotType   = "LINE"
+                targetAxis = "Y1"
+                timeSeriesQuery = {
+                  timeSeriesFilter = {
+                    filter = "resource.type=\"cloud_run_revision\" metric.type=\"run.googleapis.com/container/cpu/utilizations\""
+                    aggregation = {
+                      alignmentPeriod    = "60s"
+                      perSeriesAligner   = "ALIGN_PERCENTILE_95"
+                      crossSeriesReducer = "REDUCE_MAX"
+                      groupByFields      = ["resource.label.service_name"]
+                    }
+                  }
+                }
+              }]
             }
           }
         }

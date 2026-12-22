@@ -31,6 +31,17 @@ variable "cloud_run_max_instances" {
   }
 }
 
+variable "api_max_concurrency" {
+  description = "Maximum concurrent requests per settlebook-api Cloud Run instance (aligned to HikariCP pool=4 to prevent head-of-line queuing and trigger clean scale-out)"
+  type        = number
+  default     = 16
+
+  validation {
+    condition     = var.api_max_concurrency >= 4 && var.api_max_concurrency <= 40
+    error_message = "api_max_concurrency must be between 4 and 40 to align with HikariCP connection pool sizing."
+  }
+}
+
 variable "api_image" {
   description = "Initial container image for settlebook-api on Cloud Run (subsequent deploys managed by GitHub Actions)"
   type        = string
@@ -112,6 +123,17 @@ variable "restrict_internal_run_invoker" {
   description = "Restrict internal Cloud Run roles/run.invoker from allUsers to web_runtime/api_runtime service accounts (requires Cloud Run ID token proxy)"
   type        = bool
   default     = false
+}
+
+variable "erp_base_url" {
+  description = "Optional customer external ERP HTTPS base URL override; empty uses internal Cloud Run external-simulator with Cloud Run OIDC ID token when restrict_internal_run_invoker is true"
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.erp_base_url == "" || startswith(var.erp_base_url, "https://")
+    error_message = "erp_base_url must be empty or start with 'https://'."
+  }
 }
 
 variable "tfstate_bucket" {
