@@ -19,6 +19,7 @@
 import Link from "next/link";
 import { Activity, ArrowLeft, Download, FileJson, RefreshCw, Send, ShieldCheck } from "lucide-react";
 import { AbComparisonPanel } from "@/components/analytics/ab-comparison-panel";
+import { ExperimentRolloutControlCard } from "@/components/analytics/experiment-rollout-control-card";
 import { LiveTagStreamCard } from "@/components/analytics/live-tag-stream-card";
 import { REPORT_WINDOW_PRESETS, useUxAbReport } from "@/components/analytics/use-ux-ab-report";
 import { cn } from "@/lib/format";
@@ -149,6 +150,15 @@ export default function UxAnalyticsLabPage() {
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
           {vm.errorMessage}
         </div>
+      )}
+
+      {vm.control && (
+        <ExperimentRolloutControlCard
+          control={vm.control}
+          canWrite={vm.canWrite}
+          updating={vm.updatingControl}
+          onApply={vm.applyRolloutControl}
+        />
       )}
 
       {vm.report && <AbComparisonPanel report={vm.report} />}

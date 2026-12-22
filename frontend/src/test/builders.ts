@@ -69,6 +69,7 @@ import type {
   TenantUsageMeterView,
   TotpActivationView,
   TotpSetupView,
+  ExperimentRolloutControlView,
   TrackedElementSummaryView,
   UxAbReportView,
   VoucherView,
@@ -1200,6 +1201,22 @@ export function makeUxAbReport(overrides: Partial<UxAbReportView> = {}): UxAbRep
     comparison: makeAbStatisticalComparison(),
     topElements: [makeTrackedElementSummary()],
     routeBreakdown: [makeRouteEngagement()],
+    ...overrides,
+  };
+}
+
+export function makeExperimentRolloutControl(
+  overrides: Partial<ExperimentRolloutControlView> = {}
+): ExperimentRolloutControlView {
+  return {
+    experimentKey: "dashboard_insight_layout",
+    rolloutPercentage: 50,
+    status: "RUNNING",
+    source: "DEFAULT_CONFIG",
+    reason: "기본 OpenFeature 설정 비율 적용 중",
+    updatedBy: "system-config",
+    updatedAt: "2026-12-22T03:00:00Z",
+    version: 0,
     ...overrides,
   };
 }

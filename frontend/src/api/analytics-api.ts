@@ -16,8 +16,10 @@
 
 import { API_BASE, getOrCreateStickyCohortId, requestJson, requestTextWithAuthRetry } from "./http-core";
 import type {
+  ExperimentRolloutControlView,
   IngestUxTelemetryRequest,
   IngestUxTelemetryResponse,
+  UpdateExperimentRolloutRequest,
   UxAbReportView,
 } from "./types";
 
@@ -74,6 +76,33 @@ export const analyticsApi = {
       `${API_BASE}/api/v1/analytics/reports/ab-summary.csv?${params.toString()}`,
       token,
       "UX A/B 리포트 CSV 내보내기 실패"
+    );
+  },
+
+  getExperimentControl(
+    token: string,
+    experimentKey = "dashboard_insight_layout",
+    signal?: AbortSignal
+  ): Promise<ExperimentRolloutControlView> {
+    return requestJson<ExperimentRolloutControlView>(
+      `${API_BASE}/api/v1/analytics/experiments/${encodeURIComponent(experimentKey)}/control`,
+      { signal: signal ?? null },
+      token
+    );
+  },
+
+  updateExperimentControl(
+    token: string,
+    experimentKey: string,
+    payload: UpdateExperimentRolloutRequest
+  ): Promise<ExperimentRolloutControlView> {
+    return requestJson<ExperimentRolloutControlView>(
+      `${API_BASE}/api/v1/analytics/experiments/${encodeURIComponent(experimentKey)}/control`,
+      {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      },
+      token
     );
   },
 };

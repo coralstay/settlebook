@@ -31,6 +31,7 @@ import type {
   DailySettlementView,
   ExperimentExecutionEngine,
   ExperimentReportView,
+  ExperimentRolloutControlView,
   ExperimentRunRecord,
   ExperimentScenarioId,
   ExperimentStreamEvent,
@@ -87,6 +88,7 @@ import {
   makeOnboardTenantResponse,
   makeTotpActivation,
   makeTotpSetup,
+  makeExperimentRolloutControl,
   makeUxAbReport,
   makeVoucher,
   makeWebhookSecretSummary,
@@ -137,6 +139,10 @@ export class MockBackend {
     chaos_simulator: true,
     dev_beta_analytics: false,
   };
+  experiments: Record<string, string> = {
+    dashboard_insight_layout: "control",
+  };
+  experimentControl: ExperimentRolloutControlView = makeExperimentRolloutControl();
   stores: StoreView[] = [
     makeStore({ id: IDS.storeGangnam, storeCode: "CK-GANGNAM", name: "강남직영점", businessRegistrationNo: "111-11-11111" }),
     makeStore({ id: IDS.storeHongdae, storeCode: "CK-HONGDAE", name: "홍대가맹점", businessRegistrationNo: "222-22-22222" }),
@@ -337,7 +343,15 @@ export class MockBackend {
         this.session = null;
         return respond(200, makeLogoutAllSessionsResponse());
       case "GET /api/v1/capabilities":
-        return respond(200, makeCapabilities({ environment: this.environment, role: this.session?.role ?? "FINANCE_VIEWER", features: this.features }));
+        return respond(
+          200,
+          makeCapabilities({
+            environment: this.environment,
+            role: this.session?.role ?? "FINANCE_VIEWER",
+            features: this.features,
+            experiments: this.experiments,
+          })
+        );
       case "GET /api/v1/reports/stores":
         return respond(200, this.stores);
       case "GET /api/v1/reports/daily-settlements":
@@ -731,6 +745,42 @@ export class MockBackend {
           contentType: "text/csv;charset=UTF-8",
           body: "\uFEFFsection,key,variant_or_group,sessions\r\nVARIANT,dashboard_insight_layout,control,40\r\nVARIANT,dashboard_insight_layout,treatment,40\r\n",
         });
+      case "GET /api/v1/analytics/experiments/dashboard_insight_layout/control":
+        return respond(200, this.experimentControl);
+      case "PUT /api/v1/analytics/experiments/dashboard_insight_layout/control": {
+        const req = (body ?? {}) as { action?: string; rolloutPercentage?: number | null; reason?: string | null };
+        const action = req.action ?? "SET_ROLLOUT";
+        const pct =
+          action === "PROMOTE_TREATMENT"
+            ? 100
+            : action === "ROLLBACK_CONTROL" || action === "PAUSE"
+              ? 0
+              : Math.max(0, Math.min(100, req.rolloutPercentage ?? 50));
+        const status =
+          action === "PROMOTE_TREATMENT"
+            ? "PROMOTED_TREATMENT"
+            : action === "ROLLBACK_CONTROL"
+              ? "ROLLED_BACK_CONTROL"
+              : action === "PAUSE"
+                ? "PAUSED"
+                : "RUNNING";
+        this.experimentControl = {
+          ...this.experimentControl,
+          rolloutPercentage: pct,
+          status,
+          source: "TENANT_DB_OVERRIDE",
+          reason: req.reason ?? null,
+          updatedBy: this.session?.email ?? "admin@settlebook.dev",
+          updatedAt: "2026-12-22T04:20:00Z",
+          version: this.experimentControl.version + 1,
+        };
+        if (pct === 100) {
+          this.experiments = { ...this.experiments, dashboard_insight_layout: "treatment" };
+        } else if (pct === 0) {
+          this.experiments = { ...this.experiments, dashboard_insight_layout: "control" };
+        }
+        return respond(200, this.experimentControl);
+      }
       case "GET /sim/chaos":
         return respond(200, this.chaos);
       case "PUT /sim/chaos": {

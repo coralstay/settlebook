@@ -32,7 +32,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -47,6 +49,7 @@ public class UxAnalyticsController {
 	private static final MediaType TEXT_CSV_UTF8 = new MediaType("text", "csv", StandardCharsets.UTF_8);
 
 	private final UxAnalyticsService analyticsService;
+	private final ExperimentRolloutControlService rolloutControlService;
 	private final FeatureFlagService featureFlagService;
 
 	@PostMapping("/events")
@@ -96,6 +99,53 @@ public class UxAnalyticsController {
 			.contentType(TEXT_CSV_UTF8)
 			.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename("ux-ab-report.csv").build().toString())
 			.body(csv);
+	}
+
+	@GetMapping("/experiments/{experimentKey}/control")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
+	public ResponseEntity<UxAnalyticsViews.ExperimentRolloutControlView> getExperimentControl(
+		@PathVariable("experimentKey") String experimentKey,
+		@RequestParam(name = "tenantId", required = false) @Nullable UUID requestedTenantId
+	) {
+		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
+		UxAnalyticsViews.ExperimentRolloutControlView control = rolloutControlService.getControl(tenantId, experimentKey);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.body(control);
+	}
+
+	@PutMapping("/experiments/{experimentKey}/control")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public ResponseEntity<UxAnalyticsViews.ExperimentRolloutControlView> updateExperimentControl(
+		Authentication authentication,
+		@PathVariable("experimentKey") String experimentKey,
+		@RequestParam(name = "tenantId", required = false) @Nullable UUID requestedTenantId,
+		@RequestBody UxAnalyticsViews.UpdateExperimentRolloutRequest request
+	) {
+		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
+		UUID actorUserId = extractActorUserId(authentication);
+		String actorRole = featureFlagService.extractRole(authentication);
+		String actorLabel = extractActorLabel(authentication);
+		UxAnalyticsViews.ExperimentRolloutControlView updated = rolloutControlService.updateControl(
+			tenantId, actorUserId, actorLabel, actorRole, experimentKey, request
+		);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.body(updated);
+	}
+
+	private static String extractActorLabel(@Nullable Authentication authentication) {
+		if (authentication instanceof JwtAuthenticationToken jwtAuth) {
+			String email = jwtAuth.getToken().getClaimAsString("email");
+			if (email != null && !email.isBlank()) {
+				return email.trim();
+			}
+			String sub = jwtAuth.getToken().getSubject();
+			if (sub != null && !sub.isBlank()) {
+				return sub.trim();
+			}
+		}
+		return authentication != null && authentication.getName() != null ? authentication.getName() : "tenant-admin";
 	}
 
 	private static @Nullable UUID extractActorUserId(@Nullable Authentication authentication) {

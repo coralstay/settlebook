@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 유료 외부 SaaS 의존 없이 CNCF OpenFeature 표준 프로바이더 계약을 준수하면서
 //   합성 ActivationRule · 전역 오버라이드 · 역할 권한 · 테넌트 권한을 결정론적 우선순위로 평가해야 한다.
@@ -37,6 +37,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ProgrammableOpenFeatureProvider implements FeatureProvider {
 
 	public static final String PROVIDER_NAME = "settlebook-programmable-provider";
+	public static final String EXPERIMENT_ROLLOUT_OVERRIDE_PCT_ATTR = "experimentRolloutOverridePct";
 
 	private final Map<String, FeatureFlagDefinition> definitions = new ConcurrentHashMap<>();
 	private final Map<String, Boolean> globalOverrides;
@@ -202,6 +203,17 @@ public class ProgrammableOpenFeatureProvider implements FeatureProvider {
 		Reason reason = decision.reason();
 		String matchedRule = decision.ruleName();
 
+		if (definition.category() == FeatureKey.Category.EXPERIMENT) {
+			Integer rolloutOverridePct = contextInteger(ctx, EXPERIMENT_ROLLOUT_OVERRIDE_PCT_ATTR);
+			if (rolloutOverridePct != null && rolloutOverridePct >= 0 && rolloutOverridePct <= 100) {
+				ActivationRule.RuleDecision overrideDecision =
+					new ActivationRule.PercentageRolloutRule(rolloutOverridePct).evaluate(definition.key(), ctx);
+				enabled = overrideDecision.matched();
+				reason = Reason.TARGETING_MATCH;
+				matchedRule = "tenant_rollout_override:" + rolloutOverridePct + "%";
+			}
+		}
+
 		Boolean globalOverride = globalOverrides.get(definition.key());
 		if (globalOverride != null) {
 			enabled = globalOverride;
@@ -258,6 +270,27 @@ public class ProgrammableOpenFeatureProvider implements FeatureProvider {
 			return "";
 		}
 		return value.isString() ? value.asString().trim() : String.valueOf(value.asObject()).trim();
+	}
+
+	private static Integer contextInteger(EvaluationContext ctx, String key) {
+		if (ctx == null) {
+			return null;
+		}
+		Value value = ctx.getValue(key);
+		if (value == null || value.isNull()) {
+			return null;
+		}
+		if (value.isNumber()) {
+			return value.asInteger();
+		}
+		if (value.isString()) {
+			try {
+				return Integer.valueOf(value.asString().trim());
+			} catch (NumberFormatException ignored) {
+				return null;
+			}
+		}
+		return null;
 	}
 
 	private static Boolean lookupScoped(Map<String, Map<String, Boolean>> scopedMap, String scopeKey, String flagKey) {

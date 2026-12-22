@@ -17,7 +17,7 @@
 "use client";
 
 import { useState } from "react";
-import { apiClient, type UxAbReportView } from "@/api/client";
+import { apiClient, type ExperimentRolloutAction, type ExperimentRolloutControlView, type UxAbReportView } from "@/api/client";
 import { useUxTelemetry } from "@/components/analytics/ux-telemetry-provider";
 import { useAuth } from "@/components/auth-provider";
 import { useAsyncAction } from "@/hooks/use-async-action";
@@ -27,7 +27,7 @@ import { triggerCsvDownload } from "@/lib/csv-download";
 export const REPORT_WINDOW_PRESETS = [7, 14, 30] as const;
 
 export function useUxAbReport() {
-  const { session, experimentVariant, notify } = useAuth();
+  const { session, canWrite, experimentVariant, refreshCapabilities, notify } = useAuth();
   const telemetry = useUxTelemetry();
   const [windowDays, setWindowDays] = useState<number>(14);
   const experimentKey = "dashboard_insight_layout";
@@ -46,6 +46,41 @@ export function useUxAbReport() {
     fallbackError: "UX · OpenFeature A/B 리포트 조회에 실패했습니다.",
     onError: (msg) => notify("error", msg),
   });
+
+  const controlResource = useAsyncResource<ExperimentRolloutControlView>({
+    enabled: Boolean(accessToken) && hasTenant,
+    queryKey: `ux-ab-control:${accessToken ?? ""}:${experimentKey}`,
+    load: (signal) => {
+      if (!accessToken) {
+        return Promise.reject(new Error("인증 세션이 필요합니다."));
+      }
+      return apiClient.getExperimentControl(accessToken, experimentKey, signal);
+    },
+    fallbackError: "OpenFeature A/B 런타임 제어 상태 조회에 실패했습니다.",
+    onError: (msg) => notify("error", msg),
+  });
+
+  const updateControlAction = useAsyncAction(
+    async (action: ExperimentRolloutAction, rolloutPercentage: number | null, reason: string) => {
+      if (!accessToken || !hasTenant) return;
+      const updated = await apiClient.updateExperimentControl(accessToken, experimentKey, {
+        action,
+        rolloutPercentage,
+        reason: reason.trim() || null,
+      });
+      controlResource.reload();
+      await refreshCapabilities();
+      resource.reload();
+      notify(
+        "success",
+        `OpenFeature A/B 비율이 Treatment ${updated.rolloutPercentage}% (${updated.status})로 즉시 반영되었습니다.`
+      );
+    },
+    {
+      fallbackError: "OpenFeature A/B 런타임 제어 반영에 실패했습니다.",
+      onError: (msg) => notify("error", msg),
+    }
+  );
 
   const flushAndRefreshAction = useAsyncAction(
     async () => {
@@ -122,19 +157,24 @@ export function useUxAbReport() {
   return {
     experimentKey,
     assignedVariant: experimentVariant("dashboard_insight_layout", "control"),
+    canWrite,
     hasTenant,
     windowDays,
     setWindowDays,
     report: resource.data,
+    control: controlResource.data,
     isLoading: resource.isLoading,
     errorMessage: resource.errorMessage,
     telemetry,
     flushing: flushAndRefreshAction.isRunning,
     simulating: simulateConversionAction.isRunning,
     exportingCsv: exportCsvAction.isRunning,
+    updatingControl: updateControlAction.isRunning,
     flushAndRefresh: () => void flushAndRefreshAction.run(),
     simulateSampleBurst: () => void simulateConversionAction.run(),
     exportCsv: () => void exportCsvAction.run(),
+    applyRolloutControl: (action: ExperimentRolloutAction, pct: number | null, reason: string) =>
+      void updateControlAction.run(action, pct, reason),
     exportJsonReport,
   };
 }

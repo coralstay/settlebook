@@ -35,6 +35,13 @@ public final class UxAnalyticsViews {
 	public static final Set<String> ALLOWED_VITAL_NAMES = Set.of("LCP", "INP", "CLS", "FCP", "TTFB");
 	public static final Set<String> ALLOWED_VIEWPORTS = Set.of("MOBILE", "TABLET", "DESKTOP");
 	public static final Set<Integer> ALLOWED_SCROLL_MILESTONES = Set.of(25, 50, 75, 100);
+	public static final Set<String> ALLOWED_CONTROL_ACTIONS = Set.of(
+		"SET_ROLLOUT", "PROMOTE_TREATMENT", "ROLLBACK_CONTROL", "PAUSE"
+	);
+	public static final Set<String> ALLOWED_CONTROL_STATUSES = Set.of(
+		"RUNNING", "PROMOTED_TREATMENT", "ROLLED_BACK_CONTROL", "PAUSED"
+	);
+	public static final Set<String> ALLOWED_CONTROL_SOURCES = Set.of("DEFAULT_CONFIG", "TENANT_DB_OVERRIDE");
 
 	private UxAnalyticsViews() {
 	}
@@ -217,6 +224,52 @@ public final class UxAnalyticsViews {
 			}
 			topElements = ContractGuards.immutableList(topElements, "topElements");
 			routeBreakdown = ContractGuards.immutableList(routeBreakdown, "routeBreakdown");
+		}
+	}
+
+	public record UpdateExperimentRolloutRequest(
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String action,
+		@Nullable @Schema(nullable = true) Integer rolloutPercentage,
+		@Nullable @Schema(nullable = true) String reason
+	) {
+		public UpdateExperimentRolloutRequest {
+			ContractGuards.requireAllowed(action, ALLOWED_CONTROL_ACTIONS, "action");
+			if ("SET_ROLLOUT".equals(action)) {
+				if (rolloutPercentage == null || rolloutPercentage < 0 || rolloutPercentage > 100) {
+					throw new IllegalArgumentException("rolloutPercentage must be between 0 and 100 for SET_ROLLOUT");
+				}
+			} else if (rolloutPercentage != null && (rolloutPercentage < 0 || rolloutPercentage > 100)) {
+				throw new IllegalArgumentException("rolloutPercentage must be between 0 and 100");
+			}
+			if (reason != null && reason.length() > 240) {
+				throw new IllegalArgumentException("reason length must be <= 240");
+			}
+		}
+	}
+
+	public record ExperimentRolloutControlView(
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String experimentKey,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) int rolloutPercentage,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String status,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String source,
+		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String reason,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String updatedBy,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant updatedAt,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long version
+	) {
+		public ExperimentRolloutControlView {
+			ContractGuards.requireNonBlank(experimentKey, "experimentKey");
+			if (rolloutPercentage < 0 || rolloutPercentage > 100) {
+				throw new IllegalArgumentException("rolloutPercentage must be between 0 and 100");
+			}
+			ContractGuards.requireAllowed(status, ALLOWED_CONTROL_STATUSES, "status");
+			ContractGuards.requireAllowed(source, ALLOWED_CONTROL_SOURCES, "source");
+			if (reason != null && reason.length() > 240) {
+				throw new IllegalArgumentException("reason length must be <= 240");
+			}
+			ContractGuards.requireNonBlank(updatedBy, "updatedBy");
+			ContractGuards.requireBusinessTimestampWindow(updatedAt, "updatedAt");
+			ContractGuards.requireNonNegative(version, "version");
 		}
 	}
 }

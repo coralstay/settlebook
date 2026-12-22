@@ -72,6 +72,7 @@ import {
   makeTenantUsageMeter,
   makeTotpActivation,
   makeTotpSetup,
+  makeExperimentRolloutControl,
   makeTrackedElementSummary,
   makeUxAbReport,
   makeVoucher,
@@ -139,6 +140,7 @@ const SAMPLES: Record<string, unknown> = {
   TrackedElementSummaryView: makeTrackedElementSummary(),
   RouteEngagementView: makeRouteEngagement(),
   UxAbReportView: makeUxAbReport(),
+  ExperimentRolloutControlView: makeExperimentRolloutControl(),
 };
 
 /** 응답 픽스처가 없는 계약 스키마와 그 이유. */
@@ -175,6 +177,7 @@ const NOT_A_FRONTEND_RESPONSE: Record<string, string> = {
   RunConcurrencyLabRequest: "요청 전용(Playwright가 화면이 보낸 본문을 검사)",
   FourAxisScoreView: "ConcurrencyLabVariantResultView 안에서 검사",
   RunReconciliationRequest: "요청 전용(Playwright가 화면이 보낸 본문을 검사)",
+  UpdateExperimentRolloutRequest: "요청 전용(OpenFeature A/B 런타임 비율 제어 요청 본문)",
   UpdateStoreRequest: "요청 전용(매장 수정 요청 본문)",
   UpdateUserRequest: "요청 전용(사용자 수정 요청 본문)",
   VerifyExternalReconciliationRequest: "요청 전용(2계층 외부 정본 대사 실행 요청 본문)",

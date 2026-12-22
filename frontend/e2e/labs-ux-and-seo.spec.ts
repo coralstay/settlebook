@@ -35,6 +35,13 @@ test("navigates separated labs hub and verifies first-party UX tagging with Open
   await expect(page.getByText(/샘플 클릭·스크롤·전환 3건을 기록/)).toBeVisible();
   expect(backend.requestsTo("POST", "/api/v1/analytics/events").length).toBeGreaterThanOrEqual(1);
   expect(backend.requestsTo("GET", "/api/v1/analytics/reports/ab-summary").length).toBeGreaterThanOrEqual(1);
+
+  await expect(page.getByText(/런타임 OpenFeature A\/B 제어면/)).toBeVisible();
+  await page.getByRole("button", { name: /Treatment 100% 승격/ }).click();
+  await expect(page.getByText(/Treatment 100% 승격 완료/)).toBeVisible();
+  expect(
+    backend.requestsTo("PUT", "/api/v1/analytics/experiments/dashboard_insight_layout/control").length
+  ).toBe(1);
 });
 
 test("serves SEO and GEO endpoints (robots.txt, sitemap.xml, llms.txt, llms-full.txt, manifest, JSON-LD)", async ({

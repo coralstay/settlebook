@@ -118,3 +118,24 @@ export interface UxAbReportView {
   topElements: TrackedElementSummaryView[];
   routeBreakdown: RouteEngagementView[];
 }
+
+export type ExperimentRolloutAction = "SET_ROLLOUT" | "PROMOTE_TREATMENT" | "ROLLBACK_CONTROL" | "PAUSE";
+export type ExperimentRolloutStatus = "RUNNING" | "PROMOTED_TREATMENT" | "ROLLED_BACK_CONTROL" | "PAUSED";
+export type ExperimentRolloutSource = "DEFAULT_CONFIG" | "TENANT_DB_OVERRIDE";
+
+export interface UpdateExperimentRolloutRequest {
+  action: ExperimentRolloutAction;
+  rolloutPercentage?: number | null;
+  reason?: string | null;
+}
+
+export interface ExperimentRolloutControlView {
+  experimentKey: string;
+  rolloutPercentage: number;
+  status: ExperimentRolloutStatus;
+  source: ExperimentRolloutSource;
+  reason: string | null;
+  updatedBy: string;
+  updatedAt: string;
+  version: number;
+}

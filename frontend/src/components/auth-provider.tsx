@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] localStorage에 제이슨 웹 토큰을 저장하지 않으면서도 새로고침 시 HttpOnly 리프레시 토큰 쿠키로
 //   세션을 안전하게 복원하고, 모든 하위 페이지에 역할 기반 쓰기 권한(canWrite)과 토스트 알림을 공유해야 한다.
@@ -36,6 +36,7 @@ interface AuthContextValue {
   experimentVariant: (experiment: SettlebookExperimentKey, fallback?: string) => string;
   toasts: ToastItem[];
   login: (email: string, password: string, mfa?: { totpCode?: string; backupCode?: string }) => Promise<void>;
+  refreshCapabilities: () => Promise<void>;
   updateSession: (next: AuthSession) => void;
   logout: () => Promise<void>;
   notify: (kind: ToastItem["kind"], message: string) => void;
@@ -195,6 +196,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(next);
   }, []);
 
+  const refreshCapabilities = useCallback(async () => {
+    const token = session?.accessToken;
+    if (!token) {
+      return;
+    }
+    try {
+      const view = await apiClient.getCapabilities(token);
+      setCapabilitiesEntry({ token, view });
+    } catch {
+      // Keep prior capabilities snapshot on transient error
+    }
+  }, [session?.accessToken]);
+
   const logout = useCallback(async () => {
     try {
       await apiClient.logout();
@@ -217,12 +231,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       experimentVariant,
       toasts,
       login,
+      refreshCapabilities,
       updateSession,
       logout,
       notify,
       dismissToast,
     }),
-    [session, activeCapabilities, hydrating, hasFeature, experimentVariant, toasts, login, updateSession, logout, notify, dismissToast]
+    [session, activeCapabilities, hydrating, hasFeature, experimentVariant, toasts, login, refreshCapabilities, updateSession, logout, notify, dismissToast]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

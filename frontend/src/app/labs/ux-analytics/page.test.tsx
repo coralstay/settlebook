@@ -17,7 +17,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
-import { authValue, makeIngestUxTelemetryResponse, makeUxAbReport } from "@/test/fixtures";
+import {
+  authValue,
+  makeExperimentRolloutControl,
+  makeIngestUxTelemetryResponse,
+  makeUxAbReport,
+} from "@/test/fixtures";
 import UxAnalyticsLabPage from "./page";
 
 vi.mock("@/components/auth-provider", () => ({ useAuth: vi.fn() }));
@@ -29,8 +34,19 @@ describe("UxAnalyticsLabPage", () => {
     vi.mocked(useAuth).mockReturnValue(authValue());
   });
 
-  it("renders backend OpenFeature A/B report, sends sample burst, and exports CSV", async () => {
+  it("renders backend OpenFeature A/B report, runtime rollout control, sends sample burst, and exports CSV", async () => {
     const getReportSpy = vi.spyOn(apiClient, "getUxAbReport").mockResolvedValue(makeUxAbReport());
+    const getControlSpy = vi
+      .spyOn(apiClient, "getExperimentControl")
+      .mockResolvedValue(makeExperimentRolloutControl());
+    const updateControlSpy = vi.spyOn(apiClient, "updateExperimentControl").mockResolvedValue(
+      makeExperimentRolloutControl({
+        rolloutPercentage: 100,
+        status: "PROMOTED_TREATMENT",
+        source: "TENANT_DB_OVERRIDE",
+        version: 1,
+      })
+    );
     const ingestSpy = vi
       .spyOn(apiClient, "ingestUxEvents")
       .mockResolvedValue(makeIngestUxTelemetryResponse());
@@ -40,9 +56,20 @@ describe("UxAnalyticsLabPage", () => {
 
     await waitFor(() => {
       expect(screen.getByText(/통계적 유의 승리/)).toBeTruthy();
+      expect(screen.getByText(/런타임 OpenFeature A\/B 제어면/)).toBeTruthy();
     });
     expect(getReportSpy).toHaveBeenCalledTimes(1);
+    expect(getControlSpy).toHaveBeenCalledTimes(1);
     expect(screen.getByText("ab-treatment-recon-cta")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Treatment 100% 승격/ }));
+    await waitFor(() => {
+      expect(updateControlSpy).toHaveBeenCalledWith(
+        expect.any(String),
+        "dashboard_insight_layout",
+        expect.objectContaining({ action: "PROMOTE_TREATMENT", rolloutPercentage: 100 })
+      );
+    });
 
     fireEvent.click(screen.getByRole("button", { name: /샘플 A\/B 전환 태그 전송/ }));
     await waitFor(() => {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 화면별 회귀 테스트가 같은 API 응답 모양과 인증 컨텍스트를 반복 작성하면 타입 변경 시 테스트마다 어긋나므로,
 //   api/types.ts 타입에 묶인 생성기 한 곳에서 만든다.
@@ -32,6 +32,7 @@ export function authValue(overrides: Partial<AuthValue> = {}): AuthValue {
     experimentVariant: (_experiment, fallback = "control") => fallback,
     toasts: [],
     login: vi.fn(() => Promise.resolve()),
+    refreshCapabilities: vi.fn(() => Promise.resolve()),
     updateSession: vi.fn(),
     logout: vi.fn(() => Promise.resolve()),
     notify: vi.fn(),

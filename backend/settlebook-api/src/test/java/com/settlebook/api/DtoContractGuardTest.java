@@ -187,6 +187,8 @@ class DtoContractGuardTest {
 		Map.entry("TotpActivationView", AuthService.TotpActivationView.class),
 		Map.entry("TotpSetupView", AuthService.TotpSetupView.class),
 		Map.entry("TrackedElementSummaryView", UxAnalyticsViews.TrackedElementSummaryView.class),
+		Map.entry("ExperimentRolloutControlView", UxAnalyticsViews.ExperimentRolloutControlView.class),
+		Map.entry("UpdateExperimentRolloutRequest", UxAnalyticsViews.UpdateExperimentRolloutRequest.class),
 		Map.entry("UpdateStoreRequest", AdminController.UpdateStoreRequest.class),
 		Map.entry("UpdateUserRequest", AdminController.UpdateUserRequest.class),
 		Map.entry("UxAbReportView", UxAnalyticsViews.UxAbReportView.class),
@@ -215,6 +217,7 @@ class DtoContractGuardTest {
 		"ReopenAccountingPeriodRequest",
 		"RotateWebhookSecretRequest",
 		"RunReconciliationRequest",
+		"UpdateExperimentRolloutRequest",
 		"UpdateStoreRequest",
 		"UpdateUserRequest",
 		"UxTelemetryEventInput",
@@ -1118,6 +1121,8 @@ class DtoContractGuardTest {
 		args.put("TotpActivationView", new Object[]{true, NOW_OFFSET, List.of("ABCD-EFGH")});
 		args.put("TotpSetupView", new Object[]{"JBSWY3DPEHPK3PXP", "otpauth://totp/Settlebook:a@b.c?secret=JBSWY3DPEHPK3PXP", "Settlebook", "a@b.c"});
 		args.put("TrackedElementSummaryView", new Object[]{"ab-recon-cta", "ab-insight-banner", 10L, 0L, 4L});
+		args.put("ExperimentRolloutControlView", new Object[]{"dashboard_insight_layout", 50, "RUNNING", "DEFAULT_CONFIG", "baseline", "admin@settlebook.dev", NOW, 0L});
+		args.put("UpdateExperimentRolloutRequest", new Object[]{"SET_ROLLOUT", 50, "canary-50"});
 		args.put("UpdateStoreRequest", new Object[]{null, "성수직영점", "123-45-67890", "ACTIVE"});
 		args.put("UpdateUserRequest", new Object[]{null, "FINANCE_VIEWER", true});
 		args.put("UxAbReportView", new Object[]{"dashboard_insight_layout", 14, 100L, 20L, NOW, List.of(abVariantView), abComparisonView, List.of(trackedElementView), List.of(routeEngagementView)});
