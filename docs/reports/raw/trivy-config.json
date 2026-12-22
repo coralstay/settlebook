@@ -3,16 +3,16 @@
   "Trivy": {
     "Version": "0.74.0"
   },
-  "ReportID": "01a29c02-aba6-7023-987e-87e0317f8c26",
-  "CreatedAt": "2026-12-22T13:29:10.438012+09:00",
-  "ArtifactID": "sha256:386eb600d1432443158b03f34673cb31ae5c8fcad1c11f1f3c5b5ea1d5705fb0",
+  "ReportID": "01a29c79-a8ce-70e6-a964-98a4991b853b",
+  "CreatedAt": "2026-12-22T15:39:08.49406+09:00",
+  "ArtifactID": "sha256:94ee9502814e7b468d93c8149a06254cd658e669c9f9702d9353ae94d8c2407a",
   "ArtifactName": ".",
   "ArtifactType": "repository",
   "Metadata": {
     "RepoURL": "git@github.com:coralstay/settlebook.git",
     "Branch": "feat/concurrency-lab-and-context-guides",
-    "Commit": "48a4999e4df9e354a1c167fbb1aaaa10260c4904",
-    "CommitMsg": "feat(ci): add zero-cost OpenFeature A/B guardrail watchdog CLI and workflow",
+    "Commit": "ac86db52188f68f6115ab80feb001a840aa5721c",
+    "CommitMsg": "feat(ci): support short-lived JWT login/logout in A/B guardrail watchdog",
     "Author": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e",
     "Committer": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e"
   },

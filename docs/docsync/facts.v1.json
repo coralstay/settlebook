@@ -47,12 +47,12 @@
       "id": "jacoco",
       "kind": "coverage.v1",
       "metrics": {
-        "branch_percent": 72.84,
-        "branches_covered": 3589,
-        "branches_total": 4927,
-        "line_percent": 91.86,
-        "lines_covered": 10456,
-        "lines_total": 11383,
+        "branch_percent": 72.85,
+        "branches_covered": 3601,
+        "branches_total": 4943,
+        "line_percent": 91.83,
+        "lines_covered": 10484,
+        "lines_total": 11417,
         "min_score_percent": 80.0
       },
       "status": "PASS",
@@ -97,7 +97,7 @@
         "no_coverage": 19,
         "score_percent": 82.57,
         "survived": 145,
-        "timeout": 1,
+        "timeout": 2,
         "total_mutants": 941
       },
       "status": "PASS",
