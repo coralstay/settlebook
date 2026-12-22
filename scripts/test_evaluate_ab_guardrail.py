@@ -145,6 +145,30 @@ class EvaluateAbGuardrailTest(unittest.TestCase):
             self.assertIn("REGRESSION_DETECTED", summary)
             self.assertIn("ROLLED_BACK_CONTROL", summary)
 
+    def test_cli_mints_short_lived_jwt_from_email_password_and_logs_out(self) -> None:
+        with mock.patch.dict(
+            "os.environ",
+            {
+                "SETTLEBOOK_WATCHDOG_TOKEN": "",
+                "SETTLEBOOK_WATCHDOG_EMAIL": "watchdog@settlebook.dev",
+                "SETTLEBOOK_WATCHDOG_PASSWORD": "Watchdog!2026",
+            },
+        ):
+            with mock.patch.object(guardrail, "login_for_access_token", return_value="jwt-short") as login_mock:
+                with mock.patch.object(
+                    guardrail,
+                    "fetch_live_report",
+                    return_value=_make_report(abs_lift=5.0, p_value=0.02, significant=True),
+                ) as fetch_mock:
+                    with mock.patch.object(guardrail, "logout_best_effort") as logout_mock:
+                        rc = guardrail.main(["--api-url", "https://settlebook-web-nwdgfa6bwq-du.a.run.app"])
+        self.assertEqual(rc, 0)
+        login_mock.assert_called_once_with(
+            "https://settlebook-web-nwdgfa6bwq-du.a.run.app", "watchdog@settlebook.dev", "Watchdog!2026"
+        )
+        fetch_mock.assert_called_once()
+        logout_mock.assert_called_once_with("https://settlebook-web-nwdgfa6bwq-du.a.run.app", "jwt-short")
+
 
 if __name__ == "__main__":
     unittest.main()

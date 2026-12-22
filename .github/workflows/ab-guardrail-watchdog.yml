@@ -47,24 +47,34 @@ jobs:
       EXPERIMENT_KEY: ${{ inputs.experiment_key || 'dashboard_insight_layout' }}
       WINDOW_DAYS: ${{ inputs.window_days || '14' }}
       AUTO_ROLLBACK: ${{ inputs.auto_rollback && 'true' || 'false' }}
-      SETTLEBOOK_API_URL: ${{ vars.SETTLEBOOK_API_URL }}
+      SETTLEBOOK_API_URL: ${{ vars.SETTLEBOOK_API_URL || 'https://settlebook-web-nwdgfa6bwq-du.a.run.app' }}
       SETTLEBOOK_WATCHDOG_TOKEN: ${{ secrets.SETTLEBOOK_WATCHDOG_TOKEN }}
+      SETTLEBOOK_WATCHDOG_EMAIL: ${{ secrets.SETTLEBOOK_WATCHDOG_EMAIL }}
+      SETTLEBOOK_WATCHDOG_PASSWORD: ${{ secrets.SETTLEBOOK_WATCHDOG_PASSWORD }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Verify guardrail engine offline unit tests
         run: python3 -m unittest scripts/test_evaluate_ab_guardrail.py -v
 
-      - name: Evaluate live OpenFeature A/B report (idle no-op if live API secret is not configured)
+      - name: Evaluate live OpenFeature A/B report (idle no-op if watchdog credentials are not configured)
         run: |
           set -euo pipefail
-          if [ -z "${SETTLEBOOK_API_URL}" ] || [ -z "${SETTLEBOOK_WATCHDOG_TOKEN}" ]; then
-            echo "### OpenFeature A/B 가드레일 워치독: 유휴 통과 (SETTLEBOOK_API_URL / SETTLEBOOK_WATCHDOG_TOKEN 미설정)" >> "${GITHUB_STEP_SUMMARY}"
+          HAS_AUTH="false"
+          if [ -n "${SETTLEBOOK_WATCHDOG_TOKEN}" ]; then
+            HAS_AUTH="true"
+          elif [ -n "${SETTLEBOOK_WATCHDOG_EMAIL}" ] && [ -n "${SETTLEBOOK_WATCHDOG_PASSWORD}" ]; then
+            HAS_AUTH="true"
+          fi
+          if [ -z "${SETTLEBOOK_API_URL}" ] || [ "${HAS_AUTH}" != "true" ]; then
+            echo "### OpenFeature A/B 가드레일 워치독: 유휴 통과 (인증 시크릿 미설정)" >> "${GITHUB_STEP_SUMMARY}"
             exit 0
           fi
           ARGS=(
             --api-url "${SETTLEBOOK_API_URL}"
             --token-env SETTLEBOOK_WATCHDOG_TOKEN
+            --email-env SETTLEBOOK_WATCHDOG_EMAIL
+            --password-env SETTLEBOOK_WATCHDOG_PASSWORD
             --experiment-key "${EXPERIMENT_KEY}"
             --days "${WINDOW_DAYS}"
             --step-summary "${GITHUB_STEP_SUMMARY}"

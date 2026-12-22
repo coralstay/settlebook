@@ -153,6 +153,38 @@ def _validate_api_url(api_url: str) -> str:
     return api_url.strip().rstrip("/")
 
 
+def login_for_access_token(api_url: str, email: str, password: str) -> str:
+    base = _validate_api_url(api_url)
+    url = f"{base}/api/v1/auth/login"
+    body = json.dumps({"email": email, "password": password}).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        method="POST",
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:  # noqa: S310
+        payload = json.loads(resp.read().decode("utf-8"))
+    token = str(payload.get("accessToken") or "").strip()
+    if not token:
+        raise ValueError("로그인 응답에 accessToken이 없습니다")
+    return token
+
+
+def logout_best_effort(api_url: str, token: str) -> None:
+    try:
+        base = _validate_api_url(api_url)
+        req = urllib.request.Request(
+            f"{base}/api/v1/auth/logout",
+            method="POST",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        with urllib.request.urlopen(req, timeout=5):  # noqa: S310
+            pass
+    except Exception:
+        return
+
+
 def fetch_live_report(api_url: str, token: str, experiment_key: str, days: int) -> dict[str, Any]:
     base = _validate_api_url(api_url)
     query = urllib.parse.urlencode({"experimentKey": experiment_key, "days": str(days)})
@@ -222,6 +254,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--report-file", type=Path, default=None)
     parser.add_argument("--api-url", type=str, default=None)
     parser.add_argument("--token-env", type=str, default="SETTLEBOOK_WATCHDOG_TOKEN")
+    parser.add_argument("--email-env", type=str, default="SETTLEBOOK_WATCHDOG_EMAIL")
+    parser.add_argument("--password-env", type=str, default="SETTLEBOOK_WATCHDOG_PASSWORD")
     parser.add_argument("--experiment-key", type=str, default="dashboard_insight_layout")
     parser.add_argument("--days", type=int, default=14)
     parser.add_argument("--min-sessions", type=int, default=30)
@@ -240,32 +274,50 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     token = os.environ.get(args.token_env, "").strip()
-    if args.report_file is not None:
-        report = json.loads(args.report_file.read_text(encoding="utf-8"))
-    elif args.api_url:
-        if not token:
-            sys.stderr.write(f"[ab-guardrail] 환경 변수 {args.token_env}가 비어 있어 라이브 조회를 중단합니다.\n")
-            return 2
-        try:
-            report = fetch_live_report(args.api_url, token, args.experiment_key, args.days)
-        except (urllib.error.URLError, ValueError) as exc:
-            sys.stderr.write(f"[ab-guardrail] 라이브 A/B 리포트 조회 실패: {exc}\n")
-            return 2
-    else:
-        sys.stderr.write("[ab-guardrail] --report-file 또는 --api-url 중 하나를 지정해야 합니다.\n")
-        return 2
+    minted_session = False
+    if not token and args.api_url:
+        email = os.environ.get(args.email_env, "").strip()
+        password = os.environ.get(args.password_env, "").strip()
+        if email and password:
+            try:
+                token = login_for_access_token(args.api_url, email, password)
+                minted_session = True
+            except (urllib.error.URLError, ValueError) as exc:
+                sys.stderr.write(f"[ab-guardrail] 워치독 로그인 실패: {exc}\n")
+                return 2
 
-    result = evaluate_ab_report(report, thresholds)
-    if args.auto_rollback and result["verdict"] == "REGRESSION_DETECTED" and args.api_url and token:
-        result["rollbackResult"] = trigger_control_rollback(
-            args.api_url, token, result["experimentKey"], result["breaches"]
-        )
+    try:
+        if args.report_file is not None:
+            report = json.loads(args.report_file.read_text(encoding="utf-8"))
+        elif args.api_url:
+            if not token:
+                sys.stderr.write(
+                    f"[ab-guardrail] {args.token_env} 또는 {args.email_env}/{args.password_env}가 비어 있어 라이브 조회를 중단합니다.\n"
+                )
+                return 2
+            try:
+                report = fetch_live_report(args.api_url, token, args.experiment_key, args.days)
+            except (urllib.error.URLError, ValueError) as exc:
+                sys.stderr.write(f"[ab-guardrail] 라이브 A/B 리포트 조회 실패: {exc}\n")
+                return 2
+        else:
+            sys.stderr.write("[ab-guardrail] --report-file 또는 --api-url 중 하나를 지정해야 합니다.\n")
+            return 2
 
-    print(json.dumps(result, ensure_ascii=False, indent=2))
-    if args.step_summary is not None:
-        with args.step_summary.open("a", encoding="utf-8") as fh:
-            fh.write(render_markdown_summary(result) + "\n")
-    return 1 if result["shouldFailGate"] else 0
+        result = evaluate_ab_report(report, thresholds)
+        if args.auto_rollback and result["verdict"] == "REGRESSION_DETECTED" and args.api_url and token:
+            result["rollbackResult"] = trigger_control_rollback(
+                args.api_url, token, result["experimentKey"], result["breaches"]
+            )
+
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        if args.step_summary is not None:
+            with args.step_summary.open("a", encoding="utf-8") as fh:
+                fh.write(render_markdown_summary(result) + "\n")
+        return 1 if result["shouldFailGate"] else 0
+    finally:
+        if minted_session and args.api_url and token:
+            logout_best_effort(args.api_url, token)
 
 
 if __name__ == "__main__":
