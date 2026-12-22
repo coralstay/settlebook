@@ -19,6 +19,7 @@
 import { useState } from "react";
 import {
   apiClient,
+  type AcquisitionFunnelSummaryView,
   type CreateTenantExperimentRequest,
   type ExperimentRolloutAction,
   type ExperimentRolloutControlView,
@@ -80,6 +81,19 @@ export function useUxAbReport() {
     onError: (errorMessage) => notify("error", errorMessage),
   });
 
+  const acquisitionSummaryResource = useAsyncResource<AcquisitionFunnelSummaryView>({
+    enabled: Boolean(accessToken) && hasTenant,
+    queryKey: `ux-acquisition-summary:${accessToken ?? ""}:${windowDays}`,
+    load: (signal) => {
+      if (!accessToken) {
+        return Promise.reject(new Error("인증 세션이 필요합니다."));
+      }
+      return apiClient.getAcquisitionSummary(accessToken, windowDays, signal);
+    },
+    fallbackError: "유입 귀속 퍼널 요약 조회에 실패했습니다.",
+    onError: (errorMessage) => notify("error", errorMessage),
+  });
+
   const createExperimentAction = useAsyncAction(
     async (createRequest: CreateTenantExperimentRequest) => {
       if (!accessToken || !hasTenant) return false;
@@ -126,6 +140,7 @@ export function useUxAbReport() {
     async () => {
       const flushedEventCount = await telemetry.flushNow();
       reportResource.reload();
+      acquisitionSummaryResource.reload();
       notify(
         "success",
         flushedEventCount > 0
@@ -208,6 +223,7 @@ export function useUxAbReport() {
     setWindowDays,
     report: reportResource.data,
     control: controlResource.data,
+    acquisitionSummary: acquisitionSummaryResource.data,
     isLoading: reportResource.isLoading,
     errorMessage: reportResource.errorMessage,
     telemetry,

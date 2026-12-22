@@ -394,6 +394,93 @@
         ],
         "type": "object"
       },
+      "AcquisitionChannelRowView": {
+        "properties": {
+          "convertedUsers": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "loginConversionRatePct": {
+            "format": "double",
+            "type": "number"
+          },
+          "referrerHost": {
+            "type": "string"
+          },
+          "totalTouches": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "uniqueVisitors": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "utmCampaign": {
+            "type": "string"
+          },
+          "utmMedium": {
+            "type": "string"
+          },
+          "utmSource": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "convertedUsers",
+          "loginConversionRatePct",
+          "referrerHost",
+          "totalTouches",
+          "uniqueVisitors",
+          "utmCampaign",
+          "utmMedium",
+          "utmSource"
+        ],
+        "type": "object"
+      },
+      "AcquisitionFunnelSummaryView": {
+        "properties": {
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/AcquisitionChannelRowView"
+            },
+            "type": "array"
+          },
+          "generatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "overallLoginConversionRatePct": {
+            "format": "double",
+            "type": "number"
+          },
+          "stitchedUsers": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalTouches": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "uniqueVisitors": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "windowDays": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "channels",
+          "generatedAt",
+          "overallLoginConversionRatePct",
+          "stitchedUsers",
+          "totalTouches",
+          "uniqueVisitors",
+          "windowDays"
+        ],
+        "type": "object"
+      },
       "ActiveSessionView": {
         "properties": {
           "clientIp": {
@@ -2977,6 +3064,37 @@
         ],
         "type": "object"
       },
+      "PublicTenantPortalView": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "brandAccentToken": {
+            "type": "string"
+          },
+          "landingHeadline": {
+            "type": "string"
+          },
+          "landingSubheadline": {
+            "type": "string"
+          },
+          "tenantCode": {
+            "type": "string"
+          },
+          "tenantName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "active",
+          "brandAccentToken",
+          "landingHeadline",
+          "landingSubheadline",
+          "tenantCode",
+          "tenantName"
+        ],
+        "type": "object"
+      },
       "ReconciliationRunView": {
         "properties": {
           "businessDate": {
@@ -3057,6 +3175,92 @@
         },
         "required": [
           "inspectionPeriod"
+        ],
+        "type": "object"
+      },
+      "RecordPublicAcquisitionRequest": {
+        "properties": {
+          "anonymousVisitorId": {
+            "type": "string"
+          },
+          "landingRoute": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "referrerHost": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tenantCode": {
+            "type": "string"
+          },
+          "utmCampaign": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "utmContent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "utmMedium": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "utmSource": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "utmTerm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "viewportBucket": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "anonymousVisitorId",
+          "tenantCode"
+        ],
+        "type": "object"
+      },
+      "RecordPublicAcquisitionResponse": {
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "anonymousVisitorId": {
+            "type": "string"
+          },
+          "normalizedMedium": {
+            "type": "string"
+          },
+          "normalizedSource": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accepted",
+          "anonymousVisitorId",
+          "normalizedMedium",
+          "normalizedSource"
         ],
         "type": "object"
       },
@@ -6107,6 +6311,50 @@
         ]
       }
     },
+    "/api/v1/analytics/reports/acquisition-summary": {
+      "get": {
+        "operationId": "getAcquisitionSummary",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 14,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcquisitionFunnelSummaryView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ux-analytics-controller"
+        ]
+      }
+    },
     "/api/v1/analytics/reports/tenant-bundle": {
       "get": {
         "operationId": "getTenantReportBundle",
@@ -6207,6 +6455,19 @@
     "/api/v1/auth/login": {
       "post": {
         "operationId": "login",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Settlebook-Visitor",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -6798,6 +7059,66 @@
         },
         "tags": [
           "order-controller"
+        ]
+      }
+    },
+    "/api/v1/public/analytics/acquisition": {
+      "post": {
+        "operationId": "recordPublicAcquisition",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordPublicAcquisitionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordPublicAcquisitionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "public-acquisition-controller"
+        ]
+      }
+    },
+    "/api/v1/public/tenants/{tenantCode}": {
+      "get": {
+        "operationId": "getPublicTenantPortal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantCode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicTenantPortalView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "public-acquisition-controller"
         ]
       }
     },

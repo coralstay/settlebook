@@ -19,6 +19,8 @@ import type {
   AccountSecurityProfileView,
   AccountingPeriodEventView,
   AccountingPeriodStatusView,
+  AcquisitionChannelRowView,
+  AcquisitionFunnelSummaryView,
   ActiveSessionView,
   AdminStoreView,
   AdminUserView,
@@ -50,7 +52,9 @@ import type {
   OrderVoucherView,
   PartialRefundResultView,
   ProvisionedWebhookSecretView,
+  PublicTenantPortalView,
   ReconciliationRunView,
+  RecordPublicAcquisitionResponse,
   RetentionPurgeSummary,
   RotateWebhookSecretResponse,
   RouteEngagementView,
@@ -1285,6 +1289,64 @@ export function makeTenantUxReportBundle(
     windowDays: 14,
     generatedAt: "2026-12-22T03:00:00Z",
     experiments: [makeTenantExperimentReportEntry()],
+    ...overrides,
+  };
+}
+
+export function makePublicTenantPortal(
+  overrides: Partial<PublicTenantPortalView> = {}
+): PublicTenantPortalView {
+  return {
+    tenantCode: "CHICKEN_KING",
+    tenantName: "치킨킹 프랜차이즈 본사",
+    brandAccentToken: "indigo",
+    landingHeadline: "치킨킹 프랜차이즈 본사 정산 · 운영 포털",
+    landingSubheadline:
+      "실시간 배달 정산, 복식부기 원장, 3자 대사 및 UX 실험 콘솔로 안전하게 진입합니다.",
+    active: true,
+    ...overrides,
+  };
+}
+
+export function makeRecordPublicAcquisitionResponse(
+  overrides: Partial<RecordPublicAcquisitionResponse> = {}
+): RecordPublicAcquisitionResponse {
+  return {
+    accepted: true,
+    anonymousVisitorId: "vis-sample-0001",
+    normalizedSource: "blog",
+    normalizedMedium: "organic",
+    ...overrides,
+  };
+}
+
+export function makeAcquisitionChannelRow(
+  overrides: Partial<AcquisitionChannelRowView> = {}
+): AcquisitionChannelRowView {
+  return {
+    utmSource: "blog",
+    utmMedium: "organic",
+    utmCampaign: "launch_2026",
+    referrerHost: "velog.io",
+    uniqueVisitors: 24,
+    totalTouches: 31,
+    convertedUsers: 9,
+    loginConversionRatePct: 37.5,
+    ...overrides,
+  };
+}
+
+export function makeAcquisitionFunnelSummary(
+  overrides: Partial<AcquisitionFunnelSummaryView> = {}
+): AcquisitionFunnelSummaryView {
+  return {
+    windowDays: 14,
+    totalTouches: 31,
+    uniqueVisitors: 24,
+    stitchedUsers: 9,
+    overallLoginConversionRatePct: 37.5,
+    generatedAt: "2026-12-22T06:00:00Z",
+    channels: [makeAcquisitionChannelRow()],
     ...overrides,
   };
 }

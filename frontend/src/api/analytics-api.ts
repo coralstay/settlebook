@@ -16,11 +16,15 @@
 
 import { API_BASE, getOrCreateStickyCohortId, requestJson, requestTextWithAuthRetry } from "./http-core";
 import type {
+  AcquisitionFunnelSummaryView,
   AnalyticsTenantScopeView,
   CreateTenantExperimentRequest,
   ExperimentRolloutControlView,
   IngestUxTelemetryRequest,
   IngestUxTelemetryResponse,
+  PublicTenantPortalView,
+  RecordPublicAcquisitionRequest,
+  RecordPublicAcquisitionResponse,
   TenantAbExperimentView,
   TenantUxReportBundleView,
   UpdateExperimentRolloutRequest,
@@ -153,6 +157,35 @@ export const analyticsApi = {
         method: "PUT",
         body: JSON.stringify(payload),
       },
+      token
+    );
+  },
+
+  getPublicTenantPortal(tenantCode: string, signal?: AbortSignal): Promise<PublicTenantPortalView> {
+    return requestJson<PublicTenantPortalView>(
+      `${API_BASE}/api/v1/public/tenants/${encodeURIComponent(tenantCode)}`,
+      { signal: signal ?? null }
+    );
+  },
+
+  recordPublicAcquisition(
+    acquisitionRequest: RecordPublicAcquisitionRequest
+  ): Promise<RecordPublicAcquisitionResponse> {
+    return requestJson<RecordPublicAcquisitionResponse>(`${API_BASE}/api/v1/public/analytics/acquisition`, {
+      method: "POST",
+      body: JSON.stringify(acquisitionRequest),
+    });
+  },
+
+  getAcquisitionSummary(
+    token: string,
+    days = 14,
+    signal?: AbortSignal
+  ): Promise<AcquisitionFunnelSummaryView> {
+    const queryParams = new URLSearchParams({ days: String(days) });
+    return requestJson<AcquisitionFunnelSummaryView>(
+      `${API_BASE}/api/v1/analytics/reports/acquisition-summary?${queryParams.toString()}`,
+      { signal: signal ?? null },
       token
     );
   },

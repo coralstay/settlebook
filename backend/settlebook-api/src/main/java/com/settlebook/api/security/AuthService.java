@@ -119,7 +119,7 @@ public class AuthService {
 	}
 
 	public AuthTokens login(String email, String rawPassword) {
-		return login(email, rawPassword, null, null, null, null);
+		return login(email, rawPassword, null, null, null, null, null);
 	}
 
 	public AuthTokens login(
@@ -129,6 +129,18 @@ public class AuthService {
 		@Nullable String backupCode,
 		@Nullable String clientIp,
 		@Nullable String userAgentSummary
+	) {
+		return login(email, rawPassword, totpCode, backupCode, clientIp, userAgentSummary, null);
+	}
+
+	public AuthTokens login(
+		String email,
+		String rawPassword,
+		@Nullable String totpCode,
+		@Nullable String backupCode,
+		@Nullable String clientIp,
+		@Nullable String userAgentSummary,
+		@Nullable String anonymousVisitorId
 	) {
 		// Step 1: Read user outside a write transaction so CPU-intensive BCrypt (~100-250ms) never holds a DB connection
 		Instant now = clock.instant();
@@ -173,6 +185,7 @@ public class AuthService {
 			user.getRole(),
 			familyId,
 			user.isTotpEnabled(),
+			anonymousVisitorId,
 			now
 		));
 		return tokens;

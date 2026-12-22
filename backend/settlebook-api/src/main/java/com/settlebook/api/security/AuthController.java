@@ -59,6 +59,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AuthController {
 
+	public static final String VISITOR_HEADER = "X-Settlebook-Visitor";
+	private static final java.util.regex.Pattern SAFE_VISITOR_ID_PATTERN =
+		java.util.regex.Pattern.compile("^[A-Za-z0-9._-]{4,64}$");
+
 	private final AuthService authService;
 	private final AccountSecurityService accountSecurityService;
 	private final SecurityProperties securityProperties;
@@ -67,6 +71,7 @@ public class AuthController {
 	@PostMapping("/login")
 	public ResponseEntity<AuthResponse> login(
 		@Valid @RequestBody LoginRequest request,
+		@org.springframework.web.bind.annotation.RequestHeader(name = VISITOR_HEADER, required = false) @Nullable String rawVisitorHeader,
 		HttpServletRequest servletRequest
 	) {
 		AuthService.AuthTokens tokens = authService.login(
@@ -75,9 +80,18 @@ public class AuthController {
 			request.totpCode(),
 			request.backupCode(),
 			extractClientIp(servletRequest),
-			extractUserAgentSummary(servletRequest)
+			extractUserAgentSummary(servletRequest),
+			sanitizeVisitorHeader(rawVisitorHeader)
 		);
 		return buildAuthResponse(tokens);
+	}
+
+	private static @Nullable String sanitizeVisitorHeader(@Nullable String rawVisitorHeader) {
+		if (rawVisitorHeader == null) {
+			return null;
+		}
+		String trimmedVisitorId = rawVisitorHeader.trim();
+		return SAFE_VISITOR_ID_PATTERN.matcher(trimmedVisitorId).matches() ? trimmedVisitorId : null;
 	}
 
 	@PostMapping("/refresh")

@@ -27,6 +27,7 @@ import com.settlebook.api.accounting.AccountingController;
 import com.settlebook.api.accounting.AccountingPeriodService;
 import com.settlebook.api.admin.AdminController;
 import com.settlebook.api.admin.AdminViews;
+import com.settlebook.api.analytics.AcquisitionViews;
 import com.settlebook.api.analytics.UxAnalyticsViews;
 import com.settlebook.api.audit.SecurityAuditService;
 import com.settlebook.api.domain.auth.RefreshTokenEntity;
@@ -102,6 +103,8 @@ class DtoContractGuardTest {
 		Map.entry("AccountSecurityProfileView", AuthService.AccountSecurityProfileView.class),
 		Map.entry("AccountingPeriodEventView", AccountingPeriodService.AccountingPeriodEventView.class),
 		Map.entry("AccountingPeriodStatusView", AccountingPeriodService.AccountingPeriodStatusView.class),
+		Map.entry("AcquisitionChannelRowView", AcquisitionViews.AcquisitionChannelRowView.class),
+		Map.entry("AcquisitionFunnelSummaryView", AcquisitionViews.AcquisitionFunnelSummaryView.class),
 		Map.entry("ActiveSessionView", AuthService.ActiveSessionView.class),
 		Map.entry("AdminStoreView", AdminViews.AdminStoreView.class),
 		Map.entry("AdminUserView", AdminViews.AdminUserView.class),
@@ -158,8 +161,11 @@ class DtoContractGuardTest {
 		Map.entry("PartialRefundResultView", OrderService.PartialRefundResultView.class),
 		Map.entry("PreviewSettlementRequest", TenantRuleController.PreviewSettlementRequest.class),
 		Map.entry("ProvisionedWebhookSecretView", AdminViews.ProvisionedWebhookSecretView.class),
+		Map.entry("PublicTenantPortalView", AcquisitionViews.PublicTenantPortalView.class),
 		Map.entry("ReconciliationRunView", ReconciliationService.ReconciliationRunView.class),
 		Map.entry("RecordAuditInspectionRequest", AdminController.RecordAuditInspectionRequest.class),
+		Map.entry("RecordPublicAcquisitionRequest", AcquisitionViews.RecordPublicAcquisitionRequest.class),
+		Map.entry("RecordPublicAcquisitionResponse", AcquisitionViews.RecordPublicAcquisitionResponse.class),
 		Map.entry("ReopenAccountingPeriodRequest", AccountingController.ReopenAccountingPeriodRequest.class),
 		Map.entry("ReproducibleCommandView", ExperimentViews.ReproducibleCommandView.class),
 		Map.entry("RetentionPurgeSummary", MaintenanceRetentionWorker.RetentionPurgeSummary.class),
@@ -220,6 +226,7 @@ class DtoContractGuardTest {
 		"OnboardTenantRequest",
 		"PreviewSettlementRequest",
 		"RecordAuditInspectionRequest",
+		"RecordPublicAcquisitionRequest",
 		"ReopenAccountingPeriodRequest",
 		"RotateWebhookSecretRequest",
 		"RunReconciliationRequest",
@@ -1022,6 +1029,8 @@ class DtoContractGuardTest {
 		UxAnalyticsViews.UxTelemetryEventInput uxEventInput = new UxAnalyticsViews.UxTelemetryEventInput(
 			"sess-1", "/", "PAGE_VIEW", null, null, null, null, null, null, null, "DESKTOP"
 		);
+		AcquisitionViews.AcquisitionChannelRowView sampleAcquisitionChannel =
+			new AcquisitionViews.AcquisitionChannelRowView("blog", "organic", "launch", "velog.io", 20L, 28L, 8L, 40.0);
 		UxAnalyticsViews.AbVariantMetricsView abVariantView = new UxAnalyticsViews.AbVariantMetricsView(
 			"control", 20L, 40L, 12L, 4L, 4L, 20.0, 90.0, 75.0, 50.0, 25.0, 0L, 0.0, 950L, 65L, 40L
 		);
@@ -1056,6 +1065,8 @@ class DtoContractGuardTest {
 		args.put("AccountSecurityProfileView", new Object[]{ID, ID, "admin@settlebook.dev", "TENANT_ADMIN", false, null, NOW_OFFSET, 10L, false, 1});
 		args.put("AccountingPeriodEventView", new Object[]{ID, "CLOSED", DAY, null, "월말 마감 확정", "admin@settlebook.dev", "SOLO_SELF_APPROVED", NOW_OFFSET});
 		args.put("AccountingPeriodStatusView", new Object[]{DAY, true, "SOLO_SELF_APPROVED", List.of(periodEventView)});
+		args.put("AcquisitionChannelRowView", new Object[]{"blog", "organic", "launch", "velog.io", 20L, 28L, 8L, 40.0});
+		args.put("AcquisitionFunnelSummaryView", new Object[]{14, 28L, 20L, 8L, 40.0, NOW, List.of(sampleAcquisitionChannel)});
 		args.put("ActiveSessionView", new Object[]{ID, NOW_OFFSET, NOW_OFFSET, "127.0.0.1", "Mozilla/5.0", true});
 		args.put("AdminStoreView", new Object[]{ID, "CK-1", "강남점", "111-11-11111", "ACTIVE", NOW_OFFSET, NOW_OFFSET});
 		args.put("AdminUserView", new Object[]{ID, "admin@settlebook.dev", "TENANT_ADMIN", true, 0, false, null, false, NOW_OFFSET, NOW_OFFSET, NOW_OFFSET});
@@ -1112,8 +1123,11 @@ class DtoContractGuardTest {
 		args.put("PartialRefundResultView", new Object[]{ID, ID, ID, DAY, 5_000L, 30_000L, "PARTIALLY_CANCELLED", false, "[PARTIAL_REFUND|ORD-1|admin@settlebook.dev] 환불", NOW_OFFSET});
 		args.put("PreviewSettlementRequest", new Object[]{null, null, null, orderInput});
 		args.put("ProvisionedWebhookSecretView", new Object[]{"BAEMIN_SIM", "abcd****ef01", "abcd0000ef01"});
+		args.put("PublicTenantPortalView", new Object[]{"CHICKEN_KING", "치킨킹", "indigo", "치킨킹 정산 포털", "설명", true});
 		args.put("ReconciliationRunView", new Object[]{ID, DAY, "MATCHED", 100_000L, 100_000L, 100_000L, 0L, Map.of("pendingVoucherCount", 0), NOW_OFFSET});
 		args.put("RecordAuditInspectionRequest", new Object[]{null, "2026-12", "월간 접속기록 이상 없음 확인"});
+		args.put("RecordPublicAcquisitionRequest", new Object[]{"CHICKEN_KING", "vis-1234", "/tenants/chicken-king", "blog", "organic", "launch", "cta-top", null, "velog.io", "DESKTOP"});
+		args.put("RecordPublicAcquisitionResponse", new Object[]{true, "vis-1234", "blog", "organic"});
 		args.put("ReopenAccountingPeriodRequest", new Object[]{null, null, "오류 수정 위해 임시 해제", null});
 		args.put("ReproducibleCommandView", new Object[]{"CMD_ALL", "전체 실행", "make experiment", "설명"});
 		args.put("RetentionPurgeSummary", new Object[]{5, 12, 8, List.of(), List.of(), NOW});

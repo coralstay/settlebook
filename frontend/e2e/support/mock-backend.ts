@@ -49,6 +49,7 @@ import type {
 import {
   makeAccountSecurityProfile,
   makeAccountingPeriodEvent,
+  makeAcquisitionFunnelSummary,
   makeActiveSession,
   makeAdminStore,
   makeAdminUser,
@@ -74,7 +75,9 @@ import {
   makePage,
   makePartialRefundResult,
   makePreview,
+  makePublicTenantPortal,
   makeRecon,
+  makeRecordPublicAcquisitionResponse,
   makeRetentionPurgeSummary,
   makeRotateWebhookSecretResponse,
   makeRule,
@@ -126,6 +129,14 @@ export class MockBackend {
   readonly unhandled: string[] = [];
 
   session: AuthSession | null = makeSession({ accessToken: ACCESS_TOKEN, expiresAt: SESSION_EXPIRES_AT });
+  lastLoginVisitorId: string | null = null;
+  recordedAcquisitions: {
+    tenantCode: string;
+    anonymousVisitorId: string;
+    utmSource?: string | null;
+    utmMedium?: string | null;
+    utmCampaign?: string | null;
+  }[] = [];
   failNextLoginWith401 = false;
   requireMfaForNextLogin = false;
   totpEnabled = false;
@@ -279,11 +290,12 @@ export class MockBackend {
         : route.fulfill({ status, contentType: "application/json", body: JSON.stringify(payload) });
     };
 
-    const isPublicAuthApi =
+    const isPublicEndpoint =
       url.pathname === "/api/v1/auth/login" ||
       url.pathname === "/api/v1/auth/refresh" ||
-      url.pathname === "/api/v1/auth/logout";
-    if (inContract && !isPublicAuthApi) {
+      url.pathname === "/api/v1/auth/logout" ||
+      url.pathname.startsWith("/api/v1/public/");
+    if (inContract && !isPublicEndpoint) {
       if (this.expireTokenOnce) {
         this.expireTokenOnce = false;
         return respond(401, { detail: "Access token expired" });
@@ -310,6 +322,7 @@ export class MockBackend {
           });
         }
         this.requireMfaForNextLogin = false;
+        this.lastLoginVisitorId = request.headers()["x-settlebook-visitor"] ?? null;
         const role = this.roleFor(email);
         this.session = makeSession({
           accessToken: ACCESS_TOKEN,
@@ -740,6 +753,39 @@ export class MockBackend {
         return respond(201, makeOnboardTenantResponse());
       case "POST /api/v1/admin/compliance/offboard":
         return respond(200, makeTenantOffboardingReceipt());
+      case "POST /api/v1/public/analytics/acquisition": {
+        const acquisitionRequest = (body ?? {}) as {
+          tenantCode?: string;
+          anonymousVisitorId?: string;
+          utmSource?: string | null;
+          utmMedium?: string | null;
+          utmCampaign?: string | null;
+        };
+        const tenantCode = (acquisitionRequest.tenantCode ?? "CHICKEN_KING").toUpperCase();
+        const anonymousVisitorId = acquisitionRequest.anonymousVisitorId ?? "vis-e2e-default";
+        const normalizedSource = (acquisitionRequest.utmSource ?? "direct").toLowerCase();
+        const normalizedMedium = (acquisitionRequest.utmMedium ?? "none").toLowerCase();
+        this.recordedAcquisitions.push({
+          tenantCode,
+          anonymousVisitorId,
+          utmSource: normalizedSource,
+          utmMedium: normalizedMedium,
+          utmCampaign: acquisitionRequest.utmCampaign ?? null,
+        });
+        return respond(
+          200,
+          makeRecordPublicAcquisitionResponse({
+            accepted: true,
+            anonymousVisitorId,
+            normalizedSource,
+            normalizedMedium,
+          })
+        );
+      }
+      case "GET /api/v1/analytics/reports/acquisition-summary": {
+        const requestedWindowDays = Number(query.days ?? "14");
+        return respond(200, makeAcquisitionFunnelSummary({ windowDays: requestedWindowDays }));
+      }
       case "POST /api/v1/analytics/events": {
         const req = body as { events?: { experimentKey?: string | null }[] } | null;
         const count = Array.isArray(req?.events) ? req.events.length : 0;
@@ -870,6 +916,15 @@ export class MockBackend {
         });
       }
       default: {
+        const getPublicTenantPortalMatch = /^GET \/api\/v1\/public\/tenants\/([^/]+)$/.exec(key);
+        if (getPublicTenantPortalMatch) {
+          const rawCode = decodeURIComponent(getPublicTenantPortalMatch[1] ?? "");
+          const normalizedCode = rawCode.trim().toUpperCase().replace(/-/g, "_");
+          if (normalizedCode === "NONEXISTENT_BRAND_XYZ") {
+            return respond(404, { detail: "Active tenant not found" });
+          }
+          return respond(200, makePublicTenantPortal({ tenantCode: normalizedCode }));
+        }
         const getExpControl = /^GET \/api\/v1\/analytics\/experiments\/([^/]+)\/control$/.exec(key);
         if (getExpControl) {
           const expKey = decodeURIComponent(getExpControl[1] ?? "");

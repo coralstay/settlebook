@@ -177,6 +177,15 @@ describe("ConsoleShell", () => {
     expect(dismissToast).toHaveBeenCalledWith(7);
   });
 
+  it("renders public tenant landing routes directly without forcing login", () => {
+    pathname.current = "/tenants/chicken-king";
+    vi.mocked(useAuth).mockReturnValue(authValue({ session: null, hydrating: false }));
+    render(<ConsoleShell>공개 테넌트 포털 본문</ConsoleShell>);
+    expect(screen.getByText("공개 테넌트 포털 본문")).toBeTruthy();
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(screen.queryByLabelText("이메일")).toBeNull();
+  });
+
   it("shows the session check screen while hydrating and the login screen without a session", () => {
     vi.mocked(useAuth).mockReturnValue(authValue({ hydrating: true }));
     const { unmount } = render(<ConsoleShell>본문</ConsoleShell>);

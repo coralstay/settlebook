@@ -22,6 +22,8 @@ import {
   makeAccountSecurityProfile,
   makeAccountingPeriodEvent,
   makeAccountingPeriodStatus,
+  makeAcquisitionChannelRow,
+  makeAcquisitionFunnelSummary,
   makeActiveSession,
   makeAdminStore,
   makeAdminUser,
@@ -53,7 +55,9 @@ import {
   makePartialRefundResult,
   makePreview,
   makeProvisionedWebhookSecret,
+  makePublicTenantPortal,
   makeRecon,
+  makeRecordPublicAcquisitionResponse,
   makeRetentionPurgeSummary,
   makeRotateWebhookSecretResponse,
   makeRouteEngagement,
@@ -149,6 +153,10 @@ const SAMPLES: Record<string, unknown> = {
   AnalyticsTenantScopeView: makeAnalyticsTenantScope(),
   TenantExperimentReportEntryView: makeTenantExperimentReportEntry(),
   TenantUxReportBundleView: makeTenantUxReportBundle(),
+  PublicTenantPortalView: makePublicTenantPortal(),
+  RecordPublicAcquisitionResponse: makeRecordPublicAcquisitionResponse(),
+  AcquisitionChannelRowView: makeAcquisitionChannelRow(),
+  AcquisitionFunnelSummaryView: makeAcquisitionFunnelSummary(),
 };
 
 /** 응답 픽스처가 없는 계약 스키마와 그 이유. */
@@ -180,6 +188,7 @@ const NOT_A_FRONTEND_RESPONSE: Record<string, string> = {
   OnboardTenantRequest: "요청 전용(SUPER_ADMIN 신규 B2B 고객사 온보딩 요청 본문)",
   PreviewSettlementRequest: "요청 전용(Playwright가 화면이 보낸 본문을 검사)",
   RecordAuditInspectionRequest: "요청 전용(접속기록 월간 점검 서명 요청 본문)",
+  RecordPublicAcquisitionRequest: "요청 전용(비인증 공개 테넌트 포털 UTM·Referrer 유입 수집 요청 본문)",
   ReopenAccountingPeriodRequest: "요청 전용(회계 기간 마감 해제 요청 본문)",
   RotateWebhookSecretRequest: "요청 전용(웹훅 비밀키 회전 요청 본문)",
   RunExperimentRequest: "요청 전용(Playwright가 화면이 보낸 본문을 검사)",

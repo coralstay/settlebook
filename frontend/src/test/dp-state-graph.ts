@@ -566,7 +566,12 @@ export const SYSTEM_ROUTES = [
   "/healthz",
   "/llms.txt",
   "/llms-full.txt",
+  "/tenants/[tenantCode]",
   "/does-not-exist",
+] as const;
+
+export const PUBLIC_PORTAL_LINKS = [
+  "/tenants/chicken-king?utm_source=blog&utm_medium=organic&utm_campaign=launch_2026",
 ] as const;
 
 export const INTERNAL_PAGE_LINKS: readonly StateEdge<ConsoleRoute>[] = [

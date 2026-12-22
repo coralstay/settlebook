@@ -52,6 +52,7 @@ public class UxAnalyticsController {
 	private static final MediaType TEXT_CSV_UTF8 = new MediaType("text", "csv", StandardCharsets.UTF_8);
 
 	private final UxAnalyticsService analyticsService;
+	private final AcquisitionService acquisitionService;
 	private final ExperimentRolloutControlService rolloutControlService;
 	private final FeatureFlagService featureFlagService;
 
@@ -102,6 +103,20 @@ public class UxAnalyticsController {
 			.contentType(TEXT_CSV_UTF8)
 			.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename("ux-ab-report.csv").build().toString())
 			.body(csv);
+	}
+
+	@GetMapping("/reports/acquisition-summary")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
+	public ResponseEntity<AcquisitionViews.AcquisitionFunnelSummaryView> getAcquisitionSummary(
+		@RequestParam(name = "days", defaultValue = "14") int days,
+		@RequestParam(name = "tenantId", required = false) @Nullable UUID requestedTenantId
+	) {
+		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
+		AcquisitionViews.AcquisitionFunnelSummaryView funnelSummary =
+			acquisitionService.generateAcquisitionSummary(tenantId, days);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.body(funnelSummary);
 	}
 
 	@GetMapping("/tenants")

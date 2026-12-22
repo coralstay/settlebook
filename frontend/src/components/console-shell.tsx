@@ -51,6 +51,16 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [securityModalOpen, setSecurityModalOpen] = useState(false);
 
+  const isPublicTenantPortalRoute = pathname.startsWith("/tenants/");
+  if (isPublicTenantPortalRoute) {
+    return (
+      <>
+        {children}
+        <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
+
   if (hydrating) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">

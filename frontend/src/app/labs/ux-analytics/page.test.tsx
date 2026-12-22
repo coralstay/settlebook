@@ -19,6 +19,7 @@ import { apiClient } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
 import {
   authValue,
+  makeAcquisitionFunnelSummary,
   makeExperimentRolloutControl,
   makeIngestUxTelemetryResponse,
   makeTenantAbExperiment,
@@ -55,6 +56,9 @@ describe("UxAnalyticsLabPage", () => {
     const getControlSpy = vi
       .spyOn(apiClient, "getExperimentControl")
       .mockResolvedValue(makeExperimentRolloutControl());
+    const getAcquisitionSummarySpy = vi
+      .spyOn(apiClient, "getAcquisitionSummary")
+      .mockResolvedValue(makeAcquisitionFunnelSummary());
     const updateControlSpy = vi.spyOn(apiClient, "updateExperimentControl").mockResolvedValue(
       makeExperimentRolloutControl({
         rolloutPercentage: 100,
@@ -74,10 +78,13 @@ describe("UxAnalyticsLabPage", () => {
       expect(screen.getByText(/통계적 유의 승리/)).toBeTruthy();
       expect(screen.getByText(/테넌트별 A\/B 실험 설계 레지스트리/)).toBeTruthy();
       expect(screen.getByText(/런타임 OpenFeature A\/B 제어면/)).toBeTruthy();
+      expect(screen.getByText(/유입 귀속 · 로그인 전환 퍼널/)).toBeTruthy();
     });
     expect(listExperimentsSpy).toHaveBeenCalledTimes(1);
     expect(getReportSpy).toHaveBeenCalledTimes(1);
     expect(getControlSpy).toHaveBeenCalledTimes(1);
+    expect(getAcquisitionSummarySpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("velog.io")).toBeTruthy();
     expect(screen.getAllByText("ab-treatment-recon-cta").length).toBeGreaterThanOrEqual(2);
 
     fireEvent.click(screen.getByRole("button", { name: /새 A\/B 실험 설계 추가/ }));

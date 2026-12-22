@@ -151,6 +151,7 @@ public class SecurityConfig {
 			.authorizeHttpRequests(auth -> auth
 				.requestMatchers("/actuator/health/**", "/actuator/prometheus").permitAll()
 				.requestMatchers("/.well-known/jwks.json", "/.well-known/security.txt").permitAll()
+				.requestMatchers("/api/v1/public/**").permitAll()
 				.requestMatchers("/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
 				.anyRequest().authenticated())
 			.oauth2ResourceServer(oauth2 -> oauth2
@@ -220,7 +221,13 @@ public class SecurityConfig {
 			config.setAllowedOriginPatterns(originPatterns);
 		}
 		config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-		config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With", "X-Settlebook-Cohort"));
+		config.setAllowedHeaders(List.of(
+			"Authorization",
+			"Content-Type",
+			"X-Requested-With",
+			"X-Settlebook-Cohort",
+			"X-Settlebook-Visitor"
+		));
 		config.setExposedHeaders(List.of("X-Settlebook-Revision", "Retry-After", "X-RateLimit-Limit", "X-RateLimit-Remaining"));
 		config.setAllowCredentials(true);
 		config.setMaxAge(3600L);

@@ -204,3 +204,55 @@ export interface TenantUxReportBundleView {
   generatedAt: string;
   experiments: TenantExperimentReportEntryView[];
 }
+
+export type BrandAccentToken = "indigo" | "emerald" | "sky" | "amber" | "rose";
+
+export interface PublicTenantPortalView {
+  tenantCode: string;
+  tenantName: string;
+  brandAccentToken: BrandAccentToken;
+  landingHeadline: string;
+  landingSubheadline: string;
+  active: boolean;
+}
+
+export interface RecordPublicAcquisitionRequest {
+  tenantCode: string;
+  anonymousVisitorId: string;
+  landingRoute?: string | null;
+  utmSource?: string | null;
+  utmMedium?: string | null;
+  utmCampaign?: string | null;
+  utmContent?: string | null;
+  utmTerm?: string | null;
+  referrerHost?: string | null;
+  viewportBucket?: UxViewportBucket | null;
+}
+
+export interface RecordPublicAcquisitionResponse {
+  accepted: boolean;
+  anonymousVisitorId: string;
+  normalizedSource: string;
+  normalizedMedium: string;
+}
+
+export interface AcquisitionChannelRowView {
+  utmSource: string;
+  utmMedium: string;
+  utmCampaign: string;
+  referrerHost: string;
+  uniqueVisitors: number;
+  totalTouches: number;
+  convertedUsers: number;
+  loginConversionRatePct: number;
+}
+
+export interface AcquisitionFunnelSummaryView {
+  windowDays: number;
+  totalTouches: number;
+  uniqueVisitors: number;
+  stitchedUsers: number;
+  overallLoginConversionRatePct: number;
+  generatedAt: string;
+  channels: AcquisitionChannelRowView[];
+}

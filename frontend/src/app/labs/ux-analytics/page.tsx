@@ -19,6 +19,7 @@
 import Link from "next/link";
 import { Activity, ArrowLeft, Download, FileJson, RefreshCw, Send, ShieldCheck } from "lucide-react";
 import { AbComparisonPanel } from "@/components/analytics/ab-comparison-panel";
+import { AcquisitionFunnelCard } from "@/components/analytics/acquisition-funnel-card";
 import { ExperimentRolloutControlCard } from "@/components/analytics/experiment-rollout-control-card";
 import { LiveTagStreamCard } from "@/components/analytics/live-tag-stream-card";
 import { TenantExperimentRegistryCard } from "@/components/analytics/tenant-experiment-registry-card";
@@ -175,6 +176,10 @@ export default function UxAnalyticsLabPage() {
       )}
 
       {reportState.report && <AbComparisonPanel report={reportState.report} />}
+
+      {reportState.acquisitionSummary && (
+        <AcquisitionFunnelCard summary={reportState.acquisitionSummary} />
+      )}
 
       <LiveTagStreamCard
         topElements={reportState.report?.topElements ?? []}
