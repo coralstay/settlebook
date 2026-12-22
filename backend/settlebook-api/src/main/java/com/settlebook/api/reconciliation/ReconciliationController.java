@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 운영자·재무 담당자가 테넌트별 영업일 1계층·2계층 정산 대사를 수동 실행하고 영속 불일치 이력을 조회할 안전한 API 진입점이 필요하다.
 // [동작] POST /api/v1/reconciliations/run, POST /api/v1/reconciliations/verify-external, GET /api/v1/reconciliations,
@@ -59,10 +59,14 @@ public class ReconciliationController {
 		Authentication authentication,
 		@Valid @RequestBody VerifyExternalReconciliationRequest request
 	) {
+		boolean verifyPlatform = request.verifyPlatformStatement() != null
+			? request.verifyPlatformStatement()
+			: !request.externalPlatformOrders().isEmpty();
 		return reconciliationService.verifyExternalGroundTruth(
 			TenantContext.resolveRequired(request.tenantId()),
 			request.businessDate(),
 			request.externalPlatformOrders(),
+			verifyPlatform,
 			extractActorEmail(authentication)
 		);
 	}
@@ -109,8 +113,17 @@ public class ReconciliationController {
 	public record VerifyExternalReconciliationRequest(
 		@Nullable @Schema(nullable = true) UUID tenantId,
 		@NonNull @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) LocalDate businessDate,
-		@NonNull @Size(max = 5_000) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<@NotNull @Valid ExternalPlatformOrderItem> externalPlatformOrders
+		@NonNull @Size(max = 5_000) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<@NotNull @Valid ExternalPlatformOrderItem> externalPlatformOrders,
+		@Nullable @Schema(nullable = true) Boolean verifyPlatformStatement
 	) {
+		public VerifyExternalReconciliationRequest(
+			@Nullable UUID tenantId,
+			@NonNull LocalDate businessDate,
+			@NonNull List<ExternalPlatformOrderItem> externalPlatformOrders
+		) {
+			this(tenantId, businessDate, externalPlatformOrders, null);
+		}
+
 		public VerifyExternalReconciliationRequest {
 			externalPlatformOrders = ContractGuards.immutableList(externalPlatformOrders, "externalPlatformOrders");
 			if (externalPlatformOrders.size() > 5_000) {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] DDD(AccountingVoucher 도메인 규칙 보호) + JPA(단건 상태/비관적 잠금/트랜잭션) + jOOQ(다건 조인·집합 조회)
 //   책임 분리를 강제하고 VoucherDispatchService를 영속 세부 구현에서 격리한다.
@@ -33,6 +33,7 @@ import com.settlebook.api.domain.voucher.AccountingVoucherJpaRepository;
 import com.settlebook.api.domain.voucher.VoucherLedgerLinkEntity;
 import com.settlebook.api.domain.voucher.VoucherLedgerLinkId;
 import com.settlebook.api.domain.voucher.VoucherLedgerLinkJpaRepository;
+import com.settlebook.api.kernel.EntrySide;
 import com.settlebook.api.kernel.EntryType;
 import com.settlebook.api.kernel.OutboxStatus;
 import com.settlebook.api.kernel.VoucherStatus;
@@ -47,6 +48,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
+import org.jooq.Field;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 import tools.jackson.core.type.TypeReference;
@@ -145,8 +147,9 @@ class VoucherRepository {
 	}
 
 	void saveState(AccountingVoucher voucher) {
-		// Pessimistic row lock + SENT guard via JPA prevents stale concurrent failure overwriting an already SENT voucher
-		voucherJpaRepository.findForUpdateById(voucher.id()).ifPresent(entity -> {
+		// Reuses the already PESSIMISTIC_WRITE-locked managed entity from Hibernate L1 cache via em.find() (zero second SELECT)
+		// while @Version optimistic locking + SENT guard prevent stale concurrent failure overwriting an already SENT voucher.
+		voucherJpaRepository.findById(voucher.id()).ifPresent(entity -> {
 			if (!VoucherStatus.SENT.name().equals(entity.getStatus())) {
 				entity.applyDomainState(
 					voucher.status().name(),
@@ -156,7 +159,7 @@ class VoucherRepository {
 					voucher.sentAt() == null ? null : voucher.sentAt().toInstant(),
 					voucher.updatedAt().toInstant()
 				);
-				voucherJpaRepository.saveAndFlush(entity);
+				voucherJpaRepository.save(entity);
 			}
 		});
 	}
@@ -175,6 +178,10 @@ class VoucherRepository {
 	}
 
 	List<VoucherDispatchService.VoucherView> listViews(VoucherStatus statusFilter, LocalDate businessDate) {
+		Field<Long> effectiveTotal = DSL.coalesce(
+			ACCOUNTING_VOUCHERS.BATCH_TOTAL_DEBIT_KRW,
+			LEDGER_ENTRIES.TOTAL_DEBIT_KRW
+		).as("effective_total_krw");
 		var query = dsl.select(
 				ACCOUNTING_VOUCHERS.ID,
 				ACCOUNTING_VOUCHERS.BUSINESS_DATE,
@@ -187,7 +194,7 @@ class VoucherRepository {
 				ACCOUNTING_VOUCHERS.LAST_ERROR,
 				ACCOUNTING_VOUCHERS.SENT_AT,
 				LEDGER_ENTRIES.ENTRY_TYPE,
-				DSL.coalesce(ACCOUNTING_VOUCHERS.BATCH_TOTAL_DEBIT_KRW, LEDGER_ENTRIES.TOTAL_DEBIT_KRW).as("effective_total_krw")
+				effectiveTotal
 			)
 			.from(ACCOUNTING_VOUCHERS)
 			.join(LEDGER_ENTRIES)
@@ -216,15 +223,8 @@ class VoucherRepository {
 				r.get(ACCOUNTING_VOUCHERS.LAST_ERROR),
 				r.get(ACCOUNTING_VOUCHERS.SENT_AT),
 				r.get(LEDGER_ENTRIES.ENTRY_TYPE),
-				r.get("effective_total_krw", Long.class)
+				r.get(effectiveTotal)
 			));
-	}
-
-	void acquireDailyBatchLock(UUID tenantId, LocalDate businessDate) {
-		String lockKey = "daily-batch:" + tenantId + ":" + businessDate;
-		dsl.fetchValue(
-			DSL.field("pg_advisory_xact_lock(hashtextextended({0}, 0))", Object.class, DSL.val(lockKey))
-		);
 	}
 
 	List<UnvoucheredEntryRecord> findUnvoucheredOriginalEntries(LocalDate businessDate) {
@@ -282,9 +282,26 @@ class VoucherRepository {
 		List<AccountingErpClient.ErpVoucherLine> aggregatedLines,
 		Instant now
 	) {
+		long debitSum = 0L;
+		long creditSum = 0L;
+		for (AccountingErpClient.ErpVoucherLine line : aggregatedLines) {
+			if (EntrySide.DEBIT.name().equals(line.entrySide())) {
+				debitSum = Math.addExact(debitSum, line.amountKrw());
+			} else if (EntrySide.CREDIT.name().equals(line.entrySide())) {
+				creditSum = Math.addExact(creditSum, line.amountKrw());
+			} else {
+				throw new IllegalStateException("Unsupported entrySide in consolidated batch line: " + line.entrySide());
+			}
+		}
+		if (debitSum <= 0L || debitSum != creditSum || debitSum != totalDebitKrw) {
+			throw new IllegalStateException(
+				"DAILY_STORE_BATCH unbalanced: debit=" + debitSum + ", credit=" + creditSum + ", expected=" + totalDebitKrw
+			);
+		}
 		UUID voucherId = UUID.randomUUID();
 		UUID anchorEntryId = entryIds.getFirst();
-		String idempotencyKey = "BATCH:" + storeId + ":" + businessDate + ":" + anchorEntryId.toString().substring(0, 8);
+		// Full 36-char anchor UUID prevents birthday collisions while fitting <= 128 chars (90 chars total)
+		String idempotencyKey = "BATCH:" + storeId + ":" + businessDate + ":" + anchorEntryId;
 		String linesJson = objectMapper.writeValueAsString(aggregatedLines);
 
 		AccountingVoucherEntity voucher = AccountingVoucherEntity.createDailyBatch(
@@ -300,7 +317,7 @@ class VoucherRepository {
 			linesJson,
 			now
 		);
-		voucherJpaRepository.saveAndFlush(voucher);
+		voucherJpaRepository.save(voucher);
 
 		List<VoucherLedgerLinkEntity> links = entryIds.stream()
 			.map(entryId -> new VoucherLedgerLinkEntity(
@@ -309,7 +326,7 @@ class VoucherRepository {
 				now
 			))
 			.toList();
-		voucherLedgerLinkJpaRepository.saveAllAndFlush(links);
+		voucherLedgerLinkJpaRepository.saveAll(links);
 
 		String outboxPayload = objectMapper.writeValueAsString(Map.of(
 			"voucherId", voucherId.toString(),
@@ -332,7 +349,7 @@ class VoucherRepository {
 			null,
 			now
 		);
-		outboxEventJpaRepository.saveAndFlush(outbox);
+		outboxEventJpaRepository.save(outbox);
 		return voucherId;
 	}
 

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 플랫폼별 상이한 웹훅 JSON 구조가 정산·원장 핵심 파이프라인에 새지 않도록 어댑터 경계에서 격리해야 한다.
 // [동작] BAEMIN_SIM의 JSON 객체 여부, 64비트 정수 범위(canConvertToLong), ISO-8601 orderedAt 허용 창, 이벤트 유형을 검증해
@@ -18,6 +18,7 @@ package com.settlebook.api.ingestion;
 
 import com.settlebook.api.kernel.ContractGuards;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Locale;
 import org.springframework.stereotype.Component;
@@ -75,7 +76,7 @@ public class BaeminSimNormalizer implements DeliveryPlatformNormalizer {
 
 	private static Instant parseInstant(String value) {
 		try {
-			return ContractGuards.requireBusinessTimestampWindow(Instant.parse(value), "orderedAt");
+			return ContractGuards.requireBusinessTimestampWindow(OffsetDateTime.parse(value).toInstant(), "orderedAt");
 		} catch (DateTimeParseException ex) {
 			throw new IllegalArgumentException("BAEMIN_SIM payload has invalid ISO-8601 orderedAt");
 		}
@@ -97,6 +98,6 @@ public class BaeminSimNormalizer implements DeliveryPlatformNormalizer {
 		if (child.isMissingNode() || child.isNull() || !child.isString() || child.asString().isBlank()) {
 			throw new IllegalArgumentException("BAEMIN_SIM payload missing required field: " + field);
 		}
-		return child.asString();
+		return child.asString().trim();
 	}
 }

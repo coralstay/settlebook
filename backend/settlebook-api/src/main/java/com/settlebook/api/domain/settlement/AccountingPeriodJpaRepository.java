@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 주문 취소 적재(ingestion)와 회계 기간 관리(accounting)가 순환 의존성 없이 현재 테넌트의 마감 기준일을 조회·저장해야 한다.
 // [동작] tenant_id 기준 최신 마감 이벤트 1건과 최근 50건 감사 이력을 조회하는 파생 쿼리를 제공한다.
@@ -20,6 +20,10 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface AccountingPeriodJpaRepository extends JpaRepository<AccountingPeriodEntity, UUID> {
+
+	Optional<AccountingPeriodEntity> findTopByTenantIdOrderBySequenceNoDescCreatedAtDescIdDesc(UUID tenantId);
+
+	List<AccountingPeriodEntity> findTop50ByTenantIdOrderBySequenceNoDescCreatedAtDescIdDesc(UUID tenantId);
 
 	Optional<AccountingPeriodEntity> findTopByTenantIdOrderByCreatedAtDescIdDesc(UUID tenantId);
 

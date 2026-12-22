@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 외부 회계 전사적 자원 관리 시스템의 지연·장애가 데이터베이스 커넥션 풀 고갈로 전파되지 않게 트랜잭션 경계를 격리하고,
 //   상태 전이 규칙은 AccountingVoucher 도메인 객체에 위임하며, DAILY_STORE_BATCH 정책에서는 영업일·매장별 합산 전표를 원자 생성해야 한다.
@@ -19,6 +19,8 @@
 
 package com.settlebook.api.voucher;
 
+import com.settlebook.api.domain.settlement.AccountingPeriodEntity;
+import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.OutboxFlushRequestedEvent;
 import com.settlebook.api.kernel.VoucherStatus;
@@ -76,6 +78,7 @@ public class VoucherDispatchService {
 	private final Clock clock;
 	private final @Nullable ApplicationEventPublisher eventPublisher;
 	private final @Nullable MeterRegistry meterRegistry;
+	private final @Nullable AccountingPeriodJpaRepository accountingPeriodRepository;
 	private record DispatchKey(UUID tenantId, UUID voucherId) {
 	}
 
@@ -137,7 +140,6 @@ public class VoucherDispatchService {
 		);
 	}
 
-	@Autowired
 	public VoucherDispatchService(
 		VoucherRepository voucherRepository,
 		TenantTransactionExecutor tenantTx,
@@ -149,6 +151,33 @@ public class VoucherDispatchService {
 		@Nullable ApplicationEventPublisher eventPublisher,
 		@Nullable MeterRegistry meterRegistry
 	) {
+		this(
+			voucherRepository,
+			tenantTx,
+			erpClient,
+			accountingErpCircuitBreaker,
+			accountingErpBulkhead,
+			properties,
+			clock,
+			eventPublisher,
+			meterRegistry,
+			null
+		);
+	}
+
+	@Autowired
+	public VoucherDispatchService(
+		VoucherRepository voucherRepository,
+		TenantTransactionExecutor tenantTx,
+		AccountingErpClient erpClient,
+		CircuitBreaker accountingErpCircuitBreaker,
+		Semaphore accountingErpBulkhead,
+		ErpClientProperties properties,
+		Clock clock,
+		@Nullable ApplicationEventPublisher eventPublisher,
+		@Nullable MeterRegistry meterRegistry,
+		@Nullable AccountingPeriodJpaRepository accountingPeriodRepository
+	) {
 		this.voucherRepository = voucherRepository;
 		this.tenantTx = tenantTx;
 		this.erpClient = erpClient;
@@ -158,6 +187,7 @@ public class VoucherDispatchService {
 		this.clock = clock;
 		this.eventPublisher = eventPublisher;
 		this.meterRegistry = meterRegistry;
+		this.accountingPeriodRepository = accountingPeriodRepository;
 	}
 
 	public DispatchOutcome dispatch(@NonNull UUID tenantId, @NonNull UUID voucherId) {
@@ -410,7 +440,19 @@ public class VoucherDispatchService {
 		ContractGuards.requireBusinessDateWindow(businessDate, "businessDate");
 		Instant now = clock.instant();
 		DailyBatchGenerationResult result = tenantTx.executeAsTenant(tenantId, () -> {
-			voucherRepository.acquireDailyBatchLock(tenantId, businessDate);
+			tenantTx.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
+			tenantTx.acquireAdvisoryXactLock("daily-batch:" + tenantId + ":" + businessDate);
+			if (accountingPeriodRepository != null) {
+				LocalDate closedThrough = accountingPeriodRepository
+					.findTopByTenantIdOrderBySequenceNoDescCreatedAtDescIdDesc(tenantId)
+					.map(AccountingPeriodEntity::getClosedThroughDate)
+					.orElse(null);
+				if (closedThrough != null && !businessDate.isAfter(closedThrough)) {
+					throw new IllegalStateException(
+						"Cannot generate DAILY_STORE_BATCH vouchers into closed accounting period through " + closedThrough
+					);
+				}
+			}
 			List<VoucherRepository.UnvoucheredEntryRecord> unvouchered =
 				voucherRepository.findUnvoucheredOriginalEntries(businessDate);
 			if (unvouchered.isEmpty()) {
@@ -488,7 +530,7 @@ public class VoucherDispatchService {
 		@Nullable LocalDate businessDate
 	) {
 		VoucherStatus statusFilter = (status != null && !status.isBlank()) ? VoucherStatus.fromCode(status) : null;
-		return tenantTx.executeAsTenant(tenantId, () -> voucherRepository.listViews(statusFilter, businessDate));
+		return tenantTx.executeAsTenantReadOnly(tenantId, () -> voucherRepository.listViews(statusFilter, businessDate));
 	}
 
 	public CircuitBreakerStatus circuitBreakerStatus() {

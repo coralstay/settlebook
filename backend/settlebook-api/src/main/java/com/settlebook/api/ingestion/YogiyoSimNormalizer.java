@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 배민(중첩 camelCase)·쿠팡이츠(평면 snake_case)에 이어 3번째 배달 플랫폼 요기요의 봉투형 전문을
 //   어댑터 경계에서 격리해 핵심 정산·원장 엔진을 변경 없이 재사용해야 한다.
@@ -18,6 +18,7 @@ package com.settlebook.api.ingestion;
 
 import com.settlebook.api.kernel.ContractGuards;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Locale;
 import org.springframework.stereotype.Component;
@@ -82,7 +83,7 @@ public class YogiyoSimNormalizer implements DeliveryPlatformNormalizer {
 
 	private static Instant parseInstant(String value) {
 		try {
-			return ContractGuards.requireBusinessTimestampWindow(Instant.parse(value), "occurredAt");
+			return ContractGuards.requireBusinessTimestampWindow(OffsetDateTime.parse(value).toInstant(), "occurredAt");
 		} catch (DateTimeParseException ex) {
 			throw new IllegalArgumentException("YOGIYO_SIM payload has invalid ISO-8601 occurredAt");
 		}
@@ -104,6 +105,6 @@ public class YogiyoSimNormalizer implements DeliveryPlatformNormalizer {
 		if (child.isMissingNode() || child.isNull() || !child.isString() || child.asString().isBlank()) {
 			throw new IllegalArgumentException("YOGIYO_SIM payload missing required field: " + field);
 		}
-		return child.asString();
+		return child.asString().trim();
 	}
 }

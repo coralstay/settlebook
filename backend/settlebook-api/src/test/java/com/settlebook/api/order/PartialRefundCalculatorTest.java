@@ -1,16 +1,17 @@
 // ---
 // title: settlebook-api/test/PartialRefundCalculatorTest
-// description: '부분 환불 상품/배달비 분리·혼합 과세/면세 정수 부가가치세 안분·누적 상한·상태 전이 순수 단위·변이 테스트'
+// description: '부분 환불 상품/배달비 분리·쿠폰 차감 후 실과세 기준 혼합 안분·최종 회차 부가세 잔여 소진·누적 상한·상태 전이 순수 단위·변이 테스트'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
-// [왜] 부분 환불의 부가가치세 정수 계산, 과세/면세 혼합 비례 안분, 배달비 비과세 분리, 누적 부가세 상한,
-//   전액 환불 시 CANCELLED 전이 규칙을 I/O 없이 빠르게 단위·변이 검증해야 한다.
-// [동작] 일반 과세 주문, 과세/면세 혼합 주문, 배달비 포함 분할 환불, 누적 부가세 상한 도달,
-//   환불 가능액 초과·비양수 금액 예외 경계를 단위 검증한다.
+// [왜] 부분 환불의 부가가치세 정수 계산, 쿠폰 차감 후 실과세 매출 기준 혼합 비례 안분(H3), 분할 환불 마지막 회차의
+//   잔여 부가가치세 1원 단위 완전 소진, 배달비 비과세 분리, 누적 부가세 상한, 전액 환불 시 CANCELLED 전이 규칙을
+//   I/O 없이 빠르게 단위·변이 검증해야 한다.
+// [동작] 일반 과세 주문, 쿠폰 적용 혼합 과세/면세 주문, 다회 분할 환불 후 최종 회차 0원 잔여 검증,
+//   배달비 포함 분할 환불, 환불 가능액 초과·비양수 금액 예외 경계를 단위 검증한다.
 // [확인] ./gradlew :settlebook-api:test --tests com.settlebook.api.order.PartialRefundCalculatorTest 및 pitest로 검증한다.
 // [한계] 회계 기간 잠금과 멱등성 영속화는 OrderSearchPartialRefundAndCsvIntegrationTest가 담당한다.
 
@@ -19,6 +20,7 @@ package com.settlebook.api.order;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.settlebook.api.kernel.MoneyKrw;
 import com.settlebook.api.kernel.OrderStatus;
 import com.settlebook.api.settlement.rule.RoundingStrategy;
 import com.settlebook.api.settlement.rule.RoundingStrategyRegistry;
@@ -73,6 +75,48 @@ class PartialRefundCalculatorTest {
 
 		assertThat(PartialRefundCalculator.estimateOriginalVatKrw(22_000L, 11_000L, halfUp)).isEqualTo(1_000L);
 		assertThat(PartialRefundCalculator.estimateOriginalVatKrw(20_000L, 20_000L, halfUp)).isZero();
+	}
+
+	@Test
+	void clearsFinalInstallmentVatResidualAndUsesPostCouponTaxableBasisForMixedOrders() {
+		// H3: Coupon-discounted mixed order: gross=25,000, exempt=11,000, coupon=3,000 -> netGoods=22,000,
+		// actual posted taxable gross (taxableSales + vatPayable) = 11,000 (supply 10,000 + VAT 1,000).
+		// Refunding half of netGoods (11,000) should refund 50% of taxable gross (5,500 -> VAT 500),
+		// and refunding the remaining 11,000 must clear the exact remaining VAT (500 -> total 1,000, zero residual).
+		var firstHalf = PartialRefundCalculator.calculate(new PartialRefundCalculator.PartialRefundInput(
+			MoneyKrw.of(25_000L),
+			MoneyKrw.ZERO,
+			MoneyKrw.of(11_000L),
+			MoneyKrw.of(22_000L),
+			MoneyKrw.ZERO,
+			MoneyKrw.of(1_000L),
+			MoneyKrw.of(11_000L),
+			MoneyKrw.ZERO,
+			MoneyKrw.of(11_000L),
+			halfUp
+		));
+		assertThat(firstHalf.refundVatKrw()).isEqualTo(500L);
+		assertThat(firstHalf.refundSupplyKrw()).isEqualTo(10_500L);
+		assertThat(firstHalf.nextStatus()).isEqualTo(OrderStatus.PARTIALLY_CANCELLED);
+
+		// Multi-installment odd split (3 x 3,333 + final 1 KRW on 10,000 taxable order, originalVat=909):
+		// First 3 refunds of 3,333 each refund VAT=303 (sum=909), or if 3 x 3,000 (VAT 273*3=819) + final 1,000 -> final clears remaining 90 KRW.
+		var finalInstallment = PartialRefundCalculator.calculate(new PartialRefundCalculator.PartialRefundInput(
+			MoneyKrw.of(10_000L),
+			MoneyKrw.ZERO,
+			MoneyKrw.ZERO,
+			MoneyKrw.of(10_000L),
+			MoneyKrw.of(9_000L),
+			MoneyKrw.of(909L),
+			MoneyKrw.of(10_000L),
+			MoneyKrw.of(819L),
+			MoneyKrw.of(1_000L),
+			halfUp
+		));
+		assertThat(finalInstallment.refundVatKrw()).isEqualTo(90L);
+		assertThat(finalInstallment.refundSupplyKrw()).isEqualTo(910L);
+		assertThat(finalInstallment.remainingRefundableKrw()).isZero();
+		assertThat(finalInstallment.nextStatus()).isEqualTo(OrderStatus.CANCELLED);
 	}
 
 	@Test

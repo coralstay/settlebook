@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 실제 PostgreSQL 17에서 Flyway 마이그레이션·Hibernate 스키마 검증·jOOQ 조회가 동작하며,
 //   행 수준 보안(Row-Level Security)의 기본 차단·커넥션 풀 누수 방지·월별 범위 파티션 프루닝·지연 차대변 균형 트리거를 검증한다.
@@ -26,11 +26,11 @@ import com.settlebook.api.domain.ledger.LedgerEntryRepository;
 import com.settlebook.api.domain.ledger.LedgerLineEntity;
 import com.settlebook.api.domain.ledger.LedgerLineId;
 import com.settlebook.api.domain.ledger.LedgerLineRepository;
-import com.settlebook.api.domain.ledger.LedgerQueryRepository;
 import com.settlebook.api.domain.tenant.StoreEntity;
 import com.settlebook.api.domain.tenant.StoreRepository;
 import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
+import com.settlebook.api.reconciliation.LedgerQueryRepository;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import java.time.Instant;
 import java.time.LocalDate;

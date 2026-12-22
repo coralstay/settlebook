@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 고객사 정산 정책을 하드코딩하지 않고 JSONB로 버전 보관하면서도 부동소수점 오차와 잘못된 규칙 조합을 막아야 한다.
 // [동작] 모든 비율을 정수 만분율(10,000 bps = 100%)로 표현하고, 콤팩트 생성자에서 쿠폰 분담 합 10,000 bps,
@@ -178,19 +178,19 @@ public record SettlementRuleSpec(
 
 		public AccountCodeMapping {
 			Set<String> seen = new HashSet<>();
-			validateAccountCode(platformReceivable, "platformReceivable", seen);
-			validateAccountCode(taxableSales, "taxableSales", seen);
-			validateAccountCode(exemptSales, "exemptSales", seen);
-			validateAccountCode(vatPayable, "vatPayable", seen);
-			validateAccountCode(deliveryFeePayable, "deliveryFeePayable", seen);
-			validateAccountCode(platformCommissionExpense, "platformCommissionExpense", seen);
-			validateAccountCode(royaltyExpense, "royaltyExpense", seen);
-			validateAccountCode(royaltyPayable, "royaltyPayable", seen);
-			validateAccountCode(hqCouponExpense, "hqCouponExpense", seen);
-			validateAccountCode(storeCouponExpense, "storeCouponExpense", seen);
+			platformReceivable = validateAccountCode(platformReceivable, "platformReceivable", seen);
+			taxableSales = validateAccountCode(taxableSales, "taxableSales", seen);
+			exemptSales = validateAccountCode(exemptSales, "exemptSales", seen);
+			vatPayable = validateAccountCode(vatPayable, "vatPayable", seen);
+			deliveryFeePayable = validateAccountCode(deliveryFeePayable, "deliveryFeePayable", seen);
+			platformCommissionExpense = validateAccountCode(platformCommissionExpense, "platformCommissionExpense", seen);
+			royaltyExpense = validateAccountCode(royaltyExpense, "royaltyExpense", seen);
+			royaltyPayable = validateAccountCode(royaltyPayable, "royaltyPayable", seen);
+			hqCouponExpense = validateAccountCode(hqCouponExpense, "hqCouponExpense", seen);
+			storeCouponExpense = validateAccountCode(storeCouponExpense, "storeCouponExpense", seen);
 		}
 
-		private static void validateAccountCode(String code, String field, Set<String> seen) {
+		private static String validateAccountCode(String code, String field, Set<String> seen) {
 			ContractGuards.requireMaxLength(code, MAX_ACCOUNT_CODE_LENGTH, field);
 			String normalized = code.trim();
 			if (RESERVED_SYSTEM_ACCOUNT_CODES.contains(normalized)) {
@@ -203,6 +203,7 @@ public record SettlementRuleSpec(
 					"Duplicate account code '" + normalized + "' assigned to " + field
 				);
 			}
+			return normalized;
 		}
 		public static AccountCodeMapping koreanStandardDefault() {
 			return new AccountCodeMapping(

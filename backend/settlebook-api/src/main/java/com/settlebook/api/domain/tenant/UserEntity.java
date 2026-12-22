@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 정산 콘솔 사용자의 이메일·비밀번호 해시·소속 테넌트·역할(SUPER_ADMIN, TENANT_ADMIN,
 //   FINANCE_VIEWER)·활성 상태·연속 로그인 실패 잠금(안전성 확보조치 기준 제5조 제6항)·TOTP 2차 인증
@@ -18,12 +18,16 @@
 
 package com.settlebook.api.domain.tenant;
 
+import com.settlebook.api.domain.AssignedIdEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -36,11 +40,17 @@ import org.jspecify.annotations.Nullable;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "users")
-public class UserEntity {
+public class UserEntity extends AssignedIdEntity<UUID> {
+
+	private static final Set<String> ALLOWED_ROLES = Set.of("SUPER_ADMIN", "TENANT_ADMIN", "FINANCE_VIEWER");
 
 	@Id
 	@Column(name = "id", nullable = false, updatable = false)
 	private UUID id;
+
+	@Version
+	@Column(name = "version", nullable = false)
+	private long version;
 
 	@Column(name = "tenant_id")
 	private UUID tenantId;
@@ -120,9 +130,12 @@ public class UserEntity {
 	}
 
 	public void updateAccess(String role, boolean enabled, Instant now) {
+		if (role == null || !ALLOWED_ROLES.contains(role)) {
+			throw new IllegalArgumentException("Unsupported user role: " + role);
+		}
 		this.role = role;
 		this.enabled = enabled;
-		this.updatedAt = now;
+		this.updatedAt = Objects.requireNonNull(now, "now must not be null");
 	}
 
 	public boolean isLockedAt(Instant now) {

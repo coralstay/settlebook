@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 복식부기 분개에 1:1 대응하는 회계 전표의 단건 생성과 전송 상태 전이(PENDING/SENT/FAILED/DEAD_LETTER)를
 //   JPA 영속성 컨텍스트·비관적 잠금·더티 체킹 경계로 일관 관리하고, 순수 DDD AccountingVoucher의 불변식을 영속화한다.
@@ -17,32 +17,36 @@
 
 package com.settlebook.api.domain.voucher;
 
+import com.settlebook.api.domain.AssignedIdEntity;
+import com.settlebook.api.kernel.VoucherStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
-import jakarta.persistence.PostLoad;
-import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
+import jakarta.persistence.Version;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
-import org.springframework.data.domain.Persistable;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "accounting_vouchers")
-public class AccountingVoucherEntity implements Persistable<UUID> {
+public class AccountingVoucherEntity extends AssignedIdEntity<UUID> {
 
 	@Id
 	@Column(name = "id", nullable = false, updatable = false)
 	private UUID id;
+
+	@Version
+	@Column(name = "version", nullable = false)
+	private long version;
 
 	@Column(name = "tenant_id", nullable = false, updatable = false)
 	private UUID tenantId;
@@ -96,9 +100,6 @@ public class AccountingVoucherEntity implements Persistable<UUID> {
 	@Column(name = "batch_lines", columnDefinition = "jsonb", updatable = false)
 	private String batchLinesJson;
 
-	@Transient
-	private boolean isNew = true;
-
 	public AccountingVoucherEntity(
 		UUID id,
 		UUID tenantId,
@@ -120,7 +121,7 @@ public class AccountingVoucherEntity implements Persistable<UUID> {
 		this.ledgerEntryId = ledgerEntryId;
 		this.idempotencyKey = idempotencyKey;
 		this.erpProvider = erpProvider;
-		this.status = status;
+		this.status = VoucherStatus.fromCode(status).name();
 		this.externalVoucherNo = externalVoucherNo;
 		this.attemptCount = attemptCount;
 		this.lastError = lastError;
@@ -132,7 +133,6 @@ public class AccountingVoucherEntity implements Persistable<UUID> {
 		this.batchTotalDebitKrw = null;
 		this.batchEntryCount = 1;
 		this.batchLinesJson = null;
-		this.isNew = true;
 	}
 
 	public static AccountingVoucherEntity createDailyBatch(
@@ -148,9 +148,16 @@ public class AccountingVoucherEntity implements Persistable<UUID> {
 		String batchLinesJson,
 		Instant now
 	) {
+		if (totalDebitKrw <= 0L || entryCount < 1) {
+			throw new IllegalArgumentException("DAILY_STORE_BATCH requires positive totalDebitKrw and entryCount >= 1");
+		}
+		Objects.requireNonNull(storeId, "storeId must not be null");
+		if (batchLinesJson == null || batchLinesJson.isBlank()) {
+			throw new IllegalArgumentException("batchLinesJson must not be blank");
+		}
 		AccountingVoucherEntity entity = new AccountingVoucherEntity(
 			id, tenantId, businessDate, anchorLedgerEntryId, idempotencyKey, erpProvider,
-			"PENDING", null, 0, null, null, now, now
+			VoucherStatus.PENDING.name(), null, 0, null, null, now, now
 		);
 		entity.batchGrouping = "DAILY_STORE_BATCH";
 		entity.batchStoreId = storeId;
@@ -158,17 +165,6 @@ public class AccountingVoucherEntity implements Persistable<UUID> {
 		entity.batchEntryCount = entryCount;
 		entity.batchLinesJson = batchLinesJson;
 		return entity;
-	}
-
-	@Override
-	public boolean isNew() {
-		return isNew;
-	}
-
-	@PostLoad
-	@PostPersist
-	void markNotNew() {
-		this.isNew = false;
 	}
 
 	public void applyDomainState(
@@ -179,11 +175,14 @@ public class AccountingVoucherEntity implements Persistable<UUID> {
 		Instant sentAt,
 		Instant updatedAt
 	) {
-		this.status = status;
+		this.status = VoucherStatus.fromCode(status).name();
+		if (attemptCount < 0) {
+			throw new IllegalArgumentException("attemptCount must be >= 0");
+		}
 		this.externalVoucherNo = externalVoucherNo;
 		this.attemptCount = attemptCount;
 		this.lastError = lastError;
 		this.sentAt = sentAt;
-		this.updatedAt = updatedAt;
+		this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt must not be null");
 	}
 }

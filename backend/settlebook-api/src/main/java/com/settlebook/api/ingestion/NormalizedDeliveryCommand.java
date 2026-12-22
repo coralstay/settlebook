@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 플랫폼별 JSON 어휘 차이를 제거해 정산 엔진과 적재 서비스가 하나의 불변 입력 모델만 다루도록 해야 한다.
 // [동작] 주문·취소 유형, 매장·주문 식별자 길이 상한, 허용 영업 시각 창, 비음수·상한 정수 원(long) 금액을 콤팩트 생성자에서 강제한다.
@@ -48,10 +48,10 @@ public record NormalizedDeliveryCommand(
 	public static final int MAX_EXTERNAL_ORDER_ID_LENGTH = 80;
 
 	public NormalizedDeliveryCommand {
-		ContractGuards.requireMaxLength(platformCode, MAX_PLATFORM_CODE_LENGTH, "platformCode");
-		ContractGuards.requireMaxLength(externalEventId, MAX_EXTERNAL_EVENT_ID_LENGTH, "externalEventId");
-		ContractGuards.requireMaxLength(storeCode, MAX_STORE_CODE_LENGTH, "storeCode");
-		ContractGuards.requireMaxLength(externalOrderId, MAX_EXTERNAL_ORDER_ID_LENGTH, "externalOrderId");
+		platformCode = ContractGuards.requireMaxLength(platformCode, MAX_PLATFORM_CODE_LENGTH, "platformCode").trim();
+		externalEventId = ContractGuards.requireMaxLength(externalEventId, MAX_EXTERNAL_EVENT_ID_LENGTH, "externalEventId").trim();
+		storeCode = ContractGuards.requireMaxLength(storeCode, MAX_STORE_CODE_LENGTH, "storeCode").trim();
+		externalOrderId = ContractGuards.requireMaxLength(externalOrderId, MAX_EXTERNAL_ORDER_ID_LENGTH, "externalOrderId").trim();
 		ContractGuards.requireBusinessTimestampWindow(orderedAt, "orderedAt");
 		validateBoundedAmount("grossAmountKrw", grossAmountKrw);
 		validateBoundedAmount("deliveryFeeKrw", deliveryFeeKrw);

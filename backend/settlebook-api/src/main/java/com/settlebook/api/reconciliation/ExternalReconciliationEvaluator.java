@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 합계 금액(SUM)만 비교하는 1계층 내부 대사는 웹훅 미발송 누락, 외부 회계 수동 삭제·유령 전표,
 //   +X/-X 상쇄 착시, 규칙 단가 차이를 놓치므로 주문·멱등 키 단위의 순수 집합 차집합 평가기가 필요하다.
@@ -47,6 +47,26 @@ public class ExternalReconciliationEvaluator {
 		@NonNull List<InternalSentVoucherRecord> internalSentVouchers,
 		@NonNull List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers
 	) {
+		return evaluate(
+			businessDate,
+			internalRun,
+			externalPlatformOrders,
+			!externalPlatformOrders.isEmpty(),
+			internalOrders,
+			internalSentVouchers,
+			externalErpVouchers
+		);
+	}
+
+	public static ExternalGroundTruthReport evaluate(
+		@NonNull LocalDate businessDate,
+		@NonNull ReconciliationService.ReconciliationRunView internalRun,
+		@NonNull List<ExternalPlatformOrderItem> externalPlatformOrders,
+		boolean verifyPlatformStatement,
+		@NonNull List<InternalOrderRecord> internalOrders,
+		@NonNull List<InternalSentVoucherRecord> internalSentVouchers,
+		@NonNull List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers
+	) {
 		// Axis 1: External Delivery Platform Statement <-> Internal Settlebook normalized_orders
 		Map<String, Long> extOrderByKey = new LinkedHashMap<>();
 		for (ExternalPlatformOrderItem item : externalPlatformOrders) {
@@ -55,15 +75,19 @@ public class ExternalReconciliationEvaluator {
 				throw new IllegalArgumentException("Duplicate external platform order key in statement: " + key);
 			}
 		}
-		Map<String, Long> intOrderByKey = new LinkedHashMap<>();
-		for (InternalOrderRecord item : internalOrders) {
-			intOrderByKey.put(normalizeOrderKey(item.platformCode(), item.externalOrderId()), item.netPaymentKrw());
-		}
 
 		List<String> missingInSettlebook = new ArrayList<>();
 		List<String> extraInSettlebook = new ArrayList<>();
 		List<String> platformAmountDrifts = new ArrayList<>();
-		if (!externalPlatformOrders.isEmpty()) {
+		Map<String, Long> intOrderByKey = new LinkedHashMap<>();
+		for (InternalOrderRecord item : internalOrders) {
+			String key = normalizeOrderKey(item.platformCode(), item.externalOrderId());
+			if (intOrderByKey.put(key, item.netPaymentKrw()) != null) {
+				extraInSettlebook.add("DUPLICATE_INTERNAL:" + key);
+			}
+		}
+
+		if (verifyPlatformStatement) {
 			for (Map.Entry<String, Long> ext : extOrderByKey.entrySet()) {
 				Long internalAmt = intOrderByKey.get(ext.getKey());
 				if (internalAmt == null) {
@@ -80,18 +104,24 @@ public class ExternalReconciliationEvaluator {
 		}
 
 		// Axis 2: Internal SENT accounting_vouchers <-> External Accounting ERP stored vouchers
-		Map<String, InternalSentVoucherRecord> intVoucherByKey = new LinkedHashMap<>();
-		for (InternalSentVoucherRecord item : internalSentVouchers) {
-			intVoucherByKey.put(item.idempotencyKey(), item);
-		}
-		Map<String, VoucherDispatchService.ExternalErpVoucherSnapshot> extVoucherByKey = new LinkedHashMap<>();
-		for (VoucherDispatchService.ExternalErpVoucherSnapshot item : externalErpVouchers) {
-			extVoucherByKey.put(item.idempotencyKey(), item);
-		}
-
 		List<String> missingInExternalErp = new ArrayList<>();
 		List<String> orphanInExternalErp = new ArrayList<>();
 		List<String> erpAmountDrifts = new ArrayList<>();
+		Map<String, InternalSentVoucherRecord> intVoucherByKey = new LinkedHashMap<>();
+		for (InternalSentVoucherRecord item : internalSentVouchers) {
+			String key = item.idempotencyKey().trim();
+			if (intVoucherByKey.put(key, item) != null) {
+				missingInExternalErp.add("DUPLICATE_INTERNAL_VOUCHER:" + key);
+			}
+		}
+		Map<String, VoucherDispatchService.ExternalErpVoucherSnapshot> extVoucherByKey = new LinkedHashMap<>();
+		for (VoucherDispatchService.ExternalErpVoucherSnapshot item : externalErpVouchers) {
+			String key = item.idempotencyKey().trim();
+			if (extVoucherByKey.put(key, item) != null) {
+				orphanInExternalErp.add("DUPLICATE_EXTERNAL_ERP:" + key);
+			}
+		}
+
 		for (Map.Entry<String, InternalSentVoucherRecord> sent : intVoucherByKey.entrySet()) {
 			VoucherDispatchService.ExternalErpVoucherSnapshot ext = extVoucherByKey.get(sent.getKey());
 			if (ext == null) {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-22'
 // ---
 // [왜] business_date 기준 월별 범위 파티셔닝이 적용된 ledger_lines 테이블의 복합 기본 키
 //   (id, business_date)를 JPA 엔티티 식별자로 정확히 표현해야 한다.
@@ -27,6 +27,8 @@ import java.util.UUID;
 
 @Embeddable
 public class LedgerLineId implements Serializable {
+
+	private static final long serialVersionUID = 1L;
 
 	@Column(name = "id", nullable = false, updatable = false)
 	private UUID id;

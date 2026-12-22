@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 운영 서비스(DeliveryEventIngestionService·VoucherDispatchService·ReconciliationService)의 안전한 동시성 제어 구현을
 //   실험 플래그로 오염시키지 않고, 실제 PostgreSQL 18에서 A/B/C 무게중심 전략 차이를 실측 비교해야 한다.
@@ -25,7 +25,9 @@ import static com.settlebook.api.jooq.Tables.NORMALIZED_ORDERS;
 import static com.settlebook.api.jooq.Tables.RAW_DELIVERY_EVENTS;
 import static com.settlebook.api.jooq.Tables.STORES;
 
+import com.settlebook.api.kernel.EntrySide;
 import com.settlebook.api.kernel.VoucherStatus;
+import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -47,6 +49,7 @@ import org.springframework.stereotype.Repository;
 class ConcurrencyLabExperimentRepository {
 
 	private final DSLContext dsl;
+	private final TenantTransactionExecutor tenantTx;
 
 	void lockStoreForUpdate(UUID storeId) {
 		dsl.select(STORES.ID)
@@ -243,11 +246,7 @@ class ConcurrencyLabExperimentRepository {
 	}
 
 	boolean tryAcquireAdvisoryLock(UUID tenantId, LocalDate businessDate) {
-		String key = "concurrency-lab-recon:" + tenantId + ":" + businessDate;
-		Boolean acquired = dsl.fetchValue(
-			DSL.field("pg_try_advisory_xact_lock(hashtextextended({0}, 0))", Boolean.class, DSL.val(key))
-		);
-		return Boolean.TRUE.equals(acquired);
+		return tenantTx.tryAcquireAdvisoryXactLock("concurrency-lab-recon:" + tenantId + ":" + businessDate);
 	}
 
 	long sumOrderNetPayments(LocalDate businessDate) {
@@ -260,7 +259,7 @@ class ConcurrencyLabExperimentRepository {
 	}
 
 	long sumLedgerPlatformMovement(LocalDate businessDate) {
-		Field<Long> signedAmount = DSL.when(LEDGER_LINES.ENTRY_SIDE.eq("DEBIT"), LEDGER_LINES.AMOUNT_KRW)
+		Field<Long> signedAmount = DSL.when(LEDGER_LINES.ENTRY_SIDE.eq(EntrySide.DEBIT.name()), LEDGER_LINES.AMOUNT_KRW)
 			.otherwise(LEDGER_LINES.AMOUNT_KRW.neg());
 		return dsl.select(DSL.coalesce(DSL.sum(signedAmount), BigDecimal.ZERO))
 			.from(LEDGER_LINES)
@@ -276,12 +275,11 @@ class ConcurrencyLabExperimentRepository {
 	}
 
 	int countPendingVouchers(LocalDate businessDate) {
-		Integer count = dsl.selectCount()
-			.from(ACCOUNTING_VOUCHERS)
-			.where(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(businessDate))
-			.and(ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.PENDING.name()))
-			.fetchOne(0, Integer.class);
-		return count != null ? count : 0;
+		return dsl.fetchCount(
+			ACCOUNTING_VOUCHERS,
+			ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(businessDate)
+				.and(ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.PENDING.name()))
+		);
 	}
 
 	record DailySummarySnapshot(int orderCount, long grossSalesKrw, long royaltyFeeKrw) {

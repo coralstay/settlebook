@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 운영자가 특정 배달 주문 번호로 주문-원장-회계 전표를 1:1 추적하고, 마감 기간을 침범하지 않으면서
 //   정수 반올림 규칙·과세/면세 혼합 안분·누적 부가가치세 상한·배달비 분해를 지켜 부분 환불(PARTIALLY_CANCELLED)을 멱등 실행해야 한다.
@@ -26,6 +26,7 @@ import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleEntity;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleRepository;
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.kernel.MoneyKrw;
 import com.settlebook.api.kernel.OrderStatus;
 import com.settlebook.api.kernel.OutboxFlushRequestedEvent;
 import com.settlebook.api.settlement.rule.RoundingStrategy;
@@ -88,14 +89,14 @@ public class OrderService {
 	) {
 		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "orders");
 		int limit = Math.clamp(requestedLimit, MIN_LIST_LIMIT, MAX_LIST_LIMIT);
-		return tenantTx.executeAsTenant(
+		return tenantTx.executeAsTenantReadOnly(
 			tenantId,
 			() -> orderRepository.findOrders(from, to, storeId, platformCode, status, query, limit)
 		);
 	}
 
 	public OrderDetailView getOrderDetail(@NonNull UUID tenantId, @NonNull UUID orderId) {
-		return tenantTx.executeAsTenant(tenantId, () -> orderRepository.findOrderDetail(orderId)
+		return tenantTx.executeAsTenantReadOnly(tenantId, () -> orderRepository.findOrderDetail(orderId)
 			.orElseThrow(() -> new NoSuchElementException("Order not found: " + orderId)));
 	}
 
@@ -130,18 +131,29 @@ public class OrderService {
 			long originalVatKrw = origMeta != null
 				? orderRepository.sumOriginalVatKrw(origMeta.entryId(), order.getBusinessDate(), ruleContext.accounts().vatPayable())
 				: PartialRefundCalculator.estimateOriginalVatKrw(order.getGrossAmountKrw(), order.getVatExemptKrw(), ruleContext.rounding());
+			long originalNetTaxableGrossKrw = origMeta != null
+				? orderRepository.sumOriginalTaxableGrossKrw(
+					origMeta.entryId(),
+					order.getBusinessDate(),
+					ruleContext.accounts().taxableSales(),
+					ruleContext.accounts().vatPayable()
+				)
+				: Math.max(0L, order.getGrossAmountKrw() - order.getVatExemptKrw());
 			long alreadyRefundedVatKrw = orderRepository.sumAlreadyRefundedVatKrw(orderId, ruleContext.accounts().vatPayable());
 
 			PartialRefundCalculator.PartialRefundBreakdown breakdown = PartialRefundCalculator.calculate(
-				order.getGrossAmountKrw(),
-				order.getDeliveryFeeKrw(),
-				order.getVatExemptKrw(),
-				order.getNetPaymentKrw(),
-				alreadyRefunded,
-				originalVatKrw,
-				alreadyRefundedVatKrw,
-				cmd.refundAmountKrw(),
-				ruleContext.rounding()
+				new PartialRefundCalculator.PartialRefundInput(
+					MoneyKrw.of(order.getGrossAmountKrw()),
+					MoneyKrw.of(order.getDeliveryFeeKrw()),
+					MoneyKrw.of(order.getVatExemptKrw()),
+					MoneyKrw.of(order.getNetPaymentKrw()),
+					MoneyKrw.of(alreadyRefunded),
+					MoneyKrw.of(originalVatKrw),
+					MoneyKrw.of(originalNetTaxableGrossKrw),
+					MoneyKrw.of(alreadyRefundedVatKrw),
+					MoneyKrw.of(cmd.refundAmountKrw()),
+					ruleContext.rounding()
+				)
 			);
 
 			String newStatus = breakdown.nextStatus().name();
@@ -205,17 +217,12 @@ public class OrderService {
 	}
 
 	private NormalizedOrderEntity acquireLocksAndLoadOrder(UUID tenantId, UUID orderId, Instant now) {
-		// Match ingestion lock hierarchy: accounting-period shared -> store FOR NO KEY UPDATE -> order FOR NO KEY UPDATE
+		// Match ingestion lock hierarchy: accounting-period shared -> store FOR NO KEY UPDATE -> order FOR NO KEY UPDATE.
+		// Locking the store unconditionally prevents write skew across FLAT_RATE -> TIERED_PROGRESSIVE rule transitions (H6).
 		tenantTx.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
 		UUID storeIdForLock = orderRepository.findOrderStoreId(orderId)
 			.orElseThrow(() -> new NoSuchElementException("Order not found: " + orderId));
-		SettlementRuleSpec activeRuleSpec = ruleRepository.findEffectiveRule(tenantId, now)
-			.map(r -> parseRuleSpec(tenantId, r))
-			.orElse(null);
-		if (activeRuleSpec != null
-			&& activeRuleSpec.royaltyPolicy().type() == SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE) {
-			orderRepository.lockStoreForNoKeyUpdate(storeIdForLock);
-		}
+		orderRepository.lockStoreForNoKeyUpdate(storeIdForLock);
 		return orderRepository.findOrderForUpdate(orderId)
 			.filter(o -> tenantId.equals(o.getTenantId()))
 			.orElseThrow(() -> new NoSuchElementException("Order not found: " + orderId));
@@ -256,8 +263,14 @@ public class OrderService {
 		NormalizedOrderEntity order,
 		LocalDate refundBusinessDate
 	) {
+		if (refundBusinessDate.isBefore(order.getBusinessDate())) {
+			throw new IllegalArgumentException(
+				"Partial refund businessDate (" + refundBusinessDate
+					+ ") cannot precede original order businessDate (" + order.getBusinessDate() + ")"
+			);
+		}
 		LocalDate closedThrough = accountingPeriodJpaRepository
-			.findTopByTenantIdOrderByCreatedAtDescIdDesc(tenantId)
+			.findTopByTenantIdOrderBySequenceNoDescCreatedAtDescIdDesc(tenantId)
 			.map(AccountingPeriodEntity::getClosedThroughDate)
 			.orElse(null);
 		if (closedThrough != null && !refundBusinessDate.isAfter(closedThrough)) {
@@ -278,18 +291,18 @@ public class OrderService {
 			? origMeta.ruleVersion()
 			: ruleRepository.findTopByTenantIdOrderByVersionDesc(tenantId)
 				.map(TenantSettlementRuleEntity::getVersion)
-				.orElse(1);
+				.orElseThrow(() -> new IllegalStateException("No settlement rule found for tenant " + tenantId));
 		SettlementRuleSpec orderRuleSpec = ruleRepository
 			.findByTenantIdAndVersion(tenantId, ruleVersion)
 			.map(r -> parseRuleSpec(tenantId, r))
-			.orElse(null);
-		SettlementRuleSpec.AccountCodeMapping accounts = orderRuleSpec != null
-			? orderRuleSpec.accounts()
-			: SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault();
-		RoundingStrategy rounding = roundingRegistry.resolve(
-			orderRuleSpec != null ? orderRuleSpec.roundingMode() : SettlementRuleSpec.RoundingMode.HALF_UP
+			.orElseThrow(() -> new IllegalStateException(
+				"Settlement rule v" + ruleVersion + " missing for tenant " + tenantId
+			));
+		return new RefundRuleContext(
+			ruleVersion,
+			orderRuleSpec.accounts(),
+			roundingRegistry.resolve(orderRuleSpec.roundingMode())
 		);
-		return new RefundRuleContext(ruleVersion, accounts, rounding);
 	}
 
 	private static String truncate(String value, int maxLen) {
@@ -303,13 +316,14 @@ public class OrderService {
 	) {
 	}
 
-	private @Nullable SettlementRuleSpec parseRuleSpec(UUID tenantId, TenantSettlementRuleEntity entity) {
+	private SettlementRuleSpec parseRuleSpec(UUID tenantId, TenantSettlementRuleEntity entity) {
 		try {
 			return objectMapper.readValue(entity.getRuleSpec(), SettlementRuleSpec.class);
 		} catch (JacksonException ex) {
-			log.warn("Failed to parse settlement rule spec tenantId={} version={}; falling back to defaults",
-				tenantId, entity.getVersion(), ex);
-			return null;
+			log.error("Corrupted settlement rule JSONB tenantId={} version={}", tenantId, entity.getVersion(), ex);
+			throw new IllegalStateException(
+				"Corrupted settlement rule specification for version " + entity.getVersion()
+			);
 		}
 	}
 

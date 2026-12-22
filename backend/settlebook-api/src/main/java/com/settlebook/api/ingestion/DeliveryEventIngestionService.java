@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 중복·지연 배달 웹훅이 유입되어도 원장 이중 기장과 회계 전표 누락 없이 고객사 격리 상태로 원자 반영하고,
 //   마감된 회계 기간의 과거 정산을 변조하지 않으면서 지연 취소를 개방 영업일로 안전하게 역분개해야 한다.
@@ -164,6 +164,7 @@ public class DeliveryEventIngestionService {
 				cmd.orderedAt(),
 				ruleSpec.businessDayCutoffHour()
 			);
+			ContractGuards.requireBusinessDateWindow(businessDate, "businessDate");
 
 			// Deduplicate raw event BEFORE acquiring store row lock so duplicate webhook storms never block healthy orders
 			UUID rawEventId = UUID.randomUUID();
@@ -171,13 +172,15 @@ public class DeliveryEventIngestionService {
 				rawEventId, tenantId, businessDate, cmd, signatureHeader, rawPayloadJson, now
 			);
 			if (!inserted) {
+				verifyDuplicateWebhookMatchesStoredEvent(cmd, businessDate);
 				return IngestionOutcome.duplicateIgnored(tenantId, cmd, businessDate);
 			}
 
 			// Serialize against concurrent accounting period close/reopen without blocking parallel order ingestion
 			tenantTx.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
 
-			if (ruleSpec.royaltyPolicy().type() == SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE) {
+			if (cmd.eventType() == NormalizedDeliveryCommand.EventType.ORDER_CANCELLED
+				|| ruleSpec.royaltyPolicy().type() == SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE) {
 				ingestionRepository.lockStoreForNoKeyUpdate(storeId);
 			}
 
@@ -216,7 +219,9 @@ public class DeliveryEventIngestionService {
 			);
 		}
 		long monthToDateSales = ruleSpec.royaltyPolicy().type() == SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE
-			? Math.max(0L, ingestionRepository.findMonthToDateGrossSalesKrw(storeId, businessDate))
+			? Math.max(0L, ingestionRepository.findMonthToDateRoyaltySalesKrw(
+				storeId, businessDate, ruleSpec.royaltyPolicy().excludeDeliveryFee()
+			))
 			: 0L;
 		SettlementOrderInput input = new SettlementOrderInput(
 			cmd.platformCode(),
@@ -281,6 +286,11 @@ public class DeliveryEventIngestionService {
 				"Order has already been partially refunded; complete refund via partial-refund API: " + order.id()
 			);
 		}
+		if (reversalDate.isBefore(order.businessDate())) {
+			throw new IllegalArgumentException(
+				"Cancellation businessDate (" + reversalDate + ") cannot precede original order businessDate (" + order.businessDate() + ")"
+			);
+		}
 
 		LocalDate closedThroughDate = resolveClosedThroughDate(tenantId);
 		LocalDate effectiveReversalDate = (closedThroughDate != null && !reversalDate.isAfter(closedThroughDate))
@@ -310,11 +320,9 @@ public class DeliveryEventIngestionService {
 		SettlementRuleSpec.AccountCodeMapping origAcc = ruleRepository
 			.findByTenantIdAndVersion(tenantId, original.ruleVersion())
 			.map(r -> parseRuleSpec(tenantId, r).accounts())
-			.orElseGet(() -> {
-				log.warn("Original settlement rule v{} not found for tenantId={} orderId={}; falling back to Korean standard accounts",
-					original.ruleVersion(), tenantId, order.id());
-				return SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault();
-			});
+			.orElseThrow(() -> new IllegalStateException(
+				"Original settlement rule v" + original.ruleVersion() + " missing for tenantId=" + tenantId + " orderId=" + order.id()
+			));
 
 		DailySettlementDelta reversalDelta = DailySettlementDelta.forCancelledOrder(order, original.draft(), origAcc);
 		ingestionRepository.applyDailySettlementDelta(
@@ -323,8 +331,43 @@ public class DeliveryEventIngestionService {
 		return IngestionOutcome.reversed(tenantId, cmd, effectiveReversalDate, reversalEntryId, voucherId);
 	}
 
+	private void verifyDuplicateWebhookMatchesStoredEvent(NormalizedDeliveryCommand incoming, LocalDate businessDate) {
+		ingestionRepository.findExistingRawEvent(incoming.platformCode(), incoming.externalEventId(), businessDate)
+			.ifPresent(existing -> {
+				if (!incoming.eventType().name().equals(existing.eventType())) {
+					throw new IllegalStateException(
+						"Conflicting eventType reused existing externalEventId: " + incoming.externalEventId()
+					);
+				}
+				try {
+					JsonNode existingNode = objectMapper.readTree(existing.payloadJson());
+					NormalizedDeliveryCommand stored = normalizerRegistry.resolve(incoming.platformCode()).normalize(existingNode);
+					boolean sameCoreFields = stored.storeCode().equals(incoming.storeCode())
+						&& stored.externalOrderId().equals(incoming.externalOrderId())
+						&& stored.grossAmountKrw() == incoming.grossAmountKrw()
+						&& stored.deliveryFeeKrw() == incoming.deliveryFeeKrw()
+						&& stored.platformCouponKrw() == incoming.platformCouponKrw()
+						&& stored.hqCouponKrw() == incoming.hqCouponKrw()
+						&& stored.storeCouponKrw() == incoming.storeCouponKrw()
+						&& stored.sharedPromoCouponKrw() == incoming.sharedPromoCouponKrw()
+						&& stored.vatExemptKrw() == incoming.vatExemptKrw();
+					if (!sameCoreFields) {
+						throw new IllegalStateException(
+							"Conflicting webhook payload reused existing externalEventId: " + incoming.externalEventId()
+						);
+					}
+				} catch (IllegalStateException ex) {
+					throw ex;
+				} catch (Exception ex) {
+					throw new IllegalStateException(
+						"Stored raw webhook payload corrupted for externalEventId: " + incoming.externalEventId()
+					);
+				}
+			});
+	}
+
 	private @Nullable LocalDate resolveClosedThroughDate(UUID tenantId) {
-		return accountingPeriodRepository.findTopByTenantIdOrderByCreatedAtDescIdDesc(tenantId)
+		return accountingPeriodRepository.findTopByTenantIdOrderBySequenceNoDescCreatedAtDescIdDesc(tenantId)
 			.map(AccountingPeriodEntity::getClosedThroughDate)
 			.orElse(null);
 	}

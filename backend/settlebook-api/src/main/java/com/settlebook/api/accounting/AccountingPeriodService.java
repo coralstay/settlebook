@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 마감된 영업일의 과거 원장·대사 집계가 변조되지 않도록 기간 잠금과 변경 감사 이력을 제공하고,
 //   1인 운영자 환경에서도 필수 사유·불변 감사 기록으로 수동 보정 전표(ADJUSTMENT)를 안전하게 발행해야 한다.
@@ -75,9 +75,9 @@ public class AccountingPeriodService {
 
 	public AccountingPeriodStatusView getPeriodStatus(@NonNull UUID tenantId, @NonNull String actorRole) {
 		boolean dualApprovalRequired = isDualApprovalRequired(tenantId, actorRole);
-		return tenantTx.executeAsTenant(tenantId, () -> {
+		return tenantTx.executeAsTenantReadOnly(tenantId, () -> {
 			List<AccountingPeriodEntity> history =
-				accountingPeriodJpaRepository.findTop50ByTenantIdOrderByCreatedAtDescIdDesc(tenantId);
+				accountingPeriodJpaRepository.findTop50ByTenantIdOrderBySequenceNoDescCreatedAtDescIdDesc(tenantId);
 			LocalDate currentClosedThrough = history.isEmpty() ? null : history.getFirst().getClosedThroughDate();
 			List<AccountingPeriodEventView> events = history.stream()
 				.map(AccountingPeriodEventView::from)
@@ -103,22 +103,33 @@ public class AccountingPeriodService {
 		ContractGuards.requireNonBlank(reason, "reason");
 		ContractGuards.requireMaxLength(reason, 500, "reason");
 		ContractGuards.requireNonBlank(actorEmail, "actorEmail");
-		Instant now = clock.instant();
 		// Period close is a one-way protective lock without a second approver; never label a null-approver row DUAL_APPROVED.
 		String approvalMode = MODE_SOLO;
 
 		return tenantTx.executeAsTenant(tenantId, () -> {
 			tenantTx.acquireAdvisoryXactLock("accounting-period:" + tenantId);
-			LocalDate previousClosed = resolveClosedThroughDate(tenantId);
+			Instant now = clock.instant();
+			Optional<AccountingPeriodEntity> latest =
+				accountingPeriodJpaRepository.findTopByTenantIdOrderBySequenceNoDescCreatedAtDescIdDesc(tenantId);
+			LocalDate previousClosed = latest.map(AccountingPeriodEntity::getClosedThroughDate).orElse(null);
 			if (previousClosed != null && !closedThroughDate.isAfter(previousClosed)) {
 				throw new IllegalStateException(
 					"closedThroughDate (" + closedThroughDate + ") must be after current closed date (" + previousClosed + ")"
 				);
 			}
+			long pendingBlockers = adjustmentRepository.countPendingPeriodCloseBlockers(tenantId, closedThroughDate);
+			if (pendingBlockers > 0L) {
+				throw new IllegalStateException(
+					"Cannot close accounting period through " + closedThroughDate
+						+ ": " + pendingBlockers + " unvouchered ledger entries or unresolved vouchers remain"
+				);
+			}
+			long nextSeq = latest.map(e -> e.getSequenceNo() + 1L).orElse(1L);
 			AccountingPeriodEntity saved = accountingPeriodJpaRepository.saveAndFlush(
 				new AccountingPeriodEntity(
 					UUID.randomUUID(),
 					tenantId,
+					nextSeq,
 					ACTION_CLOSED,
 					closedThroughDate,
 					previousClosed,
@@ -139,7 +150,7 @@ public class AccountingPeriodService {
 				"ACCOUNTING_PERIOD",
 				saved.getId().toString(),
 				SecurityAuditService.OUTCOME_SUCCESS,
-				"closedThrough=" + closedThroughDate + ",previous=" + previousClosed + ",mode=" + approvalMode
+				"closedThrough=" + closedThroughDate + ",previous=" + previousClosed + ",seq=" + nextSeq + ",mode=" + approvalMode
 			));
 			return AccountingPeriodEventView.from(saved);
 		});
@@ -160,13 +171,15 @@ public class AccountingPeriodService {
 		ContractGuards.requireNonBlank(reason, "reason");
 		ContractGuards.requireMaxLength(reason, 500, "reason");
 		ContractGuards.requireNonBlank(actorEmail, "actorEmail");
-		Instant now = clock.instant();
 
 		return tenantTx.executeAsTenant(tenantId, () -> {
 			tenantTx.acquireAdvisoryXactLock("accounting-period:" + tenantId);
+			Instant now = clock.instant();
 			String approvalMode = resolveApprovalModeAndValidate(tenantId, actorUserId, actorRole, approverUserId);
 			UUID verifiedApproverId = MODE_DUAL.equals(approvalMode) ? approverUserId : null;
-			LocalDate previousClosed = resolveClosedThroughDate(tenantId);
+			Optional<AccountingPeriodEntity> latest =
+				accountingPeriodJpaRepository.findTopByTenantIdOrderBySequenceNoDescCreatedAtDescIdDesc(tenantId);
+			LocalDate previousClosed = latest.map(AccountingPeriodEntity::getClosedThroughDate).orElse(null);
 			if (previousClosed == null) {
 				throw new IllegalStateException("Accounting period is already fully open");
 			}
@@ -175,10 +188,12 @@ public class AccountingPeriodService {
 					"newClosedThroughDate (" + newClosedThroughDate + ") must be before current closed date (" + previousClosed + ")"
 				);
 			}
+			long nextSeq = latest.map(e -> e.getSequenceNo() + 1L).orElse(1L);
 			AccountingPeriodEntity saved = accountingPeriodJpaRepository.saveAndFlush(
 				new AccountingPeriodEntity(
 					UUID.randomUUID(),
 					tenantId,
+					nextSeq,
 					ACTION_REOPENED,
 					newClosedThroughDate,
 					previousClosed,
@@ -200,7 +215,7 @@ public class AccountingPeriodService {
 				saved.getId().toString(),
 				SecurityAuditService.OUTCOME_SUCCESS,
 				"newClosedThrough=" + newClosedThroughDate + ",previous=" + previousClosed
-					+ ",mode=" + approvalMode + ",approver=" + verifiedApproverId
+					+ ",seq=" + nextSeq + ",mode=" + approvalMode + ",approver=" + verifiedApproverId
 			));
 			return AccountingPeriodEventView.from(saved);
 		});
@@ -319,7 +334,7 @@ public class AccountingPeriodService {
 
 	private @Nullable LocalDate resolveClosedThroughDate(UUID tenantId) {
 		return accountingPeriodJpaRepository
-			.findTopByTenantIdOrderByCreatedAtDescIdDesc(tenantId)
+			.findTopByTenantIdOrderBySequenceNoDescCreatedAtDescIdDesc(tenantId)
 			.map(AccountingPeriodEntity::getClosedThroughDate)
 			.orElse(null);
 	}

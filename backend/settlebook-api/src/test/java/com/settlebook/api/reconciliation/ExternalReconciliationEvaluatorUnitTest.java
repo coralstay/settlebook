@@ -1,16 +1,16 @@
 // ---
 // title: settlebook-api/test/reconciliation/ExternalReconciliationEvaluatorUnitTest
-// description: '2계층 외부 정본 대사 순수 평가기(ExternalReconciliationEvaluator) 6종 차집합·중복 키 차단·원인 분류 PIT 변이 사멸 단위 테스트'
+// description: '2계층 외부 정본 대사 순수 평가기(ExternalReconciliationEvaluator) 6종 차집합·중복 키 차단(외부/내부/ERP)·명시적 빈 명세서 검증(H8) 단위 테스트'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
-// [왜] ExternalReconciliationEvaluator의 6종 차집합 판정과 원인 코드·경보 플래그 분기에서 변이(PIT)가 살아남지 않도록
-//   외부 I/O 없는 순수 단위 테스트로 모든 분기와 경계값을 100% 검증해야 한다.
-// [동작] 완전 일치, 플랫폼 누락/잉여/단가 차이, ERP 누락/고아(전표번호 유무)/금액 차이, 중복 외부 키 예외,
-//   1계층 PIPELINE_IN_FLIGHT(비경보) 및 MISMATCHED(경보) 전파를 각각 검증한다.
+// [왜] ExternalReconciliationEvaluator의 6종 차집합 판정과 중복 키 검출(C1)·명시적 빈 플랫폼 명세서 검증(H8)·
+//   원인 코드·경보 플래그 분기에서 변이(PIT)가 살아남지 않도록 외부 I/O 없는 순수 단위 테스트로 검증해야 한다.
+// [동작] 완전 일치, 플랫폼 누락/잉여/단가 차이, ERP 누락/고아(전표번호 유무)/금액 차이, 중복 외부·내부·ERP 키 차단,
+//   verifyPlatformStatement=true일 때 빈 외부 명세서로 잉여 내부 주문을 포착하는 시나리오를 검증한다.
 // [확인] ./gradlew :settlebook-api:test --tests ExternalReconciliationEvaluatorUnitTest :settlebook-api:pitest
 // [한계] 영속 저장 및 외부 HTTP 호출은 AccountingPeriodAndExternalReconIntegrationTest가 검증한다.
 
@@ -106,7 +106,7 @@ class ExternalReconciliationEvaluatorUnitTest {
 	}
 
 	@Test
-	void skipsPlatformAxisWhenExternalStatementEmptyAndPropagatesInternalStatus() {
+	void distinguishesSkippedEmptyStatementFromExplicitZeroOrderPlatformStatement() {
 		var inFlight = ExternalReconciliationEvaluator.evaluate(
 			DAY,
 			runView("MISMATCHED", "PIPELINE_IN_FLIGHT", false),
@@ -119,6 +119,21 @@ class ExternalReconciliationEvaluatorUnitTest {
 		assertThat(inFlight.alertable()).isFalse();
 		assertThat(inFlight.reasonCodes()).containsExactly("PIPELINE_IN_FLIGHT");
 		assertThat(inFlight.extraInSettlebookOrders()).isEmpty();
+
+		// H8: Explicit verifyPlatformStatement=true with empty external list flags extra internal order!
+		var explicitEmpty = ExternalReconciliationEvaluator.evaluate(
+			DAY,
+			runView("MATCHED", "MATCHED", false),
+			List.of(),
+			true,
+			List.of(new InternalOrderRecord("BAEMIN_SIM", "ORD-PHANTOM", 30_000L)),
+			List.of(),
+			List.of()
+		);
+		assertThat(explicitEmpty.status()).isEqualTo("MISMATCHED");
+		assertThat(explicitEmpty.alertable()).isTrue();
+		assertThat(explicitEmpty.reasonCodes()).containsExactly("EXTERNAL_PLATFORM_DRIFT");
+		assertThat(explicitEmpty.extraInSettlebookOrders()).containsExactly("BAEMIN_SIM:ORD-PHANTOM");
 
 		var hardMismatch = ExternalReconciliationEvaluator.evaluate(
 			DAY,
@@ -133,7 +148,7 @@ class ExternalReconciliationEvaluatorUnitTest {
 	}
 
 	@Test
-	void rejectsDuplicateExternalPlatformOrderKeysAndEmptyReasonCodes() {
+	void rejectsDuplicateKeysAcrossAllThreeInputsAndEmptyReasonCodes() {
 		assertThatThrownBy(() -> ExternalReconciliationEvaluator.evaluate(
 			DAY,
 			runView("MATCHED", "MATCHED", false),
@@ -147,6 +162,40 @@ class ExternalReconciliationEvaluatorUnitTest {
 		))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("Duplicate external platform order key");
+
+		// C1: Duplicate internal order key (e.g. untrimmed whitespace collision) is surfaced as alertable MISMATCHED drift
+		var dupInternal = ExternalReconciliationEvaluator.evaluate(
+			DAY,
+			runView("MATCHED", "MATCHED", false),
+			List.of(new ExternalPlatformOrderItem("BAEMIN_SIM", "ORD-1", 20_000L)),
+			true,
+			List.of(
+				new InternalOrderRecord("BAEMIN_SIM", "ORD-1", 10_000L),
+				new InternalOrderRecord("baemin_sim", " ORD-1 ", 20_000L)
+			),
+			List.of(),
+			List.of()
+		);
+		assertThat(dupInternal.status()).isEqualTo("MISMATCHED");
+		assertThat(dupInternal.alertable()).isTrue();
+		assertThat(dupInternal.extraInSettlebookOrders()).contains("DUPLICATE_INTERNAL:BAEMIN_SIM:ORD-1");
+
+		// C1: Duplicate external ERP idempotencyKey is surfaced as alertable MISMATCHED orphan drift
+		var dupErp = ExternalReconciliationEvaluator.evaluate(
+			DAY,
+			runView("MATCHED", "MATCHED", false),
+			List.of(),
+			false,
+			List.of(),
+			List.of(new InternalSentVoucherRecord("VCH:1", "ERP-1", 10_000L)),
+			List.of(
+				new ExternalErpVoucherSnapshot("ERP-1", "VCH:1", DAY, "ORIGINAL", 10_000L),
+				new ExternalErpVoucherSnapshot("ERP-2", " VCH:1 ", DAY, "ORIGINAL", 10_000L)
+			)
+		);
+		assertThat(dupErp.status()).isEqualTo("MISMATCHED");
+		assertThat(dupErp.alertable()).isTrue();
+		assertThat(dupErp.orphanInExternalErpVouchers()).contains("DUPLICATE_EXTERNAL_ERP:VCH:1");
 
 		assertThatThrownBy(() -> new ExternalReconciliationEvaluator.ExternalGroundTruthReport(
 			DAY, "MATCHED", false, List.of(), runView("MATCHED", "MATCHED", false),

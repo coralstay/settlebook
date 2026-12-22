@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 취소 웹훅 처리 시 단건 주문의 배타 잠금과 상태 전이(COMPLETED -> CANCELLED)를
 //   순수 DDD NormalizedOrder 도메인 규칙과 Spring Data JPA 영속성 컨텍스트로 일관 관리해야 한다.
@@ -17,12 +17,16 @@
 
 package com.settlebook.api.domain.order;
 
+import com.settlebook.api.domain.AssignedIdEntity;
+import com.settlebook.api.kernel.OrderStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -32,11 +36,15 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "normalized_orders")
-public class NormalizedOrderEntity {
+public class NormalizedOrderEntity extends AssignedIdEntity<UUID> {
 
 	@Id
 	@Column(name = "id", nullable = false, updatable = false)
 	private UUID id;
+
+	@Version
+	@Column(name = "version", nullable = false)
+	private long version;
 
 	@Column(name = "tenant_id", nullable = false, updatable = false)
 	private UUID tenantId;
@@ -83,6 +91,9 @@ public class NormalizedOrderEntity {
 	@Column(name = "net_payment_krw", nullable = false)
 	private long netPaymentKrw;
 
+	@Column(name = "refunded_amount_krw", nullable = false)
+	private long refundedAmountKrw;
+
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
@@ -90,7 +101,29 @@ public class NormalizedOrderEntity {
 	private Instant updatedAt;
 
 	public void applyOrderStatus(String orderStatus, Instant updatedAt) {
-		this.orderStatus = orderStatus;
-		this.updatedAt = updatedAt;
+		OrderStatus next = OrderStatus.fromCode(orderStatus);
+		if (this.orderStatus != null && OrderStatus.fromCode(this.orderStatus) == OrderStatus.CANCELLED
+			&& next != OrderStatus.CANCELLED) {
+			throw new IllegalStateException("Cannot transition a CANCELLED order to " + next);
+		}
+		this.orderStatus = next.name();
+		this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt must not be null");
+	}
+
+	public void applyPartialRefund(long refundAmountKrw, OrderStatus nextStatus, Instant updatedAt) {
+		if (refundAmountKrw <= 0L) {
+			throw new IllegalArgumentException("refundAmountKrw must be positive");
+		}
+		Objects.requireNonNull(nextStatus, "nextStatus must not be null");
+		if (nextStatus != OrderStatus.PARTIALLY_CANCELLED && nextStatus != OrderStatus.CANCELLED) {
+			throw new IllegalArgumentException("Partial refund target status must be PARTIALLY_CANCELLED or CANCELLED");
+		}
+		long nextRefunded = Math.addExact(this.refundedAmountKrw, refundAmountKrw);
+		if (nextRefunded > this.netPaymentKrw) {
+			throw new IllegalStateException("Cumulative refunded amount exceeds order netPaymentKrw");
+		}
+		this.refundedAmountKrw = nextRefunded;
+		this.orderStatus = nextStatus.name();
+		this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt must not be null");
 	}
 }

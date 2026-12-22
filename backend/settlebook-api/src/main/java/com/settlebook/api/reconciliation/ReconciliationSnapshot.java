@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 3자 대사의 순합계 산식, 차액 판정, 미완료 전표 0건 일치 불변식을 데이터베이스 조회 서비스에서 분리해 순수 도메인 규칙으로 검증해야 한다.
 // [동작] 원장·전표의 원분개·조정·역분개 금액과 미완료 전표 건수(신선 대기·장기 체류 대기 구분)를 받아
@@ -166,15 +166,19 @@ public final class ReconciliationSnapshot {
 			.minus(erpSentReversal)
 			.minus(erpSentPartialRefund);
 		MoneyKrw platformVsLedgerDiscrepancy = platformNetTotal.minus(ledgerPlatformNetTotal);
-		MoneyKrw ledgerVsErpDiscrepancy = ledgerNetTotal.minus(erpVoucherNetTotal);
-		MoneyKrw discrepancy = platformVsLedgerDiscrepancy.abs().plus(ledgerVsErpDiscrepancy.abs());
+		MoneyKrw ledgerVsErpNetDiff = ledgerNetTotal.minus(erpVoucherNetTotal);
+		MoneyKrw ledgerVsErpGrossDrift = ledgerOriginal.minus(erpSentOriginal).abs()
+			.plus(ledgerManualAdjustment.minus(erpSentManualAdjustment).abs())
+			.plus(ledgerPartialRefund.minus(erpSentPartialRefund).abs())
+			.plus(ledgerReversal.minus(erpSentReversal).abs());
+		MoneyKrw discrepancy = platformVsLedgerDiscrepancy.abs().plus(ledgerVsErpGrossDrift);
 
 		int unresolvedCount = Math.addExact(
 			Math.addExact(pendingVoucherCount, failedVoucherCount),
 			deadLetterVoucherCount
 		);
 		ReconciliationStatus status = (platformVsLedgerDiscrepancy.isZero()
-			&& ledgerVsErpDiscrepancy.isZero()
+			&& ledgerVsErpGrossDrift.isZero()
 			&& unresolvedCount == 0) // ---- 2
 			? ReconciliationStatus.MATCHED
 			: ReconciliationStatus.MISMATCHED;
@@ -201,7 +205,8 @@ public final class ReconciliationSnapshot {
 		Map<String, Object> details = new LinkedHashMap<>();
 		details.put("ledgerPlatformNetTotalKrw", ledgerPlatformNetTotal.amountKrw());
 		details.put("platformVsLedgerDiscrepancyKrw", platformVsLedgerDiscrepancy.amountKrw());
-		details.put("ledgerVsErpDiscrepancyKrw", ledgerVsErpDiscrepancy.amountKrw());
+		details.put("ledgerVsErpDiscrepancyKrw", ledgerVsErpNetDiff.amountKrw());
+		details.put("ledgerVsErpGrossDriftKrw", ledgerVsErpGrossDrift.amountKrw());
 		details.put("ledgerOriginalKrw", ledgerOriginal.amountKrw());
 		details.put("ledgerAdjustmentKrw", ledgerAdjustmentTotal.amountKrw());
 		details.put("ledgerManualAdjustmentKrw", ledgerManualAdjustment.amountKrw());

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 인증 성공·실패·잠금, 사용자 권한 부여·변경·말소, 웹훅 비밀키 회전, 대량 CSV·테넌트 내보내기,
 //   회계 마감·부분 환불 감사 내역을 수정·삭제 불가 테이블(security_audit_logs)에 단일 정본으로 기록해야 한다.
@@ -16,6 +16,7 @@
 
 package com.settlebook.api.domain.audit;
 
+import com.settlebook.api.domain.AssignedIdEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -26,14 +27,16 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
+import org.hibernate.annotations.Immutable;
 import org.jspecify.annotations.Nullable;
 
 @Getter
 @ToString
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Immutable
 @Entity
 @Table(name = "security_audit_logs")
-public class SecurityAuditLogEntity {
+public class SecurityAuditLogEntity extends AssignedIdEntity<UUID> {
 
 	@Id
 	@Column(name = "id", nullable = false, updatable = false)

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] DDD(NormalizedOrder 도메인 규칙) + JPA(단건 매장/주문 조회·잠금 및 상태 전이) + jOOQ(PostgreSQL FOR NO KEY UPDATE·집합 집계·ON CONFLICT 업서트)
 //   책임 분리를 명확히 적용해 단건 쓰기 일관성과 대량 집계·프로젝션 성능을 동시에 확보한다.
@@ -19,11 +19,11 @@ package com.settlebook.api.ingestion;
 
 import static com.settlebook.api.jooq.Tables.DAILY_STORE_SETTLEMENTS;
 import static com.settlebook.api.jooq.Tables.NORMALIZED_ORDERS;
+import static com.settlebook.api.jooq.Tables.ORDER_REFUND_EVENTS;
 import static com.settlebook.api.jooq.Tables.RAW_DELIVERY_EVENTS;
 import static com.settlebook.api.jooq.Tables.STORES;
 
 import com.settlebook.api.domain.order.NormalizedOrderJpaRepository;
-import com.settlebook.api.domain.tenant.StoreEntity;
 import com.settlebook.api.domain.tenant.StoreRepository;
 import com.settlebook.api.kernel.MoneyKrw;
 import com.settlebook.api.kernel.OrderStatus;
@@ -36,6 +36,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
+import org.jooq.Field;
 import org.jooq.JSONB;
 import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
@@ -53,16 +54,31 @@ class DeliveryEventIngestionRepository {
 	private final DSLContext dsl;
 
 	Optional<UUID> findStoreId(String storeCode) {
-		return storeRepository.findByStoreCode(storeCode)
-			.map(StoreEntity::getId);
+		return dsl.select(STORES.ID)
+			.from(STORES)
+			.where(STORES.STORE_CODE.eq(storeCode))
+			.fetchOptional(STORES.ID);
 	}
 
 	void lockStoreForNoKeyUpdate(UUID storeId) {
-		dsl.select(STORES.ID)
-			.from(STORES)
-			.where(STORES.ID.eq(storeId))
-			.forNoKeyUpdate() // ---- 1
-			.fetchOptional(STORES.ID);
+		// Hibernate 7 PostgreSQLDialect emits SELECT ... FOR NO KEY UPDATE for PESSIMISTIC_WRITE
+		storeRepository.findForUpdateById(storeId); // ---- 1
+	}
+
+	Optional<ExistingRawEvent> findExistingRawEvent(String platformCode, String externalEventId, LocalDate businessDate) {
+		return dsl.select(RAW_DELIVERY_EVENTS.EVENT_TYPE, RAW_DELIVERY_EVENTS.PAYLOAD)
+			.from(RAW_DELIVERY_EVENTS)
+			.where(RAW_DELIVERY_EVENTS.PLATFORM_CODE.eq(platformCode))
+			.and(RAW_DELIVERY_EVENTS.EXTERNAL_EVENT_ID.eq(externalEventId))
+			.and(RAW_DELIVERY_EVENTS.BUSINESS_DATE.eq(businessDate))
+			.limit(1)
+			.fetchOptional(r -> new ExistingRawEvent(
+				r.get(RAW_DELIVERY_EVENTS.EVENT_TYPE),
+				r.get(RAW_DELIVERY_EVENTS.PAYLOAD) != null ? r.get(RAW_DELIVERY_EVENTS.PAYLOAD).data() : ""
+			));
+	}
+
+	record ExistingRawEvent(String eventType, String payloadJson) {
 	}
 
 	boolean insertRawEventIdempotently(
@@ -95,17 +111,49 @@ class DeliveryEventIngestionRepository {
 		return inserted > 0;
 	}
 
-	long findMonthToDateGrossSalesKrw(UUID storeId, LocalDate businessDate) {
+	/**
+	 * Computes true Month-To-Date progressive royalty base strictly from orders belonging to the target month
+	 * (gross - hqCoupon - storeCoupon [+ deliveryFee when !excludeDeliveryFee]), excluding CANCELLED orders
+	 * and subtracting partial refunds of same-month orders. Prevents cross-month reversal pollution (H1) and
+	 * aligns tier cursor 1:1 with SettlementCalculationEngine.calculateRoyalty (H2).
+	 */
+	long findMonthToDateRoyaltySalesKrw(UUID storeId, LocalDate businessDate, boolean excludeDeliveryFee) {
 		LocalDate monthStart = businessDate.withDayOfMonth(1);
-		long raw = dsl.select(DSL.coalesce(DSL.sum(DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW), BigDecimal.ZERO))
-			.from(DAILY_STORE_SETTLEMENTS)
-			.where(DAILY_STORE_SETTLEMENTS.STORE_ID.eq(storeId))
-			.and(DAILY_STORE_SETTLEMENTS.BUSINESS_DATE.ge(monthStart))
-			.and(DAILY_STORE_SETTLEMENTS.BUSINESS_DATE.le(businessDate))
+		Field<Long> orderRoyaltyBase = excludeDeliveryFee
+			? NORMALIZED_ORDERS.GROSS_AMOUNT_KRW
+				.minus(NORMALIZED_ORDERS.HQ_COUPON_KRW)
+				.minus(NORMALIZED_ORDERS.STORE_COUPON_KRW)
+			: NORMALIZED_ORDERS.GROSS_AMOUNT_KRW
+				.plus(NORMALIZED_ORDERS.DELIVERY_FEE_KRW)
+				.minus(NORMALIZED_ORDERS.HQ_COUPON_KRW)
+				.minus(NORMALIZED_ORDERS.STORE_COUPON_KRW);
+		Field<Long> clampedOrderBase = DSL.greatest(orderRoyaltyBase, DSL.inline(0L));
+
+		long activeOrderBase = dsl.select(DSL.coalesce(DSL.sum(clampedOrderBase), BigDecimal.ZERO))
+			.from(NORMALIZED_ORDERS)
+			.where(NORMALIZED_ORDERS.STORE_ID.eq(storeId))
+			.and(NORMALIZED_ORDERS.BUSINESS_DATE.between(monthStart, businessDate))
+			.and(NORMALIZED_ORDERS.ORDER_STATUS.ne(OrderStatus.CANCELLED.name()))
 			.fetchSingle()
 			.value1()
 			.longValueExact();
-		return Math.max(0L, raw);
+
+		Field<Long> refundBase = excludeDeliveryFee
+			? ORDER_REFUND_EVENTS.GOODS_REFUND_KRW
+			: ORDER_REFUND_EVENTS.REFUND_AMOUNT_KRW;
+		long partialRefundReduction = dsl.select(DSL.coalesce(DSL.sum(refundBase), BigDecimal.ZERO))
+			.from(ORDER_REFUND_EVENTS)
+			.join(NORMALIZED_ORDERS)
+			.on(ORDER_REFUND_EVENTS.ORDER_ID.eq(NORMALIZED_ORDERS.ID))
+			.where(ORDER_REFUND_EVENTS.STORE_ID.eq(storeId))
+			.and(ORDER_REFUND_EVENTS.ORDER_BUSINESS_DATE.between(monthStart, businessDate))
+			.and(ORDER_REFUND_EVENTS.BUSINESS_DATE.le(businessDate))
+			.and(NORMALIZED_ORDERS.ORDER_STATUS.eq(OrderStatus.PARTIALLY_CANCELLED.name()))
+			.fetchSingle()
+			.value1()
+			.longValueExact();
+
+		return Math.max(0L, Math.subtractExact(activeOrderBase, partialRefundReduction));
 	}
 
 	boolean insertNormalizedOrderIdempotently(NormalizedOrder order) {

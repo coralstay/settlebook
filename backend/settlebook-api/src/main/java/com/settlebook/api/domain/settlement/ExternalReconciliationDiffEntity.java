@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] POST /api/v1/reconciliations/verify-external 실행 결과가 응답 후 유실되지 않고 누락 주문·고아 전표·단가 차이 이력을
 //   영업일별 불변 감사 원장으로 조회·검토할 수 있어야 한다.
@@ -15,28 +15,27 @@
 
 package com.settlebook.api.domain.settlement;
 
+import com.settlebook.api.domain.AssignedIdEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
-import jakarta.persistence.PostLoad;
-import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
-import org.springframework.data.domain.Persistable;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Immutable
 @Entity
 @Table(name = "external_reconciliation_diffs")
-public class ExternalReconciliationDiffEntity implements Persistable<UUID> {
+public class ExternalReconciliationDiffEntity extends AssignedIdEntity<UUID> {
 
 	@Id
 	@Column(name = "id", nullable = false, updatable = false)
@@ -101,9 +100,6 @@ public class ExternalReconciliationDiffEntity implements Persistable<UUID> {
 	@Column(name = "executed_at", nullable = false, updatable = false)
 	private Instant executedAt;
 
-	@Transient
-	private boolean isNew = true;
-
 	public ExternalReconciliationDiffEntity(
 		UUID id,
 		UUID tenantId,
@@ -146,17 +142,5 @@ public class ExternalReconciliationDiffEntity implements Persistable<UUID> {
 		this.detailsJson = detailsJson;
 		this.executedByEmail = executedByEmail;
 		this.executedAt = executedAt;
-		this.isNew = true;
-	}
-
-	@Override
-	public boolean isNew() {
-		return isNew;
-	}
-
-	@PostLoad
-	@PostPersist
-	void markNotNew() {
-		this.isNew = false;
 	}
 }

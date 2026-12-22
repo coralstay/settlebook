@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 읽기 전용 리포트 응용 계층에서 원시 jOOQ SQL을 분리해 모든 응용 서비스가 동일한 육각형 영속 어댑터 관례를
 //   따르게 하고, CSV 대량 출력·다운로드(개인정보 안전성 확보조치 기준 제8조·제12조)를 불변 감사 로그에 남겨야 한다.
@@ -50,7 +50,7 @@ public class SettlementReportService {
 	private final SecurityAuditService securityAuditService;
 
 	public List<StoreView> listStores(@NonNull UUID tenantId) {
-		return tenantTx.executeAsTenant(tenantId, repository::findStores);
+		return tenantTx.executeAsTenantReadOnly(tenantId, repository::findStores);
 	}
 
 	public List<DailySettlementView> listDailyStoreSettlements(
@@ -61,7 +61,7 @@ public class SettlementReportService {
 		@Nullable String platformCode
 	) {
 		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "daily settlement");
-		return tenantTx.executeAsTenant(
+		return tenantTx.executeAsTenantReadOnly(
 			tenantId,
 			() -> repository.findDailyStoreSettlements(from, to, storeId, platformCode)
 		);
@@ -83,7 +83,7 @@ public class SettlementReportService {
 			ContractGuards.requireBusinessDateWindow(cursorBusinessDate, "cursorDate");
 		}
 		int limit = Math.clamp(requestedLimit, MIN_KEYSET_LIMIT, MAX_KEYSET_LIMIT);
-		return tenantTx.executeAsTenant(
+		return tenantTx.executeAsTenantReadOnly(
 			tenantId,
 			() -> repository.findLedgersKeyset(from, to, cursorBusinessDate, cursorId, limit)
 		);
@@ -117,7 +117,7 @@ public class SettlementReportService {
 	) {
 		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "ledger-export");
 		int limit = Math.clamp(requestedLimit, MIN_KEYSET_LIMIT, MAX_CSV_EXPORT_ENTRIES);
-		List<LedgerEntryView> entries = tenantTx.executeAsTenant(
+		List<LedgerEntryView> entries = tenantTx.executeAsTenantReadOnly(
 			tenantId,
 			() -> repository.findLedgersForExport(from, to, limit)
 		);

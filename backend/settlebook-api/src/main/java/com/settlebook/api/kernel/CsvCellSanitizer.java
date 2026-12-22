@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 정산 집계·원장 CSV 내보내기(reconciliation)와 보안 감사 로그 CSV 내보내기(audit)가 수식 주입 방어와
 //   RFC 4180 이스케이프 규칙을 모듈 순환 의존 없이 동일하게 적용해야 한다.
@@ -50,13 +50,17 @@ public final class CsvCellSanitizer {
 			return "'" + value;
 		}
 		int firstNonSpace = 0;
-		while (firstNonSpace < value.length() && value.charAt(firstNonSpace) == ' ') {
+		while (firstNonSpace < value.length() && isIgnorableLeadingSpace(value.charAt(firstNonSpace))) {
 			firstNonSpace++;
 		}
 		if (firstNonSpace < value.length() && isDangerousLeadingChar(value.charAt(firstNonSpace))) {
 			return "'" + value;
 		}
 		return value;
+	}
+
+	private static boolean isIgnorableLeadingSpace(char ch) {
+		return ch == ' ' || ch == '\u00A0' || ch == '\uFEFF' || Character.isWhitespace(ch);
 	}
 
 	private static boolean isDangerousLeadingChar(char ch) {

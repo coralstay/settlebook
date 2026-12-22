@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 수동 보정 전표(ADJUSTMENT) 발행 시 ingestion 모듈과의 순환 의존성 없이 불변 원장 2행(차변·대변 균형),
 //   PENDING 회계 전표, 트랜잭션 아웃박스 이벤트를 단일 JPA 트랜잭션에 원자 저장해야 한다.
@@ -30,6 +30,7 @@ import com.settlebook.api.kernel.EntrySide;
 import com.settlebook.api.kernel.EntryType;
 import com.settlebook.api.kernel.OutboxStatus;
 import com.settlebook.api.kernel.VoucherStatus;
+import com.settlebook.api.settlement.engine.SettlementCalculationResult;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -65,6 +66,16 @@ class AccountingAdjustmentRepository {
 		return voucherJpaRepository.findByTenantIdAndIdempotencyKey(tenantId, voucherIdempotencyKey);
 	}
 
+	long countPendingPeriodCloseBlockers(UUID tenantId, LocalDate closedThroughDate) {
+		long unvoucheredOriginals = ledgerEntryRepository.countUnvoucheredOriginalEntriesUpTo(tenantId, closedThroughDate);
+		long unresolvedVouchers = voucherJpaRepository.countByTenantIdAndBusinessDateLessThanEqualAndStatusIn(
+			tenantId,
+			closedThroughDate,
+			List.of(VoucherStatus.PENDING.name(), VoucherStatus.FAILED.name(), VoucherStatus.DEAD_LETTER.name())
+		);
+		return Math.addExact(unvoucheredOriginals, unresolvedVouchers);
+	}
+
 	PersistedAdjustment persistAdjustmentAtomically(
 		UUID tenantId,
 		UUID storeId,
@@ -80,6 +91,21 @@ class AccountingAdjustmentRepository {
 		String lineMemo,
 		Instant now
 	) {
+		// Enforce double-entry balance invariant via LedgerDraft.balanced() before persistence (DDD Aggregate guard)
+		SettlementCalculationResult.LedgerDraft balancedDraft = SettlementCalculationResult.LedgerDraft.balanced(
+			businessDate,
+			EntryType.ADJUSTMENT,
+			description,
+			List.of(
+				new SettlementCalculationResult.LedgerLineDraft(
+					(short) 1, EntrySide.DEBIT, debitAccountCode, debitAccountName, amountKrw, lineMemo
+				),
+				new SettlementCalculationResult.LedgerLineDraft(
+					(short) 2, EntrySide.CREDIT, creditAccountCode, creditAccountName, amountKrw, lineMemo
+				)
+			)
+		);
+
 		UUID entryId = UUID.randomUUID();
 		LedgerEntryEntity header = new LedgerEntryEntity(
 			new LedgerEntryId(entryId, businessDate),
@@ -87,41 +113,31 @@ class AccountingAdjustmentRepository {
 			storeId,
 			null,
 			ruleVersion,
-			EntryType.ADJUSTMENT.name(),
+			balancedDraft.entryType().name(),
 			null,
 			ledgerIdempotencyKey,
-			amountKrw,
-			amountKrw,
-			description,
+			balancedDraft.totalDebitKrw(),
+			balancedDraft.totalCreditKrw(),
+			balancedDraft.description(),
 			now
 		);
-		ledgerEntryRepository.saveAndFlush(header);
+		ledgerEntryRepository.save(header);
 
-		LedgerLineEntity debitLine = new LedgerLineEntity(
-			new LedgerLineId(UUID.randomUUID(), businessDate),
-			tenantId,
-			entryId,
-			(short) 1,
-			EntrySide.DEBIT.name(),
-			debitAccountCode,
-			debitAccountName,
-			amountKrw,
-			lineMemo,
-			now
-		);
-		LedgerLineEntity creditLine = new LedgerLineEntity(
-			new LedgerLineId(UUID.randomUUID(), businessDate),
-			tenantId,
-			entryId,
-			(short) 2,
-			EntrySide.CREDIT.name(),
-			creditAccountCode,
-			creditAccountName,
-			amountKrw,
-			lineMemo,
-			now
-		);
-		ledgerLineRepository.saveAllAndFlush(List.of(debitLine, creditLine));
+		List<LedgerLineEntity> lineEntities = balancedDraft.lines().stream()
+			.map(line -> new LedgerLineEntity(
+				new LedgerLineId(UUID.randomUUID(), businessDate),
+				tenantId,
+				entryId,
+				line.lineNo(),
+				line.entrySide().name(),
+				line.accountCode(),
+				line.accountName(),
+				line.amountKrw(),
+				line.memo(),
+				now
+			))
+			.toList();
+		ledgerLineRepository.saveAll(lineEntities);
 
 		UUID voucherId = UUID.randomUUID();
 		String voucherIdemKey = "VCH:" + ledgerIdempotencyKey;
@@ -140,7 +156,7 @@ class AccountingAdjustmentRepository {
 			now,
 			now
 		);
-		voucherJpaRepository.saveAndFlush(voucher);
+		voucherJpaRepository.save(voucher);
 
 		String outboxPayload = objectMapper.writeValueAsString(Map.of(
 			"voucherId", voucherId.toString(),

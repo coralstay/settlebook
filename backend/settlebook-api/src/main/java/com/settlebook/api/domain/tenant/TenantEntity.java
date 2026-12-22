@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 모든 가맹점·정산 규칙·원장·전표·대사 데이터의 소유 경계이자 웹훅 헤더의 테넌트 코드 해석
 //   기준이 되는 최상위 테넌트 마스터 엔티티가 필요하다.
@@ -20,11 +20,14 @@
 
 package com.settlebook.api.domain.tenant;
 
+import com.settlebook.api.domain.AssignedIdEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -35,13 +38,17 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
 @Table(name = "tenants")
-public class TenantEntity {
+public class TenantEntity extends AssignedIdEntity<UUID> {
 
 	private static final Set<String> ALLOWED_STATUSES = Set.of("ACTIVE", "SUSPENDED", "ARCHIVED");
 
 	@Id
 	@Column(name = "id", nullable = false, updatable = false)
 	private UUID id;
+
+	@Version
+	@Column(name = "version", nullable = false)
+	private long version;
 
 	@Column(name = "code", nullable = false, unique = true, length = 64)
 	private String code;
@@ -71,7 +78,10 @@ public class TenantEntity {
 		if (nextStatus == null || !ALLOWED_STATUSES.contains(nextStatus)) {
 			throw new IllegalArgumentException("Unsupported tenant status: " + nextStatus);
 		}
+		if ("ARCHIVED".equals(this.status) && "ARCHIVED".equals(nextStatus)) {
+			throw new IllegalStateException("Tenant is already archived: " + this.code);
+		}
 		this.status = nextStatus;
-		this.updatedAt = now;
+		this.updatedAt = Objects.requireNonNull(now, "now must not be null");
 	}
 }

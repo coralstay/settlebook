@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 정산 회계 원장의 단건 기장·역분개 헤더 저장과 원분개·전표 조회 복원을 Spring Data JPA 쓰기 경계로 일관 관리하고,
 //   커밋 시점 데이터베이스 지연 대차균형 트리거와 월별 파티션 라우팅을 실운영 경로에서 직접 활용한다.
@@ -17,25 +17,25 @@
 
 package com.settlebook.api.domain.ledger;
 
+import com.settlebook.api.domain.AssignedIdEntity;
+import com.settlebook.api.kernel.EntryType;
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
-import jakarta.persistence.PostLoad;
-import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.springframework.data.domain.Persistable;
+import org.hibernate.annotations.Immutable;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Immutable
 @Entity
 @Table(name = "ledger_entries")
-public class LedgerEntryEntity implements Persistable<LedgerEntryId> {
+public class LedgerEntryEntity extends AssignedIdEntity<LedgerEntryId> {
 
 	@EmbeddedId
 	private LedgerEntryId id;
@@ -73,8 +73,6 @@ public class LedgerEntryEntity implements Persistable<LedgerEntryId> {
 	@Column(name = "posted_at", nullable = false, updatable = false)
 	private Instant postedAt;
 
-	@Transient
-	private boolean isNew = true;
 	public LedgerEntryEntity(
 		LedgerEntryId id,
 		UUID tenantId,
@@ -89,28 +87,22 @@ public class LedgerEntryEntity implements Persistable<LedgerEntryId> {
 		String description,
 		Instant postedAt
 	) {
+		if (totalDebitKrw <= 0L || totalDebitKrw != totalCreditKrw) {
+			throw new IllegalArgumentException(
+				"LedgerEntry must be positive and balanced: debit=" + totalDebitKrw + ", credit=" + totalCreditKrw
+			);
+		}
 		this.id = id;
 		this.tenantId = tenantId;
 		this.storeId = storeId;
 		this.orderId = orderId;
 		this.ruleVersion = ruleVersion;
-		this.entryType = entryType;
+		this.entryType = EntryType.fromCode(entryType).name();
 		this.reversedEntryId = reversedEntryId;
 		this.idempotencyKey = idempotencyKey;
 		this.totalDebitKrw = totalDebitKrw;
 		this.totalCreditKrw = totalCreditKrw;
 		this.description = description;
 		this.postedAt = postedAt;
-		this.isNew = true;
-	}
-	@Override
-	public boolean isNew() {
-		return isNew;
-	}
-
-	@PostLoad
-	@PostPersist
-	void markNotNew() {
-		this.isNew = false;
 	}
 }

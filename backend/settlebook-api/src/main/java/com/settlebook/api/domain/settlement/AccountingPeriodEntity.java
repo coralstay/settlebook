@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 회계 기간 마감 기준일과 해제 사유·행위자·승인 모드를 덮어쓰기 없이 추가 전용 감사 로그로 보존해야
 //   지연 취소 개방일 전기와 수동 보정 전표 가드의 기준 시점을 추적·감사할 수 있다.
@@ -15,26 +15,30 @@
 
 package com.settlebook.api.domain.settlement;
 
+import com.settlebook.api.domain.AssignedIdEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
-import jakarta.persistence.PostLoad;
-import jakarta.persistence.PostPersist;
 import jakarta.persistence.Table;
-import jakarta.persistence.Transient;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.springframework.data.domain.Persistable;
+import org.hibernate.annotations.Immutable;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Immutable
 @Entity
 @Table(name = "accounting_periods")
-public class AccountingPeriodEntity implements Persistable<UUID> {
+public class AccountingPeriodEntity extends AssignedIdEntity<UUID> {
+
+	private static final Set<String> ALLOWED_ACTIONS = Set.of("CLOSED", "REOPENED");
+	private static final Set<String> ALLOWED_APPROVAL_MODES = Set.of("SOLO_SELF_APPROVED", "DUAL_APPROVED");
 
 	@Id
 	@Column(name = "id", nullable = false, updatable = false)
@@ -42,6 +46,9 @@ public class AccountingPeriodEntity implements Persistable<UUID> {
 
 	@Column(name = "tenant_id", nullable = false, updatable = false)
 	private UUID tenantId;
+
+	@Column(name = "sequence_no", nullable = false, updatable = false)
+	private long sequenceNo;
 
 	@Column(name = "action", nullable = false, length = 24, updatable = false)
 	private String action;
@@ -70,9 +77,6 @@ public class AccountingPeriodEntity implements Persistable<UUID> {
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
-	@Transient
-	private boolean isNew = true;
-
 	public AccountingPeriodEntity(
 		UUID id,
 		UUID tenantId,
@@ -88,6 +92,7 @@ public class AccountingPeriodEntity implements Persistable<UUID> {
 		this(
 			id,
 			tenantId,
+			0L,
 			action,
 			closedThroughDate,
 			previousClosedThroughDate,
@@ -113,28 +118,56 @@ public class AccountingPeriodEntity implements Persistable<UUID> {
 		UUID approverUserId,
 		Instant createdAt
 	) {
-		this.id = id;
-		this.tenantId = tenantId;
+		this(
+			id,
+			tenantId,
+			0L,
+			action,
+			closedThroughDate,
+			previousClosedThroughDate,
+			reason,
+			actorUserId,
+			actorEmail,
+			approvalMode,
+			approverUserId,
+			createdAt
+		);
+	}
+
+	public AccountingPeriodEntity(
+		UUID id,
+		UUID tenantId,
+		long sequenceNo,
+		String action,
+		LocalDate closedThroughDate,
+		LocalDate previousClosedThroughDate,
+		String reason,
+		UUID actorUserId,
+		String actorEmail,
+		String approvalMode,
+		UUID approverUserId,
+		Instant createdAt
+	) {
+		if (sequenceNo < 0L) {
+			throw new IllegalArgumentException("sequenceNo must be >= 0");
+		}
+		if (action == null || !ALLOWED_ACTIONS.contains(action)) {
+			throw new IllegalArgumentException("Unsupported accounting period action: " + action);
+		}
+		if (approvalMode == null || !ALLOWED_APPROVAL_MODES.contains(approvalMode)) {
+			throw new IllegalArgumentException("Unsupported approvalMode: " + approvalMode);
+		}
+		this.id = Objects.requireNonNull(id, "id must not be null");
+		this.tenantId = Objects.requireNonNull(tenantId, "tenantId must not be null");
+		this.sequenceNo = sequenceNo;
 		this.action = action;
 		this.closedThroughDate = closedThroughDate;
 		this.previousClosedThroughDate = previousClosedThroughDate;
-		this.reason = reason;
+		this.reason = Objects.requireNonNull(reason, "reason must not be null");
 		this.actorUserId = actorUserId;
-		this.actorEmail = actorEmail;
+		this.actorEmail = Objects.requireNonNull(actorEmail, "actorEmail must not be null");
 		this.approvalMode = approvalMode;
 		this.approverUserId = approverUserId;
-		this.createdAt = createdAt;
-		this.isNew = true;
-	}
-
-	@Override
-	public boolean isNew() {
-		return isNew;
-	}
-
-	@PostLoad
-	@PostPersist
-	void markNotNew() {
-		this.isNew = false;
+		this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
 	}
 }

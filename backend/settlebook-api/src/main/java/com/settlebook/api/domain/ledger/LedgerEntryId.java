@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-22'
 // ---
 // [왜] PostgreSQL 선언적 범위 파티셔닝(PARTITION BY RANGE (business_date)) 테이블은 파티션 키인
 //   business_date를 기본 키에 포함해야 하므로 JPA 엔티티에서도 (id, business_date) 복합 키 타입이
@@ -28,6 +28,8 @@ import java.util.UUID;
 
 @Embeddable
 public class LedgerEntryId implements Serializable {
+
+	private static final long serialVersionUID = 1L;
 
 	@Column(name = "id", nullable = false, updatable = false)
 	private UUID id;

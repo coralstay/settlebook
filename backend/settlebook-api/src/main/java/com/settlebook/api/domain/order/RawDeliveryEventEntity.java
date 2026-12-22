@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 외부 배달 플랫폼에서 수신한 원본 JSON 페이로드와 서명 헤더를 월별 파티션 감사 이력으로 보존하고,
 //   Hibernate ddl-auto=validate 스키마 계약과 PostgreSQL ON CONFLICT DO NOTHING 멱등 삽입의 컬럼 정합성을 보장해야 한다.
@@ -17,6 +17,7 @@
 
 package com.settlebook.api.domain.order;
 
+import com.settlebook.api.domain.AssignedIdEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
@@ -26,14 +27,16 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.Immutable;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Immutable
 @Entity
 @Table(name = "raw_delivery_events")
-public class RawDeliveryEventEntity {
+public class RawDeliveryEventEntity extends AssignedIdEntity<RawDeliveryEventId> {
 
 	@EmbeddedId
 	private RawDeliveryEventId id;
