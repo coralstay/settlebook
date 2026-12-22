@@ -12,6 +12,7 @@
 // [확인] src/api/client.test.ts 및 e2e/account-security.spec.ts로 검증한다.
 // [한계] 세션 상태 보관과 리프레시 타이머는 components/auth-provider.tsx가 담당한다.
 
+import { readStoredAnonymousVisitorId } from "@/lib/ux-telemetry/acquisition";
 import { API_BASE, broadcastAuthEvent, refreshSingleFlight, requestJson } from "./http-core";
 import type {
   AccountSecurityProfileView,
@@ -31,8 +32,14 @@ export const authApi = {
     const payload: Record<string, string> = { email, password };
     if (mfa?.totpCode) payload.totpCode = mfa.totpCode;
     if (mfa?.backupCode) payload.backupCode = mfa.backupCode;
+    const anonymousVisitorId = readStoredAnonymousVisitorId();
+    const requestHeaders: Record<string, string> = {};
+    if (anonymousVisitorId) {
+      requestHeaders["X-Settlebook-Visitor"] = anonymousVisitorId;
+    }
     const session = await requestJson<AuthSession>(`${API_BASE}/api/v1/auth/login`, {
       method: "POST",
+      headers: requestHeaders,
       body: JSON.stringify(payload),
     });
     broadcastAuthEvent({ type: "SESSION_UPDATED", session });

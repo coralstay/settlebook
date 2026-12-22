@@ -26,7 +26,9 @@ import type {
   SecurityAuditSummaryView,
   TenantComplianceExportView,
   TenantOffboardingReceiptView,
+  TenantUiProfileView,
   TenantUsageMeterView,
+  UpdateTenantUiProfileRequest,
   WebhookSecretSummaryView,
 } from "./types";
 
@@ -206,6 +208,30 @@ export const adminApi = {
     return requestJson<RetentionPurgeSummary>(
       `${API_BASE}/api/v1/admin/maintenance/retention`,
       { method: "POST" },
+      token
+    );
+  },
+  getTenantUiProfile(
+    token: string,
+    tenantId?: string | null,
+    signal?: AbortSignal
+  ): Promise<TenantUiProfileView> {
+    const querySuffix = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : "";
+    return requestJson<TenantUiProfileView>(
+      `${API_BASE}/api/v1/admin/ui-profile${querySuffix}`,
+      { signal: signal ?? null },
+      token
+    );
+  },
+  updateTenantUiProfile(
+    token: string,
+    updatePayload: UpdateTenantUiProfileRequest,
+    tenantId?: string | null
+  ): Promise<TenantUiProfileView> {
+    const querySuffix = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : "";
+    return requestJson<TenantUiProfileView>(
+      `${API_BASE}/api/v1/admin/ui-profile${querySuffix}`,
+      { method: "PUT", body: JSON.stringify(updatePayload) },
       token
     );
   },

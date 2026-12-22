@@ -124,6 +124,10 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
 		if (rawPath.equals("/api/v1/auth/login") || rawPath.equals("/api/v1/auth/refresh")) {
 			return new TierSpec("auth", properties.authRequestsPerMinute(), properties.authBurstCapacity());
 		}
+		if (rawPath.startsWith("/api/v1/public/")) {
+			int publicRequestsPerMinute = Math.min(30, Math.max(10, properties.apiRequestsPerMinute() / 20));
+			return new TierSpec("public_acquisition", publicRequestsPerMinute, Math.min(10, publicRequestsPerMinute));
+		}
 		if (rawPath.equals("/api/v1/analytics/events")) {
 			int rpm = Math.min(60, Math.max(10, properties.apiRequestsPerMinute() / 10));
 			return new TierSpec("analytics", rpm, Math.min(20, rpm));

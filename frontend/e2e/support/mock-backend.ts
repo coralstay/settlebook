@@ -43,12 +43,14 @@ import type {
   SettlementRuleSpec,
   StoreView,
   TenantAbExperimentView,
+  TenantUiProfileView,
   VoucherView,
   WebhookSecretSummaryView,
 } from "../../src/api/types";
 import {
   makeAccountSecurityProfile,
   makeAccountingPeriodEvent,
+  makeAcquisitionFunnelSummary,
   makeActiveSession,
   makeAdminStore,
   makeAdminUser,
@@ -74,7 +76,9 @@ import {
   makePage,
   makePartialRefundResult,
   makePreview,
+  makePublicTenantPortal,
   makeRecon,
+  makeRecordPublicAcquisitionResponse,
   makeRetentionPurgeSummary,
   makeRotateWebhookSecretResponse,
   makeRule,
@@ -88,6 +92,7 @@ import {
   makeTenantComplianceExport,
   makeTenantExperimentReportEntry,
   makeTenantOffboardingReceipt,
+  makeTenantUiProfile,
   makeTenantUsageMeter,
   makeTenantUxReportBundle,
   makeOnboardTenantResponse,
@@ -126,6 +131,14 @@ export class MockBackend {
   readonly unhandled: string[] = [];
 
   session: AuthSession | null = makeSession({ accessToken: ACCESS_TOKEN, expiresAt: SESSION_EXPIRES_AT });
+  lastLoginVisitorId: string | null = null;
+  recordedAcquisitions: {
+    tenantCode: string;
+    anonymousVisitorId: string;
+    utmSource?: string | null;
+    utmMedium?: string | null;
+    utmCampaign?: string | null;
+  }[] = [];
   failNextLoginWith401 = false;
   requireMfaForNextLogin = false;
   totpEnabled = false;
@@ -148,6 +161,7 @@ export class MockBackend {
     dashboard_insight_layout: "control",
   };
   tenantExperiments: TenantAbExperimentView[] = [makeTenantAbExperiment()];
+  tenantUiProfile: TenantUiProfileView = makeTenantUiProfile();
   experimentControls: Record<string, ExperimentRolloutControlView> = {
     dashboard_insight_layout: makeExperimentRolloutControl(),
   };
@@ -279,11 +293,12 @@ export class MockBackend {
         : route.fulfill({ status, contentType: "application/json", body: JSON.stringify(payload) });
     };
 
-    const isPublicAuthApi =
+    const isPublicEndpoint =
       url.pathname === "/api/v1/auth/login" ||
       url.pathname === "/api/v1/auth/refresh" ||
-      url.pathname === "/api/v1/auth/logout";
-    if (inContract && !isPublicAuthApi) {
+      url.pathname === "/api/v1/auth/logout" ||
+      url.pathname.startsWith("/api/v1/public/");
+    if (inContract && !isPublicEndpoint) {
       if (this.expireTokenOnce) {
         this.expireTokenOnce = false;
         return respond(401, { detail: "Access token expired" });
@@ -310,6 +325,7 @@ export class MockBackend {
           });
         }
         this.requireMfaForNextLogin = false;
+        this.lastLoginVisitorId = request.headers()["x-settlebook-visitor"] ?? null;
         const role = this.roleFor(email);
         this.session = makeSession({
           accessToken: ACCESS_TOKEN,
@@ -740,6 +756,74 @@ export class MockBackend {
         return respond(201, makeOnboardTenantResponse());
       case "POST /api/v1/admin/compliance/offboard":
         return respond(200, makeTenantOffboardingReceipt());
+      case "GET /api/v1/admin/ui-profile":
+        return respond(200, this.tenantUiProfile);
+      case "PUT /api/v1/admin/ui-profile": {
+        const updateRequest = (body ?? {}) as {
+          displayName?: string;
+          brandAccentToken?: TenantUiProfileView["brandAccentToken"];
+          landingHeadline?: string;
+          landingSubheadline?: string;
+          defaultHomeRoute?: TenantUiProfileView["defaultHomeRoute"];
+          featureEntitlements?: Record<string, boolean>;
+        };
+        const nextEntitlements = {
+          ...this.tenantUiProfile.featureEntitlements,
+          ...(updateRequest.featureEntitlements ?? {}),
+        };
+        this.tenantUiProfile = {
+          ...this.tenantUiProfile,
+          displayName: updateRequest.displayName ?? this.tenantUiProfile.displayName,
+          brandAccentToken: updateRequest.brandAccentToken ?? this.tenantUiProfile.brandAccentToken,
+          landingHeadline: updateRequest.landingHeadline ?? this.tenantUiProfile.landingHeadline,
+          landingSubheadline: updateRequest.landingSubheadline ?? this.tenantUiProfile.landingSubheadline,
+          defaultHomeRoute: updateRequest.defaultHomeRoute ?? this.tenantUiProfile.defaultHomeRoute,
+          featureEntitlements: nextEntitlements,
+          source: "TENANT_DB_PROFILE",
+          updatedBy: this.session?.email ?? "admin@settlebook.dev",
+          updatedAt: "2026-12-22T08:15:00Z",
+          version: this.tenantUiProfile.version + 1,
+        };
+        for (const [featureKey, enabled] of Object.entries(nextEntitlements)) {
+          if (!enabled) {
+            this.features = { ...this.features, [featureKey]: false };
+          }
+        }
+        return respond(200, this.tenantUiProfile);
+      }
+      case "POST /api/v1/public/analytics/acquisition": {
+        const acquisitionRequest = (body ?? {}) as {
+          tenantCode?: string;
+          anonymousVisitorId?: string;
+          utmSource?: string | null;
+          utmMedium?: string | null;
+          utmCampaign?: string | null;
+        };
+        const tenantCode = (acquisitionRequest.tenantCode ?? "CHICKEN_KING").toUpperCase();
+        const anonymousVisitorId = acquisitionRequest.anonymousVisitorId ?? "vis-e2e-default";
+        const normalizedSource = (acquisitionRequest.utmSource ?? "direct").toLowerCase();
+        const normalizedMedium = (acquisitionRequest.utmMedium ?? "none").toLowerCase();
+        this.recordedAcquisitions.push({
+          tenantCode,
+          anonymousVisitorId,
+          utmSource: normalizedSource,
+          utmMedium: normalizedMedium,
+          utmCampaign: acquisitionRequest.utmCampaign ?? null,
+        });
+        return respond(
+          200,
+          makeRecordPublicAcquisitionResponse({
+            accepted: true,
+            anonymousVisitorId,
+            normalizedSource,
+            normalizedMedium,
+          })
+        );
+      }
+      case "GET /api/v1/analytics/reports/acquisition-summary": {
+        const requestedWindowDays = Number(query.days ?? "14");
+        return respond(200, makeAcquisitionFunnelSummary({ windowDays: requestedWindowDays }));
+      }
       case "POST /api/v1/analytics/events": {
         const req = body as { events?: { experimentKey?: string | null }[] } | null;
         const count = Array.isArray(req?.events) ? req.events.length : 0;
@@ -870,6 +954,122 @@ export class MockBackend {
         });
       }
       default: {
+        const getPublicTenantPortalMatch = /^GET \/api\/v1\/public\/tenants\/([^/]+)$/.exec(key);
+        if (getPublicTenantPortalMatch) {
+          const rawCode = decodeURIComponent(getPublicTenantPortalMatch[1] ?? "");
+          const normalizedCode = rawCode.trim().toUpperCase().replace(/-/g, "_");
+          if (normalizedCode === "NONEXISTENT_BRAND_XYZ") {
+            return respond(404, { detail: "Active tenant not found" });
+          }
+          return respond(200, makePublicTenantPortal({ tenantCode: normalizedCode }));
+        }
+        const patchExperimentMatch = /^PATCH \/api\/v1\/analytics\/experiments\/([^/]+)$/.exec(key);
+        if (patchExperimentMatch) {
+          const targetExperimentKey = decodeURIComponent(patchExperimentMatch[1] ?? "");
+          const updatePayload = (body ?? {}) as {
+            name?: string;
+            hypothesis?: string;
+            targetRoute?: string | null;
+            primaryConversionTrackId?: string | null;
+            expiresAt?: string | null;
+            controlPayload?: Record<string, string> | null;
+            treatmentPayload?: Record<string, string> | null;
+          };
+          const existingExperiment = this.tenantExperiments.find(
+            (item) => item.experimentKey === targetExperimentKey
+          );
+          if (!existingExperiment) {
+            return respond(400, { detail: "Unknown experimentKey" });
+          }
+          const updatedExperiment: TenantAbExperimentView = {
+            ...existingExperiment,
+            name: updatePayload.name ?? existingExperiment.name,
+            hypothesis: updatePayload.hypothesis ?? existingExperiment.hypothesis,
+            targetRoute:
+              updatePayload.targetRoute && updatePayload.targetRoute.trim() !== ""
+                ? updatePayload.targetRoute
+                : existingExperiment.targetRoute,
+            primaryConversionTrackId:
+              updatePayload.primaryConversionTrackId === undefined
+                ? existingExperiment.primaryConversionTrackId
+                : updatePayload.primaryConversionTrackId,
+            expiresAt:
+              updatePayload.expiresAt === undefined
+                ? existingExperiment.expiresAt
+                : updatePayload.expiresAt,
+            controlPayload: updatePayload.controlPayload ?? existingExperiment.controlPayload,
+            treatmentPayload: updatePayload.treatmentPayload ?? existingExperiment.treatmentPayload,
+            updatedBy: this.session?.email ?? "admin@settlebook.dev",
+            updatedAt: "2026-12-22T06:30:00Z",
+            version: existingExperiment.version + 1,
+          };
+          this.tenantExperiments = this.tenantExperiments.map((item) =>
+            item.experimentKey === targetExperimentKey ? updatedExperiment : item
+          );
+          return respond(200, updatedExperiment);
+        }
+        const archiveExperimentMatch = /^POST \/api\/v1\/analytics\/experiments\/([^/]+)\/archive$/.exec(key);
+        if (archiveExperimentMatch) {
+          const targetExperimentKey = decodeURIComponent(archiveExperimentMatch[1] ?? "");
+          const existingExperiment = this.tenantExperiments.find(
+            (item) => item.experimentKey === targetExperimentKey
+          );
+          if (!existingExperiment) {
+            return respond(400, { detail: "Unknown experimentKey" });
+          }
+          const archivedExperiment: TenantAbExperimentView = {
+            ...existingExperiment,
+            rolloutPercentage: 0,
+            status: "ARCHIVED",
+            updatedBy: this.session?.email ?? "admin@settlebook.dev",
+            updatedAt: "2026-12-22T06:35:00Z",
+            version: existingExperiment.version + 1,
+          };
+          this.tenantExperiments = this.tenantExperiments.map((item) =>
+            item.experimentKey === targetExperimentKey ? archivedExperiment : item
+          );
+          this.experiments = Object.fromEntries(
+            Object.entries(this.experiments).filter(([entryKey]) => entryKey !== targetExperimentKey)
+          );
+          return respond(200, archivedExperiment);
+        }
+        const restoreExperimentMatch = /^POST \/api\/v1\/analytics\/experiments\/([^/]+)\/restore$/.exec(key);
+        if (restoreExperimentMatch) {
+          const targetExperimentKey = decodeURIComponent(restoreExperimentMatch[1] ?? "");
+          const lifecycleRequest = (body ?? {}) as { rolloutPercentage?: number | null };
+          const restoredRollout = lifecycleRequest.rolloutPercentage ?? 50;
+          const existingExperiment = this.tenantExperiments.find(
+            (item) => item.experimentKey === targetExperimentKey
+          );
+          if (!existingExperiment) {
+            return respond(400, { detail: "Unknown experimentKey" });
+          }
+          const restoredStatus =
+            restoredRollout === 100
+              ? "PROMOTED_TREATMENT"
+              : restoredRollout === 0
+                ? "PAUSED"
+                : "RUNNING";
+          const restoredExperiment: TenantAbExperimentView = {
+            ...existingExperiment,
+            rolloutPercentage: restoredRollout,
+            status: restoredStatus,
+            updatedBy: this.session?.email ?? "admin@settlebook.dev",
+            updatedAt: "2026-12-22T06:40:00Z",
+            version: existingExperiment.version + 1,
+          };
+          this.tenantExperiments = this.tenantExperiments.map((item) =>
+            item.experimentKey === targetExperimentKey ? restoredExperiment : item
+          );
+          this.experiments = {
+            ...this.experiments,
+            [targetExperimentKey]:
+              restoredRollout >= 50
+                ? existingExperiment.treatmentVariant
+                : existingExperiment.controlVariant,
+          };
+          return respond(200, restoredExperiment);
+        }
         const getExpControl = /^GET \/api\/v1\/analytics\/experiments\/([^/]+)\/control$/.exec(key);
         if (getExpControl) {
           const expKey = decodeURIComponent(getExpControl[1] ?? "");

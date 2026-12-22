@@ -31,6 +31,7 @@ import {
   floydWarshall,
   INTERNAL_PAGE_LINKS,
   LEDGER_STATE_GRAPH,
+  PUBLIC_PORTAL_LINKS,
   reconstructShortestPath,
   RULE_STATE_GRAPH,
   SIMULATOR_STATE_GRAPH,
@@ -298,7 +299,11 @@ describe("Zero-gap static completeness gate against real Next.js source tree", (
         allStaticHrefs.add(href);
       }
     }
-    const modeledTargets = new Set<string>([...CONSOLE_ROUTES, ...INTERNAL_PAGE_LINKS.map((e) => e.to)]);
+    const modeledTargets = new Set<string>([
+      ...CONSOLE_ROUTES,
+      ...INTERNAL_PAGE_LINKS.map((e) => e.to),
+      ...PUBLIC_PORTAL_LINKS,
+    ]);
 
     // Act
     const missing = [...allStaticHrefs].filter((href) => !modeledTargets.has(href));
@@ -316,6 +321,7 @@ describe("Zero-gap static completeness gate against real Next.js source tree", (
         "/reconciliation",
         "/simulator",
         "/vouchers",
+        ...PUBLIC_PORTAL_LINKS,
       ])
     );
   });

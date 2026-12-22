@@ -42,6 +42,7 @@ import {
   type NavItem,
   resolveCurrentNav,
 } from "@/components/shell/nav-config";
+import { TenantSwitcher } from "@/components/shell/tenant-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { cn } from "@/lib/format";
 
@@ -50,6 +51,16 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [securityModalOpen, setSecurityModalOpen] = useState(false);
+
+  const isPublicTenantPortalRoute = pathname.startsWith("/tenants/");
+  if (isPublicTenantPortalRoute) {
+    return (
+      <>
+        {children}
+        <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
 
   if (hydrating) {
     return (
@@ -270,6 +281,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
             </div>
 
             <div className="flex items-center gap-2.5">
+              <TenantSwitcher />
               <ThemeToggle />
               {showPreviewBadge && (
                 <span

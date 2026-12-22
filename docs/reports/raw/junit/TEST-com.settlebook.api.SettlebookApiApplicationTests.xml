@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.SettlebookApiApplicationTests" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-22T07:04:38.778Z" hostname="M1PRO-13.local" time="0.014">
+<testsuite name="com.settlebook.api.SettlebookApiApplicationTests" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-22T09:26:55.191Z" hostname="M1PRO-13.local" time="0.011">
   <properties/>
-  <testcase name="contextLoads()" classname="com.settlebook.api.SettlebookApiApplicationTests" time="0.003"/>
-  <system-out><![CDATA[2026-12-22T16:04:38.779+09:00  INFO 461 --- [    Test worker] [                                                 ] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.settlebook.api.SettlebookApiApplicationTests]: SettlebookApiApplicationTests does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
-2026-12-22T16:04:38.783+09:00  INFO 461 --- [    Test worker] [                                                 ] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.settlebook.api.SettlebookApiApplication for test class com.settlebook.api.SettlebookApiApplicationTests
+  <testcase name="contextLoads()" classname="com.settlebook.api.SettlebookApiApplicationTests" time="0.001"/>
+  <system-out><![CDATA[2026-12-22T18:26:55.193+09:00  INFO 11748 --- [    Test worker] [                                                 ] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.settlebook.api.SettlebookApiApplicationTests]: SettlebookApiApplicationTests does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-22T18:26:55.199+09:00  INFO 11748 --- [    Test worker] [                                                 ] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.settlebook.api.SettlebookApiApplication for test class com.settlebook.api.SettlebookApiApplicationTests
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

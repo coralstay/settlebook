@@ -30,12 +30,17 @@ import { DailySalesTrendChart } from "@/components/overview/daily-sales-trend-ch
 import { OverviewKpiCards } from "@/components/overview/overview-kpi-cards";
 import { PlatformAndStoreSidebar } from "@/components/overview/platform-and-store-sidebar";
 import { RecentLedgersTable } from "@/components/overview/recent-ledgers-table";
+import { useTenantExperimentSlot } from "@/hooks/use-tenant-experiment-slot";
 import { triggerCsvDownload } from "@/lib/csv-download";
 import { cn, monthStartKstIso, todayKstIso } from "@/lib/format";
 import { buildDailyChartData, buildPlatformBreakdown, summarizeKpis } from "@/lib/overview-aggregates";
 
 export default function OverviewPage() {
-  const { session, capabilities, hasFeature, experimentVariant, notify } = useAuth();
+  const { session, capabilities, hasFeature, notify } = useAuth();
+  const { variant: insightLayoutVariant, observeVisibility: observeInsightSlot } = useTenantExperimentSlot(
+    "dashboard_insight_layout",
+    "control"
+  );
   const [loading, setLoading] = useState(true);
   const [daily, setDaily] = useState<DailySettlementView[]>([]);
   const [ledgers, setLedgers] = useState<LedgerEntryView[]>([]);
@@ -116,7 +121,6 @@ export default function OverviewPage() {
   const kpis = useMemo(() => summarizeKpis(daily), [daily]);
   const chartData = useMemo(() => buildDailyChartData(daily), [daily]);
   const platformBreakdown = useMemo(() => buildPlatformBreakdown(daily), [daily]);
-  const insightLayoutVariant = experimentVariant("dashboard_insight_layout", "control");
   const effectiveFeeRatePct = useMemo(() => {
     if (kpis.gross <= 0) return "0.0";
     const totalCost = Math.max(0, kpis.gross - kpis.net);
@@ -178,6 +182,7 @@ export default function OverviewPage() {
 
       {insightLayoutVariant === "treatment" ? (
         <section
+          ref={observeInsightSlot}
           data-testid="ab-treatment-insight-banner"
           data-track-section="ab-insight-banner"
           className="rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50/90 via-white to-emerald-50/70 px-5 py-4 flex flex-wrap items-center justify-between gap-4"
@@ -225,6 +230,7 @@ export default function OverviewPage() {
       ) : (
         hasFeature("reconciliation_audit") && (
           <div
+            ref={observeInsightSlot}
             data-testid="ab-control-quick-bar"
             data-track-section="ab-control-bar"
             className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-4 py-2.5 text-xs text-slate-600"

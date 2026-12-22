@@ -69,36 +69,79 @@ class UxAnalyticsRepository {
 		String controlVariant,
 		String treatmentVariant
 	) {
-		Condition base = UX_TELEMETRY_EVENTS.TENANT_ID.eq(tenantId)
+		return fetchAggregatedReport(
+			tenantId,
+			experimentKey,
+			windowDays,
+			fromInclusive,
+			generatedAt,
+			controlVariant,
+			treatmentVariant,
+			AbExperimentStatistics.DEFAULT_EXPECTED_ROLLOUT_PERCENT,
+			null
+		);
+	}
+
+	UxAnalyticsViews.UxAbReportView fetchAggregatedReport(
+		UUID tenantId,
+		String experimentKey,
+		int windowDays,
+		OffsetDateTime fromInclusive,
+		Instant generatedAt,
+		String controlVariant,
+		String treatmentVariant,
+		int expectedTreatmentRolloutPercent,
+		@org.jspecify.annotations.Nullable String primaryConversionTrackId
+	) {
+		Condition baseCondition = UX_TELEMETRY_EVENTS.TENANT_ID.eq(tenantId)
 			.and(UX_TELEMETRY_EVENTS.EXPERIMENT_KEY.eq(experimentKey))
 			.and(UX_TELEMETRY_EVENTS.CREATED_AT.ge(fromInclusive));
 
 		// Exclude sessions contaminated across multiple variants to preserve two-proportion z-test arm independence
-		List<String> contaminated = dsl.select(UX_TELEMETRY_EVENTS.SESSION_ID)
+		List<String> contaminatedSessions = dsl.select(UX_TELEMETRY_EVENTS.SESSION_ID)
 			.from(UX_TELEMETRY_EVENTS)
-			.where(base)
+			.where(baseCondition)
 			.groupBy(UX_TELEMETRY_EVENTS.SESSION_ID)
 			.having(DSL.countDistinct(UX_TELEMETRY_EVENTS.EXPERIMENT_VARIANT).gt(1))
 			.fetch(UX_TELEMETRY_EVENTS.SESSION_ID);
 
-		Condition validCond = contaminated.isEmpty()
-			? base
-			: base.and(UX_TELEMETRY_EVENTS.SESSION_ID.notIn(contaminated));
+		Condition validCondition = contaminatedSessions.isEmpty()
+			? baseCondition
+			: baseCondition.and(UX_TELEMETRY_EVENTS.SESSION_ID.notIn(contaminatedSessions));
+
+		// When EXPERIMENT_EXPOSURE events are recorded, scope the denominator strictly to exposed sessions (Intent-to-Treat)
+		boolean hasExposureEvents = dsl.fetchExists(
+			dsl.selectOne()
+				.from(UX_TELEMETRY_EVENTS)
+				.where(validCondition)
+				.and(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("EXPERIMENT_EXPOSURE"))
+		);
+		if (hasExposureEvents) {
+			var exposedSessionsSubquery = dsl.selectDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
+				.from(UX_TELEMETRY_EVENTS)
+				.where(validCondition)
+				.and(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("EXPERIMENT_EXPOSURE"));
+			validCondition = validCondition.and(UX_TELEMETRY_EVENTS.SESSION_ID.in(exposedSessionsSubquery));
+		}
 
 		var totals = dsl.select(
 				DSL.count(),
 				DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
 			)
 			.from(UX_TELEMETRY_EVENTS)
-			.where(validCond)
+			.where(validCondition)
 			.fetchSingle();
 		long totalEvents = totals.value1();
 		long totalSessions = totals.value2();
 
-		Map<String, Map<String, Long>> p95ByVariantAndVital = fetchVitalPercentiles(validCond);
-		List<UxAnalyticsViews.AbVariantMetricsView> variants = fetchVariantMetrics(validCond, p95ByVariantAndVital);
-		List<UxAnalyticsViews.TrackedElementSummaryView> topElements = fetchTopElements(validCond);
-		List<UxAnalyticsViews.RouteEngagementView> routeBreakdown = fetchRouteBreakdown(validCond);
+		Map<String, Map<String, Long>> p95ByVariantAndVital = fetchVitalPercentiles(validCondition);
+		List<UxAnalyticsViews.AbVariantMetricsView> variants = fetchVariantMetrics(
+			validCondition,
+			p95ByVariantAndVital,
+			primaryConversionTrackId
+		);
+		List<UxAnalyticsViews.TrackedElementSummaryView> topElements = fetchTopElements(validCondition);
+		List<UxAnalyticsViews.RouteEngagementView> routeBreakdown = fetchRouteBreakdown(validCondition);
 
 		return AbExperimentStatistics.assembleReport(
 			experimentKey,
@@ -110,7 +153,8 @@ class UxAnalyticsRepository {
 			routeBreakdown,
 			generatedAt,
 			controlVariant,
-			treatmentVariant
+			treatmentVariant,
+			expectedTreatmentRolloutPercent
 		);
 	}
 
@@ -142,73 +186,93 @@ class UxAnalyticsRepository {
 	}
 
 	private List<UxAnalyticsViews.AbVariantMetricsView> fetchVariantMetrics(
-		Condition validCond,
-		Map<String, Map<String, Long>> p95Map
+		Condition validCondition,
+		Map<String, Map<String, Long>> p95Map,
+		@org.jspecify.annotations.Nullable String primaryConversionTrackId
 	) {
-		var uniqueSessionsF = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID);
-		var pageViewsF = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("PAGE_VIEW"));
-		var uiClicksF = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("UI_CLICK"));
-		var ctaConversionsF = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("CTA_CONVERSION"));
-		var convertedSessionsF = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
-			.filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("CTA_CONVERSION"));
-		var s25F = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
+		Condition conversionCondition = UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("CTA_CONVERSION");
+		if (primaryConversionTrackId != null && !primaryConversionTrackId.isBlank()) {
+			conversionCondition = conversionCondition.and(
+				UX_TELEMETRY_EVENTS.TRACK_ID.eq(primaryConversionTrackId.trim())
+			);
+		}
+		var uniqueSessionsField = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID);
+		var assignedExposuresField = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
+			.filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("EXPERIMENT_EXPOSURE")
+				.and(UX_TELEMETRY_EVENTS.EXPOSURE_STAGE.isNull()
+					.or(UX_TELEMETRY_EVENTS.EXPOSURE_STAGE.eq("ASSIGNED"))));
+		var viewedExposuresField = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
+			.filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("EXPERIMENT_EXPOSURE")
+				.and(UX_TELEMETRY_EVENTS.EXPOSURE_STAGE.eq("VIEWED")));
+		var pageViewsField = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("PAGE_VIEW"));
+		var uiClicksField = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("UI_CLICK"));
+		var ctaConversionsField = DSL.count().filterWhere(conversionCondition);
+		var convertedSessionsField = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
+			.filterWhere(conversionCondition);
+		var scroll25Field = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
 			.filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("SCROLL_DEPTH")
 				.and(UX_TELEMETRY_EVENTS.SCROLL_DEPTH_PCT.ge((short) 25)));
-		var s50F = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
+		var scroll50Field = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
 			.filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("SCROLL_DEPTH")
 				.and(UX_TELEMETRY_EVENTS.SCROLL_DEPTH_PCT.ge((short) 50)));
-		var s75F = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
+		var scroll75Field = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
 			.filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("SCROLL_DEPTH")
 				.and(UX_TELEMETRY_EVENTS.SCROLL_DEPTH_PCT.ge((short) 75)));
-		var s100F = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
+		var scroll100Field = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
 			.filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("SCROLL_DEPTH")
 				.and(UX_TELEMETRY_EVENTS.SCROLL_DEPTH_PCT.ge((short) 100)));
-		var rageClicksF = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("RAGE_CLICK"));
+		var rageClicksField = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("RAGE_CLICK"));
 
 		return dsl.select(
 				UX_TELEMETRY_EVENTS.EXPERIMENT_VARIANT,
-				uniqueSessionsF,
-				pageViewsF,
-				uiClicksF,
-				ctaConversionsF,
-				convertedSessionsF,
-				s25F,
-				s50F,
-				s75F,
-				s100F,
-				rageClicksF
+				uniqueSessionsField,
+				assignedExposuresField,
+				viewedExposuresField,
+				pageViewsField,
+				uiClicksField,
+				ctaConversionsField,
+				convertedSessionsField,
+				scroll25Field,
+				scroll50Field,
+				scroll75Field,
+				scroll100Field,
+				rageClicksField
 			)
 			.from(UX_TELEMETRY_EVENTS)
-			.where(validCond)
+			.where(validCondition)
 			.groupBy(UX_TELEMETRY_EVENTS.EXPERIMENT_VARIANT)
-			.fetch(r -> {
-				String variant = r.get(UX_TELEMETRY_EVENTS.EXPERIMENT_VARIANT);
-				long sessions = r.get(uniqueSessionsF);
-				long pageViews = r.get(pageViewsF);
-				long uiClicks = r.get(uiClicksF);
-				long ctaConversions = r.get(ctaConversionsF);
-				long convertedSessions = r.get(convertedSessionsF);
-				long s25 = r.get(s25F);
-				long s50 = r.get(s50F);
-				long s75 = r.get(s75F);
-				long s100 = r.get(s100F);
-				long rageClicks = r.get(rageClicksF);
-				long clickDenom = Math.max(1L, uiClicks + ctaConversions + rageClicks);
-				Map<String, Long> vitals = p95Map.getOrDefault(variant, Map.of());
+			.fetch(record -> {
+				String variantName = record.get(UX_TELEMETRY_EVENTS.EXPERIMENT_VARIANT);
+				long uniqueSessions = record.get(uniqueSessionsField);
+				long assignedExposures = record.get(assignedExposuresField);
+				long viewedExposures = record.get(viewedExposuresField);
+				long pageViews = record.get(pageViewsField);
+				long uiClicks = record.get(uiClicksField);
+				long ctaConversions = record.get(ctaConversionsField);
+				long convertedSessions = record.get(convertedSessionsField);
+				long scroll25Count = record.get(scroll25Field);
+				long scroll50Count = record.get(scroll50Field);
+				long scroll75Count = record.get(scroll75Field);
+				long scroll100Count = record.get(scroll100Field);
+				long rageClicks = record.get(rageClicksField);
+				long clickDenominator = Math.max(1L, uiClicks + ctaConversions + rageClicks);
+				Map<String, Long> vitals = p95Map.getOrDefault(variantName, Map.of());
 				return new UxAnalyticsViews.AbVariantMetricsView(
-					variant,
-					sessions,
+					variantName,
+					uniqueSessions,
+					assignedExposures,
+					viewedExposures,
 					pageViews,
 					uiClicks,
 					ctaConversions,
 					convertedSessions,
-					pct(convertedSessions, sessions),
-					pct(s25, sessions),
-					pct(s50, sessions),
-					pct(s75, sessions),
-					pct(s100, sessions),
+					pct(convertedSessions, uniqueSessions),
+					pct(scroll25Count, uniqueSessions),
+					pct(scroll50Count, uniqueSessions),
+					pct(scroll75Count, uniqueSessions),
+					pct(scroll100Count, uniqueSessions),
 					rageClicks,
-					rageClicks == 0 ? 0.0 : pct(rageClicks, clickDenom),
+					rageClicks == 0 ? 0.0 : pct(rageClicks, clickDenominator),
 					vitals.get("LCP"),
 					vitals.get("INP"),
 					vitals.get("CLS")

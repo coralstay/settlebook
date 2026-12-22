@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.ServerlessInlineOutboxListenerTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-22T07:04:38.524Z" hostname="M1PRO-13.local" time="0.254">
+<testsuite name="com.settlebook.api.ServerlessInlineOutboxListenerTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-22T09:26:55.025Z" hostname="M1PRO-13.local" time="0.166">
   <properties/>
-  <testcase name="isolatesRelayExceptionsSoCommittedWebhookSucceeds()" classname="com.settlebook.api.ServerlessInlineOutboxListenerTest" time="0.245"/>
-  <testcase name="delegatesCommittedTenantToOutboxRelayWorker()" classname="com.settlebook.api.ServerlessInlineOutboxListenerTest" time="0.006"/>
-  <testcase name="rejectsNullTenantIdInEvent()" classname="com.settlebook.api.ServerlessInlineOutboxListenerTest" time="0.001"/>
-  <system-out><![CDATA[2026-12-22T16:04:38.767+09:00  WARN 461 --- [    Test worker] [                                                 ] c.s.a.o.ServerlessInlineOutboxListener   : Inline outbox flush deferred for tenantId=511d3922-6ff5-4c1a-b2fc-296e0290176f; durable outbox row remains pending: ERP simulator cold start timeout
+  <testcase name="isolatesRelayExceptionsSoCommittedWebhookSucceeds()" classname="com.settlebook.api.ServerlessInlineOutboxListenerTest" time="0.16"/>
+  <testcase name="delegatesCommittedTenantToOutboxRelayWorker()" classname="com.settlebook.api.ServerlessInlineOutboxListenerTest" time="0.004"/>
+  <testcase name="rejectsNullTenantIdInEvent()" classname="com.settlebook.api.ServerlessInlineOutboxListenerTest" time="0.0"/>
+  <system-out><![CDATA[2026-12-22T18:26:55.183+09:00  WARN 11748 --- [    Test worker] [                                                 ] c.s.a.o.ServerlessInlineOutboxListener   : Inline outbox flush deferred for tenantId=290082f5-8b5a-4894-86fc-e8b9a883835f; durable outbox row remains pending: ERP simulator cold start timeout
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

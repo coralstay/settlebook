@@ -20,8 +20,10 @@ export type UxTelemetryEventType =
   | "SCROLL_DEPTH"
   | "WEB_VITAL"
   | "RAGE_CLICK"
-  | "CTA_CONVERSION";
+  | "CTA_CONVERSION"
+  | "EXPERIMENT_EXPOSURE";
 
+export type UxExposureStage = "ASSIGNED" | "VIEWED";
 export type UxVitalName = "LCP" | "INP" | "CLS" | "FCP" | "TTFB";
 export type UxViewportBucket = "MOBILE" | "TABLET" | "DESKTOP";
 
@@ -37,6 +39,7 @@ export interface UxTelemetryEventInput {
   vitalValueMillis?: number | null;
   experimentKey?: string | null;
   viewportBucket: UxViewportBucket;
+  exposureStage?: UxExposureStage | null;
 }
 
 export interface IngestUxTelemetryRequest {
@@ -52,6 +55,8 @@ export interface IngestUxTelemetryResponse {
 export interface AbVariantMetricsView {
   variant: string;
   uniqueSessions: number;
+  assignedExposures: number;
+  viewedExposures: number;
   pageViews: number;
   uiClicks: number;
   ctaConversions: number;
@@ -87,6 +92,10 @@ export interface AbStatisticalComparisonView {
   confidenceInterval95HighPct: number;
   statisticallySignificant: boolean;
   minSessionsPerVariant: number;
+  expectedTreatmentRolloutPct: number;
+  sampleRatioChiSquare: number;
+  sampleRatioPValue: number;
+  sampleRatioMismatchDetected: boolean;
   verdict: AbStatisticalVerdict;
 }
 
@@ -160,6 +169,23 @@ export interface CreateTenantExperimentRequest {
   treatmentVariant?: string | null;
   rolloutPercentage?: number | null;
   expiresAt?: string | null;
+  controlPayload?: Record<string, string> | null;
+  treatmentPayload?: Record<string, string> | null;
+}
+
+export interface UpdateTenantExperimentRequest {
+  name: string;
+  hypothesis: string;
+  targetRoute?: string | null;
+  primaryConversionTrackId?: string | null;
+  expiresAt?: string | null;
+  controlPayload?: Record<string, string> | null;
+  treatmentPayload?: Record<string, string> | null;
+}
+
+export interface ExperimentLifecycleRequest {
+  rolloutPercentage?: number | null;
+  reason?: string | null;
 }
 
 export interface TenantAbExperimentView {
@@ -176,6 +202,8 @@ export interface TenantAbExperimentView {
   status: TenantAbExperimentStatus;
   source: TenantAbExperimentSource;
   expiresAt: string | null;
+  controlPayload: Record<string, string>;
+  treatmentPayload: Record<string, string>;
   createdBy: string;
   updatedBy: string;
   createdAt: string;
@@ -203,4 +231,56 @@ export interface TenantUxReportBundleView {
   windowDays: number;
   generatedAt: string;
   experiments: TenantExperimentReportEntryView[];
+}
+
+export type BrandAccentToken = "indigo" | "emerald" | "sky" | "amber" | "rose";
+
+export interface PublicTenantPortalView {
+  tenantCode: string;
+  tenantName: string;
+  brandAccentToken: BrandAccentToken;
+  landingHeadline: string;
+  landingSubheadline: string;
+  active: boolean;
+}
+
+export interface RecordPublicAcquisitionRequest {
+  tenantCode: string;
+  anonymousVisitorId: string;
+  landingRoute?: string | null;
+  utmSource?: string | null;
+  utmMedium?: string | null;
+  utmCampaign?: string | null;
+  utmContent?: string | null;
+  utmTerm?: string | null;
+  referrerHost?: string | null;
+  viewportBucket?: UxViewportBucket | null;
+}
+
+export interface RecordPublicAcquisitionResponse {
+  accepted: boolean;
+  anonymousVisitorId: string;
+  normalizedSource: string;
+  normalizedMedium: string;
+}
+
+export interface AcquisitionChannelRowView {
+  utmSource: string;
+  utmMedium: string;
+  utmCampaign: string;
+  referrerHost: string;
+  uniqueVisitors: number;
+  totalTouches: number;
+  convertedUsers: number;
+  loginConversionRatePct: number;
+}
+
+export interface AcquisitionFunnelSummaryView {
+  windowDays: number;
+  totalTouches: number;
+  uniqueVisitors: number;
+  stitchedUsers: number;
+  overallLoginConversionRatePct: number;
+  generatedAt: string;
+  channels: AcquisitionChannelRowView[];
 }

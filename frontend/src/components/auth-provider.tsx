@@ -30,6 +30,8 @@ export interface ToastItem {
 interface AuthContextValue {
   session: AuthSession | null;
   capabilities: CapabilitiesView | null;
+  activeTenantId: string | null;
+  setActiveTenantId: (tenantId: string | null) => void;
   hydrating: boolean;
   canWrite: boolean;
   hasFeature: (feature: SettlebookFeatureKey) => boolean;
@@ -47,7 +49,12 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(null);
-  const [capabilitiesEntry, setCapabilitiesEntry] = useState<{ token: string; view: CapabilitiesView } | null>(null);
+  const [superAdminTenantId, setSuperAdminTenantId] = useState<string | null>(null);
+  const [capabilitiesEntry, setCapabilitiesEntry] = useState<{
+    token: string;
+    tenantScope: string | null;
+    view: CapabilitiesView;
+  } | null>(null);
   const [hydrating, setHydrating] = useState(true);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastSeqRef = useRef(0);
@@ -139,17 +146,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [session?.expiresAt]);
 
-  // Load per-tenant / per-role capabilities from backend single source of truth whenever session token changes
+  const activeTenantId = session?.role === "SUPER_ADMIN" ? superAdminTenantId : (session?.tenantId ?? null);
+  const superAdminScopeParam = session?.role === "SUPER_ADMIN" ? superAdminTenantId : null;
+
+  const setActiveTenantId = useCallback(
+    (nextTenantId: string | null) => {
+      if (session?.role === "SUPER_ADMIN") {
+        setSuperAdminTenantId(nextTenantId);
+      }
+    },
+    [session?.role]
+  );
+
+  // Load per-tenant / per-role capabilities from backend single source of truth whenever session token or SUPER_ADMIN tenant scope changes
   useEffect(() => {
     const token = session?.accessToken;
     if (!token) {
       return;
     }
     let active = true;
-    apiClient
-      .getCapabilities(token)
+    const capabilitiesRequest = superAdminScopeParam
+      ? apiClient.getCapabilities(token, undefined, superAdminScopeParam)
+      : apiClient.getCapabilities(token);
+    capabilitiesRequest
       .then((view) => {
-        if (active) setCapabilitiesEntry({ token, view });
+        if (active) setCapabilitiesEntry({ token, tenantScope: superAdminScopeParam, view });
       })
       .catch(() => {
         if (active) setCapabilitiesEntry(null);
@@ -157,10 +178,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [session?.accessToken]);
+  }, [session?.accessToken, superAdminScopeParam]);
 
   const activeCapabilities =
-    session && capabilitiesEntry?.token === session.accessToken ? capabilitiesEntry.view : null;
+    session &&
+    capabilitiesEntry?.token === session.accessToken &&
+    capabilitiesEntry.tenantScope === superAdminScopeParam
+      ? capabilitiesEntry.view
+      : null;
 
   const hasFeature = useCallback(
     (feature: SettlebookFeatureKey): boolean => {
@@ -202,12 +227,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     try {
-      const view = await apiClient.getCapabilities(token);
-      setCapabilitiesEntry({ token, view });
+      const view = superAdminScopeParam
+        ? await apiClient.getCapabilities(token, undefined, superAdminScopeParam)
+        : await apiClient.getCapabilities(token);
+      setCapabilitiesEntry({ token, tenantScope: superAdminScopeParam, view });
     } catch {
       // Keep prior capabilities snapshot on transient error
     }
-  }, [session?.accessToken]);
+  }, [session?.accessToken, superAdminScopeParam]);
 
   const logout = useCallback(async () => {
     try {
@@ -217,6 +244,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       notify("error", "서버 세션 종료를 확인하지 못했습니다. 이 브라우저의 세션은 비웠습니다.");
     } finally {
       setSession(null);
+      setSuperAdminTenantId(null);
       setCapabilitiesEntry(null);
     }
   }, [notify]);
@@ -225,6 +253,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       session,
       capabilities: activeCapabilities,
+      activeTenantId,
+      setActiveTenantId,
       hydrating,
       canWrite: session?.role === "TENANT_ADMIN" || session?.role === "SUPER_ADMIN",
       hasFeature,
@@ -237,7 +267,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       notify,
       dismissToast,
     }),
-    [session, activeCapabilities, hydrating, hasFeature, experimentVariant, toasts, login, refreshCapabilities, updateSession, logout, notify, dismissToast]
+    [session, activeCapabilities, activeTenantId, setActiveTenantId, hydrating, hasFeature, experimentVariant, toasts, login, refreshCapabilities, updateSession, logout, notify, dismissToast]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

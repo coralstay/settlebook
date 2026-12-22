@@ -22,6 +22,10 @@
           "controlVariant": {
             "type": "string"
           },
+          "expectedTreatmentRolloutPct": {
+            "format": "int32",
+            "type": "integer"
+          },
           "minSessionsPerVariant": {
             "format": "int32",
             "type": "integer"
@@ -31,6 +35,17 @@
             "type": "number"
           },
           "relativeLiftPct": {
+            "format": "double",
+            "type": "number"
+          },
+          "sampleRatioChiSquare": {
+            "format": "double",
+            "type": "number"
+          },
+          "sampleRatioMismatchDetected": {
+            "type": "boolean"
+          },
+          "sampleRatioPValue": {
             "format": "double",
             "type": "number"
           },
@@ -58,9 +73,13 @@
           "confidenceInterval95LowPct",
           "controlRatePct",
           "controlVariant",
+          "expectedTreatmentRolloutPct",
           "minSessionsPerVariant",
           "pValue",
           "relativeLiftPct",
+          "sampleRatioChiSquare",
+          "sampleRatioMismatchDetected",
+          "sampleRatioPValue",
           "statisticallySignificant",
           "treatmentRatePct",
           "treatmentVariant",
@@ -71,6 +90,10 @@
       },
       "AbVariantMetricsView": {
         "properties": {
+          "assignedExposures": {
+            "format": "int64",
+            "type": "integer"
+          },
           "conversionRatePct": {
             "format": "double",
             "type": "number"
@@ -142,9 +165,14 @@
           },
           "variant": {
             "type": "string"
+          },
+          "viewedExposures": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
+          "assignedExposures",
           "conversionRatePct",
           "convertedSessions",
           "ctaConversions",
@@ -160,7 +188,8 @@
           "scrollDepth75RatePct",
           "uiClicks",
           "uniqueSessions",
-          "variant"
+          "variant",
+          "viewedExposures"
         ],
         "type": "object"
       },
@@ -391,6 +420,93 @@
           "closedThroughDate",
           "recentEvents",
           "soloApprovalMode"
+        ],
+        "type": "object"
+      },
+      "AcquisitionChannelRowView": {
+        "properties": {
+          "convertedUsers": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "loginConversionRatePct": {
+            "format": "double",
+            "type": "number"
+          },
+          "referrerHost": {
+            "type": "string"
+          },
+          "totalTouches": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "uniqueVisitors": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "utmCampaign": {
+            "type": "string"
+          },
+          "utmMedium": {
+            "type": "string"
+          },
+          "utmSource": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "convertedUsers",
+          "loginConversionRatePct",
+          "referrerHost",
+          "totalTouches",
+          "uniqueVisitors",
+          "utmCampaign",
+          "utmMedium",
+          "utmSource"
+        ],
+        "type": "object"
+      },
+      "AcquisitionFunnelSummaryView": {
+        "properties": {
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/AcquisitionChannelRowView"
+            },
+            "type": "array"
+          },
+          "generatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "overallLoginConversionRatePct": {
+            "format": "double",
+            "type": "number"
+          },
+          "stitchedUsers": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalTouches": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "uniqueVisitors": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "windowDays": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "channels",
+          "generatedAt",
+          "overallLoginConversionRatePct",
+          "stitchedUsers",
+          "totalTouches",
+          "uniqueVisitors",
+          "windowDays"
         ],
         "type": "object"
       },
@@ -1119,6 +1235,15 @@
       },
       "CreateTenantExperimentRequest": {
         "properties": {
+          "controlPayload": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "controlVariant": {
             "type": [
               "string",
@@ -1157,6 +1282,15 @@
           "targetRoute": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "treatmentPayload": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": [
+              "object",
               "null"
             ]
           },
@@ -1420,6 +1554,24 @@
           "scenario",
           "totalDurationMs"
         ],
+        "type": "object"
+      },
+      "ExperimentLifecycleRequest": {
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rolloutPercentage": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "ExperimentReportView": {
@@ -2977,6 +3129,37 @@
         ],
         "type": "object"
       },
+      "PublicTenantPortalView": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "brandAccentToken": {
+            "type": "string"
+          },
+          "landingHeadline": {
+            "type": "string"
+          },
+          "landingSubheadline": {
+            "type": "string"
+          },
+          "tenantCode": {
+            "type": "string"
+          },
+          "tenantName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "active",
+          "brandAccentToken",
+          "landingHeadline",
+          "landingSubheadline",
+          "tenantCode",
+          "tenantName"
+        ],
+        "type": "object"
+      },
       "ReconciliationRunView": {
         "properties": {
           "businessDate": {
@@ -3057,6 +3240,92 @@
         },
         "required": [
           "inspectionPeriod"
+        ],
+        "type": "object"
+      },
+      "RecordPublicAcquisitionRequest": {
+        "properties": {
+          "anonymousVisitorId": {
+            "type": "string"
+          },
+          "landingRoute": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "referrerHost": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tenantCode": {
+            "type": "string"
+          },
+          "utmCampaign": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "utmContent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "utmMedium": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "utmSource": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "utmTerm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "viewportBucket": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "anonymousVisitorId",
+          "tenantCode"
+        ],
+        "type": "object"
+      },
+      "RecordPublicAcquisitionResponse": {
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "anonymousVisitorId": {
+            "type": "string"
+          },
+          "normalizedMedium": {
+            "type": "string"
+          },
+          "normalizedSource": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accepted",
+          "anonymousVisitorId",
+          "normalizedMedium",
+          "normalizedSource"
         ],
         "type": "object"
       },
@@ -3937,6 +4206,12 @@
       },
       "TenantAbExperimentView": {
         "properties": {
+          "controlPayload": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "controlVariant": {
             "type": "string"
           },
@@ -3990,6 +4265,12 @@
             "format": "uuid",
             "type": "string"
           },
+          "treatmentPayload": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "treatmentVariant": {
             "type": "string"
           },
@@ -4006,6 +4287,7 @@
           }
         },
         "required": [
+          "controlPayload",
           "controlVariant",
           "createdAt",
           "createdBy",
@@ -4020,6 +4302,7 @@
           "status",
           "targetRoute",
           "tenantId",
+          "treatmentPayload",
           "treatmentVariant",
           "updatedAt",
           "updatedBy",
@@ -4274,6 +4557,87 @@
           "tenantCode",
           "tenantId",
           "userPiiAnonymized"
+        ],
+        "type": "object"
+      },
+      "TenantUiProfileView": {
+        "properties": {
+          "brandAccentToken": {
+            "enum": [
+              "indigo",
+              "emerald",
+              "sky",
+              "amber",
+              "rose"
+            ],
+            "type": "string"
+          },
+          "defaultHomeRoute": {
+            "enum": [
+              "/",
+              "/ledgers",
+              "/orders",
+              "/rules",
+              "/reconciliation",
+              "/vouchers"
+            ],
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "featureEntitlements": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object"
+          },
+          "landingHeadline": {
+            "type": "string"
+          },
+          "landingSubheadline": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "DEFAULT_PROFILE",
+              "TENANT_DB_PROFILE"
+            ],
+            "type": "string"
+          },
+          "tenantCode": {
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "brandAccentToken",
+          "defaultHomeRoute",
+          "displayName",
+          "featureEntitlements",
+          "landingHeadline",
+          "landingSubheadline",
+          "source",
+          "tenantCode",
+          "tenantId",
+          "updatedAt",
+          "updatedBy",
+          "version"
         ],
         "type": "object"
       },
@@ -4552,6 +4916,122 @@
         ],
         "type": "object"
       },
+      "UpdateTenantExperimentRequest": {
+        "properties": {
+          "controlPayload": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "expiresAt": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hypothesis": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "primaryConversionTrackId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetRoute": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "treatmentPayload": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "hypothesis",
+          "name"
+        ],
+        "type": "object"
+      },
+      "UpdateTenantUiProfileRequest": {
+        "properties": {
+          "brandAccentToken": {
+            "enum": [
+              "indigo",
+              "emerald",
+              "sky",
+              "amber",
+              "rose"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "defaultHomeRoute": {
+            "enum": [
+              "/",
+              "/ledgers",
+              "/orders",
+              "/rules",
+              "/reconciliation",
+              "/vouchers"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "displayName": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          },
+          "featureEntitlements": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object"
+          },
+          "landingHeadline": {
+            "maxLength": 160,
+            "minLength": 0,
+            "type": "string"
+          },
+          "landingSubheadline": {
+            "maxLength": 320,
+            "minLength": 0,
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "brandAccentToken",
+          "defaultHomeRoute",
+          "displayName",
+          "featureEntitlements",
+          "landingHeadline",
+          "landingSubheadline"
+        ],
+        "type": "object"
+      },
       "UpdateUserRequest": {
         "properties": {
           "enabled": {
@@ -4647,6 +5127,12 @@
             "type": "string"
           },
           "experimentKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exposureStage": {
             "type": [
               "string",
               "null"
@@ -5523,6 +6009,82 @@
         ]
       }
     },
+    "/api/v1/admin/ui-profile": {
+      "get": {
+        "operationId": "getTenantUiProfile",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantUiProfileView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "admin-controller"
+        ]
+      },
+      "put": {
+        "operationId": "updateTenantUiProfile",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTenantUiProfileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantUiProfileView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "admin-controller"
+        ]
+      }
+    },
     "/api/v1/admin/users": {
       "get": {
         "operationId": "listUsers",
@@ -5904,6 +6466,109 @@
         ]
       }
     },
+    "/api/v1/analytics/experiments/{experimentKey}": {
+      "patch": {
+        "operationId": "updateExperiment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experimentKey",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTenantExperimentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantAbExperimentView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ux-analytics-controller"
+        ]
+      }
+    },
+    "/api/v1/analytics/experiments/{experimentKey}/archive": {
+      "post": {
+        "operationId": "archiveExperiment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experimentKey",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExperimentLifecycleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantAbExperimentView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ux-analytics-controller"
+        ]
+      }
+    },
     "/api/v1/analytics/experiments/{experimentKey}/control": {
       "get": {
         "operationId": "getExperimentControl",
@@ -5985,6 +6650,57 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ExperimentRolloutControlView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ux-analytics-controller"
+        ]
+      }
+    },
+    "/api/v1/analytics/experiments/{experimentKey}/restore": {
+      "post": {
+        "operationId": "restoreExperiment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experimentKey",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExperimentLifecycleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantAbExperimentView"
                 }
               }
             },
@@ -6107,6 +6823,50 @@
         ]
       }
     },
+    "/api/v1/analytics/reports/acquisition-summary": {
+      "get": {
+        "operationId": "getAcquisitionSummary",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 14,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcquisitionFunnelSummaryView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ux-analytics-controller"
+        ]
+      }
+    },
     "/api/v1/analytics/reports/tenant-bundle": {
       "get": {
         "operationId": "getTenantReportBundle",
@@ -6207,6 +6967,19 @@
     "/api/v1/auth/login": {
       "post": {
         "operationId": "login",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Settlebook-Visitor",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -6436,6 +7209,18 @@
             "name": "X-Settlebook-Cohort",
             "required": false,
             "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
               "type": [
                 "string",
                 "null"
@@ -6798,6 +7583,66 @@
         },
         "tags": [
           "order-controller"
+        ]
+      }
+    },
+    "/api/v1/public/analytics/acquisition": {
+      "post": {
+        "operationId": "recordPublicAcquisition",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordPublicAcquisitionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordPublicAcquisitionResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "public-acquisition-controller"
+        ]
+      }
+    },
+    "/api/v1/public/tenants/{tenantCode}": {
+      "get": {
+        "operationId": "getPublicTenantPortal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenantCode",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicTenantPortalView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "public-acquisition-controller"
         ]
       }
     },

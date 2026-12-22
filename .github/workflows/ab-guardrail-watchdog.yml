@@ -30,6 +30,11 @@ on:
         required: false
         default: false
         type: boolean
+      sweep_all_tenants:
+        description: "활성 전체 테넌트 ID별 UX·A/B 통합 리포트·가드레일 일괄 스윕 실행 여부"
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -47,6 +52,7 @@ jobs:
       EXPERIMENT_KEY: ${{ inputs.experiment_key || 'dashboard_insight_layout' }}
       WINDOW_DAYS: ${{ inputs.window_days || '14' }}
       AUTO_ROLLBACK: ${{ inputs.auto_rollback && 'true' || 'false' }}
+      SWEEP_ALL_TENANTS: ${{ inputs.sweep_all_tenants != false && 'true' || 'false' }}
       SETTLEBOOK_API_URL: ${{ vars.SETTLEBOOK_API_URL || 'https://settlebook-web-nwdgfa6bwq-du.a.run.app' }}
       SETTLEBOOK_WATCHDOG_TOKEN: ${{ secrets.SETTLEBOOK_WATCHDOG_TOKEN }}
       SETTLEBOOK_WATCHDOG_EMAIL: ${{ secrets.SETTLEBOOK_WATCHDOG_EMAIL }}
@@ -55,7 +61,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Verify guardrail engine offline unit tests
-        run: python3 -m unittest scripts/test_evaluate_ab_guardrail.py -v
+        run: python3 -m unittest scripts/test_evaluate_ab_guardrail.py scripts/test_generate_tenant_ux_ab_reports.py -v
 
       - name: Evaluate live OpenFeature A/B report (idle no-op if watchdog credentials are not configured)
         run: |
@@ -83,3 +89,12 @@ jobs:
             ARGS+=(--auto-rollback)
           fi
           python3 scripts/evaluate_ab_guardrail.py "${ARGS[@]}"
+          if [ "${SWEEP_ALL_TENANTS}" = "true" ]; then
+            python3 scripts/generate_tenant_ux_ab_reports.py \
+              --api-url "${SETTLEBOOK_API_URL}" \
+              --token-env SETTLEBOOK_WATCHDOG_TOKEN \
+              --email-env SETTLEBOOK_WATCHDOG_EMAIL \
+              --password-env SETTLEBOOK_WATCHDOG_PASSWORD \
+              --days "${WINDOW_DAYS}" \
+              --out-dir /tmp/settlebook-tenant-reports
+          fi

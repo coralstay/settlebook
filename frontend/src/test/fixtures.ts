@@ -16,7 +16,7 @@
 
 import { vi } from "vitest";
 import type { useAuth } from "@/components/auth-provider";
-import { makeSession } from "./builders";
+import { makeSession, TENANT_ID } from "./builders";
 
 export * from "./builders";
 
@@ -26,6 +26,8 @@ export function authValue(overrides: Partial<AuthValue> = {}): AuthValue {
   return {
     session: makeSession(),
     capabilities: null,
+    activeTenantId: TENANT_ID,
+    setActiveTenantId: vi.fn(),
     hydrating: false,
     canWrite: true,
     hasFeature: () => true,

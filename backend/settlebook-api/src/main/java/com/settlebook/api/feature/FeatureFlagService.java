@@ -83,6 +83,7 @@ public class FeatureFlagService {
 	private final FlagLifecycleAuditor lifecycleAuditor;
 	private final Supplier<ExperimentRolloutOverrideLookup> rolloutOverrideLookupSupplier;
 	private final Supplier<TenantExperimentRegistryLookup> tenantExperimentRegistryLookupSupplier;
+	private final Supplier<TenantUiProfileLookup> tenantUiProfileLookupSupplier;
 
 	public FeatureFlagService(FeatureProperties properties) {
 		this(properties, new AuditTelemetryHook());
@@ -99,6 +100,7 @@ public class FeatureFlagService {
 		this.lifecycleAuditor = new FlagLifecycleAuditor();
 		this.rolloutOverrideLookupSupplier = () -> ExperimentRolloutOverrideLookup.NONE;
 		this.tenantExperimentRegistryLookupSupplier = () -> TenantExperimentRegistryLookup.NONE;
+		this.tenantUiProfileLookupSupplier = () -> TenantUiProfileLookup.NONE;
 	}
 
 	public FeatureFlagService(
@@ -113,7 +115,8 @@ public class FeatureFlagService {
 			openFeatureClient,
 			auditHook,
 			ExperimentRolloutOverrideLookup.NONE,
-			TenantExperimentRegistryLookup.NONE
+			TenantExperimentRegistryLookup.NONE,
+			TenantUiProfileLookup.NONE
 		);
 	}
 
@@ -124,7 +127,8 @@ public class FeatureFlagService {
 		Client openFeatureClient,
 		AuditTelemetryHook auditHook,
 		ObjectProvider<ExperimentRolloutOverrideLookup> rolloutOverrideLookupProvider,
-		ObjectProvider<TenantExperimentRegistryLookup> tenantExperimentRegistryLookupProvider
+		ObjectProvider<TenantExperimentRegistryLookup> tenantExperimentRegistryLookupProvider,
+		ObjectProvider<TenantUiProfileLookup> tenantUiProfileLookupProvider
 	) {
 		this.properties = properties;
 		this.provider = provider;
@@ -137,6 +141,9 @@ public class FeatureFlagService {
 		this.tenantExperimentRegistryLookupSupplier = tenantExperimentRegistryLookupProvider == null
 			? () -> TenantExperimentRegistryLookup.NONE
 			: () -> tenantExperimentRegistryLookupProvider.getIfAvailable(() -> TenantExperimentRegistryLookup.NONE);
+		this.tenantUiProfileLookupSupplier = tenantUiProfileLookupProvider == null
+			? () -> TenantUiProfileLookup.NONE
+			: () -> tenantUiProfileLookupProvider.getIfAvailable(() -> TenantUiProfileLookup.NONE);
 	}
 
 	public FeatureFlagService(
@@ -146,7 +153,15 @@ public class FeatureFlagService {
 		AuditTelemetryHook auditHook,
 		@Nullable ExperimentRolloutOverrideLookup rolloutOverrideLookup
 	) {
-		this(properties, provider, openFeatureClient, auditHook, rolloutOverrideLookup, TenantExperimentRegistryLookup.NONE);
+		this(
+			properties,
+			provider,
+			openFeatureClient,
+			auditHook,
+			rolloutOverrideLookup,
+			TenantExperimentRegistryLookup.NONE,
+			TenantUiProfileLookup.NONE
+		);
 	}
 
 	public FeatureFlagService(
@@ -156,6 +171,26 @@ public class FeatureFlagService {
 		AuditTelemetryHook auditHook,
 		@Nullable ExperimentRolloutOverrideLookup rolloutOverrideLookup,
 		@Nullable TenantExperimentRegistryLookup tenantExperimentRegistryLookup
+	) {
+		this(
+			properties,
+			provider,
+			openFeatureClient,
+			auditHook,
+			rolloutOverrideLookup,
+			tenantExperimentRegistryLookup,
+			TenantUiProfileLookup.NONE
+		);
+	}
+
+	public FeatureFlagService(
+		FeatureProperties properties,
+		ProgrammableOpenFeatureProvider provider,
+		Client openFeatureClient,
+		AuditTelemetryHook auditHook,
+		@Nullable ExperimentRolloutOverrideLookup rolloutOverrideLookup,
+		@Nullable TenantExperimentRegistryLookup tenantExperimentRegistryLookup,
+		@Nullable TenantUiProfileLookup tenantUiProfileLookup
 	) {
 		this.properties = properties;
 		this.provider = provider;
@@ -168,8 +203,12 @@ public class FeatureFlagService {
 		TenantExperimentRegistryLookup resolvedRegistry = tenantExperimentRegistryLookup == null
 			? TenantExperimentRegistryLookup.NONE
 			: tenantExperimentRegistryLookup;
+		TenantUiProfileLookup resolvedUiProfile = tenantUiProfileLookup == null
+			? TenantUiProfileLookup.NONE
+			: tenantUiProfileLookup;
 		this.rolloutOverrideLookupSupplier = () -> resolvedOverride;
 		this.tenantExperimentRegistryLookupSupplier = () -> resolvedRegistry;
+		this.tenantUiProfileLookupSupplier = () -> resolvedUiProfile;
 	}
 	public boolean isProduction() {
 		String env = properties.environment().toLowerCase(Locale.ROOT);
@@ -245,11 +284,13 @@ public class FeatureFlagService {
 	public CapabilitiesView resolveFor(@Nullable UUID tenantId, @Nullable String role, @Nullable String cohortKey) {
 		// Feature access flags MUST be evaluated strictly against authenticated tenant/role context (matching
 		// FeatureGuardInterceptor), never influenced by an untrusted client-supplied X-Settlebook-Cohort header.
-		EvaluationContext featureCtx = buildContext(tenantId, role);
+		EvaluationContext featureContext = buildContext(tenantId, role);
+		Map<String, Boolean> tenantEntitlementOverrides = resolveTenantEntitlements(tenantId);
 		Map<String, Boolean> resolved = new LinkedHashMap<>();
 		for (FeatureKey item : FeatureKey.values()) {
-			boolean enabled = openFeatureClient.getBooleanValue(item.key(), false, featureCtx);
-			resolved.put(item.key(), enabled);
+			boolean baseEnabled = openFeatureClient.getBooleanValue(item.key(), false, featureContext);
+			boolean allowedByTenantProfile = !Boolean.FALSE.equals(tenantEntitlementOverrides.get(item.key()));
+			resolved.put(item.key(), baseEnabled && allowedByTenantProfile);
 		}
 
 		List<String> releaseFlags = Arrays.stream(FeatureKey.values())
@@ -314,8 +355,26 @@ public class FeatureFlagService {
 	}
 
 	public boolean isEnabled(@NonNull FeatureKey featureKey, @Nullable UUID tenantId, @Nullable String role) {
-		EvaluationContext ctx = buildContext(tenantId, role);
-		return openFeatureClient.getBooleanValue(featureKey.key(), false, ctx);
+		EvaluationContext featureContext = buildContext(tenantId, role);
+		boolean baseEnabled = openFeatureClient.getBooleanValue(featureKey.key(), false, featureContext);
+		if (!baseEnabled) {
+			return false;
+		}
+		Map<String, Boolean> tenantEntitlementOverrides = resolveTenantEntitlements(tenantId);
+		return !Boolean.FALSE.equals(tenantEntitlementOverrides.get(featureKey.key()));
+	}
+
+	private Map<String, Boolean> resolveTenantEntitlements(@Nullable UUID tenantId) {
+		if (tenantId == null) {
+			return Map.of();
+		}
+		TenantUiProfileLookup uiProfileLookup = tenantUiProfileLookupSupplier.get();
+		if (uiProfileLookup == null) {
+			return Map.of();
+		}
+		return uiProfileLookup.findUiProfileForTenant(tenantId)
+			.map(TenantUiProfileLookup.TenantUiProfileSnapshot::featureEntitlements)
+			.orElseGet(Map::of);
 	}
 
 	public FlagEvaluationDetails<Boolean> evaluateBooleanDetails(

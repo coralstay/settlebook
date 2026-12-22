@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 운영자가 특정 배달 주문 번호·점포·플랫폼·상태로 개별 주문을 검색하고, 해당 주문에 연결된
 //   복식부기 원장과 ERP 전표를 1:1로 대조한 뒤 개방 영업일에 부분 환불을 멱등 실행할 수 있어야 한다.
@@ -23,11 +23,17 @@ import { useAuth } from "@/components/auth-provider";
 import { OrderDetailPanel, OrderStatusBadge } from "@/components/orders/order-detail-panel";
 import { PageContextGuide } from "@/components/page-context-guide";
 import { ORDERS_CONTEXT_GUIDE } from "@/components/page-context-guides";
+import { useTenantExperimentSlot } from "@/hooks/use-tenant-experiment-slot";
 import { cn, formatKrw, formatKstDateTime, monthStartKstIso, todayKstIso } from "@/lib/format";
 import { useStableAccessToken } from "@/lib/use-stable-access-token";
 
 export default function OrdersPage() {
   const { session, canWrite, notify } = useAuth();
+  const {
+    variant: refundGuidanceVariant,
+    isTreatment: showRefundGuidanceTreatment,
+    observeVisibility: observeRefundGuidanceSlot,
+  } = useTenantExperimentSlot("orders_refund_guidance", "control");
   const [from, setFrom] = useState(monthStartKstIso());
   const [to, setTo] = useState(todayKstIso());
   const [storeId, setStoreId] = useState("");
@@ -155,6 +161,21 @@ export default function OrdersPage() {
   return (
     <div className="space-y-6">
       <PageContextGuide guide={ORDERS_CONTEXT_GUIDE} />
+
+      {showRefundGuidanceTreatment && (
+        <section
+          ref={observeRefundGuidanceSlot}
+          data-testid="orders-refund-ab-slot"
+          data-track-section="orders-refund-ab-slot"
+          className="rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-950 flex flex-wrap items-center justify-between gap-2"
+        >
+          <span>
+            <strong>부분 환불 안전 체크리스트 ({refundGuidanceVariant})</strong>: 마감되지 않은 영업일과 고유
+            멱등 키를 확인하면 부분 환불 역분개와 ERP 전표가 1회만 발행됩니다.
+          </span>
+          <span className="font-mono text-[11px] text-emerald-800">OpenFeature A/B · orders_refund_guidance</span>
+        </section>
+      )}
 
       {/* Search Filter Bar */}
       <section className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs space-y-3">

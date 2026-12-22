@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 배달 플랫폼·복식부기 원장·회계 전표의 1계층 3자 차액 대사, 2계층 외부 정본 대사 차집합 영속 감사,
 //   그리고 회계 기간 마감 잠금·단독 운영자 수동 보정 전표(ADJUSTMENT) 발행을 한 화면의 3개 탭에서 일관되게 운영해야 한다.
@@ -25,6 +25,7 @@ import { PageContextGuide } from "@/components/page-context-guide";
 import { RECONCILIATION_CONTEXT_GUIDE } from "@/components/page-context-guides";
 import { AccountingPeriodPanel } from "@/components/reconciliation/accounting-period-panel";
 import { ExternalReconPanel } from "@/components/reconciliation/external-recon-panel";
+import { useTenantExperimentSlot } from "@/hooks/use-tenant-experiment-slot";
 import { cn, formatKrw, formatKstDateTime, todayKstIso } from "@/lib/format";
 import { useStableAccessToken } from "@/lib/use-stable-access-token";
 
@@ -32,6 +33,11 @@ type ReconTab = "tier1" | "external" | "accounting";
 
 export default function ReconciliationPage() {
   const { session, canWrite, notify } = useAuth();
+  const {
+    variant: reconciliationActionVariant,
+    isTreatment: showReconciliationActionTreatment,
+    observeVisibility: observeReconciliationActionSlot,
+  } = useTenantExperimentSlot("reconciliation_action_bar", "control");
   const [activeTab, setActiveTab] = useState<ReconTab>("tier1");
   const [businessDate, setBusinessDate] = useState(todayKstIso());
   const [runs, setRuns] = useState<ReconciliationRunView[]>([]);
@@ -94,6 +100,21 @@ export default function ReconciliationPage() {
   return (
     <div className="space-y-6">
       <PageContextGuide guide={RECONCILIATION_CONTEXT_GUIDE} />
+
+      {showReconciliationActionTreatment && (
+        <section
+          ref={observeReconciliationActionSlot}
+          data-testid="reconciliation-ab-action-slot"
+          data-track-section="reconciliation-ab-action-slot"
+          className="rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2"
+        >
+          <span>
+            <strong>불일치 우선 조치 바 ({reconciliationActionVariant})</strong>: 1계층 차액 발견 시 2계층 외부
+            정본 대사로 누락 주문을 특정한 뒤 회계 전표 재전송을 실행하십시오.
+          </span>
+          <span className="font-mono text-[11px] text-amber-800">OpenFeature A/B · reconciliation_action_bar</span>
+        </section>
+      )}
 
       {/* Direct Link Banner to Dedicated 4-Axis Concurrency Control Lab */}
       <section className="rounded-2xl border border-indigo-200/80 bg-indigo-50/70 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">

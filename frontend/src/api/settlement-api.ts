@@ -46,13 +46,18 @@ export const settlementApi = {
   listStores(token: string): Promise<StoreView[]> {
     return requestJson<StoreView[]>(`${API_BASE}/api/v1/reports/stores`, {}, token);
   },
-  getCapabilities(token: string, cohortId?: string | null): Promise<CapabilitiesView> {
+  getCapabilities(
+    token: string,
+    cohortId?: string | null,
+    tenantId?: string | null
+  ): Promise<CapabilitiesView> {
     const resolvedCohort = cohortId === undefined ? getOrCreateStickyCohortId() : cohortId;
     const headers: Record<string, string> = {};
     if (resolvedCohort && SAFE_COHORT_ID_PATTERN.test(resolvedCohort)) {
       headers["X-Settlebook-Cohort"] = resolvedCohort;
     }
-    return requestJson<CapabilitiesView>(`${API_BASE}/api/v1/capabilities`, { headers }, token);
+    const querySuffix = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : "";
+    return requestJson<CapabilitiesView>(`${API_BASE}/api/v1/capabilities${querySuffix}`, { headers }, token);
   },
   listRules(token: string): Promise<RuleSnapshot[]> {
     return requestJson<RuleSnapshot[]>(`${API_BASE}/api/v1/rules`, {}, token);

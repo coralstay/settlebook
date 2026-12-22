@@ -34,6 +34,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -52,6 +53,7 @@ public class UxAnalyticsController {
 	private static final MediaType TEXT_CSV_UTF8 = new MediaType("text", "csv", StandardCharsets.UTF_8);
 
 	private final UxAnalyticsService analyticsService;
+	private final AcquisitionService acquisitionService;
 	private final ExperimentRolloutControlService rolloutControlService;
 	private final FeatureFlagService featureFlagService;
 
@@ -102,6 +104,20 @@ public class UxAnalyticsController {
 			.contentType(TEXT_CSV_UTF8)
 			.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename("ux-ab-report.csv").build().toString())
 			.body(csv);
+	}
+
+	@GetMapping("/reports/acquisition-summary")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
+	public ResponseEntity<AcquisitionViews.AcquisitionFunnelSummaryView> getAcquisitionSummary(
+		@RequestParam(name = "days", defaultValue = "14") int days,
+		@RequestParam(name = "tenantId", required = false) @Nullable UUID requestedTenantId
+	) {
+		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
+		AcquisitionViews.AcquisitionFunnelSummaryView funnelSummary =
+			acquisitionService.generateAcquisitionSummary(tenantId, days);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.body(funnelSummary);
 	}
 
 	@GetMapping("/tenants")
@@ -161,6 +177,66 @@ public class UxAnalyticsController {
 		return ResponseEntity.status(HttpStatus.CREATED)
 			.cacheControl(CacheControl.noStore().cachePrivate())
 			.body(created);
+	}
+
+	@PatchMapping("/experiments/{experimentKey}")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public ResponseEntity<UxAnalyticsViews.TenantAbExperimentView> updateExperiment(
+		Authentication authentication,
+		@PathVariable("experimentKey") String experimentKey,
+		@RequestParam(name = "tenantId", required = false) @Nullable UUID requestedTenantId,
+		@RequestBody UxAnalyticsViews.UpdateTenantExperimentRequest updateRequest
+	) {
+		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
+		UUID actorUserId = extractActorUserId(authentication);
+		String actorRole = featureFlagService.extractRole(authentication);
+		String actorLabel = extractActorLabel(authentication);
+		UxAnalyticsViews.TenantAbExperimentView updatedExperiment = rolloutControlService.updateExperiment(
+			tenantId, actorUserId, actorLabel, actorRole, experimentKey, updateRequest
+		);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.body(updatedExperiment);
+	}
+
+	@PostMapping("/experiments/{experimentKey}/archive")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public ResponseEntity<UxAnalyticsViews.TenantAbExperimentView> archiveExperiment(
+		Authentication authentication,
+		@PathVariable("experimentKey") String experimentKey,
+		@RequestParam(name = "tenantId", required = false) @Nullable UUID requestedTenantId,
+		@RequestBody(required = false) UxAnalyticsViews.@Nullable ExperimentLifecycleRequest lifecycleRequest
+	) {
+		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
+		UUID actorUserId = extractActorUserId(authentication);
+		String actorRole = featureFlagService.extractRole(authentication);
+		String actorLabel = extractActorLabel(authentication);
+		UxAnalyticsViews.TenantAbExperimentView archivedExperiment = rolloutControlService.archiveExperiment(
+			tenantId, actorUserId, actorLabel, actorRole, experimentKey, lifecycleRequest
+		);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.body(archivedExperiment);
+	}
+
+	@PostMapping("/experiments/{experimentKey}/restore")
+	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
+	public ResponseEntity<UxAnalyticsViews.TenantAbExperimentView> restoreExperiment(
+		Authentication authentication,
+		@PathVariable("experimentKey") String experimentKey,
+		@RequestParam(name = "tenantId", required = false) @Nullable UUID requestedTenantId,
+		@RequestBody(required = false) UxAnalyticsViews.@Nullable ExperimentLifecycleRequest lifecycleRequest
+	) {
+		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
+		UUID actorUserId = extractActorUserId(authentication);
+		String actorRole = featureFlagService.extractRole(authentication);
+		String actorLabel = extractActorLabel(authentication);
+		UxAnalyticsViews.TenantAbExperimentView restoredExperiment = rolloutControlService.restoreExperiment(
+			tenantId, actorUserId, actorLabel, actorRole, experimentKey, lifecycleRequest
+		);
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.body(restoredExperiment);
 	}
 
 	@GetMapping("/experiments/{experimentKey}/control")

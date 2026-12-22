@@ -14,11 +14,12 @@
 // [확인] cd frontend && npx vitest run src/components/console-shell.test.tsx
 // [한계] 모바일 서랍 열림 애니메이션과 실제 Next.js 라우팅 이동은 검증하지 않는다.
 
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { apiClient } from "@/api/client";
 import type { SettlebookFeatureKey } from "@/api/types";
 import { useAuth } from "@/components/auth-provider";
-import { authValue, makeSession } from "@/test/fixtures";
+import { authValue, makeAnalyticsTenantScope, makeSession } from "@/test/fixtures";
 import { ConsoleShell } from "./console-shell";
 
 const pathname = vi.hoisted(() => ({ current: "/" }));
@@ -175,6 +176,38 @@ describe("ConsoleShell", () => {
     expect(within(screen.getByRole("status")).getByText("안전하게 로그아웃되었습니다.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "알림 닫기" }));
     expect(dismissToast).toHaveBeenCalledWith(7);
+  });
+
+  it("renders SUPER_ADMIN tenant switcher dropdown and switches active tenant scope", async () => {
+    const setActiveTenantIdSpy = vi.fn();
+    vi.spyOn(apiClient, "listAnalyticsTenants").mockResolvedValue([
+      makeAnalyticsTenantScope({ tenantId: "tenant-alpha", tenantCode: "ALPHA_HQ", tenantName: "알파 본사" }),
+      makeAnalyticsTenantScope({ tenantId: "tenant-beta", tenantCode: "BETA_HQ", tenantName: "베타 본사" }),
+    ]);
+    vi.mocked(useAuth).mockReturnValue(
+      authValue({
+        session: makeSession({ role: "SUPER_ADMIN", tenantId: null }),
+        activeTenantId: "tenant-alpha",
+        setActiveTenantId: setActiveTenantIdSpy,
+      })
+    );
+
+    render(<ConsoleShell>슈퍼관리자 본문</ConsoleShell>);
+
+    const switcherSelect = await screen.findByLabelText("활성 테넌트 전환");
+    fireEvent.change(switcherSelect, { target: { value: "tenant-beta" } });
+    await waitFor(() => {
+      expect(setActiveTenantIdSpy).toHaveBeenCalledWith("tenant-beta");
+    });
+  });
+
+  it("renders public tenant landing routes directly without forcing login", () => {
+    pathname.current = "/tenants/chicken-king";
+    vi.mocked(useAuth).mockReturnValue(authValue({ session: null, hydrating: false }));
+    render(<ConsoleShell>공개 테넌트 포털 본문</ConsoleShell>);
+    expect(screen.getByText("공개 테넌트 포털 본문")).toBeTruthy();
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(screen.queryByLabelText("이메일")).toBeNull();
   });
 
   it("shows the session check screen while hydrating and the login screen without a session", () => {

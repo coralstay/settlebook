@@ -27,10 +27,17 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-import generate_tenant_ux_ab_reports as gen  # noqa: E402
+import generate_tenant_ux_ab_reports as report_generator  # noqa: E402
 
 
-def _bundle(tenant_id: str, tenant_code: str, exp_key: str, abs_lift: float, p_value: float, sig: bool) -> dict:
+def build_sample_bundle(
+    tenant_id: str,
+    tenant_code: str,
+    experiment_key: str,
+    absolute_lift_percent: float,
+    p_value: float,
+    is_significant: bool,
+) -> dict:
     return {
         "tenantId": tenant_id,
         "tenantCode": tenant_code,
@@ -42,7 +49,7 @@ def _bundle(tenant_id: str, tenant_code: str, exp_key: str, abs_lift: float, p_v
                 "experiment": {
                     "id": "00000000-0000-4000-8000-000000000099",
                     "tenantId": tenant_id,
-                    "experimentKey": exp_key,
+                    "experimentKey": experiment_key,
                     "name": f"{tenant_code} 커스텀 A/B 실험",
                     "hypothesis": "전환 CTA 상단 배치 시 전환율 상승",
                     "targetRoute": "/orders",
@@ -60,7 +67,7 @@ def _bundle(tenant_id: str, tenant_code: str, exp_key: str, abs_lift: float, p_v
                     "version": 0,
                 },
                 "control": {
-                    "experimentKey": exp_key,
+                    "experimentKey": experiment_key,
                     "rolloutPercentage": 50,
                     "status": "RUNNING",
                     "source": "TENANT_DB_OVERRIDE",
@@ -70,7 +77,7 @@ def _bundle(tenant_id: str, tenant_code: str, exp_key: str, abs_lift: float, p_v
                     "version": 0,
                 },
                 "report": {
-                    "experimentKey": exp_key,
+                    "experimentKey": experiment_key,
                     "windowDays": 14,
                     "totalEvents": 240,
                     "totalSessions": 100,
@@ -110,13 +117,13 @@ def _bundle(tenant_id: str, tenant_code: str, exp_key: str, abs_lift: float, p_v
                         "treatmentVariant": "treatment",
                         "controlRatePct": 20.0,
                         "treatmentRatePct": 36.0,
-                        "absoluteLiftPct": abs_lift,
+                        "absoluteLiftPct": absolute_lift_percent,
                         "relativeLiftPct": 80.0,
                         "zScore": 2.41,
                         "pValue": p_value,
-                        "statisticallySignificant": sig,
+                        "statisticallySignificant": is_significant,
                         "minSessionsPerVariant": 30,
-                        "verdict": "TREATMENT_WINS" if sig and abs_lift > 0 else "CONTROL_WINS",
+                        "verdict": "TREATMENT_WINS" if is_significant and absolute_lift_percent > 0 else "CONTROL_WINS",
                     },
                     "topElements": [],
                     "routeBreakdown": [],
@@ -128,48 +135,50 @@ def _bundle(tenant_id: str, tenant_code: str, exp_key: str, abs_lift: float, p_v
 
 class GenerateTenantUxAbReportsTest(unittest.TestCase):
     def test_generates_isolated_tenant_directories_snapshots_and_root_index(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            bundle_file = root / "bundles.json"
-            out_dir = root / "reports" / "tenants"
-            t1 = "11111111-1111-4111-8111-111111111111"
-            t2 = "22222222-2222-4222-8222-222222222222"
+        with tempfile.TemporaryDirectory() as temp_dir_name:
+            workspace_root = Path(temp_dir_name)
+            bundle_file = workspace_root / "bundles.json"
+            output_dir = workspace_root / "reports" / "tenants"
+            chicken_king_tenant_id = "11111111-1111-4111-8111-111111111111"
+            pizza_queen_tenant_id = "22222222-2222-4222-8222-222222222222"
             bundle_file.write_text(
                 json.dumps([
-                    _bundle(t1, "CHICKEN_KING", "refund_cta_test", 16.0, 0.015, True),
-                    _bundle(t2, "PIZZA_QUEEN", "ledger_filter_bar", -8.0, 0.012, True),
+                    build_sample_bundle(chicken_king_tenant_id, "CHICKEN_KING", "refund_cta_test", 16.0, 0.015, True),
+                    build_sample_bundle(pizza_queen_tenant_id, "PIZZA_QUEEN", "ledger_filter_bar", -8.0, 0.012, True),
                 ]),
                 encoding="utf-8",
             )
-            rc = gen.main([
+            exit_code = report_generator.main([
                 "--input-bundle", str(bundle_file),
-                "--out-dir", str(out_dir),
+                "--out-dir", str(output_dir),
                 "--snapshot-date", "2026-12-22",
             ])
-            self.assertEqual(rc, 0)
+            self.assertEqual(exit_code, 0)
 
-            self.assertTrue((out_dir / t1 / "latest" / "ab-report.json").is_file())
-            self.assertTrue((out_dir / t1 / "latest" / "ab-report.md").is_file())
-            self.assertTrue((out_dir / t1 / "latest" / "refund_cta_test.csv").is_file())
-            self.assertTrue((out_dir / t1 / "snapshots" / "2026-12-22" / "guardrail-verdict.json").is_file())
-            self.assertTrue((out_dir / t2 / "latest" / "ledger_filter_bar.csv").is_file())
+            self.assertTrue((output_dir / chicken_king_tenant_id / "latest" / "ab-report.json").is_file())
+            self.assertTrue((output_dir / chicken_king_tenant_id / "latest" / "ab-report.md").is_file())
+            self.assertTrue((output_dir / chicken_king_tenant_id / "latest" / "refund_cta_test.csv").is_file())
+            self.assertTrue(
+                (output_dir / chicken_king_tenant_id / "snapshots" / "2026-12-22" / "guardrail-verdict.json").is_file()
+            )
+            self.assertTrue((output_dir / pizza_queen_tenant_id / "latest" / "ledger_filter_bar.csv").is_file())
 
-            idx = json.loads((out_dir / "index.json").read_text(encoding="utf-8"))
-            self.assertEqual(idx["tenantCount"], 2)
-            verdicts = {t["tenantId"]: t["overallVerdict"] for t in idx["tenants"]}
-            self.assertEqual(verdicts[t1], "PROMOTE_CANDIDATE")
-            self.assertEqual(verdicts[t2], "REGRESSION_DETECTED")
+            root_index = json.loads((output_dir / "index.json").read_text(encoding="utf-8"))
+            self.assertEqual(root_index["tenantCount"], 2)
+            verdict_by_tenant = {entry["tenantId"]: entry["overallVerdict"] for entry in root_index["tenants"]}
+            self.assertEqual(verdict_by_tenant[chicken_king_tenant_id], "PROMOTE_CANDIDATE")
+            self.assertEqual(verdict_by_tenant[pizza_queen_tenant_id], "REGRESSION_DETECTED")
 
-            md = (out_dir / t1 / "latest" / "ab-report.md").read_text(encoding="utf-8")
-            self.assertIn("refund_cta_test", md)
-            self.assertIn("PROMOTE_CANDIDATE", md)
+            markdown_report = (output_dir / chicken_king_tenant_id / "latest" / "ab-report.md").read_text(encoding="utf-8")
+            self.assertIn("refund_cta_test", markdown_report)
+            self.assertIn("PROMOTE_CANDIDATE", markdown_report)
 
     def test_rejects_path_traversal_tenant_id(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as temp_dir_name:
             with self.assertRaises(ValueError):
-                gen.write_tenant_report_bundle(
-                    Path(tmp),
-                    _bundle("../escape", "EVIL", "exp_ok", 1.0, 0.5, False),
+                report_generator.write_tenant_report_bundle(
+                    Path(temp_dir_name),
+                    build_sample_bundle("../escape", "EVIL", "exp_ok", 1.0, 0.5, False),
                     {},
                     "2026-12-22",
                 )

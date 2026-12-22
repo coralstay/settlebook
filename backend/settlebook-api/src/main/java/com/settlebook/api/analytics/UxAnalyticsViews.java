@@ -21,6 +21,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -33,8 +34,19 @@ public final class UxAnalyticsViews {
 	public static final long MAX_VITAL_MILLIS = 3_600_000L;
 	public static final long MAX_CLS_MILLI = 100_000L;
 	public static final Set<String> ALLOWED_EVENT_TYPES = Set.of(
-		"PAGE_VIEW", "UI_CLICK", "SCROLL_DEPTH", "WEB_VITAL", "RAGE_CLICK", "CTA_CONVERSION"
+		"PAGE_VIEW",
+		"UI_CLICK",
+		"SCROLL_DEPTH",
+		"WEB_VITAL",
+		"RAGE_CLICK",
+		"CTA_CONVERSION",
+		"EXPERIMENT_EXPOSURE"
 	);
+	public static final Set<String> ALLOWED_EXPOSURE_STAGES = Set.of("ASSIGNED", "VIEWED");
+	public static final int MAX_PAYLOAD_KEYS = 20;
+	public static final int MAX_PAYLOAD_KEY_LENGTH = 48;
+	public static final int MAX_PAYLOAD_VALUE_LENGTH = 240;
+	private static final Pattern SAFE_PAYLOAD_KEY_PATTERN = Pattern.compile("^[a-zA-Z][a-zA-Z0-9_-]{0,47}$");
 	public static final Set<String> ALLOWED_VITAL_NAMES = Set.of("LCP", "INP", "CLS", "FCP", "TTFB");
 	public static final Set<String> ALLOWED_VIEWPORTS = Set.of("MOBILE", "TABLET", "DESKTOP");
 	public static final Set<Integer> ALLOWED_SCROLL_MILESTONES = Set.of(25, 50, 75, 100);
@@ -66,7 +78,8 @@ public final class UxAnalyticsViews {
 		@Nullable @Schema(nullable = true) String vitalName,
 		@Nullable @Schema(nullable = true) Long vitalValueMillis,
 		@Nullable @Schema(nullable = true) String experimentKey,
-		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String viewportBucket
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String viewportBucket,
+		@Nullable @Schema(nullable = true) String exposureStage
 	) {
 		public UxTelemetryEventInput {
 			ContractGuards.requireNonBlank(sessionId, "sessionId");
@@ -99,6 +112,38 @@ public final class UxAnalyticsViews {
 				throw new IllegalArgumentException("experimentKey length must be <= 64");
 			}
 			ContractGuards.requireAllowed(viewportBucket, ALLOWED_VIEWPORTS, "viewportBucket");
+			if (exposureStage != null && !exposureStage.isBlank()) {
+				ContractGuards.requireAllowed(exposureStage, ALLOWED_EXPOSURE_STAGES, "exposureStage");
+			}
+		}
+
+		public UxTelemetryEventInput(
+			String sessionId,
+			String routePath,
+			String eventType,
+			@Nullable String trackId,
+			@Nullable String trackSection,
+			@Nullable String elementRole,
+			@Nullable Integer scrollDepthPct,
+			@Nullable String vitalName,
+			@Nullable Long vitalValueMillis,
+			@Nullable String experimentKey,
+			String viewportBucket
+		) {
+			this(
+				sessionId,
+				routePath,
+				eventType,
+				trackId,
+				trackSection,
+				elementRole,
+				scrollDepthPct,
+				vitalName,
+				vitalValueMillis,
+				experimentKey,
+				viewportBucket,
+				null
+			);
 		}
 	}
 
@@ -128,6 +173,8 @@ public final class UxAnalyticsViews {
 	public record AbVariantMetricsView(
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String variant,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long uniqueSessions,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long assignedExposures,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long viewedExposures,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long pageViews,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long uiClicks,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long ctaConversions,
@@ -146,6 +193,8 @@ public final class UxAnalyticsViews {
 		public AbVariantMetricsView {
 			ContractGuards.requireNonBlank(variant, "variant");
 			ContractGuards.requireNonNegative(uniqueSessions, "uniqueSessions");
+			ContractGuards.requireNonNegative(assignedExposures, "assignedExposures");
+			ContractGuards.requireNonNegative(viewedExposures, "viewedExposures");
 			ContractGuards.requireNonNegative(pageViews, "pageViews");
 			ContractGuards.requireNonNegative(uiClicks, "uiClicks");
 			ContractGuards.requireNonNegative(ctaConversions, "ctaConversions");
@@ -167,12 +216,25 @@ public final class UxAnalyticsViews {
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) double confidenceInterval95HighPct,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean statisticallySignificant,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) int minSessionsPerVariant,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) int expectedTreatmentRolloutPct,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) double sampleRatioChiSquare,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) double sampleRatioPValue,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean sampleRatioMismatchDetected,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String verdict
 	) {
 		public AbStatisticalComparisonView {
 			ContractGuards.requireNonBlank(controlVariant, "controlVariant");
 			ContractGuards.requireNonBlank(treatmentVariant, "treatmentVariant");
 			ContractGuards.requirePositive(minSessionsPerVariant, "minSessionsPerVariant");
+			if (expectedTreatmentRolloutPct < 0 || expectedTreatmentRolloutPct > 100) {
+				throw new IllegalArgumentException("expectedTreatmentRolloutPct must be between 0 and 100");
+			}
+			if (sampleRatioChiSquare < 0.0 || !Double.isFinite(sampleRatioChiSquare)) {
+				throw new IllegalArgumentException("sampleRatioChiSquare must be finite and >= 0");
+			}
+			if (sampleRatioPValue < 0.0 || sampleRatioPValue > 1.0 || !Double.isFinite(sampleRatioPValue)) {
+				throw new IllegalArgumentException("sampleRatioPValue must be between 0 and 1");
+			}
 			ContractGuards.requireNonBlank(verdict, "verdict");
 		}
 	}
@@ -291,12 +353,14 @@ public final class UxAnalyticsViews {
 		@Nullable @Schema(nullable = true) String controlVariant,
 		@Nullable @Schema(nullable = true) String treatmentVariant,
 		@Nullable @Schema(nullable = true) Integer rolloutPercentage,
-		@Nullable @Schema(nullable = true) LocalDate expiresAt
+		@Nullable @Schema(nullable = true) LocalDate expiresAt,
+		@Nullable @Schema(nullable = true) Map<String, String> controlPayload,
+		@Nullable @Schema(nullable = true) Map<String, String> treatmentPayload
 	) {
 		public CreateTenantExperimentRequest {
 			ContractGuards.requireNonBlank(experimentKey, "experimentKey");
-			String normKey = experimentKey.trim();
-			if (!SAFE_EXP_KEY_RE.matcher(normKey).matches()) {
+			String normalizedKey = experimentKey.trim();
+			if (!SAFE_EXP_KEY_RE.matcher(normalizedKey).matches()) {
 				throw new IllegalArgumentException("experimentKey must match ^[a-z][a-z0-9_]{2,63}$");
 			}
 			ContractGuards.requireNonBlank(name, "name");
@@ -312,16 +376,60 @@ public final class UxAnalyticsViews {
 			if (primaryConversionTrackId != null && primaryConversionTrackId.trim().length() > 96) {
 				throw new IllegalArgumentException("primaryConversionTrackId length must be <= 96");
 			}
-			String ctrl = (controlVariant == null || controlVariant.isBlank()) ? "control" : controlVariant.trim();
-			String trt = (treatmentVariant == null || treatmentVariant.isBlank()) ? "treatment" : treatmentVariant.trim();
-			if (!SAFE_VARIANT_RE.matcher(ctrl).matches() || !SAFE_VARIANT_RE.matcher(trt).matches()) {
+			String controlName = (controlVariant == null || controlVariant.isBlank()) ? "control" : controlVariant.trim();
+			String treatmentName = (treatmentVariant == null || treatmentVariant.isBlank()) ? "treatment" : treatmentVariant.trim();
+			if (!SAFE_VARIANT_RE.matcher(controlName).matches() || !SAFE_VARIANT_RE.matcher(treatmentName).matches()) {
 				throw new IllegalArgumentException("controlVariant and treatmentVariant must match ^[a-z][a-z0-9_-]{1,31}$");
 			}
-			if (ctrl.equals(trt)) {
+			if (controlName.equals(treatmentName)) {
 				throw new IllegalArgumentException("controlVariant and treatmentVariant must differ");
 			}
 			if (rolloutPercentage != null && (rolloutPercentage < 0 || rolloutPercentage > 100)) {
 				throw new IllegalArgumentException("rolloutPercentage must be between 0 and 100");
+			}
+			controlPayload = validateNullablePayloadMap(controlPayload, "controlPayload");
+			treatmentPayload = validateNullablePayloadMap(treatmentPayload, "treatmentPayload");
+		}
+	}
+
+	public record UpdateTenantExperimentRequest(
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String hypothesis,
+		@Nullable @Schema(nullable = true) String targetRoute,
+		@Nullable @Schema(nullable = true) String primaryConversionTrackId,
+		@Nullable @Schema(nullable = true) LocalDate expiresAt,
+		@Nullable @Schema(nullable = true) Map<String, String> controlPayload,
+		@Nullable @Schema(nullable = true) Map<String, String> treatmentPayload
+	) {
+		public UpdateTenantExperimentRequest {
+			ContractGuards.requireNonBlank(name, "name");
+			ContractGuards.requireMaxLength(name.trim(), 120, "name");
+			ContractGuards.requireNonBlank(hypothesis, "hypothesis");
+			ContractGuards.requireMaxLength(hypothesis.trim(), 400, "hypothesis");
+			if (targetRoute != null && !targetRoute.isBlank()) {
+				String trimmedRoute = targetRoute.trim();
+				if (!trimmedRoute.startsWith("/") || trimmedRoute.length() > 160) {
+					throw new IllegalArgumentException("targetRoute must start with '/' and be <= 160 chars");
+				}
+			}
+			if (primaryConversionTrackId != null && primaryConversionTrackId.trim().length() > 96) {
+				throw new IllegalArgumentException("primaryConversionTrackId length must be <= 96");
+			}
+			controlPayload = validateNullablePayloadMap(controlPayload, "controlPayload");
+			treatmentPayload = validateNullablePayloadMap(treatmentPayload, "treatmentPayload");
+		}
+	}
+
+	public record ExperimentLifecycleRequest(
+		@Nullable @Schema(nullable = true) Integer rolloutPercentage,
+		@Nullable @Schema(nullable = true) String reason
+	) {
+		public ExperimentLifecycleRequest {
+			if (rolloutPercentage != null && (rolloutPercentage < 0 || rolloutPercentage > 100)) {
+				throw new IllegalArgumentException("rolloutPercentage must be between 0 and 100");
+			}
+			if (reason != null && reason.length() > 240) {
+				throw new IllegalArgumentException("reason length must be <= 240");
 			}
 		}
 	}
@@ -340,6 +448,8 @@ public final class UxAnalyticsViews {
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String status,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String source,
 		@Nullable @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) LocalDate expiresAt,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, String> controlPayload,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<String, String> treatmentPayload,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String createdBy,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String updatedBy,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
@@ -361,12 +471,54 @@ public final class UxAnalyticsViews {
 			}
 			ContractGuards.requireAllowed(status, ALLOWED_EXPERIMENT_STATUSES, "status");
 			ContractGuards.requireAllowed(source, ALLOWED_EXPERIMENT_SOURCES, "source");
+			controlPayload = validateRequiredPayloadMap(controlPayload, "controlPayload");
+			treatmentPayload = validateRequiredPayloadMap(treatmentPayload, "treatmentPayload");
 			ContractGuards.requireNonBlank(createdBy, "createdBy");
 			ContractGuards.requireNonBlank(updatedBy, "updatedBy");
 			ContractGuards.requireBusinessTimestampWindow(createdAt, "createdAt");
 			ContractGuards.requireBusinessTimestampWindow(updatedAt, "updatedAt");
 			ContractGuards.requireNonNegative(version, "version");
 		}
+	}
+
+	private static @Nullable Map<String, String> validateNullablePayloadMap(
+		@Nullable Map<String, String> rawPayload,
+		String fieldName
+	) {
+		if (rawPayload == null) {
+			return null;
+		}
+		return validateRequiredPayloadMap(rawPayload, fieldName);
+	}
+
+	private static Map<String, String> validateRequiredPayloadMap(
+		@Nullable Map<String, String> rawPayload,
+		String fieldName
+	) {
+		if (rawPayload == null) {
+			throw new IllegalArgumentException(fieldName + " must not be null");
+		}
+		if (rawPayload.size() > MAX_PAYLOAD_KEYS) {
+			throw new IllegalArgumentException(fieldName + " must have at most " + MAX_PAYLOAD_KEYS + " entries");
+		}
+		Map<String, String> validatedEntries = new java.util.LinkedHashMap<>(rawPayload.size());
+		for (Map.Entry<String, String> entry : rawPayload.entrySet()) {
+			String entryKey = entry.getKey();
+			String entryValue = entry.getValue();
+			if (entryKey == null || !SAFE_PAYLOAD_KEY_PATTERN.matcher(entryKey).matches()
+				|| entryKey.length() > MAX_PAYLOAD_KEY_LENGTH) {
+				throw new IllegalArgumentException(fieldName + " key must match ^[a-zA-Z][a-zA-Z0-9_-]{0,47}$");
+			}
+			if (entryValue == null) {
+				throw new IllegalArgumentException(fieldName + " value must not be null for key " + entryKey);
+			}
+			String trimmedValue = entryValue.trim();
+			if (trimmedValue.length() > MAX_PAYLOAD_VALUE_LENGTH) {
+				throw new IllegalArgumentException(fieldName + " value length must be <= " + MAX_PAYLOAD_VALUE_LENGTH);
+			}
+			validatedEntries.put(entryKey, trimmedValue);
+		}
+		return Map.copyOf(validatedEntries);
 	}
 
 	public record AnalyticsTenantScopeView(

@@ -19,6 +19,8 @@ import type {
   AccountSecurityProfileView,
   AccountingPeriodEventView,
   AccountingPeriodStatusView,
+  AcquisitionChannelRowView,
+  AcquisitionFunnelSummaryView,
   ActiveSessionView,
   AdminStoreView,
   AdminUserView,
@@ -50,7 +52,9 @@ import type {
   OrderVoucherView,
   PartialRefundResultView,
   ProvisionedWebhookSecretView,
+  PublicTenantPortalView,
   ReconciliationRunView,
+  RecordPublicAcquisitionResponse,
   RetentionPurgeSummary,
   RotateWebhookSecretResponse,
   RouteEngagementView,
@@ -69,6 +73,7 @@ import type {
   TenantExportCountsView,
   TenantExportRuleSummaryView,
   TenantOffboardingReceiptView,
+  TenantUiProfileView,
   TenantUsageMeterView,
   TenantUxReportBundleView,
   TotpActivationView,
@@ -1112,6 +1117,8 @@ export function makeAbVariantMetrics(
   return {
     variant: "control",
     uniqueSessions: 40,
+    assignedExposures: 40,
+    viewedExposures: 36,
     pageViews: 96,
     uiClicks: 62,
     ctaConversions: 8,
@@ -1146,6 +1153,10 @@ export function makeAbStatisticalComparison(
     confidenceInterval95HighPct: 52.29,
     statisticallySignificant: true,
     minSessionsPerVariant: 20,
+    expectedTreatmentRolloutPct: 50,
+    sampleRatioChiSquare: 0.0,
+    sampleRatioPValue: 1.0,
+    sampleRatioMismatchDetected: false,
     verdict: "TREATMENT_WINS",
     ...overrides,
   };
@@ -1243,6 +1254,8 @@ export function makeTenantAbExperiment(
     status: "RUNNING",
     source: "BUILTIN_CATALOG",
     expiresAt: "2027-06-30",
+    controlPayload: {},
+    treatmentPayload: {},
     createdBy: "system-config",
     updatedBy: "system-config",
     createdAt: "2026-12-22T03:00:00Z",
@@ -1285,6 +1298,92 @@ export function makeTenantUxReportBundle(
     windowDays: 14,
     generatedAt: "2026-12-22T03:00:00Z",
     experiments: [makeTenantExperimentReportEntry()],
+    ...overrides,
+  };
+}
+
+export function makePublicTenantPortal(
+  overrides: Partial<PublicTenantPortalView> = {}
+): PublicTenantPortalView {
+  return {
+    tenantCode: "CHICKEN_KING",
+    tenantName: "치킨킹 프랜차이즈 본사",
+    brandAccentToken: "indigo",
+    landingHeadline: "치킨킹 프랜차이즈 본사 정산 · 운영 포털",
+    landingSubheadline:
+      "실시간 배달 정산, 복식부기 원장, 3자 대사 및 UX 실험 콘솔로 안전하게 진입합니다.",
+    active: true,
+    ...overrides,
+  };
+}
+
+export function makeRecordPublicAcquisitionResponse(
+  overrides: Partial<RecordPublicAcquisitionResponse> = {}
+): RecordPublicAcquisitionResponse {
+  return {
+    accepted: true,
+    anonymousVisitorId: "vis-sample-0001",
+    normalizedSource: "blog",
+    normalizedMedium: "organic",
+    ...overrides,
+  };
+}
+
+export function makeAcquisitionChannelRow(
+  overrides: Partial<AcquisitionChannelRowView> = {}
+): AcquisitionChannelRowView {
+  return {
+    utmSource: "blog",
+    utmMedium: "organic",
+    utmCampaign: "launch_2026",
+    referrerHost: "velog.io",
+    uniqueVisitors: 24,
+    totalTouches: 31,
+    convertedUsers: 9,
+    loginConversionRatePct: 37.5,
+    ...overrides,
+  };
+}
+
+export function makeAcquisitionFunnelSummary(
+  overrides: Partial<AcquisitionFunnelSummaryView> = {}
+): AcquisitionFunnelSummaryView {
+  return {
+    windowDays: 14,
+    totalTouches: 31,
+    uniqueVisitors: 24,
+    stitchedUsers: 9,
+    overallLoginConversionRatePct: 37.5,
+    generatedAt: "2026-12-22T06:00:00Z",
+    channels: [makeAcquisitionChannelRow()],
+    ...overrides,
+  };
+}
+
+export function makeTenantUiProfile(
+  overrides: Partial<TenantUiProfileView> = {}
+): TenantUiProfileView {
+  return {
+    tenantId: uuid(101),
+    tenantCode: "CHICKEN_KING",
+    displayName: "치킨킹 프랜차이즈 본사",
+    brandAccentToken: "indigo",
+    landingHeadline: "치킨킹 프랜차이즈 본사 정산 · 운영 포털",
+    landingSubheadline: "실시간 배달 정산, 복식부기 원장, 3자 대사 및 UX 실험 콘솔로 안전하게 진입합니다.",
+    defaultHomeRoute: "/",
+    featureEntitlements: {
+      dashboard_overview: true,
+      ledger_explorer: true,
+      rule_studio: true,
+      reconciliation_audit: true,
+      voucher_dispatch: true,
+      chaos_simulator: true,
+      dev_beta_analytics: false,
+    },
+    source: "DEFAULT_PROFILE",
+    updatedBy: "system-default",
+    updatedAt: "2026-12-22T08:00:00Z",
+    version: 0,
     ...overrides,
   };
 }

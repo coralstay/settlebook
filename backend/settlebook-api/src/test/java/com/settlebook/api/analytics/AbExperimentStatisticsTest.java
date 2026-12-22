@@ -97,6 +97,49 @@ class AbExperimentStatisticsTest {
 	}
 
 	@Test
+	void detectsSampleRatioMismatchWithChiSquareAndTracksTwoStageExposures() {
+		List<AbExperimentStatistics.TelemetrySample> skewedSamples = new ArrayList<>();
+		for (int index = 0; index < 80; index++) {
+			String sessionId = "srm-ctrl-" + index;
+			skewedSamples.add(new AbExperimentStatistics.TelemetrySample(
+				sessionId, "/orders", "EXPERIMENT_EXPOSURE", null, null, null, null, null, "control", "ASSIGNED"
+			));
+			if (index < 60) {
+				skewedSamples.add(new AbExperimentStatistics.TelemetrySample(
+					sessionId, "/orders", "EXPERIMENT_EXPOSURE", null, null, null, null, null, "control", "VIEWED"
+				));
+			}
+		}
+		for (int index = 0; index < 20; index++) {
+			String sessionId = "srm-trt-" + index;
+			skewedSamples.add(new AbExperimentStatistics.TelemetrySample(
+				sessionId, "/orders", "EXPERIMENT_EXPOSURE", null, null, null, null, null, "treatment", "ASSIGNED"
+			));
+		}
+
+		UxAnalyticsViews.UxAbReportView reportAt50Percent = AbExperimentStatistics.buildReport(
+			"refund_cta_test", 14, skewedSamples, NOW
+		);
+		assertThat(reportAt50Percent.comparison().sampleRatioMismatchDetected()).isTrue();
+		assertThat(reportAt50Percent.comparison().sampleRatioChiSquare()).isCloseTo(36.0, offset(0.01));
+		assertThat(reportAt50Percent.comparison().sampleRatioPValue()).isLessThan(0.0001);
+		assertThat(reportAt50Percent.variants().get(0).assignedExposures()).isEqualTo(80L);
+		assertThat(reportAt50Percent.variants().get(0).viewedExposures()).isEqualTo(60L);
+		assertThat(reportAt50Percent.variants().get(1).assignedExposures()).isEqualTo(20L);
+		assertThat(reportAt50Percent.variants().get(1).viewedExposures()).isEqualTo(0L);
+
+		// Same 80/20 observed split under an intended 20% treatment rollout has chi-square == 0 (no SRM)
+		UxAnalyticsViews.AbStatisticalComparisonView comparisonAt20Percent = AbExperimentStatistics.compareTwoProportions(
+			reportAt50Percent.variants().get(0),
+			reportAt50Percent.variants().get(1),
+			20
+		);
+		assertThat(comparisonAt20Percent.sampleRatioMismatchDetected()).isFalse();
+		assertThat(comparisonAt20Percent.sampleRatioChiSquare()).isCloseTo(0.0, offset(0.0001));
+		assertThat(comparisonAt20Percent.sampleRatioPValue()).isCloseTo(1.0, offset(0.0001));
+	}
+
+	@Test
 	void sanitizesRoutePathByStrippingQueryAndControlCharacters() {
 		assertThat(UxAnalyticsService.sanitizeRoutePath("/orders?email=secret@a.com&token=xyz#top"))
 			.isEqualTo("/orders");

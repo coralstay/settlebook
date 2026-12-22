@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.settlebook.api.TenantUiProfileIntegrationTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-22T09:27:06.772Z" hostname="M1PRO-13.local" time="0.586">
+  <properties/>
+  <testcase name="updatesTenantUiProfilePropagatesToPublicPortalAndCapabilitiesAndIsolatesTenants()" classname="com.settlebook.api.TenantUiProfileIntegrationTest" time="0.576"/>
+  <system-out><![CDATA[2026-12-22T18:27:06.774+09:00  INFO 11748 --- [    Test worker] [                                                 ] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.settlebook.api.TenantUiProfileIntegrationTest]: TenantUiProfileIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-22T18:27:06.780+09:00  INFO 11748 --- [    Test worker] [                                                 ] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.settlebook.api.SettlebookApiApplication for test class com.settlebook.api.TenantUiProfileIntegrationTest
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

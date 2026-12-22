@@ -15,7 +15,7 @@
 
 "use client";
 
-import { BarChart3, CheckCircle2, HelpCircle, TrendingUp } from "lucide-react";
+import { AlertTriangle, BarChart3, CheckCircle2, HelpCircle, ShieldCheck, TrendingUp } from "lucide-react";
 import type { AbStatisticalVerdict, UxAbReportView } from "@/api/types";
 import { cn } from "@/lib/format";
 
@@ -55,15 +55,48 @@ export function AbComparisonPanel({ report }: AbComparisonPanelProps) {
             OpenFeature A/B 변형 비교 · <code className="font-mono text-indigo-700">{report.experimentKey}</code>
           </h3>
         </div>
-        <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold", verdictInfo.tone)}>
-          {comparison.statisticallySignificant ? (
-            <CheckCircle2 className="h-3.5 w-3.5" />
-          ) : (
-            <HelpCircle className="h-3.5 w-3.5" />
-          )}
-          {verdictInfo.label}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            data-testid="srm-status-badge"
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold font-mono",
+              comparison.sampleRatioMismatchDetected
+                ? "bg-rose-50 border-rose-300 text-rose-900"
+                : "bg-slate-50 border-slate-200 text-slate-700"
+            )}
+          >
+            {comparison.sampleRatioMismatchDetected ? (
+              <AlertTriangle className="h-3.5 w-3.5 text-rose-600" />
+            ) : (
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+            )}
+            {comparison.sampleRatioMismatchDetected
+              ? `표본 비율 불일치 경고 (χ²=${comparison.sampleRatioChiSquare.toFixed(2)}, p=${comparison.sampleRatioPValue.toFixed(4)})`
+              : `배분 비율 정상 (기대 ${comparison.expectedTreatmentRolloutPct}% · p=${comparison.sampleRatioPValue.toFixed(3)})`}
+          </span>
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold",
+              verdictInfo.tone
+            )}
+          >
+            {comparison.statisticallySignificant ? (
+              <CheckCircle2 className="h-3.5 w-3.5" />
+            ) : (
+              <HelpCircle className="h-3.5 w-3.5" />
+            )}
+            {verdictInfo.label}
+          </span>
+        </div>
       </div>
+
+      {comparison.sampleRatioMismatchDetected && (
+        <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-900">
+          <strong>표본 비율 불일치(Sample Ratio Mismatch) 탐지:</strong> 설정된 실험군 비율(
+          {comparison.expectedTreatmentRolloutPct}%)과 실제 수집 세션 비율이 카이제곱 적합도 검정(p &lt; 0.01)에서
+          유의하게 어긋났습니다. 승격 전 리디렉션·필터·캐시 오염 여부를 먼저 점검하십시오.
+        </div>
+      )}
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
         <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
@@ -105,6 +138,7 @@ export function AbComparisonPanel({ report }: AbComparisonPanelProps) {
             <tr className="border-b border-slate-200 text-[11px] text-slate-500">
               <th className="py-2 pr-3 font-semibold">변형 (Variant)</th>
               <th className="py-2 px-2 font-semibold text-right">세션</th>
+              <th className="py-2 px-2 font-semibold text-right">노출 (할당/조회)</th>
               <th className="py-2 px-2 font-semibold text-right">페이지뷰</th>
               <th className="py-2 px-2 font-semibold text-right">클릭</th>
               <th className="py-2 px-2 font-semibold text-right">전환 세션 (%)</th>
@@ -114,26 +148,29 @@ export function AbComparisonPanel({ report }: AbComparisonPanelProps) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 font-mono">
-            {variants.map((v) => (
-              <tr key={v.variant} className="hover:bg-slate-50/80">
-                <td className="py-2.5 pr-3 font-semibold text-slate-900">{v.variant}</td>
-                <td className="py-2.5 px-2 text-right">{v.uniqueSessions}</td>
-                <td className="py-2.5 px-2 text-right">{v.pageViews}</td>
-                <td className="py-2.5 px-2 text-right">{v.uiClicks}</td>
+            {variants.map((variantMetrics) => (
+              <tr key={variantMetrics.variant} className="hover:bg-slate-50/80">
+                <td className="py-2.5 pr-3 font-semibold text-slate-900">{variantMetrics.variant}</td>
+                <td className="py-2.5 px-2 text-right">{variantMetrics.uniqueSessions}</td>
+                <td className="py-2.5 px-2 text-right text-slate-600">
+                  {variantMetrics.assignedExposures} / {variantMetrics.viewedExposures}
+                </td>
+                <td className="py-2.5 px-2 text-right">{variantMetrics.pageViews}</td>
+                <td className="py-2.5 px-2 text-right">{variantMetrics.uiClicks}</td>
                 <td className="py-2.5 px-2 text-right text-indigo-700 font-semibold">
-                  {v.convertedSessions} ({v.conversionRatePct.toFixed(1)}%)
+                  {variantMetrics.convertedSessions} ({variantMetrics.conversionRatePct.toFixed(1)}%)
                 </td>
                 <td className="py-2.5 px-2 text-right text-slate-600">
-                  {v.scrollDepth25RatePct.toFixed(0)} / {v.scrollDepth50RatePct.toFixed(0)} /{" "}
-                  {v.scrollDepth75RatePct.toFixed(0)} / {v.scrollDepth100RatePct.toFixed(0)}%
+                  {variantMetrics.scrollDepth25RatePct.toFixed(0)} / {variantMetrics.scrollDepth50RatePct.toFixed(0)} /{" "}
+                  {variantMetrics.scrollDepth75RatePct.toFixed(0)} / {variantMetrics.scrollDepth100RatePct.toFixed(0)}%
                 </td>
                 <td className="py-2.5 px-2 text-right text-rose-700">
-                  {v.rageClicks} ({v.rageClickRatePct.toFixed(1)}%)
+                  {variantMetrics.rageClicks} ({variantMetrics.rageClickRatePct.toFixed(1)}%)
                 </td>
                 <td className="py-2.5 pl-2 text-right text-slate-600">
-                  {v.p95LcpMs !== null ? `${v.p95LcpMs}ms` : "-"} /{" "}
-                  {v.p95InpMs !== null ? `${v.p95InpMs}ms` : "-"} /{" "}
-                  {v.p95ClsMilli !== null ? (v.p95ClsMilli / 1000).toFixed(3) : "-"}
+                  {variantMetrics.p95LcpMs !== null ? `${variantMetrics.p95LcpMs}ms` : "-"} /{" "}
+                  {variantMetrics.p95InpMs !== null ? `${variantMetrics.p95InpMs}ms` : "-"} /{" "}
+                  {variantMetrics.p95ClsMilli !== null ? (variantMetrics.p95ClsMilli / 1000).toFixed(3) : "-"}
                 </td>
               </tr>
             ))}
