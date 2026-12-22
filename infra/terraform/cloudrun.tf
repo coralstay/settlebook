@@ -178,6 +178,10 @@ resource "google_cloud_run_v2_service" "api" {
         value = var.enable_demo_profile ? "serverless,demo" : "serverless"
       }
       env {
+        name  = "SETTLEBOOK_SECURITY_PUBLIC_DOCS_ENABLED"
+        value = var.enable_demo_profile ? "true" : "false"
+      }
+      env {
         name  = "SETTLEBOOK_ENVIRONMENT"
         value = "prod"
       }

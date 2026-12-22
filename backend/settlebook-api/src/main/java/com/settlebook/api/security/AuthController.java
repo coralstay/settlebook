@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 웹 콘솔이 HttpOnly 리프레시 쿠키로 단기 RS256 액세스 토큰을 안전하게 회전하면서, 사용자가 직접
 //   비밀번호 변경, RFC 6238 TOTP 2차 인증 등록·해제, 다중 디바이스 활성 세션 조회·개별/전체 로그아웃을 수행할
 //   인증 REST API 경계가 필요하다.
-// [동작] 공개 경로(/login, /refresh, /logout)와 인증 보호 경로(/me, /change-password, /mfa/totp/*, /sessions,
-//   /logout-all)를 AuthService에 위임하고 모든 응답에 Cache-Control: no-store, private 헤더를 강제한다.
+// [동작] 공개 경로(/login, /refresh, /logout)는 AuthService에, 인증 보호 자가 보안 경로(/me, /change-password,
+//   /mfa/totp/*, /sessions, /logout-all)는 AccountSecurityService에 위임하고 모든 응답에 Cache-Control: no-store, private 헤더를 강제한다.
 // [확인] M2SecurityAndRulesIntegrationTest, ComplianceHardeningIntegrationTest, DtoContractGuardTest,
 //   OpenApiContractSnapshotTest 및 ArchitectureBoundaryTest(./gradlew check)로 검증한다.
 // [한계] 로그인 IP 속도 제한은 앞단 ApiRateLimitFilter가 담당하며, 본 컨트롤러는 요청 메타데이터 추출과
@@ -60,6 +60,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
 	private final AuthService authService;
+	private final AccountSecurityService accountSecurityService;
 	private final SecurityProperties securityProperties;
 	private final Clock clock;
 
@@ -104,7 +105,7 @@ public class AuthController {
 		UUID userId = requireAuthenticatedUserId(authentication);
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
-			.body(authService.getSecurityProfile(userId));
+			.body(accountSecurityService.getSecurityProfile(userId));
 	}
 
 	@PostMapping("/change-password")
@@ -115,7 +116,7 @@ public class AuthController {
 		HttpServletRequest servletRequest
 	) {
 		UUID userId = requireAuthenticatedUserId(authentication);
-		AuthService.AuthTokens freshTokens = authService.changePassword(
+		AuthService.AuthTokens freshTokens = accountSecurityService.changePassword(
 			userId,
 			request.currentPassword(),
 			request.newPassword(),
@@ -131,7 +132,7 @@ public class AuthController {
 		UUID userId = requireAuthenticatedUserId(authentication);
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
-			.body(authService.beginTotpSetup(userId));
+			.body(accountSecurityService.beginTotpSetup(userId));
 	}
 
 	@PostMapping("/mfa/totp/verify")
@@ -143,7 +144,7 @@ public class AuthController {
 		UUID userId = requireAuthenticatedUserId(authentication);
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
-			.body(authService.confirmTotpSetup(userId, request.totpCode()));
+			.body(accountSecurityService.confirmTotpSetup(userId, request.totpCode()));
 	}
 
 	@PostMapping("/mfa/totp/disable")
@@ -154,7 +155,7 @@ public class AuthController {
 		Authentication authentication
 	) {
 		UUID userId = requireAuthenticatedUserId(authentication);
-		authService.disableTotp(userId, request.currentPassword(), request.totpCode(), request.backupCode());
+		accountSecurityService.disableTotp(userId, request.currentPassword(), request.totpCode(), request.backupCode());
 		return ResponseEntity.noContent()
 			.cacheControl(CacheControl.noStore().cachePrivate())
 			.build();
@@ -169,7 +170,7 @@ public class AuthController {
 		UUID userId = requireAuthenticatedUserId(authentication);
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
-			.body(authService.listActiveSessions(userId, extractRefreshCookie(servletRequest)));
+			.body(accountSecurityService.listActiveSessions(userId, extractRefreshCookie(servletRequest)));
 	}
 
 	@DeleteMapping("/sessions/{familyId}")
@@ -181,7 +182,7 @@ public class AuthController {
 		HttpServletRequest servletRequest
 	) {
 		UUID userId = requireAuthenticatedUserId(authentication);
-		boolean revokedCurrent = authService.revokeSessionFamily(userId, familyId, extractRefreshCookie(servletRequest));
+		boolean revokedCurrent = accountSecurityService.revokeSessionFamily(userId, familyId, extractRefreshCookie(servletRequest));
 		if (revokedCurrent) {
 			return noContentClearingCookie();
 		}
@@ -194,7 +195,7 @@ public class AuthController {
 	@PreAuthorize("isAuthenticated()")
 	public ResponseEntity<LogoutAllSessionsResponse> logoutAllSessions(Authentication authentication) {
 		UUID userId = requireAuthenticatedUserId(authentication);
-		int revokedCount = authService.logoutAllSessions(userId);
+		int revokedCount = accountSecurityService.logoutAllSessions(userId);
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
 			.header(HttpHeaders.PRAGMA, "no-cache")

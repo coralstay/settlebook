@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 컨테이너를 띄우는 통합 테스트 전 단계에서 컨트롤러 라우팅, 보안 쿠키 속성, 캐시 제어, ETag 304, Link rel="next",
 //   RFC 9457 오류 응답 정제를 1초 미만 피드백으로 검증해야 한다.
@@ -34,6 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.settlebook.api.config.GlobalExceptionHandler;
 import com.settlebook.api.reconciliation.SettlementReportController;
 import com.settlebook.api.reconciliation.SettlementReportService;
+import com.settlebook.api.security.AccountSecurityService;
 import com.settlebook.api.security.AuthController;
 import com.settlebook.api.security.AuthService;
 import com.settlebook.api.security.SecurityProperties;
@@ -92,7 +93,9 @@ class WebMvcSliceTest {
 			)
 		);
 
-		MockMvc mvc = MockMvcBuilders.standaloneSetup(new AuthController(authService, props, Clock.systemUTC()))
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(
+				new AuthController(authService, mock(AccountSecurityService.class), props, Clock.systemUTC())
+			)
 			.setControllerAdvice(new GlobalExceptionHandler())
 			.build();
 

@@ -1,23 +1,26 @@
 // ---
 // title: settlebook-api/kernel/PasswordPolicyValidator
-// description: '개인정보의 안전성 확보조치 기준 제5조·ISMS-P 2.5.3·NIST SP 800-63B-4 비밀번호 강도 검증 순수 공유 커널'
+// description: '개인정보의 안전성 확보조치 기준 제5조·ISMS-P 2.5.3·NIST SP 800-63B-4 비밀번호 강도·순차문자·오프라인 흔한 비밀번호 검증 순수 공유 커널'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 신규 사용자 생성(admin 패키지)과 자가 비밀번호 변경(security 패키지)이 동일한 KISA·NIST 비밀번호 규칙을
-//   모듈 순환 의존 없이 단일 정본으로 공유해야 한다.
-// [동작] 입력: 평문 비밀번호·계정 이메일(선택) → 처리: 길이(8~128자), 공백·제어문자 금지, 대소문자 무관 4연속 동일 문자 차단,
+//   모듈 순환 의존 없이 단일 정본으로 공유하고, 유출 빈도가 높은 흔한 비밀번호와 순차 문자열·키보드 배열을 차단해야 한다.
+// [동작] 입력: 평문 비밀번호·계정 이메일(선택) → 처리: 길이(8~128자), 공백·제어문자 금지, 4연속 동일 문자 금지,
+//   4연속 오름/내림차순 영숫자(1234·abcd 등) 및 키보드 배열(qwer·asdf·zxcv) 금지, 오프라인 흔한 비밀번호 사전 차단,
 //   문자 종류 조합(3종류 이상 8자+ 또는 2종류 이상 10자+), 이메일 로컬부(4자+) 포함 차단을 순수 자바로 검사 →
 //   출력: 위반 시 IllegalArgumentException 발생, 통과 시 정상 반환.
 // [확인] AdminSecretMaskerPropertyTest(PIT 변이 테스트 포함) 및 ComplianceHardeningIntegrationTest로 검증한다.
-// [한계] 외부 유출 비밀번호 사전(HIBP 등) 원격 조회는 오프라인 경계 밖으로 제외한다.
+// [한계] 외부 유출 비밀번호 사전(HIBP 등) 원격 조회는 오프라인 경계 밖으로 제외하고 핵심 오프라인 차단 목록으로 대체한다.
 
 package com.settlebook.api.kernel;
 
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Pure zero-dependency password strength policy validator aligned with Korean PIPA Safety Measures
@@ -29,7 +32,24 @@ public final class PasswordPolicyValidator {
 	public static final int MIN_TWO_CLASS_PASSWORD_LENGTH = 10;
 	public static final int MAX_PASSWORD_LENGTH = 128;
 	private static final int MAX_CONSECUTIVE_IDENTICAL_CHARS = 3;
+	private static final int MAX_SEQUENTIAL_RUN_LENGTH = 3;
 	private static final int MIN_EMAIL_LOCAL_PART_FOR_REJECTION = 4;
+
+	// Offline NIST SP 800-63B-4 compromised / default password denylist (lowercased exact matches)
+	private static final Set<String> COMMON_COMPROMISED_PASSWORDS = Set.of(
+		"password1", "password1!", "password12", "password123", "password123!", "p@ssw0rd", "p@ssword1",
+		"qwerty123", "qwer1234", "qwer1234!", "admin123", "admin1234", "admin1234!", "administrator1",
+		"welcome1", "welcome123", "welcome1!", "letmein123", "changeme1", "changeme1!", "1q2w3e4r",
+		"1q2w3e4r!", "zaq12wsx", "iloveyou1", "abc12345", "abcd1234", "settlebook1", "settlebook123"
+	);
+
+	// 4-character QWERTY keyboard walk patterns (forward and reverse)
+	private static final List<String> KEYBOARD_WALK_PATTERNS = List.of(
+		"qwer", "wert", "erty", "rtyu", "tyui", "yuio", "uiop",
+		"asdf", "sdfg", "dfgh", "fghj", "ghjk", "hjkl",
+		"zxcv", "xcvb", "cvbn", "vbnm",
+		"rewq", "fdsa", "vcxz"
+	);
 
 	private PasswordPolicyValidator() {
 	}
@@ -59,6 +79,7 @@ public final class PasswordPolicyValidator {
 			);
 		}
 
+		rejectCompromisedAndKeyboardPatterns(rawPassword);
 		rejectEmailLocalPartInclusion(rawPassword, accountEmail);
 	}
 
@@ -68,6 +89,8 @@ public final class PasswordPolicyValidator {
 		boolean hasDigit = false;
 		boolean hasSpecial = false;
 		int consecutiveIdentical = 1;
+		int ascendingRun = 1;
+		int descendingRun = 1;
 		char previousLower = 0;
 
 		for (int i = 0; i < rawPassword.length(); i++) {
@@ -77,15 +100,21 @@ public final class PasswordPolicyValidator {
 			}
 
 			char normalized = Character.toLowerCase(ch);
-			if (i > 0 && normalized == previousLower) {
-				consecutiveIdentical += 1;
+			if (i > 0) {
+				consecutiveIdentical = (normalized == previousLower) ? consecutiveIdentical + 1 : 1;
 				if (consecutiveIdentical > MAX_CONSECUTIVE_IDENTICAL_CHARS) {
 					throw new IllegalArgumentException(
 						"Password must not contain 4 or more consecutive identical characters"
 					);
 				}
-			} else {
-				consecutiveIdentical = 1;
+				boolean bothAlphanumeric = isAsciiAlphanumeric(previousLower) && isAsciiAlphanumeric(normalized);
+				ascendingRun = (bothAlphanumeric && normalized == previousLower + 1) ? ascendingRun + 1 : 1;
+				descendingRun = (bothAlphanumeric && normalized == previousLower - 1) ? descendingRun + 1 : 1;
+				if (ascendingRun > MAX_SEQUENTIAL_RUN_LENGTH || descendingRun > MAX_SEQUENTIAL_RUN_LENGTH) {
+					throw new IllegalArgumentException(
+						"Password must not contain 4 or more sequential characters"
+					);
+				}
 			}
 			previousLower = normalized;
 
@@ -100,6 +129,22 @@ public final class PasswordPolicyValidator {
 			}
 		}
 		return new CharacterClassCount(hasUpper, hasLower, hasDigit, hasSpecial);
+	}
+
+	private static void rejectCompromisedAndKeyboardPatterns(String rawPassword) {
+		String lowered = rawPassword.toLowerCase(Locale.ROOT);
+		if (COMMON_COMPROMISED_PASSWORDS.contains(lowered)) {
+			throw new IllegalArgumentException("Password appears on the common compromised password denylist");
+		}
+		for (String pattern : KEYBOARD_WALK_PATTERNS) {
+			if (lowered.contains(pattern)) {
+				throw new IllegalArgumentException("Password must not contain sequential keyboard patterns");
+			}
+		}
+	}
+
+	private static boolean isAsciiAlphanumeric(char ch) {
+		return (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9');
 	}
 
 	private static void rejectEmailLocalPartInclusion(String rawPassword, String accountEmail) {

@@ -87,6 +87,7 @@ run "serverless_defaults_and_isolation" {
       && google_sql_database_instance.postgres.settings[0].disk_size <= 20
       && !google_sql_database_instance.postgres.deletion_protection
       && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "OTEL_TRACING_PROBABILITY"]) == "0.1"
+      && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "SETTLEBOOK_SECURITY_PUBLIC_DOCS_ENABLED"]) == "true"
       && one([for e in google_cloud_run_v2_service.web[0].template[0].containers[0].env : e.value if e.name == "SIM_MUTATION_REQUIRE_AUTH"]) == "true"
     )
     error_message = "Cloud SQL 불변식(db-f1-micro·ZONAL·비공개·TLS·PITR·20GB·deletion_protection 기본 false)과 Cloud Run SRE 환경변수(OTEL 0.1·SIM_MUTATION_REQUIRE_AUTH=true)를 지켜야 합니다."
@@ -260,6 +261,7 @@ run "prod_cutover_toggles_and_simulator_alert_exclusion" {
   assert {
     condition = (
       one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "SPRING_PROFILES_ACTIVE"]) == "serverless"
+      && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "SETTLEBOOK_SECURITY_PUBLIC_DOCS_ENABLED"]) == "false"
       && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED"]) == "true"
       && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "MANAGEMENT_TRACING_EXPORT_ENABLED"]) == "true"
       && one([for e in google_cloud_run_v2_service.simulator[0].template[0].containers[0].env : e.value if e.name == "MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED"]) == "true"

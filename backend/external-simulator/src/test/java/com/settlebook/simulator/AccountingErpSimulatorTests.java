@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 외부 회계 ERP 시뮬레이터가 동일 idempotencyKey 재전송 시 중복 기표를 방지하고,
 //   /sim/chaos 설정에 따라 HTTP 503과 Retry-After 포함 HTTP 429를 정확히 반환하는지 검증한다.
@@ -91,7 +91,7 @@ class AccountingErpSimulatorTests {
 			.andExpect(jsonPath("$.totalAmountKrw").value(30000))
 			.andReturn();
 		String firstVoucherNo = objectMapper.readTree(first.getResponse().getContentAsString())
-			.get("externalVoucherNo").asText();
+			.get("externalVoucherNo").asString();
 
 		// 2. Duplicate post with same idempotencyKey returns exact same voucherNo and does not double-count
 		mockMvc.perform(post("/erp/v1/vouchers")

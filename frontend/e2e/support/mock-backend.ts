@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-22'
 // ---
 // [왜] 브라우저 종단간 테스트를 결정적으로 돌리려면 PostgreSQL·Pub/Sub·Spring 백엔드 없이도 화면이 부르는 모든 API에 응답해야
 //   하는데, 손으로 만든 응답이 실제 백엔드와 어긋나면 테스트가 거짓 통과한다. 백엔드가 필드 단위로 고정하는 같은 계약 파일
@@ -116,6 +116,12 @@ export class MockBackend {
 
   session: AuthSession | null = makeSession({ accessToken: ACCESS_TOKEN, expiresAt: SESSION_EXPIRES_AT });
   failNextLoginWith401 = false;
+  requireMfaForNextLogin = false;
+  totpEnabled = false;
+  activeSessions = [
+    makeActiveSession({ familyId: uuid(921), clientIp: "127.0.0.1", userAgentSummary: "Chromium/E2E", currentSession: true }),
+    makeActiveSession({ familyId: uuid(922), clientIp: "10.0.0.5", userAgentSummary: "Safari/Mobile", currentSession: false }),
+  ];
   expireTokenOnce = false;
   environment = "prod";
   features: Record<string, boolean> = {
@@ -278,7 +284,14 @@ export class MockBackend {
           this.failNextLoginWith401 = false;
           return respond(401, { detail: "이메일 또는 비밀번호가 올바르지 않습니다." });
         }
-        const { email } = body as { email: string };
+        const { email, totpCode, backupCode } = body as { email: string; totpCode?: string; backupCode?: string };
+        if (this.requireMfaForNextLogin && !totpCode && !backupCode) {
+          return respond(401, {
+            detail: "Two-factor authentication code is required",
+            code: "MFA_REQUIRED",
+          });
+        }
+        this.requireMfaForNextLogin = false;
         const role = this.roleFor(email);
         this.session = makeSession({
           accessToken: ACCESS_TOKEN,
@@ -298,6 +311,9 @@ export class MockBackend {
           makeAccountSecurityProfile({
             email: this.session?.email ?? "admin@settlebook.dev",
             role: this.session?.role ?? "TENANT_ADMIN",
+            totpEnabled: this.totpEnabled,
+            totpVerifiedAt: this.totpEnabled ? "2026-12-21T09:00:00Z" : null,
+            activeSessionCount: this.activeSessions.length,
           })
         );
       case "POST /api/v1/auth/change-password":
@@ -305,12 +321,15 @@ export class MockBackend {
       case "POST /api/v1/auth/mfa/totp/setup":
         return respond(200, makeTotpSetup());
       case "POST /api/v1/auth/mfa/totp/verify":
+        this.totpEnabled = true;
         return respond(200, makeTotpActivation());
       case "POST /api/v1/auth/mfa/totp/disable":
+        this.totpEnabled = false;
         return respond(204);
       case "GET /api/v1/auth/sessions":
-        return respond(200, [makeActiveSession()]);
+        return respond(200, this.activeSessions);
       case "POST /api/v1/auth/logout-all":
+        this.activeSessions = [];
         this.session = null;
         return respond(200, makeLogoutAllSessionsResponse());
       case "GET /api/v1/capabilities":
@@ -744,6 +763,8 @@ export class MockBackend {
         }
         const revokeSession = /^DELETE \/api\/v1\/auth\/sessions\/([^/]+)$/.exec(key);
         if (revokeSession) {
+          const familyId = decodeURIComponent(revokeSession[1] ?? "");
+          this.activeSessions = this.activeSessions.filter((s) => s.familyId !== familyId);
           return respond(204);
         }
         const unlockUser = /^POST \/api\/v1\/admin\/users\/([^/]+)\/unlock$/.exec(key);
