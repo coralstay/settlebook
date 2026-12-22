@@ -1,0 +1,5 @@
+# Live per-tenant generated UX & A/B report artifacts stay out of public Git history by default.
+# Use --out-dir to publish into a private tenant-reports repository or GCS archive bucket.
+*
+!README.md
+!.gitignore

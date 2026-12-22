@@ -15,7 +15,7 @@ ARGS ?=
 DOCSYNC_BIN ?= $(firstword $(wildcard ../bin/docsync ../../bin/docsync) docsync)
 CANARY_LAB_DIR ?= $(firstword $(wildcard ../canary-rollout-lab ../../canary-rollout-lab))
 
-.PHONY: help hooks lint security gcp-validate pricing cost test-pricing verify-cost report report-check ops-report ops-report-check docsync-sync docsync-check tech-stack tech-stack-check tech-links-check deploy-status rollout-status rollout-advance rollout-rollback sql-guard branch-protection-check experiment experiment-compare experiment-report experiment-report-check
+.PHONY: help hooks lint security gcp-validate pricing cost test-pricing verify-cost report report-check ops-report ops-report-check docsync-sync docsync-check tech-stack tech-stack-check tech-links-check deploy-status rollout-status rollout-advance rollout-rollback sql-guard branch-protection-check experiment experiment-compare experiment-report experiment-report-check tenant-ab-reports
 
 help: ## 사용 가능한 타깃 목록 출력
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-20s %s\n", $$1, $$2}'
@@ -107,3 +107,6 @@ experiment-report: ## 커밋된 baseline/after JSON으로 마크다운 리포트
 
 experiment-report-check: ## 동시성·3자 대사 리포트와 백엔드 정본 JSON 1:1 무결성 검증
 	python3 scripts/run_concurrency_reconciliation_experiment.py --check-report
+
+tenant-ab-reports: ## 테넌트 ID별 UX·OpenFeature A/B 리포트(JSON·Markdown·CSV·가드레일 판정) 생성 및 reports/tenants/ 적재
+	python3 scripts/generate_tenant_ux_ab_reports.py $(ARGS)
