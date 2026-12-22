@@ -16,7 +16,7 @@ RUN java -Djarmode=tools -jar /tmp/app.jar extract --destination /app \
     -XX:AOTCacheOutput=/app/app.aot \
     -Dspring.context.exit=onRefresh \
     -jar /app/app.jar \
-    --spring.profiles.active=serverless \
+    --spring.profiles.active=serverless,test \
     --spring.cloud.gcp.core.enabled=false \
     --spring.flyway.enabled=false \
     --spring.jpa.hibernate.ddl-auto=none \
