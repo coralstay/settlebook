@@ -47,12 +47,12 @@
       "id": "jacoco",
       "kind": "coverage.v1",
       "metrics": {
-        "branch_percent": 73.28,
-        "branches_covered": 3488,
-        "branches_total": 4760,
-        "line_percent": 91.96,
-        "lines_covered": 10254,
-        "lines_total": 11150,
+        "branch_percent": 72.84,
+        "branches_covered": 3589,
+        "branches_total": 4927,
+        "line_percent": 91.86,
+        "lines_covered": 10456,
+        "lines_total": 11383,
         "min_score_percent": 80.0
       },
       "status": "PASS",
@@ -66,10 +66,10 @@
         "archunit_total": 37,
         "errors": 0,
         "failures": 0,
-        "passed": 465,
+        "passed": 468,
         "skipped": 0,
         "suites": 66,
-        "tests": 465
+        "tests": 468
       },
       "status": "PASS",
       "title": "백엔드 9계층 JUnit·ArchUnit·Testcontainers 테스트"
@@ -142,10 +142,10 @@
       "metrics": {
         "errors": 0,
         "failures": 0,
-        "passed": 275,
+        "passed": 276,
         "skipped": 0,
         "suites": 87,
-        "tests": 275
+        "tests": 276
       },
       "status": "PASS",
       "title": "프론트엔드 단위·컴포넌트 테스트 (Vitest)"

@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.OpenApiContractSnapshotTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-22T03:52:07.545Z" hostname="M1PRO-13.local" time="0.662">
+<testsuite name="com.settlebook.api.OpenApiContractSnapshotTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-22T04:25:24.768Z" hostname="M1PRO-13.local" time="0.654">
   <properties/>
-  <testcase name="comparatorReportsFieldLevelDriftThatNameOnlyChecksMiss()" classname="com.settlebook.api.OpenApiContractSnapshotTest" time="0.012"/>
-  <testcase name="livePathsOperationsAndSchemasMatchCommittedContractFieldByField()" classname="com.settlebook.api.OpenApiContractSnapshotTest" time="0.632"/>
-  <system-out><![CDATA[2026-12-22T12:52:07.546+09:00  INFO 78456 --- [    Test worker] [                                                 ] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.settlebook.api.OpenApiContractSnapshotTest]: OpenApiContractSnapshotTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
-2026-12-22T12:52:07.554+09:00  INFO 78456 --- [    Test worker] [                                                 ] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.settlebook.api.SettlebookApiApplication for test class com.settlebook.api.OpenApiContractSnapshotTest
-2026-12-22T12:52:08.174+09:00  INFO 78456 --- [    Test worker] [2e360ad2cddd5ebfb8f6c126872066da-014e2d3c47a5188f] o.springdoc.api.AbstractOpenApiResource  : Init duration for springdoc-openapi is: 587 ms
+  <testcase name="comparatorReportsFieldLevelDriftThatNameOnlyChecksMiss()" classname="com.settlebook.api.OpenApiContractSnapshotTest" time="0.008"/>
+  <testcase name="livePathsOperationsAndSchemasMatchCommittedContractFieldByField()" classname="com.settlebook.api.OpenApiContractSnapshotTest" time="0.626"/>
+  <system-out><![CDATA[2026-12-22T13:25:24.770+09:00  INFO 84111 --- [    Test worker] [                                                 ] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.settlebook.api.OpenApiContractSnapshotTest]: OpenApiContractSnapshotTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-22T13:25:24.779+09:00  INFO 84111 --- [    Test worker] [                                                 ] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.settlebook.api.SettlebookApiApplication for test class com.settlebook.api.OpenApiContractSnapshotTest
+2026-12-22T13:25:25.390+09:00  INFO 84111 --- [    Test worker] [e08cdc46e5f4e26b0c667f2675370d02-59312af2ea972a68] o.springdoc.api.AbstractOpenApiResource  : Init duration for springdoc-openapi is: 578 ms
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
