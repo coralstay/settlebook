@@ -47,12 +47,12 @@
       "id": "jacoco",
       "kind": "coverage.v1",
       "metrics": {
-        "branch_percent": 75.04,
-        "branches_covered": 3093,
-        "branches_total": 4122,
-        "line_percent": 92.63,
-        "lines_covered": 9132,
-        "lines_total": 9859,
+        "branch_percent": 73.28,
+        "branches_covered": 3488,
+        "branches_total": 4760,
+        "line_percent": 91.96,
+        "lines_covered": 10254,
+        "lines_total": 11150,
         "min_score_percent": 80.0
       },
       "status": "PASS",
@@ -62,14 +62,14 @@
       "id": "junit_backend",
       "kind": "test_suite.v1",
       "metrics": {
-        "archunit_passed": 23,
-        "archunit_total": 23,
+        "archunit_passed": 37,
+        "archunit_total": 37,
         "errors": 0,
         "failures": 0,
-        "passed": 429,
+        "passed": 465,
         "skipped": 0,
-        "suites": 63,
-        "tests": 429
+        "suites": 66,
+        "tests": 465
       },
       "status": "PASS",
       "title": "백엔드 9계층 JUnit·ArchUnit·Testcontainers 테스트"
@@ -92,13 +92,13 @@
       "id": "pitest",
       "kind": "mutation.v1",
       "metrics": {
-        "killed": 685,
+        "killed": 777,
         "min_score_percent": 80.0,
-        "no_coverage": 16,
-        "score_percent": 86.71,
-        "survived": 89,
+        "no_coverage": 19,
+        "score_percent": 82.57,
+        "survived": 145,
         "timeout": 1,
-        "total_mutants": 790
+        "total_mutants": 941
       },
       "status": "PASS",
       "title": "L8 변이 테스트 (PIT mutations.xml)"
@@ -142,10 +142,10 @@
       "metrics": {
         "errors": 0,
         "failures": 0,
-        "passed": 234,
+        "passed": 275,
         "skipped": 0,
-        "suites": 72,
-        "tests": 234
+        "suites": 87,
+        "tests": 275
       },
       "status": "PASS",
       "title": "프론트엔드 단위·컴포넌트 테스트 (Vitest)"

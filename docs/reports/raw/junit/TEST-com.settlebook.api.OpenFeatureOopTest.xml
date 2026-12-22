@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.OpenFeatureOopTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-22T01:47:33.099Z" hostname="M1PRO-13.local" time="0.206">
+<testsuite name="com.settlebook.api.OpenFeatureOopTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-22T03:52:08.208Z" hostname="M1PRO-13.local" time="0.063">
   <properties/>
-  <testcase name="featureStrategyRouterAndPreviewProbePolymorphismWorkThroughOpenFeature()" classname="com.settlebook.api.OpenFeatureOopTest" time="0.022"/>
-  <testcase name="flagLifecycleAuditorEnforcesOwnerAndExpirationAndOpenFeatureConfigWiresBeans()" classname="com.settlebook.api.OpenFeatureOopTest" time="0.003"/>
-  <testcase name="activationRuleBooleanAlgebraAndAttributeComposition()" classname="com.settlebook.api.OpenFeatureOopTest" time="0.005"/>
-  <testcase name="percentageRolloutIsDeterministicAndMonotonicAcrossCanarySteps()" classname="com.settlebook.api.OpenFeatureOopTest" time="0.064"/>
-  <testcase name="canaryAbExperimentExposesRevisionStickyVariantsAndBlocksCohortTenantSpoofing()" classname="com.settlebook.api.OpenFeatureOopTest" time="0.101"/>
-  <testcase name="openFeatureClientProviderMetadataHooksAndMicrometerIntegration()" classname="com.settlebook.api.OpenFeatureOopTest" time="0.007"/>
-  <system-out><![CDATA[2026-12-22T10:47:33.112+09:00  INFO 67797 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
-2026-12-22T10:47:33.112+09:00  INFO 67797 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
-2026-12-22T10:47:33.112+09:00  INFO 67797 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
-2026-12-22T10:47:33.289+09:00  INFO 67797 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
-2026-12-22T10:47:33.290+09:00  INFO 67797 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
-2026-12-22T10:47:33.290+09:00  INFO 67797 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
-2026-12-22T10:47:33.304+09:00  WARN 67797 --- [    Test worker] [                                                 ] c.s.api.feature.AuditTelemetryHook       : OpenFeature evaluation error flag=unknown_flag message=Unregistered feature flag key: unknown_flag
-2026-12-22T10:47:33.305+09:00  WARN 67797 --- [    Test worker] [                                                 ] c.s.api.feature.AuditTelemetryHook       : OpenFeature evaluation error flag=missing_str message=Unregistered string feature flag key: missing_str
+  <testcase name="featureStrategyRouterAndPreviewProbePolymorphismWorkThroughOpenFeature()" classname="com.settlebook.api.OpenFeatureOopTest" time="0.01"/>
+  <testcase name="flagLifecycleAuditorEnforcesOwnerAndExpirationAndOpenFeatureConfigWiresBeans()" classname="com.settlebook.api.OpenFeatureOopTest" time="0.001"/>
+  <testcase name="activationRuleBooleanAlgebraAndAttributeComposition()" classname="com.settlebook.api.OpenFeatureOopTest" time="0.002"/>
+  <testcase name="percentageRolloutIsDeterministicAndMonotonicAcrossCanarySteps()" classname="com.settlebook.api.OpenFeatureOopTest" time="0.007"/>
+  <testcase name="canaryAbExperimentExposesRevisionStickyVariantsAndBlocksCohortTenantSpoofing()" classname="com.settlebook.api.OpenFeatureOopTest" time="0.036"/>
+  <testcase name="openFeatureClientProviderMetadataHooksAndMicrometerIntegration()" classname="com.settlebook.api.OpenFeatureOopTest" time="0.005"/>
+  <system-out><![CDATA[2026-12-22T12:52:08.215+09:00  INFO 78456 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
+2026-12-22T12:52:08.215+09:00  INFO 78456 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-22T12:52:08.215+09:00  INFO 78456 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
+2026-12-22T12:52:08.261+09:00  INFO 78456 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
+2026-12-22T12:52:08.261+09:00  INFO 78456 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-22T12:52:08.261+09:00  INFO 78456 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
+2026-12-22T12:52:08.271+09:00  WARN 78456 --- [    Test worker] [                                                 ] c.s.api.feature.AuditTelemetryHook       : OpenFeature evaluation error flag=unknown_flag message=Unregistered feature flag key: unknown_flag
+2026-12-22T12:52:08.272+09:00  WARN 78456 --- [    Test worker] [                                                 ] c.s.api.feature.AuditTelemetryHook       : OpenFeature evaluation error flag=missing_str message=Unregistered string feature flag key: missing_str
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

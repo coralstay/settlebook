@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.FeatureFlagServiceTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-22T01:46:57.709Z" hostname="M1PRO-13.local" time="0.054">
+<testsuite name="com.settlebook.api.FeatureFlagServiceTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-22T03:50:30.426Z" hostname="M1PRO-13.local" time="0.133">
   <properties/>
-  <testcase name="featureGuardInterceptorBlocksProdPreviewProbeWith403AndAllowsEntitledTenantAndDevWithNoindex()" classname="com.settlebook.api.FeatureFlagServiceTest" time="0.05"/>
-  <testcase name="evaluatesEnvironmentRoleAndTenantEntitlementPrecedenceDeterministically()" classname="com.settlebook.api.FeatureFlagServiceTest" time="0.003"/>
-  <system-out><![CDATA[2026-12-22T10:46:57.737+09:00  INFO 67797 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
-2026-12-22T10:46:57.737+09:00  INFO 67797 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
-2026-12-22T10:46:57.737+09:00  INFO 67797 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
-2026-12-22T10:46:57.745+09:00  WARN 67797 --- [    Test worker] [                                                 ] c.s.api.config.GlobalExceptionHandler    : Blocked access to disabled feature 'dev_beta_analytics'
-2026-12-22T10:46:57.756+09:00  INFO 67797 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
-2026-12-22T10:46:57.756+09:00  INFO 67797 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
-2026-12-22T10:46:57.756+09:00  INFO 67797 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
+  <testcase name="featureGuardInterceptorBlocksProdPreviewProbeWith403AndAllowsEntitledTenantAndDevWithNoindex()" classname="com.settlebook.api.FeatureFlagServiceTest" time="0.131"/>
+  <testcase name="evaluatesEnvironmentRoleAndTenantEntitlementPrecedenceDeterministically()" classname="com.settlebook.api.FeatureFlagServiceTest" time="0.001"/>
+  <system-out><![CDATA[2026-12-22T12:50:30.530+09:00  INFO 78456 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
+2026-12-22T12:50:30.531+09:00  INFO 78456 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-22T12:50:30.531+09:00  INFO 78456 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
+2026-12-22T12:50:30.539+09:00  WARN 78456 --- [    Test worker] [                                                 ] c.s.api.config.GlobalExceptionHandler    : Blocked access to disabled feature 'dev_beta_analytics'
+2026-12-22T12:50:30.554+09:00  INFO 78456 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
+2026-12-22T12:50:30.554+09:00  INFO 78456 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-22T12:50:30.554+09:00  INFO 78456 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

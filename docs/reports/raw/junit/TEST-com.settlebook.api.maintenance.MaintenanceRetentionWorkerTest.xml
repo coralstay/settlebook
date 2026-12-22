@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.maintenance.MaintenanceRetentionWorkerTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-22T01:48:05.293Z" hostname="M1PRO-13.local" time="0.292">
+<testsuite name="com.settlebook.api.maintenance.MaintenanceRetentionWorkerTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-22T03:52:44.405Z" hostname="M1PRO-13.local" time="0.272">
   <properties/>
-  <testcase name="tenantAdminRetentionPurgeIsStrictlyScopedToAuthenticatedTenant()" classname="com.settlebook.api.maintenance.MaintenanceRetentionWorkerTest" time="0.11"/>
-  <testcase name="refreshTokenPurgeFailureDoesNotSkipOutboxPurgeOrPartitionHorizonCheck()" classname="com.settlebook.api.maintenance.MaintenanceRetentionWorkerTest" time="0.178"/>
+  <testcase name="tenantAdminRetentionPurgeIsStrictlyScopedToAuthenticatedTenant()" classname="com.settlebook.api.maintenance.MaintenanceRetentionWorkerTest" time="0.094"/>
+  <testcase name="refreshTokenPurgeFailureDoesNotSkipOutboxPurgeOrPartitionHorizonCheck()" classname="com.settlebook.api.maintenance.MaintenanceRetentionWorkerTest" time="0.174"/>
   <testcase name="maintenanceControllerTriggersRetentionPurgeWithNoStorePrivateHeaders()" classname="com.settlebook.api.maintenance.MaintenanceRetentionWorkerTest" time="0.004"/>
-  <system-out><![CDATA[2026-12-22T10:48:05.402+09:00  INFO 67797 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
-2026-12-22T10:48:05.402+09:00  INFO 67797 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
-2026-12-22T10:48:05.402+09:00  INFO 67797 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
-2026-12-22T10:48:05.576+09:00 ERROR 67797 --- [    Test worker] [                                                 ] c.s.a.m.MaintenanceRetentionWorker       : Expired refresh token purge failed; continuing remaining maintenance steps
+  <system-out><![CDATA[2026-12-22T12:52:44.497+09:00  INFO 78456 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
+2026-12-22T12:52:44.497+09:00  INFO 78456 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-22T12:52:44.497+09:00  INFO 78456 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
+2026-12-22T12:52:44.668+09:00 ERROR 78456 --- [    Test worker] [                                                 ] c.s.a.m.MaintenanceRetentionWorker       : Expired refresh token purge failed; continuing remaining maintenance steps
 
 java.lang.RuntimeException: transient lock timeout
-	at com.settlebook.api.maintenance.MaintenanceRetentionRepository.purgeExpiredRefreshTokensBatch(MaintenanceRetentionRepository.java:60) ~[main/:na]
+	at com.settlebook.api.maintenance.MaintenanceRetentionRepository.purgeExpiredRefreshTokensBatch(MaintenanceRetentionRepository.java:59) ~[main/:na]
 	at com.settlebook.api.maintenance.MaintenanceRetentionWorker.lambda$purgeExpiredRefreshTokens$0(MaintenanceRetentionWorker.java:199) ~[main/:na]
 	at org.springframework.transaction.support.TransactionTemplate.execute(TransactionTemplate.java:137) ~[spring-tx-7.1.0.jar:7.1.0]
 	at com.settlebook.api.maintenance.MaintenanceRetentionWorker.purgeExpiredRefreshTokens(MaintenanceRetentionWorker.java:198) ~[main/:na]
@@ -109,11 +109,11 @@ java.lang.RuntimeException: transient lock timeout
 	at worker.org.gradle.process.internal.worker.GradleWorkerMain.run(GradleWorkerMain.java:69) ~[gradle-worker.jar:na]
 	at worker.org.gradle.process.internal.worker.GradleWorkerMain.main(GradleWorkerMain.java:74) ~[gradle-worker.jar:na]
 
-2026-12-22T10:48:05.581+09:00  INFO 67797 --- [    Test worker] [                                                 ] c.s.a.m.MaintenanceRetentionWorker       : Auto-created upcoming monthly partitions: [ledger_entries_2030_01]
-2026-12-22T10:48:05.582+09:00  INFO 67797 --- [    Test worker] [                                                 ] c.s.a.m.MaintenanceRetentionWorker       : Retention purge completed: tenantScope=ALL expiredRefreshTokens=0 publishedOutboxEvents=3
-2026-12-22T10:48:05.584+09:00  INFO 67797 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
-2026-12-22T10:48:05.584+09:00  INFO 67797 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
-2026-12-22T10:48:05.585+09:00  INFO 67797 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 1 ms
+2026-12-22T12:52:44.673+09:00  INFO 78456 --- [    Test worker] [                                                 ] c.s.a.m.MaintenanceRetentionWorker       : Auto-created upcoming monthly partitions: [ledger_entries_2030_01]
+2026-12-22T12:52:44.673+09:00  INFO 78456 --- [    Test worker] [                                                 ] c.s.a.m.MaintenanceRetentionWorker       : Retention purge completed: tenantScope=ALL expiredRefreshTokens=0 publishedOutboxEvents=3
+2026-12-22T12:52:44.675+09:00  INFO 78456 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
+2026-12-22T12:52:44.676+09:00  INFO 78456 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-22T12:52:44.676+09:00  INFO 78456 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
