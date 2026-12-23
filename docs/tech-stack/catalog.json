@@ -1083,7 +1083,7 @@
           "note": "App Router 서버 컴포넌트 루트 레이아웃 및 next/font/google 최적화"
         },
         {
-          "path": "frontend/src/app/api/grpc/experiments/stream/route.ts",
+          "path": "frontend/src/app/api/labs/grpc/stream/route.ts",
           "note": "force-dynamic Route Handler로 서버 gRPC 스트림을 브라우저 SSE로 중계"
         }
       ],
@@ -1402,7 +1402,7 @@
           "note": "experiment_lab.proto 동적 로드, Bearer Metadata 전달, gRPC->HTTP 상태 매핑"
         },
         {
-          "path": "frontend/src/app/api/grpc/experiments/stream/route.ts",
+          "path": "frontend/src/app/api/labs/grpc/stream/route.ts",
           "note": "StreamExperimentRun 서버 스트림을 SSE ReadableStream으로 변환 및 AbortSignal 취소 전파"
         },
         {
@@ -1447,7 +1447,7 @@
           "note": "node:24-alpine 3단계 멀티스테이지 빌드 및 런타임에서 npm/npx/corepack 제거"
         },
         {
-          "path": "frontend/src/app/api/grpc/experiments/stream/route.ts",
+          "path": "frontend/src/app/api/labs/grpc/stream/route.ts",
           "note": "표준 Web ReadableStream으로 text/event-stream 프레임 스트리밍"
         },
         {
