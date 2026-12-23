@@ -5,33 +5,44 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
-// [왜] 897줄 단일 콘솔을 피처 훅(useConcurrencyLab)과 4개 순수 프레젠테이션 섹션으로 분해해
-//   240줄 이내의 읽기 쉬운 조합 컨테이너로 유지한다.
+// [왜] 개별 전략 비교 카드를 VariantComparisonCard로 분리해 상위 조합 콘솔의 순환 복잡도를 7 이하로 유지한다.
 // [동작] useConcurrencyLab 상태를 받아 TheoryIntroBanner, AxisGaugeHeader, ArchitectureGuideChapters,
-//   4장 A/B/C 라이브 비교 카드, RunHistoryTimeline을 순서대로 조합 렌더링한다.
+//   4장 A/B/C 비교 그리드(VariantComparisonCard), RunHistoryTimeline을 순서대로 조합 렌더링한다.
 // [확인] src/app/concurrency-lab/page.test.tsx 및 e2e/dp-exhaustive-paths.spec.ts로 검증한다.
 // [한계] 라이브 실행은 비운영 환경(settlebook.experiment.enabled=true)과 관리자(TENANT_ADMIN) 권한에서 동작한다.
 
 "use client";
 
-import { AlertTriangle, CheckCircle2, FlaskConical, Lock, Play } from "lucide-react";
+import { FlaskConical, Lock, Play } from "lucide-react";
+import type { SingleConcurrencyLabExperimentId, SingleConcurrencyLabVariantId } from "@/api/client";
 import { AxisGaugeHeader } from "@/components/concurrency-lab/axis-gauge-header";
-import {
-  CONCURRENCY_LAB_EXPERIMENTS,
-  simplicityGradeLabel,
-} from "@/components/concurrency-lab/concurrency-lab-catalog";
+import { CONCURRENCY_LAB_EXPERIMENTS } from "@/components/concurrency-lab/concurrency-lab-catalog";
 import { RunHistoryTimeline } from "@/components/concurrency-lab/run-history-timeline";
 import {
   ArchitectureGuideChapters,
   TheoryIntroBanner,
 } from "@/components/concurrency-lab/theory-and-architecture-sections";
 import { useConcurrencyLab, VARIANT_ORDER } from "@/components/concurrency-lab/use-concurrency-lab";
+import { VariantComparisonCard } from "@/components/concurrency-lab/variant-comparison-card";
 import { cn } from "@/lib/format";
+
+function isVariantCurrentlyRunning(
+  runningKey: string | null,
+  selectedExp: SingleConcurrencyLabExperimentId,
+  variantId: SingleConcurrencyLabVariantId
+): boolean {
+  return (
+    runningKey === `${selectedExp}:${variantId}` ||
+    runningKey === `${selectedExp}:COMPARE_ALL` ||
+    runningKey === "ALL:COMPARE_ALL"
+  );
+}
 
 export function ConcurrencyLabConsole() {
   const lab = useConcurrencyLab();
+  const disableExec = !lab.canExecuteLab || lab.runningKey !== null;
 
   return (
     <div className="space-y-6">
@@ -46,7 +57,6 @@ export function ConcurrencyLabConsole() {
 
       <ArchitectureGuideChapters />
 
-      {/* CHAPTER 4: Live 4-Axis Weight-Focus Comparison Lab */}
       <section
         data-testid="chapter-4-live-lab"
         className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-5"
@@ -67,7 +77,7 @@ export function ConcurrencyLabConsole() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={!lab.canExecuteLab || lab.runningKey !== null}
+              disabled={disableExec}
               onClick={() => void lab.runExperiment(lab.selectedExp, "COMPARE_ALL")}
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40 transition cursor-pointer"
             >
@@ -78,7 +88,7 @@ export function ConcurrencyLabConsole() {
             </button>
             <button
               type="button"
-              disabled={!lab.canExecuteLab || lab.runningKey !== null}
+              disabled={disableExec}
               onClick={() => void lab.runExperiment("ALL", "COMPARE_ALL")}
               className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-40 transition cursor-pointer"
             >
@@ -95,16 +105,16 @@ export function ConcurrencyLabConsole() {
         )}
 
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="4축 비교 실험 선택">
-          {CONCURRENCY_LAB_EXPERIMENTS.map((exp) => {
-            const active = lab.selectedExp === exp.id;
+          {CONCURRENCY_LAB_EXPERIMENTS.map((experiment) => {
+            const active = lab.selectedExp === experiment.id;
             return (
               <button
-                key={exp.id}
+                key={experiment.id}
                 type="button"
                 role="tab"
-                data-testid={`exp-tab-${exp.id}`}
+                data-testid={`exp-tab-${experiment.id}`}
                 aria-selected={active}
-                onClick={() => lab.setSelectedExp(exp.id)}
+                onClick={() => lab.setSelectedExp(experiment.id)}
                 className={cn(
                   "rounded-xl border px-3.5 py-2 text-xs font-semibold transition cursor-pointer",
                   active
@@ -112,7 +122,7 @@ export function ConcurrencyLabConsole() {
                     : "bg-slate-50 border-slate-200 text-slate-700 hover:border-indigo-300"
                 )}
               >
-                {exp.shortTitle}
+                {experiment.shortTitle}
               </button>
             );
           })}
@@ -131,134 +141,22 @@ export function ConcurrencyLabConsole() {
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-          {VARIANT_ORDER.map((variantId, idx) => {
-            const result = lab.activeResults[idx];
-            const vMeta = lab.activeMeta.variants[variantId];
-            const isFocused = lab.focusedVariant === variantId;
-            const isRunningThis =
-              lab.runningKey === `${lab.selectedExp}:${variantId}` ||
-              lab.runningKey === `${lab.selectedExp}:COMPARE_ALL` ||
-              lab.runningKey === "ALL:COMPARE_ALL";
-
-            return (
-              <article
-                key={`${lab.selectedExp}-${variantId}`}
-                data-testid={`variant-card-${lab.selectedExp}-${variantId}`}
-                onClick={() => lab.setFocusedVariant(variantId)}
-                className={cn(
-                  "rounded-2xl border p-4 flex flex-col justify-between space-y-3 transition cursor-pointer",
-                  isFocused
-                    ? "border-indigo-500 bg-indigo-50/30 ring-2 ring-indigo-500/15"
-                    : "border-slate-200 bg-white hover:border-indigo-300"
-                )}
-              >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="rounded-md bg-indigo-100 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-800">
-                          {variantId}안
-                        </span>
-                        <span className="rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
-                          {vMeta.focus}
-                        </span>
-                      </div>
-                      <h3 className="text-xs font-bold text-slate-900">
-                        {result?.variantTitle ?? vMeta.label}
-                      </h3>
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={!lab.canExecuteLab || lab.runningKey !== null}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void lab.runExperiment(lab.selectedExp, variantId);
-                      }}
-                      className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-40 cursor-pointer"
-                    >
-                      {lab.canExecuteLab ? <Play className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
-                      {isRunningThis ? "실행 중..." : `${variantId}안 실행`}
-                    </button>
-                  </div>
-
-                  <p className="text-[11px] text-slate-600 leading-relaxed">
-                    <span className="font-semibold text-slate-800">제어 전략: </span>
-                    {result?.controlStrategy ?? vMeta.shortDesc}
-                  </p>
-
-                  {result ? (
-                    <div className="space-y-2 text-xs">
-                      <div className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
-                        <div className="p-2.5 flex items-start justify-between gap-2">
-                          <span className="font-semibold text-slate-600 shrink-0">1. 일관성</span>
-                          <span
-                            className={cn(
-                              "text-right font-semibold",
-                              result.axes.consistencyPassed ? "text-emerald-700" : "text-rose-700"
-                            )}
-                          >
-                            {result.axes.consistencyPassed ? "PASS · " : "FAIL(실격) · "}
-                            {result.axes.consistencySummary}
-                          </span>
-                        </div>
-                        <div className="p-2.5 flex items-start justify-between gap-2">
-                          <span className="font-semibold text-slate-600 shrink-0">2. 처리량</span>
-                          <span className="text-right text-slate-800">{result.axes.throughputSummary}</span>
-                        </div>
-                        <div className="p-2.5 flex items-start justify-between gap-2">
-                          <span className="font-semibold text-slate-600 shrink-0">3. 지연 시간</span>
-                          <span className="text-right text-slate-800">{result.axes.latencySummary}</span>
-                        </div>
-                        <div className="p-2.5 flex items-start justify-between gap-2">
-                          <span className="font-semibold text-slate-600 shrink-0">4. 단순성</span>
-                          <span className="text-right text-amber-800">
-                            [{simplicityGradeLabel(result.axes.simplicityGrade)}] {result.axes.simplicitySummary}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap gap-1">
-                        {Object.entries(result.rawMetrics).map(([k, v]) => (
-                          <span
-                            key={k}
-                            className="inline-flex items-center gap-1 rounded bg-slate-100 border border-slate-200 px-1.5 py-0.5 font-mono text-[10px] text-slate-700"
-                          >
-                            <span className="text-slate-500">{k}=</span>
-                            <span className="font-bold text-slate-900">{v}</span>
-                          </span>
-                        ))}
-                      </div>
-
-                      <ul className="space-y-1 text-[11px] text-slate-600 list-disc pl-4">
-                        {result.observations.map((obs, oIdx) => (
-                          <li key={oIdx}>{obs}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : (
-                    <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-[11px] text-slate-500">
-                      {lab.loadingHistory ? "실측 데이터를 불러오는 중..." : `${variantId}안 실행 버튼을 눌러 실제 PostgreSQL 18 결과를 측정하세요.`}
-                    </div>
-                  )}
-                </div>
-
-                {result && (
-                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-500 font-mono">
-                    <span className="inline-flex items-center gap-1">
-                      {result.axes.consistencyPassed ? (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                      ) : (
-                        <AlertTriangle className="h-3.5 w-3.5 text-rose-600" />
-                      )}
-                      {result.axes.consistencyPassed ? "일관성 통과" : "일관성 위반"}
-                    </span>
-                    <span>소요 {result.durationMs}ms</span>
-                  </div>
-                )}
-              </article>
-            );
-          })}
+          {VARIANT_ORDER.map((variantId, index) => (
+            <VariantComparisonCard
+              key={`${lab.selectedExp}-${variantId}`}
+              experimentId={lab.selectedExp}
+              variantId={variantId}
+              variantMeta={lab.activeMeta.variants[variantId]}
+              result={lab.activeResults[index] ?? null}
+              isFocused={lab.focusedVariant === variantId}
+              isRunningThis={isVariantCurrentlyRunning(lab.runningKey, lab.selectedExp, variantId)}
+              canExecuteLab={lab.canExecuteLab}
+              disableRunButton={disableExec}
+              loadingHistory={lab.loadingHistory}
+              onFocus={() => lab.setFocusedVariant(variantId)}
+              onRun={() => void lab.runExperiment(lab.selectedExp, variantId)}
+            />
+          ))}
         </div>
       </section>
 

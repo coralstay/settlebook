@@ -5,10 +5,10 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
-// [왜] 897줄 거대 ConcurrencyLabConsole에서 HTTP 키셋 페이지네이션·IntersectionObserver·실측 실행 상태를
-//   독립 피처 훅으로 분리해 프레젠테이션 섹션을 순수하게 만들고 React 19 가독성을 높인다.
+// [왜] HTTP 키셋 페이지네이션·IntersectionObserver·실측 실행 상태를 독립 피처 훅으로 관리하고
+//   결과 병합을 순수 도우미(concurrency-lab-helpers.ts)로 분리해 복잡도 7·중첩 깊이 2 이하를 지킨다.
 // [동작] 필터·사용자 변경 시 첫 키셋 페이지를 조회하고, 센티넬 교차 시 다음 커서를 추가 병합하며,
 //   A/B/C 또는 일괄 실행 결과를 실험+전략별 최신 맵(latestByKey)에 반영한다.
 // [확인] src/app/concurrency-lab/page.test.tsx 및 e2e/dp-exhaustive-paths.spec.ts로 검증한다.
@@ -28,10 +28,36 @@ import {
 } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
 import { CONCURRENCY_LAB_EXPERIMENTS_BY_ID } from "@/components/concurrency-lab/concurrency-lab-catalog";
-import { toErrorMessage } from "@/hooks/use-async-resource";
+import {
+  mergeHistoryPageItems,
+  mergeLatestVariantResults,
+} from "@/components/concurrency-lab/concurrency-lab-helpers";
+import { toErrorMessage } from "@/lib/errors";
+import { useStableAccessToken } from "@/lib/use-stable-access-token";
 
 const HISTORY_PAGE_SIZE = 3;
 export const VARIANT_ORDER: readonly SingleConcurrencyLabVariantId[] = ["A", "B", "C"];
+
+function resolveFocusedVariantResult(
+  latestByKey: Record<string, ConcurrencyLabVariantResultView>,
+  selectedExp: SingleConcurrencyLabExperimentId,
+  focusedVariant: SingleConcurrencyLabVariantId,
+  activeResults: readonly (ConcurrencyLabVariantResultView | null)[]
+): ConcurrencyLabVariantResultView | null {
+  return (
+    latestByKey[`${selectedExp}:${focusedVariant}`] ??
+    activeResults.find((result) => result !== null) ??
+    null
+  );
+}
+
+function shouldSkipHistoryFetch(
+  accessToken: string | null,
+  replace: boolean,
+  isAlreadyLoading: boolean
+): boolean {
+  return !accessToken || (!replace && isAlreadyLoading);
+}
 
 export function useConcurrencyLab() {
   const { session, canWrite, hasFeature, notify } = useAuth();
@@ -48,7 +74,7 @@ export function useConcurrencyLab() {
   const [historyTotalCount, setHistoryTotalCount] = useState(0);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
-  const accessTokenRef = useRef<string | null>(session?.accessToken ?? null);
+  const accessTokenRef = useStableAccessToken(session?.accessToken);
   const loadingHistoryRef = useRef(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const userId = session?.userId ?? null;
@@ -56,70 +82,51 @@ export function useConcurrencyLab() {
 
   const latestSeqByKeyRef = useRef<Record<string, number>>({});
   const historyFilterRef = useRef<ConcurrencyLabExperimentId>(historyFilter);
-
-  useEffect(() => {
-    accessTokenRef.current = session?.accessToken ?? null;
-  }, [session?.accessToken]);
+  const historyGenRef = useRef(0);
+  const runningRef = useRef(false);
 
   useEffect(() => {
     historyFilterRef.current = historyFilter;
   }, [historyFilter]);
 
   const absorbResults = useCallback((records: readonly ConcurrencyLabRunRecordView[]) => {
-    setLatestByKey((prev) => {
-      const next = { ...prev };
-      for (const rec of [...records].reverse()) {
-        for (const res of rec.results) {
-          const mapKey = `${res.experimentId}:${res.variant}`;
-          const prevSeq = latestSeqByKeyRef.current[mapKey] ?? -1;
-          if (rec.seq >= prevSeq) {
-            latestSeqByKeyRef.current[mapKey] = rec.seq;
-            next[mapKey] = res;
-          }
-        }
-      }
-      return next;
-    });
+    setLatestByKey((previousMap) =>
+      mergeLatestVariantResults(previousMap, latestSeqByKeyRef.current, records)
+    );
   }, []);
-
-  const historyGenRef = useRef(0);
-  const runningRef = useRef(false);
 
   const loadHistoryPage = useCallback(
     async (cursorSeq: number, replace: boolean, filterExp: ConcurrencyLabExperimentId) => {
-      const token = accessTokenRef.current;
-      if (!token) return;
-      if (!replace && loadingHistoryRef.current) return;
-      const myGen = ++historyGenRef.current;
+      const accessToken = accessTokenRef.current;
+      if (shouldSkipHistoryFetch(accessToken, replace, loadingHistoryRef.current) || !accessToken) {
+        return;
+      }
+      const myGeneration = ++historyGenRef.current;
       loadingHistoryRef.current = true;
       setLoadingHistory(true);
       try {
-        const page = await apiClient.listConcurrencyLabRuns(token, {
+        const page = await apiClient.listConcurrencyLabRuns(accessToken, {
           cursorSeq,
           limit: HISTORY_PAGE_SIZE,
           experimentId: filterExp,
         });
-        if (myGen !== historyGenRef.current) return;
+        if (myGeneration !== historyGenRef.current) return;
         setHistoryHasNext(page.hasNext);
         setHistoryCursorSeq(page.nextCursorSeq);
         setHistoryTotalCount(page.totalCount);
-        setHistoryItems((prev) => {
-          if (replace) return page.items;
-          const existingSeqs = new Set(prev.map((item) => item.seq));
-          return [...prev, ...page.items.filter((item) => !existingSeqs.has(item.seq))];
-        });
+        setHistoryItems((previousItems) => mergeHistoryPageItems(previousItems, page.items, replace));
         absorbResults(page.items);
-      } catch (err) {
-        if (myGen !== historyGenRef.current) return;
-        notify("error", toErrorMessage(err, "동시성 제어 4축 실험 이력 조회에 실패했습니다."));
+      } catch (error) {
+        if (myGeneration !== historyGenRef.current) return;
+        notify("error", toErrorMessage(error, "동시성 제어 4축 실험 이력 조회에 실패했습니다."));
       } finally {
-        if (myGen === historyGenRef.current) {
+        if (myGeneration === historyGenRef.current) {
           loadingHistoryRef.current = false;
           setLoadingHistory(false);
         }
       }
     },
-    [absorbResults, notify]
+    [absorbResults, accessTokenRef, notify]
   );
 
   useEffect(() => {
@@ -132,44 +139,42 @@ export function useConcurrencyLab() {
   }, [userId, historyFilter, loadHistoryPage]);
 
   useEffect(() => {
-    const node = sentinelRef.current;
-    if (!node || !historyHasNext || typeof IntersectionObserver === "undefined") {
+    const sentinelNode = sentinelRef.current;
+    if (!sentinelNode || !historyHasNext || typeof IntersectionObserver === "undefined") {
       return;
     }
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting) && !loadingHistoryRef.current) {
+        if (entries.some((entry) => entry.isIntersecting) && !loadingHistoryRef.current) {
           void loadHistoryPage(historyCursorSeq, false, historyFilter);
         }
       },
       { rootMargin: "120px" }
     );
-    observer.observe(node);
+    observer.observe(sentinelNode);
     return () => observer.disconnect();
   }, [historyHasNext, historyCursorSeq, historyFilter, loadHistoryPage]);
 
-  async function runExperiment(experimentId: ConcurrencyLabExperimentId, variant: ConcurrencyLabVariantId) {
+  async function runExperiment(
+    experimentId: ConcurrencyLabExperimentId,
+    variant: ConcurrencyLabVariantId
+  ) {
     if (!session || !canExecuteLab || runningRef.current) return;
     runningRef.current = true;
-    const key = `${experimentId}:${variant}`;
-    setRunningKey(key);
+    setRunningKey(`${experimentId}:${variant}`);
     try {
       const record = await apiClient.runConcurrencyLab(session.accessToken, experimentId, variant);
       absorbResults([record]);
-      if (variant !== "COMPARE_ALL") {
-        setFocusedVariant(variant);
-      }
-      if (experimentId !== "ALL") {
-        setSelectedExp(experimentId);
-      }
-      const passCount = record.results.filter((r) => r.axes.consistencyPassed).length;
+      if (variant !== "COMPARE_ALL") setFocusedVariant(variant);
+      if (experimentId !== "ALL") setSelectedExp(experimentId);
+      const passCount = record.results.filter((result) => result.axes.consistencyPassed).length;
       notify(
         "success",
         `${experimentId} (${variant}) 실측 완료 · 일관성 통과 ${passCount}/${record.results.length} · ${record.totalDurationMs}ms`
       );
       await loadHistoryPage(0, true, historyFilterRef.current);
-    } catch (err) {
-      notify("error", toErrorMessage(err, "동시성 제어 4축 실험 실행에 실패했습니다."));
+    } catch (error) {
+      notify("error", toErrorMessage(error, "동시성 제어 4축 실험 실행에 실패했습니다."));
     } finally {
       runningRef.current = false;
       setRunningKey(null);
@@ -177,11 +182,13 @@ export function useConcurrencyLab() {
   }
 
   const activeMeta = CONCURRENCY_LAB_EXPERIMENTS_BY_ID[selectedExp];
-  const activeResults = VARIANT_ORDER.map((v) => latestByKey[`${selectedExp}:${v}`] ?? null);
-  const focusedResult =
-    latestByKey[`${selectedExp}:${focusedVariant}`] ??
-    activeResults.find((r) => r !== null) ??
-    null;
+  const activeResults = VARIANT_ORDER.map((variantId) => latestByKey[`${selectedExp}:${variantId}`] ?? null);
+  const focusedResult = resolveFocusedVariantResult(
+    latestByKey,
+    selectedExp,
+    focusedVariant,
+    activeResults
+  );
 
   return {
     canExecuteLab,
