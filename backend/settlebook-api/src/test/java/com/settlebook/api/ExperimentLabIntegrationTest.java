@@ -7,7 +7,7 @@
 // created_date: '2026-12-17'
 // updated_date: '2026-12-23'
 // ---
-// [왜] 웹 콘솔에서 호출하는 GET /api/v1/experiments/report와 POST /api/v1/experiments/run이
+// [왜] 웹 콘솔에서 호출하는 GET /api/v1/labs/report와 POST /api/v1/labs/run이
 //   실제 PostgreSQL 18 + 외부 시뮬레이터 HTTP 프로토콜 위에서 7개 시나리오 모두 의도대로 통과하고
 //   운영 테넌트 격리와 역할 기반 접근 제어(FINANCE_VIEWER 403 차단)를 지키는지 검증해야 한다.
 // [동작] Testcontainers PostgreSQL 18 + Spring MockMvc + 내장 external-simulator 호환 HTTP 서버로
@@ -255,7 +255,7 @@ class ExperimentLabIntegrationTest {
 	@Test
 	void reportEndpointReturnsCanonicalBeforeAfterMetricsLimitsAndCommandsForBothRoles() throws Exception {
 		// FINANCE_VIEWER can read report
-		mockMvc.perform(get("/api/v1/experiments/report").header("Authorization", "Bearer " + viewerToken))
+		mockMvc.perform(get("/api/v1/labs/report").header("Authorization", "Bearer " + viewerToken))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.scenarios.length()").value(7))
 			.andExpect(jsonPath("$.architecturalLimits.length()").value(5))
@@ -265,7 +265,7 @@ class ExperimentLabIntegrationTest {
 			.andExpect(jsonPath("$.scenarios[1].metrics[0].afterValue").value("1"));
 
 		// FINANCE_VIEWER is blocked from running live experiments
-		mockMvc.perform(post("/api/v1/experiments/run")
+		mockMvc.perform(post("/api/v1/labs/run")
 				.header("Authorization", "Bearer " + viewerToken)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"scenario\":\"C2\"}"))
@@ -278,8 +278,8 @@ class ExperimentLabIntegrationTest {
 		String sentinelTenant = UUID.randomUUID().toString();
 		simStore.put(sentinelTenant + ":SENTINEL", new SimVoucher("ERP-SENTINEL", sentinelTenant, "SENTINEL", "2026-12-17", "ORIGINAL", 10000L, Instant.now().toString()));
 
-		// Run ALL 7 scenarios live through HTTP POST /api/v1/experiments/run
-		MvcResult allResult = mockMvc.perform(post("/api/v1/experiments/run")
+		// Run ALL 7 scenarios live through HTTP POST /api/v1/labs/run
+		MvcResult allResult = mockMvc.perform(post("/api/v1/labs/run")
 				.header("Authorization", "Bearer " + adminToken)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"scenario\":\"ALL\"}"))
@@ -317,7 +317,7 @@ class ExperimentLabIntegrationTest {
 		assertThat(simStore).containsOnlyKeys(sentinelTenant + ":SENTINEL");
 
 		// Invalid scenario returns 400 Bad Request
-		mockMvc.perform(post("/api/v1/experiments/run")
+		mockMvc.perform(post("/api/v1/labs/run")
 				.header("Authorization", "Bearer " + adminToken)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"scenario\":\"UNKNOWN\"}"))

@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 웹 콘솔의 리포트 및 실험 재현 페이지가 정본 Before/After 리포트를 읽고, 관리자 권한으로
 //   7개 동시성·3자 대사 시나리오를 실제 서버에서 안전하게 재현 실행할 인가 API 진입점이 필요하다.
-// [동작] GET /api/v1/experiments/report, POST /api/v1/experiments/run과 함께,
+// [동작] GET /api/v1/labs/report, POST /api/v1/labs/run과 함께,
 //   gRPC 없이 표준 HTTP REST만으로 동시성 제어 4축 비교 실험을 실행·키셋 무한 스크롤 조회하는
-//   GET /api/v1/experiments/concurrency-lab/runs 및 POST /api/v1/experiments/concurrency-lab/run을 제공한다.
+//   GET /api/v1/labs/concurrency-lab/runs 및 POST /api/v1/labs/concurrency-lab/run을 제공한다.
 // [확인] ExperimentLabIntegrationTest, ConcurrencyLabIntegrationTest, OpenApiContractSnapshotTest, ArchitectureBoundaryTest로 검증한다.
 // [한계] 라이브 실행 엔드포인트는 동시 실행 충돌 방지를 위해 서비스 내부 락으로 한 번에 1건씩 직렬 실행한다.
 
@@ -39,7 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
  * REST controller exposing the concurrency & 3-way reconciliation reports and the pure-HTTP 4-Axis Concurrency Control Lab.
  */
 @RestController
-@RequestMapping("/api/v1/experiments")
+@RequestMapping("/api/v1/labs")
 @RequiredArgsConstructor
 public class ExperimentController {
 
