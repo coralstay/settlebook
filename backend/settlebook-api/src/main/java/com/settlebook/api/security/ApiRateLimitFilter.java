@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 외부 라이브러리·유료 Redis 없이도 로그인 무차별 대입 공격과 API/웹훅 플러딩을 애플리케이션 경계에서 즉시 차단하고
 //   RFC 9457 ProblemDetail·Retry-After·X-RateLimit-* 헤더 및 Micrometer 거부 카운터를 일관되게 제공해야 한다.
@@ -199,16 +199,16 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
 		if (raw == null) {
 			return "";
 		}
-		StringBuilder sb = new StringBuilder(Math.min(raw.length(), 120));
-		int max = Math.min(raw.length(), 120);
-		for (int i = 0; i < max; i++) {
-			char ch = raw.charAt(i);
-			if (ch == '"' || ch == '\\' || ch < 0x20) {
+		StringBuilder sanitizedBuilder = new StringBuilder(Math.min(raw.length(), 120));
+		int maxLength = Math.min(raw.length(), 120);
+		for (int i = 0; i < maxLength; i++) {
+			char currentChar = raw.charAt(i);
+			if (currentChar == '"' || currentChar == '\\' || currentChar < 0x20) {
 				continue;
 			}
-			sb.append(ch);
+			sanitizedBuilder.append(currentChar);
 		}
-		return sb.toString();
+		return sanitizedBuilder.toString();
 	}
 
 	private record TierSpec(String name, int requestsPerMinute, int burstCapacity) {

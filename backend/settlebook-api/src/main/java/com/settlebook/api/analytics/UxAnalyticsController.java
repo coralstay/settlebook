@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 프론트엔드 UX 태깅 배치 전송과 A/B 실험 통계 리포트 열람·CSV 내보내기를 역할 기반 인증과
 //   테넌트 행 수준 보안 경계 아래 단일 REST API로 제공해야 한다.
@@ -54,6 +54,7 @@ public class UxAnalyticsController {
 
 	private final UxAnalyticsService analyticsService;
 	private final AcquisitionService acquisitionService;
+	private final TenantExperimentRegistryService experimentRegistryService;
 	private final ExperimentRolloutControlService rolloutControlService;
 	private final FeatureFlagService featureFlagService;
 
@@ -126,7 +127,7 @@ public class UxAnalyticsController {
 		Authentication authentication
 	) {
 		boolean superAdmin = authentication != null && authentication.getAuthorities().stream()
-			.anyMatch(a -> "ROLE_SUPER_ADMIN".equals(a.getAuthority()));
+			.anyMatch(authority -> "ROLE_SUPER_ADMIN".equals(authority.getAuthority()));
 		UUID actorTenantId = TenantContext.get().orElse(null);
 		List<UxAnalyticsViews.AnalyticsTenantScopeView> tenants = analyticsService.listAccessibleTenants(superAdmin, actorTenantId);
 		return ResponseEntity.ok()
@@ -153,7 +154,7 @@ public class UxAnalyticsController {
 		@RequestParam(name = "tenantId", required = false) @Nullable UUID requestedTenantId
 	) {
 		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
-		List<UxAnalyticsViews.TenantAbExperimentView> experiments = rolloutControlService.listExperiments(tenantId);
+		List<UxAnalyticsViews.TenantAbExperimentView> experiments = experimentRegistryService.listExperiments(tenantId);
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
 			.body(experiments);
@@ -171,7 +172,7 @@ public class UxAnalyticsController {
 		UUID actorUserId = extractActorUserId(authentication);
 		String actorRole = featureFlagService.extractRole(authentication);
 		String actorLabel = extractActorLabel(authentication);
-		UxAnalyticsViews.TenantAbExperimentView created = rolloutControlService.createExperiment(
+		UxAnalyticsViews.TenantAbExperimentView created = experimentRegistryService.createExperiment(
 			tenantId, actorUserId, actorLabel, actorRole, request
 		);
 		return ResponseEntity.status(HttpStatus.CREATED)
@@ -191,7 +192,7 @@ public class UxAnalyticsController {
 		UUID actorUserId = extractActorUserId(authentication);
 		String actorRole = featureFlagService.extractRole(authentication);
 		String actorLabel = extractActorLabel(authentication);
-		UxAnalyticsViews.TenantAbExperimentView updatedExperiment = rolloutControlService.updateExperiment(
+		UxAnalyticsViews.TenantAbExperimentView updatedExperiment = experimentRegistryService.updateExperiment(
 			tenantId, actorUserId, actorLabel, actorRole, experimentKey, updateRequest
 		);
 		return ResponseEntity.ok()
@@ -211,7 +212,7 @@ public class UxAnalyticsController {
 		UUID actorUserId = extractActorUserId(authentication);
 		String actorRole = featureFlagService.extractRole(authentication);
 		String actorLabel = extractActorLabel(authentication);
-		UxAnalyticsViews.TenantAbExperimentView archivedExperiment = rolloutControlService.archiveExperiment(
+		UxAnalyticsViews.TenantAbExperimentView archivedExperiment = experimentRegistryService.archiveExperiment(
 			tenantId, actorUserId, actorLabel, actorRole, experimentKey, lifecycleRequest
 		);
 		return ResponseEntity.ok()
@@ -231,7 +232,7 @@ public class UxAnalyticsController {
 		UUID actorUserId = extractActorUserId(authentication);
 		String actorRole = featureFlagService.extractRole(authentication);
 		String actorLabel = extractActorLabel(authentication);
-		UxAnalyticsViews.TenantAbExperimentView restoredExperiment = rolloutControlService.restoreExperiment(
+		UxAnalyticsViews.TenantAbExperimentView restoredExperiment = experimentRegistryService.restoreExperiment(
 			tenantId, actorUserId, actorLabel, actorRole, experimentKey, lifecycleRequest
 		);
 		return ResponseEntity.ok()

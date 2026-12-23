@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 인증과 계정 자가 보안 엔드포인트(/api/v1/auth/*)를 독립 모듈로 분리해 client.ts 가독성과 유지보수성을 높인다.
 // [동작] http-core의 requestJson·refreshSingleFlight·broadcastAuthEvent를 조합해 로그인, MFA, 세션 제어 호출을 제공한다.
@@ -91,13 +91,13 @@ export const authApi = {
     );
   },
   async logoutAllSessions(token: string): Promise<LogoutAllSessionsResponse> {
-    const res = await requestJson<LogoutAllSessionsResponse>(
+    const logoutResponse = await requestJson<LogoutAllSessionsResponse>(
       `${API_BASE}/api/v1/auth/logout-all`,
       { method: "POST" },
       token
     );
     broadcastAuthEvent({ type: "LOGGED_OUT" });
-    return res;
+    return logoutResponse;
   },
   refresh(): Promise<AuthSession> {
     return refreshSingleFlight();

@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-22'
+updated_date: '2026-12-23'
 ---
 
 # Settlebook 상세 운영 · 비용 · 감사 가이드
@@ -29,8 +29,8 @@ updated_date: '2026-12-22'
 | **원장·격리·최적화** | 불변 복식부기 원장(역분개 + 지연 균형 검증 트리거), 영업일 월별 `RANGE` 파티셔닝, `Row-Level Security (행 수준 보안)` |
 | **인증·보안** | 이중 `Spring Security` 체인 (`RS256` 제이슨 웹 토큰·역할 기반 접근 제어·리프레시 로테이션 재사용 탐지 / 외부 콜백 `HMAC-SHA256` + 5분 재전송 차단), `Google Cloud Armor` 웹 방화벽, `Secret Manager` |
 | **비동기·회복 탄력성** | `PostgreSQL` 트랜잭션 아웃박스(단건 쓰기 `JPA`, 배치 `FOR UPDATE SKIP LOCKED` 선점 `jOOQ`), `Google Cloud Pub/Sub` (`Spring Framework on Google Cloud 9.0.0`), `@HttpExchange` + `Resilience4j` |
-| **아키텍처 경계 강제** | `ArchUnit 1.5.1` (커밋된 JUnit 원시 스냅샷 <!-- ds:guide.archunit_snapshot -->`ArchUnit 42/42` 통과<!-- /ds:guide.archunit_snapshot -->: 공유 커널 무의존, 풍부한 도메인 모델 무영속성, 응용 서비스 원시 `jOOQ`·`JdbcTemplate`·`EntityManager` 차단, `LedgerPostingRepository` 순수 `JPA` 전용 쓰기, 저장소 `JdbcTemplate` 차단, `OpenFeature` 계층 영속성 무의존, 부동소수점 화폐 금지, 모든 관리 엔드포인트 `@PreAuthorize` 필수, `JPA` 연관관계 `FetchType.LAZY` 강제, 순환 의존성 0) |
-| **9계층 테스트·비용 게이트** | `QuickTheories` 속성 기반 테스트(2,500건), `ArchUnit`, `WebMvc` 슬라이스, `OpenAPI 3` 계약 스냅샷(`contracts/openapi/`), `Testcontainers` `PostgreSQL 18` + `Pub/Sub` + 동시성 11종, 라이브 `HTTPS` 종단 검증, `gitleaks`·`Trivy`·`k6`, `PIT` 변이 테스트(<!-- ds:guide.pitest_snapshot -->`82.46%` 사멸률 `799/969`, `>= 80%`<!-- /ds:guide.pitest_snapshot -->), `JaCoCo` 커버리지 검증(<!-- ds:guide.jacoco_snapshot -->줄 `91.8%`·분기 `72.59%`, `>= 80%` 게이트<!-- /ds:guide.jacoco_snapshot -->), `Terraform` 오프라인·`Infracost`·실운영 `15,000 KRW` (`~$10 USD` 크레딧 차감 실부담) 비용 게이트 — [표준 실측 리포트](docsync/VERIFICATION.md) |
+| **아키텍처 경계 강제** | `ArchUnit 1.5.1` (커밋된 JUnit 원시 스냅샷 <!-- ds:guide.archunit_snapshot -->`ArchUnit 43/43` 통과<!-- /ds:guide.archunit_snapshot -->: 공유 커널 무의존, 풍부한 도메인 모델 무영속성, 응용 서비스 원시 `jOOQ`·`JdbcTemplate`·`EntityManager` 차단, `LedgerPostingRepository` 순수 `JPA` 전용 쓰기, 저장소 `JdbcTemplate` 차단, `OpenFeature` 계층 영속성 무의존, 부동소수점 화폐 금지, 모든 관리 엔드포인트 `@PreAuthorize` 필수, `JPA` 연관관계 `FetchType.LAZY` 강제, 순환 의존성 0) |
+| **9계층 테스트·비용 게이트** | `QuickTheories` 속성 기반 테스트(2,500건), `ArchUnit`, `WebMvc` 슬라이스, `OpenAPI 3` 계약 스냅샷(`contracts/openapi/`), `Testcontainers` `PostgreSQL 18` + `Pub/Sub` + 동시성 11종, 라이브 `HTTPS` 종단 검증, `gitleaks`·`Trivy`·`k6`, `PIT` 변이 테스트(<!-- ds:guide.pitest_snapshot -->`82.43%` 사멸률 `802/973`, `>= 80%`<!-- /ds:guide.pitest_snapshot -->), `JaCoCo` 커버리지 검증(<!-- ds:guide.jacoco_snapshot -->줄 `91.9%`·분기 `72.67%`, `>= 80%` 게이트<!-- /ds:guide.jacoco_snapshot -->), `Terraform` 오프라인·`Infracost`·실운영 `15,000 KRW` (`~$10 USD` 크레딧 차감 실부담) 비용 게이트 — [표준 실측 리포트](docsync/VERIFICATION.md) |
 | **프론트엔드** | `Next.js 16` + `React 19` + `TypeScript 6.0.3` + `Tailwind CSS 4` + `Recharts` (6개 업무 화면, 비루트 `standalone` 컨테이너 분리 배포) |
 | **관측성·계약·부하** | `OpenTelemetry`, `Micrometer`, `Managed Service for Prometheus`, `Cloud Monitoring`, `Grafana`, `springdoc-openapi 3.2.1`, `Testcontainers`, `k6` |
 | **클라우드·배포** | 기본 서버리스(`deploy_mode = "serverless"`, 100% `Google Cloud Platform`): `Google Cloud Run v2` 3종(`settlebook-web` 공개 게이트웨이 · `settlebook-api` 비공개 내부 · `external-simulator` 비공개 내부, 최소 인스턴스 0·요청 시 과금) + `$0 Direct VPC Egress` (`settlebook-run-subnet`) + 비공개 `Cloud SQL PostgreSQL 18` + `Artifact Registry` + `Secret Manager` + `GitHub Actions` 수동 `dev`/`prod` 배포([deploy-cloudrun.yml](../.github/workflows/deploy-cloudrun.yml)) + `coralstay/canary-rollout-lab` 서버리스 카나리(`1% → 5% → 25% → 50%`)·`50:50` A/B 테스트 정지 창·`production` 사람 승인 게이트([배포 전략 명세서](DEPLOYMENT_STRATEGY.md)). 선택 상시 클러스터(`deploy_mode = "gke"`): `Google Kubernetes Engine Autopilot` + `Cloud SQL PostgreSQL 18` + `Cloud Armor` + `Cloud Pub/Sub` + `Helm` + `Argo CD` + `Cloud Deploy` |

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 비인증 공개 방문자의 UTM·Referrer 유입과 로그인 시점 신원 연결(Identity Stitching)을 안전하게 정규화하고
 //   테넌트 행 수준 보안(RLS) 안에서 격리 저장·집계해야 B2B·B2C 공용 유입 퍼널 분석이 가능하다.
@@ -19,10 +19,9 @@ package com.settlebook.api.analytics;
 
 import com.settlebook.api.domain.analytics.AcquisitionTouchEntity;
 import com.settlebook.api.domain.analytics.VisitorIdentityLinkEntity;
-import com.settlebook.api.domain.tenant.TenantEntity;
-import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.feature.TenantUiProfileLookup;
 import com.settlebook.api.kernel.event.UserAuthenticatedEvent;
+import com.settlebook.api.tenancy.TenantDirectoryLookup;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
@@ -48,22 +47,22 @@ public class AcquisitionService {
 	private static final Pattern IPV4_PATTERN = Pattern.compile("^\\d{1,3}(?:\\.\\d{1,3}){3}$");
 
 	private final AcquisitionRepository acquisitionRepository;
-	private final TenantRepository tenantRepository;
+	private final TenantDirectoryLookup tenantDirectoryLookup;
 	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final ObjectProvider<TenantUiProfileLookup> tenantUiProfileLookupProvider;
 	private final Clock clock;
 
 	public AcquisitionViews.PublicTenantPortalView resolvePublicTenantPortal(String rawTenantCode) {
 		String normalizedTenantCode = normalizeTenantCode(rawTenantCode);
-		TenantEntity activeTenant = findActiveTenantByCode(normalizedTenantCode)
+		TenantDirectoryLookup.TenantSummary activeTenant = tenantDirectoryLookup.findActiveByCode(normalizedTenantCode)
 			.orElseThrow(() -> new NoSuchElementException("Active tenant not found for code: " + normalizedTenantCode));
 		TenantUiProfileLookup uiProfileLookup = tenantUiProfileLookupProvider.getIfAvailable(() -> TenantUiProfileLookup.NONE);
 		Optional<TenantUiProfileLookup.TenantUiProfileSnapshot> configuredProfile =
-			uiProfileLookup.findUiProfileForTenant(activeTenant.getId());
+			uiProfileLookup.findUiProfileForTenant(activeTenant.id());
 		if (configuredProfile.isPresent()) {
 			TenantUiProfileLookup.TenantUiProfileSnapshot profile = configuredProfile.get();
 			return new AcquisitionViews.PublicTenantPortalView(
-				activeTenant.getCode(),
+				activeTenant.code(),
 				profile.displayName(),
 				profile.brandAccentToken(),
 				profile.landingHeadline(),
@@ -72,10 +71,10 @@ public class AcquisitionService {
 			);
 		}
 		return new AcquisitionViews.PublicTenantPortalView(
-			activeTenant.getCode(),
-			activeTenant.getName(),
+			activeTenant.code(),
+			activeTenant.name(),
 			"indigo",
-			activeTenant.getName() + " 정산 · 운영 포털",
+			activeTenant.name() + " 정산 · 운영 포털",
 			"실시간 배달 정산, 복식부기 원장, 3자 대사 및 UX 실험 콘솔로 안전하게 진입합니다.",
 			true
 		);
@@ -101,7 +100,8 @@ public class AcquisitionService {
 			? "DESKTOP"
 			: acquisitionRequest.viewportBucket();
 
-		Optional<TenantEntity> activeTenant = findActiveTenantByCode(normalizedTenantCode);
+		Optional<TenantDirectoryLookup.TenantSummary> activeTenant =
+			tenantDirectoryLookup.findActiveByCode(normalizedTenantCode);
 		if (activeTenant.isEmpty()) {
 			return new AcquisitionViews.RecordPublicAcquisitionResponse(
 				false,
@@ -111,7 +111,7 @@ public class AcquisitionService {
 			);
 		}
 
-		UUID tenantId = activeTenant.get().getId();
+		UUID tenantId = activeTenant.get().id();
 		Instant currentInstant = clock.instant();
 		AcquisitionTouchEntity acquisitionTouch = new AcquisitionTouchEntity(
 			UUID.randomUUID(),
@@ -176,13 +176,6 @@ public class AcquisitionService {
 		return tenantTransactionExecutor.executeAsTenantReadOnly(
 			tenantId,
 			() -> acquisitionRepository.fetchFunnelSummary(tenantId, clampedWindowDays, fromInclusiveUtc, currentInstant)
-		);
-	}
-
-	private Optional<TenantEntity> findActiveTenantByCode(String normalizedTenantCode) {
-		return tenantTransactionExecutor.executeSystemTransaction(
-			() -> tenantRepository.findByCode(normalizedTenantCode)
-				.filter(tenant -> "ACTIVE".equals(tenant.getStatus()))
 		);
 	}
 

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 원시 텔레메트리 수만 건을 JVM 힙으로 적재하면 동시 리포트 조회 시 메모리 고갈(OOM)과 묵시적 잘림이
 //   발생하므로, 데이터베이스(PostgreSQL 18)에서 타입 안전 jOOQ GROUP BY 및 percentile_disc로 집계해야 한다.
@@ -173,16 +173,18 @@ class UxAnalyticsRepository {
 			.groupBy(UX_TELEMETRY_EVENTS.EXPERIMENT_VARIANT, UX_TELEMETRY_EVENTS.VITAL_NAME)
 			.fetch();
 
-		Map<String, Map<String, Long>> result = new HashMap<>();
-		for (var r : rows) {
-			String variant = r.value1();
-			String vital = r.value2();
-			BigDecimal p95 = r.value3();
-			if (variant != null && vital != null && p95 != null) {
-				result.computeIfAbsent(variant, k -> new HashMap<>()).put(vital, p95.longValue());
+		Map<String, Map<String, Long>> vitalPercentilesByVariant = new HashMap<>();
+		for (var vitalRecord : rows) {
+			String variantName = vitalRecord.value1();
+			String vitalName = vitalRecord.value2();
+			BigDecimal p95Millis = vitalRecord.value3();
+			if (variantName != null && vitalName != null && p95Millis != null) {
+				vitalPercentilesByVariant
+					.computeIfAbsent(variantName, ignoredVariantName -> new HashMap<>())
+					.put(vitalName, p95Millis.longValue());
 			}
 		}
-		return result;
+		return vitalPercentilesByVariant;
 	}
 
 	private List<UxAnalyticsViews.AbVariantMetricsView> fetchVariantMetrics(
@@ -266,13 +268,13 @@ class UxAnalyticsRepository {
 					uiClicks,
 					ctaConversions,
 					convertedSessions,
-					pct(convertedSessions, uniqueSessions),
-					pct(scroll25Count, uniqueSessions),
-					pct(scroll50Count, uniqueSessions),
-					pct(scroll75Count, uniqueSessions),
-					pct(scroll100Count, uniqueSessions),
+					calculateRatePercent(convertedSessions, uniqueSessions),
+					calculateRatePercent(scroll25Count, uniqueSessions),
+					calculateRatePercent(scroll50Count, uniqueSessions),
+					calculateRatePercent(scroll75Count, uniqueSessions),
+					calculateRatePercent(scroll100Count, uniqueSessions),
 					rageClicks,
-					rageClicks == 0 ? 0.0 : pct(rageClicks, clickDenominator),
+					rageClicks == 0 ? 0.0 : calculateRatePercent(rageClicks, clickDenominator),
 					vitals.get("LCP"),
 					vitals.get("INP"),
 					vitals.get("CLS")
@@ -300,12 +302,12 @@ class UxAnalyticsRepository {
 			.groupBy(UX_TELEMETRY_EVENTS.TRACK_ID, sectionField)
 			.orderBy(clicksF.desc(), convF.desc(), UX_TELEMETRY_EVENTS.TRACK_ID.asc())
 			.limit(TOP_ELEMENTS_LIMIT)
-			.fetch(r -> new UxAnalyticsViews.TrackedElementSummaryView(
-				r.get(UX_TELEMETRY_EVENTS.TRACK_ID),
-				r.get(sectionField),
-				r.get(clicksF),
-				r.get(rageF),
-				r.get(convF)
+			.fetch(record -> new UxAnalyticsViews.TrackedElementSummaryView(
+				record.get(UX_TELEMETRY_EVENTS.TRACK_ID),
+				record.get(sectionField),
+				record.get(clicksF),
+				record.get(rageF),
+				record.get(convF)
 			));
 	}
 
@@ -331,21 +333,21 @@ class UxAnalyticsRepository {
 			.groupBy(UX_TELEMETRY_EVENTS.ROUTE_PATH)
 			.orderBy(pageViewsF.desc(), UX_TELEMETRY_EVENTS.ROUTE_PATH.asc())
 			.limit(ROUTE_BREAKDOWN_LIMIT)
-			.fetch(r -> {
-				long sessions = r.get(sessionsF);
-				long scroll75 = r.get(scroll75F);
+			.fetch(record -> {
+				long sessions = record.get(sessionsF);
+				long scroll75 = record.get(scroll75F);
 				return new UxAnalyticsViews.RouteEngagementView(
-					r.get(UX_TELEMETRY_EVENTS.ROUTE_PATH),
-					r.get(pageViewsF),
+					record.get(UX_TELEMETRY_EVENTS.ROUTE_PATH),
+					record.get(pageViewsF),
 					sessions,
-					pct(scroll75, sessions),
-					r.get(clicksF),
-					r.get(rageF)
+					calculateRatePercent(scroll75, sessions),
+					record.get(clicksF),
+					record.get(rageF)
 				);
 			});
 	}
 
-	private static double pct(long numerator, long denominator) {
+	private static double calculateRatePercent(long numerator, long denominator) {
 		if (denominator <= 0) {
 			return 0.0;
 		}

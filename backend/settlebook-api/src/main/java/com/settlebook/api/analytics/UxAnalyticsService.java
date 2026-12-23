@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 클라이언트가 전송한 UX 태깅 이벤트에서 쿼리스트링·제어문자·위변조된 A/B 변형값을 그대로 신뢰하면
 //   개인정보 유입이나 A/B 실험 오염이 발생하므로, 서버 측 OpenFeature 평가 결과로 변형을 권위 있게 확정해야 한다.
@@ -18,11 +18,10 @@
 package com.settlebook.api.analytics;
 
 import com.settlebook.api.domain.analytics.UxTelemetryEventEntity;
-import com.settlebook.api.domain.tenant.TenantEntity;
-import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.feature.FeatureFlagDefinition;
 import com.settlebook.api.feature.FeatureFlagService;
 import com.settlebook.api.kernel.CsvCellSanitizer;
+import com.settlebook.api.tenancy.TenantDirectoryLookup;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -50,8 +49,9 @@ public class UxAnalyticsService {
 	private static final Pattern SAFE_ROUTE_CHAR_PATTERN = Pattern.compile("[^A-Za-z0-9._/-]");
 
 	private final UxAnalyticsRepository analyticsRepository;
+	private final TenantExperimentRegistryService experimentRegistryService;
 	private final ExperimentRolloutControlService rolloutControlService;
-	private final TenantRepository tenantRepository;
+	private final TenantDirectoryLookup tenantDirectoryLookup;
 	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final FeatureFlagService featureFlagService;
 	private final Clock clock;
@@ -115,8 +115,8 @@ public class UxAnalyticsService {
 		@Nullable String requestedExperimentKey,
 		int requestedWindowDays
 	) {
-		ExperimentRolloutControlService.ResolvedExperimentMeta resolvedExperiment =
-			rolloutControlService.resolveExperimentForTenant(tenantId, requestedExperimentKey);
+		TenantExperimentRegistryService.ResolvedExperimentMeta resolvedExperiment =
+			experimentRegistryService.resolveExperimentForTenant(tenantId, requestedExperimentKey);
 		int clampedWindowDays = Math.max(MIN_WINDOW_DAYS, Math.min(requestedWindowDays, MAX_WINDOW_DAYS));
 		Instant currentInstant = clock.instant();
 		OffsetDateTime fromInclusiveUtc = OffsetDateTime.ofInstant(
@@ -145,27 +145,27 @@ public class UxAnalyticsService {
 		@Nullable UUID actorTenantId
 	) {
 		if (isSuperAdmin) {
-			return tenantTransactionExecutor.executeSystemTransaction(() -> tenantRepository.findAll().stream()
-				.filter(tenant -> "ACTIVE".equals(tenant.getStatus()))
-				.map(tenant -> new UxAnalyticsViews.AnalyticsTenantScopeView(
-					tenant.getId(),
-					tenant.getCode(),
-					tenant.getName(),
-					tenant.getStatus()
-				))
-				.toList());
+			return tenantDirectoryLookup.findAllActive().stream()
+				.map(UxAnalyticsService::toTenantScopeView)
+				.toList();
 		}
 		if (actorTenantId == null) {
 			return List.of();
 		}
-		return tenantTransactionExecutor.executeSystemTransaction(() -> tenantRepository.findById(actorTenantId)
-			.map(tenant -> List.of(new UxAnalyticsViews.AnalyticsTenantScopeView(
-				tenant.getId(),
-				tenant.getCode(),
-				tenant.getName(),
-				tenant.getStatus()
-			)))
-			.orElseGet(List::of));
+		return tenantDirectoryLookup.findById(actorTenantId)
+			.map(tenantSummary -> List.of(toTenantScopeView(tenantSummary)))
+			.orElseGet(List::of);
+	}
+
+	private static UxAnalyticsViews.AnalyticsTenantScopeView toTenantScopeView(
+		TenantDirectoryLookup.TenantSummary tenantSummary
+	) {
+		return new UxAnalyticsViews.AnalyticsTenantScopeView(
+			tenantSummary.id(),
+			tenantSummary.code(),
+			tenantSummary.name(),
+			tenantSummary.status()
+		);
 	}
 
 	public UxAnalyticsViews.TenantUxReportBundleView generateTenantReportBundle(
@@ -173,17 +173,15 @@ public class UxAnalyticsService {
 		int requestedWindowDays
 	) {
 		int clampedWindowDays = Math.max(MIN_WINDOW_DAYS, Math.min(requestedWindowDays, MAX_WINDOW_DAYS));
-		TenantEntity tenant = tenantTransactionExecutor.executeSystemTransaction(
-			() -> tenantRepository.findById(tenantId)
-				.orElseThrow(() -> new IllegalArgumentException("Unknown tenantId: " + tenantId))
-		);
+		TenantDirectoryLookup.TenantSummary tenantSummary = tenantDirectoryLookup.findById(tenantId)
+			.orElseThrow(() -> new IllegalArgumentException("Unknown tenantId: " + tenantId));
 		Instant currentInstant = clock.instant();
 		OffsetDateTime fromInclusiveUtc = OffsetDateTime.ofInstant(
 			currentInstant.minus(clampedWindowDays, ChronoUnit.DAYS),
 			ZoneOffset.UTC
 		);
 
-		List<UxAnalyticsViews.TenantAbExperimentView> tenantExperiments = rolloutControlService.listExperiments(tenantId);
+		List<UxAnalyticsViews.TenantAbExperimentView> tenantExperiments = experimentRegistryService.listExperiments(tenantId);
 		List<UxAnalyticsViews.TenantExperimentReportEntryView> reportEntries = new ArrayList<>(tenantExperiments.size());
 		for (UxAnalyticsViews.TenantAbExperimentView experiment : tenantExperiments) {
 			UxAnalyticsViews.ExperimentRolloutControlView rolloutControl =
@@ -208,9 +206,9 @@ public class UxAnalyticsService {
 			reportEntries.add(new UxAnalyticsViews.TenantExperimentReportEntryView(experiment, rolloutControl, abReport));
 		}
 		return new UxAnalyticsViews.TenantUxReportBundleView(
-			tenant.getId(),
-			tenant.getCode(),
-			tenant.getName(),
+			tenantSummary.id(),
+			tenantSummary.code(),
+			tenantSummary.name(),
 			clampedWindowDays,
 			currentInstant,
 			reportEntries

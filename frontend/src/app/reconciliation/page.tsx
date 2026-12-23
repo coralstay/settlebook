@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 배달 플랫폼·복식부기 원장·회계 전표의 1계층 3자 차액 대사, 2계층 외부 정본 대사 차집합 영속 감사,
 //   그리고 회계 기간 마감 잠금·단독 운영자 수동 보정 전표(ADJUSTMENT) 발행을 한 화면의 3개 탭에서 일관되게 운영해야 한다.
@@ -17,85 +17,34 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, ArrowRight, CalendarCheck, CheckCircle2, FileSearch, Gauge, Lock, Play, RefreshCw, Scale } from "lucide-react";
-import { apiClient, ReconciliationRunView } from "@/api/client";
-import { useAuth } from "@/components/auth-provider";
 import { PageContextGuide } from "@/components/page-context-guide";
 import { RECONCILIATION_CONTEXT_GUIDE } from "@/components/page-context-guides";
 import { AccountingPeriodPanel } from "@/components/reconciliation/accounting-period-panel";
 import { ExternalReconPanel } from "@/components/reconciliation/external-recon-panel";
+import { useReconciliationConsole } from "@/components/reconciliation/use-reconciliation-console";
 import { useTenantExperimentSlot } from "@/hooks/use-tenant-experiment-slot";
-import { cn, formatKrw, formatKstDateTime, todayKstIso } from "@/lib/format";
-import { useStableAccessToken } from "@/lib/use-stable-access-token";
-
-type ReconTab = "tier1" | "external" | "accounting";
+import { cn, formatKrw, formatKstDateTime } from "@/lib/format";
 
 export default function ReconciliationPage() {
-  const { session, canWrite, notify } = useAuth();
+  const {
+    canWrite,
+    activeTab,
+    setActiveTab,
+    businessDate,
+    setBusinessDate,
+    reconciliationRuns,
+    latestRun,
+    loading,
+    running,
+    loadRuns,
+    runReconciliation,
+  } = useReconciliationConsole();
   const {
     variant: reconciliationActionVariant,
     isTreatment: showReconciliationActionTreatment,
     observeVisibility: observeReconciliationActionSlot,
   } = useTenantExperimentSlot("reconciliation_action_bar", "control");
-  const [activeTab, setActiveTab] = useState<ReconTab>("tier1");
-  const [businessDate, setBusinessDate] = useState(todayKstIso());
-  const [runs, setRuns] = useState<ReconciliationRunView[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [running, setRunning] = useState(false);
-
-  const accessTokenRef = useStableAccessToken(session?.accessToken);
-  const userId = session?.userId ?? null;
-
-  const loadRuns = useCallback(async () => {
-    const token = accessTokenRef.current;
-    if (!token) return;
-    setLoading(true);
-    try {
-      setRuns(await apiClient.listReconciliations(token));
-    } catch (err) {
-      notify("error", err instanceof Error ? err.message : "대사 이력 조회에 실패했습니다.");
-    } finally {
-      setLoading(false);
-    }
-  }, [accessTokenRef, notify]);
-
-  useEffect(() => {
-    if (!userId) return;
-    const token = accessTokenRef.current;
-    if (!token) return;
-    let cancelled = false;
-    void apiClient
-      .listReconciliations(token)
-      .then((data) => {
-        if (!cancelled) setRuns(data);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) notify("error", err instanceof Error ? err.message : "대사 이력 조회에 실패했습니다.");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [accessTokenRef, userId, notify]);
-
-  async function handleRun() {
-    if (!session || !canWrite) return;
-    setRunning(true);
-    try {
-      const result = await apiClient.runReconciliation(session.accessToken, businessDate);
-      notify(
-        result.status === "MATCHED" ? "success" : "error",
-        `${result.businessDate} 3자 대사 결과: ${result.status} (차액 ${formatKrw(result.discrepancyKrw)})`
-      );
-      await loadRuns();
-    } catch (err) {
-      notify("error", err instanceof Error ? err.message : "3자 차액 대사 실행에 실패했습니다.");
-    } finally {
-      setRunning(false);
-    }
-  }
-
-  const latest = runs[0] ?? null;
 
   return (
     <div className="space-y-6">
@@ -188,14 +137,14 @@ export default function ReconciliationPage() {
                 <input
                   type="date"
                   value={businessDate}
-                  onChange={(e) => setBusinessDate(e.target.value)}
+                  onChange={(event) => setBusinessDate(event.target.value)}
                   className="rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none"
                 />
               </div>
               <button
                 type="button"
                 disabled={!canWrite || running}
-                onClick={() => void handleRun()}
+                onClick={() => void runReconciliation()}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40 transition cursor-pointer"
               >
                 {canWrite ? <Play className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
@@ -215,17 +164,17 @@ export default function ReconciliationPage() {
           </section>
 
           {/* Latest 3-Way Flow Visualization */}
-          {latest && (
+          {latestRun && (
             <section className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Scale className="h-4 w-4 text-indigo-600" />
                   <h2 className="text-sm font-bold text-slate-900">
-                    최근 대사 검증 결과 ({latest.businessDate})
+                    최근 대사 검증 결과 ({latestRun.businessDate})
                   </h2>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {latest.details.reasonCode === "PIPELINE_IN_FLIGHT" && latest.details.alertable === false && (
+                  {latestRun.details.reasonCode === "PIPELINE_IN_FLIGHT" && latestRun.details.alertable === false && (
                     <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
                       진행 중 유예 (PIPELINE_IN_FLIGHT · 경보 억제)
                     </span>
@@ -233,17 +182,17 @@ export default function ReconciliationPage() {
                   <span
                     className={cn(
                       "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold",
-                      latest.status === "MATCHED"
+                      latestRun.status === "MATCHED"
                         ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                         : "bg-rose-50 text-rose-700 border border-rose-200"
                     )}
                   >
-                    {latest.status === "MATCHED" ? (
+                    {latestRun.status === "MATCHED" ? (
                       <CheckCircle2 className="h-3.5 w-3.5" />
                     ) : (
                       <AlertTriangle className="h-3.5 w-3.5" />
                     )}
-                    {latest.status === "MATCHED" ? "3자 완전 일치 (MATCHED)" : "불일치 감지 (MISMATCHED)"}
+                    {latestRun.status === "MATCHED" ? "3자 완전 일치 (MATCHED)" : "불일치 감지 (MISMATCHED)"}
                   </span>
                 </div>
               </div>
@@ -252,7 +201,7 @@ export default function ReconciliationPage() {
                 <div className="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
                   <p className="text-[11px] font-semibold text-slate-500">1. 배달 플랫폼 정규화 주문 순액</p>
                   <p className="mt-2 text-xl font-bold text-slate-900 tabular-nums">
-                    {formatKrw(latest.platformTotalKrw)}
+                    {formatKrw(latestRun.platformTotalKrw)}
                   </p>
                 </div>
                 <div className="hidden md:flex justify-center text-slate-300">
@@ -261,11 +210,11 @@ export default function ReconciliationPage() {
                 <div className="md:col-span-2 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
                   <p className="text-[11px] font-semibold text-indigo-700">2. 불변 복식부기 원장 순액</p>
                   <p className="mt-2 text-xl font-bold text-indigo-950 tabular-nums">
-                    {formatKrw(latest.ledgerTotalKrw)}
+                    {formatKrw(latestRun.ledgerTotalKrw)}
                   </p>
                   <p className="mt-1 text-[11px] text-slate-500 tabular-nums">
-                    원분개 {formatKrw(latest.details.ledgerOriginalKrw)} − 역분개{" "}
-                    {formatKrw(latest.details.ledgerReversalKrw)}
+                    원분개 {formatKrw(latestRun.details.ledgerOriginalKrw)} − 역분개{" "}
+                    {formatKrw(latestRun.details.ledgerReversalKrw)}
                   </p>
                 </div>
                 <div className="hidden md:flex justify-center text-slate-300">
@@ -274,23 +223,23 @@ export default function ReconciliationPage() {
                 <div
                   className={cn(
                     "md:col-span-2 rounded-xl border p-4",
-                    latest.discrepancyKrw === 0
+                    latestRun.discrepancyKrw === 0
                       ? "border-emerald-200 bg-emerald-50/40"
                       : "border-rose-200 bg-rose-50/50"
                   )}
                 >
                   <p className="text-[11px] font-semibold text-slate-600">3. 회계 ERP 전송 완료 합계</p>
                   <p className="mt-2 text-xl font-bold text-slate-900 tabular-nums">
-                    {formatKrw(latest.erpVoucherTotalKrw)}
+                    {formatKrw(latestRun.erpVoucherTotalKrw)}
                   </p>
                   <p
                     className={cn(
                       "mt-1 text-[11px] font-bold tabular-nums",
-                      latest.discrepancyKrw === 0 ? "text-emerald-700" : "text-rose-700"
+                      latestRun.discrepancyKrw === 0 ? "text-emerald-700" : "text-rose-700"
                     )}
                   >
-                    차액: {formatKrw(latest.discrepancyKrw)} (대기 {latest.details.pendingVoucherCount ?? 0} · 실패{" "}
-                    {latest.details.failedVoucherCount ?? 0} · 보관 {latest.details.deadLetterVoucherCount ?? 0})
+                    차액: {formatKrw(latestRun.discrepancyKrw)} (대기 {latestRun.details.pendingVoucherCount ?? 0} · 실패{" "}
+                    {latestRun.details.failedVoucherCount ?? 0} · 보관 {latestRun.details.deadLetterVoucherCount ?? 0})
                   </p>
                 </div>
               </div>
@@ -315,47 +264,47 @@ export default function ReconciliationPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
-                  {runs.length === 0 ? (
+                  {reconciliationRuns.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="py-10 text-center text-slate-400">
                         실행된 대사 이력이 없습니다. 상단에서 영업일을 선택해 대사를 실행해 보세요.
                       </td>
                     </tr>
                   ) : (
-                    runs.map((r) => (
-                      <tr key={r.id} className="hover:bg-slate-50/70">
-                        <td className="py-3 pr-3 font-mono font-semibold text-slate-800">{r.businessDate}</td>
+                    reconciliationRuns.map((reconciliationRun) => (
+                      <tr key={reconciliationRun.id} className="hover:bg-slate-50/70">
+                        <td className="py-3 pr-3 font-mono font-semibold text-slate-800">{reconciliationRun.businessDate}</td>
                         <td className="py-3 pr-3">
                           <span
                             className={cn(
                               "inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold",
-                              r.status === "MATCHED"
+                              reconciliationRun.status === "MATCHED"
                                 ? "bg-emerald-100 text-emerald-700"
                                 : "bg-rose-100 text-rose-700"
                             )}
                           >
-                            {r.status}
+                            {reconciliationRun.status}
                           </span>
                         </td>
-                        <td className="py-3 pr-3 text-right tabular-nums">{formatKrw(r.platformTotalKrw)}</td>
-                        <td className="py-3 pr-3 text-right tabular-nums font-medium">{formatKrw(r.ledgerTotalKrw)}</td>
+                        <td className="py-3 pr-3 text-right tabular-nums">{formatKrw(reconciliationRun.platformTotalKrw)}</td>
+                        <td className="py-3 pr-3 text-right tabular-nums font-medium">{formatKrw(reconciliationRun.ledgerTotalKrw)}</td>
                         <td className="py-3 pr-3 text-right tabular-nums font-medium">
-                          {formatKrw(r.erpVoucherTotalKrw)}
+                          {formatKrw(reconciliationRun.erpVoucherTotalKrw)}
                         </td>
                         <td
                           className={cn(
                             "py-3 pr-3 text-right tabular-nums font-bold",
-                            r.discrepancyKrw === 0 ? "text-emerald-700" : "text-rose-700"
+                            reconciliationRun.discrepancyKrw === 0 ? "text-emerald-700" : "text-rose-700"
                           )}
                         >
-                          {formatKrw(r.discrepancyKrw)}
+                          {formatKrw(reconciliationRun.discrepancyKrw)}
                         </td>
                         <td className="py-3 pr-3 text-right tabular-nums text-slate-500">
-                          {r.details.pendingVoucherCount ?? 0} / {r.details.failedVoucherCount ?? 0} /{" "}
-                          {r.details.deadLetterVoucherCount ?? 0}
+                          {reconciliationRun.details.pendingVoucherCount ?? 0} / {reconciliationRun.details.failedVoucherCount ?? 0} /{" "}
+                          {reconciliationRun.details.deadLetterVoucherCount ?? 0}
                         </td>
                         <td className="py-3 font-mono text-[11px] text-slate-500">
-                          {formatKstDateTime(r.executedAt)}
+                          {formatKstDateTime(reconciliationRun.executedAt)}
                         </td>
                       </tr>
                     ))

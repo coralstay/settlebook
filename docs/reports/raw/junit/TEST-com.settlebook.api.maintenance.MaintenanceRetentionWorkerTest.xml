@@ -1,21 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.maintenance.MaintenanceRetentionWorkerTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-22T09:27:16.737Z" hostname="M1PRO-13.local" time="0.371">
+<testsuite name="com.settlebook.api.maintenance.MaintenanceRetentionWorkerTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:55:25.774Z" hostname="M1PRO-13.local" time="0.332">
   <properties/>
-  <testcase name="tenantAdminRetentionPurgeIsStrictlyScopedToAuthenticatedTenant()" classname="com.settlebook.api.maintenance.MaintenanceRetentionWorkerTest" time="0.147"/>
-  <testcase name="refreshTokenPurgeFailureDoesNotSkipOutboxPurgeOrPartitionHorizonCheck()" classname="com.settlebook.api.maintenance.MaintenanceRetentionWorkerTest" time="0.218"/>
-  <testcase name="maintenanceControllerTriggersRetentionPurgeWithNoStorePrivateHeaders()" classname="com.settlebook.api.maintenance.MaintenanceRetentionWorkerTest" time="0.005"/>
-  <system-out><![CDATA[2026-12-22T18:27:16.884+09:00  INFO 11748 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
-2026-12-22T18:27:16.884+09:00  INFO 11748 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
-2026-12-22T18:27:16.884+09:00  INFO 11748 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
-2026-12-22T18:27:17.098+09:00 ERROR 11748 --- [    Test worker] [                                                 ] c.s.a.m.MaintenanceRetentionWorker       : Expired refresh token purge failed; continuing remaining maintenance steps
+  <testcase name="tenantAdminRetentionPurgeIsStrictlyScopedToAuthenticatedTenant()" classname="com.settlebook.api.maintenance.MaintenanceRetentionWorkerTest" time="0.131"/>
+  <testcase name="refreshTokenPurgeFailureDoesNotSkipOutboxPurgeOrPartitionHorizonCheck()" classname="com.settlebook.api.maintenance.MaintenanceRetentionWorkerTest" time="0.196"/>
+  <testcase name="maintenanceControllerTriggersRetentionPurgeWithNoStorePrivateHeaders()" classname="com.settlebook.api.maintenance.MaintenanceRetentionWorkerTest" time="0.004"/>
+  <system-out><![CDATA[2026-12-23T14:55:25.903+09:00  INFO 64078 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
+2026-12-23T14:55:25.904+09:00  INFO 64078 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-23T14:55:25.904+09:00  INFO 64078 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
+2026-12-23T14:55:26.096+09:00 ERROR 64078 --- [    Test worker] [                                                 ] c.s.a.m.MaintenanceRetentionWorker       : Expired refresh token purge failed; continuing remaining maintenance steps
 
 java.lang.RuntimeException: transient lock timeout
 	at com.settlebook.api.maintenance.MaintenanceRetentionRepository.purgeExpiredRefreshTokensBatch(MaintenanceRetentionRepository.java:59) ~[main/:na]
-	at com.settlebook.api.maintenance.MaintenanceRetentionWorker.lambda$purgeExpiredRefreshTokens$0(MaintenanceRetentionWorker.java:216) ~[main/:na]
+	at com.settlebook.api.maintenance.MaintenanceRetentionWorker.lambda$purgeExpiredRefreshTokens$0(MaintenanceRetentionWorker.java:243) ~[main/:na]
 	at org.springframework.transaction.support.TransactionTemplate.execute(TransactionTemplate.java:137) ~[spring-tx-7.1.0.jar:7.1.0]
-	at com.settlebook.api.maintenance.MaintenanceRetentionWorker.purgeExpiredRefreshTokens(MaintenanceRetentionWorker.java:215) ~[main/:na]
-	at com.settlebook.api.maintenance.MaintenanceRetentionWorker.executeRetentionPurge(MaintenanceRetentionWorker.java:109) ~[main/:na]
-	at com.settlebook.api.maintenance.MaintenanceRetentionWorker.runRetentionPurgeNow(MaintenanceRetentionWorker.java:90) ~[main/:na]
+	at com.settlebook.api.maintenance.MaintenanceRetentionWorker.purgeExpiredRefreshTokens(MaintenanceRetentionWorker.java:242) ~[main/:na]
+	at com.settlebook.api.maintenance.MaintenanceRetentionWorker.lambda$executeRetentionPurge$0(MaintenanceRetentionWorker.java:110) ~[main/:na]
+	at com.settlebook.api.maintenance.MaintenanceRetentionWorker.executePurgeStep(MaintenanceRetentionWorker.java:164) ~[main/:na]
+	at com.settlebook.api.maintenance.MaintenanceRetentionWorker.executeRetentionPurge(MaintenanceRetentionWorker.java:104) ~[main/:na]
+	at com.settlebook.api.maintenance.MaintenanceRetentionWorker.runRetentionPurgeNow(MaintenanceRetentionWorker.java:91) ~[main/:na]
 	at com.settlebook.api.maintenance.MaintenanceRetentionWorkerTest.refreshTokenPurgeFailureDoesNotSkipOutboxPurgeOrPartitionHorizonCheck(MaintenanceRetentionWorkerTest.java:77) ~[test/:na]
 	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104) ~[na:na]
 	at java.base/java.lang.reflect.Method.invoke(Method.java:565) ~[na:na]
@@ -109,11 +111,11 @@ java.lang.RuntimeException: transient lock timeout
 	at worker.org.gradle.process.internal.worker.GradleWorkerMain.run(GradleWorkerMain.java:69) ~[gradle-worker.jar:na]
 	at worker.org.gradle.process.internal.worker.GradleWorkerMain.main(GradleWorkerMain.java:74) ~[gradle-worker.jar:na]
 
-2026-12-22T18:27:17.103+09:00  INFO 11748 --- [    Test worker] [                                                 ] c.s.a.m.MaintenanceRetentionWorker       : Auto-created upcoming monthly partitions: [ledger_entries_2030_01]
-2026-12-22T18:27:17.104+09:00  INFO 11748 --- [    Test worker] [                                                 ] c.s.a.m.MaintenanceRetentionWorker       : Retention purge completed: tenantScope=ALL expiredRefreshTokens=0 publishedOutboxEvents=3 expiredUxTelemetryEvents=7
-2026-12-22T18:27:17.106+09:00  INFO 11748 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
-2026-12-22T18:27:17.107+09:00  INFO 11748 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
-2026-12-22T18:27:17.107+09:00  INFO 11748 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
+2026-12-23T14:55:26.101+09:00  INFO 64078 --- [    Test worker] [                                                 ] c.s.a.m.MaintenanceRetentionWorker       : Auto-created upcoming monthly partitions: [ledger_entries_2030_01]
+2026-12-23T14:55:26.101+09:00  INFO 64078 --- [    Test worker] [                                                 ] c.s.a.m.MaintenanceRetentionWorker       : Retention purge completed: tenantScope=ALL expiredRefreshTokens=0 publishedOutboxEvents=3 expiredUxTelemetryEvents=7
+2026-12-23T14:55:26.104+09:00  INFO 64078 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
+2026-12-23T14:55:26.104+09:00  INFO 64078 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-23T14:55:26.105+09:00  INFO 64078 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

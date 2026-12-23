@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] A/B 테스트의 클릭 전환율 비교, 스크롤 도달 퍼널, 분노 클릭률, p95 Web Vitals 및 통계적 유의성 판정을
 //   입출력 없는 순수 함수로 격리해야 외부 유료 분석 도구 없이도 결정적으로 검증하고 재현할 수 있다.
@@ -106,21 +106,21 @@ public final class AbExperimentStatistics {
 			String variantKey = (sample.experimentVariant() == null || sample.experimentVariant().isBlank())
 				? "control"
 				: sample.experimentVariant();
-			VariantAccumulator variantAcc = byVariant.computeIfAbsent(variantKey, VariantAccumulator::new);
-			variantAcc.accept(sample);
+			VariantAccumulator variantAccumulator = byVariant.computeIfAbsent(variantKey, VariantAccumulator::new);
+			variantAccumulator.accept(sample);
 
-			RouteAccumulator routeAcc = byRoute.computeIfAbsent(sample.routePath(), RouteAccumulator::new);
-			routeAcc.accept(sample);
+			RouteAccumulator routeAccumulator = byRoute.computeIfAbsent(sample.routePath(), RouteAccumulator::new);
+			routeAccumulator.accept(sample);
 
 			if (sample.trackId() != null && !sample.trackId().isBlank()) {
 				String section = (sample.trackSection() == null || sample.trackSection().isBlank())
 					? "general"
 					: sample.trackSection();
-				String elemKey = sample.trackId() + "\u0000" + section;
-				ElementAccumulator elemAcc = byElement.computeIfAbsent(
-					elemKey, k -> new ElementAccumulator(sample.trackId(), section)
+				String elementKey = sample.trackId() + "\u0000" + section;
+				ElementAccumulator elementAccumulator = byElement.computeIfAbsent(
+					elementKey, ignoredElementKey -> new ElementAccumulator(sample.trackId(), section)
 				);
-				elemAcc.accept(sample);
+				elementAccumulator.accept(sample);
 			}
 		}
 
@@ -427,7 +427,7 @@ public final class AbExperimentStatistics {
 		return sorted.get(bounded);
 	}
 
-	private static double pct(long numerator, long denominator) {
+	private static double calculateRatePercent(long numerator, long denominator) {
 		if (denominator <= 0) {
 			return 0.0;
 		}
@@ -533,13 +533,13 @@ public final class AbExperimentStatistics {
 				uiClicks,
 				ctaConversions,
 				convertedSessions.size(),
-				pct(convertedSessions.size(), sessionCount),
-				pct(scroll25Sessions.size(), sessionCount),
-				pct(scroll50Sessions.size(), sessionCount),
-				pct(scroll75Sessions.size(), sessionCount),
-				pct(scroll100Sessions.size(), sessionCount),
+				calculateRatePercent(convertedSessions.size(), sessionCount),
+				calculateRatePercent(scroll25Sessions.size(), sessionCount),
+				calculateRatePercent(scroll50Sessions.size(), sessionCount),
+				calculateRatePercent(scroll75Sessions.size(), sessionCount),
+				calculateRatePercent(scroll100Sessions.size(), sessionCount),
 				rageClicks,
-				rageClicks == 0 ? 0.0 : pct(rageClicks, clickDenominator),
+				rageClicks == 0 ? 0.0 : calculateRatePercent(rageClicks, clickDenominator),
 				percentile95(lcpSamples),
 				percentile95(inpSamples),
 				percentile95(clsMilliSamples)
@@ -612,7 +612,7 @@ public final class AbExperimentStatistics {
 				routePath,
 				pageViews,
 				sessions.size(),
-				pct(scroll75Sessions.size(), sessions.size()),
+				calculateRatePercent(scroll75Sessions.size(), sessions.size()),
 				clicks,
 				rageClicks
 			);

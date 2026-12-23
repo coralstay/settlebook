@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 완료된 아웃박스 행과 만료·폐기된 리프레시 토큰이 무한 누적되어 Cloud SQL 20 GB 디스크 고갈과 인덱스 팽창을
 //   일으키는 장애를 예방하고, 스케줄링이 비활성화된 Cloud Run 서버리스 환경에서도 관리자 API 호출로 동일 정리를 실행해야 한다.
@@ -29,6 +29,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.IntSupplier;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -95,72 +96,89 @@ public class MaintenanceRetentionWorker {
 	}
 
 	private RetentionPurgeSummary executeRetentionPurge(UUID scopedTenantId) {
-		Instant nowInstant = clock.instant();
-		OffsetDateTime now = OffsetDateTime.ofInstant(nowInstant, ZoneOffset.UTC);
-		int purgedTokens = 0;
-		int purgedOutbox = 0;
-		int purgedUxTelemetry = 0;
-		List<String> missingPartitions = List.of();
+		Instant currentInstant = clock.instant();
+		OffsetDateTime currentUtcTime = OffsetDateTime.ofInstant(currentInstant, ZoneOffset.UTC);
 		List<String> stepErrors = new ArrayList<>();
 
-		try {
-			OffsetDateTime tokenCutoff = now.minusDays(REFRESH_TOKEN_RETENTION_DAYS);
-			purgedTokens = scopedTenantId == null
-				? purgeExpiredRefreshTokens(tokenCutoff)
-				: purgeExpiredRefreshTokensForTenant(scopedTenantId, tokenCutoff);
-			if (purgedTokens > 0) {
-				meterRegistry.counter("settlebook.maintenance.purged.total", "target", "refresh_tokens").increment(purgedTokens);
-			}
-		} catch (Exception ex) {
-			log.error("Expired refresh token purge failed; continuing remaining maintenance steps", ex);
-			stepErrors.add("refresh_token_purge_failed");
-			meterRegistry.counter("settlebook.maintenance.errors.total", "step", "refresh_tokens").increment();
-		}
-		try {
-			OffsetDateTime outboxCutoff = now.minusDays(OUTBOX_RETENTION_DAYS);
-			purgedOutbox = scopedTenantId == null
+		OffsetDateTime refreshTokenCutoff = currentUtcTime.minusDays(REFRESH_TOKEN_RETENTION_DAYS);
+		int purgedRefreshTokens = executePurgeStep(
+			"refresh_tokens",
+			"refresh_token_purge_failed",
+			"Expired refresh token purge failed; continuing remaining maintenance steps",
+			stepErrors,
+			() -> scopedTenantId == null
+				? purgeExpiredRefreshTokens(refreshTokenCutoff)
+				: purgeExpiredRefreshTokensForTenant(scopedTenantId, refreshTokenCutoff)
+		);
+
+		OffsetDateTime outboxCutoff = currentUtcTime.minusDays(OUTBOX_RETENTION_DAYS);
+		int purgedOutboxEvents = executePurgeStep(
+			"outbox_events",
+			"outbox_purge_failed",
+			"Published outbox purge failed; continuing remaining maintenance steps",
+			stepErrors,
+			() -> scopedTenantId == null
 				? purgePublishedOutboxEvents(outboxCutoff)
-				: purgePublishedOutboxEventsForTenant(scopedTenantId, outboxCutoff);
-			if (purgedOutbox > 0) {
-				meterRegistry.counter("settlebook.maintenance.purged.total", "target", "outbox_events").increment(purgedOutbox);
-			}
-		} catch (Exception ex) {
-			log.error("Published outbox purge failed; continuing remaining maintenance steps", ex);
-			stepErrors.add("outbox_purge_failed");
-			meterRegistry.counter("settlebook.maintenance.errors.total", "step", "outbox_events").increment();
+				: purgePublishedOutboxEventsForTenant(scopedTenantId, outboxCutoff)
+		);
+
+		OffsetDateTime uxTelemetryCutoff = currentUtcTime.minusDays(UX_TELEMETRY_RETENTION_DAYS);
+		int purgedUxTelemetryEvents = executePurgeStep(
+			"ux_telemetry_events",
+			"ux_telemetry_purge_failed",
+			"UX telemetry retention purge failed; continuing remaining maintenance steps",
+			stepErrors,
+			() -> scopedTenantId == null
+				? purgeExpiredUxTelemetryEvents(uxTelemetryCutoff)
+				: purgeExpiredUxTelemetryEventsForTenant(scopedTenantId, uxTelemetryCutoff)
+		);
+
+		List<String> missingPartitions = reconcileUpcomingMonthlyPartitions(currentUtcTime.toLocalDate(), stepErrors);
+		if (purgedRefreshTokens > 0 || purgedOutboxEvents > 0 || purgedUxTelemetryEvents > 0) {
+			log.info(
+				"Retention purge completed: tenantScope={} expiredRefreshTokens={} publishedOutboxEvents={} expiredUxTelemetryEvents={}",
+				scopedTenantId != null ? scopedTenantId : "ALL",
+				purgedRefreshTokens,
+				purgedOutboxEvents,
+				purgedUxTelemetryEvents
+			);
 		}
+		return new RetentionPurgeSummary(
+			purgedRefreshTokens,
+			purgedOutboxEvents,
+			purgedUxTelemetryEvents,
+			missingPartitions,
+			stepErrors,
+			currentInstant
+		);
+	}
+
+	private int executePurgeStep(
+		String metricTargetTag,
+		String errorCode,
+		String failureLogMessage,
+		List<String> stepErrors,
+		IntSupplier purgeAction
+	) {
 		try {
-			OffsetDateTime uxCutoff = now.minusDays(UX_TELEMETRY_RETENTION_DAYS);
-			purgedUxTelemetry = scopedTenantId == null
-				? purgeExpiredUxTelemetryEvents(uxCutoff)
-				: purgeExpiredUxTelemetryEventsForTenant(scopedTenantId, uxCutoff);
-			if (purgedUxTelemetry > 0) {
-				meterRegistry.counter("settlebook.maintenance.purged.total", "target", "ux_telemetry_events").increment(purgedUxTelemetry);
+			int purgedCount = purgeAction.getAsInt();
+			if (purgedCount > 0) {
+				meterRegistry.counter("settlebook.maintenance.purged.total", "target", metricTargetTag).increment(purgedCount);
 			}
-		} catch (Exception ex) {
-			log.error("UX telemetry retention purge failed; continuing remaining maintenance steps", ex);
-			stepErrors.add("ux_telemetry_purge_failed");
-			meterRegistry.counter("settlebook.maintenance.errors.total", "step", "ux_telemetry_events").increment();
+			return purgedCount;
+		} catch (Exception exception) {
+			log.error(failureLogMessage, exception);
+			stepErrors.add(errorCode);
+			meterRegistry.counter("settlebook.maintenance.errors.total", "step", metricTargetTag).increment();
+			return 0;
 		}
+	}
+
+	private List<String> reconcileUpcomingMonthlyPartitions(LocalDate referenceDate, List<String> stepErrors) {
 		try {
-			missingPartitions = checkUpcomingMonthlyPartitions(now.toLocalDate());
+			List<String> missingPartitions = checkUpcomingMonthlyPartitions(referenceDate);
 			if (!missingPartitions.isEmpty()) {
-				try {
-					List<String> created = ensureUpcomingMonthlyPartitions(now.toLocalDate());
-					if (!created.isEmpty()) {
-						log.info("Auto-created upcoming monthly partitions: {}", created);
-						meterRegistry.counter("settlebook.maintenance.partitions.created.total").increment(created.size());
-					}
-					missingPartitions = checkUpcomingMonthlyPartitions(now.toLocalDate());
-				} catch (Exception ensureEx) {
-					log.warn(
-						"Automatic monthly partition creation failed for missing partitions {}: {}",
-						missingPartitions,
-						ensureEx.getMessage()
-					);
-					stepErrors.add("partition_auto_ensure_failed");
-					meterRegistry.counter("settlebook.maintenance.errors.total", "step", "partition_auto_ensure").increment();
-				}
+				missingPartitions = tryAutoEnsureMonthlyPartitions(referenceDate, missingPartitions, stepErrors);
 			}
 			if (!missingPartitions.isEmpty()) {
 				log.warn(
@@ -169,28 +187,37 @@ public class MaintenanceRetentionWorker {
 					missingPartitions
 				);
 			}
-		} catch (Exception ex) {
-			log.warn("Monthly partition horizon check failed: {}", ex.getMessage());
+			return missingPartitions;
+		} catch (Exception exception) {
+			log.warn("Monthly partition horizon check failed: {}", exception.getMessage());
 			stepErrors.add("partition_horizon_check_failed");
 			meterRegistry.counter("settlebook.maintenance.errors.total", "step", "partition_check").increment();
+			return List.of();
 		}
-		if (purgedTokens > 0 || purgedOutbox > 0 || purgedUxTelemetry > 0) {
-			log.info(
-				"Retention purge completed: tenantScope={} expiredRefreshTokens={} publishedOutboxEvents={} expiredUxTelemetryEvents={}",
-				scopedTenantId != null ? scopedTenantId : "ALL",
-				purgedTokens,
-				purgedOutbox,
-				purgedUxTelemetry
+	}
+
+	private List<String> tryAutoEnsureMonthlyPartitions(
+		LocalDate referenceDate,
+		List<String> missingPartitions,
+		List<String> stepErrors
+	) {
+		try {
+			List<String> createdPartitions = ensureUpcomingMonthlyPartitions(referenceDate);
+			if (!createdPartitions.isEmpty()) {
+				log.info("Auto-created upcoming monthly partitions: {}", createdPartitions);
+				meterRegistry.counter("settlebook.maintenance.partitions.created.total").increment(createdPartitions.size());
+			}
+			return checkUpcomingMonthlyPartitions(referenceDate);
+		} catch (Exception partitionCreationException) {
+			log.warn(
+				"Automatic monthly partition creation failed for missing partitions {}: {}",
+				missingPartitions,
+				partitionCreationException.getMessage()
 			);
+			stepErrors.add("partition_auto_ensure_failed");
+			meterRegistry.counter("settlebook.maintenance.errors.total", "step", "partition_auto_ensure").increment();
+			return missingPartitions;
 		}
-		return new RetentionPurgeSummary(
-			purgedTokens,
-			purgedOutbox,
-			purgedUxTelemetry,
-			missingPartitions,
-			stepErrors,
-			nowInstant
-		);
 	}
 
 	public List<String> checkUpcomingMonthlyPartitions(LocalDate referenceDate) {
@@ -244,8 +271,8 @@ public class MaintenanceRetentionWorker {
 		for (UUID tenantId : retentionRepository.findActiveTenantIds()) {
 			try {
 				totalDeleted += purgePublishedOutboxEventsForTenant(tenantId, cutoff);
-			} catch (Exception ex) {
-				log.warn("Retention purge failed for tenantId={}: {}", tenantId, ex.getMessage());
+			} catch (Exception exception) {
+				log.warn("Retention purge failed for tenantId={}: {}", tenantId, exception.getMessage());
 			}
 		}
 		return totalDeleted;
@@ -253,7 +280,7 @@ public class MaintenanceRetentionWorker {
 
 	public int purgePublishedOutboxEventsForTenant(@NonNull UUID tenantId, OffsetDateTime cutoff) {
 		int totalDeleted = 0;
-		for (int i = 0; i < MAX_BATCHES_PER_RUN; i++) {
+		for (int batchIndex = 0; batchIndex < MAX_BATCHES_PER_RUN; batchIndex++) {
 			int deleted = tenantTx.executeAsTenant(
 				tenantId,
 				() -> retentionRepository.purgePublishedOutboxBatch(cutoff, BATCH_LIMIT)
@@ -271,8 +298,8 @@ public class MaintenanceRetentionWorker {
 		for (UUID tenantId : retentionRepository.findActiveTenantIds()) {
 			try {
 				totalDeleted += purgeExpiredUxTelemetryEventsForTenant(tenantId, cutoff);
-			} catch (Exception ex) {
-				log.warn("UX telemetry retention purge failed for tenantId={}: {}", tenantId, ex.getMessage());
+			} catch (Exception exception) {
+				log.warn("UX telemetry retention purge failed for tenantId={}: {}", tenantId, exception.getMessage());
 			}
 		}
 		return totalDeleted;
@@ -280,7 +307,7 @@ public class MaintenanceRetentionWorker {
 
 	public int purgeExpiredUxTelemetryEventsForTenant(@NonNull UUID tenantId, OffsetDateTime cutoff) {
 		int totalDeleted = 0;
-		for (int i = 0; i < MAX_BATCHES_PER_RUN; i++) {
+		for (int batchIndex = 0; batchIndex < MAX_BATCHES_PER_RUN; batchIndex++) {
 			int deleted = tenantTx.executeAsTenant(
 				tenantId,
 				() -> retentionRepository.purgeExpiredUxTelemetryBatch(cutoff, BATCH_LIMIT)

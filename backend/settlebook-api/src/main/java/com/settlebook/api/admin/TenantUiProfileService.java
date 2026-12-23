@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 각 테넌트 관리자가 코드 재배포 없이 자체 브랜드 표시명·강조색·공개 포털 문구·기본 홈 경로·메뉴 ON/OFF 권한을
 //   안전하게 갱신하고, OpenFeature 기능 평가와 공개 진입 포털에 즉시 반영할 수 있어야 한다.
@@ -64,6 +64,23 @@ public class TenantUiProfileService implements TenantUiProfileLookup {
 	private record CachedUiProfile(Optional<TenantUiProfileSnapshot> snapshot, long expiresAtNanos) {
 	}
 
+	public record ActorMetadata(
+		@Nullable UUID userId,
+		@Nullable String label,
+		String role
+	) {
+	}
+
+	public record UpsertTenantUiProfileCommand(
+		String displayName,
+		String brandAccentToken,
+		String landingHeadline,
+		String landingSubheadline,
+		String defaultHomeRoute,
+		Map<String, Boolean> featureEntitlements
+	) {
+	}
+
 	@Override
 	public Optional<TenantUiProfileSnapshot> findUiProfileForTenant(UUID tenantId) {
 		if (tenantId == null) {
@@ -99,57 +116,32 @@ public class TenantUiProfileService implements TenantUiProfileLookup {
 
 	public AdminViews.TenantUiProfileView upsertProfile(
 		UUID tenantId,
-		@Nullable UUID actorUserId,
-		String actorLabel,
-		String actorRole,
-		String displayName,
-		String brandAccentToken,
-		String landingHeadline,
-		String landingSubheadline,
-		String defaultHomeRoute,
-		Map<String, Boolean> featureEntitlements
+		ActorMetadata actor,
+		UpsertTenantUiProfileCommand command
 	) {
 		TenantEntity tenant = requireActiveOrExistingTenant(tenantId);
-		Map<String, Boolean> validatedEntitlements = validateFeatureEntitlements(featureEntitlements);
+		Map<String, Boolean> validatedEntitlements = validateFeatureEntitlements(command.featureEntitlements());
 		String entitlementsJson = objectMapper.writeValueAsString(validatedEntitlements);
-		String normalizedActorLabel = (actorLabel == null || actorLabel.isBlank()) ? "tenant-admin" : actorLabel.trim();
+		String normalizedActorLabel = (actor.label() == null || actor.label().isBlank())
+			? "tenant-admin"
+			: actor.label().trim();
 		Instant currentInstant = clock.instant();
 
 		TenantUiProfileEntity savedProfile = tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
 			tenantTransactionExecutor.acquireAdvisoryXactLock("tenant-ui-profile:" + tenantId);
-			Optional<TenantUiProfileEntity> existing = uiProfileJpaRepository.findById(tenantId);
-			TenantUiProfileEntity profileEntity;
-			if (existing.isPresent()) {
-				profileEntity = existing.get();
-				profileEntity.updateProfile(
-					displayName,
-					brandAccentToken,
-					landingHeadline,
-					landingSubheadline,
-					defaultHomeRoute,
-					entitlementsJson,
-					normalizedActorLabel,
-					currentInstant
-				);
-			} else {
-				profileEntity = new TenantUiProfileEntity(
-					tenantId,
-					displayName,
-					brandAccentToken,
-					landingHeadline,
-					landingSubheadline,
-					defaultHomeRoute,
-					entitlementsJson,
-					normalizedActorLabel,
-					currentInstant
-				);
-			}
+			TenantUiProfileEntity profileEntity = buildOrUpdateProfileEntity(
+				tenantId,
+				command,
+				entitlementsJson,
+				normalizedActorLabel,
+				currentInstant
+			);
 			TenantUiProfileEntity persistedProfile = uiProfileJpaRepository.saveAndFlush(profileEntity);
 			securityAuditService.recordWithinTenantTransaction(
 				tenantId,
-				actorUserId,
+				actor.userId(),
 				normalizedActorLabel,
-				actorRole,
+				actor.role(),
 				SecurityAuditService.CATEGORY_ACCESS_CONTROL,
 				"TENANT_UI_PROFILE_UPDATED",
 				"TENANT_UI_PROFILE",
@@ -164,6 +156,41 @@ public class TenantUiProfileService implements TenantUiProfileLookup {
 
 		profileCache.remove(tenantId);
 		return toView(tenant.getCode(), savedProfile);
+	}
+
+	private TenantUiProfileEntity buildOrUpdateProfileEntity(
+		UUID tenantId,
+		UpsertTenantUiProfileCommand command,
+		String entitlementsJson,
+		String normalizedActorLabel,
+		Instant currentInstant
+	) {
+		Optional<TenantUiProfileEntity> existingProfile = uiProfileJpaRepository.findById(tenantId);
+		if (existingProfile.isPresent()) {
+			TenantUiProfileEntity profileEntity = existingProfile.get();
+			profileEntity.updateProfile(
+				command.displayName(),
+				command.brandAccentToken(),
+				command.landingHeadline(),
+				command.landingSubheadline(),
+				command.defaultHomeRoute(),
+				entitlementsJson,
+				normalizedActorLabel,
+				currentInstant
+			);
+			return profileEntity;
+		}
+		return new TenantUiProfileEntity(
+			tenantId,
+			command.displayName(),
+			command.brandAccentToken(),
+			command.landingHeadline(),
+			command.landingSubheadline(),
+			command.defaultHomeRoute(),
+			entitlementsJson,
+			normalizedActorLabel,
+			currentInstant
+		);
 	}
 
 	private TenantEntity requireActiveOrExistingTenant(UUID tenantId) {

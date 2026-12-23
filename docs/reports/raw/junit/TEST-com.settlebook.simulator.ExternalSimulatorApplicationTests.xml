@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.simulator.ExternalSimulatorApplicationTests" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-22T06:08:26.642Z" hostname="M1PRO-13.local" time="0.27">
+<testsuite name="com.settlebook.simulator.ExternalSimulatorApplicationTests" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:52:25.192Z" hostname="M1PRO-13.local" time="0.251">
   <properties/>
-  <testcase name="contextLoads()" classname="com.settlebook.simulator.ExternalSimulatorApplicationTests" time="0.006"/>
-  <system-out><![CDATA[2026-12-22T15:08:26.643+09:00  INFO 87215 --- [external-simulator] [    Test worker] [                                                 ] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.settlebook.simulator.ExternalSimulatorApplicationTests]: ExternalSimulatorApplicationTests does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
-2026-12-22T15:08:26.644+09:00  INFO 87215 --- [external-simulator] [    Test worker] [                                                 ] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.settlebook.simulator.ExternalSimulatorApplication for test class com.settlebook.simulator.ExternalSimulatorApplicationTests
+  <testcase name="contextLoads()" classname="com.settlebook.simulator.ExternalSimulatorApplicationTests" time="0.002"/>
+  <system-out><![CDATA[2026-12-23T14:52:25.194+09:00  INFO 63990 --- [external-simulator] [    Test worker] [                                                 ] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.settlebook.simulator.ExternalSimulatorApplicationTests]: ExternalSimulatorApplicationTests does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-23T14:52:25.195+09:00  INFO 63990 --- [external-simulator] [    Test worker] [                                                 ] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.settlebook.simulator.ExternalSimulatorApplication for test class com.settlebook.simulator.ExternalSimulatorApplicationTests
 
   .   ____          _            __ _ _
  /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
@@ -14,10 +14,10 @@
 
  :: Spring Boot ::                (v4.2.0)
 
-2026-12-22T15:08:26.660+09:00  INFO 87215 --- [external-simulator] [    Test worker] [                                                 ] c.s.s.ExternalSimulatorApplicationTests  : Starting ExternalSimulatorApplicationTests using Java 25.0.2 with PID 87215 (started by flynn_macpro in /Users/flynn_macpro/githubs/toy-project/settlebook/backend/external-simulator)
-2026-12-22T15:08:26.661+09:00  INFO 87215 --- [external-simulator] [    Test worker] [                                                 ] c.s.s.ExternalSimulatorApplicationTests  : No active profile set, falling back to 1 default profile: "default"
-2026-12-22T15:08:26.897+09:00  INFO 87215 --- [external-simulator] [    Test worker] [                                                 ] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
-2026-12-22T15:08:26.905+09:00  INFO 87215 --- [external-simulator] [    Test worker] [                                                 ] c.s.s.ExternalSimulatorApplicationTests  : Started ExternalSimulatorApplicationTests in 0.258 seconds (process running for 3.736)
+2026-12-23T14:52:25.210+09:00  INFO 63990 --- [external-simulator] [    Test worker] [                                                 ] c.s.s.ExternalSimulatorApplicationTests  : Starting ExternalSimulatorApplicationTests using Java 25.0.2 with PID 63990 (started by flynn_macpro in /Users/flynn_macpro/githubs/toy-project/settlebook/backend/external-simulator)
+2026-12-23T14:52:25.210+09:00  INFO 63990 --- [external-simulator] [    Test worker] [                                                 ] c.s.s.ExternalSimulatorApplicationTests  : No active profile set, falling back to 1 default profile: "default"
+2026-12-23T14:52:25.433+09:00  INFO 63990 --- [external-simulator] [    Test worker] [                                                 ] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-23T14:52:25.441+09:00  INFO 63990 --- [external-simulator] [    Test worker] [                                                 ] c.s.s.ExternalSimulatorApplicationTests  : Started ExternalSimulatorApplicationTests in 0.243 seconds (process running for 3.048)
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

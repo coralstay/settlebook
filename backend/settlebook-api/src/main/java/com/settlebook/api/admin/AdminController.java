@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 프랜차이즈 운영자가 매장·사용자·계정 잠금 해제·MFA 초기화·웹훅 비밀키 회전·접속기록 월간 점검과
 //   이상행위 요약/CSV 내보내기·계약 종료 데이터 이식성 반환·오프보딩을 관리자 권한과 테넌트 격리 아래 안전하게
@@ -94,15 +94,15 @@ public class AdminController {
 		String actorLabel = extractActorLabel(authentication);
 		return noStoreOk(uiProfileService.upsertProfile(
 			resolvedTenantId,
-			actorUserId,
-			actorLabel,
-			actorRole,
-			updateRequest.displayName(),
-			updateRequest.brandAccentToken(),
-			updateRequest.landingHeadline(),
-			updateRequest.landingSubheadline(),
-			updateRequest.defaultHomeRoute(),
-			updateRequest.featureEntitlements()
+			new TenantUiProfileService.ActorMetadata(actorUserId, actorLabel, actorRole),
+			new TenantUiProfileService.UpsertTenantUiProfileCommand(
+				updateRequest.displayName(),
+				updateRequest.brandAccentToken(),
+				updateRequest.landingHeadline(),
+				updateRequest.landingSubheadline(),
+				updateRequest.defaultHomeRoute(),
+				updateRequest.featureEntitlements()
+			)
 		));
 	}
 

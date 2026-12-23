@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-22'
+updated_date: '2026-12-23'
 ---
 
 # 표준 기계 실측 검증 리포트 (`coralstay/settlebook`)
@@ -22,7 +22,7 @@ updated_date: '2026-12-22'
 | **대상 저장소** | `coralstay/settlebook` |
 | **프로젝트 유형** | `web_service` |
 | **종합 판정** | **`PASS`** (`12/12` 스냅샷 통과) |
-| **단일 사실 원장 (`facts.v1.json`)** | `docs/docsync/facts.v1.json` (`SHA-256` `751b653d387a7b00...`) |
+| **단일 사실 원장 (`facts.v1.json`)** | `docs/docsync/facts.v1.json` (`SHA-256` `34f5705a7e2a9393...`) |
 | **증거 매니페스트 (`evidence.v1.json`)** | `docs/docsync/evidence.v1.json` |
 | **구 포맷 아카이브 (`.legacy`)** | `docs/.legacy` |
 
@@ -34,14 +34,14 @@ updated_date: '2026-12-22'
 | **오프라인 $10 실부담 비용 가드레일** | `PASS` | `collected` | exit_code=0 | `docs/reports/raw/cost-guardrails.json` | `af079bdf1f64a33a...` |
 | **비밀 키 유출 감사 (gitleaks)** | `PASS` | `collected` | 발견 0건 | `docs/reports/raw/gitleaks.json` | `37517e5f3dc66819...` |
 | **Helm 프로덕션 차트 린트 (helm lint)** | `PASS` | `collected` | failed=0, passed=3, total=3 | `docs/reports/raw/helm-lint.json` | `76ef0a55e431fff5...` |
-| **L9 줄·분기 커버리지 (JaCoCo XML)** | `PASS` | `collected` | 줄 91.8% (11706/12752) · 분기 72.59% | `docs/reports/raw/jacocoTestReport.xml` | `32c044a0c9f3d039...` |
-| **백엔드 9계층 JUnit·ArchUnit·Testcontainers 테스트** | `PASS` | `collected` | 493/493 통과 (69 스위트) · ArchUnit 42/42 | `docs/reports/raw/junit` | `272b985ec4e30760...` |
+| **L9 줄·분기 커버리지 (JaCoCo XML)** | `PASS` | `collected` | 줄 91.9% (11803/12844) · 분기 72.67% | `docs/reports/raw/jacocoTestReport.xml` | `5ec868b45f26fdc8...` |
+| **백엔드 9계층 JUnit·ArchUnit·Testcontainers 테스트** | `PASS` | `collected` | 494/494 통과 (69 스위트) · ArchUnit 43/43 | `docs/reports/raw/junit` | `fd76c179fe4ae532...` |
 | **주간 서비스 운영 스냅샷** | `PASS` | `collected` | 운영 5/5 · 월 정가 $15.04 / 실부담 $0.0 | `docs/ops-reports/summary.json` | `64de422373244a2c...` |
-| **L8 변이 테스트 (PIT mutations.xml)** | `PASS` | `collected` | 변이 82.46% (799/969 사멸) | `docs/reports/raw/pitest-mutations.xml` | `d7014e41cee5b746...` |
+| **L8 변이 테스트 (PIT mutations.xml)** | `PASS` | `collected` | 변이 82.43% (802/973 사멸) | `docs/reports/raw/pitest-mutations.xml` | `b8fa929f95c6e248...` |
 | **소스·문서 4절 헤더 정합성 (source-header)** | `PASS` | `collected` | exit_code=0 | `docs/reports/raw/source-header.json` | `0765c95806b10add...` |
 | **GCP Terraform 구성 검증 (terraform validate)** | `PASS` | `collected` | errors=0, valid=True, warnings=0 | `docs/reports/raw/terraform-validate.json` | `4cd9eddc4d07c5af...` |
-| **인프라·Helm·Dockerfile 보안 감사 (Trivy)** | `PASS` | `collected` | 통과 303건 · CRITICAL 0 / HIGH 0 | `docs/reports/raw/trivy-config.json` | `abd041487ca390a6...` |
-| **프론트엔드 단위·컴포넌트 테스트 (Vitest)** | `PASS` | `collected` | 293/293 통과 (93 스위트) | `docs/reports/raw/frontend-vitest.json` | `2bd0f63bd077b932...` |
+| **인프라·Helm·Dockerfile 보안 감사 (Trivy)** | `PASS` | `collected` | 통과 303건 · CRITICAL 0 / HIGH 0 | `docs/reports/raw/trivy-config.json` | `1f4c00722daa89ad...` |
+| **프론트엔드 단위·컴포넌트 테스트 (Vitest)** | `PASS` | `collected` | 294/294 통과 (93 스위트) | `docs/reports/raw/frontend-vitest.json` | `23983b1c7d8a976e...` |
 
 ## 3. 재현 및 무결성 검증 명령
 
