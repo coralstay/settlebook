@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 프론트엔드에서도 잘못된 패턴(UI 계층의 원시 fetch, localStorage 토큰 저장, 외부 QR API 호출,
 //   타입 검사 우회 주석, 450줄 초과 거대 컴포넌트)을 리뷰 기억에 의존하지 않고 테스트로 자동 차단한다.
@@ -18,7 +18,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const SRC_ROOT = path.resolve(process.cwd(), "src");
-const MAX_UI_COMPONENT_LINES = 450;
+const MAX_UI_COMPONENT_LINES = 300;
+const MAX_PURE_TS_LINES = 300;
 
 function walkSourceFiles(dir: string): string[] {
   const results: string[] = [];
@@ -142,6 +143,28 @@ describe("Frontend architectural boundaries (Lauren Tan mechanical guardrails)",
       }
       const lineCount = readFileSync(file, "utf-8").split("\n").length;
       if (lineCount > MAX_UI_COMPONENT_LINES) {
+        oversized.push(`${rel} (${lineCount} lines)`);
+      }
+    }
+    expect(oversized).toEqual([]);
+  });
+
+  it(`keeps every non-type TypeScript logic module concise (<= ${MAX_PURE_TS_LINES} lines)`, () => {
+    const oversized: string[] = [];
+    for (const file of prodFiles) {
+      if (!file.endsWith(".ts")) {
+        continue;
+      }
+      const rel = path.relative(SRC_ROOT, file);
+      if (
+        rel.startsWith(`api${path.sep}types${path.sep}`) ||
+        rel.endsWith("-catalog.ts") ||
+        rel.endsWith("-guides.ts")
+      ) {
+        continue;
+      }
+      const lineCount = readFileSync(file, "utf-8").split("\n").length;
+      if (lineCount > MAX_PURE_TS_LINES) {
         oversized.push(`${rel} (${lineCount} lines)`);
       }
     }

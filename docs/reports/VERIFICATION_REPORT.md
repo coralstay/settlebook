@@ -14,8 +14,8 @@ updated_date: '2026-12-23'
 
 - **리포트 생성 프로그램**: [`scripts/generate_verification_reports.py`](../../scripts/generate_verification_reports.py)
 - **자동 실행 워크플로**: [`.github/workflows/weekly-report.yml`](../../.github/workflows/weekly-report.yml)
-- **기준 커밋 (`HEAD`)**: `2ccba44546e02ef9630e6aff2512addbacd7b9f3`
-- **생성 시각 (`UTC`)**: `2026-12-23T10:51:36Z`
+- **기준 커밋 (`HEAD`)**: `998743992236aad32c3e94f16fc9a37882abbafe`
+- **생성 시각 (`UTC`)**: `2026-12-23T13:38:59Z`
 - **전체 판정**: **`PASS`** (`11/11` 도구 통과)
 - **무결성 검증 명령**: `python3 scripts/generate_verification_reports.py --check`
 
@@ -26,9 +26,9 @@ updated_date: '2026-12-23'
 | **백엔드 9계층 JUnit·ArchUnit·Testcontainers 테스트** | `PASS` | 500/500 통과 (69 스위트, ArchUnit 43/43, 209.61s) | [`raw/junit-summary.json`](./raw/junit-summary.json) | `11acda5349599bc8...` |
 | **L9 줄·분기 커버리지 (JaCoCo XML)** | `PASS` | 줄 92.97% (12456/13398) · 분기 74.12% (3893/5252) | [`raw/jacocoTestReport.xml`](./raw/jacocoTestReport.xml) | `73a841327a579837...` |
 | **L8 변이 테스트 (PIT mutations.xml)** | `PASS` | 변이 83.51% (790/946 사멸, 미커버 20) | [`raw/pitest-mutations.xml`](./raw/pitest-mutations.xml) | `0cb82ebae37662bd...` |
-| **프론트엔드 단위·컴포넌트 테스트 (Vitest)** | `PASS` | 294/294 통과 (93 스위트, 실패 0) | [`raw/frontend-vitest.json`](./raw/frontend-vitest.json) | `c1782a51f0154c5c...` |
+| **프론트엔드 단위·컴포넌트 테스트 (Vitest)** | `PASS` | 295/295 통과 (93 스위트, 실패 0) | [`raw/frontend-vitest.json`](./raw/frontend-vitest.json) | `72e6ec278ea0159e...` |
 | **비밀 키 유출 감사 (gitleaks)** | `PASS` | 비밀 유출 0건 | [`raw/gitleaks.json`](./raw/gitleaks.json) | `37517e5f3dc66819...` |
-| **인프라·Helm·Dockerfile 보안 감사 (Trivy config)** | `PASS` | 통과 303건 · CRITICAL 0 / HIGH 0 / MEDIUM 0 / LOW 0 | [`raw/trivy-config.json`](./raw/trivy-config.json) | `63bd91b119e8a519...` |
+| **인프라·Helm·Dockerfile 보안 감사 (Trivy config)** | `PASS` | 통과 303건 · CRITICAL 0 / HIGH 0 / MEDIUM 0 / LOW 0 | [`raw/trivy-config.json`](./raw/trivy-config.json) | `972c3f4b1492c819...` |
 | **GCP Terraform 구성 검증 (terraform validate)** | `PASS` | valid=True (오류 0건, 경고 0건) | [`raw/terraform-validate.json`](./raw/terraform-validate.json) | `4cd9eddc4d07c5af...` |
 | **Helm 프로덕션 차트 린트 (helm lint)** | `PASS` | 3/3 차트 통과 (실패 0) | [`raw/helm-lint.json`](./raw/helm-lint.json) | `76ef0a55e431fff5...` |
 | **오프라인 $10 실부담 비용 가드레일 (check_cost_guardrails.py)** | `PASS` | exit 0 ($10 실부담 가드레일 통과) | [`raw/cost-guardrails.json`](./raw/cost-guardrails.json) | `af079bdf1f64a33a...` |

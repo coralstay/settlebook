@@ -22,7 +22,7 @@ updated_date: '2026-12-23'
 | **대상 저장소** | `coralstay/settlebook` |
 | **프로젝트 유형** | `web_service` |
 | **종합 판정** | **`PASS`** (`12/12` 스냅샷 통과) |
-| **단일 사실 원장 (`facts.v1.json`)** | `docs/docsync/facts.v1.json` (`SHA-256` `d6b4d0f3dc42af88...`) |
+| **단일 사실 원장 (`facts.v1.json`)** | `docs/docsync/facts.v1.json` (`SHA-256` `c2b55f12a2acbf4f...`) |
 | **증거 매니페스트 (`evidence.v1.json`)** | `docs/docsync/evidence.v1.json` |
 | **구 포맷 아카이브 (`.legacy`)** | `docs/.legacy` |
 
@@ -40,8 +40,8 @@ updated_date: '2026-12-23'
 | **L8 변이 테스트 (PIT mutations.xml)** | `PASS` | `collected` | 변이 83.51% (790/946 사멸) | `docs/reports/raw/pitest-mutations.xml` | `0cb82ebae37662bd...` |
 | **소스·문서 4절 헤더 정합성 (source-header)** | `PASS` | `collected` | exit_code=0 | `docs/reports/raw/source-header.json` | `0765c95806b10add...` |
 | **GCP Terraform 구성 검증 (terraform validate)** | `PASS` | `collected` | errors=0, valid=True, warnings=0 | `docs/reports/raw/terraform-validate.json` | `4cd9eddc4d07c5af...` |
-| **인프라·Helm·Dockerfile 보안 감사 (Trivy)** | `PASS` | `collected` | 통과 303건 · CRITICAL 0 / HIGH 0 | `docs/reports/raw/trivy-config.json` | `63bd91b119e8a519...` |
-| **프론트엔드 단위·컴포넌트 테스트 (Vitest)** | `PASS` | `collected` | 294/294 통과 (93 스위트) | `docs/reports/raw/frontend-vitest.json` | `c1782a51f0154c5c...` |
+| **인프라·Helm·Dockerfile 보안 감사 (Trivy)** | `PASS` | `collected` | 통과 303건 · CRITICAL 0 / HIGH 0 | `docs/reports/raw/trivy-config.json` | `972c3f4b1492c819...` |
+| **프론트엔드 단위·컴포넌트 테스트 (Vitest)** | `PASS` | `collected` | 295/295 통과 (93 스위트) | `docs/reports/raw/frontend-vitest.json` | `72e6ec278ea0159e...` |
 
 ## 3. 재현 및 무결성 검증 명령
 
