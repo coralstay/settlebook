@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-23'
 // ---
 // [왜] Terraform restrict_internal_run_invoker=true로 settlebook-api·external-simulator의 allUsers를 회수하면
 //   settlebook-web이 내부 요청에 Google OIDC ID 토큰을 X-Serverless-Authorization 헤더로 첨부해야
@@ -38,21 +38,24 @@ export function buildCloudRunMetadataIdentityUrl(audience: string): string {
   return `${METADATA_IDENTITY_ENDPOINT}?audience=${encodeURIComponent(normalized)}&format=full`;
 }
 
+function decodeBase64UrlJson(segment: string): { exp?: unknown } {
+  const padded = segment.replace(/-/g, "+").replace(/_/g, "/");
+  const padLength = (4 - (padded.length % 4)) % 4;
+  const decoded = Buffer.from(padded + "=".repeat(padLength), "base64").toString("utf-8");
+  return JSON.parse(decoded) as { exp?: unknown };
+}
+
 export function parseJwtExpirationMs(token: string): number | null {
   const parts = token.split(".");
   const payloadSegment = parts[1];
-  if (parts.length !== 3 || payloadSegment === undefined || payloadSegment === "") {
+  if (parts.length !== 3 || !payloadSegment) {
     return null;
   }
   try {
-    const padded = payloadSegment.replace(/-/g, "+").replace(/_/g, "/");
-    const padLen = (4 - (padded.length % 4)) % 4;
-    const decoded = Buffer.from(padded + "=".repeat(padLen), "base64").toString("utf-8");
-    const parsed = JSON.parse(decoded) as { exp?: unknown };
-    if (typeof parsed.exp === "number" && Number.isFinite(parsed.exp) && parsed.exp > 0) {
-      return parsed.exp * 1_000;
-    }
-    return null;
+    const parsed = decodeBase64UrlJson(payloadSegment);
+    return typeof parsed.exp === "number" && Number.isFinite(parsed.exp) && parsed.exp > 0
+      ? parsed.exp * 1_000
+      : null;
   } catch {
     return null;
   }

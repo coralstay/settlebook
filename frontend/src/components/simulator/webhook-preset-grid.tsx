@@ -5,9 +5,10 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
-// [왜] 시뮬레이터 상단 5종 원클릭 프리셋 버튼을 순수 프레젠테이션 컴포넌트로 분리해 페이지 가독성을 높인다.
+// [왜] 4개 고정 웹훅 프리셋을 데이터 테이블(STATIC_WEBHOOK_PRESETS)로 선언해 중복 버튼 분기를 제거하고
+//   컴포넌트의 순환 복잡도를 5 이하로 낮춘다.
 // [동작] 각 프리셋 클릭 시 표준 WebhookDispatchParams를 구성해 onDispatch 콜백으로 전달한다.
 // [확인] src/app/simulator/page.test.tsx 및 e2e/operations.spec.ts로 검증한다.
 // [한계] 직전 주문 취소 버튼은 완료 주문을 최소 1회 발송한 뒤에만 활성화된다.
@@ -16,6 +17,7 @@
 
 import { Copy, RotateCcw, Zap } from "lucide-react";
 import type { LastOrderSnapshot, WebhookDispatchParams } from "@/components/simulator/use-simulator-deck";
+import { cn } from "@/lib/format";
 
 interface WebhookPresetGridProps {
   readonly canWrite: boolean;
@@ -24,109 +26,127 @@ interface WebhookPresetGridProps {
   readonly onDispatch: (params: WebhookDispatchParams) => Promise<void>;
 }
 
+interface StaticPresetDefinition {
+  readonly key: string;
+  readonly heading: string;
+  readonly subtitle: string;
+  readonly hoverClass: string;
+  readonly iconClass: string;
+  readonly icon: typeof Zap;
+  readonly dispatchParams: WebhookDispatchParams;
+}
+
+const STATIC_WEBHOOK_PRESETS: readonly StaticPresetDefinition[] = [
+  {
+    key: "baemin",
+    heading: "배민 정상 주문 발송",
+    subtitle: "강남직영점 32,000원 · 중첩 camelCase HMAC",
+    hoverClass: "hover:border-indigo-300 hover:bg-indigo-50/40",
+    iconClass: "text-indigo-600",
+    icon: Zap,
+    dispatchParams: {
+      title: "배민 정상 주문 완료 (중첩 camelCase)",
+      platformCode: "BAEMIN_SIM",
+      store: "CK-GANGNAM",
+      type: "ORDER_COMPLETED",
+      amount: 32000,
+      dups: 1,
+    },
+  },
+  {
+    key: "coupang",
+    heading: "쿠팡이츠 주문 발송",
+    subtitle: "홍대점 27,000원 · 평면 snake_case HMAC",
+    hoverClass: "hover:border-emerald-300 hover:bg-emerald-50/40 disabled:opacity-50",
+    iconClass: "text-emerald-600",
+    icon: Zap,
+    dispatchParams: {
+      title: "쿠팡이츠 정상 주문 완료 (평면 snake_case)",
+      platformCode: "COUPANG_EATS_SIM",
+      store: "CK-HONGDAE",
+      type: "ORDER_COMPLETED",
+      amount: 27000,
+      dups: 1,
+    },
+  },
+  {
+    key: "yogiyo",
+    heading: "요기요 주문 발송",
+    subtitle: "강남직영점 29,000원 · 봉투형 meta/shop/order HMAC",
+    hoverClass: "hover:border-rose-300 hover:bg-rose-50/40 disabled:opacity-50",
+    iconClass: "text-rose-600",
+    icon: Zap,
+    dispatchParams: {
+      title: "요기요 정상 주문 완료 (봉투형 meta/shop/order)",
+      platformCode: "YOGIYO_SIM",
+      store: "CK-GANGNAM",
+      type: "ORDER_COMPLETED",
+      amount: 29000,
+      dups: 1,
+    },
+  },
+  {
+    key: "duplicate-idempotency",
+    heading: "3회 중복 웹훅 멱등 검증",
+    subtitle: "동일 eventId 3회 연속 발송 → 1건 처리 + 2건 무시",
+    hoverClass: "hover:border-indigo-300 hover:bg-indigo-50/40 disabled:opacity-50",
+    iconClass: "text-indigo-600",
+    icon: Copy,
+    dispatchParams: {
+      title: "3회 중복 웹훅 멱등성 테스트",
+      platformCode: "BAEMIN_SIM",
+      store: "CK-GANGNAM",
+      type: "ORDER_COMPLETED",
+      amount: 35000,
+      dups: 3,
+    },
+  },
+];
+
 export function WebhookPresetGrid({
   canWrite,
   sending,
   lastOrder,
   onDispatch,
 }: WebhookPresetGridProps) {
+  const isDisabled = !canWrite || sending;
+
+  function handleCancelLastOrder() {
+    if (!lastOrder) return;
+    void onDispatch({
+      title: `직전 주문 취소 역분개 (${lastOrder.orderId})`,
+      platformCode: lastOrder.platform,
+      store: lastOrder.store,
+      type: "ORDER_CANCELLED",
+      targetOrderId: lastOrder.orderId,
+      amount: lastOrder.amount,
+      dups: 1,
+    });
+  }
+
   return (
     <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
-      <button
-        type="button"
-        disabled={!canWrite || sending}
-        onClick={() =>
-          void onDispatch({
-            title: "배민 정상 주문 완료 (중첩 camelCase)",
-            platformCode: "BAEMIN_SIM",
-            store: "CK-GANGNAM",
-            type: "ORDER_COMPLETED",
-            amount: 32000,
-            dups: 1,
-          })
-        }
-        className="text-left rounded-2xl border border-slate-200 bg-white hover:border-indigo-300 hover:bg-indigo-50/40 p-4 shadow-xs transition cursor-pointer"
-      >
-        <Zap className="h-4 w-4 text-indigo-600 mb-2" />
-        <p className="text-xs font-bold text-slate-900">배민 정상 주문 발송</p>
-        <p className="text-[11px] text-slate-500 mt-1">강남직영점 32,000원 · 중첩 camelCase HMAC</p>
-      </button>
+      {STATIC_WEBHOOK_PRESETS.map((preset) => (
+        <button
+          key={preset.key}
+          type="button"
+          disabled={isDisabled}
+          onClick={() => void onDispatch(preset.dispatchParams)}
+          className={cn(
+            "text-left rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition cursor-pointer",
+            preset.hoverClass
+          )}
+        >
+          <preset.icon className={cn("h-4 w-4 mb-2", preset.iconClass)} />
+          <p className="text-xs font-bold text-slate-900">{preset.heading}</p>
+          <p className="text-[11px] text-slate-500 mt-1">{preset.subtitle}</p>
+        </button>
+      ))}
 
       <button
         type="button"
-        disabled={!canWrite || sending}
-        onClick={() =>
-          void onDispatch({
-            title: "쿠팡이츠 정상 주문 완료 (평면 snake_case)",
-            platformCode: "COUPANG_EATS_SIM",
-            store: "CK-HONGDAE",
-            type: "ORDER_COMPLETED",
-            amount: 27000,
-            dups: 1,
-          })
-        }
-        className="text-left rounded-2xl border border-slate-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/40 disabled:opacity-50 p-4 shadow-xs transition cursor-pointer"
-      >
-        <Zap className="h-4 w-4 text-emerald-600 mb-2" />
-        <p className="text-xs font-bold text-slate-900">쿠팡이츠 주문 발송</p>
-        <p className="text-[11px] text-slate-500 mt-1">홍대점 27,000원 · 평면 snake_case HMAC</p>
-      </button>
-
-      <button
-        type="button"
-        disabled={!canWrite || sending}
-        onClick={() =>
-          void onDispatch({
-            title: "요기요 정상 주문 완료 (봉투형 meta/shop/order)",
-            platformCode: "YOGIYO_SIM",
-            store: "CK-GANGNAM",
-            type: "ORDER_COMPLETED",
-            amount: 29000,
-            dups: 1,
-          })
-        }
-        className="text-left rounded-2xl border border-slate-200 bg-white hover:border-rose-300 hover:bg-rose-50/40 disabled:opacity-50 p-4 shadow-xs transition cursor-pointer"
-      >
-        <Zap className="h-4 w-4 text-rose-600 mb-2" />
-        <p className="text-xs font-bold text-slate-900">요기요 주문 발송</p>
-        <p className="text-[11px] text-slate-500 mt-1">강남직영점 29,000원 · 봉투형 meta/shop/order HMAC</p>
-      </button>
-
-      <button
-        type="button"
-        disabled={!canWrite || sending}
-        onClick={() =>
-          void onDispatch({
-            title: "3회 중복 웹훅 멱등성 테스트",
-            platformCode: "BAEMIN_SIM",
-            store: "CK-GANGNAM",
-            type: "ORDER_COMPLETED",
-            amount: 35000,
-            dups: 3,
-          })
-        }
-        className="text-left rounded-2xl border border-slate-200 bg-white hover:border-indigo-300 hover:bg-indigo-50/40 disabled:opacity-50 p-4 shadow-xs transition cursor-pointer"
-      >
-        <Copy className="h-4 w-4 text-indigo-600 mb-2" />
-        <p className="text-xs font-bold text-slate-900">3회 중복 웹훅 멱등 검증</p>
-        <p className="text-[11px] text-slate-500 mt-1">동일 eventId 3회 연속 발송 → 1건 처리 + 2건 무시</p>
-      </button>
-
-      <button
-        type="button"
-        disabled={!canWrite || sending || !lastOrder}
-        onClick={() =>
-          lastOrder &&
-          void onDispatch({
-            title: `직전 주문 취소 역분개 (${lastOrder.orderId})`,
-            platformCode: lastOrder.platform,
-            store: lastOrder.store,
-            type: "ORDER_CANCELLED",
-            targetOrderId: lastOrder.orderId,
-            amount: lastOrder.amount,
-            dups: 1,
-          })
-        }
+        disabled={isDisabled || !lastOrder}
+        onClick={handleCancelLastOrder}
         className="text-left rounded-2xl border border-slate-200 bg-white hover:border-rose-300 hover:bg-rose-50/40 disabled:opacity-50 p-4 shadow-xs transition cursor-pointer"
       >
         <RotateCcw className="h-4 w-4 text-rose-600 mb-2" />

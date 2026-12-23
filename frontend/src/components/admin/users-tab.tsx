@@ -5,10 +5,10 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-23'
 // ---
-// [왜] 개인정보 안전성 확보조치 기준 제5조(비밀번호 작성규칙·인증 실패 잠금 해제 통제)와 제6조(2차 인증 관리)를
-//   테넌트 관리자가 콘솔에서 직접 확인·조치할 수 있도록 독립 탭 컴포넌트로 구성한다.
+// [왜] 사용자 테이블 행과 조치 버튼 분기를 UserTableRow 컴포넌트로 분리해
+//   매핑 콜백의 순환 복잡도를 낮추고 KISA 계정 통제 UI를 명확히 읽히도록 만든다.
 // [동작] KISA 비밀번호 규칙 안내가 포함된 사용자 생성 폼과, 계정 상태·실패 횟수·잠금 여부·TOTP 활성 여부·
 //   비밀번호 변경 시각 및 잠금 해제/MFA 초기화/비활성화 버튼을 렌더링한다.
 // [확인] src/app/admin/page.test.tsx 및 e2e/admin-console.spec.ts로 검증한다.
@@ -16,7 +16,7 @@
 
 "use client";
 
-import { SubmitEvent, useState } from "react";
+import { type SubmitEvent, useState } from "react";
 import { ShieldCheck, Unlock, UserPlus } from "lucide-react";
 import type { AdminUserView } from "@/api/types";
 import { cn, formatKstDateTime } from "@/lib/format";
@@ -33,6 +33,110 @@ interface UsersTabProps {
   onResetUserMfa: (user: AdminUserView) => Promise<void>;
 }
 
+function UserRowActions({
+  user,
+  onToggleUserEnabled,
+  onUnlockUser,
+  onResetUserMfa,
+}: {
+  readonly user: AdminUserView;
+  readonly onToggleUserEnabled: (user: AdminUserView) => Promise<void>;
+  readonly onUnlockUser: (user: AdminUserView) => Promise<void>;
+  readonly onResetUserMfa: (user: AdminUserView) => Promise<void>;
+}) {
+  const canUnlock = user.locked || user.failedLoginAttempts > 0;
+  return (
+    <td className="py-3 text-right space-x-1.5 whitespace-nowrap">
+      {canUnlock && (
+        <button
+          type="button"
+          onClick={() => void onUnlockUser(user)}
+          className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 cursor-pointer"
+        >
+          <Unlock className="h-3 w-3" />
+          잠금 해제
+        </button>
+      )}
+      {user.totpEnabled && (
+        <button
+          type="button"
+          onClick={() => void onResetUserMfa(user)}
+          className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+        >
+          MFA 초기화
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => void onToggleUserEnabled(user)}
+        className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+      >
+        {user.enabled ? "비활성화" : "활성화"}
+      </button>
+    </td>
+  );
+}
+
+function UserTableRow({
+  user,
+  onToggleUserEnabled,
+  onUnlockUser,
+  onResetUserMfa,
+}: {
+  readonly user: AdminUserView;
+  readonly onToggleUserEnabled: (user: AdminUserView) => Promise<void>;
+  readonly onUnlockUser: (user: AdminUserView) => Promise<void>;
+  readonly onResetUserMfa: (user: AdminUserView) => Promise<void>;
+}) {
+  const passwordChangedLabel = formatKstDateTime(user.passwordChangedAt ?? user.createdAt);
+
+  return (
+    <tr>
+      <td className="py-3 pr-3 font-mono text-slate-800">{user.email}</td>
+      <td className="py-3 pr-3 font-semibold text-indigo-700">{user.role}</td>
+      <td className="py-3 pr-3">
+        <span
+          className={cn(
+            "rounded-full px-2.5 py-0.5 text-[10px] font-bold",
+            user.enabled ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"
+          )}
+        >
+          {user.enabled ? "ACTIVE" : "DISABLED"}
+        </span>
+      </td>
+      <td className="py-3 pr-3">
+        {user.locked ? (
+          <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[10px] font-bold text-rose-700">
+            LOCKED ({user.failedLoginAttempts}회)
+          </span>
+        ) : (
+          <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+            실패 {user.failedLoginAttempts}회
+          </span>
+        )}
+      </td>
+      <td className="py-3 pr-3">
+        <span
+          className={cn(
+            "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold",
+            user.totpEnabled ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-500"
+          )}
+        >
+          {user.totpEnabled && <ShieldCheck className="h-3 w-3" />}
+          {user.totpEnabled ? "TOTP ON" : "OFF"}
+        </span>
+      </td>
+      <td className="py-3 pr-3 font-mono text-[11px] text-slate-500">{passwordChangedLabel}</td>
+      <UserRowActions
+        user={user}
+        onToggleUserEnabled={onToggleUserEnabled}
+        onUnlockUser={onUnlockUser}
+        onResetUserMfa={onResetUserMfa}
+      />
+    </tr>
+  );
+}
+
 export function UsersTab({
   users,
   onCreateUser,
@@ -45,8 +149,8 @@ export function UsersTab({
   const [newRole, setNewRole] = useState<"FINANCE_VIEWER" | "TENANT_ADMIN">("FINANCE_VIEWER");
   const [saving, setSaving] = useState(false);
 
-  async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
     if (saving) return;
     setSaving(true);
     try {
@@ -65,7 +169,7 @@ export function UsersTab({
   return (
     <div className="space-y-6">
       <form
-        onSubmit={(e) => void handleSubmit(e)}
+        onSubmit={(event) => void handleSubmit(event)}
         className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-4"
       >
         <h2 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
@@ -79,7 +183,7 @@ export function UsersTab({
               type="email"
               required
               value={newEmail}
-              onChange={(e) => setNewEmail(e.target.value)}
+              onChange={(event) => setNewEmail(event.target.value)}
               placeholder="ops@settlebook.dev"
               className="w-full rounded-xl border border-slate-200 px-3 py-2"
             />
@@ -91,7 +195,7 @@ export function UsersTab({
               required
               minLength={8}
               value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
+              onChange={(event) => setNewPassword(event.target.value)}
               placeholder="3종 8자+ 또는 2종 10자+"
               className="w-full rounded-xl border border-slate-200 px-3 py-2"
             />
@@ -100,7 +204,7 @@ export function UsersTab({
             <span className="font-semibold text-slate-700">역할</span>
             <select
               value={newRole}
-              onChange={(e) => setNewRole(e.target.value as "FINANCE_VIEWER" | "TENANT_ADMIN")}
+              onChange={(event) => setNewRole(event.target.value as "FINANCE_VIEWER" | "TENANT_ADMIN")}
               className="w-full rounded-xl border border-slate-200 px-3 py-2 bg-white"
             >
               <option value="FINANCE_VIEWER">FINANCE_VIEWER (읽기 전용)</option>
@@ -138,73 +242,13 @@ export function UsersTab({
           </thead>
           <tbody className="divide-y divide-slate-100">
             {users.map((user) => (
-              <tr key={user.id}>
-                <td className="py-3 pr-3 font-mono text-slate-800">{user.email}</td>
-                <td className="py-3 pr-3 font-semibold text-indigo-700">{user.role}</td>
-                <td className="py-3 pr-3">
-                  <span
-                    className={cn(
-                      "rounded-full px-2.5 py-0.5 text-[10px] font-bold",
-                      user.enabled ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"
-                    )}
-                  >
-                    {user.enabled ? "ACTIVE" : "DISABLED"}
-                  </span>
-                </td>
-                <td className="py-3 pr-3">
-                  {user.locked ? (
-                    <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[10px] font-bold text-rose-700">
-                      LOCKED ({user.failedLoginAttempts}회)
-                    </span>
-                  ) : (
-                    <span className="font-mono text-[11px] text-slate-500 tabular-nums">
-                      실패 {user.failedLoginAttempts}회
-                    </span>
-                  )}
-                </td>
-                <td className="py-3 pr-3">
-                  <span
-                    className={cn(
-                      "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold",
-                      user.totpEnabled ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-500"
-                    )}
-                  >
-                    {user.totpEnabled && <ShieldCheck className="h-3 w-3" />}
-                    {user.totpEnabled ? "TOTP ON" : "OFF"}
-                  </span>
-                </td>
-                <td className="py-3 pr-3 font-mono text-[11px] text-slate-500">
-                  {user.passwordChangedAt ? formatKstDateTime(user.passwordChangedAt) : formatKstDateTime(user.createdAt)}
-                </td>
-                <td className="py-3 text-right space-x-1.5 whitespace-nowrap">
-                  {(user.locked || user.failedLoginAttempts > 0) && (
-                    <button
-                      type="button"
-                      onClick={() => void onUnlockUser(user)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 cursor-pointer"
-                    >
-                      <Unlock className="h-3 w-3" />
-                      잠금 해제
-                    </button>
-                  )}
-                  {user.totpEnabled && (
-                    <button
-                      type="button"
-                      onClick={() => void onResetUserMfa(user)}
-                      className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
-                    >
-                      MFA 초기화
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => void onToggleUserEnabled(user)}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
-                  >
-                    {user.enabled ? "비활성화" : "활성화"}
-                  </button>
-                </td>
-              </tr>
+              <UserTableRow
+                key={user.id}
+                user={user}
+                onToggleUserEnabled={onToggleUserEnabled}
+                onUnlockUser={onUnlockUser}
+                onResetUserMfa={onResetUserMfa}
+              />
             ))}
           </tbody>
         </table>

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 핵심 정산·원장·주문·대사·회계 마감·전표 API 호출을 단일 도메인 모듈로 모아 가독성을 확보한다.
 // [동작] http-core의 requestJson 및 requestTextWithAuthRetry를 통해 모든 핵심 업무 REST 경로를 타입 안전하게 호출한다.
@@ -14,6 +14,7 @@
 
 import {
   API_BASE,
+  buildQueryString,
   getOrCreateStickyCohortId,
   requestJson,
   requestTextWithAuthRetry,
@@ -41,6 +42,14 @@ import type {
   StoreView,
   VoucherView,
 } from "./types";
+
+export interface LedgerKeysetQuery {
+  readonly from: string;
+  readonly to: string;
+  readonly cursorDate?: string | null | undefined;
+  readonly cursorId?: string | null | undefined;
+  readonly limit?: number | undefined;
+}
 
 export const settlementApi = {
   listStores(token: string): Promise<StoreView[]> {
@@ -90,19 +99,16 @@ export const settlementApi = {
   },
   listLedgersKeyset(
     token: string,
-    from: string,
-    to: string,
-    cursorDate?: string | null,
-    cursorId?: string | null,
-    limit = 15,
+    query: LedgerKeysetQuery,
     signal?: AbortSignal
   ): Promise<KeysetLedgerPage> {
-    const params = new URLSearchParams({ from, to, limit: String(limit) });
-    if (cursorDate && cursorId) {
-      params.set("cursorDate", cursorDate);
-      params.set("cursorId", cursorId);
-    }
-    return requestJson<KeysetLedgerPage>(`${API_BASE}/api/v1/reports/ledgers?${params}`, { signal: signal ?? null }, token);
+    const suffix = buildQueryString({
+      from: query.from,
+      to: query.to,
+      limit: query.limit ?? 15,
+      ...(query.cursorDate && query.cursorId ? { cursorDate: query.cursorDate, cursorId: query.cursorId } : {}),
+    });
+    return requestJson<KeysetLedgerPage>(`${API_BASE}/api/v1/reports/ledgers${suffix}`, { signal: signal ?? null }, token);
   },
   async downloadDailySettlementsCsv(token: string, from: string, to: string): Promise<string> {
     const params = new URLSearchParams();
@@ -137,15 +143,7 @@ export const settlementApi = {
     } = {},
     signal?: AbortSignal
   ): Promise<OrderSummaryView[]> {
-    const params = new URLSearchParams();
-    if (filters.from) params.set("from", filters.from);
-    if (filters.to) params.set("to", filters.to);
-    if (filters.storeId) params.set("storeId", filters.storeId);
-    if (filters.platformCode) params.set("platformCode", filters.platformCode);
-    if (filters.status) params.set("status", filters.status);
-    if (filters.query) params.set("query", filters.query);
-    if (filters.limit) params.set("limit", String(filters.limit));
-    const suffix = params.toString() ? `?${params.toString()}` : "";
+    const suffix = buildQueryString(filters);
     return requestJson<OrderSummaryView[]>(`${API_BASE}/api/v1/orders${suffix}`, { signal: signal ?? null }, token);
   },
   getOrderDetail(token: string, orderId: string, signal?: AbortSignal): Promise<OrderDetailView> {
@@ -196,10 +194,7 @@ export const settlementApi = {
     );
   },
   listExternalReconciliations(token: string, from?: string, to?: string): Promise<ExternalReconciliationDiffView[]> {
-    const qs = new URLSearchParams();
-    if (from) qs.set("from", from);
-    if (to) qs.set("to", to);
-    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const suffix = buildQueryString({ from, to });
     return requestJson<ExternalReconciliationDiffView[]>(
       `${API_BASE}/api/v1/reconciliations/external-history${suffix}`,
       {},

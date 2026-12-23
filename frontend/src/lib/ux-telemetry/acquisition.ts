@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 로그인 전 공개 유입(/tenants/[tenantCode]?utm_source=...)에서 제3자 쿠키나 개인정보 없이 익명 방문자 ID와
 //   허용된 UTM 매개변수·Referrer 호스트만 추출해 로그인 시점 신원 연결(X-Settlebook-Visitor)까지 이어줘야 한다.
@@ -80,23 +80,29 @@ export function sanitizeUtmValue(rawValue: string | null, maxLength: number): st
   return cleanedValue.length > 0 ? cleanedValue : null;
 }
 
+function isSafeExternalHostname(hostname: string): boolean {
+  if (!hostname || hostname === "localhost") {
+    return false;
+  }
+  return !IPV4_HOST_PATTERN.test(hostname) && !hostname.includes("@");
+}
+
+function isExternalHttpUrl(parsedUrl: URL, currentOrigin: string | null): boolean {
+  const isHttpScheme = parsedUrl.protocol === "http:" || parsedUrl.protocol === "https:";
+  return isHttpScheme && (!currentOrigin || parsedUrl.origin !== currentOrigin);
+}
+
 export function extractSafeReferrerHost(rawReferrer: string | null | undefined, currentOrigin: string | null): string | null {
   if (!rawReferrer) {
     return null;
   }
   try {
     const parsedReferrer = new URL(rawReferrer);
-    if (parsedReferrer.protocol !== "http:" && parsedReferrer.protocol !== "https:") {
-      return null;
-    }
-    if (currentOrigin && parsedReferrer.origin === currentOrigin) {
+    if (!isExternalHttpUrl(parsedReferrer, currentOrigin)) {
       return null;
     }
     const hostname = parsedReferrer.hostname.toLowerCase();
-    if (!hostname || hostname === "localhost" || IPV4_HOST_PATTERN.test(hostname) || hostname.includes("@")) {
-      return null;
-    }
-    return hostname.slice(0, 120);
+    return isSafeExternalHostname(hostname) ? hostname.slice(0, 120) : null;
   } catch {
     return null;
   }

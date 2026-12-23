@@ -7,8 +7,8 @@
 // created_date: '2026-12-23'
 // updated_date: '2026-12-23'
 // ---
-// [왜] orders/page.tsx에서 검색 필터·비동기 주문 조회·상세 드릴다운·부분 환불 검증 로직을 분리해
-//   페이지 컴포넌트를 순수 프레젠테이션 조합에 집중시키고 가독성을 높인다.
+// [왜] orders/page.tsx에서 검색 필터·비동기 주문 조회·상세 드릴다운·부분 환불 실행 로직을 분리하고
+//   필터 조립과 환불 입력 검증을 순수 도우미(order-refund-helpers.ts)로 위임해 복잡도를 7 이하로 유지한다.
 // [동작] GET /api/v1/orders·GET /api/v1/orders/{orderId}·POST /api/v1/orders/{orderId}/partial-refund
 //   호출과 오류·성공 알림을 일관된 상태 인터페이스로 제공한다.
 // [확인] src/app/orders/page.test.tsx(Vitest), e2e/accounting-and-orders.spec.ts(Playwright), npm run verify로 검증한다.
@@ -19,7 +19,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiClient, type OrderDetailView, type OrderSummaryView, type StoreView } from "@/api/client";
 import { useAuth } from "@/components/auth-provider";
-import { formatKrw, monthStartKstIso, todayKstIso } from "@/lib/format";
+import {
+  buildNextRefundIdempotencyKey,
+  buildOrderListFilters,
+  formatPartialRefundNotice,
+  isInvertedOrderDateRange,
+  validatePartialRefundDraft,
+} from "@/components/orders/order-refund-helpers";
+import { toErrorMessage } from "@/lib/errors";
+import { monthStartKstIso, todayKstIso } from "@/lib/format";
 import { useStableAccessToken } from "@/lib/use-stable-access-token";
 
 export function useOrdersConsole() {
@@ -50,34 +58,31 @@ export function useOrdersConsole() {
   const fetchOrders = useCallback(async () => {
     const accessToken = accessTokenRef.current;
     if (!accessToken) return;
-    if (fromDate && toDate && fromDate > toDate) {
+    if (isInvertedOrderDateRange(fromDate, toDate)) {
       notify("error", "시작 영업일은 종료 영업일보다 늦을 수 없습니다.");
       return;
     }
     setLoading(true);
     try {
-      const orderList = await apiClient.listOrders(accessToken, {
-        ...(fromDate ? { from: fromDate } : {}),
-        ...(toDate ? { to: toDate } : {}),
-        ...(storeId ? { storeId } : {}),
-        ...(platformCode ? { platformCode } : {}),
-        ...(statusFilter ? { status: statusFilter } : {}),
-        ...(queryText.trim() ? { query: queryText.trim() } : {}),
-        limit: 100,
+      const filters = buildOrderListFilters({
+        fromDate,
+        toDate,
+        storeId,
+        platformCode,
+        statusFilter,
+        queryText,
       });
-      setOrders(orderList);
+      setOrders(await apiClient.listOrders(accessToken, filters));
     } catch (error) {
-      notify("error", error instanceof Error ? error.message : "주문 목록 조회에 실패했습니다.");
+      notify("error", toErrorMessage(error, "주문 목록 조회에 실패했습니다."));
     } finally {
       setLoading(false);
     }
   }, [accessTokenRef, fromDate, toDate, storeId, platformCode, statusFilter, queryText, notify]);
 
   useEffect(() => {
-    if (!userId) return;
-    if (fromDate && toDate && fromDate > toDate) return;
     const accessToken = accessTokenRef.current;
-    if (!accessToken) return;
+    if (!userId || !accessToken || isInvertedOrderDateRange(fromDate, toDate)) return;
     let cancelled = false;
     void Promise.all([
       apiClient.listStores(accessToken),
@@ -90,7 +95,7 @@ export function useOrdersConsole() {
       })
       .catch((error: unknown) => {
         if (!cancelled) {
-          notify("error", error instanceof Error ? error.message : "주문 데이터 조회에 실패했습니다.");
+          notify("error", toErrorMessage(error, "주문 데이터 조회에 실패했습니다."));
         }
       });
     return () => {
@@ -98,55 +103,71 @@ export function useOrdersConsole() {
     };
   }, [accessTokenRef, userId, fromDate, toDate, notify]);
 
-  async function selectOrder(orderId: string) {
-    const accessToken = accessTokenRef.current;
-    if (!accessToken) return;
-    setSelectedOrderId(orderId);
-    setLoadingDetail(true);
-    try {
-      const loadedDetail = await apiClient.getOrderDetail(accessToken, orderId);
-      setOrderDetail(loadedDetail);
-      setRefundIdemKey(`pref-${loadedDetail.order.externalOrderId.slice(-12)}-${loadedDetail.ledgerEntries.length + 1}`);
-    } catch (error) {
-      notify("error", error instanceof Error ? error.message : "주문 상세 조회에 실패했습니다.");
-    } finally {
-      setLoadingDetail(false);
-    }
-  }
+  const selectOrder = useCallback(
+    async (orderId: string) => {
+      const accessToken = accessTokenRef.current;
+      if (!accessToken) return;
+      setSelectedOrderId(orderId);
+      setLoadingDetail(true);
+      try {
+        const loadedDetail = await apiClient.getOrderDetail(accessToken, orderId);
+        setOrderDetail(loadedDetail);
+        setRefundIdemKey(buildNextRefundIdempotencyKey(loadedDetail));
+      } catch (error) {
+        notify("error", toErrorMessage(error, "주문 상세 조회에 실패했습니다."));
+      } finally {
+        setLoadingDetail(false);
+      }
+    },
+    [accessTokenRef, notify]
+  );
 
-  async function submitPartialRefund() {
+  const submitPartialRefund = useCallback(async () => {
     if (!session || !canWrite || !orderDetail) return;
-    const parsedAmountKrw = Number(refundAmount);
-    if (!Number.isFinite(parsedAmountKrw) || parsedAmountKrw <= 0) {
-      notify("error", "부분 환불 금액(원)은 1원 이상이어야 합니다.");
-      return;
-    }
-    if (!refundReason.trim() || !refundIdemKey.trim()) {
-      notify("error", "부분 환불 사유와 멱등 키를 모두 입력해야 합니다.");
+    const validation = validatePartialRefundDraft({
+      refundDate,
+      refundAmount,
+      refundReason,
+      refundIdemKey,
+    });
+    if (!validation.ok) {
+      notify("error", validation.errorMessage);
       return;
     }
     setSubmittingRefund(true);
     try {
-      const refundResult = await apiClient.createPartialRefund(session.accessToken, orderDetail.order.id, {
-        businessDate: refundDate,
-        refundAmountKrw: Math.trunc(parsedAmountKrw),
-        reason: refundReason.trim(),
-        idempotencyKey: refundIdemKey.trim(),
-      });
+      const refundResult = await apiClient.createPartialRefund(
+        session.accessToken,
+        orderDetail.order.id,
+        validation.payload
+      );
       notify(
         "success",
-        refundResult.duplicateIgnored
-          ? `동일 멱등 키의 기존 부분 환불 결과를 반환했습니다 (${formatKrw(refundResult.refundAmountKrw)}).`
-          : `부분 환불 ${formatKrw(refundResult.refundAmountKrw)} 처리 완료 (잔여 환불 가능액 ${formatKrw(refundResult.remainingRefundableKrw)}).`
+        formatPartialRefundNotice(
+          refundResult.duplicateIgnored,
+          refundResult.refundAmountKrw,
+          refundResult.remainingRefundableKrw
+        )
       );
       setRefundReason("");
       await Promise.all([selectOrder(orderDetail.order.id), fetchOrders()]);
     } catch (error) {
-      notify("error", error instanceof Error ? error.message : "부분 환불 실행에 실패했습니다.");
+      notify("error", toErrorMessage(error, "부분 환불 실행에 실패했습니다."));
     } finally {
       setSubmittingRefund(false);
     }
-  }
+  }, [
+    canWrite,
+    fetchOrders,
+    notify,
+    orderDetail,
+    refundAmount,
+    refundDate,
+    refundIdemKey,
+    refundReason,
+    selectOrder,
+    session,
+  ]);
 
   return {
     canWrite,

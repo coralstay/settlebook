@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-23'
 // ---
 // [왜] ledgers/page.tsx 내부의 중첩 JSX와 중복된 차변·대변 렌더링을 독립 컴포넌트로 분리해
 //   사람이 T-계정 대차평형(DEBIT == CREDIT) 구조를 얕은 들여쓰기로 한눈에 읽을 수 있도록 만든다.
@@ -26,6 +26,20 @@ interface LedgerTAccountRowProps {
   onToggle: (entryId: string) => void;
 }
 
+function BalanceStatusBadge({ balanced }: { readonly balanced: boolean }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold",
+        balanced ? "bg-emerald-50 text-emerald-700" : "bg-rose-100 text-rose-700"
+      )}
+    >
+      {balanced ? <CheckCircle2 className="h-3 w-3" /> : <AlertTriangle className="h-3 w-3" />}
+      {balanced ? "BALANCED" : "UNBALANCED"}
+    </span>
+  );
+}
+
 export function LedgerTAccountRow({ entry, isOpen, onToggle }: LedgerTAccountRowProps) {
   const debits = entry.lines.filter((line) => line.entrySide === "DEBIT");
   const credits = entry.lines.filter((line) => line.entrySide === "CREDIT");
@@ -37,9 +51,9 @@ export function LedgerTAccountRow({ entry, isOpen, onToggle }: LedgerTAccountRow
         tabIndex={0}
         aria-expanded={isOpen}
         onClick={() => onToggle(entry.id)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
             onToggle(entry.id);
           }
         }}
@@ -70,15 +84,7 @@ export function LedgerTAccountRow({ entry, isOpen, onToggle }: LedgerTAccountRow
           {formatKrw(entry.totalCreditKrw)}
         </td>
         <td className="py-3 pr-3">
-          <span
-            className={cn(
-              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold",
-              balanced ? "bg-emerald-50 text-emerald-700" : "bg-rose-100 text-rose-700"
-            )}
-          >
-            {balanced ? <CheckCircle2 className="h-3 w-3" /> : <AlertTriangle className="h-3 w-3" />}
-            {balanced ? "BALANCED" : "UNBALANCED"}
-          </span>
+          <BalanceStatusBadge balanced={balanced} />
         </td>
         <td className="py-3">
           <p className="text-slate-800 font-medium">{entry.description}</p>

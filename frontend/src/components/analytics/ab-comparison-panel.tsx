@@ -5,10 +5,10 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
-// [왜] A/B 실험 결과 표와 통계적 유의성 판정(z-score·p-value·95% 신뢰구간·최소 표본 조건)을
-//   데이터 패칭 훅과 분리해 450줄 상한 안에서 명료하게 읽고 테스트할 수 있게 한다.
+// [왜] A/B 실험 결과 표의 부호 포맷·Web Vitals p95 포맷·표본 비율 불일치 배지를 작은 순수 함수와
+//   서브 컴포넌트로 분리해 패널의 순환 복잡도를 5 이하로 유지한다.
 // [동작] UxAbReportView를 받아 통계 판정 요약 배너와 변형별 지표 비교 테이블을 렌더링한다.
 // [확인] src/app/labs/ux-analytics/page.test.tsx 및 npm --prefix frontend run verify로 검증한다.
 // [한계] 빈도주의 양측 z-검정 결과 해석만 표시하며 베이지안 사후확률 그래프는 포함하지 않는다.
@@ -42,6 +42,45 @@ const VERDICT_META: Record<AbStatisticalVerdict, { label: string; tone: string }
   },
 };
 
+function formatSignedNumber(value: number, fractionDigits: number): string {
+  const prefix = value >= 0 ? "+" : "";
+  return `${prefix}${value.toFixed(fractionDigits)}`;
+}
+
+function formatWebVitalsP95(variantMetrics: UxAbReportView["variants"][number]): string {
+  const lcpLabel = variantMetrics.p95LcpMs !== null ? `${variantMetrics.p95LcpMs}ms` : "-";
+  const inpLabel = variantMetrics.p95InpMs !== null ? `${variantMetrics.p95InpMs}ms` : "-";
+  const clsLabel =
+    variantMetrics.p95ClsMilli !== null ? (variantMetrics.p95ClsMilli / 1000).toFixed(3) : "-";
+  return `${lcpLabel} / ${inpLabel} / ${clsLabel}`;
+}
+
+function SrmStatusBadge({ comparison }: { readonly comparison: UxAbReportView["comparison"] }) {
+  const isMismatch = comparison.sampleRatioMismatchDetected;
+  const label = isMismatch
+    ? `표본 비율 불일치 경고 (χ²=${comparison.sampleRatioChiSquare.toFixed(2)}, p=${comparison.sampleRatioPValue.toFixed(4)})`
+    : `배분 비율 정상 (기대 ${comparison.expectedTreatmentRolloutPct}% · p=${comparison.sampleRatioPValue.toFixed(3)})`;
+
+  return (
+    <span
+      data-testid="srm-status-badge"
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold font-mono",
+        isMismatch
+          ? "bg-rose-50 border-rose-300 text-rose-900"
+          : "bg-slate-50 border-slate-200 text-slate-700"
+      )}
+    >
+      {isMismatch ? (
+        <AlertTriangle className="h-3.5 w-3.5 text-rose-600" />
+      ) : (
+        <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+      )}
+      {label}
+    </span>
+  );
+}
+
 export function AbComparisonPanel({ report }: AbComparisonPanelProps) {
   const { comparison, variants } = report;
   const verdictInfo = VERDICT_META[comparison.verdict];
@@ -56,24 +95,7 @@ export function AbComparisonPanel({ report }: AbComparisonPanelProps) {
           </h3>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span
-            data-testid="srm-status-badge"
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold font-mono",
-              comparison.sampleRatioMismatchDetected
-                ? "bg-rose-50 border-rose-300 text-rose-900"
-                : "bg-slate-50 border-slate-200 text-slate-700"
-            )}
-          >
-            {comparison.sampleRatioMismatchDetected ? (
-              <AlertTriangle className="h-3.5 w-3.5 text-rose-600" />
-            ) : (
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-            )}
-            {comparison.sampleRatioMismatchDetected
-              ? `표본 비율 불일치 경고 (χ²=${comparison.sampleRatioChiSquare.toFixed(2)}, p=${comparison.sampleRatioPValue.toFixed(4)})`
-              : `배분 비율 정상 (기대 ${comparison.expectedTreatmentRolloutPct}% · p=${comparison.sampleRatioPValue.toFixed(3)})`}
-          </span>
+          <SrmStatusBadge comparison={comparison} />
           <span
             className={cn(
               "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold",
@@ -113,9 +135,8 @@ export function AbComparisonPanel({ report }: AbComparisonPanelProps) {
             절대 / 상대 리프트
           </p>
           <p className="mt-1 text-base font-bold font-mono text-slate-900">
-            {comparison.absoluteLiftPct >= 0 ? "+" : ""}
-            {comparison.absoluteLiftPct.toFixed(2)}%p ({comparison.relativeLiftPct >= 0 ? "+" : ""}
-            {comparison.relativeLiftPct.toFixed(1)}%)
+            {formatSignedNumber(comparison.absoluteLiftPct, 2)}%p (
+            {formatSignedNumber(comparison.relativeLiftPct, 1)}%)
           </p>
         </div>
         <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
@@ -168,9 +189,7 @@ export function AbComparisonPanel({ report }: AbComparisonPanelProps) {
                   {variantMetrics.rageClicks} ({variantMetrics.rageClickRatePct.toFixed(1)}%)
                 </td>
                 <td className="py-2.5 pl-2 text-right text-slate-600">
-                  {variantMetrics.p95LcpMs !== null ? `${variantMetrics.p95LcpMs}ms` : "-"} /{" "}
-                  {variantMetrics.p95InpMs !== null ? `${variantMetrics.p95InpMs}ms` : "-"} /{" "}
-                  {variantMetrics.p95ClsMilli !== null ? (variantMetrics.p95ClsMilli / 1000).toFixed(3) : "-"}
+                  {formatWebVitalsP95(variantMetrics)}
                 </td>
               </tr>
             ))}

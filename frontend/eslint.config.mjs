@@ -1,16 +1,17 @@
 // ---
 // title: frontend/eslint.config.mjs
-// description: 'Next.js 16 + typescript-eslint strict + Lauren Tan 스타일 기계적 아키텍처 가드레일(UI 원시 fetch·Math.random·하위 전송 계층 직접 참조 차단)'
+// description: 'Next.js 16 + typescript-eslint strict + Lauren Tan 기계적 아키텍처·순환 복잡도(TS<=7, TSX<=8, 깊이<=2, 인자<=5) 가드레일'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 훅 의존성·React 19 Compiler 규칙·타입 인식 오류뿐 아니라, 잘못된 패턴을 범주 자체로 불가능하게 만드는
-//   기계적 가드레일(UI 계층의 원시 fetch/eval/http-core 직접 참조 및 비암호학적 Math.random 금지)을 정적 린트에 고정한다.
-// [동작] core-web-vitals·typescript·strictTypeChecked·stylisticTypeChecked 위에 UI 계층(src/components, src/app)의
-//   원시 fetch/eval/하위 HTTP·gRPC 전송 계층 우회 임포트 금지와 Math.random 금지 규칙을 얹는다.
+//   기계적 가드레일(UI 원시 fetch/eval/http-core 차단, Math.random 금지)과 ADR-0006 순환 복잡도 상한
+//   (순수 TypeScript·훅 <= 7, TSX 컴포넌트·페이지 <= 8, 중첩 깊이 <= 2, 매개변수 <= 5)을 영구 정적 게이트로 고정한다.
+// [동작] core-web-vitals·typescript·strictTypeChecked·stylisticTypeChecked 위에 보안·아키텍처 경계 규칙과
+//   계층별 복잡도·중첩 깊이·매개변수 상한 오류 규칙을 얹는다.
 // [확인] npm --prefix frontend run lint(--max-warnings 0) 및 src/test/frontend-architecture.test.ts로 검증한다.
 // [한계] 런타임 시각 회귀나 CSS 클래스 오타는 린터 범위 밖이며 Vitest·Playwright 테스트가 보완한다.
 
@@ -103,6 +104,26 @@ const eslintConfig = [
           ],
         },
       ],
+    },
+  },
+  // Mechanical guardrail 3A (ADR-0006): Pure TypeScript modules, API clients, route handlers & feature hooks (CC <= 7)
+  {
+    files: ["src/**/*.ts"],
+    ignores: ["src/**/*.test.ts", "src/test/**", "src/api/types/**"],
+    rules: {
+      complexity: ["error", { max: 7, variant: "classic" }],
+      "max-depth": ["error", 2],
+      "max-params": ["error", 5],
+    },
+  },
+  // Mechanical guardrail 3B (ADR-0006): TSX UI components & Next.js App Router pages (CC <= 8)
+  {
+    files: ["src/**/*.tsx"],
+    ignores: ["src/**/*.test.tsx", "src/test/**"],
+    rules: {
+      complexity: ["error", { max: 8, variant: "classic" }],
+      "max-depth": ["error", 2],
+      "max-params": ["error", 5],
     },
   },
   {

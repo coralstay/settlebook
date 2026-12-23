@@ -5,18 +5,17 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
-// [왜] 고객사 관리자가 코드 수정 없이 단일 일관 UI 안에서 브랜드 표시명, 공개 진입 포털(/tenants/[tenantCode])
-//   강조색·헤드라인, 그리고 사이드바 메뉴 ON/OFF 기능 권한을 즉시 설정할 수 있어야 한다.
-// [동작] TenantUiProfileView를 폼 상태로 편집해 PUT /api/v1/admin/ui-profile을 호출하고,
-//   성공 시 상위 콜백으로 capabilities 재조회를 트리거해 사이드바 메뉴에 즉시 반영한다.
+// [왜] 고객사 관리자가 단일 일관 UI 안에서 브랜드·공개 포털·메뉴 ON/OFF 권한을 편집하되
+//   프로필 드래프트 초기화를 단일 함수로 추출해 컴포넌트 복잡도를 낮춘다.
+// [동작] TenantUiProfileView를 단일 UiProfileDraft 상태로 편집해 PUT /api/v1/admin/ui-profile을 호출한다.
 // [확인] src/app/admin/page.test.tsx 및 Playwright E2E로 검증한다.
-// [한계] 허용 강조색 5종과 허용 기본 홈 경로 6종 밖의 임의 스타일 주입은 디자인 일관성을 위해 차단한다.
+// [한계] 허용 강조색 5종과 허용 기본 홈 경로 6종 밖의 임의 스타일 주입은 차단한다.
 
 "use client";
 
-import { useState, type SyntheticEvent } from "react";
+import { type SyntheticEvent, useState } from "react";
 import { Palette, Save } from "lucide-react";
 import type {
   TenantDefaultHomeRoute,
@@ -29,6 +28,15 @@ interface UiProfileTabProps {
   profile: TenantUiProfileView | null;
   saving: boolean;
   onSave: (updateRequest: UpdateTenantUiProfileRequest) => Promise<void>;
+}
+
+interface UiProfileDraft {
+  readonly displayName: string;
+  readonly brandAccentToken: TenantUiProfileView["brandAccentToken"];
+  readonly landingHeadline: string;
+  readonly landingSubheadline: string;
+  readonly defaultHomeRoute: TenantDefaultHomeRoute;
+  readonly featureEntitlements: Record<string, boolean>;
 }
 
 const ACCENT_OPTIONS: readonly { token: TenantUiProfileView["brandAccentToken"]; label: string; dotClass: string }[] = [
@@ -58,19 +66,29 @@ const ENTITLEMENT_ITEMS: readonly { key: string; label: string; desc: string }[]
   { key: "dev_beta_analytics", label: "개발 베타 분석", desc: "개발 환경 전용 베타 기능" },
 ];
 
+function createUiProfileDraft(profile: TenantUiProfileView | null): UiProfileDraft {
+  if (profile === null) {
+    return {
+      displayName: "",
+      brandAccentToken: "indigo",
+      landingHeadline: "",
+      landingSubheadline: "",
+      defaultHomeRoute: "/",
+      featureEntitlements: {},
+    };
+  }
+  return {
+    displayName: profile.displayName,
+    brandAccentToken: profile.brandAccentToken,
+    landingHeadline: profile.landingHeadline,
+    landingSubheadline: profile.landingSubheadline,
+    defaultHomeRoute: profile.defaultHomeRoute,
+    featureEntitlements: profile.featureEntitlements,
+  };
+}
+
 export function UiProfileTab({ profile, saving, onSave }: UiProfileTabProps) {
-  const [displayName, setDisplayName] = useState(profile?.displayName ?? "");
-  const [brandAccentToken, setBrandAccentToken] = useState<TenantUiProfileView["brandAccentToken"]>(
-    profile?.brandAccentToken ?? "indigo"
-  );
-  const [landingHeadline, setLandingHeadline] = useState(profile?.landingHeadline ?? "");
-  const [landingSubheadline, setLandingSubheadline] = useState(profile?.landingSubheadline ?? "");
-  const [defaultHomeRoute, setDefaultHomeRoute] = useState<TenantDefaultHomeRoute>(
-    profile?.defaultHomeRoute ?? "/"
-  );
-  const [featureEntitlements, setFeatureEntitlements] = useState<Record<string, boolean>>(
-    profile?.featureEntitlements ?? {}
-  );
+  const [draft, setDraft] = useState<UiProfileDraft>(() => createUiProfileDraft(profile));
 
   if (!profile) {
     return (
@@ -80,15 +98,19 @@ export function UiProfileTab({ profile, saving, onSave }: UiProfileTabProps) {
     );
   }
 
+  function updateDraft<Key extends keyof UiProfileDraft>(field: Key, value: UiProfileDraft[Key]) {
+    setDraft((previous) => ({ ...previous, [field]: value }));
+  }
+
   async function handleSubmit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
     await onSave({
-      displayName: displayName.trim(),
-      brandAccentToken,
-      landingHeadline: landingHeadline.trim(),
-      landingSubheadline: landingSubheadline.trim(),
-      defaultHomeRoute,
-      featureEntitlements,
+      displayName: draft.displayName.trim(),
+      brandAccentToken: draft.brandAccentToken,
+      landingHeadline: draft.landingHeadline.trim(),
+      landingSubheadline: draft.landingSubheadline.trim(),
+      defaultHomeRoute: draft.defaultHomeRoute,
+      featureEntitlements: draft.featureEntitlements,
     });
   }
 
@@ -107,7 +129,8 @@ export function UiProfileTab({ profile, saving, onSave }: UiProfileTabProps) {
             </h3>
           </div>
           <p className="text-xs text-slate-500">
-            코드 하드코딩 없이 공개 진입 포털(<code className="font-mono">/tenants/{profile.tenantCode.toLowerCase().replace(/_/g, "-")}</code>)의
+            코드 하드코딩 없이 공개 진입 포털(
+            <code className="font-mono">/tenants/{profile.tenantCode.toLowerCase().replace(/_/g, "-")}</code>)의
             브랜드 문구·강조색과 콘솔 사이드바 메뉴 ON/OFF 권한을 데이터베이스에 저장합니다.
           </p>
         </div>
@@ -123,18 +146,18 @@ export function UiProfileTab({ profile, saving, onSave }: UiProfileTabProps) {
             type="text"
             required
             maxLength={120}
-            value={displayName}
+            value={draft.displayName}
             disabled={saving}
-            onChange={(event) => setDisplayName(event.target.value)}
+            onChange={(event) => updateDraft("displayName", event.target.value)}
             className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
           />
         </label>
         <label className="space-y-1 block">
           <span className="font-semibold text-slate-700">기본 홈 경로</span>
           <select
-            value={defaultHomeRoute}
+            value={draft.defaultHomeRoute}
             disabled={saving}
-            onChange={(event) => setDefaultHomeRoute(event.target.value as TenantDefaultHomeRoute)}
+            onChange={(event) => updateDraft("defaultHomeRoute", event.target.value as TenantDefaultHomeRoute)}
             className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
           >
             {HOME_ROUTE_OPTIONS.map((option) => (
@@ -154,10 +177,10 @@ export function UiProfileTab({ profile, saving, onSave }: UiProfileTabProps) {
               key={accentOption.token}
               type="button"
               disabled={saving}
-              onClick={() => setBrandAccentToken(accentOption.token)}
+              onClick={() => updateDraft("brandAccentToken", accentOption.token)}
               className={cn(
                 "inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer",
-                brandAccentToken === accentOption.token
+                draft.brandAccentToken === accentOption.token
                   ? "border-slate-900 bg-slate-900 text-white"
                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
               )}
@@ -176,9 +199,9 @@ export function UiProfileTab({ profile, saving, onSave }: UiProfileTabProps) {
             type="text"
             required
             maxLength={160}
-            value={landingHeadline}
+            value={draft.landingHeadline}
             disabled={saving}
-            onChange={(event) => setLandingHeadline(event.target.value)}
+            onChange={(event) => updateDraft("landingHeadline", event.target.value)}
             className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
           />
         </label>
@@ -188,9 +211,9 @@ export function UiProfileTab({ profile, saving, onSave }: UiProfileTabProps) {
             type="text"
             required
             maxLength={320}
-            value={landingSubheadline}
+            value={draft.landingSubheadline}
             disabled={saving}
-            onChange={(event) => setLandingSubheadline(event.target.value)}
+            onChange={(event) => updateDraft("landingSubheadline", event.target.value)}
             className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900"
           />
         </label>
@@ -202,7 +225,7 @@ export function UiProfileTab({ profile, saving, onSave }: UiProfileTabProps) {
         </span>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {ENTITLEMENT_ITEMS.map((item) => {
-            const isChecked = featureEntitlements[item.key] !== false;
+            const isChecked = draft.featureEntitlements[item.key] !== false;
             return (
               <label
                 key={item.key}
@@ -213,9 +236,12 @@ export function UiProfileTab({ profile, saving, onSave }: UiProfileTabProps) {
                   checked={isChecked}
                   disabled={saving}
                   onChange={(event) =>
-                    setFeatureEntitlements((prev) => ({
-                      ...prev,
-                      [item.key]: event.target.checked,
+                    setDraft((previous) => ({
+                      ...previous,
+                      featureEntitlements: {
+                        ...previous.featureEntitlements,
+                        [item.key]: event.target.checked,
+                      },
                     }))
                   }
                   className="mt-0.5 accent-indigo-600"

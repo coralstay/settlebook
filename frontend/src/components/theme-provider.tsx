@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 운영 콘솔 전역(로그인·대시보드·원장·규칙·대사·실험·전표·시뮬레이터)이 새로고침 후에도
 //   선택한 다크/라이트 테마를 깜빡임 없이 일관되게 유지해야 한다.
@@ -37,25 +37,27 @@ const DEFAULT_CONTEXT: ThemeContextValue = {
 
 const ThemeContext = createContext<ThemeContextValue>(DEFAULT_CONTEXT);
 
+function readStoredThemePreference(): ThemeMode | null {
+  try {
+    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+    return stored === "dark" || stored === "light" ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function prefersSystemDarkMode(): boolean {
+  const hasDarkClass = typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+  const matchesMedia =
+    typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  return hasDarkClass || matchesMedia;
+}
+
 function detectInitialTheme(): ThemeMode {
   if (typeof window === "undefined") {
     return "light";
   }
-  try {
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (stored === "dark" || stored === "light") {
-      return stored;
-    }
-  } catch {
-    // Ignore storage access errors in restricted browsing contexts
-  }
-  if (typeof document !== "undefined" && document.documentElement.classList.contains("dark")) {
-    return "dark";
-  }
-  if (typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches) {
-    return "dark";
-  }
-  return "light";
+  return readStoredThemePreference() ?? (prefersSystemDarkMode() ? "dark" : "light");
 }
 
 function applyThemeToDocument(theme: ThemeMode): void {
