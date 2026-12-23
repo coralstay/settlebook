@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 웹 콘솔이 HttpOnly 리프레시 쿠키로 단기 RS256 액세스 토큰을 안전하게 회전하면서, 사용자가 직접
 //   비밀번호 변경, RFC 6238 TOTP 2차 인증 등록·해제, 다중 디바이스 활성 세션 조회·개별/전체 로그아웃을 수행할
@@ -278,7 +278,7 @@ public class AuthController {
 		}
 		String cookieName = securityProperties.cookie().refreshCookieName();
 		return Arrays.stream(cookies)
-			.filter(c -> cookieName.equals(c.getName()))
+			.filter(cookie -> cookieName.equals(cookie.getName()))
 			.map(Cookie::getValue)
 			.findFirst()
 			.orElse(null);

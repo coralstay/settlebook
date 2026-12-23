@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 외부 배달 플랫폼 웹훅(/webhooks/**), OpenAPI 문서(/v3/api-docs/**), 콘솔 REST API(/api/v1/**)는
 //   서로 다른 인증 수단과 콘텐츠 보안 정책을 요구하므로 3개 필터 체인으로 격리하고, 모든 응답에 OWASP·KISA 기준
@@ -174,7 +174,7 @@ public class SecurityConfig {
 			.contentTypeOptions(Customizer.withDefaults())
 			.frameOptions(frame -> frame.deny())
 			.referrerPolicy(ref -> ref.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
-			.permissionsPolicyHeader(p -> p.policy(STRICT_PERMISSIONS_POLICY))
+			.permissionsPolicyHeader(permissionsPolicy -> permissionsPolicy.policy(STRICT_PERMISSIONS_POLICY))
 			.contentSecurityPolicy(csp -> csp.policyDirectives(cspPolicy))
 			.addHeaderWriter(new StaticHeadersWriter("Cross-Origin-Opener-Policy", "same-origin"))
 			.addHeaderWriter(new StaticHeadersWriter("Cross-Origin-Resource-Policy", "same-origin"));
@@ -201,11 +201,11 @@ public class SecurityConfig {
 	) {
 		List<String> origins = Arrays.stream(allowedOriginsCsv.split(","))
 			.map(String::trim)
-			.filter(s -> !s.isBlank())
+			.filter(trimmedOrigin -> !trimmedOrigin.isBlank())
 			.toList();
 		List<String> originPatterns = Arrays.stream(allowedOriginPatternsCsv.split(","))
 			.map(String::trim)
-			.filter(s -> !s.isBlank())
+			.filter(trimmedPattern -> !trimmedPattern.isBlank())
 			.toList();
 		for (String pattern : originPatterns) {
 			String normalized = pattern.toLowerCase(Locale.ROOT);

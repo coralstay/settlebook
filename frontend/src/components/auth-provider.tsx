@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] localStorage에 제이슨 웹 토큰을 저장하지 않으면서도 새로고침 시 HttpOnly 리프레시 토큰 쿠키로
 //   세션을 안전하게 복원하고, 모든 하위 페이지에 역할 기반 쓰기 권한(canWrite)과 토스트 알림을 공유해야 한다.
@@ -89,12 +89,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (typeof window !== "undefined" && "BroadcastChannel" in window) {
       try {
         channel = new BroadcastChannel("settlebook-auth");
-        channel.onmessage = (ev: MessageEvent) => {
-          const msg = ev.data as { type?: string; session?: AuthSession } | null;
-          if (msg?.type === "SESSION_UPDATED" && msg.session) {
-            syncKnownSession(msg.session);
-            setSession(msg.session);
-          } else if (msg?.type === "LOGGED_OUT") {
+        channel.onmessage = (messageEvent: MessageEvent) => {
+          const broadcastMessage = messageEvent.data as { type?: string; session?: AuthSession } | null;
+          if (broadcastMessage?.type === "SESSION_UPDATED" && broadcastMessage.session) {
+            syncKnownSession(broadcastMessage.session);
+            setSession(broadcastMessage.session);
+          } else if (broadcastMessage?.type === "LOGGED_OUT") {
             syncKnownSession(null);
             setSession(null);
             setCapabilitiesEntry(null);
@@ -123,7 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       active = false;
       registerSessionSyncHandler(null);
       channel?.close();
-      timers.forEach((t) => clearTimeout(t));
+      timers.forEach((timerId) => clearTimeout(timerId));
       timers.clear();
     };
   }, []);
@@ -274,9 +274,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 }
 
 export function useAuth(): AuthContextValue {
-  const ctx = useContext(AuthContext);
-  if (!ctx) {
+  const authContext = useContext(AuthContext);
+  if (!authContext) {
     throw new Error("useAuth must be used inside AuthProvider");
   }
-  return ctx;
+  return authContext;
 }

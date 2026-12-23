@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 경영진과 재무 운영자가 로그인 직후 당월 매출·수수료·순정산액, 플랫폼별 비중, 최근 대사·회로 차단기 상태를 한눈에 보되 각 섹션 컴포넌트를 명확히 분리한다.
 // [동작] Promise.all로 5개 API를 병렬 조회해 lib/overview-aggregates의 순수 함수로 KPI·영업일 오름차순 시계열·총매출 내림차순 플랫폼 집계를 계산하고 OverviewKpiCards, DailySalesTrendChart, PlatformAndStoreSidebar, RecentLedgersTable에 전달한다.
@@ -74,8 +74,8 @@ export default function OverviewPage() {
       setRecons(reconRuns);
       setCircuitBreaker(cbStatus);
       setStores(storeList);
-    } catch (err) {
-      notify("error", err instanceof Error ? err.message : "대시보드 데이터 조회에 실패했습니다.");
+    } catch (error) {
+      notify("error", error instanceof Error ? error.message : "대시보드 데이터 조회에 실패했습니다.");
     } finally {
       setLoading(false);
     }
@@ -104,9 +104,9 @@ export default function OverviewPage() {
         setCircuitBreaker(cbStatus);
         setStores(storeList);
       })
-      .catch((err: unknown) => {
+      .catch((error: unknown) => {
         if (!cancelled) {
-          notify("error", err instanceof Error ? err.message : "대시보드 데이터 조회에 실패했습니다.");
+          notify("error", error instanceof Error ? error.message : "대시보드 데이터 조회에 실패했습니다.");
         }
       })
       .finally(() => {
@@ -136,8 +136,8 @@ export default function OverviewPage() {
       const csvText = await apiClient.downloadDailySettlementsCsv(token, from, to);
       triggerCsvDownload(`daily-settlements_${from}_${to}.csv`, csvText);
       notify("success", `당월 일별 정산 CSV (${from}~${to}) 다운로드를 시작했습니다.`);
-    } catch (err) {
-      notify("error", err instanceof Error ? err.message : "정산 CSV 다운로드에 실패했습니다.");
+    } catch (error) {
+      notify("error", error instanceof Error ? error.message : "정산 CSV 다운로드에 실패했습니다.");
     }
   }
 

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 백엔드 컨트롤러 가드와 프론트엔드 화면 조립이 CNCF OpenFeature 단일 표준 계약을 통해
 //   테넌트·역할·환경별 기능을 평가하고, 전략 패턴 라우팅과 수명 감사를 일관되게 제공해야 한다.
@@ -211,8 +211,8 @@ public class FeatureFlagService {
 		this.tenantUiProfileLookupSupplier = () -> resolvedUiProfile;
 	}
 	public boolean isProduction() {
-		String env = properties.environment().toLowerCase(Locale.ROOT);
-		return "prod".equals(env) || "production".equals(env);
+		String normalizedEnvironment = properties.environment().toLowerCase(Locale.ROOT);
+		return "prod".equals(normalizedEnvironment) || "production".equals(normalizedEnvironment);
 	}
 
 	public EvaluationContext buildContext(UUID tenantId, String role) {
@@ -229,27 +229,27 @@ public class FeatureFlagService {
 		@Nullable String cohortKey,
 		@Nullable Map<String, String> extraAttributes
 	) {
-		MutableContext ctx = new MutableContext();
+		MutableContext evaluationContext = new MutableContext();
 		if (extraAttributes != null) {
-			extraAttributes.forEach(ctx::add);
+			extraAttributes.forEach(evaluationContext::add);
 		}
 		String normalizedRole = role == null || role.isBlank() ? "ANONYMOUS" : role.trim();
 		String sanitizedCohort = sanitizeCohortKey(cohortKey);
 		if (sanitizedCohort != null) {
-			ctx.setTargetingKey("cohort:" + sanitizedCohort);
-			ctx.add("cohortKey", sanitizedCohort);
+			evaluationContext.setTargetingKey("cohort:" + sanitizedCohort);
+			evaluationContext.add("cohortKey", sanitizedCohort);
 		} else if (tenantId != null) {
-			ctx.setTargetingKey(tenantId.toString());
+			evaluationContext.setTargetingKey(tenantId.toString());
 		} else {
-			ctx.setTargetingKey("role:" + normalizedRole);
+			evaluationContext.setTargetingKey("role:" + normalizedRole);
 		}
 		if (tenantId != null) {
-			ctx.add("tenantId", tenantId.toString());
+			evaluationContext.add("tenantId", tenantId.toString());
 		}
-		ctx.add("environment", properties.environment());
-		ctx.add("revision", properties.revision());
-		ctx.add("role", normalizedRole);
-		return ctx;
+		evaluationContext.add("environment", properties.environment());
+		evaluationContext.add("revision", properties.revision());
+		evaluationContext.add("role", normalizedRole);
+		return evaluationContext;
 	}
 
 	public static @Nullable String sanitizeCohortKey(@Nullable String rawCohortKey) {
@@ -265,14 +265,14 @@ public class FeatureFlagService {
 	}
 
 	public int defaultExperimentRolloutPercentage(String experimentKey) {
-		String normalized = experimentKey == null ? "" : experimentKey.trim().toLowerCase(Locale.ROOT);
-		Integer configured = properties.experimentRollouts().get(normalized);
-		if (configured != null) {
-			return configured;
+		String normalizedExperimentKey = experimentKey == null ? "" : experimentKey.trim().toLowerCase(Locale.ROOT);
+		Integer configuredRolloutPercentage = properties.experimentRollouts().get(normalizedExperimentKey);
+		if (configuredRolloutPercentage != null) {
+			return configuredRolloutPercentage;
 		}
-		FeatureFlagDefinition def = provider.definitions().get(normalized);
-		if (def != null && def.defaultRule() instanceof ActivationRule.PercentageRolloutRule pctRule) {
-			return pctRule.percentage();
+		FeatureFlagDefinition flagDefinition = provider.definitions().get(normalizedExperimentKey);
+		if (flagDefinition != null && flagDefinition.defaultRule() instanceof ActivationRule.PercentageRolloutRule percentageRolloutRule) {
+			return percentageRolloutRule.percentage();
 		}
 		return 50;
 	}
@@ -282,76 +282,126 @@ public class FeatureFlagService {
 	}
 
 	public CapabilitiesView resolveFor(@Nullable UUID tenantId, @Nullable String role, @Nullable String cohortKey) {
-		// Feature access flags MUST be evaluated strictly against authenticated tenant/role context (matching
-		// FeatureGuardInterceptor), never influenced by an untrusted client-supplied X-Settlebook-Cohort header.
-		EvaluationContext featureContext = buildContext(tenantId, role);
-		Map<String, Boolean> tenantEntitlementOverrides = resolveTenantEntitlements(tenantId);
-		Map<String, Boolean> resolved = new LinkedHashMap<>();
-		for (FeatureKey item : FeatureKey.values()) {
-			boolean baseEnabled = openFeatureClient.getBooleanValue(item.key(), false, featureContext);
-			boolean allowedByTenantProfile = !Boolean.FALSE.equals(tenantEntitlementOverrides.get(item.key()));
-			resolved.put(item.key(), baseEnabled && allowedByTenantProfile);
-		}
-
+		Map<String, Boolean> resolvedFeatures = evaluateFeatureFlags(tenantId, role);
 		List<String> releaseFlags = Arrays.stream(FeatureKey.values())
-			.filter(item -> item.category() == FeatureKey.Category.RELEASE)
+			.filter(featureKey -> featureKey.category() == FeatureKey.Category.RELEASE)
 			.map(FeatureKey::key)
 			.toList();
 
-		EvaluationContext experimentCtx = buildContext(tenantId, role, cohortKey, Map.of());
-		Map<String, String> experiments = new LinkedHashMap<>();
-		for (FeatureFlagDefinition def : provider.definitions().values()) {
-			if (def.category() == FeatureKey.Category.EXPERIMENT && def.exposeInCapabilities()) {
-				EvaluationContext perExperimentCtx = experimentCtx;
-				if (tenantId != null) {
-					ExperimentRolloutOverrideLookup lookup = rolloutOverrideLookupSupplier.get();
-					OptionalInt overridePct = lookup == null
-						? OptionalInt.empty()
-						: lookup.findRolloutPercentage(tenantId, def.key());
-					if (overridePct.isPresent()) {
-						perExperimentCtx = buildContext(
-							tenantId,
-							role,
-							cohortKey,
-							Map.of(
-								ProgrammableOpenFeatureProvider.EXPERIMENT_ROLLOUT_OVERRIDE_PCT_ATTR,
-								String.valueOf(overridePct.getAsInt())
-							)
-						);
-					}
-				}
-				String variant = openFeatureClient.getStringValue(def.key(), def.defaultVariant(), perExperimentCtx);
-				experiments.put(def.key(), variant);
-			}
-		}
-
-		if (tenantId != null) {
-			TenantExperimentRegistryLookup registryLookup = tenantExperimentRegistryLookupSupplier.get();
-			List<TenantExperimentRegistryLookup.TenantExperimentDescriptor> customExperiments = registryLookup == null
-				? List.of()
-				: registryLookup.findActiveExperimentsForTenant(tenantId);
-			for (TenantExperimentRegistryLookup.TenantExperimentDescriptor desc : customExperiments) {
-				if (experiments.containsKey(desc.experimentKey())) {
-					continue;
-				}
-				ActivationRule.RuleDecision decision = new ActivationRule.PercentageRolloutRule(desc.rolloutPercentage())
-					.evaluate(desc.experimentKey(), experimentCtx);
-				experiments.put(
-					desc.experimentKey(),
-					decision.matched() ? desc.treatmentVariant() : desc.controlVariant()
-				);
-			}
-		}
+		EvaluationContext baseExperimentContext = buildContext(tenantId, role, cohortKey, Map.of());
+		Map<String, String> experimentsByKey = evaluateBuiltinExperiments(
+			tenantId,
+			role,
+			cohortKey,
+			baseExperimentContext
+		);
+		appendCustomTenantExperiments(tenantId, baseExperimentContext, experimentsByKey);
 
 		return new CapabilitiesView(
 			properties.environment(),
 			tenantId == null ? null : tenantId.toString(),
 			role == null ? "ANONYMOUS" : role,
-			resolved,
+			resolvedFeatures,
 			releaseFlags,
 			properties.revision(),
-			experiments
+			experimentsByKey
 		);
+	}
+
+	private Map<String, Boolean> evaluateFeatureFlags(@Nullable UUID tenantId, @Nullable String role) {
+		// Feature access flags MUST be evaluated strictly against authenticated tenant/role context (matching
+		// FeatureGuardInterceptor), never influenced by an untrusted client-supplied X-Settlebook-Cohort header.
+		EvaluationContext featureContext = buildContext(tenantId, role);
+		Map<String, Boolean> tenantEntitlementOverrides = resolveTenantEntitlements(tenantId);
+		Map<String, Boolean> resolvedFeatures = new LinkedHashMap<>();
+		for (FeatureKey featureKey : FeatureKey.values()) {
+			boolean baseEnabled = openFeatureClient.getBooleanValue(featureKey.key(), false, featureContext);
+			boolean isAllowedByTenantProfile = !Boolean.FALSE.equals(tenantEntitlementOverrides.get(featureKey.key()));
+			resolvedFeatures.put(featureKey.key(), baseEnabled && isAllowedByTenantProfile);
+		}
+		return resolvedFeatures;
+	}
+
+	private Map<String, String> evaluateBuiltinExperiments(
+		@Nullable UUID tenantId,
+		@Nullable String role,
+		@Nullable String cohortKey,
+		EvaluationContext baseExperimentContext
+	) {
+		Map<String, String> experimentsByKey = new LinkedHashMap<>();
+		for (FeatureFlagDefinition flagDefinition : provider.definitions().values()) {
+			if (flagDefinition.category() != FeatureKey.Category.EXPERIMENT || !flagDefinition.exposeInCapabilities()) {
+				continue;
+			}
+			EvaluationContext experimentContext = resolveExperimentContextWithOverride(
+				tenantId,
+				role,
+				cohortKey,
+				flagDefinition.key(),
+				baseExperimentContext
+			);
+			String assignedVariant = openFeatureClient.getStringValue(
+				flagDefinition.key(),
+				flagDefinition.defaultVariant(),
+				experimentContext
+			);
+			experimentsByKey.put(flagDefinition.key(), assignedVariant);
+		}
+		return experimentsByKey;
+	}
+
+	private EvaluationContext resolveExperimentContextWithOverride(
+		@Nullable UUID tenantId,
+		@Nullable String role,
+		@Nullable String cohortKey,
+		String experimentKey,
+		EvaluationContext baseExperimentContext
+	) {
+		if (tenantId == null) {
+			return baseExperimentContext;
+		}
+		ExperimentRolloutOverrideLookup rolloutOverrideLookup = rolloutOverrideLookupSupplier.get();
+		OptionalInt overrideRolloutPercentage = rolloutOverrideLookup == null
+			? OptionalInt.empty()
+			: rolloutOverrideLookup.findRolloutPercentage(tenantId, experimentKey);
+		if (overrideRolloutPercentage.isEmpty()) {
+			return baseExperimentContext;
+		}
+		return buildContext(
+			tenantId,
+			role,
+			cohortKey,
+			Map.of(
+				ProgrammableOpenFeatureProvider.EXPERIMENT_ROLLOUT_OVERRIDE_PCT_ATTR,
+				String.valueOf(overrideRolloutPercentage.getAsInt())
+			)
+		);
+	}
+
+	private void appendCustomTenantExperiments(
+		@Nullable UUID tenantId,
+		EvaluationContext baseExperimentContext,
+		Map<String, String> experimentsByKey
+	) {
+		if (tenantId == null) {
+			return;
+		}
+		TenantExperimentRegistryLookup registryLookup = tenantExperimentRegistryLookupSupplier.get();
+		if (registryLookup == null) {
+			return;
+		}
+		for (TenantExperimentRegistryLookup.TenantExperimentDescriptor experimentDescriptor : registryLookup.findActiveExperimentsForTenant(tenantId)) {
+			if (experimentsByKey.containsKey(experimentDescriptor.experimentKey())) {
+				continue;
+			}
+			ActivationRule.RuleDecision rolloutDecision = new ActivationRule.PercentageRolloutRule(
+				experimentDescriptor.rolloutPercentage()
+			).evaluate(experimentDescriptor.experimentKey(), baseExperimentContext);
+			String assignedVariant = rolloutDecision.matched()
+				? experimentDescriptor.treatmentVariant()
+				: experimentDescriptor.controlVariant();
+			experimentsByKey.put(experimentDescriptor.experimentKey(), assignedVariant);
+		}
 	}
 
 	public boolean isEnabled(@NonNull FeatureKey featureKey, @Nullable UUID tenantId, @Nullable String role) {

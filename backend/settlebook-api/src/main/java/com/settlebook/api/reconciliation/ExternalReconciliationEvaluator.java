@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 합계 금액(SUM)만 비교하는 1계층 내부 대사는 웹훅 미발송 누락, 외부 회계 수동 삭제·유령 전표,
 //   +X/-X 상쇄 착시, 규칙 단가 차이를 놓치므로 주문·멱등 키 단위의 순수 집합 차집합 평가기가 필요하다.
@@ -67,117 +67,258 @@ public class ExternalReconciliationEvaluator {
 		@NonNull List<InternalSentVoucherRecord> internalSentVouchers,
 		@NonNull List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers
 	) {
-		// Axis 1: External Delivery Platform Statement <-> Internal Settlebook normalized_orders
-		Map<String, Long> extOrderByKey = new LinkedHashMap<>();
-		for (ExternalPlatformOrderItem item : externalPlatformOrders) {
-			String key = normalizeOrderKey(item.platformCode(), item.externalOrderId());
-			if (extOrderByKey.put(key, item.netPaymentKrw()) != null) {
-				throw new IllegalArgumentException("Duplicate external platform order key in statement: " + key);
-			}
-		}
+		PlatformAxisComparison platformAxis = comparePlatformStatementAxis(
+			externalPlatformOrders,
+			verifyPlatformStatement,
+			internalOrders
+		);
+		ErpAxisComparison erpAxis = compareExternalErpAxis(internalSentVouchers, externalErpVouchers);
+		List<String> reasonCodes = classifyReasonCodes(internalRun, platformAxis.hasDrift(), erpAxis.hasDivergence());
 
-		List<String> missingInSettlebook = new ArrayList<>();
-		List<String> extraInSettlebook = new ArrayList<>();
-		List<String> platformAmountDrifts = new ArrayList<>();
-		Map<String, Long> intOrderByKey = new LinkedHashMap<>();
-		for (InternalOrderRecord item : internalOrders) {
-			String key = normalizeOrderKey(item.platformCode(), item.externalOrderId());
-			if (intOrderByKey.put(key, item.netPaymentKrw()) != null) {
-				extraInSettlebook.add("DUPLICATE_INTERNAL:" + key);
-			}
-		}
-
-		if (verifyPlatformStatement) {
-			for (Map.Entry<String, Long> ext : extOrderByKey.entrySet()) {
-				Long internalAmt = intOrderByKey.get(ext.getKey());
-				if (internalAmt == null) {
-					missingInSettlebook.add(ext.getKey());
-				} else if (!internalAmt.equals(ext.getValue())) {
-					platformAmountDrifts.add(ext.getKey() + " (external=" + ext.getValue() + ", internal=" + internalAmt + ")");
-				}
-			}
-			for (String intKey : intOrderByKey.keySet()) {
-				if (!extOrderByKey.containsKey(intKey)) {
-					extraInSettlebook.add(intKey);
-				}
-			}
-		}
-
-		// Axis 2: Internal SENT accounting_vouchers <-> External Accounting ERP stored vouchers
-		List<String> missingInExternalErp = new ArrayList<>();
-		List<String> orphanInExternalErp = new ArrayList<>();
-		List<String> erpAmountDrifts = new ArrayList<>();
-		Map<String, InternalSentVoucherRecord> intVoucherByKey = new LinkedHashMap<>();
-		for (InternalSentVoucherRecord item : internalSentVouchers) {
-			String key = item.idempotencyKey().trim();
-			if (intVoucherByKey.put(key, item) != null) {
-				missingInExternalErp.add("DUPLICATE_INTERNAL_VOUCHER:" + key);
-			}
-		}
-		Map<String, VoucherDispatchService.ExternalErpVoucherSnapshot> extVoucherByKey = new LinkedHashMap<>();
-		for (VoucherDispatchService.ExternalErpVoucherSnapshot item : externalErpVouchers) {
-			String key = item.idempotencyKey().trim();
-			if (extVoucherByKey.put(key, item) != null) {
-				orphanInExternalErp.add("DUPLICATE_EXTERNAL_ERP:" + key);
-			}
-		}
-
-		for (Map.Entry<String, InternalSentVoucherRecord> sent : intVoucherByKey.entrySet()) {
-			VoucherDispatchService.ExternalErpVoucherSnapshot ext = extVoucherByKey.get(sent.getKey());
-			if (ext == null) {
-				missingInExternalErp.add(sent.getKey());
-			} else if (ext.totalAmountKrw() != sent.getValue().totalDebitKrw()) {
-				erpAmountDrifts.add(sent.getKey() + " (external=" + ext.totalAmountKrw() + ", internal=" + sent.getValue().totalDebitKrw() + ")");
-			}
-		}
-		for (Map.Entry<String, VoucherDispatchService.ExternalErpVoucherSnapshot> ext : extVoucherByKey.entrySet()) {
-			if (!intVoucherByKey.containsKey(ext.getKey())) {
-				String label = ext.getValue().externalVoucherNo().isBlank()
-					? ext.getKey()
-					: ext.getKey() + " (" + ext.getValue().externalVoucherNo() + ")";
-				orphanInExternalErp.add(label);
-			}
-		}
-
-		boolean hasPlatformDrift = !missingInSettlebook.isEmpty() || !extraInSettlebook.isEmpty() || !platformAmountDrifts.isEmpty();
-		boolean hasErpDivergence = !missingInExternalErp.isEmpty() || !orphanInExternalErp.isEmpty() || !erpAmountDrifts.isEmpty();
-
-		Set<String> reasons = new LinkedHashSet<>();
-		String internalReason = String.valueOf(internalRun.details().getOrDefault("reasonCode", internalRun.status()));
-		boolean internalAlertable = Boolean.TRUE.equals(internalRun.details().get("alertable"));
-		if (!"MATCHED".equals(internalReason)) {
-			reasons.add(internalReason);
-		}
-		if (hasPlatformDrift) {
-			reasons.add("EXTERNAL_PLATFORM_DRIFT");
-		}
-		if (hasErpDivergence) {
-			reasons.add("ERP_LEDGER_DIVERGENCE");
-		}
-		if (reasons.isEmpty()) {
-			reasons.add("MATCHED");
-		}
-
-		boolean matched = "MATCHED".equals(internalRun.status()) && !hasPlatformDrift && !hasErpDivergence;
-		boolean alertable = hasPlatformDrift || hasErpDivergence || internalAlertable;
+		boolean isInternalAlertable = Boolean.TRUE.equals(internalRun.details().get("alertable"));
+		boolean isMatched = "MATCHED".equals(internalRun.status())
+			&& !platformAxis.hasDrift()
+			&& !erpAxis.hasDivergence();
+		boolean isAlertable = platformAxis.hasDrift() || erpAxis.hasDivergence() || isInternalAlertable;
 
 		return new ExternalGroundTruthReport(
 			businessDate,
-			matched ? "MATCHED" : "MISMATCHED",
-			alertable,
-			List.copyOf(reasons),
+			isMatched ? "MATCHED" : "MISMATCHED",
+			isAlertable,
+			reasonCodes,
 			internalRun,
 			externalPlatformOrders.size(),
 			internalOrders.size(),
 			externalErpVouchers.size(),
 			internalSentVouchers.size(),
+			platformAxis.missingInSettlebook(),
+			platformAxis.extraInSettlebook(),
+			platformAxis.amountDrifts(),
+			erpAxis.missingInExternalErp(),
+			erpAxis.orphanInExternalErp(),
+			erpAxis.amountDrifts()
+		);
+	}
+
+	private static PlatformAxisComparison comparePlatformStatementAxis(
+		List<ExternalPlatformOrderItem> externalPlatformOrders,
+		boolean verifyPlatformStatement,
+		List<InternalOrderRecord> internalOrders
+	) {
+		Map<String, Long> externalAmountsByOrderKey = indexExternalPlatformOrders(externalPlatformOrders);
+		List<String> missingInSettlebook = new ArrayList<>();
+		List<String> extraInSettlebook = new ArrayList<>();
+		List<String> platformAmountDrifts = new ArrayList<>();
+		Map<String, Long> internalAmountsByOrderKey = indexInternalOrders(internalOrders, extraInSettlebook);
+
+		if (verifyPlatformStatement) {
+			collectPlatformAxisDiscrepancies(
+				externalAmountsByOrderKey,
+				internalAmountsByOrderKey,
+				missingInSettlebook,
+				extraInSettlebook,
+				platformAmountDrifts
+			);
+		}
+		return new PlatformAxisComparison(
 			List.copyOf(missingInSettlebook),
 			List.copyOf(extraInSettlebook),
-			List.copyOf(platformAmountDrifts),
+			List.copyOf(platformAmountDrifts)
+		);
+	}
+
+	private static Map<String, Long> indexExternalPlatformOrders(
+		List<ExternalPlatformOrderItem> externalPlatformOrders
+	) {
+		Map<String, Long> externalAmountsByOrderKey = new LinkedHashMap<>();
+		for (ExternalPlatformOrderItem externalOrder : externalPlatformOrders) {
+			String orderKey = normalizeOrderKey(externalOrder.platformCode(), externalOrder.externalOrderId());
+			if (externalAmountsByOrderKey.put(orderKey, externalOrder.netPaymentKrw()) != null) {
+				throw new IllegalArgumentException("Duplicate external platform order key in statement: " + orderKey);
+			}
+		}
+		return externalAmountsByOrderKey;
+	}
+
+	private static Map<String, Long> indexInternalOrders(
+		List<InternalOrderRecord> internalOrders,
+		List<String> extraInSettlebook
+	) {
+		Map<String, Long> internalAmountsByOrderKey = new LinkedHashMap<>();
+		for (InternalOrderRecord internalOrder : internalOrders) {
+			String orderKey = normalizeOrderKey(internalOrder.platformCode(), internalOrder.externalOrderId());
+			if (internalAmountsByOrderKey.put(orderKey, internalOrder.netPaymentKrw()) != null) {
+				extraInSettlebook.add("DUPLICATE_INTERNAL:" + orderKey);
+			}
+		}
+		return internalAmountsByOrderKey;
+	}
+
+	private static void collectPlatformAxisDiscrepancies(
+		Map<String, Long> externalAmountsByOrderKey,
+		Map<String, Long> internalAmountsByOrderKey,
+		List<String> missingInSettlebook,
+		List<String> extraInSettlebook,
+		List<String> platformAmountDrifts
+	) {
+		for (Map.Entry<String, Long> externalEntry : externalAmountsByOrderKey.entrySet()) {
+			String orderKey = externalEntry.getKey();
+			Long externalNetAmountKrw = externalEntry.getValue();
+			Long internalNetAmountKrw = internalAmountsByOrderKey.get(orderKey);
+			if (internalNetAmountKrw == null) {
+				missingInSettlebook.add(orderKey);
+			} else if (!internalNetAmountKrw.equals(externalNetAmountKrw)) {
+				platformAmountDrifts.add(
+					orderKey + " (external=" + externalNetAmountKrw + ", internal=" + internalNetAmountKrw + ")"
+				);
+			}
+		}
+		for (String internalOrderKey : internalAmountsByOrderKey.keySet()) {
+			if (!externalAmountsByOrderKey.containsKey(internalOrderKey)) {
+				extraInSettlebook.add(internalOrderKey);
+			}
+		}
+	}
+
+	private static ErpAxisComparison compareExternalErpAxis(
+		List<InternalSentVoucherRecord> internalSentVouchers,
+		List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers
+	) {
+		List<String> missingInExternalErp = new ArrayList<>();
+		List<String> orphanInExternalErp = new ArrayList<>();
+		List<String> erpAmountDrifts = new ArrayList<>();
+
+		Map<String, InternalSentVoucherRecord> internalVouchersByKey = indexInternalSentVouchers(
+			internalSentVouchers,
+			missingInExternalErp
+		);
+		Map<String, VoucherDispatchService.ExternalErpVoucherSnapshot> externalVouchersByKey = indexExternalErpVouchers(
+			externalErpVouchers,
+			orphanInExternalErp
+		);
+		collectSentAgainstExternalErpDiscrepancies(
+			internalVouchersByKey,
+			externalVouchersByKey,
+			missingInExternalErp,
+			erpAmountDrifts
+		);
+		collectOrphanExternalErpVouchers(internalVouchersByKey, externalVouchersByKey, orphanInExternalErp);
+
+		return new ErpAxisComparison(
 			List.copyOf(missingInExternalErp),
 			List.copyOf(orphanInExternalErp),
 			List.copyOf(erpAmountDrifts)
 		);
+	}
+
+	private static Map<String, InternalSentVoucherRecord> indexInternalSentVouchers(
+		List<InternalSentVoucherRecord> internalSentVouchers,
+		List<String> missingInExternalErp
+	) {
+		Map<String, InternalSentVoucherRecord> internalVouchersByKey = new LinkedHashMap<>();
+		for (InternalSentVoucherRecord sentVoucher : internalSentVouchers) {
+			String idempotencyKey = sentVoucher.idempotencyKey().trim();
+			if (internalVouchersByKey.put(idempotencyKey, sentVoucher) != null) {
+				missingInExternalErp.add("DUPLICATE_INTERNAL_VOUCHER:" + idempotencyKey);
+			}
+		}
+		return internalVouchersByKey;
+	}
+
+	private static Map<String, VoucherDispatchService.ExternalErpVoucherSnapshot> indexExternalErpVouchers(
+		List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers,
+		List<String> orphanInExternalErp
+	) {
+		Map<String, VoucherDispatchService.ExternalErpVoucherSnapshot> externalVouchersByKey = new LinkedHashMap<>();
+		for (VoucherDispatchService.ExternalErpVoucherSnapshot externalVoucher : externalErpVouchers) {
+			String idempotencyKey = externalVoucher.idempotencyKey().trim();
+			if (externalVouchersByKey.put(idempotencyKey, externalVoucher) != null) {
+				orphanInExternalErp.add("DUPLICATE_EXTERNAL_ERP:" + idempotencyKey);
+			}
+		}
+		return externalVouchersByKey;
+	}
+
+	private static void collectSentAgainstExternalErpDiscrepancies(
+		Map<String, InternalSentVoucherRecord> internalVouchersByKey,
+		Map<String, VoucherDispatchService.ExternalErpVoucherSnapshot> externalVouchersByKey,
+		List<String> missingInExternalErp,
+		List<String> erpAmountDrifts
+	) {
+		for (Map.Entry<String, InternalSentVoucherRecord> sentEntry : internalVouchersByKey.entrySet()) {
+			String idempotencyKey = sentEntry.getKey();
+			InternalSentVoucherRecord sentVoucher = sentEntry.getValue();
+			VoucherDispatchService.ExternalErpVoucherSnapshot externalVoucher = externalVouchersByKey.get(idempotencyKey);
+			if (externalVoucher == null) {
+				missingInExternalErp.add(idempotencyKey);
+			} else if (externalVoucher.totalAmountKrw() != sentVoucher.totalDebitKrw()) {
+				erpAmountDrifts.add(
+					idempotencyKey
+						+ " (external=" + externalVoucher.totalAmountKrw()
+						+ ", internal=" + sentVoucher.totalDebitKrw() + ")"
+				);
+			}
+		}
+	}
+
+	private static void collectOrphanExternalErpVouchers(
+		Map<String, InternalSentVoucherRecord> internalVouchersByKey,
+		Map<String, VoucherDispatchService.ExternalErpVoucherSnapshot> externalVouchersByKey,
+		List<String> orphanInExternalErp
+	) {
+		for (Map.Entry<String, VoucherDispatchService.ExternalErpVoucherSnapshot> externalEntry : externalVouchersByKey.entrySet()) {
+			String idempotencyKey = externalEntry.getKey();
+			if (internalVouchersByKey.containsKey(idempotencyKey)) {
+				continue;
+			}
+			String externalVoucherNo = externalEntry.getValue().externalVoucherNo();
+			String orphanLabel = externalVoucherNo.isBlank()
+				? idempotencyKey
+				: idempotencyKey + " (" + externalVoucherNo + ")";
+			orphanInExternalErp.add(orphanLabel);
+		}
+	}
+
+	private static List<String> classifyReasonCodes(
+		ReconciliationService.ReconciliationRunView internalRun,
+		boolean hasPlatformDrift,
+		boolean hasErpDivergence
+	) {
+		Set<String> reasonCodes = new LinkedHashSet<>();
+		String internalReasonCode = String.valueOf(internalRun.details().getOrDefault("reasonCode", internalRun.status()));
+		if (!"MATCHED".equals(internalReasonCode)) {
+			reasonCodes.add(internalReasonCode);
+		}
+		if (hasPlatformDrift) {
+			reasonCodes.add("EXTERNAL_PLATFORM_DRIFT");
+		}
+		if (hasErpDivergence) {
+			reasonCodes.add("ERP_LEDGER_DIVERGENCE");
+		}
+		if (reasonCodes.isEmpty()) {
+			reasonCodes.add("MATCHED");
+		}
+		return List.copyOf(reasonCodes);
+	}
+
+	private record PlatformAxisComparison(
+		List<String> missingInSettlebook,
+		List<String> extraInSettlebook,
+		List<String> amountDrifts
+	) {
+		boolean hasDrift() {
+			return !missingInSettlebook.isEmpty() || !extraInSettlebook.isEmpty() || !amountDrifts.isEmpty();
+		}
+	}
+
+	private record ErpAxisComparison(
+		List<String> missingInExternalErp,
+		List<String> orphanInExternalErp,
+		List<String> amountDrifts
+	) {
+		boolean hasDivergence() {
+			return !missingInExternalErp.isEmpty() || !orphanInExternalErp.isEmpty() || !amountDrifts.isEmpty();
+		}
 	}
 
 	private static String normalizeOrderKey(String platformCode, String externalOrderId) {

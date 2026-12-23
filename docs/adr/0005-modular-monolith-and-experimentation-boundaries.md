@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-22'
-updated_date: '2026-12-22'
+updated_date: '2026-12-23'
 ---
 
 # ADR-0005: 모듈러 모놀리스(Modular Monolith) 4개 바운디드 컨텍스트 경계 및 실험 아키텍처
@@ -16,6 +16,8 @@ updated_date: '2026-12-22'
   - [ArchitectureBoundaryTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/ArchitectureBoundaryTest.java)
   - [UserAuthenticatedEvent.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/event/UserAuthenticatedEvent.java)
   - [TenantOnboardedEvent.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/event/TenantOnboardedEvent.java)
+  - [TenantDirectoryLookup.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/TenantDirectoryLookup.java)
+  - [TenantDirectoryService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/admin/TenantDirectoryService.java)
   - [AuthService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/AuthService.java)
   - [TenantOnboardingService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/admin/TenantOnboardingService.java)
 
@@ -41,7 +43,7 @@ updated_date: '2026-12-22'
 | :--- | :--- | :--- | :--- |
 | **1. Settlement Core (정산 핵심)** | `settlement`, `ingestion`, `order`, `accounting`, `reconciliation`, `voucher`, `outbox` | 도메인 주도 설계(Domain-Driven Design) + JPA 단건 쓰기(`@Version`/`@Immutable`) + jOOQ 대량 읽기·대사 | `kernel`, `tenancy`, `feature`, `audit`, `domain.*`만 참조. `analytics`·`experiment` 참조 금지 |
 | **2. Identity & Tenant (인증·테넌트)** | `security`, `admin`, `tenancy`, `feature` | 얇은 응용 서비스(Transaction Script) + PostgreSQL 행 수준 보안(Row-Level Security) + OpenFeature 포트 | 로그인·온보딩 커밋 후 순수 커널 이벤트(`UserAuthenticatedEvent`, `TenantOnboardedEvent`) 발행. `analytics`·`experiment` 직접 참조 금지 |
-| **3. Growth & Experimentation (유입·실험·분석)** | `analytics` | 추가 전용(Append-Only) 수집 + 순수 jOOQ SQL 집계 + 테넌트별 실험 레지스트리 CRUD | `feature` 조회 포트 구현 및 `kernel.event` 구독. 정산 핵심 7개 패키지·`admin`·`experiment`·`maintenance` 직접 참조 금지 |
+| **3. Growth & Experimentation (유입·실험·분석)** | `analytics` | 추가 전용(Append-Only) 수집 + 순수 jOOQ SQL 집계 + 테넌트별 실험 레지스트리 CRUD | `feature` 조회 포트·`tenancy.TenantDirectoryLookup` 읽기 전용 포트 및 `kernel.event` 구독. 정산 핵심 7개 패키지·`admin`·`experiment`·`maintenance` 및 타 컨텍스트 영속성(`domain.tenant`·`domain.settlement` 등) 직접 참조 금지 |
 | **4. Ops & Lab (감사·보존·실험실)** | `audit`, `maintenance`, `experiment` | 불변 감사 원장(리프 서비스) + 제한 배치 보존 + 격리된 동시성/카오스 실험실 | `audit`은 비즈니스 컨텍스트에 일절 의존하지 않는 순수 리프(Leaf) 모듈 유지 |
 
 ### 2-2. 순수 공유 커널 도메인 이벤트 (`com.settlebook.api.kernel.event`)
@@ -60,7 +62,7 @@ updated_date: '2026-12-22'
 
 ## 3. 무엇으로 확인하는가 (Verify · 판정 기준)
 
-1. [ArchitectureBoundaryTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/ArchitectureBoundaryTest.java)의 42개 ArchUnit 규칙(기존 37개 + 신규 4개 컨텍스트 경계 및 순수 커널 이벤트 5개 규칙)이 빌드 시점에 위반 0건으로 통과합니다.
+1. [ArchitectureBoundaryTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/ArchitectureBoundaryTest.java)의 43개 ArchUnit 규칙(기존 37개 + 4개 컨텍스트 경계·순수 커널 이벤트·`analytics` 타 컨텍스트 영속성 차단 6개 규칙)이 빌드 시점에 위반 0건으로 통과합니다.
 2. [ModularMonolithDomainEventTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/ModularMonolithDomainEventTest.java)가 `UserAuthenticatedEvent`·`TenantOnboardedEvent`의 불변식 가드와 로그인·온보딩 성공 시 실제 이벤트 발행을 검증합니다.
 3. 모든 신규·리팩토링 코드는 전역 서술형 명명 규칙(`descriptive-code-naming.md`)과 `source-header lint --strict .`을 통과합니다.
 

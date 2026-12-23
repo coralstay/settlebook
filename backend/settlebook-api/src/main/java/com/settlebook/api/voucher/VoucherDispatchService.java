@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 외부 회계 전사적 자원 관리 시스템의 지연·장애가 데이터베이스 커넥션 풀 고갈로 전파되지 않게 트랜잭션 경계를 격리하고,
 //   상태 전이 규칙은 AccountingVoucher 도메인 객체에 위임하며, DAILY_STORE_BATCH 정책에서는 영업일·매장별 합산 전표를 원자 생성해야 한다.
@@ -90,6 +90,26 @@ public class VoucherDispatchService {
 		long totalDebitKrw,
 		List<AccountingErpClient.ErpVoucherLine> aggregatedLines
 	) {
+	}
+
+	private sealed interface ErpDispatchAttemptResult
+		permits ErpPosted, ErpRecovered, ErpDeferred, ErpFailed {
+	}
+
+	private record ErpPosted(String externalVoucherNo) implements ErpDispatchAttemptResult {
+	}
+
+	private record ErpRecovered(String externalVoucherNo) implements ErpDispatchAttemptResult {
+	}
+
+	private record ErpDeferred(
+		@Nullable String metricOutcome,
+		String deferralReason,
+		@Nullable String warningMessage
+	) implements ErpDispatchAttemptResult {
+	}
+
+	private record ErpFailed(String errorReason) implements ErpDispatchAttemptResult {
 	}
 
 	private final Set<UUID> activeBatchReplays = ConcurrentHashMap.newKeySet();
@@ -203,9 +223,9 @@ public class VoucherDispatchService {
 			DispatchOutcome outcome = executeDispatch(tenantId, voucherId);
 			created.complete(outcome);
 			return outcome;
-		} catch (Throwable ex) {
-			created.completeExceptionally(ex);
-			throw ex;
+		} catch (Throwable dispatchThrowable) {
+			created.completeExceptionally(dispatchThrowable);
+			throw dispatchThrowable;
 		} finally {
 			inFlightDispatches.remove(key, created);
 		}
@@ -214,115 +234,164 @@ public class VoucherDispatchService {
 	private DispatchOutcome awaitCoalescedDispatch(CompletableFuture<DispatchOutcome> inFlight) {
 		try {
 			return inFlight.join();
-		} catch (CompletionException ex) {
-			if (ex.getCause() instanceof RuntimeException runtime) {
-				throw runtime;
+		} catch (CompletionException completionException) {
+			if (completionException.getCause() instanceof RuntimeException runtimeException) {
+				throw runtimeException;
 			}
-			throw new IllegalStateException("Coalesced voucher dispatch failed", ex.getCause());
+			throw new IllegalStateException("Coalesced voucher dispatch failed", completionException.getCause());
 		}
 	}
 
 	private DispatchOutcome executeDispatch(UUID tenantId, UUID voucherId) {
 		// Step 1: Reconstitute rich AccountingVoucher + balanced ERP payload inside a short RLS transaction
-		VoucherRepository.VoucherDispatchBundle bundle = tenantTx.executeAsTenant(
+		VoucherRepository.VoucherDispatchBundle dispatchBundle = tenantTx.executeAsTenant(
 			tenantId,
 			() -> voucherRepository.findForDispatch(tenantId, voucherId)
 		).orElseThrow(() -> new NoSuchElementException("Accounting voucher not found: " + voucherId));
-		AccountingVoucher voucher = bundle.voucher();
+		AccountingVoucher voucher = dispatchBundle.voucher();
 		if (voucher.isAlreadySent()) { // ---- 1
 			return DispatchOutcome.from(voucher);
 		}
 
 		// Step 2: Invoke external Accounting ERP OUTSIDE database transaction via bulkhead + Resilience4j CircuitBreaker
+		ErpDispatchAttemptResult attemptResult = invokeExternalErpUnderBulkhead(tenantId, dispatchBundle);
+
+		// Step 3: Persist resulting state under FOR UPDATE outside the ERP bulkhead so concurrent workers
+		// never hold ERP permits during DB commit, lose attemptCount increments, or regress DEAD_LETTER/SENT rows.
+		return persistDispatchOutcome(tenantId, voucherId, voucher, attemptResult);
+	}
+
+	private ErpDispatchAttemptResult invokeExternalErpUnderBulkhead(
+		UUID tenantId,
+		VoucherRepository.VoucherDispatchBundle dispatchBundle
+	) {
+		AccountingVoucher voucher = dispatchBundle.voucher();
 		boolean permitAcquired = false;
-		String recoveredExternalNo = null;
-		AccountingErpClient.ErpVoucherResponse response = null;
 		try {
 			permitAcquired = erpBulkhead.tryAcquire(properties.bulkheadMaxWait().toMillis(), TimeUnit.MILLISECONDS);
 			if (!permitAcquired) {
-				OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-				log.warn("ERP bulkhead saturated; deferring voucherId={} without consuming attemptCount", voucher.id());
-				recordDispatchMetric("DEFERRED_BULKHEAD");
-				return applyLockedTransition(
-					tenantId, voucherId,
-					fresh -> fresh.recordTransientDeferral("ERP_BULKHEAD_SATURATED: max concurrent ERP calls reached", now)
+				return new ErpDeferred(
+					"DEFERRED_BULKHEAD",
+					"ERP_BULKHEAD_SATURATED: max concurrent ERP calls reached",
+					"ERP bulkhead saturated; deferring voucherId=" + voucher.id() + " without consuming attemptCount"
 				);
 			}
-
-			// Step 1.5 (Read-Before-Retry): Guarded by the ERP bulkhead and skipped while CircuitBreaker is OPEN/FORCED_OPEN
-			// so a degraded ERP is never hammered by unthrottled GET probes.
-			CircuitBreaker.State cbState = erpCircuitBreaker.getState();
-			if (
-				(voucher.attemptCount() > 0 || voucher.status() != VoucherStatus.PENDING)
-					&& cbState != CircuitBreaker.State.OPEN
-					&& cbState != CircuitBreaker.State.FORCED_OPEN
-			) {
-				Optional<String> alreadyPostedNo = probeExistingVoucherOnErp(tenantId, voucher);
-				if (alreadyPostedNo.isPresent()) {
-					recoveredExternalNo = alreadyPostedNo.get();
-				}
+			Optional<String> recoveredExternalVoucherNo = tryRecoverAlreadyPostedVoucher(tenantId, voucher);
+			if (recoveredExternalVoucherNo.isPresent()) {
+				return new ErpRecovered(recoveredExternalVoucherNo.get());
 			}
-
-			if (recoveredExternalNo == null) {
-				response = erpCircuitBreaker.executeSupplier(() -> { // ---- 2
-					AccountingErpClient.ErpVoucherResponse raw = erpClient.postVoucher(bundle.erpRequest());
-					if (raw == null || raw.externalVoucherNo() == null || raw.externalVoucherNo().isBlank()) {
-						throw new IllegalStateException("ERP returned empty externalVoucherNo");
-					}
-					if (raw.externalVoucherNo().length() > MAX_EXTERNAL_VOUCHER_NO_LENGTH) {
-						throw new IllegalStateException(
-							"ERP returned oversized externalVoucherNo length=" + raw.externalVoucherNo().length()
-						);
-					}
-					return raw;
-				});
-			}
-		} catch (InterruptedException ie) {
+			AccountingErpClient.ErpVoucherResponse erpResponse = postVoucherThroughCircuitBreaker(dispatchBundle.erpRequest());
+			return new ErpPosted(erpResponse.externalVoucherNo());
+		} catch (InterruptedException interruptedException) {
 			Thread.currentThread().interrupt();
-			OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-			return applyLockedTransition(
-				tenantId, voucherId,
-				fresh -> fresh.recordTransientDeferral("DISPATCH_INTERRUPTED", now)
+			return new ErpDeferred(null, "DISPATCH_INTERRUPTED", null);
+		} catch (CallNotPermittedException circuitBreakerException) {
+			return new ErpDeferred(
+				"DEFERRED_CIRCUIT_OPEN",
+				"CIRCUIT_BREAKER_OPEN: " + circuitBreakerException.getMessage(),
+				"ERP circuit breaker OPEN; deferring voucherId=" + voucher.id()
+					+ " without consuming attemptCount=" + voucher.attemptCount()
+					+ " cbState=" + erpCircuitBreaker.getState()
 			);
-		} catch (CallNotPermittedException cbEx) {
-			OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-			log.warn("ERP circuit breaker OPEN; deferring voucherId={} without consuming attemptCount={} cbState={}",
-				voucher.id(), voucher.attemptCount(), erpCircuitBreaker.getState());
-			recordDispatchMetric("DEFERRED_CIRCUIT_OPEN");
-			return applyLockedTransition(
-				tenantId, voucherId,
-				fresh -> fresh.recordTransientDeferral("CIRCUIT_BREAKER_OPEN: " + cbEx.getMessage(), now)
-			);
-		} catch (Exception ex) {
-			String errorReason = ex.getClass().getSimpleName() + ": " + ex.getMessage();
-			OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-			DispatchOutcome outcome = applyLockedTransition(
-				tenantId, voucherId,
-				fresh -> fresh.recordDispatchFailure(errorReason, properties.maxVoucherAttempts(), now) // ---- 3
-			);
-			recordDispatchMetric(outcome.status());
-			log.warn("ERP voucher dispatch failed voucherId={} status={} cbState={} reason={}",
-				voucher.id(), outcome.status(), erpCircuitBreaker.getState(), outcome.error());
-			return outcome;
+		} catch (Exception dispatchException) {
+			String errorReason = dispatchException.getClass().getSimpleName() + ": " + dispatchException.getMessage();
+			return new ErpFailed(errorReason);
 		} finally {
 			if (permitAcquired) {
 				erpBulkhead.release();
 			}
 		}
+	}
 
-		// Step 3: Persist SENT state under FOR UPDATE outside the ERP bulkhead and failure catch so concurrent workers
-		// never hold ERP permits during DB commit, lose attemptCount increments, or regress DEAD_LETTER/SENT rows.
-		OffsetDateTime sentAt = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-		if (recoveredExternalNo != null) {
-			String existingNo = recoveredExternalNo;
-			log.info("Read-before-retry recovered already-posted ERP voucherId={} externalVoucherNo={}",
-				voucher.id(), existingNo);
-			recordDispatchMetric("RECOVERED_SENT");
-			return applyLockedTransition(tenantId, voucherId, fresh -> fresh.markSent(existingNo, sentAt));
+	private Optional<String> tryRecoverAlreadyPostedVoucher(UUID tenantId, AccountingVoucher voucher) {
+		// Guarded by the ERP bulkhead and skipped while CircuitBreaker is OPEN/FORCED_OPEN
+		// so a degraded ERP is never hammered by unthrottled GET probes.
+		CircuitBreaker.State circuitBreakerState = erpCircuitBreaker.getState();
+		boolean isRetryAttempt = voucher.attemptCount() > 0 || voucher.status() != VoucherStatus.PENDING;
+		boolean isCircuitOpen = circuitBreakerState == CircuitBreaker.State.OPEN
+			|| circuitBreakerState == CircuitBreaker.State.FORCED_OPEN;
+		if (!isRetryAttempt || isCircuitOpen) {
+			return Optional.empty();
 		}
-		String externalNo = response.externalVoucherNo();
-		recordDispatchMetric("SENT");
-		return applyLockedTransition(tenantId, voucherId, fresh -> fresh.markSent(externalNo, sentAt));
+		return probeExistingVoucherOnErp(tenantId, voucher);
+	}
+
+	private AccountingErpClient.ErpVoucherResponse postVoucherThroughCircuitBreaker(
+		AccountingErpClient.ErpVoucherRequest erpRequest
+	) {
+		return erpCircuitBreaker.executeSupplier(() -> { // ---- 2
+			AccountingErpClient.ErpVoucherResponse rawResponse = erpClient.postVoucher(erpRequest);
+			if (rawResponse == null || rawResponse.externalVoucherNo() == null || rawResponse.externalVoucherNo().isBlank()) {
+				throw new IllegalStateException("ERP returned empty externalVoucherNo");
+			}
+			if (rawResponse.externalVoucherNo().length() > MAX_EXTERNAL_VOUCHER_NO_LENGTH) {
+				throw new IllegalStateException(
+					"ERP returned oversized externalVoucherNo length=" + rawResponse.externalVoucherNo().length()
+				);
+			}
+			return rawResponse;
+		});
+	}
+
+	private DispatchOutcome persistDispatchOutcome(
+		UUID tenantId,
+		UUID voucherId,
+		AccountingVoucher voucher,
+		ErpDispatchAttemptResult attemptResult
+	) {
+		OffsetDateTime currentUtcTime = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+		return switch (attemptResult) {
+			case ErpRecovered recovered -> {
+				log.info(
+					"Read-before-retry recovered already-posted ERP voucherId={} externalVoucherNo={}",
+					voucher.id(),
+					recovered.externalVoucherNo()
+				);
+				recordDispatchMetric("RECOVERED_SENT");
+				yield applyLockedTransition(
+					tenantId,
+					voucherId,
+					freshVoucher -> freshVoucher.markSent(recovered.externalVoucherNo(), currentUtcTime)
+				);
+			}
+			case ErpPosted posted -> {
+				recordDispatchMetric("SENT");
+				yield applyLockedTransition(
+					tenantId,
+					voucherId,
+					freshVoucher -> freshVoucher.markSent(posted.externalVoucherNo(), currentUtcTime)
+				);
+			}
+			case ErpDeferred deferred -> {
+				if (deferred.warningMessage() != null) {
+					log.warn("{}", deferred.warningMessage());
+				}
+				if (deferred.metricOutcome() != null) {
+					recordDispatchMetric(deferred.metricOutcome());
+				}
+				yield applyLockedTransition(
+					tenantId,
+					voucherId,
+					freshVoucher -> freshVoucher.recordTransientDeferral(deferred.deferralReason(), currentUtcTime)
+				);
+			}
+			case ErpFailed failed -> {
+				DispatchOutcome failedOutcome = applyLockedTransition(
+					tenantId,
+					voucherId,
+					freshVoucher -> freshVoucher.recordDispatchFailure(failed.errorReason(), properties.maxVoucherAttempts(), currentUtcTime) // ---- 3
+				);
+				recordDispatchMetric(failedOutcome.status());
+				log.warn(
+					"ERP voucher dispatch failed voucherId={} status={} cbState={} reason={}",
+					voucher.id(),
+					failedOutcome.status(),
+					erpCircuitBreaker.getState(),
+					failedOutcome.error()
+				);
+				yield failedOutcome;
+			}
+		};
 	}
 
 	private void recordDispatchMetric(String outcome) {
@@ -342,13 +411,15 @@ public class VoucherDispatchService {
 				return Optional.empty();
 			}
 			return lookup.vouchers().stream()
-				.filter(v -> voucher.idempotencyKey().equals(v.idempotencyKey()))
+				.filter(storedVoucher -> voucher.idempotencyKey().equals(storedVoucher.idempotencyKey()))
 				.map(AccountingErpClient.ErpStoredVoucher::externalVoucherNo)
-				.filter(no -> no != null && !no.isBlank() && no.length() <= MAX_EXTERNAL_VOUCHER_NO_LENGTH)
+				.filter(externalVoucherNumber -> externalVoucherNumber != null
+					&& !externalVoucherNumber.isBlank()
+					&& externalVoucherNumber.length() <= MAX_EXTERNAL_VOUCHER_NO_LENGTH)
 				.findFirst();
-		} catch (Exception ex) {
+		} catch (Exception probeException) {
 			// Best-effort probe: if external ERP lacks GET lookup or is temporarily unreachable, fall through to guarded POST
-			log.debug("Read-before-retry ERP lookup skipped for voucherId={}: {}", voucher.id(), ex.getMessage());
+			log.debug("Read-before-retry ERP lookup skipped for voucherId={}: {}", voucher.id(), probeException.getMessage());
 			return Optional.empty();
 		}
 	}
@@ -370,13 +441,13 @@ public class VoucherDispatchService {
 			return List.of();
 		}
 		return lookup.vouchers().stream()
-			.filter(v -> v.idempotencyKey() != null && !v.idempotencyKey().isBlank())
-			.map(v -> new ExternalErpVoucherSnapshot(
-				v.externalVoucherNo() != null ? v.externalVoucherNo() : "",
-				v.idempotencyKey(),
-				v.businessDate() != null ? v.businessDate() : businessDate,
-				v.entryType() != null ? v.entryType() : "ORIGINAL",
-				v.totalAmountKrw()
+			.filter(storedVoucher -> storedVoucher.idempotencyKey() != null && !storedVoucher.idempotencyKey().isBlank())
+			.map(storedVoucher -> new ExternalErpVoucherSnapshot(
+				storedVoucher.externalVoucherNo() != null ? storedVoucher.externalVoucherNo() : "",
+				storedVoucher.idempotencyKey(),
+				storedVoucher.businessDate() != null ? storedVoucher.businessDate() : businessDate,
+				storedVoucher.entryType() != null ? storedVoucher.entryType() : "ORIGINAL",
+				storedVoucher.totalAmountKrw()
 			))
 			.toList();
 	}
@@ -509,15 +580,17 @@ public class VoucherDispatchService {
 		}
 		String memo = "DAILY_BATCH(" + entries.size() + "건)";
 		List<AccountingErpClient.ErpVoucherLine> aggregatedLines = summedAmounts.entrySet().stream()
-			.sorted((a, b) -> {
-				int sideCmp = a.getKey().entrySide().compareTo(b.getKey().entrySide());
-				return sideCmp != 0 ? sideCmp : a.getKey().accountCode().compareTo(b.getKey().accountCode());
+			.sorted((leftEntry, rightEntry) -> {
+				int sideComparison = leftEntry.getKey().entrySide().compareTo(rightEntry.getKey().entrySide());
+				return sideComparison != 0
+					? sideComparison
+					: leftEntry.getKey().accountCode().compareTo(rightEntry.getKey().accountCode());
 			})
-			.map(e -> new AccountingErpClient.ErpVoucherLine(
-				e.getKey().entrySide(),
-				e.getKey().accountCode(),
-				accountNames.get(e.getKey()),
-				e.getValue(),
+			.map(aggregatedEntry -> new AccountingErpClient.ErpVoucherLine(
+				aggregatedEntry.getKey().entrySide(),
+				aggregatedEntry.getKey().accountCode(),
+				accountNames.get(aggregatedEntry.getKey()),
+				aggregatedEntry.getValue(),
 				memo
 			))
 			.toList();
