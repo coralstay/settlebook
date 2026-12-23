@@ -127,9 +127,7 @@ public class SessionTokenService {
 			clock.instant()
 		);
 		securityAuditService.recordCommitted(existingToken.getTenantId(), AuditEventCommand.withActor(
-			existingToken.getUserId(),
-			"session:" + existingToken.getUserId(),
-			"USER",
+			AuditEventCommand.AuditActor.of(existingToken.getUserId(), "session:" + existingToken.getUserId(), "USER"),
 			SecurityAuditService.CATEGORY_AUTH,
 			"AUTH_LOGOUT",
 			"REFRESH_FAMILY",
@@ -193,9 +191,7 @@ public class SessionTokenService {
 		String detail
 	) {
 		securityAuditService.recordCommitted(user.getTenantId(), AuditEventCommand.withActor(
-			user.getId(),
-			user.getEmail(),
-			user.getRole(),
+			AuditEventCommand.AuditActor.of(user.getId(), user.getEmail(), user.getRole()),
 			SecurityAuditService.CATEGORY_AUTH,
 			action,
 			targetType,
@@ -209,9 +205,7 @@ public class SessionTokenService {
 		countAuthAttempt("unknown_account");
 		log.warn("Authentication failed: unknown account email={}", SecurityAuditService.maskEmail(email));
 		securityAuditService.recordCommitted(null, AuditEventCommand.withActor(
-			null,
-			email,
-			"ANONYMOUS",
+			AuditEventCommand.AuditActor.of(null, email, "ANONYMOUS"),
 			SecurityAuditService.CATEGORY_AUTH,
 			"AUTH_LOGIN_FAILURE",
 			"USER",
@@ -281,9 +275,7 @@ public class SessionTokenService {
 			revokedCount
 		);
 		securityAuditService.recordCommitted(attempt.reuseTenantId(), AuditEventCommand.withActor(
-			attempt.reuseUserId(),
-			"session:" + attempt.reuseUserId(),
-			"USER",
+			AuditEventCommand.AuditActor.of(attempt.reuseUserId(), "session:" + attempt.reuseUserId(), "USER"),
 			SecurityAuditService.CATEGORY_AUTH,
 			"AUTH_REFRESH_REUSE_DETECTED",
 			"REFRESH_FAMILY",

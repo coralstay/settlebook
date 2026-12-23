@@ -1,11 +1,11 @@
 // ---
 // title: settlebook-api/feature/FeatureProperties
 // description: 'settlebook.features.* 환경·리비전·전역 오버라이드·역할별·테넌트별 기능 권한 및 실험 비율 설정 바인딩 모델'
-// authors: [coralstay]
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 단일 수동 배포 산출물 위에서 코드 수정 없이 환경 변수(K_REVISION 포함)나 설정 오버라이드만으로
 //   운영·개발 노출, 테넌트·역할별 맞춤 기능, A/B 실험 비율(0~100%)을 안전하게 제어해야 한다.
@@ -33,33 +33,12 @@ public record FeatureProperties(
 ) {
 	@ConstructorBinding
 	public FeatureProperties {
-		environment = (environment == null || environment.isBlank()) ? "prod" : environment.trim();
-		overrides = overrides == null ? Map.of() : Map.copyOf(overrides);
-		roleEntitlements = roleEntitlements == null ? Map.of() : Map.copyOf(roleEntitlements);
-		tenantEntitlements = tenantEntitlements == null ? Map.of() : Map.copyOf(tenantEntitlements);
-		String normalizedRevision = (revision == null || revision.isBlank()) ? "local" : revision.trim();
-		if (normalizedRevision.length() > 128) {
-			normalizedRevision = normalizedRevision.substring(0, 128);
-		}
-		revision = normalizedRevision;
-		if (experimentRollouts == null || experimentRollouts.isEmpty()) {
-			experimentRollouts = Map.of();
-		} else {
-			Map<String, Integer> validated = new LinkedHashMap<>();
-			for (Map.Entry<String, Integer> entry : experimentRollouts.entrySet()) {
-				if (entry.getKey() == null || entry.getKey().isBlank() || entry.getValue() == null) {
-					continue;
-				}
-				int pct = entry.getValue();
-				if (pct < 0 || pct > 100) {
-					throw new IllegalArgumentException(
-						"experimentRollouts percentage must be between 0 and 100 for key=" + entry.getKey()
-					);
-				}
-				validated.put(entry.getKey().trim().toLowerCase(Locale.ROOT), pct);
-			}
-			experimentRollouts = Map.copyOf(validated);
-		}
+		environment = defaultIfBlank(environment, "prod");
+		overrides = copyMapOrEmpty(overrides);
+		roleEntitlements = copyMapOrEmpty(roleEntitlements);
+		tenantEntitlements = copyMapOrEmpty(tenantEntitlements);
+		revision = normalizeRevision(revision);
+		experimentRollouts = validateExperimentRollouts(experimentRollouts);
 	}
 
 	public FeatureProperties(
@@ -69,5 +48,42 @@ public record FeatureProperties(
 		Map<String, Map<String, Boolean>> tenantEntitlements
 	) {
 		this(environment, overrides, roleEntitlements, tenantEntitlements, "local", Map.of());
+	}
+
+	private static String defaultIfBlank(String candidate, String fallback) {
+		return (candidate == null || candidate.isBlank()) ? fallback : candidate.trim();
+	}
+
+	private static <K, V> Map<K, V> copyMapOrEmpty(Map<K, V> source) {
+		return source == null ? Map.of() : Map.copyOf(source);
+	}
+
+	private static String normalizeRevision(String rawRevision) {
+		String normalized = defaultIfBlank(rawRevision, "local");
+		return normalized.length() > 128 ? normalized.substring(0, 128) : normalized;
+	}
+
+	private static Map<String, Integer> validateExperimentRollouts(Map<String, Integer> rawRollouts) {
+		if (rawRollouts == null || rawRollouts.isEmpty()) {
+			return Map.of();
+		}
+		Map<String, Integer> validated = new LinkedHashMap<>();
+		for (Map.Entry<String, Integer> entry : rawRollouts.entrySet()) {
+			if (isBlankKeyOrNullValue(entry)) {
+				continue;
+			}
+			int percentage = entry.getValue();
+			if (percentage < 0 || percentage > 100) {
+				throw new IllegalArgumentException(
+					"experimentRollouts percentage must be between 0 and 100 for key=" + entry.getKey()
+				);
+			}
+			validated.put(entry.getKey().trim().toLowerCase(Locale.ROOT), percentage);
+		}
+		return Map.copyOf(validated);
+	}
+
+	private static boolean isBlankKeyOrNullValue(Map.Entry<String, Integer> entry) {
+		return entry.getKey() == null || entry.getKey().isBlank() || entry.getValue() == null;
 	}
 }

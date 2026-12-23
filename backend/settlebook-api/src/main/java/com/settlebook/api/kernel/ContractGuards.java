@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 모든 요청·응답 DTO에 Lombok @NonNull로 null을 차단하더라도 빈 문자열, 음수 건수, 허용되지 않은 상태 코드,
 //   가변 컬렉션 변조 같은 경계 위반을 개별 레코드마다 제각각 작성하면 누락·불일치가 생긴다.
@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Pure-JDK guard clause utilities for DTO and domain compact constructors.
@@ -53,6 +54,33 @@ public final class ContractGuards {
 			throw new IllegalArgumentException(
 				field + " length must be <= " + maxLength + ", got " + value.length()
 			);
+		}
+		return value;
+	}
+
+	public static String requireOptionalMaxLength(String value, int maxLength, String field) {
+		if (value == null) {
+			return null;
+		}
+		if (value.length() > maxLength) {
+			throw new IllegalArgumentException(
+				field + " length must be <= " + maxLength + ", got " + value.length()
+			);
+		}
+		return value;
+	}
+
+	public static String requireOptionalAllowed(String value, Set<String> allowed, String field) {
+		if (value == null) {
+			return null;
+		}
+		return requireAllowed(value, allowed, field);
+	}
+
+	public static String requirePattern(String value, Pattern pattern, String field, String expectedFormat) {
+		requireNonBlank(value, field);
+		if (!pattern.matcher(value).matches()) {
+			throw new IllegalArgumentException(field + " must match " + expectedFormat);
 		}
 		return value;
 	}
@@ -88,16 +116,17 @@ public final class ContractGuards {
 		if (to != null) {
 			requireBusinessDateWindow(to, "to");
 		}
-		if (from != null && to != null) {
-			if (from.isAfter(to)) {
-				throw new IllegalArgumentException("from must not be after to");
-			}
-			long spanDays = ChronoUnit.DAYS.between(from, to);
-			if (spanDays > maxDays) {
-				throw new IllegalArgumentException(
-					rangeName + " date range must not exceed " + maxDays + " days, got " + spanDays + " days"
-				);
-			}
+		if (from == null || to == null) {
+			return;
+		}
+		if (from.isAfter(to)) {
+			throw new IllegalArgumentException("from must not be after to");
+		}
+		long spanDays = ChronoUnit.DAYS.between(from, to);
+		if (spanDays > maxDays) {
+			throw new IllegalArgumentException(
+				rangeName + " date range must not exceed " + maxDays + " days, got " + spanDays + " days"
+			);
 		}
 	}
 
@@ -144,6 +173,29 @@ public final class ContractGuards {
 		return value;
 	}
 
+	public static long requireLongRange(long value, long min, long max, String field) {
+		if (value < min || value > max) {
+			throw new IllegalArgumentException(field + " must be between " + min + " and " + max + ", got: " + value);
+		}
+		return value;
+	}
+
+	public static double requireFiniteNonNegative(double value, String field) {
+		if (!Double.isFinite(value) || value < 0.0) {
+			throw new IllegalArgumentException(field + " must be finite and >= 0, got: " + value);
+		}
+		return value;
+	}
+
+	public static double requireFiniteRange(double value, double min, double max, String field) {
+		if (!Double.isFinite(value) || value < min || value > max) {
+			throw new IllegalArgumentException(
+				field + " must be finite and between " + min + " and " + max + ", got: " + value
+			);
+		}
+		return value;
+	}
+
 	public static <T> List<T> immutableList(List<T> source, String field) {
 		if (source == null) {
 			throw new IllegalArgumentException(field + " must not be null");
@@ -162,14 +214,18 @@ public final class ContractGuards {
 		}
 		Map<String, V> copy = new LinkedHashMap<>();
 		for (Map.Entry<String, V> entry : source.entrySet()) {
-			if (entry.getKey() == null || entry.getKey().isBlank()) {
-				throw new IllegalArgumentException(field + " keys must not be blank");
-			}
-			if (!allowNullValues && entry.getValue() == null) {
-				throw new IllegalArgumentException(field + " values must not be null for key: " + entry.getKey());
-			}
+			validateMapEntry(entry, field, allowNullValues);
 			copy.put(entry.getKey(), entry.getValue());
 		}
 		return Collections.unmodifiableMap(copy);
+	}
+
+	private static <V> void validateMapEntry(Map.Entry<String, V> entry, String field, boolean allowNullValues) {
+		if (entry.getKey() == null || entry.getKey().isBlank()) {
+			throw new IllegalArgumentException(field + " keys must not be blank");
+		}
+		if (!allowNullValues && entry.getValue() == null) {
+			throw new IllegalArgumentException(field + " values must not be null for key: " + entry.getKey());
+		}
 	}
 }

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-23'
 // ---
 // [왜] BYPASSRLS 권한 없이 다중 파드·스레드 환경에서 아웃박스 전표 이벤트를 교착·중복 없이 발행하고, 재시도·사서함 규칙은 OutboxMessage 도메인에 위임한다.
 // [동작] 활성 고객사별로 짧은 행 수준 보안 트랜잭션에서 OutboxMessageRepository로 배치 선점 후, 트랜잭션 밖에서 발행하고
@@ -71,42 +71,48 @@ public class OutboxRelayWorker {
 		int publishedCount = 0;
 		// Phase 2: Publish OUTSIDE database transaction so network I/O never holds HikariCP connections
 		for (VoucherCreatedEvent event : claimed) {
-			try {
-				publisher.publish(event); // ---- 1
-			} catch (VoucherDispatchDeferredException deferredEx) {
-				log.warn("Outbox publish deferred without retry burn for outboxId={} voucherId={}: {}",
-					event.outboxEventId(), event.voucherId(), deferredEx.getMessage());
-				try {
-					recordDeferral(tenantId, event.outboxEventId(), deferredEx.getMessage());
-				} catch (Exception dbEx) {
-					log.error("Failed to record outbox deferral for outboxId={} voucherId={}: {}",
-						event.outboxEventId(), event.voucherId(), dbEx.getMessage());
-				}
-				continue;
-			} catch (Exception ex) {
-				log.warn("Outbox publish failed for outboxId={} voucherId={}: {}",
-					event.outboxEventId(), event.voucherId(), ex.getMessage());
-				try {
-					recordFailure(tenantId, event.outboxEventId(), ex.getMessage());
-				} catch (Exception dbEx) {
-					log.error("Failed to record outbox publish failure for outboxId={} voucherId={}: {}",
-						event.outboxEventId(), event.voucherId(), dbEx.getMessage());
-				}
-				continue;
-			}
-
-			// Phase 3: Mark PUBLISHED outside publish catch so a transient DB commit error never
-			// calls recordFailure() or pushes an already-published event toward DEAD_LETTER.
-			try {
-				if (completePublished(tenantId, event.outboxEventId())) {
-					publishedCount++;
-				}
-			} catch (Exception dbEx) {
-				log.error("Outbox broker publish succeeded but DB completion failed for outboxId={} voucherId={}: {}",
-					event.outboxEventId(), event.voucherId(), dbEx.getMessage());
+			if (relayClaimedEvent(tenantId, event)) {
+				publishedCount++;
 			}
 		}
 		return publishedCount;
+	}
+
+	private boolean relayClaimedEvent(UUID tenantId, VoucherCreatedEvent event) {
+		try {
+			publisher.publish(event); // ---- 1
+		} catch (VoucherDispatchDeferredException deferredEx) {
+			log.warn("Outbox publish deferred without retry burn for outboxId={} voucherId={}: {}",
+				event.outboxEventId(), event.voucherId(), deferredEx.getMessage());
+			runStateUpdateSafely("deferral", event,
+				() -> recordDeferral(tenantId, event.outboxEventId(), deferredEx.getMessage()));
+			return false;
+		} catch (Exception ex) {
+			log.warn("Outbox publish failed for outboxId={} voucherId={}: {}",
+				event.outboxEventId(), event.voucherId(), ex.getMessage());
+			runStateUpdateSafely("publish failure", event,
+				() -> recordFailure(tenantId, event.outboxEventId(), ex.getMessage()));
+			return false;
+		}
+
+		// Phase 3: Mark PUBLISHED outside publish catch so a transient DB commit error never
+		// calls recordFailure() or pushes an already-published event toward DEAD_LETTER.
+		try {
+			return completePublished(tenantId, event.outboxEventId());
+		} catch (Exception dbEx) {
+			log.error("Outbox broker publish succeeded but DB completion failed for outboxId={} voucherId={}: {}",
+				event.outboxEventId(), event.voucherId(), dbEx.getMessage());
+			return false;
+		}
+	}
+
+	private void runStateUpdateSafely(String actionLabel, VoucherCreatedEvent event, Runnable action) {
+		try {
+			action.run();
+		} catch (Exception dbEx) {
+			log.error("Failed to record outbox {} for outboxId={} voucherId={}: {}",
+				actionLabel, event.outboxEventId(), event.voucherId(), dbEx.getMessage());
+		}
 	}
 
 	private boolean completePublished(UUID tenantId, UUID outboxId) {

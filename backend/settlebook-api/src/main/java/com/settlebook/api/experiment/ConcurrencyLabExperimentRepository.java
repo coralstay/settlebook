@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 운영 서비스(DeliveryEventIngestionService·VoucherDispatchService·ReconciliationService)의 안전한 동시성 제어 구현을
 //   실험 플래그로 오염시키지 않고, 실제 PostgreSQL 18에서 A/B/C 무게중심 전략 차이를 실측 비교해야 한다.
@@ -108,33 +108,24 @@ class ConcurrencyLabExperimentRepository {
 			.longValueExact();
 	}
 
-	void upsertDailySettlement(
-		UUID tenantId,
-		UUID storeId,
-		LocalDate businessDate,
-		String platformCode,
-		long grossSalesKrw,
-		long royaltyFeeKrw,
-		long netSettlementKrw,
-		OffsetDateTime now
-	) {
+	void upsertDailySettlement(DailySettlementUpsertRow row) {
 		dsl.insertInto(DAILY_STORE_SETTLEMENTS)
 			.set(DAILY_STORE_SETTLEMENTS.ID, UUID.randomUUID())
-			.set(DAILY_STORE_SETTLEMENTS.TENANT_ID, tenantId)
-			.set(DAILY_STORE_SETTLEMENTS.STORE_ID, storeId)
-			.set(DAILY_STORE_SETTLEMENTS.BUSINESS_DATE, businessDate)
-			.set(DAILY_STORE_SETTLEMENTS.PLATFORM_CODE, platformCode)
+			.set(DAILY_STORE_SETTLEMENTS.TENANT_ID, row.tenantId())
+			.set(DAILY_STORE_SETTLEMENTS.STORE_ID, row.storeId())
+			.set(DAILY_STORE_SETTLEMENTS.BUSINESS_DATE, row.businessDate())
+			.set(DAILY_STORE_SETTLEMENTS.PLATFORM_CODE, row.platformCode())
 			.set(DAILY_STORE_SETTLEMENTS.ORDER_COUNT, 1)
 			.set(DAILY_STORE_SETTLEMENTS.CANCELLED_COUNT, 0)
-			.set(DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW, grossSalesKrw)
+			.set(DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW, row.grossSalesKrw())
 			.set(DAILY_STORE_SETTLEMENTS.PLATFORM_FEE_KRW, 0L)
-			.set(DAILY_STORE_SETTLEMENTS.ROYALTY_FEE_KRW, royaltyFeeKrw)
+			.set(DAILY_STORE_SETTLEMENTS.ROYALTY_FEE_KRW, row.royaltyFeeKrw())
 			.set(DAILY_STORE_SETTLEMENTS.DELIVERY_FEE_KRW, 0L)
 			.set(DAILY_STORE_SETTLEMENTS.COUPON_HQ_KRW, 0L)
 			.set(DAILY_STORE_SETTLEMENTS.COUPON_STORE_KRW, 0L)
 			.set(DAILY_STORE_SETTLEMENTS.VAT_AMOUNT_KRW, 0L)
-			.set(DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW, netSettlementKrw)
-			.set(DAILY_STORE_SETTLEMENTS.UPDATED_AT, now)
+			.set(DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW, row.netSettlementKrw())
+			.set(DAILY_STORE_SETTLEMENTS.UPDATED_AT, row.updatedAt())
 			.onConflict(
 				DAILY_STORE_SETTLEMENTS.TENANT_ID,
 				DAILY_STORE_SETTLEMENTS.STORE_ID,
@@ -143,11 +134,23 @@ class ConcurrencyLabExperimentRepository {
 			)
 			.doUpdate()
 			.set(DAILY_STORE_SETTLEMENTS.ORDER_COUNT, DAILY_STORE_SETTLEMENTS.ORDER_COUNT.plus(1))
-			.set(DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW, DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW.plus(grossSalesKrw))
-			.set(DAILY_STORE_SETTLEMENTS.ROYALTY_FEE_KRW, DAILY_STORE_SETTLEMENTS.ROYALTY_FEE_KRW.plus(royaltyFeeKrw))
-			.set(DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW, DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW.plus(netSettlementKrw))
-			.set(DAILY_STORE_SETTLEMENTS.UPDATED_AT, now)
+			.set(DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW, DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW.plus(row.grossSalesKrw()))
+			.set(DAILY_STORE_SETTLEMENTS.ROYALTY_FEE_KRW, DAILY_STORE_SETTLEMENTS.ROYALTY_FEE_KRW.plus(row.royaltyFeeKrw()))
+			.set(DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW, DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW.plus(row.netSettlementKrw()))
+			.set(DAILY_STORE_SETTLEMENTS.UPDATED_AT, row.updatedAt())
 			.execute();
+	}
+
+	record DailySettlementUpsertRow(
+		UUID tenantId,
+		UUID storeId,
+		LocalDate businessDate,
+		String platformCode,
+		long grossSalesKrw,
+		long royaltyFeeKrw,
+		long netSettlementKrw,
+		OffsetDateTime updatedAt
+	) {
 	}
 
 	/**

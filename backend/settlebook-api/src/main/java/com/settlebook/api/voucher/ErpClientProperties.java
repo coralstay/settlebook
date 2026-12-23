@@ -1,11 +1,11 @@
 // ---
 // title: settlebook-api/voucher/ErpClientProperties
 // description: '회계 전사적 자원 관리 시스템 접속 주소·타임아웃·최대 재시도·회로 차단기 임계치 설정 프로퍼티'
-// authors: [coralstay]
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 환경별 회계 시스템 주소, 네트워크 타임아웃, 전표 최대 시도 횟수, 회로 차단기 민감도를 코드 변경 없이 제어해야 한다.
 // [동작] settlebook.erp 접두사 설정을 불변 레코드로 바인딩하고 누락·비양수·범위 초과(0초·음수 타임아웃, 100% 초과·NaN 실패율, 비정상 URI)를
@@ -37,24 +37,12 @@ public record ErpClientProperties(
 
 	@ConstructorBinding
 	public ErpClientProperties {
-		if (!isValidHttpBaseUrl(baseUrl)) {
-			baseUrl = DEFAULT_BASE_URL;
-		}
-		if (connectTimeout == null || connectTimeout.isZero() || connectTimeout.isNegative()) {
-			connectTimeout = Duration.ofSeconds(3);
-		}
-		if (readTimeout == null || readTimeout.isZero() || readTimeout.isNegative()) {
-			readTimeout = Duration.ofSeconds(5);
-		}
-		if (maxVoucherAttempts <= 0) {
-			maxVoucherAttempts = 3;
-		}
-		if (maxConcurrentCalls <= 0) {
-			maxConcurrentCalls = 10;
-		}
-		if (bulkheadMaxWait == null || bulkheadMaxWait.isNegative()) {
-			bulkheadMaxWait = Duration.ofSeconds(2);
-		}
+		baseUrl = isValidHttpBaseUrl(baseUrl) ? baseUrl : DEFAULT_BASE_URL;
+		connectTimeout = defaultPositiveDuration(connectTimeout, Duration.ofSeconds(3));
+		readTimeout = defaultPositiveDuration(readTimeout, Duration.ofSeconds(5));
+		maxVoucherAttempts = defaultPositiveInt(maxVoucherAttempts, 3);
+		maxConcurrentCalls = defaultPositiveInt(maxConcurrentCalls, 10);
+		bulkheadMaxWait = defaultNonNegativeDuration(bulkheadMaxWait, Duration.ofSeconds(2));
 		if (circuitBreaker == null) {
 			circuitBreaker = new CircuitBreakerSettings(4, 50.0f, Duration.ofSeconds(30), 2);
 		}
@@ -70,6 +58,26 @@ public record ErpClientProperties(
 		CircuitBreakerSettings circuitBreaker
 	) {
 		this(baseUrl, connectTimeout, readTimeout, maxVoucherAttempts, maxConcurrentCalls, bulkheadMaxWait, circuitBreaker, false);
+	}
+
+	private static Duration defaultPositiveDuration(Duration candidate, Duration fallback) {
+		return (candidate == null || candidate.isZero() || candidate.isNegative()) ? fallback : candidate;
+	}
+
+	private static Duration defaultNonNegativeDuration(Duration candidate, Duration fallback) {
+		return (candidate == null || candidate.isNegative()) ? fallback : candidate;
+	}
+
+	private static int defaultPositiveInt(int candidate, int fallback) {
+		return candidate <= 0 ? fallback : candidate;
+	}
+
+	private static float defaultValidPercentage(float candidate, float fallback) {
+		boolean isInvalid = Float.isNaN(candidate)
+			|| Float.isInfinite(candidate)
+			|| candidate <= 0.0f
+			|| candidate > 100.0f;
+		return isInvalid ? fallback : candidate;
 	}
 
 	private static boolean isValidHttpBaseUrl(String candidate) {
@@ -94,19 +102,10 @@ public record ErpClientProperties(
 		int permittedCallsInHalfOpenState
 	) {
 		public CircuitBreakerSettings {
-			if (slidingWindowSize <= 0) {
-				slidingWindowSize = 4;
-			}
-			if (Float.isNaN(failureRateThreshold) || Float.isInfinite(failureRateThreshold)
-				|| failureRateThreshold <= 0.0f || failureRateThreshold > 100.0f) {
-				failureRateThreshold = 50.0f;
-			}
-			if (waitDurationInOpenState == null || waitDurationInOpenState.isZero() || waitDurationInOpenState.isNegative()) {
-				waitDurationInOpenState = Duration.ofSeconds(30);
-			}
-			if (permittedCallsInHalfOpenState <= 0) {
-				permittedCallsInHalfOpenState = 2;
-			}
+			slidingWindowSize = defaultPositiveInt(slidingWindowSize, 4);
+			failureRateThreshold = defaultValidPercentage(failureRateThreshold, 50.0f);
+			waitDurationInOpenState = defaultPositiveDuration(waitDurationInOpenState, Duration.ofSeconds(30));
+			permittedCallsInHalfOpenState = defaultPositiveInt(permittedCallsInHalfOpenState, 2);
 		}
 	}
 }

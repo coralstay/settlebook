@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 단일 RSA 키는 교체 시 기존 활성 액세스 토큰(최대 15분)을 즉시 무효화하므로,
 //   RFC 7517 JWKS 기반 활성 서명 키 + 이전 공개키(검증 전용) 병행 회전과 결정론적 kid를 지원해야 한다.
@@ -63,40 +63,12 @@ public class JwtKeyConfig {
 
 	@Bean
 	RSAKey jwtRsaKey(SecurityProperties props, Environment environment) throws Exception {
-		String pubPem = props.jwt().publicKeyPem();
-		String privPem = props.jwt().privateKeyPem();
+		RsaKeyPairMaterial keyMaterial = hasConfiguredPemPair(props.jwt())
+			? loadConfiguredRsaKeyPair(props.jwt().publicKeyPem(), props.jwt().privateKeyPem())
+			: generateEphemeralRsaKeyPair(environment);
 
-		RSAPublicKey publicKey;
-		RSAPrivateKey privateKey;
-
-		if (pubPem != null && !pubPem.isBlank() && privPem != null && !privPem.isBlank()) {
-			KeyFactory keyFactory = KeyFactory.getInstance("RSA");
-			publicKey = (RSAPublicKey) keyFactory.generatePublic(new X509EncodedKeySpec(decodePem(pubPem)));
-			privateKey = (RSAPrivateKey) keyFactory.generatePrivate(new PKCS8EncodedKeySpec(decodePem(privPem)));
-			if (publicKey.getModulus().bitLength() < 2048) {
-				throw new IllegalStateException("Configured RSA JWT key must be at least 2048 bits");
-			}
-		} else {
-			var activeProfiles = Arrays.asList(environment.getActiveProfiles());
-			boolean prodActive = activeProfiles.contains("prod");
-			boolean nonDemoServerless = activeProfiles.contains("serverless")
-				&& !activeProfiles.contains("demo")
-				&& !activeProfiles.contains("test");
-			if (prodActive || nonDemoServerless) {
-				throw new IllegalStateException(
-					"Persistent RS256 PEM keys are required when 'prod' or non-demo 'serverless' profile is active"
-				);
-			}
-			log.warn("RS256 PEM keys not configured; generating ephemeral 2048-bit RSA keypair for non-prod environment");
-			KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
-			generator.initialize(2048);
-			KeyPair keyPair = generator.generateKeyPair();
-			publicKey = (RSAPublicKey) keyPair.getPublic();
-			privateKey = (RSAPrivateKey) keyPair.getPrivate();
-		}
-
-		RSAKey withoutKid = new RSAKey.Builder(publicKey)
-			.privateKey(privateKey)
+		RSAKey withoutKid = new RSAKey.Builder(keyMaterial.publicKey())
+			.privateKey(keyMaterial.privateKey())
 			.keyUse(KeyUse.SIGNATURE)
 			.algorithm(JWSAlgorithm.RS256)
 			.build();
@@ -104,6 +76,54 @@ public class JwtKeyConfig {
 		return new RSAKey.Builder(withoutKid)
 			.keyID(resolvedKid)
 			.build();
+	}
+
+	private static boolean hasConfiguredPemPair(SecurityProperties.JwtProperties jwt) {
+		return isNonBlank(jwt.publicKeyPem()) && isNonBlank(jwt.privateKeyPem());
+	}
+
+	private static boolean isNonBlank(String value) {
+		return value != null && !value.isBlank();
+	}
+
+	private static RsaKeyPairMaterial loadConfiguredRsaKeyPair(String publicKeyPem, String privateKeyPem)
+		throws Exception {
+		KeyFactory keyFactory = KeyFactory.getInstance("RSA");
+		RSAPublicKey publicKey = (RSAPublicKey) keyFactory.generatePublic(
+			new X509EncodedKeySpec(decodePem(publicKeyPem))
+		);
+		RSAPrivateKey privateKey = (RSAPrivateKey) keyFactory.generatePrivate(
+			new PKCS8EncodedKeySpec(decodePem(privateKeyPem))
+		);
+		if (publicKey.getModulus().bitLength() < 2048) {
+			throw new IllegalStateException("Configured RSA JWT key must be at least 2048 bits");
+		}
+		return new RsaKeyPairMaterial(publicKey, privateKey);
+	}
+
+	private static RsaKeyPairMaterial generateEphemeralRsaKeyPair(Environment environment) throws Exception {
+		assertEphemeralKeysPermitted(environment);
+		log.warn("RS256 PEM keys not configured; generating ephemeral 2048-bit RSA keypair for non-prod environment");
+		KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+		generator.initialize(2048);
+		KeyPair keyPair = generator.generateKeyPair();
+		return new RsaKeyPairMaterial((RSAPublicKey) keyPair.getPublic(), (RSAPrivateKey) keyPair.getPrivate());
+	}
+
+	private static void assertEphemeralKeysPermitted(Environment environment) {
+		List<String> activeProfiles = Arrays.asList(environment.getActiveProfiles());
+		boolean prodActive = activeProfiles.contains("prod");
+		boolean nonDemoServerless = activeProfiles.contains("serverless")
+			&& !activeProfiles.contains("demo")
+			&& !activeProfiles.contains("test");
+		if (prodActive || nonDemoServerless) {
+			throw new IllegalStateException(
+				"Persistent RS256 PEM keys are required when 'prod' or non-demo 'serverless' profile is active"
+			);
+		}
+	}
+
+	private record RsaKeyPairMaterial(RSAPublicKey publicKey, RSAPrivateKey privateKey) {
 	}
 
 	@Bean

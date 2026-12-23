@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 운영자가 회계 기간 마감 기준일을 잠그거나 사유와 함께 해제하고, 개방 영업일에 수동 보정 분개(ADJUSTMENT)를
 //   불변 감사 로그와 함께 발행할 수 있는 역할 기반 REST API 진입점이 필요하다.
@@ -18,6 +18,8 @@ package com.settlebook.api.accounting;
 
 import com.settlebook.api.feature.FeatureFlagService;
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.tenancy.AuthenticatedActor;
+import com.settlebook.api.tenancy.AuthenticatedActorResolver;
 import com.settlebook.api.tenancy.TenantContext;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -34,7 +36,6 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -70,12 +71,11 @@ public class AccountingController {
 		@Valid @RequestBody CloseAccountingPeriodRequest request
 	) {
 		UUID tenantId = TenantContext.resolveRequired(request.tenantId());
-		ActorIdentity actor = extractActor(authentication);
-		String role = featureFlagService.extractRole(authentication);
+		AuthenticatedActor actor = resolveActor(authentication);
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
 			.body(accountingPeriodService.closePeriod(
-				tenantId, actor.userId(), actor.email(), role, request.closedThroughDate(), request.reason()
+				tenantId, actor.userId(), actor.label(), actor.role(), request.closedThroughDate(), request.reason()
 			));
 	}
 
@@ -86,15 +86,14 @@ public class AccountingController {
 		@Valid @RequestBody ReopenAccountingPeriodRequest request
 	) {
 		UUID tenantId = TenantContext.resolveRequired(request.tenantId());
-		ActorIdentity actor = extractActor(authentication);
-		String role = featureFlagService.extractRole(authentication);
+		AuthenticatedActor actor = resolveActor(authentication);
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
 			.body(accountingPeriodService.reopenPeriod(
 				tenantId,
 				actor.userId(),
-				actor.email(),
-				role,
+				actor.label(),
+				actor.role(),
 				request.newClosedThroughDate(),
 				request.reason(),
 				request.approverUserId()
@@ -108,8 +107,7 @@ public class AccountingController {
 		@Valid @RequestBody CreateManualAdjustmentRequest request
 	) {
 		UUID tenantId = TenantContext.resolveRequired(request.tenantId());
-		ActorIdentity actor = extractActor(authentication);
-		String role = featureFlagService.extractRole(authentication);
+		AuthenticatedActor actor = resolveActor(authentication);
 		var cmd = new AccountingPeriodService.CreateManualAdjustmentCommand(
 			request.storeId(),
 			request.businessDate(),
@@ -124,36 +122,14 @@ public class AccountingController {
 		);
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
-			.body(accountingPeriodService.createManualAdjustment(tenantId, actor.userId(), actor.email(), role, cmd));
+			.body(accountingPeriodService.createManualAdjustment(
+				tenantId, actor.userId(), actor.label(), actor.role(), cmd
+			));
 	}
 
-	private ActorIdentity extractActor(Authentication authentication) {
-		if (authentication instanceof JwtAuthenticationToken jwtAuth) {
-			UUID userId = parseUuidOrNull(jwtAuth.getToken().getSubject());
-			String email = jwtAuth.getToken().getClaimAsString("email");
-			if (email == null || email.isBlank()) {
-				email = authentication.getName();
-			}
-			return new ActorIdentity(userId, email != null && !email.isBlank() ? email : "admin@settlebook.local");
-		}
-		String name = authentication != null && authentication.getName() != null && !authentication.getName().isBlank()
-			? authentication.getName()
-			: "admin@settlebook.local";
-		return new ActorIdentity(null, name);
-	}
-
-	private static @Nullable UUID parseUuidOrNull(@Nullable String raw) {
-		if (raw == null || raw.isBlank()) {
-			return null;
-		}
-		try {
-			return UUID.fromString(raw.trim());
-		} catch (IllegalArgumentException ignored) {
-			return null;
-		}
-	}
-
-	private record ActorIdentity(@Nullable UUID userId, String email) {
+	private AuthenticatedActor resolveActor(Authentication authentication) {
+		String role = featureFlagService.extractRole(authentication);
+		return AuthenticatedActorResolver.resolve(authentication, "admin@settlebook.local", role);
 	}
 
 	public record CloseAccountingPeriodRequest(

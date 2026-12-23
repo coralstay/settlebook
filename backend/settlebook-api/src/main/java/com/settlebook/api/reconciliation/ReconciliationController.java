@@ -1,11 +1,11 @@
 // ---
 // title: settlebook-api/reconciliation/ReconciliationController
 // description: '영업일별 3자 정산 대사 실행과 실행 이력 조회를 역할 기반 인가로 제공하는 REST 컨트롤러'
-// authors: [coralstay]
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 운영자·재무 담당자가 테넌트별 영업일 1계층·2계층 정산 대사를 수동 실행하고 영속 불일치 이력을 조회할 안전한 API 진입점이 필요하다.
 // [동작] POST /api/v1/reconciliations/run, POST /api/v1/reconciliations/verify-external, GET /api/v1/reconciliations,
@@ -17,6 +17,7 @@ package com.settlebook.api.reconciliation;
 
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.reconciliation.ExternalReconciliationEvaluator.ExternalPlatformOrderItem;
+import com.settlebook.api.tenancy.AuthenticatedActorResolver;
 import com.settlebook.api.tenancy.TenantContext;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -30,7 +31,6 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -67,7 +67,7 @@ public class ReconciliationController {
 			request.businessDate(),
 			request.externalPlatformOrders(),
 			verifyPlatform,
-			extractActorEmail(authentication)
+			AuthenticatedActorResolver.extractLabel(authentication, "admin@settlebook.local")
 		);
 	}
 
@@ -89,19 +89,6 @@ public class ReconciliationController {
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
 		return reconciliationService.listExternalDiffs(TenantContext.resolveRequired(requestedTenantId), from, to);
-	}
-
-	private String extractActorEmail(Authentication authentication) {
-		if (authentication instanceof JwtAuthenticationToken jwtAuth) {
-			String email = jwtAuth.getToken().getClaimAsString("email");
-			if (email != null && !email.isBlank()) {
-				return email;
-			}
-		}
-		if (authentication != null && authentication.getName() != null && !authentication.getName().isBlank()) {
-			return authentication.getName();
-		}
-		return "admin@settlebook.local";
 	}
 
 	public record RunReconciliationRequest(

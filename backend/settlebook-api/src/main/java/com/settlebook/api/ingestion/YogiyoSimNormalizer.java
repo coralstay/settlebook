@@ -5,22 +5,19 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 배민(중첩 camelCase)·쿠팡이츠(평면 snake_case)에 이어 3번째 배달 플랫폼 요기요의 봉투형 전문을
 //   어댑터 경계에서 격리해 핵심 정산·원장 엔진을 변경 없이 재사용해야 한다.
-// [동작] YOGIYO_SIM의 meta/shop/order 객체 존재 여부, ISO-8601 occurredAt 허용 창, 64비트 정수 원화 금액,
+// [동작] WebhookJsonExtractor로 YOGIYO_SIM의 meta/shop/order 객체, ISO-8601 occurredAt, 64비트 정수 원화 금액,
 //   COMPLETED/CANCELLED 이벤트 유형을 검증해 NormalizedDeliveryCommand로 변환한다.
 // [확인] YogiyoSimNormalizerPropertyAndUnitTest(QuickTheories 500회 + PIT 변이 테스트) 및 DailyBatchVoucherAndYogiyoIntegrationTest로 검증한다.
 // [한계] COMPLETED/ORDER_COMPLETED와 CANCELLED/ORDER_CANCELLED 이벤트 유형만 지원한다.
 
 package com.settlebook.api.ingestion;
 
-import com.settlebook.api.kernel.ContractGuards;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeParseException;
-import java.util.Locale;
+import java.util.Map;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -30,81 +27,53 @@ import tools.jackson.databind.JsonNode;
 @Component
 public class YogiyoSimNormalizer implements DeliveryPlatformNormalizer {
 
+	private static final String PLATFORM_CODE = "YOGIYO_SIM";
+	private static final Map<String, NormalizedDeliveryCommand.EventType> EVENT_TYPE_MAP = Map.of(
+		"COMPLETED", NormalizedDeliveryCommand.EventType.ORDER_COMPLETED,
+		"ORDER_COMPLETED", NormalizedDeliveryCommand.EventType.ORDER_COMPLETED,
+		"CANCELLED", NormalizedDeliveryCommand.EventType.ORDER_CANCELLED,
+		"ORDER_CANCELLED", NormalizedDeliveryCommand.EventType.ORDER_CANCELLED
+	);
+
 	@Override
 	public String platformCode() {
-		return "YOGIYO_SIM";
+		return PLATFORM_CODE;
 	}
 
 	@Override
 	public NormalizedDeliveryCommand normalize(JsonNode payload) {
-		if (payload == null || !payload.isObject()) {
-			throw new IllegalArgumentException("YOGIYO_SIM payload must be a JSON object");
-		}
-		JsonNode meta = requireObject(payload, "meta");
-		JsonNode shop = requireObject(payload, "shop");
-		JsonNode order = requireObject(payload, "order");
+		WebhookJsonExtractor.requireRootObject(payload, PLATFORM_CODE);
+		JsonNode meta = WebhookJsonExtractor.requireChildObject(payload, "meta", PLATFORM_CODE);
+		JsonNode shop = WebhookJsonExtractor.requireChildObject(payload, "shop", PLATFORM_CODE);
+		JsonNode order = WebhookJsonExtractor.requireChildObject(payload, "order", PLATFORM_CODE);
 
-		String eventId = requireText(meta, "eventId");
-		String eventTypeRaw = requireText(meta, "eventType");
-		Instant occurredAt = parseInstant(requireText(meta, "occurredAt"));
-		String storeCode = requireText(shop, "code");
-		String orderId = requireText(order, "id");
-
-		NormalizedDeliveryCommand.EventType eventType = switch (eventTypeRaw.toUpperCase(Locale.ROOT)) {
-			case "COMPLETED", "ORDER_COMPLETED" -> NormalizedDeliveryCommand.EventType.ORDER_COMPLETED;
-			case "CANCELLED", "ORDER_CANCELLED" -> NormalizedDeliveryCommand.EventType.ORDER_CANCELLED;
-			default -> throw new IllegalArgumentException("Unsupported YOGIYO_SIM eventType: " + eventTypeRaw);
-		};
+		String eventId = WebhookJsonExtractor.requireText(meta, "eventId", PLATFORM_CODE);
+		String eventTypeRaw = WebhookJsonExtractor.requireText(meta, "eventType", PLATFORM_CODE);
+		Instant occurredAt = WebhookJsonExtractor.parseIsoInstant(
+			WebhookJsonExtractor.requireText(meta, "occurredAt", PLATFORM_CODE),
+			"occurredAt",
+			PLATFORM_CODE
+		);
+		String storeCode = WebhookJsonExtractor.requireText(shop, "code", PLATFORM_CODE);
+		String orderId = WebhookJsonExtractor.requireText(order, "id", PLATFORM_CODE);
+		NormalizedDeliveryCommand.EventType eventType = WebhookJsonExtractor.resolveEventType(
+			eventTypeRaw, EVENT_TYPE_MAP, "Unsupported YOGIYO_SIM eventType"
+		);
 
 		return new NormalizedDeliveryCommand(
-			platformCode(),
+			PLATFORM_CODE,
 			eventId,
 			eventType,
 			storeCode,
 			orderId,
 			occurredAt,
-			optionalIntegralLong(order, "grossKrw"),
-			optionalIntegralLong(order, "deliveryKrw"),
-			optionalIntegralLong(order, "yogiyoDiscountKrw"),
-			optionalIntegralLong(order, "franchiseDiscountKrw"),
-			optionalIntegralLong(order, "shopDiscountKrw"),
-			optionalIntegralLong(order, "coPromoDiscountKrw"),
-			optionalIntegralLong(order, "nonTaxableKrw")
+			WebhookJsonExtractor.optionalIntegralLong(order, "grossKrw", PLATFORM_CODE),
+			WebhookJsonExtractor.optionalIntegralLong(order, "deliveryKrw", PLATFORM_CODE),
+			WebhookJsonExtractor.optionalIntegralLong(order, "yogiyoDiscountKrw", PLATFORM_CODE),
+			WebhookJsonExtractor.optionalIntegralLong(order, "franchiseDiscountKrw", PLATFORM_CODE),
+			WebhookJsonExtractor.optionalIntegralLong(order, "shopDiscountKrw", PLATFORM_CODE),
+			WebhookJsonExtractor.optionalIntegralLong(order, "coPromoDiscountKrw", PLATFORM_CODE),
+			WebhookJsonExtractor.optionalIntegralLong(order, "nonTaxableKrw", PLATFORM_CODE)
 		);
-	}
-
-	private static JsonNode requireObject(JsonNode root, String field) {
-		JsonNode node = root.path(field);
-		if (node.isMissingNode() || !node.isObject()) {
-			throw new IllegalArgumentException("YOGIYO_SIM payload missing '" + field + "' object");
-		}
-		return node;
-	}
-
-	private static Instant parseInstant(String value) {
-		try {
-			return ContractGuards.requireBusinessTimestampWindow(OffsetDateTime.parse(value).toInstant(), "occurredAt");
-		} catch (DateTimeParseException ex) {
-			throw new IllegalArgumentException("YOGIYO_SIM payload has invalid ISO-8601 occurredAt");
-		}
-	}
-
-	private static long optionalIntegralLong(JsonNode node, String field) {
-		JsonNode child = node.path(field);
-		if (child.isMissingNode() || child.isNull()) {
-			return 0L;
-		}
-		if (!child.isIntegralNumber() || !child.canConvertToLong()) {
-			throw new IllegalArgumentException("YOGIYO_SIM field '" + field + "' must be a 64-bit integer KRW amount");
-		}
-		return child.longValue();
-	}
-
-	private static String requireText(JsonNode node, String field) {
-		JsonNode child = node.path(field);
-		if (child.isMissingNode() || child.isNull() || !child.isString() || child.asString().isBlank()) {
-			throw new IllegalArgumentException("YOGIYO_SIM payload missing required field: " + field);
-		}
-		return child.asString().trim();
 	}
 }

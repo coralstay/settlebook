@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 일반 운영 관리(매장·사용자 CRUD)와 법령 준수 워크플로(이식성 내보내기·오프보딩 비식별화·접속기록 월간 점검)를
 //   분리해 각 서비스가 단일 책임과 얕은 추상화 계층을 유지하도록 설계해야 한다(리팩터링 2판 클래스 추출).
@@ -241,7 +241,19 @@ public class TenantComplianceService {
 		Instant now = clock.instant();
 		TenantEntity tenant = tenantRepository.findById(tenantId)
 			.orElseThrow(() -> new NoSuchElementException("Tenant not found: " + tenantId));
+		validateOffboardingPreconditions(tenant, confirmationPhrase);
 
+		// Pre-encode an unusable random BCrypt hash outside the DB lock
+		String unusableHash = passwordEncoder.encode(AdminSecretMasker.generateHexSecret());
+		String cleanReason = (reason == null || reason.isBlank()) ? "contract_termination" : reason.trim();
+
+		return tenantTx.executeAsTenant(
+			tenantId,
+			() -> executeOffboardingWithinTenantTx(tenantId, unusableHash, anonymizeUserPii, cleanReason, now)
+		);
+	}
+
+	private static void validateOffboardingPreconditions(TenantEntity tenant, String confirmationPhrase) {
 		String expectedConfirmation = "OFFBOARD-" + tenant.getCode();
 		if (!expectedConfirmation.equals(confirmationPhrase.trim())) {
 			throw new IllegalArgumentException("Confirmation phrase must exactly match: " + expectedConfirmation);
@@ -249,67 +261,72 @@ public class TenantComplianceService {
 		if ("ARCHIVED".equals(tenant.getStatus())) {
 			throw new IllegalStateException("Tenant is already archived: " + tenant.getCode());
 		}
+	}
 
-		// Pre-encode an unusable random BCrypt hash outside the DB lock
-		String unusableHash = passwordEncoder.encode(AdminSecretMasker.generateHexSecret());
+	private AdminViews.TenantOffboardingReceiptView executeOffboardingWithinTenantTx(
+		UUID tenantId,
+		String unusableHash,
+		boolean anonymizeUserPii,
+		String cleanReason,
+		Instant now
+	) {
+		// Global lock order: tenant-offboard -> admin-users -> user-sessions(id ASC) -> users(id ASC) -> refresh_tokens
+		tenantTx.acquireAdvisoryXactLock("tenant-offboard:" + tenantId);
+		tenantTx.acquireAdvisoryXactLock("admin-users:" + tenantId);
+		TenantEntity lockedTenant = tenantRepository.findById(tenantId)
+			.orElseThrow(() -> new NoSuchElementException("Tenant not found: " + tenantId));
+		if ("ARCHIVED".equals(lockedTenant.getStatus())) {
+			throw new IllegalStateException("Tenant is already archived: " + lockedTenant.getCode());
+		}
+		userRepository.findIdsByTenantIdOrderByIdAsc(tenantId)
+			.forEach(userId -> tenantTx.acquireAdvisoryXactLock("user-sessions:" + userId));
+		lockedTenant.transitionStatus("ARCHIVED", now);
+		tenantRepository.saveAndFlush(lockedTenant);
 
-		return tenantTx.executeAsTenant(tenantId, () -> {
-			// Global lock order: tenant-offboard -> admin-users -> user-sessions(id ASC) -> users(id ASC) -> refresh_tokens
-			tenantTx.acquireAdvisoryXactLock("tenant-offboard:" + tenantId);
-			tenantTx.acquireAdvisoryXactLock("admin-users:" + tenantId);
-			TenantEntity lockedTenant = tenantRepository.findById(tenantId)
-				.orElseThrow(() -> new NoSuchElementException("Tenant not found: " + tenantId));
-			if ("ARCHIVED".equals(lockedTenant.getStatus())) {
-				throw new IllegalStateException("Tenant is already archived: " + lockedTenant.getCode());
-			}
-			for (UUID uid : userRepository.findIdsByTenantIdOrderByIdAsc(tenantId)) {
-				tenantTx.acquireAdvisoryXactLock("user-sessions:" + uid);
-			}
-			lockedTenant.transitionStatus("ARCHIVED", now);
-			tenantRepository.saveAndFlush(lockedTenant);
+		int disabledUserCount = offboardTenantUsers(tenantId, unusableHash, anonymizeUserPii, now);
+		int deactivatedSecretCount = rotateAllActiveSecrets(tenantId, now);
+		// Run @Modifying(clearAutomatically = true) AFTER all JPA entity writes so L1 cache stays coherent
+		int revokedSessions = refreshTokenRepository.revokeAllActiveByTenantId(tenantId, now);
 
-			List<UserEntity> tenantUsers = userRepository.findAllForUpdateByTenantId(tenantId);
-			for (UserEntity user : tenantUsers) {
-				user.offboardAndAnonymize(unusableHash, anonymizeUserPii, now);
-			}
-			userRepository.saveAllAndFlush(tenantUsers);
+		securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.of(
+			SecurityAuditService.CATEGORY_ACCESS_CONTROL,
+			"TENANT_OFFBOARDED",
+			"TENANT",
+			tenantId.toString(),
+			SecurityAuditService.OUTCOME_SUCCESS,
+			"tenantCode=" + lockedTenant.getCode()
+				+ ",disabledUsers=" + disabledUserCount
+				+ ",anonymizedPii=" + anonymizeUserPii
+				+ ",revokedSessions=" + revokedSessions
+				+ ",deactivatedSecrets=" + deactivatedSecretCount
+				+ ",reason=" + cleanReason
+		));
 
-			List<TenantWebhookSecretEntity> activeSecrets = secretRepository.findAllActiveForUpdateByTenantId(tenantId);
-			for (TenantWebhookSecretEntity secret : activeSecrets) {
-				secret.markRotated(now);
-			}
-			secretRepository.saveAllAndFlush(activeSecrets);
+		return new AdminViews.TenantOffboardingReceiptView(
+			lockedTenant.getId(),
+			lockedTenant.getCode(),
+			lockedTenant.getStatus(),
+			OffsetDateTime.ofInstant(now, ZoneOffset.UTC),
+			disabledUserCount,
+			anonymizeUserPii,
+			revokedSessions,
+			deactivatedSecretCount,
+			defaultStatutoryRetentionPolicies()
+		);
+	}
 
-			// Run @Modifying(clearAutomatically = true) AFTER all JPA entity writes so L1 cache stays coherent
-			int revokedSessions = refreshTokenRepository.revokeAllActiveByTenantId(tenantId, now);
+	private int offboardTenantUsers(UUID tenantId, String unusableHash, boolean anonymizeUserPii, Instant now) {
+		List<UserEntity> tenantUsers = userRepository.findAllForUpdateByTenantId(tenantId);
+		tenantUsers.forEach(user -> user.offboardAndAnonymize(unusableHash, anonymizeUserPii, now));
+		userRepository.saveAllAndFlush(tenantUsers);
+		return tenantUsers.size();
+	}
 
-			String cleanReason = (reason == null || reason.isBlank()) ? "contract_termination" : reason.trim();
-			securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.of(
-				SecurityAuditService.CATEGORY_ACCESS_CONTROL,
-				"TENANT_OFFBOARDED",
-				"TENANT",
-				tenantId.toString(),
-				SecurityAuditService.OUTCOME_SUCCESS,
-				"tenantCode=" + lockedTenant.getCode()
-					+ ",disabledUsers=" + tenantUsers.size()
-					+ ",anonymizedPii=" + anonymizeUserPii
-					+ ",revokedSessions=" + revokedSessions
-					+ ",deactivatedSecrets=" + activeSecrets.size()
-					+ ",reason=" + cleanReason
-			));
-
-			return new AdminViews.TenantOffboardingReceiptView(
-				lockedTenant.getId(),
-				lockedTenant.getCode(),
-				lockedTenant.getStatus(),
-				OffsetDateTime.ofInstant(now, ZoneOffset.UTC),
-				tenantUsers.size(),
-				anonymizeUserPii,
-				revokedSessions,
-				activeSecrets.size(),
-				defaultStatutoryRetentionPolicies()
-			);
-		});
+	private int rotateAllActiveSecrets(UUID tenantId, Instant now) {
+		List<TenantWebhookSecretEntity> activeSecrets = secretRepository.findAllActiveForUpdateByTenantId(tenantId);
+		activeSecrets.forEach(secret -> secret.markRotated(now));
+		secretRepository.saveAllAndFlush(activeSecrets);
+		return activeSecrets.size();
 	}
 
 	static List<AdminViews.StatutoryRetentionPolicyView> defaultStatutoryRetentionPolicies() {

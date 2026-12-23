@@ -77,29 +77,23 @@ public class SecondFactorVerificationService {
 		if (!user.isTotpEnabled()) {
 			return AuthService.MfaVerificationOutcome.notRequired();
 		}
-		boolean hasTotpCode = totpCode != null && !totpCode.isBlank();
-		boolean hasBackupCode = backupCode != null && !backupCode.isBlank();
-		if (!hasTotpCode && !hasBackupCode) {
+		String normalizedTotp = blankToNull(totpCode);
+		String normalizedBackup = blankToNull(backupCode);
+		if (normalizedTotp == null && normalizedBackup == null) {
 			countMfaOutcome("challenge_required");
 			throw new MfaRequiredException("Two-factor authentication code is required");
 		}
-		Optional<AuthService.MfaVerificationOutcome> totpResult = tryVerifyTotpCode(
-			user,
-			hasTotpCode ? totpCode : null,
-			currentInstant
-		);
-		if (totpResult.isPresent()) {
-			return totpResult.get();
-		}
-		Optional<AuthService.MfaVerificationOutcome> backupResult = tryConsumeBackupCode(
-			user,
-			hasBackupCode ? backupCode : null
-		);
-		if (backupResult.isPresent()) {
-			return backupResult.get();
+		Optional<AuthService.MfaVerificationOutcome> verified = tryVerifyTotpCode(user, normalizedTotp, currentInstant)
+			.or(() -> tryConsumeBackupCode(user, normalizedBackup));
+		if (verified.isPresent()) {
+			return verified.get();
 		}
 		recordMfaFailureAndThrow(user, currentInstant);
 		throw new BadCredentialsException("Invalid credentials");
+	}
+
+	private static @Nullable String blankToNull(@Nullable String candidate) {
+		return (candidate == null || candidate.isBlank()) ? null : candidate;
 	}
 
 	FailureLockoutOutcome recordFailedLoginAttempt(UUID userId, Instant currentInstant) {

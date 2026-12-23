@@ -1,32 +1,30 @@
 // ---
 // title: settlebook-api/admin/AdminController
-// description: '매장·사용자·잠금해제·MFA 초기화·웹훅 비밀키 회전·보안 감사 월간 점검/CSV·이식성 내보내기·오프보딩 REST 컨트롤러'
+// description: '매장·사용자·잠금해제·MFA 초기화·웹훅 비밀키 회전·UI 프로필·테넌트 온보딩 REST 컨트롤러'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
 // updated_date: '2026-12-23'
 // ---
-// [왜] 프랜차이즈 운영자가 매장·사용자·계정 잠금 해제·MFA 초기화·웹훅 비밀키 회전·접속기록 월간 점검과
-//   이상행위 요약/CSV 내보내기·계약 종료 데이터 이식성 반환·오프보딩을 관리자 권한과 테넌트 격리 아래 안전하게
-//   수행할 수 있어야 한다.
-// [동작] /api/v1/admin 아래 모든 엔드포인트를 @PreAuthorize로 보호하고, 모든 응답에 Cache-Control: no-store, private를
-//   일관 적용하며, 일반 운영은 AdminService로, 규제 준수·감사 점검·오프보딩은 TenantComplianceService로 위임한다.
+// [왜] 프랜차이즈 운영자가 매장·사용자·계정 잠금 해제·MFA 초기화·웹훅 비밀키 회전·UI 프로필 설정·
+//   신규 테넌트 온보딩을 관리자 권한과 테넌트 격리 아래 안전하게 수행할 수 있어야 한다.
+// [동작] /api/v1/admin 아래 운영 관리 엔드포인트를 @PreAuthorize로 보호하고 Cache-Control: no-store, private를
+//   일관 적용하며, 감사·규제 준수 엔드포인트는 AdminComplianceController로 분리한다.
 // [확인] AdminConsoleAndSecretRotationIntegrationTest, ComplianceHardeningIntegrationTest,
 //   DtoContractGuardTest, OpenApiContractSnapshotTest 및 ArchitectureBoundaryTest로 검증한다.
 // [한계] 신규 테넌트 원자적 온보딩(POST /api/v1/admin/tenants/onboard)은 SUPER_ADMIN 전용이며 일반 매장·사용자·규칙 운영은 현재 테넌트 범위 내 자원만 관리한다.
 
 package com.settlebook.api.admin;
 
-import com.settlebook.api.audit.SecurityAuditService;
-import com.settlebook.api.feature.FeatureFlagService;
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.tenancy.AuthenticatedActor;
+import com.settlebook.api.tenancy.AuthenticatedActorResolver;
 import com.settlebook.api.tenancy.TenantContext;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -35,14 +33,10 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.CacheControl;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -55,8 +49,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Tenant-admin REST controller for stores, users, webhook HMAC secrets, operational status,
- * PIPA Art. 8(2) audit inspection, and Cloud Computing Act data portability/offboarding.
+ * Tenant-admin REST controller for stores, users, webhook HMAC secrets, UI profile, onboarding, and ops status.
  */
 @RestController
 @RequestMapping("/api/v1/admin")
@@ -66,10 +59,8 @@ public class AdminController {
 	private static final CacheControl NO_STORE_PRIVATE = CacheControl.noStore().cachePrivate();
 
 	private final AdminService adminService;
-	private final TenantComplianceService complianceService;
 	private final TenantOnboardingService onboardingService;
 	private final TenantUiProfileService uiProfileService;
-	private final FeatureFlagService featureFlagService;
 
 	@GetMapping("/ui-profile")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
@@ -89,12 +80,10 @@ public class AdminController {
 		UUID resolvedTenantId = TenantContext.resolveRequired(
 			updateRequest.tenantId() != null ? updateRequest.tenantId() : requestedTenantId
 		);
-		UUID actorUserId = extractActorUserId(authentication);
-		String actorRole = featureFlagService.extractRole(authentication);
-		String actorLabel = extractActorLabel(authentication);
+		AuthenticatedActor actor = AuthenticatedActorResolver.resolve(authentication, "tenant-admin", "ANONYMOUS");
 		return noStoreOk(uiProfileService.upsertProfile(
 			resolvedTenantId,
-			new TenantUiProfileService.ActorMetadata(actorUserId, actorLabel, actorRole),
+			new TenantUiProfileService.ActorMetadata(actor.userId(), actor.label(), actor.role()),
 			new TenantUiProfileService.UpsertTenantUiProfileCommand(
 				updateRequest.displayName(),
 				updateRequest.brandAccentToken(),
@@ -124,18 +113,6 @@ public class AdminController {
 			)
 		);
 		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(NO_STORE_PRIVATE).body(created);
-	}
-
-	@GetMapping("/compliance/usage-meter")
-	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public ResponseEntity<AdminViews.TenantUsageMeterView> getTenantUsageMeter(
-		@RequestParam(name = "billingMonth", required = false) String billingMonth,
-		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
-	) {
-		return noStoreOk(complianceService.getUsageMeter(
-			TenantContext.resolveRequired(requestedTenantId),
-			billingMonth
-		));
 	}
 
 	@GetMapping("/stores")
@@ -225,100 +202,6 @@ public class AdminController {
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
 		return noStoreOk(adminService.resetUserMfa(TenantContext.resolveRequired(requestedTenantId), userId));
-	}
-
-	@GetMapping("/audit-logs")
-	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public ResponseEntity<List<SecurityAuditService.SecurityAuditLogView>> listAuditLogs(
-		@RequestParam(name = "category", required = false) String category,
-		@RequestParam(name = "outcome", required = false) String outcome,
-		@RequestParam(name = "from", required = false) LocalDate from,
-		@RequestParam(name = "to", required = false) LocalDate to,
-		@RequestParam(name = "limit", defaultValue = "100") int limit,
-		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
-	) {
-		return noStoreOk(complianceService.listAuditLogs(
-			TenantContext.resolveRequired(requestedTenantId), category, outcome, from, to, limit
-		));
-	}
-
-	@GetMapping("/audit-logs/summary")
-	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public ResponseEntity<SecurityAuditService.SecurityAuditSummaryView> summarizeAuditLogs(
-		@RequestParam(name = "from", required = false) LocalDate from,
-		@RequestParam(name = "to", required = false) LocalDate to,
-		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
-	) {
-		return noStoreOk(complianceService.summarizeAuditLogs(
-			TenantContext.resolveRequired(requestedTenantId), from, to
-		));
-	}
-
-	@PostMapping("/audit-logs/inspections")
-	@ResponseStatus(HttpStatus.CREATED)
-	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public ResponseEntity<SecurityAuditService.SecurityAuditLogView> recordMonthlyInspection(
-		@Valid @RequestBody RecordAuditInspectionRequest request
-	) {
-		SecurityAuditService.SecurityAuditLogView created = complianceService.recordMonthlyInspection(
-			TenantContext.resolveRequired(request.tenantId()),
-			request.inspectionPeriod(),
-			request.reviewerNote()
-		);
-		return ResponseEntity.status(HttpStatus.CREATED).cacheControl(NO_STORE_PRIVATE).body(created);
-	}
-
-	@GetMapping(value = "/audit-logs/export.csv", produces = "text/csv")
-	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public ResponseEntity<byte[]> exportAuditLogsCsv(
-		@RequestParam(name = "category", required = false) String category,
-		@RequestParam(name = "outcome", required = false) String outcome,
-		@RequestParam(name = "from", required = false) LocalDate from,
-		@RequestParam(name = "to", required = false) LocalDate to,
-		@RequestParam(name = "limit", defaultValue = "500") int limit,
-		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
-	) {
-		byte[] csvBytes = complianceService.exportAuditLogsCsv(
-			TenantContext.resolveRequired(requestedTenantId), category, outcome, from, to, limit
-		);
-		return ResponseEntity.ok()
-			.cacheControl(NO_STORE_PRIVATE)
-			.contentType(MediaType.parseMediaType("text/csv; charset=utf-8"))
-			.header(
-				HttpHeaders.CONTENT_DISPOSITION,
-				ContentDisposition.attachment().filename("settlebook-security-audit-logs.csv").build().toString()
-			)
-			.body(csvBytes);
-	}
-
-	@GetMapping("/compliance/tenant-export")
-	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public ResponseEntity<AdminViews.TenantComplianceExportView> exportTenantComplianceBundle(
-		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
-	) {
-		AdminViews.TenantComplianceExportView bundle = complianceService.exportTenantComplianceBundle(
-			TenantContext.resolveRequired(requestedTenantId)
-		);
-		return ResponseEntity.ok()
-			.cacheControl(NO_STORE_PRIVATE)
-			.header(
-				HttpHeaders.CONTENT_DISPOSITION,
-				ContentDisposition.attachment().filename("settlebook-tenant-export.json").build().toString()
-			)
-			.body(bundle);
-	}
-
-	@PostMapping("/compliance/offboard")
-	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public ResponseEntity<AdminViews.TenantOffboardingReceiptView> offboardTenant(
-		@Valid @RequestBody OffboardTenantRequest request
-	) {
-		return noStoreOk(complianceService.offboardTenant(
-			TenantContext.resolveRequired(request.tenantId()),
-			request.confirmationPhrase(),
-			request.anonymizeUserPii(),
-			request.reason()
-		));
 	}
 
 	@GetMapping("/webhook-secrets")
@@ -507,29 +390,5 @@ public class AdminController {
 			);
 			featureEntitlements = ContractGuards.immutableMap(featureEntitlements, "featureEntitlements", false);
 		}
-	}
-
-	private static String extractActorLabel(@Nullable Authentication authentication) {
-		if (authentication instanceof JwtAuthenticationToken jwtAuth) {
-			String email = jwtAuth.getToken().getClaimAsString("email");
-			if (email != null && !email.isBlank()) {
-				return email.trim();
-			}
-		}
-		return authentication != null && authentication.getName() != null ? authentication.getName() : "tenant-admin";
-	}
-
-	private static @Nullable UUID extractActorUserId(@Nullable Authentication authentication) {
-		if (authentication instanceof JwtAuthenticationToken jwtAuth) {
-			String subject = jwtAuth.getToken().getSubject();
-			if (subject != null && !subject.isBlank()) {
-				try {
-					return UUID.fromString(subject);
-				} catch (IllegalArgumentException ignored) {
-					return null;
-				}
-			}
-		}
-		return null;
 	}
 }

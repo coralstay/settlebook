@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 웹훅 HMAC 비밀키 마스킹이 원문을 노출하지 않도록 보장하고, 256비트 키 생성과 KISA·개인정보보호위원회
 //   비밀번호 작성규칙(2종류 이상 10자 또는 3종류 이상 8자, 동일 문자 4연속·공백·계정 ID 포함 차단)을
@@ -95,21 +95,29 @@ public final class AdminSecretMasker {
 		if (normalized.length() > MAX_EMAIL_LENGTH) {
 			throw new IllegalArgumentException("email exceeds maximum length of " + MAX_EMAIL_LENGTH);
 		}
-		for (int i = 0; i < normalized.length(); i++) {
-			if (Character.isWhitespace(normalized.charAt(i))) {
+		rejectWhitespaceInEmail(normalized);
+		validateEmailLocalAndDomain(normalized);
+		return normalized;
+	}
+
+	private static void rejectWhitespaceInEmail(String normalizedEmail) {
+		for (int i = 0; i < normalizedEmail.length(); i++) {
+			if (Character.isWhitespace(normalizedEmail.charAt(i))) {
 				throw new IllegalArgumentException("email must not contain whitespace");
 			}
 		}
-		int at = normalized.indexOf('@');
-		if (at <= 0 || at != normalized.lastIndexOf('@') || at == normalized.length() - 1) {
+	}
+
+	private static void validateEmailLocalAndDomain(String normalizedEmail) {
+		int atIndex = normalizedEmail.indexOf('@');
+		if (atIndex <= 0 || atIndex != normalizedEmail.lastIndexOf('@') || atIndex == normalizedEmail.length() - 1) {
 			throw new IllegalArgumentException("Invalid email format");
 		}
-		String domain = normalized.substring(at + 1);
-		int dot = domain.indexOf('.');
-		if (dot <= 0 || domain.endsWith(".")) {
+		String domain = normalizedEmail.substring(atIndex + 1);
+		int dotIndex = domain.indexOf('.');
+		if (dotIndex <= 0 || domain.endsWith(".")) {
 			throw new IllegalArgumentException("Invalid email domain");
 		}
-		return normalized;
 	}
 
 	public static void validateStrongPassword(String rawPassword) {

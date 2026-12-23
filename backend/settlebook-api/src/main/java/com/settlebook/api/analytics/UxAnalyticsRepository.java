@@ -9,8 +9,8 @@
 // ---
 // [왜] 원시 텔레메트리 수만 건을 JVM 힙으로 적재하면 동시 리포트 조회 시 메모리 고갈(OOM)과 묵시적 잘림이
 //   발생하므로, 데이터베이스(PostgreSQL 18)에서 타입 안전 jOOQ GROUP BY 및 percentile_disc로 집계해야 한다.
-// [동작] saveAll()은 JPA로 불변 INSERT를 수행하고, fetchAggregatedReport()는 교차 변형 오염 세션을 배제한 뒤
-//   변형별 퍼널·p95 Web Vitals·상위 15개 UI 태그·상위 20개 경로 집계(총 40행 이하)만 힙으로 가져온다.
+// [동작] saveAll()은 JPA로 불변 INSERT를 수행하고, fetchAggregatedReport(AbReportQuerySpec)는 교차 변형 오염 세션을
+//   배제한 뒤 변형별 퍼널·p95 Web Vitals·상위 15개 UI 태그·상위 20개 경로 집계만 힙으로 가져온다.
 // [확인] ArchitectureBoundaryTest(원시 SQL 금지) 및 UxAnalyticsIntegrationTest로 검증한다.
 // [한계] 호출자는 반드시 TenantTransactionExecutor 행 수준 보안 트랜잭션 경계 안에서 실행해야 한다.
 
@@ -32,7 +32,9 @@ import lombok.RequiredArgsConstructor;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
+import org.jooq.Record;
 import org.jooq.impl.DSL;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -50,54 +52,42 @@ class UxAnalyticsRepository {
 		return entities.size();
 	}
 
-	UxAnalyticsViews.UxAbReportView fetchAggregatedReport(
-		UUID tenantId,
-		String experimentKey,
-		int windowDays,
-		OffsetDateTime fromInclusive,
-		Instant generatedAt
-	) {
-		return fetchAggregatedReport(tenantId, experimentKey, windowDays, fromInclusive, generatedAt, "control", "treatment");
-	}
-
-	UxAnalyticsViews.UxAbReportView fetchAggregatedReport(
-		UUID tenantId,
-		String experimentKey,
-		int windowDays,
-		OffsetDateTime fromInclusive,
-		Instant generatedAt,
-		String controlVariant,
-		String treatmentVariant
-	) {
-		return fetchAggregatedReport(
-			tenantId,
-			experimentKey,
-			windowDays,
-			fromInclusive,
-			generatedAt,
-			controlVariant,
-			treatmentVariant,
-			AbExperimentStatistics.DEFAULT_EXPECTED_ROLLOUT_PERCENT,
-			null
+	UxAnalyticsViews.UxAbReportView fetchAggregatedReport(AbReportQuerySpec querySpec) {
+		Condition validCondition = buildValidSessionCondition(
+			querySpec.tenantId(), querySpec.experimentKey(), querySpec.fromInclusive()
 		);
+		var totals = dsl.select(DSL.count(), DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID))
+			.from(UX_TELEMETRY_EVENTS)
+			.where(validCondition)
+			.fetchSingle();
+
+		Map<String, Map<String, Long>> p95ByVariantAndVital = fetchVitalPercentiles(validCondition);
+		List<UxAnalyticsViews.AbVariantMetricsView> variants = fetchVariantMetrics(
+			validCondition, p95ByVariantAndVital, querySpec.primaryConversionTrackId()
+		);
+		List<UxAnalyticsViews.TrackedElementSummaryView> topElements = fetchTopElements(validCondition);
+		List<UxAnalyticsViews.RouteEngagementView> routeBreakdown = fetchRouteBreakdown(validCondition);
+
+		return AbExperimentStatistics.assembleReport(new AbExperimentStatistics.ReportAssemblyRequest(
+			querySpec.experimentKey(),
+			querySpec.windowDays(),
+			totals.value1(),
+			totals.value2(),
+			variants,
+			topElements,
+			routeBreakdown,
+			querySpec.generatedAt(),
+			querySpec.controlVariant(),
+			querySpec.treatmentVariant(),
+			querySpec.expectedTreatmentRolloutPercent()
+		));
 	}
 
-	UxAnalyticsViews.UxAbReportView fetchAggregatedReport(
-		UUID tenantId,
-		String experimentKey,
-		int windowDays,
-		OffsetDateTime fromInclusive,
-		Instant generatedAt,
-		String controlVariant,
-		String treatmentVariant,
-		int expectedTreatmentRolloutPercent,
-		@org.jspecify.annotations.Nullable String primaryConversionTrackId
-	) {
+	private Condition buildValidSessionCondition(UUID tenantId, String experimentKey, OffsetDateTime fromInclusive) {
 		Condition baseCondition = UX_TELEMETRY_EVENTS.TENANT_ID.eq(tenantId)
 			.and(UX_TELEMETRY_EVENTS.EXPERIMENT_KEY.eq(experimentKey))
 			.and(UX_TELEMETRY_EVENTS.CREATED_AT.ge(fromInclusive));
 
-		// Exclude sessions contaminated across multiple variants to preserve two-proportion z-test arm independence
 		List<String> contaminatedSessions = dsl.select(UX_TELEMETRY_EVENTS.SESSION_ID)
 			.from(UX_TELEMETRY_EVENTS)
 			.where(baseCondition)
@@ -109,56 +99,23 @@ class UxAnalyticsRepository {
 			? baseCondition
 			: baseCondition.and(UX_TELEMETRY_EVENTS.SESSION_ID.notIn(contaminatedSessions));
 
-		// When EXPERIMENT_EXPOSURE events are recorded, scope the denominator strictly to exposed sessions (Intent-to-Treat)
 		boolean hasExposureEvents = dsl.fetchExists(
 			dsl.selectOne()
 				.from(UX_TELEMETRY_EVENTS)
 				.where(validCondition)
 				.and(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("EXPERIMENT_EXPOSURE"))
 		);
-		if (hasExposureEvents) {
-			var exposedSessionsSubquery = dsl.selectDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
-				.from(UX_TELEMETRY_EVENTS)
-				.where(validCondition)
-				.and(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("EXPERIMENT_EXPOSURE"));
-			validCondition = validCondition.and(UX_TELEMETRY_EVENTS.SESSION_ID.in(exposedSessionsSubquery));
+		if (!hasExposureEvents) {
+			return validCondition;
 		}
-
-		var totals = dsl.select(
-				DSL.count(),
-				DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
-			)
+		var exposedSessionsSubquery = dsl.selectDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
 			.from(UX_TELEMETRY_EVENTS)
 			.where(validCondition)
-			.fetchSingle();
-		long totalEvents = totals.value1();
-		long totalSessions = totals.value2();
-
-		Map<String, Map<String, Long>> p95ByVariantAndVital = fetchVitalPercentiles(validCondition);
-		List<UxAnalyticsViews.AbVariantMetricsView> variants = fetchVariantMetrics(
-			validCondition,
-			p95ByVariantAndVital,
-			primaryConversionTrackId
-		);
-		List<UxAnalyticsViews.TrackedElementSummaryView> topElements = fetchTopElements(validCondition);
-		List<UxAnalyticsViews.RouteEngagementView> routeBreakdown = fetchRouteBreakdown(validCondition);
-
-		return AbExperimentStatistics.assembleReport(
-			experimentKey,
-			windowDays,
-			totalEvents,
-			totalSessions,
-			variants,
-			topElements,
-			routeBreakdown,
-			generatedAt,
-			controlVariant,
-			treatmentVariant,
-			expectedTreatmentRolloutPercent
-		);
+			.and(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("EXPERIMENT_EXPOSURE"));
+		return validCondition.and(UX_TELEMETRY_EVENTS.SESSION_ID.in(exposedSessionsSubquery));
 	}
 
-	private Map<String, Map<String, Long>> fetchVitalPercentiles(Condition validCond) {
+	private Map<String, Map<String, Long>> fetchVitalPercentiles(Condition validCondition) {
 		var rows = dsl.select(
 				UX_TELEMETRY_EVENTS.EXPERIMENT_VARIANT,
 				UX_TELEMETRY_EVENTS.VITAL_NAME,
@@ -166,7 +123,7 @@ class UxAnalyticsRepository {
 					.withinGroupOrderBy(UX_TELEMETRY_EVENTS.VITAL_VALUE_MILLIS)
 			)
 			.from(UX_TELEMETRY_EVENTS)
-			.where(validCond)
+			.where(validCondition)
 			.and(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("WEB_VITAL"))
 			.and(UX_TELEMETRY_EVENTS.VITAL_NAME.in("LCP", "INP", "CLS"))
 			.and(UX_TELEMETRY_EVENTS.VITAL_VALUE_MILLIS.isNotNull())
@@ -180,7 +137,7 @@ class UxAnalyticsRepository {
 			BigDecimal p95Millis = vitalRecord.value3();
 			if (variantName != null && vitalName != null && p95Millis != null) {
 				vitalPercentilesByVariant
-					.computeIfAbsent(variantName, ignoredVariantName -> new HashMap<>())
+					.computeIfAbsent(variantName, ignored -> new HashMap<>())
 					.put(vitalName, p95Millis.longValue());
 			}
 		}
@@ -190,159 +147,150 @@ class UxAnalyticsRepository {
 	private List<UxAnalyticsViews.AbVariantMetricsView> fetchVariantMetrics(
 		Condition validCondition,
 		Map<String, Map<String, Long>> p95Map,
-		@org.jspecify.annotations.Nullable String primaryConversionTrackId
+		@Nullable String primaryConversionTrackId
 	) {
+		VariantMetricFields fields = buildVariantMetricFields(primaryConversionTrackId);
+		return dsl.select(
+				UX_TELEMETRY_EVENTS.EXPERIMENT_VARIANT,
+				fields.uniqueSessions(),
+				fields.assignedExposures(),
+				fields.viewedExposures(),
+				fields.pageViews(),
+				fields.uiClicks(),
+				fields.ctaConversions(),
+				fields.convertedSessions(),
+				fields.scroll25(),
+				fields.scroll50(),
+				fields.scroll75(),
+				fields.scroll100(),
+				fields.rageClicks()
+			)
+			.from(UX_TELEMETRY_EVENTS)
+			.where(validCondition)
+			.groupBy(UX_TELEMETRY_EVENTS.EXPERIMENT_VARIANT)
+			.fetch(record -> toVariantMetricsView(record, fields, p95Map));
+	}
+
+	private static VariantMetricFields buildVariantMetricFields(@Nullable String primaryConversionTrackId) {
 		Condition conversionCondition = UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("CTA_CONVERSION");
 		if (primaryConversionTrackId != null && !primaryConversionTrackId.isBlank()) {
 			conversionCondition = conversionCondition.and(
 				UX_TELEMETRY_EVENTS.TRACK_ID.eq(primaryConversionTrackId.trim())
 			);
 		}
-		var uniqueSessionsField = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID);
-		var assignedExposuresField = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
-			.filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("EXPERIMENT_EXPOSURE")
-				.and(UX_TELEMETRY_EVENTS.EXPOSURE_STAGE.isNull()
-					.or(UX_TELEMETRY_EVENTS.EXPOSURE_STAGE.eq("ASSIGNED"))));
-		var viewedExposuresField = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
-			.filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("EXPERIMENT_EXPOSURE")
-				.and(UX_TELEMETRY_EVENTS.EXPOSURE_STAGE.eq("VIEWED")));
-		var pageViewsField = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("PAGE_VIEW"));
-		var uiClicksField = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("UI_CLICK"));
-		var ctaConversionsField = DSL.count().filterWhere(conversionCondition);
-		var convertedSessionsField = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
-			.filterWhere(conversionCondition);
-		var scroll25Field = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
-			.filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("SCROLL_DEPTH")
-				.and(UX_TELEMETRY_EVENTS.SCROLL_DEPTH_PCT.ge((short) 25)));
-		var scroll50Field = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
-			.filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("SCROLL_DEPTH")
-				.and(UX_TELEMETRY_EVENTS.SCROLL_DEPTH_PCT.ge((short) 50)));
-		var scroll75Field = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
-			.filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("SCROLL_DEPTH")
-				.and(UX_TELEMETRY_EVENTS.SCROLL_DEPTH_PCT.ge((short) 75)));
-		var scroll100Field = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
-			.filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("SCROLL_DEPTH")
-				.and(UX_TELEMETRY_EVENTS.SCROLL_DEPTH_PCT.ge((short) 100)));
-		var rageClicksField = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("RAGE_CLICK"));
-
-		return dsl.select(
-				UX_TELEMETRY_EVENTS.EXPERIMENT_VARIANT,
-				uniqueSessionsField,
-				assignedExposuresField,
-				viewedExposuresField,
-				pageViewsField,
-				uiClicksField,
-				ctaConversionsField,
-				convertedSessionsField,
-				scroll25Field,
-				scroll50Field,
-				scroll75Field,
-				scroll100Field,
-				rageClicksField
-			)
-			.from(UX_TELEMETRY_EVENTS)
-			.where(validCondition)
-			.groupBy(UX_TELEMETRY_EVENTS.EXPERIMENT_VARIANT)
-			.fetch(record -> {
-				String variantName = record.get(UX_TELEMETRY_EVENTS.EXPERIMENT_VARIANT);
-				long uniqueSessions = record.get(uniqueSessionsField);
-				long assignedExposures = record.get(assignedExposuresField);
-				long viewedExposures = record.get(viewedExposuresField);
-				long pageViews = record.get(pageViewsField);
-				long uiClicks = record.get(uiClicksField);
-				long ctaConversions = record.get(ctaConversionsField);
-				long convertedSessions = record.get(convertedSessionsField);
-				long scroll25Count = record.get(scroll25Field);
-				long scroll50Count = record.get(scroll50Field);
-				long scroll75Count = record.get(scroll75Field);
-				long scroll100Count = record.get(scroll100Field);
-				long rageClicks = record.get(rageClicksField);
-				long clickDenominator = Math.max(1L, uiClicks + ctaConversions + rageClicks);
-				Map<String, Long> vitals = p95Map.getOrDefault(variantName, Map.of());
-				return new UxAnalyticsViews.AbVariantMetricsView(
-					variantName,
-					uniqueSessions,
-					assignedExposures,
-					viewedExposures,
-					pageViews,
-					uiClicks,
-					ctaConversions,
-					convertedSessions,
-					calculateRatePercent(convertedSessions, uniqueSessions),
-					calculateRatePercent(scroll25Count, uniqueSessions),
-					calculateRatePercent(scroll50Count, uniqueSessions),
-					calculateRatePercent(scroll75Count, uniqueSessions),
-					calculateRatePercent(scroll100Count, uniqueSessions),
-					rageClicks,
-					rageClicks == 0 ? 0.0 : calculateRatePercent(rageClicks, clickDenominator),
-					vitals.get("LCP"),
-					vitals.get("INP"),
-					vitals.get("CLS")
-				);
-			});
+		return new VariantMetricFields(
+			DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID),
+			DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID).filterWhere(
+				UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("EXPERIMENT_EXPOSURE")
+					.and(UX_TELEMETRY_EVENTS.EXPOSURE_STAGE.isNull()
+						.or(UX_TELEMETRY_EVENTS.EXPOSURE_STAGE.eq("ASSIGNED")))
+			),
+			DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID).filterWhere(
+				UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("EXPERIMENT_EXPOSURE")
+					.and(UX_TELEMETRY_EVENTS.EXPOSURE_STAGE.eq("VIEWED"))
+			),
+			DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("PAGE_VIEW")),
+			DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("UI_CLICK")),
+			DSL.count().filterWhere(conversionCondition),
+			DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID).filterWhere(conversionCondition),
+			scrollMilestoneCountField((short) 25),
+			scrollMilestoneCountField((short) 50),
+			scrollMilestoneCountField((short) 75),
+			scrollMilestoneCountField((short) 100),
+			DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("RAGE_CLICK"))
+		);
 	}
 
-	private List<UxAnalyticsViews.TrackedElementSummaryView> fetchTopElements(Condition validCond) {
-		Field<String> sectionField = DSL.coalesce(UX_TELEMETRY_EVENTS.TRACK_SECTION, DSL.inline("general"));
-		var clicksF = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.in("UI_CLICK", "CTA_CONVERSION"));
-		var rageF = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("RAGE_CLICK"));
-		var convF = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("CTA_CONVERSION"));
+	private static Field<Integer> scrollMilestoneCountField(short minScrollDepth) {
+		return DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID).filterWhere(
+			UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("SCROLL_DEPTH")
+				.and(UX_TELEMETRY_EVENTS.SCROLL_DEPTH_PCT.ge(minScrollDepth))
+		);
+	}
 
-		return dsl.select(
-				UX_TELEMETRY_EVENTS.TRACK_ID,
-				sectionField,
-				clicksF,
-				rageF,
-				convF
-			)
+	private static UxAnalyticsViews.AbVariantMetricsView toVariantMetricsView(
+		Record record,
+		VariantMetricFields fields,
+		Map<String, Map<String, Long>> p95Map
+	) {
+		String variantName = record.get(UX_TELEMETRY_EVENTS.EXPERIMENT_VARIANT);
+		long uniqueSessions = record.get(fields.uniqueSessions());
+		long uiClicks = record.get(fields.uiClicks());
+		long ctaConversions = record.get(fields.ctaConversions());
+		long convertedSessions = record.get(fields.convertedSessions());
+		long rageClicks = record.get(fields.rageClicks());
+		long clickDenominator = Math.max(1L, uiClicks + ctaConversions + rageClicks);
+		Map<String, Long> vitals = p95Map.getOrDefault(variantName, Map.of());
+
+		return new UxAnalyticsViews.AbVariantMetricsView(
+			variantName,
+			uniqueSessions,
+			record.get(fields.assignedExposures()),
+			record.get(fields.viewedExposures()),
+			record.get(fields.pageViews()),
+			uiClicks,
+			ctaConversions,
+			convertedSessions,
+			calculateRatePercent(convertedSessions, uniqueSessions),
+			calculateRatePercent(record.get(fields.scroll25()), uniqueSessions),
+			calculateRatePercent(record.get(fields.scroll50()), uniqueSessions),
+			calculateRatePercent(record.get(fields.scroll75()), uniqueSessions),
+			calculateRatePercent(record.get(fields.scroll100()), uniqueSessions),
+			rageClicks,
+			rageClicks == 0 ? 0.0 : calculateRatePercent(rageClicks, clickDenominator),
+			vitals.get("LCP"),
+			vitals.get("INP"),
+			vitals.get("CLS")
+		);
+	}
+
+	private List<UxAnalyticsViews.TrackedElementSummaryView> fetchTopElements(Condition validCondition) {
+		Field<String> sectionField = DSL.coalesce(UX_TELEMETRY_EVENTS.TRACK_SECTION, DSL.inline("general"));
+		var clicksField = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.in("UI_CLICK", "CTA_CONVERSION"));
+		var rageField = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("RAGE_CLICK"));
+		var conversionField = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("CTA_CONVERSION"));
+
+		return dsl.select(UX_TELEMETRY_EVENTS.TRACK_ID, sectionField, clicksField, rageField, conversionField)
 			.from(UX_TELEMETRY_EVENTS)
-			.where(validCond)
+			.where(validCondition)
 			.and(UX_TELEMETRY_EVENTS.TRACK_ID.isNotNull())
 			.and(UX_TELEMETRY_EVENTS.TRACK_ID.ne(""))
 			.groupBy(UX_TELEMETRY_EVENTS.TRACK_ID, sectionField)
-			.orderBy(clicksF.desc(), convF.desc(), UX_TELEMETRY_EVENTS.TRACK_ID.asc())
+			.orderBy(clicksField.desc(), conversionField.desc(), UX_TELEMETRY_EVENTS.TRACK_ID.asc())
 			.limit(TOP_ELEMENTS_LIMIT)
 			.fetch(record -> new UxAnalyticsViews.TrackedElementSummaryView(
 				record.get(UX_TELEMETRY_EVENTS.TRACK_ID),
 				record.get(sectionField),
-				record.get(clicksF),
-				record.get(rageF),
-				record.get(convF)
+				record.get(clicksField),
+				record.get(rageField),
+				record.get(conversionField)
 			));
 	}
 
-	private List<UxAnalyticsViews.RouteEngagementView> fetchRouteBreakdown(Condition validCond) {
-		var pageViewsF = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("PAGE_VIEW"));
-		var sessionsF = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID);
-		var scroll75F = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
-			.filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("SCROLL_DEPTH")
-				.and(UX_TELEMETRY_EVENTS.SCROLL_DEPTH_PCT.ge((short) 75)));
-		var clicksF = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.in("UI_CLICK", "CTA_CONVERSION"));
-		var rageF = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("RAGE_CLICK"));
+	private List<UxAnalyticsViews.RouteEngagementView> fetchRouteBreakdown(Condition validCondition) {
+		var pageViewsField = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("PAGE_VIEW"));
+		var sessionsField = DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID);
+		var scroll75Field = scrollMilestoneCountField((short) 75);
+		var clicksField = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.in("UI_CLICK", "CTA_CONVERSION"));
+		var rageField = DSL.count().filterWhere(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("RAGE_CLICK"));
 
 		return dsl.select(
-				UX_TELEMETRY_EVENTS.ROUTE_PATH,
-				pageViewsF,
-				sessionsF,
-				scroll75F,
-				clicksF,
-				rageF
+				UX_TELEMETRY_EVENTS.ROUTE_PATH, pageViewsField, sessionsField, scroll75Field, clicksField, rageField
 			)
 			.from(UX_TELEMETRY_EVENTS)
-			.where(validCond)
+			.where(validCondition)
 			.groupBy(UX_TELEMETRY_EVENTS.ROUTE_PATH)
-			.orderBy(pageViewsF.desc(), UX_TELEMETRY_EVENTS.ROUTE_PATH.asc())
+			.orderBy(pageViewsField.desc(), UX_TELEMETRY_EVENTS.ROUTE_PATH.asc())
 			.limit(ROUTE_BREAKDOWN_LIMIT)
 			.fetch(record -> {
-				long sessions = record.get(sessionsF);
-				long scroll75 = record.get(scroll75F);
+				long sessions = record.get(sessionsField);
 				return new UxAnalyticsViews.RouteEngagementView(
 					record.get(UX_TELEMETRY_EVENTS.ROUTE_PATH),
-					record.get(pageViewsF),
+					record.get(pageViewsField),
 					sessions,
-					calculateRatePercent(scroll75, sessions),
-					record.get(clicksF),
-					record.get(rageF)
+					calculateRatePercent(record.get(scroll75Field), sessions),
+					record.get(clicksField),
+					record.get(rageField)
 				);
 			});
 	}
@@ -352,5 +300,34 @@ class UxAnalyticsRepository {
 			return 0.0;
 		}
 		return Math.round((((double) numerator / denominator) * 100.0) * 100.0) / 100.0;
+	}
+
+	record AbReportQuerySpec(
+		UUID tenantId,
+		String experimentKey,
+		int windowDays,
+		OffsetDateTime fromInclusive,
+		Instant generatedAt,
+		String controlVariant,
+		String treatmentVariant,
+		int expectedTreatmentRolloutPercent,
+		@Nullable String primaryConversionTrackId
+	) {
+	}
+
+	private record VariantMetricFields(
+		Field<Integer> uniqueSessions,
+		Field<Integer> assignedExposures,
+		Field<Integer> viewedExposures,
+		Field<Integer> pageViews,
+		Field<Integer> uiClicks,
+		Field<Integer> ctaConversions,
+		Field<Integer> convertedSessions,
+		Field<Integer> scroll25,
+		Field<Integer> scroll50,
+		Field<Integer> scroll75,
+		Field<Integer> scroll100,
+		Field<Integer> rageClicks
+	) {
 	}
 }

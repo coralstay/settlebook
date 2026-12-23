@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] DUAL_APPROVED 정책에서 단순 ID 불일치만 확인하면 존재하지 않는 UUID, 타 테넌트 사용자, 비활성 계정,
 //   읽기 전용 계정으로 2인 승인을 우회할 수 있으므로 승인자 자격을 실제 사용자 저장소로 엄격 검증하고 감사 컬럼에 기록해야 한다.
@@ -100,8 +100,9 @@ class AccountingPeriodDualApprovalTest {
 		));
 
 		SecurityAuditService auditService = mock(SecurityAuditService.class);
+		AccountingApprovalPolicy approvalPolicy = new AccountingApprovalPolicy(flagService, userRepo);
 		AccountingPeriodService service = new AccountingPeriodService(
-			periodRepo, adjRepo, storeRepo, ruleRepo, userRepo, tenantTx, flagService, auditService, publisher, clock
+			periodRepo, adjRepo, approvalPolicy, null, tenantTx, auditService, clock
 		);
 
 		assertThatThrownBy(() -> service.reopenPeriod(tenantId, actorId, "a@brand.test", "TENANT_ADMIN", null, "reopen", null))

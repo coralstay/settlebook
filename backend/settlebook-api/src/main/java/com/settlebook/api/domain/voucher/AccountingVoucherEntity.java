@@ -1,11 +1,11 @@
 // ---
 // title: settlebook-api/domain/voucher/AccountingVoucherEntity
 // description: '외부 회계 전표 단건 생성·잠금·상태 전이를 Spring Data JPA로 영속화하는 엔티티'
-// authors: [coralstay]
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 복식부기 분개에 1:1 대응하는 회계 전표의 단건 생성과 전송 상태 전이(PENDING/SENT/FAILED/DEAD_LETTER)를
 //   JPA 영속성 컨텍스트·비관적 잠금·더티 체킹 경계로 일관 관리하고, 순수 DDD AccountingVoucher의 불변식을 영속화한다.
@@ -135,35 +135,25 @@ public class AccountingVoucherEntity extends AssignedIdEntity<UUID> {
 		this.batchLinesJson = null;
 	}
 
-	public static AccountingVoucherEntity createDailyBatch(
-		UUID id,
-		UUID tenantId,
-		LocalDate businessDate,
-		UUID anchorLedgerEntryId,
-		String idempotencyKey,
-		String erpProvider,
-		UUID storeId,
-		long totalDebitKrw,
-		int entryCount,
-		String batchLinesJson,
-		Instant now
-	) {
-		if (totalDebitKrw <= 0L || entryCount < 1) {
+	public static AccountingVoucherEntity createDailyBatch(DailyBatchVoucherSpec spec) {
+		Objects.requireNonNull(spec, "spec must not be null");
+		if (spec.totalDebitKrw() <= 0L || spec.entryCount() < 1) {
 			throw new IllegalArgumentException("DAILY_STORE_BATCH requires positive totalDebitKrw and entryCount >= 1");
 		}
-		Objects.requireNonNull(storeId, "storeId must not be null");
-		if (batchLinesJson == null || batchLinesJson.isBlank()) {
+		Objects.requireNonNull(spec.storeId(), "storeId must not be null");
+		if (spec.batchLinesJson() == null || spec.batchLinesJson().isBlank()) {
 			throw new IllegalArgumentException("batchLinesJson must not be blank");
 		}
 		AccountingVoucherEntity entity = new AccountingVoucherEntity(
-			id, tenantId, businessDate, anchorLedgerEntryId, idempotencyKey, erpProvider,
-			VoucherStatus.PENDING.name(), null, 0, null, null, now, now
+			spec.id(), spec.tenantId(), spec.businessDate(), spec.anchorLedgerEntryId(),
+			spec.idempotencyKey(), spec.erpProvider(),
+			VoucherStatus.PENDING.name(), null, 0, null, null, spec.now(), spec.now()
 		);
 		entity.batchGrouping = "DAILY_STORE_BATCH";
-		entity.batchStoreId = storeId;
-		entity.batchTotalDebitKrw = totalDebitKrw;
-		entity.batchEntryCount = entryCount;
-		entity.batchLinesJson = batchLinesJson;
+		entity.batchStoreId = spec.storeId();
+		entity.batchTotalDebitKrw = spec.totalDebitKrw();
+		entity.batchEntryCount = spec.entryCount();
+		entity.batchLinesJson = spec.batchLinesJson();
 		return entity;
 	}
 
@@ -184,5 +174,20 @@ public class AccountingVoucherEntity extends AssignedIdEntity<UUID> {
 		this.lastError = lastError;
 		this.sentAt = sentAt;
 		this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt must not be null");
+	}
+
+	public record DailyBatchVoucherSpec(
+		UUID id,
+		UUID tenantId,
+		LocalDate businessDate,
+		UUID anchorLedgerEntryId,
+		String idempotencyKey,
+		String erpProvider,
+		UUID storeId,
+		long totalDebitKrw,
+		int entryCount,
+		String batchLinesJson,
+		Instant now
+	) {
 	}
 }

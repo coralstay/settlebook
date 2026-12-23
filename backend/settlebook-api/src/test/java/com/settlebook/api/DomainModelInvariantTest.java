@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 영속성·스프링 컨텍스트 없이 순수 자바만으로 풍부한 도메인 객체가 스스로 불변식과 상태 전이 규칙을 지키는지 즉각 검증하고,
 //   PIT 변이 테스트 및 JaCoCo 분기 커버리지(80%+) 기준에서 경계 조건·부정 분기·복원 경로의 빈틈을 제거한다.
@@ -239,8 +239,10 @@ class DomainModelInvariantTest {
 
 		// Reconstitution round-trip preserves exact fields
 		AccountingVoucher reconstituted = AccountingVoucher.reconstitute(
-			id, tenantId, bizDate, entryId, "VCH:ORIG:BM:1", "ERP_SIM",
-			VoucherStatus.SENT, "ERP-20261214-000001", 4, null, sentAt, sentAt
+			new AccountingVoucher.AccountingVoucherSnapshot(
+				id, tenantId, bizDate, entryId, "VCH:ORIG:BM:1", "ERP_SIM",
+				VoucherStatus.SENT, "ERP-20261214-000001", 4, null, sentAt, sentAt
+			)
 		);
 		assertThat(reconstituted.isAlreadySent()).isTrue();
 		assertThat(reconstituted.externalVoucherNo()).isEqualTo("ERP-20261214-000001");
@@ -329,7 +331,9 @@ class DomainModelInvariantTest {
 		UUID storeId = UUID.randomUUID();
 		UUID rawEventId = UUID.randomUUID();
 		NormalizedOrder order = NormalizedOrder.createCompleted(
-			orderId, tenantId, storeId, rawEventId, calc.businessDate(), cmd, calc, now
+			new NormalizedOrder.OrderCreationContext(orderId, tenantId, storeId, rawEventId, calc.businessDate(), now),
+			cmd,
+			calc
 		);
 		assertThat(order.id()).isEqualTo(orderId);
 		assertThat(order.tenantId()).isEqualTo(tenantId);
@@ -348,12 +352,15 @@ class DomainModelInvariantTest {
 		assertThat(order.netPayment()).isEqualTo(MoneyKrw.of(31_500L));
 
 		// Reconstitution preserves all fields
-		NormalizedOrder reconstituted = NormalizedOrder.reconstitute(
+		NormalizedOrder reconstituted = NormalizedOrder.reconstitute(new NormalizedOrder.NormalizedOrderSnapshot(
 			orderId, tenantId, storeId, rawEventId, calc.businessDate(), "BAEMIN_SIM", "ORD-1",
-			OrderStatus.COMPLETED, orderedAt, order.grossAmount(), order.deliveryFee(),
-			order.platformCoupon(), order.hqCoupon(), order.storeCoupon(), order.vatExempt(),
-			order.netPayment(), now, now
-		);
+			OrderStatus.COMPLETED, orderedAt,
+			new NormalizedOrder.OrderMoneyAmounts(
+				order.grossAmount(), order.deliveryFee(), order.platformCoupon(),
+				order.hqCoupon(), order.storeCoupon(), order.vatExempt(), order.netPayment()
+			),
+			now, now
+		));
 		assertThat(reconstituted.netPayment()).isEqualTo(MoneyKrw.of(31_500L));
 
 		DailySettlementDelta completedDelta = DailySettlementDelta.forCompletedOrder(calc);
@@ -418,12 +425,17 @@ class DomainModelInvariantTest {
 		OffsetDateTime now = OffsetDateTime.of(2026, 12, 14, 3, 0, 0, 0, ZoneOffset.UTC);
 
 		ReconciliationSnapshot matched = ReconciliationSnapshot.evaluate(
-			runId, tenantId, bizDate,
-			MoneyKrw.of(100_000L),
-			MoneyKrw.of(100_000L),
-			MoneyKrw.of(120_000L), MoneyKrw.ZERO, MoneyKrw.of(20_000L),
-			MoneyKrw.of(120_000L), MoneyKrw.ZERO, MoneyKrw.of(20_000L),
-			0, 0, 0, now
+			new ReconciliationSnapshot.ReconciliationEvaluationCommand(
+				new ReconciliationSnapshot.ReconciliationScope(runId, tenantId, bizDate, now),
+				new ReconciliationSnapshot.LedgerBookSummary(
+					MoneyKrw.of(100_000L), MoneyKrw.of(100_000L),
+					MoneyKrw.of(120_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.of(20_000L), MoneyKrw.ZERO
+				),
+				new ReconciliationSnapshot.VoucherDispatchSummary(
+					MoneyKrw.of(120_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.of(20_000L),
+					0, 0, 0, 0, 0
+				)
+			)
 		);
 		assertThat(matched.id()).isEqualTo(runId);
 		assertThat(matched.tenantId()).isEqualTo(tenantId);
@@ -445,32 +457,53 @@ class DomainModelInvariantTest {
 
 		// True 3-way check: platform vs ledger mismatch MUST flag MISMATCHED even when ledger == ERP and unresolved == 0
 		ReconciliationSnapshot platformDiverged = ReconciliationSnapshot.evaluate(
-			UUID.randomUUID(), tenantId, bizDate,
-			MoneyKrw.of(105_000L),
-			MoneyKrw.of(100_000L),
-			MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO,
-			MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO,
-			0, 0, 0, now
+			new ReconciliationSnapshot.ReconciliationEvaluationCommand(
+				new ReconciliationSnapshot.ReconciliationScope(UUID.randomUUID(), tenantId, bizDate, now),
+				new ReconciliationSnapshot.LedgerBookSummary(
+					MoneyKrw.of(105_000L), MoneyKrw.of(100_000L),
+					MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO
+				),
+				new ReconciliationSnapshot.VoucherDispatchSummary(
+					MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO,
+					0, 0, 0, 0, 0
+				)
+			)
 		);
 		assertThat(platformDiverged.isMismatched()).isTrue();
 		assertThat(platformDiverged.discrepancy()).isEqualTo(MoneyKrw.of(5_000L));
 		assertThat(platformDiverged.details()).containsEntry("platformVsLedgerDiscrepancyKrw", 5_000L);
 
 		// Each unresolved category (pending, failed, deadLetter) independently forces MISMATCHED
+		ReconciliationSnapshot.LedgerBookSummary balancedBook = new ReconciliationSnapshot.LedgerBookSummary(
+			MoneyKrw.of(100_000L), MoneyKrw.of(100_000L),
+			MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO
+		);
 		ReconciliationSnapshot withPending = ReconciliationSnapshot.evaluate(
-			UUID.randomUUID(), tenantId, bizDate, MoneyKrw.of(100_000L), MoneyKrw.of(100_000L),
-			MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO,
-			MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, 1, 0, 0, now
+			new ReconciliationSnapshot.ReconciliationEvaluationCommand(
+				new ReconciliationSnapshot.ReconciliationScope(UUID.randomUUID(), tenantId, bizDate, now),
+				balancedBook,
+				new ReconciliationSnapshot.VoucherDispatchSummary(
+					MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, 1, 1, 0, 0, 0
+				)
+			)
 		);
 		ReconciliationSnapshot withFailed = ReconciliationSnapshot.evaluate(
-			UUID.randomUUID(), tenantId, bizDate, MoneyKrw.of(100_000L), MoneyKrw.of(100_000L),
-			MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO,
-			MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, 0, 1, 0, now
+			new ReconciliationSnapshot.ReconciliationEvaluationCommand(
+				new ReconciliationSnapshot.ReconciliationScope(UUID.randomUUID(), tenantId, bizDate, now),
+				balancedBook,
+				new ReconciliationSnapshot.VoucherDispatchSummary(
+					MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, 0, 0, 1, 0, 0
+				)
+			)
 		);
 		ReconciliationSnapshot withDeadLetter = ReconciliationSnapshot.evaluate(
-			UUID.randomUUID(), tenantId, bizDate, MoneyKrw.of(100_000L), MoneyKrw.of(100_000L),
-			MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO,
-			MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, 0, 0, 1, now
+			new ReconciliationSnapshot.ReconciliationEvaluationCommand(
+				new ReconciliationSnapshot.ReconciliationScope(UUID.randomUUID(), tenantId, bizDate, now),
+				balancedBook,
+				new ReconciliationSnapshot.VoucherDispatchSummary(
+					MoneyKrw.of(100_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, 0, 0, 0, 1, 0
+				)
+			)
 		);
 		assertThat(withPending.isMismatched()).isTrue();
 		assertThat(withFailed.isMismatched()).isTrue();

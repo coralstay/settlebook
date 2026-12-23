@@ -1,11 +1,11 @@
 // ---
 // title: settlebook-api/reconciliation/SettlementReportRepository
 // description: '가맹점 목록·일별 정산 집계·키셋 원장 페이지 및 단일 배치 분개 적재를 담당하는 jOOQ 영속 어댑터'
-// authors: [coralstay]
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] SettlementReportService에서 원시 jOOQ 조회 코드를 분리해 모든 응용 서비스가 육각형 영속 어댑터를 통해서만 SQL에 접근하는 일관된 경계를 유지해야 한다.
 // [동작] 행 수준 보안 트랜잭션 내부에서 가맹점 목록, 일별 정산 집계(최대 500건), (business_date, id) 키셋 원장 조회와 단일 IN 배치 분개 적재(N+1 0건)를 수행한다.
@@ -20,6 +20,7 @@ import static com.settlebook.api.jooq.Tables.LEDGER_LINES;
 import static com.settlebook.api.jooq.Tables.STORES;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -27,8 +28,10 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.impl.DSL;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -46,12 +49,12 @@ class SettlementReportRepository {
 		return dsl.select(STORES.ID, STORES.STORE_CODE, STORES.NAME, STORES.BUSINESS_REGISTRATION_NO, STORES.STATUS)
 			.from(STORES)
 			.orderBy(STORES.STORE_CODE.asc())
-			.fetch(r -> new SettlementReportService.StoreView(
-				r.get(STORES.ID),
-				r.get(STORES.STORE_CODE),
-				r.get(STORES.NAME),
-				r.get(STORES.BUSINESS_REGISTRATION_NO),
-				r.get(STORES.STATUS)
+			.fetch(record -> new SettlementReportService.StoreView(
+				record.get(STORES.ID),
+				record.get(STORES.STORE_CODE),
+				record.get(STORES.NAME),
+				record.get(STORES.BUSINESS_REGISTRATION_NO),
+				record.get(STORES.STATUS)
 			));
 	}
 
@@ -61,7 +64,8 @@ class SettlementReportRepository {
 		UUID storeId,
 		String platformCode
 	) {
-		var query = dsl.select(
+		Condition filterCondition = buildDailySettlementCondition(from, to, storeId, platformCode);
+		return dsl.select(
 				DAILY_STORE_SETTLEMENTS.ID,
 				DAILY_STORE_SETTLEMENTS.STORE_ID,
 				STORES.STORE_CODE,
@@ -81,40 +85,26 @@ class SettlementReportRepository {
 			)
 			.from(DAILY_STORE_SETTLEMENTS)
 			.join(STORES).on(DAILY_STORE_SETTLEMENTS.STORE_ID.eq(STORES.ID))
-			.where(DSL.trueCondition());
-
-		if (from != null) {
-			query = query.and(DAILY_STORE_SETTLEMENTS.BUSINESS_DATE.ge(from));
-		}
-		if (to != null) {
-			query = query.and(DAILY_STORE_SETTLEMENTS.BUSINESS_DATE.le(to));
-		}
-		if (storeId != null) {
-			query = query.and(DAILY_STORE_SETTLEMENTS.STORE_ID.eq(storeId));
-		}
-		if (platformCode != null && !platformCode.isBlank()) {
-			query = query.and(DAILY_STORE_SETTLEMENTS.PLATFORM_CODE.eq(platformCode.toUpperCase(Locale.ROOT)));
-		}
-
-		return query.orderBy(DAILY_STORE_SETTLEMENTS.BUSINESS_DATE.desc(), STORES.STORE_CODE.asc())
+			.where(filterCondition)
+			.orderBy(DAILY_STORE_SETTLEMENTS.BUSINESS_DATE.desc(), STORES.STORE_CODE.asc())
 			.limit(MAX_DAILY_SETTLEMENT_ROWS)
-			.fetch(r -> new SettlementReportService.DailySettlementView(
-				r.get(DAILY_STORE_SETTLEMENTS.ID),
-				r.get(DAILY_STORE_SETTLEMENTS.STORE_ID),
-				r.get(STORES.STORE_CODE),
-				r.get(STORES.NAME),
-				r.get(DAILY_STORE_SETTLEMENTS.BUSINESS_DATE),
-				r.get(DAILY_STORE_SETTLEMENTS.PLATFORM_CODE),
-				r.get(DAILY_STORE_SETTLEMENTS.ORDER_COUNT),
-				r.get(DAILY_STORE_SETTLEMENTS.CANCELLED_COUNT),
-				r.get(DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW),
-				r.get(DAILY_STORE_SETTLEMENTS.PLATFORM_FEE_KRW),
-				r.get(DAILY_STORE_SETTLEMENTS.ROYALTY_FEE_KRW),
-				r.get(DAILY_STORE_SETTLEMENTS.DELIVERY_FEE_KRW),
-				r.get(DAILY_STORE_SETTLEMENTS.COUPON_HQ_KRW),
-				r.get(DAILY_STORE_SETTLEMENTS.COUPON_STORE_KRW),
-				r.get(DAILY_STORE_SETTLEMENTS.VAT_AMOUNT_KRW),
-				r.get(DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW)
+			.fetch(record -> new SettlementReportService.DailySettlementView(
+				record.get(DAILY_STORE_SETTLEMENTS.ID),
+				record.get(DAILY_STORE_SETTLEMENTS.STORE_ID),
+				record.get(STORES.STORE_CODE),
+				record.get(STORES.NAME),
+				record.get(DAILY_STORE_SETTLEMENTS.BUSINESS_DATE),
+				record.get(DAILY_STORE_SETTLEMENTS.PLATFORM_CODE),
+				record.get(DAILY_STORE_SETTLEMENTS.ORDER_COUNT),
+				record.get(DAILY_STORE_SETTLEMENTS.CANCELLED_COUNT),
+				record.get(DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW),
+				record.get(DAILY_STORE_SETTLEMENTS.PLATFORM_FEE_KRW),
+				record.get(DAILY_STORE_SETTLEMENTS.ROYALTY_FEE_KRW),
+				record.get(DAILY_STORE_SETTLEMENTS.DELIVERY_FEE_KRW),
+				record.get(DAILY_STORE_SETTLEMENTS.COUPON_HQ_KRW),
+				record.get(DAILY_STORE_SETTLEMENTS.COUPON_STORE_KRW),
+				record.get(DAILY_STORE_SETTLEMENTS.VAT_AMOUNT_KRW),
+				record.get(DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW)
 			));
 	}
 
@@ -125,73 +115,14 @@ class SettlementReportRepository {
 		UUID cursorId,
 		int limit
 	) {
-		var query = dsl.select(
-				LEDGER_ENTRIES.ID,
-				LEDGER_ENTRIES.STORE_ID,
-				LEDGER_ENTRIES.BUSINESS_DATE,
-				LEDGER_ENTRIES.RULE_VERSION,
-				LEDGER_ENTRIES.ENTRY_TYPE,
-				LEDGER_ENTRIES.REVERSED_ENTRY_ID,
-				LEDGER_ENTRIES.TOTAL_DEBIT_KRW,
-				LEDGER_ENTRIES.TOTAL_CREDIT_KRW,
-				LEDGER_ENTRIES.DESCRIPTION,
-				LEDGER_ENTRIES.POSTED_AT
-			)
-			.from(LEDGER_ENTRIES)
-			.where(DSL.trueCondition());
-		if (from != null) {
-			query = query.and(LEDGER_ENTRIES.BUSINESS_DATE.ge(from));
-		}
-		if (to != null) {
-			query = query.and(LEDGER_ENTRIES.BUSINESS_DATE.le(to));
-		}
-		if (cursorBusinessDate != null && cursorId != null) {
-			query = query.and(
-				DSL.row(LEDGER_ENTRIES.BUSINESS_DATE, LEDGER_ENTRIES.ID)
-					.lt(cursorBusinessDate, cursorId)
-			);
-		}
-
-		List<LedgerHeaderRow> fetched = query
-			.orderBy(LEDGER_ENTRIES.BUSINESS_DATE.desc(), LEDGER_ENTRIES.ID.desc())
-			.limit(limit + 1)
-			.fetch(r -> new LedgerHeaderRow(
-				r.get(LEDGER_ENTRIES.ID),
-				r.get(LEDGER_ENTRIES.STORE_ID),
-				r.get(LEDGER_ENTRIES.BUSINESS_DATE),
-				r.get(LEDGER_ENTRIES.RULE_VERSION),
-				r.get(LEDGER_ENTRIES.ENTRY_TYPE),
-				r.get(LEDGER_ENTRIES.REVERSED_ENTRY_ID),
-				r.get(LEDGER_ENTRIES.TOTAL_DEBIT_KRW),
-				r.get(LEDGER_ENTRIES.TOTAL_CREDIT_KRW),
-				r.get(LEDGER_ENTRIES.DESCRIPTION),
-				r.get(LEDGER_ENTRIES.POSTED_AT)
-			));
-
+		List<LedgerHeaderRow> fetched = queryLedgerHeaders(from, to, cursorBusinessDate, cursorId, limit + 1);
 		boolean hasNext = fetched.size() > limit;
 		List<LedgerHeaderRow> pageRecords = hasNext ? fetched.subList(0, limit) : fetched;
 		if (pageRecords.isEmpty()) {
 			return new SettlementReportService.KeysetLedgerPage(List.of(), false, null, null);
 		}
-
-		Map<UUID, List<SettlementReportService.LedgerLineView>> linesByEntry = loadLinesBatch(pageRecords);
-		List<SettlementReportService.LedgerEntryView> items = pageRecords.stream()
-			.map(e -> new SettlementReportService.LedgerEntryView(
-				e.id(),
-				e.storeId(),
-				e.businessDate(),
-				e.ruleVersion(),
-				e.entryType(),
-				e.reversedEntryId(),
-				e.totalDebitKrw(),
-				e.totalCreditKrw(),
-				e.description(),
-				e.postedAt(),
-				linesByEntry.getOrDefault(e.id(), List.of())
-			))
-			.toList();
-
-		var last = items.getLast();
+		List<SettlementReportService.LedgerEntryView> items = assembleLedgerViews(pageRecords);
+		SettlementReportService.LedgerEntryView last = items.getLast();
 		return new SettlementReportService.KeysetLedgerPage(
 			items,
 			hasNext,
@@ -205,7 +136,55 @@ class SettlementReportRepository {
 		LocalDate to,
 		int limit
 	) {
-		var query = dsl.select(
+		List<LedgerHeaderRow> records = queryLedgerHeaders(from, to, null, null, limit);
+		if (records.isEmpty()) {
+			return List.of();
+		}
+		return assembleLedgerViews(records);
+	}
+
+	private static Condition buildDailySettlementCondition(
+		@Nullable LocalDate from,
+		@Nullable LocalDate to,
+		@Nullable UUID storeId,
+		@Nullable String platformCode
+	) {
+		Condition condition = DSL.trueCondition();
+		if (from != null) {
+			condition = condition.and(DAILY_STORE_SETTLEMENTS.BUSINESS_DATE.ge(from));
+		}
+		if (to != null) {
+			condition = condition.and(DAILY_STORE_SETTLEMENTS.BUSINESS_DATE.le(to));
+		}
+		if (storeId != null) {
+			condition = condition.and(DAILY_STORE_SETTLEMENTS.STORE_ID.eq(storeId));
+		}
+		if (platformCode != null && !platformCode.isBlank()) {
+			condition = condition.and(DAILY_STORE_SETTLEMENTS.PLATFORM_CODE.eq(platformCode.toUpperCase(Locale.ROOT)));
+		}
+		return condition;
+	}
+
+	private List<LedgerHeaderRow> queryLedgerHeaders(
+		@Nullable LocalDate from,
+		@Nullable LocalDate to,
+		@Nullable LocalDate cursorBusinessDate,
+		@Nullable UUID cursorId,
+		int limit
+	) {
+		Condition condition = DSL.trueCondition();
+		if (from != null) {
+			condition = condition.and(LEDGER_ENTRIES.BUSINESS_DATE.ge(from));
+		}
+		if (to != null) {
+			condition = condition.and(LEDGER_ENTRIES.BUSINESS_DATE.le(to));
+		}
+		if (cursorBusinessDate != null && cursorId != null) {
+			condition = condition.and(
+				DSL.row(LEDGER_ENTRIES.BUSINESS_DATE, LEDGER_ENTRIES.ID).lt(cursorBusinessDate, cursorId)
+			);
+		}
+		return dsl.select(
 				LEDGER_ENTRIES.ID,
 				LEDGER_ENTRIES.STORE_ID,
 				LEDGER_ENTRIES.BUSINESS_DATE,
@@ -218,45 +197,38 @@ class SettlementReportRepository {
 				LEDGER_ENTRIES.POSTED_AT
 			)
 			.from(LEDGER_ENTRIES)
-			.where(DSL.trueCondition());
-		if (from != null) {
-			query = query.and(LEDGER_ENTRIES.BUSINESS_DATE.ge(from));
-		}
-		if (to != null) {
-			query = query.and(LEDGER_ENTRIES.BUSINESS_DATE.le(to));
-		}
-		List<LedgerHeaderRow> records = query
+			.where(condition)
 			.orderBy(LEDGER_ENTRIES.BUSINESS_DATE.desc(), LEDGER_ENTRIES.ID.desc())
 			.limit(limit)
-			.fetch(r -> new LedgerHeaderRow(
-				r.get(LEDGER_ENTRIES.ID),
-				r.get(LEDGER_ENTRIES.STORE_ID),
-				r.get(LEDGER_ENTRIES.BUSINESS_DATE),
-				r.get(LEDGER_ENTRIES.RULE_VERSION),
-				r.get(LEDGER_ENTRIES.ENTRY_TYPE),
-				r.get(LEDGER_ENTRIES.REVERSED_ENTRY_ID),
-				r.get(LEDGER_ENTRIES.TOTAL_DEBIT_KRW),
-				r.get(LEDGER_ENTRIES.TOTAL_CREDIT_KRW),
-				r.get(LEDGER_ENTRIES.DESCRIPTION),
-				r.get(LEDGER_ENTRIES.POSTED_AT)
+			.fetch(record -> new LedgerHeaderRow(
+				record.get(LEDGER_ENTRIES.ID),
+				record.get(LEDGER_ENTRIES.STORE_ID),
+				record.get(LEDGER_ENTRIES.BUSINESS_DATE),
+				record.get(LEDGER_ENTRIES.RULE_VERSION),
+				record.get(LEDGER_ENTRIES.ENTRY_TYPE),
+				record.get(LEDGER_ENTRIES.REVERSED_ENTRY_ID),
+				record.get(LEDGER_ENTRIES.TOTAL_DEBIT_KRW),
+				record.get(LEDGER_ENTRIES.TOTAL_CREDIT_KRW),
+				record.get(LEDGER_ENTRIES.DESCRIPTION),
+				record.get(LEDGER_ENTRIES.POSTED_AT)
 			));
-		if (records.isEmpty()) {
-			return List.of();
-		}
-		Map<UUID, List<SettlementReportService.LedgerLineView>> linesByEntry = loadLinesBatch(records);
-		return records.stream()
-			.map(e -> new SettlementReportService.LedgerEntryView(
-				e.id(),
-				e.storeId(),
-				e.businessDate(),
-				e.ruleVersion(),
-				e.entryType(),
-				e.reversedEntryId(),
-				e.totalDebitKrw(),
-				e.totalCreditKrw(),
-				e.description(),
-				e.postedAt(),
-				linesByEntry.getOrDefault(e.id(), List.of())
+	}
+
+	private List<SettlementReportService.LedgerEntryView> assembleLedgerViews(List<LedgerHeaderRow> headerRows) {
+		Map<UUID, List<SettlementReportService.LedgerLineView>> linesByEntry = loadLinesBatch(headerRows);
+		return headerRows.stream()
+			.map(entry -> new SettlementReportService.LedgerEntryView(
+				entry.id(),
+				entry.storeId(),
+				entry.businessDate(),
+				entry.ruleVersion(),
+				entry.entryType(),
+				entry.reversedEntryId(),
+				entry.totalDebitKrw(),
+				entry.totalCreditKrw(),
+				entry.description(),
+				entry.postedAt(),
+				linesByEntry.getOrDefault(entry.id(), List.of())
 			))
 			.toList();
 	}
@@ -283,15 +255,15 @@ class SettlementReportRepository {
 			.fetch()
 			.stream()
 			.collect(Collectors.groupingBy(
-				r -> r.get(LEDGER_LINES.LEDGER_ENTRY_ID),
+				record -> record.get(LEDGER_LINES.LEDGER_ENTRY_ID),
 				Collectors.mapping(
-					l -> new SettlementReportService.LedgerLineView(
-						l.get(LEDGER_LINES.LINE_NO),
-						l.get(LEDGER_LINES.ENTRY_SIDE),
-						l.get(LEDGER_LINES.ACCOUNT_CODE),
-						l.get(LEDGER_LINES.ACCOUNT_NAME),
-						l.get(LEDGER_LINES.AMOUNT_KRW),
-						l.get(LEDGER_LINES.MEMO)
+					line -> new SettlementReportService.LedgerLineView(
+						line.get(LEDGER_LINES.LINE_NO),
+						line.get(LEDGER_LINES.ENTRY_SIDE),
+						line.get(LEDGER_LINES.ACCOUNT_CODE),
+						line.get(LEDGER_LINES.ACCOUNT_NAME),
+						line.get(LEDGER_LINES.AMOUNT_KRW),
+						line.get(LEDGER_LINES.MEMO)
 					),
 					Collectors.toList()
 				)
@@ -308,7 +280,7 @@ class SettlementReportRepository {
 		long totalDebitKrw,
 		long totalCreditKrw,
 		String description,
-		java.time.OffsetDateTime postedAt
+		OffsetDateTime postedAt
 	) {
 	}
 }

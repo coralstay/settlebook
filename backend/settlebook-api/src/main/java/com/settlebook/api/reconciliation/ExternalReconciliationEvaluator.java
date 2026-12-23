@@ -1,7 +1,7 @@
 // ---
 // title: settlebook-api/reconciliation/ExternalReconciliationEvaluator
 // description: '배달 플랫폼 외부 정산서·내부 주문/전표·외부 회계 전표 간 키 단위 집합 차집합을 판정하는 순수 2계층 대사 평가기'
-// authors: [coralstay]
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
@@ -9,10 +9,10 @@
 // ---
 // [왜] 합계 금액(SUM)만 비교하는 1계층 내부 대사는 웹훅 미발송 누락, 외부 회계 수동 삭제·유령 전표,
 //   +X/-X 상쇄 착시, 규칙 단가 차이를 놓치므로 주문·멱등 키 단위의 순수 집합 차집합 평가기가 필요하다.
-// [동작] 입력: 1계층 내부 스냅샷, 외부 플랫폼 정산서 주문 목록, 내부 주문·전송 전표 키 목록, 외부 회계 전표 목록 →
+// [동작] 입력: ExternalReconciliationInput(1계층 스냅샷, 외부 플랫폼 정산서, 내부 주문·전송 전표·진행 중 전표 키, 외부 회계 전표) →
 //   처리: 주문 키(platform:orderId) 및 멱등 키 기준 6종 차집합·단가 차이 산출 및 표준 원인 코드 분류 →
 //   출력: ExternalGroundTruthReport 불변 레코드.
-// [확인] ConcurrencyAndReconciliationExperimentTest 및 FailurePointSafeguardTest로 검증한다.
+// [확인] ConcurrencyAndReconciliationExperimentTest, ExternalReconciliationEvaluatorUnitTest 및 FailurePointSafeguardTest로 검증한다.
 // [한계] 입력 목록은 단일 고객사·단일 영업일 단위를 전제하며 대용량 스트리밍 분할 비교는 추후 확장 대상이다.
 
 package com.settlebook.api.reconciliation;
@@ -39,84 +39,37 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public class ExternalReconciliationEvaluator {
 
-	public static ExternalGroundTruthReport evaluate(
-		@NonNull LocalDate businessDate,
-		@NonNull ReconciliationService.ReconciliationRunView internalRun,
-		@NonNull List<ExternalPlatformOrderItem> externalPlatformOrders,
-		@NonNull List<InternalOrderRecord> internalOrders,
-		@NonNull List<InternalSentVoucherRecord> internalSentVouchers,
-		@NonNull List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers
-	) {
-		return evaluate(
-			businessDate,
-			internalRun,
-			externalPlatformOrders,
-			!externalPlatformOrders.isEmpty(),
-			internalOrders,
-			internalSentVouchers,
-			externalErpVouchers
-		);
-	}
-
-	public static ExternalGroundTruthReport evaluate(
-		@NonNull LocalDate businessDate,
-		@NonNull ReconciliationService.ReconciliationRunView internalRun,
-		@NonNull List<ExternalPlatformOrderItem> externalPlatformOrders,
-		boolean verifyPlatformStatement,
-		@NonNull List<InternalOrderRecord> internalOrders,
-		@NonNull List<InternalSentVoucherRecord> internalSentVouchers,
-		@NonNull List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers
-	) {
-		return evaluate(
-			businessDate,
-			internalRun,
-			externalPlatformOrders,
-			verifyPlatformStatement,
-			internalOrders,
-			internalSentVouchers,
-			externalErpVouchers,
-			Set.of()
-		);
-	}
-
-	public static ExternalGroundTruthReport evaluate(
-		@NonNull LocalDate businessDate,
-		@NonNull ReconciliationService.ReconciliationRunView internalRun,
-		@NonNull List<ExternalPlatformOrderItem> externalPlatformOrders,
-		boolean verifyPlatformStatement,
-		@NonNull List<InternalOrderRecord> internalOrders,
-		@NonNull List<InternalSentVoucherRecord> internalSentVouchers,
-		@NonNull List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers,
-		@NonNull Set<String> inFlightInternalVoucherKeys
-	) {
+	public static ExternalGroundTruthReport evaluate(@NonNull ExternalReconciliationInput input) {
 		PlatformAxisComparison platformAxis = comparePlatformStatementAxis(
-			externalPlatformOrders,
-			verifyPlatformStatement,
-			internalOrders
+			input.externalPlatformOrders(),
+			input.verifyPlatformStatement(),
+			input.internalOrders()
 		);
 		ErpAxisComparison erpAxis = compareExternalErpAxis(
-			internalSentVouchers,
-			externalErpVouchers,
-			inFlightInternalVoucherKeys
+			input.internalSentVouchers(),
+			input.externalErpVouchers(),
+			input.inFlightInternalVoucherKeys()
 		);
-		List<String> reasonCodes = classifyReasonCodes(internalRun, platformAxis.hasDrift(), erpAxis.hasDivergence());
+		List<String> reasonCodes = classifyReasonCodes(
+			input.internalRun(), platformAxis.hasDrift(), erpAxis.hasDivergence()
+		);
 
-		boolean isInternalAlertable = Boolean.TRUE.equals(internalRun.details().get("alertable"));
-		boolean isMatched = "MATCHED".equals(internalRun.status())
+		boolean isInternalAlertable = Boolean.TRUE.equals(input.internalRun().details().get("alertable"));
+		boolean isMatched = "MATCHED".equals(input.internalRun().status())
 			&& !platformAxis.hasDrift()
 			&& !erpAxis.hasDivergence();
 		boolean isAlertable = platformAxis.hasDrift() || erpAxis.hasDivergence() || isInternalAlertable;
 
 		return new ExternalGroundTruthReport(
-			businessDate,
+			input.businessDate(),
 			isMatched ? "MATCHED" : "MISMATCHED",
 			isAlertable,
 			reasonCodes,
-			internalRun,
-			externalPlatformOrders.size(),
-			internalOrders.size(),
-			externalErpVouchers.size(),
-			internalSentVouchers.size(),
+			input.internalRun(),
+			input.externalPlatformOrders().size(),
+			input.internalOrders().size(),
+			input.externalErpVouchers().size(),
+			input.internalSentVouchers().size(),
 			platformAxis.missingInSettlebook(),
 			platformAxis.extraInSettlebook(),
 			platformAxis.amountDrifts(),
@@ -357,6 +310,37 @@ public class ExternalReconciliationEvaluator {
 
 	private static String normalizeOrderKey(String platformCode, String externalOrderId) {
 		return platformCode.trim().toUpperCase(Locale.ROOT) + ":" + externalOrderId.trim();
+	}
+
+	public record ExternalReconciliationInput(
+		@NonNull LocalDate businessDate,
+		@NonNull ReconciliationService.ReconciliationRunView internalRun,
+		@NonNull List<ExternalPlatformOrderItem> externalPlatformOrders,
+		boolean verifyPlatformStatement,
+		@NonNull List<InternalOrderRecord> internalOrders,
+		@NonNull List<InternalSentVoucherRecord> internalSentVouchers,
+		@NonNull List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers,
+		@NonNull Set<String> inFlightInternalVoucherKeys
+	) {
+		public ExternalReconciliationInput(
+			@NonNull LocalDate businessDate,
+			@NonNull ReconciliationService.ReconciliationRunView internalRun,
+			@NonNull List<ExternalPlatformOrderItem> externalPlatformOrders,
+			@NonNull List<InternalOrderRecord> internalOrders,
+			@NonNull List<InternalSentVoucherRecord> internalSentVouchers,
+			@NonNull List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers
+		) {
+			this(
+				businessDate,
+				internalRun,
+				externalPlatformOrders,
+				!externalPlatformOrders.isEmpty(),
+				internalOrders,
+				internalSentVouchers,
+				externalErpVouchers,
+				Set.of()
+			);
+		}
 	}
 
 	public record InternalOrderRecord(

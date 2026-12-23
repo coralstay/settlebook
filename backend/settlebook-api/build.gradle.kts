@@ -219,12 +219,15 @@ pitest {
 			"com.settlebook.api.ingestion.BaeminSimNormalizer",
 			"com.settlebook.api.ingestion.CoupangEatsSimNormalizer",
 			"com.settlebook.api.ingestion.YogiyoSimNormalizer",
+			"com.settlebook.api.ingestion.WebhookJsonExtractor",
 			"com.settlebook.api.ingestion.DailySettlementDelta",
 			"com.settlebook.api.admin.AdminSecretMasker",
 			"com.settlebook.api.security.TotpAuthenticator",
 			"com.settlebook.api.audit.SecurityAuditAnomalyAnalyzer",
 			"com.settlebook.api.order.PartialRefundCalculator",
-			"com.settlebook.api.analytics.AbExperimentStatistics"
+			"com.settlebook.api.analytics.AbExperimentStatistics",
+			"com.settlebook.api.analytics.AbStatisticalHypothesisTester",
+			"com.settlebook.api.analytics.TelemetrySampleAccumulators"
 		)
 	)
 	targetTests.set(

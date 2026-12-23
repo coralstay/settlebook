@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 동시 다중 요청 환경에서 장애 모드와 잔여 실패 카운터를 개별 Atomic으로 갱신하면 찢어진 읽기(Torn Read)나 음수 카운터 경합이 발생할 수 있다.
 // [동작] 단일 AtomicReference<ChaosSnapshot>과 lock-free compareAndSet 루프로 configure·reset·evaluateErpCall의 복합 상태 전이를 선형화(Linearizable)한다.
@@ -63,27 +63,32 @@ public class ChaosControlState {
 	public FailureDecision evaluateErpCall() {
 		while (true) {
 			ChaosSnapshot current = state.get();
-			if (current.erpFailureMode() == FailureMode.NONE) {
-				return new FailureDecision(FailureMode.NONE, current.latencyMs());
-			}
-			int rem = current.remainingFailures();
-			if (rem < 0) {
-				return new FailureDecision(current.erpFailureMode(), current.latencyMs());
-			}
-			if (rem == 0) {
-				ChaosSnapshot cleared = new ChaosSnapshot(FailureMode.NONE, 0, current.latencyMs());
-				if (state.compareAndSet(current, cleared)) {
-					return new FailureDecision(FailureMode.NONE, current.latencyMs());
-				}
-				continue;
-			}
-			int nextRem = rem - 1;
-			FailureMode nextMode = nextRem == 0 ? FailureMode.NONE : current.erpFailureMode();
-			ChaosSnapshot updated = new ChaosSnapshot(nextMode, nextRem, current.latencyMs());
-			if (state.compareAndSet(current, updated)) {
-				return new FailureDecision(current.erpFailureMode(), current.latencyMs());
+			ChaosTransition transition = transitionForCall(current);
+			if (transition.nextState() == null || state.compareAndSet(current, transition.nextState())) {
+				return transition.decision();
 			}
 		}
+	}
+
+	private static ChaosTransition transitionForCall(ChaosSnapshot current) {
+		if (current.erpFailureMode() == FailureMode.NONE) {
+			return new ChaosTransition(null, new FailureDecision(FailureMode.NONE, current.latencyMs()));
+		}
+		int remaining = current.remainingFailures();
+		if (remaining < 0) {
+			return new ChaosTransition(null, new FailureDecision(current.erpFailureMode(), current.latencyMs()));
+		}
+		if (remaining == 0) {
+			ChaosSnapshot cleared = new ChaosSnapshot(FailureMode.NONE, 0, current.latencyMs());
+			return new ChaosTransition(cleared, new FailureDecision(FailureMode.NONE, current.latencyMs()));
+		}
+		int nextRemaining = remaining - 1;
+		FailureMode nextMode = nextRemaining == 0 ? FailureMode.NONE : current.erpFailureMode();
+		ChaosSnapshot updated = new ChaosSnapshot(nextMode, nextRemaining, current.latencyMs());
+		return new ChaosTransition(updated, new FailureDecision(current.erpFailureMode(), current.latencyMs()));
+	}
+
+	private record ChaosTransition(ChaosSnapshot nextState, FailureDecision decision) {
 	}
 
 	public record ChaosSnapshot(@NonNull FailureMode erpFailureMode, int remainingFailures, int latencyMs) {

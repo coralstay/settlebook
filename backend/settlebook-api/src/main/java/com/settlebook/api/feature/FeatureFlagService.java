@@ -1,7 +1,7 @@
 // ---
 // title: settlebook-api/feature/FeatureFlagService
 // description: 'CNCF OpenFeature 표준 Client · ProgrammableOpenFeatureProvider · 전략 라우터로 기능 권한을 평가하는 서비스'
-// authors: [coralstay]
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
@@ -17,6 +17,7 @@
 package com.settlebook.api.feature;
 
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.tenancy.AuthenticatedActorResolver;
 import dev.openfeature.sdk.Client;
 import dev.openfeature.sdk.EvaluationContext;
 import dev.openfeature.sdk.FlagEvaluationDetails;
@@ -38,7 +39,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -109,15 +109,7 @@ public class FeatureFlagService {
 		Client openFeatureClient,
 		AuditTelemetryHook auditHook
 	) {
-		this(
-			properties,
-			provider,
-			openFeatureClient,
-			auditHook,
-			ExperimentRolloutOverrideLookup.NONE,
-			TenantExperimentRegistryLookup.NONE,
-			TenantUiProfileLookup.NONE
-		);
+		this(properties, provider, openFeatureClient, auditHook, null, null, null);
 	}
 
 	@Autowired
@@ -126,90 +118,30 @@ public class FeatureFlagService {
 		ProgrammableOpenFeatureProvider provider,
 		Client openFeatureClient,
 		AuditTelemetryHook auditHook,
-		ObjectProvider<ExperimentRolloutOverrideLookup> rolloutOverrideLookupProvider,
-		ObjectProvider<TenantExperimentRegistryLookup> tenantExperimentRegistryLookupProvider,
-		ObjectProvider<TenantUiProfileLookup> tenantUiProfileLookupProvider
+		@Nullable ObjectProvider<ExperimentRolloutOverrideLookup> rolloutOverrideLookupProvider,
+		@Nullable ObjectProvider<TenantExperimentRegistryLookup> tenantExperimentRegistryLookupProvider,
+		@Nullable ObjectProvider<TenantUiProfileLookup> tenantUiProfileLookupProvider
 	) {
 		this.properties = properties;
 		this.provider = provider;
 		this.openFeatureClient = openFeatureClient;
 		this.auditHook = auditHook;
 		this.lifecycleAuditor = new FlagLifecycleAuditor();
-		this.rolloutOverrideLookupSupplier = rolloutOverrideLookupProvider == null
-			? () -> ExperimentRolloutOverrideLookup.NONE
-			: () -> rolloutOverrideLookupProvider.getIfAvailable(() -> ExperimentRolloutOverrideLookup.NONE);
-		this.tenantExperimentRegistryLookupSupplier = tenantExperimentRegistryLookupProvider == null
-			? () -> TenantExperimentRegistryLookup.NONE
-			: () -> tenantExperimentRegistryLookupProvider.getIfAvailable(() -> TenantExperimentRegistryLookup.NONE);
-		this.tenantUiProfileLookupSupplier = tenantUiProfileLookupProvider == null
-			? () -> TenantUiProfileLookup.NONE
-			: () -> tenantUiProfileLookupProvider.getIfAvailable(() -> TenantUiProfileLookup.NONE);
-	}
-
-	public FeatureFlagService(
-		FeatureProperties properties,
-		ProgrammableOpenFeatureProvider provider,
-		Client openFeatureClient,
-		AuditTelemetryHook auditHook,
-		@Nullable ExperimentRolloutOverrideLookup rolloutOverrideLookup
-	) {
-		this(
-			properties,
-			provider,
-			openFeatureClient,
-			auditHook,
-			rolloutOverrideLookup,
-			TenantExperimentRegistryLookup.NONE,
-			TenantUiProfileLookup.NONE
+		this.rolloutOverrideLookupSupplier = supplierOrDefault(
+			rolloutOverrideLookupProvider, ExperimentRolloutOverrideLookup.NONE
+		);
+		this.tenantExperimentRegistryLookupSupplier = supplierOrDefault(
+			tenantExperimentRegistryLookupProvider, TenantExperimentRegistryLookup.NONE
+		);
+		this.tenantUiProfileLookupSupplier = supplierOrDefault(
+			tenantUiProfileLookupProvider, TenantUiProfileLookup.NONE
 		);
 	}
 
-	public FeatureFlagService(
-		FeatureProperties properties,
-		ProgrammableOpenFeatureProvider provider,
-		Client openFeatureClient,
-		AuditTelemetryHook auditHook,
-		@Nullable ExperimentRolloutOverrideLookup rolloutOverrideLookup,
-		@Nullable TenantExperimentRegistryLookup tenantExperimentRegistryLookup
-	) {
-		this(
-			properties,
-			provider,
-			openFeatureClient,
-			auditHook,
-			rolloutOverrideLookup,
-			tenantExperimentRegistryLookup,
-			TenantUiProfileLookup.NONE
-		);
+	private static <T> Supplier<T> supplierOrDefault(@Nullable ObjectProvider<T> provider, T fallback) {
+		return provider == null ? () -> fallback : () -> provider.getIfAvailable(() -> fallback);
 	}
 
-	public FeatureFlagService(
-		FeatureProperties properties,
-		ProgrammableOpenFeatureProvider provider,
-		Client openFeatureClient,
-		AuditTelemetryHook auditHook,
-		@Nullable ExperimentRolloutOverrideLookup rolloutOverrideLookup,
-		@Nullable TenantExperimentRegistryLookup tenantExperimentRegistryLookup,
-		@Nullable TenantUiProfileLookup tenantUiProfileLookup
-	) {
-		this.properties = properties;
-		this.provider = provider;
-		this.openFeatureClient = openFeatureClient;
-		this.auditHook = auditHook;
-		this.lifecycleAuditor = new FlagLifecycleAuditor();
-		ExperimentRolloutOverrideLookup resolvedOverride = rolloutOverrideLookup == null
-			? ExperimentRolloutOverrideLookup.NONE
-			: rolloutOverrideLookup;
-		TenantExperimentRegistryLookup resolvedRegistry = tenantExperimentRegistryLookup == null
-			? TenantExperimentRegistryLookup.NONE
-			: tenantExperimentRegistryLookup;
-		TenantUiProfileLookup resolvedUiProfile = tenantUiProfileLookup == null
-			? TenantUiProfileLookup.NONE
-			: tenantUiProfileLookup;
-		this.rolloutOverrideLookupSupplier = () -> resolvedOverride;
-		this.tenantExperimentRegistryLookupSupplier = () -> resolvedRegistry;
-		this.tenantUiProfileLookupSupplier = () -> resolvedUiProfile;
-	}
 	public boolean isProduction() {
 		String normalizedEnvironment = properties.environment().toLowerCase(Locale.ROOT);
 		return "prod".equals(normalizedEnvironment) || "production".equals(normalizedEnvironment);
@@ -233,16 +165,9 @@ public class FeatureFlagService {
 		if (extraAttributes != null) {
 			extraAttributes.forEach(evaluationContext::add);
 		}
-		String normalizedRole = role == null || role.isBlank() ? "ANONYMOUS" : role.trim();
+		String normalizedRole = (role == null || role.isBlank()) ? "ANONYMOUS" : role.trim();
 		String sanitizedCohort = sanitizeCohortKey(cohortKey);
-		if (sanitizedCohort != null) {
-			evaluationContext.setTargetingKey("cohort:" + sanitizedCohort);
-			evaluationContext.add("cohortKey", sanitizedCohort);
-		} else if (tenantId != null) {
-			evaluationContext.setTargetingKey(tenantId.toString());
-		} else {
-			evaluationContext.setTargetingKey("role:" + normalizedRole);
-		}
+		applyTargetingKey(evaluationContext, tenantId, normalizedRole, sanitizedCohort);
 		if (tenantId != null) {
 			evaluationContext.add("tenantId", tenantId.toString());
 		}
@@ -250,6 +175,20 @@ public class FeatureFlagService {
 		evaluationContext.add("revision", properties.revision());
 		evaluationContext.add("role", normalizedRole);
 		return evaluationContext;
+	}
+
+	private static void applyTargetingKey(
+		MutableContext evaluationContext,
+		@Nullable UUID tenantId,
+		String normalizedRole,
+		@Nullable String sanitizedCohort
+	) {
+		if (sanitizedCohort != null) {
+			evaluationContext.setTargetingKey("cohort:" + sanitizedCohort);
+			evaluationContext.add("cohortKey", sanitizedCohort);
+			return;
+		}
+		evaluationContext.setTargetingKey(tenantId != null ? tenantId.toString() : "role:" + normalizedRole);
 	}
 
 	public static @Nullable String sanitizeCohortKey(@Nullable String rawCohortKey) {
@@ -271,7 +210,8 @@ public class FeatureFlagService {
 			return configuredRolloutPercentage;
 		}
 		FeatureFlagDefinition flagDefinition = provider.definitions().get(normalizedExperimentKey);
-		if (flagDefinition != null && flagDefinition.defaultRule() instanceof ActivationRule.PercentageRolloutRule percentageRolloutRule) {
+		if (flagDefinition != null
+			&& flagDefinition.defaultRule() instanceof ActivationRule.PercentageRolloutRule percentageRolloutRule) {
 			return percentageRolloutRule.percentage();
 		}
 		return 50;
@@ -290,10 +230,7 @@ public class FeatureFlagService {
 
 		EvaluationContext baseExperimentContext = buildContext(tenantId, role, cohortKey, Map.of());
 		Map<String, String> experimentsByKey = evaluateBuiltinExperiments(
-			tenantId,
-			role,
-			cohortKey,
-			baseExperimentContext
+			tenantId, role, cohortKey, baseExperimentContext
 		);
 		appendCustomTenantExperiments(tenantId, baseExperimentContext, experimentsByKey);
 
@@ -309,8 +246,6 @@ public class FeatureFlagService {
 	}
 
 	private Map<String, Boolean> evaluateFeatureFlags(@Nullable UUID tenantId, @Nullable String role) {
-		// Feature access flags MUST be evaluated strictly against authenticated tenant/role context (matching
-		// FeatureGuardInterceptor), never influenced by an untrusted client-supplied X-Settlebook-Cohort header.
 		EvaluationContext featureContext = buildContext(tenantId, role);
 		Map<String, Boolean> tenantEntitlementOverrides = resolveTenantEntitlements(tenantId);
 		Map<String, Boolean> resolvedFeatures = new LinkedHashMap<>();
@@ -334,16 +269,10 @@ public class FeatureFlagService {
 				continue;
 			}
 			EvaluationContext experimentContext = resolveExperimentContextWithOverride(
-				tenantId,
-				role,
-				cohortKey,
-				flagDefinition.key(),
-				baseExperimentContext
+				tenantId, role, cohortKey, flagDefinition.key(), baseExperimentContext
 			);
 			String assignedVariant = openFeatureClient.getStringValue(
-				flagDefinition.key(),
-				flagDefinition.defaultVariant(),
-				experimentContext
+				flagDefinition.key(), flagDefinition.defaultVariant(), experimentContext
 			);
 			experimentsByKey.put(flagDefinition.key(), assignedVariant);
 		}
@@ -390,17 +319,17 @@ public class FeatureFlagService {
 		if (registryLookup == null) {
 			return;
 		}
-		for (TenantExperimentRegistryLookup.TenantExperimentDescriptor experimentDescriptor : registryLookup.findActiveExperimentsForTenant(tenantId)) {
-			if (experimentsByKey.containsKey(experimentDescriptor.experimentKey())) {
+		for (TenantExperimentRegistryLookup.TenantExperimentDescriptor descriptor : registryLookup.findActiveExperimentsForTenant(tenantId)) {
+			if (experimentsByKey.containsKey(descriptor.experimentKey())) {
 				continue;
 			}
 			ActivationRule.RuleDecision rolloutDecision = new ActivationRule.PercentageRolloutRule(
-				experimentDescriptor.rolloutPercentage()
-			).evaluate(experimentDescriptor.experimentKey(), baseExperimentContext);
+				descriptor.rolloutPercentage()
+			).evaluate(descriptor.experimentKey(), baseExperimentContext);
 			String assignedVariant = rolloutDecision.matched()
-				? experimentDescriptor.treatmentVariant()
-				: experimentDescriptor.controlVariant();
-			experimentsByKey.put(experimentDescriptor.experimentKey(), assignedVariant);
+				? descriptor.treatmentVariant()
+				: descriptor.controlVariant();
+			experimentsByKey.put(descriptor.experimentKey(), assignedVariant);
 		}
 	}
 
@@ -471,24 +400,6 @@ public class FeatureFlagService {
 	}
 
 	public String extractRole(Authentication authentication) {
-		if (authentication == null || authentication.getAuthorities() == null) {
-			return "ANONYMOUS";
-		}
-		// Spring Security 7 attaches MFA factor authorities (e.g., FACTOR_BEARER) alongside ROLE_*.
-		// Always resolve explicit ROLE_* authorities first and ignore FACTOR_* metadata authorities.
-		String fallback = null;
-		for (GrantedAuthority authority : authentication.getAuthorities()) {
-			String value = authority.getAuthority();
-			if (value == null || value.isBlank()) {
-				continue;
-			}
-			if (value.startsWith("ROLE_")) {
-				return value.substring(5);
-			}
-			if (fallback == null && !value.startsWith("FACTOR_")) {
-				fallback = value;
-			}
-		}
-		return fallback != null ? fallback : "ANONYMOUS";
+		return AuthenticatedActorResolver.extractRole(authentication).orElse("ANONYMOUS");
 	}
 }

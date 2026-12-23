@@ -58,6 +58,23 @@ public final class PasswordPolicyValidator {
 	 * Validates password strength against KISA / PIPA / NIST rules without leaking the password in error messages.
 	 */
 	public static void validateStrongPassword(String rawPassword, String accountEmail) {
+		validatePasswordLength(rawPassword);
+
+		CharacterClassCount classes = scanCharactersAndRejectWeakSequences(rawPassword);
+		int classCount = classes.distinctClassCount();
+		boolean meetsClassPolicy = classCount >= 3
+			|| (classCount >= 2 && rawPassword.length() >= MIN_TWO_CLASS_PASSWORD_LENGTH);
+		if (!meetsClassPolicy) {
+			throw new IllegalArgumentException(
+				"Password must combine at least 3 character classes (8+ chars) or 2 classes (10+ chars)"
+			);
+		}
+
+		rejectCompromisedAndKeyboardPatterns(rawPassword);
+		rejectEmailLocalPartInclusion(rawPassword, accountEmail);
+	}
+
+	private static void validatePasswordLength(String rawPassword) {
 		if (rawPassword == null || rawPassword.length() < MIN_PASSWORD_LENGTH) {
 			throw new IllegalArgumentException(
 				"Password must be at least " + MIN_PASSWORD_LENGTH + " characters long"
@@ -68,19 +85,6 @@ public final class PasswordPolicyValidator {
 				"Password must not exceed " + MAX_PASSWORD_LENGTH + " characters"
 			);
 		}
-
-		CharacterClassCount classes = scanCharactersAndRejectWeakSequences(rawPassword);
-		int classCount = classes.distinctClassCount();
-		boolean meetsThreeClassRule = classCount >= 3;
-		boolean meetsTwoClassRule = classCount >= 2 && rawPassword.length() >= MIN_TWO_CLASS_PASSWORD_LENGTH;
-		if (!meetsThreeClassRule && !meetsTwoClassRule) {
-			throw new IllegalArgumentException(
-				"Password must combine at least 3 character classes (8+ chars) or 2 classes (10+ chars)"
-			);
-		}
-
-		rejectCompromisedAndKeyboardPatterns(rawPassword);
-		rejectEmailLocalPartInclusion(rawPassword, accountEmail);
 	}
 
 	private static CharacterClassCount scanCharactersAndRejectWeakSequences(String rawPassword) {
@@ -123,27 +127,31 @@ public final class PasswordPolicyValidator {
 			return new SequenceRunState(normalizedChar, 1, 1, 1);
 		}
 		char previousChar = previousState.previousLowerChar();
-		int consecutiveIdentical = (normalizedChar == previousChar)
-			? previousState.consecutiveIdentical() + 1
-			: 1;
+		int consecutiveIdentical = nextIdenticalRun(previousChar, normalizedChar, previousState.consecutiveIdentical());
 		if (consecutiveIdentical > MAX_CONSECUTIVE_IDENTICAL_CHARS) {
 			throw new IllegalArgumentException(
 				"Password must not contain 4 or more consecutive identical characters"
 			);
 		}
-		boolean bothAlphanumeric = isAsciiAlphanumeric(previousChar) && isAsciiAlphanumeric(normalizedChar);
-		int ascendingRun = (bothAlphanumeric && normalizedChar == previousChar + 1)
-			? previousState.ascendingRun() + 1
-			: 1;
-		int descendingRun = (bothAlphanumeric && normalizedChar == previousChar - 1)
-			? previousState.descendingRun() + 1
-			: 1;
+		int ascendingRun = nextSequentialRun(previousChar, normalizedChar, 1, previousState.ascendingRun());
+		int descendingRun = nextSequentialRun(previousChar, normalizedChar, -1, previousState.descendingRun());
 		if (ascendingRun > MAX_SEQUENTIAL_RUN_LENGTH || descendingRun > MAX_SEQUENTIAL_RUN_LENGTH) {
 			throw new IllegalArgumentException(
 				"Password must not contain 4 or more sequential characters"
 			);
 		}
 		return new SequenceRunState(normalizedChar, consecutiveIdentical, ascendingRun, descendingRun);
+	}
+
+	private static int nextIdenticalRun(char previousChar, char currentChar, int previousRun) {
+		return currentChar == previousChar ? previousRun + 1 : 1;
+	}
+
+	private static int nextSequentialRun(char previousChar, char currentChar, int step, int previousRun) {
+		boolean sequential = isAsciiAlphanumeric(previousChar)
+			&& isAsciiAlphanumeric(currentChar)
+			&& currentChar == previousChar + step;
+		return sequential ? previousRun + 1 : 1;
 	}
 
 	private record SequenceRunState(

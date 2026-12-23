@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 외부 배달 플랫폼 웹훅 엔드포인트는 사용자 JWT 없이 노출되므로 위조 요청, 정지 테넌트 접근,
 //   과거 서명 재전송 공격, 초대형 본문 메모리 고갈(OOM), 테넌트 코드 열거를 차단하고
@@ -73,54 +73,99 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		HttpServletResponse response,
 		FilterChain filterChain
 	) throws ServletException, IOException {
+		WebhookHeaders headers = extractRequiredHeaders(request, response);
+		if (headers == null) {
+			return;
+		}
+		Long timestampSeconds = parseAndValidateTimestamp(
+			headers.timestampHeader(), headers.platformCode(), request.getRemoteAddr(), response
+		);
+		if (timestampSeconds == null) {
+			return;
+		}
+		CachedBodyHttpServletRequest wrappedRequest = readBoundedBody(request, headers.platformCode(), response);
+		if (wrappedRequest == null) {
+			return;
+		}
+		WebhookCredentialResolver.ResolutionResult resolved = resolveVerifiedCredential(headers, request, response);
+		if (resolved == null) {
+			return;
+		}
+		if (!verifySignatureOrReject(resolved, headers, timestampSeconds, wrappedRequest, request, response)) {
+			return;
+		}
+		authenticateAndContinue(
+			resolved.tenantId(), resolved.tenantCode(), headers.platformCode(), wrappedRequest, response, filterChain
+		);
+	}
+
+	private WebhookHeaders extractRequiredHeaders(HttpServletRequest request, HttpServletResponse response)
+		throws IOException {
 		String platformCode = extractPlatformCode(request.getRequestURI());
 		String tenantCode = request.getHeader(WebhookHmacSigner.HEADER_TENANT_CODE);
 		String timestampHeader = request.getHeader(WebhookHmacSigner.HEADER_TIMESTAMP);
 		String signatureHeader = request.getHeader(WebhookHmacSigner.HEADER_SIGNATURE);
-
-		if (platformCode == null || isBlank(tenantCode) || isBlank(timestampHeader) || isBlank(signatureHeader)) {
+		boolean missingAny = platformCode == null
+			|| isBlank(tenantCode)
+			|| isBlank(timestampHeader)
+			|| isBlank(signatureHeader);
+		if (missingAny) {
 			recordRejection("missing_headers");
 			log.warn("Rejected webhook: missing auth headers platform={} remoteAddr={}", platformCode, request.getRemoteAddr());
 			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", "Missing required webhook authentication headers");
-			return;
+			return null;
 		}
+		return new WebhookHeaders(platformCode, tenantCode.trim(), timestampHeader, signatureHeader.trim());
+	}
 
-		Long timestampSeconds = parseAndValidateTimestamp(timestampHeader, platformCode, request.getRemoteAddr(), response);
-		if (timestampSeconds == null) {
-			return;
-		}
-
-		CachedBodyHttpServletRequest wrappedRequest = readBoundedBody(request, platformCode, response);
-		if (wrappedRequest == null) {
-			return;
-		}
-
+	private WebhookCredentialResolver.ResolutionResult resolveVerifiedCredential(
+		WebhookHeaders headers,
+		HttpServletRequest request,
+		HttpServletResponse response
+	) throws IOException {
 		WebhookCredentialResolver.ResolutionResult resolved =
-			credentialResolver.resolveActiveCredential(tenantCode.trim(), platformCode);
-		if (!resolved.isVerified()) {
-			String reason = resolved.rejectionReason() != null ? resolved.rejectionReason() : "auth_failed";
-			recordRejection(reason);
-			log.warn("Rejected webhook: reason={} tenantId={} platform={} remoteAddr={}",
-				reason, resolved.tenantId(), platformCode, request.getRemoteAddr());
-			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", GENERIC_AUTH_FAILURE);
-			return;
+			credentialResolver.resolveActiveCredential(headers.tenantCode(), headers.platformCode());
+		if (resolved.isVerified()) {
+			return resolved;
 		}
+		String reason = resolved.rejectionReason() != null ? resolved.rejectionReason() : "auth_failed";
+		recordRejection(reason);
+		log.warn("Rejected webhook: reason={} tenantId={} platform={} remoteAddr={}",
+			reason, resolved.tenantId(), headers.platformCode(), request.getRemoteAddr());
+		writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", GENERIC_AUTH_FAILURE);
+		return null;
+	}
 
+	private boolean verifySignatureOrReject(
+		WebhookCredentialResolver.ResolutionResult resolved,
+		WebhookHeaders headers,
+		long timestampSeconds,
+		CachedBodyHttpServletRequest wrappedRequest,
+		HttpServletRequest request,
+		HttpServletResponse response
+	) throws IOException {
 		boolean valid = WebhookHmacSigner.verify(
 			resolved.plaintextSecret(),
 			timestampSeconds,
 			wrappedRequest.getCachedBody(),
-			signatureHeader.trim()
+			headers.signatureHeader()
 		);
-		if (!valid) {
-			recordRejection("invalid_signature");
-			log.warn("Rejected webhook: invalid HMAC signature tenantId={} platform={} remoteAddr={}",
-				resolved.tenantId(), platformCode, request.getRemoteAddr());
-			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", GENERIC_AUTH_FAILURE);
-			return;
+		if (valid) {
+			return true;
 		}
+		recordRejection("invalid_signature");
+		log.warn("Rejected webhook: invalid HMAC signature tenantId={} platform={} remoteAddr={}",
+			resolved.tenantId(), headers.platformCode(), request.getRemoteAddr());
+		writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", GENERIC_AUTH_FAILURE);
+		return false;
+	}
 
-		authenticateAndContinue(resolved.tenantId(), resolved.tenantCode(), platformCode, wrappedRequest, response, filterChain);
+	private record WebhookHeaders(
+		String platformCode,
+		String tenantCode,
+		String timestampHeader,
+		String signatureHeader
+	) {
 	}
 
 	private Long parseAndValidateTimestamp(

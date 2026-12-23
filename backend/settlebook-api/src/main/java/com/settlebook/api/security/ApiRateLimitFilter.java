@@ -121,24 +121,42 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
 		if (rawPath == null) {
 			return null;
 		}
+		TierSpec exactTier = classifyExactEndpointTier(rawPath);
+		if (exactTier != null) {
+			return exactTier;
+		}
+		return classifyPrefixEndpointTier(rawPath);
+	}
+
+	private TierSpec classifyExactEndpointTier(String rawPath) {
 		if (rawPath.equals("/api/v1/auth/login") || rawPath.equals("/api/v1/auth/refresh")) {
 			return new TierSpec("auth", properties.authRequestsPerMinute(), properties.authBurstCapacity());
-		}
-		if (rawPath.startsWith("/api/v1/public/")) {
-			int publicRequestsPerMinute = Math.min(30, Math.max(10, properties.apiRequestsPerMinute() / 20));
-			return new TierSpec("public_acquisition", publicRequestsPerMinute, Math.min(10, publicRequestsPerMinute));
 		}
 		if (rawPath.equals("/api/v1/analytics/events")) {
 			int rpm = Math.min(60, Math.max(10, properties.apiRequestsPerMinute() / 10));
 			return new TierSpec("analytics", rpm, Math.min(20, rpm));
 		}
+		return null;
+	}
+
+	private TierSpec classifyPrefixEndpointTier(String rawPath) {
+		if (rawPath.startsWith("/api/v1/public/")) {
+			int publicRequestsPerMinute = Math.min(30, Math.max(10, properties.apiRequestsPerMinute() / 20));
+			return new TierSpec("public_acquisition", publicRequestsPerMinute, Math.min(10, publicRequestsPerMinute));
+		}
 		if (rawPath.startsWith("/webhooks/")) {
 			return new TierSpec("webhook", properties.webhookRequestsPerMinute(), properties.webhookBurstCapacity());
 		}
-		if (rawPath.startsWith("/api/") || rawPath.startsWith("/v3/api-docs") || rawPath.startsWith("/swagger-ui")) {
+		if (isGeneralApiPath(rawPath)) {
 			return new TierSpec("api", properties.apiRequestsPerMinute(), properties.apiBurstCapacity());
 		}
 		return null;
+	}
+
+	private static boolean isGeneralApiPath(String rawPath) {
+		return rawPath.startsWith("/api/")
+			|| rawPath.startsWith("/v3/api-docs")
+			|| rawPath.startsWith("/swagger-ui");
 	}
 
 	private String resolveClientKey(HttpServletRequest request) {

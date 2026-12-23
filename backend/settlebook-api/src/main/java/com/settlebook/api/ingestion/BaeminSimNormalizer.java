@@ -5,22 +5,18 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 플랫폼별 상이한 웹훅 JSON 구조가 정산·원장 핵심 파이프라인에 새지 않도록 어댑터 경계에서 격리해야 한다.
-// [동작] BAEMIN_SIM의 JSON 객체 여부, 64비트 정수 범위(canConvertToLong), ISO-8601 orderedAt 허용 창, 이벤트 유형을 검증해
+// [동작] WebhookJsonExtractor로 BAEMIN_SIM JSON 객체, 64비트 정수 금액, ISO-8601 orderedAt 허용 창, 이벤트 유형을 검증해
 //   정수 원 단위 NormalizedDeliveryCommand로 변환한다.
-// [확인] M2SecurityAndRulesIntegrationTest, M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest,
-//   M3PubSubEmulatorIntegrationTest, M4ReconciliationAndQueryOptimizationTest, FailurePointSafeguardTest, ArchitectureBoundaryTest로 검증했다.
+// [확인] M2SecurityAndRulesIntegrationTest, M3EndToEndPipelineIntegrationTest, FailurePointSafeguardTest, ArchitectureBoundaryTest로 검증했다.
 // [한계] ORDER_COMPLETED와 ORDER_CANCELLED 두 유형만 지원하며 상용 배달의민족 비공개 스키마 변동은 반영하지 않는다.
 
 package com.settlebook.api.ingestion;
 
-import com.settlebook.api.kernel.ContractGuards;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeParseException;
-import java.util.Locale;
+import java.util.Map;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -30,74 +26,48 @@ import tools.jackson.databind.JsonNode;
 @Component
 public class BaeminSimNormalizer implements DeliveryPlatformNormalizer {
 
+	private static final String PLATFORM_CODE = "BAEMIN_SIM";
+	private static final Map<String, NormalizedDeliveryCommand.EventType> EVENT_TYPE_MAP = Map.of(
+		"ORDER_COMPLETED", NormalizedDeliveryCommand.EventType.ORDER_COMPLETED,
+		"ORDER_CANCELLED", NormalizedDeliveryCommand.EventType.ORDER_CANCELLED
+	);
+
 	@Override
 	public String platformCode() {
-		return "BAEMIN_SIM";
+		return PLATFORM_CODE;
 	}
 
 	@Override
 	public NormalizedDeliveryCommand normalize(JsonNode payload) {
-		if (payload == null || !payload.isObject()) {
-			throw new IllegalArgumentException("BAEMIN_SIM payload must be a JSON object");
-		}
-		String eventId = requireText(payload, "eventId");
-		String eventTypeRaw = requireText(payload, "eventType");
-		String storeCode = requireText(payload, "storeCode");
-		String orderNo = requireText(payload, "orderNo");
-		Instant orderedAt = parseInstant(requireText(payload, "orderedAt"));
-
-		JsonNode amounts = payload.path("amounts");
-		if (amounts.isMissingNode() || !amounts.isObject()) {
-			throw new IllegalArgumentException("BAEMIN_SIM payload missing 'amounts' object");
-		}
-
-		NormalizedDeliveryCommand.EventType eventType = switch (eventTypeRaw.toUpperCase(Locale.ROOT)) {
-			case "ORDER_COMPLETED" -> NormalizedDeliveryCommand.EventType.ORDER_COMPLETED;
-			case "ORDER_CANCELLED" -> NormalizedDeliveryCommand.EventType.ORDER_CANCELLED;
-			default -> throw new IllegalArgumentException("Unsupported BAEMIN_SIM eventType: " + eventTypeRaw);
-		};
+		WebhookJsonExtractor.requireRootObject(payload, PLATFORM_CODE);
+		String eventId = WebhookJsonExtractor.requireText(payload, "eventId", PLATFORM_CODE);
+		String eventTypeRaw = WebhookJsonExtractor.requireText(payload, "eventType", PLATFORM_CODE);
+		String storeCode = WebhookJsonExtractor.requireText(payload, "storeCode", PLATFORM_CODE);
+		String orderNo = WebhookJsonExtractor.requireText(payload, "orderNo", PLATFORM_CODE);
+		Instant orderedAt = WebhookJsonExtractor.parseIsoInstant(
+			WebhookJsonExtractor.requireText(payload, "orderedAt", PLATFORM_CODE),
+			"orderedAt",
+			PLATFORM_CODE
+		);
+		JsonNode amounts = WebhookJsonExtractor.requireChildObject(payload, "amounts", PLATFORM_CODE);
+		NormalizedDeliveryCommand.EventType eventType = WebhookJsonExtractor.resolveEventType(
+			eventTypeRaw, EVENT_TYPE_MAP, "Unsupported BAEMIN_SIM eventType"
+		);
 
 		return new NormalizedDeliveryCommand(
-			platformCode(),
+			PLATFORM_CODE,
 			eventId,
 			eventType,
 			storeCode,
 			orderNo,
 			orderedAt,
-			optionalIntegralLong(amounts, "foodAmount"),
-			optionalIntegralLong(amounts, "deliveryTip"),
-			optionalIntegralLong(amounts, "baeminCoupon"),
-			optionalIntegralLong(amounts, "brandCoupon"),
-			optionalIntegralLong(amounts, "storeCoupon"),
-			optionalIntegralLong(amounts, "sharedPromoCoupon"),
-			optionalIntegralLong(amounts, "vatExemptAmount")
+			WebhookJsonExtractor.optionalIntegralLong(amounts, "foodAmount", PLATFORM_CODE),
+			WebhookJsonExtractor.optionalIntegralLong(amounts, "deliveryTip", PLATFORM_CODE),
+			WebhookJsonExtractor.optionalIntegralLong(amounts, "baeminCoupon", PLATFORM_CODE),
+			WebhookJsonExtractor.optionalIntegralLong(amounts, "brandCoupon", PLATFORM_CODE),
+			WebhookJsonExtractor.optionalIntegralLong(amounts, "storeCoupon", PLATFORM_CODE),
+			WebhookJsonExtractor.optionalIntegralLong(amounts, "sharedPromoCoupon", PLATFORM_CODE),
+			WebhookJsonExtractor.optionalIntegralLong(amounts, "vatExemptAmount", PLATFORM_CODE)
 		);
-	}
-
-	private static Instant parseInstant(String value) {
-		try {
-			return ContractGuards.requireBusinessTimestampWindow(OffsetDateTime.parse(value).toInstant(), "orderedAt");
-		} catch (DateTimeParseException ex) {
-			throw new IllegalArgumentException("BAEMIN_SIM payload has invalid ISO-8601 orderedAt");
-		}
-	}
-
-	private static long optionalIntegralLong(JsonNode node, String field) {
-		JsonNode child = node.path(field);
-		if (child.isMissingNode() || child.isNull()) {
-			return 0L;
-		}
-		if (!child.isIntegralNumber() || !child.canConvertToLong()) {
-			throw new IllegalArgumentException("BAEMIN_SIM field '" + field + "' must be a 64-bit integer KRW amount");
-		}
-		return child.longValue();
-	}
-
-	private static String requireText(JsonNode node, String field) {
-		JsonNode child = node.path(field);
-		if (child.isMissingNode() || child.isNull() || !child.isString() || child.asString().isBlank()) {
-			throw new IllegalArgumentException("BAEMIN_SIM payload missing required field: " + field);
-		}
-		return child.asString().trim();
 	}
 }

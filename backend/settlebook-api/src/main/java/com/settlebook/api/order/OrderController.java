@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 재무 담당자와 운영자가 개별 주문 번호 기준으로 정산·복식부기 원장·ERP 전표를 1:1 감사하고,
 //   마감 규칙을 지키며 부분 환불을 멱등 실행할 안전한 REST API 진입점이 필요하다.
@@ -17,6 +17,7 @@
 package com.settlebook.api.order;
 
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.tenancy.AuthenticatedActorResolver;
 import com.settlebook.api.tenancy.TenantContext;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -30,11 +31,11 @@ import java.util.UUID;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -53,20 +54,13 @@ public class OrderController {
 	@GetMapping
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
 	public ResponseEntity<List<OrderService.OrderSummaryView>> listOrders(
-		@RequestParam(name = "from", required = false) LocalDate from,
-		@RequestParam(name = "to", required = false) LocalDate to,
-		@RequestParam(name = "storeId", required = false) UUID storeId,
-		@RequestParam(name = "platformCode", required = false) String platformCode,
-		@RequestParam(name = "status", required = false) String status,
-		@RequestParam(name = "query", required = false) String query,
-		@RequestParam(name = "limit", defaultValue = "50") int limit,
+		@ParameterObject OrderListQueryParams searchParams,
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
+		OrderSearchCriteria criteria = searchParams.toCriteria();
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
-			.body(orderService.listOrders(
-				TenantContext.resolveRequired(requestedTenantId), from, to, storeId, platformCode, status, query, limit
-			));
+			.body(orderService.listOrders(TenantContext.resolveRequired(requestedTenantId), criteria));
 	}
 
 	@GetMapping("/{orderId}")
@@ -88,28 +82,31 @@ public class OrderController {
 		@Valid @RequestBody CreatePartialRefundRequest request
 	) {
 		UUID tenantId = TenantContext.resolveRequired(request.tenantId());
-		var cmd = new OrderService.CreatePartialRefundCommand(
+		var command = new OrderService.CreatePartialRefundCommand(
 			request.businessDate(),
 			request.refundAmountKrw(),
 			request.reason(),
 			request.idempotencyKey()
 		);
+		String actorEmail = AuthenticatedActorResolver.extractLabel(authentication, "admin@settlebook.local");
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
-			.body(orderService.createPartialRefund(tenantId, extractActorEmail(authentication), orderId, cmd));
+			.body(orderService.createPartialRefund(tenantId, actorEmail, orderId, command));
 	}
 
-	private String extractActorEmail(Authentication authentication) {
-		if (authentication instanceof JwtAuthenticationToken jwtAuth) {
-			String email = jwtAuth.getToken().getClaimAsString("email");
-			if (email != null && !email.isBlank()) {
-				return email;
-			}
+	public record OrderListQueryParams(
+		LocalDate from,
+		LocalDate to,
+		UUID storeId,
+		String platformCode,
+		String status,
+		String query,
+		@Schema(defaultValue = "50") Integer limit
+	) {
+		OrderSearchCriteria toCriteria() {
+			int resolvedLimit = limit != null ? limit : OrderSearchCriteria.DEFAULT_LIST_LIMIT;
+			return new OrderSearchCriteria(from, to, storeId, platformCode, status, query, resolvedLimit);
 		}
-		if (authentication != null && authentication.getName() != null && !authentication.getName().isBlank()) {
-			return authentication.getName();
-		}
-		return "admin@settlebook.local";
 	}
 
 	public record CreatePartialRefundRequest(

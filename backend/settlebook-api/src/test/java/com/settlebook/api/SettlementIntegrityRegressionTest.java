@@ -30,6 +30,7 @@ import com.settlebook.api.domain.tenant.StoreRepository;
 import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.ingestion.DeliveryEventIngestionService;
+import com.settlebook.api.order.OrderSearchCriteria;
 import com.settlebook.api.order.OrderService;
 import com.settlebook.api.outbox.OutboxRelayWorker;
 import com.settlebook.api.reconciliation.ExternalReconciliationEvaluator;
@@ -242,7 +243,7 @@ class SettlementIntegrityRegressionTest {
 
 		// H7: Backdated partial refund before order businessDate must also be rejected
 		UUID orderId = orderService.listOrders(
-			tenantId, LocalDate.of(2026, 9, 10), LocalDate.of(2026, 9, 10), null, null, null, "ORD-TRIM-1", 10
+			tenantId, new OrderSearchCriteria(LocalDate.of(2026, 9, 10), LocalDate.of(2026, 9, 10), null, null, null, "ORD-TRIM-1", 10)
 		).getFirst().id();
 		assertThatThrownBy(() -> orderService.createPartialRefund(
 			tenantId,
@@ -368,7 +369,7 @@ class SettlementIntegrityRegressionTest {
 		assertThat(sepOrder.status()).isEqualTo("PROCESSED");
 
 		List<OrderService.OrderSummaryView> sepOrders = orderService.listOrders(
-			tenantId, LocalDate.of(2026, 9, 2), LocalDate.of(2026, 9, 2), null, null, null, "ORD-SEP-1", 10
+			tenantId, new OrderSearchCriteria(LocalDate.of(2026, 9, 2), LocalDate.of(2026, 9, 2), null, null, null, "ORD-SEP-1", 10)
 		);
 		UUID sepOrderId = sepOrders.getFirst().id();
 		var sepDetail = orderService.getOrderDetail(tenantId, sepOrderId);
@@ -458,7 +459,7 @@ class SettlementIntegrityRegressionTest {
 			""".formatted(storeCode);
 		ingestionService.ingest(tenantId, "BAEMIN_SIM", "v1=sig", zeroDeliveryPayload);
 		UUID orderId = orderService.listOrders(
-			tenantId, LocalDate.of(2026, 9, 15), LocalDate.of(2026, 9, 15), null, null, null, "ORD-EXM-100", 10
+			tenantId, new OrderSearchCriteria(LocalDate.of(2026, 9, 15), LocalDate.of(2026, 9, 15), null, null, null, "ORD-EXM-100", 10)
 		).getFirst().id();
 		var lines = orderService.getOrderDetail(tenantId, orderId).ledgerEntries().getFirst().lines();
 		long creditExempt = lines.stream()
@@ -486,7 +487,7 @@ class SettlementIntegrityRegressionTest {
 			"evt-cap-1", "ORDER_COMPLETED", storeCode, "ORD-CAP-1", "2026-09-16T12:00:00+09:00", 20_000L, 0L, 0L
 		));
 		UUID orderId = orderService.listOrders(
-			tenantId, LocalDate.of(2026, 9, 16), LocalDate.of(2026, 9, 16), null, null, null, "ORD-CAP-1", 10
+			tenantId, new OrderSearchCriteria(LocalDate.of(2026, 9, 16), LocalDate.of(2026, 9, 16), null, null, null, "ORD-CAP-1", 10)
 		).getFirst().id();
 
 		// 100% partial refund (23,000 KRW) must cap CREDIT 1080 at 21,640 and route 1,360 overflow to CREDIT 2590
@@ -543,7 +544,7 @@ class SettlementIntegrityRegressionTest {
 			""".formatted(storeCode);
 		ingestionService.ingest(tenantId, "BAEMIN_SIM", "v1=sig", negReceivablePayload);
 		UUID negOrderId = orderService.listOrders(
-			tenantId, LocalDate.of(2026, 9, 16), LocalDate.of(2026, 9, 16), null, null, null, "ORD-NEG-REC-1", 10
+			tenantId, new OrderSearchCriteria(LocalDate.of(2026, 9, 16), LocalDate.of(2026, 9, 16), null, null, null, "ORD-NEG-REC-1", 10)
 		).getFirst().id();
 		orderService.createPartialRefund(
 			tenantId,
@@ -697,7 +698,7 @@ class SettlementIntegrityRegressionTest {
 			"evt-dec-05-late", "ORDER_COMPLETED", storeA, "ORD-DEC-05", "2026-12-05T12:00:00+09:00", 20_000L, 0L, 0L
 		));
 		UUID lateDec5Id = orderService.listOrders(
-			tenantOutOfOrder, LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 5), null, null, null, "ORD-DEC-05", 10
+			tenantOutOfOrder, new OrderSearchCriteria(LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 5), null, null, null, "ORD-DEC-05", 10)
 		).getFirst().id();
 		long lateDec5Royalty = orderService.getOrderDetail(tenantOutOfOrder, lateDec5Id)
 			.ledgerEntries().getFirst().lines().stream()
@@ -731,7 +732,7 @@ class SettlementIntegrityRegressionTest {
 		assertThat(cancellationEvents.getFirst().getCancelledNetPaymentKrw()).isEqualTo(103_000L);
 
 		UUID lateDec30Id = orderService.listOrders(
-			tenantCrossMonth, LocalDate.of(2026, 12, 30), LocalDate.of(2026, 12, 30), null, null, null, "ORD-DEC-30", 10
+			tenantCrossMonth, new OrderSearchCriteria(LocalDate.of(2026, 12, 30), LocalDate.of(2026, 12, 30), null, null, null, "ORD-DEC-30", 10)
 		).getFirst().id();
 		long lateDec30Royalty = orderService.getOrderDetail(tenantCrossMonth, lateDec30Id)
 			.ledgerEntries().getFirst().lines().stream()
@@ -808,16 +809,18 @@ class SettlementIntegrityRegressionTest {
 			Map.of("reasonCode", "PIPELINE_IN_FLIGHT", "alertable", false), OffsetDateTime.now(ZoneOffset.UTC)
 		);
 		var inFlightReport = ExternalReconciliationEvaluator.evaluate(
-			LocalDate.of(2026, 9, 16),
-			inFlightRun,
-			List.of(),
-			false,
-			List.of(),
-			List.of(),
-			List.of(new VoucherDispatchService.ExternalErpVoucherSnapshot(
-				"ERP-RACE-1", "VCH:INFLIGHT:1", LocalDate.of(2026, 9, 16), "ORIGINAL", 10_000L
-			)),
-			Set.of("VCH:INFLIGHT:1")
+			new ExternalReconciliationEvaluator.ExternalReconciliationInput(
+				LocalDate.of(2026, 9, 16),
+				inFlightRun,
+				List.of(),
+				false,
+				List.of(),
+				List.of(),
+				List.of(new VoucherDispatchService.ExternalErpVoucherSnapshot(
+					"ERP-RACE-1", "VCH:INFLIGHT:1", LocalDate.of(2026, 9, 16), "ORIGINAL", 10_000L
+				)),
+				Set.of("VCH:INFLIGHT:1")
+			)
 		);
 		assertThat(inFlightReport.orphanInExternalErpVouchers()).isEmpty();
 		assertThat(inFlightReport.alertable()).isFalse();

@@ -5,12 +5,12 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 프론트엔드 UX 태깅 SDK와 백엔드 OpenFeature A/B 분석 리포트 콘솔이 OpenAPI 3.1 단일 계약으로
 //   엄격히 검증된 불변 요청·응답 레코드를 교환해야 한다.
-// [동작] ContractGuards 가드절과 @Schema(requiredMode=REQUIRED)를 갖춘 수집 요청/응답 및 변형별 퍼널·
-//   2표본 z-검정 비교·상위 UI 태그·경로별 참여도 리포트 레코드 8종을 정의한다.
+// [동작] ContractGuards·UxAnalyticsContractGuards 가드절과 @Schema(requiredMode=REQUIRED)를 갖춘
+//   수집 요청/응답, 변형별 퍼널, 2표본 z-검정 비교, 롤아웃 제어, 테넌트 A/B 실험 레지스트리 레코드를 정의한다.
 // [확인] DtoContractGuardTest, OpenApiContractSnapshotTest, AbExperimentStatisticsTest로 검증한다.
 // [한계] 배치 1회 수집 상한은 50건으로 고정해 단일 요청 메모리·DB 쓰기 부하를 제한한다.
 
@@ -22,9 +22,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import lombok.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -34,19 +34,12 @@ public final class UxAnalyticsViews {
 	public static final long MAX_VITAL_MILLIS = 3_600_000L;
 	public static final long MAX_CLS_MILLI = 100_000L;
 	public static final Set<String> ALLOWED_EVENT_TYPES = Set.of(
-		"PAGE_VIEW",
-		"UI_CLICK",
-		"SCROLL_DEPTH",
-		"WEB_VITAL",
-		"RAGE_CLICK",
-		"CTA_CONVERSION",
-		"EXPERIMENT_EXPOSURE"
+		"PAGE_VIEW", "UI_CLICK", "SCROLL_DEPTH", "WEB_VITAL", "RAGE_CLICK", "CTA_CONVERSION", "EXPERIMENT_EXPOSURE"
 	);
 	public static final Set<String> ALLOWED_EXPOSURE_STAGES = Set.of("ASSIGNED", "VIEWED");
 	public static final int MAX_PAYLOAD_KEYS = 20;
 	public static final int MAX_PAYLOAD_KEY_LENGTH = 48;
 	public static final int MAX_PAYLOAD_VALUE_LENGTH = 240;
-	private static final Pattern SAFE_PAYLOAD_KEY_PATTERN = Pattern.compile("^[a-zA-Z][a-zA-Z0-9_-]{0,47}$");
 	public static final Set<String> ALLOWED_VITAL_NAMES = Set.of("LCP", "INP", "CLS", "FCP", "TTFB");
 	public static final Set<String> ALLOWED_VIEWPORTS = Set.of("MOBILE", "TABLET", "DESKTOP");
 	public static final Set<Integer> ALLOWED_SCROLL_MILESTONES = Set.of(25, 50, 75, 100);
@@ -61,8 +54,6 @@ public final class UxAnalyticsViews {
 		"DRAFT", "RUNNING", "PROMOTED_TREATMENT", "ROLLED_BACK_CONTROL", "PAUSED", "ARCHIVED"
 	);
 	public static final Set<String> ALLOWED_EXPERIMENT_SOURCES = Set.of("BUILTIN_CATALOG", "TENANT_CUSTOM");
-	private static final Pattern SAFE_EXP_KEY_RE = Pattern.compile("^[a-z][a-z0-9_]{2,63}$");
-	private static final Pattern SAFE_VARIANT_RE = Pattern.compile("^[a-z][a-z0-9_-]{1,31}$");
 
 	private UxAnalyticsViews() {
 	}
@@ -87,62 +78,24 @@ public final class UxAnalyticsViews {
 			ContractGuards.requireNonBlank(routePath, "routePath");
 			ContractGuards.requireMaxLength(routePath, 160, "routePath");
 			ContractGuards.requireAllowed(eventType, ALLOWED_EVENT_TYPES, "eventType");
-			if (trackId != null && trackId.length() > 96) {
-				throw new IllegalArgumentException("trackId length must be <= 96");
-			}
-			if (trackSection != null && trackSection.length() > 64) {
-				throw new IllegalArgumentException("trackSection length must be <= 64");
-			}
-			if (elementRole != null && elementRole.length() > 32) {
-				throw new IllegalArgumentException("elementRole length must be <= 32");
-			}
-			if (scrollDepthPct != null && !ALLOWED_SCROLL_MILESTONES.contains(scrollDepthPct)) {
-				throw new IllegalArgumentException("scrollDepthPct must be one of 25, 50, 75, 100");
-			}
-			if (vitalName != null) {
-				ContractGuards.requireAllowed(vitalName, ALLOWED_VITAL_NAMES, "vitalName");
-			}
-			if (vitalValueMillis != null) {
-				long upperBound = "CLS".equals(vitalName) ? MAX_CLS_MILLI : MAX_VITAL_MILLIS;
-				if (vitalValueMillis < 0 || vitalValueMillis > upperBound) {
-					throw new IllegalArgumentException("vitalValueMillis must be between 0 and " + upperBound);
-				}
-			}
-			if (experimentKey != null && experimentKey.length() > 64) {
-				throw new IllegalArgumentException("experimentKey length must be <= 64");
-			}
+			ContractGuards.requireOptionalMaxLength(trackId, 96, "trackId");
+			ContractGuards.requireOptionalMaxLength(trackSection, 64, "trackSection");
+			ContractGuards.requireOptionalMaxLength(elementRole, 32, "elementRole");
+			UxAnalyticsContractGuards.validateScrollAndVitals(scrollDepthPct, vitalName, vitalValueMillis);
+			ContractGuards.requireOptionalMaxLength(experimentKey, 64, "experimentKey");
 			ContractGuards.requireAllowed(viewportBucket, ALLOWED_VIEWPORTS, "viewportBucket");
-			if (exposureStage != null && !exposureStage.isBlank()) {
-				ContractGuards.requireAllowed(exposureStage, ALLOWED_EXPOSURE_STAGES, "exposureStage");
-			}
+			ContractGuards.requireOptionalAllowed(exposureStage, ALLOWED_EXPOSURE_STAGES, "exposureStage");
 		}
 
 		public UxTelemetryEventInput(
-			String sessionId,
-			String routePath,
-			String eventType,
-			@Nullable String trackId,
-			@Nullable String trackSection,
-			@Nullable String elementRole,
-			@Nullable Integer scrollDepthPct,
-			@Nullable String vitalName,
-			@Nullable Long vitalValueMillis,
-			@Nullable String experimentKey,
+			String sessionId, String routePath, String eventType, @Nullable String trackId,
+			@Nullable String trackSection, @Nullable String elementRole, @Nullable Integer scrollDepthPct,
+			@Nullable String vitalName, @Nullable Long vitalValueMillis, @Nullable String experimentKey,
 			String viewportBucket
 		) {
 			this(
-				sessionId,
-				routePath,
-				eventType,
-				trackId,
-				trackSection,
-				elementRole,
-				scrollDepthPct,
-				vitalName,
-				vitalValueMillis,
-				experimentKey,
-				viewportBucket,
-				null
+				sessionId, routePath, eventType, trackId, trackSection, elementRole,
+				scrollDepthPct, vitalName, vitalValueMillis, experimentKey, viewportBucket, null
 			);
 		}
 	}
@@ -226,15 +179,9 @@ public final class UxAnalyticsViews {
 			ContractGuards.requireNonBlank(controlVariant, "controlVariant");
 			ContractGuards.requireNonBlank(treatmentVariant, "treatmentVariant");
 			ContractGuards.requirePositive(minSessionsPerVariant, "minSessionsPerVariant");
-			if (expectedTreatmentRolloutPct < 0 || expectedTreatmentRolloutPct > 100) {
-				throw new IllegalArgumentException("expectedTreatmentRolloutPct must be between 0 and 100");
-			}
-			if (sampleRatioChiSquare < 0.0 || !Double.isFinite(sampleRatioChiSquare)) {
-				throw new IllegalArgumentException("sampleRatioChiSquare must be finite and >= 0");
-			}
-			if (sampleRatioPValue < 0.0 || sampleRatioPValue > 1.0 || !Double.isFinite(sampleRatioPValue)) {
-				throw new IllegalArgumentException("sampleRatioPValue must be between 0 and 1");
-			}
+			UxAnalyticsContractGuards.requirePercentage(expectedTreatmentRolloutPct, "expectedTreatmentRolloutPct");
+			ContractGuards.requireFiniteNonNegative(sampleRatioChiSquare, "sampleRatioChiSquare");
+			ContractGuards.requireFiniteRange(sampleRatioPValue, 0.0, 1.0, "sampleRatioPValue");
 			ContractGuards.requireNonBlank(verdict, "verdict");
 		}
 	}
@@ -290,9 +237,7 @@ public final class UxAnalyticsViews {
 			ContractGuards.requireNonNegative(totalSessions, "totalSessions");
 			ContractGuards.requireBusinessTimestampWindow(generatedAt, "generatedAt");
 			variants = ContractGuards.immutableList(variants, "variants");
-			if (comparison == null) {
-				throw new IllegalArgumentException("comparison must not be null");
-			}
+			Objects.requireNonNull(comparison, "comparison must not be null");
 			topElements = ContractGuards.immutableList(topElements, "topElements");
 			routeBreakdown = ContractGuards.immutableList(routeBreakdown, "routeBreakdown");
 		}
@@ -305,16 +250,8 @@ public final class UxAnalyticsViews {
 	) {
 		public UpdateExperimentRolloutRequest {
 			ContractGuards.requireAllowed(action, ALLOWED_CONTROL_ACTIONS, "action");
-			if ("SET_ROLLOUT".equals(action)) {
-				if (rolloutPercentage == null || rolloutPercentage < 0 || rolloutPercentage > 100) {
-					throw new IllegalArgumentException("rolloutPercentage must be between 0 and 100 for SET_ROLLOUT");
-				}
-			} else if (rolloutPercentage != null && (rolloutPercentage < 0 || rolloutPercentage > 100)) {
-				throw new IllegalArgumentException("rolloutPercentage must be between 0 and 100");
-			}
-			if (reason != null && reason.length() > 240) {
-				throw new IllegalArgumentException("reason length must be <= 240");
-			}
+			UxAnalyticsContractGuards.validateRolloutActionPercentage(action, rolloutPercentage);
+			ContractGuards.requireOptionalMaxLength(reason, 240, "reason");
 		}
 	}
 
@@ -330,14 +267,10 @@ public final class UxAnalyticsViews {
 	) {
 		public ExperimentRolloutControlView {
 			ContractGuards.requireNonBlank(experimentKey, "experimentKey");
-			if (rolloutPercentage < 0 || rolloutPercentage > 100) {
-				throw new IllegalArgumentException("rolloutPercentage must be between 0 and 100");
-			}
+			UxAnalyticsContractGuards.requirePercentage(rolloutPercentage, "rolloutPercentage");
 			ContractGuards.requireAllowed(status, ALLOWED_CONTROL_STATUSES, "status");
 			ContractGuards.requireAllowed(source, ALLOWED_CONTROL_SOURCES, "source");
-			if (reason != null && reason.length() > 240) {
-				throw new IllegalArgumentException("reason length must be <= 240");
-			}
+			ContractGuards.requireOptionalMaxLength(reason, 240, "reason");
 			ContractGuards.requireNonBlank(updatedBy, "updatedBy");
 			ContractGuards.requireBusinessTimestampWindow(updatedAt, "updatedAt");
 			ContractGuards.requireNonNegative(version, "version");
@@ -358,37 +291,17 @@ public final class UxAnalyticsViews {
 		@Nullable @Schema(nullable = true) Map<String, String> treatmentPayload
 	) {
 		public CreateTenantExperimentRequest {
-			ContractGuards.requireNonBlank(experimentKey, "experimentKey");
-			String normalizedKey = experimentKey.trim();
-			if (!SAFE_EXP_KEY_RE.matcher(normalizedKey).matches()) {
-				throw new IllegalArgumentException("experimentKey must match ^[a-z][a-z0-9_]{2,63}$");
-			}
+			UxAnalyticsContractGuards.validateExperimentKey(experimentKey);
 			ContractGuards.requireNonBlank(name, "name");
 			ContractGuards.requireMaxLength(name.trim(), 120, "name");
 			ContractGuards.requireNonBlank(hypothesis, "hypothesis");
 			ContractGuards.requireMaxLength(hypothesis.trim(), 400, "hypothesis");
-			if (targetRoute != null && !targetRoute.isBlank()) {
-				String trimmedRoute = targetRoute.trim();
-				if (!trimmedRoute.startsWith("/") || trimmedRoute.length() > 160) {
-					throw new IllegalArgumentException("targetRoute must start with '/' and be <= 160 chars");
-				}
-			}
-			if (primaryConversionTrackId != null && primaryConversionTrackId.trim().length() > 96) {
-				throw new IllegalArgumentException("primaryConversionTrackId length must be <= 96");
-			}
-			String controlName = (controlVariant == null || controlVariant.isBlank()) ? "control" : controlVariant.trim();
-			String treatmentName = (treatmentVariant == null || treatmentVariant.isBlank()) ? "treatment" : treatmentVariant.trim();
-			if (!SAFE_VARIANT_RE.matcher(controlName).matches() || !SAFE_VARIANT_RE.matcher(treatmentName).matches()) {
-				throw new IllegalArgumentException("controlVariant and treatmentVariant must match ^[a-z][a-z0-9_-]{1,31}$");
-			}
-			if (controlName.equals(treatmentName)) {
-				throw new IllegalArgumentException("controlVariant and treatmentVariant must differ");
-			}
-			if (rolloutPercentage != null && (rolloutPercentage < 0 || rolloutPercentage > 100)) {
-				throw new IllegalArgumentException("rolloutPercentage must be between 0 and 100");
-			}
-			controlPayload = validateNullablePayloadMap(controlPayload, "controlPayload");
-			treatmentPayload = validateNullablePayloadMap(treatmentPayload, "treatmentPayload");
+			UxAnalyticsContractGuards.validateOptionalTargetRoute(targetRoute);
+			UxAnalyticsContractGuards.validateOptionalTrackId(primaryConversionTrackId);
+			UxAnalyticsContractGuards.validateVariantPair(controlVariant, treatmentVariant);
+			UxAnalyticsContractGuards.requireOptionalPercentage(rolloutPercentage, "rolloutPercentage");
+			controlPayload = UxAnalyticsContractGuards.validateNullablePayloadMap(controlPayload, "controlPayload");
+			treatmentPayload = UxAnalyticsContractGuards.validateNullablePayloadMap(treatmentPayload, "treatmentPayload");
 		}
 	}
 
@@ -406,17 +319,10 @@ public final class UxAnalyticsViews {
 			ContractGuards.requireMaxLength(name.trim(), 120, "name");
 			ContractGuards.requireNonBlank(hypothesis, "hypothesis");
 			ContractGuards.requireMaxLength(hypothesis.trim(), 400, "hypothesis");
-			if (targetRoute != null && !targetRoute.isBlank()) {
-				String trimmedRoute = targetRoute.trim();
-				if (!trimmedRoute.startsWith("/") || trimmedRoute.length() > 160) {
-					throw new IllegalArgumentException("targetRoute must start with '/' and be <= 160 chars");
-				}
-			}
-			if (primaryConversionTrackId != null && primaryConversionTrackId.trim().length() > 96) {
-				throw new IllegalArgumentException("primaryConversionTrackId length must be <= 96");
-			}
-			controlPayload = validateNullablePayloadMap(controlPayload, "controlPayload");
-			treatmentPayload = validateNullablePayloadMap(treatmentPayload, "treatmentPayload");
+			UxAnalyticsContractGuards.validateOptionalTargetRoute(targetRoute);
+			UxAnalyticsContractGuards.validateOptionalTrackId(primaryConversionTrackId);
+			controlPayload = UxAnalyticsContractGuards.validateNullablePayloadMap(controlPayload, "controlPayload");
+			treatmentPayload = UxAnalyticsContractGuards.validateNullablePayloadMap(treatmentPayload, "treatmentPayload");
 		}
 	}
 
@@ -425,12 +331,8 @@ public final class UxAnalyticsViews {
 		@Nullable @Schema(nullable = true) String reason
 	) {
 		public ExperimentLifecycleRequest {
-			if (rolloutPercentage != null && (rolloutPercentage < 0 || rolloutPercentage > 100)) {
-				throw new IllegalArgumentException("rolloutPercentage must be between 0 and 100");
-			}
-			if (reason != null && reason.length() > 240) {
-				throw new IllegalArgumentException("reason length must be <= 240");
-			}
+			UxAnalyticsContractGuards.requireOptionalPercentage(rolloutPercentage, "rolloutPercentage");
+			ContractGuards.requireOptionalMaxLength(reason, 240, "reason");
 		}
 	}
 
@@ -466,59 +368,17 @@ public final class UxAnalyticsViews {
 			ContractGuards.requireNonBlank(targetRoute, "targetRoute");
 			ContractGuards.requireNonBlank(controlVariant, "controlVariant");
 			ContractGuards.requireNonBlank(treatmentVariant, "treatmentVariant");
-			if (rolloutPercentage < 0 || rolloutPercentage > 100) {
-				throw new IllegalArgumentException("rolloutPercentage must be between 0 and 100");
-			}
+			UxAnalyticsContractGuards.requirePercentage(rolloutPercentage, "rolloutPercentage");
 			ContractGuards.requireAllowed(status, ALLOWED_EXPERIMENT_STATUSES, "status");
 			ContractGuards.requireAllowed(source, ALLOWED_EXPERIMENT_SOURCES, "source");
-			controlPayload = validateRequiredPayloadMap(controlPayload, "controlPayload");
-			treatmentPayload = validateRequiredPayloadMap(treatmentPayload, "treatmentPayload");
+			controlPayload = UxAnalyticsContractGuards.validateRequiredPayloadMap(controlPayload, "controlPayload");
+			treatmentPayload = UxAnalyticsContractGuards.validateRequiredPayloadMap(treatmentPayload, "treatmentPayload");
 			ContractGuards.requireNonBlank(createdBy, "createdBy");
 			ContractGuards.requireNonBlank(updatedBy, "updatedBy");
 			ContractGuards.requireBusinessTimestampWindow(createdAt, "createdAt");
 			ContractGuards.requireBusinessTimestampWindow(updatedAt, "updatedAt");
 			ContractGuards.requireNonNegative(version, "version");
 		}
-	}
-
-	private static @Nullable Map<String, String> validateNullablePayloadMap(
-		@Nullable Map<String, String> rawPayload,
-		String fieldName
-	) {
-		if (rawPayload == null) {
-			return null;
-		}
-		return validateRequiredPayloadMap(rawPayload, fieldName);
-	}
-
-	private static Map<String, String> validateRequiredPayloadMap(
-		@Nullable Map<String, String> rawPayload,
-		String fieldName
-	) {
-		if (rawPayload == null) {
-			throw new IllegalArgumentException(fieldName + " must not be null");
-		}
-		if (rawPayload.size() > MAX_PAYLOAD_KEYS) {
-			throw new IllegalArgumentException(fieldName + " must have at most " + MAX_PAYLOAD_KEYS + " entries");
-		}
-		Map<String, String> validatedEntries = new java.util.LinkedHashMap<>(rawPayload.size());
-		for (Map.Entry<String, String> entry : rawPayload.entrySet()) {
-			String entryKey = entry.getKey();
-			String entryValue = entry.getValue();
-			if (entryKey == null || !SAFE_PAYLOAD_KEY_PATTERN.matcher(entryKey).matches()
-				|| entryKey.length() > MAX_PAYLOAD_KEY_LENGTH) {
-				throw new IllegalArgumentException(fieldName + " key must match ^[a-zA-Z][a-zA-Z0-9_-]{0,47}$");
-			}
-			if (entryValue == null) {
-				throw new IllegalArgumentException(fieldName + " value must not be null for key " + entryKey);
-			}
-			String trimmedValue = entryValue.trim();
-			if (trimmedValue.length() > MAX_PAYLOAD_VALUE_LENGTH) {
-				throw new IllegalArgumentException(fieldName + " value length must be <= " + MAX_PAYLOAD_VALUE_LENGTH);
-			}
-			validatedEntries.put(entryKey, trimmedValue);
-		}
-		return Map.copyOf(validatedEntries);
 	}
 
 	public record AnalyticsTenantScopeView(
