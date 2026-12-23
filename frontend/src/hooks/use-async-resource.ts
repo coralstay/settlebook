@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 여러 화면과 모달에 분산된 useEffect + cancelled 플래그 + 수동 loadData 중복 코드를 단일 판별 유니온 훅으로
 //   흡수하고, React 19 Compiler 규칙(effect 본문 내 동기 setState 금지)을 만족해 연쇄 리렌더와 경합 상태를 차단한다.
@@ -17,19 +17,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toErrorMessage } from "@/lib/errors";
+
+export { toErrorMessage };
 
 export type AsyncResourceState<T> =
   | { readonly status: "idle"; readonly data: null; readonly errorMessage: null }
   | { readonly status: "loading"; readonly data: T | null; readonly errorMessage: null }
   | { readonly status: "ready"; readonly data: T; readonly errorMessage: null }
   | { readonly status: "error"; readonly data: T | null; readonly errorMessage: string };
-
-export function toErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message.trim().length > 0) {
-    return error.message;
-  }
-  return fallback;
-}
 
 export interface UseAsyncResourceOptions<T> {
   readonly enabled: boolean;
@@ -69,6 +65,34 @@ const IDLE_STATE: AsyncResourceState<never> = {
   data: null,
   errorMessage: null,
 };
+
+function deriveSettledResourceState<T>(
+  settled: SettledSnapshot<T>,
+  sameQueryData: T | null
+): AsyncResourceState<T> {
+  if (settled.status === "ready" && settled.data !== null) {
+    return { status: "ready", data: settled.data, errorMessage: null };
+  }
+  if (settled.status === "error" && settled.errorMessage !== null) {
+    return { status: "error", data: sameQueryData, errorMessage: settled.errorMessage };
+  }
+  return IDLE_STATE;
+}
+
+function deriveAsyncResourceState<T>(
+  activeRequestKey: string | null,
+  queryKey: string,
+  settled: SettledSnapshot<T>
+): AsyncResourceState<T> {
+  if (activeRequestKey === null) {
+    return IDLE_STATE;
+  }
+  const sameQueryData = settled.queryKey === queryKey ? settled.data : null;
+  if (settled.requestKey !== activeRequestKey) {
+    return { status: "loading", data: sameQueryData, errorMessage: null };
+  }
+  return deriveSettledResourceState(settled, sameQueryData);
+}
 
 export function useAsyncResource<T>({
   enabled,
@@ -188,32 +212,7 @@ export function useAsyncResource<T>({
     [activeRequestKey, queryKey]
   );
 
-  const sameQueryData = settled.queryKey === queryKey ? settled.data : null;
-
-  let state: AsyncResourceState<T>;
-  if (activeRequestKey === null) {
-    state = IDLE_STATE;
-  } else if (settled.requestKey !== activeRequestKey) {
-    state = {
-      status: "loading",
-      data: sameQueryData,
-      errorMessage: null,
-    };
-  } else if (settled.status === "ready" && settled.data !== null) {
-    state = {
-      status: "ready",
-      data: settled.data,
-      errorMessage: null,
-    };
-  } else if (settled.status === "error" && settled.errorMessage !== null) {
-    state = {
-      status: "error",
-      data: sameQueryData,
-      errorMessage: settled.errorMessage,
-    };
-  } else {
-    state = IDLE_STATE;
-  }
+  const state = deriveAsyncResourceState(activeRequestKey, queryKey, settled);
 
   return {
     state,

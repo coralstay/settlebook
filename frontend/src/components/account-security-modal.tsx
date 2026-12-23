@@ -5,10 +5,10 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 개인정보 안전성 확보조치 기준 제5~6조와 OWASP 세션 관리 권고를 콘솔 대화상자에서 제공하되,
-//   비동기 상태 조율(useAccountSecurity)과 TOTP·세션 하위 섹션을 분리해 180줄 미만의 읽기 쉬운 셸로 유지한다.
+//   비동기 상태 조율(useAccountSecurity)과 요약 카드·TOTP·세션 하위 섹션을 분리해 순환 복잡도 8 이하로 유지한다.
 // [동작] useAccountSecurity 훅으로 프로필·활성 세션을 로드하고, 보안 요약 카드·비밀번호 변경 폼·
 //   오프라인 SVG QR 포함 TotpMfaSection·ActiveSessionsSection을 조합 렌더링한다.
 // [확인] src/components/account-security-modal.test.tsx 및 e2e/account-security.spec.ts로 검증한다.
@@ -18,6 +18,7 @@
 
 import { SubmitEvent, useState } from "react";
 import { Lock, ShieldCheck, X } from "lucide-react";
+import type { AccountSecurityProfileView } from "@/api/types";
 import { ActiveSessionsSection } from "@/components/security/active-sessions-section";
 import { TotpMfaSection } from "@/components/security/totp-mfa-section";
 import { useAccountSecurity } from "@/components/security/use-account-security";
@@ -26,15 +27,39 @@ interface AccountSecurityModalProps {
   readonly onClose: () => void;
 }
 
+interface SecuritySummaryMetrics {
+  readonly totpLabel: string;
+  readonly passwordAgeLabel: string;
+  readonly activeSessionsLabel: string;
+  readonly rotationRecommended: boolean;
+}
+
+function buildSecuritySummaryMetrics(
+  isLoading: boolean,
+  profile: AccountSecurityProfileView | null,
+  sessionCount: number
+): SecuritySummaryMetrics {
+  const totpLabel = isLoading ? "조회 중..." : profile?.totpEnabled ? "활성화됨" : "미설정";
+  const passwordAgeLabel = profile ? `${profile.passwordAgeDays ?? 0}일` : "-";
+  const activeSessionsLabel = `${profile ? profile.activeSessionCount : sessionCount}건`;
+  return {
+    totpLabel,
+    passwordAgeLabel,
+    activeSessionsLabel,
+    rotationRecommended: Boolean(profile?.passwordRotationRecommended),
+  };
+}
+
 export function AccountSecurityModal({ onClose }: AccountSecurityModalProps) {
   const security = useAccountSecurity(onClose);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const summary = buildSecuritySummaryMetrics(security.isLoading, security.profile, security.sessions.length);
 
-  async function handleChangePassword(e: SubmitEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const ok = await security.changePassword(currentPassword, newPassword);
-    if (ok) {
+  async function handleChangePassword(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const succeeded = await security.changePassword(currentPassword, newPassword);
+    if (succeeded) {
       setCurrentPassword("");
       setNewPassword("");
     }
@@ -69,7 +94,6 @@ export function AccountSecurityModal({ onClose }: AccountSecurityModalProps) {
         </header>
 
         <div className="p-6 space-y-6 text-xs">
-          {/* Security Profile Summary */}
           <section className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
               <p className="text-[11px] text-slate-500">계정</p>
@@ -77,33 +101,26 @@ export function AccountSecurityModal({ onClose }: AccountSecurityModalProps) {
             </div>
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
               <p className="text-[11px] text-slate-500">2차 인증(TOTP)</p>
-              <p className="font-bold mt-0.5 text-indigo-700">
-                {security.isLoading ? "조회 중..." : security.profile?.totpEnabled ? "활성화됨" : "미설정"}
-              </p>
+              <p className="font-bold mt-0.5 text-indigo-700">{summary.totpLabel}</p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
               <p className="text-[11px] text-slate-500">비밀번호 경과일</p>
-              <p className="font-mono font-bold text-slate-800 mt-0.5">
-                {security.profile ? `${security.profile.passwordAgeDays ?? 0}일` : "-"}
-              </p>
+              <p className="font-mono font-bold text-slate-800 mt-0.5">{summary.passwordAgeLabel}</p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
               <p className="text-[11px] text-slate-500">활성 세션</p>
-              <p className="font-mono font-bold text-slate-800 mt-0.5">
-                {security.profile ? `${security.profile.activeSessionCount}건` : `${security.sessions.length}건`}
-              </p>
+              <p className="font-mono font-bold text-slate-800 mt-0.5">{summary.activeSessionsLabel}</p>
             </div>
           </section>
 
-          {security.profile?.passwordRotationRecommended && (
+          {summary.rotationRecommended && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-amber-900 font-medium">
               비밀번호 마지막 변경 후 90일이 경과했습니다. 개인정보 안전성 확보조치 기준에 따라 새 비밀번호로 변경하는 것을 권장합니다.
             </div>
           )}
 
-          {/* Self-Service Password Change */}
           <form
-            onSubmit={(e) => void handleChangePassword(e)}
+            onSubmit={(event) => void handleChangePassword(event)}
             className="rounded-2xl border border-slate-200 p-4 space-y-3"
           >
             <h3 className="font-bold text-slate-900 flex items-center gap-1.5">
@@ -117,7 +134,7 @@ export function AccountSecurityModal({ onClose }: AccountSecurityModalProps) {
                   type="password"
                   required
                   value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  onChange={(event) => setCurrentPassword(event.target.value)}
                   className="w-full rounded-xl border border-slate-200 px-3 py-2"
                 />
               </label>
@@ -128,7 +145,7 @@ export function AccountSecurityModal({ onClose }: AccountSecurityModalProps) {
                   required
                   minLength={8}
                   value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
+                  onChange={(event) => setNewPassword(event.target.value)}
                   placeholder="3종 8자+ 또는 2종 10자+"
                   className="w-full rounded-xl border border-slate-200 px-3 py-2"
                 />
