@@ -1,21 +1,23 @@
 // ---
 // title: frontend/src/components/overview/overview-kpi-cards.tsx
 // description: '대시보드 상단 4개 핵심 KPI 카드(당월 총매출·순정산·3자 대사·회로 차단기) 컴포넌트'
-// authors: [coralstay]
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-23'
 // ---
-// [왜] 대시보드 페이지의 상단 KPI 요약 카드 4종을 분리해 페이지 레이아웃 가독성을 높인다.
-// [동작] 누적 매출·순정산·수수료·건수, 최근 대사 결과, 회로 차단기 상태를 받아 4열 반응형 카드로 렌더링한다.
-// [확인] npm run build(Next.js 프로덕션 빌드)로 검증한다. Vitest 회귀 테스트 src/components/overview/overview-components.test.tsx도 실행한다.
+// [왜] 대시보드 페이지의 상단 KPI 요약 카드 4종을 분리하고 널 안전 분기를 overview-kpi-view.ts로 위임해
+//   프레젠테이션 마크업의 가독성과 낮은 순환 복잡도를 유지한다.
+// [동작] 누적 매출·순정산·수수료·건수, 최근 대사 결과, 회로 차단기 상태를 뷰 모델로 투영해 4열 카드로 렌더링한다.
+// [확인] src/components/overview/overview-components.test.tsx 및 e2e/dashboard.spec.ts로 검증한다.
 // [한계] 전기 대비 증감률 비교 지표는 포함하지 않는다.
 
 "use client";
 
 import { Scale, ShieldAlert, ShieldCheck, TrendingUp, Wallet } from "lucide-react";
 import type { CircuitBreakerStatus, ReconciliationRunView } from "@/api/client";
+import { buildBreakerCardView, buildReconCardView } from "@/components/overview/overview-kpi-view";
 import { cn, formatKrw } from "@/lib/format";
 
 export interface OverviewKpiSummary {
@@ -33,6 +35,9 @@ interface OverviewKpiCardsProps {
 }
 
 export function OverviewKpiCards({ kpis, latestRecon, circuitBreaker }: OverviewKpiCardsProps) {
+  const reconView = buildReconCardView(latestRecon);
+  const breakerView = buildBreakerCardView(circuitBreaker);
+
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
       <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
@@ -65,37 +70,28 @@ export function OverviewKpiCards({ kpis, latestRecon, circuitBreaker }: Overview
           <span
             className={cn(
               "h-8 w-8 rounded-xl flex items-center justify-center",
-              latestRecon?.status === "MISMATCHED" ? "bg-rose-50" : "bg-emerald-50"
+              reconView.isMismatched ? "bg-rose-50" : "bg-emerald-50"
             )}
           >
             <Scale
-              className={cn(
-                "h-4 w-4",
-                latestRecon?.status === "MISMATCHED" ? "text-rose-600" : "text-emerald-600"
-              )}
+              className={cn("h-4 w-4", reconView.isMismatched ? "text-rose-600" : "text-emerald-600")}
             />
           </span>
         </div>
         <div className="mt-3 flex items-baseline gap-2">
-          <p className="text-2xl font-bold text-slate-900 tabular-nums">
-            {latestRecon ? formatKrw(latestRecon.discrepancyKrw) : "실행 이력 없음"}
-          </p>
-          {latestRecon && (
+          <p className="text-2xl font-bold text-slate-900 tabular-nums">{reconView.headline}</p>
+          {reconView.statusBadge && (
             <span
               className={cn(
                 "rounded-full px-2 py-0.5 text-[10px] font-bold",
-                latestRecon.status === "MATCHED"
-                  ? "bg-emerald-100 text-emerald-700"
-                  : "bg-rose-100 text-rose-700"
+                reconView.isMatched ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"
               )}
             >
-              {latestRecon.status}
+              {reconView.statusBadge}
             </span>
           )}
         </div>
-        <p className="mt-1.5 text-xs text-slate-500">
-          {latestRecon ? `기준 영업일 ${latestRecon.businessDate}` : "3자 대사 탭에서 실행 가능"}
-        </p>
+        <p className="mt-1.5 text-xs text-slate-500">{reconView.subtitle}</p>
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs">
@@ -104,10 +100,10 @@ export function OverviewKpiCards({ kpis, latestRecon, circuitBreaker }: Overview
           <span
             className={cn(
               "h-8 w-8 rounded-xl flex items-center justify-center",
-              circuitBreaker?.state === "CLOSED" ? "bg-emerald-50" : "bg-amber-50"
+              breakerView.isClosed ? "bg-emerald-50" : "bg-amber-50"
             )}
           >
-            {circuitBreaker?.state === "CLOSED" ? (
+            {breakerView.isClosed ? (
               <ShieldCheck className="h-4 w-4 text-emerald-600" />
             ) : (
               <ShieldAlert className="h-4 w-4 text-amber-600" />
@@ -117,15 +113,12 @@ export function OverviewKpiCards({ kpis, latestRecon, circuitBreaker }: Overview
         <p
           className={cn(
             "mt-3 text-2xl font-bold tracking-tight",
-            circuitBreaker?.state === "CLOSED" ? "text-emerald-700" : "text-amber-700"
+            breakerView.isClosed ? "text-emerald-700" : "text-amber-700"
           )}
         >
-          {circuitBreaker?.state ?? "LOADING"}
+          {breakerView.stateLabel}
         </p>
-        <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
-          성공 {circuitBreaker?.successfulCalls ?? 0} · 실패 {circuitBreaker?.failedCalls ?? 0} · 차단{" "}
-          {circuitBreaker?.notPermittedCalls ?? 0}
-        </p>
+        <p className="mt-1.5 text-xs text-slate-500 tabular-nums">{breakerView.callsSummary}</p>
       </div>
     </div>
   );
