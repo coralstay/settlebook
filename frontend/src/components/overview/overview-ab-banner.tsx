@@ -77,7 +77,7 @@ export function OverviewAbBanner({
               3자 대사 점검
             </Link>
             <Link
-              href="/concurrency-lab"
+              href="/labs/concurrency"
               data-track-id="ab-treatment-lab-cta"
               data-track-conversion="dashboard_ab_cta"
               className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"

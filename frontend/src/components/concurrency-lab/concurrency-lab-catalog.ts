@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 동시성 제어 4축 비교 실험실 화면에서 개념 설명 데이터와 UI 렌더링을 분리해 가독성을 높이고,
 //   실제 코드·바이트코드 검증 근거(Flyway→jOOQ↔JPA, Hibernate 7.4 FOR NO KEY UPDATE, PostgreSQL 18 행 잠금 충돌)를 단일 위치에 고정한다.
 // [동작] 최상단 이론·용어 소개 데이터(THEORETICAL_CONCEPTS), 1~3장 구조화 데이터와 EXP1·EXP2·EXP3 실험 설명, 단순성 등급 라벨 매핑 함수를 순수 상수·함수로 제공한다.
-// [확인] src/app/concurrency-lab/page.test.tsx 및 e2e/dp-exhaustive-paths.spec.ts로 검증한다.
-// [한계] 실행 수치 자체는 정적 상수가 아니라 백엔드 HTTP REST(/api/v1/experiments/concurrency-lab/*) 응답을 그대로 렌더링한다.
+// [확인] src/app/labs/concurrency/page.test.tsx 및 e2e/dp-exhaustive-paths.spec.ts로 검증한다.
+// [한계] 실행 수치 자체는 정적 상수가 아니라 백엔드 HTTP REST(/api/v1/labs/concurrency-lab/*) 응답을 그대로 렌더링한다.
 
 import type { SimplicityGrade, SingleConcurrencyLabExperimentId, SingleConcurrencyLabVariantId } from "@/api/types";
 

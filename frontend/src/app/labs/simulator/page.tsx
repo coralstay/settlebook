@@ -1,5 +1,5 @@
 // ---
-// title: frontend/src/app/simulator/page.tsx
+// title: frontend/src/app/labs/simulator/page.tsx
 // description: '배달앱 서명 웹훅 발송 프리셋·커스텀 발송기·회계 ERP 장애 주입·응답 인스펙터 시뮬레이터 페이지'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
@@ -10,7 +10,7 @@
 // [왜] 커스텀 발송기(CustomWebhookForm)·장애 주입기(ChaosInjectorCard)·응답 콘솔(LiveResponseConsole)을
 //   각각 분리해 페이지 컴포넌트를 100줄 미만의 선언적 조합으로 단순화한다.
 // [동작] useSimulatorDeck 훅으로 카오스 상태·발송·로그를 조율하고 4개 시뮬레이터 패널에 전달한다.
-// [확인] src/app/simulator/page.test.tsx 및 e2e/operations.spec.ts로 검증한다.
+// [확인] src/app/labs/simulator/page.test.tsx 및 e2e/operations.spec.ts로 검증한다.
 // [한계] 데모 프랜차이즈(CHICKEN_KING) 가맹점(CK-GANGNAM·CK-HONGDAE) 기준으로 발송한다.
 
 "use client";

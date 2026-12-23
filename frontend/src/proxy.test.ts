@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] Next.js 16 src/proxy.ts가 런타임 환경 변수에 따라 안전하게 리라이트하고, SIM_MUTATION_REQUIRE_AUTH=true일 때
 //   비인가 /sim/* 변경 요청을 401·403으로 차단하며 GET /sim/chaos 읽기 프로브와 관리자 쓰기는 허용하는지 검증해야 한다.
@@ -47,8 +47,8 @@ describe("Next.js runtime proxy", () => {
   });
 
   it("passes non-proxied routes through via NextResponse.next() with a unique per-request CSP nonce", async () => {
-    const first = await proxy(new NextRequest("https://settlebook-web.a.run.app/simulator"));
-    const second = await proxy(new NextRequest("https://settlebook-web.a.run.app/simulator"));
+    const first = await proxy(new NextRequest("https://settlebook-web.a.run.app/labs/simulator"));
+    const second = await proxy(new NextRequest("https://settlebook-web.a.run.app/labs/simulator"));
     expect(first.headers.get("x-middleware-rewrite")).toBeNull();
     expect(first.headers.get("x-middleware-next")).toBe("1");
     const firstCsp = first.headers.get("content-security-policy") ?? "";

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 401 토큰 갱신 후 재요청 오류 삼킴, 탭 간 리프레시 중복 호출, HTML 오류 페이지 노출, 경로 파라미터 미인코딩 버그의 재발을 차단해야 한다.
 // [동작] globalThis.fetch와 navigator.locks를 모킹해 requestJson·refresh·logout·replayVoucher의 보안·오류 계약을 검증한다.
@@ -187,7 +187,7 @@ describe("apiClient regression guards", () => {
     });
     expect(runs.totalCount).toBe(0);
     expect(fetchMock.mock.calls[1]?.[0]).toBe(
-      "/api/grpc/experiments/runs?cursorSeq=5&limit=3&scenario=C2&engine=LOCAL_CLI_COMMAND"
+      "/api/labs/grpc/runs?cursorSeq=5&limit=3&scenario=C2&engine=LOCAL_CLI_COMMAND"
     );
 
     // SSE streaming happy path

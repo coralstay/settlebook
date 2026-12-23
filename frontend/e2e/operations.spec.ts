@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 운영자가 실제로 누르는 쓰기 동작(재전송·규칙 발효·대사 실행·웹훅 발송·장애 주입)이 올바른 요청을 보내고, 결과가
 //   다음 조회에 반영되어 화면 순서(최신 항목이 맨 위)가 바뀌는지, 읽기 전용 사용자는 막히는지 브라우저에서 확인한다.
@@ -65,7 +65,7 @@ test("runs a 3-way reconciliation and shows the new run first", async ({ page, b
 });
 
 test("dispatches simulator webhooks newest-first and switches ERP chaos mode", async ({ page, backend }) => {
-  await page.goto("/simulator");
+  await page.goto("/labs/simulator");
   await page.getByRole("button", { name: /배민 정상 주문 발송/ }).click();
   await expect(page.getByText("실시간 웹훅 발송 응답 로그 (1)")).toBeVisible();
   await page.getByRole("button", { name: /3회 중복 웹훅/ }).click();
@@ -91,7 +91,7 @@ test("locks every write action for a read-only viewer", async ({ page, backend }
   await expect(page.getByRole("button", { name: "신규 버전" })).toBeDisabled();
   await page.goto("/reconciliation");
   await expect(page.getByRole("button", { name: /3자 차액 대사 실행/ })).toBeDisabled();
-  await page.goto("/simulator");
+  await page.goto("/labs/simulator");
   await expect(page.getByRole("button", { name: /배민 정상 주문 발송/ })).toBeDisabled();
   await expect(page.getByRole("button", { name: "HTTP 503 장애" })).toBeDisabled();
 

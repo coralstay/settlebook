@@ -1,16 +1,16 @@
 // ---
 // title: frontend/src/components/shell/console-sidebar.tsx
-// description: '정산 서비스 기능과 엔지니어링 실험실 메뉴 그룹, OpenAPI 링크, 계정 보안·로그아웃 푸터를 렌더링하는 좌측 사이드바'
+// description: '정산 운영·엔지니어링 실험실 워크스페이스 전환기와 활성 워크스페이스 전용 내비게이션 메뉴를 렌더링하는 좌측 사이드바'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
 // updated_date: '2026-12-23'
 // ---
-// [왜] ConsoleShell 내부 인라인 클로저(renderNavLink, SidebarContent)를 최상위 컴포넌트로 승격해
-//   React 19 Compiler 순수성과 ARIA 내비게이션 트리(정산 서비스 기능·엔지니어링 실험실) 가독성을 확보한다.
-// [동작] visibleProductItems와 visibleLabItems를 <nav aria-label="주 내비게이션"> 안에 분리 렌더링하고,
-//   하단에 OpenAPI 문서 링크·사용자 역할 배지·계정 보안 모달 트리거·로그아웃 버튼을 제공한다.
+// [왜] 정산 업무 메뉴(7개)와 엔지니어링 실험실 메뉴(4개)를 한 목록에 혼재시키지 않고
+//   상단 워크스페이스 전환기(정산 운영 | 엔지니어링 실험실)로 완전히 분리해 실제 운영 화면의 인지 부하를 줄인다.
+// [동작] 현재 pathname의 워크스페이스(/labs* 여부)에 따라 정산 서비스 기능 또는 엔지니어링 실험실
+//   메뉴만 <nav aria-label="주 내비게이션">에 렌더링하고, 상단 전환기로 워크스페이스를 오간다.
 // [확인] src/components/console-shell.test.tsx 및 e2e/auth-and-navigation.spec.ts ARIA 스냅샷으로 검증한다.
 // [한계] 데스크톱 고정 사이드바와 모바일 드로어 모두 동일한 컴포넌트를 공유한다.
 
@@ -18,7 +18,11 @@
 
 import Link from "next/link";
 import { Activity, BookCheck, ExternalLink, FlaskConical, LogOut, ShieldCheck, X } from "lucide-react";
-import type { NavItem } from "@/components/shell/nav-config";
+import {
+  type NavItem,
+  type NavWorkspaceGroup,
+  resolveWorkspaceGroup,
+} from "@/components/shell/nav-config";
 import { cn } from "@/lib/format";
 
 function navLinkClassName(isActive: boolean, isLabGroup: boolean): string {
@@ -72,6 +76,98 @@ function SidebarNavLink({
   );
 }
 
+function WorkspaceSwitcher({
+  activeWorkspace,
+  hasLabs,
+  onNavigate,
+}: {
+  readonly activeWorkspace: NavWorkspaceGroup;
+  readonly hasLabs: boolean;
+  readonly onNavigate: () => void;
+}) {
+  if (!hasLabs) {
+    return null;
+  }
+  return (
+    <div
+      data-testid="workspace-switcher"
+      role="group"
+      aria-label="워크스페이스 전환"
+      className="mx-3 mt-4 grid grid-cols-2 gap-1 rounded-xl bg-white/[0.05] p-1 border border-white/10"
+    >
+      <Link
+        href="/"
+        data-testid="workspace-switch-product"
+        data-track-id="workspace-switch-product"
+        aria-current={activeWorkspace === "product" ? "true" : undefined}
+        onClick={onNavigate}
+        className={cn(
+          "rounded-lg px-2.5 py-1.5 text-center text-[11px] font-semibold transition",
+          activeWorkspace === "product"
+            ? "bg-indigo-600 text-white shadow-xs"
+            : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
+        )}
+      >
+        정산 운영
+      </Link>
+      <Link
+        href="/labs"
+        data-testid="workspace-switch-labs"
+        data-track-id="workspace-switch-labs"
+        aria-current={activeWorkspace === "labs" ? "true" : undefined}
+        onClick={onNavigate}
+        className={cn(
+          "inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-center text-[11px] font-semibold transition",
+          activeWorkspace === "labs"
+            ? "bg-emerald-600 text-white shadow-xs"
+            : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
+        )}
+      >
+        <FlaskConical className="h-3 w-3 shrink-0" />
+        실험실
+      </Link>
+    </div>
+  );
+}
+
+function ActiveWorkspaceMenu({
+  activeWorkspace,
+  pathname,
+  visibleProductItems,
+  visibleLabItems,
+  onNavigate,
+}: {
+  readonly activeWorkspace: NavWorkspaceGroup;
+  readonly pathname: string;
+  readonly visibleProductItems: readonly NavItem[];
+  readonly visibleLabItems: readonly NavItem[];
+  readonly onNavigate: () => void;
+}) {
+  if (activeWorkspace === "labs" && visibleLabItems.length > 0) {
+    return (
+      <div data-track-section="sidebar-labs" className="space-y-1">
+        <p className="px-3.5 pb-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+          <FlaskConical className="h-3 w-3" />
+          엔지니어링 실험실
+        </p>
+        {visibleLabItems.map((item) => (
+          <SidebarNavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} />
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div data-track-section="sidebar-core" className="space-y-1">
+      <p className="px-3.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+        정산 서비스 기능
+      </p>
+      {visibleProductItems.map((item) => (
+        <SidebarNavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} />
+      ))}
+    </div>
+  );
+}
+
 interface ConsoleSidebarProps {
   readonly pathname: string;
   readonly visibleProductItems: readonly NavItem[];
@@ -94,6 +190,8 @@ export function ConsoleSidebar({
   onLogout,
 }: ConsoleSidebarProps) {
   const isViewer = userRole === "FINANCE_VIEWER";
+  const activeWorkspace = resolveWorkspaceGroup(pathname);
+
   return (
     <div className="flex h-full flex-col bg-slate-950 text-slate-200">
       <div className="flex items-center justify-between px-5 py-5 border-b border-white/10">
@@ -116,27 +214,20 @@ export function ConsoleSidebar({
         </button>
       </div>
 
-      <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto" aria-label="주 내비게이션">
-        <div data-track-section="sidebar-core" className="space-y-1">
-          <p className="px-3.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            정산 서비스 기능
-          </p>
-          {visibleProductItems.map((item) => (
-            <SidebarNavLink key={item.href} item={item} pathname={pathname} onNavigate={onCloseMobile} />
-          ))}
-        </div>
+      <WorkspaceSwitcher
+        activeWorkspace={activeWorkspace}
+        hasLabs={visibleLabItems.length > 0}
+        onNavigate={onCloseMobile}
+      />
 
-        {visibleLabItems.length > 0 && (
-          <div data-track-section="sidebar-labs" className="space-y-1 pt-4 border-t border-white/10">
-            <p className="px-3.5 pb-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-              <FlaskConical className="h-3 w-3" />
-              엔지니어링 실험실
-            </p>
-            {visibleLabItems.map((item) => (
-              <SidebarNavLink key={item.href} item={item} pathname={pathname} onNavigate={onCloseMobile} />
-            ))}
-          </div>
-        )}
+      <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto" aria-label="주 내비게이션">
+        <ActiveWorkspaceMenu
+          activeWorkspace={activeWorkspace}
+          pathname={pathname}
+          visibleProductItems={visibleProductItems}
+          visibleLabItems={visibleLabItems}
+          onNavigate={onCloseMobile}
+        />
       </nav>
 
       <div className="p-4 border-t border-white/10 space-y-3" data-track-section="sidebar-footer">

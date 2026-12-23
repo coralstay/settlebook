@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 브라우저 종단간 테스트를 결정적으로 돌리려면 PostgreSQL·Pub/Sub·Spring 백엔드 없이도 화면이 부르는 모든 API에 응답해야
 //   하는데, 손으로 만든 응답이 실제 백엔드와 어긋나면 테스트가 거짓 통과한다. 백엔드가 필드 단위로 고정하는 같은 계약 파일
@@ -470,7 +470,7 @@ export class MockBackend {
           })
         );
       }
-      case "GET /api/v1/experiments/concurrency-lab/runs": {
+      case "GET /api/v1/labs/concurrency-lab/runs": {
         const cursorSeq = Number(query.cursorSeq ?? "0");
         const limit = Math.max(1, Math.min(50, Number(query.limit ?? "4")));
         const expFilter = query.experimentId;
@@ -483,7 +483,7 @@ export class MockBackend {
         const nextCursorSeq = hasNext ? (items.at(-1)?.seq ?? 0) : 0;
         return respond(200, { items, hasNext, nextCursorSeq, totalCount: filtered.length });
       }
-      case "POST /api/v1/experiments/concurrency-lab/run": {
+      case "POST /api/v1/labs/concurrency-lab/run": {
         const { experimentId, variant } = body as { experimentId: ConcurrencyLabExperimentId; variant: ConcurrencyLabVariantId };
         const nextSeq = (this.concurrencyLabRuns[0]?.seq ?? 0) + 1;
         const exps = experimentId === "ALL" ? (["EXP1", "EXP2", "EXP3"] as const) : ([experimentId] as const);
@@ -521,7 +521,7 @@ export class MockBackend {
         this.concurrencyLabRuns = [record, ...this.concurrencyLabRuns];
         return respond(200, record);
       }
-      case "GET /api/grpc/experiments/runs": {
+      case "GET /api/labs/grpc/runs": {
         const cursorSeq = Number(query.cursorSeq ?? "0");
         const limit = Math.max(1, Math.min(50, Number(query.limit ?? "3")));
         const engineFilter = query.engine;
@@ -534,7 +534,7 @@ export class MockBackend {
         const nextCursorSeq = hasNext ? (items.at(-1)?.seq ?? 0) : 0;
         return respond(200, { items, hasNext, nextCursorSeq, totalCount: filtered.length });
       }
-      case "POST /api/grpc/experiments/stream": {
+      case "POST /api/labs/grpc/stream": {
         const req = body as {
           scenario?: ExperimentScenarioId;
           engine?: ExperimentExecutionEngine;
@@ -635,9 +635,9 @@ export class MockBackend {
           body: ssePayload,
         });
       }
-      case "GET /api/v1/experiments/report":
+      case "GET /api/v1/labs/report":
         return respond(200, this.experimentReport);
-      case "POST /api/v1/experiments/run": {
+      case "POST /api/v1/labs/run": {
         const { scenario } = body as { scenario: ExperimentScenarioId };
         const targets = scenario === "ALL"
           ? this.experimentReport.scenarios

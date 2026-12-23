@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 과장된 상용 홍보 문구 대신 멀티테넌트 배달 정산·불변 복식부기·3자 대사·동시성 실험 오픈 아키텍처
 //   프로젝트라는 실제 정체성에 맞는 검색 엔진 최적화(SEO)와 생성형 AI 검색 최적화(GEO) 메타데이터가 필요하다.
@@ -127,7 +127,7 @@ export const SEO_PUBLIC_ROUTES: readonly SeoRouteEntry[] = [
     changeFrequency: "weekly",
   },
   {
-    path: "/concurrency-lab",
+    path: "/labs/concurrency",
     group: "labs",
     title: "동시성 · 락 · 균형 4축 실험실",
     description: "누진 로열티 경합, 부분 환불 동시 요청, 회계 기간 마감 레이스를 비관적 락·낙관적 잠금·어드바이저리 락으로 비교 실측하는 실험실입니다.",
@@ -135,7 +135,7 @@ export const SEO_PUBLIC_ROUTES: readonly SeoRouteEntry[] = [
     changeFrequency: "weekly",
   },
   {
-    path: "/simulator",
+    path: "/labs/simulator",
     group: "labs",
     title: "웹훅 · 카오스 장애 주입 실험실",
     description: "배민·쿠팡이츠·요기요 HMAC-SHA256 서명 웹훅 발송과 외부 회계 ERP 503·429·타임아웃 카오스 장애 주입 실험 콘솔입니다.",

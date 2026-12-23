@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-23T10:42:44.660Z" hostname="M1PRO-13.local" time="0.49">
+<testsuite name="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-23T14:18:31.214Z" hostname="M1PRO-13.local" time="0.419">
   <properties/>
-  <testcase name="singleFlightCoalescingIsScopedByTenantAndPreventsCrossTenantRlsBypass()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.483"/>
-  <testcase name="emptyOrOversizedExternalVoucherNoCountsAsCircuitBreakerFailureAndTransitionsVoucher()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.002"/>
-  <testcase name="readBeforeRetryProbeIsSkippedWhenCircuitBreakerIsOpen()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.002"/>
-  <testcase name="batchReplayShortCircuitsImmediatelyWhenCircuitBreakerIsAlreadyOpen()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.001"/>
-  <system-out><![CDATA[2026-12-23T19:42:45.147+09:00  WARN 42295 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP voucher dispatch failed voucherId=519573cc-b100-4b78-8f63-aac3e613c0d6 status=FAILED cbState=CLOSED reason=IllegalStateException: ERP returned empty externalVoucherNo
-2026-12-23T19:42:45.147+09:00  WARN 42295 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP voucher dispatch failed voucherId=519573cc-b100-4b78-8f63-aac3e613c0d6 status=FAILED cbState=OPEN reason=IllegalStateException: ERP returned oversized externalVoucherNo length=129
-2026-12-23T19:42:45.149+09:00  WARN 42295 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP circuit breaker OPEN; deferring voucherId=964da50f-07af-4686-ab63-96626d59027d without consuming attemptCount=1 cbState=OPEN
-2026-12-23T19:42:45.150+09:00  WARN 42295 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : Skipping voucher replay batch for tenantId=3213aef9-c3bd-41c0-b2d7-2db089126793 because ERP circuit breaker is OPEN
+  <testcase name="singleFlightCoalescingIsScopedByTenantAndPreventsCrossTenantRlsBypass()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.413"/>
+  <testcase name="emptyOrOversizedExternalVoucherNoCountsAsCircuitBreakerFailureAndTransitionsVoucher()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.003"/>
+  <testcase name="readBeforeRetryProbeIsSkippedWhenCircuitBreakerIsOpen()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.001"/>
+  <testcase name="batchReplayShortCircuitsImmediatelyWhenCircuitBreakerIsAlreadyOpen()" classname="com.settlebook.api.voucher.VoucherDispatchSafeguardTest" time="0.0"/>
+  <system-out><![CDATA[2026-12-23T23:18:31.630+09:00  WARN 70325 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP voucher dispatch failed voucherId=fac90536-11f2-4d92-9653-1f8dbcc677bc status=FAILED cbState=CLOSED reason=IllegalStateException: ERP returned empty externalVoucherNo
+2026-12-23T23:18:31.631+09:00  WARN 70325 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP voucher dispatch failed voucherId=fac90536-11f2-4d92-9653-1f8dbcc677bc status=FAILED cbState=OPEN reason=IllegalStateException: ERP returned oversized externalVoucherNo length=129
+2026-12-23T23:18:31.632+09:00  WARN 70325 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : ERP circuit breaker OPEN; deferring voucherId=e7f9dc0a-0901-4221-b32a-dc2d5f1a3716 without consuming attemptCount=1 cbState=OPEN
+2026-12-23T23:18:31.634+09:00  WARN 70325 --- [    Test worker] [                                                 ] c.s.api.voucher.VoucherDispatchService   : Skipping voucher replay batch for tenantId=f657e434-58bf-476e-9fe9-903a2349dbb8 because ERP circuit breaker is OPEN
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

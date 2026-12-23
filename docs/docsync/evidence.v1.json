@@ -32,14 +32,14 @@
       "id": "jacoco",
       "parser": "jacoco_xml",
       "raw_path": "docs/reports/raw/jacocoTestReport.xml",
-      "sha256": "73a841327a57983757c29c65134aca8bd1092b9bdd42ddb504c3f4a1e4e75407",
+      "sha256": "6ee5f4ad28c7714c376f343a0fd91ac167bb9781640dca550840cd37579b9220",
       "source": "collected"
     },
     {
       "id": "junit_backend",
       "parser": "junit_dir",
       "raw_path": "docs/reports/raw/junit",
-      "sha256": "6ba941520f3df947fb93b8c3a6d06f6f15e739e9a2542f11750e4888247454c7",
+      "sha256": "4debab213785ca02d3d43f4c313c8345a3708d0d1f339ce253ab5abc59077bd0",
       "source": "collected"
     },
     {
@@ -53,7 +53,7 @@
       "id": "pitest",
       "parser": "pitest_xml",
       "raw_path": "docs/reports/raw/pitest-mutations.xml",
-      "sha256": "0cb82ebae37662bd7692848d8908672ecb7d3d355d13070326a98a371ecb2000",
+      "sha256": "cb7d1a688bcc8358bea2e7fd8dc6173e800493265cc8abd39cfe6959ee5b5162",
       "source": "collected"
     },
     {
@@ -74,18 +74,18 @@
       "id": "trivy_config",
       "parser": "trivy_config_json",
       "raw_path": "docs/reports/raw/trivy-config.json",
-      "sha256": "972c3f4b1492c819074d87af931cdd8afdd7d3f653171e18bb9a4a2b2bbb9919",
+      "sha256": "e32dd51808045820fb8e56a06591516e99dcb9a9dbb59558efbe9173f9791ff3",
       "source": "collected"
     },
     {
       "id": "vitest_frontend",
       "parser": "vitest_json",
       "raw_path": "docs/reports/raw/frontend-vitest.json",
-      "sha256": "72e6ec278ea0159e12e4b354622eba284cf8e1e119730e29b666a4631efc5e21",
+      "sha256": "6676b31b8cb831d37fe3af3b9b8dfea57f7fe8f4a80b33fd5ade0a2c9818ce1e",
       "source": "collected"
     }
   ],
-  "facts_sha256": "c2b55f12a2acbf4f8343068829c4c673c91def9db936c33f63d105890ea47410",
+  "facts_sha256": "ca6b07380aeba329f22d72c0b098a32f379bae05fc54c50282825d996e86fefa",
   "repository": "coralstay/settlebook",
   "schema_version": 1
 }

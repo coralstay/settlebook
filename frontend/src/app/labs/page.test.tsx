@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 실험실 허브 페이지가 핵심 정산 기능 4영역과 동시성·균형·카오스·UX A/B 실험실 링크,
 //   그리고 SEO·GEO 엔드포인트 점검 링크를 누락 없이 표시하는지 검증해야 한다.
-// [동작] LabsHubPage를 렌더링해 4개 매핑 항목과 /concurrency-lab, /simulator, /labs/ux-analytics, /llms.txt 링크를 단언한다.
+// [동작] LabsHubPage를 렌더링해 4개 매핑 항목과 /labs/concurrency, /labs/simulator, /labs/ux-analytics, /llms.txt 링크를 단언한다.
 // [확인] npm --prefix frontend run test -- src/app/labs/page.test.tsx
 // [한계] 실제 페이지 이동과 네트워크 응답은 Playwright E2E가 검증한다.
 

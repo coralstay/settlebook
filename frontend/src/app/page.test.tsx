@@ -147,6 +147,6 @@ describe("OverviewPage", () => {
     const { container } = render(<OverviewPage />);
     await screen.findAllByTestId("ab-treatment-insight-banner");
     expect(container.querySelector('a[href="/reconciliation"]')).toBeNull();
-    expect(container.querySelector('a[href="/concurrency-lab"]')).toBeNull();
+    expect(container.querySelector('a[href="/labs/concurrency"]')).toBeNull();
   });
 });

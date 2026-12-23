@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 정산 업무 기능과 그 기능 뒤에서 발생할 수 있는 동시성 경합·락 전략·대차 균형·외부 장애·UX A/B 실험의
 //   인과관계를 한눈에 이해할 수 있도록 구조화된 매핑 데이터를 UI와 분리해 유지한다.
 // [동작] 4개 핵심 기능↔실험 매핑 항목과 SEO/GEO 공개 검증 경로 카탈로그를 불변 배열로 내보낸다.
 // [확인] src/app/labs/page.test.tsx 및 e2e/auth-and-navigation.spec.ts로 검증한다.
-// [한계] 정적 아키텍처 매핑 문서이며 실시간 실험 실행은 각 실험실 링크(/concurrency-lab, /simulator, /labs/ux-analytics)에서 수행한다.
+// [한계] 정적 아키텍처 매핑 문서이며 실시간 실험 실행은 각 실험실 링크(/labs/concurrency, /labs/simulator, /labs/ux-analytics)에서 수행한다.
 
 export interface FeatureLabMapping {
   readonly id: string;
@@ -40,7 +40,7 @@ export const FEATURE_LAB_MAPPINGS: readonly FeatureLabMapping[] = [
     balanceOrSloGuarantee:
       "단일 매장 75 RPS 누진 경합·8스레드 동시 부분 환불에서 초과 환불 0건, 3자 대사 차액 0원 유지.",
     labTitle: "동시성 · 락 · 균형 4축 실험실 열기",
-    labHref: "/concurrency-lab",
+    labHref: "/labs/concurrency",
     trackId: "lab-map-concurrency",
   },
   {
@@ -56,7 +56,7 @@ export const FEATURE_LAB_MAPPINGS: readonly FeatureLabMapping[] = [
     balanceOrSloGuarantee:
       "모든 정상·취소·부분 환불 분개 SUM(DEBIT)=SUM(CREDIT) 100% 강제, k6 누적 10,084건 대사 오차 0원.",
     labTitle: "동시성 · 대사 불변식 실험실(R1~R4) 열기",
-    labHref: "/concurrency-lab",
+    labHref: "/labs/concurrency",
     trackId: "lab-map-balance",
   },
   {
@@ -72,7 +72,7 @@ export const FEATURE_LAB_MAPPINGS: readonly FeatureLabMapping[] = [
     balanceOrSloGuarantee:
       "외부 ERP 강제 장애 주입 후 복구 시 전표 중복 0건·유실 0건, k6 pool=4/10 전 구간 5xx 0건.",
     labTitle: "웹훅 · 카오스 장애 주입 실험실 열기",
-    labHref: "/simulator",
+    labHref: "/labs/simulator",
     trackId: "lab-map-simulator",
   },
   {

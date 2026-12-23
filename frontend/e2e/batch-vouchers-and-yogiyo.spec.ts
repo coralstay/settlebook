@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 슬라이스 3의 일별 매장 합산 전표 생성과 3번째 배달 플랫폼 요기요(YOGIYO_SIM) 흐름이 실제 Chromium 브라우저와
 //   OpenAPI 3.1 계약 검증 아래에서 0건 위반으로 동작하는지 구현 전 테스트 주도 개발(Red)로 먼저 고정한다.
@@ -27,8 +27,8 @@ test("generates daily store batch vouchers, dispatches YOGIYO_SIM webhooks, and 
   await expect(page.getByText(/일별 합산 전표 1건 생성/)).toBeVisible();
   expect(backend.requestsTo("POST", "/api/v1/vouchers/generate-daily-batch")).toHaveLength(1);
 
-  // 2. /simulator: dispatch YOGIYO_SIM webhook preset
-  await page.goto("/simulator");
+  // 2. /labs/simulator: dispatch YOGIYO_SIM webhook preset
+  await page.goto("/labs/simulator");
   await page.getByRole("button", { name: /요기요 주문 발송/ }).click();
   await expect(page.getByText("요기요 정상 주문 완료 (봉투형 meta/shop/order)", { exact: true })).toBeVisible();
 

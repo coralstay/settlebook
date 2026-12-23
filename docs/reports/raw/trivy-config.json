@@ -3,16 +3,16 @@
   "Trivy": {
     "Version": "0.74.0"
   },
-  "ReportID": "01a2a320-5330-76d9-b10c-0e971ef85cd9",
-  "CreatedAt": "2026-12-23T22:38:54.384452+09:00",
-  "ArtifactID": "sha256:75ac211460e71c27176226ba53f1bb75b6111a500c44113e4a4e2a6517afc2d6",
+  "ReportID": "01a2a347-d2e4-7a0e-b61e-4384e9644b0f",
+  "CreatedAt": "2026-12-23T23:22:02.980661+09:00",
+  "ArtifactID": "sha256:106ed8bcf0a0140edf70a3ee755b5accd24f3e7f4fed9af516922173309e1de6",
   "ArtifactName": ".",
   "ArtifactType": "repository",
   "Metadata": {
     "RepoURL": "git@github.com:coralstay/settlebook.git",
-    "Branch": "refactor/fe-complexity-decomposition-and-eslint-gate",
-    "Commit": "998743992236aad32c3e94f16fc9a37882abbafe",
-    "CommitMsg": "refactor(backend): enforce CC\u003c=7 Checkstyle gate and decompose all packages (#73)\n\n## Summary\n- Document primary-source complexity and cognitive-load standards in\n`docs/adr/0006-code-complexity-and-cognitive-load-standards.md` (McCabe\n1976, NIST SP 500-235, Code Complete 2, Miller 1956, SonarSource).\n- Enforce permanent Checkstyle 10.23.1 build gate (`CyclomaticComplexity\n\u003c= 7`, `NestedIfDepth \u003c= 2`, `BooleanExpressionComplexity \u003c= 4`,\n`MethodLength \u003c= 65`, `ParameterNumber \u003c= 7`, `FileLength \u003c= 480`,\n`maxWarnings = 0`) across `settlebook-api` and `external-simulator`.\n- Decompose all 17 backend packages (`kernel`, `tenancy`, `settlement`,\n`outbox`, `ingestion`, `accounting`, `order`, `reconciliation`,\n`voucher`, `audit`, `maintenance`, `feature`, `security`, `admin`,\n`domain`, `analytics`, `experiment`, plus `external-simulator`) from\n130+ Checkstyle violations down to **0 violations**.\n\n## Verification (Uncached)\n- Backend (`check pitest exportRuntimeLicenses --rerun-tasks\n--no-build-cache`): 25/25 tasks PASS, Checkstyle 0 violations, 483/483\ntests PASS (ArchUnit 43/43, OpenAPI 100% field-by-field parity), JaCoCo\nPASS, PITest 84% mutation kill rate (790/946), License Gate PASS\n- Frontend (`verify` + `test:e2e` uncached): ESLint 0 warnings,\nTypeScript 0 errors, Vitest 294/294 PASS, Playwright E2E 40/40 PASS\n- IaC/SQL/Reports/Docs: `make gcp-validate` 9/9 PASS, `make sql-guard`\nPASS, `make test-pricing` 125/125 PASS, `make report-check` 80/80 PASS,\n`make docsync-check` 0 findings, `make tech-stack-check` PASS, `make\nlint` PASS, `make security` (gitleaks + Trivy) 0 findings",
+    "Branch": "feat/separate-product-and-lab-endpoints",
+    "Commit": "d80418ccc649106443568f7ca4e5669d4a14cb17",
+    "CommitMsg": "refactor(frontend): enforce ESLint complexity gate (TS\u003c=7, TSX\u003c=8) and decompose all waves (#74)\n\n## Summary\n- Decomposed all frontend production modules across Waves 1–5 () to\nsatisfy ADR-0006 complexity and file-size budgets.\n- Added permanent ESLint complexity guardrails in\n`frontend/eslint.config.mjs`:\n- Pure TypeScript modules, API clients, route handlers \u0026 hooks:\n`complexity \u003c= 7`, `max-depth \u003c= 2`, `max-params \u003c= 5`\n- TSX components \u0026 App Router pages: `complexity \u003c= 8`, `max-depth \u003c=\n2`, `max-params \u003c= 5`\n- Tightened `frontend/src/test/frontend-architecture.test.ts` to\n`MAX_UI_COMPONENT_LINES = 300` and `MAX_PURE_TS_LINES = 300` (excluding\ngenerated/type modules and static catalogs/guides).\n- Refreshed verification reports and docsync evidence.\n\n## Verification (Uncached)\n- `npm --prefix frontend run lint` (`--max-warnings 0`): 0 errors, 0\nwarnings\n- `npm --prefix frontend run typecheck`: 0 errors\n- `npm --prefix frontend run test`: 41/41 test files, 295/295 tests\npassed\n- `npm --prefix frontend run build`: Next.js 16.5.1 production build\npassed\n- `npm --prefix frontend run test:e2e`: 40/40 Playwright E2E passed\n(1.1m)\n- `make sql-guard`, `make lint`, `make report-check`, `make\ndocsync-check`, `make tech-stack-check`, `make security`, `make\ntest-pricing` (125/125): exit code 0",
     "Author": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e",
     "Committer": "GitHub \u003cnoreply@github.com\u003e"
   },

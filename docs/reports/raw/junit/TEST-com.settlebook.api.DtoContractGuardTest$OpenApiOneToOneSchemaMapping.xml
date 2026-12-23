@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="1. OpenAPI 3.1.0 &lt;-&gt; Java Record 1:1 Schema Mapping" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-23T10:40:31.669Z" hostname="M1PRO-13.local" time="0.022">
+<testsuite name="1. OpenAPI 3.1.0 &lt;-&gt; Java Record 1:1 Schema Mapping" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-23T14:16:38.325Z" hostname="M1PRO-13.local" time="0.022">
   <properties/>
   <testcase name="everyOpenApiSchemaMapsOneToOneWithJavaRecordFieldsRequiredAndNullability()" classname="com.settlebook.api.DtoContractGuardTest$OpenApiOneToOneSchemaMapping" time="0.022"/>
   <system-out><![CDATA[]]></system-out>

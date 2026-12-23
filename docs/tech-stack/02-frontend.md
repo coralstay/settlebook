@@ -44,7 +44,7 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 | [`frontend/next.config.ts`](../../frontend/next.config.ts) | output: 'standalone', serverExternalPackages(@grpc), OWASP 보안 헤더 구성 |
 | [`frontend/src/proxy.ts`](../../frontend/src/proxy.ts) | 런타임 INTERNAL_API_URL/INTERNAL_SIM_URL로 /api·/webhooks·/sim 동적 리라이트 |
 | [`frontend/src/app/layout.tsx`](../../frontend/src/app/layout.tsx) | App Router 서버 컴포넌트 루트 레이아웃 및 next/font/google 최적화 |
-| [`frontend/src/app/api/grpc/experiments/stream/route.ts`](../../frontend/src/app/api/grpc/experiments/stream/route.ts) | force-dynamic Route Handler로 서버 gRPC 스트림을 브라우저 SSE로 중계 |
+| [`frontend/src/app/api/labs/grpc/stream/route.ts`](../../frontend/src/app/api/labs/grpc/stream/route.ts) | force-dynamic Route Handler로 서버 gRPC 스트림을 브라우저 SSE로 중계 |
 
 ### 공식 문서 세부 기술 절
 
@@ -240,7 +240,7 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 | 파일 경로 | 적용 내용 |
 | :--- | :--- |
 | [`frontend/src/lib/grpc/experiment-client.ts`](../../frontend/src/lib/grpc/experiment-client.ts) | experiment_lab.proto 동적 로드, Bearer Metadata 전달, gRPC->HTTP 상태 매핑 |
-| [`frontend/src/app/api/grpc/experiments/stream/route.ts`](../../frontend/src/app/api/grpc/experiments/stream/route.ts) | StreamExperimentRun 서버 스트림을 SSE ReadableStream으로 변환 및 AbortSignal 취소 전파 |
+| [`frontend/src/app/api/labs/grpc/stream/route.ts`](../../frontend/src/app/api/labs/grpc/stream/route.ts) | StreamExperimentRun 서버 스트림을 SSE ReadableStream으로 변환 및 AbortSignal 취소 전파 |
 | [`frontend/src/lib/grpc/experiment-client.test.ts`](../../frontend/src/lib/grpc/experiment-client.test.ts) | 로컬 loopback grpc.Server 대상 실제 와이어 프로토콜 통합 테스트 |
 
 ### 공식 문서 세부 기술 절
@@ -268,7 +268,7 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 | 파일 경로 | 적용 내용 |
 | :--- | :--- |
 | [`frontend/Dockerfile`](../../frontend/Dockerfile) | node:24-alpine 3단계 멀티스테이지 빌드 및 런타임에서 npm/npx/corepack 제거 |
-| [`frontend/src/app/api/grpc/experiments/stream/route.ts`](../../frontend/src/app/api/grpc/experiments/stream/route.ts) | 표준 Web ReadableStream으로 text/event-stream 프레임 스트리밍 |
+| [`frontend/src/app/api/labs/grpc/stream/route.ts`](../../frontend/src/app/api/labs/grpc/stream/route.ts) | 표준 Web ReadableStream으로 text/event-stream 프레임 스트리밍 |
 | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | actions/setup-node v7.2.0(Node 24) 기반 프론트엔드 빌드·검증 |
 
 ### 공식 문서 세부 기술 절

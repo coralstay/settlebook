@@ -1,17 +1,17 @@
 // ---
-// title: frontend/src/app/concurrency-lab/page.test.tsx
-// description: '동시성 제어 4축 실험실(/concurrency-lab) 5장 구성·고정 4축 게이지·순수 HTTP A/B/C 라이브 실행·키셋 무한 스크롤·권한 분기 테스트'
+// title: frontend/src/app/labs/concurrency/page.test.tsx
+// description: '동시성 제어 4축 실험실(/labs/concurrency) 5장 구성·고정 4축 게이지·순수 HTTP A/B/C 라이브 실행·키셋 무한 스크롤·권한 분기 테스트'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-23'
 // ---
-// [왜] 독립 메뉴(/concurrency-lab) 최상단의 3자 대사 연결 설명, Flyway→jOOQ↔JPA·플러시 시점·PostgreSQL 18 락 지도,
+// [왜] 실험실 워크스페이스 메뉴(/labs/concurrency) 최상단의 3자 대사 연결 설명, Flyway→jOOQ↔JPA·플러시 시점·PostgreSQL 18 락 지도,
 //   표준 HTTP REST A/B/C 실행 및 키셋 커서 무한 스크롤, 읽기 전용 권한 차단이 회귀 없이 동작해야 한다.
 // [동작] 준비: apiClient.listConcurrencyLabRuns·runConcurrencyLab 및 useAuth 모의 → 실행: ConcurrencyLabPage 렌더링·전략 포커스 전환·
 //   EXP1/EXP2 전환·A안/COMPARE_ALL 실행·키셋 다음 페이지 로드 → 단언: 5개 섹션 노출, 4축 게이지 갱신, REST 호출 인자, 권한 비활성화.
-// [확인] cd frontend && npx vitest run src/app/concurrency-lab
+// [확인] cd frontend && npx vitest run src/app/labs/concurrency
 // [한계] 실제 PostgreSQL 18 동시성 경합과 IntersectionObserver 스크롤은 ConcurrencyLabIntegrationTest 및 Playwright E2E가 검증한다.
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -106,7 +106,7 @@ describe("ConcurrencyLabPage", () => {
     render(<ConcurrencyLabPage />);
     await screen.findByTestId("concurrencylab-history-seq-3");
 
-    // Run EXP1 A안 via POST /api/v1/experiments/concurrency-lab/run
+    // Run EXP1 A안 via POST /api/v1/labs/concurrency-lab/run
     fireEvent.click(screen.getByRole("button", { name: "A안 실행" }));
     await waitFor(() => {
       expect(api.runConcurrencyLab).toHaveBeenCalledWith("access-token", "EXP1", "A");

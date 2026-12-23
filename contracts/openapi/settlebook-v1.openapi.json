@@ -7279,7 +7279,7 @@
         ]
       }
     },
-    "/api/v1/experiments/concurrency-lab/run": {
+    "/api/v1/labs/concurrency-lab/run": {
       "post": {
         "operationId": "runConcurrencyLab",
         "requestBody": {
@@ -7309,7 +7309,7 @@
         ]
       }
     },
-    "/api/v1/experiments/concurrency-lab/runs": {
+    "/api/v1/labs/concurrency-lab/runs": {
       "get": {
         "operationId": "listConcurrencyLabRuns",
         "parameters": [
@@ -7360,7 +7360,7 @@
         ]
       }
     },
-    "/api/v1/experiments/report": {
+    "/api/v1/labs/report": {
       "get": {
         "operationId": "getReport",
         "responses": {
@@ -7380,7 +7380,7 @@
         ]
       }
     },
-    "/api/v1/experiments/run": {
+    "/api/v1/labs/run": {
       "post": {
         "operationId": "runExperiment",
         "requestBody": {

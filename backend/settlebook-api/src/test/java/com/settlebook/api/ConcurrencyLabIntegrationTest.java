@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-23'
 // ---
 // [왜] gRPC 없이 표준 HTTP REST만으로 EXP1(무잠금 쓰기 스큐 vs FOR UPDATE 외래 키 충돌 vs FOR NO KEY UPDATE 비충돌),
 //   EXP2(무병합 증폭 vs 트랜잭션 내 외부 HTTP 락 점유 vs DB-IO 분리+Single-Flight),
@@ -13,7 +13,7 @@
 //   의도대로 대조되고 키셋 커서 무한 스크롤과 권한 경계를 지키는지 검증해야 한다.
 // [동작] Testcontainers PostgreSQL 18 + 내장 시뮬레이터 HTTP 서버 + Spring MockMvc로
 //   ① 감사자(FINANCE_VIEWER) 이력 조회 200·실행 403, ② EXP1/EXP2/EXP3 COMPARE_ALL 실제 실행 및 A/B/C 4축 대조,
-//   ③ GET /api/v1/experiments/concurrency-lab/runs 키셋 커서 중복 0건 페이지네이션을 검증한다.
+//   ③ GET /api/v1/labs/concurrency-lab/runs 키셋 커서 중복 0건 페이지네이션을 검증한다.
 // [확인] ./gradlew :settlebook-api:test --tests com.settlebook.api.ConcurrencyLabIntegrationTest
 // [한계] 시뮬레이터는 별도 JVM 대신 테스트 프로세스 내장 HTTP 서버를 사용한다.
 
@@ -267,13 +267,13 @@ class ConcurrencyLabIntegrationTest {
 	@Test
 	void viewerCanReadHistoryButCannotRunExperimentsAndAdminRunsAllThreeRealPostgreSqlComparisons() throws Exception {
 		// 1. Viewer can list keyset runs (200) but cannot execute (403)
-		mockMvc.perform(get("/api/v1/experiments/concurrency-lab/runs")
+		mockMvc.perform(get("/api/v1/labs/concurrency-lab/runs")
 				.header("Authorization", "Bearer " + viewerToken))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.items.length()").value(3))
 			.andExpect(jsonPath("$.totalCount").value(3));
 
-		mockMvc.perform(post("/api/v1/experiments/concurrency-lab/run")
+		mockMvc.perform(post("/api/v1/labs/concurrency-lab/run")
 				.header("Authorization", "Bearer " + viewerToken)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"experimentId\":\"EXP1\",\"variant\":\"COMPARE_ALL\"}"))
@@ -326,7 +326,7 @@ class ConcurrencyLabIntegrationTest {
 		long prevSeq = Long.MAX_VALUE;
 		boolean hasNext = true;
 		while (hasNext) {
-			MvcResult res = mockMvc.perform(get("/api/v1/experiments/concurrency-lab/runs")
+			MvcResult res = mockMvc.perform(get("/api/v1/labs/concurrency-lab/runs")
 					.param("cursorSeq", String.valueOf(cursor))
 					.param("limit", "2")
 					.header("Authorization", "Bearer " + adminToken))
@@ -346,7 +346,7 @@ class ConcurrencyLabIntegrationTest {
 	}
 
 	private JsonNode runAndParse(String experimentId, String variant) throws Exception {
-		MvcResult res = mockMvc.perform(post("/api/v1/experiments/concurrency-lab/run")
+		MvcResult res = mockMvc.perform(post("/api/v1/labs/concurrency-lab/run")
 				.header("Authorization", "Bearer " + adminToken)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"experimentId\":\"" + experimentId + "\",\"variant\":\"" + variant + "\"}"))

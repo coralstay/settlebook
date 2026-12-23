@@ -1,11 +1,11 @@
 // ---
-// title: frontend/src/app/api/grpc/experiments/stream/route.ts
+// title: frontend/src/app/api/labs/grpc/stream/route.ts
 // description: '백엔드 gRPC StreamExperimentRun 서버 스트리밍을 브라우저 SSE(text/event-stream)로 중계하는 Next.js Route Handler'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 인프로세스 JVM 또는 화이트리스트 CLI 실험의 실시간 진행 로그와 측정값을 브라우저까지 지연 없이 스트리밍하고,
 //   사용자가 브라우저에서 실행 중단을 누르면 백엔드 gRPC 스트림과 하위 프로세스까지 즉시 취소해야 한다.
