@@ -5,10 +5,10 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
-// [왜] 실시간 리비전·마감 기준일·전표 적체 현황 및 수동 보존 정리 UI를 독립 탭 컴포넌트로 분리해
-//   관리자 콘솔 구조를 간결하게 유지한다.
+// [왜] 실시간 리비전·마감 기준일·전표 적체 현황의 널 폴백 분기를 단일 뷰 모델 함수로 투영해
+//   OpsTab 컴포넌트의 순환 복잡도를 낮춘다.
 // [동작] OpsStatusView 카드 4종과 보존 정리 실행 버튼 및 직전 실행 결과 요약(RetentionPurgeSummary)을 표시한다.
 // [확인] src/app/admin/page.test.tsx 및 e2e/admin-console.spec.ts로 검증한다.
 // [한계] 보존 정리는 임시 데이터(만료 리프레시 토큰·전송 완료 아웃박스)만 정리하며 법정 불변 원장은 건드리지 않는다.
@@ -26,35 +26,44 @@ interface OpsTabProps {
   onTriggerRetentionPurge: () => Promise<void>;
 }
 
+function buildOpsStatusDisplay(opsStatus: OpsStatusView | null) {
+  if (opsStatus === null) {
+    return {
+      revision: "-",
+      closedThroughDate: "미마감 (전체 개방)",
+      activeResources: "-",
+      backlogSummary: "-",
+    };
+  }
+  return {
+    revision: opsStatus.revision,
+    closedThroughDate: opsStatus.accountingClosedThroughDate ?? "미마감 (전체 개방)",
+    activeResources: `${opsStatus.activeStoreCount} / ${opsStatus.activeUserCount} / ${opsStatus.activeWebhookSecretCount}`,
+    backlogSummary: `${opsStatus.pendingVoucherCount} · ${opsStatus.failedVoucherCount} · ${opsStatus.deadLetterVoucherCount} / ${opsStatus.pendingOutboxCount}`,
+  };
+}
+
 export function OpsTab({ opsStatus, lastPurge, purging, onTriggerRetentionPurge }: OpsTabProps) {
+  const statusDisplay = buildOpsStatusDisplay(opsStatus);
+
   return (
     <div className="space-y-6">
       <section className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
         <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs">
           <p className="text-[11px] text-slate-500">활성 리비전</p>
-          <p className="font-mono font-bold text-slate-900 mt-1 truncate">{opsStatus?.revision ?? "-"}</p>
+          <p className="font-mono font-bold text-slate-900 mt-1 truncate">{statusDisplay.revision}</p>
         </div>
         <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs">
           <p className="text-[11px] text-slate-500">회계 기간 마감 기준일</p>
-          <p className="font-mono font-bold text-indigo-700 mt-1">
-            {opsStatus?.accountingClosedThroughDate ?? "미마감 (전체 개방)"}
-          </p>
+          <p className="font-mono font-bold text-indigo-700 mt-1">{statusDisplay.closedThroughDate}</p>
         </div>
         <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs">
           <p className="text-[11px] text-slate-500">활성 매장 · 사용자 · 비밀키</p>
-          <p className="font-bold text-slate-900 tabular-nums mt-1">
-            {opsStatus
-              ? `${opsStatus.activeStoreCount} / ${opsStatus.activeUserCount} / ${opsStatus.activeWebhookSecretCount}`
-              : "-"}
-          </p>
+          <p className="font-bold text-slate-900 tabular-nums mt-1">{statusDisplay.activeResources}</p>
         </div>
         <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs">
           <p className="text-[11px] text-slate-500">전표 대기 · 실패 · 격리 / 아웃박스</p>
-          <p className="font-bold text-slate-900 tabular-nums mt-1">
-            {opsStatus
-              ? `${opsStatus.pendingVoucherCount} · ${opsStatus.failedVoucherCount} · ${opsStatus.deadLetterVoucherCount} / ${opsStatus.pendingOutboxCount}`
-              : "-"}
-          </p>
+          <p className="font-bold text-slate-900 tabular-nums mt-1">{statusDisplay.backlogSummary}</p>
         </div>
       </section>
 

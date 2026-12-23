@@ -5,10 +5,10 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
-// [왜] ComplianceAuditTab의 5종 비동기 상태·Abort 취소·중복 제출 방지 로직을 피처 훅으로 분리해
-//   UI 컴포넌트를 읽기 쉬운 선언적 조합으로 축소한다.
+// [왜] ComplianceAuditTab의 비동기 상태·내보내기 다운로드·오프보딩 명령을 캡슐화하고
+//   공통 CSV 다운로드(triggerCsvDownload)를 재사용해 중복과 순환 복잡도를 낮춘다.
 // [동작] useAsyncResource로 감사 요약·필터링된 감사 로그·월간 사용량 미터링을 병렬 조회하고,
 //   useAsyncAction으로 월간 점검 기록·CSV/JSON 이식성 내보내기·오프보딩을 안전하게 실행한다.
 // [확인] src/app/admin/page.test.tsx 및 e2e/admin-console.spec.ts로 검증한다.
@@ -26,6 +26,7 @@ import type {
 } from "@/api/types";
 import { useAsyncAction } from "@/hooks/use-async-action";
 import { useAsyncResource } from "@/hooks/use-async-resource";
+import { triggerCsvDownload } from "@/lib/csv-download";
 
 interface ComplianceBundle {
   readonly summary: SecurityAuditSummaryView;
@@ -33,8 +34,8 @@ interface ComplianceBundle {
   readonly usageMeter: TenantUsageMeterView | null;
 }
 
-function triggerBrowserDownload(filename: string, content: string, mimeType: string) {
-  const blob = new Blob([content], { type: mimeType });
+function triggerJsonDownload(filename: string, payload: unknown) {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -43,12 +44,28 @@ function triggerBrowserDownload(filename: string, content: string, mimeType: str
   URL.revokeObjectURL(url);
 }
 
+function buildCategoryFilter(category: string, limit: number) {
+  return category ? { category, limit } : { limit };
+}
+
+function unwrapComplianceBundle(bundle: ComplianceBundle | null) {
+  if (bundle === null) {
+    return {
+      summary: null,
+      logs: [] as SecurityAuditLogView[],
+      usageMeter: null,
+    };
+  }
+  return bundle;
+}
+
 export function useComplianceAudit(
   accessToken: string,
   onNotify: (kind: "success" | "error" | "info", message: string) => void
 ) {
   const [category, setCategory] = useState<string>("");
   const [offboardReceipt, setOffboardReceipt] = useState<TenantOffboardingReceiptView | null>(null);
+  const onError = (message: string) => onNotify("error", message);
 
   const resource = useAsyncResource<ComplianceBundle>({
     enabled: Boolean(accessToken),
@@ -56,80 +73,74 @@ export function useComplianceAudit(
     load: async (signal) => {
       const [summary, logs, usageMeter] = await Promise.all([
         apiClient.summarizeSecurityAuditLogs(accessToken, {}, signal),
-        apiClient.listSecurityAuditLogs(
-          accessToken,
-          { ...(category ? { category } : {}), limit: 100 },
-          signal
-        ),
+        apiClient.listSecurityAuditLogs(accessToken, buildCategoryFilter(category, 100), signal),
         apiClient.getTenantUsageMeter(accessToken, undefined, signal).catch(() => null),
       ]);
       return { summary, logs, usageMeter };
     },
     fallbackError: "보안 감사 로그 조회에 실패했습니다.",
-    onError: (msg) => onNotify("error", msg),
+    onError,
   });
 
   const recordInspectionAction = useAsyncAction(
     async (inspectionPeriod: string, reviewerNote: string) => {
+      const trimmedNote = reviewerNote.trim();
       await apiClient.recordMonthlyAuditInspection(accessToken, {
         inspectionPeriod: inspectionPeriod.trim(),
-        ...(reviewerNote.trim() ? { reviewerNote: reviewerNote.trim() } : {}),
+        ...(trimmedNote ? { reviewerNote: trimmedNote } : {}),
       });
       onNotify("success", `${inspectionPeriod} 월간 접속기록 점검 증적을 불변 감사 로그에 기록했습니다.`);
       resource.reload();
       return true;
     },
-    { fallbackError: "월간 점검 기록에 실패했습니다.", onError: (msg) => onNotify("error", msg) }
+    { fallbackError: "월간 점검 기록에 실패했습니다.", onError }
   );
 
   const exportCsvAction = useAsyncAction(
     async () => {
-      const csv = await apiClient.exportSecurityAuditLogsCsv(accessToken, {
-        ...(category ? { category } : {}),
-        limit: 500,
-      });
-      triggerBrowserDownload("settlebook-security-audit-logs.csv", csv, "text/csv;charset=utf-8");
+      const csv = await apiClient.exportSecurityAuditLogsCsv(
+        accessToken,
+        buildCategoryFilter(category, 500)
+      );
+      triggerCsvDownload("settlebook-security-audit-logs.csv", csv);
       onNotify("success", "보안 감사 로그 CSV를 내려받았습니다.");
       resource.reload();
     },
-    { fallbackError: "감사 로그 CSV 다운로드에 실패했습니다.", onError: (msg) => onNotify("error", msg) }
+    { fallbackError: "감사 로그 CSV 다운로드에 실패했습니다.", onError }
   );
 
   const exportBundleAction = useAsyncAction(
     async () => {
       const bundle = await apiClient.exportTenantComplianceBundle(accessToken);
-      triggerBrowserDownload(
-        `settlebook-tenant-export-${bundle.tenantCode}.json`,
-        JSON.stringify(bundle, null, 2),
-        "application/json;charset=utf-8"
-      );
+      triggerJsonDownload(`settlebook-tenant-export-${bundle.tenantCode}.json`, bundle);
       onNotify(
         "success",
         `테넌트 이식성 번들(${bundle.dataResidencyRegion}, 원장 ${bundle.recordCounts.ledgerEntryCount}건)을 내려받았습니다.`
       );
       resource.reload();
     },
-    { fallbackError: "테넌트 이식성 번들 다운로드에 실패했습니다.", onError: (msg) => onNotify("error", msg) }
+    { fallbackError: "테넌트 이식성 번들 다운로드에 실패했습니다.", onError }
   );
 
   const offboardAction = useAsyncAction(
     async (confirmationPhrase: string, anonymizeUserPii: boolean, reason: string) => {
+      const trimmedReason = reason.trim();
       const receipt = await apiClient.offboardTenant(accessToken, {
         confirmationPhrase: confirmationPhrase.trim(),
         anonymizeUserPii,
-        ...(reason.trim() ? { reason: reason.trim() } : {}),
+        ...(trimmedReason ? { reason: trimmedReason } : {}),
       });
       setOffboardReceipt(receipt);
       onNotify("info", `테넌트 ${receipt.tenantCode} 오프보딩(ARCHIVED)을 완료했습니다.`);
       return true;
     },
-    { fallbackError: "테넌트 오프보딩 처리에 실패했습니다.", onError: (msg) => onNotify("error", msg) }
+    { fallbackError: "테넌트 오프보딩 처리에 실패했습니다.", onError }
   );
 
+  const bundleView = unwrapComplianceBundle(resource.data);
+
   return {
-    summary: resource.data?.summary ?? null,
-    logs: resource.data?.logs ?? [],
-    usageMeter: resource.data?.usageMeter ?? null,
+    ...bundleView,
     isLoading: resource.isLoading,
     category,
     setCategory,
