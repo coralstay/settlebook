@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="10. Lombok Builder, With, Security Redaction, and UtilityClass Guards" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:53:44.759Z" hostname="M1PRO-13.local" time="0.008">
+<testsuite name="10. Lombok Builder, With, Security Redaction, and UtilityClass Guards" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-23T07:23:22.370Z" hostname="M1PRO-13.local" time="0.011">
   <properties/>
-  <testcase name="redactsSensitiveCredentialsAndSecretsFromToStringOutputs()" classname="com.settlebook.api.DtoContractGuardTest$LombokBuilderSecurityAndUtilityGuards" time="0.003"/>
+  <testcase name="redactsSensitiveCredentialsAndSecretsFromToStringOutputs()" classname="com.settlebook.api.DtoContractGuardTest$LombokBuilderSecurityAndUtilityGuards" time="0.004"/>
   <testcase name="class com.settlebook.api.security.WebhookHmacSigner enforces final utility class and blocks reflection instantiation" classname="com.settlebook.api.DtoContractGuardTest$LombokBuilderSecurityAndUtilityGuards" time="0.0"/>
   <testcase name="class com.settlebook.api.tenancy.TenantContext enforces final utility class and blocks reflection instantiation" classname="com.settlebook.api.DtoContractGuardTest$LombokBuilderSecurityAndUtilityGuards" time="0.0"/>
-  <testcase name="buildersAndWithersPreserveImmutabilityAndNeverBypassCompactConstructorGuards()" classname="com.settlebook.api.DtoContractGuardTest$LombokBuilderSecurityAndUtilityGuards" time="0.002"/>
+  <testcase name="buildersAndWithersPreserveImmutabilityAndNeverBypassCompactConstructorGuards()" classname="com.settlebook.api.DtoContractGuardTest$LombokBuilderSecurityAndUtilityGuards" time="0.004"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] AuthService에서 로그인·토큰 회전 책임과 인증 완료 후 자가 보안 관리(비밀번호 변경·TOTP 등록/해제·
 //   다중 기기 세션 통제) 책임을 분리해 단일 책임 원칙과 가독성을 확보해야 한다.
@@ -51,7 +51,8 @@ public class AccountSecurityService {
 
 	private static final String TOTP_ISSUER = "Settlebook";
 
-	private final AuthService authService;
+	private final SessionTokenService sessionTokenService;
+	private final SecondFactorVerificationService secondFactorService;
 	private final UserRepository userRepository;
 	private final RefreshTokenRepository refreshTokenRepository;
 	private final RefreshTokenRevocationService revocationService;
@@ -63,7 +64,8 @@ public class AccountSecurityService {
 	private final Clock clock;
 
 	public AccountSecurityService(
-		AuthService authService,
+		SessionTokenService sessionTokenService,
+		SecondFactorVerificationService secondFactorService,
 		UserRepository userRepository,
 		RefreshTokenRepository refreshTokenRepository,
 		RefreshTokenRevocationService revocationService,
@@ -74,7 +76,8 @@ public class AccountSecurityService {
 		PlatformTransactionManager transactionManager,
 		Clock clock
 	) {
-		this.authService = authService;
+		this.sessionTokenService = sessionTokenService;
+		this.secondFactorService = secondFactorService;
 		this.userRepository = userRepository;
 		this.refreshTokenRepository = refreshTokenRepository;
 		this.revocationService = revocationService;
@@ -122,11 +125,11 @@ public class AccountSecurityService {
 	) {
 		UserEntity existing = userRepository.findById(userId)
 			.orElseThrow(() -> new NoSuchElementException("User not found: " + userId));
-		if (!existing.isEnabled() || !authService.isTenantActive(existing.getTenantId())) {
+		if (!existing.isEnabled() || !sessionTokenService.isTenantActive(existing.getTenantId())) {
 			throw new BadCredentialsException("Account is not active");
 		}
 		if (!passwordEncoder.matches(currentPassword, existing.getPasswordHash())) {
-			authService.auditForUser(existing, "AUTH_PASSWORD_CHANGE_FAILURE", "USER", userId.toString(),
+			sessionTokenService.auditForUser(existing, "AUTH_PASSWORD_CHANGE_FAILURE", "USER", userId.toString(),
 				SecurityAuditService.OUTCOME_FAILURE, "current_password_mismatch");
 			throw new BadCredentialsException("Current password does not match");
 		}
@@ -147,12 +150,12 @@ public class AccountSecurityService {
 			locked.changePassword(encodedNewPassword, now);
 			userRepository.saveAndFlush(locked);
 			revokedHolder[0] = refreshTokenRepository.revokeAllActiveByUserId(userId, now);
-			return authService.issueSessionTokens(locked, newFamilyId, clientIp, userAgentSummary, now);
+			return sessionTokenService.issueSessionTokens(locked, newFamilyId, clientIp, userAgentSummary, now);
 		});
 		if (freshTokens == null) {
 			throw new IllegalStateException("Failed to persist password change");
 		}
-		authService.auditForUser(existing, "AUTH_PASSWORD_CHANGED", "USER", userId.toString(),
+		sessionTokenService.auditForUser(existing, "AUTH_PASSWORD_CHANGED", "USER", userId.toString(),
 			SecurityAuditService.OUTCOME_SUCCESS, "revoked_prior_sessions=" + revokedHolder[0]);
 		return freshTokens;
 	}
@@ -174,7 +177,7 @@ public class AccountSecurityService {
 		if (saved == null) {
 			throw new IllegalStateException("Failed to initialize TOTP setup");
 		}
-		authService.auditForUser(saved, "AUTH_MFA_SETUP", "USER", userId.toString(),
+		sessionTokenService.auditForUser(saved, "AUTH_MFA_SETUP", "USER", userId.toString(),
 			SecurityAuditService.OUTCOME_SUCCESS, "issuer=" + TOTP_ISSUER);
 		return new AuthService.TotpSetupView(
 			rawSecret,
@@ -190,7 +193,7 @@ public class AccountSecurityService {
 		List<String> hashedBackupCodes = plaintextBackupCodes.stream()
 			.map(TotpAuthenticator::hashBackupCode)
 			.toList();
-		String backupCodesJson = authService.serializeStringList(hashedBackupCodes);
+		String backupCodesJson = secondFactorService.serializeBackupCodeHashes(hashedBackupCodes);
 
 		UserEntity activated = transactionTemplate.execute(status -> {
 			UserEntity locked = userRepository.findForUpdateById(userId)
@@ -201,7 +204,7 @@ public class AccountSecurityService {
 			String rawSecret = secretCipher.decrypt(locked.getTotpSecretEncrypted());
 			OptionalLong matchedStep = TotpAuthenticator.verifyCode(rawSecret, totpCode, now, locked.getTotpLastUsedStep());
 			if (matchedStep.isEmpty()) {
-				authService.countMfaOutcome("setup_failure");
+				secondFactorService.countMfaOutcome("setup_failure");
 				throw new BadCredentialsException("Invalid TOTP verification code");
 			}
 			locked.activateTotp(matchedStep.getAsLong(), backupCodesJson, now);
@@ -210,8 +213,8 @@ public class AccountSecurityService {
 		if (activated == null) {
 			throw new IllegalStateException("Failed to activate TOTP MFA");
 		}
-		authService.countMfaOutcome("enabled");
-		authService.auditForUser(activated, "AUTH_MFA_ENABLED", "USER", userId.toString(),
+		secondFactorService.countMfaOutcome("enabled");
+		sessionTokenService.auditForUser(activated, "AUTH_MFA_ENABLED", "USER", userId.toString(),
 			SecurityAuditService.OUTCOME_SUCCESS, "backup_codes=" + plaintextBackupCodes.size());
 		return new AuthService.TotpActivationView(
 			true,
@@ -233,11 +236,11 @@ public class AccountSecurityService {
 			throw new IllegalStateException("TOTP MFA is not enabled for this account");
 		}
 		if (!passwordEncoder.matches(currentPassword, existing.getPasswordHash())) {
-			authService.auditForUser(existing, "AUTH_MFA_DISABLE_FAILURE", "USER", userId.toString(),
+			sessionTokenService.auditForUser(existing, "AUTH_MFA_DISABLE_FAILURE", "USER", userId.toString(),
 				SecurityAuditService.OUTCOME_FAILURE, "password_mismatch");
 			throw new BadCredentialsException("Invalid credentials");
 		}
-		authService.verifySecondFactorIfEnabled(existing, totpCode, backupCode, now);
+		secondFactorService.verifySecondFactorIfEnabled(existing, totpCode, backupCode, now);
 
 		transactionTemplate.executeWithoutResult(status -> {
 			UserEntity locked = userRepository.findForUpdateById(userId)
@@ -245,8 +248,8 @@ public class AccountSecurityService {
 			locked.disableTotp(now);
 			userRepository.saveAndFlush(locked);
 		});
-		authService.countMfaOutcome("disabled");
-		authService.auditForUser(existing, "AUTH_MFA_DISABLED", "USER", userId.toString(),
+		secondFactorService.countMfaOutcome("disabled");
+		sessionTokenService.auditForUser(existing, "AUTH_MFA_DISABLED", "USER", userId.toString(),
 			SecurityAuditService.OUTCOME_SUCCESS, "self_service_disabled");
 	}
 
@@ -282,7 +285,7 @@ public class AccountSecurityService {
 		int revoked = revocationService.revokeFamilyImmediately(userId, familyId, now);
 		UserEntity user = userRepository.findById(userId).orElse(null);
 		if (user != null) {
-			authService.auditForUser(user, "AUTH_SESSION_REVOKED", "REFRESH_FAMILY", familyId.toString(),
+			sessionTokenService.auditForUser(user, "AUTH_SESSION_REVOKED", "REFRESH_FAMILY", familyId.toString(),
 				SecurityAuditService.OUTCOME_SUCCESS, "revoked_tokens=" + revoked);
 		}
 		UUID currentFamilyId = resolveCurrentFamilyId(currentRawRefreshToken);
@@ -298,7 +301,7 @@ public class AccountSecurityService {
 		int count = revoked != null ? revoked : 0;
 		UserEntity user = userRepository.findById(userId).orElse(null);
 		if (user != null) {
-			authService.auditForUser(user, "AUTH_LOGOUT_ALL_SESSIONS", "USER", userId.toString(),
+			sessionTokenService.auditForUser(user, "AUTH_LOGOUT_ALL_SESSIONS", "USER", userId.toString(),
 				SecurityAuditService.OUTCOME_SUCCESS, "revoked_tokens=" + count);
 		}
 		return count;

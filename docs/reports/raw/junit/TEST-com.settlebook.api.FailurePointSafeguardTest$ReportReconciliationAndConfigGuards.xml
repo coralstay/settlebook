@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="3. 리포트·대사 기간 상한, 대사 오버플로 및 ErpClientProperties 설정 보정" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:53:52.975Z" hostname="M1PRO-13.local" time="0.008">
+<testsuite name="3. 리포트·대사 기간 상한, 대사 오버플로 및 ErpClientProperties 설정 보정" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-23T07:23:30.312Z" hostname="M1PRO-13.local" time="0.011">
   <properties/>
   <testcase name="contractGuardsEnforce366DayMaxRangeAndBusinessDateWindow()" classname="com.settlebook.api.FailurePointSafeguardTest$ReportReconciliationAndConfigGuards" time="0.002"/>
   <testcase name="reportAndReconciliationServicesBlockUnboundedRangesBeforeTouchingDb()" classname="com.settlebook.api.FailurePointSafeguardTest$ReportReconciliationAndConfigGuards" time="0.001"/>
   <testcase name="reconciliationSnapshotGuardsAgainstNullAmountsAndIntCountOverflow()" classname="com.settlebook.api.FailurePointSafeguardTest$ReportReconciliationAndConfigGuards" time="0.001"/>
-  <testcase name="erpClientPropertiesNormalizesZeroNegativeTimeoutsInvalidUriAndOutOfRangeThresholds()" classname="com.settlebook.api.FailurePointSafeguardTest$ReportReconciliationAndConfigGuards" time="0.003"/>
+  <testcase name="erpClientPropertiesNormalizesZeroNegativeTimeoutsInvalidUriAndOutOfRangeThresholds()" classname="com.settlebook.api.FailurePointSafeguardTest$ReportReconciliationAndConfigGuards" time="0.004"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

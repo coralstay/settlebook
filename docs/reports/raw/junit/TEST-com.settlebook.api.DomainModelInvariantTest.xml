@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.DomainModelInvariantTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:53:44.678Z" hostname="M1PRO-13.local" time="0.017">
+<testsuite name="com.settlebook.api.DomainModelInvariantTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-23T07:23:22.283Z" hostname="M1PRO-13.local" time="0.022">
   <properties/>
   <testcase name="accountingVoucherEncapsulatesLifecycleReconstitutionAndGuards()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.003"/>
-  <testcase name="contractGuardsAndSettlementRecordGuardsEnforceAllBoundaryInvariants()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.006"/>
+  <testcase name="contractGuardsAndSettlementRecordGuardsEnforceAllBoundaryInvariants()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.008"/>
   <testcase name="roundingAndRoyaltyStrategiesHandleExactMultiplesZeroAndInvalidFractions()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.001"/>
   <testcase name="strategyRegistriesRejectDuplicateStrategyBeans()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.0"/>
-  <testcase name="transientDeferralDoesNotConsumeAttemptsAndSettlementGuardsPreventLeaksAndCrashes()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.001"/>
+  <testcase name="transientDeferralDoesNotConsumeAttemptsAndSettlementGuardsPreventLeaksAndCrashes()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.002"/>
   <testcase name="outboxMessageComputesExponentialBackoffReconstitutionAndDeadLettersAtRetryLimit()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.0"/>
-  <testcase name="reconciliationSnapshotEnforcesZeroDiscrepancyAndEachUnresolvedVoucherCategory()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.001"/>
+  <testcase name="reconciliationSnapshotEnforcesZeroDiscrepancyAndEachUnresolvedVoucherCategory()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.0"/>
   <testcase name="sharedKernelValueObjectsAndEnumsEnforceAllBoundariesAndParsing()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.002"/>
-  <testcase name="normalizedOrderAndLedgerDraftCollaborateCleanlyForCancellationReversal()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.002"/>
+  <testcase name="normalizedOrderAndLedgerDraftCollaborateCleanlyForCancellationReversal()" classname="com.settlebook.api.DomainModelInvariantTest" time="0.003"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

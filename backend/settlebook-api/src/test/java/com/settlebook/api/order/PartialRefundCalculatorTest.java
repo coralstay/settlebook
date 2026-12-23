@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 부분 환불의 부가가치세 정수 계산, 쿠폰 차감 후 실과세 매출 기준 혼합 비례 안분(H3), 분할 환불 마지막 회차의
 //   잔여 부가가치세 1원 단위 완전 소진, 배달비 비과세 분리, 누적 부가세 상한, 전액 환불 시 CANCELLED 전이 규칙을
@@ -117,6 +117,87 @@ class PartialRefundCalculatorTest {
 		assertThat(finalInstallment.refundSupplyKrw()).isEqualTo(910L);
 		assertThat(finalInstallment.remainingRefundableKrw()).isZero();
 		assertThat(finalInstallment.nextStatus()).isEqualTo(OrderStatus.CANCELLED);
+	}
+
+	@Test
+	void clearsFinalInstallmentVatResidualAcrossRoundingAndPromotionExpenseModels() {
+		RoundingStrategy floorKrw = new RoundingStrategyRegistry().resolve(SettlementRuleSpec.RoundingMode.FLOOR_KRW);
+
+		// Case 2A (HALF_UP + FLOOR_KRW): Pure taxable 10,005 KRW (originalVat = 910) -> 10,004 KRW then 1 KRW
+		var case2aHalfUpFirst = PartialRefundCalculator.calculate(new PartialRefundCalculator.PartialRefundInput(
+			MoneyKrw.of(10_005L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.of(10_005L),
+			MoneyKrw.ZERO, MoneyKrw.of(910L), MoneyKrw.of(10_005L), MoneyKrw.ZERO,
+			MoneyKrw.of(10_004L), halfUp
+		));
+		var case2aHalfUpSecond = PartialRefundCalculator.calculate(new PartialRefundCalculator.PartialRefundInput(
+			MoneyKrw.of(10_005L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.of(10_005L),
+			MoneyKrw.of(10_004L), MoneyKrw.of(910L), MoneyKrw.of(10_005L), MoneyKrw.of(case2aHalfUpFirst.refundVatKrw()),
+			MoneyKrw.of(1L), halfUp
+		));
+		assertThat(case2aHalfUpFirst.refundVatKrw() + case2aHalfUpSecond.refundVatKrw()).isEqualTo(910L);
+		assertThat(case2aHalfUpSecond.nextStatus()).isEqualTo(OrderStatus.CANCELLED);
+
+		// Under FLOOR_KRW, 10,004 * 910 / 10,005 floors to 909 -> final 1 KRW must clear remaining 1 KRW VAT (supply=0)
+		var case2aFloorFirst = PartialRefundCalculator.calculate(new PartialRefundCalculator.PartialRefundInput(
+			MoneyKrw.of(10_005L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.of(10_005L),
+			MoneyKrw.ZERO, MoneyKrw.of(910L), MoneyKrw.of(10_005L), MoneyKrw.ZERO,
+			MoneyKrw.of(10_004L), floorKrw
+		));
+		var case2aFloorSecond = PartialRefundCalculator.calculate(new PartialRefundCalculator.PartialRefundInput(
+			MoneyKrw.of(10_005L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.of(10_005L),
+			MoneyKrw.of(10_004L), MoneyKrw.of(910L), MoneyKrw.of(10_005L), MoneyKrw.of(case2aFloorFirst.refundVatKrw()),
+			MoneyKrw.of(1L), floorKrw
+		));
+		assertThat(case2aFloorFirst.refundVatKrw()).isEqualTo(909L);
+		assertThat(case2aFloorSecond.refundVatKrw()).isEqualTo(1L);
+		assertThat(case2aFloorSecond.refundSupplyKrw()).isZero();
+		assertThat(case2aFloorSecond.nextStatus()).isEqualTo(OrderStatus.CANCELLED);
+
+		// Case 2B: 100 KRW pure taxable (originalVat = 9) refunded in 20 x 5 KRW installments clears exact 9/9 KRW VAT
+		long cumulativeRefunded = 0L;
+		long cumulativeVat = 0L;
+		for (int installment = 0; installment < 20; installment++) {
+			var step = PartialRefundCalculator.calculate(new PartialRefundCalculator.PartialRefundInput(
+				MoneyKrw.of(100L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.of(100L),
+				MoneyKrw.of(cumulativeRefunded), MoneyKrw.of(9L), MoneyKrw.of(100L), MoneyKrw.of(cumulativeVat),
+				MoneyKrw.of(5L), halfUp
+			));
+			cumulativeRefunded += 5L;
+			cumulativeVat += step.refundVatKrw();
+		}
+		assertThat(cumulativeVat).isEqualTo(9L);
+
+		// Case 2C: PROMOTION_EXPENSE gross=20,000, storeCoupon=10,000 -> netPayment=10,000, originalVat=1,818
+		// Refunding 9,999 then 1 KRW must clear 100% of 1,818 KRW VAT (no stranded VAT in 2550)
+		var case2cFirst = PartialRefundCalculator.calculate(new PartialRefundCalculator.PartialRefundInput(
+			MoneyKrw.of(20_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.of(10_000L),
+			MoneyKrw.ZERO, MoneyKrw.of(1_818L), MoneyKrw.of(20_000L), MoneyKrw.ZERO,
+			MoneyKrw.of(9_999L), halfUp
+		));
+		var case2cSecond = PartialRefundCalculator.calculate(new PartialRefundCalculator.PartialRefundInput(
+			MoneyKrw.of(20_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.of(10_000L),
+			MoneyKrw.of(9_999L), MoneyKrw.of(1_818L), MoneyKrw.of(20_000L), MoneyKrw.of(case2cFirst.refundVatKrw()),
+			MoneyKrw.of(1L), halfUp
+		));
+		assertThat(case2cFirst.refundVatKrw()).isEqualTo(1_818L);
+		assertThat(case2cSecond.refundVatKrw()).isZero();
+		assertThat(case2cFirst.refundVatKrw() + case2cSecond.refundVatKrw()).isEqualTo(1_818L);
+
+		// Case 2D: PROMOTION_EXPENSE mixed taxable(10,000)/exempt(10,000) + coupon(12,000) -> netPayment=8,000, originalVat=909
+		// Two equal 4,000 KRW refunds must split proportionally (455 + 454 = 909), never jumping 4x on installment 1
+		var case2dFirst = PartialRefundCalculator.calculate(new PartialRefundCalculator.PartialRefundInput(
+			MoneyKrw.of(20_000L), MoneyKrw.ZERO, MoneyKrw.of(10_000L), MoneyKrw.of(8_000L),
+			MoneyKrw.ZERO, MoneyKrw.of(909L), MoneyKrw.of(10_000L), MoneyKrw.ZERO,
+			MoneyKrw.of(4_000L), halfUp
+		));
+		var case2dSecond = PartialRefundCalculator.calculate(new PartialRefundCalculator.PartialRefundInput(
+			MoneyKrw.of(20_000L), MoneyKrw.ZERO, MoneyKrw.of(10_000L), MoneyKrw.of(8_000L),
+			MoneyKrw.of(4_000L), MoneyKrw.of(909L), MoneyKrw.of(10_000L), MoneyKrw.of(case2dFirst.refundVatKrw()),
+			MoneyKrw.of(4_000L), halfUp
+		));
+		assertThat(case2dFirst.refundVatKrw()).isEqualTo(455L);
+		assertThat(case2dSecond.refundVatKrw()).isEqualTo(454L);
+		assertThat(case2dFirst.refundVatKrw() + case2dSecond.refundVatKrw()).isEqualTo(909L);
 	}
 
 	@Test

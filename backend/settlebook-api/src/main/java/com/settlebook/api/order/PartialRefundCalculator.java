@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 부분 환불의 상품/배달비 분해, 쿠폰 차감 후 실제 과세 비중 기준 정수 안분, 누적 부가가치세 상한 및
 //   전액 다회 분할 환불 시 잔여 부가세(1~9원) 정산 해소, 주문 상태 전이 계산을 영속성 트랜잭션(OrderService)에서
@@ -114,27 +114,25 @@ public final class PartialRefundCalculator {
 
 		// Separate refundable goods portion from non-taxable delivery fee portion
 		long maxGoodsRefundable = Math.max(0L, netPaymentKrw - deliveryFeeKrw);
-		long goodsRemainingBefore = Math.max(0L, maxGoodsRefundable - alreadyRefundedKrw);
+		long alreadyRefundedGoodsKrw = Math.min(alreadyRefundedKrw, maxGoodsRefundable);
+		long goodsRemainingBefore = Math.max(0L, maxGoodsRefundable - alreadyRefundedGoodsKrw);
 		long goodsRefundKrw = Math.min(refundAmountKrw, goodsRemainingBefore);
 		long deliveryRefundKrw = refundAmountKrw - goodsRefundKrw;
 		boolean exhaustsGoodsPortion = goodsRefundKrw > 0L && goodsRefundKrw == goodsRemainingBefore;
 
 		long remainingOriginalVatKrw = Math.max(0L, originalVatKrw - alreadyRefundedVatKrw);
+		long cumulativeGoodsRefundedKrw = Math.addExact(alreadyRefundedGoodsKrw, goodsRefundKrw);
 		long refundVatKrw = computePartialRefundVatKrw(
-			grossAmountKrw,
-			vatExemptKrw,
 			maxGoodsRefundable,
-			originalNetTaxableGrossKrw,
+			originalVatKrw,
+			alreadyRefundedVatKrw,
+			cumulativeGoodsRefundedKrw,
 			goodsRefundKrw,
 			remainingOriginalVatKrw,
 			exhaustsGoodsPortion,
 			input.rounding()
 		);
 		long refundSupplyKrw = goodsRefundKrw - refundVatKrw;
-		if (goodsRefundKrw > 0L && refundSupplyKrw <= 0L) {
-			refundSupplyKrw = goodsRefundKrw;
-			refundVatKrw = 0L;
-		}
 
 		long remainingAfter = remainingBefore - refundAmountKrw;
 		OrderStatus nextStatus = remainingAfter == 0L
@@ -161,45 +159,54 @@ public final class PartialRefundCalculator {
 	}
 
 	static long computePartialRefundVatKrw(
-		long grossAmountKrw,
-		long vatExemptKrw,
-		long maxGoodsRefundable,
-		long originalNetTaxableGrossKrw,
+		long maxGoodsRefundableKrw,
+		long originalVatKrw,
+		long alreadyRefundedVatKrw,
+		long cumulativeGoodsRefundedKrw,
 		long goodsRefundKrw,
 		long remainingOriginalVatKrw,
 		boolean exhaustsGoodsPortion,
 		RoundingStrategy rounding
 	) {
-		if (goodsRefundKrw <= 0L || remainingOriginalVatKrw <= 0L || grossAmountKrw <= 0L) {
+		if (goodsRefundKrw <= 0L || remainingOriginalVatKrw <= 0L || maxGoodsRefundableKrw <= 0L) {
 			return 0L;
 		}
-		// Final goods installment clears residual VAT rounding drift so 100% refunded orders zero out 2550 cleanly
-		if (exhaustsGoodsPortion && remainingOriginalVatKrw < goodsRefundKrw) {
-			return remainingOriginalVatKrw;
-		}
-
-		long taxableRefundKrw;
-		if (vatExemptKrw <= 0L) {
-			taxableRefundKrw = goodsRefundKrw;
+		long targetCumulativeVatKrw;
+		if (exhaustsGoodsPortion) {
+			// Final goods installment clears residual VAT rounding drift so 100% refunded orders zero out 2550 cleanly
+			targetCumulativeVatKrw = originalVatKrw;
 		} else {
-			long effectiveTaxableBase = Math.max(0L, originalNetTaxableGrossKrw);
-			if (effectiveTaxableBase <= 0L) {
-				return 0L;
+			BigInteger numerator = BigInteger.valueOf(originalVatKrw)
+				.multiply(BigInteger.valueOf(cumulativeGoodsRefundedKrw));
+			BigInteger denominator = BigInteger.valueOf(maxGoodsRefundableKrw);
+			targetCumulativeVatKrw = divideWithRounding(numerator, denominator, rounding);
+		}
+		long deltaVatKrw = Math.max(0L, targetCumulativeVatKrw - alreadyRefundedVatKrw);
+		return Math.min(Math.min(deltaVatKrw, remainingOriginalVatKrw), goodsRefundKrw);
+	}
+
+	private static long divideWithRounding(
+		BigInteger numerator,
+		BigInteger denominator,
+		RoundingStrategy rounding
+	) {
+		BigInteger[] quotientAndRemainder = numerator.divideAndRemainder(denominator);
+		BigInteger quotient = quotientAndRemainder[0];
+		BigInteger remainder = quotientAndRemainder[1];
+		if (remainder.signum() == 0) {
+			return quotient.longValueExact();
+		}
+		return switch (rounding.mode()) {
+			case FLOOR_KRW -> quotient.longValueExact();
+			case CEIL_KRW -> quotient.add(BigInteger.ONE).longValueExact();
+			case HALF_UP -> {
+				BigInteger doubledRemainder = remainder.shiftLeft(1);
+				BigInteger rounded = doubledRemainder.compareTo(denominator) >= 0
+					? quotient.add(BigInteger.ONE)
+					: quotient;
+				yield rounded.longValueExact();
 			}
-			// Prorate against post-coupon net goods base when originalNetTaxableGross <= maxGoodsRefundable
-			long ratioDenominator = (maxGoodsRefundable > 0L && effectiveTaxableBase <= maxGoodsRefundable)
-				? maxGoodsRefundable
-				: grossAmountKrw;
-			BigInteger numerator = BigInteger.valueOf(goodsRefundKrw).multiply(BigInteger.valueOf(effectiveTaxableBase));
-			BigInteger denominator = BigInteger.valueOf(ratioDenominator);
-			taxableRefundKrw = Math.min(goodsRefundKrw, numerator.divide(denominator).longValueExact());
-		}
-		if (taxableRefundKrw <= 0L) {
-			return 0L;
-		}
-		long computedSupplyKrw = rounding.divideToKrw(Math.multiplyExact(taxableRefundKrw, 10L), 11L);
-		long computedVatKrw = Math.max(0L, taxableRefundKrw - computedSupplyKrw);
-		return Math.min(computedVatKrw, remainingOriginalVatKrw);
+		};
 	}
 
 	public record PartialRefundBreakdown(

@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.M2SecurityAndRulesIntegrationTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:53:59Z" hostname="M1PRO-13.local" time="0.822">
+<testsuite name="com.settlebook.api.M2SecurityAndRulesIntegrationTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-23T07:23:36.888Z" hostname="M1PRO-13.local" time="0.745">
   <properties/>
-  <testcase name="rbacVersionedRuleReplayAndBalancedLedgerPersistenceUnderRls()" classname="com.settlebook.api.M2SecurityAndRulesIntegrationTest" time="0.569"/>
+  <testcase name="rbacVersionedRuleReplayAndBalancedLedgerPersistenceUnderRls()" classname="com.settlebook.api.M2SecurityAndRulesIntegrationTest" time="0.494"/>
   <testcase name="webhookChainRejectsForgedOrExpiredRequestsAndAcceptsValidHmac()" classname="com.settlebook.api.M2SecurityAndRulesIntegrationTest" time="0.041"/>
-  <testcase name="loginRefreshRotationAndReuseDetectionRevokesEntireSessionFamily()" classname="com.settlebook.api.M2SecurityAndRulesIntegrationTest" time="0.203"/>
-  <system-out><![CDATA[2026-12-23T14:53:59.001+09:00  INFO 64078 --- [    Test worker] [                                                 ] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.settlebook.api.M2SecurityAndRulesIntegrationTest]: M2SecurityAndRulesIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
-2026-12-23T14:53:59.005+09:00  INFO 64078 --- [    Test worker] [                                                 ] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.settlebook.api.SettlebookApiApplication for test class com.settlebook.api.M2SecurityAndRulesIntegrationTest
-2026-12-23T14:53:59.488+09:00  WARN 64078 --- [    Test worker] [d379641da69d2341cb27f66aa2f1d86f-2ed53aab060d172b] c.s.api.config.GlobalExceptionHandler    : Access denied: path=/api/v1/rules message=Access Denied
-2026-12-23T14:53:59.588+09:00  WARN 64078 --- [    Test worker] [b0e3577899367dadf570e16bf5b44030-4237440951d6dfc0] s.a.s.WebhookSignatureVerificationFilter : Rejected webhook: missing auth headers platform=BAEMIN_SIM remoteAddr=127.0.0.1
-2026-12-23T14:53:59.592+09:00  WARN 64078 --- [    Test worker] [1e38e1163c2b3e8fd7a958e3cfb0db1b-b130e4a84f4e31d9] s.a.s.WebhookSignatureVerificationFilter : Rejected webhook: invalid HMAC signature tenantId=0e749763-493b-43c0-9d59-b864fb84a8de platform=BAEMIN_SIM remoteAddr=127.0.0.1
-2026-12-23T14:53:59.593+09:00  WARN 64078 --- [    Test worker] [55b8fa6574253d0b8f235cdd579b065a-80231e01aad07395] s.a.s.WebhookSignatureVerificationFilter : Rejected webhook: timestamp skew=360s platform=BAEMIN_SIM remoteAddr=127.0.0.1
-2026-12-23T14:53:59.812+09:00  WARN 64078 --- [    Test worker] [f759031f5997730a17b942852d73d251-8f1191ed0991bdf5] c.settlebook.api.security.AuthService    : Refresh token reuse detected for familyId=7a6dafd9-f3fd-4deb-bf85-b938bb256bfd userId=0378fc68-5165-46d5-b3eb-fe52ee0cf819, revoked=2
+  <testcase name="loginRefreshRotationAndReuseDetectionRevokesEntireSessionFamily()" classname="com.settlebook.api.M2SecurityAndRulesIntegrationTest" time="0.198"/>
+  <system-out><![CDATA[2026-12-23T16:23:36.890+09:00  INFO 91367 --- [    Test worker] [                                                 ] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.settlebook.api.M2SecurityAndRulesIntegrationTest]: M2SecurityAndRulesIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-23T16:23:36.896+09:00  INFO 91367 --- [    Test worker] [                                                 ] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.settlebook.api.SettlebookApiApplication for test class com.settlebook.api.M2SecurityAndRulesIntegrationTest
+2026-12-23T16:23:37.327+09:00  WARN 91367 --- [    Test worker] [404688b121830fd2480efb1bbffba08c-3db9515411c5c171] c.s.api.config.GlobalExceptionHandler    : Access denied: path=/api/v1/rules message=Access Denied
+2026-12-23T16:23:37.406+09:00  WARN 91367 --- [    Test worker] [c911fa43c794008b777315089437b18e-6af09235a811ba97] s.a.s.WebhookSignatureVerificationFilter : Rejected webhook: missing auth headers platform=BAEMIN_SIM remoteAddr=127.0.0.1
+2026-12-23T16:23:37.410+09:00  WARN 91367 --- [    Test worker] [c7fe7142f8be4fa55d6c007bd2e42c85-cf1c22d713355388] s.a.s.WebhookSignatureVerificationFilter : Rejected webhook: invalid HMAC signature tenantId=21b344f4-dec1-47cb-af7b-3b036f61b09c platform=BAEMIN_SIM remoteAddr=127.0.0.1
+2026-12-23T16:23:37.411+09:00  WARN 91367 --- [    Test worker] [012caece870007a8e741a8eb9a0a2d06-9d39426398a5bf2f] s.a.s.WebhookSignatureVerificationFilter : Rejected webhook: timestamp skew=360s platform=BAEMIN_SIM remoteAddr=127.0.0.1
+2026-12-23T16:23:37.626+09:00  WARN 91367 --- [    Test worker] [b5390716da0ccf9b69880bffa36ed61b-6aabde7be7326528] c.s.api.security.SessionTokenService     : Refresh token reuse detected for familyId=81cf1137-5a25-4e2c-8bb2-5926b9b2afa1 userId=531b1146-58b1-497f-af28-c31dd905b2f7, revoked=2
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

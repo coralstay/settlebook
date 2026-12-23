@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.outbox.PubSubVoucherSubscriberTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:55:26.502Z" hostname="M1PRO-13.local" time="0.007">
+<testsuite name="com.settlebook.api.outbox.PubSubVoucherSubscriberTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-23T07:25:11.384Z" hostname="M1PRO-13.local" time="0.009">
   <properties/>
-  <testcase name="erpCircuitBreakerIgnoresClient400ErrorsButOpensOn429And503()" classname="com.settlebook.api.outbox.PubSubVoucherSubscriberTest" time="0.003"/>
+  <testcase name="erpCircuitBreakerIgnoresClient400ErrorsButOpensOn429And503()" classname="com.settlebook.api.outbox.PubSubVoucherSubscriberTest" time="0.007"/>
   <testcase name="subscriberNacksTransientFailureAndAcksTerminalStates()" classname="com.settlebook.api.outbox.PubSubVoucherSubscriberTest" time="0.002"/>
-  <system-out><![CDATA[2026-12-23T14:55:26.508+09:00  WARN 64078 --- [    Test worker] [                                                 ] c.s.api.outbox.PubSubVoucherSubscriber   : Transient ERP dispatch failure for messageId=msg-1 voucherId=961fc7a8-1b0e-4558-9b57-1e9a7bb49912; NACKing for Pub/Sub backoff retry
-2026-12-23T14:55:26.509+09:00 ERROR 64078 --- [    Test worker] [                                                 ] c.s.api.outbox.PubSubVoucherSubscriber   : Non-retryable poison Pub/Sub voucher message id=msg-4 reason=Unexpected character ('b' (code 98)): was expecting double-quote to start property name
+  <system-out><![CDATA[2026-12-23T16:25:11.393+09:00  WARN 91367 --- [    Test worker] [                                                 ] c.s.api.outbox.PubSubVoucherSubscriber   : Transient ERP dispatch failure for messageId=msg-1 voucherId=180f123e-af63-469a-bc7e-6d32612d6b31; NACKing for Pub/Sub backoff retry
+2026-12-23T16:25:11.394+09:00 ERROR 91367 --- [    Test worker] [                                                 ] c.s.api.outbox.PubSubVoucherSubscriber   : Non-retryable poison Pub/Sub voucher message id=msg-4 reason=Unexpected character ('b' (code 98)): was expecting double-quote to start property name
  at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); byte offset: #UNKNOWN]; NACKing for Dead-Letter Topic routing
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>

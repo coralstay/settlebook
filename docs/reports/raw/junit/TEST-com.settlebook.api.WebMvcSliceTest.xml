@@ -1,25 +1,25 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.WebMvcSliceTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:55:19.524Z" hostname="M1PRO-13.local" time="0.43">
+<testsuite name="com.settlebook.api.WebMvcSliceTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-23T07:25:03.616Z" hostname="M1PRO-13.local" time="0.495">
   <properties/>
-  <testcase name="settlementReportControllerEmitsRfc8288NextLinkAndNoStorePrivate()" classname="com.settlebook.api.WebMvcSliceTest" time="0.126"/>
-  <testcase name="tenantRuleControllerSupportsStrongEtag304AndMapsDataIntegrityTo409()" classname="com.settlebook.api.WebMvcSliceTest" time="0.094"/>
-  <testcase name="globalExceptionHandlerPreserves404And405AndTypeMismatch400InsteadOf500()" classname="com.settlebook.api.WebMvcSliceTest" time="0.01"/>
-  <testcase name="authControllerEmitsNoStoreSecureCookieOnLoginAndClearsCookieOnLogout()" classname="com.settlebook.api.WebMvcSliceTest" time="0.199"/>
-  <system-out><![CDATA[2026-12-23T14:55:19.648+09:00  INFO 64078 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
-2026-12-23T14:55:19.649+09:00  INFO 64078 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
-2026-12-23T14:55:19.649+09:00  INFO 64078 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
-2026-12-23T14:55:19.740+09:00  INFO 64078 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
-2026-12-23T14:55:19.740+09:00  INFO 64078 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
-2026-12-23T14:55:19.740+09:00  INFO 64078 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
-2026-12-23T14:55:19.744+09:00  WARN 64078 --- [    Test worker] [                                                 ] c.s.api.config.GlobalExceptionHandler    : Data integrity constraint conflict: duplicate key violates uq_tenant_rules_version
-2026-12-23T14:55:19.748+09:00  INFO 64078 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
-2026-12-23T14:55:19.748+09:00  INFO 64078 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
-2026-12-23T14:55:19.748+09:00  INFO 64078 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
-2026-12-23T14:55:19.748+09:00  WARN 64078 --- [    Test worker] [                                                 ] o.s.web.servlet.PageNotFound             : No mapping for GET /api/v1/nonexistent-endpoint
-2026-12-23T14:55:19.751+09:00  WARN 64078 --- [    Test worker] [                                                 ] o.s.web.servlet.PageNotFound             : Request method 'DELETE' is not supported
-2026-12-23T14:55:19.951+09:00  INFO 64078 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
-2026-12-23T14:55:19.951+09:00  INFO 64078 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
-2026-12-23T14:55:19.951+09:00  INFO 64078 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
+  <testcase name="settlementReportControllerEmitsRfc8288NextLinkAndNoStorePrivate()" classname="com.settlebook.api.WebMvcSliceTest" time="0.148"/>
+  <testcase name="tenantRuleControllerSupportsStrongEtag304AndMapsDataIntegrityTo409()" classname="com.settlebook.api.WebMvcSliceTest" time="0.115"/>
+  <testcase name="globalExceptionHandlerPreserves404And405AndTypeMismatch400InsteadOf500()" classname="com.settlebook.api.WebMvcSliceTest" time="0.026"/>
+  <testcase name="authControllerEmitsNoStoreSecureCookieOnLoginAndClearsCookieOnLogout()" classname="com.settlebook.api.WebMvcSliceTest" time="0.204"/>
+  <system-out><![CDATA[2026-12-23T16:25:03.761+09:00  INFO 91367 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
+2026-12-23T16:25:03.761+09:00  INFO 91367 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-23T16:25:03.762+09:00  INFO 91367 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 1 ms
+2026-12-23T16:25:03.870+09:00  INFO 91367 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
+2026-12-23T16:25:03.870+09:00  INFO 91367 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-23T16:25:03.870+09:00  INFO 91367 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
+2026-12-23T16:25:03.878+09:00  WARN 91367 --- [    Test worker] [                                                 ] c.s.api.config.GlobalExceptionHandler    : Data integrity constraint conflict: duplicate key violates uq_tenant_rules_version
+2026-12-23T16:25:03.887+09:00  INFO 91367 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
+2026-12-23T16:25:03.888+09:00  INFO 91367 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-23T16:25:03.888+09:00  INFO 91367 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
+2026-12-23T16:25:03.888+09:00  WARN 91367 --- [    Test worker] [                                                 ] o.s.web.servlet.PageNotFound             : No mapping for GET /api/v1/nonexistent-endpoint
+2026-12-23T16:25:03.897+09:00  WARN 91367 --- [    Test worker] [                                                 ] o.s.web.servlet.PageNotFound             : Request method 'DELETE' is not supported
+2026-12-23T16:25:04.106+09:00  INFO 91367 --- [    Test worker] [                                                 ] o.s.mock.web.MockServletContext          : Initializing Spring TestDispatcherServlet ''
+2026-12-23T16:25:04.106+09:00  INFO 91367 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-23T16:25:04.106+09:00  INFO 91367 --- [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 0 ms
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

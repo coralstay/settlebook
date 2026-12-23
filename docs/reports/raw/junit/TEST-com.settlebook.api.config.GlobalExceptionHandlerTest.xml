@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.config.GlobalExceptionHandlerTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:55:20.566Z" hostname="M1PRO-13.local" time="0.001">
+<testsuite name="com.settlebook.api.config.GlobalExceptionHandlerTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-23T07:25:04.770Z" hostname="M1PRO-13.local" time="0.0">
   <properties/>
-  <testcase name="sanitizeMessageMasksInternalPackagesSqlFragmentsAndMultilineErrors()" classname="com.settlebook.api.config.GlobalExceptionHandlerTest" time="0.001"/>
+  <testcase name="sanitizeMessageMasksInternalPackagesSqlFragmentsAndMultilineErrors()" classname="com.settlebook.api.config.GlobalExceptionHandlerTest" time="0.0"/>
   <testcase name="sanitizeMessagePreservesSafeDomainTextAndCapsLength()" classname="com.settlebook.api.config.GlobalExceptionHandlerTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>

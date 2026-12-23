@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 3자 대사 응용 계층이 SQL 세부 구현과 도메인 일치 판정식을 직접 섞지 않고 명확한 흐름으로 조율하며,
 //   2계층 외부 정본 대사 결과도 불변 감사 원장으로 영속 저장·조회할 수 있어야 한다.
@@ -114,7 +114,13 @@ public class ReconciliationService {
 				repository.findOrderKeysForDate(businessDate);
 			List<ExternalReconciliationEvaluator.InternalSentVoucherRecord> internalSentVouchers =
 				repository.findSentVoucherKeysForDate(businessDate);
-			return new InternalGroundTruthBundle(snapshot, internalOrders, internalSentVouchers);
+			Set<String> inFlightInternalVoucherKeys = repository.findInFlightVoucherKeysForDate(businessDate);
+			return new InternalGroundTruthBundle(
+				snapshot,
+				internalOrders,
+				internalSentVouchers,
+				inFlightInternalVoucherKeys
+			);
 		});
 
 		// Phase 2: Query external Accounting ERP OUTSIDE DB transaction so network I/O never holds HikariCP
@@ -129,7 +135,8 @@ public class ReconciliationService {
 			verifyPlatformStatement,
 			bundle.internalOrders(),
 			bundle.internalSentVouchers(),
-			externalErpVouchers
+			externalErpVouchers,
+			bundle.inFlightInternalVoucherKeys()
 		);
 
 		// Phase 4: Persist immutable 2-tier external diff audit log in short tenant transaction
@@ -192,6 +199,8 @@ public class ReconciliationService {
 			vouchers.stalePendingCount(),
 			vouchers.failedCount(),
 			vouchers.deadLetterCount(),
+			repository.sumDailySettlementProjectionDiscrepancy(businessDate),
+			repository.countUnvoucheredOriginalEntries(businessDate),
 			now
 		);
 		repository.saveSnapshot(evaluated);
@@ -201,7 +210,8 @@ public class ReconciliationService {
 	private record InternalGroundTruthBundle(
 		ReconciliationSnapshot snapshot,
 		List<ExternalReconciliationEvaluator.InternalOrderRecord> internalOrders,
-		List<ExternalReconciliationEvaluator.InternalSentVoucherRecord> internalSentVouchers
+		List<ExternalReconciliationEvaluator.InternalSentVoucherRecord> internalSentVouchers,
+		Set<String> inFlightInternalVoucherKeys
 	) {
 	}
 

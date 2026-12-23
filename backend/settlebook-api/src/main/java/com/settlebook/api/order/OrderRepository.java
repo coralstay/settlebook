@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 주문 단위 검색과 주문-원장-전표 1:1 드릴다운 조회는 복합 조인·일괄 로딩이 필요하고,
 //   부분 환불 쓰기는 주문 비관적 잠금과 불변 ADJUSTMENT 원장·전표·아웃박스를 단일 트랜잭션에 원자 반영해야 한다.
@@ -431,6 +431,23 @@ class OrderRepository {
 			.longValueExact();
 	}
 
+	long sumRemainingPositiveReceivableKrw(UUID orderId, String receivableAccountCode) {
+		Field<Long> signedAmount = DSL.when(LEDGER_LINES.ENTRY_SIDE.eq(EntrySide.DEBIT.name()), LEDGER_LINES.AMOUNT_KRW)
+			.otherwise(LEDGER_LINES.AMOUNT_KRW.neg());
+		long netReceivable = dsl.select(DSL.coalesce(DSL.sum(signedAmount), BigDecimal.ZERO))
+			.from(LEDGER_LINES)
+			.join(LEDGER_ENTRIES)
+			.on(LEDGER_LINES.LEDGER_ENTRY_ID.eq(LEDGER_ENTRIES.ID)
+				.and(LEDGER_LINES.BUSINESS_DATE.eq(LEDGER_ENTRIES.BUSINESS_DATE)))
+			.where(LEDGER_ENTRIES.ORDER_ID.eq(orderId))
+			.and(LEDGER_ENTRIES.ENTRY_TYPE.in(EntryType.ORIGINAL.name(), EntryType.ADJUSTMENT.name()))
+			.and(LEDGER_LINES.ACCOUNT_CODE.eq(receivableAccountCode))
+			.fetchSingle()
+			.value1()
+			.longValueExact();
+		return Math.max(0L, netReceivable);
+	}
+
 	Optional<OriginalOrderLedgerMeta> findOriginalOrderLedgerMeta(UUID orderId, LocalDate orderBusinessDate) {
 		return ledgerEntryRepository
 			.findByOrderIdAndIdBusinessDateAndEntryType(orderId, orderBusinessDate, EntryType.ORIGINAL.name())
@@ -571,9 +588,23 @@ class OrderRepository {
 				lineNo++, EntrySide.DEBIT, cmd.deliveryFeePayableAccountCode(), "미지급금(배달대행비환불)", cmd.deliveryRefundKrw(), lineMemo
 			));
 		}
-		lines.add(new SettlementCalculationResult.LedgerLineDraft(
-			lineNo, EntrySide.CREDIT, cmd.receivableAccountCode(), "외상매출금(플랫폼)", cmd.refundAmountKrw(), lineMemo
-		));
+		long creditReceivableKrw = Math.min(cmd.refundAmountKrw(), Math.max(0L, cmd.remainingPositiveReceivableKrw()));
+		long creditPayableOverflowKrw = Math.subtractExact(cmd.refundAmountKrw(), creditReceivableKrw);
+		if (creditReceivableKrw > 0L) {
+			lines.add(new SettlementCalculationResult.LedgerLineDraft(
+				lineNo++, EntrySide.CREDIT, cmd.receivableAccountCode(), "외상매출금(플랫폼)", creditReceivableKrw, lineMemo
+			));
+		}
+		if (creditPayableOverflowKrw > 0L) {
+			lines.add(new SettlementCalculationResult.LedgerLineDraft(
+				lineNo,
+				EntrySide.CREDIT,
+				com.settlebook.api.settlement.engine.SettlementCalculationEngine.PLATFORM_PAYABLE_ACCOUNT_CODE,
+				"배달플랫폼 정산 미지급금(환불초과)",
+				creditPayableOverflowKrw,
+				lineMemo
+			));
+		}
 		return lines;
 	}
 
@@ -633,6 +664,7 @@ class OrderRepository {
 		String vatPayableAccountCode,
 		String deliveryFeePayableAccountCode,
 		String receivableAccountCode,
+		long remainingPositiveReceivableKrw,
 		String description,
 		String lineMemo,
 		Instant now

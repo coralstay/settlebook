@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 신규 사용자 생성(admin 패키지)과 자가 비밀번호 변경(security 패키지)이 동일한 KISA·NIST 비밀번호 규칙을
 //   모듈 순환 의존 없이 단일 정본으로 공유하고, 유출 빈도가 높은 흔한 비밀번호와 순차 문자열·키보드 배열을 차단해야 한다.
@@ -88,47 +88,73 @@ public final class PasswordPolicyValidator {
 		boolean hasLower = false;
 		boolean hasDigit = false;
 		boolean hasSpecial = false;
-		int consecutiveIdentical = 1;
-		int ascendingRun = 1;
-		int descendingRun = 1;
-		char previousLower = 0;
+		SequenceRunState runState = SequenceRunState.initial();
 
-		for (int i = 0; i < rawPassword.length(); i++) {
-			char ch = rawPassword.charAt(i);
-			if (Character.isWhitespace(ch) || Character.isISOControl(ch)) {
-				throw new IllegalArgumentException("Password must not contain whitespace or control characters");
-			}
+		for (int charIndex = 0; charIndex < rawPassword.length(); charIndex++) {
+			char currentChar = rawPassword.charAt(charIndex);
+			rejectWhitespaceOrControl(currentChar);
+			runState = advanceAndRejectWeakRun(runState, charIndex, Character.toLowerCase(currentChar));
 
-			char normalized = Character.toLowerCase(ch);
-			if (i > 0) {
-				consecutiveIdentical = (normalized == previousLower) ? consecutiveIdentical + 1 : 1;
-				if (consecutiveIdentical > MAX_CONSECUTIVE_IDENTICAL_CHARS) {
-					throw new IllegalArgumentException(
-						"Password must not contain 4 or more consecutive identical characters"
-					);
-				}
-				boolean bothAlphanumeric = isAsciiAlphanumeric(previousLower) && isAsciiAlphanumeric(normalized);
-				ascendingRun = (bothAlphanumeric && normalized == previousLower + 1) ? ascendingRun + 1 : 1;
-				descendingRun = (bothAlphanumeric && normalized == previousLower - 1) ? descendingRun + 1 : 1;
-				if (ascendingRun > MAX_SEQUENTIAL_RUN_LENGTH || descendingRun > MAX_SEQUENTIAL_RUN_LENGTH) {
-					throw new IllegalArgumentException(
-						"Password must not contain 4 or more sequential characters"
-					);
-				}
-			}
-			previousLower = normalized;
-
-			if (Character.isUpperCase(ch)) {
+			if (Character.isUpperCase(currentChar)) {
 				hasUpper = true;
-			} else if (Character.isLowerCase(ch)) {
+			} else if (Character.isLowerCase(currentChar)) {
 				hasLower = true;
-			} else if (Character.isDigit(ch)) {
+			} else if (Character.isDigit(currentChar)) {
 				hasDigit = true;
 			} else {
 				hasSpecial = true;
 			}
 		}
 		return new CharacterClassCount(hasUpper, hasLower, hasDigit, hasSpecial);
+	}
+
+	private static void rejectWhitespaceOrControl(char currentChar) {
+		if (Character.isWhitespace(currentChar) || Character.isISOControl(currentChar)) {
+			throw new IllegalArgumentException("Password must not contain whitespace or control characters");
+		}
+	}
+
+	private static SequenceRunState advanceAndRejectWeakRun(
+		SequenceRunState previousState,
+		int charIndex,
+		char normalizedChar
+	) {
+		if (charIndex == 0) {
+			return new SequenceRunState(normalizedChar, 1, 1, 1);
+		}
+		char previousChar = previousState.previousLowerChar();
+		int consecutiveIdentical = (normalizedChar == previousChar)
+			? previousState.consecutiveIdentical() + 1
+			: 1;
+		if (consecutiveIdentical > MAX_CONSECUTIVE_IDENTICAL_CHARS) {
+			throw new IllegalArgumentException(
+				"Password must not contain 4 or more consecutive identical characters"
+			);
+		}
+		boolean bothAlphanumeric = isAsciiAlphanumeric(previousChar) && isAsciiAlphanumeric(normalizedChar);
+		int ascendingRun = (bothAlphanumeric && normalizedChar == previousChar + 1)
+			? previousState.ascendingRun() + 1
+			: 1;
+		int descendingRun = (bothAlphanumeric && normalizedChar == previousChar - 1)
+			? previousState.descendingRun() + 1
+			: 1;
+		if (ascendingRun > MAX_SEQUENTIAL_RUN_LENGTH || descendingRun > MAX_SEQUENTIAL_RUN_LENGTH) {
+			throw new IllegalArgumentException(
+				"Password must not contain 4 or more sequential characters"
+			);
+		}
+		return new SequenceRunState(normalizedChar, consecutiveIdentical, ascendingRun, descendingRun);
+	}
+
+	private record SequenceRunState(
+		char previousLowerChar,
+		int consecutiveIdentical,
+		int ascendingRun,
+		int descendingRun
+	) {
+		static SequenceRunState initial() {
+			return new SequenceRunState((char) 0, 1, 1, 1);
+		}
 	}
 
 	private static void rejectCompromisedAndKeyboardPatterns(String rawPassword) {

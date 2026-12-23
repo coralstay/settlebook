@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="9. Defensive Copy &amp; Collection Immutability (Code Complete Data-Flow Integrity)" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:53:44.757Z" hostname="M1PRO-13.local" time="0.002">
+<testsuite name="9. Defensive Copy &amp; Collection Immutability (Code Complete Data-Flow Integrity)" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-23T07:23:22.369Z" hostname="M1PRO-13.local" time="0.001">
   <properties/>
-  <testcase name="mutatingCallerCollectionsAfterConstructionNeverCorruptsDtoState()" classname="com.settlebook.api.DtoContractGuardTest$DefensiveCopyImmutability" time="0.002"/>
+  <testcase name="mutatingCallerCollectionsAfterConstructionNeverCorruptsDtoState()" classname="com.settlebook.api.DtoContractGuardTest$DefensiveCopyImmutability" time="0.001"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

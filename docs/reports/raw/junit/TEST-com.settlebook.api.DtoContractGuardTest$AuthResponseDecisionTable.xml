@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="4. AuthResponse Complete 6-Row Decision Table (ISO/IEC/IEEE 29119-4)" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:53:44.767Z" hostname="M1PRO-13.local" time="0.006">
+<testsuite name="4. AuthResponse Complete 6-Row Decision Table (ISO/IEC/IEEE 29119-4)" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-23T07:23:22.381Z" hostname="M1PRO-13.local" time="0.004">
   <properties/>
-  <testcase name="role=&quot;TENANT_ADMIN&quot;, hasTenantId=&quot;true&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$AuthResponseDecisionTable" time="0.002"/>
-  <testcase name="role=&quot;TENANT_ADMIN&quot;, hasTenantId=&quot;false&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$AuthResponseDecisionTable" time="0.001"/>
-  <testcase name="role=&quot;FINANCE_VIEWER&quot;, hasTenantId=&quot;true&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$AuthResponseDecisionTable" time="0.0"/>
+  <testcase name="role=&quot;TENANT_ADMIN&quot;, hasTenantId=&quot;true&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$AuthResponseDecisionTable" time="0.0"/>
+  <testcase name="role=&quot;TENANT_ADMIN&quot;, hasTenantId=&quot;false&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$AuthResponseDecisionTable" time="0.0"/>
+  <testcase name="role=&quot;FINANCE_VIEWER&quot;, hasTenantId=&quot;true&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$AuthResponseDecisionTable" time="0.001"/>
   <testcase name="role=&quot;FINANCE_VIEWER&quot;, hasTenantId=&quot;false&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$AuthResponseDecisionTable" time="0.0"/>
   <testcase name="role=&quot;SUPER_ADMIN&quot;, hasTenantId=&quot;false&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$AuthResponseDecisionTable" time="0.0"/>
   <testcase name="role=&quot;SUPER_ADMIN&quot;, hasTenantId=&quot;true&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$AuthResponseDecisionTable" time="0.0"/>
-  <testcase name="rejectsInvalidTokenTypeAndUnknownRole()" classname="com.settlebook.api.DtoContractGuardTest$AuthResponseDecisionTable" time="0.001"/>
+  <testcase name="rejectsInvalidTokenTypeAndUnknownRole()" classname="com.settlebook.api.DtoContractGuardTest$AuthResponseDecisionTable" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

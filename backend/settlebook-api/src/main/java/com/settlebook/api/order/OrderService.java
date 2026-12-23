@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 운영자가 특정 배달 주문 번호로 주문-원장-회계 전표를 1:1 추적하고, 마감 기간을 침범하지 않으면서
 //   정수 반올림 규칙·과세/면세 혼합 안분·누적 부가가치세 상한·배달비 분해를 지켜 부분 환불(PARTIALLY_CANCELLED)을 멱등 실행해야 한다.
@@ -117,7 +117,7 @@ public class OrderService {
 
 			Optional<LedgerEntryEntity> existing = orderRepository.findExistingRefundLedger(tenantId, ledgerIdemKey);
 			if (existing.isPresent()) {
-				return buildIdempotentRefundResult(tenantId, orderId, order, existing.get(), voucherIdemKey);
+				return buildIdempotentRefundResult(tenantId, orderId, order, existing.get(), voucherIdemKey, cmd);
 			}
 
 			ensureRefundAllowedInPeriodAndState(tenantId, orderId, order, cmd.businessDate());
@@ -140,6 +140,10 @@ public class OrderService {
 				)
 				: Math.max(0L, order.getGrossAmountKrw() - order.getVatExemptKrw());
 			long alreadyRefundedVatKrw = orderRepository.sumAlreadyRefundedVatKrw(orderId, ruleContext.accounts().vatPayable());
+			long remainingPositiveReceivableKrw = orderRepository.sumRemainingPositiveReceivableKrw(
+				orderId,
+				ruleContext.accounts().platformReceivable()
+			);
 
 			PartialRefundCalculator.PartialRefundBreakdown breakdown = PartialRefundCalculator.calculate(
 				new PartialRefundCalculator.PartialRefundInput(
@@ -177,6 +181,7 @@ public class OrderService {
 					ruleContext.accounts().vatPayable(),
 					ruleContext.accounts().deliveryFeePayable(),
 					ruleContext.accounts().platformReceivable(),
+					remainingPositiveReceivableKrw,
 					boundedDesc,
 					boundedMemo,
 					now
@@ -233,8 +238,16 @@ public class OrderService {
 		UUID orderId,
 		NormalizedOrderEntity order,
 		LedgerEntryEntity entry,
-		String voucherIdemKey
+		String voucherIdemKey,
+		CreatePartialRefundCommand incomingCommand
 	) {
+		if (entry.getTotalDebitKrw() != incomingCommand.refundAmountKrw()) {
+			throw new IllegalStateException(
+				"Conflicting partial refund amount (" + incomingCommand.refundAmountKrw()
+					+ " vs " + entry.getTotalDebitKrw() + ") reused existing idempotencyKey: "
+					+ incomingCommand.idempotencyKey()
+			);
+		}
 		UUID existingVoucherId = orderRepository.findExistingVoucher(tenantId, voucherIdemKey)
 			.map(v -> v.getId())
 			.orElse(null);

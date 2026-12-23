@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 정산 파이프라인의 20건 정합성·DDD·JPA 결함 수정(공백 주문번호 정규화, 동일 시각 마감/재개봉 단조 시퀀스,
 //   교차 월 취소/환불 누진 격리, 마감 전 미발행 전표 차단, 충돌 eventId 409 거부, 역일자 취소/환불 차단,
@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.settlebook.api.accounting.AccountingPeriodService;
 import com.settlebook.api.domain.order.NormalizedOrderJpaRepository;
+import com.settlebook.api.domain.order.OrderCancellationEventJpaRepository;
 import com.settlebook.api.domain.order.OrderRefundEventJpaRepository;
 import com.settlebook.api.domain.tenant.StoreEntity;
 import com.settlebook.api.domain.tenant.StoreRepository;
@@ -43,8 +44,11 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -54,6 +58,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -77,8 +82,12 @@ class SettlementIntegrityRegressionTest {
 				String filterDate = query != null && query.contains("businessDate=")
 					? query.substring(query.indexOf("businessDate=") + "businessDate=".length()).split("&")[0]
 					: "";
+				String filterTenant = query != null && query.contains("tenantId=")
+					? query.substring(query.indexOf("tenantId=") + "tenantId=".length()).split("&")[0]
+					: "";
 				List<String> matched = POSTED_ERP_SNAPSHOTS.stream()
 					.filter(item -> filterDate.isBlank() || item.contains("\"businessDate\":\"" + filterDate + "\""))
+					.filter(item -> filterTenant.isBlank() || item.contains("\"tenantId\":\"" + filterTenant + "\""))
 					.toList();
 				String wrapperJson = """
 					{"count":%d,"vouchers":[%s]}
@@ -163,6 +172,12 @@ class SettlementIntegrityRegressionTest {
 
 	@Autowired
 	private OrderRefundEventJpaRepository refundEventJpaRepository;
+
+	@Autowired
+	private OrderCancellationEventJpaRepository cancellationEventJpaRepository;
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
 
 	@Autowired
 	private TenantTransactionExecutor tenantTx;
@@ -456,6 +471,432 @@ class SettlementIntegrityRegressionTest {
 			.sum();
 		assertThat(creditExempt).isEqualTo(8_000L);
 		assertThat(creditTaxable).isEqualTo(12_000L);
+	}
+
+	@Test
+	void capsPartialRefundReceivableAtRemainingBalanceAndRoutesOverflowToPayable() {
+		Instant now = Instant.now();
+		UUID tenantId = UUID.randomUUID();
+		String suf = tenantId.toString().substring(0, 8);
+		String storeCode = "CAP-" + suf;
+		seedTenant(tenantId, "CAP_" + suf, storeCode, flatRule(SettlementRuleSpec.VoucherGrouping.PER_ORDER), now);
+
+		// Case 1A: gross=20,000, delivery=3,000 -> commission(6.8%)=1,360 -> original 1080 = 21,640
+		ingestionService.ingest(tenantId, "BAEMIN_SIM", "v1=sig", baeminJson(
+			"evt-cap-1", "ORDER_COMPLETED", storeCode, "ORD-CAP-1", "2026-09-16T12:00:00+09:00", 20_000L, 0L, 0L
+		));
+		UUID orderId = orderService.listOrders(
+			tenantId, LocalDate.of(2026, 9, 16), LocalDate.of(2026, 9, 16), null, null, null, "ORD-CAP-1", 10
+		).getFirst().id();
+
+		// 100% partial refund (23,000 KRW) must cap CREDIT 1080 at 21,640 and route 1,360 overflow to CREDIT 2590
+		var fullPartialRefund = orderService.createPartialRefund(
+			tenantId,
+			"admin@int.test",
+			orderId,
+			new OrderService.CreatePartialRefundCommand(
+				LocalDate.of(2026, 9, 16), 23_000L, "전액 부분환불 정합 테스트", "pref-cap-100"
+			)
+		);
+		assertThat(fullPartialRefund.orderStatus()).isEqualTo("CANCELLED");
+
+		// Finding #8: Reusing same idempotencyKey with a conflicting amount must fail with 409 IllegalStateException
+		assertThatThrownBy(() -> orderService.createPartialRefund(
+			tenantId,
+			"admin@int.test",
+			orderId,
+			new OrderService.CreatePartialRefundCommand(
+				LocalDate.of(2026, 9, 16), 10_000L, "충돌 금액 재요청", "pref-cap-100"
+			)
+		))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("Conflicting partial refund amount");
+
+		// Verify net balance of 1080 == 0 (never negative), 2590 credit == 1,360, 2550 net == 0
+		var detail = orderService.getOrderDetail(tenantId, orderId);
+		long net1080 = signedAccountNet(detail.ledgerEntries(), "1080");
+		long net2590 = signedAccountNet(detail.ledgerEntries(), "2590");
+		long net2550 = signedAccountNet(detail.ledgerEntries(), "2550");
+		assertThat(net1080).isZero();
+		assertThat(net2590).isEqualTo(-1_360L);
+		assertThat(net2550).isZero();
+
+		// Case 1B: Negative original platformReceivable (gross=20,000, delivery=0, hqCoupon=10,000, storeCoupon=9,500)
+		// netPayment=500, commission=1,360 -> original CREDIT 2590 = 860, 1080 = 0
+		String negReceivablePayload = """
+			{
+			  "eventId":"evt-neg-rec-1",
+			  "eventType":"ORDER_COMPLETED",
+			  "storeCode":"%s",
+			  "orderNo":"ORD-NEG-REC-1",
+			  "orderedAt":"2026-09-16T13:00:00+09:00",
+			  "amounts":{
+			    "foodAmount":20000,
+			    "deliveryTip":0,
+			    "baeminCoupon":0,
+			    "brandCoupon":10000,
+			    "storeCoupon":9500,
+			    "sharedPromoCoupon":0,
+			    "vatExemptAmount":0
+			  }
+			}
+			""".formatted(storeCode);
+		ingestionService.ingest(tenantId, "BAEMIN_SIM", "v1=sig", negReceivablePayload);
+		UUID negOrderId = orderService.listOrders(
+			tenantId, LocalDate.of(2026, 9, 16), LocalDate.of(2026, 9, 16), null, null, null, "ORD-NEG-REC-1", 10
+		).getFirst().id();
+		orderService.createPartialRefund(
+			tenantId,
+			"admin@int.test",
+			negOrderId,
+			new OrderService.CreatePartialRefundCommand(
+				LocalDate.of(2026, 9, 16), 500L, "음수 미수금 주문 환불", "pref-neg-rec-1"
+			)
+		);
+		var negDetail = orderService.getOrderDetail(tenantId, negOrderId);
+		assertThat(signedAccountNet(negDetail.ledgerEntries(), "1080")).isZero();
+		assertThat(signedAccountNet(negDetail.ledgerEntries(), "2590")).isEqualTo(-1_360L);
+
+		// Relay all 4 vouchers -> Tier-1 reconciliation (including 4th projection axis) must be MATCHED with 0 KRW drift
+		assertThat(outboxRelayWorker.relayPendingForTenant(tenantId)).isEqualTo(4);
+		var recon = reconciliationService.runReconciliation(tenantId, LocalDate.of(2026, 9, 16));
+		assertThat(recon.status()).isEqualTo("MATCHED");
+		assertThat(recon.discrepancyKrw()).isZero();
+		assertThat(recon.details().get("dailySettlementProjectionDiscrepancyKrw")).isEqualTo(0L);
+	}
+
+	@Test
+	void synchronizesManualAdjustmentToSettlementProjectionAndDetectsDirectProjectionTampering() {
+		Instant now = Instant.now();
+		UUID tenantId = UUID.randomUUID();
+		String suf = tenantId.toString().substring(0, 8);
+		String storeCode = "ADJ-" + suf;
+		seedTenant(tenantId, "ADJ_" + suf, storeCode, flatRule(SettlementRuleSpec.VoucherGrouping.PER_ORDER), now);
+
+		// Append v2 rule effective in October so September manual adjustment proves businessDate-based rule resolution (#10B)
+		SettlementRuleSpec octoberRule = new SettlementRuleSpec(
+			4,
+			Map.of("BAEMIN_SIM", 700),
+			false,
+			new SettlementRuleSpec.CouponPolicy(5_000, 5_000, 0, SettlementRuleSpec.VatCouponTreatment.REDUCE_SUPPLY),
+			new SettlementRuleSpec.RoyaltyPolicy(SettlementRuleSpec.RoyaltyType.FLAT_RATE, 300, 0L, true, List.of(), 0),
+			SettlementRuleSpec.RoundingMode.HALF_UP,
+			SettlementRuleSpec.VoucherGrouping.PER_ORDER,
+			SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault().withPlatformReceivable("1081")
+		);
+		tenantRuleService.createNewVersion(tenantId, Instant.parse("2026-10-01T00:00:00Z"), octoberRule, "admin@int.test");
+
+		UUID storeId = tenantTx.executeAsTenantReadOnly(
+			tenantId, () -> storeRepository.findAll().getFirst().getId()
+		);
+		LocalDate adjDate = LocalDate.of(2026, 9, 20);
+		var posted = accountingPeriodService.createManualAdjustment(
+			tenantId, null, "admin@int.test", "TENANT_ADMIN",
+			new AccountingPeriodService.CreateManualAdjustmentCommand(
+				storeId, adjDate, "8310", "지급수수료(배달앱)", "1080", "외상매출금(배달앱)",
+				5_000L, "플랫폼 추가 수수료 정산 보정", "adj-proj-sync-1", null
+			)
+		);
+		assertThat(posted.duplicateIgnored()).isFalse();
+
+		// #10B: Posted ledger entry must reference rule version 1 (effective on 2026-09-20), NOT version 2 (2026-10-01)
+		Integer postedRuleVersion = tenantTx.executeAsTenantReadOnly(
+			tenantId,
+			() -> jdbcTemplate.queryForObject(
+				"SELECT rule_version FROM ledger_entries WHERE id = ? AND business_date = ?",
+				Integer.class,
+				posted.ledgerEntryId(),
+				adjDate
+			)
+		);
+		assertThat(postedRuleVersion).isEqualTo(1);
+
+		// #8: Conflicting amount or account code on same idempotencyKey must fail closed (409)
+		assertThatThrownBy(() -> accountingPeriodService.createManualAdjustment(
+			tenantId, null, "admin@int.test", "TENANT_ADMIN",
+			new AccountingPeriodService.CreateManualAdjustmentCommand(
+				storeId, adjDate, "8310", "지급수수료(배달앱)", "1080", "외상매출금(배달앱)",
+				6_000L, "금액 충돌", "adj-proj-sync-1", null
+			)
+		))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("Conflicting manual adjustment parameters");
+		assertThatThrownBy(() -> accountingPeriodService.createManualAdjustment(
+			tenantId, null, "admin@int.test", "TENANT_ADMIN",
+			new AccountingPeriodService.CreateManualAdjustmentCommand(
+				storeId, adjDate, "8320", "로열티비용", "1080", "외상매출금(배달앱)",
+				5_000L, "계정 충돌", "adj-proj-sync-1", null
+			)
+		))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("Conflicting manual adjustment accounts");
+
+		// #3: Relay voucher -> daily_store_settlements projection matches ledger (0 KRW drift)
+		assertThat(outboxRelayWorker.relayPendingForTenant(tenantId)).isEqualTo(1);
+		Long projectedNetKrw = tenantTx.executeAsTenantReadOnly(
+			tenantId,
+			() -> jdbcTemplate.queryForObject(
+				"SELECT net_settlement_krw FROM daily_store_settlements WHERE store_id = ? AND business_date = ? AND platform_code = 'MANUAL_ADJUSTMENT'",
+				Long.class,
+				storeId,
+				adjDate
+			)
+		);
+		assertThat(projectedNetKrw).isEqualTo(-5_000L);
+
+		var matchedRecon = reconciliationService.runReconciliation(tenantId, adjDate);
+		assertThat(matchedRecon.status()).isEqualTo("MATCHED");
+		assertThat(matchedRecon.discrepancyKrw()).isZero();
+		assertThat(matchedRecon.details().get("dailySettlementProjectionDiscrepancyKrw")).isEqualTo(0L);
+
+		// #3: Tampering daily_store_settlements directly must trigger alertable PROJECTION_LEDGER_MISMATCH
+		tenantTx.runAsTenant(tenantId, () -> jdbcTemplate.update(
+			"UPDATE daily_store_settlements SET net_settlement_krw = net_settlement_krw + 1000 WHERE store_id = ? AND business_date = ? AND platform_code = 'MANUAL_ADJUSTMENT'",
+			storeId,
+			adjDate
+		));
+		var tamperedRecon = reconciliationService.runReconciliation(tenantId, adjDate);
+		assertThat(tamperedRecon.status()).isEqualTo("MISMATCHED");
+		assertThat(tamperedRecon.discrepancyKrw()).isEqualTo(1_000L);
+		assertThat(tamperedRecon.details().get("reasonCode")).isEqualTo("PROJECTION_LEDGER_MISMATCH");
+		assertThat(tamperedRecon.details().get("alertable")).isEqualTo(true);
+		assertThat(tamperedRecon.details().get("dailySettlementProjectionDiscrepancyKrw")).isEqualTo(1_000L);
+	}
+
+	@Test
+	void handlesOutOfOrderAndCrossMonthTieredRoyaltiesAndRecordsCancellationEvents() {
+		Instant now = Instant.now();
+		SettlementRuleSpec tieredRule = new SettlementRuleSpec(
+			4,
+			Map.of("BAEMIN_SIM", 680),
+			false,
+			new SettlementRuleSpec.CouponPolicy(5_000, 5_000, 0, SettlementRuleSpec.VatCouponTreatment.REDUCE_SUPPLY),
+			new SettlementRuleSpec.RoyaltyPolicy(
+				SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE,
+				0,
+				0L,
+				true,
+				List.of(new SettlementRuleSpec.RoyaltyTier(100_000L, 300)),
+				500
+			),
+			SettlementRuleSpec.RoundingMode.HALF_UP,
+			SettlementRuleSpec.VoucherGrouping.PER_ORDER,
+			SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault()
+		);
+
+		// #5B: Out-of-order late Dec 5 order arriving after Dec 10 (100,000 KRW) must see full-month MTD=100,000 (5% tier)
+		UUID tenantOutOfOrder = UUID.randomUUID();
+		String sufA = tenantOutOfOrder.toString().substring(0, 8);
+		String storeA = "OO-" + sufA;
+		seedTenant(tenantOutOfOrder, "OO_" + sufA, storeA, tieredRule, now);
+
+		ingestionService.ingest(tenantOutOfOrder, "BAEMIN_SIM", "v1=sig", baeminJson(
+			"evt-dec-10", "ORDER_COMPLETED", storeA, "ORD-DEC-10", "2026-12-10T12:00:00+09:00", 100_000L, 0L, 0L
+		));
+		ingestionService.ingest(tenantOutOfOrder, "BAEMIN_SIM", "v1=sig", baeminJson(
+			"evt-dec-05-late", "ORDER_COMPLETED", storeA, "ORD-DEC-05", "2026-12-05T12:00:00+09:00", 20_000L, 0L, 0L
+		));
+		UUID lateDec5Id = orderService.listOrders(
+			tenantOutOfOrder, LocalDate.of(2026, 12, 5), LocalDate.of(2026, 12, 5), null, null, null, "ORD-DEC-05", 10
+		).getFirst().id();
+		long lateDec5Royalty = orderService.getOrderDetail(tenantOutOfOrder, lateDec5Id)
+			.ledgerEntries().getFirst().lines().stream()
+			.filter(l -> "8320".equals(l.accountCode()))
+			.mapToLong(OrderService.OrderLedgerLineView::amountKrw)
+			.sum();
+		assertThat(lateDec5Royalty).isEqualTo(1_000L);
+
+		// #5C + #4: Jan 2 cancellation of Dec 1 order persists OrderCancellationEventEntity and does NOT drop Dec 1 from Dec MTD
+		UUID tenantCrossMonth = UUID.randomUUID();
+		String sufB = tenantCrossMonth.toString().substring(0, 8);
+		String storeB = "CM-" + sufB;
+		seedTenant(tenantCrossMonth, "CM_" + sufB, storeB, tieredRule, now);
+
+		ingestionService.ingest(tenantCrossMonth, "BAEMIN_SIM", "v1=sig", baeminJson(
+			"evt-dec-01", "ORDER_COMPLETED", storeB, "ORD-DEC-01", "2026-12-01T12:00:00+09:00", 100_000L, 0L, 0L
+		));
+		ingestionService.ingest(tenantCrossMonth, "BAEMIN_SIM", "v1=sig", baeminJson(
+			"evt-jan-02-cancel", "ORDER_CANCELLED", storeB, "ORD-DEC-01", "2027-01-02T12:00:00+09:00", 100_000L, 0L, 0L
+		));
+		ingestionService.ingest(tenantCrossMonth, "BAEMIN_SIM", "v1=sig", baeminJson(
+			"evt-dec-30-late", "ORDER_COMPLETED", storeB, "ORD-DEC-30", "2026-12-30T12:00:00+09:00", 20_000L, 0L, 0L
+		));
+
+		var cancellationEvents = tenantTx.executeAsTenantReadOnly(
+			tenantCrossMonth, () -> cancellationEventJpaRepository.findAll()
+		);
+		assertThat(cancellationEvents).hasSize(1);
+		assertThat(cancellationEvents.getFirst().getBusinessDate()).isEqualTo(LocalDate.of(2027, 1, 2));
+		assertThat(cancellationEvents.getFirst().getOrderBusinessDate()).isEqualTo(LocalDate.of(2026, 12, 1));
+		assertThat(cancellationEvents.getFirst().getCancelledNetPaymentKrw()).isEqualTo(103_000L);
+
+		UUID lateDec30Id = orderService.listOrders(
+			tenantCrossMonth, LocalDate.of(2026, 12, 30), LocalDate.of(2026, 12, 30), null, null, null, "ORD-DEC-30", 10
+		).getFirst().id();
+		long lateDec30Royalty = orderService.getOrderDetail(tenantCrossMonth, lateDec30Id)
+			.ledgerEntries().getFirst().lines().stream()
+			.filter(l -> "8320".equals(l.accountCode()))
+			.mapToLong(OrderService.OrderLedgerLineView::amountKrw)
+			.sum();
+		assertThat(lateDec30Royalty).isEqualTo(1_000L);
+
+		// Relay and verify Tier-1 & Tier-2 reconciliation on 2027-01-02 using order_cancellation_events (0 KRW drift)
+		assertThat(outboxRelayWorker.relayPendingForTenant(tenantCrossMonth)).isEqualTo(3);
+		var janRecon = reconciliationService.runReconciliation(tenantCrossMonth, LocalDate.of(2027, 1, 2));
+		assertThat(janRecon.status()).isEqualTo("MATCHED");
+		assertThat(janRecon.discrepancyKrw()).isZero();
+		assertThat(janRecon.platformTotalKrw()).isEqualTo(-103_000L);
+
+		var janExternal = reconciliationService.verifyExternalGroundTruth(
+			tenantCrossMonth,
+			LocalDate.of(2027, 1, 2),
+			List.of(new ExternalReconciliationEvaluator.ExternalPlatformOrderItem("BAEMIN_SIM", "ORD-DEC-01", -103_000L)),
+			true,
+			"admin@int.test"
+		);
+		assertThat(janExternal.status()).isEqualTo("MATCHED");
+		assertThat(janExternal.missingInSettlebookOrders()).isEmpty();
+		assertThat(janExternal.extraInSettlebookOrders()).isEmpty();
+	}
+
+	@Test
+	void handlesZeroWonCouponExternalReconInFlightGraceCutoffIncreaseLateCancelAndBatchPendingReason() {
+		Instant now = Instant.now();
+
+		// #7A: Active 0-won 100%-coupon order must appear in Tier-2 internalOrders
+		UUID tenantZero = UUID.randomUUID();
+		String sufZ = tenantZero.toString().substring(0, 8);
+		String storeZ = "ZR-" + sufZ;
+		SettlementRuleSpec zeroCommRule = new SettlementRuleSpec(
+			4, Map.of("BAEMIN_SIM", 0), false,
+			new SettlementRuleSpec.CouponPolicy(5_000, 5_000, 0, SettlementRuleSpec.VatCouponTreatment.REDUCE_SUPPLY),
+			new SettlementRuleSpec.RoyaltyPolicy(SettlementRuleSpec.RoyaltyType.FLAT_RATE, 0, 0L, true, List.of(), 0),
+			SettlementRuleSpec.RoundingMode.HALF_UP, SettlementRuleSpec.VoucherGrouping.PER_ORDER,
+			SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault()
+		);
+		seedTenant(tenantZero, "ZR_" + sufZ, storeZ, zeroCommRule, now);
+		String zeroCouponOrder = """
+			{
+			  "eventId":"evt-zero-7a",
+			  "eventType":"ORDER_COMPLETED",
+			  "storeCode":"%s",
+			  "orderNo":"ORD-ZERO-7A",
+			  "orderedAt":"2026-09-16T12:00:00+09:00",
+			  "amounts":{
+			    "foodAmount":20000, "deliveryTip":0, "baeminCoupon":0,
+			    "brandCoupon":10000, "storeCoupon":10000, "sharedPromoCoupon":0, "vatExemptAmount":0
+			  }
+			}
+			""".formatted(storeZ);
+		ingestionService.ingest(tenantZero, "BAEMIN_SIM", "v1=sig", zeroCouponOrder);
+		assertThat(outboxRelayWorker.relayPendingForTenant(tenantZero)).isEqualTo(1);
+		var zeroExt = reconciliationService.verifyExternalGroundTruth(
+			tenantZero,
+			LocalDate.of(2026, 9, 16),
+			List.of(new ExternalReconciliationEvaluator.ExternalPlatformOrderItem("BAEMIN_SIM", "ORD-ZERO-7A", 0L)),
+			true,
+			"admin@int.test"
+		);
+		assertThat(zeroExt.status()).isEqualTo("MATCHED");
+		assertThat(zeroExt.internalOrderCount()).isEqualTo(1);
+		assertThat(zeroExt.missingInSettlebookOrders()).isEmpty();
+		assertThat(zeroExt.extraInSettlebookOrders()).isEmpty();
+
+		// #7B: Phase 1->2 in-flight voucher keys must not produce false orphanInExternalErpVouchers alarms
+		var inFlightRun = new ReconciliationService.ReconciliationRunView(
+			UUID.randomUUID(), LocalDate.of(2026, 9, 16), "MISMATCHED", 10_000L, 10_000L, 0L, 10_000L,
+			Map.of("reasonCode", "PIPELINE_IN_FLIGHT", "alertable", false), OffsetDateTime.now(ZoneOffset.UTC)
+		);
+		var inFlightReport = ExternalReconciliationEvaluator.evaluate(
+			LocalDate.of(2026, 9, 16),
+			inFlightRun,
+			List.of(),
+			false,
+			List.of(),
+			List.of(),
+			List.of(new VoucherDispatchService.ExternalErpVoucherSnapshot(
+				"ERP-RACE-1", "VCH:INFLIGHT:1", LocalDate.of(2026, 9, 16), "ORIGINAL", 10_000L
+			)),
+			Set.of("VCH:INFLIGHT:1")
+		);
+		assertThat(inFlightReport.orphanInExternalErpVouchers()).isEmpty();
+		assertThat(inFlightReport.alertable()).isFalse();
+
+		// #9B & #9C: Cutoff hour increase clamps same-night cancel cleanly, and late cancel in closed period routes raw event to open day
+		UUID tenantCutoff = UUID.randomUUID();
+		String sufC = tenantCutoff.toString().substring(0, 8);
+		String storeC = "CF-" + sufC;
+		SettlementRuleSpec cutoffZeroRule = new SettlementRuleSpec(
+			0, Map.of("BAEMIN_SIM", 680), false,
+			new SettlementRuleSpec.CouponPolicy(5_000, 5_000, 0, SettlementRuleSpec.VatCouponTreatment.REDUCE_SUPPLY),
+			new SettlementRuleSpec.RoyaltyPolicy(SettlementRuleSpec.RoyaltyType.FLAT_RATE, 300, 0L, true, List.of(), 0),
+			SettlementRuleSpec.RoundingMode.HALF_UP, SettlementRuleSpec.VoucherGrouping.PER_ORDER,
+			SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault()
+		);
+		seedTenant(tenantCutoff, "CF_" + sufC, storeC, cutoffZeroRule, now);
+
+		// Order at 01:30 KST under cutoff=0 -> businessDate = 2026-09-17
+		ingestionService.ingest(tenantCutoff, "BAEMIN_SIM", "v1=sig", baeminJson(
+			"evt-cf-ord-1", "ORDER_COMPLETED", storeC, "ORD-CF-1", "2026-09-17T01:30:00+09:00", 20_000L, 0L, 0L
+		));
+		// Rule changes cutoff 0 -> 4 at 02:00 KST; cancel arrives at 02:30 KST (raw date would be 2026-09-16)
+		tenantRuleService.createNewVersion(
+			tenantCutoff, Instant.parse("2026-09-16T17:00:00Z"),
+			flatRule(SettlementRuleSpec.VoucherGrouping.PER_ORDER), "admin@int.test"
+		);
+		var sameNightCancel = ingestionService.ingest(tenantCutoff, "BAEMIN_SIM", "v1=sig", baeminJson(
+			"evt-cf-can-1", "ORDER_CANCELLED", storeC, "ORD-CF-1", "2026-09-17T02:30:00+09:00", 20_000L, 0L, 0L
+		));
+		assertThat(sameNightCancel.status()).isEqualTo("REVERSED");
+		assertThat(sameNightCancel.businessDate()).isEqualTo(LocalDate.of(2026, 9, 17));
+
+		// #9C: Order on 2026-09-18 -> relay -> close period through 2026-09-18 -> late cancel timestamped 2026-09-18 shifts raw_delivery_events to 2026-09-19
+		ingestionService.ingest(tenantCutoff, "BAEMIN_SIM", "v1=sig", baeminJson(
+			"evt-closed-ord-2", "ORDER_COMPLETED", storeC, "ORD-CLOSED-2", "2026-09-18T12:00:00+09:00", 25_000L, 0L, 0L
+		));
+		assertThat(outboxRelayWorker.relayPendingForTenant(tenantCutoff)).isEqualTo(3);
+		accountingPeriodService.closePeriod(
+			tenantCutoff, null, "admin@int.test", "TENANT_ADMIN", LocalDate.of(2026, 9, 18), "마감 후 지연취소 테스트"
+		);
+		var shiftedCancel = ingestionService.ingest(tenantCutoff, "BAEMIN_SIM", "v1=sig", baeminJson(
+			"evt-closed-can-2", "ORDER_CANCELLED", storeC, "ORD-CLOSED-2", "2026-09-18T15:00:00+09:00", 25_000L, 0L, 0L
+		));
+		assertThat(shiftedCancel.status()).isEqualTo("REVERSED");
+		assertThat(shiftedCancel.businessDate()).isEqualTo(LocalDate.of(2026, 9, 19));
+		LocalDate rawEventDate = tenantTx.executeAsTenantReadOnly(
+			tenantCutoff,
+			() -> jdbcTemplate.queryForObject(
+				"SELECT business_date FROM raw_delivery_events WHERE external_event_id = 'evt-closed-can-2'",
+				LocalDate.class
+			)
+		);
+		assertThat(rawEventDate).isEqualTo(LocalDate.of(2026, 9, 19));
+
+		// #10A: Pre-batch DAILY_STORE_BATCH reconciliation must classify as non-alertable BATCH_PENDING_CONSOLIDATION
+		UUID tenantBatch = UUID.randomUUID();
+		String sufD = tenantBatch.toString().substring(0, 8);
+		String storeD = "BP-" + sufD;
+		seedTenant(tenantBatch, "BP_" + sufD, storeD, flatRule(SettlementRuleSpec.VoucherGrouping.DAILY_STORE_BATCH), now);
+		ingestionService.ingest(tenantBatch, "BAEMIN_SIM", "v1=sig", baeminJson(
+			"evt-bp-1", "ORDER_COMPLETED", storeD, "ORD-BP-1", "2026-09-21T12:00:00+09:00", 30_000L, 0L, 0L
+		));
+		var preBatchRecon = reconciliationService.runReconciliation(tenantBatch, LocalDate.of(2026, 9, 21));
+		assertThat(preBatchRecon.status()).isEqualTo("MISMATCHED");
+		assertThat(preBatchRecon.details().get("reasonCode")).isEqualTo("BATCH_PENDING_CONSOLIDATION");
+		assertThat(preBatchRecon.details().get("alertable")).isEqualTo(false);
+		assertThat(preBatchRecon.details().get("unvoucheredOriginalCount")).isEqualTo(1);
+	}
+
+	private static long signedAccountNet(List<OrderService.OrderLedgerView> entries, String accountCode) {
+		long total = 0L;
+		for (var entry : entries) {
+			for (var line : entry.lines()) {
+				if (accountCode.equals(line.accountCode())) {
+					total += "DEBIT".equals(line.entrySide()) ? line.amountKrw() : -line.amountKrw();
+				}
+			}
+		}
+		return total;
 	}
 
 	private void seedTenant(UUID tenantId, String code, String storeCode, SettlementRuleSpec spec, Instant now) {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 수동 보정 전표(ADJUSTMENT) 발행 시 ingestion 모듈과의 순환 의존성 없이 불변 원장 2행(차변·대변 균형),
 //   PENDING 회계 전표, 트랜잭션 아웃박스 이벤트를 단일 JPA 트랜잭션에 원자 저장해야 한다.
@@ -60,6 +60,10 @@ class AccountingAdjustmentRepository {
 
 	Optional<LedgerEntryEntity> findExistingAdjustment(UUID tenantId, String ledgerIdempotencyKey) {
 		return ledgerEntryRepository.findFirstByTenantIdAndIdempotencyKey(tenantId, ledgerIdempotencyKey);
+	}
+
+	List<LedgerLineEntity> findEntryLines(UUID ledgerEntryId, LocalDate businessDate) {
+		return ledgerLineRepository.findByLedgerEntryIdAndIdBusinessDateOrderByLineNoAsc(ledgerEntryId, businessDate);
 	}
 
 	Optional<AccountingVoucherEntity> findExistingVoucher(UUID tenantId, String voucherIdempotencyKey) {
