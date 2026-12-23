@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 운영 상태 점검 API는 stores·users·tenant_webhook_secrets·accounting_vouchers·outbox_events·accounting_periods
 //   6개 테이블의 건수·최신 마감일을 단일 행 수준 보안 트랜잭션에서 집계해야 하며, 서비스 계층이 jOOQ DSLContext에 직접 의존할 수 없다.
@@ -138,39 +138,18 @@ class AdminRepository {
 		OffsetDateTime auditFrom = periodStart.atStartOfDay(kst).toOffsetDateTime();
 		OffsetDateTime auditToExclusive = periodEnd.plusDays(1).atStartOfDay(kst).toOffsetDateTime();
 
-		long activeStoreCount = dsl.fetchCount(
-			STORES, STORES.TENANT_ID.eq(tenantId).and(STORES.STATUS.eq("ACTIVE"))
-		);
-		long activeUserCount = dsl.fetchCount(
-			USERS, USERS.TENANT_ID.eq(tenantId).and(USERS.ENABLED.isTrue())
-		);
-		var orderStats = dsl.select(
-				DSL.count(),
-				DSL.coalesce(DSL.sum(NORMALIZED_ORDERS.GROSS_AMOUNT_KRW), BigDecimal.ZERO)
-			)
-			.from(NORMALIZED_ORDERS)
-			.where(NORMALIZED_ORDERS.TENANT_ID.eq(tenantId))
-			.and(NORMALIZED_ORDERS.BUSINESS_DATE.between(periodStart, periodEnd))
-			.fetchSingle();
+		long activeStoreCount = dsl.fetchCount(STORES, STORES.TENANT_ID.eq(tenantId).and(STORES.STATUS.eq("ACTIVE")));
+		long activeUserCount = dsl.fetchCount(USERS, USERS.TENANT_ID.eq(tenantId).and(USERS.ENABLED.isTrue()));
+		MonthlyOrderStats orderStats = fetchMonthlyOrderStats(tenantId, periodStart, periodEnd);
+		MonthlyVoucherStats voucherStats = fetchMonthlyVoucherStats(tenantId, periodStart, periodEnd);
 		long monthlyPartialRefundCount = dsl.fetchCount(
 			ORDER_REFUND_EVENTS,
-			ORDER_REFUND_EVENTS.TENANT_ID.eq(tenantId)
-				.and(ORDER_REFUND_EVENTS.BUSINESS_DATE.between(periodStart, periodEnd))
+			ORDER_REFUND_EVENTS.TENANT_ID.eq(tenantId).and(ORDER_REFUND_EVENTS.BUSINESS_DATE.between(periodStart, periodEnd))
 		);
 		long monthlyLedgerEntryCount = dsl.fetchCount(
 			LEDGER_ENTRIES,
-			LEDGER_ENTRIES.TENANT_ID.eq(tenantId)
-				.and(LEDGER_ENTRIES.BUSINESS_DATE.between(periodStart, periodEnd))
+			LEDGER_ENTRIES.TENANT_ID.eq(tenantId).and(LEDGER_ENTRIES.BUSINESS_DATE.between(periodStart, periodEnd))
 		);
-		var voucherStats = dsl.select(
-				DSL.count().filterWhere(ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.SENT.name())),
-				DSL.count().filterWhere(ACCOUNTING_VOUCHERS.STATUS.in(VoucherStatus.PENDING.name(), VoucherStatus.FAILED.name())),
-				DSL.count().filterWhere(ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.DEAD_LETTER.name()))
-			)
-			.from(ACCOUNTING_VOUCHERS)
-			.where(ACCOUNTING_VOUCHERS.TENANT_ID.eq(tenantId))
-			.and(ACCOUNTING_VOUCHERS.BUSINESS_DATE.between(periodStart, periodEnd))
-			.fetchSingle();
 		long monthlyDailySettlementRowCount = dsl.fetchCount(
 			DAILY_STORE_SETTLEMENTS,
 			DAILY_STORE_SETTLEMENTS.TENANT_ID.eq(tenantId)
@@ -184,24 +163,42 @@ class AdminRepository {
 		);
 
 		return new AdminViews.TenantUsageMeterView(
-			tenantId,
-			tenantCode,
-			billingMonth.toString(),
-			periodStart,
-			periodEnd,
-			dataResidencyRegion,
-			activeStoreCount,
-			activeUserCount,
-			orderStats.value1(),
-			monthlyPartialRefundCount,
-			monthlyLedgerEntryCount,
-			voucherStats.value1(),
-			voucherStats.value2(),
-			voucherStats.value3(),
-			monthlyDailySettlementRowCount,
-			monthlySecurityAuditLogCount,
-			orderStats.value2().longValueExact(),
-			measuredAt
+			tenantId, tenantCode, billingMonth.toString(), periodStart, periodEnd, dataResidencyRegion,
+			activeStoreCount, activeUserCount, orderStats.orderCount(), monthlyPartialRefundCount,
+			monthlyLedgerEntryCount, voucherStats.sentCount(), voucherStats.pendingOrFailedCount(),
+			voucherStats.deadLetterCount(), monthlyDailySettlementRowCount, monthlySecurityAuditLogCount,
+			orderStats.grossVolumeKrw(), measuredAt
 		);
+	}
+
+	private MonthlyOrderStats fetchMonthlyOrderStats(UUID tenantId, LocalDate periodStart, LocalDate periodEnd) {
+		var record = dsl.select(
+				DSL.count(),
+				DSL.coalesce(DSL.sum(NORMALIZED_ORDERS.GROSS_AMOUNT_KRW), BigDecimal.ZERO)
+			)
+			.from(NORMALIZED_ORDERS)
+			.where(NORMALIZED_ORDERS.TENANT_ID.eq(tenantId))
+			.and(NORMALIZED_ORDERS.BUSINESS_DATE.between(periodStart, periodEnd))
+			.fetchSingle();
+		return new MonthlyOrderStats(record.value1(), record.value2().longValueExact());
+	}
+
+	private MonthlyVoucherStats fetchMonthlyVoucherStats(UUID tenantId, LocalDate periodStart, LocalDate periodEnd) {
+		var record = dsl.select(
+				DSL.count().filterWhere(ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.SENT.name())),
+				DSL.count().filterWhere(ACCOUNTING_VOUCHERS.STATUS.in(VoucherStatus.PENDING.name(), VoucherStatus.FAILED.name())),
+				DSL.count().filterWhere(ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.DEAD_LETTER.name()))
+			)
+			.from(ACCOUNTING_VOUCHERS)
+			.where(ACCOUNTING_VOUCHERS.TENANT_ID.eq(tenantId))
+			.and(ACCOUNTING_VOUCHERS.BUSINESS_DATE.between(periodStart, periodEnd))
+			.fetchSingle();
+		return new MonthlyVoucherStats(record.value1(), record.value2(), record.value3());
+	}
+
+	private record MonthlyOrderStats(long orderCount, long grossVolumeKrw) {
+	}
+
+	private record MonthlyVoucherStats(long sentCount, long pendingOrFailedCount, long deadLetterCount) {
 	}
 }

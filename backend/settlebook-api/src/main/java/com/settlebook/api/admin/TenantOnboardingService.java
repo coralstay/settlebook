@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] B2B SaaS 납품 직전 수준에서 신규 프랜차이즈 고객사를 수동 SQL 없이 단일 API로 안전하게 프로비저닝하되,
 //   테넌트·초기 TENANT_ADMIN·AES-256-GCM 웹훅 비밀키·초기 정산 규칙 v1·감사 기록이 모두 성공하거나 전부 롤백되어야 한다.
@@ -109,117 +109,15 @@ public class TenantOnboardingService {
 	}
 
 	public AdminViews.OnboardTenantResponse onboardTenant(@NonNull OnboardTenantCommand command) {
-		String normalizedTenantCode = normalizeTenantCode(command.tenantCode());
-		String cleanTenantName = ContractGuards.requireMaxLength(command.tenantName().trim(), 200, "tenantName");
-		String normalizedAdminEmail = AdminSecretMasker.normalizeAndValidateEmail(command.adminEmail());
-		AdminSecretMasker.validateStrongPassword(command.adminPassword(), normalizedAdminEmail);
-
-		OptionalStoreSpec storeSpec = parseOptionalStore(
-			command.initialStoreCode(),
-			command.initialStoreName(),
-			command.initialBusinessRegistrationNo()
-		);
-
-		// Compute CPU-intensive password hash, random HMAC keys, and default rule JSON outside DB locks
-		String hashedPassword = passwordEncoder.encode(command.adminPassword());
-		List<PreparedSecret> preparedSecrets = new ArrayList<>(DEFAULT_PLATFORMS.size());
-		for (String platform : DEFAULT_PLATFORMS) {
-			String rawSecret = AdminSecretMasker.generateHexSecret();
-			preparedSecrets.add(new PreparedSecret(
-				platform,
-				rawSecret,
-				AdminSecretMasker.maskSecret(rawSecret),
-				webhookSecretCipher.encrypt(rawSecret)
-			));
-		}
-		String defaultRuleJson = serializeDefaultRuleSpec();
-
+		PreparedOnboardingContext onboardingContext = prepareOnboardingContext(command);
 		UUID newTenantId = UUID.randomUUID();
 		UUID adminUserId = UUID.randomUUID();
 		Instant now = clock.instant();
 
-		AdminViews.OnboardTenantResponse onboardingResponse = tenantTx.executeAsTenant(newTenantId, () -> {
-			tenantTx.acquireAdvisoryXactLock("tenant-onboard:" + normalizedTenantCode);
-			if (tenantRepository.findByCode(normalizedTenantCode).isPresent()) {
-				throw new IllegalStateException("Tenant code already exists: " + normalizedTenantCode);
-			}
-			if (userRepository.findByEmailIgnoreCase(normalizedAdminEmail).isPresent()) {
-				throw new IllegalStateException("Admin email is not available");
-			}
-
-			TenantEntity tenant = tenantRepository.saveAndFlush(new TenantEntity(
-				newTenantId, normalizedTenantCode, cleanTenantName, "ACTIVE", now, now
-			));
-			UserEntity admin = userRepository.saveAndFlush(new UserEntity(
-				adminUserId, newTenantId, normalizedAdminEmail, hashedPassword, "TENANT_ADMIN", true, now, now
-			));
-
-			UUID createdStoreId = null;
-			if (storeSpec != null) {
-				StoreEntity store = storeRepository.saveAndFlush(new StoreEntity(
-					UUID.randomUUID(),
-					newTenantId,
-					storeSpec.storeCode(),
-					storeSpec.name(),
-					storeSpec.businessRegistrationNo(),
-					"ACTIVE",
-					now,
-					now
-				));
-				createdStoreId = store.getId();
-			}
-
-			List<AdminViews.ProvisionedWebhookSecretView> secretViews = new ArrayList<>(preparedSecrets.size());
-			for (PreparedSecret secret : preparedSecrets) {
-				secretRepository.saveAndFlush(new TenantWebhookSecretEntity(
-					UUID.randomUUID(), newTenantId, secret.platformCode(), secret.storedSecret(), true, now
-				));
-				secretViews.add(new AdminViews.ProvisionedWebhookSecretView(
-					secret.platformCode(), secret.maskedSecret(), secret.rawSecret()
-				));
-			}
-
-			Instant initialRuleEffectiveFrom = now.atZone(ZoneId.of("Asia/Seoul"))
-				.toLocalDate()
-				.atStartOfDay(ZoneId.of("Asia/Seoul"))
-				.toInstant();
-			ruleRepository.saveAndFlush(new TenantSettlementRuleEntity(
-				UUID.randomUUID(),
-				newTenantId,
-				1,
-				initialRuleEffectiveFrom,
-				defaultRuleJson,
-				normalizedAdminEmail,
-				now
-			));
-
-			securityAuditService.recordWithinTenantTransaction(newTenantId, AuditEventCommand.of(
-				SecurityAuditService.CATEGORY_ACCESS_CONTROL,
-				"TENANT_ONBOARDED",
-				"TENANT",
-				newTenantId.toString(),
-				SecurityAuditService.OUTCOME_SUCCESS,
-				"tenantCode=" + normalizedTenantCode
-					+ ",adminEmail=" + SecurityAuditService.maskEmail(normalizedAdminEmail)
-					+ ",initialStore=" + (storeSpec != null ? storeSpec.storeCode() : "NONE")
-					+ ",platforms=" + DEFAULT_PLATFORMS.size()
-					+ ",region=" + dataResidencyRegion
-			));
-
-			return new AdminViews.OnboardTenantResponse(
-				tenant.getId(),
-				tenant.getCode(),
-				tenant.getName(),
-				tenant.getStatus(),
-				admin.getId(),
-				admin.getEmail(),
-				createdStoreId,
-				1,
-				dataResidencyRegion,
-				secretViews,
-				OffsetDateTime.ofInstant(now, ZoneOffset.UTC)
-			);
-		});
+		AdminViews.OnboardTenantResponse onboardingResponse = tenantTx.executeAsTenant(
+			newTenantId,
+			() -> persistProvisionedTenant(newTenantId, adminUserId, onboardingContext, now)
+		);
 
 		domainEventPublisher.publishEvent(new TenantOnboardedEvent(
 			onboardingResponse.tenantId(),
@@ -230,6 +128,152 @@ public class TenantOnboardingService {
 			now
 		));
 		return onboardingResponse;
+	}
+
+	private PreparedOnboardingContext prepareOnboardingContext(OnboardTenantCommand command) {
+		String normalizedTenantCode = normalizeTenantCode(command.tenantCode());
+		String cleanTenantName = ContractGuards.requireMaxLength(command.tenantName().trim(), 200, "tenantName");
+		String normalizedAdminEmail = AdminSecretMasker.normalizeAndValidateEmail(command.adminEmail());
+		AdminSecretMasker.validateStrongPassword(command.adminPassword(), normalizedAdminEmail);
+
+		OptionalStoreSpec storeSpec = parseOptionalStore(
+			command.initialStoreCode(),
+			command.initialStoreName(),
+			command.initialBusinessRegistrationNo()
+		);
+		String hashedPassword = passwordEncoder.encode(command.adminPassword());
+		List<PreparedSecret> preparedSecrets = generateDefaultWebhookSecrets();
+		String defaultRuleJson = serializeDefaultRuleSpec();
+		return new PreparedOnboardingContext(
+			normalizedTenantCode, cleanTenantName, normalizedAdminEmail, hashedPassword,
+			storeSpec, preparedSecrets, defaultRuleJson
+		);
+	}
+
+	private List<PreparedSecret> generateDefaultWebhookSecrets() {
+		List<PreparedSecret> preparedSecrets = new ArrayList<>(DEFAULT_PLATFORMS.size());
+		for (String platform : DEFAULT_PLATFORMS) {
+			String rawSecret = AdminSecretMasker.generateHexSecret();
+			preparedSecrets.add(new PreparedSecret(
+				platform,
+				rawSecret,
+				AdminSecretMasker.maskSecret(rawSecret),
+				webhookSecretCipher.encrypt(rawSecret)
+			));
+		}
+		return List.copyOf(preparedSecrets);
+	}
+
+	private AdminViews.OnboardTenantResponse persistProvisionedTenant(
+		UUID newTenantId,
+		UUID adminUserId,
+		PreparedOnboardingContext context,
+		Instant now
+	) {
+		tenantTx.acquireAdvisoryXactLock("tenant-onboard:" + context.tenantCode());
+		if (tenantRepository.findByCode(context.tenantCode()).isPresent()) {
+			throw new IllegalStateException("Tenant code already exists: " + context.tenantCode());
+		}
+		if (userRepository.findByEmailIgnoreCase(context.adminEmail()).isPresent()) {
+			throw new IllegalStateException("Admin email is not available");
+		}
+
+		TenantEntity tenant = tenantRepository.saveAndFlush(new TenantEntity(
+			newTenantId, context.tenantCode(), context.tenantName(), "ACTIVE", now, now
+		));
+		UserEntity admin = userRepository.saveAndFlush(new UserEntity(
+			adminUserId, newTenantId, context.adminEmail(), context.hashedPassword(), "TENANT_ADMIN", true, now, now
+		));
+		UUID createdStoreId = persistOptionalInitialStore(newTenantId, context.storeSpec(), now);
+		List<AdminViews.ProvisionedWebhookSecretView> secretViews =
+			persistProvisionedSecrets(newTenantId, context.preparedSecrets(), now);
+		persistDefaultSettlementRule(newTenantId, context.defaultRuleJson(), context.adminEmail(), now);
+		recordOnboardingAudit(newTenantId, context);
+
+		return new AdminViews.OnboardTenantResponse(
+			tenant.getId(), tenant.getCode(), tenant.getName(), tenant.getStatus(),
+			admin.getId(), admin.getEmail(), createdStoreId, 1, dataResidencyRegion,
+			secretViews, OffsetDateTime.ofInstant(now, ZoneOffset.UTC)
+		);
+	}
+
+	private @Nullable UUID persistOptionalInitialStore(
+		UUID newTenantId,
+		@Nullable OptionalStoreSpec storeSpec,
+		Instant now
+	) {
+		if (storeSpec == null) {
+			return null;
+		}
+		StoreEntity store = storeRepository.saveAndFlush(new StoreEntity(
+			UUID.randomUUID(),
+			newTenantId,
+			storeSpec.storeCode(),
+			storeSpec.name(),
+			storeSpec.businessRegistrationNo(),
+			"ACTIVE",
+			now,
+			now
+		));
+		return store.getId();
+	}
+
+	private List<AdminViews.ProvisionedWebhookSecretView> persistProvisionedSecrets(
+		UUID newTenantId,
+		List<PreparedSecret> preparedSecrets,
+		Instant now
+	) {
+		List<AdminViews.ProvisionedWebhookSecretView> secretViews = new ArrayList<>(preparedSecrets.size());
+		for (PreparedSecret secret : preparedSecrets) {
+			secretRepository.saveAndFlush(new TenantWebhookSecretEntity(
+				UUID.randomUUID(), newTenantId, secret.platformCode(), secret.storedSecret(), true, now
+			));
+			secretViews.add(new AdminViews.ProvisionedWebhookSecretView(
+				secret.platformCode(), secret.maskedSecret(), secret.rawSecret()
+			));
+		}
+		return secretViews;
+	}
+
+	private void persistDefaultSettlementRule(
+		UUID newTenantId,
+		String defaultRuleJson,
+		String adminEmail,
+		Instant now
+	) {
+		Instant initialRuleEffectiveFrom = now.atZone(ZoneId.of("Asia/Seoul"))
+			.toLocalDate()
+			.atStartOfDay(ZoneId.of("Asia/Seoul"))
+			.toInstant();
+		ruleRepository.saveAndFlush(new TenantSettlementRuleEntity(
+			UUID.randomUUID(), newTenantId, 1, initialRuleEffectiveFrom, defaultRuleJson, adminEmail, now
+		));
+	}
+
+	private void recordOnboardingAudit(UUID newTenantId, PreparedOnboardingContext context) {
+		securityAuditService.recordWithinTenantTransaction(newTenantId, AuditEventCommand.of(
+			SecurityAuditService.CATEGORY_ACCESS_CONTROL,
+			"TENANT_ONBOARDED",
+			"TENANT",
+			newTenantId.toString(),
+			SecurityAuditService.OUTCOME_SUCCESS,
+			"tenantCode=" + context.tenantCode()
+				+ ",adminEmail=" + SecurityAuditService.maskEmail(context.adminEmail())
+				+ ",initialStore=" + (context.storeSpec() != null ? context.storeSpec().storeCode() : "NONE")
+				+ ",platforms=" + DEFAULT_PLATFORMS.size()
+				+ ",region=" + dataResidencyRegion
+		));
+	}
+
+	private record PreparedOnboardingContext(
+		String tenantCode,
+		String tenantName,
+		String adminEmail,
+		String hashedPassword,
+		@Nullable OptionalStoreSpec storeSpec,
+		List<PreparedSecret> preparedSecrets,
+		String defaultRuleJson
+	) {
 	}
 
 	private static String normalizeTenantCode(String rawCode) {

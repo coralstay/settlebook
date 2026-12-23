@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 공개 Cloud Run 게이트웨이로 유입되는 로그인 무차별 대입, 웹훅 플러딩, 과도한 API 조회로부터
 //   db-f1-micro(최대 연결 25개)와 1 GiB JVM 메모리를 보호하는 설정 가능한 속도 제한 기준이 필요하다.
@@ -29,27 +29,17 @@ public record RateLimitProperties(
 	int maxTrackedClients
 ) {
 	public RateLimitProperties {
-		if (authRequestsPerMinute <= 0) {
-			authRequestsPerMinute = 30;
-		}
-		if (authBurstCapacity <= 0) {
-			authBurstCapacity = 10;
-		}
-		if (webhookRequestsPerMinute <= 0) {
-			webhookRequestsPerMinute = 600;
-		}
-		if (webhookBurstCapacity <= 0) {
-			webhookBurstCapacity = 120;
-		}
-		if (apiRequestsPerMinute <= 0) {
-			apiRequestsPerMinute = 1_200;
-		}
-		if (apiBurstCapacity <= 0) {
-			apiBurstCapacity = 200;
-		}
-		if (maxTrackedClients < 100) {
-			maxTrackedClients = 10_000;
-		}
+		authRequestsPerMinute = defaultPositive(authRequestsPerMinute, 30);
+		authBurstCapacity = defaultPositive(authBurstCapacity, 10);
+		webhookRequestsPerMinute = defaultPositive(webhookRequestsPerMinute, 600);
+		webhookBurstCapacity = defaultPositive(webhookBurstCapacity, 120);
+		apiRequestsPerMinute = defaultPositive(apiRequestsPerMinute, 1_200);
+		apiBurstCapacity = defaultPositive(apiBurstCapacity, 200);
+		maxTrackedClients = maxTrackedClients < 100 ? 10_000 : maxTrackedClients;
+	}
+
+	private static int defaultPositive(int value, int fallback) {
+		return value <= 0 ? fallback : value;
 	}
 
 	public static RateLimitProperties defaults() {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] DDD(도메인 규칙 보호) + JPA(단건 상태/트랜잭션) + jOOQ(대량 3자 대사 및 집합 쿼리) 경계에 따라
 //   단건 원장 기장, 원분개 복원, 전표 생성, 트랜잭션 아웃박스 적재를 Spring Data JPA 쓰기 경로로 통일한다.
@@ -56,27 +56,19 @@ class LedgerPostingRepository {
 	private final AccountingVoucherJpaRepository voucherJpaRepository;
 	private final OutboxEventJpaRepository outboxEventJpaRepository;
 	private final ObjectMapper objectMapper;
-	UUID persistLedgerDraft(
-		UUID tenantId,
-		UUID storeId,
-		UUID orderId,
-		int ruleVersion,
-		UUID reversedEntryId,
-		String idempotencyKey,
-		SettlementCalculationResult.LedgerDraft draft,
-		OffsetDateTime postedAt
-	) {
+	UUID persistLedgerDraft(LedgerDraftPostCommand command) {
 		UUID entryId = UUID.randomUUID();
-		Instant postedInstant = postedAt.toInstant();
+		Instant postedInstant = command.postedAt().toInstant();
+		SettlementCalculationResult.LedgerDraft draft = command.draft();
 		LedgerEntryEntity header = new LedgerEntryEntity(
 			new LedgerEntryId(entryId, draft.businessDate()),
-			tenantId,
-			storeId,
-			orderId,
-			ruleVersion,
+			command.tenantId(),
+			command.storeId(),
+			command.orderId(),
+			command.ruleVersion(),
 			draft.entryType().name(),
-			reversedEntryId,
-			idempotencyKey,
+			command.reversedEntryId(),
+			command.idempotencyKey(),
 			draft.totalDebitKrw(),
 			draft.totalCreditKrw(),
 			draft.description(),
@@ -87,7 +79,7 @@ class LedgerPostingRepository {
 		List<LedgerLineEntity> lineEntities = draft.lines().stream()
 			.map(line -> new LedgerLineEntity(
 				new LedgerLineId(UUID.randomUUID(), draft.businessDate()),
-				tenantId,
+				command.tenantId(),
 				entryId,
 				line.lineNo(),
 				line.entrySide().name(),
@@ -100,6 +92,18 @@ class LedgerPostingRepository {
 			.toList();
 		ledgerLineRepository.saveAll(lineEntities);
 		return entryId;
+	}
+
+	record LedgerDraftPostCommand(
+		UUID tenantId,
+		UUID storeId,
+		UUID orderId,
+		int ruleVersion,
+		UUID reversedEntryId,
+		String idempotencyKey,
+		SettlementCalculationResult.LedgerDraft draft,
+		OffsetDateTime postedAt
+	) {
 	}
 
 	Optional<OriginalLedgerRecord> findOriginalLedgerForOrder(UUID orderId, LocalDate businessDate) {

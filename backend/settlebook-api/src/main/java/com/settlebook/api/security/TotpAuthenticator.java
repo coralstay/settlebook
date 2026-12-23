@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 개인정보의 안전성 확보조치 기준 제6조 제2항(외부 접속 2차 인증)과 OWASP 다중 인증 기준을 유료 외부
 //   라이브러리나 클라우드 비용 없이 표준 RFC 6238(TOTP) + 1회용 복구코드로 안전하게 구현해야 한다.
@@ -91,10 +91,7 @@ public final class TotpAuthenticator {
 		byte[] counterBytes = ByteBuffer.allocate(8).putLong(timeStep).array();
 		byte[] hmac = hmacSha1(rawKey, counterBytes);
 		int offset = hmac[hmac.length - 1] & 0x0F;
-		int binary = ((hmac[offset] & 0x7F) << 24)
-			| ((hmac[offset + 1] & 0xFF) << 16)
-			| ((hmac[offset + 2] & 0xFF) << 8)
-			| (hmac[offset + 3] & 0xFF);
+		int binary = ByteBuffer.wrap(hmac, offset, Integer.BYTES).getInt() & 0x7FFF_FFFF;
 		int otp = binary % CODE_MODULUS;
 		return String.format(Locale.ROOT, "%06d", otp);
 	}
@@ -109,39 +106,57 @@ public final class TotpAuthenticator {
 		Instant now,
 		@Nullable Long lastUsedStep
 	) {
-		if (candidateCode == null) {
-			return OptionalLong.empty();
-		}
-		String normalized = normalizeCode(candidateCode);
+		String normalized = candidateCode == null ? "" : normalizeCode(candidateCode);
 		if (normalized.length() != DEFAULT_DIGITS) {
 			return OptionalLong.empty();
 		}
-		byte[] candidateBytes = normalized.getBytes(StandardCharsets.US_ASCII);
-		byte[] keyBytes;
-		try {
-			keyBytes = decodeBase32(base32Secret);
-		} catch (IllegalArgumentException ignored) {
+		byte[] keyBytes = decodeBase32Quietly(base32Secret);
+		if (keyBytes == null) {
 			return OptionalLong.empty();
 		}
+		byte[] candidateBytes = normalized.getBytes(StandardCharsets.US_ASCII);
+		return findMatchingTimeStep(keyBytes, candidateBytes, timeStepFor(now), lastUsedStep);
+	}
 
-		long currentStep = timeStepFor(now);
+	private static byte @Nullable [] decodeBase32Quietly(String base32Secret) {
+		try {
+			return decodeBase32(base32Secret);
+		} catch (IllegalArgumentException ignored) {
+			return null;
+		}
+	}
+
+	private static OptionalLong findMatchingTimeStep(
+		byte[] keyBytes,
+		byte[] candidateBytes,
+		long currentStep,
+		@Nullable Long lastUsedStep
+	) {
 		long matchedStep = Long.MIN_VALUE;
 		for (long offset = -ALLOWED_SKEW_STEPS; offset <= ALLOWED_SKEW_STEPS; offset++) {
 			long candidateStep = currentStep + offset;
-			if (candidateStep < 0) {
-				continue;
-			}
-			String expected = computeCodeFromRawKey(keyBytes, candidateStep);
-			boolean matches = MessageDigest.isEqual(
-				expected.getBytes(StandardCharsets.US_ASCII),
-				candidateBytes
-			);
-			boolean notReplayed = lastUsedStep == null || candidateStep > lastUsedStep;
-			if (matches && notReplayed && matchedStep == Long.MIN_VALUE) {
+			if (candidateStep >= 0
+				&& isValidUnreplayedStep(keyBytes, candidateBytes, candidateStep, lastUsedStep)
+				&& matchedStep == Long.MIN_VALUE) {
 				matchedStep = candidateStep;
 			}
 		}
 		return matchedStep == Long.MIN_VALUE ? OptionalLong.empty() : OptionalLong.of(matchedStep);
+	}
+
+	private static boolean isValidUnreplayedStep(
+		byte[] keyBytes,
+		byte[] candidateBytes,
+		long candidateStep,
+		@Nullable Long lastUsedStep
+	) {
+		String expected = computeCodeFromRawKey(keyBytes, candidateStep);
+		boolean matches = MessageDigest.isEqual(
+			expected.getBytes(StandardCharsets.US_ASCII),
+			candidateBytes
+		);
+		boolean notReplayed = lastUsedStep == null || candidateStep > lastUsedStep;
+		return matches && notReplayed;
 	}
 
 	/**
@@ -207,30 +222,36 @@ public final class TotpAuthenticator {
 			return Optional.empty();
 		}
 		byte[] candidateHashBytes = hashBackupCode(normalized).getBytes(StandardCharsets.US_ASCII);
+		int matchedIndex = findMatchingHashIndex(storedHashes, candidateHashBytes);
+		if (matchedIndex < 0) {
+			return Optional.empty();
+		}
+		return Optional.of(copyWithoutIndex(storedHashes, matchedIndex));
+	}
+
+	private static int findMatchingHashIndex(List<String> storedHashes, byte[] candidateHashBytes) {
 		int matchedIndex = -1;
 		for (int i = 0; i < storedHashes.size(); i++) {
 			String stored = storedHashes.get(i);
 			if (stored == null) {
 				continue;
 			}
-			boolean equal = MessageDigest.isEqual(
-				stored.getBytes(StandardCharsets.US_ASCII),
-				candidateHashBytes
-			);
+			boolean equal = MessageDigest.isEqual(stored.getBytes(StandardCharsets.US_ASCII), candidateHashBytes);
 			if (equal && matchedIndex < 0) {
 				matchedIndex = i;
 			}
 		}
-		if (matchedIndex < 0) {
-			return Optional.empty();
-		}
-		List<String> remaining = new ArrayList<>(storedHashes.size() - 1);
-		for (int i = 0; i < storedHashes.size(); i++) {
-			if (i != matchedIndex) {
-				remaining.add(storedHashes.get(i));
+		return matchedIndex;
+	}
+
+	private static List<String> copyWithoutIndex(List<String> items, int excludedIndex) {
+		List<String> remaining = new ArrayList<>(items.size() - 1);
+		for (int i = 0; i < items.size(); i++) {
+			if (i != excludedIndex) {
+				remaining.add(items.get(i));
 			}
 		}
-		return Optional.of(List.copyOf(remaining));
+		return List.copyOf(remaining);
 	}
 
 	static String encodeBase32(byte[] data) {
@@ -255,23 +276,13 @@ public final class TotpAuthenticator {
 	}
 
 	static byte[] decodeBase32(String encoded) {
-		if (encoded == null || encoded.isBlank()) {
-			throw new IllegalArgumentException("Base32 secret must not be blank");
-		}
-		String clean = encoded.trim().toUpperCase(Locale.ROOT).replace(" ", "").replace("-", "").replace("=", "");
-		if (clean.isEmpty()) {
-			throw new IllegalArgumentException("Base32 secret must not be empty");
-		}
+		String clean = normalizeBase32Input(encoded);
 		byte[] out = new byte[(clean.length() * 5) / 8];
 		int buffer = 0;
 		int bitsLeft = 0;
 		int outIndex = 0;
 		for (int i = 0; i < clean.length(); i++) {
-			char ch = clean.charAt(i);
-			int value = ch < BASE32_LOOKUP.length ? BASE32_LOOKUP[ch] : -1;
-			if (value < 0) {
-				throw new IllegalArgumentException("Invalid Base32 character in TOTP secret");
-			}
+			int value = decodeBase32Char(clean.charAt(i));
 			buffer = (buffer << 5) | value;
 			bitsLeft += 5;
 			if (bitsLeft >= 8) {
@@ -280,6 +291,25 @@ public final class TotpAuthenticator {
 			}
 		}
 		return Arrays.copyOf(out, outIndex);
+	}
+
+	private static String normalizeBase32Input(String encoded) {
+		if (encoded == null || encoded.isBlank()) {
+			throw new IllegalArgumentException("Base32 secret must not be blank");
+		}
+		String clean = encoded.trim().toUpperCase(Locale.ROOT).replace(" ", "").replace("-", "").replace("=", "");
+		if (clean.isEmpty()) {
+			throw new IllegalArgumentException("Base32 secret must not be empty");
+		}
+		return clean;
+	}
+
+	private static int decodeBase32Char(char ch) {
+		int value = ch < BASE32_LOOKUP.length ? BASE32_LOOKUP[ch] : -1;
+		if (value < 0) {
+			throw new IllegalArgumentException("Invalid Base32 character in TOTP secret");
+		}
+		return value;
 	}
 
 	private static String decodeAndReencodeBase32(String secret) {

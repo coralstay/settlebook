@@ -139,17 +139,19 @@ public class TenantUiProfileService implements TenantUiProfileLookup {
 			TenantUiProfileEntity persistedProfile = uiProfileJpaRepository.saveAndFlush(profileEntity);
 			securityAuditService.recordWithinTenantTransaction(
 				tenantId,
-				actor.userId(),
-				normalizedActorLabel,
-				actor.role(),
-				SecurityAuditService.CATEGORY_ACCESS_CONTROL,
-				"TENANT_UI_PROFILE_UPDATED",
-				"TENANT_UI_PROFILE",
-				tenant.getCode(),
-				SecurityAuditService.OUTCOME_SUCCESS,
-				"accent=" + persistedProfile.getBrandAccentToken()
-					+ ", defaultHomeRoute=" + persistedProfile.getDefaultHomeRoute()
-					+ ", entitlementKeys=" + validatedEntitlements.size()
+				com.settlebook.api.audit.AuditEventCommand.withActor(
+					com.settlebook.api.audit.AuditEventCommand.AuditActor.of(
+						actor.userId(), normalizedActorLabel, actor.role()
+					),
+					SecurityAuditService.CATEGORY_ACCESS_CONTROL,
+					"TENANT_UI_PROFILE_UPDATED",
+					"TENANT_UI_PROFILE",
+					tenant.getCode(),
+					SecurityAuditService.OUTCOME_SUCCESS,
+					"accent=" + persistedProfile.getBrandAccentToken()
+						+ ", defaultHomeRoute=" + persistedProfile.getDefaultHomeRoute()
+						+ ", entitlementKeys=" + validatedEntitlements.size()
+				)
 			);
 			return persistedProfile;
 		});
@@ -169,12 +171,14 @@ public class TenantUiProfileService implements TenantUiProfileLookup {
 		if (existingProfile.isPresent()) {
 			TenantUiProfileEntity profileEntity = existingProfile.get();
 			profileEntity.updateProfile(
-				command.displayName(),
-				command.brandAccentToken(),
-				command.landingHeadline(),
-				command.landingSubheadline(),
-				command.defaultHomeRoute(),
-				entitlementsJson,
+				new TenantUiProfileEntity.UiProfileSpec(
+					command.displayName(),
+					command.brandAccentToken(),
+					command.landingHeadline(),
+					command.landingSubheadline(),
+					command.defaultHomeRoute(),
+					entitlementsJson
+				),
 				normalizedActorLabel,
 				currentInstant
 			);
@@ -201,22 +205,32 @@ public class TenantUiProfileService implements TenantUiProfileLookup {
 	}
 
 	private static Map<String, Boolean> validateFeatureEntitlements(@Nullable Map<String, Boolean> rawEntitlements) {
-		Map<String, Boolean> normalizedMap = new LinkedHashMap<>();
-		for (FeatureKey featureKey : FeatureKey.values()) {
-			normalizedMap.put(featureKey.key(), true);
-		}
+		Map<String, Boolean> normalizedMap = defaultEnabledFeatureMap();
 		if (rawEntitlements != null) {
-			for (Map.Entry<String, Boolean> entry : rawEntitlements.entrySet()) {
-				String key = entry.getKey();
-				if (key == null || !ALLOWED_FEATURE_KEYS.contains(key)) {
-					throw new IllegalArgumentException("Unsupported feature entitlement key: " + key);
-				}
-				if (entry.getValue() != null) {
-					normalizedMap.put(key, entry.getValue());
-				}
-			}
+			rawEntitlements.forEach((key, value) -> applyEntitlementOverride(normalizedMap, key, value));
 		}
 		return normalizedMap;
+	}
+
+	private static Map<String, Boolean> defaultEnabledFeatureMap() {
+		Map<String, Boolean> defaults = new LinkedHashMap<>();
+		for (FeatureKey featureKey : FeatureKey.values()) {
+			defaults.put(featureKey.key(), true);
+		}
+		return defaults;
+	}
+
+	private static void applyEntitlementOverride(
+		Map<String, Boolean> targetMap,
+		@Nullable String key,
+		@Nullable Boolean value
+	) {
+		if (key == null || !ALLOWED_FEATURE_KEYS.contains(key)) {
+			throw new IllegalArgumentException("Unsupported feature entitlement key: " + key);
+		}
+		if (value != null) {
+			targetMap.put(key, value);
+		}
 	}
 
 	private Map<String, Boolean> parseEntitlements(@Nullable String rawJson) {
@@ -227,19 +241,24 @@ public class TenantUiProfileService implements TenantUiProfileLookup {
 		if (rawJson == null || rawJson.isBlank() || "{}".equals(rawJson.trim())) {
 			return Map.copyOf(merged);
 		}
+		mergeStoredEntitlements(merged, rawJson);
+		return Map.copyOf(merged);
+	}
+
+	private void mergeStoredEntitlements(Map<String, Boolean> merged, String rawJson) {
 		try {
 			Map<String, Boolean> stored = objectMapper.readValue(rawJson, BOOLEAN_MAP_TYPE);
-			if (stored != null) {
-				stored.forEach((key, value) -> {
-					if (ALLOWED_FEATURE_KEYS.contains(key) && value != null) {
-						merged.put(key, value);
-					}
-				});
+			if (stored == null) {
+				return;
 			}
+			stored.forEach((key, value) -> {
+				if (ALLOWED_FEATURE_KEYS.contains(key) && value != null) {
+					merged.put(key, value);
+				}
+			});
 		} catch (RuntimeException ignored) {
 			// Fall back to default all-enabled entitlement map if malformed JSON is present
 		}
-		return Map.copyOf(merged);
 	}
 
 	private TenantUiProfileSnapshot toSnapshot(TenantUiProfileEntity profileEntity) {

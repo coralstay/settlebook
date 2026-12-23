@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 유료 외부 SaaS 의존 없이 CNCF OpenFeature 표준 프로바이더 계약을 준수하면서
 //   합성 ActivationRule · 전역 오버라이드 · 역할 권한 · 테넌트 권한을 결정론적 우선순위로 평가해야 한다.
@@ -199,55 +199,85 @@ public class ProgrammableOpenFeatureProvider implements FeatureProvider {
 
 	private PolicyResolution evaluatePolicy(FeatureFlagDefinition definition, EvaluationContext ctx) {
 		ActivationRule.RuleDecision decision = definition.defaultRule().evaluate(definition.key(), ctx);
-		boolean enabled = decision.matched();
-		Reason reason = decision.reason();
-		String matchedRule = decision.ruleName();
+		PolicyResolution resolved = new PolicyResolution(decision.matched(), decision.reason(), decision.ruleName());
+		resolved = applyExperimentRolloutOverride(definition, ctx, resolved);
+		resolved = applyGlobalOverride(definition, resolved);
+		resolved = applyRoleEntitlement(definition, ctx, resolved);
+		return applyTenantEntitlement(definition, ctx, resolved);
+	}
 
-		if (definition.category() == FeatureKey.Category.EXPERIMENT) {
-			Integer rolloutOverridePct = contextInteger(ctx, EXPERIMENT_ROLLOUT_OVERRIDE_PCT_ATTR);
-			if (rolloutOverridePct != null && rolloutOverridePct >= 0 && rolloutOverridePct <= 100) {
-				ActivationRule.RuleDecision overrideDecision =
-					new ActivationRule.PercentageRolloutRule(rolloutOverridePct).evaluate(definition.key(), ctx);
-				enabled = overrideDecision.matched();
-				reason = Reason.TARGETING_MATCH;
-				matchedRule = "tenant_rollout_override:" + rolloutOverridePct + "%";
-			}
+	private PolicyResolution applyExperimentRolloutOverride(
+		FeatureFlagDefinition definition,
+		EvaluationContext ctx,
+		PolicyResolution current
+	) {
+		if (definition.category() != FeatureKey.Category.EXPERIMENT) {
+			return current;
 		}
+		Integer rolloutOverridePct = contextInteger(ctx, EXPERIMENT_ROLLOUT_OVERRIDE_PCT_ATTR);
+		if (rolloutOverridePct == null || rolloutOverridePct < 0 || rolloutOverridePct > 100) {
+			return current;
+		}
+		ActivationRule.RuleDecision overrideDecision =
+			new ActivationRule.PercentageRolloutRule(rolloutOverridePct).evaluate(definition.key(), ctx);
+		return new PolicyResolution(
+			overrideDecision.matched(),
+			Reason.TARGETING_MATCH,
+			"tenant_rollout_override:" + rolloutOverridePct + "%"
+		);
+	}
 
+	private PolicyResolution applyGlobalOverride(FeatureFlagDefinition definition, PolicyResolution current) {
 		Boolean globalOverride = globalOverrides.get(definition.key());
-		if (globalOverride != null) {
-			enabled = globalOverride;
-			reason = Reason.STATIC;
-			matchedRule = "global_override";
+		if (globalOverride == null) {
+			return current;
 		}
+		return new PolicyResolution(globalOverride, Reason.STATIC, "global_override");
+	}
 
+	private PolicyResolution applyRoleEntitlement(
+		FeatureFlagDefinition definition,
+		EvaluationContext ctx,
+		PolicyResolution current
+	) {
 		String role = contextString(ctx, "role");
-		if (!role.isEmpty()) {
-			Boolean roleOverride = lookupScoped(roleEntitlements, role, definition.key());
-			if (roleOverride != null) {
-				enabled = roleOverride;
-				reason = Reason.TARGETING_MATCH;
-				matchedRule = "role_entitlement:" + role;
-			}
+		if (role.isEmpty()) {
+			return current;
 		}
+		Boolean roleOverride = lookupScoped(roleEntitlements, role, definition.key());
+		if (roleOverride == null) {
+			return current;
+		}
+		return new PolicyResolution(roleOverride, Reason.TARGETING_MATCH, "role_entitlement:" + role);
+	}
 
+	private PolicyResolution applyTenantEntitlement(
+		FeatureFlagDefinition definition,
+		EvaluationContext ctx,
+		PolicyResolution current
+	) {
+		String tenantId = resolveEffectiveTenantId(ctx);
+		if (tenantId.isEmpty()) {
+			return current;
+		}
+		Boolean tenantOverride = lookupScoped(tenantEntitlements, tenantId, definition.key());
+		if (tenantOverride == null) {
+			return current;
+		}
+		return new PolicyResolution(tenantOverride, Reason.TARGETING_MATCH, "tenant_entitlement:" + tenantId);
+	}
+
+	private static String resolveEffectiveTenantId(EvaluationContext ctx) {
 		String tenantId = contextString(ctx, "tenantId");
-		if (tenantId.isEmpty() && ctx != null && ctx.getTargetingKey() != null) {
-			String rawTarget = ctx.getTargetingKey().trim();
-			// Never allow client-supplied cohort/role targeting keys to spoof tenantEntitlements
-			if (!rawTarget.startsWith("cohort:") && !rawTarget.startsWith("role:")) {
-				tenantId = rawTarget;
-			}
+		if (!tenantId.isEmpty() || ctx == null || ctx.getTargetingKey() == null) {
+			return tenantId;
 		}
-		if (!tenantId.isEmpty()) {
-			Boolean tenantOverride = lookupScoped(tenantEntitlements, tenantId, definition.key());
-			if (tenantOverride != null) {
-				enabled = tenantOverride;
-				reason = Reason.TARGETING_MATCH;
-				matchedRule = "tenant_entitlement:" + tenantId;
-			}
+		String rawTarget = ctx.getTargetingKey().trim();
+		// Never allow client-supplied cohort/role targeting keys to spoof tenantEntitlements
+		if (rawTarget.startsWith("cohort:") || rawTarget.startsWith("role:")) {
+			return "";
 		}
-		return new PolicyResolution(enabled, reason, matchedRule);
+		return rawTarget;
 	}
 
 	private static ImmutableMetadata buildMetadata(FeatureFlagDefinition definition, String matchedRule) {

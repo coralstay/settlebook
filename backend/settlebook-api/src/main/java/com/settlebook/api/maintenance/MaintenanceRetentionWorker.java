@@ -100,49 +100,30 @@ public class MaintenanceRetentionWorker {
 		OffsetDateTime currentUtcTime = OffsetDateTime.ofInstant(currentInstant, ZoneOffset.UTC);
 		List<String> stepErrors = new ArrayList<>();
 
-		OffsetDateTime refreshTokenCutoff = currentUtcTime.minusDays(REFRESH_TOKEN_RETENTION_DAYS);
 		int purgedRefreshTokens = executePurgeStep(
 			"refresh_tokens",
 			"refresh_token_purge_failed",
 			"Expired refresh token purge failed; continuing remaining maintenance steps",
 			stepErrors,
-			() -> scopedTenantId == null
-				? purgeExpiredRefreshTokens(refreshTokenCutoff)
-				: purgeExpiredRefreshTokensForTenant(scopedTenantId, refreshTokenCutoff)
+			() -> runScopedRefreshTokenPurge(scopedTenantId, currentUtcTime.minusDays(REFRESH_TOKEN_RETENTION_DAYS))
 		);
-
-		OffsetDateTime outboxCutoff = currentUtcTime.minusDays(OUTBOX_RETENTION_DAYS);
 		int purgedOutboxEvents = executePurgeStep(
 			"outbox_events",
 			"outbox_purge_failed",
 			"Published outbox purge failed; continuing remaining maintenance steps",
 			stepErrors,
-			() -> scopedTenantId == null
-				? purgePublishedOutboxEvents(outboxCutoff)
-				: purgePublishedOutboxEventsForTenant(scopedTenantId, outboxCutoff)
+			() -> runScopedOutboxPurge(scopedTenantId, currentUtcTime.minusDays(OUTBOX_RETENTION_DAYS))
 		);
-
-		OffsetDateTime uxTelemetryCutoff = currentUtcTime.minusDays(UX_TELEMETRY_RETENTION_DAYS);
 		int purgedUxTelemetryEvents = executePurgeStep(
 			"ux_telemetry_events",
 			"ux_telemetry_purge_failed",
 			"UX telemetry retention purge failed; continuing remaining maintenance steps",
 			stepErrors,
-			() -> scopedTenantId == null
-				? purgeExpiredUxTelemetryEvents(uxTelemetryCutoff)
-				: purgeExpiredUxTelemetryEventsForTenant(scopedTenantId, uxTelemetryCutoff)
+			() -> runScopedUxTelemetryPurge(scopedTenantId, currentUtcTime.minusDays(UX_TELEMETRY_RETENTION_DAYS))
 		);
 
 		List<String> missingPartitions = reconcileUpcomingMonthlyPartitions(currentUtcTime.toLocalDate(), stepErrors);
-		if (purgedRefreshTokens > 0 || purgedOutboxEvents > 0 || purgedUxTelemetryEvents > 0) {
-			log.info(
-				"Retention purge completed: tenantScope={} expiredRefreshTokens={} publishedOutboxEvents={} expiredUxTelemetryEvents={}",
-				scopedTenantId != null ? scopedTenantId : "ALL",
-				purgedRefreshTokens,
-				purgedOutboxEvents,
-				purgedUxTelemetryEvents
-			);
-		}
+		logPurgeSummaryIfNonZero(scopedTenantId, purgedRefreshTokens, purgedOutboxEvents, purgedUxTelemetryEvents);
 		return new RetentionPurgeSummary(
 			purgedRefreshTokens,
 			purgedOutboxEvents,
@@ -150,6 +131,42 @@ public class MaintenanceRetentionWorker {
 			missingPartitions,
 			stepErrors,
 			currentInstant
+		);
+	}
+
+	private int runScopedRefreshTokenPurge(UUID scopedTenantId, OffsetDateTime cutoff) {
+		return scopedTenantId == null
+			? purgeExpiredRefreshTokens(cutoff)
+			: purgeExpiredRefreshTokensForTenant(scopedTenantId, cutoff);
+	}
+
+	private int runScopedOutboxPurge(UUID scopedTenantId, OffsetDateTime cutoff) {
+		return scopedTenantId == null
+			? purgePublishedOutboxEvents(cutoff)
+			: purgePublishedOutboxEventsForTenant(scopedTenantId, cutoff);
+	}
+
+	private int runScopedUxTelemetryPurge(UUID scopedTenantId, OffsetDateTime cutoff) {
+		return scopedTenantId == null
+			? purgeExpiredUxTelemetryEvents(cutoff)
+			: purgeExpiredUxTelemetryEventsForTenant(scopedTenantId, cutoff);
+	}
+
+	private void logPurgeSummaryIfNonZero(
+		UUID scopedTenantId,
+		int purgedRefreshTokens,
+		int purgedOutboxEvents,
+		int purgedUxTelemetryEvents
+	) {
+		if (purgedRefreshTokens + purgedOutboxEvents + purgedUxTelemetryEvents == 0) {
+			return;
+		}
+		log.info(
+			"Retention purge completed: tenantScope={} expiredRefreshTokens={} publishedOutboxEvents={} expiredUxTelemetryEvents={}",
+			scopedTenantId != null ? scopedTenantId : "ALL",
+			purgedRefreshTokens,
+			purgedOutboxEvents,
+			purgedUxTelemetryEvents
 		);
 	}
 

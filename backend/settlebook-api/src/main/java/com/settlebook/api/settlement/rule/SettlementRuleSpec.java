@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 고객사 정산 정책을 하드코딩하지 않고 JSONB로 버전 보관하면서도 부동소수점 오차와 잘못된 규칙 조합을 막아야 한다.
 // [동작] 모든 비율을 정수 만분율(10,000 bps = 100%)로 표현하고, 콤팩트 생성자에서 쿠폰 분담 합 10,000 bps,
@@ -53,25 +53,29 @@ public record SettlementRuleSpec(
 ) {
 	public SettlementRuleSpec {
 		ContractGuards.requireRange(businessDayCutoffHour, 0, 12, "businessDayCutoffHour");
-		if (platformCommissionBps.isEmpty()) {
+		platformCommissionBps = normalizePlatformCommissionBps(platformCommissionBps);
+	}
+
+	private static Map<String, Integer> normalizePlatformCommissionBps(Map<String, Integer> rawCommissionMap) {
+		if (rawCommissionMap.isEmpty()) {
 			throw new IllegalArgumentException("platformCommissionBps must not be empty");
 		}
 		Map<String, Integer> normalized = new LinkedHashMap<>();
-		for (Map.Entry<String, Integer> entry : platformCommissionBps.entrySet()) {
-			String key = entry.getKey();
-			Integer rate = entry.getValue();
-			if (key == null || key.isBlank()) {
-				throw new IllegalArgumentException("platformCommissionBps keys must not be blank");
-			}
-			if (rate == null || rate < 0 || rate > 5000) {
-				throw new IllegalArgumentException("Commission bps for " + key + " must be between 0 and 5000");
-			}
-			String upperKey = key.trim().toUpperCase(Locale.ROOT);
-			if (normalized.put(upperKey, rate) != null) {
-				throw new IllegalArgumentException("Duplicate platform commission key after normalization: " + upperKey);
-			}
+		for (Map.Entry<String, Integer> entry : rawCommissionMap.entrySet()) {
+			addNormalizedCommissionEntry(normalized, entry.getKey(), entry.getValue());
 		}
-		platformCommissionBps = Map.copyOf(normalized);
+		return Map.copyOf(normalized);
+	}
+
+	private static void addNormalizedCommissionEntry(Map<String, Integer> target, String key, Integer rate) {
+		ContractGuards.requireNonBlank(key, "platformCommissionBps key");
+		if (rate == null || rate < 0 || rate > 5000) {
+			throw new IllegalArgumentException("Commission bps for " + key + " must be between 0 and 5000");
+		}
+		String upperKey = key.trim().toUpperCase(Locale.ROOT);
+		if (target.put(upperKey, rate) != null) {
+			throw new IllegalArgumentException("Duplicate platform commission key after normalization: " + upperKey);
+		}
 	}
 	public enum VatCouponTreatment {
 		/** Deducts HQ/store coupon from taxable supply value (부가가치세법 매출에누리). */
@@ -137,17 +141,26 @@ public record SettlementRuleSpec(
 	) {
 		public RoyaltyPolicy {
 			ContractGuards.requireRange(flatRateBps, 0, 5000, "flatRateBps");
-			if (fixedFeePerOrderKrw < 0L || fixedFeePerOrderKrw > 10_000_000L) {
-				throw new IllegalArgumentException("fixedFeePerOrderKrw must be between 0 and 10000000");
-			}
+			ContractGuards.requireLongRange(fixedFeePerOrderKrw, 0L, 10_000_000L, "fixedFeePerOrderKrw");
 			ContractGuards.requireRange(topTierRateBps, 0, 5000, "topTierRateBps");
-			tiers = tiers == null ? List.of() : ContractGuards.immutableList(tiers, "tiers");
-			if (tiers.size() > 20) {
-				throw new IllegalArgumentException("tiers size must be <= 20, got " + tiers.size());
+			tiers = normalizeAndValidateTiers(type, tiers);
+		}
+
+		private static List<RoyaltyTier> normalizeAndValidateTiers(RoyaltyType type, List<RoyaltyTier> rawTiers) {
+			List<RoyaltyTier> immutableTiers = rawTiers == null
+				? List.of()
+				: ContractGuards.immutableList(rawTiers, "tiers");
+			if (immutableTiers.size() > 20) {
+				throw new IllegalArgumentException("tiers size must be <= 20, got " + immutableTiers.size());
 			}
-			if (type == RoyaltyType.TIERED_PROGRESSIVE && tiers.isEmpty()) {
+			if (type == RoyaltyType.TIERED_PROGRESSIVE && immutableTiers.isEmpty()) {
 				throw new IllegalArgumentException("TIERED_PROGRESSIVE royalty requires at least one tier");
 			}
+			validateUniqueTierThresholds(immutableTiers);
+			return immutableTiers;
+		}
+
+		private static void validateUniqueTierThresholds(List<RoyaltyTier> tiers) {
 			Set<Long> seenThresholds = new HashSet<>();
 			for (RoyaltyTier tier : tiers) {
 				if (!seenThresholds.add(tier.upToMonthlySalesKrw())) {

@@ -10,9 +10,9 @@
 // [왜] 로그인 성공·실패·잠금, 리프레시 토큰 재사용 폐기, 사용자 권한 변경, 웹훅 비밀키 회전, 대량 CSV·이식성
 //   다운로드, 회계 마감·보정·부분 환불 이력을 5대 법정 항목(식별자·접속일시·접속지 IP·처리 대상·수행 업무)으로
 //   위·변조 불가 저장소에 기록하고 테넌트 관리자가 직접 점검할 수 있어야 한다.
-// [동작] 현재 Spring Security 인증 주체와 HTTP 요청 클라이언트 IP를 자동 추출(이메일 마스킹 적용)하며,
-//   도메인 쓰기 트랜잭션과 원자 커밋하는 recordWithinTenantTransaction()과 인증 실패·다운로드 등 독립 커밋하는
-//   recordCommitted(), 그리고 조건부 감사 로그 조회(listAuditLogs)를 제공한다.
+// [동작] 현재 Spring Security 인증 주체(AuthenticatedActorResolver)와 HTTP 요청 클라이언트 IP를 자동 추출(이메일 마스킹 적용)하며,
+//   도메인 쓰기 트랜잭션과 원자 커밋하는 recordWithinTenantTransaction()과 독립 커밋하는 recordCommitted(),
+//   그리고 조건부 감사 로그 조회(listAuditLogs)·월간 점검 요약·CSV 내보내기를 제공한다.
 // [확인] ComplianceHardeningIntegrationTest, DtoContractGuardTest 및 ArchitectureBoundaryTest로 검증한다.
 // [한계] HTTP 요청 문맥 밖(스케줄러·직접 서비스 호출)에서는 clientIp를 'internal'로 기록한다.
 
@@ -21,6 +21,8 @@ package com.settlebook.api.audit;
 import com.settlebook.api.domain.audit.SecurityAuditLogEntity;
 import com.settlebook.api.domain.audit.SecurityAuditLogJpaRepository;
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.tenancy.AuthenticatedActor;
+import com.settlebook.api.tenancy.AuthenticatedActorResolver;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -37,10 +39,7 @@ import java.util.UUID;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -90,45 +89,12 @@ public class SecurityAuditService {
 	private final Clock clock;
 	private final MeterRegistry meterRegistry;
 
-	/**
-	 * Persists an immutable audit log entry inside the caller's already-active tenant RLS transaction,
-	 * ensuring domain state mutation and audit trail commit or roll back atomically without holding a second DB connection.
-	 */
 	public void recordWithinTenantTransaction(@NonNull UUID tenantId, @NonNull AuditEventCommand command) {
 		SecurityAuditLogEntity entity = buildEntity(tenantId, command);
 		auditLogJpaRepository.saveAndFlush(entity);
 		incrementMetric(entity.getEventCategory(), entity.getOutcome());
 	}
 
-	public void recordWithinTenantTransaction(
-		@NonNull UUID tenantId,
-		@Nullable UUID explicitActorUserId,
-		@Nullable String explicitActorEmail,
-		@Nullable String explicitActorRole,
-		@NonNull String eventCategory,
-		@NonNull String action,
-		@Nullable String targetType,
-		@Nullable String targetId,
-		@NonNull String outcome,
-		@Nullable String detail
-	) {
-		recordWithinTenantTransaction(tenantId, AuditEventCommand.withActor(
-			explicitActorUserId,
-			explicitActorEmail,
-			explicitActorRole,
-			eventCategory,
-			action,
-			targetType,
-			targetId,
-			outcome,
-			detail
-		));
-	}
-
-	/**
-	 * Persists an immutable audit log entry in an independent REQUIRES_NEW transaction under settlebook_app RLS.
-	 * Used for authentication failures, lockouts, refresh-token reuse detections, and read-only data exports.
-	 */
 	public void recordCommitted(@Nullable UUID tenantId, @NonNull AuditEventCommand command) {
 		SecurityAuditLogEntity entity = buildEntity(tenantId, command);
 		if (tenantId != null) {
@@ -137,31 +103,6 @@ public class SecurityAuditService {
 			tenantTx.executeWithoutTenantContext(() -> auditLogJpaRepository.saveAndFlush(entity));
 		}
 		incrementMetric(entity.getEventCategory(), entity.getOutcome());
-	}
-
-	public void recordCommitted(
-		@Nullable UUID tenantId,
-		@Nullable UUID explicitActorUserId,
-		@Nullable String explicitActorEmail,
-		@Nullable String explicitActorRole,
-		@NonNull String eventCategory,
-		@NonNull String action,
-		@Nullable String targetType,
-		@Nullable String targetId,
-		@NonNull String outcome,
-		@Nullable String detail
-	) {
-		recordCommitted(tenantId, AuditEventCommand.withActor(
-			explicitActorUserId,
-			explicitActorEmail,
-			explicitActorRole,
-			eventCategory,
-			action,
-			targetType,
-			targetId,
-			outcome,
-			detail
-		));
 	}
 
 	public List<SecurityAuditLogView> listAuditLogs(
@@ -173,8 +114,8 @@ public class SecurityAuditService {
 		int requestedLimit
 	) {
 		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "audit-logs");
-		String normalizedCategory = normalizeOptionalAllowed(category, ALLOWED_CATEGORIES, "category");
-		String normalizedOutcome = normalizeOptionalAllowed(outcome, ALLOWED_OUTCOMES, "outcome");
+		String normalizedCategory = ContractGuards.requireOptionalAllowed(category, ALLOWED_CATEGORIES, "category");
+		String normalizedOutcome = ContractGuards.requireOptionalAllowed(outcome, ALLOWED_OUTCOMES, "outcome");
 		int limit = Math.clamp(requestedLimit, MIN_LIMIT, MAX_LIMIT);
 		OffsetDateTime fromTs = from != null ? from.atStartOfDay().atOffset(ZoneOffset.UTC) : null;
 		OffsetDateTime toTs = to != null ? to.plusDays(1).atStartOfDay().atOffset(ZoneOffset.UTC).minusNanos(1) : null;
@@ -184,9 +125,6 @@ public class SecurityAuditService {
 		);
 	}
 
-	/**
-	 * Produces a PIPA Safety Measures Article 8(2) monthly inspection and anomaly summary for the selected window.
-	 */
 	public SecurityAuditSummaryView summarizeAuditLogs(
 		@NonNull UUID tenantId,
 		@Nullable LocalDate from,
@@ -207,9 +145,6 @@ public class SecurityAuditService {
 		});
 	}
 
-	/**
-	 * Records an immutable monthly access-log review sign-off entry (PIPA Art. 8(2) audit trail proof).
-	 */
 	public SecurityAuditLogView recordMonthlyInspection(
 		@NonNull UUID tenantId,
 		@NonNull String inspectionPeriod,
@@ -239,9 +174,6 @@ public class SecurityAuditService {
 		return toView(entity);
 	}
 
-	/**
-	 * Exports tenant security audit logs as formula-safe UTF-8 BOM CSV while recording the download event.
-	 */
 	public byte[] exportAuditLogsCsv(
 		@NonNull UUID tenantId,
 		@Nullable String category,
@@ -271,6 +203,21 @@ public class SecurityAuditService {
 		return auditRepository.findAuditLogs(tenantId, null, null, null, null, bounded);
 	}
 
+	public static String maskEmail(@Nullable String rawEmail) {
+		if (rawEmail == null || rawEmail.isBlank()) {
+			return "***";
+		}
+		String trimmed = rawEmail.trim();
+		int atIndex = trimmed.indexOf('@');
+		if (atIndex < 0) {
+			return trimmed.length() <= 2 ? "***" : trimmed.charAt(0) + "***";
+		}
+		if (atIndex <= 1) {
+			return "***" + trimmed.substring(atIndex);
+		}
+		return trimmed.charAt(0) + "***" + trimmed.substring(atIndex);
+	}
+
 	private void incrementMetric(String category, String outcome) {
 		meterRegistry.counter(
 			"settlebook.security.audit.events.total",
@@ -289,7 +236,6 @@ public class SecurityAuditService {
 		String cleanOutcome = ContractGuards.requireAllowed(
 			command.outcome().trim().toUpperCase(Locale.ROOT), ALLOWED_OUTCOMES, "outcome"
 		);
-
 		ActorSnapshot resolvedActor = resolveActor(
 			command.explicitActorUserId(), command.explicitActorEmail(), command.explicitActorRole()
 		);
@@ -335,32 +281,15 @@ public class SecurityAuditService {
 		@Nullable String explicitEmail,
 		@Nullable String explicitRole
 	) {
-		ActorSnapshot contextActor = extractActorFromSecurityContext(
-			SecurityContextHolder.getContext().getAuthentication()
+		AuthenticatedActor contextActor = AuthenticatedActorResolver.resolve(
+			SecurityContextHolder.getContext().getAuthentication(),
+			"anonymous",
+			"ANONYMOUS"
 		);
 		UUID resolvedUserId = explicitUserId != null ? explicitUserId : contextActor.userId();
-		String resolvedEmail = firstNonBlank(explicitEmail, contextActor.email(), "anonymous");
+		String resolvedEmail = firstNonBlank(explicitEmail, contextActor.label(), "anonymous");
 		String resolvedRole = firstNonBlank(explicitRole, contextActor.role(), "ANONYMOUS");
 		return new ActorSnapshot(resolvedUserId, resolvedEmail.trim(), resolvedRole.trim());
-	}
-
-	private static ActorSnapshot extractActorFromSecurityContext(@Nullable Authentication authentication) {
-		if (authentication instanceof JwtAuthenticationToken jwtAuthentication) {
-			return new ActorSnapshot(
-				parseUuidOrNull(jwtAuthentication.getToken().getSubject()),
-				jwtAuthentication.getToken().getClaimAsString("email"),
-				jwtAuthentication.getToken().getClaimAsString("role")
-			);
-		}
-		if (authentication != null) {
-			String primaryRole = authentication.getAuthorities().stream()
-				.map(GrantedAuthority::getAuthority)
-				.map(authority -> authority.startsWith("ROLE_") ? authority.substring(5) : authority)
-				.findFirst()
-				.orElse("ANONYMOUS");
-			return new ActorSnapshot(null, authentication.getName(), primaryRole);
-		}
-		return new ActorSnapshot(null, null, null);
 	}
 
 	private static String firstNonBlank(@Nullable String primary, @Nullable String secondary, String fallback) {
@@ -371,24 +300,6 @@ public class SecurityAuditService {
 			return secondary;
 		}
 		return fallback;
-	}
-
-	public static String maskEmail(@Nullable String rawEmail) {
-		if (rawEmail == null || rawEmail.isBlank()) {
-			return "***";
-		}
-		String trimmed = rawEmail.trim();
-		int atIndex = trimmed.indexOf('@');
-		if (atIndex < 0) {
-			if (trimmed.length() <= 2) {
-				return "***";
-			}
-			return trimmed.charAt(0) + "***";
-		}
-		if (atIndex <= 1) {
-			return "***" + trimmed.substring(atIndex);
-		}
-		return trimmed.charAt(0) + "***" + trimmed.substring(atIndex);
 	}
 
 	private static String resolveClientIp() {
@@ -402,29 +313,8 @@ public class SecurityAuditService {
 		return "internal";
 	}
 
-	private static @Nullable String normalizeOptionalAllowed(@Nullable String raw, Set<String> allowed, String field) {
-		if (raw == null || raw.isBlank()) {
-			return null;
-		}
-		return ContractGuards.requireAllowed(raw.trim().toUpperCase(Locale.ROOT), allowed, field);
-	}
-
-	private static @Nullable UUID parseUuidOrNull(@Nullable String raw) {
-		if (raw == null || raw.isBlank()) {
-			return null;
-		}
-		try {
-			return UUID.fromString(raw.trim());
-		} catch (IllegalArgumentException ignored) {
-			return null;
-		}
-	}
-
 	private static String truncate(String value, int maxLen) {
-		if (value.length() <= maxLen) {
-			return value;
-		}
-		return value.substring(0, maxLen);
+		return value.length() <= maxLen ? value : value.substring(0, maxLen);
 	}
 
 	private static @Nullable String truncateNullable(@Nullable String value, int maxLen) {

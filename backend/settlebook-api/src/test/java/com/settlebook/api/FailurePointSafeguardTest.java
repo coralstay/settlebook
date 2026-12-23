@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-23'
 // ---
 // [왜] Settlebook 운영 장애 포인트인 64비트 정수 절삭, 컬럼 길이 초과 409 오판, 계정과목 중복으로 인한 3자 대사 거짓 불일치,
 //   수년 치 파티션 풀스캔, 잘못된 회로 차단기 설정이 회귀하지 않도록 경계값 단위 테스트로 고정해야 한다.
@@ -47,6 +47,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -164,17 +165,11 @@ class FailurePointSafeguardTest {
 		@Test
 		void ingestionServiceRejectsBlankAndNonObjectPayloadsBeforeOpeningTransaction() {
 			TenantTransactionExecutor tenantTx = mock(TenantTransactionExecutor.class);
-			DeliveryEventIngestionService service = new DeliveryEventIngestionService(
+			DeliveryEventIngestionService service = DeliveryEventIngestionService.forPreTransactionGuardTest(
 				new DeliveryPlatformNormalizerRegistry(List.of(baemin, coupang)),
-				mock(TenantSettlementRuleRepository.class),
-				mock(SettlementCalculationEngine.class),
-				null,
-				null,
-				mock(AccountingPeriodJpaRepository.class),
 				tenantTx,
 				OBJECT_MAPPER,
-				FIXED_CLOCK,
-				event -> {}
+				FIXED_CLOCK
 			);
 			UUID tenantId = UUID.randomUUID();
 
@@ -284,6 +279,41 @@ class FailurePointSafeguardTest {
 				.isInstanceOf(IllegalArgumentException.class);
 			assertThatThrownBy(() -> ContractGuards.requireBusinessDateWindow(LocalDate.of(2036, 1, 1), "businessDate"))
 				.isInstanceOf(IllegalArgumentException.class);
+
+			// Extended ContractGuards helpers (optional max length, optional allowed, pattern, long/finite ranges)
+			assertThat(ContractGuards.requireOptionalMaxLength(null, 4, "opt")).isNull();
+			assertThat(ContractGuards.requireOptionalMaxLength("abcd", 4, "opt")).isEqualTo("abcd");
+			assertThatThrownBy(() -> ContractGuards.requireOptionalMaxLength("abcde", 4, "opt"))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThat(ContractGuards.requireOptionalAllowed(null, Set.of("A", "B"), "optAllowed")).isNull();
+			assertThat(ContractGuards.requireOptionalAllowed("A", Set.of("A", "B"), "optAllowed")).isEqualTo("A");
+			assertThatThrownBy(() -> ContractGuards.requireOptionalAllowed("C", Set.of("A", "B"), "optAllowed"))
+				.isInstanceOf(IllegalArgumentException.class);
+			java.util.regex.Pattern alphaNumeric = java.util.regex.Pattern.compile("^[a-z0-9]+$");
+			assertThat(ContractGuards.requirePattern("abc12", alphaNumeric, "key", "alphanumeric")).isEqualTo("abc12");
+			assertThatThrownBy(() -> ContractGuards.requirePattern("BAD!", alphaNumeric, "key", "alphanumeric"))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThat(ContractGuards.requireLongRange(0L, 0L, 10L, "longField")).isZero();
+			assertThat(ContractGuards.requireLongRange(10L, 0L, 10L, "longField")).isEqualTo(10L);
+			assertThatThrownBy(() -> ContractGuards.requireLongRange(-1L, 0L, 10L, "longField"))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> ContractGuards.requireLongRange(11L, 0L, 10L, "longField"))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThat(ContractGuards.requireFiniteNonNegative(0.0, "rate")).isZero();
+			assertThatThrownBy(() -> ContractGuards.requireFiniteNonNegative(-0.01, "rate"))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> ContractGuards.requireFiniteNonNegative(Double.NaN, "rate"))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> ContractGuards.requireFiniteNonNegative(Double.POSITIVE_INFINITY, "rate"))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThat(ContractGuards.requireFiniteRange(0.0, 0.0, 1.0, "prob")).isZero();
+			assertThat(ContractGuards.requireFiniteRange(1.0, 0.0, 1.0, "prob")).isEqualTo(1.0);
+			assertThatThrownBy(() -> ContractGuards.requireFiniteRange(-0.1, 0.0, 1.0, "prob"))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> ContractGuards.requireFiniteRange(1.1, 0.0, 1.0, "prob"))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> ContractGuards.requireFiniteRange(Double.NaN, 0.0, 1.0, "prob"))
+				.isInstanceOf(IllegalArgumentException.class);
 		}
 
 		@Test
@@ -291,7 +321,7 @@ class FailurePointSafeguardTest {
 			TenantTransactionExecutor tenantTx = mock(TenantTransactionExecutor.class);
 			SettlementReportService reportService = new SettlementReportService(null, tenantTx, null);
 			ReconciliationService reconciliationService = new ReconciliationService(
-				null, tenantTx, null, new SimpleMeterRegistry(), FIXED_CLOCK
+				null, null, null, tenantTx, null, new SimpleMeterRegistry(), FIXED_CLOCK
 			);
 			UUID tenantId = UUID.randomUUID();
 
@@ -322,16 +352,32 @@ class FailurePointSafeguardTest {
 			OffsetDateTime now = OffsetDateTime.ofInstant(FIXED_CLOCK.instant(), ZoneOffset.UTC);
 
 			assertThatThrownBy(() -> ReconciliationSnapshot.evaluate(
-				UUID.randomUUID(), UUID.randomUUID(), LocalDate.of(2026, 12, 17),
-				MoneyKrw.ZERO, MoneyKrw.ZERO, null, MoneyKrw.ZERO, MoneyKrw.ZERO,
-				MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, 0, 0, 0, now
+				new ReconciliationSnapshot.ReconciliationEvaluationCommand(
+					new ReconciliationSnapshot.ReconciliationScope(
+						UUID.randomUUID(), UUID.randomUUID(), LocalDate.of(2026, 12, 17), now
+					),
+					new ReconciliationSnapshot.LedgerBookSummary(
+						MoneyKrw.ZERO, MoneyKrw.ZERO, null, MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO
+					),
+					new ReconciliationSnapshot.VoucherDispatchSummary(
+						MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, 0, 0, 0, 0, 0
+					)
+				)
 			)).isInstanceOf(NullPointerException.class)
 				.hasMessageContaining("ledgerOriginal");
 
 			assertThatThrownBy(() -> ReconciliationSnapshot.evaluate(
-				UUID.randomUUID(), UUID.randomUUID(), LocalDate.of(2026, 12, 17),
-				MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO,
-				MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, Integer.MAX_VALUE, 1, 0, now
+				new ReconciliationSnapshot.ReconciliationEvaluationCommand(
+					new ReconciliationSnapshot.ReconciliationScope(
+						UUID.randomUUID(), UUID.randomUUID(), LocalDate.of(2026, 12, 17), now
+					),
+					new ReconciliationSnapshot.LedgerBookSummary(
+						MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO
+					),
+					new ReconciliationSnapshot.VoucherDispatchSummary(
+						MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, Integer.MAX_VALUE, 0, 1, 0, 0
+					)
+				)
 			)).isInstanceOf(ArithmeticException.class);
 		}
 

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 환경·역할·테넌트·점진적 비율 조건이 결합될 때 절차적 if 분기 대신 불변 규칙 객체와
 //   불 대수 합성자(and/or/negate)로 정책을 선언하면 테스트 용이성과 확장성이 크게 높아진다.
@@ -184,19 +184,25 @@ public sealed interface ActivationRule permits
 
 		@Override
 		public RuleDecision evaluate(String flagKey, EvaluationContext context) {
-			String tenantId = attributeString(context, "tenantId").trim();
-			if (tenantId.isEmpty() && context != null && context.getTargetingKey() != null) {
-				String fallbackKey = context.getTargetingKey().trim();
-				if (!fallbackKey.startsWith("cohort:") && !fallbackKey.startsWith("role:")) {
-					tenantId = fallbackKey;
-				}
-			}
+			String tenantId = resolveTenantId(context);
 			boolean matched = !tenantId.isEmpty() && allowedTenants.contains(tenantId);
 			return new RuleDecision(
 				matched,
 				matched ? Reason.TARGETING_MATCH : Reason.DEFAULT,
 				"tenant_allowlist"
 			);
+		}
+
+		private static String resolveTenantId(EvaluationContext context) {
+			String tenantId = attributeString(context, "tenantId").trim();
+			if (!tenantId.isEmpty() || context == null || context.getTargetingKey() == null) {
+				return tenantId;
+			}
+			String fallbackKey = context.getTargetingKey().trim();
+			if (fallbackKey.startsWith("cohort:") || fallbackKey.startsWith("role:")) {
+				return "";
+			}
+			return fallbackKey;
 		}
 	}
 

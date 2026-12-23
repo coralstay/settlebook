@@ -31,11 +31,37 @@ class PartialRefundCalculatorTest {
 
 	private final RoundingStrategy halfUp = new RoundingStrategyRegistry().resolve(SettlementRuleSpec.RoundingMode.HALF_UP);
 
+	private static PartialRefundCalculator.PartialRefundInput refundInput(
+		long grossAmountKrw,
+		long deliveryFeeKrw,
+		long vatExemptKrw,
+		long netPaymentKrw,
+		long alreadyRefundedKrw,
+		long originalVatKrw,
+		long alreadyRefundedVatKrw,
+		long refundAmountKrw,
+		RoundingStrategy rounding
+	) {
+		long fallbackTaxableGrossKrw = Math.max(0L, grossAmountKrw - vatExemptKrw);
+		return new PartialRefundCalculator.PartialRefundInput(
+			MoneyKrw.of(grossAmountKrw),
+			MoneyKrw.of(deliveryFeeKrw),
+			MoneyKrw.of(vatExemptKrw),
+			MoneyKrw.of(netPaymentKrw),
+			MoneyKrw.of(alreadyRefundedKrw),
+			MoneyKrw.of(originalVatKrw),
+			MoneyKrw.of(fallbackTaxableGrossKrw),
+			MoneyKrw.of(alreadyRefundedVatKrw),
+			MoneyKrw.of(refundAmountKrw),
+			rounding
+		);
+	}
+
 	@Test
 	void splitsGoodsAndDeliveryRefundAndTransitionsToCancelledAtZeroRemaining() {
 		// Order: gross=30,000, delivery=3,000, netPayment=33,000, originalVat=2,727
 		var first = PartialRefundCalculator.calculate(
-			30_000L, 3_000L, 0L, 33_000L, 0L, 2_727L, 0L, 11_000L, halfUp
+			refundInput(30_000L, 3_000L, 0L, 33_000L, 0L, 2_727L, 0L, 11_000L, halfUp)
 		);
 		assertThat(first.goodsRefundKrw()).isEqualTo(11_000L);
 		assertThat(first.deliveryRefundKrw()).isZero();
@@ -46,7 +72,7 @@ class PartialRefundCalculatorTest {
 
 		// Second refund consumes remaining goods (19,000) + full delivery fee (3,000) = 22,000 -> CANCELLED
 		var second = PartialRefundCalculator.calculate(
-			30_000L, 3_000L, 0L, 33_000L, 11_000L, 2_727L, 1_000L, 22_000L, halfUp
+			refundInput(30_000L, 3_000L, 0L, 33_000L, 11_000L, 2_727L, 1_000L, 22_000L, halfUp)
 		);
 		assertThat(second.goodsRefundKrw()).isEqualTo(19_000L);
 		assertThat(second.deliveryRefundKrw()).isEqualTo(3_000L);
@@ -60,7 +86,7 @@ class PartialRefundCalculatorTest {
 	void proratesMixedTaxableAndExemptGoodsWithoutFloatingPointAndRespectsVatCap() {
 		// 50% taxable (11,000), 50% exempt (11,000), gross=22,000, originalVat=1,000
 		var mixed = PartialRefundCalculator.calculate(
-			22_000L, 0L, 11_000L, 22_000L, 0L, 1_000L, 0L, 11_000L, halfUp
+			refundInput(22_000L, 0L, 11_000L, 22_000L, 0L, 1_000L, 0L, 11_000L, halfUp)
 		);
 		// Taxable portion of 11,000 refund is 5,500 -> supply 5,000 + vat 500
 		assertThat(mixed.refundVatKrw()).isEqualTo(500L);
@@ -68,7 +94,7 @@ class PartialRefundCalculatorTest {
 
 		// Fully VAT-exempt order produces zero VAT
 		var exempt = PartialRefundCalculator.calculate(
-			20_000L, 0L, 20_000L, 20_000L, 0L, 0L, 0L, 10_000L, halfUp
+			refundInput(20_000L, 0L, 20_000L, 20_000L, 0L, 0L, 0L, 10_000L, halfUp)
 		);
 		assertThat(exempt.refundVatKrw()).isZero();
 		assertThat(exempt.refundSupplyKrw()).isEqualTo(10_000L);
@@ -99,8 +125,7 @@ class PartialRefundCalculatorTest {
 		assertThat(firstHalf.refundSupplyKrw()).isEqualTo(10_500L);
 		assertThat(firstHalf.nextStatus()).isEqualTo(OrderStatus.PARTIALLY_CANCELLED);
 
-		// Multi-installment odd split (3 x 3,333 + final 1 KRW on 10,000 taxable order, originalVat=909):
-		// First 3 refunds of 3,333 each refund VAT=303 (sum=909), or if 3 x 3,000 (VAT 273*3=819) + final 1,000 -> final clears remaining 90 KRW.
+		// Multi-installment odd split (3 x 3,000 + final 1,000 -> final clears remaining 90 KRW).
 		var finalInstallment = PartialRefundCalculator.calculate(new PartialRefundCalculator.PartialRefundInput(
 			MoneyKrw.of(10_000L),
 			MoneyKrw.ZERO,
@@ -203,15 +228,15 @@ class PartialRefundCalculatorTest {
 	@Test
 	void rejectsNonPositiveOrOverRefundAndNonRefundableOrders() {
 		assertThatThrownBy(() -> PartialRefundCalculator.calculate(
-			10_000L, 0L, 0L, 10_000L, 0L, 909L, 0L, 0L, halfUp
+			refundInput(10_000L, 0L, 0L, 10_000L, 0L, 909L, 0L, 0L, halfUp)
 		)).isInstanceOf(IllegalArgumentException.class);
 
 		assertThatThrownBy(() -> PartialRefundCalculator.calculate(
-			10_000L, 0L, 0L, 0L, 0L, 0L, 0L, 1_000L, halfUp
+			refundInput(10_000L, 0L, 0L, 0L, 0L, 0L, 0L, 1_000L, halfUp)
 		)).isInstanceOf(IllegalStateException.class);
 
 		assertThatThrownBy(() -> PartialRefundCalculator.calculate(
-			10_000L, 0L, 0L, 10_000L, 6_000L, 909L, 500L, 5_000L, halfUp
+			refundInput(10_000L, 0L, 0L, 10_000L, 6_000L, 909L, 500L, 5_000L, halfUp)
 		)).isInstanceOf(IllegalStateException.class)
 			.hasMessageContaining("exceeds remaining refundable amount");
 	}

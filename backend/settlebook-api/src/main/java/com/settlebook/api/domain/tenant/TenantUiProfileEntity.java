@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 설정 주도 단일 UI 원칙 아래 각 테넌트의 공개 포털 브랜딩과 허용 메뉴 구성을 코드 하드코딩 없이
 //   PostgreSQL 18 행 수준 보안(RLS)과 낙관적 잠금(@Version)으로 관리해야 한다.
@@ -92,49 +92,65 @@ public class TenantUiProfileEntity extends AssignedIdEntity<UUID> {
 		this.tenantId = Objects.requireNonNull(tenantId, "tenantId must not be null");
 		this.createdAt = Objects.requireNonNull(currentInstant, "currentInstant must not be null");
 		updateProfile(
-			displayName,
-			brandAccentToken,
-			landingHeadline,
-			landingSubheadline,
-			defaultHomeRoute,
-			featureEntitlementsJson,
+			new UiProfileSpec(
+				displayName,
+				brandAccentToken,
+				landingHeadline,
+				landingSubheadline,
+				defaultHomeRoute,
+				featureEntitlementsJson
+			),
 			actorLabel,
 			currentInstant
 		);
 	}
 
-	public void updateProfile(
-		String nextDisplayName,
-		String nextAccentToken,
-		String nextLandingHeadline,
-		String nextLandingSubheadline,
-		String nextDefaultHomeRoute,
-		String nextFeatureEntitlementsJson,
-		String actorLabel,
-		Instant updatedAtInstant
-	) {
-		this.displayName = requireBoundedText(nextDisplayName, 120, "displayName");
+	public void updateProfile(UiProfileSpec spec, String actorLabel, Instant updatedAtInstant) {
+		Objects.requireNonNull(spec, "spec must not be null");
+		this.displayName = requireBoundedText(spec.displayName(), 120, "displayName");
+		this.brandAccentToken = normalizeAccentToken(spec.brandAccentToken());
+		this.landingHeadline = requireBoundedText(spec.landingHeadline(), 160, "landingHeadline");
+		this.landingSubheadline = requireBoundedText(spec.landingSubheadline(), 320, "landingSubheadline");
+		this.defaultHomeRoute = normalizeHomeRoute(spec.defaultHomeRoute());
+		this.featureEntitlementsJson = normalizeEntitlementsJson(spec.featureEntitlementsJson());
+		this.updatedBy = requireBoundedText(actorLabel, 120, "actorLabel");
+		this.updatedAt = Objects.requireNonNull(updatedAtInstant, "updatedAtInstant must not be null");
+	}
+
+	private static String normalizeAccentToken(String nextAccentToken) {
 		String normalizedAccent = nextAccentToken == null ? "" : nextAccentToken.trim().toLowerCase(Locale.ROOT);
 		if (!ALLOWED_ACCENT_TOKENS.contains(normalizedAccent)) {
 			throw new IllegalArgumentException("brandAccentToken must be one of " + ALLOWED_ACCENT_TOKENS);
 		}
-		this.brandAccentToken = normalizedAccent;
-		this.landingHeadline = requireBoundedText(nextLandingHeadline, 160, "landingHeadline");
-		this.landingSubheadline = requireBoundedText(nextLandingSubheadline, 320, "landingSubheadline");
+		return normalizedAccent;
+	}
+
+	private static String normalizeHomeRoute(String nextDefaultHomeRoute) {
 		String normalizedRoute = nextDefaultHomeRoute == null ? "/" : nextDefaultHomeRoute.trim();
 		if (!ALLOWED_HOME_ROUTES.contains(normalizedRoute)) {
 			throw new IllegalArgumentException("defaultHomeRoute must be one of " + ALLOWED_HOME_ROUTES);
 		}
-		this.defaultHomeRoute = normalizedRoute;
+		return normalizedRoute;
+	}
+
+	private static String normalizeEntitlementsJson(String nextFeatureEntitlementsJson) {
 		String normalizedJson = (nextFeatureEntitlementsJson == null || nextFeatureEntitlementsJson.isBlank())
 			? "{}"
 			: nextFeatureEntitlementsJson.trim();
 		if (!normalizedJson.startsWith("{") || !normalizedJson.endsWith("}") || normalizedJson.length() > 4096) {
 			throw new IllegalArgumentException("featureEntitlementsJson must be a JSON object <= 4096 chars");
 		}
-		this.featureEntitlementsJson = normalizedJson;
-		this.updatedBy = requireBoundedText(actorLabel, 120, "actorLabel");
-		this.updatedAt = Objects.requireNonNull(updatedAtInstant, "updatedAtInstant must not be null");
+		return normalizedJson;
+	}
+
+	public record UiProfileSpec(
+		String displayName,
+		String brandAccentToken,
+		String landingHeadline,
+		String landingSubheadline,
+		String defaultHomeRoute,
+		String featureEntitlementsJson
+	) {
 	}
 
 	private static String requireBoundedText(String rawValue, int maxLength, String fieldName) {

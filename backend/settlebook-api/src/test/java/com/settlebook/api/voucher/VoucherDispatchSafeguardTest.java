@@ -1,15 +1,15 @@
 // ---
 // title: settlebook-api/test/VoucherDispatchSafeguardTest
 // description: '외부 회계 전표 빈 200 응답 회로 차단기 실패 집계 및 OPEN 상태 일괄 재전송 사전 단락 단위 테스트'
-// authors: [coralstay]
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 외부 회계 시스템이 HTTP 200을 반환하면서 본문이나 externalVoucherNo를 누락하거나 128자를 초과할 때 회로 차단기가
 //   성공으로 오인하지 않고 실패로 집계해야 하며, 이미 OPEN인 회로 차단기에서 일괄 재전송이 불필요한 DB 조회를 생략해야 한다.
-// [동작] 준비: 실제 Resilience4j CircuitBreaker·모의 AccountingErpClient·VoucherRepository 구성 →
+// [동작] 준비: 실제 Resilience4j CircuitBreaker·ErpVoucherGateway·모의 AccountingErpClient·VoucherCommandRepository 구성 →
 //   실행: 빈 응답·공백 번호·과대 번호 전송 및 OPEN 상태 일괄 재전송 → 단언: FAILED/DEAD_LETTER 전이·회로 차단기 실패 카운트 증가·사전 단락.
 // [확인] ./gradlew :settlebook-api:test --tests com.settlebook.api.voucher.VoucherDispatchSafeguardTest 실행으로 검증한다.
 // [한계] 실제 외부 시뮬레이터 HTTP 네트워크 지연은 M3EndToEndPipelineIntegrationTest가 검증한다.
@@ -52,9 +52,23 @@ class VoucherDispatchSafeguardTest {
 
 	private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-12-17T06:00:00Z"), ZoneOffset.UTC);
 
+	private static VoucherDispatchService buildService(
+		VoucherCommandRepository commandRepo,
+		VoucherQueryRepository queryRepo,
+		TenantTransactionExecutor tenantTx,
+		AccountingErpClient erpClient,
+		CircuitBreaker circuitBreaker,
+		ErpClientProperties props
+	) {
+		ErpVoucherGateway gateway = new ErpVoucherGateway(erpClient, circuitBreaker, new Semaphore(5, true), props);
+		DailyStoreBatchVoucherService batchService = mock(DailyStoreBatchVoucherService.class);
+		return new VoucherDispatchService(commandRepo, queryRepo, batchService, gateway, tenantTx, FIXED_CLOCK, null);
+	}
+
 	@Test
 	void emptyOrOversizedExternalVoucherNoCountsAsCircuitBreakerFailureAndTransitionsVoucher() {
-		VoucherRepository repo = mock(VoucherRepository.class);
+		VoucherCommandRepository commandRepo = mock(VoucherCommandRepository.class);
+		VoucherQueryRepository queryRepo = mock(VoucherQueryRepository.class);
 		TenantTransactionExecutor tenantTx = mock(TenantTransactionExecutor.class);
 		AccountingErpClient erpClient = mock(AccountingErpClient.class);
 		ErpClientProperties props = new ErpClientProperties(
@@ -67,9 +81,7 @@ class VoucherDispatchSafeguardTest {
 			new ErpClientProperties.CircuitBreakerSettings(2, 50.0f, Duration.ofSeconds(30), 1)
 		);
 		CircuitBreaker cb = new ErpClientConfig().accountingErpCircuitBreaker(props, new SimpleMeterRegistry());
-		VoucherDispatchService service = new VoucherDispatchService(
-			repo, tenantTx, erpClient, cb, new Semaphore(5, true), props, FIXED_CLOCK
-		);
+		VoucherDispatchService service = buildService(commandRepo, queryRepo, tenantTx, erpClient, cb, props);
 
 		UUID tenantId = UUID.randomUUID();
 		UUID voucherId = UUID.randomUUID();
@@ -84,13 +96,13 @@ class VoucherDispatchSafeguardTest {
 		AccountingVoucher liveVoucher = AccountingVoucher.createPending(
 			voucherId, tenantId, LocalDate.of(2026, 12, 17), UUID.randomUUID(), "VCH:1", "ERP_SIM", now
 		);
-		when(repo.findForDispatch(tenantId, voucherId)).thenAnswer(inv -> {
+		when(commandRepo.findForDispatch(tenantId, voucherId)).thenAnswer(inv -> {
 			var req = new AccountingErpClient.ErpVoucherRequest(
 				tenantId, "VCH:1", LocalDate.of(2026, 12, 17), "ORIGINAL", "desc", List.of()
 			);
-			return Optional.of(new VoucherRepository.VoucherDispatchBundle(liveVoucher, req));
+			return Optional.of(new VoucherCommandRepository.VoucherDispatchBundle(liveVoucher, req));
 		});
-		when(repo.findByIdForUpdate(voucherId)).thenAnswer(inv -> Optional.of(liveVoucher));
+		when(commandRepo.findByIdForUpdate(voucherId)).thenAnswer(inv -> Optional.of(liveVoucher));
 
 		// Call 1: HTTP 200 with blank externalVoucherNo -> FAILED + CB failure #1
 		when(erpClient.postVoucher(any()))
@@ -112,7 +124,8 @@ class VoucherDispatchSafeguardTest {
 
 	@Test
 	void batchReplayShortCircuitsImmediatelyWhenCircuitBreakerIsAlreadyOpen() {
-		VoucherRepository repo = mock(VoucherRepository.class);
+		VoucherCommandRepository commandRepo = mock(VoucherCommandRepository.class);
+		VoucherQueryRepository queryRepo = mock(VoucherQueryRepository.class);
 		TenantTransactionExecutor tenantTx = mock(TenantTransactionExecutor.class);
 		AccountingErpClient erpClient = mock(AccountingErpClient.class);
 		ErpClientProperties props = new ErpClientProperties(
@@ -127,19 +140,18 @@ class VoucherDispatchSafeguardTest {
 		CircuitBreaker cb = new ErpClientConfig().accountingErpCircuitBreaker(props, new SimpleMeterRegistry());
 		cb.transitionToOpenState();
 
-		VoucherDispatchService service = new VoucherDispatchService(
-			repo, tenantTx, erpClient, cb, new Semaphore(5, true), props, FIXED_CLOCK
-		);
+		VoucherDispatchService service = buildService(commandRepo, queryRepo, tenantTx, erpClient, cb, props);
 
 		List<VoucherDispatchService.DispatchOutcome> outcomes = service.replayFailedAndDeadLetter(UUID.randomUUID());
 
 		assertThat(outcomes).isEmpty();
-		verifyNoInteractions(tenantTx, repo, erpClient);
+		verifyNoInteractions(tenantTx, commandRepo, queryRepo, erpClient);
 	}
 
 	@Test
 	void singleFlightCoalescingIsScopedByTenantAndPreventsCrossTenantRlsBypass() throws Exception {
-		VoucherRepository repo = mock(VoucherRepository.class);
+		VoucherCommandRepository commandRepo = mock(VoucherCommandRepository.class);
+		VoucherQueryRepository queryRepo = mock(VoucherQueryRepository.class);
 		TenantTransactionExecutor tenantTx = mock(TenantTransactionExecutor.class);
 		AccountingErpClient erpClient = mock(AccountingErpClient.class);
 		ErpClientProperties props = new ErpClientProperties(
@@ -152,9 +164,7 @@ class VoucherDispatchSafeguardTest {
 			new ErpClientProperties.CircuitBreakerSettings(4, 50.0f, Duration.ofSeconds(30), 1)
 		);
 		CircuitBreaker cb = new ErpClientConfig().accountingErpCircuitBreaker(props, new SimpleMeterRegistry());
-		VoucherDispatchService service = new VoucherDispatchService(
-			repo, tenantTx, erpClient, cb, new Semaphore(5, true), props, FIXED_CLOCK
-		);
+		VoucherDispatchService service = buildService(commandRepo, queryRepo, tenantTx, erpClient, cb, props);
 
 		UUID tenantA = UUID.randomUUID();
 		UUID tenantB = UUID.randomUUID();
@@ -170,14 +180,14 @@ class VoucherDispatchSafeguardTest {
 		AccountingVoucher voucher = AccountingVoucher.createPending(
 			voucherA, tenantA, LocalDate.of(2026, 12, 19), UUID.randomUUID(), "VCH:TENANT-A", "ERP_SIM", now
 		);
-		when(repo.findForDispatch(tenantA, voucherA)).thenAnswer(inv -> {
+		when(commandRepo.findForDispatch(tenantA, voucherA)).thenAnswer(inv -> {
 			var req = new AccountingErpClient.ErpVoucherRequest(
 				tenantA, "VCH:TENANT-A", LocalDate.of(2026, 12, 19), "ORIGINAL", "desc", List.of()
 			);
-			return Optional.of(new VoucherRepository.VoucherDispatchBundle(voucher, req));
+			return Optional.of(new VoucherCommandRepository.VoucherDispatchBundle(voucher, req));
 		});
-		when(repo.findForDispatch(tenantB, voucherA)).thenReturn(Optional.empty());
-		when(repo.findByIdForUpdate(voucherA)).thenAnswer(inv -> Optional.of(voucher));
+		when(commandRepo.findForDispatch(tenantB, voucherA)).thenReturn(Optional.empty());
+		when(commandRepo.findByIdForUpdate(voucherA)).thenAnswer(inv -> Optional.of(voucher));
 
 		CountDownLatch tenantAInErp = new CountDownLatch(1);
 		CountDownLatch releaseTenantA = new CountDownLatch(1);
@@ -204,7 +214,8 @@ class VoucherDispatchSafeguardTest {
 
 	@Test
 	void readBeforeRetryProbeIsSkippedWhenCircuitBreakerIsOpen() {
-		VoucherRepository repo = mock(VoucherRepository.class);
+		VoucherCommandRepository commandRepo = mock(VoucherCommandRepository.class);
+		VoucherQueryRepository queryRepo = mock(VoucherQueryRepository.class);
 		TenantTransactionExecutor tenantTx = mock(TenantTransactionExecutor.class);
 		AccountingErpClient erpClient = mock(AccountingErpClient.class);
 		ErpClientProperties props = new ErpClientProperties(
@@ -218,9 +229,7 @@ class VoucherDispatchSafeguardTest {
 		);
 		CircuitBreaker cb = new ErpClientConfig().accountingErpCircuitBreaker(props, new SimpleMeterRegistry());
 		cb.transitionToOpenState();
-		VoucherDispatchService service = new VoucherDispatchService(
-			repo, tenantTx, erpClient, cb, new Semaphore(5, true), props, FIXED_CLOCK
-		);
+		VoucherDispatchService service = buildService(commandRepo, queryRepo, tenantTx, erpClient, cb, props);
 
 		UUID tenantId = UUID.randomUUID();
 		UUID voucherId = UUID.randomUUID();
@@ -235,13 +244,15 @@ class VoucherDispatchSafeguardTest {
 			Supplier<Object> action = inv.getArgument(1);
 			return action.get();
 		});
-		when(repo.findForDispatch(tenantId, voucherId)).thenReturn(Optional.of(new VoucherRepository.VoucherDispatchBundle(
-			failedVoucher,
-			new AccountingErpClient.ErpVoucherRequest(
-				tenantId, "VCH:OPEN", LocalDate.of(2026, 12, 19), "ORIGINAL", "desc", List.of()
-			)
-		)));
-		when(repo.findByIdForUpdate(voucherId)).thenReturn(Optional.of(failedVoucher));
+		when(commandRepo.findForDispatch(tenantId, voucherId)).thenReturn(
+			Optional.of(new VoucherCommandRepository.VoucherDispatchBundle(
+				failedVoucher,
+				new AccountingErpClient.ErpVoucherRequest(
+					tenantId, "VCH:OPEN", LocalDate.of(2026, 12, 19), "ORIGINAL", "desc", List.of()
+				)
+			))
+		);
+		when(commandRepo.findByIdForUpdate(voucherId)).thenReturn(Optional.of(failedVoucher));
 
 		VoucherDispatchService.DispatchOutcome outcome = service.dispatch(tenantId, voucherId);
 

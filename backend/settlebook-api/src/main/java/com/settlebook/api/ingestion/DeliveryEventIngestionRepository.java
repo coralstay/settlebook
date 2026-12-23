@@ -218,7 +218,7 @@ class DeliveryEventIngestionRepository {
 	Optional<NormalizedOrder> findOrderForUpdate(String platformCode, String externalOrderId) {
 		return normalizedOrderJpaRepository
 			.findForUpdateByPlatformCodeAndExternalOrderId(platformCode, externalOrderId) // ---- 3
-			.map(entity -> NormalizedOrder.reconstitute(
+			.map(entity -> NormalizedOrder.reconstitute(new NormalizedOrder.NormalizedOrderSnapshot(
 				entity.getId(),
 				entity.getTenantId(),
 				entity.getStoreId(),
@@ -228,16 +228,18 @@ class DeliveryEventIngestionRepository {
 				entity.getExternalOrderId(),
 				OrderStatus.fromCode(entity.getOrderStatus()),
 				entity.getOrderedAt(),
-				MoneyKrw.of(entity.getGrossAmountKrw()),
-				MoneyKrw.of(entity.getDeliveryFeeKrw()),
-				MoneyKrw.of(entity.getPlatformCouponKrw()),
-				MoneyKrw.of(entity.getHqCouponKrw()),
-				MoneyKrw.of(entity.getStoreCouponKrw()),
-				MoneyKrw.of(entity.getVatExemptKrw()),
-				MoneyKrw.of(entity.getNetPaymentKrw()),
+				new NormalizedOrder.OrderMoneyAmounts(
+					MoneyKrw.of(entity.getGrossAmountKrw()),
+					MoneyKrw.of(entity.getDeliveryFeeKrw()),
+					MoneyKrw.of(entity.getPlatformCouponKrw()),
+					MoneyKrw.of(entity.getHqCouponKrw()),
+					MoneyKrw.of(entity.getStoreCouponKrw()),
+					MoneyKrw.of(entity.getVatExemptKrw()),
+					MoneyKrw.of(entity.getNetPaymentKrw())
+				),
 				OffsetDateTime.ofInstant(entity.getCreatedAt(), ZoneOffset.UTC),
 				OffsetDateTime.ofInstant(entity.getUpdatedAt(), ZoneOffset.UTC)
-			));
+			)));
 	}
 
 	void saveOrderStatus(NormalizedOrder order) {

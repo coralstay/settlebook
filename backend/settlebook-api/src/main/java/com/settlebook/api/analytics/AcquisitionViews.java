@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 비인증 공개 테넌트 진입 페이지(/tenants/[tenantCode])와 유입 채널별 로그인 전환 퍼널 리포트가
 //   OpenAPI 3.1 단일 계약으로 엄격히 검증된 불변 요청·응답 레코드를 교환해야 한다.
@@ -67,39 +67,27 @@ public final class AcquisitionViews {
 	) {
 		public RecordPublicAcquisitionRequest {
 			ContractGuards.requireNonBlank(tenantCode, "tenantCode");
-			String trimmedTenantCode = tenantCode.trim();
-			if (!SAFE_TENANT_CODE_PATTERN.matcher(trimmedTenantCode).matches()) {
-				throw new IllegalArgumentException("tenantCode must match ^[A-Za-z0-9][A-Za-z0-9_-]{1,63}$");
-			}
+			ContractGuards.requirePattern(
+				tenantCode.trim(),
+				SAFE_TENANT_CODE_PATTERN,
+				"tenantCode",
+				"tenantCode must match ^[A-Za-z0-9][A-Za-z0-9_-]{1,63}$"
+			);
 			ContractGuards.requireNonBlank(anonymousVisitorId, "anonymousVisitorId");
-			String trimmedVisitorId = anonymousVisitorId.trim();
-			if (!SAFE_VISITOR_ID_PATTERN.matcher(trimmedVisitorId).matches()) {
-				throw new IllegalArgumentException("anonymousVisitorId must match ^[A-Za-z0-9._-]{4,64}$");
-			}
-			if (landingRoute != null && landingRoute.length() > 160) {
-				throw new IllegalArgumentException("landingRoute length must be <= 160");
-			}
-			if (utmSource != null && utmSource.length() > 64) {
-				throw new IllegalArgumentException("utmSource length must be <= 64");
-			}
-			if (utmMedium != null && utmMedium.length() > 64) {
-				throw new IllegalArgumentException("utmMedium length must be <= 64");
-			}
-			if (utmCampaign != null && utmCampaign.length() > 96) {
-				throw new IllegalArgumentException("utmCampaign length must be <= 96");
-			}
-			if (utmContent != null && utmContent.length() > 96) {
-				throw new IllegalArgumentException("utmContent length must be <= 96");
-			}
-			if (utmTerm != null && utmTerm.length() > 96) {
-				throw new IllegalArgumentException("utmTerm length must be <= 96");
-			}
-			if (referrerHost != null && referrerHost.length() > 120) {
-				throw new IllegalArgumentException("referrerHost length must be <= 120");
-			}
-			if (viewportBucket != null && !viewportBucket.isBlank()) {
-				ContractGuards.requireAllowed(viewportBucket, UxAnalyticsViews.ALLOWED_VIEWPORTS, "viewportBucket");
-			}
+			ContractGuards.requirePattern(
+				anonymousVisitorId.trim(),
+				SAFE_VISITOR_ID_PATTERN,
+				"anonymousVisitorId",
+				"anonymousVisitorId must match ^[A-Za-z0-9._-]{4,64}$"
+			);
+			ContractGuards.requireOptionalMaxLength(landingRoute, 160, "landingRoute");
+			ContractGuards.requireOptionalMaxLength(utmSource, 64, "utmSource");
+			ContractGuards.requireOptionalMaxLength(utmMedium, 64, "utmMedium");
+			ContractGuards.requireOptionalMaxLength(utmCampaign, 96, "utmCampaign");
+			ContractGuards.requireOptionalMaxLength(utmContent, 96, "utmContent");
+			ContractGuards.requireOptionalMaxLength(utmTerm, 96, "utmTerm");
+			ContractGuards.requireOptionalMaxLength(referrerHost, 120, "referrerHost");
+			ContractGuards.requireOptionalAllowed(viewportBucket, UxAnalyticsViews.ALLOWED_VIEWPORTS, "viewportBucket");
 		}
 	}
 

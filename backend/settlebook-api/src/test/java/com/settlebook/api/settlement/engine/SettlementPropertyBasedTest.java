@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 수작업 예제 단위 테스트만으로는 홀수 금액·면세 혼합·다중 반올림·누진 경계 조합에서 발생하는 1원 오차를 모두 탐색하기 어렵고,
 //   Spring Boot 4.2의 JUnit 6 런처 및 PIT 변이 테스트와 충돌 없이 실행되는 속성 기반 검증(자동 축소 포함)이 필요하다.
@@ -181,8 +181,12 @@ class SettlementPropertyBasedTest {
 					"STORE-1", "PROP-DELTA", orderedAt, grossAmountKrw, deliveryFeeKrw, 0L, hqCoupon, 0L, 0L, 0L
 				);
 				NormalizedOrder order = NormalizedOrder.createCompleted(
-					UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
-					calc.businessDate(), cmd, calc, now
+					new NormalizedOrder.OrderCreationContext(
+						UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+						calc.businessDate(), now
+					),
+					cmd,
+					calc
 				);
 
 				DailySettlementDelta added = DailySettlementDelta.forCompletedOrder(calc);

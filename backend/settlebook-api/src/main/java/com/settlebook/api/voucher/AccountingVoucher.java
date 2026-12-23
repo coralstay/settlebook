@@ -1,11 +1,11 @@
 // ---
 // title: settlebook-api/voucher/AccountingVoucher
 // description: '회계 전표 전송 생명주기와 실패 임계치 사서함 격리 규칙을 스스로 캡슐화하는 풍부한 도메인 집합 루트'
-// authors: [coralstay]
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 전표 전송 상태 전이(SENT·FAILED·DEAD_LETTER), 시도 횟수 누적, 오류 길이 정제를 서비스의 절차적 SQL 갱신에서 도메인 객체로 끌어올려야 한다.
 // [동작] 영속성·HTTP 의존성 없는 순수 도메인 집합 루트로 isAlreadySent(), markSent(), recordDispatchFailure() 상태 전이 불변식을 강제한다.
@@ -14,6 +14,7 @@
 
 package com.settlebook.api.voucher;
 
+import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.VoucherStatus;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -45,41 +46,23 @@ public final class AccountingVoucher {
 	private OffsetDateTime sentAt;
 	private OffsetDateTime updatedAt;
 
-	private AccountingVoucher(
-		UUID id,
-		UUID tenantId,
-		LocalDate businessDate,
-		UUID ledgerEntryId,
-		String idempotencyKey,
-		String erpProvider,
-		VoucherStatus status,
-		String externalVoucherNo,
-		int attemptCount,
-		String lastError,
-		OffsetDateTime sentAt,
-		OffsetDateTime updatedAt
-	) {
-		this.id = Objects.requireNonNull(id, "id must not be null");
-		this.tenantId = Objects.requireNonNull(tenantId, "tenantId must not be null");
-		this.businessDate = Objects.requireNonNull(businessDate, "businessDate must not be null");
-		this.ledgerEntryId = Objects.requireNonNull(ledgerEntryId, "ledgerEntryId must not be null");
-		if (idempotencyKey == null || idempotencyKey.isBlank()) {
-			throw new IllegalArgumentException("idempotencyKey must not be blank");
-		}
-		if (erpProvider == null || erpProvider.isBlank()) {
-			throw new IllegalArgumentException("erpProvider must not be blank");
-		}
-		this.idempotencyKey = idempotencyKey;
-		this.erpProvider = erpProvider;
-		this.status = Objects.requireNonNull(status, "status must not be null");
-		this.externalVoucherNo = externalVoucherNo;
-		if (attemptCount < 0) {
-			throw new IllegalArgumentException("attemptCount must be non-negative: " + attemptCount);
-		}
-		this.attemptCount = attemptCount;
-		this.lastError = lastError;
-		this.sentAt = sentAt;
-		this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt must not be null");
+	private AccountingVoucher(AccountingVoucherSnapshot snapshot) {
+		Objects.requireNonNull(snapshot, "snapshot must not be null");
+		this.id = Objects.requireNonNull(snapshot.id(), "id must not be null");
+		this.tenantId = Objects.requireNonNull(snapshot.tenantId(), "tenantId must not be null");
+		this.businessDate = Objects.requireNonNull(snapshot.businessDate(), "businessDate must not be null");
+		this.ledgerEntryId = Objects.requireNonNull(snapshot.ledgerEntryId(), "ledgerEntryId must not be null");
+		ContractGuards.requireNonBlank(snapshot.idempotencyKey(), "idempotencyKey");
+		ContractGuards.requireNonBlank(snapshot.erpProvider(), "erpProvider");
+		this.idempotencyKey = snapshot.idempotencyKey();
+		this.erpProvider = snapshot.erpProvider();
+		this.status = Objects.requireNonNull(snapshot.status(), "status must not be null");
+		this.externalVoucherNo = snapshot.externalVoucherNo();
+		ContractGuards.requireNonNegative(snapshot.attemptCount(), "attemptCount");
+		this.attemptCount = snapshot.attemptCount();
+		this.lastError = snapshot.lastError();
+		this.sentAt = snapshot.sentAt();
+		this.updatedAt = Objects.requireNonNull(snapshot.updatedAt(), "updatedAt must not be null");
 	}
 
 	public static AccountingVoucher createPending(
@@ -91,30 +74,14 @@ public final class AccountingVoucher {
 		String erpProvider,
 		OffsetDateTime createdAt
 	) {
-		return new AccountingVoucher(
+		return new AccountingVoucher(new AccountingVoucherSnapshot(
 			id, tenantId, businessDate, ledgerEntryId, idempotencyKey, erpProvider,
 			VoucherStatus.PENDING, null, 0, null, null, createdAt
-		);
+		));
 	}
 
-	public static AccountingVoucher reconstitute(
-		UUID id,
-		UUID tenantId,
-		LocalDate businessDate,
-		UUID ledgerEntryId,
-		String idempotencyKey,
-		String erpProvider,
-		VoucherStatus status,
-		String externalVoucherNo,
-		int attemptCount,
-		String lastError,
-		OffsetDateTime sentAt,
-		OffsetDateTime updatedAt
-	) {
-		return new AccountingVoucher(
-			id, tenantId, businessDate, ledgerEntryId, idempotencyKey, erpProvider,
-			status, externalVoucherNo, attemptCount, lastError, sentAt, updatedAt
-		);
+	public static AccountingVoucher reconstitute(AccountingVoucherSnapshot snapshot) {
+		return new AccountingVoucher(snapshot);
 	}
 
 	public boolean isAlreadySent() {
@@ -126,9 +93,7 @@ public final class AccountingVoucher {
 	}
 
 	public void markSent(String externalVoucherNo, OffsetDateTime sentAt) {
-		if (externalVoucherNo == null || externalVoucherNo.isBlank()) {
-			throw new IllegalArgumentException("externalVoucherNo must not be blank");
-		}
+		ContractGuards.requireNonBlank(externalVoucherNo, "externalVoucherNo");
 		Objects.requireNonNull(sentAt, "sentAt must not be null");
 		if (this.status == VoucherStatus.SENT) {
 			return;
@@ -149,13 +114,9 @@ public final class AccountingVoucher {
 		if (this.status == VoucherStatus.SENT) {
 			throw new IllegalStateException("Cannot record failure on an already SENT voucher: " + id);
 		}
-		String sanitized = rawErrorReason == null || rawErrorReason.isBlank() ? "UNKNOWN_ERROR" : rawErrorReason;
-		if (sanitized.length() > MAX_ERROR_LENGTH) {
-			sanitized = sanitized.substring(0, MAX_ERROR_LENGTH);
-		}
 		this.attemptCount += 1;
 		this.status = this.attemptCount >= maxAttempts ? VoucherStatus.DEAD_LETTER : VoucherStatus.FAILED;
-		this.lastError = sanitized;
+		this.lastError = sanitizeReason(rawErrorReason, "UNKNOWN_ERROR");
 		this.updatedAt = occurredAt;
 	}
 
@@ -168,14 +129,31 @@ public final class AccountingVoucher {
 		if (this.status == VoucherStatus.SENT) {
 			throw new IllegalStateException("Cannot defer an already SENT voucher: " + id);
 		}
-		String sanitized = rawReason == null || rawReason.isBlank() ? "TRANSIENT_DEFERRED" : rawReason;
-		if (sanitized.length() > MAX_ERROR_LENGTH) {
-			sanitized = sanitized.substring(0, MAX_ERROR_LENGTH);
-		}
 		if (this.status != VoucherStatus.DEAD_LETTER) {
 			this.status = VoucherStatus.FAILED;
 		}
-		this.lastError = sanitized;
+		this.lastError = sanitizeReason(rawReason, "TRANSIENT_DEFERRED");
 		this.updatedAt = occurredAt;
+	}
+
+	private static String sanitizeReason(String rawReason, String fallback) {
+		String normalized = (rawReason == null || rawReason.isBlank()) ? fallback : rawReason;
+		return normalized.length() > MAX_ERROR_LENGTH ? normalized.substring(0, MAX_ERROR_LENGTH) : normalized;
+	}
+
+	public record AccountingVoucherSnapshot(
+		UUID id,
+		UUID tenantId,
+		LocalDate businessDate,
+		UUID ledgerEntryId,
+		String idempotencyKey,
+		String erpProvider,
+		VoucherStatus status,
+		String externalVoucherNo,
+		int attemptCount,
+		String lastError,
+		OffsetDateTime sentAt,
+		OffsetDateTime updatedAt
+	) {
 	}
 }

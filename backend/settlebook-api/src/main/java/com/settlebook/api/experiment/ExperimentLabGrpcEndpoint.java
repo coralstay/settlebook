@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 웹 콘솔의 Next.js gRPC 브리지와 외부 CLI 클라이언트가 단일 .proto 계약으로 실시간 실행 로그 스트리밍과
 //   무한 스크롤용 키셋 커서 이력 페이지를 바이너리 프레임으로 주고받아야 한다.
@@ -19,6 +19,8 @@ package com.settlebook.api.experiment;
 
 import com.settlebook.api.experiment.ExperimentCliRunner.CliCommandSpec;
 import com.settlebook.api.experiment.ExperimentCliRunner.CliExecutionResult;
+import com.settlebook.api.experiment.ExperimentRunHistoryStore.ExperimentRunEntry;
+import com.settlebook.api.experiment.ExperimentStreamEventFactory.RunCompletionSpec;
 import com.settlebook.api.experiment.ExperimentViews.ExperimentExecutionView;
 import com.settlebook.api.experiment.ExperimentViews.ScenarioExecutionResultView;
 import com.settlebook.api.feature.FeatureFlagService;
@@ -62,6 +64,7 @@ class ExperimentLabGrpcEndpoint implements BindableService {
 	private final ExperimentCliRunner cliRunner;
 	private final ExperimentRunHistoryStore historyStore;
 	private final FeatureFlagService featureFlagService;
+	private final ExperimentStreamEventFactory eventFactory;
 	private final Clock clock;
 
 	@Override
@@ -111,12 +114,7 @@ class ExperimentLabGrpcEndpoint implements BindableService {
 			responseObserver.onError(Status.PERMISSION_DENIED.withDescription("Feature chaos_simulator is disabled").asRuntimeException());
 			return;
 		}
-
-		ExecutionEngine engine = request.getEngine() == ExecutionEngine.LOCAL_CLI_COMMAND
-			? ExecutionEngine.LOCAL_CLI_COMMAND
-			: ExecutionEngine.IN_PROCESS_JVM;
-
-		if (engine == ExecutionEngine.LOCAL_CLI_COMMAND) {
+		if (request.getEngine() == ExecutionEngine.LOCAL_CLI_COMMAND) {
 			streamCliRun(request.getCliCommandId(), responseObserver);
 		} else {
 			streamJvmRun(request.getScenario(), responseObserver);
@@ -124,218 +122,212 @@ class ExperimentLabGrpcEndpoint implements BindableService {
 	}
 
 	private void streamJvmRun(String rawScenario, StreamObserver<ExperimentStreamEvent> observer) {
-		String scenario = rawScenario == null || rawScenario.isBlank() ? "ALL" : rawScenario.trim().toUpperCase(Locale.ROOT);
+		String scenario = normalizeRequestedScenario(rawScenario);
 		if (!ExperimentViews.ALLOWED_SCENARIOS.contains(scenario)) {
 			observer.onError(Status.INVALID_ARGUMENT.withDescription("Unsupported scenario: " + rawScenario).asRuntimeException());
 			return;
 		}
-
-		String runId = "jvm-" + UUID.randomUUID().toString().substring(0, 8);
-		AtomicLong seq = new AtomicLong();
-		long runStart = System.nanoTime();
-		List<String> targets = "ALL".equals(scenario) ? ALL_SCENARIO_ORDER : List.of(scenario);
-		List<String> allLogs = new ArrayList<>();
-		Map<String, String> combinedMetrics = new LinkedHashMap<>();
-		boolean allPassed = true;
-
-		String startMsg = "[gRPC · JVM] 실행 시작 (runId=" + runId + ", 대상=" + scenario + ", 시나리오 " + targets.size() + "건)";
-		allLogs.add(startMsg);
-		emit(observer, ExperimentStreamEvent.newBuilder()
-			.setRunId(runId)
-			.setSequence(seq.incrementAndGet())
-			.setKind(EventKind.RUN_STARTED)
-			.setScenarioId(scenario)
-			.setMessage(startMsg)
-			.setTimestampIso(clock.instant().toString())
-			.build());
-
+		JvmRunSession session = new JvmRunSession(
+			"jvm-" + UUID.randomUUID().toString().substring(0, 8),
+			scenario,
+			"ALL".equals(scenario) ? ALL_SCENARIO_ORDER : List.of(scenario),
+			System.nanoTime()
+		);
+		String startMessage = "[gRPC · JVM] 실행 시작 (runId=" + session.runId + ", 대상=" + scenario + ", 시나리오 " + session.targets.size() + "건)";
+		session.allLogs.add(startMessage);
+		eventFactory.emitSimple(observer, session.runId, session.sequenceCounter, EventKind.RUN_STARTED, scenario, startMessage);
 		try {
-			for (String target : targets) {
-				if (Context.current().isCancelled()) {
-					return;
-				}
-				String stepStartMsg = "[" + target + "] 격리 테넌트 생성 및 PostgreSQL 18 실측 실행 시작...";
-				allLogs.add(stepStartMsg);
-				emit(observer, ExperimentStreamEvent.newBuilder()
-					.setRunId(runId)
-					.setSequence(seq.incrementAndGet())
-					.setKind(EventKind.SCENARIO_STARTED)
-					.setScenarioId(target)
-					.setMessage(stepStartMsg)
-					.setTimestampIso(clock.instant().toString())
-					.build());
-
-				ExperimentExecutionView exec = experimentLabService.runScenario(target);
-				ScenarioExecutionResultView result = exec.results().get(0);
-				if (!result.passed()) {
-					allPassed = false;
-				}
-
-				Map<String, String> stringMetrics = toStringMetrics(result.measuredMetrics());
-				for (Map.Entry<String, String> e : stringMetrics.entrySet()) {
-					combinedMetrics.put(targets.size() > 1 ? target + "." + e.getKey() : e.getKey(), e.getValue());
-				}
-				for (String assertion : result.assertions()) {
-					String line = "[" + target + "] " + assertion;
-					allLogs.add(line);
-					emit(observer, ExperimentStreamEvent.newBuilder()
-						.setRunId(runId)
-						.setSequence(seq.incrementAndGet())
-						.setKind(EventKind.LOG_LINE)
-						.setScenarioId(target)
-						.setMessage(line)
-						.setTimestampIso(clock.instant().toString())
-						.build());
-				}
-
-				emit(observer, ExperimentStreamEvent.newBuilder()
-					.setRunId(runId)
-					.setSequence(seq.incrementAndGet())
-					.setKind(EventKind.SCENARIO_COMPLETED)
-					.setScenarioId(target)
-					.setMessage(result.summary())
-					.setTimestampIso(clock.instant().toString())
-					.setPassed(result.passed())
-					.setDurationMs(result.durationMs())
-					.putAllMeasuredMetrics(stringMetrics)
-					.addAllAssertions(result.assertions())
-					.setReproCommand(result.reproCommand())
-					.build());
+			if (executeJvmTargets(session, observer)) {
+				finalizeJvmRun(session, observer);
 			}
-
-			long totalDurationMs = (System.nanoTime() - runStart) / 1_000_000L;
-			String summary = "[gRPC · JVM] " + scenario + " 실행 완료 (" + (allPassed ? "PASS" : "FAIL") + ", " + totalDurationMs + "ms)";
-			String reproCmd = "ALL".equals(scenario) ? "make experiment" : "make experiment SCENARIO=" + scenario;
-			allLogs.add(summary);
-
-			historyStore.recordRun(
-				runId,
-				scenario,
-				ExecutionEngine.IN_PROCESS_JVM,
-				"",
-				allPassed,
-				totalDurationMs,
-				clock.instant().toString(),
-				summary,
-				allLogs,
-				combinedMetrics,
-				reproCmd
-			);
-
-			emit(observer, ExperimentStreamEvent.newBuilder()
-				.setRunId(runId)
-				.setSequence(seq.incrementAndGet())
-				.setKind(allPassed ? EventKind.RUN_COMPLETED : EventKind.RUN_FAILED)
-				.setScenarioId(scenario)
-				.setMessage(summary)
-				.setTimestampIso(clock.instant().toString())
-				.setPassed(allPassed)
-				.setDurationMs(totalDurationMs)
-				.putAllMeasuredMetrics(combinedMetrics)
-				.setReproCommand(reproCmd)
-				.build());
-			observer.onCompleted();
-		} catch (IllegalArgumentException ex) {
-			observer.onError(Status.INVALID_ARGUMENT.withDescription(ex.getMessage()).asRuntimeException());
-		} catch (IllegalStateException ex) {
-			observer.onError(Status.FAILED_PRECONDITION.withDescription(ex.getMessage()).asRuntimeException());
-		} catch (RuntimeException ex) {
-			observer.onError(Status.INTERNAL.withDescription(ex.getMessage() != null ? ex.getMessage() : "Experiment execution error").asRuntimeException());
+		} catch (RuntimeException failure) {
+			ExperimentStreamEventFactory.emitError(observer, failure, "Experiment execution error");
 		}
+	}
+
+	private boolean executeJvmTargets(JvmRunSession session, StreamObserver<ExperimentStreamEvent> observer) {
+		for (String targetScenario : session.targets) {
+			if (Context.current().isCancelled()) {
+				return false;
+			}
+			executeSingleJvmTarget(session, targetScenario, observer);
+		}
+		return true;
+	}
+
+	private void executeSingleJvmTarget(
+		JvmRunSession session,
+		String targetScenario,
+		StreamObserver<ExperimentStreamEvent> observer
+	) {
+		String stepMessage = "[" + targetScenario + "] 격리 테넌트 생성 및 PostgreSQL 18 실측 실행 시작...";
+		session.allLogs.add(stepMessage);
+		eventFactory.emitSimple(observer, session.runId, session.sequenceCounter, EventKind.SCENARIO_STARTED, targetScenario, stepMessage);
+
+		ExperimentExecutionView executionView = experimentLabService.runScenario(targetScenario);
+		ScenarioExecutionResultView result = executionView.results().get(0);
+		if (!result.passed()) {
+			session.allPassed = false;
+		}
+		Map<String, String> stringMetrics = ExperimentStreamEventFactory.toStringMetrics(result.measuredMetrics());
+		mergeScenarioMetrics(session, targetScenario, stringMetrics);
+		streamScenarioAssertions(session, targetScenario, result.assertions(), observer);
+		eventFactory.emitScenarioCompleted(observer, session.runId, session.sequenceCounter, targetScenario, result, stringMetrics);
+	}
+
+	private void mergeScenarioMetrics(
+		JvmRunSession session,
+		String targetScenario,
+		Map<String, String> stringMetrics
+	) {
+		boolean prefixKeys = session.targets.size() > 1;
+		for (Map.Entry<String, String> metricEntry : stringMetrics.entrySet()) {
+			String metricKey = prefixKeys ? targetScenario + "." + metricEntry.getKey() : metricEntry.getKey();
+			session.combinedMetrics.put(metricKey, metricEntry.getValue());
+		}
+	}
+
+	private void streamScenarioAssertions(
+		JvmRunSession session,
+		String targetScenario,
+		List<String> assertions,
+		StreamObserver<ExperimentStreamEvent> observer
+	) {
+		for (String assertionText : assertions) {
+			String logLine = "[" + targetScenario + "] " + assertionText;
+			session.allLogs.add(logLine);
+			eventFactory.emitSimple(observer, session.runId, session.sequenceCounter, EventKind.LOG_LINE, targetScenario, logLine);
+		}
+	}
+
+	private void finalizeJvmRun(JvmRunSession session, StreamObserver<ExperimentStreamEvent> observer) {
+		long totalDurationMillis = (System.nanoTime() - session.startNanos) / 1_000_000L;
+		String statusLabel = session.allPassed ? "PASS" : "FAIL";
+		String summary = "[gRPC · JVM] " + session.scenario + " 실행 완료 (" + statusLabel + ", " + totalDurationMillis + "ms)";
+		String reproCommand = "ALL".equals(session.scenario) ? "make experiment" : "make experiment SCENARIO=" + session.scenario;
+		session.allLogs.add(summary);
+
+		historyStore.recordRun(new ExperimentRunEntry(
+			session.runId,
+			session.scenario,
+			ExecutionEngine.IN_PROCESS_JVM,
+			"",
+			session.allPassed,
+			totalDurationMillis,
+			clock.instant().toString(),
+			summary,
+			session.allLogs,
+			session.combinedMetrics,
+			reproCommand
+		));
+		eventFactory.emitRunFinished(observer, new RunCompletionSpec(
+			session.runId,
+			session.sequenceCounter,
+			session.scenario,
+			session.allPassed,
+			totalDurationMillis,
+			summary,
+			session.combinedMetrics,
+			reproCommand
+		));
+		observer.onCompleted();
 	}
 
 	private void streamCliRun(String rawCommandId, StreamObserver<ExperimentStreamEvent> observer) {
-		CliCommandSpec spec;
-		try {
-			spec = cliRunner.resolveAllowedCommand(rawCommandId);
-		} catch (IllegalArgumentException ex) {
-			observer.onError(Status.INVALID_ARGUMENT.withDescription(ex.getMessage()).asRuntimeException());
+		CliCommandSpec commandSpec = resolveCliSpecOrEmitError(rawCommandId, observer);
+		if (commandSpec == null) {
 			return;
 		}
-
 		String runId = "cli-" + UUID.randomUUID().toString().substring(0, 8);
-		AtomicLong seq = new AtomicLong();
-		String startMsg = "[gRPC · CLI] 화이트리스트 명령 실행 시작: " + spec.displayCommand();
-		emit(observer, ExperimentStreamEvent.newBuilder()
-			.setRunId(runId)
-			.setSequence(seq.incrementAndGet())
-			.setKind(EventKind.RUN_STARTED)
-			.setScenarioId(spec.scenario())
-			.setMessage(startMsg)
-			.setTimestampIso(clock.instant().toString())
-			.setReproCommand(spec.displayCommand())
-			.build());
-
+		AtomicLong sequenceCounter = new AtomicLong();
+		String startMessage = "[gRPC · CLI] 화이트리스트 명령 실행 시작: " + commandSpec.displayCommand();
+		eventFactory.emitRunStartedWithCommand(
+			observer, runId, sequenceCounter, commandSpec.scenario(), startMessage, commandSpec.displayCommand()
+		);
 		try {
 			CliExecutionResult result = cliRunner.execute(
-				spec,
-				line -> emit(observer, ExperimentStreamEvent.newBuilder()
-					.setRunId(runId)
-					.setSequence(seq.incrementAndGet())
-					.setKind(EventKind.LOG_LINE)
-					.setScenarioId(spec.scenario())
-					.setMessage(line)
-					.setTimestampIso(clock.instant().toString())
-					.build()),
+				commandSpec,
+				line -> eventFactory.emitSimple(observer, runId, sequenceCounter, EventKind.LOG_LINE, commandSpec.scenario(), line),
 				() -> Context.current().isCancelled()
 			);
-
-			if (result.cancelled() || Context.current().isCancelled()) {
-				return;
+			if (!result.cancelled() && !Context.current().isCancelled()) {
+				finalizeCliRun(runId, sequenceCounter, commandSpec, result, observer);
 			}
-
-			Map<String, String> metrics = Map.of(
-				"exitCode", String.valueOf(result.exitCode()),
-				"outputLines", String.valueOf(result.lines().size()),
-				"durationMs", String.valueOf(result.durationMs())
-			);
-			String summary = "[gRPC · CLI] " + spec.id() + " 종료 (exit=" + result.exitCode() + ", " + result.durationMs() + "ms)";
-
-			historyStore.recordRun(
-				runId,
-				spec.scenario(),
-				ExecutionEngine.LOCAL_CLI_COMMAND,
-				spec.id(),
-				result.passed(),
-				result.durationMs(),
-				clock.instant().toString(),
-				summary,
-				result.lines(),
-				metrics,
-				spec.displayCommand()
-			);
-
-			emit(observer, ExperimentStreamEvent.newBuilder()
-				.setRunId(runId)
-				.setSequence(seq.incrementAndGet())
-				.setKind(result.passed() ? EventKind.RUN_COMPLETED : EventKind.RUN_FAILED)
-				.setScenarioId(spec.scenario())
-				.setMessage(summary)
-				.setTimestampIso(clock.instant().toString())
-				.setPassed(result.passed())
-				.setDurationMs(result.durationMs())
-				.putAllMeasuredMetrics(metrics)
-				.setReproCommand(spec.displayCommand())
-				.build());
-			observer.onCompleted();
-		} catch (IllegalStateException ex) {
-			observer.onError(Status.FAILED_PRECONDITION.withDescription(ex.getMessage()).asRuntimeException());
-		} catch (RuntimeException ex) {
-			observer.onError(Status.INTERNAL.withDescription(ex.getMessage() != null ? ex.getMessage() : "CLI execution error").asRuntimeException());
+		} catch (RuntimeException failure) {
+			ExperimentStreamEventFactory.emitError(observer, failure, "CLI execution error");
 		}
 	}
 
-	private static void emit(StreamObserver<ExperimentStreamEvent> observer, ExperimentStreamEvent event) {
-		if (!Context.current().isCancelled()) {
-			observer.onNext(event);
+	private CliCommandSpec resolveCliSpecOrEmitError(
+		String rawCommandId,
+		StreamObserver<ExperimentStreamEvent> observer
+	) {
+		try {
+			return cliRunner.resolveAllowedCommand(rawCommandId);
+		} catch (IllegalArgumentException invalidCommand) {
+			observer.onError(Status.INVALID_ARGUMENT.withDescription(invalidCommand.getMessage()).asRuntimeException());
+			return null;
 		}
 	}
 
-	private static Map<String, String> toStringMetrics(Map<String, Object> raw) {
-		Map<String, String> out = new LinkedHashMap<>();
-		for (Map.Entry<String, Object> entry : raw.entrySet()) {
-			out.put(entry.getKey(), String.valueOf(entry.getValue()));
+	private void finalizeCliRun(
+		String runId,
+		AtomicLong sequenceCounter,
+		CliCommandSpec commandSpec,
+		CliExecutionResult result,
+		StreamObserver<ExperimentStreamEvent> observer
+	) {
+		Map<String, String> metrics = Map.of(
+			"exitCode", String.valueOf(result.exitCode()),
+			"outputLines", String.valueOf(result.lines().size()),
+			"durationMs", String.valueOf(result.durationMs())
+		);
+		String summary = "[gRPC · CLI] " + commandSpec.id() + " 종료 (exit=" + result.exitCode() + ", " + result.durationMs() + "ms)";
+		historyStore.recordRun(new ExperimentRunEntry(
+			runId,
+			commandSpec.scenario(),
+			ExecutionEngine.LOCAL_CLI_COMMAND,
+			commandSpec.id(),
+			result.passed(),
+			result.durationMs(),
+			clock.instant().toString(),
+			summary,
+			result.lines(),
+			metrics,
+			commandSpec.displayCommand()
+		));
+		eventFactory.emitRunFinished(observer, new RunCompletionSpec(
+			runId,
+			sequenceCounter,
+			commandSpec.scenario(),
+			result.passed(),
+			result.durationMs(),
+			summary,
+			metrics,
+			commandSpec.displayCommand()
+		));
+		observer.onCompleted();
+	}
+
+	private static String normalizeRequestedScenario(String rawScenario) {
+		return (rawScenario == null || rawScenario.isBlank()) ? "ALL" : rawScenario.trim().toUpperCase(Locale.ROOT);
+	}
+
+	private static final class JvmRunSession {
+		private final String runId;
+		private final String scenario;
+		private final List<String> targets;
+		private final long startNanos;
+		private final AtomicLong sequenceCounter = new AtomicLong();
+		private final List<String> allLogs = new ArrayList<>();
+		private final Map<String, String> combinedMetrics = new LinkedHashMap<>();
+		private boolean allPassed = true;
+
+		private JvmRunSession(String runId, String scenario, List<String> targets, long startNanos) {
+			this.runId = runId;
+			this.scenario = scenario;
+			this.targets = targets;
+			this.startNanos = startNanos;
 		}
-		return out;
 	}
 }

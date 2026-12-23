@@ -3,7 +3,7 @@
   "repo": "settlebook",
   "license": "Apache-2.0",
   "created_date": "2026-12-19",
-  "updated_date": "2026-12-20",
+  "updated_date": "2026-12-23",
   "overview_title": "Settlebook 기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브",
   "overview_description": "Settlebook의 백엔드·데이터·프론트엔드·인프라·지속적 통합(CI)·지속적 배포(CD)·관측성 전 기술 스택과 공식 문서 세부 절·오픈소스 고정 퍼머링크 추적 지도",
   "related_docs": [
@@ -551,7 +551,7 @@
           "note": "SET LOCAL ROLE settlebook_app + set_config('app.current_tenant_id', ?, true)"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationRepository.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationService.java",
           "note": "pg_try_advisory_xact_lock(hashtextextended(...)) 트랜잭션 단위 동시 대사 직렬화"
         }
       ],
@@ -862,7 +862,7 @@
           "note": "tools.jackson.databind.ObjectMapper 및 비검사 JacksonException 처리"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationRepository.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationAuditRepository.java",
           "note": "대사 감사 스냅샷 JSONB 직렬화·역직렬화"
         }
       ],

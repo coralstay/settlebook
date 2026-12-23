@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 스케줄러가 꺼진 서버리스 환경에서 만료 토큰·완료 아웃박스 정리와 월별 파티션 점검을 수동·주간 호출하는 관리자 API가 필요하며,
 //   TENANT_ADMIN은 반드시 자기 테넌트 데이터만 정리하고 SUPER_ADMIN만 전역 정리를 수행해야 테넌트 경계가 유지된다.
@@ -19,6 +19,7 @@ package com.settlebook.api.maintenance;
 
 import com.settlebook.api.audit.AuditEventCommand;
 import com.settlebook.api.audit.SecurityAuditService;
+import com.settlebook.api.tenancy.AuthenticatedActorResolver;
 import com.settlebook.api.tenancy.TenantContext;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -60,39 +61,49 @@ public class MaintenanceController {
 	public ResponseEntity<MaintenanceRetentionWorker.RetentionPurgeSummary> triggerRetentionPurge(
 		Authentication authentication
 	) {
-		boolean superAdmin = authentication != null && authentication.getAuthorities().stream()
-			.anyMatch(a -> "ROLE_SUPER_ADMIN".equals(a.getAuthority()));
-		UUID auditTenantId = null;
-		MaintenanceRetentionWorker.RetentionPurgeSummary summary;
-		if (superAdmin) {
-			summary = retentionWorker.runRetentionPurgeNow();
-		} else if (authentication != null) {
-			auditTenantId = TenantContext.require();
-			summary = retentionWorker.runRetentionPurgeForTenant(auditTenantId);
-		} else {
-			auditTenantId = TenantContext.get().orElse(null);
-			summary = auditTenantId != null
-				? retentionWorker.runRetentionPurgeForTenant(auditTenantId)
-				: retentionWorker.runRetentionPurgeNow();
-		}
-		SecurityAuditService auditService = securityAuditServiceProvider != null
-			? securityAuditServiceProvider.getIfAvailable()
-			: null;
-		if (auditService != null) {
-			auditService.recordCommitted(auditTenantId, AuditEventCommand.of(
-				SecurityAuditService.CATEGORY_ACCOUNTING_CONTROL,
-				"RETENTION_PURGE_TRIGGERED",
-				"MAINTENANCE",
-				auditTenantId != null ? auditTenantId.toString() : "GLOBAL",
-				summary.stepErrors().isEmpty() ? SecurityAuditService.OUTCOME_SUCCESS : SecurityAuditService.OUTCOME_FAILURE,
-				"purgedTokens=" + summary.purgedExpiredRefreshTokens()
-					+ ",purgedOutbox=" + summary.purgedPublishedOutboxEvents()
-					+ ",purgedUxTelemetry=" + summary.purgedUxTelemetryEvents()
-					+ ",missingPartitions=" + summary.missingUpcomingPartitions().size()
-			));
-		}
+		UUID scopedTenantId = resolvePurgeScopeTenantId(authentication);
+		MaintenanceRetentionWorker.RetentionPurgeSummary summary = scopedTenantId != null
+			? retentionWorker.runRetentionPurgeForTenant(scopedTenantId)
+			: retentionWorker.runRetentionPurgeNow();
+		recordPurgeAuditEvent(scopedTenantId, summary);
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
 			.body(summary);
+	}
+
+	private static @Nullable UUID resolvePurgeScopeTenantId(@Nullable Authentication authentication) {
+		if (AuthenticatedActorResolver.isSuperAdmin(authentication)) {
+			return null;
+		}
+		if (authentication != null) {
+			return TenantContext.require();
+		}
+		return TenantContext.get().orElse(null);
+	}
+
+	private void recordPurgeAuditEvent(
+		@Nullable UUID scopedTenantId,
+		MaintenanceRetentionWorker.RetentionPurgeSummary summary
+	) {
+		SecurityAuditService auditService = securityAuditServiceProvider != null
+			? securityAuditServiceProvider.getIfAvailable()
+			: null;
+		if (auditService == null) {
+			return;
+		}
+		String outcome = summary.stepErrors().isEmpty()
+			? SecurityAuditService.OUTCOME_SUCCESS
+			: SecurityAuditService.OUTCOME_FAILURE;
+		auditService.recordCommitted(scopedTenantId, AuditEventCommand.of(
+			SecurityAuditService.CATEGORY_ACCOUNTING_CONTROL,
+			"RETENTION_PURGE_TRIGGERED",
+			"MAINTENANCE",
+			scopedTenantId != null ? scopedTenantId.toString() : "GLOBAL",
+			outcome,
+			"purgedTokens=" + summary.purgedExpiredRefreshTokens()
+				+ ",purgedOutbox=" + summary.purgedPublishedOutboxEvents()
+				+ ",purgedUxTelemetry=" + summary.purgedUxTelemetryEvents()
+				+ ",missingPartitions=" + summary.missingUpcomingPartitions().size()
+		));
 	}
 }

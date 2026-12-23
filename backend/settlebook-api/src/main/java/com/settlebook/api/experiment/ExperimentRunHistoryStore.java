@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 웹 실험실의 무한 스크롤(IntersectionObserver)이 실시간 신규 실행이 상단에 쌓이는 동안에도
 //   OFFSET 밀림·중복 없이 과거 이력을 이어 읽으려면 단조 증가 seq 키셋 커서 저장소가 필요하다.
@@ -50,32 +50,135 @@ class ExperimentRunHistoryStore {
 	}
 
 	private void seedFromCanonicalReport(ExperimentReportView report) {
-		int idx = 0;
+		int scenarioIndex = 0;
 		for (ExperimentScenarioReportView scenario : report.scenarios()) {
-			idx++;
+			scenarioIndex++;
 			Map<String, String> metrics = new LinkedHashMap<>();
 			List<String> logs = new ArrayList<>();
-			for (MetricComparisonView m : scenario.metrics()) {
-				metrics.put(m.key(), m.afterValue());
-				logs.add(m.label() + ": " + m.baselineValue() + " -> " + m.afterValue() + " (" + m.deltaText() + ")");
+			for (MetricComparisonView metric : scenario.metrics()) {
+				metrics.put(metric.key(), metric.afterValue());
+				logs.add(metric.label() + ": " + metric.baselineValue() + " -> " + metric.afterValue() + " (" + metric.deltaText() + ")");
 			}
-			recordRun(
-				"seed-" + scenario.id().toLowerCase(Locale.ROOT) + "-" + idx,
+			recordRun(new ExperimentRunEntry(
+				"seed-" + scenario.id().toLowerCase(Locale.ROOT) + "-" + scenarioIndex,
 				scenario.id(),
 				ExecutionEngine.IN_PROCESS_JVM,
 				"",
 				true,
-				120L + idx * 15L,
-				report.reportDate() + "T08:00:0" + idx + "Z",
+				120L + scenarioIndex * 15L,
+				report.reportDate() + "T08:00:0" + scenarioIndex + "Z",
 				"[정본 실측] " + scenario.expectedVerdict(),
 				logs,
 				metrics,
 				scenario.reproCommand()
-			);
+			));
 		}
 	}
 
-	ExperimentRunRecord recordRun(
+	ExperimentRunRecord recordRun(ExperimentRunEntry entry) {
+		long sequenceNumber = seqGenerator.incrementAndGet();
+		List<String> boundedLogs = trimRecentLogs(entry.logLines());
+		ExperimentRunRecord record = ExperimentRunRecord.newBuilder()
+			.setSeq(sequenceNumber)
+			.setRunId(entry.runId())
+			.setScenario(entry.scenario())
+			.setEngine(entry.engine())
+			.setCliCommandId(entry.cliCommandId() != null ? entry.cliCommandId() : "")
+			.setAllPassed(entry.allPassed())
+			.setTotalDurationMs(Math.max(0L, entry.totalDurationMs()))
+			.setExecutedAtIso(entry.executedAtIso())
+			.setSummary(entry.summary())
+			.addAllLogLines(boundedLogs)
+			.putAllMeasuredMetrics(entry.measuredMetrics())
+			.setReproCommand(entry.reproCommand())
+			.build();
+		runsBySeq.put(sequenceNumber, record);
+		evictExcessRuns();
+		return record;
+	}
+
+	ListExperimentRunsResponse listRuns(
+		long cursorSeq,
+		int requestedLimit,
+		String rawScenarioFilter,
+		ExecutionEngine engineFilter
+	) {
+		int pageLimit = normalizePageLimit(requestedLimit);
+		RunFilterCriteria criteria = RunFilterCriteria.of(rawScenarioFilter, engineFilter);
+		int totalMatchingCount = countMatchingRuns(criteria);
+		NavigableMap<Long, ExperimentRunRecord> cursorWindow = selectCursorWindow(cursorSeq);
+		List<ExperimentRunRecord> pageCandidates = collectPageCandidates(cursorWindow, criteria, pageLimit);
+		return buildPageResponse(pageCandidates, pageLimit, totalMatchingCount);
+	}
+
+	private static int normalizePageLimit(int requestedLimit) {
+		return requestedLimit <= 0 ? DEFAULT_PAGE_LIMIT : Math.clamp(requestedLimit, 1, MAX_PAGE_LIMIT);
+	}
+
+	private static List<String> trimRecentLogs(List<String> logLines) {
+		return logLines.size() > 80 ? logLines.subList(logLines.size() - 80, logLines.size()) : logLines;
+	}
+
+	private void evictExcessRuns() {
+		while (runsBySeq.size() > MAX_STORED_RUNS) {
+			Long oldestSequence = runsBySeq.firstKey();
+			if (oldestSequence == null) {
+				break;
+			}
+			runsBySeq.remove(oldestSequence);
+		}
+	}
+
+	private int countMatchingRuns(RunFilterCriteria criteria) {
+		int matchCount = 0;
+		for (ExperimentRunRecord runRecord : runsBySeq.descendingMap().values()) {
+			if (criteria.matches(runRecord)) {
+				matchCount++;
+			}
+		}
+		return matchCount;
+	}
+
+	private NavigableMap<Long, ExperimentRunRecord> selectCursorWindow(long cursorSeq) {
+		return cursorSeq > 0L
+			? runsBySeq.headMap(cursorSeq, false).descendingMap()
+			: runsBySeq.descendingMap();
+	}
+
+	private static List<ExperimentRunRecord> collectPageCandidates(
+		NavigableMap<Long, ExperimentRunRecord> window,
+		RunFilterCriteria criteria,
+		int pageLimit
+	) {
+		List<ExperimentRunRecord> candidates = new ArrayList<>(pageLimit + 1);
+		for (ExperimentRunRecord runRecord : window.values()) {
+			if (criteria.matches(runRecord)) {
+				candidates.add(runRecord);
+				if (candidates.size() > pageLimit) {
+					break;
+				}
+			}
+		}
+		return candidates;
+	}
+
+	private static ListExperimentRunsResponse buildPageResponse(
+		List<ExperimentRunRecord> candidates,
+		int pageLimit,
+		int totalMatchingCount
+	) {
+		boolean hasNext = candidates.size() > pageLimit;
+		List<ExperimentRunRecord> pageItems = hasNext ? candidates.subList(0, pageLimit) : candidates;
+		long nextCursor = (hasNext && !pageItems.isEmpty()) ? pageItems.get(pageItems.size() - 1).getSeq() : 0L;
+		return ListExperimentRunsResponse.newBuilder()
+			.addAllItems(pageItems)
+			.setHasNext(hasNext)
+			.setNextCursorSeq(nextCursor)
+			.setTotalCount(totalMatchingCount)
+			.build();
+	}
+
+	record ExperimentRunEntry(
 		String runId,
 		String scenario,
 		ExecutionEngine engine,
@@ -88,91 +191,26 @@ class ExperimentRunHistoryStore {
 		Map<String, String> measuredMetrics,
 		String reproCommand
 	) {
-		long seq = seqGenerator.incrementAndGet();
-		ExperimentRunRecord record = ExperimentRunRecord.newBuilder()
-			.setSeq(seq)
-			.setRunId(runId)
-			.setScenario(scenario)
-			.setEngine(engine)
-			.setCliCommandId(cliCommandId != null ? cliCommandId : "")
-			.setAllPassed(allPassed)
-			.setTotalDurationMs(Math.max(0L, totalDurationMs))
-			.setExecutedAtIso(executedAtIso)
-			.setSummary(summary)
-			.addAllLogLines(logLines.size() > 80 ? logLines.subList(logLines.size() - 80, logLines.size()) : logLines)
-			.putAllMeasuredMetrics(measuredMetrics)
-			.setReproCommand(reproCommand)
-			.build();
-		runsBySeq.put(seq, record);
-		while (runsBySeq.size() > MAX_STORED_RUNS) {
-			Long oldest = runsBySeq.firstKey();
-			if (oldest == null) {
-				break;
-			}
-			runsBySeq.remove(oldest);
-		}
-		return record;
 	}
 
-	ListExperimentRunsResponse listRuns(
-		long cursorSeq,
-		int requestedLimit,
-		String rawScenarioFilter,
-		ExecutionEngine engineFilter
-	) {
-		int limit = requestedLimit <= 0
-			? DEFAULT_PAGE_LIMIT
-			: Math.clamp(requestedLimit, 1, MAX_PAGE_LIMIT);
-		String scenarioFilter = rawScenarioFilter == null ? "" : rawScenarioFilter.trim().toUpperCase(Locale.ROOT);
-		boolean filterScenario = !scenarioFilter.isEmpty() && !"ALL".equals(scenarioFilter);
-		boolean filterEngine = engineFilter != null && engineFilter != ExecutionEngine.EXECUTION_ENGINE_UNSPECIFIED;
-
-		List<ExperimentRunRecord> allMatching = new ArrayList<>();
-		for (ExperimentRunRecord rec : runsBySeq.descendingMap().values()) {
-			if (matches(rec, filterScenario, scenarioFilter, filterEngine, engineFilter)) {
-				allMatching.add(rec);
-			}
-		}
-
-		NavigableMap<Long, ExperimentRunRecord> window = cursorSeq > 0L
-			? runsBySeq.headMap(cursorSeq, false).descendingMap()
-			: runsBySeq.descendingMap();
-
-		List<ExperimentRunRecord> page = new ArrayList<>(limit + 1);
-		for (ExperimentRunRecord rec : window.values()) {
-			if (matches(rec, filterScenario, scenarioFilter, filterEngine, engineFilter)) {
-				page.add(rec);
-				if (page.size() > limit) {
-					break;
-				}
-			}
-		}
-
-		boolean hasNext = page.size() > limit;
-		List<ExperimentRunRecord> items = hasNext ? page.subList(0, limit) : page;
-		long nextCursor = hasNext && !items.isEmpty() ? items.get(items.size() - 1).getSeq() : 0L;
-
-		return ListExperimentRunsResponse.newBuilder()
-			.addAllItems(items)
-			.setHasNext(hasNext)
-			.setNextCursorSeq(nextCursor)
-			.setTotalCount(allMatching.size())
-			.build();
-	}
-
-	private static boolean matches(
-		ExperimentRunRecord rec,
+	private record RunFilterCriteria(
 		boolean filterScenario,
 		String scenarioFilter,
 		boolean filterEngine,
 		ExecutionEngine engineFilter
 	) {
-		if (filterScenario && !scenarioFilter.equalsIgnoreCase(rec.getScenario())) {
-			return false;
+		private static RunFilterCriteria of(String rawScenarioFilter, ExecutionEngine engineFilter) {
+			String normalizedScenario = rawScenarioFilter == null ? "" : rawScenarioFilter.trim().toUpperCase(Locale.ROOT);
+			boolean shouldFilterScenario = !normalizedScenario.isEmpty() && !"ALL".equals(normalizedScenario);
+			boolean shouldFilterEngine = engineFilter != null && engineFilter != ExecutionEngine.EXECUTION_ENGINE_UNSPECIFIED;
+			return new RunFilterCriteria(shouldFilterScenario, normalizedScenario, shouldFilterEngine, engineFilter);
 		}
-		if (filterEngine && rec.getEngine() != engineFilter) {
-			return false;
+
+		private boolean matches(ExperimentRunRecord runRecord) {
+			if (filterScenario && !scenarioFilter.equalsIgnoreCase(runRecord.getScenario())) {
+				return false;
+			}
+			return !filterEngine || runRecord.getEngine() == engineFilter;
 		}
-		return true;
 	}
 }

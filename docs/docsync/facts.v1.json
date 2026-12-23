@@ -47,12 +47,12 @@
       "id": "jacoco",
       "kind": "coverage.v1",
       "metrics": {
-        "branch_percent": 72.48,
-        "branches_covered": 4161,
-        "branches_total": 5741,
-        "line_percent": 92.15,
-        "lines_covered": 12170,
-        "lines_total": 13207,
+        "branch_percent": 74.12,
+        "branches_covered": 3893,
+        "branches_total": 5252,
+        "line_percent": 92.97,
+        "lines_covered": 12456,
+        "lines_total": 13398,
         "min_score_percent": 80.0
       },
       "status": "PASS",
@@ -92,13 +92,13 @@
       "id": "pitest",
       "kind": "mutation.v1",
       "metrics": {
-        "killed": 838,
+        "killed": 790,
         "min_score_percent": 80.0,
-        "no_coverage": 21,
-        "score_percent": 84.39,
-        "survived": 134,
+        "no_coverage": 20,
+        "score_percent": 83.51,
+        "survived": 136,
         "timeout": 1,
-        "total_mutants": 993
+        "total_mutants": 946
       },
       "status": "PASS",
       "title": "L8 변이 테스트 (PIT mutations.xml)"

@@ -4,6 +4,9 @@ import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.result.ResolvedArtifactResult
 import org.gradle.api.artifacts.result.UnresolvedArtifactResult
 import org.gradle.api.plugins.JavaPlugin
+import org.gradle.api.plugins.quality.Checkstyle
+import org.gradle.api.plugins.quality.CheckstyleExtension
+import org.gradle.api.plugins.quality.CheckstylePlugin
 import org.gradle.maven.MavenModule
 import org.gradle.maven.MavenPomArtifact
 import org.w3c.dom.Element
@@ -11,6 +14,24 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 subprojects {
 	plugins.withType<JavaPlugin> {
+		apply<CheckstylePlugin>()
+		extensions.configure<CheckstyleExtension> {
+			toolVersion = "10.23.1"
+			configFile = rootProject.file("config/checkstyle/checkstyle.xml")
+			isIgnoreFailures = false
+			maxWarnings = 0
+		}
+		tasks.withType<Checkstyle>().configureEach {
+			exclude("**/jooq/**", "**/proto/**", "**/codegen/**")
+			reports {
+				xml.required.set(true)
+				html.required.set(false)
+			}
+		}
+		tasks.matching { it.name == "checkstyleTest" || it.name == "checkstyleJooqCodegen" }.configureEach {
+			enabled = false
+		}
+
 		tasks.register("exportRuntimeLicenses") {
 			group = "verification"
 			description = "Exports runtimeClasspath Maven POM license metadata to build/reports/licenses/runtime-licenses.json"

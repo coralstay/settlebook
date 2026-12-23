@@ -1,0 +1,57 @@
+<?xml version="1.0"?>
+<!DOCTYPE module PUBLIC
+  "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+  "https://checkstyle.org/dtds/configuration_1_3.dtd">
+<!--
+title: backend/config/checkstyle/checkstyle
+description: 'Code Complete 2 및 정산 백엔드 인지 부하 상한(순환 복잡도 7 이하·중첩 2단계·메서드 65줄·인자 7개·불리언 4항·파일 480줄)을 빌드 시 강제하는 Checkstyle 규칙'
+authors: [coralstay, ai-antigravity]
+license: Apache-2.0
+status: draft
+created_date: '2026-12-23'
+updated_date: '2026-12-23'
+-->
+<!--
+[왜] 정산 시스템의 규칙·상태 전이·금액 분개가 거대 메서드나 깊은 중첩으로 회귀하지 않도록
+  순환 복잡도와 메서드·파일·매개변수 상한을 빌드 게이트에 영구 고정해야 한다.
+[동작] Gradle checkstyleMain 실행 시 생성 코드(jOOQ·Protobuf)를 제외한 모든 운영 Java 소스에서
+  CyclomaticComplexity(<=7), NestedIfDepth(<=2), BooleanExpressionComplexity(<=4),
+  MethodLength(<=65), ParameterNumber(<=7, 메서드 대상), FileLength(<=480) 위반을 실패 처리한다.
+[확인] ./backend/gradlew -p backend checkstyleMain 실행으로 검증한다.
+[한계] 테스트 코드(checkstyleTest)와 생성 코드(jooq/proto)는 대상에서 제외하며,
+  인지 복잡도(Cognitive Complexity) 전체 점수는 SonarQube Quality Gate가 병행 검사한다.
+-->
+<module name="Checker">
+  <property name="charset" value="UTF-8"/>
+  <property name="severity" value="error"/>
+
+  <module name="FileLength">
+    <property name="max" value="480"/>
+  </module>
+
+  <module name="TreeWalker">
+    <module name="CyclomaticComplexity">
+      <property name="max" value="7"/>
+      <property name="switchBlockAsSingleDecisionPoint" value="false"/>
+    </module>
+
+    <module name="NestedIfDepth">
+      <property name="max" value="2"/>
+    </module>
+
+    <module name="BooleanExpressionComplexity">
+      <property name="max" value="4"/>
+    </module>
+
+    <module name="MethodLength">
+      <property name="max" value="65"/>
+      <property name="countEmpty" value="false"/>
+    </module>
+
+    <module name="ParameterNumber">
+      <property name="max" value="7"/>
+      <property name="ignoreOverriddenMethods" value="true"/>
+      <property name="tokens" value="METHOD_DEF"/>
+    </module>
+  </module>
+</module>

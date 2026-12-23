@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-20'
+updated_date: '2026-12-23'
 ---
 
 # 01. 백엔드 · 데이터베이스 · 메시징 (`settlebook`)
@@ -274,7 +274,7 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 | [`backend/settlebook-api/src/main/resources/db/migration/V1__init_settlement_ledger.sql`](../../backend/settlebook-api/src/main/resources/db/migration/V1__init_settlement_ledger.sql) | 월별 RANGE 선언적 파티셔닝 + DEFERRABLE INITIALLY DEFERRED 복식부기 균형 트리거 |
 | [`backend/settlebook-api/src/main/resources/db/migration/V2__enable_row_level_security.sql`](../../backend/settlebook-api/src/main/resources/db/migration/V2__enable_row_level_security.sql) | NOBYPASSRLS 앱 역할(settlebook_app) + fail-closed current_app_tenant_id() RLS 정책 |
 | [`backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/TenantTransactionExecutor.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/TenantTransactionExecutor.java) | SET LOCAL ROLE settlebook_app + set_config('app.current_tenant_id', ?, true) |
-| [`backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationRepository.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationRepository.java) | pg_try_advisory_xact_lock(hashtextextended(...)) 트랜잭션 단위 동시 대사 직렬화 |
+| [`backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationService.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationService.java) | pg_try_advisory_xact_lock(hashtextextended(...)) 트랜잭션 단위 동시 대사 직렬화 |
 
 ### 공식 문서 세부 기술 절
 
@@ -451,7 +451,7 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 | 파일 경로 | 적용 내용 |
 | :--- | :--- |
 | [`backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/DeliveryEventIngestionService.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/DeliveryEventIngestionService.java) | tools.jackson.databind.ObjectMapper 및 비검사 JacksonException 처리 |
-| [`backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationRepository.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationRepository.java) | 대사 감사 스냅샷 JSONB 직렬화·역직렬화 |
+| [`backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationAuditRepository.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationAuditRepository.java) | 대사 감사 스냅샷 JSONB 직렬화·역직렬화 |
 
 ### 공식 문서 세부 기술 절
 

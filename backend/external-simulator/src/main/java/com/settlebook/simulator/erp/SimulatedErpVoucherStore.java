@@ -40,28 +40,13 @@ class SimulatedErpVoucherStore {
 	private final AtomicLong sequence = new AtomicLong(1);
 
 	PostResult postIdempotently(AccountingErpController.ErpVoucherRequest request) {
-		long debitSum = 0L;
-		long creditSum = 0L;
-		try {
-			for (AccountingErpController.ErpVoucherLine line : request.lines()) {
-				if ("DEBIT".equals(line.entrySide())) {
-					debitSum = Math.addExact(debitSum, line.amountKrw());
-				} else if ("CREDIT".equals(line.entrySide())) {
-					creditSum = Math.addExact(creditSum, line.amountKrw());
-				}
-			}
-		} catch (ArithmeticException overflow) {
-			return PostResult.rejected("AMOUNT_OVERFLOW", "Voucher line sum exceeded 64-bit integer bounds");
-		}
-		if (debitSum <= 0 || debitSum != creditSum) {
-			return PostResult.rejected(
-				"UNBALANCED_VOUCHER",
-				"Double-entry imbalance: debit=" + debitSum + ", credit=" + creditSum
-			);
+		BalanceCheckResult balanceCheck = validateAndSumLines(request.lines());
+		if (balanceCheck.rejection() != null) {
+			return balanceCheck.rejection();
 		}
 
 		String compositeKey = request.tenantId() + ":" + request.idempotencyKey();
-		long finalDebitSum = debitSum;
+		long finalDebitSum = balanceCheck.debitSumKrw();
 		boolean[] created = {false};
 		AccountingErpController.StoredVoucher stored = vouchersByIdempotencyKey.computeIfAbsent(compositeKey, k -> {
 			created[0] = true;
@@ -84,6 +69,41 @@ class SimulatedErpVoucherStore {
 			evictOldestIfOverCapacity();
 		}
 		return PostResult.accepted(stored);
+	}
+
+	private static BalanceCheckResult validateAndSumLines(List<AccountingErpController.ErpVoucherLine> lines) {
+		long debitSum = 0L;
+		long creditSum = 0L;
+		try {
+			for (AccountingErpController.ErpVoucherLine line : lines) {
+				if ("DEBIT".equals(line.entrySide())) {
+					debitSum = Math.addExact(debitSum, line.amountKrw());
+				} else if ("CREDIT".equals(line.entrySide())) {
+					creditSum = Math.addExact(creditSum, line.amountKrw());
+				}
+			}
+		} catch (ArithmeticException overflow) {
+			return BalanceCheckResult.rejected(
+				PostResult.rejected("AMOUNT_OVERFLOW", "Voucher line sum exceeded 64-bit integer bounds")
+			);
+		}
+		if (debitSum <= 0 || debitSum != creditSum) {
+			return BalanceCheckResult.rejected(PostResult.rejected(
+				"UNBALANCED_VOUCHER",
+				"Double-entry imbalance: debit=" + debitSum + ", credit=" + creditSum
+			));
+		}
+		return BalanceCheckResult.balanced(debitSum);
+	}
+
+	private record BalanceCheckResult(long debitSumKrw, PostResult rejection) {
+		static BalanceCheckResult balanced(long debitSumKrw) {
+			return new BalanceCheckResult(debitSumKrw, null);
+		}
+
+		static BalanceCheckResult rejected(PostResult rejection) {
+			return new BalanceCheckResult(0L, rejection);
+		}
 	}
 
 	AccountingErpController.ErpVoucherSummary summarize(UUID tenantId, LocalDate businessDate, String idempotencyKey) {

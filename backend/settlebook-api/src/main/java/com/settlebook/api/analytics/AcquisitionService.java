@@ -211,29 +211,33 @@ public class AcquisitionService {
 		if (rawReferrerHost == null || rawReferrerHost.isBlank()) {
 			return null;
 		}
+		String candidate = extractNormalizedHostCandidate(rawReferrerHost);
+		if (isDisallowedReferrerHost(candidate)) {
+			return null;
+		}
+		return candidate;
+	}
+
+	private static String extractNormalizedHostCandidate(String rawReferrerHost) {
 		String candidate = rawReferrerHost.trim().toLowerCase(Locale.ROOT);
 		int schemeIndex = candidate.indexOf("://");
 		if (schemeIndex >= 0) {
 			candidate = candidate.substring(schemeIndex + 3);
 		}
-		int pathSeparatorIndex = candidate.indexOf('/');
-		if (pathSeparatorIndex >= 0) {
-			candidate = candidate.substring(0, pathSeparatorIndex);
-		}
-		int querySeparatorIndex = candidate.indexOf('?');
-		if (querySeparatorIndex >= 0) {
-			candidate = candidate.substring(0, querySeparatorIndex);
-		}
-		int portSeparatorIndex = candidate.indexOf(':');
-		if (portSeparatorIndex >= 0) {
-			candidate = candidate.substring(0, portSeparatorIndex);
-		}
-		if (candidate.indexOf('@') >= 0 || candidate.equals("localhost") || IPV4_PATTERN.matcher(candidate).matches()) {
-			return null;
-		}
-		if (!SAFE_HOST_PATTERN.matcher(candidate).matches()) {
-			return null;
-		}
-		return candidate;
+		candidate = stripFromFirstDelimiter(candidate, '/');
+		candidate = stripFromFirstDelimiter(candidate, '?');
+		return stripFromFirstDelimiter(candidate, ':');
+	}
+
+	private static String stripFromFirstDelimiter(String value, char delimiter) {
+		int index = value.indexOf(delimiter);
+		return index >= 0 ? value.substring(0, index) : value;
+	}
+
+	private static boolean isDisallowedReferrerHost(String candidate) {
+		return candidate.indexOf('@') >= 0
+			|| "localhost".equals(candidate)
+			|| IPV4_PATTERN.matcher(candidate).matches()
+			|| !SAFE_HOST_PATTERN.matcher(candidate).matches();
 	}
 }

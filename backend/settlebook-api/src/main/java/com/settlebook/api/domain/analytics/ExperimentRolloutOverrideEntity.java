@@ -114,6 +114,10 @@ public class ExperimentRolloutOverrideEntity extends AssignedIdEntity<UUID> {
 		if (nextStatus == null || !ALLOWED_STATUSES.contains(nextStatus)) {
 			throw new IllegalArgumentException("Unsupported experiment status: " + nextStatus);
 		}
+		validateStatusPercentageInvariant(percentage, nextStatus);
+	}
+
+	private static void validateStatusPercentageInvariant(int percentage, String nextStatus) {
 		if (STATUS_PROMOTED_TREATMENT.equals(nextStatus) && percentage != 100) {
 			throw new IllegalArgumentException("PROMOTED_TREATMENT requires rolloutPercentage == 100");
 		}

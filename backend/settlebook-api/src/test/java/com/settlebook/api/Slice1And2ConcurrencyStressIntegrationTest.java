@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 단건 순차 테스트만으로는 동일 주문에 동시 다발 부분 환불 요청이 몰릴 때의 과환불(TOCTOU)이나
 //   동일 멱등 키 수동 보정 전표의 동시 중복 기장 경합을 검증할 수 없다.
@@ -25,6 +25,7 @@ import com.settlebook.api.domain.tenant.StoreRepository;
 import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.ingestion.DeliveryEventIngestionService;
+import com.settlebook.api.order.OrderSearchCriteria;
 import com.settlebook.api.order.OrderService;
 import com.settlebook.api.outbox.OutboxRelayWorker;
 import com.settlebook.api.reconciliation.ReconciliationService;
@@ -137,7 +138,7 @@ class Slice1And2ConcurrencyStressIntegrationTest {
 		assertThat(outboxRelayWorker.relayPendingForTenant(tenantId)).isEqualTo(1);
 
 		List<OrderService.OrderSummaryView> orders = orderService.listOrders(
-			tenantId, LocalDate.of(2026, 8, 5), LocalDate.of(2026, 8, 5), null, null, null, "ORD-RACE-1", 10
+			tenantId, new OrderSearchCriteria(LocalDate.of(2026, 8, 5), LocalDate.of(2026, 8, 5), null, null, null, "ORD-RACE-1", 10)
 		);
 		assertThat(orders).hasSize(1);
 		UUID orderId = orders.getFirst().id();

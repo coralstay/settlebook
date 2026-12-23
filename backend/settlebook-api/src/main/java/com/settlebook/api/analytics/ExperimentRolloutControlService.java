@@ -134,19 +134,7 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 		Instant currentInstant = clock.instant();
 		String normalizedActorLabel = (actorLabel == null || actorLabel.isBlank()) ? "tenant-admin" : actorLabel.trim();
 
-		if (!resolvedExperiment.builtinCatalog()) {
-			return updateCustomExperimentRollout(
-				tenantId,
-				actorUserId,
-				normalizedActorLabel,
-				actorRole,
-				resolvedExperiment.experimentKey(),
-				updateRequest,
-				resolvedAction,
-				currentInstant
-			);
-		}
-		return updateBuiltinOverrideRollout(
+		RolloutMutationContext mutationContext = new RolloutMutationContext(
 			tenantId,
 			actorUserId,
 			normalizedActorLabel,
@@ -156,125 +144,117 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 			resolvedAction,
 			currentInstant
 		);
+		if (!resolvedExperiment.builtinCatalog()) {
+			return updateCustomExperimentRollout(mutationContext);
+		}
+		return updateBuiltinOverrideRollout(mutationContext);
 	}
 
 	private UxAnalyticsViews.ExperimentRolloutControlView updateCustomExperimentRollout(
-		UUID tenantId,
-		@Nullable UUID actorUserId,
-		String normalizedActorLabel,
-		String actorRole,
-		String experimentKey,
-		UxAnalyticsViews.UpdateExperimentRolloutRequest updateRequest,
-		ResolvedRolloutAction resolvedAction,
-		Instant currentInstant
+		RolloutMutationContext context
 	) {
-		TenantAbExperimentEntity updatedCustomExperiment = tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
-			tenantTransactionExecutor.acquireAdvisoryXactLock("experiment-rollout:" + tenantId + ":" + experimentKey);
-			TenantAbExperimentEntity experimentEntity = tenantExperimentJpaRepository
-				.findByTenantIdAndExperimentKey(tenantId, experimentKey)
-				.orElseThrow(() -> new IllegalArgumentException("Unknown experimentKey: " + experimentKey));
-			experimentEntity.applyRollout(
-				resolvedAction.rolloutPercentage(),
-				resolvedAction.status(),
-				normalizedActorLabel,
-				currentInstant
-			);
-			TenantAbExperimentEntity persistedExperiment = tenantExperimentJpaRepository.saveAndFlush(experimentEntity);
-			recordRolloutAudit(
-				tenantId,
-				actorUserId,
-				normalizedActorLabel,
-				actorRole,
-				experimentKey,
-				updateRequest,
-				resolvedAction
-			);
-			return persistedExperiment;
-		});
-		experimentRegistryService.evictTenantCache(tenantId);
+		TenantAbExperimentEntity updatedCustomExperiment = tenantTransactionExecutor.executeAsTenant(
+			context.tenantId(),
+			() -> {
+				tenantTransactionExecutor.acquireAdvisoryXactLock(
+					"experiment-rollout:" + context.tenantId() + ":" + context.experimentKey()
+				);
+				TenantAbExperimentEntity experimentEntity = tenantExperimentJpaRepository
+					.findByTenantIdAndExperimentKey(context.tenantId(), context.experimentKey())
+					.orElseThrow(() -> new IllegalArgumentException("Unknown experimentKey: " + context.experimentKey()));
+				experimentEntity.applyRollout(
+					context.resolvedAction().rolloutPercentage(),
+					context.resolvedAction().status(),
+					context.actorLabel(),
+					context.currentInstant()
+				);
+				TenantAbExperimentEntity persistedExperiment = tenantExperimentJpaRepository.saveAndFlush(experimentEntity);
+				recordRolloutAudit(context);
+				return persistedExperiment;
+			}
+		);
+		experimentRegistryService.evictTenantCache(context.tenantId());
 		return toControlView(updatedCustomExperiment);
 	}
 
 	private UxAnalyticsViews.ExperimentRolloutControlView updateBuiltinOverrideRollout(
+		RolloutMutationContext context
+	) {
+		ExperimentRolloutOverrideEntity savedOverride = tenantTransactionExecutor.executeAsTenant(
+			context.tenantId(),
+			() -> {
+				tenantTransactionExecutor.acquireAdvisoryXactLock(
+					"experiment-rollout:" + context.tenantId() + ":" + context.experimentKey()
+				);
+				ExperimentRolloutOverrideEntity overrideEntity = loadOrCreateOverrideEntity(context);
+				ExperimentRolloutOverrideEntity persistedOverride = overrideJpaRepository.saveAndFlush(overrideEntity);
+				recordRolloutAudit(context);
+				return persistedOverride;
+			}
+		);
+		overrideCache.remove(context.tenantId() + ":" + context.experimentKey());
+		return toControlView(savedOverride);
+	}
+
+	private ExperimentRolloutOverrideEntity loadOrCreateOverrideEntity(RolloutMutationContext context) {
+		Optional<ExperimentRolloutOverrideEntity> existingOverride =
+			overrideJpaRepository.findByTenantIdAndExperimentKey(context.tenantId(), context.experimentKey());
+		if (existingOverride.isPresent()) {
+			ExperimentRolloutOverrideEntity overrideEntity = existingOverride.get();
+			overrideEntity.applyRollout(
+				context.resolvedAction().rolloutPercentage(),
+				context.resolvedAction().status(),
+				context.updateRequest().reason(),
+				context.actorLabel(),
+				context.currentInstant()
+			);
+			return overrideEntity;
+		}
+		return new ExperimentRolloutOverrideEntity(
+			UUID.randomUUID(),
+			context.tenantId(),
+			context.experimentKey(),
+			context.resolvedAction().rolloutPercentage(),
+			context.resolvedAction().status(),
+			context.updateRequest().reason(),
+			context.actorLabel(),
+			context.currentInstant()
+		);
+	}
+
+	private void recordRolloutAudit(RolloutMutationContext context) {
+		String reason = context.updateRequest().reason();
+		String auditDetail = "experimentKey=" + context.experimentKey()
+			+ ", action=" + context.updateRequest().action()
+			+ ", rolloutPercentage=" + context.resolvedAction().rolloutPercentage()
+			+ ", status=" + context.resolvedAction().status()
+			+ (reason != null && !reason.isBlank() ? ", reason=" + reason.trim() : "");
+		securityAuditService.recordWithinTenantTransaction(
+			context.tenantId(),
+			com.settlebook.api.audit.AuditEventCommand.withActor(
+				com.settlebook.api.audit.AuditEventCommand.AuditActor.of(
+					context.actorUserId(), context.actorLabel(), context.actorRole()
+				),
+				SecurityAuditService.CATEGORY_ACCESS_CONTROL,
+				context.resolvedAction().auditAction(),
+				"EXPERIMENT_ROLLOUT",
+				context.experimentKey(),
+				SecurityAuditService.OUTCOME_SUCCESS,
+				auditDetail
+			)
+		);
+	}
+
+	private record RolloutMutationContext(
 		UUID tenantId,
 		@Nullable UUID actorUserId,
-		String normalizedActorLabel,
+		String actorLabel,
 		String actorRole,
 		String experimentKey,
 		UxAnalyticsViews.UpdateExperimentRolloutRequest updateRequest,
 		ResolvedRolloutAction resolvedAction,
 		Instant currentInstant
 	) {
-		ExperimentRolloutOverrideEntity savedOverride = tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
-			tenantTransactionExecutor.acquireAdvisoryXactLock("experiment-rollout:" + tenantId + ":" + experimentKey);
-			Optional<ExperimentRolloutOverrideEntity> existingOverride =
-				overrideJpaRepository.findByTenantIdAndExperimentKey(tenantId, experimentKey);
-			ExperimentRolloutOverrideEntity overrideEntity;
-			if (existingOverride.isPresent()) {
-				overrideEntity = existingOverride.get();
-				overrideEntity.applyRollout(
-					resolvedAction.rolloutPercentage(),
-					resolvedAction.status(),
-					updateRequest.reason(),
-					normalizedActorLabel,
-					currentInstant
-				);
-			} else {
-				overrideEntity = new ExperimentRolloutOverrideEntity(
-					UUID.randomUUID(),
-					tenantId,
-					experimentKey,
-					resolvedAction.rolloutPercentage(),
-					resolvedAction.status(),
-					updateRequest.reason(),
-					normalizedActorLabel,
-					currentInstant
-				);
-			}
-			ExperimentRolloutOverrideEntity persistedOverride = overrideJpaRepository.saveAndFlush(overrideEntity);
-			recordRolloutAudit(
-				tenantId,
-				actorUserId,
-				normalizedActorLabel,
-				actorRole,
-				experimentKey,
-				updateRequest,
-				resolvedAction
-			);
-			return persistedOverride;
-		});
-		overrideCache.remove(tenantId + ":" + experimentKey);
-		return toControlView(savedOverride);
-	}
-
-	private void recordRolloutAudit(
-		UUID tenantId,
-		@Nullable UUID actorUserId,
-		String normalizedActorLabel,
-		String actorRole,
-		String experimentKey,
-		UxAnalyticsViews.UpdateExperimentRolloutRequest updateRequest,
-		ResolvedRolloutAction resolvedAction
-	) {
-		String auditDetail = "experimentKey=" + experimentKey
-			+ ", action=" + updateRequest.action()
-			+ ", rolloutPercentage=" + resolvedAction.rolloutPercentage()
-			+ ", status=" + resolvedAction.status()
-			+ (updateRequest.reason() != null && !updateRequest.reason().isBlank()
-				? ", reason=" + updateRequest.reason().trim()
-				: "");
-		securityAuditService.recordWithinTenantTransaction(
-			tenantId,
-			actorUserId,
-			normalizedActorLabel,
-			actorRole,
-			SecurityAuditService.CATEGORY_ACCESS_CONTROL,
-			resolvedAction.auditAction(),
-			"EXPERIMENT_ROLLOUT",
-			experimentKey,
-			SecurityAuditService.OUTCOME_SUCCESS,
-			auditDetail
-		);
 	}
 
 	private static ResolvedRolloutAction resolveAction(UxAnalyticsViews.UpdateExperimentRolloutRequest updateRequest) {

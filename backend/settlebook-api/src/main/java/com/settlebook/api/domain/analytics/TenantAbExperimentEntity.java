@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 각 B2B 테넌트가 서로 다른 UX 가설·경로·전환 목표·변형명·트래픽 비율을 독립적으로 설계하고
 //   낙관적 잠금(@Version) 하에서 안전하게 승격·롤백·보관할 수 있어야 한다.
@@ -172,51 +172,25 @@ public class TenantAbExperimentEntity extends AssignedIdEntity<UUID> {
 	) {
 		this.id = Objects.requireNonNull(id, "id must not be null");
 		this.tenantId = Objects.requireNonNull(tenantId, "tenantId must not be null");
-		String normalizedKey = experimentKey == null ? "" : experimentKey.trim().toLowerCase(Locale.ROOT);
-		if (!KEY_RE.matcher(normalizedKey).matches()) {
-			throw new IllegalArgumentException("experimentKey must match ^[a-z][a-z0-9_]{2,63}$");
-		}
-		this.experimentKey = normalizedKey;
-		applyValidatedDesignFields(name, hypothesis, targetRoute, primaryConversionTrackId, expiresAt, controlPayloadJson, treatmentPayloadJson);
-
-		String normalizedControl = (controlVariant == null || controlVariant.isBlank())
-			? "control"
-			: controlVariant.trim().toLowerCase(Locale.ROOT);
-		String normalizedTreatment = (treatmentVariant == null || treatmentVariant.isBlank())
-			? "treatment"
-			: treatmentVariant.trim().toLowerCase(Locale.ROOT);
-		if (!VARIANT_RE.matcher(normalizedControl).matches() || !VARIANT_RE.matcher(normalizedTreatment).matches()) {
-			throw new IllegalArgumentException("controlVariant and treatmentVariant must match ^[a-z][a-z0-9_-]{1,31}$");
-		}
-		if (normalizedControl.equals(normalizedTreatment)) {
-			throw new IllegalArgumentException("controlVariant and treatmentVariant must differ");
-		}
-		this.controlVariant = normalizedControl;
-		this.treatmentVariant = normalizedTreatment;
+		this.experimentKey = normalizeExperimentKey(experimentKey);
+		applyValidatedDesignFields(new ExperimentDesignSpec(
+			name, hypothesis, targetRoute, primaryConversionTrackId, expiresAt, controlPayloadJson, treatmentPayloadJson
+		));
+		VariantPair variantPair = normalizeVariantPair(controlVariant, treatmentVariant);
+		this.controlVariant = variantPair.controlVariant();
+		this.treatmentVariant = variantPair.treatmentVariant();
 		String safeActor = normalizeActor(actor);
 		this.createdBy = safeActor;
 		this.createdAt = Objects.requireNonNull(now, "now must not be null");
-		String initialStatus = rolloutPercentage == 100
-			? STATUS_PROMOTED_TREATMENT
-			: (rolloutPercentage == 0 ? STATUS_PAUSED : STATUS_RUNNING);
-		applyRollout(rolloutPercentage, initialStatus, safeActor, now);
+		applyRollout(rolloutPercentage, resolveStatusForRollout(rolloutPercentage), safeActor, now);
 	}
 
-	public void updateMetadata(
-		String name,
-		String hypothesis,
-		String targetRoute,
-		@Nullable String primaryConversionTrackId,
-		@Nullable LocalDate expiresAt,
-		String controlPayloadJson,
-		String treatmentPayloadJson,
-		String actor,
-		Instant updatedAtInstant
-	) {
+	public void updateMetadata(ExperimentDesignSpec designSpec, String actor, Instant updatedAtInstant) {
+		Objects.requireNonNull(designSpec, "designSpec must not be null");
 		if (STATUS_ARCHIVED.equals(this.status)) {
 			throw new IllegalStateException("Archived experiment must be restored before editing: " + this.experimentKey);
 		}
-		applyValidatedDesignFields(name, hypothesis, targetRoute, primaryConversionTrackId, expiresAt, controlPayloadJson, treatmentPayloadJson);
+		applyValidatedDesignFields(designSpec);
 		this.updatedBy = normalizeActor(actor);
 		this.updatedAt = Objects.requireNonNull(updatedAtInstant, "updatedAtInstant must not be null");
 	}
@@ -232,44 +206,77 @@ public class TenantAbExperimentEntity extends AssignedIdEntity<UUID> {
 		if (!STATUS_ARCHIVED.equals(this.status)) {
 			throw new IllegalStateException("Only ARCHIVED experiments can be restored: " + this.experimentKey);
 		}
-		String nextStatus = nextRolloutPercentage == 100
-			? STATUS_PROMOTED_TREATMENT
-			: (nextRolloutPercentage == 0 ? STATUS_PAUSED : STATUS_RUNNING);
-		applyRollout(nextRolloutPercentage, nextStatus, actor, restoredAtInstant);
+		applyRollout(nextRolloutPercentage, resolveStatusForRollout(nextRolloutPercentage), actor, restoredAtInstant);
 	}
 
-	private void applyValidatedDesignFields(
-		String name,
-		String hypothesis,
-		String targetRoute,
-		@Nullable String primaryConversionTrackId,
-		@Nullable LocalDate expiresAt,
-		String controlPayloadJson,
-		String treatmentPayloadJson
-	) {
-		if (name == null || name.isBlank() || name.trim().length() > 120) {
-			throw new IllegalArgumentException("name must be 1..120 non-blank characters");
+	private void applyValidatedDesignFields(ExperimentDesignSpec spec) {
+		this.name = requireBoundedText(spec.name(), 120, "name");
+		this.hypothesis = requireBoundedText(spec.hypothesis(), 400, "hypothesis");
+		this.targetRoute = normalizeTargetRoute(spec.targetRoute());
+		this.primaryConversionTrackId = normalizeOptionalTrackId(spec.primaryConversionTrackId());
+		this.expiresAt = spec.expiresAt();
+		this.controlPayloadJson = normalizePayloadJson(spec.controlPayloadJson(), "controlPayloadJson");
+		this.treatmentPayloadJson = normalizePayloadJson(spec.treatmentPayloadJson(), "treatmentPayloadJson");
+	}
+
+	private static String normalizeExperimentKey(String experimentKey) {
+		String normalizedKey = experimentKey == null ? "" : experimentKey.trim().toLowerCase(Locale.ROOT);
+		if (!KEY_RE.matcher(normalizedKey).matches()) {
+			throw new IllegalArgumentException("experimentKey must match ^[a-z][a-z0-9_]{2,63}$");
 		}
-		this.name = name.trim();
-		if (hypothesis == null || hypothesis.isBlank() || hypothesis.trim().length() > 400) {
-			throw new IllegalArgumentException("hypothesis must be 1..400 non-blank characters");
+		return normalizedKey;
+	}
+
+	private static VariantPair normalizeVariantPair(String controlVariant, String treatmentVariant) {
+		String normalizedControl = normalizeVariantName(controlVariant, "control");
+		String normalizedTreatment = normalizeVariantName(treatmentVariant, "treatment");
+		if (normalizedControl.equals(normalizedTreatment)) {
+			throw new IllegalArgumentException("controlVariant and treatmentVariant must differ");
 		}
-		this.hypothesis = hypothesis.trim();
+		return new VariantPair(normalizedControl, normalizedTreatment);
+	}
+
+	private static String normalizeVariantName(@Nullable String rawVariant, String fallback) {
+		String normalized = (rawVariant == null || rawVariant.isBlank())
+			? fallback
+			: rawVariant.trim().toLowerCase(Locale.ROOT);
+		if (!VARIANT_RE.matcher(normalized).matches()) {
+			throw new IllegalArgumentException("controlVariant and treatmentVariant must match ^[a-z][a-z0-9_-]{1,31}$");
+		}
+		return normalized;
+	}
+
+	private static String resolveStatusForRollout(int rolloutPercentage) {
+		if (rolloutPercentage == 100) {
+			return STATUS_PROMOTED_TREATMENT;
+		}
+		return rolloutPercentage == 0 ? STATUS_PAUSED : STATUS_RUNNING;
+	}
+
+	private static String requireBoundedText(@Nullable String rawValue, int maxLength, String fieldName) {
+		if (rawValue == null || rawValue.isBlank() || rawValue.trim().length() > maxLength) {
+			throw new IllegalArgumentException(fieldName + " must be 1.." + maxLength + " non-blank characters");
+		}
+		return rawValue.trim();
+	}
+
+	private static String normalizeTargetRoute(@Nullable String targetRoute) {
 		String normalizedRoute = (targetRoute == null || targetRoute.isBlank()) ? "/" : targetRoute.trim();
 		if (!normalizedRoute.startsWith("/") || normalizedRoute.length() > 160) {
 			throw new IllegalArgumentException("targetRoute must start with '/' and be <= 160 characters");
 		}
-		this.targetRoute = normalizedRoute;
-		String normalizedTrackId = (primaryConversionTrackId == null || primaryConversionTrackId.isBlank())
-			? null
-			: primaryConversionTrackId.trim();
-		if (normalizedTrackId != null && normalizedTrackId.length() > 96) {
+		return normalizedRoute;
+	}
+
+	private static @Nullable String normalizeOptionalTrackId(@Nullable String primaryConversionTrackId) {
+		if (primaryConversionTrackId == null || primaryConversionTrackId.isBlank()) {
+			return null;
+		}
+		String trimmed = primaryConversionTrackId.trim();
+		if (trimmed.length() > 96) {
 			throw new IllegalArgumentException("primaryConversionTrackId length must be <= 96");
 		}
-		this.primaryConversionTrackId = normalizedTrackId;
-		this.expiresAt = expiresAt;
-		this.controlPayloadJson = normalizePayloadJson(controlPayloadJson, "controlPayloadJson");
-		this.treatmentPayloadJson = normalizePayloadJson(treatmentPayloadJson, "treatmentPayloadJson");
+		return trimmed;
 	}
 
 	private static String normalizePayloadJson(@Nullable String rawJson, String fieldName) {
@@ -284,22 +291,44 @@ public class TenantAbExperimentEntity extends AssignedIdEntity<UUID> {
 	}
 
 	public void applyRollout(int percentage, String nextStatus, String actor, Instant now) {
+		validateRolloutTransition(percentage, nextStatus);
+		this.rolloutPercentage = (short) percentage;
+		this.status = nextStatus;
+		this.updatedBy = normalizeActor(actor);
+		this.updatedAt = Objects.requireNonNull(now, "now must not be null");
+	}
+
+	private static void validateRolloutTransition(int percentage, String nextStatus) {
 		if (percentage < 0 || percentage > 100) {
 			throw new IllegalArgumentException("rolloutPercentage must be between 0 and 100");
 		}
 		if (nextStatus == null || !ALLOWED_STATUSES.contains(nextStatus)) {
 			throw new IllegalArgumentException("Unsupported experiment status: " + nextStatus);
 		}
+		validateTerminalRolloutPercentage(percentage, nextStatus);
+	}
+
+	private static void validateTerminalRolloutPercentage(int percentage, String nextStatus) {
 		if (STATUS_PROMOTED_TREATMENT.equals(nextStatus) && percentage != 100) {
 			throw new IllegalArgumentException("PROMOTED_TREATMENT requires rolloutPercentage == 100");
 		}
 		if (STATUS_ROLLED_BACK_CONTROL.equals(nextStatus) && percentage != 0) {
 			throw new IllegalArgumentException("ROLLED_BACK_CONTROL requires rolloutPercentage == 0");
 		}
-		this.rolloutPercentage = (short) percentage;
-		this.status = nextStatus;
-		this.updatedBy = normalizeActor(actor);
-		this.updatedAt = Objects.requireNonNull(now, "now must not be null");
+	}
+
+	public record ExperimentDesignSpec(
+		String name,
+		String hypothesis,
+		String targetRoute,
+		@Nullable String primaryConversionTrackId,
+		@Nullable LocalDate expiresAt,
+		String controlPayloadJson,
+		String treatmentPayloadJson
+	) {
+	}
+
+	private record VariantPair(String controlVariant, String treatmentVariant) {
 	}
 
 	public boolean isActiveForAssignment(LocalDate today) {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-23'
 // ---
 // [왜] tenant_webhook_secrets.secret_key를 평문으로만 저장하면 DB 백업·스냅샷 유출 시 모든 고객사의 웹훅 서명 키가
 //   노출되므로 애플리케이션 계층 AES-256-GCM 인증 암호화와 키 ID 기반 무중단 회전을 제공해야 한다.
@@ -115,19 +115,26 @@ public class WebhookSecretCipher {
 			// Legacy plaintext row compatibility
 			return storedValue;
 		}
+		EncryptedEnvelope envelope = parseEnvelope(storedValue);
+		SecretKey key = decryptionKeys.get(envelope.keyId());
+		if (key == null) {
+			throw new IllegalStateException("No decryption key configured for webhook secret keyId=" + envelope.keyId());
+		}
+		return decryptAesGcm(key, envelope.keyId(), envelope.payloadBase64());
+	}
+
+	private static EncryptedEnvelope parseEnvelope(String storedValue) {
 		String remainder = storedValue.substring(PREFIX.length());
 		int sep = remainder.indexOf(':');
 		if (sep <= 0 || sep == remainder.length() - 1) {
 			throw new IllegalStateException("Malformed encrypted webhook secret envelope");
 		}
-		String keyId = remainder.substring(0, sep);
-		String payloadB64 = remainder.substring(sep + 1);
-		SecretKey key = decryptionKeys.get(keyId);
-		if (key == null) {
-			throw new IllegalStateException("No decryption key configured for webhook secret keyId=" + keyId);
-		}
+		return new EncryptedEnvelope(remainder.substring(0, sep), remainder.substring(sep + 1));
+	}
+
+	private static String decryptAesGcm(SecretKey key, String keyId, String payloadBase64) {
 		try {
-			byte[] combined = Base64.getDecoder().decode(payloadB64);
+			byte[] combined = Base64.getDecoder().decode(payloadBase64);
 			if (combined.length <= GCM_IV_BYTES + (GCM_TAG_BITS / 8)) {
 				throw new IllegalStateException("Truncated AES-GCM webhook secret ciphertext");
 			}
@@ -144,6 +151,9 @@ public class WebhookSecretCipher {
 		} catch (IllegalArgumentException | GeneralSecurityException ex) {
 			throw new IllegalStateException("Failed to decrypt webhook secret for keyId=" + keyId, ex);
 		}
+	}
+
+	private record EncryptedEnvelope(String keyId, String payloadBase64) {
 	}
 
 	private static SecretKey decodeAes256Key(String base64, String fieldName) {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 정산 집계·원장 CSV 내보내기(reconciliation)와 보안 감사 로그 CSV 내보내기(audit)가 수식 주입 방어와
 //   RFC 4180 이스케이프 규칙을 모듈 순환 의존 없이 동일하게 적용해야 한다.
@@ -22,6 +22,7 @@ package com.settlebook.api.kernel;
 public final class CsvCellSanitizer {
 
 	public static final String UTF8_BOM = "\uFEFF";
+	private static final String DANGEROUS_LEADING_CHARS = "=+-@\t\r\n";
 
 	private CsvCellSanitizer() {
 	}
@@ -34,14 +35,17 @@ public final class CsvCellSanitizer {
 			return "";
 		}
 		String safeValue = neutralizeFormulaPrefix(rawValue);
-		boolean needsQuotes = safeValue.indexOf(',') >= 0
-			|| safeValue.indexOf('"') >= 0
-			|| safeValue.indexOf('\r') >= 0
-			|| safeValue.indexOf('\n') >= 0;
-		if (!needsQuotes) {
+		if (!containsQuotingChar(safeValue)) {
 			return safeValue;
 		}
 		return "\"" + safeValue.replace("\"", "\"\"") + "\"";
+	}
+
+	private static boolean containsQuotingChar(String value) {
+		return value.indexOf(',') >= 0
+			|| value.indexOf('"') >= 0
+			|| value.indexOf('\r') >= 0
+			|| value.indexOf('\n') >= 0;
 	}
 
 	private static String neutralizeFormulaPrefix(String value) {
@@ -64,6 +68,6 @@ public final class CsvCellSanitizer {
 	}
 
 	private static boolean isDangerousLeadingChar(char ch) {
-		return ch == '=' || ch == '+' || ch == '-' || ch == '@' || ch == '\t' || ch == '\r' || ch == '\n';
+		return DANGEROUS_LEADING_CHARS.indexOf(ch) >= 0;
 	}
 }

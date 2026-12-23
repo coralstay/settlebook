@@ -1,7 +1,7 @@
 // ---
 // title: settlebook-api/reconciliation/ReconciliationService
-// description: 'ReconciliationRepository와 ReconciliationSnapshot 도메인 모델을 조율해 3자 차액 대사를 실행·기록하는 서비스'
-// authors: [coralstay]
+// description: 'ReconciliationSnapshot 도메인 모델과 분리된 집계·추출·감사 어댑터를 조율해 1·2계층 3자 대사를 실행·기록하는 서비스'
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
@@ -36,7 +36,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 /**
- * Application service orchestrating 3-way financial reconciliation over ReconciliationSnapshot.
+ * Application service orchestrating Tier-1 and Tier-2 3-way financial reconciliation.
  */
 @Service
 @RequiredArgsConstructor
@@ -45,7 +45,9 @@ public class ReconciliationService {
 	static final int MAX_QUERY_RANGE_DAYS = 366;
 	static final long PENDING_GRACE_WINDOW_MINUTES = 5L;
 
-	private final ReconciliationRepository repository;
+	private final ReconciliationAggregationRepository aggregationRepository;
+	private final ExternalReconciliationSourceRepository externalSourceRepository;
+	private final ReconciliationAuditRepository auditRepository;
 	private final TenantTransactionExecutor tenantTx;
 	private final VoucherDispatchService voucherDispatchService;
 	private final MeterRegistry meterRegistry;
@@ -107,14 +109,14 @@ public class ReconciliationService {
 			ContractGuards.immutableList(externalPlatformOrders, "externalPlatformOrders");
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 
-		// Phase 1: Capture Tier-1 + key sets from ONE consistent REPEATABLE READ MVCC snapshot
 		InternalGroundTruthBundle bundle = tenantTx.executeAsTenantRepeatableRead(tenantId, () -> {
 			ReconciliationSnapshot snapshot = evaluateAndPersistInternalSnapshot(tenantId, businessDate, now);
 			List<ExternalReconciliationEvaluator.InternalOrderRecord> internalOrders =
-				repository.findOrderKeysForDate(businessDate);
+				externalSourceRepository.findOrderKeysForDate(businessDate);
 			List<ExternalReconciliationEvaluator.InternalSentVoucherRecord> internalSentVouchers =
-				repository.findSentVoucherKeysForDate(businessDate);
-			Set<String> inFlightInternalVoucherKeys = repository.findInFlightVoucherKeysForDate(businessDate);
+				externalSourceRepository.findSentVoucherKeysForDate(businessDate);
+			Set<String> inFlightInternalVoucherKeys =
+				externalSourceRepository.findInFlightVoucherKeysForDate(businessDate);
 			return new InternalGroundTruthBundle(
 				snapshot,
 				internalOrders,
@@ -123,30 +125,25 @@ public class ReconciliationService {
 			);
 		});
 
-		// Phase 2: Query external Accounting ERP OUTSIDE DB transaction so network I/O never holds HikariCP
 		List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers =
 			voucherDispatchService.fetchExternalErpVouchers(tenantId, businessDate);
 
-		// Phase 3: Pure key-level set-difference evaluation
 		ExternalReconciliationEvaluator.ExternalGroundTruthReport report = ExternalReconciliationEvaluator.evaluate(
-			businessDate,
-			ReconciliationRunView.from(bundle.snapshot()),
-			safePlatformOrders,
-			verifyPlatformStatement,
-			bundle.internalOrders(),
-			bundle.internalSentVouchers(),
-			externalErpVouchers,
-			bundle.inFlightInternalVoucherKeys()
+			new ExternalReconciliationEvaluator.ExternalReconciliationInput(
+				businessDate,
+				ReconciliationRunView.from(bundle.snapshot()),
+				safePlatformOrders,
+				verifyPlatformStatement,
+				bundle.internalOrders(),
+				bundle.internalSentVouchers(),
+				externalErpVouchers,
+				bundle.inFlightInternalVoucherKeys()
+			)
 		);
 
-		// Phase 4: Persist immutable 2-tier external diff audit log in short tenant transaction
-		String safeActorEmail = executedByEmail.trim();
-		if (safeActorEmail.length() > 160) {
-			safeActorEmail = safeActorEmail.substring(0, 160);
-		}
-		final String actorEmailForPersist = safeActorEmail;
+		String actorEmailForPersist = normalizeActorEmail(executedByEmail);
 		tenantTx.executeAsTenant(tenantId, () -> {
-			repository.saveExternalDiff(UUID.randomUUID(), tenantId, report, actorEmailForPersist, now);
+			auditRepository.saveExternalDiff(UUID.randomUUID(), tenantId, report, actorEmailForPersist, now);
 			return null;
 		});
 
@@ -164,7 +161,16 @@ public class ReconciliationService {
 		@Nullable LocalDate to
 	) {
 		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "external-reconciliation");
-		return tenantTx.executeAsTenantReadOnly(tenantId, () -> repository.findExternalDiffs(tenantId, from, to));
+		return tenantTx.executeAsTenantReadOnly(tenantId, () -> auditRepository.findExternalDiffs(tenantId, from, to));
+	}
+
+	public List<ReconciliationRunView> listRuns(
+		@NonNull UUID tenantId,
+		@Nullable LocalDate from,
+		@Nullable LocalDate to
+	) {
+		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "reconciliation");
+		return tenantTx.executeAsTenantReadOnly(tenantId, () -> auditRepository.findRuns(from, to));
 	}
 
 	private ReconciliationSnapshot evaluateAndPersistInternalSnapshot(
@@ -177,34 +183,43 @@ public class ReconciliationService {
 				"Reconciliation is already running for businessDate " + businessDate
 			);
 		}
-		ReconciliationRepository.LedgerTotals ledger = repository.aggregateLedgerTotals(businessDate);
-		ReconciliationRepository.VoucherTotals vouchers = repository.aggregateVoucherTotals(
-			businessDate, now.minusMinutes(PENDING_GRACE_WINDOW_MINUTES)
-		);
+		ReconciliationAggregationRepository.LedgerTotals ledger =
+			aggregationRepository.aggregateLedgerTotals(businessDate);
+		ReconciliationAggregationRepository.VoucherTotals vouchers =
+			aggregationRepository.aggregateVoucherTotals(businessDate, now.minusMinutes(PENDING_GRACE_WINDOW_MINUTES));
+
 		ReconciliationSnapshot evaluated = ReconciliationSnapshot.evaluate(
-			UUID.randomUUID(),
-			tenantId,
-			businessDate,
-			repository.sumActiveOrderNetPayments(businessDate),
-			repository.sumLedgerPlatformMovement(businessDate),
-			ledger.original(),
-			ledger.manualAdjustment(),
-			ledger.partialRefund(),
-			ledger.reversal(),
-			vouchers.sentOriginal(),
-			vouchers.sentManualAdjustment(),
-			vouchers.sentPartialRefund(),
-			vouchers.sentReversal(),
-			vouchers.pendingCount(),
-			vouchers.stalePendingCount(),
-			vouchers.failedCount(),
-			vouchers.deadLetterCount(),
-			repository.sumDailySettlementProjectionDiscrepancy(businessDate),
-			repository.countUnvoucheredOriginalEntries(businessDate),
-			now
+			new ReconciliationSnapshot.ReconciliationEvaluationCommand(
+				new ReconciliationSnapshot.ReconciliationScope(UUID.randomUUID(), tenantId, businessDate, now),
+				new ReconciliationSnapshot.LedgerBookSummary(
+					aggregationRepository.sumActiveOrderNetPayments(businessDate),
+					aggregationRepository.sumLedgerPlatformMovement(businessDate),
+					ledger.original(),
+					ledger.manualAdjustment(),
+					ledger.partialRefund(),
+					ledger.reversal(),
+					aggregationRepository.sumDailySettlementProjectionDiscrepancy(businessDate)
+				),
+				new ReconciliationSnapshot.VoucherDispatchSummary(
+					vouchers.sentOriginal(),
+					vouchers.sentManualAdjustment(),
+					vouchers.sentPartialRefund(),
+					vouchers.sentReversal(),
+					vouchers.pendingCount(),
+					vouchers.stalePendingCount(),
+					vouchers.failedCount(),
+					vouchers.deadLetterCount(),
+					aggregationRepository.countUnvoucheredOriginalEntries(businessDate)
+				)
+			)
 		);
-		repository.saveSnapshot(evaluated);
+		auditRepository.saveSnapshot(evaluated);
 		return evaluated;
+	}
+
+	private static String normalizeActorEmail(String executedByEmail) {
+		String trimmed = executedByEmail.trim();
+		return trimmed.length() > 160 ? trimmed.substring(0, 160) : trimmed;
 	}
 
 	private record InternalGroundTruthBundle(
@@ -213,15 +228,6 @@ public class ReconciliationService {
 		List<ExternalReconciliationEvaluator.InternalSentVoucherRecord> internalSentVouchers,
 		Set<String> inFlightInternalVoucherKeys
 	) {
-	}
-
-	public List<ReconciliationRunView> listRuns(
-		@NonNull UUID tenantId,
-		@Nullable LocalDate from,
-		@Nullable LocalDate to
-	) {
-		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "reconciliation");
-		return tenantTx.executeAsTenantReadOnly(tenantId, () -> repository.findRuns(from, to));
 	}
 
 	public record ReconciliationRunView(

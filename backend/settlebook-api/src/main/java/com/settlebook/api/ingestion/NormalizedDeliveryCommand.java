@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 플랫폼별 JSON 어휘 차이를 제거해 정산 엔진과 적재 서비스가 하나의 불변 입력 모델만 다루도록 해야 한다.
 // [동작] 주문·취소 유형, 매장·주문 식별자 길이 상한, 허용 영업 시각 창, 비음수·상한 정수 원(long) 금액을 콤팩트 생성자에서 강제한다.
@@ -68,6 +68,33 @@ public record NormalizedDeliveryCommand(
 				field + " must be between 0 and " + SettlementOrderInput.MAX_ORDER_AMOUNT_KRW + ", got: " + value
 			);
 		}
+	}
+
+	public OrderCoreFingerprint coreFingerprint() {
+		return new OrderCoreFingerprint(
+			storeCode,
+			externalOrderId,
+			grossAmountKrw,
+			deliveryFeeKrw,
+			platformCouponKrw,
+			hqCouponKrw,
+			storeCouponKrw,
+			sharedPromoCouponKrw,
+			vatExemptKrw
+		);
+	}
+
+	public record OrderCoreFingerprint(
+		String storeCode,
+		String externalOrderId,
+		long grossAmountKrw,
+		long deliveryFeeKrw,
+		long platformCouponKrw,
+		long hqCouponKrw,
+		long storeCouponKrw,
+		long sharedPromoCouponKrw,
+		long vatExemptKrw
+	) {
 	}
 
 	public enum EventType {
