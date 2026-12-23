@@ -52,7 +52,7 @@ export default function OverviewPage() {
           </button>
           {dashboard.hasFeature("chaos_simulator") && (
             <Link
-              href="/simulator"
+              href="/labs/simulator"
               data-track-id="dashboard-open-simulator"
               className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
             >

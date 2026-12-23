@@ -101,14 +101,14 @@ function optionalNonAll(value: string | undefined): string | undefined {
 export const experimentSimApi = {
   getExperimentReport(token: string, signal?: AbortSignal): Promise<ExperimentReportView> {
     return requestJson<ExperimentReportView>(
-      `${API_BASE}/api/v1/experiments/report`,
+      `${API_BASE}/api/v1/labs/report`,
       { signal: signal ?? null },
       token
     );
   },
   runExperiment(token: string, scenario: ExperimentScenarioId): Promise<ExperimentExecutionView> {
     return requestJson<ExperimentExecutionView>(
-      `${API_BASE}/api/v1/experiments/run`,
+      `${API_BASE}/api/v1/labs/run`,
       { method: "POST", body: JSON.stringify({ scenario }) },
       token,
       EXPERIMENT_RUN_TIMEOUT_MS
@@ -130,7 +130,7 @@ export const experimentSimApi = {
       scenario: optionalNonAll(params.scenario),
       engine: optionalNonAll(params.engine),
     });
-    return requestJson<ExperimentRunPage>(`/api/grpc/experiments/runs${suffix}`, { signal: signal ?? null }, token);
+    return requestJson<ExperimentRunPage>(`/api/labs/grpc/runs${suffix}`, { signal: signal ?? null }, token);
   },
   async streamExperimentRun(
     token: string,
@@ -142,7 +142,7 @@ export const experimentSimApi = {
     onEvent: (event: ExperimentStreamEvent) => void,
     signal?: AbortSignal
   ): Promise<void> {
-    const response = await fetch("/api/grpc/experiments/stream", {
+    const response = await fetch("/api/labs/grpc/stream", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -179,7 +179,7 @@ export const experimentSimApi = {
       experimentId: optionalNonAll(params.experimentId),
     });
     return requestJson<ConcurrencyLabHistoryPageView>(
-      `${API_BASE}/api/v1/experiments/concurrency-lab/runs${suffix}`,
+      `${API_BASE}/api/v1/labs/concurrency-lab/runs${suffix}`,
       { signal: signal ?? null },
       token
     );
@@ -190,7 +190,7 @@ export const experimentSimApi = {
     variant: ConcurrencyLabVariantId
   ): Promise<ConcurrencyLabRunRecordView> {
     return requestJson<ConcurrencyLabRunRecordView>(
-      `${API_BASE}/api/v1/experiments/concurrency-lab/run`,
+      `${API_BASE}/api/v1/labs/concurrency-lab/run`,
       { method: "POST", body: JSON.stringify({ experimentId, variant }) },
       token,
       EXPERIMENT_RUN_TIMEOUT_MS

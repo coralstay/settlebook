@@ -155,8 +155,8 @@ export function resolveRuntimeProxyTarget(
   search: string,
   env: RuntimeProxyEnv,
 ): URL | null {
-  // Keep local Next.js App Router Route Handlers (/api/grpc/*) inside settlebook-web
-  if (hasDisallowedProxyPathSyntax(pathname) || matchesPrefix(pathname, "/api/grpc")) {
+  // Keep local Next.js App Router Route Handlers (/api/labs/grpc/*) inside settlebook-web
+  if (hasDisallowedProxyPathSyntax(pathname) || matchesPrefix(pathname, "/api/labs/grpc")) {
     return null;
   }
   const matchedApiPrefix = findMatchedApiPrefix(pathname);

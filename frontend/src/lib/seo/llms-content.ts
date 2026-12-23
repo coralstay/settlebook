@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] Next.js standalone 배포 및 Cloud Run 컨테이너에서 public/ 복사 누락 없이 /llms.txt와 /llms-full.txt를
 //   항상 HTTP 200 UTF-8 마크다운으로 서빙하고, 프로젝트의 실제 정체성·아키텍처·실측 수치만 정직하게 제공해야 한다.
@@ -33,8 +33,8 @@ export const LLMS_TXT_SUMMARY = `# Settlebook
 
 ## Engineering Lab Routes (엔지니어링 실험실)
 - \`/labs\` — Feature-to-Lab Architecture Matrix mapping each settlement feature to its concurrency race, lock mechanism, balance invariant, chaos recovery, and A/B UX experiment
-- \`/concurrency-lab\` — 4-Axis Concurrency Control Lab comparing lock strategies (SELECT ... FOR UPDATE, @Version, PostgreSQL advisory locks) on progressive royalty tiers, concurrent partial refunds, and period close races
-- \`/simulator\` — Delivery Platform Webhook Signer (HMAC-SHA256) & External ERP Chaos Fault Injector (503, 429, timeout, commit-then-timeout)
+- \`/labs/concurrency\` — 4-Axis Concurrency Control Lab comparing lock strategies (SELECT ... FOR UPDATE, @Version, PostgreSQL advisory locks) on progressive royalty tiers, concurrent partial refunds, and period close races
+- \`/labs/simulator\` — Delivery Platform Webhook Signer (HMAC-SHA256) & External ERP Chaos Fault Injector (503, 429, timeout, commit-then-timeout)
 - \`/labs/ux-analytics\` — First-Party Zero-PII UX Telemetry (clicks, scroll depth, rage clicks, native Web Vitals) & Backend OpenFeature A/B Two-Proportion Z-Test Report Console (JSON + CSV)
 
 ## Machine-Readable Specifications
@@ -55,14 +55,14 @@ Settlebook is an Apache-2.0 open engineering project created to design, implemen
 2. **Immutable Double-Entry Accounting Ledger**: \`ledger_entries\` and \`ledger_lines\` are monthly \`RANGE\`-partitioned, protected against \`UPDATE\`/\`DELETE\` by database triggers, and enforce \`SUM(DEBIT) == SUM(CREDIT)\` via a \`DEFERRABLE INITIALLY DEFERRED\` constraint trigger. Corrections happen only via zero-sum \`REVERSAL\` or explicit \`ADJUSTMENT\` entries.
 3. **3-Way Reconciliation (0 KRW Target)**: Compares delivery platform order totals (including independent \`order_refund_events\`), internal double-entry ledger receivables, and external accounting ERP posted vouchers inside a \`REPEATABLE READ\` snapshot.
 4. **Strict DDD + JPA + jOOQ Boundaries**: Enforced by 36 automated ArchUnit rules (pure \`kernel\` and \`settlement/engine\` with zero I/O or floating-point money; \`@Entity\` implements \`Persistable\`; \`@Version\` on all 8 mutable aggregates; \`@Immutable\` on all append-only entities; zero \`nativeQuery=true\` or raw jOOQ SQL strings).
-5. **Frontend Mechanical Guardrails (Lauren Tan Style)**: Enforced by ESLint (\`--max-warnings 0\`) and \`frontend-architecture.test.ts\` (zero TypeScript suppression directives, zero direct HTTP calls in UI/hooks/pages, zero non-cryptographic pseudo-random calls, browser persistent storage restricted to theme preference only, 100% offline ISO/IEC 18004 SVG TOTP QR generation, and UI modules capped at \`<= 450\` lines).
+5. **Frontend Mechanical Guardrails (Lauren Tan Style)**: Enforced by ESLint (\`--max-warnings 0\`) and \`frontend-architecture.test.ts\` (zero TypeScript suppression directives, zero direct HTTP calls in UI/hooks/pages, zero non-cryptographic pseudo-random calls, browser persistent storage restricted to theme preference only, 100% offline ISO/IEC 18004 SVG TOTP QR generation, and UI modules capped at \`<= 300\` lines with ESLint cyclomatic complexity \`<= 7\` (TypeScript) / \`<= 8\` (TSX)).
 
 ## 3. Separated Product vs. Engineering Lab Architecture
 - **Core Product Workspace (정산 서비스 기능)**: \`/\`, \`/ledgers\`, \`/orders\`, \`/rules\`, \`/reconciliation\`, \`/vouchers\`, \`/admin\`.
 - **Engineering Labs Workspace (엔지니어링 실험실)**:
   - \`/labs\`: Interactive Feature-to-Lab Matrix connecting each domain feature to its concrete failure mode and lock/balance proof.
-  - \`/concurrency-lab\`: Live 4-axis comparison of consistency, throughput, p95 latency, and simplicity across lock strategies.
-  - \`/simulator\`: HMAC-SHA256 webhook simulator for 3 Korean delivery platforms plus ERP chaos injection and outbox replay.
+  - \`/labs/concurrency\`: Live 4-axis comparison of consistency, throughput, p95 latency, and simplicity across lock strategies.
+  - \`/labs/simulator\`: HMAC-SHA256 webhook simulator for 3 Korean delivery platforms plus ERP chaos injection and outbox replay.
   - \`/labs/ux-analytics\`: First-party $0 UX analytics collector (semantic click tagging via \`data-track-id\`, 25/50/75/100% scroll depth, rage-click detection, native \`PerformanceObserver\` Web Vitals) paired with server-authoritative CNCF OpenFeature A/B variant attribution (\`dashboard_insight_layout\`) and a pure Java two-proportion z-test (p-value, 95% confidence interval, JSON and formula-safe CSV export).
 
 ## 4. Measured Local Capacity Baseline (k6 Stepped Arrival Rate, PostgreSQL 18)

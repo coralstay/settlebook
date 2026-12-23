@@ -1,5 +1,5 @@
 // ---
-// title: frontend/src/app/api/grpc/experiments/runs/route.ts
+// title: frontend/src/app/api/labs/grpc/runs/route.ts
 // description: '브라우저 무한 스크롤 요청을 백엔드 gRPC ListExperimentRuns 키셋 커서 RPC로 중계하는 Next.js 서버 Route Handler'
 // authors: [coralstay]
 // license: Apache-2.0

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 운영용 정산 기능 메뉴와 엔지니어링 실험 메뉴를 분리한 뒤, 각 정산 기능에서 어떤 동시성 현상·락·
 //   대차 균형·장애 복구·UX A/B 실험을 검증하는지 한 화면에서 탐색할 수 있는 진입 허브가 필요하다.
@@ -24,8 +24,8 @@ import { FEATURE_LAB_MAPPINGS, SEO_GEO_ENDPOINTS } from "@/components/labs/featu
 export default function LabsHubPage() {
   const { hasFeature } = useAuth();
   const isLabEnabled = (href: string): boolean => {
-    if (href === "/simulator") return hasFeature("chaos_simulator");
-    if (href === "/concurrency-lab") return hasFeature("reconciliation_audit");
+    if (href === "/labs/simulator") return hasFeature("chaos_simulator");
+    if (href === "/labs/concurrency") return hasFeature("reconciliation_audit");
     return true;
   };
   return (
@@ -49,7 +49,7 @@ export default function LabsHubPage() {
           <div className="flex flex-wrap gap-2">
             {hasFeature("reconciliation_audit") && (
               <Link
-                href="/concurrency-lab"
+                href="/labs/concurrency"
                 data-track-id="labs-hub-open-concurrency"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 transition"
               >

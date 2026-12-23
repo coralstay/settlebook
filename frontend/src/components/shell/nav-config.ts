@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 운영 정산 업무 화면과 동시성·카오스·UX A/B 실험 화면이 하나의 평탄한 메뉴 목록에 섞여 있으면
 //   사용자가 기능 경계와 실험 검증 목적을 직관적으로 구분하기 어렵다.
@@ -120,7 +120,7 @@ export const ENGINEERING_LAB_NAV_ITEMS: readonly NavItem[] = [
     icon: Compass,
   },
   {
-    href: "/concurrency-lab",
+    href: "/labs/concurrency",
     label: "동시성 · 락 · 균형 실험실",
     sub: "Concurrency & Locks",
     feature: "reconciliation_audit",
@@ -129,7 +129,7 @@ export const ENGINEERING_LAB_NAV_ITEMS: readonly NavItem[] = [
     icon: Gauge,
   },
   {
-    href: "/simulator",
+    href: "/labs/simulator",
     label: "웹훅 · 카오스 장애 실험실",
     sub: "Webhooks & Chaos",
     feature: "chaos_simulator",
@@ -152,6 +152,10 @@ export const ALL_NAV_ITEMS: readonly NavItem[] = [
   ...CORE_PRODUCT_NAV_ITEMS,
   ...ENGINEERING_LAB_NAV_ITEMS,
 ];
+
+export function resolveWorkspaceGroup(pathname: string): NavWorkspaceGroup {
+  return pathname === "/labs" || pathname.startsWith("/labs/") ? "labs" : "product";
+}
 
 export function resolveCurrentNav(pathname: string, visibleItems: readonly NavItem[]): NavItem {
   return (
