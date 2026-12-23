@@ -1,11 +1,11 @@
 // ---
 // title: frontend/src/lib/runtime-proxy.ts
 // description: 'Cloud Run·GKE·로컬 환경에서 빌드 없이 API·시뮬레이터 프록시 대상 URL을 런타임 환경 변수로 해석하는 순수 함수'
-// authors: [coralstay]
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] next.config.ts rewrites()는 Docker 이미지 빌드 시점의 환경 변수를 고정하므로, 단일 불변 컨테이너 이미지를
 //   Cloud Run dev·prod·GKE·로컬에서 재빌드 없이 재사용하려면 요청 시점에 INTERNAL_API_URL·INTERNAL_SIM_URL을 읽어야 한다.
@@ -26,6 +26,9 @@ export interface RuntimeProxyEnv {
 
 const READ_ONLY_HTTP_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const SIMULATOR_ADMIN_ROLES = new Set(["TENANT_ADMIN", "SUPER_ADMIN"]);
+const API_PROXY_PREFIXES = ["/api", "/webhooks", "/swagger-ui", "/v3/api-docs"] as const;
+const PATH_TRAVERSAL_PATTERN = /(?:^|\/)\.\.(?:\/|$)|%2e|%2f|%5c|\\/i;
+const INVALID_HOST_CHARS = /[\s/@,]/;
 
 export function isSimulatorMutationRequest(pathname: string, method: string): boolean {
   return matchesPrefix(pathname, "/sim") && !READ_ONLY_HTTP_METHODS.has(method.toUpperCase());
@@ -47,20 +50,60 @@ function matchesPrefix(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
 }
 
+function isHttpProtocol(protocol: string): boolean {
+  return protocol === "http:" || protocol === "https:";
+}
+
 export function normalizeOrigin(raw: string | undefined, fallback: string): string {
   const trimmed = raw?.trim();
-  if (trimmed === undefined || trimmed === "") {
+  if (!trimmed) {
     return fallback;
   }
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return fallback;
-    }
-    return parsed.origin;
+    return isHttpProtocol(parsed.protocol) ? parsed.origin : fallback;
   } catch {
     return fallback;
   }
+}
+
+function isAllowedFetchSite(secFetchSiteHeader: string | null): boolean {
+  const normalizedSite = secFetchSiteHeader?.trim().toLowerCase();
+  return !normalizedSite || normalizedSite === "same-origin";
+}
+
+function resolveRequestProtocol(forwardedProtoHeader: string | null, fallbackProtocol: string): string | null {
+  const firstForwarded = forwardedProtoHeader?.split(",")[0]?.trim();
+  const baseProtocol = firstForwarded && firstForwarded.length > 0 ? firstForwarded : fallbackProtocol;
+  const candidate = baseProtocol.replace(/:$/, "").toLowerCase();
+  return candidate === "http" || candidate === "https" ? candidate : null;
+}
+
+function matchesExpectedOrigin(originText: string, protocol: string, hostText: string): boolean {
+  try {
+    const parsedOrigin = new URL(originText);
+    if (!isHttpProtocol(parsedOrigin.protocol)) {
+      return false;
+    }
+    return parsedOrigin.origin === new URL(`${protocol}://${hostText}`).origin;
+  } catch {
+    return false;
+  }
+}
+
+function parseValidatedOriginAndHost(
+  originHeader: string | null,
+  hostHeader: string | null,
+): { origin: string; host: string } | null {
+  if (originHeader === null || hostHeader === null) {
+    return null;
+  }
+  const trimmedOrigin = originHeader.trim();
+  const trimmedHost = hostHeader.trim();
+  if (!trimmedOrigin || !trimmedHost || INVALID_HOST_CHARS.test(trimmedHost)) {
+    return null;
+  }
+  return { origin: trimmedOrigin, host: trimmedHost };
 }
 
 export function isSameOriginProxyRequest(
@@ -70,41 +113,41 @@ export function isSameOriginProxyRequest(
   fallbackProtocol: string,
   secFetchSiteHeader: string | null = null,
 ): boolean {
-  if (originHeader === null || hostHeader === null) {
+  if (!isAllowedFetchSite(secFetchSiteHeader)) {
     return false;
   }
-  const fetchSite = secFetchSiteHeader?.trim().toLowerCase();
-  if (fetchSite !== undefined && fetchSite !== "" && fetchSite !== "same-origin") {
+  const pair = parseValidatedOriginAndHost(originHeader, hostHeader);
+  if (!pair) {
     return false;
   }
-  const trimmedOrigin = originHeader.trim();
-  const trimmedHost = hostHeader.trim();
-  if (trimmedOrigin === "" || trimmedHost === "" || /[\s/@,]/.test(trimmedHost)) {
-    return false;
-  }
-  const forwardedProto = forwardedProtoHeader?.split(",")[0]?.trim();
-  const rawProto = (forwardedProto !== undefined && forwardedProto !== "" ? forwardedProto : fallbackProtocol)
-    .replace(/:$/, "")
-    .toLowerCase();
-  if (rawProto !== "http" && rawProto !== "https") {
-    return false;
-  }
-  try {
-    const parsedOrigin = new URL(trimmedOrigin);
-    if (parsedOrigin.protocol !== "http:" && parsedOrigin.protocol !== "https:") {
-      return false;
-    }
-    const expectedOrigin = new URL(`${rawProto}://${trimmedHost}`).origin;
-    return parsedOrigin.origin === expectedOrigin;
-  } catch {
-    return false;
-  }
+  const protocol = resolveRequestProtocol(forwardedProtoHeader, fallbackProtocol);
+  return protocol !== null && matchesExpectedOrigin(pair.origin, protocol, pair.host);
 }
-
-const PATH_TRAVERSAL_PATTERN = /(?:^|\/)\.\.(?:\/|$)|%2e|%2f|%5c|\\/i;
 
 export function hasDisallowedProxyPathSyntax(pathname: string): boolean {
   return PATH_TRAVERSAL_PATTERN.test(pathname);
+}
+
+function findMatchedApiPrefix(pathname: string): string | null {
+  if (pathname === "/swagger-ui.html") {
+    return "/swagger-ui";
+  }
+  return API_PROXY_PREFIXES.find((prefix) => matchesPrefix(pathname, prefix)) ?? null;
+}
+
+function buildVerifiedProxyUrl(
+  pathname: string,
+  search: string,
+  origin: string,
+  allowedPrefix: string,
+): URL | null {
+  const target = new URL(`${pathname}${search}`, origin);
+  const hasAllowedPath =
+    matchesPrefix(target.pathname, allowedPrefix) || target.pathname === "/swagger-ui.html";
+  if (target.origin !== origin || !hasAllowedPath) {
+    return null;
+  }
+  return target;
 }
 
 export function resolveRuntimeProxyTarget(
@@ -112,47 +155,26 @@ export function resolveRuntimeProxyTarget(
   search: string,
   env: RuntimeProxyEnv,
 ): URL | null {
-  if (hasDisallowedProxyPathSyntax(pathname)) {
-    return null;
-  }
-
   // Keep local Next.js App Router Route Handlers (/api/grpc/*) inside settlebook-web
-  // instead of rewriting them to Spring Boot (which only serves /api/v1/**).
-  if (matchesPrefix(pathname, "/api/grpc")) {
+  if (hasDisallowedProxyPathSyntax(pathname) || matchesPrefix(pathname, "/api/grpc")) {
     return null;
   }
-
-  const matchedApiPrefix =
-    matchesPrefix(pathname, "/api")
-      ? "/api"
-      : matchesPrefix(pathname, "/webhooks")
-        ? "/webhooks"
-        : matchesPrefix(pathname, "/swagger-ui") || pathname === "/swagger-ui.html"
-          ? "/swagger-ui"
-          : matchesPrefix(pathname, "/v3/api-docs")
-            ? "/v3/api-docs"
-            : null;
-
+  const matchedApiPrefix = findMatchedApiPrefix(pathname);
   if (matchedApiPrefix !== null) {
-    const origin = normalizeOrigin(env.INTERNAL_API_URL, DEFAULT_API_ORIGIN);
-    const target = new URL(`${pathname}${search}`, origin);
-    if (
-      target.origin !== origin ||
-      (!matchesPrefix(target.pathname, matchedApiPrefix) && target.pathname !== "/swagger-ui.html")
-    ) {
-      return null;
-    }
-    return target;
+    return buildVerifiedProxyUrl(
+      pathname,
+      search,
+      normalizeOrigin(env.INTERNAL_API_URL, DEFAULT_API_ORIGIN),
+      matchedApiPrefix,
+    );
   }
-
   if (matchesPrefix(pathname, "/sim")) {
-    const origin = normalizeOrigin(env.INTERNAL_SIM_URL, DEFAULT_SIM_ORIGIN);
-    const target = new URL(`${pathname}${search}`, origin);
-    if (target.origin !== origin || !matchesPrefix(target.pathname, "/sim")) {
-      return null;
-    }
-    return target;
+    return buildVerifiedProxyUrl(
+      pathname,
+      search,
+      normalizeOrigin(env.INTERNAL_SIM_URL, DEFAULT_SIM_ORIGIN),
+      "/sim",
+    );
   }
-
   return null;
 }

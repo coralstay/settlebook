@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 실험실·gRPC SSE 스트리밍·외부 시뮬레이터 호출을 운영 정산 API와 분리해
 //   상용 전환 시 비핵심 실험·모의 경로의 경계를 명확히 유지한다.
@@ -13,7 +13,7 @@
 // [확인] src/api/client.test.ts 및 e2e/operations.spec.ts로 검증한다.
 // [한계] /sim/* 경로는 OpenAPI 3.1 계약 범위 밖의 시뮬레이터 전용 프로토콜이다.
 
-import { API_BASE, EXPERIMENT_RUN_TIMEOUT_MS, requestJson, SIM_BASE } from "./http-core";
+import { API_BASE, buildQueryString, EXPERIMENT_RUN_TIMEOUT_MS, requestJson, SIM_BASE } from "./http-core";
 import type {
   ChaosSnapshot,
   ConcurrencyLabExperimentId,
@@ -29,6 +29,74 @@ import type {
   ExperimentScenarioId,
   ExperimentStreamEvent,
 } from "./types";
+
+async function extractStreamErrorDetail(response: Response): Promise<string> {
+  const bodyText = await response.text();
+  try {
+    const parsed = JSON.parse(bodyText) as { detail?: string };
+    if (parsed.detail) {
+      return parsed.detail;
+    }
+  } catch {
+    if (bodyText.trim()) {
+      return bodyText.trim().slice(0, 200);
+    }
+  }
+  return `HTTP ${response.status}`;
+}
+
+function dispatchSseBlock(rawBlock: string, onEvent: (event: ExperimentStreamEvent) => void): void {
+  let eventType = "experiment";
+  const dataLines: string[] = [];
+  for (const line of rawBlock.split(/\r?\n/)) {
+    if (line.startsWith("event:")) {
+      eventType = line.slice(6).trim();
+    } else if (line.startsWith("data:")) {
+      dataLines.push(line.slice(5).trim());
+    }
+  }
+  const payloadText = dataLines.join("\n");
+  if (!payloadText) {
+    return;
+  }
+  if (eventType === "error") {
+    const errorPayload = JSON.parse(payloadText) as { detail?: string };
+    throw new Error(errorPayload.detail ?? "gRPC 스트림 오류가 발생했습니다.");
+  }
+  onEvent(JSON.parse(payloadText) as ExperimentStreamEvent);
+}
+
+function drainCompleteSseBlocks(buffer: string, onEvent: (event: ExperimentStreamEvent) => void): string {
+  let remaining = buffer;
+  let separatorIndex = remaining.indexOf("\n\n");
+  while (separatorIndex !== -1) {
+    dispatchSseBlock(remaining.slice(0, separatorIndex), onEvent);
+    remaining = remaining.slice(separatorIndex + 2);
+    separatorIndex = remaining.indexOf("\n\n");
+  }
+  return remaining;
+}
+
+async function consumeSseStream(
+  body: ReadableStream<Uint8Array>,
+  onEvent: (event: ExperimentStreamEvent) => void
+): Promise<void> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+    buffer += decoder.decode(chunk.value, { stream: true });
+    buffer = drainCompleteSseBlocks(buffer, onEvent);
+  }
+}
+
+function optionalPositive(value: number | undefined): number | undefined {
+  return value && value > 0 ? value : undefined;
+}
+
+function optionalNonAll(value: string | undefined): string | undefined {
+  return value && value !== "ALL" ? value : undefined;
+}
 
 export const experimentSimApi = {
   getExperimentReport(token: string, signal?: AbortSignal): Promise<ExperimentReportView> {
@@ -56,12 +124,12 @@ export const experimentSimApi = {
     } = {},
     signal?: AbortSignal
   ): Promise<ExperimentRunPage> {
-    const qs = new URLSearchParams();
-    if (params.cursorSeq && params.cursorSeq > 0) qs.set("cursorSeq", String(params.cursorSeq));
-    if (params.limit && params.limit > 0) qs.set("limit", String(params.limit));
-    if (params.scenario && params.scenario !== "ALL") qs.set("scenario", params.scenario);
-    if (params.engine && params.engine !== "ALL") qs.set("engine", params.engine);
-    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const suffix = buildQueryString({
+      cursorSeq: optionalPositive(params.cursorSeq),
+      limit: optionalPositive(params.limit),
+      scenario: optionalNonAll(params.scenario),
+      engine: optionalNonAll(params.engine),
+    });
     return requestJson<ExperimentRunPage>(`/api/grpc/experiments/runs${suffix}`, { signal: signal ?? null }, token);
   },
   async streamExperimentRun(
@@ -74,7 +142,7 @@ export const experimentSimApi = {
     onEvent: (event: ExperimentStreamEvent) => void,
     signal?: AbortSignal
   ): Promise<void> {
-    const resp = await fetch("/api/grpc/experiments/stream", {
+    const response = await fetch("/api/grpc/experiments/stream", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -88,52 +156,13 @@ export const experimentSimApi = {
       }),
       signal: signal ?? null,
     });
-    if (!resp.ok) {
-      const text = await resp.text();
-      let detail = `HTTP ${resp.status}`;
-      try {
-        const parsed = JSON.parse(text) as { detail?: string };
-        if (parsed.detail) detail = parsed.detail;
-      } catch {
-        if (text.trim()) detail = text.trim().slice(0, 200);
-      }
-      throw new Error(detail);
+    if (!response.ok) {
+      throw new Error(await extractStreamErrorDetail(response));
     }
-    if (!resp.body) {
+    if (!response.body) {
       throw new Error("스트리밍 응답 본문이 비어 있습니다.");
     }
-
-    const reader = resp.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-
-    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-      const { value } = chunk;
-      buffer += decoder.decode(value, { stream: true });
-      let separatorIdx = buffer.indexOf("\n\n");
-      while (separatorIdx !== -1) {
-        const rawBlock = buffer.slice(0, separatorIdx);
-        buffer = buffer.slice(separatorIdx + 2);
-        separatorIdx = buffer.indexOf("\n\n");
-
-        let eventType = "experiment";
-        const dataLines: string[] = [];
-        for (const line of rawBlock.split(/\r?\n/)) {
-          if (line.startsWith("event:")) {
-            eventType = line.slice(6).trim();
-          } else if (line.startsWith("data:")) {
-            dataLines.push(line.slice(5).trim());
-          }
-        }
-        const joined = dataLines.join("\n");
-        if (!joined) continue;
-        if (eventType === "error") {
-          const errObj = JSON.parse(joined) as { detail?: string };
-          throw new Error(errObj.detail ?? "gRPC 스트림 오류가 발생했습니다.");
-        }
-        onEvent(JSON.parse(joined) as ExperimentStreamEvent);
-      }
-    }
+    await consumeSseStream(response.body, onEvent);
   },
   listConcurrencyLabRuns(
     token: string,
@@ -144,11 +173,11 @@ export const experimentSimApi = {
     } = {},
     signal?: AbortSignal
   ): Promise<ConcurrencyLabHistoryPageView> {
-    const qs = new URLSearchParams();
-    if (params.cursorSeq && params.cursorSeq > 0) qs.set("cursorSeq", String(params.cursorSeq));
-    if (params.limit && params.limit > 0) qs.set("limit", String(params.limit));
-    if (params.experimentId && params.experimentId !== "ALL") qs.set("experimentId", params.experimentId);
-    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const suffix = buildQueryString({
+      cursorSeq: optionalPositive(params.cursorSeq),
+      limit: optionalPositive(params.limit),
+      experimentId: optionalNonAll(params.experimentId),
+    });
     return requestJson<ConcurrencyLabHistoryPageView>(
       `${API_BASE}/api/v1/experiments/concurrency-lab/runs${suffix}`,
       { signal: signal ?? null },

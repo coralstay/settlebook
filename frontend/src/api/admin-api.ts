@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] TENANT_ADMIN 권한 전용 운영 관리 및 규제 준수 API(/api/v1/admin/*)를 독립 모듈로 분리해
 //   일반 재무 업무 API와 권한 경계를 코드 구조에서도 명확히 드러낸다.
@@ -13,7 +13,7 @@
 // [확인] src/api/client.test.ts, src/app/admin/page.test.tsx 및 e2e/admin-console.spec.ts로 검증한다.
 // [한계] 권한 차단은 UI 가드와 별도로 백엔드 @PreAuthorize가 최종 강제한다.
 
-import { API_BASE, requestJson, requestTextWithAuthRetry } from "./http-core";
+import { API_BASE, buildQueryString, requestJson, requestTextWithAuthRetry } from "./http-core";
 import type {
   AdminStoreView,
   AdminUserView,
@@ -100,13 +100,7 @@ export const adminApi = {
     params: { category?: string; outcome?: string; from?: string; to?: string; limit?: number } = {},
     signal?: AbortSignal
   ): Promise<SecurityAuditLogView[]> {
-    const qs = new URLSearchParams();
-    if (params.category) qs.set("category", params.category);
-    if (params.outcome) qs.set("outcome", params.outcome);
-    if (params.from) qs.set("from", params.from);
-    if (params.to) qs.set("to", params.to);
-    if (params.limit !== undefined) qs.set("limit", String(params.limit));
-    const query = qs.toString() ? `?${qs.toString()}` : "";
+    const query = buildQueryString(params);
     return requestJson<SecurityAuditLogView[]>(
       `${API_BASE}/api/v1/admin/audit-logs${query}`,
       { signal: signal ?? null },
@@ -118,10 +112,7 @@ export const adminApi = {
     params: { from?: string; to?: string } = {},
     signal?: AbortSignal
   ): Promise<SecurityAuditSummaryView> {
-    const qs = new URLSearchParams();
-    if (params.from) qs.set("from", params.from);
-    if (params.to) qs.set("to", params.to);
-    const query = qs.toString() ? `?${qs.toString()}` : "";
+    const query = buildQueryString(params);
     return requestJson<SecurityAuditSummaryView>(
       `${API_BASE}/api/v1/admin/audit-logs/summary${query}`,
       { signal: signal ?? null },
@@ -142,13 +133,7 @@ export const adminApi = {
     token: string,
     params: { category?: string; outcome?: string; from?: string; to?: string; limit?: number } = {}
   ): Promise<string> {
-    const qs = new URLSearchParams();
-    if (params.category) qs.set("category", params.category);
-    if (params.outcome) qs.set("outcome", params.outcome);
-    if (params.from) qs.set("from", params.from);
-    if (params.to) qs.set("to", params.to);
-    if (params.limit !== undefined) qs.set("limit", String(params.limit));
-    const query = qs.toString() ? `?${qs.toString()}` : "";
+    const query = buildQueryString(params);
     return requestTextWithAuthRetry(
       `${API_BASE}/api/v1/admin/audit-logs/export.csv${query}`,
       token,

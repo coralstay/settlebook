@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 프론트엔드의 IntersectionObserver 무한 스크롤이 백엔드 Protocol Buffers 키셋 커서 이력을
 //   브라우저 친화적 JSON으로 조회하면서 gRPC 인증·오류 상태를 보존해야 한다.
@@ -33,40 +33,58 @@ function parseEngineFilter(raw: string | null): GrpcListExperimentRunsRequest["e
   return "EXECUTION_ENGINE_UNSPECIFIED";
 }
 
-export async function GET(request: NextRequest): Promise<NextResponse> {
-  const { searchParams } = request.nextUrl;
+function parseBoundedPositiveInt(rawValue: string | null, fallbackValue: number, maxValue: number): number {
+  const parsed = Number(rawValue ?? String(fallbackValue));
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    return fallbackValue;
+  }
+  return Math.min(maxValue, Math.floor(parsed));
+}
+
+function parseListRunsQuery(searchParams: URLSearchParams): GrpcListExperimentRunsRequest {
   const rawCursor = Number(searchParams.get("cursorSeq") ?? "0");
-  const rawLimit = Number(searchParams.get("limit") ?? "4");
   const cursorSeq = Number.isFinite(rawCursor) && rawCursor > 0 ? Math.floor(rawCursor) : 0;
-  const limit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(50, Math.floor(rawLimit)) : 4;
-  const scenarioFilter = (searchParams.get("scenario") ?? "").trim().toUpperCase();
-  const engineFilter = parseEngineFilter(searchParams.get("engine"));
+  return {
+    cursorSeq,
+    limit: parseBoundedPositiveInt(searchParams.get("limit"), 4, 50),
+    scenarioFilter: (searchParams.get("scenario") ?? "").trim().toUpperCase(),
+    engineFilter: parseEngineFilter(searchParams.get("engine")),
+  };
+}
 
+function invokeListExperimentRuns(
+  query: GrpcListExperimentRunsRequest,
+  authorizationHeader: string | null
+): Promise<GrpcListExperimentRunsResponse> {
   const client = getExperimentGrpcClient();
-  const metadata = buildGrpcAuthMetadata(request.headers.get("authorization"));
+  const metadata = buildGrpcAuthMetadata(authorizationHeader);
   const deadline = new Date(Date.now() + 10_000);
-
-  try {
-    const response = await new Promise<GrpcListExperimentRunsResponse>((resolve, reject) => {
-      client.ListExperimentRuns(
-        { cursorSeq, limit, scenarioFilter, engineFilter },
-        metadata,
-        { deadline },
-        (err, res) => {
-          if (err) {
-            reject(err);
-            return;
-          }
-          resolve(res ?? { items: [], hasNext: false, nextCursorSeq: 0, totalCount: 0 });
-        }
-      );
+  return new Promise<GrpcListExperimentRunsResponse>((resolve, reject) => {
+    client.ListExperimentRuns(query, metadata, { deadline }, (error, response) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve(response ?? { items: [], hasNext: false, nextCursorSeq: 0, totalCount: 0 });
     });
+  });
+}
+
+function buildGrpcErrorResponse(error: unknown): NextResponse {
+  const grpcError = error as { code?: number; details?: string; message?: string };
+  const status = mapGrpcErrorToHttpStatus(grpcError.code);
+  const detail =
+    [grpcError.details, grpcError.message].find((value): value is string => typeof value === "string" && value.trim() !== "")
+    ?? "gRPC 실험 이력 조회에 실패했습니다.";
+  return NextResponse.json({ detail }, { status });
+}
+
+export async function GET(request: NextRequest): Promise<NextResponse> {
+  try {
+    const query = parseListRunsQuery(request.nextUrl.searchParams);
+    const response = await invokeListExperimentRuns(query, request.headers.get("authorization"));
     return NextResponse.json(response, { status: 200 });
-  } catch (err: unknown) {
-    const grpcErr = err as { code?: number; details?: string; message?: string };
-    const status = mapGrpcErrorToHttpStatus(grpcErr.code);
-    const detail = [grpcErr.details, grpcErr.message].find((v): v is string => typeof v === "string" && v.trim() !== "")
-      ?? "gRPC 실험 이력 조회에 실패했습니다.";
-    return NextResponse.json({ detail }, { status });
+  } catch (error: unknown) {
+    return buildGrpcErrorResponse(error);
   }
 }

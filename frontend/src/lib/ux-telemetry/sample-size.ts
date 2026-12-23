@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] A/B 실험 시작 전 최소 표본 크기와 예상 실험 기간을 계산하지 않으면 표본 부족 상태에서 성급하게
 //   승자를 판정하는 조기 종료 오류(Peeking Bias)가 발생한다.
@@ -32,20 +32,25 @@ export interface SampleSizeEstimateResult {
   readonly estimatedDays: number | null;
 }
 
+function isValidRateOpenInterval(rate: number): boolean {
+  return Number.isFinite(rate) && rate > 0 && rate < 1;
+}
+
+function isValidEstimateRates(baselineRate: number, relativeLiftRatio: number, treatmentRate: number): boolean {
+  return (
+    isValidRateOpenInterval(baselineRate) &&
+    Number.isFinite(relativeLiftRatio) &&
+    relativeLiftRatio > 0 &&
+    isValidRateOpenInterval(treatmentRate)
+  );
+}
+
 export function estimateAbSampleSize(input: SampleSizeEstimateInput): SampleSizeEstimateResult {
   const baselineRate = input.baselineConversionRatePercent / 100;
   const relativeLiftRatio = input.minimumDetectableRelativeLiftPercent / 100;
   const treatmentRate = baselineRate * (1 + relativeLiftRatio);
 
-  if (
-    !Number.isFinite(baselineRate) ||
-    !Number.isFinite(relativeLiftRatio) ||
-    baselineRate <= 0 ||
-    baselineRate >= 1 ||
-    relativeLiftRatio <= 0 ||
-    treatmentRate <= 0 ||
-    treatmentRate >= 1
-  ) {
+  if (!isValidEstimateRates(baselineRate, relativeLiftRatio, treatmentRate)) {
     return {
       valid: false,
       baselineRatePercent: Math.max(0, input.baselineConversionRatePercent),

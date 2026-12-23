@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 원장 화면은 키셋 커서 스택으로 앞뒤 페이지를 오가므로 커서가 한 칸이라도 어긋나면 같은 페이지를 다시 보거나
 //   페이지를 건너뛰고, T-계정은 차변·대변 라인이 섞여 와도 각 칸에 라인 번호 순서대로 그려져야 한다.
@@ -44,7 +44,7 @@ const listDaily = api.listDailySettlements;
 const listLedgers = api.listLedgersKeyset;
 
 function cursorArgs(): [string | null | undefined, string | null | undefined][] {
-  return listLedgers.mock.calls.map((call) => [call[3], call[4]]);
+  return listLedgers.mock.calls.map((call) => [call[1].cursorDate, call[1].cursorId]);
 }
 
 function ledgerTable(): HTMLElement {
@@ -107,7 +107,11 @@ describe("LedgersPage", () => {
     expect(firstCellTexts(dailyTable)).toEqual(["2026-12-14", "2026-12-14", "2026-12-13"]);
     expect(headerTexts(ledgerTable())).toEqual(["", "영업일", "분개 유형", "규칙", "차변 합계", "대변 합계", "균형", "적요 · 기입 시각"]);
     expect(within(ledgerTable()).getAllByText(/^2026-12-\d\d$/).map((el) => el.textContent)).toEqual(["2026-12-14", "2026-12-02"]);
-    expect(listLedgers).toHaveBeenCalledWith("access-token", "2026-12-01", "2026-12-15", null, null, 15, expect.any(AbortSignal));
+    expect(listLedgers).toHaveBeenCalledWith(
+      "access-token",
+      { from: "2026-12-01", to: "2026-12-15", cursorDate: null, cursorId: null, limit: 15 },
+      expect.any(AbortSignal)
+    );
   });
 
   it("splits interleaved lines into debit and credit columns in line-number order", async () => {

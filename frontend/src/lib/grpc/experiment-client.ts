@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 웹 브라우저는 네이티브 gRPC의 HTTP/2 트레일러를 직접 소비할 수 없으므로, Next.js 서버 Route Handler가
 //   단일 Protocol Buffers 계약(experiment_lab.proto)으로 백엔드 gRPC 서버와 바이너리 통신하는 브리지 클라이언트가 필요하다.
@@ -154,25 +154,18 @@ export function buildGrpcAuthMetadata(authorizationHeader: string | null): grpc.
   return metadata;
 }
 
+const GRPC_TO_HTTP_STATUS: Readonly<Record<number, number>> = {
+  [grpc.status.INVALID_ARGUMENT]: 400,
+  [grpc.status.UNAUTHENTICATED]: 401,
+  [grpc.status.PERMISSION_DENIED]: 403,
+  [grpc.status.NOT_FOUND]: 404,
+  [grpc.status.ALREADY_EXISTS]: 409,
+  [grpc.status.FAILED_PRECONDITION]: 409,
+  [grpc.status.ABORTED]: 409,
+  [grpc.status.DEADLINE_EXCEEDED]: 504,
+  [grpc.status.UNAVAILABLE]: 503,
+};
+
 export function mapGrpcErrorToHttpStatus(code?: number): number {
-  switch (code) {
-    case grpc.status.INVALID_ARGUMENT:
-      return 400;
-    case grpc.status.UNAUTHENTICATED:
-      return 401;
-    case grpc.status.PERMISSION_DENIED:
-      return 403;
-    case grpc.status.NOT_FOUND:
-      return 404;
-    case grpc.status.ALREADY_EXISTS:
-    case grpc.status.FAILED_PRECONDITION:
-    case grpc.status.ABORTED:
-      return 409;
-    case grpc.status.DEADLINE_EXCEEDED:
-      return 504;
-    case grpc.status.UNAVAILABLE:
-      return 503;
-    default:
-      return 500;
-  }
+  return code !== undefined ? (GRPC_TO_HTTP_STATUS[code] ?? 500) : 500;
 }

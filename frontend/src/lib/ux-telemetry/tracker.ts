@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 외부 유료 분석 SDK 없이도 클릭·스크롤 깊이·분노 클릭(rage click)·전환 태그를 수집하되,
 //   입력 폼 텍스트·이메일·쿼리스트링 같은 개인정보와 localStorage 의존을 구조적으로 배제해야 한다.
@@ -22,6 +22,11 @@ export type ScrollMilestone = (typeof SCROLL_MILESTONES)[number];
 const SESSION_ID_STORAGE_KEY = "settlebook_ux_session_id";
 const OPT_OUT_STORAGE_KEY = "settlebook_ux_opt_out";
 const SAFE_TOKEN_RE = /[^A-Za-z0-9._:/-]/g;
+const SAFE_SESSION_ID_RE = /^[A-Za-z0-9._-]{4,64}$/;
+const IGNORED_INPUT_TAGS = new Set(["input", "textarea", "select"]);
+const INTERACTIVE_SELECTOR = "[data-track-id],[data-track-conversion],a,button,[role='button'],[role='tab']";
+const UUID_OR_NUMERIC_SEGMENT_RE =
+  /\/(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{3,})(?=\/|$)/gi;
 
 export interface CapturedUxEventRecord {
   readonly id: string;
@@ -57,25 +62,25 @@ export function sanitizeTrackToken(raw: string | null | undefined, maxLen: numbe
   return cleaned.length > 0 ? cleaned : null;
 }
 
+function generateUxSessionId(): string {
+  const hasCryptoUuid = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function";
+  return hasCryptoUuid ? `ux-${crypto.randomUUID()}` : `ux-${Date.now().toString(36)}`;
+}
+
 export function getOrCreateUxSessionId(): string {
   if (typeof window === "undefined") {
     return "ux-ssr";
   }
   try {
     const existing = window.sessionStorage.getItem(SESSION_ID_STORAGE_KEY);
-    if (existing && /^[A-Za-z0-9._-]{4,64}$/.test(existing)) {
+    if (existing && SAFE_SESSION_ID_RE.test(existing)) {
       return existing;
     }
-    const generated =
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? `ux-${crypto.randomUUID()}`
-        : `ux-${Date.now().toString(36)}`;
+    const generated = generateUxSessionId();
     window.sessionStorage.setItem(SESSION_ID_STORAGE_KEY, generated);
     return generated;
   } catch {
-    return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-      ? `ux-${crypto.randomUUID()}`
-      : `ux-${Date.now().toString(36)}`;
+    return generateUxSessionId();
   }
 }
 
@@ -83,8 +88,8 @@ export function readTelemetryEnabledPreference(): boolean {
   if (typeof window === "undefined") {
     return true;
   }
-  const dnt = typeof navigator !== "undefined" ? navigator.doNotTrack : null;
-  if (dnt === "1") {
+  const doNotTrack = typeof navigator !== "undefined" ? navigator.doNotTrack : null;
+  if (doNotTrack === "1") {
     return false;
   }
   try {
@@ -109,9 +114,6 @@ export function writeTelemetryEnabledPreference(enabled: boolean): void {
   }
 }
 
-const UUID_OR_NUMERIC_SEGMENT_RE =
-  /\/(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{3,})(?=\/|$)/gi;
-
 function extractSafeInternalHrefPath(rawHref: string | null): string | null {
   if (!rawHref) return null;
   const trimmed = rawHref.trim();
@@ -122,41 +124,59 @@ function extractSafeInternalHrefPath(rawHref: string | null): string | null {
   const normalized = normalizeRoutePath(trimmed).replace(UUID_OR_NUMERIC_SEGMENT_RE, "/:id");
   return sanitizeTrackToken(normalized, 64);
 }
+
+function findInteractiveElement(target: EventTarget | null): Element | null {
+  if (typeof Element === "undefined" || !(target instanceof Element)) {
+    return null;
+  }
+  const interactive = target.closest(INTERACTIVE_SELECTOR);
+  if (!interactive || IGNORED_INPUT_TAGS.has(interactive.tagName.toLowerCase())) {
+    return null;
+  }
+  return interactive;
+}
+
+function resolveFallbackTrackId(
+  interactive: Element,
+  tagName: string,
+  elementRole: string,
+  trackSection: string
+): string {
+  const testId = sanitizeTrackToken(interactive.getAttribute("data-testid"), 64);
+  if (testId) {
+    return `testid:${testId}`;
+  }
+  const hrefPath = tagName === "a" ? extractSafeInternalHrefPath(interactive.getAttribute("href")) : null;
+  return hrefPath ? `link:${hrefPath}` : `${elementRole}:${trackSection}`;
+}
+
+function resolveTrackSection(interactive: Element): string {
+  const sectionHost = interactive.closest("[data-track-section]");
+  return sanitizeTrackToken(sectionHost?.getAttribute("data-track-section"), 64) ?? "workspace";
+}
+
+function resolveElementRole(interactive: Element, tagName: string): string {
+  const roleAttr = sanitizeTrackToken(interactive.getAttribute("role"), 32);
+  return roleAttr ?? (tagName === "a" ? "link" : tagName);
+}
+
 /**
  * Extracts semantic tracking attributes from a clicked DOM element without ever reading form values or user text PII.
  */
 export function extractClickTarget(target: EventTarget | null): ExtractedClickTarget | null {
-  if (typeof Element === "undefined" || !(target instanceof Element)) {
-    return null;
-  }
-  const interactive = target.closest(
-    "[data-track-id],[data-track-conversion],a,button,[role='button'],[role='tab']"
-  );
+  const interactive = findInteractiveElement(target);
   if (!interactive) {
     return null;
   }
   const tagName = interactive.tagName.toLowerCase();
-  if (tagName === "input" || tagName === "textarea" || tagName === "select") {
-    return null;
-  }
-
   const explicitId = sanitizeTrackToken(interactive.getAttribute("data-track-id"), 96);
   const conversionKey = sanitizeTrackToken(interactive.getAttribute("data-track-conversion"), 96);
-  const sectionHost = interactive.closest("[data-track-section]");
-  const trackSection = sanitizeTrackToken(sectionHost?.getAttribute("data-track-section"), 64) ?? "workspace";
-  const roleAttr = sanitizeTrackToken(interactive.getAttribute("role"), 32);
-  const elementRole = roleAttr ?? (tagName === "a" ? "link" : tagName);
+  const trackSection = resolveTrackSection(interactive);
+  const elementRole = resolveElementRole(interactive, tagName);
+  const trackId =
+    explicitId ?? conversionKey ?? resolveFallbackTrackId(interactive, tagName, elementRole, trackSection);
 
-  const testId = sanitizeTrackToken(interactive.getAttribute("data-testid"), 64);
-  const hrefPath = tagName === "a" ? extractSafeInternalHrefPath(interactive.getAttribute("href")) : null;
-  const fallbackId = testId ? `testid:${testId}` : hrefPath ? `link:${hrefPath}` : `${elementRole}:${trackSection}`;
-
-  return {
-    trackId: explicitId ?? conversionKey ?? fallbackId,
-    trackSection,
-    elementRole,
-    conversionKey,
-  };
+  return { trackId, trackSection, elementRole, conversionKey };
 }
 
 export function computeReachedScrollMilestones(
@@ -174,13 +194,7 @@ export function computeReachedScrollMilestones(
       ? 100
       : Math.min(100, Math.max(0, Math.round(((scrollTop + viewportHeight) / documentHeight) * 100)));
 
-  const newlyReached: ScrollMilestone[] = [];
-  for (const milestone of SCROLL_MILESTONES) {
-    if (percent >= milestone && !alreadyEmitted.has(milestone)) {
-      newlyReached.push(milestone);
-    }
-  }
-  return newlyReached;
+  return SCROLL_MILESTONES.filter((milestone) => percent >= milestone && !alreadyEmitted.has(milestone));
 }
 
 /**
@@ -197,22 +211,31 @@ export class RageClickDetector {
     this.threshold = threshold;
   }
 
-  recordClick(targetKey: string, nowMs: number): boolean {
-    if (this.historyByTarget.size >= RageClickDetector.MAX_TRACKED_KEYS && !this.historyByTarget.has(targetKey)) {
-      for (const [k, stamps] of this.historyByTarget) {
-        if (stamps.every((ts) => nowMs - ts > this.windowMs)) {
-          this.historyByTarget.delete(k);
-        }
-      }
-      if (this.historyByTarget.size >= RageClickDetector.MAX_TRACKED_KEYS) {
-        const oldestKey = this.historyByTarget.keys().next().value;
-        if (oldestKey !== undefined) {
-          this.historyByTarget.delete(oldestKey);
-        }
+  private evictExpiredEntries(nowMs: number): void {
+    for (const [key, timestamps] of this.historyByTarget) {
+      if (timestamps.every((timestamp) => nowMs - timestamp > this.windowMs)) {
+        this.historyByTarget.delete(key);
       }
     }
+  }
+
+  private ensureCapacity(targetKey: string, nowMs: number): void {
+    if (this.historyByTarget.size < RageClickDetector.MAX_TRACKED_KEYS || this.historyByTarget.has(targetKey)) {
+      return;
+    }
+    this.evictExpiredEntries(nowMs);
+    if (this.historyByTarget.size >= RageClickDetector.MAX_TRACKED_KEYS) {
+      const oldestKey = this.historyByTarget.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.historyByTarget.delete(oldestKey);
+      }
+    }
+  }
+
+  recordClick(targetKey: string, nowMs: number): boolean {
+    this.ensureCapacity(targetKey, nowMs);
     const existing = this.historyByTarget.get(targetKey) ?? [];
-    const recent = existing.filter((ts) => nowMs - ts <= this.windowMs);
+    const recent = existing.filter((timestamp) => nowMs - timestamp <= this.windowMs);
     recent.push(nowMs);
     if (recent.length >= this.threshold) {
       this.historyByTarget.set(targetKey, []);
