@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 정산 기능과 분리된 실험실 허브, 실제 브라우저 클릭·페이지뷰 UX 태깅 전송, OpenFeature A/B 통계 리포트,
 //   그리고 robots.txt·sitemap.xml·llms.txt·llms-full.txt·manifest.webmanifest·JSON-LD 응답은 실제 Next.js 서버와 Chromium에서 검증해야 한다.
@@ -134,6 +134,8 @@ test("serves SEO and GEO endpoints (robots.txt, sitemap.xml, llms.txt, llms-full
   expect(sitemapResp.status()).toBe(200);
   const sitemapText = await sitemapResp.text();
   expect(sitemapText).toContain("/labs");
+  expect(sitemapText).toContain("/labs/concurrency");
+  expect(sitemapText).toContain("/labs/simulator");
   expect(sitemapText).toContain("/labs/ux-analytics");
   expect(sitemapText).toContain("/llms.txt");
 

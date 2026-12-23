@@ -1,17 +1,17 @@
 // ---
-// title: frontend/src/app/simulator/page.test.tsx
+// title: frontend/src/app/labs/simulator/page.test.tsx
 // description: '외부 시뮬레이터 화면의 응답 로그 최신순·8건 상한·같은 밀리초 연속 발송 키 충돌·권한 분기 회귀 테스트'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 응답 로그는 가장 최근 발송이 맨 위에 와야 하고 8건까지만 남아야 하며, 로그 키가 시각에 묶여 있으면 같은
 //   밀리초에 연달아 발송될 때 React 키가 겹쳐 로그가 사라지거나 순서가 꼬인다.
 // [동작] 준비: apiClient·useAuth 모의, Date를 한 시점에 고정(같은 밀리초 재현) → 실행: 시나리오 버튼 연속 클릭 →
 //   단언: 로그 제목 순서(최신 우선), 9회 발송 후 로그 8건, 콘솔 경고 없음(setup.ts), 읽기 전용이면 버튼 비활성화.
-// [확인] cd frontend && npx vitest run src/app/simulator
+// [확인] cd frontend && npx vitest run src/app/labs/simulator
 // [한계] 장애 주입(카오스) 제어 버튼과 커스텀 발송기 입력 검증은 이 파일에서 다루지 않는다.
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";

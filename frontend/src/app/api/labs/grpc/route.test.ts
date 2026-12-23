@@ -1,17 +1,17 @@
 // ---
-// title: frontend/src/app/api/grpc/experiments/route.test.ts
+// title: frontend/src/app/api/labs/grpc/route.test.ts
 // description: 'Next.js gRPC 브리지 Route Handler(runs·stream)의 정상 스트리밍·취소·키셋 조회·오류 매핑 단위 테스트'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-23'
 // ---
 // [왜] Next.js App Router Route Handler가 gRPC 스트림을 Server-Sent Events로 중계하고
 //   비정상 JSON·gRPC 오류·AbortSignal 취소를 누락 없이 처리하는지 직접 검증해야 한다.
 // [동작] getExperimentGrpcClient를 모의해 runs/route.ts의 GET(정상·필터·오류)과
 //   stream/route.ts의 POST(정상 스트림·400 잘못된 JSON·gRPC error 이벤트·AbortSignal 취소)를 실행·단언한다.
-// [확인] cd frontend && npx vitest run src/app/api/grpc/experiments/route.test.ts
+// [확인] cd frontend && npx vitest run src/app/api/labs/grpc/route.test.ts
 // [한계] 실제 HTTP/2 와이어 직렬화는 src/lib/grpc/experiment-client.test.ts가 별도로 검증한다.
 // @vitest-environment node
 
@@ -36,7 +36,7 @@ vi.mock("@/lib/grpc/experiment-client", async (importOriginal) => {
   };
 });
 
-describe("Next.js gRPC bridge Route Handlers (/api/grpc/experiments/*)", () => {
+describe("Next.js gRPC bridge Route Handlers (/api/labs/grpc/*)", () => {
   beforeEach(() => {
     mockClient.ListExperimentRuns.mockReset();
     mockClient.StreamExperimentRun.mockReset();
@@ -67,7 +67,7 @@ describe("Next.js gRPC bridge Route Handlers (/api/grpc/experiments/*)", () => {
     );
 
     const req = new NextRequest(
-      "http://localhost/api/grpc/experiments/runs?cursorSeq=8&limit=5&scenario=c2&engine=LOCAL_CLI_COMMAND",
+      "http://localhost/api/labs/grpc/runs?cursorSeq=8&limit=5&scenario=c2&engine=LOCAL_CLI_COMMAND",
       { headers: { authorization: "Bearer jwt-1" } }
     );
     const res = await getRuns(req);
@@ -87,14 +87,14 @@ describe("Next.js gRPC bridge Route Handlers (/api/grpc/experiments/*)", () => {
       }
     );
 
-    const req = new NextRequest("http://localhost/api/grpc/experiments/runs");
+    const req = new NextRequest("http://localhost/api/labs/grpc/runs");
     const res = await getRuns(req);
     expect(res.status).toBe(401);
     expect(await res.json()).toEqual({ detail: "Invalid JWT" });
   });
 
   it("POST /stream rejects invalid JSON with 400", async () => {
-    const req = new NextRequest("http://localhost/api/grpc/experiments/stream", {
+    const req = new NextRequest("http://localhost/api/labs/grpc/stream", {
       method: "POST",
       body: "{bad-json",
     });
@@ -108,7 +108,7 @@ describe("Next.js gRPC bridge Route Handlers (/api/grpc/experiments/*)", () => {
     Object.assign(emitter, { cancel: cancelSpy });
     mockClient.StreamExperimentRun.mockReturnValue(emitter);
 
-    const req = new NextRequest("http://localhost/api/grpc/experiments/stream", {
+    const req = new NextRequest("http://localhost/api/labs/grpc/stream", {
       method: "POST",
       headers: { authorization: "Bearer jwt-admin", "content-type": "application/json" },
       body: JSON.stringify({ scenario: "C2", engine: "IN_PROCESS_JVM", cliCommandId: "" }),
@@ -129,7 +129,7 @@ describe("Next.js gRPC bridge Route Handlers (/api/grpc/experiments/*)", () => {
     Object.assign(errEmitter, { cancel: vi.fn() });
     mockClient.StreamExperimentRun.mockReturnValue(errEmitter);
 
-    const errReq = new NextRequest("http://localhost/api/grpc/experiments/stream", {
+    const errReq = new NextRequest("http://localhost/api/labs/grpc/stream", {
       method: "POST",
       body: JSON.stringify({ engine: "LOCAL_CLI_COMMAND", cliCommandId: "CLI_EXP_REPORT_CHECK" }),
     });

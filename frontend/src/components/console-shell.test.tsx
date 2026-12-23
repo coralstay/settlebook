@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 사이드바는 업무 흐름(대시보드 → 원장 → 규칙 → 대사 → 전표 → 시뮬레이터) 순서로 그려져야 하고, 권한이 없는
 //   메뉴를 숨겨도 남은 메뉴의 순서가 바뀌면 안 되며, 머리글 제목은 현재 경로와 일치해야 한다.
@@ -27,7 +27,7 @@ const pathname = vi.hoisted(() => ({ current: "/" }));
 vi.mock("next/navigation", () => ({ usePathname: () => pathname.current }));
 vi.mock("@/components/auth-provider", () => ({ useAuth: vi.fn() }));
 
-const ALL_MENUS = [
+const PRODUCT_MENUS = [
   "통합 대시보드",
   "일별 정산 · 복식부기 원장",
   "주문 검색 · 부분 환불",
@@ -35,6 +35,9 @@ const ALL_MENUS = [
   "3자 차액 대사",
   "회계 전표 · 회로 차단기",
   "운영 관리 · 비밀키 회전",
+];
+
+const LAB_MENUS = [
   "실험실 맵 · 기능↔장애 매트릭스",
   "동시성 · 락 · 균형 실험실",
   "웹훅 · 카오스 장애 실험실",
@@ -55,26 +58,31 @@ describe("ConsoleShell", () => {
     vi.mocked(useAuth).mockReturnValue(authValue());
   });
 
-  it("renders sidebar menus separated into core product and engineering labs", () => {
+  it("renders only core product menus on product routes with a workspace switcher to labs", () => {
     render(<ConsoleShell>본문</ConsoleShell>);
-    expect(menuLabels()).toEqual(ALL_MENUS);
+    expect(menuLabels()).toEqual(PRODUCT_MENUS);
     expect(screen.getByText("정산 서비스 기능")).toBeTruthy();
-    expect(screen.getByText("엔지니어링 실험실")).toBeTruthy();
+    expect(screen.queryByText("엔지니어링 실험실")).toBeNull();
+    expect(screen.getByTestId("workspace-switch-product").getAttribute("href")).toBe("/");
+    expect(screen.getByTestId("workspace-switch-labs").getAttribute("href")).toBe("/labs");
     expect(screen.getByTestId("workspace-group-badge").textContent).toBe("정산 기능");
     expect(screen.getByText("본문")).toBeTruthy();
   });
 
-  it("switches workspace header badge to 실험실 on engineering lab routes", () => {
+  it("renders only engineering lab menus and switches header badge on /labs/* routes", () => {
     pathname.current = "/labs/ux-analytics";
     render(<ConsoleShell>실험 본문</ConsoleShell>);
+    expect(menuLabels()).toEqual(LAB_MENUS);
+    expect(screen.getByText("엔지니어링 실험실")).toBeTruthy();
+    expect(screen.queryByText("정산 서비스 기능")).toBeNull();
     expect(screen.getByTestId("workspace-group-badge").textContent).toBe("실험실");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("UX 태깅 · A/B 리포트 실험실");
   });
 
-  it("keeps the remaining order when features hide some menus", () => {
+  it("keeps the remaining order when features hide menus in each separated workspace", () => {
     const hidden = new Set<SettlebookFeatureKey>(["rule_studio", "chaos_simulator"]);
     vi.mocked(useAuth).mockReturnValue(authValue({ hasFeature: (f) => !hidden.has(f) }));
-    render(<ConsoleShell>본문</ConsoleShell>);
+    const { unmount } = render(<ConsoleShell>본문</ConsoleShell>);
     expect(menuLabels()).toEqual([
       "통합 대시보드",
       "일별 정산 · 복식부기 원장",
@@ -82,6 +90,12 @@ describe("ConsoleShell", () => {
       "3자 차액 대사",
       "회계 전표 · 회로 차단기",
       "운영 관리 · 비밀키 회전",
+    ]);
+    unmount();
+
+    pathname.current = "/labs";
+    render(<ConsoleShell>실험 본문</ConsoleShell>);
+    expect(menuLabels()).toEqual([
       "실험실 맵 · 기능↔장애 매트릭스",
       "동시성 · 락 · 균형 실험실",
       "UX 태깅 · A/B 리포트 실험실",

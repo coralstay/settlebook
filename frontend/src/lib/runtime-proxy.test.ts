@@ -83,15 +83,15 @@ describe("resolveRuntimeProxyTarget", () => {
     );
   });
 
-  it("returns null for UI pages, local Next.js /api/grpc Route Handlers, and lookalike prefixes", () => {
+  it("returns null for UI pages, local Next.js /api/labs/grpc Route Handlers, and lookalike prefixes", () => {
     expect(resolveRuntimeProxyTarget("/", "", cloudRunEnv)).toBeNull();
     expect(resolveRuntimeProxyTarget("/ledgers", "", cloudRunEnv)).toBeNull();
     expect(resolveRuntimeProxyTarget("/healthz", "", cloudRunEnv)).toBeNull();
-    expect(resolveRuntimeProxyTarget("/simulator", "", cloudRunEnv)).toBeNull();
+    expect(resolveRuntimeProxyTarget("/labs/simulator", "", cloudRunEnv)).toBeNull();
     expect(resolveRuntimeProxyTarget("/api-docs-ui", "", cloudRunEnv)).toBeNull();
-    expect(resolveRuntimeProxyTarget("/api/grpc", "", cloudRunEnv)).toBeNull();
-    expect(resolveRuntimeProxyTarget("/api/grpc/experiments/runs", "", cloudRunEnv)).toBeNull();
-    expect(resolveRuntimeProxyTarget("/api/grpc/experiments/stream", "?axis=isolation", cloudRunEnv)).toBeNull();
+    expect(resolveRuntimeProxyTarget("/api/labs/grpc", "", cloudRunEnv)).toBeNull();
+    expect(resolveRuntimeProxyTarget("/api/labs/grpc/runs", "", cloudRunEnv)).toBeNull();
+    expect(resolveRuntimeProxyTarget("/api/labs/grpc/stream", "?axis=isolation", cloudRunEnv)).toBeNull();
   });
 
   it("blocks raw and percent-encoded path traversal segments before proxying", () => {

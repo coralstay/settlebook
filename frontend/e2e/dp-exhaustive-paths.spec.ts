@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 수작업 대표 시나리오나 0-스위치(단일 간선)만 돌리면 연속 조작 조합(예: 2페이지→1페이지 즉시 복귀, 키보드 펼침→엔터 접힘,
 //   신규 폼 취소 후 재오픈→발효)과 비허용 전이(Sneak Path: 초기 상태에서 취소·이전 버튼 차단)에서 발생하는 회귀를 놓친다.
@@ -58,8 +58,8 @@ const ROUTE_TITLES: Record<ConsoleRoute, string> = {
   "/vouchers": "회계 전표 · 회로 차단기",
   "/admin": "운영 관리 · 비밀키 회전",
   "/labs": "실험실 맵 · 기능↔장애 매트릭스",
-  "/concurrency-lab": "동시성 · 락 · 균형 실험실",
-  "/simulator": "웹훅 · 카오스 장애 실험실",
+  "/labs/concurrency": "동시성 · 락 · 균형 실험실",
+  "/labs/simulator": "웹훅 · 카오스 장애 실험실",
   "/labs/ux-analytics": "UX 태깅 · A/B 리포트 실험실",
 };
 
@@ -93,13 +93,24 @@ test("executes the complete N*(N-1) directed route transition Eulerian tour with
 
   // Act
   const nav = page.getByRole("navigation");
+  const isLabRoute = (route: ConsoleRoute): boolean => route === "/labs" || route.startsWith("/labs/");
   const coveredEdgeIds = new Set<string>();
   let currentRoute: ConsoleRoute = "/";
 
   for (const edge of eulerianEdges) {
     expect(edge.from).toBe(currentRoute);
     const targetTitle = ROUTE_TITLES[edge.to];
-    await nav.getByRole("link", { name: new RegExp(`^${targetTitle}`) }).click();
+    if (isLabRoute(currentRoute) !== isLabRoute(edge.to)) {
+      const targetSwitcher = isLabRoute(edge.to) ? "workspace-switch-labs" : "workspace-switch-product";
+      await page.getByTestId(targetSwitcher).click();
+      const switcherRoute: ConsoleRoute = isLabRoute(edge.to) ? "/labs" : "/";
+      await expect(page).toHaveURL(switcherRoute);
+      if (edge.to !== switcherRoute) {
+        await nav.getByRole("link", { name: new RegExp(`^${targetTitle}`) }).click();
+      }
+    } else {
+      await nav.getByRole("link", { name: new RegExp(`^${targetTitle}`) }).click();
+    }
     await expect(page).toHaveURL(edge.to);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(targetTitle);
     await expect(nav.locator('[aria-current="page"]')).toHaveAttribute("href", edge.to);
@@ -126,8 +137,8 @@ test("traverses every internal in-page link and verifies empty states across con
 
   // Act & Assert: populated in-page links
   await page.getByRole("link", { name: "배달 주문 시뮬레이션" }).click();
-  await expect(page).toHaveURL("/simulator");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(ROUTE_TITLES["/simulator"]);
+  await expect(page).toHaveURL("/labs/simulator");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(ROUTE_TITLES["/labs/simulator"]);
   coveredLinkIds.add("link:overview-to-simulator-btn");
 
   await page.locator("aside").getByRole("link", { name: /Settlebook/ }).click();
@@ -157,7 +168,7 @@ test("traverses every internal in-page link and verifies empty states across con
   await expect(page.getByText("아직 집계된 주문 데이터가 없습니다")).toBeVisible();
   await expect(page.getByText("기입된 원장이 없습니다.")).toBeVisible();
   await page.getByRole("link", { name: "첫 주문 웹훅 발송하기" }).click();
-  await expect(page).toHaveURL("/simulator");
+  await expect(page).toHaveURL("/labs/simulator");
   coveredLinkIds.add("link:overview-empty-cta-to-simulator");
 
   await page.goto("/ledgers");
@@ -169,7 +180,7 @@ test("traverses every internal in-page link and verifies empty states across con
     page.getByText("실행된 대사 이력이 없습니다. 상단에서 영업일을 선택해 대사를 실행해 보세요.")
   ).toBeVisible();
   await page.getByRole("link", { name: /동시성 제어 4축 실험실로 이동/ }).click();
-  await expect(page).toHaveURL("/concurrency-lab");
+  await expect(page).toHaveURL("/labs/concurrency");
   await expect(page.getByTestId("concurrency-lab-why-reconciliation")).toBeVisible();
   coveredLinkIds.add("link:recon-to-concurrency-lab");
 
@@ -267,7 +278,10 @@ test("executes all 6 AUTH_DECISION_DAG paths and recovers transparently from 401
           });
           backend.features = { ...defaultFeatures, rule_studio: false, chaos_simulator: false };
           await page.goto("/");
-          await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(CONSOLE_ROUTES.length - 2);
+          await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(6);
+          await page.getByTestId("workspace-switch-labs").click();
+          await expect(page).toHaveURL("/labs");
+          await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(3);
           break;
         case "auth:logout-admin":
         case "auth:logout-viewer":
@@ -602,7 +616,7 @@ test("executes 100% of SIMULATOR_STATE_GRAPH 1-Switch (11 edge pairs) and blocks
   let prevEdgeId: string | null = null;
   let expectedDispatches = 0;
 
-  await page.goto("/simulator");
+  await page.goto("/labs/simulator");
   await expect(page.getByText("NONE", { exact: true })).toBeVisible();
   // Sneak Path (ISO 29119-4 invalid transition): before any order is dispatched, cancel-last must be disabled
   await expect(page.getByRole("button", { name: /직전 주문 취소 역분개/ })).toBeDisabled();
@@ -716,7 +730,7 @@ test("executes 100% of CONCURRENCY_LAB_GRAPH 1-Switch (7 edge pairs), sticky 4-a
   const executedPairIds = new Set<string>();
   let prevEdgeId: string | null = null;
 
-  await page.goto("/concurrency-lab");
+  await page.goto("/labs/concurrency");
   await expect(page.getByTestId("concurrency-lab-why-reconciliation")).toBeVisible();
   await expect(page.getByTestId("concurrency-lab-theory-glossary")).toBeVisible();
   await expect(page.getByTestId("chapter-1-schema-sync")).toBeVisible();
@@ -767,9 +781,9 @@ test("executes 100% of CONCURRENCY_LAB_GRAPH 1-Switch (7 edge pairs), sticky 4-a
   // Assert 100% 0-Switch & 1-Switch coverage via pure HTTP REST (zero gRPC calls!)
   expect(executedEdgeIds).toEqual(new Set(CONCURRENCY_LAB_GRAPH.edges.map((e) => e.id)));
   expect(executedPairIds).toEqual(new Set(expectedPairs.map((p) => p.id)));
-  expect(backend.requestsTo("POST", "/api/v1/experiments/concurrency-lab/run").length).toBeGreaterThanOrEqual(2);
-  expect(backend.requestsTo("GET", "/api/v1/experiments/concurrency-lab/runs").length).toBeGreaterThanOrEqual(2);
-  expect(backend.requestsTo("POST", "/api/grpc/experiments/stream")).toHaveLength(0);
+  expect(backend.requestsTo("POST", "/api/v1/labs/concurrency-lab/run").length).toBeGreaterThanOrEqual(2);
+  expect(backend.requestsTo("GET", "/api/v1/labs/concurrency-lab/runs").length).toBeGreaterThanOrEqual(2);
+  expect(backend.requestsTo("POST", "/api/labs/grpc/stream")).toHaveLength(0);
 
   // Verify Sticky 4-Axis Header CSS position + Pure HTTP Keyset Infinite Scroll via IntersectionObserver
   const stickyPos = await page.getByTestId("sticky-4axis-header").evaluate((el) => getComputedStyle(el).position);
