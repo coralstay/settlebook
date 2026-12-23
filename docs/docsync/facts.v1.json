@@ -47,12 +47,12 @@
       "id": "jacoco",
       "kind": "coverage.v1",
       "metrics": {
-        "branch_percent": 72.67,
-        "branches_covered": 4100,
-        "branches_total": 5642,
-        "line_percent": 91.9,
-        "lines_covered": 11803,
-        "lines_total": 12844,
+        "branch_percent": 72.48,
+        "branches_covered": 4161,
+        "branches_total": 5741,
+        "line_percent": 92.15,
+        "lines_covered": 12170,
+        "lines_total": 13207,
         "min_score_percent": 80.0
       },
       "status": "PASS",
@@ -66,10 +66,10 @@
         "archunit_total": 43,
         "errors": 0,
         "failures": 0,
-        "passed": 494,
+        "passed": 500,
         "skipped": 0,
         "suites": 69,
-        "tests": 494
+        "tests": 500
       },
       "status": "PASS",
       "title": "백엔드 9계층 JUnit·ArchUnit·Testcontainers 테스트"
@@ -92,13 +92,13 @@
       "id": "pitest",
       "kind": "mutation.v1",
       "metrics": {
-        "killed": 802,
+        "killed": 838,
         "min_score_percent": 80.0,
-        "no_coverage": 19,
-        "score_percent": 82.43,
-        "survived": 152,
+        "no_coverage": 21,
+        "score_percent": 84.39,
+        "survived": 134,
         "timeout": 1,
-        "total_mutants": 973
+        "total_mutants": 993
       },
       "status": "PASS",
       "title": "L8 변이 테스트 (PIT mutations.xml)"

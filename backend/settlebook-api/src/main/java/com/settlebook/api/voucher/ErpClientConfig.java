@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 외부 회계 시스템 지연·장애 시 스레드 블로킹과 연쇄 장애를 막고 회로 차단기 상태를 관측 지표로 노출해야 한다.
 // [동작] 연결·읽기 타임아웃이 적용된 Java HttpClient 기반 RestClient로 AccountingErpClient 프록시를 생성하고,
@@ -91,35 +91,13 @@ public class ErpClientConfig {
 	 * service protected by restrict_internal_run_invoker=true. Validates HTTPS origin strictly and retries once on 401/403.
 	 */
 	static ClientHttpRequestInterceptor cloudRunIdentityTokenInterceptor(String baseUrl, HttpClient httpClient) {
-		URI target = URI.create(baseUrl.trim());
-		if (!"https".equalsIgnoreCase(target.getScheme())
-			|| target.getHost() == null
-			|| target.getHost().isBlank()
-			|| target.getUserInfo() != null) {
-			throw new IllegalArgumentException(
-				"internalIamAuthEnabled requires an https:// ERP baseUrl without userinfo"
-			);
-		}
-		int normalizedPort = target.getPort() == 443 ? -1 : target.getPort();
-		String audience = normalizedPort > 0
-			? "https://" + target.getHost() + ":" + normalizedPort
-			: "https://" + target.getHost();
-		URI metadataUri = URI.create(
-			"http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience="
-				+ URLEncoder.encode(audience, StandardCharsets.UTF_8)
-				+ "&format=full"
-		);
+		HttpsOriginTarget originTarget = parseHttpsOriginTarget(baseUrl);
+		URI metadataUri = buildMetadataIdentityUri(originTarget);
 		ReentrantLock lock = new ReentrantLock();
 		AtomicReference<CachedIdToken> cache = new AtomicReference<>();
 
 		return (request, body, execution) -> {
-			URI reqUri = request.getURI();
-			int reqPort = reqUri.getPort() == 443 ? -1 : reqUri.getPort();
-			if (!"https".equalsIgnoreCase(reqUri.getScheme())
-				|| !target.getHost().equalsIgnoreCase(reqUri.getHost())
-				|| reqPort != normalizedPort) {
-				throw new IOException("Refusing to attach Cloud Run OIDC identity token to mismatched origin");
-			}
+			assertOriginMatches(request.getURI(), originTarget);
 			String token = resolveCloudRunIdToken(httpClient, metadataUri, lock, cache, false);
 			request.getHeaders().set(HttpHeaders.AUTHORIZATION, "Bearer " + token);
 			ClientHttpResponse response = execution.execute(request, body);
@@ -132,6 +110,45 @@ public class ErpClientConfig {
 			}
 			return response;
 		};
+	}
+
+	private record HttpsOriginTarget(String host, int normalizedPort) {
+	}
+
+	private static HttpsOriginTarget parseHttpsOriginTarget(String baseUrl) {
+		URI target = URI.create(baseUrl.trim());
+		boolean isValidHttpsHost = "https".equalsIgnoreCase(target.getScheme())
+			&& target.getHost() != null
+			&& !target.getHost().isBlank()
+			&& target.getUserInfo() == null;
+		if (!isValidHttpsHost) {
+			throw new IllegalArgumentException(
+				"internalIamAuthEnabled requires an https:// ERP baseUrl without userinfo"
+			);
+		}
+		int normalizedPort = target.getPort() == 443 ? -1 : target.getPort();
+		return new HttpsOriginTarget(target.getHost(), normalizedPort);
+	}
+
+	private static URI buildMetadataIdentityUri(HttpsOriginTarget originTarget) {
+		String audience = originTarget.normalizedPort() > 0
+			? "https://" + originTarget.host() + ":" + originTarget.normalizedPort()
+			: "https://" + originTarget.host();
+		return URI.create(
+			"http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity?audience="
+				+ URLEncoder.encode(audience, StandardCharsets.UTF_8)
+				+ "&format=full"
+		);
+	}
+
+	private static void assertOriginMatches(URI requestUri, HttpsOriginTarget expectedOrigin) throws IOException {
+		int requestPort = requestUri.getPort() == 443 ? -1 : requestUri.getPort();
+		boolean originMatches = "https".equalsIgnoreCase(requestUri.getScheme())
+			&& expectedOrigin.host().equalsIgnoreCase(requestUri.getHost())
+			&& requestPort == expectedOrigin.normalizedPort();
+		if (!originMatches) {
+			throw new IOException("Refusing to attach Cloud Run OIDC identity token to mismatched origin");
+		}
 	}
 
 	private static String resolveCloudRunIdToken(

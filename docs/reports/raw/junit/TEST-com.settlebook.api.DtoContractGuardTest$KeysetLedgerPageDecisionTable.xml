@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="5. KeysetLedgerPage Complete 8-Row Boolean Decision Table (ISO/IEC/IEEE 29119-4)" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:53:44.696Z" hostname="M1PRO-13.local" time="0.06">
+<testsuite name="5. KeysetLedgerPage Complete 8-Row Boolean Decision Table (ISO/IEC/IEEE 29119-4)" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-23T07:23:22.306Z" hostname="M1PRO-13.local" time="0.063">
   <properties/>
-  <testcase name="hasNext=&quot;true&quot;, hasDate=&quot;true&quot;, hasId=&quot;true&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable" time="0.009"/>
+  <testcase name="hasNext=&quot;true&quot;, hasDate=&quot;true&quot;, hasId=&quot;true&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable" time="0.01"/>
   <testcase name="hasNext=&quot;true&quot;, hasDate=&quot;true&quot;, hasId=&quot;false&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable" time="0.001"/>
   <testcase name="hasNext=&quot;true&quot;, hasDate=&quot;false&quot;, hasId=&quot;true&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable" time="0.0"/>
-  <testcase name="hasNext=&quot;true&quot;, hasDate=&quot;false&quot;, hasId=&quot;false&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable" time="0.0"/>
+  <testcase name="hasNext=&quot;true&quot;, hasDate=&quot;false&quot;, hasId=&quot;false&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable" time="0.001"/>
   <testcase name="hasNext=&quot;false&quot;, hasDate=&quot;true&quot;, hasId=&quot;true&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable" time="0.0"/>
   <testcase name="hasNext=&quot;false&quot;, hasDate=&quot;true&quot;, hasId=&quot;false&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable" time="0.001"/>
   <testcase name="hasNext=&quot;false&quot;, hasDate=&quot;false&quot;, hasId=&quot;true&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable" time="0.0"/>
-  <testcase name="hasNext=&quot;false&quot;, hasDate=&quot;false&quot;, hasId=&quot;false&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable" time="0.0"/>
+  <testcase name="hasNext=&quot;false&quot;, hasDate=&quot;false&quot;, hasId=&quot;false&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$KeysetLedgerPageDecisionTable" time="0.001"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

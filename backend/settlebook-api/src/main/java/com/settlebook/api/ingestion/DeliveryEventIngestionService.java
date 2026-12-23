@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 중복·지연 배달 웹훅이 유입되어도 원장 이중 기장과 회계 전표 누락 없이 고객사 격리 상태로 원자 반영하고,
 //   마감된 회계 기간의 과거 정산을 변조하지 않으면서 지연 취소를 개방 영업일로 안전하게 역분개해야 한다.
@@ -166,21 +166,32 @@ public class DeliveryEventIngestionService {
 			);
 			ContractGuards.requireBusinessDateWindow(businessDate, "businessDate");
 
+			// For late cancellations targeting an already-closed accounting period, route raw_delivery_events into
+			// the next open day's partition so closed partitions remain untouched.
+			LocalDate rawEventBusinessDate = businessDate;
+			if (cmd.eventType() == NormalizedDeliveryCommand.EventType.ORDER_CANCELLED) {
+				LocalDate closedThroughForRaw = resolveClosedThroughDate(tenantId);
+				if (closedThroughForRaw != null && !rawEventBusinessDate.isAfter(closedThroughForRaw)) {
+					rawEventBusinessDate = closedThroughForRaw.plusDays(1);
+				}
+			}
+
 			// Deduplicate raw event BEFORE acquiring store row lock so duplicate webhook storms never block healthy orders
 			UUID rawEventId = UUID.randomUUID();
 			boolean inserted = ingestionRepository.insertRawEventIdempotently(
-				rawEventId, tenantId, businessDate, cmd, signatureHeader, rawPayloadJson, now
+				rawEventId, tenantId, rawEventBusinessDate, cmd, signatureHeader, rawPayloadJson, now
 			);
 			if (!inserted) {
-				verifyDuplicateWebhookMatchesStoredEvent(cmd, businessDate);
-				return IngestionOutcome.duplicateIgnored(tenantId, cmd, businessDate);
+				verifyDuplicateWebhookMatchesStoredEvent(cmd, rawEventBusinessDate);
+				return IngestionOutcome.duplicateIgnored(tenantId, cmd, rawEventBusinessDate);
 			}
 
 			// Serialize against concurrent accounting period close/reopen without blocking parallel order ingestion
 			tenantTx.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
 
 			if (cmd.eventType() == NormalizedDeliveryCommand.EventType.ORDER_CANCELLED
-				|| ruleSpec.royaltyPolicy().type() == SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE) {
+				|| ruleSpec.royaltyPolicy().type() == SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE
+				|| ingestionRepository.hasAnyTieredProgressiveRule(tenantId)) {
 				ingestionRepository.lockStoreForNoKeyUpdate(storeId);
 			}
 
@@ -286,17 +297,22 @@ public class DeliveryEventIngestionService {
 				"Order has already been partially refunded; complete refund via partial-refund API: " + order.id()
 			);
 		}
-		if (reversalDate.isBefore(order.businessDate())) {
+		if (cmd.orderedAt().isBefore(order.orderedAt())) {
 			throw new IllegalArgumentException(
 				"Cancellation businessDate (" + reversalDate + ") cannot precede original order businessDate (" + order.businessDate() + ")"
 			);
 		}
+		// When businessDayCutoffHour increased between order completion and same-night cancellation,
+		// cmd.orderedAt() is chronologically after order.orderedAt() even if resolved date shifts earlier by 1 day.
+		LocalDate normalizedReversalDate = reversalDate.isBefore(order.businessDate())
+			? order.businessDate()
+			: reversalDate;
 
 		LocalDate closedThroughDate = resolveClosedThroughDate(tenantId);
-		LocalDate effectiveReversalDate = (closedThroughDate != null && !reversalDate.isAfter(closedThroughDate))
+		LocalDate effectiveReversalDate = (closedThroughDate != null && !normalizedReversalDate.isAfter(closedThroughDate))
 			? closedThroughDate.plusDays(1)
-			: reversalDate;
-		String reversalDescription = effectiveReversalDate.equals(reversalDate)
+			: normalizedReversalDate;
+		String reversalDescription = effectiveReversalDate.equals(normalizedReversalDate)
 			? "배달 주문 취소"
 			: "[LATE_CANCEL orig=" + order.businessDate() + "] 배달 주문 취소";
 
@@ -310,6 +326,7 @@ public class DeliveryEventIngestionService {
 		ingestionRepository.saveOrderStatus(order);
 
 		String revIdemKey = "REV:" + cmd.platformCode() + ":" + cmd.externalOrderId();
+		ingestionRepository.recordOrderCancellationEvent(tenantId, order, effectiveReversalDate, revIdemKey, now);
 		UUID reversalEntryId = ledgerPostingRepository.persistLedgerDraft(
 			tenantId, order.storeId(), order.id(), original.ruleVersion(), original.entryId(), revIdemKey, reversalDraft, now
 		);

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 마감된 영업일의 과거 원장·대사 집계가 변조되지 않도록 기간 잠금과 변경 감사 이력을 제공하고,
 //   1인 운영자 환경에서도 필수 사유·불변 감사 기록으로 수동 보정 전표(ADJUSTMENT)를 안전하게 발행해야 한다.
@@ -20,6 +20,7 @@ package com.settlebook.api.accounting;
 import com.settlebook.api.audit.AuditEventCommand;
 import com.settlebook.api.audit.SecurityAuditService;
 import com.settlebook.api.domain.ledger.LedgerEntryEntity;
+import com.settlebook.api.domain.ledger.LedgerLineEntity;
 import com.settlebook.api.domain.settlement.AccountingPeriodEntity;
 import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
 import com.settlebook.api.domain.tenant.StoreRepository;
@@ -30,7 +31,10 @@ import com.settlebook.api.domain.tenant.UserRepository;
 import com.settlebook.api.feature.FeatureFlagDefinition;
 import com.settlebook.api.feature.FeatureFlagService;
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.kernel.EntrySide;
 import com.settlebook.api.kernel.OutboxFlushRequestedEvent;
+import com.settlebook.api.settlement.engine.SettlementCalculationEngine;
+import com.settlebook.api.settlement.rule.SettlementRuleSpec;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
@@ -44,17 +48,18 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.NonNull;
-import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Application service managing immutable accounting period close/reopen audit trails
  * and open-period manual ADJUSTMENT double-entry posting (solo-admin immediate mode by default).
  */
 @Service
-@RequiredArgsConstructor
 public class AccountingPeriodService {
 
 	public static final String ACTION_CLOSED = "CLOSED";
@@ -64,6 +69,7 @@ public class AccountingPeriodService {
 
 	private final AccountingPeriodJpaRepository accountingPeriodJpaRepository;
 	private final AccountingAdjustmentRepository adjustmentRepository;
+	private final @Nullable AccountingSettlementProjectionRepository settlementProjectionRepository;
 	private final StoreRepository storeRepository;
 	private final TenantSettlementRuleRepository ruleRepository;
 	private final UserRepository userRepository;
@@ -71,7 +77,65 @@ public class AccountingPeriodService {
 	private final FeatureFlagService featureFlagService;
 	private final SecurityAuditService securityAuditService;
 	private final ApplicationEventPublisher eventPublisher;
+	private final ObjectMapper objectMapper;
 	private final Clock clock;
+
+	public AccountingPeriodService(
+		AccountingPeriodJpaRepository accountingPeriodJpaRepository,
+		AccountingAdjustmentRepository adjustmentRepository,
+		StoreRepository storeRepository,
+		TenantSettlementRuleRepository ruleRepository,
+		UserRepository userRepository,
+		TenantTransactionExecutor tenantTx,
+		FeatureFlagService featureFlagService,
+		SecurityAuditService securityAuditService,
+		ApplicationEventPublisher eventPublisher,
+		Clock clock
+	) {
+		this(
+			accountingPeriodJpaRepository,
+			adjustmentRepository,
+			null,
+			storeRepository,
+			ruleRepository,
+			userRepository,
+			tenantTx,
+			featureFlagService,
+			securityAuditService,
+			eventPublisher,
+			new ObjectMapper(),
+			clock
+		);
+	}
+
+	@Autowired
+	public AccountingPeriodService(
+		AccountingPeriodJpaRepository accountingPeriodJpaRepository,
+		AccountingAdjustmentRepository adjustmentRepository,
+		@Nullable AccountingSettlementProjectionRepository settlementProjectionRepository,
+		StoreRepository storeRepository,
+		TenantSettlementRuleRepository ruleRepository,
+		UserRepository userRepository,
+		TenantTransactionExecutor tenantTx,
+		FeatureFlagService featureFlagService,
+		SecurityAuditService securityAuditService,
+		ApplicationEventPublisher eventPublisher,
+		ObjectMapper objectMapper,
+		Clock clock
+	) {
+		this.accountingPeriodJpaRepository = accountingPeriodJpaRepository;
+		this.adjustmentRepository = adjustmentRepository;
+		this.settlementProjectionRepository = settlementProjectionRepository;
+		this.storeRepository = storeRepository;
+		this.ruleRepository = ruleRepository;
+		this.userRepository = userRepository;
+		this.tenantTx = tenantTx;
+		this.featureFlagService = featureFlagService;
+		this.securityAuditService = securityAuditService;
+		this.eventPublisher = eventPublisher;
+		this.objectMapper = objectMapper;
+		this.clock = clock;
+	}
 
 	public AccountingPeriodStatusView getPeriodStatus(@NonNull UUID tenantId, @NonNull String actorRole) {
 		boolean dualApprovalRequired = isDualApprovalRequired(tenantId, actorRole);
@@ -242,8 +306,9 @@ public class AccountingPeriodService {
 			Optional<LedgerEntryEntity> existing = adjustmentRepository.findExistingAdjustment(tenantId, ledgerIdemKey);
 			if (existing.isPresent()) {
 				LedgerEntryEntity entry = existing.get();
+				verifyDuplicateAdjustmentMatchesCommand(entry, cmd);
 				UUID existingVoucherId = adjustmentRepository.findExistingVoucher(tenantId, voucherIdemKey)
-					.map(v -> v.getId())
+					.map(voucher -> voucher.getId())
 					.orElse(null);
 				return new ManualAdjustmentTxResult(
 					new ManualAdjustmentResultView(
@@ -272,17 +337,24 @@ public class AccountingPeriodService {
 				.filter(store -> tenantId.equals(store.getTenantId()))
 				.orElseThrow(() -> new NoSuchElementException("Store not found under tenant: " + cmd.storeId()));
 
-			int ruleVersion = ruleRepository.findEffectiveRule(tenantId, now)
-				.map(TenantSettlementRuleEntity::getVersion)
-				.orElseGet(() -> ruleRepository.findTopByTenantIdOrderByVersionDesc(tenantId)
-					.map(TenantSettlementRuleEntity::getVersion)
-					.orElse(1));
+			Instant ruleLookupInstant = cmd.businessDate()
+				.atTime(12, 0)
+				.atZone(SettlementCalculationEngine.KOREA_ZONE)
+				.toInstant();
+			Optional<TenantSettlementRuleEntity> effectiveRule = ruleRepository.findEffectiveRule(tenantId, ruleLookupInstant)
+				.or(() -> ruleRepository.findTopByTenantIdOrderByVersionDesc(tenantId));
+			int ruleVersion = effectiveRule.map(TenantSettlementRuleEntity::getVersion).orElse(1);
+			SettlementRuleSpec.AccountCodeMapping accounts = effectiveRule
+				.map(this::parseAccountMappingOrDefault)
+				.orElseGet(SettlementRuleSpec.AccountCodeMapping::koreanStandardDefault);
 
 			String rawDesc = "[ADJUSTMENT|" + approvalMode + "|" + actorEmail.trim() + "] " + cmd.reason().trim();
 			String boundedDesc = rawDesc.length() > 500 ? rawDesc.substring(0, 500) : rawDesc;
 			String boundedMemo = cmd.reason().trim().length() > 300
 				? cmd.reason().trim().substring(0, 300)
 				: cmd.reason().trim();
+			String trimmedDebitCode = cmd.debitAccountCode().trim();
+			String trimmedCreditCode = cmd.creditAccountCode().trim();
 
 			AccountingAdjustmentRepository.PersistedAdjustment persisted = adjustmentRepository.persistAdjustmentAtomically(
 				tenantId,
@@ -290,15 +362,27 @@ public class AccountingPeriodService {
 				cmd.businessDate(),
 				ruleVersion,
 				ledgerIdemKey,
-				cmd.debitAccountCode().trim(),
+				trimmedDebitCode,
 				cmd.debitAccountName().trim(),
-				cmd.creditAccountCode().trim(),
+				trimmedCreditCode,
 				cmd.creditAccountName().trim(),
 				cmd.amountKrw(),
 				boundedDesc,
 				boundedMemo,
 				now
 			);
+			if (settlementProjectionRepository != null) {
+				settlementProjectionRepository.applyManualAdjustmentDelta(
+					tenantId,
+					cmd.storeId(),
+					cmd.businessDate(),
+					trimmedDebitCode,
+					trimmedCreditCode,
+					cmd.amountKrw(),
+					accounts,
+					now
+				);
+			}
 			securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.withActor(
 				actorUserId,
 				actorEmail,
@@ -330,6 +414,49 @@ public class AccountingPeriodService {
 			eventPublisher.publishEvent(new OutboxFlushRequestedEvent(tenantId));
 		}
 		return txResult.view();
+	}
+
+	private void verifyDuplicateAdjustmentMatchesCommand(
+		LedgerEntryEntity existingEntry,
+		CreateManualAdjustmentCommand incomingCommand
+	) {
+		boolean coreMatches = existingEntry.getStoreId().equals(incomingCommand.storeId())
+			&& existingEntry.getId().getBusinessDate().equals(incomingCommand.businessDate())
+			&& existingEntry.getTotalDebitKrw() == incomingCommand.amountKrw();
+		if (!coreMatches) {
+			throw new IllegalStateException(
+				"Conflicting manual adjustment parameters reused existing idempotencyKey: "
+					+ incomingCommand.idempotencyKey()
+			);
+		}
+		List<LedgerLineEntity> existingLines = adjustmentRepository.findEntryLines(
+			existingEntry.getId().getId(),
+			existingEntry.getId().getBusinessDate()
+		);
+		if (!existingLines.isEmpty()) {
+			boolean debitMatched = existingLines.stream().anyMatch(
+				line -> EntrySide.DEBIT.name().equals(line.getEntrySide())
+					&& incomingCommand.debitAccountCode().trim().equals(line.getAccountCode())
+			);
+			boolean creditMatched = existingLines.stream().anyMatch(
+				line -> EntrySide.CREDIT.name().equals(line.getEntrySide())
+					&& incomingCommand.creditAccountCode().trim().equals(line.getAccountCode())
+			);
+			if (!debitMatched || !creditMatched) {
+				throw new IllegalStateException(
+					"Conflicting manual adjustment accounts reused existing idempotencyKey: "
+						+ incomingCommand.idempotencyKey()
+				);
+			}
+		}
+	}
+
+	private SettlementRuleSpec.AccountCodeMapping parseAccountMappingOrDefault(TenantSettlementRuleEntity ruleEntity) {
+		try {
+			return objectMapper.readValue(ruleEntity.getRuleSpec(), SettlementRuleSpec.class).accounts();
+		} catch (JacksonException ignored) {
+			return SettlementRuleSpec.AccountCodeMapping.koreanStandardDefault();
+		}
 	}
 
 	private @Nullable LocalDate resolveClosedThroughDate(UUID tenantId) {

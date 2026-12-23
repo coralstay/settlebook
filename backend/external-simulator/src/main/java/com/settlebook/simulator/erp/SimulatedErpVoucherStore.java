@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-23'
 // ---
 // [왜] AccountingErpController가 HTTP 라우팅과 인메모리 저장소·차대변 합계·축출 정책을 함께 떠안던 책임을 표준 Spring MVC 관례에 맞게 분리한다.
 // [동작] Math.addExact로 차변·대변 합계를 검증하고 tenantId:idempotencyKey 기준 멱등 저장, 5,000건 초과 시 선입선출 축출, 테넌트별 순집계 요약을 제공한다.
@@ -95,14 +95,23 @@ class SimulatedErpVoucherStore {
 			.toList();
 
 		long totalOriginal = matched.stream()
-			.filter(v -> !"REVERSAL".equals(v.entryType()))
+			.filter(voucher -> !isDeductionVoucher(voucher))
 			.mapToLong(AccountingErpController.StoredVoucher::totalAmountKrw)
 			.sum();
 		long totalReversal = matched.stream()
-			.filter(v -> "REVERSAL".equals(v.entryType()))
+			.filter(SimulatedErpVoucherStore::isDeductionVoucher)
 			.mapToLong(AccountingErpController.StoredVoucher::totalAmountKrw)
 			.sum();
 		return new AccountingErpController.ErpVoucherSummary(matched.size(), totalOriginal - totalReversal, matched);
+	}
+
+	private static boolean isDeductionVoucher(AccountingErpController.StoredVoucher voucher) {
+		if ("REVERSAL".equals(voucher.entryType())) {
+			return true;
+		}
+		return "ADJUSTMENT".equals(voucher.entryType())
+			&& voucher.idempotencyKey() != null
+			&& voucher.idempotencyKey().startsWith("VCH:PREF:");
 	}
 
 	boolean deleteByVoucherNo(String externalVoucherNo) {

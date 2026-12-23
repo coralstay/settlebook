@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 재기동 없는 A/B 트래픽 비율 변경·승격·롤백 시 동시 관리자 요청의 갱신 유실(Lost Update)과
 //   무효 상태 조합(예: PROMOTED_TREATMENT인데 50%)을 도메인 애그리거트 불변식으로 차단해야 한다.
@@ -99,6 +99,15 @@ public class ExperimentRolloutOverrideEntity extends AssignedIdEntity<UUID> {
 	}
 
 	public void applyRollout(int percentage, String nextStatus, String nextReason, String actor, Instant now) {
+		validateRolloutTransition(percentage, nextStatus);
+		this.rolloutPercentage = (short) percentage;
+		this.status = nextStatus;
+		this.reason = normalizeOptionalReason(nextReason);
+		this.updatedBy = normalizeRequiredActor(actor);
+		this.updatedAt = Objects.requireNonNull(now, "now must not be null");
+	}
+
+	private static void validateRolloutTransition(int percentage, String nextStatus) {
 		if (percentage < 0 || percentage > 100) {
 			throw new IllegalArgumentException("rolloutPercentage must be between 0 and 100");
 		}
@@ -111,22 +120,22 @@ public class ExperimentRolloutOverrideEntity extends AssignedIdEntity<UUID> {
 		if (STATUS_ROLLED_BACK_CONTROL.equals(nextStatus) && percentage != 0) {
 			throw new IllegalArgumentException("ROLLED_BACK_CONTROL requires rolloutPercentage == 0");
 		}
+	}
+
+	private static String normalizeRequiredActor(String actor) {
 		if (actor == null || actor.isBlank()) {
 			throw new IllegalArgumentException("updatedBy must not be blank");
 		}
 		String trimmedActor = actor.trim();
-		if (trimmedActor.length() > 120) {
-			trimmedActor = trimmedActor.substring(0, 120);
+		return trimmedActor.length() > 120 ? trimmedActor.substring(0, 120) : trimmedActor;
+	}
+
+	private static String normalizeOptionalReason(String nextReason) {
+		if (nextReason == null || nextReason.isBlank()) {
+			return null;
 		}
-		String normalizedReason = (nextReason == null || nextReason.isBlank()) ? null : nextReason.trim();
-		if (normalizedReason != null && normalizedReason.length() > 240) {
-			normalizedReason = normalizedReason.substring(0, 240);
-		}
-		this.rolloutPercentage = (short) percentage;
-		this.status = nextStatus;
-		this.reason = normalizedReason;
-		this.updatedBy = trimmedActor;
-		this.updatedAt = Objects.requireNonNull(now, "now must not be null");
+		String trimmedReason = nextReason.trim();
+		return trimmedReason.length() > 240 ? trimmedReason.substring(0, 240) : trimmedReason;
 	}
 
 	@Override

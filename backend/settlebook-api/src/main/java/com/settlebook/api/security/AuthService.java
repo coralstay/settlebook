@@ -1,44 +1,35 @@
 // ---
 // title: settlebook-api/security/AuthService
-// description: 'BCrypt 로그인, 5회 실패 15분 잠금, TOTP 2차 인증(RFC 6238), 자가 비밀번호 변경, 리프레시 회전·다중 세션 제어 서비스'
+// description: 'BCrypt 로그인 오케스트레이션, 2차 인증·세션 토큰 위임 및 로그인 도메인 이벤트 발행을 담당하는 핵심 인증 서비스'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
-// [왜] 정산·회계 API의 무차별 대입·세션 탈취·외부 망 무단 접속을 차단하기 위해 연속 5회 실패 시 15분 잠금
-//   (개인정보 안전성 확보조치 기준 제5조 제6항), RFC 6238 TOTP 2차 인증 검증(제6조 제2항),
-//   1회용 리프레시 토큰 회전·재사용 패밀리 폐기와 불변 감사 로그(제8조)가 필요하다.
-// [동작] login()은 상수 시간 BCrypt 검증 후 잠금·활성·비밀번호·TOTP(또는 1회용 복구코드) 순으로 검사하고,
-//   refresh()는 1회용 토큰 회전과 재사용 패밀리 즉시 폐기를 수행하며, 인증 후 자가 보안 관리(비밀번호 변경·
-//   TOTP 등록/해제·활성 세션 제어)는 AccountSecurityService에 위임한다.
+// [왜] 정산·회계 API의 무차별 대입·타이밍 기반 계정 열거·세션 탈취를 차단하면서, 로그인 오케스트레이션·
+//   2차 인증 검증(SecondFactorVerificationService)·세션 토큰 회전(SessionTokenService)을 단일 책임으로 분리해
+//   생성자 의존성과 인지부하를 낮추어야 한다.
+// [동작] login()은 상수 시간 BCrypt 검증 후 잠금·활성·비밀번호·TOTP 검증을 거쳐 세션을 커밋하고
+//   UserAuthenticatedEvent를 발행한다. refresh()와 logout()은 SessionTokenService에 위임한다.
 // [확인] M2SecurityAndRulesIntegrationTest, ProductionResilienceIntegrationTest, ComplianceHardeningIntegrationTest,
-//   TotpAuthenticatorTest 및 ArchitectureBoundaryTest(./gradlew check)로 검증한다.
+//   ModularMonolithDomainEventTest 및 ArchitectureBoundaryTest(./gradlew check)로 검증한다.
 // [한계] TOTP 비밀키는 SETTLEBOOK_SECURITY_WEBHOOK_ENCRYPTION_KEY_BASE64 설정 시 AES-256-GCM 봉투 암호화되며,
-//   로컬·테스트 환경에서 키가 비어 있으면 평문 통과 모드로 동작한다.
+//   자가 보안 관리(비밀번호 변경·TOTP 등록/해제·다중 기기 세션 제어)는 AccountSecurityService가 담당한다.
 
 package com.settlebook.api.security;
 
-import com.settlebook.api.audit.AuditEventCommand;
 import com.settlebook.api.audit.SecurityAuditService;
-import com.settlebook.api.domain.auth.RefreshTokenEntity;
-import com.settlebook.api.domain.auth.RefreshTokenRepository;
-import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.event.UserAuthenticatedEvent;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Optional;
-import java.util.OptionalLong;
 import java.util.UUID;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
@@ -49,13 +40,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.core.JacksonException;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
 
 /**
- * Coordinates core authentication lifecycle: BCrypt login, consecutive failure lockout, RFC 6238 TOTP
- * login verification, single-use refresh token rotation with reuse detection, and logout.
+ * Slim authentication orchestrator delegating MFA/lockout verification to SecondFactorVerificationService
+ * and token issuance/refresh/logout to SessionTokenService (7 constructor dependencies).
  */
 @Slf4j
 @Service
@@ -66,53 +54,28 @@ public class AuthService {
 	public static final int MAX_FAILED_LOGIN_ATTEMPTS = 5;
 	public static final Duration ACCOUNT_LOCKOUT_DURATION = Duration.ofMinutes(15);
 	public static final long PASSWORD_ROTATION_ADVISORY_DAYS = 90L;
-	private static final TypeReference<List<String>> STRING_LIST_TYPE = new TypeReference<>() { };
 
 	private final UserRepository userRepository;
-	private final TenantRepository tenantRepository;
-	private final RefreshTokenRepository refreshTokenRepository;
-	private final RefreshTokenRevocationService revocationService;
-	private final SecurityAuditService securityAuditService;
 	private final PasswordEncoder passwordEncoder;
-	private final JwtTokenService jwtTokenService;
-	private final WebhookSecretCipher secretCipher;
-	private final SecurityProperties securityProperties;
-	private final ObjectMapper objectMapper;
-	private final MeterRegistry meterRegistry;
-	private final TenantTransactionExecutor tenantTx;
+	private final SessionTokenService sessionTokenService;
+	private final SecondFactorVerificationService secondFactorService;
 	private final TransactionTemplate transactionTemplate;
 	private final ApplicationEventPublisher domainEventPublisher;
 	private final Clock clock;
 
 	public AuthService(
 		UserRepository userRepository,
-		TenantRepository tenantRepository,
-		RefreshTokenRepository refreshTokenRepository,
-		RefreshTokenRevocationService revocationService,
-		SecurityAuditService securityAuditService,
 		PasswordEncoder passwordEncoder,
-		JwtTokenService jwtTokenService,
-		WebhookSecretCipher secretCipher,
-		SecurityProperties securityProperties,
-		ObjectMapper objectMapper,
-		MeterRegistry meterRegistry,
-		TenantTransactionExecutor tenantTx,
+		SessionTokenService sessionTokenService,
+		SecondFactorVerificationService secondFactorService,
 		PlatformTransactionManager transactionManager,
 		ApplicationEventPublisher domainEventPublisher,
 		Clock clock
 	) {
 		this.userRepository = userRepository;
-		this.tenantRepository = tenantRepository;
-		this.refreshTokenRepository = refreshTokenRepository;
-		this.revocationService = revocationService;
-		this.securityAuditService = securityAuditService;
 		this.passwordEncoder = passwordEncoder;
-		this.jwtTokenService = jwtTokenService;
-		this.secretCipher = secretCipher;
-		this.securityProperties = securityProperties;
-		this.objectMapper = objectMapper;
-		this.meterRegistry = meterRegistry;
-		this.tenantTx = tenantTx;
+		this.sessionTokenService = sessionTokenService;
+		this.secondFactorService = secondFactorService;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
 		this.domainEventPublisher = domainEventPublisher;
 		this.clock = clock;
@@ -142,53 +105,33 @@ public class AuthService {
 		@Nullable String userAgentSummary,
 		@Nullable String anonymousVisitorId
 	) {
-		// Step 1: Read user outside a write transaction so CPU-intensive BCrypt (~100-250ms) never holds a DB connection
-		Instant now = clock.instant();
+		// Read user outside a write transaction so CPU-intensive BCrypt (~100-250ms) never holds a DB connection
+		Instant currentInstant = clock.instant();
 		UserEntity user = userRepository.findByEmailIgnoreCase(email).orElse(null);
 		if (user == null) {
 			passwordEncoder.matches(rawPassword, DUMMY_BCRYPT_HASH);
-			recordUnknownAccountFailure(email);
+			sessionTokenService.recordUnknownAccountFailure(email);
 			throw new BadCredentialsException("Invalid credentials");
 		}
 
-		// Always execute BCrypt BEFORE checking lockout/status/MFA to prevent timing-based account enumeration
-		boolean passwordMatches = passwordEncoder.matches(rawPassword, user.getPasswordHash());
-		boolean tenantActive = isTenantActive(user.getTenantId());
-
-		if (user.isLockedAt(now)) {
-			recordLockedLoginAttempt(user);
-			throw new BadCredentialsException("Invalid credentials");
-		}
-		if (!user.isEnabled() || !tenantActive) {
-			recordDisabledAccountFailure(user, tenantActive);
-			throw new BadCredentialsException("Invalid credentials");
-		}
-		if (!passwordMatches) {
-			recordBadPasswordFailure(user, now);
-			throw new BadCredentialsException("Invalid credentials");
-		}
-
-		MfaVerificationOutcome mfaOutcome = verifySecondFactorIfEnabled(user, totpCode, backupCode, now);
+		verifyPrimaryCredentials(user, rawPassword, currentInstant);
+		MfaVerificationOutcome mfaOutcome = secondFactorService.verifySecondFactorIfEnabled(
+			user,
+			totpCode,
+			backupCode,
+			currentInstant
+		);
 		UUID familyId = UUID.randomUUID();
-		AuthTokens tokens = commitSuccessfulLogin(user.getId(), familyId, mfaOutcome, clientIp, userAgentSummary, now);
-
-		countAuthAttempt("success");
-		auditForUser(user, "AUTH_LOGIN_SUCCESS", "USER", user.getId().toString(),
-			SecurityAuditService.OUTCOME_SUCCESS, "session_family=" + familyId + ",mfa=" + user.isTotpEnabled());
-		if (mfaOutcome.usedBackupCode()) {
-			auditForUser(user, "AUTH_MFA_BACKUP_USED", "USER", user.getId().toString(),
-				SecurityAuditService.OUTCOME_SUCCESS, "remaining_codes=" + mfaOutcome.remainingBackupCodes().size());
-		}
-		domainEventPublisher.publishEvent(new UserAuthenticatedEvent(
+		AuthTokens issuedTokens = commitSuccessfulLogin(
 			user.getId(),
-			user.getTenantId(),
-			user.getRole(),
 			familyId,
-			user.isTotpEnabled(),
-			anonymousVisitorId,
-			now
-		));
-		return tokens;
+			mfaOutcome,
+			clientIp,
+			userAgentSummary,
+			currentInstant
+		);
+		recordSuccessfulLoginAuditAndPublishEvent(user, familyId, mfaOutcome, anonymousVisitorId, currentInstant);
+		return issuedTokens;
 	}
 
 	public AuthTokens refresh(String rawRefreshToken) {
@@ -200,126 +143,30 @@ public class AuthService {
 		@Nullable String clientIp,
 		@Nullable String userAgentSummary
 	) {
-		if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
-			throw new BadCredentialsException("Missing refresh token");
-		}
-
-		Instant now = clock.instant();
-		String tokenHash = jwtTokenService.sha256Hex(rawRefreshToken);
-
-		// Look up familyId and userId before locking so lock acquisition order stays deadlock-free:
-		// (1) shared user-sessions lock (serializes against bulk user revocation), (2) family lock, (3) row lock.
-		RefreshTokenEntity preflight = refreshTokenRepository.findByTokenHash(tokenHash)
-			.orElseThrow(() -> new BadCredentialsException("Invalid refresh token"));
-		UUID familyId = preflight.getFamilyId();
-		UUID userId = preflight.getUserId();
-
-		RefreshAttempt attempt = transactionTemplate.execute(status -> {
-			tenantTx.acquireSharedAdvisoryXactLock("user-sessions:" + userId);
-			tenantTx.acquireAdvisoryXactLock("refresh-family:" + familyId);
-			RefreshTokenEntity existing = refreshTokenRepository.findForUpdateByTokenHash(tokenHash)
-				.orElseThrow(() -> new BadCredentialsException("Invalid refresh token"));
-
-			if (existing.getRevokedAt() != null) {
-				throw new BadCredentialsException("Refresh token expired or revoked");
-			}
-			if (existing.getRotatedAt() != null) {
-				return RefreshAttempt.reuseDetected(existing.getFamilyId(), existing.getUserId(), existing.getTenantId());
-			}
-			if (existing.getExpiresAt().isBefore(now)) {
-				throw new BadCredentialsException("Refresh token expired or revoked");
-			}
-
-			UserEntity user = userRepository.findById(existing.getUserId())
-				.filter(UserEntity::isEnabled)
-				.filter(u -> !u.isLockedAt(now))
-				.filter(u -> isTenantActive(u.getTenantId()))
-				.orElseThrow(() -> new BadCredentialsException("User disabled or tenant inactive"));
-
-			existing.markRotated(now);
-			refreshTokenRepository.saveAndFlush(existing);
-			String resolvedIp = clientIp != null ? clientIp : existing.getClientIp();
-			String resolvedUa = userAgentSummary != null ? userAgentSummary : existing.getUserAgentSummary();
-			return RefreshAttempt.rotated(issueSessionTokens(user, existing.getFamilyId(), resolvedIp, resolvedUa, now));
-		});
-
-		if (attempt != null && attempt.reuseFamilyId() != null) {
-			handleRefreshTokenReuse(attempt, now);
-			throw new BadCredentialsException("Refresh token reuse detected; session revoked");
-		}
-		if (attempt == null || attempt.tokens() == null) {
-			throw new BadCredentialsException("Invalid refresh token");
-		}
-		return attempt.tokens();
+		return sessionTokenService.refreshSession(rawRefreshToken, clientIp, userAgentSummary);
 	}
 
 	public void logout(String rawRefreshToken) {
-		if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
-			return;
-		}
-		String tokenHash = jwtTokenService.sha256Hex(rawRefreshToken);
-		RefreshTokenEntity token = refreshTokenRepository.findByTokenHash(tokenHash).orElse(null);
-		if (token == null) {
-			return;
-		}
-		int revoked = revocationService.revokeFamilyImmediately(token.getUserId(), token.getFamilyId(), clock.instant());
-		securityAuditService.recordCommitted(token.getTenantId(), AuditEventCommand.withActor(
-			token.getUserId(),
-			"session:" + token.getUserId(),
-			"USER",
-			SecurityAuditService.CATEGORY_AUTH,
-			"AUTH_LOGOUT",
-			"REFRESH_FAMILY",
-			token.getFamilyId().toString(),
-			SecurityAuditService.OUTCOME_SUCCESS,
-			"revoked_tokens=" + revoked
-		));
+		sessionTokenService.logoutSession(rawRefreshToken);
 	}
 
-	// ---- Package-private & private helpers shared with AccountSecurityService ----
+	private void verifyPrimaryCredentials(UserEntity user, String rawPassword, Instant currentInstant) {
+		// Always execute BCrypt BEFORE checking lockout/status/MFA to prevent timing-based account enumeration
+		boolean passwordMatches = passwordEncoder.matches(rawPassword, user.getPasswordHash());
+		boolean isTenantActive = sessionTokenService.isTenantActive(user.getTenantId());
 
-	MfaVerificationOutcome verifySecondFactorIfEnabled(
-		UserEntity user,
-		@Nullable String totpCode,
-		@Nullable String backupCode,
-		Instant now
-	) {
-		if (!user.isTotpEnabled()) {
-			return MfaVerificationOutcome.notRequired();
+		if (user.isLockedAt(currentInstant)) {
+			recordLockedLoginAttempt(user);
+			throw new BadCredentialsException("Invalid credentials");
 		}
-		boolean hasTotp = totpCode != null && !totpCode.isBlank();
-		boolean hasBackup = backupCode != null && !backupCode.isBlank();
-		if (!hasTotp && !hasBackup) {
-			countMfaOutcome("challenge_required");
-			throw new MfaRequiredException("Two-factor authentication code is required");
+		if (!user.isEnabled() || !isTenantActive) {
+			recordDisabledAccountFailure(user, isTenantActive);
+			throw new BadCredentialsException("Invalid credentials");
 		}
-		if (hasTotp && user.getTotpSecretEncrypted() != null) {
-			String rawSecret = secretCipher.decrypt(user.getTotpSecretEncrypted());
-			OptionalLong matchedStep = TotpAuthenticator.verifyCode(rawSecret, totpCode, now, user.getTotpLastUsedStep());
-			if (matchedStep.isPresent()) {
-				countMfaOutcome("totp_success");
-				return MfaVerificationOutcome.totpVerified(matchedStep.getAsLong());
-			}
+		if (!passwordMatches) {
+			recordBadPasswordFailure(user, currentInstant);
+			throw new BadCredentialsException("Invalid credentials");
 		}
-		if (hasBackup) {
-			List<String> storedHashes = deserializeStringList(user.getTotpBackupCodesHash());
-			Optional<List<String>> remaining = TotpAuthenticator.consumeBackupCode(storedHashes, backupCode);
-			if (remaining.isPresent()) {
-				countMfaOutcome("backup_success");
-				return MfaVerificationOutcome.backupVerified(remaining.get());
-			}
-		}
-		FailureLockoutOutcome lockout = recordFailedLoginAttempt(user.getId(), now);
-		countMfaOutcome("failure");
-		countAuthAttempt("mfa_failure");
-		if (lockout.newlyLocked()) {
-			meterRegistry.counter("settlebook.auth.lockouts.total").increment();
-		}
-		auditForUser(user, lockout.newlyLocked() ? "AUTH_ACCOUNT_LOCKED" : "AUTH_MFA_FAILURE",
-			"USER", user.getId().toString(),
-			lockout.newlyLocked() ? SecurityAuditService.OUTCOME_LOCKED : SecurityAuditService.OUTCOME_FAILURE,
-			"mfa_failed_attempts=" + lockout.attempts());
-		throw new BadCredentialsException("Invalid credentials");
 	}
 
 	private AuthTokens commitSuccessfulLogin(
@@ -328,213 +175,130 @@ public class AuthService {
 		MfaVerificationOutcome mfaOutcome,
 		@Nullable String clientIp,
 		@Nullable String userAgentSummary,
-		Instant now
+		Instant currentInstant
 	) {
-		AuthTokens tokens = transactionTemplate.execute(status -> {
-			UserEntity locked = userRepository.findForUpdateById(userId)
+		AuthTokens issuedTokens = transactionTemplate.execute(status -> {
+			UserEntity lockedUser = userRepository.findForUpdateById(userId)
 				.orElseThrow(() -> new BadCredentialsException("Invalid credentials"));
-			if (locked.isLockedAt(now) || !locked.isEnabled()) {
+			if (lockedUser.isLockedAt(currentInstant) || !lockedUser.isEnabled()) {
 				throw new BadCredentialsException("Invalid credentials");
 			}
-			locked.resetLoginLockout(now);
-			if (mfaOutcome.verifiedStep() != null) {
-				if (locked.getTotpLastUsedStep() != null && mfaOutcome.verifiedStep() <= locked.getTotpLastUsedStep()) {
-					throw new BadCredentialsException("Invalid credentials");
-				}
-				locked.recordTotpUse(mfaOutcome.verifiedStep(), now);
-			}
-			if (mfaOutcome.usedBackupCode()) {
-				locked.updateBackupCodesHash(serializeStringList(mfaOutcome.remainingBackupCodes()), now);
-			}
-			userRepository.saveAndFlush(locked);
-			return issueSessionTokens(locked, familyId, clientIp, userAgentSummary, now);
+			lockedUser.resetLoginLockout(currentInstant);
+			applyVerifiedMfaState(lockedUser, mfaOutcome, currentInstant);
+			userRepository.saveAndFlush(lockedUser);
+			return sessionTokenService.issueSessionTokens(
+				lockedUser,
+				familyId,
+				clientIp,
+				userAgentSummary,
+				currentInstant
+			);
 		});
-		if (tokens == null) {
+		if (issuedTokens == null) {
 			throw new IllegalStateException("Failed to persist session refresh token");
 		}
-		return tokens;
+		return issuedTokens;
 	}
 
-	private void recordUnknownAccountFailure(String email) {
-		countAuthAttempt("unknown_account");
-		log.warn("Authentication failed: unknown account email={}", SecurityAuditService.maskEmail(email));
-		securityAuditService.recordCommitted(null, AuditEventCommand.withActor(
-			null,
-			email,
-			"ANONYMOUS",
-			SecurityAuditService.CATEGORY_AUTH,
-			"AUTH_LOGIN_FAILURE",
+	private void applyVerifiedMfaState(
+		UserEntity lockedUser,
+		MfaVerificationOutcome mfaOutcome,
+		Instant currentInstant
+	) {
+		if (mfaOutcome.verifiedStep() != null) {
+			if (lockedUser.getTotpLastUsedStep() != null
+				&& mfaOutcome.verifiedStep() <= lockedUser.getTotpLastUsedStep()) {
+				throw new BadCredentialsException("Invalid credentials");
+			}
+			lockedUser.recordTotpUse(mfaOutcome.verifiedStep(), currentInstant);
+		}
+		if (mfaOutcome.usedBackupCode()) {
+			lockedUser.updateBackupCodesHash(
+				secondFactorService.serializeBackupCodeHashes(mfaOutcome.remainingBackupCodes()),
+				currentInstant
+			);
+		}
+	}
+
+	private void recordSuccessfulLoginAuditAndPublishEvent(
+		UserEntity user,
+		UUID familyId,
+		MfaVerificationOutcome mfaOutcome,
+		@Nullable String anonymousVisitorId,
+		Instant currentInstant
+	) {
+		sessionTokenService.countAuthAttempt("success");
+		sessionTokenService.auditForUser(
+			user,
+			"AUTH_LOGIN_SUCCESS",
 			"USER",
-			SecurityAuditService.maskEmail(email),
-			SecurityAuditService.OUTCOME_FAILURE,
-			"unknown_account"
+			user.getId().toString(),
+			SecurityAuditService.OUTCOME_SUCCESS,
+			"session_family=" + familyId + ",mfa=" + user.isTotpEnabled()
+		);
+		if (mfaOutcome.usedBackupCode()) {
+			sessionTokenService.auditForUser(
+				user,
+				"AUTH_MFA_BACKUP_USED",
+				"USER",
+				user.getId().toString(),
+				SecurityAuditService.OUTCOME_SUCCESS,
+				"remaining_codes=" + mfaOutcome.remainingBackupCodes().size()
+			);
+		}
+		domainEventPublisher.publishEvent(new UserAuthenticatedEvent(
+			user.getId(),
+			user.getTenantId(),
+			user.getRole(),
+			familyId,
+			user.isTotpEnabled(),
+			anonymousVisitorId,
+			currentInstant
 		));
 	}
 
 	private void recordLockedLoginAttempt(UserEntity user) {
-		countAuthAttempt("locked");
+		sessionTokenService.countAuthAttempt("locked");
 		log.warn("Authentication blocked: account temporarily locked userId={}", user.getId());
-		auditForUser(user, "AUTH_LOGIN_LOCKED", "USER", user.getId().toString(),
-			SecurityAuditService.OUTCOME_LOCKED, "account_locked_until=" + user.getLockedUntil());
-	}
-
-	private void recordDisabledAccountFailure(UserEntity user, boolean tenantActive) {
-		countAuthAttempt("disabled");
-		log.warn("Authentication failed: userId={} enabled={} tenantActive={}",
-			user.getId(), user.isEnabled(), tenantActive);
-		auditForUser(user, "AUTH_LOGIN_FAILURE", "USER", user.getId().toString(),
-			SecurityAuditService.OUTCOME_DENIED, !user.isEnabled() ? "account_disabled" : "tenant_inactive");
-	}
-
-	private void recordBadPasswordFailure(UserEntity user, Instant now) {
-		FailureLockoutOutcome lockout = recordFailedLoginAttempt(user.getId(), now);
-		countAuthAttempt(lockout.newlyLocked() ? "locked" : "failure");
-		if (lockout.newlyLocked()) {
-			meterRegistry.counter("settlebook.auth.lockouts.total").increment();
-		}
-		log.warn("Authentication failed: userId={} attempts={} newlyLocked={}",
-			user.getId(), lockout.attempts(), lockout.newlyLocked());
-		auditForUser(user, lockout.newlyLocked() ? "AUTH_ACCOUNT_LOCKED" : "AUTH_LOGIN_FAILURE",
-			"USER", user.getId().toString(),
-			lockout.newlyLocked() ? SecurityAuditService.OUTCOME_LOCKED : SecurityAuditService.OUTCOME_FAILURE,
-			"failed_attempts=" + lockout.attempts());
-	}
-
-	private void handleRefreshTokenReuse(RefreshAttempt attempt, Instant now) {
-		int revoked = revocationService.revokeFamilyImmediately(attempt.reuseUserId(), attempt.reuseFamilyId(), now); // ---- 1
-		meterRegistry.counter("settlebook.auth.refresh_reuse.total").increment();
-		log.warn("Refresh token reuse detected for familyId={} userId={}, revoked={}",
-			attempt.reuseFamilyId(), attempt.reuseUserId(), revoked);
-		securityAuditService.recordCommitted(attempt.reuseTenantId(), AuditEventCommand.withActor(
-			attempt.reuseUserId(),
-			"session:" + attempt.reuseUserId(),
+		sessionTokenService.auditForUser(
+			user,
+			"AUTH_LOGIN_LOCKED",
 			"USER",
-			SecurityAuditService.CATEGORY_AUTH,
-			"AUTH_REFRESH_REUSE_DETECTED",
-			"REFRESH_FAMILY",
-			attempt.reuseFamilyId().toString(),
-			SecurityAuditService.OUTCOME_DENIED,
-			"revoked_tokens=" + revoked
-		));
-	}
-
-	void auditForUser(
-		UserEntity user,
-		String action,
-		String targetType,
-		String targetId,
-		String outcome,
-		String detail
-	) {
-		securityAuditService.recordCommitted(user.getTenantId(), AuditEventCommand.withActor(
-			user.getId(),
-			user.getEmail(),
-			user.getRole(),
-			SecurityAuditService.CATEGORY_AUTH,
-			action,
-			targetType,
-			targetId,
-			outcome,
-			detail
-		));
-	}
-
-	private FailureLockoutOutcome recordFailedLoginAttempt(UUID userId, Instant now) {
-		FailureLockoutOutcome outcome = transactionTemplate.execute(status -> {
-			UserEntity locked = userRepository.findForUpdateById(userId).orElse(null);
-			if (locked == null) {
-				return new FailureLockoutOutcome(0, false);
-			}
-			boolean newlyLocked = locked.recordFailedLogin(MAX_FAILED_LOGIN_ATTEMPTS, ACCOUNT_LOCKOUT_DURATION, now);
-			userRepository.saveAndFlush(locked);
-			return new FailureLockoutOutcome(locked.getFailedLoginAttempts(), newlyLocked);
-		});
-		return outcome != null ? outcome : new FailureLockoutOutcome(0, false);
-	}
-
-	boolean isTenantActive(@Nullable UUID tenantId) {
-		if (tenantId == null) {
-			return true; // SUPER_ADMIN is platform-scoped
-		}
-		return tenantRepository.findById(tenantId)
-			.filter(tenant -> "ACTIVE".equals(tenant.getStatus()))
-			.isPresent();
-	}
-
-	AuthTokens issueSessionTokens(
-		UserEntity user,
-		UUID familyId,
-		@Nullable String clientIp,
-		@Nullable String userAgentSummary,
-		Instant now
-	) {
-		JwtTokenService.IssuedAccessToken access = jwtTokenService.issueAccessToken(user, now);
-		String rawRefresh = jwtTokenService.generateOpaqueRefreshToken();
-		String refreshHash = jwtTokenService.sha256Hex(rawRefresh); // ---- 2
-		Instant refreshExpiresAt = now.plus(securityProperties.jwt().refreshTokenTtl());
-
-		refreshTokenRepository.save(new RefreshTokenEntity(
-			UUID.randomUUID(),
-			user.getId(),
-			user.getTenantId(),
-			familyId,
-			refreshHash,
-			now,
-			refreshExpiresAt,
-			truncateNullable(clientIp, 64),
-			truncateNullable(userAgentSummary, 128)
-		));
-
-		return new AuthTokens(
-			access.token(),
-			access.expiresAt(),
-			rawRefresh,
-			refreshExpiresAt,
-			user.getId(),
-			user.getTenantId(),
-			user.getEmail(),
-			user.getRole()
+			user.getId().toString(),
+			SecurityAuditService.OUTCOME_LOCKED,
+			"account_locked_until=" + user.getLockedUntil()
 		);
 	}
 
-	String serializeStringList(List<String> values) {
-		try {
-			return objectMapper.writeValueAsString(values);
-		} catch (JacksonException ex) {
-			throw new IllegalStateException("Failed to serialize backup code hashes", ex);
-		}
+	private void recordDisabledAccountFailure(UserEntity user, boolean isTenantActive) {
+		sessionTokenService.countAuthAttempt("disabled");
+		log.warn("Authentication failed: userId={} enabled={} tenantActive={}",
+			user.getId(), user.isEnabled(), isTenantActive);
+		sessionTokenService.auditForUser(
+			user,
+			"AUTH_LOGIN_FAILURE",
+			"USER",
+			user.getId().toString(),
+			SecurityAuditService.OUTCOME_DENIED,
+			!user.isEnabled() ? "account_disabled" : "tenant_inactive"
+		);
 	}
 
-	private List<String> deserializeStringList(@Nullable String json) {
-		if (json == null || json.isBlank()) {
-			return List.of();
-		}
-		try {
-			List<String> parsed = objectMapper.readValue(json, STRING_LIST_TYPE);
-			return parsed != null ? parsed : List.of();
-		} catch (JacksonException ex) {
-			log.error("Corrupted backup codes JSON: {}", ex.getMessage());
-			return List.of();
-		}
-	}
-
-	private static @Nullable String truncateNullable(@Nullable String value, int maxLen) {
-		if (value == null || value.isBlank()) {
-			return null;
-		}
-		String trimmed = value.trim();
-		return trimmed.length() <= maxLen ? trimmed : trimmed.substring(0, maxLen);
-	}
-
-	private void countAuthAttempt(String outcome) {
-		meterRegistry.counter("settlebook.auth.attempts.total", "outcome", outcome).increment();
-	}
-
-	void countMfaOutcome(String outcome) {
-		meterRegistry.counter("settlebook.auth.mfa.total", "outcome", outcome).increment();
-	}
-
-	private record FailureLockoutOutcome(int attempts, boolean newlyLocked) {
+	private void recordBadPasswordFailure(UserEntity user, Instant currentInstant) {
+		SecondFactorVerificationService.FailureLockoutOutcome lockout =
+			secondFactorService.recordFailedLoginAttempt(user.getId(), currentInstant);
+		sessionTokenService.countAuthAttempt(lockout.newlyLocked() ? "locked" : "failure");
+		secondFactorService.recordLockoutMetricIfLocked(lockout.newlyLocked());
+		log.warn("Authentication failed: userId={} attempts={} newlyLocked={}",
+			user.getId(), lockout.attempts(), lockout.newlyLocked());
+		sessionTokenService.auditForUser(
+			user,
+			lockout.newlyLocked() ? "AUTH_ACCOUNT_LOCKED" : "AUTH_LOGIN_FAILURE",
+			"USER",
+			user.getId().toString(),
+			lockout.newlyLocked() ? SecurityAuditService.OUTCOME_LOCKED : SecurityAuditService.OUTCOME_FAILURE,
+			"failed_attempts=" + lockout.attempts()
+		);
 	}
 
 	record MfaVerificationOutcome(
@@ -552,16 +316,6 @@ public class AuthService {
 
 		static MfaVerificationOutcome backupVerified(List<String> remaining) {
 			return new MfaVerificationOutcome(null, true, remaining);
-		}
-	}
-
-	private record RefreshAttempt(AuthTokens tokens, UUID reuseFamilyId, UUID reuseUserId, UUID reuseTenantId) {
-		static RefreshAttempt rotated(AuthTokens tokens) {
-			return new RefreshAttempt(tokens, null, null, null);
-		}
-
-		static RefreshAttempt reuseDetected(UUID familyId, UUID userId, UUID tenantId) {
-			return new RefreshAttempt(null, familyId, userId, tenantId);
 		}
 	}
 
@@ -659,15 +413,3 @@ public class AuthService {
 		}
 	}
 }
-
-// ======== 노트 ========
-// 1 재사용 탐지 시 독립 트랜잭션 세션 패밀리 폐기
-//   설명: 이미 회전된 토큰(rotatedAt != null)이 재사용되면 직후 BadCredentialsException을 던져 현재 트랜잭션을 롤백하므로,
-//     폐기 결과를 영속화하려면 REQUIRES_NEW 전파의 RefreshTokenRevocationService로 먼저 커밋해야 한다.
-//   관련: RefreshTokenRevocationService.java, M2SecurityAndRulesIntegrationTest.java
-//   개념: 리프레시 토큰 회전 재사용 탐지(Refresh Token Reuse Detection), 트랜잭션 격리(REQUIRES_NEW)
-// 2 리프레시 토큰 평문 비저장 불변식
-//   설명: 불투명 리프레시 토큰의 원문은 클라이언트에 한 번만 전달하고 데이터베이스에는 SHA-256 16진수 해시만 저장해,
-//     저장소 읽기 침해가 발생해도 유효 세션 토큰을 복원할 수 없도록 차단한다.
-//   관련: JwtTokenService.java, RefreshTokenEntity.java
-//   개념: 암호학적 해시 저장(Hashed Token Storage)

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 외부 회계 ERP 시뮬레이터가 동일 idempotencyKey 재전송 시 중복 기표를 방지하고,
 //   /sim/chaos 설정에 따라 HTTP 503과 Retry-After 포함 HTTP 429를 정확히 반환하는지 검증한다.
@@ -402,5 +402,64 @@ class AccountingErpSimulatorTests {
 		assertThat(node.path("order").path("id").asString()).isEqualTo("YGY-1001");
 		assertThat(node.path("order").path("grossKrw").asLong()).isEqualTo(32_000L);
 		assertThat(node.path("order").path("yogiyoDiscountKrw").asLong()).isEqualTo(1_000L);
+	}
+
+	@Test
+	void partialRefundAdjustmentVoucherSubtractsFromNetPostedAmountWhileManualAdjustmentAdds() throws Exception {
+		UUID tenantId = UUID.randomUUID();
+		String originalVoucher = """
+			{
+			  "tenantId": "%s",
+			  "idempotencyKey": "VCH:ORIG:10C",
+			  "businessDate": "2026-12-18",
+			  "entryType": "ORIGINAL",
+			  "description": "Original order voucher",
+			  "lines": [
+			    {"entrySide": "DEBIT", "accountCode": "1080", "accountName": "Receivable", "amountKrw": 30000},
+			    {"entrySide": "CREDIT", "accountCode": "4010", "accountName": "Sales", "amountKrw": 30000}
+			  ]
+			}
+			""".formatted(tenantId);
+		String partialRefundVoucher = """
+			{
+			  "tenantId": "%s",
+			  "idempotencyKey": "VCH:PREF:10C",
+			  "businessDate": "2026-12-18",
+			  "entryType": "ADJUSTMENT",
+			  "description": "Partial refund voucher",
+			  "lines": [
+			    {"entrySide": "DEBIT", "accountCode": "4090", "accountName": "Refund Allowance", "amountKrw": 8000},
+			    {"entrySide": "CREDIT", "accountCode": "1080", "accountName": "Receivable", "amountKrw": 8000}
+			  ]
+			}
+			""".formatted(tenantId);
+		String manualAdjustmentVoucher = """
+			{
+			  "tenantId": "%s",
+			  "idempotencyKey": "VCH:ADJ:10C",
+			  "businessDate": "2026-12-18",
+			  "entryType": "ADJUSTMENT",
+			  "description": "Manual adjustment voucher",
+			  "lines": [
+			    {"entrySide": "DEBIT", "accountCode": "8310", "accountName": "Commission", "amountKrw": 2000},
+			    {"entrySide": "CREDIT", "accountCode": "1080", "accountName": "Receivable", "amountKrw": 2000}
+			  ]
+			}
+			""".formatted(tenantId);
+
+		for (String payload : List.of(originalVoucher, partialRefundVoucher, manualAdjustmentVoucher)) {
+			mockMvc.perform(post("/erp/v1/vouchers")
+					.contentType(MediaType.APPLICATION_JSON)
+					.content(payload))
+				.andExpect(status().isOk());
+		}
+
+		// 30,000 (ORIGINAL) + 2,000 (manual ADJUSTMENT) - 8,000 (VCH:PREF partial refund) = 24,000 KRW
+		mockMvc.perform(get("/erp/v1/vouchers")
+				.param("tenantId", tenantId.toString())
+				.param("businessDate", "2026-12-18"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.count").value(3))
+			.andExpect(jsonPath("$.netPostedAmountKrw").value(24000));
 	}
 }

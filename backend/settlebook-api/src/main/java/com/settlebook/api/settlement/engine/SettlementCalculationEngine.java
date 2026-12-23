@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 다점포 프랜차이즈별 상이한 마감 시각·쿠폰·부가가치세·로열티 규칙을 1원 오차 없이 결정적으로 계산하고 역분개해야 한다.
 // [동작] 영업일 산출, 쿠폰 분담, 중개수수료, 부가가치세·공급가액, 전략 기반 로열티, 복식부기 분개선 조립을 단계별 순수 메서드로 분해하고
@@ -226,99 +226,126 @@ public class SettlementCalculationEngine {
 		MoneyKrw royaltyFee,
 		MoneyKrw platformReceivable
 	) {
-		SettlementRuleSpec.AccountCodeMapping acc = rule.accounts();
+		SettlementRuleSpec.AccountCodeMapping accounts = rule.accounts();
 		List<SettlementCalculationResult.LedgerLineDraft> lines = new ArrayList<>();
-		short seq = 1;
-
-		if (platformReceivable.isPositive()) {
-			lines.add(new SettlementCalculationResult.LedgerLineDraft(
-				seq++, EntrySide.DEBIT, acc.platformReceivable(), "배달플랫폼 미수금", platformReceivable.amountKrw(),
-				commission.normalizedPlatform() + " 주문 정산 미수금 (" + input.externalOrderId() + ")"
-			));
-		} else if (platformReceivable.isNegative()) {
-			lines.add(new SettlementCalculationResult.LedgerLineDraft(
-				seq++, EntrySide.CREDIT, PLATFORM_PAYABLE_ACCOUNT_CODE, "배달플랫폼 정산 미지급금", platformReceivable.abs().amountKrw(),
-				commission.normalizedPlatform() + " 차액 미지급금 (" + input.externalOrderId() + ")"
-			));
-		}
-
-		if (commission.fee().isPositive()) {
-			lines.add(new SettlementCalculationResult.LedgerLineDraft(
-				seq++, EntrySide.DEBIT, acc.platformCommissionExpense(), "지급수수료(배달플랫폼)", commission.fee().amountKrw(),
-				commission.normalizedPlatform() + " 중개수수료 (" + commission.rate().value() + " bps)"
-			));
-		}
-
-		if (rule.couponPolicy().vatTreatment() == SettlementRuleSpec.VatCouponTreatment.PROMOTION_EXPENSE) {
-			if (coupons.totalHqCoupon().isPositive()) {
-				lines.add(new SettlementCalculationResult.LedgerLineDraft(
-					seq++, EntrySide.DEBIT, acc.hqCouponExpense(), "판촉비(본사쿠폰)", coupons.totalHqCoupon().amountKrw(),
-					"본사 부담 쿠폰"
-				));
-			}
-			if (coupons.totalStoreCoupon().isPositive()) {
-				lines.add(new SettlementCalculationResult.LedgerLineDraft(
-					seq++, EntrySide.DEBIT, acc.storeCouponExpense(), "판촉비(가맹점쿠폰)", coupons.totalStoreCoupon().amountKrw(),
-					"가맹점 부담 쿠폰"
-				));
-			}
-		}
-
-		if (vat.taxableSupply().isPositive()) {
-			lines.add(new SettlementCalculationResult.LedgerLineDraft(
-				seq++, EntrySide.CREDIT, acc.taxableSales(), "배달매출(과세)", vat.taxableSupply().amountKrw(),
-				"과세 공급가액"
-			));
-		}
-		if (vat.vatPayable().isPositive()) {
-			lines.add(new SettlementCalculationResult.LedgerLineDraft(
-				seq++, EntrySide.CREDIT, acc.vatPayable(), "부가세예수금", vat.vatPayable().amountKrw(),
-				"부가가치세 10%"
-			));
-		}
-		if (vat.netExemptSales().isPositive()) {
-			lines.add(new SettlementCalculationResult.LedgerLineDraft(
-				seq++, EntrySide.CREDIT, acc.exemptSales(), "배달매출(면세)", vat.netExemptSales().amountKrw(),
-				"면세 매출액"
-			));
-		}
-		if (input.deliveryFeeKrw() > 0L) {
-			lines.add(new SettlementCalculationResult.LedgerLineDraft(
-				seq++, EntrySide.CREDIT, acc.deliveryFeePayable(), "미지급금(배달대행비)", input.deliveryFeeKrw(),
-				"고객 부담 배달비 정산분"
-			));
-		}
-
-		if (royaltyFee.isPositive()) {
-			lines.add(new SettlementCalculationResult.LedgerLineDraft(
-				seq++, EntrySide.DEBIT, acc.royaltyExpense(), "로열티수수료", royaltyFee.amountKrw(),
-				"프랜차이즈 로열티 (" + rule.royaltyPolicy().type() + ")"
-			));
-			lines.add(new SettlementCalculationResult.LedgerLineDraft(
-				seq++, EntrySide.CREDIT, acc.royaltyPayable(), "미지급로열티", royaltyFee.amountKrw(),
-				"본사 정산 로열티 미지급금"
-			));
-		}
+		appendPlatformSettlementLines(lines, input, accounts, commission, platformReceivable);
+		appendCouponPromotionLines(lines, rule.couponPolicy().vatTreatment(), accounts, coupons);
+		appendRevenueAndDeliveryLines(lines, input, accounts, vat);
+		appendRoyaltyLines(lines, rule.royaltyPolicy().type(), accounts, royaltyFee);
 		if (lines.isEmpty() && input.grossAmountKrw() > 0L) {
-			lines.add(new SettlementCalculationResult.LedgerLineDraft(
-				seq++, EntrySide.DEBIT, SALES_ALLOWANCE_ACCOUNT_CODE, "매출에누리(쿠폰전액할인)", input.grossAmountKrw(),
-				"가맹점·본사 쿠폰 전액 차감 주문 (" + input.externalOrderId() + ")"
-			));
-			long taxableGross = Math.subtractExact(input.grossAmountKrw(), input.vatExemptKrw());
-			if (taxableGross > 0L) {
-				lines.add(new SettlementCalculationResult.LedgerLineDraft(
-					seq++, EntrySide.CREDIT, acc.taxableSales(), "배달매출(과세)", taxableGross,
-					"쿠폰 전액 상계 기준 과세 총매출"
-				));
-			}
-			if (input.vatExemptKrw() > 0L) {
-				lines.add(new SettlementCalculationResult.LedgerLineDraft(
-					seq++, EntrySide.CREDIT, acc.exemptSales(), "배달매출(면세)", input.vatExemptKrw(),
-					"쿠폰 전액 상계 기준 면세 총매출"
-				));
-			}
+			appendFullCouponAllowanceLines(lines, input, accounts);
 		}
 		return lines;
+	}
+
+	private static void appendPlatformSettlementLines(
+		List<SettlementCalculationResult.LedgerLineDraft> lines,
+		SettlementOrderInput input,
+		SettlementRuleSpec.AccountCodeMapping accounts,
+		PlatformCommission commission,
+		MoneyKrw platformReceivable
+	) {
+		if (platformReceivable.isPositive()) {
+			addLine(
+				lines, EntrySide.DEBIT, accounts.platformReceivable(), "배달플랫폼 미수금",
+				platformReceivable.amountKrw(),
+				commission.normalizedPlatform() + " 주문 정산 미수금 (" + input.externalOrderId() + ")"
+			);
+		} else if (platformReceivable.isNegative()) {
+			addLine(
+				lines, EntrySide.CREDIT, PLATFORM_PAYABLE_ACCOUNT_CODE, "배달플랫폼 정산 미지급금",
+				platformReceivable.abs().amountKrw(),
+				commission.normalizedPlatform() + " 차액 미지급금 (" + input.externalOrderId() + ")"
+			);
+		}
+		if (commission.fee().isPositive()) {
+			addLine(
+				lines, EntrySide.DEBIT, accounts.platformCommissionExpense(), "지급수수료(배달플랫폼)",
+				commission.fee().amountKrw(),
+				commission.normalizedPlatform() + " 중개수수료 (" + commission.rate().value() + " bps)"
+			);
+		}
+	}
+
+	private static void appendCouponPromotionLines(
+		List<SettlementCalculationResult.LedgerLineDraft> lines,
+		SettlementRuleSpec.VatCouponTreatment vatTreatment,
+		SettlementRuleSpec.AccountCodeMapping accounts,
+		CouponAllocation coupons
+	) {
+		if (vatTreatment != SettlementRuleSpec.VatCouponTreatment.PROMOTION_EXPENSE) {
+			return;
+		}
+		if (coupons.totalHqCoupon().isPositive()) {
+			addLine(lines, EntrySide.DEBIT, accounts.hqCouponExpense(), "판촉비(본사쿠폰)", coupons.totalHqCoupon().amountKrw(), "본사 부담 쿠폰");
+		}
+		if (coupons.totalStoreCoupon().isPositive()) {
+			addLine(lines, EntrySide.DEBIT, accounts.storeCouponExpense(), "판촉비(가맹점쿠폰)", coupons.totalStoreCoupon().amountKrw(), "가맹점 부담 쿠폰");
+		}
+	}
+
+	private static void appendRevenueAndDeliveryLines(
+		List<SettlementCalculationResult.LedgerLineDraft> lines,
+		SettlementOrderInput input,
+		SettlementRuleSpec.AccountCodeMapping accounts,
+		VatBreakdown vat
+	) {
+		if (vat.taxableSupply().isPositive()) {
+			addLine(lines, EntrySide.CREDIT, accounts.taxableSales(), "배달매출(과세)", vat.taxableSupply().amountKrw(), "과세 공급가액");
+		}
+		if (vat.vatPayable().isPositive()) {
+			addLine(lines, EntrySide.CREDIT, accounts.vatPayable(), "부가세예수금", vat.vatPayable().amountKrw(), "부가가치세 10%");
+		}
+		if (vat.netExemptSales().isPositive()) {
+			addLine(lines, EntrySide.CREDIT, accounts.exemptSales(), "배달매출(면세)", vat.netExemptSales().amountKrw(), "면세 매출액");
+		}
+		if (input.deliveryFeeKrw() > 0L) {
+			addLine(lines, EntrySide.CREDIT, accounts.deliveryFeePayable(), "미지급금(배달대행비)", input.deliveryFeeKrw(), "고객 부담 배달비 정산분");
+		}
+	}
+
+	private static void appendRoyaltyLines(
+		List<SettlementCalculationResult.LedgerLineDraft> lines,
+		SettlementRuleSpec.RoyaltyType royaltyType,
+		SettlementRuleSpec.AccountCodeMapping accounts,
+		MoneyKrw royaltyFee
+	) {
+		if (!royaltyFee.isPositive()) {
+			return;
+		}
+		addLine(lines, EntrySide.DEBIT, accounts.royaltyExpense(), "로열티수수료", royaltyFee.amountKrw(), "프랜차이즈 로열티 (" + royaltyType + ")");
+		addLine(lines, EntrySide.CREDIT, accounts.royaltyPayable(), "미지급로열티", royaltyFee.amountKrw(), "본사 정산 로열티 미지급금");
+	}
+
+	private static void appendFullCouponAllowanceLines(
+		List<SettlementCalculationResult.LedgerLineDraft> lines,
+		SettlementOrderInput input,
+		SettlementRuleSpec.AccountCodeMapping accounts
+	) {
+		addLine(
+			lines, EntrySide.DEBIT, SALES_ALLOWANCE_ACCOUNT_CODE, "매출에누리(쿠폰전액할인)",
+			input.grossAmountKrw(),
+			"가맹점·본사 쿠폰 전액 차감 주문 (" + input.externalOrderId() + ")"
+		);
+		long taxableGross = Math.subtractExact(input.grossAmountKrw(), input.vatExemptKrw());
+		if (taxableGross > 0L) {
+			addLine(lines, EntrySide.CREDIT, accounts.taxableSales(), "배달매출(과세)", taxableGross, "쿠폰 전액 상계 기준 과세 총매출");
+		}
+		if (input.vatExemptKrw() > 0L) {
+			addLine(lines, EntrySide.CREDIT, accounts.exemptSales(), "배달매출(면세)", input.vatExemptKrw(), "쿠폰 전액 상계 기준 면세 총매출");
+		}
+	}
+
+	private static void addLine(
+		List<SettlementCalculationResult.LedgerLineDraft> lines,
+		EntrySide side,
+		String accountCode,
+		String accountName,
+		long amountKrw,
+		String memo
+	) {
+		short lineNo = (short) (lines.size() + 1);
+		lines.add(new SettlementCalculationResult.LedgerLineDraft(lineNo, side, accountCode, accountName, amountKrw, memo));
 	}
 
 	private record CouponAllocation(

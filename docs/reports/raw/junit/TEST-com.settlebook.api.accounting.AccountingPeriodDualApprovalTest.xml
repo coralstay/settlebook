@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.accounting.AccountingPeriodDualApprovalTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:55:19.955Z" hostname="M1PRO-13.local" time="0.549">
+<testsuite name="com.settlebook.api.accounting.AccountingPeriodDualApprovalTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-23T07:25:04.111Z" hostname="M1PRO-13.local" time="0.588">
   <properties/>
-  <testcase name="dualApprovalRejectsInvalidApproversAndPersistsVerifiedSecondAdmin()" classname="com.settlebook.api.accounting.AccountingPeriodDualApprovalTest" time="0.549"/>
+  <testcase name="dualApprovalRejectsInvalidApproversAndPersistsVerifiedSecondAdmin()" classname="com.settlebook.api.accounting.AccountingPeriodDualApprovalTest" time="0.587"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

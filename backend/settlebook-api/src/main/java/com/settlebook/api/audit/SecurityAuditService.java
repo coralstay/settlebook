@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] 로그인 성공·실패·잠금, 리프레시 토큰 재사용 폐기, 사용자 권한 변경, 웹훅 비밀키 회전, 대량 CSV·이식성
 //   다운로드, 회계 마감·보정·부분 환불 이력을 5대 법정 항목(식별자·접속일시·접속지 IP·처리 대상·수행 업무)으로
@@ -335,40 +335,42 @@ public class SecurityAuditService {
 		@Nullable String explicitEmail,
 		@Nullable String explicitRole
 	) {
-		UUID userId = explicitUserId;
-		String email = explicitEmail;
-		String role = explicitRole;
+		ActorSnapshot contextActor = extractActorFromSecurityContext(
+			SecurityContextHolder.getContext().getAuthentication()
+		);
+		UUID resolvedUserId = explicitUserId != null ? explicitUserId : contextActor.userId();
+		String resolvedEmail = firstNonBlank(explicitEmail, contextActor.email(), "anonymous");
+		String resolvedRole = firstNonBlank(explicitRole, contextActor.role(), "ANONYMOUS");
+		return new ActorSnapshot(resolvedUserId, resolvedEmail.trim(), resolvedRole.trim());
+	}
 
-		Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-		if (auth instanceof JwtAuthenticationToken jwtAuth) {
-			if (userId == null) {
-				userId = parseUuidOrNull(jwtAuth.getToken().getSubject());
-			}
-			if (email == null || email.isBlank()) {
-				email = jwtAuth.getToken().getClaimAsString("email");
-			}
-			if (role == null || role.isBlank()) {
-				role = jwtAuth.getToken().getClaimAsString("role");
-			}
-		} else if (auth != null) {
-			if (email == null || email.isBlank()) {
-				email = auth.getName();
-			}
-			if (role == null || role.isBlank()) {
-				role = auth.getAuthorities().stream()
-					.map(GrantedAuthority::getAuthority)
-					.map(a -> a.startsWith("ROLE_") ? a.substring(5) : a)
-					.findFirst()
-					.orElse("ANONYMOUS");
-			}
+	private static ActorSnapshot extractActorFromSecurityContext(@Nullable Authentication authentication) {
+		if (authentication instanceof JwtAuthenticationToken jwtAuthentication) {
+			return new ActorSnapshot(
+				parseUuidOrNull(jwtAuthentication.getToken().getSubject()),
+				jwtAuthentication.getToken().getClaimAsString("email"),
+				jwtAuthentication.getToken().getClaimAsString("role")
+			);
 		}
-		if (email == null || email.isBlank()) {
-			email = "anonymous";
+		if (authentication != null) {
+			String primaryRole = authentication.getAuthorities().stream()
+				.map(GrantedAuthority::getAuthority)
+				.map(authority -> authority.startsWith("ROLE_") ? authority.substring(5) : authority)
+				.findFirst()
+				.orElse("ANONYMOUS");
+			return new ActorSnapshot(null, authentication.getName(), primaryRole);
 		}
-		if (role == null || role.isBlank()) {
-			role = "ANONYMOUS";
+		return new ActorSnapshot(null, null, null);
+	}
+
+	private static String firstNonBlank(@Nullable String primary, @Nullable String secondary, String fallback) {
+		if (primary != null && !primary.isBlank()) {
+			return primary;
 		}
-		return new ActorSnapshot(userId, email.trim(), role.trim());
+		if (secondary != null && !secondary.isBlank()) {
+			return secondary;
+		}
+		return fallback;
 	}
 
 	public static String maskEmail(@Nullable String rawEmail) {

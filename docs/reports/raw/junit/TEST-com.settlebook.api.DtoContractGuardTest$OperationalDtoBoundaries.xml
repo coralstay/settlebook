@@ -1,29 +1,29 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="8. Store, Voucher, Reconciliation, CircuitBreaker, and RuleSnapshot Guards" tests="23" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:53:44.774Z" hostname="M1PRO-13.local" time="0.024">
+<testsuite name="8. Store, Voucher, Reconciliation, CircuitBreaker, and RuleSnapshot Guards" tests="23" skipped="0" failures="0" errors="0" timestamp="2026-12-23T07:23:22.385Z" hostname="M1PRO-13.local" time="0.023">
   <properties/>
-  <testcase name="non-finite failureRate=NaN rejected" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.002"/>
-  <testcase name="non-finite failureRate=Infinity rejected" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.001"/>
+  <testcase name="non-finite failureRate=NaN rejected" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.003"/>
+  <testcase name="non-finite failureRate=Infinity rejected" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.0"/>
   <testcase name="non-finite failureRate=-Infinity rejected" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.0"/>
-  <testcase name="RuleSnapshot version=&quot;-1&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.001"/>
+  <testcase name="RuleSnapshot version=&quot;-1&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.002"/>
   <testcase name="RuleSnapshot version=&quot;0&quot; -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.0"/>
   <testcase name="RuleSnapshot version=&quot;1&quot; -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.0"/>
   <testcase name="VoucherView(status=&quot;SENT&quot;, entryType=&quot;ORIGINAL&quot;, attempts=&quot;0&quot;, amount=&quot;0&quot;) -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.001"/>
   <testcase name="VoucherView(status=&quot;PENDING&quot;, entryType=&quot;REVERSAL&quot;, attempts=&quot;1&quot;, amount=&quot;100&quot;) -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.0"/>
-  <testcase name="VoucherView(status=&quot;FAILED&quot;, entryType=&quot;ADJUSTMENT&quot;, attempts=&quot;2&quot;, amount=&quot;100&quot;) -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.001"/>
-  <testcase name="VoucherView(status=&quot;DEAD_LETTER&quot;, entryType=&quot;ORIGINAL&quot;, attempts=&quot;5&quot;, amount=&quot;100&quot;) -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.001"/>
+  <testcase name="VoucherView(status=&quot;FAILED&quot;, entryType=&quot;ADJUSTMENT&quot;, attempts=&quot;2&quot;, amount=&quot;100&quot;) -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.0"/>
+  <testcase name="VoucherView(status=&quot;DEAD_LETTER&quot;, entryType=&quot;ORIGINAL&quot;, attempts=&quot;5&quot;, amount=&quot;100&quot;) -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.0"/>
   <testcase name="VoucherView(status=&quot;QUEUED&quot;, entryType=&quot;ORIGINAL&quot;, attempts=&quot;0&quot;, amount=&quot;0&quot;) -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.001"/>
   <testcase name="VoucherView(status=&quot;SENT&quot;, entryType=&quot;INVALID&quot;, attempts=&quot;0&quot;, amount=&quot;0&quot;) -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.0"/>
-  <testcase name="VoucherView(status=&quot;SENT&quot;, entryType=&quot;ORIGINAL&quot;, attempts=&quot;-1&quot;, amount=&quot;0&quot;) -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.0"/>
+  <testcase name="VoucherView(status=&quot;SENT&quot;, entryType=&quot;ORIGINAL&quot;, attempts=&quot;-1&quot;, amount=&quot;0&quot;) -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.001"/>
   <testcase name="VoucherView(status=&quot;SENT&quot;, entryType=&quot;ORIGINAL&quot;, attempts=&quot;0&quot;, amount=&quot;-1&quot;) -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.0"/>
   <testcase name="CircuitBreaker(state=&quot;CLOSED&quot;, failed=&quot;0&quot;, success=&quot;0&quot;, blocked=&quot;0&quot;) -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.001"/>
   <testcase name="CircuitBreaker(state=&quot;OPEN&quot;, failed=&quot;4&quot;, success=&quot;0&quot;, blocked=&quot;2&quot;) -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.0"/>
   <testcase name="CircuitBreaker(state=&quot;HALF_OPEN&quot;, failed=&quot;0&quot;, success=&quot;1&quot;, blocked=&quot;0&quot;) -&gt; valid=&quot;true&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.0"/>
   <testcase name="CircuitBreaker(state=&quot;BROKEN&quot;, failed=&quot;0&quot;, success=&quot;0&quot;, blocked=&quot;0&quot;) -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.001"/>
-  <testcase name="CircuitBreaker(state=&quot;CLOSED&quot;, failed=&quot;-1&quot;, success=&quot;0&quot;, blocked=&quot;0&quot;) -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.0"/>
+  <testcase name="CircuitBreaker(state=&quot;CLOSED&quot;, failed=&quot;-1&quot;, success=&quot;0&quot;, blocked=&quot;0&quot;) -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.001"/>
   <testcase name="CircuitBreaker(state=&quot;CLOSED&quot;, failed=&quot;0&quot;, success=&quot;-1&quot;, blocked=&quot;0&quot;) -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.0"/>
-  <testcase name="CircuitBreaker(state=&quot;CLOSED&quot;, failed=&quot;0&quot;, success=&quot;0&quot;, blocked=&quot;-1&quot;) -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.001"/>
-  <testcase name="enforcesStoreViewCapabilitiesAndReconciliationPartitions()" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.0"/>
-  <testcase name="enforcesDispatchOutcomeAndVoucherBlankGuards()" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.0"/>
+  <testcase name="CircuitBreaker(state=&quot;CLOSED&quot;, failed=&quot;0&quot;, success=&quot;0&quot;, blocked=&quot;-1&quot;) -&gt; valid=&quot;false&quot;" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.0"/>
+  <testcase name="enforcesStoreViewCapabilitiesAndReconciliationPartitions()" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.001"/>
+  <testcase name="enforcesDispatchOutcomeAndVoucherBlankGuards()" classname="com.settlebook.api.DtoContractGuardTest$OperationalDtoBoundaries" time="0.001"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

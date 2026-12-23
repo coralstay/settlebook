@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] DDD(ReconciliationSnapshot 3자 차액 판정) + JPA(단건 감사 스냅샷 및 2계층 차집합 영속화) + jOOQ(대량 3자 대사 및 집합 쿼리)
 //   역할 분리를 정확히 구현해 복합 파티션 조인 성능과 단건 쓰기 일관성을 모두 지킨다.
@@ -17,12 +17,15 @@
 package com.settlebook.api.reconciliation;
 
 import static com.settlebook.api.jooq.Tables.ACCOUNTING_VOUCHERS;
+import static com.settlebook.api.jooq.Tables.DAILY_STORE_SETTLEMENTS;
 import static com.settlebook.api.jooq.Tables.LEDGER_ENTRIES;
 import static com.settlebook.api.jooq.Tables.LEDGER_LINES;
 import static com.settlebook.api.jooq.Tables.NORMALIZED_ORDERS;
+import static com.settlebook.api.jooq.Tables.ORDER_CANCELLATION_EVENTS;
 import static com.settlebook.api.jooq.Tables.ORDER_REFUND_EVENTS;
 import static com.settlebook.api.jooq.Tables.RECONCILIATION_RUNS;
 import static com.settlebook.api.jooq.Tables.TENANT_SETTLEMENT_RULES;
+import static com.settlebook.api.jooq.Tables.VOUCHER_LEDGER_LINKS;
 
 import com.settlebook.api.domain.settlement.ExternalReconciliationDiffEntity;
 import com.settlebook.api.domain.settlement.ExternalReconciliationDiffJpaRepository;
@@ -39,9 +42,11 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -75,9 +80,9 @@ class ReconciliationRepository {
 
 	/**
 	 * Computes true business-date order-book net platform settlement strictly independent of ledger_entries
-	 * for partial refunds (using immutable order_refund_events instead of self-referencing ledger_entries):
+	 * (using immutable order_cancellation_events and order_refund_events instead of self-referencing ledger_entries):
 	 * SUM(net_payment_krw completed on businessDate)
-	 * - SUM(net_payment_krw reversed on businessDate)
+	 * - SUM(order_cancellation_events.cancelled_net_payment_krw on businessDate)
 	 * - SUM(order_refund_events.refund_amount_krw on businessDate).
 	 */
 	MoneyKrw sumActiveOrderNetPayments(LocalDate businessDate) {
@@ -88,12 +93,9 @@ class ReconciliationRepository {
 			.value1()
 			.longValueExact();
 
-		long reversedOnDate = dsl.select(DSL.coalesce(DSL.sum(NORMALIZED_ORDERS.NET_PAYMENT_KRW), BigDecimal.ZERO))
-			.from(LEDGER_ENTRIES)
-			.join(NORMALIZED_ORDERS)
-			.on(LEDGER_ENTRIES.ORDER_ID.eq(NORMALIZED_ORDERS.ID))
-			.where(LEDGER_ENTRIES.BUSINESS_DATE.eq(businessDate))
-			.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.REVERSAL.name()))
+		long cancelledOnDate = dsl.select(DSL.coalesce(DSL.sum(ORDER_CANCELLATION_EVENTS.CANCELLED_NET_PAYMENT_KRW), BigDecimal.ZERO))
+			.from(ORDER_CANCELLATION_EVENTS)
+			.where(ORDER_CANCELLATION_EVENTS.BUSINESS_DATE.eq(businessDate))
 			.fetchSingle()
 			.value1()
 			.longValueExact();
@@ -105,7 +107,90 @@ class ReconciliationRepository {
 			.value1()
 			.longValueExact();
 
-		return MoneyKrw.of(Math.subtractExact(Math.subtractExact(completedOnDate, reversedOnDate), partialRefundedOnDate));
+		return MoneyKrw.of(Math.subtractExact(Math.subtractExact(completedOnDate, cancelledOnDate), partialRefundedOnDate));
+	}
+
+	/**
+	 * Verifies CQRS projection parity between daily_store_settlements.net_settlement_krw and net double-entry
+	 * settlement balance lines (platformReceivable + 2590 + deliveryFeePayable + royaltyPayable) for businessDate.
+	 */
+	MoneyKrw sumDailySettlementProjectionDiscrepancy(LocalDate businessDate) {
+		long projectedNetSettlementKrw = dsl.select(
+				DSL.coalesce(DSL.sum(DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW), BigDecimal.ZERO)
+			)
+			.from(DAILY_STORE_SETTLEMENTS)
+			.where(DAILY_STORE_SETTLEMENTS.BUSINESS_DATE.eq(businessDate))
+			.fetchSingle()
+			.value1()
+			.longValueExact();
+
+		Field<String> receivableAccount = DSL.coalesce(
+			DSL.jsonbGetAttributeAsText(DSL.jsonbGetAttribute(TENANT_SETTLEMENT_RULES.RULE_SPEC, "accounts"), "platformReceivable"),
+			DSL.inline("1080")
+		);
+		Field<String> deliveryPayableAccount = DSL.coalesce(
+			DSL.jsonbGetAttributeAsText(DSL.jsonbGetAttribute(TENANT_SETTLEMENT_RULES.RULE_SPEC, "accounts"), "deliveryFeePayable"),
+			DSL.inline("2510")
+		);
+		Field<String> royaltyPayableAccount = DSL.coalesce(
+			DSL.jsonbGetAttributeAsText(DSL.jsonbGetAttribute(TENANT_SETTLEMENT_RULES.RULE_SPEC, "accounts"), "royaltyPayable"),
+			DSL.inline("2520")
+		);
+		Field<Long> signedAmount = DSL.when(LEDGER_LINES.ENTRY_SIDE.eq(EntrySide.DEBIT.name()), LEDGER_LINES.AMOUNT_KRW)
+			.otherwise(LEDGER_LINES.AMOUNT_KRW.neg());
+
+		long ledgerNetSettlementKrw = dsl.select(DSL.coalesce(DSL.sum(signedAmount), BigDecimal.ZERO))
+			.from(LEDGER_LINES)
+			.join(LEDGER_ENTRIES)
+			.on(LEDGER_LINES.LEDGER_ENTRY_ID.eq(LEDGER_ENTRIES.ID)
+				.and(LEDGER_LINES.BUSINESS_DATE.eq(LEDGER_ENTRIES.BUSINESS_DATE)))
+			.leftJoin(TENANT_SETTLEMENT_RULES)
+			.on(TENANT_SETTLEMENT_RULES.TENANT_ID.eq(LEDGER_ENTRIES.TENANT_ID)
+				.and(TENANT_SETTLEMENT_RULES.VERSION.eq(LEDGER_ENTRIES.RULE_VERSION)))
+			.where(LEDGER_LINES.BUSINESS_DATE.eq(businessDate))
+			.and(LEDGER_ENTRIES.BUSINESS_DATE.eq(businessDate))
+			.and(LEDGER_LINES.ACCOUNT_CODE.eq(receivableAccount)
+				.or(LEDGER_LINES.ACCOUNT_CODE.eq(SettlementCalculationEngine.PLATFORM_PAYABLE_ACCOUNT_CODE))
+				.or(LEDGER_LINES.ACCOUNT_CODE.eq(deliveryPayableAccount))
+				.or(LEDGER_LINES.ACCOUNT_CODE.eq(royaltyPayableAccount)))
+			.fetchSingle()
+			.value1()
+			.longValueExact();
+
+		return MoneyKrw.of(Math.subtractExact(projectedNetSettlementKrw, ledgerNetSettlementKrw));
+	}
+
+	int countUnvoucheredOriginalEntries(LocalDate businessDate) {
+		var hasDirectVoucher = DSL.exists(
+			DSL.selectOne()
+				.from(ACCOUNTING_VOUCHERS)
+				.where(ACCOUNTING_VOUCHERS.LEDGER_ENTRY_ID.eq(LEDGER_ENTRIES.ID))
+				.and(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(LEDGER_ENTRIES.BUSINESS_DATE))
+		);
+		var hasBatchLink = DSL.exists(
+			DSL.selectOne()
+				.from(VOUCHER_LEDGER_LINKS)
+				.where(VOUCHER_LEDGER_LINKS.LEDGER_ENTRY_ID.eq(LEDGER_ENTRIES.ID))
+				.and(VOUCHER_LEDGER_LINKS.BUSINESS_DATE.eq(LEDGER_ENTRIES.BUSINESS_DATE))
+		);
+		Integer count = dsl.selectCount()
+			.from(LEDGER_ENTRIES)
+			.where(LEDGER_ENTRIES.BUSINESS_DATE.eq(businessDate))
+			.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.ORIGINAL.name()))
+			.and(DSL.not(hasDirectVoucher))
+			.and(DSL.not(hasBatchLink))
+			.fetchSingle()
+			.value1();
+		return count != null ? count : 0;
+	}
+
+	Set<String> findInFlightVoucherKeysForDate(LocalDate businessDate) {
+		List<String> keys = dsl.select(ACCOUNTING_VOUCHERS.IDEMPOTENCY_KEY)
+			.from(ACCOUNTING_VOUCHERS)
+			.where(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(businessDate))
+			.and(ACCOUNTING_VOUCHERS.STATUS.in(VoucherStatus.PENDING.name(), VoucherStatus.FAILED.name()))
+			.fetch(ACCOUNTING_VOUCHERS.IDEMPOTENCY_KEY);
+		return Set.copyOf(keys);
 	}
 
 	/**
@@ -260,14 +345,16 @@ class ReconciliationRepository {
 	/**
 	 * Computes true business-date net per-order movements for Tier-2 External Ground-Truth Reconciliation:
 	 * +net_payment_krw for orders completed on businessDate
-	 * -net_payment_krw for REVERSAL entries posted on businessDate
+	 * -cancelled_net_payment_krw for order_cancellation_events posted on businessDate
 	 * -refund_amount_krw for order_refund_events posted on businessDate.
-	 * Same-day fully cancelled orders net to 0 KRW and are omitted from active net statement lines (C2).
+	 * Same-day fully cancelled/refunded orders net to 0 KRW and are omitted, whereas active 0-won 100%-coupon
+	 * orders are preserved so platform statement drift on free orders cannot hide silently.
 	 */
 	List<ExternalReconciliationEvaluator.InternalOrderRecord> findOrderKeysForDate(LocalDate businessDate) {
 		record OrderKey(String platformCode, String externalOrderId) {
 		}
 		Map<OrderKey, Long> netByOrder = new LinkedHashMap<>();
+		Set<OrderKey> offsetByCancelOrRefund = new LinkedHashSet<>();
 
 		dsl.select(
 				NORMALIZED_ORDERS.PLATFORM_CODE,
@@ -277,31 +364,31 @@ class ReconciliationRepository {
 			.from(NORMALIZED_ORDERS)
 			.where(NORMALIZED_ORDERS.BUSINESS_DATE.eq(businessDate))
 			.fetch()
-			.forEach(r -> {
+			.forEach(record -> {
 				OrderKey key = new OrderKey(
-					r.get(NORMALIZED_ORDERS.PLATFORM_CODE).trim().toUpperCase(Locale.ROOT),
-					r.get(NORMALIZED_ORDERS.EXTERNAL_ORDER_ID).trim()
+					record.get(NORMALIZED_ORDERS.PLATFORM_CODE).trim().toUpperCase(Locale.ROOT),
+					record.get(NORMALIZED_ORDERS.EXTERNAL_ORDER_ID).trim()
 				);
-				netByOrder.merge(key, r.get(NORMALIZED_ORDERS.NET_PAYMENT_KRW), Math::addExact);
+				netByOrder.merge(key, record.get(NORMALIZED_ORDERS.NET_PAYMENT_KRW), Math::addExact);
 			});
 
 		dsl.select(
 				NORMALIZED_ORDERS.PLATFORM_CODE,
 				NORMALIZED_ORDERS.EXTERNAL_ORDER_ID,
-				NORMALIZED_ORDERS.NET_PAYMENT_KRW
+				ORDER_CANCELLATION_EVENTS.CANCELLED_NET_PAYMENT_KRW
 			)
-			.from(LEDGER_ENTRIES)
+			.from(ORDER_CANCELLATION_EVENTS)
 			.join(NORMALIZED_ORDERS)
-			.on(LEDGER_ENTRIES.ORDER_ID.eq(NORMALIZED_ORDERS.ID))
-			.where(LEDGER_ENTRIES.BUSINESS_DATE.eq(businessDate))
-			.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.REVERSAL.name()))
+			.on(ORDER_CANCELLATION_EVENTS.ORDER_ID.eq(NORMALIZED_ORDERS.ID))
+			.where(ORDER_CANCELLATION_EVENTS.BUSINESS_DATE.eq(businessDate))
 			.fetch()
-			.forEach(r -> {
+			.forEach(record -> {
 				OrderKey key = new OrderKey(
-					r.get(NORMALIZED_ORDERS.PLATFORM_CODE).trim().toUpperCase(Locale.ROOT),
-					r.get(NORMALIZED_ORDERS.EXTERNAL_ORDER_ID).trim()
+					record.get(NORMALIZED_ORDERS.PLATFORM_CODE).trim().toUpperCase(Locale.ROOT),
+					record.get(NORMALIZED_ORDERS.EXTERNAL_ORDER_ID).trim()
 				);
-				netByOrder.merge(key, -r.get(NORMALIZED_ORDERS.NET_PAYMENT_KRW), Math::addExact);
+				offsetByCancelOrRefund.add(key);
+				netByOrder.merge(key, -record.get(ORDER_CANCELLATION_EVENTS.CANCELLED_NET_PAYMENT_KRW), Math::addExact);
 			});
 
 		dsl.select(
@@ -314,17 +401,18 @@ class ReconciliationRepository {
 			.on(ORDER_REFUND_EVENTS.ORDER_ID.eq(NORMALIZED_ORDERS.ID))
 			.where(ORDER_REFUND_EVENTS.BUSINESS_DATE.eq(businessDate))
 			.fetch()
-			.forEach(r -> {
+			.forEach(record -> {
 				OrderKey key = new OrderKey(
-					r.get(NORMALIZED_ORDERS.PLATFORM_CODE).trim().toUpperCase(Locale.ROOT),
-					r.get(NORMALIZED_ORDERS.EXTERNAL_ORDER_ID).trim()
+					record.get(NORMALIZED_ORDERS.PLATFORM_CODE).trim().toUpperCase(Locale.ROOT),
+					record.get(NORMALIZED_ORDERS.EXTERNAL_ORDER_ID).trim()
 				);
-				netByOrder.merge(key, -r.get(ORDER_REFUND_EVENTS.REFUND_AMOUNT_KRW), Math::addExact);
+				offsetByCancelOrRefund.add(key);
+				netByOrder.merge(key, -record.get(ORDER_REFUND_EVENTS.REFUND_AMOUNT_KRW), Math::addExact);
 			});
 
 		List<ExternalReconciliationEvaluator.InternalOrderRecord> result = new ArrayList<>();
 		for (Map.Entry<OrderKey, Long> entry : netByOrder.entrySet()) {
-			if (entry.getValue() != 0L) {
+			if (entry.getValue() != 0L || !offsetByCancelOrRefund.contains(entry.getKey())) {
 				result.add(new ExternalReconciliationEvaluator.InternalOrderRecord(
 					entry.getKey().platformCode(),
 					entry.getKey().externalOrderId(),

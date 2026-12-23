@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.security.TotpAuthenticatorTest" tests="19" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:55:26.793Z" hostname="M1PRO-13.local" time="0.014">
+<testsuite name="com.settlebook.api.security.TotpAuthenticatorTest" tests="19" skipped="0" failures="0" errors="0" timestamp="2026-12-23T07:25:11.925Z" hostname="M1PRO-13.local" time="0.012">
   <properties/>
-  <testcase name="RFC 6238 epoch=&quot;59&quot; -&gt; expected6Digit=&quot;287082&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.001"/>
+  <testcase name="RFC 6238 epoch=&quot;59&quot; -&gt; expected6Digit=&quot;287082&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.0"/>
   <testcase name="RFC 6238 epoch=&quot;1111111109&quot; -&gt; expected6Digit=&quot;081804&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.0"/>
   <testcase name="RFC 6238 epoch=&quot;1111111111&quot; -&gt; expected6Digit=&quot;050471&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.0"/>
   <testcase name="RFC 6238 epoch=&quot;1234567890&quot; -&gt; expected6Digit=&quot;005924&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.0"/>
   <testcase name="RFC 6238 epoch=&quot;2000000000&quot; -&gt; expected6Digit=&quot;279037&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.0"/>
   <testcase name="RFC 6238 epoch=&quot;20000000000&quot; -&gt; expected6Digit=&quot;353130&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.0"/>
-  <testcase name="backupCodesConsumeOnceAndRejectInvalidOrReusedCodes()" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.001"/>
+  <testcase name="backupCodesConsumeOnceAndRejectInvalidOrReusedCodes()" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.0"/>
   <testcase name="verifyCodeAllowsPlusMinusOneStepAndBlocksReplayAndOutOfWindowCodes()" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.002"/>
-  <testcase name="buildOtpAuthUriAndBase32RoundTripWorkCorrectly()" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.004"/>
-  <testcase name="RFC 4226 counter=&quot;0&quot; -&gt; expected=&quot;755224&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.001"/>
+  <testcase name="buildOtpAuthUriAndBase32RoundTripWorkCorrectly()" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.003"/>
+  <testcase name="RFC 4226 counter=&quot;0&quot; -&gt; expected=&quot;755224&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.0"/>
   <testcase name="RFC 4226 counter=&quot;1&quot; -&gt; expected=&quot;287082&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.0"/>
-  <testcase name="RFC 4226 counter=&quot;2&quot; -&gt; expected=&quot;359152&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.0"/>
+  <testcase name="RFC 4226 counter=&quot;2&quot; -&gt; expected=&quot;359152&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.001"/>
   <testcase name="RFC 4226 counter=&quot;3&quot; -&gt; expected=&quot;969429&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.0"/>
   <testcase name="RFC 4226 counter=&quot;4&quot; -&gt; expected=&quot;338314&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.0"/>
   <testcase name="RFC 4226 counter=&quot;5&quot; -&gt; expected=&quot;254676&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.0"/>
-  <testcase name="RFC 4226 counter=&quot;6&quot; -&gt; expected=&quot;287922&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.0"/>
+  <testcase name="RFC 4226 counter=&quot;6&quot; -&gt; expected=&quot;287922&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.001"/>
   <testcase name="RFC 4226 counter=&quot;7&quot; -&gt; expected=&quot;162583&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.0"/>
   <testcase name="RFC 4226 counter=&quot;8&quot; -&gt; expected=&quot;399871&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.0"/>
   <testcase name="RFC 4226 counter=&quot;9&quot; -&gt; expected=&quot;520489&quot;" classname="com.settlebook.api.security.TotpAuthenticatorTest" time="0.0"/>

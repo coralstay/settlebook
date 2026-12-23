@@ -67,12 +67,38 @@ public class ExternalReconciliationEvaluator {
 		@NonNull List<InternalSentVoucherRecord> internalSentVouchers,
 		@NonNull List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers
 	) {
+		return evaluate(
+			businessDate,
+			internalRun,
+			externalPlatformOrders,
+			verifyPlatformStatement,
+			internalOrders,
+			internalSentVouchers,
+			externalErpVouchers,
+			Set.of()
+		);
+	}
+
+	public static ExternalGroundTruthReport evaluate(
+		@NonNull LocalDate businessDate,
+		@NonNull ReconciliationService.ReconciliationRunView internalRun,
+		@NonNull List<ExternalPlatformOrderItem> externalPlatformOrders,
+		boolean verifyPlatformStatement,
+		@NonNull List<InternalOrderRecord> internalOrders,
+		@NonNull List<InternalSentVoucherRecord> internalSentVouchers,
+		@NonNull List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers,
+		@NonNull Set<String> inFlightInternalVoucherKeys
+	) {
 		PlatformAxisComparison platformAxis = comparePlatformStatementAxis(
 			externalPlatformOrders,
 			verifyPlatformStatement,
 			internalOrders
 		);
-		ErpAxisComparison erpAxis = compareExternalErpAxis(internalSentVouchers, externalErpVouchers);
+		ErpAxisComparison erpAxis = compareExternalErpAxis(
+			internalSentVouchers,
+			externalErpVouchers,
+			inFlightInternalVoucherKeys
+		);
 		List<String> reasonCodes = classifyReasonCodes(internalRun, platformAxis.hasDrift(), erpAxis.hasDivergence());
 
 		boolean isInternalAlertable = Boolean.TRUE.equals(internalRun.details().get("alertable"));
@@ -182,7 +208,8 @@ public class ExternalReconciliationEvaluator {
 
 	private static ErpAxisComparison compareExternalErpAxis(
 		List<InternalSentVoucherRecord> internalSentVouchers,
-		List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers
+		List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers,
+		Set<String> inFlightInternalVoucherKeys
 	) {
 		List<String> missingInExternalErp = new ArrayList<>();
 		List<String> orphanInExternalErp = new ArrayList<>();
@@ -202,7 +229,12 @@ public class ExternalReconciliationEvaluator {
 			missingInExternalErp,
 			erpAmountDrifts
 		);
-		collectOrphanExternalErpVouchers(internalVouchersByKey, externalVouchersByKey, orphanInExternalErp);
+		collectOrphanExternalErpVouchers(
+			internalVouchersByKey,
+			externalVouchersByKey,
+			inFlightInternalVoucherKeys,
+			orphanInExternalErp
+		);
 
 		return new ErpAxisComparison(
 			List.copyOf(missingInExternalErp),
@@ -264,11 +296,13 @@ public class ExternalReconciliationEvaluator {
 	private static void collectOrphanExternalErpVouchers(
 		Map<String, InternalSentVoucherRecord> internalVouchersByKey,
 		Map<String, VoucherDispatchService.ExternalErpVoucherSnapshot> externalVouchersByKey,
+		Set<String> inFlightInternalVoucherKeys,
 		List<String> orphanInExternalErp
 	) {
 		for (Map.Entry<String, VoucherDispatchService.ExternalErpVoucherSnapshot> externalEntry : externalVouchersByKey.entrySet()) {
 			String idempotencyKey = externalEntry.getKey();
-			if (internalVouchersByKey.containsKey(idempotencyKey)) {
+			if (internalVouchersByKey.containsKey(idempotencyKey)
+				|| inFlightInternalVoucherKeys.contains(idempotencyKey)) {
 				continue;
 			}
 			String externalVoucherNo = externalEntry.getValue().externalVoucherNo();

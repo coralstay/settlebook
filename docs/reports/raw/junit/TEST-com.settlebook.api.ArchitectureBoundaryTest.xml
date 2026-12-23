@@ -1,51 +1,51 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.ArchitectureBoundaryTest" tests="43" skipped="0" failures="0" errors="0" timestamp="2026-12-23T05:52:46.903Z" hostname="M1PRO-13.local" time="4.025">
+<testsuite name="com.settlebook.api.ArchitectureBoundaryTest" tests="43" skipped="0" failures="0" errors="0" timestamp="2026-12-23T07:22:21.480Z" hostname="M1PRO-13.local" time="5.338">
   <properties/>
-  <testcase name="noFieldInjection" classname="com.settlebook.api.ArchitectureBoundaryTest" time="2.779"/>
-  <testcase name="noStandardStreams" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.099"/>
-  <testcase name="noJodaTime" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.276"/>
-  <testcase name="noLegacyDateOrCalendar" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.071"/>
-  <testcase name="pureFunctionalSettlementCoreMustHaveZeroIoOrFrameworkLeakage" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.005"/>
-  <testcase name="noFloatingPointFieldsInSettlementCoreKernelOrDomain" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.026"/>
-  <testcase name="domainEntitiesMustResideInDomainPackageAndDeclareTable" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.0"/>
-  <testcase name="domainPackageMustNotDependOnOuterApplicationLayers" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.002"/>
-  <testcase name="controllersMustNotBypassServiceLayerToTouchPersistence" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.004"/>
-  <testcase name="externalAccountingErpClientMustOnlyBeAccessedByVoucherBoundary" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.044"/>
+  <testcase name="noFieldInjection" classname="com.settlebook.api.ArchitectureBoundaryTest" time="3.496"/>
+  <testcase name="noStandardStreams" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.169"/>
+  <testcase name="noJodaTime" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.638"/>
+  <testcase name="noLegacyDateOrCalendar" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.12"/>
+  <testcase name="pureFunctionalSettlementCoreMustHaveZeroIoOrFrameworkLeakage" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.014"/>
+  <testcase name="noFloatingPointFieldsInSettlementCoreKernelOrDomain" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.047"/>
+  <testcase name="domainEntitiesMustResideInDomainPackageAndDeclareTable" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.001"/>
+  <testcase name="domainPackageMustNotDependOnOuterApplicationLayers" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.003"/>
+  <testcase name="controllersMustNotBypassServiceLayerToTouchPersistence" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.009"/>
+  <testcase name="externalAccountingErpClientMustOnlyBeAccessedByVoucherBoundary" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.059"/>
   <testcase name="everyProtectedApiControllerEndpointMustDeclareExplicitPreAuthorize" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.006"/>
-  <testcase name="sharedKernelMustHaveZeroFrameworkOrAppDependencies" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.002"/>
-  <testcase name="domainModelsMustHaveZeroPersistenceWebOrFrameworkLeakage" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.002"/>
-  <testcase name="applicationServicesMustDelegateSqlToRepositoryAdapters" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.003"/>
-  <testcase name="jpaAssociationsMustEnforceLazyFetch" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.003"/>
-  <testcase name="applicationServicesMustNotDependOnRawJdbcTemplateOrEntityManager" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.017"/>
-  <testcase name="singleAggregateLedgerPostingWriteAdapterMustUseJpaOnly" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.0"/>
-  <testcase name="repositoriesMustNotBypassJpaOrJooqWithRawJdbcTemplate" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.01"/>
+  <testcase name="sharedKernelMustHaveZeroFrameworkOrAppDependencies" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.003"/>
+  <testcase name="domainModelsMustHaveZeroPersistenceWebOrFrameworkLeakage" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.003"/>
+  <testcase name="applicationServicesMustDelegateSqlToRepositoryAdapters" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.004"/>
+  <testcase name="jpaAssociationsMustEnforceLazyFetch" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.005"/>
+  <testcase name="applicationServicesMustNotDependOnRawJdbcTemplateOrEntityManager" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.016"/>
+  <testcase name="singleAggregateLedgerPostingWriteAdapterMustUseJpaOnly" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.001"/>
+  <testcase name="repositoriesMustNotBypassJpaOrJooqWithRawJdbcTemplate" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.012"/>
   <testcase name="openFeatureLayerMustStayDecoupledFromPersistenceAdapters" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.002"/>
-  <testcase name="jpaEntitiesAndRichDomainModelsMustNeverExposePublicSetters" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.021"/>
-  <testcase name="jpaEntitiesMustDeclareProtectedNoArgConstructor" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.0"/>
-  <testcase name="allInstanceFieldsMustBePrivate" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.009"/>
-  <testcase name="domainPackageMustNotDependOnJooqOrWeb" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.003"/>
-  <testcase name="controllersMustNeverReferenceJpaEntities" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.002"/>
+  <testcase name="jpaEntitiesAndRichDomainModelsMustNeverExposePublicSetters" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.024"/>
+  <testcase name="jpaEntitiesMustDeclareProtectedNoArgConstructor" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.001"/>
+  <testcase name="allInstanceFieldsMustBePrivate" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.01"/>
+  <testcase name="domainPackageMustNotDependOnJooqOrWeb" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.001"/>
+  <testcase name="controllersMustNeverReferenceJpaEntities" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.001"/>
   <testcase name="assignedIdJpaEntitiesMustImplementPersistable" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.0"/>
-  <testcase name="jpaEntitiesAndEmbeddablesMustDeclareEqualsAndHashCode" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.002"/>
+  <testcase name="jpaEntitiesAndEmbeddablesMustDeclareEqualsAndHashCode" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.001"/>
   <testcase name="jpaEntitiesMustNotUseOrdinalEnumMapping" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.002"/>
-  <testcase name="appendOnlyJpaEntitiesMustDeclareHibernateImmutable" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.03"/>
-  <testcase name="mutableJpaEntitiesMustDeclareOptimisticVersion" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.002"/>
-  <testcase name="onlyTenantTransactionExecutorMayUseJdbcTemplate" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.092"/>
-  <testcase name="jpaRepositoriesMustNotUseNativeSqlQueries" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.006"/>
-  <testcase name="modifyingJpaQueriesMustSetClearAndFlushAutomatically" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.004"/>
-  <testcase name="jooqMustNotUseRawSqlStringFragments" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.038"/>
+  <testcase name="appendOnlyJpaEntitiesMustDeclareHibernateImmutable" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.017"/>
+  <testcase name="mutableJpaEntitiesMustDeclareOptimisticVersion" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.003"/>
+  <testcase name="onlyTenantTransactionExecutorMayUseJdbcTemplate" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.041"/>
+  <testcase name="jpaRepositoriesMustNotUseNativeSqlQueries" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.007"/>
+  <testcase name="modifyingJpaQueriesMustSetClearAndFlushAutomatically" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.006"/>
+  <testcase name="jooqMustNotUseRawSqlStringFragments" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.054"/>
   <testcase name="jooqDmlRestrictedToApprovedBulkAndProjectionAdapters" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.001"/>
-  <testcase name="allWorkersFiltersAndServicesMustNotTouchDslOrEntityManager" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.01"/>
+  <testcase name="allWorkersFiltersAndServicesMustNotTouchDslOrEntityManager" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.016"/>
   <testcase name="servletFiltersMustNotInjectSpringDataRepositoriesDirectly" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.001"/>
-  <testcase name="growthAndExperimentationMustNotDependOnSettlementCoreOrOps" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.041"/>
-  <testcase name="settlementCoreMustNotDependOnGrowthOrExperimentLab" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.027"/>
-  <testcase name="identityAndTenantMustNotDependOnGrowthOrExperimentLab" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.016"/>
-  <testcase name="auditContextMustRemainLeafServiceWithoutBusinessContextDependencies" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.007"/>
+  <testcase name="growthAndExperimentationMustNotDependOnSettlementCoreOrOps" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.051"/>
+  <testcase name="settlementCoreMustNotDependOnGrowthOrExperimentLab" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.035"/>
+  <testcase name="identityAndTenantMustNotDependOnGrowthOrExperimentLab" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.021"/>
+  <testcase name="auditContextMustRemainLeafServiceWithoutBusinessContextDependencies" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.009"/>
   <testcase name="kernelDomainEventsMustBeImmutableRecordsWithZeroFrameworkDependencies" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.001"/>
-  <testcase name="growthAndExperimentationMustOnlyAccessOwnAnalyticsPersistence" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.026"/>
-  <testcase name="topLevelModulesMustBeFreeOfCycles" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.322"/>
-  <system-out><![CDATA[14:52:46.913 [Test worker] INFO com.tngtech.archunit.core.PluginLoader -- Detected Java version 25.0.2
-14:52:50.307 [Test worker] INFO com.tngtech.archunit.core.PluginLoader -- Detected Java version 25.0.2
+  <testcase name="growthAndExperimentationMustOnlyAccessOwnAnalyticsPersistence" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.03"/>
+  <testcase name="topLevelModulesMustBeFreeOfCycles" classname="com.settlebook.api.ArchitectureBoundaryTest" time="0.384"/>
+  <system-out><![CDATA[16:22:21.492 [Test worker] INFO com.tngtech.archunit.core.PluginLoader -- Detected Java version 25.0.2
+16:22:26.141 [Test worker] INFO com.tngtech.archunit.core.PluginLoader -- Detected Java version 25.0.2
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

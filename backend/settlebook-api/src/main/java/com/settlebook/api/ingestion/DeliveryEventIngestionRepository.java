@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-23'
 // ---
 // [왜] DDD(NormalizedOrder 도메인 규칙) + JPA(단건 매장/주문 조회·잠금 및 상태 전이) + jOOQ(PostgreSQL FOR NO KEY UPDATE·집합 집계·ON CONFLICT 업서트)
 //   책임 분리를 명확히 적용해 단건 쓰기 일관성과 대량 집계·프로젝션 성능을 동시에 확보한다.
@@ -19,11 +19,15 @@ package com.settlebook.api.ingestion;
 
 import static com.settlebook.api.jooq.Tables.DAILY_STORE_SETTLEMENTS;
 import static com.settlebook.api.jooq.Tables.NORMALIZED_ORDERS;
+import static com.settlebook.api.jooq.Tables.ORDER_CANCELLATION_EVENTS;
 import static com.settlebook.api.jooq.Tables.ORDER_REFUND_EVENTS;
 import static com.settlebook.api.jooq.Tables.RAW_DELIVERY_EVENTS;
 import static com.settlebook.api.jooq.Tables.STORES;
+import static com.settlebook.api.jooq.Tables.TENANT_SETTLEMENT_RULES;
 
 import com.settlebook.api.domain.order.NormalizedOrderJpaRepository;
+import com.settlebook.api.domain.order.OrderCancellationEventEntity;
+import com.settlebook.api.domain.order.OrderCancellationEventJpaRepository;
 import com.settlebook.api.domain.tenant.StoreRepository;
 import com.settlebook.api.kernel.MoneyKrw;
 import com.settlebook.api.kernel.OrderStatus;
@@ -51,7 +55,21 @@ class DeliveryEventIngestionRepository {
 
 	private final StoreRepository storeRepository;
 	private final NormalizedOrderJpaRepository normalizedOrderJpaRepository;
+	private final OrderCancellationEventJpaRepository orderCancellationEventJpaRepository;
 	private final DSLContext dsl;
+
+	boolean hasAnyTieredProgressiveRule(UUID tenantId) {
+		Field<String> royaltyType = DSL.jsonbGetAttributeAsText(
+			DSL.jsonbGetAttribute(TENANT_SETTLEMENT_RULES.RULE_SPEC, "royaltyPolicy"),
+			"type"
+		);
+		return dsl.fetchExists(
+			dsl.selectOne()
+				.from(TENANT_SETTLEMENT_RULES)
+				.where(TENANT_SETTLEMENT_RULES.TENANT_ID.eq(tenantId))
+				.and(royaltyType.eq("TIERED_PROGRESSIVE"))
+		);
+	}
 
 	Optional<UUID> findStoreId(String storeCode) {
 		return dsl.select(STORES.ID)
@@ -113,12 +131,14 @@ class DeliveryEventIngestionRepository {
 
 	/**
 	 * Computes true Month-To-Date progressive royalty base strictly from orders belonging to the target month
-	 * (gross - hqCoupon - storeCoupon [+ deliveryFee when !excludeDeliveryFee]), excluding CANCELLED orders
-	 * and subtracting partial refunds of same-month orders. Prevents cross-month reversal pollution (H1) and
-	 * aligns tier cursor 1:1 with SettlementCalculationEngine.calculateRoyalty (H2).
+	 * (gross - hqCoupon - storeCoupon [+ deliveryFee when !excludeDeliveryFee]), evaluating the full calendar
+	 * month (for out-of-order late webhooks), excluding only orders cancelled within that same month (via
+	 * order_cancellation_events so next-month cancels never retroactively alter prior-month MTD), and subtracting
+	 * same-month partial refunds.
 	 */
 	long findMonthToDateRoyaltySalesKrw(UUID storeId, LocalDate businessDate, boolean excludeDeliveryFee) {
 		LocalDate monthStart = businessDate.withDayOfMonth(1);
+		LocalDate monthEnd = businessDate.withDayOfMonth(businessDate.lengthOfMonth());
 		Field<Long> orderRoyaltyBase = excludeDeliveryFee
 			? NORMALIZED_ORDERS.GROSS_AMOUNT_KRW
 				.minus(NORMALIZED_ORDERS.HQ_COUPON_KRW)
@@ -129,11 +149,18 @@ class DeliveryEventIngestionRepository {
 				.minus(NORMALIZED_ORDERS.STORE_COUPON_KRW);
 		Field<Long> clampedOrderBase = DSL.greatest(orderRoyaltyBase, DSL.inline(0L));
 
+		var cancelledInTargetMonth = DSL.exists(
+			DSL.selectOne()
+				.from(ORDER_CANCELLATION_EVENTS)
+				.where(ORDER_CANCELLATION_EVENTS.ORDER_ID.eq(NORMALIZED_ORDERS.ID))
+				.and(ORDER_CANCELLATION_EVENTS.BUSINESS_DATE.le(monthEnd))
+		);
+
 		long activeOrderBase = dsl.select(DSL.coalesce(DSL.sum(clampedOrderBase), BigDecimal.ZERO))
 			.from(NORMALIZED_ORDERS)
 			.where(NORMALIZED_ORDERS.STORE_ID.eq(storeId))
-			.and(NORMALIZED_ORDERS.BUSINESS_DATE.between(monthStart, businessDate))
-			.and(NORMALIZED_ORDERS.ORDER_STATUS.ne(OrderStatus.CANCELLED.name()))
+			.and(NORMALIZED_ORDERS.BUSINESS_DATE.between(monthStart, monthEnd))
+			.and(DSL.not(cancelledInTargetMonth))
 			.fetchSingle()
 			.value1()
 			.longValueExact();
@@ -146,9 +173,9 @@ class DeliveryEventIngestionRepository {
 			.join(NORMALIZED_ORDERS)
 			.on(ORDER_REFUND_EVENTS.ORDER_ID.eq(NORMALIZED_ORDERS.ID))
 			.where(ORDER_REFUND_EVENTS.STORE_ID.eq(storeId))
-			.and(ORDER_REFUND_EVENTS.ORDER_BUSINESS_DATE.between(monthStart, businessDate))
-			.and(ORDER_REFUND_EVENTS.BUSINESS_DATE.le(businessDate))
-			.and(NORMALIZED_ORDERS.ORDER_STATUS.eq(OrderStatus.PARTIALLY_CANCELLED.name()))
+			.and(ORDER_REFUND_EVENTS.ORDER_BUSINESS_DATE.between(monthStart, monthEnd))
+			.and(ORDER_REFUND_EVENTS.BUSINESS_DATE.le(monthEnd))
+			.and(DSL.not(cancelledInTargetMonth))
 			.fetchSingle()
 			.value1()
 			.longValueExact();
@@ -218,6 +245,27 @@ class DeliveryEventIngestionRepository {
 			entity.applyOrderStatus(order.status().name(), order.updatedAt().toInstant());
 			normalizedOrderJpaRepository.saveAndFlush(entity);
 		});
+	}
+
+	void recordOrderCancellationEvent(
+		UUID tenantId,
+		NormalizedOrder cancelledOrder,
+		LocalDate effectiveReversalDate,
+		String cancellationIdempotencyKey,
+		OffsetDateTime postedAt
+	) {
+		OrderCancellationEventEntity cancellationEvent = new OrderCancellationEventEntity(
+			UUID.randomUUID(),
+			tenantId,
+			cancelledOrder.id(),
+			cancelledOrder.storeId(),
+			effectiveReversalDate,
+			cancelledOrder.businessDate(),
+			Math.max(0L, cancelledOrder.netPayment().amountKrw()),
+			cancellationIdempotencyKey,
+			postedAt.toInstant()
+		);
+		orderCancellationEventJpaRepository.saveAndFlush(cancellationEvent);
 	}
 
 	void applyDailySettlementDelta(
