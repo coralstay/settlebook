@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.settlebook.api.CachingStrategyIntegrationTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-24T06:29:26.995Z" hostname="M1PRO-13.local" time="3.588">
+  <properties/>
+  <testcase name="financialEndpointsEmitStrictNoStoreAndPublicEndpointsEmitCdnCacheTagAndJwks304()" classname="com.settlebook.api.CachingStrategyIntegrationTest" time="0.261"/>
+  <testcase name="realValkeyContainerPropagatesKeyOnlyInvalidationAcrossTwoInstancesAndFailsOpenOnOutage()" classname="com.settlebook.api.CachingStrategyIntegrationTest" time="1.676"/>
+  <testcase name="cachingLabTelemetryAndBenchmarksVerifyStampedeKeyOnlyPullAndOpenFinancialBypass()" classname="com.settlebook.api.CachingStrategyIntegrationTest" time="0.345"/>
+  <testcase name="closedMonthSummaryCachesOnlyClosedPeriodsAndInvalidatesImmediatelyOnReopen()" classname="com.settlebook.api.CachingStrategyIntegrationTest" time="0.235"/>
+  <testcase name="readOnlyTransactionEnforcesOneSecondStatementTimeoutFailFastAndAfterCommitProtectsRollback()" classname="com.settlebook.api.CachingStrategyIntegrationTest" time="1.059"/>
+  <system-out><![CDATA[2026-12-24T15:29:26.997+09:00  INFO 12115 --- [    Test worker] [                                                 ] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.settlebook.api.CachingStrategyIntegrationTest]: CachingStrategyIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-24T15:29:27.002+09:00  INFO 12115 --- [    Test worker] [                                                 ] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.settlebook.api.SettlebookApiApplication for test class com.settlebook.api.CachingStrategyIntegrationTest
+2026-12-24T15:29:27.269+09:00  INFO 12115 --- [    Test worker] [                                                 ] tc.valkey/valkey:8-alpine                : Creating container for image: valkey/valkey:8-alpine
+2026-12-24T15:29:27.569+09:00  INFO 12115 --- [    Test worker] [                                                 ] tc.valkey/valkey:8-alpine                : Container valkey/valkey:8-alpine is starting: 68d2c861ad2d172acb0057cb462a44eb64ccd222985e277ed01e4203190af826
+2026-12-24T15:29:27.863+09:00  INFO 12115 --- [    Test worker] [                                                 ] tc.valkey/valkey:8-alpine                : Container valkey/valkey:8-alpine started in PT0.594197S
+2026-12-24T15:29:28.048+09:00  WARN 12115 --- [    Test worker] [                                                 ] i.n.r.d.DnsServerAddressStreamProviders  : Can not find io.netty.resolver.dns.macos.MacOSDnsServerAddressStreamProvider in the classpath, fallback to system defaults. This may result in incorrect DNS resolutions on MacOS. Check whether you have a dependency on 'io.netty:netty-resolver-dns-native-macos'
+2026-12-24T15:29:28.781+09:00  INFO 12115 --- [xecutorLoop-5-1] [                                                 ] i.l.core.protocol.ConnectionWatchdog     : Reconnecting, last destination was localhost/127.0.0.1:33689
+2026-12-24T15:29:28.781+09:00  INFO 12115 --- [xecutorLoop-5-2] [                                                 ] i.l.core.protocol.ConnectionWatchdog     : Reconnecting, last destination was localhost/127.0.0.1:33689
+2026-12-24T15:29:28.794+09:00  WARN 12115 --- [ioEventLoop-7-3] [                                                 ] i.l.core.protocol.ConnectionWatchdog     : Cannot reconnect to [localhost/<unresolved>:33689]: Connection reset
+
+java.net.SocketException: Connection reset
+	at java.base/sun.nio.ch.SocketChannelImpl.throwConnectionReset(SocketChannelImpl.java:399) ~[na:na]
+	at java.base/sun.nio.ch.SocketChannelImpl.implRead(SocketChannelImpl.java:431) ~[na:na]
+	at java.base/sun.nio.ch.SocketChannelImpl.read(SocketChannelImpl.java:489) ~[na:na]
+	at io.netty.buffer.AdaptivePoolingAllocator$AdaptiveByteBuf.setBytes(AdaptivePoolingAllocator.java:2580) ~[netty-buffer-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.buffer.AbstractByteBuf.writeBytes(AbstractByteBuf.java:1141) ~[netty-buffer-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.socket.nio.NioSocketChannel.doReadBytes(NioSocketChannel.java:350) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.nio.AbstractNioByteChannel$NioByteUnsafe.read(AbstractNioByteChannel.java:161) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.nio.AbstractNioChannel$AbstractNioUnsafe.handle(AbstractNioChannel.java:448) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.nio.NioIoHandler$DefaultNioRegistration.handle(NioIoHandler.java:388) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.nio.NioIoHandler.processSelectedKey(NioIoHandler.java:596) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.nio.NioIoHandler.processSelectedKeysPlain(NioIoHandler.java:541) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.nio.NioIoHandler.processSelectedKeys(NioIoHandler.java:514) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.nio.NioIoHandler.run(NioIoHandler.java:484) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.SingleThreadIoEventLoop.runIo(SingleThreadIoEventLoop.java:274) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.SingleThreadIoEventLoop.run(SingleThreadIoEventLoop.java:210) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.util.concurrent.SingleThreadEventExecutor$5.run(SingleThreadEventExecutor.java:1214) ~[netty-common-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.util.internal.ThreadExecutorMap$2.run(ThreadExecutorMap.java:74) ~[netty-common-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.util.concurrent.FastThreadLocalRunnable.run(FastThreadLocalRunnable.java:30) ~[netty-common-4.2.20.Final.jar:4.2.20.Final]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[na:na]
+
+2026-12-24T15:29:28.794+09:00  WARN 12115 --- [ioEventLoop-7-4] [                                                 ] i.l.core.protocol.ConnectionWatchdog     : Cannot reconnect to [localhost/<unresolved>:33689]: Connection reset
+
+java.net.SocketException: Connection reset
+	at java.base/sun.nio.ch.SocketChannelImpl.throwConnectionReset(SocketChannelImpl.java:399) ~[na:na]
+	at java.base/sun.nio.ch.SocketChannelImpl.implRead(SocketChannelImpl.java:431) ~[na:na]
+	at java.base/sun.nio.ch.SocketChannelImpl.read(SocketChannelImpl.java:489) ~[na:na]
+	at io.netty.buffer.AdaptivePoolingAllocator$AdaptiveByteBuf.setBytes(AdaptivePoolingAllocator.java:2580) ~[netty-buffer-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.buffer.AbstractByteBuf.writeBytes(AbstractByteBuf.java:1141) ~[netty-buffer-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.socket.nio.NioSocketChannel.doReadBytes(NioSocketChannel.java:350) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.nio.AbstractNioByteChannel$NioByteUnsafe.read(AbstractNioByteChannel.java:161) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.nio.AbstractNioChannel$AbstractNioUnsafe.handle(AbstractNioChannel.java:448) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.nio.NioIoHandler$DefaultNioRegistration.handle(NioIoHandler.java:388) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.nio.NioIoHandler.processSelectedKey(NioIoHandler.java:596) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.nio.NioIoHandler.processSelectedKeysPlain(NioIoHandler.java:541) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.nio.NioIoHandler.processSelectedKeys(NioIoHandler.java:514) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.nio.NioIoHandler.run(NioIoHandler.java:484) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.SingleThreadIoEventLoop.runIo(SingleThreadIoEventLoop.java:274) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.channel.SingleThreadIoEventLoop.run(SingleThreadIoEventLoop.java:210) ~[netty-transport-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.util.concurrent.SingleThreadEventExecutor$5.run(SingleThreadEventExecutor.java:1214) ~[netty-common-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.util.internal.ThreadExecutorMap$2.run(ThreadExecutorMap.java:74) ~[netty-common-4.2.20.Final.jar:4.2.20.Final]
+	at io.netty.util.concurrent.FastThreadLocalRunnable.run(FastThreadLocalRunnable.java:30) ~[netty-common-4.2.20.Final.jar:4.2.20.Final]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[na:na]
+
+2026-12-24T15:29:28.825+09:00  INFO 12115 --- [xecutorLoop-1-2] [                                                 ] i.l.core.protocol.ConnectionWatchdog     : Reconnecting, last destination was localhost/127.0.0.1:33689
+2026-12-24T15:29:28.826+09:00  INFO 12115 --- [xecutorLoop-1-1] [                                                 ] i.l.core.protocol.ConnectionWatchdog     : Reconnecting, last destination was localhost/127.0.0.1:33689
+2026-12-24T15:29:28.827+09:00  WARN 12115 --- [ioEventLoop-4-4] [                                                 ] i.l.core.protocol.ConnectionWatchdog     : Cannot reconnect to [localhost/<unresolved>:33689]: Connection refused (connect failed): localhost/127.0.0.1:33689
+2026-12-24T15:29:28.827+09:00  WARN 12115 --- [ioEventLoop-4-3] [                                                 ] i.l.core.protocol.ConnectionWatchdog     : Cannot reconnect to [localhost/<unresolved>:33689]: Connection refused (connect failed): localhost/127.0.0.1:33689
+2026-12-24T15:29:28.922+09:00  WARN 12115 --- [    Test worker] [                                                 ] c.s.api.caching.TwoTierCacheService      : L4b shared cache fallback to L6 for namespace=rule_version_snapshot: Unable to connect to localhost/<unresolved>:33689
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

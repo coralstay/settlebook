@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-23'
+updated_date: '2026-12-24'
 ---
 
 # 01. 백엔드 · 데이터베이스 · 메시징 (`settlebook`)
@@ -33,6 +33,8 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 - [Lombok · JSpecify · Jakarta Bean Validation (`Boot 4.2 관리 · JSpecify 1.0 · Jakarta Validation` — 컴파일 타임 코드 생성 · 널 안전성 · 입력 검증)](#lombok--jspecify--jakarta-bean-validation-boot-42-관리--jspecify-10--jakarta-validation)
 - [OpenFeature Java SDK (CNCF) (`1.23.0` — 피처 플래그 표준 · 런타임 토글 라우팅)](#openfeature-java-sdk-cncf-1230)
 - [Gradle (Kotlin DSL) (`9.9.4` — JVM 빌드 자동화)](#gradle-kotlin-dsl-994)
+- [Caffeine (`3.3.1` — JVM 로컬 인메모리 캐시)](#caffeine-331)
+- [Lettuce (Valkey / Redis Client) (`7.8.0.RELEASE` — 분산 캐시 · Key-Only Pub/Sub 클라이언트)](#lettuce-valkey--redis-client-780release)
 
 ---
 
@@ -557,3 +559,59 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 | 추적 대상 | 고정 퍼머링크 (태그 / 커밋 해시) | 원리 및 코드 포인트 |
 | :--- | :--- | :--- |
 | **DefaultJavaToolchainService 툴체인 탐색** | [소스 코드 보기](https://github.com/gradle/gradle/blob/v9.9.4/platforms/jvm/toolchains-jvm/src/main/java/org/gradle/jvm/toolchain/internal/DefaultJavaToolchainService.java#L34-L64) | JavaToolchainSpec 요구 사양에 일치하는 JDK를 로컬 탐색·프로비저닝해 컴파일러에 주입 |
+
+---
+
+## Caffeine (`3.3.1`)
+
+- **분류 · 역할**: `JVM 로컬 인메모리 캐시` — W-TinyLFU 퇴출·±15% TTL 지터·2초 Negative Cache·Single-Flight 기반 L4a 허용 4종 캐시
+- **공식 문서 루트**: [https://github.com/ben-manes/caffeine/wiki](https://github.com/ben-manes/caffeine/wiki)
+- **오픈소스 저장소 (고정 기준 `v3.3.1`)**: [https://github.com/ben-manes/caffeine](https://github.com/ben-manes/caffeine)
+
+### 우리 저장소 사용 위치
+
+| 파일 경로 | 적용 내용 |
+| :--- | :--- |
+| [`backend/settlebook-api/build.gradle.kts`](../../backend/settlebook-api/build.gradle.kts) | com.github.ben-manes.caffeine:caffeine 런타임 의존성 선언 |
+| [`backend/settlebook-api/src/main/java/com/settlebook/api/caching/TwoTierCacheService.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/TwoTierCacheService.java) | 네임스페이스별 Caffeine.newBuilder().maximumSize().expireAfter(Expiry).recordStats() 관리 |
+
+### 공식 문서 세부 기술 절
+
+| 세부 기술 · 개념 | 공식 문서 절 링크 | 동작 원리 및 적용 포인트 |
+| :--- | :--- | :--- |
+| **W-TinyLFU 크기 기반 퇴출 및 만료 (Eviction)** | [바로가기](https://github.com/ben-manes/caffeine/wiki/Eviction) | Window-TinyLFU 빈도 스케치와 커스텀 Expiry로 항목별 지터 만료와 높은 적중률 유지 |
+| **통계 계측 (Statistics)** | [바로가기](https://github.com/ben-manes/caffeine/wiki/Statistics) | recordStats()로 hitCount·missCount·hitRate·evictionCount를 실시간 관측 및 /labs/caching 노출 |
+
+### 오픈소스 구현 원리 · 예시 추적
+
+| 추적 대상 | 고정 퍼머링크 (태그 / 커밋 해시) | 원리 및 코드 포인트 |
+| :--- | :--- | :--- |
+| **Caffeine 빌더 및 Expiry 설정 진입점 (Caffeine.java)** | [소스 코드 보기](https://github.com/ben-manes/caffeine/blob/v3.3.1/caffeine/src/main/java/com/github/benmanes/caffeine/cache/Caffeine.java#L440-L475) | expireAfter(Expiry)로 키별 동적 만료 시각(지터·네거티브 캐시)을 캐시 인스턴스에 바인딩 |
+
+---
+
+## Lettuce (Valkey / Redis Client) (`7.8.0.RELEASE`)
+
+- **분류 · 역할**: `분산 캐시 · Key-Only Pub/Sub 클라이언트` — Netty 비동기 RESP3 기반 L4b Valkey/Redis 공유 캐시·MGET 배치 풀링·50ms 타임아웃·Key-Only 무효화 전파
+- **공식 문서 루트**: [https://redis.github.io/lettuce/](https://redis.github.io/lettuce/)
+- **오픈소스 저장소 (고정 기준 `7.8.0.RELEASE`)**: [https://github.com/redis/lettuce](https://github.com/redis/lettuce)
+
+### 우리 저장소 사용 위치
+
+| 파일 경로 | 적용 내용 |
+| :--- | :--- |
+| [`backend/settlebook-api/build.gradle.kts`](../../backend/settlebook-api/build.gradle.kts) | io.lettuce:lettuce-core 런타임 의존성 선언 |
+| [`backend/settlebook-api/src/main/java/com/settlebook/api/caching/ValkeySharedKeyValueCacheAdapter.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/ValkeySharedKeyValueCacheAdapter.java) | 50ms RedisURI 타임아웃·Resilience4j Fail-Open 회로 차단기·MGET·Key-Only Pub/Sub 구현 |
+
+### 공식 문서 세부 기술 절
+
+| 세부 기술 · 개념 | 공식 문서 절 링크 | 동작 원리 및 적용 포인트 |
+| :--- | :--- | :--- |
+| **Lettuce 기본 연결 및 타임아웃 제어** | [바로가기](https://redis.github.io/lettuce/user-guide/connecting-redis/) | 단일 공유 StatefulRedisConnection 멀티플렉싱과 명령 타임아웃으로 커넥션 폭주 차단 |
+| **Pub/Sub 비동기 무효화 채널** | [바로가기](https://redis.github.io/lettuce/user-guide/pubsub/) | 전용 StatefulRedisPubSubConnection으로 0바이트 페이로드 키 무효화 신호만 구독·전파 |
+
+### 오픈소스 구현 원리 · 예시 추적
+
+| 추적 대상 | 고정 퍼머링크 (태그 / 커밋 해시) | 원리 및 코드 포인트 |
+| :--- | :--- | :--- |
+| **RedisClient 데이터·Pub/Sub 연결 진입점 (RedisClient.java)** | [소스 코드 보기](https://github.com/redis/lettuce/blob/7.8.0.RELEASE/src/main/java/io/lettuce/core/RedisClient.java#L245-L280) | RedisURI 타임아웃과 Netty EventLoop를 공유하는 데이터 및 Pub/Sub 연결 생성 구현 |

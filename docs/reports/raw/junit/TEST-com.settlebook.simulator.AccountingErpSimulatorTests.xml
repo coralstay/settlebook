@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.simulator.AccountingErpSimulatorTests" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-23T14:13:44.545Z" hostname="M1PRO-13.local" time="5.014">
+<testsuite name="com.settlebook.simulator.AccountingErpSimulatorTests" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-24T06:28:05.472Z" hostname="M1PRO-13.local" time="2.779">
   <properties/>
-  <testcase name="concurrentChaosCasAndIdempotentErpPostingAreStrictlyLinearizable()" classname="com.settlebook.simulator.AccountingErpSimulatorTests" time="1.443"/>
-  <testcase name="idempotentVoucherPostingAndChaosFaultInjectionWork()" classname="com.settlebook.simulator.AccountingErpSimulatorTests" time="0.114"/>
-  <testcase name="commitThenTimeoutPersistsVoucherSupportsFilteredLookupAndSingleDelete()" classname="com.settlebook.simulator.AccountingErpSimulatorTests" time="0.15"/>
-  <testcase name="voucherLineAmountOverflowReturns400InsteadOfSilentWrapAround()" classname="com.settlebook.simulator.AccountingErpSimulatorTests" time="0.013"/>
-  <testcase name="owaspGuardsRejectSsrfTargetUrlExcessiveDuplicatesAndClampChaosBounds()" classname="com.settlebook.simulator.AccountingErpSimulatorTests" time="0.053"/>
-  <testcase name="partialRefundAdjustmentVoucherSubtractsFromNetPostedAmountWhileManualAdjustmentAdds()" classname="com.settlebook.simulator.AccountingErpSimulatorTests" time="0.032"/>
-  <testcase name="telemetryTracksPostAndGetDeltasAndTenantScopedDeleteIsolatesTenants()" classname="com.settlebook.simulator.AccountingErpSimulatorTests" time="0.044"/>
-  <testcase name="yogiyoPayloadFactoryFormatsEnvelopeSchemaAndAcceptsYogiyoDispatchValidation()" classname="com.settlebook.simulator.AccountingErpSimulatorTests" time="0.008"/>
-  <system-out><![CDATA[23:13:44.667 [Test worker] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.settlebook.simulator.AccountingErpSimulatorTests]: AccountingErpSimulatorTests does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
-23:13:44.776 [Test worker] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.settlebook.simulator.ExternalSimulatorApplication for test class com.settlebook.simulator.AccountingErpSimulatorTests
+  <testcase name="concurrentChaosCasAndIdempotentErpPostingAreStrictlyLinearizable()" classname="com.settlebook.simulator.AccountingErpSimulatorTests" time="0.716"/>
+  <testcase name="idempotentVoucherPostingAndChaosFaultInjectionWork()" classname="com.settlebook.simulator.AccountingErpSimulatorTests" time="0.016"/>
+  <testcase name="commitThenTimeoutPersistsVoucherSupportsFilteredLookupAndSingleDelete()" classname="com.settlebook.simulator.AccountingErpSimulatorTests" time="0.015"/>
+  <testcase name="voucherLineAmountOverflowReturns400InsteadOfSilentWrapAround()" classname="com.settlebook.simulator.AccountingErpSimulatorTests" time="0.007"/>
+  <testcase name="owaspGuardsRejectSsrfTargetUrlExcessiveDuplicatesAndClampChaosBounds()" classname="com.settlebook.simulator.AccountingErpSimulatorTests" time="0.014"/>
+  <testcase name="partialRefundAdjustmentVoucherSubtractsFromNetPostedAmountWhileManualAdjustmentAdds()" classname="com.settlebook.simulator.AccountingErpSimulatorTests" time="0.009"/>
+  <testcase name="telemetryTracksPostAndGetDeltasAndTenantScopedDeleteIsolatesTenants()" classname="com.settlebook.simulator.AccountingErpSimulatorTests" time="0.011"/>
+  <testcase name="yogiyoPayloadFactoryFormatsEnvelopeSchemaAndAcceptsYogiyoDispatchValidation()" classname="com.settlebook.simulator.AccountingErpSimulatorTests" time="0.007"/>
+  <system-out><![CDATA[15:28:05.589 [Test worker] INFO org.springframework.test.context.support.AnnotationConfigContextLoaderUtils -- Could not detect default configuration classes for test class [com.settlebook.simulator.AccountingErpSimulatorTests]: AccountingErpSimulatorTests does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+15:28:05.718 [Test worker] INFO org.springframework.boot.test.context.SpringBootTestContextBootstrapper -- Found @SpringBootConfiguration com.settlebook.simulator.ExternalSimulatorApplication for test class com.settlebook.simulator.AccountingErpSimulatorTests
 
   .   ____          _            __ _ _
  /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
@@ -21,15 +21,15 @@
 
  :: Spring Boot ::                (v4.2.0)
 
-2026-12-23T23:13:45.298+09:00  INFO 69672 --- [external-simulator] [    Test worker] [                                                 ] c.s.s.AccountingErpSimulatorTests        : Starting AccountingErpSimulatorTests using Java 25.0.5.1 with PID 69672 (started by flynn_macpro in /Users/flynn_macpro/githubs/toy-project/settlebook/backend/external-simulator)
-2026-12-23T23:13:45.308+09:00  INFO 69672 --- [external-simulator] [    Test worker] [                                                 ] c.s.s.AccountingErpSimulatorTests        : No active profile set, falling back to 1 default profile: "default"
-2026-12-23T23:13:47.386+09:00  INFO 69672 --- [external-simulator] [    Test worker] [                                                 ] o.s.b.t.m.w.SpringBootMockServletContext : Initializing Spring TestDispatcherServlet ''
-2026-12-23T23:13:47.387+09:00  INFO 69672 --- [external-simulator] [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
-2026-12-23T23:13:47.399+09:00  INFO 69672 --- [external-simulator] [    Test worker] [                                                 ] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
-2026-12-23T23:13:47.412+09:00  INFO 69672 --- [external-simulator] [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 25 ms
-2026-12-23T23:13:47.503+09:00  INFO 69672 --- [external-simulator] [    Test worker] [                                                 ] c.s.s.AccountingErpSimulatorTests        : Started AccountingErpSimulatorTests in 2.591 seconds (process running for 4.428)
-2026-12-23T23:13:49.441+09:00  WARN 69672 --- [external-simulator] [    Test worker] [b48d4380e24e61f13cb50b87157cbc2a-dd4e4c4db375614b] .w.s.m.s.DefaultHandlerExceptionResolver : Resolved [org.springframework.http.converter.HttpMessageNotReadableException: JSON parse error: Cannot map `null` into type `long` (set `DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES` to 'false' to allow)]
-2026-12-23T23:13:49.446+09:00  WARN 69672 --- [external-simulator] [    Test worker] [c2e255a72a970b35d8dc8bee42454c18-24dee15753f8ba2e] .w.s.m.s.DefaultHandlerExceptionResolver : Resolved [org.springframework.http.converter.HttpMessageNotReadableException: JSON parse error: Cannot map `null` into type `long` (set `DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES` to 'false' to allow)]
+2026-12-24T15:28:06.088+09:00  INFO 11994 --- [external-simulator] [    Test worker] [                                                 ] c.s.s.AccountingErpSimulatorTests        : Starting AccountingErpSimulatorTests using Java 25.0.5.1 with PID 11994 (started by flynn_macpro in /Users/flynn_macpro/githubs/toy-project/settlebook/backend/external-simulator)
+2026-12-24T15:28:06.090+09:00  INFO 11994 --- [external-simulator] [    Test worker] [                                                 ] c.s.s.AccountingErpSimulatorTests        : No active profile set, falling back to 1 default profile: "default"
+2026-12-24T15:28:07.337+09:00  INFO 11994 --- [external-simulator] [    Test worker] [                                                 ] o.s.b.t.m.w.SpringBootMockServletContext : Initializing Spring TestDispatcherServlet ''
+2026-12-24T15:28:07.338+09:00  INFO 11994 --- [external-simulator] [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Initializing Servlet ''
+2026-12-24T15:28:07.342+09:00  INFO 11994 --- [external-simulator] [    Test worker] [                                                 ] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 3 endpoints beneath base path '/actuator'
+2026-12-24T15:28:07.351+09:00  INFO 11994 --- [external-simulator] [    Test worker] [                                                 ] o.s.t.web.servlet.TestDispatcherServlet  : Completed initialization in 13 ms
+2026-12-24T15:28:07.388+09:00  INFO 11994 --- [external-simulator] [    Test worker] [                                                 ] c.s.s.AccountingErpSimulatorTests        : Started AccountingErpSimulatorTests in 1.574 seconds (process running for 2.583)
+2026-12-24T15:28:08.217+09:00  WARN 11994 --- [external-simulator] [    Test worker] [595f9b404af8523d4f688f88e6adeb9f-03b39baad830623b] .w.s.m.s.DefaultHandlerExceptionResolver : Resolved [org.springframework.http.converter.HttpMessageNotReadableException: JSON parse error: Cannot map `null` into type `long` (set `DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES` to 'false' to allow)]
+2026-12-24T15:28:08.219+09:00  WARN 11994 --- [external-simulator] [    Test worker] [e4ff37f964af08e31bff5d9ca19f5093-20d7e95e19f7bac5] .w.s.m.s.DefaultHandlerExceptionResolver : Resolved [org.springframework.http.converter.HttpMessageNotReadableException: JSON parse error: Cannot map `null` into type `long` (set `DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES` to 'false' to allow)]
 ]]></system-out>
   <system-err><![CDATA[Mockito is currently self-attaching to enable the inline-mock-maker. This will no longer work in future releases of the JDK. Please add Mockito as an agent to your build as described in Mockito's documentation: https://javadoc.io/doc/org.mockito/mockito-core/latest/org.mockito/org/mockito/Mockito.html#0.3
 WARNING: A Java agent has been loaded dynamically (/Users/flynn_macpro/.gradle/caches/modules-2/files-2.1/net.bytebuddy/byte-buddy-agent/1.18.17/16c2b8827ef3d3bd0009885203ab81498b04b0a8/byte-buddy-agent-1.18.17.jar)

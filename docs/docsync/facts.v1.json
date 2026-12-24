@@ -47,12 +47,12 @@
       "id": "jacoco",
       "kind": "coverage.v1",
       "metrics": {
-        "branch_percent": 74.11,
-        "branches_covered": 3892,
-        "branches_total": 5252,
-        "line_percent": 92.95,
-        "lines_covered": 12454,
-        "lines_total": 13398,
+        "branch_percent": 74.0,
+        "branches_covered": 4062,
+        "branches_total": 5489,
+        "line_percent": 92.8,
+        "lines_covered": 13154,
+        "lines_total": 14174,
         "min_score_percent": 80.0
       },
       "status": "PASS",
@@ -62,14 +62,14 @@
       "id": "junit_backend",
       "kind": "test_suite.v1",
       "metrics": {
-        "archunit_passed": 43,
-        "archunit_total": 43,
+        "archunit_passed": 45,
+        "archunit_total": 45,
         "errors": 0,
         "failures": 0,
-        "passed": 500,
+        "passed": 519,
         "skipped": 0,
-        "suites": 69,
-        "tests": 500
+        "suites": 71,
+        "tests": 519
       },
       "status": "PASS",
       "title": "백엔드 9계층 JUnit·ArchUnit·Testcontainers 테스트"
@@ -92,11 +92,11 @@
       "id": "pitest",
       "kind": "mutation.v1",
       "metrics": {
-        "killed": 789,
+        "killed": 790,
         "min_score_percent": 80.0,
         "no_coverage": 20,
-        "score_percent": 83.4,
-        "survived": 137,
+        "score_percent": 83.51,
+        "survived": 136,
         "timeout": 1,
         "total_mutants": 946
       },
@@ -142,10 +142,10 @@
       "metrics": {
         "errors": 0,
         "failures": 0,
-        "passed": 296,
+        "passed": 303,
         "skipped": 0,
-        "suites": 93,
-        "tests": 296
+        "suites": 95,
+        "tests": 303
       },
       "status": "PASS",
       "title": "프론트엔드 단위·컴포넌트 테스트 (Vitest)"
