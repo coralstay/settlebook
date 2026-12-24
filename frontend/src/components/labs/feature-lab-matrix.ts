@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 정산 업무 기능과 그 기능 뒤에서 발생할 수 있는 동시성 경합·락 전략·대차 균형·외부 장애·UX A/B 실험의
 //   인과관계를 한눈에 이해할 수 있도록 구조화된 매핑 데이터를 UI와 분리해 유지한다.
@@ -90,6 +90,22 @@ export const FEATURE_LAB_MAPPINGS: readonly FeatureLabMapping[] = [
     labTitle: "UX 태깅 · A/B 리포트 실험실 열기",
     labHref: "/labs/ux-analytics",
     trackId: "lab-map-ux-analytics",
+  },
+  {
+    id: "end-to-end-caching-strategy",
+    featureTitle: "전 계층 캐싱 · 1초 읽기 차단 · 마감 월 요약",
+    featureHref: "/rules",
+    featureSummary:
+      "브라우저·CDN·Next.js·L4a Caffeine·L4b Valkey Key-Only 풀링·L6 PostgreSQL 18 6계층에서 금액 보안과 ms 단위 응답을 분리 제어합니다.",
+    failurePhenomenon:
+      "금액 응답의 공유 캐시·브라우저 디스크 잔류 유출, 캐시 만료 시 동시 DB 폭주(Stampede), 멀티 인스턴스 페이로드 Push 역전, 느린 읽기 쿼리의 커넥션 점유가 발생합니다.",
+    engineeringSolution:
+      "열린 금액 API는 no-store+CDN-Cache-Control: no-store+ArchUnit 44규칙으로 차단하고, 저변동 설정·마감 월만 L4a Caffeine 단일 비행+Key-Only 무효화(0B)+1,000ms 읽기 Fail-Fast(503)를 적용합니다.",
+    balanceOrSloGuarantee:
+      "최선 ms 단위(L4a 0.1~2ms)·최악 Warm <= 2,000ms 강제, 20스레드 스탬피드 DB 1회, 무효화 페이로드 0바이트.",
+    labTitle: "캐싱 전략 · 계층도 실험실 열기",
+    labHref: "/labs/caching",
+    trackId: "lab-map-caching",
   },
 ];
 

@@ -5,11 +5,12 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 커넥션 풀 공유 환경에서 애플리케이션 버그로 인한 교차 고객사 데이터 노출을 PostgreSQL 엔진 수준에서 원천 차단해야 한다.
 // [동작] REQUIRES_NEW 트랜잭션을 열어 SET LOCAL ROLE settlebook_app과 트랜잭션 로컬 set_config(app.current_tenant_id)를
-//   적용한 뒤 콜백을 실행하고, finally에서 이전 TenantContext를 복원하거나 정리한다.
+//   적용하고, 일반 읽기 전용 트랜잭션(executeAsTenantReadOnly)에는 1,000ms Fail-Fast statement_timeout을 강제하며
+//   대용량 CSV 스트리밍(executeAsTenantStreamingReadOnly)과 분리하고, pg_stat_database 버퍼 적중률 조회를 제공한다.
 // [확인] M1FoundationIntegrationTest(격리·미설정 0행 fail-closed), M2SecurityAndRulesIntegrationTest,
 //   M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, M3PubSubEmulatorIntegrationTest,
 //   M4ReconciliationAndQueryOptimizationTest, ArchitectureBoundaryTest로 검증했다.
@@ -19,6 +20,8 @@ package com.settlebook.api.tenancy;
 
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -35,12 +38,32 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class TenantTransactionExecutor {
 
+	private static final long DEFAULT_READ_STATEMENT_TIMEOUT_MILLIS = 1_000L;
+
 	private final TransactionTemplate requiresNewTemplate;
 	private final TransactionTemplate requiresNewReadOnlyTemplate;
 	private final TransactionTemplate repeatableReadTemplate;
 	private final JdbcTemplate jdbcTemplate;
+	private final long readStatementTimeoutMillis;
+
+	public record DatabaseBufferStats(
+		long blocksHit,
+		long blocksRead,
+		double bufferHitRatioPercent,
+		int activeBackends
+	) {
+	}
 
 	public TenantTransactionExecutor(PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate) {
+		this(transactionManager, jdbcTemplate, DEFAULT_READ_STATEMENT_TIMEOUT_MILLIS);
+	}
+
+	@Autowired
+	public TenantTransactionExecutor(
+		PlatformTransactionManager transactionManager,
+		JdbcTemplate jdbcTemplate,
+		@Value("${settlebook.database.read-statement-timeout-ms:1000}") long readStatementTimeoutMillis
+	) {
 		this.requiresNewTemplate = new TransactionTemplate(transactionManager);
 		this.requiresNewTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW); // ---- 1
 		this.requiresNewReadOnlyTemplate = new TransactionTemplate(transactionManager);
@@ -50,18 +73,31 @@ public class TenantTransactionExecutor {
 		this.repeatableReadTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 		this.repeatableReadTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
 		this.jdbcTemplate = jdbcTemplate;
+		this.readStatementTimeoutMillis = Math.clamp(readStatementTimeoutMillis, 100L, 15_000L);
+	}
+
+	public long readStatementTimeoutMillis() {
+		return readStatementTimeoutMillis;
 	}
 
 	public <T> T executeAsTenant(UUID tenantId, Supplier<T> action) {
-		return executeWithTemplate(requiresNewTemplate, tenantId, action);
+		return executeWithTemplate(requiresNewTemplate, tenantId, null, action);
 	}
 
 	/**
-	 * Executes a read-only tenant-isolated transaction (SET TRANSACTION READ ONLY + Hibernate flush MANUAL),
-	 * skipping dirty-checking snapshot allocation on JPA reads while preserving PostgreSQL RLS isolation.
+	 * Executes a read-only tenant-isolated transaction (SET TRANSACTION READ ONLY + Hibernate flush MANUAL)
+	 * with a strict local statement_timeout (default 1,000ms) so warm read APIs enforce the <= 2,000ms worst-case budget.
 	 */
 	public <T> T executeAsTenantReadOnly(UUID tenantId, Supplier<T> action) {
-		return executeWithTemplate(requiresNewReadOnlyTemplate, tenantId, action);
+		return executeWithTemplate(requiresNewReadOnlyTemplate, tenantId, readStatementTimeoutMillis, action);
+	}
+
+	/**
+	 * Executes a read-only tenant-isolated transaction for bulk streaming exports (CSV) using the connection default
+	 * statement_timeout (15,000ms) instead of the interactive 1,000ms interactive API Fail-Fast budget.
+	 */
+	public <T> T executeAsTenantStreamingReadOnly(UUID tenantId, Supplier<T> action) {
+		return executeWithTemplate(requiresNewReadOnlyTemplate, tenantId, null, action);
 	}
 
 	/**
@@ -69,10 +105,15 @@ public class TenantTransactionExecutor {
 	 * so multi-table financial reconciliations observe one consistent point-in-time snapshot.
 	 */
 	public <T> T executeAsTenantRepeatableRead(UUID tenantId, Supplier<T> action) {
-		return executeWithTemplate(repeatableReadTemplate, tenantId, action);
+		return executeWithTemplate(repeatableReadTemplate, tenantId, null, action);
 	}
 
-	private <T> T executeWithTemplate(TransactionTemplate template, UUID tenantId, Supplier<T> action) {
+	private <T> T executeWithTemplate(
+		TransactionTemplate template,
+		UUID tenantId,
+		Long statementTimeoutMillis,
+		Supplier<T> action
+	) {
 		if (tenantId == null) {
 			throw new IllegalArgumentException("tenantId must not be null");
 		}
@@ -86,15 +127,50 @@ public class TenantTransactionExecutor {
 					String.class,
 					tenantId.toString()
 				);
+				applyLocalStatementTimeout(statementTimeoutMillis);
 				return action.get();
 			});
 		} finally {
-			if (previous != null) {
-				TenantContext.set(previous);
-			} else {
-				TenantContext.clear();
-			}
+			restoreTenantContext(previous);
 		}
+	}
+
+	private void applyLocalStatementTimeout(Long statementTimeoutMillis) {
+		if (statementTimeoutMillis != null && statementTimeoutMillis > 0L) {
+			jdbcTemplate.queryForObject(
+				"SELECT set_config('statement_timeout', ?, true)",
+				String.class,
+				statementTimeoutMillis + "ms"
+			);
+		}
+	}
+
+	private static void restoreTenantContext(UUID previous) {
+		if (previous != null) {
+			TenantContext.set(previous);
+		} else {
+			TenantContext.clear();
+		}
+	}
+
+	/**
+	 * Reads current PostgreSQL database shared-buffer cache hit statistics (non-PII operational metadata).
+	 */
+	public DatabaseBufferStats queryCurrentDatabaseBufferStats() {
+		return requiresNewReadOnlyTemplate.execute(status -> jdbcTemplate.queryForObject(
+			"SELECT COALESCE(blks_hit, 0), COALESCE(blks_read, 0), COALESCE(numbackends, 0) "
+				+ "FROM pg_stat_database WHERE datname = current_database()",
+			(resultSet, rowNum) -> {
+				long blocksHit = resultSet.getLong(1);
+				long blocksRead = resultSet.getLong(2);
+				int activeBackends = resultSet.getInt(3);
+				long totalBlocks = blocksHit + blocksRead;
+				double hitRatioPercent = totalBlocks == 0L
+					? 100.0d
+					: Math.round((blocksHit * 10_000.0d) / totalBlocks) / 100.0d;
+				return new DatabaseBufferStats(blocksHit, blocksRead, hitRatioPercent, activeBackends);
+			}
+		));
 	}
 
 	public void runAsTenant(UUID tenantId, Runnable action) {

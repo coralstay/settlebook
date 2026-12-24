@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 수작업 대표 시나리오나 0-스위치(단일 간선)만 돌리면 연속 조작 조합(예: 2페이지→1페이지 즉시 복귀, 키보드 펼침→엔터 접힘,
 //   신규 폼 취소 후 재오픈→발효)과 비허용 전이(Sneak Path: 초기 상태에서 취소·이전 버튼 차단)에서 발생하는 회귀를 놓친다.
@@ -61,6 +61,7 @@ const ROUTE_TITLES: Record<ConsoleRoute, string> = {
   "/labs/concurrency": "동시성 · 락 · 균형 실험실",
   "/labs/simulator": "웹훅 · 카오스 장애 실험실",
   "/labs/ux-analytics": "UX 태깅 · A/B 리포트 실험실",
+  "/labs/caching": "캐싱 전략 · 계층도 실험실",
 };
 
 const VOUCHER_FILTER_META: Record<
@@ -281,7 +282,7 @@ test("executes all 6 AUTH_DECISION_DAG paths and recovers transparently from 401
           await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(6);
           await page.getByTestId("workspace-switch-labs").click();
           await expect(page).toHaveURL("/labs");
-          await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(3);
+          await expect(page.getByRole("navigation").getByRole("link")).toHaveCount(4);
           break;
         case "auth:logout-admin":
         case "auth:logout-viewer":

@@ -89,6 +89,14 @@
     "pkg:maven/com.github.stephenc.jcip/jcip-annotations@1.0-1": {
       "spdx": "Apache-2.0",
       "evidence": "Shaded inside nimbus-jose-jwt; Maven Central POM declares Apache License, Version 2.0"
+    },
+    "pkg:maven/org.jctools/jctools-core@4.0.7": {
+      "spdx": "Apache-2.0",
+      "evidence": "Shaded inside io.netty:netty-common@4.2.20.Final (transitive of io.lettuce:lettuce-core@7.8.0.RELEASE); embedded META-INF/maven/org.jctools/jctools-core/pom.xml declares Apache License, Version 2.0"
+    },
+    "pkg:maven/org.jctools/jctools-core-jdk11@4.0.7": {
+      "spdx": "Apache-2.0",
+      "evidence": "Shaded inside io.netty:netty-common@4.2.20.Final (transitive of io.lettuce:lettuce-core@7.8.0.RELEASE); embedded META-INF/maven/org.jctools/jctools-core-jdk11/pom.xml declares Apache License, Version 2.0"
     }
   },
   "exceptions": []

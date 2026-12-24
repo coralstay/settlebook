@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 각 테넌트 관리자가 코드 재배포 없이 자체 브랜드 표시명·강조색·공개 포털 문구·기본 홈 경로·메뉴 ON/OFF 권한을
 //   안전하게 갱신하고, OpenFeature 기능 평가와 공개 진입 포털에 즉시 반영할 수 있어야 한다.
@@ -17,6 +17,11 @@
 package com.settlebook.api.admin;
 
 import com.settlebook.api.audit.SecurityAuditService;
+import com.settlebook.api.caching.CacheKeyPolicy;
+import com.settlebook.api.caching.CacheLookupResult;
+import com.settlebook.api.caching.CacheNamespace;
+import com.settlebook.api.caching.CdnTagPurgePort;
+import com.settlebook.api.caching.TwoTierCacheService;
 import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.TenantUiProfileEntity;
@@ -28,11 +33,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -44,8 +49,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class TenantUiProfileService implements TenantUiProfileLookup {
 
-	private static final long CACHE_TTL_NANOS = 2_000_000_000L;
-	private static final int MAX_CACHE_ENTRIES = 2_000;
+	private static final String PROFILE_CACHE_ENTITY_KEY = "profile";
 	private static final Set<String> ALLOWED_FEATURE_KEYS = Arrays.stream(FeatureKey.values())
 		.map(FeatureKey::key)
 		.collect(Collectors.toUnmodifiableSet());
@@ -56,13 +60,10 @@ public class TenantUiProfileService implements TenantUiProfileLookup {
 	private final TenantRepository tenantRepository;
 	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final SecurityAuditService securityAuditService;
+	private final TwoTierCacheService twoTierCacheService;
+	private final CdnTagPurgePort cdnTagPurgePort;
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
-
-	private final Map<UUID, CachedUiProfile> profileCache = new ConcurrentHashMap<>();
-
-	private record CachedUiProfile(Optional<TenantUiProfileSnapshot> snapshot, long expiresAtNanos) {
-	}
 
 	public record ActorMetadata(
 		@Nullable UUID userId,
@@ -86,20 +87,18 @@ public class TenantUiProfileService implements TenantUiProfileLookup {
 		if (tenantId == null) {
 			return Optional.empty();
 		}
-		long currentNanos = System.nanoTime();
-		CachedUiProfile cachedProfile = profileCache.get(tenantId);
-		if (cachedProfile != null && currentNanos < cachedProfile.expiresAtNanos()) {
-			return cachedProfile.snapshot();
-		}
-		Optional<TenantUiProfileSnapshot> loadedSnapshot = tenantTransactionExecutor.executeAsTenantReadOnly(
+		CacheLookupResult<TenantUiProfileSnapshot> lookupResult = twoTierCacheService.getOrLoad(
+			CacheNamespace.TENANT_UI_PROFILE,
 			tenantId,
-			() -> uiProfileJpaRepository.findById(tenantId).map(this::toSnapshot)
+			PROFILE_CACHE_ENTITY_KEY,
+			() -> tenantTransactionExecutor.executeAsTenantReadOnly(
+				tenantId,
+				() -> uiProfileJpaRepository.findById(tenantId).map(this::toSnapshot)
+			),
+			objectMapper::writeValueAsString,
+			rawJson -> objectMapper.readValue(rawJson, TenantUiProfileSnapshot.class)
 		);
-		if (profileCache.size() >= MAX_CACHE_ENTRIES) {
-			profileCache.clear();
-		}
-		profileCache.put(tenantId, new CachedUiProfile(loadedSnapshot, currentNanos + CACHE_TTL_NANOS));
-		return loadedSnapshot;
+		return Optional.ofNullable(lookupResult.value());
 	}
 
 	public AdminViews.TenantUiProfileView getProfile(UUID tenantId) {
@@ -153,10 +152,18 @@ public class TenantUiProfileService implements TenantUiProfileLookup {
 						+ ", entitlementKeys=" + validatedEntitlements.size()
 				)
 			);
+			twoTierCacheService.invalidateAfterCommit(
+				CacheNamespace.TENANT_UI_PROFILE,
+				tenantId,
+				PROFILE_CACHE_ENTITY_KEY
+			);
 			return persistedProfile;
 		});
 
-		profileCache.remove(tenantId);
+		cdnTagPurgePort.purgeTags(
+			List.of(CacheKeyPolicy.buildTenantPortalCdnTag(tenant.getCode())),
+			"tenant_ui_profile_updated"
+		);
 		return toView(tenant.getCode(), savedProfile);
 	}
 

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 로그인 후 콘솔 진입, 새로고침 시 세션 복원, 정산 운영과 엔지니어링 실험실 워크스페이스 분리 메뉴,
 //   전체 새로고침 없는 화면 이동, 모바일 메뉴는 실제 브라우저와 Next.js 라우터가 있어야만 확인된다.
@@ -32,6 +32,7 @@ const LAB_MENU_FLOW = [
   { href: "/labs/concurrency", title: "동시성 · 락 · 균형 실험실" },
   { href: "/labs/simulator", title: "웹훅 · 카오스 장애 실험실" },
   { href: "/labs/ux-analytics", title: "UX 태깅 · A/B 리포트 실험실" },
+  { href: "/labs/caching", title: "캐싱 전략 · 계층도 실험실" },
 ];
 
 test("logs in from the login screen, lands on the dashboard and logs out", async ({ page, backend }) => {
@@ -87,8 +88,9 @@ test("restores the session on reload and separates product vs engineering lab si
       - link "동시성 · 락 · 균형 실험실 Concurrency & Locks"
       - link "웹훅 · 카오스 장애 실험실 Webhooks & Chaos"
       - link "UX 태깅 · A/B 리포트 실험실 UX & OpenFeature A/B"
+      - link "캐싱 전략 · 계층도 실험실 6-Layer Caching & Pull"
   `);
-  await expect(nav.getByRole("link")).toHaveCount(4);
+  await expect(nav.getByRole("link")).toHaveCount(5);
 });
 
 test("hides menus the tenant is not entitled to without reordering the rest", async ({ page, backend }) => {
@@ -109,6 +111,7 @@ test("hides menus the tenant is not entitled to without reordering the rest", as
     /실험실 맵 · 기능↔장애 매트릭스/,
     /동시성 · 락 · 균형 실험실/,
     /UX 태깅 · A\/B 리포트 실험실/,
+    /캐싱 전략 · 계층도 실험실/,
   ]);
 });
 

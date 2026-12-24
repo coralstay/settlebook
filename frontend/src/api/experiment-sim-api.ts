@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 실험실·gRPC SSE 스트리밍·외부 시뮬레이터 호출을 운영 정산 API와 분리해
 //   상용 전환 시 비핵심 실험·모의 경로의 경계를 명확히 유지한다.
@@ -15,6 +15,8 @@
 
 import { API_BASE, buildQueryString, EXPERIMENT_RUN_TIMEOUT_MS, requestJson, SIM_BASE } from "./http-core";
 import type {
+  CacheBenchmarkResultView,
+  CachingTelemetryView,
   ChaosSnapshot,
   ConcurrencyLabExperimentId,
   ConcurrencyLabHistoryPageView,
@@ -28,6 +30,7 @@ import type {
   ExperimentRunPage,
   ExperimentScenarioId,
   ExperimentStreamEvent,
+  RunCacheBenchmarkRequest,
 } from "./types";
 
 async function extractStreamErrorDetail(response: Response): Promise<string> {
@@ -192,6 +195,24 @@ export const experimentSimApi = {
     return requestJson<ConcurrencyLabRunRecordView>(
       `${API_BASE}/api/v1/labs/concurrency-lab/run`,
       { method: "POST", body: JSON.stringify({ experimentId, variant }) },
+      token,
+      EXPERIMENT_RUN_TIMEOUT_MS
+    );
+  },
+  getCachingTelemetry(token: string, signal?: AbortSignal): Promise<CachingTelemetryView> {
+    return requestJson<CachingTelemetryView>(
+      `${API_BASE}/api/v1/labs/caching/telemetry`,
+      { signal: signal ?? null },
+      token
+    );
+  },
+  runCachingBenchmark(
+    token: string,
+    benchmarkRequest: RunCacheBenchmarkRequest
+  ): Promise<CacheBenchmarkResultView> {
+    return requestJson<CacheBenchmarkResultView>(
+      `${API_BASE}/api/v1/labs/caching/benchmark`,
+      { method: "POST", body: JSON.stringify(benchmarkRequest) },
       token,
       EXPERIMENT_RUN_TIMEOUT_MS
     );

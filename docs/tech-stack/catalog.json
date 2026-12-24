@@ -3,7 +3,7 @@
   "repo": "settlebook",
   "license": "Apache-2.0",
   "created_date": "2026-12-19",
-  "updated_date": "2026-12-23",
+  "updated_date": "2026-12-24",
   "overview_title": "Settlebook 기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브",
   "overview_description": "Settlebook의 백엔드·데이터·프론트엔드·인프라·지속적 통합(CI)·지속적 배포(CD)·관측성 전 기술 스택과 공식 문서 세부 절·오픈소스 고정 퍼머링크 추적 지도",
   "related_docs": [
@@ -1056,6 +1056,96 @@
       "tracks": {
         "actions": [
           "gradle/actions/setup-gradle"
+        ]
+      }
+    },
+    {
+      "id": "caffeine-cache",
+      "domain": "01-backend-and-data",
+      "name": "Caffeine",
+      "version": "3.3.1",
+      "category": "JVM 로컬 인메모리 캐시",
+      "role": "W-TinyLFU 퇴출·±15% TTL 지터·2초 Negative Cache·Single-Flight 기반 L4a 허용 4종 캐시",
+      "official_doc_root": "https://github.com/ben-manes/caffeine/wiki",
+      "oss_repo": "https://github.com/ben-manes/caffeine",
+      "oss_ref": "v3.3.1",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/build.gradle.kts",
+          "note": "com.github.ben-manes.caffeine:caffeine 런타임 의존성 선언"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/caching/TwoTierCacheService.java",
+          "note": "네임스페이스별 Caffeine.newBuilder().maximumSize().expireAfter(Expiry).recordStats() 관리"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "W-TinyLFU 크기 기반 퇴출 및 만료 (Eviction)",
+          "url": "https://github.com/ben-manes/caffeine/wiki/Eviction",
+          "principle": "Window-TinyLFU 빈도 스케치와 커스텀 Expiry로 항목별 지터 만료와 높은 적중률 유지"
+        },
+        {
+          "topic": "통계 계측 (Statistics)",
+          "url": "https://github.com/ben-manes/caffeine/wiki/Statistics",
+          "principle": "recordStats()로 hitCount·missCount·hitRate·evictionCount를 실시간 관측 및 /labs/caching 노출"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "Caffeine 빌더 및 Expiry 설정 진입점 (Caffeine.java)",
+          "url": "https://github.com/ben-manes/caffeine/blob/v3.3.1/caffeine/src/main/java/com/github/benmanes/caffeine/cache/Caffeine.java#L440-L475",
+          "principle": "expireAfter(Expiry)로 키별 동적 만료 시각(지터·네거티브 캐시)을 캐시 인스턴스에 바인딩"
+        }
+      ],
+      "tracks": {
+        "gradle": [
+          "com.github.ben-manes.caffeine:caffeine"
+        ]
+      }
+    },
+    {
+      "id": "lettuce-valkey",
+      "domain": "01-backend-and-data",
+      "name": "Lettuce (Valkey / Redis Client)",
+      "version": "7.8.0.RELEASE",
+      "category": "분산 캐시 · Key-Only Pub/Sub 클라이언트",
+      "role": "Netty 비동기 RESP3 기반 L4b Valkey/Redis 공유 캐시·MGET 배치 풀링·50ms 타임아웃·Key-Only 무효화 전파",
+      "official_doc_root": "https://redis.github.io/lettuce/",
+      "oss_repo": "https://github.com/redis/lettuce",
+      "oss_ref": "7.8.0.RELEASE",
+      "used_in": [
+        {
+          "path": "backend/settlebook-api/build.gradle.kts",
+          "note": "io.lettuce:lettuce-core 런타임 의존성 선언"
+        },
+        {
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/caching/ValkeySharedKeyValueCacheAdapter.java",
+          "note": "50ms RedisURI 타임아웃·Resilience4j Fail-Open 회로 차단기·MGET·Key-Only Pub/Sub 구현"
+        }
+      ],
+      "official_doc_topics": [
+        {
+          "topic": "Lettuce 기본 연결 및 타임아웃 제어",
+          "url": "https://redis.github.io/lettuce/user-guide/connecting-redis/",
+          "principle": "단일 공유 StatefulRedisConnection 멀티플렉싱과 명령 타임아웃으로 커넥션 폭주 차단"
+        },
+        {
+          "topic": "Pub/Sub 비동기 무효화 채널",
+          "url": "https://redis.github.io/lettuce/user-guide/pubsub/",
+          "principle": "전용 StatefulRedisPubSubConnection으로 0바이트 페이로드 키 무효화 신호만 구독·전파"
+        }
+      ],
+      "oss_traces": [
+        {
+          "label": "RedisClient 데이터·Pub/Sub 연결 진입점 (RedisClient.java)",
+          "url": "https://github.com/redis/lettuce/blob/7.8.0.RELEASE/src/main/java/io/lettuce/core/RedisClient.java#L245-L280",
+          "principle": "RedisURI 타임아웃과 Netty EventLoop를 공유하는 데이터 및 Pub/Sub 연결 생성 구현"
+        }
+      ],
+      "tracks": {
+        "gradle": [
+          "io.lettuce:lettuce-core"
         ]
       }
     },

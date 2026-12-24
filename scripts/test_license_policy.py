@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-24'
 # ---
 # [왜] 오픈소스 라이선스 게이트(scripts/check_license_policy.py)가 이중 라이선스(OR/AND), Classpath 예외,
 #   강한 카피레프트(AGPL·GPL·SSPL·BUSL), 미기재(UNKNOWN) 차단, 컨테이너 OS 베이스 레이어 분리를 오탐·미탐 없이 판정하는지 상시 검증한다.
@@ -161,6 +161,21 @@ class LicensePolicyUnitTest(unittest.TestCase):
                                 "name": "jcip-annotations",
                                 "version": "1.0-1",
                                 "purl": "pkg:maven/com.github.stephenc.jcip/jcip-annotations@1.0-1",
+                            },
+                            # Shaded jctools inside netty-common -> resolved via audited verifiedMetadataBackfills
+                            {
+                                "type": "library",
+                                "group": "org.jctools",
+                                "name": "jctools-core",
+                                "version": "4.0.7",
+                                "purl": "pkg:maven/org.jctools/jctools-core@4.0.7",
+                            },
+                            {
+                                "type": "library",
+                                "group": "org.jctools",
+                                "name": "jctools-core-jdk11",
+                                "version": "4.0.7",
+                                "purl": "pkg:maven/org.jctools/jctools-core-jdk11@4.0.7",
                             },
                             # Own project JAR -> resolved to projectLicense (Apache-2.0)
                             {

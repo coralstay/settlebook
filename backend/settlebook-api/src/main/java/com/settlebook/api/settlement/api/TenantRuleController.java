@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 프랜차이즈 고객사가 기존 정산 이력을 훼손하지 않고 신규 규칙 버전을 등록·검증할 수 있는 인가 API가 필요하다.
 // [동작] GET/POST /api/v1/rules와 /effective, /preview 요청을 @PreAuthorize로 제어하고,
@@ -16,6 +16,7 @@
 
 package com.settlebook.api.settlement.api;
 
+import com.settlebook.api.caching.CacheLookupResult;
 import com.settlebook.api.settlement.engine.SettlementCalculationResult;
 import com.settlebook.api.settlement.engine.SettlementOrderInput;
 import com.settlebook.api.settlement.rule.SettlementRuleSpec;
@@ -61,17 +62,31 @@ public class TenantRuleController {
 		@RequestHeader(name = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch
 	) {
 		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
-		List<TenantRuleService.RuleSnapshot> versions = tenantRuleService.listVersions(tenantId);
+		CacheLookupResult<List<TenantRuleService.RuleSnapshot>> lookupResult =
+			tenantRuleService.listVersionsWithCacheMetadata(tenantId);
+		List<TenantRuleService.RuleSnapshot> versions = lookupResult != null && lookupResult.value() != null
+			? lookupResult.value()
+			: tenantRuleService.listVersions(tenantId);
 		int latestVersion = versions.isEmpty() ? 0 : versions.get(0).version();
 		String eTag = "\"rules-" + tenantId + "-v" + latestVersion + "\"";
+		String cacheStatus = lookupResult != null
+			? lookupResult.toRfc9211CacheStatusHeader()
+			: "settlebook-l4a; fwd=miss; detail=\"l6-db\"";
+		String serverTiming = lookupResult != null ? lookupResult.toServerTimingHeader() : "l6-db;dur=0.00";
 		if (eTag.equals(ifNoneMatch)) {
 			return ResponseEntity.status(HttpStatus.NOT_MODIFIED)
-				.cacheControl(CacheControl.noCache().cachePrivate())
+				.cacheControl(CacheControl.noStore().cachePrivate())
+				.header("CDN-Cache-Control", "no-store")
+				.header("Cache-Status", cacheStatus)
+				.header("Server-Timing", serverTiming)
 				.eTag(eTag)
 				.build();
 		}
 		return ResponseEntity.ok()
-			.cacheControl(CacheControl.noCache().cachePrivate())
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.header("CDN-Cache-Control", "no-store")
+			.header("Cache-Status", cacheStatus)
+			.header("Server-Timing", serverTiming)
 			.eTag(eTag)
 			.body(versions);
 	}

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 컴포넌트 테스트(Vitest)와 브라우저 종단간 테스트(Playwright)가 같은 API 응답 모양을 써야 타입 변경 시 둘이 함께
 //   깨지는데, 기존 fixtures.ts는 vitest를 가져와 Playwright에서 불러올 수 없었다.
@@ -26,23 +26,29 @@ import type {
   AdminUserView,
   AnalyticsTenantScopeView,
   AuthSession,
+  CacheBenchmarkResultView,
+  CachingTelemetryView,
   CapabilitiesView,
+  CdnPurgeView,
   CircuitBreakerStatus,
   ConcurrencyLabHistoryPageView,
   ConcurrencyLabRunRecordView,
   ConcurrencyLabVariantResultView,
   DailyBatchGenerationResult,
   DailySettlementView,
+  DatabaseBufferStatsView,
   ExperimentExecutionView,
   ExperimentReportView,
   ExternalGroundTruthReport,
   ExternalReconciliationDiffView,
   IngestUxTelemetryResponse,
+  InvalidationSignalView,
   KeysetLedgerPage,
   LedgerEntryView,
   LedgerLineView,
   LogoutAllSessionsResponse,
   ManualAdjustmentResultView,
+  NamespaceStatsView,
   OpsStatusView,
   OnboardTenantResponse,
   OrderDetailView,
@@ -1384,6 +1390,116 @@ export function makeTenantUiProfile(
     updatedBy: "system-default",
     updatedAt: "2026-12-22T08:00:00Z",
     version: 0,
+    ...overrides,
+  };
+}
+
+export function makeNamespaceStats(
+  overrides: Partial<NamespaceStatsView> = {}
+): NamespaceStatsView {
+  return {
+    namespaceKey: "rule_version_snapshot",
+    estimatedSize: 4,
+    hitCount: 38,
+    missCount: 4,
+    hitRatePercent: 90.48,
+    evictionCount: 0,
+    stampedeCoalescedCount: 19,
+    baseTtlSeconds: 120,
+    maxEntries: 2000,
+    immutableSnapshot: true,
+    ...overrides,
+  };
+}
+
+export function makeInvalidationSignal(
+  overrides: Partial<InvalidationSignalView> = {}
+): InvalidationSignalView {
+  return {
+    schemaVersion: "v1",
+    namespaceKey: "rule_version_snapshot",
+    cacheKey: `sb:v1:rule_version_snapshot:${TENANT_ID}:versions-top100`,
+    versionEpoch: 3,
+    sourceInstanceId: "api-local-1",
+    channel: "after-commit",
+    payloadBytes: 0,
+    emittedAt: "2026-12-24T06:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeCdnPurge(
+  overrides: Partial<CdnPurgeView> = {}
+): CdnPurgeView {
+  return {
+    cacheTags: ["tenant-portal-chicken-king"],
+    reason: "tenant_ui_profile_updated",
+    adapterMode: "tier0-audit-recorder (Tier 1: Cloud CDN / Cloudflare Cache-Tag API)",
+    payloadBytes: 0,
+    emittedAt: "2026-12-24T06:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeDatabaseBufferStats(
+  overrides: Partial<DatabaseBufferStatsView> = {}
+): DatabaseBufferStatsView {
+  return {
+    blocksHit: 18420,
+    blocksRead: 112,
+    bufferHitRatioPercent: 99.4,
+    activeBackends: 4,
+    ...overrides,
+  };
+}
+
+export function makeCachingTelemetry(
+  overrides: Partial<CachingTelemetryView> = {}
+): CachingTelemetryView {
+  return {
+    instanceId: "api-local-1",
+    l4bProvider: "none (Tier 0 L4a Caffeine + V21 8-byte epoch)",
+    l4bEnabled: false,
+    l4bHealthy: true,
+    readStatementTimeoutMillis: 1000,
+    bestCaseTargetSummary: "L1 0~5ms / L4a 0.1~2ms (E2E 15~50ms) / L6 Open Financial 2~20ms (E2E 30~120ms)",
+    worstCaseWarmCeilingMillis: 2000,
+    totalInvalidationSignals: 3,
+    totalCdnTagPurges: 1,
+    namespaces: [
+      makeNamespaceStats({ namespaceKey: "tenant_ui_profile", baseTtlSeconds: 60, immutableSnapshot: false }),
+      makeNamespaceStats({ namespaceKey: "ab_rollout_override", baseTtlSeconds: 15, immutableSnapshot: false }),
+      makeNamespaceStats({ namespaceKey: "rule_version_snapshot", baseTtlSeconds: 120, immutableSnapshot: true }),
+      makeNamespaceStats({ namespaceKey: "closed_month_summary", baseTtlSeconds: 300, immutableSnapshot: true }),
+    ],
+    recentInvalidations: [makeInvalidationSignal()],
+    recentCdnPurges: [makeCdnPurge()],
+    databaseBufferStats: makeDatabaseBufferStats(),
+    capturedAt: "2026-12-24T06:05:00Z",
+    ...overrides,
+  };
+}
+
+export function makeCacheBenchmarkResult(
+  overrides: Partial<CacheBenchmarkResultView> = {}
+): CacheBenchmarkResultView {
+  return {
+    scenario: "STAMPEDE_SINGLE_FLIGHT",
+    concurrency: 20,
+    totalRequests: 20,
+    databaseLoaderCalls: 1,
+    l4aHitCount: 19,
+    l4bHitCount: 0,
+    l6DatabaseCount: 1,
+    bypassOpenFinancialCount: 0,
+    invalidationPayloadBytes: 0,
+    bestLatencyMillis: 0.42,
+    medianLatencyMillis: 2.18,
+    p95LatencyMillis: 4.95,
+    worstLatencyMillis: 6.12,
+    withinTwoSecondCeiling: true,
+    verdictSummary: "동시 미스 20건 -> 단일 비행(Single-Flight)으로 L6 DB 조회 1회만 실행",
+    executedAt: "2026-12-24T06:06:00Z",
     ...overrides,
   };
 }

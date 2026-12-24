@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 정산 규칙이 변경되어도 과거 주문 시점에 적용되었던 규칙 스냅샷을 재현할 수 있도록 불변 버전 관리가 필요하며,
 //   응용 서비스는 원시 JdbcTemplate 없이 도메인 규칙과 Spring Data JPA 저장소·TenantTransactionExecutor만 조율해야 한다.
@@ -18,6 +18,9 @@ package com.settlebook.api.settlement.service;
 
 import com.settlebook.api.audit.AuditEventCommand;
 import com.settlebook.api.audit.SecurityAuditService;
+import com.settlebook.api.caching.CacheLookupResult;
+import com.settlebook.api.caching.CacheNamespace;
+import com.settlebook.api.caching.TwoTierCacheService;
 import com.settlebook.api.domain.settlement.AccountingPeriodEntity;
 import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleEntity;
@@ -34,13 +37,16 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -51,6 +57,10 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class TenantRuleService {
 
+	private static final String VERSIONS_LIST_CACHE_KEY = "versions-top100";
+	private static final TypeReference<List<RuleSnapshot>> RULE_LIST_TYPE = new TypeReference<>() {
+	};
+
 	private final TenantSettlementRuleRepository ruleRepository;
 	private final TenantTransactionExecutor tenantTx;
 	private final SettlementCalculationEngine calculationEngine;
@@ -58,6 +68,7 @@ public class TenantRuleService {
 	private final Clock clock;
 	private final @Nullable SecurityAuditService securityAuditService;
 	private final @Nullable AccountingPeriodJpaRepository accountingPeriodRepository;
+	private final @Nullable TwoTierCacheService twoTierCacheService;
 
 	public TenantRuleService(
 		TenantSettlementRuleRepository ruleRepository,
@@ -66,7 +77,7 @@ public class TenantRuleService {
 		ObjectMapper objectMapper,
 		Clock clock
 	) {
-		this(ruleRepository, tenantTx, calculationEngine, objectMapper, clock, null, null);
+		this(ruleRepository, tenantTx, calculationEngine, objectMapper, clock, null, null, null);
 	}
 
 	@Autowired
@@ -77,7 +88,8 @@ public class TenantRuleService {
 		ObjectMapper objectMapper,
 		Clock clock,
 		@Nullable SecurityAuditService securityAuditService,
-		@Nullable AccountingPeriodJpaRepository accountingPeriodRepository
+		@Nullable AccountingPeriodJpaRepository accountingPeriodRepository,
+		@Nullable TwoTierCacheService twoTierCacheService
 	) {
 		this.ruleRepository = ruleRepository;
 		this.tenantTx = tenantTx;
@@ -86,6 +98,7 @@ public class TenantRuleService {
 		this.clock = clock;
 		this.securityAuditService = securityAuditService;
 		this.accountingPeriodRepository = accountingPeriodRepository;
+		this.twoTierCacheService = twoTierCacheService;
 	}
 	public RuleSnapshot createNewVersion(
 		@NonNull UUID tenantId,
@@ -139,11 +152,40 @@ public class TenantRuleService {
 					"version=" + nextVersion + ",effectiveFrom=" + effective
 				));
 			}
+			if (twoTierCacheService != null) {
+				twoTierCacheService.invalidateNamespaceAfterCommit(CacheNamespace.RULE_VERSION_SNAPSHOT, tenantId);
+			}
 			return toSnapshot(saved);
 		});
 	}
 
 	public List<RuleSnapshot> listVersions(@NonNull UUID tenantId) {
+		List<RuleSnapshot> snapshots = listVersionsWithCacheMetadata(tenantId).value();
+		return snapshots != null ? snapshots : List.of();
+	}
+
+	public CacheLookupResult<List<RuleSnapshot>> listVersionsWithCacheMetadata(@NonNull UUID tenantId) {
+		if (twoTierCacheService == null) {
+			long startNanos = System.nanoTime();
+			List<RuleSnapshot> loaded = queryVersionsFromDatabase(tenantId);
+			long durationMicros = Math.max(1L, TimeUnit.NANOSECONDS.toMicros(System.nanoTime() - startNanos));
+			return new CacheLookupResult<>(loaded, CacheLookupResult.CacheHitLayer.L6_DATABASE, 0L, durationMicros);
+		}
+		CacheLookupResult<List<RuleSnapshot>> cachedResult = twoTierCacheService.getOrLoad(
+			CacheNamespace.RULE_VERSION_SNAPSHOT,
+			tenantId,
+			VERSIONS_LIST_CACHE_KEY,
+			() -> Optional.of(queryVersionsFromDatabase(tenantId)),
+			objectMapper::writeValueAsString,
+			rawJson -> objectMapper.readValue(rawJson, RULE_LIST_TYPE)
+		);
+		List<RuleSnapshot> snapshots = cachedResult.value() != null ? cachedResult.value() : List.of();
+		return new CacheLookupResult<>(
+			snapshots, cachedResult.hitLayer(), cachedResult.remainingTtlSeconds(), cachedResult.durationMicros()
+		);
+	}
+
+	private List<RuleSnapshot> queryVersionsFromDatabase(UUID tenantId) {
 		return tenantTx.executeAsTenantReadOnly(tenantId, () ->
 			ruleRepository.findTop100ByTenantIdOrderByVersionDesc(tenantId).stream()
 				.map(this::toSnapshot)

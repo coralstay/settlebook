@@ -25,6 +25,9 @@ updated_date: '2026-12-24'
 | [ADR-0002: PostgreSQL 파티셔닝·복합 인덱스·키셋 실측](adr/0002-postgresql-partitioning-and-keyset-benchmark.md) | `database` | 24만 행 대칭 `LOGGED` 5단계 단일 변인 소거(`3`워밍업+`15`반복)로 복합 인덱스·키셋·파티션 프루닝 기여도 분리 실측 |
 | [ADR-0003: HTTP/1.1·HTTP/2·HTTP/3 RFC 및 REST API 설계](adr/0003-http-rfc-and-rest-api-design.md) | `api` | `RFC 9110~9114`·`RFC 9000`·`RFC 9457`·`RFC 8288` 매핑, `POST` 프로토콜 비안전/비멱등 분류 및 앱 계층 멱등 키 계약 |
 | [ADR-0004: 2계층 외부 정본 3자 대사 아키텍처](adr/0004-two-tier-external-ground-truth-reconciliation.md) | - | 내부 1계층 대사와 D+1 외부 정본 2계층 차집합 대사, `Read-Before-Retry`, 회계 기간 마감 잠금 설계 |
+| [ADR-0005: 모듈러 모놀리스 4컨텍스트 및 실험 경계](adr/0005-modular-monolith-and-experimentation-boundaries.md) | - | 정산 코어·인증/테넌트·성장/A/B·보안 감사 4경계 격리 및 순수 커널 도메인 이벤트 통신 규칙 |
+| [ADR-0006: 코드 복잡도·인지 부하 상한 기준 및 정적 게이트](adr/0006-code-complexity-and-cognitive-load-standards.md) | - | 백엔드 Checkstyle(`CC<=7`) 및 프론트엔드 ESLint(`TS<=7`/`TSX<=8`) 1차 학술·표준 근거와 영구 게이트 |
+| [ADR-0007: 전 계층 6계층 캐싱 전략·Key-Only 풀링·1초 Fail-Fast](adr/0007-end-to-end-caching-strategy.md) | - | 금융 `no-store`·ArchUnit 규칙 44/45·L4a Caffeine·L4b Valkey Key-Only 풀링·`1,000 ms` 읽기 차단 결정 |
 
 ## 2. 배포 · 지속적 통합/전달 · 운영 · 보안 · 기술 스택
 
@@ -35,6 +38,7 @@ updated_date: '2026-12-24'
 | [사이트 신뢰성 공학(SRE) 운영 기준 명세서](SRE_OPERATIONS_STANDARD.md) | - | Google SRE·Cloud Architecture Framework·DORA·`doctree` 도서 기반 4대 황금 신호·`99.5%` SLO·오류 예산·보존 주기·PITR 훈련·토큰 버킷 속도 제한·상용 전환 기준 |
 | [서비스 수준 계약(SLA)·목표(SLO) 및 용량 한계 명세서](SLA_SLO_CONTRACT.md) | - | `ISO/IEC 20000-1`·`ISO/IEC 25010`·Google SRE·리틀의 법칙·직렬 가용성 상한 기반 Tier 0/1/2 용량 한계, SLI/SLO/SLA 매트릭스, 크레딧 보상 표, 장애 대응 시간 |
 | [SaaS B2B 납품 계약·보안·개인정보보호·KISA 규제 준수 명세서](SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) | - | 개인정보 보호법·안전성 확보조치 기준(제2026-9호)·클라우드컴퓨팅법·KISA 개발보안/암호/제로트러스트/ISMS-P/CSAP·상법/세법 1:1 추적표 및 적용 경계 |
+| [전 계층(L1~L6) 캐싱 전략 및 실측 검증 명세서](CACHING_STRATEGY.md) | - | L1 브라우저~L6 PostgreSQL 18 6계층 계층도, Stripe·PayPal·Coinbase·Wise 실측 근거, Key-Only 풀링, 10항목 검증 매트릭스 및 Tier 0→Tier 1 스케일아웃 기준 |
 | [지속적 통합·전달 파이프라인 및 주간 코드 리뷰 가이드](runbooks/cicd-and-code-review.md) | `cicd` | 확장형 트렁크 전략, `GitHub Actions` 워크플로 14종(합성 트래픽·장애 훈련 포함), `Dependabot`, 주간 기계 리포트 및 `GitHub Copilot` 리뷰 절차 |
 | [운영 장애 대응 아키텍처 및 런북](runbooks/incident-response.md) | `runbook` | 심각도 `SEV-1~SEV-3`·목표 복구 시간(`RTO`)/시점(`RPO`), 결정 트리, Cloud Run·외부 회계·3자 대사·Cloud SQL·WIF·비용 6대 장애 복구 절차 및 사후 회고 양식 |
 | [적용 도구 및 명령줄 인터페이스 인벤토리](runbooks/applied-tools-and-cli-inventory.md) | - | `terraform`, `tflint`, `checkov`, `trivy`, `infracost`, `gitleaks`, `actionlint`, `source-header` 적용 목록 및 로컬 검증 명령 |
@@ -51,4 +55,4 @@ updated_date: '2026-12-24'
 | [주간 서비스 운영 기계 실측 리포트](ops-reports/OPS_REPORT.md) | `ops_report` | 라이브 가용성, `TLS` 인증서 만료, 보안 헤더, 서울 리전 단가, 공급망, 주간 활동 및 30일 `SLI/SLO` 오류 예산 원시 JSON 검증 |
 | [최신 주간 GitHub Copilot 코드 리뷰](reviews/LATEST.md) | `weekly_review` | 주간 증분 코드 리뷰 누적 인덱스 및 안내([`reviews/README.md`](reviews/README.md)) |
 | [구 포맷 리포트 보존 아카이브 (`.legacy`)](.legacy/README.md) | - | `docsync` 도입 이전 구 포맷 문서 읽기 전용 보존 아카이브 |
-| [통합 레퍼런스 허브 (`references/`)](../references/README.md) | `references` | 도서·논문·법령 선별 목록, 공식 문서·표준·법령·KISA 가이드라인 189건 스냅샷(캐싱 전략 33건·HTTP/REST/SEO 패턴 27건 포함), 오픈소스 미러 및 동기화 도구 |
+| [통합 레퍼런스 허브 (`references/`)](../references/README.md) | `references` | 도서·논문·법령 선별 목록, 공식 문서·표준·법령·KISA 가이드라인 201건 스냅샷(캐싱 전략·금융 API 근거 45건·HTTP/REST/SEO 패턴 27건 포함), 오픈소스 미러 및 동기화 도구 |

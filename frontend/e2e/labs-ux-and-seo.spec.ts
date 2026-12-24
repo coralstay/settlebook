@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 정산 기능과 분리된 실험실 허브, 실제 브라우저 클릭·페이지뷰 UX 태깅 전송, OpenFeature A/B 통계 리포트,
 //   그리고 robots.txt·sitemap.xml·llms.txt·llms-full.txt·manifest.webmanifest·JSON-LD 응답은 실제 Next.js 서버와 Chromium에서 검증해야 한다.
@@ -137,14 +137,19 @@ test("serves SEO and GEO endpoints (robots.txt, sitemap.xml, llms.txt, llms-full
   expect(sitemapText).toContain("/labs/concurrency");
   expect(sitemapText).toContain("/labs/simulator");
   expect(sitemapText).toContain("/labs/ux-analytics");
+  expect(sitemapText).toContain("/labs/caching");
   expect(sitemapText).toContain("/llms.txt");
 
   const llmsResp = await request.get("/llms.txt");
   expect(llmsResp.status()).toBe(200);
+  expect(llmsResp.headers()["cdn-cache-control"]).toContain("max-age=300");
+  expect(llmsResp.headers()["cache-tag"]).toContain("public-seo");
   expect(await llmsResp.text()).toContain("# Settlebook");
 
   const llmsFullResp = await request.get("/llms-full.txt");
   expect(llmsFullResp.status()).toBe(200);
+  expect(llmsFullResp.headers()["cdn-cache-control"]).toContain("max-age=300");
+  expect(llmsFullResp.headers()["cache-tag"]).toContain("public-geo");
   expect(await llmsFullResp.text()).toContain("Full Technical Reference");
 
   const manifestResp = await request.get("/manifest.webmanifest");
@@ -157,4 +162,21 @@ test("serves SEO and GEO endpoints (robots.txt, sitemap.xml, llms.txt, llms-full
   const jsonLdText = await jsonLdScript.textContent();
   expect(jsonLdText).toContain("SoftwareApplication");
   expect(jsonLdText).toContain("FAQPage");
+});
+
+test("renders 6-layer caching strategy lab and executes live stampede benchmark", async ({
+  page,
+  backend,
+}) => {
+  await page.goto("/labs/caching");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("캐싱 전략 · 계층도 실험실");
+  await expect(page.getByTestId("pg-buffer-hit-ratio")).toContainText("99.40%");
+  await expect(page.getByText(/End-to-End 6계층 캐싱 계층도/)).toBeVisible();
+  await expect(page.getByText(/Stripe \(2026-12-24 직접 실측\)/)).toBeVisible();
+  expect(backend.requestsTo("GET", "/api/v1/labs/caching/telemetry").length).toBeGreaterThanOrEqual(1);
+
+  await page.getByRole("button", { name: /20스레드 스탬피드 단일 비행 실측/ }).click();
+  await expect(page.getByTestId("caching-benchmark-results")).toBeVisible();
+  await expect(page.getByTestId("caching-benchmark-results")).toContainText("PASS (<= 2,000 ms)");
+  expect(backend.requestsTo("POST", "/api/v1/labs/caching/benchmark").length).toBe(1);
 });

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 정산 코어·공유 커널·풍부한 도메인 모델의 순수성, DDD+JPA(단건 쓰기·Persistable·@Version·@Immutable)+jOOQ(대량 대사/집합 쿼리·원시 SQL 문자열 금지) 경계,
 //   응용 서비스/워커/필터의 jOOQ·EntityManager·JdbcTemplate 우회 차단, 컨트롤러의 JPA 엔티티 누출 차단,
@@ -29,11 +29,15 @@ import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_USE_JODATIME;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
+import com.settlebook.api.accounting.AccountingPeriodService;
+import com.settlebook.api.caching.SharedKeyValueCachePort;
+import com.settlebook.api.caching.TwoTierCacheService;
 import com.settlebook.api.domain.settlement.DailyStoreSettlementEntity;
 import com.settlebook.api.ingestion.DailySettlementDelta;
 import com.settlebook.api.ingestion.DeliveryEventIngestionService;
 import com.settlebook.api.ingestion.NormalizedOrder;
 import com.settlebook.api.maintenance.MaintenanceRetentionWorker;
+import com.settlebook.api.order.OrderService;
 import com.settlebook.api.outbox.OutboxMessage;
 import com.settlebook.api.outbox.OutboxRelayWorker;
 import com.settlebook.api.reconciliation.ReconciliationService;
@@ -78,6 +82,7 @@ import java.util.List;
 import org.hibernate.annotations.Immutable;
 import org.jooq.DSLContext;
 import org.jooq.impl.DSL;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Persistable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -599,4 +604,39 @@ class ArchitectureBoundaryTest {
 			"..domain.audit.."
 		)
 		.because("Growth & Experimentation (analytics) must access only domain.analytics persistence and read tenant metadata through TenantDirectoryLookup (ADR-0005)");
+
+	// =========================================================================
+	// Rules 44-45: End-to-End Financial Caching Safety Boundaries (ADR-0007)
+	// =========================================================================
+
+	@ArchTest
+	static final ArchRule openFinancialServicesMustNeverUseApplicationCache = noClasses()
+		.that().areAssignableTo(OrderService.class)
+		.or().areAssignableTo(DeliveryEventIngestionService.class)
+		.or().areAssignableTo(ReconciliationService.class)
+		.or().areAssignableTo(AccountingPeriodService.class)
+		.or().areAssignableTo(VoucherDispatchService.class)
+		.or().areAssignableTo(SettlementReportService.class)
+		.should().dependOnClassesThat().areAssignableTo(TwoTierCacheService.class)
+		.orShould().dependOnClassesThat().areAssignableTo(SharedKeyValueCachePort.class)
+		.orShould().dependOnClassesThat().areAssignableTo(Cacheable.class)
+		.because("Open financial ledger, order, reconciliation, accounting period, and voucher services must never cache mutable financial data (ADR-0007)");
+
+	@ArchTest
+	static final ArchRule cachingPackageMustRemainLeafInfrastructure = noClasses()
+		.that().resideInAPackage("..caching..")
+		.should().dependOnClassesThat().resideInAnyPackage(
+			"..settlement..",
+			"..ingestion..",
+			"..order..",
+			"..accounting..",
+			"..reconciliation..",
+			"..voucher..",
+			"..outbox..",
+			"..analytics..",
+			"..experiment..",
+			"..admin..",
+			"..security.."
+		)
+		.because("Caching infrastructure must remain a pure leaf package with zero upward dependencies on business contexts (ADR-0007)");
 }

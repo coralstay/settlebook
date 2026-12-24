@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 운영 정산 업무 화면과 동시성·카오스·UX A/B 실험 화면이 하나의 평탄한 메뉴 목록에 섞여 있으면
 //   사용자가 기능 경계와 실험 검증 목적을 직관적으로 구분하기 어렵다.
@@ -21,6 +21,7 @@ import {
   FileSpreadsheet,
   FlaskConical,
   Gauge,
+  Layers,
   LayoutDashboard,
   Receipt,
   Scale,
@@ -145,6 +146,15 @@ export const ENGINEERING_LAB_NAV_ITEMS: readonly NavItem[] = [
     group: "labs",
     trackId: "nav-ux-analytics",
     icon: Activity,
+  },
+  {
+    href: "/labs/caching",
+    label: "캐싱 전략 · 계층도 실험실",
+    sub: "6-Layer Caching & Pull",
+    feature: "dashboard_overview",
+    group: "labs",
+    trackId: "nav-caching-lab",
+    icon: Layers,
   },
 ];
 

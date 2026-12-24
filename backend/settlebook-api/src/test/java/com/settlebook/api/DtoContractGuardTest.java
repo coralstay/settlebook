@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 단일 거대 테스트에 여러 DTO 검증을 몰아넣으면 Assertion Roulette(Gerard Meszaros)이 생기고, 경계 한쪽만 검증하면
 //   off-by-one 결함과 복합 조건 조합 누락이 숨어든다. OpenAPI 계약 26개 스키마와 자바 DTO의 1:1 매핑·null 가드·
@@ -33,6 +33,7 @@ import com.settlebook.api.audit.SecurityAuditService;
 import com.settlebook.api.domain.auth.RefreshTokenEntity;
 import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;
 import com.settlebook.api.domain.tenant.UserEntity;
+import com.settlebook.api.experiment.CachingLabViews;
 import com.settlebook.api.experiment.ConcurrencyLabViews;
 import com.settlebook.api.experiment.ExperimentViews;
 import com.settlebook.api.feature.FeatureFlagService;
@@ -111,13 +112,19 @@ class DtoContractGuardTest {
 		Map.entry("AnalyticsTenantScopeView", UxAnalyticsViews.AnalyticsTenantScopeView.class),
 		Map.entry("ArchitecturalLimitView", ExperimentViews.ArchitecturalLimitView.class),
 		Map.entry("AuthResponse", AuthController.AuthResponse.class),
+		Map.entry("CacheBenchmarkResultView", CachingLabViews.CacheBenchmarkResultView.class),
+		Map.entry("CachingTelemetryView", CachingLabViews.CachingTelemetryView.class),
 		Map.entry("CapabilitiesView", FeatureFlagService.CapabilitiesView.class),
+		Map.entry("CdnPurgeView", CachingLabViews.CdnPurgeView.class),
 		Map.entry("ChangePasswordRequest", AuthController.ChangePasswordRequest.class),
 		Map.entry("CircuitBreakerStatus", VoucherDispatchService.CircuitBreakerStatus.class),
 		Map.entry("CloseAccountingPeriodRequest", AccountingController.CloseAccountingPeriodRequest.class),
 		Map.entry("ConcurrencyLabHistoryPageView", ConcurrencyLabViews.ConcurrencyLabHistoryPageView.class),
 		Map.entry("ConcurrencyLabRunRecordView", ConcurrencyLabViews.ConcurrencyLabRunRecordView.class),
 		Map.entry("ConcurrencyLabVariantResultView", ConcurrencyLabViews.ConcurrencyLabVariantResultView.class),
+		Map.entry("DatabaseBufferStatsView", CachingLabViews.DatabaseBufferStatsView.class),
+		Map.entry("InvalidationSignalView", CachingLabViews.InvalidationSignalView.class),
+		Map.entry("NamespaceStatsView", CachingLabViews.NamespaceStatsView.class),
 		Map.entry("CouponPolicy", SettlementRuleSpec.CouponPolicy.class),
 		Map.entry("CreateManualAdjustmentRequest", AccountingController.CreateManualAdjustmentRequest.class),
 		Map.entry("CreatePartialRefundRequest", OrderController.CreatePartialRefundRequest.class),
@@ -176,6 +183,7 @@ class DtoContractGuardTest {
 		Map.entry("RoyaltyPolicy", SettlementRuleSpec.RoyaltyPolicy.class),
 		Map.entry("RoyaltyTier", SettlementRuleSpec.RoyaltyTier.class),
 		Map.entry("RuleSnapshot", TenantRuleService.RuleSnapshot.class),
+		Map.entry("RunCacheBenchmarkRequest", CachingLabViews.RunCacheBenchmarkRequest.class),
 		Map.entry("RunConcurrencyLabRequest", ConcurrencyLabViews.RunConcurrencyLabRequest.class),
 		Map.entry("RunExperimentRequest", ExperimentViews.RunExperimentRequest.class),
 		Map.entry("RunReconciliationRequest", ReconciliationController.RunReconciliationRequest.class),
@@ -234,6 +242,7 @@ class DtoContractGuardTest {
 		"RecordPublicAcquisitionRequest",
 		"ReopenAccountingPeriodRequest",
 		"RotateWebhookSecretRequest",
+		"RunCacheBenchmarkRequest",
 		"RunReconciliationRequest",
 		"UpdateExperimentRolloutRequest",
 		"UpdateStoreRequest",
@@ -1147,7 +1156,27 @@ class DtoContractGuardTest {
 		args.put("RoyaltyPolicy", new Object[]{SettlementRuleSpec.RoyaltyType.FLAT_RATE, 300, 0L, true, List.of(), 0});
 		args.put("RoyaltyTier", new Object[]{10_000_000L, 250});
 		args.put("RuleSnapshot", new Object[]{ID, ID, 1, NOW, ruleSpec});
+		args.put("RunCacheBenchmarkRequest", new Object[]{CachingLabViews.SCENARIO_STAMPEDE, 20, null});
 		args.put("RunConcurrencyLabRequest", new Object[]{"EXP1", "COMPARE_ALL"});
+		CachingLabViews.NamespaceStatsView sampleNamespaceStats = new CachingLabViews.NamespaceStatsView(
+			"rule_version_snapshot", 2L, 10L, 1L, 90.9d, 0L, 19L, 120L, 2_000L, true
+		);
+		CachingLabViews.InvalidationSignalView sampleInvalidation = new CachingLabViews.InvalidationSignalView(
+			"v1", "rule_version_snapshot", "sb:v1:rule_version_snapshot:" + ID + ":versions-top100",
+			1L, "api-1", "after-commit", 0, NOW_OFFSET
+		);
+		CachingLabViews.CdnPurgeView sampleCdnPurge = new CachingLabViews.CdnPurgeView(
+			List.of("tenant-portal-chicken-king"), "tenant_ui_profile_updated", "tier0-audit-recorder", 0, NOW_OFFSET
+		);
+		CachingLabViews.DatabaseBufferStatsView sampleBufferStats = new CachingLabViews.DatabaseBufferStatsView(
+			10_000L, 50L, 99.5d, 4
+		);
+		args.put("NamespaceStatsView", new Object[]{"rule_version_snapshot", 2L, 10L, 1L, 90.9d, 0L, 19L, 120L, 2_000L, true});
+		args.put("InvalidationSignalView", new Object[]{"v1", "rule_version_snapshot", "sb:v1:rule_version_snapshot:" + ID + ":versions-top100", 1L, "api-1", "after-commit", 0, NOW_OFFSET});
+		args.put("CdnPurgeView", new Object[]{List.of("tenant-portal-chicken-king"), "tenant_ui_profile_updated", "tier0-audit-recorder", 0, NOW_OFFSET});
+		args.put("DatabaseBufferStatsView", new Object[]{10_000L, 50L, 99.5d, 4});
+		args.put("CachingTelemetryView", new Object[]{"api-1", "none", false, true, 1_000L, "L4a 0.1~2ms", 2_000L, 1L, 1L, List.of(sampleNamespaceStats), List.of(sampleInvalidation), List.of(sampleCdnPurge), sampleBufferStats, NOW_OFFSET});
+		args.put("CacheBenchmarkResultView", new Object[]{CachingLabViews.SCENARIO_STAMPEDE, 20, 20, 1, 19, 0, 1, 0, 0, 0.4d, 2.1d, 4.9d, 6.2d, true, "PASS", NOW_OFFSET});
 		args.put("RunExperimentRequest", new Object[]{"ALL"});
 		args.put("RunReconciliationRequest", new Object[]{null, DAY});
 		args.put("ScenarioExecutionResultView", new Object[]{"C2", "CONCURRENCY", "단일 전표 증폭", true, 120L, "통과", "make experiment SCENARIO=C2", Map.of("erpPostCallsOnSuccess", 1), List.of("POST 1회")});

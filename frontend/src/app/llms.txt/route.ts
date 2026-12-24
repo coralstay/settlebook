@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-24'
 // ---
 // [왜] Next.js standalone 배포에서 public/ 정적 파일 복사 누락과 무관하게 /llms.txt가 항상 HTTP 200 UTF-8로 응답해야 한다.
 // [동작] GET /llms.txt 요청에 LLMS_TXT_SUMMARY 본문과 text/markdown; charset=utf-8 헤더를 반환한다.
@@ -22,7 +22,9 @@ export function GET() {
     status: 200,
     headers: {
       "Content-Type": "text/markdown; charset=utf-8",
-      "Cache-Control": "public, max-age=3600",
+      "Cache-Control": "public, max-age=3600, stale-while-revalidate=300",
+      "CDN-Cache-Control": "public, max-age=300, stale-while-revalidate=60, stale-if-error=300",
+      "Cache-Tag": "public-seo, public-geo",
       "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
     },
   });

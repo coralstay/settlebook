@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 실험실 허브 페이지가 핵심 정산 기능 4영역과 동시성·균형·카오스·UX A/B 실험실 링크,
 //   그리고 SEO·GEO 엔드포인트 점검 링크를 누락 없이 표시하는지 검증해야 한다.
@@ -32,6 +32,7 @@ describe("LabsHubPage", () => {
     expect(screen.getByText(/복식부기 원장 · 3자 대사 · 회계 마감/)).toBeTruthy();
     expect(screen.getByText(/배달 웹훅 수집 · ERP 전표 전송/)).toBeTruthy();
     expect(screen.getByText(/대시보드 A\/B 배너 · 전체 UI 흐름/)).toBeTruthy();
+    expect(screen.getByText(/전 계층 캐싱 · 1초 읽기 차단 · 마감 월 요약/)).toBeTruthy();
     expect(screen.getByRole("link", { name: /llms\.txt \(GEO\)/ })).toBeTruthy();
     expect(screen.getByRole("link", { name: /sitemap\.xml/ })).toBeTruthy();
   });

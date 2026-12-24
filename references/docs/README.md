@@ -1,10 +1,10 @@
-# 확정 기술 스택 · 표준 · 법령 · KISA 가이드라인 공식 문서 로컬 스냅샷 목차 (189건)
+# 확정 기술 스택 · 표준 · 법령 · KISA 가이드라인 공식 문서 로컬 스냅샷 목차 (201건)
 
 > 모든 문서는 `references/manifest.json` 기준으로 `references/sync_references.py --docs`로 수집되었으며, 각 파일 상단에 원문 주소(`source_url`), 수집 시각(`fetched_at`), 형식(`content_format`) 및 원문 `SHA-256` 해시가 기록되어 있습니다.
 
-## `caching-strategy` (33건 — 브라우저~PostgreSQL 6계층 캐싱 전략 전용 원문)
+## `caching-strategy` (45건 — 브라우저~PostgreSQL 6계층 · 글로벌 금융 API 근거 · Valkey/CDN Key-Only 원문)
 - 전용 상세 목차 및 계층별 매핑: [caching-strategy/README.md](caching-strategy/README.md)
-- 포함 범위: `RFC 5861/8246/9211/9213`, MDN HTTP Caching, web.dev `bfcache`, OWASP `WSTG-ATHN-06`, Next.js 16 캐싱·헤더·프록시, React 19 `cache`, Google Cloud CDN·Cloud Run·Memorystore Valkey·Cloud SQL 복제본, Spring Framework 7·Spring Boot 4.2·Spring Security 7 캐시, Caffeine(`README`/`Eviction`/`Statistics`), Micrometer 캐시 메트릭, Hibernate 1·2차 캐시, jOOQ 페칭, `pgjdbc` 서버 준비문, PostgreSQL 18 `shared_buffers`·구체화 뷰·`pg_buffercache`·`pg_stat_database`
+- 포함 범위: `RFC 5861/6749/8246/9211/9213`, OpenID `FAPI 2.0`, UK Open Banking `v3.1.10`, Stripe Ledger·Idempotency, Square Books, Adyen Idempotency, MDN HTTP Caching, web.dev `bfcache`, OWASP `WSTG-ATHN-06`, Next.js 16 캐싱·헤더·프록시, React 19 `cache`, Google Cloud CDN(`Cache-Tag`)·Fastly(`Surrogate-Key`)·Cloudflare(`Purge by Tags`)·Cloud Run·Memorystore Valkey·Cloud SQL 복제본, Valkey/Redis `CLIENT TRACKING`, Spring Framework 7·Spring Boot 4.2·Spring Security 7 캐시, Caffeine(`README`/`Eviction`/`Statistics`), Micrometer 캐시 메트릭, Hibernate 1·2차 캐시, jOOQ 페칭, `pgjdbc` 서버 준비문, PostgreSQL 18 `shared_buffers`·구체화 뷰·`pg_buffercache`·`pg_stat_database`
 
 ## `http-rest-useful-patterns` (27건 — PRG · REST 실무 패턴 · SEO/GEO 크롤러 동작 원문)
 - 전용 상세 목차 및 패턴별 매핑: [http-rest-useful-patterns/README.md](http-rest-useful-patterns/README.md)

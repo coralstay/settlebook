@@ -755,6 +755,179 @@
         ],
         "type": "object"
       },
+      "CacheBenchmarkResultView": {
+        "properties": {
+          "bestLatencyMillis": {
+            "format": "double",
+            "type": "number"
+          },
+          "bypassOpenFinancialCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "concurrency": {
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "databaseLoaderCalls": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "executedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "invalidationPayloadBytes": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "l4aHitCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "l4bHitCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "l6DatabaseCount": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "medianLatencyMillis": {
+            "format": "double",
+            "type": "number"
+          },
+          "p95LatencyMillis": {
+            "format": "double",
+            "type": "number"
+          },
+          "scenario": {
+            "type": "string"
+          },
+          "totalRequests": {
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "verdictSummary": {
+            "type": "string"
+          },
+          "withinTwoSecondCeiling": {
+            "type": "boolean"
+          },
+          "worstLatencyMillis": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "bestLatencyMillis",
+          "bypassOpenFinancialCount",
+          "concurrency",
+          "databaseLoaderCalls",
+          "executedAt",
+          "invalidationPayloadBytes",
+          "l4aHitCount",
+          "l4bHitCount",
+          "l6DatabaseCount",
+          "medianLatencyMillis",
+          "p95LatencyMillis",
+          "scenario",
+          "totalRequests",
+          "verdictSummary",
+          "withinTwoSecondCeiling",
+          "worstLatencyMillis"
+        ],
+        "type": "object"
+      },
+      "CachingTelemetryView": {
+        "properties": {
+          "bestCaseTargetSummary": {
+            "type": "string"
+          },
+          "capturedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "databaseBufferStats": {
+            "$ref": "#/components/schemas/DatabaseBufferStatsView"
+          },
+          "instanceId": {
+            "type": "string"
+          },
+          "l4bEnabled": {
+            "type": "boolean"
+          },
+          "l4bHealthy": {
+            "type": "boolean"
+          },
+          "l4bProvider": {
+            "type": "string"
+          },
+          "namespaces": {
+            "items": {
+              "$ref": "#/components/schemas/NamespaceStatsView"
+            },
+            "type": "array"
+          },
+          "readStatementTimeoutMillis": {
+            "format": "int64",
+            "minimum": 100,
+            "type": "integer"
+          },
+          "recentCdnPurges": {
+            "items": {
+              "$ref": "#/components/schemas/CdnPurgeView"
+            },
+            "type": "array"
+          },
+          "recentInvalidations": {
+            "items": {
+              "$ref": "#/components/schemas/InvalidationSignalView"
+            },
+            "type": "array"
+          },
+          "totalCdnTagPurges": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "totalInvalidationSignals": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "worstCaseWarmCeilingMillis": {
+            "format": "int64",
+            "minimum": 100,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bestCaseTargetSummary",
+          "capturedAt",
+          "databaseBufferStats",
+          "instanceId",
+          "l4bEnabled",
+          "l4bHealthy",
+          "l4bProvider",
+          "namespaces",
+          "readStatementTimeoutMillis",
+          "recentCdnPurges",
+          "recentInvalidations",
+          "totalCdnTagPurges",
+          "totalInvalidationSignals",
+          "worstCaseWarmCeilingMillis"
+        ],
+        "type": "object"
+      },
       "CapabilitiesView": {
         "properties": {
           "environment": {
@@ -799,6 +972,39 @@
           "revision",
           "role",
           "tenantId"
+        ],
+        "type": "object"
+      },
+      "CdnPurgeView": {
+        "properties": {
+          "adapterMode": {
+            "type": "string"
+          },
+          "cacheTags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "emittedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "payloadBytes": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "adapterMode",
+          "cacheTags",
+          "emittedAt",
+          "payloadBytes",
+          "reason"
         ],
         "type": "object"
       },
@@ -1459,6 +1665,36 @@
         ],
         "type": "object"
       },
+      "DatabaseBufferStatsView": {
+        "properties": {
+          "activeBackends": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "blocksHit": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "blocksRead": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "bufferHitRatioPercent": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "activeBackends",
+          "blocksHit",
+          "blocksRead",
+          "bufferHitRatioPercent"
+        ],
+        "type": "object"
+      },
       "DisableTotpRequest": {
         "properties": {
           "backupCode": {
@@ -2091,6 +2327,50 @@
         ],
         "type": "object"
       },
+      "InvalidationSignalView": {
+        "properties": {
+          "cacheKey": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "emittedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "namespaceKey": {
+            "type": "string"
+          },
+          "payloadBytes": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "schemaVersion": {
+            "type": "string"
+          },
+          "sourceInstanceId": {
+            "type": "string"
+          },
+          "versionEpoch": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cacheKey",
+          "channel",
+          "emittedAt",
+          "namespaceKey",
+          "payloadBytes",
+          "schemaVersion",
+          "sourceInstanceId",
+          "versionEpoch"
+        ],
+        "type": "object"
+      },
       "KeysetLedgerPage": {
         "properties": {
           "hasNext": {
@@ -2460,6 +2740,68 @@
           "improved",
           "key",
           "label"
+        ],
+        "type": "object"
+      },
+      "NamespaceStatsView": {
+        "properties": {
+          "baseTtlSeconds": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "estimatedSize": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "evictionCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hitCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hitRatePercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "immutableSnapshot": {
+            "type": "boolean"
+          },
+          "maxEntries": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "missCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "namespaceKey": {
+            "type": "string"
+          },
+          "stampedeCoalescedCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "baseTtlSeconds",
+          "estimatedSize",
+          "evictionCount",
+          "hitCount",
+          "hitRatePercent",
+          "immutableSnapshot",
+          "maxEntries",
+          "missCount",
+          "namespaceKey",
+          "stampedeCoalescedCount"
         ],
         "type": "object"
       },
@@ -3622,6 +3964,38 @@
           "ruleSpec",
           "tenantId",
           "version"
+        ],
+        "type": "object"
+      },
+      "RunCacheBenchmarkRequest": {
+        "properties": {
+          "concurrency": {
+            "format": "int32",
+            "maximum": 32,
+            "minimum": 2,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "scenario": {
+            "enum": [
+              "STAMPEDE_SINGLE_FLIGHT",
+              "KEY_ONLY_PULL_CYCLE",
+              "OPEN_FINANCIAL_BYPASS"
+            ],
+            "type": "string"
+          },
+          "tenantId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "scenario"
         ],
         "type": "object"
       },
@@ -7276,6 +7650,56 @@
         },
         "tags": [
           "capabilities-controller"
+        ]
+      }
+    },
+    "/api/v1/labs/caching/benchmark": {
+      "post": {
+        "operationId": "runBenchmark",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunCacheBenchmarkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheBenchmarkResultView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "caching-lab-controller"
+        ]
+      }
+    },
+    "/api/v1/labs/caching/telemetry": {
+      "get": {
+        "operationId": "getTelemetry",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CachingTelemetryView"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "caching-lab-controller"
         ]
       }
     },

@@ -5,14 +5,14 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-23'
+updated_date: '2026-12-24'
 ---
 
 # Settlebook 기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브
 
 이 디렉터리는 `settlebook` 저장소의 **애플리케이션 · 데이터 · 프론트엔드 · 인프라 · 지속적 통합(CI) · 지속적 배포(CD)** 전 기술 스택을 **우리 코드 → 공식 문서 루트 → 공식 문서 세부 절 → 오픈소스 구현 원리·예시(고정 커밋/태그 퍼머링크)** 4단계로 추적하는 단일 정본 허브입니다.
 
-- **단일 정본 데이터**: [`catalog.json`](catalog.json) (총 **63종 기술** · 공식 문서 세부 절 **105건** · 오픈소스 고정 퍼머링크 **94건**)
+- **단일 정본 데이터**: [`catalog.json`](catalog.json) (총 **65종 기술** · 공식 문서 세부 절 **109건** · 오픈소스 고정 퍼머링크 **96건**)
 - **자동 무결성 검증**: `python3 scripts/generate_tech_stack_docs.py --check` (로컬 코드 파일 실존 · 움직이는 브랜치 금지 · 매니페스트 역방향 커버리지 · GitHub 앵커 및 마크다운 1:1 일치 검증)
 - **외부 링크 실측 확인**: `python3 scripts/generate_tech_stack_docs.py --verify-links` (`HTTP 200` · HTML `#앵커` 실존 · 오픈소스 코드 슬라이스 품질 검증)
 - **연계 문서**: [적용 도구 및 명령줄 인터페이스(CLI) 인벤토리](../runbooks/applied-tools-and-cli-inventory.md)
@@ -25,7 +25,7 @@ updated_date: '2026-12-23'
 
 | 영역 문서 | 포함 기술 수 | 다루는 범위 |
 | :--- | ---: | :--- |
-| [01. 백엔드 · 데이터베이스 · 메시징](01-backend-and-data.md) | 17 | Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, jOOQ, Flyway, PostgreSQL 18, gRPC/Protobuf, Resilience4j, HikariCP, Gradle 등 핵심 백엔드·데이터 기술 |
+| [01. 백엔드 · 데이터베이스 · 메시징](01-backend-and-data.md) | 19 | Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, jOOQ, Flyway, PostgreSQL 18, gRPC/Protobuf, Resilience4j, HikariCP, Gradle 등 핵심 백엔드·데이터 기술 |
 | [02. 프론트엔드 · 브라우저 검증](02-frontend.md) | 12 | Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-Node, Node.js 24, ESLint, Vitest, Playwright 등 웹 콘솔·계약·종단 검증 기술 |
 | [03. 인프라 · 지속적 배포(CD) · 공급망](03-infra-and-cd.md) | 13 | Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billing, Terraform 1.16, Docker/Compose, Helm, Argo CD, 카나리 롤아웃 엔진, Workload Identity Federation, CycloneDX SBOM, SLSA v1.0 |
 | [04. 지속적 통합(CI) · 보안 · 품질 검증](04-ci-security-and-quality.md) | 18 | GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellCheck, source-header, SonarQube, Dependabot, npm audit, JUnit, ArchUnit, QuickTheories, Testcontainers, JaCoCo, PITest, k6 |
@@ -54,6 +54,8 @@ updated_date: '2026-12-23'
 | 01. 백엔드 · 데이터베이스 · 메시징 | **Lombok · JSpecify · Jakarta Bean Validation** | `Boot 4.2 관리 · JSpecify 1.0 · Jakarta Validation` | 생성자/빌더 보일러플레이트 절감(@Setter/@Data 금지), @Nullable 명시적 계약, 요청 DTO 선언적 제약 검증 | [공식 문서](https://projectlombok.org/features/) | [원리·오픈소스 추적](01-backend-and-data.md#lombok--jspecify--jakarta-bean-validation-boot-42-관리--jspecify-10--jakarta-validation) |
 | 01. 백엔드 · 데이터베이스 · 메시징 | **OpenFeature Java SDK (CNCF)** | `1.23.0` | 벤더 중립 Cloud Native Computing Foundation(CNCF) 피처 플래그 표준 평가 파이프라인, 인프로세스 공급자, 생명주기 훅 및 전략 라우팅 | [공식 문서](https://openfeature.dev/docs/reference/intro/) | [원리·오픈소스 추적](01-backend-and-data.md#openfeature-java-sdk-cncf-1230) |
 | 01. 백엔드 · 데이터베이스 · 메시징 | **Gradle (Kotlin DSL)** | `9.9.4` | 멀티 모듈 빌드, Java 25 툴체인 고정, Flyway+jOOQ 코드 생성 파이프라인, 런타임 라이선스 POM 수집 | [공식 문서](https://docs.gradle.org/current/userguide/userguide.html) | [원리·오픈소스 추적](01-backend-and-data.md#gradle-kotlin-dsl-994) |
+| 01. 백엔드 · 데이터베이스 · 메시징 | **Caffeine** | `3.3.1` | W-TinyLFU 퇴출·±15% TTL 지터·2초 Negative Cache·Single-Flight 기반 L4a 허용 4종 캐시 | [공식 문서](https://github.com/ben-manes/caffeine/wiki) | [원리·오픈소스 추적](01-backend-and-data.md#caffeine-331) |
+| 01. 백엔드 · 데이터베이스 · 메시징 | **Lettuce (Valkey / Redis Client)** | `7.8.0.RELEASE` | Netty 비동기 RESP3 기반 L4b Valkey/Redis 공유 캐시·MGET 배치 풀링·50ms 타임아웃·Key-Only 무효화 전파 | [공식 문서](https://redis.github.io/lettuce/) | [원리·오픈소스 추적](01-backend-and-data.md#lettuce-valkey--redis-client-780release) |
 | 02. 프론트엔드 · 브라우저 검증 | **Next.js** | `16.5.1` | App Router, standalone 경량 컨테이너 출력, 런타임 백엔드 리버스 프록시(proxy.ts), gRPC-to-SSE Route Handler | [공식 문서](https://nextjs.org/docs) | [원리·오픈소스 추적](02-frontend.md#nextjs-1651) |
 | 02. 프론트엔드 · 브라우저 검증 | **React** | `19.3.1` | 선언적 콘솔 UI, Context 기반 단일 플라이트 인증 상태 관리, 역할·기능 플래그 가드 컴포넌트 | [공식 문서](https://react.dev/reference/react) | [원리·오픈소스 추적](02-frontend.md#react-1931) |
 | 02. 프론트엔드 · 브라우저 검증 | **TypeScript** | `6.0.3` | 초엄격 타입 검사(noUncheckedIndexedAccess, exactOptionalPropertyTypes)로 프론트엔드-OpenAPI 계약 정합 보장 | [공식 문서](https://www.typescriptlang.org/docs/) | [원리·오픈소스 추적](02-frontend.md#typescript-603) |

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 외부 배달 플랫폼 웹훅(/webhooks/**), OpenAPI 문서(/v3/api-docs/**), 콘솔 REST API(/api/v1/**)는
 //   서로 다른 인증 수단과 콘텐츠 보안 정책을 요구하므로 3개 필터 체인으로 격리하고, 모든 응답에 OWASP·KISA 기준
@@ -191,6 +191,9 @@ public class SecurityConfig {
 				response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store, private");
 				response.setHeader(HttpHeaders.PRAGMA, "no-cache");
 			}
+			if (!response.containsHeader("CDN-Cache-Control")) {
+				response.setHeader("CDN-Cache-Control", "no-store");
+			}
 		};
 	}
 
@@ -228,7 +231,14 @@ public class SecurityConfig {
 			"X-Settlebook-Cohort",
 			"X-Settlebook-Visitor"
 		));
-		config.setExposedHeaders(List.of("X-Settlebook-Revision", "Retry-After", "X-RateLimit-Limit", "X-RateLimit-Remaining"));
+		config.setExposedHeaders(List.of(
+			"X-Settlebook-Revision",
+			"Retry-After",
+			"X-RateLimit-Limit",
+			"X-RateLimit-Remaining",
+			"Cache-Status",
+			"Server-Timing"
+		));
 		config.setAllowCredentials(true);
 		config.setMaxAge(3600L);
 

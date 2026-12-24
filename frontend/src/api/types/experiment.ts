@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 비운영 시뮬레이터와 동시성 4축 실험실 전용 타입을 핵심 정산·관리자 계약에서 분리해 경계를 단순화한다.
 // [동작] ChaosSnapshot, DispatchResult, Experiment*, ConcurrencyLab* 인터페이스와 리터럴 유니온을 내보낸다.
@@ -196,4 +196,90 @@ export interface ConcurrencyLabHistoryPageView {
   hasNext: boolean;
   nextCursorSeq: number;
   totalCount: number;
+}
+
+export type CacheBenchmarkScenarioId =
+  | "STAMPEDE_SINGLE_FLIGHT"
+  | "KEY_ONLY_PULL_CYCLE"
+  | "OPEN_FINANCIAL_BYPASS";
+
+export interface NamespaceStatsView {
+  namespaceKey: string;
+  estimatedSize: number;
+  hitCount: number;
+  missCount: number;
+  hitRatePercent: number;
+  evictionCount: number;
+  stampedeCoalescedCount: number;
+  baseTtlSeconds: number;
+  maxEntries: number;
+  immutableSnapshot: boolean;
+}
+
+export interface InvalidationSignalView {
+  schemaVersion: string;
+  namespaceKey: string;
+  cacheKey: string;
+  versionEpoch: number;
+  sourceInstanceId: string;
+  channel: string;
+  payloadBytes: number;
+  emittedAt: string;
+}
+
+export interface CdnPurgeView {
+  cacheTags: string[];
+  reason: string;
+  adapterMode: string;
+  payloadBytes: number;
+  emittedAt: string;
+}
+
+export interface DatabaseBufferStatsView {
+  blocksHit: number;
+  blocksRead: number;
+  bufferHitRatioPercent: number;
+  activeBackends: number;
+}
+
+export interface CachingTelemetryView {
+  instanceId: string;
+  l4bProvider: string;
+  l4bEnabled: boolean;
+  l4bHealthy: boolean;
+  readStatementTimeoutMillis: number;
+  bestCaseTargetSummary: string;
+  worstCaseWarmCeilingMillis: number;
+  totalInvalidationSignals: number;
+  totalCdnTagPurges: number;
+  namespaces: NamespaceStatsView[];
+  recentInvalidations: InvalidationSignalView[];
+  recentCdnPurges: CdnPurgeView[];
+  databaseBufferStats: DatabaseBufferStatsView;
+  capturedAt: string;
+}
+
+export interface RunCacheBenchmarkRequest {
+  scenario: CacheBenchmarkScenarioId;
+  concurrency?: number | null;
+  tenantId?: string | null;
+}
+
+export interface CacheBenchmarkResultView {
+  scenario: string;
+  concurrency: number;
+  totalRequests: number;
+  databaseLoaderCalls: number;
+  l4aHitCount: number;
+  l4bHitCount: number;
+  l6DatabaseCount: number;
+  bypassOpenFinancialCount: number;
+  invalidationPayloadBytes: number;
+  bestLatencyMillis: number;
+  medianLatencyMillis: number;
+  p95LatencyMillis: number;
+  worstLatencyMillis: number;
+  withinTwoSecondCeiling: boolean;
+  verdictSummary: string;
+  executedAt: string;
 }
