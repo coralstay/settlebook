@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 공개 엔지니어링 개요·실험실 경로와 비공개 API/시뮬레이터 프록시 경로(/api/*, /sim/*)의 크롤링 경계를
 //   표준 robots.txt로 명시하고 sitemap.xml 위치를 노출해야 한다.
@@ -22,7 +22,16 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/labs", "/labs/concurrency", "/labs/simulator", "/labs/ux-analytics", "/llms.txt", "/llms-full.txt"],
+        allow: [
+          "/",
+          "/labs",
+          "/labs/concurrency",
+          "/labs/simulator",
+          "/labs/ux-analytics",
+          "/labs/caching",
+          "/llms.txt",
+          "/llms-full.txt",
+        ],
         disallow: ["/api/", "/sim/", "/healthz"],
       },
     ],

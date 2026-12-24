@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 과장된 상용 홍보 문구 대신 멀티테넌트 배달 정산·불변 복식부기·3자 대사·동시성 실험 오픈 아키텍처
 //   프로젝트라는 실제 정체성에 맞는 검색 엔진 최적화(SEO)와 생성형 AI 검색 최적화(GEO) 메타데이터가 필요하다.
@@ -147,6 +147,14 @@ export const SEO_PUBLIC_ROUTES: readonly SeoRouteEntry[] = [
     group: "labs",
     title: "UX 태깅 · OpenFeature A/B 리포트 실험실",
     description: "개인정보 미수집 클릭·스크롤·Web Vitals·분노 클릭 UX 텔레메트리와 백엔드 OpenFeature A/B 2표본 z-검정 리포트를 실시간 확인하는 실험실입니다.",
+    priority: 0.9,
+    changeFrequency: "weekly",
+  },
+  {
+    path: "/labs/caching",
+    group: "labs",
+    title: "캐싱 전략 · 6계층 아키텍처 실험실",
+    description: "브라우저·CDN·Next.js·L4a Caffeine·L4b Valkey Key-Only 풀링·L6 PostgreSQL 18 6계층 캐싱 설계, 금융 API 보안 근거, ms/2초 지연 예산 및 라이브 스탬피드 벤치마크 실험실입니다.",
     priority: 0.9,
     changeFrequency: "weekly",
   },

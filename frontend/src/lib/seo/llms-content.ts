@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] Next.js standalone 배포 및 Cloud Run 컨테이너에서 public/ 복사 누락 없이 /llms.txt와 /llms-full.txt를
 //   항상 HTTP 200 UTF-8 마크다운으로 서빙하고, 프로젝트의 실제 정체성·아키텍처·실측 수치만 정직하게 제공해야 한다.
@@ -36,6 +36,7 @@ export const LLMS_TXT_SUMMARY = `# Settlebook
 - \`/labs/concurrency\` — 4-Axis Concurrency Control Lab comparing lock strategies (SELECT ... FOR UPDATE, @Version, PostgreSQL advisory locks) on progressive royalty tiers, concurrent partial refunds, and period close races
 - \`/labs/simulator\` — Delivery Platform Webhook Signer (HMAC-SHA256) & External ERP Chaos Fault Injector (503, 429, timeout, commit-then-timeout)
 - \`/labs/ux-analytics\` — First-Party Zero-PII UX Telemetry (clicks, scroll depth, rage clicks, native Web Vitals) & Backend OpenFeature A/B Two-Proportion Z-Test Report Console (JSON + CSV)
+- \`/labs/caching\` — End-to-End 6-Layer Caching Strategy Console (Browser -> CDN Cache-Tag -> Next.js -> L4a Caffeine -> L4b Valkey Key-Only Pull -> L6 PostgreSQL 18, financial no-store security evidence, ms best-case / <= 2,000 ms warm ceiling, live stampede & key-only pull benchmarks)
 
 ## Machine-Readable Specifications
 - Full technical specification: \`/llms-full.txt\`
@@ -64,6 +65,7 @@ Settlebook is an Apache-2.0 open engineering project created to design, implemen
   - \`/labs/concurrency\`: Live 4-axis comparison of consistency, throughput, p95 latency, and simplicity across lock strategies.
   - \`/labs/simulator\`: HMAC-SHA256 webhook simulator for 3 Korean delivery platforms plus ERP chaos injection and outbox replay.
   - \`/labs/ux-analytics\`: First-party $0 UX analytics collector (semantic click tagging via \`data-track-id\`, 25/50/75/100% scroll depth, rage-click detection, native \`PerformanceObserver\` Web Vitals) paired with server-authoritative CNCF OpenFeature A/B variant attribution (\`dashboard_insight_layout\`) and a pure Java two-proportion z-test (p-value, 95% confidence interval, JSON and formula-safe CSV export).
+  - \`/labs/caching\`: End-to-end 6-layer caching console enforcing \`Cache-Control: no-store, private\` + \`CDN-Cache-Control: no-store\` on all financial endpoints (verified against Stripe, PayPal, Coinbase, Wise, RFC 6749, FAPI 2.0, UK Open Banking), ArchUnit Rule #44 blocking open financial caching, L4a Caffeine (W-TinyLFU, ±15% jitter, Single-Flight, negative cache) + L4b Valkey Key-Only Pub/Sub invalidation (0 payload bytes) with fail-open circuit breaker, 1,000 ms PostgreSQL read Fail-Fast (\`503 Retry-After: 2\`), and live telemetry/benchmarks.
 
 ## 4. Measured Local Capacity Baseline (k6 Stepped Arrival Rate, PostgreSQL 18)
 - \`flat_ramp (pool=10, 20->200 RPS)\`: 3,980 2xx, 90.06 RPS sustained avg, 0 5xx, p50 40.23 ms, p95 920.20 ms, HikariCP 10/10 (pending=154), CPU 30.7%, 3-way reconciliation diff 0 KRW.

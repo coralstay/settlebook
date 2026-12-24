@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 운영용 정산 기능 메뉴와 엔지니어링 실험 메뉴를 분리한 뒤, 각 정산 기능에서 어떤 동시성 현상·락·
 //   대차 균형·장애 복구·UX A/B 실험을 검증하는지 한 화면에서 탐색할 수 있는 진입 허브가 필요하다.
@@ -63,6 +63,14 @@ export default function LabsHubPage() {
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition"
             >
               UX 태깅 · A/B 리포트
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+            <Link
+              href="/labs/caching"
+              data-track-id="labs-hub-open-caching"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition"
+            >
+              6계층 캐싱 전략 실험실
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>

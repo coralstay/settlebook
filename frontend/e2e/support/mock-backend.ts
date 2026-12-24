@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 브라우저 종단간 테스트를 결정적으로 돌리려면 PostgreSQL·Pub/Sub·Spring 백엔드 없이도 화면이 부르는 모든 API에 응답해야
 //   하는데, 손으로 만든 응답이 실제 백엔드와 어긋나면 테스트가 거짓 통과한다. 백엔드가 필드 단위로 고정하는 같은 계약 파일
@@ -55,6 +55,8 @@ import {
   makeAdminStore,
   makeAdminUser,
   makeAnalyticsTenantScope,
+  makeCacheBenchmarkResult,
+  makeCachingTelemetry,
   makeCapabilities,
   makeCircuitBreaker,
   makeConcurrencyLabRunRecord,
@@ -637,6 +639,38 @@ export class MockBackend {
       }
       case "GET /api/v1/labs/report":
         return respond(200, this.experimentReport);
+      case "GET /api/v1/labs/caching/telemetry":
+        return respond(200, makeCachingTelemetry());
+      case "POST /api/v1/labs/caching/benchmark": {
+        const benchmarkRequest = (body ?? {}) as { scenario?: string; concurrency?: number | null };
+        const requestedScenario = benchmarkRequest.scenario ?? "STAMPEDE_SINGLE_FLIGHT";
+        const requestedConcurrency = benchmarkRequest.concurrency ?? 20;
+        if (requestedScenario === "OPEN_FINANCIAL_BYPASS") {
+          return respond(
+            200,
+            makeCacheBenchmarkResult({
+              scenario: "OPEN_FINANCIAL_BYPASS",
+              concurrency: 1,
+              totalRequests: requestedConcurrency,
+              databaseLoaderCalls: requestedConcurrency,
+              l4aHitCount: 0,
+              l6DatabaseCount: 0,
+              bypassOpenFinancialCount: requestedConcurrency,
+              verdictSummary: `열린 금액 정산 ${requestedConcurrency}건 전부 L4 캐시 우회(BYPASS_OPEN_FINANCIAL) 확인`,
+            })
+          );
+        }
+        return respond(
+          200,
+          makeCacheBenchmarkResult({
+            scenario: requestedScenario,
+            concurrency: requestedConcurrency,
+            totalRequests: requestedScenario === "KEY_ONLY_PULL_CYCLE" ? 4 : requestedConcurrency,
+            databaseLoaderCalls: requestedScenario === "KEY_ONLY_PULL_CYCLE" ? 2 : 1,
+            l4aHitCount: requestedScenario === "KEY_ONLY_PULL_CYCLE" ? 2 : requestedConcurrency - 1,
+          })
+        );
+      }
       case "POST /api/v1/labs/run": {
         const { scenario } = body as { scenario: ExperimentScenarioId };
         const targets = scenario === "ALL"
