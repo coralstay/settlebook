@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-14'
+// updated_date: '2026-12-24'
 // ---
 // [왜] N+1 외에 실제 운영 환경에서 장애로 직결되는 파티션 만료, 전 파티션 순차 스캔, 로그아웃 커넥션 풀 교착, 아웃박스 독극물 차단,
 //   서블릿 필터 미처리 500, 장기 테이블 팽창이 회귀하지 않도록 실제 PostgreSQL 18 환경에서 자동 검증해야 한다.
@@ -29,18 +29,18 @@ import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
-import com.settlebook.api.ingestion.DeliveryEventIngestionService;
-import com.settlebook.api.maintenance.MaintenanceRetentionWorker;
-import com.settlebook.api.outbox.OutboxRelayWorker;
-import com.settlebook.api.outbox.VoucherCreatedEvent;
-import com.settlebook.api.outbox.VoucherEventPublisher;
-import com.settlebook.api.reconciliation.ReconciliationService;
-import com.settlebook.api.security.AuthService;
-import com.settlebook.api.security.WebhookHmacSigner;
-import com.settlebook.api.settlement.rule.SettlementRuleSpec;
-import com.settlebook.api.settlement.service.TenantRuleService;
+import com.settlebook.api.ingestion.application.DeliveryEventIngestionService;
+import com.settlebook.api.maintenance.application.MaintenanceRetentionWorker;
+import com.settlebook.api.outbox.application.OutboxRelayWorker;
+import com.settlebook.api.outbox.domain.VoucherCreatedEvent;
+import com.settlebook.api.outbox.domain.VoucherEventPublisher;
+import com.settlebook.api.reconciliation.application.ReconciliationService;
+import com.settlebook.api.security.application.AuthService;
+import com.settlebook.api.security.infra.crypto.WebhookHmacSigner;
+import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
+import com.settlebook.api.settlement.application.TenantRuleService;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
-import com.settlebook.api.voucher.VoucherDispatchService;
+import com.settlebook.api.voucher.application.VoucherDispatchService;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.time.Instant;
 import java.time.LocalDate;

@@ -1,0 +1,224 @@
+// ---
+// title: settlebook-api/voucher/infra/ErpVoucherGateway
+// description: '벌크헤드·재시도 전 조회·Resilience4j 회로 차단기로 외부 회계 ERP 전표 전송과 조회를 격리하는 게이트웨이'
+// authors: [coralstay, ai-antigravity]
+// license: Apache-2.0
+// status: draft
+// created_date: '2026-12-23'
+// updated_date: '2026-12-24'
+// ---
+// [왜] 외부 회계 ERP HTTP 호출·벌크헤드·회로 차단기·재시도 전 조회를 데이터베이스 트랜잭션 조율 서비스에서 분리해
+//   단일 책임과 파일 길이 상한을 유지해야 한다.
+// [동작] 세마포어 벌크헤드 안에서 재시도 전 GET 조회와 회로 차단기 보호 POST 전송을 실행해
+//   ErpPosted/ErpRecovered/ErpDeferred/ErpFailed 결과를 반환하며, 외부 ERP 전표 목록 조회와 회로 차단기 상태를 제공한다.
+// [확인] VoucherDispatchSafeguardTest, M3EndToEndPipelineIntegrationTest 및 ProductionResilienceIntegrationTest로 검증한다.
+// [한계] 데이터베이스 트랜잭션 경계 밖에서만 호출해야 하며 상태 영속화는 VoucherDispatchService가 담당한다.
+
+package com.settlebook.api.voucher.infra;
+
+import com.settlebook.api.kernel.VoucherStatus;
+import com.settlebook.api.voucher.application.VoucherDispatchService;
+import com.settlebook.api.voucher.domain.AccountingVoucher;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+
+/**
+ * Resilience-guarded external Accounting ERP gateway owning bulkhead, read-before-retry probe, and CircuitBreaker.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class ErpVoucherGateway {
+
+	static final int MAX_EXTERNAL_VOUCHER_NO_LENGTH = 128;
+
+	private final AccountingErpClient erpClient;
+	private final CircuitBreaker erpCircuitBreaker;
+	private final Semaphore erpBulkhead;
+	private final ErpClientProperties properties;
+
+	public ErpDispatchAttemptResult dispatchUnderBulkhead(
+		UUID tenantId,
+		VoucherCommandRepository.VoucherDispatchBundle dispatchBundle
+	) {
+		AccountingVoucher voucher = dispatchBundle.voucher();
+		boolean permitAcquired = false;
+		try {
+			permitAcquired = erpBulkhead.tryAcquire(properties.bulkheadMaxWait().toMillis(), TimeUnit.MILLISECONDS);
+			if (!permitAcquired) {
+				return new ErpDeferred(
+					"DEFERRED_BULKHEAD",
+					"ERP_BULKHEAD_SATURATED: max concurrent ERP calls reached",
+					"ERP bulkhead saturated; deferring voucherId=" + voucher.id() + " without consuming attemptCount"
+				);
+			}
+			Optional<String> recoveredVoucherNo = tryRecoverAlreadyPostedVoucher(tenantId, voucher);
+			if (recoveredVoucherNo.isPresent()) {
+				return new ErpRecovered(recoveredVoucherNo.get());
+			}
+			AccountingErpClient.ErpVoucherResponse response = postVoucherThroughCircuitBreaker(dispatchBundle.erpRequest());
+			return new ErpPosted(response.externalVoucherNo());
+		} catch (InterruptedException interruptedException) {
+			Thread.currentThread().interrupt();
+			return new ErpDeferred(null, "DISPATCH_INTERRUPTED", null);
+		} catch (CallNotPermittedException circuitBreakerException) {
+			return new ErpDeferred(
+				"DEFERRED_CIRCUIT_OPEN",
+				"CIRCUIT_BREAKER_OPEN: " + circuitBreakerException.getMessage(),
+				"ERP circuit breaker OPEN; deferring voucherId=" + voucher.id()
+					+ " without consuming attemptCount=" + voucher.attemptCount()
+					+ " cbState=" + erpCircuitBreaker.getState()
+			);
+		} catch (Exception dispatchException) {
+			String errorReason = dispatchException.getClass().getSimpleName() + ": " + dispatchException.getMessage();
+			return new ErpFailed(errorReason);
+		} finally {
+			if (permitAcquired) {
+				erpBulkhead.release();
+			}
+		}
+	}
+
+	public List<VoucherDispatchService.ExternalErpVoucherSnapshot> fetchExternalErpVouchers(
+		UUID tenantId,
+		LocalDate businessDate
+	) {
+		AccountingErpClient.ErpVoucherLookupResponse lookup = erpClient.listVouchers(
+			tenantId,
+			businessDate.toString(),
+			null
+		);
+		if (lookup == null || lookup.vouchers() == null) {
+			return List.of();
+		}
+		return lookup.vouchers().stream()
+			.filter(storedVoucher -> storedVoucher.idempotencyKey() != null && !storedVoucher.idempotencyKey().isBlank())
+			.map(storedVoucher -> toExternalSnapshot(storedVoucher, businessDate))
+			.toList();
+	}
+
+	public boolean isCircuitOpen() {
+		return erpCircuitBreaker.getState() == CircuitBreaker.State.OPEN;
+	}
+
+	public CircuitBreaker.State circuitBreakerState() {
+		return erpCircuitBreaker.getState();
+	}
+
+	public int maxVoucherAttempts() {
+		return properties.maxVoucherAttempts();
+	}
+
+	public VoucherDispatchService.CircuitBreakerStatus circuitBreakerStatus() {
+		var metrics = erpCircuitBreaker.getMetrics();
+		return new VoucherDispatchService.CircuitBreakerStatus(
+			erpCircuitBreaker.getName(),
+			erpCircuitBreaker.getState().name(),
+			metrics.getFailureRate(),
+			metrics.getNumberOfFailedCalls(),
+			metrics.getNumberOfSuccessfulCalls(),
+			metrics.getNumberOfNotPermittedCalls()
+		);
+	}
+
+	private Optional<String> tryRecoverAlreadyPostedVoucher(UUID tenantId, AccountingVoucher voucher) {
+		CircuitBreaker.State circuitBreakerState = erpCircuitBreaker.getState();
+		boolean isRetryAttempt = voucher.attemptCount() > 0 || voucher.status() != VoucherStatus.PENDING;
+		boolean isCircuitOpen = circuitBreakerState == CircuitBreaker.State.OPEN
+			|| circuitBreakerState == CircuitBreaker.State.FORCED_OPEN;
+		if (!isRetryAttempt || isCircuitOpen) {
+			return Optional.empty();
+		}
+		return probeExistingVoucherOnErp(tenantId, voucher);
+	}
+
+	private AccountingErpClient.ErpVoucherResponse postVoucherThroughCircuitBreaker(
+		AccountingErpClient.ErpVoucherRequest erpRequest
+	) {
+		return erpCircuitBreaker.executeSupplier(() -> {
+			AccountingErpClient.ErpVoucherResponse rawResponse = erpClient.postVoucher(erpRequest);
+			if (rawResponse == null || rawResponse.externalVoucherNo() == null || rawResponse.externalVoucherNo().isBlank()) {
+				throw new IllegalStateException("ERP returned empty externalVoucherNo");
+			}
+			if (rawResponse.externalVoucherNo().length() > MAX_EXTERNAL_VOUCHER_NO_LENGTH) {
+				throw new IllegalStateException(
+					"ERP returned oversized externalVoucherNo length=" + rawResponse.externalVoucherNo().length()
+				);
+			}
+			return rawResponse;
+		});
+	}
+
+	private Optional<String> probeExistingVoucherOnErp(UUID tenantId, AccountingVoucher voucher) {
+		try {
+			AccountingErpClient.ErpVoucherLookupResponse lookup = erpClient.listVouchers(
+				tenantId,
+				voucher.businessDate().toString(),
+				voucher.idempotencyKey()
+			);
+			if (lookup == null || lookup.vouchers() == null) {
+				return Optional.empty();
+			}
+			return lookup.vouchers().stream()
+				.filter(storedVoucher -> voucher.idempotencyKey().equals(storedVoucher.idempotencyKey()))
+				.map(AccountingErpClient.ErpStoredVoucher::externalVoucherNo)
+				.filter(ErpVoucherGateway::isValidExternalVoucherNo)
+				.findFirst();
+		} catch (Exception probeException) {
+			log.debug("Read-before-retry ERP lookup skipped for voucherId={}: {}", voucher.id(), probeException.getMessage());
+			return Optional.empty();
+		}
+	}
+
+	private static boolean isValidExternalVoucherNo(String externalVoucherNo) {
+		return externalVoucherNo != null
+			&& !externalVoucherNo.isBlank()
+			&& externalVoucherNo.length() <= MAX_EXTERNAL_VOUCHER_NO_LENGTH;
+	}
+
+	private static VoucherDispatchService.ExternalErpVoucherSnapshot toExternalSnapshot(
+		AccountingErpClient.ErpStoredVoucher storedVoucher,
+		LocalDate fallbackDate
+	) {
+		String voucherNo = storedVoucher.externalVoucherNo() != null ? storedVoucher.externalVoucherNo() : "";
+		LocalDate date = storedVoucher.businessDate() != null ? storedVoucher.businessDate() : fallbackDate;
+		String entryType = storedVoucher.entryType() != null ? storedVoucher.entryType() : "ORIGINAL";
+		return new VoucherDispatchService.ExternalErpVoucherSnapshot(
+			voucherNo,
+			storedVoucher.idempotencyKey(),
+			date,
+			entryType,
+			storedVoucher.totalAmountKrw()
+		);
+	}
+
+	public sealed interface ErpDispatchAttemptResult
+		permits ErpPosted, ErpRecovered, ErpDeferred, ErpFailed {
+	}
+
+	public record ErpPosted(String externalVoucherNo) implements ErpDispatchAttemptResult {
+	}
+
+	public record ErpRecovered(String externalVoucherNo) implements ErpDispatchAttemptResult {
+	}
+
+	public record ErpDeferred(
+		@Nullable String metricOutcome,
+		String deferralReason,
+		@Nullable String warningMessage
+	) implements ErpDispatchAttemptResult {
+	}
+
+	public record ErpFailed(String errorReason) implements ErpDispatchAttemptResult {
+	}
+}

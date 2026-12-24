@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 리프레시 토큰 회전 및 재사용 시 세션 패밀리 전체 폐기, 역할 기반 접근 제어(TENANT_ADMIN vs FINANCE_VIEWER),
 //   시점별 정산 규칙 버전 소급 적용·복식부기 영속성, 웹훅 HMAC 서명·타임스탬프 허용 창 차단을 실제 DB에서 검증한다.
@@ -39,10 +39,10 @@ import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
-import com.settlebook.api.security.WebhookHmacSigner;
-import com.settlebook.api.settlement.engine.SettlementCalculationResult;
-import com.settlebook.api.settlement.engine.SettlementOrderInput;
-import com.settlebook.api.settlement.rule.SettlementRuleSpec;
+import com.settlebook.api.security.infra.crypto.WebhookHmacSigner;
+import com.settlebook.api.settlement.domain.engine.SettlementCalculationResult;
+import com.settlebook.api.settlement.domain.engine.SettlementOrderInput;
+import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
@@ -300,7 +300,7 @@ class M2SecurityAndRulesIntegrationTest {
 	}
 
 	@Autowired
-	private com.settlebook.api.settlement.service.TenantRuleService tenantRuleService;
+	private com.settlebook.api.settlement.application.TenantRuleService tenantRuleService;
 
 	@Test
 	void webhookChainRejectsForgedOrExpiredRequestsAndAcceptsValidHmac() throws Exception {

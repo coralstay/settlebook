@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 웹 콘솔에서 호출하는 GET /api/v1/labs/report와 POST /api/v1/labs/run이
 //   실제 PostgreSQL 18 + 외부 시뮬레이터 HTTP 프로토콜 위에서 7개 시나리오 모두 의도대로 통과하고
@@ -326,7 +326,7 @@ class ExperimentLabIntegrationTest {
 
 	@Test
 	void liveExecutionFailsClosedWhenExperimentEnabledIsFalseForProductionSafety() {
-		var disabledService = new com.settlebook.api.experiment.ExperimentLabService(
+		var disabledService = new com.settlebook.api.experiment.application.ExperimentLabService(
 			null, null, null, java.time.Clock.systemUTC(), false
 		);
 		org.assertj.core.api.Assertions.assertThatThrownBy(() -> disabledService.runScenario("C2"))

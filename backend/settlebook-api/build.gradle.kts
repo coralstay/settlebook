@@ -181,8 +181,8 @@ tasks.jacocoTestCoverageVerification {
 			element = "PACKAGE"
 			includes = listOf(
 				"com.settlebook.api.kernel",
-				"com.settlebook.api.settlement.engine",
-				"com.settlebook.api.settlement.rule"
+				"com.settlebook.api.settlement.domain.engine",
+				"com.settlebook.api.settlement.domain.rule"
 			)
 			limit {
 				counter = "LINE"
@@ -207,45 +207,45 @@ pitest {
 	targetClasses.set(
 		setOf(
 			"com.settlebook.api.kernel.*",
-			"com.settlebook.api.settlement.engine.*",
-			"com.settlebook.api.settlement.rule.*",
-			"com.settlebook.api.voucher.AccountingVoucher",
-			"com.settlebook.api.voucher.ErpClientProperties",
-			"com.settlebook.api.outbox.OutboxMessage",
-			"com.settlebook.api.outbox.VoucherCreatedEvent",
-			"com.settlebook.api.reconciliation.CsvExportFormatter",
-			"com.settlebook.api.reconciliation.ExternalReconciliationEvaluator",
-			"com.settlebook.api.reconciliation.ReconciliationSnapshot",
-			"com.settlebook.api.ingestion.NormalizedOrder",
-			"com.settlebook.api.ingestion.NormalizedDeliveryCommand",
-			"com.settlebook.api.ingestion.BaeminSimNormalizer",
-			"com.settlebook.api.ingestion.CoupangEatsSimNormalizer",
-			"com.settlebook.api.ingestion.YogiyoSimNormalizer",
-			"com.settlebook.api.ingestion.WebhookJsonExtractor",
-			"com.settlebook.api.ingestion.DailySettlementDelta",
-			"com.settlebook.api.admin.AdminSecretMasker",
-			"com.settlebook.api.security.TotpAuthenticator",
-			"com.settlebook.api.audit.SecurityAuditAnomalyAnalyzer",
-			"com.settlebook.api.order.PartialRefundCalculator",
-			"com.settlebook.api.analytics.AbExperimentStatistics",
-			"com.settlebook.api.analytics.AbStatisticalHypothesisTester",
-			"com.settlebook.api.analytics.TelemetrySampleAccumulators"
+			"com.settlebook.api.settlement.domain.engine.*",
+			"com.settlebook.api.settlement.domain.rule.*",
+			"com.settlebook.api.voucher.domain.AccountingVoucher",
+			"com.settlebook.api.voucher.infra.ErpClientProperties",
+			"com.settlebook.api.outbox.domain.OutboxMessage",
+			"com.settlebook.api.outbox.domain.VoucherCreatedEvent",
+			"com.settlebook.api.reconciliation.application.CsvExportFormatter",
+			"com.settlebook.api.reconciliation.application.ExternalReconciliationEvaluator",
+			"com.settlebook.api.reconciliation.domain.ReconciliationSnapshot",
+			"com.settlebook.api.ingestion.domain.NormalizedOrder",
+			"com.settlebook.api.ingestion.domain.NormalizedDeliveryCommand",
+			"com.settlebook.api.ingestion.infra.BaeminSimNormalizer",
+			"com.settlebook.api.ingestion.infra.CoupangEatsSimNormalizer",
+			"com.settlebook.api.ingestion.infra.YogiyoSimNormalizer",
+			"com.settlebook.api.ingestion.infra.WebhookJsonExtractor",
+			"com.settlebook.api.ingestion.domain.DailySettlementDelta",
+			"com.settlebook.api.admin.application.AdminSecretMasker",
+			"com.settlebook.api.security.infra.crypto.TotpAuthenticator",
+			"com.settlebook.api.audit.application.SecurityAuditAnomalyAnalyzer",
+			"com.settlebook.api.order.domain.PartialRefundCalculator",
+			"com.settlebook.api.analytics.application.AbExperimentStatistics",
+			"com.settlebook.api.analytics.application.AbStatisticalHypothesisTester",
+			"com.settlebook.api.analytics.application.TelemetrySampleAccumulators"
 		)
 	)
 	targetTests.set(
 		setOf(
 			"com.settlebook.api.DomainModelInvariantTest",
 			"com.settlebook.api.FailurePointSafeguardTest",
-			"com.settlebook.api.ingestion.YogiyoSimNormalizerPropertyAndUnitTest",
-			"com.settlebook.api.outbox.OutboxAndSubscriberSafeguardTest",
-			"com.settlebook.api.reconciliation.CsvExportFormatterPropertyTest",
-			"com.settlebook.api.reconciliation.ExternalReconciliationEvaluatorUnitTest",
-			"com.settlebook.api.settlement.engine.*",
-			"com.settlebook.api.admin.AdminSecretMaskerPropertyTest",
-			"com.settlebook.api.security.TotpAuthenticatorTest",
-			"com.settlebook.api.audit.SecurityAuditAnomalyAnalyzerTest",
-			"com.settlebook.api.order.PartialRefundCalculatorTest",
-			"com.settlebook.api.analytics.AbExperimentStatisticsTest"
+			"com.settlebook.api.ingestion.infra.YogiyoSimNormalizerPropertyAndUnitTest",
+			"com.settlebook.api.outbox.application.OutboxAndSubscriberSafeguardTest",
+			"com.settlebook.api.reconciliation.application.CsvExportFormatterPropertyTest",
+			"com.settlebook.api.reconciliation.application.ExternalReconciliationEvaluatorUnitTest",
+			"com.settlebook.api.settlement.domain.engine.*",
+			"com.settlebook.api.admin.application.AdminSecretMaskerPropertyTest",
+			"com.settlebook.api.security.infra.crypto.TotpAuthenticatorTest",
+			"com.settlebook.api.audit.application.SecurityAuditAnomalyAnalyzerTest",
+			"com.settlebook.api.order.domain.PartialRefundCalculatorTest",
+			"com.settlebook.api.analytics.application.AbExperimentStatisticsTest"
 		)
 	)
 	threads.set(4)

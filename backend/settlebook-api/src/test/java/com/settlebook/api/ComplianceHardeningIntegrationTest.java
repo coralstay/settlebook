@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 개인정보의 안전성 확보조치 기준 제5조(권한 변경 3년 보관·연속 실패 접근 제한·해제 통제), 제8조(5대 항목
 //   접속기록·다운로드 기록·위변조 방지·점검 조회), KISA 비밀번호 작성규칙, 클라우드컴퓨팅법 제26~27조(저장 리전 고지·
@@ -36,10 +36,10 @@ import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
-import com.settlebook.api.security.TotpAuthenticator;
-import com.settlebook.api.security.WebhookHmacSigner;
-import com.settlebook.api.settlement.rule.SettlementRuleSpec;
-import com.settlebook.api.settlement.service.TenantRuleService;
+import com.settlebook.api.security.infra.crypto.TotpAuthenticator;
+import com.settlebook.api.security.infra.crypto.WebhookHmacSigner;
+import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
+import com.settlebook.api.settlement.application.TenantRuleService;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import java.time.Instant;
 import java.util.List;

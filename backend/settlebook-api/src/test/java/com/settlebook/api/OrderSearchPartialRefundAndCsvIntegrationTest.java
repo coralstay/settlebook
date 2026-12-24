@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 주문 검색 필터·1:1 추적, 부분 환불 시 복식부기 균형·부가세 안분·마감 기간 차단·과환불 차단·웹훅 전액 취소 이중 환불 차단·
 //   3자 대사 0원 일치, 그리고 Excel 호환 UTF-8 BOM + OWASP CSV 수식 주입 방어가 실제 PostgreSQL 18과 HTTP API에서 깨지지 않는지 검증해야 한다.
@@ -30,10 +30,10 @@ import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
-import com.settlebook.api.ingestion.DeliveryEventIngestionService;
-import com.settlebook.api.outbox.OutboxRelayWorker;
-import com.settlebook.api.settlement.rule.SettlementRuleSpec;
-import com.settlebook.api.settlement.service.TenantRuleService;
+import com.settlebook.api.ingestion.application.DeliveryEventIngestionService;
+import com.settlebook.api.outbox.application.OutboxRelayWorker;
+import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
+import com.settlebook.api.settlement.application.TenantRuleService;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;

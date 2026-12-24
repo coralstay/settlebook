@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] Settlebook 운영 장애 포인트인 64비트 정수 절삭, 컬럼 길이 초과 409 오판, 계정과목 중복으로 인한 3자 대사 거짓 불일치,
 //   수년 치 파티션 풀스캔, 잘못된 회로 차단기 설정이 회귀하지 않도록 경계값 단위 테스트로 고정해야 한다.
@@ -23,21 +23,21 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleRepository;
-import com.settlebook.api.ingestion.BaeminSimNormalizer;
-import com.settlebook.api.ingestion.CoupangEatsSimNormalizer;
-import com.settlebook.api.ingestion.DeliveryEventIngestionService;
-import com.settlebook.api.ingestion.DeliveryPlatformNormalizerRegistry;
-import com.settlebook.api.ingestion.NormalizedDeliveryCommand;
+import com.settlebook.api.ingestion.infra.BaeminSimNormalizer;
+import com.settlebook.api.ingestion.infra.CoupangEatsSimNormalizer;
+import com.settlebook.api.ingestion.application.DeliveryEventIngestionService;
+import com.settlebook.api.ingestion.domain.DeliveryPlatformNormalizerRegistry;
+import com.settlebook.api.ingestion.domain.NormalizedDeliveryCommand;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.MoneyKrw;
-import com.settlebook.api.reconciliation.ReconciliationService;
-import com.settlebook.api.reconciliation.ReconciliationSnapshot;
-import com.settlebook.api.reconciliation.SettlementReportService;
-import com.settlebook.api.settlement.engine.SettlementCalculationEngine;
-import com.settlebook.api.settlement.rule.SettlementRuleSpec;
-import com.settlebook.api.settlement.service.TenantRuleService;
+import com.settlebook.api.reconciliation.application.ReconciliationService;
+import com.settlebook.api.reconciliation.domain.ReconciliationSnapshot;
+import com.settlebook.api.reconciliation.application.SettlementReportService;
+import com.settlebook.api.settlement.domain.engine.SettlementCalculationEngine;
+import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
+import com.settlebook.api.settlement.application.TenantRuleService;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
-import com.settlebook.api.voucher.ErpClientProperties;
+import com.settlebook.api.voucher.infra.ErpClientProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;

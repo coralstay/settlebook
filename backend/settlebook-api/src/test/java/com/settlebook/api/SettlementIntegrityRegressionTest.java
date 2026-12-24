@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 정산 파이프라인의 20건 정합성·DDD·JPA 결함 수정(공백 주문번호 정규화, 동일 시각 마감/재개봉 단조 시퀀스,
 //   교차 월 취소/환불 누진 격리, 마감 전 미발행 전표 차단, 충돌 eventId 409 거부, 역일자 취소/환불 차단,
@@ -21,7 +21,7 @@ package com.settlebook.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.settlebook.api.accounting.AccountingPeriodService;
+import com.settlebook.api.accounting.application.AccountingPeriodService;
 import com.settlebook.api.domain.order.NormalizedOrderJpaRepository;
 import com.settlebook.api.domain.order.OrderCancellationEventJpaRepository;
 import com.settlebook.api.domain.order.OrderRefundEventJpaRepository;
@@ -29,16 +29,16 @@ import com.settlebook.api.domain.tenant.StoreEntity;
 import com.settlebook.api.domain.tenant.StoreRepository;
 import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
-import com.settlebook.api.ingestion.DeliveryEventIngestionService;
-import com.settlebook.api.order.OrderSearchCriteria;
-import com.settlebook.api.order.OrderService;
-import com.settlebook.api.outbox.OutboxRelayWorker;
-import com.settlebook.api.reconciliation.ExternalReconciliationEvaluator;
-import com.settlebook.api.reconciliation.ReconciliationService;
-import com.settlebook.api.settlement.rule.SettlementRuleSpec;
-import com.settlebook.api.settlement.service.TenantRuleService;
+import com.settlebook.api.ingestion.application.DeliveryEventIngestionService;
+import com.settlebook.api.order.application.OrderSearchCriteria;
+import com.settlebook.api.order.application.OrderService;
+import com.settlebook.api.outbox.application.OutboxRelayWorker;
+import com.settlebook.api.reconciliation.application.ExternalReconciliationEvaluator;
+import com.settlebook.api.reconciliation.application.ReconciliationService;
+import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
+import com.settlebook.api.settlement.application.TenantRuleService;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
-import com.settlebook.api.voucher.VoucherDispatchService;
+import com.settlebook.api.voucher.application.VoucherDispatchService;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;

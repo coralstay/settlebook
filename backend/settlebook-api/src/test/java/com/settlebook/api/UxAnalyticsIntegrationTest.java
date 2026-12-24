@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 프론트엔드 클릭·스크롤·Web Vitals 수집과 OpenFeature A/B 리포트 집계가 실제 PostgreSQL 18 RLS,
 //   불변 트리거, JWT 인증, 코호트 변형 귀속 및 CSV 수식 주입 방어 아래 정확히 동작하는지 검증해야 한다.
@@ -32,7 +32,7 @@ import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
-import com.settlebook.api.feature.CapabilitiesController;
+import com.settlebook.api.feature.api.CapabilitiesController;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

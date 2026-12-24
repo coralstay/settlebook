@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 원장-ERP-일별정산 삼자 대사의 불일치 탐지 및 릴레이 후 일치(0원 오차), 월별 파티션 경계를 넘는 키셋 페이지네이션 무중복 순회,
 //   OpenAPI 문서 제공, 그리고 24만 행 대칭 LOGGED 테이블에서 복합 인덱스·키셋 탐색·월별 RANGE 파티션 프루닝의 개별 기여도를
@@ -32,11 +32,11 @@ import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
-import com.settlebook.api.ingestion.DeliveryEventIngestionService;
-import com.settlebook.api.outbox.OutboxRelayWorker;
-import com.settlebook.api.reconciliation.SettlementReportService;
-import com.settlebook.api.settlement.rule.SettlementRuleSpec;
-import com.settlebook.api.settlement.service.TenantRuleService;
+import com.settlebook.api.ingestion.application.DeliveryEventIngestionService;
+import com.settlebook.api.outbox.application.OutboxRelayWorker;
+import com.settlebook.api.reconciliation.application.SettlementReportService;
+import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
+import com.settlebook.api.settlement.application.TenantRuleService;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;

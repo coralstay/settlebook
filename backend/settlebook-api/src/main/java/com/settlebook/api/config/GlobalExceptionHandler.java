@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 인증·인가 실패, 입력 검증 오류, 잘못된 JSON 요청, 자원 미존재, 도메인 상태 충돌, 미처리 내부 오류를
 //   컨트롤러마다 중복 처리하지 않고 내부 클래스명·스택 트레이스 노출 없이 RFC 9457 ProblemDetail로 반환해야 한다.
@@ -19,10 +19,10 @@
 
 package com.settlebook.api.config;
 
-import com.settlebook.api.audit.AuditEventCommand;
-import com.settlebook.api.audit.SecurityAuditService;
-import com.settlebook.api.feature.FeatureDisabledException;
-import com.settlebook.api.security.MfaRequiredException;
+import com.settlebook.api.audit.application.AuditEventCommand;
+import com.settlebook.api.audit.application.SecurityAuditService;
+import com.settlebook.api.feature.domain.FeatureDisabledException;
+import com.settlebook.api.security.application.MfaRequiredException;
 import com.settlebook.api.tenancy.TenantContext;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.OptimisticLockException;

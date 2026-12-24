@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-24'
 // ---
 // [왜] VoucherGrouping.DAILY_STORE_BATCH 규칙에서 다수 주문이 매장별 1건의 합산 ERP 전표로 정확히 통합·전송되고
 //   1계층/2계층 3자 대사가 0원 일치하는지, 병렬 배치 생성 호출이 중복 전표를 만들지 않는지,
@@ -33,14 +33,14 @@ import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
-import com.settlebook.api.ingestion.DeliveryEventIngestionService;
-import com.settlebook.api.outbox.OutboxRelayWorker;
-import com.settlebook.api.reconciliation.ReconciliationService;
-import com.settlebook.api.security.WebhookHmacSigner;
-import com.settlebook.api.settlement.rule.SettlementRuleSpec;
-import com.settlebook.api.settlement.service.TenantRuleService;
+import com.settlebook.api.ingestion.application.DeliveryEventIngestionService;
+import com.settlebook.api.outbox.application.OutboxRelayWorker;
+import com.settlebook.api.reconciliation.application.ReconciliationService;
+import com.settlebook.api.security.infra.crypto.WebhookHmacSigner;
+import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
+import com.settlebook.api.settlement.application.TenantRuleService;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
-import com.settlebook.api.voucher.VoucherDispatchService;
+import com.settlebook.api.voucher.application.VoucherDispatchService;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;

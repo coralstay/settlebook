@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 배민·쿠팡이츠 상이 스키마 정규화, 3회 중복 웹훅 멱등 무시, 주문 취소 역분개와 일별 정산 0원 상계,
 //   외부 ERP 503 장애 시 Resilience4j 서킷 브레이커 개방·자동 복구·실패 전표 일괄 재전송(오차 0원)을 종단 검증한다.
@@ -35,12 +35,12 @@ import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
-import com.settlebook.api.outbox.OutboxRelayWorker;
-import com.settlebook.api.security.WebhookHmacSigner;
-import com.settlebook.api.settlement.rule.SettlementRuleSpec;
-import com.settlebook.api.settlement.service.TenantRuleService;
+import com.settlebook.api.outbox.application.OutboxRelayWorker;
+import com.settlebook.api.security.infra.crypto.WebhookHmacSigner;
+import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
+import com.settlebook.api.settlement.application.TenantRuleService;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
-import com.settlebook.api.voucher.VoucherDispatchService;
+import com.settlebook.api.voucher.application.VoucherDispatchService;
 import com.sun.net.httpserver.HttpServer;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.io.IOException;

@@ -1,6 +1,6 @@
 // ---
 // title: settlebook-api/test/ArchitectureBoundaryTest
-// description: '계층 경계·순수 공유 커널·DDD+JPA+jOOQ 책임 분리·모듈러 모놀리스 4개 컨텍스트 경계·보안·무순환을 강제하는 ArchUnit 43규칙 테스트'
+// description: '계층 경계·순수 공유 커널·DDD+JPA+jOOQ 책임 분리·모듈러 모놀리스 4개 컨텍스트 경계·DDD 의존성 역전·보안·무순환을 강제하는 ArchUnit 49규칙 테스트'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
@@ -29,26 +29,26 @@ import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_USE_JODATIME;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
-import com.settlebook.api.accounting.AccountingPeriodService;
-import com.settlebook.api.caching.SharedKeyValueCachePort;
-import com.settlebook.api.caching.TwoTierCacheService;
+import com.settlebook.api.accounting.application.AccountingPeriodService;
+import com.settlebook.api.caching.domain.SharedKeyValueCachePort;
+import com.settlebook.api.caching.application.TwoTierCacheService;
 import com.settlebook.api.domain.settlement.DailyStoreSettlementEntity;
-import com.settlebook.api.ingestion.DailySettlementDelta;
-import com.settlebook.api.ingestion.DeliveryEventIngestionService;
-import com.settlebook.api.ingestion.NormalizedOrder;
-import com.settlebook.api.maintenance.MaintenanceRetentionWorker;
-import com.settlebook.api.order.OrderService;
-import com.settlebook.api.outbox.OutboxMessage;
-import com.settlebook.api.outbox.OutboxRelayWorker;
-import com.settlebook.api.reconciliation.ReconciliationService;
-import com.settlebook.api.reconciliation.ReconciliationSnapshot;
-import com.settlebook.api.reconciliation.SettlementReportService;
-import com.settlebook.api.security.AuthController;
-import com.settlebook.api.security.JwksController;
+import com.settlebook.api.ingestion.domain.DailySettlementDelta;
+import com.settlebook.api.ingestion.application.DeliveryEventIngestionService;
+import com.settlebook.api.ingestion.domain.NormalizedOrder;
+import com.settlebook.api.maintenance.application.MaintenanceRetentionWorker;
+import com.settlebook.api.order.application.OrderService;
+import com.settlebook.api.outbox.domain.OutboxMessage;
+import com.settlebook.api.outbox.application.OutboxRelayWorker;
+import com.settlebook.api.reconciliation.application.ReconciliationService;
+import com.settlebook.api.reconciliation.domain.ReconciliationSnapshot;
+import com.settlebook.api.reconciliation.application.SettlementReportService;
+import com.settlebook.api.security.api.AuthController;
+import com.settlebook.api.security.api.JwksController;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
-import com.settlebook.api.voucher.AccountingErpClient;
-import com.settlebook.api.voucher.AccountingVoucher;
-import com.settlebook.api.voucher.VoucherDispatchService;
+import com.settlebook.api.voucher.infra.AccountingErpClient;
+import com.settlebook.api.voucher.domain.AccountingVoucher;
+import com.settlebook.api.voucher.application.VoucherDispatchService;
 import com.tngtech.archunit.core.domain.JavaCall;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
@@ -124,7 +124,7 @@ class ArchitectureBoundaryTest {
 
 	@ArchTest
 	static final ArchRule pureFunctionalSettlementCoreMustHaveZeroIoOrFrameworkLeakage = noClasses()
-		.that().resideInAnyPackage("..settlement.engine..", "..settlement.rule..")
+		.that().resideInAnyPackage("..settlement.domain.engine..", "..settlement.domain.rule..")
 		.should().dependOnClassesThat().resideInAnyPackage(
 			"jakarta.persistence..",
 			"org.jooq..",
@@ -140,7 +140,7 @@ class ArchitectureBoundaryTest {
 
 	@ArchTest
 	static final ArchRule noFloatingPointFieldsInSettlementCoreKernelOrDomain = fields()
-		.that().areDeclaredInClassesThat().resideInAnyPackage("..kernel..", "..settlement.engine..", "..settlement.rule..", "..domain..", "..order..")
+		.that().areDeclaredInClassesThat().resideInAnyPackage("..kernel..", "..settlement.domain..", "..domain..", "..order..")
 		.should().notHaveRawType(float.class)
 		.andShould().notHaveRawType(Float.class)
 		.andShould().notHaveRawType(double.class)
@@ -162,7 +162,7 @@ class ArchitectureBoundaryTest {
 			"com.settlebook.api.voucher..",
 			"com.settlebook.api.reconciliation..",
 			"com.settlebook.api.settlement.api..",
-			"com.settlebook.api.settlement.service..",
+			"com.settlebook.api.settlement.application..",
 			"com.settlebook.api.config.."
 		);
 
@@ -639,4 +639,75 @@ class ArchitectureBoundaryTest {
 			"..security.."
 		)
 		.because("Caching infrastructure must remain a pure leaf package with zero upward dependencies on business contexts (ADR-0007)");
+
+	// =========================================================================
+	// Rules 46-48: DDD-1 Package Layering & Dependency Inversion (ADR-0008)
+	// =========================================================================
+
+	@ArchTest
+	static final ArchRule moduleDomainLayersMustStayPureAndEnforceDependencyInversion = noClasses()
+		.that().resideInAPackage("com.settlebook.api.*.domain..")
+		.should().dependOnClassesThat().resideInAnyPackage(
+			"com.settlebook.api.*.api..",
+			"com.settlebook.api.*.application..",
+			"com.settlebook.api.*.infra..",
+			"jakarta.persistence..",
+			"org.jooq..",
+			"org.springframework.web..",
+			"org.springframework.data..",
+			"org.springframework.jdbc.."
+		)
+		.because("Module-internal domain packages must depend on neither outer api/application/infra layers nor persistence/web frameworks (ADR-0008)");
+
+	@ArchTest
+	static final ArchRule crossModuleInfrastructureAdaptersMustRemainEncapsulated = classes()
+		.that().resideInAPackage("com.settlebook.api..")
+		.and().resideOutsideOfPackages("com.settlebook.api.config..", "..jooq..", "..proto..")
+		.should(new ArchCondition<>("never depend on another module's internal infra package") {
+			@Override
+			public void check(JavaClass item, ConditionEvents events) {
+				String sourceModule = extractTopLevelModule(item.getPackageName());
+				if (sourceModule == null) {
+					return;
+				}
+				for (var dependency : item.getDirectDependenciesFromSelf()) {
+					String targetPkg = dependency.getTargetClass().getPackageName();
+					if (!targetPkg.contains(".infra")) {
+						continue;
+					}
+					String targetModule = extractTopLevelModule(targetPkg);
+					if (targetModule != null && !targetModule.equals(sourceModule)) {
+						events.add(SimpleConditionEvent.violated(
+							item,
+							item.getFullName() + " in module '" + sourceModule
+								+ "' illegally depends on infra type " + dependency.getTargetClass().getFullName()
+								+ " in module '" + targetModule + "'"
+						));
+					}
+				}
+			}
+		})
+		.because("Each module's infra adapters (jOOQ repositories, external HTTP/gRPC/Valkey clients, filters) must stay private to that module (ADR-0008)");
+
+	@ArchTest
+	static final ArchRule apiAndInfraLayersMustNotDependDirectlyOnEachOther = noClasses()
+		.that().resideInAPackage("com.settlebook.api.*.api..")
+		.should().dependOnClassesThat().resideInAPackage("com.settlebook.api.*.infra..")
+		.because("Presentation api controllers must route through application services rather than directly invoking infra adapters (ADR-0008)");
+
+	@ArchTest
+	static final ArchRule infraAdaptersMustNotDependOnPresentationApiLayer = noClasses()
+		.that().resideInAPackage("com.settlebook.api.*.infra..")
+		.should().dependOnClassesThat().resideInAPackage("com.settlebook.api.*.api..")
+		.because("Infrastructure adapters must never depend upward on HTTP presentation controllers (ADR-0008)");
+
+	private static String extractTopLevelModule(String packageName) {
+		String prefix = "com.settlebook.api.";
+		if (!packageName.startsWith(prefix)) {
+			return null;
+		}
+		String remainder = packageName.substring(prefix.length());
+		int dot = remainder.indexOf('.');
+		return dot < 0 ? remainder : remainder.substring(0, dot);
+	}
 }

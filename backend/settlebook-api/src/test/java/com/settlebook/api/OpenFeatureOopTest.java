@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-24'
 // ---
 // [왜] settlebook의 CNCF OpenFeature 기반 객체지향 피처 플래그 계층(Java 25 sealed ActivationRule,
 //   단조 SHA-256 비율, Micrometer+SLF4J Hook, Strategy 패턴 라우터, 임시 플래그 만료 감사)이
@@ -25,18 +25,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.settlebook.api.config.GlobalExceptionHandler;
-import com.settlebook.api.feature.ActivationRule;
-import com.settlebook.api.feature.AuditTelemetryHook;
-import com.settlebook.api.feature.CapabilitiesController;
-import com.settlebook.api.feature.FeatureFlagDefinition;
-import com.settlebook.api.feature.FeatureFlagService;
-import com.settlebook.api.feature.FeatureGuardInterceptor;
-import com.settlebook.api.feature.FeatureKey;
-import com.settlebook.api.feature.FeatureProperties;
-import com.settlebook.api.feature.FeatureStrategyRouter;
-import com.settlebook.api.feature.FlagLifecycleAuditor;
-import com.settlebook.api.feature.OpenFeatureConfig;
-import com.settlebook.api.feature.ProgrammableOpenFeatureProvider;
+import com.settlebook.api.feature.domain.ActivationRule;
+import com.settlebook.api.feature.infra.AuditTelemetryHook;
+import com.settlebook.api.feature.api.CapabilitiesController;
+import com.settlebook.api.feature.domain.FeatureFlagDefinition;
+import com.settlebook.api.feature.application.FeatureFlagService;
+import com.settlebook.api.feature.infra.FeatureGuardInterceptor;
+import com.settlebook.api.feature.domain.FeatureKey;
+import com.settlebook.api.feature.infra.FeatureProperties;
+import com.settlebook.api.feature.application.FeatureStrategyRouter;
+import com.settlebook.api.feature.application.FlagLifecycleAuditor;
+import com.settlebook.api.feature.infra.OpenFeatureConfig;
+import com.settlebook.api.feature.application.ProgrammableOpenFeatureProvider;
 import com.settlebook.api.tenancy.TenantContext;
 import dev.openfeature.sdk.Client;
 import dev.openfeature.sdk.ErrorCode;
