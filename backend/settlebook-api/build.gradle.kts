@@ -51,6 +51,8 @@ dependencies {
 	implementation("com.google.cloud:spring-cloud-gcp-starter-pubsub")
 	implementation("org.flywaydb:flyway-database-postgresql")
 	implementation("org.springframework.cloud:spring-cloud-starter-circuitbreaker-resilience4j")
+	implementation("com.github.ben-manes.caffeine:caffeine")
+	implementation("io.lettuce:lettuce-core")
 	implementation("dev.openfeature:sdk:1.23.0")
 	implementation("io.grpc:grpc-netty-shaded")
 	implementation("io.grpc:grpc-protobuf")

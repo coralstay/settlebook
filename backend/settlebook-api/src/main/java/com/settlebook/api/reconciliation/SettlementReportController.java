@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 프랜차이즈 관리자와 재무 열람자가 테넌트 격리 범위 안에서 매장·정산·복식부기 원장을 조회하고 CSV 파일로 내보낼 읽기 API가 필요하다.
 // [동작] GET /api/v1/reports 아래 stores, daily-settlements, ledgers 및 CSV 내보내기 2종 엔드포인트를 @PreAuthorize로 보호하고
@@ -15,11 +15,14 @@
 
 package com.settlebook.api.reconciliation;
 
+import com.settlebook.api.caching.CacheLookupResult;
 import com.settlebook.api.tenancy.TenantContext;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
+import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -34,10 +37,26 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 @RestController
 @RequestMapping("/api/v1/reports")
-@RequiredArgsConstructor
 public class SettlementReportController {
 
+	private static final String OPEN_FINANCIAL_BYPASS_STATUS =
+		"settlebook-policy; fwd=bypass; detail=\"open-financial-no-cache\"";
+
 	private final SettlementReportService reportService;
+	private final @Nullable ClosedMonthSummaryService closedMonthSummaryService;
+
+	public SettlementReportController(SettlementReportService reportService) {
+		this(reportService, null);
+	}
+
+	@Autowired
+	public SettlementReportController(
+		SettlementReportService reportService,
+		@Nullable ClosedMonthSummaryService closedMonthSummaryService
+	) {
+		this.reportService = reportService;
+		this.closedMonthSummaryService = closedMonthSummaryService;
+	}
 
 	@GetMapping("/stores")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
@@ -49,16 +68,41 @@ public class SettlementReportController {
 
 	@GetMapping("/daily-settlements")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
-	public List<SettlementReportService.DailySettlementView> listDailySettlements(
+	public ResponseEntity<List<SettlementReportService.DailySettlementView>> listDailySettlements(
 		@RequestParam(name = "from", required = false) LocalDate from,
 		@RequestParam(name = "to", required = false) LocalDate to,
 		@RequestParam(name = "storeId", required = false) UUID storeId,
 		@RequestParam(name = "platformCode", required = false) String platformCode,
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
-		return reportService.listDailyStoreSettlements(
-			TenantContext.resolveRequired(requestedTenantId), from, to, storeId, platformCode
-		);
+		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
+		CacheLookupResult<List<SettlementReportService.DailySettlementView>> lookupResult =
+			resolveDailySettlements(tenantId, from, to, storeId, platformCode);
+		List<SettlementReportService.DailySettlementView> rows =
+			lookupResult.value() != null ? lookupResult.value() : List.of();
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.header("CDN-Cache-Control", "no-store")
+			.header("Cache-Status", lookupResult.toRfc9211CacheStatusHeader())
+			.header("Server-Timing", lookupResult.toServerTimingHeader())
+			.body(rows);
+	}
+
+	private CacheLookupResult<List<SettlementReportService.DailySettlementView>> resolveDailySettlements(
+		UUID tenantId,
+		@Nullable LocalDate from,
+		@Nullable LocalDate to,
+		@Nullable UUID storeId,
+		@Nullable String platformCode
+	) {
+		if (closedMonthSummaryService != null) {
+			return closedMonthSummaryService.listDailySettlementsWithCaching(tenantId, from, to, storeId, platformCode);
+		}
+		long startNanos = System.nanoTime();
+		List<SettlementReportService.DailySettlementView> rows =
+			reportService.listDailyStoreSettlements(tenantId, from, to, storeId, platformCode);
+		long durationMicros = Math.max(1L, TimeUnit.NANOSECONDS.toMicros(System.nanoTime() - startNanos));
+		return CacheLookupResult.bypassOpenFinancial(rows, durationMicros);
 	}
 
 	@GetMapping("/ledgers")
@@ -75,7 +119,9 @@ public class SettlementReportController {
 			TenantContext.resolveRequired(requestedTenantId), from, to, cursorDate, cursorId, limit
 		);
 		ResponseEntity.BodyBuilder response = ResponseEntity.ok()
-			.cacheControl(CacheControl.noStore().cachePrivate());
+			.cacheControl(CacheControl.noStore().cachePrivate())
+			.header("CDN-Cache-Control", "no-store")
+			.header("Cache-Status", OPEN_FINANCIAL_BYPASS_STATUS);
 		if (page.hasNext() && page.nextCursorDate() != null && page.nextCursorId() != null) {
 			UriComponentsBuilder nextUri = UriComponentsBuilder.fromPath("/api/v1/reports/ledgers")
 				.queryParam("limit", Math.max(1, Math.min(limit, 100)))

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 마감된 영업일의 과거 원장·대사 집계가 변조되지 않도록 기간 잠금과 변경 감사 이력을 제공하고,
 //   수동 보정 분개 발행은 ManualAdjustmentService로, 승인 정책은 AccountingApprovalPolicy로 분리해 단일 책임을 유지한다.
@@ -21,6 +21,7 @@ import com.settlebook.api.audit.SecurityAuditService;
 import com.settlebook.api.domain.settlement.AccountingPeriodEntity;
 import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.kernel.event.AccountingPeriodChangedEvent;
 import com.settlebook.api.tenancy.AuthenticatedActor;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -34,8 +35,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.NonNull;
-import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 /**
@@ -43,7 +45,6 @@ import org.springframework.stereotype.Service;
  * and delegating open-period manual ADJUSTMENT posting to ManualAdjustmentService.
  */
 @Service
-@RequiredArgsConstructor
 public class AccountingPeriodService {
 
 	public static final String ACTION_CLOSED = "CLOSED";
@@ -58,6 +59,49 @@ public class AccountingPeriodService {
 	private final TenantTransactionExecutor tenantTx;
 	private final SecurityAuditService securityAuditService;
 	private final Clock clock;
+	private final @Nullable ApplicationEventPublisher eventPublisher;
+
+	public AccountingPeriodService(
+		AccountingPeriodJpaRepository accountingPeriodJpaRepository,
+		AccountingAdjustmentRepository adjustmentRepository,
+		AccountingApprovalPolicy approvalPolicy,
+		@Nullable ManualAdjustmentService manualAdjustmentService,
+		TenantTransactionExecutor tenantTx,
+		SecurityAuditService securityAuditService,
+		Clock clock
+	) {
+		this(
+			accountingPeriodJpaRepository,
+			adjustmentRepository,
+			approvalPolicy,
+			manualAdjustmentService,
+			tenantTx,
+			securityAuditService,
+			clock,
+			null
+		);
+	}
+
+	@Autowired
+	public AccountingPeriodService(
+		AccountingPeriodJpaRepository accountingPeriodJpaRepository,
+		AccountingAdjustmentRepository adjustmentRepository,
+		AccountingApprovalPolicy approvalPolicy,
+		@Nullable ManualAdjustmentService manualAdjustmentService,
+		TenantTransactionExecutor tenantTx,
+		SecurityAuditService securityAuditService,
+		Clock clock,
+		@Nullable ApplicationEventPublisher eventPublisher
+	) {
+		this.accountingPeriodJpaRepository = accountingPeriodJpaRepository;
+		this.adjustmentRepository = adjustmentRepository;
+		this.approvalPolicy = approvalPolicy;
+		this.manualAdjustmentService = manualAdjustmentService;
+		this.tenantTx = tenantTx;
+		this.securityAuditService = securityAuditService;
+		this.clock = clock;
+		this.eventPublisher = eventPublisher;
+	}
 
 	public AccountingPeriodStatusView getPeriodStatus(@NonNull UUID tenantId, @NonNull String actorRole) {
 		boolean dualApprovalRequired = approvalPolicy.isDualApprovalRequired(tenantId, actorRole);
@@ -111,6 +155,7 @@ public class AccountingPeriodService {
 				SecurityAuditService.OUTCOME_SUCCESS,
 				"closedThrough=" + closedThroughDate + ",previous=" + previousClosed + ",seq=" + nextSeq + ",mode=" + MODE_SOLO
 			));
+			publishPeriodChangedEvent(tenantId, nextSeq, ACTION_CLOSED, closedThroughDate, now);
 			return AccountingPeriodEventView.from(saved);
 		});
 	}
@@ -156,6 +201,7 @@ public class AccountingPeriodService {
 				"newClosedThrough=" + newClosedThroughDate + ",previous=" + previousClosed
 					+ ",seq=" + nextSeq + ",mode=" + approvalMode + ",approver=" + verifiedApproverId
 			));
+			publishPeriodChangedEvent(tenantId, nextSeq, ACTION_REOPENED, newClosedThroughDate, now);
 			return AccountingPeriodEventView.from(saved);
 		});
 	}
@@ -173,6 +219,20 @@ public class AccountingPeriodService {
 		return manualAdjustmentService.createManualAdjustment(
 			tenantId, new AuthenticatedActor(actorUserId, actorEmail, actorRole), cmd
 		);
+	}
+
+	private void publishPeriodChangedEvent(
+		UUID tenantId,
+		long sequenceNo,
+		String action,
+		@Nullable LocalDate closedThroughDate,
+		Instant occurredAt
+	) {
+		if (eventPublisher != null) {
+			eventPublisher.publishEvent(
+				new AccountingPeriodChangedEvent(tenantId, sequenceNo, action, closedThroughDate, occurredAt)
+			);
+		}
 	}
 
 	private void validateClosePreconditions(

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 컨테이너를 띄우는 통합 테스트 전 단계에서 컨트롤러 라우팅, 보안 쿠키 속성, 캐시 제어, ETag 304, Link rel="next",
 //   RFC 9457 오류 응답 정제를 1초 미만 피드백으로 검증해야 한다.
@@ -140,11 +140,17 @@ class WebMvcSliceTest {
 		mvc.perform(get("/api/v1/rules"))
 			.andExpect(status().isOk())
 			.andExpect(header().string(HttpHeaders.ETAG, expectedEtag))
-			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("private")));
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("private")))
+			.andExpect(header().string("CDN-Cache-Control", "no-store"))
+			.andExpect(header().exists("Cache-Status"))
+			.andExpect(header().exists("Server-Timing"));
 
 		mvc.perform(get("/api/v1/rules").header(HttpHeaders.IF_NONE_MATCH, expectedEtag))
 			.andExpect(status().isNotModified())
-			.andExpect(header().string(HttpHeaders.ETAG, expectedEtag));
+			.andExpect(header().string(HttpHeaders.ETAG, expectedEtag))
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
+			.andExpect(header().string("CDN-Cache-Control", "no-store"));
 
 		// Verify DataIntegrityViolationException translates to sanitized RFC 9457 409 Conflict
 		when(ruleService.resolveEffectiveRule(eq(tenantId), any()))
@@ -176,6 +182,8 @@ class WebMvcSliceTest {
 			.andExpect(status().isOk())
 			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
 			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("private")))
+			.andExpect(header().string("CDN-Cache-Control", "no-store"))
+			.andExpect(header().string("Cache-Status", containsString("open-financial-no-cache")))
 			.andExpect(header().string(HttpHeaders.LINK, containsString("rel=\"next\"")))
 			.andExpect(header().string(HttpHeaders.LINK, containsString("cursorId=" + cursorId)));
 	}

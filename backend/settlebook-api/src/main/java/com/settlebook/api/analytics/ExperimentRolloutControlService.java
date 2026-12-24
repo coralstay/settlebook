@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 기본 카탈로그 실험(V14)과 테넌트 커스텀 실험(V16) 모두에 대해 코드 재배포 없이 런타임 트래픽 비율 변경,
 //   승격(100%), 롤백(0%), 일시 정지를 원자적으로 제어·감사해야 하며, 실험 CRUD 책임은 TenantExperimentRegistryService와 분리한다.
@@ -17,6 +17,9 @@
 package com.settlebook.api.analytics;
 
 import com.settlebook.api.audit.SecurityAuditService;
+import com.settlebook.api.caching.CacheLookupResult;
+import com.settlebook.api.caching.CacheNamespace;
+import com.settlebook.api.caching.TwoTierCacheService;
 import com.settlebook.api.domain.analytics.ExperimentRolloutOverrideEntity;
 import com.settlebook.api.domain.analytics.ExperimentRolloutOverrideJpaRepository;
 import com.settlebook.api.domain.analytics.TenantAbExperimentEntity;
@@ -27,11 +30,9 @@ import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -41,21 +42,14 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ExperimentRolloutControlService implements ExperimentRolloutOverrideLookup {
 
-	private static final long CACHE_TTL_NANOS = 2_000_000_000L;
-	private static final int MAX_CACHE_ENTRIES = 2_000;
-
 	private final ExperimentRolloutOverrideJpaRepository overrideJpaRepository;
 	private final TenantAbExperimentJpaRepository tenantExperimentJpaRepository;
 	private final TenantExperimentRegistryService experimentRegistryService;
 	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final ObjectProvider<FeatureFlagService> featureFlagServiceProvider;
 	private final SecurityAuditService securityAuditService;
+	private final TwoTierCacheService twoTierCacheService;
 	private final Clock clock;
-
-	private final Map<String, CachedRolloutOverride> overrideCache = new ConcurrentHashMap<>();
-
-	private record CachedRolloutOverride(OptionalInt rolloutPercentage, long expiresAtNanos) {
-	}
 
 	private record ResolvedRolloutAction(int rolloutPercentage, String status, String auditAction) {
 	}
@@ -66,23 +60,20 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 			return OptionalInt.empty();
 		}
 		String normalizedExperimentKey = experimentKey.trim().toLowerCase(Locale.ROOT);
-		String cacheKey = tenantId + ":" + normalizedExperimentKey;
-		long currentNanos = System.nanoTime();
-		CachedRolloutOverride cachedOverride = overrideCache.get(cacheKey);
-		if (cachedOverride != null && currentNanos < cachedOverride.expiresAtNanos()) {
-			return cachedOverride.rolloutPercentage();
-		}
-		OptionalInt loadedPercentage = tenantTransactionExecutor.executeAsTenantReadOnly(
+		CacheLookupResult<Integer> lookupResult = twoTierCacheService.getOrLoad(
+			CacheNamespace.AB_ROLLOUT_OVERRIDE,
 			tenantId,
-			() -> overrideJpaRepository.findByTenantIdAndExperimentKey(tenantId, normalizedExperimentKey)
-				.map(overrideEntity -> OptionalInt.of(overrideEntity.getRolloutPercentage()))
-				.orElseGet(OptionalInt::empty)
+			normalizedExperimentKey,
+			() -> tenantTransactionExecutor.executeAsTenantReadOnly(
+				tenantId,
+				() -> overrideJpaRepository.findByTenantIdAndExperimentKey(tenantId, normalizedExperimentKey)
+					.map(ExperimentRolloutOverrideEntity::getRolloutPercentage)
+			),
+			String::valueOf,
+			Integer::valueOf
 		);
-		if (overrideCache.size() >= MAX_CACHE_ENTRIES) {
-			overrideCache.clear();
-		}
-		overrideCache.put(cacheKey, new CachedRolloutOverride(loadedPercentage, currentNanos + CACHE_TTL_NANOS));
-		return loadedPercentage;
+		Integer percentage = lookupResult.value();
+		return percentage == null ? OptionalInt.empty() : OptionalInt.of(percentage);
 	}
 
 	public UxAnalyticsViews.ExperimentRolloutControlView getControl(
@@ -189,10 +180,14 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 				ExperimentRolloutOverrideEntity overrideEntity = loadOrCreateOverrideEntity(context);
 				ExperimentRolloutOverrideEntity persistedOverride = overrideJpaRepository.saveAndFlush(overrideEntity);
 				recordRolloutAudit(context);
+				twoTierCacheService.invalidateAfterCommit(
+					CacheNamespace.AB_ROLLOUT_OVERRIDE,
+					context.tenantId(),
+					context.experimentKey()
+				);
 				return persistedOverride;
 			}
 		);
-		overrideCache.remove(context.tenantId() + ":" + context.experimentKey());
 		return toControlView(savedOverride);
 	}
 
