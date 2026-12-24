@@ -5,17 +5,19 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] DB 백업·스냅샷 유출 시 고객사 웹훅 HMAC 비밀 키가 평문 노출되지 않도록 AES-256-GCM 인증 암호화와
 //   무중단 키 회전(k0 -> k1), 변조 탐지(fail-closed), 평문 레거시 하위 호환을 단위 테스트로 고정해야 한다.
 // [동작] 32바이트 AES-256 키 2개를 생성해 암복호화·랜덤 IV 비결정성·키 회전 복호화·암호문/키ID 변조 차단·
 //   잘못된 키 길이 거부·미설정 평문 패스스루를 검증한다.
-// [확인] ./gradlew :settlebook-api:test --tests com.settlebook.api.security.application.WebhookSecretCipherTest 실행으로 검증한다.
+// [확인] ./gradlew :settlebook-api:test --tests com.settlebook.api.security.infra.crypto.WebhookSecretCipherTest 실행으로 검증한다.
 // [한계] 실제 DB 저장·필터 복호화 통합은 AdminService 및 WebhookSignatureVerificationFilter 통합 테스트가 보완한다.
 
 package com.settlebook.api.security.application;
 
+import com.settlebook.api.security.infra.crypto.WebhookSecretCipher;
+import com.settlebook.api.security.infra.config.SecurityProperties;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 

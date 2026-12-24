@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] Spring Security 리소스 서버가 검증한 JWT의 테넌트 식별자를 요청 스레드 컨텍스트로 자동 전파하고
 //   응답 후 반드시 정리해야 PostgreSQL 행 수준 보안(Row-Level Security)과 로깅에서 테넌트 누수를 막을 수 있었다.
@@ -19,7 +19,7 @@
 
 package com.settlebook.api.security.infra.filter;
 
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 배민·쿠팡이츠·요기요 3개 웹훅 정규화기에 중복된 JSON 객체·텍스트·64비트 정수·시각 검증 코드를
 //   단일 정본으로 추출해 어댑터 순환 복잡도와 오류 메시지 일관성을 동시에 높인다.
@@ -24,14 +24,34 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Locale;
 import java.util.Map;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Shared JSON field extraction and validation helper for delivery platform webhook normalizers.
  */
 final class WebhookJsonExtractor {
 
+	private static final ObjectMapper SHARED_OBJECT_MAPPER = new ObjectMapper();
+
 	private WebhookJsonExtractor() {
+	}
+
+	static JsonNode parseJsonObject(String rawPayloadJson) {
+		if (rawPayloadJson == null || rawPayloadJson.isBlank()) {
+			throw new IllegalArgumentException("Malformed JSON request payload");
+		}
+		JsonNode payloadNode;
+		try {
+			payloadNode = SHARED_OBJECT_MAPPER.readTree(rawPayloadJson);
+		} catch (JacksonException parseException) {
+			throw new IllegalArgumentException("Malformed JSON request payload", parseException);
+		}
+		if (payloadNode == null || !payloadNode.isObject()) {
+			throw new IllegalArgumentException("Malformed JSON request payload: expected JSON object");
+		}
+		return payloadNode;
 	}
 
 	static void requireRootObject(JsonNode payload, String platformCode) {
@@ -71,7 +91,7 @@ final class WebhookJsonExtractor {
 	static Instant parseIsoInstant(String rawTimestamp, String field, String platformCode) {
 		try {
 			return ContractGuards.requireBusinessTimestampWindow(OffsetDateTime.parse(rawTimestamp).toInstant(), field);
-		} catch (DateTimeParseException ex) {
+		} catch (DateTimeParseException exception) {
 			throw new IllegalArgumentException(platformCode + " payload has invalid ISO-8601 " + field);
 		}
 	}
@@ -87,7 +107,7 @@ final class WebhookJsonExtractor {
 		}
 		try {
 			return ContractGuards.requireBusinessTimestampWindow(Instant.ofEpochMilli(epochNode.longValue()), field);
-		} catch (DateTimeException ex) {
+		} catch (DateTimeException exception) {
 			throw new IllegalArgumentException(platformCode + " payload has out-of-range " + field);
 		}
 	}

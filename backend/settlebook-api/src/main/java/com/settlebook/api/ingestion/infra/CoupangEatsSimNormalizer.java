@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 배달의민족과 필드명·시각 형식이 다른 쿠팡이츠 시뮬레이터 전문을 동일 적재 파이프라인에 합류시켜야 한다.
 // [동작] WebhookJsonExtractor로 COUPANG_EATS_SIM JSON 객체, 64비트 정수 범위, 밀리초 유닉스 시각, action 값을 검증해
@@ -42,6 +42,10 @@ public class CoupangEatsSimNormalizer implements DeliveryPlatformNormalizer {
 	}
 
 	@Override
+	public NormalizedDeliveryCommand normalize(String rawPayloadJson) {
+		return normalize(WebhookJsonExtractor.parseJsonObject(rawPayloadJson));
+	}
+
 	public NormalizedDeliveryCommand normalize(JsonNode payload) {
 		WebhookJsonExtractor.requireRootObject(payload, PLATFORM_CODE);
 		String eventId = WebhookJsonExtractor.requireText(payload, "event_id", PLATFORM_CODE);

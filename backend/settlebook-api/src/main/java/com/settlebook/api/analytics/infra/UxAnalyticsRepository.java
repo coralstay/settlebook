@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 원시 텔레메트리 수만 건을 JVM 힙으로 적재하면 동시 리포트 조회 시 메모리 고갈(OOM)과 묵시적 잘림이
 //   발생하므로, 데이터베이스(PostgreSQL 18)에서 타입 안전 jOOQ GROUP BY 및 percentile_disc로 집계해야 한다.
@@ -20,8 +20,8 @@ import static com.settlebook.api.jooq.Tables.UX_TELEMETRY_EVENTS;
 
 import com.settlebook.api.analytics.application.AbExperimentStatistics;
 import com.settlebook.api.analytics.application.UxAnalyticsViews;
-import com.settlebook.api.domain.analytics.UxTelemetryEventEntity;
-import com.settlebook.api.domain.analytics.UxTelemetryEventJpaRepository;
+import com.settlebook.api.analytics.infra.persistence.UxTelemetryEventEntity;
+import com.settlebook.api.analytics.infra.persistence.UxTelemetryEventJpaRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;

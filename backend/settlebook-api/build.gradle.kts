@@ -223,7 +223,7 @@ pitest {
 			"com.settlebook.api.ingestion.infra.YogiyoSimNormalizer",
 			"com.settlebook.api.ingestion.infra.WebhookJsonExtractor",
 			"com.settlebook.api.ingestion.domain.DailySettlementDelta",
-			"com.settlebook.api.admin.application.AdminSecretMasker",
+			"com.settlebook.api.admin.domain.AdminSecretMasker",
 			"com.settlebook.api.security.infra.crypto.TotpAuthenticator",
 			"com.settlebook.api.audit.application.SecurityAuditAnomalyAnalyzer",
 			"com.settlebook.api.order.domain.PartialRefundCalculator",

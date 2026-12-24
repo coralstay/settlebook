@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 실험 설계 CRUD(등록·수정·보관·복구)와 런타임 롤아웃 비율 제어(V14)를 분리하고,
 //   JSONB 슬롯 코덱·뷰 매핑은 TenantExperimentPayloadCodec으로 위임해 응집도와 가독성을 높인다.
@@ -18,15 +18,15 @@ package com.settlebook.api.analytics.application;
 
 import com.settlebook.api.audit.application.AuditEventCommand;
 import com.settlebook.api.audit.application.SecurityAuditService;
-import com.settlebook.api.domain.analytics.ExperimentRolloutOverrideEntity;
-import com.settlebook.api.domain.analytics.ExperimentRolloutOverrideJpaRepository;
-import com.settlebook.api.domain.analytics.TenantAbExperimentEntity;
-import com.settlebook.api.domain.analytics.TenantAbExperimentJpaRepository;
+import com.settlebook.api.analytics.infra.persistence.ExperimentRolloutOverrideEntity;
+import com.settlebook.api.analytics.infra.persistence.ExperimentRolloutOverrideJpaRepository;
+import com.settlebook.api.analytics.infra.persistence.TenantAbExperimentEntity;
+import com.settlebook.api.analytics.infra.persistence.TenantAbExperimentJpaRepository;
 import com.settlebook.api.feature.domain.FeatureFlagDefinition;
 import com.settlebook.api.feature.application.FeatureFlagService;
 import com.settlebook.api.feature.domain.FeatureKey;
 import com.settlebook.api.feature.domain.TenantExperimentRegistryLookup;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -117,7 +117,7 @@ public class TenantExperimentRegistryService implements TenantExperimentRegistry
 		String normalizedExperimentKey = (requestedExperimentKey == null || requestedExperimentKey.isBlank())
 			? UxAnalyticsService.DEFAULT_EXPERIMENT_KEY
 			: requestedExperimentKey.trim().toLowerCase(Locale.ROOT);
-		FeatureFlagDefinition builtinDefinition = featureFlagService.provider().definitions().get(normalizedExperimentKey);
+		FeatureFlagDefinition builtinDefinition = featureFlagService.definitionRegistry().definitions().get(normalizedExperimentKey);
 		if (builtinDefinition != null) {
 			return resolveBuiltinExperimentMeta(tenantId, featureFlagService, builtinDefinition, normalizedExperimentKey);
 		}
@@ -129,7 +129,7 @@ public class TenantExperimentRegistryService implements TenantExperimentRegistry
 		Instant currentInstant = clock.instant();
 		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () -> {
 			List<UxAnalyticsViews.TenantAbExperimentView> experiments = new ArrayList<>();
-			for (FeatureFlagDefinition flagDefinition : featureFlagService.provider().definitions().values()) {
+			for (FeatureFlagDefinition flagDefinition : featureFlagService.definitionRegistry().definitions().values()) {
 				if (flagDefinition.category() != FeatureKey.Category.EXPERIMENT || !flagDefinition.exposeInCapabilities()) {
 					continue;
 				}
@@ -156,7 +156,7 @@ public class TenantExperimentRegistryService implements TenantExperimentRegistry
 	) {
 		FeatureFlagService featureFlagService = requireFeatureFlagService();
 		String normalizedExperimentKey = createRequest.experimentKey().trim().toLowerCase(Locale.ROOT);
-		if (featureFlagService.provider().definitions().containsKey(normalizedExperimentKey)) {
+		if (featureFlagService.definitionRegistry().definitions().containsKey(normalizedExperimentKey)) {
 			throw new IllegalArgumentException("Experiment key collides with built-in catalog key: " + normalizedExperimentKey);
 		}
 		String normalizedActorLabel = TenantExperimentPayloadCodec.normalizeActorLabel(actorLabel);

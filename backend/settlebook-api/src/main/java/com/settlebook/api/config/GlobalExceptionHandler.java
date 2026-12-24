@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 인증·인가 실패, 입력 검증 오류, 잘못된 JSON 요청, 자원 미존재, 도메인 상태 충돌, 미처리 내부 오류를
 //   컨트롤러마다 중복 처리하지 않고 내부 클래스명·스택 트레이스 노출 없이 RFC 9457 ProblemDetail로 반환해야 한다.
@@ -23,7 +23,7 @@ import com.settlebook.api.audit.application.AuditEventCommand;
 import com.settlebook.api.audit.application.SecurityAuditService;
 import com.settlebook.api.feature.domain.FeatureDisabledException;
 import com.settlebook.api.security.application.MfaRequiredException;
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -79,8 +79,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	}
 
 	@ExceptionHandler(MfaRequiredException.class)
-	ProblemDetail handleMfaRequired(MfaRequiredException ex) {
-		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
+	ProblemDetail handleMfaRequired(MfaRequiredException exception) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, exception.getMessage());
 		problem.setType(URI.create(PROBLEM_TYPE_BASE + "mfa-required"));
 		problem.setTitle("Multi-Factor Authentication Required");
 		problem.setProperty("code", "MFA_REQUIRED");
@@ -88,16 +88,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	}
 
 	@ExceptionHandler(BadCredentialsException.class)
-	ProblemDetail handleBadCredentials(BadCredentialsException ex) {
-		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
+	ProblemDetail handleBadCredentials(BadCredentialsException exception) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, exception.getMessage());
 		problem.setType(URI.create(PROBLEM_TYPE_BASE + "authentication-failed"));
 		problem.setTitle("Authentication Failed");
 		return problem;
 	}
 
 	@ExceptionHandler(AccessDeniedException.class)
-	ProblemDetail handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
-		log.warn("Access denied: path={} message={}", request.getRequestURI(), ex.getMessage());
+	ProblemDetail handleAccessDenied(AccessDeniedException exception, HttpServletRequest request) {
+		log.warn("Access denied: path={} message={}", request.getRequestURI(), exception.getMessage());
 		incrementErrorMetric("access_denied");
 		SecurityAuditService auditService = auditServiceProvider != null ? auditServiceProvider.getIfAvailable() : null;
 		if (auditService != null) {
@@ -121,57 +121,57 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	}
 
 	@ExceptionHandler(FeatureDisabledException.class)
-	ProblemDetail handleFeatureDisabled(FeatureDisabledException ex) {
-		log.warn("Blocked access to disabled feature '{}'", ex.featureKey().key());
+	ProblemDetail handleFeatureDisabled(FeatureDisabledException exception) {
+		log.warn("Blocked access to disabled feature '{}'", exception.featureKey().key());
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.FORBIDDEN,
-			"Feature '" + ex.featureKey().key() + "' is not enabled for this environment or tenant"
+			"Feature '" + exception.featureKey().key() + "' is not enabled for this environment or tenant"
 		);
 		problem.setType(URI.create(PROBLEM_TYPE_BASE + "feature-disabled"));
 		problem.setTitle("Feature Not Enabled");
-		problem.setProperty("feature", ex.featureKey().key());
+		problem.setProperty("feature", exception.featureKey().key());
 		return problem;
 	}
 
 	@Override
 	protected ResponseEntity<Object> handleMethodArgumentNotValid(
-		MethodArgumentNotValidException ex,
+		MethodArgumentNotValidException exception,
 		HttpHeaders headers,
 		HttpStatusCode status,
 		WebRequest request
 	) {
 		List<String> errors = new ArrayList<>();
-		ex.getBindingResult().getFieldErrors()
+		exception.getBindingResult().getFieldErrors()
 			.forEach(err -> errors.add(err.getField() + ": " + err.getDefaultMessage()));
-		ex.getBindingResult().getGlobalErrors()
+		exception.getBindingResult().getGlobalErrors()
 			.forEach(err -> errors.add(err.getObjectName() + ": " + err.getDefaultMessage()));
 		String details = errors.isEmpty() ? "Validation failed" : String.join("; ", errors);
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, details);
 		problem.setType(URI.create(PROBLEM_TYPE_BASE + "validation-error"));
 		problem.setTitle("Validation Error");
-		return handleExceptionInternal(ex, problem, headers, HttpStatus.BAD_REQUEST, request);
+		return handleExceptionInternal(exception, problem, headers, HttpStatus.BAD_REQUEST, request);
 	}
 
 	@Override
 	protected ResponseEntity<Object> handleHttpMessageNotReadable(
-		HttpMessageNotReadableException ex,
+		HttpMessageNotReadableException exception,
 		HttpHeaders headers,
 		HttpStatusCode status,
 		WebRequest request
 	) {
-		String detail = extractSafeDomainArgumentMessage(ex);
-		log.warn("Rejected malformed JSON payload: {}", ex.getMessage());
+		String detail = extractSafeDomainArgumentMessage(exception);
+		log.warn("Rejected malformed JSON payload: {}", exception.getMessage());
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
 		problem.setType(URI.create(PROBLEM_TYPE_BASE + "malformed-payload"));
 		problem.setTitle("Invalid Request");
-		return handleExceptionInternal(ex, problem, headers, HttpStatus.BAD_REQUEST, request);
+		return handleExceptionInternal(exception, problem, headers, HttpStatus.BAD_REQUEST, request);
 	}
 
 	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
-	ProblemDetail handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+	ProblemDetail handleTypeMismatch(MethodArgumentTypeMismatchException exception) {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.BAD_REQUEST,
-			"Invalid value for parameter '" + ex.getName() + "'"
+			"Invalid value for parameter '" + exception.getName() + "'"
 		);
 		problem.setType(URI.create(PROBLEM_TYPE_BASE + "invalid-parameter"));
 		problem.setTitle("Invalid Request");
@@ -179,10 +179,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	}
 
 	@ExceptionHandler(IllegalArgumentException.class)
-	ProblemDetail handleIllegalArgument(IllegalArgumentException ex) {
+	ProblemDetail handleIllegalArgument(IllegalArgumentException exception) {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.BAD_REQUEST,
-			sanitizeMessage(ex.getMessage(), "Invalid request parameter")
+			sanitizeMessage(exception.getMessage(), "Invalid request parameter")
 		);
 		problem.setType(URI.create(PROBLEM_TYPE_BASE + "invalid-request"));
 		problem.setTitle("Invalid Request");
@@ -190,8 +190,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	}
 
 	@ExceptionHandler(ArithmeticException.class)
-	ProblemDetail handleArithmeticOverflow(ArithmeticException ex) {
-		log.warn("Arithmetic overflow rejected: {}", ex.getMessage());
+	ProblemDetail handleArithmeticOverflow(ArithmeticException exception) {
+		log.warn("Arithmetic overflow rejected: {}", exception.getMessage());
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.BAD_REQUEST,
 			"Monetary calculation exceeded allowed numeric bounds"
@@ -202,10 +202,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	}
 
 	@ExceptionHandler(NoSuchElementException.class)
-	ProblemDetail handleNotFound(NoSuchElementException ex) {
+	ProblemDetail handleNotFound(NoSuchElementException exception) {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.NOT_FOUND,
-			sanitizeMessage(ex.getMessage(), "Requested resource was not found")
+			sanitizeMessage(exception.getMessage(), "Requested resource was not found")
 		);
 		problem.setType(URI.create(PROBLEM_TYPE_BASE + "resource-not-found"));
 		problem.setTitle("Resource Not Found");
@@ -213,12 +213,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	}
 
 	@ExceptionHandler(IllegalStateException.class)
-	ProblemDetail handleConflict(IllegalStateException ex) {
-		log.warn("Domain state conflict: {}", ex.getMessage());
+	ProblemDetail handleConflict(IllegalStateException exception) {
+		log.warn("Domain state conflict: {}", exception.getMessage());
 		incrementErrorMetric("conflict");
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.CONFLICT,
-			sanitizeMessage(ex.getMessage(), "Request conflicted with current resource state")
+			sanitizeMessage(exception.getMessage(), "Request conflicted with current resource state")
 		);
 		problem.setType(URI.create(PROBLEM_TYPE_BASE + "domain-state-conflict"));
 		problem.setTitle("Domain State Conflict");
@@ -226,8 +226,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	}
 
 	@ExceptionHandler(DataIntegrityViolationException.class)
-	ProblemDetail handleDataIntegrityConflict(DataIntegrityViolationException ex) {
-		log.warn("Data integrity constraint conflict: {}", ex.getMostSpecificCause().getMessage());
+	ProblemDetail handleDataIntegrityConflict(DataIntegrityViolationException exception) {
+		log.warn("Data integrity constraint conflict: {}", exception.getMostSpecificCause().getMessage());
 		incrementErrorMetric("conflict");
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.CONFLICT,
@@ -239,8 +239,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	}
 
 	@ExceptionHandler({OptimisticLockingFailureException.class, OptimisticLockException.class})
-	ProblemDetail handleOptimisticLockConflict(Exception ex) {
-		log.warn("Optimistic locking version conflict: {}", ex.getMessage());
+	ProblemDetail handleOptimisticLockConflict(Exception exception) {
+		log.warn("Optimistic locking version conflict: {}", exception.getMessage());
 		incrementErrorMetric("conflict");
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.CONFLICT,
@@ -257,8 +257,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		DeadlockLoserDataAccessException.class,
 		CannotGetJdbcConnectionException.class
 	})
-	ResponseEntity<ProblemDetail> handleDatabaseSaturation(Exception ex) {
-		log.warn("Database timeout, deadlock, or pool saturation: {}", ex.getMessage());
+	ResponseEntity<ProblemDetail> handleDatabaseSaturation(Exception exception) {
+		log.warn("Database timeout, deadlock, or pool saturation: {}", exception.getMessage());
 		incrementErrorMetric("db_saturation");
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.SERVICE_UNAVAILABLE,
@@ -272,8 +272,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	}
 
 	@ExceptionHandler(Exception.class)
-	ProblemDetail handleUnexpected(Exception ex) {
-		log.error("Unhandled server exception", ex);
+	ProblemDetail handleUnexpected(Exception exception) {
+		log.error("Unhandled server exception", exception);
 		incrementErrorMetric("internal");
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.INTERNAL_SERVER_ERROR,
@@ -291,8 +291,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		}
 	}
 
-	private static String extractSafeDomainArgumentMessage(Throwable ex) {
-		Throwable cur = ex;
+	private static String extractSafeDomainArgumentMessage(Throwable exception) {
+		Throwable cur = exception;
 		while (cur != null) {
 			if (cur instanceof IllegalArgumentException argEx && argEx.getMessage() != null && !argEx.getMessage().isBlank()) {
 				return sanitizeMessage(argEx.getMessage(), "Malformed JSON request payload");

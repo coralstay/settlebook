@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 부분 환불의 잠금·마감 검증·규칙 조회·원장/전표/일별 정산 반영 조율을 OrderService 목록/상세 조회와 분리해
 //   메서드 길이와 생성자 의존성 수를 낮춰야 한다.
@@ -31,7 +31,7 @@ import com.settlebook.api.settlement.application.TenantRuleSpecLoader;
 import com.settlebook.api.settlement.domain.rule.RoundingStrategy;
 import com.settlebook.api.settlement.domain.rule.RoundingStrategyRegistry;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -58,7 +58,7 @@ class OrderPartialRefundService {
 	private final AccountingPeriodJpaRepository accountingPeriodJpaRepository;
 	private final TenantRuleSpecLoader ruleSpecLoader;
 	private final RoundingStrategyRegistry roundingRegistry;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final SecurityAuditService securityAuditService;
 
 	PartialRefundExecution executePartialRefund(
@@ -71,7 +71,7 @@ class OrderPartialRefundService {
 		String ledgerIdemKey = "PREF:" + orderId + ":" + command.idempotencyKey().trim();
 		String voucherIdemKey = "VCH:" + ledgerIdemKey;
 
-		return tenantTx.executeAsTenant(tenantId, () -> {
+		return tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
 			NormalizedOrderEntity lockedOrder = acquireLocksAndLoadOrder(tenantId, orderId);
 			Optional<LedgerEntryEntity> existingEntry = refundCommandRepository.findExistingRefundLedger(tenantId, ledgerIdemKey);
 			if (existingEntry.isPresent()) {
@@ -230,7 +230,7 @@ class OrderPartialRefundService {
 
 	private NormalizedOrderEntity acquireLocksAndLoadOrder(UUID tenantId, UUID orderId) {
 		// Match ingestion lock hierarchy: accounting-period shared -> store FOR NO KEY UPDATE -> order FOR NO KEY UPDATE.
-		tenantTx.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
+		tenantTransactionExecutor.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
 		UUID storeIdForLock = refundQueryRepository.findOrderStoreId(orderId)
 			.orElseThrow(() -> new NoSuchElementException("Order not found: " + orderId));
 		refundCommandRepository.lockStoreForNoKeyUpdate(storeIdForLock);

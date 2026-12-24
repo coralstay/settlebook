@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 운영 관리자의 일상 관리 업무(매장·사용자·잠금 해제·MFA 초기화·웹훅 비밀키 회전·운영 상태 점검)를
 //   테넌트 격리와 자문 잠금 아래 원자적으로 처리하고, DTO와 규제 이식성·오프보딩은 AdminViews·TenantComplianceService로
@@ -17,6 +17,7 @@
 
 package com.settlebook.api.admin.application;
 
+import com.settlebook.api.admin.domain.AdminSecretMasker;
 import com.settlebook.api.admin.infra.AdminRepository;
 import com.settlebook.api.audit.application.AuditEventCommand;
 import com.settlebook.api.audit.application.SecurityAuditService;
@@ -28,8 +29,8 @@ import com.settlebook.api.domain.tenant.StoreRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
 import com.settlebook.api.kernel.ContractGuards;
-import com.settlebook.api.security.application.WebhookSecretCipher;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.security.application.WebhookSecretProtector;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -55,40 +56,34 @@ public class AdminService {
 	private final TenantWebhookSecretRepository secretRepository;
 	private final AdminRepository adminRepository;
 	private final SecurityAuditService securityAuditService;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final PasswordEncoder passwordEncoder;
-	private final WebhookSecretCipher webhookSecretCipher;
+	private final WebhookSecretProtector webhookSecretCipher;
 	private final Clock clock;
 	private final String runtimeRevision;
 
 	public AdminService(
-		StoreRepository storeRepository,
-		UserRepository userRepository,
-		RefreshTokenRepository refreshTokenRepository,
-		TenantWebhookSecretRepository secretRepository,
-		AdminRepository adminRepository,
+		AdminPersistenceCollaborators persistence,
+		AdminRuntimeContext runtimeContext,
 		SecurityAuditService securityAuditService,
-		TenantTransactionExecutor tenantTx,
-		PasswordEncoder passwordEncoder,
-		WebhookSecretCipher webhookSecretCipher,
-		Clock clock,
-		@Value("${K_REVISION:local}") String runtimeRevision
+		TenantTransactionExecutor tenantTransactionExecutor,
+		WebhookSecretProtector webhookSecretCipher
 	) {
-		this.storeRepository = storeRepository;
-		this.userRepository = userRepository;
-		this.refreshTokenRepository = refreshTokenRepository;
-		this.secretRepository = secretRepository;
-		this.adminRepository = adminRepository;
+		this.storeRepository = persistence.storeRepository();
+		this.userRepository = persistence.userRepository();
+		this.refreshTokenRepository = persistence.refreshTokenRepository();
+		this.secretRepository = persistence.secretRepository();
+		this.adminRepository = persistence.adminRepository();
 		this.securityAuditService = securityAuditService;
-		this.tenantTx = tenantTx;
-		this.passwordEncoder = passwordEncoder;
+		this.tenantTransactionExecutor = tenantTransactionExecutor;
+		this.passwordEncoder = runtimeContext.passwordEncoder();
 		this.webhookSecretCipher = webhookSecretCipher;
-		this.clock = clock;
-		this.runtimeRevision = (runtimeRevision == null || runtimeRevision.isBlank()) ? "local" : runtimeRevision.trim();
+		this.clock = runtimeContext.clock();
+		this.runtimeRevision = runtimeContext.runtimeRevision();
 	}
 
 	public List<AdminViews.AdminStoreView> listStores(@NonNull UUID tenantId) {
-		return tenantTx.executeAsTenantReadOnly(tenantId, () ->
+		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () ->
 			storeRepository.findAllByTenantIdOrderByCreatedAtAsc(tenantId).stream()
 				.map(AdminViews.AdminStoreView::from)
 				.toList()
@@ -106,8 +101,8 @@ public class AdminService {
 		String cleanBizNo = ContractGuards.requireMaxLength(businessRegistrationNo.trim(), 32, "businessRegistrationNo");
 		Instant now = clock.instant();
 
-		return tenantTx.executeAsTenant(tenantId, () -> {
-			tenantTx.acquireAdvisoryXactLock("admin-stores:" + tenantId);
+		return tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
+			tenantTransactionExecutor.acquireAdvisoryXactLock("admin-stores:" + tenantId);
 			if (storeRepository.findByTenantIdAndStoreCodeIgnoreCase(tenantId, normalizedCode).isPresent()) {
 				throw new IllegalStateException("Store code already exists for tenant: " + normalizedCode);
 			}
@@ -145,8 +140,8 @@ public class AdminService {
 		String cleanStatus = ContractGuards.requireAllowed(status.trim(), AdminViews.ALLOWED_STORE_STATUSES, "status");
 		Instant now = clock.instant();
 
-		return tenantTx.executeAsTenant(tenantId, () -> {
-			tenantTx.acquireAdvisoryXactLock("admin-stores:" + tenantId);
+		return tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
+			tenantTransactionExecutor.acquireAdvisoryXactLock("admin-stores:" + tenantId);
 			StoreEntity entity = storeRepository.findForUpdateByIdAndTenantId(storeId, tenantId)
 				.orElseThrow(() -> new NoSuchElementException("Store not found: " + storeId));
 			entity.updateProfile(cleanName, cleanBizNo, cleanStatus, now);
@@ -165,7 +160,7 @@ public class AdminService {
 
 	public List<AdminViews.AdminUserView> listUsers(@NonNull UUID tenantId) {
 		Instant now = clock.instant();
-		return tenantTx.executeAsTenantReadOnly(tenantId, () ->
+		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () ->
 			userRepository.findAllByTenantIdOrderByCreatedAtAsc(tenantId).stream()
 				.map(user -> AdminViews.AdminUserView.from(user, now))
 				.toList()
@@ -184,8 +179,8 @@ public class AdminService {
 		String hashedPassword = passwordEncoder.encode(rawPassword);
 		Instant now = clock.instant();
 
-		return tenantTx.executeAsTenant(tenantId, () -> {
-			tenantTx.acquireAdvisoryXactLock("admin-users:" + tenantId);
+		return tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
+			tenantTransactionExecutor.acquireAdvisoryXactLock("admin-users:" + tenantId);
 			if (userRepository.findByEmailIgnoreCase(normalizedEmail).isPresent()) {
 				throw new IllegalStateException("User email is not available");
 			}
@@ -220,9 +215,9 @@ public class AdminService {
 		String cleanRole = ContractGuards.requireAllowed(role.trim(), AdminViews.ALLOWED_TENANT_ROLES, "role");
 		Instant now = clock.instant();
 
-		return tenantTx.executeAsTenant(tenantId, () -> {
-			tenantTx.acquireAdvisoryXactLock("admin-users:" + tenantId);
-			tenantTx.acquireAdvisoryXactLock("user-sessions:" + userId);
+		return tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
+			tenantTransactionExecutor.acquireAdvisoryXactLock("admin-users:" + tenantId);
+			tenantTransactionExecutor.acquireAdvisoryXactLock("user-sessions:" + userId);
 			UserEntity entity = userRepository.findForUpdateByIdAndTenantId(userId, tenantId)
 				.orElseThrow(() -> new NoSuchElementException("User not found: " + userId));
 			String previousRole = entity.getRole();
@@ -251,8 +246,8 @@ public class AdminService {
 
 	public AdminViews.AdminUserView unlockUser(@NonNull UUID tenantId, @NonNull UUID userId) {
 		Instant now = clock.instant();
-		return tenantTx.executeAsTenant(tenantId, () -> {
-			tenantTx.acquireAdvisoryXactLock("admin-users:" + tenantId);
+		return tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
+			tenantTransactionExecutor.acquireAdvisoryXactLock("admin-users:" + tenantId);
 			UserEntity entity = userRepository.findForUpdateByIdAndTenantId(userId, tenantId)
 				.orElseThrow(() -> new NoSuchElementException("User not found: " + userId));
 			int priorFailures = entity.getFailedLoginAttempts();
@@ -276,9 +271,9 @@ public class AdminService {
 	 */
 	public AdminViews.AdminUserView resetUserMfa(@NonNull UUID tenantId, @NonNull UUID userId) {
 		Instant now = clock.instant();
-		return tenantTx.executeAsTenant(tenantId, () -> {
-			tenantTx.acquireAdvisoryXactLock("admin-users:" + tenantId);
-			tenantTx.acquireAdvisoryXactLock("user-sessions:" + userId);
+		return tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
+			tenantTransactionExecutor.acquireAdvisoryXactLock("admin-users:" + tenantId);
+			tenantTransactionExecutor.acquireAdvisoryXactLock("user-sessions:" + userId);
 			UserEntity entity = userRepository.findForUpdateByIdAndTenantId(userId, tenantId)
 				.orElseThrow(() -> new NoSuchElementException("User not found: " + userId));
 			boolean wasEnabled = entity.isTotpEnabled();
@@ -298,7 +293,7 @@ public class AdminService {
 	}
 
 	public List<AdminViews.WebhookSecretSummaryView> listWebhookSecrets(@NonNull UUID tenantId) {
-		return tenantTx.executeAsTenantReadOnly(tenantId, () ->
+		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () ->
 			secretRepository.findAllByTenantIdOrderByPlatformCodeAscCreatedAtDesc(tenantId).stream()
 				.map(entity -> AdminViews.WebhookSecretSummaryView.from(entity, webhookSecretCipher))
 				.toList()
@@ -315,8 +310,8 @@ public class AdminService {
 		String masked = AdminSecretMasker.maskSecret(rawSecret);
 		Instant now = clock.instant();
 
-		return tenantTx.executeAsTenant(tenantId, () -> {
-			tenantTx.acquireAdvisoryXactLock("webhook-secret-rotate:" + tenantId + ":" + normalizedPlatform);
+		return tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
+			tenantTransactionExecutor.acquireAdvisoryXactLock("webhook-secret-rotate:" + tenantId + ":" + normalizedPlatform);
 			secretRepository.findForUpdateByTenantIdAndPlatformCodeAndActiveTrue(tenantId, normalizedPlatform)
 				.ifPresent(existing -> {
 					existing.markRotated(now);
@@ -351,7 +346,7 @@ public class AdminService {
 
 	public AdminViews.OpsStatusView getOpsStatus(@NonNull UUID tenantId) {
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-		return tenantTx.executeAsTenantReadOnly(tenantId, () -> adminRepository.fetchOpsStatus(tenantId, runtimeRevision, now));
+		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () -> adminRepository.fetchOpsStatus(tenantId, runtimeRevision, now));
 	}
 
 	private void guardLastActiveAdmin(

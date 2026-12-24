@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 3자 대사 응용 계층이 SQL 세부 구현과 도메인 일치 판정식을 직접 섞지 않고 명확한 흐름으로 조율하며,
 //   2계층 외부 정본 대사 결과도 불변 감사 원장으로 영속 저장·조회할 수 있어야 한다.
@@ -22,7 +22,7 @@ import com.settlebook.api.reconciliation.domain.ReconciliationSnapshot;
 import com.settlebook.api.reconciliation.infra.ExternalReconciliationSourceRepository;
 import com.settlebook.api.reconciliation.infra.ReconciliationAggregationRepository;
 import com.settlebook.api.reconciliation.infra.ReconciliationAuditRepository;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import com.settlebook.api.voucher.application.VoucherDispatchService;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -52,7 +52,7 @@ public class ReconciliationService {
 	private final ReconciliationAggregationRepository aggregationRepository;
 	private final ExternalReconciliationSourceRepository externalSourceRepository;
 	private final ReconciliationAuditRepository auditRepository;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final VoucherDispatchService voucherDispatchService;
 	private final MeterRegistry meterRegistry;
 	private final Clock clock;
@@ -61,7 +61,7 @@ public class ReconciliationService {
 		ContractGuards.requireBusinessDateWindow(businessDate, "businessDate");
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 
-		ReconciliationSnapshot snapshot = tenantTx.executeAsTenantRepeatableRead(
+		ReconciliationSnapshot snapshot = tenantTransactionExecutor.executeAsTenantRepeatableRead(
 			tenantId,
 			() -> evaluateAndPersistInternalSnapshot(tenantId, businessDate, now)
 		);
@@ -113,7 +113,7 @@ public class ReconciliationService {
 			ContractGuards.immutableList(externalPlatformOrders, "externalPlatformOrders");
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 
-		InternalGroundTruthBundle bundle = tenantTx.executeAsTenantRepeatableRead(tenantId, () -> {
+		InternalGroundTruthBundle bundle = tenantTransactionExecutor.executeAsTenantRepeatableRead(tenantId, () -> {
 			ReconciliationSnapshot snapshot = evaluateAndPersistInternalSnapshot(tenantId, businessDate, now);
 			List<ExternalReconciliationEvaluator.InternalOrderRecord> internalOrders =
 				externalSourceRepository.findOrderKeysForDate(businessDate);
@@ -146,7 +146,7 @@ public class ReconciliationService {
 		);
 
 		String actorEmailForPersist = normalizeActorEmail(executedByEmail);
-		tenantTx.executeAsTenant(tenantId, () -> {
+		tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
 			auditRepository.saveExternalDiff(UUID.randomUUID(), tenantId, report, actorEmailForPersist, now);
 			return null;
 		});
@@ -165,7 +165,7 @@ public class ReconciliationService {
 		@Nullable LocalDate to
 	) {
 		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "external-reconciliation");
-		return tenantTx.executeAsTenantReadOnly(tenantId, () -> auditRepository.findExternalDiffs(tenantId, from, to));
+		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () -> auditRepository.findExternalDiffs(tenantId, from, to));
 	}
 
 	public List<ReconciliationRunView> listRuns(
@@ -174,7 +174,7 @@ public class ReconciliationService {
 		@Nullable LocalDate to
 	) {
 		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "reconciliation");
-		return tenantTx.executeAsTenantReadOnly(tenantId, () -> auditRepository.findRuns(from, to));
+		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () -> auditRepository.findRuns(from, to));
 	}
 
 	private ReconciliationSnapshot evaluateAndPersistInternalSnapshot(
@@ -182,7 +182,7 @@ public class ReconciliationService {
 		LocalDate businessDate,
 		OffsetDateTime now
 	) {
-		if (!tenantTx.tryAcquireAdvisoryXactLock("reconciliation:" + tenantId + ":" + businessDate)) {
+		if (!tenantTransactionExecutor.tryAcquireAdvisoryXactLock("reconciliation:" + tenantId + ":" + businessDate)) {
 			throw new IllegalStateException(
 				"Reconciliation is already running for businessDate " + businessDate
 			);

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] DDD(OutboxMessage 도메인 규칙) + JPA(단건 상태/잠금/트랜잭션) + jOOQ(배치 집합 선점 쿼리)
 //   책임 분리를 일관 적용해 단건 상태 전이와 고동시성 배치 선점의 장점을 동시에 확보한다.
@@ -89,9 +89,9 @@ public class OutboxMessageRepository {
 				);
 				rows.add(event);
 				claimedIds.add(outboxId);
-			} catch (Exception ex) {
+			} catch (Exception exception) {
 				// Quarantine single poison-pill row via JPA aggregate state transition so it never blocks healthy rows
-				String reason = "MALFORMED_OUTBOX_PAYLOAD: " + ex.getClass().getSimpleName();
+				String reason = "MALFORMED_OUTBOX_PAYLOAD: " + exception.getClass().getSimpleName();
 				log.error("Quarantining malformed outbox row id={} tenantId={} reason={}",
 					outboxId, rowTenantId, reason);
 				outboxEventJpaRepository.findById(outboxId).ifPresent(entity -> {

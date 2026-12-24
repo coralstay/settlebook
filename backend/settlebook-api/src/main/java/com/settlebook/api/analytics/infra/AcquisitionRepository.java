@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 유입 채널별 방문자 수·총 유입 수·로그인 신원 연결 전환율을 자바 힙 적재 없이 PostgreSQL 엔진에서
 //   타입 안전 jOOQ SQL로 집계해 대량 트래픽에서도 일정한 메모리로 응답해야 한다.
@@ -20,10 +20,10 @@ import static com.settlebook.api.jooq.Tables.ACQUISITION_TOUCHES;
 import static com.settlebook.api.jooq.Tables.VISITOR_IDENTITY_LINKS;
 
 import com.settlebook.api.analytics.application.AcquisitionViews;
-import com.settlebook.api.domain.analytics.AcquisitionTouchEntity;
-import com.settlebook.api.domain.analytics.AcquisitionTouchJpaRepository;
-import com.settlebook.api.domain.analytics.VisitorIdentityLinkEntity;
-import com.settlebook.api.domain.analytics.VisitorIdentityLinkJpaRepository;
+import com.settlebook.api.analytics.infra.persistence.AcquisitionTouchEntity;
+import com.settlebook.api.analytics.infra.persistence.AcquisitionTouchJpaRepository;
+import com.settlebook.api.analytics.infra.persistence.VisitorIdentityLinkEntity;
+import com.settlebook.api.analytics.infra.persistence.VisitorIdentityLinkJpaRepository;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;

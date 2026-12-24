@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 정산 규칙이 변경되어도 과거 주문 시점에 적용되었던 규칙 스냅샷을 재현할 수 있도록 불변 버전 관리가 필요하며,
 //   응용 서비스는 원시 JdbcTemplate 없이 도메인 규칙과 Spring Data JPA 저장소·TenantTransactionExecutor만 조율해야 한다.
@@ -30,7 +30,7 @@ import com.settlebook.api.settlement.domain.engine.SettlementCalculationEngine;
 import com.settlebook.api.settlement.domain.engine.SettlementCalculationResult;
 import com.settlebook.api.settlement.domain.engine.SettlementOrderInput;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.Instant;
@@ -62,7 +62,7 @@ public class TenantRuleService {
 	};
 
 	private final TenantSettlementRuleRepository ruleRepository;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final SettlementCalculationEngine calculationEngine;
 	private final ObjectMapper objectMapper;
 	private final Clock clock;
@@ -72,18 +72,18 @@ public class TenantRuleService {
 
 	public TenantRuleService(
 		TenantSettlementRuleRepository ruleRepository,
-		TenantTransactionExecutor tenantTx,
+		TenantTransactionExecutor tenantTransactionExecutor,
 		SettlementCalculationEngine calculationEngine,
 		ObjectMapper objectMapper,
 		Clock clock
 	) {
-		this(ruleRepository, tenantTx, calculationEngine, objectMapper, clock, null, null, null);
+		this(ruleRepository, tenantTransactionExecutor, calculationEngine, objectMapper, clock, null, null, null);
 	}
 
 	@Autowired
 	public TenantRuleService(
 		TenantSettlementRuleRepository ruleRepository,
-		TenantTransactionExecutor tenantTx,
+		TenantTransactionExecutor tenantTransactionExecutor,
 		SettlementCalculationEngine calculationEngine,
 		ObjectMapper objectMapper,
 		Clock clock,
@@ -92,7 +92,7 @@ public class TenantRuleService {
 		@Nullable TwoTierCacheService twoTierCacheService
 	) {
 		this.ruleRepository = ruleRepository;
-		this.tenantTx = tenantTx;
+		this.tenantTransactionExecutor = tenantTransactionExecutor;
 		this.calculationEngine = calculationEngine;
 		this.objectMapper = objectMapper;
 		this.clock = clock;
@@ -112,9 +112,9 @@ public class TenantRuleService {
 		ContractGuards.requireBusinessTimestampWindow(effective, "effectiveFrom");
 		String specJson = objectMapper.writeValueAsString(spec);
 
-		return tenantTx.executeAsTenant(tenantId, () -> {
-			tenantTx.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
-			tenantTx.acquireAdvisoryXactLock("tenant-rule-version:" + tenantId);
+		return tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
+			tenantTransactionExecutor.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
+			tenantTransactionExecutor.acquireAdvisoryXactLock("tenant-rule-version:" + tenantId);
 			if (accountingPeriodRepository != null) {
 				LocalDate closedThrough = accountingPeriodRepository
 					.findTopByTenantIdOrderBySequenceNoDescCreatedAtDescIdDesc(tenantId)
@@ -130,7 +130,7 @@ public class TenantRuleService {
 				}
 			}
 			int nextVersion = ruleRepository.findTopByTenantIdOrderByVersionDesc(tenantId)
-				.map(r -> r.getVersion() + 1)
+				.map(ruleRecord -> ruleRecord.getVersion() + 1)
 				.orElse(1);
 
 			TenantSettlementRuleEntity saved = ruleRepository.saveAndFlush(new TenantSettlementRuleEntity(
@@ -186,7 +186,7 @@ public class TenantRuleService {
 	}
 
 	private List<RuleSnapshot> queryVersionsFromDatabase(UUID tenantId) {
-		return tenantTx.executeAsTenantReadOnly(tenantId, () ->
+		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () ->
 			ruleRepository.findTop100ByTenantIdOrderByVersionDesc(tenantId).stream()
 				.map(this::toSnapshot)
 				.toList()
@@ -195,7 +195,7 @@ public class TenantRuleService {
 
 	public RuleSnapshot resolveEffectiveRule(@NonNull UUID tenantId, @Nullable Instant asOf) {
 		Instant target = asOf != null ? asOf : clock.instant();
-		return tenantTx.executeAsTenantReadOnly(tenantId, () ->
+		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () ->
 			ruleRepository.findEffectiveRule(tenantId, target)
 				.map(this::toSnapshot)
 				.orElseThrow(() -> new NoSuchElementException(
@@ -221,8 +221,8 @@ public class TenantRuleService {
 		SettlementRuleSpec parsed;
 		try {
 			parsed = objectMapper.readValue(entity.getRuleSpec(), SettlementRuleSpec.class);
-		} catch (JacksonException ex) {
-			log.error("Corrupted settlement rule JSONB ruleId={} version={}", entity.getId(), entity.getVersion(), ex);
+		} catch (JacksonException parseException) {
+			log.error("Corrupted settlement rule JSONB ruleId={} version={}", entity.getId(), entity.getVersion(), parseException);
 			throw new IllegalStateException("Corrupted settlement rule specification for version " + entity.getVersion());
 		}
 		return new RuleSnapshot(

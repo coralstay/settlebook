@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] B2B SaaS 납품 직전 수준에서 신규 프랜차이즈 고객사를 수동 SQL 없이 단일 API로 안전하게 프로비저닝하되,
 //   테넌트·초기 TENANT_ADMIN·AES-256-GCM 웹훅 비밀키·초기 정산 규칙 v1·감사 기록이 모두 성공하거나 전부 롤백되어야 한다.
@@ -16,6 +16,7 @@
 
 package com.settlebook.api.admin.application;
 
+import com.settlebook.api.admin.domain.AdminSecretMasker;
 import com.settlebook.api.audit.application.AuditEventCommand;
 import com.settlebook.api.audit.application.SecurityAuditService;
 import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;
@@ -30,9 +31,9 @@ import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.event.TenantOnboardedEvent;
-import com.settlebook.api.security.application.WebhookSecretCipher;
+import com.settlebook.api.security.application.WebhookSecretProtector;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -68,44 +69,36 @@ public class TenantOnboardingService {
 	private final TenantWebhookSecretRepository secretRepository;
 	private final TenantSettlementRuleRepository ruleRepository;
 	private final SecurityAuditService securityAuditService;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final PasswordEncoder passwordEncoder;
-	private final WebhookSecretCipher webhookSecretCipher;
+	private final WebhookSecretProtector webhookSecretCipher;
 	private final ObjectMapper objectMapper;
 	private final ApplicationEventPublisher domainEventPublisher;
 	private final Clock clock;
 	private final String dataResidencyRegion;
 
 	public TenantOnboardingService(
-		TenantRepository tenantRepository,
-		StoreRepository storeRepository,
-		UserRepository userRepository,
-		TenantWebhookSecretRepository secretRepository,
-		TenantSettlementRuleRepository ruleRepository,
+		AdminPersistenceCollaborators persistence,
+		AdminRuntimeContext runtimeContext,
 		SecurityAuditService securityAuditService,
-		TenantTransactionExecutor tenantTx,
-		PasswordEncoder passwordEncoder,
-		WebhookSecretCipher webhookSecretCipher,
+		TenantTransactionExecutor tenantTransactionExecutor,
+		WebhookSecretProtector webhookSecretCipher,
 		ObjectMapper objectMapper,
-		ApplicationEventPublisher domainEventPublisher,
-		Clock clock,
-		@Value("${settlebook.compliance.data-residency-region:asia-northeast3}") String dataResidencyRegion
+		ApplicationEventPublisher domainEventPublisher
 	) {
-		this.tenantRepository = tenantRepository;
-		this.storeRepository = storeRepository;
-		this.userRepository = userRepository;
-		this.secretRepository = secretRepository;
-		this.ruleRepository = ruleRepository;
+		this.tenantRepository = persistence.tenantRepository();
+		this.storeRepository = persistence.storeRepository();
+		this.userRepository = persistence.userRepository();
+		this.secretRepository = persistence.secretRepository();
+		this.ruleRepository = persistence.ruleRepository();
 		this.securityAuditService = securityAuditService;
-		this.tenantTx = tenantTx;
-		this.passwordEncoder = passwordEncoder;
+		this.tenantTransactionExecutor = tenantTransactionExecutor;
+		this.passwordEncoder = runtimeContext.passwordEncoder();
 		this.webhookSecretCipher = webhookSecretCipher;
 		this.objectMapper = objectMapper;
 		this.domainEventPublisher = domainEventPublisher;
-		this.clock = clock;
-		this.dataResidencyRegion = (dataResidencyRegion == null || dataResidencyRegion.isBlank())
-			? "asia-northeast3"
-			: dataResidencyRegion.trim();
+		this.clock = runtimeContext.clock();
+		this.dataResidencyRegion = runtimeContext.dataResidencyRegion();
 	}
 
 	public AdminViews.OnboardTenantResponse onboardTenant(@NonNull OnboardTenantCommand command) {
@@ -114,7 +107,7 @@ public class TenantOnboardingService {
 		UUID adminUserId = UUID.randomUUID();
 		Instant now = clock.instant();
 
-		AdminViews.OnboardTenantResponse onboardingResponse = tenantTx.executeAsTenant(
+		AdminViews.OnboardTenantResponse onboardingResponse = tenantTransactionExecutor.executeAsTenant(
 			newTenantId,
 			() -> persistProvisionedTenant(newTenantId, adminUserId, onboardingContext, now)
 		);
@@ -170,7 +163,7 @@ public class TenantOnboardingService {
 		PreparedOnboardingContext context,
 		Instant now
 	) {
-		tenantTx.acquireAdvisoryXactLock("tenant-onboard:" + context.tenantCode());
+		tenantTransactionExecutor.acquireAdvisoryXactLock("tenant-onboard:" + context.tenantCode());
 		if (tenantRepository.findByCode(context.tenantCode()).isPresent()) {
 			throw new IllegalStateException("Tenant code already exists: " + context.tenantCode());
 		}
@@ -332,8 +325,8 @@ public class TenantOnboardingService {
 		);
 		try {
 			return objectMapper.writeValueAsString(defaultSpec);
-		} catch (JacksonException ex) {
-			throw new IllegalStateException("Failed to serialize default settlement rule spec", ex);
+		} catch (JacksonException exception) {
+			throw new IllegalStateException("Failed to serialize default settlement rule spec", exception);
 		}
 	}
 

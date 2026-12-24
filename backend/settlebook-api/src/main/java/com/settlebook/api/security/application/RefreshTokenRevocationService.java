@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] AuthService.refresh가 리프레시 토큰 재사용을 탐지하면 즉시 BadCredentialsException을 던져 바깥 트랜잭션을
 //   롤백하므로, 같은 트랜잭션 안에서 폐기를 수행하면 폐기 기록까지 함께 롤백되는 보안 결함이 발생한다.
@@ -19,7 +19,7 @@
 package com.settlebook.api.security.application;
 
 import com.settlebook.api.domain.auth.RefreshTokenRepository;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -36,12 +36,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class RefreshTokenRevocationService {
 
 	private final RefreshTokenRepository refreshTokenRepository;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 
 	@Transactional(propagation = Propagation.REQUIRES_NEW)  // ---- 1
 	public int revokeFamilyImmediately(UUID userId, UUID familyId, Instant now) {
-		tenantTx.acquireSharedAdvisoryXactLock("user-sessions:" + userId);
-		tenantTx.acquireAdvisoryXactLock("refresh-family:" + familyId);
+		tenantTransactionExecutor.acquireSharedAdvisoryXactLock("user-sessions:" + userId);
+		tenantTransactionExecutor.acquireAdvisoryXactLock("refresh-family:" + familyId);
 		return refreshTokenRepository.revokeFamily(familyId, now);
 	}
 }

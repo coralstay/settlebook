@@ -1,30 +1,23 @@
 // ---
 // title: settlebook-api/settlement/domain/rule/SettlementRuleSpec
-// description: '고객사별 영업일 마감·수수료·쿠폰·로열티·반올림·계정과목을 만분율 정수로 선언하는 정산 규칙 명세'
-// authors: [coralstay]
+// description: '고객사별 영업일 마감·수수료·쿠폰·로열티·반올림·계정과목을 만분율 정수로 선언하는 순수 정산 규칙 도메인 명세'
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
-// [왜] 고객사 정산 정책을 하드코딩하지 않고 JSONB로 버전 보관하면서도 부동소수점 오차와 잘못된 규칙 조합을 막아야 한다.
+// [왜] 고객사 정산 정책을 JSONB로 버전 보관하면서도 부동소수점 오차와 잘못된 규칙 조합을 도메인 불변식으로 차단하고,
+//   표현 계층(OpenAPI·Bean Validation) 의존성 없이 순수 Java로 유지해야 한다.
 // [동작] 모든 비율을 정수 만분율(10,000 bps = 100%)로 표현하고, 콤팩트 생성자에서 쿠폰 분담 합 10,000 bps,
 //   누진 로열티 최소 1구간 존재, 계정과목 32자 길이·역할별 고유성·시스템 예약 코드(2590·4090) 충돌 금지를 검증한다.
 // [확인] SettlementCalculationEngineTest, SettlementCalculationEngineEdgeCaseTest, M2SecurityAndRulesIntegrationTest,
-//   M3EndToEndPipelineIntegrationTest, DailyBatchVoucherAndYogiyoIntegrationTest, ArchitectureBoundaryTest로 검증했다.
-// [한계] VoucherGrouping.DAILY_STORE_BATCH 합산은 ORIGINAL 분개에 적용되며, 취소(REVERSAL)와 보정(ADJUSTMENT)은 개별 감사 전표로 발행한다.
+//   ArchitectureBoundaryTest로 검증한다.
+// [한계] OpenAPI 문서 스키마와 HTTP 입력 검증은 settlement.api.SettlementApiModels에서 수행한다.
 
 package com.settlebook.api.settlement.domain.rule;
 
 import com.settlebook.api.kernel.ContractGuards;
-import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,21 +28,17 @@ import lombok.Builder;
 import lombok.NonNull;
 import lombok.With;
 
-/**
- * Immutable declarative tenant settlement rule specification persisted as JSONB in tenant_settlement_rules.
- * All percentage rates use integer basis points (10,000 bps = 100.00%) to eliminate floating-point drift.
- */
 @Builder(toBuilder = true)
 @With
 public record SettlementRuleSpec(
-	@Min(0) @Max(12) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int businessDayCutoffHour,
-	@NonNull @NotEmpty @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Map<@NotBlank String, @NotNull @Min(0) @Max(5000) Integer> platformCommissionBps,
-	@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean includeDeliveryFeeInCommissionBase,
-	@NonNull @NotNull @Valid @Schema(requiredMode = Schema.RequiredMode.REQUIRED) CouponPolicy couponPolicy,
-	@NonNull @NotNull @Valid @Schema(requiredMode = Schema.RequiredMode.REQUIRED) RoyaltyPolicy royaltyPolicy,
-	@NonNull @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) RoundingMode roundingMode,
-	@NonNull @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) VoucherGrouping voucherGrouping,
-	@NonNull @NotNull @Valid @Schema(requiredMode = Schema.RequiredMode.REQUIRED) AccountCodeMapping accounts
+	int businessDayCutoffHour,
+	@NonNull Map<String, Integer> platformCommissionBps,
+	boolean includeDeliveryFeeInCommissionBase,
+	@NonNull CouponPolicy couponPolicy,
+	@NonNull RoyaltyPolicy royaltyPolicy,
+	@NonNull RoundingMode roundingMode,
+	@NonNull VoucherGrouping voucherGrouping,
+	@NonNull AccountCodeMapping accounts
 ) {
 	public SettlementRuleSpec {
 		ContractGuards.requireRange(businessDayCutoffHour, 0, 12, "businessDayCutoffHour");
@@ -77,10 +66,9 @@ public record SettlementRuleSpec(
 			throw new IllegalArgumentException("Duplicate platform commission key after normalization: " + upperKey);
 		}
 	}
+
 	public enum VatCouponTreatment {
-		/** Deducts HQ/store coupon from taxable supply value (부가가치세법 매출에누리). */
 		REDUCE_SUPPLY,
-		/** Keeps gross revenue intact and records HQ/store coupon as promotional expense. */
 		PROMOTION_EXPENSE
 	}
 
@@ -102,10 +90,10 @@ public record SettlementRuleSpec(
 	}
 
 	public record CouponPolicy(
-		@Min(0) @Max(10_000) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int hqShareBps,
-		@Min(0) @Max(10_000) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int storeShareBps,
-		@Min(0) @Max(10_000) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int platformShareBps,
-		@NonNull @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) VatCouponTreatment vatTreatment
+		int hqShareBps,
+		int storeShareBps,
+		int platformShareBps,
+		@NonNull VatCouponTreatment vatTreatment
 	) {
 		public CouponPolicy {
 			ContractGuards.requireRange(hqShareBps, 0, 10_000, "hqShareBps");
@@ -119,10 +107,7 @@ public record SettlementRuleSpec(
 		}
 	}
 
-	public record RoyaltyTier(
-		@Min(1) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long upToMonthlySalesKrw,
-		@Min(0) @Max(5000) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int rateBps
-	) {
+	public record RoyaltyTier(long upToMonthlySalesKrw, int rateBps) {
 		public RoyaltyTier {
 			ContractGuards.requirePositive(upToMonthlySalesKrw, "upToMonthlySalesKrw");
 			ContractGuards.requireRange(rateBps, 0, 5000, "rateBps");
@@ -132,12 +117,12 @@ public record SettlementRuleSpec(
 	@Builder(toBuilder = true)
 	@With
 	public record RoyaltyPolicy(
-		@NonNull @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) RoyaltyType type,
-		@Min(0) @Max(5000) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int flatRateBps,
-		@Min(0) @Max(10_000_000L) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long fixedFeePerOrderKrw,
-		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean excludeDeliveryFee,
-		@Size(max = 20) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<@NotNull @Valid RoyaltyTier> tiers,
-		@Min(0) @Max(5000) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int topTierRateBps
+		@NonNull RoyaltyType type,
+		int flatRateBps,
+		long fixedFeePerOrderKrw,
+		boolean excludeDeliveryFee,
+		List<RoyaltyTier> tiers,
+		int topTierRateBps
 	) {
 		public RoyaltyPolicy {
 			ContractGuards.requireRange(flatRateBps, 0, 5000, "flatRateBps");
@@ -175,16 +160,16 @@ public record SettlementRuleSpec(
 	@Builder(toBuilder = true)
 	@With
 	public record AccountCodeMapping(
-		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String platformReceivable,
-		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String taxableSales,
-		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String exemptSales,
-		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String vatPayable,
-		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String deliveryFeePayable,
-		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String platformCommissionExpense,
-		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String royaltyExpense,
-		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String royaltyPayable,
-		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String hqCouponExpense,
-		@NonNull @NotBlank @Size(min = 1, max = MAX_ACCOUNT_CODE_LENGTH) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String storeCouponExpense
+		@NonNull String platformReceivable,
+		@NonNull String taxableSales,
+		@NonNull String exemptSales,
+		@NonNull String vatPayable,
+		@NonNull String deliveryFeePayable,
+		@NonNull String platformCommissionExpense,
+		@NonNull String royaltyExpense,
+		@NonNull String royaltyPayable,
+		@NonNull String hqCouponExpense,
+		@NonNull String storeCouponExpense
 	) {
 		public static final int MAX_ACCOUNT_CODE_LENGTH = 32;
 		private static final Set<String> RESERVED_SYSTEM_ACCOUNT_CODES = Set.of("2590", "4090");
@@ -218,18 +203,10 @@ public record SettlementRuleSpec(
 			}
 			return normalized;
 		}
+
 		public static AccountCodeMapping koreanStandardDefault() {
 			return new AccountCodeMapping(
-				"1080", // 배달플랫폼 미수금
-				"4010", // 배달매출(과세)
-				"4020", // 배달매출(면세)
-				"2550", // 부가세예수금
-				"2510", // 미지급금(배달대행비)
-				"8310", // 지급수수료(플랫폼)
-				"8320", // 로열티수수료
-				"2520", // 미지급로열티
-				"8331", // 판촉비(본사쿠폰)
-				"8332"  // 판촉비(가맹점쿠폰)
+				"1080", "4010", "4020", "2550", "2510", "8310", "8320", "2520", "8331", "8332"
 			);
 		}
 	}

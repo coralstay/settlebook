@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 외부 회계 시스템 지연·장애 시 스레드 블로킹과 연쇄 장애를 막고 회로 차단기 상태를 관측 지표로 노출해야 한다.
 // [동작] 연결·읽기 타임아웃이 적용된 Java HttpClient 기반 RestClient로 AccountingErpClient 프록시를 생성하고,
@@ -82,7 +82,7 @@ public class ErpClientConfig {
 			.permittedNumberOfCallsInHalfOpenState(cbSettings.permittedCallsInHalfOpenState())
 			.automaticTransitionFromOpenToHalfOpenEnabled(true)
 			// Do not let a single tenant's 400/404/422 payload bug trip the shared circuit breaker; still trip on 429/5xx/timeouts
-			.ignoreException(ex -> ex instanceof HttpClientErrorException hce && hce.getStatusCode().value() != 429)
+			.ignoreException(exception -> exception instanceof HttpClientErrorException clientError && clientError.getStatusCode().value() != 429)
 			.build();
 
 		CircuitBreakerRegistry registry = CircuitBreakerRegistry.of(config);

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 완료된 아웃박스 행과 만료·폐기된 리프레시 토큰이 무한 누적되어 Cloud SQL 20 GB 디스크 고갈과 인덱스 팽창을
 //   일으키는 장애를 예방하고, 스케줄링이 비활성화된 Cloud Run 서버리스 환경에서도 관리자 API 호출로 동일 정리를 실행해야 한다.
@@ -18,7 +18,7 @@ package com.settlebook.api.maintenance.application;
 
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.maintenance.infra.MaintenanceRetentionRepository;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -54,30 +54,30 @@ public class MaintenanceRetentionWorker {
 	private static final int PARTITION_HORIZON_MONTHS = 3;
 
 	private final MaintenanceRetentionRepository retentionRepository;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final TransactionTemplate transactionTemplate;
 	private final Clock clock;
 	private final MeterRegistry meterRegistry;
 
 	public MaintenanceRetentionWorker(
 		MaintenanceRetentionRepository retentionRepository,
-		TenantTransactionExecutor tenantTx,
+		TenantTransactionExecutor tenantTransactionExecutor,
 		PlatformTransactionManager transactionManager,
 		Clock clock
 	) {
-		this(retentionRepository, tenantTx, transactionManager, clock, new SimpleMeterRegistry());
+		this(retentionRepository, tenantTransactionExecutor, transactionManager, clock, new SimpleMeterRegistry());
 	}
 
 	@Autowired
 	public MaintenanceRetentionWorker(
 		MaintenanceRetentionRepository retentionRepository,
-		TenantTransactionExecutor tenantTx,
+		TenantTransactionExecutor tenantTransactionExecutor,
 		PlatformTransactionManager transactionManager,
 		Clock clock,
 		MeterRegistry meterRegistry
 	) {
 		this.retentionRepository = retentionRepository;
-		this.tenantTx = tenantTx;
+		this.tenantTransactionExecutor = tenantTransactionExecutor;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
 		this.clock = clock;
 		this.meterRegistry = meterRegistry != null ? meterRegistry : new SimpleMeterRegistry();
@@ -299,7 +299,7 @@ public class MaintenanceRetentionWorker {
 	public int purgePublishedOutboxEventsForTenant(@NonNull UUID tenantId, OffsetDateTime cutoff) {
 		int totalDeleted = 0;
 		for (int batchIndex = 0; batchIndex < MAX_BATCHES_PER_RUN; batchIndex++) {
-			int deleted = tenantTx.executeAsTenant(
+			int deleted = tenantTransactionExecutor.executeAsTenant(
 				tenantId,
 				() -> retentionRepository.purgePublishedOutboxBatch(cutoff, BATCH_LIMIT)
 			);
@@ -326,7 +326,7 @@ public class MaintenanceRetentionWorker {
 	public int purgeExpiredUxTelemetryEventsForTenant(@NonNull UUID tenantId, OffsetDateTime cutoff) {
 		int totalDeleted = 0;
 		for (int batchIndex = 0; batchIndex < MAX_BATCHES_PER_RUN; batchIndex++) {
-			int deleted = tenantTx.executeAsTenant(
+			int deleted = tenantTransactionExecutor.executeAsTenant(
 				tenantId,
 				() -> retentionRepository.purgeExpiredUxTelemetryBatch(cutoff, BATCH_LIMIT)
 			);

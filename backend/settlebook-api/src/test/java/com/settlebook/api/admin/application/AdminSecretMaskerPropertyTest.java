@@ -5,17 +5,18 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 웹훅 HMAC 비밀키 마스킹이 원문을 노출하거나 짧은 키에서 인덱스 예외를 일으키면 안 되며,
 //   매장 코드·이메일·비밀번호·플랫폼 검증 경계값은 변이 테스트(PIT)로 누락 분기가 없음을 증명해야 한다.
 // [동작] QuickTheories(500회)로 임의 문자열에 대한 마스킹 안전성(중간 4글자 마스킹, 길이<=8 완전 은폐, 원문 미노출)과
 //   생성된 256비트 hex 키의 형식·고유성을 검증하고, 단위 테스트로 모든 입력 검증 경계값을 확인한다.
-// [확인] ./gradlew :settlebook-api:test --tests com.settlebook.api.admin.application.AdminSecretMaskerPropertyTest :settlebook-api:pitest
+// [확인] ./gradlew :settlebook-api:test --tests com.settlebook.api.admin.domain.AdminSecretMaskerPropertyTest :settlebook-api:pitest
 // [한계] 암호학적 난수 발생기(SecureRandom)의 엔트로피 품질 자체는 JVM/OS 구현에 위임한다.
 
 package com.settlebook.api.admin.application;
 
+import com.settlebook.api.admin.domain.AdminSecretMasker;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.quicktheories.QuickTheory.qt;

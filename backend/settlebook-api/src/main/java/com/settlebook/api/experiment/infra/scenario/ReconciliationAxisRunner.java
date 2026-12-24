@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] ConcurrencyLabService(1,327줄)에서 EXP3 대사 격리·외부 원천 3종 대조군을 독립 실행기로 분리해
 //   메서드 길이(<=65줄)와 순환 복잡도(<=7)를 유지해야 한다.
@@ -25,7 +25,7 @@ import static com.settlebook.api.experiment.infra.scenario.LabConcurrencyHarness
 
 import com.settlebook.api.experiment.application.ConcurrencyLabViews.ConcurrencyLabVariantResultView;
 import com.settlebook.api.experiment.application.ConcurrencyLabViews.FourAxisScoreView;
-import com.settlebook.api.experiment.application.ExperimentSimulatorAdapter;
+import com.settlebook.api.experiment.application.ExperimentSimulatorPort;
 import com.settlebook.api.experiment.application.LabSimulatorSessionGuard;
 import com.settlebook.api.experiment.infra.persistence.ConcurrencyLabExperimentRepository;
 import com.settlebook.api.experiment.infra.scenario.EphemeralLabTenantFixtureFactory.SeededLabStore;
@@ -34,7 +34,7 @@ import com.settlebook.api.reconciliation.application.ExternalReconciliationEvalu
 import com.settlebook.api.reconciliation.application.ExternalReconciliationEvaluator.ExternalPlatformOrderItem;
 import com.settlebook.api.reconciliation.application.ReconciliationService.ReconciliationRunView;
 import com.settlebook.api.reconciliation.application.ReconciliationService;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import com.settlebook.api.voucher.application.VoucherDispatchService;
 import java.time.Clock;
 import java.time.Instant;
@@ -64,11 +64,11 @@ public class ReconciliationAxisRunner {
 	private final ConcurrencyLabExperimentRepository labRepository;
 	private final EphemeralLabTenantFixtureFactory fixtureFactory;
 	private final LabSimulatorSessionGuard simulatorGuard;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final DeliveryEventIngestionService ingestionService;
 	private final VoucherDispatchService voucherDispatchService;
 	private final ReconciliationService reconciliationService;
-	private final ExperimentSimulatorAdapter simulatorAdapter;
+	private final ExperimentSimulatorPort simulatorAdapter;
 	private final Clock clock;
 
 	public ConcurrencyLabVariantResultView executeVariant(String variant) {
@@ -99,7 +99,7 @@ public class ReconciliationAxisRunner {
 
 		long wallStartNanos = System.nanoTime();
 		try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-			Future<?> reader = pool.submit(() -> tenantTx.runAsTenant(seed.store().tenantId(), () -> {
+			Future<?> reader = pool.submit(() -> tenantTransactionExecutor.runAsTenant(seed.store().tenantId(), () -> {
 				// READ COMMITTED: each SQL statement takes a brand-new MVCC snapshot
 				observedOrdersKrw.set(labRepository.sumOrderNetPayments(seed.businessDate()));
 				orderSumRead.countDown();
@@ -174,7 +174,7 @@ public class ReconciliationAxisRunner {
 		AtomicBoolean duplicateRejected409 = new AtomicBoolean(false);
 
 		try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-			Future<?> reader = pool.submit(() -> tenantTx.executeAsTenantRepeatableRead(seed.store().tenantId(), () -> {
+			Future<?> reader = pool.submit(() -> tenantTransactionExecutor.executeAsTenantRepeatableRead(seed.store().tenantId(), () -> {
 				if (!labRepository.tryAcquireAdvisoryLock(seed.store().tenantId(), seed.businessDate())) {
 					throw new IllegalStateException("Expected advisory lock acquisition");
 				}
@@ -187,7 +187,7 @@ public class ReconciliationAxisRunner {
 			Future<?> writerAndDuplicate = pool.submit(() -> {
 				awaitLatchQuietly(lockAndFirstReadDone, 5);
 				ingestOrder(seed, "E3B-3", "E3B-O3");
-				boolean secondAcquired = tenantTx.executeAsTenantRepeatableRead(
+				boolean secondAcquired = tenantTransactionExecutor.executeAsTenantRepeatableRead(
 					seed.store().tenantId(), () -> labRepository.tryAcquireAdvisoryLock(seed.store().tenantId(), seed.businessDate())
 				);
 				duplicateRejected409.set(!secondAcquired);

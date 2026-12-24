@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 3자 대사의 순합계 산식, 차액 판정, 미완료 전표 0건 일치 불변식을 데이터베이스 조회 서비스에서 분리해 순수 도메인 규칙으로 검증해야 한다.
 // [동작] 불변 평가 커맨드(ReconciliationEvaluationCommand)로 범위·원장 장부 요약·전표 전송 요약을 받아
@@ -41,27 +41,28 @@ public final class ReconciliationSnapshot {
 
 	private static final List<ClassificationRule> CLASSIFICATION_RULES = List.of(
 		new ClassificationRule(
-			ctx -> !ctx.metrics().platformVsLedgerDiscrepancy().isZero(),
+			snapshotContext -> !snapshotContext.metrics().platformVsLedgerDiscrepancy().isZero(),
 			new EvaluationOutcome(ReconciliationStatus.MISMATCHED, "PLATFORM_LEDGER_MISMATCH", true)
 		),
 		new ClassificationRule(
-			ctx -> !ctx.ledgerBook().dailySettlementProjectionDiscrepancy().isZero(),
+			snapshotContext -> !snapshotContext.ledgerBook().dailySettlementProjectionDiscrepancy().isZero(),
 			new EvaluationOutcome(ReconciliationStatus.MISMATCHED, "PROJECTION_LEDGER_MISMATCH", true)
 		),
 		new ClassificationRule(
-			ctx -> ctx.vouchers().hasDispatchFailureOrStalePending(),
+			snapshotContext -> snapshotContext.vouchers().hasDispatchFailureOrStalePending(),
 			new EvaluationOutcome(ReconciliationStatus.MISMATCHED, "ERP_DISPATCH_FAILED", true)
 		),
 		new ClassificationRule(
-			ctx -> ctx.freshPendingVoucherCount() > 0,
+			snapshotContext -> snapshotContext.freshPendingVoucherCount() > 0,
 			new EvaluationOutcome(ReconciliationStatus.MISMATCHED, "PIPELINE_IN_FLIGHT", false)
 		),
 		new ClassificationRule(
-			ctx -> ctx.vouchers().unvoucheredOriginalCount() > 0,
+			snapshotContext -> snapshotContext.vouchers().unvoucheredOriginalCount() > 0,
 			new EvaluationOutcome(ReconciliationStatus.MISMATCHED, "BATCH_PENDING_CONSOLIDATION", false)
 		),
 		new ClassificationRule(
-			ctx -> !ctx.metrics().ledgerVsErpGrossDrift().isZero() || ctx.unresolvedCount() != 0,
+			snapshotContext -> !snapshotContext.metrics().ledgerVsErpGrossDrift().isZero()
+				|| snapshotContext.unresolvedCount() != 0,
 			new EvaluationOutcome(ReconciliationStatus.MISMATCHED, "LEDGER_ERP_AMOUNT_DRIFT", true)
 		)
 	);

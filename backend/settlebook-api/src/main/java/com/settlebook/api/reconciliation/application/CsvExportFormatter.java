@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 재무·세무 담당자가 정산 집계와 복식부기 원장을 Excel/회계 프로그램으로 내려받을 때 한글 깨짐(BOM 누락)과
 //   악의적 매장명·적요 문자열(=, +, -, @ 시작)에 의한 CSV 수식 주입(DDE) 공격을 동시에 차단해야 한다.
@@ -30,39 +30,39 @@ public class CsvExportFormatter {
 	private static final String CRLF = "\r\n";
 
 	public static byte[] formatDailySettlements(List<SettlementReportService.DailySettlementView> rows) {
-		StringBuilder sb = new StringBuilder(CsvCellSanitizer.UTF8_BOM);
-		sb.append("businessDate,storeCode,storeName,platformCode,orderCount,cancelledCount,")
+		StringBuilder csvBuilder = new StringBuilder(CsvCellSanitizer.UTF8_BOM);
+		csvBuilder.append("businessDate,storeCode,storeName,platformCode,orderCount,cancelledCount,")
 			.append("grossSalesKrw,platformFeeKrw,royaltyFeeKrw,deliveryFeeKrw,")
 			.append("couponHqKrw,couponStoreKrw,vatAmountKrw,netSettlementKrw")
 			.append(CRLF);
-		for (SettlementReportService.DailySettlementView r : rows) {
-			sb.append(r.businessDate()).append(',')
-				.append(escapeText(r.storeCode())).append(',')
-				.append(escapeText(r.storeName())).append(',')
-				.append(escapeText(r.platformCode())).append(',')
-				.append(r.orderCount()).append(',')
-				.append(r.cancelledCount()).append(',')
-				.append(r.grossSalesKrw()).append(',')
-				.append(r.platformFeeKrw()).append(',')
-				.append(r.royaltyFeeKrw()).append(',')
-				.append(r.deliveryFeeKrw()).append(',')
-				.append(r.couponHqKrw()).append(',')
-				.append(r.couponStoreKrw()).append(',')
-				.append(r.vatAmountKrw()).append(',')
-				.append(r.netSettlementKrw())
+		for (SettlementReportService.DailySettlementView settlementRow : rows) {
+			csvBuilder.append(settlementRow.businessDate()).append(',')
+				.append(escapeText(settlementRow.storeCode())).append(',')
+				.append(escapeText(settlementRow.storeName())).append(',')
+				.append(escapeText(settlementRow.platformCode())).append(',')
+				.append(settlementRow.orderCount()).append(',')
+				.append(settlementRow.cancelledCount()).append(',')
+				.append(settlementRow.grossSalesKrw()).append(',')
+				.append(settlementRow.platformFeeKrw()).append(',')
+				.append(settlementRow.royaltyFeeKrw()).append(',')
+				.append(settlementRow.deliveryFeeKrw()).append(',')
+				.append(settlementRow.couponHqKrw()).append(',')
+				.append(settlementRow.couponStoreKrw()).append(',')
+				.append(settlementRow.vatAmountKrw()).append(',')
+				.append(settlementRow.netSettlementKrw())
 				.append(CRLF);
 		}
-		return sb.toString().getBytes(StandardCharsets.UTF_8);
+		return csvBuilder.toString().getBytes(StandardCharsets.UTF_8);
 	}
 
 	public static byte[] formatLedgerEntries(List<SettlementReportService.LedgerEntryView> entries) {
-		StringBuilder sb = new StringBuilder(CsvCellSanitizer.UTF8_BOM);
-		sb.append("businessDate,ledgerEntryId,storeId,entryType,ruleVersion,postedAt,")
+		StringBuilder csvBuilder = new StringBuilder(CsvCellSanitizer.UTF8_BOM);
+		csvBuilder.append("businessDate,ledgerEntryId,storeId,entryType,ruleVersion,postedAt,")
 			.append("lineNo,entrySide,accountCode,accountName,amountKrw,description,memo")
 			.append(CRLF);
 		for (SettlementReportService.LedgerEntryView entry : entries) {
 			for (SettlementReportService.LedgerLineView line : entry.lines()) {
-				sb.append(entry.businessDate()).append(',')
+				csvBuilder.append(entry.businessDate()).append(',')
 					.append(entry.id()).append(',')
 					.append(entry.storeId()).append(',')
 					.append(escapeText(entry.entryType())).append(',')
@@ -78,7 +78,7 @@ public class CsvExportFormatter {
 					.append(CRLF);
 			}
 		}
-		return sb.toString().getBytes(StandardCharsets.UTF_8);
+		return csvBuilder.toString().getBytes(StandardCharsets.UTF_8);
 	}
 
 	static String escapeText(String raw) {

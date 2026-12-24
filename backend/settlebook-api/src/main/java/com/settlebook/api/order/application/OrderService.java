@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 주문 조회·상세 드릴다운과 부분 환불의 공개 API 계약을 단일 퍼사드로 유지하면서
 //   읽기 어댑터(OrderQueryRepository)와 부분 환불 트랜잭션 조율(OrderPartialRefundService)로 책임을 분리해야 한다.
@@ -19,7 +19,7 @@ package com.settlebook.api.order.application;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.OutboxFlushRequestedEvent;
 import com.settlebook.api.order.infra.OrderQueryRepository;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.Instant;
@@ -47,16 +47,16 @@ public class OrderService {
 
 	private final OrderQueryRepository orderQueryRepository;
 	private final OrderPartialRefundService orderPartialRefundService;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final ApplicationEventPublisher eventPublisher;
 	private final Clock clock;
 
 	public List<OrderSummaryView> listOrders(@NonNull UUID tenantId, @NonNull OrderSearchCriteria criteria) {
-		return tenantTx.executeAsTenantReadOnly(tenantId, () -> orderQueryRepository.findOrders(criteria));
+		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () -> orderQueryRepository.findOrders(criteria));
 	}
 
 	public OrderDetailView getOrderDetail(@NonNull UUID tenantId, @NonNull UUID orderId) {
-		return tenantTx.executeAsTenantReadOnly(tenantId, () -> orderQueryRepository.findOrderDetail(orderId)
+		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () -> orderQueryRepository.findOrderDetail(orderId)
 			.orElseThrow(() -> new NoSuchElementException("Order not found: " + orderId)));
 	}
 

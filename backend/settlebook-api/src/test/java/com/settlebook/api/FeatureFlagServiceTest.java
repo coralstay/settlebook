@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 단일 수동 배포 산출물 위에서 외부 운영 사용자와 개발자·권한 부여 테넌트별 화면과 API 노출이
 //   서버 단일 정본으로 안전하게 격리되고 미허용 직접 호출이 403으로 차단됨을 컨테이너 없이 빠르게 검증한다.
@@ -30,7 +30,8 @@ import com.settlebook.api.feature.application.FeatureFlagService;
 import com.settlebook.api.feature.infra.FeatureGuardInterceptor;
 import com.settlebook.api.feature.domain.FeatureKey;
 import com.settlebook.api.feature.infra.FeatureProperties;
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.feature.infra.OpenFeatureConfig;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -61,7 +62,7 @@ class FeatureFlagServiceTest {
 			Map.of("FINANCE_VIEWER", Map.of("chaos_simulator", false)),
 			Map.of(tenantB.toString(), Map.of("dev_beta_analytics", true, "chaos_simulator", true))
 		);
-		FeatureFlagService prodService = new FeatureFlagService(prodProps);
+		FeatureFlagService prodService = OpenFeatureConfig.standaloneService(prodProps);
 
 		// 외부 운영 기본(Tenant A, FINANCE_VIEWER): 개발 플래그 OFF + 역할 권한으로 시뮬레이터 숨김
 		FeatureFlagService.CapabilitiesView viewA = prodService.resolveFor(tenantA, "FINANCE_VIEWER");
@@ -79,7 +80,7 @@ class FeatureFlagServiceTest {
 		assertThat(viewB.features().get("chaos_simulator")).isTrue();
 
 		// 개발(dev) 환경에서는 임시 출시 플래그가 기본 활성화된다
-		FeatureFlagService devService = new FeatureFlagService(new FeatureProperties("dev", Map.of(), Map.of(), Map.of()));
+		FeatureFlagService devService = OpenFeatureConfig.standaloneService(new FeatureProperties("dev", Map.of(), Map.of(), Map.of()));
 		assertThat(devService.isProduction()).isFalse();
 		assertThat(devService.isEnabled(FeatureKey.DEV_BETA_ANALYTICS, tenantA, "TENANT_ADMIN")).isTrue();
 	}
@@ -95,7 +96,7 @@ class FeatureFlagServiceTest {
 		);
 		SecurityContextHolder.getContext().setAuthentication(auth);
 
-		FeatureFlagService prodService = new FeatureFlagService(new FeatureProperties(
+		FeatureFlagService prodService = OpenFeatureConfig.standaloneService(new FeatureProperties(
 			"prod",
 			Map.of(),
 			Map.of(),
@@ -126,7 +127,7 @@ class FeatureFlagServiceTest {
 			.andExpect(jsonPath("$.status").value("enabled"));
 
 		// 개발(dev) 환경에서는 X-Robots-Tag: noindex, nofollow 부착 및 preview-probe 200 허용
-		FeatureFlagService devService = new FeatureFlagService(new FeatureProperties("dev", Map.of(), Map.of(), Map.of()));
+		FeatureFlagService devService = OpenFeatureConfig.standaloneService(new FeatureProperties("dev", Map.of(), Map.of(), Map.of()));
 		MockMvc devMvc = MockMvcBuilders.standaloneSetup(new CapabilitiesController(devService))
 			.addInterceptors(new FeatureGuardInterceptor(devService))
 			.setControllerAdvice(new GlobalExceptionHandler())

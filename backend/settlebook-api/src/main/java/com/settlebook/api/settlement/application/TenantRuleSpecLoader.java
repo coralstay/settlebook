@@ -5,10 +5,10 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] ingestion·order·accounting·settlement 4개 패키지에 중복된 정산 규칙 JSONB 역직렬화와 오류 처리를
-//   순수 도메인 코어(settlement.engine/rule) 침범 및 모듈 순환 없이 단일 컴포넌트로 모아야 한다.
+//   순수 도메인 코어(settlement.domain.engine/rule) 침범 및 모듈 순환 없이 단일 컴포넌트로 모아야 한다.
 // [동작] 유효 시점(Instant), 영업일(LocalDate KST 정오), 또는 특정 버전 번호로 TenantSettlementRuleEntity를 조회해
 //   불변 ResolvedTenantRule(entity + SettlementRuleSpec)로 반환한다.
 // [확인] SettlementIntegrityRegressionTest, OrderSearchPartialRefundAndCsvIntegrationTest, ArchitectureBoundaryTest로 검증한다.
@@ -88,9 +88,9 @@ public class TenantRuleSpecLoader {
 	public SettlementRuleSpec parseRuleSpec(UUID tenantId, TenantSettlementRuleEntity entity) {
 		try {
 			return objectMapper.readValue(entity.getRuleSpec(), SettlementRuleSpec.class);
-		} catch (JacksonException ex) {
-			log.error("Corrupted settlement rule JSONB tenantId={} version={}", tenantId, entity.getVersion(), ex);
-			throw new IllegalStateException("Failed to deserialize settlement rule spec", ex);
+		} catch (JacksonException exception) {
+			log.error("Corrupted settlement rule JSONB tenantId={} version={}", tenantId, entity.getVersion(), exception);
+			throw new IllegalStateException("Failed to deserialize settlement rule spec", exception);
 		}
 	}
 

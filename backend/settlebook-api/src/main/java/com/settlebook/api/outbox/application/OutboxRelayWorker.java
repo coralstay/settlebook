@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] BYPASSRLS 권한 없이 다중 파드·스레드 환경에서 아웃박스 전표 이벤트를 교착·중복 없이 발행하고, 재시도·사서함 규칙은 OutboxMessage 도메인에 위임한다.
 // [동작] 활성 고객사별로 짧은 행 수준 보안 트랜잭션에서 OutboxMessageRepository로 배치 선점 후, 트랜잭션 밖에서 발행하고
@@ -21,7 +21,7 @@ import com.settlebook.api.outbox.domain.VoucherCreatedEvent;
 import com.settlebook.api.outbox.domain.VoucherDispatchDeferredException;
 import com.settlebook.api.outbox.domain.VoucherEventPublisher;
 import com.settlebook.api.outbox.infra.OutboxMessageRepository;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -48,7 +48,7 @@ public class OutboxRelayWorker {
 	private static final Duration DEFER_BACKOFF = Duration.ofSeconds(30L);
 
 	private final OutboxMessageRepository outboxRepository;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final VoucherEventPublisher publisher;
 	private final Clock clock;
 
@@ -57,8 +57,8 @@ public class OutboxRelayWorker {
 		for (UUID tenantId : outboxRepository.findActiveTenantIds()) {
 			try {
 				relayPendingForTenant(tenantId);
-			} catch (Exception ex) {
-				log.error("Isolated outbox relay failure for tenantId={}: {}", tenantId, ex.getMessage(), ex);
+			} catch (Exception exception) {
+				log.error("Isolated outbox relay failure for tenantId={}: {}", tenantId, exception.getMessage(), exception);
 			}
 		}
 	}
@@ -68,7 +68,7 @@ public class OutboxRelayWorker {
 		OffsetDateTime leaseUntil = now.plusSeconds(CLAIM_LEASE_SECONDS);
 
 		// Phase 1: Atomically claim PENDING rows inside a short RLS transaction
-		List<VoucherCreatedEvent> claimed = tenantTx.executeAsTenant(
+		List<VoucherCreatedEvent> claimed = tenantTransactionExecutor.executeAsTenant(
 			tenantId,
 			() -> outboxRepository.claimPendingBatch(BATCH_SIZE, now, leaseUntil)
 		);
@@ -92,11 +92,11 @@ public class OutboxRelayWorker {
 			runStateUpdateSafely("deferral", event,
 				() -> recordDeferral(tenantId, event.outboxEventId(), deferredEx.getMessage()));
 			return false;
-		} catch (Exception ex) {
+		} catch (Exception exception) {
 			log.warn("Outbox publish failed for outboxId={} voucherId={}: {}",
-				event.outboxEventId(), event.voucherId(), ex.getMessage());
+				event.outboxEventId(), event.voucherId(), exception.getMessage());
 			runStateUpdateSafely("publish failure", event,
-				() -> recordFailure(tenantId, event.outboxEventId(), ex.getMessage()));
+				() -> recordFailure(tenantId, event.outboxEventId(), exception.getMessage()));
 			return false;
 		}
 
@@ -122,7 +122,7 @@ public class OutboxRelayWorker {
 
 	private boolean completePublished(UUID tenantId, UUID outboxId) {
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-		return Boolean.TRUE.equals(tenantTx.executeAsTenant(tenantId, () -> outboxRepository.findByIdForUpdate(outboxId)
+		return Boolean.TRUE.equals(tenantTransactionExecutor.executeAsTenant(tenantId, () -> outboxRepository.findByIdForUpdate(outboxId)
 			.map(message -> {
 				if (message.status() == OutboxStatus.PUBLISHED) {
 					return false;
@@ -135,7 +135,7 @@ public class OutboxRelayWorker {
 
 	private void recordDeferral(UUID tenantId, UUID outboxId, String reason) {
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-		tenantTx.runAsTenant(tenantId, () -> outboxRepository.findByIdForUpdate(outboxId).ifPresent(message -> {
+		tenantTransactionExecutor.runAsTenant(tenantId, () -> outboxRepository.findByIdForUpdate(outboxId).ifPresent(message -> {
 			if (message.status() == OutboxStatus.PUBLISHED) {
 				return;
 			}
@@ -146,7 +146,7 @@ public class OutboxRelayWorker {
 
 	private void recordFailure(UUID tenantId, UUID outboxId, String error) {
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
-		tenantTx.runAsTenant(tenantId, () -> outboxRepository.findByIdForUpdate(outboxId).ifPresent(message -> {
+		tenantTransactionExecutor.runAsTenant(tenantId, () -> outboxRepository.findByIdForUpdate(outboxId).ifPresent(message -> {
 			if (message.status() == OutboxStatus.PUBLISHED) {
 				return;
 			}

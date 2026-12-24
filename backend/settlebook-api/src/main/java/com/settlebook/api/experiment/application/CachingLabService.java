@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 설계 문서의 지연 예산(최선 ms 단위·최악 Warm <= 2,000ms), 스탬피드 단일 비행(DB 1회),
 //   Key-Only 무효화(페이로드 0바이트), 열린 금액 캐시 우회가 실제 런타임에서 동작함을 실측해야 한다.
@@ -29,7 +29,7 @@ import com.settlebook.api.experiment.application.CachingLabViews.DatabaseBufferS
 import com.settlebook.api.experiment.application.CachingLabViews.InvalidationSignalView;
 import com.settlebook.api.experiment.application.CachingLabViews.NamespaceStatsView;
 import com.settlebook.api.reconciliation.application.ClosedMonthSummaryService;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;

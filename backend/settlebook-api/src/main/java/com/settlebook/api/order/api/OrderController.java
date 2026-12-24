@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 재무 담당자와 운영자가 개별 주문 번호 기준으로 정산·복식부기 원장·ERP 전표를 1:1 감사하고,
 //   마감 규칙을 지키며 부분 환불을 멱등 실행할 안전한 REST API 진입점이 필요하다.
@@ -19,8 +19,8 @@ package com.settlebook.api.order.api;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.order.application.OrderSearchCriteria;
 import com.settlebook.api.order.application.OrderService;
-import com.settlebook.api.tenancy.AuthenticatedActorResolver;
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.tenancy.application.AuthenticatedActorResolver;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;

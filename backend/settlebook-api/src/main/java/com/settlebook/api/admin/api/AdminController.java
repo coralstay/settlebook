@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 프랜차이즈 운영자가 매장·사용자·계정 잠금 해제·MFA 초기화·웹훅 비밀키 회전·UI 프로필 설정·
 //   신규 테넌트 온보딩을 관리자 권한과 테넌트 격리 아래 안전하게 수행할 수 있어야 한다.
@@ -22,9 +22,9 @@ import com.settlebook.api.admin.application.AdminViews;
 import com.settlebook.api.admin.application.TenantOnboardingService;
 import com.settlebook.api.admin.application.TenantUiProfileService;
 import com.settlebook.api.kernel.ContractGuards;
-import com.settlebook.api.tenancy.AuthenticatedActor;
-import com.settlebook.api.tenancy.AuthenticatedActorResolver;
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.tenancy.domain.AuthenticatedActor;
+import com.settlebook.api.tenancy.application.AuthenticatedActorResolver;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;

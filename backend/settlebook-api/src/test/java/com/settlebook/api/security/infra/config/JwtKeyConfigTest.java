@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 운영 환경의 영구 RS256 키 누락 시 즉시 기동 실패와, 키 회전 시 구 키·신 키로 서명된 JWT를
 //   kid 기반으로 무중단 병행 검증하며 /.well-known/jwks.json에 개인키 파라미터를 노출하지 않음을 보장해야 한다.
@@ -19,7 +19,6 @@ package com.settlebook.api.security.infra.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.settlebook.api.security.application.SecurityProperties;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.settlebook.api.security.api.JwksController;

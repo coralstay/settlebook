@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 운영자가 실패·사서함 회계 전표를 점검하고 장애 복구 후 단건 또는 일괄 재전송을 트리거할 인가 API가 필요하다.
 // [동작] /api/v1/vouchers 아래 목록·단건 재전송·실패 일괄 재전송·회로 차단기 상태 엔드포인트를 @PreAuthorize로 보호하고
@@ -16,7 +16,7 @@
 
 package com.settlebook.api.voucher.api;
 
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import com.settlebook.api.voucher.application.VoucherDispatchService;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;

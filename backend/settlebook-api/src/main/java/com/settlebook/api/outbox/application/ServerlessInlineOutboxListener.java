@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 요청 기반 과금(cpu_idle=true, min_instance_count=0) 서버리스 런타임에서는 @Scheduled 백그라운드 폴링이 유휴 시
 //   동결되므로, 웹훅 커밋 직후 활성 HTTP 요청 안에서 전표 아웃박스를 즉시 전달해야 한다.
@@ -45,11 +45,11 @@ public class ServerlessInlineOutboxListener {
 		try {
 			int relayed = outboxRelayWorker.relayPendingForTenant(event.tenantId());
 			log.debug("Inline outbox flush finished for tenantId={} relayed={}", event.tenantId(), relayed);
-		} catch (Exception ex) {
+		} catch (Exception exception) {
 			log.warn(
 				"Inline outbox flush deferred for tenantId={}; durable outbox row remains pending: {}",
 				event.tenantId(),
-				ex.getMessage()
+				exception.getMessage()
 			);
 		}
 	}

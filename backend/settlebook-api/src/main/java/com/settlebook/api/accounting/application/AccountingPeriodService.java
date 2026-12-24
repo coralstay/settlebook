@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 마감된 영업일의 과거 원장·대사 집계가 변조되지 않도록 기간 잠금과 변경 감사 이력을 제공하고,
 //   수동 보정 분개 발행은 ManualAdjustmentService로, 승인 정책은 AccountingApprovalPolicy로 분리해 단일 책임을 유지한다.
@@ -23,8 +23,8 @@ import com.settlebook.api.domain.settlement.AccountingPeriodEntity;
 import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.event.AccountingPeriodChangedEvent;
-import com.settlebook.api.tenancy.AuthenticatedActor;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.domain.AuthenticatedActor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.Instant;
@@ -57,7 +57,7 @@ public class AccountingPeriodService {
 	private final AccountingAdjustmentRepository adjustmentRepository;
 	private final AccountingApprovalPolicy approvalPolicy;
 	private final @Nullable ManualAdjustmentService manualAdjustmentService;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final SecurityAuditService securityAuditService;
 	private final Clock clock;
 	private final @Nullable ApplicationEventPublisher eventPublisher;
@@ -67,7 +67,7 @@ public class AccountingPeriodService {
 		AccountingAdjustmentRepository adjustmentRepository,
 		AccountingApprovalPolicy approvalPolicy,
 		@Nullable ManualAdjustmentService manualAdjustmentService,
-		TenantTransactionExecutor tenantTx,
+		TenantTransactionExecutor tenantTransactionExecutor,
 		SecurityAuditService securityAuditService,
 		Clock clock
 	) {
@@ -76,7 +76,7 @@ public class AccountingPeriodService {
 			adjustmentRepository,
 			approvalPolicy,
 			manualAdjustmentService,
-			tenantTx,
+			tenantTransactionExecutor,
 			securityAuditService,
 			clock,
 			null
@@ -89,7 +89,7 @@ public class AccountingPeriodService {
 		AccountingAdjustmentRepository adjustmentRepository,
 		AccountingApprovalPolicy approvalPolicy,
 		@Nullable ManualAdjustmentService manualAdjustmentService,
-		TenantTransactionExecutor tenantTx,
+		TenantTransactionExecutor tenantTransactionExecutor,
 		SecurityAuditService securityAuditService,
 		Clock clock,
 		@Nullable ApplicationEventPublisher eventPublisher
@@ -98,7 +98,7 @@ public class AccountingPeriodService {
 		this.adjustmentRepository = adjustmentRepository;
 		this.approvalPolicy = approvalPolicy;
 		this.manualAdjustmentService = manualAdjustmentService;
-		this.tenantTx = tenantTx;
+		this.tenantTransactionExecutor = tenantTransactionExecutor;
 		this.securityAuditService = securityAuditService;
 		this.clock = clock;
 		this.eventPublisher = eventPublisher;
@@ -106,7 +106,7 @@ public class AccountingPeriodService {
 
 	public AccountingPeriodStatusView getPeriodStatus(@NonNull UUID tenantId, @NonNull String actorRole) {
 		boolean dualApprovalRequired = approvalPolicy.isDualApprovalRequired(tenantId, actorRole);
-		return tenantTx.executeAsTenantReadOnly(tenantId, () -> {
+		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () -> {
 			List<AccountingPeriodEntity> history =
 				accountingPeriodJpaRepository.findTop50ByTenantIdOrderBySequenceNoDescCreatedAtDescIdDesc(tenantId);
 			LocalDate currentClosedThrough = history.isEmpty() ? null : history.getFirst().getClosedThroughDate();
@@ -134,15 +134,15 @@ public class AccountingPeriodService {
 		ContractGuards.requireMaxLength(reason, 500, "reason");
 		ContractGuards.requireNonBlank(actorEmail, "actorEmail");
 
-		return tenantTx.executeAsTenant(tenantId, () -> {
-			tenantTx.acquireAdvisoryXactLock("accounting-period:" + tenantId);
+		return tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
+			tenantTransactionExecutor.acquireAdvisoryXactLock("accounting-period:" + tenantId);
 			Instant now = clock.instant();
 			Optional<AccountingPeriodEntity> latest =
 				accountingPeriodJpaRepository.findTopByTenantIdOrderBySequenceNoDescCreatedAtDescIdDesc(tenantId);
 			LocalDate previousClosed = latest.map(AccountingPeriodEntity::getClosedThroughDate).orElse(null);
 			validateClosePreconditions(tenantId, closedThroughDate, previousClosed);
 
-			long nextSeq = latest.map(e -> e.getSequenceNo() + 1L).orElse(1L);
+			long nextSeq = latest.map(periodEntity -> periodEntity.getSequenceNo() + 1L).orElse(1L);
 			AccountingPeriodEntity saved = accountingPeriodJpaRepository.saveAndFlush(
 				new AccountingPeriodEntity(
 					UUID.randomUUID(), tenantId, nextSeq, ACTION_CLOSED, closedThroughDate,
@@ -176,8 +176,8 @@ public class AccountingPeriodService {
 		ContractGuards.requireMaxLength(reason, 500, "reason");
 		ContractGuards.requireNonBlank(actorEmail, "actorEmail");
 
-		return tenantTx.executeAsTenant(tenantId, () -> {
-			tenantTx.acquireAdvisoryXactLock("accounting-period:" + tenantId);
+		return tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
+			tenantTransactionExecutor.acquireAdvisoryXactLock("accounting-period:" + tenantId);
 			Instant now = clock.instant();
 			String approvalMode = approvalPolicy.resolveApprovalModeAndValidate(
 				tenantId, actorUserId, actorRole, approverUserId
@@ -187,7 +187,7 @@ public class AccountingPeriodService {
 				accountingPeriodJpaRepository.findTopByTenantIdOrderBySequenceNoDescCreatedAtDescIdDesc(tenantId);
 			LocalDate previousClosed = validateReopenPreconditions(latest, newClosedThroughDate);
 
-			long nextSeq = latest.map(e -> e.getSequenceNo() + 1L).orElse(1L);
+			long nextSeq = latest.map(periodEntity -> periodEntity.getSequenceNo() + 1L).orElse(1L);
 			AccountingPeriodEntity saved = accountingPeriodJpaRepository.saveAndFlush(
 				new AccountingPeriodEntity(
 					UUID.randomUUID(), tenantId, nextSeq, ACTION_REOPENED, newClosedThroughDate,
@@ -212,13 +212,13 @@ public class AccountingPeriodService {
 		@Nullable UUID actorUserId,
 		@NonNull String actorEmail,
 		@NonNull String actorRole,
-		@NonNull CreateManualAdjustmentCommand cmd
+		@NonNull CreateManualAdjustmentCommand command
 	) {
 		if (manualAdjustmentService == null) {
 			throw new IllegalStateException("ManualAdjustmentService is not configured");
 		}
 		return manualAdjustmentService.createManualAdjustment(
-			tenantId, new AuthenticatedActor(actorUserId, actorEmail, actorRole), cmd
+			tenantId, new AuthenticatedActor(actorUserId, actorEmail, actorRole), command
 		);
 	}
 

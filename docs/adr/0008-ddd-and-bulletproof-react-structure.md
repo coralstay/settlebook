@@ -1,11 +1,11 @@
 ---
 title: ADR-0008 백엔드 DDD-1 4계층(api/application/domain/infra) 및 프론트엔드 Bulletproof React F1 구조 표준
-description: '백엔드 도메인 주도 설계 4계층(api/application/domain/infra)·Khononov 하위 도메인 차등 적용·ArchUnit 의존성 역전 규칙 46~49 및 프론트엔드 Bulletproof React(features/{components,hooks,model,index.ts}) 구조와 대표 오픈소스 참조 사례를 기록하는 아키텍처 결정 문서'
+description: '백엔드 도메인 주도 설계 4계층(api/application/domain/infra)·Khononov 하위 도메인 차등 적용·ArchUnit 의존성 역전 규칙 46~52(external-simulator 포함) 및 프론트엔드 Bulletproof React(features/{components,hooks,model,index.ts}) 구조와 대표 오픈소스 참조 사례를 기록하는 아키텍처 결정 문서'
 authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-24'
-updated_date: '2026-12-24'
+updated_date: '2026-12-25'
 ---
 
 # ADR-0008: 백엔드 DDD-1 4계층(`api / application / domain / infra`) 및 프론트엔드 Bulletproof React F1 구조 표준
@@ -17,7 +17,7 @@ updated_date: '2026-12-24'
   - [ADR-0006: 코드 복잡도·인지 부하 상한 기준 및 정적 게이트](0006-code-complexity-and-cognitive-load-standards.md)
   - [통합 레퍼런스 허브 (`references/README.md`)](../../references/README.md)
 - **기계적 경계 검증**:
-  - 백엔드: [ArchitectureBoundaryTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/ArchitectureBoundaryTest.java) (ArchUnit 규칙 46~49)
+  - 백엔드: [ArchitectureBoundaryTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/ArchitectureBoundaryTest.java) (ArchUnit 규칙 1~52, DDD-1 계층·순수성·소스 임포트·생성자 상한 규칙 46~52), [ExternalSimulatorArchitectureTest.java](../../backend/external-simulator/src/test/java/com/settlebook/simulator/ExternalSimulatorArchitectureTest.java)
   - 프론트엔드: [frontend-architecture.test.ts](../../frontend/src/test/frontend-architecture.test.ts), [eslint.config.mjs](../../frontend/eslint.config.mjs)
 
 ---
@@ -41,9 +41,9 @@ updated_date: '2026-12-24'
 
 - **`api/`**: HTTP 표현 경계(`@RestController`, HTTP 요청·응답 어댑터). `application/`과 `domain/`만 참조하며 `infra/` 직접 호출 금지.
 - **`application/`**: 유스케이스 응용 서비스(`@Service`), 트랜잭션 조율, CQRS 읽기 모델(`*Views`, `*Criteria`), 정책 조정자.
-- **`domain/`**: 순수 도메인 모델·계산 엔진·전략 규칙·값 객체·아웃바운드 포트 인터페이스(`settlement/domain/{engine,rule}`, `order/domain`, `ingestion/domain`, `reconciliation/domain`, `voucher/domain`, `outbox/domain`, `feature/domain`, `caching/domain`). 외부 `api`/`application`/`infra` 및 JPA·jOOQ·Spring Web 의존 `0`건.
-- **`infra/`**: 영속성 어댑터(jOOQ/JPA 리포지토리), 외부 HTTP·ERP·Valkey·CDN·Pub/Sub 어댑터, 서블릿 필터·암호화·설정(`security/infra/{filter,crypto,config}`), 실험실 시나리오·gRPC(`experiment/infra/{persistence,scenario,grpc}`). 타 모듈에서의 직접 참조 전면 차단.
-- **공유 영속성 엔티티(`com.settlebook.api.domain.*`) 유지 경계**: `domain/ledger`, `domain/settlement`, `domain/order`, `domain/voucher`, `domain/outbox`, `domain/tenant`, `domain/auth`는 정산 핵심 컨텍스트 내 다수 모듈이 단일 데이터베이스 ACID 트랜잭션에서 공유하므로, 모듈 간 순환 참조 방지를 위해 최상위 공유 `domain/`에 유지한다.
+- **`domain/`**: 순수 도메인 모델·계산 엔진·전략 규칙·값 객체·아웃바운드 포트 인터페이스(`settlement/domain/{engine,rule}`, `order/domain`, `ingestion/domain`, `reconciliation/domain`, `voucher/domain`, `outbox/domain`, `feature/domain`, `caching/domain`, `tenancy/domain`, `admin/domain`, `security/domain`). 외부 `api`/`application`/`infra` 및 Spring·JPA·jOOQ·OpenAPI·Validation·Jackson·OpenFeature SDK 의존 `0`건.
+- **`infra/`**: 영속성 어댑터(jOOQ/JPA 리포지토리), 외부 HTTP·ERP·Valkey·CDN·Pub/Sub 어댑터, 서블릿 필터·암호화·설정(`security/infra/{filter,crypto,config,jwt}`), `tenancy/infra`, `analytics/infra/persistence`, `audit/infra/persistence`, 실험실 시나리오·gRPC(`experiment/infra/{persistence,scenario,grpc,http}`). `external-simulator`의 `chaos`/`delivery`/`erp`도 동일한 DDD-1 4계층을 적용한다. 타 모듈에서의 직접 참조 전면 차단.
+- **공유 영속성 엔티티(`com.settlebook.api.domain.*`) 유지 경계**: `domain/ledger`, `domain/settlement`, `domain/order`, `domain/voucher`, `domain/outbox`, `domain/tenant`, `domain/auth`는 정산 핵심 컨텍스트 내 다수 모듈이 단일 데이터베이스 ACID 트랜잭션에서 공유하므로 최상위 공유 `domain/`에 유지하고, 단일 바운디드 컨텍스트 전용 엔티티인 `analytics`와 `audit`은 각 모듈의 `infra/persistence/`로 격리한다.
 
 ```text
 api (Presentation) ──▶ application (Use Case / CQRS Views) ──▶ domain (Pure Model / Ports)
@@ -67,11 +67,14 @@ api (Presentation) ──▶ application (Use Case / CQRS Views) ──▶ domai
 
 ## 3. 무엇으로 확인하는가 (Verify · 기계적 경계 게이트)
 
-1. **백엔드 ArchUnit 규칙 46~49 ([ArchitectureBoundaryTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/ArchitectureBoundaryTest.java))**:
-   - 규칙 46 (`moduleDomainLayersMustStayPureAndEnforceDependencyInversion`): 모든 모듈 내부 `com.settlebook.api.*.domain..`은 `api`/`application`/`infra` 및 JPA/jOOQ/Spring Web 의존 0건.
+1. **백엔드 ArchUnit 규칙 46~52 ([ArchitectureBoundaryTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/ArchitectureBoundaryTest.java)) 및 시뮬레이터 ArchUnit ([ExternalSimulatorArchitectureTest.java](../../backend/external-simulator/src/test/java/com/settlebook/simulator/ExternalSimulatorArchitectureTest.java))**:
+   - 규칙 46 (`moduleDomainLayersMustStayPureAndEnforceDependencyInversion`): 모든 모듈 내부 `com.settlebook.api.*.domain..`은 `api`/`application`/`infra`, 공유 `domain`, Spring·JPA·jOOQ·OpenAPI·Validation·Jackson·OpenFeature SDK 의존 0건.
    - 규칙 47 (`crossModuleInfrastructureAdaptersMustRemainEncapsulated`): `config` 조립 루트를 제외한 어떤 모듈도 타 모듈의 `..infra..` 직접 참조 금지.
    - 규칙 48 (`apiAndInfraLayersMustNotDependDirectlyOnEachOther`): `..api..`는 `..infra..` 직접 호출 금지.
    - 규칙 49 (`infraAdaptersMustNotDependOnPresentationApiLayer`): `..infra..`는 `..api..` 역참조 금지.
+   - 규칙 50 (`moduleApplicationLayersMustNotDependOnTransportServletCryptoOrSdkInfra`): `..application..`은 서블릿(`jakarta.servlet`), `RestClient`, Pub/Sub, `javax.crypto`, Caffeine, `FeatureProvider`, `JwtEncoder` 직접 의존 금지.
+   - 규칙 51 (`sourceImportsMustRespectCrossModuleInfraAndDomainBoundaries`): `src/main/java` 소스 임포트 전수 스캔으로 컴파일 타임 상수 인라이닝을 통한 타 모듈 `infra` 참조 우회 차단.
+   - 규칙 52 (`springServiceAndControllerConstructorsMustStayBounded`): 모든 `@Service`·`@RestController` 생성자 파라미터 8개 이하 강제.
 2. **프론트엔드 아키텍처 테스트 ([frontend-architecture.test.ts](../../frontend/src/test/frontend-architecture.test.ts)) 및 ESLint ([eslint.config.mjs](../../frontend/eslint.config.mjs))**:
    - 타 기능·`src/app`에서의 `@/features/<X>/(components|hooks|model)/...` 딥 임포트 0건 (`index.ts` 배럴 경유 강제).
    - 공용 계층(`components/common`, `components/providers`, `hooks`, `lib`, `api`)에서 `@/features/*` 역참조 0건.

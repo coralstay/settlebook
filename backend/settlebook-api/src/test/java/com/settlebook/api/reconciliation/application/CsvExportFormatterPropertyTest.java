@@ -1,5 +1,5 @@
 // ---
-// title: settlebook-api/test/reconciliation/CsvExportFormatterPropertyTest
+// title: settlebook-api/test/reconciliation/application/CsvExportFormatterPropertyTest
 // description: 'CsvExportFormatter의 UTF-8 BOM·RFC 4180 이스케이프·OWASP CSV 수식 주입 방어 QuickTheories 속성 기반 및 PIT 변이 사멸 테스트'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0

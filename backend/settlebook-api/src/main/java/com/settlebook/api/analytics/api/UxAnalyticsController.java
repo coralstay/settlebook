@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 프론트엔드 UX 태깅 배치 전송과 A/B 실험 통계 리포트 열람·CSV 내보내기를 역할 기반 인증과
 //   테넌트 행 수준 보안 경계 아래 단일 REST API로 제공해야 한다.
@@ -23,9 +23,9 @@ import com.settlebook.api.analytics.application.TenantExperimentRegistryService;
 import com.settlebook.api.analytics.application.UxAnalyticsService;
 import com.settlebook.api.analytics.application.UxAnalyticsViews;
 import com.settlebook.api.feature.api.CapabilitiesController;
-import com.settlebook.api.tenancy.AuthenticatedActor;
-import com.settlebook.api.tenancy.AuthenticatedActorResolver;
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.tenancy.domain.AuthenticatedActor;
+import com.settlebook.api.tenancy.application.AuthenticatedActorResolver;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;

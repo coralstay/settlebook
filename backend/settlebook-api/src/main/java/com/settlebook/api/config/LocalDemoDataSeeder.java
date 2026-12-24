@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 로컬 개발 및 웹 콘솔 시연 시 수동 데이터베이스 입력 없이 곧바로 로그인·웹훅 수신·정산 규칙
 //   미리보기를 실행할 수 있는 기본 프랜차이즈 데이터 세트가 필요하다.
@@ -30,7 +30,7 @@ import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.application.TenantRuleService;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -60,7 +60,7 @@ public class LocalDemoDataSeeder implements ApplicationRunner {
 	private final UserRepository userRepository;
 	private final TenantWebhookSecretRepository secretRepository;
 	private final TenantRuleService tenantRuleService;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final PasswordEncoder passwordEncoder;
 	private final Clock clock;
 
@@ -70,7 +70,7 @@ public class LocalDemoDataSeeder implements ApplicationRunner {
 		UserRepository userRepository,
 		TenantWebhookSecretRepository secretRepository,
 		TenantRuleService tenantRuleService,
-		TenantTransactionExecutor tenantTx,
+		TenantTransactionExecutor tenantTransactionExecutor,
 		PasswordEncoder passwordEncoder,
 		Clock clock
 	) {
@@ -79,7 +79,7 @@ public class LocalDemoDataSeeder implements ApplicationRunner {
 		this.userRepository = userRepository;
 		this.secretRepository = secretRepository;
 		this.tenantRuleService = tenantRuleService;
-		this.tenantTx = tenantTx;
+		this.tenantTransactionExecutor = tenantTransactionExecutor;
 		this.passwordEncoder = passwordEncoder;
 		this.clock = clock;
 	}
@@ -100,8 +100,8 @@ public class LocalDemoDataSeeder implements ApplicationRunner {
 			} else {
 				ensureYogiyoRuleRateForExistingDemoTenant(outcome.tenantId());
 			}
-		} catch (DataIntegrityViolationException ex) {
-			log.info("Demo tenant CHICKEN_KING already seeded concurrently by another replica: {}", ex.getMostSpecificCause().getMessage());
+		} catch (DataIntegrityViolationException exception) {
+			log.info("Demo tenant CHICKEN_KING already seeded concurrently by another replica: {}", exception.getMostSpecificCause().getMessage());
 		}
 	}
 
@@ -109,8 +109,8 @@ public class LocalDemoDataSeeder implements ApplicationRunner {
 	}
 
 	private SeedOutcome seedCoreTenantEntities() {
-		return tenantTx.executeSystemTransaction(() -> {
-			tenantTx.acquireAdvisoryXactLock("settlebook-demo-seed:CHICKEN_KING");
+		return tenantTransactionExecutor.executeSystemTransaction(() -> {
+			tenantTransactionExecutor.acquireAdvisoryXactLock("settlebook-demo-seed:CHICKEN_KING");
 			Optional<TenantEntity> existing = tenantRepository.findByCode("CHICKEN_KING");
 			if (existing.isPresent()) {
 				UUID existingTenantId = existing.get().getId();
@@ -171,7 +171,7 @@ public class LocalDemoDataSeeder implements ApplicationRunner {
 
 	private void seedDemoStores(UUID tenantId) {
 		Instant now = clock.instant();
-		tenantTx.runAsTenant(tenantId, () -> {
+		tenantTransactionExecutor.runAsTenant(tenantId, () -> {
 			storeRepository.saveAndFlush(new StoreEntity(
 				UUID.randomUUID(), tenantId, "CK-GANGNAM", "치킨킹 강남직영점", "120-81-00001", "ACTIVE", now, now
 			));

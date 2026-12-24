@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 단일 RSA 키는 교체 시 기존 활성 액세스 토큰(최대 15분)을 즉시 무효화하므로,
 //   RFC 7517 JWKS 기반 활성 서명 키 + 이전 공개키(검증 전용) 병행 회전과 결정론적 kid를 지원해야 한다.
@@ -17,7 +17,6 @@
 
 package com.settlebook.api.security.infra.config;
 
-import com.settlebook.api.security.application.SecurityProperties;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
@@ -63,9 +62,9 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 public class JwtKeyConfig {
 
 	@Bean
-	RSAKey jwtRsaKey(SecurityProperties props, Environment environment) throws Exception {
-		RsaKeyPairMaterial keyMaterial = hasConfiguredPemPair(props.jwt())
-			? loadConfiguredRsaKeyPair(props.jwt().publicKeyPem(), props.jwt().privateKeyPem())
+	RSAKey jwtRsaKey(SecurityProperties securityProperties, Environment environment) throws Exception {
+		RsaKeyPairMaterial keyMaterial = hasConfiguredPemPair(securityProperties.jwt())
+			? loadConfiguredRsaKeyPair(securityProperties.jwt().publicKeyPem(), securityProperties.jwt().privateKeyPem())
 			: generateEphemeralRsaKeyPair(environment);
 
 		RSAKey withoutKid = new RSAKey.Builder(keyMaterial.publicKey())
@@ -73,7 +72,7 @@ public class JwtKeyConfig {
 			.keyUse(KeyUse.SIGNATURE)
 			.algorithm(JWSAlgorithm.RS256)
 			.build();
-		String resolvedKid = resolveKeyId(props.jwt().keyId(), withoutKid);
+		String resolvedKid = resolveKeyId(securityProperties.jwt().keyId(), withoutKid);
 		return new RSAKey.Builder(withoutKid)
 			.keyID(resolvedKid)
 			.build();
@@ -128,28 +127,28 @@ public class JwtKeyConfig {
 	}
 
 	@Bean
-	JWKSet jwtJwkSet(RSAKey jwtRsaKey, SecurityProperties props) throws Exception {
+	JWKSet jwtJwkSet(RSAKey jwtRsaKey, SecurityProperties securityProperties) throws Exception {
 		List<JWK> keys = new ArrayList<>();
 		keys.add(jwtRsaKey);
 
-		String prevPubPem = props.jwt().previousPublicKeyPem();
-		if (prevPubPem != null && !prevPubPem.isBlank()) {
+		String previousPublicKeyPem = securityProperties.jwt().previousPublicKeyPem();
+		if (previousPublicKeyPem != null && !previousPublicKeyPem.isBlank()) {
 			KeyFactory keyFactory = KeyFactory.getInstance("RSA");
-			RSAPublicKey prevPublicKey = (RSAPublicKey) keyFactory.generatePublic(
-				new X509EncodedKeySpec(decodePem(prevPubPem))
+			RSAPublicKey previousPublicKey = (RSAPublicKey) keyFactory.generatePublic(
+				new X509EncodedKeySpec(decodePem(previousPublicKeyPem))
 			);
-			if (prevPublicKey.getModulus().bitLength() < 2048) {
+			if (previousPublicKey.getModulus().bitLength() < 2048) {
 				throw new IllegalStateException("Configured previous RSA JWT public key must be at least 2048 bits");
 			}
-			RSAKey prevWithoutKid = new RSAKey.Builder(prevPublicKey)
+			RSAKey previousWithoutKid = new RSAKey.Builder(previousPublicKey)
 				.keyUse(KeyUse.SIGNATURE)
 				.algorithm(JWSAlgorithm.RS256)
 				.build();
-			String prevKid = resolveKeyId(props.jwt().previousKeyId(), prevWithoutKid);
-			if (prevKid.equals(jwtRsaKey.getKeyID())) {
-				throw new IllegalStateException("Previous JWT keyId must differ from active keyId: " + prevKid);
+			String previousKeyId = resolveKeyId(securityProperties.jwt().previousKeyId(), previousWithoutKid);
+			if (previousKeyId.equals(jwtRsaKey.getKeyID())) {
+				throw new IllegalStateException("Previous JWT keyId must differ from active keyId: " + previousKeyId);
 			}
-			keys.add(new RSAKey.Builder(prevWithoutKid).keyID(prevKid).build());
+			keys.add(new RSAKey.Builder(previousWithoutKid).keyID(previousKeyId).build());
 		}
 
 		return new JWKSet(keys);
@@ -161,12 +160,12 @@ public class JwtKeyConfig {
 	}
 
 	@Bean
-	JwtDecoder jwtDecoder(JWKSet jwtJwkSet, SecurityProperties props) {
+	JwtDecoder jwtDecoder(JWKSet jwtJwkSet, SecurityProperties securityProperties) {
 		JWKSource<SecurityContext> keySource = new ImmutableJWKSet<>(jwtJwkSet.toPublicJWKSet());
 		ConfigurableJWTProcessor<SecurityContext> processor = new DefaultJWTProcessor<>();
 		processor.setJWSKeySelector(new JWSVerificationKeySelector<>(JWSAlgorithm.RS256, keySource));
 		NimbusJwtDecoder decoder = new NimbusJwtDecoder(processor);
-		decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(props.jwt().issuer()));
+		decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(securityProperties.jwt().issuer()));
 		return decoder;
 	}
 

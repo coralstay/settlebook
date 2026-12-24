@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 단위·모의 테스트만으로는 Spring MVC 직렬화·전역 예외 변환·PostgreSQL 18 역할(settlebook_app) 권한·
 //   REPEATABLE READ 스냅샷 동시성 하에서 방어 코드가 실제로 작동하는지 완전히 보증할 수 없다.
@@ -38,7 +38,7 @@ import com.settlebook.api.security.application.AuthService;
 import com.settlebook.api.security.infra.crypto.WebhookHmacSigner;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.application.TenantRuleService;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import com.settlebook.api.voucher.application.VoucherDispatchService;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;

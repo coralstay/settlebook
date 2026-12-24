@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] gRPC 서버는 Spring Security HTTP 필터 체인을 거치지 않으므로 REST API와 동일한 RS256 공개키 검증 및
 //   역할·테넌트 컨텍스트 바인딩을 gRPC 인터셉터 계층에서 강제해야 한다.
@@ -60,7 +60,7 @@ class JwtGrpcServerInterceptor implements ServerInterceptor {
 		Jwt jwt;
 		try {
 			jwt = jwtDecoder.decode(rawToken);
-		} catch (JwtException ex) {
+		} catch (JwtException jwtException) {
 			call.close(Status.UNAUTHENTICATED.withDescription("Invalid or expired JWT"), new Metadata());
 			return new ServerCall.Listener<>() {};
 		}
@@ -72,10 +72,10 @@ class JwtGrpcServerInterceptor implements ServerInterceptor {
 		}
 
 		UUID tenantId = parseUuidClaim(jwt.getClaimAsString("tenant_id"));
-		Context ctx = Context.current()
+		Context grpcContext = Context.current()
 			.withValue(ROLE_CTX_KEY, role)
 			.withValue(TENANT_CTX_KEY, tenantId);
-		return Contexts.interceptCall(ctx, call, headers, next);
+		return Contexts.interceptCall(grpcContext, call, headers, next);
 	}
 
 	private static UUID parseUuidClaim(String raw) {
@@ -84,7 +84,7 @@ class JwtGrpcServerInterceptor implements ServerInterceptor {
 		}
 		try {
 			return UUID.fromString(raw);
-		} catch (IllegalArgumentException ex) {
+		} catch (IllegalArgumentException parseException) {
 			return null;
 		}
 	}

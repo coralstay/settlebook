@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 읽기 전용 리포트 응용 계층에서 원시 jOOQ SQL을 분리해 모든 응용 서비스가 동일한 육각형 영속 어댑터 관례를
 //   따르게 하고, CSV 대량 출력·다운로드(개인정보 안전성 확보조치 기준 제8조·제12조)를 불변 감사 로그에 남겨야 한다.
@@ -20,7 +20,7 @@ import com.settlebook.api.audit.application.AuditEventCommand;
 import com.settlebook.api.audit.application.SecurityAuditService;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.reconciliation.infra.SettlementReportRepository;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -47,11 +47,11 @@ public class SettlementReportService {
 	static final int MAX_QUERY_RANGE_DAYS = 366;
 
 	private final SettlementReportRepository repository;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final SecurityAuditService securityAuditService;
 
 	public List<StoreView> listStores(@NonNull UUID tenantId) {
-		return tenantTx.executeAsTenantReadOnly(tenantId, repository::findStores);
+		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, repository::findStores);
 	}
 
 	public List<DailySettlementView> listDailyStoreSettlements(
@@ -62,7 +62,7 @@ public class SettlementReportService {
 		@Nullable String platformCode
 	) {
 		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "daily settlement");
-		return tenantTx.executeAsTenantReadOnly(
+		return tenantTransactionExecutor.executeAsTenantReadOnly(
 			tenantId,
 			() -> repository.findDailyStoreSettlements(from, to, storeId, platformCode)
 		);
@@ -84,7 +84,7 @@ public class SettlementReportService {
 			ContractGuards.requireBusinessDateWindow(cursorBusinessDate, "cursorDate");
 		}
 		int limit = Math.clamp(requestedLimit, MIN_KEYSET_LIMIT, MAX_KEYSET_LIMIT);
-		return tenantTx.executeAsTenantReadOnly(
+		return tenantTransactionExecutor.executeAsTenantReadOnly(
 			tenantId,
 			() -> repository.findLedgersKeyset(from, to, cursorBusinessDate, cursorId, limit)
 		);
@@ -98,7 +98,7 @@ public class SettlementReportService {
 		@Nullable String platformCode
 	) {
 		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "daily settlement");
-		List<DailySettlementView> rows = tenantTx.executeAsTenantStreamingReadOnly(
+		List<DailySettlementView> rows = tenantTransactionExecutor.executeAsTenantStreamingReadOnly(
 			tenantId,
 			() -> repository.findDailyStoreSettlements(from, to, storeId, platformCode)
 		);
@@ -122,7 +122,7 @@ public class SettlementReportService {
 	) {
 		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "ledger-export");
 		int limit = Math.clamp(requestedLimit, MIN_KEYSET_LIMIT, MAX_CSV_EXPORT_ENTRIES);
-		List<LedgerEntryView> entries = tenantTx.executeAsTenantStreamingReadOnly(
+		List<LedgerEntryView> entries = tenantTransactionExecutor.executeAsTenantStreamingReadOnly(
 			tenantId,
 			() -> repository.findLedgersForExport(from, to, limit)
 		);

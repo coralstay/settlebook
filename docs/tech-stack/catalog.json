@@ -3,7 +3,7 @@
   "repo": "settlebook",
   "license": "Apache-2.0",
   "created_date": "2026-12-19",
-  "updated_date": "2026-12-24",
+  "updated_date": "2026-12-25",
   "overview_title": "Settlebook 기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브",
   "overview_description": "Settlebook의 백엔드·데이터·프론트엔드·인프라·지속적 통합(CI)·지속적 배포(CD)·관측성 전 기술 스택과 공식 문서 세부 절·오픈소스 고정 퍼머링크 추적 지도",
   "related_docs": [
@@ -228,7 +228,7 @@
           "note": "@RestControllerAdvice + RFC 9457 ProblemDetail 표준 오류 직렬화"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/TenantTransactionExecutor.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/infra/JdbcTenantTransactionExecutor.java",
           "note": "TransactionTemplate 기반 REQUIRES_NEW·REPEATABLE_READ 격리 실행"
         }
       ],
@@ -547,7 +547,7 @@
           "note": "NOBYPASSRLS 앱 역할(settlebook_app) + fail-closed current_app_tenant_id() RLS 정책"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/TenantTransactionExecutor.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/infra/JdbcTenantTransactionExecutor.java",
           "note": "SET LOCAL ROLE settlebook_app + set_config('app.current_tenant_id', ?, true)"
         },
         {
@@ -782,7 +782,7 @@
           "note": "PubSubTemplate.publish() + tenantId/voucherId 속성 부여 및 10초 발행 확인"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/outbox/application/PubSubVoucherSubscriber.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/outbox/infra/PubSubVoucherSubscriber.java",
           "note": "ApplicationReadyEvent 구독 등록 및 일시 오류/독성 메시지 명시적 ack/nack"
         },
         {
@@ -901,7 +901,7 @@
           "note": "JSpecify @Nullable + Jakarta @Valid/@NotBlank/@Email/@Size 조합"
         },
         {
-          "path": "backend/external-simulator/src/main/java/com/settlebook/simulator/erp/AccountingErpController.java",
+          "path": "backend/external-simulator/src/main/java/com/settlebook/simulator/erp/api/AccountingErpController.java",
           "note": "중첩 @Valid·@NotEmpty·@Min(1) 외부 시뮬레이터 요청 검증"
         }
       ],
@@ -967,7 +967,7 @@
           "note": "OpenFeatureAPI 공급자 등록, AuditTelemetryHook 바인딩 및 Client 빈 구성"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/feature/application/ProgrammableOpenFeatureProvider.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/feature/infra/ProgrammableOpenFeatureProvider.java",
           "note": "Java 25 sealed ActivationRule 기반 $0/월 인프로세스 FeatureProvider 구현"
         },
         {

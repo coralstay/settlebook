@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 외부 배달 플랫폼 웹훅 위조와 타이밍 부채널 공격을 막기 위해 타임스탬프와 원문 바이트를 결합한
 //   정규 서명 규격(v1=<hex>)과 상수 시간 비교 검증 로직을 한곳에 고정해야 했다.
@@ -18,6 +18,7 @@
 
 package com.settlebook.api.security.infra.crypto;
 
+import com.settlebook.api.kernel.WebhookSignatureHeaders;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -35,9 +36,9 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public class WebhookHmacSigner {
 
-	public static final String HEADER_TENANT_CODE = "X-Settlebook-Tenant-Code";
-	public static final String HEADER_TIMESTAMP = "X-Settlebook-Timestamp";
-	public static final String HEADER_SIGNATURE = "X-Settlebook-Signature";
+	public static final String HEADER_TENANT_CODE = WebhookSignatureHeaders.HEADER_TENANT_CODE;
+	public static final String HEADER_TIMESTAMP = WebhookSignatureHeaders.HEADER_TIMESTAMP;
+	public static final String HEADER_SIGNATURE = WebhookSignatureHeaders.HEADER_SIGNATURE;
 	private static final String VERSION_PREFIX = "v1=";
 	private static final String HMAC_ALGORITHM = "HmacSHA256";
 
@@ -48,8 +49,8 @@ public class WebhookHmacSigner {
 			mac.update((timestampSeconds + ".").getBytes(StandardCharsets.UTF_8));
 			byte[] digest = mac.doFinal(rawBody);
 			return VERSION_PREFIX + HexFormat.of().formatHex(digest);
-		} catch (GeneralSecurityException e) {
-			throw new IllegalStateException("Failed to compute HMAC-SHA256 signature", e);
+		} catch (GeneralSecurityException cryptoException) {
+			throw new IllegalStateException("Failed to compute HMAC-SHA256 signature", cryptoException);
 		}
 	}
 

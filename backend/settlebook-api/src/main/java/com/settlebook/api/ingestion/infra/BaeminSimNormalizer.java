@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 플랫폼별 상이한 웹훅 JSON 구조가 정산·원장 핵심 파이프라인에 새지 않도록 어댑터 경계에서 격리해야 한다.
 // [동작] WebhookJsonExtractor로 BAEMIN_SIM JSON 객체, 64비트 정수 금액, ISO-8601 orderedAt 허용 창, 이벤트 유형을 검증해
@@ -40,6 +40,10 @@ public class BaeminSimNormalizer implements DeliveryPlatformNormalizer {
 	}
 
 	@Override
+	public NormalizedDeliveryCommand normalize(String rawPayloadJson) {
+		return normalize(WebhookJsonExtractor.parseJsonObject(rawPayloadJson));
+	}
+
 	public NormalizedDeliveryCommand normalize(JsonNode payload) {
 		WebhookJsonExtractor.requireRootObject(payload, PLATFORM_CODE);
 		String eventId = WebhookJsonExtractor.requireText(payload, "eventId", PLATFORM_CODE);

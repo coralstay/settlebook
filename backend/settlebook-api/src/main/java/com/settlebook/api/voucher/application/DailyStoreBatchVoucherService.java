@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 일별 매장 합산 전표(DAILY_STORE_BATCH) 생성과 마감 기간 검증을 단건 ERP 전송 조율(VoucherDispatchService)에서
 //   분리해 각 서비스의 책임과 파일 크기를 적정 수준으로 유지해야 한다.
@@ -19,7 +19,7 @@ package com.settlebook.api.voucher.application;
 import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.OutboxFlushRequestedEvent;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import com.settlebook.api.voucher.infra.AccountingErpClient;
 import com.settlebook.api.voucher.infra.VoucherCommandRepository;
 import com.settlebook.api.voucher.infra.VoucherQueryRepository;
@@ -46,7 +46,7 @@ class DailyStoreBatchVoucherService {
 	private final VoucherQueryRepository voucherQueryRepository;
 	private final VoucherCommandRepository voucherCommandRepository;
 	private final AccountingPeriodJpaRepository accountingPeriodRepository;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final ApplicationEventPublisher eventPublisher;
 	private final Clock clock;
 
@@ -56,7 +56,7 @@ class DailyStoreBatchVoucherService {
 	) {
 		ContractGuards.requireBusinessDateWindow(businessDate, "businessDate");
 		Instant now = clock.instant();
-		VoucherDispatchService.DailyBatchGenerationResult result = tenantTx.executeAsTenant(
+		VoucherDispatchService.DailyBatchGenerationResult result = tenantTransactionExecutor.executeAsTenant(
 			tenantId,
 			() -> executeConsolidationWithinTenantTx(tenantId, businessDate, now)
 		);
@@ -71,8 +71,8 @@ class DailyStoreBatchVoucherService {
 		LocalDate businessDate,
 		Instant now
 	) {
-		tenantTx.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
-		tenantTx.acquireAdvisoryXactLock("daily-batch:" + tenantId + ":" + businessDate);
+		tenantTransactionExecutor.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
+		tenantTransactionExecutor.acquireAdvisoryXactLock("daily-batch:" + tenantId + ":" + businessDate);
 		AccountingPeriodJpaRepository.requireOpenBusinessDate(
 			accountingPeriodRepository, tenantId, businessDate, "generate DAILY_STORE_BATCH vouchers"
 		);

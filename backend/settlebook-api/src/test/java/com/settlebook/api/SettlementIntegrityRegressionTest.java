@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 정산 파이프라인의 20건 정합성·DDD·JPA 결함 수정(공백 주문번호 정규화, 동일 시각 마감/재개봉 단조 시퀀스,
 //   교차 월 취소/환불 누진 격리, 마감 전 미발행 전표 차단, 충돌 eventId 409 거부, 역일자 취소/환불 차단,
@@ -37,7 +37,7 @@ import com.settlebook.api.reconciliation.application.ExternalReconciliationEvalu
 import com.settlebook.api.reconciliation.application.ReconciliationService;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.application.TenantRuleService;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import com.settlebook.api.voucher.application.VoucherDispatchService;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 정률 로열티 계산 책임을 독립 1급 전략 클래스로 분리해 개방-폐쇄 원칙을 준수한다.
 // [동작] 로열티 기준 매출에 정책의 flatRateBps 만분율과 고객사 반올림 전략을 적용해 정수 원 금액을 반환한다.
@@ -14,9 +14,7 @@
 
 package com.settlebook.api.settlement.domain.rule;
 
-import org.springframework.stereotype.Component;
 
-@Component
 public class FlatRateRoyaltyStrategy implements RoyaltyStrategy {
 
 	@Override

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 프랜차이즈 관리자와 재무 열람자가 테넌트 격리 범위 안에서 매장·정산·복식부기 원장을 조회하고 CSV 파일로 내보낼 읽기 API가 필요하다.
 // [동작] GET /api/v1/reports 아래 stores, daily-settlements, ledgers 및 CSV 내보내기 2종 엔드포인트를 @PreAuthorize로 보호하고
@@ -18,7 +18,7 @@ package com.settlebook.api.reconciliation.api;
 import com.settlebook.api.caching.domain.CacheLookupResult;
 import com.settlebook.api.reconciliation.application.ClosedMonthSummaryService;
 import com.settlebook.api.reconciliation.application.SettlementReportService;
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;

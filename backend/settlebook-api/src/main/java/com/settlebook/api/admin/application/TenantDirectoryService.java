@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] Identity & Tenant 컨텍스트 외부의 모듈이 TenantRepository·TenantEntity에 직접 의존하지 않도록
 //   시스템 트랜잭션 내부에서 불변 TenantSummary 레코드로 변환해 제공하는 단일 어댑터가 필요하다.
@@ -18,8 +18,8 @@ package com.settlebook.api.admin.application;
 
 import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
-import com.settlebook.api.tenancy.TenantDirectoryLookup;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.domain.TenantDirectoryLookup;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;

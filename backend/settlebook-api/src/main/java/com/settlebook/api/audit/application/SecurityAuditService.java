@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 로그인 성공·실패·잠금, 리프레시 토큰 재사용 폐기, 사용자 권한 변경, 웹훅 비밀키 회전, 대량 CSV·이식성
 //   다운로드, 회계 마감·보정·부분 환불 이력을 5대 법정 항목(식별자·접속일시·접속지 IP·처리 대상·수행 업무)으로
@@ -19,15 +19,14 @@
 package com.settlebook.api.audit.application;
 
 import com.settlebook.api.audit.infra.SecurityAuditRepository;
-import com.settlebook.api.domain.audit.SecurityAuditLogEntity;
-import com.settlebook.api.domain.audit.SecurityAuditLogJpaRepository;
+import com.settlebook.api.audit.infra.persistence.SecurityAuditLogEntity;
+import com.settlebook.api.audit.infra.persistence.SecurityAuditLogJpaRepository;
 import com.settlebook.api.kernel.ContractGuards;
-import com.settlebook.api.tenancy.AuthenticatedActor;
-import com.settlebook.api.tenancy.AuthenticatedActorResolver;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.AuthenticatedActorResolver;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.domain.AuthenticatedActor;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -42,9 +41,6 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
-import org.springframework.web.context.request.RequestAttributes;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * Application service persisting and querying immutable security audit trails
@@ -86,7 +82,8 @@ public class SecurityAuditService {
 
 	private final SecurityAuditLogJpaRepository auditLogJpaRepository;
 	private final SecurityAuditRepository auditRepository;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
+	private final ClientIpAddressResolver clientIpAddressResolver;
 	private final Clock clock;
 	private final MeterRegistry meterRegistry;
 
@@ -99,9 +96,9 @@ public class SecurityAuditService {
 	public void recordCommitted(@Nullable UUID tenantId, @NonNull AuditEventCommand command) {
 		SecurityAuditLogEntity entity = buildEntity(tenantId, command);
 		if (tenantId != null) {
-			tenantTx.runAsTenant(tenantId, () -> auditLogJpaRepository.saveAndFlush(entity));
+			tenantTransactionExecutor.runAsTenant(tenantId, () -> auditLogJpaRepository.saveAndFlush(entity));
 		} else {
-			tenantTx.executeWithoutTenantContext(() -> auditLogJpaRepository.saveAndFlush(entity));
+			tenantTransactionExecutor.executeWithoutTenantContext(() -> auditLogJpaRepository.saveAndFlush(entity));
 		}
 		incrementMetric(entity.getEventCategory(), entity.getOutcome());
 	}
@@ -120,7 +117,7 @@ public class SecurityAuditService {
 		int limit = Math.clamp(requestedLimit, MIN_LIMIT, MAX_LIMIT);
 		OffsetDateTime fromTs = from != null ? from.atStartOfDay().atOffset(ZoneOffset.UTC) : null;
 		OffsetDateTime toTs = to != null ? to.plusDays(1).atStartOfDay().atOffset(ZoneOffset.UTC).minusNanos(1) : null;
-		return tenantTx.executeAsTenantReadOnly(
+		return tenantTransactionExecutor.executeAsTenantReadOnly(
 			tenantId,
 			() -> auditRepository.findAuditLogs(tenantId, normalizedCategory, normalizedOutcome, fromTs, toTs, limit)
 		);
@@ -137,7 +134,7 @@ public class SecurityAuditService {
 		OffsetDateTime fromTs = effectiveFrom.atStartOfDay().atOffset(ZoneOffset.UTC);
 		OffsetDateTime toTs = effectiveTo.plusDays(1).atStartOfDay().atOffset(ZoneOffset.UTC).minusNanos(1);
 
-		return tenantTx.executeAsTenantReadOnly(tenantId, () -> {
+		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () -> {
 			List<SecurityAuditLogView> logs = auditRepository.findAuditLogs(
 				tenantId, null, null, fromTs, toTs, MAX_SUMMARY_SCAN_LIMIT
 			);
@@ -170,7 +167,7 @@ public class SecurityAuditService {
 				detail
 			)
 		);
-		tenantTx.runAsTenant(tenantId, () -> auditLogJpaRepository.saveAndFlush(entity));
+		tenantTransactionExecutor.runAsTenant(tenantId, () -> auditLogJpaRepository.saveAndFlush(entity));
 		incrementMetric(entity.getEventCategory(), entity.getOutcome());
 		return toView(entity);
 	}
@@ -303,27 +300,20 @@ public class SecurityAuditService {
 		return fallback;
 	}
 
-	private static String resolveClientIp() {
-		RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
-		if (attrs instanceof ServletRequestAttributes servletAttrs) {
-			HttpServletRequest request = servletAttrs.getRequest();
-			if (request != null && request.getRemoteAddr() != null && !request.getRemoteAddr().isBlank()) {
-				return request.getRemoteAddr().trim();
-			}
-		}
-		return "internal";
+	private String resolveClientIp() {
+		return clientIpAddressResolver.resolveClientIp();
 	}
 
-	private static String truncate(String value, int maxLen) {
-		return value.length() <= maxLen ? value : value.substring(0, maxLen);
+	private static String truncate(String value, int maxLength) {
+		return value.length() <= maxLength ? value : value.substring(0, maxLength);
 	}
 
-	private static @Nullable String truncateNullable(@Nullable String value, int maxLen) {
+	private static @Nullable String truncateNullable(@Nullable String value, int maxLength) {
 		if (value == null || value.isBlank()) {
 			return null;
 		}
 		String trimmed = value.trim();
-		return trimmed.length() <= maxLen ? trimmed : trimmed.substring(0, maxLen);
+		return trimmed.length() <= maxLength ? trimmed : trimmed.substring(0, maxLength);
 	}
 
 	private record ActorSnapshot(@Nullable UUID userId, String email, String role) {

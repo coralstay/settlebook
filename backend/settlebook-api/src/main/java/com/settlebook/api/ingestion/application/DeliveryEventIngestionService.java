@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 중복·지연 배달 웹훅이 유입되어도 원장 이중 기장과 회계 전표 누락 없이 고객사 격리 상태로 원자 반영하고,
 //   마감된 회계 기간의 과거 정산을 변조하지 않으면서 지연 취소를 개방 영업일로 안전하게 역분개해야 한다.
@@ -24,7 +24,7 @@ import com.settlebook.api.ingestion.infra.DeliveryEventIngestionRepository;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.settlement.application.TenantRuleSpecLoader;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -53,12 +53,12 @@ public class DeliveryEventIngestionService {
 	private final DeliveryEventIngestionRepository ingestionRepository;
 	private final CompletedOrderIngestionHandler completedOrderHandler;
 	private final CancelledOrderIngestionHandler cancelledOrderHandler;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final IngestionPostCommitNotifier postCommitNotifier;
 
 	public static DeliveryEventIngestionService forPreTransactionGuardTest(
 		DeliveryPlatformNormalizerRegistry normalizerRegistry,
-		TenantTransactionExecutor tenantTx,
+		TenantTransactionExecutor tenantTransactionExecutor,
 		ObjectMapper objectMapper,
 		Clock clock
 	) {
@@ -68,7 +68,7 @@ public class DeliveryEventIngestionService {
 			null,
 			null,
 			null,
-			tenantTx,
+			tenantTransactionExecutor,
 			new IngestionPostCommitNotifier(clock, event -> {}, null)
 		);
 	}
@@ -79,12 +79,12 @@ public class DeliveryEventIngestionService {
 		@Nullable String signatureHeader,
 		@NonNull String rawPayloadJson
 	) {
-		NormalizedDeliveryCommand cmd = webhookIntakeGuard.parseAndNormalize(platformCode, rawPayloadJson);
+		NormalizedDeliveryCommand deliveryCommand = webhookIntakeGuard.parseAndNormalize(platformCode, rawPayloadJson);
 		OffsetDateTime now = postCommitNotifier.nowUtc();
 
-		IngestionOutcome outcome = tenantTx.executeAsTenant(
+		IngestionOutcome outcome = tenantTransactionExecutor.executeAsTenant(
 			tenantId,
-			() -> executeWithinTenantTransaction(tenantId, cmd, signatureHeader, rawPayloadJson, now)
+			() -> executeWithinTenantTransaction(tenantId, deliveryCommand, signatureHeader, rawPayloadJson, now)
 		);
 		postCommitNotifier.notifyAfterCommit(tenantId, outcome);
 		return outcome;
@@ -92,41 +92,42 @@ public class DeliveryEventIngestionService {
 
 	private IngestionOutcome executeWithinTenantTransaction(
 		UUID tenantId,
-		NormalizedDeliveryCommand cmd,
+		NormalizedDeliveryCommand deliveryCommand,
 		@Nullable String signatureHeader,
 		String rawPayloadJson,
 		OffsetDateTime now
 	) {
-		UUID storeId = ingestionRepository.findStoreId(cmd.storeCode())
+		UUID storeId = ingestionRepository.findStoreId(deliveryCommand.storeCode())
 			.orElseThrow(() -> new NoSuchElementException(
-				"Store not found for code " + cmd.storeCode() + " under tenant " + tenantId
+				"Store not found for code " + deliveryCommand.storeCode() + " under tenant " + tenantId
 			));
-		TenantRuleSpecLoader.ResolvedTenantRule resolvedRule = ruleSpecLoader.loadEffectiveRule(tenantId, cmd.orderedAt());
+		TenantRuleSpecLoader.ResolvedTenantRule resolvedRule =
+			ruleSpecLoader.loadEffectiveRule(tenantId, deliveryCommand.orderedAt());
 		LocalDate businessDate = ruleSpecLoader.resolveBusinessDate(
-			cmd.orderedAt(), resolvedRule.spec().businessDayCutoffHour()
+			deliveryCommand.orderedAt(), resolvedRule.spec().businessDayCutoffHour()
 		);
 		ContractGuards.requireBusinessDateWindow(businessDate, "businessDate");
 
-		LocalDate rawEventDate = resolveRawEventBusinessDate(tenantId, cmd, businessDate);
+		LocalDate rawEventDate = resolveRawEventBusinessDate(tenantId, deliveryCommand, businessDate);
 		UUID rawEventId = UUID.randomUUID();
 		boolean inserted = ingestionRepository.insertRawEventIdempotently(
-			rawEventId, tenantId, rawEventDate, cmd, signatureHeader, rawPayloadJson, now
+			rawEventId, tenantId, rawEventDate, deliveryCommand, signatureHeader, rawPayloadJson, now
 		);
 		if (!inserted) {
-			webhookIntakeGuard.verifyDuplicateMatchesStoredEvent(cmd, rawEventDate);
-			return IngestionOutcome.duplicateIgnored(tenantId, cmd, rawEventDate);
+			webhookIntakeGuard.verifyDuplicateMatchesStoredEvent(deliveryCommand, rawEventDate);
+			return IngestionOutcome.duplicateIgnored(tenantId, deliveryCommand, rawEventDate);
 		}
 
-		acquireIngestionLocks(tenantId, storeId, cmd, resolvedRule.spec());
-		return dispatchOrderEvent(tenantId, storeId, rawEventId, businessDate, cmd, resolvedRule, now);
+		acquireIngestionLocks(tenantId, storeId, deliveryCommand, resolvedRule.spec());
+		return dispatchOrderEvent(tenantId, storeId, rawEventId, businessDate, deliveryCommand, resolvedRule, now);
 	}
 
 	private LocalDate resolveRawEventBusinessDate(
 		UUID tenantId,
-		NormalizedDeliveryCommand cmd,
+		NormalizedDeliveryCommand deliveryCommand,
 		LocalDate businessDate
 	) {
-		if (cmd.eventType() == NormalizedDeliveryCommand.EventType.ORDER_CANCELLED) {
+		if (deliveryCommand.eventType() == NormalizedDeliveryCommand.EventType.ORDER_CANCELLED) {
 			return cancelledOrderHandler.resolveRawEventBusinessDate(tenantId, businessDate);
 		}
 		return businessDate;
@@ -135,11 +136,11 @@ public class DeliveryEventIngestionService {
 	private void acquireIngestionLocks(
 		UUID tenantId,
 		UUID storeId,
-		NormalizedDeliveryCommand cmd,
+		NormalizedDeliveryCommand deliveryCommand,
 		SettlementRuleSpec ruleSpec
 	) {
-		tenantTx.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
-		boolean needsStoreLock = cmd.eventType() == NormalizedDeliveryCommand.EventType.ORDER_CANCELLED
+		tenantTransactionExecutor.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
+		boolean needsStoreLock = deliveryCommand.eventType() == NormalizedDeliveryCommand.EventType.ORDER_CANCELLED
 			|| ruleSpec.royaltyPolicy().type() == SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE
 			|| ingestionRepository.hasAnyTieredProgressiveRule(tenantId);
 		if (needsStoreLock) {
@@ -152,17 +153,17 @@ public class DeliveryEventIngestionService {
 		UUID storeId,
 		UUID rawEventId,
 		LocalDate businessDate,
-		NormalizedDeliveryCommand cmd,
+		NormalizedDeliveryCommand deliveryCommand,
 		TenantRuleSpecLoader.ResolvedTenantRule resolvedRule,
 		OffsetDateTime now
 	) {
-		if (cmd.eventType() == NormalizedDeliveryCommand.EventType.ORDER_COMPLETED) {
+		if (deliveryCommand.eventType() == NormalizedDeliveryCommand.EventType.ORDER_COMPLETED) {
 			return completedOrderHandler.handle(new CompletedOrderIngestionHandler.CompletedOrderContext(
-				tenantId, storeId, rawEventId, businessDate, cmd, resolvedRule.version(), resolvedRule.spec(), now
+				tenantId, storeId, rawEventId, businessDate, deliveryCommand, resolvedRule.version(), resolvedRule.spec(), now
 			));
 		}
 		return cancelledOrderHandler.handle(new CancelledOrderIngestionHandler.CancelledOrderContext(
-			tenantId, storeId, businessDate, cmd, now
+			tenantId, storeId, businessDate, deliveryCommand, now
 		));
 	}
 
@@ -202,20 +203,38 @@ public class DeliveryEventIngestionService {
 			}
 		}
 
-		static IngestionOutcome duplicateIgnored(UUID tenantId, NormalizedDeliveryCommand cmd, LocalDate businessDate) {
-			return new IngestionOutcome("DUPLICATE_IGNORED", tenantId, cmd.platformCode(), cmd.externalEventId(), businessDate, null, null);
+		static IngestionOutcome duplicateIgnored(UUID tenantId, NormalizedDeliveryCommand deliveryCommand, LocalDate businessDate) {
+			return new IngestionOutcome(
+				"DUPLICATE_IGNORED", tenantId, deliveryCommand.platformCode(),
+				deliveryCommand.externalEventId(), businessDate, null, null
+			);
 		}
 
-		static IngestionOutcome processed(UUID tenantId, NormalizedDeliveryCommand cmd, LocalDate businessDate, UUID ledgerEntryId, UUID voucherId) {
-			return new IngestionOutcome("PROCESSED", tenantId, cmd.platformCode(), cmd.externalEventId(), businessDate, ledgerEntryId, voucherId);
+		static IngestionOutcome processed(
+			UUID tenantId, NormalizedDeliveryCommand deliveryCommand, LocalDate businessDate, UUID ledgerEntryId, UUID voucherId
+		) {
+			return new IngestionOutcome(
+				"PROCESSED", tenantId, deliveryCommand.platformCode(),
+				deliveryCommand.externalEventId(), businessDate, ledgerEntryId, voucherId
+			);
 		}
 
-		static IngestionOutcome batchDeferred(UUID tenantId, NormalizedDeliveryCommand cmd, LocalDate businessDate, UUID ledgerEntryId) {
-			return new IngestionOutcome("BATCH_DEFERRED", tenantId, cmd.platformCode(), cmd.externalEventId(), businessDate, ledgerEntryId, null);
+		static IngestionOutcome batchDeferred(
+			UUID tenantId, NormalizedDeliveryCommand deliveryCommand, LocalDate businessDate, UUID ledgerEntryId
+		) {
+			return new IngestionOutcome(
+				"BATCH_DEFERRED", tenantId, deliveryCommand.platformCode(),
+				deliveryCommand.externalEventId(), businessDate, ledgerEntryId, null
+			);
 		}
 
-		static IngestionOutcome reversed(UUID tenantId, NormalizedDeliveryCommand cmd, LocalDate businessDate, UUID ledgerEntryId, UUID voucherId) {
-			return new IngestionOutcome("REVERSED", tenantId, cmd.platformCode(), cmd.externalEventId(), businessDate, ledgerEntryId, voucherId);
+		static IngestionOutcome reversed(
+			UUID tenantId, NormalizedDeliveryCommand deliveryCommand, LocalDate businessDate, UUID ledgerEntryId, UUID voucherId
+		) {
+			return new IngestionOutcome(
+				"REVERSED", tenantId, deliveryCommand.platformCode(),
+				deliveryCommand.externalEventId(), businessDate, ledgerEntryId, voucherId
+			);
 		}
 	}
 }

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-25'
 // ---
 // [왜] business_date 기준 월별 범위 파티셔닝이 적용된 ledger_lines 테이블의 복합 기본 키
 //   (id, business_date)를 JPA 엔티티 식별자로 정확히 표현해야 한다.
@@ -53,11 +53,11 @@ public class LedgerLineId implements Serializable {
 	}
 
 	@Override
-	public boolean equals(Object o) {
-		if (this == o) {
+	public boolean equals(Object other) {
+		if (this == other) {
 			return true;
 		}
-		if (!(o instanceof LedgerLineId that)) {
+		if (!(other instanceof LedgerLineId that)) {
 			return false;
 		}
 		return Objects.equals(id, that.id) && Objects.equals(businessDate, that.businessDate);

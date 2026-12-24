@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] C1~C3 및 EXP1~EXP3 동시성 실험이 동일한 CountDownLatch·Future 대기·인터럽트 복원·백분위 계산·ReentrantLock
 //   보일러플레이트를 반복하면 각 시나리오의 핵심 검증 로직 가독성이 떨어지고 메서드 길이가 늘어난다.
@@ -96,5 +96,9 @@ public final class LabConcurrencyHarness {
 			Math.max(0, (int) Math.ceil((percentileRank / 100.0) * sortedValues.size()) - 1)
 		);
 		return sortedValues.get(targetIndex);
+	}
+
+	public static long elapsedMillis(long startNanos) {
+		return (System.nanoTime() - startNanos) / 1_000_000L;
 	}
 }

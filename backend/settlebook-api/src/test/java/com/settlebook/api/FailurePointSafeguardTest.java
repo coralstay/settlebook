@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] Settlebook 운영 장애 포인트인 64비트 정수 절삭, 컬럼 길이 초과 409 오판, 계정과목 중복으로 인한 3자 대사 거짓 불일치,
 //   수년 치 파티션 풀스캔, 잘못된 회로 차단기 설정이 회귀하지 않도록 경계값 단위 테스트로 고정해야 한다.
@@ -36,7 +36,7 @@ import com.settlebook.api.reconciliation.application.SettlementReportService;
 import com.settlebook.api.settlement.domain.engine.SettlementCalculationEngine;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.application.TenantRuleService;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import com.settlebook.api.voucher.infra.ErpClientProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -52,6 +52,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 class FailurePointSafeguardTest {
@@ -85,7 +86,9 @@ class FailurePointSafeguardTest {
 			assertThatThrownBy(() -> baemin.normalize(OBJECT_MAPPER.readTree("[]")))
 				.isInstanceOf(IllegalArgumentException.class)
 				.hasMessageContaining("JSON object");
-			assertThatThrownBy(() -> baemin.normalize(null))
+			assertThatThrownBy(() -> baemin.normalize((JsonNode) null))
+				.isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> baemin.normalize((String) null))
 				.isInstanceOf(IllegalArgumentException.class);
 		}
 

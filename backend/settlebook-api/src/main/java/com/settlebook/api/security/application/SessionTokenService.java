@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] AuthService의 과도한 생성자 의존성(15개)과 673줄 집중도를 해소하기 위해, 로그인 자격 검증과
 //   세션 토큰 발급·1회용 리프레시 회전·재사용 탐지·로그아웃 책임을 단일 응집 서비스로 분리한다.
@@ -16,14 +16,15 @@
 
 package com.settlebook.api.security.application;
 
+import com.settlebook.api.security.domain.SecuritySettings;
 import com.settlebook.api.audit.application.AuditEventCommand;
 import com.settlebook.api.audit.application.SecurityAuditService;
 import com.settlebook.api.domain.auth.RefreshTokenEntity;
 import com.settlebook.api.domain.auth.RefreshTokenRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
-import com.settlebook.api.tenancy.TenantDirectoryLookup;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.domain.TenantDirectoryLookup;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
@@ -48,7 +49,7 @@ public class SessionTokenService {
 	private final RefreshTokenRepository refreshTokenRepository;
 	private final RefreshTokenRevocationService revocationService;
 	private final JwtTokenService jwtTokenService;
-	private final SecurityProperties securityProperties;
+	private final SecuritySettings securitySettings;
 	private final SecurityAuditService securityAuditService;
 	private final MeterRegistry meterRegistry;
 	private final TenantTransactionExecutor tenantTransactionExecutor;
@@ -56,29 +57,22 @@ public class SessionTokenService {
 	private final Clock clock;
 
 	public SessionTokenService(
-		UserRepository userRepository,
-		TenantDirectoryLookup tenantDirectoryLookup,
-		RefreshTokenRepository refreshTokenRepository,
-		RefreshTokenRevocationService revocationService,
+		SecurityPersistenceCollaborators persistence,
+		SecurityRuntimeCollaborators runtime,
 		JwtTokenService jwtTokenService,
-		SecurityProperties securityProperties,
-		SecurityAuditService securityAuditService,
-		MeterRegistry meterRegistry,
-		TenantTransactionExecutor tenantTransactionExecutor,
-		PlatformTransactionManager transactionManager,
-		Clock clock
+		SecuritySettings securitySettings
 	) {
-		this.userRepository = userRepository;
-		this.tenantDirectoryLookup = tenantDirectoryLookup;
-		this.refreshTokenRepository = refreshTokenRepository;
-		this.revocationService = revocationService;
+		this.userRepository = persistence.userRepository();
+		this.tenantDirectoryLookup = persistence.tenantDirectoryLookup();
+		this.refreshTokenRepository = persistence.refreshTokenRepository();
+		this.revocationService = persistence.revocationService();
 		this.jwtTokenService = jwtTokenService;
-		this.securityProperties = securityProperties;
-		this.securityAuditService = securityAuditService;
-		this.meterRegistry = meterRegistry;
-		this.tenantTransactionExecutor = tenantTransactionExecutor;
-		this.transactionTemplate = new TransactionTemplate(transactionManager);
-		this.clock = clock;
+		this.securitySettings = securitySettings;
+		this.securityAuditService = runtime.securityAuditService();
+		this.meterRegistry = runtime.meterRegistry();
+		this.tenantTransactionExecutor = runtime.tenantTransactionExecutor();
+		this.transactionTemplate = runtime.transactionTemplate();
+		this.clock = runtime.clock();
 	}
 
 	public AuthService.AuthTokens refreshSession(
@@ -147,7 +141,7 @@ public class SessionTokenService {
 		JwtTokenService.IssuedAccessToken accessToken = jwtTokenService.issueAccessToken(user, currentInstant);
 		String rawRefreshToken = jwtTokenService.generateOpaqueRefreshToken();
 		String refreshTokenHash = jwtTokenService.sha256Hex(rawRefreshToken); // ---- 1
-		Instant refreshExpiresAt = currentInstant.plus(securityProperties.jwt().refreshTokenTtl());
+		Instant refreshExpiresAt = currentInstant.plus(securitySettings.refreshTokenTtl());
 
 		refreshTokenRepository.save(new RefreshTokenEntity(
 			UUID.randomUUID(),

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 운영 서비스(DeliveryEventIngestionService·VoucherDispatchService·ReconciliationService)의 안전한 동시성 제어 구현을
 //   실험 플래그로 오염시키지 않고, 실제 PostgreSQL 18에서 A/B/C 무게중심 전략 차이를 실측 비교해야 한다.
@@ -27,7 +27,7 @@ import static com.settlebook.api.jooq.Tables.STORES;
 
 import com.settlebook.api.kernel.EntrySide;
 import com.settlebook.api.kernel.VoucherStatus;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -49,7 +49,7 @@ import org.springframework.stereotype.Repository;
 public class ConcurrencyLabExperimentRepository {
 
 	private final DSLContext dsl;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 
 	public void lockStoreForUpdate(UUID storeId) {
 		dsl.select(STORES.ID)
@@ -194,10 +194,10 @@ public class ConcurrencyLabExperimentRepository {
 			.where(DAILY_STORE_SETTLEMENTS.STORE_ID.eq(storeId))
 			.and(DAILY_STORE_SETTLEMENTS.BUSINESS_DATE.eq(businessDate))
 			.and(DAILY_STORE_SETTLEMENTS.PLATFORM_CODE.eq(platformCode))
-			.fetchOptional(r -> new DailySummarySnapshot(
-				r.get(DAILY_STORE_SETTLEMENTS.ORDER_COUNT),
-				r.get(DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW),
-				r.get(DAILY_STORE_SETTLEMENTS.ROYALTY_FEE_KRW)
+			.fetchOptional(summaryRecord -> new DailySummarySnapshot(
+				summaryRecord.get(DAILY_STORE_SETTLEMENTS.ORDER_COUNT),
+				summaryRecord.get(DAILY_STORE_SETTLEMENTS.GROSS_SALES_KRW),
+				summaryRecord.get(DAILY_STORE_SETTLEMENTS.ROYALTY_FEE_KRW)
 			))
 			.orElse(new DailySummarySnapshot(0, 0L, 0L));
 	}
@@ -212,11 +212,11 @@ public class ConcurrencyLabExperimentRepository {
 			.from(ACCOUNTING_VOUCHERS)
 			.where(ACCOUNTING_VOUCHERS.ID.eq(voucherId))
 			.forUpdate()
-			.fetchOptional(r -> new LockedVoucherRow(
-				r.get(ACCOUNTING_VOUCHERS.ID),
-				r.get(ACCOUNTING_VOUCHERS.IDEMPOTENCY_KEY),
-				r.get(ACCOUNTING_VOUCHERS.BUSINESS_DATE),
-				r.get(ACCOUNTING_VOUCHERS.STATUS)
+			.fetchOptional(voucherRecord -> new LockedVoucherRow(
+				voucherRecord.get(ACCOUNTING_VOUCHERS.ID),
+				voucherRecord.get(ACCOUNTING_VOUCHERS.IDEMPOTENCY_KEY),
+				voucherRecord.get(ACCOUNTING_VOUCHERS.BUSINESS_DATE),
+				voucherRecord.get(ACCOUNTING_VOUCHERS.STATUS)
 			));
 	}
 
@@ -229,11 +229,11 @@ public class ConcurrencyLabExperimentRepository {
 			)
 			.from(ACCOUNTING_VOUCHERS)
 			.where(ACCOUNTING_VOUCHERS.ID.eq(voucherId))
-			.fetchOptional(r -> new LockedVoucherRow(
-				r.get(ACCOUNTING_VOUCHERS.ID),
-				r.get(ACCOUNTING_VOUCHERS.IDEMPOTENCY_KEY),
-				r.get(ACCOUNTING_VOUCHERS.BUSINESS_DATE),
-				r.get(ACCOUNTING_VOUCHERS.STATUS)
+			.fetchOptional(voucherRecord -> new LockedVoucherRow(
+				voucherRecord.get(ACCOUNTING_VOUCHERS.ID),
+				voucherRecord.get(ACCOUNTING_VOUCHERS.IDEMPOTENCY_KEY),
+				voucherRecord.get(ACCOUNTING_VOUCHERS.BUSINESS_DATE),
+				voucherRecord.get(ACCOUNTING_VOUCHERS.STATUS)
 			));
 	}
 
@@ -249,7 +249,7 @@ public class ConcurrencyLabExperimentRepository {
 	}
 
 	public boolean tryAcquireAdvisoryLock(UUID tenantId, LocalDate businessDate) {
-		return tenantTx.tryAcquireAdvisoryXactLock("concurrency-lab-recon:" + tenantId + ":" + businessDate);
+		return tenantTransactionExecutor.tryAcquireAdvisoryXactLock("concurrency-lab-recon:" + tenantId + ":" + businessDate);
 	}
 
 	public long sumOrderNetPayments(LocalDate businessDate) {

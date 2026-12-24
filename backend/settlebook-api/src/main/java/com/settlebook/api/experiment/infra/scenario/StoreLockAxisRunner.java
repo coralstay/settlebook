@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] ConcurrencyLabService(1,327줄)에서 EXP1 매장 행 락 3종 대조군 실행과 지연·정합성 집계를 독립 실행기로 분리해
 //   메서드 길이(<=65줄)와 순환 복잡도(<=7) 기준을 충족해야 한다.
@@ -21,6 +21,7 @@ import static com.settlebook.api.experiment.infra.scenario.EphemeralLabTenantFix
 import static com.settlebook.api.experiment.infra.scenario.EphemeralLabTenantFixtureFactory.tieredProgressiveRule;
 import static com.settlebook.api.experiment.infra.scenario.LabConcurrencyHarness.awaitFutures;
 import static com.settlebook.api.experiment.infra.scenario.LabConcurrencyHarness.awaitLatchQuietly;
+import static com.settlebook.api.experiment.infra.scenario.LabConcurrencyHarness.elapsedMillis;
 import static com.settlebook.api.experiment.infra.scenario.LabConcurrencyHarness.percentile;
 import static com.settlebook.api.experiment.infra.scenario.LabConcurrencyHarness.sleepQuietly;
 
@@ -33,7 +34,7 @@ import com.settlebook.api.settlement.domain.engine.SettlementCalculationEngine;
 import com.settlebook.api.settlement.domain.engine.SettlementCalculationResult;
 import com.settlebook.api.settlement.domain.engine.SettlementOrderInput;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -69,7 +70,7 @@ public class StoreLockAxisRunner {
 
 	private final ConcurrencyLabExperimentRepository labRepository;
 	private final EphemeralLabTenantFixtureFactory fixtureFactory;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final SettlementCalculationEngine calculationEngine;
 	private final Clock clock;
 
@@ -125,19 +126,19 @@ public class StoreLockAxisRunner {
 		List<Long> latencySink
 	) {
 		long taskStartNanos = System.nanoTime();
-		tenantTx.runAsTenant(context.store().tenantId(), () -> {
+		tenantTransactionExecutor.runAsTenant(context.store().tenantId(), () -> {
 			labRepository.insertRawEventIdempotently(
 				context.store().tenantId(), context.businessDate(), "BAEMIN_SIM", "E1A-ORD-" + orderIndex, "{}", context.nowUtc()
 			);
 			long monthToDateSales = labRepository.findMonthToDateGrossSalesKrw(context.store().storeId(), context.businessDate());
 			mtdBarrier.countDown();
 			awaitLatchQuietly(mtdBarrier, 5);
-			SettlementCalculationResult calc = calculateTieredOrder(
+			SettlementCalculationResult calculationResult = calculateTieredOrder(
 				context.rule(), context.orderedAt(), "E1A-ORD-" + orderIndex, monthToDateSales
 			);
 			labRepository.upsertDailySettlement(new DailySettlementUpsertRow(
 				context.store().tenantId(), context.store().storeId(), context.businessDate(), "BAEMIN_SIM",
-				20_000L, calc.royaltyFeeKrw(), calc.netStoreSettlementKrw(), context.nowUtc()
+				20_000L, calculationResult.royaltyFeeKrw(), calculationResult.netStoreSettlementKrw(), context.nowUtc()
 			));
 		});
 		latencySink.add(elapsedMillis(taskStartNanos));
@@ -145,7 +146,7 @@ public class StoreLockAxisRunner {
 
 	private void runForeignKeyProbeTask(Exp1Context context, String probeCode, List<Long> latencySink) {
 		long taskStartNanos = System.nanoTime();
-		tenantTx.runAsTenant(context.store().tenantId(), () ->
+		tenantTransactionExecutor.runAsTenant(context.store().tenantId(), () ->
 			labRepository.insertForeignKeyProbeRow(
 				context.store().tenantId(), context.store().storeId(), context.businessDate(), probeCode, context.nowUtc()
 			)
@@ -160,7 +161,7 @@ public class StoreLockAxisRunner {
 		List<Long> orderLatencies,
 		List<Long> foreignKeyLatencies
 	) {
-		DailySummarySnapshot summary = tenantTx.executeAsTenant(
+		DailySummarySnapshot summary = tenantTransactionExecutor.executeAsTenant(
 			context.store().tenantId(), () -> labRepository.findDailySummary(context.store().storeId(), context.businessDate(), "BAEMIN_SIM")
 		);
 		long skewDiff = EXPECTED_ROYALTY_KRW - summary.royaltyFeeKrw();
@@ -171,7 +172,6 @@ public class StoreLockAxisRunner {
 		long p95Millis = percentile(orderLatencies, 95);
 		long foreignKeyP95Millis = percentile(foreignKeyLatencies, 95);
 		long opsPerSecond = Math.max(1L, Math.round(((FRESH_ORDER_COUNT + FOREIGN_KEY_PROBE_COUNT) * 1000.0) / wallMillis));
-
 		Map<String, String> rawMetrics = new LinkedHashMap<>();
 		rawMetrics.put("expectedRoyaltyKrw", String.valueOf(EXPECTED_ROYALTY_KRW));
 		rawMetrics.put("actualRoyaltyKrw", String.valueOf(summary.royaltyFeeKrw()));
@@ -179,20 +179,14 @@ public class StoreLockAxisRunner {
 		rawMetrics.put("orderCount", String.valueOf(summary.orderCount()));
 		rawMetrics.put("fkProbeP95Ms", String.valueOf(foreignKeyP95Millis));
 		rawMetrics.put("wallMs", String.valueOf(wallMillis));
-
 		FourAxisScoreView axes = new FourAxisScoreView(
-			consistent,
-			consistent ? 0 : 1,
+			consistent, consistent ? 0 : 1,
 			consistent
 				? "누진 로열티 " + summary.royaltyFeeKrw() + "원 정확 일치"
 				: "쓰기 스큐 발생: 실측 " + summary.royaltyFeeKrw() + "원 vs 기대 " + EXPECTED_ROYALTY_KRW + "원 (오차 -" + skewDiff + "원)",
-			opsPerSecond,
-			opsPerSecond + "건/초 (무잠금 병렬 실행)",
-			p50Millis,
-			p95Millis,
+			opsPerSecond, opsPerSecond + "건/초 (무잠금 병렬 실행)", p50Millis, p95Millis,
 			"주문 p50 " + p50Millis + "ms / p95 " + p95Millis + "ms · 외래 키 삽입 p95 " + foreignKeyP95Millis + "ms",
-			"HIGH",
-			"명시적 행 잠금 0개 · 규칙 분기 없음 (가장 단순하지만 정산 일관성 실격)"
+			"HIGH", "명시적 행 잠금 0개 · 규칙 분기 없음 (가장 단순하지만 정산 일관성 실격)"
 		);
 		return new ConcurrencyLabVariantResultView(
 			"EXP1", "A", "A안 · 무잠금 (READ COMMITTED)",
@@ -209,7 +203,7 @@ public class StoreLockAxisRunner {
 		long startNanos = System.nanoTime();
 		Exp1Context context = prepareContext("E1" + config.variant());
 		String duplicateEventId = "E1" + config.variant() + "-DUP-SEED";
-		tenantTx.runAsTenant(context.store().tenantId(), () ->
+		tenantTransactionExecutor.runAsTenant(context.store().tenantId(), () ->
 			labRepository.insertRawEventIdempotently(
 				context.store().tenantId(), context.businessDate(), "BAEMIN_SIM", duplicateEventId, "{}", context.nowUtc()
 			)
@@ -245,7 +239,7 @@ public class StoreLockAxisRunner {
 	) {
 		long taskStartNanos = System.nanoTime();
 		String eventId = "E1" + config.variant() + "-ORD-" + orderIndex;
-		tenantTx.runAsTenant(context.store().tenantId(), () -> {
+		tenantTransactionExecutor.runAsTenant(context.store().tenantId(), () -> {
 			if (!acquireStoreLockAndInsertOrderEvent(context, config.useForUpdateBeforeDedup(), eventId)) {
 				return;
 			}
@@ -255,10 +249,11 @@ public class StoreLockAxisRunner {
 			}
 			long monthToDateSales = labRepository.findMonthToDateGrossSalesKrw(context.store().storeId(), context.businessDate());
 			sleepQuietly(LOCK_WORK_MILLIS);
-			SettlementCalculationResult calc = calculateTieredOrder(context.rule(), context.orderedAt(), eventId, monthToDateSales);
+			SettlementCalculationResult calculationResult =
+				calculateTieredOrder(context.rule(), context.orderedAt(), eventId, monthToDateSales);
 			labRepository.upsertDailySettlement(new DailySettlementUpsertRow(
 				context.store().tenantId(), context.store().storeId(), context.businessDate(), "BAEMIN_SIM",
-				20_000L, calc.royaltyFeeKrw(), calc.netStoreSettlementKrw(), context.nowUtc()
+				20_000L, calculationResult.royaltyFeeKrw(), calculationResult.netStoreSettlementKrw(), context.nowUtc()
 			));
 			if (isFirstHolder) {
 				trackers.firstHolderReleased.set(true);
@@ -296,7 +291,7 @@ public class StoreLockAxisRunner {
 	) {
 		awaitLatchQuietly(trackers.firstStoreLockAcquired, 5);
 		long taskStartNanos = System.nanoTime();
-		tenantTx.runAsTenant(context.store().tenantId(), () ->
+		tenantTransactionExecutor.runAsTenant(context.store().tenantId(), () ->
 			acquireStoreLockAndInsertOrderEvent(context, config.useForUpdateBeforeDedup(), duplicateEventId)
 		);
 		trackers.duplicateLatencies.add(elapsedMillis(taskStartNanos));
@@ -310,7 +305,7 @@ public class StoreLockAxisRunner {
 	) {
 		awaitLatchQuietly(trackers.firstStoreLockAcquired, 5);
 		long taskStartNanos = System.nanoTime();
-		tenantTx.runAsTenant(context.store().tenantId(), () ->
+		tenantTransactionExecutor.runAsTenant(context.store().tenantId(), () ->
 			labRepository.insertForeignKeyProbeRow(
 				context.store().tenantId(), context.store().storeId(), context.businessDate(),
 				"FK_" + variant + "_" + probeIndex, context.nowUtc()
@@ -329,14 +324,13 @@ public class StoreLockAxisRunner {
 		long wallMillis,
 		LockedRunTrackers trackers
 	) {
-		DailySummarySnapshot summary = tenantTx.executeAsTenant(
+		DailySummarySnapshot summary = tenantTransactionExecutor.executeAsTenant(
 			context.store().tenantId(), () -> labRepository.findDailySummary(context.store().storeId(), context.businessDate(), "BAEMIN_SIM")
 		);
 		boolean consistent = summary.orderCount() == FRESH_ORDER_COUNT && summary.royaltyFeeKrw() == EXPECTED_ROYALTY_KRW;
 		Collections.sort(trackers.freshLatencies);
 		Collections.sort(trackers.duplicateLatencies);
 		Collections.sort(trackers.foreignKeyLatencies);
-
 		long p50Millis = percentile(trackers.freshLatencies, 50);
 		long freshP95Millis = Math.max(p50Millis, percentile(trackers.freshLatencies, 95));
 		long foreignKeyP95Millis = percentile(trackers.foreignKeyLatencies, 95);
@@ -344,7 +338,6 @@ public class StoreLockAxisRunner {
 		int totalTasks = FRESH_ORDER_COUNT + DUPLICATE_PROBE_COUNT + FOREIGN_KEY_PROBE_COUNT;
 		long opsPerSecond = Math.max(1L, Math.round((totalTasks * 1000.0) / wallMillis));
 		int fkNonBlockingCount = trackers.foreignKeyCompletedWhileLocked.get();
-
 		Map<String, String> rawMetrics = new LinkedHashMap<>();
 		rawMetrics.put("expectedRoyaltyKrw", String.valueOf(EXPECTED_ROYALTY_KRW));
 		rawMetrics.put("actualRoyaltyKrw", String.valueOf(summary.royaltyFeeKrw()));
@@ -352,15 +345,10 @@ public class StoreLockAxisRunner {
 		rawMetrics.put("fkProbeP95Ms", String.valueOf(foreignKeyP95Millis));
 		rawMetrics.put("fkPassedWhileLocked", fkNonBlockingCount + "/" + FOREIGN_KEY_PROBE_COUNT);
 		rawMetrics.put("wallMs", String.valueOf(wallMillis));
-
 		LockedLatencySummary latencySummary = new LockedLatencySummary(
-			summary.royaltyFeeKrw(),
-			opsPerSecond,
-			p50Millis,
+			summary.royaltyFeeKrw(), opsPerSecond, p50Millis,
 			Math.max(freshP95Millis, Math.max(foreignKeyP95Millis, duplicateP95Millis)),
-			foreignKeyP95Millis,
-			duplicateP95Millis,
-			fkNonBlockingCount
+			foreignKeyP95Millis, duplicateP95Millis, fkNonBlockingCount
 		);
 		FourAxisScoreView axes = buildLockedAxes(config, consistent, latencySummary);
 		List<String> observations = buildLockedObservations(config.useForUpdateBeforeDedup(), latencySummary);
@@ -411,13 +399,8 @@ public class StoreLockAxisRunner {
 	}
 
 	private record LockedLatencySummary(
-		long royaltyFeeKrw,
-		long opsPerSecond,
-		long p50Millis,
-		long maxP95Millis,
-		long foreignKeyP95Millis,
-		long duplicateP95Millis,
-		int fkNonBlockingCount
+		long royaltyFeeKrw, long opsPerSecond, long p50Millis, long maxP95Millis,
+		long foreignKeyP95Millis, long duplicateP95Millis, int fkNonBlockingCount
 	) {
 	}
 
@@ -434,37 +417,22 @@ public class StoreLockAxisRunner {
 	}
 
 	private SettlementCalculationResult calculateTieredOrder(
-		SettlementRuleSpec rule,
-		Instant orderedAt,
-		String orderNo,
-		long monthToDateSalesKrw
+		SettlementRuleSpec rule, Instant orderedAt, String orderNo, long monthToDateSalesKrw
 	) {
 		SettlementOrderInput input = new SettlementOrderInput(
-			"BAEMIN_SIM", orderNo, orderedAt,
-			20_000L, 2_000L, 0L, 0L, 0L, 0L, 0L, monthToDateSalesKrw
+			"BAEMIN_SIM", orderNo, orderedAt, 20_000L, 2_000L, 0L, 0L, 0L, 0L, 0L, monthToDateSalesKrw
 		);
 		return calculationEngine.calculate(input, rule, 1);
 	}
 
-	private static long elapsedMillis(long startNanos) {
-		return (System.nanoTime() - startNanos) / 1_000_000L;
-	}
-
 	private record Exp1Context(
-		EphemeralLabTenantFixtureFactory.SeededLabStore store,
-		LocalDate businessDate,
-		Instant orderedAt,
-		OffsetDateTime nowUtc,
-		SettlementRuleSpec rule
+		EphemeralLabTenantFixtureFactory.SeededLabStore store, LocalDate businessDate,
+		Instant orderedAt, OffsetDateTime nowUtc, SettlementRuleSpec rule
 	) {
 	}
 
 	private record LockedVariantConfig(
-		String variant,
-		String title,
-		String mechanism,
-		String weightFocus,
-		boolean useForUpdateBeforeDedup
+		String variant, String title, String mechanism, String weightFocus, boolean useForUpdateBeforeDedup
 	) {
 	}
 

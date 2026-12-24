@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 클라이언트가 전송한 UX 태깅 이벤트에서 쿼리스트링·제어문자·위변조된 A/B 변형값을 그대로 신뢰하면
 //   개인정보 유입이나 A/B 실험 오염이 발생하므로, 서버 측 OpenFeature 평가 결과로 변형을 권위 있게 확정해야 한다.
@@ -18,11 +18,11 @@
 package com.settlebook.api.analytics.application;
 
 import com.settlebook.api.analytics.infra.UxAnalyticsRepository;
-import com.settlebook.api.domain.analytics.UxTelemetryEventEntity;
+import com.settlebook.api.analytics.infra.persistence.UxTelemetryEventEntity;
 import com.settlebook.api.feature.application.FeatureFlagService;
 import com.settlebook.api.feature.domain.FeatureFlagDefinition;
-import com.settlebook.api.tenancy.TenantDirectoryLookup;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.domain.TenantDirectoryLookup;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;

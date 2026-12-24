@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 프랜차이즈 고객사가 기존 정산 이력을 훼손하지 않고 신규 규칙 버전을 등록·검증할 수 있는 인가 API가 필요하다.
 // [동작] GET/POST /api/v1/rules와 /effective, /preview 요청을 @PreAuthorize로 제어하고,
@@ -17,11 +17,12 @@
 package com.settlebook.api.settlement.api;
 
 import com.settlebook.api.caching.domain.CacheLookupResult;
-import com.settlebook.api.settlement.domain.engine.SettlementCalculationResult;
-import com.settlebook.api.settlement.domain.engine.SettlementOrderInput;
-import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
+import com.settlebook.api.settlement.api.SettlementApiModels.RuleSnapshotDto;
+import com.settlebook.api.settlement.api.SettlementApiModels.SettlementCalculationResultDto;
+import com.settlebook.api.settlement.api.SettlementApiModels.SettlementOrderInputDto;
+import com.settlebook.api.settlement.api.SettlementApiModels.SettlementRuleSpecDto;
 import com.settlebook.api.settlement.application.TenantRuleService;
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -57,7 +58,7 @@ public class TenantRuleController {
 
 	@GetMapping
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
-	public ResponseEntity<List<TenantRuleService.RuleSnapshot>> listVersions(
+	public ResponseEntity<List<RuleSnapshotDto>> listVersions(
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId,
 		@RequestHeader(name = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch
 	) {
@@ -82,29 +83,30 @@ public class TenantRuleController {
 				.eTag(eTag)
 				.build();
 		}
+		List<RuleSnapshotDto> responseBody = versions.stream().map(RuleSnapshotDto::fromDomain).toList();
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
 			.header("CDN-Cache-Control", "no-store")
 			.header("Cache-Status", cacheStatus)
 			.header("Server-Timing", serverTiming)
 			.eTag(eTag)
-			.body(versions);
+			.body(responseBody);
 	}
 
 	@GetMapping("/effective")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
-	public TenantRuleService.RuleSnapshot getEffectiveRule(
+	public RuleSnapshotDto getEffectiveRule(
 		@RequestParam(name = "asOf", required = false) Instant asOf,
 		@RequestParam(name = "tenantId", required = false) UUID requestedTenantId
 	) {
 		UUID tenantId = TenantContext.resolveRequired(requestedTenantId);
-		return tenantRuleService.resolveEffectiveRule(tenantId, asOf);
+		return RuleSnapshotDto.fromDomain(tenantRuleService.resolveEffectiveRule(tenantId, asOf));
 	}
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")
-	public ResponseEntity<TenantRuleService.RuleSnapshot> createVersion(
+	public ResponseEntity<RuleSnapshotDto> createVersion(
 		@Valid @RequestBody CreateRuleVersionRequest request,
 		@AuthenticationPrincipal Jwt jwt
 	) {
@@ -113,38 +115,38 @@ public class TenantRuleController {
 		TenantRuleService.RuleSnapshot created = tenantRuleService.createNewVersion(
 			tenantId,
 			request.effectiveFrom(),
-			request.ruleSpec(),
+			request.ruleSpec().toDomain(),
 			actor != null ? actor : jwt.getSubject()
 		);
 		return ResponseEntity.created(URI.create("/api/v1/rules?version=" + created.version()))
 			.eTag("\"rule-" + tenantId + "-v" + created.version() + "\"")
-			.body(created);
+			.body(RuleSnapshotDto.fromDomain(created));
 	}
 
 	@PostMapping("/preview")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
-	public SettlementCalculationResult preview(@Valid @RequestBody PreviewSettlementRequest request) {
+	public SettlementCalculationResultDto preview(@Valid @RequestBody PreviewSettlementRequest request) {
 		UUID tenantId = TenantContext.resolveRequired(request.tenantId());
-		return tenantRuleService.preview(
+		return SettlementCalculationResultDto.fromDomain(tenantRuleService.preview(
 			tenantId,
-			request.sampleOrder(),
-			request.overrideRuleSpec(),
+			request.sampleOrder().toDomain(),
+			request.overrideRuleSpec() != null ? request.overrideRuleSpec().toDomain() : null,
 			request.asOf()
-		);
+		));
 	}
 
 	public record CreateRuleVersionRequest(
 		@Nullable @Schema(nullable = true) UUID tenantId,
 		@Nullable @Schema(nullable = true) Instant effectiveFrom,
-		@NonNull @NotNull @Valid @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SettlementRuleSpec ruleSpec
+		@NonNull @NotNull @Valid @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SettlementRuleSpecDto ruleSpec
 	) {
 	}
 
 	public record PreviewSettlementRequest(
 		@Nullable @Schema(nullable = true) UUID tenantId,
 		@Nullable @Schema(nullable = true) Instant asOf,
-		@Nullable @Valid @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED) SettlementRuleSpec overrideRuleSpec,
-		@NonNull @NotNull @Valid @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SettlementOrderInput sampleOrder
+		@Nullable @Valid @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED) SettlementRuleSpecDto overrideRuleSpec,
+		@NonNull @NotNull @Valid @Schema(requiredMode = Schema.RequiredMode.REQUIRED) SettlementOrderInputDto sampleOrder
 	) {
 	}
 }

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] ExperimentLabService의 R1~R4 대사 결함 주입 시나리오를 독립 실행기로 분리해 메서드 길이·복잡도를 낮추고
 //   시뮬레이터 세션 원복을 LabSimulatorSessionGuard에 위임해야 한다.
@@ -21,8 +21,8 @@ import static com.settlebook.api.experiment.infra.scenario.EphemeralLabTenantFix
 import static com.settlebook.api.experiment.infra.scenario.EphemeralLabTenantFixtureFactory.flatRateRule;
 import static com.settlebook.api.experiment.infra.scenario.EphemeralLabTenantFixtureFactory.middayKst;
 
-import com.settlebook.api.experiment.application.ExperimentSimulatorAdapter.ErpTelemetrySnapshot;
-import com.settlebook.api.experiment.application.ExperimentSimulatorAdapter;
+import com.settlebook.api.experiment.application.ExperimentSimulatorPort.ErpTelemetrySnapshot;
+import com.settlebook.api.experiment.application.ExperimentSimulatorPort;
 import com.settlebook.api.experiment.application.ExperimentViews.ScenarioExecutionResultView;
 import com.settlebook.api.experiment.application.LabSimulatorSessionGuard;
 import com.settlebook.api.experiment.infra.scenario.EphemeralLabTenantFixtureFactory.SeededLabStore;
@@ -57,7 +57,7 @@ public class ReconciliationExperimentScenarios {
 	private final VoucherDispatchService voucherDispatchService;
 	private final ReconciliationService reconciliationService;
 	private final CircuitBreaker accountingErpCircuitBreaker;
-	private final ExperimentSimulatorAdapter simulatorAdapter;
+	private final ExperimentSimulatorPort simulatorAdapter;
 	private final Clock clock;
 
 	public ScenarioExecutionResultView runR1() {

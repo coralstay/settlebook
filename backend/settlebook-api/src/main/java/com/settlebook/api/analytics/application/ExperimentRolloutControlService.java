@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 기본 카탈로그 실험(V14)과 테넌트 커스텀 실험(V16) 모두에 대해 코드 재배포 없이 런타임 트래픽 비율 변경,
 //   승격(100%), 롤백(0%), 일시 정지를 원자적으로 제어·감사해야 하며, 실험 CRUD 책임은 TenantExperimentRegistryService와 분리한다.
@@ -20,13 +20,13 @@ import com.settlebook.api.audit.application.SecurityAuditService;
 import com.settlebook.api.caching.domain.CacheLookupResult;
 import com.settlebook.api.caching.domain.CacheNamespace;
 import com.settlebook.api.caching.application.TwoTierCacheService;
-import com.settlebook.api.domain.analytics.ExperimentRolloutOverrideEntity;
-import com.settlebook.api.domain.analytics.ExperimentRolloutOverrideJpaRepository;
-import com.settlebook.api.domain.analytics.TenantAbExperimentEntity;
-import com.settlebook.api.domain.analytics.TenantAbExperimentJpaRepository;
+import com.settlebook.api.analytics.infra.persistence.ExperimentRolloutOverrideEntity;
+import com.settlebook.api.analytics.infra.persistence.ExperimentRolloutOverrideJpaRepository;
+import com.settlebook.api.analytics.infra.persistence.TenantAbExperimentEntity;
+import com.settlebook.api.analytics.infra.persistence.TenantAbExperimentJpaRepository;
 import com.settlebook.api.feature.domain.ExperimentRolloutOverrideLookup;
 import com.settlebook.api.feature.application.FeatureFlagService;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;

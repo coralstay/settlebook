@@ -1,5 +1,5 @@
 // ---
-// title: settlebook-api/test/reconciliation/ExternalReconciliationEvaluatorUnitTest
+// title: settlebook-api/test/reconciliation/application/ExternalReconciliationEvaluatorUnitTest
 // description: '2계층 외부 정본 대사 순수 평가기(ExternalReconciliationEvaluator) 6종 차집합·중복 키 차단(외부/내부/ERP)·명시적 빈 명세서 검증(H8) 단위 테스트'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 브로커 발행 성공 직후 데이터베이스 저장이 일시 실패할 때 이미 발행된 아웃박스 행이 실패 누적·사서함 이동되는 오판과,
 //   공백·누락 필드 Pub/Sub 독약 메시지가 dispatchService에 null 인자로 유입되는 결함을 단위 수준에서 차단해야 한다.
@@ -16,6 +16,7 @@
 
 package com.settlebook.api.outbox.application;
 
+import com.settlebook.api.outbox.infra.PubSubVoucherSubscriber;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -37,7 +38,7 @@ import com.settlebook.api.outbox.domain.VoucherCreatedEvent;
 import com.settlebook.api.outbox.domain.VoucherEventPublisher;
 import com.settlebook.api.outbox.infra.DirectVoucherEventPublisher;
 import com.settlebook.api.outbox.infra.OutboxMessageRepository;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import com.settlebook.api.voucher.application.VoucherDispatchService;
 import java.time.Clock;
 import java.time.Duration;

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 운영자가 회계 기간 마감 기준일을 잠그거나 사유와 함께 해제하고, 개방 영업일에 수동 보정 분개(ADJUSTMENT)를
 //   불변 감사 로그와 함께 발행할 수 있는 역할 기반 REST API 진입점이 필요하다.
@@ -19,9 +19,9 @@ package com.settlebook.api.accounting.api;
 import com.settlebook.api.accounting.application.AccountingPeriodService;
 import com.settlebook.api.feature.application.FeatureFlagService;
 import com.settlebook.api.kernel.ContractGuards;
-import com.settlebook.api.tenancy.AuthenticatedActor;
-import com.settlebook.api.tenancy.AuthenticatedActorResolver;
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.tenancy.domain.AuthenticatedActor;
+import com.settlebook.api.tenancy.application.AuthenticatedActorResolver;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
