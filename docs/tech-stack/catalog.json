@@ -2724,12 +2724,12 @@
       "id": "docsync",
       "domain": "04-ci-security-and-quality",
       "name": "docsync",
-      "version": "v2.1.0 (pinned SHA 72af3e402252)",
+      "version": "v2.1.0 (pinned SHA 7818a21c5968)",
       "category": "오프라인 결정론적 문서일치·프로젝트 문서 매트릭스·README 규격·슬롯·SVG 배지 (CI · 로컬 CLI)",
       "role": "프로젝트 유형별 필수 문서 매트릭스·통일 5절 README 가독성 규격 검증, 원시 산출물 재파싱 기반 facts.v1.json 생성, README 마커 슬롯 자동 주입 및 오프라인 WCAG SVG 배지 생성",
       "official_doc_root": "https://github.com/coralstay/docsync",
       "oss_repo": "https://github.com/coralstay/docsync",
-      "oss_ref": "72af3e40225236dafcda09ea668db8650ca8585f",
+      "oss_ref": "7818a21c596813b0ab6cec4562be319cf91d448c",
       "used_in": [
         {
           "path": ".docsync.json",
@@ -2755,24 +2755,24 @@
       "official_doc_topics": [
         {
           "topic": "docsync 표준 문서 포맷 명세 v2 (유형별 필수 문서 매트릭스 · README 5단 요약 및 통일 5절 규격)",
-          "url": "https://github.com/coralstay/docsync/blob/72af3e40225236dafcda09ea668db8650ca8585f/docs/DOCUMENT_FORMAT_SPEC.md",
+          "url": "https://github.com/coralstay/docsync/blob/7818a21c596813b0ab6cec4562be319cf91d448c/docs/DOCUMENT_FORMAT_SPEC.md",
           "principle": "7개 프로젝트 유형 필수 문서 역할 매트릭스, 5단 요약·통일 5절·220줄 상한 README 규격 및 원시 산출물 전용 facts.v1.json을 정본으로 정의"
         },
         {
           "topic": "docsync 생성 산출물 CC0-1.0 라이선스 예외 부여 및 프로세스 외 격리 규격",
-          "url": "https://github.com/coralstay/docsync/blob/72af3e40225236dafcda09ea668db8650ca8585f/LICENSE-OUTPUT-GRANT.md",
+          "url": "https://github.com/coralstay/docsync/blob/7818a21c596813b0ab6cec4562be319cf91d448c/LICENSE-OUTPUT-GRANT.md",
           "principle": "AGPL-3.0-only 엔진 본체와 별개로 생성 JSON·마크다운·SVG·워크플로 호출 조각을 CC0-1.0으로 개방해 Apache-2.0 저장소와 프로세스 외 격리 실행"
         }
       ],
       "oss_traces": [
         {
           "label": "docsync_core/commands.py::run_sync 오프라인 동기화 오케스트레이터",
-          "url": "https://github.com/coralstay/docsync/blob/72af3e40225236dafcda09ea668db8650ca8585f/docsync_core/commands.py#L145-L182",
+          "url": "https://github.com/coralstay/docsync/blob/7818a21c596813b0ab6cec4562be319cf91d448c/docsync_core/commands.py#L145-L182",
           "principle": "원시 XML/JSON 파싱 결과를 facts.v1.json·VERIFICATION.md·슬롯·SVG 배지로 결정론적 렌더링하고 문서 매트릭스·README 규격을 검증"
         },
         {
           "label": "docsync_core/commands.py::run_check 오프라인 무결성·슬롯·문서 규격 검증기",
-          "url": "https://github.com/coralstay/docsync/blob/72af3e40225236dafcda09ea668db8650ca8585f/docsync_core/commands.py#L198-L226",
+          "url": "https://github.com/coralstay/docsync/blob/7818a21c596813b0ab6cec4562be319cf91d448c/docsync_core/commands.py#L198-L226",
           "principle": "원시 파일 재파싱 무결성·본문 1:1 일치·슬롯·배지·프로젝트 문서 매트릭스·README 가독성 규격을 오프라인으로 검증"
         }
       ],
