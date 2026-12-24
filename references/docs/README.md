@@ -1,4 +1,4 @@
-# 확정 기술 스택 · 표준 · 법령 · KISA 가이드라인 공식 문서 로컬 스냅샷 목차 (127건)
+# 확정 기술 스택 · 표준 · 법령 · KISA 가이드라인 공식 문서 로컬 스냅샷 목차 (129건)
 
 > 모든 문서는 `references/manifest.json` 기준으로 `references/sync_references.py --docs`로 수집되었으며, 각 파일 상단에 원문 주소(`source_url`), 수집 시각(`fetched_at`), 형식(`content_format`) 및 원문 `SHA-256` 해시가 기록되어 있습니다.
 
@@ -73,8 +73,8 @@
 - [pipc-safety-measures-manual-2026.md](kisa-pipc-guidelines/pipc-safety-measures-manual-2026.md) — 개인정보보호위원회 개인정보의 안전성 확보조치 기준 안내서 2026.11. (PDF 추출)
 - [pipc-breach-response-manual-2026.md](kisa-pipc-guidelines/pipc-breach-response-manual-2026.md) — 개인정보보호위원회 개인정보 유출등 대응 안내서 2026.09. (PDF 추출)
 
-## `http-rest-rfc` (14건) 및 `security-owasp` (2건)
-- `http-rest-rfc`: `RFC 9110~9114`, `RFC 9000`, `RFC 9457`, `RFC 7838`, `RFC 8288`, `RFC 7519`, `RFC 6750`, IETF `Idempotency-Key`, Fielding 2000 REST Ch. 5·6
+## `http-rest-rfc` (15건) 및 `security-owasp` (2건)
+- `http-rest-rfc`: `RFC 9110~9114`, `RFC 9000`, `RFC 9457`, `RFC 7538`([rfc7538-http-status-308.md](http-rest-rfc/rfc7538-http-status-308.md)), `RFC 7838`, `RFC 8288`, `RFC 7519`, `RFC 6750`, IETF `Idempotency-Key`, Fielding 2000 REST Ch. 5·6
 - `security-owasp`: [owasp-top-10-2021.md](security-owasp/owasp-top-10-2021.md), [owasp-api-security-top-10-2023.md](security-owasp/owasp-api-security-top-10-2023.md)
 
 ## `spring-boot-4.2` (8건)
@@ -142,7 +142,8 @@
 - [helm-best-practices.md](gcp-kubernetes-gitops/helm-best-practices.md) — `Helm` 차트 모범 사례
 - [terraform-language.md](gcp-kubernetes-gitops/terraform-language.md) — `Terraform` 구성 언어 공식 문서
 
-## `frontend` (3건)
+## `frontend` (4건)
+- [nextjs-redirects.md](frontend/nextjs-redirects.md) — `Next.js` `next.config.js` `redirects` (`307 Temporary` vs `308 Permanent`)
 - [vite-guide.md](frontend/vite-guide.md) — `Vite` 시작 가이드
 - [react-learn.md](frontend/react-learn.md) — `React` 핵심 개념
 - [typescript-handbook.md](frontend/typescript-handbook.md) — `TypeScript` 공식 핸드북

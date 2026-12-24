@@ -292,6 +292,12 @@
       "url": "https://www.typescriptlang.org/docs/handbook/intro.html"
     },
     {
+      "category": "frontend",
+      "slug": "nextjs-redirects",
+      "title": "Next.js — next.config.js redirects (307 Temporary vs 308 Permanent)",
+      "url": "https://nextjs.org/docs/app/api-reference/config/next-config-js/redirects"
+    },
+    {
       "category": "http-rest-rfc",
       "slug": "rfc9110-http-semantics",
       "title": "RFC 9110 — HTTP Semantics (Methods, Status Codes, Caching, Conditional Requests)",
@@ -332,6 +338,12 @@
       "slug": "rfc9457-problem-details",
       "title": "RFC 9457 — Problem Details for HTTP APIs (application/problem+json)",
       "url": "https://www.rfc-editor.org/rfc/rfc9457.html"
+    },
+    {
+      "category": "http-rest-rfc",
+      "slug": "rfc7538-http-status-308",
+      "title": "RFC 7538 — The Hypertext Transfer Protocol Status Code 308 (Permanent Redirect)",
+      "url": "https://www.rfc-editor.org/rfc/rfc7538.html"
     },
     {
       "category": "http-rest-rfc",

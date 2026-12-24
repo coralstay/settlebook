@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-13'
-updated_date: '2026-12-21'
+updated_date: '2026-12-24'
 ---
 
 # `settlebook` 통합 레퍼런스 허브 (`/references`)
@@ -23,8 +23,8 @@ references/
 ├── sync_references.py            # Python 3 표준 라이브러리 기반 동기화 스크립트 (Git 추적)
 ├── books/
 │   └── curated-book-list.md      # ~/githubs/freeride 도서·논문·법령 선별 목록 및 마일스톤 매핑 (Git 추적)
-├── docs/                         # 공식 문서·표준·법령·KISA 가이드라인 127건 로컬 마크다운 스냅샷 (약 9.8MB, Git 추적)
-│   └── README.md                 # 공식 문서 127건 전체 목차
+├── docs/                         # 공식 문서·표준·법령·KISA 가이드라인 129건 로컬 마크다운 스냅샷 (약 9.8MB, Git 추적)
+│   └── README.md                 # 공식 문서 129건 전체 목차
 └── oss/                          # 오픈소스 소스코드 및 로컬 미러 (Git 제외, sync_references.py로 재현)
     ├── cloned/                   # 2026 확정 버전 신규 얕은 클론 14종 (약 636MB)
     └── linked/                   # ~/githubs 로컬 최신 미러 21종 심볼릭 링크 (추가 용량 0MB)
@@ -41,9 +41,9 @@ references/
 
 ## 3. 확정 기술 스택 · 표준 · 법령 · KISA 가이드라인 공식 스냅샷 (`docs/`)
 
-- 전체 127건 목차: [docs/README.md](docs/README.md)
+- 전체 129건 목차: [docs/README.md](docs/README.md)
 - 포함 영역:
-  - **확정 기술 스택 (64건)**: `Spring Boot 4.2`, `Spring Framework 7`, `Spring Security 7`, `Java 25`·`Gradle`, `PostgreSQL`, `jOOQ`·`Flyway`, `Resilience4j`·`Google Cloud Pub/Sub`, `Testcontainers`, `OpenTelemetry`·`Micrometer`·`Prometheus`·`k6`, `Google Cloud Platform`·`Argo CD`·`Helm`·`Terraform`·`GitHub Actions`, `Vite`·`React`·`TypeScript`, `HTTP/REST RFC 14건`, `OWASP Top 10`
+  - **확정 기술 스택 (66건)**: `Spring Boot 4.2`, `Spring Framework 7`, `Spring Security 7`, `Java 25`·`Gradle`, `PostgreSQL`, `jOOQ`·`Flyway`, `Resilience4j`·`Google Cloud Pub/Sub`, `Testcontainers`, `OpenTelemetry`·`Micrometer`·`Prometheus`·`k6`, `Google Cloud Platform`·`Argo CD`·`Helm`·`Terraform`·`GitHub Actions`, `Next.js`·`Vite`·`React`·`TypeScript`, `HTTP/REST RFC 15건` (`RFC 7538`·`9110`·`9111` 포함), `OWASP Top 10`
   - **SLA · SRE · 클라우드 계약 표준 (16건)**: `Google SRE Book/Workbook`, `Google Cloud Run/SQL/Secret Manager SLA`, `ISO/IEC 25010`, `Google Cloud ISO 27001/27017/27018/K-ISMS/SOC 2`
   - **보안 · 암호 · 웹 표준 (21건)**: `RFC 4226/6238/7515/7517/7638/9116`, `W3C CSP Level 3`, `NIST SP 800-38D/53r5/57/63B-4/88`, `OWASP Cheat Sheets` 9종
   - **대한민국 법령·행정규칙 전문 (15건)**: `개인정보 보호법`·시행령·`안전성 확보조치 기준(제2026-9호)`, `클라우드컴퓨팅법`·시행령·`품질·성능 기준`·`CSAP 고시`, `ISMS-P 고시`, `공공시스템 구축·운영 지침`, `약관규제법`, `정보통신망법`, `전자금융거래법`, `국세기본법`, `상법`, `부가가치세법`
