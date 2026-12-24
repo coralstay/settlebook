@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 1계층 3자 대사·2계층 외부 정본 대사·회계 기간 마감 3개 탭의 상위 레이아웃만 페이지에 남겨
 //   각 대사 계층의 UI와 상태 책임을 독립 컴포넌트·훅으로 분리한다.
@@ -17,16 +17,16 @@
 
 import Link from "next/link";
 import { ArrowRight, CalendarCheck, FileSearch, Gauge, Scale } from "lucide-react";
-import { PageContextGuide } from "@/components/page-context-guide";
-import { RECONCILIATION_CONTEXT_GUIDE } from "@/components/page-context-guides";
-import { AccountingPeriodPanel } from "@/components/reconciliation/accounting-period-panel";
-import { ExternalReconPanel } from "@/components/reconciliation/external-recon-panel";
-import { Tier1ReconTab } from "@/components/reconciliation/tier1-recon-tab";
+import { PageContextGuide } from "@/components/common/page-context-guide";
+import { RECONCILIATION_CONTEXT_GUIDE } from "@/components/common/page-context-guides";
+import { AccountingPeriodPanel } from "@/features/reconciliation";
+import { ExternalReconPanel } from "@/features/reconciliation";
+import { Tier1ReconTab } from "@/features/reconciliation";
 import {
   type ReconciliationTabId,
   useReconciliationConsole,
-} from "@/components/reconciliation/use-reconciliation-console";
-import { useTenantExperimentSlot } from "@/hooks/use-tenant-experiment-slot";
+} from "@/features/reconciliation";
+import { useTenantExperimentSlot } from "@/features/analytics";
 import { cn } from "@/lib/format";
 
 const RECON_TABS: readonly { id: ReconciliationTabId; label: string; icon: typeof Scale }[] = [

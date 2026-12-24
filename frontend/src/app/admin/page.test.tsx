@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 매장 CRUD, 사용자 추가·비활성화·잠금 해제·MFA 초기화, 웹훅 HMAC 비밀키 1회성 로테이션 표시,
 //   운영 보존 점검 및 PIPA 제8조 월간 접속기록 점검·이상행위 조회가 관리자 권한에서만 동작하는지 고정한다.
@@ -17,7 +17,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { apiClient } from "@/api/client";
-import { useAuth } from "@/components/auth-provider";
+import { useAuth } from "@/features/auth";
 import {
   authValue,
   makeAdminUser,
@@ -51,7 +51,7 @@ const api = vi.hoisted(() => ({
   offboardTenant: vi.fn<typeof apiClient.offboardTenant>(),
 }));
 
-vi.mock("@/components/auth-provider", () => ({ useAuth: vi.fn() }));
+vi.mock("@/features/auth", () => ({ useAuth: vi.fn() }));
 vi.mock("@/api/client", () => ({ apiClient: api }));
 
 describe("AdminPage", () => {

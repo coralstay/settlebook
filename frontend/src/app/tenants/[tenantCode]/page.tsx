@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 공개 테넌트 진입 포털의 데이터·유입 수집 부수효과를 usePublicTenantPortal로 위임하고
 //   페이지를 선언적 브랜딩·진입 카드 렌더링에 집중시킨다.
@@ -19,7 +19,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowRight, BookCheck, Compass, ShieldCheck } from "lucide-react";
 import type { BrandAccentToken, PublicTenantPortalView } from "@/api/client";
-import { usePublicTenantPortal } from "@/components/tenants/use-public-tenant-portal";
+import { usePublicTenantPortal } from "@/features/tenants";
 import { cn } from "@/lib/format";
 import type { ExtractedAcquisitionAttributes } from "@/lib/ux-telemetry/acquisition";
 

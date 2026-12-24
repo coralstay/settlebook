@@ -15,11 +15,11 @@
 
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useAuth } from "@/components/auth-provider";
+import { useAuth } from "@/features/auth";
 import { authValue } from "@/test/fixtures";
 import LabsHubPage from "./page";
 
-vi.mock("@/components/auth-provider", () => ({ useAuth: vi.fn() }));
+vi.mock("@/features/auth", () => ({ useAuth: vi.fn() }));
 
 describe("LabsHubPage", () => {
   beforeEach(() => {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 화면은 1계층 대사 이력 첫 행 요약·흐름 순서·권한 경계뿐 아니라 2계층 외부 정본 대사 실행·감사 이력과
 //   회계 기간 마감 잠금·단독 운영자 수동 보정 전표(ADJUSTMENT) 발행 탭도 계약대로 동작해야 한다.
@@ -17,7 +17,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { apiClient } from "@/api/client";
-import { useAuth } from "@/components/auth-provider";
+import { useAuth } from "@/features/auth";
 import {
   makeAccountingPeriodEvent,
   makeAccountingPeriodStatus,
@@ -41,7 +41,7 @@ const api = vi.hoisted(() => ({
   listStores: vi.fn<typeof apiClient.listStores>(),
 }));
 
-vi.mock("@/components/auth-provider", () => ({ useAuth: vi.fn() }));
+vi.mock("@/features/auth", () => ({ useAuth: vi.fn() }));
 vi.mock("@/api/client", () => ({ apiClient: api }));
 
 const listRuns = api.listReconciliations;

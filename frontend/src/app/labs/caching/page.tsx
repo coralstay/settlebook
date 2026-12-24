@@ -17,7 +17,7 @@
 
 import Link from "next/link";
 import { ArrowLeft, Compass, Scale, Sliders } from "lucide-react";
-import { CachingLabConsole } from "@/components/caching-lab/caching-lab-console";
+import { CachingLabConsole } from "@/features/caching-lab";
 
 export default function CachingLabPage() {
   return (

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-24'
 // ---
 // [왜] UX 태깅 A/B 리포트 콘솔이 OpenFeature 변형 비교표·2표본 z-검정 판정·상위 요소 집계·샘플 버스트 전송·
 //   CSV 다운로드를 오류 없이 수행하는지 컴포넌트 단위에서 보증해야 한다.
@@ -16,7 +16,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "@/api/client";
-import { useAuth } from "@/components/auth-provider";
+import { useAuth } from "@/features/auth";
 import {
   authValue,
   makeAcquisitionFunnelSummary,
@@ -27,7 +27,7 @@ import {
 } from "@/test/fixtures";
 import UxAnalyticsLabPage from "./page";
 
-vi.mock("@/components/auth-provider", () => ({ useAuth: vi.fn() }));
+vi.mock("@/features/auth", () => ({ useAuth: vi.fn() }));
 vi.mock("@/lib/csv-download", () => ({ triggerCsvDownload: vi.fn() }));
 
 describe("UxAnalyticsLabPage", () => {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 주문 목록 검색 필터, 행 클릭 시 1:1 상세 원장·전표 조회, 부분 환불 실행·입력 검증·오류 처리·읽기 전용 잠금이
 //   API 계약과 정확히 연동되는지 자동 검증해야 한다.
@@ -16,7 +16,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { apiClient } from "@/api/client";
-import { useAuth } from "@/components/auth-provider";
+import { useAuth } from "@/features/auth";
 import { makeOrderDetail, makeOrderSummary, makePartialRefundResult, makeStore } from "@/test/builders";
 import { authValue } from "@/test/fixtures";
 import OrdersPage from "./page";
@@ -28,7 +28,7 @@ const api = vi.hoisted(() => ({
   createPartialRefund: vi.fn<typeof apiClient.createPartialRefund>(),
 }));
 
-vi.mock("@/components/auth-provider", () => ({ useAuth: vi.fn() }));
+vi.mock("@/features/auth", () => ({ useAuth: vi.fn() }));
 vi.mock("@/api/client", () => ({ apiClient: api }));
 
 describe("OrdersPage", () => {

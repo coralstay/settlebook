@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 실험실 워크스페이스 메뉴(/labs/concurrency) 최상단의 3자 대사 연결 설명, Flyway→jOOQ↔JPA·플러시 시점·PostgreSQL 18 락 지도,
 //   표준 HTTP REST A/B/C 실행 및 키셋 커서 무한 스크롤, 읽기 전용 권한 차단이 회귀 없이 동작해야 한다.
@@ -17,7 +17,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { apiClient } from "@/api/client";
-import { useAuth } from "@/components/auth-provider";
+import { useAuth } from "@/features/auth";
 import { makeConcurrencyLabHistoryPage, makeConcurrencyLabRunRecord, makeConcurrencyLabVariantResult } from "@/test/builders";
 import { authValue } from "@/test/fixtures";
 import ConcurrencyLabPage from "./page";
@@ -27,7 +27,7 @@ const api = vi.hoisted(() => ({
   runConcurrencyLab: vi.fn<typeof apiClient.runConcurrencyLab>(),
 }));
 
-vi.mock("@/components/auth-provider", () => ({ useAuth: vi.fn() }));
+vi.mock("@/features/auth", () => ({ useAuth: vi.fn() }));
 vi.mock("@/api/client", () => ({ apiClient: api }));
 
 describe("ConcurrencyLabPage", () => {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 재무 담당자가 기간별 점포 정산 내역과 개별 복식부기 원장의 차변·대변 균형을 키셋 커서로 감사하되
 //   페이지 컴포넌트를 얇은 선언적 조합으로 유지한다.
@@ -17,12 +17,12 @@
 "use client";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { DailySettlementsTable } from "@/components/ledgers/daily-settlements-table";
-import { LedgerFilterBar } from "@/components/ledgers/ledger-filter-bar";
-import { LedgerTAccountRow } from "@/components/ledgers/ledger-t-account-row";
-import { useLedgersConsole } from "@/components/ledgers/use-ledgers-console";
-import { PageContextGuide } from "@/components/page-context-guide";
-import { LEDGERS_CONTEXT_GUIDE } from "@/components/page-context-guides";
+import { DailySettlementsTable } from "@/features/ledgers";
+import { LedgerFilterBar } from "@/features/ledgers";
+import { LedgerTAccountRow } from "@/features/ledgers";
+import { useLedgersConsole } from "@/features/ledgers";
+import { PageContextGuide } from "@/components/common/page-context-guide";
+import { LEDGERS_CONTEXT_GUIDE } from "@/components/common/page-context-guides";
 
 export default function LedgersPage() {
   const consoleState = useLedgersConsole();

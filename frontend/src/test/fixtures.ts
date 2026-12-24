@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 화면별 회귀 테스트가 같은 API 응답 모양과 인증 컨텍스트를 반복 작성하면 타입 변경 시 테스트마다 어긋나므로,
 //   api/types.ts 타입에 묶인 생성기 한 곳에서 만든다.
@@ -15,7 +15,7 @@
 // [한계] 서버 응답의 실제 정렬은 백엔드 저장소 테스트가 보장하며, 여기서는 그 순서를 받은 화면 동작만 다룬다.
 
 import { vi } from "vitest";
-import type { useAuth } from "@/components/auth-provider";
+import type { useAuth } from "@/features/auth";
 import { makeSession, TENANT_ID } from "./builders";
 
 export * from "./builders";
