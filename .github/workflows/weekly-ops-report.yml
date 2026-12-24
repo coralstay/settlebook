@@ -64,7 +64,7 @@ jobs:
         id: gcp-auth
         if: steps.check-gcp-oidc.outputs.enabled == 'true'
         continue-on-error: true
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
         with:
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.GCP_DRIFT_SERVICE_ACCOUNT }}
@@ -81,12 +81,12 @@ jobs:
           python3 scripts/generate_ops_report.py --check
 
       - name: Sync docsync v2 facts, canonical verification doc, badges, and README slot
-        uses: coralstay/docsync/actions/sync@72af3e40225236dafcda09ea668db8650ca8585f # v2.1.0
+        uses: coralstay/docsync/actions/sync@7818a21c596813b0ab6cec4562be319cf91d448c # v2.1.0
         with:
           commit_sha: ${{ github.sha }}
 
       - name: Verify offline docsync v2 strict consistency
-        uses: coralstay/docsync/actions/check@72af3e40225236dafcda09ea668db8650ca8585f # v2.1.0
+        uses: coralstay/docsync/actions/check@7818a21c596813b0ab6cec4562be319cf91d448c # v2.1.0
 
       - name: Upload weekly service operations report artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -115,7 +115,7 @@ jobs:
       - name: Mint ephemeral GitHub App installation token (1h, least-privilege)
         id: pr-app-token
         if: inputs.dry_run != true && steps.check-pr-app.outputs.enabled == 'true'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.PR_APP_CLIENT_ID }}
           private-key: ${{ secrets.PR_APP_PRIVATE_KEY }}
