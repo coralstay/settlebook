@@ -24,7 +24,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 - [Gitleaks (`v8.30.1 (Action v3.0.0)` — 비밀 유출 탐지 (CI · Git pre-push 훅))](#gitleaks-v8301-action-v300)
 - [actionlint & ShellCheck (`actionlint v1.7.12 · ShellCheck` — CI 워크플로 · 셸 스크립트 정적 분석)](#actionlint--shellcheck-actionlint-v1712--shellcheck)
 - [source-header (`pinned SHA e3b8c121f6a4` — 문서·코드 헤더 및 4절 주석 계약 린터 (CI · pre-commit))](#source-header-pinned-sha-e3b8c121f6a4)
-- [docsync (`v2.1.0 (pinned SHA 72af3e402252)` — 오프라인 결정론적 문서일치·프로젝트 문서 매트릭스·README 규격·슬롯·SVG 배지 (CI · 로컬 CLI))](#docsync-v210-pinned-sha-72af3e402252)
+- [docsync (`v2.1.0 (pinned SHA 7818a21c5968)` — 오프라인 결정론적 문서일치·프로젝트 문서 매트릭스·README 규격·슬롯·SVG 배지 (CI · 로컬 CLI))](#docsync-v210-pinned-sha-7818a21c5968)
 - [SonarQube Community (`sonarqube:community · scanner-cli 11` — 정적 코드 품질 · 보안 핫스팟 게이트 (CI))](#sonarqube-community-sonarqubecommunity--scanner-cli-11)
 - [Dependabot (`version: 2` — 의존성 자동 보안 패치 (CI))](#dependabot-version-2)
 - [npm audit & SPDX 오픈소스 라이선스 게이트 (`npm (Node 24) · check_license_policy.py` — 의존성 취약점 · 라이선스 컴플라이언스 (CI/CD))](#npm-audit--spdx-오픈소스-라이선스-게이트-npm-node-24--check_license_policypy)
@@ -264,11 +264,11 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 
 ---
 
-## docsync (`v2.1.0 (pinned SHA 72af3e402252)`)
+## docsync (`v2.1.0 (pinned SHA 7818a21c5968)`)
 
 - **분류 · 역할**: `오프라인 결정론적 문서일치·프로젝트 문서 매트릭스·README 규격·슬롯·SVG 배지 (CI · 로컬 CLI)` — 프로젝트 유형별 필수 문서 매트릭스·통일 5절 README 가독성 규격 검증, 원시 산출물 재파싱 기반 facts.v1.json 생성, README 마커 슬롯 자동 주입 및 오프라인 WCAG SVG 배지 생성
 - **공식 문서 루트**: [https://github.com/coralstay/docsync](https://github.com/coralstay/docsync)
-- **오픈소스 저장소 (고정 기준 `72af3e40225236dafcda09ea668db8650ca8585f`)**: [https://github.com/coralstay/docsync](https://github.com/coralstay/docsync)
+- **오픈소스 저장소 (고정 기준 `7818a21c596813b0ab6cec4562be319cf91d448c`)**: [https://github.com/coralstay/docsync](https://github.com/coralstay/docsync)
 
 ### 우리 저장소 사용 위치
 
@@ -284,15 +284,15 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 
 | 세부 기술 · 개념 | 공식 문서 절 링크 | 동작 원리 및 적용 포인트 |
 | :--- | :--- | :--- |
-| **docsync 표준 문서 포맷 명세 v2 (유형별 필수 문서 매트릭스 · README 5단 요약 및 통일 5절 규격)** | [바로가기](https://github.com/coralstay/docsync/blob/72af3e40225236dafcda09ea668db8650ca8585f/docs/DOCUMENT_FORMAT_SPEC.md) | 7개 프로젝트 유형 필수 문서 역할 매트릭스, 5단 요약·통일 5절·220줄 상한 README 규격 및 원시 산출물 전용 facts.v1.json을 정본으로 정의 |
-| **docsync 생성 산출물 CC0-1.0 라이선스 예외 부여 및 프로세스 외 격리 규격** | [바로가기](https://github.com/coralstay/docsync/blob/72af3e40225236dafcda09ea668db8650ca8585f/LICENSE-OUTPUT-GRANT.md) | AGPL-3.0-only 엔진 본체와 별개로 생성 JSON·마크다운·SVG·워크플로 호출 조각을 CC0-1.0으로 개방해 Apache-2.0 저장소와 프로세스 외 격리 실행 |
+| **docsync 표준 문서 포맷 명세 v2 (유형별 필수 문서 매트릭스 · README 5단 요약 및 통일 5절 규격)** | [바로가기](https://github.com/coralstay/docsync/blob/7818a21c596813b0ab6cec4562be319cf91d448c/docs/DOCUMENT_FORMAT_SPEC.md) | 7개 프로젝트 유형 필수 문서 역할 매트릭스, 5단 요약·통일 5절·220줄 상한 README 규격 및 원시 산출물 전용 facts.v1.json을 정본으로 정의 |
+| **docsync 생성 산출물 CC0-1.0 라이선스 예외 부여 및 프로세스 외 격리 규격** | [바로가기](https://github.com/coralstay/docsync/blob/7818a21c596813b0ab6cec4562be319cf91d448c/LICENSE-OUTPUT-GRANT.md) | AGPL-3.0-only 엔진 본체와 별개로 생성 JSON·마크다운·SVG·워크플로 호출 조각을 CC0-1.0으로 개방해 Apache-2.0 저장소와 프로세스 외 격리 실행 |
 
 ### 오픈소스 구현 원리 · 예시 추적
 
 | 추적 대상 | 고정 퍼머링크 (태그 / 커밋 해시) | 원리 및 코드 포인트 |
 | :--- | :--- | :--- |
-| **docsync_core/commands.py::run_sync 오프라인 동기화 오케스트레이터** | [소스 코드 보기](https://github.com/coralstay/docsync/blob/72af3e40225236dafcda09ea668db8650ca8585f/docsync_core/commands.py#L145-L182) | 원시 XML/JSON 파싱 결과를 facts.v1.json·VERIFICATION.md·슬롯·SVG 배지로 결정론적 렌더링하고 문서 매트릭스·README 규격을 검증 |
-| **docsync_core/commands.py::run_check 오프라인 무결성·슬롯·문서 규격 검증기** | [소스 코드 보기](https://github.com/coralstay/docsync/blob/72af3e40225236dafcda09ea668db8650ca8585f/docsync_core/commands.py#L198-L226) | 원시 파일 재파싱 무결성·본문 1:1 일치·슬롯·배지·프로젝트 문서 매트릭스·README 가독성 규격을 오프라인으로 검증 |
+| **docsync_core/commands.py::run_sync 오프라인 동기화 오케스트레이터** | [소스 코드 보기](https://github.com/coralstay/docsync/blob/7818a21c596813b0ab6cec4562be319cf91d448c/docsync_core/commands.py#L145-L182) | 원시 XML/JSON 파싱 결과를 facts.v1.json·VERIFICATION.md·슬롯·SVG 배지로 결정론적 렌더링하고 문서 매트릭스·README 규격을 검증 |
+| **docsync_core/commands.py::run_check 오프라인 무결성·슬롯·문서 규격 검증기** | [소스 코드 보기](https://github.com/coralstay/docsync/blob/7818a21c596813b0ab6cec4562be319cf91d448c/docsync_core/commands.py#L198-L226) | 원시 파일 재파싱 무결성·본문 1:1 일치·슬롯·배지·프로젝트 문서 매트릭스·README 가독성 규격을 오프라인으로 검증 |
 
 ---
 
