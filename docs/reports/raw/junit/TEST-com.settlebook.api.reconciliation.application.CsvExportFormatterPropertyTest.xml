@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.settlebook.api.reconciliation.application.CsvExportFormatterPropertyTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-24T10:04:18.779Z" hostname="M1PRO-13.local" time="0.028">
+  <properties/>
+  <testcase name="[1] dangerous = &quot;=1+1&quot;" classname="com.settlebook.api.reconciliation.application.CsvExportFormatterPropertyTest" time="0.001"/>
+  <testcase name="[2] dangerous = &quot;+CMD|' /C calc'&quot;" classname="com.settlebook.api.reconciliation.application.CsvExportFormatterPropertyTest" time="0.001"/>
+  <testcase name="[3] dangerous = &quot;-2+3&quot;" classname="com.settlebook.api.reconciliation.application.CsvExportFormatterPropertyTest" time="0.0"/>
+  <testcase name="[4] dangerous = &quot;@SUM(A1:A2)&quot;" classname="com.settlebook.api.reconciliation.application.CsvExportFormatterPropertyTest" time="0.0"/>
+  <testcase name="[5] dangerous = &quot;\t=1&quot;" classname="com.settlebook.api.reconciliation.application.CsvExportFormatterPropertyTest" time="0.001"/>
+  <testcase name="[6] dangerous = &quot;\r=1&quot;" classname="com.settlebook.api.reconciliation.application.CsvExportFormatterPropertyTest" time="0.0"/>
+  <testcase name="[7] dangerous = &quot;\n=1&quot;" classname="com.settlebook.api.reconciliation.application.CsvExportFormatterPropertyTest" time="0.0"/>
+  <testcase name="[8] dangerous = &quot; =1+1&quot;" classname="com.settlebook.api.reconciliation.application.CsvExportFormatterPropertyTest" time="0.001"/>
+  <testcase name="quickTheoriesVerifiesNoDangerousFormulaPrefixSurvivesUnescaped()" classname="com.settlebook.api.reconciliation.application.CsvExportFormatterPropertyTest" time="0.018"/>
+  <testcase name="formatsDailySettlementsAndLedgersWithBomCrlfAndExactColumns()" classname="com.settlebook.api.reconciliation.application.CsvExportFormatterPropertyTest" time="0.001"/>
+  <testcase name="escapeTextHandlesNullEmptyAndRfc4180SpecialChars()" classname="com.settlebook.api.reconciliation.application.CsvExportFormatterPropertyTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
