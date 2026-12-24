@@ -4,8 +4,8 @@ description: 'Settlebook 백엔드·인프라·보안 검증 도구의 네이티
 authors: [coralstay]
 license: Apache-2.0
 status: draft
-created_date: '2026-12-23'
-updated_date: '2026-12-23'
+created_date: '2026-12-24'
+updated_date: '2026-12-24'
 ---
 
 # Settlebook 기계 생성 실측 검증 리포트 (Machine-Generated Verification Report)
@@ -14,8 +14,8 @@ updated_date: '2026-12-23'
 
 - **리포트 생성 프로그램**: [`scripts/generate_verification_reports.py`](../../scripts/generate_verification_reports.py)
 - **자동 실행 워크플로**: [`.github/workflows/weekly-report.yml`](../../.github/workflows/weekly-report.yml)
-- **기준 커밋 (`HEAD`)**: `d80418ccc649106443568f7ca4e5669d4a14cb17`
-- **생성 시각 (`UTC`)**: `2026-12-23T14:22:06Z`
+- **기준 커밋 (`HEAD`)**: `beddb912f82dc35f09908bc4e369e347d5a18659`
+- **생성 시각 (`UTC`)**: `2026-12-24T03:57:21Z`
 - **전체 판정**: **`PASS`** (`11/11` 도구 통과)
 - **무결성 검증 명령**: `python3 scripts/generate_verification_reports.py --check`
 
@@ -26,9 +26,9 @@ updated_date: '2026-12-23'
 | **백엔드 9계층 JUnit·ArchUnit·Testcontainers 테스트** | `PASS` | 500/500 통과 (69 스위트, ArchUnit 43/43, 180.52s) | [`raw/junit-summary.json`](./raw/junit-summary.json) | `1e892905cb9b4270...` |
 | **L9 줄·분기 커버리지 (JaCoCo XML)** | `PASS` | 줄 92.95% (12454/13398) · 분기 74.11% (3892/5252) | [`raw/jacocoTestReport.xml`](./raw/jacocoTestReport.xml) | `6ee5f4ad28c7714c...` |
 | **L8 변이 테스트 (PIT mutations.xml)** | `PASS` | 변이 83.4% (789/946 사멸, 미커버 20) | [`raw/pitest-mutations.xml`](./raw/pitest-mutations.xml) | `cb7d1a688bcc8358...` |
-| **프론트엔드 단위·컴포넌트 테스트 (Vitest)** | `PASS` | 295/295 통과 (93 스위트, 실패 0) | [`raw/frontend-vitest.json`](./raw/frontend-vitest.json) | `6676b31b8cb831d3...` |
+| **프론트엔드 단위·컴포넌트 테스트 (Vitest)** | `PASS` | 296/296 통과 (93 스위트, 실패 0) | [`raw/frontend-vitest.json`](./raw/frontend-vitest.json) | `2c2fb502da0c43a2...` |
 | **비밀 키 유출 감사 (gitleaks)** | `PASS` | 비밀 유출 0건 | [`raw/gitleaks.json`](./raw/gitleaks.json) | `37517e5f3dc66819...` |
-| **인프라·Helm·Dockerfile 보안 감사 (Trivy config)** | `PASS` | 통과 303건 · CRITICAL 0 / HIGH 0 / MEDIUM 0 / LOW 0 | [`raw/trivy-config.json`](./raw/trivy-config.json) | `e32dd51808045820...` |
+| **인프라·Helm·Dockerfile 보안 감사 (Trivy config)** | `PASS` | 통과 303건 · CRITICAL 0 / HIGH 0 / MEDIUM 0 / LOW 0 | [`raw/trivy-config.json`](./raw/trivy-config.json) | `1d31e8444e0f8d49...` |
 | **GCP Terraform 구성 검증 (terraform validate)** | `PASS` | valid=True (오류 0건, 경고 0건) | [`raw/terraform-validate.json`](./raw/terraform-validate.json) | `4cd9eddc4d07c5af...` |
 | **Helm 프로덕션 차트 린트 (helm lint)** | `PASS` | 3/3 차트 통과 (실패 0) | [`raw/helm-lint.json`](./raw/helm-lint.json) | `76ef0a55e431fff5...` |
 | **오프라인 $10 실부담 비용 가드레일 (check_cost_guardrails.py)** | `PASS` | exit 0 ($10 실부담 가드레일 통과) | [`raw/cost-guardrails.json`](./raw/cost-guardrails.json) | `af079bdf1f64a33a...` |

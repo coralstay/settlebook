@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "git_commit_sha": "d80418ccc649106443568f7ca4e5669d4a14cb17",
-  "generated_at_utc": "2026-12-23T14:22:06Z",
+  "git_commit_sha": "beddb912f82dc35f09908bc4e369e347d5a18659",
+  "generated_at_utc": "2026-12-24T03:57:21Z",
   "overall_status": "PASS",
   "passed_tools": 11,
   "total_tools": 11,
@@ -72,12 +72,12 @@
       "command": "cd frontend && npx vitest run --reporter=json --outputFile=../docs/reports/raw/frontend-vitest.json",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 9.978,
+      "elapsed_s": 12.636,
       "raw_file": "docs/reports/raw/frontend-vitest.json",
-      "sha256": "6676b31b8cb831d37fe3af3b9b8dfea57f7fe8f4a80b33fd5ade0a2c9818ce1e",
+      "sha256": "2c2fb502da0c43a2ca520110c47556302c39033d7e59f526f3ac64d124aae1ea",
       "metrics": {
-        "tests": 295,
-        "passed": 295,
+        "tests": 296,
+        "passed": 296,
         "failed": 0,
         "suites": 93
       }
@@ -89,7 +89,7 @@
       "command": "gitleaks detect --source . --no-git --redact --config .gitleaks.toml --report-format json",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 5.169,
+      "elapsed_s": 7.038,
       "raw_file": "docs/reports/raw/gitleaks.json",
       "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
       "metrics": {
@@ -103,9 +103,9 @@
       "command": "trivy config --format json --severity HIGH,CRITICAL --exit-code 1 .",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 4.196,
+      "elapsed_s": 5.126,
       "raw_file": "docs/reports/raw/trivy-config.json",
-      "sha256": "e32dd51808045820fb8e56a06591516e99dcb9a9dbb59558efbe9173f9791ff3",
+      "sha256": "1d31e8444e0f8d493513ac29bc623ff30ce367a359788c1d4596e7cabc910ea9",
       "metrics": {
         "passed_checks": 303,
         "critical": 0,
@@ -121,7 +121,7 @@
       "command": "terraform -chdir=infra/terraform validate -json",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.924,
+      "elapsed_s": 1.039,
       "raw_file": "docs/reports/raw/terraform-validate.json",
       "sha256": "4cd9eddc4d07c5aff74dadb6b3544f98186f6705ac60e0d94d545fc42b45b9b6",
       "metrics": {
@@ -137,7 +137,7 @@
       "command": "helm lint deploy/helm/{settlebook-api,external-simulator,settlebook-web} -f values-prod.yaml",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.225,
+      "elapsed_s": 0.262,
       "raw_file": "docs/reports/raw/helm-lint.json",
       "sha256": "76ef0a55e431fff56fadb7b01b649ea3562bd9212da96d31f0232edb965b6698",
       "metrics": {
@@ -153,7 +153,7 @@
       "command": "python3 infra/terraform/check_cost_guardrails.py",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.026,
+      "elapsed_s": 0.05,
       "raw_file": "docs/reports/raw/cost-guardrails.json",
       "sha256": "af079bdf1f64a33ab553c2d510b9f99bd0ed233417e5dfe7947bb57ae3d1f53a",
       "metrics": {
@@ -168,7 +168,7 @@
       "command": "actionlint -format '{{json .}}'",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.574,
+      "elapsed_s": 0.712,
       "raw_file": "docs/reports/raw/actionlint.json",
       "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
       "metrics": {
@@ -182,7 +182,7 @@
       "command": "source-header lint --strict .",
       "status": "PASS",
       "exit_code": 0,
-      "elapsed_s": 0.648,
+      "elapsed_s": 0.877,
       "raw_file": "docs/reports/raw/source-header.json",
       "sha256": "0765c95806b10addb2925536a0666d0b35b8703c31ba49a46d8b52c83412f8be",
       "metrics": {

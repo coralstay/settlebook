@@ -3,16 +3,16 @@
   "Trivy": {
     "Version": "0.74.0"
   },
-  "ReportID": "01a2a347-d2e4-7a0e-b61e-4384e9644b0f",
-  "CreatedAt": "2026-12-23T23:22:02.980661+09:00",
-  "ArtifactID": "sha256:106ed8bcf0a0140edf70a3ee755b5accd24f3e7f4fed9af516922173309e1de6",
+  "ReportID": "01a2a632-3300-78c6-a11a-192f69b9c8e5",
+  "CreatedAt": "2026-12-24T12:57:17.440579+09:00",
+  "ArtifactID": "sha256:d0c458340c154a6d83ddfc903d9b1d07f2851b6b9df3845bfcde2d1b289757d9",
   "ArtifactName": ".",
   "ArtifactType": "repository",
   "Metadata": {
     "RepoURL": "git@github.com:coralstay/settlebook.git",
-    "Branch": "feat/separate-product-and-lab-endpoints",
-    "Commit": "d80418ccc649106443568f7ca4e5669d4a14cb17",
-    "CommitMsg": "refactor(frontend): enforce ESLint complexity gate (TS\u003c=7, TSX\u003c=8) and decompose all waves (#74)\n\n## Summary\n- Decomposed all frontend production modules across Waves 1–5 () to\nsatisfy ADR-0006 complexity and file-size budgets.\n- Added permanent ESLint complexity guardrails in\n`frontend/eslint.config.mjs`:\n- Pure TypeScript modules, API clients, route handlers \u0026 hooks:\n`complexity \u003c= 7`, `max-depth \u003c= 2`, `max-params \u003c= 5`\n- TSX components \u0026 App Router pages: `complexity \u003c= 8`, `max-depth \u003c=\n2`, `max-params \u003c= 5`\n- Tightened `frontend/src/test/frontend-architecture.test.ts` to\n`MAX_UI_COMPONENT_LINES = 300` and `MAX_PURE_TS_LINES = 300` (excluding\ngenerated/type modules and static catalogs/guides).\n- Refreshed verification reports and docsync evidence.\n\n## Verification (Uncached)\n- `npm --prefix frontend run lint` (`--max-warnings 0`): 0 errors, 0\nwarnings\n- `npm --prefix frontend run typecheck`: 0 errors\n- `npm --prefix frontend run test`: 41/41 test files, 295/295 tests\npassed\n- `npm --prefix frontend run build`: Next.js 16.5.1 production build\npassed\n- `npm --prefix frontend run test:e2e`: 40/40 Playwright E2E passed\n(1.1m)\n- `make sql-guard`, `make lint`, `make report-check`, `make\ndocsync-check`, `make tech-stack-check`, `make security`, `make\ntest-pricing` (125/125): exit code 0",
+    "Branch": "fix/non-cacheable-lab-redirects-and-rfc7538",
+    "Commit": "beddb912f82dc35f09908bc4e369e347d5a18659",
+    "CommitMsg": "feat(routes): separate product and engineering lab workspaces and endpoints (/labs/*, /api/v1/labs/*) (#75)\n\n## Summary\n- Backend REST separation: moved `ExperimentController` from\n`/api/v1/experiments` to `/api/v1/labs` and updated OpenAPI 3.1 contract\n(`contracts/openapi/settlebook-v1.openapi.json`) and integration tests.\n- Frontend workspace and route separation:\n- Moved `/concurrency-lab` -\u003e `/labs/concurrency`, `/simulator` -\u003e\n`/labs/simulator`, and `/api/grpc/experiments/*` -\u003e `/api/labs/grpc/*`.\n- Added permanent HTTP 308 redirects in `frontend/next.config.ts` for\n`/concurrency-lab` and `/simulator`.\n- Added `WorkspaceSwitcher` (`정산 운영` vs `실험실`) in `console-sidebar.tsx`\nso Product routes render only the 7 product menus and Lab routes render\nonly the 4 engineering lab menus.\n- Updated SEO/GEO metadata (`robots.ts`, `site-config.ts`,\n`llms-content.ts`), runtime proxy (`runtime-proxy.ts`), state transition\ngraph (`dp-state-graph.ts`), tech-stack catalog, verification reports,\nand `docsync` ledger.\n\n## Local Uncached Verification\n- Backend: `./backend/gradlew -p backend check pitest\nexportRuntimeLicenses --rerun-tasks --no-build-cache` PASS (Checkstyle\nCC\u003c=7, PITest 94% line / 83% mutation kill / 85% test strength).\n- Frontend: ESLint 0 errors/0 warnings, TypeScript `tsc --noEmit` 0\nerrors, Vitest 41/41 files (295/295 tests), Next.js 16.5.1 build PASS,\nPlaywright End-to-End 41/41 PASS (including HTTP 308 redirects and\n110-edge workspace-crossing Eulerian tour).\n- Infrastructure \u0026 Gates: `make gcp-validate` (9/9 Terraform tests +\ntflint + cost gate), `make sql-guard`, `make lint`, `make security`\n(gitleaks + Trivy 24 configs 0 findings), `make report-check`, `make\ndocsync-check`, `make tech-stack-check`, `make test-pricing` (125/125)\nall PASS.",
     "Author": "coralstay \u003c231006716+coralstay@users.noreply.github.com\u003e",
     "Committer": "GitHub \u003cnoreply@github.com\u003e"
   },

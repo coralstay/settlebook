@@ -142,10 +142,10 @@
       "metrics": {
         "errors": 0,
         "failures": 0,
-        "passed": 295,
+        "passed": 296,
         "skipped": 0,
         "suites": 93,
-        "tests": 295
+        "tests": 296
       },
       "status": "PASS",
       "title": "프론트엔드 단위·컴포넌트 테스트 (Vitest)"
