@@ -5,14 +5,15 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] Cloud Run 서버리스 환경에서 settlebook-web 단일 진입점이 내부 settlebook-api·external-simulator로
 //   요청을 전달할 때, /sim/* 쓰기 관리자 인증, 비공개 IAM(roles/run.invoker)용 X-Serverless-Authorization ID 토큰 주입,
 //   그리고 모든 HTML 문서 응답의 요청별 암호학적 Nonce Content-Security-Policy를 한 경계에서 강제해야 한다.
-// [동작] 프록시 경로는 외부 X-Serverless-Authorization 스푸핑 헤더를 제거하고, 필요 시 /sim/* 관리자 JWT 검증 및
-//   Cloud Run 메타데이터 OIDC ID 토큰을 X-Serverless-Authorization에 주입해 리라이트한다. 비프록시 페이지 경로는
-//   128비트 Nonce를 생성해 x-nonce 요청 헤더와 script-src 'nonce-...' 'strict-dynamic' CSP 응답 헤더를 부착한다.
+// [동작] 구 실험실 경로(/concurrency-lab·/simulator)는 RFC 9110 §15.1/§15.4.8 및 RFC 9111 §5.2.2.5 근거에 따라
+//   비캐시 HTTP 307 + Cache-Control: no-store로 /labs/*에 리다이렉트한다. 프록시 경로는 외부 X-Serverless-Authorization
+//   스푸핑 헤더를 제거하고, 필요 시 /sim/* 관리자 JWT 검증 및 Cloud Run 메타데이터 OIDC ID 토큰을 X-Serverless-Authorization에
+//   주입해 리라이트한다. 비프록시 페이지 경로는 128비트 Nonce를 생성해 x-nonce 요청 헤더와 script-src 'nonce-...' 'strict-dynamic' CSP 응답 헤더를 부착한다.
 // [확인] frontend/src/proxy.test.ts(Vitest), npm run verify, Playwright 전체 스위트로 검증한다.
 // [한계] 업스트림 응답 대기 시간은 next.config.ts experimental.proxyTimeout(55초)과 Cloud Run 타임아웃(60초) 상한을 따른다.
 
@@ -28,6 +29,7 @@ import {
   isSimulatorMutationAuthRequired,
   isSimulatorMutationRequest,
   normalizeOrigin,
+  resolveLegacyLabRedirectPath,
   resolveRuntimeProxyTarget,
   type RuntimeProxyEnv,
 } from "@/lib/runtime-proxy";
@@ -201,6 +203,18 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       "Invalid Request Path",
       "Path traversal or percent-encoded path separator sequences are not allowed",
     );
+  }
+  const legacyLabDestination = resolveLegacyLabRedirectPath(request.nextUrl.pathname);
+  if (legacyLabDestination !== null) {
+    // RFC 9110 §15.1 & §15.4.8 (307 not heuristically cacheable) + RFC 9111 §5.2.2.5 (no-store)
+    const redirectUrl = request.nextUrl.clone();
+    redirectUrl.pathname = legacyLabDestination;
+    return NextResponse.redirect(redirectUrl, {
+      status: 307,
+      headers: {
+        "Cache-Control": "no-store",
+      },
+    });
   }
   const runtimeEnv: RuntimeProxyEnv = {
     INTERNAL_API_URL: process.env.INTERNAL_API_URL,

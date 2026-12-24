@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] Next.js 16 src/proxy.ts가 런타임 환경 변수에 따라 안전하게 리라이트하고, SIM_MUTATION_REQUIRE_AUTH=true일 때
 //   비인가 /sim/* 변경 요청을 401·403으로 차단하며 GET /sim/chaos 읽기 프로브와 관리자 쓰기는 허용하는지 검증해야 한다.
@@ -61,6 +61,18 @@ describe("Next.js runtime proxy", () => {
     expect(config.matcher).toEqual([
       "/((?!_next/static|_next/image|(?:favicon\\.ico|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|llms\\.txt|llms-full\\.txt)$).*)",
     ]);
+  });
+
+  it("redirects legacy lab routes with non-cacheable 307 and Cache-Control: no-store", async () => {
+    const concurrencyRedirect = await proxy(new NextRequest("https://settlebook-web.a.run.app/concurrency-lab"));
+    expect(concurrencyRedirect.status).toBe(307);
+    expect(concurrencyRedirect.headers.get("location")).toBe("https://settlebook-web.a.run.app/labs/concurrency");
+    expect(concurrencyRedirect.headers.get("cache-control")).toBe("no-store");
+
+    const simulatorRedirect = await proxy(new NextRequest("https://settlebook-web.a.run.app/simulator?mode=chaos"));
+    expect(simulatorRedirect.status).toBe(307);
+    expect(simulatorRedirect.headers.get("location")).toBe("https://settlebook-web.a.run.app/labs/simulator?mode=chaos");
+    expect(simulatorRedirect.headers.get("cache-control")).toBe("no-store");
   });
 
   it("blocks percent-encoded path traversal before proxying with Cloud Run IAM tokens", async () => {

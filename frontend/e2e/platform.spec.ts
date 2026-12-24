@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] next.config.ts의 보안 헤더(Content-Security-Policy·X-Frame-Options 등)와 /healthz는 서버를 실제로 띄워야만
 //   확인되고, CSP가 프로덕션 번들의 스크립트를 막으면 화면이 하얗게 비므로 브라우저에서 위반 0건을 확인해야 한다.
@@ -61,14 +61,16 @@ test("serves RFC 9116 security.txt disclosure metadata", async ({ request }) => 
   expect(body).toContain("Canonical:");
 });
 
-test("serves 308 permanent redirects from legacy top-level lab URLs to /labs/*", async ({ request }) => {
+test("serves non-cacheable 307 temporary redirects from legacy top-level lab URLs to /labs/*", async ({ request }) => {
   const concurrencyRedirect = await request.get("/concurrency-lab", { maxRedirects: 0 });
-  expect(concurrencyRedirect.status()).toBe(308);
+  expect(concurrencyRedirect.status()).toBe(307);
   expect(concurrencyRedirect.headers().location).toBe("/labs/concurrency");
+  expect(concurrencyRedirect.headers()["cache-control"]).toContain("no-store");
 
   const simulatorRedirect = await request.get("/simulator", { maxRedirects: 0 });
-  expect(simulatorRedirect.status()).toBe(308);
+  expect(simulatorRedirect.status()).toBe(307);
   expect(simulatorRedirect.headers().location).toBe("/labs/simulator");
+  expect(simulatorRedirect.headers()["cache-control"]).toContain("no-store");
 });
 
 test("renders the not-found page for unknown routes", async ({ page, browserProblems }) => {

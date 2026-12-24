@@ -5,11 +5,12 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] next.config.ts rewrites()는 Docker 이미지 빌드 시점의 환경 변수를 고정하므로, 단일 불변 컨테이너 이미지를
 //   Cloud Run dev·prod·GKE·로컬에서 재빌드 없이 재사용하려면 요청 시점에 INTERNAL_API_URL·INTERNAL_SIM_URL을 읽어야 한다.
-// [동작] 요청 경로가 API(/api·/webhooks·/swagger-ui·/v3/api-docs) 또는 시뮬레이터(/sim) 허용 접두사인지 판별하고,
+// [동작] 요청 경로가 구 실험실 경로(/concurrency-lab·/simulator)인지 판별해 /labs/* 대상 경로를 해석하고,
+//   API(/api·/webhooks·/swagger-ui·/v3/api-docs) 또는 시뮬레이터(/sim) 허용 접두사인지 판별해
 //   http·https 스킴 검증을 거친 환경 변수 출처에 원본 경로·쿼리를 결합하며, /sim/* 쓰기 인증 및 내부 IAM 인증 토글을 판별한다.
 // [확인] frontend/src/lib/runtime-proxy.test.ts 및 frontend/src/proxy.test.ts(Vitest)로 검증한다.
 // [한계] Cloud Run ID 토큰 발급·캐싱 자체는 frontend/src/lib/cloudrun-iam.ts와 frontend/src/proxy.ts가 담당한다.
@@ -27,8 +28,16 @@ export interface RuntimeProxyEnv {
 const READ_ONLY_HTTP_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const SIMULATOR_ADMIN_ROLES = new Set(["TENANT_ADMIN", "SUPER_ADMIN"]);
 const API_PROXY_PREFIXES = ["/api", "/webhooks", "/swagger-ui", "/v3/api-docs"] as const;
+const LEGACY_LAB_REDIRECT_TARGETS: Readonly<Record<string, string>> = {
+  "/concurrency-lab": "/labs/concurrency",
+  "/simulator": "/labs/simulator",
+};
 const PATH_TRAVERSAL_PATTERN = /(?:^|\/)\.\.(?:\/|$)|%2e|%2f|%5c|\\/i;
 const INVALID_HOST_CHARS = /[\s/@,]/;
+
+export function resolveLegacyLabRedirectPath(pathname: string): string | null {
+  return LEGACY_LAB_REDIRECT_TARGETS[pathname] ?? null;
+}
 
 export function isSimulatorMutationRequest(pathname: string, method: string): boolean {
   return matchesPrefix(pathname, "/sim") && !READ_ONLY_HTTP_METHODS.has(method.toUpperCase());
