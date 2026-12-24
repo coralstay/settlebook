@@ -31,7 +31,7 @@ interface CircuitBreakerBannerProps {
 }
 
 function buildBreakerView(circuitBreaker: CircuitBreakerStatus | null) {
-  const isClosed = circuitBreaker !== null && circuitBreaker.state === "CLOSED";
+  const isClosed = circuitBreaker?.state === "CLOSED";
   const palette = isClosed
     ? {
         surfaceClass: "bg-emerald-50/60 border-emerald-200",
