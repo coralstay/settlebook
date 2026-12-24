@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-21'
+# updated_date: '2026-12-24'
 # ---
 # [왜] 오프라인 환경이나 일관된 버전 기준으로 Spring Boot 4.2, PostgreSQL 17, SLA/SLO·보안 표준·한국 법령·
 #   KISA·개인정보보호위원회 가이드라인 공식 문서를 단일 매니페스트(manifest.json) 기반으로 수집·검증해야 한다.
@@ -195,6 +195,9 @@ def fetch_one_doc(entry: dict[str, str], timeout: int = 40) -> dict[str, str]:
             body_raw = raw_bytes.decode(encoding, errors="replace")
             if url.lower().endswith(".md") or "text/markdown" in content_type.lower():
                 content_format = "markdown"
+                body_text = body_raw.strip() + "\n"
+            elif url.lower().endswith(".adoc"):
+                content_format = "asciidoc"
                 body_text = body_raw.strip() + "\n"
             else:
                 content_format = "html-extracted-text"
