@@ -51,4 +51,4 @@ updated_date: '2026-12-24'
 | [주간 서비스 운영 기계 실측 리포트](ops-reports/OPS_REPORT.md) | `ops_report` | 라이브 가용성, `TLS` 인증서 만료, 보안 헤더, 서울 리전 단가, 공급망, 주간 활동 및 30일 `SLI/SLO` 오류 예산 원시 JSON 검증 |
 | [최신 주간 GitHub Copilot 코드 리뷰](reviews/LATEST.md) | `weekly_review` | 주간 증분 코드 리뷰 누적 인덱스 및 안내([`reviews/README.md`](reviews/README.md)) |
 | [구 포맷 리포트 보존 아카이브 (`.legacy`)](.legacy/README.md) | - | `docsync` 도입 이전 구 포맷 문서 읽기 전용 보존 아카이브 |
-| [통합 레퍼런스 허브 (`references/`)](../references/README.md) | `references` | 도서·논문·법령 선별 목록, 공식 문서·표준·법령·KISA 가이드라인 129건 스냅샷, 오픈소스 미러 및 동기화 도구 |
+| [통합 레퍼런스 허브 (`references/`)](../references/README.md) | `references` | 도서·논문·법령 선별 목록, 공식 문서·표준·법령·KISA 가이드라인 189건 스냅샷(캐싱 전략 33건·HTTP/REST/SEO 패턴 27건 포함), 오픈소스 미러 및 동기화 도구 |

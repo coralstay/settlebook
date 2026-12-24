@@ -23,8 +23,10 @@ references/
 ├── sync_references.py            # Python 3 표준 라이브러리 기반 동기화 스크립트 (Git 추적)
 ├── books/
 │   └── curated-book-list.md      # ~/githubs/freeride 도서·논문·법령 선별 목록 및 마일스톤 매핑 (Git 추적)
-├── docs/                         # 공식 문서·표준·법령·KISA 가이드라인 129건 로컬 마크다운 스냅샷 (약 9.8MB, Git 추적)
-│   └── README.md                 # 공식 문서 129건 전체 목차
+├── docs/                         # 공식 문서·표준·법령·KISA 가이드라인 189건 로컬 마크다운 스냅샷 (Git 추적)
+│   ├── README.md                 # 공식 문서 189건 전체 목차
+│   ├── caching-strategy/         # 브라우저~PostgreSQL 6계층 캐싱 전략 전용 원문 33건
+│   └── http-rest-useful-patterns/ # PRG·HTTP/REST 실무 패턴·SEO/GEO 공식 원문 27건
 └── oss/                          # 오픈소스 소스코드 및 로컬 미러 (Git 제외, sync_references.py로 재현)
     ├── cloned/                   # 2026 확정 버전 신규 얕은 클론 14종 (약 636MB)
     └── linked/                   # ~/githubs 로컬 최신 미러 21종 심볼릭 링크 (추가 용량 0MB)
@@ -41,8 +43,10 @@ references/
 
 ## 3. 확정 기술 스택 · 표준 · 법령 · KISA 가이드라인 공식 스냅샷 (`docs/`)
 
-- 전체 129건 목차: [docs/README.md](docs/README.md)
+- 전체 189건 목차: [docs/README.md](docs/README.md)
 - 포함 영역:
+  - **캐싱 전략 전용 원문 (33건, [docs/caching-strategy/README.md](docs/caching-strategy/README.md))**: `RFC 5861/8246/9211/9213`, MDN HTTP Caching, `bfcache`, OWASP `WSTG-ATHN-06`, Next.js 16 캐시·헤더·프록시, React 19 `cache`, Google Cloud CDN·Cloud Run·Memorystore Valkey·Cloud SQL 복제본, Spring Framework 7·Spring Boot 4.2·Spring Security 7 캐시, Caffeine, Micrometer, Hibernate 1·2차 캐시, jOOQ, `pgjdbc`, PostgreSQL 18 `shared_buffers`·`pg_buffercache`·구체화 뷰·통계
+  - **HTTP · REST 유용한 패턴 및 SEO/GEO (27건, [docs/http-rest-useful-patterns/README.md](docs/http-rest-useful-patterns/README.md))**: Post/Redirect/Get(`303`), `307`/`308`, 조건부 요청(`If-Match`/`ETag`), `RFC 5789/6585/6902/7240/7396/8594/9309/9745`, IETF `RateLimit`, Google AIP(`151/154/155/158/193`), Zalando REST 가이드라인, Google Search Central SEO 5종(`Redirects`, `HTTP Status Codes`, `Canonicalization`, `Crawl Budget`, `Robots Meta/X-Robots-Tag`), Sitemaps `0.9`, `llmstxt.org`
   - **확정 기술 스택 (66건)**: `Spring Boot 4.2`, `Spring Framework 7`, `Spring Security 7`, `Java 25`·`Gradle`, `PostgreSQL`, `jOOQ`·`Flyway`, `Resilience4j`·`Google Cloud Pub/Sub`, `Testcontainers`, `OpenTelemetry`·`Micrometer`·`Prometheus`·`k6`, `Google Cloud Platform`·`Argo CD`·`Helm`·`Terraform`·`GitHub Actions`, `Next.js`·`Vite`·`React`·`TypeScript`, `HTTP/REST RFC 15건` (`RFC 7538`·`9110`·`9111` 포함), `OWASP Top 10`
   - **SLA · SRE · 클라우드 계약 표준 (16건)**: `Google SRE Book/Workbook`, `Google Cloud Run/SQL/Secret Manager SLA`, `ISO/IEC 25010`, `Google Cloud ISO 27001/27017/27018/K-ISMS/SOC 2`
   - **보안 · 암호 · 웹 표준 (21건)**: `RFC 4226/6238/7515/7517/7638/9116`, `W3C CSP Level 3`, `NIST SP 800-38D/53r5/57/63B-4/88`, `OWASP Cheat Sheets` 9종

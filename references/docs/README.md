@@ -1,6 +1,14 @@
-# 확정 기술 스택 · 표준 · 법령 · KISA 가이드라인 공식 문서 로컬 스냅샷 목차 (129건)
+# 확정 기술 스택 · 표준 · 법령 · KISA 가이드라인 공식 문서 로컬 스냅샷 목차 (189건)
 
 > 모든 문서는 `references/manifest.json` 기준으로 `references/sync_references.py --docs`로 수집되었으며, 각 파일 상단에 원문 주소(`source_url`), 수집 시각(`fetched_at`), 형식(`content_format`) 및 원문 `SHA-256` 해시가 기록되어 있습니다.
+
+## `caching-strategy` (33건 — 브라우저~PostgreSQL 6계층 캐싱 전략 전용 원문)
+- 전용 상세 목차 및 계층별 매핑: [caching-strategy/README.md](caching-strategy/README.md)
+- 포함 범위: `RFC 5861/8246/9211/9213`, MDN HTTP Caching, web.dev `bfcache`, OWASP `WSTG-ATHN-06`, Next.js 16 캐싱·헤더·프록시, React 19 `cache`, Google Cloud CDN·Cloud Run·Memorystore Valkey·Cloud SQL 복제본, Spring Framework 7·Spring Boot 4.2·Spring Security 7 캐시, Caffeine(`README`/`Eviction`/`Statistics`), Micrometer 캐시 메트릭, Hibernate 1·2차 캐시, jOOQ 페칭, `pgjdbc` 서버 준비문, PostgreSQL 18 `shared_buffers`·구체화 뷰·`pg_buffercache`·`pg_stat_database`
+
+## `http-rest-useful-patterns` (27건 — PRG · REST 실무 패턴 · SEO/GEO 크롤러 동작 원문)
+- 전용 상세 목차 및 패턴별 매핑: [http-rest-useful-patterns/README.md](http-rest-useful-patterns/README.md)
+- 포함 범위: MDN 리다이렉션·`303 See Other (PRG)`·`307`·`308`·조건부 요청(`If-Match`/`ETag`), `RFC 5789/6585/6902/7240/7396/8594/9309/9745`, IETF `RateLimit` 헤더, Google `AIP-151/154/155/158/193`, Zalando RESTful API 가이드라인, Google Search Central SEO 5종(`Redirects`, `HTTP Status Codes`, `Canonicalization`, `Crawl Budget`, `Robots Meta/X-Robots-Tag`), Sitemaps `0.9`, `llmstxt.org`
 
 ## `sla-sre-standards` (16건 — SLA · SLO · SRE · Google Cloud SLA · ISO/SOC 2)
 - [google-sre-book-ch03-embracing-risk.md](sla-sre-standards/google-sre-book-ch03-embracing-risk.md) — Google SRE Book Ch. 3: 위험 수용·오류 예산·복합 가용성
