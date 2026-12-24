@@ -1,0 +1,96 @@
+---
+title: "MDN Web Docs — HTTP 307 Temporary Redirect"
+category: "http-rest-useful-patterns"
+source_url: "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/307"
+fetched_at: "2026-12-24T05:18:38Z"
+http_status: 200
+content_format: "html-extracted-text"
+source_bytes: 211554
+source_sha256: "94687f59e0694b3cad82759e43e8599f66cfed94a053ab9b129033b7bc21a2c9"
+---
+
+# MDN Web Docs — HTTP 307 Temporary Redirect
+
+> 원문 공식 문서: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/307 (수집 시각: 2026-12-24T05:18:38Z, 형식: `html-extracted-text`, 원문 SHA-256: `94687f59e0694b3c...`)
+
+307 Temporary Redirect - HTTP | MDN
+-  Skip to main content
+-  Skip to search
+
+
+# 307 Temporary Redirect
+
+
+The HTTP `307 Temporary Redirect` redirection response status code indicates that the resource requested has been temporarily moved to the URL in the `Location` header.
+
+A browser receiving this status will automatically request the resource at the URL in the `Location` header, redirecting the user to the new page. Search engines receiving this response will not attribute links to the original URL to the new resource, meaning no SEO value is transferred to the new URL.
+
+The method and the body of the original request are reused to perform the redirected request. In the cases where you want the request method to be changed to `GET`, use `303 See Other` instead. This is useful when you want to give an answer to a successful `PUT` request that is not the uploaded resource, but a status monitor or confirmation message like "You have successfully uploaded XYZ".
+
+The difference between `307` and `302` is that `307` guarantees that the client will not change the request method and body when the redirected request is made. With `302`, older clients incorrectly changed the method to `GET`. `307` and `302` responses are identical when the request method is `GET`.
+
+
+## Status
+
+
+http
+
+```
+307 Temporary Redirect
+
+```
+
+
+## Examples
+
+
+### 307 response to a moved resource
+
+The following `GET` request to is made to a resource that has a `307` redirection in place. The `Location` header provides the URL of the redirected resource.
+
+
+http
+
+```
+GET /en-US/docs/AJAX HTTP/2
+Host: developer.mozilla.org
+User-Agent: curl/8.6.0
+Accept: */*
+
+```
+
+
+http
+
+```
+HTTP/2 307
+location: /en-US/docs/Learn_web_development/Core/Scripting/Network_requests
+content-type: text/plain; charset=utf-8
+date: Fri, 19 Jul 2024 12:57:17 GMT
+
+```
+
+
+## Specifications
+
+  Specification
+
+ HTTP Semantics
+# status.307
+
+
+## See also
+
+- Redirections in HTTP
+- HTTP response status codes
+- `302 Found`, the equivalent to `307`, but may modify non-`GET` methods
+- `303 See Other`, temporary redirect that modifies the request method to `GET`
+- `301 Moved Permanently`, a permanent redirect
+
+
+##  Help improve MDN
+  Was this page helpful to you?
+        Yes         No    Learn how to contribute
+ This page was last modified on Jun 22, 2026 by MDN contributors.
+
+ View this page on GitHub • Report a problem with this content

@@ -776,6 +776,366 @@
       "slug": "pipc-breach-response-manual-2026",
       "title": "개인정보보호위원회 — 개인정보 유출등 대응 안내서 2026.09. (공식 PDF 추출)",
       "url": "https://www.pipc.go.kr/np/cmm/fms/FileDown.do?atchFileId=FILE_000000000561437&fileSn=0"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "rfc5861-http-stale-controls",
+      "title": "RFC 5861 — HTTP Cache-Control Extensions for Stale Content (stale-while-revalidate, stale-if-error)",
+      "url": "https://www.rfc-editor.org/rfc/rfc5861.html"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "rfc8246-http-immutable",
+      "title": "RFC 8246 — HTTP Immutable Responses (Cache-Control: immutable)",
+      "url": "https://www.rfc-editor.org/rfc/rfc8246.html"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "rfc9211-http-cache-status",
+      "title": "RFC 9211 — The Cache-Status HTTP Response Header Field",
+      "url": "https://www.rfc-editor.org/rfc/rfc9211.html"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "rfc9213-targeted-cache-control",
+      "title": "RFC 9213 — Targeted HTTP Cache Control (CDN-Cache-Control)",
+      "url": "https://www.rfc-editor.org/rfc/rfc9213.html"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "mdn-http-caching",
+      "title": "MDN Web Docs — HTTP Caching (Private/Shared Caches, Freshness, Revalidation, no-store)",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "webdev-bfcache",
+      "title": "web.dev — Back/Forward Cache (bfcache) and Cache-Control: no-store Interaction",
+      "url": "https://web.dev/articles/bfcache"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "owasp-wstg-browser-cache",
+      "title": "OWASP WSTG-ATHN-06 — Testing for Browser Cache Weaknesses",
+      "url": "https://raw.githubusercontent.com/OWASP/www-project-web-security-testing-guide/master/stable/4-Web_Application_Security_Testing/04-Authentication_Testing/06-Testing_for_Browser_Cache_Weaknesses.md"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "nextjs-caching-layers",
+      "title": "Next.js — App Router Caching Layers (Request Memoization, Data Cache, Full Route Cache, Router Cache)",
+      "url": "https://nextjs.org/docs/app/guides/caching-without-cache-components"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "nextjs-cache-components",
+      "title": "Next.js 16 — Getting Started with Caching and Dynamic Rendering",
+      "url": "https://nextjs.org/docs/app/getting-started/caching"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "nextjs-headers",
+      "title": "Next.js — next.config.js headers (Cache-Control & Security Headers)",
+      "url": "https://nextjs.org/docs/app/api-reference/config/next-config-js/headers"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "nextjs-proxy",
+      "title": "Next.js 16 — proxy.ts File Convention (Runtime Headers, Redirects & Nonce CSP)",
+      "url": "https://nextjs.org/docs/app/api-reference/file-conventions/proxy"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "react-cache",
+      "title": "React 19 — cache API (Per-Request Server Memoization)",
+      "url": "https://react.dev/reference/react/cache"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "gcp-cloud-cdn-caching",
+      "title": "Google Cloud CDN — Caching Overview (Cache Modes, private/no-store, Vary, Cache Keys)",
+      "url": "https://docs.cloud.google.com/cdn/docs/caching"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "gcp-cloud-run-tips",
+      "title": "Google Cloud Run — General Development Tips (Stateless Containers & In-Memory Cache Caveats)",
+      "url": "https://docs.cloud.google.com/run/docs/tips/general"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "gcp-memorystore-valkey-overview",
+      "title": "Google Cloud Memorystore for Valkey — Managed In-Memory VPC Cache Overview",
+      "url": "https://docs.cloud.google.com/memorystore/docs/valkey/product-overview"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "gcp-cloud-sql-replicas",
+      "title": "Google Cloud SQL for PostgreSQL — Read Replicas & Replication Lag",
+      "url": "https://docs.cloud.google.com/sql/docs/postgres/replication"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "spring-framework-cache-abstraction",
+      "title": "Spring Framework 7 — Cache Abstraction Overview",
+      "url": "https://docs.spring.io/spring-framework/reference/integration/cache.html"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "spring-cache-annotations",
+      "title": "Spring Framework 7 — Declarative Caching Annotations (@Cacheable, @CacheEvict, sync, Transactions)",
+      "url": "https://docs.spring.io/spring-framework/reference/integration/cache/annotations.html"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "spring-webmvc-http-caching",
+      "title": "Spring Framework 7 — WebMVC HTTP Caching (CacheControl, ETag, 304 Not Modified)",
+      "url": "https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-caching.html"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "spring-boot-caching",
+      "title": "Spring Boot 4.2 — Caching Auto-Configuration (Caffeine, Redis, Cache Metrics)",
+      "url": "https://docs.spring.io/spring-boot/reference/io/caching.html"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "spring-security-cache-headers",
+      "title": "Spring Security 7 — Security HTTP Response Headers & Cache Control",
+      "url": "https://docs.spring.io/spring-security/reference/features/exploits/headers.html"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "caffeine-readme",
+      "title": "Caffeine — High-Performance Java Caching Library (W-TinyLFU Overview)",
+      "url": "https://raw.githubusercontent.com/ben-manes/caffeine/master/README.md"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "caffeine-eviction",
+      "title": "Caffeine — Eviction Policies (Size-Based, Time-Based TTL/TTI, Reference-Based)",
+      "url": "https://raw.githubusercontent.com/wiki/ben-manes/caffeine/Eviction.md"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "caffeine-statistics",
+      "title": "Caffeine — Cache Statistics (Hit Rate, Miss Rate, Eviction Count)",
+      "url": "https://raw.githubusercontent.com/wiki/ben-manes/caffeine/Statistics.md"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "micrometer-cache-metrics",
+      "title": "Micrometer — Cache Instrumentation Metrics (cache.gets, cache.puts, cache.evictions)",
+      "url": "https://docs.micrometer.io/micrometer/reference/reference/cache.html"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "hibernate-persistence-context",
+      "title": "Hibernate ORM — Persistence Context (First-Level Cache & Flush Lifecycle)",
+      "url": "https://raw.githubusercontent.com/hibernate/hibernate-orm/main/documentation/src/main/asciidoc/userguide/chapters/pc/PersistenceContext.adoc"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "hibernate-second-level-cache",
+      "title": "Hibernate ORM — Second-Level Cache, Query Cache & Concurrency Strategies",
+      "url": "https://raw.githubusercontent.com/hibernate/hibernate-orm/main/documentation/src/main/asciidoc/userguide/chapters/caching/Caching.adoc"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "jooq-fetching",
+      "title": "jOOQ — SQL Fetching (Bypassing ORM First-Level Cache for Read-Only Queries)",
+      "url": "https://www.jooq.org/doc/latest/manual/sql-execution/fetching/"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "pgjdbc-server-prepare",
+      "title": "PostgreSQL JDBC (pgjdbc) — Server-Side Prepared Statements & Statement Cache",
+      "url": "https://jdbc.postgresql.org/documentation/server-prepare/"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "postgresql-resource-config",
+      "title": "PostgreSQL 18 — Resource Consumption (shared_buffers, effective_cache_size, work_mem)",
+      "url": "https://www.postgresql.org/docs/current/runtime-config-resource.html"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "postgresql-materialized-views",
+      "title": "PostgreSQL 18 — Materialized Views (REFRESH CONCURRENTLY vs Summary Tables)",
+      "url": "https://www.postgresql.org/docs/current/rules-materializedviews.html"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "postgresql-pg-buffercache",
+      "title": "PostgreSQL 18 — pg_buffercache (Inspecting Shared Buffer Cache Contents)",
+      "url": "https://www.postgresql.org/docs/current/pgbuffercache.html"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "postgresql-monitoring-stats",
+      "title": "PostgreSQL 18 — Cumulative Statistics System (pg_stat_database & Buffer Hit Ratio)",
+      "url": "https://www.postgresql.org/docs/current/monitoring-stats.html"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "mdn-http-redirections",
+      "title": "MDN Web Docs — Redirections in HTTP (301/302/303/307/308, PRG, Loops)",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Redirections"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "mdn-http-status-303-prg",
+      "title": "MDN Web Docs — HTTP 303 See Other (Post/Redirect/Get Pattern)",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/303"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "mdn-http-status-307",
+      "title": "MDN Web Docs — HTTP 307 Temporary Redirect",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/307"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "mdn-http-status-308",
+      "title": "MDN Web Docs — HTTP 308 Permanent Redirect",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/308"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "mdn-conditional-requests",
+      "title": "MDN Web Docs — HTTP Conditional Requests (ETag, If-Match Optimistic Locking, If-None-Match)",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Conditional_requests"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "rfc6585-additional-status-codes",
+      "title": "RFC 6585 — Additional HTTP Status Codes (428 Precondition Required, 429 Too Many Requests)",
+      "url": "https://www.rfc-editor.org/rfc/rfc6585.html"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "rfc5789-http-patch",
+      "title": "RFC 5789 — PATCH Method for HTTP (Partial Resource Modification)",
+      "url": "https://www.rfc-editor.org/rfc/rfc5789.html"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "rfc6902-json-patch",
+      "title": "RFC 6902 — JavaScript Object Notation (JSON) Patch",
+      "url": "https://www.rfc-editor.org/rfc/rfc6902.html"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "rfc7396-json-merge-patch",
+      "title": "RFC 7396 — JSON Merge Patch",
+      "url": "https://www.rfc-editor.org/rfc/rfc7396.html"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "rfc7240-prefer-header",
+      "title": "RFC 7240 — Prefer Header for HTTP (respond-async, return=representation/minimal)",
+      "url": "https://www.rfc-editor.org/rfc/rfc7240.html"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "rfc8594-sunset-header",
+      "title": "RFC 8594 — The Sunset HTTP Response Header Field (API Lifecycle Retirement)",
+      "url": "https://www.rfc-editor.org/rfc/rfc8594.html"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "rfc9745-deprecation-header",
+      "title": "RFC 9745 — The Deprecation HTTP Response Header Field",
+      "url": "https://www.rfc-editor.org/rfc/rfc9745.html"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "rfc9309-robots-exclusion-protocol",
+      "title": "RFC 9309 — Robots Exclusion Protocol (robots.txt Standard)",
+      "url": "https://www.rfc-editor.org/rfc/rfc9309.html"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "ietf-ratelimit-headers",
+      "title": "IETF HTTPAPI — RateLimit Header Fields for HTTP (RateLimit, RateLimit-Policy)",
+      "url": "https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-ratelimit-headers"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "google-aip-151-long-running-ops",
+      "title": "Google AIP-151 — Long-Running Operations (Async 202 / Polling Pattern)",
+      "url": "https://google.aip.dev/151"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "google-aip-154-etag-freshness",
+      "title": "Google AIP-154 — Resource Freshness Validation (ETag Optimistic Concurrency)",
+      "url": "https://google.aip.dev/154"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "google-aip-155-idempotency",
+      "title": "Google AIP-155 — Request Identification (Idempotency Request IDs)",
+      "url": "https://google.aip.dev/155"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "google-aip-158-pagination",
+      "title": "Google AIP-158 — Pagination (Cursor / Page Token Pattern)",
+      "url": "https://google.aip.dev/158"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "google-aip-193-errors",
+      "title": "Google AIP-193 — Errors (Standard HTTP & gRPC Error Model)",
+      "url": "https://google.aip.dev/193"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "zalando-restful-api-guidelines",
+      "title": "Zalando — RESTful API and Event Guidelines (Enterprise REST Patterns)",
+      "url": "https://opensource.zalando.com/restful-api-guidelines/"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "google-seo-redirects",
+      "title": "Google Search Central — Redirects and Google Search (301/308 vs 302/307 Behavior)",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/301-redirects"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "google-seo-http-status-codes",
+      "title": "Google Search Central — HTTP Status Codes, Network and DNS Errors",
+      "url": "https://developers.google.com/crawling/docs/troubleshooting/http-status-codes"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "google-seo-canonicalization",
+      "title": "Google Search Central — Consolidate Duplicate URLs (Canonicalization)",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "google-seo-crawl-budget",
+      "title": "Google Search Central — Managing Crawl Budget (304 Not Modified, Redirect Chains, Caching)",
+      "url": "https://developers.google.com/crawling/docs/crawl-budget"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "google-seo-robots-meta-tag",
+      "title": "Google Search Central — Robots Meta Tag, data-nosnippet, and X-Robots-Tag",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "sitemaps-protocol-0-9",
+      "title": "Sitemaps.org — Sitemaps XML Protocol 0.9",
+      "url": "https://www.sitemaps.org/protocol.html"
+    },
+    {
+      "category": "http-rest-useful-patterns",
+      "slug": "llmstxt-specification",
+      "title": "llmstxt.org — The /llms.txt Generative Engine Optimization (GEO) Specification",
+      "url": "https://llmstxt.org/"
     }
   ],
   "oss_clones": [
