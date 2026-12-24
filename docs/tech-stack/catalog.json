@@ -93,7 +93,7 @@
           "note": "spring.threads.virtual.enabled: true 전역 가상 스레드 활성화"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/SettlementReportRepository.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/infra/SettlementReportRepository.java",
           "note": "record DTO 및 SequencedCollection.getLast() 활용"
         }
       ],
@@ -216,11 +216,11 @@
       "oss_ref": "v6.2.1",
       "used_in": [
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/AccountingErpClient.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/infra/AccountingErpClient.java",
           "note": "@HttpExchange·@PostExchange·@GetExchange 선언적 외부 ERP 클라이언트"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/ErpClientConfig.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/infra/ErpClientConfig.java",
           "note": "RestClient + JdkClientHttpRequestFactory + HttpServiceProxyFactory 배선"
         },
         {
@@ -288,15 +288,15 @@
           "note": "@Order(1) /webhooks/** HMAC 체인 + @Order(2) /api/v1/** 무상태 JWT 리소스 서버 체인"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/JwtKeyConfig.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/config/JwtKeyConfig.java",
           "note": "RSA 2048비트 NimbusJwtEncoder/Decoder 및 발급자 검증기 구성"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/JwtTokenService.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/application/JwtTokenService.java",
           "note": "RS256 액세스 토큰 발급 및 32바이트 SecureRandom 리프레시 토큰 SHA-256 해싱"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/WebhookSignatureVerificationFilter.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/WebhookSignatureVerificationFilter.java",
           "note": "테넌트별 HMAC-SHA256 서명 검증 및 재전송(Replay) 타임스탬프 창 차단"
         }
       ],
@@ -413,15 +413,15 @@
           "note": "Testcontainers PostgreSQL 18 + Flyway 실행 후 GenerationTool 코드 자동 생성"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/SettlementReportRepository.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/infra/SettlementReportRepository.java",
           "note": "DSL.row(BUSINESS_DATE, ID).lt(...) 키셋 페이지네이션 및 N+1 없는 IN 배치 조회"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/outbox/OutboxMessageRepository.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/outbox/infra/OutboxMessageRepository.java",
           "note": "FOR UPDATE SKIP LOCKED 비차단 아웃박스 배치 점유"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/DeliveryEventIngestionRepository.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/infra/DeliveryEventIngestionRepository.java",
           "note": "ON CONFLICT DO NOTHING 멱등 수집 및 ON CONFLICT DO UPDATE 원자적 정산 델타 누적"
         }
       ],
@@ -551,7 +551,7 @@
           "note": "SET LOCAL ROLE settlebook_app + set_config('app.current_tenant_id', ?, true)"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationService.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ReconciliationService.java",
           "note": "pg_try_advisory_xact_lock(hashtextextended(...)) 트랜잭션 단위 동시 대사 직렬화"
         }
       ],
@@ -616,15 +616,15 @@
           "note": "proto3 ExperimentLabGrpcService(서버 스트리밍 + 키셋 단항 호출) 계약"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/experiment/ExperimentGrpcServerLifecycle.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/experiment/infra/grpc/ExperimentGrpcServerLifecycle.java",
           "note": "Spring SmartLifecycle 연동 내장 NettyServerBuilder(포트 9091, 5초 우아한 드레인)"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/experiment/JwtGrpcServerInterceptor.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/experiment/infra/grpc/JwtGrpcServerInterceptor.java",
           "note": "gRPC Metadata Bearer RS256 JWT 검증 후 Context.Key 전파"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/experiment/ExperimentLabGrpcEndpoint.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/experiment/infra/grpc/ExperimentLabGrpcEndpoint.java",
           "note": "Context.current().isCancelled() 취소 전파 포함 서버 스트리밍 구현"
         }
       ],
@@ -680,11 +680,11 @@
       "oss_ref": "v2.4.0",
       "used_in": [
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/ErpClientConfig.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/infra/ErpClientConfig.java",
           "note": "COUNT_BASED CircuitBreaker + TaggedCircuitBreakerMetrics + 공정 Semaphore 벌크헤드"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/VoucherDispatchService.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/application/VoucherDispatchService.java",
           "note": "트랜잭션 밖 executeSupplier 호출 및 CallNotPermittedException 시 시도 횟수 보존 지연"
         },
         {
@@ -778,11 +778,11 @@
       "oss_ref": "v9.0.0",
       "used_in": [
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/outbox/PubSubVoucherEventPublisher.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/outbox/infra/PubSubVoucherEventPublisher.java",
           "note": "PubSubTemplate.publish() + tenantId/voucherId 속성 부여 및 10초 발행 확인"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/outbox/PubSubVoucherSubscriber.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/outbox/application/PubSubVoucherSubscriber.java",
           "note": "ApplicationReadyEvent 구독 등록 및 일시 오류/독성 메시지 명시적 ack/nack"
         },
         {
@@ -858,11 +858,11 @@
       "oss_ref": "92e377d5fdb09351aa6d60dd4f2c2afa8acdd36c",
       "used_in": [
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/DeliveryEventIngestionService.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/application/DeliveryEventIngestionService.java",
           "note": "tools.jackson.databind.ObjectMapper 및 비검사 JacksonException 처리"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationAuditRepository.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/infra/ReconciliationAuditRepository.java",
           "note": "대사 감사 스냅샷 JSONB 직렬화·역직렬화"
         }
       ],
@@ -897,7 +897,7 @@
           "note": "addLombokGeneratedAnnotation=true(JaCoCo/PITest 제외) 및 @NonNull IllegalArgumentException 매핑"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/AuthController.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/api/AuthController.java",
           "note": "JSpecify @Nullable + Jakarta @Valid/@NotBlank/@Email/@Size 조합"
         },
         {
@@ -963,15 +963,15 @@
           "note": "dev.openfeature:sdk:1.23.0 의존성 선언"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/feature/OpenFeatureConfig.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/feature/infra/OpenFeatureConfig.java",
           "note": "OpenFeatureAPI 공급자 등록, AuditTelemetryHook 바인딩 및 Client 빈 구성"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/feature/ProgrammableOpenFeatureProvider.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/feature/application/ProgrammableOpenFeatureProvider.java",
           "note": "Java 25 sealed ActivationRule 기반 $0/월 인프로세스 FeatureProvider 구현"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/feature/FeatureFlagService.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/feature/application/FeatureFlagService.java",
           "note": "EvaluationContext 조합·Boolean 평가·클라이언트 역량 응답 제공"
         }
       ],
@@ -1075,7 +1075,7 @@
           "note": "com.github.ben-manes.caffeine:caffeine 런타임 의존성 선언"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/caching/TwoTierCacheService.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/TwoTierCacheService.java",
           "note": "네임스페이스별 Caffeine.newBuilder().maximumSize().expireAfter(Expiry).recordStats() 관리"
         }
       ],
@@ -1120,7 +1120,7 @@
           "note": "io.lettuce:lettuce-core 런타임 의존성 선언"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/caching/ValkeySharedKeyValueCacheAdapter.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/ValkeySharedKeyValueCacheAdapter.java",
           "note": "50ms RedisURI 타임아웃·Resilience4j Fail-Open 회로 차단기·MGET·Key-Only Pub/Sub 구현"
         }
       ],
@@ -1220,15 +1220,15 @@
       "oss_ref": "v19.0.0",
       "used_in": [
         {
-          "path": "frontend/src/components/auth-provider.tsx",
+          "path": "frontend/src/features/auth/components/auth-provider.tsx",
           "note": "React Context + BroadcastChannel + Web Locks API 기반 다중 탭 세션 동기화"
         },
         {
-          "path": "frontend/src/components/console-shell.tsx",
+          "path": "frontend/src/components/layout/console-shell.tsx",
           "note": "인증 하이드레이션 가드, 반응형 사이드바, 권한별 메뉴 분기"
         },
         {
-          "path": "frontend/src/components/feature-gate.tsx",
+          "path": "frontend/src/components/providers/feature-gate.tsx",
           "note": "/api/v1/capabilities 응답 기반 선언적 기능 플래그 렌더링 제어"
         }
       ],
@@ -1363,7 +1363,7 @@
       "oss_ref": "v3.11.3",
       "used_in": [
         {
-          "path": "frontend/src/components/overview/daily-sales-trend-chart.tsx",
+          "path": "frontend/src/features/overview/components/daily-sales-trend-chart.tsx",
           "note": "ResponsiveContainer·BarChart·Bar·Legend(명시적 itemSorter로 알파벳 자동 정렬 교정)"
         },
         {
@@ -1403,11 +1403,11 @@
       "oss_ref": "1.94.0",
       "used_in": [
         {
-          "path": "frontend/src/components/console-shell.tsx",
+          "path": "frontend/src/components/layout/console-shell.tsx",
           "note": "사이드바·알림 토스트 아이콘 임포트"
         },
         {
-          "path": "frontend/src/components/overview/overview-kpi-cards.tsx",
+          "path": "frontend/src/features/overview/components/overview-kpi-cards.tsx",
           "note": "정산·대사·보안 KPI 상태 아이콘"
         }
       ],
@@ -1631,7 +1631,7 @@
           "note": "console.error/console.warn 발생 시 즉시 테스트 실패 처리 및 DOM 정리"
         },
         {
-          "path": "frontend/src/components/console-shell.test.tsx",
+          "path": "frontend/src/components/layout/console-shell.test.tsx",
           "note": "Testing Library 접근성 역할 기반 컴포넌트 회귀 검증"
         }
       ],
@@ -2999,7 +2999,7 @@
       "oss_ref": "quicktheories-parent-0.25",
       "used_in": [
         {
-          "path": "backend/settlebook-api/src/test/java/com/settlebook/api/settlement/engine/SettlementPropertyBasedTest.java",
+          "path": "backend/settlebook-api/src/test/java/com/settlebook/api/settlement/domain/engine/SettlementPropertyBasedTest.java",
           "note": "2,500+ 무작위 정산 시나리오에서 차변합=대변합 및 원단위 보존 불변식 검증"
         }
       ],
@@ -3218,11 +3218,11 @@
       "oss_ref": "v1.18.1",
       "used_in": [
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationService.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ReconciliationService.java",
           "note": "MeterRegistry 커스텀 대사 불일치 카운터·타이머 계측"
         },
         {
-          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/ErpClientConfig.java",
+          "path": "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/infra/ErpClientConfig.java",
           "note": "Resilience4j TaggedCircuitBreakerMetrics를 MeterRegistry에 바인딩"
         }
       ],

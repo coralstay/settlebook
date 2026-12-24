@@ -84,6 +84,20 @@ references/
 - **데이터베이스·관측성·컨테이너·프론트엔드**: `postgres` (`REL_17_2`), `prometheus` (`v3.1.0`), `opentelemetry-specification` (`v1.40.0`), `kubernetes-website` (`release-1.32`), `docker-docs`, `react` (`v19.0.0`), `react.dev`, `TypeScript` (`v5.7.2`), `TypeScript-Website`
 - **운영·보안·품질 도구**: `k6` (`v2.2.0`), `trivy` (`v0.74.0`), `terraform` (`v1.16.0`), `tflint` (`v0.64.0`), `terraform-docs` (`v0.24.0`), `checkov` (`3.3.10`), `kubeconform` (`v0.8.0`), `actionlint` (`v1.7.12`), `gitleaks` (`v8.30.1`), `sqlfluff` (`4.3.0`), `docker-compose` (`v5.6.1`)
 
+### 4-3. 아키텍처·패키지 구조 외부 참조 구현 링크 (ADR-0008 근거)
+
+- **Domain-Driven Design (도메인 주도 설계) · Spring Boot**:
+  - Eric Evans 공식 DDD 참조 구현 (`citerus/dddsample-core`): https://github.com/citerus/dddsample-core
+  - Vaughn Vernon *Implementing Domain-Driven Design* (`VaughnVernon/IDDD_Samples`): https://github.com/VaughnVernon/IDDD_Samples
+  - 현대 Java · Spring Boot DDD 참조 구현 (`ddd-by-examples/library`): https://github.com/ddd-by-examples/library
+  - 최범균 *도메인 주도 개발 시작하기* (`madvirus/ddd-start2`): https://github.com/madvirus/ddd-start2
+  - Kamil Grzybek 모듈러 모놀리스 + DDD (`kgrzybek/modular-monolith-with-ddd`): https://github.com/kgrzybek/modular-monolith-with-ddd
+  - Spring 공식 모듈러 모놀리스 (`spring-projects/spring-modulith`): https://github.com/spring-projects/spring-modulith
+  - Vlad Khononov *Learning Domain-Driven Design* (O'Reilly): https://www.oreilly.com/library/view/learning-domain-driven-design/9781098100124/
+- **React · Next.js App Router**:
+  - Bulletproof React (`alan2207/bulletproof-react`): https://github.com/alan2207/bulletproof-react
+  - Next.js App Router 공식 프로젝트 구조: https://nextjs.org/docs/app/getting-started/project-structure
+
 ---
 
 ## 5. 재현 및 갱신 명령

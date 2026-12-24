@@ -14,10 +14,10 @@ updated_date: '2026-12-24'
 - **일자**: 2026-12-24
 - **상세 명세서**: [Settlebook 전 계층(L1~L6) 캐싱 전략 및 실측 검증 명세서](../CACHING_STRATEGY.md)
 - **관련 구현 및 검증**:
-  - [TwoTierCacheService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/TwoTierCacheService.java)
-  - [ValkeySharedKeyValueCacheAdapter.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/ValkeySharedKeyValueCacheAdapter.java)
+  - [TwoTierCacheService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/TwoTierCacheService.java)
+  - [ValkeySharedKeyValueCacheAdapter.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/ValkeySharedKeyValueCacheAdapter.java)
   - [V21__cache_version_epochs.sql](../../backend/settlebook-api/src/main/resources/db/migration/V21__cache_version_epochs.sql)
-  - [ClosedMonthSummaryService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ClosedMonthSummaryService.java)
+  - [ClosedMonthSummaryService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ClosedMonthSummaryService.java)
   - [ArchitectureBoundaryTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/ArchitectureBoundaryTest.java)
   - [CachingStrategyIntegrationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/CachingStrategyIntegrationTest.java)
 

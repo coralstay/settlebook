@@ -28,6 +28,7 @@ updated_date: '2026-12-24'
 | [ADR-0005: 모듈러 모놀리스 4컨텍스트 및 실험 경계](adr/0005-modular-monolith-and-experimentation-boundaries.md) | - | 정산 코어·인증/테넌트·성장/A/B·보안 감사 4경계 격리 및 순수 커널 도메인 이벤트 통신 규칙 |
 | [ADR-0006: 코드 복잡도·인지 부하 상한 기준 및 정적 게이트](adr/0006-code-complexity-and-cognitive-load-standards.md) | - | 백엔드 Checkstyle(`CC<=7`) 및 프론트엔드 ESLint(`TS<=7`/`TSX<=8`) 1차 학술·표준 근거와 영구 게이트 |
 | [ADR-0007: 전 계층 6계층 캐싱 전략·Key-Only 풀링·1초 Fail-Fast](adr/0007-end-to-end-caching-strategy.md) | - | 금융 `no-store`·ArchUnit 규칙 44/45·L4a Caffeine·L4b Valkey Key-Only 풀링·`1,000 ms` 읽기 차단 결정 |
+| [ADR-0008: 백엔드 DDD-1 4계층 및 프론트엔드 Bulletproof React F1 구조](adr/0008-ddd-and-bulletproof-react-structure.md) | - | 백엔드 `api/application/domain/infra`·ArchUnit 규칙 46~49·프론트엔드 `features/{components,hooks,model,index.ts}` 및 Eric Evans 계열 DDD 참조 링크 |
 
 ## 2. 배포 · 지속적 통합/전달 · 운영 · 보안 · 기술 스택
 

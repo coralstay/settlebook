@@ -16,7 +16,7 @@ updated_date: '2026-12-24'
 <!-- [한계] Tier 0($0~$10/월) 운영 환경에서는 유료 Memorystore for Valkey와 Cloud CDN을 프로비저닝하지 않고, Testcontainers·로컬 실스택으로 실증한 어댑터와 정량 스케일아웃 기준을 유지한다. -->
 
 - **관련 아키텍처 결정 기록**: [ADR-0007: 전 계층 6계층 캐싱 전략 및 Key-Only 풀링 경계](adr/0007-end-to-end-caching-strategy.md)
-- **엔지니어링 실험실 화면**: `/labs/caching` ([CachingLabConsole](../frontend/src/components/caching-lab/caching-lab-console.tsx))
+- **엔지니어링 실험실 화면**: `/labs/caching` ([CachingLabConsole](../frontend/src/features/caching-lab/components/caching-lab-console.tsx))
 - **1차 공식 참고 문헌**: [`references/docs/caching-strategy/`](../references/docs/caching-strategy/README.md) (45건 스냅샷), [`references/docs/http-rest-useful-patterns/`](../references/docs/http-rest-useful-patterns/README.md) (27건 스냅샷)
 
 ---
@@ -86,7 +86,7 @@ flowchart TD
 | **Stripe** (직접 실측) | `GET https://api.stripe.com/v1/balance` | `Cache-Control: no-cache, no-store`, `Vary: Origin` | [stripe-blog-ledger.md](../references/docs/caching-strategy/stripe-blog-ledger.md), [stripe-idempotent-requests.md](../references/docs/caching-strategy/stripe-idempotent-requests.md) |
 | **PayPal** (직접 실측) | `POST https://api-m.paypal.com/v1/oauth2/token` | `Cache-Control: max-age=0, no-cache, no-store, must-revalidate` | [rfc6749-oauth2-no-store.md](../references/docs/caching-strategy/rfc6749-oauth2-no-store.md) |
 | **Coinbase** (직접 실측) | `GET https://api.coinbase.com/v2/accounts` | `Cache-Control: no-store` | [owasp-wstg-browser-cache.md](../references/docs/caching-strategy/owasp-wstg-browser-cache.md) |
-| **Wise** (직접 실측) | `GET https://api.transferwise.com/v1/profiles` | `Cache-Control: private, no-cache, no-store, max-age=0`, `Pragma: no-cache` | [rfc9111-http-caching.md](../references/docs/caching-strategy/rfc9111-http-caching.md) |
+| **Wise** (직접 실측) | `GET https://api.transferwise.com/v1/profiles` | `Cache-Control: private, no-cache, no-store, max-age=0`, `Pragma: no-cache` | [rfc9111-http-caching.md](../references/docs/http-rest-rfc/rfc9111-http-caching.md) |
 | **OpenID FAPI 2.0 · UK Open Banking** | FAPI 2.0 Security Profile / UK OB v3.1.10 | Bearer 금융 API `no-store` 의무 · 100건 조회 평균 TTLB `<= 750 ms` 권고 | [fapi-2-0-security-profile.md](../references/docs/caching-strategy/fapi-2-0-security-profile.md), [openbanking-uk-rw-profile.md](../references/docs/caching-strategy/openbanking-uk-rw-profile.md) |
 | **Square Books · Valkey · 3-CDN** | Immutable Double-Entry / Client-Side Tracking / Cache-Tag | 마감 기간 스냅샷 분리 · Key-Only 무효화(0B) 후 Lazy Pull | [square-books-ledger.md](../references/docs/caching-strategy/square-books-ledger.md), [valkey-client-side-caching.md](../references/docs/caching-strategy/valkey-client-side-caching.md), [gcp-cloud-cdn-invalidation.md](../references/docs/caching-strategy/gcp-cloud-cdn-invalidation.md) |
 
