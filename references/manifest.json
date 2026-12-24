@@ -1136,6 +1136,78 @@
       "slug": "llmstxt-specification",
       "title": "llmstxt.org — The /llms.txt Generative Engine Optimization (GEO) Specification",
       "url": "https://llmstxt.org/"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "valkey-client-side-caching",
+      "title": "Valkey — Server-Assisted Client-Side Caching (CLIENT TRACKING Key-Only Invalidation)",
+      "url": "https://valkey.io/topics/client-side-caching/"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "redis-client-side-caching",
+      "title": "Redis — Server-Assisted Client-Side Caching (CLIENT TRACKING & NOLOOP)",
+      "url": "https://redis.io/docs/latest/develop/reference/client-side-caching/"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "gcp-cloud-cdn-invalidation",
+      "title": "Google Cloud CDN — Cache Invalidation Overview (Cache-Tag Key-Only Purge)",
+      "url": "https://docs.cloud.google.com/cdn/docs/cache-invalidation-overview"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "fastly-surrogate-keys",
+      "title": "Fastly — Working with Surrogate Keys (Key-Only Edge Purge + Origin Pull)",
+      "url": "https://www.fastly.com/documentation/guides/full-site-delivery/purging/working-with-surrogate-keys/"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "cloudflare-purge-by-tags",
+      "title": "Cloudflare — Purge Cache by Cache-Tags (Key-Only CDN Invalidation)",
+      "url": "https://developers.cloudflare.com/cache/how-to/purge-cache/purge-by-tags/"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "rfc6749-oauth2-no-store",
+      "title": "RFC 6749 — The OAuth 2.0 Authorization Framework (§5.1 Mandatory Cache-Control: no-store)",
+      "url": "https://www.rfc-editor.org/rfc/rfc6749.html"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "fapi-2-0-security-profile",
+      "title": "OpenID Financial-grade API (FAPI) 2.0 Security Profile — Final Specification",
+      "url": "https://openid.net/specs/fapi-security-profile-2_0-final.html"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "openbanking-uk-rw-profile",
+      "title": "UK Open Banking — Read/Write Data API Profile v3.1.10 (Financial API Standards)",
+      "url": "https://openbankinguk.github.io/read-write-api-site3/v3.1.10/profiles/read-write-data-api-profile.html"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "stripe-blog-ledger",
+      "title": "Stripe Engineering — Ledger: System for Tracking and Validating Money Movement",
+      "url": "https://stripe.dev/blog/ledger-stripe-system-for-tracking-and-validating-money-movement"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "square-books-ledger",
+      "title": "Square Engineering — Books: Immutable Double-Entry Accounting Database Service",
+      "url": "https://developer.squareup.com/blog/books-an-immutable-double-entry-accounting-database-service/"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "stripe-idempotent-requests",
+      "title": "Stripe API Docs — Idempotent Requests (Financial Write Consistency)",
+      "url": "https://docs.stripe.com/api/idempotent_requests"
+    },
+    {
+      "category": "caching-strategy",
+      "slug": "adyen-api-idempotency",
+      "title": "Adyen API Docs — API Idempotency (Payment Consistency & Deduplication)",
+      "url": "https://docs.adyen.com/development-resources/api-idempotency/"
     }
   ],
   "oss_clones": [
