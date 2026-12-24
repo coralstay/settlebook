@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-17'
-updated_date: '2026-12-20'
+updated_date: '2026-12-24'
 ---
 
 # ADR-0004: 2계층 외부 정본 3자 대사 및 비코드 장애 방어 아키텍처 (다음 마일스톤 M5)
@@ -13,12 +13,12 @@ updated_date: '2026-12-20'
 - **상태**: 적용 완료 (`Accepted & Implemented` · `V6` 마이그레이션 및 1인 운영자 즉시 실행 + 불변 감사 기본 모드 반영)
 - **일자**: 2026-12-17 (구현 완료: 2026-12-20)
 - **관련 코드**:
-  - [ReconciliationService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationService.java)
-  - [ReconciliationRepository.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationRepository.java)
-  - [ReconciliationSnapshot.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationSnapshot.java)
-  - [AccountingPeriodService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/accounting/AccountingPeriodService.java)
+  - [ReconciliationService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ReconciliationService.java)
+  - [ReconciliationRepository.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/infra/ReconciliationAggregationRepository.java)
+  - [ReconciliationSnapshot.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/domain/ReconciliationSnapshot.java)
+  - [AccountingPeriodService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/AccountingPeriodService.java)
   - [V6__accounting_period_close_and_external_recon_diffs.sql](../../backend/settlebook-api/src/main/resources/db/migration/V6__accounting_period_close_and_external_recon_diffs.sql)
-  - [VoucherDispatchService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/voucher/VoucherDispatchService.java)
+  - [VoucherDispatchService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/voucher/application/VoucherDispatchService.java)
 
 ---
 

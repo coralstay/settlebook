@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 경영진과 재무 운영자가 로그인 직후 당월 매출·수수료·순정산액과 대사·회로 차단기 현황을 한눈에 보되
 //   페이지 컴포넌트는 훅과 프레젠테이션 섹션 조합에만 집중하도록 분리한다.
@@ -18,13 +18,13 @@
 
 import Link from "next/link";
 import { Download, FlaskConical, RefreshCw } from "lucide-react";
-import { DailySalesTrendChart } from "@/components/overview/daily-sales-trend-chart";
-import { OverviewAbBanner } from "@/components/overview/overview-ab-banner";
-import { OverviewKpiCards } from "@/components/overview/overview-kpi-cards";
-import { PlatformAndStoreSidebar } from "@/components/overview/platform-and-store-sidebar";
-import { RecentLedgersTable } from "@/components/overview/recent-ledgers-table";
-import { useOverviewDashboard } from "@/components/overview/use-overview-dashboard";
-import { useTenantExperimentSlot } from "@/hooks/use-tenant-experiment-slot";
+import { DailySalesTrendChart } from "@/features/overview";
+import { OverviewAbBanner } from "@/features/overview";
+import { OverviewKpiCards } from "@/features/overview";
+import { PlatformAndStoreSidebar } from "@/features/overview";
+import { RecentLedgersTable } from "@/features/overview";
+import { useOverviewDashboard } from "@/features/overview";
+import { useTenantExperimentSlot } from "@/features/analytics";
 import { cn, monthStartKstIso, todayKstIso } from "@/lib/format";
 
 export default function OverviewPage() {

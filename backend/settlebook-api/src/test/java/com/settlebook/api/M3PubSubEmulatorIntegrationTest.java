@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-13'
+// updated_date: '2026-12-24'
 // ---
 // [왜] Pub/Sub 활성화 프로필에서 PubSubVoucherEventPublisher가 실제 Google Cloud Pub/Sub 에뮬레이터 토픽으로
 //   VoucherCreatedEvent를 발행하고 아웃박스 상태를 PUBLISHED로 전이하는지 실제 컨테이너 경계에서 검증한다.
@@ -28,13 +28,13 @@ import com.settlebook.api.domain.tenant.StoreEntity;
 import com.settlebook.api.domain.tenant.StoreRepository;
 import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
-import com.settlebook.api.ingestion.DeliveryEventIngestionService;
-import com.settlebook.api.outbox.OutboxRelayWorker;
-import com.settlebook.api.outbox.PubSubVoucherEventPublisher;
-import com.settlebook.api.outbox.VoucherCreatedEvent;
-import com.settlebook.api.outbox.VoucherEventPublisher;
-import com.settlebook.api.settlement.rule.SettlementRuleSpec;
-import com.settlebook.api.settlement.service.TenantRuleService;
+import com.settlebook.api.ingestion.application.DeliveryEventIngestionService;
+import com.settlebook.api.outbox.application.OutboxRelayWorker;
+import com.settlebook.api.outbox.infra.PubSubVoucherEventPublisher;
+import com.settlebook.api.outbox.domain.VoucherCreatedEvent;
+import com.settlebook.api.outbox.domain.VoucherEventPublisher;
+import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
+import com.settlebook.api.settlement.application.TenantRuleService;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import java.time.Instant;
 import java.util.List;

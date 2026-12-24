@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.settlebook.api.audit.application.SecurityAuditAnomalyAnalyzerTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-24T10:04:09.630Z" hostname="M1PRO-13.local" time="0.001">
+  <properties/>
+  <testcase name="formatsAuditLogsCsvWithUtf8BomAndFormulaInjectionNeutralization()" classname="com.settlebook.api.audit.application.SecurityAuditAnomalyAnalyzerTest" time="0.001"/>
+  <testcase name="returnsZeroAnomaliesForBenignDaytimeTraffic()" classname="com.settlebook.api.audit.application.SecurityAuditAnomalyAnalyzerTest" time="0.0"/>
+  <testcase name="detectsAllFiveAnomalyRulesAndSortsBySeverity()" classname="com.settlebook.api.audit.application.SecurityAuditAnomalyAnalyzerTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

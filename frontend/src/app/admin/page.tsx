@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 프랜차이즈 운영자가 6개 관리 탭을 단일 콘솔에서 운영하되 페이지 본문과 활성 탭 분기를
 //   명확히 나누어 각 컴포넌트의 순환 복잡도를 8 이하로 유지한다.
@@ -17,15 +17,15 @@
 "use client";
 
 import { Activity, Building2, KeyRound, Lock, Palette, RefreshCw, ShieldCheck, Users } from "lucide-react";
-import { ComplianceAuditTab } from "@/components/admin/compliance-audit-tab";
-import { OpsTab } from "@/components/admin/ops-tab";
-import { SecretsTab } from "@/components/admin/secrets-tab";
-import { StoresTab } from "@/components/admin/stores-tab";
-import { UiProfileTab } from "@/components/admin/ui-profile-tab";
-import { useAdminConsole, type AdminTabId } from "@/components/admin/use-admin-console";
-import { UsersTab } from "@/components/admin/users-tab";
-import { PageContextGuide } from "@/components/page-context-guide";
-import { ADMIN_CONTEXT_GUIDE } from "@/components/page-context-guides";
+import { ComplianceAuditTab } from "@/features/admin";
+import { OpsTab } from "@/features/admin";
+import { SecretsTab } from "@/features/admin";
+import { StoresTab } from "@/features/admin";
+import { UiProfileTab } from "@/features/admin";
+import { useAdminConsole, type AdminTabId } from "@/features/admin";
+import { UsersTab } from "@/features/admin";
+import { PageContextGuide } from "@/components/common/page-context-guide";
+import { ADMIN_CONTEXT_GUIDE } from "@/components/common/page-context-guides";
 import { cn } from "@/lib/format";
 
 const ADMIN_TABS: readonly { id: AdminTabId; label: string; icon: typeof Building2 }[] = [

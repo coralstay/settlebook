@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 프론트엔드 UX 태깅과 OpenFeature A/B 통계 리포트 조합 화면에서 상단 제어 바를
 //   UxAnalyticsToolbar로 분리해 페이지 본문의 순환 복잡도를 7 이하로 유지한다.
@@ -16,14 +16,14 @@
 
 "use client";
 
-import { AbComparisonPanel } from "@/components/analytics/ab-comparison-panel";
-import { AcquisitionFunnelCard } from "@/components/analytics/acquisition-funnel-card";
-import { ExperimentRolloutControlCard } from "@/components/analytics/experiment-rollout-control-card";
-import { LiveTagStreamCard } from "@/components/analytics/live-tag-stream-card";
-import { SampleSizeCalculatorCard } from "@/components/analytics/sample-size-calculator-card";
-import { TenantExperimentRegistryCard } from "@/components/analytics/tenant-experiment-registry-card";
-import { useUxAbReport } from "@/components/analytics/use-ux-ab-report";
-import { UxAnalyticsToolbar } from "@/components/analytics/ux-analytics-toolbar";
+import { AbComparisonPanel } from "@/features/analytics";
+import { AcquisitionFunnelCard } from "@/features/analytics";
+import { ExperimentRolloutControlCard } from "@/features/analytics";
+import { LiveTagStreamCard } from "@/features/analytics";
+import { SampleSizeCalculatorCard } from "@/features/analytics";
+import { TenantExperimentRegistryCard } from "@/features/analytics";
+import { useUxAbReport } from "@/features/analytics";
+import { UxAnalyticsToolbar } from "@/features/analytics";
 
 function resolveReportLists(report: ReturnType<typeof useUxAbReport>["report"]) {
   if (report === null) {

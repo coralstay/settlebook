@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 필터 칩 순서와 선택 상태가 조회 인자와 어긋나거나, 전송 완료 전표에 재전송 버튼이 보이거나, 읽기 전용 사용자가
 //   재전송을 누를 수 있으면 회계 전표가 중복 전송될 수 있다.
@@ -17,7 +17,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { apiClient } from "@/api/client";
-import { useAuth } from "@/components/auth-provider";
+import { useAuth } from "@/features/auth";
 import { authValue, bodyRows, firstCellTexts, headerTexts, makeCircuitBreaker, makeVoucher } from "@/test/fixtures";
 import VouchersPage from "./page";
 
@@ -29,7 +29,7 @@ const api = vi.hoisted(() => ({
   generateDailyBatchVouchers: vi.fn<typeof apiClient.generateDailyBatchVouchers>(),
 }));
 
-vi.mock("@/components/auth-provider", () => ({ useAuth: vi.fn() }));
+vi.mock("@/features/auth", () => ({ useAuth: vi.fn() }));
 vi.mock("@/api/client", () => ({ apiClient: api }));
 
 const listVouchers = api.listVouchers;

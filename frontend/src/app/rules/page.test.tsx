@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 신규 규칙 버전을 저장하면 즉시 발효 시각(현재)으로 생성되고 이력 맨 위가 ACTIVE로 바뀌어야 하며, 분개 미리보기는
 //   서버가 준 라인 번호 순서 그대로 차변·대변을 보여 줘야 한다.
@@ -19,7 +19,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { apiClient } from "@/api/client";
 import type { SettlementCalculationResult } from "@/api/types";
-import { useAuth } from "@/components/auth-provider";
+import { useAuth } from "@/features/auth";
 import { authValue, headerTexts, makeLine, makeRule, makeRuleSpec } from "@/test/fixtures";
 import RulesPage from "./page";
 
@@ -29,7 +29,7 @@ const api = vi.hoisted(() => ({
   previewSettlement: vi.fn<typeof apiClient.previewSettlement>(),
 }));
 
-vi.mock("@/components/auth-provider", () => ({ useAuth: vi.fn() }));
+vi.mock("@/features/auth", () => ({ useAuth: vi.fn() }));
 vi.mock("@/api/client", () => ({ apiClient: api }));
 
 function versions(): string[] {

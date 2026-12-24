@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.security.JwtKeyConfigTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-24T06:31:56.826Z" hostname="M1PRO-13.local" time="0.319">
-  <properties/>
-  <testcase name="failsFastWhenKeysMissingInProdOrNonDemoServerlessProfile()" classname="com.settlebook.api.security.JwtKeyConfigTest" time="0.064"/>
-  <testcase name="supportsZeroDowntimeJwksKidRotationRejectsForgedKeysAndPublishesPublicKeysOnly()" classname="com.settlebook.api.security.JwtKeyConfigTest" time="0.255"/>
-  <system-out><![CDATA[2026-12-24T15:31:56.828+09:00  WARN 12115 --- [    Test worker] [                                                 ] c.settlebook.api.security.JwtKeyConfig   : RS256 PEM keys not configured; generating ephemeral 2048-bit RSA keypair for non-prod environment
-]]></system-out>
-  <system-err><![CDATA[]]></system-err>
-</testsuite>

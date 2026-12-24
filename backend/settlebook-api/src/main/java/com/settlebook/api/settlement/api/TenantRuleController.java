@@ -16,11 +16,11 @@
 
 package com.settlebook.api.settlement.api;
 
-import com.settlebook.api.caching.CacheLookupResult;
-import com.settlebook.api.settlement.engine.SettlementCalculationResult;
-import com.settlebook.api.settlement.engine.SettlementOrderInput;
-import com.settlebook.api.settlement.rule.SettlementRuleSpec;
-import com.settlebook.api.settlement.service.TenantRuleService;
+import com.settlebook.api.caching.domain.CacheLookupResult;
+import com.settlebook.api.settlement.domain.engine.SettlementCalculationResult;
+import com.settlebook.api.settlement.domain.engine.SettlementOrderInput;
+import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
+import com.settlebook.api.settlement.application.TenantRuleService;
 import com.settlebook.api.tenancy.TenantContext;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;

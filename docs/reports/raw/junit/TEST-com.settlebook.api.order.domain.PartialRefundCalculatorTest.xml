@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.settlebook.api.order.domain.PartialRefundCalculatorTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-24T10:04:18.129Z" hostname="M1PRO-13.local" time="0.002">
+  <properties/>
+  <testcase name="clearsFinalInstallmentVatResidualAndUsesPostCouponTaxableBasisForMixedOrders()" classname="com.settlebook.api.order.domain.PartialRefundCalculatorTest" time="0.0"/>
+  <testcase name="proratesMixedTaxableAndExemptGoodsWithoutFloatingPointAndRespectsVatCap()" classname="com.settlebook.api.order.domain.PartialRefundCalculatorTest" time="0.0"/>
+  <testcase name="rejectsNonPositiveOrOverRefundAndNonRefundableOrders()" classname="com.settlebook.api.order.domain.PartialRefundCalculatorTest" time="0.001"/>
+  <testcase name="clearsFinalInstallmentVatResidualAcrossRoundingAndPromotionExpenseModels()" classname="com.settlebook.api.order.domain.PartialRefundCalculatorTest" time="0.0"/>
+  <testcase name="splitsGoodsAndDeliveryRefundAndTransitionsToCancelledAtZeroRemaining()" classname="com.settlebook.api.order.domain.PartialRefundCalculatorTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

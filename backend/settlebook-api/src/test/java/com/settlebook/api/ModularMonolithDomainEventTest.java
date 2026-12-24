@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 인증·테넌트 관리 컨텍스트가 분석·실험 컨텍스트와 직접 결합하지 않고 도메인 이벤트를 통해 안전하게
 //   신원 연결 및 초기 구성을 연동하려면 이벤트 불변식과 실제 커밋 후 발행 동작을 자동 테스트로 보증해야 한다.
@@ -19,11 +19,11 @@ package com.settlebook.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.settlebook.api.admin.AdminViews;
-import com.settlebook.api.admin.TenantOnboardingService;
+import com.settlebook.api.admin.application.AdminViews;
+import com.settlebook.api.admin.application.TenantOnboardingService;
 import com.settlebook.api.kernel.event.TenantOnboardedEvent;
 import com.settlebook.api.kernel.event.UserAuthenticatedEvent;
-import com.settlebook.api.security.AuthService;
+import com.settlebook.api.security.application.AuthService;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;

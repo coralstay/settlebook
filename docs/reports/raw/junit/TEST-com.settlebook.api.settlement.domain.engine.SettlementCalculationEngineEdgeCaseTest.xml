@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.settlebook.api.settlement.domain.engine.SettlementCalculationEngineEdgeCaseTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-24T10:04:19.389Z" hostname="M1PRO-13.local" time="0.005">
+  <properties/>
+  <testcase name="[1] roundingMode = HALF_UP" classname="com.settlebook.api.settlement.domain.engine.SettlementCalculationEngineEdgeCaseTest" time="0.001"/>
+  <testcase name="[2] roundingMode = FLOOR_KRW" classname="com.settlebook.api.settlement.domain.engine.SettlementCalculationEngineEdgeCaseTest" time="0.0"/>
+  <testcase name="[3] roundingMode = CEIL_KRW" classname="com.settlebook.api.settlement.domain.engine.SettlementCalculationEngineEdgeCaseTest" time="0.0"/>
+  <testcase name="fullVatExemptOrderWithMerchantCouponReducesExemptSalesWithoutImbalance()" classname="com.settlebook.api.settlement.domain.engine.SettlementCalculationEngineEdgeCaseTest" time="0.0"/>
+  <testcase name="fullMerchantCouponProducesNegativeReceivableBalancedByPayableAccount()" classname="com.settlebook.api.settlement.domain.engine.SettlementCalculationEngineEdgeCaseTest" time="0.0"/>
+  <testcase name="cutoffBoundaryExactSecondSwitchesBusinessDate()" classname="com.settlebook.api.settlement.domain.engine.SettlementCalculationEngineEdgeCaseTest" time="0.0"/>
+  <testcase name="invalidRuleAndOrderInputsFailFastWithIllegalArgumentException()" classname="com.settlebook.api.settlement.domain.engine.SettlementCalculationEngineEdgeCaseTest" time="0.001"/>
+  <testcase name="multiTierProgressiveRoyaltyAcrossThreeBracketsCalculatesExactSlices()" classname="com.settlebook.api.settlement.domain.engine.SettlementCalculationEngineEdgeCaseTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

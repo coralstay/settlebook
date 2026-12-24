@@ -442,7 +442,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 
 | 파일 경로 | 적용 내용 |
 | :--- | :--- |
-| [`backend/settlebook-api/src/test/java/com/settlebook/api/settlement/engine/SettlementPropertyBasedTest.java`](../../backend/settlebook-api/src/test/java/com/settlebook/api/settlement/engine/SettlementPropertyBasedTest.java) | 2,500+ 무작위 정산 시나리오에서 차변합=대변합 및 원단위 보존 불변식 검증 |
+| [`backend/settlebook-api/src/test/java/com/settlebook/api/settlement/domain/engine/SettlementPropertyBasedTest.java`](../../backend/settlebook-api/src/test/java/com/settlebook/api/settlement/domain/engine/SettlementPropertyBasedTest.java) | 2,500+ 무작위 정산 시나리오에서 차변합=대변합 및 원단위 보존 불변식 검증 |
 
 ### 공식 문서 세부 기술 절
 

@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-20'
-updated_date: '2026-12-21'
+updated_date: '2026-12-24'
 ---
 
 # Settlebook 사이트 신뢰성 공학(Site Reliability Engineering) 운영 기준 명세서
@@ -101,10 +101,10 @@ Google SRE 워크북 제5장([Alerting on SLOs](https://sre.google/workbook/aler
 Cloud Run 서버리스 프로필(`application-serverless.yaml`)은 스케일-투-제로(`min_instance_count=0`)를 위해 인프로세스 스프링 스케줄러(`SETTLEBOOK_SCHEDULING_ENABLED=false`)를 비활성화합니다. 따라서 `MaintenanceRetentionWorker`의 `@Scheduled(cron = "0 15 3 * * *")`가 자동 실행되지 않으며, 이를 방치하면 6시간 주기 합성 트래픽과 로그인 세션이 쌓여 `Cloud SQL db-f1-micro`의 `20 GB` 디스크와 인덱스가 장기 팽창합니다.
 
 ### 4.2 보존 기준 및 자동 실행 명세 (How)
-- **관리자 API 엔드포인트**: `POST /api/v1/admin/maintenance/retention` ([MaintenanceController.java](../backend/settlebook-api/src/main/java/com/settlebook/api/maintenance/MaintenanceController.java))
+- **관리자 API 엔드포인트**: `POST /api/v1/admin/maintenance/retention` ([MaintenanceController.java](../backend/settlebook-api/src/main/java/com/settlebook/api/maintenance/api/MaintenanceController.java))
   - 권한 및 테넌트 격리: `@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")`, 응답 헤더 `Cache-Control: no-store, private`. `TENANT_ADMIN` 호출 시 본인 테넌트의 만료 토큰·발행 완료 아웃박스만 정리하며, 전역 정리는 `SUPER_ADMIN`으로 제한합니다.
   - 반환 계약 (`RetentionPurgeSummary`): `purgedExpiredRefreshTokens`, `purgedPublishedOutboxEvents`, `missingUpcomingPartitions`, `stepErrors`, `executedAt`.
-- **보존·점검 규칙 ([MaintenanceRetentionWorker.java](../backend/settlebook-api/src/main/java/com/settlebook/api/maintenance/MaintenanceRetentionWorker.java))**:
+- **보존·점검 규칙 ([MaintenanceRetentionWorker.java](../backend/settlebook-api/src/main/java/com/settlebook/api/maintenance/application/MaintenanceRetentionWorker.java))**:
 
 | 대상 테이블 / 항목 | 보존·점검 기준 | 배치 상한 (1회 실행) | 불변성·안전 경계 |
 | :--- | :---: | :---: | :--- |
@@ -146,7 +146,7 @@ Cloud Run 서버리스 프로필(`application-serverless.yaml`)은 스케일-투
 
 Google SRE 도서 제21장([Handling Overload](https://sre.google/sre-book/handling-overload/))과 `System Design Interview`·`HTTP 완벽 가이드`의 부하 차단(Load Shedding) 원칙에 따라, 외부 유료 Redis나 월 `$18+` 상시 로드밸런서 없이 애플리케이션과 게이트웨이 경계에서 다층 방어를 적용합니다.
 
-### 6.1 3등급 토큰 버킷 요청 속도 제한 ([ApiRateLimitFilter.java](../backend/settlebook-api/src/main/java/com/settlebook/api/security/ApiRateLimitFilter.java))
+### 6.1 3등급 토큰 버킷 요청 속도 제한 ([ApiRateLimitFilter.java](../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/ApiRateLimitFilter.java))
 - **구현 원리**: 순수 `JDK` 정수 나노초 토큰 버킷(`ConcurrentHashMap`, 외부 의존성 0건), `server.forward-headers-strategy: framework`로 프록시 전달 클라이언트 IP 기준 격리, `maxTrackedClients = 10,000` 상한 및 10분 경과 미사용 버킷 정리로 메모리 고갈(OOM) 차단.
 - **표준 응답 계약**: 모든 평가 응답에 `X-RateLimit-Limit`, `X-RateLimit-Remaining` 헤더를 포함하고, 초과 시 `RFC 9457` `application/problem+json` `HTTP 429 Too Many Requests` + `Retry-After` 헤더를 반환하며 `settlebook.rate_limit.rejected.total{tier=...}` `Micrometer` 카운터를 증가시킵니다.
 

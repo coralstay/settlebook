@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 응답 로그는 가장 최근 발송이 맨 위에 와야 하고 8건까지만 남아야 하며, 로그 키가 시각에 묶여 있으면 같은
 //   밀리초에 연달아 발송될 때 React 키가 겹쳐 로그가 사라지거나 순서가 꼬인다.
@@ -18,7 +18,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { apiClient } from "@/api/client";
 import type { DispatchResult } from "@/api/types";
-import { useAuth } from "@/components/auth-provider";
+import { useAuth } from "@/features/auth";
 import { authValue } from "@/test/fixtures";
 import SimulatorPage from "./page";
 
@@ -28,7 +28,7 @@ const api = vi.hoisted(() => ({
   dispatchSimulatedWebhook: vi.fn<typeof apiClient.dispatchSimulatedWebhook>(),
 }));
 
-vi.mock("@/components/auth-provider", () => ({ useAuth: vi.fn() }));
+vi.mock("@/features/auth", () => ({ useAuth: vi.fn() }));
 vi.mock("@/api/client", () => ({ apiClient: api }));
 
 const DISPATCHED: DispatchResult = {

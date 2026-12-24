@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 비인증 공개 테넌트 진입(/api/v1/public/*)에서 유입 경로 매개변수와 Referrer를 안전하게 기록하고,
 //   로그인 시 X-Settlebook-Visitor 헤더와 UserAuthenticatedEvent를 통해 신원 연결(Identity Stitching) 및
@@ -29,7 +29,7 @@ import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
-import com.settlebook.api.security.AuthController;
+import com.settlebook.api.security.api.AuthController;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;

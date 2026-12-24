@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 동시성 최적화와 2계층 외부 정본 3자 대사 개선 전후의 실제 지연·외부 호출 증폭·거짓 경보율·결함 탐지율을
 //   추측이 아닌 실제 PostgreSQL 18 측정 수치로 비교 검증해야 한다.
@@ -24,13 +24,13 @@ import com.settlebook.api.domain.tenant.StoreEntity;
 import com.settlebook.api.domain.tenant.StoreRepository;
 import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
-import com.settlebook.api.ingestion.DeliveryEventIngestionService;
-import com.settlebook.api.reconciliation.ExternalReconciliationEvaluator;
-import com.settlebook.api.reconciliation.ReconciliationService;
-import com.settlebook.api.settlement.rule.SettlementRuleSpec;
-import com.settlebook.api.settlement.service.TenantRuleService;
+import com.settlebook.api.ingestion.application.DeliveryEventIngestionService;
+import com.settlebook.api.reconciliation.application.ExternalReconciliationEvaluator;
+import com.settlebook.api.reconciliation.application.ReconciliationService;
+import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
+import com.settlebook.api.settlement.application.TenantRuleService;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
-import com.settlebook.api.voucher.VoucherDispatchService;
+import com.settlebook.api.voucher.application.VoucherDispatchService;
 import com.sun.net.httpserver.HttpServer;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.io.IOException;

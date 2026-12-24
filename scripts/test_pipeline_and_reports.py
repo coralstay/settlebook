@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-20'
+# updated_date: '2026-12-24'
 # ---
 # [왜] Settlebook의 Terraform 오프라인 비용 가드레일, 기계 리포트 파서·변조 차단기, GitHub Actions CI/CD·보안·주간 리포트
 #   워크플로가 편집 과정에서 퇴행하지 않도록 외부 라이브러리 없이 표준 라이브러리 단위 테스트로 상시 검증한다.
@@ -861,9 +861,9 @@ class CiCdPipelineContractTest(unittest.TestCase):
         self.assertIn("deletion_protection = var.db_deletion_protection", cloudsql_tf)
 
         for required_file in (
-            "backend/settlebook-api/src/main/java/com/settlebook/api/maintenance/MaintenanceController.java",
-            "backend/settlebook-api/src/main/java/com/settlebook/api/security/ApiRateLimitFilter.java",
-            "backend/settlebook-api/src/main/java/com/settlebook/api/security/RateLimitProperties.java",
+            "backend/settlebook-api/src/main/java/com/settlebook/api/maintenance/api/MaintenanceController.java",
+            "backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/ApiRateLimitFilter.java",
+            "backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/config/RateLimitProperties.java",
             "scripts/run_cloudsql_restore_drill.py",
             "scripts/test_run_cloudsql_restore_drill.py",
         ):

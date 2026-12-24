@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 커스텀 발송기(CustomWebhookForm)·장애 주입기(ChaosInjectorCard)·응답 콘솔(LiveResponseConsole)을
 //   각각 분리해 페이지 컴포넌트를 100줄 미만의 선언적 조합으로 단순화한다.
@@ -17,13 +17,13 @@
 
 import Link from "next/link";
 import { ArrowLeft, Compass, FileSpreadsheet } from "lucide-react";
-import { PageContextGuide } from "@/components/page-context-guide";
-import { SIMULATOR_CONTEXT_GUIDE } from "@/components/page-context-guides";
-import { ChaosInjectorCard } from "@/components/simulator/chaos-injector-card";
-import { CustomWebhookForm } from "@/components/simulator/custom-webhook-form";
-import { LiveResponseConsole } from "@/components/simulator/live-response-console";
-import { useSimulatorDeck } from "@/components/simulator/use-simulator-deck";
-import { WebhookPresetGrid } from "@/components/simulator/webhook-preset-grid";
+import { PageContextGuide } from "@/components/common/page-context-guide";
+import { SIMULATOR_CONTEXT_GUIDE } from "@/components/common/page-context-guides";
+import { ChaosInjectorCard } from "@/features/simulator";
+import { CustomWebhookForm } from "@/features/simulator";
+import { LiveResponseConsole } from "@/features/simulator";
+import { useSimulatorDeck } from "@/features/simulator";
+import { WebhookPresetGrid } from "@/features/simulator";
 
 export default function SimulatorPage() {
   const deck = useSimulatorDeck();

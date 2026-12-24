@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.settlebook.api.settlement.domain.engine.SettlementPropertyBasedTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-24T10:04:19.396Z" hostname="M1PRO-13.local" time="0.063">
+  <properties/>
+  <testcase name="doubleEntryBalanceAndZeroWonConservationAlwaysHold()" classname="com.settlebook.api.settlement.domain.engine.SettlementPropertyBasedTest" time="0.017"/>
+  <testcase name="progressiveRoyaltyIsBoundedBetweenMinAndMaxTierRates()" classname="com.settlebook.api.settlement.domain.engine.SettlementPropertyBasedTest" time="0.015"/>
+  <testcase name="completedAndCancelledDailySettlementDeltasAlwaysCancelToZero()" classname="com.settlebook.api.settlement.domain.engine.SettlementPropertyBasedTest" time="0.012"/>
+  <testcase name="reversalAlwaysNetsEveryAccountToZeroWon()" classname="com.settlebook.api.settlement.domain.engine.SettlementPropertyBasedTest" time="0.016"/>
+  <testcase name="accountingVoucherDeadLettersExactlyAtMaxAttemptThreshold()" classname="com.settlebook.api.settlement.domain.engine.SettlementPropertyBasedTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

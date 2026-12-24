@@ -16,12 +16,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "@/api/client";
-import { useAuth } from "@/components/auth-provider";
+import { useAuth } from "@/features/auth";
 import { makeCacheBenchmarkResult, makeCachingTelemetry, TENANT_ID } from "@/test/builders";
 import { authValue } from "@/test/fixtures";
 import CachingLabPage from "./page";
 
-vi.mock("@/components/auth-provider", () => ({ useAuth: vi.fn() }));
+vi.mock("@/features/auth", () => ({ useAuth: vi.fn() }));
 
 describe("CachingLabPage", () => {
   beforeEach(() => {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 코드 감사에서 발견된 P0·P1 결함 7개 축이 실제 PostgreSQL 18(Flyway V1~V8, RLS, 불변 트리거)과
 //   HTTP 보안 체인 아래에서 재발하지 않음을 통합 회귀 테스트로 고정해야 한다.
@@ -36,17 +36,17 @@ import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
-import com.settlebook.api.ingestion.DeliveryEventIngestionService;
+import com.settlebook.api.ingestion.application.DeliveryEventIngestionService;
 import com.settlebook.api.kernel.OutboxStatus;
-import com.settlebook.api.maintenance.MaintenanceRetentionWorker;
-import com.settlebook.api.order.OrderSearchCriteria;
-import com.settlebook.api.order.OrderService;
-import com.settlebook.api.outbox.OutboxRelayWorker;
-import com.settlebook.api.reconciliation.ReconciliationService;
-import com.settlebook.api.settlement.rule.SettlementRuleSpec;
-import com.settlebook.api.settlement.service.TenantRuleService;
+import com.settlebook.api.maintenance.application.MaintenanceRetentionWorker;
+import com.settlebook.api.order.application.OrderSearchCriteria;
+import com.settlebook.api.order.application.OrderService;
+import com.settlebook.api.outbox.application.OutboxRelayWorker;
+import com.settlebook.api.reconciliation.application.ReconciliationService;
+import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
+import com.settlebook.api.settlement.application.TenantRuleService;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
-import com.settlebook.api.voucher.VoucherDispatchService;
+import com.settlebook.api.voucher.application.VoucherDispatchService;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;

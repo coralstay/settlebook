@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-20'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 매장·사용자·웹훅 비밀키 로테이션과 운영 상태 점검이 테넌트 격리(RLS/tenantId)·RBAC(FINANCE_VIEWER 403)·
 //   최후 활성 TENANT_ADMIN 비활성화 차단(단일·6스레드 병렬 경합)과 비밀키 즉시 회전(구키 401/신키 202) 불변식을
@@ -28,7 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.settlebook.api.admin.AdminService;
+import com.settlebook.api.admin.application.AdminService;
 import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;
 import com.settlebook.api.domain.auth.TenantWebhookSecretRepository;
 import com.settlebook.api.domain.tenant.StoreEntity;
@@ -37,9 +37,9 @@ import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
-import com.settlebook.api.security.WebhookHmacSigner;
-import com.settlebook.api.settlement.rule.SettlementRuleSpec;
-import com.settlebook.api.settlement.service.TenantRuleService;
+import com.settlebook.api.security.infra.crypto.WebhookHmacSigner;
+import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
+import com.settlebook.api.settlement.application.TenantRuleService;
 import com.settlebook.api.tenancy.TenantTransactionExecutor;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 프론트엔드에서도 잘못된 패턴(UI 계층의 원시 fetch, localStorage 토큰 저장, 외부 QR API 호출,
 //   타입 검사 우회 주석, 450줄 초과 거대 컴포넌트)을 리뷰 기억에 의존하지 않고 테스트로 자동 차단한다.
@@ -43,6 +43,7 @@ function isUiFile(absPath: string): boolean {
   const rel = path.relative(SRC_ROOT, absPath);
   return (
     (rel.startsWith(`components${path.sep}`) ||
+      rel.startsWith(`features${path.sep}`) ||
       rel.startsWith(`hooks${path.sep}`) ||
       rel.startsWith(`app${path.sep}`)) &&
     !rel.startsWith(`app${path.sep}api${path.sep}`) &&
@@ -97,7 +98,7 @@ describe("Frontend architectural boundaries (Lauren Tan mechanical guardrails)",
   it("restricts localStorage exclusively to theme persistence (never JWT/session tokens)", () => {
     const allowedLocalStorageFiles = new Set([
       path.join("app", "layout.tsx"),
-      path.join("components", "theme-provider.tsx"),
+      path.join("components", "providers", "theme-provider.tsx"),
     ]);
     const violations: string[] = [];
     for (const file of prodFiles) {
@@ -181,5 +182,79 @@ describe("Frontend architectural boundaries (Lauren Tan mechanical guardrails)",
     ];
     const missing = requiredSeoGeoPaths.filter((p) => !existsSync(p));
     expect(missing).toEqual([]);
+  });
+
+  // =========================================================================
+  // Bulletproof React F1 Directory & Public API Boundaries (ADR-0008)
+  // =========================================================================
+
+  it("enforces Bulletproof React Public API barrels (no cross-feature or app deep imports into feature internals)", () => {
+    const violations: string[] = [];
+    const deepImportRe = /from\s+["']@\/features\/([^/"']+)\/(components|hooks|model)\/[^"']+["']/g;
+    for (const file of prodFiles) {
+      const rel = path.relative(SRC_ROOT, file).split(path.sep).join("/");
+      const ownFeatureMatch = /^features\/([^/]+)\//.exec(rel);
+      const ownFeature = ownFeatureMatch?.[1] ?? null;
+      const code = stripLineComments(readFileSync(file, "utf-8"));
+      for (const match of code.matchAll(deepImportRe)) {
+        const targetFeature = match[1];
+        if (targetFeature && targetFeature !== ownFeature) {
+          violations.push(`${rel} -> @/features/${targetFeature}/${match[2]}/...`);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("forbids reverse dependencies from shared layers (common/providers/hooks/lib/api) into src/features", () => {
+    const violations: string[] = [];
+    const sharedPrefixes = [
+      "components/common/",
+      "components/providers/",
+      "hooks/",
+      "lib/",
+      "api/",
+    ];
+    for (const file of prodFiles) {
+      const rel = path.relative(SRC_ROOT, file).split(path.sep).join("/");
+      if (!sharedPrefixes.some((prefix) => rel.startsWith(prefix))) {
+        continue;
+      }
+      const code = stripLineComments(readFileSync(file, "utf-8"));
+      if (/from\s+["']@\/features\//.test(code)) {
+        violations.push(rel);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps src/components root organized under layout, providers, or common (zero flat root files)", () => {
+    const componentsRoot = path.join(SRC_ROOT, "components");
+    const strayRootFiles = readdirSync(componentsRoot, { withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name);
+    expect(strayRootFiles).toEqual([]);
+  });
+
+  it("enforces Bulletproof React segment purity inside src/features (components=.tsx, hooks=use-*.ts, model=pure .ts)", () => {
+    const violations: string[] = [];
+    for (const file of prodFiles) {
+      const rel = path.relative(SRC_ROOT, file).split(path.sep).join("/");
+      const match = /^features\/[^/]+\/(components|hooks|model)\/([^/]+)$/.exec(rel);
+      if (!match) {
+        continue;
+      }
+      const [, segment, fileName] = match;
+      if (segment === "components" && !fileName?.endsWith(".tsx")) {
+        violations.push(`${rel} (components segment must contain .tsx UI files only)`);
+      }
+      if (segment === "hooks" && !(fileName?.startsWith("use-") && fileName.endsWith(".ts"))) {
+        violations.push(`${rel} (hooks segment must contain use-*.ts files only)`);
+      }
+      if (segment === "model" && !fileName?.endsWith(".ts")) {
+        violations.push(`${rel} (model segment must contain pure .ts files only)`);
+      }
+    }
+    expect(violations).toEqual([]);
   });
 });

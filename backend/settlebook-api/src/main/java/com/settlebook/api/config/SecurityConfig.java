@@ -19,12 +19,12 @@
 
 package com.settlebook.api.config;
 
-import com.settlebook.api.security.ApiRateLimitFilter;
-import com.settlebook.api.security.JwtTenantContextFilter;
-import com.settlebook.api.security.RateLimitProperties;
-import com.settlebook.api.security.SecurityProperties;
-import com.settlebook.api.security.WebhookCredentialResolver;
-import com.settlebook.api.security.WebhookSignatureVerificationFilter;
+import com.settlebook.api.security.infra.filter.ApiRateLimitFilter;
+import com.settlebook.api.security.infra.filter.JwtTenantContextFilter;
+import com.settlebook.api.security.infra.config.RateLimitProperties;
+import com.settlebook.api.security.application.SecurityProperties;
+import com.settlebook.api.security.application.WebhookCredentialResolver;
+import com.settlebook.api.security.infra.filter.WebhookSignatureVerificationFilter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.util.Arrays;

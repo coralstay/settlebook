@@ -32,15 +32,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.settlebook.api.config.GlobalExceptionHandler;
-import com.settlebook.api.reconciliation.SettlementReportController;
-import com.settlebook.api.reconciliation.SettlementReportService;
-import com.settlebook.api.security.AccountSecurityService;
-import com.settlebook.api.security.AuthController;
-import com.settlebook.api.security.AuthService;
-import com.settlebook.api.security.SecurityProperties;
+import com.settlebook.api.reconciliation.api.SettlementReportController;
+import com.settlebook.api.reconciliation.application.SettlementReportService;
+import com.settlebook.api.security.application.AccountSecurityService;
+import com.settlebook.api.security.api.AuthController;
+import com.settlebook.api.security.application.AuthService;
+import com.settlebook.api.security.application.SecurityProperties;
 import com.settlebook.api.settlement.api.TenantRuleController;
-import com.settlebook.api.settlement.rule.SettlementRuleSpec;
-import com.settlebook.api.settlement.service.TenantRuleService;
+import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
+import com.settlebook.api.settlement.application.TenantRuleService;
 import com.settlebook.api.tenancy.TenantContext;
 import java.time.Clock;
 import java.time.Duration;

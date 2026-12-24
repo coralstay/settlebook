@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 고객사별 상이한 정산 정책을 버전 스냅샷으로 관리하고 발효 전 분개를 시뮬레이션하는 화면을
 //   훅과 하위 컴포넌트 조합으로 간결하게 유지한다.
@@ -17,12 +17,12 @@
 "use client";
 
 import { Lock, Plus } from "lucide-react";
-import { PageContextGuide } from "@/components/page-context-guide";
-import { RULES_CONTEXT_GUIDE } from "@/components/page-context-guides";
-import { RuleVersionCreateForm } from "@/components/rules/rule-version-create-form";
-import { RuleVersionHistoryList } from "@/components/rules/rule-version-history-list";
-import { SettlementPreviewSimulator } from "@/components/rules/settlement-preview-simulator";
-import { useRulesConsole } from "@/components/rules/use-rules-console";
+import { PageContextGuide } from "@/components/common/page-context-guide";
+import { RULES_CONTEXT_GUIDE } from "@/components/common/page-context-guides";
+import { RuleVersionCreateForm } from "@/features/rules";
+import { RuleVersionHistoryList } from "@/features/rules";
+import { SettlementPreviewSimulator } from "@/features/rules";
+import { useRulesConsole } from "@/features/rules";
 
 export default function RulesPage() {
   const consoleState = useRulesConsole();

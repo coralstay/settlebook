@@ -72,9 +72,9 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 
 | 파일 경로 | 적용 내용 |
 | :--- | :--- |
-| [`frontend/src/components/auth-provider.tsx`](../../frontend/src/components/auth-provider.tsx) | React Context + BroadcastChannel + Web Locks API 기반 다중 탭 세션 동기화 |
-| [`frontend/src/components/console-shell.tsx`](../../frontend/src/components/console-shell.tsx) | 인증 하이드레이션 가드, 반응형 사이드바, 권한별 메뉴 분기 |
-| [`frontend/src/components/feature-gate.tsx`](../../frontend/src/components/feature-gate.tsx) | /api/v1/capabilities 응답 기반 선언적 기능 플래그 렌더링 제어 |
+| [`frontend/src/features/auth/components/auth-provider.tsx`](../../frontend/src/features/auth/components/auth-provider.tsx) | React Context + BroadcastChannel + Web Locks API 기반 다중 탭 세션 동기화 |
+| [`frontend/src/components/layout/console-shell.tsx`](../../frontend/src/components/layout/console-shell.tsx) | 인증 하이드레이션 가드, 반응형 사이드바, 권한별 메뉴 분기 |
+| [`frontend/src/components/providers/feature-gate.tsx`](../../frontend/src/components/providers/feature-gate.tsx) | /api/v1/capabilities 응답 기반 선언적 기능 플래그 렌더링 제어 |
 
 ### 공식 문서 세부 기술 절
 
@@ -157,7 +157,7 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 
 | 파일 경로 | 적용 내용 |
 | :--- | :--- |
-| [`frontend/src/components/overview/daily-sales-trend-chart.tsx`](../../frontend/src/components/overview/daily-sales-trend-chart.tsx) | ResponsiveContainer·BarChart·Bar·Legend(명시적 itemSorter로 알파벳 자동 정렬 교정) |
+| [`frontend/src/features/overview/components/daily-sales-trend-chart.tsx`](../../frontend/src/features/overview/components/daily-sales-trend-chart.tsx) | ResponsiveContainer·BarChart·Bar·Legend(명시적 itemSorter로 알파벳 자동 정렬 교정) |
 | [`frontend/e2e/dashboard.spec.ts`](../../frontend/e2e/dashboard.spec.ts) | Chromium 실렌더링 .recharts-wrapper SVG 막대·축 눈금·범례 색상 일치 E2E 검증 |
 
 ### 공식 문서 세부 기술 절
@@ -184,8 +184,8 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 
 | 파일 경로 | 적용 내용 |
 | :--- | :--- |
-| [`frontend/src/components/console-shell.tsx`](../../frontend/src/components/console-shell.tsx) | 사이드바·알림 토스트 아이콘 임포트 |
-| [`frontend/src/components/overview/overview-kpi-cards.tsx`](../../frontend/src/components/overview/overview-kpi-cards.tsx) | 정산·대사·보안 KPI 상태 아이콘 |
+| [`frontend/src/components/layout/console-shell.tsx`](../../frontend/src/components/layout/console-shell.tsx) | 사이드바·알림 토스트 아이콘 임포트 |
+| [`frontend/src/features/overview/components/overview-kpi-cards.tsx`](../../frontend/src/features/overview/components/overview-kpi-cards.tsx) | 정산·대사·보안 KPI 상태 아이콘 |
 
 ### 공식 문서 세부 기술 절
 
@@ -325,7 +325,7 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 | :--- | :--- |
 | [`frontend/vitest.config.mts`](../../frontend/vitest.config.mts) | jsdom 환경, v8 커버리지 임계치(lines 80%, branches 67%), 자동 모의 복원 |
 | [`frontend/src/test/setup.ts`](../../frontend/src/test/setup.ts) | console.error/console.warn 발생 시 즉시 테스트 실패 처리 및 DOM 정리 |
-| [`frontend/src/components/console-shell.test.tsx`](../../frontend/src/components/console-shell.test.tsx) | Testing Library 접근성 역할 기반 컴포넌트 회귀 검증 |
+| [`frontend/src/components/layout/console-shell.test.tsx`](../../frontend/src/components/layout/console-shell.test.tsx) | Testing Library 접근성 역할 기반 컴포넌트 회귀 검증 |
 
 ### 공식 문서 세부 기술 절
 

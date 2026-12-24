@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.settlebook.api.TenantUiProfileIntegrationTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-24T06:31:44.944Z" hostname="M1PRO-13.local" time="0.875">
+<testsuite name="com.settlebook.api.TenantUiProfileIntegrationTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-12-24T10:04:05.681Z" hostname="M1PRO-13.local" time="0.728">
   <properties/>
-  <testcase name="updatesTenantUiProfilePropagatesToPublicPortalAndCapabilitiesAndIsolatesTenants()" classname="com.settlebook.api.TenantUiProfileIntegrationTest" time="0.836"/>
-  <system-out><![CDATA[2026-12-24T15:31:44.946+09:00  INFO 12115 --- [    Test worker] [                                                 ] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.settlebook.api.TenantUiProfileIntegrationTest]: TenantUiProfileIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
-2026-12-24T15:31:44.980+09:00  INFO 12115 --- [    Test worker] [                                                 ] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.settlebook.api.SettlebookApiApplication for test class com.settlebook.api.TenantUiProfileIntegrationTest
+  <testcase name="updatesTenantUiProfilePropagatesToPublicPortalAndCapabilitiesAndIsolatesTenants()" classname="com.settlebook.api.TenantUiProfileIntegrationTest" time="0.707"/>
+  <system-out><![CDATA[2026-12-24T19:04:05.684+09:00  INFO 35356 --- [    Test worker] [                                                 ] t.c.s.AnnotationConfigContextLoaderUtils : Could not detect default configuration classes for test class [com.settlebook.api.TenantUiProfileIntegrationTest]: TenantUiProfileIntegrationTest does not declare any static, non-private, non-final, nested classes annotated with @Configuration.
+2026-12-24T19:04:05.696+09:00  INFO 35356 --- [    Test worker] [                                                 ] .b.t.c.SpringBootTestContextBootstrapper : Found @SpringBootConfiguration com.settlebook.api.SettlebookApiApplication for test class com.settlebook.api.TenantUiProfileIntegrationTest
 ]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>

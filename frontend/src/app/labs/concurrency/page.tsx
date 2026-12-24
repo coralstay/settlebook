@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 동시성 제어 4축 비교 실험실을 3자 차액 대사 화면과 분리된 독립 실험실 경로(/labs/concurrency)로 제공하되,
 //   최상단에서 3자 대사와의 연결 고리를 먼저 설명하고 표준 HTTP REST로 A/B/C 비교 실험을 직접 실행할 수 있어야 한다.
@@ -17,7 +17,7 @@
 
 import Link from "next/link";
 import { ArrowLeft, Compass, Receipt, Scale } from "lucide-react";
-import { ConcurrencyLabConsole } from "@/components/concurrency-lab/concurrency-lab-console";
+import { ConcurrencyLabConsole } from "@/features/concurrency-lab";
 
 export default function ConcurrencyLabPage() {
   return (

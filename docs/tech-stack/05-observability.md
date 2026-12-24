@@ -60,8 +60,8 @@ OpenTelemetry, Micrometer, Prometheus 기반 분산 추적·비즈니스 지표�
 
 | 파일 경로 | 적용 내용 |
 | :--- | :--- |
-| [`backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationService.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/ReconciliationService.java) | MeterRegistry 커스텀 대사 불일치 카운터·타이머 계측 |
-| [`backend/settlebook-api/src/main/java/com/settlebook/api/voucher/ErpClientConfig.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/voucher/ErpClientConfig.java) | Resilience4j TaggedCircuitBreakerMetrics를 MeterRegistry에 바인딩 |
+| [`backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ReconciliationService.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ReconciliationService.java) | MeterRegistry 커스텀 대사 불일치 카운터·타이머 계측 |
+| [`backend/settlebook-api/src/main/java/com/settlebook/api/voucher/infra/ErpClientConfig.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/voucher/infra/ErpClientConfig.java) | Resilience4j TaggedCircuitBreakerMetrics를 MeterRegistry에 바인딩 |
 
 ### 공식 문서 세부 기술 절
 

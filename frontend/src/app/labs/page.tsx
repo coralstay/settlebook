@@ -18,8 +18,8 @@
 
 import Link from "next/link";
 import { ArrowRight, Compass, ExternalLink, FlaskConical, Globe, ShieldCheck } from "lucide-react";
-import { useAuth } from "@/components/auth-provider";
-import { FEATURE_LAB_MAPPINGS, SEO_GEO_ENDPOINTS } from "@/components/labs/feature-lab-matrix";
+import { useAuth } from "@/features/auth";
+import { FEATURE_LAB_MAPPINGS, SEO_GEO_ENDPOINTS } from "@/features/labs";
 
 export default function LabsHubPage() {
   const { hasFeature } = useAuth();

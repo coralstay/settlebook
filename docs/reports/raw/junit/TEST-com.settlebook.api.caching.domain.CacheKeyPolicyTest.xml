@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.settlebook.api.caching.domain.CacheKeyPolicyTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-24T10:04:09.631Z" hostname="M1PRO-13.local" time="0.04">
+  <properties/>
+  <testcase name="keyOnlyInvalidationSignalRoundTripsWithZeroPayloadBytes()" classname="com.settlebook.api.caching.domain.CacheKeyPolicyTest" time="0.0"/>
+  <testcase name="buildTenantScopedKeyEnforcesFailClosedTenantIsolationAndSafeSegments()" classname="com.settlebook.api.caching.domain.CacheKeyPolicyTest" time="0.001"/>
+  <testcase name="buildTenantPortalCdnTagNormalizesTenantCodeSafely()" classname="com.settlebook.api.caching.domain.CacheKeyPolicyTest" time="0.0"/>
+  <testcase name="twoTierCacheCoalescesTwentyConcurrentMissesIntoSingleLoaderCallAndSupportsNegativeCache()" classname="com.settlebook.api.caching.domain.CacheKeyPolicyTest" time="0.037"/>
+  <testcase name="cacheLookupResultFormatsRfc9211AndServerTimingHeaders()" classname="com.settlebook.api.caching.domain.CacheKeyPolicyTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

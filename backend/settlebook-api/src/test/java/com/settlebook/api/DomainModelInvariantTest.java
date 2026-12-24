@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 영속성·스프링 컨텍스트 없이 순수 자바만으로 풍부한 도메인 객체가 스스로 불변식과 상태 전이 규칙을 지키는지 즉각 검증하고,
 //   PIT 변이 테스트 및 JaCoCo 분기 커버리지(80%+) 기준에서 경계 조건·부정 분기·복원 경로의 빈틈을 제거한다.
@@ -19,9 +19,9 @@ package com.settlebook.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.settlebook.api.ingestion.DailySettlementDelta;
-import com.settlebook.api.ingestion.NormalizedDeliveryCommand;
-import com.settlebook.api.ingestion.NormalizedOrder;
+import com.settlebook.api.ingestion.domain.DailySettlementDelta;
+import com.settlebook.api.ingestion.domain.NormalizedDeliveryCommand;
+import com.settlebook.api.ingestion.domain.NormalizedOrder;
 import com.settlebook.api.kernel.BasisPoints;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.EntrySide;
@@ -31,22 +31,22 @@ import com.settlebook.api.kernel.OrderStatus;
 import com.settlebook.api.kernel.OutboxStatus;
 import com.settlebook.api.kernel.ReconciliationStatus;
 import com.settlebook.api.kernel.VoucherStatus;
-import com.settlebook.api.outbox.OutboxMessage;
-import com.settlebook.api.reconciliation.ReconciliationSnapshot;
-import com.settlebook.api.settlement.engine.SettlementCalculationEngine;
-import com.settlebook.api.settlement.engine.SettlementCalculationResult;
-import com.settlebook.api.settlement.engine.SettlementOrderInput;
-import com.settlebook.api.settlement.rule.CeilKrwRoundingStrategy;
-import com.settlebook.api.settlement.rule.FixedPerOrderRoyaltyStrategy;
-import com.settlebook.api.settlement.rule.FlatRateRoyaltyStrategy;
-import com.settlebook.api.settlement.rule.FloorKrwRoundingStrategy;
-import com.settlebook.api.settlement.rule.HalfUpRoundingStrategy;
-import com.settlebook.api.settlement.rule.RoundingStrategy;
-import com.settlebook.api.settlement.rule.RoundingStrategyRegistry;
-import com.settlebook.api.settlement.rule.RoyaltyStrategyRegistry;
-import com.settlebook.api.settlement.rule.SettlementRuleSpec;
-import com.settlebook.api.settlement.rule.TieredProgressiveRoyaltyStrategy;
-import com.settlebook.api.voucher.AccountingVoucher;
+import com.settlebook.api.outbox.domain.OutboxMessage;
+import com.settlebook.api.reconciliation.domain.ReconciliationSnapshot;
+import com.settlebook.api.settlement.domain.engine.SettlementCalculationEngine;
+import com.settlebook.api.settlement.domain.engine.SettlementCalculationResult;
+import com.settlebook.api.settlement.domain.engine.SettlementOrderInput;
+import com.settlebook.api.settlement.domain.rule.CeilKrwRoundingStrategy;
+import com.settlebook.api.settlement.domain.rule.FixedPerOrderRoyaltyStrategy;
+import com.settlebook.api.settlement.domain.rule.FlatRateRoyaltyStrategy;
+import com.settlebook.api.settlement.domain.rule.FloorKrwRoundingStrategy;
+import com.settlebook.api.settlement.domain.rule.HalfUpRoundingStrategy;
+import com.settlebook.api.settlement.domain.rule.RoundingStrategy;
+import com.settlebook.api.settlement.domain.rule.RoundingStrategyRegistry;
+import com.settlebook.api.settlement.domain.rule.RoyaltyStrategyRegistry;
+import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
+import com.settlebook.api.settlement.domain.rule.TieredProgressiveRoyaltyStrategy;
+import com.settlebook.api.voucher.domain.AccountingVoucher;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-24'
 // ---
 // [왜] 단일 수동 배포 산출물 위에서 외부 운영 사용자와 개발자·권한 부여 테넌트별 화면과 API 노출이
 //   서버 단일 정본으로 안전하게 격리되고 미허용 직접 호출이 403으로 차단됨을 컨테이너 없이 빠르게 검증한다.
@@ -24,12 +24,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.settlebook.api.config.GlobalExceptionHandler;
-import com.settlebook.api.feature.CapabilitiesController;
-import com.settlebook.api.feature.FeatureDisabledException;
-import com.settlebook.api.feature.FeatureFlagService;
-import com.settlebook.api.feature.FeatureGuardInterceptor;
-import com.settlebook.api.feature.FeatureKey;
-import com.settlebook.api.feature.FeatureProperties;
+import com.settlebook.api.feature.api.CapabilitiesController;
+import com.settlebook.api.feature.domain.FeatureDisabledException;
+import com.settlebook.api.feature.application.FeatureFlagService;
+import com.settlebook.api.feature.infra.FeatureGuardInterceptor;
+import com.settlebook.api.feature.domain.FeatureKey;
+import com.settlebook.api.feature.infra.FeatureProperties;
 import com.settlebook.api.tenancy.TenantContext;
 import java.util.List;
 import java.util.Map;
