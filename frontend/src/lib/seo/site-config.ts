@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 과장된 상용 홍보 문구 대신 멀티테넌트 배달 정산·불변 복식부기·3자 대사·동시성 실험 오픈 아키텍처
 //   프로젝트라는 실제 정체성에 맞는 검색 엔진 최적화(SEO)와 생성형 AI 검색 최적화(GEO) 메타데이터가 필요하다.
@@ -161,7 +161,8 @@ export const SEO_PUBLIC_ROUTES: readonly SeoRouteEntry[] = [
 ];
 
 export function buildRouteMetadata(routePath: string): Metadata {
-  const entry = SEO_PUBLIC_ROUTES.find((r) => r.path === routePath) ?? SEO_PUBLIC_ROUTES[0];
+  const entry =
+    SEO_PUBLIC_ROUTES.find((routeEntry) => routeEntry.path === routePath) ?? SEO_PUBLIC_ROUTES[0];
   const siteUrl = resolveSiteUrl();
   const title = entry ? entry.title : SITE_META.name;
   const description = entry ? entry.description : SITE_META.description;

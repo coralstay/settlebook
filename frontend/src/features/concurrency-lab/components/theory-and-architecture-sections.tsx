@@ -5,12 +5,12 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 동시성 실험실의 정적 교육·아키텍처 설명 섹션(서두 + 1~3장)을 상태 있는 라이브 실험 영역에서 분리해
 //   불필요한 리렌더 범위를 줄이고 파일 가독성을 높인다.
 // [동작] concurrency-lab-catalog의 정적 메타데이터를 받아 이론 배너와 1~3장 카드를 순수 렌더링한다.
-// [확인] src/app/concurrency-lab/page.test.tsx 및 e2e/dp-exhaustive-paths.spec.ts로 검증한다.
+// [확인] src/app/labs/concurrency/page.test.tsx 및 e2e/dp-exhaustive-paths.spec.ts로 검증한다.
 // [한계] 카탈로그 정적 텍스트 렌더링 전용이며 API 호출을 포함하지 않는다.
 
 "use client";

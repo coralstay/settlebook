@@ -5,17 +5,17 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] ConsoleShell(371줄)에서 상단 헤더와 환경·리비전·권한 배지 렌더링을 분리해 복잡도를 낮춘다.
 // [동작] 현재 작업공간(정산 기능/실험실) 배지와 <h1> 제목, TenantSwitcher, ThemeToggle, DEV PREVIEW/리비전/권한 배지를 표시한다.
-// [확인] src/components/console-shell.test.tsx 및 e2e/auth-and-navigation.spec.ts로 검증한다.
+// [확인] src/app/_components/console-shell.test.tsx 및 e2e/auth-and-navigation.spec.ts로 검증한다.
 // [한계] 헤더 내 권한 표시는 읽기/쓰기 구분만 제공하며 실제 권한 검증은 백엔드 @PreAuthorize가 수행한다.
 
 "use client";
 
+import type { ReactNode } from "react";
 import { Menu } from "lucide-react";
-import { TenantSwitcher } from "@/components/layout/tenant-switcher";
 import { ThemeToggle } from "@/components/providers/theme-toggle";
 import { cn } from "@/lib/format";
 
@@ -27,6 +27,7 @@ interface ConsoleHeaderProps {
   readonly revisionLabel: string | null;
   readonly dashboardVariant: string;
   readonly isReadOnlyViewer: boolean;
+  readonly tenantSwitcher?: ReactNode;
   readonly onOpenMobileMenu: () => void;
 }
 
@@ -38,6 +39,7 @@ export function ConsoleHeader({
   revisionLabel,
   dashboardVariant,
   isReadOnlyViewer,
+  tenantSwitcher,
   onOpenMobileMenu,
 }: ConsoleHeaderProps) {
   return (
@@ -76,7 +78,7 @@ export function ConsoleHeader({
       </div>
 
       <div className="flex items-center gap-2.5">
-        <TenantSwitcher />
+        {tenantSwitcher}
         <ThemeToggle />
         {showPreviewBadge && (
           <span

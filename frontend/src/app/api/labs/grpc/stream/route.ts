@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 인프로세스 JVM 또는 화이트리스트 CLI 실험의 실시간 진행 로그와 측정값을 브라우저까지 지연 없이 스트리밍하고,
 //   사용자가 브라우저에서 실행 중단을 누르면 백엔드 gRPC 스트림과 하위 프로세스까지 즉시 취소해야 한다.
@@ -75,10 +75,10 @@ export async function POST(request: NextRequest): Promise<Response> {
         closeSafely();
       });
 
-      grpcStream.on("error", (err: { code?: number; details?: string; message?: string }) => {
+      grpcStream.on("error", (streamError: { code?: number; details?: string; message?: string }) => {
         if (closed) return;
-        const status = mapGrpcErrorToHttpStatus(err.code);
-        const detail = [err.details, err.message].find((v): v is string => typeof v === "string" && v.trim() !== "")
+        const status = mapGrpcErrorToHttpStatus(streamError.code);
+        const detail = [streamError.details, streamError.message].find((candidate): candidate is string => typeof candidate === "string" && candidate.trim() !== "")
           ?? "gRPC 스트림 실행 중 오류가 발생했습니다.";
         const payload = `event: error\ndata: ${JSON.stringify({ status, detail })}\n\n`;
         controller.enqueue(encoder.encode(payload));

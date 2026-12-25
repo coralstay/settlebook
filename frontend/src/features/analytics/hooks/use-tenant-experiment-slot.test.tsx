@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 다중 화면 실험 슬롯 훅이 리렌더링 시 중복 노출 이벤트를 발생시키지 않고 올바른 experimentKey로
 //   ASSIGNED 노출 및 전환 이벤트를 전송하는지 단위 테스트로 고정 검증해야 한다.
 // [동작] useAuth와 useUxTelemetry를 모의해 슬롯 훅을 렌더링하고 ASSIGNED 1회 호출 및 전환 버튼 클릭 시
 //   CTA_CONVERSION 전송을 단언한다.
-// [확인] npm --prefix frontend run test -- src/hooks/use-tenant-experiment-slot.test.tsx
+// [확인] npm --prefix frontend run test -- src/features/analytics/hooks/use-tenant-experiment-slot.test.tsx
 // [한계] 실제 브라우저 IntersectionObserver 뷰포트 교차는 Playwright 환경에서 검증한다.
 
 import { fireEvent, render, screen } from "@testing-library/react";

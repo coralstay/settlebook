@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 여러 화면과 모달에 분산된 useEffect + cancelled 플래그 + 수동 loadData 중복 코드를 단일 판별 유니온 훅으로
 //   흡수하고, React 19 Compiler 규칙(effect 본문 내 동기 setState 금지)을 만족해 연쇄 리렌더와 경합 상태를 차단한다.
@@ -160,11 +160,11 @@ export function useAsyncResource<T>({
       .catch((error: unknown) => {
         if (!active || controller.signal.aborted || myGeneration !== generationRef.current) return;
         const message = toErrorMessage(error, fallbackRef.current);
-        setSettled((prev) => ({
+        setSettled((previousState) => ({
           queryKey,
           requestKey: activeRequestKey,
           status: "error",
-          data: prev.queryKey === queryKey ? prev.data : null,
+          data: previousState.queryKey === queryKey ? previousState.data : null,
           errorMessage: message,
         }));
         onErrorRef.current?.(message);
@@ -188,8 +188,8 @@ export function useAsyncResource<T>({
       generationRef.current += 1;
       activeControllerRef.current?.abort();
       activeControllerRef.current = null;
-      setSettled((prev) => {
-        const currentForKey = prev.queryKey === queryKey ? prev.data : null;
+      setSettled((previousState) => {
+        const currentForKey = previousState.queryKey === queryKey ? previousState.data : null;
         const next = updater(currentForKey);
         if (next === null) {
           return {

@@ -1,15 +1,15 @@
 // ---
-// title: frontend/src/lib/ux-telemetry/sample-size.test.ts
+// title: frontend/src/features/analytics/model/sample-size.test.ts
 // description: 'A/B 실험 최소 표본 크기 및 예상 기간 계산기 단위 테스트'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 최소 표본 계산 공식이 비정상 경계 입력을 안전하게 차단하고 표준 2표본 비율 검정 표본 수와 일치하는지 고정 검증해야 한다.
 // [동작] 기준 전환율 20%·상대 리프트 20%(목표 24%) 기준 필요 세션 수 범위, 일일 세션 대비 예상 일수, 경계 실패 분기를 검증한다.
-// [확인] npm --prefix frontend run test -- src/lib/ux-telemetry/sample-size.test.ts
+// [확인] npm --prefix frontend run test -- src/features/analytics/model/sample-size.test.ts
 // [한계] 유의수준 5%·검정력 80% 기본 파라미터만 검증한다.
 
 import { describe, expect, it } from "vitest";

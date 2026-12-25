@@ -5,12 +5,12 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 개별 전략 비교 카드를 VariantComparisonCard로 분리해 상위 조합 콘솔의 순환 복잡도를 7 이하로 유지한다.
 // [동작] useConcurrencyLab 상태를 받아 TheoryIntroBanner, AxisGaugeHeader, ArchitectureGuideChapters,
 //   4장 A/B/C 비교 그리드(VariantComparisonCard), RunHistoryTimeline을 순서대로 조합 렌더링한다.
-// [확인] src/app/concurrency-lab/page.test.tsx 및 e2e/dp-exhaustive-paths.spec.ts로 검증한다.
+// [확인] src/app/labs/concurrency/page.test.tsx 및 e2e/dp-exhaustive-paths.spec.ts로 검증한다.
 // [한계] 라이브 실행은 비운영 환경(settlebook.experiment.enabled=true)과 관리자(TENANT_ADMIN) 권한에서 동작한다.
 
 "use client";
@@ -30,19 +30,19 @@ import { cn } from "@/lib/format";
 
 function isVariantCurrentlyRunning(
   runningKey: string | null,
-  selectedExp: SingleConcurrencyLabExperimentId,
+  selectedExperiment: SingleConcurrencyLabExperimentId,
   variantId: SingleConcurrencyLabVariantId
 ): boolean {
   return (
-    runningKey === `${selectedExp}:${variantId}` ||
-    runningKey === `${selectedExp}:COMPARE_ALL` ||
+    runningKey === `${selectedExperiment}:${variantId}` ||
+    runningKey === `${selectedExperiment}:COMPARE_ALL` ||
     runningKey === "ALL:COMPARE_ALL"
   );
 }
 
 export function ConcurrencyLabConsole() {
   const lab = useConcurrencyLab();
-  const disableExec = !lab.canExecuteLab || lab.runningKey !== null;
+  const disableExecution = !lab.canExecuteLab || lab.runningKey !== null;
 
   return (
     <div className="space-y-6">
@@ -77,18 +77,18 @@ export function ConcurrencyLabConsole() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={disableExec}
-              onClick={() => void lab.runExperiment(lab.selectedExp, "COMPARE_ALL")}
+              disabled={disableExecution}
+              onClick={() => void lab.runExperiment(lab.selectedExperiment, "COMPARE_ALL")}
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40 transition cursor-pointer"
             >
               {lab.canExecuteLab ? <Play className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
-              {lab.runningKey === `${lab.selectedExp}:COMPARE_ALL`
-                ? `${lab.selectedExp} A·B·C 실행 중...`
-                : `${lab.selectedExp} A·B·C 3종 동시 비교 실행`}
+              {lab.runningKey === `${lab.selectedExperiment}:COMPARE_ALL`
+                ? `${lab.selectedExperiment} A·B·C 실행 중...`
+                : `${lab.selectedExperiment} A·B·C 3종 동시 비교 실행`}
             </button>
             <button
               type="button"
-              disabled={disableExec}
+              disabled={disableExecution}
               onClick={() => void lab.runExperiment("ALL", "COMPARE_ALL")}
               className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-40 transition cursor-pointer"
             >
@@ -106,7 +106,7 @@ export function ConcurrencyLabConsole() {
 
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="4축 비교 실험 선택">
           {CONCURRENCY_LAB_EXPERIMENTS.map((experiment) => {
-            const active = lab.selectedExp === experiment.id;
+            const active = lab.selectedExperiment === experiment.id;
             return (
               <button
                 key={experiment.id}
@@ -114,7 +114,7 @@ export function ConcurrencyLabConsole() {
                 role="tab"
                 data-testid={`exp-tab-${experiment.id}`}
                 aria-selected={active}
-                onClick={() => lab.setSelectedExp(experiment.id)}
+                onClick={() => lab.setSelectedExperiment(experiment.id)}
                 className={cn(
                   "rounded-xl border px-3.5 py-2 text-xs font-semibold transition cursor-pointer",
                   active
@@ -143,18 +143,24 @@ export function ConcurrencyLabConsole() {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
           {VARIANT_ORDER.map((variantId, index) => (
             <VariantComparisonCard
-              key={`${lab.selectedExp}-${variantId}`}
-              experimentId={lab.selectedExp}
-              variantId={variantId}
-              variantMeta={lab.activeMeta.variants[variantId]}
+              key={`${lab.selectedExperiment}-${variantId}`}
+              target={{
+                experimentId: lab.selectedExperiment,
+                variantId,
+                variantMeta: lab.activeMeta.variants[variantId],
+              }}
               result={lab.activeResults[index] ?? null}
-              isFocused={lab.focusedVariant === variantId}
-              isRunningThis={isVariantCurrentlyRunning(lab.runningKey, lab.selectedExp, variantId)}
-              canExecuteLab={lab.canExecuteLab}
-              disableRunButton={disableExec}
-              loadingHistory={lab.loadingHistory}
-              onFocus={() => lab.setFocusedVariant(variantId)}
-              onRun={() => void lab.runExperiment(lab.selectedExp, variantId)}
+              viewState={{
+                isFocused: lab.focusedVariant === variantId,
+                isRunningThis: isVariantCurrentlyRunning(lab.runningKey, lab.selectedExperiment, variantId),
+                canExecuteLab: lab.canExecuteLab,
+                disableRunButton: disableExecution,
+                loadingHistory: lab.loadingHistory,
+              }}
+              actions={{
+                onFocus: () => lab.setFocusedVariant(variantId),
+                onRun: () => void lab.runExperiment(lab.selectedExperiment, variantId),
+              }}
             />
           ))}
         </div>

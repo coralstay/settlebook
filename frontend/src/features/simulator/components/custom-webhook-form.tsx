@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] simulator/page.tsx에서 커스텀 웹훅 입력 폼 상태를 독립 컴포넌트로 분리해 페이지의 책임을 단순화한다.
 // [동작] 입력값으로 WebhookDispatchParams를 구성해 상위 onDispatch 콜백을 호출한다.
-// [확인] src/app/simulator/page.test.tsx 및 e2e/operations.spec.ts로 검증한다.
+// [확인] src/app/labs/simulator/page.test.tsx 및 e2e/operations.spec.ts로 검증한다.
 // [한계] 데모 가맹점(CK-GANGNAM·CK-HONGDAE) 선택지를 기본 제공한다.
 
 "use client";

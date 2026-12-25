@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 회계 기간 잠금 제어와 수동 보정 전표 폼을 별도 컴포넌트로 분리해 각 파일의 책임과 길이를 작게 유지한다.
 // [동작] 대상 매장, 개방 영업일, 보정 금액, 멱등 키, 차변/대변 계정과목, 보정 사유를 입력받아 onSubmit으로 전달한다.
@@ -34,32 +34,32 @@ export function ManualAdjustmentForm({
   onSubmit,
 }: ManualAdjustmentFormProps) {
   const [selectedStoreId, setSelectedStoreId] = useState("");
-  const [adjDate, setAdjDate] = useState(todayKstIso());
+  const [adjustmentDate, setAdjustmentDate] = useState(todayKstIso());
   const [debitCode, setDebitCode] = useState("1080");
   const [debitName, setDebitName] = useState("외상매출금(플랫폼)");
   const [creditCode, setCreditCode] = useState("4010");
   const [creditName, setCreditName] = useState("과세매출");
   const [amountKrw, setAmountKrw] = useState("10000");
-  const [adjReason, setAdjReason] = useState("");
+  const [adjustmentReason, setAdjustmentReason] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState(`adj-${todayKstIso()}-01`);
 
   const effectiveStoreId = selectedStoreId || (stores[0]?.id ?? "");
 
   async function handleSubmit() {
-    const ok = await onSubmit({
+    const succeeded = await onSubmit({
       storeId: effectiveStoreId,
-      businessDate: adjDate,
+      businessDate: adjustmentDate,
       debitAccountCode: debitCode,
       debitAccountName: debitName,
       creditAccountCode: creditCode,
       creditAccountName: creditName,
       amountKrw: Number(amountKrw),
-      reason: adjReason,
+      reason: adjustmentReason,
       idempotencyKey,
     });
-    if (ok) {
-      setAdjReason("");
-      setIdempotencyKey(`adj-${adjDate}-${Date.now().toString(36).slice(-4)}`);
+    if (succeeded) {
+      setAdjustmentReason("");
+      setIdempotencyKey(`adj-${adjustmentDate}-${Date.now().toString(36).slice(-4)}`);
     }
   }
 
@@ -78,12 +78,12 @@ export function ManualAdjustmentForm({
           <select
             id="adj-store"
             value={effectiveStoreId}
-            onChange={(e) => setSelectedStoreId(e.target.value)}
+            onChange={(event) => setSelectedStoreId(event.target.value)}
             className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 bg-white"
           >
-            {stores.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} ({s.storeCode})
+            {stores.map((store) => (
+              <option key={store.id} value={store.id}>
+                {store.name} ({store.storeCode})
               </option>
             ))}
           </select>
@@ -95,8 +95,8 @@ export function ManualAdjustmentForm({
           <input
             id="adj-date"
             type="date"
-            value={adjDate}
-            onChange={(e) => setAdjDate(e.target.value)}
+            value={adjustmentDate}
+            onChange={(event) => setAdjustmentDate(event.target.value)}
             className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
           />
         </div>
@@ -109,7 +109,7 @@ export function ManualAdjustmentForm({
             type="number"
             min={1}
             value={amountKrw}
-            onChange={(e) => setAmountKrw(e.target.value)}
+            onChange={(event) => setAmountKrw(event.target.value)}
             className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 tabular-nums"
           />
         </div>
@@ -121,7 +121,7 @@ export function ManualAdjustmentForm({
             id="adj-idem"
             type="text"
             value={idempotencyKey}
-            onChange={(e) => setIdempotencyKey(e.target.value)}
+            onChange={(event) => setIdempotencyKey(event.target.value)}
             className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800"
           />
         </div>
@@ -136,7 +136,7 @@ export function ManualAdjustmentForm({
             id="adj-debit-code"
             type="text"
             value={debitCode}
-            onChange={(e) => setDebitCode(e.target.value)}
+            onChange={(event) => setDebitCode(event.target.value)}
             className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800"
           />
         </div>
@@ -148,7 +148,7 @@ export function ManualAdjustmentForm({
             id="adj-debit-name"
             type="text"
             value={debitName}
-            onChange={(e) => setDebitName(e.target.value)}
+            onChange={(event) => setDebitName(event.target.value)}
             className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
           />
         </div>
@@ -160,7 +160,7 @@ export function ManualAdjustmentForm({
             id="adj-credit-code"
             type="text"
             value={creditCode}
-            onChange={(e) => setCreditCode(e.target.value)}
+            onChange={(event) => setCreditCode(event.target.value)}
             className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-xs text-slate-800"
           />
         </div>
@@ -172,7 +172,7 @@ export function ManualAdjustmentForm({
             id="adj-credit-name"
             type="text"
             value={creditName}
-            onChange={(e) => setCreditName(e.target.value)}
+            onChange={(event) => setCreditName(event.target.value)}
             className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
           />
         </div>
@@ -187,8 +187,8 @@ export function ManualAdjustmentForm({
             id="adj-reason"
             type="text"
             placeholder="예: 배달앱 프로모션 수수료 정정 차액 반영"
-            value={adjReason}
-            onChange={(e) => setAdjReason(e.target.value)}
+            value={adjustmentReason}
+            onChange={(event) => setAdjustmentReason(event.target.value)}
             className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
           />
         </div>

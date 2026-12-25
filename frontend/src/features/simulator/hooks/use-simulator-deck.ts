@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 시뮬레이터 페이지에서 비동기 상태 조회·HMAC 웹훅 발송·카오스 주입·순번 로그 누적 로직을 분리해
 //   페이지 컴포넌트를 선언적 레이아웃 조합에 집중시킨다.
 // [동작] useAsyncResource로 /sim/chaos 초기 상태를 로드하고, useAsyncAction으로 서명 웹훅 발송과
 //   외부 ERP 장애 모드 전환을 중복 클릭 없이 실행한다.
-// [확인] src/app/simulator/page.test.tsx 및 e2e/operations.spec.ts로 검증한다.
+// [확인] src/app/labs/simulator/page.test.tsx 및 e2e/operations.spec.ts로 검증한다.
 // [한계] 데모 프랜차이즈(CHICKEN_KING) 개발 비밀키 기준으로 시뮬레이터 요청을 구성한다.
 
 "use client";
@@ -21,8 +21,9 @@ import { apiClient, type ChaosSnapshot, type DispatchResult } from "@/api/client
 import { useAuth } from "@/features/auth";
 import { useAsyncAction } from "@/hooks/use-async-action";
 import { useAsyncResource } from "@/hooks/use-async-resource";
+import type { DeliveryPlatformCode } from "@/lib/delivery-platforms";
 
-export type SimPlatform = "BAEMIN_SIM" | "COUPANG_EATS_SIM" | "YOGIYO_SIM";
+export type SimPlatform = DeliveryPlatformCode;
 
 const PLATFORM_ORDER_PREFIX: Record<SimPlatform, string> = {
   BAEMIN_SIM: "BM",
@@ -72,26 +73,26 @@ export function useSimulatorDeck() {
     queryKey: "simulator-chaos",
     load: () => apiClient.getChaosState(),
     fallbackError: "시뮬레이터 상태 조회에 실패했습니다.",
-    onError: (msg) => notify("error", msg),
+    onError: (errorMessage) => notify("error", errorMessage),
   });
 
   const sendWebhookAction = useAsyncAction(
     async (params: WebhookDispatchParams) => {
-      const safeDups = Math.max(1, Math.min(5, Math.round(params.dups || 1)));
-      const ts = Date.now();
+      const safeDuplicateCount = Math.max(1, Math.min(5, Math.round(params.dups || 1)));
+      const timestampMillis = Date.now();
       const requestedOrderId = params.targetOrderId?.trim() ?? "";
       const resolvedOrderId =
         requestedOrderId !== ""
           ? requestedOrderId
-          : `ORD-${PLATFORM_ORDER_PREFIX[params.platformCode]}-${ts}`;
+          : `ORD-${PLATFORM_ORDER_PREFIX[params.platformCode]}-${timestampMillis}`;
 
-      const res = await apiClient.dispatchSimulatedWebhook(
+      const dispatchResult = await apiClient.dispatchSimulatedWebhook(
         {
           platformCode: params.platformCode,
           tenantCode: "CHICKEN_KING",
           webhookSecret: PLATFORM_DEMO_SECRET[params.platformCode],
           storeCode: params.store,
-          eventId: `evt-${ts}-${crypto.randomUUID().slice(0, 8)}`,
+          eventId: `evt-${timestampMillis}-${crypto.randomUUID().slice(0, 8)}`,
           orderId: resolvedOrderId,
           eventType: params.type,
           orderedAt: new Date().toISOString(),
@@ -102,7 +103,7 @@ export function useSimulatorDeck() {
           storeCouponKrw: 500,
           sharedPromoCouponKrw: 1000,
           vatExemptKrw: 0,
-          duplicateCount: safeDups,
+          duplicateCount: safeDuplicateCount,
         },
         session?.accessToken
       );
@@ -118,10 +119,13 @@ export function useSimulatorDeck() {
       const kstTime = new Date().toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul" });
       logSeqRef.current += 1;
       const logId = `${logSeqRef.current}-${resolvedOrderId}`;
-      setLogs((prev) => [{ id: logId, at: kstTime, title: params.title, result: res }, ...prev.slice(0, 7)]);
-      notify("success", `${params.title} 완료 (HTTP ${res.statusCodes.join(", ")})`);
+      setLogs((previousLogs) => [
+        { id: logId, at: kstTime, title: params.title, result: dispatchResult },
+        ...previousLogs.slice(0, 7),
+      ]);
+      notify("success", `${params.title} 완료 (HTTP ${dispatchResult.statusCodes.join(", ")})`);
     },
-    { fallbackError: "웹훅 발송에 실패했습니다.", onError: (msg) => notify("error", msg) }
+    { fallbackError: "웹훅 발송에 실패했습니다.", onError: (errorMessage) => notify("error", errorMessage) }
   );
 
   const applyChaosAction = useAsyncAction(
@@ -135,7 +139,7 @@ export function useSimulatorDeck() {
       chaosResource.mutate(() => updated);
       notify(mode === "NONE" ? "success" : "info", `외부 회계 ERP 시뮬레이터 모드: ${updated.erpFailureMode}`);
     },
-    { fallbackError: "장애 모드 변경에 실패했습니다.", onError: (msg) => notify("error", msg) }
+    { fallbackError: "장애 모드 변경에 실패했습니다.", onError: (errorMessage) => notify("error", errorMessage) }
   );
 
   function sendWebhook(params: WebhookDispatchParams): Promise<void> {

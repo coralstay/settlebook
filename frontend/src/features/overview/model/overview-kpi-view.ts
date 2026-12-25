@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] OverviewKpiCards 컴포넌트 내부에 산재한 옵셔널 체이닝·널 병합 분기를 순수 뷰 모델 함수로 한 번에
 //   투영해 JSX 프레젠테이션 컴포넌트의 순환 복잡도를 4 이하로 낮춘다.
 // [동작] ReconciliationRunView와 CircuitBreakerStatus의 널 가능성을 단일 판별로 해소해 표시 문자열과
 //   상태 배지 스타일 플래그를 반환한다.
-// [확인] src/components/overview/overview-components.test.tsx로 검증한다.
+// [확인] src/features/overview/components/overview-components.test.tsx로 검증한다.
 // [한계] 통화 포맷은 KRW 원화 기준(formatKrw)으로 고정된다.
 
 import type { CircuitBreakerStatus, ReconciliationRunView } from "@/api/client";

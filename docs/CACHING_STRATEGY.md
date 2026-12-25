@@ -5,14 +5,14 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-24'
-updated_date: '2026-12-24'
+updated_date: '2026-12-25'
 ---
 
 # Settlebook 전 계층(L1~L6) 캐싱 전략 및 실측 검증 명세서
 
 <!-- [왜] 배달 정산·복식부기 원장 시스템에서 금액·개인정보의 브라우저·공유 캐시 유출 위험을 차단하면서, 저변동 설정과 불변 마감 월 요약의 응답 지연을 최선 ms 단위·최악 Warm 2,000 ms 이내로 유지할 6계층 캐싱 단일 정본이 필요하다. -->
 <!-- [동작] 6계층 캐싱 계층도, 글로벌 재무 API 직접 실측 헤더 근거, Key-Only 무효화+Lazy Pull 프로토콜, 설계↔구현 10항목 검증 매트릭스와 실스택 측정값, Tier 0→Tier 1 스케일아웃 임계치를 기록한다. -->
-<!-- [확인] Backend CachingStrategyIntegrationTest(PostgreSQL 18 + Valkey 8), ArchUnit 45규칙, Playwright E2E 42건 및 scripts/verify_caching_strategy_live.py 실스택 8/8 통과로 검증한다. -->
+<!-- [확인] Backend CachingStrategyIntegrationTest(PostgreSQL 18 + Valkey 8), ArchUnit 52규칙, Playwright E2E 42건 및 scripts/verify_caching_strategy_live.py 실스택 8/8 통과로 검증한다. -->
 <!-- [한계] Tier 0($0~$10/월) 운영 환경에서는 유료 Memorystore for Valkey와 Cloud CDN을 프로비저닝하지 않고, Testcontainers·로컬 실스택으로 실증한 어댑터와 정량 스케일아웃 기준을 유지한다. -->
 
 - **관련 아키텍처 결정 기록**: [ADR-0007: 전 계층 6계층 캐싱 전략 및 Key-Only 풀링 경계](adr/0007-end-to-end-caching-strategy.md)
@@ -111,8 +111,8 @@ flowchart TD
 
 ### 3-2. 2026-12-24 무캐시 전체 검증 및 실스택 요약
 
-- **백엔드 무캐시 전체 검증** (`./backend/gradlew -p backend check pitest exportRuntimeLicenses :settlebook-api:bootJar --rerun-tasks --no-build-cache`): 종료 코드 `0` (`495+` 테스트, ArchUnit `45`규칙, `DtoContractGuardTest` 1:1 계약, `OpenApiContractSnapshotTest`, PITest `790/946` 84% 변이 살해, 라이선스 `deny=0, unknown=0`).
-- **프론트엔드 무캐시 전체 검증** (`npm --prefix frontend run verify && npm --prefix frontend run test:e2e`): 종료 코드 `0` (`ESLint --max-warnings 0`, `tsc --noEmit`, Vitest `42`파일 `303/303`, Playwright `42/42` — 132개 라우트 전이 및 `/labs/caching` 포함).
+- **백엔드 무캐시 전체 검증** (`./backend/gradlew -p backend check pitest exportRuntimeLicenses :settlebook-api:bootJar --rerun-tasks --no-build-cache`): 종료 코드 `0` (`520+` 테스트, ArchUnit `52`규칙, `DtoContractGuardTest` 1:1 계약, `OpenApiContractSnapshotTest`, PITest `793/954` 83% 변이 살해, 라이선스 `deny=0, unknown=0`).
+- **프론트엔드 무캐시 전체 검증** (`npm --prefix frontend run verify && npm --prefix frontend run test:e2e`): 종료 코드 `0` (`ESLint --max-warnings 0`, `tsc --noEmit`, Vitest `50`파일 `330/330`, Playwright `42/42` — 132개 라우트 전이 및 `/labs/caching` 포함).
 - **실스택 8항목 실측** (`PostgreSQL 18` + `Valkey 8` + `settlebook-api` + `settlebook-web` standalone + `scripts/verify_caching_strategy_live.py --require-valkey`): **`8/8 PASS`**, 모든 Warm 응답 `<= 225 ms` (최악 상한 `2,000 ms` 대비 여유 `> 8.8x`), `pg_stat_database` Shared Buffer 적중률 `99.88%`.
 
 ---

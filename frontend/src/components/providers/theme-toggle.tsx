@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 사용자가 화면 어디서든 원클릭으로 다크 모드와 라이트 모드를 전환하고 스크린 리더에도 현재 테마 상태를 알려야 한다.
 // [동작] useTheme()의 현재 theme과 toggleTheme()을 연결해 aria-pressed, aria-label, 해/달 아이콘과 한글 라벨을 렌더링한다.
-// [확인] src/components/theme-provider.test.tsx 및 Playwright E2E 다크 모드 전환 테스트로 검증한다.
+// [확인] src/components/providers/theme-provider.test.tsx 및 Playwright E2E 다크 모드 전환 테스트로 검증한다.
 // [한계] 고대비(high-contrast) 별도 테마는 제공하지 않으며 라이트/다크 2단계 전환만 지원한다.
 
 "use client";

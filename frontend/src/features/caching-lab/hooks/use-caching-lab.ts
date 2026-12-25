@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 캐싱 전략 콘솔 UI에서 네트워크 상태·에러 처리·벤치마크 실행을 분리해 컴포넌트를 단순하게 유지한다.
 // [동작] useAsyncResource로 /api/v1/labs/caching/telemetry를 선언형 조회하고,
@@ -25,7 +25,7 @@ import type {
 import { useAuth } from "@/features/auth";
 import { useAsyncResource } from "@/hooks/use-async-resource";
 import { toErrorMessage } from "@/lib/errors";
-import { useStableAccessToken } from "@/lib/use-stable-access-token";
+import { useStableAccessToken } from "@/hooks/use-stable-access-token";
 
 export interface CachingLabControllerState {
   telemetry: CachingTelemetryView | null;

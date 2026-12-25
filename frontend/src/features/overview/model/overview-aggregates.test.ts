@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 대시보드 차트는 API가 영업일 내림차순으로 주더라도 왼쪽→오른쪽 시간순으로 그려져야 하고, 플랫폼 막대는
 //   응답 행 순서와 무관하게 같은 순서로 그려져야 한다.
 // [동작] 준비: 영업일·점포·플랫폼이 섞인 행 → 실행: summarizeKpis·buildDailyChartData·buildPlatformBreakdown →
 //   단언: 합계 값, 영업일 오름차순 라벨, 같은 날 여러 점포 합산, 입력 순서를 뒤집어도 같은 출력.
-// [확인] cd frontend && npx vitest run src/lib/overview-aggregates.test.ts
+// [확인] cd frontend && npx vitest run src/features/overview/model/overview-aggregates.test.ts
 // [한계] 차트 SVG 그리기 자체는 jsdom에서 확인하지 않는다.
 
 import { describe, expect, it } from "vitest";

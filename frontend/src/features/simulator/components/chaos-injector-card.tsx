@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] simulator/page.tsx에서 카오스 장애 주입 제어 카드를 분리해 각 패널의 책임을 명확히 한다.
 // [동작] 현재 erpFailureMode 상태를 표시하고 정상 복구·HTTP 503·HTTP 429 장애 주입 명령을 호출한다.
-// [확인] src/app/simulator/page.test.tsx 및 e2e/operations.spec.ts로 검증한다.
+// [확인] src/app/labs/simulator/page.test.tsx 및 e2e/operations.spec.ts로 검증한다.
 // [한계] 읽기 전용 계정에서는 버튼이 비활성화된다.
 
 "use client";

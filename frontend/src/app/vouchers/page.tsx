@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 외부 회계 전사적 자원 관리 시스템 장애 시 Resilience4j 회로 차단기 상태 전환과 실패·보관 전표의
 //   멱등 재전송 및 DAILY_STORE_BATCH 일별 합산 발행을 얇은 페이지 조합으로 제공해 유지보수성을 높인다.
@@ -17,11 +17,13 @@
 "use client";
 
 import { PageContextGuide } from "@/components/common/page-context-guide";
-import { VOUCHERS_CONTEXT_GUIDE } from "@/components/common/page-context-guides";
-import { CircuitBreakerBanner } from "@/features/vouchers";
-import { DailyBatchBar } from "@/features/vouchers";
-import { useVouchersConsole } from "@/features/vouchers";
-import { VoucherTable } from "@/features/vouchers";
+import {
+  CircuitBreakerBanner,
+  DailyBatchBar,
+  useVouchersConsole,
+  VOUCHERS_CONTEXT_GUIDE,
+  VoucherTable,
+} from "@/features/vouchers";
 
 // Kept in page.tsx so src/test/dp-state-graph.test.ts can verify exact voucher status transitions.
 const STATUS_FILTERS = [

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] vouchers/page.tsx에서 비동기 조회·요청 취소·상호 배제 실행 잠금 로직을 분리해
 //   페이지 컴포넌트를 선언적 레이아웃 조합으로 유지하고 순환 복잡도를 7 이하로 제어한다.
@@ -21,7 +21,7 @@ import { apiClient, type CircuitBreakerStatus, type VoucherView } from "@/api/cl
 import { useAuth } from "@/features/auth";
 import { toErrorMessage } from "@/lib/errors";
 import { todayKstIso } from "@/lib/format";
-import { useStableAccessToken } from "@/lib/use-stable-access-token";
+import { useStableAccessToken } from "@/hooks/use-stable-access-token";
 
 interface DailyBatchNotification {
   readonly kind: "success" | "info";

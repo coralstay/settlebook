@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 고객사 관리자가 단일 일관 UI 안에서 브랜드·공개 포털·메뉴 ON/OFF 권한을 편집하되
 //   프로필 드래프트 초기화를 단일 함수로 추출해 컴포넌트 복잡도를 낮춘다.
@@ -22,6 +22,7 @@ import type {
   TenantUiProfileView,
   UpdateTenantUiProfileRequest,
 } from "@/api/types";
+import { BRAND_ACCENT_OPTIONS } from "@/lib/brand-accent-palette";
 import { cn } from "@/lib/format";
 
 interface UiProfileTabProps {
@@ -38,14 +39,6 @@ interface UiProfileDraft {
   readonly defaultHomeRoute: TenantDefaultHomeRoute;
   readonly featureEntitlements: Record<string, boolean>;
 }
-
-const ACCENT_OPTIONS: readonly { token: TenantUiProfileView["brandAccentToken"]; label: string; dotClass: string }[] = [
-  { token: "indigo", label: "Indigo (기본)", dotClass: "bg-indigo-600" },
-  { token: "emerald", label: "Emerald", dotClass: "bg-emerald-600" },
-  { token: "sky", label: "Sky", dotClass: "bg-sky-600" },
-  { token: "amber", label: "Amber", dotClass: "bg-amber-600" },
-  { token: "rose", label: "Rose", dotClass: "bg-rose-600" },
-];
 
 const HOME_ROUTE_OPTIONS: readonly { route: TenantDefaultHomeRoute; label: string }[] = [
   { route: "/", label: "통합 대시보드 (/)" },
@@ -172,7 +165,7 @@ export function UiProfileTab({ profile, saving, onSave }: UiProfileTabProps) {
       <div className="space-y-2 text-xs">
         <span className="font-semibold text-slate-700 block">브랜드 강조색 토큰 (허용 팔레트 5종)</span>
         <div className="flex flex-wrap gap-2">
-          {ACCENT_OPTIONS.map((accentOption) => (
+          {BRAND_ACCENT_OPTIONS.map((accentOption) => (
             <button
               key={accentOption.token}
               type="button"

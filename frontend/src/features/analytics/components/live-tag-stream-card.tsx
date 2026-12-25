@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 사용자가 마우스 클릭·스크롤·Web Vitals 태그가 어떤 형식으로 개인정보 없이 수집되고 백엔드 리포트에
 //   어떻게 집계되는지 한눈에 검증할 수 있도록 실시간 스트림과 집계 표를 분리 렌더링한다.
@@ -48,13 +48,13 @@ export function LiveTagStreamCard({ topElements, routeBreakdown, recentEvents }:
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-mono">
-                {topElements.map((el) => (
-                  <tr key={`${el.trackId}:${el.trackSection}`}>
-                    <td className="py-2 pr-2 font-semibold text-slate-900">{el.trackId}</td>
-                    <td className="py-2 px-2 text-slate-500">{el.trackSection}</td>
-                    <td className="py-2 px-2 text-right">{el.clicks}</td>
-                    <td className="py-2 px-2 text-right text-emerald-700 font-semibold">{el.conversions}</td>
-                    <td className="py-2 pl-2 text-right text-rose-600">{el.rageClicks}</td>
+                {topElements.map((trackedElement) => (
+                  <tr key={`${trackedElement.trackId}:${trackedElement.trackSection}`}>
+                    <td className="py-2 pr-2 font-semibold text-slate-900">{trackedElement.trackId}</td>
+                    <td className="py-2 px-2 text-slate-500">{trackedElement.trackSection}</td>
+                    <td className="py-2 px-2 text-right">{trackedElement.clicks}</td>
+                    <td className="py-2 px-2 text-right text-emerald-700 font-semibold">{trackedElement.conversions}</td>
+                    <td className="py-2 pl-2 text-right text-rose-600">{trackedElement.rageClicks}</td>
                   </tr>
                 ))}
               </tbody>
@@ -82,13 +82,13 @@ export function LiveTagStreamCard({ topElements, routeBreakdown, recentEvents }:
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-mono">
-                  {routeBreakdown.map((r) => (
-                    <tr key={r.routePath}>
-                      <td className="py-1.5 pr-2 font-semibold text-slate-900">{r.routePath}</td>
-                      <td className="py-1.5 px-2 text-right">{r.uniqueSessions}</td>
-                      <td className="py-1.5 px-2 text-right">{r.pageViews}</td>
-                      <td className="py-1.5 px-2 text-right text-indigo-700">{r.scroll75RatePct.toFixed(1)}%</td>
-                      <td className="py-1.5 pl-2 text-right">{r.clicks}</td>
+                  {routeBreakdown.map((routeMetrics) => (
+                    <tr key={routeMetrics.routePath}>
+                      <td className="py-1.5 pr-2 font-semibold text-slate-900">{routeMetrics.routePath}</td>
+                      <td className="py-1.5 px-2 text-right">{routeMetrics.uniqueSessions}</td>
+                      <td className="py-1.5 px-2 text-right">{routeMetrics.pageViews}</td>
+                      <td className="py-1.5 px-2 text-right text-indigo-700">{routeMetrics.scroll75RatePct.toFixed(1)}%</td>
+                      <td className="py-1.5 pl-2 text-right">{routeMetrics.clicks}</td>
                     </tr>
                   ))}
                 </tbody>

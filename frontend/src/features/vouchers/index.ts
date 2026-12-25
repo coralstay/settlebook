@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 외부 라우트·셸·타 도메인이 vouchers 내부 폴더(components/hooks/model)에 직접 결합하지 않도록 공개 API 경계를 고정한다.
 // [동작] vouchers 기능의 외부 공개 컴포넌트·훅·모델 심볼만 배럴로 재수출한다.
@@ -16,3 +16,4 @@ export * from "./components/circuit-breaker-banner";
 export * from "./components/daily-batch-bar";
 export * from "./components/voucher-table";
 export * from "./hooks/use-vouchers-console";
+export * from "./model/context-guide";

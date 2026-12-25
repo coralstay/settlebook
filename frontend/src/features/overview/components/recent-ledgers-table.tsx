@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 최근 복식부기 원장 표를 독립 컴포넌트로 분리해 대시보드 페이지를 간결하게 유지한다.
 // [동작] 최근 기입된 원장 항목의 영업일·분개 유형·적용 규칙 버전·차변·대변·적요를 표로 렌더링한다.
-// [확인] npm run build(Next.js 프로덕션 빌드)로 검증한다. Vitest 회귀 테스트 src/components/overview/overview-components.test.tsx도 실행한다.
+// [확인] npm run build(Next.js 프로덕션 빌드)로 검증한다. Vitest 회귀 테스트 src/features/overview/components/overview-components.test.tsx도 실행한다.
 // [한계] 개별 분개선 펼치기는 전체 원장 페이지(/ledgers)에서 제공한다.
 
 "use client";

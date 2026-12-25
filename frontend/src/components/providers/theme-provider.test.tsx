@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 다크 모드 토글이 html.dark 클래스와 localStorage를 정확히 동기화하지 않으면 새로고침 시 테마가 풀리거나
 //   접근성 상태(aria-pressed)와 시각 테마가 어긋난다.
 // [동작] 준비: localStorage와 documentElement.classList 초기화 → 실행: ThemeProvider+ThemeToggle 렌더링 및 클릭 →
 //   단언: 라이트→다크→라이트 전환, localStorage 저장값, 저장된 dark 값 복원, aria-pressed·aria-label 일치 확인.
-// [확인] cd frontend && npx vitest run src/components/theme-provider.test.tsx
+// [확인] cd frontend && npx vitest run src/components/providers/theme-provider.test.tsx
 // [한계] 실제 브라우저의 CSS 계산 배경색 변화는 Playwright E2E 테스트가 검증한다.
 
 import { fireEvent, render, screen } from "@testing-library/react";

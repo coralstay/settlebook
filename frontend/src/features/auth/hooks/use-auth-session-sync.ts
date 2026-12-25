@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] AuthProvider에서 초기 세션 하이드레이션·BroadcastChannel 구독·선제 토큰 갱신 타이머를 분리해
 //   인증 프로바이더의 순환 복잡도와 책임을 낮춘다.
 // [동작] 마운트 시 /api/v1/auth/refresh로 세션을 복원하고 타 탭 SESSION_UPDATED·LOGGED_OUT 이벤트를 동기화하며,
 //   액세스 토큰 만료 90초 전에 자동으로 리프레시를 예약한다.
-// [확인] src/components/auth-provider.test.tsx 및 e2e/auth-and-navigation.spec.ts로 검증한다.
+// [확인] src/features/auth/components/auth-provider.test.tsx 및 e2e/auth-and-navigation.spec.ts로 검증한다.
 // [한계] BroadcastChannel 미지원 브라우저에서는 단일 탭 내부 동기화만 수행한다.
 
 "use client";

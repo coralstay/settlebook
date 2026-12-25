@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] localStorage에 제이슨 웹 토큰을 저장하지 않으면서도 새로고침 시 HttpOnly 리프레시 토큰 쿠키로
 //   세션을 안전하게 복원하고, 모든 하위 페이지에 역할 기반 쓰기 권한(canWrite)과 토스트 알림을 공유해야 한다.
 // [동작] useToastQueue, useTenantCapabilities, useAuthSessionSync 3개 하위 훅을 조합해 세션 복원,
 //   다중 탭 동기화, 기능 플래그/A/B 변형 셀렉터, 로그인/로그아웃 액션을 AuthContext로 제공한다.
-// [확인] src/components/auth-provider.test.tsx 및 e2e/auth-and-navigation.spec.ts로 검증한다.
+// [확인] src/features/auth/components/auth-provider.test.tsx 및 e2e/auth-and-navigation.spec.ts로 검증한다.
 // [한계] BroadcastChannel·Web Locks API를 지원하지 않는 구형 브라우저에서는 단일 탭 내 단일 실행(in-flight Promise)으로만 동작한다.
 
 "use client";

@@ -5,14 +5,14 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 모든 화면이 AuthProvider의 세션·권한·알림에 기대므로, 새로고침 시 세션 복원, 다른 탭 로그아웃 반영, 만료 전 갱신,
 //   알림 표시 순서가 깨지면 콘솔 전체가 잘못된 권한으로 동작하거나 알림이 뒤섞인다.
 // [동작] 준비: apiClient 모의, 가짜 BroadcastChannel 스텁, 필요 시 가짜 타이머 → 실행: AuthProvider 아래 상태 표시용
 //   컴포넌트 render, 버튼 클릭, 채널 메시지 주입, 시간 진행 → 단언: 세션·hydrating·canWrite·hasFeature, 토스트 순서·4건 상한·
 //   4.5초 자동 닫힘, LOGGED_OUT·SESSION_UPDATED 반영, 만료 90초 전 refresh 호출, 로그아웃 실패 시에도 세션 비움.
-// [확인] cd frontend && npx vitest run src/components/auth-provider.test.tsx
+// [확인] cd frontend && npx vitest run src/features/auth/components/auth-provider.test.tsx
 // [한계] 실제 브라우저 탭 사이 BroadcastChannel 전달과 navigator.locks 직렬화는 jsdom에서 재현하지 않는다.
 
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";

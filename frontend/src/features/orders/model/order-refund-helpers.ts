@@ -5,15 +5,15 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] useOrdersConsole 훅에서 필터 조건 조립과 부분 환불 입력 검증 분기를 순수 함수로 분리해
 //   훅의 순환 복잡도를 7 이하로 제어한다.
 // [동작] 비어 있지 않은 검색 조건만 API 쿼리 객체로 조립하고, 부분 환불 금액·사유·멱등 키 유효성을 검증한다.
-// [확인] src/app/orders/page.test.tsx 및 e2e/accounting-and-orders.spec.ts로 검증한다.
+// [확인] src/features/orders/model/order-refund-helpers.test.ts 및 src/app/orders/page.test.tsx로 검증한다.
 // [한계] 금액 검증은 정수 원화(KRW) 기준 1원 이상 여부만 판정하며 잔여 환불 가능액 비교는 백엔드가 최종 강제한다.
 
-import type { OrderDetailView } from "@/api/client";
+import type { OrderDetailView } from "@/api/types";
 import { formatKrw } from "@/lib/format";
 
 export interface OrderFilterInputs {
@@ -29,7 +29,7 @@ export interface PartialRefundDraft {
   readonly refundDate: string;
   readonly refundAmount: string;
   readonly refundReason: string;
-  readonly refundIdemKey: string;
+  readonly refundIdempotencyKey: string;
 }
 
 export type PartialRefundValidationResult =
@@ -43,10 +43,6 @@ export type PartialRefundValidationResult =
         readonly idempotencyKey: string;
       };
     };
-
-export function isInvertedOrderDateRange(fromDate: string, toDate: string): boolean {
-  return Boolean(fromDate && toDate && fromDate > toDate);
-}
 
 export function buildOrderListFilters(inputs: OrderFilterInputs) {
   const filters: {
@@ -74,7 +70,7 @@ export function validatePartialRefundDraft(draft: PartialRefundDraft): PartialRe
     return { ok: false, errorMessage: "부분 환불 금액(원)은 1원 이상이어야 합니다." };
   }
   const trimmedReason = draft.refundReason.trim();
-  const trimmedIdempotencyKey = draft.refundIdemKey.trim();
+  const trimmedIdempotencyKey = draft.refundIdempotencyKey.trim();
   if (!trimmedReason || !trimmedIdempotencyKey) {
     return { ok: false, errorMessage: "부분 환불 사유와 멱등 키를 모두 입력해야 합니다." };
   }

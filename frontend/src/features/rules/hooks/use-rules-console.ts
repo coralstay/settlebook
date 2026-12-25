@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] rules/page.tsx에 중복돼 있던 초기 로딩과 수동 재로딩 로직을 단일 훅으로 통합해
 //   페이지 컴포넌트의 복잡도를 낮춘다.
@@ -19,7 +19,7 @@ import { useCallback, useEffect, useState } from "react";
 import { apiClient, type RuleSnapshot, type SettlementRuleSpec } from "@/api/client";
 import { useAuth } from "@/features/auth";
 import { toErrorMessage } from "@/lib/errors";
-import { useStableAccessToken } from "@/lib/use-stable-access-token";
+import { useStableAccessToken } from "@/hooks/use-stable-access-token";
 
 export function useRulesConsole() {
   const { session, canWrite, notify } = useAuth();

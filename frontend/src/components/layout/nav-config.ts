@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 운영 정산 업무 화면과 동시성·카오스·UX A/B 실험 화면이 하나의 평탄한 메뉴 목록에 섞여 있으면
 //   사용자가 기능 경계와 실험 검증 목적을 직관적으로 구분하기 어렵다.
 // [동작] CORE_PRODUCT_NAV_ITEMS(7개 정산 기능)와 ENGINEERING_LAB_NAV_ITEMS(4개 실험실)를 별도 그룹으로
 //   정의하고, 현재 경로가 속한 워크스페이스(product vs labs)와 활성 항목을 해석하는 순수 헬퍼를 제공한다.
-// [확인] src/components/console-shell.test.tsx 및 e2e/auth-and-navigation.spec.ts로 검증한다.
+// [확인] src/app/_components/console-shell.test.tsx 및 e2e/auth-and-navigation.spec.ts로 검증한다.
 // [한계] 신규 페이지 추가 시 본 파일과 frontend/src/lib/seo/site-config.ts를 함께 갱신해야 한다.
 
 import {

@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 대시보드 페이지 안 useMemo에 묻혀 있던 집계는 렌더링 없이 검증할 수 없었고, 플랫폼 구성 순서가 API 응답의
 //   첫 등장 순서(영업일 내림차순·점포 코드 오름차순)를 따라가 날마다 막대 순서가 뒤바뀔 수 있었다.
 // [동작] 입력: DailySettlementView[](점포·플랫폼·영업일 단위 행) → 처리: KPI 합산, 영업일별 합산 후 영업일
 //   오름차순 정렬, 플랫폼별 합산 후 총매출 내림차순·플랫폼 코드 오름차순 정렬 → 출력: 카드·차트·사이드바 입력값.
-// [확인] src/lib/overview-aggregates.test.ts (입력 순서를 섞어도 같은 출력 순서인지 단언).
+// [확인] src/features/overview/model/overview-aggregates.test.ts (입력 순서를 섞어도 같은 출력 순서인지 단언).
 // [한계] 원화 정수 합산만 하며 오버플로 검사는 하지 않는다(Number.MAX_SAFE_INTEGER 이하 전제).
 
 import type { DailySettlementView } from "@/api/types";
@@ -21,12 +21,12 @@ import type { PlatformBreakdownEntry } from "@/features/overview/components/plat
 
 export function summarizeKpis(daily: readonly DailySettlementView[]): OverviewKpiSummary {
   return daily.reduce<OverviewKpiSummary>(
-    (acc, row) => ({
-      gross: acc.gross + row.grossSalesKrw,
-      fees: acc.fees + row.platformFeeKrw + row.royaltyFeeKrw,
-      net: acc.net + row.netSettlementKrw,
-      orders: acc.orders + row.orderCount,
-      cancels: acc.cancels + row.cancelledCount,
+    (totals, row) => ({
+      gross: totals.gross + row.grossSalesKrw,
+      fees: totals.fees + row.platformFeeKrw + row.royaltyFeeKrw,
+      net: totals.net + row.netSettlementKrw,
+      orders: totals.orders + row.orderCount,
+      cancels: totals.cancels + row.cancelledCount,
     }),
     { gross: 0, fees: 0, net: 0, orders: 0, cancels: 0 }
   );
@@ -46,7 +46,9 @@ export function buildDailyChartData(daily: readonly DailySettlementView[]): Dail
     point.수수료로열티 += row.platformFeeKrw + row.royaltyFeeKrw;
     byDate.set(row.businessDate, point);
   }
-  return [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, point]) => point);
+  return [...byDate.entries()]
+    .sort(([leftDate], [rightDate]) => leftDate.localeCompare(rightDate))
+    .map(([, point]) => point);
 }
 
 export function buildPlatformBreakdown(daily: readonly DailySettlementView[]): PlatformBreakdownEntry[] {
@@ -58,5 +60,7 @@ export function buildPlatformBreakdown(daily: readonly DailySettlementView[]): P
     entry.fee += row.platformFeeKrw;
     byPlatform.set(row.platformCode, entry);
   }
-  return [...byPlatform.values()].sort((a, b) => b.gross - a.gross || a.platformCode.localeCompare(b.platformCode));
+  return [...byPlatform.values()].sort(
+    (left, right) => right.gross - left.gross || left.platformCode.localeCompare(right.platformCode)
+  );
 }

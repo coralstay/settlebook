@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 대시보드는 다섯 API 응답을 한 화면에 모으므로, 조회 기간(당월 1일~오늘)이 어긋나거나 차트에 영업일 내림차순
 //   그대로 넘기거나 새로고침이 같은 범위를 다시 부르지 않으면 숫자가 다른 기간을 가리킨다.
@@ -19,7 +19,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { apiClient } from "@/api/client";
 import { useAuth } from "@/features/auth";
-import type { DailyChartPoint } from "@/features/overview";
+import type { DailyChartPoint } from "@/features/overview/components/daily-sales-trend-chart";
 import { authValue, makeCircuitBreaker, makeDaily, makeEntry, makePage, makeRecon } from "@/test/fixtures";
 import OverviewPage from "./page";
 
@@ -33,15 +33,11 @@ const api = vi.hoisted(() => ({
 
 vi.mock("@/features/auth", () => ({ useAuth: vi.fn() }));
 vi.mock("@/api/client", () => ({ apiClient: api }));
-vi.mock("@/features/overview", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/features/overview")>();
-  return {
-    ...actual,
-    DailySalesTrendChart: ({ data }: { data: DailyChartPoint[] }) => (
-      <p data-testid="chart-dates">{data.map((point) => point.date).join(",")}</p>
-    ),
-  };
-});
+vi.mock("@/features/overview/components/daily-sales-trend-chart", () => ({
+  DailySalesTrendChart: ({ data }: { data: DailyChartPoint[] }) => (
+    <p data-testid="chart-dates">{data.map((point) => point.date).join(",")}</p>
+  ),
+}));
 
 describe("OverviewPage", () => {
   let auth: ReturnType<typeof authValue>;

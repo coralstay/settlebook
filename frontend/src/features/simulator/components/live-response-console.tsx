@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] simulator/page.tsx에서 실시간 응답 로그 출력을 독립 컴포넌트로 분리해 가독성을 높인다.
 // [동작] SimulatorLogEntry 목록을 최신 순으로 콘솔 카드에 렌더링한다.
-// [확인] src/app/simulator/page.test.tsx 및 e2e/operations.spec.ts로 검증한다.
+// [확인] src/app/labs/simulator/page.test.tsx 및 e2e/operations.spec.ts로 검증한다.
 // [한계] 로그는 브라우저 세션 메모리에만 보관되며 새로고침 시 초기화된다.
 
 "use client";

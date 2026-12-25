@@ -5,12 +5,12 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 대시보드 페이지의 상단 KPI 요약 카드 4종을 분리하고 널 안전 분기를 overview-kpi-view.ts로 위임해
 //   프레젠테이션 마크업의 가독성과 낮은 순환 복잡도를 유지한다.
 // [동작] 누적 매출·순정산·수수료·건수, 최근 대사 결과, 회로 차단기 상태를 뷰 모델로 투영해 4열 카드로 렌더링한다.
-// [확인] src/components/overview/overview-components.test.tsx 및 e2e/dashboard.spec.ts로 검증한다.
+// [확인] src/features/overview/components/overview-components.test.tsx 및 e2e/dashboard.spec.ts로 검증한다.
 // [한계] 전기 대비 증감률 비교 지표는 포함하지 않는다.
 
 "use client";

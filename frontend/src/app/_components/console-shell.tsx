@@ -1,17 +1,17 @@
 // ---
-// title: frontend/src/components/layout/console-shell.tsx
+// title: frontend/src/app/_components/console-shell.tsx
 // description: '인증 가드, 정산 서비스 기능·엔지니어링 실험실 분리 좌측 사이드바, UX 텔레메트리 프로바이더, 역할 배지 헤더 및 토스트 알림 앱 셸'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 정산 업무 화면(7개)과 동시성·카오스·UX A/B 실험 화면(4개)을 명확히 분리된 두 메뉴 그룹으로 제공하고,
 //   공통 인증 보호·퍼스트파티 UX 태깅·역할/버전 배지·토스트 알림을 중복 없이 공유해야 한다.
 // [동작] hydrating 중 스켈레톤을, 미인증이면 LoginScreen을 표시하며, 인증 시 UxTelemetryProvider 아래에서
 //   ConsoleSidebar·ConsoleHeader·ToastStack을 조합해 반응형 운영 콘솔을 렌더링한다.
-// [확인] src/components/console-shell.test.tsx 및 e2e/auth-and-navigation.spec.ts로 검증한다.
+// [확인] src/app/_components/console-shell.test.tsx 및 e2e/auth-and-navigation.spec.ts로 검증한다.
 // [한계] 공개 유입 경로(/tenants/*)는 인증 가드와 사이드바를 건너뛰고 ToastStack만 공유한다.
 
 "use client";
@@ -21,9 +21,8 @@ import { type ReactNode, useState } from "react";
 import { BookCheck } from "lucide-react";
 import { AccountSecurityModal } from "@/features/security";
 import { UxTelemetryProvider } from "@/features/analytics";
-import { useAuth } from "@/features/auth";
-import { isNonProductionEnvironment } from "@/components/providers/feature-gate";
-import { LoginScreen } from "@/features/auth";
+import { LoginScreen, TenantSwitcher, useAuth } from "@/features/auth";
+import { isNonProductionEnvironment } from "@/lib/feature-flags";
 import { ConsoleHeader } from "@/components/layout/console-header";
 import { ConsoleSidebar } from "@/components/layout/console-sidebar";
 import {
@@ -131,6 +130,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
             revisionLabel={environmentDisplay.revisionLabel}
             dashboardVariant={experimentVariant("dashboard_insight_layout")}
             isReadOnlyViewer={session.role === "FINANCE_VIEWER"}
+            tenantSwitcher={<TenantSwitcher />}
             onOpenMobileMenu={() => setMobileOpen(true)}
           />
           <main className="flex-1 p-4 sm:p-8 max-w-[1440px] w-full mx-auto">{children}</main>

@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 계정 보안 모달에서 데이터 로딩·취소·중복 제출 방지 로직을 분리해 프레젠테이션 컴포넌트를 순수하고
 //   읽기 쉽게 유지하며, 조회/변경을 하위 훅으로 나누어 순환 복잡도를 7 이하로 관리한다.
 // [동작] useAsyncResource로 보안 프로필과 활성 세션 목록을 병렬 조회하고, useAccountSecurityActions로
 //   비밀번호 변경·TOTP 등록/활성화/해제·세션 개별/전체 폐기 명령을 조율한다.
-// [확인] src/components/account-security-modal.test.tsx 및 e2e/account-security.spec.ts로 검증한다.
+// [확인] src/features/security/components/account-security-modal.test.tsx 및 e2e/account-security.spec.ts로 검증한다.
 // [한계] 인증 컨텍스트(useAuth) 내부에서만 사용할 수 있다.
 
 "use client";

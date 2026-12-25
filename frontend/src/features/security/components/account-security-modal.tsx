@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 개인정보 안전성 확보조치 기준 제5~6조와 OWASP 세션 관리 권고를 콘솔 대화상자에서 제공하되,
 //   비동기 상태 조율(useAccountSecurity)과 요약 카드·TOTP·세션 하위 섹션을 분리해 순환 복잡도 8 이하로 유지한다.
 // [동작] useAccountSecurity 훅으로 프로필·활성 세션을 로드하고, 보안 요약 카드·비밀번호 변경 폼·
 //   오프라인 SVG QR 포함 TotpMfaSection·ActiveSessionsSection을 조합 렌더링한다.
-// [확인] src/components/account-security-modal.test.tsx 및 e2e/account-security.spec.ts로 검증한다.
+// [확인] src/features/security/components/account-security-modal.test.tsx 및 e2e/account-security.spec.ts로 검증한다.
 // [한계] 비밀번호 정책 최종 판정과 TOTP 검증은 백엔드 AccountSecurityService가 강제한다.
 
 "use client";

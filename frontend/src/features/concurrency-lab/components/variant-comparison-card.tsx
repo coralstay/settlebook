@@ -5,12 +5,12 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
-// [왜] ConcurrencyLabConsole의 A/B/C 반복 렌더링 콜백(CC 18)을 독립 카드 컴포넌트로 분리해
-//   카드 자체와 상위 콘솔 모두의 순환 복잡도를 7 이하로 낮춘다.
+// [왜] 11개 개별 props를 4개 응집 props(target·result·viewState·actions)로 압축해
+//   카드 컴포넌트와 상위 콘솔의 호출 계약을 간결하게 유지한다.
 // [동작] 전략 메타데이터와 최신 실측 결과를 받아 4축 비교표·원시 메트릭·관찰 소견 및 단건 실행 버튼을 렌더링한다.
-// [확인] src/app/concurrency-lab/page.test.tsx 및 e2e/dp-exhaustive-paths.spec.ts로 검증한다.
+// [확인] src/app/labs/concurrency/page.test.tsx 및 e2e/dp-exhaustive-paths.spec.ts로 검증한다.
 // [한계] 실행 이력이 없는 전략은 점선 안내 카드를 표시한다.
 
 "use client";
@@ -20,35 +20,41 @@ import type {
   ConcurrencyLabVariantResultView,
   SingleConcurrencyLabExperimentId,
   SingleConcurrencyLabVariantId,
-} from "@/api/client";
+} from "@/api/types";
 import { simplicityGradeLabel } from "@/features/concurrency-lab/model/concurrency-lab-catalog";
 import { cn } from "@/lib/format";
 
-interface VariantMetaSummary {
-  readonly focus: string;
-  readonly label: string;
-  readonly shortDesc: string;
-}
-
-interface VariantComparisonCardProps {
+export interface VariantCardTarget {
   readonly experimentId: SingleConcurrencyLabExperimentId;
   readonly variantId: SingleConcurrencyLabVariantId;
-  readonly variantMeta: VariantMetaSummary;
-  readonly result: ConcurrencyLabVariantResultView | null;
+  readonly variantMeta: {
+    readonly focus: string;
+    readonly label: string;
+    readonly shortDesc: string;
+  };
+}
+
+export interface VariantCardViewState {
   readonly isFocused: boolean;
   readonly isRunningThis: boolean;
   readonly canExecuteLab: boolean;
   readonly disableRunButton: boolean;
   readonly loadingHistory: boolean;
+}
+
+export interface VariantCardActions {
   readonly onFocus: () => void;
   readonly onRun: () => void;
 }
 
-function VariantResultMetrics({
-  result,
-}: {
-  readonly result: ConcurrencyLabVariantResultView;
-}) {
+interface VariantComparisonCardProps {
+  readonly target: VariantCardTarget;
+  readonly result: ConcurrencyLabVariantResultView | null;
+  readonly viewState: VariantCardViewState;
+  readonly actions: VariantCardActions;
+}
+
+function VariantResultMetrics({ result }: { readonly result: ConcurrencyLabVariantResultView }) {
   const passed = result.axes.consistencyPassed;
   return (
     <div className="space-y-2 text-xs">
@@ -114,85 +120,88 @@ function VariantResultFooter({ result }: { readonly result: ConcurrencyLabVarian
   );
 }
 
-function resolveVariantCardCopy(
-  result: ConcurrencyLabVariantResultView | null,
-  variantMeta: VariantMetaSummary,
-  loadingHistory: boolean,
-  variantId: SingleConcurrencyLabVariantId
-) {
-  return {
-    headingTitle: result ? result.variantTitle : variantMeta.label,
-    strategyDescription: result ? result.controlStrategy : variantMeta.shortDesc,
-    emptyPlaceholder: loadingHistory
-      ? "실측 데이터를 불러오는 중..."
-      : `${variantId}안 실행 버튼을 눌러 실제 PostgreSQL 18 결과를 측정하세요.`,
-  };
+function VariantCardHeader({
+  target,
+  headingTitle,
+  viewState,
+  onRun,
+}: {
+  readonly target: VariantCardTarget;
+  readonly headingTitle: string;
+  readonly viewState: VariantCardViewState;
+  readonly onRun: () => void;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-2">
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="rounded-md bg-indigo-100 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-800">
+            {target.variantId}안
+          </span>
+          <span className="rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+            {target.variantMeta.focus}
+          </span>
+        </div>
+        <h3 className="text-xs font-bold text-slate-900">{headingTitle}</h3>
+      </div>
+
+      <button
+        type="button"
+        disabled={viewState.disableRunButton}
+        onClick={(event) => {
+          event.stopPropagation();
+          onRun();
+        }}
+        className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-40 cursor-pointer"
+      >
+        {viewState.canExecuteLab ? <Play className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
+        {viewState.isRunningThis ? "실행 중..." : `${target.variantId}안 실행`}
+      </button>
+    </div>
+  );
 }
 
 export function VariantComparisonCard({
-  experimentId,
-  variantId,
-  variantMeta,
+  target,
   result,
-  isFocused,
-  isRunningThis,
-  canExecuteLab,
-  disableRunButton,
-  loadingHistory,
-  onFocus,
-  onRun,
+  viewState,
+  actions,
 }: VariantComparisonCardProps) {
-  const cardCopy = resolveVariantCardCopy(result, variantMeta, loadingHistory, variantId);
+  const headingTitle = result ? result.variantTitle : target.variantMeta.label;
+  const strategyDescription = result ? result.controlStrategy : target.variantMeta.shortDesc;
+  const emptyPlaceholder = viewState.loadingHistory
+    ? "실측 데이터를 불러오는 중..."
+    : `${target.variantId}안 실행 버튼을 눌러 실제 PostgreSQL 18 결과를 측정하세요.`;
 
   return (
     <article
-      data-testid={`variant-card-${experimentId}-${variantId}`}
-      onClick={onFocus}
+      data-testid={`variant-card-${target.experimentId}-${target.variantId}`}
+      onClick={actions.onFocus}
       className={cn(
         "rounded-2xl border p-4 flex flex-col justify-between space-y-3 transition cursor-pointer",
-        isFocused
+        viewState.isFocused
           ? "border-indigo-500 bg-indigo-50/30 ring-2 ring-indigo-500/15"
           : "border-slate-200 bg-white hover:border-indigo-300"
       )}
     >
       <div className="space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="rounded-md bg-indigo-100 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-800">
-                {variantId}안
-              </span>
-              <span className="rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
-                {variantMeta.focus}
-              </span>
-            </div>
-            <h3 className="text-xs font-bold text-slate-900">{cardCopy.headingTitle}</h3>
-          </div>
-
-          <button
-            type="button"
-            disabled={disableRunButton}
-            onClick={(event) => {
-              event.stopPropagation();
-              onRun();
-            }}
-            className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-40 cursor-pointer"
-          >
-            {canExecuteLab ? <Play className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
-            {isRunningThis ? "실행 중..." : `${variantId}안 실행`}
-          </button>
-        </div>
+        <VariantCardHeader
+          target={target}
+          headingTitle={headingTitle}
+          viewState={viewState}
+          onRun={actions.onRun}
+        />
 
         <p className="text-[11px] text-slate-600 leading-relaxed">
           <span className="font-semibold text-slate-800">제어 전략: </span>
-          {cardCopy.strategyDescription}
+          {strategyDescription}
         </p>
 
         {result ? (
           <VariantResultMetrics result={result} />
         ) : (
           <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-[11px] text-slate-500">
-            {cardCopy.emptyPlaceholder}
+            {emptyPlaceholder}
           </div>
         )}
       </div>

@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 미인증 사용자가 Settlebook의 보안·정산 아키텍처 특성을 한눈에 파악하고,
 //   관리자(TENANT_ADMIN)와 재무 읽기 전용(FINANCE_VIEWER) 역할별 권한 차이와 2차 인증(TOTP) 절차를 즉시 체험할 수 있어야 한다.
 // [동작] 이메일·비밀번호 폼 제출 시 useAuth().login을 호출해 RS256 액세스 토큰과 HttpOnly 리프레시
 //   쿠키를 발급받으며, 서버가 MFA_REQUIRED(401)를 반환하면 LoginMfaFields 2차 인증 단계를 전개한다.
-// [확인] src/components/login-screen.test.tsx 및 e2e/account-security.spec.ts로 검증한다.
+// [확인] src/features/auth/components/login-screen.test.tsx 및 e2e/account-security.spec.ts로 검증한다.
 // [한계] 소셜 로그인이나 비밀번호 재설정 메일 발송 기능은 포함하지 않는다.
 
 "use client";
@@ -68,12 +68,12 @@ export function LoginScreen() {
       } else {
         await login(email, password);
       }
-    } catch (err) {
-      if (err instanceof ApiError && err.code === "MFA_REQUIRED") {
+    } catch (loginError) {
+      if (loginError instanceof ApiError && loginError.code === "MFA_REQUIRED") {
         setMfaRequired(true);
         setError("2차 인증이 활성화된 계정입니다. 인증 앱의 6자리 TOTP 코드 또는 일회용 복구 코드를 입력하세요.");
       } else {
-        setError(toErrorMessage(err, "로그인에 실패했습니다."));
+        setError(toErrorMessage(loginError, "로그인에 실패했습니다."));
       }
     } finally {
       setSubmitting(false);
@@ -147,7 +147,9 @@ export function LoginScreen() {
                   mfaMode={mfaMode}
                   totpCode={totpCode}
                   backupCode={backupCode}
-                  onToggleMode={() => setMfaMode((prev) => (prev === "totp" ? "backup" : "totp"))}
+                  onToggleMode={() =>
+                    setMfaMode((previousMode) => (previousMode === "totp" ? "backup" : "totp"))
+                  }
                   onTotpChange={setTotpCode}
                   onBackupChange={setBackupCode}
                   onResetChallenge={resetMfaChallenge}

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 647줄 단일 관리자 페이지에서 매장 등록 폼과 목록 상태 전환 로직을 독립 컴포넌트로 분리해
 //   사람이 읽고 타이핑하기 쉬운 단일 책임 구조(굿 코드 배드 코드 8장)로 정리한다.
@@ -28,22 +28,22 @@ interface StoresTabProps {
 export function StoresTab({ stores, onCreateStore, onToggleStoreStatus }: StoresTabProps) {
   const [storeCode, setStoreCode] = useState("");
   const [storeName, setStoreName] = useState("");
-  const [bizNo, setBizNo] = useState("");
+  const [businessRegistrationNumber, setBusinessRegistrationNumber] = useState("");
   const [saving, setSaving] = useState(false);
 
-  async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
     if (saving) return;
     setSaving(true);
     try {
       await onCreateStore({
         storeCode: storeCode.trim(),
         name: storeName.trim(),
-        businessRegistrationNo: bizNo.trim(),
+        businessRegistrationNo: businessRegistrationNumber.trim(),
       });
       setStoreCode("");
       setStoreName("");
-      setBizNo("");
+      setBusinessRegistrationNumber("");
     } finally {
       setSaving(false);
     }
@@ -52,7 +52,7 @@ export function StoresTab({ stores, onCreateStore, onToggleStoreStatus }: Stores
   return (
     <div className="space-y-6">
       <form
-        onSubmit={(e) => void handleSubmit(e)}
+        onSubmit={(event) => void handleSubmit(event)}
         className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-4"
       >
         <h2 className="text-sm font-bold text-slate-900">신규 매장 등록</h2>
@@ -64,7 +64,7 @@ export function StoresTab({ stores, onCreateStore, onToggleStoreStatus }: Stores
               required
               placeholder="CK-SEONGSU"
               value={storeCode}
-              onChange={(e) => setStoreCode(e.target.value)}
+              onChange={(event) => setStoreCode(event.target.value)}
               className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
             />
           </label>
@@ -75,7 +75,7 @@ export function StoresTab({ stores, onCreateStore, onToggleStoreStatus }: Stores
               required
               placeholder="성수직영점"
               value={storeName}
-              onChange={(e) => setStoreName(e.target.value)}
+              onChange={(event) => setStoreName(event.target.value)}
               className="w-full rounded-xl border border-slate-200 px-3 py-2"
             />
           </label>
@@ -85,8 +85,8 @@ export function StoresTab({ stores, onCreateStore, onToggleStoreStatus }: Stores
               type="text"
               required
               placeholder="123-45-67890"
-              value={bizNo}
-              onChange={(e) => setBizNo(e.target.value)}
+              value={businessRegistrationNumber}
+              onChange={(event) => setBusinessRegistrationNumber(event.target.value)}
               className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono"
             />
           </label>

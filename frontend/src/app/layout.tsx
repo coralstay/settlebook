@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 모든 Next.js 페이지에 한국어 메타데이터, Noto Sans KR·JetBrains Mono 서체,
 //   다크 모드 초기 깜빡임 방지 스크립트(요청별 CSP Nonce 부착), 전역 스타일 및 ThemeProvider·AuthProvider·ConsoleShell을 일관되게 주입한다.
@@ -19,7 +19,7 @@ import { JetBrains_Mono, Noto_Sans_KR } from "next/font/google";
 import { headers } from "next/headers";
 import { ReactNode } from "react";
 import { AuthProvider } from "@/features/auth";
-import { ConsoleShell } from "@/components/layout/console-shell";
+import { ConsoleShell } from "@/app/_components/console-shell";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { buildRootStructuredData, resolveSiteUrl, serializeJsonLdSafe, SITE_META } from "@/lib/seo/site-config";
 import "./globals.css";

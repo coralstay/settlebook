@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] ConsoleShell(371줄)에서 알림 스택 UI를 분리하고 토스트 종류별 스타일 매핑을 테이블화해 순환 복잡도를 낮춘다.
 // [동작] success·error·info 토스트 항목을 ARIA 라이브 영역으로 렌더링하고 닫기 버튼 클릭 시 onDismiss를 호출한다.
-// [확인] src/components/console-shell.test.tsx 및 Playwright E2E로 검증한다.
+// [확인] src/app/_components/console-shell.test.tsx 및 Playwright E2E로 검증한다.
 // [한계] 자동 만료 타이머 관리는 useToastQueue가 담당한다.
 
 "use client";

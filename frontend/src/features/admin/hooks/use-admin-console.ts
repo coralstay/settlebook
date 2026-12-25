@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 관리자 콘솔의 조회·디렉토리 변경·운영 액션 3개 하위 훅을 단일 인터페이스로 조합해
 //   호출부 계약을 유지하면서도 각 모듈의 순환 복잡도를 7 이하로 관리한다.
@@ -20,7 +20,7 @@ import { useAdminDirectoryActions } from "@/features/admin/hooks/use-admin-direc
 import { useAdminOpsActions } from "@/features/admin/hooks/use-admin-ops-actions";
 import { type AdminTabId, useAdminQueries } from "@/features/admin/hooks/use-admin-queries";
 import { useAuth } from "@/features/auth";
-import { useStableAccessToken } from "@/lib/use-stable-access-token";
+import { useStableAccessToken } from "@/hooks/use-stable-access-token";
 
 export type { AdminTabId };
 

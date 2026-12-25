@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] TOTP 2차 인증 비밀키(otpauth:// URI)를 외부 QR 이미지 API로 전송하면 비밀키 유출 위험이 생기므로,
 //   브라우저 내부에서 순수 TypeScript SVG로 100% 오프라인 QR 코드를 렌더링해야 한다.
 // [동작] 등록 시작·QR 확인·해제 하위 섹션을 분리해 순환 복잡도(<=8)를 유지하면서 오프라인 QR SVG,
 //   수동 입력용 Base32 비밀키, 6자리 검증 폼, 일회용 복구 코드 목록, TOTP 해제 폼을 렌더링한다.
-// [확인] src/components/account-security-modal.test.tsx 및 src/lib/qr-svg.test.ts로 검증한다.
+// [확인] src/features/security/components/account-security-modal.test.tsx 및 src/lib/qr-svg.test.ts로 검증한다.
 // [한계] otpauth URI가 ISO/IEC 18004 Version 10 ECC-M 용량(213바이트)을 넘으면 Base32 수동 등록으로 안전 폴백한다.
 
 "use client";

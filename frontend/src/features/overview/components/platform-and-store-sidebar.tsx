@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 플랫폼별 비중 막대와 가맹점 현황 카드를 대시보드 본문에서 분리해 가독성을 높인다.
 // [동작] 플랫폼별 매출·주문건수·수수료 요약과 등록 가맹점 상태 카드를 렌더링한다.
-// [확인] npm run build(Next.js 프로덕션 빌드)로 검증한다. Vitest 회귀 테스트 src/components/overview/overview-components.test.tsx도 실행한다.
+// [확인] npm run build(Next.js 프로덕션 빌드)로 검증한다. Vitest 회귀 테스트 src/features/overview/components/overview-components.test.tsx도 실행한다.
 // [한계] 가맹점별 상세 필터링 클릭 동작은 포함하지 않는다.
 
 "use client";
@@ -45,13 +45,13 @@ export function PlatformAndStoreSidebar({
         ) : (
           <div className="space-y-3.5">
             {platformBreakdown.map((stat) => {
-              const pct = totalGross > 0 ? Math.round((stat.gross / totalGross) * 100) : 0;
+              const sharePercent = totalGross > 0 ? Math.round((stat.gross / totalGross) * 100) : 0;
               return (
                 <div key={stat.platformCode} className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-slate-800">{stat.platformCode}</span>
                     <span className="tabular-nums text-slate-600">
-                      {formatKrw(stat.gross)} ({pct}%)
+                      {formatKrw(stat.gross)} ({sharePercent}%)
                     </span>
                   </div>
                   <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
@@ -60,7 +60,7 @@ export function PlatformAndStoreSidebar({
                         "h-full rounded-full",
                         stat.platformCode === "BAEMIN_SIM" ? "bg-indigo-600" : "bg-emerald-500"
                       )}
-                      style={{ width: `${Math.max(4, pct)}%` }}
+                      style={{ width: `${Math.max(4, sharePercent)}%` }}
                     />
                   </div>
                   <p className="text-[11px] text-slate-400 tabular-nums">

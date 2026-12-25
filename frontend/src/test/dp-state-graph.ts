@@ -1,5 +1,5 @@
 // ---
-// title: frontend/src/test/dp-state-graph
+// title: frontend/src/test/dp-state-graph.ts
 // description: '프론트엔드 라우트·화면 상태 전이 그래프에 대해 동적 계획법(Floyd-Warshall·Held-Karp 비트마스크·DAG 경로 수)과 오일러 회로로 빈틈없는 회귀 경로를 계산하는 순수 모듈'
 // authors: [coralstay]
 // license: Apache-2.0

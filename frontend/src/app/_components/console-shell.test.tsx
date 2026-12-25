@@ -1,17 +1,17 @@
 // ---
-// title: frontend/src/components/layout/console-shell.test.tsx
+// title: frontend/src/app/_components/console-shell.test.tsx
 // description: '운영 콘솔 셸의 사이드바 메뉴 순서·권한별 숨김·현재 화면 표시·세션 분기 회귀 테스트'
 // authors: [coralstay]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 사이드바는 업무 흐름(대시보드 → 원장 → 규칙 → 대사 → 전표 → 시뮬레이터) 순서로 그려져야 하고, 권한이 없는
 //   메뉴를 숨겨도 남은 메뉴의 순서가 바뀌면 안 되며, 머리글 제목은 현재 경로와 일치해야 한다.
 // [동작] 준비: useAuth·usePathname 모의 → 실행: ConsoleShell render → 단언: 메뉴 라벨 순서, 기능 플래그로 숨긴 뒤
 //   남은 순서, aria-current 대상, h1 제목, 읽기 전용 배지, 개발 미리보기 배지, 세션 확인 중·로그인 화면 분기.
-// [확인] cd frontend && npx vitest run src/components/console-shell.test.tsx
+// [확인] cd frontend && npx vitest run src/app/_components/console-shell.test.tsx
 // [한계] 모바일 서랍 열림 애니메이션과 실제 Next.js 라우팅 이동은 검증하지 않는다.
 
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -20,7 +20,7 @@ import { apiClient } from "@/api/client";
 import type { SettlebookFeatureKey } from "@/api/types";
 import { useAuth } from "@/features/auth";
 import { authValue, makeAnalyticsTenantScope, makeSession } from "@/test/fixtures";
-import { ConsoleShell } from "@/components/layout/console-shell";
+import { ConsoleShell } from "@/app/_components/console-shell";
 
 const pathname = vi.hoisted(() => ({ current: "/" }));
 

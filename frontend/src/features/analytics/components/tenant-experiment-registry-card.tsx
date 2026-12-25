@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
-// [왜] 선택된 실험 상세·조치 바와 탭 알약을 하위 컴포넌트로 분리해 레지스트리 카드의 순환 복잡도를 8 이하로 낮춘다.
-// [동작] 등록된 TenantAbExperimentView 목록을 선택 탭으로 표시하고, 선택 실험의 가설·경로·전환 CTA·변형명과
-//   신규 등록/수정/보관/복구 폼을 조율한다.
+// [왜] 10개 개별 props를 4개 응집 props(experiments·selectedExperimentKey·permissions·actions)로 정리해
+//   레지스트리 카드의 호출 계약과 가독성을 높인다.
+// [동작] 등록된 TenantAbExperimentView 목록을 선택 탭으로 표시하고, 선택 실험 상세·수정·신규 폼을 조율한다.
 // [확인] src/app/labs/ux-analytics/page.test.tsx 및 Playwright E2E(labs-ux-and-seo.spec.ts)로 검증한다.
 // [한계] 테넌트당 커스텀 실험은 최대 50개까지 허용되며 실험 키와 변형명은 생성 후 불변이다.
 
@@ -27,17 +27,25 @@ import { EditTenantExperimentForm } from "@/features/analytics/components/edit-t
 import { SelectedExperimentDetails } from "@/features/analytics/components/selected-experiment-details";
 import { cn } from "@/lib/format";
 
+export interface TenantExperimentPermissions {
+  readonly canWrite: boolean;
+  readonly creating: boolean;
+  readonly mutatingExperiment: boolean;
+}
+
+export interface TenantExperimentRegistryActions {
+  readonly onSelect: (experimentKey: string) => void;
+  readonly onCreate: (payload: CreateTenantExperimentRequest) => Promise<boolean>;
+  readonly onUpdate: (experimentKey: string, payload: UpdateTenantExperimentRequest) => Promise<boolean>;
+  readonly onArchive: (experimentKey: string) => Promise<boolean>;
+  readonly onRestore: (experimentKey: string) => Promise<boolean>;
+}
+
 interface TenantExperimentRegistryCardProps {
-  experiments: TenantAbExperimentView[];
-  selectedExperimentKey: string;
-  canWrite: boolean;
-  creating: boolean;
-  mutatingExperiment: boolean;
-  onSelect: (experimentKey: string) => void;
-  onCreate: (payload: CreateTenantExperimentRequest) => Promise<boolean>;
-  onUpdate: (experimentKey: string, payload: UpdateTenantExperimentRequest) => Promise<boolean>;
-  onArchive: (experimentKey: string) => Promise<boolean>;
-  onRestore: (experimentKey: string) => Promise<boolean>;
+  readonly experiments: readonly TenantAbExperimentView[];
+  readonly selectedExperimentKey: string;
+  readonly permissions: TenantExperimentPermissions;
+  readonly actions: TenantExperimentRegistryActions;
 }
 
 function resolveExperimentBadgeLabel(experiment: TenantAbExperimentView): string {
@@ -99,7 +107,7 @@ function ExperimentTabList({
   );
 }
 
-function RegistryHeader({
+function RegistryCardHeader({
   experimentCount,
   canWrite,
   formOpen,
@@ -145,14 +153,8 @@ function RegistryHeader({
 export function TenantExperimentRegistryCard({
   experiments,
   selectedExperimentKey,
-  canWrite,
-  creating,
-  mutatingExperiment,
-  onSelect,
-  onCreate,
-  onUpdate,
-  onArchive,
-  onRestore,
+  permissions,
+  actions,
 }: TenantExperimentRegistryCardProps) {
   const [formOpen, setFormOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -161,23 +163,23 @@ export function TenantExperimentRegistryCard({
     experiments.find((item) => item.experimentKey === selectedExperimentKey) ?? experiments[0] ?? null;
   const editableCustomExperiment = resolveEditableCustomExperiment(
     editOpen,
-    canWrite,
+    permissions.canWrite,
     selectedExperiment
   );
-  const showCreateForm = formOpen && canWrite;
+  const showCreateForm = formOpen && permissions.canWrite;
 
   return (
     <section
       className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4"
       data-track-section="tenant-experiment-registry"
     >
-      <RegistryHeader
+      <RegistryCardHeader
         experimentCount={experiments.length}
-        canWrite={canWrite}
+        canWrite={permissions.canWrite}
         formOpen={formOpen}
         onToggleForm={() => {
           setEditOpen(false);
-          setFormOpen((prev) => !prev);
+          setFormOpen((previous) => !previous);
         }}
       />
 
@@ -186,21 +188,21 @@ export function TenantExperimentRegistryCard({
         selectedExperimentKey={selectedExperimentKey}
         onSelect={(key) => {
           setEditOpen(false);
-          onSelect(key);
+          actions.onSelect(key);
         }}
       />
 
       {selectedExperiment && (
         <SelectedExperimentDetails
           experiment={selectedExperiment}
-          canWrite={canWrite}
-          mutatingExperiment={mutatingExperiment}
+          canWrite={permissions.canWrite}
+          mutatingExperiment={permissions.mutatingExperiment}
           onStartEdit={() => {
             setFormOpen(false);
             setEditOpen(true);
           }}
-          onArchive={onArchive}
-          onRestore={onRestore}
+          onArchive={actions.onArchive}
+          onRestore={actions.onRestore}
         />
       )}
 
@@ -208,17 +210,17 @@ export function TenantExperimentRegistryCard({
         <EditTenantExperimentForm
           key={editableCustomExperiment.experimentKey}
           experiment={editableCustomExperiment}
-          saving={mutatingExperiment}
+          saving={permissions.mutatingExperiment}
           onCancel={() => setEditOpen(false)}
-          onUpdate={onUpdate}
+          onUpdate={actions.onUpdate}
         />
       )}
 
       {showCreateForm && (
         <CreateTenantExperimentForm
-          creating={creating}
+          creating={permissions.creating}
           onCancel={() => setFormOpen(false)}
-          onCreate={onCreate}
+          onCreate={actions.onCreate}
         />
       )}
     </section>

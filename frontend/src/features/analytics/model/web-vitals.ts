@@ -1,11 +1,11 @@
 // ---
-// title: frontend/src/lib/ux-telemetry/web-vitals.ts
+// title: frontend/src/features/analytics/model/web-vitals.ts
 // description: '외부 유료 라이브러리 없이 브라우저 네이티브 PerformanceObserver로 LCP·FCP·CLS·INP·TTFB를 수집하는 0원 Web Vitals 계측기'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 페이지 전환·클릭 UX 성능(Core Web Vitals)을 외부 SaaS SDK 의존 없이 브라우저 표준 PerformanceObserver만으로
 //   계측해 백엔드 A/B 실험 변형별 p95 LCP·INP·CLS 지표와 직접 결합해야 한다.

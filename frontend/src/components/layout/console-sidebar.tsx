@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 정산 업무 메뉴(7개)와 엔지니어링 실험실 메뉴(4개)를 한 목록에 혼재시키지 않고
 //   상단 워크스페이스 전환기(정산 운영 | 엔지니어링 실험실)로 완전히 분리해 실제 운영 화면의 인지 부하를 줄인다.
 // [동작] 현재 pathname의 워크스페이스(/labs* 여부)에 따라 정산 서비스 기능 또는 엔지니어링 실험실
 //   메뉴만 <nav aria-label="주 내비게이션">에 렌더링하고, 상단 전환기로 워크스페이스를 오간다.
-// [확인] src/components/console-shell.test.tsx 및 e2e/auth-and-navigation.spec.ts ARIA 스냅샷으로 검증한다.
+// [확인] src/app/_components/console-shell.test.tsx 및 e2e/auth-and-navigation.spec.ts ARIA 스냅샷으로 검증한다.
 // [한계] 데스크톱 고정 사이드바와 모바일 드로어 모두 동일한 컴포넌트를 공유한다.
 
 "use client";

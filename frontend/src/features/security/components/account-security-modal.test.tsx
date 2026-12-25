@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 개인정보 안전성 확보조치 기준 제5~6조의 비밀번호 자가 변경, TOTP 2차 인증 등록·복구 코드 노출,
 //   다중 기기 세션 폐기 흐름이 회귀 없이 동작하는지 단위 테스트로 고정한다.
 // [동작] apiClient와 useAuth를 모의한 뒤 AccountSecurityModal을 렌더링해 비밀번호 변경, TOTP 설정·확인,
 //   세션 개별 폐기 호출 인자와 화면 출력을 검증한다.
-// [확인] cd frontend && npx vitest run src/components/account-security-modal.test.tsx
+// [확인] cd frontend && npx vitest run src/features/security/components/account-security-modal.test.tsx
 // [한계] 실제 TOTP HMAC-SHA1 계산과 리프레시 쿠키 회전은 백엔드 ComplianceHardeningIntegrationTest가 검증한다.
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";

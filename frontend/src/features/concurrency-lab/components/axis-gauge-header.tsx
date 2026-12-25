@@ -5,12 +5,12 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 고정 4축 게이지 헤더의 널 폴백 분기를 axis-gauge-view.ts로 위임해
 //   프레젠테이션 컴포넌트의 순환 복잡도를 4 이하로 낮춘다.
 // [동작] buildAxisGaugeView로 4축 표시 모델을 투영해 sticky 헤더에 렌더링한다.
-// [확인] src/app/concurrency-lab/page.test.tsx 및 e2e/dp-exhaustive-paths.spec.ts로 검증한다.
+// [확인] src/app/labs/concurrency/page.test.tsx 및 e2e/dp-exhaustive-paths.spec.ts로 검증한다.
 // [한계] 실행 이력이 없는 초기 상태에서는 안내 문구와 대시(-)를 표시한다.
 
 "use client";
