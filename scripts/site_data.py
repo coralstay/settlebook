@@ -390,7 +390,12 @@ def _count_files(base_dir: Path, patterns: Sequence[str]) -> int:
     matched: set[Path] = set()
     for pattern in patterns:
         for file_path in base_dir.glob(pattern):
-            if file_path.is_file() and not file_path.name.endswith(".bak") and ".terraform" not in file_path.parts:
+            if (
+                file_path.is_file()
+                and not file_path.name.endswith(".bak")
+                and file_path.name != ".terraform.lock.hcl"
+                and ".terraform" not in file_path.parts
+            ):
                 matched.add(file_path)
     return len(matched)
 
