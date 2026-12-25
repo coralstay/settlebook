@@ -15,7 +15,8 @@
 "use client";
 
 import Link from "next/link";
-import { Download, FlaskConical, RefreshCw } from "lucide-react";
+import { Download, FlaskConical } from "lucide-react";
+import { SnapshotRefreshControl } from "@/components/common/snapshot-refresh-control";
 import { useTenantExperimentSlot } from "@/features/analytics";
 import { DailySalesTrendChart } from "@/features/overview/components/daily-sales-trend-chart";
 import { OverviewAbBanner } from "@/features/overview/components/overview-ab-banner";
@@ -23,7 +24,7 @@ import { OverviewKpiCards } from "@/features/overview/components/overview-kpi-ca
 import { PlatformAndStoreSidebar } from "@/features/overview/components/platform-and-store-sidebar";
 import { RecentLedgersTable } from "@/features/overview/components/recent-ledgers-table";
 import { useOverviewDashboard } from "@/features/overview/hooks/use-overview-dashboard";
-import { cn, monthStartKstIso, todayKstIso } from "@/lib/format";
+import { monthStartKstIso, todayKstIso } from "@/lib/format";
 
 export function OverviewConsole() {
   const dashboard = useOverviewDashboard();
@@ -58,16 +59,13 @@ export function OverviewConsole() {
               배달 주문 시뮬레이션
             </Link>
           )}
-          <button
-            type="button"
-            data-track-id="dashboard-refresh"
-            onClick={() => void dashboard.reload()}
-            disabled={dashboard.loading}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 transition cursor-pointer"
-          >
-            <RefreshCw className={cn("h-3.5 w-3.5", dashboard.loading && "animate-spin")} />
-            새로고침
-          </button>
+          <SnapshotRefreshControl
+            lastFetchedAt={dashboard.lastFetchedAt}
+            loading={dashboard.loading}
+            onRefresh={() => void dashboard.reload()}
+            trackId="dashboard-refresh"
+            buttonVariant="primary"
+          />
         </div>
       </div>
 

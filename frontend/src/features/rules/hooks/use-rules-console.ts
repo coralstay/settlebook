@@ -24,6 +24,8 @@ import { useStableAccessToken } from "@/hooks/use-stable-access-token";
 export function useRulesConsole() {
   const { session, canWrite, notify } = useAuth();
   const [rules, setRules] = useState<RuleSnapshot[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [lastFetchedAt, setLastFetchedAt] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
 
@@ -33,10 +35,14 @@ export function useRulesConsole() {
   const loadRules = useCallback(async () => {
     const accessToken = accessTokenRef.current;
     if (!accessToken) return;
+    setLoading(true);
     try {
       setRules(await apiClient.listRules(accessToken));
+      setLastFetchedAt(new Date().toISOString());
     } catch (error) {
       notify("error", toErrorMessage(error, "정산 규칙 조회에 실패했습니다."));
+    } finally {
+      setLoading(false);
     }
   }, [accessTokenRef, notify]);
 
@@ -47,7 +53,10 @@ export function useRulesConsole() {
     void apiClient
       .listRules(accessToken)
       .then((snapshots) => {
-        if (!cancelled) setRules(snapshots);
+        if (!cancelled) {
+          setRules(snapshots);
+          setLastFetchedAt(new Date().toISOString());
+        }
       })
       .catch((error: unknown) => {
         if (!cancelled) notify("error", toErrorMessage(error, "정산 규칙 조회에 실패했습니다."));
@@ -83,6 +92,9 @@ export function useRulesConsole() {
     accessToken: session?.accessToken ?? null,
     canWrite,
     rules,
+    loading,
+    lastFetchedAt,
+    loadRules,
     showCreate,
     setShowCreate,
     creating,

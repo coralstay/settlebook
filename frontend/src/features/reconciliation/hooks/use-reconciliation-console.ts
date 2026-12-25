@@ -32,6 +32,7 @@ export function useReconciliationConsole() {
   const [reconciliationRuns, setReconciliationRuns] = useState<ReconciliationRunView[]>([]);
   const [loading, setLoading] = useState(false);
   const [running, setRunning] = useState(false);
+  const [lastFetchedAt, setLastFetchedAt] = useState<string | null>(null);
 
   const accessTokenRef = useStableAccessToken(session?.accessToken);
   const userId = session?.userId ?? null;
@@ -42,6 +43,7 @@ export function useReconciliationConsole() {
     setLoading(true);
     try {
       setReconciliationRuns(await apiClient.listReconciliations(accessToken));
+      setLastFetchedAt(new Date().toISOString());
     } catch (error) {
       notify("error", toErrorMessage(error, "대사 이력 조회에 실패했습니다."));
     } finally {
@@ -57,7 +59,10 @@ export function useReconciliationConsole() {
     void apiClient
       .listReconciliations(accessToken)
       .then((loadedRuns) => {
-        if (!cancelled) setReconciliationRuns(loadedRuns);
+        if (!cancelled) {
+          setReconciliationRuns(loadedRuns);
+          setLastFetchedAt(new Date().toISOString());
+        }
       })
       .catch((error: unknown) => {
         if (!cancelled) notify("error", toErrorMessage(error, "대사 이력 조회에 실패했습니다."));
@@ -94,6 +99,7 @@ export function useReconciliationConsole() {
     latestRun: reconciliationRuns[0] ?? null,
     loading,
     running,
+    lastFetchedAt,
     loadRuns,
     runReconciliation,
   };

@@ -108,6 +108,7 @@ export function ReconciliationConsole() {
           latestRun={reconciliationConsole.latestRun}
           loading={reconciliationConsole.loading}
           running={reconciliationConsole.running}
+          lastFetchedAt={reconciliationConsole.lastFetchedAt}
           onLoadRuns={() => void reconciliationConsole.loadRuns()}
           onRunReconciliation={() => void reconciliationConsole.runReconciliation()}
         />

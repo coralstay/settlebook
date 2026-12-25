@@ -67,6 +67,7 @@ export function useVouchersConsole() {
   const [vouchers, setVouchers] = useState<VoucherView[]>([]);
   const [circuitBreaker, setCircuitBreaker] = useState<CircuitBreakerStatus | null>(null);
   const [loading, setLoading] = useState(false);
+  const [lastFetchedAt, setLastFetchedAt] = useState<string | null>(null);
   const [replayingId, setReplayingId] = useState<string | null>(null);
   const [replayingBatch, setReplayingBatch] = useState(false);
   const [batchDate, setBatchDate] = useState(() => todayKstIso());
@@ -94,6 +95,7 @@ export function useVouchersConsole() {
       if (!isCurrentVoucherRequest(controller, sequenceNumber, requestSeqRef.current)) return;
       setVouchers(voucherList);
       setCircuitBreaker(breakerStatus);
+      setLastFetchedAt(new Date().toISOString());
     } catch (error) {
       if (!isCurrentVoucherRequest(controller, sequenceNumber, requestSeqRef.current)) return;
       notify("error", toErrorMessage(error, "전표 목록 조회에 실패했습니다."));
@@ -171,6 +173,7 @@ export function useVouchersConsole() {
     vouchers,
     circuitBreaker,
     loading,
+    lastFetchedAt,
     replayBusy,
     replayingBatch,
     batchDate,

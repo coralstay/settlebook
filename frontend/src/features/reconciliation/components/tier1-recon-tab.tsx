@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] reconciliation/page.tsx에 집중된 1계층 대사 제어·흐름 카드·이력 테이블(320줄, CC 24)을
 //   독립 탭 컴포넌트로 분리해 페이지와 각 하위 카드의 인지 부하를 낮춘다.
@@ -15,8 +15,9 @@
 
 "use client";
 
-import { AlertTriangle, ArrowRight, CheckCircle2, Lock, Play, RefreshCw, Scale } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Lock, Play, Scale } from "lucide-react";
 import type { ReconciliationRunView } from "@/api/client";
+import { SnapshotRefreshControl } from "@/components/common/snapshot-refresh-control";
 import { cn, formatKrw, formatKstDateTime } from "@/lib/format";
 
 function buildVoucherIssueSummary(details: ReconciliationRunView["details"]) {
@@ -165,6 +166,7 @@ interface Tier1ReconTabProps {
   readonly latestRun: ReconciliationRunView | null;
   readonly loading: boolean;
   readonly running: boolean;
+  readonly lastFetchedAt: string | null;
   readonly onLoadRuns: () => void;
   readonly onRunReconciliation: () => void;
 }
@@ -177,6 +179,7 @@ export function Tier1ReconTab({
   latestRun,
   loading,
   running,
+  lastFetchedAt,
   onLoadRuns,
   onRunReconciliation,
 }: Tier1ReconTabProps) {
@@ -204,15 +207,12 @@ export function Tier1ReconTab({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={onLoadRuns}
-          disabled={loading}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-        >
-          <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
-          이력 갱신
-        </button>
+        <SnapshotRefreshControl
+          lastFetchedAt={lastFetchedAt}
+          loading={loading}
+          onRefresh={onLoadRuns}
+          trackId="reconciliation-refresh"
+        />
       </section>
 
       {latestRun && <LatestReconFlowCard latestRun={latestRun} />}

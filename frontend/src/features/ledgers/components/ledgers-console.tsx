@@ -16,6 +16,7 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PageContextGuide } from "@/components/common/page-context-guide";
+import { SnapshotRefreshControl } from "@/components/common/snapshot-refresh-control";
 import { DailySettlementsTable } from "@/features/ledgers/components/daily-settlements-table";
 import { LedgerFilterBar } from "@/features/ledgers/components/ledger-filter-bar";
 import { LedgerTAccountRow } from "@/features/ledgers/components/ledger-t-account-row";
@@ -29,6 +30,18 @@ export function LedgersConsole() {
   return (
     <div className="space-y-6">
       <PageContextGuide guide={LEDGERS_CONTEXT_GUIDE} />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs font-medium text-slate-500">
+          일별 정산과 복식부기 원장은 수동 조회 시점 기준으로 표시됩니다.
+        </p>
+        <SnapshotRefreshControl
+          lastFetchedAt={consoleState.lastFetchedAt}
+          loading={consoleState.loading}
+          onRefresh={consoleState.handleSearch}
+          trackId="ledgers-refresh"
+        />
+      </div>
 
       <LedgerFilterBar
         from={consoleState.from}

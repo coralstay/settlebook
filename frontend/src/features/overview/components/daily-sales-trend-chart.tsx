@@ -67,7 +67,7 @@ export function DailySalesTrendChart({ data }: { data: DailyChartPoint[] }) {
         <div className="h-64 rounded-xl border border-dashed border-slate-200 flex flex-col items-center justify-center text-center p-6">
           <p className="text-sm font-semibold text-slate-700">아직 집계된 주문 데이터가 없습니다</p>
           <p className="text-xs text-slate-500 mt-1">
-            외부 시뮬레이터에서 배달 주문 웹훅을 발송하면 실시간으로 원장과 차트가 갱신됩니다.
+            외부 시뮬레이터에서 배달 주문 웹훅을 발송한 뒤 상단 새로고침을 누르면 원장과 차트에 반영됩니다.
           </p>
           <Link
             href="/labs/simulator"
