@@ -102,6 +102,25 @@ public final class CachingLabViews {
 	) {
 	}
 
+	public record ControlPlaneMetricsView(
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {"SINGLE_TIER_LOCAL_CAFFEINE", "SINGLE_TIER_CENTRAL_VALKEY"}
+		) String cacheMode,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) double cacheFallthroughRatioPercent,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long cacheFallthroughWindowCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long cacheableWindowRequestCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) double dbSaturationPercent,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") int dbMaxConnections,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) double shedRatePercent,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long shedRequestCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "10") long followerWaitTimeoutMillis,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long localHeapWeightBytes,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") long localHeapMaxWeightBytes,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") int maxSingleEntryBytes
+	) {
+	}
+
 	public record CachingTelemetryView(
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String instanceId,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String l4bProvider,
@@ -113,6 +132,7 @@ public final class CachingLabViews {
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long totalInvalidationSignals,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long totalCdnTagPurges,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long openFinancialCoalescedReads,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ControlPlaneMetricsView controlPlane,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<NamespaceStatsView> namespaces,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<InvalidationSignalView> recentInvalidations,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<CdnPurgeView> recentCdnPurges,

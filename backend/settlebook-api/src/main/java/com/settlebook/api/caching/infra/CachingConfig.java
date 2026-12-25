@@ -83,9 +83,15 @@ public class CachingConfig {
 	CachingTelemetry.CachingOptions cachingOptions(
 		@Value("${settlebook.cache.epoch-grace-window-ms:2000}") long epochGraceWindowMillis,
 		@Value("${settlebook.cache.negative-ttl-ms:2000}") long negativeTtlMillis,
-		@Value("${settlebook.cache.jitter-ratio:0.15}") double jitterRatio
+		@Value("${settlebook.cache.jitter-ratio:0.15}") double jitterRatio,
+		@Value("${settlebook.cache.follower-wait-timeout-ms:1200}") long followerWaitTimeoutMillis
 	) {
-		return new CachingTelemetry.CachingOptions(epochGraceWindowMillis, negativeTtlMillis, jitterRatio);
+		return new CachingTelemetry.CachingOptions(
+			epochGraceWindowMillis,
+			negativeTtlMillis,
+			jitterRatio,
+			followerWaitTimeoutMillis
+		);
 	}
 
 	@Bean

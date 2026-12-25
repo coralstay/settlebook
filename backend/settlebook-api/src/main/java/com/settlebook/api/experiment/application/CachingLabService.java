@@ -16,21 +16,26 @@
 
 package com.settlebook.api.experiment.application;
 
+import com.settlebook.api.caching.application.CachingTelemetry.CacheFallthroughSummary;
+import com.settlebook.api.caching.application.CachingTelemetry.NamespaceTelemetrySnapshot;
+import com.settlebook.api.caching.application.TwoTierCacheService;
 import com.settlebook.api.caching.domain.CacheInvalidationSignal;
 import com.settlebook.api.caching.domain.CacheLookupResult;
 import com.settlebook.api.caching.domain.CacheNamespace;
-import com.settlebook.api.caching.application.CachingTelemetry.NamespaceTelemetrySnapshot;
 import com.settlebook.api.caching.domain.CdnTagPurgePort;
-import com.settlebook.api.caching.application.TwoTierCacheService;
 import com.settlebook.api.experiment.application.CachingLabViews.CacheBenchmarkResultView;
 import com.settlebook.api.experiment.application.CachingLabViews.CachingTelemetryView;
 import com.settlebook.api.experiment.application.CachingLabViews.CdnPurgeView;
+import com.settlebook.api.experiment.application.CachingLabViews.ControlPlaneMetricsView;
 import com.settlebook.api.experiment.application.CachingLabViews.DatabaseBufferStatsView;
 import com.settlebook.api.experiment.application.CachingLabViews.InvalidationSignalView;
 import com.settlebook.api.experiment.application.CachingLabViews.NamespaceStatsView;
+import com.settlebook.api.kernel.InFlightReadCoalescer;
 import com.settlebook.api.reconciliation.application.ClosedMonthSummaryService;
-import com.settlebook.api.reconciliation.application.SettlementReportService;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -46,6 +51,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -66,7 +72,8 @@ public class CachingLabService {
 	private final CdnTagPurgePort cdnTagPurgePort;
 	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final ClosedMonthSummaryService closedMonthSummaryService;
-	private final SettlementReportService settlementReportService;
+	private final InFlightReadCoalescer openFinancialReadCoalescer;
+	private final ObjectProvider<MeterRegistry> meterRegistryProvider;
 	private final Clock clock;
 	private final long readStatementTimeoutMillis;
 
@@ -75,7 +82,8 @@ public class CachingLabService {
 		CdnTagPurgePort cdnTagPurgePort,
 		TenantTransactionExecutor tenantTransactionExecutor,
 		ClosedMonthSummaryService closedMonthSummaryService,
-		SettlementReportService settlementReportService,
+		InFlightReadCoalescer openFinancialReadCoalescer,
+		ObjectProvider<MeterRegistry> meterRegistryProvider,
 		Clock clock,
 		@Value("${settlebook.database.read-statement-timeout-ms:1000}") long readStatementTimeoutMillis
 	) {
@@ -83,7 +91,8 @@ public class CachingLabService {
 		this.cdnTagPurgePort = cdnTagPurgePort;
 		this.tenantTransactionExecutor = tenantTransactionExecutor;
 		this.closedMonthSummaryService = closedMonthSummaryService;
-		this.settlementReportService = settlementReportService;
+		this.openFinancialReadCoalescer = openFinancialReadCoalescer;
+		this.meterRegistryProvider = meterRegistryProvider;
 		this.clock = clock;
 		this.readStatementTimeoutMillis = readStatementTimeoutMillis;
 	}
@@ -102,6 +111,7 @@ public class CachingLabService {
 			.toList();
 		TenantTransactionExecutor.DatabaseBufferStats bufferStats =
 			tenantTransactionExecutor.queryCurrentDatabaseBufferStats();
+		ControlPlaneMetricsView controlPlane = buildControlPlaneMetrics(bufferStats);
 		return new CachingTelemetryView(
 			twoTierCacheService.instanceId(),
 			twoTierCacheService.sharedCachePort().providerName(),
@@ -112,7 +122,8 @@ public class CachingLabService {
 			WORST_CASE_WARM_CEILING_MILLIS,
 			twoTierCacheService.totalInvalidationSignalCount(),
 			cdnTagPurgePort.totalPurgeCount(),
-			settlementReportService.coalescedOpenReadCount(),
+			openFinancialReadCoalescer.coalescedCount(),
+			controlPlane,
 			namespaces,
 			recentInvalidations,
 			recentCdnPurges,
@@ -124,6 +135,59 @@ public class CachingLabService {
 			),
 			OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
 		);
+	}
+
+	private ControlPlaneMetricsView buildControlPlaneMetrics(
+		TenantTransactionExecutor.DatabaseBufferStats bufferStats
+	) {
+		CacheFallthroughSummary fallthrough = twoTierCacheService.snapshotFallthroughSummary();
+		int maxConnections = Math.max(1, bufferStats.maxConnections());
+		double dbSaturationPercent = roundTwoDecimals(
+			Math.min(100.0d, (bufferStats.activeBackends() * 100.0d) / maxConnections)
+		);
+		ShedSnapshot shedSnapshot = readShedSnapshot();
+		return new ControlPlaneMetricsView(
+			fallthrough.cacheMode().name(),
+			fallthrough.fallthroughRatioPercent(),
+			fallthrough.windowFallthroughCount(),
+			fallthrough.windowRequestCount(),
+			dbSaturationPercent,
+			maxConnections,
+			shedSnapshot.shedRatePercent(),
+			shedSnapshot.shedRequestCount(),
+			fallthrough.followerWaitTimeoutMillis(),
+			fallthrough.localHeapWeightBytes(),
+			fallthrough.localHeapMaxWeightBytes(),
+			fallthrough.maxSingleEntryBytes()
+		);
+	}
+
+	private ShedSnapshot readShedSnapshot() {
+		MeterRegistry registry = meterRegistryProvider.getIfAvailable();
+		if (registry == null) {
+			return new ShedSnapshot(0.0d, 0L);
+		}
+		long totalShed = 0L;
+		long rateLimitShed = 0L;
+		for (Counter counter : registry.find("settlebook.api.shed.total").counters()) {
+			long countValue = Math.round(counter.count());
+			totalShed += countValue;
+			if ("rate_limit_429".equals(counter.getId().getTag("reason"))) {
+				rateLimitShed += countValue;
+			}
+		}
+		long httpHandled = 0L;
+		for (Timer timer : registry.find("http.server.requests").timers()) {
+			httpHandled += timer.count();
+		}
+		long denominator = Math.max(totalShed, httpHandled + rateLimitShed);
+		double shedRatePercent = denominator == 0L
+			? 0.0d
+			: roundTwoDecimals(Math.min(100.0d, (totalShed * 100.0d) / denominator));
+		return new ShedSnapshot(shedRatePercent, totalShed);
+	}
+
+	private record ShedSnapshot(double shedRatePercent, long shedRequestCount) {
 	}
 
 	public CacheBenchmarkResultView runBenchmark(
@@ -213,7 +277,7 @@ public class CachingLabService {
 			1,
 			databaseLoaderCalls.get(),
 			outcomes,
-			"Miss->L4a Hit->Key-Only 무효화(0B)->Lazy Pull->L4a Hit 4단계 실측 완료 (DB 풀링 "
+			"Miss->Cache Hit->Key-Only 무효화(0B)->Lazy Pull->Cache Hit 4단계 실측 완료 (DB 풀링 "
 				+ databaseLoaderCalls.get() + "회)"
 		);
 	}

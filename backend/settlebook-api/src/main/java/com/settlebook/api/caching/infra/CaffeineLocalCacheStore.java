@@ -9,10 +9,10 @@
 // ---
 // [왜] Caffeine 라이브러리 의존성을 caching.infra에 격리하면서 만료(EXPIRED)·용량 축출(SIZE)·명시적 무효화(EXPLICIT)를
 //   동기적으로 분해 계측해 적중률 저하 원인을 정확히 판별해야 한다.
-// [동작] CacheNamespace별 Caffeine 캐시를 maximumSize·항목별 Expiry·동기 executor·removalListener·recordStats로 초기화하고
-//   원인별 제거 카운터와 Micrometer settlebook.cache.evictions.total 메트릭을 갱신한다.
+// [동작] CacheNamespace별 Caffeine 캐시를 maximumWeight(총 32MiB 바이트 상한)·단건 512KiB 초과 적재 우회·
+//   항목별 Expiry·동기 executor·removalListener·recordStats로 초기화하고 원인별 제거 카운터와 Micrometer 메트릭을 갱신한다.
 // [확인] CacheHitRatioHealthEvaluatorTest, CachingStrategyIntegrationTest 및 ArchitectureBoundaryTest로 검증한다.
-// [한계] 인프로세스 JVM 힙 기반이므로 다중 인스턴스 간 동기화는 L4b Valkey 또는 V21 에포크 검증이 담당한다.
+// [한계] 인프로세스 JVM 힙 기반이므로 Tier 1 중앙 Valkey 단일 계층 모드에서는 호출되지 않고 우회된다.
 
 package com.settlebook.api.caching.infra;
 
@@ -34,6 +34,7 @@ import org.jspecify.annotations.Nullable;
 public class CaffeineLocalCacheStore implements LocalCacheStore {
 
 	private final @Nullable MeterRegistry meterRegistry;
+	private final int maxSingleEntryBytes;
 	private final Map<CacheNamespace, Cache<String, LocalCacheEntry>> localCaches =
 		new EnumMap<>(CacheNamespace.class);
 	private final Map<CacheNamespace, RemovalCounters> removalCounters =
@@ -41,15 +42,26 @@ public class CaffeineLocalCacheStore implements LocalCacheStore {
 	private final List<RemovalObserver> removalObservers = new CopyOnWriteArrayList<>();
 
 	public CaffeineLocalCacheStore() {
-		this(null);
+		this(null, Map.of(), CacheNamespace.MAX_SINGLE_ENTRY_BYTES);
 	}
 
 	public CaffeineLocalCacheStore(@Nullable MeterRegistry meterRegistry) {
+		this(meterRegistry, Map.of(), CacheNamespace.MAX_SINGLE_ENTRY_BYTES);
+	}
+
+	public CaffeineLocalCacheStore(
+		@Nullable MeterRegistry meterRegistry,
+		Map<CacheNamespace, Long> weightOverrides,
+		int maxSingleEntryBytes
+	) {
 		this.meterRegistry = meterRegistry;
+		this.maxSingleEntryBytes = Math.max(256, maxSingleEntryBytes);
 		for (CacheNamespace namespace : CacheNamespace.values()) {
 			removalCounters.put(namespace, new RemovalCounters());
+			long weightLimitBytes = weightOverrides.getOrDefault(namespace, namespace.maxWeightBytes());
 			Cache<String, LocalCacheEntry> cache = Caffeine.newBuilder()
-				.maximumSize(namespace.maxEntries())
+				.maximumWeight(Math.max(1_024L, weightLimitBytes))
+				.weigher((String cacheKey, LocalCacheEntry entry) -> computeEntryWeightBytes(cacheKey, entry))
 				.expireAfter(buildEntryExpiry())
 				.executor(Runnable::run)
 				.removalListener((String key, LocalCacheEntry value, RemovalCause cause) ->
@@ -58,6 +70,13 @@ public class CaffeineLocalCacheStore implements LocalCacheStore {
 				.build();
 			localCaches.put(namespace, cache);
 		}
+	}
+
+	private static int computeEntryWeightBytes(String cacheKey, LocalCacheEntry entry) {
+		long keyBytes = (long) cacheKey.length() * 2L;
+		long valueBytes = Math.max(64L, entry.estimatedBytes());
+		long totalBytes = keyBytes + valueBytes;
+		return (int) Math.min(Integer.MAX_VALUE, Math.max(64L, totalBytes));
 	}
 
 	private static Expiry<String, LocalCacheEntry> buildEntryExpiry() {
@@ -137,6 +156,17 @@ public class CaffeineLocalCacheStore implements LocalCacheStore {
 
 	@Override
 	public void put(CacheNamespace namespace, String cacheKey, LocalCacheEntry entry) {
+		if (entry.estimatedBytes() > maxSingleEntryBytes) {
+			removalCounters.get(namespace).oversizedBypass.incrementAndGet();
+			if (meterRegistry != null) {
+				meterRegistry.counter(
+					"settlebook.cache.oversized.bypass.total",
+					"namespace", namespace.namespaceKey(),
+					"tier", "l4a"
+				).increment();
+			}
+			return;
+		}
 		localCaches.get(namespace).put(cacheKey, entry);
 	}
 
@@ -171,6 +201,9 @@ public class CaffeineLocalCacheStore implements LocalCacheStore {
 		cache.cleanUp();
 		CacheStats cacheStats = cache.stats();
 		RemovalCounters counters = removalCounters.get(namespace);
+		long weightedBytes = cache.policy().eviction()
+			.map(eviction -> eviction.weightedSize().orElse(0L))
+			.orElse(0L);
 		return new LocalCacheStats(
 			cache.estimatedSize(),
 			cacheStats.hitCount(),
@@ -178,7 +211,9 @@ public class CaffeineLocalCacheStore implements LocalCacheStore {
 			cacheStats.evictionCount(),
 			counters.expired.get(),
 			counters.size.get(),
-			counters.explicit.get()
+			counters.explicit.get(),
+			weightedBytes,
+			counters.oversizedBypass.get()
 		);
 	}
 
@@ -186,5 +221,6 @@ public class CaffeineLocalCacheStore implements LocalCacheStore {
 		private final AtomicLong expired = new AtomicLong();
 		private final AtomicLong size = new AtomicLong();
 		private final AtomicLong explicit = new AtomicLong();
+		private final AtomicLong oversizedBypass = new AtomicLong();
 	}
 }

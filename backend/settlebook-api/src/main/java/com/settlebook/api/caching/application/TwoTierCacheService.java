@@ -1,21 +1,26 @@
 // ---
 // title: settlebook-api/caching/application/TwoTierCacheService
-// description: 'L4a LocalCacheStore + L4b Valkey(세대 기반 O(1) 무효화·폴백) + V21 경량 에포크 풀링 2계층 캐시 오케스트레이터'
+// description: '단일 캐시 권위 계층(Tier 0 로컬 Caffeine 32MiB 또는 Tier 1 중앙 Valkey 단독)·1,200ms 팔로워 타임아웃 캐시 오케스트레이터'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
 // updated_date: '2026-12-25'
 // ---
-// [왜] 허용된 저변동 설정·불변 마감 스냅샷 4종에서 최선 0.1~2ms 응답을 달성하고 동시 캐시 미스 폭주·만료 눈사태·
-//   다중 인스턴스 와일드카드 스테일 읽기를 차단하면서, L4a 라이브러리 세부 구현을 LocalCacheStore 포트로 분리한다.
-// [동작] LocalCacheStore(±15% TTL 지터, 2초 Negative Cache, 인터럽트 안전 단일 비행), L4b Valkey 세대 키 조회·폴백,
-//   NamespaceEpochTracker(상한 4,096·병합 갱신), TransactionSynchronization.afterCommit Key-Only 무효화를 조율한다.
-// [확인] CacheKeyPolicyTest, CachingStrategyIntegrationTest 및 ArchitectureBoundaryTest로 검증한다.
-// [한계] 열린 금액·미마감 원장·주문·실시간 대사 서비스에서의 주입은 ArchUnit 규칙 44로 빌드 시점에 차단된다.
+// [왜] 다계층(L4a+L4b+Pub/Sub+2초 그레이스) 간 교차 불일치와 힙 메모리 폭증을 제거하기 위해,
+//   Tier 1(Valkey 활성화)에서는 중앙 Valkey 단독 단일 장애·제어점으로 동작해 L4a·Pub/Sub·2초 스테일 창을 제거하고,
+//   Tier 0($0 서버리스)에서는 32MiB 바이트 상한 로컬 Caffeine 단독으로 동작하게 일원화한다.
+// [동작] sharedCachePort 활성화 여부로 SINGLE_TIER_CENTRAL_VALKEY vs SINGLE_TIER_LOCAL_CAFFEINE 모드를 고정 결정하고,
+//   ±15% TTL 지터, 2초 Negative Cache, 512KiB 단건 적재 우회, 1,200ms 팔로워 타임아웃 단일 비행,
+//   TransactionSynchronization.afterCommit 무효화를 조율한다.
+// [확인] CacheKeyPolicyTest, CacheHitRatioHealthEvaluatorTest, CachingStrategyIntegrationTest 및 ArchitectureBoundaryTest로 검증한다.
+// [한계] Tier 1 중앙 Valkey 장애 시 로컬 L4a 완충 없이 모든 캐시 가능 조회가 L6 PostgreSQL로 직접 Fail-Open되며,
+//   단일 비행과 1,000ms 읽기 타임아웃(503 Retry-After: 2)이 DB를 방어한다.
 
 package com.settlebook.api.caching.application;
 
+import com.settlebook.api.caching.application.CachingTelemetry.CacheFallthroughSummary;
+import com.settlebook.api.caching.application.CachingTelemetry.CacheRuntimeMode;
 import com.settlebook.api.caching.application.CachingTelemetry.CachingOptions;
 import com.settlebook.api.caching.application.CachingTelemetry.NamespaceTelemetrySnapshot;
 import com.settlebook.api.caching.domain.CacheInvalidationSignal;
@@ -27,8 +32,10 @@ import com.settlebook.api.caching.domain.LocalCacheStore;
 import com.settlebook.api.caching.domain.LocalCacheStore.LocalCacheEntry;
 import com.settlebook.api.caching.domain.SharedKeyValueCachePort;
 import com.settlebook.api.caching.infra.CacheVersionRepository;
+import com.settlebook.api.kernel.CoalescedReadTimeoutException;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -40,6 +47,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
@@ -50,31 +58,27 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Slf4j
 public class TwoTierCacheService {
 
+	private static final String NEGATIVE_CACHE_SENTINEL = "\u0000SB_NEGATIVE_CACHE_V1\u0000";
+
 	public record CacheRuntimeCollaborators(
-		String instanceId,
-		LocalCacheStore localCacheStore,
-		SharedKeyValueCachePort sharedCachePort,
+		String instanceId, LocalCacheStore localCacheStore, SharedKeyValueCachePort sharedCachePort,
 		@Nullable CacheVersionRepository cacheVersionRepository,
 		@Nullable TenantTransactionExecutor tenantTransactionExecutor,
-		@Nullable MeterRegistry meterRegistry,
-		Clock clock
+		@Nullable MeterRegistry meterRegistry, Clock clock
 	) {
 	}
 
 	private record CacheLoadRequest<T>(
-		CacheNamespace namespace,
-		UUID tenantId,
-		String cacheKey,
-		String sharedStorageKey,
-		long activeEpoch,
-		long startNanos,
-		Supplier<Optional<T>> databaseLoader,
-		Function<T, String> serializer,
-		Function<String, T> deserializer
+		CacheNamespace namespace, UUID tenantId, String cacheKey, String flightKey,
+		long activeEpoch, boolean valkeyAlreadyUnavailable, long startNanos,
+		Supplier<Optional<T>> databaseLoader, Function<T, String> serializer, Function<String, T> deserializer
 	) {
 	}
 
 	private record SharedPullOutcome<T>(boolean hit, @Nullable T value, boolean fallbackTriggered) {
+	}
+
+	private record GenerationLookup(long generation, boolean unavailable) {
 	}
 
 	private final String instanceId;
@@ -82,8 +86,10 @@ public class TwoTierCacheService {
 	private final SharedKeyValueCachePort sharedCachePort;
 	private final @Nullable CacheVersionRepository cacheVersionRepository;
 	private final Clock clock;
+	private final CacheRuntimeMode runtimeMode;
 	private final long negativeTtlNanos;
 	private final double jitterRatio;
+	private final long followerWaitTimeoutMillis;
 	private final NamespaceEpochTracker epochTracker;
 	private final CacheTelemetryRecorder telemetryRecorder;
 	private final Map<String, CompletableFuture<LocalCacheEntry>> inFlightLoads = new ConcurrentHashMap<>();
@@ -97,21 +103,21 @@ public class TwoTierCacheService {
 		this.sharedCachePort = collaborators.sharedCachePort();
 		this.cacheVersionRepository = collaborators.cacheVersionRepository();
 		this.clock = collaborators.clock();
+		this.runtimeMode = this.sharedCachePort.isEnabled()
+			? CacheRuntimeMode.SINGLE_TIER_CENTRAL_VALKEY
+			: CacheRuntimeMode.SINGLE_TIER_LOCAL_CAFFEINE;
 		long epochGraceWindowNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(0L, cachingOptions.epochGraceWindowMillis()));
+		this.followerWaitTimeoutMillis = Math.clamp(cachingOptions.followerWaitTimeoutMillis(), 10L, 15_000L);
 		this.epochTracker = new NamespaceEpochTracker(
-			this.sharedCachePort,
-			this.cacheVersionRepository,
-			collaborators.tenantTransactionExecutor(),
-			epochGraceWindowNanos
+			this.sharedCachePort, this.cacheVersionRepository,
+			collaborators.tenantTransactionExecutor(), epochGraceWindowNanos
 		);
 		this.telemetryRecorder = new CacheTelemetryRecorder(
-			this.localCacheStore,
-			collaborators.meterRegistry(),
-			this.clock
+			this.localCacheStore, this.runtimeMode, this.followerWaitTimeoutMillis,
+			collaborators.meterRegistry(), this.clock
 		);
 		this.negativeTtlNanos = TimeUnit.MILLISECONDS.toNanos(Math.clamp(cachingOptions.negativeTtlMillis(), 200L, 10_000L));
 		this.jitterRatio = Math.clamp(cachingOptions.jitterRatio(), 0.0d, 0.30d);
-		this.sharedCachePort.subscribeInvalidations(this::handleRemoteInvalidationSignal);
 	}
 
 	public <T> CacheLookupResult<T> getOrLoad(
@@ -120,6 +126,44 @@ public class TwoTierCacheService {
 	) {
 		long startNanos = System.nanoTime();
 		String cacheKey = CacheKeyPolicy.buildTenantScopedKey(namespace, tenantId, entityKey);
+		if (isCentralValkeySingleTier()) {
+			return loadViaCentralValkeySingleTier(
+				namespace, tenantId, cacheKey, startNanos, databaseLoader, serializer, deserializer
+			);
+		}
+		return loadViaLocalCaffeineSingleTier(
+			namespace, tenantId, cacheKey, startNanos, databaseLoader, serializer, deserializer
+		);
+	}
+
+	private <T> CacheLookupResult<T> loadViaCentralValkeySingleTier(
+		CacheNamespace namespace, UUID tenantId, String cacheKey, long startNanos,
+		Supplier<Optional<T>> databaseLoader, Function<T, String> serializer, Function<String, T> deserializer
+	) {
+		GenerationLookup generationLookup = queryCentralGenerationFailOpen(namespace, tenantId);
+		String sharedStorageKey = NamespaceEpochTracker.resolveSharedStorageKey(cacheKey, generationLookup.generation());
+		boolean valkeyUnavailable = generationLookup.unavailable();
+		if (!valkeyUnavailable) {
+			SharedPullOutcome<T> sharedOutcome = tryPullFromSharedCache(sharedStorageKey, namespace, deserializer);
+			if (sharedOutcome.hit()) {
+				telemetryRecorder.recordSharedHit(namespace);
+				long durationMicros = Math.max(1L, TimeUnit.NANOSECONDS.toMicros(System.nanoTime() - startNanos));
+				return new CacheLookupResult<>(
+					sharedOutcome.value(), CacheHitLayer.L4B_VALKEY, namespace.baseTtlSeconds(), durationMicros
+				);
+			}
+			valkeyUnavailable = sharedOutcome.fallbackTriggered();
+		}
+		return loadWithSingleFlight(new CacheLoadRequest<>(
+			namespace, tenantId, cacheKey, sharedStorageKey, generationLookup.generation(),
+			valkeyUnavailable, startNanos, databaseLoader, serializer, deserializer
+		));
+	}
+
+	private <T> CacheLookupResult<T> loadViaLocalCaffeineSingleTier(
+		CacheNamespace namespace, UUID tenantId, String cacheKey, long startNanos,
+		Supplier<Optional<T>> databaseLoader, Function<T, String> serializer, Function<String, T> deserializer
+	) {
 		long activeEpoch = epochTracker.resolveExpectedEpoch(namespace, tenantId);
 		LocalCacheEntry existingEntry = localCacheStore.getIfPresent(namespace, cacheKey);
 		if (isReusableLocalEntry(existingEntry, activeEpoch, startNanos)) {
@@ -127,18 +171,30 @@ public class TwoTierCacheService {
 			return toHitResult(existingEntry, CacheHitLayer.L4A_CAFFEINE, startNanos);
 		}
 		recordStaleLocalEntryRemoval(namespace, cacheKey, existingEntry, activeEpoch, startNanos);
-		String sharedStorageKey = NamespaceEpochTracker.resolveSharedStorageKey(cacheKey, activeEpoch);
+		String flightKey = NamespaceEpochTracker.resolveSharedStorageKey(cacheKey, activeEpoch);
 		return loadWithSingleFlight(new CacheLoadRequest<>(
-			namespace, tenantId, cacheKey, sharedStorageKey, activeEpoch, startNanos, databaseLoader, serializer, deserializer
+			namespace, tenantId, cacheKey, flightKey, activeEpoch,
+			false, startNanos, databaseLoader, serializer, deserializer
 		));
 	}
 
+	private GenerationLookup queryCentralGenerationFailOpen(CacheNamespace namespace, UUID tenantId) {
+		try {
+			long activeGeneration = sharedCachePort.currentGeneration(
+				NamespaceEpochTracker.buildGenerationKey(namespace, tenantId)
+			);
+			return new GenerationLookup(activeGeneration, false);
+		} catch (RuntimeException sharedError) {
+			log.warn("Central Valkey generation fallback to L6 for namespace={}: {}",
+				namespace.namespaceKey(), sharedError.getMessage());
+			telemetryRecorder.recordSharedFallback(namespace);
+			return new GenerationLookup(0L, true);
+		}
+	}
+
 	private void recordStaleLocalEntryRemoval(
-		CacheNamespace namespace,
-		String cacheKey,
-		@Nullable LocalCacheEntry existingEntry,
-		long activeEpoch,
-		long nowNanos
+		CacheNamespace namespace, String cacheKey, @Nullable LocalCacheEntry existingEntry,
+		long activeEpoch, long nowNanos
 	) {
 		if (existingEntry == null) {
 			return;
@@ -164,16 +220,19 @@ public class TwoTierCacheService {
 
 	private <T> CacheLookupResult<T> loadWithSingleFlight(CacheLoadRequest<T> loadRequest) {
 		CompletableFuture<LocalCacheEntry> newFlight = new CompletableFuture<>();
-		CompletableFuture<LocalCacheEntry> existingFlight = inFlightLoads.putIfAbsent(loadRequest.sharedStorageKey(), newFlight);
+		CompletableFuture<LocalCacheEntry> existingFlight = inFlightLoads.putIfAbsent(loadRequest.flightKey(), newFlight);
 		if (existingFlight != null) {
-			LocalCacheEntry coalescedEntry = awaitSingleFlightResult(existingFlight);
+			LocalCacheEntry coalescedEntry = awaitSingleFlightResult(existingFlight, loadRequest.namespace());
 			telemetryRecorder.recordCoalescedHit(loadRequest.namespace());
-			return toHitResult(coalescedEntry, CacheHitLayer.L4A_CAFFEINE, loadRequest.startNanos());
+			CacheHitLayer coalescedLayer = isCentralValkeySingleTier()
+				? CacheHitLayer.L4B_VALKEY
+				: CacheHitLayer.L4A_CAFFEINE;
+			return toHitResult(coalescedEntry, coalescedLayer, loadRequest.startNanos());
 		}
 		try {
 			return executeSingleFlightPull(loadRequest, newFlight);
 		} finally {
-			inFlightLoads.remove(loadRequest.sharedStorageKey(), newFlight);
+			inFlightLoads.remove(loadRequest.flightKey(), newFlight);
 		}
 	}
 
@@ -182,49 +241,68 @@ public class TwoTierCacheService {
 		CompletableFuture<LocalCacheEntry> flightPromise
 	) {
 		try {
-			SharedPullOutcome<T> sharedOutcome = tryPullFromSharedCache(
-				loadRequest.sharedStorageKey(), loadRequest.namespace(), loadRequest.deserializer()
-			);
-			if (sharedOutcome.hit()) {
-				LocalCacheEntry cachedEntry = storeLocal(
-					loadRequest.namespace(), loadRequest.cacheKey(), sharedOutcome.value(), loadRequest.activeEpoch()
-				);
-				completeFlightAfterRemoval(loadRequest.sharedStorageKey(), flightPromise, cachedEntry);
-				telemetryRecorder.recordSharedHit(loadRequest.namespace());
-				return toHitResult(cachedEntry, CacheHitLayer.L4B_VALKEY, loadRequest.startNanos());
-			}
 			T resolvedValue = loadRequest.databaseLoader().get().orElse(null);
-			LocalCacheEntry cachedEntry = storeLocal(
-				loadRequest.namespace(), loadRequest.cacheKey(), resolvedValue, loadRequest.activeEpoch()
+			String serializedPayload = resolvedValue == null ? null : loadRequest.serializer().apply(resolvedValue);
+			int estimatedBytes = serializedPayload == null
+				? 64
+				: serializedPayload.getBytes(StandardCharsets.UTF_8).length;
+			long ttlNanos = computeJitteredTtlNanos(loadRequest.namespace(), resolvedValue != null);
+			LocalCacheEntry flightEntry = new LocalCacheEntry(
+				resolvedValue, resolvedValue != null, loadRequest.activeEpoch(),
+				System.nanoTime() + ttlNanos, estimatedBytes
 			);
-			populateSharedCacheIfPresent(
-				loadRequest.sharedStorageKey(), resolvedValue, loadRequest.namespace(), loadRequest.serializer()
-			);
-			completeFlightAfterRemoval(loadRequest.sharedStorageKey(), flightPromise, cachedEntry);
-			telemetryRecorder.recordDatabaseMiss(loadRequest.namespace());
-			CacheHitLayer missLayer = sharedOutcome.fallbackTriggered()
+			if (isCentralValkeySingleTier()) {
+				populateCentralValkey(loadRequest, serializedPayload, estimatedBytes, ttlNanos);
+			} else {
+				localCacheStore.put(loadRequest.namespace(), loadRequest.cacheKey(), flightEntry);
+			}
+			completeFlightAfterRemoval(loadRequest.flightKey(), flightPromise, flightEntry);
+			telemetryRecorder.recordDatabaseMiss(loadRequest.namespace(), loadRequest.valkeyAlreadyUnavailable());
+			CacheHitLayer missLayer = loadRequest.valkeyAlreadyUnavailable()
 				? CacheHitLayer.L4B_FALLBACK_L6
 				: CacheHitLayer.L6_DATABASE;
-			return toHitResult(cachedEntry, missLayer, loadRequest.startNanos());
+			return toHitResult(flightEntry, missLayer, loadRequest.startNanos());
 		} catch (Throwable loadError) {
-			inFlightLoads.remove(loadRequest.sharedStorageKey(), flightPromise);
+			inFlightLoads.remove(loadRequest.flightKey(), flightPromise);
 			flightPromise.completeExceptionally(loadError);
 			throw rethrowAsRuntimeOrError(loadError);
 		}
 	}
 
+	private <T> void populateCentralValkey(
+		CacheLoadRequest<T> loadRequest,
+		@Nullable String serializedPayload,
+		int payloadBytes,
+		long ttlNanos
+	) {
+		if (loadRequest.valkeyAlreadyUnavailable()) {
+			return;
+		}
+		if (serializedPayload == null) {
+			sharedCachePort.put(loadRequest.flightKey(), NEGATIVE_CACHE_SENTINEL, Duration.ofNanos(ttlNanos));
+			return;
+		}
+		if (payloadBytes > CacheNamespace.MAX_SINGLE_ENTRY_BYTES) {
+			telemetryRecorder.recordOversizedBypass(loadRequest.namespace(), "l4b");
+			return;
+		}
+		sharedCachePort.put(loadRequest.flightKey(), serializedPayload, Duration.ofNanos(ttlNanos));
+	}
+
 	private void completeFlightAfterRemoval(
-		String flightKey,
-		CompletableFuture<LocalCacheEntry> flightPromise,
-		LocalCacheEntry cachedEntry
+		String flightKey, CompletableFuture<LocalCacheEntry> flightPromise, LocalCacheEntry cachedEntry
 	) {
 		inFlightLoads.remove(flightKey, flightPromise);
 		flightPromise.complete(cachedEntry);
 	}
 
-	private static LocalCacheEntry awaitSingleFlightResult(CompletableFuture<LocalCacheEntry> existingFlight) {
+	private LocalCacheEntry awaitSingleFlightResult(
+		CompletableFuture<LocalCacheEntry> existingFlight, CacheNamespace namespace
+	) {
 		try {
-			return existingFlight.get();
+			return existingFlight.get(followerWaitTimeoutMillis, TimeUnit.MILLISECONDS);
+		} catch (TimeoutException timeoutException) {
+			throw new CoalescedReadTimeoutException(followerWaitTimeoutMillis, "cache_" + namespace.namespaceKey());
 		} catch (InterruptedException interrupted) {
 			Thread.currentThread().interrupt();
 			throw new IllegalStateException("Interrupted while awaiting single-flight cache load", interrupted);
@@ -246,38 +324,22 @@ public class TwoTierCacheService {
 	private <T> SharedPullOutcome<T> tryPullFromSharedCache(
 		String sharedStorageKey, CacheNamespace namespace, Function<String, T> deserializer
 	) {
-		if (!sharedCachePort.isEnabled()) {
-			return new SharedPullOutcome<>(false, null, false);
-		}
 		try {
 			Optional<String> rawPayload = sharedCachePort.get(sharedStorageKey);
 			if (rawPayload.isPresent()) {
-				return new SharedPullOutcome<>(true, deserializer.apply(rawPayload.get()), false);
+				String payload = rawPayload.get();
+				if (NEGATIVE_CACHE_SENTINEL.equals(payload)) {
+					return new SharedPullOutcome<>(true, null, false);
+				}
+				return new SharedPullOutcome<>(true, deserializer.apply(payload), false);
 			}
 			telemetryRecorder.recordSharedMiss(namespace);
 			return new SharedPullOutcome<>(false, null, false);
 		} catch (RuntimeException sharedError) {
-			log.warn("L4b shared cache fallback to L6 for namespace={}: {}", namespace.namespaceKey(), sharedError.getMessage());
+			log.warn("Central Valkey fallback to L6 for namespace={}: {}", namespace.namespaceKey(), sharedError.getMessage());
 			telemetryRecorder.recordSharedFallback(namespace);
 			return new SharedPullOutcome<>(false, null, true);
 		}
-	}
-
-	private <T> void populateSharedCacheIfPresent(
-		String sharedStorageKey, @Nullable T resolvedValue, CacheNamespace namespace, Function<T, String> serializer
-	) {
-		if (sharedCachePort.isEnabled() && resolvedValue != null) {
-			sharedCachePort.put(sharedStorageKey, serializer.apply(resolvedValue), Duration.ofSeconds(namespace.baseTtlSeconds()));
-		}
-	}
-
-	private <T> LocalCacheEntry storeLocal(
-		CacheNamespace namespace, String cacheKey, @Nullable T value, long activeEpoch
-	) {
-		long ttlNanos = computeJitteredTtlNanos(namespace, value != null);
-		LocalCacheEntry entry = new LocalCacheEntry(value, value != null, activeEpoch, System.nanoTime() + ttlNanos);
-		localCacheStore.put(namespace, cacheKey, entry);
-		return entry;
 	}
 
 	private long computeJitteredTtlNanos(CacheNamespace namespace, boolean isPositive) {
@@ -294,35 +356,38 @@ public class TwoTierCacheService {
 	public void invalidateAfterCommit(CacheNamespace namespace, UUID tenantId, String entityKey) {
 		String cacheKey = CacheKeyPolicy.buildTenantScopedKey(namespace, tenantId, entityKey);
 		long updatedEpoch = bumpEpochInsideActiveTransaction(namespace, tenantId);
-		if (TransactionSynchronizationManager.isSynchronizationActive()) {
-			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-				@Override
-				public void afterCommit() {
-					executeKeyOnlyInvalidation(namespace, tenantId, cacheKey, updatedEpoch, "after-commit");
-				}
-			});
-			return;
-		}
-		executeKeyOnlyInvalidation(namespace, tenantId, cacheKey, updatedEpoch, "immediate");
+		runAfterCommitOrImmediately(
+			() -> executeKeyOnlyInvalidation(namespace, tenantId, cacheKey, updatedEpoch, "after-commit"),
+			() -> executeKeyOnlyInvalidation(namespace, tenantId, cacheKey, updatedEpoch, "immediate")
+		);
 	}
 
 	public void invalidateNamespaceAfterCommit(CacheNamespace namespace, UUID tenantId) {
 		String prefixKey = CacheKeyPolicy.buildTenantNamespaceWildcardKey(namespace, tenantId);
 		long updatedEpoch = bumpEpochInsideActiveTransaction(namespace, tenantId);
+		runAfterCommitOrImmediately(
+			() -> executeNamespaceInvalidation(namespace, tenantId, prefixKey, updatedEpoch, "after-commit-prefix"),
+			() -> executeNamespaceInvalidation(namespace, tenantId, prefixKey, updatedEpoch, "immediate-prefix")
+		);
+	}
+
+	private static void runAfterCommitOrImmediately(Runnable afterCommitAction, Runnable immediateAction) {
 		if (TransactionSynchronizationManager.isSynchronizationActive()) {
 			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
 				@Override
 				public void afterCommit() {
-					executeNamespaceInvalidation(namespace, tenantId, prefixKey, updatedEpoch, "after-commit-prefix");
+					afterCommitAction.run();
 				}
 			});
 			return;
 		}
-		executeNamespaceInvalidation(namespace, tenantId, prefixKey, updatedEpoch, "immediate-prefix");
+		immediateAction.run();
 	}
 
 	private long bumpEpochInsideActiveTransaction(CacheNamespace namespace, UUID tenantId) {
-		if (cacheVersionRepository == null || !TransactionSynchronizationManager.isActualTransactionActive()) {
+		if (isCentralValkeySingleTier()
+			|| cacheVersionRepository == null
+			|| !TransactionSynchronizationManager.isActualTransactionActive()) {
 			return 0L;
 		}
 		return cacheVersionRepository.incrementEpoch(tenantId, namespace);
@@ -331,31 +396,30 @@ public class TwoTierCacheService {
 	private void executeKeyOnlyInvalidation(
 		CacheNamespace namespace, UUID tenantId, String cacheKey, long updatedEpoch, String channel
 	) {
-		localCacheStore.invalidate(namespace, cacheKey);
-		long signalEpoch;
-		if (sharedCachePort.isEnabled()) {
-			long activeGeneration = epochTracker.resolveExpectedEpoch(namespace, tenantId);
-			sharedCachePort.delete(NamespaceEpochTracker.resolveSharedStorageKey(cacheKey, activeGeneration));
-			signalEpoch = activeGeneration;
-		} else {
-			epochTracker.recordLocalEpoch(namespace, tenantId, updatedEpoch);
-			signalEpoch = updatedEpoch;
+		if (isCentralValkeySingleTier()) {
+			GenerationLookup lookup = queryCentralGenerationFailOpen(namespace, tenantId);
+			sharedCachePort.delete(NamespaceEpochTracker.resolveSharedStorageKey(cacheKey, lookup.generation()));
+			emitInvalidationSignal(namespace, tenantId, cacheKey, lookup.generation(), "valkey-direct-del");
+			return;
 		}
-		emitInvalidationSignal(namespace, tenantId, cacheKey, signalEpoch, channel);
+		localCacheStore.invalidate(namespace, cacheKey);
+		epochTracker.recordLocalEpoch(namespace, tenantId, updatedEpoch);
+		emitInvalidationSignal(namespace, tenantId, cacheKey, updatedEpoch, channel);
 	}
 
 	private void executeNamespaceInvalidation(
 		CacheNamespace namespace, UUID tenantId, String prefixKey, long updatedEpoch, String channel
 	) {
-		evictTenantPrefixLocally(namespace, tenantId);
-		long effectiveEpoch;
-		if (sharedCachePort.isEnabled()) {
-			effectiveEpoch = epochTracker.advanceSharedGeneration(namespace, tenantId, updatedEpoch);
-		} else {
-			epochTracker.recordLocalEpoch(namespace, tenantId, updatedEpoch);
-			effectiveEpoch = updatedEpoch;
+		if (isCentralValkeySingleTier()) {
+			long nextGeneration = sharedCachePort.advanceGeneration(
+				NamespaceEpochTracker.buildGenerationKey(namespace, tenantId), Math.max(1L, updatedEpoch)
+			);
+			emitInvalidationSignal(namespace, tenantId, prefixKey, nextGeneration, "valkey-direct-gen");
+			return;
 		}
-		emitInvalidationSignal(namespace, tenantId, prefixKey, effectiveEpoch, channel);
+		evictTenantPrefixLocally(namespace, tenantId);
+		epochTracker.recordLocalEpoch(namespace, tenantId, updatedEpoch);
+		emitInvalidationSignal(namespace, tenantId, prefixKey, updatedEpoch, channel);
 	}
 
 	private void emitInvalidationSignal(
@@ -363,30 +427,22 @@ public class TwoTierCacheService {
 	) {
 		CacheInvalidationSignal signal = new CacheInvalidationSignal(
 			CacheKeyPolicy.SCHEMA_VERSION, namespace, tenantId, cacheKey, effectiveEpoch,
-			instanceId, sharedCachePort.isEnabled() ? "valkey-key-only" : channel, clock.instant()
+			instanceId, channel, clock.instant()
 		);
-		telemetryRecorder.recordInvalidationSignal(signal);
-		if (sharedCachePort.isEnabled()) {
-			sharedCachePort.publishInvalidationKey(signal);
-		}
-	}
-
-	private void handleRemoteInvalidationSignal(CacheInvalidationSignal signal) {
-		if (instanceId.equals(signal.sourceInstanceId())) {
-			return;
-		}
-		if (signal.cacheKey().endsWith(":*")) {
-			evictTenantPrefixLocally(signal.namespace(), signal.tenantId());
-		} else {
-			localCacheStore.invalidate(signal.namespace(), signal.cacheKey());
-		}
-		epochTracker.recordLocalEpoch(signal.namespace(), signal.tenantId(), signal.versionEpoch());
 		telemetryRecorder.recordInvalidationSignal(signal);
 	}
 
 	private void evictTenantPrefixLocally(CacheNamespace namespace, UUID tenantId) {
 		String tenantPrefix = "sb:" + CacheKeyPolicy.SCHEMA_VERSION + ":" + namespace.namespaceKey() + ":" + tenantId + ":";
 		localCacheStore.invalidateByPrefix(namespace, tenantPrefix);
+	}
+
+	private boolean isCentralValkeySingleTier() {
+		return runtimeMode == CacheRuntimeMode.SINGLE_TIER_CENTRAL_VALKEY;
+	}
+
+	public CacheRuntimeMode runtimeMode() {
+		return runtimeMode;
 	}
 
 	public String instanceId() {
@@ -403,6 +459,10 @@ public class TwoTierCacheService {
 
 	public List<NamespaceTelemetrySnapshot> snapshotAllNamespaces() {
 		return telemetryRecorder.snapshotAllNamespaces();
+	}
+
+	public CacheFallthroughSummary snapshotFallthroughSummary() {
+		return telemetryRecorder.snapshotFallthroughSummary();
 	}
 
 	public List<CacheInvalidationSignal> recentInvalidationSignals() {
