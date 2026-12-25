@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 브라우저 종단간 테스트를 결정적으로 돌리려면 PostgreSQL·Pub/Sub·Spring 백엔드 없이도 화면이 부르는 모든 API에 응답해야
 //   하는데, 손으로 만든 응답이 실제 백엔드와 어긋나면 테스트가 거짓 통과한다. 백엔드가 필드 단위로 고정하는 같은 계약 파일
@@ -660,14 +660,30 @@ export class MockBackend {
             })
           );
         }
+        if (requestedScenario === "KEY_ONLY_PULL_CYCLE") {
+          return respond(
+            200,
+            makeCacheBenchmarkResult({
+              scenario: "KEY_ONLY_PULL_CYCLE",
+              concurrency: 1,
+              totalRequests: 4,
+              databaseLoaderCalls: 2,
+              l4aHitCount: 2,
+              l6DatabaseCount: 2,
+              bypassOpenFinancialCount: 0,
+              verdictSummary:
+                "Miss->L4a Hit->Key-Only 무효화(0B)->Lazy Pull->L4a Hit 4단계 실측 완료 (DB 풀링 2회)",
+            })
+          );
+        }
         return respond(
           200,
           makeCacheBenchmarkResult({
             scenario: requestedScenario,
             concurrency: requestedConcurrency,
-            totalRequests: requestedScenario === "KEY_ONLY_PULL_CYCLE" ? 4 : requestedConcurrency,
-            databaseLoaderCalls: requestedScenario === "KEY_ONLY_PULL_CYCLE" ? 2 : 1,
-            l4aHitCount: requestedScenario === "KEY_ONLY_PULL_CYCLE" ? 2 : requestedConcurrency - 1,
+            totalRequests: requestedConcurrency,
+            databaseLoaderCalls: 1,
+            l4aHitCount: requestedConcurrency - 1,
           })
         );
       }

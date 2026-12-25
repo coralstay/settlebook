@@ -90,7 +90,9 @@ describe("OverviewPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "새로고침" }));
     await waitFor(() => expect(api.listDailySettlements).toHaveBeenCalledTimes(2));
     expect(api.listDailySettlements).toHaveBeenLastCalledWith("access-token", "2026-12-01", "2026-12-15");
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "새로고침" }).disabled).toBe(false));
+    const refreshButton = screen.getByRole<HTMLButtonElement>("button", { name: "새로고침" });
+    expect(refreshButton.disabled).toBe(true);
+    expect(refreshButton.textContent).toMatch(/\([123]s\)/);
   });
 
   it("reports a failed dashboard load", async () => {

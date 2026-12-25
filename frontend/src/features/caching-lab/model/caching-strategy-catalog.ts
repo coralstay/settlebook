@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] Settlebook의 6계층 캐싱 설계, 실제 글로벌 재무 API 헤더 실측, 설계↔구현 10항목 검증 방법,
 //   그리고 Tier 0($0~$10/월)에서 Tier 1 스케일아웃 임계치를 UI 컴포넌트와 분리된 정본 카탈로그로 관리한다.
@@ -68,7 +68,7 @@ export const CACHING_LAYER_SPECS: readonly CachingLayerSpec[] = [
     worstWarmCeiling: "인증/금액 CDN-Cache-Control: no-store",
     invalidationMechanism: "Cache-Tag 키만 Purge (페이로드 0B) -> 다음 요청 Origin Pull 1회",
     concreteImplementation:
-      "CDN-Cache-Control + Cache-Tag (/api/v1/public/tenants/*, /.well-known/jwks.json, /llms.txt) + CdnTagPurgePort",
+      "CDN-Cache-Control + Cache-Tag (/api/v1/public/tenants/*, /.well-known/jwks.json, /llms.txt) + CloudCdnTagPurgeAdapter / RecordingCdnTagPurgeAdapter",
     standardReference: "RFC 9213, RFC 5861 (SWR/SIE), Google Cloud CDN · Fastly · Cloudflare Cache-Tag",
   },
   {
@@ -101,7 +101,7 @@ export const CACHING_LAYER_SPECS: readonly CachingLayerSpec[] = [
     financialPolicy: "CONFIG_AND_CLOSED_ONLY",
     bestLatencyTarget: "1 ~ 3 ms (Valkey) / 8B Epoch",
     worstWarmCeiling: "50 ms 타임아웃 + Resilience4j Fail-Open -> L6",
-    invalidationMechanism: "페이로드 0B 키만 Pub/Sub 전파(NOLOOP) -> 수신 인스턴스 L4a 삭제 후 Lazy Pull · MGET 배치",
+    invalidationMechanism: "페이로드 0B 키만 Pub/Sub 전파(NOLOOP) + O(1) 세대 카운터 와일드카드 무효화 -> 수신 인스턴스 L4a 삭제 후 Lazy Pull · MGET 배치",
     concreteImplementation:
       "ValkeySharedKeyValueCacheAdapter(Lettuce RESP3) + V21 cache_versions(8바이트 에포크) + RFC 9211 Cache-Status",
     standardReference: "Valkey/Redis Client-Side Caching, RFC 9211 Cache-Status",
@@ -169,7 +169,7 @@ export const VERIFICATION_MATRIX_ITEMS: readonly VerificationMatrixItem[] = [
   {
     checkId: "V2",
     requirement: "공개 자원 CDN-Cache-Control + Cache-Tag + JWKS ETag 304",
-    verificationMethod: "CachingStrategyIntegrationTest + Playwright platform.spec.ts + 실서버 프로브",
+    verificationMethod: "CachingStrategyIntegrationTest + Playwright labs-ux-and-seo.spec.ts + 실서버 프로브",
     passCriterion: "JWKS 304 Not Modified, /api/v1/public/tenants/*·/llms.txt Cache-Tag 일치",
   },
   {
@@ -218,7 +218,7 @@ export const VERIFICATION_MATRIX_ITEMS: readonly VerificationMatrixItem[] = [
     checkId: "V10",
     requirement: "다중 테넌트 Fail-Closed 키 격리 + 레거시 307 no-store + 실스택 프로브",
     verificationMethod: "CacheKeyPolicyTest + Playwright + scripts/verify_caching_strategy_live.py",
-    passCriterion: "tenantId=null 예외 차단, /concurrency-lab 307 no-store, 실스택 10/10 PASS",
+    passCriterion: "tenantId=null 예외 차단, /concurrency-lab 307 no-store, 실스택 8/8 PASS",
   },
 ];
 

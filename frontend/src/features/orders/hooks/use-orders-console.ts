@@ -15,7 +15,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient, type OrderDetailView, type OrderSummaryView, type StoreView } from "@/api/client";
 import { useAuth } from "@/features/auth";
 import { useOrderPartialRefund } from "@/features/orders/hooks/use-order-partial-refund";
@@ -44,6 +44,10 @@ export function useOrdersConsole() {
   const [lastFetchedAt, setLastFetchedAt] = useState<string | null>(null);
 
   const accessTokenRef = useStableAccessToken(session?.accessToken);
+  const latestFiltersRef = useRef(filters);
+  useEffect(() => {
+    latestFiltersRef.current = filters;
+  }, [filters]);
   const userId = session?.userId ?? null;
 
   const updateFilter = useCallback(<Key extends keyof OrderFilterInputs>(key: Key, value: OrderFilterInputs[Key]) => {
@@ -70,15 +74,38 @@ export function useOrdersConsole() {
 
   useEffect(() => {
     const accessToken = accessTokenRef.current;
+    if (!userId || !accessToken) return;
+    let cancelled = false;
+    void apiClient
+      .listStores(accessToken)
+      .then((storeList) => {
+        if (!cancelled) {
+          setStores(storeList);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          notify("error", toErrorMessage(error, "매장 목록 조회에 실패했습니다."));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accessTokenRef, userId, notify]);
+
+  useEffect(() => {
+    const accessToken = accessTokenRef.current;
     if (!userId || !accessToken || isInvertedDateRange(filters.fromDate, filters.toDate)) return;
     let cancelled = false;
-    void Promise.all([
-      apiClient.listStores(accessToken),
-      apiClient.listOrders(accessToken, { from: filters.fromDate, to: filters.toDate, limit: 100 }),
-    ])
-      .then(([storeList, orderList]) => {
+    const activeFilters: OrderFilterInputs = {
+      ...latestFiltersRef.current,
+      fromDate: filters.fromDate,
+      toDate: filters.toDate,
+    };
+    void apiClient
+      .listOrders(accessToken, buildOrderListFilters(activeFilters))
+      .then((orderList) => {
         if (cancelled) return;
-        setStores(storeList);
         setOrders(orderList);
         setLastFetchedAt(new Date().toISOString());
       })

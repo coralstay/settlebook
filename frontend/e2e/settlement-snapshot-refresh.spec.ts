@@ -61,3 +61,19 @@ test("replaces misleading realtime copy with snapshot-accurate descriptions on s
   await expect(page.getByRole("heading", { name: "정산 규칙 · 복식부기 분개 미리보기 시뮬레이터" })).toBeVisible();
   await expect(page.getByText("실시간 정산 · 복식부기 분개 시뮬레이터")).toHaveCount(0);
 });
+
+test("enforces 3-second cooldown on manual refresh button to prevent rapid L6 DB hammer clicks", async ({
+  page,
+  backend,
+}) => {
+  await page.goto("/orders");
+  await expect(page.getByTestId("snapshot-fetched-at")).toHaveText(KST_TIMESTAMP_PATTERN);
+
+  const countBefore = backend.requestsTo("GET", "/api/v1/orders").length;
+  const refreshButton = page.getByRole("button", { name: "새로고침" });
+  await refreshButton.click();
+
+  await expect(refreshButton).toBeDisabled();
+  await expect(refreshButton).toContainText(/\([123]s\)/);
+  await expect.poll(() => backend.requestsTo("GET", "/api/v1/orders").length).toBe(countBefore + 1);
+});

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 컴포넌트 테스트(Vitest)와 브라우저 종단간 테스트(Playwright)가 같은 API 응답 모양을 써야 타입 변경 시 둘이 함께
 //   깨지는데, 기존 fixtures.ts는 vitest를 가져와 Playwright에서 불러올 수 없었다.
@@ -1403,11 +1403,19 @@ export function makeNamespaceStats(
     hitCount: 38,
     missCount: 4,
     hitRatePercent: 90.48,
+    windowHitRatePercent: 90.48,
+    windowRequestCount: 42,
+    targetHitRatePercent: 90.0,
     evictionCount: 0,
+    expiredRemovalCount: 0,
+    sizeEvictionCount: 0,
+    explicitInvalidationCount: 1,
     stampedeCoalescedCount: 19,
-    baseTtlSeconds: 120,
+    baseTtlSeconds: 300,
     maxEntries: 2000,
     immutableSnapshot: true,
+    healthStatus: "LOW_VOLUME",
+    recommendedAction: "최근 5분 요청 42건(최소 50건 미만) — 오경보 억제",
     ...overrides,
   };
 }
@@ -1466,11 +1474,33 @@ export function makeCachingTelemetry(
     worstCaseWarmCeilingMillis: 2000,
     totalInvalidationSignals: 3,
     totalCdnTagPurges: 1,
+    openFinancialCoalescedReads: 4,
     namespaces: [
-      makeNamespaceStats({ namespaceKey: "tenant_ui_profile", baseTtlSeconds: 60, immutableSnapshot: false }),
-      makeNamespaceStats({ namespaceKey: "ab_rollout_override", baseTtlSeconds: 15, immutableSnapshot: false }),
-      makeNamespaceStats({ namespaceKey: "rule_version_snapshot", baseTtlSeconds: 120, immutableSnapshot: true }),
-      makeNamespaceStats({ namespaceKey: "closed_month_summary", baseTtlSeconds: 300, immutableSnapshot: true }),
+      makeNamespaceStats({
+        namespaceKey: "tenant_ui_profile",
+        baseTtlSeconds: 300,
+        targetHitRatePercent: 85.0,
+        immutableSnapshot: false,
+      }),
+      makeNamespaceStats({
+        namespaceKey: "ab_rollout_override",
+        baseTtlSeconds: 30,
+        targetHitRatePercent: 75.0,
+        immutableSnapshot: false,
+      }),
+      makeNamespaceStats({
+        namespaceKey: "rule_version_snapshot",
+        baseTtlSeconds: 300,
+        targetHitRatePercent: 90.0,
+        immutableSnapshot: true,
+      }),
+      makeNamespaceStats({
+        namespaceKey: "closed_month_summary",
+        baseTtlSeconds: 900,
+        maxEntries: 4000,
+        targetHitRatePercent: 85.0,
+        immutableSnapshot: true,
+      }),
     ],
     recentInvalidations: [makeInvalidationSignal()],
     recentCdnPurges: [makeCdnPurge()],

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 정적 계층도만으로는 실제 런타임 적중률, PostgreSQL 버퍼 히트율, 20스레드 스탬피드 단일 비행(DB 1회),
 //   Key-Only 0바이트 무효화, 열린 금액 우회 여부를 운영자가 직접 확인·재현할 수 없다.
@@ -19,8 +19,55 @@ import { Activity, Play, RefreshCw, Zap } from "lucide-react";
 import type {
   CacheBenchmarkResultView,
   CacheBenchmarkScenarioId,
+  CacheHealthStatus,
   CachingTelemetryView,
+  NamespaceStatsView,
 } from "@/api/types";
+
+function healthBadgeStyle(status: CacheHealthStatus): string {
+  if (status === "HEALTHY") {
+    return "bg-emerald-100 text-emerald-800 border-emerald-200";
+  }
+  if (status === "LOW_VOLUME") {
+    return "bg-slate-100 text-slate-700 border-slate-200";
+  }
+  return "bg-rose-100 text-rose-800 border-rose-200";
+}
+
+function NamespaceHealthCard({ namespaceStats }: { readonly namespaceStats: NamespaceStatsView }) {
+  return (
+    <article className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-1.5">
+      <div className="flex items-center justify-between gap-1">
+        <span className="font-mono font-bold text-slate-900 text-[11px]">{namespaceStats.namespaceKey}</span>
+        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+          TTL {namespaceStats.baseTtlSeconds}s
+        </span>
+      </div>
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-lg font-mono font-bold text-indigo-700">
+          {namespaceStats.windowHitRatePercent.toFixed(1)}%
+        </p>
+        <span
+          className={`rounded-full border px-2 py-0.5 text-[10px] font-mono font-semibold ${healthBadgeStyle(namespaceStats.healthStatus)}`}
+        >
+          {namespaceStats.healthStatus}
+        </span>
+      </div>
+      <p className="text-[11px] text-slate-600">
+        5분 윈도 {namespaceStats.windowRequestCount}건 (목표 {namespaceStats.targetHitRatePercent.toFixed(0)}%) · 누적{" "}
+        {namespaceStats.hitRatePercent.toFixed(1)}%
+      </p>
+      <p className="text-[10px] text-slate-600">
+        제거 원인: 만료 {namespaceStats.expiredRemovalCount} · 용량 {namespaceStats.sizeEvictionCount} · 무효화{" "}
+        {namespaceStats.explicitInvalidationCount}
+      </p>
+      <p className="text-[10px] text-slate-500">
+        항목 {namespaceStats.estimatedSize}/{namespaceStats.maxEntries} · 단일 비행 병합{" "}
+        {namespaceStats.stampedeCoalescedCount} · {namespaceStats.recommendedAction}
+      </p>
+    </article>
+  );
+}
 
 interface LiveTelemetryAndBenchmarkProps {
   telemetry: CachingTelemetryView | null;
@@ -35,7 +82,7 @@ interface LiveTelemetryAndBenchmarkProps {
 const BENCHMARK_BUTTONS: readonly {
   readonly scenario: CacheBenchmarkScenarioId;
   readonly label: string;
-  readonly concurrency: number;
+  readonly concurrency?: number;
   readonly description: string;
 }[] = [
   {
@@ -47,7 +94,6 @@ const BENCHMARK_BUTTONS: readonly {
   {
     scenario: "KEY_ONLY_PULL_CYCLE",
     label: "Key-Only 무효화(0B) -> Pull 실측",
-    concurrency: 1,
     description: "Miss -> L4a Hit -> 0B Key-Only 무효화 -> Lazy Pull 4단계",
   },
   {
@@ -117,40 +163,18 @@ export function LiveTelemetryAndBenchmark({
                 </p>
               </div>
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1">
-                <p className="text-slate-500">Key-Only 무효화 · CDN 태그 퍼지</p>
+                <p className="text-slate-500">Key-Only 무효화 · CDN 퍼지 · 열린 병합</p>
                 <p className="font-mono text-base font-bold text-indigo-700">
-                  {telemetry.totalInvalidationSignals}건 / {telemetry.totalCdnTagPurges}건
+                  {telemetry.totalInvalidationSignals}건 / {telemetry.totalCdnTagPurges}건 /{" "}
+                  {telemetry.openFinancialCoalescedReads}건
                 </p>
-                <p className="text-[11px] text-slate-600">전송 페이로드 크기: 0 bytes</p>
+                <p className="text-[11px] text-slate-600">전송 페이로드 0B · 열린 금융 저장 0ms</p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
               {telemetry.namespaces.map((namespaceStats) => (
-                <article
-                  key={namespaceStats.namespaceKey}
-                  className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-1.5"
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="font-mono font-bold text-slate-900 text-[11px]">
-                      {namespaceStats.namespaceKey}
-                    </span>
-                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
-                      TTL {namespaceStats.baseTtlSeconds}s
-                    </span>
-                  </div>
-                  <p className="text-lg font-mono font-bold text-indigo-700">
-                    {namespaceStats.hitRatePercent.toFixed(1)}%
-                  </p>
-                  <p className="text-[11px] text-slate-600">
-                    Hit {namespaceStats.hitCount} · Miss {namespaceStats.missCount} · 병합{" "}
-                    {namespaceStats.stampedeCoalescedCount}
-                  </p>
-                  <p className="text-[10px] text-slate-500">
-                    항목 {namespaceStats.estimatedSize}/{namespaceStats.maxEntries} ·{" "}
-                    {namespaceStats.immutableSnapshot ? "불변 스냅샷" : "저변동 설정"}
-                  </p>
-                </article>
+                <NamespaceHealthCard key={namespaceStats.namespaceKey} namespaceStats={namespaceStats} />
               ))}
             </div>
           </>
@@ -205,9 +229,9 @@ export function LiveTelemetryAndBenchmark({
                 <p className="text-slate-800 font-medium">{result.verdictSummary}</p>
                 <p className="font-mono text-[11px] text-slate-600">
                   요청 {result.totalRequests}건 · DB 로더 {result.databaseLoaderCalls}회 · L4a {result.l4aHitCount} ·
-                  우회 {result.bypassOpenFinancialCount} · 무효화 {result.invalidationPayloadBytes}B · best{" "}
-                  {result.bestLatencyMillis.toFixed(2)}ms / p95 {result.p95LatencyMillis.toFixed(2)}ms / worst{" "}
-                  {result.worstLatencyMillis.toFixed(2)}ms
+                  L4b {result.l4bHitCount} · 우회 {result.bypassOpenFinancialCount} · 무효화{" "}
+                  {result.invalidationPayloadBytes}B · best {result.bestLatencyMillis.toFixed(2)}ms / p95{" "}
+                  {result.p95LatencyMillis.toFixed(2)}ms / worst {result.worstLatencyMillis.toFixed(2)}ms
                 </p>
               </div>
             ))}
