@@ -153,8 +153,8 @@ resource "google_cloud_run_v2_service" "api" {
     max_instance_request_concurrency = var.api_max_concurrency
 
     scaling {
-      min_instance_count = 0
-      max_instance_count = var.cloud_run_max_instances
+      min_instance_count = local.effective_api_min_instances
+      max_instance_count = local.effective_api_max_instances
     }
 
     vpc_access {
@@ -174,11 +174,16 @@ resource "google_cloud_run_v2_service" "api" {
 
       resources {
         limits = {
-          cpu    = "1"
-          memory = "1Gi"
+          cpu    = local.active_capacity_profile.api_cpu
+          memory = local.active_capacity_profile.api_memory
         }
-        cpu_idle          = true
+        cpu_idle          = local.active_capacity_profile.cpu_idle
         startup_cpu_boost = true
+      }
+
+      env {
+        name  = "HIKARI_MAX_POOL_SIZE"
+        value = tostring(local.active_capacity_profile.hikari_max_pool_size)
       }
 
       env {
@@ -243,6 +248,16 @@ resource "google_cloud_run_v2_service" "api" {
           { name = "SETTLEBOOK_CACHE_CDN_PROJECT_ID", value = var.project_id },
           { name = "SETTLEBOOK_CACHE_CDN_URL_MAP", value = local.frontend_cdn_url_map_name },
           { name = "SETTLEBOOK_CACHE_CDN_HOST", value = var.frontend_cdn_host },
+        ] : []
+        content {
+          name  = env.value.name
+          value = env.value.value
+        }
+      }
+      dynamic "env" {
+        for_each = local.enable_valkey_cache ? [
+          { name = "SETTLEBOOK_CACHE_L2_PROVIDER", value = "valkey" },
+          { name = "SETTLEBOOK_CACHE_L2_URI", value = local.valkey_primary_uri },
         ] : []
         content {
           name  = env.value.name
@@ -333,8 +348,8 @@ resource "google_cloud_run_v2_service" "api" {
     ]
 
     precondition {
-      condition     = var.db_tier != "db-f1-micro" || (var.cloud_run_max_instances * 4 + 2 <= 25)
-      error_message = "Cloud Run api max_instances * 4 (HikariCP pool) + 2 (Flyway/headroom) exceeds db-f1-micro 25-connection budget."
+      condition     = (local.effective_api_max_instances * local.active_capacity_profile.hikari_max_pool_size + 2) <= local.active_capacity_profile.db_max_connections_budget
+      error_message = "Cloud Run api max_instances * HikariCP pool + 2 (Flyway/headroom) exceeds active capacity tier Cloud SQL connection budget."
     }
 
     postcondition {
@@ -378,8 +393,8 @@ resource "google_cloud_run_v2_service" "web" {
     session_affinity = true
 
     scaling {
-      min_instance_count = 0
-      max_instance_count = var.cloud_run_max_instances
+      min_instance_count = local.effective_web_min_instances
+      max_instance_count = local.effective_web_max_instances
     }
 
     vpc_access {
@@ -399,10 +414,10 @@ resource "google_cloud_run_v2_service" "web" {
 
       resources {
         limits = {
-          cpu    = "1"
-          memory = "512Mi"
+          cpu    = local.active_capacity_profile.web_cpu
+          memory = local.active_capacity_profile.web_memory
         }
-        cpu_idle          = true
+        cpu_idle          = local.active_capacity_profile.cpu_idle
         startup_cpu_boost = true
       }
 

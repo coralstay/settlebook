@@ -1,6 +1,6 @@
-# Google Cloud Armor WAF & per-IP rate limiting policy for GCE Ingress (OWASP CRS + A07 Login Throttle)
+# Google Cloud Armor WAF & per-IP rate limiting policy for GKE Ingress or Tier 1/2 Serverless Cloud CDN (OWASP CRS + A07 Login Throttle)
 resource "google_compute_security_policy" "settlebook_waf" {
-  count       = var.deploy_mode == "gke" ? 1 : 0
+  count       = local.enable_cloud_armor ? 1 : 0
   name        = "settlebook-waf-policy"
   description = "OWASP SQLi/XSS/LFI/RCE protection and login/global rate limiting for Settlebook"
 

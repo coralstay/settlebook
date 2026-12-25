@@ -3,7 +3,7 @@
 # with USE_ORIGIN_HEADERS and include_query_string = false (prevents utm_* tracking params from fragmenting CDN hit ratio).
 
 locals {
-  enable_serverless_cdn       = var.deploy_mode == "serverless" && var.enable_frontend_cdn
+  enable_serverless_cdn       = var.deploy_mode == "serverless" && (var.enable_frontend_cdn || local.active_capacity_profile.enable_cdn)
   enable_serverless_cdn_https = local.enable_serverless_cdn && var.frontend_cdn_host != ""
   frontend_cdn_url_map_name   = "settlebook-frontend-cdn-map"
 }
@@ -87,6 +87,7 @@ resource "google_compute_backend_service" "web_cdn_origin" {
   load_balancing_scheme = "EXTERNAL_MANAGED"
   protocol              = "HTTP"
   enable_cdn            = true
+  security_policy       = local.enable_cloud_armor ? google_compute_security_policy.settlebook_waf[0].id : null
 
   backend {
     group = google_compute_region_network_endpoint_group.web_serverless_neg[0].id
