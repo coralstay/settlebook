@@ -20,6 +20,56 @@ variable "deploy_mode" {
   }
 }
 
+variable "capacity_tier" {
+  description = "End-to-end capacity and cost guardrail tier across CDN, Cloud Armor, Cloud Run, Memorystore for Valkey, and Cloud SQL (tier0: <=$10/mo demo; tier1: single-region commercial HA; tier2: Enterprise Plus managed pooling + read pool + Valkey cluster)"
+  type        = string
+  default     = "tier0"
+
+  validation {
+    condition     = contains(["tier0", "tier1", "tier2"], var.capacity_tier)
+    error_message = "capacity_tier must be one of 'tier0', 'tier1', or 'tier2'."
+  }
+}
+
+variable "enable_valkey_cache_override" {
+  description = "Optional override to explicitly enable or disable Memorystore for Valkey 8.0 independently of capacity_tier (null follows capacity_tier profile)"
+  type        = bool
+  default     = null
+}
+
+variable "valkey_shard_count_override" {
+  description = "Optional Memorystore for Valkey shard count override (1..16) for online horizontal scale-out or scale-in in CLUSTER mode (null follows capacity_tier profile)"
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.valkey_shard_count_override == null || (var.valkey_shard_count_override >= 1 && var.valkey_shard_count_override <= 16)
+    error_message = "valkey_shard_count_override must be null or between 1 and 16."
+  }
+}
+
+variable "db_disk_size_gb_override" {
+  description = "Optional Cloud SQL disk size override in GB (null follows capacity_tier profile; preserve current disk size during compute scale-down to avoid Cloud SQL disk-shrink downtime)"
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.db_disk_size_gb_override == null || (var.db_disk_size_gb_override >= 20 && var.db_disk_size_gb_override <= 10000)
+    error_message = "db_disk_size_gb_override must be null or between 20 and 10000 GB."
+  }
+}
+
+variable "db_read_pool_node_count_override" {
+  description = "Optional Cloud SQL Enterprise Plus Read Pool node count override (0..20) for horizontal read scale-out or scale-in (null follows capacity_tier profile)"
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.db_read_pool_node_count_override == null || (var.db_read_pool_node_count_override >= 0 && var.db_read_pool_node_count_override <= 20)
+    error_message = "db_read_pool_node_count_override must be null or between 0 and 20."
+  }
+}
+
 variable "cloud_run_max_instances" {
   description = "Upper scaling cap per Cloud Run service under the monthly cost guardrail"
   type        = number
