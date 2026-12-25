@@ -268,8 +268,9 @@ flowchart TD
    - **스탬피드 증폭률**: `databaseLoaderCalls / totalMisses` (단일 인스턴스 목표 `<= 1 / 동시 미스 스레드 수`, `S3` 24회 무효화 파동 실측 미스 `16건 / 6,000 읽기 = 0.27%`).
    - **병합·건강 계측**: `settlebook.cache.stampede.coalesced.total`, `openFinancialCoalescedReads`, 5분 슬라이딩 윈도 `healthStatus`, `settlebook_cache_hit_ratio_degraded` 로그 경보, `cloudrun_scaleout_pressure` 경보, `HTTP 503 Retry-After: 2` 비율.
 2. **의도적 비적용 경계 (`Limit`)**:
-   - 열린 정산·원장·주문·실시간 대사 금액은 스탬피드 상황에서도 L1~L4에 임시 캐싱하지 않는다(`0 KRW` 회계 무결성 최우선).
-   - Tier 0(`$0~$10/월`)에서는 0단계(인프로세스 흡수)와 5단계(429/503 생존선)로 안전 차단만 수행하며, 1~4단계(Memorystore for Valkey·`min>=2`·Cloud CDN·Cloud SQL HA/Read Replica)는 트래픽·계약 티어 전환 시점에만 Terraform 변수로 활성화한다.
+   - 열린 정산·원장·주문·실시간 대사 금액은 스탬피드 상황에서도 L1~L4에 임시 캐싱하지 않으며(`0 KRW` 회계 무결성 최우선), Tier 2 읽기 전용 풀(`READ_POOL_INSTANCE`) 도입 시에도 쓰기 후 읽기 일관성이 필요한 열린 금융 경로는 주 DB 리더에 고정한다.
+   - Tier 0(`$0~$10/월`)에서는 0단계(인프로세스 흡수)와 5단계(429/503 생존선)로 안전 차단만 수행하며, 1~4단계(Memorystore for Valkey·`min>=2`·Cloud CDN + Cloud Armor·Cloud SQL HA/Enterprise Plus Read Pool)는 `infra/terraform/environments/tier1-standard-ha.tfvars.example` · `tier2-enterprise-plus.tfvars.example` 및 `scripts/evaluate_capacity_tier.py`의 비용 기반 양방향 판정(상향 5분 지속 / 하향 24시간~7일 히스테리시스 + `db_disk_size_gb_override` 디스크 보존)을 거쳐 GitOps PR 승인으로 전환한다.
+   - Cloud SQL Enterprise Plus 자동 읽기 풀 오토스케일링 블록(`read_pool_auto_scale_config`)은 현재 고정된 `hashicorp/google ~> 6.12` (`v6.50.0`)에 미포함이므로, 현 시점에서는 `db_read_pool_node_count_override` (`2..20`노드)와 `evaluate_capacity_tier.py` 24시간 히스테리시스로 수평 확장·축소를 제어한다.
 
 ---
 
