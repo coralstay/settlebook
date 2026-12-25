@@ -15,6 +15,7 @@
 "use client";
 
 import { PageContextGuide } from "@/components/common/page-context-guide";
+import { SnapshotRefreshControl } from "@/components/common/snapshot-refresh-control";
 import { useTenantExperimentSlot } from "@/features/analytics";
 import { OrderDetailPanel } from "@/features/orders/components/order-detail-panel";
 import { OrdersFilterBar } from "@/features/orders/components/orders-filter-bar";
@@ -48,6 +49,18 @@ export function OrdersConsole() {
           <span className="font-mono text-[11px] text-emerald-800">OpenFeature A/B · orders_refund_guidance</span>
         </section>
       )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs font-medium text-slate-500">
+          주문·부분 환불 원장은 수동 조회 시점 기준으로 표시됩니다.
+        </p>
+        <SnapshotRefreshControl
+          lastFetchedAt={ordersConsole.lastFetchedAt}
+          loading={ordersConsole.loading}
+          onRefresh={() => void ordersConsole.fetchOrders()}
+          trackId="orders-refresh"
+        />
+      </div>
 
       <OrdersFilterBar
         filters={ordersConsole.filters}

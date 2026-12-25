@@ -1,6 +1,6 @@
 // ---
 // title: frontend/src/app/vouchers/page.tsx
-// description: '외부 회계 전표 발행 이력, 일별 매장 합산 전표 생성, Resilience4j 회로 차단기 실시간 관측 및 단건·일괄 재전송 페이지'
+// description: '외부 회계 전표 발행 이력, 일별 매장 합산 전표 생성, Resilience4j 회로 차단기 스냅샷 관측 및 단건·일괄 재전송 페이지'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
@@ -45,6 +45,7 @@ export default function VouchersPage() {
         circuitBreaker={consoleState.circuitBreaker}
         canWrite={consoleState.canWrite}
         loading={consoleState.loading}
+        lastFetchedAt={consoleState.lastFetchedAt}
         replayBusy={consoleState.replayBusy}
         replayingBatch={consoleState.replayingBatch}
         onReplayBatch={() => void consoleState.handleReplayBatch()}
