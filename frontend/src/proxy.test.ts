@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] Next.js 16 src/proxy.ts가 런타임 환경 변수에 따라 안전하게 리라이트하고, SIM_MUTATION_REQUIRE_AUTH=true일 때
 //   비인가 /sim/* 변경 요청을 401·403으로 차단하며 GET /sim/chaos 읽기 프로브와 관리자 쓰기는 허용하는지 검증해야 한다.
@@ -63,6 +63,18 @@ describe("Next.js runtime proxy", () => {
     ]);
   });
 
+  it("aligns Nonce CSP asset directives with NEXT_PUBLIC_CDN_ASSET_PREFIX when configured", async () => {
+    vi.stubEnv("NEXT_PUBLIC_CDN_ASSET_PREFIX", "https://cdn.settlebook.dev/static/");
+    const response = await proxy(new NextRequest("https://settlebook-web.a.run.app/login"));
+    const csp = response.headers.get("content-security-policy") ?? "";
+    expect(csp).toContain("script-src 'self' https://cdn.settlebook.dev 'nonce-");
+    expect(csp).toContain("'strict-dynamic'");
+    expect(csp).not.toContain("script-src 'self' https://cdn.settlebook.dev 'unsafe-inline'");
+    expect(csp).toContain("style-src 'self' https://cdn.settlebook.dev 'unsafe-inline'");
+    expect(csp).toContain("img-src 'self' https://cdn.settlebook.dev data: blob:");
+    expect(csp).toContain("font-src 'self' https://cdn.settlebook.dev data:");
+  });
+
   it("redirects legacy lab routes with non-cacheable 307 and Cache-Control: no-store", async () => {
     const concurrencyRedirect = await proxy(new NextRequest("https://settlebook-web.a.run.app/concurrency-lab"));
     expect(concurrencyRedirect.status).toBe(307);
@@ -100,6 +112,13 @@ describe("Next.js runtime proxy", () => {
       new NextRequest("https://settlebook-web.a.run.app/api/v1/%2f..%2factuator/prometheus")
     );
     expect(apiEncodedSlash.status).toBe(400);
+
+    // Percent-encoded slashes inside query parameters (such as /login?next=%2Forders) remain allowed
+    const loginWithEncodedNext = await proxy(
+      new NextRequest("https://settlebook-web.a.run.app/login?next=%2Forders")
+    );
+    expect(loginWithEncodedNext.status).toBe(200);
+    expect(loginWithEncodedNext.headers.get("x-middleware-next")).toBe("1");
   });
 
   it("rejects simulator mutations with 403 when chaos_simulator feature entitlement is disabled", async () => {

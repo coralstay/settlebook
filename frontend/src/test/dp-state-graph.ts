@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 손으로 몇 개 시나리오만 고르면 특정 화면 전환 조합·필터 전이·권한/빈 상태 분기가 빠지기 쉽다.
 //   화면과 전이를 유향 그래프로 모델링하고 동적 계획법(Dynamic Programming)으로 모든 정점·모든 간선·모든 결정 경로를
@@ -567,11 +567,13 @@ export const SYSTEM_ROUTES = [
   "/healthz",
   "/llms.txt",
   "/llms-full.txt",
+  "/login",
   "/tenants/[tenantCode]",
   "/does-not-exist",
 ] as const;
 
 export const PUBLIC_PORTAL_LINKS = [
+  "/login",
   "/tenants/chicken-king?utm_source=blog&utm_medium=organic&utm_campaign=launch_2026",
 ] as const;
 

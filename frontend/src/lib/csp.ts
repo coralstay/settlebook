@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-21'
+// updated_date: '2026-12-25'
 // ---
 // [왜] script-src 'unsafe-inline'은 교차 사이트 스크립팅(XSS) 방어 강도를 낮추므로,
 //   매 HTML 요청마다 128비트 난수 Nonce와 'strict-dynamic'을 적용해 인가된 스크립트만 실행되도록 강화해야 한다.
@@ -20,13 +20,17 @@ export function generateCspNonce(): string {
   return Buffer.from(bytes).toString("base64");
 }
 
-export function buildNonceContentSecurityPolicy(nonce: string): string {
+export function buildNonceContentSecurityPolicy(
+  nonce: string,
+  cdnOrigin?: string | null
+): string {
+  const originSuffix = cdnOrigin && cdnOrigin.trim().length > 0 ? ` ${cdnOrigin.trim()}` : "";
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
-    "font-src 'self' data:",
+    `script-src 'self'${originSuffix} 'nonce-${nonce}' 'strict-dynamic'`,
+    `style-src 'self'${originSuffix} 'unsafe-inline'`,
+    `img-src 'self'${originSuffix} data: blob:`,
+    `font-src 'self'${originSuffix} data:`,
     "connect-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",

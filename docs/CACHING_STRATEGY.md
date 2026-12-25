@@ -90,6 +90,12 @@ flowchart TD
 | **OpenID FAPI 2.0 · UK Open Banking** | FAPI 2.0 Security Profile / UK OB v3.1.10 | Bearer 금융 API `no-store` 의무 · 100건 조회 평균 TTLB `<= 750 ms` 권고 | [fapi-2-0-security-profile.md](../references/docs/caching-strategy/fapi-2-0-security-profile.md), [openbanking-uk-rw-profile.md](../references/docs/caching-strategy/openbanking-uk-rw-profile.md) |
 | **Square Books · Valkey · 3-CDN** | Immutable Double-Entry / Client-Side Tracking / Cache-Tag | 마감 기간 스냅샷 분리 · Key-Only 무효화(0B) 후 Lazy Pull | [square-books-ledger.md](../references/docs/caching-strategy/square-books-ledger.md), [valkey-client-side-caching.md](../references/docs/caching-strategy/valkey-client-side-caching.md), [gcp-cloud-cdn-invalidation.md](../references/docs/caching-strategy/gcp-cloud-cdn-invalidation.md) |
 
+### 2-5. 로그인 경로 분리 · 동적 코드 분할 · 정적 번들 CDN 오프로드 (3안)
+
+- **전용 `/login` 라우트 분리**: `frontend/src/app/login/page.tsx`를 독립 엔트리포인트로 분리하고 `ConsoleShell`의 인증 크롬(`AuthenticatedConsoleChrome`·`AccountSecurityModal`)과 대시보드(`OverviewConsole`·`Recharts`)를 `next/dynamic`으로 동적 코드 분할해 미인증 로그인 시 운영 콘솔 JavaScript 청크가 내려가지 않도록 격리한다.
+- **`NEXT_PUBLIC_CDN_ASSET_PREFIX` 및 Nonce CSP 정합**: `frontend/next.config.ts`가 `resolveCdnAssetPrefix()`로 `assetPrefix`를 설정하고 `frontend/src/proxy.ts`·`frontend/src/lib/csp.ts`가 동일 CDN 출처를 `script-src`·`style-src`·`img-src`·`font-src`에 자동 정합시키며 `script-src`의 `'nonce-...' 'strict-dynamic'` 강도를 유지한다.
+- **Cloud Storage + Cloud CDN 정적 동기화**: `scripts/sync_frontend_cdn_assets.py`로 `frontend/.next/static/*` 해시 자산을 `gs://<bucket>/_next/static`에 `Cache-Control: public,max-age=31536000,immutable`과 SHA-256 매니페스트로 동기화한다(Tier 0 기본값은 `NEXT_PUBLIC_CDN_ASSET_PREFIX=""` 단독 standalone 서빙 유지).
+
 ---
 
 ## 3. 무엇으로 확인하는가 (Verify · 10항목 검증 매트릭스 및 실스택 실측 결과)
