@@ -1,6 +1,6 @@
 // ---
 // title: frontend/src/test/frontend-architecture.test.ts
-// description: '백엔드 ArchitectureBoundaryTest에 대응하는 프론트엔드 기계적 아키텍처 불변식 18규칙 테스트'
+// description: '백엔드 ArchitectureBoundaryTest에 대응하는 프론트엔드 기계적 아키텍처 불변식 19규칙 테스트'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
@@ -10,7 +10,7 @@
 // [왜] 프론트엔드에서도 잘못된 패턴(UI 원시 fetch, localStorage 토큰 저장, 외부 QR API, 타입 검사 우회,
 //   교차 기능 딥/상대/동적 임포트, 공유 계층 역의존, 기능 간 순환 의존, 비대 페이지/컴포넌트, 깨진 헤더 테스트 경로)을
 //   리뷰 기억에 의존하지 않고 테스트로 자동 차단한다.
-// [동작] frontend/src 아래 운영 TypeScript/TSX 파일 전체를 정적 스캔해 18개 아키텍처·보안·가독성·문서 정합 규칙 위반 0건을 단언한다.
+// [동작] frontend/src 아래 운영 TypeScript/TSX 파일 전체를 정적 스캔해 19개 아키텍처·보안·가독성·균일 피처 계층·문서 정합 규칙 위반 0건을 단언한다.
 // [확인] npm --prefix frontend run test -- src/test/frontend-architecture.test.ts 및 npm --prefix frontend run verify로 검증한다.
 // [한계] 정적 소스 스캔이므로 런타임 DOM 동작과 네트워크 계약은 컴포넌트 테스트·Playwright E2E가 함께 보증한다.
 
@@ -85,7 +85,7 @@ function resolveImportToSrcRelative(fileAbsPath: string, specifier: string): str
   return null;
 }
 
-describe("Frontend architectural boundaries (Lauren Tan & Bulletproof React 18 mechanical guardrails)", () => {
+describe("Frontend architectural boundaries (Lauren Tan & Bulletproof React 19 mechanical guardrails)", () => {
   const allSrcFiles = walkSourceFiles(SRC_ROOT);
   const prodFiles = allSrcFiles.filter(isProdFile);
   const uiFiles = prodFiles.filter(isUiFile);
@@ -368,5 +368,44 @@ describe("Frontend architectural boundaries (Lauren Tan & Bulletproof React 18 m
       }
     }
     expect(staleRefs).toEqual([]);
+  });
+
+  it("19. enforces uniform feature layering (index.ts + components/ + model/ + zero stray root files) regardless of feature size", () => {
+    const featuresRoot = path.join(SRC_ROOT, "features");
+    const allowedSegments = new Set(["components", "hooks", "model"]);
+    const violations: string[] = [];
+
+    for (const featureEntry of readdirSync(featuresRoot, { withFileTypes: true })) {
+      if (!featureEntry.isDirectory()) {
+        violations.push(`features/${featureEntry.name} must be a feature directory`);
+        continue;
+      }
+      const featureDir = path.join(featuresRoot, featureEntry.name);
+      const children = readdirSync(featureDir, { withFileTypes: true });
+      const childNames = new Set(children.map((entry) => entry.name));
+
+      if (!childNames.has("index.ts")) {
+        violations.push(`features/${featureEntry.name} is missing index.ts public API barrel`);
+      }
+      for (const child of children) {
+        if (child.isFile() && child.name !== "index.ts") {
+          violations.push(`features/${featureEntry.name}/${child.name} is flat under feature root; move into components/hooks/model`);
+        }
+        if (child.isDirectory() && !allowedSegments.has(child.name)) {
+          violations.push(`features/${featureEntry.name}/${child.name} is outside allowed Bulletproof React segments`);
+        }
+      }
+      for (const requiredSegment of ["components", "model"]) {
+        const segmentDir = path.join(featureDir, requiredSegment);
+        const hasProdFile =
+          existsSync(segmentDir) &&
+          walkSourceFiles(segmentDir).some((file) => !path.basename(file).includes(".test."));
+        if (!hasProdFile) {
+          violations.push(`features/${featureEntry.name}/${requiredSegment}/ must contain at least one production module`);
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
   });
 });

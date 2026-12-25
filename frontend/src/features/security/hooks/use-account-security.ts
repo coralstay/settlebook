@@ -18,20 +18,16 @@
 
 import { useState } from "react";
 import { apiClient } from "@/api/client";
-import type {
-  AccountSecurityProfileView,
-  ActiveSessionView,
-  TotpActivationView,
-  TotpSetupView,
-} from "@/api/types";
+import type { TotpActivationView, TotpSetupView } from "@/api/types";
 import { useAuth } from "@/features/auth";
+import {
+  type AccountSecuritySnapshot,
+  normalizeTotpCode,
+  removeRevokedSession,
+  resolveAccountSecurityDisplay,
+} from "@/features/security/model/totp-policy";
 import { useAsyncAction } from "@/hooks/use-async-action";
 import { type AsyncResourceHandle, useAsyncResource } from "@/hooks/use-async-resource";
-
-interface AccountSecuritySnapshot {
-  readonly profile: AccountSecurityProfileView;
-  readonly sessions: ActiveSessionView[];
-}
 
 function useTotpMutations(
   accessToken: string | null,
@@ -54,7 +50,7 @@ function useTotpMutations(
   const confirmTotpAction = useAsyncAction(
     async (code: string) => {
       if (!accessToken) return false;
-      const activated = await apiClient.confirmTotpSetup(accessToken, code.trim());
+      const activated = await apiClient.confirmTotpSetup(accessToken, normalizeTotpCode(code));
       setActivationOnce(activated);
       setTotpSetup(null);
       notify("success", "2차 인증(TOTP)을 활성화했습니다. 아래 일회용 복구 코드를 안전하게 보관하세요.");
@@ -67,7 +63,7 @@ function useTotpMutations(
   const disableTotpAction = useAsyncAction(
     async (currentPassword: string, totpCode: string) => {
       if (!accessToken) return false;
-      await apiClient.disableTotp(accessToken, { currentPassword, totpCode: totpCode.trim() });
+      await apiClient.disableTotp(accessToken, { currentPassword, totpCode: normalizeTotpCode(totpCode) });
       setActivationOnce(null);
       notify("info", "2차 인증(TOTP)을 해제했습니다.");
       reloadResource();
@@ -101,11 +97,7 @@ function useSessionMutations(
       setRevokingSessionId(familyId);
       try {
         await apiClient.revokeSession(accessToken, familyId);
-        resource.mutate((current) => {
-          if (!current) return null;
-          const nextSessions = current.sessions.filter((item) => item.familyId !== familyId);
-          return { profile: { ...current.profile, activeSessionCount: nextSessions.length }, sessions: nextSessions };
-        });
+        resource.mutate((current) => removeRevokedSession(current, familyId));
         notify("success", "선택한 세션을 즉시 폐기했습니다.");
       } finally {
         setRevokingSessionId(null);
@@ -149,21 +141,6 @@ async function loadAccountSecuritySnapshot(
     apiClient.listActiveSessions(accessToken, signal),
   ]);
   return { profile, sessions };
-}
-
-function resolveAccountSecurityDisplay(
-  snapshot: AccountSecuritySnapshot | null,
-  fallbackEmail: string | undefined
-) {
-  if (snapshot === null) {
-    return { email: fallbackEmail ?? "-", profile: null, sessions: [] as ActiveSessionView[] };
-  }
-  const email = snapshot.profile.email.length > 0 ? snapshot.profile.email : (fallbackEmail ?? "-");
-  return {
-    email,
-    profile: snapshot.profile,
-    sessions: snapshot.sessions,
-  };
 }
 
 export function useAccountSecurity(onClose: () => void) {

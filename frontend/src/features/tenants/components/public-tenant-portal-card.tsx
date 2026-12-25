@@ -19,7 +19,10 @@ import Link from "next/link";
 import { ArrowRight, BookCheck, Compass, ShieldCheck } from "lucide-react";
 import type { PublicTenantPortalView } from "@/api/types";
 import { usePublicTenantPortal } from "@/features/tenants/hooks/use-public-tenant-portal";
-import { BRAND_ACCENT_STYLE_BY_TOKEN } from "@/lib/brand-accent-palette";
+import {
+  formatAcquisitionTags,
+  resolvePublicPortalAccentStyle,
+} from "@/features/tenants/model/public-portal-view";
 import { cn } from "@/lib/format";
 import type { ExtractedAcquisitionAttributes } from "@/lib/ux-telemetry/acquisition";
 
@@ -45,10 +48,9 @@ function PortalBody({
             <Compass className="h-3.5 w-3.5 text-indigo-600" />
             유입 귀속 감지:
           </span>
-          <span>source={capturedAcquisition.utmSource}</span>
-          <span>medium={capturedAcquisition.utmMedium}</span>
-          {capturedAcquisition.utmCampaign && <span>campaign={capturedAcquisition.utmCampaign}</span>}
-          {capturedAcquisition.referrerHost && <span>referrer={capturedAcquisition.referrerHost}</span>}
+          {formatAcquisitionTags(capturedAcquisition).map((tag) => (
+            <span key={tag}>{tag}</span>
+          ))}
         </div>
       )}
 
@@ -75,7 +77,7 @@ function PortalBody({
 
 export function PublicTenantPortalCard({ rawTenantCode }: { readonly rawTenantCode: string }) {
   const { portalView, errorMessage, capturedAcquisition } = usePublicTenantPortal(rawTenantCode);
-  const accentStyle = BRAND_ACCENT_STYLE_BY_TOKEN[portalView?.brandAccentToken ?? "indigo"];
+  const accentStyle = resolvePublicPortalAccentStyle(portalView);
 
   return (
     <main className="min-h-screen bg-slate-50 flex items-center justify-center px-4 py-12">
