@@ -17,6 +17,7 @@
 package com.settlebook.api.order.application;
 
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.kernel.InFlightReadCoalescer;
 import com.settlebook.api.kernel.event.OutboxFlushRequestedEvent;
 import com.settlebook.api.order.infra.OrderQueryRepository;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
@@ -26,6 +27,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.UUID;
@@ -50,14 +52,45 @@ public class OrderService {
 	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final ApplicationEventPublisher eventPublisher;
 	private final Clock clock;
+	private final InFlightReadCoalescer openReadCoalescer;
 
 	public List<OrderSummaryView> listOrders(@NonNull UUID tenantId, @NonNull OrderSearchCriteria criteria) {
-		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () -> orderQueryRepository.findOrders(criteria));
+		String queryKey = buildOrderListFlightKey(criteria);
+		return openReadCoalescer.executeCoalesced(
+			tenantId,
+			queryKey,
+			() -> tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () -> orderQueryRepository.findOrders(criteria))
+		);
 	}
 
 	public OrderDetailView getOrderDetail(@NonNull UUID tenantId, @NonNull UUID orderId) {
-		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () -> orderQueryRepository.findOrderDetail(orderId)
-			.orElseThrow(() -> new NoSuchElementException("Order not found: " + orderId)));
+		return openReadCoalescer.executeCoalesced(
+			tenantId,
+			"order-detail:" + orderId,
+			() -> tenantTransactionExecutor.executeAsTenantReadOnly(
+				tenantId,
+				() -> orderQueryRepository.findOrderDetail(orderId)
+					.orElseThrow(() -> new NoSuchElementException("Order not found: " + orderId))
+			)
+		);
+	}
+
+	private static String buildOrderListFlightKey(OrderSearchCriteria criteria) {
+		return "orders:"
+			+ criteria.from() + ":"
+			+ criteria.to() + ":"
+			+ criteria.storeId() + ":"
+			+ normalizeQueryToken(criteria.platformCode()) + ":"
+			+ normalizeQueryToken(criteria.status()) + ":"
+			+ normalizeQueryToken(criteria.externalOrderIdQuery()) + ":"
+			+ criteria.limit();
+	}
+
+	private static String normalizeQueryToken(@Nullable String rawToken) {
+		if (rawToken == null || rawToken.isBlank()) {
+			return "<ALL>";
+		}
+		return "V:" + rawToken.trim().toUpperCase(Locale.ROOT);
 	}
 
 	public PartialRefundResultView createPartialRefund(

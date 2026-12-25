@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 외부 라이브러리·유료 Redis 없이도 로그인 무차별 대입 공격과 API/웹훅 플러딩을 애플리케이션 경계에서 즉시 차단하고
 //   RFC 9457 ProblemDetail·Retry-After·X-RateLimit-* 헤더 및 Micrometer 거부 카운터를 일관되게 제공해야 한다.
@@ -100,6 +100,7 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
 			long retryAfterSeconds = Math.max(1L, decision.retryAfterSeconds());
 			if (meterRegistry != null) {
 				meterRegistry.counter("settlebook.rate_limit.rejected.total", "tier", tier.name()).increment();
+				meterRegistry.counter("settlebook.api.shed.total", "reason", "rate_limit_429").increment();
 			}
 			log.warn(
 				"Rate limit exceeded tier={} path={} retryAfterSeconds={}",

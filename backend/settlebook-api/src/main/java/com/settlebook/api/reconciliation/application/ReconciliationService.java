@@ -18,6 +18,7 @@
 package com.settlebook.api.reconciliation.application;
 
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.kernel.InFlightReadCoalescer;
 import com.settlebook.api.reconciliation.domain.ReconciliationSnapshot;
 import com.settlebook.api.reconciliation.infra.ExternalReconciliationSourceRepository;
 import com.settlebook.api.reconciliation.infra.ReconciliationAggregationRepository;
@@ -56,6 +57,7 @@ public class ReconciliationService {
 	private final VoucherDispatchService voucherDispatchService;
 	private final MeterRegistry meterRegistry;
 	private final Clock clock;
+	private final InFlightReadCoalescer openReadCoalescer;
 
 	public ReconciliationRunView runReconciliation(@NonNull UUID tenantId, @NonNull LocalDate businessDate) {
 		ContractGuards.requireBusinessDateWindow(businessDate, "businessDate");
@@ -165,7 +167,14 @@ public class ReconciliationService {
 		@Nullable LocalDate to
 	) {
 		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "external-reconciliation");
-		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () -> auditRepository.findExternalDiffs(tenantId, from, to));
+		return openReadCoalescer.executeCoalesced(
+			tenantId,
+			"recon-diffs:" + from + ":" + to,
+			() -> tenantTransactionExecutor.executeAsTenantReadOnly(
+				tenantId,
+				() -> auditRepository.findExternalDiffs(tenantId, from, to)
+			)
+		);
 	}
 
 	public List<ReconciliationRunView> listRuns(
@@ -174,7 +183,11 @@ public class ReconciliationService {
 		@Nullable LocalDate to
 	) {
 		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "reconciliation");
-		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () -> auditRepository.findRuns(from, to));
+		return openReadCoalescer.executeCoalesced(
+			tenantId,
+			"recon-runs:" + from + ":" + to,
+			() -> tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, () -> auditRepository.findRuns(from, to))
+		);
 	}
 
 	private ReconciliationSnapshot evaluateAndPersistInternalSnapshot(

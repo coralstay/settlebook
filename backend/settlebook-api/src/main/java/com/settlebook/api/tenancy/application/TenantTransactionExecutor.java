@@ -25,8 +25,17 @@ public interface TenantTransactionExecutor {
 		long blocksHit,
 		long blocksRead,
 		double bufferHitRatioPercent,
-		int activeBackends
+		int activeBackends,
+		int maxConnections
 	) {
+		public DatabaseBufferStats(
+			long blocksHit,
+			long blocksRead,
+			double bufferHitRatioPercent,
+			int activeBackends
+		) {
+			this(blocksHit, blocksRead, bufferHitRatioPercent, activeBackends, 25);
+		}
 	}
 
 	long readStatementTimeoutMillis();
