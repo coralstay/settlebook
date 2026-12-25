@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none';">
+  <title>Settlebook — 배달 매출 통합 정산·복식부기·3자 대사 아키텍처 쇼케이스 및 코드베이스 해부 허브</title>
+  <meta name="description" content="Java 25 + Spring Boot 4.2 + PostgreSQL 18 + Valkey 8 + Next.js 16 기반 배달 매출 통합 정산·불변 복식부기·트랜잭션 아웃박스·2계층 3자 대사 플랫폼 실측 쇼케이스 및 반증 기반 코드베이스 해부 9장">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#top">본문으로 바로가기</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true">SB</span>
+        <span class="brand-text">coralstay / settlebook</span>
+      </a>
+      <nav class="site-nav" aria-label="주요 섹션">
+        <a href="#environment">실행 환경</a>
+        <a href="#experiments">실측 실험 <span id="nav-experiments">8</span>종</a>
+        <a href="#layers">6계층 구조</a>
+        <a href="#anatomy">코드베이스 해부 <span id="nav-anatomy">9</span>장</a>
+        <a href="#catalog">OpenAPI · 65스택</a>
+        <a href="#limits">한계 · 전환 기준</a>
+        <a href="#standards">검증 · 보안</a>
+      </nav>
+      <div class="header-actions">
+        <a class="btn-primary-link" href="https://github.com/coralstay/settlebook" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button type="button" id="theme-toggle" class="btn-ghost">라이트 모드</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" tabindex="-1">
+    <section class="hero">
+      <div class="container">
+        <p class="eyebrow">반증 기반 코드베이스 해부 (Falsification-Driven Program Comprehension) · Java 25 · Spring Boot 4.2 · PostgreSQL 18 · Valkey 8 · Next.js 16 · Apache-2.0</p>
+        <h1>배달 매출 수집부터 불변 복식부기·<br>외부 정본 3자 대사까지 실측하는 정산 플랫폼</h1>
+        <p class="hero-lead">
+          <strong>다점포·프랜차이즈 환경의 배달 플랫폼 웹훅 중복, 동시성 쓰기 스큐, 외부 회계 전표 유실·중복 발행, 대용량 원장 조회 병목을 원시 실측 데이터와 9계층 자동 검증으로 다룹니다.</strong>
+          이 페이지는 실제 <code>Cloud Run v2</code>(서울 리전 <code>asia-northeast3</code>) 라이브 배포와 로컬 <code>PostgreSQL 18 + Valkey 8</code> 실스택에서 측정한
+          <strong>동시성·3자 대사(C1~C3, R1~R4) · 24만 행 5단계 변인 소거 · 6계층 캐싱 8/8 · k6 120 RPS · Java 25 AOT</strong> 실측 결과,
+          <strong>OpenAPI 3.1 계약(<span id="hero-openapi-paths">76</span>경로 · <span id="hero-openapi-ops">82</span>오퍼레이션) · 기술 스택 <span id="hero-tech-count">65</span>종 추적기</strong>,
+          그리고 <strong>반증 기반 코드베이스 해부 9장</strong>을 정적 무의존 웹 허브로 제공합니다.
+        </p>
+
+        <div id="environment" class="intent-panel env-hero-panel" aria-label="실행 환경 및 Tier 0 비용 경계 명시">
+          <div class="intent-head">
+            <span class="scenario-badge">Execution Environment</span>
+            <strong>실행 환경 명시 — 라이브 클라우드 서버리스 배포, 로컬 실스택 재현, Tier 0 경계</strong>
+          </div>
+          <p class="intent-lead">
+            Settlebook은 <strong>Google Cloud Run v2 서버리스 라이브 환경</strong>과 <strong>로컬 Docker PostgreSQL 18 + Valkey 8 + Pub/Sub 에뮬레이터</strong> 두 환경에서 동일한 컨테이너·스키마로 동작합니다.
+          </p>
+          <div class="intent-planes">
+            <div class="intent-plane intent-plane-core">
+              <span class="pipe-step">1 · 라이브 클라우드 운영 콘솔 (서울 리전)</span>
+              <strong><a class="inline-link" href="https://settlebook-web-nwdgfa6bwq-du.a.run.app" target="_blank" rel="noopener noreferrer">Cloud Run v2 (asia-northeast3)</a></strong>
+              <p>Next.js 16 운영 7메뉴·실험실 5메뉴(<code>/labs/*</code>) 게이트웨이에서 <code>Direct VPC Egress ($0)</code>로 비공개 <code>settlebook-api</code>(<code>ingress=internal</code>)와 <code>Cloud SQL PostgreSQL 18</code>을 호출한다. 주간 합성 트래픽 30일 가용성 SLI <code>100.0%</code> (목표 <code>99.5%</code>), <code>TLSv1.3</code> + <code>HSTS preload</code> 적용.</p>
+            </div>
+            <div class="intent-plane">
+              <span class="pipe-step">2 · 로컬 실스택 · Testcontainers 검증 환경</span>
+              <strong><code>PostgreSQL 18</code> + <code>Valkey 8</code> + <code>external-simulator</code></strong>
+              <p>동시성 실험(<code>C1~C3, R1~R4</code>), 24만 행 5단계 변인 소거(<code>ADR-0002</code>), 6계층 캐싱 <code>8/8</code> 프로브, <code>k6</code> 120 RPS 실부하는 로컬 Docker 실스택 및 Testcontainers에서 재현한다. 상용 배달사·ERP 인증 대신 독립 <code>external-simulator</code> 컨테이너로 장애 패턴을 주입한다.</p>
+            </div>
+            <div class="intent-plane intent-plane-warn">
+              <span class="pipe-step">3 · Tier 0 비용 가드레일 및 의도적 미적용 경계</span>
+              <div><span class="chip chip-warn">월 정가 $15.04 · 실부담 $0.00 (상한 $10)</span></div>
+              <strong><code>min=0</code> 콜드 스타트 · 유료 캐시/CDN 미프로비저닝</strong>
+              <p>월 실부담 <code>$10</code> 가드레일을 지키기 위해 <code>min_instances=0</code>(콜드 스타트 <code>11~18s</code>), 단일 존 <code>db-f1-micro</code>, <code>V21</code> 8B 에포크를 사용한다. <strong>Memorystore for Valkey · Cloud CDN · Read Replica · 지역 HA</strong>는 <code>Tier 1</code> 전환 시 어댑터 교체로 활성화한다. <a class="inline-link" href="#limits">상세 한계 표 보기 →</a></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-cta-row">
+          <a class="btn-primary-link" href="#experiments">실측 실험 8종 보기</a>
+          <a class="btn-ghost" href="#anatomy">반증 기반 코드베이스 해부 9장</a>
+          <a class="btn-ghost" href="#catalog">OpenAPI 76경로 · 기술 스택 65종</a>
+          <a class="btn-ghost" href="#limits">트레이드오프 · Tier 1 전환 기준</a>
+          <a class="btn-ghost" href="https://settlebook-web-nwdgfa6bwq-du.a.run.app/labs" target="_blank" rel="noopener noreferrer">라이브 /labs 콘솔 열기</a>
+        </div>
+
+        <div class="kpi-grid" aria-label="Settlebook 핵심 정량 지표">
+          <div class="kpi-card kpi-accent">
+            <span class="kpi-value" id="kpi-junit">523 / 523</span>
+            <span class="kpi-label">백엔드 JUnit 5 (<span id="kpi-junit-suites">71</span> 스위트 · ArchUnit <span id="kpi-archunit">49/49</span>)</span>
+          </div>
+          <div class="kpi-card kpi-accent">
+            <span class="kpi-value" id="kpi-pitest">83.72%</span>
+            <span class="kpi-label">PIT 변이 사멸률 (<span id="kpi-pitest-ratio">792/946</span> · JaCoCo 줄 <span id="kpi-jacoco-line">92.8%</span>)</span>
+          </div>
+          <div class="kpi-card kpi-accent">
+            <span class="kpi-value" id="kpi-vitest">307 / 307</span>
+            <span class="kpi-label">프론트엔드 Vitest (95 스위트 · ESLint 경고 0 · 300줄 상한)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-value"><span id="kpi-openapi-paths">76</span> / <span id="kpi-openapi-ops">82</span></span>
+            <span class="kpi-label">OpenAPI 3.1 계약 (경로 / 오퍼레이션 · Flyway V1~V<span id="kpi-migrations-count">21</span>)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-value" id="kpi-tech-count-card"><span id="kpi-tech-count">65</span>종</span>
+            <span class="kpi-label">기술 스택 추적 (Trivy 0/0 · Gitleaks 0 · 월 실부담 <span id="kpi-monthly-net">$0.00</span>)</span>
+          </div>
+        </div>
+
+        <div class="pipeline-strip" aria-label="Settlebook 검증 파이프라인 3단계">
+          <div class="pipe-node">
+            <span class="pipe-step">Stage 1 · Core &amp; Persistence</span>
+            <strong>백엔드 9계층 · 변이 · 경계 검증</strong>
+            <code>./backend/gradlew -p backend check pitest</code>
+          </div>
+          <span class="pipe-arrow" aria-hidden="true">→</span>
+          <div class="pipe-node">
+            <span class="pipe-step">Stage 2 · Frontend &amp; Caching</span>
+            <strong>린트 · 계약 · E2E · 6계층 캐싱</strong>
+            <code>npm --prefix frontend run verify &amp;&amp; make experiment</code>
+          </div>
+          <span class="pipe-arrow" aria-hidden="true">→</span>
+          <div class="pipe-node">
+            <span class="pipe-step">Stage 3 · IaC &amp; SSOT Gates</span>
+            <strong>Terraform · 비용 · docsync · 사이트</strong>
+            <code>make gcp-validate &amp;&amp; make docsync-check &amp;&amp; make site-check</code>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>배달 웹훅 입구부터 외부 정본 3자 대사까지: 6단계 흐름과 4대 설계 원칙</h2>
+          <p>
+            금융·정산 시스템의 핵심 요건인 <strong>중복 없는 수집, 원화 1원 오차 없는 불변 복식부기, 외부 ERP 장애 격리, 사후 2계층 차집합 대사</strong>를
+            단일 트랜잭션 경계와 명시적 아키텍처 규칙(ArchUnit 49규칙)으로 고정했습니다.
+          </p>
+        </div>
+
+        <div class="intent-panel" aria-label="정산·전표·대사 6단계 데이터 흐름">
+          <div class="intent-head">
+            <span class="scenario-badge">End-to-End Settlement Flow</span>
+            <strong>배달 주문 이벤트 1건이 불변 원장·외부 회계 전표·3자 대사로 완결되는 6단계</strong>
+          </div>
+          <div class="flow-grid">
+            <div class="flow-step">
+              <span class="pipe-step">① 웹훅 수신 · 서명 검증</span>
+              <strong>HMAC-SHA256 + 멱등 선차단</strong>
+              <p>배달 플랫폼 3사 이벤트를 상수 시간 서명 검증과 복합 유니크 키로 중복 차단하고 공통 <code>NormalizedDeliveryCommand</code>로 정규화한다.</p>
+            </div>
+            <div class="flow-step">
+              <span class="pipe-step">② 순수 정산 엔진 · 복식부기</span>
+              <strong>정수 원화 · 차대변 0원 균형</strong>
+              <p><code>MoneyKrw</code>·<code>BasisPoints</code>와 버전별 반올림·로열티 전략으로 차변/대변 분개를 계산하고 <code>sum(DEBIT) == sum(CREDIT)</code>를 검증한다.</p>
+            </div>
+            <div class="flow-step">
+              <span class="pipe-step">③ 원자적 영속 · 행 수준 보안</span>
+              <strong>PostgreSQL 18 파티션 + Outbox</strong>
+              <p><code>FORCE RLS</code>와 월별 <code>RANGE</code> 파티션에 추가 전용 원장, 일별 정산 투영, 트랜잭션 아웃박스를 단일 트랜잭션으로 원자 기록한다.</p>
+            </div>
+            <div class="flow-step">
+              <span class="pipe-step">④ 비동기 전표 발행 · 회복성</span>
+              <strong><code>SKIP LOCKED</code> + Read-Before-Retry</strong>
+              <p>Pub/Sub 워커가 단일 비행 락과 Resilience4j 회로 차단기, 재시도 전 외부 선조회(<code>GET</code>)로 중복 전표 발행을 차단한다.</p>
+            </div>
+            <div class="flow-step">
+              <span class="pipe-step">⑤ 4축 내부 + 2계층 외부 대사</span>
+              <strong>무음 유실·고아·상쇄 3/3 탐지</strong>
+              <p>내부 4축(플랫폼·원장·전표·투영) 스냅샷 대사와 D+1 외부 정본 키 차집합 대사로 합계 상쇄 오류까지 검출하고 회계기간 이중 승인 마감한다.</p>
+            </div>
+            <div class="flow-step">
+              <span class="pipe-step">⑥ 6계층 캐싱 · 읽기 Fail-Fast</span>
+              <strong>열린 금액 차단 · 허용 4종 Key-Only</strong>
+              <p>열린 금융 API는 <code>no-store</code>·ArchUnit #44로 캐시를 금지하고, 설정 3종·마감 월만 Caffeine + Valkey 8 Key-Only(<code>0B</code>)와 1초 타임아웃으로 서빙한다.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="arch-pattern-grid">
+          <article class="arch-card">
+            <div class="arch-card-head">
+              <span class="scenario-badge">Principle 01</span>
+              <span class="chip chip-pass">DDD-1 4계층 · ArchUnit 49/49</span>
+            </div>
+            <h3>함수형 코어와 명령-조회 분리 (JPA 쓰기 + jOOQ 읽기)</h3>
+            <p class="arch-summary">
+              <strong>문제:</strong> 정산·환불 계산에 프레임워크와 영속성 상태가 섞이면 단위 검증이 느려지고 대용량 조회 시 JPA 지연 로딩 <code>N+1</code>과 <code>OFFSET</code> 병목이 발생한다.
+            </p>
+            <p class="arch-apply">
+              <strong>해법:</strong> 순수 코어(<code>kernel/</code>·<code>settlement/domain/</code>)는 외부 의존성 0개를 유지하고, 쓰기는 JPA <code>@Version</code> 애그리거트, 집계·키셋 조회·대사는 jOOQ <code>DSLContext</code>로 분리한다.
+            </p>
+          </article>
+
+          <article class="arch-card">
+            <div class="arch-card-head">
+              <span class="scenario-badge">Principle 02</span>
+              <span class="chip chip-pass">FORCE RLS · 전역 자문 락</span>
+            </div>
+            <h3>비슈퍼유저 행 수준 보안과 단방향 락 계층</h3>
+            <p class="arch-summary">
+              <strong>문제:</strong> 애플리케이션 WHERE 절 누락은 테넌트 간 데이터 혼선을 부르고, 관리자·세션·오프보딩 동시 수정은 <code>SQLSTATE 40P01</code> 교착을 유발한다.
+            </p>
+            <p class="arch-apply">
+              <strong>해법:</strong> 트랜잭션 진입마다 <code>set_config('app.current_tenant_id', ?, true)</code>와 <code>FORCE ROW LEVEL SECURITY</code>를 강제하고, 6단계 전역 자문 락 계층으로 교착을 구조적으로 제거했다.
+            </p>
+          </article>
+
+          <article class="arch-card">
+            <div class="arch-card-head">
+              <span class="scenario-badge">Principle 03</span>
+              <span class="chip chip-pass">L1~L6 · Key-Only 0B · 1s Fail-Fast</span>
+            </div>
+            <h3>금융 <code>no-store</code> 불변식과 6계층 선택적 캐싱</h3>
+            <p class="arch-summary">
+              <strong>문제:</strong> 금액 응답이 브라우저·CDN에 남으면 구잔액·교차 노출 사고가 나고, 반대로 설정 조회까지 전부 DB로 보내면 HikariCP 풀이 포화된다.
+            </p>
+            <p class="arch-apply">
+              <strong>해법:</strong> 열린 금액은 ArchUnit #44로 L4 캐시 의존 자체를 빌드 차단하고, 허용 4종만 L4a Caffeine + L4b Valkey Key-Only(<code>0B</code>) 풀링과 <code>1,000 ms</code> 읽기 타임아웃(<code>503 Retry-After: 2</code>)으로 보호한다.
+            </p>
+          </article>
+
+          <article class="arch-card">
+            <div class="arch-card-head">
+              <span class="scenario-badge">Principle 04</span>
+              <span class="chip chip-pass">Bulletproof React F1 · Nonce CSP</span>
+            </div>
+            <h3>기계적 프론트엔드 가드레일과 워크스페이스 격리</h3>
+            <p class="arch-summary">
+              <strong>문제:</strong> 프론트엔드 코드가 커지면 훅 경쟁 상태, 거대 컴포넌트, 프록시 경로 탈출, 분석 스크립트 외부 유출이 누적된다.
+            </p>
+            <p class="arch-apply">
+              <strong>해법:</strong> ESLint 복잡도(<code>TS&lt;=7</code>/<code>TSX&lt;=8</code>), 300줄 상한, Nonce CSP + 경로 탈출 차단(<code>runtime-proxy.ts</code>), 0원 퍼스트파티 UX/A/B 태깅과 운영 7메뉴/실험실 5메뉴 분리를 적용했다.
+            </p>
+          </article>
+        </div>
+
+        <div class="arch-diagram-stack">
+          <figure class="arch-diagram-card">
+            <figcaption class="arch-diagram-caption">
+              <strong>다이어그램 1 · 정산·복식부기·아웃박스·2계층 대사 및 전 계층(L1~L6) 캐싱 경계</strong>
+              <span>외부 웹훅 수집 → 순수 복식부기·JPA 쓰기 → SKIP LOCKED 아웃박스·ERP 전송 → 2계층 대사(상단) 및 금융 no-store vs 허용 4종 L4a/L4b Key-Only 캐싱 경계(하단)</span>
+            </figcaption>
+            <div class="arch-svg-wrap">
+              <svg class="arch-svg" viewBox="0 0 1120 448" role="img" aria-labelledby="svg-arch-1-title svg-arch-1-desc">
+                <title id="svg-arch-1-title">Settlebook 정산 파이프라인 및 6계층 캐싱 경계 다이어그램</title>
+                <desc id="svg-arch-1-desc">상단은 배달 플랫폼 웹훅 HMAC 검증부터 순수 함수형 정산 엔진, PostgreSQL 18 월별 파티션 및 FORCE RLS 원장, 트랜잭션 아웃박스 SKIP LOCKED와 Pub/Sub, 외부 회계 ERP Read-Before-Retry 발행, 4축 및 외부 정본 2계층 대사까지의 흐름을 보여주고, 하단은 열린 금융 금액의 ArchUnit #44 캐시 바이패스와 허용 4개 네임스페이스의 L4a Caffeine 및 L4b Valkey 8 Key-Only 0B 풀링과 1000ms 읽기 Fail-Fast 경계를 보여줍니다.</desc>
+                <defs>
+                  <marker id="sb-arrow-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" class="svg-marker-accent"/>
+                  </marker>
+                  <marker id="sb-arrow-pass" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" class="svg-marker-pass"/>
+                  </marker>
+                  <marker id="sb-arrow-warn" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" class="svg-marker-warn"/>
+                  </marker>
+                </defs>
+
+                <rect x="16" y="14" width="1088" height="150" rx="14" class="svg-band"/>
+                <text x="34" y="38" class="svg-band-label">SETTLEMENT &amp; RECONCILIATION PIPELINE · DDD-1 4-LAYER · ARCHUNIT 49/49</text>
+
+                <rect x="34" y="54" width="188" height="92" rx="10" class="svg-box svg-box-accent"/>
+                <text x="46" y="75" class="svg-stage-tag">1 · INGESTION</text>
+                <text x="46" y="96" class="svg-box-title">웹훅 서명 · 정규화</text>
+                <text x="46" y="114" class="svg-code">HMAC-SHA256 · 3사 앱</text>
+                <text x="46" y="131" class="svg-code">복합 유니크 멱등 선차단</text>
+
+                <line x1="222" y1="100" x2="258" y2="100" class="svg-edge-accent" marker-end="url(#sb-arrow-accent)"/>
+
+                <rect x="264" y="54" width="192" height="92" rx="10" class="svg-box svg-box-pass"/>
+                <text x="276" y="75" class="svg-stage-tag">2 · PURE CORE</text>
+                <text x="276" y="96" class="svg-box-title">정수 원화 복식부기</text>
+                <text x="276" y="114" class="svg-code">MoneyKrw · BasisPoints</text>
+                <text x="276" y="131" class="svg-code">DEBIT == CREDIT 불변</text>
+
+                <line x1="456" y1="100" x2="492" y2="100" class="svg-edge-pass" marker-end="url(#sb-arrow-pass)"/>
+
+                <rect x="498" y="54" width="194" height="92" rx="10" class="svg-box"/>
+                <text x="510" y="75" class="svg-stage-tag">3 · PG 18 SSOT</text>
+                <text x="510" y="96" class="svg-box-title">파티션 · FORCE RLS</text>
+                <text x="510" y="114" class="svg-code">JPA @Version · Append-Only</text>
+                <text x="510" y="131" class="svg-code">Outbox 원자 기록 (V1~V21)</text>
+
+                <line x1="692" y1="100" x2="728" y2="100" class="svg-edge-accent" marker-end="url(#sb-arrow-accent)"/>
+
+                <rect x="734" y="54" width="178" height="92" rx="10" class="svg-box"/>
+                <text x="746" y="75" class="svg-stage-tag">4 · ERP RELAY</text>
+                <text x="746" y="96" class="svg-box-title">전표 비동기 발송</text>
+                <text x="746" y="114" class="svg-code">SKIP LOCKED · Pub/Sub</text>
+                <text x="746" y="131" class="svg-code">CB + Read-Before-Retry</text>
+
+                <line x1="912" y1="100" x2="946" y2="100" class="svg-edge-pass" marker-end="url(#sb-arrow-pass)"/>
+
+                <rect x="952" y="54" width="134" height="92" rx="10" class="svg-box svg-box-pass"/>
+                <text x="962" y="75" class="svg-stage-tag">5 · RECON</text>
+                <text x="962" y="96" class="svg-box-title">2계층 3자 대사</text>
+                <text x="962" y="114" class="svg-code">4축 + 외부 차집합</text>
+                <text x="962" y="131" class="svg-code">이중 승인 마감</text>
+
+                <line x1="595" y1="164" x2="595" y2="186" class="svg-edge-warn" marker-end="url(#sb-arrow-warn)"/>
+
+                <rect x="16" y="190" width="1088" height="124" rx="14" class="svg-band"/>
+                <text x="34" y="214" class="svg-band-label">END-TO-END 6-LAYER CACHING STRATEGY (ADR-0007) · OPEN FINANCIAL BYPASS VS KEY-ONLY PULL</text>
+
+                <rect x="34" y="228" width="320" height="70" rx="10" class="svg-box svg-box-warn"/>
+                <text x="48" y="250" class="svg-box-title">열린 금융 API: 전면 캐시 차단 (ArchUnit #44)</text>
+                <text x="48" y="269" class="svg-code">Cache-Control: no-store, private</text>
+                <text x="48" y="286" class="svg-box-sub">CDN-Cache-Control: no-store · 원장/주문/대사 L6 직행</text>
+
+                <line x1="354" y1="263" x2="394" y2="263" class="svg-edge-pass" marker-end="url(#sb-arrow-pass)"/>
+
+                <rect x="400" y="228" width="332" height="70" rx="10" class="svg-box svg-box-pass"/>
+                <text x="414" y="250" class="svg-box-title">허용 4종 L4a Caffeine + L4b Valkey Key-Only</text>
+                <text x="414" y="269" class="svg-code">Single-Flight (20스레드 DB 1회) · 0B NOLOOP</text>
+                <text x="414" y="286" class="svg-box-sub">UI 프로필 · A/B 오버라이드 · 규칙 스냅샷 · 마감 월 요약</text>
+
+                <line x1="732" y1="263" x2="772" y2="263" class="svg-edge-accent" marker-end="url(#sb-arrow-accent)"/>
+
+                <rect x="778" y="228" width="308" height="70" rx="10" class="svg-box svg-box-accent"/>
+                <text x="792" y="250" class="svg-box-title">L6 PostgreSQL 18 읽기 1초 Fail-Fast</text>
+                <text x="792" y="269" class="svg-code">statement_timeout='1000ms' -&gt; 503</text>
+                <text x="792" y="286" class="svg-box-sub">Shared Buffer 99.88% · Tier 0 V21 8B Epoch ($0)</text>
+
+                <line x1="560" y1="314" x2="560" y2="338" class="svg-edge-accent" marker-end="url(#sb-arrow-accent)"/>
+
+                <rect x="16" y="342" width="1088" height="92" rx="14" class="svg-band"/>
+                <text x="34" y="366" class="svg-band-label">QUERY &amp; FRONTEND BOUNDARY · jOOQ KEYSET SEEK + BULLETPROOF REACT F1</text>
+
+                <rect x="34" y="378" width="516" height="44" rx="9" class="svg-box svg-box-pass"/>
+                <text x="50" y="397" class="svg-box-title">jOOQ 키셋 조회 (24만 행 S0 26.534ms -&gt; S4 0.115ms)</text>
+                <text x="50" y="413" class="svg-code">(business_date, id) &lt; (:cursorDate, :cursorId) · 버퍼 -99.85%</text>
+
+                <line x1="550" y1="400" x2="588" y2="400" class="svg-edge-pass" marker-end="url(#sb-arrow-pass)"/>
+
+                <rect x="594" y="378" width="492" height="44" rx="9" class="svg-box svg-box-accent"/>
+                <text x="610" y="397" class="svg-box-title">Next.js 16 운영 7메뉴 · 실험실 5메뉴 (/labs/*)</text>
+                <text x="610" y="413" class="svg-code">Nonce CSP Proxy · OpenAPI 76경로 · 0원 UX/A/B · /llms.txt</text>
+              </svg>
+            </div>
+          </figure>
+
+          <figure class="arch-diagram-card">
+            <figcaption class="arch-diagram-caption">
+              <strong>다이어그램 2 · Cloud Run v2 Tier 0 서버리스 운영 평면 및 9계층 무우회 검증·카나리 배포 게이트</strong>
+              <span>서울 리전 비공개 Direct VPC Egress 3계층(왼쪽)과 무우회 Continuous Integration + 카나리 승격·10초 롤백·비용 가드레일(오른쪽)</span>
+            </figcaption>
+            <div class="arch-svg-wrap">
+              <svg class="arch-svg" viewBox="0 0 1120 316" role="img" aria-labelledby="svg-arch-2-title svg-arch-2-desc">
+                <title id="svg-arch-2-title">Cloud Run v2 서버리스 운영 평면 및 9계층 무우회 검증 게이트 다이어그램</title>
+                <desc id="svg-arch-2-desc">왼쪽은 Cloud Run v2 Next.js 16 웹 게이트웨이가 Direct VPC Egress를 통해 비공개 settlebook-api와 Cloud SQL PostgreSQL 18 및 external-simulator를 호출하는 구조를, 오른쪽은 백엔드 9계층·프론트엔드·인프라·보안 필수 검사를 통과한 뒤 1에서 100퍼센트 카나리 승격과 10초 비상 롤백 및 월 10달러 비용 가드레일을 통과하는 흐름을 보여줍니다.</desc>
+                <defs>
+                  <marker id="sb-arrow-2-accent" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" class="svg-marker-accent"/>
+                  </marker>
+                  <marker id="sb-arrow-2-pass" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" class="svg-marker-pass"/>
+                  </marker>
+                  <marker id="sb-arrow-2-warn" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" class="svg-marker-warn"/>
+                  </marker>
+                </defs>
+
+                <rect x="16" y="14" width="530" height="288" rx="14" class="svg-band"/>
+                <text x="34" y="38" class="svg-band-label">CLOUD RUN V2 SERVERLESS PLANE · ASIA-NORTHEAST3 · $0~$10 CAP</text>
+
+                <rect x="34" y="54" width="494" height="90" rx="10" class="svg-box svg-box-accent"/>
+                <text x="50" y="76" class="svg-box-title">settlebook-web (Next.js 16 Standalone · TLSv1.3)</text>
+                <text x="50" y="96" class="svg-code">https://settlebook-web-nwdgfa6bwq-du.a.run.app</text>
+                <text x="50" y="116" class="svg-box-sub">• 요청별 Nonce CSP · HSTS preload · 경로 탈출 차단 Proxy</text>
+                <text x="50" y="133" class="svg-box-sub">• X-Serverless-Authorization IAM OIDC 토큰 자동 주입</text>
+
+                <line x1="281" y1="144" x2="281" y2="180" class="svg-edge-pass" marker-end="url(#sb-arrow-2-pass)"/>
+                <text x="294" y="167" class="svg-wire-label">Direct VPC Egress ($0) · ingress=internal</text>
+
+                <rect x="34" y="186" width="494" height="100" rx="10" class="svg-box svg-box-pass"/>
+                <text x="50" y="208" class="svg-box-title">settlebook-api (Java 25 AOT 11.01s) + Cloud SQL PG 18</text>
+                <text x="50" y="228" class="svg-code">min=0 · concurrency=20 · Private VPC · Pub/Sub + Secret Manager</text>
+                <text x="50" y="248" class="svg-box-sub">• external-simulator (Java 25 AOT 2.30s) 독립 컨테이너 분리</text>
+                <text x="50" y="266" class="svg-box-sub">• 월 정가 $15.04 USD · 크레딧 실부담 $0.00 (오프라인 $10 가드)</text>
+
+                <rect x="566" y="14" width="538" height="288" rx="14" class="svg-band"/>
+                <text x="584" y="38" class="svg-band-label">ZERO-BYPASS CI GATES &amp; PROGRESSIVE CANARY DELIVERY</text>
+
+                <rect x="584" y="54" width="236" height="106" rx="10" class="svg-box"/>
+                <text x="598" y="76" class="svg-stage-tag">9-LAYER CI GATE</text>
+                <text x="598" y="98" class="svg-box-title">필수 검사 · 무우회 규칙셋</text>
+                <text x="598" y="118" class="svg-code">JUnit 523 · PIT 83.72%</text>
+                <text x="598" y="138" class="svg-box-sub">Vitest 307 · Trivy 0 · docsync</text>
+
+                <line x1="820" y1="86" x2="856" y2="86" class="svg-edge-pass" marker-end="url(#sb-arrow-2-pass)"/>
+                <rect x="862" y="54" width="224" height="62" rx="9" class="svg-box svg-box-pass"/>
+                <text x="876" y="76" class="svg-box-title">카나리 · A/B · 블루-그린</text>
+                <text x="876" y="94" class="svg-code">1 -&gt; 5 -&gt; 25 -&gt; 50 -&gt; 100%</text>
+                <text x="876" y="109" class="svg-box-sub">사람 승인 후 단계 전진</text>
+
+                <line x1="820" y1="138" x2="856" y2="138" class="svg-edge-warn" marker-end="url(#sb-arrow-2-warn)"/>
+                <rect x="862" y="124" width="224" height="64" rx="9" class="svg-box svg-box-warn"/>
+                <text x="876" y="146" class="svg-box-title">장애 · 회귀 즉시 롤백</text>
+                <text x="876" y="164" class="svg-code">make rollout-rollback</text>
+                <text x="876" y="179" class="svg-box-sub">10초 이내 prev-stable 100%</text>
+
+                <rect x="584" y="202" width="502" height="84" rx="10" class="svg-box svg-box-pass"/>
+                <text x="600" y="224" class="svg-stage-tag">SUPPLY CHAIN &amp; COMPLIANCE GUARD</text>
+                <text x="600" y="246" class="svg-box-title">서명 커밋 · 선형 이력 · 라이선스 deny 0 · SHA-256 봉인</text>
+                <text x="600" y="266" class="svg-code">bypass_actors=[] · CycloneDX SBOM · sql-guard S05/S06 · Cutover 6/6</text>
+              </svg>
+            </div>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="experiments" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>실측 벤치마크 · 동시성 · 캐싱 · 부하 검증 <span id="heading-experiments">8</span>종</h2>
+          <p>
+            추측 대신 커밋된 원시 JSON 스냅샷(<code>docs/reports/experiments/{baseline,after}.json</code>, <code>docs/docsync/facts.v1.json</code>)과
+            재현 스크립트(<code>make experiment</code>, <code>ADR-0002</code>, <code>verify_caching_strategy_live.py</code>, <code>k6</code>)에서 파생한 실측 기록입니다.
+          </p>
+        </div>
+
+        <div class="catalog-controls">
+          <div class="filter-pills" id="experiment-filter-pills" role="group" aria-label="실측 실험 분류 필터">
+            <button type="button" class="pill active" data-exp-cat="all" aria-pressed="true">전체 (<span id="exp-count-all">8</span>)</button>
+            <button type="button" class="pill" data-exp-cat="concurrency" aria-pressed="false">동시성 · 3자 대사 (<span id="exp-count-concurrency">3</span>)</button>
+            <button type="button" class="pill" data-exp-cat="database" aria-pressed="false">PostgreSQL 18 (<span id="exp-count-database">1</span>)</button>
+            <button type="button" class="pill" data-exp-cat="caching" aria-pressed="false">6계층 캐싱 (<span id="exp-count-caching">1</span>)</button>
+            <button type="button" class="pill" data-exp-cat="load-runtime" aria-pressed="false">부하 · AOT · 검증 (<span id="exp-count-load">3</span>)</button>
+          </div>
+          <span id="experiment-match-status" class="table-footnote" aria-live="polite"></span>
+        </div>
+
+        <div id="experiment-grid" class="scenario-grid"></div>
+      </div>
+    </section>
+
+    <section id="layers" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>6계층 코드베이스 아키텍처 지도 (실저장소 자동 집계)</h2>
+          <p>
+            <code>backend/</code>, <code>frontend/</code>, <code>infra/terraform/</code>, <code>deploy/</code>, <code>loadtest/k6/</code>, <code>scripts/</code>에서
+            빌드 시점에 자동 집계한 계층별 파일 수, 책임, 검증 게이트 및 적용 경계입니다.
+          </p>
+        </div>
+        <div id="layer-grid" class="layer-grid"></div>
+      </div>
+    </section>
+
+    <section id="anatomy" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>반증 기반 코드베이스 해부 (<span id="heading-anatomy">9</span>장: 백엔드 코어 → 프론트엔드·캐싱 → 부하·적대적 검증)</h2>
+          <p>
+            모든 해부 장을 <strong>Stage 1 · 백엔드 코어·영속성·보안(01~03장)</strong> → <strong>Stage 2 · 프론트엔드·실험실·6계층 캐싱(04~06장)</strong> →
+            <strong>Stage 3 · 부하·적대적 파괴 검증·역추적 복원(07~09장)</strong>의 3단계 선형 순서로 구성했습니다.
+            각 장과 핵심 아키텍처 결정 기록은 <strong>웹에서 바로 읽기</strong> 모달에서 상대 링크·챕터 전환과 함께 열람할 수 있습니다.
+          </p>
+        </div>
+
+        <div class="intent-panel" aria-label="반증 기반 코드베이스 해부 3단계 목표 및 전체 해부도">
+          <div class="intent-head">
+            <span class="scenario-badge">반증 기반 코드베이스 해부 · Falsification-Driven Program Comprehension</span>
+            <strong>의존성 역추적 3단계 목표 (<code>1차 목표 → 2차 목표 → 3차 목표</code>) · 상대 링크 전수 검증 · 10대 파괴 반증</strong>
+          </div>
+          <p class="intent-lead">
+            <strong>이미 안다고 가정한 동작도 가설로 두고 원본 코드·검증기·적대적 1줄 파괴 실험(10종)·자가 점검(18문항)으로 직접 반증하며 코드베이스를 해부합니다.</strong>
+            <code>scripts/build_site.py --check --strict</code>가 <code>docs/anatomy/*.md</code> 안의 모든 상대 파일 링크 실존 여부를 매 빌드마다 자동 검사합니다.
+          </p>
+          <div class="hero-cta-row">
+            <button type="button" id="open-blueprint-reader-btn" class="btn-primary-link">전체 파일 의존성 역추적 해부도 웹에서 바로 읽기</button>
+            <button type="button" id="open-caching-reader-btn" class="btn-ghost">6계층 캐싱 전략 정본 읽기</button>
+          </div>
+        </div>
+
+        <h3 class="sub-heading">Stage 1 · 백엔드 코어·영속성·보안 (01~03장 — 순수 함수형 코어 · Flyway V1~V21 · ArchUnit 49 · 전역 자문 락 · A/B SRM)</h3>
+        <div id="anatomy-core-grid" class="learning-grid"></div>
+
+        <h3 class="sub-heading">Stage 2 · 프론트엔드·실험실·6계층 캐싱 (04~06장 — Bulletproof React F1 · Proxy 보안 · UX/SEO/GEO · Caffeine + Valkey 8 Key-Only)</h3>
+        <div id="anatomy-frontend-grid" class="learning-grid"></div>
+
+        <h3 class="sub-heading">Stage 3 · 부하·적대적 파괴 검증·역추적 복원 (07~09장 — k6 120 RPS · $0~$10 Terraform · 10대 파괴 반증 · 18문항 자가 점검)</h3>
+        <div id="anatomy-ops-grid" class="learning-grid"></div>
+
+        <h3 class="sub-heading">전체 파일 해부도 · 아키텍처 결정 기록(ADR) · 운영·보안 핵심 명세 기둥</h3>
+        <div id="pillars-grid" class="learning-grid"></div>
+      </div>
+    </section>
+
+    <section id="catalog" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>OpenAPI 3.1 계약 탐색기 (<span id="openapi-paths-count">76</span>경로 · <span id="openapi-ops-count">82</span>오퍼레이션) &amp; 기술 스택 <span id="tech-total-count">65</span>종 (<span id="tech-domain-count">5</span>영역)</h2>
+          <p>
+            <code>contracts/openapi/settlebook-v1.openapi.json</code>과 <code>docs/tech-stack/catalog.json</code> 단일 정본에서 자동 추출한 실시간 검색·필터 탐색기입니다.
+          </p>
+        </div>
+
+        <h3 class="sub-heading">1. OpenAPI 3.1 계약 엔드포인트 탐색기 (<code>settlebook-v1.openapi.json</code>)</h3>
+        <div class="catalog-controls">
+          <div class="filter-pills" id="openapi-method-pills" role="group" aria-label="HTTP 메서드 필터">
+            <button type="button" class="pill active" data-http-method="all" aria-pressed="true">전체 (<span id="oa-pill-all">82</span>)</button>
+            <button type="button" class="pill" data-http-method="GET" aria-pressed="false">GET (<span id="oa-pill-get">0</span>)</button>
+            <button type="button" class="pill" data-http-method="POST" aria-pressed="false">POST (<span id="oa-pill-post">0</span>)</button>
+            <button type="button" class="pill" data-http-method="PUT" aria-pressed="false">PUT (<span id="oa-pill-put">0</span>)</button>
+            <button type="button" class="pill" data-http-method="PATCH" aria-pressed="false">PATCH (<span id="oa-pill-patch">0</span>)</button>
+            <button type="button" class="pill" data-http-method="DELETE" aria-pressed="false">DELETE (<span id="oa-pill-delete">0</span>)</button>
+          </div>
+          <label class="search-box">
+            <span class="sr-only">OpenAPI 경로·컨트롤러·오퍼레이션 검색</span>
+            <input type="search" id="openapi-search" placeholder="경로, 컨트롤러, operationId 검색 (예: reconciliation, labs, voucher, caching)..." autocomplete="off">
+          </label>
+          <div class="pager-actions">
+            <button type="button" id="oa-prev-page" class="btn-ghost">이전 15건</button>
+            <span id="oa-page-indicator" class="table-footnote"></span>
+            <button type="button" id="oa-next-page" class="btn-ghost">다음 15건</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="catalog-table" aria-label="Settlebook OpenAPI 3.1 엔드포인트 목록">
+            <thead>
+              <tr>
+                <th scope="col">메서드</th>
+                <th scope="col">경로</th>
+                <th scope="col">컨트롤러</th>
+                <th scope="col">인증 경계</th>
+                <th scope="col">operationId</th>
+              </tr>
+            </thead>
+            <tbody id="openapi-tbody"></tbody>
+          </table>
+        </div>
+        <p id="openapi-status" class="table-footnote" aria-live="polite"></p>
+
+        <h3 class="sub-heading">2. 기술 스택 65종 추적 탐색기 (<code>docs/tech-stack/catalog.json</code>)</h3>
+        <div id="tech-summary-banner" class="verify-proof-banner" aria-live="polite"></div>
+        <div class="catalog-controls">
+          <div class="filter-pills" id="tech-domain-pills" role="group" aria-label="기술 스택 영역 필터"></div>
+          <label class="search-box">
+            <span class="sr-only">기술명·버전·역할·코드 경로 검색</span>
+            <input type="search" id="tech-search" placeholder="기술명, 버전, 역할, 코드 경로 검색 (예: Java 25, Valkey, jOOQ, Terraform)..." autocomplete="off">
+          </label>
+          <div class="pager-actions">
+            <button type="button" id="tech-prev-page" class="btn-ghost">이전 15건</button>
+            <span id="tech-page-indicator" class="table-footnote"></span>
+            <button type="button" id="tech-next-page" class="btn-ghost">다음 15건</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="catalog-table" aria-label="Settlebook 기술 스택 65종 추적 목록">
+            <thead>
+              <tr>
+                <th scope="col">기술 · 버전</th>
+                <th scope="col">영역 · 분류</th>
+                <th scope="col">역할 및 적용 원리</th>
+                <th scope="col">대표 적용 파일</th>
+              </tr>
+            </thead>
+            <tbody id="tech-tbody"></tbody>
+          </table>
+        </div>
+        <p id="tech-status" class="table-footnote" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section id="limits" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>한계, 트레이드오프 및 Tier 0 → Tier 1 전환 기준</h2>
+          <p>
+            현재 <code>Tier 0 ($0~$10/월)</code> 서버리스 데모·검증 범위에서 검증된 경계와, 의도적으로 제외하거나 상용 전환 시 교체가 필요한 항목을 구분해 명시합니다.
+          </p>
+        </div>
+
+        <div class="table-wrap">
+          <table class="catalog-table" aria-label="Settlebook 지원 범위 및 Tier 0/1 경계 대조표">
+            <thead>
+              <tr>
+                <th scope="col">구분</th>
+                <th scope="col">현행 구성 (Tier 0 · $0~$10/월)</th>
+                <th scope="col">상태</th>
+                <th scope="col">제약 및 Tier 1 전환 임계치</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>콜드 스타트 · 상시 인스턴스</strong></td>
+                <td>Cloud Run v2 <code>min_instances=0</code> (대기 <code>$0</code>, Java 25 AOT 콜드 <code>11~18s</code>)</td>
+                <td><span class="chip chip-warn">Tier 0 비용 가드</span></td>
+                <td>외부 고객 SLA 또는 전 구간 <code>&lt;= 2s</code> 계약 시 <code>min_instances &gt;= 2</code> 활성화</td>
+              </tr>
+              <tr>
+                <td><strong>분산 캐시 · CDN 계층</strong></td>
+                <td>L4a Caffeine + PostgreSQL <code>V21</code> 8B Epoch (<code>$0</code>) · Valkey 8은 Testcontainers/로컬 실스택 검증</td>
+                <td><span class="chip chip-pass">어댑터 검증</span> <span class="chip chip-warn">유료 미프로비저닝</span></td>
+                <td>상시 인스턴스 <code>&gt;= 3</code>대 또는 L4a 미스율 <code>&gt; 25%</code> 지속 시 Memorystore for Valkey·Cloud CDN HTTP Tag Purge 전환</td>
+              </tr>
+              <tr>
+                <td><strong>데이터베이스 · 대용량 읽기</strong></td>
+                <td>단일 존 Cloud SQL <code>db-f1-micro</code> + HikariCP <code>pool=4</code> · ADR-0002 로컬 핫 캐시 24만 행 실측</td>
+                <td><span class="chip chip-warn">단일 존 · 핫 캐시</span></td>
+                <td>Shared Buffer 적중률 <code>&lt; 98%</code> 또는 CPU <code>&gt; 75%</code> 10분 지속 시 지역 HA 증설 + Read Replica 분리; 수천만 행 콜드 디스크 벤치마크 별도 필요</td>
+              </tr>
+              <tr>
+                <td><strong>외부 플랫폼 · ERP 연동</strong></td>
+                <td>독립 <code>external-simulator</code> 컨테이너로 3사 배달앱 HMAC 웹훅 및 ERP 장애(503/504/삭제/고아) 검증</td>
+                <td><span class="chip chip-warn">시뮬레이터 경계</span></td>
+                <td>상용 가맹점 비공개 계약 연동 시 실제 배달사·회계 ERP 어댑터와 자체 도메인·다중 키 무중단 회전 적용</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="standards-grid limits-grid">
+          <article class="std-card std-card-warn">
+            <h3>실측 방법론 경계</h3>
+            <ul>
+              <li><strong>ADR-0002 핫 캐시·RLS 비대칭</strong>: 24만 행 5단계 소거 실측은 로컬 단일 Testcontainers <code>PostgreSQL 18</code> 핫 캐시 기준이며, <code>S3·S4</code>는 운영과 동일하게 행 수준 보안이 활성화된 보수적 조건이다.</li>
+              <li><strong>C1 구 기준선 조건 차이</strong>: <code>baseline.json</code>은 콜드 <code>N=1</code> 기록이므로 동등 조건 비교는 동일 워밍업(<code>W=2, R=5</code>) 내 정액제(<code>57 ms</code>) 대 누진제(<code>110 ms</code>) 대조를 기준으로 삼는다.</li>
+              <li><strong>브라우저 E2E 경계</strong>: Playwright <code>test:e2e</code>는 모킹 API 기반 프로덕션 standalone 빌드 검증이며, 실제 클라우드 라이브 가용성은 주간 <code>synthetic-traffic.yml</code>로 별도 측정한다.</li>
+            </ul>
+          </article>
+
+          <article class="std-card std-card-warn">
+            <h3>구조적 트레이드오프</h3>
+            <ul>
+              <li><strong>키셋 페이지네이션 제약</strong>: 깊은 <code>OFFSET</code> 비용(<code>-99.85%</code> 버퍼)을 없앤 대신 임의 페이지 번호 직접 점프를 지원하지 않고 이전/다음 커서 탐색을 사용한다.</li>
+              <li><strong>단일 JVM 전표 락 범위</strong>: <code>C2</code> 단일 비행 락은 단일 JVM 내 스레드 폭주를 수렴하며, 다중 인스턴스 간 중복 방지는 DB <code>SKIP LOCKED</code>와 외부 ERP 멱등 키·선조회(<code>R4</code>)에 위임한다.</li>
+              <li><strong>열린 금융 캐시 금지</strong>: 응답 속도보다 회계 무결성을 우선해 미마감 정산·원장·주문은 전 계층 캐싱을 금지한다(ArchUnit #44).</li>
+            </ul>
+          </article>
+
+          <article class="std-card std-card-warn">
+            <h3>상용 전환(Cutover) 필수 조건</h3>
+            <ul>
+              <li><strong>지역 고가용성 및 백업</strong>: 단일 존 <code>db-f1-micro</code>에서 지역 HA + 자동 백업·시점 복구(PITR) 훈련 적용.</li>
+              <li><strong>전환 사전 게이트</strong>: <code>scripts/check_prod_cutover_readiness.py</code> 6항목(HCL 검증·이메일·HTTPS 알림 웹훅·운영 체크리스트) 통과.</li>
+              <li><strong>워커·테이블 분리</strong>: 아웃박스 지연 <code>&gt; 30초</code> 시 전용 워커 분리, <code>ux_telemetry_events</code> 주간 500만 행 초과 시 월별 파티셔닝·커넥션 풀 분리.</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="standards" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>9계층 검증 근거 (Verify) 및 정적 웹 보안 · 문서 무결성 게이트</h2>
+          <p>모든 정량 수치는 커밋된 원시 산출물(<code>docs/docsync/facts.v1.json</code>, <code>docs/reports/summary.json</code>, <code>docs/ops-reports/summary.json</code>)과 자동 무결성 게이트로 검증합니다.</p>
+        </div>
+
+        <div class="standards-grid">
+          <article class="std-card">
+            <h3>백엔드 9계층 · 프론트엔드 · 인프라 검증</h3>
+            <ul>
+              <li><strong>백엔드 9계층</strong>: JUnit 5 <code>523/523</code> (<code>71</code> 스위트), ArchUnit <code>49/49</code>, JaCoCo 줄 <code>92.8%</code>·분기 <code>73.98%</code>, PITest 변이 사멸률 <code>83.72%</code> (<code>792/946</code>), Checkstyle <code>CC&lt;=7</code></li>
+              <li><strong>프론트엔드</strong>: ESLint <code>--max-warnings 0</code> (<code>TS&lt;=7</code>/<code>TSX&lt;=8</code>), TypeScript 0오류, Vitest <code>307/307</code> (<code>95</code> 스위트), 300줄 상한, Playwright E2E</li>
+              <li><strong>인프라 · 공급망</strong>: Terraform <code>9/9</code> + <code>tflint</code>, Helm <code>3/3</code>, Trivy <code>CRITICAL 0 / HIGH 0</code> (<code>303</code> 통과), Gitleaks <code>0</code>, 라이선스 <code>deny=0</code>, <code>sql-guard S05/S06</code></li>
+            </ul>
+          </article>
+
+          <article class="std-card">
+            <h3>정적 웹 보안 (OWASP ASVS) 게이트</h3>
+            <ul>
+              <li>엄격한 <code>Content-Security-Policy</code> (외부 스크립트·폰트·스타일·이미지 로드 0건)</li>
+              <li><code>docs/app.js</code> 내 원시 HTML 삽입·동적 코드 실행·인라인 이벤트 핸들러 0건 (순수 DOM API만 사용)</li>
+              <li><code>docs/favicon.svg</code> · <code>docs/data.js</code> 스크립트 탈출(<code>&lt;/</code>, <code>&lt;!--</code>, <code>U+2028/2029</code>) 자동 차단</li>
+              <li>모든 외부 링크는 Settlebook 저장소·라이브 콘솔 allowlist + <code>rel="noopener noreferrer"</code> 강제</li>
+            </ul>
+          </article>
+
+          <article class="std-card">
+            <h3>문서 · 코드 · 해부 4중 무결성 게이트</h3>
+            <ul>
+              <li><code>scripts/build_site.py --check --strict --json</code>: 코드 정본 동기화 · 내부 앵커 검증 · 정적 HTML 폴백 일치 · <code>docs/anatomy/*.md</code> 상대 링크 전수 실존 · 개인 홈 경로 유출 0건 검증</li>
+              <li><code>docsync check . --strict</code>: <code>facts.v1.json</code> 재파싱, <code>README.md</code> 슬롯, SVG 배지 정합성 검증</li>
+              <li><code>source-header lint --strict .</code>: 전체 소스·문서 YAML 헤더 및 <code>[왜][동작][확인][한계]</code> 4절 강제</li>
+              <li><code>scripts/test_showcase_site.py</code>: CI <code>infra-and-security</code> 잡에서 매 PR마다 자동 실행</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>
+        <strong>coralstay / settlebook</strong> · License: <code>Apache-2.0</code> ·
+        <a class="inline-link" href="https://settlebook-web-nwdgfa6bwq-du.a.run.app" target="_blank" rel="noopener noreferrer">라이브 Cloud Run 콘솔</a> ·
+        <a class="inline-link" href="https://github.com/coralstay/settlebook/blob/main/docs/README.md" target="_blank" rel="noopener noreferrer">전체 문서 색인</a>
+      </p>
+      <p id="footer-meta"></p>
+    </div>
+  </footer>
+
+  <dialog id="doc-reader-dialog" class="doc-reader-dialog" aria-labelledby="doc-reader-title">
+    <div class="lightbox-head">
+      <h2 id="doc-reader-title" class="dialog-title"></h2>
+      <div class="lightbox-head-actions">
+        <a id="doc-reader-github" class="btn-primary-link" href="https://github.com/coralstay/settlebook/blob/main/docs/README.md" target="_blank" rel="noopener noreferrer">GitHub 원문 보기</a>
+        <button type="button" id="doc-reader-close" class="btn-ghost">닫기</button>
+      </div>
+    </div>
+    <div id="doc-reader-body" class="doc-reader-body"></div>
+  </dialog>
+
+  <script src="data.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>

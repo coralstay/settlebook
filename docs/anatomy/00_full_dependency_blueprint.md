@@ -1,0 +1,80 @@
+---
+title: 00. 전체 파일 의존성 역추적 해부도 (3단계 목표)
+description: 'Settlebook 백엔드·시뮬레이터·프론트엔드·인프라·배포·부하·자동화 코드베이스를 1차·2차·3차 목표 의존성 순서로 분류한 전체 해부도'
+authors: [coralstay, ai-antigravity]
+license: Apache-2.0
+status: draft
+created_date: '2026-12-25'
+updated_date: '2026-12-25'
+---
+
+# 00. 전체 파일 의존성 역추적 해부도 (1차 목표 -> 2차 목표 -> 3차 목표)
+
+> 백엔드(`settlebook-api` · `external-simulator`), Flyway `V1~V21`, 프론트엔드(`frontend/src` · `e2e`), Terraform, 배포 매니페스트, `k6` 부하 스크립트 및 자동 검증 스크립트를 의존성 순서 3단계 목표로 묶은 전체 해부 지도다.
+
+---
+
+## 3단계 목표 총괄표
+
+| 목표 단계 | 담당 영역 | 진입 장 | 핵심 판정 게이트 |
+| :--- | :--- | :--- | :--- |
+| **1차 목표 · 백엔드 코어·영속성** | 순수 커널 · 정산 규칙/엔진 · Flyway `V1~V21` · JPA 애그리거트 · 웹훅 수집 · 주문/환불 · 아웃박스 · 전표 · 회계 마감 · 3자 대사 · 외부 시뮬레이터 | [01장](01_core_pure_domain_and_ddd.md) · [02장](02_persistence_jpa_jooq_and_schema.md) | `JUnit 523/523`, `ArchUnit 49/49`, `PITest 83.72%`, `JaCoCo 92.8%` |
+| **2차 목표 · 보안·프론트엔드·6계층 캐싱** | 인증/TOTP/속도제한 · B2B 온보딩/계량 · OpenFeature · UX 텔레메트리/A/B · L1~L6 캐싱 · Next.js 16 운영 7메뉴/실험실 5메뉴 · Playwright E2E | [03장](03_security_compliance_ab_and_tenancy.md) · [04장](04_frontend_bulletproof_and_guardrails.md) · [05장](05_frontend_labs_ux_ab_and_seo_geo.md) · [06장](06_end_to_end_caching_and_fail_fast.md) | `Vitest 307/307`, `ESLint 0`, `OpenAPI 76경로`, `캐싱 실스택 8/8` |
+| **3차 목표 · 인프라·부하·자동 검증** | GCP Terraform(`$0~$10/월`) · Cloud Run 카나리/Helm/Argo CD · `k6` 120 RPS 부하 · 리포트/단가/정적 쇼케이스 검증 CLI | [07장](07_loadtest_scaleout_and_terraform.md) · [08장](08_adversarial_falsification_experiments.md) · [09장](09_full_codebase_reconstruction_guide.md) | `Terraform 9/9`, `Helm 3/3`, `Trivy 0/0`, `Gitleaks 0`, `site-check PASS` |
+
+---
+
+## 1차 목표: 백엔드 순수 코어 · 영속성 · 정산·전표·대사 파이프라인
+
+### 1-1. 순수 함수형 코어 (외부 의존성 0개)
+
+| 패키지 | 대표 진입 파일 | 역할 |
+| :--- | :--- | :--- |
+| `kernel/` | [MoneyKrw.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/MoneyKrw.java) · [BasisPoints.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/BasisPoints.java) · [ContractGuards.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/ContractGuards.java) · [CsvCellSanitizer.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/CsvCellSanitizer.java) | 원화 오버플로 차단, 만분율 경계, CSV 수식 주입 중화, KISA 비밀번호 규칙, 순수 커널 이벤트(`kernel/event/`) |
+| `settlement/domain/` | [SettlementCalculationEngine.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/engine/SettlementCalculationEngine.java) · [SettlementRuleSpec.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/rule/SettlementRuleSpec.java) · [TieredProgressiveRoyaltyStrategy.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/rule/TieredProgressiveRoyaltyStrategy.java) | 복식부기 차대변 균형 계산, 반올림·로열티 전략 패턴 |
+| `order/domain/` | [PartialRefundCalculator.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/order/domain/PartialRefundCalculator.java) | 누적 비례 차감(Cumulative Proration) 0원 잔차 보존 |
+
+### 1-2. 데이터베이스 스키마 · 테넌시 · JPA 쓰기 / jOOQ 읽기 경계
+
+| 영역 | 대표 진입 파일 | 역할 |
+| :--- | :--- | :--- |
+| `db/migration/` | [V1__init_settlement_ledger.sql](../../backend/settlebook-api/src/main/resources/db/migration/V1__init_settlement_ledger.sql) ~ [V21__cache_version_epochs.sql](../../backend/settlebook-api/src/main/resources/db/migration/V21__cache_version_epochs.sql) | 월별 `RANGE` 파티션, `FORCE RLS`, 추가 전용 트리거, 낙관적 잠금, A/B·유입·UI 프로필·캐시 에포크 (`21`개 SQL) |
+| `tenancy/` | [TenantContext.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/domain/TenantContext.java) · [TenantTransactionExecutor.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/application/TenantTransactionExecutor.java) · [TenantDirectoryLookup.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/domain/TenantDirectoryLookup.java) | 트랜잭션별 `set_config('app.current_tenant_id')`, 전역 자문 락, `1,000 ms` 읽기 Fail-Fast |
+| `domain/` | [AssignedIdEntity.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/domain/AssignedIdEntity.java) · [NormalizedOrderEntity.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/domain/order/NormalizedOrderEntity.java) · [LedgerEntryEntity.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/domain/ledger/LedgerEntryEntity.java) | JPA `@Version` 쓰기 애그리거트 및 `@Immutable` 복식부기 원장 |
+| 정산 파이프라인 | [DeliveryEventIngestionService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/application/DeliveryEventIngestionService.java) · [OutboxRelayWorker.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/outbox/application/OutboxRelayWorker.java) · [VoucherDispatchService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/voucher/application/VoucherDispatchService.java) · [ReconciliationService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ReconciliationService.java) | 3사 웹훅 수집 -> 원장·아웃박스 원자 기록 -> `SKIP LOCKED` 전표 발송 -> 4축·외부 2계층 3자 대사 |
+| `external-simulator` | [DeliveryWebhookDispatchService.java](../../backend/external-simulator/src/main/java/com/settlebook/simulator/delivery/application/DeliveryWebhookDispatchService.java) · [AccountingErpApplicationService.java](../../backend/external-simulator/src/main/java/com/settlebook/simulator/erp/application/AccountingErpApplicationService.java) · [ChaosControlState.java](../../backend/external-simulator/src/main/java/com/settlebook/simulator/chaos/domain/ChaosControlState.java) | 배달 플랫폼 HMAC-SHA256 웹훅 발신 및 외부 회계 ERP 장애(503/504/삭제/고아) 시뮬레이터 |
+
+---
+
+## 2차 목표: 보안 · B2B 운영 · 6계층 캐싱 · 프론트엔드 콘솔
+
+### 2-1. 보안 · 규제 준수 · 실험 · 6계층 캐싱 백엔드
+
+| 패키지 | 대표 진입 파일 | 역할 |
+| :--- | :--- | :--- |
+| `security/` · `audit/` | [SecurityConfig.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/config/SecurityConfig.java) · [AuthService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AuthService.java) · [TotpAuthenticator.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/crypto/TotpAuthenticator.java) · [SecurityAuditService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/audit/application/SecurityAuditService.java) | RS256 다중 JWKS, TOTP MFA, 웹훅 HMAC 검증, 속도 제한, 불변 보안 감사 로그 |
+| `admin/` · `feature/` · `analytics/` | [TenantOnboardingService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/admin/application/TenantOnboardingService.java) · [FeatureFlagService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/feature/application/FeatureFlagService.java) · [UxAnalyticsService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/application/UxAnalyticsService.java) · [AbExperimentStatistics.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/application/AbExperimentStatistics.java) | B2B 온보딩·오프보딩·사용량 계량, OpenFeature 코호트, 유입 귀속·SRM 검정 |
+| `caching/` · `experiment/` | [CacheKeyPolicy.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/domain/CacheKeyPolicy.java) · [TwoTierCacheService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/TwoTierCacheService.java) · [ValkeySharedKeyValueCacheAdapter.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/ValkeySharedKeyValueCacheAdapter.java) · [CachingLabService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/experiment/application/CachingLabService.java) | 허용 4종 L4a Caffeine + L4b Valkey Key-Only(`0B`) 풀링 + 동시성·캐싱 실험실 API |
+
+### 2-2. Bulletproof React F1 프론트엔드 (`frontend/`)
+
+| 영역 | 대표 진입 파일 | 역할 |
+| :--- | :--- | :--- |
+| 가드레일 · Proxy | [eslint.config.mjs](../../frontend/eslint.config.mjs) · [frontend-architecture.test.ts](../../frontend/src/test/frontend-architecture.test.ts) · [proxy.ts](../../frontend/src/proxy.ts) · [runtime-proxy.ts](../../frontend/src/lib/runtime-proxy.ts) | 복잡도 상한(`TS<=7`/`TSX<=8`), 300줄 상한, Nonce CSP, 경로 탈출·비활성 플래그 차단 |
+| 공용 훅 · API 계약 | [use-async-resource.ts](../../frontend/src/hooks/use-async-resource.ts) · [http-core.ts](../../frontend/src/api/http-core.ts) · [types.ts](../../frontend/src/api/types.ts) · [settlebook-v1.openapi.json](../../contracts/openapi/settlebook-v1.openapi.json) | AbortController 수명 주기 격리, 단일 비행 토큰 재발급, OpenAPI 3.1 계약 동기화 |
+| 운영 · 실험실 기능 | [nav-config.ts](../../frontend/src/components/layout/nav-config.ts) · [console-shell.tsx](../../frontend/src/app/_components/console-shell.tsx) · [caching-lab-console.tsx](../../frontend/src/features/caching-lab/components/caching-lab-console.tsx) · [dp-exhaustive-paths.spec.ts](../../frontend/e2e/dp-exhaustive-paths.spec.ts) | 운영 7메뉴·실험실 5메뉴, 공개 유입 포털, UX/A/B 콘솔, SEO/GEO, Playwright 오일러 순회 |
+
+---
+
+## 3차 목표: 인프라 · 부하 테스트 · 자동 검증 · 정적 쇼케이스
+
+| 영역 | 대표 진입 파일 | 역할 |
+| :--- | :--- | :--- |
+| `infra/terraform/` | [cloudrun.tf](../../infra/terraform/cloudrun.tf) · [cloudsql.tf](../../infra/terraform/cloudsql.tf) · [monitoring.tf](../../infra/terraform/monitoring.tf) · [gcp_stack.tftest.hcl](../../infra/terraform/tests/gcp_stack.tftest.hcl) · [check_cost_guardrails.py](../../infra/terraform/check_cost_guardrails.py) | `min=0` Cloud Run v2, Direct VPC Egress, 비공개 Cloud SQL 18, 오프라인 9종 테스트 및 `$10` 비용 상한 |
+| `deploy/` | [rollout.json](../../deploy/rollout.json) · [pipeline.yaml](../../deploy/clouddeploy/pipeline.yaml) · [applications.yaml](../../deploy/argocd/applications.yaml) · [Chart.yaml](../../deploy/helm/settlebook-api/Chart.yaml) | 3계층 카나리(`1->5->25->50->100%`)·블루-그린·Helm 프로덕션 차트 3종 |
+| `loadtest/k6/` | [settlement-capacity-ramp.js](../../loadtest/k6/settlement-capacity-ramp.js) · [ledger-keyset-query-load.js](../../loadtest/k6/ledger-keyset-query-load.js) · [zero-downtime-smoke.js](../../loadtest/k6/zero-downtime-smoke.js) | 4종 부하 모드(`120 RPS`), HikariCP 병목 실측, 부하 직후 3자 대사 `0 KRW` 판정 |
+| `scripts/` | [check_prod_cutover_readiness.py](../../scripts/check_prod_cutover_readiness.py) · [verify_caching_strategy_live.py](../../scripts/verify_caching_strategy_live.py) · [generate_verification_reports.py](../../scripts/generate_verification_reports.py) · [build_site.py](../../scripts/build_site.py) | 프로덕션 전환 게이트, 캐싱 실스택 8항목 프로브, SHA-256 기계 리포트, GitHub Pages 쇼케이스 생성·OWASP ASVS 검증 |
+
+---
+
+- **다음 장**: [01. 백엔드 순수 코어와 도메인 주도 설계](01_core_pure_domain_and_ddd.md)

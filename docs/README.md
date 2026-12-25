@@ -15,7 +15,7 @@ updated_date: '2026-12-25'
 <!-- [확인] ~/githubs/bin/docsync check --strict . 실행으로 모든 상대 링크 실존과 표 정합성을 검증한다. -->
 <!-- [한계] 개별 문서의 기계 실측 수치 생성과 원시 SHA-256 봉인은 각 생성기(docsync·scripts/)에 위임한다. -->
 
-> 저장소 대문: [`README.md`](../README.md) · 상세 운영·비용·감사 가이드: [`GUIDE.md`](GUIDE.md)
+> 저장소 대문: [`README.md`](../README.md) · 상세 운영·비용·감사 가이드: [`GUIDE.md`](GUIDE.md) · 정적 웹 쇼케이스: [GitHub Pages](https://coralstay.github.io/settlebook/) · [반증 기반 코드베이스 해부도](anatomy/00_full_dependency_blueprint.md)
 
 ## 1. 아키텍처 · 데이터베이스 · API 결정 기록 (`adr/`)
 
@@ -55,5 +55,6 @@ updated_date: '2026-12-25'
 | [기계 생성 실측 검증 리포트 (상세)](reports/VERIFICATION_REPORT.md) | - | 백엔드 9계층·프론트엔드·인프라·보안 원시 산출물 56건 파싱 및 `SHA-256` 무결성 대조 |
 | [주간 서비스 운영 기계 실측 리포트](ops-reports/OPS_REPORT.md) | `ops_report` | 라이브 가용성, `TLS` 인증서 만료, 보안 헤더, 서울 리전 단가, 공급망, 주간 활동 및 30일 `SLI/SLO` 오류 예산 원시 JSON 검증 |
 | [최신 주간 GitHub Copilot 코드 리뷰](reviews/LATEST.md) | `weekly_review` | 주간 증분 코드 리뷰 누적 인덱스 및 안내([`reviews/README.md`](reviews/README.md)) |
+| [반증 기반 코드베이스 해부 9장 · 의존성 역추적 해부도 (`anatomy/`)](anatomy/00_full_dependency_blueprint.md) | - | 백엔드 순수 코어·Flyway V1~V21·보안/A/B·Bulletproof React·6계층 캐싱·k6/Terraform·적대적 파괴 검증 10선·3단계 복원 해부 허브 |
 | [구 포맷 리포트 보존 아카이브 (`.legacy`)](.legacy/README.md) | - | `docsync` 도입 이전 구 포맷 문서 읽기 전용 보존 아카이브 |
 | [통합 레퍼런스 허브 (`references/`)](../references/README.md) | `references` | 도서·논문·법령 선별 목록, 공식 문서·표준·법령·KISA 가이드라인 201건 스냅샷(캐싱 전략·금융 API 근거 45건·HTTP/REST/SEO 패턴 27건 포함), 오픈소스 미러 및 동기화 도구 |
