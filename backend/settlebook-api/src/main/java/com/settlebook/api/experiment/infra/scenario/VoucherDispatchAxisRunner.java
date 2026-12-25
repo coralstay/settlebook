@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] ConcurrencyLabService(1,327줄)에서 EXP2 전표 동시 전송 3종 대조군을 분리해
 //   메서드 길이(<=65줄)와 순환 복잡도(<=7)를 유지하고 시뮬레이터 정리를 LabSimulatorSessionGuard에 위임해야 한다.
@@ -26,14 +26,14 @@ import static com.settlebook.api.experiment.infra.scenario.LabConcurrencyHarness
 
 import com.settlebook.api.experiment.application.ConcurrencyLabViews.ConcurrencyLabVariantResultView;
 import com.settlebook.api.experiment.application.ConcurrencyLabViews.FourAxisScoreView;
-import com.settlebook.api.experiment.application.ExperimentSimulatorAdapter.ErpTelemetrySnapshot;
-import com.settlebook.api.experiment.application.ExperimentSimulatorAdapter;
+import com.settlebook.api.experiment.application.ExperimentSimulatorPort.ErpTelemetrySnapshot;
+import com.settlebook.api.experiment.application.ExperimentSimulatorPort;
 import com.settlebook.api.experiment.application.LabSimulatorSessionGuard;
 import com.settlebook.api.experiment.infra.persistence.ConcurrencyLabExperimentRepository.LockedVoucherRow;
 import com.settlebook.api.experiment.infra.persistence.ConcurrencyLabExperimentRepository;
 import com.settlebook.api.experiment.infra.scenario.EphemeralLabTenantFixtureFactory.SeededLabStore;
 import com.settlebook.api.ingestion.application.DeliveryEventIngestionService;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import com.settlebook.api.voucher.application.VoucherDispatchService;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.time.Clock;
@@ -69,11 +69,11 @@ public class VoucherDispatchAxisRunner {
 	private final ConcurrencyLabExperimentRepository labRepository;
 	private final EphemeralLabTenantFixtureFactory fixtureFactory;
 	private final LabSimulatorSessionGuard simulatorGuard;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final DeliveryEventIngestionService ingestionService;
 	private final VoucherDispatchService voucherDispatchService;
 	private final CircuitBreaker accountingErpCircuitBreaker;
-	private final ExperimentSimulatorAdapter simulatorAdapter;
+	private final ExperimentSimulatorPort simulatorAdapter;
 	private final Clock clock;
 
 	public ConcurrencyLabVariantResultView executeVariant(String variant) {
@@ -91,7 +91,7 @@ public class VoucherDispatchAxisRunner {
 
 		try (var ignoredSession = simulatorGuard.openSession(seed.store().tenantId(), false)) {
 			var ingested = ingestSampleOrder(seed, "E2A-EVT-1", "E2A-ORD-1");
-			LockedVoucherRow row = tenantTx.executeAsTenant(
+			LockedVoucherRow row = tenantTransactionExecutor.executeAsTenant(
 				seed.store().tenantId(), () -> labRepository.findVoucherWithoutLock(ingested.voucherId()).orElseThrow()
 			);
 			simulatorAdapter.configureChaos("NONE", -1, SIMULATED_LATENCY_MILLIS);
@@ -145,7 +145,7 @@ public class VoucherDispatchAxisRunner {
 		OffsetDateTime nowUtc,
 		AtomicLong maxDbLockHoldMillis
 	) {
-		tenantTx.runAsTenant(tenantId, () -> {
+		tenantTransactionExecutor.runAsTenant(tenantId, () -> {
 			long lockStartNanos = System.nanoTime();
 			LockedVoucherRow locked = labRepository.lockVoucherForUpdate(voucherId).orElseThrow();
 			if (!"SENT".equals(locked.status())) {

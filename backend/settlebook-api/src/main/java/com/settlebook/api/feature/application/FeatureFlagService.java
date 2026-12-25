@@ -1,16 +1,16 @@
 // ---
 // title: settlebook-api/feature/application/FeatureFlagService
-// description: 'CNCF OpenFeature 표준 Client · ProgrammableOpenFeatureProvider · 전략 라우터로 기능 권한을 평가하는 서비스'
+// description: 'CNCF OpenFeature 표준 Client · 도메인 포트(FeatureDefinitionRegistry) · 전략 라우터로 기능 권한을 평가하는 서비스'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 백엔드 컨트롤러 가드와 프론트엔드 화면 조립이 CNCF OpenFeature 단일 표준 계약을 통해
 //   테넌트·역할·환경별 기능을 평가하고, 전략 패턴 라우팅과 수명 감사를 일관되게 제공해야 한다.
-// [동작] 도메인 격리된 OpenFeature Client와 ProgrammableOpenFeatureProvider로 환경·오버라이드·역할·테넌트
-//   권한을 평가해 CapabilitiesView를 생성하며, 전략 라우터와 FlagLifecycleAuditor를 노출한다.
+// [동작] OpenFeature Client와 도메인 포트(FeatureDefinitionRegistry · FeatureRuntimeSettings)로 환경·오버라이드·
+//   역할·테넌트 권한을 평가해 CapabilitiesView를 생성하며, 전략 라우터와 FlagLifecycleAuditor를 노출한다.
 // [확인] FeatureFlagServiceTest, OpenFeatureOopTest 및 ArchitectureBoundaryTest로 검증한다.
 // [한계] 인프로세스 프로바이더 기반 설정 변경은 재기동 또는 외부 OpenFeature Provider 교체로 실시간화한다.
 
@@ -18,20 +18,21 @@ package com.settlebook.api.feature.application;
 
 import com.settlebook.api.feature.domain.ActivationRule;
 import com.settlebook.api.feature.domain.ExperimentRolloutOverrideLookup;
+import com.settlebook.api.feature.domain.FeatureDefinitionRegistry;
 import com.settlebook.api.feature.domain.FeatureDisabledException;
+import com.settlebook.api.feature.domain.FeatureEvaluationInput;
 import com.settlebook.api.feature.domain.FeatureFlagDefinition;
 import com.settlebook.api.feature.domain.FeatureKey;
+import com.settlebook.api.feature.domain.FeatureRuntimeSettings;
 import com.settlebook.api.feature.domain.TenantExperimentRegistryLookup;
 import com.settlebook.api.feature.domain.TenantUiProfileLookup;
-import com.settlebook.api.feature.infra.AuditTelemetryHook;
-import com.settlebook.api.feature.infra.FeatureProperties;
 import com.settlebook.api.kernel.ContractGuards;
-import com.settlebook.api.tenancy.AuthenticatedActorResolver;
+import com.settlebook.api.tenancy.application.AuthenticatedActorResolver;
 import dev.openfeature.sdk.Client;
 import dev.openfeature.sdk.EvaluationContext;
 import dev.openfeature.sdk.FlagEvaluationDetails;
 import dev.openfeature.sdk.MutableContext;
-import dev.openfeature.sdk.OpenFeatureAPI;
+import dev.openfeature.sdk.Value;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.util.Arrays;
@@ -85,56 +86,34 @@ public class FeatureFlagService {
 		}
 	}
 
-	private final FeatureProperties properties;
-	private final ProgrammableOpenFeatureProvider provider;
+	private final FeatureRuntimeSettings runtimeSettings;
+	private final FeatureDefinitionRegistry definitionRegistry;
 	private final Client openFeatureClient;
-	private final AuditTelemetryHook auditHook;
 	private final FlagLifecycleAuditor lifecycleAuditor;
 	private final Supplier<ExperimentRolloutOverrideLookup> rolloutOverrideLookupSupplier;
 	private final Supplier<TenantExperimentRegistryLookup> tenantExperimentRegistryLookupSupplier;
 	private final Supplier<TenantUiProfileLookup> tenantUiProfileLookupSupplier;
 
-	public FeatureFlagService(FeatureProperties properties) {
-		this(properties, new AuditTelemetryHook());
-	}
-
-	public FeatureFlagService(FeatureProperties properties, AuditTelemetryHook auditHook) {
-		this.properties = properties;
-		this.auditHook = auditHook;
-		this.provider = new ProgrammableOpenFeatureProvider(properties, auditHook);
-		String isolatedDomain = "settlebook-standalone:" + UUID.randomUUID();
-		OpenFeatureAPI api = OpenFeatureAPI.getInstance();
-		api.setProviderAndWait(isolatedDomain, this.provider);
-		this.openFeatureClient = api.getClient(isolatedDomain);
-		this.lifecycleAuditor = new FlagLifecycleAuditor();
-		this.rolloutOverrideLookupSupplier = () -> ExperimentRolloutOverrideLookup.NONE;
-		this.tenantExperimentRegistryLookupSupplier = () -> TenantExperimentRegistryLookup.NONE;
-		this.tenantUiProfileLookupSupplier = () -> TenantUiProfileLookup.NONE;
-	}
-
 	public FeatureFlagService(
-		FeatureProperties properties,
-		ProgrammableOpenFeatureProvider provider,
-		Client openFeatureClient,
-		AuditTelemetryHook auditHook
+		FeatureRuntimeSettings runtimeSettings,
+		FeatureDefinitionRegistry definitionRegistry,
+		Client openFeatureClient
 	) {
-		this(properties, provider, openFeatureClient, auditHook, null, null, null);
+		this(runtimeSettings, definitionRegistry, openFeatureClient, null, null, null);
 	}
 
 	@Autowired
 	public FeatureFlagService(
-		FeatureProperties properties,
-		ProgrammableOpenFeatureProvider provider,
+		FeatureRuntimeSettings runtimeSettings,
+		FeatureDefinitionRegistry definitionRegistry,
 		Client openFeatureClient,
-		AuditTelemetryHook auditHook,
 		@Nullable ObjectProvider<ExperimentRolloutOverrideLookup> rolloutOverrideLookupProvider,
 		@Nullable ObjectProvider<TenantExperimentRegistryLookup> tenantExperimentRegistryLookupProvider,
 		@Nullable ObjectProvider<TenantUiProfileLookup> tenantUiProfileLookupProvider
 	) {
-		this.properties = properties;
-		this.provider = provider;
+		this.runtimeSettings = runtimeSettings;
+		this.definitionRegistry = definitionRegistry;
 		this.openFeatureClient = openFeatureClient;
-		this.auditHook = auditHook;
 		this.lifecycleAuditor = new FlagLifecycleAuditor();
 		this.rolloutOverrideLookupSupplier = supplierOrDefault(
 			rolloutOverrideLookupProvider, ExperimentRolloutOverrideLookup.NONE
@@ -152,7 +131,7 @@ public class FeatureFlagService {
 	}
 
 	public boolean isProduction() {
-		String normalizedEnvironment = properties.environment().toLowerCase(Locale.ROOT);
+		String normalizedEnvironment = runtimeSettings.environment().toLowerCase(Locale.ROOT);
 		return "prod".equals(normalizedEnvironment) || "production".equals(normalizedEnvironment);
 	}
 
@@ -180,8 +159,8 @@ public class FeatureFlagService {
 		if (tenantId != null) {
 			evaluationContext.add("tenantId", tenantId.toString());
 		}
-		evaluationContext.add("environment", properties.environment());
-		evaluationContext.add("revision", properties.revision());
+		evaluationContext.add("environment", runtimeSettings.environment());
+		evaluationContext.add("revision", runtimeSettings.revision());
 		evaluationContext.add("role", normalizedRole);
 		return evaluationContext;
 	}
@@ -209,16 +188,16 @@ public class FeatureFlagService {
 	}
 
 	public String runtimeRevision() {
-		return properties.revision();
+		return runtimeSettings.revision();
 	}
 
 	public int defaultExperimentRolloutPercentage(String experimentKey) {
 		String normalizedExperimentKey = experimentKey == null ? "" : experimentKey.trim().toLowerCase(Locale.ROOT);
-		Integer configuredRolloutPercentage = properties.experimentRollouts().get(normalizedExperimentKey);
+		Integer configuredRolloutPercentage = runtimeSettings.experimentRollouts().get(normalizedExperimentKey);
 		if (configuredRolloutPercentage != null) {
 			return configuredRolloutPercentage;
 		}
-		FeatureFlagDefinition flagDefinition = provider.definitions().get(normalizedExperimentKey);
+		FeatureFlagDefinition flagDefinition = definitionRegistry.definitions().get(normalizedExperimentKey);
 		if (flagDefinition != null
 			&& flagDefinition.defaultRule() instanceof ActivationRule.PercentageRolloutRule percentageRolloutRule) {
 			return percentageRolloutRule.percentage();
@@ -244,12 +223,12 @@ public class FeatureFlagService {
 		appendCustomTenantExperiments(tenantId, baseExperimentContext, experimentsByKey);
 
 		return new CapabilitiesView(
-			properties.environment(),
+			runtimeSettings.environment(),
 			tenantId == null ? null : tenantId.toString(),
 			role == null ? "ANONYMOUS" : role,
 			resolvedFeatures,
 			releaseFlags,
-			properties.revision(),
+			runtimeSettings.revision(),
 			experimentsByKey
 		);
 	}
@@ -273,7 +252,7 @@ public class FeatureFlagService {
 		EvaluationContext baseExperimentContext
 	) {
 		Map<String, String> experimentsByKey = new LinkedHashMap<>();
-		for (FeatureFlagDefinition flagDefinition : provider.definitions().values()) {
+		for (FeatureFlagDefinition flagDefinition : definitionRegistry.definitions().values()) {
 			if (flagDefinition.category() != FeatureKey.Category.EXPERIMENT || !flagDefinition.exposeInCapabilities()) {
 				continue;
 			}
@@ -310,7 +289,7 @@ public class FeatureFlagService {
 			role,
 			cohortKey,
 			Map.of(
-				ProgrammableOpenFeatureProvider.EXPERIMENT_ROLLOUT_OVERRIDE_PCT_ATTR,
+				FeatureDefinitionRegistry.EXPERIMENT_ROLLOUT_OVERRIDE_PCT_ATTR,
 				String.valueOf(overrideRolloutPercentage.getAsInt())
 			)
 		);
@@ -328,18 +307,33 @@ public class FeatureFlagService {
 		if (registryLookup == null) {
 			return;
 		}
+		FeatureEvaluationInput evaluationInput = toDomainEvaluationInput(baseExperimentContext);
 		for (TenantExperimentRegistryLookup.TenantExperimentDescriptor descriptor : registryLookup.findActiveExperimentsForTenant(tenantId)) {
 			if (experimentsByKey.containsKey(descriptor.experimentKey())) {
 				continue;
 			}
 			ActivationRule.RuleDecision rolloutDecision = new ActivationRule.PercentageRolloutRule(
 				descriptor.rolloutPercentage()
-			).evaluate(descriptor.experimentKey(), baseExperimentContext);
+			).evaluate(descriptor.experimentKey(), evaluationInput);
 			String assignedVariant = rolloutDecision.matched()
 				? descriptor.treatmentVariant()
 				: descriptor.controlVariant();
 			experimentsByKey.put(descriptor.experimentKey(), assignedVariant);
 		}
+	}
+
+	private static FeatureEvaluationInput toDomainEvaluationInput(EvaluationContext evaluationContext) {
+		if (evaluationContext == null) {
+			return FeatureEvaluationInput.EMPTY;
+		}
+		Map<String, String> attributes = new LinkedHashMap<>();
+		for (String attributeKey : evaluationContext.keySet()) {
+			Value value = evaluationContext.getValue(attributeKey);
+			if (value != null && !value.isNull()) {
+				attributes.put(attributeKey, value.isString() ? value.asString() : String.valueOf(value.asObject()));
+			}
+		}
+		return FeatureEvaluationInput.of(evaluationContext.getTargetingKey(), attributes);
 	}
 
 	public boolean isEnabled(@NonNull FeatureKey featureKey, @Nullable UUID tenantId, @Nullable String role) {
@@ -393,19 +387,19 @@ public class FeatureFlagService {
 	}
 
 	public List<FlagLifecycleAuditor.FlagAuditViolation> auditLifecycle(LocalDate referenceDate) {
-		return lifecycleAuditor.audit(provider.definitions().values(), referenceDate);
+		return lifecycleAuditor.audit(definitionRegistry.definitions().values(), referenceDate);
 	}
 
-	public ProgrammableOpenFeatureProvider provider() {
-		return provider;
+	public FeatureDefinitionRegistry definitionRegistry() {
+		return definitionRegistry;
+	}
+
+	public String providerName() {
+		return definitionRegistry.providerName();
 	}
 
 	public Client openFeatureClient() {
 		return openFeatureClient;
-	}
-
-	public AuditTelemetryHook auditHook() {
-		return auditHook;
 	}
 
 	public String extractRole(Authentication authentication) {

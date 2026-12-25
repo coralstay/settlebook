@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 열린 금액·미마감 정산은 L4 캐싱을 전면 금지(BYPASS_OPEN_FINANCIAL)하되, 회계 기간이 잠겨 불변이 된
 //   마감 월 일별 정산 요약만 L4a/L4b 캐시로 0.1~2ms 응답을 제공하고 기간 재개방 시 즉시 무효화해야 한다.
@@ -23,7 +23,7 @@ import com.settlebook.api.domain.settlement.AccountingPeriodEntity;
 import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
 import com.settlebook.api.kernel.event.AccountingPeriodChangedEvent;
 import com.settlebook.api.reconciliation.application.SettlementReportService.DailySettlementView;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;

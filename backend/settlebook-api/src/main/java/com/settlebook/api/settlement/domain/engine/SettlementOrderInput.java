@@ -1,48 +1,40 @@
 // ---
 // title: settlebook-api/settlement/domain/engine/SettlementOrderInput
-// description: '정산 계산 엔진에 투입하는 단일 배달 주문의 정수 원 단위 입력값과 불변 조건 검증 레코드'
-// authors: [coralstay]
+// description: '정산 계산 엔진에 투입하는 단일 배달 주문의 정수 원 단위 순수 도메인 입력 레코드'
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
-// [왜] 매출액을 초과하는 면세 금액이나 쿠폰 금액 같은 비정상 주문 입력이 정산 계산 단계로 진입하는 것을 조기 차단해야 한다.
-// [동작] 주문 식별자·시각·매출·배달비·쿠폰·면세액·월 누적 매출을 빈 검증 애너테이션과 콤팩트 생성자 조건식으로 검사한다.
-// [확인] SettlementCalculationEngineTest, SettlementCalculationEngineEdgeCaseTest(비정상 입력 즉시 실패),
-//   M2SecurityAndRulesIntegrationTest, ArchitectureBoundaryTest로 검증했다.
-// [한계] 음수 매출 조정 주문이나 주문당 복수 부가가치세율 품목 분리는 표현하지 않는다.
+// [왜] 매출액을 초과하는 면세 금액이나 쿠폰 금액 같은 비정상 주문 입력을 순수 도메인 생성자에서 조기 차단하고
+//   표현 계층(OpenAPI·Bean Validation) 의존성 없이 순수 Java로 유지해야 한다.
+// [동작] 주문 식별자·시각·매출·배달비·쿠폰·면세액·월 누적 매출의 범위 및 합산 불변식을 콤팩트 생성자에서 검증한다.
+// [확인] SettlementCalculationEngineTest, SettlementCalculationEngineEdgeCaseTest, ArchitectureBoundaryTest로 검증한다.
+// [한계] OpenAPI 스키마와 HTTP 요청 검증은 settlement.api.SettlementApiModels에서 수행한다.
 
 package com.settlebook.api.settlement.domain.engine;
 
 import com.settlebook.api.kernel.ContractGuards;
-import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import lombok.Builder;
 import lombok.NonNull;
 import lombok.With;
 
-/**
- * Pure domain input representing a single normalized delivery order for settlement & bookkeeping evaluation.
- */
 @Builder(toBuilder = true)
 @With
 public record SettlementOrderInput(
-	@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String platformCode,
-	@NonNull @NotBlank @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String externalOrderId,
-	@NonNull @NotNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant orderedAt,
-	@Min(1) @Max(MAX_ORDER_AMOUNT_KRW) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long grossAmountKrw,
-	@Min(0) @Max(MAX_ORDER_AMOUNT_KRW) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long deliveryFeeKrw,
-	@Min(0) @Max(MAX_ORDER_AMOUNT_KRW) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long platformCouponKrw,
-	@Min(0) @Max(MAX_ORDER_AMOUNT_KRW) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long hqCouponKrw,
-	@Min(0) @Max(MAX_ORDER_AMOUNT_KRW) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long storeCouponKrw,
-	@Min(0) @Max(MAX_ORDER_AMOUNT_KRW) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long sharedPromoCouponKrw,
-	@Min(0) @Max(MAX_ORDER_AMOUNT_KRW) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long vatExemptKrw,
-	@Min(0) @Max(MAX_MONTHLY_SALES_KRW) @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long monthToDateSalesKrw
+	@NonNull String platformCode,
+	@NonNull String externalOrderId,
+	@NonNull Instant orderedAt,
+	long grossAmountKrw,
+	long deliveryFeeKrw,
+	long platformCouponKrw,
+	long hqCouponKrw,
+	long storeCouponKrw,
+	long sharedPromoCouponKrw,
+	long vatExemptKrw,
+	long monthToDateSalesKrw
 ) {
 	public static final long MAX_ORDER_AMOUNT_KRW = 100_000_000_000L;
 	public static final long MAX_MONTHLY_SALES_KRW = 10_000_000_000_000L;

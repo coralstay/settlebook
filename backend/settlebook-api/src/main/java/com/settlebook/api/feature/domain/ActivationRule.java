@@ -1,24 +1,21 @@
 // ---
 // title: settlebook-api/feature/domain/ActivationRule
-// description: 'CNCF OpenFeature EvaluationContext 위에서 합성 가능한 Java 25 sealed 객체지향 활성화 규칙 계층'
-// authors: [coralstay]
+// description: '순수 도메인 FeatureEvaluationInput 위에서 합성 가능한 Java 25 sealed 객체지향 활성화 규칙 계층'
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
-// [왜] 환경·역할·테넌트·점진적 비율 조건이 결합될 때 절차적 if 분기 대신 불변 규칙 객체와
-//   불 대수 합성자(and/or/negate)로 정책을 선언하면 테스트 용이성과 확장성이 크게 높아진다.
+// [왜] 환경·역할·테넌트·점진적 비율 조건이 결합될 때 외부 OpenFeature SDK 타입 없이 불변 규칙 객체와
+//   불 대수 합성자(and/or/negate)로 정책을 선언해 도메인 순수성과 테스트 용이성을 높인다.
 // [동작] Java 25 sealed interface ActivationRule과 Always/Never/Environment/Role/TenantAllowlist/
 //   PercentageRollout(SHA-256 단조 버킷팅)/AttributeEquals/And/Or/Not 레코드 구현체를 제공한다.
 // [확인] OpenFeatureOopTest 및 ArchitectureBoundaryTest로 검증한다.
-// [한계] 시간 창(TimeWindow)이나 외부 실시간 저장소 기반 동적 세그먼트 규칙은 추후 permits에 추가 확장한다.
+// [한계] OpenFeature SDK EvaluationContext/Reason 변환은 feature.infra.ProgrammableOpenFeatureProvider가 담당한다.
 
 package com.settlebook.api.feature.domain;
 
-import dev.openfeature.sdk.EvaluationContext;
-import dev.openfeature.sdk.Reason;
-import dev.openfeature.sdk.Value;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -41,10 +38,10 @@ public sealed interface ActivationRule permits
 	ActivationRule.OrRule,
 	ActivationRule.NotRule {
 
-	record RuleDecision(boolean matched, Reason reason, String ruleName) {
+	record RuleDecision(boolean matched, EvaluationReason reason, String ruleName) {
 	}
 
-	RuleDecision evaluate(String flagKey, EvaluationContext context);
+	RuleDecision evaluate(String flagKey, FeatureEvaluationInput evaluationInput);
 
 	default ActivationRule and(ActivationRule other) {
 		return new AndRule(this, Objects.requireNonNull(other, "other rule must not be null"));
@@ -80,36 +77,26 @@ public sealed interface ActivationRule permits
 			byte[] hash = digest.digest((flagKey + ":" + targetingKey).getBytes(StandardCharsets.UTF_8));
 			long unsignedPrefix = ByteBuffer.wrap(hash, 0, Long.BYTES).getLong();
 			return (int) Long.remainderUnsigned(unsignedPrefix, 100L);
-		} catch (NoSuchAlgorithmException ex) {
-			throw new IllegalStateException("SHA-256 algorithm unavailable in JVM", ex);
+		} catch (NoSuchAlgorithmException digestException) {
+			throw new IllegalStateException("SHA-256 algorithm unavailable in JVM", digestException);
 		}
 	}
 
-	private static String attributeString(EvaluationContext context, String attribute) {
-		if (context == null) {
-			return "";
-		}
-		Value value = context.getValue(attribute);
-		if (value == null || value.isNull()) {
-			return "";
-		}
-		if (value.isString()) {
-			return value.asString();
-		}
-		return String.valueOf(value.asObject());
+	private static String attributeString(FeatureEvaluationInput evaluationInput, String attributeName) {
+		return evaluationInput == null ? "" : evaluationInput.attributeString(attributeName);
 	}
 
 	record AlwaysRule() implements ActivationRule {
 		@Override
-		public RuleDecision evaluate(String flagKey, EvaluationContext context) {
-			return new RuleDecision(true, Reason.STATIC, "always");
+		public RuleDecision evaluate(String flagKey, FeatureEvaluationInput evaluationInput) {
+			return new RuleDecision(true, EvaluationReason.STATIC, "always");
 		}
 	}
 
 	record NeverRule() implements ActivationRule {
 		@Override
-		public RuleDecision evaluate(String flagKey, EvaluationContext context) {
-			return new RuleDecision(false, Reason.STATIC, "never");
+		public RuleDecision evaluate(String flagKey, FeatureEvaluationInput evaluationInput) {
+			return new RuleDecision(false, EvaluationReason.STATIC, "never");
 		}
 	}
 
@@ -129,12 +116,12 @@ public sealed interface ActivationRule permits
 		}
 
 		@Override
-		public RuleDecision evaluate(String flagKey, EvaluationContext context) {
-			String env = attributeString(context, "environment").trim().toLowerCase(Locale.ROOT);
-			boolean matched = allowedEnvironments.contains(env);
+		public RuleDecision evaluate(String flagKey, FeatureEvaluationInput evaluationInput) {
+			String environment = attributeString(evaluationInput, "environment").trim().toLowerCase(Locale.ROOT);
+			boolean matched = allowedEnvironments.contains(environment);
 			return new RuleDecision(
 				matched,
-				matched ? Reason.TARGETING_MATCH : Reason.DEFAULT,
+				matched ? EvaluationReason.TARGETING_MATCH : EvaluationReason.DEFAULT,
 				"environment(" + String.join(",", allowedEnvironments.stream().sorted().toList()) + ")"
 			);
 		}
@@ -156,12 +143,12 @@ public sealed interface ActivationRule permits
 		}
 
 		@Override
-		public RuleDecision evaluate(String flagKey, EvaluationContext context) {
-			String role = attributeString(context, "role").trim().toUpperCase(Locale.ROOT);
+		public RuleDecision evaluate(String flagKey, FeatureEvaluationInput evaluationInput) {
+			String role = attributeString(evaluationInput, "role").trim().toUpperCase(Locale.ROOT);
 			boolean matched = allowedRoles.contains(role);
 			return new RuleDecision(
 				matched,
-				matched ? Reason.TARGETING_MATCH : Reason.DEFAULT,
+				matched ? EvaluationReason.TARGETING_MATCH : EvaluationReason.DEFAULT,
 				"role(" + String.join(",", allowedRoles.stream().sorted().toList()) + ")"
 			);
 		}
@@ -183,22 +170,22 @@ public sealed interface ActivationRule permits
 		}
 
 		@Override
-		public RuleDecision evaluate(String flagKey, EvaluationContext context) {
-			String tenantId = resolveTenantId(context);
+		public RuleDecision evaluate(String flagKey, FeatureEvaluationInput evaluationInput) {
+			String tenantId = resolveTenantId(evaluationInput);
 			boolean matched = !tenantId.isEmpty() && allowedTenants.contains(tenantId);
 			return new RuleDecision(
 				matched,
-				matched ? Reason.TARGETING_MATCH : Reason.DEFAULT,
+				matched ? EvaluationReason.TARGETING_MATCH : EvaluationReason.DEFAULT,
 				"tenant_allowlist"
 			);
 		}
 
-		private static String resolveTenantId(EvaluationContext context) {
-			String tenantId = attributeString(context, "tenantId").trim();
-			if (!tenantId.isEmpty() || context == null || context.getTargetingKey() == null) {
+		private static String resolveTenantId(FeatureEvaluationInput evaluationInput) {
+			String tenantId = attributeString(evaluationInput, "tenantId").trim();
+			if (!tenantId.isEmpty() || evaluationInput == null || evaluationInput.targetingKey() == null) {
 				return tenantId;
 			}
-			String fallbackKey = context.getTargetingKey().trim();
+			String fallbackKey = evaluationInput.targetingKey().trim();
 			if (fallbackKey.startsWith("cohort:") || fallbackKey.startsWith("role:")) {
 				return "";
 			}
@@ -214,24 +201,24 @@ public sealed interface ActivationRule permits
 		}
 
 		@Override
-		public RuleDecision evaluate(String flagKey, EvaluationContext context) {
+		public RuleDecision evaluate(String flagKey, FeatureEvaluationInput evaluationInput) {
 			if (percentage == 0) {
-				return new RuleDecision(false, Reason.SPLIT, "percentage(0%)");
+				return new RuleDecision(false, EvaluationReason.SPLIT, "percentage(0%)");
 			}
 			if (percentage == 100) {
-				return new RuleDecision(true, Reason.SPLIT, "percentage(100%)");
+				return new RuleDecision(true, EvaluationReason.SPLIT, "percentage(100%)");
 			}
-			String targetingKey = context == null || context.getTargetingKey() == null
-				? attributeString(context, "tenantId")
-				: context.getTargetingKey();
+			String targetingKey = evaluationInput == null || evaluationInput.targetingKey() == null
+				? attributeString(evaluationInput, "tenantId")
+				: evaluationInput.targetingKey();
 			String trimmed = targetingKey.trim();
 			if (trimmed.isEmpty()) {
-				return new RuleDecision(false, Reason.DEFAULT, "percentage(" + percentage + "%:no-key)");
+				return new RuleDecision(false, EvaluationReason.DEFAULT, "percentage(" + percentage + "%:no-key)");
 			}
 			int bucket = computeRolloutBucket(flagKey, trimmed);
 			return new RuleDecision(
 				bucket < percentage,
-				Reason.SPLIT,
+				EvaluationReason.SPLIT,
 				"percentage(" + percentage + "%:bucket=" + bucket + ")"
 			);
 		}
@@ -248,12 +235,12 @@ public sealed interface ActivationRule permits
 		}
 
 		@Override
-		public RuleDecision evaluate(String flagKey, EvaluationContext context) {
-			String actual = attributeString(context, attribute);
+		public RuleDecision evaluate(String flagKey, FeatureEvaluationInput evaluationInput) {
+			String actual = attributeString(evaluationInput, attribute);
 			boolean matched = !actual.isEmpty() && allowedValues.contains(actual);
 			return new RuleDecision(
 				matched,
-				matched ? Reason.TARGETING_MATCH : Reason.DEFAULT,
+				matched ? EvaluationReason.TARGETING_MATCH : EvaluationReason.DEFAULT,
 				"attr(" + attribute + ")"
 			);
 		}
@@ -261,48 +248,49 @@ public sealed interface ActivationRule permits
 
 	record AndRule(ActivationRule left, ActivationRule right) implements ActivationRule {
 		@Override
-		public RuleDecision evaluate(String flagKey, EvaluationContext context) {
-			RuleDecision leftRes = left.evaluate(flagKey, context);
-			if (!leftRes.matched()) {
-				return new RuleDecision(false, leftRes.reason(), "(" + leftRes.ruleName() + " AND ...)");
+		public RuleDecision evaluate(String flagKey, FeatureEvaluationInput evaluationInput) {
+			RuleDecision leftDecision = left.evaluate(flagKey, evaluationInput);
+			if (!leftDecision.matched()) {
+				return new RuleDecision(false, leftDecision.reason(), "(" + leftDecision.ruleName() + " AND ...)");
 			}
-			RuleDecision rightRes = right.evaluate(flagKey, context);
-			Reason combinedReason = (leftRes.reason() == Reason.SPLIT || rightRes.reason() == Reason.SPLIT)
-				? Reason.SPLIT
-				: rightRes.reason();
+			RuleDecision rightDecision = right.evaluate(flagKey, evaluationInput);
+			EvaluationReason combinedReason =
+				(leftDecision.reason() == EvaluationReason.SPLIT || rightDecision.reason() == EvaluationReason.SPLIT)
+					? EvaluationReason.SPLIT
+					: rightDecision.reason();
 			return new RuleDecision(
-				rightRes.matched(),
+				rightDecision.matched(),
 				combinedReason,
-				"(" + leftRes.ruleName() + " AND " + rightRes.ruleName() + ")"
+				"(" + leftDecision.ruleName() + " AND " + rightDecision.ruleName() + ")"
 			);
 		}
 	}
 
 	record OrRule(ActivationRule left, ActivationRule right) implements ActivationRule {
 		@Override
-		public RuleDecision evaluate(String flagKey, EvaluationContext context) {
-			RuleDecision leftRes = left.evaluate(flagKey, context);
-			if (leftRes.matched()) {
-				return new RuleDecision(true, leftRes.reason(), "(" + leftRes.ruleName() + " OR ...)");
+		public RuleDecision evaluate(String flagKey, FeatureEvaluationInput evaluationInput) {
+			RuleDecision leftDecision = left.evaluate(flagKey, evaluationInput);
+			if (leftDecision.matched()) {
+				return new RuleDecision(true, leftDecision.reason(), "(" + leftDecision.ruleName() + " OR ...)");
 			}
-			RuleDecision rightRes = right.evaluate(flagKey, context);
+			RuleDecision rightDecision = right.evaluate(flagKey, evaluationInput);
 			return new RuleDecision(
-				rightRes.matched(),
-				rightRes.reason(),
-				"(" + leftRes.ruleName() + " OR " + rightRes.ruleName() + ")"
+				rightDecision.matched(),
+				rightDecision.reason(),
+				"(" + leftDecision.ruleName() + " OR " + rightDecision.ruleName() + ")"
 			);
 		}
 	}
 
 	record NotRule(ActivationRule inner) implements ActivationRule {
 		@Override
-		public RuleDecision evaluate(String flagKey, EvaluationContext context) {
-			RuleDecision res = inner.evaluate(flagKey, context);
-			boolean matched = !res.matched();
-			Reason reason = res.reason() == Reason.STATIC
-				? Reason.STATIC
-				: (matched ? Reason.TARGETING_MATCH : Reason.DEFAULT);
-			return new RuleDecision(matched, reason, "NOT(" + res.ruleName() + ")");
+		public RuleDecision evaluate(String flagKey, FeatureEvaluationInput evaluationInput) {
+			RuleDecision innerDecision = inner.evaluate(flagKey, evaluationInput);
+			boolean matched = !innerDecision.matched();
+			EvaluationReason reason = innerDecision.reason() == EvaluationReason.STATIC
+				? EvaluationReason.STATIC
+				: (matched ? EvaluationReason.TARGETING_MATCH : EvaluationReason.DEFAULT);
+			return new RuleDecision(matched, reason, "NOT(" + innerDecision.ruleName() + ")");
 		}
 	}
 }

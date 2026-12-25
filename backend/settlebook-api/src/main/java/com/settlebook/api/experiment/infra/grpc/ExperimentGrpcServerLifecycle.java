@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] Spring MVC HTTP 서버(8080)와 별도로 Protocol Buffers 서버 스트리밍을 처리하는 Netty gRPC 서버(기본 9091)가
 //   애플리케이션 기동 시 자동 바인딩되고 종료 시 진행 중인 RPC를 안전하게 드레인해야 한다.
@@ -64,9 +64,9 @@ public class ExperimentGrpcServerLifecycle implements SmartLifecycle {
 				.build()
 				.start();
 			log.info("Started ExperimentLab Netty gRPC server on port {}", server.getPort());
-		} catch (IOException ex) {
+		} catch (IOException exception) {
 			running.set(false);
-			throw new IllegalStateException("Failed to start ExperimentLab gRPC server on port " + configuredPort, ex);
+			throw new IllegalStateException("Failed to start ExperimentLab gRPC server on port " + configuredPort, exception);
 		}
 	}
 

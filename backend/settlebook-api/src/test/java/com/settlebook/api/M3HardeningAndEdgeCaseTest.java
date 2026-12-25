@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 다중 워커 동시성 하 FOR UPDATE SKIP LOCKED 정확히 1회 릴레이, RLS 기반 타 테넌트 전표 재전송 공격 차단,
 //   비활성 계정·정지 테넌트·손상 JSON·미등록 매장·선취소 충돌의 표준 오류 응답 및 CORS 프리플라이트를 검증한다.
@@ -38,7 +38,7 @@ import com.settlebook.api.outbox.application.OutboxRelayWorker;
 import com.settlebook.api.security.infra.crypto.WebhookHmacSigner;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.application.TenantRuleService;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;

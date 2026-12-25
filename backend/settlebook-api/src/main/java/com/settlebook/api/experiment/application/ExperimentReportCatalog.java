@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 웹 콘솔 리포트 화면에 수치를 하드코딩하면 마크다운 리포트나 실측 JSON 스냅샷과 값이 어긋난다.
 //   단일 정본 JSON(resources/experiments/baseline.json·after.json)만 파싱해 비교 지표를 기계적으로 생성해야 한다.
@@ -90,8 +90,8 @@ public class ExperimentReportCatalog {
 	}
 
 	private ExperimentScenarioReportView buildC2(JsonNode before, JsonNode after) {
-		JsonNode b = before.path("expC2_singleVoucherAmplification");
-		JsonNode a = after.path("expC2_singleVoucherAmplification");
+		JsonNode beforeMetrics = before.path("expC2_singleVoucherAmplification");
+		JsonNode afterMetrics = after.path("expC2_singleVoucherAmplification");
 		return new ExperimentScenarioReportView(
 			"C2",
 			"CONCURRENCY",
@@ -101,17 +101,17 @@ public class ExperimentReportCatalog {
 			"정상/503 모두 외부 POST 1회, 회로 차단기 실패 누적 1회, 회로 차단기 상태 CLOSED 유지",
 			"make experiment SCENARIO=C2",
 			List.of(
-				numericMetric("erpPostCallsOnSuccess", "정상 응답 시 외부 POST 호출 수", b.path("erpPostCallsOnSuccess"), a.path("erpPostCallsOnSuccess"), true),
-				numericMetric("erpPostCallsOn503", "HTTP 503 장애 시 외부 POST 호출 수", b.path("erpPostCallsOn503"), a.path("erpPostCallsOn503"), true),
-				numericMetric("cbFailedCalls", "단일 전표로 누적된 회로 차단기 실패 수", b.path("circuitBreakerFailedCallsFromSingleVoucher"), a.path("circuitBreakerFailedCallsFromSingleVoucher"), true),
-				stateMetric("cbState", "실행 직후 회로 차단기 상태", b.path("circuitBreakerStateAfterSingleVoucher"), a.path("circuitBreakerStateAfterSingleVoucher"), "CLOSED")
+				numericMetric("erpPostCallsOnSuccess", "정상 응답 시 외부 POST 호출 수", beforeMetrics.path("erpPostCallsOnSuccess"), afterMetrics.path("erpPostCallsOnSuccess"), true),
+				numericMetric("erpPostCallsOn503", "HTTP 503 장애 시 외부 POST 호출 수", beforeMetrics.path("erpPostCallsOn503"), afterMetrics.path("erpPostCallsOn503"), true),
+				numericMetric("cbFailedCalls", "단일 전표로 누적된 회로 차단기 실패 수", beforeMetrics.path("circuitBreakerFailedCallsFromSingleVoucher"), afterMetrics.path("circuitBreakerFailedCallsFromSingleVoucher"), true),
+				stateMetric("cbState", "실행 직후 회로 차단기 상태", beforeMetrics.path("circuitBreakerStateAfterSingleVoucher"), afterMetrics.path("circuitBreakerStateAfterSingleVoucher"), "CLOSED")
 			)
 		);
 	}
 
 	private ExperimentScenarioReportView buildC3(JsonNode before, JsonNode after) {
-		JsonNode b = before.path("expC3_liveReconciliationInFlight");
-		JsonNode a = after.path("expC3_liveReconciliationInFlight");
+		JsonNode beforeMetrics = before.path("expC3_liveReconciliationInFlight");
+		JsonNode afterMetrics = after.path("expC3_liveReconciliationInFlight");
 		return new ExperimentScenarioReportView(
 			"C3",
 			"CONCURRENCY",
@@ -121,17 +121,17 @@ public class ExperimentReportCatalog {
 			"찢어진 읽기 0건, 진행 중 거짓 경보 0건, 유예 구간 정상 분류 확인",
 			"make experiment SCENARIO=C3",
 			List.of(
-				numericMetric("falsePositive", "진행 중 전표 거짓 경보 건수 (결정론적)", b.path("falsePositiveMismatchedOnFreshPending"), a.path("falsePositiveMismatchedOnFreshPending"), true),
-				numericMetric("inFlightClassified", "PIPELINE_IN_FLIGHT 정상 분류 건수", b.path("inFlightClassified"), a.path("inFlightClassified"), false),
-				exactMetric("tornReads", "찢어진 읽기(Torn Read) 건수 (결정론적)", b.path("tornReads"), a.path("tornReads"), true),
-				observationalMetric("p95LatencyMs", "실시간 대사 p95 지연 시간 (ms · 참고 소표본 n=8)", b.path("p95LatencyMs"), a.path("p95LatencyMs"))
+				numericMetric("falsePositive", "진행 중 전표 거짓 경보 건수 (결정론적)", beforeMetrics.path("falsePositiveMismatchedOnFreshPending"), afterMetrics.path("falsePositiveMismatchedOnFreshPending"), true),
+				numericMetric("inFlightClassified", "PIPELINE_IN_FLIGHT 정상 분류 건수", beforeMetrics.path("inFlightClassified"), afterMetrics.path("inFlightClassified"), false),
+				exactMetric("tornReads", "찢어진 읽기(Torn Read) 건수 (결정론적)", beforeMetrics.path("tornReads"), afterMetrics.path("tornReads"), true),
+				observationalMetric("p95LatencyMs", "실시간 대사 p95 지연 시간 (ms · 참고 소표본 n=8)", beforeMetrics.path("p95LatencyMs"), afterMetrics.path("p95LatencyMs"))
 			)
 		);
 	}
 
 	private ExperimentScenarioReportView buildR1(JsonNode before, JsonNode after) {
-		JsonNode b = before.path("expR1_to_R4_reconciliationFaults").path("R1_silentWebhookDrop_1of5Missing");
-		JsonNode a = after.path("expR1_to_R4_reconciliationFaults").path("R1_silentWebhookDrop_1of5Missing");
+		JsonNode beforeMetrics = before.path("expR1_to_R4_reconciliationFaults").path("R1_silentWebhookDrop_1of5Missing");
+		JsonNode afterMetrics = after.path("expR1_to_R4_reconciliationFaults").path("R1_silentWebhookDrop_1of5Missing");
 		return new ExperimentScenarioReportView(
 			"R1",
 			"RECONCILIATION",
@@ -141,16 +141,16 @@ public class ExperimentReportCatalog {
 			"1계층 MATCHED(0 KRW) 한계를 보완해 2계층에서 누락 주문 1건(MISMATCHED) 정확 탐지",
 			"make experiment SCENARIO=R1",
 			List.of(
-				stateMetric("tier1", "1계층 내부 대사 탐지 여부", b.path("detectedByInternalTier1"), a.path("detectedByInternalTier1"), "false"),
-				stateMetric("tier2", "2계층 외부 원천 대사 탐지 여부", b.path("detectedByTier2External"), a.path("detectedByTier2External"), "true"),
-				stateMetric("missingOrdersCount", "탐지된 누락 주문 건수", b.path("missingOrdersCount"), a.path("missingOrdersCount"), "1")
+				stateMetric("tier1", "1계층 내부 대사 탐지 여부", beforeMetrics.path("detectedByInternalTier1"), afterMetrics.path("detectedByInternalTier1"), "false"),
+				stateMetric("tier2", "2계층 외부 원천 대사 탐지 여부", beforeMetrics.path("detectedByTier2External"), afterMetrics.path("detectedByTier2External"), "true"),
+				stateMetric("missingOrdersCount", "탐지된 누락 주문 건수", beforeMetrics.path("missingOrdersCount"), afterMetrics.path("missingOrdersCount"), "1")
 			)
 		);
 	}
 
 	private ExperimentScenarioReportView buildR2(JsonNode before, JsonNode after) {
-		JsonNode b = before.path("expR1_to_R4_reconciliationFaults").path("R2_erpManualDeleteAndOrphan");
-		JsonNode a = after.path("expR1_to_R4_reconciliationFaults").path("R2_erpManualDeleteAndOrphan");
+		JsonNode beforeMetrics = before.path("expR1_to_R4_reconciliationFaults").path("R2_erpManualDeleteAndOrphan");
+		JsonNode afterMetrics = after.path("expR1_to_R4_reconciliationFaults").path("R2_erpManualDeleteAndOrphan");
 		return new ExperimentScenarioReportView(
 			"R2",
 			"RECONCILIATION",
@@ -160,17 +160,17 @@ public class ExperimentReportCatalog {
 			"외부 누락 전표 1건 + 외부 고아 전표 1건 동시 탐지(MISMATCHED)",
 			"make experiment SCENARIO=R2",
 			List.of(
-				stateMetric("tier1", "1계층 내부 대사 탐지 여부", b.path("detectedByInternalTier1"), a.path("detectedByInternalTier1"), "false"),
-				stateMetric("tier2", "2계층 외부 원천 대사 탐지 여부", b.path("detectedByTier2External"), a.path("detectedByTier2External"), "true"),
-				stateMetric("missingInErpCount", "외부 원장 누락 전표 건수", b.path("missingInErpCount"), a.path("missingInErpCount"), "1"),
-				stateMetric("orphanInErpCount", "외부 원장 고아 전표 건수", b.path("orphanInErpCount"), a.path("orphanInErpCount"), "1")
+				stateMetric("tier1", "1계층 내부 대사 탐지 여부", beforeMetrics.path("detectedByInternalTier1"), afterMetrics.path("detectedByInternalTier1"), "false"),
+				stateMetric("tier2", "2계층 외부 원천 대사 탐지 여부", beforeMetrics.path("detectedByTier2External"), afterMetrics.path("detectedByTier2External"), "true"),
+				stateMetric("missingInErpCount", "외부 원장 누락 전표 건수", beforeMetrics.path("missingInErpCount"), afterMetrics.path("missingInErpCount"), "1"),
+				stateMetric("orphanInErpCount", "외부 원장 고아 전표 건수", beforeMetrics.path("orphanInErpCount"), afterMetrics.path("orphanInErpCount"), "1")
 			)
 		);
 	}
 
 	private ExperimentScenarioReportView buildR3(JsonNode before, JsonNode after) {
-		JsonNode b = before.path("expR1_to_R4_reconciliationFaults").path("R3_offsettingSumZeroKeyDivergence");
-		JsonNode a = after.path("expR1_to_R4_reconciliationFaults").path("R3_offsettingSumZeroKeyDivergence");
+		JsonNode beforeMetrics = before.path("expR1_to_R4_reconciliationFaults").path("R3_offsettingSumZeroKeyDivergence");
+		JsonNode afterMetrics = after.path("expR1_to_R4_reconciliationFaults").path("R3_offsettingSumZeroKeyDivergence");
 		return new ExperimentScenarioReportView(
 			"R3",
 			"RECONCILIATION",
@@ -180,17 +180,17 @@ public class ExperimentReportCatalog {
 			"합계 차액 0 KRW여도 누락 주문 1건·초과 주문 1건 동시 탐지(MISMATCHED)",
 			"make experiment SCENARIO=R3",
 			List.of(
-				stateMetric("tier1", "1계층 내부 대사 탐지 여부", b.path("detectedByInternalTier1"), a.path("detectedByInternalTier1"), "false"),
-				stateMetric("tier2", "2계층 외부 원천 대사 탐지 여부", b.path("detectedByTier2External"), a.path("detectedByTier2External"), "true"),
-				stateMetric("missingOrdersCount", "누락 주문 건수", b.path("missingOrdersCount"), a.path("missingOrdersCount"), "1"),
-				stateMetric("extraOrdersCount", "초과 주문 건수", b.path("extraOrdersCount"), a.path("extraOrdersCount"), "1")
+				stateMetric("tier1", "1계층 내부 대사 탐지 여부", beforeMetrics.path("detectedByInternalTier1"), afterMetrics.path("detectedByInternalTier1"), "false"),
+				stateMetric("tier2", "2계층 외부 원천 대사 탐지 여부", beforeMetrics.path("detectedByTier2External"), afterMetrics.path("detectedByTier2External"), "true"),
+				stateMetric("missingOrdersCount", "누락 주문 건수", beforeMetrics.path("missingOrdersCount"), afterMetrics.path("missingOrdersCount"), "1"),
+				stateMetric("extraOrdersCount", "초과 주문 건수", beforeMetrics.path("extraOrdersCount"), afterMetrics.path("extraOrdersCount"), "1")
 			)
 		);
 	}
 
 	private ExperimentScenarioReportView buildR4(JsonNode before, JsonNode after) {
-		JsonNode b = before.path("expR1_to_R4_reconciliationFaults").path("R4_commitThenTimeoutRetry");
-		JsonNode a = after.path("expR1_to_R4_reconciliationFaults").path("R4_commitThenTimeoutRetry");
+		JsonNode beforeMetrics = before.path("expR1_to_R4_reconciliationFaults").path("R4_commitThenTimeoutRetry");
+		JsonNode afterMetrics = after.path("expR1_to_R4_reconciliationFaults").path("R4_commitThenTimeoutRetry");
 		return new ExperimentScenarioReportView(
 			"R4",
 			"RECONCILIATION",
@@ -200,9 +200,9 @@ public class ExperimentReportCatalog {
 			"1차 시도 FAILED 후 2차 재시도에서 GET 선조회 1회만으로 SENT 복구(총 POST 1회)",
 			"make experiment SCENARIO=R4",
 			List.of(
-				numericMetric("totalErpGetProbes", "재시도 전 외부 GET 선조회 횟수", b.path("totalErpGetProbes"), a.path("totalErpGetProbes"), false),
-				numericMetric("totalErpPostCalls", "누적 외부 POST 전송 횟수", b.path("totalErpPostCalls"), a.path("totalErpPostCalls"), true),
-				exactMetric("retryAttemptStatus", "재시도 최종 전표 상태", b.path("retryAttemptStatus"), a.path("retryAttemptStatus"), true)
+				numericMetric("totalErpGetProbes", "재시도 전 외부 GET 선조회 횟수", beforeMetrics.path("totalErpGetProbes"), afterMetrics.path("totalErpGetProbes"), false),
+				numericMetric("totalErpPostCalls", "누적 외부 POST 전송 횟수", beforeMetrics.path("totalErpPostCalls"), afterMetrics.path("totalErpPostCalls"), true),
+				exactMetric("retryAttemptStatus", "재시도 최종 전표 상태", beforeMetrics.path("retryAttemptStatus"), afterMetrics.path("retryAttemptStatus"), true)
 			)
 		);
 	}
@@ -214,12 +214,12 @@ public class ExperimentReportCatalog {
 		JsonNode afterNode,
 		boolean lowerIsBetter
 	) {
-		long bv = beforeNode.asLong(0L);
-		long av = afterNode.asLong(0L);
-		long diff = av - bv;
+		long beforeValue = beforeNode.asLong(0L);
+		long afterValue = afterNode.asLong(0L);
+		long diff = afterValue - beforeValue;
 		String delta = diff == 0L ? "0" : String.format("%+d", diff);
-		boolean improved = lowerIsBetter ? av < bv : av > bv;
-		return new MetricComparisonView(key, label, String.valueOf(bv), String.valueOf(av), delta, improved);
+		boolean improved = lowerIsBetter ? afterValue < beforeValue : afterValue > beforeValue;
+		return new MetricComparisonView(key, label, String.valueOf(beforeValue), String.valueOf(afterValue), delta, improved);
 	}
 
 	private static MetricComparisonView observationalMetric(
@@ -228,11 +228,11 @@ public class ExperimentReportCatalog {
 		JsonNode beforeNode,
 		JsonNode afterNode
 	) {
-		long bv = beforeNode.asLong(0L);
-		long av = afterNode.asLong(0L);
-		long diff = av - bv;
+		long beforeValue = beforeNode.asLong(0L);
+		long afterValue = afterNode.asLong(0L);
+		long diff = afterValue - beforeValue;
 		String delta = (diff == 0L ? "0" : String.format("%+d", diff)) + " (참고)";
-		return new MetricComparisonView(key, label, String.valueOf(bv), String.valueOf(av), delta, false);
+		return new MetricComparisonView(key, label, String.valueOf(beforeValue), String.valueOf(afterValue), delta, false);
 	}
 
 	private static MetricComparisonView exactMetric(
@@ -242,10 +242,10 @@ public class ExperimentReportCatalog {
 		JsonNode afterNode,
 		boolean healthy
 	) {
-		String bv = formatNode(beforeNode);
-		String av = formatNode(afterNode);
-		String delta = bv.equals(av) ? "유지" : bv + " -> " + av;
-		return new MetricComparisonView(key, label, bv, av, delta, healthy);
+		String beforeText = formatNode(beforeNode);
+		String afterText = formatNode(afterNode);
+		String delta = beforeText.equals(afterText) ? "유지" : beforeText + " -> " + afterText;
+		return new MetricComparisonView(key, label, beforeText, afterText, delta, healthy);
 	}
 
 	private static MetricComparisonView stateMetric(
@@ -255,11 +255,11 @@ public class ExperimentReportCatalog {
 		JsonNode afterNode,
 		String targetValue
 	) {
-		String bv = formatNode(beforeNode);
-		String av = formatNode(afterNode);
-		String delta = bv.equals(av) ? "유지" : bv + " -> " + av;
-		boolean improved = targetValue.equals(av) && !targetValue.equals(bv);
-		return new MetricComparisonView(key, label, bv, av, delta, improved);
+		String beforeText = formatNode(beforeNode);
+		String afterText = formatNode(afterNode);
+		String delta = beforeText.equals(afterText) ? "유지" : beforeText + " -> " + afterText;
+		boolean improved = targetValue.equals(afterText) && !targetValue.equals(beforeText);
+		return new MetricComparisonView(key, label, beforeText, afterText, delta, improved);
 	}
 
 	private static String formatNode(JsonNode node) {
@@ -280,10 +280,10 @@ public class ExperimentReportCatalog {
 
 	private JsonNode readJsonResource(String path) {
 		ClassPathResource resource = new ClassPathResource(path);
-		try (InputStream in = resource.getInputStream()) {
-			return objectMapper.readTree(in);
-		} catch (IOException ex) {
-			throw new IllegalStateException("실험 정본 리소스를 읽을 수 없습니다: " + path, ex);
+		try (InputStream resourceStream = resource.getInputStream()) {
+			return objectMapper.readTree(resourceStream);
+		} catch (IOException readException) {
+			throw new IllegalStateException("실험 정본 리소스를 읽을 수 없습니다: " + path, readException);
 		}
 	}
 }

@@ -1,5 +1,5 @@
 // ---
-// title: settlebook-api/test/settlement/engine/SettlementCalculationEngineEdgeCaseTest
+// title: settlebook-api/test/settlement/domain/engine/SettlementCalculationEngineEdgeCaseTest
 // description: '전액 쿠폰·전액 면세·전 라운딩 모드 원 단위 보전·3구간 누진·마감 초 경계·비정상 입력 단위 테스트'
 // authors: [coralstay]
 // license: Apache-2.0

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 일반 운영 관리(매장·사용자 CRUD)와 법령 준수 워크플로(이식성 내보내기·오프보딩 비식별화·접속기록 월간 점검)를
 //   분리해 각 서비스가 단일 책임과 얕은 추상화 계층을 유지하도록 설계해야 한다(리팩터링 2판 클래스 추출).
@@ -16,6 +16,7 @@
 
 package com.settlebook.api.admin.application;
 
+import com.settlebook.api.admin.domain.AdminSecretMasker;
 import com.settlebook.api.admin.infra.AdminRepository;
 import com.settlebook.api.audit.application.AuditEventCommand;
 import com.settlebook.api.audit.application.SecurityAuditService;
@@ -28,7 +29,7 @@ import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -65,39 +66,29 @@ public class TenantComplianceService {
 	private final TenantSettlementRuleRepository ruleRepository;
 	private final AdminRepository adminRepository;
 	private final SecurityAuditService securityAuditService;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final PasswordEncoder passwordEncoder;
 	private final Clock clock;
 	private final String dataResidencyRegion;
 
 	public TenantComplianceService(
-		TenantRepository tenantRepository,
-		StoreRepository storeRepository,
-		UserRepository userRepository,
-		RefreshTokenRepository refreshTokenRepository,
-		TenantWebhookSecretRepository secretRepository,
-		TenantSettlementRuleRepository ruleRepository,
-		AdminRepository adminRepository,
+		AdminPersistenceCollaborators persistence,
+		AdminRuntimeContext runtimeContext,
 		SecurityAuditService securityAuditService,
-		TenantTransactionExecutor tenantTx,
-		PasswordEncoder passwordEncoder,
-		Clock clock,
-		@Value("${settlebook.compliance.data-residency-region:asia-northeast3}") String dataResidencyRegion
+		TenantTransactionExecutor tenantTransactionExecutor
 	) {
-		this.tenantRepository = tenantRepository;
-		this.storeRepository = storeRepository;
-		this.userRepository = userRepository;
-		this.refreshTokenRepository = refreshTokenRepository;
-		this.secretRepository = secretRepository;
-		this.ruleRepository = ruleRepository;
-		this.adminRepository = adminRepository;
+		this.tenantRepository = persistence.tenantRepository();
+		this.storeRepository = persistence.storeRepository();
+		this.userRepository = persistence.userRepository();
+		this.refreshTokenRepository = persistence.refreshTokenRepository();
+		this.secretRepository = persistence.secretRepository();
+		this.ruleRepository = persistence.ruleRepository();
+		this.adminRepository = persistence.adminRepository();
 		this.securityAuditService = securityAuditService;
-		this.tenantTx = tenantTx;
-		this.passwordEncoder = passwordEncoder;
-		this.clock = clock;
-		this.dataResidencyRegion = (dataResidencyRegion == null || dataResidencyRegion.isBlank())
-			? "asia-northeast3"
-			: dataResidencyRegion.trim();
+		this.tenantTransactionExecutor = tenantTransactionExecutor;
+		this.passwordEncoder = runtimeContext.passwordEncoder();
+		this.clock = runtimeContext.clock();
+		this.dataResidencyRegion = runtimeContext.dataResidencyRegion();
 	}
 
 	public List<SecurityAuditService.SecurityAuditLogView> listAuditLogs(
@@ -150,7 +141,7 @@ public class TenantComplianceService {
 		TenantEntity tenant = tenantRepository.findById(tenantId)
 			.orElseThrow(() -> new NoSuchElementException("Tenant not found: " + tenantId));
 		OffsetDateTime measuredAt = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);
-		return tenantTx.executeAsTenantReadOnly(
+		return tenantTransactionExecutor.executeAsTenantReadOnly(
 			tenantId,
 			() -> adminRepository.fetchTenantUsageMeter(
 				tenantId, tenant.getCode(), billingMonth, dataResidencyRegion, measuredAt
@@ -168,7 +159,7 @@ public class TenantComplianceService {
 				throw new IllegalArgumentException("billingMonth must be between 2020-01 and 2035-12");
 			}
 			return parsed;
-		} catch (DateTimeParseException ex) {
+		} catch (DateTimeParseException exception) {
 			throw new IllegalArgumentException("billingMonth must use YYYY-MM format");
 		}
 	}
@@ -183,7 +174,7 @@ public class TenantComplianceService {
 		TenantEntity tenant = tenantRepository.findById(tenantId)
 			.orElseThrow(() -> new NoSuchElementException("Tenant not found: " + tenantId));
 
-		return tenantTx.executeAsTenant(tenantId, () -> {
+		return tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
 			List<AdminViews.AdminStoreView> stores = storeRepository.findAllByTenantIdOrderByCreatedAtAsc(tenantId).stream()
 				.map(AdminViews.AdminStoreView::from)
 				.toList();
@@ -248,7 +239,7 @@ public class TenantComplianceService {
 		String unusableHash = passwordEncoder.encode(AdminSecretMasker.generateHexSecret());
 		String cleanReason = (reason == null || reason.isBlank()) ? "contract_termination" : reason.trim();
 
-		return tenantTx.executeAsTenant(
+		return tenantTransactionExecutor.executeAsTenant(
 			tenantId,
 			() -> executeOffboardingWithinTenantTx(tenantId, unusableHash, anonymizeUserPii, cleanReason, now)
 		);
@@ -272,15 +263,15 @@ public class TenantComplianceService {
 		Instant now
 	) {
 		// Global lock order: tenant-offboard -> admin-users -> user-sessions(id ASC) -> users(id ASC) -> refresh_tokens
-		tenantTx.acquireAdvisoryXactLock("tenant-offboard:" + tenantId);
-		tenantTx.acquireAdvisoryXactLock("admin-users:" + tenantId);
+		tenantTransactionExecutor.acquireAdvisoryXactLock("tenant-offboard:" + tenantId);
+		tenantTransactionExecutor.acquireAdvisoryXactLock("admin-users:" + tenantId);
 		TenantEntity lockedTenant = tenantRepository.findById(tenantId)
 			.orElseThrow(() -> new NoSuchElementException("Tenant not found: " + tenantId));
 		if ("ARCHIVED".equals(lockedTenant.getStatus())) {
 			throw new IllegalStateException("Tenant is already archived: " + lockedTenant.getCode());
 		}
 		userRepository.findIdsByTenantIdOrderByIdAsc(tenantId)
-			.forEach(userId -> tenantTx.acquireAdvisoryXactLock("user-sessions:" + userId));
+			.forEach(userId -> tenantTransactionExecutor.acquireAdvisoryXactLock("user-sessions:" + userId));
 		lockedTenant.transitionStatus("ARCHIVED", now);
 		tenantRepository.saveAndFlush(lockedTenant);
 

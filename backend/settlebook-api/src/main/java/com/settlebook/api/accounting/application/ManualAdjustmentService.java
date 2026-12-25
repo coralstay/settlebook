@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] AccountingPeriodService가 회계 기간 마감/재개봉과 수동 보정 전표 발행을 함께 떠안던 618줄·12의존성 결합을
 //   해소해 수동 보정의 멱등 충돌 검사·영업일 기준 규칙 해석·투영 동기화를 단일 책임 서비스로 분리해야 한다.
@@ -28,8 +28,8 @@ import com.settlebook.api.kernel.EntrySide;
 import com.settlebook.api.kernel.OutboxFlushRequestedEvent;
 import com.settlebook.api.settlement.application.TenantRuleSpecLoader;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
-import com.settlebook.api.tenancy.AuthenticatedActor;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.domain.AuthenticatedActor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -38,8 +38,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.NonNull;
-import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
@@ -47,7 +47,6 @@ import org.springframework.stereotype.Service;
  * Dedicated application service for idempotent manual ADJUSTMENT ledger posting and projection synchronization.
  */
 @Service
-@RequiredArgsConstructor
 public class ManualAdjustmentService {
 
 	private final AccountingAdjustmentRepository adjustmentRepository;
@@ -55,23 +54,44 @@ public class ManualAdjustmentService {
 	private final AccountingPeriodJpaRepository accountingPeriodJpaRepository;
 	private final TenantRuleSpecLoader ruleSpecLoader;
 	private final AccountingApprovalPolicy approvalPolicy;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final SecurityAuditService securityAuditService;
 	private final ApplicationEventPublisher eventPublisher;
 	private final Clock clock;
 
+	@Autowired
+	public ManualAdjustmentService(
+		ManualAdjustmentRepositories repositories,
+		TenantRuleSpecLoader ruleSpecLoader,
+		AccountingApprovalPolicy approvalPolicy,
+		TenantTransactionExecutor tenantTransactionExecutor,
+		SecurityAuditService securityAuditService,
+		ApplicationEventPublisher eventPublisher,
+		Clock clock
+	) {
+		this.adjustmentRepository = repositories.adjustmentRepository();
+		this.settlementProjectionRepository = repositories.settlementProjectionRepository();
+		this.accountingPeriodJpaRepository = repositories.accountingPeriodJpaRepository();
+		this.ruleSpecLoader = ruleSpecLoader;
+		this.approvalPolicy = approvalPolicy;
+		this.tenantTransactionExecutor = tenantTransactionExecutor;
+		this.securityAuditService = securityAuditService;
+		this.eventPublisher = eventPublisher;
+		this.clock = clock;
+	}
+
 	public AccountingPeriodService.ManualAdjustmentResultView createManualAdjustment(
 		@NonNull UUID tenantId,
 		@NonNull AuthenticatedActor actor,
-		@NonNull AccountingPeriodService.CreateManualAdjustmentCommand cmd
+		@NonNull AccountingPeriodService.CreateManualAdjustmentCommand command
 	) {
-		ContractGuards.requireBusinessDateWindow(cmd.businessDate(), "businessDate");
+		ContractGuards.requireBusinessDateWindow(command.businessDate(), "businessDate");
 		ContractGuards.requireNonBlank(actor.label(), "actorEmail");
 		Instant now = clock.instant();
 
-		ManualAdjustmentTxResult txResult = tenantTx.executeAsTenant(
+		ManualAdjustmentTxResult txResult = tenantTransactionExecutor.executeAsTenant(
 			tenantId,
-			() -> executeAdjustmentTransaction(tenantId, actor, cmd, now)
+			() -> executeAdjustmentTransaction(tenantId, actor, command, now)
 		);
 		if (txResult.newlyCreated()) {
 			eventPublisher.publishEvent(new OutboxFlushRequestedEvent(tenantId));
@@ -82,32 +102,32 @@ public class ManualAdjustmentService {
 	private ManualAdjustmentTxResult executeAdjustmentTransaction(
 		UUID tenantId,
 		AuthenticatedActor actor,
-		AccountingPeriodService.CreateManualAdjustmentCommand cmd,
+		AccountingPeriodService.CreateManualAdjustmentCommand command,
 		Instant now
 	) {
-		String ledgerIdemKey = "ADJ:" + cmd.idempotencyKey().trim();
-		tenantTx.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
-		tenantTx.acquireAdvisoryXactLock("manual-adjustment:" + tenantId + ":" + ledgerIdemKey);
+		String ledgerIdempotencyKey = "ADJ:" + command.idempotencyKey().trim();
+		tenantTransactionExecutor.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
+		tenantTransactionExecutor.acquireAdvisoryXactLock("manual-adjustment:" + tenantId + ":" + ledgerIdempotencyKey);
 		String approvalMode = approvalPolicy.resolveApprovalModeAndValidate(
-			tenantId, actor.userId(), actor.role(), cmd.approverUserId()
+			tenantId, actor.userId(), actor.role(), command.approverUserId()
 		);
 
-		Optional<LedgerEntryEntity> existing = adjustmentRepository.findExistingAdjustment(tenantId, ledgerIdemKey);
+		Optional<LedgerEntryEntity> existing = adjustmentRepository.findExistingAdjustment(tenantId, ledgerIdempotencyKey);
 		if (existing.isPresent()) {
-			return buildDuplicateResult(tenantId, existing.get(), cmd, "VCH:" + ledgerIdemKey, approvalMode);
+			return buildDuplicateResult(tenantId, existing.get(), command, "VCH:" + ledgerIdempotencyKey, approvalMode);
 		}
-		return persistNewAdjustment(tenantId, actor, cmd, ledgerIdemKey, approvalMode, now);
+		return persistNewAdjustment(tenantId, actor, command, ledgerIdempotencyKey, approvalMode, now);
 	}
 
 	private ManualAdjustmentTxResult buildDuplicateResult(
 		UUID tenantId,
 		LedgerEntryEntity existingEntry,
-		AccountingPeriodService.CreateManualAdjustmentCommand cmd,
-		String voucherIdemKey,
+		AccountingPeriodService.CreateManualAdjustmentCommand command,
+		String voucherIdempotencyKey,
 		String approvalMode
 	) {
-		verifyDuplicateAdjustmentMatchesCommand(existingEntry, cmd);
-		UUID existingVoucherId = adjustmentRepository.findExistingVoucher(tenantId, voucherIdemKey)
+		verifyDuplicateAdjustmentMatchesCommand(existingEntry, command);
+		UUID existingVoucherId = adjustmentRepository.findExistingVoucher(tenantId, voucherIdempotencyKey)
 			.map(voucher -> voucher.getId())
 			.orElse(null);
 		return new ManualAdjustmentTxResult(
@@ -129,55 +149,58 @@ public class ManualAdjustmentService {
 	private ManualAdjustmentTxResult persistNewAdjustment(
 		UUID tenantId,
 		AuthenticatedActor actor,
-		AccountingPeriodService.CreateManualAdjustmentCommand cmd,
-		String ledgerIdemKey,
+		AccountingPeriodService.CreateManualAdjustmentCommand command,
+		String ledgerIdempotencyKey,
 		String approvalMode,
 		Instant now
 	) {
 		AccountingPeriodJpaRepository.requireOpenBusinessDate(
-			accountingPeriodJpaRepository, tenantId, cmd.businessDate(), "post manual adjustment"
+			accountingPeriodJpaRepository, tenantId, command.businessDate(), "post manual adjustment"
 		);
-		adjustmentRepository.requireStoreOwnedByTenant(tenantId, cmd.storeId());
+		adjustmentRepository.requireStoreOwnedByTenant(tenantId, command.storeId());
 
 		Optional<TenantRuleSpecLoader.ResolvedTenantRule> resolvedRule =
-			ruleSpecLoader.findEffectiveRuleForBusinessDateOrLatest(tenantId, cmd.businessDate());
+			ruleSpecLoader.findEffectiveRuleForBusinessDateOrLatest(tenantId, command.businessDate());
 		int ruleVersion = resolvedRule.map(TenantRuleSpecLoader.ResolvedTenantRule::version).orElse(1);
 		SettlementRuleSpec.AccountCodeMapping accounts = resolvedRule
 			.map(rule -> rule.spec().accounts())
 			.orElseGet(SettlementRuleSpec.AccountCodeMapping::koreanStandardDefault);
 
-		String boundedDesc = truncate("[ADJUSTMENT|" + approvalMode + "|" + actor.label().trim() + "] " + cmd.reason().trim(), 500);
-		String boundedMemo = truncate(cmd.reason().trim(), 300);
-		String debitCode = cmd.debitAccountCode().trim();
-		String creditCode = cmd.creditAccountCode().trim();
+		String boundedDescription = truncate(
+			"[ADJUSTMENT|" + approvalMode + "|" + actor.label().trim() + "] " + command.reason().trim(),
+			500
+		);
+		String boundedMemo = truncate(command.reason().trim(), 300);
+		String debitCode = command.debitAccountCode().trim();
+		String creditCode = command.creditAccountCode().trim();
 
 		AccountingAdjustmentRepository.PersistedAdjustment persisted = adjustmentRepository.persistAdjustmentAtomically(
 			new AccountingAdjustmentRepository.ManualAdjustmentPostCommand(
 				tenantId,
-				cmd.storeId(),
-				cmd.businessDate(),
+				command.storeId(),
+				command.businessDate(),
 				ruleVersion,
-				ledgerIdemKey,
-				new AccountingAdjustmentRepository.AccountLabel(debitCode, cmd.debitAccountName().trim()),
-				new AccountingAdjustmentRepository.AccountLabel(creditCode, cmd.creditAccountName().trim()),
-				cmd.amountKrw(),
-				boundedDesc,
+				ledgerIdempotencyKey,
+				new AccountingAdjustmentRepository.AccountLabel(debitCode, command.debitAccountName().trim()),
+				new AccountingAdjustmentRepository.AccountLabel(creditCode, command.creditAccountName().trim()),
+				command.amountKrw(),
+				boundedDescription,
 				boundedMemo,
 				now
 			)
 		);
-		syncProjectionIfAvailable(tenantId, cmd, debitCode, creditCode, accounts, now);
-		recordAdjustmentAudit(tenantId, actor, persisted.ledgerEntryId(), cmd, approvalMode);
+		syncProjectionIfAvailable(tenantId, command, debitCode, creditCode, accounts, now);
+		recordAdjustmentAudit(tenantId, actor, persisted.ledgerEntryId(), command, approvalMode);
 		return new ManualAdjustmentTxResult(
 			new AccountingPeriodService.ManualAdjustmentResultView(
 				persisted.ledgerEntryId(),
 				persisted.voucherId(),
-				cmd.storeId(),
-				cmd.businessDate(),
-				cmd.amountKrw(),
+				command.storeId(),
+				command.businessDate(),
+				command.amountKrw(),
 				approvalMode,
 				false,
-				boundedDesc,
+				boundedDescription,
 				OffsetDateTime.ofInstant(now, ZoneOffset.UTC)
 			),
 			true
@@ -186,7 +209,7 @@ public class ManualAdjustmentService {
 
 	private void syncProjectionIfAvailable(
 		UUID tenantId,
-		AccountingPeriodService.CreateManualAdjustmentCommand cmd,
+		AccountingPeriodService.CreateManualAdjustmentCommand command,
 		String debitCode,
 		String creditCode,
 		SettlementRuleSpec.AccountCodeMapping accounts,
@@ -196,16 +219,16 @@ public class ManualAdjustmentService {
 			return;
 		}
 		var delta = AccountingSettlementProjectionRepository.ManualAdjustmentProjectionDelta.fromManualAdjustment(
-			debitCode, creditCode, cmd.amountKrw(), accounts
+			debitCode, creditCode, command.amountKrw(), accounts
 		);
-		settlementProjectionRepository.applyManualAdjustmentDelta(tenantId, cmd.storeId(), cmd.businessDate(), delta, now);
+		settlementProjectionRepository.applyManualAdjustmentDelta(tenantId, command.storeId(), command.businessDate(), delta, now);
 	}
 
 	private void recordAdjustmentAudit(
 		UUID tenantId,
 		AuthenticatedActor actor,
 		UUID ledgerEntryId,
-		AccountingPeriodService.CreateManualAdjustmentCommand cmd,
+		AccountingPeriodService.CreateManualAdjustmentCommand command,
 		String approvalMode
 	) {
 		securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.withActor(
@@ -215,7 +238,7 @@ public class ManualAdjustmentService {
 			"LEDGER_ENTRY",
 			ledgerEntryId.toString(),
 			SecurityAuditService.OUTCOME_SUCCESS,
-			"businessDate=" + cmd.businessDate() + ",amountKrw=" + cmd.amountKrw() + ",mode=" + approvalMode
+			"businessDate=" + command.businessDate() + ",amountKrw=" + command.amountKrw() + ",mode=" + approvalMode
 		));
 	}
 
@@ -246,10 +269,10 @@ public class ManualAdjustmentService {
 
 	private static boolean matchesBothAccounts(
 		List<LedgerLineEntity> existingLines,
-		AccountingPeriodService.CreateManualAdjustmentCommand cmd
+		AccountingPeriodService.CreateManualAdjustmentCommand command
 	) {
-		return hasLineAccount(existingLines, EntrySide.DEBIT, cmd.debitAccountCode().trim())
-			&& hasLineAccount(existingLines, EntrySide.CREDIT, cmd.creditAccountCode().trim());
+		return hasLineAccount(existingLines, EntrySide.DEBIT, command.debitAccountCode().trim())
+			&& hasLineAccount(existingLines, EntrySide.CREDIT, command.creditAccountCode().trim());
 	}
 
 	private static boolean hasLineAccount(List<LedgerLineEntity> lines, EntrySide side, String expectedCode) {

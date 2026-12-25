@@ -1,11 +1,11 @@
 // ---
-// title: settlebook-api/test/ingestion/YogiyoSimNormalizerPropertyAndUnitTest
+// title: settlebook-api/test/ingestion/infra/YogiyoSimNormalizerPropertyAndUnitTest
 // description: '요기요 시뮬레이터(YOGIYO_SIM) 봉투형 JSON 정규화기 단위·경계값·QuickTheories 속성 기반·PIT 변이 사멸 테스트'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 3번째 배달 플랫폼 요기요(YOGIYO_SIM)의 meta/shop/order 봉투형 웹훅 스키마가 임의 금액 조합과 비정상 페이로드
 //   경계값에서도 정확히 NormalizedDeliveryCommand로 정규화·차단되는지 구현 전 테스트 주도 개발(Red)로 먼저 고정해야 한다.
@@ -26,6 +26,7 @@ import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 class YogiyoSimNormalizerPropertyAndUnitTest {
@@ -107,7 +108,9 @@ class YogiyoSimNormalizerPropertyAndUnitTest {
 
 	@Test
 	void rejectsNullPayload() {
-		assertThatThrownBy(() -> normalizer.normalize(null))
+		assertThatThrownBy(() -> normalizer.normalize((JsonNode) null))
+			.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> normalizer.normalize((String) null))
 			.isInstanceOf(IllegalArgumentException.class);
 	}
 

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 외부 회계 시스템이 HTTP 200을 반환하면서 본문이나 externalVoucherNo를 누락하거나 128자를 초과할 때 회로 차단기가
 //   성공으로 오인하지 않고 실패로 집계해야 하며, 이미 OPEN인 회로 차단기에서 일괄 재전송이 불필요한 DB 조회를 생략해야 한다.
@@ -26,7 +26,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import com.settlebook.api.voucher.domain.AccountingVoucher;
 import com.settlebook.api.voucher.infra.AccountingErpClient;
 import com.settlebook.api.voucher.infra.ErpClientConfig;

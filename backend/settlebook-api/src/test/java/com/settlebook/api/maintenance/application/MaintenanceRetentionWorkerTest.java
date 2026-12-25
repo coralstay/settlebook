@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 스케줄러 또는 서버리스 관리자 유지보수 API(POST /api/v1/admin/maintenance/retention) 실행 중
 //   일부 정리 단계가 실패하더라도 나머지 단계와 파티션 점검이 계속 수행되고 구조화된 요약이 반환되어야 한다.
@@ -31,8 +31,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.settlebook.api.maintenance.api.MaintenanceController;
 import com.settlebook.api.maintenance.infra.MaintenanceRetentionRepository;
-import com.settlebook.api.tenancy.TenantContext;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.domain.TenantContext;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;

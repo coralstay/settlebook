@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 플랫폼 분기문 없이 스프링 빈으로 등록된 모든 정규화 어댑터를 안전하게 탐색해야 한다.
 // [동작] 기동 시 DeliveryPlatformNormalizer 빈 목록을 대문자 플랫폼 코드 불변 맵으로 색인하고,
@@ -20,9 +20,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.springframework.stereotype.Component;
 
-@Component
 public class DeliveryPlatformNormalizerRegistry {
 
 	private final Map<String, DeliveryPlatformNormalizer> normalizers;
@@ -30,7 +28,7 @@ public class DeliveryPlatformNormalizerRegistry {
 	public DeliveryPlatformNormalizerRegistry(List<DeliveryPlatformNormalizer> implementations) {
 		this.normalizers = implementations.stream()
 			.collect(Collectors.toUnmodifiableMap(
-				n -> n.platformCode().toUpperCase(Locale.ROOT),
+				normalizer -> normalizer.platformCode().toUpperCase(Locale.ROOT),
 				Function.identity()
 			));
 	}

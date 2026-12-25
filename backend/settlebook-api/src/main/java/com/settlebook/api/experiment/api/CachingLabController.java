@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] /labs/caching 콘솔에서 L4a Caffeine·L4b Valkey·L6 PostgreSQL 버퍼 히트율·Key-Only 무효화 이력을
 //   조회하고 관리자 권한으로 스탬피드·Key-Only 풀링·열린 금액 우회 벤치마크를 실행할 인가 API가 필요하다.
@@ -20,7 +20,7 @@ import com.settlebook.api.experiment.application.CachingLabService;
 import com.settlebook.api.experiment.application.CachingLabViews.CacheBenchmarkResultView;
 import com.settlebook.api.experiment.application.CachingLabViews.CachingTelemetryView;
 import com.settlebook.api.experiment.application.CachingLabViews.RunCacheBenchmarkRequest;
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

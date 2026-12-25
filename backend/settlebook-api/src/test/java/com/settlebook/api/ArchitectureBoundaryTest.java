@@ -1,20 +1,20 @@
 // ---
 // title: settlebook-api/test/ArchitectureBoundaryTest
-// description: '계층 경계·순수 공유 커널·DDD+JPA+jOOQ 책임 분리·모듈러 모놀리스 4개 컨텍스트 경계·DDD 의존성 역전·보안·무순환을 강제하는 ArchUnit 49규칙 테스트'
+// description: '계층 경계·순수 공유 커널·DDD+JPA+jOOQ 책임 분리·모듈러 모놀리스 4개 컨텍스트 경계·DDD 의존성 역전·보안·무순환을 강제하는 ArchUnit 52규칙 테스트'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
-// [왜] 정산 코어·공유 커널·풍부한 도메인 모델의 순수성, DDD+JPA(단건 쓰기·Persistable·@Version·@Immutable)+jOOQ(대량 대사/집합 쿼리·원시 SQL 문자열 금지) 경계,
-//   응용 서비스/워커/필터의 jOOQ·EntityManager·JdbcTemplate 우회 차단, 컨트롤러의 JPA 엔티티 누출 차단,
-//   부동소수점 화폐 금지, 보호 API @PreAuthorize 필수와 모듈 순환 의존을 빌드 시점에 자동 강제한다.
-// [동작] 준비: @AnalyzeClasses로 com.settlebook.api 운영 바이트코드 전체 스캔 →
-//   실행: 43개 @ArchTest 규칙 평가 →
-//   단언: 모든 아키텍처·영속성·보안 불변식 위반 0건 확인.
+// [왜] 정산 코어·공유 커널·모든 모듈 도메인 모델의 순수성, DDD+JPA(단건 쓰기·Persistable·@Version·@Immutable)+jOOQ(대량 대사/집합 쿼리·원시 SQL 금지) 경계,
+//   응용 계층의 인프라·전송·서블릿·암호화 직접 의존 차단, 소스 수준 정적 상수 임포트 우회 차단, 생성자 파라미터 상한(<=8),
+//   부동소수점 화폐 금지, 보호 API 메서드별 @PreAuthorize 필수와 모듈 순환 의존을 빌드 시점에 자동 강제한다.
+// [동작] 준비: @AnalyzeClasses로 com.settlebook.api 운영 바이트코드 전체 스캔 및 src/main/java 소스 임포트 스캔 →
+//   실행: 52개 @ArchTest 규칙 평가 →
+//   단언: 모든 아키텍처·영속성·보안·생성자 크기 불변식 위반 0건 확인.
 // [확인] 이 테스트 파일 자체 실행 통과(./gradlew :settlebook-api:check).
-// [한계] 정적 바이트코드 의존성만 검사하므로 런타임 @PreAuthorize SpEL 표현식 오타나 동적 리플렉션 우회,
+// [한계] 정적 바이트코드·소스 임포트 검사만 수행하므로 런타임 @PreAuthorize SpEL 표현식 오타나 동적 리플렉션 우회,
 //   그리고 테스트 코드 자체(DoNotIncludeTests)의 규칙 위반은 검출하지 않는다.
 
 package com.settlebook.api;
@@ -28,30 +28,31 @@ import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_USE_FIELD_INJECTION;
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_USE_JODATIME;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import com.settlebook.api.accounting.application.AccountingPeriodService;
-import com.settlebook.api.caching.domain.SharedKeyValueCachePort;
+import com.settlebook.api.accounting.application.ManualAdjustmentService;
 import com.settlebook.api.caching.application.TwoTierCacheService;
+import com.settlebook.api.caching.domain.SharedKeyValueCachePort;
+import com.settlebook.api.domain.AssignedIdEntity;
 import com.settlebook.api.domain.settlement.DailyStoreSettlementEntity;
-import com.settlebook.api.ingestion.domain.DailySettlementDelta;
+import com.settlebook.api.ingestion.api.DeliveryWebhookController;
 import com.settlebook.api.ingestion.application.DeliveryEventIngestionService;
-import com.settlebook.api.ingestion.domain.NormalizedOrder;
 import com.settlebook.api.maintenance.application.MaintenanceRetentionWorker;
 import com.settlebook.api.order.application.OrderService;
-import com.settlebook.api.outbox.domain.OutboxMessage;
 import com.settlebook.api.outbox.application.OutboxRelayWorker;
 import com.settlebook.api.reconciliation.application.ReconciliationService;
-import com.settlebook.api.reconciliation.domain.ReconciliationSnapshot;
 import com.settlebook.api.reconciliation.application.SettlementReportService;
 import com.settlebook.api.security.api.AuthController;
 import com.settlebook.api.security.api.JwksController;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
-import com.settlebook.api.voucher.infra.AccountingErpClient;
-import com.settlebook.api.voucher.domain.AccountingVoucher;
+import com.settlebook.api.tenancy.infra.JdbcTenantTransactionExecutor;
 import com.settlebook.api.voucher.application.VoucherDispatchService;
+import com.settlebook.api.voucher.infra.AccountingErpClient;
+import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaCall;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.domain.JavaField;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
@@ -76,9 +77,17 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.hibernate.annotations.Immutable;
 import org.jooq.DSLContext;
 import org.jooq.impl.DSL;
@@ -95,8 +104,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Automated ArchUnit 43-rule architectural guardrail enforcing DDD, JPA (Persistable/@Version/@Immutable),
- * jOOQ CQRS boundaries, Modular Monolith 4-context isolation, pure settlement core, zero floating-point money, and security invariants.
+ * Automated ArchUnit 52-rule architectural guardrail enforcing DDD-1 4-layer purity, JPA (Persistable/@Version/@Immutable),
+ * jOOQ CQRS boundaries, Modular Monolith 4-context isolation, source-level import hygiene, constructor budgets,
+ * pure settlement core, zero floating-point money, and method-level security invariants.
  */
 @AnalyzeClasses(
 	packages = "com.settlebook.api",
@@ -107,21 +117,70 @@ import org.springframework.web.bind.annotation.RestController;
 )
 class ArchitectureBoundaryTest {
 
+	private static final int MAX_SPRING_BEAN_CONSTRUCTOR_PARAMETERS = 8;
+
+	private static final Set<String> APPROVED_PUBLIC_AUTH_METHODS = Set.of("login", "refresh", "logout");
+
+	private static final Set<String> APPROVED_JOOQ_ADAPTERS = Set.of(
+		"AccountingSettlementProjectionRepository",
+		"AdminRepository",
+		"AcquisitionRepository",
+		"UxAnalyticsRepository",
+		"SecurityAuditRepository",
+		"CacheVersionRepository",
+		"ConcurrencyLabExperimentRepository",
+		"DeliveryEventIngestionRepository",
+		"MaintenanceRetentionRepository",
+		"OrderQueryRepository",
+		"OrderRefundQueryRepository",
+		"OutboxMessageRepository",
+		"ExternalReconciliationSourceRepository",
+		"LedgerQueryRepository",
+		"ReconciliationAggregationRepository",
+		"ReconciliationAuditRepository",
+		"SettlementReportRepository",
+		"VoucherQueryRepository"
+	);
+
+	private static final Pattern INFRA_IMPORT_PATTERN = Pattern.compile(
+		"^import\\s+(?:static\\s+)?com\\.settlebook\\.api\\.([a-z]+)\\.infra\\."
+	);
+
+	private static final List<String> FORBIDDEN_MODULE_DOMAIN_IMPORT_PREFIXES = List.of(
+		"org.springframework.stereotype.",
+		"org.springframework.beans.",
+		"org.springframework.web.",
+		"org.springframework.data.",
+		"org.springframework.jdbc.",
+		"io.swagger.",
+		"jakarta.validation.",
+		"jakarta.persistence.",
+		"org.jooq.",
+		"tools.jackson.",
+		"dev.openfeature.",
+		"com.settlebook.api.domain."
+	);
+
+	// Rule 1
 	@ArchTest
 	static final ArchRule noFieldInjection = NO_CLASSES_SHOULD_USE_FIELD_INJECTION;
 
+	// Rule 2
 	@ArchTest
 	static final ArchRule noStandardStreams = NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS;
 
+	// Rule 3
 	@ArchTest
 	static final ArchRule noJodaTime = NO_CLASSES_SHOULD_USE_JODATIME;
 
+	// Rule 4
 	@ArchTest
 	static final ArchRule noLegacyDateOrCalendar = noClasses()
 		.that().resideOutsideOfPackages("..jooq..", "..proto..")
 		.should().dependOnClassesThat().areAssignableTo(Date.class)
 		.orShould().dependOnClassesThat().areAssignableTo(Calendar.class);
 
+	// Rule 5
 	@ArchTest
 	static final ArchRule pureFunctionalSettlementCoreMustHaveZeroIoOrFrameworkLeakage = noClasses()
 		.that().resideInAnyPackage("..settlement.domain.engine..", "..settlement.domain.rule..")
@@ -132,12 +191,15 @@ class ArchitectureBoundaryTest {
 			"org.springframework.data..",
 			"org.springframework.web..",
 			"org.springframework.security..",
+			"org.springframework.stereotype..",
+			"org.springframework.beans..",
 			"com.settlebook.api.domain..",
 			"com.settlebook.api.outbox..",
 			"com.settlebook.api.voucher..",
 			"com.settlebook.api.ingestion.."
 		);
 
+	// Rule 6
 	@ArchTest
 	static final ArchRule noFloatingPointFieldsInSettlementCoreKernelOrDomain = fields()
 		.that().areDeclaredInClassesThat().resideInAnyPackage("..kernel..", "..settlement.domain..", "..domain..", "..order..")
@@ -146,26 +208,25 @@ class ArchitectureBoundaryTest {
 		.andShould().notHaveRawType(double.class)
 		.andShould().notHaveRawType(Double.class);
 
+	// Rule 7
 	@ArchTest
-	static final ArchRule domainEntitiesMustResideInDomainPackageAndDeclareTable = classes()
+	static final ArchRule domainEntitiesMustResideInApprovedPersistencePackagesAndDeclareTable = classes()
 		.that().areAnnotatedWith(Entity.class)
-		.should().resideInAPackage("..domain..")
+		.should().resideInAnyPackage("com.settlebook.api.domain..", "com.settlebook.api.*.infra.persistence..")
 		.andShould().beAnnotatedWith(Table.class);
 
+	// Rule 8
 	@ArchTest
 	static final ArchRule domainPackageMustNotDependOnOuterApplicationLayers = noClasses()
 		.that().resideInAPackage("com.settlebook.api.domain..")
 		.should().dependOnClassesThat().resideInAnyPackage(
-			"com.settlebook.api.security..",
-			"com.settlebook.api.ingestion..",
-			"com.settlebook.api.outbox..",
-			"com.settlebook.api.voucher..",
-			"com.settlebook.api.reconciliation..",
-			"com.settlebook.api.settlement.api..",
-			"com.settlebook.api.settlement.application..",
+			"com.settlebook.api.*.api..",
+			"com.settlebook.api.*.application..",
+			"com.settlebook.api.*.infra..",
 			"com.settlebook.api.config.."
 		);
 
+	// Rule 9
 	@ArchTest
 	static final ArchRule controllersMustNotBypassServiceLayerToTouchPersistence = noClasses()
 		.that().areAnnotatedWith(RestController.class)
@@ -174,21 +235,38 @@ class ArchitectureBoundaryTest {
 		.orShould().dependOnClassesThat().areAssignableTo(EntityManager.class)
 		.orShould().dependOnClassesThat().haveSimpleNameEndingWith("Repository");
 
+	// Rule 10
 	@ArchTest
 	static final ArchRule externalAccountingErpClientMustOnlyBeAccessedByVoucherBoundary = noClasses()
 		.that().resideOutsideOfPackage("..voucher..")
 		.should().dependOnClassesThat().areAssignableTo(AccountingErpClient.class);
 
+	// Rule 11
 	@ArchTest
 	static final ArchRule everyProtectedApiControllerEndpointMustDeclareExplicitPreAuthorize = methods()
 		.that().areDeclaredInClassesThat().areAnnotatedWith(RestController.class)
-		.and().areDeclaredInClassesThat().areNotAssignableTo(AuthController.class)
 		.and().areDeclaredInClassesThat().areNotAssignableTo(JwksController.class)
-		.and().areDeclaredInClassesThat().resideOutsideOfPackage("..ingestion..")
+		.and().areDeclaredInClassesThat().areNotAssignableTo(DeliveryWebhookController.class)
 		.and().arePublic()
 		.and().areMetaAnnotatedWith(RequestMapping.class)
-		.should().beAnnotatedWith(PreAuthorize.class);
+		.should(new ArchCondition<>("declare @PreAuthorize unless explicitly allowlisted as public auth endpoint") {
+			@Override
+			public void check(JavaMethod method, ConditionEvents events) {
+				if (method.isAnnotatedWith(PreAuthorize.class)) {
+					return;
+				}
+				boolean isAllowlistedPublicAuth = method.getOwner().isAssignableTo(AuthController.class)
+					&& APPROVED_PUBLIC_AUTH_METHODS.contains(method.getName());
+				if (!isAllowlistedPublicAuth) {
+					events.add(SimpleConditionEvent.violated(
+						method,
+						method.getFullName() + " must declare @PreAuthorize"
+					));
+				}
+			}
+		});
 
+	// Rule 12
 	@ArchTest
 	static void topLevelModulesMustBeFreeOfCycles(JavaClasses importedClasses) {
 		slices()
@@ -197,18 +275,16 @@ class ArchitectureBoundaryTest {
 			.check(importedClasses);
 	}
 
+	// Rule 13
 	@ArchTest
 	static final ArchRule sharedKernelMustHaveZeroFrameworkOrAppDependencies = classes()
 		.that().resideInAPackage("..kernel..")
 		.should().onlyDependOnClassesThat().resideInAnyPackage("java..", "com.settlebook.api.kernel..");
 
+	// Rule 14
 	@ArchTest
 	static final ArchRule domainModelsMustHaveZeroPersistenceWebOrFrameworkLeakage = noClasses()
-		.that().areAssignableTo(AccountingVoucher.class)
-		.or().areAssignableTo(OutboxMessage.class)
-		.or().areAssignableTo(ReconciliationSnapshot.class)
-		.or().areAssignableTo(NormalizedOrder.class)
-		.or().areAssignableTo(DailySettlementDelta.class)
+		.that().resideInAPackage("com.settlebook.api.*.domain..")
 		.should().dependOnClassesThat().resideInAnyPackage(
 			"org.jooq..",
 			"jakarta.persistence..",
@@ -216,6 +292,7 @@ class ArchitectureBoundaryTest {
 			"tools.jackson.."
 		);
 
+	// Rule 15
 	@ArchTest
 	static final ArchRule applicationServicesMustDelegateSqlToRepositoryAdapters = noClasses()
 		.that().areAssignableTo(DeliveryEventIngestionService.class)
@@ -226,6 +303,7 @@ class ArchitectureBoundaryTest {
 		.or().areAssignableTo(MaintenanceRetentionWorker.class)
 		.should().dependOnClassesThat().areAssignableTo(DSLContext.class);
 
+	// Rule 16
 	@ArchTest
 	static final ArchRule jpaAssociationsMustEnforceLazyFetch = fields()
 		.that().areDeclaredInClassesThat().areAnnotatedWith(Entity.class)
@@ -250,26 +328,31 @@ class ArchitectureBoundaryTest {
 			}
 		});
 
+	// Rule 17
 	@ArchTest
 	static final ArchRule applicationServicesMustNotDependOnRawJdbcTemplateOrEntityManager = noClasses()
 		.that().areAnnotatedWith(Service.class)
+		.or().resideInAPackage("com.settlebook.api.*.application..")
 		.should().dependOnClassesThat().areAssignableTo(JdbcTemplate.class)
 		.orShould().dependOnClassesThat().areAssignableTo(NamedParameterJdbcTemplate.class)
 		.orShould().dependOnClassesThat().areAssignableTo(EntityManager.class)
 		.orShould().dependOnClassesThat().areAssignableTo(DSLContext.class);
 
+	// Rule 18
 	@ArchTest
 	static final ArchRule singleAggregateLedgerPostingWriteAdapterMustUseJpaOnly = noClasses()
 		.that().haveSimpleName("LedgerPostingRepository")
 		.should().dependOnClassesThat().areAssignableTo(DSLContext.class)
 		.orShould().dependOnClassesThat().areAssignableTo(JdbcTemplate.class);
 
+	// Rule 19
 	@ArchTest
 	static final ArchRule repositoriesMustNotBypassJpaOrJooqWithRawJdbcTemplate = noClasses()
 		.that().areAnnotatedWith(Repository.class)
 		.should().dependOnClassesThat().areAssignableTo(JdbcTemplate.class)
 		.orShould().dependOnClassesThat().areAssignableTo(NamedParameterJdbcTemplate.class);
 
+	// Rule 20
 	@ArchTest
 	static final ArchRule openFeatureLayerMustStayDecoupledFromPersistenceAdapters = noClasses()
 		.that().resideInAPackage("..feature..")
@@ -280,18 +363,16 @@ class ArchitectureBoundaryTest {
 			"org.springframework.data.."
 		);
 
+	// Rule 21
 	@ArchTest
 	static final ArchRule jpaEntitiesAndRichDomainModelsMustNeverExposePublicSetters = noMethods()
 		.that().areDeclaredInClassesThat().areAnnotatedWith(Entity.class)
-		.or().areDeclaredInClassesThat().areAssignableTo(AccountingVoucher.class)
-		.or().areDeclaredInClassesThat().areAssignableTo(OutboxMessage.class)
-		.or().areDeclaredInClassesThat().areAssignableTo(ReconciliationSnapshot.class)
-		.or().areDeclaredInClassesThat().areAssignableTo(NormalizedOrder.class)
-		.or().areDeclaredInClassesThat().areAssignableTo(DailySettlementDelta.class)
+		.or().areDeclaredInClassesThat().resideInAPackage("com.settlebook.api.*.domain..")
 		.and().arePublic()
 		.should().haveNameMatching("set[A-Z].*")
-		.because("JPA entities and rich domain models must forbid @Data/@Setter and mutate state only through intention-revealing domain methods");
+		.because("JPA entities and all module domain models must forbid @Data/@Setter and mutate state only through intention-revealing domain methods");
 
+	// Rule 22
 	@ArchTest
 	static final ArchRule jpaEntitiesMustDeclareProtectedNoArgConstructor = classes()
 		.that().areAnnotatedWith(Entity.class)
@@ -299,9 +380,11 @@ class ArchitectureBoundaryTest {
 			@Override
 			public void check(JavaClass item, ConditionEvents events) {
 				boolean hasProtectedNoArg = item.getConstructors().stream()
-					.anyMatch(c -> c.getRawParameterTypes().isEmpty() && c.getModifiers().contains(JavaModifier.PROTECTED));
+					.anyMatch(constructor -> constructor.getRawParameterTypes().isEmpty()
+						&& constructor.getModifiers().contains(JavaModifier.PROTECTED));
 				boolean hasPublicNoArg = item.getConstructors().stream()
-					.anyMatch(c -> c.getRawParameterTypes().isEmpty() && c.getModifiers().contains(JavaModifier.PUBLIC));
+					.anyMatch(constructor -> constructor.getRawParameterTypes().isEmpty()
+						&& constructor.getModifiers().contains(JavaModifier.PUBLIC));
 				if (!hasProtectedNoArg || hasPublicNoArg) {
 					events.add(SimpleConditionEvent.violated(
 						item,
@@ -311,6 +394,7 @@ class ArchitectureBoundaryTest {
 			}
 		});
 
+	// Rule 23
 	@ArchTest
 	static final ArchRule allInstanceFieldsMustBePrivate = fields()
 		.that().areDeclaredInClassesThat().resideOutsideOfPackages("..jooq..", "..proto..")
@@ -320,9 +404,10 @@ class ArchitectureBoundaryTest {
 		.because("Every object must encapsulate its state strictly via private fields and receive collaborators through constructor injection");
 
 	// =========================================================================
-	// Rules 24-36: Strict DDD + JPA (Persistable/@Version/@Immutable) + jOOQ CQRS
+	// Rules 24-37: Strict DDD + JPA (Persistable/@Version/@Immutable) + jOOQ CQRS
 	// =========================================================================
 
+	// Rule 24
 	@ArchTest
 	static final ArchRule domainPackageMustNotDependOnJooqOrWeb = noClasses()
 		.that().resideInAPackage("com.settlebook.api.domain..")
@@ -333,18 +418,21 @@ class ArchitectureBoundaryTest {
 		)
 		.because("Domain aggregate entities and Spring Data JPA repositories must stay decoupled from jOOQ projections and HTTP web layers");
 
+	// Rule 25
 	@ArchTest
 	static final ArchRule controllersMustNeverReferenceJpaEntities = noClasses()
 		.that().areAnnotatedWith(RestController.class)
 		.should().dependOnClassesThat().areAnnotatedWith(Entity.class)
 		.because("Controllers must exchange immutable DTO records rather than exposing JPA entities");
 
+	// Rule 26
 	@ArchTest
 	static final ArchRule assignedIdJpaEntitiesMustImplementPersistable = classes()
 		.that().areAnnotatedWith(Entity.class)
 		.should().beAssignableTo(Persistable.class)
 		.because("Assigned-ID JPA entities must implement Persistable so Spring Data save() emits INSERT without an extra SELECT-before-INSERT round-trip");
 
+	// Rule 27
 	@ArchTest
 	static final ArchRule jpaEntitiesAndEmbeddablesMustDeclareEqualsAndHashCode = classes()
 		.that().areAnnotatedWith(Entity.class)
@@ -353,14 +441,14 @@ class ArchitectureBoundaryTest {
 			@Override
 			public void check(JavaClass item, ConditionEvents events) {
 				boolean hasEquals = item.getAllMethods().stream()
-					.anyMatch(m -> m.getName().equals("equals")
-						&& m.getRawParameterTypes().size() == 1
-						&& m.getRawParameterTypes().get(0).isEquivalentTo(Object.class)
-						&& !m.getOwner().isEquivalentTo(Object.class));
+					.anyMatch(method -> method.getName().equals("equals")
+						&& method.getRawParameterTypes().size() == 1
+						&& method.getRawParameterTypes().get(0).isEquivalentTo(Object.class)
+						&& !method.getOwner().isEquivalentTo(Object.class));
 				boolean hasHashCode = item.getAllMethods().stream()
-					.anyMatch(m -> m.getName().equals("hashCode")
-						&& m.getRawParameterTypes().isEmpty()
-						&& !m.getOwner().isEquivalentTo(Object.class));
+					.anyMatch(method -> method.getName().equals("hashCode")
+						&& method.getRawParameterTypes().isEmpty()
+						&& !method.getOwner().isEquivalentTo(Object.class));
 				if (!hasEquals || !hasHashCode) {
 					events.add(SimpleConditionEvent.violated(
 						item,
@@ -370,6 +458,7 @@ class ArchitectureBoundaryTest {
 			}
 		});
 
+	// Rule 28
 	@ArchTest
 	static final ArchRule jpaEntitiesMustNotUseOrdinalEnumMapping = fields()
 		.that().areDeclaredInClassesThat().areAnnotatedWith(Entity.class)
@@ -387,6 +476,7 @@ class ArchitectureBoundaryTest {
 		})
 		.allowEmptyShould(true);
 
+	// Rule 29
 	@ArchTest
 	static final ArchRule appendOnlyJpaEntitiesMustDeclareHibernateImmutable = classes()
 		.that().areAnnotatedWith(Entity.class)
@@ -394,10 +484,10 @@ class ArchitectureBoundaryTest {
 			@Override
 			public void check(JavaClass item, ConditionEvents events) {
 				List<JavaField> columnFields = item.getFields().stream()
-					.filter(f -> f.isAnnotatedWith(Column.class))
+					.filter(field -> field.isAnnotatedWith(Column.class))
 					.toList();
 				if (!columnFields.isEmpty()
-					&& columnFields.stream().allMatch(f -> !f.getAnnotationOfType(Column.class).updatable())
+					&& columnFields.stream().allMatch(field -> !field.getAnnotationOfType(Column.class).updatable())
 					&& !item.isAnnotatedWith(Immutable.class)) {
 					events.add(SimpleConditionEvent.violated(
 						item,
@@ -407,6 +497,7 @@ class ArchitectureBoundaryTest {
 			}
 		});
 
+	// Rule 30
 	@ArchTest
 	static final ArchRule mutableJpaEntitiesMustDeclareOptimisticVersion = classes()
 		.that().areAnnotatedWith(Entity.class)
@@ -416,7 +507,7 @@ class ArchitectureBoundaryTest {
 			@Override
 			public void check(JavaClass item, ConditionEvents events) {
 				boolean hasVersion = item.getAllFields().stream()
-					.anyMatch(f -> f.isAnnotatedWith(Version.class));
+					.anyMatch(field -> field.isAnnotatedWith(Version.class));
 				if (!hasVersion) {
 					events.add(SimpleConditionEvent.violated(
 						item,
@@ -426,14 +517,16 @@ class ArchitectureBoundaryTest {
 			}
 		});
 
+	// Rule 31
 	@ArchTest
 	static final ArchRule onlyTenantTransactionExecutorMayUseJdbcTemplate = noClasses()
-		.that().areNotAssignableTo(TenantTransactionExecutor.class)
+		.that().areNotAssignableTo(JdbcTenantTransactionExecutor.class)
 		.and().resideOutsideOfPackages("..jooq..", "..proto..")
 		.should().dependOnClassesThat().areAssignableTo(JdbcTemplate.class)
 		.orShould().dependOnClassesThat().areAssignableTo(NamedParameterJdbcTemplate.class)
-		.because("Only TenantTransactionExecutor may invoke JdbcTemplate (for PostgreSQL set_config/advisory lock plumbing)");
+		.because("Only JdbcTenantTransactionExecutor may invoke JdbcTemplate (for PostgreSQL set_config/advisory lock plumbing)");
 
+	// Rule 32
 	@ArchTest
 	static final ArchRule jpaRepositoriesMustNotUseNativeSqlQueries = methods()
 		.that().areDeclaredInClassesThat().areAssignableTo(org.springframework.data.repository.Repository.class)
@@ -450,14 +543,15 @@ class ArchitectureBoundaryTest {
 			}
 		});
 
+	// Rule 33
 	@ArchTest
 	static final ArchRule modifyingJpaQueriesMustSetClearAndFlushAutomatically = methods()
 		.that().areAnnotatedWith(Modifying.class)
 		.should(new ArchCondition<>("set clearAutomatically=true and flushAutomatically=true to keep Hibernate L1 cache coherent") {
 			@Override
 			public void check(JavaMethod method, ConditionEvents events) {
-				Modifying mod = method.getAnnotationOfType(Modifying.class);
-				if (!mod.clearAutomatically() || !mod.flushAutomatically()) {
+				Modifying modifyingAnnotation = method.getAnnotationOfType(Modifying.class);
+				if (!modifyingAnnotation.clearAutomatically() || !modifyingAnnotation.flushAutomatically()) {
 					events.add(SimpleConditionEvent.violated(
 						method,
 						method.getFullName() + " must declare @Modifying(clearAutomatically = true, flushAutomatically = true)"
@@ -466,6 +560,7 @@ class ArchitectureBoundaryTest {
 			}
 		});
 
+	// Rule 34
 	@ArchTest
 	static final ArchRule jooqMustNotUseRawSqlStringFragments = classes()
 		.that().resideOutsideOfPackages("..jooq..", "..proto..")
@@ -499,13 +594,26 @@ class ArchitectureBoundaryTest {
 			}
 		});
 
+	// Rule 35
 	@ArchTest
-	static final ArchRule jooqDmlRestrictedToApprovedBulkAndProjectionAdapters = noClasses()
-		.that().haveSimpleName("LedgerPostingRepository")
-		.or().haveSimpleName("AccountingAdjustmentRepository")
-		.should().dependOnClassesThat().areAssignableTo(DSLContext.class)
-		.because("Single-aggregate ledger and accounting adjustment write adapters must remain pure Spring Data JPA");
+	static final ArchRule jooqDmlRestrictedToApprovedBulkAndProjectionAdapters = classes()
+		.that().resideOutsideOfPackages("..jooq..", "..proto..")
+		.should(new ArchCondition<>("depend on jOOQ DSLContext only inside explicitly approved infra repository adapters") {
+			@Override
+			public void check(JavaClass item, ConditionEvents events) {
+				boolean dependsOnDslContext = item.getDirectDependenciesFromSelf().stream()
+					.anyMatch(dependency -> dependency.getTargetClass().isAssignableTo(DSLContext.class));
+				if (dependsOnDslContext && !APPROVED_JOOQ_ADAPTERS.contains(item.getSimpleName())) {
+					events.add(SimpleConditionEvent.violated(
+						item,
+						item.getFullName() + " depends on jOOQ DSLContext but is not in APPROVED_JOOQ_ADAPTERS"
+					));
+				}
+			}
+		})
+		.because("jOOQ DSLContext access must stay strictly allowlisted to approved bulk, read-model, and projection infra adapters");
 
+	// Rule 36
 	@ArchTest
 	static final ArchRule allWorkersFiltersAndServicesMustNotTouchDslOrEntityManager = noClasses()
 		.that().haveSimpleNameEndingWith("Service")
@@ -513,12 +621,13 @@ class ArchitectureBoundaryTest {
 		.or().haveSimpleNameEndingWith("Listener")
 		.or().haveSimpleNameEndingWith("Seeder")
 		.or().haveSimpleNameEndingWith("Filter")
-		.and().areNotAssignableTo(TenantTransactionExecutor.class)
+		.or().resideInAPackage("com.settlebook.api.*.application..")
 		.should().dependOnClassesThat().areAssignableTo(DSLContext.class)
 		.orShould().dependOnClassesThat().areAssignableTo(EntityManager.class)
 		.orShould().dependOnClassesThat().areAssignableTo(JdbcTemplate.class)
 		.orShould().dependOnClassesThat().areAssignableTo(NamedParameterJdbcTemplate.class);
 
+	// Rule 37
 	@ArchTest
 	static final ArchRule servletFiltersMustNotInjectSpringDataRepositoriesDirectly = noClasses()
 		.that().haveSimpleNameEndingWith("Filter")
@@ -529,6 +638,7 @@ class ArchitectureBoundaryTest {
 	// Rules 38-43: Modular Monolith 4-Bounded-Context Boundaries (ADR-0005)
 	// =========================================================================
 
+	// Rule 38
 	@ArchTest
 	static final ArchRule growthAndExperimentationMustNotDependOnSettlementCoreOrOps = noClasses()
 		.that().resideInAPackage("..analytics..")
@@ -546,6 +656,7 @@ class ArchitectureBoundaryTest {
 		)
 		.because("Growth & Experimentation (analytics) must remain decoupled from Settlement Core and Admin/Lab modules (ADR-0005)");
 
+	// Rule 39
 	@ArchTest
 	static final ArchRule settlementCoreMustNotDependOnGrowthOrExperimentLab = noClasses()
 		.that().resideInAnyPackage(
@@ -560,12 +671,14 @@ class ArchitectureBoundaryTest {
 		.should().dependOnClassesThat().resideInAnyPackage("..analytics..", "..experiment..")
 		.because("Settlement Core must never depend on UX analytics or engineering experiment modules (ADR-0005)");
 
+	// Rule 40
 	@ArchTest
 	static final ArchRule identityAndTenantMustNotDependOnGrowthOrExperimentLab = noClasses()
 		.that().resideInAnyPackage("..security..", "..admin..", "..tenancy..", "..feature..")
 		.should().dependOnClassesThat().resideInAnyPackage("..analytics..", "..experiment..")
 		.because("Identity & Tenant context communicates with Growth & Experimentation exclusively via ports and pure kernel events (ADR-0005)");
 
+	// Rule 41
 	@ArchTest
 	static final ArchRule auditContextMustRemainLeafServiceWithoutBusinessContextDependencies = noClasses()
 		.that().resideInAPackage("..audit..")
@@ -583,6 +696,7 @@ class ArchitectureBoundaryTest {
 		)
 		.because("Security Audit is a cross-cutting leaf service and must not depend on upstream business contexts (ADR-0005)");
 
+	// Rule 42
 	@ArchTest
 	static final ArchRule kernelDomainEventsMustBeImmutableRecordsWithZeroFrameworkDependencies = classes()
 		.that().resideInAPackage("..kernel.event..")
@@ -590,38 +704,40 @@ class ArchitectureBoundaryTest {
 		.andShould().onlyDependOnClassesThat().resideInAnyPackage("java..", "com.settlebook.api.kernel..")
 		.because("Cross-context domain events in kernel.event must be pure Java immutable records (ADR-0005)");
 
+	// Rule 43
 	@ArchTest
 	static final ArchRule growthAndExperimentationMustOnlyAccessOwnAnalyticsPersistence = noClasses()
 		.that().resideInAPackage("..analytics..")
-		.should().dependOnClassesThat().resideInAnyPackage(
-			"..domain.tenant..",
-			"..domain.auth..",
-			"..domain.settlement..",
-			"..domain.ledger..",
-			"..domain.order..",
-			"..domain.voucher..",
-			"..domain.outbox..",
-			"..domain.audit.."
+		.should().dependOnClassesThat(
+			JavaClass.Predicates.resideInAPackage("com.settlebook.api.domain..")
+				.and(DescribedPredicate.not(JavaClass.Predicates.assignableTo(AssignedIdEntity.class)))
 		)
-		.because("Growth & Experimentation (analytics) must access only domain.analytics persistence and read tenant metadata through TenantDirectoryLookup (ADR-0005)");
+		.because("Growth & Experimentation (analytics) owns its persistence under analytics.infra.persistence and must never touch shared domain.* business entities (ADR-0005)");
 
 	// =========================================================================
 	// Rules 44-45: End-to-End Financial Caching Safety Boundaries (ADR-0007)
 	// =========================================================================
 
+	// Rule 44
 	@ArchTest
 	static final ArchRule openFinancialServicesMustNeverUseApplicationCache = noClasses()
 		.that().areAssignableTo(OrderService.class)
+		.or().haveSimpleName("OrderPartialRefundService")
 		.or().areAssignableTo(DeliveryEventIngestionService.class)
+		.or().haveSimpleName("CompletedOrderIngestionHandler")
+		.or().haveSimpleName("CancelledOrderIngestionHandler")
 		.or().areAssignableTo(ReconciliationService.class)
 		.or().areAssignableTo(AccountingPeriodService.class)
+		.or().areAssignableTo(ManualAdjustmentService.class)
 		.or().areAssignableTo(VoucherDispatchService.class)
+		.or().haveSimpleName("DailyStoreBatchVoucherService")
 		.or().areAssignableTo(SettlementReportService.class)
 		.should().dependOnClassesThat().areAssignableTo(TwoTierCacheService.class)
 		.orShould().dependOnClassesThat().areAssignableTo(SharedKeyValueCachePort.class)
 		.orShould().dependOnClassesThat().areAssignableTo(Cacheable.class)
-		.because("Open financial ledger, order, reconciliation, accounting period, and voucher services must never cache mutable financial data (ADR-0007)");
+		.because("Open financial ledger, order, refund, ingestion, reconciliation, accounting period, and voucher services must never cache mutable financial data (ADR-0007)");
 
+	// Rule 45
 	@ArchTest
 	static final ArchRule cachingPackageMustRemainLeafInfrastructure = noClasses()
 		.that().resideInAPackage("..caching..")
@@ -641,9 +757,10 @@ class ArchitectureBoundaryTest {
 		.because("Caching infrastructure must remain a pure leaf package with zero upward dependencies on business contexts (ADR-0007)");
 
 	// =========================================================================
-	// Rules 46-48: DDD-1 Package Layering & Dependency Inversion (ADR-0008)
+	// Rules 46-52: Strict DDD-1 Package Layering, DIP & Cognitive Budgets (ADR-0008)
 	// =========================================================================
 
+	// Rule 46
 	@ArchTest
 	static final ArchRule moduleDomainLayersMustStayPureAndEnforceDependencyInversion = noClasses()
 		.that().resideInAPackage("com.settlebook.api.*.domain..")
@@ -651,14 +768,22 @@ class ArchitectureBoundaryTest {
 			"com.settlebook.api.*.api..",
 			"com.settlebook.api.*.application..",
 			"com.settlebook.api.*.infra..",
+			"com.settlebook.api.domain..",
 			"jakarta.persistence..",
+			"jakarta.validation..",
+			"io.swagger..",
 			"org.jooq..",
 			"org.springframework.web..",
 			"org.springframework.data..",
-			"org.springframework.jdbc.."
+			"org.springframework.jdbc..",
+			"org.springframework.stereotype..",
+			"org.springframework.beans..",
+			"tools.jackson..",
+			"dev.openfeature.."
 		)
-		.because("Module-internal domain packages must depend on neither outer api/application/infra layers nor persistence/web frameworks (ADR-0008)");
+		.because("Module-internal domain packages must stay pure Java with zero framework, serialization, validation, OpenAPI, or persistence dependencies (ADR-0008)");
 
+	// Rule 47
 	@ArchTest
 	static final ArchRule crossModuleInfrastructureAdaptersMustRemainEncapsulated = classes()
 		.that().resideInAPackage("com.settlebook.api..")
@@ -689,17 +814,120 @@ class ArchitectureBoundaryTest {
 		})
 		.because("Each module's infra adapters (jOOQ repositories, external HTTP/gRPC/Valkey clients, filters) must stay private to that module (ADR-0008)");
 
+	// Rule 48
 	@ArchTest
 	static final ArchRule apiAndInfraLayersMustNotDependDirectlyOnEachOther = noClasses()
 		.that().resideInAPackage("com.settlebook.api.*.api..")
 		.should().dependOnClassesThat().resideInAPackage("com.settlebook.api.*.infra..")
 		.because("Presentation api controllers must route through application services rather than directly invoking infra adapters (ADR-0008)");
 
+	// Rule 49
 	@ArchTest
 	static final ArchRule infraAdaptersMustNotDependOnPresentationApiLayer = noClasses()
 		.that().resideInAPackage("com.settlebook.api.*.infra..")
 		.should().dependOnClassesThat().resideInAPackage("com.settlebook.api.*.api..")
 		.because("Infrastructure adapters must never depend upward on HTTP presentation controllers (ADR-0008)");
+
+	// Rule 50
+	@ArchTest
+	static final ArchRule moduleApplicationLayersMustNotDependOnTransportServletCryptoOrSdkInfra = noClasses()
+		.that().resideInAPackage("com.settlebook.api.*.application..")
+		.should().dependOnClassesThat().resideInAnyPackage(
+			"jakarta.servlet..",
+			"org.springframework.web.context..",
+			"com.google.cloud.spring.pubsub..",
+			"javax.crypto..",
+			"com.github.benmanes.caffeine.."
+		)
+		.orShould().dependOnClassesThat().haveFullyQualifiedName("org.springframework.web.client.RestClient")
+		.orShould().dependOnClassesThat().haveFullyQualifiedName("dev.openfeature.sdk.FeatureProvider")
+		.orShould().dependOnClassesThat().haveFullyQualifiedName("org.springframework.security.oauth2.jwt.JwtEncoder")
+		.because("Application services must delegate servlet, HTTP client, Pub/Sub, crypto, local cache, OpenFeature SPI, and JWT encoding to infra ports (ADR-0008)");
+
+	// Rule 51
+	@ArchTest
+	static void sourceImportsMustRespectCrossModuleInfraAndDomainBoundaries(JavaClasses importedClasses) throws IOException {
+		assertThat(importedClasses).isNotEmpty();
+		Path sourceRoot = Path.of("src/main/java/com/settlebook/api");
+		assertThat(sourceRoot).exists();
+		List<String> violations = new ArrayList<>();
+		try (Stream<Path> javaFiles = Files.walk(sourceRoot)) {
+			for (Path javaFile : javaFiles.filter(path -> path.toString().endsWith(".java")).sorted().toList()) {
+				collectSourceImportViolations(sourceRoot, javaFile, violations);
+			}
+		}
+		assertThat(violations)
+			.as("Source-level import scan must catch compile-time constant inlining bypasses across infra and domain boundaries")
+			.isEmpty();
+	}
+
+	// Rule 52
+	@ArchTest
+	static final ArchRule springServiceAndControllerConstructorsMustStayBounded = classes()
+		.that().areAnnotatedWith(Service.class)
+		.or().areAnnotatedWith(RestController.class)
+		.should(new ArchCondition<>("keep every constructor at or below " + MAX_SPRING_BEAN_CONSTRUCTOR_PARAMETERS + " parameters") {
+			@Override
+			public void check(JavaClass item, ConditionEvents events) {
+				for (JavaConstructor constructor : item.getConstructors()) {
+					int parameterCount = constructor.getRawParameterTypes().size();
+					if (parameterCount > MAX_SPRING_BEAN_CONSTRUCTOR_PARAMETERS) {
+						events.add(SimpleConditionEvent.violated(
+							item,
+							item.getFullName() + " constructor has " + parameterCount
+								+ " parameters (max " + MAX_SPRING_BEAN_CONSTRUCTOR_PARAMETERS + ")"
+						));
+					}
+				}
+			}
+		})
+		.because("Bounded constructor dependency counts prevent god-service sprawl and preserve cognitive readability (ADR-0008)");
+
+	private static void collectSourceImportViolations(Path sourceRoot, Path javaFile, List<String> violations) throws IOException {
+		Path relative = sourceRoot.relativize(javaFile);
+		if (relative.getNameCount() < 2) {
+			return;
+		}
+		String sourceModule = relative.getName(0).toString();
+		if (Set.of("config", "jooq", "proto", "domain", "kernel").contains(sourceModule)) {
+			return;
+		}
+		String sourceLayer = relative.getNameCount() >= 3 ? relative.getName(1).toString() : "";
+		List<String> lines = Files.readAllLines(javaFile);
+		for (int lineIndex = 0; lineIndex < lines.size(); lineIndex++) {
+			String trimmed = lines.get(lineIndex).trim();
+			if (!trimmed.startsWith("import ")) {
+				continue;
+			}
+			checkSingleSourceImport(relative, lineIndex + 1, sourceModule, sourceLayer, trimmed, violations);
+		}
+	}
+
+	private static void checkSingleSourceImport(
+		Path relative,
+		int lineNumber,
+		String sourceModule,
+		String sourceLayer,
+		String importLine,
+		List<String> violations
+	) {
+		Matcher infraMatcher = INFRA_IMPORT_PATTERN.matcher(importLine);
+		if (infraMatcher.find()) {
+			String targetModule = infraMatcher.group(1);
+			if (!targetModule.equals(sourceModule)) {
+				violations.add(relative + ":" + lineNumber + " cross-module infra import: " + importLine);
+			} else if ("api".equals(sourceLayer)) {
+				violations.add(relative + ":" + lineNumber + " api->infra import: " + importLine);
+			}
+		}
+		if ("domain".equals(sourceLayer)) {
+			for (String forbiddenPrefix : FORBIDDEN_MODULE_DOMAIN_IMPORT_PREFIXES) {
+				if (importLine.contains(forbiddenPrefix)) {
+					violations.add(relative + ":" + lineNumber + " impure module domain import: " + importLine);
+				}
+			}
+		}
+	}
 
 	private static String extractTopLevelModule(String packageName) {
 		String prefix = "com.settlebook.api.";

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 건당 정액 로열티 계산을 독립 1급 전략 클래스로 분리해 레지스트리 변경 없이 전략 조합과 테스트를 가능하게 한다.
 // [동작] 로열티 기준 매출이 0원보다 크면 정책의 fixedFeePerOrderKrw를 반환하고, 0원 이하면 0원을 반환한다.
@@ -14,9 +14,7 @@
 
 package com.settlebook.api.settlement.domain.rule;
 
-import org.springframework.stereotype.Component;
 
-@Component
 public class FixedPerOrderRoyaltyStrategy implements RoyaltyStrategy {
 
 	@Override

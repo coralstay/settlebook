@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-24'
+updated_date: '2026-12-25'
 ---
 
 # 01. 백엔드 · 데이터베이스 · 메시징 (`settlebook`)
@@ -116,7 +116,7 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 | [`backend/settlebook-api/src/main/java/com/settlebook/api/voucher/infra/AccountingErpClient.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/voucher/infra/AccountingErpClient.java) | @HttpExchange·@PostExchange·@GetExchange 선언적 외부 ERP 클라이언트 |
 | [`backend/settlebook-api/src/main/java/com/settlebook/api/voucher/infra/ErpClientConfig.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/voucher/infra/ErpClientConfig.java) | RestClient + JdkClientHttpRequestFactory + HttpServiceProxyFactory 배선 |
 | [`backend/settlebook-api/src/main/java/com/settlebook/api/config/GlobalExceptionHandler.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/config/GlobalExceptionHandler.java) | @RestControllerAdvice + RFC 9457 ProblemDetail 표준 오류 직렬화 |
-| [`backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/TenantTransactionExecutor.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/TenantTransactionExecutor.java) | TransactionTemplate 기반 REQUIRES_NEW·REPEATABLE_READ 격리 실행 |
+| [`backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/infra/JdbcTenantTransactionExecutor.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/infra/JdbcTenantTransactionExecutor.java) | TransactionTemplate 기반 REQUIRES_NEW·REPEATABLE_READ 격리 실행 |
 
 ### 공식 문서 세부 기술 절
 
@@ -275,7 +275,7 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 | :--- | :--- |
 | [`backend/settlebook-api/src/main/resources/db/migration/V1__init_settlement_ledger.sql`](../../backend/settlebook-api/src/main/resources/db/migration/V1__init_settlement_ledger.sql) | 월별 RANGE 선언적 파티셔닝 + DEFERRABLE INITIALLY DEFERRED 복식부기 균형 트리거 |
 | [`backend/settlebook-api/src/main/resources/db/migration/V2__enable_row_level_security.sql`](../../backend/settlebook-api/src/main/resources/db/migration/V2__enable_row_level_security.sql) | NOBYPASSRLS 앱 역할(settlebook_app) + fail-closed current_app_tenant_id() RLS 정책 |
-| [`backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/TenantTransactionExecutor.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/TenantTransactionExecutor.java) | SET LOCAL ROLE settlebook_app + set_config('app.current_tenant_id', ?, true) |
+| [`backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/infra/JdbcTenantTransactionExecutor.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/infra/JdbcTenantTransactionExecutor.java) | SET LOCAL ROLE settlebook_app + set_config('app.current_tenant_id', ?, true) |
 | [`backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ReconciliationService.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ReconciliationService.java) | pg_try_advisory_xact_lock(hashtextextended(...)) 트랜잭션 단위 동시 대사 직렬화 |
 
 ### 공식 문서 세부 기술 절
@@ -398,7 +398,7 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 | 파일 경로 | 적용 내용 |
 | :--- | :--- |
 | [`backend/settlebook-api/src/main/java/com/settlebook/api/outbox/infra/PubSubVoucherEventPublisher.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/outbox/infra/PubSubVoucherEventPublisher.java) | PubSubTemplate.publish() + tenantId/voucherId 속성 부여 및 10초 발행 확인 |
-| [`backend/settlebook-api/src/main/java/com/settlebook/api/outbox/application/PubSubVoucherSubscriber.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/outbox/application/PubSubVoucherSubscriber.java) | ApplicationReadyEvent 구독 등록 및 일시 오류/독성 메시지 명시적 ack/nack |
+| [`backend/settlebook-api/src/main/java/com/settlebook/api/outbox/infra/PubSubVoucherSubscriber.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/outbox/infra/PubSubVoucherSubscriber.java) | ApplicationReadyEvent 구독 등록 및 일시 오류/독성 메시지 명시적 ack/nack |
 | [`backend/settlebook-api/src/main/java/com/settlebook/api/config/GcpEmulatorConfig.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/config/GcpEmulatorConfig.java) | 로컬 Pub/Sub 에뮬레이터용 NoCredentialsProvider 및 토픽·구독 멱등 생성 |
 
 ### 공식 문서 세부 기술 절
@@ -481,7 +481,7 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 | :--- | :--- |
 | [`backend/lombok.config`](../../backend/lombok.config) | addLombokGeneratedAnnotation=true(JaCoCo/PITest 제외) 및 @NonNull IllegalArgumentException 매핑 |
 | [`backend/settlebook-api/src/main/java/com/settlebook/api/security/api/AuthController.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/api/AuthController.java) | JSpecify @Nullable + Jakarta @Valid/@NotBlank/@Email/@Size 조합 |
-| [`backend/external-simulator/src/main/java/com/settlebook/simulator/erp/AccountingErpController.java`](../../backend/external-simulator/src/main/java/com/settlebook/simulator/erp/AccountingErpController.java) | 중첩 @Valid·@NotEmpty·@Min(1) 외부 시뮬레이터 요청 검증 |
+| [`backend/external-simulator/src/main/java/com/settlebook/simulator/erp/api/AccountingErpController.java`](../../backend/external-simulator/src/main/java/com/settlebook/simulator/erp/api/AccountingErpController.java) | 중첩 @Valid·@NotEmpty·@Min(1) 외부 시뮬레이터 요청 검증 |
 
 ### 공식 문서 세부 기술 절
 
@@ -513,7 +513,7 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 | :--- | :--- |
 | [`backend/settlebook-api/build.gradle.kts`](../../backend/settlebook-api/build.gradle.kts) | dev.openfeature:sdk:1.23.0 의존성 선언 |
 | [`backend/settlebook-api/src/main/java/com/settlebook/api/feature/infra/OpenFeatureConfig.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/feature/infra/OpenFeatureConfig.java) | OpenFeatureAPI 공급자 등록, AuditTelemetryHook 바인딩 및 Client 빈 구성 |
-| [`backend/settlebook-api/src/main/java/com/settlebook/api/feature/application/ProgrammableOpenFeatureProvider.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/feature/application/ProgrammableOpenFeatureProvider.java) | Java 25 sealed ActivationRule 기반 $0/월 인프로세스 FeatureProvider 구현 |
+| [`backend/settlebook-api/src/main/java/com/settlebook/api/feature/infra/ProgrammableOpenFeatureProvider.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/feature/infra/ProgrammableOpenFeatureProvider.java) | Java 25 sealed ActivationRule 기반 $0/월 인프로세스 FeatureProvider 구현 |
 | [`backend/settlebook-api/src/main/java/com/settlebook/api/feature/application/FeatureFlagService.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/feature/application/FeatureFlagService.java) | EvaluationContext 조합·Boolean 평가·클라이언트 역량 응답 제공 |
 
 ### 공식 문서 세부 기술 절

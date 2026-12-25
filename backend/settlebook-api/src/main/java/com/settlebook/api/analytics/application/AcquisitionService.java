@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 비인증 공개 방문자의 UTM·Referrer 유입과 로그인 시점 신원 연결(Identity Stitching)을 안전하게 정규화하고
 //   테넌트 행 수준 보안(RLS) 안에서 격리 저장·집계해야 B2B·B2C 공용 유입 퍼널 분석이 가능하다.
@@ -18,12 +18,12 @@
 package com.settlebook.api.analytics.application;
 
 import com.settlebook.api.analytics.infra.AcquisitionRepository;
-import com.settlebook.api.domain.analytics.AcquisitionTouchEntity;
-import com.settlebook.api.domain.analytics.VisitorIdentityLinkEntity;
+import com.settlebook.api.analytics.infra.persistence.AcquisitionTouchEntity;
+import com.settlebook.api.analytics.infra.persistence.VisitorIdentityLinkEntity;
 import com.settlebook.api.feature.domain.TenantUiProfileLookup;
 import com.settlebook.api.kernel.event.UserAuthenticatedEvent;
-import com.settlebook.api.tenancy.TenantDirectoryLookup;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.domain.TenantDirectoryLookup;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;

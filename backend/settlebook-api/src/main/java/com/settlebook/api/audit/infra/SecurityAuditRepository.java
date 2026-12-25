@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 관리자가 개인정보의 안전성 확보조치 기준 제8조 제2항에 따라 접속·권한 변경·다운로드 이력을
 //   카테고리·결과·기간 조건으로 신속히 점검할 수 있어야 하며, 서비스 계층은 jOOQ DSLContext에 직접 의존할 수 없다.
@@ -79,19 +79,19 @@ public class SecurityAuditRepository {
 			.where(condition)
 			.orderBy(SECURITY_AUDIT_LOGS.CREATED_AT.desc(), SECURITY_AUDIT_LOGS.ID.desc())
 			.limit(limit)
-			.fetch(r -> new SecurityAuditService.SecurityAuditLogView(
-				r.get(SECURITY_AUDIT_LOGS.ID),
-				r.get(SECURITY_AUDIT_LOGS.ACTOR_USER_ID),
-				r.get(SECURITY_AUDIT_LOGS.ACTOR_EMAIL_MASKED),
-				r.get(SECURITY_AUDIT_LOGS.ACTOR_ROLE),
-				r.get(SECURITY_AUDIT_LOGS.EVENT_CATEGORY),
-				r.get(SECURITY_AUDIT_LOGS.ACTION),
-				r.get(SECURITY_AUDIT_LOGS.TARGET_TYPE),
-				r.get(SECURITY_AUDIT_LOGS.TARGET_ID),
-				r.get(SECURITY_AUDIT_LOGS.OUTCOME),
-				r.get(SECURITY_AUDIT_LOGS.CLIENT_IP),
-				r.get(SECURITY_AUDIT_LOGS.DETAIL),
-				r.get(SECURITY_AUDIT_LOGS.CREATED_AT)
+			.fetch(auditRecord -> new SecurityAuditService.SecurityAuditLogView(
+				auditRecord.get(SECURITY_AUDIT_LOGS.ID),
+				auditRecord.get(SECURITY_AUDIT_LOGS.ACTOR_USER_ID),
+				auditRecord.get(SECURITY_AUDIT_LOGS.ACTOR_EMAIL_MASKED),
+				auditRecord.get(SECURITY_AUDIT_LOGS.ACTOR_ROLE),
+				auditRecord.get(SECURITY_AUDIT_LOGS.EVENT_CATEGORY),
+				auditRecord.get(SECURITY_AUDIT_LOGS.ACTION),
+				auditRecord.get(SECURITY_AUDIT_LOGS.TARGET_TYPE),
+				auditRecord.get(SECURITY_AUDIT_LOGS.TARGET_ID),
+				auditRecord.get(SECURITY_AUDIT_LOGS.OUTCOME),
+				auditRecord.get(SECURITY_AUDIT_LOGS.CLIENT_IP),
+				auditRecord.get(SECURITY_AUDIT_LOGS.DETAIL),
+				auditRecord.get(SECURITY_AUDIT_LOGS.CREATED_AT)
 			));
 	}
 

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 각 테넌트 관리자가 코드 재배포 없이 자체 브랜드 표시명·강조색·공개 포털 문구·기본 홈 경로·메뉴 ON/OFF 권한을
 //   안전하게 갱신하고, OpenFeature 기능 평가와 공개 진입 포털에 즉시 반영할 수 있어야 한다.
@@ -28,7 +28,7 @@ import com.settlebook.api.domain.tenant.TenantUiProfileEntity;
 import com.settlebook.api.domain.tenant.TenantUiProfileJpaRepository;
 import com.settlebook.api.feature.domain.FeatureKey;
 import com.settlebook.api.feature.domain.TenantUiProfileLookup;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;

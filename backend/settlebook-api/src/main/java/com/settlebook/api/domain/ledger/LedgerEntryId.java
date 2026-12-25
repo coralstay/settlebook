@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-25'
 // ---
 // [왜] PostgreSQL 선언적 범위 파티셔닝(PARTITION BY RANGE (business_date)) 테이블은 파티션 키인
 //   business_date를 기본 키에 포함해야 하므로 JPA 엔티티에서도 (id, business_date) 복합 키 타입이
@@ -54,11 +54,11 @@ public class LedgerEntryId implements Serializable {
 	}
 
 	@Override
-	public boolean equals(Object o) {
-		if (this == o) {
+	public boolean equals(Object other) {
+		if (this == other) {
 			return true;
 		}
-		if (!(o instanceof LedgerEntryId that)) {
+		if (!(other instanceof LedgerEntryId that)) {
 			return false;
 		}
 		return Objects.equals(id, that.id) && Objects.equals(businessDate, that.businessDate);

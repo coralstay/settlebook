@@ -1,5 +1,5 @@
 // ---
-// title: settlebook-api/test/settlement/engine/SettlementPropertyBasedTest
+// title: settlebook-api/test/settlement/domain/engine/SettlementPropertyBasedTest
 // description: 'QuickTheories 속성 기반 테스트로 무작위·경계 정산 입력에 대한 차대변 균형·0원 유실·역분개 상계·전표 상태 불변식을 검증'
 // authors: [coralstay]
 // license: Apache-2.0

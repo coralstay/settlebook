@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] Next.js 콘솔이 하드코딩된 분기 대신 서버 단일 정본 capabilities 응답을 받아 유저·테넌트별 화면을
 //   안전하게 조립하고, 개발 전용 기능 엔드포인트가 운영에서 403으로 차단됨을 계약 수준에서 보장한다.
@@ -21,7 +21,7 @@ import com.settlebook.api.feature.application.FeatureFlagService;
 import com.settlebook.api.feature.application.FeatureStrategyRouter;
 import com.settlebook.api.feature.domain.FeatureKey;
 import com.settlebook.api.feature.domain.RequiresFeature;
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -80,7 +80,7 @@ public class CapabilitiesController {
 			.resolve(featureFlagService.buildContext(tenantId, role, cohortHeader, Map.of()));
 		Map<String, Object> body = strategy.buildPayload(
 			view,
-			featureFlagService.provider().getMetadata().getName()
+			featureFlagService.providerName()
 		);
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] AdminService 안에 9종 이상의 DTO 레코드가 혼재하면 파일 길이가 비대해지고 서비스 조율 흐름이 가려지므로
 //   리팩터링 2판·굿 코드 배드 코드의 모듈 분리 원칙에 따라 불변 응답 계약을 전용 뷰 클래스로 분리한다.
@@ -17,13 +17,14 @@
 
 package com.settlebook.api.admin.application;
 
+import com.settlebook.api.admin.domain.AdminSecretMasker;
 import com.settlebook.api.audit.application.SecurityAuditService;
 import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;
 import com.settlebook.api.domain.tenant.StoreEntity;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleEntity;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.kernel.ContractGuards;
-import com.settlebook.api.security.application.WebhookSecretCipher;
+import com.settlebook.api.security.application.WebhookSecretProtector;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -132,8 +133,8 @@ public final class AdminViews {
 			ContractGuards.requireNonBlank(maskedSecret, "maskedSecret");
 		}
 
-		static WebhookSecretSummaryView from(TenantWebhookSecretEntity entity, WebhookSecretCipher cipher) {
-			String plaintext = cipher.decrypt(entity.getSecretKey());
+		static WebhookSecretSummaryView from(TenantWebhookSecretEntity entity, WebhookSecretProtector secretProtector) {
+			String plaintext = secretProtector.decrypt(entity.getSecretKey());
 			return new WebhookSecretSummaryView(
 				entity.getId(),
 				entity.getPlatformCode(),

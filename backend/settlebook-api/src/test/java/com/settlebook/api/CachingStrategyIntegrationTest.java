@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 설계한 6계층 캐싱 전략(보안 헤더, 다중 테넌트 격리, 마감 월 캐시 vs 열린 금액 우회, Valkey Key-Only 무효화+풀링,
 //   20스레드 스탬피드 단일 비행, Valkey 장애 시 L6 폴백, 1,000ms 읽기 타임아웃 Fail-Fast 503, afterCommit 롤백 안전성)이
@@ -37,6 +37,7 @@ import com.settlebook.api.caching.infra.CacheVersionRepository;
 import com.settlebook.api.caching.application.CachingTelemetry;
 import com.settlebook.api.caching.domain.CdnTagPurgePort;
 import com.settlebook.api.caching.application.TwoTierCacheService;
+import com.settlebook.api.caching.infra.CaffeineLocalCacheStore;
 import com.settlebook.api.caching.infra.ValkeySharedKeyValueCacheAdapter;
 import com.settlebook.api.domain.tenant.StoreEntity;
 import com.settlebook.api.domain.tenant.StoreRepository;
@@ -46,7 +47,7 @@ import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.application.TenantRuleService;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -270,10 +271,16 @@ class CachingStrategyIntegrationTest {
 				ValkeySharedKeyValueCacheAdapter adapterB = new ValkeySharedKeyValueCacheAdapter(valkeyUri, 150L, channel)
 			) {
 				TwoTierCacheService nodeA = new TwoTierCacheService(
-					"api-node-a", adapterA, null, null, null, Clock.systemUTC(), CachingTelemetry.CachingOptions.defaults()
+					new TwoTierCacheService.CacheRuntimeCollaborators(
+						"api-node-a", new CaffeineLocalCacheStore(), adapterA, null, null, null, Clock.systemUTC()
+					),
+					CachingTelemetry.CachingOptions.defaults()
 				);
 				TwoTierCacheService nodeB = new TwoTierCacheService(
-					"api-node-b", adapterB, null, null, null, Clock.systemUTC(), CachingTelemetry.CachingOptions.defaults()
+					new TwoTierCacheService.CacheRuntimeCollaborators(
+						"api-node-b", new CaffeineLocalCacheStore(), adapterB, null, null, null, Clock.systemUTC()
+					),
+					CachingTelemetry.CachingOptions.defaults()
 				);
 
 				UUID tenantId = UUID.randomUUID();

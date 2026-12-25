@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] ExperimentLabService(890줄)에 동시성(C1~C3)과 3자 대사(R1~R4) 시나리오가 모두 몰려 있어
 //   파일 길이(480줄)와 메서드 길이(65줄)·순환 복잡도(7) 기준을 초과했다.
@@ -25,8 +25,8 @@ import static com.settlebook.api.experiment.infra.scenario.LabConcurrencyHarness
 import static com.settlebook.api.experiment.infra.scenario.LabConcurrencyHarness.awaitLatchOrThrow;
 import static com.settlebook.api.experiment.infra.scenario.LabConcurrencyHarness.percentile;
 
-import com.settlebook.api.experiment.application.ExperimentSimulatorAdapter.ErpTelemetrySnapshot;
-import com.settlebook.api.experiment.application.ExperimentSimulatorAdapter;
+import com.settlebook.api.experiment.application.ExperimentSimulatorPort.ErpTelemetrySnapshot;
+import com.settlebook.api.experiment.application.ExperimentSimulatorPort;
 import com.settlebook.api.experiment.application.ExperimentViews.ScenarioExecutionResultView;
 import com.settlebook.api.experiment.application.LabSimulatorSessionGuard;
 import com.settlebook.api.experiment.infra.scenario.EphemeralLabTenantFixtureFactory.SeededLabStore;
@@ -71,7 +71,7 @@ public class ConcurrencyExperimentScenarios {
 	private final ReconciliationService reconciliationService;
 	private final SettlementReportService reportService;
 	private final CircuitBreaker accountingErpCircuitBreaker;
-	private final ExperimentSimulatorAdapter simulatorAdapter;
+	private final ExperimentSimulatorPort simulatorAdapter;
 	private final Clock clock;
 
 	public ScenarioExecutionResultView runC1() {

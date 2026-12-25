@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 월 누적 매출 경계를 걸치는 다중 구간 누진 로열티 알고리즘을 독립 1급 전략 클래스로 캡슐화한다.
 // [동작] 구간 상한 오름차순으로 정렬한 뒤 monthToDateSalesKrw 커서를 전진시키며 각 구간 슬라이스와 최상위 요율을 적용한다.
@@ -16,9 +16,7 @@ package com.settlebook.api.settlement.domain.rule;
 
 import java.util.Comparator;
 import java.util.List;
-import org.springframework.stereotype.Component;
 
-@Component
 public class TieredProgressiveRoyaltyStrategy implements RoyaltyStrategy {
 
 	@Override

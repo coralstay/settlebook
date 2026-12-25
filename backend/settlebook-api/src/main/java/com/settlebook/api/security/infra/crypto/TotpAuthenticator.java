@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 개인정보의 안전성 확보조치 기준 제6조 제2항(외부 접속 2차 인증)과 OWASP 다중 인증 기준을 유료 외부
 //   라이브러리나 클라우드 비용 없이 표준 RFC 6238(TOTP) + 1회용 복구코드로 안전하게 구현해야 한다.
@@ -204,8 +204,8 @@ public final class TotpAuthenticator {
 		try {
 			MessageDigest digest = MessageDigest.getInstance("SHA-256");
 			return HEX.formatHex(digest.digest(normalized.getBytes(StandardCharsets.UTF_8)));
-		} catch (GeneralSecurityException ex) {
-			throw new IllegalStateException("SHA-256 unavailable", ex);
+		} catch (GeneralSecurityException digestException) {
+			throw new IllegalStateException("SHA-256 unavailable", digestException);
 		}
 	}
 
@@ -261,8 +261,8 @@ public final class TotpAuthenticator {
 		StringBuilder out = new StringBuilder((data.length * 8 + 4) / 5);
 		int buffer = 0;
 		int bitsLeft = 0;
-		for (byte b : data) {
-			buffer = (buffer << 8) | (b & 0xFF);
+		for (byte base32Byte : data) {
+			buffer = (buffer << 8) | (base32Byte & 0xFF);
 			bitsLeft += 8;
 			while (bitsLeft >= 5) {
 				bitsLeft -= 5;
@@ -321,8 +321,8 @@ public final class TotpAuthenticator {
 			Mac mac = Mac.getInstance("HmacSHA1");
 			mac.init(new SecretKeySpec(key, "HmacSHA1"));
 			return mac.doFinal(message);
-		} catch (GeneralSecurityException ex) {
-			throw new IllegalStateException("HmacSHA1 unavailable", ex);
+		} catch (GeneralSecurityException macException) {
+			throw new IllegalStateException("HmacSHA1 unavailable", macException);
 		}
 	}
 

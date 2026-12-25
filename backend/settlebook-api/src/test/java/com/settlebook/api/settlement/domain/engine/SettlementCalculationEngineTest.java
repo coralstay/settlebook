@@ -1,5 +1,5 @@
 // ---
-// title: settlebook-api/test/settlement/engine/SettlementCalculationEngineTest
+// title: settlebook-api/test/settlement/domain/engine/SettlementCalculationEngineTest
 // description: '3개 프랜차이즈 테넌트 정산 프로파일과 역분개 0원 상계를 검증하는 순수 단위 테스트'
 // authors: [coralstay]
 // license: Apache-2.0

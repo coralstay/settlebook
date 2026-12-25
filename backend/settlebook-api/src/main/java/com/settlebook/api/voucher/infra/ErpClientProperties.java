@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 환경별 회계 시스템 주소, 네트워크 타임아웃, 전표 최대 시도 횟수, 회로 차단기 민감도를 코드 변경 없이 제어해야 한다.
 // [동작] settlebook.erp 접두사 설정을 불변 레코드로 바인딩하고 누락·비양수·범위 초과(0초·음수 타임아웃, 100% 초과·NaN 실패율, 비정상 URI)를
@@ -90,7 +90,7 @@ public record ErpClientProperties(
 			return ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
 				&& uri.getHost() != null
 				&& !uri.getHost().isBlank();
-		} catch (IllegalArgumentException ex) {
+		} catch (IllegalArgumentException exception) {
 			return false;
 		}
 	}

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] AuthService에서 로그인·토큰 회전 책임과 인증 완료 후 자가 보안 관리(비밀번호 변경·TOTP 등록/해제·
 //   다중 기기 세션 통제) 책임을 분리해 단일 책임 원칙과 가독성을 확보해야 한다.
@@ -24,7 +24,7 @@ import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
 import com.settlebook.api.kernel.PasswordPolicyValidator;
 import com.settlebook.api.security.infra.crypto.TotpAuthenticator;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -39,7 +39,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -59,35 +58,31 @@ public class AccountSecurityService {
 	private final RefreshTokenRevocationService revocationService;
 	private final PasswordEncoder passwordEncoder;
 	private final JwtTokenService jwtTokenService;
-	private final WebhookSecretCipher secretCipher;
-	private final TenantTransactionExecutor tenantTx;
+	private final WebhookSecretProtector secretCipher;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final TransactionTemplate transactionTemplate;
 	private final Clock clock;
 
 	public AccountSecurityService(
 		SessionTokenService sessionTokenService,
 		SecondFactorVerificationService secondFactorService,
-		UserRepository userRepository,
-		RefreshTokenRepository refreshTokenRepository,
-		RefreshTokenRevocationService revocationService,
+		SecurityPersistenceCollaborators persistence,
+		SecurityRuntimeCollaborators runtime,
 		PasswordEncoder passwordEncoder,
 		JwtTokenService jwtTokenService,
-		WebhookSecretCipher secretCipher,
-		TenantTransactionExecutor tenantTx,
-		PlatformTransactionManager transactionManager,
-		Clock clock
+		WebhookSecretProtector secretCipher
 	) {
 		this.sessionTokenService = sessionTokenService;
 		this.secondFactorService = secondFactorService;
-		this.userRepository = userRepository;
-		this.refreshTokenRepository = refreshTokenRepository;
-		this.revocationService = revocationService;
+		this.userRepository = persistence.userRepository();
+		this.refreshTokenRepository = persistence.refreshTokenRepository();
+		this.revocationService = persistence.revocationService();
 		this.passwordEncoder = passwordEncoder;
 		this.jwtTokenService = jwtTokenService;
 		this.secretCipher = secretCipher;
-		this.tenantTx = tenantTx;
-		this.transactionTemplate = new TransactionTemplate(transactionManager);
-		this.clock = clock;
+		this.tenantTransactionExecutor = runtime.tenantTransactionExecutor();
+		this.transactionTemplate = runtime.transactionTemplate();
+		this.clock = runtime.clock();
 	}
 
 	@Transactional(readOnly = true)
@@ -145,7 +140,7 @@ public class AccountSecurityService {
 		int[] revokedHolder = {0};
 
 		AuthService.AuthTokens freshTokens = transactionTemplate.execute(status -> {
-			tenantTx.acquireAdvisoryXactLock("user-sessions:" + userId);
+			tenantTransactionExecutor.acquireAdvisoryXactLock("user-sessions:" + userId);
 			UserEntity locked = userRepository.findForUpdateById(userId)
 				.orElseThrow(() -> new NoSuchElementException("User not found: " + userId));
 			locked.changePassword(encodedNewPassword, now);
@@ -296,7 +291,7 @@ public class AccountSecurityService {
 	public int logoutAllSessions(@NonNull UUID userId) {
 		Instant now = clock.instant();
 		Integer revoked = transactionTemplate.execute(status -> {
-			tenantTx.acquireAdvisoryXactLock("user-sessions:" + userId);
+			tenantTransactionExecutor.acquireAdvisoryXactLock("user-sessions:" + userId);
 			return refreshTokenRepository.revokeAllActiveByUserId(userId, now);
 		});
 		int count = revoked != null ? revoked : 0;

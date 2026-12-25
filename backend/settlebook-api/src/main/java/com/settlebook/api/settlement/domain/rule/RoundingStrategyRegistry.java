@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 정산 엔진 본체에 반올림 분기문을 두지 않고, 새 반올림 전략 빈 추가 시 레지스트리 코드를 수정하지 않는 개방-폐쇄 원칙을 적용한다.
 // [동작] List<RoundingStrategy> 생성자 주입으로 EnumMap 불변 복사본을 구성하고, 중복 모드 등록을 방지하며 resolve로 조회한다.
@@ -17,15 +17,11 @@ package com.settlebook.api.settlement.domain.rule;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
 
-@Component
 public class RoundingStrategyRegistry {
 
 	private final Map<SettlementRuleSpec.RoundingMode, RoundingStrategy> strategies;
 
-	@Autowired
 	public RoundingStrategyRegistry(List<RoundingStrategy> strategyBeans) {
 		EnumMap<SettlementRuleSpec.RoundingMode, RoundingStrategy> map =
 			new EnumMap<>(SettlementRuleSpec.RoundingMode.class);

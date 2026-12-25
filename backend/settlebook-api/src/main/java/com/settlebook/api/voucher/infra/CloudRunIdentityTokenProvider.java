@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] Cloud Run 내부 IAM 신원 토큰 발급·만료 파싱·출발지 검증 로직을 ErpClientConfig에서 분리해
 //   단일 책임과 순환 복잡도 상한(CC <= 7)을 유지해야 한다.
@@ -177,7 +177,7 @@ final class CloudRunIdentityTokenProvider {
 			long expEpochSeconds = Long.parseLong(matcher.group(1));
 			Instant safeExpiry = Instant.ofEpochSecond(expEpochSeconds).minusSeconds(60);
 			return safeExpiry.isAfter(now) ? safeExpiry : now.plusSeconds(10);
-		} catch (IllegalArgumentException ex) {
+		} catch (IllegalArgumentException exception) {
 			return fallback;
 		}
 	}

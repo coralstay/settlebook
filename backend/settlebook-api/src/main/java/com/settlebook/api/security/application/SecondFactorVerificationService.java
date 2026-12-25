@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] AuthService와 AccountSecurityService가 중복·상호 참조하던 TOTP 2차 인증 검증, 복구 코드 JSON 직렬화,
 //   5회 연속 실패 계정 잠금 로직을 독립 서비스로 분리해 단일 책임과 낮은 인지부하를 확보해야 한다.
@@ -16,6 +16,7 @@
 
 package com.settlebook.api.security.application;
 
+import com.settlebook.api.security.infra.crypto.WebhookSecretCipher;
 import com.settlebook.api.audit.application.SecurityAuditService;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 외부 회계 전사적 자원 관리 시스템의 지연·장애가 데이터베이스 커넥션 풀 고갈로 전파되지 않게 트랜잭션 경계를 격리하고,
 //   상태 전이 규칙은 AccountingVoucher 도메인 객체에, 외부 ERP HTTP 호출은 ErpVoucherGateway에,
@@ -20,7 +20,7 @@ package com.settlebook.api.voucher.application;
 
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.VoucherStatus;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import com.settlebook.api.voucher.domain.AccountingVoucher;
 import com.settlebook.api.voucher.infra.ErpVoucherGateway;
 import com.settlebook.api.voucher.infra.VoucherCommandRepository;
@@ -63,7 +63,7 @@ public class VoucherDispatchService {
 	private final VoucherQueryRepository voucherQueryRepository;
 	private final DailyStoreBatchVoucherService dailyStoreBatchVoucherService;
 	private final ErpVoucherGateway erpVoucherGateway;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final Clock clock;
 	private final @Nullable MeterRegistry meterRegistry;
 
@@ -76,7 +76,7 @@ public class VoucherDispatchService {
 		VoucherQueryRepository voucherQueryRepository,
 		DailyStoreBatchVoucherService dailyStoreBatchVoucherService,
 		ErpVoucherGateway erpVoucherGateway,
-		TenantTransactionExecutor tenantTx,
+		TenantTransactionExecutor tenantTransactionExecutor,
 		Clock clock,
 		@Nullable MeterRegistry meterRegistry
 	) {
@@ -84,7 +84,7 @@ public class VoucherDispatchService {
 		this.voucherQueryRepository = voucherQueryRepository;
 		this.dailyStoreBatchVoucherService = dailyStoreBatchVoucherService;
 		this.erpVoucherGateway = erpVoucherGateway;
-		this.tenantTx = tenantTx;
+		this.tenantTransactionExecutor = tenantTransactionExecutor;
 		this.clock = clock;
 		this.meterRegistry = meterRegistry;
 	}
@@ -143,7 +143,7 @@ public class VoucherDispatchService {
 		@Nullable LocalDate businessDate
 	) {
 		VoucherStatus statusFilter = (status != null && !status.isBlank()) ? VoucherStatus.fromCode(status) : null;
-		return tenantTx.executeAsTenantReadOnly(
+		return tenantTransactionExecutor.executeAsTenantReadOnly(
 			tenantId, () -> voucherQueryRepository.listViews(statusFilter, businessDate)
 		);
 	}
@@ -155,7 +155,7 @@ public class VoucherDispatchService {
 	private List<DispatchOutcome> executeReplayBatch(UUID tenantId) {
 		OffsetDateTime stalePendingCutoff = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
 			.minusMinutes(STALE_PENDING_REPLAY_MINUTES);
-		List<UUID> voucherIds = tenantTx.executeAsTenant(
+		List<UUID> voucherIds = tenantTransactionExecutor.executeAsTenant(
 			tenantId,
 			() -> voucherQueryRepository.findReplayableVoucherIds(MAX_REPLAY_BATCH, stalePendingCutoff)
 		);
@@ -183,7 +183,7 @@ public class VoucherDispatchService {
 
 	private DispatchOutcome executeDispatch(UUID tenantId, UUID voucherId) {
 		// Step 1: Reconstitute rich AccountingVoucher + balanced ERP payload inside a short RLS transaction
-		VoucherCommandRepository.VoucherDispatchBundle dispatchBundle = tenantTx.executeAsTenant(
+		VoucherCommandRepository.VoucherDispatchBundle dispatchBundle = tenantTransactionExecutor.executeAsTenant(
 			tenantId,
 			() -> voucherCommandRepository.findForDispatch(tenantId, voucherId)
 		).orElseThrow(() -> new NoSuchElementException("Accounting voucher not found: " + voucherId));
@@ -293,7 +293,7 @@ public class VoucherDispatchService {
 	}
 
 	private DispatchOutcome applyLockedTransition(UUID tenantId, UUID voucherId, Consumer<AccountingVoucher> mutator) {
-		return tenantTx.executeAsTenant(tenantId, () -> {
+		return tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
 			AccountingVoucher fresh = voucherCommandRepository.findByIdForUpdate(voucherId)
 				.orElseThrow(() -> new NoSuchElementException("Accounting voucher not found: " + voucherId));
 			if (fresh.isAlreadySent()) {

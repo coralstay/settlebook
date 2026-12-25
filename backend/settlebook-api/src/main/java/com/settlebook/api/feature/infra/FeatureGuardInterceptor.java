@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 컨트롤러 메서드 실행 전 단계에서 테넌트·역할별 기능 권한을 일괄 검증해 미허용 API 호출을 차단하고,
 //   개발·프리뷰 환경 응답이 검색 엔진에 색인되지 않도록 X-Robots-Tag 헤더를 자동 부착한다.
@@ -17,7 +17,7 @@ package com.settlebook.api.feature.infra;
 
 import com.settlebook.api.feature.application.FeatureFlagService;
 import com.settlebook.api.feature.domain.RequiresFeature;
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.UUID;

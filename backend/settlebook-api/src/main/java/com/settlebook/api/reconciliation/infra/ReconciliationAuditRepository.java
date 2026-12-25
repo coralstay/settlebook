@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 1계층 대사 스냅샷 및 2계층 외부 차집합 감사 원장의 저장·조회 책임을 다중 테이블 집계 쿼리와 분리해
 //   각 어댑터의 크기와 복잡도를 낮춰야 한다.
@@ -233,8 +233,8 @@ public class ReconciliationAuditRepository {
 				return List.of("MATCHED");
 			}
 			return raw.stream().map(String::valueOf).toList();
-		} catch (JacksonException ex) {
-			log.error("Corrupted external reconciliation reasonCodes JSONB diffId={}", diffId, ex);
+		} catch (JacksonException exception) {
+			log.error("Corrupted external reconciliation reasonCodes JSONB diffId={}", diffId, exception);
 			return List.of("CORRUPTED_REASON_CODES");
 		}
 	}
@@ -247,8 +247,8 @@ public class ReconciliationAuditRepository {
 		try {
 			Map<String, Object> parsed = objectMapper.readValue(rawJson, Map.class);
 			return parsed != null ? parsed : Map.of();
-		} catch (JacksonException ex) {
-			log.error("Corrupted external reconciliation details JSONB diffId={}", diffId, ex);
+		} catch (JacksonException exception) {
+			log.error("Corrupted external reconciliation details JSONB diffId={}", diffId, exception);
 			return Map.of("corruptedDetails", true);
 		}
 	}
@@ -261,8 +261,8 @@ public class ReconciliationAuditRepository {
 		try {
 			Map<String, Object> parsed = objectMapper.readValue(rawDetails.data(), Map.class);
 			return parsed != null ? parsed : Map.of();
-		} catch (JacksonException ex) {
-			log.error("Corrupted reconciliation details JSONB runId={}", runId, ex);
+		} catch (JacksonException exception) {
+			log.error("Corrupted reconciliation details JSONB runId={}", runId, exception);
 			return Map.of("corruptedDetails", true);
 		}
 	}

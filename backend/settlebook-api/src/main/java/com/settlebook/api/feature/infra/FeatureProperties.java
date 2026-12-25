@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 단일 수동 배포 산출물 위에서 코드 수정 없이 환경 변수(K_REVISION 포함)나 설정 오버라이드만으로
 //   운영·개발 노출, 테넌트·역할별 맞춤 기능, A/B 실험 비율(0~100%)을 안전하게 제어해야 한다.
@@ -16,6 +16,7 @@
 
 package com.settlebook.api.feature.infra;
 
+import com.settlebook.api.feature.domain.FeatureRuntimeSettings;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -30,7 +31,7 @@ public record FeatureProperties(
 	Map<String, Map<String, Boolean>> tenantEntitlements,
 	String revision,
 	Map<String, Integer> experimentRollouts
-) {
+) implements FeatureRuntimeSettings {
 	@ConstructorBinding
 	public FeatureProperties {
 		environment = defaultIfBlank(environment, "prod");

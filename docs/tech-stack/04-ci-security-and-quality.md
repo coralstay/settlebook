@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-24'
+updated_date: '2026-12-25'
 ---
 
 # 04. 지속적 통합(CI) · 보안 · 품질 검증 (`settlebook`)

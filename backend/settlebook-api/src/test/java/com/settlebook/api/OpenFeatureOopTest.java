@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] settlebook의 CNCF OpenFeature 기반 객체지향 피처 플래그 계층(Java 25 sealed ActivationRule,
 //   단조 SHA-256 비율, Micrometer+SLF4J Hook, Strategy 패턴 라우터, 임시 플래그 만료 감사)이
@@ -26,6 +26,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.settlebook.api.config.GlobalExceptionHandler;
 import com.settlebook.api.feature.domain.ActivationRule;
+import com.settlebook.api.feature.domain.EvaluationReason;
+import com.settlebook.api.feature.domain.FeatureEvaluationInput;
 import com.settlebook.api.feature.infra.AuditTelemetryHook;
 import com.settlebook.api.feature.api.CapabilitiesController;
 import com.settlebook.api.feature.domain.FeatureFlagDefinition;
@@ -36,8 +38,8 @@ import com.settlebook.api.feature.infra.FeatureProperties;
 import com.settlebook.api.feature.application.FeatureStrategyRouter;
 import com.settlebook.api.feature.application.FlagLifecycleAuditor;
 import com.settlebook.api.feature.infra.OpenFeatureConfig;
-import com.settlebook.api.feature.application.ProgrammableOpenFeatureProvider;
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.feature.infra.ProgrammableOpenFeatureProvider;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import dev.openfeature.sdk.Client;
 import dev.openfeature.sdk.ErrorCode;
 import dev.openfeature.sdk.EvaluationContext;
@@ -76,35 +78,36 @@ class OpenFeatureOopTest {
 				.or(ActivationRule.TenantAllowlistRule.of(List.of(vipTenant.toString()))))
 			.and(ActivationRule.AttributeEqualsRule.of("tier", "blocked").negate());
 
-		EvaluationContext vipCtx = new MutableContext(vipTenant.toString())
-			.add("environment", "prod")
-			.add("role", "TENANT_ADMIN")
-			.add("tier", "enterprise");
-		EvaluationContext blockedVipCtx = new MutableContext(vipTenant.toString())
-			.add("environment", "prod")
-			.add("role", "TENANT_ADMIN")
-			.add("tier", "blocked");
-		EvaluationContext adminCtx = new MutableContext(UUID.randomUUID().toString())
-			.add("environment", "production")
-			.add("role", "PLATFORM_ADMIN")
-			.add("tier", "internal");
-		EvaluationContext regularCtx = new MutableContext(UUID.randomUUID().toString())
-			.add("environment", "prod")
-			.add("role", "TENANT_ADMIN")
-			.add("tier", "enterprise");
-		EvaluationContext devCtx = new MutableContext(vipTenant.toString())
-			.add("environment", "dev")
-			.add("role", "PLATFORM_ADMIN");
+		FeatureEvaluationInput vipInput = FeatureEvaluationInput.of(
+			vipTenant.toString(),
+			Map.of("environment", "prod", "role", "TENANT_ADMIN", "tier", "enterprise")
+		);
+		FeatureEvaluationInput blockedVipInput = FeatureEvaluationInput.of(
+			vipTenant.toString(),
+			Map.of("environment", "prod", "role", "TENANT_ADMIN", "tier", "blocked")
+		);
+		FeatureEvaluationInput adminInput = FeatureEvaluationInput.of(
+			UUID.randomUUID().toString(),
+			Map.of("environment", "production", "role", "PLATFORM_ADMIN", "tier", "internal")
+		);
+		FeatureEvaluationInput regularInput = FeatureEvaluationInput.of(
+			UUID.randomUUID().toString(),
+			Map.of("environment", "prod", "role", "TENANT_ADMIN", "tier", "enterprise")
+		);
+		FeatureEvaluationInput devInput = FeatureEvaluationInput.of(
+			vipTenant.toString(),
+			Map.of("environment", "dev", "role", "PLATFORM_ADMIN")
+		);
 
-		assertThat(rule.evaluate("demo", vipCtx).matched()).isTrue();
-		assertThat(rule.evaluate("demo", adminCtx).matched()).isTrue();
-		assertThat(rule.evaluate("demo", blockedVipCtx).matched()).isFalse();
-		assertThat(rule.evaluate("demo", regularCtx).matched()).isFalse();
-		assertThat(rule.evaluate("demo", devCtx).matched()).isFalse();
+		assertThat(rule.evaluate("demo", vipInput).matched()).isTrue();
+		assertThat(rule.evaluate("demo", adminInput).matched()).isTrue();
+		assertThat(rule.evaluate("demo", blockedVipInput).matched()).isFalse();
+		assertThat(rule.evaluate("demo", regularInput).matched()).isFalse();
+		assertThat(rule.evaluate("demo", devInput).matched()).isFalse();
 
-		assertThat(ActivationRule.always().evaluate("demo", vipCtx).reason()).isEqualTo(Reason.STATIC);
-		assertThat(ActivationRule.never().evaluate("demo", vipCtx).matched()).isFalse();
-		assertThat(ActivationRule.always().negate().evaluate("demo", vipCtx).matched()).isFalse();
+		assertThat(ActivationRule.always().evaluate("demo", vipInput).reason()).isEqualTo(EvaluationReason.STATIC);
+		assertThat(ActivationRule.never().evaluate("demo", vipInput).matched()).isFalse();
+		assertThat(ActivationRule.always().negate().evaluate("demo", vipInput).matched()).isFalse();
 	}
 
 	@Test
@@ -114,10 +117,10 @@ class OpenFeatureOopTest {
 		assertThatThrownBy(() -> new ActivationRule.PercentageRolloutRule(101))
 			.isInstanceOf(IllegalArgumentException.class);
 
-		EvaluationContext noKey = new MutableContext().add("environment", "prod");
+		FeatureEvaluationInput noKey = FeatureEvaluationInput.of(null, Map.of("environment", "prod"));
 		assertThat(new ActivationRule.PercentageRolloutRule(50).evaluate("f", noKey).matched()).isFalse();
-		assertThat(new ActivationRule.PercentageRolloutRule(0).evaluate("f", new MutableContext("t1")).matched()).isFalse();
-		assertThat(new ActivationRule.PercentageRolloutRule(100).evaluate("f", new MutableContext("t1")).matched()).isTrue();
+		assertThat(new ActivationRule.PercentageRolloutRule(0).evaluate("f", FeatureEvaluationInput.of("t1", Map.of())).matched()).isFalse();
+		assertThat(new ActivationRule.PercentageRolloutRule(100).evaluate("f", FeatureEvaluationInput.of("t1", Map.of())).matched()).isTrue();
 
 		List<String> tenants = java.util.stream.IntStream.range(0, 500)
 			.mapToObj(i -> "tenant-" + i)
@@ -128,7 +131,7 @@ class OpenFeatureOopTest {
 			ActivationRule.PercentageRolloutRule rule = new ActivationRule.PercentageRolloutRule(pct);
 			Set<String> enabled = new HashSet<>();
 			for (String tenant : tenants) {
-				if (rule.evaluate("gradual_ledger_v2", new MutableContext(tenant)).matched()) {
+				if (rule.evaluate("gradual_ledger_v2", FeatureEvaluationInput.of(tenant, Map.of())).matched()) {
 					enabled.add(tenant);
 				}
 			}
@@ -148,7 +151,7 @@ class OpenFeatureOopTest {
 		SimpleMeterRegistry registry = new SimpleMeterRegistry();
 		AuditTelemetryHook hook = new AuditTelemetryHook(registry);
 		FeatureProperties props = new FeatureProperties("prod", Map.of(), Map.of(), Map.of());
-		FeatureFlagService service = new FeatureFlagService(props, hook);
+		FeatureFlagService service = OpenFeatureConfig.standaloneService(props, hook);
 
 		FeatureFlagDefinition canaryExp = new FeatureFlagDefinition(
 			"settlement_fast_path",
@@ -163,7 +166,7 @@ class OpenFeatureOopTest {
 			"정산 빠른 경로 점진 실험",
 			false
 		);
-		service.provider().registerDefinition(canaryExp);
+		service.definitionRegistry().registerDefinition(canaryExp);
 
 		UUID tenantId = UUID.randomUUID();
 		FlagEvaluationDetails<Boolean> details = service.evaluateBooleanDetails(
@@ -210,7 +213,7 @@ class OpenFeatureOopTest {
 			Map.of(),
 			Map.of(tenantId.toString(), Map.of("dev_beta_analytics", true))
 		);
-		FeatureFlagService service = new FeatureFlagService(prodProps);
+		FeatureFlagService service = OpenFeatureConfig.standaloneService(prodProps);
 
 		FeatureStrategyRouter<FeatureStrategyRouter.PreviewProbePayloadStrategy> router = service.previewProbeStrategyRouter();
 		var tenantRes = router.resolveWithVariant(service.buildContext(tenantId, "TENANT_ADMIN"));
@@ -281,11 +284,11 @@ class OpenFeatureOopTest {
 		AuditTelemetryHook hook = new AuditTelemetryHook();
 		ProgrammableOpenFeatureProvider provider = config.programmableOpenFeatureProvider(props, hook);
 		Client client = config.openFeatureClient(provider);
-		FeatureFlagService wired = new FeatureFlagService(props, provider, client, hook);
+		FeatureFlagService wired = new FeatureFlagService(props, provider, client);
 
 		// 기본 카탈로그는 2026-12-17 기준 위반 0건이어야 한다.
 		assertThat(wired.auditLifecycle(LocalDate.of(2026, 12, 17))).isEmpty();
-		assertThat(wired.auditHook()).isSameAs(hook);
+		assertThat(wired.providerName()).isEqualTo(ProgrammableOpenFeatureProvider.PROVIDER_NAME);
 
 		List<FeatureFlagDefinition> badDefs = List.of(
 			new FeatureFlagDefinition(
@@ -335,7 +338,7 @@ class OpenFeatureOopTest {
 			"settlebook-api-00008-ab1",
 			Map.of(FeatureFlagDefinition.DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY, 50)
 		);
-		FeatureFlagService service = new FeatureFlagService(props, hook);
+		FeatureFlagService service = OpenFeatureConfig.standaloneService(props, hook);
 
 		// 1) Deterministic 50:50 split & sticky assignment across 200 cohorts
 		int treatments = 0;
@@ -384,10 +387,14 @@ class OpenFeatureOopTest {
 
 		// TenantAllowlistRule directly honors tenantId attribute over cohort targetingKey and rejects cohort:/role: fallback
 		var allowlist = ActivationRule.TenantAllowlistRule.of(List.of(privilegedTenant.toString(), "cohort:evil"));
-		assertThat(allowlist.evaluate("dev_beta_analytics", service.buildContext(privilegedTenant, "TENANT_ADMIN", "other", Map.of())).matched())
-			.isTrue();
-		assertThat(allowlist.evaluate("dev_beta_analytics", service.buildContext(null, "TENANT_ADMIN", "evil", Map.of())).matched())
-			.isFalse();
+		assertThat(allowlist.evaluate(
+			"dev_beta_analytics",
+			FeatureEvaluationInput.of("cohort:other", Map.of("tenantId", privilegedTenant.toString(), "role", "TENANT_ADMIN"))
+		).matched()).isTrue();
+		assertThat(allowlist.evaluate(
+			"dev_beta_analytics",
+			FeatureEvaluationInput.of("cohort:evil", Map.of("role", "TENANT_ADMIN"))
+		).matched()).isFalse();
 
 		// Reserved security attributes (tenantId/role/environment) cannot be overridden via extraAttributes
 		EvaluationContext hardenedCtx = service.buildContext(
@@ -424,10 +431,10 @@ class OpenFeatureOopTest {
 		assertThat(evalCount).isGreaterThanOrEqualTo(400.0);
 
 		// 4) 0% and 100% experimentRollouts overrides deterministically force control or treatment
-		FeatureFlagService alwaysControl = new FeatureFlagService(
+		FeatureFlagService alwaysControl = OpenFeatureConfig.standaloneService(
 			new FeatureProperties("prod", Map.of(), Map.of(), Map.of(), "rev-c", Map.of(FeatureFlagDefinition.DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY, 0))
 		);
-		FeatureFlagService alwaysTreatment = new FeatureFlagService(
+		FeatureFlagService alwaysTreatment = OpenFeatureConfig.standaloneService(
 			new FeatureProperties("prod", Map.of(), Map.of(), Map.of(), "rev-t", Map.of(FeatureFlagDefinition.DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY, 100))
 		);
 		assertThat(alwaysControl.resolveFor(normalTenant, "TENANT_ADMIN", "any-cohort").experiments())

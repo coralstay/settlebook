@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 서블릿 필터(WebhookSignatureVerificationFilter)가 JPA 리포지토리 2개를 직접 호출하면 요청당 커넥션을
 //   2회 자동 커밋 취득하고 필터-영속 계층 경계가 흐려지므로 단일 읽기 전용 서비스로 캡슐화해야 한다.
@@ -20,7 +20,6 @@ import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;
 import com.settlebook.api.domain.auth.TenantWebhookSecretRepository;
 import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
-import com.settlebook.api.security.infra.filter.WebhookSignatureVerificationFilter;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -40,27 +39,27 @@ public class WebhookCredentialResolver {
 
 	private final TenantRepository tenantRepository;
 	private final TenantWebhookSecretRepository secretRepository;
-	private final WebhookSecretCipher secretCipher;
+	private final WebhookSecretProtector secretProtector;
 
 	@Transactional(readOnly = true)
 	public ResolutionResult resolveActiveCredential(String tenantCode, String platformCode) {
-		Optional<TenantEntity> tenantOpt = tenantRepository.findByCode(tenantCode)
-			.filter(t -> "ACTIVE".equals(t.getStatus()));
-		if (tenantOpt.isEmpty()) {
+		Optional<TenantEntity> tenantOption = tenantRepository.findByCode(tenantCode)
+			.filter(tenantEntity -> "ACTIVE".equals(tenantEntity.getStatus()));
+		if (tenantOption.isEmpty()) {
 			return ResolutionResult.rejected("tenant_invalid", null);
 		}
-		TenantEntity tenant = tenantOpt.get();
-		Optional<TenantWebhookSecretEntity> secretOpt =
+		TenantEntity tenant = tenantOption.get();
+		Optional<TenantWebhookSecretEntity> secretOption =
 			secretRepository.findByTenantIdAndPlatformCodeAndActiveTrue(tenant.getId(), platformCode);
-		if (secretOpt.isEmpty()) {
+		if (secretOption.isEmpty()) {
 			return ResolutionResult.rejected("secret_missing", tenant.getId());
 		}
 		try {
-			String plaintextSecret = secretCipher.decrypt(secretOpt.get().getSecretKey());
+			String plaintextSecret = secretProtector.decrypt(secretOption.get().getSecretKey());
 			return ResolutionResult.verified(tenant.getId(), tenant.getCode(), plaintextSecret);
-		} catch (RuntimeException ex) {
+		} catch (RuntimeException decryptException) {
 			log.error("Rejected webhook: failed to decrypt active webhook secret tenantId={} platform={}: {}",
-				tenant.getId(), platformCode, ex.getMessage());
+				tenant.getId(), platformCode, decryptException.getMessage());
 			return ResolutionResult.rejected("decrypt_failed", tenant.getId());
 		}
 	}

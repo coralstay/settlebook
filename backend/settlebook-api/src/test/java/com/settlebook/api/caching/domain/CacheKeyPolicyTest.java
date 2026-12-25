@@ -1,11 +1,11 @@
 // ---
-// title: settlebook-api/test/caching/CacheKeyPolicyTest
+// title: settlebook-api/test/caching/domain/CacheKeyPolicyTest
 // description: '다중 테넌트 Fail-Closed 캐시 키, CDN Cache-Tag, Key-Only 와이어 신호, RFC 9211 헤더 및 로컬 스탬피드 단위 테스트'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] Docker 없이 1초 미만으로 테넌트 격리 키 정책(Fail-Closed), Key-Only 무효화 신호 0바이트 규약,
 //   RFC 9211 Cache-Status/Server-Timing 포맷, 단일 비행(Single-Flight) 및 Negative Cache를 검증해야 한다.
@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.settlebook.api.caching.application.CachingTelemetry;
 import com.settlebook.api.caching.application.TwoTierCacheService;
 import com.settlebook.api.caching.domain.CacheLookupResult.CacheHitLayer;
+import com.settlebook.api.caching.infra.CaffeineLocalCacheStore;
 import com.settlebook.api.caching.infra.NoOpSharedKeyValueCacheAdapter;
 import java.time.Clock;
 import java.time.Instant;
@@ -107,12 +108,15 @@ class CacheKeyPolicyTest {
 	void twoTierCacheCoalescesTwentyConcurrentMissesIntoSingleLoaderCallAndSupportsNegativeCache() throws Exception {
 		Clock fixedClock = Clock.fixed(Instant.parse("2026-12-24T05:00:00Z"), ZoneOffset.UTC);
 		TwoTierCacheService cacheService = new TwoTierCacheService(
-			"unit-node-1",
-			new NoOpSharedKeyValueCacheAdapter(),
-			null,
-			null,
-			null,
-			fixedClock,
+			new TwoTierCacheService.CacheRuntimeCollaborators(
+				"unit-node-1",
+				new CaffeineLocalCacheStore(),
+				new NoOpSharedKeyValueCacheAdapter(),
+				null,
+				null,
+				null,
+				fixedClock
+			),
 			CachingTelemetry.CachingOptions.defaults()
 		);
 

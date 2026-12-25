@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 외부 배달 플랫폼 웹훅 엔드포인트는 사용자 JWT 없이 노출되므로 위조 요청, 정지 테넌트 접근,
 //   과거 서명 재전송 공격, 초대형 본문 메모리 고갈(OOM), 테넌트 코드 열거를 차단하고
@@ -21,11 +21,11 @@
 
 package com.settlebook.api.security.infra.filter;
 
-import com.settlebook.api.security.application.WebhookAuthenticationToken;
 import com.settlebook.api.security.application.WebhookCredentialResolver;
-import com.settlebook.api.security.application.SecurityProperties;
+import com.settlebook.api.kernel.WebhookPrincipal;
+import com.settlebook.api.security.infra.config.SecurityProperties;
 import com.settlebook.api.security.infra.crypto.WebhookHmacSigner;
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.servlet.FilterChain;
@@ -181,7 +181,7 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		long timestampSeconds;
 		try {
 			timestampSeconds = Long.parseLong(timestampHeader.trim());
-		} catch (NumberFormatException e) {
+		} catch (NumberFormatException parseException) {
 			recordRejection("invalid_timestamp");
 			log.warn("Rejected webhook: invalid timestamp header platform={} remoteAddr={}", platformCode, remoteAddr);
 			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", "Invalid webhook timestamp header");
@@ -191,7 +191,7 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		Instant requestTimestamp;
 		try {
 			requestTimestamp = Instant.ofEpochSecond(timestampSeconds);
-		} catch (DateTimeException | ArithmeticException e) {
+		} catch (DateTimeException | ArithmeticException rangeException) {
 			recordRejection("invalid_timestamp");
 			log.warn("Rejected webhook: out-of-range timestamp header platform={} remoteAddr={}", platformCode, remoteAddr);
 			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", "Invalid webhook timestamp header");
@@ -215,10 +215,10 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 	) throws IOException {
 		try {
 			return new CachedBodyHttpServletRequest(request, CachedBodyHttpServletRequest.DEFAULT_MAX_BODY_BYTES);  // ---- 2
-		} catch (CachedBodyHttpServletRequest.PayloadTooLargeException e) {
+		} catch (CachedBodyHttpServletRequest.PayloadTooLargeException payloadTooLargeException) {
 			recordRejection("payload_too_large");
 			log.warn("Rejected webhook: payload exceeded {} bytes platform={} remoteAddr={}",
-				e.getMaxBodyBytes(), platformCode, request.getRemoteAddr());
+				payloadTooLargeException.getMaxBodyBytes(), platformCode, request.getRemoteAddr());
 			writeProblem(response, 413, "Payload Too Large", "Webhook request body exceeds maximum allowed size");
 			return null;
 		}
@@ -236,7 +236,7 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		HttpServletResponse response,
 		FilterChain filterChain
 	) throws ServletException, IOException {
-		var principal = new WebhookAuthenticationToken.WebhookPrincipal(tenantId, tenantCode, platformCode);
+		var principal = new WebhookPrincipal(tenantId, tenantCode, platformCode);
 		SecurityContextHolder.getContext().setAuthentication(new WebhookAuthenticationToken(principal));
 		TenantContext.set(tenantId);
 		try {

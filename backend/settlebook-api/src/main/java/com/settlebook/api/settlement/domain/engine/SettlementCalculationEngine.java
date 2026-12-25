@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 다점포 프랜차이즈별 상이한 마감 시각·쿠폰·부가가치세·로열티 규칙을 1원 오차 없이 결정적으로 계산하고 역분개해야 한다.
 // [동작] 영업일 산출, 쿠폰 분담, 중개수수료, 부가가치세·공급가액, 전략 기반 로열티, 복식부기 분개선 조립을 단계별 순수 메서드로 분해하고
@@ -32,7 +32,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
 
 /**
  * Pure functional settlement & double-entry bookkeeping engine.
@@ -40,7 +39,6 @@ import org.springframework.stereotype.Component;
  * Performs zero I/O and operates strictly on integer KRW amounts so every calculation is
  * deterministic, unit-testable, and guaranteed to satisfy SUM(DEBIT) == SUM(CREDIT).
  */
-@Component
 @RequiredArgsConstructor
 public class SettlementCalculationEngine {
 

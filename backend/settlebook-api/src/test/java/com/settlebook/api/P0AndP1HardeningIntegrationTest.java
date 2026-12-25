@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 코드 감사에서 발견된 P0·P1 결함 7개 축이 실제 PostgreSQL 18(Flyway V1~V8, RLS, 불변 트리거)과
 //   HTTP 보안 체인 아래에서 재발하지 않음을 통합 회귀 테스트로 고정해야 한다.
@@ -45,7 +45,7 @@ import com.settlebook.api.outbox.application.OutboxRelayWorker;
 import com.settlebook.api.reconciliation.application.ReconciliationService;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.application.TenantRuleService;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import com.settlebook.api.voucher.application.VoucherDispatchService;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;

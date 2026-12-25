@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 원 미만 올림 정책을 독립 1급 전략 클래스로 분리해 전략 패턴의 다형성과 단위 검증성을 높인다.
 // [동작] 비음수 분자와 양수 분모를 검증한 뒤 (numerator + denominator - 1) / denominator 정수 올림을 수행한다.
@@ -14,9 +14,7 @@
 
 package com.settlebook.api.settlement.domain.rule;
 
-import org.springframework.stereotype.Component;
 
-@Component
 public class CeilKrwRoundingStrategy implements RoundingStrategy {
 
 	@Override

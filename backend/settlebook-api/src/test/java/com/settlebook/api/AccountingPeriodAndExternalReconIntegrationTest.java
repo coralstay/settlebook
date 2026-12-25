@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 회계 기간 마감 후 과거 원장이 변조되지 않고 지연 취소가 개방 영업일로 정확히 기장되는지, 수동 보정 전표(ADJUSTMENT)가
 //   플랫폼 3자 대사 오탐 없이 ERP와 1:1 일치하는지, 2계층 외부 정본 대사 차집합이 DB에 불변 감사 저장되며 행 수준 보안으로 격리되는지
@@ -34,7 +34,7 @@ import com.settlebook.api.ingestion.application.DeliveryEventIngestionService;
 import com.settlebook.api.outbox.application.OutboxRelayWorker;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.application.TenantRuleService;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;

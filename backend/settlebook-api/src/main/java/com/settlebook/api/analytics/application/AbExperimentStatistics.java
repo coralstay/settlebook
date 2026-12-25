@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] A/B 테스트의 클릭 전환율 비교, 스크롤 도달 퍼널, 분노 클릭률, p95 Web Vitals 및 통계적 유의성 판정을
 //   입출력 없는 순수 함수로 격리하고, 표본 누적(TelemetrySampleAccumulators)과 가설 검정(AbStatisticalHypothesisTester)으로 분해한다.
@@ -165,8 +165,8 @@ public final class AbExperimentStatistics {
 		);
 	}
 
-	static double twoSidedNormalPValue(double z) {
-		return AbStatisticalHypothesisTester.twoSidedNormalPValue(z);
+	static double twoSidedNormalPValue(double zScore) {
+		return AbStatisticalHypothesisTester.twoSidedNormalPValue(zScore);
 	}
 
 	static @Nullable Long percentile95(List<Long> values) {

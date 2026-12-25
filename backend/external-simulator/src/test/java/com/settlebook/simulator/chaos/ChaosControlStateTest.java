@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-17'
+// updated_date: '2026-12-25'
 // ---
 // [왜] ChaosControlState의 장애 카운터 상한(50), 지연 상한(5000ms), 유한 실패 카운트다운 상태 전이(N→1→0→NONE),
 //   그리고 ChaosSnapshot·FailureDecision의 Lombok @NonNull 및 음수 지연 가드절을 스프링 없이 빠르게 검증해야 한다.
@@ -19,6 +19,7 @@ package com.settlebook.simulator.chaos;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.settlebook.simulator.chaos.domain.ChaosControlState;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;

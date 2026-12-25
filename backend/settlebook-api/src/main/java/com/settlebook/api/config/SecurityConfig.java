@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 외부 배달 플랫폼 웹훅(/webhooks/**), OpenAPI 문서(/v3/api-docs/**), 콘솔 REST API(/api/v1/**)는
 //   서로 다른 인증 수단과 콘텐츠 보안 정책을 요구하므로 3개 필터 체인으로 격리하고, 모든 응답에 OWASP·KISA 기준
@@ -22,7 +22,7 @@ package com.settlebook.api.config;
 import com.settlebook.api.security.infra.filter.ApiRateLimitFilter;
 import com.settlebook.api.security.infra.filter.JwtTenantContextFilter;
 import com.settlebook.api.security.infra.config.RateLimitProperties;
-import com.settlebook.api.security.application.SecurityProperties;
+import com.settlebook.api.security.infra.config.SecurityProperties;
 import com.settlebook.api.security.application.WebhookCredentialResolver;
 import com.settlebook.api.security.infra.filter.WebhookSignatureVerificationFilter;
 import io.micrometer.core.instrument.MeterRegistry;

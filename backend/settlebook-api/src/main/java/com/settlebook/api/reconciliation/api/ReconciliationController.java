@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 운영자·재무 담당자가 테넌트별 영업일 1계층·2계층 정산 대사를 수동 실행하고 영속 불일치 이력을 조회할 안전한 API 진입점이 필요하다.
 // [동작] POST /api/v1/reconciliations/run, POST /api/v1/reconciliations/verify-external, GET /api/v1/reconciliations,
@@ -19,8 +19,8 @@ import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.reconciliation.application.ExternalReconciliationEvaluator.ExternalPlatformOrderItem;
 import com.settlebook.api.reconciliation.application.ExternalReconciliationEvaluator;
 import com.settlebook.api.reconciliation.application.ReconciliationService;
-import com.settlebook.api.tenancy.AuthenticatedActorResolver;
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.tenancy.application.AuthenticatedActorResolver;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;

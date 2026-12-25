@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] ExperimentLabService(C1~R4)와 ConcurrencyLabService(EXP1~EXP3)가 각자 복제하고 있던
 //   ARCHIVED 임시 테넌트·매장·정산 규칙 생성과 표준 배달 페이로드 조립을 단일 팩토리로 통합해야 한다.
@@ -22,7 +22,7 @@ import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.application.TenantRuleService;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -45,7 +45,7 @@ public class EphemeralLabTenantFixtureFactory {
 	private final TenantRepository tenantRepository;
 	private final StoreRepository storeRepository;
 	private final TenantRuleService tenantRuleService;
-	private final TenantTransactionExecutor tenantTx;
+	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final Clock clock;
 
 	public SeededLabStore seedStore(
@@ -65,7 +65,7 @@ public class EphemeralLabTenantFixtureFactory {
 			new TenantEntity(tenantId, tenantPrefix + "_" + shortSuffix, tenantLabel, "ARCHIVED", now, now)
 		);
 		UUID storeId = UUID.randomUUID();
-		tenantTx.runAsTenant(tenantId, () -> storeRepository.saveAndFlush(
+		tenantTransactionExecutor.runAsTenant(tenantId, () -> storeRepository.saveAndFlush(
 			new StoreEntity(storeId, tenantId, storeCode, "Lab Store " + shortSuffix, "123-45-67890", "ACTIVE", now, now)
 		));
 		tenantRuleService.createNewVersion(tenantId, orderedAt.minusSeconds(86_400L), ruleSpec, createdBy);

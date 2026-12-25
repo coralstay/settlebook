@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] DDD(NormalizedOrder 도메인 규칙) + JPA(단건 매장/주문 조회·잠금 및 상태 전이) + jOOQ(PostgreSQL FOR NO KEY UPDATE·집합 집계·ON CONFLICT 업서트)
 //   책임 분리를 명확히 적용해 단건 쓰기 일관성과 대량 집계·프로젝션 성능을 동시에 확보한다.
@@ -93,9 +93,9 @@ public class DeliveryEventIngestionRepository {
 			.and(RAW_DELIVERY_EVENTS.EXTERNAL_EVENT_ID.eq(externalEventId))
 			.and(RAW_DELIVERY_EVENTS.BUSINESS_DATE.eq(businessDate))
 			.limit(1)
-			.fetchOptional(r -> new ExistingRawEvent(
-				r.get(RAW_DELIVERY_EVENTS.EVENT_TYPE),
-				r.get(RAW_DELIVERY_EVENTS.PAYLOAD) != null ? r.get(RAW_DELIVERY_EVENTS.PAYLOAD).data() : ""
+			.fetchOptional(eventRecord -> new ExistingRawEvent(
+				eventRecord.get(RAW_DELIVERY_EVENTS.EVENT_TYPE),
+				eventRecord.get(RAW_DELIVERY_EVENTS.PAYLOAD) != null ? eventRecord.get(RAW_DELIVERY_EVENTS.PAYLOAD).data() : ""
 			));
 	}
 
@@ -106,7 +106,7 @@ public class DeliveryEventIngestionRepository {
 		UUID rawEventId,
 		UUID tenantId,
 		LocalDate businessDate,
-		NormalizedDeliveryCommand cmd,
+		NormalizedDeliveryCommand deliveryCommand,
 		String signatureHeader,
 		String rawPayloadJson,
 		OffsetDateTime receivedAt
@@ -115,9 +115,9 @@ public class DeliveryEventIngestionRepository {
 			.set(RAW_DELIVERY_EVENTS.ID, rawEventId)
 			.set(RAW_DELIVERY_EVENTS.TENANT_ID, tenantId)
 			.set(RAW_DELIVERY_EVENTS.BUSINESS_DATE, businessDate)
-			.set(RAW_DELIVERY_EVENTS.PLATFORM_CODE, cmd.platformCode())
-			.set(RAW_DELIVERY_EVENTS.EXTERNAL_EVENT_ID, cmd.externalEventId())
-			.set(RAW_DELIVERY_EVENTS.EVENT_TYPE, cmd.eventType().name())
+			.set(RAW_DELIVERY_EVENTS.PLATFORM_CODE, deliveryCommand.platformCode())
+			.set(RAW_DELIVERY_EVENTS.EXTERNAL_EVENT_ID, deliveryCommand.externalEventId())
+			.set(RAW_DELIVERY_EVENTS.EVENT_TYPE, deliveryCommand.eventType().name())
 			.set(RAW_DELIVERY_EVENTS.SIGNATURE_HEADER, signatureHeader)
 			.set(RAW_DELIVERY_EVENTS.PAYLOAD, JSONB.jsonb(rawPayloadJson))
 			.set(RAW_DELIVERY_EVENTS.RECEIVED_AT, receivedAt)

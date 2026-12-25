@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 통계 가설 검정(2표본 비율 z-검정, Abramowitz-Stegun erfc 근사, Pearson 카이제곱 SRM 검정)을
 //   이벤트 누적기와 리포트 조립에서 분리해 순환 복잡도 상한과 변이 테스트 가독성을 확보해야 한다.
@@ -146,19 +146,20 @@ final class AbStatisticalHypothesisTester {
 	/**
 	 * Two-sided p-value for standard normal Z using Abramowitz & Stegun formula 7.1.26 (error < 1.5e-7).
 	 */
-	static double twoSidedNormalPValue(double z) {
-		if (!Double.isFinite(z)) {
+	static double twoSidedNormalPValue(double zScore) {
+		if (!Double.isFinite(zScore)) {
 			return 1.0;
 		}
-		double absZ = Math.abs(z);
-		if (absZ == 0.0) {
+		double absZScore = Math.abs(zScore);
+		if (absZScore == 0.0) {
 			return 1.0;
 		}
-		double x = absZ / Math.sqrt(2.0);
-		double t = 1.0 / (1.0 + 0.3275911 * x);
-		double poly = (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t;
-		double erfc = poly * Math.exp(-x * x);
-		return Math.max(0.0, Math.min(1.0, erfc));
+		double scaledArgument = absZScore / Math.sqrt(2.0);
+		double approximationFactor = 1.0 / (1.0 + 0.3275911 * scaledArgument);
+		double polynomial = (((((1.061405429 * approximationFactor - 1.453152027) * approximationFactor)
+			+ 1.421413741) * approximationFactor - 0.284496736) * approximationFactor + 0.254829592) * approximationFactor;
+		double erfcApproximation = polynomial * Math.exp(-scaledArgument * scaledArgument);
+		return Math.max(0.0, Math.min(1.0, erfcApproximation));
 	}
 
 	private static double clampPercent(double value) {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] Tier 0($0 서버리스)에서는 유료 분산 캐시 없이 기동하고, Tier 1(Memorystore for Valkey) 또는
 //   로컬 Valkey 컨테이너 환경에서는 설정값 1개(settlebook.cache.l2.provider=valkey)로 L4b를 활성화해야 한다.
@@ -18,8 +18,9 @@ package com.settlebook.api.caching.infra;
 import com.settlebook.api.caching.application.CachingTelemetry;
 import com.settlebook.api.caching.application.TwoTierCacheService;
 import com.settlebook.api.caching.domain.CdnTagPurgePort;
+import com.settlebook.api.caching.domain.LocalCacheStore;
 import com.settlebook.api.caching.domain.SharedKeyValueCachePort;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.util.Locale;
@@ -63,7 +64,13 @@ public class CachingConfig {
 	}
 
 	@Bean
+	LocalCacheStore localCacheStore() {
+		return new CaffeineLocalCacheStore();
+	}
+
+	@Bean
 	TwoTierCacheService twoTierCacheService(
+		LocalCacheStore localCacheStore,
 		SharedKeyValueCachePort sharedCachePort,
 		ObjectProvider<CacheVersionRepository> cacheVersionRepositoryProvider,
 		ObjectProvider<TenantTransactionExecutor> tenantTransactionExecutorProvider,
@@ -73,12 +80,15 @@ public class CachingConfig {
 	) {
 		String instanceId = "api-" + UUID.randomUUID().toString().substring(0, 8);
 		return new TwoTierCacheService(
-			instanceId,
-			sharedCachePort,
-			cacheVersionRepositoryProvider.getIfAvailable(),
-			tenantTransactionExecutorProvider.getIfAvailable(),
-			meterRegistryProvider.getIfAvailable(),
-			clock,
+			new TwoTierCacheService.CacheRuntimeCollaborators(
+				instanceId,
+				localCacheStore,
+				sharedCachePort,
+				cacheVersionRepositoryProvider.getIfAvailable(),
+				tenantTransactionExecutorProvider.getIfAvailable(),
+				meterRegistryProvider.getIfAvailable(),
+				clock
+			),
 			cachingOptions
 		);
 	}

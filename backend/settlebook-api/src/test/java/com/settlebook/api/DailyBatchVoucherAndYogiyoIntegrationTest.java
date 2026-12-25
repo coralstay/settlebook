@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] VoucherGrouping.DAILY_STORE_BATCH 규칙에서 다수 주문이 매장별 1건의 합산 ERP 전표로 정확히 통합·전송되고
 //   1계층/2계층 3자 대사가 0원 일치하는지, 병렬 배치 생성 호출이 중복 전표를 만들지 않는지,
@@ -39,7 +39,7 @@ import com.settlebook.api.reconciliation.application.ReconciliationService;
 import com.settlebook.api.security.infra.crypto.WebhookHmacSigner;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.application.TenantRuleService;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import com.settlebook.api.voucher.application.VoucherDispatchService;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;

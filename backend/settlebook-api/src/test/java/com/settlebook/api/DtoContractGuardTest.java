@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 단일 거대 테스트에 여러 DTO 검증을 몰아넣으면 Assertion Roulette(Gerard Meszaros)이 생기고, 경계 한쪽만 검증하면
 //   off-by-one 결함과 복합 조건 조합 누락이 숨어든다. OpenAPI 계약 26개 스키마와 자바 DTO의 1:1 매핑·null 가드·
@@ -51,12 +51,13 @@ import com.settlebook.api.reconciliation.application.SettlementReportService;
 import com.settlebook.api.security.api.AuthController;
 import com.settlebook.api.security.application.AuthService;
 import com.settlebook.api.security.infra.crypto.WebhookHmacSigner;
+import com.settlebook.api.settlement.api.SettlementApiModels;
 import com.settlebook.api.settlement.api.TenantRuleController;
 import com.settlebook.api.settlement.domain.engine.SettlementCalculationResult;
 import com.settlebook.api.settlement.domain.engine.SettlementOrderInput;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.application.TenantRuleService;
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import com.settlebook.api.voucher.api.VoucherController;
 import com.settlebook.api.voucher.application.VoucherDispatchService;
 import java.lang.reflect.Constructor;
@@ -1101,7 +1102,7 @@ class DtoContractGuardTest {
 		args.put("CouponPolicy", new Object[]{5_000, 5_000, 0, SettlementRuleSpec.VatCouponTreatment.REDUCE_SUPPLY});
 		args.put("CreateManualAdjustmentRequest", new Object[]{null, ID, DAY, "1080", "미수금", "4010", "매출", 15_000L, "정산 차액 수동 보정", "adj-20261217-01", null});
 		args.put("CreatePartialRefundRequest", new Object[]{null, DAY, 5_000L, "메뉴 일부 품절 환불", "pref-20261217-01"});
-		args.put("CreateRuleVersionRequest", new Object[]{null, NOW, ruleSpec});
+		args.put("CreateRuleVersionRequest", new Object[]{null, NOW, SettlementApiModels.SettlementRuleSpecDto.fromDomain(ruleSpec)});
 		args.put("CreateStoreRequest", new Object[]{null, "CK-SEONGSU", "성수직영점", "123-45-67890"});
 		args.put("CreateTenantExperimentRequest", new Object[]{"refund_cta_test", "환불 CTA 개선", "하단 고정 카드가 환불 완료 전환을 높인다", "/orders", "order-refund-submit", "control", "treatment", 50, DAY, Map.of("ctaLabel", "기존 환불"), Map.of("ctaLabel", "빠른 환불")});
 		args.put("CreateUserRequest", new Object[]{null, "ops@settlebook.dev", "InitPass2026", "FINANCE_VIEWER"});
@@ -1140,7 +1141,7 @@ class DtoContractGuardTest {
 		args.put("OrderSummaryView", new Object[]{ID, ID, "CK-1", "강남점", DAY, "BAEMIN_SIM", "ORD-1", "COMPLETED", NOW_OFFSET, 32_000L, 3_000L, 1_000L, 0L, 0L, 0L, 35_000L});
 		args.put("OrderVoucherView", new Object[]{ID, DAY, ID, "idem-1", "ERP_SIM", "SENT", "ERP-1", 1, null, NOW_OFFSET, "ORIGINAL", 10_000L});
 		args.put("PartialRefundResultView", new Object[]{ID, ID, ID, DAY, 5_000L, 30_000L, "PARTIALLY_CANCELLED", false, "[PARTIAL_REFUND|ORD-1|admin@settlebook.dev] 환불", NOW_OFFSET});
-		args.put("PreviewSettlementRequest", new Object[]{null, null, null, orderInput});
+		args.put("PreviewSettlementRequest", new Object[]{null, null, null, SettlementApiModels.SettlementOrderInputDto.fromDomain(orderInput)});
 		args.put("ProvisionedWebhookSecretView", new Object[]{"BAEMIN_SIM", "abcd****ef01", "abcd0000ef01"});
 		args.put("PublicTenantPortalView", new Object[]{"CHICKEN_KING", "치킨킹", "indigo", "치킨킹 정산 포털", "설명", true});
 		args.put("ReconciliationRunView", new Object[]{ID, DAY, "MATCHED", 100_000L, 100_000L, 100_000L, 0L, Map.of("pendingVoucherCount", 0), NOW_OFFSET});

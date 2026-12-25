@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 컨테이너를 띄우는 통합 테스트 전 단계에서 컨트롤러 라우팅, 보안 쿠키 속성, 캐시 제어, ETag 304, Link rel="next",
 //   RFC 9457 오류 응답 정제를 1초 미만 피드백으로 검증해야 한다.
@@ -37,11 +37,11 @@ import com.settlebook.api.reconciliation.application.SettlementReportService;
 import com.settlebook.api.security.application.AccountSecurityService;
 import com.settlebook.api.security.api.AuthController;
 import com.settlebook.api.security.application.AuthService;
-import com.settlebook.api.security.application.SecurityProperties;
+import com.settlebook.api.security.infra.config.SecurityProperties;
 import com.settlebook.api.settlement.api.TenantRuleController;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.application.TenantRuleService;
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

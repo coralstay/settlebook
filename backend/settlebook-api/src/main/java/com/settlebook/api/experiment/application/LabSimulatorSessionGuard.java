@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] C2~R4 및 EXP2~EXP3 시나리오가 매번 카오스 스냅샷 백업, 회로 차단기 초기화, 시뮬레이터 임시 전표 삭제를
 //   수동 try/finally로 반복하면 누락 위험과 중복 코드가 누적된다.
@@ -16,7 +16,7 @@
 
 package com.settlebook.api.experiment.application;
 
-import com.settlebook.api.experiment.application.ExperimentSimulatorAdapter.ChaosStateSnapshot;
+import com.settlebook.api.experiment.application.ExperimentSimulatorPort.ChaosStateSnapshot;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +29,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class LabSimulatorSessionGuard {
 
-	private final ExperimentSimulatorAdapter simulatorAdapter;
+	private final ExperimentSimulatorPort simulatorAdapter;
 	private final CircuitBreaker accountingErpCircuitBreaker;
 
 	public SimulatorSession openSession(UUID ephemeralTenantId, boolean resetCircuitBreakerOnClose) {

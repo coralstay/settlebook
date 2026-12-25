@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 배민(중첩 camelCase)·쿠팡이츠(평면 snake_case)에 이어 3번째 배달 플랫폼 요기요의 봉투형 전문을
 //   어댑터 경계에서 격리해 핵심 정산·원장 엔진을 변경 없이 재사용해야 한다.
@@ -43,6 +43,10 @@ public class YogiyoSimNormalizer implements DeliveryPlatformNormalizer {
 	}
 
 	@Override
+	public NormalizedDeliveryCommand normalize(String rawPayloadJson) {
+		return normalize(WebhookJsonExtractor.parseJsonObject(rawPayloadJson));
+	}
+
 	public NormalizedDeliveryCommand normalize(JsonNode payload) {
 		WebhookJsonExtractor.requireRootObject(payload, PLATFORM_CODE);
 		JsonNode meta = WebhookJsonExtractor.requireChildObject(payload, "meta", PLATFORM_CODE);

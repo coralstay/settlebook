@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 단일 스레드 테스트로는 발견할 수 없는 교착 상태(Self-Deadlock), 쓰기 스큐(Write Skew), 갱신 손실(Lost Update),
 //   중복 원장·중복 역분개, 커넥션 풀 테넌트 누수를 실제 PostgreSQL 18과 Java 가상 스레드 경합으로 검증한다.
@@ -38,7 +38,7 @@ import com.settlebook.api.reconciliation.application.ReconciliationService;
 import com.settlebook.api.security.application.AuthService;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.application.TenantRuleService;
-import com.settlebook.api.tenancy.TenantTransactionExecutor;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import com.settlebook.api.voucher.application.VoucherDispatchService;
 import com.sun.net.httpserver.HttpServer;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;

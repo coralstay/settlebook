@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 웹 콘솔이 HttpOnly 리프레시 쿠키로 단기 RS256 액세스 토큰을 안전하게 회전하면서, 사용자가 직접
 //   비밀번호 변경, RFC 6238 TOTP 2차 인증 등록·해제, 다중 디바이스 활성 세션 조회·개별/전체 로그아웃을 수행할
@@ -22,7 +22,7 @@ package com.settlebook.api.security.api;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.security.application.AccountSecurityService;
 import com.settlebook.api.security.application.AuthService;
-import com.settlebook.api.security.application.SecurityProperties;
+import com.settlebook.api.security.domain.SecuritySettings;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -68,7 +68,7 @@ public class AuthController {
 
 	private final AuthService authService;
 	private final AccountSecurityService accountSecurityService;
-	private final SecurityProperties securityProperties;
+	private final SecuritySettings securitySettings;
 	private final Clock clock;
 
 	@PostMapping("/login")
@@ -223,12 +223,12 @@ public class AuthController {
 	private ResponseEntity<AuthResponse> buildAuthResponse(AuthService.AuthTokens tokens) {
 		long maxAgeSeconds = Math.max(0, Duration.between(clock.instant(), tokens.refreshTokenExpiresAt()).toSeconds());
 		ResponseCookie refreshCookie = ResponseCookie.from(
-				securityProperties.cookie().refreshCookieName(),
+				securitySettings.refreshCookieName(),
 				tokens.refreshToken()
 			)
 			.httpOnly(true)
-			.secure(securityProperties.cookie().secure())
-			.sameSite(securityProperties.cookie().sameSite())
+			.secure(securitySettings.refreshCookieSecure())
+			.sameSite(securitySettings.refreshCookieSameSite())
 			.path("/api/v1/auth")
 			.maxAge(maxAgeSeconds)
 			.build();
@@ -258,10 +258,10 @@ public class AuthController {
 	}
 
 	private ResponseCookie buildClearedCookie() {
-		return ResponseCookie.from(securityProperties.cookie().refreshCookieName(), "")
+		return ResponseCookie.from(securitySettings.refreshCookieName(), "")
 			.httpOnly(true)
-			.secure(securityProperties.cookie().secure())
-			.sameSite(securityProperties.cookie().sameSite())
+			.secure(securitySettings.refreshCookieSecure())
+			.sameSite(securitySettings.refreshCookieSameSite())
 			.path("/api/v1/auth")
 			.maxAge(0)
 			.build();
@@ -279,7 +279,7 @@ public class AuthController {
 		if (cookies == null) {
 			return null;
 		}
-		String cookieName = securityProperties.cookie().refreshCookieName();
+		String cookieName = securitySettings.refreshCookieName();
 		return Arrays.stream(cookies)
 			.filter(cookie -> cookieName.equals(cookie.getName()))
 			.map(Cookie::getValue)

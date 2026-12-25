@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] domain 패키지가 jOOQ 인프라에 의존하지 않도록 읽기 전용 집계 어댑터를 reconciliation 경계로 분리해
 //   도메인 계층 순수성과 파티션 프루닝 기반 원장 조회를 동시에 보장한다.
@@ -43,11 +43,11 @@ public class LedgerQueryRepository {
 		return dsl.select(STORES.ID, STORES.TENANT_ID, STORES.STORE_CODE, STORES.NAME)
 			.from(STORES)
 			.orderBy(STORES.STORE_CODE.asc())
-			.fetch(r -> new StoreSummaryRow(
-				r.get(STORES.ID),
-				r.get(STORES.TENANT_ID),
-				r.get(STORES.STORE_CODE),
-				r.get(STORES.NAME)
+			.fetch(storeRecord -> new StoreSummaryRow(
+				storeRecord.get(STORES.ID),
+				storeRecord.get(STORES.TENANT_ID),
+				storeRecord.get(STORES.STORE_CODE),
+				storeRecord.get(STORES.NAME)
 			));
 	}
 

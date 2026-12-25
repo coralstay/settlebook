@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 개인정보 보호법 제8조 접속기록 점검·CSV 내보내기 및 클라우드컴퓨팅법 이식성 반환·오프보딩 엔드포인트를
 //   일반 매장·사용자 운영 컨트롤러(AdminController)에서 분리해 파일 크기와 책임을 명확히 나누어야 한다.
@@ -19,7 +19,7 @@ package com.settlebook.api.admin.api;
 import com.settlebook.api.admin.application.AdminViews;
 import com.settlebook.api.admin.application.TenantComplianceService;
 import com.settlebook.api.audit.application.SecurityAuditService;
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.time.LocalDate;

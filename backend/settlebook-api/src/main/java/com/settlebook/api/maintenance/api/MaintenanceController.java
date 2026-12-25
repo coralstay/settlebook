@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 스케줄러가 꺼진 서버리스 환경에서 만료 토큰·완료 아웃박스 정리와 월별 파티션 점검을 수동·주간 호출하는 관리자 API가 필요하며,
 //   TENANT_ADMIN은 반드시 자기 테넌트 데이터만 정리하고 SUPER_ADMIN만 전역 정리를 수행해야 테넌트 경계가 유지된다.
@@ -20,8 +20,8 @@ package com.settlebook.api.maintenance.api;
 import com.settlebook.api.audit.application.AuditEventCommand;
 import com.settlebook.api.audit.application.SecurityAuditService;
 import com.settlebook.api.maintenance.application.MaintenanceRetentionWorker;
-import com.settlebook.api.tenancy.AuthenticatedActorResolver;
-import com.settlebook.api.tenancy.TenantContext;
+import com.settlebook.api.tenancy.application.AuthenticatedActorResolver;
+import com.settlebook.api.tenancy.domain.TenantContext;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
