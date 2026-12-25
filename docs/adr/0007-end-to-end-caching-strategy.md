@@ -59,7 +59,8 @@ updated_date: '2026-12-25'
 
 - **정적 게이트**: Checkstyle 0건, ArchUnit 54규칙 통과(규칙 #44·#45 포함), `DtoContractGuardTest` 1:1 계약, `OpenApiContractSnapshotTest`, 라이선스 `deny=0`.
 - **Testcontainers 통합 검증**: `CachingStrategyIntegrationTest`에서 PostgreSQL 18 + `valkey/valkey:8-alpine`을 실구동해 2인스턴스 Key-Only 무효화·Lazy Pull·MGET·Valkey 중지 폴백·`pg_sleep(2)` 1초 차단·`afterCommit` 롤백 안전성·마감/재개방 전환 검증.
-- **실스택 검증**: `scripts/verify_caching_strategy_live.py --require-valkey`로 실기동 PostgreSQL 18 + Valkey 8 + `settlebook-api` + `settlebook-web` 8/8 항목 통과(20스레드 스탬피드 DB 1회, `worst 11.74 ms`, Key-Only `0B`, PG 버퍼 적중률 `99.88%`).
+- **실스택 및 k6 용량 실측 (2026-12-25)**: `scripts/verify_caching_strategy_live.py --require-valkey` `8/8 PASS`, `scripts/warmup_public_cdn_endpoints.py` `3/3 PASS`, `loadtest/k6/caching-and-coalescing-capacity.js`(`HikariCP pool=4` + Valkey 8 + PostgreSQL 18)에서 L4 캐시 읽기 피크 `1,000 req/s` (`p95 2.02 ms`), 열린 금융 동시 병합 피크 `400 req/s` (`p95 4.04 ms`, `146`건 병합), 24회 실시간 무효화 스탬피드 파동 `200 req/s` (`p95 2.59 ms`, 미스 `16`건), 공개 오리진 `250 req/s` (`p95 13.79 ms`) 실측.
+- **스탬피드 스케일아웃 순서 불변식**: 콜드 파드 스탬피드 증폭(빈 L4a 힙 + DB 커넥션 풀 초과)을 차단하기 위해 API 인스턴스 `>= 3`대 수평 증설 전에 공유 `L4b` Valkey를 선행 활성화하고, 이후 `max_instances × pool + 2 <= DB max_connections` 범위 내 수평 확장·`Cloud CDN` 오프로드·`Read Replica` 라우팅 순으로 확장한다([CACHING_STRATEGY.md 제4장](../CACHING_STRATEGY.md#4-스탬피드cache-stampede-시-스케일아웃-전략-및-적용-한계-limit--scale-out)).
 
 ---
 
