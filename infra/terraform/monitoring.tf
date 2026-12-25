@@ -33,7 +33,7 @@ resource "google_monitoring_notification_channel" "webhook" {
   depends_on = [google_project_service.required]
 }
 
-# Log-based domain metrics on settlebook-api (free within Cloud Logging 50 GiB/month allowance)
+# Log-based domain metrics on settlebook-api (covered within Cloud Logging 50 GiB/month + Cloud Monitoring 150 MiB/month free allotments)
 resource "google_logging_metric" "erp_circuit_breaker_events" {
   count       = var.deploy_mode == "serverless" ? 1 : 0
   name        = "settlebook_erp_circuit_breaker_events"
@@ -53,7 +53,7 @@ resource "google_logging_metric" "api_severe_errors" {
   count       = var.deploy_mode == "serverless" ? 1 : 0
   name        = "settlebook_api_severe_errors"
   description = "Count of settlebook-api ERROR logs or database timeout/deadlock/pool saturation warnings"
-  filter      = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"settlebook-api\" AND (severity>=ERROR OR jsonPayload.message:\"Database timeout, deadlock, or pool saturation\" OR textPayload:\"Database timeout, deadlock, or pool saturation\")"
+  filter      = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"settlebook-api\" AND (severity>=ERROR OR jsonPayload.\"log.level\"=\"ERROR\" OR jsonPayload.message:\"Database timeout, deadlock, or pool saturation\" OR textPayload:\"Database timeout, deadlock, or pool saturation\")"
 
   metric_descriptor {
     metric_kind = "DELTA"
@@ -74,6 +74,54 @@ resource "google_logging_metric" "auth_security_anomalies" {
     metric_kind = "DELTA"
     value_type  = "INT64"
     unit        = "1"
+  }
+
+  depends_on = [google_project_service.required]
+}
+
+resource "google_logging_metric" "cache_hit_ratio_degraded" {
+  count       = var.deploy_mode == "serverless" ? 1 : 0
+  name        = "settlebook_cache_hit_ratio_degraded"
+  description = "Count of settlebook-api sliding-window cache hit ratio degradation and Cloud CDN Cache-Tag purge fail-open events"
+  filter      = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"settlebook-api\" AND (jsonPayload.message:\"Cache hit ratio degraded\" OR jsonPayload.message:\"CDN Cache-Tag purge failed\" OR textPayload:\"Cache hit ratio degraded\" OR textPayload:\"CDN Cache-Tag purge failed\")"
+
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+    unit        = "1"
+  }
+
+  depends_on = [google_project_service.required]
+}
+
+resource "google_monitoring_alert_policy" "cache_hit_ratio_degraded" {
+  count                 = var.deploy_mode == "serverless" ? 1 : 0
+  display_name          = "Settlebook Cache Hit Ratio Degraded or CDN Purge Failure"
+  combiner              = "OR"
+  severity              = "WARNING"
+  notification_channels = local.alert_notification_channels
+
+  conditions {
+    display_name = "Sliding-window cache hit ratio degradation or CDN purge fail-open logged"
+    condition_threshold {
+      filter          = "resource.type = \"cloud_run_revision\" AND metric.type = \"logging.googleapis.com/user/${google_logging_metric.cache_hit_ratio_degraded[0].name}\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 0
+      duration        = "0s"
+      aggregations {
+        alignment_period   = "300s"
+        per_series_aligner = "ALIGN_SUM"
+      }
+    }
+  }
+
+  alert_strategy {
+    auto_close = "1800s"
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = "SEV-3: Cache hit ratio dropped below namespace SLO over the 5-minute sliding window or Cloud CDN Cache-Tag purge failed open. Inspect /labs/caching removal causes (EXPIRED/SIZE/EXPLICIT) and docs/CACHING_STRATEGY.md."
   }
 
   depends_on = [google_project_service.required]

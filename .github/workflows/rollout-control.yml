@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-24'
+# updated_date: '2026-12-25'
 # ---
 
 name: Rollout Control (Advance / Promote / Blue-Green Cutover / Emergency Rollback)
@@ -267,6 +267,32 @@ jobs:
             cat control-result.json
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Optional 1-shot public CDN tag purge and post-cutover warmup (non-fatal)
+        if: (inputs.action == 'promote' || inputs.action == 'cutover-green') && (inputs.tier == 'web' || inputs.tier == 'all-sequential')
+        continue-on-error: true
+        env:
+          FRONTEND_CDN_URL_MAP: ${{ vars.FRONTEND_CDN_URL_MAP || '' }}
+          FRONTEND_CDN_BASE_URL: ${{ vars.FRONTEND_CDN_BASE_URL || '' }}
+          CDN_WARMUP_TENANT_CODE: ${{ vars.CDN_WARMUP_TENANT_CODE || 'CHICKEN_KING' }}
+        run: |
+          set -euo pipefail
+          if [ -n "${FRONTEND_CDN_URL_MAP}" ]; then
+            gcloud compute url-maps invalidate-cdn-cache "${FRONTEND_CDN_URL_MAP}" \
+              --project="${PROJECT_ID}" \
+              --tags="public-seo,public-geo,public-jwks" \
+              --async --quiet || true
+          fi
+          WARMUP_BASE="${FRONTEND_CDN_BASE_URL}"
+          if [ -z "${WARMUP_BASE}" ]; then
+            WARMUP_BASE="$(gcloud run services describe "${WEB_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
+          fi
+          if [ -n "${WARMUP_BASE}" ]; then
+            python3 scripts/warmup_public_cdn_endpoints.py \
+              --base-url "${WARMUP_BASE}" \
+              --tenant-code "${CDN_WARMUP_TENANT_CODE}" \
+              --best-effort
+          fi
 
   rollout-emergency-rollback:
     name: Emergency Manual Rollback or Blue-Green Abort (Immediate Recovery)

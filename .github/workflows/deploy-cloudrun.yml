@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-24'
+# updated_date: '2026-12-25'
 # ---
 
 name: Deploy Serverless (Cloud Run dev/prod Canary & Blue-Green)
@@ -131,6 +131,7 @@ jobs:
       - name: Build immutable container images
         env:
           IMAGE_TAG: ${{ github.sha }}
+          NEXT_PUBLIC_CDN_ASSET_PREFIX: ${{ inputs.deploy_env == 'prod' && vars.NEXT_PUBLIC_CDN_ASSET_PREFIX || '' }}
         run: |
           REGISTRY="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REGISTRY_REPO}"
           API_IMAGE="${REGISTRY}/settlebook-api:${IMAGE_TAG}"
@@ -138,7 +139,9 @@ jobs:
           WEB_IMAGE="${REGISTRY}/settlebook-web:${IMAGE_TAG}"
           docker build -t "${API_IMAGE}" backend/settlebook-api
           docker build -t "${SIM_IMAGE}" backend/external-simulator
-          docker build -t "${WEB_IMAGE}" frontend
+          docker build \
+            --build-arg "NEXT_PUBLIC_CDN_ASSET_PREFIX=${NEXT_PUBLIC_CDN_ASSET_PREFIX}" \
+            -t "${WEB_IMAGE}" frontend
           {
             echo "REGISTRY=${REGISTRY}"
             echo "API_IMAGE=${API_IMAGE}"
@@ -253,8 +256,30 @@ jobs:
           subject-digest: ${{ env.WEB_DIGEST }}
           push-to-registry: false
 
+      - name: Upload immutable Next.js static bundles to optional Tier 1 CDN bucket (before web rollout)
+        if: env.DEPLOY_ENV == 'prod' && (env.TARGET_TIER == 'all-sequential' || env.TARGET_TIER == 'web')
+        env:
+          FRONTEND_CDN_BUCKET: ${{ vars.FRONTEND_CDN_BUCKET || '' }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FRONTEND_CDN_BUCKET}" ]; then
+            echo "[cdn-sync] FRONTEND_CDN_BUCKET not configured (Tier 0 serverless mode); skipping static asset upload."
+            exit 0
+          fi
+          EXTRACT_DIR="$(mktemp -d)"
+          CONTAINER_ID=""
+          trap 'if [ -n "${CONTAINER_ID}" ]; then docker rm -f "${CONTAINER_ID}" >/dev/null 2>&1 || true; fi; rm -rf "${EXTRACT_DIR}"' EXIT
+          CONTAINER_ID="$(docker create "${WEB_IMAGE}")"
+          docker cp "${CONTAINER_ID}:/app/.next/static" "${EXTRACT_DIR}/static"
+          python3 scripts/sync_frontend_cdn_assets.py \
+            --static-dir "${EXTRACT_DIR}/static" \
+            --bucket "${FRONTEND_CDN_BUCKET}" \
+            --execute
+
       - name: Deploy dev 0% isolated preview stack (no production traffic)
         if: env.DEPLOY_ENV == 'dev'
+        env:
+          FRONTEND_CDN_BASE_URL: ${{ vars.FRONTEND_CDN_BASE_URL || '' }}
         run: |
           set -euo pipefail
           describe_service() {
@@ -290,7 +315,7 @@ jobs:
           API_PROD_URL="$(gcloud run services describe "${API_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
           API_DETERMINISTIC_URL="$(describe_service "${API_SERVICE}" | python3 -c 'import json,sys; d=json.load(sys.stdin); urls=json.loads((d.get("metadata",{}).get("annotations") or {}).get("run.googleapis.com/urls") or "[]"); det=[u for u in urls if u.endswith("." + sys.argv[1] + ".run.app")]; print(det[0] if det else (d.get("status",{}).get("url") or ""))' "${GCP_REGION}")"
           SIM_PROD_URL="$(gcloud run services describe "${SIM_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
-          WEB_CORS_PATTERNS="$(describe_service "${WEB_SERVICE}" | python3 -c 'import json,sys,urllib.parse; d=json.load(sys.stdin); urls=([d.get("status",{}).get("url")] if d.get("status",{}).get("url") else [])+json.loads((d.get("metadata",{}).get("annotations") or {}).get("run.googleapis.com/urls") or "[]"); pats=[]; [pats.append(c) for u in urls for p in [urllib.parse.urlparse(str(u).strip())] if p.scheme in ("http","https") and p.netloc for c in (f"{p.scheme}://{p.netloc}",f"{p.scheme}://*---{p.netloc}") if c not in pats]; print(",".join(pats))')"
+          WEB_CORS_PATTERNS="$(describe_service "${WEB_SERVICE}" | python3 -c 'import json,os,sys,urllib.parse; d=json.load(sys.stdin); urls=([d.get("status",{}).get("url")] if d.get("status",{}).get("url") else [])+json.loads((d.get("metadata",{}).get("annotations") or {}).get("run.googleapis.com/urls") or "[]"); pats=[]; [pats.append(c) for u in urls for p in [urllib.parse.urlparse(str(u).strip())] if p.scheme in ("http","https") and p.netloc for c in (f"{p.scheme}://{p.netloc}",f"{p.scheme}://*---{p.netloc}") if c not in pats]; cdn=urllib.parse.urlparse(os.environ.get("FRONTEND_CDN_BASE_URL","").strip()); cdn_origin=f"{cdn.scheme}://{cdn.netloc}" if cdn.scheme in ("http","https") and cdn.netloc else ""; pats.append(cdn_origin) if cdn_origin and cdn_origin not in pats else None; print(",".join(pats))')"
           SIM_STABLE_IMG="$(extract_stable_image "${SIM_SERVICE}")"
           API_STABLE_IMG="$(extract_stable_image "${API_SERVICE}")"
           WEB_STABLE_IMG="$(extract_stable_image "${WEB_SERVICE}")"
@@ -359,6 +384,8 @@ jobs:
 
       - name: Start production tiered Canary Rollout (S07 sequential tiers + S14 immutable digests)
         if: env.DEPLOY_ENV == 'prod' && env.DEPLOY_STRATEGY == 'canary'
+        env:
+          FRONTEND_CDN_BASE_URL: ${{ vars.FRONTEND_CDN_BASE_URL || '' }}
         run: |
           set -euo pipefail
           export PYTHONPATH=".rollout-engine"
@@ -380,7 +407,7 @@ jobs:
           API_PROD_URL="$(gcloud run services describe "${API_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
           API_DETERMINISTIC_URL="$(gcloud run services describe "${API_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format=json --quiet | python3 -c 'import json,sys; d=json.load(sys.stdin); urls=json.loads((d.get("metadata",{}).get("annotations") or {}).get("run.googleapis.com/urls") or "[]"); det=[u for u in urls if u.endswith("." + sys.argv[1] + ".run.app")]; print(det[0] if det else (d.get("status",{}).get("url") or ""))' "${GCP_REGION}")"
           SIM_PROD_URL="$(gcloud run services describe "${SIM_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
-          WEB_CORS_PATTERNS="$(gcloud run services describe "${WEB_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format=json --quiet | python3 -c 'import json,sys,urllib.parse; d=json.load(sys.stdin); urls=([d.get("status",{}).get("url")] if d.get("status",{}).get("url") else [])+json.loads((d.get("metadata",{}).get("annotations") or {}).get("run.googleapis.com/urls") or "[]"); pats=[]; [pats.append(c) for u in urls for p in [urllib.parse.urlparse(str(u).strip())] if p.scheme in ("http","https") and p.netloc for c in (f"{p.scheme}://{p.netloc}",f"{p.scheme}://*---{p.netloc}") if c not in pats]; print(",".join(pats))')"
+          WEB_CORS_PATTERNS="$(gcloud run services describe "${WEB_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format=json --quiet | python3 -c 'import json,os,sys,urllib.parse; d=json.load(sys.stdin); urls=([d.get("status",{}).get("url")] if d.get("status",{}).get("url") else [])+json.loads((d.get("metadata",{}).get("annotations") or {}).get("run.googleapis.com/urls") or "[]"); pats=[]; [pats.append(c) for u in urls for p in [urllib.parse.urlparse(str(u).strip())] if p.scheme in ("http","https") and p.netloc for c in (f"{p.scheme}://{p.netloc}",f"{p.scheme}://*---{p.netloc}") if c not in pats]; cdn=urllib.parse.urlparse(os.environ.get("FRONTEND_CDN_BASE_URL","").strip()); cdn_origin=f"{cdn.scheme}://{cdn.netloc}" if cdn.scheme in ("http","https") and cdn.netloc else ""; pats.append(cdn_origin) if cdn_origin and cdn_origin not in pats else None; print(",".join(pats))')"
           PROMOTED_TIERS=()
 
           record_promoted_tiers() {
@@ -504,6 +531,8 @@ jobs:
 
       - name: Stage production Blue-Green revision (0% traffic --tag=green + 15 synthetic probes + S10/S14)
         if: env.DEPLOY_ENV == 'prod' && env.DEPLOY_STRATEGY == 'blue-green'
+        env:
+          FRONTEND_CDN_BASE_URL: ${{ vars.FRONTEND_CDN_BASE_URL || '' }}
         run: |
           set -euo pipefail
           describe_service() {
@@ -512,7 +541,7 @@ jobs:
           API_PROD_URL="$(gcloud run services describe "${API_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
           API_DETERMINISTIC_URL="$(describe_service "${API_SERVICE}" | python3 -c 'import json,sys; d=json.load(sys.stdin); urls=json.loads((d.get("metadata",{}).get("annotations") or {}).get("run.googleapis.com/urls") or "[]"); det=[u for u in urls if u.endswith("." + sys.argv[1] + ".run.app")]; print(det[0] if det else (d.get("status",{}).get("url") or ""))' "${GCP_REGION}")"
           SIM_PROD_URL="$(gcloud run services describe "${SIM_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
-          WEB_CORS_PATTERNS="$(describe_service "${WEB_SERVICE}" | python3 -c 'import json,sys,urllib.parse; d=json.load(sys.stdin); urls=([d.get("status",{}).get("url")] if d.get("status",{}).get("url") else [])+json.loads((d.get("metadata",{}).get("annotations") or {}).get("run.googleapis.com/urls") or "[]"); pats=[]; [pats.append(c) for u in urls for p in [urllib.parse.urlparse(str(u).strip())] if p.scheme in ("http","https") and p.netloc for c in (f"{p.scheme}://{p.netloc}",f"{p.scheme}://*---{p.netloc}") if c not in pats]; print(",".join(pats))')"
+          WEB_CORS_PATTERNS="$(describe_service "${WEB_SERVICE}" | python3 -c 'import json,os,sys,urllib.parse; d=json.load(sys.stdin); urls=([d.get("status",{}).get("url")] if d.get("status",{}).get("url") else [])+json.loads((d.get("metadata",{}).get("annotations") or {}).get("run.googleapis.com/urls") or "[]"); pats=[]; [pats.append(c) for u in urls for p in [urllib.parse.urlparse(str(u).strip())] if p.scheme in ("http","https") and p.netloc for c in (f"{p.scheme}://{p.netloc}",f"{p.scheme}://*---{p.netloc}") if c not in pats]; cdn=urllib.parse.urlparse(os.environ.get("FRONTEND_CDN_BASE_URL","").strip()); cdn_origin=f"{cdn.scheme}://{cdn.netloc}" if cdn.scheme in ("http","https") and cdn.netloc else ""; pats.append(cdn_origin) if cdn_origin and cdn_origin not in pats else None; print(",".join(pats))')"
 
           STAGED_TIERS=()
           STAGED_SUMMARY=()
@@ -584,6 +613,7 @@ jobs:
             STAGED_SUMMARY+=("- \`${svc}\`: blue(\`stable\` 100%)=\`${blue_rev:-<none>}\` | green(0%)=\`${green_rev}\` | URL: ${green_url}")
             if [ "${tier_key}" = "web" ]; then
               WEB_GREEN_URL="${green_url}"
+              echo "WEB_GREEN_URL=${WEB_GREEN_URL}" >> "$GITHUB_ENV"
             fi
             echo "[BLUE-GREEN STAGED] ${svc}: blue=${blue_rev:-<none>}(100%) -> green=${green_rev}(0%, ${green_url})"
           }
@@ -647,6 +677,34 @@ jobs:
             echo "- 일괄 전환 (\`production\` 사람 승인): \`gh workflow run rollout-control.yml --ref main -f action=cutover-green -f tier=${TARGET_TIER}\`"
             echo "- 스테이징 폐기 (\`production-rollback\` 즉시 실행): \`gh workflow run rollout-control.yml --ref main -f action=abort-green -f tier=${TARGET_TIER}\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Optional 1-shot public CDN tag purge and post-deploy warmup (non-fatal)
+        if: env.DEPLOY_ENV == 'prod' && (env.TARGET_TIER == 'all-sequential' || env.TARGET_TIER == 'web')
+        continue-on-error: true
+        env:
+          FRONTEND_CDN_URL_MAP: ${{ vars.FRONTEND_CDN_URL_MAP || '' }}
+          FRONTEND_CDN_BASE_URL: ${{ vars.FRONTEND_CDN_BASE_URL || '' }}
+          CDN_WARMUP_TENANT_CODE: ${{ vars.CDN_WARMUP_TENANT_CODE || 'CHICKEN_KING' }}
+        run: |
+          set -euo pipefail
+          if [ "${DEPLOY_STRATEGY}" != "blue-green" ] && [ -n "${FRONTEND_CDN_URL_MAP}" ]; then
+            gcloud compute url-maps invalidate-cdn-cache "${FRONTEND_CDN_URL_MAP}" \
+              --project="${PROJECT_ID}" \
+              --tags="public-seo,public-geo,public-jwks" \
+              --async --quiet || true
+          fi
+          WARMUP_BASE="${FRONTEND_CDN_BASE_URL}"
+          if [ "${DEPLOY_STRATEGY}" = "blue-green" ] && [ -n "${WEB_GREEN_URL:-}" ]; then
+            WARMUP_BASE="${WEB_GREEN_URL}"
+          elif [ -z "${WARMUP_BASE}" ]; then
+            WARMUP_BASE="$(gcloud run services describe "${WEB_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
+          fi
+          if [ -n "${WARMUP_BASE}" ]; then
+            python3 scripts/warmup_public_cdn_endpoints.py \
+              --base-url "${WARMUP_BASE}" \
+              --tenant-code "${CDN_WARMUP_TENANT_CODE}" \
+              --best-effort
+          fi
 
       - name: Safety cleanup rollback on workflow failure or cancellation (S11)
         if: (failure() || cancelled()) && env.DEPLOY_ENV == 'prod' && env.WEB_IMAGE_DIGEST != ''
