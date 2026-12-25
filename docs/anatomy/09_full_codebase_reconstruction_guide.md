@@ -1,0 +1,70 @@
+---
+title: 09. 전체 코드베이스 의존성 역추적·복원 3단계 목표와 자가 점검
+description: 'Settlebook 전체 저장소 파일을 1차 목표(백엔드 코어·영속성) -> 2차 목표(보안·프론트엔드·6계층 캐싱) -> 3차 목표(인프라·부하·자동 검증) 순서로 역추적·복원하는 가이드와 자가 점검 18문항'
+authors: [coralstay, ai-antigravity]
+license: Apache-2.0
+status: draft
+created_date: '2026-12-25'
+updated_date: '2026-12-25'
+---
+
+# 09. 전체 코드베이스 의존성 역추적·복원 3단계 목표와 자가 점검
+
+> 전체 파일 목록을 평면 나열하는 대신, 의존성 방향에 따라 `1차 목표(백엔드 코어·영속성) -> 2차 목표(보안·프론트엔드·6계층 캐싱) -> 3차 목표(인프라·부하·자동 검증)` 3단계로 좁혀가며 원리 검증과 복원을 완료한다.
+
+---
+
+## 3단계 역추적·복원 로드맵
+
+전체 파일별 경로와 계층 분류는 [00. 전체 파일 의존성 역추적 해부도](00_full_dependency_blueprint.md)에서 확인할 수 있다.
+
+| 목표 단계 | 포함 영역 | 도달 판정 게이트 | 선행 해부 장 |
+| :--- | :--- | :--- | :--- |
+| **1차 목표 · 백엔드 코어·영속성** | `kernel/`, `settlement/`, `domain/`, `tenancy/`, `ingestion/`, `order/`, `outbox/`, `voucher/`, `accounting/`, `reconciliation/`, `db/migration/V1~V21`, `external-simulator` | `SettlementCalculationEngineTest`, `PartialRefundCalculatorTest`, `ArchitectureBoundaryTest`, `SettlementIntegrityRegressionTest`, `PITest >= 80%` | [01장](01_core_pure_domain_and_ddd.md) · [02장](02_persistence_jpa_jooq_and_schema.md) |
+| **2차 목표 · 보안·프론트엔드·6계층 캐싱** | `security/`, `admin/`, `audit/`, `feature/`, `analytics/`, `caching/`, `experiment/`, `frontend/src/`, `frontend/e2e/` | `ComplianceHardeningIntegrationTest`, `CachingStrategyIntegrationTest`, `OpenApiContractSnapshotTest`, `npm --prefix frontend run verify`, `Playwright E2E` | [03장](03_security_compliance_ab_and_tenancy.md) · [04장](04_frontend_bulletproof_and_guardrails.md) · [05장](05_frontend_labs_ux_ab_and_seo_geo.md) · [06장](06_end_to_end_caching_and_fail_fast.md) |
+| **3차 목표 · 인프라·부하·자동 검증** | `infra/terraform/`, `deploy/`, `loadtest/k6/`, `scripts/`, `.github/workflows/`, `docs/index.html` 정적 쇼케이스 | `make gcp-validate`, `make test-pricing`, `make sql-guard`, `make site-check`, `make docsync-check`, `make security` | [07장](07_loadtest_scaleout_and_terraform.md) · [08장](08_adversarial_falsification_experiments.md) |
+
+---
+
+## 해부 작업 4원칙
+
+1. **가설 선행 · 반증 검증**: 동작을 추측하지 않고 `왜(Why) · 동작(How) · 확인(Verify) · 한계(Limit)` 4절 헤더와 테스트 코드를 대조해 가설을 반증한다.
+2. **안쪽에서 바깥쪽으로(Inside-Out)**: 외부 의존성이 0인 `kernel/`과 `settlement/domain/`에서 시작해 영속성·보안·프론트엔드·인프라 순서로 확장해 전방 참조를 막는다.
+3. **1분 피드백 루프**: 모듈 1개를 해부하거나 복원할 때마다 해당 계층의 단위·아키텍처·계약 테스트를 즉시 실행해 불변식 훼손 여부를 확인한다.
+4. **적대적 파괴로 마무리**: [08장](08_adversarial_falsification_experiments.md)의 10대 파괴 시나리오를 직접 깨뜨려 방어 코드와 테스트가 실제 결함을 잡는지 확인한다.
+
+---
+
+## 영역별 자가 점검 18문항
+
+### A. 도메인 · 영속성 · 동시성 (1~6)
+
+1. `PartialRefundCalculator`가 건별 독립 반올림 대신 누적 비례 차감(Cumulative Proration)을 써야 하는 이유는 무엇이며, `10,000원`을 3회 분할 환불할 때 마지막 환불액이 왜 `3,334원`이 되는가?
+2. `AssignedIdEntity`가 `Persistable<ID>`를 구현하지 않으면 애플리케이션 할당 UUID `save()` 시 JPA가 어떤 불필요한 쿼리를 실행하는가?
+3. `V12`와 `V20` 마이그레이션 백필 루프가 `set_config('app.current_tenant_id', ...)`를 테넌트별로 호출하지 않으면 Cloud SQL(`rolbypassrls = false`)에서 어떤 오류가 발생하는가?
+4. `C1` 정액제(`57 ms`)가 누진제(`110 ms`)보다 빠른 이유를 락 범위와 월 누적 매출 조회 유무 관점에서 설명할 수 있는가?
+5. `C2` 단일 전표 8스레드 폭주에서 `erpPostCallsOn503`이 `8 -> 1`회로 줄고 회로 차단기가 `OPEN -> CLOSED`로 유지되는 구조적 원인은 무엇인가?
+6. `R1~R3` 장애(웹훅 무음 유실, ERP 수동 삭제/고아, 합계 상쇄 키 불일치)를 내부 1계층 대사가 잡지 못하고 외부 정본 2계층 대사만 `3/3` 탐지하는 이유는 무엇인가?
+
+### B. 보안 · 프론트엔드 · 6계층 캐싱 (7~12)
+
+7. 전역 자문 락 계층(`tenant-offboard -> admin-users -> user-sessions -> refresh-family -> users -> refresh_tokens`)의 순서를 어기면 어떤 두 요청 조합에서 `SQLSTATE 40P01` 교착이 발생하는가?
+8. `ErpClientConfig`가 `Redirect.NEVER`와 JWT `exp - 60s` 선제 갱신을 함께 적용하는 이유는 무엇인가?
+9. `runtime-proxy.ts`가 문자열 정규화 전 `%2e`, `%2f`, `%5c`를 거부하고 URL 결합 후 동일 오리진·접두사를 재검증하는 2중 방어 구조는 어떤 우회를 막는가?
+10. `ArchUnit` 규칙 #44가 열린 금융 서비스의 `TwoTierCacheService` 의존을 빌드 타임에 차단하는 이유와, `ClosedMonthSummaryService`만 예외적으로 L4 캐시를 사용할 수 있는 조건(`to <= closedThroughDate`)은 무엇인가?
+11. 다중 인스턴스 환경에서 전체 JSON 페이로드를 Push 복제하는 대신 Key-Only 무효화(`0B`, `NOLOOP`) + Lazy Pull을 택한 이유는 무엇인가?
+12. `TenantTransactionExecutor`가 읽기 전용 트랜잭션에 `SET LOCAL statement_timeout = '1000ms'`를 걸고 `GlobalExceptionHandler`가 이를 `HTTP 503 Retry-After: 2`로 변환하는 이유는 무엇인가?
+
+### C. 부하 · 인프라 · 정적 검증 (13~18)
+
+13. `k6` `mixed` 실부하(`pool=4` vs `pool=10`)에서 1차 병목이 CPU가 아니라 HikariCP 커넥션 풀로 판명된 근거 수치는 무엇인가?
+14. `check_prod_cutover_readiness.py`가 정규식 치환 대신 깊이 인식 HCL 토크나이저를 써야 하는 이유는 무엇인가?
+15. `ADR-0002` 24만 행 5단계 소거 실측(`S0 -> S4`)에서 지연·버퍼 절감의 지배적 요인(`S1 -> S2`, `S3 -> S4`)과 월별 파티셔닝(`S2 -> S4`)의 실제 역할을 구분해 설명할 수 있는가?
+16. Java 25 Ahead-of-Time Cache + unpacked 컨테이너 레이아웃이 `1 vCPU` 콜드 스타트 중앙값을 `settlebook-api` `-35.9%`, `external-simulator` `-49.8%` 단축한 원리는 무엇인가?
+17. `docs/index.html`과 `scripts/build_site.py --check --strict --json`이 `data.js` 스크립트 탈출(`</`, `<!--`, `U+2028/2029`)과 `innerHTML`·외부 자원 0건을 검증하는 이유는 무엇인가?
+18. `Tier 0($0~$10/월)` 데모 경계에서 의도적으로 미프로비저닝한 항목(Memorystore for Valkey, Cloud CDN, Read Replica, `min_instances >= 2`)과 `Tier 1` 전환 임계치를 열거할 수 있는가?
+
+---
+
+- **전체 파일 해부도**: [00. 전체 파일 의존성 역추적 해부도](00_full_dependency_blueprint.md)
+- **첫 장으로 이동**: [01. 백엔드 순수 코어와 도메인 주도 설계](01_core_pure_domain_and_ddd.md)
