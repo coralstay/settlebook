@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 생성기는 api/types.ts 타입으로 모든 필드를 채우므로, 그 출력이 계약의 "모든 필드 존재·선언 안 된 필드 없음·형식 일치"를
 //   통과하면 프론트엔드 타입과 백엔드 계약이 필드 이름·타입·형식까지 같다는 뜻이 된다(StoreView.businessNumber처럼 이름이 어긋난
@@ -36,6 +36,7 @@ import {
   makeConcurrencyLabHistoryPage,
   makeConcurrencyLabRunRecord,
   makeConcurrencyLabVariantResult,
+  makeControlPlaneMetrics,
   makeDaily,
   makeDailyBatchGenerationResult,
   makeDatabaseBufferStats,
@@ -168,6 +169,7 @@ const SAMPLES: Record<string, unknown> = {
   NamespaceStatsView: makeNamespaceStats(),
   InvalidationSignalView: makeInvalidationSignal(),
   CdnPurgeView: makeCdnPurge(),
+  ControlPlaneMetricsView: makeControlPlaneMetrics(),
   DatabaseBufferStatsView: makeDatabaseBufferStats(),
   CachingTelemetryView: makeCachingTelemetry(),
   CacheBenchmarkResultView: makeCacheBenchmarkResult(),

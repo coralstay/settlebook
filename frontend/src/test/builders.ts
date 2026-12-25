@@ -34,6 +34,7 @@ import type {
   ConcurrencyLabHistoryPageView,
   ConcurrencyLabRunRecordView,
   ConcurrencyLabVariantResultView,
+  ControlPlaneMetricsView,
   DailyBatchGenerationResult,
   DailySettlementView,
   DatabaseBufferStatsView,
@@ -1461,6 +1462,26 @@ export function makeDatabaseBufferStats(
   };
 }
 
+export function makeControlPlaneMetrics(
+  overrides: Partial<ControlPlaneMetricsView> = {}
+): ControlPlaneMetricsView {
+  return {
+    cacheMode: "SINGLE_TIER_LOCAL_CAFFEINE",
+    cacheFallthroughRatioPercent: 9.52,
+    cacheFallthroughWindowCount: 4,
+    cacheableWindowRequestCount: 42,
+    dbSaturationPercent: 16.0,
+    dbMaxConnections: 25,
+    shedRatePercent: 0.0,
+    shedRequestCount: 0,
+    followerWaitTimeoutMillis: 1200,
+    localHeapWeightBytes: 65_536,
+    localHeapMaxWeightBytes: 33_554_432,
+    maxSingleEntryBytes: 524_288,
+    ...overrides,
+  };
+}
+
 export function makeCachingTelemetry(
   overrides: Partial<CachingTelemetryView> = {}
 ): CachingTelemetryView {
@@ -1475,6 +1496,7 @@ export function makeCachingTelemetry(
     totalInvalidationSignals: 3,
     totalCdnTagPurges: 1,
     openFinancialCoalescedReads: 4,
+    controlPlane: makeControlPlaneMetrics(),
     namespaces: [
       makeNamespaceStats({
         namespaceKey: "tenant_ui_profile",

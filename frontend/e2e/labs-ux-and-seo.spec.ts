@@ -170,6 +170,7 @@ test("renders 6-layer caching strategy lab and executes live stampede benchmark"
 }) => {
   await page.goto("/labs/caching");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("캐싱 전략 · 계층도 실험실");
+  await expect(page.getByTestId("control-metric-card")).toHaveCount(3);
   await expect(page.getByTestId("pg-buffer-hit-ratio")).toContainText("99.40%");
   await expect(page.getByText(/End-to-End 6계층 캐싱 계층도/)).toBeVisible();
   await expect(page.getByText(/Stripe \(2026-12-24 직접 실측\)/)).toBeVisible();

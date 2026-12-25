@@ -258,6 +258,25 @@ export interface DatabaseBufferStatsView {
   activeBackends: number;
 }
 
+export type CacheRuntimeMode =
+  | "SINGLE_TIER_LOCAL_CAFFEINE"
+  | "SINGLE_TIER_CENTRAL_VALKEY";
+
+export interface ControlPlaneMetricsView {
+  cacheMode: CacheRuntimeMode;
+  cacheFallthroughRatioPercent: number;
+  cacheFallthroughWindowCount: number;
+  cacheableWindowRequestCount: number;
+  dbSaturationPercent: number;
+  dbMaxConnections: number;
+  shedRatePercent: number;
+  shedRequestCount: number;
+  followerWaitTimeoutMillis: number;
+  localHeapWeightBytes: number;
+  localHeapMaxWeightBytes: number;
+  maxSingleEntryBytes: number;
+}
+
 export interface CachingTelemetryView {
   instanceId: string;
   l4bProvider: string;
@@ -269,6 +288,7 @@ export interface CachingTelemetryView {
   totalInvalidationSignals: number;
   totalCdnTagPurges: number;
   openFinancialCoalescedReads: number;
+  controlPlane: ControlPlaneMetricsView;
   namespaces: NamespaceStatsView[];
   recentInvalidations: InvalidationSignalView[];
   recentCdnPurges: CdnPurgeView[];
