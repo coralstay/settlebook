@@ -18,6 +18,9 @@
 
 package com.settlebook.api.audit.application;
 
+import com.settlebook.api.audit.domain.AuditEventCommand;
+import com.settlebook.api.audit.domain.ClientIpAddressResolver;
+import com.settlebook.api.audit.domain.SecurityAuditPolicy;
 import com.settlebook.api.audit.infra.SecurityAuditRepository;
 import com.settlebook.api.audit.infra.persistence.SecurityAuditLogEntity;
 import com.settlebook.api.audit.infra.persistence.SecurityAuditLogJpaRepository;
@@ -50,31 +53,20 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class SecurityAuditService {
 
-	public static final String CATEGORY_AUTH = "AUTH";
-	public static final String CATEGORY_ACCESS_CONTROL = "ACCESS_CONTROL";
-	public static final String CATEGORY_SECRET_MANAGEMENT = "SECRET_MANAGEMENT";
-	public static final String CATEGORY_DATA_EXPORT = "DATA_EXPORT";
-	public static final String CATEGORY_ACCOUNTING_CONTROL = "ACCOUNTING_CONTROL";
+	public static final String CATEGORY_AUTH = SecurityAuditPolicy.CATEGORY_AUTH;
+	public static final String CATEGORY_ACCESS_CONTROL = SecurityAuditPolicy.CATEGORY_ACCESS_CONTROL;
+	public static final String CATEGORY_SECRET_MANAGEMENT = SecurityAuditPolicy.CATEGORY_SECRET_MANAGEMENT;
+	public static final String CATEGORY_DATA_EXPORT = SecurityAuditPolicy.CATEGORY_DATA_EXPORT;
+	public static final String CATEGORY_ACCOUNTING_CONTROL = SecurityAuditPolicy.CATEGORY_ACCOUNTING_CONTROL;
 
-	public static final String OUTCOME_SUCCESS = "SUCCESS";
-	public static final String OUTCOME_FAILURE = "FAILURE";
-	public static final String OUTCOME_LOCKED = "LOCKED";
-	public static final String OUTCOME_DENIED = "DENIED";
+	public static final String OUTCOME_SUCCESS = SecurityAuditPolicy.OUTCOME_SUCCESS;
+	public static final String OUTCOME_FAILURE = SecurityAuditPolicy.OUTCOME_FAILURE;
+	public static final String OUTCOME_LOCKED = SecurityAuditPolicy.OUTCOME_LOCKED;
+	public static final String OUTCOME_DENIED = SecurityAuditPolicy.OUTCOME_DENIED;
 
-	private static final Set<String> ALLOWED_CATEGORIES = Set.of(
-		CATEGORY_AUTH,
-		CATEGORY_ACCESS_CONTROL,
-		CATEGORY_SECRET_MANAGEMENT,
-		CATEGORY_DATA_EXPORT,
-		CATEGORY_ACCOUNTING_CONTROL
-	);
-	private static final Set<String> ALLOWED_OUTCOMES = Set.of(
-		OUTCOME_SUCCESS,
-		OUTCOME_FAILURE,
-		OUTCOME_LOCKED,
-		OUTCOME_DENIED
-	);
-	private static final Set<String> ALLOWED_ANOMALY_SEVERITIES = Set.of("CRITICAL", "HIGH", "MEDIUM");
+	private static final Set<String> ALLOWED_CATEGORIES = SecurityAuditPolicy.ALLOWED_CATEGORIES;
+	private static final Set<String> ALLOWED_OUTCOMES = SecurityAuditPolicy.ALLOWED_OUTCOMES;
+	private static final Set<String> ALLOWED_ANOMALY_SEVERITIES = SecurityAuditPolicy.ALLOWED_ANOMALY_SEVERITIES;
 	private static final int MIN_LIMIT = 1;
 	private static final int MAX_LIMIT = 500;
 	private static final int MAX_SUMMARY_SCAN_LIMIT = 2_000;
@@ -202,18 +194,7 @@ public class SecurityAuditService {
 	}
 
 	public static String maskEmail(@Nullable String rawEmail) {
-		if (rawEmail == null || rawEmail.isBlank()) {
-			return "***";
-		}
-		String trimmed = rawEmail.trim();
-		int atIndex = trimmed.indexOf('@');
-		if (atIndex < 0) {
-			return trimmed.length() <= 2 ? "***" : trimmed.charAt(0) + "***";
-		}
-		if (atIndex <= 1) {
-			return "***" + trimmed.substring(atIndex);
-		}
-		return trimmed.charAt(0) + "***" + trimmed.substring(atIndex);
+		return SecurityAuditPolicy.maskEmail(rawEmail);
 	}
 
 	private void incrementMetric(String category, String outcome) {

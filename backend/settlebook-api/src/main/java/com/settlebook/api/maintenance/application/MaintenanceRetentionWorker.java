@@ -17,7 +17,8 @@
 package com.settlebook.api.maintenance.application;
 
 import com.settlebook.api.kernel.ContractGuards;
-import com.settlebook.api.maintenance.infra.MaintenanceRetentionRepository;
+import com.settlebook.api.maintenance.domain.MaintenanceRetentionPort;
+import com.settlebook.api.maintenance.domain.RetentionPolicy;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -46,37 +47,30 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class MaintenanceRetentionWorker {
 
-	private static final int BATCH_LIMIT = 1_000;
-	private static final int MAX_BATCHES_PER_RUN = 10;
-	private static final long REFRESH_TOKEN_RETENTION_DAYS = 30L;
-	private static final long OUTBOX_RETENTION_DAYS = 14L;
-	private static final long UX_TELEMETRY_RETENTION_DAYS = 90L;
-	private static final int PARTITION_HORIZON_MONTHS = 3;
-
-	private final MaintenanceRetentionRepository retentionRepository;
+	private final MaintenanceRetentionPort retentionPort;
 	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final TransactionTemplate transactionTemplate;
 	private final Clock clock;
 	private final MeterRegistry meterRegistry;
 
 	public MaintenanceRetentionWorker(
-		MaintenanceRetentionRepository retentionRepository,
+		MaintenanceRetentionPort retentionPort,
 		TenantTransactionExecutor tenantTransactionExecutor,
 		PlatformTransactionManager transactionManager,
 		Clock clock
 	) {
-		this(retentionRepository, tenantTransactionExecutor, transactionManager, clock, new SimpleMeterRegistry());
+		this(retentionPort, tenantTransactionExecutor, transactionManager, clock, new SimpleMeterRegistry());
 	}
 
 	@Autowired
 	public MaintenanceRetentionWorker(
-		MaintenanceRetentionRepository retentionRepository,
+		MaintenanceRetentionPort retentionPort,
 		TenantTransactionExecutor tenantTransactionExecutor,
 		PlatformTransactionManager transactionManager,
 		Clock clock,
 		MeterRegistry meterRegistry
 	) {
-		this.retentionRepository = retentionRepository;
+		this.retentionPort = retentionPort;
 		this.tenantTransactionExecutor = tenantTransactionExecutor;
 		this.transactionTemplate = new TransactionTemplate(transactionManager);
 		this.clock = clock;
@@ -106,21 +100,21 @@ public class MaintenanceRetentionWorker {
 			"refresh_token_purge_failed",
 			"Expired refresh token purge failed; continuing remaining maintenance steps",
 			stepErrors,
-			() -> runScopedRefreshTokenPurge(scopedTenantId, currentUtcTime.minusDays(REFRESH_TOKEN_RETENTION_DAYS))
+			() -> runScopedRefreshTokenPurge(scopedTenantId, RetentionPolicy.refreshTokenCutoff(currentUtcTime))
 		);
 		int purgedOutboxEvents = executePurgeStep(
 			"outbox_events",
 			"outbox_purge_failed",
 			"Published outbox purge failed; continuing remaining maintenance steps",
 			stepErrors,
-			() -> runScopedOutboxPurge(scopedTenantId, currentUtcTime.minusDays(OUTBOX_RETENTION_DAYS))
+			() -> runScopedOutboxPurge(scopedTenantId, RetentionPolicy.outboxCutoff(currentUtcTime))
 		);
 		int purgedUxTelemetryEvents = executePurgeStep(
 			"ux_telemetry_events",
 			"ux_telemetry_purge_failed",
 			"UX telemetry retention purge failed; continuing remaining maintenance steps",
 			stepErrors,
-			() -> runScopedUxTelemetryPurge(scopedTenantId, currentUtcTime.minusDays(UX_TELEMETRY_RETENTION_DAYS))
+			() -> runScopedUxTelemetryPurge(scopedTenantId, RetentionPolicy.uxTelemetryCutoff(currentUtcTime))
 		);
 
 		List<String> missingPartitions = reconcileUpcomingMonthlyPartitions(currentUtcTime.toLocalDate(), stepErrors);
@@ -201,7 +195,7 @@ public class MaintenanceRetentionWorker {
 			if (!missingPartitions.isEmpty()) {
 				log.warn(
 					"Missing upcoming monthly partitions within {} months after auto-ensure attempt: {}",
-					PARTITION_HORIZON_MONTHS,
+					RetentionPolicy.PARTITION_HORIZON_MONTHS,
 					missingPartitions
 				);
 			}
@@ -241,7 +235,7 @@ public class MaintenanceRetentionWorker {
 	public List<String> checkUpcomingMonthlyPartitions(LocalDate referenceDate) {
 		LocalDate monthStart = referenceDate.withDayOfMonth(1);
 		List<String> missing = transactionTemplate.execute(
-			status -> retentionRepository.findMissingMonthlyPartitions(monthStart, PARTITION_HORIZON_MONTHS)
+			status -> retentionPort.findMissingMonthlyPartitions(monthStart, RetentionPolicy.PARTITION_HORIZON_MONTHS)
 		);
 		return missing != null ? missing : List.of();
 	}
@@ -249,20 +243,20 @@ public class MaintenanceRetentionWorker {
 	public List<String> ensureUpcomingMonthlyPartitions(LocalDate referenceDate) {
 		LocalDate monthStart = referenceDate.withDayOfMonth(1);
 		List<String> created = transactionTemplate.execute(
-			status -> retentionRepository.ensureUpcomingMonthlyPartitions(monthStart, PARTITION_HORIZON_MONTHS)
+			status -> retentionPort.ensureUpcomingMonthlyPartitions(monthStart, RetentionPolicy.PARTITION_HORIZON_MONTHS)
 		);
 		return created != null ? created : List.of();
 	}
 
 	public int purgeExpiredRefreshTokens(OffsetDateTime cutoff) {
 		int totalDeleted = 0;
-		for (int i = 0; i < MAX_BATCHES_PER_RUN; i++) {
+		for (int i = 0; i < RetentionPolicy.MAX_BATCHES_PER_RUN; i++) {
 			Integer deleted = transactionTemplate.execute(
-				status -> retentionRepository.purgeExpiredRefreshTokensBatch(cutoff, cutoff, BATCH_LIMIT)
+				status -> retentionPort.purgeExpiredRefreshTokensBatch(cutoff, cutoff, RetentionPolicy.BATCH_LIMIT)
 			);
 			int count = deleted != null ? deleted : 0;
 			totalDeleted += count;
-			if (count < BATCH_LIMIT) {
+			if (count < RetentionPolicy.BATCH_LIMIT) {
 				break;
 			}
 		}
@@ -271,13 +265,15 @@ public class MaintenanceRetentionWorker {
 
 	public int purgeExpiredRefreshTokensForTenant(@NonNull UUID tenantId, OffsetDateTime cutoff) {
 		int totalDeleted = 0;
-		for (int i = 0; i < MAX_BATCHES_PER_RUN; i++) {
+		for (int i = 0; i < RetentionPolicy.MAX_BATCHES_PER_RUN; i++) {
 			Integer deleted = transactionTemplate.execute(
-				status -> retentionRepository.purgeExpiredRefreshTokensForTenantBatch(tenantId, cutoff, cutoff, BATCH_LIMIT)
+				status -> retentionPort.purgeExpiredRefreshTokensForTenantBatch(
+					tenantId, cutoff, cutoff, RetentionPolicy.BATCH_LIMIT
+				)
 			);
 			int count = deleted != null ? deleted : 0;
 			totalDeleted += count;
-			if (count < BATCH_LIMIT) {
+			if (count < RetentionPolicy.BATCH_LIMIT) {
 				break;
 			}
 		}
@@ -286,7 +282,7 @@ public class MaintenanceRetentionWorker {
 
 	public int purgePublishedOutboxEvents(OffsetDateTime cutoff) {
 		int totalDeleted = 0;
-		for (UUID tenantId : retentionRepository.findActiveTenantIds()) {
+		for (UUID tenantId : retentionPort.findActiveTenantIds()) {
 			try {
 				totalDeleted += purgePublishedOutboxEventsForTenant(tenantId, cutoff);
 			} catch (Exception exception) {
@@ -298,13 +294,13 @@ public class MaintenanceRetentionWorker {
 
 	public int purgePublishedOutboxEventsForTenant(@NonNull UUID tenantId, OffsetDateTime cutoff) {
 		int totalDeleted = 0;
-		for (int batchIndex = 0; batchIndex < MAX_BATCHES_PER_RUN; batchIndex++) {
+		for (int batchIndex = 0; batchIndex < RetentionPolicy.MAX_BATCHES_PER_RUN; batchIndex++) {
 			int deleted = tenantTransactionExecutor.executeAsTenant(
 				tenantId,
-				() -> retentionRepository.purgePublishedOutboxBatch(cutoff, BATCH_LIMIT)
+				() -> retentionPort.purgePublishedOutboxBatch(cutoff, RetentionPolicy.BATCH_LIMIT)
 			);
 			totalDeleted += deleted;
-			if (deleted < BATCH_LIMIT) {
+			if (deleted < RetentionPolicy.BATCH_LIMIT) {
 				break;
 			}
 		}
@@ -313,7 +309,7 @@ public class MaintenanceRetentionWorker {
 
 	public int purgeExpiredUxTelemetryEvents(OffsetDateTime cutoff) {
 		int totalDeleted = 0;
-		for (UUID tenantId : retentionRepository.findActiveTenantIds()) {
+		for (UUID tenantId : retentionPort.findActiveTenantIds()) {
 			try {
 				totalDeleted += purgeExpiredUxTelemetryEventsForTenant(tenantId, cutoff);
 			} catch (Exception exception) {
@@ -325,13 +321,13 @@ public class MaintenanceRetentionWorker {
 
 	public int purgeExpiredUxTelemetryEventsForTenant(@NonNull UUID tenantId, OffsetDateTime cutoff) {
 		int totalDeleted = 0;
-		for (int batchIndex = 0; batchIndex < MAX_BATCHES_PER_RUN; batchIndex++) {
+		for (int batchIndex = 0; batchIndex < RetentionPolicy.MAX_BATCHES_PER_RUN; batchIndex++) {
 			int deleted = tenantTransactionExecutor.executeAsTenant(
 				tenantId,
-				() -> retentionRepository.purgeExpiredUxTelemetryBatch(cutoff, BATCH_LIMIT)
+				() -> retentionPort.purgeExpiredUxTelemetryBatch(cutoff, RetentionPolicy.BATCH_LIMIT)
 			);
 			totalDeleted += deleted;
-			if (deleted < BATCH_LIMIT) {
+			if (deleted < RetentionPolicy.BATCH_LIMIT) {
 				break;
 			}
 		}

@@ -17,7 +17,7 @@
 package com.settlebook.api.order.application;
 
 import com.settlebook.api.kernel.ContractGuards;
-import com.settlebook.api.kernel.OutboxFlushRequestedEvent;
+import com.settlebook.api.kernel.event.OutboxFlushRequestedEvent;
 import com.settlebook.api.order.infra.OrderQueryRepository;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import io.swagger.v3.oas.annotations.media.Schema;

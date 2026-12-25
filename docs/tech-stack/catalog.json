@@ -2957,14 +2957,18 @@
       "name": "ArchUnit",
       "version": "1.5.1",
       "category": "아키텍처 경계 피트니스 테스트 (CI)",
-      "role": "바이트코드 정적 분석으로 도메인 순수성·계층 방향·JPA/jOOQ 경계·Lombok @Setter/@Data 금지 등 23개 규칙 강제",
+      "role": "바이트코드·소스 정적 분석으로 도메인 순수성·전 모듈 균일 DDD-1 4계층·JPA/jOOQ 경계·Lombok @Setter/@Data 금지 등 53규칙(+ external-simulator 8규칙) 강제",
       "official_doc_root": "https://www.archunit.org/userguide/html/000_Index.html",
       "oss_repo": "https://github.com/TNG/ArchUnit",
       "oss_ref": "v1.5.1",
       "used_in": [
         {
           "path": "backend/settlebook-api/src/test/java/com/settlebook/api/ArchitectureBoundaryTest.java",
-          "note": "23개 @ArchTest 규칙으로 패키지 의존성·순환 의존·엔티티 불변성 검증"
+          "note": "53개 @ArchTest 규칙으로 패키지 의존성·전 모듈 균일 DDD 계층·순환 의존·엔티티 불변성 검증"
+        },
+        {
+          "path": "backend/external-simulator/src/test/java/com/settlebook/simulator/ExternalSimulatorArchitectureTest.java",
+          "note": "8개 @ArchTest 규칙으로 시뮬레이터 전 모듈 균일 4계층·도메인 순수성·무순환 검증"
         }
       ],
       "official_doc_topics": [

@@ -19,7 +19,7 @@
 
 package com.settlebook.api.config;
 
-import com.settlebook.api.audit.application.AuditEventCommand;
+import com.settlebook.api.audit.domain.AuditEventCommand;
 import com.settlebook.api.audit.application.SecurityAuditService;
 import com.settlebook.api.feature.domain.FeatureDisabledException;
 import com.settlebook.api.security.application.MfaRequiredException;

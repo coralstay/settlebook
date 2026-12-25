@@ -22,6 +22,7 @@ import type { SettlebookFeatureKey } from "@/api/types";
 import { useAuthSessionSync } from "@/features/auth/hooks/use-auth-session-sync";
 import { useTenantCapabilities } from "@/features/auth/hooks/use-tenant-capabilities";
 import { type ToastItem, useToastQueue } from "@/features/auth/hooks/use-toast-queue";
+import { canRoleWrite } from "@/features/auth/model/auth-policy";
 
 export type { ToastItem };
 
@@ -88,7 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [notify, resetTenantScope]);
 
-  const canWrite = session?.role === "TENANT_ADMIN" || session?.role === "SUPER_ADMIN";
+  const canWrite = canRoleWrite(session?.role);
 
   const value = useMemo<AuthContextValue>(
     () => ({

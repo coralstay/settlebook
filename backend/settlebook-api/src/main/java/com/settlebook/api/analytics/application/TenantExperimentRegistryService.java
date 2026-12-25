@@ -16,7 +16,7 @@
 
 package com.settlebook.api.analytics.application;
 
-import com.settlebook.api.audit.application.AuditEventCommand;
+import com.settlebook.api.audit.domain.AuditEventCommand;
 import com.settlebook.api.audit.application.SecurityAuditService;
 import com.settlebook.api.analytics.infra.persistence.ExperimentRolloutOverrideEntity;
 import com.settlebook.api.analytics.infra.persistence.ExperimentRolloutOverrideJpaRepository;

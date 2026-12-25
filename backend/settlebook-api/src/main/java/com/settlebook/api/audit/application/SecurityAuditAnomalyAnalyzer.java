@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 개인정보의 안전성 확보조치 기준 제8조 제2항이 요구하는 월 1회 이상 접속기록 점검과 이상행위 탐지
 //   (반복 인증 실패·계정 잠금·토큰 재사용·대량 다운로드·심야 권한 작업) 및 안전한 감사 CSV 출력을
@@ -17,6 +17,7 @@
 
 package com.settlebook.api.audit.application;
 
+import com.settlebook.api.audit.domain.SecurityAuditPolicy;
 import com.settlebook.api.kernel.CsvCellSanitizer;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -27,7 +28,6 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -36,19 +36,10 @@ import org.jspecify.annotations.Nullable;
  */
 public final class SecurityAuditAnomalyAnalyzer {
 
-	public static final ZoneId KOREA_ZONE = ZoneId.of("Asia/Seoul");
-	public static final int REPEATED_AUTH_FAILURE_THRESHOLD = 3;
-	public static final int BULK_DATA_EXPORT_THRESHOLD = 5;
-	private static final int OFF_HOURS_START_HOUR = 22;
-	private static final int OFF_HOURS_END_HOUR = 6;
+	public static final ZoneId KOREA_ZONE = SecurityAuditPolicy.KOREA_ZONE;
+	public static final int REPEATED_AUTH_FAILURE_THRESHOLD = SecurityAuditPolicy.REPEATED_AUTH_FAILURE_THRESHOLD;
+	public static final int BULK_DATA_EXPORT_THRESHOLD = SecurityAuditPolicy.BULK_DATA_EXPORT_THRESHOLD;
 	private static final String CRLF = "\r\n";
-
-	private static final Set<String> PRIVILEGED_CATEGORIES = Set.of(
-		SecurityAuditService.CATEGORY_ACCESS_CONTROL,
-		SecurityAuditService.CATEGORY_SECRET_MANAGEMENT,
-		SecurityAuditService.CATEGORY_DATA_EXPORT,
-		SecurityAuditService.CATEGORY_ACCOUNTING_CONTROL
-	);
 
 	private SecurityAuditAnomalyAnalyzer() {
 	}
@@ -94,11 +85,7 @@ public final class SecurityAuditAnomalyAnalyzer {
 	}
 
 	static boolean isOffHoursPrivilegedEvent(SecurityAuditService.SecurityAuditLogView entry) {
-		if (!PRIVILEGED_CATEGORIES.contains(entry.eventCategory())) {
-			return false;
-		}
-		int kstHour = entry.createdAt().atZoneSameInstant(KOREA_ZONE).getHour();
-		return kstHour >= OFF_HOURS_START_HOUR || kstHour < OFF_HOURS_END_HOUR;
+		return SecurityAuditPolicy.isOffHoursPrivilegedEvent(entry.eventCategory(), entry.createdAt());
 	}
 
 	private static int severityRank(SecurityAuditService.SecurityAuditAnomalyView anomaly) {

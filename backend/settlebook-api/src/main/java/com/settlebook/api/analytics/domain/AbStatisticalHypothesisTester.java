@@ -1,38 +1,47 @@
 // ---
-// title: settlebook-api/analytics/application/AbStatisticalHypothesisTester
-// description: 'A/B 실험 양측 2표본 z-검정(p-value·95% 신뢰구간)과 Pearson 카이제곱 표본 비율 불일치(SRM) 판정을 수행하는 순수 함수형 코어'
+// title: settlebook-api/analytics/domain/AbStatisticalHypothesisTester
+// description: 'A/B 실험 양측 2표본 z-검정(p-value·95% 신뢰구간)과 Pearson 카이제곱 표본 비율 불일치(SRM) 판정 순수 도메인 코어'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
 // updated_date: '2026-12-25'
 // ---
-// [왜] 통계 가설 검정(2표본 비율 z-검정, Abramowitz-Stegun erfc 근사, Pearson 카이제곱 SRM 검정)을
-//   이벤트 누적기와 리포트 조립에서 분리해 순환 복잡도 상한과 변이 테스트 가독성을 확보해야 한다.
-// [동작] 대조군·실험군 메트릭과 기대 롤아웃 비율을 받아 전환율 차이, z-통계량, 양측 p-value,
-//   95% 신뢰구간, SRM 카이제곱·p-value 및 최종 판정(verdict)을 불변 레코드로 반환한다.
-// [확인] AbExperimentStatisticsTest 및 PIT 변이 테스트로 검증한다.
+// [왜] A/B 실험의 2표본 비율 z-검정, Abramowitz-Stegun erfc 근사, Pearson 카이제곱 SRM 판정을
+//   Swagger DTO와 응용 서비스에서 분리해 analytics.domain 순수 도메인 계층에 격리한다.
+// [동작] 대조군·실험군 세션 수·전환 수와 기대 롤아웃 비율을 입력받아 전환율 차이, z-통계량, 양측 p-value,
+//   95% 신뢰구간, SRM 통계량 및 판정(verdict)을 순수 도메인 레코드(StatisticalComparisonResult)로 반환한다.
+// [확인] AbExperimentStatisticsTest, PIT 변이 테스트 및 ArchitectureBoundaryTest로 검증한다.
 // [한계] 고정 표본 빈도주의 양측 z-검정(alpha=0.05)을 따르며 순차 검정 보정은 포함하지 않는다.
 
-package com.settlebook.api.analytics.application;
+package com.settlebook.api.analytics.domain;
 
-final class AbStatisticalHypothesisTester {
+/**
+ * Pure zero-I/O domain engine for two-proportion z-test and Pearson chi-square SRM evaluation.
+ */
+public final class AbStatisticalHypothesisTester {
+
+	public static final int MIN_SESSIONS_PER_VARIANT = 20;
+	public static final int MIN_TOTAL_SESSIONS_FOR_SRM = 30;
+	public static final double ALPHA_SIGNIFICANCE = 0.05;
+	public static final double SAMPLE_RATIO_MISMATCH_ALPHA = 0.01;
+	public static final int DEFAULT_EXPECTED_ROLLOUT_PERCENT = 50;
 
 	private static final double Z_CRITICAL_95 = 1.959963984540054;
 
 	private AbStatisticalHypothesisTester() {
 	}
 
-	static UxAnalyticsViews.AbStatisticalComparisonView compareTwoProportions(
-		UxAnalyticsViews.AbVariantMetricsView control,
-		UxAnalyticsViews.AbVariantMetricsView treatment,
+	public static StatisticalComparisonResult compareTwoProportions(
+		VariantConversionInput controlInput,
+		VariantConversionInput treatmentInput,
 		int expectedTreatmentRolloutPercent
 	) {
 		int clampedExpectedRolloutPercent = Math.clamp(expectedTreatmentRolloutPercent, 0, 100);
-		long controlSessions = control.uniqueSessions();
-		long controlConversions = Math.min(control.convertedSessions(), controlSessions);
-		long treatmentSessions = treatment.uniqueSessions();
-		long treatmentConversions = Math.min(treatment.convertedSessions(), treatmentSessions);
+		long controlSessions = controlInput.uniqueSessions();
+		long controlConversions = Math.min(controlInput.convertedSessions(), controlSessions);
+		long treatmentSessions = treatmentInput.uniqueSessions();
+		long treatmentConversions = Math.min(treatmentInput.convertedSessions(), treatmentSessions);
 
 		double controlRate = controlSessions > 0 ? (double) controlConversions / controlSessions : 0.0;
 		double treatmentRate = treatmentSessions > 0 ? (double) treatmentConversions / treatmentSessions : 0.0;
@@ -48,15 +57,14 @@ final class AbStatisticalHypothesisTester {
 		);
 
 		double roundedPValue = round4(zTest.pValue());
-		boolean hasSufficientSample = controlSessions >= AbExperimentStatistics.MIN_SESSIONS_PER_VARIANT
-			&& treatmentSessions >= AbExperimentStatistics.MIN_SESSIONS_PER_VARIANT;
-		boolean isStatisticallySignificant = hasSufficientSample
-			&& roundedPValue < AbExperimentStatistics.ALPHA_SIGNIFICANCE;
+		boolean hasSufficientSample = controlSessions >= MIN_SESSIONS_PER_VARIANT
+			&& treatmentSessions >= MIN_SESSIONS_PER_VARIANT;
+		boolean isStatisticallySignificant = hasSufficientSample && roundedPValue < ALPHA_SIGNIFICANCE;
 		String verdict = classifyVerdict(hasSufficientSample, isStatisticallySignificant, controlRate, treatmentRate);
 
-		return new UxAnalyticsViews.AbStatisticalComparisonView(
-			control.variant(),
-			treatment.variant(),
+		return new StatisticalComparisonResult(
+			controlInput.variant(),
+			treatmentInput.variant(),
 			round2(controlRate * 100.0),
 			round2(treatmentRate * 100.0),
 			round2(absoluteLiftPercent),
@@ -66,7 +74,7 @@ final class AbStatisticalHypothesisTester {
 			round2(zTest.ciLowPercent()),
 			round2(zTest.ciHighPercent()),
 			isStatisticallySignificant,
-			AbExperimentStatistics.MIN_SESSIONS_PER_VARIANT,
+			MIN_SESSIONS_PER_VARIANT,
 			clampedExpectedRolloutPercent,
 			round4(sampleRatioCheck.chiSquareStatistic()),
 			round4(sampleRatioCheck.pValue()),
@@ -119,13 +127,13 @@ final class AbStatisticalHypothesisTester {
 		return treatmentRate > controlRate ? "TREATMENT_WINS" : "CONTROL_WINS";
 	}
 
-	static SampleRatioCheckResult evaluateSampleRatioMismatch(
+	public static SampleRatioCheckResult evaluateSampleRatioMismatch(
 		long controlSessions,
 		long treatmentSessions,
 		int expectedTreatmentRolloutPercent
 	) {
 		long totalSessions = controlSessions + treatmentSessions;
-		if (totalSessions < AbExperimentStatistics.MIN_TOTAL_SESSIONS_FOR_SRM
+		if (totalSessions < MIN_TOTAL_SESSIONS_FOR_SRM
 			|| expectedTreatmentRolloutPercent <= 0
 			|| expectedTreatmentRolloutPercent >= 100) {
 			return new SampleRatioCheckResult(0.0, 1.0, false);
@@ -137,16 +145,15 @@ final class AbStatisticalHypothesisTester {
 		double treatmentDelta = treatmentSessions - expectedTreatmentSessions;
 		double chiSquareStatistic = (controlDelta * controlDelta) / expectedControlSessions
 			+ (treatmentDelta * treatmentDelta) / expectedTreatmentSessions;
-		// For 1 degree of freedom, P(ChiSquare_1 >= x) == 2 * (1 - Phi(sqrt(x))) == erfc(sqrt(x / 2))
 		double sampleRatioPValue = twoSidedNormalPValue(Math.sqrt(chiSquareStatistic));
-		boolean mismatchDetected = sampleRatioPValue < AbExperimentStatistics.SAMPLE_RATIO_MISMATCH_ALPHA;
+		boolean mismatchDetected = sampleRatioPValue < SAMPLE_RATIO_MISMATCH_ALPHA;
 		return new SampleRatioCheckResult(chiSquareStatistic, sampleRatioPValue, mismatchDetected);
 	}
 
 	/**
 	 * Two-sided p-value for standard normal Z using Abramowitz & Stegun formula 7.1.26 (error < 1.5e-7).
 	 */
-	static double twoSidedNormalPValue(double zScore) {
+	public static double twoSidedNormalPValue(double zScore) {
 		if (!Double.isFinite(zScore)) {
 			return 1.0;
 		}
@@ -174,7 +181,31 @@ final class AbStatisticalHypothesisTester {
 		return Math.round(value * 10_000.0) / 10_000.0;
 	}
 
-	record SampleRatioCheckResult(double chiSquareStatistic, double pValue, boolean mismatchDetected) {
+	public record VariantConversionInput(String variant, long uniqueSessions, long convertedSessions) {
+	}
+
+	public record SampleRatioCheckResult(double chiSquareStatistic, double pValue, boolean mismatchDetected) {
+	}
+
+	public record StatisticalComparisonResult(
+		String controlVariant,
+		String treatmentVariant,
+		double controlConversionRatePct,
+		double treatmentConversionRatePct,
+		double absoluteLiftPct,
+		double relativeLiftPct,
+		double zScore,
+		double pValue,
+		double confidenceInterval95LowPct,
+		double confidenceInterval95HighPct,
+		boolean statisticallySignificant,
+		int minimumSamplePerVariant,
+		int expectedTreatmentRolloutPct,
+		double sampleRatioChiSquare,
+		double sampleRatioPValue,
+		boolean sampleRatioMismatchDetected,
+		String verdict
+	) {
 	}
 
 	private record ZTestStats(double zScore, double pValue, double ciLowPercent, double ciHighPercent) {

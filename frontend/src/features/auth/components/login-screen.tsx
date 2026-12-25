@@ -22,20 +22,20 @@ import { ApiError } from "@/api/client";
 import { LoginBrandShowcase } from "@/features/auth/components/login-brand-showcase";
 import { LoginMfaFields } from "@/features/auth/components/login-mfa-fields";
 import { useAuth } from "@/features/auth/components/auth-provider";
+import {
+  buildMfaLoginPayload,
+  DEFAULT_DEMO_EMAIL,
+  DEFAULT_DEMO_PASSWORD,
+  DEMO_ACCOUNT_PRESETS,
+  resolveLoginSubmitLabel,
+} from "@/features/auth/model/auth-policy";
 import { ThemeToggle } from "@/components/providers/theme-toggle";
 import { toErrorMessage } from "@/lib/errors";
 
-function submitButtonLabel(submitting: boolean, mfaRequired: boolean): string {
-  if (submitting) {
-    return "인증 중...";
-  }
-  return mfaRequired ? "2차 인증 확인 후 입장" : "콘솔 입장";
-}
-
 export function LoginScreen() {
   const { login } = useAuth();
-  const [email, setEmail] = useState("admin@settlebook.dev");
-  const [password, setPassword] = useState("Settlebook!2026");
+  const [email, setEmail] = useState(DEFAULT_DEMO_EMAIL);
+  const [password, setPassword] = useState(DEFAULT_DEMO_PASSWORD);
   const [mfaRequired, setMfaRequired] = useState(false);
   const [mfaMode, setMfaMode] = useState<"totp" | "backup">("totp");
   const [totpCode, setTotpCode] = useState("");
@@ -53,7 +53,7 @@ export function LoginScreen() {
   function selectDemoAccount(demoEmail: string) {
     resetMfaChallenge();
     setEmail(demoEmail);
-    setPassword("Settlebook!2026");
+    setPassword(DEFAULT_DEMO_PASSWORD);
   }
 
   async function onSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -62,9 +62,7 @@ export function LoginScreen() {
     setSubmitting(true);
     try {
       if (mfaRequired) {
-        const mfaPayload =
-          mfaMode === "totp" ? { totpCode: totpCode.trim() } : { backupCode: backupCode.trim() };
-        await login(email, password, mfaPayload);
+        await login(email, password, buildMfaLoginPayload(mfaMode, totpCode, backupCode));
       } else {
         await login(email, password);
       }
@@ -161,7 +159,7 @@ export function LoginScreen() {
                 disabled={submitting}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-60 transition cursor-pointer"
               >
-                {submitButtonLabel(submitting, mfaRequired)}
+                {resolveLoginSubmitLabel(submitting, mfaRequired)}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>
@@ -172,22 +170,17 @@ export function LoginScreen() {
                 데모 프랜차이즈 (CHICKEN_KING) 원클릭 계정
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => selectDemoAccount("admin@settlebook.dev")}
-                  className="rounded-xl border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-200 px-3 py-2 text-left transition cursor-pointer"
-                >
-                  <p className="text-xs font-semibold text-slate-800">본사 관리자</p>
-                  <p className="text-[11px] text-slate-500">TENANT_ADMIN · 쓰기</p>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => selectDemoAccount("viewer@settlebook.dev")}
-                  className="rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 px-3 py-2 text-left transition cursor-pointer"
-                >
-                  <p className="text-xs font-semibold text-slate-800">재무 감사자</p>
-                  <p className="text-[11px] text-slate-500">FINANCE_VIEWER · 읽기</p>
-                </button>
+                {DEMO_ACCOUNT_PRESETS.map((preset) => (
+                  <button
+                    key={preset.email}
+                    type="button"
+                    onClick={() => selectDemoAccount(preset.email)}
+                    className={`rounded-xl border border-slate-200 bg-slate-50 ${preset.hoverClass} px-3 py-2 text-left transition cursor-pointer`}
+                  >
+                    <p className="text-xs font-semibold text-slate-800">{preset.title}</p>
+                    <p className="text-[11px] text-slate-500">{preset.subtitle}</p>
+                  </button>
+                ))}
               </div>
             </div>
           </div>

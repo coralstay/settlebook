@@ -228,7 +228,7 @@ pitest {
 			"com.settlebook.api.audit.application.SecurityAuditAnomalyAnalyzer",
 			"com.settlebook.api.order.domain.PartialRefundCalculator",
 			"com.settlebook.api.analytics.application.AbExperimentStatistics",
-			"com.settlebook.api.analytics.application.AbStatisticalHypothesisTester",
+			"com.settlebook.api.analytics.domain.AbStatisticalHypothesisTester",
 			"com.settlebook.api.analytics.application.TelemetrySampleAccumulators"
 		)
 	)

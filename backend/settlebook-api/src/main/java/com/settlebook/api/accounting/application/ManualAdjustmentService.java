@@ -16,16 +16,17 @@
 
 package com.settlebook.api.accounting.application;
 
+import com.settlebook.api.accounting.domain.ManualAdjustmentProjectionDelta;
 import com.settlebook.api.accounting.infra.AccountingAdjustmentRepository;
 import com.settlebook.api.accounting.infra.AccountingSettlementProjectionRepository;
-import com.settlebook.api.audit.application.AuditEventCommand;
 import com.settlebook.api.audit.application.SecurityAuditService;
+import com.settlebook.api.audit.domain.AuditEventCommand;
 import com.settlebook.api.domain.ledger.LedgerEntryEntity;
 import com.settlebook.api.domain.ledger.LedgerLineEntity;
 import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.EntrySide;
-import com.settlebook.api.kernel.OutboxFlushRequestedEvent;
+import com.settlebook.api.kernel.event.OutboxFlushRequestedEvent;
 import com.settlebook.api.settlement.application.TenantRuleSpecLoader;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
 import com.settlebook.api.tenancy.domain.AuthenticatedActor;
@@ -218,7 +219,7 @@ public class ManualAdjustmentService {
 		if (settlementProjectionRepository == null) {
 			return;
 		}
-		var delta = AccountingSettlementProjectionRepository.ManualAdjustmentProjectionDelta.fromManualAdjustment(
+		var delta = ManualAdjustmentProjectionDelta.fromManualAdjustment(
 			debitCode, creditCode, command.amountKrw(), accounts
 		);
 		settlementProjectionRepository.applyManualAdjustmentDelta(tenantId, command.storeId(), command.businessDate(), delta, now);

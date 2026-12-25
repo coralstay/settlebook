@@ -15,7 +15,7 @@
 
 package com.settlebook.api.experiment.infra.http;
 
-import com.settlebook.api.experiment.application.ExperimentSimulatorPort;
+import com.settlebook.api.experiment.domain.ExperimentSimulatorPort;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;

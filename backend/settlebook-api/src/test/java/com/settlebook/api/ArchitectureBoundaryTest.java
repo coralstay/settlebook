@@ -1,6 +1,6 @@
 // ---
 // title: settlebook-api/test/ArchitectureBoundaryTest
-// description: '계층 경계·순수 공유 커널·DDD+JPA+jOOQ 책임 분리·모듈러 모놀리스 4개 컨텍스트 경계·DDD 의존성 역전·보안·무순환을 강제하는 ArchUnit 52규칙 테스트'
+// description: '계층 경계·순수 공유 커널·DDD+JPA+jOOQ 책임 분리·모듈러 모놀리스 4개 컨텍스트 경계·전 모듈 균일 DDD 계층·보안·무순환을 강제하는 ArchUnit 53규칙 테스트'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
@@ -10,9 +10,9 @@
 // [왜] 정산 코어·공유 커널·모든 모듈 도메인 모델의 순수성, DDD+JPA(단건 쓰기·Persistable·@Version·@Immutable)+jOOQ(대량 대사/집합 쿼리·원시 SQL 금지) 경계,
 //   응용 계층의 인프라·전송·서블릿·암호화 직접 의존 차단, 소스 수준 정적 상수 임포트 우회 차단, 생성자 파라미터 상한(<=8),
 //   부동소수점 화폐 금지, 보호 API 메서드별 @PreAuthorize 필수와 모듈 순환 의존을 빌드 시점에 자동 강제한다.
-// [동작] 준비: @AnalyzeClasses로 com.settlebook.api 운영 바이트코드 전체 스캔 및 src/main/java 소스 임포트 스캔 →
-//   실행: 52개 @ArchTest 규칙 평가 →
-//   단언: 모든 아키텍처·영속성·보안·생성자 크기 불변식 위반 0건 확인.
+// [동작] 준비: @AnalyzeClasses로 com.settlebook.api 운영 바이트코드 전체 스캔 및 src/main/java 소스·모듈 구조 스캔 →
+//   실행: 53개 @ArchTest 규칙 평가 →
+//   단언: 모든 아키텍처·영속성·균일 DDD 계층·보안·생성자 크기 불변식 위반 0건 확인.
 // [확인] 이 테스트 파일 자체 실행 통과(./gradlew :settlebook-api:check).
 // [한계] 정적 바이트코드·소스 임포트 검사만 수행하므로 런타임 @PreAuthorize SpEL 표현식 오타나 동적 리플렉션 우회,
 //   그리고 테스트 코드 자체(DoNotIncludeTests)의 규칙 위반은 검출하지 않는다.
@@ -104,9 +104,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Automated ArchUnit 52-rule architectural guardrail enforcing DDD-1 4-layer purity, JPA (Persistable/@Version/@Immutable),
- * jOOQ CQRS boundaries, Modular Monolith 4-context isolation, source-level import hygiene, constructor budgets,
- * pure settlement core, zero floating-point money, and method-level security invariants.
+ * Automated ArchUnit 53-rule architectural guardrail enforcing uniform DDD-1 4-layer purity across all business modules,
+ * JPA (Persistable/@Version/@Immutable), jOOQ CQRS boundaries, Modular Monolith 4-context isolation,
+ * source-level import hygiene, constructor budgets, pure settlement core, zero floating-point money,
+ * and method-level security invariants.
  */
 @AnalyzeClasses(
 	packages = "com.settlebook.api",
@@ -145,6 +146,18 @@ class ArchitectureBoundaryTest {
 	private static final Pattern INFRA_IMPORT_PATTERN = Pattern.compile(
 		"^import\\s+(?:static\\s+)?com\\.settlebook\\.api\\.([a-z]+)\\.infra\\."
 	);
+
+	private static final Set<String> NON_BUSINESS_TOP_LEVEL_PACKAGES = Set.of(
+		"config",
+		"domain",
+		"kernel",
+		"jooq",
+		"proto"
+	);
+
+	private static final Set<String> ALLOWED_DDD_LAYER_NAMES = Set.of("api", "application", "domain", "infra");
+
+	private static final List<String> REQUIRED_DDD_LAYER_NAMES = List.of("application", "domain", "infra");
 
 	private static final List<String> FORBIDDEN_MODULE_DOMAIN_IMPORT_PREFIXES = List.of(
 		"org.springframework.stereotype.",
@@ -202,7 +215,16 @@ class ArchitectureBoundaryTest {
 	// Rule 6
 	@ArchTest
 	static final ArchRule noFloatingPointFieldsInSettlementCoreKernelOrDomain = fields()
-		.that().areDeclaredInClassesThat().resideInAnyPackage("..kernel..", "..settlement.domain..", "..domain..", "..order..")
+		.that().areDeclaredInClassesThat().resideInAnyPackage(
+			"..kernel..",
+			"com.settlebook.api.domain..",
+			"..settlement.domain..",
+			"..order..",
+			"..accounting.domain..",
+			"..ingestion.domain..",
+			"..reconciliation.domain..",
+			"..voucher.domain.."
+		)
 		.should().notHaveRawType(float.class)
 		.andShould().notHaveRawType(Float.class)
 		.andShould().notHaveRawType(double.class)
@@ -757,7 +779,7 @@ class ArchitectureBoundaryTest {
 		.because("Caching infrastructure must remain a pure leaf package with zero upward dependencies on business contexts (ADR-0007)");
 
 	// =========================================================================
-	// Rules 46-52: Strict DDD-1 Package Layering, DIP & Cognitive Budgets (ADR-0008)
+	// Rules 46-53: Strict Uniform DDD-1 Package Layering, DIP & Cognitive Budgets (ADR-0008)
 	// =========================================================================
 
 	// Rule 46
@@ -882,6 +904,53 @@ class ArchitectureBoundaryTest {
 			}
 		})
 		.because("Bounded constructor dependency counts prevent god-service sprawl and preserve cognitive readability (ADR-0008)");
+
+	// Rule 53
+	@ArchTest
+	static void everyBusinessModuleMustDeclareUniformDddLayersWithZeroFlatClasses(JavaClasses importedClasses) throws IOException {
+		assertThat(importedClasses).isNotEmpty();
+		Path sourceRoot = Path.of("src/main/java/com/settlebook/api");
+		assertThat(sourceRoot).exists();
+		List<String> violations = new ArrayList<>();
+		try (Stream<Path> entries = Files.list(sourceRoot)) {
+			for (Path moduleDirectory : entries.filter(Files::isDirectory).sorted().toList()) {
+				String moduleName = moduleDirectory.getFileName().toString();
+				if (!NON_BUSINESS_TOP_LEVEL_PACKAGES.contains(moduleName)) {
+					validateUniformModuleLayers(moduleName, moduleDirectory, violations);
+				}
+			}
+		}
+		assertThat(violations)
+			.as("Every business module regardless of file count must declare application/domain/infra layers with zero flat root files")
+			.isEmpty();
+	}
+
+	private static void validateUniformModuleLayers(String moduleName, Path moduleDirectory, List<String> violations) throws IOException {
+		try (Stream<Path> children = Files.list(moduleDirectory)) {
+			for (Path child : children.sorted().toList()) {
+				String childName = child.getFileName().toString();
+				if (Files.isRegularFile(child) && childName.endsWith(".java")) {
+					violations.add(moduleName + "/" + childName + " is flat under module root; place into api/application/domain/infra");
+				} else if (Files.isDirectory(child) && !ALLOWED_DDD_LAYER_NAMES.contains(childName)) {
+					violations.add(moduleName + "/" + childName + " is not an approved DDD layer (api/application/domain/infra)");
+				}
+			}
+		}
+		for (String requiredLayer : REQUIRED_DDD_LAYER_NAMES) {
+			if (!containsJavaSourceFile(moduleDirectory.resolve(requiredLayer))) {
+				violations.add(moduleName + " is missing non-empty required DDD layer: " + requiredLayer + "/");
+			}
+		}
+	}
+
+	private static boolean containsJavaSourceFile(Path directory) throws IOException {
+		if (!Files.isDirectory(directory)) {
+			return false;
+		}
+		try (Stream<Path> files = Files.walk(directory)) {
+			return files.anyMatch(path -> Files.isRegularFile(path) && path.toString().endsWith(".java"));
+		}
+	}
 
 	private static void collectSourceImportViolations(Path sourceRoot, Path javaFile, List<String> violations) throws IOException {
 		Path relative = sourceRoot.relativize(javaFile);

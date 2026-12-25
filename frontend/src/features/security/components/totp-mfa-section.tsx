@@ -19,8 +19,8 @@
 import { SubmitEvent, useState } from "react";
 import { KeyRound } from "lucide-react";
 import type { AccountSecurityProfileView, TotpActivationView, TotpSetupView } from "@/api/types";
+import { tryEncodeOfflineTotpQr } from "@/features/security/model/totp-policy";
 import { formatKstDateTime } from "@/lib/format";
-import { encodeQrSvg } from "@/lib/qr-svg";
 
 interface TotpMfaSectionProps {
   readonly profile: AccountSecurityProfileView | null;
@@ -30,14 +30,6 @@ interface TotpMfaSectionProps {
   readonly onBeginSetup: () => Promise<void>;
   readonly onConfirmSetup: (code: string) => Promise<boolean | undefined>;
   readonly onDisable: (password: string, code: string) => Promise<boolean | undefined>;
-}
-
-function buildQrOrNull(uri: string) {
-  try {
-    return encodeQrSvg(uri);
-  } catch {
-    return null;
-  }
 }
 
 function TotpSetupEnrollmentForm({
@@ -50,7 +42,7 @@ function TotpSetupEnrollmentForm({
   readonly onConfirmSetup: (code: string) => Promise<boolean | undefined>;
 }) {
   const [verifyCode, setVerifyCode] = useState("");
-  const qrSvg = buildQrOrNull(totpSetup.otpauthUri);
+  const qrSvg = tryEncodeOfflineTotpQr(totpSetup.otpauthUri);
 
   async function handleConfirm(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();

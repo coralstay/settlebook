@@ -16,7 +16,8 @@
 
 package com.settlebook.api.experiment.application;
 
-import com.settlebook.api.experiment.application.ExperimentSimulatorPort.ChaosStateSnapshot;
+import com.settlebook.api.experiment.domain.ExperimentSimulatorPort;
+import com.settlebook.api.experiment.domain.ExperimentSimulatorPort.ChaosStateSnapshot;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;

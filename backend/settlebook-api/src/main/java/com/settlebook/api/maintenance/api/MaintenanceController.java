@@ -17,7 +17,7 @@
 
 package com.settlebook.api.maintenance.api;
 
-import com.settlebook.api.audit.application.AuditEventCommand;
+import com.settlebook.api.audit.domain.AuditEventCommand;
 import com.settlebook.api.audit.application.SecurityAuditService;
 import com.settlebook.api.maintenance.application.MaintenanceRetentionWorker;
 import com.settlebook.api.tenancy.application.AuthenticatedActorResolver;

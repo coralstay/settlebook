@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] tenants/[tenantCode]/page.tsx에서 공개 포털 조회와 유입 텔레메트리 부수효과를 분리해
 //   페이지 컴포넌트의 순환 복잡도와 책임을 최소화한다.
@@ -18,6 +18,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { apiClient, type PublicTenantPortalView } from "@/api/client";
+import { buildPublicPortalVisitKey } from "@/features/tenants/model/public-portal-view";
 import {
   extractAcquisitionFromLocation,
   getOrCreateAnonymousVisitorId,
@@ -56,7 +57,11 @@ export function usePublicTenantPortal(rawTenantCode: string) {
     if (!portalView || typeof window === "undefined") {
       return;
     }
-    const visitKey = `${portalView.tenantCode}:${window.location.pathname}${window.location.search}`;
+    const visitKey = buildPublicPortalVisitKey(
+      portalView.tenantCode,
+      window.location.pathname,
+      window.location.search
+    );
     if (recordedVisitRef.current === visitKey) {
       return;
     }

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 수동 보정 전표(POST /api/v1/accounting/adjustments)가 외상매출금(1080)·미지급금(2590/2510/2520)·수수료(8310/8320)·
 //   부가세(2550) 계정을 변경해도 daily_store_settlements 정산 리포트 투영이 갱신되지 않아 가맹점 지급액과 원장이 어긋나는
@@ -19,14 +19,12 @@ package com.settlebook.api.accounting.infra;
 
 import static com.settlebook.api.jooq.Tables.DAILY_STORE_SETTLEMENTS;
 
-import com.settlebook.api.settlement.domain.engine.SettlementCalculationEngine;
-import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
+import com.settlebook.api.accounting.domain.ManualAdjustmentProjectionDelta;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
-import java.util.stream.LongStream;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
@@ -89,117 +87,5 @@ public class AccountingSettlementProjectionRepository {
 			.set(DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW, DAILY_STORE_SETTLEMENTS.NET_SETTLEMENT_KRW.plus(delta.netSettlementDeltaKrw()))
 			.set(DAILY_STORE_SETTLEMENTS.UPDATED_AT, updatedAtUtc)
 			.execute();
-	}
-
-	public record ManualAdjustmentProjectionDelta(
-		long netSettlementDeltaKrw,
-		long grossSalesDeltaKrw,
-		long platformFeeDeltaKrw,
-		long royaltyFeeDeltaKrw,
-		long deliveryFeeDeltaKrw,
-		long hqCouponDeltaKrw,
-		long storeCouponDeltaKrw,
-		long vatAmountDeltaKrw
-	) {
-		public static ManualAdjustmentProjectionDelta fromManualAdjustment(
-			String debitAccountCode,
-			String creditAccountCode,
-			long amountKrw,
-			SettlementRuleSpec.AccountCodeMapping accounts
-		) {
-			return new ManualAdjustmentProjectionDelta(
-				computeNetSettlementDelta(debitAccountCode, creditAccountCode, amountKrw, accounts),
-				computeGrossSalesDelta(debitAccountCode, creditAccountCode, amountKrw, accounts),
-				signedDelta(debitAccountCode, creditAccountCode, accounts.platformCommissionExpense(), amountKrw),
-				signedDelta(debitAccountCode, creditAccountCode, accounts.royaltyExpense(), amountKrw),
-				-signedDelta(debitAccountCode, creditAccountCode, accounts.deliveryFeePayable(), amountKrw),
-				signedDelta(debitAccountCode, creditAccountCode, accounts.hqCouponExpense(), amountKrw),
-				signedDelta(debitAccountCode, creditAccountCode, accounts.storeCouponExpense(), amountKrw),
-				-signedDelta(debitAccountCode, creditAccountCode, accounts.vatPayable(), amountKrw)
-			);
-		}
-
-		public boolean hasAnySettlementImpact() {
-			return LongStream.of(
-				netSettlementDeltaKrw,
-				grossSalesDeltaKrw,
-				platformFeeDeltaKrw,
-				royaltyFeeDeltaKrw,
-				deliveryFeeDeltaKrw,
-				hqCouponDeltaKrw,
-				storeCouponDeltaKrw,
-				vatAmountDeltaKrw
-			).anyMatch(delta -> delta != 0L);
-		}
-
-		private static long computeNetSettlementDelta(
-			String debitAccountCode,
-			String creditAccountCode,
-			long amountKrw,
-			SettlementRuleSpec.AccountCodeMapping accounts
-		) {
-			long deltaKrw = 0L;
-			if (isNetSettlementAccount(debitAccountCode, accounts)) {
-				deltaKrw = Math.addExact(deltaKrw, amountKrw);
-			}
-			if (isNetSettlementAccount(creditAccountCode, accounts)) {
-				deltaKrw = Math.subtractExact(deltaKrw, amountKrw);
-			}
-			return deltaKrw;
-		}
-
-		private static boolean isNetSettlementAccount(
-			String accountCode,
-			SettlementRuleSpec.AccountCodeMapping accounts
-		) {
-			return accounts.platformReceivable().equals(accountCode)
-				|| SettlementCalculationEngine.PLATFORM_PAYABLE_ACCOUNT_CODE.equals(accountCode)
-				|| accounts.deliveryFeePayable().equals(accountCode)
-				|| accounts.royaltyPayable().equals(accountCode);
-		}
-
-		private static long computeGrossSalesDelta(
-			String debitAccountCode,
-			String creditAccountCode,
-			long amountKrw,
-			SettlementRuleSpec.AccountCodeMapping accounts
-		) {
-			long deltaKrw = 0L;
-			if (isSalesAccount(creditAccountCode, accounts)) {
-				deltaKrw = Math.addExact(deltaKrw, amountKrw);
-			}
-			if (isSalesOrAllowanceAccount(debitAccountCode, accounts)) {
-				deltaKrw = Math.subtractExact(deltaKrw, amountKrw);
-			}
-			return deltaKrw;
-		}
-
-		private static boolean isSalesAccount(String accountCode, SettlementRuleSpec.AccountCodeMapping accounts) {
-			return accounts.taxableSales().equals(accountCode) || accounts.exemptSales().equals(accountCode);
-		}
-
-		private static boolean isSalesOrAllowanceAccount(
-			String accountCode,
-			SettlementRuleSpec.AccountCodeMapping accounts
-		) {
-			return isSalesAccount(accountCode, accounts)
-				|| SettlementCalculationEngine.SALES_ALLOWANCE_ACCOUNT_CODE.equals(accountCode);
-		}
-
-		private static long signedDelta(
-			String debitAccountCode,
-			String creditAccountCode,
-			String targetAccountCode,
-			long amountKrw
-		) {
-			long deltaKrw = 0L;
-			if (targetAccountCode.equals(debitAccountCode)) {
-				deltaKrw = Math.addExact(deltaKrw, amountKrw);
-			}
-			if (targetAccountCode.equals(creditAccountCode)) {
-				deltaKrw = Math.subtractExact(deltaKrw, amountKrw);
-			}
-			return deltaKrw;
-		}
 	}
 }

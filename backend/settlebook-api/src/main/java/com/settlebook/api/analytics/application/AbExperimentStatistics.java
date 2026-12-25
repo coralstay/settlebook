@@ -16,6 +16,10 @@
 
 package com.settlebook.api.analytics.application;
 
+import com.settlebook.api.analytics.domain.AbStatisticalHypothesisTester;
+import com.settlebook.api.analytics.domain.AbStatisticalHypothesisTester.SampleRatioCheckResult;
+import com.settlebook.api.analytics.domain.AbStatisticalHypothesisTester.StatisticalComparisonResult;
+import com.settlebook.api.analytics.domain.AbStatisticalHypothesisTester.VariantConversionInput;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,11 +28,11 @@ import org.jspecify.annotations.Nullable;
 
 public final class AbExperimentStatistics {
 
-	public static final int MIN_SESSIONS_PER_VARIANT = 20;
-	public static final int MIN_TOTAL_SESSIONS_FOR_SRM = 30;
-	public static final double ALPHA_SIGNIFICANCE = 0.05;
-	public static final double SAMPLE_RATIO_MISMATCH_ALPHA = 0.01;
-	public static final int DEFAULT_EXPECTED_ROLLOUT_PERCENT = 50;
+	public static final int MIN_SESSIONS_PER_VARIANT = AbStatisticalHypothesisTester.MIN_SESSIONS_PER_VARIANT;
+	public static final int MIN_TOTAL_SESSIONS_FOR_SRM = AbStatisticalHypothesisTester.MIN_TOTAL_SESSIONS_FOR_SRM;
+	public static final double ALPHA_SIGNIFICANCE = AbStatisticalHypothesisTester.ALPHA_SIGNIFICANCE;
+	public static final double SAMPLE_RATIO_MISMATCH_ALPHA = AbStatisticalHypothesisTester.SAMPLE_RATIO_MISMATCH_ALPHA;
+	public static final int DEFAULT_EXPECTED_ROLLOUT_PERCENT = AbStatisticalHypothesisTester.DEFAULT_EXPECTED_ROLLOUT_PERCENT;
 
 	public record TelemetrySample(
 		String sessionId,
@@ -152,10 +156,33 @@ public final class AbExperimentStatistics {
 		UxAnalyticsViews.AbVariantMetricsView treatment,
 		int expectedTreatmentRolloutPercent
 	) {
-		return AbStatisticalHypothesisTester.compareTwoProportions(control, treatment, expectedTreatmentRolloutPercent);
+		StatisticalComparisonResult result = AbStatisticalHypothesisTester.compareTwoProportions(
+			new VariantConversionInput(control.variant(), control.uniqueSessions(), control.convertedSessions()),
+			new VariantConversionInput(treatment.variant(), treatment.uniqueSessions(), treatment.convertedSessions()),
+			expectedTreatmentRolloutPercent
+		);
+		return new UxAnalyticsViews.AbStatisticalComparisonView(
+			result.controlVariant(),
+			result.treatmentVariant(),
+			result.controlConversionRatePct(),
+			result.treatmentConversionRatePct(),
+			result.absoluteLiftPct(),
+			result.relativeLiftPct(),
+			result.zScore(),
+			result.pValue(),
+			result.confidenceInterval95LowPct(),
+			result.confidenceInterval95HighPct(),
+			result.statisticallySignificant(),
+			result.minimumSamplePerVariant(),
+			result.expectedTreatmentRolloutPct(),
+			result.sampleRatioChiSquare(),
+			result.sampleRatioPValue(),
+			result.sampleRatioMismatchDetected(),
+			result.verdict()
+		);
 	}
 
-	static AbStatisticalHypothesisTester.SampleRatioCheckResult evaluateSampleRatioMismatch(
+	static SampleRatioCheckResult evaluateSampleRatioMismatch(
 		long controlSessions,
 		long treatmentSessions,
 		int expectedTreatmentRolloutPercent
