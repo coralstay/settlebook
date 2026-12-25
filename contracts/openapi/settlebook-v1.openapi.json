@@ -877,6 +877,11 @@
             },
             "type": "array"
           },
+          "openFinancialCoalescedReads": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "readStatementTimeoutMillis": {
             "format": "int64",
             "minimum": 100,
@@ -919,6 +924,7 @@
           "l4bHealthy",
           "l4bProvider",
           "namespaces",
+          "openFinancialCoalescedReads",
           "readStatementTimeoutMillis",
           "recentCdnPurges",
           "recentInvalidations",
@@ -2760,6 +2766,27 @@
             "minimum": 0,
             "type": "integer"
           },
+          "expiredRemovalCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "explicitInvalidationCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "healthStatus": {
+            "enum": [
+              "LOW_VOLUME",
+              "HEALTHY",
+              "DEGRADED_TTL_EXPIRY",
+              "DEGRADED_CAPACITY_THRASH",
+              "DEGRADED_INVALIDATION_CHURN",
+              "DEGRADED_COLD_OR_HIGH_CARDINALITY"
+            ],
+            "type": "string"
+          },
           "hitCount": {
             "format": "int64",
             "minimum": 0,
@@ -2785,7 +2812,28 @@
           "namespaceKey": {
             "type": "string"
           },
+          "recommendedAction": {
+            "type": "string"
+          },
+          "sizeEvictionCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "stampedeCoalescedCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "targetHitRatePercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "windowHitRatePercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "windowRequestCount": {
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -2795,13 +2843,21 @@
           "baseTtlSeconds",
           "estimatedSize",
           "evictionCount",
+          "expiredRemovalCount",
+          "explicitInvalidationCount",
+          "healthStatus",
           "hitCount",
           "hitRatePercent",
           "immutableSnapshot",
           "maxEntries",
           "missCount",
           "namespaceKey",
-          "stampedeCoalescedCount"
+          "recommendedAction",
+          "sizeEvictionCount",
+          "stampedeCoalescedCount",
+          "targetHitRatePercent",
+          "windowHitRatePercent",
+          "windowRequestCount"
         ],
         "type": "object"
       },

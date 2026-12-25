@@ -238,6 +238,23 @@ class CachingStrategyIntegrationTest {
 			.andExpect(status().isOk())
 			.andExpect(header().string("Cache-Status", containsString("settlebook-l4a; hit")));
 
+		// Whitespace-padded platformCode normalizes safely without poisoning or crashing cache keys
+		mockMvc.perform(get("/api/v1/reports/daily-settlements")
+				.param("from", "2026-01-01")
+				.param("to", "2026-01-31")
+				.param("platformCode", " BAEMIN_SIM ")
+				.header("Authorization", "Bearer " + adminToken))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Cache-Status", containsString("fwd=miss")));
+
+		mockMvc.perform(get("/api/v1/reports/daily-settlements")
+				.param("from", "2026-01-01")
+				.param("to", "2026-01-31")
+				.param("platformCode", "baemin_sim")
+				.header("Authorization", "Bearer " + adminToken))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Cache-Status", containsString("settlebook-l4a; hit")));
+
 		// Open range beyond closedThroughDate still bypasses L4 cache
 		mockMvc.perform(get("/api/v1/reports/daily-settlements")
 				.param("from", "2026-02-01")
@@ -337,6 +354,50 @@ class CachingStrategyIntegrationTest {
 				assertThat(freshPullB.hitLayer()).isEqualTo(CacheHitLayer.L6_DATABASE);
 				assertThat(freshPullB.value()).isEqualTo("rule-v2");
 				assertThat(nodeBDatabaseCalls.get()).isEqualTo(1);
+
+				// 4b. Wildcard namespace invalidation advances Valkey O(1) generation so peer Node B and cold Node C bypass stale L4b!
+				AtomicReference<String> closedMonthData = new AtomicReference<>("jan-closed-v1");
+				nodeA.getOrLoad(
+					CacheNamespace.CLOSED_MONTH_SUMMARY, tenantId, "2026-01-01:2026-01-31:ALL",
+					() -> Optional.of(closedMonthData.get()), value -> value, raw -> raw
+				);
+				CacheLookupResult<String> closedFromValkeyB = nodeB.getOrLoad(
+					CacheNamespace.CLOSED_MONTH_SUMMARY, tenantId, "2026-01-01:2026-01-31:ALL",
+					() -> Optional.of("unexpected"), value -> value, raw -> raw
+				);
+				assertThat(closedFromValkeyB.hitLayer()).isEqualTo(CacheHitLayer.L4B_VALKEY);
+				assertThat(closedFromValkeyB.value()).isEqualTo("jan-closed-v1");
+
+				long signalsBeforeWildcard = nodeB.totalInvalidationSignalCount();
+				closedMonthData.set("jan-reopened-v2");
+				nodeA.invalidateNamespaceAfterCommit(CacheNamespace.CLOSED_MONTH_SUMMARY, tenantId);
+				long wildcardDeadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+				while (nodeB.totalInvalidationSignalCount() <= signalsBeforeWildcard && System.nanoTime() < wildcardDeadlineNanos) {
+					Thread.sleep(20L);
+				}
+
+				CacheLookupResult<String> refreshedOnNodeB = nodeB.getOrLoad(
+					CacheNamespace.CLOSED_MONTH_SUMMARY, tenantId, "2026-01-01:2026-01-31:ALL",
+					() -> Optional.of(closedMonthData.get()), value -> value, raw -> raw
+				);
+				assertThat(refreshedOnNodeB.hitLayer()).isEqualTo(CacheHitLayer.L6_DATABASE);
+				assertThat(refreshedOnNodeB.value()).isEqualTo("jan-reopened-v2");
+
+				// Cold Node C (never received Pub/Sub) queries Valkey generation and reads v2 from @g1, never stale v1
+				try (ValkeySharedKeyValueCacheAdapter adapterC = new ValkeySharedKeyValueCacheAdapter(valkeyUri, 150L, channel)) {
+					TwoTierCacheService coldNodeC = new TwoTierCacheService(
+						new TwoTierCacheService.CacheRuntimeCollaborators(
+							"api-node-c", new CaffeineLocalCacheStore(), adapterC, null, null, null, Clock.systemUTC()
+						),
+						CachingTelemetry.CachingOptions.defaults()
+					);
+					CacheLookupResult<String> coldNodeRead = coldNodeC.getOrLoad(
+						CacheNamespace.CLOSED_MONTH_SUMMARY, tenantId, "2026-01-01:2026-01-31:ALL",
+						() -> Optional.of("unexpected"), value -> value, raw -> raw
+					);
+					assertThat(coldNodeRead.hitLayer()).isEqualTo(CacheHitLayer.L4B_VALKEY);
+					assertThat(coldNodeRead.value()).isEqualTo("jan-reopened-v2");
+				}
 
 				// 5. Stop Valkey container -> Node A must fail-open to L6 (L4B_FALLBACK_L6) without throwing!
 				valkeyContainer.stop();
@@ -447,6 +508,22 @@ class CachingStrategyIntegrationTest {
 			.andExpect(jsonPath("$.bypassOpenFinancialCount").value(5))
 			.andExpect(jsonPath("$.l4aHitCount").value(0))
 			.andExpect(jsonPath("$.withinTwoSecondCeiling").value(true));
+
+		// Cross-tenant telemetry privacy: second TENANT_ADMIN must never see first tenant's UUID or portal CDN tag
+		UUID otherTenantId = UUID.randomUUID();
+		String otherSuffix = otherTenantId.toString().substring(0, 8);
+		String otherAdminEmail = "other-lab-" + otherSuffix + "@brand.test";
+		seedTenantAndAdmin(otherTenantId, "OTHER_" + otherSuffix, otherAdminEmail, now);
+		String otherToken = loginAndGetAccessToken(otherAdminEmail, "CachePass!2026");
+
+		cdnTagPurgePort.purgeTags(List.of("tenant-portal-clab-" + suffix), "cross_tenant_privacy_probe");
+		MvcResult otherTelemetry = mockMvc.perform(get("/api/v1/labs/caching/telemetry")
+				.header("Authorization", "Bearer " + otherToken))
+			.andExpect(status().isOk())
+			.andReturn();
+		String otherTelemetryBody = otherTelemetry.getResponse().getContentAsString();
+		assertThat(otherTelemetryBody).doesNotContain(tenantId.toString());
+		assertThat(otherTelemetryBody).doesNotContain("tenant-portal-clab-" + suffix);
 	}
 
 	private UUID seedTenantAndAdmin(UUID tenantId, String tenantCode, String adminEmail, Instant now) {

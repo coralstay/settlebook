@@ -27,6 +27,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -45,11 +46,14 @@ public class CachingLabController {
 
 	@GetMapping("/telemetry")
 	@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN', 'FINANCE_VIEWER')")
-	public ResponseEntity<CachingTelemetryView> getTelemetry() {
+	public ResponseEntity<CachingTelemetryView> getTelemetry(Authentication authentication) {
+		boolean isSuperAdmin = authentication != null && authentication.getAuthorities().stream()
+			.anyMatch(authority -> "ROLE_SUPER_ADMIN".equals(authority.getAuthority()));
+		UUID callerTenantId = TenantContext.get().orElse(null);
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore().cachePrivate())
 			.header("CDN-Cache-Control", "no-store")
-			.body(cachingLabService.captureTelemetry());
+			.body(cachingLabService.captureTelemetry(callerTenantId, isSuperAdmin));
 	}
 
 	@PostMapping("/benchmark")

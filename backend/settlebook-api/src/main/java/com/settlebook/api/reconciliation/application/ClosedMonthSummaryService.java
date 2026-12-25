@@ -16,11 +16,13 @@
 
 package com.settlebook.api.reconciliation.application;
 
+import com.settlebook.api.caching.domain.CacheKeyPolicy;
 import com.settlebook.api.caching.domain.CacheLookupResult;
 import com.settlebook.api.caching.domain.CacheNamespace;
 import com.settlebook.api.caching.application.TwoTierCacheService;
 import com.settlebook.api.domain.settlement.AccountingPeriodEntity;
 import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
+import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.kernel.event.AccountingPeriodChangedEvent;
 import com.settlebook.api.reconciliation.application.SettlementReportService.DailySettlementView;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
@@ -63,15 +65,22 @@ public class ClosedMonthSummaryService {
 		@Nullable UUID storeId,
 		@Nullable String platformCode
 	) {
+		ContractGuards.requireDateRangeBounded(from, to, SettlementReportService.MAX_QUERY_RANGE_DAYS, "daily settlement");
+		String normalizedPlatform = normalizePlatformCode(platformCode);
 		if (from == null || to == null || !isClosedPeriodRange(tenantId, to)) {
-			return bypassOpenFinancialLookup(tenantId, from, to, storeId, platformCode);
+			return bypassOpenFinancialLookup(tenantId, from, to, storeId, normalizedPlatform);
 		}
-		String summaryEntityKey = buildSummaryEntityKey(from, to, storeId, platformCode);
+		String summaryEntityKey = buildSummaryEntityKey(from, to, storeId, normalizedPlatform);
+		if (!isSafeCacheEntityKey(summaryEntityKey)) {
+			return bypassOpenFinancialLookup(tenantId, from, to, storeId, normalizedPlatform);
+		}
 		CacheLookupResult<List<DailySettlementView>> cachedResult = twoTierCacheService.getOrLoad(
 			CacheNamespace.CLOSED_MONTH_SUMMARY,
 			tenantId,
 			summaryEntityKey,
-			() -> Optional.of(settlementReportService.listDailyStoreSettlements(tenantId, from, to, storeId, platformCode)),
+			() -> Optional.of(settlementReportService.listDailyStoreSettlements(
+				tenantId, from, to, storeId, normalizedPlatform
+			)),
 			objectMapper::writeValueAsString,
 			rawJson -> objectMapper.readValue(rawJson, DAILY_LIST_TYPE)
 		);
@@ -125,16 +134,25 @@ public class ClosedMonthSummaryService {
 		return CacheLookupResult.bypassOpenFinancial(rows, durationMicros);
 	}
 
+	private static @Nullable String normalizePlatformCode(@Nullable String rawPlatformCode) {
+		if (rawPlatformCode == null || rawPlatformCode.isBlank()) {
+			return null;
+		}
+		return rawPlatformCode.trim().toUpperCase(Locale.ROOT);
+	}
+
+	private static boolean isSafeCacheEntityKey(String entityKey) {
+		return CacheKeyPolicy.isValidEntityKey(entityKey);
+	}
+
 	private static String buildSummaryEntityKey(
 		LocalDate from,
 		LocalDate to,
 		@Nullable UUID storeId,
-		@Nullable String platformCode
+		@Nullable String normalizedPlatform
 	) {
 		String storeToken = storeId == null ? "all" : storeId.toString();
-		String platformToken = (platformCode == null || platformCode.isBlank())
-			? "all"
-			: platformCode.trim().toUpperCase(Locale.ROOT);
+		String platformToken = normalizedPlatform == null ? "all" : normalizedPlatform;
 		return "daily:" + from + ":" + to + ":" + storeToken + ":" + platformToken;
 	}
 }

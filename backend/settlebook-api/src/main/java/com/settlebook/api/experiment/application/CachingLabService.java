@@ -29,6 +29,7 @@ import com.settlebook.api.experiment.application.CachingLabViews.DatabaseBufferS
 import com.settlebook.api.experiment.application.CachingLabViews.InvalidationSignalView;
 import com.settlebook.api.experiment.application.CachingLabViews.NamespaceStatsView;
 import com.settlebook.api.reconciliation.application.ClosedMonthSummaryService;
+import com.settlebook.api.reconciliation.application.SettlementReportService;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.OffsetDateTime;
@@ -65,6 +66,7 @@ public class CachingLabService {
 	private final CdnTagPurgePort cdnTagPurgePort;
 	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final ClosedMonthSummaryService closedMonthSummaryService;
+	private final SettlementReportService settlementReportService;
 	private final Clock clock;
 	private final long readStatementTimeoutMillis;
 
@@ -73,6 +75,7 @@ public class CachingLabService {
 		CdnTagPurgePort cdnTagPurgePort,
 		TenantTransactionExecutor tenantTransactionExecutor,
 		ClosedMonthSummaryService closedMonthSummaryService,
+		SettlementReportService settlementReportService,
 		Clock clock,
 		@Value("${settlebook.database.read-statement-timeout-ms:1000}") long readStatementTimeoutMillis
 	) {
@@ -80,18 +83,21 @@ public class CachingLabService {
 		this.cdnTagPurgePort = cdnTagPurgePort;
 		this.tenantTransactionExecutor = tenantTransactionExecutor;
 		this.closedMonthSummaryService = closedMonthSummaryService;
+		this.settlementReportService = settlementReportService;
 		this.clock = clock;
 		this.readStatementTimeoutMillis = readStatementTimeoutMillis;
 	}
 
-	public CachingTelemetryView captureTelemetry() {
+	public CachingTelemetryView captureTelemetry(@Nullable UUID callerTenantId, boolean isSuperAdmin) {
 		List<NamespaceStatsView> namespaces = twoTierCacheService.snapshotAllNamespaces().stream()
 			.map(CachingLabService::toNamespaceView)
 			.toList();
 		List<InvalidationSignalView> recentInvalidations = twoTierCacheService.recentInvalidationSignals().stream()
-			.map(CachingLabService::toSignalView)
+			.filter(signal -> isSuperAdmin || (callerTenantId != null && callerTenantId.equals(signal.tenantId())))
+			.map(signal -> toSignalView(signal, isSuperAdmin))
 			.toList();
 		List<CdnPurgeView> recentCdnPurges = cdnTagPurgePort.recentPurges().stream()
+			.filter(record -> isSuperAdmin || isPublicOnlyPurgeRecord(record))
 			.map(CachingLabService::toCdnPurgeView)
 			.toList();
 		TenantTransactionExecutor.DatabaseBufferStats bufferStats =
@@ -106,6 +112,7 @@ public class CachingLabService {
 			WORST_CASE_WARM_CEILING_MILLIS,
 			twoTierCacheService.totalInvalidationSignalCount(),
 			cdnTagPurgePort.totalPurgeCount(),
+			settlementReportService.coalescedOpenReadCount(),
 			namespaces,
 			recentInvalidations,
 			recentCdnPurges,
@@ -142,7 +149,8 @@ public class CachingLabService {
 		CountDownLatch releaseLatch = new CountDownLatch(1);
 		List<CacheLookupResult<String>> outcomes = new ArrayList<>(concurrency);
 
-		try (ExecutorService threadPool = Executors.newFixedThreadPool(concurrency)) {
+		ExecutorService threadPool = Executors.newFixedThreadPool(concurrency);
+		try {
 			List<Future<CacheLookupResult<String>>> futures = new ArrayList<>(concurrency);
 			for (int workerIndex = 0; workerIndex < concurrency; workerIndex++) {
 				futures.add(threadPool.submit(() -> runStampedeWorker(
@@ -155,7 +163,10 @@ public class CachingLabService {
 				outcomes.add(future.get(10, TimeUnit.SECONDS));
 			}
 		} catch (Exception executionError) {
+			threadPool.shutdownNow();
 			throw new IllegalStateException("Stampede benchmark failed", executionError);
+		} finally {
+			threadPool.shutdownNow();
 		}
 		return summarizeOutcomes(
 			CachingLabViews.SCENARIO_STAMPEDE,
@@ -300,19 +311,34 @@ public class CachingLabService {
 			snapshot.hitCount(),
 			snapshot.missCount(),
 			snapshot.hitRatePercent(),
+			snapshot.windowHitRatePercent(),
+			snapshot.windowRequestCount(),
+			snapshot.targetHitRatePercent(),
 			snapshot.evictionCount(),
+			snapshot.expiredRemovalCount(),
+			snapshot.sizeEvictionCount(),
+			snapshot.explicitInvalidationCount(),
 			snapshot.stampedeCoalescedCount(),
 			snapshot.baseTtlSeconds(),
 			snapshot.maxEntries(),
-			snapshot.immutableSnapshot()
+			snapshot.immutableSnapshot(),
+			snapshot.healthStatus().name(),
+			snapshot.recommendedAction()
 		);
 	}
 
-	private static InvalidationSignalView toSignalView(CacheInvalidationSignal signal) {
+	private static boolean isPublicOnlyPurgeRecord(CdnTagPurgePort.CdnTagPurgeRecord record) {
+		return record.cacheTags().stream().noneMatch(tag -> tag.startsWith("tenant-portal-"));
+	}
+
+	private static InvalidationSignalView toSignalView(CacheInvalidationSignal signal, boolean includeRawTenantKey) {
+		String displayedKey = includeRawTenantKey
+			? signal.cacheKey()
+			: signal.cacheKey().replace(signal.tenantId().toString(), "tenant-self");
 		return new InvalidationSignalView(
 			signal.schemaVersion(),
 			signal.namespace().namespaceKey(),
-			signal.cacheKey(),
+			displayedKey,
 			signal.versionEpoch(),
 			signal.sourceInstanceId(),
 			signal.channel(),
