@@ -856,6 +856,9 @@
             "format": "date-time",
             "type": "string"
           },
+          "controlPlane": {
+            "$ref": "#/components/schemas/ControlPlaneMetricsView"
+          },
           "databaseBufferStats": {
             "$ref": "#/components/schemas/DatabaseBufferStatsView"
           },
@@ -918,6 +921,7 @@
         "required": [
           "bestCaseTargetSummary",
           "capturedAt",
+          "controlPlane",
           "databaseBufferStats",
           "instanceId",
           "l4bEnabled",
@@ -1242,6 +1246,84 @@
           "variant",
           "variantTitle",
           "weightFocus"
+        ],
+        "type": "object"
+      },
+      "ControlPlaneMetricsView": {
+        "properties": {
+          "cacheFallthroughRatioPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "cacheFallthroughWindowCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "cacheMode": {
+            "enum": [
+              "SINGLE_TIER_LOCAL_CAFFEINE",
+              "SINGLE_TIER_CENTRAL_VALKEY"
+            ],
+            "type": "string"
+          },
+          "cacheableWindowRequestCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dbMaxConnections": {
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "dbSaturationPercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "followerWaitTimeoutMillis": {
+            "format": "int64",
+            "minimum": 10,
+            "type": "integer"
+          },
+          "localHeapMaxWeightBytes": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "localHeapWeightBytes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxSingleEntryBytes": {
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "shedRatePercent": {
+            "format": "double",
+            "type": "number"
+          },
+          "shedRequestCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cacheFallthroughRatioPercent",
+          "cacheFallthroughWindowCount",
+          "cacheMode",
+          "cacheableWindowRequestCount",
+          "dbMaxConnections",
+          "dbSaturationPercent",
+          "followerWaitTimeoutMillis",
+          "localHeapMaxWeightBytes",
+          "localHeapWeightBytes",
+          "maxSingleEntryBytes",
+          "shedRatePercent",
+          "shedRequestCount"
         ],
         "type": "object"
       },

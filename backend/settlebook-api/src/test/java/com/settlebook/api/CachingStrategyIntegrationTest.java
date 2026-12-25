@@ -35,19 +35,24 @@ import com.settlebook.api.caching.domain.CacheLookupResult.CacheHitLayer;
 import com.settlebook.api.caching.domain.CacheNamespace;
 import com.settlebook.api.caching.infra.CacheVersionRepository;
 import com.settlebook.api.caching.application.CachingTelemetry;
-import com.settlebook.api.caching.domain.CdnTagPurgePort;
+import com.settlebook.api.caching.application.CachingTelemetry.CacheRuntimeMode;
 import com.settlebook.api.caching.application.TwoTierCacheService;
+import com.settlebook.api.caching.domain.CdnTagPurgePort;
 import com.settlebook.api.caching.infra.CaffeineLocalCacheStore;
 import com.settlebook.api.caching.infra.ValkeySharedKeyValueCacheAdapter;
+import com.settlebook.api.config.GlobalExceptionHandler;
 import com.settlebook.api.domain.tenant.StoreEntity;
 import com.settlebook.api.domain.tenant.StoreRepository;
 import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
+import com.settlebook.api.kernel.CoalescedReadTimeoutException;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.application.TenantRuleService;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -59,7 +64,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -70,6 +77,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.ObjectMapper;
@@ -219,7 +229,7 @@ class CachingStrategyIntegrationTest {
 			.andExpect(header().string("CDN-Cache-Control", "no-store"))
 			.andExpect(header().string("Cache-Status", containsString("open-financial-no-cache")));
 
-		// Close period through 2026-01-31 -> closed range becomes eligible for L4a immutable snapshot caching
+		// Close period through 2026-01-31 -> whole closed month (month:2026-01) is cached once
 		accountingPeriodService.closePeriod(
 			tenantId, adminUserId, adminEmail, "TENANT_ADMIN", LocalDate.of(2026, 1, 31), "Jan close"
 		);
@@ -238,27 +248,38 @@ class CachingStrategyIntegrationTest {
 			.andExpect(status().isOk())
 			.andExpect(header().string("Cache-Status", containsString("settlebook-l4a; hit")));
 
-		// Whitespace-padded platformCode normalizes safely without poisoning or crashing cache keys
+		// Arbitrary sub-ranges and platform filters inside closed Jan 2026 reuse the SAME fixed month:2026-01 key!
 		mockMvc.perform(get("/api/v1/reports/daily-settlements")
-				.param("from", "2026-01-01")
-				.param("to", "2026-01-31")
+				.param("from", "2026-01-05")
+				.param("to", "2026-01-12")
 				.param("platformCode", " BAEMIN_SIM ")
 				.header("Authorization", "Bearer " + adminToken))
 			.andExpect(status().isOk())
-			.andExpect(header().string("Cache-Status", containsString("fwd=miss")));
+			.andExpect(header().string("Cache-Status", containsString("settlebook-l4a; hit")));
 
 		mockMvc.perform(get("/api/v1/reports/daily-settlements")
-				.param("from", "2026-01-01")
-				.param("to", "2026-01-31")
+				.param("from", "2026-01-10")
+				.param("to", "2026-01-20")
 				.param("platformCode", "baemin_sim")
 				.header("Authorization", "Bearer " + adminToken))
 			.andExpect(status().isOk())
 			.andExpect(header().string("Cache-Status", containsString("settlebook-l4a; hit")));
 
-		// Open range beyond closedThroughDate still bypasses L4 cache
+		// Partially closed month (close through mid-Feb) MUST still bypass open financial cache!
+		accountingPeriodService.closePeriod(
+			tenantId, adminUserId, adminEmail, "TENANT_ADMIN", LocalDate.of(2026, 2, 15), "Mid-Feb close"
+		);
 		mockMvc.perform(get("/api/v1/reports/daily-settlements")
 				.param("from", "2026-02-01")
-				.param("to", "2026-02-28")
+				.param("to", "2026-02-15")
+				.header("Authorization", "Bearer " + adminToken))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Cache-Status", containsString("open-financial-no-cache")));
+
+		// Open range beyond closedThroughDate still bypasses L4 cache
+		mockMvc.perform(get("/api/v1/reports/daily-settlements")
+				.param("from", "2026-03-01")
+				.param("to", "2026-03-31")
 				.header("Authorization", "Bearer " + adminToken))
 			.andExpect(status().isOk())
 			.andExpect(header().string("Cache-Status", containsString("open-financial-no-cache")));
@@ -277,7 +298,7 @@ class CachingStrategyIntegrationTest {
 	}
 
 	@Test
-	void realValkeyContainerPropagatesKeyOnlyInvalidationAcrossTwoInstancesAndFailsOpenOnOutage() throws Exception {
+	void realValkeyContainerOperatesAsSingleTierAuthorityWithZeroLocalHeapZeroStaleWindowAndFailOpen() throws Exception {
 		try (GenericContainer<?> valkeyContainer = new GenericContainer<>(VALKEY_IMAGE).withExposedPorts(6379)) {
 			valkeyContainer.start();
 			String valkeyUri = "redis://" + valkeyContainer.getHost() + ":" + valkeyContainer.getMappedPort(6379);
@@ -287,32 +308,37 @@ class CachingStrategyIntegrationTest {
 				ValkeySharedKeyValueCacheAdapter adapterA = new ValkeySharedKeyValueCacheAdapter(valkeyUri, 150L, channel);
 				ValkeySharedKeyValueCacheAdapter adapterB = new ValkeySharedKeyValueCacheAdapter(valkeyUri, 150L, channel)
 			) {
+				CaffeineLocalCacheStore localStoreA = new CaffeineLocalCacheStore();
+				CaffeineLocalCacheStore localStoreB = new CaffeineLocalCacheStore();
 				TwoTierCacheService nodeA = new TwoTierCacheService(
 					new TwoTierCacheService.CacheRuntimeCollaborators(
-						"api-node-a", new CaffeineLocalCacheStore(), adapterA, null, null, null, Clock.systemUTC()
+						"api-node-a", localStoreA, adapterA, null, null, null, Clock.systemUTC()
 					),
 					CachingTelemetry.CachingOptions.defaults()
 				);
 				TwoTierCacheService nodeB = new TwoTierCacheService(
 					new TwoTierCacheService.CacheRuntimeCollaborators(
-						"api-node-b", new CaffeineLocalCacheStore(), adapterB, null, null, null, Clock.systemUTC()
+						"api-node-b", localStoreB, adapterB, null, null, null, Clock.systemUTC()
 					),
 					CachingTelemetry.CachingOptions.defaults()
 				);
+				assertThat(nodeA.runtimeMode()).isEqualTo(CacheRuntimeMode.SINGLE_TIER_CENTRAL_VALKEY);
+				assertThat(nodeB.runtimeMode()).isEqualTo(CacheRuntimeMode.SINGLE_TIER_CENTRAL_VALKEY);
 
 				UUID tenantId = UUID.randomUUID();
 				AtomicReference<String> databaseValue = new AtomicReference<>("rule-v1");
 				AtomicInteger nodeBDatabaseCalls = new AtomicInteger();
 
-				// 1. Node A loads -> populates L4a(A) + L4b(Valkey)
+				// 1. Node A loads -> populates ONLY Central Valkey (0 entries in local L4a heap!)
 				CacheLookupResult<String> loadA = nodeA.getOrLoad(
 					CacheNamespace.RULE_VERSION_SNAPSHOT, tenantId, "active-rule",
 					() -> Optional.of(databaseValue.get()), value -> value, raw -> raw
 				);
 				assertThat(loadA.hitLayer()).isEqualTo(CacheHitLayer.L6_DATABASE);
 				assertThat(loadA.value()).isEqualTo("rule-v1");
+				assertThat(localStoreA.stats(CacheNamespace.RULE_VERSION_SNAPSHOT).estimatedSize()).isZero();
 
-				// 2. Node B misses L4a(B), pulls from L4b(Valkey) with 0 DB calls!
+				// 2. Node B reads directly from Central Valkey with 0 DB calls and 0 local L4a entries
 				CacheLookupResult<String> pullB = nodeB.getOrLoad(
 					CacheNamespace.RULE_VERSION_SNAPSHOT, tenantId, "active-rule",
 					() -> {
@@ -324,25 +350,19 @@ class CachingStrategyIntegrationTest {
 				assertThat(pullB.hitLayer()).isEqualTo(CacheHitLayer.L4B_VALKEY);
 				assertThat(pullB.value()).isEqualTo("rule-v1");
 				assertThat(nodeBDatabaseCalls.get()).isZero();
+				assertThat(localStoreB.stats(CacheNamespace.RULE_VERSION_SNAPSHOT).estimatedSize()).isZero();
 
-				// Verify MGET batch pull works directly on L4b Valkey
+				// Verify MGET batch pull works directly on Central Valkey
 				String scopedKey = CacheKeyPolicy.buildTenantScopedKey(CacheNamespace.RULE_VERSION_SNAPSHOT, tenantId, "active-rule");
 				assertThat(adapterB.getBatch(List.of(scopedKey, "sb:v1:missing"))).containsEntry(scopedKey, "rule-v1");
 
-				// 3. DB updates to rule-v2; Node A emits Key-Only invalidation (0 payload bytes)
+				// 3. DB updates to rule-v2; Node A deletes key directly in Valkey (0ms Pub/Sub wait needed!)
 				databaseValue.set("rule-v2");
 				nodeA.invalidateAfterCommit(CacheNamespace.RULE_VERSION_SNAPSHOT, tenantId, "active-rule");
+				assertThat(nodeA.recentInvalidationSignals().getFirst().channel()).isEqualTo("valkey-direct-del");
+				assertThat(nodeA.recentInvalidationSignals().getFirst().payloadBytes()).isZero();
 
-				// Wait briefly for Valkey Pub/Sub key-only delivery to Node B
-				long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-				while (nodeB.totalInvalidationSignalCount() == 0L && System.nanoTime() < deadlineNanos) {
-					Thread.sleep(20L);
-				}
-				assertThat(nodeB.totalInvalidationSignalCount()).isGreaterThanOrEqualTo(1L);
-				assertThat(nodeB.recentInvalidationSignals().getFirst().payloadBytes()).isZero();
-				assertThat(nodeB.recentInvalidationSignals().getFirst().sourceInstanceId()).isEqualTo("api-node-a");
-
-				// 4. Node B next read triggers Lazy Pull from L6 and gets rule-v2!
+				// 4. Node B next read IMMEDIATELY sees miss (0ms stale window!) and loads rule-v2 from L6
 				CacheLookupResult<String> freshPullB = nodeB.getOrLoad(
 					CacheNamespace.RULE_VERSION_SNAPSHOT, tenantId, "active-rule",
 					() -> {
@@ -355,35 +375,29 @@ class CachingStrategyIntegrationTest {
 				assertThat(freshPullB.value()).isEqualTo("rule-v2");
 				assertThat(nodeBDatabaseCalls.get()).isEqualTo(1);
 
-				// 4b. Wildcard namespace invalidation advances Valkey O(1) generation so peer Node B and cold Node C bypass stale L4b!
+				// 4b. Wildcard namespace invalidation advances Valkey O(1) generation: Node B & cold Node C bypass stale immediately (0ms wait!)
 				AtomicReference<String> closedMonthData = new AtomicReference<>("jan-closed-v1");
 				nodeA.getOrLoad(
-					CacheNamespace.CLOSED_MONTH_SUMMARY, tenantId, "2026-01-01:2026-01-31:ALL",
+					CacheNamespace.CLOSED_MONTH_SUMMARY, tenantId, "month:2026-01",
 					() -> Optional.of(closedMonthData.get()), value -> value, raw -> raw
 				);
 				CacheLookupResult<String> closedFromValkeyB = nodeB.getOrLoad(
-					CacheNamespace.CLOSED_MONTH_SUMMARY, tenantId, "2026-01-01:2026-01-31:ALL",
+					CacheNamespace.CLOSED_MONTH_SUMMARY, tenantId, "month:2026-01",
 					() -> Optional.of("unexpected"), value -> value, raw -> raw
 				);
 				assertThat(closedFromValkeyB.hitLayer()).isEqualTo(CacheHitLayer.L4B_VALKEY);
 				assertThat(closedFromValkeyB.value()).isEqualTo("jan-closed-v1");
 
-				long signalsBeforeWildcard = nodeB.totalInvalidationSignalCount();
 				closedMonthData.set("jan-reopened-v2");
 				nodeA.invalidateNamespaceAfterCommit(CacheNamespace.CLOSED_MONTH_SUMMARY, tenantId);
-				long wildcardDeadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-				while (nodeB.totalInvalidationSignalCount() <= signalsBeforeWildcard && System.nanoTime() < wildcardDeadlineNanos) {
-					Thread.sleep(20L);
-				}
 
 				CacheLookupResult<String> refreshedOnNodeB = nodeB.getOrLoad(
-					CacheNamespace.CLOSED_MONTH_SUMMARY, tenantId, "2026-01-01:2026-01-31:ALL",
+					CacheNamespace.CLOSED_MONTH_SUMMARY, tenantId, "month:2026-01",
 					() -> Optional.of(closedMonthData.get()), value -> value, raw -> raw
 				);
 				assertThat(refreshedOnNodeB.hitLayer()).isEqualTo(CacheHitLayer.L6_DATABASE);
 				assertThat(refreshedOnNodeB.value()).isEqualTo("jan-reopened-v2");
 
-				// Cold Node C (never received Pub/Sub) queries Valkey generation and reads v2 from @g1, never stale v1
 				try (ValkeySharedKeyValueCacheAdapter adapterC = new ValkeySharedKeyValueCacheAdapter(valkeyUri, 150L, channel)) {
 					TwoTierCacheService coldNodeC = new TwoTierCacheService(
 						new TwoTierCacheService.CacheRuntimeCollaborators(
@@ -392,7 +406,7 @@ class CachingStrategyIntegrationTest {
 						CachingTelemetry.CachingOptions.defaults()
 					);
 					CacheLookupResult<String> coldNodeRead = coldNodeC.getOrLoad(
-						CacheNamespace.CLOSED_MONTH_SUMMARY, tenantId, "2026-01-01:2026-01-31:ALL",
+						CacheNamespace.CLOSED_MONTH_SUMMARY, tenantId, "month:2026-01",
 						() -> Optional.of("unexpected"), value -> value, raw -> raw
 					);
 					assertThat(coldNodeRead.hitLayer()).isEqualTo(CacheHitLayer.L4B_VALKEY);
@@ -407,6 +421,7 @@ class CachingStrategyIntegrationTest {
 				);
 				assertThat(fallbackResult.value()).isEqualTo("db-survived-outage");
 				assertThat(fallbackResult.hitLayer()).isEqualTo(CacheHitLayer.L4B_FALLBACK_L6);
+				assertThat(nodeA.snapshotFallthroughSummary().localHeapWeightBytes()).isZero();
 			}
 		}
 	}
@@ -470,6 +485,11 @@ class CachingStrategyIntegrationTest {
 			.andExpect(header().string("CDN-Cache-Control", "no-store"))
 			.andExpect(jsonPath("$.readStatementTimeoutMillis").value(1000))
 			.andExpect(jsonPath("$.worstCaseWarmCeilingMillis").value(2000))
+			.andExpect(jsonPath("$.controlPlane.cacheMode").value("SINGLE_TIER_LOCAL_CAFFEINE"))
+			.andExpect(jsonPath("$.controlPlane.followerWaitTimeoutMillis").value(1200))
+			.andExpect(jsonPath("$.controlPlane.localHeapMaxWeightBytes").value(33554432))
+			.andExpect(jsonPath("$.controlPlane.maxSingleEntryBytes").value(524288))
+			.andExpect(jsonPath("$.controlPlane.dbMaxConnections").isNumber())
 			.andExpect(jsonPath("$.namespaces.length()").value(4))
 			.andExpect(jsonPath("$.databaseBufferStats.blocksHit").isNumber());
 
@@ -524,6 +544,36 @@ class CachingStrategyIntegrationTest {
 		String otherTelemetryBody = otherTelemetry.getResponse().getContentAsString();
 		assertThat(otherTelemetryBody).doesNotContain(tenantId.toString());
 		assertThat(otherTelemetryBody).doesNotContain("tenant-portal-clab-" + suffix);
+	}
+
+	@Test
+	void coalescedReadTimeoutExceptionMapsToHttp503RetryAfterAndRecordsShedMetric() throws Exception {
+		SimpleMeterRegistry registry = new SimpleMeterRegistry();
+		StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+		beanFactory.addBean("meterRegistry", registry);
+		ObjectProvider<MeterRegistry> registryProvider = beanFactory.getBeanProvider(MeterRegistry.class);
+		MockMvc standaloneMvc = MockMvcBuilders.standaloneSetup(new TimeoutProbeController())
+			.setControllerAdvice(new GlobalExceptionHandler(null, registryProvider))
+			.build();
+
+		standaloneMvc.perform(get("/test/coalesced-timeout"))
+			.andExpect(status().isServiceUnavailable())
+			.andExpect(header().string(HttpHeaders.RETRY_AFTER, "2"))
+			.andExpect(jsonPath("$.status").value(503))
+			.andExpect(jsonPath("$.title").value("Service Temporarily Unavailable"));
+
+		assertThat(registry.counter("settlebook.api.shed.total", "reason", "coalesced_timeout_503").count())
+			.isEqualTo(1.0d);
+		assertThat(registry.counter("settlebook.api.errors.total", "category", "db_saturation").count())
+			.isEqualTo(1.0d);
+	}
+
+	@RestController
+	private static final class TimeoutProbeController {
+		@GetMapping("/test/coalesced-timeout")
+		String triggerTimeout() {
+			throw new CoalescedReadTimeoutException(1_200L, "open_financial_read");
+		}
 	}
 
 	private UUID seedTenantAndAdmin(UUID tenantId, String tenantCode, String adminEmail, Instant now) {

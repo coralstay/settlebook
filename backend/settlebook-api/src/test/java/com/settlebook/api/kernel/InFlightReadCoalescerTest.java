@@ -107,6 +107,35 @@ class InFlightReadCoalescerTest {
 		assertThat(coalescer.executeCoalesced(failingKey, () -> "recovered")).isEqualTo("recovered");
 	}
 
+	@Test
+	void followerTimesOutPromptlyWithCoalescedReadTimeoutExceptionWhenLeaderHangs() throws Exception {
+		InFlightReadCoalescer coalescer = new InFlightReadCoalescer(120L);
+		CountDownLatch leaderEntered = new CountDownLatch(1);
+		CountDownLatch releaseLeader = new CountDownLatch(1);
+		UUID tenantId = UUID.randomUUID();
+
+		try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+			Future<String> leader = pool.submit(() -> coalescer.executeCoalesced(tenantId, "slow-query", () -> {
+				leaderEntered.countDown();
+				awaitQuietly(releaseLeader);
+				return "eventual-result";
+			}));
+			assertThat(leaderEntered.await(5, TimeUnit.SECONDS)).isTrue();
+
+			long startNanos = System.nanoTime();
+			assertThatThrownBy(() -> coalescer.executeCoalesced(tenantId, "slow-query", () -> "never-called"))
+				.isInstanceOf(CoalescedReadTimeoutException.class)
+				.hasMessageContaining("120ms");
+			long waitedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+			assertThat(waitedMillis).isBetween(80L, 1_000L);
+			assertThat(coalescer.followerTimeoutCount()).isEqualTo(1L);
+
+			releaseLeader.countDown();
+			assertThat(leader.get(5, TimeUnit.SECONDS)).isEqualTo("eventual-result");
+		}
+		assertThat(coalescer.activeFlightCount()).isZero();
+	}
+
 	private static void awaitQuietly(CountDownLatch latch) {
 		try {
 			latch.await(5, TimeUnit.SECONDS);

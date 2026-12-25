@@ -123,6 +123,7 @@ class DtoContractGuardTest {
 		Map.entry("ConcurrencyLabHistoryPageView", ConcurrencyLabViews.ConcurrencyLabHistoryPageView.class),
 		Map.entry("ConcurrencyLabRunRecordView", ConcurrencyLabViews.ConcurrencyLabRunRecordView.class),
 		Map.entry("ConcurrencyLabVariantResultView", ConcurrencyLabViews.ConcurrencyLabVariantResultView.class),
+		Map.entry("ControlPlaneMetricsView", CachingLabViews.ControlPlaneMetricsView.class),
 		Map.entry("DatabaseBufferStatsView", CachingLabViews.DatabaseBufferStatsView.class),
 		Map.entry("InvalidationSignalView", CachingLabViews.InvalidationSignalView.class),
 		Map.entry("NamespaceStatsView", CachingLabViews.NamespaceStatsView.class),
@@ -1173,6 +1174,9 @@ class DtoContractGuardTest {
 		CachingLabViews.DatabaseBufferStatsView sampleBufferStats = new CachingLabViews.DatabaseBufferStatsView(
 			10_000L, 50L, 99.5d, 4
 		);
+		CachingLabViews.ControlPlaneMetricsView sampleControlPlane = new CachingLabViews.ControlPlaneMetricsView(
+			"SINGLE_TIER_LOCAL_CAFFEINE", 8.5d, 4L, 47L, 16.0d, 25, 0.0d, 0L, 1_200L, 65_536L, 33_554_432L, 524_288
+		);
 		args.put("NamespaceStatsView", new Object[]{
 			"rule_version_snapshot", 2L, 10L, 1L, 90.9d, 90.9d, 11L, 90.0d, 0L, 0L, 0L, 1L, 19L, 300L, 2_000L,
 			true, "LOW_VOLUME", "최근 5분 요청 11건(최소 50건 미만) — 오경보 억제"
@@ -1180,7 +1184,10 @@ class DtoContractGuardTest {
 		args.put("InvalidationSignalView", new Object[]{"v1", "rule_version_snapshot", "sb:v1:rule_version_snapshot:" + ID + ":versions-top100", 1L, "api-1", "after-commit", 0, NOW_OFFSET});
 		args.put("CdnPurgeView", new Object[]{List.of("tenant-portal-chicken-king"), "tenant_ui_profile_updated", "tier0-audit-recorder", 0, NOW_OFFSET});
 		args.put("DatabaseBufferStatsView", new Object[]{10_000L, 50L, 99.5d, 4});
-		args.put("CachingTelemetryView", new Object[]{"api-1", "none", false, true, 1_000L, "L4a 0.1~2ms", 2_000L, 1L, 1L, 4L, List.of(sampleNamespaceStats), List.of(sampleInvalidation), List.of(sampleCdnPurge), sampleBufferStats, NOW_OFFSET});
+		args.put("ControlPlaneMetricsView", new Object[]{
+			"SINGLE_TIER_LOCAL_CAFFEINE", 8.5d, 4L, 47L, 16.0d, 25, 0.0d, 0L, 1_200L, 65_536L, 33_554_432L, 524_288
+		});
+		args.put("CachingTelemetryView", new Object[]{"api-1", "none", false, true, 1_000L, "L4a 0.1~2ms", 2_000L, 1L, 1L, 4L, sampleControlPlane, List.of(sampleNamespaceStats), List.of(sampleInvalidation), List.of(sampleCdnPurge), sampleBufferStats, NOW_OFFSET});
 		args.put("CacheBenchmarkResultView", new Object[]{CachingLabViews.SCENARIO_STAMPEDE, 20, 20, 1, 19, 0, 1, 0, 0, 0.4d, 2.1d, 4.9d, 6.2d, true, "PASS", NOW_OFFSET});
 		args.put("RunExperimentRequest", new Object[]{"ALL"});
 		args.put("RunReconciliationRequest", new Object[]{null, DAY});

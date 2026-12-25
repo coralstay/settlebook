@@ -1,25 +1,25 @@
 // ---
 // title: settlebook-api/reconciliation/application/ClosedMonthSummaryService
-// description: '회계 기간 마감이 확정된 일별 정산 요약만 L4 캐시에 적재하고 미마감 구간은 L6 실시간 조회로 우회하는 서비스'
+// description: '완전 마감된 달력 월(month:YYYY-MM) 고정 키로만 일별 정산 요약을 캐싱하고 미마감 구간은 L6로 우회하는 서비스'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
 // updated_date: '2026-12-25'
 // ---
-// [왜] 열린 금액·미마감 정산은 L4 캐싱을 전면 금지(BYPASS_OPEN_FINANCIAL)하되, 회계 기간이 잠겨 불변이 된
-//   마감 월 일별 정산 요약만 L4a/L4b 캐시로 0.1~2ms 응답을 제공하고 기간 재개방 시 즉시 무효화해야 한다.
-// [동작] AccountingPeriodJpaRepository로 테넌트의 closedThroughDate를 확인해 from~to가 모두 마감일 이하일 때만
-//   CLOSED_MONTH_SUMMARY 네임스페이스를 조회하며, AccountingPeriodChangedEvent 수신 시 afterCommit으로 전체 무효화한다.
+// [왜] 임의 날짜·매장·플랫폼 조합 키(daily:from:to:store:platform)는 카디널리티 폭발로 캐시 축출과 적중률 저하를 유발하고,
+//   미마감 일자가 섞인 월을 캐싱하면 열린 금액 금지 원칙을 위반하므로 완전 마감된 달력 월(month:YYYY-MM, 연 12키 상한)만 캐싱해야 한다.
+// [동작] AccountingPeriodJpaRepository의 closedThroughDate로 요청 범위의 마지막 달력 월 말일까지 완전 마감되었는지 확인하고,
+//   마감된 각 월(month:YYYY-MM)의 전체 요약을 캐시에서 조회한 뒤 메모리에서 날짜·매장·플랫폼 조건으로 필터링한다.
 // [확인] CachingStrategyIntegrationTest 및 ArchitectureBoundaryTest(규칙 44·45)로 검증한다.
-// [한계] from 또는 to가 누락되거나 to > closedThroughDate인 모든 요청은 예외 없이 L6 DB를 직접 조회한다.
+// [한계] from 또는 to가 누락되거나 마지막 요청 월의 말일이 closedThroughDate보다 이후인 모든 요청은 예외 없이 L6 DB를 직접 조회한다.
 
 package com.settlebook.api.reconciliation.application;
 
-import com.settlebook.api.caching.domain.CacheKeyPolicy;
-import com.settlebook.api.caching.domain.CacheLookupResult;
-import com.settlebook.api.caching.domain.CacheNamespace;
 import com.settlebook.api.caching.application.TwoTierCacheService;
+import com.settlebook.api.caching.domain.CacheLookupResult;
+import com.settlebook.api.caching.domain.CacheLookupResult.CacheHitLayer;
+import com.settlebook.api.caching.domain.CacheNamespace;
 import com.settlebook.api.domain.settlement.AccountingPeriodEntity;
 import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
 import com.settlebook.api.kernel.ContractGuards;
@@ -27,6 +27,8 @@ import com.settlebook.api.kernel.event.AccountingPeriodChangedEvent;
 import com.settlebook.api.reconciliation.application.SettlementReportService.DailySettlementView;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -41,8 +43,8 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Policy-enforcing cache decorator that caches ONLY accounting-closed daily settlement summaries
- * and unconditionally bypasses L4 caching for open financial date ranges.
+ * Policy-enforcing cache decorator that caches ONLY fully closed calendar months (month:YYYY-MM, <= 12 keys/year/tenant)
+ * and unconditionally bypasses L4 caching for open or partially closed months.
  */
 @Service
 @RequiredArgsConstructor
@@ -67,25 +69,29 @@ public class ClosedMonthSummaryService {
 	) {
 		ContractGuards.requireDateRangeBounded(from, to, SettlementReportService.MAX_QUERY_RANGE_DAYS, "daily settlement");
 		String normalizedPlatform = normalizePlatformCode(platformCode);
-		if (from == null || to == null || !isClosedPeriodRange(tenantId, to)) {
+		if (from == null || to == null || !isEntireSpannedCalendarRangeClosed(tenantId, to)) {
 			return bypassOpenFinancialLookup(tenantId, from, to, storeId, normalizedPlatform);
 		}
-		String summaryEntityKey = buildSummaryEntityKey(from, to, storeId, normalizedPlatform);
-		if (!isSafeCacheEntityKey(summaryEntityKey)) {
-			return bypassOpenFinancialLookup(tenantId, from, to, storeId, normalizedPlatform);
+		long startNanos = System.nanoTime();
+		List<YearMonth> spannedMonths = enumerateSpannedMonths(from, to);
+		List<DailySettlementView> filteredRows = new ArrayList<>();
+		CacheHitLayer aggregateLayer = null;
+		long minRemainingTtlSeconds = Long.MAX_VALUE;
+
+		for (YearMonth closedMonth : spannedMonths) {
+			CacheLookupResult<List<DailySettlementView>> monthLookup = loadWholeClosedMonth(tenantId, closedMonth);
+			aggregateLayer = combineHitLayers(aggregateLayer, monthLookup.hitLayer());
+			minRemainingTtlSeconds = Math.min(minRemainingTtlSeconds, monthLookup.remainingTtlSeconds());
+			appendMatchingRows(filteredRows, monthLookup.value(), from, to, storeId, normalizedPlatform);
 		}
-		CacheLookupResult<List<DailySettlementView>> cachedResult = twoTierCacheService.getOrLoad(
-			CacheNamespace.CLOSED_MONTH_SUMMARY,
-			tenantId,
-			summaryEntityKey,
-			() -> Optional.of(settlementReportService.listDailyStoreSettlements(
-				tenantId, from, to, storeId, normalizedPlatform
-			)),
-			objectMapper::writeValueAsString,
-			rawJson -> objectMapper.readValue(rawJson, DAILY_LIST_TYPE)
+		long durationMicros = Math.max(1L, TimeUnit.NANOSECONDS.toMicros(System.nanoTime() - startNanos));
+		long resolvedTtlSeconds = minRemainingTtlSeconds == Long.MAX_VALUE ? 0L : minRemainingTtlSeconds;
+		return new CacheLookupResult<>(
+			List.copyOf(filteredRows),
+			aggregateLayer == null ? CacheHitLayer.L6_DATABASE : aggregateLayer,
+			resolvedTtlSeconds,
+			durationMicros
 		);
-		List<DailySettlementView> rows = cachedResult.value() != null ? cachedResult.value() : List.of();
-		return new CacheLookupResult<>(rows, cachedResult.hitLayer(), cachedResult.remainingTtlSeconds(), cachedResult.durationMicros());
 	}
 
 	@EventListener
@@ -96,7 +102,23 @@ public class ClosedMonthSummaryService {
 		);
 	}
 
-	private boolean isClosedPeriodRange(UUID tenantId, LocalDate requestedToDate) {
+	private CacheLookupResult<List<DailySettlementView>> loadWholeClosedMonth(UUID tenantId, YearMonth closedMonth) {
+		String monthlyEntityKey = "month:" + closedMonth;
+		LocalDate monthStart = closedMonth.atDay(1);
+		LocalDate monthEnd = closedMonth.atEndOfMonth();
+		return twoTierCacheService.getOrLoad(
+			CacheNamespace.CLOSED_MONTH_SUMMARY,
+			tenantId,
+			monthlyEntityKey,
+			() -> Optional.of(settlementReportService.listDailyStoreSettlements(
+				tenantId, monthStart, monthEnd, null, null
+			)),
+			objectMapper::writeValueAsString,
+			rawJson -> objectMapper.readValue(rawJson, DAILY_LIST_TYPE)
+		);
+	}
+
+	private boolean isEntireSpannedCalendarRangeClosed(UUID tenantId, LocalDate requestedToDate) {
 		CacheLookupResult<String> watermarkResult = twoTierCacheService.getOrLoad(
 			CacheNamespace.CLOSED_MONTH_SUMMARY,
 			tenantId,
@@ -116,7 +138,70 @@ public class ClosedMonthSummaryService {
 			return false;
 		}
 		LocalDate closedThroughDate = LocalDate.parse(rawClosedDate);
-		return !requestedToDate.isAfter(closedThroughDate);
+		LocalDate endOfRequestedMonth = YearMonth.from(requestedToDate).atEndOfMonth();
+		return !endOfRequestedMonth.isAfter(closedThroughDate);
+	}
+
+	private static List<YearMonth> enumerateSpannedMonths(LocalDate from, LocalDate to) {
+		List<YearMonth> months = new ArrayList<>();
+		YearMonth cursor = YearMonth.from(from);
+		YearMonth endMonth = YearMonth.from(to);
+		while (!cursor.isAfter(endMonth)) {
+			months.add(cursor);
+			cursor = cursor.plusMonths(1);
+		}
+		return months;
+	}
+
+	private static void appendMatchingRows(
+		List<DailySettlementView> destination,
+		@Nullable List<DailySettlementView> monthRows,
+		LocalDate from,
+		LocalDate to,
+		@Nullable UUID storeId,
+		@Nullable String normalizedPlatform
+	) {
+		if (monthRows == null || monthRows.isEmpty()) {
+			return;
+		}
+		for (DailySettlementView row : monthRows) {
+			if (matchesFilter(row, from, to, storeId, normalizedPlatform)) {
+				destination.add(row);
+			}
+		}
+	}
+
+	private static boolean matchesFilter(
+		DailySettlementView row,
+		LocalDate from,
+		LocalDate to,
+		@Nullable UUID storeId,
+		@Nullable String normalizedPlatform
+	) {
+		if (row.businessDate().isBefore(from) || row.businessDate().isAfter(to)) {
+			return false;
+		}
+		if (storeId != null && !storeId.equals(row.storeId())) {
+			return false;
+		}
+		return normalizedPlatform == null || normalizedPlatform.equalsIgnoreCase(row.platformCode());
+	}
+
+	private static CacheHitLayer combineHitLayers(@Nullable CacheHitLayer current, CacheHitLayer incoming) {
+		if (current == null) {
+			return incoming;
+		}
+		return hitLayerPriority(incoming) > hitLayerPriority(current) ? incoming : current;
+	}
+
+	private static int hitLayerPriority(CacheHitLayer hitLayer) {
+		return switch (hitLayer) {
+			case L4A_CAFFEINE -> 1;
+			case L4B_VALKEY -> 2;
+			case L6_DATABASE -> 3;
+			case L4B_FALLBACK_L6 -> 4;
+			case BYPASS_OPEN_FINANCIAL -> 5;
+		};
 	}
 
 	private CacheLookupResult<List<DailySettlementView>> bypassOpenFinancialLookup(
@@ -139,20 +224,5 @@ public class ClosedMonthSummaryService {
 			return null;
 		}
 		return rawPlatformCode.trim().toUpperCase(Locale.ROOT);
-	}
-
-	private static boolean isSafeCacheEntityKey(String entityKey) {
-		return CacheKeyPolicy.isValidEntityKey(entityKey);
-	}
-
-	private static String buildSummaryEntityKey(
-		LocalDate from,
-		LocalDate to,
-		@Nullable UUID storeId,
-		@Nullable String normalizedPlatform
-	) {
-		String storeToken = storeId == null ? "all" : storeId.toString();
-		String platformToken = normalizedPlatform == null ? "all" : normalizedPlatform;
-		return "daily:" + from + ":" + to + ":" + storeToken + ":" + platformToken;
 	}
 }

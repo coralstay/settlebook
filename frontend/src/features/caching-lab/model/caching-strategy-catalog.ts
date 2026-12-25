@@ -186,9 +186,9 @@ export const VERIFICATION_MATRIX_ITEMS: readonly VerificationMatrixItem[] = [
   },
   {
     checkId: "V5",
-    requirement: "20스레드 동시 캐시 미스 폭주(Stampede) 단일 비행(Single-Flight)",
-    verificationMethod: "CacheKeyPolicyTest + /api/v1/labs/caching/benchmark 실스레드 실행",
-    passCriterion: "20 동시 요청에서 databaseLoaderCalls == 1, l4aHitCount == 19, worst <= 2,000 ms",
+    requirement: "20스레드 동시 캐시 미스 폭주(Stampede) 단일 비행(Single-Flight) + 1,200ms 팔로워 제한",
+    verificationMethod: "CacheKeyPolicyTest + InFlightReadCoalescerTest + /api/v1/labs/caching/benchmark 실스레드 실행",
+    passCriterion: "20 동시 요청에서 databaseLoaderCalls == 1, 단일 계층 캐시 히트(L4a 또는 L4b) == 19, worst <= 2,000 ms",
   },
   {
     checkId: "V6",

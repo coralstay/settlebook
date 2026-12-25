@@ -33,28 +33,31 @@ updated_date: '2026-12-25'
 
 ## 2. 어떻게 동작하는가 (How · 6계층 캐싱 아키텍처 및 4대 핵심 흐름도)
 
-### 2-1. 흐름도 A — End-to-End 6계층 캐싱 계층도
+### 2-1. 흐름도 A — End-to-End 6계층 및 단일 캐시 권위 계층(A안) 계층도
 
 ```mermaid
 flowchart TD
     Client["L1: Browser HTTP Cache / Memory — Static hashed immutable 0~5ms · Financial/Auth no-store, private"]
     CDN["L2: Cloud CDN Edge (RFC 9213) — Public only (/tenants/*, /llms*.txt, /.well-known/jwks.json) · Auth/Financial CDN no-store"]
     Next["L3: Next.js 16 Standalone Proxy (proxy.ts / runtime-proxy.ts) — Per-request CSP nonce · /api & /.well-known/jwks.json passthrough · legacy 307 no-store"]
-    Coalescer["Kernel InFlightReadCoalescer (0ms zero-storage) — Open financial same-tenant same-query concurrent coalescing"]
-    L4a["L4a: JVM Local Cache (Caffeine 3.3.1 W-TinyLFU) — Allowed 4 namespaces only · +/-15% Jitter · 2s Negative Cache · Single-Flight"]
-    L4b["L4b: Shared Cache & Key-Only Bus — Tier 1 Valkey 8 (Lettuce RESP3, 50ms timeout, Fail-Open CB, Lua EVAL O(1) gen, MGET) · Tier 0 V21 8B Epoch"]
+    Coalescer["Kernel InFlightReadCoalescer (0ms zero-storage, 1,200ms follower cap) — All 4 Open Financial Read Services"]
+    L4Mode{"Single-Tier Cache Authority (Option A)"}
+    L4a["Tier 0 (provider=none): SINGLE_TIER_LOCAL_CAFFEINE — 32 MiB byte-weight cap · 512 KiB single-entry bypass · V21 8B Epoch"]
+    L4b["Tier 1 (provider=valkey): SINGLE_TIER_CENTRAL_VALKEY — Central Valkey ONLY (0B local heap · No Pub/Sub · 0ms stale · Lua O(1) Gen · 50ms Fail-Open CB)"]
     L6["L6: PostgreSQL 18 Authoritative Store (SSOT) — Shared Buffers >=99% · Monthly RANGE Partitions · RLS · 1,000ms read timeout -> 503 Retry-After: 2"]
 
     Client -->|"Static / Public"| CDN
     Client -->|"Auth / Financial (no-store)"| Next
     CDN -->|"Origin Pull on Miss"| Next
-    Next -->|"Allowed 4 Namespaces"| L4a
+    Next -->|"Allowed 4 Namespaces (1,200ms Single-Flight)"| L4Mode
     Next -->|"Open Financial (ArchUnit #44 Bypass)"| Coalescer
     Coalescer -->|"1 In-Flight Read / 0ms Retention"| L6
-    L4a -->|"L4a Miss (Single-Flight)"| L4b
-    L4b -->|"L4b Miss / Outage Fail-Open"| L6
-    L6 -.->|"afterCommit Key-Only Signal (0B) + Lua O(1) Gen"| L4b
-    L4b -.->|"NOLOOP Pub/Sub Evict Key"| L4a
+    L4Mode -->|"Tier 0"| L4a
+    L4Mode -->|"Tier 1"| L4b
+    L4a -->|"Miss"| L6
+    L4b -->|"Miss or 50ms Fail-Open"| L6
+    L6 -.->|"afterCommit Direct DEL / Lua O(1) Gen (0B)"| L4b
+    L6 -.->|"afterCommit Local Evict + V21 Epoch"| L4a
     L6 -.->|"afterCommit Cache-Tag Purge (0B, 10-tag batch)"| CDN
 ```
 
@@ -65,21 +68,21 @@ flowchart TD
 | **L1 브라우저** | HTTP Cache · Next.js 해시 번들 | 인증·금액 **전면 금지 (`no-store, private`)** | `0 ~ 5 ms` (정적 번들) | 디스크 저장 `0 bytes` | 정적 자산 `immutable` 해시, 레거시 경로 `307 no-store`, 새로고침 3초 쿨다운 |
 | **L2 CDN · 엣지** | `RFC 9213 CDN-Cache-Control` · `Cache-Tag` · `CloudCdnTagPurgeAdapter` | 공개 비민감 자원만 허용 · 인증·금액 **`CDN-Cache-Control: no-store`** | `10 ~ 30 ms` (공개 엣지) | 인증·금액 엣지 저장 `0 bytes` | `Cache-Tag` 키만 무효화(`0B`, 10개 배치) -> 다음 요청 Origin Pull 1회 |
 | **L3 Next.js 16** | `proxy.ts`, `runtime-proxy.ts`, Route Handler | 동적 페이지·`/api`·`/sim` **프록시 캐시 금지** | `1 ~ 5 ms` (패스스루) | 요청별 CSP nonce 발급 | `/.well-known/jwks.json` 프록시, `/llms*.txt` `CDN-Cache-Control` + `Cache-Tag` |
-| **L4a JVM 로컬** | `Caffeine 3.3.1` (`TwoTierCacheService`) | **허용 4종만 적재** · 열린 금액 **ArchUnit #44 차단** | `0.1 ~ 2 ms` (E2E `0.5 ~ 7 ms`) | Single-Flight 1회 DB 풀링 | `±15%` TTL 지터, `2초` Negative Cache, `afterCommit` 삭제 |
-| **L4b 분산 공유** | `Lettuce 7.8.0` (`Valkey 8`) / Tier 0 `V21 cache_versions` | 허용 4종만 적재 (`sb:v1:{ns}:{tenantId}:{key}`) | `1 ~ 3 ms` (Valkey) / 8B Epoch | `50 ms` 타임아웃 + Fail-Open -> L6 | Key-Only Pub/Sub (`0B`, `NOLOOP`) + 원자 Lua `EVAL` O(1) 세대(`@g{epoch}`) 와일드카드 무효화, `MGET` 배치 |
-| **L6 데이터베이스** | `PostgreSQL 18` Shared Buffers · 월별 파티션 · RLS | **열린 금액·원장 단일 진실 원천 (SSOT)** | `2 ~ 20 ms` (E2E `2 ~ 40 ms`) | 읽기 `1,000 ms` `statement_timeout` -> `503 Retry-After: 2` (`<= 2,000 ms`) | MVCC, 키셋 인덱스, `InFlightReadCoalescer` 0ms 병합, 대량 CSV 전용 스트리밍 읽기(`15,000 ms`) |
+| **L4 단일 권위 계층 (Tier 0 로컬)** | `Caffeine 3.3.1` (`SINGLE_TIER_LOCAL_CAFFEINE`) | **허용 4종만 적재** · 열린 금액 **ArchUnit #44 차단** | `0.1 ~ 2 ms` (E2E `0.5 ~ 7 ms`) | `32 MiB` 바이트 상한 · `512 KiB` 단건 우회 · `1,200 ms` 팔로워 상한 | `±15%` TTL 지터, `2초` Negative Cache, V21 8B 에포크, `afterCommit` 삭제 |
+| **L4 단일 권위 계층 (Tier 1 중앙)** | `Lettuce 7.8.0` (`Valkey 8`, `SINGLE_TIER_CENTRAL_VALKEY`) | 허용 4종만 적재 (`sb:v1:{ns}:{tenantId}:{key}`) · **로컬 L4a 0B 우회** | `1 ~ 3 ms` (Valkey 단독) | `50 ms` 타임아웃 + Fail-Open -> L6 · `1,200 ms` 팔로워 상한 | Pub/Sub·2초 그레이스 제거 -> 직접 `DEL` 및 원자 Lua `EVAL` O(1) 세대(`@g{epoch}`), 스테일 창 `0 ms`, `512 KiB` 단건 우회 |
+| **L6 데이터베이스** | `PostgreSQL 18` Shared Buffers · 월별 파티션 · RLS | **열린 금액·원장 단일 진실 원천 (SSOT)** | `2 ~ 20 ms` (E2E `2 ~ 40 ms`) | 읽기 `1,000 ms` `statement_timeout` -> `503 Retry-After: 2` (`<= 2,000 ms`) | MVCC, 키셋 인덱스, 4개 열린 금융 서비스 통합 `InFlightReadCoalescer`(0ms 저장·1,200ms 팔로워 상한), CSV 전용 스트리밍 읽기(`15,000 ms`) |
 
 > **Tier 0 콜드 스타트 경계**: Cloud Run `min_instances=0` 환경의 스케일-투-제로 콜드 스타트(`11 ~ 18초`)는 `$0~$10/월` 비용 가드레일 경계로 분리한다. Warm `<= 2,000 ms` 계약을 모든 요청에 강제하려면 Tier 1 전환(`min_instances >= 2`)을 적용한다.
 
 ### 2-3. L4 캐시 허용 4종 vs 전면 금지 대상
 
-| 분류 | 대상 네임스페이스 / 서비스 | TTL · 용량 · 5분 적중률 목표(SLO) | 키 형식 / 차단 근거 |
+| 분류 | 대상 네임스페이스 / 서비스 | TTL · 바이트 상한 · 5분 적중률 목표(SLO) | 키 형식 / 차단 근거 |
 | :--- | :--- | :--- | :--- |
-| **허용 (저변동 설정)** | `tenant_ui_profile` (`TenantUiProfileService`) | `300s ±15%`, 2,000건, 목표 `>= 85%` (경고 `< 70%`) | `sb:v1:tenant_ui_profile:{tenantId}:profile` + CDN 태그 `tenant-portal-{code}` |
-| **허용 (저변동 설정)** | `ab_rollout_override` (`ExperimentRolloutControlService`) | `30s ±15%`, 2,000건, 목표 `>= 75%` (경고 `< 55%`) | `sb:v1:ab_rollout_override:{tenantId}:{experimentKey}` |
-| **허용 (불변 스냅샷)** | `rule_version_snapshot` (`TenantRuleService`) | `300s ±15%`, 2,000건, 목표 `>= 90%` (경고 `< 75%`) | `sb:v1:rule_version_snapshot:{tenantId}:versions-top100` (신규 버전 커밋 시 무효화) |
-| **허용 (불변 마감 월)** | `closed_month_summary` (`ClosedMonthSummaryService`) | `900s ±15%`, 4,000건, 목표 `>= 85%` (경고 `< 65%`) | `to <= closedThroughDate` 확인 시만 적재; `AccountingPeriodChangedEvent` 수신 시 `afterCommit` + Valkey Lua O(1) 세대 무효화 |
-| **전면 금지 (열린 금융)** | `OrderService`, `DeliveryEventIngestionService`, `ReconciliationService`, `AccountingPeriodService`, `VoucherDispatchService`, `SettlementReportService` | **캐시 금지 (0s, 적중률 측정 제외)** | **ArchUnit 규칙 #44** (`TwoTierCacheService`, `LocalCacheStore`, `CacheManager`, `@Cacheable/@CachePut/@CacheEvict/@Caching` 차단) + `open-financial-no-cache` |
+| **허용 (저변동 설정)** | `tenant_ui_profile` (`TenantUiProfileService`) | `300s ±15%`, `4 MiB`, 목표 `>= 85%` (경고 `< 70%`) | `sb:v1:tenant_ui_profile:{tenantId}:profile` + CDN 태그 `tenant-portal-{code}` |
+| **허용 (저변동 설정)** | `ab_rollout_override` (`ExperimentRolloutControlService`) | `30s ±15%`, `4 MiB`, 목표 `>= 75%` (경고 `< 55%`) | `sb:v1:ab_rollout_override:{tenantId}:{experimentKey}` |
+| **허용 (불변 스냅샷)** | `rule_version_snapshot` (`TenantRuleService`) | `300s ±15%`, `8 MiB`, 목표 `>= 90%` (경고 `< 75%`) | `sb:v1:rule_version_snapshot:{tenantId}:versions-top100` (신규 버전 커밋 시 무효화) |
+| **허용 (불변 마감 월)** | `closed_month_summary` (`ClosedMonthSummaryService`) | `900s ±15%`, `16 MiB`, 목표 `>= 85%` (경고 `< 65%`) | **고정 달력 월 키 `month:{YYYY-MM}` (연간 최대 12키/테넌트)** · 요청 월 말일이 `closedThroughDate` 이하로 완전 마감된 경우만 적재 후 메모리 필터링(부분 마감 월은 우회) · 재개방 시 Lua O(1) 세대 즉시 무효화 |
+| **전면 금지 (열린 금융)** | `OrderService`, `DeliveryEventIngestionService`, `ReconciliationService`, `AccountingPeriodService`, `VoucherDispatchService`, `SettlementReportService` | **캐시 금지 (0s, 적중률 측정 제외)** | **ArchUnit 규칙 #44** + 전역 `InFlightReadCoalescer`(`0 ms` 무저장·`1,200 ms` 팔로워 타임아웃) + `open-financial-no-cache` |
 
 ### 2-4. 실제 글로벌 재무 API 실측 및 표준 근거
 
@@ -144,26 +147,29 @@ flowchart TD
     WritePath --> AfterCommit --> LuaGen --> PubSub
 ```
 
-### 2-7. 흐름도 D — 5분 슬라이딩 윈도 캐시 적중률 거버넌스 및 `$0` 로그 경보 흐름
+### 2-7. 흐름도 D — 단일 제어점 3대 핵심 지표 (`cache_fallthrough_ratio` · `db_saturation` · `shed_rate`) 경보 · UI 단순화
 
-누적 적중률 착시를 제거하기 위해 최근 5분(1분 버킷 5개)의 히트·미스 및 Caffeine `RemovalCause` 3분해(`EXPIRED`, `SIZE`, `EXPLICIT`)를 미스 건수 대비 비례 임계치로 평가한다.
+복잡한 다계층·인스턴스별 분산 지표와 네임스페이스별 개별 경보를 제거하고, **경보 제어(Cloud Monitoring)와 `/labs/caching` 기본 화면 모두 3대 핵심 지표로 단순화**했다. 네임스페이스 4종 상세 통계와 제거 원인(`EXPIRED`/`SIZE`/`EXPLICIT`)은 기본 화면을 가리지 않도록 접힘 진단 드릴다운(`<details>`)으로만 제공한다.
+
+| 제어 지표 | 측정식 · Micrometer 원본 메트릭 | 정상 목표 | 경고 / 비상 임계치 | 대응 조치 |
+| :--- | :--- | :---: | :---: | :--- |
+| **1. `cache_fallthrough_ratio`** | `settlebook.cache.fallthrough.total / settlebook.cache.requests.total` (플릿 합산 가능, 5분 창) | `<= 15.0%` | 경고 `> 25%` / 비상 `> 50%` (Valkey 장애 시 `100%`) | Valkey 상태·`maxmemory-policy`·`EXPIRED/SIZE/EXPLICIT` 원인 드릴다운 |
+| **2. `db_saturation`** | `activeBackends / max_connections` (`pg_stat_database` + Cloud SQL `num_backends`) | `<= 60.0%` | 경고 `> 70%` / 치명 `> 80%` (`> 20/25`) | `max_instances × pool` 예산 검증, `PgBouncer`·`Read Replica` 승격 |
+| **3. `shed_rate`** | `settlebook.api.shed.total (503 Retry-After + 429)` / 전체 HTTP 요청 | `0.0%` | 경고 `> 0.5%` / 비상 `> 2.0%` | `1,000 ms` 쿼리 플랜·`1,200 ms` 팔로워 타임아웃·429 버킷 점검 |
 
 ```mermaid
 flowchart LR
-    Events["L4a/L4b Hit · Miss · Caffeine RemovalCause (EXPIRED / SIZE / EXPLICIT)"]
-    Window["SlidingWindowCacheTracker (5 x 1-min Buckets)"]
-    Gate{"Window Requests >= 50?"}
-    LowVol["LOW_VOLUME (Suppress False Alert)"]
-    Eval["CacheHitRatioHealthEvaluator (Proportional Miss Thresholds)"]
-    Healthy["HEALTHY (>= warning threshold)"]
-    Degraded["DEGRADED_CAPACITY_THRASH / INVALIDATION_CHURN / TTL_EXPIRY / COLD_OR_HIGH_CARDINALITY"]
-    Alert["Rate-Limited 1/min WARN Log -> Cloud Monitoring settlebook_cache_hit_ratio_degraded ($0) + /labs/caching UI"]
+    SingleTier["Single-Tier Cache (Central Valkey OR Local Caffeine 32MiB)"]
+    M1["1. cache_fallthrough_ratio (L6 DB Loads / Cacheable Reads)"]
+    M2["2. db_saturation (activeBackends / maxConnections)"]
+    M3["3. shed_rate ((HTTP 503 Retry-After + HTTP 429) / Total Requests)"]
+    Alert["Cloud Monitoring ($0): settlebook_cache_hit_ratio_degraded + cloudsql_disk_and_connections + api_severe_errors"]
+    Drill["/labs/caching Diagnostic Drill-Down (5-min Sliding Window + EXPIRED/SIZE/EXPLICIT)"]
 
-    Events --> Window --> Gate
-    Gate -->|"No (< 50)"| LowVol
-    Gate -->|"Yes (>= 50)"| Eval
-    Eval -->|"Above Warning"| Healthy
-    Eval -->|"Below Warning"| Degraded --> Alert
+    SingleTier --> M1 --> Alert
+    SingleTier --> M2 --> Alert
+    SingleTier --> M3 --> Alert
+    Alert -.->|"Root-Cause Inspection"| Drill
 ```
 
 ---
@@ -264,3 +270,17 @@ flowchart TD
 2. **의도적 비적용 경계 (`Limit`)**:
    - 열린 정산·원장·주문·실시간 대사 금액은 스탬피드 상황에서도 L1~L4에 임시 캐싱하지 않는다(`0 KRW` 회계 무결성 최우선).
    - Tier 0(`$0~$10/월`)에서는 0단계(인프로세스 흡수)와 5단계(429/503 생존선)로 안전 차단만 수행하며, 1~4단계(Memorystore for Valkey·`min>=2`·Cloud CDN·Cloud SQL HA/Read Replica)는 트래픽·계약 티어 전환 시점에만 Terraform 변수로 활성화한다.
+
+---
+
+## 5. 단일 캐시 권위 계층(A안) 운영 시 어려움과 단점 (Operational Difficulties & Trade-offs)
+
+L4a(로컬 힙) + L4b(Valkey) + Pub/Sub + 2초 유예 창의 교차 불일치를 제거하고 **Tier 1에서는 중앙 Valkey 단독(`SINGLE_TIER_CENTRAL_VALKEY`), Tier 0에서는 로컬 Caffeine 단독(`SINGLE_TIER_LOCAL_CAFFEINE`)**으로 단일화(A안)하면 운영 모델은 단순해지지만, 실제 상용 운영에서는 아래 5가지 어려움과 대가를 반드시 감수하고 관리해야 한다.
+
+| 항목 | 운영 시 어려움 · 단점 | 발생 메커니즘 | Settlebook 방어선 및 남은 한계 |
+| :--- | :--- | :--- | :--- |
+| **1. Valkey 장애 시 DB 직격 충격 (완충층 부재)** | 중앙 Valkey가 다운되거나 Standard HA 장애 조치(`10~30초`)가 벌어지면 로컬 L4a 힙 완충 없이 **캐시 가능 트래픽 100%가 즉시 L6 PostgreSQL로 관통**한다(`cache_fallthrough_ratio -> 100%`). | 단일 캐시 장애점(Single Point of Cache Failure) 구조이므로 Valkey 단절 시 곧바로 Fail-Open 경로가 열린다. | JVM별 Single-Flight(`1,200 ms` 팔로워 상한), Valkey `50 ms` 회로 차단기, PostgreSQL `1,000 ms` `statement_timeout` (`503 Retry-After: 2`)으로 DB 붕괴를 막지만, **장애 조치 수십 초 동안 503 부하 차단율이 상승**한다. |
+| **2. 매 캐시 히트마다 네트워크 왕복 + 직렬화 비용** | JVM 메모리 참조(`0.1 ms`) 대신 매 히트마다 VPC 네트워크 왕복 + RESP3 파싱 + JSON 역직렬화(`1~3 ms`)가 발생한다. | L4a 로컬 힙을 의도적으로 비우기 때문에 핫 키 1개에 극단적 트래픽(`> 30,000~50,000 req/s`)이 몰리면 단일 Valkey 샤드·네트워크 대역폭이 병목이 된다. | Settlebook 허용 4종은 페이지당 1~2회 읽히는 저변동 설정·마감 월이므로 `1~3 ms`는 `2,000 ms` Warm 예산 대비 미미하나, 초고빈도 루프 내 반복 호출 시 애플리케이션 측 배치·요청 스코프 공유가 필요하다. |
+| **3. Valkey 운영 결합도와 고정 비용 하한 상승** | Valkey가 "있으면 좋은 L4b 가속기"에서 **Tier 1 핵심 핫패스 의존성**으로 격상되므로 단일 노드 Basic 대신 **Memorystore Standard HA(복제·자동 페일오버)**가 사실상 필수다. | `maxmemory-policy`를 잘못 설정(`allkeys-lru`)하면 `sb:v1:gen:*` 세대 카운터가 축출되어 구버전 키로 회귀할 위험이 생긴다. | 반드시 `volatile-lru`(TTL이 있는 데이터 키만 축출하고 영구 세대 키는 보존) 정책과 메모리 사용률(`<= 70%`) 감시가 필요하며, Memorystore HA 월 고정 비용이 발생한다. |
+| **4. Tier 0 vs Tier 1 동작 비대칭(Parity Gap)** | Tier 0(`provider=none`)은 로컬 Caffeine(`32 MiB` 상한·V21 2초 유예 창)으로, Tier 1(`provider=valkey`)은 중앙 Valkey 단독(`0 ms` 스테일·로컬 힙 `0B`)으로 동작한다. | 개발·스테이징이 Tier 0만 검증하면 Tier 1 전용 직렬화 오류·Valkey 네트워크 타임아웃·`512 KiB` 우회 동작을 놓칠 수 있다. | `CachingStrategyIntegrationTest`와 `verify_caching_strategy_live.py`가 **두 모드(`none` 및 `--require-valkey`)를 모두 필수 검증**하도록 고정했다. |
+| **5. 3대 지표 집약의 진단 해상도 대가** | 알림을 `cache_fallthrough_ratio`, `db_saturation`, `shed_rate` 3개로 줄여 오경보와 인스턴스별 `LOW_VOLUME` 사각지대는 없앴지만, **원인 분해는 1차 경보만으로 보이지 않는다**. | `cache_fallthrough_ratio` 급등 원인이 TTL 만료인지, 용량 축출인지, 잦은 무효화인지, Valkey 연결 실패인지는 후속 드릴다운이 필요하다. | 1차 경보는 3대 지표로 단순하게 울리고, 원인 판별은 `/labs/caching` 네임스페이스별 `EXPIRED/SIZE/EXPLICIT` 카드와 Valkey Fail-Open 로그로 2단계 드릴다운한다. |

@@ -82,8 +82,8 @@ resource "google_logging_metric" "auth_security_anomalies" {
 resource "google_logging_metric" "cache_hit_ratio_degraded" {
   count       = var.deploy_mode == "serverless" ? 1 : 0
   name        = "settlebook_cache_hit_ratio_degraded"
-  description = "Count of settlebook-api sliding-window cache hit ratio degradation and Cloud CDN Cache-Tag purge fail-open events"
-  filter      = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"settlebook-api\" AND (jsonPayload.message:\"Cache hit ratio degraded\" OR jsonPayload.message:\"CDN Cache-Tag purge failed\" OR textPayload:\"Cache hit ratio degraded\" OR textPayload:\"CDN Cache-Tag purge failed\")"
+  description = "Control Metric #1 (cache_fallthrough_ratio): cache fallthrough spikes, Central Valkey fail-open fallbacks, and Cloud CDN purge failures"
+  filter      = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"settlebook-api\" AND (jsonPayload.message:\"Cache fallthrough ratio elevated\" OR jsonPayload.message:\"Central Valkey fallback to L6\" OR jsonPayload.message:\"Central Valkey generation fallback to L6\" OR jsonPayload.message:\"CDN Cache-Tag purge failed\" OR textPayload:\"Cache fallthrough ratio elevated\" OR textPayload:\"Central Valkey fallback to L6\" OR textPayload:\"Central Valkey generation fallback to L6\" OR textPayload:\"CDN Cache-Tag purge failed\")"
 
   metric_descriptor {
     metric_kind = "DELTA"
@@ -96,13 +96,13 @@ resource "google_logging_metric" "cache_hit_ratio_degraded" {
 
 resource "google_monitoring_alert_policy" "cache_hit_ratio_degraded" {
   count                 = var.deploy_mode == "serverless" ? 1 : 0
-  display_name          = "Settlebook Cache Hit Ratio Degraded or CDN Purge Failure"
+  display_name          = "Settlebook Control Metric #1: Cache Fallthrough Ratio / Valkey Fail-Open"
   combiner              = "OR"
   severity              = "WARNING"
   notification_channels = local.alert_notification_channels
 
   conditions {
-    display_name = "Sliding-window cache hit ratio degradation or CDN purge fail-open logged"
+    display_name = "Control Metric #1 (cache_fallthrough_ratio > 25%, Valkey Fail-Open, or CDN purge fail-open)"
     condition_threshold {
       filter          = "resource.type = \"cloud_run_revision\" AND metric.type = \"logging.googleapis.com/user/${google_logging_metric.cache_hit_ratio_degraded[0].name}\""
       comparison      = "COMPARISON_GT"
@@ -121,7 +121,7 @@ resource "google_monitoring_alert_policy" "cache_hit_ratio_degraded" {
 
   documentation {
     mime_type = "text/markdown"
-    content   = "SEV-3: Cache hit ratio dropped below namespace SLO over the 5-minute sliding window or Cloud CDN Cache-Tag purge failed open. Inspect /labs/caching removal causes (EXPIRED/SIZE/EXPLICIT) and docs/CACHING_STRATEGY.md."
+    content   = "SEV-3 (Control Metric #1 cache_fallthrough_ratio): Cache fallthrough exceeded 25%, Central Valkey failed open to L6 PostgreSQL, or Cloud CDN Cache-Tag purge failed. Inspect the 3-Metric Control Plane in /labs/caching and docs/CACHING_STRATEGY.md."
   }
 
   depends_on = [google_project_service.required]
@@ -199,7 +199,7 @@ resource "google_monitoring_alert_policy" "cloudsql_disk_and_connections" {
 
   documentation {
     mime_type = "text/markdown"
-    content   = "SEV-1: Cloud SQL disk utilization (>80%) or connection pool saturation (>20/25 backends) detected. Check HikariCP max-instances cap and partition/retention state per Runbook Scenario 4: ${local.incident_runbook_url}"
+    content   = "SEV-1 (Control Metric #2 db_saturation): Cloud SQL disk utilization (>80%) or connection pool saturation (>20/25 = 80% backends) detected. Check HikariCP max-instances cap and partition/retention state per Runbook Scenario 4: ${local.incident_runbook_url}"
   }
 
   depends_on = [google_project_service.required]
@@ -364,7 +364,7 @@ resource "google_monitoring_alert_policy" "api_severe_errors" {
 
   documentation {
     mime_type = "text/markdown"
-    content   = "SEV-1: settlebook-api emitted 3 or more ERROR or DB timeout/deadlock/pool saturation logs within 5 minutes. Inspect Cloud Logging and execute Runbook Scenarios 1 and 4: ${local.incident_runbook_url}"
+    content   = "SEV-1 (Control Metric #3 shed_rate): settlebook-api emitted 3 or more ERROR, DB timeout/deadlock, or 1,200ms coalesced follower timeout (HTTP 503 Retry-After: 2) events within 5 minutes. Inspect Cloud Logging and execute Runbook Scenarios 1 and 4: ${local.incident_runbook_url}"
   }
 
   depends_on = [google_logging_metric.api_severe_errors]

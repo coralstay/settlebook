@@ -18,6 +18,7 @@ updated_date: '2026-12-25'
   - [NamespaceEpochTracker.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/NamespaceEpochTracker.java)
   - [CloudCdnTagPurgeAdapter.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/CloudCdnTagPurgeAdapter.java)
   - [CacheHitRatioHealthEvaluator.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/domain/CacheHitRatioHealthEvaluator.java)
+  - [CoalescedReadTimeoutException.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/CoalescedReadTimeoutException.java)
   - [InFlightReadCoalescer.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/InFlightReadCoalescer.java)
   - [ValkeySharedKeyValueCacheAdapter.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/ValkeySharedKeyValueCacheAdapter.java)
   - [V21__cache_version_epochs.sql](../../backend/settlebook-api/src/main/resources/db/migration/V21__cache_version_epochs.sql)
@@ -48,10 +49,10 @@ updated_date: '2026-12-25'
    - 쓰기 커밋 시 본문 페이로드를 브로드캐스트하지 않고 `TransactionSynchronization.afterCommit()`에서 `payloadBytes=0` 키 신호만 발행한다(Tier 1: Valkey 8 Pub/Sub `NOLOOP` + `NamespaceEpochTracker` O(1) 세대 카운터(`@g{epoch}`) + `MGET` 배치 + `50 ms` 타임아웃·Resilience4j Fail-Open; Tier 0: V21 `cache_versions` 8바이트 에포크; CDN: `CdnTagPurgePort` `Cache-Tag` 무효화).
 4. **대화형 읽기 `1,000 ms` Fail-Fast (`503 Retry-After: 2`)**:
    - `TenantTransactionExecutor.executeAsTenantReadOnly()`는 `SET LOCAL statement_timeout = '1000ms'`를 적용해 초과 시 `QueryTimeoutException` -> `HTTP 503 Retry-After: 2`로 빠르게 반환한다. 대량 CSV 내보내기는 `executeAsTenantStreamingReadOnly()`(`15,000 ms`)로 분리한다.
-5. **실제 Cloud CDN `Cache-Tag` 무효화 · 배포 1회 사후 워밍 · 고객별 새로고침 Pull-Depth · 적중률 5분 윈도 관리**:
-   - 주기적 CDN Cron 푸시 대신 `CloudCdnTagPurgeAdapter`(Compute Engine `invalidateCache`, 최대 10태그 배치, Fail-Open) + 배포 1회 사후 워밍(`warmup_public_cdn_endpoints.py`) + 옵션형 `infra/terraform/cdn.tf`(`enable_frontend_cdn = false`, `include_query_string = false`)을 적용한다.
-   - 고객 수동 새로고침은 열린 금융만 `L6` 직행(`SnapshotRefreshControl` 3초 쿨다운 + 순수 커널 `InFlightReadCoalescer` 무저장 인플라이트 병합), 마감 월·규칙·설정은 `L4a/L4b` 유지, CDN은 고객 관통 금지로 고정한다.
-   - `SlidingWindowCacheTracker` + `CacheHitRatioHealthEvaluator` + Caffeine `RemovalCause`(`EXPIRED`/`SIZE`/`EXPLICIT`) 3분해로 최근 5분 윈도 적중률(최소 50건 게이트)과 저하 원인을 자동 판정해 `$0` Cloud Monitoring 로그 경보와 `/labs/caching` UI에 노출한다.
+5. **단일 캐시 권위 계층(A안) · 4종 취약점 보강 · 3대 지표 제어판 (2026-12-25 개정)**:
+   - **단일 장애·제어점(Single-Tier Cache Authority)**: `settlebook.cache.l2.provider=valkey` 활성화 시 로컬 L4a Caffeine·Pub/Sub 무효화 버스·2초 에포크 유예 창을 완전히 우회하고 **중앙 Valkey 단독(`SINGLE_TIER_CENTRAL_VALKEY`)**으로 동작해 교차 노드 스테일 창 `0 ms`와 로컬 캐시 힙 `0 bytes`를 강제한다. `provider=none`(Tier 0)에서는 **로컬 Caffeine 단독(`SINGLE_TIER_LOCAL_CAFFEINE`)**으로 동작한다.
+   - **4종 취약점 보강**: (1) `CaffeineLocalCacheStore`의 엔트리 개수 상한을 바이트 가중치 상한(`maximumWeight` 총 `32 MiB`, 단건 `512 KiB` 초과 적재 우회)으로 교체, (2) `ClosedMonthSummaryService`를 임의 날짜·필터 조합 키에서 **완전 마감 달력 월 고정 키(`month:YYYY-MM`, 연 최대 12키/테넌트)** + 메모리 필터링으로 정규화(부분 마감 월은 우회), (3) `InFlightReadCoalescer` 및 `TwoTierCacheService` 단일 비행 팔로워에 **`1,200 ms` 제한 시간(`CoalescedReadTimeoutException` -> `HTTP 503 Retry-After: 2`)**을 부여하고 4개 열린 금융 조회 서비스(`SettlementReportService`, `OrderService`, `ReconciliationService`, `VoucherDispatchService`) 전역에 통합 적용, (4) 운영 제어를 **`cache_fallthrough_ratio`, `db_saturation`, `shed_rate`** 3대 지표로 일원화.
+   - **실제 Cloud CDN `Cache-Tag` 무효화 · 배포 1회 사후 워밍**: `CloudCdnTagPurgeAdapter`(Compute Engine `invalidateCache`, 최대 10태그 배치, Fail-Open) + 배포 1회 사후 워밍(`warmup_public_cdn_endpoints.py`) + 옵션형 `infra/terraform/cdn.tf`(`enable_frontend_cdn = false`, `include_query_string = false`)을 유지한다.
 
 ---
 
@@ -66,5 +67,10 @@ updated_date: '2026-12-25'
 
 ## 4. 어디까지이고 대가·한계는 무엇인가 (Limit & Trade-off)
 
-- **감수하는 대가**: `Caffeine 3.3.1`과 `Lettuce 7.8.0` 의존성 2종이 추가되고, Tier 0 다중 인스턴스 간 V21 에포크 유예 창(`2초`) 동안 허용 4종 설정에 최대 2초의 최종 일관성(Eventual Consistency) 지연이 존재한다.
+- **단일 캐시 권위 계층(A안)의 운영 대가**:
+  1. **Valkey 장애 시 L6 직격 충격**: Tier 1 중앙 Valkey 장애·페일오버(`10~30초`) 동안 로컬 L4a 완충 없이 `cache_fallthrough_ratio`가 `100%`로 치솟으며, Single-Flight + `50 ms` 회로 차단기 + `1,000 ms` `statement_timeout`(`503 Retry-After: 2`)으로 DB를 방어하는 대신 일시적 `503` 차단율이 상승한다.
+  2. **히트당 네트워크 왕복·직렬화 비용**: JVM 힙 조회(`0.1 ms`) 대신 매 히트마다 `1~3 ms` VPC 왕복과 JSON 역직렬화가 발생하며, 단일 핫 키 극한 부하(`> 30,000~50,000 req/s`)에서는 Valkey 샤드·NIC가 병목이 된다.
+  3. **Valkey HA 비용과 `volatile-lru` 운영 제약**: Memorystore Standard HA 고정 비용이 발생하며, `sb:v1:gen:*` 세대 키가 축출되지 않도록 `maxmemory-policy=volatile-lru` 운영 규칙을 지켜야 한다.
+  4. **Tier 0 vs Tier 1 동작 비대칭**: Tier 0(`none`)은 로컬 Caffeine + V21 2초 유예 창, Tier 1(`valkey`)은 중앙 Valkey 단독(`0 ms` 스테일)으로 동작하므로 테스트 파이프라인에서 양 모드를 모두 검증해야 한다.
+  5. **3대 지표 집약의 해상도 대가**: 1차 경보는 `cache_fallthrough_ratio`, `db_saturation`, `shed_rate` 3종으로 단순화하되, 상세 원인(`EXPIRED`/`SIZE`/`EXPLICIT`)은 `/labs/caching`에서 2단계 드릴다운한다.
 - **적용 경계**: 열린 금액·원장은 항상 L6 PostgreSQL을 직접 조회하므로 캐시 일관성 지연이 0초이며, Tier 0 Cloud Run `min_instances=0` 콜드 스타트(`11~18s`)는 Tier 1 `min_instances >= 2` 전환으로 해소한다.

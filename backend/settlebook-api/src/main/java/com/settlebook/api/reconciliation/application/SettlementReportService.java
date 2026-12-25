@@ -51,10 +51,14 @@ public class SettlementReportService {
 	private final SettlementReportRepository repository;
 	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final SecurityAuditService securityAuditService;
-	private final InFlightReadCoalescer openReadCoalescer = new InFlightReadCoalescer();
+	private final InFlightReadCoalescer openReadCoalescer;
 
 	public List<StoreView> listStores(@NonNull UUID tenantId) {
-		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, repository::findStores);
+		return openReadCoalescer.executeCoalesced(
+			tenantId,
+			"stores",
+			() -> tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, repository::findStores)
+		);
 	}
 
 	public List<DailySettlementView> listDailyStoreSettlements(

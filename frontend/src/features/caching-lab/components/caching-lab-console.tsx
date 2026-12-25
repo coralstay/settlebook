@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 브라우저부터 PostgreSQL 18까지 캐싱 설계, 실시간 적중률, 라이브 스탬피드·Key-Only 풀링 실측,
 //   그리고 산업 표준 재무 API 근거와 검증 매트릭스를 하나의 전용 실험실 화면에서 확인해야 한다.
@@ -46,8 +46,8 @@ export function CachingLabConsole() {
         <p className="text-xs leading-relaxed text-slate-600 max-w-4xl">
           열린 금액·미마감 원장·주문·실시간 대사는 글로벌 금융 API 표준(Stripe·PayPal·Coinbase·Wise·FAPI 2.0)에 따라
           <strong> Cache-Control: no-store, private + CDN-Cache-Control: no-store</strong>로 브라우저·공유 캐시를 전면 차단합니다.
-          허용된 저변동 설정 3종과 불변 마감 월 요약만 <strong>L4a Caffeine 단일 비행 + L4b Valkey/CDN Key-Only 무효화(0B) + Lazy Pull</strong>로
-          최선 ms 단위와 최악 Warm 2,000 ms 상한(읽기 1,000 ms Fail-Fast)을 강제합니다.
+          허용된 저변동 설정 3종과 완전 마감 월 고정 키(<code>month:YYYY-MM</code>)는 단일 캐시 권위 계층(Tier 0 로컬 32 MiB / Tier 1 중앙 Valkey 단독)과
+          <strong> 3대 핵심 제어 지표(cache_fallthrough_ratio · db_saturation · shed_rate)</strong>로 단순 제어합니다.
         </p>
       </section>
 

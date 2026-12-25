@@ -1,16 +1,16 @@
 // ---
 // title: frontend/src/features/caching-lab/components/live-telemetry-and-benchmark.tsx
-// description: 'L4a Caffeine·L4b Valkey·L6 PostgreSQL 버퍼 히트율 실시간 관측 및 스탬피드·Key-Only 풀링·열린 금액 우회 벤치마크 UI'
+// description: '단일 캐시 권위 계층 3대 핵심 제어 지표 섹션과 3종 라이브 캐싱 벤치마크 실행 UI'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
 // updated_date: '2026-12-25'
 // ---
-// [왜] 정적 계층도만으로는 실제 런타임 적중률, PostgreSQL 버퍼 히트율, 20스레드 스탬피드 단일 비행(DB 1회),
-//   Key-Only 0바이트 무효화, 열린 금액 우회 여부를 운영자가 직접 확인·재현할 수 없다.
-// [동작] CachingTelemetryView 요약 지표·네임스페이스 4종·최근 Key-Only/CDN 무효화 이력과 3종 벤치마크 실행 버튼을 렌더링한다.
-// [확인] src/app/labs/caching/page.test.tsx 및 Playwright E2E로 검증한다.
+// [왜] 운영 판단에 필요한 3대 핵심 제어 지표 패널과 실제 스레드·PostgreSQL 18 라이브 벤치마크 실행 도구를
+//   간결한 단일 진입점으로 제공해야 한다.
+// [동작] ControlPlaneMetricsPanel로 3대 핵심 지표와 접힘 진단을 표시하고, 3종 벤치마크 실행 버튼과 결과를 렌더링한다.
+// [확인] src/app/labs/caching/page.test.tsx 및 Playwright E2E(e2e/labs-ux-and-seo.spec.ts)로 검증한다.
 // [한계] 벤치마크 버튼은 쓰기 권한(TENANT_ADMIN·SUPER_ADMIN)이 있는 세션에서만 활성화된다.
 
 "use client";
@@ -19,55 +19,9 @@ import { Activity, Play, RefreshCw, Zap } from "lucide-react";
 import type {
   CacheBenchmarkResultView,
   CacheBenchmarkScenarioId,
-  CacheHealthStatus,
   CachingTelemetryView,
-  NamespaceStatsView,
 } from "@/api/types";
-
-function healthBadgeStyle(status: CacheHealthStatus): string {
-  if (status === "HEALTHY") {
-    return "bg-emerald-100 text-emerald-800 border-emerald-200";
-  }
-  if (status === "LOW_VOLUME") {
-    return "bg-slate-100 text-slate-700 border-slate-200";
-  }
-  return "bg-rose-100 text-rose-800 border-rose-200";
-}
-
-function NamespaceHealthCard({ namespaceStats }: { readonly namespaceStats: NamespaceStatsView }) {
-  return (
-    <article className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-1.5">
-      <div className="flex items-center justify-between gap-1">
-        <span className="font-mono font-bold text-slate-900 text-[11px]">{namespaceStats.namespaceKey}</span>
-        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
-          TTL {namespaceStats.baseTtlSeconds}s
-        </span>
-      </div>
-      <div className="flex items-baseline justify-between gap-2">
-        <p className="text-lg font-mono font-bold text-indigo-700">
-          {namespaceStats.windowHitRatePercent.toFixed(1)}%
-        </p>
-        <span
-          className={`rounded-full border px-2 py-0.5 text-[10px] font-mono font-semibold ${healthBadgeStyle(namespaceStats.healthStatus)}`}
-        >
-          {namespaceStats.healthStatus}
-        </span>
-      </div>
-      <p className="text-[11px] text-slate-600">
-        5분 윈도 {namespaceStats.windowRequestCount}건 (목표 {namespaceStats.targetHitRatePercent.toFixed(0)}%) · 누적{" "}
-        {namespaceStats.hitRatePercent.toFixed(1)}%
-      </p>
-      <p className="text-[10px] text-slate-600">
-        제거 원인: 만료 {namespaceStats.expiredRemovalCount} · 용량 {namespaceStats.sizeEvictionCount} · 무효화{" "}
-        {namespaceStats.explicitInvalidationCount}
-      </p>
-      <p className="text-[10px] text-slate-500">
-        항목 {namespaceStats.estimatedSize}/{namespaceStats.maxEntries} · 단일 비행 병합{" "}
-        {namespaceStats.stampedeCoalescedCount} · {namespaceStats.recommendedAction}
-      </p>
-    </article>
-  );
-}
+import { ControlPlaneMetricsPanel } from "@/features/caching-lab/components/control-plane-metrics-panel";
 
 interface LiveTelemetryAndBenchmarkProps {
   telemetry: CachingTelemetryView | null;
@@ -94,7 +48,7 @@ const BENCHMARK_BUTTONS: readonly {
   {
     scenario: "KEY_ONLY_PULL_CYCLE",
     label: "Key-Only 무효화(0B) -> Pull 실측",
-    description: "Miss -> L4a Hit -> 0B Key-Only 무효화 -> Lazy Pull 4단계",
+    description: "Miss -> Cache Hit -> 0B 무효화 -> Lazy Pull 4단계",
   },
   {
     scenario: "OPEN_FINANCIAL_BYPASS",
@@ -115,13 +69,21 @@ export function LiveTelemetryAndBenchmark({
 }: LiveTelemetryAndBenchmarkProps) {
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4" aria-label="실시간 캐시 텔레메트리">
+      <section
+        className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4"
+        aria-label="3대 핵심 제어 지표"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Activity className="h-4 w-4 text-emerald-600" />
+          <div className="flex flex-wrap items-center gap-2">
+            <Activity className="h-4 w-4 text-indigo-600" />
             <h3 className="text-sm font-bold text-slate-900">
-              실시간 백엔드 캐시 · PostgreSQL 18 버퍼 텔레메트리
+              단일 제어점 3대 핵심 지표 (Single-Tier Control Plane)
             </h3>
+            {telemetry && (
+              <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-indigo-800">
+                {telemetry.controlPlane.cacheMode}
+              </span>
+            )}
           </div>
           <button
             type="button"
@@ -131,57 +93,17 @@ export function LiveTelemetryAndBenchmark({
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            텔레메트리 새로고침
+            지표 새로고침
           </button>
         </div>
 
-        {telemetry && (
-          <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1">
-                <p className="text-slate-500">L4b 분산 캐시 어댑터</p>
-                <p className="font-mono font-bold text-slate-900 break-words">{telemetry.l4bProvider}</p>
-                <p className="text-[11px] text-emerald-700">
-                  상태: {telemetry.l4bHealthy ? "HEALTHY" : "FAIL_OPEN_L6"} · 노드 {telemetry.instanceId}
-                </p>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1">
-                <p className="text-slate-500">읽기 Fail-Fast / Warm 상한</p>
-                <p className="font-mono text-base font-bold text-slate-900">
-                  {telemetry.readStatementTimeoutMillis} ms / {telemetry.worstCaseWarmCeilingMillis} ms
-                </p>
-                <p className="text-[11px] text-slate-600">초과 시 HTTP 503 Retry-After: 2</p>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1">
-                <p className="text-slate-500">PostgreSQL 18 Shared Buffer Hit</p>
-                <p className="font-mono text-base font-bold text-emerald-700" data-testid="pg-buffer-hit-ratio">
-                  {telemetry.databaseBufferStats.bufferHitRatioPercent.toFixed(2)}%
-                </p>
-                <p className="text-[11px] text-slate-600">
-                  hit {telemetry.databaseBufferStats.blocksHit.toLocaleString()} / read{" "}
-                  {telemetry.databaseBufferStats.blocksRead.toLocaleString()}
-                </p>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1">
-                <p className="text-slate-500">Key-Only 무효화 · CDN 퍼지 · 열린 병합</p>
-                <p className="font-mono text-base font-bold text-indigo-700">
-                  {telemetry.totalInvalidationSignals}건 / {telemetry.totalCdnTagPurges}건 /{" "}
-                  {telemetry.openFinancialCoalescedReads}건
-                </p>
-                <p className="text-[11px] text-slate-600">전송 페이로드 0B · 열린 금융 저장 0ms</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-              {telemetry.namespaces.map((namespaceStats) => (
-                <NamespaceHealthCard key={namespaceStats.namespaceKey} namespaceStats={namespaceStats} />
-              ))}
-            </div>
-          </>
-        )}
+        {telemetry && <ControlPlaneMetricsPanel telemetry={telemetry} />}
       </section>
 
-      <section className="rounded-2xl border border-emerald-200/80 bg-white p-5 space-y-4" aria-label="라이브 캐싱 벤치마크 실행">
+      <section
+        className="rounded-2xl border border-emerald-200/80 bg-white p-5 space-y-4"
+        aria-label="라이브 캐싱 벤치마크 실행"
+      >
         <div className="flex items-center gap-2">
           <Zap className="h-4 w-4 text-emerald-600" />
           <h3 className="text-sm font-bold text-slate-900">

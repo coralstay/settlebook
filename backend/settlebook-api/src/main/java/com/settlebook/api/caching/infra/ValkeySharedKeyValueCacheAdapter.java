@@ -75,30 +75,25 @@ public final class ValkeySharedKeyValueCacheAdapter implements SharedKeyValueCac
 		connectInitialChannels();
 	}
 
-	private void connectInitialChannels() {
-		try {
-			ensureDataAndPubSubConnected();
-		} catch (RuntimeException connectError) {
-			log.warn("Valkey L4b initial connection deferred (fail-open to L6): {}", connectError.getMessage());
-		}
-	}
-
-	private StatefulRedisConnection<String, String> ensureDataAndPubSubConnected() {
-		if (areBothChannelsOpen(dataConnection, pubSubConnection)) {
+	private StatefulRedisConnection<String, String> ensureDataConnected() {
+		if (dataConnection != null && dataConnection.isOpen()) {
 			return dataConnection;
 		}
 		synchronized (connectionLock) {
 			ensureDataConnectionLocked();
-			ensurePubSubConnectionLocked();
+			if (!invalidationListeners.isEmpty()) {
+				ensurePubSubConnectionLocked();
+			}
 			return dataConnection;
 		}
 	}
 
-	private static boolean areBothChannelsOpen(
-		StatefulRedisConnection<String, String> dataChannel,
-		StatefulRedisPubSubConnection<String, String> pubSubChannel
-	) {
-		return dataChannel != null && dataChannel.isOpen() && pubSubChannel != null && pubSubChannel.isOpen();
+	private void connectInitialChannels() {
+		try {
+			ensureDataConnected();
+		} catch (RuntimeException connectError) {
+			log.warn("Valkey L4b initial connection deferred (fail-open to L6): {}", connectError.getMessage());
+		}
 	}
 
 	private void ensureDataConnectionLocked() {
@@ -143,7 +138,7 @@ public final class ValkeySharedKeyValueCacheAdapter implements SharedKeyValueCac
 
 	@Override
 	public String providerName() {
-		return "valkey-lettuce-resp3 (L4b shared VPC + key-only Pub/Sub)";
+		return "valkey-lettuce-resp3 (Single-Tier Central Valkey + O(1) Generation)";
 	}
 
 	@Override
@@ -153,17 +148,20 @@ public final class ValkeySharedKeyValueCacheAdapter implements SharedKeyValueCac
 
 	@Override
 	public boolean isHealthy() {
-		return circuitBreaker.getState() != CircuitBreaker.State.OPEN
+		boolean dataHealthy = circuitBreaker.getState() != CircuitBreaker.State.OPEN
 			&& dataConnection != null
-			&& dataConnection.isOpen()
-			&& pubSubConnection != null
-			&& pubSubConnection.isOpen();
+			&& dataConnection.isOpen();
+		if (!dataHealthy) {
+			return false;
+		}
+		return invalidationListeners.isEmpty()
+			|| (pubSubConnection != null && pubSubConnection.isOpen());
 	}
 
 	@Override
 	public Optional<String> get(String cacheKey) {
 		return circuitBreaker.executeSupplier(() -> {
-			StatefulRedisConnection<String, String> connection = ensureDataAndPubSubConnected();
+			StatefulRedisConnection<String, String> connection = ensureDataConnected();
 			return Optional.ofNullable(connection.sync().get(cacheKey));
 		});
 	}
@@ -174,7 +172,7 @@ public final class ValkeySharedKeyValueCacheAdapter implements SharedKeyValueCac
 			return Map.of();
 		}
 		return circuitBreaker.executeSupplier(() -> {
-			StatefulRedisConnection<String, String> connection = ensureDataAndPubSubConnected();
+			StatefulRedisConnection<String, String> connection = ensureDataConnected();
 			String[] keyArray = cacheKeys.toArray(String[]::new);
 			List<KeyValue<String, String>> rawValues = connection.sync().mget(keyArray);
 			Map<String, String> matchedValues = new LinkedHashMap<>();
@@ -191,7 +189,7 @@ public final class ValkeySharedKeyValueCacheAdapter implements SharedKeyValueCac
 	public void put(String cacheKey, String serializedValue, Duration ttl) {
 		try {
 			circuitBreaker.executeRunnable(() -> {
-				StatefulRedisConnection<String, String> connection = ensureDataAndPubSubConnected();
+				StatefulRedisConnection<String, String> connection = ensureDataConnected();
 				long ttlMillis = Math.max(500L, ttl.toMillis());
 				connection.sync().psetex(cacheKey, ttlMillis, serializedValue);
 			});
@@ -204,7 +202,7 @@ public final class ValkeySharedKeyValueCacheAdapter implements SharedKeyValueCac
 	public void delete(String cacheKey) {
 		try {
 			circuitBreaker.executeRunnable(() -> {
-				StatefulRedisConnection<String, String> connection = ensureDataAndPubSubConnected();
+				StatefulRedisConnection<String, String> connection = ensureDataConnected();
 				connection.sync().del(cacheKey);
 			});
 		} catch (RuntimeException deleteError) {
@@ -215,7 +213,7 @@ public final class ValkeySharedKeyValueCacheAdapter implements SharedKeyValueCac
 	@Override
 	public long currentGeneration(String generationKey) {
 		return circuitBreaker.executeSupplier(() -> {
-			StatefulRedisConnection<String, String> connection = ensureDataAndPubSubConnected();
+			StatefulRedisConnection<String, String> connection = ensureDataConnected();
 			String raw = connection.sync().get(generationKey);
 			return raw == null ? 0L : Long.parseLong(raw);
 		});
@@ -226,7 +224,7 @@ public final class ValkeySharedKeyValueCacheAdapter implements SharedKeyValueCac
 		long safeFloor = Math.max(1L, minimumGeneration);
 		try {
 			return circuitBreaker.executeSupplier(() -> {
-				StatefulRedisConnection<String, String> connection = ensureDataAndPubSubConnected();
+				StatefulRedisConnection<String, String> connection = ensureDataConnected();
 				Long nextGeneration = connection.sync().eval(
 					ATOMIC_ADVANCE_GENERATION_LUA,
 					ScriptOutputType.INTEGER,
@@ -245,7 +243,7 @@ public final class ValkeySharedKeyValueCacheAdapter implements SharedKeyValueCac
 	public void publishInvalidationKey(CacheInvalidationSignal signal) {
 		try {
 			circuitBreaker.executeRunnable(() -> {
-				StatefulRedisConnection<String, String> connection = ensureDataAndPubSubConnected();
+				StatefulRedisConnection<String, String> connection = ensureDataConnected();
 				connection.sync().publish(invalidationChannel, signal.toWireMessage());
 			});
 		} catch (RuntimeException publishError) {
@@ -257,6 +255,13 @@ public final class ValkeySharedKeyValueCacheAdapter implements SharedKeyValueCac
 	public void subscribeInvalidations(Consumer<CacheInvalidationSignal> listener) {
 		if (listener != null) {
 			invalidationListeners.add(listener);
+			synchronized (connectionLock) {
+				try {
+					ensurePubSubConnectionLocked();
+				} catch (RuntimeException subscribeError) {
+					log.warn("Deferred Valkey Pub/Sub subscription: {}", subscribeError.getMessage());
+				}
+			}
 		}
 	}
 

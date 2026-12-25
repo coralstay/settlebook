@@ -22,6 +22,7 @@ package com.settlebook.api.config;
 import com.settlebook.api.audit.domain.AuditEventCommand;
 import com.settlebook.api.audit.application.SecurityAuditService;
 import com.settlebook.api.feature.domain.FeatureDisabledException;
+import com.settlebook.api.kernel.CoalescedReadTimeoutException;
 import com.settlebook.api.security.application.MfaRequiredException;
 import com.settlebook.api.tenancy.domain.TenantContext;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -255,11 +256,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		QueryTimeoutException.class,
 		CannotAcquireLockException.class,
 		DeadlockLoserDataAccessException.class,
-		CannotGetJdbcConnectionException.class
+		CannotGetJdbcConnectionException.class,
+		CoalescedReadTimeoutException.class
 	})
 	ResponseEntity<ProblemDetail> handleDatabaseSaturation(Exception exception) {
 		log.warn("Database timeout, deadlock, or pool saturation: {}", exception.getMessage());
 		incrementErrorMetric("db_saturation");
+		String shedReason = exception instanceof CoalescedReadTimeoutException
+			? "coalesced_timeout_503"
+			: "db_saturation_503";
+		incrementShedMetric(shedReason);
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.SERVICE_UNAVAILABLE,
 			"Database temporarily busy; please retry shortly"
@@ -288,6 +294,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		MeterRegistry registry = meterRegistryProvider != null ? meterRegistryProvider.getIfAvailable() : null;
 		if (registry != null) {
 			registry.counter("settlebook.api.errors.total", "category", category).increment();
+		}
+	}
+
+	private void incrementShedMetric(String reason) {
+		MeterRegistry registry = meterRegistryProvider != null ? meterRegistryProvider.getIfAvailable() : null;
+		if (registry != null) {
+			registry.counter("settlebook.api.shed.total", "reason", reason).increment();
 		}
 	}
 

@@ -16,6 +16,7 @@
 
 package com.settlebook.api.caching.domain;
 
+import java.util.Collection;
 import org.jspecify.annotations.Nullable;
 
 public interface LocalCacheStore {
@@ -35,8 +36,33 @@ public interface LocalCacheStore {
 		@Nullable Object value,
 		boolean present,
 		long versionEpoch,
-		long expiresAtNanos
+		long expiresAtNanos,
+		int estimatedBytes
 	) {
+		public LocalCacheEntry(
+			@Nullable Object value,
+			boolean present,
+			long versionEpoch,
+			long expiresAtNanos
+		) {
+			this(value, present, versionEpoch, expiresAtNanos, estimateDefaultBytes(value));
+		}
+
+		public static int estimateDefaultBytes(@Nullable Object value) {
+			if (value == null) {
+				return 64;
+			}
+			if (value instanceof CharSequence charSequence) {
+				return Math.max(64, Math.min(Integer.MAX_VALUE / 2, charSequence.length()) * 2);
+			}
+			if (value instanceof byte[] rawBytes) {
+				return Math.max(64, rawBytes.length);
+			}
+			if (value instanceof Collection<?> collection) {
+				return Math.max(128, Math.min(4_000_000, collection.size()) * 256);
+			}
+			return 256;
+		}
 	}
 
 	record LocalCacheStats(
@@ -46,8 +72,32 @@ public interface LocalCacheStore {
 		long evictionCount,
 		long expiredRemovalCount,
 		long sizeEvictionCount,
-		long explicitInvalidationCount
+		long explicitInvalidationCount,
+		long estimatedWeightBytes,
+		long oversizedBypassCount
 	) {
+		public LocalCacheStats(
+			long estimatedSize,
+			long hitCount,
+			long missCount,
+			long evictionCount,
+			long expiredRemovalCount,
+			long sizeEvictionCount,
+			long explicitInvalidationCount
+		) {
+			this(
+				estimatedSize,
+				hitCount,
+				missCount,
+				evictionCount,
+				expiredRemovalCount,
+				sizeEvictionCount,
+				explicitInvalidationCount,
+				0L,
+				0L
+			);
+		}
+
 		public double hitRatePercent() {
 			long totalRequests = hitCount + missCount;
 			return totalRequests == 0L

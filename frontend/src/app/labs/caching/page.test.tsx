@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] /labs/caching 페이지가 실시간 텔레메트리를 불러와 PostgreSQL 버퍼 히트율·4개 네임스페이스를 표시하고,
 //   스탬피드 단일 비행 벤치마크 버튼 클릭 시 백엔드 API를 호출해 실측 판정을 렌더링하는지 검증해야 한다.
@@ -38,6 +38,11 @@ describe("CachingLabPage", () => {
     render(<CachingLabPage />);
 
     expect(await screen.findByTestId("pg-buffer-hit-ratio")).toBeTruthy();
+    expect(screen.getAllByTestId("control-metric-card")).toHaveLength(3);
+    expect(screen.getByTestId("control-plane-3-metrics").textContent).toContain("cache_fallthrough_ratio");
+    expect(screen.getByTestId("control-plane-3-metrics").textContent).toContain("db_saturation");
+    expect(screen.getByTestId("control-plane-3-metrics").textContent).toContain("shed_rate");
+    expect(screen.getByTestId("control-plane-3-metrics").textContent).toContain("9.52%");
     expect(screen.getByTestId("pg-buffer-hit-ratio").textContent).toContain("99.40%");
     expect(screen.getByText(/End-to-End 6계층 캐싱 계층도/)).toBeTruthy();
     expect(screen.getByText(/Stripe \(2026-12-24 직접 실측\)/)).toBeTruthy();

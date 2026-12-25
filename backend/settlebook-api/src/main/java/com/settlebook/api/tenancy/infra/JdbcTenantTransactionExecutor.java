@@ -139,17 +139,21 @@ public class JdbcTenantTransactionExecutor implements TenantTransactionExecutor 
 	@Override
 	public DatabaseBufferStats queryCurrentDatabaseBufferStats() {
 		return requiresNewReadOnlyTemplate.execute(status -> jdbcTemplate.queryForObject(
-			"SELECT COALESCE(blks_hit, 0), COALESCE(blks_read, 0), COALESCE(numbackends, 0) "
+			"SELECT COALESCE(blks_hit, 0), COALESCE(blks_read, 0), COALESCE(numbackends, 0), "
+				+ "COALESCE(NULLIF(current_setting('max_connections', true), '')::integer, 25) "
 				+ "FROM pg_stat_database WHERE datname = current_database()",
 			(resultSet, rowNum) -> {
 				long blocksHit = resultSet.getLong(1);
 				long blocksRead = resultSet.getLong(2);
 				int activeBackends = resultSet.getInt(3);
+				int maxConnections = Math.max(1, resultSet.getInt(4));
 				long totalBlocks = blocksHit + blocksRead;
 				double hitRatioPercent = totalBlocks == 0L
 					? 100.0d
 					: Math.round((blocksHit * 10_000.0d) / totalBlocks) / 100.0d;
-				return new DatabaseBufferStats(blocksHit, blocksRead, hitRatioPercent, activeBackends);
+				return new DatabaseBufferStats(
+					blocksHit, blocksRead, hitRatioPercent, activeBackends, maxConnections
+				);
 			}
 		));
 	}

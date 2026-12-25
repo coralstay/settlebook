@@ -19,6 +19,7 @@
 package com.settlebook.api.voucher.application;
 
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.kernel.InFlightReadCoalescer;
 import com.settlebook.api.kernel.VoucherStatus;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import com.settlebook.api.voucher.domain.AccountingVoucher;
@@ -66,6 +67,7 @@ public class VoucherDispatchService {
 	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final Clock clock;
 	private final @Nullable MeterRegistry meterRegistry;
+	private final InFlightReadCoalescer openReadCoalescer;
 
 	private final Set<UUID> activeBatchReplays = ConcurrentHashMap.newKeySet();
 	private final ConcurrentHashMap<DispatchKey, CompletableFuture<DispatchOutcome>> inFlightDispatches = new ConcurrentHashMap<>();
@@ -78,7 +80,8 @@ public class VoucherDispatchService {
 		ErpVoucherGateway erpVoucherGateway,
 		TenantTransactionExecutor tenantTransactionExecutor,
 		Clock clock,
-		@Nullable MeterRegistry meterRegistry
+		@Nullable MeterRegistry meterRegistry,
+		InFlightReadCoalescer openReadCoalescer
 	) {
 		this.voucherCommandRepository = voucherCommandRepository;
 		this.voucherQueryRepository = voucherQueryRepository;
@@ -87,6 +90,7 @@ public class VoucherDispatchService {
 		this.tenantTransactionExecutor = tenantTransactionExecutor;
 		this.clock = clock;
 		this.meterRegistry = meterRegistry;
+		this.openReadCoalescer = openReadCoalescer;
 	}
 
 	public DispatchOutcome dispatch(@NonNull UUID tenantId, @NonNull UUID voucherId) {
@@ -143,8 +147,13 @@ public class VoucherDispatchService {
 		@Nullable LocalDate businessDate
 	) {
 		VoucherStatus statusFilter = (status != null && !status.isBlank()) ? VoucherStatus.fromCode(status) : null;
-		return tenantTransactionExecutor.executeAsTenantReadOnly(
-			tenantId, () -> voucherQueryRepository.listViews(statusFilter, businessDate)
+		String queryKey = "vouchers:" + (statusFilter == null ? "<ALL>" : statusFilter.name()) + ":" + businessDate;
+		return openReadCoalescer.executeCoalesced(
+			tenantId,
+			queryKey,
+			() -> tenantTransactionExecutor.executeAsTenantReadOnly(
+				tenantId, () -> voucherQueryRepository.listViews(statusFilter, businessDate)
+			)
 		);
 	}
 

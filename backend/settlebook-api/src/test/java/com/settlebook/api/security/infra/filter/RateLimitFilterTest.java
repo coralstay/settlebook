@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 인증 무차별 대입과 API/웹훅 플러딩 차단 필터가 RFC 9457 429 응답, Retry-After, X-RateLimit 헤더,
 //   토큰 재충전, /actuator 우회, maxTrackedClients 메모리 보호 및 Micrometer 카운터를 정확히 지키는지 컨테이너 없이 검증한다.
@@ -70,6 +70,7 @@ class RateLimitFilterTest {
 			.contains("/api/v1/auth/login");
 		assertThat(downstreamCalls.get()).isEqualTo(2);
 		assertThat(registry.counter("settlebook.rate_limit.rejected.total", "tier", "auth").count()).isEqualTo(1.0);
+		assertThat(registry.counter("settlebook.api.shed.total", "reason", "rate_limit_429").count()).isEqualTo(1.0);
 
 		// Advance clock by 2 seconds (30 rpm = 1 token every 2s) -> next request succeeds
 		clock.advanceSeconds(2);
