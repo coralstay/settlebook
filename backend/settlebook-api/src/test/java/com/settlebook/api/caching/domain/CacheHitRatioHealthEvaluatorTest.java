@@ -29,6 +29,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
@@ -136,6 +137,44 @@ class CacheHitRatioHealthEvaluatorTest {
 			"namespace", "tenant_ui_profile",
 			"cause", "explicit"
 		).count()).isEqualTo(1.0d);
+	}
+
+	@Test
+	void caffeineStoreEnforcesByteWeightCapAndSkipsEntriesExceedingSingleEntryLimit() {
+		SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+		CaffeineLocalCacheStore store = new CaffeineLocalCacheStore(
+			meterRegistry,
+			Map.of(CacheNamespace.CLOSED_MONTH_SUMMARY, 2_048L),
+			1_024
+		);
+		long futureExpiry = System.nanoTime() + Duration.ofMinutes(5).toNanos();
+
+		// 1. Oversized single entry (> 1,024 bytes) MUST be bypassed rather than evicting healthy entries
+		store.put(
+			CacheNamespace.CLOSED_MONTH_SUMMARY,
+			"oversized-key",
+			new LocalCacheEntry("x".repeat(2_000), true, 1L, futureExpiry, 2_000)
+		);
+		assertThat(store.getIfPresent(CacheNamespace.CLOSED_MONTH_SUMMARY, "oversized-key")).isNull();
+		LocalCacheStats afterBypassStats = store.stats(CacheNamespace.CLOSED_MONTH_SUMMARY);
+		assertThat(afterBypassStats.oversizedBypassCount()).isEqualTo(1L);
+		assertThat(meterRegistry.counter(
+			"settlebook.cache.oversized.bypass.total",
+			"namespace", "closed_month_summary",
+			"tier", "l4a"
+		).count()).isEqualTo(1.0d);
+
+		// 2. Weight-bounded insertions trigger SIZE eviction strictly below the 2,048-byte ceiling
+		for (int index = 0; index < 8; index++) {
+			store.put(
+				CacheNamespace.CLOSED_MONTH_SUMMARY,
+				"month-" + index,
+				new LocalCacheEntry("payload-" + index, true, 1L, futureExpiry, 700)
+			);
+		}
+		LocalCacheStats afterWeightStats = store.stats(CacheNamespace.CLOSED_MONTH_SUMMARY);
+		assertThat(afterWeightStats.estimatedWeightBytes()).isLessThanOrEqualTo(2_048L);
+		assertThat(afterWeightStats.sizeEvictionCount()).isGreaterThan(0L);
 	}
 
 	private static final class MutableClock extends Clock {

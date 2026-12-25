@@ -26,6 +26,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.settlebook.api.kernel.InFlightReadCoalescer;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import com.settlebook.api.voucher.domain.AccountingVoucher;
 import com.settlebook.api.voucher.infra.AccountingErpClient;
@@ -69,7 +70,9 @@ class VoucherDispatchSafeguardTest {
 	) {
 		ErpVoucherGateway gateway = new ErpVoucherGateway(erpClient, circuitBreaker, new Semaphore(5, true), props);
 		DailyStoreBatchVoucherService batchService = mock(DailyStoreBatchVoucherService.class);
-		return new VoucherDispatchService(commandRepo, queryRepo, batchService, gateway, tenantTx, FIXED_CLOCK, null);
+		return new VoucherDispatchService(
+			commandRepo, queryRepo, batchService, gateway, tenantTx, FIXED_CLOCK, null, new InFlightReadCoalescer()
+		);
 	}
 
 	@Test

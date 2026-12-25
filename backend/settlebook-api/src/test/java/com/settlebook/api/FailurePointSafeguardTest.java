@@ -29,6 +29,7 @@ import com.settlebook.api.ingestion.application.DeliveryEventIngestionService;
 import com.settlebook.api.ingestion.domain.DeliveryPlatformNormalizerRegistry;
 import com.settlebook.api.ingestion.domain.NormalizedDeliveryCommand;
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.kernel.InFlightReadCoalescer;
 import com.settlebook.api.kernel.MoneyKrw;
 import com.settlebook.api.reconciliation.application.ReconciliationService;
 import com.settlebook.api.reconciliation.domain.ReconciliationSnapshot;
@@ -322,9 +323,10 @@ class FailurePointSafeguardTest {
 		@Test
 		void reportAndReconciliationServicesBlockUnboundedRangesBeforeTouchingDb() {
 			TenantTransactionExecutor tenantTx = mock(TenantTransactionExecutor.class);
-			SettlementReportService reportService = new SettlementReportService(null, tenantTx, null);
+			InFlightReadCoalescer openReadCoalescer = new InFlightReadCoalescer();
+			SettlementReportService reportService = new SettlementReportService(null, tenantTx, null, openReadCoalescer);
 			ReconciliationService reconciliationService = new ReconciliationService(
-				null, null, null, tenantTx, null, new SimpleMeterRegistry(), FIXED_CLOCK
+				null, null, null, tenantTx, null, new SimpleMeterRegistry(), FIXED_CLOCK, openReadCoalescer
 			);
 			UUID tenantId = UUID.randomUUID();
 
