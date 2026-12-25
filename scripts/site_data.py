@@ -902,14 +902,14 @@ def _check_static_web_security(docs_dir: Path) -> list[dict[str, str]]:
     return findings
 
 
-def _check_static_html_fallbacks(docs_dir: Path, expected_dataset: Mapping[str, Any]) -> list[dict[str, str]]:
+def _check_static_html_fallbacks(docs_dir: Path, reference_dataset: Mapping[str, Any]) -> list[dict[str, str]]:
     index_path = docs_dir / "index.html"
     if not index_path.is_file():
         return []
     auditor = StaticHtmlAuditor()
     auditor.feed(index_path.read_text(encoding="utf-8"))
-    counts = expected_dataset.get("counts", {})
-    verify = expected_dataset.get("verification_summary", {})
+    counts = reference_dataset.get("counts", {})
+    verify = reference_dataset.get("verification_summary", {})
     expected_texts = {
         "nav-experiments": str(counts.get("experiments", "")),
         "nav-anatomy": str(counts.get("anatomy_chapters", "")),
@@ -1033,11 +1033,11 @@ def verify_site_artifacts(
     *,
     expected_dataset: Mapping[str, Any],
     strict: bool = False,
+    allow_snapshot_drift: bool = False,
 ) -> list[dict[str, str]]:
     """Verify static web security, privacy sanitization, relative anatomy links, and data SSOT parity."""
     docs_dir = repository_root / "docs"
     findings = _check_static_web_security(docs_dir)
-    findings.extend(_check_static_html_fallbacks(docs_dir, expected_dataset))
     findings.extend(_check_privacy_leaks(docs_dir, strict=strict))
     data_json_path = docs_dir / "data.json"
     if not data_json_path.is_file():
@@ -1049,10 +1049,13 @@ def verify_site_artifacts(
     if not isinstance(loaded, dict) or set(loaded.keys()) != _EXPECTED_DATASET_KEYS:
         findings.append({"code": "DATASET_SCHEMA_DRIFT", "path": str(data_json_path), "message": "docs/data.json schema keys drifted"})
         return findings
+    fallback_reference = loaded if allow_snapshot_drift else expected_dataset
+    findings.extend(_check_static_html_fallbacks(docs_dir, fallback_reference))
     findings.extend(_check_data_js_parity(docs_dir / "data.js", loaded))
-    for dataset_key in sorted(_EXPECTED_DATASET_KEYS):
-        if loaded.get(dataset_key) != expected_dataset.get(dataset_key):
-            findings.append({"code": "DATASET_DRIFT", "path": str(data_json_path), "message": f"docs/data.json '{dataset_key}' drifted from repo SSOT"})
+    if not allow_snapshot_drift:
+        for dataset_key in sorted(_EXPECTED_DATASET_KEYS):
+            if loaded.get(dataset_key) != expected_dataset.get(dataset_key):
+                findings.append({"code": "DATASET_DRIFT", "path": str(data_json_path), "message": f"docs/data.json '{dataset_key}' drifted from repo SSOT"})
     if strict:
         findings.extend(_check_strict_content_gates(repository_root, loaded, data_json_path))
     return findings

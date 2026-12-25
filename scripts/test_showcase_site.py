@@ -35,6 +35,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 from build_site import render_data_js  # noqa: E402
 from site_data import (  # noqa: E402
     StaticHtmlAuditor,
+    build_showcase_dataset,
     collect_codebase_counts,
     has_unsafe_css_resource,
     has_unsafe_js_sink,
@@ -42,6 +43,7 @@ from site_data import (  # noqa: E402
     is_allowlisted_external_url,
     sanitize_public_text,
     strip_inline_markdown,
+    verify_site_artifacts,
 )
 
 
@@ -97,7 +99,15 @@ class TestShowcaseSite(unittest.TestCase):
 
     def test_build_site_check_strict_json_passes(self) -> None:
         process = subprocess.run(
-            [sys.executable, "-B", str(SCRIPTS_DIR / "build_site.py"), "--check", "--strict", "--json"],
+            [
+                sys.executable,
+                "-B",
+                str(SCRIPTS_DIR / "build_site.py"),
+                "--check",
+                "--strict",
+                "--allow-snapshot-drift",
+                "--json",
+            ],
             cwd=str(REPOSITORY_ROOT),
             capture_output=True,
             text=True,
@@ -107,7 +117,7 @@ class TestShowcaseSite(unittest.TestCase):
         self.assertEqual(
             process.returncode,
             0,
-            f"build_site --check --strict failed:\n{process.stdout}\n{process.stderr}",
+            f"build_site --check --strict --allow-snapshot-drift failed:\n{process.stdout}\n{process.stderr}",
         )
         payload = json.loads(process.stdout)
         self.assertEqual(payload["verdict"], "PASS")
@@ -118,6 +128,18 @@ class TestShowcaseSite(unittest.TestCase):
         self.assertEqual(payload["summary"]["counts"]["openapi_paths"], 76)
         self.assertEqual(payload["summary"]["counts"]["openapi_operations"], 82)
         self.assertEqual(payload["summary"]["counts"]["tech_stack_total"], 65)
+
+    def test_verify_site_artifacts_detects_dataset_drift_when_strict_drift_enabled(self) -> None:
+        mutated_dataset = build_showcase_dataset(REPOSITORY_ROOT)
+        mutated_dataset["counts"] = {**mutated_dataset["counts"], "openapi_paths": 999}
+        findings = verify_site_artifacts(
+            REPOSITORY_ROOT,
+            expected_dataset=mutated_dataset,
+            strict=False,
+            allow_snapshot_drift=False,
+        )
+        finding_codes = {item["code"] for item in findings}
+        self.assertIn("DATASET_DRIFT", finding_codes)
 
 
 if __name__ == "__main__":

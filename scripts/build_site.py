@@ -97,13 +97,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="Compute dataset in memory without writing files")
     parser.add_argument("--check", action="store_true", help="Verify docs/ security, anatomy links, privacy, and SSOT parity")
     parser.add_argument("--strict", action="store_true", help="Enable strict leak, metadata, and relative link checks")
+    parser.add_argument(
+        "--allow-snapshot-drift",
+        action="store_true",
+        help="Validate static security, links, schema, and data.js parity without failing on repo-wide file-count snapshot drift",
+    )
     parser.add_argument("--json", action="store_true", help="Emit canonical 6-key JSON envelope on stdout")
     parsed_args = parser.parse_args(argv)
 
     dataset = build_showcase_dataset(REPOSITORY_ROOT)
 
     if parsed_args.check:
-        findings = verify_site_artifacts(REPOSITORY_ROOT, expected_dataset=dataset, strict=parsed_args.strict)
+        findings = verify_site_artifacts(
+            REPOSITORY_ROOT,
+            expected_dataset=dataset,
+            strict=parsed_args.strict,
+            allow_snapshot_drift=parsed_args.allow_snapshot_drift,
+        )
         verdict = "PASS" if not findings else "FAIL"
         _emit_report(parsed_args.json, "check", verdict, {"findings": len(findings), "counts": dataset["counts"]}, findings)
         return 0 if not findings else 1
