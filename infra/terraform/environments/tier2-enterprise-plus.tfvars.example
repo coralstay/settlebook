@@ -1,0 +1,19 @@
+# Tier 2: High-Load Enterprise Plus (External SLA 99.80%, Warm <= 2,000 ms, Managed Connection Pooling + Read Pool).
+# Activates: Cloud CDN + Cloud Armor WAF + Cloud Run (min=4..30, 2 vCPU/4 GiB)
+#            + Memorystore for Valkey 8.0 Cluster (2 shards x 2 replicas HA, volatile-lru)
+#            + Cloud SQL Enterprise Plus db-perf-optimized-N-4 REGIONAL HA + Managed Connection Pooling
+#            + Data Cache + Read Pool (2..20 nodes via db_read_pool_node_count_override).
+# Scale-Down Note: When stepping down to Tier 1, keep db_disk_size_gb_override = 200 (or current disk size)
+#                  to avoid Cloud SQL disk-shrink restart downtime.
+# Usage: terraform -chdir=infra/terraform plan -var-file=environments/tier2-enterprise-plus.tfvars.example
+
+deploy_mode                   = "serverless"
+capacity_tier                 = "tier2"
+api_max_concurrency           = 16
+enable_frontend_cdn           = true
+enable_demo_profile           = false
+restrict_internal_run_invoker = true
+enable_otlp_export            = true
+db_deletion_protection        = true
+cloud_run_deletion_protection = true
+monthly_budget_amount         = 1800

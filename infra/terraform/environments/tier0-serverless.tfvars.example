@@ -1,0 +1,13 @@
+# Tier 0: Serverless Demo & Portfolio Guardrail (net out-of-pocket <= $10 USD/month; no external SLA).
+# Usage: terraform -chdir=infra/terraform plan -var-file=environments/tier0-serverless.tfvars.example
+
+deploy_mode                   = "serverless"
+capacity_tier                 = "tier0"
+cloud_run_max_instances       = 2
+api_max_concurrency           = 16
+db_tier                       = "db-f1-micro"
+enable_frontend_cdn           = false
+enable_demo_profile           = true
+db_deletion_protection        = false
+cloud_run_deletion_protection = false
+monthly_budget_amount         = 10
