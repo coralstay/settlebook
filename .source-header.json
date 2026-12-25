@@ -13,6 +13,8 @@
     "docs/ops-reports/summary.json",
     "docs/docsync/facts.v1.json",
     "docs/docsync/evidence.v1.json",
+    "docs/data.json",
+    "docs/data.js",
     "docs/.legacy/**",
     "**/.legacy/**",
     "**/*.legacy",
