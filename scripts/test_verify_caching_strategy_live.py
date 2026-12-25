@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-24'
-# updated_date: '2026-12-24'
+# updated_date: '2026-12-25'
 # ---
 # [왜] 실스택 캐싱 검증 스크립트 자체의 헤더 판정과 실패 탐지가 오작동하면 거짓 통과가 발생하므로 단위 검증한다.
 # [동작] 모의 HTTP 응답기를 주입해 정상 8/8 PASS와 금융 헤더 누락·스탬피드 실패 감지를 검증한다.
@@ -28,9 +28,10 @@ from scripts.verify_caching_strategy_live import (
 
 
 class FakeRequester:
-    def __init__(self, fail_financial_cdn_header: bool = False) -> None:
+    def __init__(self, fail_financial_cdn_header: bool = False, central_valkey: bool = True) -> None:
         self.rules_calls = 0
         self.fail_financial_cdn_header = fail_financial_cdn_header
+        self.central_valkey = central_valkey
 
     def __call__(
         self,
@@ -78,13 +79,15 @@ class FakeRequester:
                     "[]",
                     9.4,
                 )
+            hit_status = "settlebook-l4b; hit; ttl=300" if self.central_valkey else "settlebook-l4a; hit; ttl=118"
+            hit_timing = "l4b-valkey;dur=1.10" if self.central_valkey else "l4a-cache;dur=0.25"
             return HttpProbeResponse(
                 200,
                 {
                     "cache-control": "no-store, private",
                     "cdn-cache-control": "no-store",
-                    "cache-status": "settlebook-l4a; hit; ttl=118",
-                    "server-timing": "l4a-cache;dur=0.25",
+                    "cache-status": hit_status,
+                    "server-timing": hit_timing,
                     "etag": '"rules-v1"',
                 },
                 "[]",
@@ -120,12 +123,27 @@ class FakeRequester:
                 200,
                 {"cache-control": "no-store, private"},
                 json.dumps({
-                    "l4bProvider": "valkey-lettuce-resp3",
-                    "l4bEnabled": True,
+                    "l4bProvider": "valkey-lettuce-resp3" if self.central_valkey else "none",
+                    "l4bEnabled": self.central_valkey,
                     "l4bHealthy": True,
                     "readStatementTimeoutMillis": 1000,
                     "worstCaseWarmCeilingMillis": 2000,
-                    "namespaces": [{}, {}, {}, {}],
+                    "controlPlane": {
+                        "cacheMode": "SINGLE_TIER_CENTRAL_VALKEY" if self.central_valkey else "SINGLE_TIER_LOCAL_CAFFEINE",
+                        "cacheFallthroughRatioPercent": 8.0,
+                        "dbSaturationPercent": 16.0,
+                        "shedRatePercent": 0.0,
+                        "followerWaitTimeoutMillis": 1200,
+                        "localHeapWeightBytes": 0 if self.central_valkey else 4096,
+                        "localHeapMaxWeightBytes": 33554432,
+                        "maxSingleEntryBytes": 524288,
+                    },
+                    "namespaces": [
+                        {"estimatedSize": 0 if self.central_valkey else 2},
+                        {"estimatedSize": 0},
+                        {"estimatedSize": 0},
+                        {"estimatedSize": 0},
+                    ],
                     "databaseBufferStats": {"bufferHitRatioPercent": 99.6},
                 }),
                 4.0,
@@ -138,7 +156,8 @@ class FakeRequester:
                     {},
                     json.dumps({
                         "databaseLoaderCalls": 1,
-                        "l4aHitCount": 19,
+                        "l4aHitCount": 0 if self.central_valkey else 19,
+                        "l4bHitCount": 19 if self.central_valkey else 0,
                         "invalidationPayloadBytes": 0,
                         "withinTwoSecondCeiling": True,
                         "bestLatencyMillis": 0.4,
@@ -153,7 +172,8 @@ class FakeRequester:
                     {},
                     json.dumps({
                         "databaseLoaderCalls": 2,
-                        "l4aHitCount": 2,
+                        "l4aHitCount": 0 if self.central_valkey else 2,
+                        "l4bHitCount": 2 if self.central_valkey else 0,
                         "invalidationPayloadBytes": 0,
                         "withinTwoSecondCeiling": True,
                         "bestLatencyMillis": 0.2,
@@ -167,6 +187,7 @@ class FakeRequester:
                 json.dumps({
                     "bypassOpenFinancialCount": 5,
                     "l4aHitCount": 0,
+                    "l4bHitCount": 0,
                     "withinTwoSecondCeiling": True,
                     "bestLatencyMillis": 1.8,
                     "worstLatencyMillis": 6.4,
@@ -189,15 +210,22 @@ class FakeRequester:
 
 
 class VerifyCachingStrategyLiveTest(unittest.TestCase):
-    def test_all_eight_live_probes_pass_on_compliant_stack(self) -> None:
-        requester = FakeRequester()
+    def test_all_eight_live_probes_pass_on_central_valkey_single_tier(self) -> None:
+        requester = FakeRequester(central_valkey=True)
         api_checks = run_api_probes("http://127.0.0.1:8080", "a@b.c", "pw", "CHICKEN_KING", True, requester=requester)
         web_checks = run_web_probes("http://127.0.0.1:3000", requester=requester)
         self.assertEqual(len(api_checks) + len(web_checks), 8)
         self.assertTrue(all(item["passed"] for item in api_checks + web_checks))
 
+    def test_all_eight_live_probes_pass_on_tier0_local_caffeine_single_tier(self) -> None:
+        requester = FakeRequester(central_valkey=False)
+        api_checks = run_api_probes("http://127.0.0.1:8080", "a@b.c", "pw", "CHICKEN_KING", False, requester=requester)
+        web_checks = run_web_probes("http://127.0.0.1:3000", requester=requester)
+        self.assertEqual(len(api_checks) + len(web_checks), 8)
+        self.assertTrue(all(item["passed"] for item in api_checks + web_checks))
+
     def test_detects_missing_cdn_no_store_on_financial_endpoint(self) -> None:
-        requester = FakeRequester(fail_financial_cdn_header=True)
+        requester = FakeRequester(fail_financial_cdn_header=True, central_valkey=False)
         api_checks = run_api_probes("http://127.0.0.1:8080", "a@b.c", "pw", "CHICKEN_KING", False, requester=requester)
         l1_check = next(item for item in api_checks if item["checkId"] == "L1_FINANCIAL_NO_STORE")
         self.assertFalse(l1_check["passed"])

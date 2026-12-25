@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-24'
-# updated_date: '2026-12-24'
+# updated_date: '2026-12-25'
 # ---
 # [왜] 단위·모의 테스트만으로는 실제 HTTP 계층의 Cache-Control·CDN-Cache-Control·Cache-Tag·Cache-Status·
 #   Server-Timing 헤더, 실스레드 스탬피드 단일 비행, Key-Only 무효화(0B), ms/2초 지연 예산을 완전 보장할 수 없다.
@@ -132,23 +132,25 @@ def run_api_probes(
         f"{base}/api/v1/rules",
         headers={**auth_headers, "If-None-Match": rules_etag},
     )
+    expected_cache_status_token = "settlebook-l4b; hit" if require_valkey else "settlebook-l4a; hit"
+    expected_server_timing_token = "l4b-valkey" if require_valkey else "l4a-cache"
     l2_ok = (
         rules_first.status_code == 200
         and rules_second.status_code == 200
         and "no-store" in rules_second.headers.get("cache-control", "")
         and rules_second.headers.get("cdn-cache-control") == "no-store"
-        and "settlebook-l4a; hit" in rules_second.headers.get("cache-status", "")
-        and "l4a-cache" in rules_second.headers.get("server-timing", "")
+        and expected_cache_status_token in rules_second.headers.get("cache-status", "")
+        and expected_server_timing_token in rules_second.headers.get("server-timing", "")
         and rules_304.status_code == 304
         and rules_second.latency_millis <= 2000.0
     )
     results.append(evaluate_check(
         "L2_RULES_L4A_HIT_AND_NO_STORE",
         l2_ok,
-        "Rules endpoint hits L4a Caffeine while keeping strict no-store, private + CDN no-store + ETag 304",
+        "Rules endpoint hits active single-tier cache (L4b Valkey or L4a Caffeine) while keeping strict no-store, private + CDN no-store + ETag 304",
         {
             "firstCallMillis": rules_first.latency_millis,
-            "l4aHitMillis": rules_second.latency_millis,
+            "cacheHitMillis": rules_second.latency_millis,
             "secondCacheStatus": rules_second.headers.get("cache-status", ""),
             "secondServerTiming": rules_second.headers.get("server-timing", ""),
             "etag304Status": rules_304.status_code,
@@ -184,21 +186,41 @@ def run_api_probes(
     telemetry_response = requester(f"{base}/api/v1/labs/caching/telemetry", headers=auth_headers)
     telemetry_json = json.loads(telemetry_response.body_text) if telemetry_response.status_code == 200 else {}
     buffer_stats = telemetry_json.get("databaseBufferStats", {})
+    control_plane = telemetry_json.get("controlPlane", {})
+    expected_cache_mode = "SINGLE_TIER_CENTRAL_VALKEY" if require_valkey else "SINGLE_TIER_LOCAL_CAFFEINE"
+    local_entries_total = sum(int(ns.get("estimatedSize", 0)) for ns in telemetry_json.get("namespaces", []))
     l4_ok = (
         telemetry_response.status_code == 200
         and telemetry_json.get("readStatementTimeoutMillis") == 1000
         and telemetry_json.get("worstCaseWarmCeilingMillis") == 2000
         and len(telemetry_json.get("namespaces", [])) == 4
-        and (not require_valkey or (telemetry_json.get("l4bEnabled") is True and telemetry_json.get("l4bHealthy") is True))
+        and control_plane.get("cacheMode") == expected_cache_mode
+        and control_plane.get("followerWaitTimeoutMillis") == 1200
+        and control_plane.get("localHeapMaxWeightBytes") == 33554432
+        and control_plane.get("maxSingleEntryBytes") == 524288
+        and (
+            not require_valkey
+            or (
+                telemetry_json.get("l4bEnabled") is True
+                and telemetry_json.get("l4bHealthy") is True
+                and local_entries_total == 0
+                and control_plane.get("localHeapWeightBytes") == 0
+            )
+        )
     )
     results.append(evaluate_check(
         "L4_TELEMETRY_AND_PG_BUFFER",
         l4_ok,
-        "Caching telemetry reports 1000ms read timeout, 2000ms ceiling, 4 namespaces, and PostgreSQL buffer ratio",
+        "Caching telemetry reports single-tier mode, 3-metric control plane, 1000ms read timeout, 1200ms follower cap, and PG buffer ratio",
         {
+            "cacheMode": control_plane.get("cacheMode", ""),
             "l4bProvider": telemetry_json.get("l4bProvider", ""),
             "l4bEnabled": telemetry_json.get("l4bEnabled", False),
             "l4bHealthy": telemetry_json.get("l4bHealthy", False),
+            "localEntriesTotal": local_entries_total,
+            "cacheFallthroughRatioPercent": control_plane.get("cacheFallthroughRatioPercent", 0.0),
+            "dbSaturationPercent": control_plane.get("dbSaturationPercent", 0.0),
+            "shedRatePercent": control_plane.get("shedRatePercent", 0.0),
             "bufferHitRatioPercent": buffer_stats.get("bufferHitRatioPercent", 0.0),
             "telemetryLatencyMillis": telemetry_response.latency_millis,
         },
@@ -211,20 +233,24 @@ def run_api_probes(
         json_body={"scenario": "STAMPEDE_SINGLE_FLIGHT", "concurrency": 20},
     )
     stampede_json = json.loads(stampede_response.body_text) if stampede_response.status_code == 200 else {}
+    stampede_expected_hits_key = "l4bHitCount" if require_valkey else "l4aHitCount"
+    stampede_bypassed_hits_key = "l4aHitCount" if require_valkey else "l4bHitCount"
     l5_ok = (
         stampede_response.status_code == 200
         and stampede_json.get("databaseLoaderCalls") == 1
-        and stampede_json.get("l4aHitCount") == 19
+        and stampede_json.get(stampede_expected_hits_key) == 19
+        and stampede_json.get(stampede_bypassed_hits_key, 0) == 0
         and stampede_json.get("invalidationPayloadBytes") == 0
         and stampede_json.get("withinTwoSecondCeiling") is True
     )
     results.append(evaluate_check(
         "L5_STAMPEDE_20_TO_1",
         l5_ok,
-        "20 concurrent cache misses coalesce into exactly 1 DB load with worst latency <= 2,000 ms",
+        "20 concurrent cache misses coalesce into exactly 1 DB load in single-tier mode with worst latency <= 2,000 ms",
         {
             "databaseLoaderCalls": stampede_json.get("databaseLoaderCalls"),
             "l4aHitCount": stampede_json.get("l4aHitCount"),
+            "l4bHitCount": stampede_json.get("l4bHitCount"),
             "bestLatencyMillis": stampede_json.get("bestLatencyMillis"),
             "p95LatencyMillis": stampede_json.get("p95LatencyMillis"),
             "worstLatencyMillis": stampede_json.get("worstLatencyMillis"),
@@ -241,17 +267,19 @@ def run_api_probes(
     l6_ok = (
         pull_response.status_code == 200
         and pull_json.get("databaseLoaderCalls") == 2
-        and pull_json.get("l4aHitCount") == 2
+        and pull_json.get(stampede_expected_hits_key) == 2
+        and pull_json.get(stampede_bypassed_hits_key, 0) == 0
         and pull_json.get("invalidationPayloadBytes") == 0
         and pull_json.get("withinTwoSecondCeiling") is True
     )
     results.append(evaluate_check(
         "L6_KEY_ONLY_PULL_0B",
         l6_ok,
-        "Key-Only invalidation (0 payload bytes) evicts local entry and triggers 1 lazy pull on next read",
+        "Key-Only invalidation (0 payload bytes) evicts active single-tier entry and triggers 1 lazy pull on next read",
         {
             "databaseLoaderCalls": pull_json.get("databaseLoaderCalls"),
             "l4aHitCount": pull_json.get("l4aHitCount"),
+            "l4bHitCount": pull_json.get("l4bHitCount"),
             "invalidationPayloadBytes": pull_json.get("invalidationPayloadBytes"),
             "bestLatencyMillis": pull_json.get("bestLatencyMillis"),
             "worstLatencyMillis": pull_json.get("worstLatencyMillis"),
@@ -269,6 +297,7 @@ def run_api_probes(
         bypass_response.status_code == 200
         and bypass_json.get("bypassOpenFinancialCount") == 5
         and bypass_json.get("l4aHitCount") == 0
+        and bypass_json.get("l4bHitCount", 0) == 0
         and bypass_json.get("withinTwoSecondCeiling") is True
     )
     results.append(evaluate_check(
