@@ -25,6 +25,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.util.Locale;
 import java.util.UUID;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -33,6 +34,7 @@ import org.springframework.context.annotation.Configuration;
 /**
  * Spring configuration wiring Settlebook's 2-tier L4 cache and key-only CDN tag purge port.
  */
+@Slf4j
 @Configuration
 public class CachingConfig {
 
@@ -50,8 +52,31 @@ public class CachingConfig {
 	}
 
 	@Bean
-	CdnTagPurgePort cdnTagPurgePort(Clock clock, ObjectProvider<MeterRegistry> meterRegistryProvider) {
-		return new RecordingCdnTagPurgeAdapter(clock, meterRegistryProvider.getIfAvailable());
+	CdnTagPurgePort cdnTagPurgePort(
+		@Value("${settlebook.cache.cdn.provider:recording}") String provider,
+		@Value("${settlebook.cache.cdn.project-id:}") String projectId,
+		@Value("${settlebook.cache.cdn.url-map:}") String urlMapName,
+		@Value("${settlebook.cache.cdn.api-base-url:https://compute.googleapis.com}") String apiBaseUrl,
+		@Value("${settlebook.cache.cdn.host:}") String hostFilter,
+		Clock clock,
+		ObjectProvider<MeterRegistry> meterRegistryProvider
+	) {
+		MeterRegistry meterRegistry = meterRegistryProvider.getIfAvailable();
+		String normalizedProvider = provider.trim().toLowerCase(Locale.ROOT);
+		if ("cloud_cdn".equals(normalizedProvider)) {
+			if (projectId.isBlank() || urlMapName.isBlank()) {
+				log.warn(
+					"settlebook.cache.cdn.provider=cloud_cdn requires non-blank project-id and url-map; falling back to recording adapter"
+				);
+			} else {
+				return new CloudCdnTagPurgeAdapter(
+					new CloudCdnTagPurgeAdapter.CloudCdnPurgeProperties(projectId, urlMapName, apiBaseUrl, hostFilter),
+					clock,
+					meterRegistry
+				);
+			}
+		}
+		return new RecordingCdnTagPurgeAdapter(clock, meterRegistry);
 	}
 
 	@Bean
@@ -64,8 +89,8 @@ public class CachingConfig {
 	}
 
 	@Bean
-	LocalCacheStore localCacheStore() {
-		return new CaffeineLocalCacheStore();
+	LocalCacheStore localCacheStore(ObjectProvider<MeterRegistry> meterRegistryProvider) {
+		return new CaffeineLocalCacheStore(meterRegistryProvider.getIfAvailable());
 	}
 
 	@Bean

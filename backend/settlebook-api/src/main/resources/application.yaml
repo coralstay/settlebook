@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-24'
+# updated_date: '2026-12-25'
 # ---
 
 spring:
@@ -90,6 +90,12 @@ settlebook:
       uri: ${SETTLEBOOK_CACHE_L2_URI:redis://localhost:6379}
       command-timeout-ms: ${SETTLEBOOK_CACHE_L2_TIMEOUT_MS:50}
       invalidation-channel: ${SETTLEBOOK_CACHE_L2_INVALIDATION_CHANNEL:settlebook:cache:inv}
+    cdn:
+      provider: ${SETTLEBOOK_CACHE_CDN_PROVIDER:recording}
+      project-id: ${SETTLEBOOK_CACHE_CDN_PROJECT_ID:}
+      url-map: ${SETTLEBOOK_CACHE_CDN_URL_MAP:}
+      api-base-url: ${SETTLEBOOK_CACHE_CDN_API_BASE_URL:https://compute.googleapis.com}
+      host: ${SETTLEBOOK_CACHE_CDN_HOST:}
     epoch-grace-window-ms: ${SETTLEBOOK_CACHE_EPOCH_GRACE_MS:2000}
     negative-ttl-ms: ${SETTLEBOOK_CACHE_NEGATIVE_TTL_MS:2000}
     jitter-ratio: ${SETTLEBOOK_CACHE_JITTER_RATIO:0.15}
