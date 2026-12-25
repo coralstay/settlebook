@@ -12,7 +12,7 @@ updated_date: '2026-12-25'
 
 <!-- [왜] 배달 정산·복식부기 원장 시스템에서 금액·개인정보의 브라우저·공유 캐시 유출 위험을 차단하면서, 저변동 설정과 불변 마감 월 요약의 응답 지연을 최선 ms 단위·최악 Warm 2,000 ms 이내로 유지할 6계층 캐싱 단일 정본이 필요하다. -->
 <!-- [동작] 6계층 캐싱 계층도, 글로벌 재무 API 직접 실측 헤더 근거, Key-Only 무효화+Lazy Pull 프로토콜, 설계↔구현 10항목 검증 매트릭스와 실스택 측정값, Tier 0→Tier 1 스케일아웃 임계치를 기록한다. -->
-<!-- [확인] Backend CachingStrategyIntegrationTest(PostgreSQL 18 + Valkey 8), ArchUnit 52규칙, Playwright E2E 42건 및 scripts/verify_caching_strategy_live.py 실스택 8/8 통과로 검증한다. -->
+<!-- [확인] Backend CachingStrategyIntegrationTest(PostgreSQL 18 + Valkey 8), ArchUnit 54규칙, Playwright E2E 및 scripts/verify_caching_strategy_live.py 실스택 8/8 통과로 검증한다. -->
 <!-- [한계] Tier 0($0~$10/월) 운영 환경에서는 유료 Memorystore for Valkey와 Cloud CDN을 프로비저닝하지 않고, Testcontainers·로컬 실스택으로 실증한 어댑터와 정량 스케일아웃 기준을 유지한다. -->
 
 - **관련 아키텍처 결정 기록**: [ADR-0007: 전 계층 6계층 캐싱 전략 및 Key-Only 풀링 경계](adr/0007-end-to-end-caching-strategy.md)
@@ -62,20 +62,20 @@ flowchart TD
 | **L2 CDN · 엣지** | `RFC 9213 CDN-Cache-Control` · `Cache-Tag` · `CdnTagPurgePort` | 공개 비민감 자원만 허용 · 인증·금액 **`CDN-Cache-Control: no-store`** | `10 ~ 30 ms` (공개 엣지) | 인증·금액 엣지 저장 `0 bytes` | `Cache-Tag` 키만 무효화(`0B`) -> 다음 요청 Origin Pull 1회 |
 | **L3 Next.js 16** | `proxy.ts`, `runtime-proxy.ts`, Route Handler | 동적 페이지·`/api`·`/sim` **프록시 캐시 금지** | `1 ~ 5 ms` (패스스루) | 요청별 CSP nonce 발급 | `/llms.txt`·`/llms-full.txt`만 `CDN-Cache-Control` + `Cache-Tag` |
 | **L4a JVM 로컬** | `Caffeine 3.3.1` (`TwoTierCacheService`) | **허용 4종만 적재** · 열린 금액 **ArchUnit #44 차단** | `0.1 ~ 2 ms` (E2E `15 ~ 50 ms`) | Single-Flight 1회 DB 풀링 | `±15%` TTL 지터, `2초` Negative Cache, `afterCommit` 삭제 |
-| **L4b 분산 공유** | `Lettuce 7.8.0` (`Valkey 8`) / Tier 0 `V21 cache_versions` | 허용 4종만 적재 (`sb:v1:{ns}:{tenantId}:{key}`) | `1 ~ 3 ms` (Valkey) / 8B Epoch | `50 ms` 타임아웃 + Fail-Open -> L6 | Key-Only Pub/Sub (`0B`, `NOLOOP`) -> 수신측 L4a 삭제 후 Lazy Pull, `MGET` 배치 |
+| **L4b 분산 공유** | `Lettuce 7.8.0` (`Valkey 8`) / Tier 0 `V21 cache_versions` | 허용 4종만 적재 (`sb:v1:{ns}:{tenantId}:{key}`) | `1 ~ 3 ms` (Valkey) / 8B Epoch | `50 ms` 타임아웃 + Fail-Open -> L6 | Key-Only Pub/Sub (`0B`, `NOLOOP`) + O(1) 세대(`@g{epoch}`) 와일드카드 무효화 -> 수신측 L4a 삭제 후 Lazy Pull, `MGET` 배치 |
 | **L6 데이터베이스** | `PostgreSQL 18` Shared Buffers · 월별 파티션 · RLS | **열린 금액·원장 단일 진실 원천 (SSOT)** | `2 ~ 20 ms` (E2E `30 ~ 120 ms`) | 읽기 `1,000 ms` `statement_timeout` -> `503 Retry-After: 2` (`<= 2,000 ms`) | MVCC, 키셋 인덱스, 대량 CSV 전용 스트리밍 읽기(`15,000 ms`) 분리 |
 
 > **Tier 0 콜드 스타트 경계**: Cloud Run `min_instances=0` 환경의 스케일-투-제로 콜드 스타트(`11 ~ 18초`)는 `$0~$10/월` 비용 가드레일 경계로 분리한다. Warm `<= 2,000 ms` 계약을 모든 요청에 강제하려면 Tier 1 전환(`min_instances >= 2`)을 적용한다.
 
 ### 2-3. L4 캐시 허용 4종 vs 전면 금지 대상
 
-| 분류 | 대상 네임스페이스 / 서비스 | TTL · 용량 | 키 형식 / 차단 근거 |
+| 분류 | 대상 네임스페이스 / 서비스 | TTL · 용량 · 5분 적중률 목표(SLO) | 키 형식 / 차단 근거 |
 | :--- | :--- | :--- | :--- |
-| **허용 (저변동 설정)** | `tenant_ui_profile` (`TenantUiProfileService`) | `60s ±15%`, 2,000건 | `sb:v1:tenant_ui_profile:{tenantId}:profile` + CDN 태그 `tenant-portal-{code}` |
-| **허용 (저변동 설정)** | `ab_rollout_override` (`ExperimentRolloutControlService`) | `15s ±15%`, 2,000건 | `sb:v1:ab_rollout_override:{tenantId}:{experimentKey}` |
-| **허용 (불변 스냅샷)** | `rule_version_snapshot` (`TenantRuleService`) | `120s ±15%`, 2,000건 | `sb:v1:rule_version_snapshot:{tenantId}:versions-top100` (신규 버전 커밋 시 무효화) |
-| **허용 (불변 마감 월)** | `closed_month_summary` (`ClosedMonthSummaryService`) | `300s ±15%`, 4,000건 | `to <= closedThroughDate` 확인 시만 적재; 기간 마감·재개방 `AccountingPeriodChangedEvent` 수신 시 `afterCommit` 무효화 |
-| **전면 금지 (열린 금융)** | `OrderService`, `DeliveryEventIngestionService`, `ReconciliationService`, `AccountingPeriodService`, `VoucherDispatchService`, `SettlementReportService` | **캐시 금지 (0s)** | **ArchUnit 규칙 #44** 빌드 차단 + `Cache-Status: settlebook-policy; fwd=bypass; detail="open-financial-no-cache"` |
+| **허용 (저변동 설정)** | `tenant_ui_profile` (`TenantUiProfileService`) | `300s ±15%`, 2,000건, 목표 `>= 85%` (경고 `< 70%`) | `sb:v1:tenant_ui_profile:{tenantId}:profile` + CDN 태그 `tenant-portal-{code}` |
+| **허용 (저변동 설정)** | `ab_rollout_override` (`ExperimentRolloutControlService`) | `30s ±15%`, 2,000건, 목표 `>= 75%` (경고 `< 55%`) | `sb:v1:ab_rollout_override:{tenantId}:{experimentKey}` |
+| **허용 (불변 스냅샷)** | `rule_version_snapshot` (`TenantRuleService`) | `300s ±15%`, 2,000건, 목표 `>= 90%` (경고 `< 75%`) | `sb:v1:rule_version_snapshot:{tenantId}:versions-top100` (신규 버전 커밋 시 무효화) |
+| **허용 (불변 마감 월)** | `closed_month_summary` (`ClosedMonthSummaryService`) | `900s ±15%`, 4,000건, 목표 `>= 85%` (경고 `< 65%`) | `to <= closedThroughDate` 확인 시만 적재; 기간 마감·재개방 `AccountingPeriodChangedEvent` 수신 시 `afterCommit` 무효화 |
+| **전면 금지 (열린 금융)** | `OrderService`, `DeliveryEventIngestionService`, `ReconciliationService`, `AccountingPeriodService`, `VoucherDispatchService`, `SettlementReportService` | **캐시 금지 (0s, 적중률 측정 제외)** | **ArchUnit 규칙 #44** 빌드 차단 + `Cache-Status: settlebook-policy; fwd=bypass; detail="open-financial-no-cache"` |
 
 ### 2-4. 실제 글로벌 재무 API 실측 및 표준 근거
 
@@ -94,7 +94,21 @@ flowchart TD
 
 - **전용 `/login` 라우트 분리**: `frontend/src/app/login/page.tsx`를 독립 엔트리포인트로 분리하고 `ConsoleShell`의 인증 크롬(`AuthenticatedConsoleChrome`·`AccountSecurityModal`)과 대시보드(`OverviewConsole`·`Recharts`)를 `next/dynamic`으로 동적 코드 분할해 미인증 로그인 시 운영 콘솔 JavaScript 청크가 내려가지 않도록 격리한다.
 - **`NEXT_PUBLIC_CDN_ASSET_PREFIX` 및 Nonce CSP 정합**: `frontend/next.config.ts`가 `resolveCdnAssetPrefix()`로 `assetPrefix`를 설정하고 `frontend/src/proxy.ts`·`frontend/src/lib/csp.ts`가 동일 CDN 출처를 `script-src`·`style-src`·`img-src`·`font-src`에 자동 정합시키며 `script-src`의 `'nonce-...' 'strict-dynamic'` 강도를 유지한다.
-- **Cloud Storage + Cloud CDN 정적 동기화**: `scripts/sync_frontend_cdn_assets.py`로 `frontend/.next/static/*` 해시 자산을 `gs://<bucket>/_next/static`에 `Cache-Control: public,max-age=31536000,immutable`과 SHA-256 매니페스트로 동기화한다(Tier 0 기본값은 `NEXT_PUBLIC_CDN_ASSET_PREFIX=""` 단독 standalone 서빙 유지).
+- **Cloud Storage + Cloud CDN 정적 동기화 · 실제 태그 무효화 · 1회 사후 워밍 (2안)**:
+  - `scripts/sync_frontend_cdn_assets.py`로 `frontend/.next/static/*` 해시 자산을 `gs://<bucket>/_next/static`에 `Cache-Control: public,max-age=31536000,immutable`로 동기화한다.
+  - `CloudCdnTagPurgeAdapter`가 `settlebook.cache.cdn.provider=cloud_cdn` 시 Compute Engine `invalidateCache` REST API(`cacheTags`, 요청당 최대 10개 배치 분할, Fail-Open)로 실제 Cloud CDN 태그를 무효화한다(Tier 0 기본값은 `recording`).
+  - `deploy-cloudrun.yml`은 배포 전 불변 정적 번들 선행 업로드(`sync_frontend_cdn_assets.py`)를 완료한 뒤, 배포/승격 직후(`deploy-cloudrun.yml` · `rollout-control.yml`) 1회만 `public-seo,public-geo,public-jwks` 태그 무효화와 `scripts/warmup_public_cdn_endpoints.py` 사후 워밍(공개 3종, `continue-on-error: true`)을 수행하며 주기적 Cron 워밍은 사용하지 않는다.
+  - `infra/terraform/cdn.tf`(`enable_frontend_cdn = false` 기본 `$0`)는 `cache_mode = "USE_ORIGIN_HEADERS"`, `cache_key_policy.include_query_string = false`(`utm_*` 쿼리 파편화 차단), 최소 권한 `compute.urlMaps.invalidateCache` 역할을 선언한다.
+
+### 2-6. 고객별 수동 새로고침 Pull-Depth 정책 및 캐시 적중률 관리 체계
+
+1. **고객별 수동 새로고침 Pull-Depth (주기적 백그라운드 퍼올림 0건)**:
+   - **열린 금융 데이터(`/orders`, `/ledgers`, `/reconciliation`, `/vouchers`, `/` 미마감 정산)**: 수동 새로고침 클릭 시 항상 `L6` PostgreSQL 18까지 직행한다. 연타·동시 DB 스탬피드는 프론트 `SnapshotRefreshControl` 3초 쿨다운 + `SettlementReportService`의 순수 커널 `InFlightReadCoalescer`(응답 후 저장 `0ms` 무저장 인플라이트 병합) + `1,000 ms` `statement_timeout`으로 방어한다.
+   - **불변 마감 월 · 정산 규칙 · 테넌트 설정**: `L4a -> L4b -> L6` 순차 조회를 유지하며 고객 새로고침으로 L6를 강제 관통하지 않는다(`afterCommit` Key-Only 무효화로 신선도 보장).
+   - **L1/L2 CDN 공개 자원**: 고객 새로고침 관통 금지(Cache-Busting DoS 차단), 오직 관리자 변경 `afterCommit` 태그 무효화 + 배포 1회 업로드·1회 워밍으로만 갱신한다.
+2. **캐시 적중률 슬라이딩 윈도 · 제거 원인 3분해 · 건강 판정**:
+   - 누적 적중률 착시를 차단하기 위해 `SlidingWindowCacheTracker`가 네임스페이스별 최근 5분(1분 버킷 5개)의 히트·미스·제거 원인(`EXPIRED`, `SIZE`, `EXPLICIT`)을 분리 집계한다.
+   - `CacheHitRatioHealthEvaluator`가 최소 표본 50건 미만 시 `LOW_VOLUME`으로 오경보를 억제하고, 경고 하한 미만 시 `DEGRADED_CAPACITY_THRASH` / `DEGRADED_INVALIDATION_CHURN` / `DEGRADED_TTL_EXPIRY` / `DEGRADED_COLD_OR_HIGH_CARDINALITY`를 결정론적으로 진단하며, `TwoTierCacheService`가 분당 1회 구조화 `WARN` 로그(`"Cache hit ratio degraded"`)를 남겨 `$0` Cloud Monitoring 로그 경보(`settlebook_cache_hit_ratio_degraded`)로 연동한다.
 
 ---
 
@@ -128,7 +142,7 @@ flowchart TD
 1. **의도적 비적용 경계**:
    - 열린 정산·원장·주문·실시간 대사 금액은 응답 속도보다 회계 무결성이 우선이므로 어떤 계층에도 캐싱하지 않는다.
    - Tier 0(`$0~$10/월`)에서는 유료 Memorystore for Valkey, Cloud CDN 외부 로드밸런서, Cloud SQL Read Replica를 프로비저닝하지 않는다.
-   - `CdnTagPurgePort`는 Tier 0에서 감사 링 버퍼(`RecordingCdnTagPurgeAdapter`)를 사용하며 실제 Cloud CDN/Cloudflare HTTP Purge 호출은 Tier 1 전환 시 어댑터만 교체한다.
+   - `CdnTagPurgePort`는 Tier 0에서 감사 링 버퍼(`RecordingCdnTagPurgeAdapter`)를 기본 사용하고, Tier 1 전환 시 이미 구현된 `CloudCdnTagPurgeAdapter`(`SETTLEBOOK_CACHE_CDN_PROVIDER=cloud_cdn`)를 환경변수와 `enable_frontend_cdn=true`로 즉시 활성화한다.
 2. **Tier 0 -> Tier 1 정량 스케일아웃 임계치**:
 
 | 지표 · 병목 | Tier 0 현행 구성 | Tier 1 전환 임계치 | 전환 조치 |

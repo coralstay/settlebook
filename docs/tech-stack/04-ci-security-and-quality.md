@@ -408,7 +408,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 
 ## ArchUnit (`1.5.1`)
 
-- **분류 · 역할**: `아키텍처 경계 피트니스 테스트 (CI)` — 바이트코드·소스 정적 분석으로 도메인 순수성·전 모듈 균일 DDD-1 4계층·JPA/jOOQ 경계·Lombok @Setter/@Data 금지 등 53규칙(+ external-simulator 8규칙) 강제
+- **분류 · 역할**: `아키텍처 경계 피트니스 테스트 (CI)` — 바이트코드·소스 정적 분석으로 도메인 순수성·전 모듈 균일 DDD-1 4계층·JPA/jOOQ 경계·Lombok @Setter/@Data 금지 등 54규칙(+ external-simulator 8규칙) 강제
 - **공식 문서 루트**: [https://www.archunit.org/userguide/html/000_Index.html](https://www.archunit.org/userguide/html/000_Index.html)
 - **오픈소스 저장소 (고정 기준 `v1.5.1`)**: [https://github.com/TNG/ArchUnit](https://github.com/TNG/ArchUnit)
 
@@ -416,7 +416,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 
 | 파일 경로 | 적용 내용 |
 | :--- | :--- |
-| [`backend/settlebook-api/src/test/java/com/settlebook/api/ArchitectureBoundaryTest.java`](../../backend/settlebook-api/src/test/java/com/settlebook/api/ArchitectureBoundaryTest.java) | 53개 @ArchTest 규칙으로 패키지 의존성·전 모듈 균일 DDD 계층·순환 의존·엔티티 불변성 검증 |
+| [`backend/settlebook-api/src/test/java/com/settlebook/api/ArchitectureBoundaryTest.java`](../../backend/settlebook-api/src/test/java/com/settlebook/api/ArchitectureBoundaryTest.java) | 54개 @ArchTest 규칙으로 패키지 의존성·전 모듈 균일 DDD 계층·응용→API 역의존 차단·순환 의존·엔티티 불변성 검증 |
 | [`backend/external-simulator/src/test/java/com/settlebook/simulator/ExternalSimulatorArchitectureTest.java`](../../backend/external-simulator/src/test/java/com/settlebook/simulator/ExternalSimulatorArchitectureTest.java) | 8개 @ArchTest 규칙으로 시뮬레이터 전 모듈 균일 4계층·도메인 순수성·무순환 검증 |
 
 ### 공식 문서 세부 기술 절

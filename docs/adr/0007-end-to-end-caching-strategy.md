@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-24'
-updated_date: '2026-12-24'
+updated_date: '2026-12-25'
 ---
 
 # ADR-0007: 전 계층 6계층 캐싱 전략 · Key-Only 풀링 · 1초 읽기 Fail-Fast 결정
@@ -15,6 +15,10 @@ updated_date: '2026-12-24'
 - **상세 명세서**: [Settlebook 전 계층(L1~L6) 캐싱 전략 및 실측 검증 명세서](../CACHING_STRATEGY.md)
 - **관련 구현 및 검증**:
   - [TwoTierCacheService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/TwoTierCacheService.java)
+  - [NamespaceEpochTracker.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/NamespaceEpochTracker.java)
+  - [CloudCdnTagPurgeAdapter.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/CloudCdnTagPurgeAdapter.java)
+  - [CacheHitRatioHealthEvaluator.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/domain/CacheHitRatioHealthEvaluator.java)
+  - [InFlightReadCoalescer.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/InFlightReadCoalescer.java)
   - [ValkeySharedKeyValueCacheAdapter.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/ValkeySharedKeyValueCacheAdapter.java)
   - [V21__cache_version_epochs.sql](../../backend/settlebook-api/src/main/resources/db/migration/V21__cache_version_epochs.sql)
   - [ClosedMonthSummaryService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ClosedMonthSummaryService.java)
@@ -40,16 +44,20 @@ updated_date: '2026-12-24'
    - `TwoTierCacheService`는 `TENANT_UI_PROFILE`, `AB_ROLLOUT_OVERRIDE`, `RULE_VERSION_SNAPSHOT`, `CLOSED_MONTH_SUMMARY` 4종만 허용한다.
    - `OrderService`, `DeliveryEventIngestionService`, `ReconciliationService`, `AccountingPeriodService`, `VoucherDispatchService`, `SettlementReportService`의 캐시 의존은 ArchUnit 규칙 #44로 빌드 실패 처리한다.
    - `ClosedMonthSummaryService`는 `to <= closedThroughDate`인 마감 구간만 캐시하고, `AccountingPeriodChangedEvent` 수신 시 `afterCommit`으로 즉시 무효화한다.
-3. **Key-Only 무효화 + Lazy Pull (`0 bytes` 페이로드)**:
-   - 쓰기 커밋 시 본문 페이로드를 브로드캐스트하지 않고 `TransactionSynchronization.afterCommit()`에서 `payloadBytes=0` 키 신호만 발행한다(Tier 1: Valkey 8 Pub/Sub `NOLOOP` + `MGET` 배치 + `50 ms` 타임아웃·Resilience4j Fail-Open; Tier 0: V21 `cache_versions` 8바이트 에포크; CDN: `CdnTagPurgePort` `Cache-Tag` 무효화).
+3. **Key-Only 무효화 + Lazy Pull (`0 bytes` 페이로드) + O(1) 세대 와일드카드 무효화**:
+   - 쓰기 커밋 시 본문 페이로드를 브로드캐스트하지 않고 `TransactionSynchronization.afterCommit()`에서 `payloadBytes=0` 키 신호만 발행한다(Tier 1: Valkey 8 Pub/Sub `NOLOOP` + `NamespaceEpochTracker` O(1) 세대 카운터(`@g{epoch}`) + `MGET` 배치 + `50 ms` 타임아웃·Resilience4j Fail-Open; Tier 0: V21 `cache_versions` 8바이트 에포크; CDN: `CdnTagPurgePort` `Cache-Tag` 무효화).
 4. **대화형 읽기 `1,000 ms` Fail-Fast (`503 Retry-After: 2`)**:
    - `TenantTransactionExecutor.executeAsTenantReadOnly()`는 `SET LOCAL statement_timeout = '1000ms'`를 적용해 초과 시 `QueryTimeoutException` -> `HTTP 503 Retry-After: 2`로 빠르게 반환한다. 대량 CSV 내보내기는 `executeAsTenantStreamingReadOnly()`(`15,000 ms`)로 분리한다.
+5. **실제 Cloud CDN `Cache-Tag` 무효화 · 배포 1회 사후 워밍 · 고객별 새로고침 Pull-Depth · 적중률 5분 윈도 관리**:
+   - 주기적 CDN Cron 푸시 대신 `CloudCdnTagPurgeAdapter`(Compute Engine `invalidateCache`, 최대 10태그 배치, Fail-Open) + 배포 1회 사후 워밍(`warmup_public_cdn_endpoints.py`) + 옵션형 `infra/terraform/cdn.tf`(`enable_frontend_cdn = false`, `include_query_string = false`)을 적용한다.
+   - 고객 수동 새로고침은 열린 금융만 `L6` 직행(`SnapshotRefreshControl` 3초 쿨다운 + 순수 커널 `InFlightReadCoalescer` 무저장 인플라이트 병합), 마감 월·규칙·설정은 `L4a/L4b` 유지, CDN은 고객 관통 금지로 고정한다.
+   - `SlidingWindowCacheTracker` + `CacheHitRatioHealthEvaluator` + Caffeine `RemovalCause`(`EXPIRED`/`SIZE`/`EXPLICIT`) 3분해로 최근 5분 윈도 적중률(최소 50건 게이트)과 저하 원인을 자동 판정해 `$0` Cloud Monitoring 로그 경보와 `/labs/caching` UI에 노출한다.
 
 ---
 
 ## 3. 무엇으로 확인하는가 (Verify · 판정 기준)
 
-- **정적 게이트**: Checkstyle 0건, ArchUnit 45규칙 통과(규칙 #44·#45 포함), `DtoContractGuardTest` 1:1 계약, `OpenApiContractSnapshotTest`, 라이선스 `deny=0`.
+- **정적 게이트**: Checkstyle 0건, ArchUnit 54규칙 통과(규칙 #44·#45 포함), `DtoContractGuardTest` 1:1 계약, `OpenApiContractSnapshotTest`, 라이선스 `deny=0`.
 - **Testcontainers 통합 검증**: `CachingStrategyIntegrationTest`에서 PostgreSQL 18 + `valkey/valkey:8-alpine`을 실구동해 2인스턴스 Key-Only 무효화·Lazy Pull·MGET·Valkey 중지 폴백·`pg_sleep(2)` 1초 차단·`afterCommit` 롤백 안전성·마감/재개방 전환 검증.
 - **실스택 검증**: `scripts/verify_caching_strategy_live.py --require-valkey`로 실기동 PostgreSQL 18 + Valkey 8 + `settlebook-api` + `settlebook-web` 8/8 항목 통과(20스레드 스탬피드 DB 1회, `worst 11.74 ms`, Key-Only `0B`, PG 버퍼 적중률 `99.88%`).
 
