@@ -1,6 +1,6 @@
 // ---
 // title: settlebook-api/test/ArchitectureBoundaryTest
-// description: '계층 경계·순수 공유 커널·DDD+JPA+jOOQ 책임 분리·모듈러 모놀리스 4개 컨텍스트 경계·전 모듈 균일 DDD 계층·보안·무순환을 강제하는 ArchUnit 53규칙 테스트'
+// description: '계층 경계·순수 공유 커널·DDD+JPA+jOOQ 책임 분리·모듈러 모놀리스 4개 컨텍스트 경계·전 모듈 균일 DDD 계층·보안·무순환을 강제하는 ArchUnit 54규칙 테스트'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
@@ -11,7 +11,7 @@
 //   응용 계층의 인프라·전송·서블릿·암호화 직접 의존 차단, 소스 수준 정적 상수 임포트 우회 차단, 생성자 파라미터 상한(<=8),
 //   부동소수점 화폐 금지, 보호 API 메서드별 @PreAuthorize 필수와 모듈 순환 의존을 빌드 시점에 자동 강제한다.
 // [동작] 준비: @AnalyzeClasses로 com.settlebook.api 운영 바이트코드 전체 스캔 및 src/main/java 소스·모듈 구조 스캔 →
-//   실행: 53개 @ArchTest 규칙 평가 →
+//   실행: 54개 @ArchTest 규칙 평가 →
 //   단언: 모든 아키텍처·영속성·균일 DDD 계층·보안·생성자 크기 불변식 위반 0건 확인.
 // [확인] 이 테스트 파일 자체 실행 통과(./gradlew :settlebook-api:check).
 // [한계] 정적 바이트코드·소스 임포트 검사만 수행하므로 런타임 @PreAuthorize SpEL 표현식 오타나 동적 리플렉션 우회,
@@ -33,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.settlebook.api.accounting.application.AccountingPeriodService;
 import com.settlebook.api.accounting.application.ManualAdjustmentService;
 import com.settlebook.api.caching.application.TwoTierCacheService;
+import com.settlebook.api.caching.domain.LocalCacheStore;
 import com.settlebook.api.caching.domain.SharedKeyValueCachePort;
 import com.settlebook.api.domain.AssignedIdEntity;
 import com.settlebook.api.domain.settlement.DailyStoreSettlementEntity;
@@ -91,7 +92,11 @@ import java.util.stream.Stream;
 import org.hibernate.annotations.Immutable;
 import org.jooq.DSLContext;
 import org.jooq.impl.DSL;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Persistable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -104,7 +109,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Automated ArchUnit 53-rule architectural guardrail enforcing uniform DDD-1 4-layer purity across all business modules,
+ * Automated ArchUnit 54-rule architectural guardrail enforcing uniform DDD-1 4-layer purity across all business modules,
  * JPA (Persistable/@Version/@Immutable), jOOQ CQRS boundaries, Modular Monolith 4-context isolation,
  * source-level import hygiene, constructor budgets, pure settlement core, zero floating-point money,
  * and method-level security invariants.
@@ -755,8 +760,13 @@ class ArchitectureBoundaryTest {
 		.or().haveSimpleName("DailyStoreBatchVoucherService")
 		.or().areAssignableTo(SettlementReportService.class)
 		.should().dependOnClassesThat().areAssignableTo(TwoTierCacheService.class)
+		.orShould().dependOnClassesThat().areAssignableTo(LocalCacheStore.class)
 		.orShould().dependOnClassesThat().areAssignableTo(SharedKeyValueCachePort.class)
+		.orShould().dependOnClassesThat().areAssignableTo(CacheManager.class)
 		.orShould().dependOnClassesThat().areAssignableTo(Cacheable.class)
+		.orShould().dependOnClassesThat().areAssignableTo(CachePut.class)
+		.orShould().dependOnClassesThat().areAssignableTo(CacheEvict.class)
+		.orShould().dependOnClassesThat().areAssignableTo(Caching.class)
 		.because("Open financial ledger, order, refund, ingestion, reconciliation, accounting period, and voucher services must never cache mutable financial data (ADR-0007)");
 
 	// Rule 45
@@ -779,7 +789,7 @@ class ArchitectureBoundaryTest {
 		.because("Caching infrastructure must remain a pure leaf package with zero upward dependencies on business contexts (ADR-0007)");
 
 	// =========================================================================
-	// Rules 46-53: Strict Uniform DDD-1 Package Layering, DIP & Cognitive Budgets (ADR-0008)
+	// Rules 46-54: Strict Uniform DDD-1 Package Layering, DIP & Cognitive Budgets (ADR-0008)
 	// =========================================================================
 
 	// Rule 46
@@ -924,6 +934,13 @@ class ArchitectureBoundaryTest {
 			.as("Every business module regardless of file count must declare application/domain/infra layers with zero flat root files")
 			.isEmpty();
 	}
+
+	// Rule 54
+	@ArchTest
+	static final ArchRule moduleApplicationLayersMustNotDependOnApiControllers = noClasses()
+		.that().resideInAPackage("com.settlebook.api.*.application..")
+		.should().dependOnClassesThat().resideInAPackage("com.settlebook.api.*.api..")
+		.because("Application services must never depend upward on HTTP presentation controllers or API request/response types (ADR-0008)");
 
 	private static void validateUniformModuleLayers(String moduleName, Path moduleDirectory, List<String> violations) throws IOException {
 		try (Stream<Path> children = Files.list(moduleDirectory)) {

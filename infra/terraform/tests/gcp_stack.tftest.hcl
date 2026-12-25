@@ -86,6 +86,7 @@ run "serverless_defaults_and_isolation" {
       && google_sql_database_instance.postgres.settings[0].ip_configuration[0].ssl_mode == "ENCRYPTED_ONLY"
       && google_sql_database_instance.postgres.settings[0].backup_configuration[0].point_in_time_recovery_enabled
       && google_sql_database_instance.postgres.settings[0].disk_size <= 20
+      && google_sql_database_instance.postgres.settings[0].disk_autoresize_limit <= 20
       && !google_sql_database_instance.postgres.deletion_protection
       && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "OTEL_TRACING_PROBABILITY"]) == "0.1"
       && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "SETTLEBOOK_SECURITY_PUBLIC_DOCS_ENABLED"]) == "true"
@@ -102,11 +103,17 @@ run "serverless_defaults_and_isolation" {
       && length(google_monitoring_alert_policy.erp_circuit_breaker_open) == 1
       && length(google_monitoring_alert_policy.api_severe_errors) == 1
       && length(google_monitoring_alert_policy.auth_security_anomalies) == 1
+      && length(google_monitoring_alert_policy.cache_hit_ratio_degraded) == 1
       && length(google_monitoring_alert_policy.cloudrun_scaleout_pressure) == 1
       && length(google_logging_metric.erp_circuit_breaker_events) == 1
       && length(google_logging_metric.api_severe_errors) == 1
       && length(google_logging_metric.auth_security_anomalies) == 1
+      && length(google_logging_metric.cache_hit_ratio_degraded) == 1
+      && length(google_compute_url_map.frontend_cdn) == 0
+      && length(google_storage_bucket.frontend_static_assets) == 0
+      && length(google_compute_global_forwarding_rule.frontend_cdn_https) == 0
       && length(google_secret_manager_secret_iam_member.api_secret_accessor) == 6
+      && length(google_secret_manager_secret_iam_member.ci_drift_secret_versions) == 6
       && anytrue([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.name == "SETTLEBOOK_SECURITY_WEBHOOK_ENCRYPTION_KEY_BASE64"])
       && length(google_monitoring_dashboard.settlebook_ops) == 1
       && length(google_monitoring_notification_channel.email) == 0
@@ -297,4 +304,55 @@ run "prod_cutover_toggles_and_simulator_alert_exclusion" {
     )
     error_message = "restrict_internal_run_invoker=true 시 allUsers 대신 서비스 계정 IAM 바인딩이 적용되고, 5xx·지연 경보는 external-simulator를 제외해야 합니다."
   }
+}
+
+run "optional_frontend_cdn_tier1_toggle" {
+  command = plan
+
+  variables {
+    enable_frontend_cdn = true
+    frontend_cdn_host   = "cdn.settlebook.example"
+  }
+
+  assert {
+    condition = (
+      length(google_storage_bucket.frontend_static_assets) == 1
+      && google_storage_bucket.frontend_static_assets[0].uniform_bucket_level_access
+      && length(google_compute_backend_bucket.frontend_static_cdn) == 1
+      && google_compute_backend_bucket.frontend_static_cdn[0].enable_cdn
+      && google_compute_backend_bucket.frontend_static_cdn[0].cdn_policy[0].cache_mode == "USE_ORIGIN_HEADERS"
+      && length(google_compute_backend_service.web_cdn_origin) == 1
+      && google_compute_backend_service.web_cdn_origin[0].enable_cdn
+      && google_compute_backend_service.web_cdn_origin[0].cdn_policy[0].cache_mode == "USE_ORIGIN_HEADERS"
+      && !google_compute_backend_service.web_cdn_origin[0].cdn_policy[0].cache_key_policy[0].include_query_string
+      && length(google_compute_url_map.frontend_cdn) == 1
+      && length(google_compute_global_address.frontend_cdn_ip) == 1
+      && length(google_compute_managed_ssl_certificate.frontend_cdn_cert) == 1
+      && length(google_compute_target_https_proxy.frontend_cdn_proxy) == 1
+      && length(google_compute_global_forwarding_rule.frontend_cdn_https) == 1
+      && google_compute_ssl_policy.frontend_cdn_tls[0].min_tls_version == "TLS_1_2"
+      && google_storage_bucket_iam_member.ci_deployer_static_writer[0].role == "roles/storage.objectUser"
+      && length(google_storage_bucket_iam_member.ci_drift_readonly_static_viewer) == 1
+      && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "SETTLEBOOK_CACHE_CDN_PROVIDER"]) == "cloud_cdn"
+      && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "SETTLEBOOK_CACHE_CDN_URL_MAP"]) == "settlebook-frontend-cdn-map"
+      && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "SETTLEBOOK_CACHE_CDN_HOST"]) == "cdn.settlebook.example"
+      && one([for e in google_cloud_run_v2_service.web[0].template[0].containers[0].env : e.value if e.name == "NEXT_PUBLIC_CDN_ASSET_PREFIX"]) == "https://cdn.settlebook.example"
+      && contains(google_project_iam_custom_role.cdn_cache_invalidator[0].permissions, "compute.urlMaps.invalidateCache")
+      && !contains(google_project_iam_custom_role.cdn_cache_invalidator[0].permissions, "compute.urlMaps.delete")
+    )
+    error_message = "enable_frontend_cdn=true 시 USE_ORIGIN_HEADERS, 쿼리 스트링 캐시 키 제외, HTTPS 프런트엔드, 최소 권한 objectUser/invalidateCache 및 Cloud Run CDN 환경변수가 구성되어야 합니다."
+  }
+}
+
+run "reject_malformed_frontend_cdn_host" {
+  command = plan
+
+  variables {
+    enable_frontend_cdn = true
+    frontend_cdn_host   = "..invalid-host.."
+  }
+
+  expect_failures = [
+    var.frontend_cdn_host,
+  ]
 }

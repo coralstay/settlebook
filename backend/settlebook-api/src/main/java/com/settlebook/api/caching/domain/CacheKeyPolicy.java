@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 다중 테넌트 캐시에서 tenantId가 누락되거나 카나리 롤아웃 중 직렬화 포맷이 충돌하면 교차 테넌트 누출이나
 //   역직렬화 장애가 발생하므로, 모든 캐시 키 생성 경로를 단일 Fail-Closed 함수로 강제해야 한다.
@@ -62,6 +62,14 @@ public final class CacheKeyPolicy {
 			throw new IllegalArgumentException("Invalid CDN Cache-Tag tenantCode segment");
 		}
 		return "tenant-portal-" + normalizedCode;
+	}
+
+	public static boolean isValidEntityKey(String entityKey) {
+		if (entityKey == null || entityKey.isBlank()) {
+			return false;
+		}
+		String trimmedKey = entityKey.trim();
+		return trimmedKey.length() <= MAX_ENTITY_KEY_LENGTH && ALLOWED_KEY_SEGMENT.matcher(trimmedKey).matches();
 	}
 
 	private static String validateEntityKey(String entityKey) {

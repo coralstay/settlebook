@@ -95,7 +95,7 @@ class TestShowcaseSite(unittest.TestCase):
         self.assertEqual(counts["flyway_migrations"], 21)
         self.assertGreaterEqual(counts["frontend_src_files"], 240)
         self.assertGreaterEqual(counts["adr_files"], 8)
-        self.assertEqual(counts["terraform_files"], 16)
+        self.assertGreaterEqual(counts["terraform_files"], 17)
 
     def test_build_site_check_strict_json_passes(self) -> None:
         process = subprocess.run(

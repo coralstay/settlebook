@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] /labs/caching 콘솔과 OpenAPI 3.1 계약에서 L4a Caffeine·L4b Valkey·L6 PostgreSQL 버퍼 히트율·
 //   Key-Only 무효화 이력·동시성 스탬피드 실측 결과를 타입 안전하게 교환해야 한다.
@@ -47,11 +47,29 @@ public final class CachingLabViews {
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long hitCount,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long missCount,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) double hitRatePercent,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) double windowHitRatePercent,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long windowRequestCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) double targetHitRatePercent,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long evictionCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long expiredRemovalCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long sizeEvictionCount,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long explicitInvalidationCount,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long stampedeCoalescedCount,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") long baseTtlSeconds,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "1") long maxEntries,
-		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean immutableSnapshot
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean immutableSnapshot,
+		@NonNull @Schema(
+			requiredMode = Schema.RequiredMode.REQUIRED,
+			allowableValues = {
+				"LOW_VOLUME",
+				"HEALTHY",
+				"DEGRADED_TTL_EXPIRY",
+				"DEGRADED_CAPACITY_THRASH",
+				"DEGRADED_INVALIDATION_CHURN",
+				"DEGRADED_COLD_OR_HIGH_CARDINALITY"
+			}
+		) String healthStatus,
+		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String recommendedAction
 	) {
 	}
 
@@ -94,6 +112,7 @@ public final class CachingLabViews {
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "100") long worstCaseWarmCeilingMillis,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long totalInvalidationSignals,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long totalCdnTagPurges,
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0") long openFinancialCoalescedReads,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<NamespaceStatsView> namespaces,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<InvalidationSignalView> recentInvalidations,
 		@NonNull @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<CdnPurgeView> recentCdnPurges,

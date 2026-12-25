@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] Next.js standalone 배포 및 Cloud Run 컨테이너에서 public/ 복사 누락 없이 /llms.txt와 /llms-full.txt를
 //   항상 HTTP 200 UTF-8 마크다운으로 서빙하고, 프로젝트의 실제 정체성·아키텍처·실측 수치만 정직하게 제공해야 한다.
@@ -55,7 +55,7 @@ Settlebook is an Apache-2.0 open engineering project created to design, implemen
 1. **PostgreSQL 18 Row-Level Security (RLS)**: Non-superuser \`settlebook_app\` (\`NOBYPASSRLS\`) with \`ENABLE\` and \`FORCE ROW LEVEL SECURITY\` on tenant tables and fail-closed \`current_app_tenant_id()\`.
 2. **Immutable Double-Entry Accounting Ledger**: \`ledger_entries\` and \`ledger_lines\` are monthly \`RANGE\`-partitioned, protected against \`UPDATE\`/\`DELETE\` by database triggers, and enforce \`SUM(DEBIT) == SUM(CREDIT)\` via a \`DEFERRABLE INITIALLY DEFERRED\` constraint trigger. Corrections happen only via zero-sum \`REVERSAL\` or explicit \`ADJUSTMENT\` entries.
 3. **3-Way Reconciliation (0 KRW Target)**: Compares delivery platform order totals (including independent \`order_refund_events\`), internal double-entry ledger receivables, and external accounting ERP posted vouchers inside a \`REPEATABLE READ\` snapshot.
-4. **Strict DDD + JPA + jOOQ Boundaries**: Enforced by 36 automated ArchUnit rules (pure \`kernel\` and \`settlement/engine\` with zero I/O or floating-point money; \`@Entity\` implements \`Persistable\`; \`@Version\` on all 8 mutable aggregates; \`@Immutable\` on all append-only entities; zero \`nativeQuery=true\` or raw jOOQ SQL strings).
+4. **Strict DDD + JPA + jOOQ Boundaries**: Enforced by 54 automated ArchUnit rules (+ 8 external-simulator rules) covering uniform DDD 4-layer packaging (\`api/application/domain/infra\`), pure \`kernel\` and \`settlement/engine\` with zero I/O or floating-point money, \`@Entity\` implementing \`Persistable\`, \`@Version\` on mutable aggregates, \`@Immutable\` on append-only entities, open-financial cache prohibition, and zero \`nativeQuery=true\` or raw jOOQ SQL strings.
 5. **Frontend Mechanical Guardrails (Lauren Tan Style)**: Enforced by ESLint (\`--max-warnings 0\`) and \`frontend-architecture.test.ts\` (zero TypeScript suppression directives, zero direct HTTP calls in UI/hooks/pages, zero non-cryptographic pseudo-random calls, browser persistent storage restricted to theme preference only, 100% offline ISO/IEC 18004 SVG TOTP QR generation, and UI modules capped at \`<= 300\` lines with ESLint cyclomatic complexity \`<= 7\` (TypeScript) / \`<= 8\` (TSX)).
 
 ## 3. Separated Product vs. Engineering Lab Architecture

@@ -8,12 +8,19 @@ locals {
     ""
   )
   web_project_number_host = "settlebook-web-${data.google_project.current.number}.${var.region}.run.app"
-  web_cors_allowed_origin_patterns = local.web_hash_host != "" ? join(",", [
+  web_cors_base_patterns = local.web_hash_host != "" ? [
     "https://${local.web_hash_host}",
     "https://*---${local.web_hash_host}",
     "https://${local.web_project_number_host}",
     "https://*---${local.web_project_number_host}",
-  ]) : "https://${local.web_project_number_host},https://*---${local.web_project_number_host}"
+    ] : [
+    "https://${local.web_project_number_host}",
+    "https://*---${local.web_project_number_host}",
+  ]
+  web_cors_allowed_origin_patterns = join(",", concat(
+    local.web_cors_base_patterns,
+    local.enable_serverless_cdn && var.frontend_cdn_host != "" ? ["https://${var.frontend_cdn_host}"] : [],
+  ))
 }
 
 resource "google_cloud_run_v2_service" "simulator" {
@@ -230,6 +237,18 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "MANAGEMENT_TRACING_EXPORT_ENABLED"
         value = tostring(var.enable_otlp_export)
       }
+      dynamic "env" {
+        for_each = local.enable_serverless_cdn ? [
+          { name = "SETTLEBOOK_CACHE_CDN_PROVIDER", value = "cloud_cdn" },
+          { name = "SETTLEBOOK_CACHE_CDN_PROJECT_ID", value = var.project_id },
+          { name = "SETTLEBOOK_CACHE_CDN_URL_MAP", value = local.frontend_cdn_url_map_name },
+          { name = "SETTLEBOOK_CACHE_CDN_HOST", value = var.frontend_cdn_host },
+        ] : []
+        content {
+          name  = env.value.name
+          value = env.value.value
+        }
+      }
 
       env {
         name = "SPRING_DATASOURCE_URL"
@@ -402,6 +421,15 @@ resource "google_cloud_run_v2_service" "web" {
       env {
         name  = "INTERNAL_IAM_AUTH_ENABLED"
         value = tostring(var.restrict_internal_run_invoker)
+      }
+      dynamic "env" {
+        for_each = local.enable_serverless_cdn && var.frontend_cdn_host != "" ? [
+          { name = "NEXT_PUBLIC_CDN_ASSET_PREFIX", value = "https://${var.frontend_cdn_host}" },
+        ] : []
+        content {
+          name  = env.value.name
+          value = env.value.value
+        }
       }
 
       startup_probe {

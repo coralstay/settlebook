@@ -119,6 +119,23 @@ variable "enable_otlp_export" {
   default     = false
 }
 
+variable "enable_frontend_cdn" {
+  description = "Provision optional Tier 1 Cloud Storage + Cloud CDN edge layer for /_next/static/* and public routes (default false keeps Tier 0 at $0)"
+  type        = bool
+  default     = false
+}
+
+variable "frontend_cdn_host" {
+  description = "Optional custom HTTPS FQDN routed by the optional Cloud CDN URL map and managed TLS certificate (empty skips HTTPS LB frontend)"
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.frontend_cdn_host == "" || can(regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$", var.frontend_cdn_host))
+    error_message = "frontend_cdn_host must be empty or a valid DNS fully qualified domain name (e.g. cdn.settlebook.example)."
+  }
+}
+
 variable "restrict_internal_run_invoker" {
   description = "Restrict internal Cloud Run roles/run.invoker from allUsers to web_runtime/api_runtime service accounts (requires Cloud Run ID token proxy)"
   type        = bool

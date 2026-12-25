@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-25'
 // ---
 // [왜] Cloud Run·GKE·로컬 환경 변수가 달라져도 경로 누락, 이중 슬래시, 잘못된 스킴 주입, 비허용 경로 프록시 오류가 없음을 보장해야 한다.
 // [동작] normalizeOrigin과 resolveRuntimeProxyTarget에 정상 HTTPS URL, 후행 슬래시, 빈 문자열, 잘못된 스킴,
@@ -68,6 +68,10 @@ describe("resolveRuntimeProxyTarget", () => {
     expect(
       resolveRuntimeProxyTarget("/v3/api-docs", "", cloudRunEnv)?.toString(),
     ).toBe("https://settlebook-api-prod.a.run.app/v3/api-docs");
+
+    expect(
+      resolveRuntimeProxyTarget("/.well-known/jwks.json", "", cloudRunEnv)?.toString(),
+    ).toBe("https://settlebook-api-prod.a.run.app/.well-known/jwks.json");
   });
 
   it("routes /sim paths to INTERNAL_SIM_URL and falls back to loopback defaults when unset", () => {

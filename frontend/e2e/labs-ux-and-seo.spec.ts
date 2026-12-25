@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 정산 기능과 분리된 실험실 허브, 실제 브라우저 클릭·페이지뷰 UX 태깅 전송, OpenFeature A/B 통계 리포트,
 //   그리고 robots.txt·sitemap.xml·llms.txt·llms-full.txt·manifest.webmanifest·JSON-LD 응답은 실제 Next.js 서버와 Chromium에서 검증해야 한다.
@@ -178,5 +178,8 @@ test("renders 6-layer caching strategy lab and executes live stampede benchmark"
   await page.getByRole("button", { name: /20스레드 스탬피드 단일 비행 실측/ }).click();
   await expect(page.getByTestId("caching-benchmark-results")).toBeVisible();
   await expect(page.getByTestId("caching-benchmark-results")).toContainText("PASS (<= 2,000 ms)");
-  expect(backend.requestsTo("POST", "/api/v1/labs/caching/benchmark").length).toBe(1);
+
+  await page.getByRole("button", { name: /Key-Only 무효화\(0B\) -> Pull 실측/ }).click();
+  await expect(page.getByTestId("caching-benchmark-results")).toContainText("KEY_ONLY_PULL_CYCLE");
+  expect(backend.requestsTo("POST", "/api/v1/labs/caching/benchmark").length).toBe(2);
 });

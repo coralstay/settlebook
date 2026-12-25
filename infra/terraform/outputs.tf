@@ -81,6 +81,7 @@ output "secret_manager_ids" {
     google_secret_manager_secret.datasource_url.secret_id,
     google_secret_manager_secret.jwt_private_key.secret_id,
     google_secret_manager_secret.jwt_public_key.secret_id,
+    google_secret_manager_secret.webhook_encryption_key.secret_id,
   ]
 }
 
@@ -90,4 +91,16 @@ output "monitoring_dashboard_id" {
 
 output "monitoring_notification_channels" {
   value = local.alert_notification_channels
+}
+
+output "frontend_cdn_static_bucket" {
+  value = try(google_storage_bucket.frontend_static_assets[0].name, null)
+}
+
+output "frontend_cdn_url_map" {
+  value = try(google_compute_url_map.frontend_cdn[0].name, null)
+}
+
+output "frontend_cdn_static_ip" {
+  value = try(google_compute_global_address.frontend_cdn_ip[0].address, null)
 }

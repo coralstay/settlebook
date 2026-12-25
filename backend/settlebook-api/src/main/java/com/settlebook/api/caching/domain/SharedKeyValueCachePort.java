@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] Tier 0($0 서버리스)에서는 유료 Memorystore 없이 동작하고 Tier 1 또는 Testcontainers 검증에서는
 //   실제 Valkey 8 / Redis 어댑터를 무코드로 교체할 수 있도록 L4b 분산 캐시 경계를 포트로 분리해야 한다.
@@ -40,6 +40,14 @@ public interface SharedKeyValueCachePort {
 	void put(String cacheKey, String serializedValue, Duration ttl);
 
 	void delete(String cacheKey);
+
+	default long currentGeneration(String generationKey) {
+		return 0L;
+	}
+
+	default long advanceGeneration(String generationKey, long minimumGeneration) {
+		return Math.max(0L, minimumGeneration);
+	}
 
 	void publishInvalidationKey(CacheInvalidationSignal signal);
 

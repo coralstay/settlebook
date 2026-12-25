@@ -19,12 +19,14 @@ package com.settlebook.api.reconciliation.application;
 import com.settlebook.api.audit.domain.AuditEventCommand;
 import com.settlebook.api.audit.application.SecurityAuditService;
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.kernel.InFlightReadCoalescer;
 import com.settlebook.api.reconciliation.infra.SettlementReportRepository;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import lombok.Builder;
@@ -49,6 +51,7 @@ public class SettlementReportService {
 	private final SettlementReportRepository repository;
 	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final SecurityAuditService securityAuditService;
+	private final InFlightReadCoalescer openReadCoalescer = new InFlightReadCoalescer();
 
 	public List<StoreView> listStores(@NonNull UUID tenantId) {
 		return tenantTransactionExecutor.executeAsTenantReadOnly(tenantId, repository::findStores);
@@ -62,9 +65,16 @@ public class SettlementReportService {
 		@Nullable String platformCode
 	) {
 		ContractGuards.requireDateRangeBounded(from, to, MAX_QUERY_RANGE_DAYS, "daily settlement");
-		return tenantTransactionExecutor.executeAsTenantReadOnly(
+		String normalizedPlatform = normalizePlatformCode(platformCode);
+		String platformToken = normalizedPlatform == null ? "<ALL>" : "P:" + normalizedPlatform;
+		String queryKey = "daily:" + from + ":" + to + ":" + storeId + ":" + platformToken;
+		return openReadCoalescer.executeCoalesced(
 			tenantId,
-			() -> repository.findDailyStoreSettlements(from, to, storeId, platformCode)
+			queryKey,
+			() -> tenantTransactionExecutor.executeAsTenantReadOnly(
+				tenantId,
+				() -> repository.findDailyStoreSettlements(from, to, storeId, normalizedPlatform)
+			)
 		);
 	}
 
@@ -84,10 +94,30 @@ public class SettlementReportService {
 			ContractGuards.requireBusinessDateWindow(cursorBusinessDate, "cursorDate");
 		}
 		int limit = Math.clamp(requestedLimit, MIN_KEYSET_LIMIT, MAX_KEYSET_LIMIT);
-		return tenantTransactionExecutor.executeAsTenantReadOnly(
+		String queryKey = "ledgers:" + from + ":" + to + ":" + cursorBusinessDate + ":" + cursorId + ":" + limit;
+		return openReadCoalescer.executeCoalesced(
 			tenantId,
-			() -> repository.findLedgersKeyset(from, to, cursorBusinessDate, cursorId, limit)
+			queryKey,
+			() -> tenantTransactionExecutor.executeAsTenantReadOnly(
+				tenantId,
+				() -> repository.findLedgersKeyset(from, to, cursorBusinessDate, cursorId, limit)
+			)
 		);
+	}
+
+	private static @Nullable String normalizePlatformCode(@Nullable String rawPlatformCode) {
+		if (rawPlatformCode == null || rawPlatformCode.isBlank()) {
+			return null;
+		}
+		return rawPlatformCode.trim().toUpperCase(Locale.ROOT);
+	}
+
+	public long coalescedOpenReadCount() {
+		return openReadCoalescer.coalescedCount();
+	}
+
+	public int activeInFlightReadCount() {
+		return openReadCoalescer.activeFlightCount();
 	}
 
 	public byte[] exportDailySettlementsCsv(

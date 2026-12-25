@@ -241,14 +241,15 @@ resource "google_project_iam_member" "ci_drift_readonly_roles" {
 }
 
 # Terraform google_secret_manager_secret_version refresh calls versions.access;
-# scope secretAccessor strictly to the 5 Terraform-managed secrets on the read-only auditor only.
+# scope secretAccessor strictly to the 6 Terraform-managed secrets on the read-only auditor only.
 resource "google_secret_manager_secret_iam_member" "ci_drift_secret_versions" {
   for_each = var.deploy_mode == "serverless" ? {
-    db_admin_password = google_secret_manager_secret.db_admin_password.secret_id
-    db_app_password   = google_secret_manager_secret.db_app_password.secret_id
-    datasource_url    = google_secret_manager_secret.datasource_url.secret_id
-    jwt_private_key   = google_secret_manager_secret.jwt_private_key.secret_id
-    jwt_public_key    = google_secret_manager_secret.jwt_public_key.secret_id
+    db_admin_password      = google_secret_manager_secret.db_admin_password.secret_id
+    db_app_password        = google_secret_manager_secret.db_app_password.secret_id
+    datasource_url         = google_secret_manager_secret.datasource_url.secret_id
+    jwt_private_key        = google_secret_manager_secret.jwt_private_key.secret_id
+    jwt_public_key         = google_secret_manager_secret.jwt_public_key.secret_id
+    webhook_encryption_key = google_secret_manager_secret.webhook_encryption_key.secret_id
   } : {}
   project   = var.project_id
   secret_id = each.value

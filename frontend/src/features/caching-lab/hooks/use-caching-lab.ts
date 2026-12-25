@@ -56,7 +56,7 @@ export function useCachingLab(): CachingLabControllerState {
   });
 
   const executeBenchmark = useCallback(
-    async (scenario: CacheBenchmarkScenarioId, concurrency = 20) => {
+    async (scenario: CacheBenchmarkScenarioId, concurrency?: number) => {
       const token = accessTokenRef.current;
       if (!token || !canWrite) return;
       setRunningScenario(scenario);
@@ -64,7 +64,7 @@ export function useCachingLab(): CachingLabControllerState {
       try {
         const benchmarkResult = await apiClient.runCachingBenchmark(token, {
           scenario,
-          concurrency,
+          ...(concurrency !== undefined ? { concurrency } : {}),
           tenantId: activeTenantId ?? null,
         });
         setBenchmarkHistory((previous) => [benchmarkResult, ...previous].slice(0, 6));

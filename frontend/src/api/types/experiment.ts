@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 비운영 시뮬레이터와 동시성 4축 실험실 전용 타입을 핵심 정산·관리자 계약에서 분리해 경계를 단순화한다.
 // [동작] ChaosSnapshot, DispatchResult, Experiment*, ConcurrencyLab* 인터페이스와 리터럴 유니온을 내보낸다.
@@ -203,17 +203,33 @@ export type CacheBenchmarkScenarioId =
   | "KEY_ONLY_PULL_CYCLE"
   | "OPEN_FINANCIAL_BYPASS";
 
+export type CacheHealthStatus =
+  | "LOW_VOLUME"
+  | "HEALTHY"
+  | "DEGRADED_TTL_EXPIRY"
+  | "DEGRADED_CAPACITY_THRASH"
+  | "DEGRADED_INVALIDATION_CHURN"
+  | "DEGRADED_COLD_OR_HIGH_CARDINALITY";
+
 export interface NamespaceStatsView {
   namespaceKey: string;
   estimatedSize: number;
   hitCount: number;
   missCount: number;
   hitRatePercent: number;
+  windowHitRatePercent: number;
+  windowRequestCount: number;
+  targetHitRatePercent: number;
   evictionCount: number;
+  expiredRemovalCount: number;
+  sizeEvictionCount: number;
+  explicitInvalidationCount: number;
   stampedeCoalescedCount: number;
   baseTtlSeconds: number;
   maxEntries: number;
   immutableSnapshot: boolean;
+  healthStatus: CacheHealthStatus;
+  recommendedAction: string;
 }
 
 export interface InvalidationSignalView {
@@ -252,6 +268,7 @@ export interface CachingTelemetryView {
   worstCaseWarmCeilingMillis: number;
   totalInvalidationSignals: number;
   totalCdnTagPurges: number;
+  openFinancialCoalescedReads: number;
   namespaces: NamespaceStatsView[];
   recentInvalidations: InvalidationSignalView[];
   recentCdnPurges: CdnPurgeView[];

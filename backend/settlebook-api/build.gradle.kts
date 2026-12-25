@@ -229,7 +229,9 @@ pitest {
 			"com.settlebook.api.order.domain.PartialRefundCalculator",
 			"com.settlebook.api.analytics.application.AbExperimentStatistics",
 			"com.settlebook.api.analytics.domain.AbStatisticalHypothesisTester",
-			"com.settlebook.api.analytics.application.TelemetrySampleAccumulators"
+			"com.settlebook.api.analytics.application.TelemetrySampleAccumulators",
+			"com.settlebook.api.caching.domain.CacheHitRatioHealthEvaluator",
+			"com.settlebook.api.caching.domain.SlidingWindowCacheTracker"
 		)
 	)
 	targetTests.set(
@@ -245,7 +247,9 @@ pitest {
 			"com.settlebook.api.security.infra.crypto.TotpAuthenticatorTest",
 			"com.settlebook.api.audit.application.SecurityAuditAnomalyAnalyzerTest",
 			"com.settlebook.api.order.domain.PartialRefundCalculatorTest",
-			"com.settlebook.api.analytics.application.AbExperimentStatisticsTest"
+			"com.settlebook.api.analytics.application.AbExperimentStatisticsTest",
+			"com.settlebook.api.kernel.InFlightReadCoalescerTest",
+			"com.settlebook.api.caching.domain.CacheHitRatioHealthEvaluatorTest"
 		)
 	)
 	threads.set(4)

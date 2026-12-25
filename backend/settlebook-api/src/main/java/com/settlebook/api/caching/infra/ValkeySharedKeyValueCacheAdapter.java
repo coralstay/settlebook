@@ -1,16 +1,17 @@
 // ---
 // title: settlebook-api/caching/infra/ValkeySharedKeyValueCacheAdapter
-// description: 'Lettuce RESP3 기반 L4b Valkey/Redis 공유 캐시·MGET 배치 풀링·50ms 타임아웃·Resilience4j 회로 차단기·Key-Only Pub/Sub 어댑터'
+// description: 'Lettuce RESP3 기반 L4b Valkey 공유 캐시·MGET·O(1) 네임스페이스 세대 무효화·50ms 타임아웃·회로 차단기·자동 복구 Pub/Sub 어댑터'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 다중 인스턴스 스케일아웃(Tier 1 Memorystore for Valkey) 및 Testcontainers 실증 환경에서
-//   L4b 공유 캐시 조회(1~3ms), 키 목록 MGET 배치 풀링, Key-Only 무효화 전파, 그리고 장애 시 L6 자동 폴백이 필요하다.
-// [동작] Lettuce RedisClient로 50ms 명령 타임아웃과 Resilience4j 회로 차단기를 강제하며,
-//   별도 Pub/Sub 연결로 페이로드 0바이트 무효화 키만 발행·구독한다. 장애 시 예외를 삼키고 L6로 Fail-Open한다.
+//   L4b 공유 캐시 조회(1~3ms), O(1) 세대(generation) 와일드카드 무효화, 기동 장애 이후 Pub/Sub 자동 복구,
+//   그리고 장애 시 L6 자동 폴백이 필요하다.
+// [동작] 동기화된 연결 복구 락으로 dataConnection과 pubSubConnection을 누수 없이 재연결·재구독하고,
+//   50ms 명령 타임아웃·Resilience4j 회로 차단기 하에 GET/MGET/PSETEX/DEL/INCR/PUBLISH를 실행한다.
 // [확인] CachingStrategyIntegrationTest(Testcontainers valkey/valkey:8-alpine 2인스턴스 실측 및 장애 폴백)로 검증한다.
 // [한계] Tier 0($0 서버리스)에서는 settlebook.cache.l2.provider=none으로 비활성화한다.
 
@@ -23,6 +24,7 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.lettuce.core.KeyValue;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisURI;
+import io.lettuce.core.ScriptOutputType;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.pubsub.RedisPubSubAdapter;
 import io.lettuce.core.pubsub.StatefulRedisPubSubConnection;
@@ -36,14 +38,24 @@ import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Lettuce-backed Valkey/Redis L4b shared cache and key-only invalidation adapter with 50ms timeout and circuit breaker.
+ * Lettuce-backed Valkey/Redis L4b shared cache and key-only invalidation adapter with 50ms timeout,
+ * O(1) generation-versioned invalidation, synchronized connection recovery, and circuit breaker.
  */
 @Slf4j
 public final class ValkeySharedKeyValueCacheAdapter implements SharedKeyValueCachePort, AutoCloseable {
 
+	private static final String ATOMIC_ADVANCE_GENERATION_LUA =
+		"local current = tonumber(redis.call('GET', KEYS[1]) or '0') "
+			+ "local floorValue = tonumber(ARGV[1]) "
+			+ "local nextValue = current + 1 "
+			+ "if nextValue < floorValue then nextValue = floorValue end "
+			+ "redis.call('SET', KEYS[1], tostring(nextValue)) "
+			+ "return nextValue";
+
 	private final RedisClient redisClient;
 	private final String invalidationChannel;
 	private final CircuitBreaker circuitBreaker;
+	private final Object connectionLock = new Object();
 	private final List<Consumer<CacheInvalidationSignal>> invalidationListeners = new CopyOnWriteArrayList<>();
 	private volatile StatefulRedisConnection<String, String> dataConnection;
 	private volatile StatefulRedisPubSubConnection<String, String> pubSubConnection;
@@ -65,18 +77,54 @@ public final class ValkeySharedKeyValueCacheAdapter implements SharedKeyValueCac
 
 	private void connectInitialChannels() {
 		try {
-			this.dataConnection = redisClient.connect();
-			this.pubSubConnection = redisClient.connectPubSub();
-			this.pubSubConnection.addListener(new RedisPubSubAdapter<>() {
-				@Override
-				public void message(String channel, String message) {
-					dispatchWireSignal(channel, message);
-				}
-			});
-			this.pubSubConnection.sync().subscribe(invalidationChannel);
+			ensureDataAndPubSubConnected();
 		} catch (RuntimeException connectError) {
 			log.warn("Valkey L4b initial connection deferred (fail-open to L6): {}", connectError.getMessage());
 		}
+	}
+
+	private StatefulRedisConnection<String, String> ensureDataAndPubSubConnected() {
+		if (areBothChannelsOpen(dataConnection, pubSubConnection)) {
+			return dataConnection;
+		}
+		synchronized (connectionLock) {
+			ensureDataConnectionLocked();
+			ensurePubSubConnectionLocked();
+			return dataConnection;
+		}
+	}
+
+	private static boolean areBothChannelsOpen(
+		StatefulRedisConnection<String, String> dataChannel,
+		StatefulRedisPubSubConnection<String, String> pubSubChannel
+	) {
+		return dataChannel != null && dataChannel.isOpen() && pubSubChannel != null && pubSubChannel.isOpen();
+	}
+
+	private void ensureDataConnectionLocked() {
+		if (dataConnection == null || !dataConnection.isOpen()) {
+			closeQuietly(dataConnection);
+			dataConnection = redisClient.connect();
+		}
+	}
+
+	private void ensurePubSubConnectionLocked() {
+		if (pubSubConnection == null || !pubSubConnection.isOpen()) {
+			reconnectPubSubLocked();
+		}
+	}
+
+	private void reconnectPubSubLocked() {
+		closeQuietly(pubSubConnection);
+		StatefulRedisPubSubConnection<String, String> freshPubSub = redisClient.connectPubSub();
+		freshPubSub.addListener(new RedisPubSubAdapter<>() {
+			@Override
+			public void message(String channel, String message) {
+				dispatchWireSignal(channel, message);
+			}
+		});
+		freshPubSub.sync().subscribe(invalidationChannel);
+		pubSubConnection = freshPubSub;
 	}
 
 	private void dispatchWireSignal(String channel, String wireMessage) {
@@ -107,13 +155,15 @@ public final class ValkeySharedKeyValueCacheAdapter implements SharedKeyValueCac
 	public boolean isHealthy() {
 		return circuitBreaker.getState() != CircuitBreaker.State.OPEN
 			&& dataConnection != null
-			&& dataConnection.isOpen();
+			&& dataConnection.isOpen()
+			&& pubSubConnection != null
+			&& pubSubConnection.isOpen();
 	}
 
 	@Override
 	public Optional<String> get(String cacheKey) {
 		return circuitBreaker.executeSupplier(() -> {
-			StatefulRedisConnection<String, String> connection = requireOpenDataConnection();
+			StatefulRedisConnection<String, String> connection = ensureDataAndPubSubConnected();
 			return Optional.ofNullable(connection.sync().get(cacheKey));
 		});
 	}
@@ -124,7 +174,7 @@ public final class ValkeySharedKeyValueCacheAdapter implements SharedKeyValueCac
 			return Map.of();
 		}
 		return circuitBreaker.executeSupplier(() -> {
-			StatefulRedisConnection<String, String> connection = requireOpenDataConnection();
+			StatefulRedisConnection<String, String> connection = ensureDataAndPubSubConnected();
 			String[] keyArray = cacheKeys.toArray(String[]::new);
 			List<KeyValue<String, String>> rawValues = connection.sync().mget(keyArray);
 			Map<String, String> matchedValues = new LinkedHashMap<>();
@@ -141,7 +191,7 @@ public final class ValkeySharedKeyValueCacheAdapter implements SharedKeyValueCac
 	public void put(String cacheKey, String serializedValue, Duration ttl) {
 		try {
 			circuitBreaker.executeRunnable(() -> {
-				StatefulRedisConnection<String, String> connection = requireOpenDataConnection();
+				StatefulRedisConnection<String, String> connection = ensureDataAndPubSubConnected();
 				long ttlMillis = Math.max(500L, ttl.toMillis());
 				connection.sync().psetex(cacheKey, ttlMillis, serializedValue);
 			});
@@ -154,7 +204,7 @@ public final class ValkeySharedKeyValueCacheAdapter implements SharedKeyValueCac
 	public void delete(String cacheKey) {
 		try {
 			circuitBreaker.executeRunnable(() -> {
-				StatefulRedisConnection<String, String> connection = requireOpenDataConnection();
+				StatefulRedisConnection<String, String> connection = ensureDataAndPubSubConnected();
 				connection.sync().del(cacheKey);
 			});
 		} catch (RuntimeException deleteError) {
@@ -163,10 +213,39 @@ public final class ValkeySharedKeyValueCacheAdapter implements SharedKeyValueCac
 	}
 
 	@Override
+	public long currentGeneration(String generationKey) {
+		return circuitBreaker.executeSupplier(() -> {
+			StatefulRedisConnection<String, String> connection = ensureDataAndPubSubConnected();
+			String raw = connection.sync().get(generationKey);
+			return raw == null ? 0L : Long.parseLong(raw);
+		});
+	}
+
+	@Override
+	public long advanceGeneration(String generationKey, long minimumGeneration) {
+		long safeFloor = Math.max(1L, minimumGeneration);
+		try {
+			return circuitBreaker.executeSupplier(() -> {
+				StatefulRedisConnection<String, String> connection = ensureDataAndPubSubConnected();
+				Long nextGeneration = connection.sync().eval(
+					ATOMIC_ADVANCE_GENERATION_LUA,
+					ScriptOutputType.INTEGER,
+					new String[] {generationKey},
+					Long.toString(safeFloor)
+				);
+				return nextGeneration == null ? safeFloor : nextGeneration;
+			});
+		} catch (RuntimeException generationError) {
+			log.warn("Skipped L4b Valkey generation advance due to fail-open guard: {}", generationError.getMessage());
+			return safeFloor;
+		}
+	}
+
+	@Override
 	public void publishInvalidationKey(CacheInvalidationSignal signal) {
 		try {
 			circuitBreaker.executeRunnable(() -> {
-				StatefulRedisConnection<String, String> connection = requireOpenDataConnection();
+				StatefulRedisConnection<String, String> connection = ensureDataAndPubSubConnected();
 				connection.sync().publish(invalidationChannel, signal.toWireMessage());
 			});
 		} catch (RuntimeException publishError) {
@@ -181,20 +260,14 @@ public final class ValkeySharedKeyValueCacheAdapter implements SharedKeyValueCac
 		}
 	}
 
-	private StatefulRedisConnection<String, String> requireOpenDataConnection() {
-		StatefulRedisConnection<String, String> current = dataConnection;
-		if (current != null && current.isOpen()) {
-			return current;
-		}
-		StatefulRedisConnection<String, String> reconnected = redisClient.connect();
-		this.dataConnection = reconnected;
-		return reconnected;
-	}
-
 	@Override
 	public void close() {
-		closeQuietly(pubSubConnection);
-		closeQuietly(dataConnection);
+		synchronized (connectionLock) {
+			closeQuietly(pubSubConnection);
+			closeQuietly(dataConnection);
+			pubSubConnection = null;
+			dataConnection = null;
+		}
 		redisClient.shutdown();
 	}
 
@@ -205,7 +278,7 @@ public final class ValkeySharedKeyValueCacheAdapter implements SharedKeyValueCac
 		try {
 			closeable.close();
 		} catch (Exception ignored) {
-			// Best-effort cleanup during shutdown.
+			// Best-effort cleanup during shutdown or reconnect.
 		}
 	}
 }

@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-24'
+# updated_date: '2026-12-25'
 # ---
 # [왜] Settlebook의 Terraform 오프라인 비용 가드레일, 기계 리포트 파서·변조 차단기, GitHub Actions CI/CD·보안·주간 리포트
 #   워크플로가 편집 과정에서 퇴행하지 않도록 외부 라이브러리 없이 표준 라이브러리 단위 테스트로 상시 검증한다.
@@ -73,10 +73,13 @@ class CostGuardrailsUnitTest(unittest.TestCase):
                 encoding="utf-8",
             )
             sql_p = tmp_tf / "cloudsql.tf"
+            mutated_sql = re.sub(
+                r'availability_type\s*=\s*"ZONAL"', 'availability_type = "REGIONAL"', sql_p.read_text(encoding="utf-8")
+            )
+            mutated_sql = re.sub(r"disk_size\s*=\s*20", "disk_size = 100", mutated_sql)
+            mutated_sql = re.sub(r"disk_autoresize_limit\s*=\s*20", "disk_autoresize_limit = 100", mutated_sql)
             sql_p.write_text(
-                sql_p.read_text(encoding="utf-8")
-                .replace('availability_type = "ZONAL"', 'availability_type = "REGIONAL"')
-                .replace("disk_size         = 20", "disk_size         = 100")
+                mutated_sql
                 + '\nresource "google_container_node_pool" "bad" {}\n# guest_accelerator\n',
                 encoding="utf-8",
             )
