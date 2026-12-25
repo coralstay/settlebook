@@ -15,7 +15,7 @@
 
 package com.settlebook.api.audit.infra;
 
-import com.settlebook.api.audit.application.ClientIpAddressResolver;
+import com.settlebook.api.audit.domain.ClientIpAddressResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestAttributes;

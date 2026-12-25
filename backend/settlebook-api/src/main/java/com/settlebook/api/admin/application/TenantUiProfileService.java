@@ -138,8 +138,8 @@ public class TenantUiProfileService implements TenantUiProfileLookup {
 			TenantUiProfileEntity persistedProfile = uiProfileJpaRepository.saveAndFlush(profileEntity);
 			securityAuditService.recordWithinTenantTransaction(
 				tenantId,
-				com.settlebook.api.audit.application.AuditEventCommand.withActor(
-					com.settlebook.api.audit.application.AuditEventCommand.AuditActor.of(
+				com.settlebook.api.audit.domain.AuditEventCommand.withActor(
+					com.settlebook.api.audit.domain.AuditEventCommand.AuditActor.of(
 						actor.userId(), normalizedActorLabel, actor.role()
 					),
 					SecurityAuditService.CATEGORY_ACCESS_CONTROL,

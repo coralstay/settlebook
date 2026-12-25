@@ -21,8 +21,8 @@ import static com.settlebook.api.experiment.infra.scenario.EphemeralLabTenantFix
 import static com.settlebook.api.experiment.infra.scenario.EphemeralLabTenantFixtureFactory.flatRateRule;
 import static com.settlebook.api.experiment.infra.scenario.EphemeralLabTenantFixtureFactory.middayKst;
 
-import com.settlebook.api.experiment.application.ExperimentSimulatorPort.ErpTelemetrySnapshot;
-import com.settlebook.api.experiment.application.ExperimentSimulatorPort;
+import com.settlebook.api.experiment.domain.ExperimentSimulatorPort.ErpTelemetrySnapshot;
+import com.settlebook.api.experiment.domain.ExperimentSimulatorPort;
 import com.settlebook.api.experiment.application.ExperimentViews.ScenarioExecutionResultView;
 import com.settlebook.api.experiment.application.LabSimulatorSessionGuard;
 import com.settlebook.api.experiment.infra.scenario.EphemeralLabTenantFixtureFactory.SeededLabStore;

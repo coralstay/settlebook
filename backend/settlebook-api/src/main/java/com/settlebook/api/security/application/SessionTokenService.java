@@ -17,7 +17,7 @@
 package com.settlebook.api.security.application;
 
 import com.settlebook.api.security.domain.SecuritySettings;
-import com.settlebook.api.audit.application.AuditEventCommand;
+import com.settlebook.api.audit.domain.AuditEventCommand;
 import com.settlebook.api.audit.application.SecurityAuditService;
 import com.settlebook.api.domain.auth.RefreshTokenEntity;
 import com.settlebook.api.domain.auth.RefreshTokenRepository;

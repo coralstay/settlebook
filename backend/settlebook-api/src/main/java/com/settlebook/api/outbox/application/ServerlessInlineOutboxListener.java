@@ -18,7 +18,7 @@
 
 package com.settlebook.api.outbox.application;
 
-import com.settlebook.api.kernel.OutboxFlushRequestedEvent;
+import com.settlebook.api.kernel.event.OutboxFlushRequestedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

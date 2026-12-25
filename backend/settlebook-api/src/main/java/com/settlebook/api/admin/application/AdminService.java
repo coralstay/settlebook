@@ -19,7 +19,7 @@ package com.settlebook.api.admin.application;
 
 import com.settlebook.api.admin.domain.AdminSecretMasker;
 import com.settlebook.api.admin.infra.AdminRepository;
-import com.settlebook.api.audit.application.AuditEventCommand;
+import com.settlebook.api.audit.domain.AuditEventCommand;
 import com.settlebook.api.audit.application.SecurityAuditService;
 import com.settlebook.api.domain.auth.RefreshTokenRepository;
 import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;

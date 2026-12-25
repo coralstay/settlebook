@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 기간 재오픈과 수동 보정 분개 서비스가 동일한 OpenFeature 2인 승인 정책과 승인자 자격 검증을
 //   중복 구현하지 않고 단일 정책 컴포넌트로 공유해야 한다.
@@ -16,6 +16,7 @@
 
 package com.settlebook.api.accounting.application;
 
+import com.settlebook.api.accounting.domain.AccountingPeriodRules;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
 import com.settlebook.api.feature.domain.FeatureFlagDefinition;
@@ -54,34 +55,14 @@ class AccountingApprovalPolicy {
 		@Nullable UUID approverUserId
 	) {
 		if (!isDualApprovalRequired(tenantId, actorRole)) {
-			return AccountingPeriodService.MODE_SOLO;
+			return AccountingPeriodRules.MODE_SOLO;
 		}
-		requireDistinctApproverId(actorUserId, approverUserId);
+		AccountingPeriodRules.requireDistinctApproverId(actorUserId, approverUserId);
 		UserEntity approver = userRepository.findByIdAndTenantId(approverUserId, tenantId)
 			.orElseThrow(() -> new IllegalStateException(
 				"Dual approval requires an existing approver belonging to the same tenant: " + approverUserId
 			));
-		validateApproverEligibility(approver, approverUserId);
-		return AccountingPeriodService.MODE_DUAL;
-	}
-
-	private static void requireDistinctApproverId(@Nullable UUID actorUserId, @Nullable UUID approverUserId) {
-		if (approverUserId == null || approverUserId.equals(actorUserId)) {
-			throw new IllegalStateException(
-				"Dual approval policy requires a distinct approverUserId different from the requesting user"
-			);
-		}
-	}
-
-	private static void validateApproverEligibility(UserEntity approver, UUID approverUserId) {
-		if (!approver.isEnabled()) {
-			throw new IllegalStateException("Dual approval approver account is disabled: " + approverUserId);
-		}
-		boolean isAdminRole = "TENANT_ADMIN".equals(approver.getRole()) || "SUPER_ADMIN".equals(approver.getRole());
-		if (!isAdminRole) {
-			throw new IllegalStateException(
-				"Dual approval approver must hold TENANT_ADMIN or SUPER_ADMIN role: " + approverUserId
-			);
-		}
+		AccountingPeriodRules.requireApproverEligible(approverUserId, approver.isEnabled(), approver.getRole());
+		return AccountingPeriodRules.MODE_DUAL;
 	}
 }

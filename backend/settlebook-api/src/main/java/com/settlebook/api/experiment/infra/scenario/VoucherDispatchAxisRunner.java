@@ -26,8 +26,8 @@ import static com.settlebook.api.experiment.infra.scenario.LabConcurrencyHarness
 
 import com.settlebook.api.experiment.application.ConcurrencyLabViews.ConcurrencyLabVariantResultView;
 import com.settlebook.api.experiment.application.ConcurrencyLabViews.FourAxisScoreView;
-import com.settlebook.api.experiment.application.ExperimentSimulatorPort.ErpTelemetrySnapshot;
-import com.settlebook.api.experiment.application.ExperimentSimulatorPort;
+import com.settlebook.api.experiment.domain.ExperimentSimulatorPort.ErpTelemetrySnapshot;
+import com.settlebook.api.experiment.domain.ExperimentSimulatorPort;
 import com.settlebook.api.experiment.application.LabSimulatorSessionGuard;
 import com.settlebook.api.experiment.infra.persistence.ConcurrencyLabExperimentRepository.LockedVoucherRow;
 import com.settlebook.api.experiment.infra.persistence.ConcurrencyLabExperimentRepository;

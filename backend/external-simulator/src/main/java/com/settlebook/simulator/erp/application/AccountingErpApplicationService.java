@@ -15,6 +15,7 @@
 
 package com.settlebook.simulator.erp.application;
 
+import com.settlebook.simulator.chaos.application.ChaosControlService;
 import com.settlebook.simulator.chaos.domain.ChaosControlState;
 import com.settlebook.simulator.erp.domain.ErpVoucherModels.ErpTelemetry;
 import com.settlebook.simulator.erp.domain.ErpVoucherModels.ErpVoucherPostCommand;
@@ -32,7 +33,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class AccountingErpApplicationService {
 
-	private final ChaosControlState chaosState;
+	private final ChaosControlService chaosControlService;
 	private final ErpVoucherRepository voucherRepository;
 	private final AtomicLong postCalls = new AtomicLong();
 	private final AtomicLong getProbes = new AtomicLong();
@@ -57,7 +58,7 @@ public class AccountingErpApplicationService {
 
 	public PostExecutionOutcome postVoucher(ErpVoucherPostCommand postCommand) {
 		postCalls.incrementAndGet();
-		ChaosControlState.FailureDecision failureDecision = chaosState.evaluateErpCall();
+		ChaosControlState.FailureDecision failureDecision = chaosControlService.evaluateErpCall();
 		if (failureDecision.latencyMs() > 0 && !sleepSafely(failureDecision.latencyMs())) {
 			return new PostExecutionOutcome(
 				PostOutcomeType.INTERRUPTED, null, "ERP_INTERRUPTED", "Simulated external accounting ERP interrupted"

@@ -18,7 +18,7 @@ package com.settlebook.api.voucher.application;
 
 import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
 import com.settlebook.api.kernel.ContractGuards;
-import com.settlebook.api.kernel.OutboxFlushRequestedEvent;
+import com.settlebook.api.kernel.event.OutboxFlushRequestedEvent;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import com.settlebook.api.voucher.infra.AccountingErpClient;
 import com.settlebook.api.voucher.infra.VoucherCommandRepository;

@@ -16,9 +16,10 @@
 
 package com.settlebook.api.accounting.application;
 
+import com.settlebook.api.accounting.domain.AccountingPeriodRules;
 import com.settlebook.api.accounting.infra.AccountingAdjustmentRepository;
-import com.settlebook.api.audit.application.AuditEventCommand;
 import com.settlebook.api.audit.application.SecurityAuditService;
+import com.settlebook.api.audit.domain.AuditEventCommand;
 import com.settlebook.api.domain.settlement.AccountingPeriodEntity;
 import com.settlebook.api.domain.settlement.AccountingPeriodJpaRepository;
 import com.settlebook.api.kernel.ContractGuards;
@@ -48,10 +49,10 @@ import org.springframework.stereotype.Service;
 @Service
 public class AccountingPeriodService {
 
-	public static final String ACTION_CLOSED = "CLOSED";
-	public static final String ACTION_REOPENED = "REOPENED";
-	public static final String MODE_SOLO = "SOLO_SELF_APPROVED";
-	public static final String MODE_DUAL = "DUAL_APPROVED";
+	public static final String ACTION_CLOSED = AccountingPeriodRules.ACTION_CLOSED;
+	public static final String ACTION_REOPENED = AccountingPeriodRules.ACTION_REOPENED;
+	public static final String MODE_SOLO = AccountingPeriodRules.MODE_SOLO;
+	public static final String MODE_DUAL = AccountingPeriodRules.MODE_DUAL;
 
 	private final AccountingPeriodJpaRepository accountingPeriodJpaRepository;
 	private final AccountingAdjustmentRepository adjustmentRepository;
@@ -241,11 +242,7 @@ public class AccountingPeriodService {
 		LocalDate closedThroughDate,
 		@Nullable LocalDate previousClosed
 	) {
-		if (previousClosed != null && !closedThroughDate.isAfter(previousClosed)) {
-			throw new IllegalStateException(
-				"closedThroughDate (" + closedThroughDate + ") must be after current closed date (" + previousClosed + ")"
-			);
-		}
+		AccountingPeriodRules.requireCloseDateAdvances(closedThroughDate, previousClosed);
 		long pendingBlockers = adjustmentRepository.countPendingPeriodCloseBlockers(tenantId, closedThroughDate);
 		if (pendingBlockers > 0L) {
 			throw new IllegalStateException(
@@ -260,15 +257,7 @@ public class AccountingPeriodService {
 		@Nullable LocalDate newClosedThroughDate
 	) {
 		LocalDate previousClosed = latest.map(AccountingPeriodEntity::getClosedThroughDate).orElse(null);
-		if (previousClosed == null) {
-			throw new IllegalStateException("Accounting period is already fully open");
-		}
-		if (newClosedThroughDate != null && !newClosedThroughDate.isBefore(previousClosed)) {
-			throw new IllegalStateException(
-				"newClosedThroughDate (" + newClosedThroughDate + ") must be before current closed date (" + previousClosed + ")"
-			);
-		}
-		return previousClosed;
+		return AccountingPeriodRules.requireReopenDateRollsBack(previousClosed, newClosedThroughDate);
 	}
 
 	public record CreateManualAdjustmentCommand(

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 수집 서비스의 트랜잭션 이후 관측 지표 기록과 인라인 아웃박스 플러시 트리거를 별도 컴포넌트로 분리해
 //   DeliveryEventIngestionService의 생성자 의존성을 7개 이하로 유지한다.
@@ -16,7 +16,7 @@
 
 package com.settlebook.api.ingestion.application;
 
-import com.settlebook.api.kernel.OutboxFlushRequestedEvent;
+import com.settlebook.api.kernel.event.OutboxFlushRequestedEvent;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;

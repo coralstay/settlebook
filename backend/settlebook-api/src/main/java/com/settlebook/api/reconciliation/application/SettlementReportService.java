@@ -16,7 +16,7 @@
 
 package com.settlebook.api.reconciliation.application;
 
-import com.settlebook.api.audit.application.AuditEventCommand;
+import com.settlebook.api.audit.domain.AuditEventCommand;
 import com.settlebook.api.audit.application.SecurityAuditService;
 import com.settlebook.api.kernel.ContractGuards;
 import com.settlebook.api.reconciliation.infra.SettlementReportRepository;

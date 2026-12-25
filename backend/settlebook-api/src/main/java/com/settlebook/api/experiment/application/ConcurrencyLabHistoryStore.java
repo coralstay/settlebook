@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] ConcurrencyLabService에서 인메모리 이력 저장·필터링·키셋 페이지네이션 로직을 분리해
 //   단일 책임 원칙과 순환 복잡도(CC <= 7)를 충족해야 한다.
@@ -20,6 +20,7 @@ import com.settlebook.api.experiment.application.ConcurrencyLabReferenceSeeder.S
 import com.settlebook.api.experiment.application.ConcurrencyLabViews.ConcurrencyLabHistoryPageView;
 import com.settlebook.api.experiment.application.ConcurrencyLabViews.ConcurrencyLabRunRecordView;
 import com.settlebook.api.experiment.application.ConcurrencyLabViews.ConcurrencyLabVariantResultView;
+import com.settlebook.api.experiment.domain.ConcurrencyLabFilterPolicy;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,10 +35,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class ConcurrencyLabHistoryStore {
-
-	private static final int MAX_STORED_RUNS = 200;
-	private static final int DEFAULT_PAGE_LIMIT = 4;
-	private static final int MAX_PAGE_LIMIT = 50;
 
 	private final ConcurrentSkipListMap<Long, ConcurrencyLabRunRecordView> historyBySeq = new ConcurrentSkipListMap<>();
 	private final AtomicLong seqGenerator = new AtomicLong(0L);
@@ -67,8 +64,8 @@ class ConcurrencyLabHistoryStore {
 	}
 
 	ConcurrencyLabHistoryPageView listRuns(long cursorSeq, int requestedLimit, String rawExperimentFilter) {
-		int pageLimit = requestedLimit <= 0 ? DEFAULT_PAGE_LIMIT : Math.clamp(requestedLimit, 1, MAX_PAGE_LIMIT);
-		String normalizedFilter = normalizeFilter(rawExperimentFilter);
+		int pageLimit = ConcurrencyLabFilterPolicy.clampPageLimit(requestedLimit);
+		String normalizedFilter = ConcurrencyLabFilterPolicy.normalizeFilter(rawExperimentFilter);
 		int totalMatchingCount = countMatchingRuns(normalizedFilter);
 		NavigableMap<Long, ConcurrencyLabRunRecordView> cursorWindow = selectCursorWindow(cursorSeq);
 		List<ConcurrencyLabRunRecordView> candidates = collectPageCandidates(cursorWindow, normalizedFilter, pageLimit);
@@ -79,7 +76,7 @@ class ConcurrencyLabHistoryStore {
 	}
 
 	private void evictExcessRuns() {
-		while (historyBySeq.size() > MAX_STORED_RUNS) {
+		while (historyBySeq.size() > ConcurrencyLabFilterPolicy.MAX_STORED_RUNS) {
 			Long oldestSequence = historyBySeq.firstKey();
 			if (oldestSequence == null) {
 				break;
@@ -121,13 +118,9 @@ class ConcurrencyLabHistoryStore {
 		return page;
 	}
 
-	private static String normalizeFilter(String rawExperimentFilter) {
-		String trimmed = rawExperimentFilter == null ? "ALL" : rawExperimentFilter.trim().toUpperCase(Locale.ROOT);
-		return trimmed.isEmpty() ? "ALL" : trimmed;
-	}
-
 	private static boolean matchesFilter(ConcurrencyLabRunRecordView record, String experimentFilter) {
-		if ("ALL".equals(experimentFilter) || experimentFilter.equalsIgnoreCase(record.experimentId())) {
+		if (ConcurrencyLabFilterPolicy.ALL_EXPERIMENTS_FILTER.equals(experimentFilter)
+			|| experimentFilter.equalsIgnoreCase(record.experimentId())) {
 			return true;
 		}
 		return record.results().stream().anyMatch(result -> experimentFilter.equalsIgnoreCase(result.experimentId()));

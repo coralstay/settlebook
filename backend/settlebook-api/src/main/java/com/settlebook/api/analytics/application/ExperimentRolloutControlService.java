@@ -226,8 +226,8 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 			+ (reason != null && !reason.isBlank() ? ", reason=" + reason.trim() : "");
 		securityAuditService.recordWithinTenantTransaction(
 			context.tenantId(),
-			com.settlebook.api.audit.application.AuditEventCommand.withActor(
-				com.settlebook.api.audit.application.AuditEventCommand.AuditActor.of(
+			com.settlebook.api.audit.domain.AuditEventCommand.withActor(
+				com.settlebook.api.audit.domain.AuditEventCommand.AuditActor.of(
 					context.actorUserId(), context.actorLabel(), context.actorRole()
 				),
 				SecurityAuditService.CATEGORY_ACCESS_CONTROL,

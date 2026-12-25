@@ -5,17 +5,18 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 프론트엔드 UX 태깅 SDK와 백엔드 OpenFeature A/B 분석 리포트 콘솔이 OpenAPI 3.1 단일 계약으로
 //   엄격히 검증된 불변 요청·응답 레코드를 교환해야 한다.
-// [동작] ContractGuards·UxAnalyticsContractGuards 가드절과 @Schema(requiredMode=REQUIRED)를 갖춘
+// [동작] ContractGuards·UxAnalyticsContractPolicy 가드절과 @Schema(requiredMode=REQUIRED)를 갖춘
 //   수집 요청/응답, 변형별 퍼널, 2표본 z-검정 비교, 롤아웃 제어, 테넌트 A/B 실험 레지스트리 레코드를 정의한다.
 // [확인] DtoContractGuardTest, OpenApiContractSnapshotTest, AbExperimentStatisticsTest로 검증한다.
 // [한계] 배치 1회 수집 상한은 50건으로 고정해 단일 요청 메모리·DB 쓰기 부하를 제한한다.
 
 package com.settlebook.api.analytics.application;
 
+import com.settlebook.api.analytics.domain.UxAnalyticsContractPolicy;
 import com.settlebook.api.kernel.ContractGuards;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -30,30 +31,22 @@ import org.jspecify.annotations.Nullable;
 
 public final class UxAnalyticsViews {
 
-	public static final int MAX_BATCH_SIZE = 50;
-	public static final long MAX_VITAL_MILLIS = 3_600_000L;
-	public static final long MAX_CLS_MILLI = 100_000L;
-	public static final Set<String> ALLOWED_EVENT_TYPES = Set.of(
-		"PAGE_VIEW", "UI_CLICK", "SCROLL_DEPTH", "WEB_VITAL", "RAGE_CLICK", "CTA_CONVERSION", "EXPERIMENT_EXPOSURE"
-	);
-	public static final Set<String> ALLOWED_EXPOSURE_STAGES = Set.of("ASSIGNED", "VIEWED");
-	public static final int MAX_PAYLOAD_KEYS = 20;
-	public static final int MAX_PAYLOAD_KEY_LENGTH = 48;
-	public static final int MAX_PAYLOAD_VALUE_LENGTH = 240;
-	public static final Set<String> ALLOWED_VITAL_NAMES = Set.of("LCP", "INP", "CLS", "FCP", "TTFB");
-	public static final Set<String> ALLOWED_VIEWPORTS = Set.of("MOBILE", "TABLET", "DESKTOP");
-	public static final Set<Integer> ALLOWED_SCROLL_MILESTONES = Set.of(25, 50, 75, 100);
-	public static final Set<String> ALLOWED_CONTROL_ACTIONS = Set.of(
-		"SET_ROLLOUT", "PROMOTE_TREATMENT", "ROLLBACK_CONTROL", "PAUSE"
-	);
-	public static final Set<String> ALLOWED_CONTROL_STATUSES = Set.of(
-		"RUNNING", "PROMOTED_TREATMENT", "ROLLED_BACK_CONTROL", "PAUSED"
-	);
-	public static final Set<String> ALLOWED_CONTROL_SOURCES = Set.of("DEFAULT_CONFIG", "TENANT_DB_OVERRIDE");
-	public static final Set<String> ALLOWED_EXPERIMENT_STATUSES = Set.of(
-		"DRAFT", "RUNNING", "PROMOTED_TREATMENT", "ROLLED_BACK_CONTROL", "PAUSED", "ARCHIVED"
-	);
-	public static final Set<String> ALLOWED_EXPERIMENT_SOURCES = Set.of("BUILTIN_CATALOG", "TENANT_CUSTOM");
+	public static final int MAX_BATCH_SIZE = UxAnalyticsContractPolicy.MAX_BATCH_SIZE;
+	public static final long MAX_VITAL_MILLIS = UxAnalyticsContractPolicy.MAX_VITAL_MILLIS;
+	public static final long MAX_CLS_MILLI = UxAnalyticsContractPolicy.MAX_CLS_MILLI;
+	public static final Set<String> ALLOWED_EVENT_TYPES = UxAnalyticsContractPolicy.ALLOWED_EVENT_TYPES;
+	public static final Set<String> ALLOWED_EXPOSURE_STAGES = UxAnalyticsContractPolicy.ALLOWED_EXPOSURE_STAGES;
+	public static final int MAX_PAYLOAD_KEYS = UxAnalyticsContractPolicy.MAX_PAYLOAD_KEYS;
+	public static final int MAX_PAYLOAD_KEY_LENGTH = UxAnalyticsContractPolicy.MAX_PAYLOAD_KEY_LENGTH;
+	public static final int MAX_PAYLOAD_VALUE_LENGTH = UxAnalyticsContractPolicy.MAX_PAYLOAD_VALUE_LENGTH;
+	public static final Set<String> ALLOWED_VITAL_NAMES = UxAnalyticsContractPolicy.ALLOWED_VITAL_NAMES;
+	public static final Set<String> ALLOWED_VIEWPORTS = UxAnalyticsContractPolicy.ALLOWED_VIEWPORTS;
+	public static final Set<Integer> ALLOWED_SCROLL_MILESTONES = UxAnalyticsContractPolicy.ALLOWED_SCROLL_MILESTONES;
+	public static final Set<String> ALLOWED_CONTROL_ACTIONS = UxAnalyticsContractPolicy.ALLOWED_CONTROL_ACTIONS;
+	public static final Set<String> ALLOWED_CONTROL_STATUSES = UxAnalyticsContractPolicy.ALLOWED_CONTROL_STATUSES;
+	public static final Set<String> ALLOWED_CONTROL_SOURCES = UxAnalyticsContractPolicy.ALLOWED_CONTROL_SOURCES;
+	public static final Set<String> ALLOWED_EXPERIMENT_STATUSES = UxAnalyticsContractPolicy.ALLOWED_EXPERIMENT_STATUSES;
+	public static final Set<String> ALLOWED_EXPERIMENT_SOURCES = UxAnalyticsContractPolicy.ALLOWED_EXPERIMENT_SOURCES;
 
 	private UxAnalyticsViews() {
 	}
@@ -81,7 +74,7 @@ public final class UxAnalyticsViews {
 			ContractGuards.requireOptionalMaxLength(trackId, 96, "trackId");
 			ContractGuards.requireOptionalMaxLength(trackSection, 64, "trackSection");
 			ContractGuards.requireOptionalMaxLength(elementRole, 32, "elementRole");
-			UxAnalyticsContractGuards.validateScrollAndVitals(scrollDepthPct, vitalName, vitalValueMillis);
+			UxAnalyticsContractPolicy.validateScrollAndVitals(scrollDepthPct, vitalName, vitalValueMillis);
 			ContractGuards.requireOptionalMaxLength(experimentKey, 64, "experimentKey");
 			ContractGuards.requireAllowed(viewportBucket, ALLOWED_VIEWPORTS, "viewportBucket");
 			ContractGuards.requireOptionalAllowed(exposureStage, ALLOWED_EXPOSURE_STAGES, "exposureStage");
@@ -179,7 +172,7 @@ public final class UxAnalyticsViews {
 			ContractGuards.requireNonBlank(controlVariant, "controlVariant");
 			ContractGuards.requireNonBlank(treatmentVariant, "treatmentVariant");
 			ContractGuards.requirePositive(minSessionsPerVariant, "minSessionsPerVariant");
-			UxAnalyticsContractGuards.requirePercentage(expectedTreatmentRolloutPct, "expectedTreatmentRolloutPct");
+			UxAnalyticsContractPolicy.requirePercentage(expectedTreatmentRolloutPct, "expectedTreatmentRolloutPct");
 			ContractGuards.requireFiniteNonNegative(sampleRatioChiSquare, "sampleRatioChiSquare");
 			ContractGuards.requireFiniteRange(sampleRatioPValue, 0.0, 1.0, "sampleRatioPValue");
 			ContractGuards.requireNonBlank(verdict, "verdict");
@@ -250,7 +243,7 @@ public final class UxAnalyticsViews {
 	) {
 		public UpdateExperimentRolloutRequest {
 			ContractGuards.requireAllowed(action, ALLOWED_CONTROL_ACTIONS, "action");
-			UxAnalyticsContractGuards.validateRolloutActionPercentage(action, rolloutPercentage);
+			UxAnalyticsContractPolicy.validateRolloutActionPercentage(action, rolloutPercentage);
 			ContractGuards.requireOptionalMaxLength(reason, 240, "reason");
 		}
 	}
@@ -267,7 +260,7 @@ public final class UxAnalyticsViews {
 	) {
 		public ExperimentRolloutControlView {
 			ContractGuards.requireNonBlank(experimentKey, "experimentKey");
-			UxAnalyticsContractGuards.requirePercentage(rolloutPercentage, "rolloutPercentage");
+			UxAnalyticsContractPolicy.requirePercentage(rolloutPercentage, "rolloutPercentage");
 			ContractGuards.requireAllowed(status, ALLOWED_CONTROL_STATUSES, "status");
 			ContractGuards.requireAllowed(source, ALLOWED_CONTROL_SOURCES, "source");
 			ContractGuards.requireOptionalMaxLength(reason, 240, "reason");
@@ -291,17 +284,17 @@ public final class UxAnalyticsViews {
 		@Nullable @Schema(nullable = true) Map<String, String> treatmentPayload
 	) {
 		public CreateTenantExperimentRequest {
-			UxAnalyticsContractGuards.validateExperimentKey(experimentKey);
+			UxAnalyticsContractPolicy.validateExperimentKey(experimentKey);
 			ContractGuards.requireNonBlank(name, "name");
 			ContractGuards.requireMaxLength(name.trim(), 120, "name");
 			ContractGuards.requireNonBlank(hypothesis, "hypothesis");
 			ContractGuards.requireMaxLength(hypothesis.trim(), 400, "hypothesis");
-			UxAnalyticsContractGuards.validateOptionalTargetRoute(targetRoute);
-			UxAnalyticsContractGuards.validateOptionalTrackId(primaryConversionTrackId);
-			UxAnalyticsContractGuards.validateVariantPair(controlVariant, treatmentVariant);
-			UxAnalyticsContractGuards.requireOptionalPercentage(rolloutPercentage, "rolloutPercentage");
-			controlPayload = UxAnalyticsContractGuards.validateNullablePayloadMap(controlPayload, "controlPayload");
-			treatmentPayload = UxAnalyticsContractGuards.validateNullablePayloadMap(treatmentPayload, "treatmentPayload");
+			UxAnalyticsContractPolicy.validateOptionalTargetRoute(targetRoute);
+			UxAnalyticsContractPolicy.validateOptionalTrackId(primaryConversionTrackId);
+			UxAnalyticsContractPolicy.validateVariantPair(controlVariant, treatmentVariant);
+			UxAnalyticsContractPolicy.requireOptionalPercentage(rolloutPercentage, "rolloutPercentage");
+			controlPayload = UxAnalyticsContractPolicy.validateNullablePayloadMap(controlPayload, "controlPayload");
+			treatmentPayload = UxAnalyticsContractPolicy.validateNullablePayloadMap(treatmentPayload, "treatmentPayload");
 		}
 	}
 
@@ -319,10 +312,10 @@ public final class UxAnalyticsViews {
 			ContractGuards.requireMaxLength(name.trim(), 120, "name");
 			ContractGuards.requireNonBlank(hypothesis, "hypothesis");
 			ContractGuards.requireMaxLength(hypothesis.trim(), 400, "hypothesis");
-			UxAnalyticsContractGuards.validateOptionalTargetRoute(targetRoute);
-			UxAnalyticsContractGuards.validateOptionalTrackId(primaryConversionTrackId);
-			controlPayload = UxAnalyticsContractGuards.validateNullablePayloadMap(controlPayload, "controlPayload");
-			treatmentPayload = UxAnalyticsContractGuards.validateNullablePayloadMap(treatmentPayload, "treatmentPayload");
+			UxAnalyticsContractPolicy.validateOptionalTargetRoute(targetRoute);
+			UxAnalyticsContractPolicy.validateOptionalTrackId(primaryConversionTrackId);
+			controlPayload = UxAnalyticsContractPolicy.validateNullablePayloadMap(controlPayload, "controlPayload");
+			treatmentPayload = UxAnalyticsContractPolicy.validateNullablePayloadMap(treatmentPayload, "treatmentPayload");
 		}
 	}
 
@@ -331,7 +324,7 @@ public final class UxAnalyticsViews {
 		@Nullable @Schema(nullable = true) String reason
 	) {
 		public ExperimentLifecycleRequest {
-			UxAnalyticsContractGuards.requireOptionalPercentage(rolloutPercentage, "rolloutPercentage");
+			UxAnalyticsContractPolicy.requireOptionalPercentage(rolloutPercentage, "rolloutPercentage");
 			ContractGuards.requireOptionalMaxLength(reason, 240, "reason");
 		}
 	}
@@ -368,11 +361,11 @@ public final class UxAnalyticsViews {
 			ContractGuards.requireNonBlank(targetRoute, "targetRoute");
 			ContractGuards.requireNonBlank(controlVariant, "controlVariant");
 			ContractGuards.requireNonBlank(treatmentVariant, "treatmentVariant");
-			UxAnalyticsContractGuards.requirePercentage(rolloutPercentage, "rolloutPercentage");
+			UxAnalyticsContractPolicy.requirePercentage(rolloutPercentage, "rolloutPercentage");
 			ContractGuards.requireAllowed(status, ALLOWED_EXPERIMENT_STATUSES, "status");
 			ContractGuards.requireAllowed(source, ALLOWED_EXPERIMENT_SOURCES, "source");
-			controlPayload = UxAnalyticsContractGuards.validateRequiredPayloadMap(controlPayload, "controlPayload");
-			treatmentPayload = UxAnalyticsContractGuards.validateRequiredPayloadMap(treatmentPayload, "treatmentPayload");
+			controlPayload = UxAnalyticsContractPolicy.validateRequiredPayloadMap(controlPayload, "controlPayload");
+			treatmentPayload = UxAnalyticsContractPolicy.validateRequiredPayloadMap(treatmentPayload, "treatmentPayload");
 			ContractGuards.requireNonBlank(createdBy, "createdBy");
 			ContractGuards.requireNonBlank(updatedBy, "updatedBy");
 			ContractGuards.requireBusinessTimestampWindow(createdAt, "createdAt");

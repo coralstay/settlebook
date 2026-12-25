@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 스케일-투-제로 서버리스 모드에서 웹훅 커밋 직후 아웃박스 인라인 중계가 정상 위임되고, 외부 전송 장애가 발생해도
 //   커밋된 웹훅 응답이 500 오류로 번지지 않음을 빠르게 검증해야 한다.
@@ -21,7 +21,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.settlebook.api.kernel.OutboxFlushRequestedEvent;
+import com.settlebook.api.kernel.event.OutboxFlushRequestedEvent;
 import com.settlebook.api.outbox.application.OutboxRelayWorker;
 import com.settlebook.api.outbox.application.ServerlessInlineOutboxListener;
 import java.util.UUID;
