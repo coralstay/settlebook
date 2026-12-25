@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] next.config.ts rewrites()는 Docker 이미지 빌드 시점의 환경 변수를 고정하므로, 단일 불변 컨테이너 이미지를
 //   Cloud Run dev·prod·GKE·로컬에서 재빌드 없이 재사용하려면 요청 시점에 INTERNAL_API_URL·INTERNAL_SIM_URL을 읽어야 한다.
@@ -131,6 +131,17 @@ export function isSameOriginProxyRequest(
   }
   const protocol = resolveRequestProtocol(forwardedProtoHeader, fallbackProtocol);
   return protocol !== null && matchesExpectedOrigin(pair.origin, protocol, pair.host);
+}
+
+export function extractRawRequestPathname(rawUrl: string): string {
+  const withoutFragment = rawUrl.split("#", 1)[0] ?? rawUrl;
+  const withoutQuery = withoutFragment.split("?", 1)[0] ?? withoutFragment;
+  const schemeIndex = withoutQuery.indexOf("://");
+  if (schemeIndex === -1) {
+    return withoutQuery;
+  }
+  const pathStartIndex = withoutQuery.indexOf("/", schemeIndex + 3);
+  return pathStartIndex === -1 ? "/" : withoutQuery.slice(pathStartIndex);
 }
 
 export function hasDisallowedProxyPathSyntax(pathname: string): boolean {

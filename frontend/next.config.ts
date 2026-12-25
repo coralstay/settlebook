@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] Cloud Run 서버리스 및 GKE 환경에서 단일 불변 standalone 컨테이너 이미지를 재빌드 없이 재사용하려면
 //   API·시뮬레이터 프록시 대상을 빌드 시점 rewrites()가 아닌 런타임 src/proxy.ts로 분리하고, 콜드스타트를 흡수할 타임아웃이 필요하다.
@@ -16,6 +16,7 @@
 // [한계] 정적 애셋(/_next/static)에는 proxy.ts가 개입하지 않으며, 페이지 문서의 style-src 'unsafe-inline'은 Recharts 호환을 위해 유지한다.
 
 import type { NextConfig } from "next";
+import { resolveCdnAssetPrefix } from "./src/lib/cdn-assets";
 
 const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
@@ -27,8 +28,11 @@ const securityHeaders = [
   { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
 ];
 
+const cdnAssetPrefix = resolveCdnAssetPrefix(process.env.NEXT_PUBLIC_CDN_ASSET_PREFIX);
+
 const nextConfig: NextConfig = {
   output: "standalone",
+  ...(cdnAssetPrefix ? { assetPrefix: cdnAssetPrefix } : {}),
   poweredByHeader: false,
   serverExternalPackages: ["@grpc/grpc-js", "@grpc/proto-loader"],
   experimental: {

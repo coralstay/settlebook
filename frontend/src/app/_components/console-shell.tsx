@@ -1,36 +1,28 @@
 // ---
 // title: frontend/src/app/_components/console-shell.tsx
-// description: '인증 가드, 정산 서비스 기능·엔지니어링 실험실 분리 좌측 사이드바, UX 텔레메트리 프로바이더, 역할 배지 헤더 및 토스트 알림 앱 셸'
+// description: '경량 인증 게이트·전용 /login 및 공개 포털 우회·인증 후 동적 코드 분할 콘솔 크롬 로더 앱 셸'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
 // updated_date: '2026-12-25'
 // ---
-// [왜] 정산 업무 화면(7개)과 동시성·카오스·UX A/B 실험 화면(4개)을 명확히 분리된 두 메뉴 그룹으로 제공하고,
-//   공통 인증 보호·퍼스트파티 UX 태깅·역할/버전 배지·토스트 알림을 중복 없이 공유해야 한다.
-// [동작] hydrating 중 스켈레톤을, 미인증이면 LoginScreen을 표시하며, 인증 시 UxTelemetryProvider 아래에서
-//   ConsoleSidebar·ConsoleHeader·ToastStack을 조합해 반응형 운영 콘솔을 렌더링한다.
-// [확인] src/app/_components/console-shell.test.tsx 및 e2e/auth-and-navigation.spec.ts로 검증한다.
-// [한계] 공개 유입 경로(/tenants/*)는 인증 가드와 사이드바를 건너뛰고 ToastStack만 공유한다.
+// [왜] 미인증 방문자가 로그인 화면(/login 또는 미인증 접근)을 열 때 인증 콘솔 크롬(사이드바·헤더·UX 텔레메트리·
+//   보안 모달) JavaScript 청크를 내려받지 않도록 경량 셸과 인증 전용 크롬을 동적 코드 분할로 격리한다(3안).
+// [동작] /login·/tenants/* 경로는 인증 크롬 없이 children과 ToastStack만 렌더링하고,
+//   hydrating 중 스켈레톤·미인증 시 LoginScreen을 표시하며, 인증 완료 시에만 AuthenticatedConsoleChrome을
+//   next/dynamic으로 지연 로드한다.
+// [확인] src/app/_components/console-shell.test.tsx, e2e/auth-and-navigation.spec.ts, e2e/login-split-and-cdn.spec.ts로 검증한다.
+// [한계] 공개 유입 경로(/tenants/*)와 전용 로그인 경로(/login)는 인증 콘솔 크롬을 마운트하지 않는다.
 
 "use client";
 
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import { type ReactNode, useState } from "react";
+import { type ReactNode } from "react";
 import { BookCheck } from "lucide-react";
-import { AccountSecurityModal } from "@/features/security";
-import { UxTelemetryProvider } from "@/features/analytics";
-import { LoginScreen, TenantSwitcher, useAuth } from "@/features/auth";
-import { isNonProductionEnvironment } from "@/lib/feature-flags";
-import { ConsoleHeader } from "@/components/layout/console-header";
-import { ConsoleSidebar } from "@/components/layout/console-sidebar";
-import {
-  CORE_PRODUCT_NAV_ITEMS,
-  ENGINEERING_LAB_NAV_ITEMS,
-  resolveCurrentNav,
-} from "@/components/layout/nav-config";
 import { ToastStack } from "@/components/common/toast-stack";
+import { LoginScreen, useAuth } from "@/features/auth";
 
 function HydratingSessionSplash() {
   return (
@@ -45,26 +37,32 @@ function HydratingSessionSplash() {
   );
 }
 
-function resolveEnvironmentDisplay(capabilities: { environment?: string; revision?: unknown } | null) {
-  const environmentLabel = capabilities?.environment;
-  const revisionLabel =
-    typeof capabilities?.revision === "string" && capabilities.revision.trim().length > 0
-      ? capabilities.revision
-      : null;
-  return {
-    showPreviewBadge: isNonProductionEnvironment(environmentLabel),
-    environmentLabel,
-    revisionLabel,
-  };
+const AuthenticatedConsoleChrome = dynamic(
+  () =>
+    import("@/app/_components/authenticated-console-chrome").then(
+      (chromeModule) => chromeModule.AuthenticatedConsoleChrome
+    ),
+  { loading: () => <HydratingSessionSplash /> }
+);
+
+function isStandaloneUnauthenticatedRoute(pathname: string): boolean {
+  return pathname === "/login" || pathname.startsWith("/tenants/");
 }
 
-export function ConsoleShell({ children }: { children: ReactNode }) {
-  const { session, capabilities, hasFeature, experimentVariant, hydrating, logout, toasts, dismissToast } = useAuth();
+export function ConsoleShell({ children }: { readonly children: ReactNode }) {
+  const {
+    session,
+    capabilities,
+    hasFeature,
+    experimentVariant,
+    hydrating,
+    logout,
+    toasts,
+    dismissToast,
+  } = useAuth();
   const pathname = usePathname();
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [securityModalOpen, setSecurityModalOpen] = useState(false);
 
-  if (pathname.startsWith("/tenants/")) {
+  if (isStandaloneUnauthenticatedRoute(pathname)) {
     return (
       <>
         {children}
@@ -84,61 +82,18 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
     );
   }
 
-  const visibleProductItems = CORE_PRODUCT_NAV_ITEMS.filter((item) => hasFeature(item.feature));
-  const visibleLabItems = ENGINEERING_LAB_NAV_ITEMS.filter((item) => hasFeature(item.feature));
-  const currentNav = resolveCurrentNav(pathname, [...visibleProductItems, ...visibleLabItems]);
-  const environmentDisplay = resolveEnvironmentDisplay(capabilities);
-
-  const handleOpenSecurityModal = () => {
-    setMobileOpen(false);
-    setSecurityModalOpen(true);
-  };
-
-  const sidebarProps = {
-    pathname,
-    visibleProductItems,
-    visibleLabItems,
-    userEmail: session.email,
-    userRole: session.role,
-    onCloseMobile: () => setMobileOpen(false),
-    onOpenSecurityModal: handleOpenSecurityModal,
-    onLogout: () => void logout(),
-  };
-
   return (
-    <UxTelemetryProvider>
-      <div className="min-h-screen flex bg-slate-50">
-        <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
-          <ConsoleSidebar {...sidebarProps} />
-        </aside>
-
-        {mobileOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden flex">
-            <div className="w-64 h-full shadow-2xl">
-              <ConsoleSidebar {...sidebarProps} />
-            </div>
-            <div className="flex-1 bg-slate-950/50 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
-          </div>
-        )}
-
-        <div className="flex-1 min-w-0 flex flex-col">
-          <ConsoleHeader
-            isLabWorkspace={currentNav.group === "labs"}
-            currentLabel={currentNav.label}
-            showPreviewBadge={environmentDisplay.showPreviewBadge}
-            environmentLabel={environmentDisplay.environmentLabel}
-            revisionLabel={environmentDisplay.revisionLabel}
-            dashboardVariant={experimentVariant("dashboard_insight_layout")}
-            isReadOnlyViewer={session.role === "FINANCE_VIEWER"}
-            tenantSwitcher={<TenantSwitcher />}
-            onOpenMobileMenu={() => setMobileOpen(true)}
-          />
-          <main className="flex-1 p-4 sm:p-8 max-w-[1440px] w-full mx-auto">{children}</main>
-        </div>
-
-        {securityModalOpen && <AccountSecurityModal onClose={() => setSecurityModalOpen(false)} />}
-        <ToastStack toasts={toasts} onDismiss={dismissToast} />
-      </div>
-    </UxTelemetryProvider>
+    <AuthenticatedConsoleChrome
+      pathname={pathname}
+      session={session}
+      capabilities={capabilities}
+      hasFeature={hasFeature}
+      experimentVariant={experimentVariant}
+      logout={logout}
+      toasts={toasts}
+      dismissToast={dismissToast}
+    >
+      {children}
+    </AuthenticatedConsoleChrome>
   );
 }
