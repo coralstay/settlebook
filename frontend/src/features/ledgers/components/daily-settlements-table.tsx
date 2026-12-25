@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] ledgers/page.tsx에서 일일 정산 집계 테이블 마크업을 분리해 300줄 이하 파일 경계를 유지한다.
 // [동작] DailySettlementView 배열을 받아 매출·수수료·로열티·쿠폰·부가세·순정산액을 표로 표시한다.
@@ -28,7 +28,7 @@ export function DailySettlementsTable({ rows }: DailySettlementsTableProps) {
         <div>
           <h2 className="text-sm font-bold text-slate-900">점포별 · 플랫폼별 일일 정산 집계</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            당일 주문 완료 및 취소 역분개가 실시간 합산된 점포 단위 정산표
+            당일 주문 완료 및 취소 역분개가 조회 시점 기준으로 합산된 점포 단위 정산표
           </p>
         </div>
         <span className="text-xs font-semibold text-slate-500">{rows.length}건</span>

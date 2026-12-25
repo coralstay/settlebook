@@ -73,6 +73,7 @@ export function useOverviewDashboard() {
   const { session, capabilities, hasFeature, notify } = useAuth();
   const [loading, setLoading] = useState(true);
   const [snapshot, setSnapshot] = useState<OverviewSnapshot>(EMPTY_OVERVIEW_SNAPSHOT);
+  const [lastFetchedAt, setLastFetchedAt] = useState<string | null>(null);
 
   const accessTokenRef = useStableAccessToken(session?.accessToken);
   const userId = session?.userId ?? null;
@@ -83,6 +84,7 @@ export function useOverviewDashboard() {
     setLoading(true);
     try {
       setSnapshot(await fetchOverviewSnapshot(accessToken));
+      setLastFetchedAt(new Date().toISOString());
     } catch (error) {
       notify("error", toErrorMessage(error, "대시보드 데이터 조회에 실패했습니다."));
     } finally {
@@ -96,7 +98,10 @@ export function useOverviewDashboard() {
     let cancelled = false;
     void fetchOverviewSnapshot(accessToken)
       .then((loadedSnapshot) => {
-        if (!cancelled) setSnapshot(loadedSnapshot);
+        if (!cancelled) {
+          setSnapshot(loadedSnapshot);
+          setLastFetchedAt(new Date().toISOString());
+        }
       })
       .catch((error: unknown) => {
         if (!cancelled) {
@@ -137,6 +142,7 @@ export function useOverviewDashboard() {
     capabilities,
     hasFeature,
     loading,
+    lastFetchedAt,
     ledgers: snapshot.ledgers,
     latestRecon: snapshot.recons[0] ?? null,
     circuitBreaker: snapshot.circuitBreaker,

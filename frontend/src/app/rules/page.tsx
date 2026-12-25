@@ -1,6 +1,6 @@
 // ---
 // title: frontend/src/app/rules/page.tsx
-// description: '버전 관리 고객사 정산 규칙 이력 조회, 신규 버전 생성 및 실시간 복식부기 미리보기 시뮬레이터 페이지'
+// description: '버전 관리 고객사 정산 규칙 이력 조회, 신규 버전 생성 및 복식부기 미리보기 시뮬레이터 페이지'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
@@ -18,6 +18,7 @@
 
 import { Lock, Plus } from "lucide-react";
 import { PageContextGuide } from "@/components/common/page-context-guide";
+import { SnapshotRefreshControl } from "@/components/common/snapshot-refresh-control";
 import {
   RULES_CONTEXT_GUIDE,
   RuleVersionCreateForm,
@@ -33,6 +34,18 @@ export default function RulesPage() {
   return (
     <div className="space-y-6">
       <PageContextGuide guide={RULES_CONTEXT_GUIDE} />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs font-medium text-slate-500">
+          정산 규칙 이력은 수동 조회 시점 기준으로 표시됩니다.
+        </p>
+        <SnapshotRefreshControl
+          lastFetchedAt={consoleState.lastFetchedAt}
+          loading={consoleState.loading}
+          onRefresh={() => void consoleState.loadRules()}
+          trackId="rules-refresh"
+        />
+      </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <section className="xl:col-span-6 space-y-4">

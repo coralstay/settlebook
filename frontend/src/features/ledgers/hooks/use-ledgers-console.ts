@@ -38,6 +38,7 @@ export function useLedgersConsole() {
   const [page, setPage] = useState<KeysetLedgerPage | null>(null);
   const [cursorStack, setCursorStack] = useState<CursorPoint[]>([ROOT_CURSOR]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [lastFetchedAt, setLastFetchedAt] = useState<string | null>(null);
 
   const accessTokenRef = useStableAccessToken(session?.accessToken);
   const abortRef = useRef<AbortController | null>(null);
@@ -50,6 +51,7 @@ export function useLedgersConsole() {
     ) => {
       if (snapshot.dailyRows !== null) setDaily(snapshot.dailyRows);
       setPage(snapshot.ledgerPage);
+      setLastFetchedAt(new Date().toISOString());
       if (resetCursorState) {
         setCursorStack([ROOT_CURSOR]);
         setExpandedId(null);
@@ -154,6 +156,7 @@ export function useLedgersConsole() {
     to,
     setTo,
     loading,
+    lastFetchedAt,
     daily,
     page,
     pageNumber: cursorStack.length,

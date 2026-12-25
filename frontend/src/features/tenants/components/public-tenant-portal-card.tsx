@@ -58,7 +58,7 @@ function PortalBody({
           <span>제3자 쿠키 없이 세션 기반 유입 귀속만 기록합니다.</span>
         </div>
         <Link
-          href="/"
+          href="/login"
           data-track-id="public-portal-enter-login"
           className={cn(
             "inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-semibold transition",

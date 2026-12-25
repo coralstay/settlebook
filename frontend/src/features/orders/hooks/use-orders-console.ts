@@ -41,6 +41,7 @@ export function useOrdersConsole() {
   const [orderDetail, setOrderDetail] = useState<OrderDetailView | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [lastFetchedAt, setLastFetchedAt] = useState<string | null>(null);
 
   const accessTokenRef = useStableAccessToken(session?.accessToken);
   const userId = session?.userId ?? null;
@@ -59,6 +60,7 @@ export function useOrdersConsole() {
     setLoading(true);
     try {
       setOrders(await apiClient.listOrders(accessToken, buildOrderListFilters(filters)));
+      setLastFetchedAt(new Date().toISOString());
     } catch (error) {
       notify("error", toErrorMessage(error, "주문 목록 조회에 실패했습니다."));
     } finally {
@@ -78,6 +80,7 @@ export function useOrdersConsole() {
         if (cancelled) return;
         setStores(storeList);
         setOrders(orderList);
+        setLastFetchedAt(new Date().toISOString());
       })
       .catch((error: unknown) => {
         if (!cancelled) {
@@ -135,6 +138,7 @@ export function useOrdersConsole() {
     orderDetail,
     loading,
     loadingDetail,
+    lastFetchedAt,
     refundForm,
     fetchOrders,
     selectOrder,

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] Cloud Run 서버리스 환경에서 settlebook-web 단일 진입점이 내부 settlebook-api·external-simulator로
 //   요청을 전달할 때, /sim/* 쓰기 관리자 인증, 비공개 IAM(roles/run.invoker)용 X-Serverless-Authorization ID 토큰 주입,
@@ -18,10 +18,12 @@
 // [한계] 업스트림 응답 대기 시간은 next.config.ts experimental.proxyTimeout(55초)과 Cloud Run 타임아웃(60초) 상한을 따른다.
 
 import { type NextRequest, NextResponse } from "next/server";
+import { resolveCdnOrigin } from "@/lib/cdn-assets";
 import { fetchCloudRunIdToken } from "@/lib/cloudrun-iam";
 import { buildNonceContentSecurityPolicy, generateCspNonce } from "@/lib/csp";
 import {
   DEFAULT_API_ORIGIN,
+  extractRawRequestPathname,
   hasDisallowedProxyPathSyntax,
   isAllowedSimulatorAdminRole,
   isInternalIamAuthEnabled,
@@ -185,7 +187,8 @@ async function handleProxiedRequest(
 
 function attachNonceCspResponse(request: NextRequest): NextResponse {
   const nonce = generateCspNonce();
-  const cspHeader = buildNonceContentSecurityPolicy(nonce);
+  const cdnOrigin = resolveCdnOrigin(process.env.NEXT_PUBLIC_CDN_ASSET_PREFIX);
+  const cspHeader = buildNonceContentSecurityPolicy(nonce, cdnOrigin);
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("content-security-policy", cspHeader);
@@ -196,7 +199,8 @@ function attachNonceCspResponse(request: NextRequest): NextResponse {
 }
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
-  if (hasDisallowedProxyPathSyntax(request.nextUrl.pathname) || hasDisallowedProxyPathSyntax(request.url)) {
+  const rawPathname = extractRawRequestPathname(request.url);
+  if (hasDisallowedProxyPathSyntax(request.nextUrl.pathname) || hasDisallowedProxyPathSyntax(rawPathname)) {
     return problemResponse(
       400,
       "invalid-path",

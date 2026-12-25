@@ -1,18 +1,18 @@
 // ---
 // title: frontend/src/app/_components/console-shell.test.tsx
-// description: '운영 콘솔 셸의 사이드바 메뉴 순서·권한별 숨김·현재 화면 표시·세션 분기 회귀 테스트'
-// authors: [coralstay]
+// description: '운영 콘솔 셸의 동적 크롬 로드·사이드바 메뉴 순서·권한별 숨김·전용 /login 및 공개 포털 우회 회귀 테스트'
+// authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
 // updated_date: '2026-12-25'
 // ---
-// [왜] 사이드바는 업무 흐름(대시보드 → 원장 → 규칙 → 대사 → 전표 → 시뮬레이터) 순서로 그려져야 하고, 권한이 없는
-//   메뉴를 숨겨도 남은 메뉴의 순서가 바뀌면 안 되며, 머리글 제목은 현재 경로와 일치해야 한다.
-// [동작] 준비: useAuth·usePathname 모의 → 실행: ConsoleShell render → 단언: 메뉴 라벨 순서, 기능 플래그로 숨긴 뒤
-//   남은 순서, aria-current 대상, h1 제목, 읽기 전용 배지, 개발 미리보기 배지, 세션 확인 중·로그인 화면 분기.
+// [왜] 사이드바는 업무 흐름 순서로 그려져야 하고, 권한이 없는 메뉴를 숨겨도 남은 메뉴 순서가 유지되어야 하며,
+//   전용 /login·공개 /tenants/* 경로와 미인증 상태에서는 동적 인증 크롬을 마운트하지 않아야 한다.
+// [동작] 준비: useAuth·usePathname 모의 → 실행: ConsoleShell render → 단언: 동적 크롬 마운트 후 메뉴 순서,
+//   기능 플래그 숨김, aria-current, 역할/환경 배지, /login·/tenants/* 우회, hydrating·미인증 분기.
 // [확인] cd frontend && npx vitest run src/app/_components/console-shell.test.tsx
-// [한계] 모바일 서랍 열림 애니메이션과 실제 Next.js 라우팅 이동은 검증하지 않는다.
+// [한계] 모바일 서랍 열림 애니메이션과 실제 Next.js 라우팅 이동은 Playwright E2E가 검증한다.
 
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -45,8 +45,9 @@ const LAB_MENUS = [
   "캐싱 전략 · 계층도 실험실",
 ];
 
-function menuLabels(): string[] {
-  const nav = screen.getAllByRole("navigation")[0];
+async function findMenuLabels(): Promise<string[]> {
+  const navList = await screen.findAllByRole("navigation");
+  const nav = navList[0];
   if (!nav) throw new Error("navigation not rendered");
   return within(nav)
     .getAllByRole("link")
@@ -59,9 +60,9 @@ describe("ConsoleShell", () => {
     vi.mocked(useAuth).mockReturnValue(authValue());
   });
 
-  it("renders only core product menus on product routes with a workspace switcher to labs", () => {
+  it("renders only core product menus on product routes with a workspace switcher to labs", async () => {
     render(<ConsoleShell>본문</ConsoleShell>);
-    expect(menuLabels()).toEqual(PRODUCT_MENUS);
+    expect(await findMenuLabels()).toEqual(PRODUCT_MENUS);
     expect(screen.getByText("정산 서비스 기능")).toBeTruthy();
     expect(screen.queryByText("엔지니어링 실험실")).toBeNull();
     expect(screen.getByTestId("workspace-switch-product").getAttribute("href")).toBe("/");
@@ -70,21 +71,21 @@ describe("ConsoleShell", () => {
     expect(screen.getByText("본문")).toBeTruthy();
   });
 
-  it("renders only engineering lab menus and switches header badge on /labs/* routes", () => {
+  it("renders only engineering lab menus and switches header badge on /labs/* routes", async () => {
     pathname.current = "/labs/ux-analytics";
     render(<ConsoleShell>실험 본문</ConsoleShell>);
-    expect(menuLabels()).toEqual(LAB_MENUS);
+    expect(await findMenuLabels()).toEqual(LAB_MENUS);
     expect(screen.getByText("엔지니어링 실험실")).toBeTruthy();
     expect(screen.queryByText("정산 서비스 기능")).toBeNull();
     expect(screen.getByTestId("workspace-group-badge").textContent).toBe("실험실");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("UX 태깅 · A/B 리포트 실험실");
   });
 
-  it("keeps the remaining order when features hide menus in each separated workspace", () => {
+  it("keeps the remaining order when features hide menus in each separated workspace", async () => {
     const hidden = new Set<SettlebookFeatureKey>(["rule_studio", "chaos_simulator"]);
-    vi.mocked(useAuth).mockReturnValue(authValue({ hasFeature: (f) => !hidden.has(f) }));
+    vi.mocked(useAuth).mockReturnValue(authValue({ hasFeature: (feature) => !hidden.has(feature) }));
     const { unmount } = render(<ConsoleShell>본문</ConsoleShell>);
-    expect(menuLabels()).toEqual([
+    expect(await findMenuLabels()).toEqual([
       "통합 대시보드",
       "일별 정산 · 복식부기 원장",
       "주문 검색 · 부분 환불",
@@ -96,7 +97,7 @@ describe("ConsoleShell", () => {
 
     pathname.current = "/labs";
     render(<ConsoleShell>실험 본문</ConsoleShell>);
-    expect(menuLabels()).toEqual([
+    expect(await findMenuLabels()).toEqual([
       "실험실 맵 · 기능↔장애 매트릭스",
       "동시성 · 락 · 균형 실험실",
       "UX 태깅 · A/B 리포트 실험실",
@@ -104,23 +105,26 @@ describe("ConsoleShell", () => {
     ]);
   });
 
-  it("marks only the current route and titles the header with it", () => {
+  it("marks only the current route and titles the header with it", async () => {
     pathname.current = "/reconciliation";
     render(<ConsoleShell>본문</ConsoleShell>);
-    const nav = screen.getAllByRole("navigation")[0];
+    const navList = await screen.findAllByRole("navigation");
+    const nav = navList[0];
     if (!nav) throw new Error("navigation not rendered");
-    const current = within(nav).getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page");
+    const current = within(nav)
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") === "page");
     expect(current.map((link) => link.getAttribute("href"))).toEqual(["/reconciliation"]);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("3자 차액 대사");
   });
 
-  it("falls back to the dashboard title on unknown routes", () => {
+  it("falls back to the dashboard title on unknown routes", async () => {
     pathname.current = "/unknown";
     render(<ConsoleShell>본문</ConsoleShell>);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("통합 대시보드");
+    expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("통합 대시보드");
   });
 
-  it("labels read-only viewers and shows the dev preview badge outside production", () => {
+  it("labels read-only viewers and shows the dev preview badge outside production", async () => {
     vi.mocked(useAuth).mockReturnValue(
       authValue({
         session: makeSession({ role: "FINANCE_VIEWER" }),
@@ -138,13 +142,13 @@ describe("ConsoleShell", () => {
       })
     );
     render(<ConsoleShell>본문</ConsoleShell>);
-    expect(screen.getByText("읽기 전용")).toBeTruthy();
+    expect(await screen.findByText("읽기 전용")).toBeTruthy();
     expect(screen.getByTestId("dev-preview-badge").textContent).toBe("DEV PREVIEW (dev)");
     expect(screen.getByTestId("runtime-revision-badge").textContent).toContain("settlebook-api-00008-dev");
     expect(screen.getByTestId("runtime-revision-badge").textContent).toContain("A/B:treatment");
   });
 
-  it("hides the dev preview badge in production", () => {
+  it("hides the dev preview badge in production", async () => {
     vi.mocked(useAuth).mockReturnValue(
       authValue({
         capabilities: {
@@ -159,13 +163,13 @@ describe("ConsoleShell", () => {
       })
     );
     render(<ConsoleShell>본문</ConsoleShell>);
+    expect(await screen.findByText("운영 쓰기 권한")).toBeTruthy();
     expect(screen.queryByTestId("dev-preview-badge")).toBeNull();
     expect(screen.getByTestId("runtime-revision-badge").textContent).toContain("settlebook-api-00008-prod");
     expect(screen.getByTestId("runtime-revision-badge").textContent).toContain("A/B:control");
-    expect(screen.getByText("운영 쓰기 권한")).toBeTruthy();
   });
 
-  it("omits runtime revision badge safely if an older API revision omits the revision field", () => {
+  it("omits runtime revision badge safely if an older API revision omits the revision field", async () => {
     vi.mocked(useAuth).mockReturnValue(
       authValue({
         capabilities: {
@@ -180,13 +184,18 @@ describe("ConsoleShell", () => {
       })
     );
     render(<ConsoleShell>본문</ConsoleShell>);
+    await screen.findByRole("heading", { level: 1 });
     expect(screen.queryByTestId("runtime-revision-badge")).toBeNull();
   });
 
   it("keeps the toast stack on the login screen so logout notices stay visible", () => {
     const dismissToast = vi.fn();
     vi.mocked(useAuth).mockReturnValue(
-      authValue({ session: null, dismissToast, toasts: [{ id: 7, kind: "info", message: "안전하게 로그아웃되었습니다." }] })
+      authValue({
+        session: null,
+        dismissToast,
+        toasts: [{ id: 7, kind: "info", message: "안전하게 로그아웃되었습니다." }],
+      })
     );
     render(<ConsoleShell>본문</ConsoleShell>);
     expect(within(screen.getByRole("status")).getByText("안전하게 로그아웃되었습니다.")).toBeTruthy();
@@ -217,13 +226,20 @@ describe("ConsoleShell", () => {
     });
   });
 
-  it("renders public tenant landing routes directly without forcing login", () => {
+  it("renders public tenant landing routes and dedicated /login route without authenticated console chrome", () => {
     pathname.current = "/tenants/chicken-king";
     vi.mocked(useAuth).mockReturnValue(authValue({ session: null, hydrating: false }));
-    render(<ConsoleShell>공개 테넌트 포털 본문</ConsoleShell>);
+    const { unmount } = render(<ConsoleShell>공개 테넌트 포털 본문</ConsoleShell>);
     expect(screen.getByText("공개 테넌트 포털 본문")).toBeTruthy();
     expect(screen.queryByRole("navigation")).toBeNull();
     expect(screen.queryByLabelText("이메일")).toBeNull();
+    unmount();
+
+    pathname.current = "/login";
+    vi.mocked(useAuth).mockReturnValue(authValue({ session: null, hydrating: false }));
+    render(<ConsoleShell>전용 로그인 페이지 본문</ConsoleShell>);
+    expect(screen.getByText("전용 로그인 페이지 본문")).toBeTruthy();
+    expect(screen.queryByRole("navigation")).toBeNull();
   });
 
   it("shows the session check screen while hydrating and the login screen without a session", () => {

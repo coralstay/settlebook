@@ -64,7 +64,7 @@ export function SettlementPreviewSimulator({ accessToken, onError }: SettlementP
       <div className="flex items-center gap-2">
         <Calculator className="h-4 w-4 text-indigo-600" />
         <div>
-          <h2 className="text-sm font-bold text-slate-900">실시간 정산 · 복식부기 분개 시뮬레이터</h2>
+          <h2 className="text-sm font-bold text-slate-900">정산 규칙 · 복식부기 분개 미리보기 시뮬레이터</h2>
           <p className="text-xs text-slate-500">
             순수 함수형 정산 엔진(SettlementCalculationEngine)으로 차변·대변 전표를 즉시 미리봅니다.
           </p>
