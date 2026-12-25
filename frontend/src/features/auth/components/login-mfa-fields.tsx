@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] LoginScreen의 MFA 챌린지 입력 UI를 독립 컴포넌트로 분리해 로그인 화면 파일 길이와 분기 복잡도를 낮춘다.
 // [동작] TOTP 6자리 입력과 일회용 복구 코드 입력을 전환하며 다른 계정 로그인 초기화 콜백을 제공한다.
-// [확인] src/components/login-screen.test.tsx 및 e2e/account-security.spec.ts로 검증한다.
+// [확인] src/features/auth/components/login-screen.test.tsx 및 e2e/account-security.spec.ts로 검증한다.
 // [한계] 입력값 검증과 실제 인증 요청은 부모 LoginScreen이 조율한다.
 
 "use client";

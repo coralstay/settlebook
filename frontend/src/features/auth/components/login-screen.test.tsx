@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 로그인 실패 문구가 사라지거나 제출 중 버튼이 잠기지 않으면 중복 로그인 요청과 원인 불명 실패가 생기며,
 //   2차 인증(TOTP)이 활성화된 계정은 MFA_REQUIRED 응답 시 코드 입력 단계로 전환되어야 한다.
 // [동작] 준비: useAuth 모의(login 제어 가능 Promise) → 실행: 이메일·비밀번호 입력 후 제출 → 단언: login 인자,
 //   제출 중 "인증 중..." 비활성화, 실패 시 서버 문구 표시와 버튼 복구, MFA_REQUIRED 수신 시 TOTP 입력 단계와 3인자 재제출.
-// [확인] cd frontend && npx vitest run src/components/login-screen.test.tsx
+// [확인] cd frontend && npx vitest run src/features/auth/components/login-screen.test.tsx
 // [한계] 화면 왼쪽 아키텍처 소개 영역의 문구는 검증하지 않는다.
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";

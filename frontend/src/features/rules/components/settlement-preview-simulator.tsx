@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 규칙 페이지에서 미리보기 입력 상태와 분개 결과 표를 독립 컴포넌트로 분리해 가독성을 높인다.
 // [동작] 플랫폼·매출·배달비·공동 쿠폰·당월 누적 매출을 입력받아 /api/v1/rules/preview 결과를 요약 카드와 차대변 표로 출력한다.
@@ -16,7 +16,9 @@
 
 import { useState } from "react";
 import { Calculator, CheckCircle2, Sparkles } from "lucide-react";
-import { apiClient, SettlementCalculationResult } from "@/api/client";
+import { apiClient, type SettlementCalculationResult } from "@/api/client";
+import { DELIVERY_PLATFORM_CODES } from "@/lib/delivery-platforms";
+import { toErrorMessage } from "@/lib/errors";
 import { cn, formatKrw } from "@/lib/format";
 
 interface SettlementPreviewSimulatorProps {
@@ -29,14 +31,14 @@ export function SettlementPreviewSimulator({ accessToken, onError }: SettlementP
   const [grossAmount, setGrossAmount] = useState(32000);
   const [deliveryFee, setDeliveryFee] = useState(3000);
   const [sharedCoupon, setSharedCoupon] = useState(2000);
-  const [mtdSales, setMtdSales] = useState(29990000);
+  const [monthToDateSalesKrw, setMonthToDateSalesKrw] = useState(29990000);
   const [preview, setPreview] = useState<SettlementCalculationResult | null>(null);
   const [previewing, setPreviewing] = useState(false);
 
   async function runPreview() {
     setPreviewing(true);
     try {
-      const res = await apiClient.previewSettlement(accessToken, {
+      const calculationResult = await apiClient.previewSettlement(accessToken, {
         platformCode: platform,
         externalOrderId: `PREVIEW-${Date.now()}`,
         orderedAt: new Date().toISOString(),
@@ -47,11 +49,11 @@ export function SettlementPreviewSimulator({ accessToken, onError }: SettlementP
         storeCouponKrw: 0,
         sharedPromoCouponKrw: sharedCoupon,
         vatExemptKrw: 0,
-        monthToDateSalesKrw: mtdSales,
+        monthToDateSalesKrw,
       });
-      setPreview(res);
-    } catch (err) {
-      onError(err instanceof Error ? err.message : "미리보기 계산에 실패했습니다.");
+      setPreview(calculationResult);
+    } catch (error) {
+      onError(toErrorMessage(error, "미리보기 계산에 실패했습니다."));
     } finally {
       setPreviewing(false);
     }
@@ -74,12 +76,14 @@ export function SettlementPreviewSimulator({ accessToken, onError }: SettlementP
           <span className="font-semibold text-slate-600">배달 플랫폼</span>
           <select
             value={platform}
-            onChange={(e) => setPlatform(e.target.value)}
+            onChange={(event) => setPlatform(event.target.value)}
             className="w-full rounded-xl border border-slate-200 px-3 py-2 bg-slate-50/50"
           >
-            <option value="BAEMIN_SIM">BAEMIN_SIM</option>
-            <option value="COUPANG_EATS_SIM">COUPANG_EATS_SIM</option>
-            <option value="YOGIYO_SIM">YOGIYO_SIM</option>
+            {DELIVERY_PLATFORM_CODES.map((platformCode) => (
+              <option key={platformCode} value={platformCode}>
+                {platformCode}
+              </option>
+            ))}
           </select>
         </label>
         <label className="space-y-1">
@@ -87,7 +91,7 @@ export function SettlementPreviewSimulator({ accessToken, onError }: SettlementP
           <input
             type="number"
             value={grossAmount}
-            onChange={(e) => setGrossAmount(Number(e.target.value))}
+            onChange={(event) => setGrossAmount(Number(event.target.value))}
             className="w-full rounded-xl border border-slate-200 px-3 py-2 tabular-nums"
           />
         </label>
@@ -96,7 +100,7 @@ export function SettlementPreviewSimulator({ accessToken, onError }: SettlementP
           <input
             type="number"
             value={deliveryFee}
-            onChange={(e) => setDeliveryFee(Number(e.target.value))}
+            onChange={(event) => setDeliveryFee(Number(event.target.value))}
             className="w-full rounded-xl border border-slate-200 px-3 py-2 tabular-nums"
           />
         </label>
@@ -105,7 +109,7 @@ export function SettlementPreviewSimulator({ accessToken, onError }: SettlementP
           <input
             type="number"
             value={sharedCoupon}
-            onChange={(e) => setSharedCoupon(Number(e.target.value))}
+            onChange={(event) => setSharedCoupon(Number(event.target.value))}
             className="w-full rounded-xl border border-slate-200 px-3 py-2 tabular-nums"
           />
         </label>
@@ -113,8 +117,8 @@ export function SettlementPreviewSimulator({ accessToken, onError }: SettlementP
           <span className="font-semibold text-slate-600">당월 누적 매출 (구간 누진 경계 테스트)</span>
           <input
             type="number"
-            value={mtdSales}
-            onChange={(e) => setMtdSales(Number(e.target.value))}
+            value={monthToDateSalesKrw}
+            onChange={(event) => setMonthToDateSalesKrw(Number(event.target.value))}
             className="w-full rounded-xl border border-slate-200 px-3 py-2 tabular-nums"
           />
         </label>

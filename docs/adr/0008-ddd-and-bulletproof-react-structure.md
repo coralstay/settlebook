@@ -54,14 +54,14 @@ api (Presentation) ──▶ application (Use Case / CQRS Views) ──▶ domai
 
 ### 2-2. 프론트엔드: Bulletproof React F1 + 얇은 Next.js 16 App Router
 
-- **`src/app/`**: Next.js 16 App Router 라우트 파일(`page.tsx`, `layout.tsx`, `route.ts`)만 유지. 각 기능은 공개 배럴 `@/features/<domain>`을 통해서만 임포트한다.
+- **`src/app/`**: Next.js 16 App Router 라우트 파일(`page.tsx`, `layout.tsx`, `route.ts`)과 앱 전역 조립 셸(`src/app/_components/console-shell.tsx`)을 둔다. 모든 `src/app/**/page.tsx`는 100줄 이하 얇은 진입점으로 유지하고, 각 기능은 공개 배럴 `@/features/<domain>`을 통해서만 임포트한다.
 - **`src/features/<domain>/`**: 15개 도메인 기능(`admin`, `analytics`, `auth`, `caching-lab`, `concurrency-lab`, `labs`, `ledgers`, `orders`, `overview`, `reconciliation`, `rules`, `security`, `simulator`, `tenants`, `vouchers`)을 다음 세그먼트로 분리한다.
-  - `components/`: `.tsx` React UI 컴포넌트 전용
+  - `components/`: `.tsx` React UI 컴포넌트 전용 (`*Console` 최상위 콘솔 포함)
   - `hooks/`: `use-*.ts` 커스텀 훅 전용
-  - `model/`: 순수 TypeScript 도메인 로직·카탈로그·뷰 매퍼 전용 (`overview-aggregates.ts` 포함)
-  - `index.ts`: Bulletproof React Public API 배럴 (외부 모듈은 내부 세그먼트 직접 임포트 금지)
-- **`src/components/`**: 앱 전역 재사용 셸·프로바이더·공통 UI만 3개 하위 폴더로 정리(`layout/`, `providers/`, `common/`). 루트에 평탄 파일 `0`건.
-- **`src/components/{common,providers}/`, `src/hooks/`, `src/lib/`, `src/api/`**: 공용 기반 계층으로 `src/features/` 역참조 `0`건 유지 (`ToastItem`은 `components/common/toast-stack.tsx`로 이동, `use-tenant-experiment-slot.ts`는 `features/analytics/hooks/`로 귀속).
+  - `model/`: 순수 TypeScript 도메인 로직·카탈로그·뷰 매퍼·화면별 `context-guide.ts` 전용 (`overview-aggregates.ts`, `sample-size.ts`, `web-vitals.ts` 포함)
+  - `index.ts`: Bulletproof React Public API 배럴 (외부 모듈은 내부 세그먼트 직접 임포트 금지, 최소 공개 표면만 노출)
+- **`src/components/`**: 앱 전역 재사용 프레젠테이션 셸·프로바이더·공통 UI만 3개 하위 폴더로 정리(`layout/`, `providers/`, `common/`). 루트에 평탄 파일 `0`건.
+- **`src/components/**`, `src/hooks/`, `src/lib/`, `src/api/`**: 공용 기반 계층으로 `src/features/` 및 `src/app/` 역참조 `0`건 강제 (`ConsoleShell`은 `src/app/_components/`로, `TenantSwitcher`는 `src/features/auth/components/`로, `useStableAccessToken`은 `src/hooks/`로 귀속).
 
 ---
 
@@ -75,12 +75,12 @@ api (Presentation) ──▶ application (Use Case / CQRS Views) ──▶ domai
    - 규칙 50 (`moduleApplicationLayersMustNotDependOnTransportServletCryptoOrSdkInfra`): `..application..`은 서블릿(`jakarta.servlet`), `RestClient`, Pub/Sub, `javax.crypto`, Caffeine, `FeatureProvider`, `JwtEncoder` 직접 의존 금지.
    - 규칙 51 (`sourceImportsMustRespectCrossModuleInfraAndDomainBoundaries`): `src/main/java` 소스 임포트 전수 스캔으로 컴파일 타임 상수 인라이닝을 통한 타 모듈 `infra` 참조 우회 차단.
    - 규칙 52 (`springServiceAndControllerConstructorsMustStayBounded`): 모든 `@Service`·`@RestController` 생성자 파라미터 8개 이하 강제.
-2. **프론트엔드 아키텍처 테스트 ([frontend-architecture.test.ts](../../frontend/src/test/frontend-architecture.test.ts)) 및 ESLint ([eslint.config.mjs](../../frontend/eslint.config.mjs))**:
-   - 타 기능·`src/app`에서의 `@/features/<X>/(components|hooks|model)/...` 딥 임포트 0건 (`index.ts` 배럴 경유 강제).
-   - 공용 계층(`components/common`, `components/providers`, `hooks`, `lib`, `api`)에서 `@/features/*` 역참조 0건.
-   - `src/components/` 루트 평탄 파일 0건.
-   - `src/features/*/{components,hooks,model}` 세그먼트 파일 유형 순수성 100% 검증.
-   - ESLint 기계적 가드레일 2(`fetch`/`http-core`/서버 전용 헬퍼 차단)를 `src/features/**/*.{ts,tsx}`까지 확장.
+2. **프론트엔드 아키텍처 테스트 18규칙 ([frontend-architecture.test.ts](../../frontend/src/test/frontend-architecture.test.ts)) 및 ESLint 가드레일 2B·2C·2D ([eslint.config.mjs](../../frontend/eslint.config.mjs))**:
+   - 정적·상대·동적 `import()` 전 경로에서 타 기능·`src/app`의 `@/features/<X>/(components|hooks|model)/...` 딥 임포트 0건 (`index.ts` 배럴 경유 강제).
+   - 공용 계층 전체(`components/**`, `hooks`, `lib`, `api`)에서 `@/features/*` 및 `@/app/*` 역참조 0건 (ESLint 2B + Vitest 규칙 12·13 이중 강제).
+   - 모든 `src/app/**/page.tsx` 100줄 이하 얇은 진입점 유지, 피처 간 순환 의존성 0건, 동일 `@/` 배럴 중복 임포트 0건, 소스 헤더 `src/...` 깨진 경로 참조 0건 (규칙 6·16·17·18).
+   - `src/components/` 루트 평탄 파일 0건 및 `src/features/*/{components,hooks,model}` 세그먼트 파일 유형 순수성 100% 검증.
+   - ESLint 기계적 가드레일 2B·2C·2D(`no-restricted-imports`)로 공용 계층·`src/app`·개별 피처 경계를 편집기/린트 시점에 즉시 차단.
 3. **전체 무캐시 회귀 검증**: 백엔드 `./backend/gradlew -p backend check pitest --rerun-tasks --no-build-cache`, 프론트엔드 `npm --prefix frontend run verify` 및 Playwright E2E 전체 통과.
 
 ---

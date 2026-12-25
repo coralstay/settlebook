@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 여러 화면(/, /orders, /reconciliation)에서 테넌트 하드코딩 분기 없이 일관된 방식으로 A/B 실험 변형을
 //   렌더링하고, 노출 희석을 막는 2단계 EXPERIMENT_EXPOSURE(ASSIGNED/VIEWED)를 중복 없이 기록해야 한다.
 // [동작] useAuth().experimentVariant로 서버 권위 변형을 읽고, 마운트 시 세션당 1회 ASSIGNED 노출을,
 //   slotRef에 연결된 IntersectionObserver 가시성 충족 시 1회 VIEWED 노출을 UxTelemetryProvider로 전송한다.
-// [확인] src/hooks/use-tenant-experiment-slot.test.tsx 및 npm --prefix frontend run verify로 검증한다.
+// [확인] src/features/analytics/hooks/use-tenant-experiment-slot.test.tsx 및 npm --prefix frontend run verify로 검증한다.
 // [한계] IntersectionObserver를 지원하지 않는 구형 환경에서는 ASSIGNED 노출만 기록하며 렌더링은 정상 동작한다.
 
 "use client";

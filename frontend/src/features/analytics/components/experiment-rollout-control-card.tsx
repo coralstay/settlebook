@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] A/B 리포트에서 승자를 확인하거나 UX 회귀를 탐지했을 때 관리자가 콘솔에서 곧바로 트래픽 비율을 조정하고
 //   승격(100%)·롤백(0%)을 실행하며 변경 사유와 감사 이력을 일관되게 남겨야 한다.
@@ -41,12 +41,13 @@ export function ExperimentRolloutControlCard({
   updating,
   onApply,
 }: ExperimentRolloutControlCardProps) {
-  const [draftState, setDraftState] = useState<{ baseVersion: number; pct: number }>({
+  const [draftState, setDraftState] = useState<{ baseVersion: number; rolloutPercentage: number }>({
     baseVersion: control.version,
-    pct: control.rolloutPercentage,
+    rolloutPercentage: control.rolloutPercentage,
   });
   const [reason, setReason] = useState("");
-  const effectivePct = draftState.baseVersion === control.version ? draftState.pct : control.rolloutPercentage;
+  const effectiveRolloutPercentage =
+    draftState.baseVersion === control.version ? draftState.rolloutPercentage : control.rolloutPercentage;
   const badge = STATUS_BADGE[control.status];
 
   return (
@@ -96,17 +97,20 @@ export function ExperimentRolloutControlCard({
           <label className="space-y-1.5 block">
             <span className="text-[11px] font-semibold text-slate-700 flex items-center justify-between">
               <span>목표 Treatment 트래픽 비율</span>
-              <span className="font-mono text-indigo-700">{effectivePct}%</span>
+              <span className="font-mono text-indigo-700">{effectiveRolloutPercentage}%</span>
             </span>
             <input
               type="range"
               min={0}
               max={100}
               step={5}
-              value={effectivePct}
+              value={effectiveRolloutPercentage}
               disabled={updating}
-              onChange={(e) =>
-                setDraftState({ baseVersion: control.version, pct: Number(e.target.value) })
+              onChange={(event) =>
+                setDraftState({
+                  baseVersion: control.version,
+                  rolloutPercentage: Number(event.target.value),
+                })
               }
               aria-label="목표 Treatment 트래픽 비율"
               className="w-full accent-indigo-600 cursor-pointer"
@@ -120,7 +124,7 @@ export function ExperimentRolloutControlCard({
               maxLength={240}
               value={reason}
               disabled={updating}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={(event) => setReason(event.target.value)}
               placeholder="예: p=0.01 유의 승리 확인 후 100% 승격"
               className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none"
             />
@@ -131,11 +135,11 @@ export function ExperimentRolloutControlCard({
               type="button"
               data-track-id="ab-control-set-rollout"
               disabled={updating}
-              onClick={() => onApply("SET_ROLLOUT", effectivePct, reason)}
+              onClick={() => onApply("SET_ROLLOUT", effectiveRolloutPercentage, reason)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-50 cursor-pointer"
             >
               <Sliders className="h-3.5 w-3.5" />
-              비율 적용 ({effectivePct}%)
+              비율 적용 ({effectiveRolloutPercentage}%)
             </button>
             <button
               type="button"

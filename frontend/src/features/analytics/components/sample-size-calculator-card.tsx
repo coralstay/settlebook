@@ -5,19 +5,19 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] A/B 실험 설계 시 조기 종료 오류(Peeking Bias)를 막기 위해 기준 전환율·최소 탐지 리프트·일일 트래픽으로
 //   필요 표본 크기와 예상 실험 일수를 콘솔 안에서 즉시 산출할 수 있어야 한다.
 // [동작] estimateAbSampleSize 순수 함수를 호출해 변형당 필요 세션 수·총 필요 세션 수·예상 실험 기간을 계산 표시한다.
-// [확인] src/lib/ux-telemetry/sample-size.test.ts 및 src/app/labs/ux-analytics/page.test.tsx로 검증한다.
+// [확인] src/features/analytics/model/sample-size.test.ts 및 src/app/labs/ux-analytics/page.test.tsx로 검증한다.
 // [한계] 양측 유의수준 5%, 통계적 검정력 80%, 50:50 배분 기준 추정치이다.
 
 "use client";
 
 import { useState } from "react";
 import { Calculator } from "lucide-react";
-import { estimateAbSampleSize } from "@/lib/ux-telemetry/sample-size";
+import { estimateAbSampleSize } from "@/features/analytics/model/sample-size";
 
 export function SampleSizeCalculatorCard() {
   const [baselineRatePercent, setBaselineRatePercent] = useState(20);

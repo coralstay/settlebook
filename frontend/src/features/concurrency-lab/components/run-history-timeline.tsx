@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 5장 누적 실행 이력 타임라인을 독립 프레젠테이션 컴포넌트로 분리해 ConcurrencyLabConsole을 간결하게 유지한다.
 // [동작] 필터 토글, 키셋 페이지 이력 카드 목록, IntersectionObserver 센티넬 및 접근성 더 불러오기 버튼을 렌더링한다.
-// [확인] src/app/concurrency-lab/page.test.tsx 및 e2e/dp-exhaustive-paths.spec.ts로 검증한다.
+// [확인] src/app/labs/concurrency/page.test.tsx 및 e2e/dp-exhaustive-paths.spec.ts로 검증한다.
 // [한계] 실제 커서 조회와 중복 제거 병합은 useConcurrencyLab 훅이 담당한다.
 
 "use client";
@@ -107,34 +107,34 @@ export function RunHistoryTimeline({
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                {run.results.map((res) => (
+                {run.results.map((variantResult) => (
                   <div
-                    key={`${run.seq}-${res.experimentId}-${res.variant}`}
+                    key={`${run.seq}-${variantResult.experimentId}-${variantResult.variant}`}
                     className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1 text-[11px]"
                   >
                     <div className="flex items-center justify-between gap-1">
                       <span className="font-bold text-slate-900">
-                        {res.experimentId} · {res.variant}안
+                        {variantResult.experimentId} · {variantResult.variant}안
                       </span>
                       <span
                         className={cn(
                           "inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.2 text-[10px] font-bold",
-                          res.axes.consistencyPassed
+                          variantResult.axes.consistencyPassed
                             ? "bg-emerald-100 text-emerald-700"
                             : "bg-rose-100 text-rose-700"
                         )}
                       >
-                        {res.axes.consistencyPassed ? (
+                        {variantResult.axes.consistencyPassed ? (
                           <CheckCircle2 className="h-3 w-3" />
                         ) : (
                           <XCircle className="h-3 w-3" />
                         )}
-                        {res.axes.consistencyPassed ? "PASS" : "FAIL"}
+                        {variantResult.axes.consistencyPassed ? "PASS" : "FAIL"}
                       </span>
                     </div>
-                    <p className="text-slate-600 truncate">{res.axes.consistencySummary}</p>
+                    <p className="text-slate-600 truncate">{variantResult.axes.consistencySummary}</p>
                     <p className="font-mono text-[10px] text-slate-500">
-                      {res.axes.throughputOpsPerSec}건/초 · p95 {res.axes.latencyP95Ms}ms · 단순성 {res.axes.simplicityGrade}
+                      {variantResult.axes.throughputOpsPerSec}건/초 · p95 {variantResult.axes.latencyP95Ms}ms · 단순성 {variantResult.axes.simplicityGrade}
                     </p>
                   </div>
                 ))}

@@ -1,15 +1,15 @@
 // ---
 // title: frontend/src/features/analytics/hooks/use-ux-ab-mutations.ts
-// description: '테넌트 A/B 실험 CRUD·비율 제어·UX 태그 플러시/시뮬레이션·CSV/JSON 내보내기 액션 훅'
+// description: 'OpenFeature A/B 비율 제어·UX 태그 플러시/시뮬레이션·CSV/JSON 내보내기 및 실험 CRUD 조합 훅'
 // authors: [coralstay, ai-antigravity]
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
-// [왜] useUxAbReport에서 실험 생성·수정·보관·복구·비율 변경·내보내기 명령을 분리해
-//   파일당 300줄·함수당 복잡도 7 이하 기준을 충족한다.
-// [동작] 각 useAsyncAction이 백엔드 변경 API를 호출하고 관련 조회 리소스와 capabilities를 동기 갱신한다.
+// [왜] 실험 레지스트리 CRUD를 useTenantExperimentCrud로 분리하고 이 훅은 런타임 비율 제어·
+//   텔레메트리 플러시/버스트·CSV/JSON 내보내기 조합에 집중시킨다.
+// [동작] useAsyncAction으로 비율 변경·플러시·샘플 전송·CSV 내보내기를 실행하고 useTenantExperimentCrud 결과를 합쳐 반환한다.
 // [확인] src/app/labs/ux-analytics/page.test.tsx 및 e2e/labs-ux-and-seo.spec.ts로 검증한다.
 // [한계] 샘플 태그 버스트는 /labs/ux-analytics 경로 기준 고정 3종 이벤트(클릭·스크롤·전환)를 전송한다.
 
@@ -17,12 +17,11 @@
 
 import {
   apiClient,
-  type CreateTenantExperimentRequest,
   type ExperimentRolloutAction,
-  type UpdateTenantExperimentRequest,
   type UxAbReportView,
   type UxTelemetryEventInput,
 } from "@/api/client";
+import { useTenantExperimentCrud } from "@/features/analytics/hooks/use-tenant-experiment-crud";
 import { useAsyncAction } from "@/hooks/use-async-action";
 import { triggerCsvDownload } from "@/lib/csv-download";
 
@@ -96,62 +95,16 @@ export function useUxAbMutations(options: UseUxAbMutationsOptions) {
   const onError = (message: string) => notify("error", message);
   const canCallTenantApi = Boolean(accessToken) && hasTenant;
 
-  const createExperimentAction = useAsyncAction(
-    async (createRequest: CreateTenantExperimentRequest) => {
-      if (!canCallTenantApi || !accessToken) return false;
-      const created = await apiClient.createTenantExperiment(accessToken, createRequest);
-      setExperimentKey(created.experimentKey);
-      reloadExperiments();
-      await refreshCapabilities();
-      notify(
-        "success",
-        `새 테넌트 A/B 실험(${created.experimentKey})이 등록되어 OpenFeature 평가에 즉시 활성화되었습니다.`
-      );
-      return true;
-    },
-    { fallbackError: "새 테넌트 A/B 실험 등록에 실패했습니다.", onError }
-  );
-
-  const updateExperimentAction = useAsyncAction(
-    async (targetKey: string, updatePayload: UpdateTenantExperimentRequest) => {
-      if (!canCallTenantApi || !accessToken) return false;
-      await apiClient.updateTenantExperiment(accessToken, targetKey, updatePayload);
-      reloadExperiments();
-      reloadReport();
-      notify("success", `테넌트 A/B 실험(${targetKey}) 메타데이터를 수정했습니다.`);
-      return true;
-    },
-    { fallbackError: "테넌트 A/B 실험 수정에 실패했습니다.", onError }
-  );
-
-  const archiveExperimentAction = useAsyncAction(
-    async (targetKey: string) => {
-      if (!canCallTenantApi || !accessToken) return false;
-      await apiClient.archiveTenantExperiment(accessToken, targetKey, { reason: "console-archive" });
-      reloadExperiments();
-      reloadControl();
-      await refreshCapabilities();
-      notify("success", `테넌트 A/B 실험(${targetKey})을 보관(ARCHIVED) 처리했습니다.`);
-      return true;
-    },
-    { fallbackError: "테넌트 A/B 실험 보관에 실패했습니다.", onError }
-  );
-
-  const restoreExperimentAction = useAsyncAction(
-    async (targetKey: string) => {
-      if (!canCallTenantApi || !accessToken) return false;
-      await apiClient.restoreTenantExperiment(accessToken, targetKey, {
-        rolloutPercentage: 50,
-        reason: "console-restore",
-      });
-      reloadExperiments();
-      reloadControl();
-      await refreshCapabilities();
-      notify("success", `테넌트 A/B 실험(${targetKey})을 50% 비율로 복구했습니다.`);
-      return true;
-    },
-    { fallbackError: "테넌트 A/B 실험 복구에 실패했습니다.", onError }
-  );
+  const crudActions = useTenantExperimentCrud({
+    accessToken,
+    hasTenant,
+    setExperimentKey,
+    reloadExperiments,
+    reloadReport,
+    reloadControl,
+    refreshCapabilities,
+    notify,
+  });
 
   const updateControlAction = useAsyncAction(
     async (action: ExperimentRolloutAction, rolloutPercentage: number | null, changeReason: string) => {
@@ -225,26 +178,14 @@ export function useUxAbMutations(options: UseUxAbMutationsOptions) {
   }
 
   return {
+    ...crudActions,
     flushing: flushAndRefreshAction.isRunning,
     simulating: simulateConversionAction.isRunning,
     exportingCsv: exportCsvAction.isRunning,
     updatingControl: updateControlAction.isRunning,
-    creatingExperiment: createExperimentAction.isRunning,
-    mutatingExperiment:
-      updateExperimentAction.isRunning ||
-      archiveExperimentAction.isRunning ||
-      restoreExperimentAction.isRunning,
     flushAndRefresh: () => void flushAndRefreshAction.run(),
     simulateSampleBurst: () => void simulateConversionAction.run(),
     exportCsv: () => void exportCsvAction.run(),
-    createExperiment: async (createRequest: CreateTenantExperimentRequest) =>
-      Boolean(await createExperimentAction.run(createRequest)),
-    updateExperiment: async (targetKey: string, updatePayload: UpdateTenantExperimentRequest) =>
-      Boolean(await updateExperimentAction.run(targetKey, updatePayload)),
-    archiveExperiment: async (targetKey: string) =>
-      Boolean(await archiveExperimentAction.run(targetKey)),
-    restoreExperiment: async (targetKey: string) =>
-      Boolean(await restoreExperimentAction.run(targetKey)),
     applyRolloutControl: (
       action: ExperimentRolloutAction,
       rolloutPercentage: number | null,

@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] AuthProvider에서 SUPER_ADMIN 테넌트 범위 전환과 기능 플래그·OpenFeature A/B 변형 조회 로직을 분리해
 //   세션 라이프사이클과 권한/실험 설정 책임을 명확히 나눈다.
 // [동작] 액세스 토큰 또는 SUPER_ADMIN 선택 테넌트가 바뀔 때마다 /api/v1/capabilities를 조회해
 //   hasFeature 및 experimentVariant 판별 함수를 제공한다.
-// [확인] src/components/auth-provider.test.tsx 및 e2e/auth-and-navigation.spec.ts로 검증한다.
+// [확인] src/features/auth/components/auth-provider.test.tsx 및 e2e/auth-and-navigation.spec.ts로 검증한다.
 // [한계] 백엔드 capabilities 응답이 일시 실패할 경우 수동 재조회 시 기존 스냅샷을 보존한다.
 
 "use client";
@@ -19,7 +19,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiClient, type AuthSession, type CapabilitiesView } from "@/api/client";
 import type { SettlebookFeatureKey } from "@/api/types";
-import { DEFAULT_SETTLEBOOK_FEATURES } from "@/components/providers/feature-gate";
+import { DEFAULT_SETTLEBOOK_FEATURES } from "@/lib/feature-flags";
 
 interface CapabilitiesCacheEntry {
   readonly token: string;

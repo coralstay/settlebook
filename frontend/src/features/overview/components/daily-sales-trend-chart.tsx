@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] Recharts 시각화 설정을 대시보드 페이지 본문에서 분리해 데이터 조율과 차트 렌더링 책임을 나눈다.
 // [동작] 일별 시계열 배열이 비어 있으면 시뮬레이터 유도 빈 상태를, 데이터가 있으면 SERIES 한 곳에 정의한 3계열 막대를 그리고 범례도 같은 순서로 정렬한다(Recharts 3 기본값인 이름순 정렬을 쓰지 않음).
@@ -84,7 +84,7 @@ export function DailySalesTrendChart({ data }: { data: DailyChartPoint[] }) {
               <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid, #e2e8f0)" vertical={false} />
               <XAxis dataKey="date" tick={{ fontSize: 11, fill: "var(--chart-tick, #64748b)" }} axisLine={false} tickLine={false} />
               <YAxis
-                tickFormatter={(v: number) => formatCompactKrw(v)}
+                tickFormatter={(axisValue: number) => formatCompactKrw(axisValue)}
                 tick={{ fontSize: 11, fill: "var(--chart-tick, #64748b)" }}
                 axisLine={false}
                 tickLine={false}

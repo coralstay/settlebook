@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-15'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 복식부기 원장과 정산 대시보드 전반에서 정수 원화 금액, 만분율 수수료(bps), 시각 표기를
 //   일관된 한국 회계 표기법으로 통일해 가독성과 열 정렬을 유지한다.
@@ -15,26 +15,26 @@
 // [한계] 한국 원화(KRW) 정수 단위와 Asia/Seoul 시간대에 특화되어 있으며 다중 통화 포맷은 지원하지 않는다.
 
 export function formatKrw(value: number | null | undefined): string {
-  const n = typeof value === "number" && Number.isFinite(value) ? value : 0;
-  return `${Math.round(n).toLocaleString("ko-KR")}원`;
+  const numericValue = typeof value === "number" && Number.isFinite(value) ? value : 0;
+  return `${Math.round(numericValue).toLocaleString("ko-KR")}원`;
 }
 
 export function formatCompactKrw(value: number): string {
-  const n = typeof value === "number" && Number.isFinite(value) ? value : 0;
-  const abs = Math.abs(n);
-  const sign = n < 0 ? "-" : "";
-  if (abs >= 100_000_000) {
-    return `${sign}${(abs / 100_000_000).toFixed(2)}억`;
+  const numericValue = typeof value === "number" && Number.isFinite(value) ? value : 0;
+  const absoluteValue = Math.abs(numericValue);
+  const sign = numericValue < 0 ? "-" : "";
+  if (absoluteValue >= 100_000_000) {
+    return `${sign}${(absoluteValue / 100_000_000).toFixed(2)}억`;
   }
-  if (abs >= 10_000) {
-    return `${sign}${Math.round(abs / 10_000).toLocaleString("ko-KR")}만`;
+  if (absoluteValue >= 10_000) {
+    return `${sign}${Math.round(absoluteValue / 10_000).toLocaleString("ko-KR")}만`;
   }
-  return `${sign}${Math.round(abs).toLocaleString("ko-KR")}원`;
+  return `${sign}${Math.round(absoluteValue).toLocaleString("ko-KR")}원`;
 }
 
 export function formatBps(bps: number): string {
-  const n = typeof bps === "number" && Number.isFinite(bps) ? bps : 0;
-  return `${(n / 100).toFixed(2)}%`;
+  const numericValue = typeof bps === "number" && Number.isFinite(bps) ? bps : 0;
+  return `${(numericValue / 100).toFixed(2)}%`;
 }
 
 export function formatKstDateTime(iso: string | null | undefined): string {
@@ -67,6 +67,10 @@ export function todayKstIso(): string {
 export function monthStartKstIso(): string {
   const today = todayKstIso();
   return `${today.slice(0, 8)}01`;
+}
+
+export function isInvertedDateRange(fromDate: string, toDate: string): boolean {
+  return Boolean(fromDate && toDate && fromDate > toDate);
 }
 
 export function cn(...classes: (string | false | null | undefined)[]): string {

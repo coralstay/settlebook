@@ -5,13 +5,13 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-24'
+updated_date: '2026-12-25'
 ---
 
 # Settlebook 전체 문서 색인 (`docs/`)
 
 <!-- [왜] web_service 유형의 필수 설계·운영·보안·실측·참고 문서를 한곳에서 탐색하고 docsync v2 문서 매트릭스(docs_index)의 단일 진입점을 제공한다. -->
-<!-- [동작] 아키텍처 결정 기록(ADR 0001~0004), 상세 운영 가이드, 배포·런북·보안·기술 스택 추적·기계 실측·주간 리뷰·구 아카이브·참고 자료로의 상대 링크 표를 유지한다. -->
+<!-- [동작] 아키텍처 결정 기록(ADR 0001~0008), 상세 운영 가이드, 배포·런북·보안·기술 스택 추적·기계 실측·주간 리뷰·구 아카이브·참고 자료로의 상대 링크 표를 유지한다. -->
 <!-- [확인] ~/githubs/bin/docsync check --strict . 실행으로 모든 상대 링크 실존과 표 정합성을 검증한다. -->
 <!-- [한계] 개별 문서의 기계 실측 수치 생성과 원시 SHA-256 봉인은 각 생성기(docsync·scripts/)에 위임한다. -->
 
@@ -28,7 +28,7 @@ updated_date: '2026-12-24'
 | [ADR-0005: 모듈러 모놀리스 4컨텍스트 및 실험 경계](adr/0005-modular-monolith-and-experimentation-boundaries.md) | - | 정산 코어·인증/테넌트·성장/A/B·보안 감사 4경계 격리 및 순수 커널 도메인 이벤트 통신 규칙 |
 | [ADR-0006: 코드 복잡도·인지 부하 상한 기준 및 정적 게이트](adr/0006-code-complexity-and-cognitive-load-standards.md) | - | 백엔드 Checkstyle(`CC<=7`) 및 프론트엔드 ESLint(`TS<=7`/`TSX<=8`) 1차 학술·표준 근거와 영구 게이트 |
 | [ADR-0007: 전 계층 6계층 캐싱 전략·Key-Only 풀링·1초 Fail-Fast](adr/0007-end-to-end-caching-strategy.md) | - | 금융 `no-store`·ArchUnit 규칙 44/45·L4a Caffeine·L4b Valkey Key-Only 풀링·`1,000 ms` 읽기 차단 결정 |
-| [ADR-0008: 백엔드 DDD-1 4계층 및 프론트엔드 Bulletproof React F1 구조](adr/0008-ddd-and-bulletproof-react-structure.md) | - | 백엔드 `api/application/domain/infra`·ArchUnit 규칙 46~49·프론트엔드 `features/{components,hooks,model,index.ts}` 및 Eric Evans 계열 DDD 참조 링크 |
+| [ADR-0008: 백엔드 DDD-1 4계층 및 프론트엔드 Bulletproof React F1 구조](adr/0008-ddd-and-bulletproof-react-structure.md) | - | 백엔드 `api/application/domain/infra`·ArchUnit 규칙 46~52·프론트엔드 `features/{components,hooks,model,index.ts}`·아키텍처 18규칙 및 Eric Evans 계열 DDD 참조 링크 |
 
 ## 2. 배포 · 지속적 통합/전달 · 운영 · 보안 · 기술 스택
 
@@ -44,7 +44,7 @@ updated_date: '2026-12-24'
 | [운영 장애 대응 아키텍처 및 런북](runbooks/incident-response.md) | `runbook` | 심각도 `SEV-1~SEV-3`·목표 복구 시간(`RTO`)/시점(`RPO`), 결정 트리, Cloud Run·외부 회계·3자 대사·Cloud SQL·WIF·비용 6대 장애 복구 절차 및 사후 회고 양식 |
 | [적용 도구 및 명령줄 인터페이스 인벤토리](runbooks/applied-tools-and-cli-inventory.md) | - | `terraform`, `tflint`, `checkov`, `trivy`, `infracost`, `gitleaks`, `actionlint`, `source-header` 적용 목록 및 로컬 검증 명령 |
 | [OWASP Top 10 · API Security 감사 및 조치 리포트](security/owasp-audit-report.md) | `security` | `OWASP Top 10:2021`·`API Security Top 10:2023`·`STRIDE` 감사 취약점 6건(F1~F6) 조치 및 검증 결과 |
-| [기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브](tech-stack/README.md) | `tech_stack` | 63종 기술 5개 영역([백엔드·데이터](tech-stack/01-backend-and-data.md), [프론트엔드](tech-stack/02-frontend.md), [인프라·CD](tech-stack/03-infra-and-cd.md), [CI·보안·품질](tech-stack/04-ci-security-and-quality.md), [관측성](tech-stack/05-observability.md)) 및 정본 [`catalog.json`](tech-stack/catalog.json) |
+| [기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브](tech-stack/README.md) | `tech_stack` | 65종 기술 5개 영역([백엔드·데이터](tech-stack/01-backend-and-data.md), [프론트엔드](tech-stack/02-frontend.md), [인프라·CD](tech-stack/03-infra-and-cd.md), [CI·보안·품질](tech-stack/04-ci-security-and-quality.md), [관측성](tech-stack/05-observability.md)) 및 정본 [`catalog.json`](tech-stack/catalog.json) |
 
 ## 3. 기계 실측 검증 · 동시성 실험 · 운영 리포트 · 참고 자료
 

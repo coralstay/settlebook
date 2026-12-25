@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 세션 목록 표시 UI를 상태 조율 훅과 분리해 순수하고 테스트 가능한 컴포넌트로 유지한다.
 // [동작] ActiveSessionView 배열을 받아 기기 요약·IP·발급/만료 시각과 개별 폐기·모든 기기 로그아웃 버튼을 표시한다.
-// [확인] src/components/account-security-modal.test.tsx 및 e2e/account-security.spec.ts로 검증한다.
+// [확인] src/features/security/components/account-security-modal.test.tsx 및 e2e/account-security.spec.ts로 검증한다.
 // [한계] 실제 리프레시 토큰 패밀리 폐기는 백엔드 /api/v1/auth/sessions 엔드포인트가 수행한다.
 
 "use client";

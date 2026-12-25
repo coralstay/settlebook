@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 외부 유료 분석 SDK 없이도 클릭·스크롤 깊이·분노 클릭(rage click)·전환 태그를 수집하되,
 //   입력 폼 텍스트·이메일·쿼리스트링 같은 개인정보와 localStorage 의존을 구조적으로 배제해야 한다.
@@ -56,9 +56,9 @@ export function classifyViewportBucket(widthPx: number): UxViewportBucket {
   return "DESKTOP";
 }
 
-export function sanitizeTrackToken(raw: string | null | undefined, maxLen: number): string | null {
+export function sanitizeTrackToken(raw: string | null | undefined, maxLength: number): string | null {
   if (!raw) return null;
-  const cleaned = raw.trim().replace(SAFE_TOKEN_RE, "-").slice(0, maxLen);
+  const cleaned = raw.trim().replace(SAFE_TOKEN_RE, "-").slice(0, maxLength);
   return cleaned.length > 0 ? cleaned : null;
 }
 

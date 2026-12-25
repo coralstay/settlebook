@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] reconciliation/page.tsx에서 1계층 대사 이력 조회와 실행 상태 부수효과를 분리해
 //   페이지 컴포넌트를 3계층 탭·결과 시각화 렌더링에 집중시킨다.
@@ -19,8 +19,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiClient, type ReconciliationRunView } from "@/api/client";
 import { useAuth } from "@/features/auth";
+import { useStableAccessToken } from "@/hooks/use-stable-access-token";
+import { toErrorMessage } from "@/lib/errors";
 import { formatKrw, todayKstIso } from "@/lib/format";
-import { useStableAccessToken } from "@/lib/use-stable-access-token";
 
 export type ReconciliationTabId = "tier1" | "external" | "accounting";
 
@@ -42,7 +43,7 @@ export function useReconciliationConsole() {
     try {
       setReconciliationRuns(await apiClient.listReconciliations(accessToken));
     } catch (error) {
-      notify("error", error instanceof Error ? error.message : "대사 이력 조회에 실패했습니다.");
+      notify("error", toErrorMessage(error, "대사 이력 조회에 실패했습니다."));
     } finally {
       setLoading(false);
     }
@@ -59,7 +60,7 @@ export function useReconciliationConsole() {
         if (!cancelled) setReconciliationRuns(loadedRuns);
       })
       .catch((error: unknown) => {
-        if (!cancelled) notify("error", error instanceof Error ? error.message : "대사 이력 조회에 실패했습니다.");
+        if (!cancelled) notify("error", toErrorMessage(error, "대사 이력 조회에 실패했습니다."));
       });
     return () => {
       cancelled = true;
@@ -77,7 +78,7 @@ export function useReconciliationConsole() {
       );
       await loadRuns();
     } catch (error) {
-      notify("error", error instanceof Error ? error.message : "3자 차액 대사 실행에 실패했습니다.");
+      notify("error", toErrorMessage(error, "3자 차액 대사 실행에 실패했습니다."));
     } finally {
       setRunning(false);
     }

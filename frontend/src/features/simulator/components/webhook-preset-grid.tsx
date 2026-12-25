@@ -5,12 +5,12 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] 4개 고정 웹훅 프리셋을 데이터 테이블(STATIC_WEBHOOK_PRESETS)로 선언해 중복 버튼 분기를 제거하고
 //   컴포넌트의 순환 복잡도를 5 이하로 낮춘다.
 // [동작] 각 프리셋 클릭 시 표준 WebhookDispatchParams를 구성해 onDispatch 콜백으로 전달한다.
-// [확인] src/app/simulator/page.test.tsx 및 e2e/operations.spec.ts로 검증한다.
+// [확인] src/app/labs/simulator/page.test.tsx 및 e2e/operations.spec.ts로 검증한다.
 // [한계] 직전 주문 취소 버튼은 완료 주문을 최소 1회 발송한 뒤에만 활성화된다.
 
 "use client";

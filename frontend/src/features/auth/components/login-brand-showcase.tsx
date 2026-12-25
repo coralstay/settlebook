@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] LoginScreen(311줄)에서 정적 브랜드·아키텍처 신뢰 패널을 분리해 로그인 폼과 정적 소개 UI의 책임을 나눈다.
 // [동작] 4대 핵심 아키텍처 카드와 서울 리전 기술 스택 푸터를 순수 프레젠테이션 컴포넌트로 렌더링한다.
-// [확인] src/components/login-screen.test.tsx 및 npm --prefix frontend run verify로 검증한다.
+// [확인] src/features/auth/components/login-screen.test.tsx 및 npm --prefix frontend run verify로 검증한다.
 // [한계] 데스크톱 브레이크포인트(lg) 이상에서만 표시되며 상태나 이벤트를 갖지 않는다.
 
 import { BookCheck, Cloud, ShieldCheck, Zap } from "lucide-react";

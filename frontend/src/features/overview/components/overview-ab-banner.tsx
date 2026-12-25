@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] app/page.tsx에서 OpenFeature A/B 실험 슬롯 분기와 API 리비전 배지 렌더링을 분리해
 //   대시보드 페이지의 조건 분기를 줄이고 실험 UI 경계를 명확히 한다.
@@ -21,7 +21,7 @@ import { Gauge, Scale } from "lucide-react";
 interface OverviewAbBannerProps {
   readonly variant: string;
   readonly revision: unknown;
-  readonly effectiveFeeRatePct: string;
+  readonly effectiveFeeRatePercent: string;
   readonly latestReconStatus: string | null;
   readonly showReconciliationCta: boolean;
   readonly observeVisibility: (element: HTMLElement | null) => void;
@@ -34,7 +34,7 @@ function resolveRevisionText(revision: unknown): string | null {
 export function OverviewAbBanner({
   variant,
   revision,
-  effectiveFeeRatePct,
+  effectiveFeeRatePercent,
   latestReconStatus,
   showReconciliationCta,
   observeVisibility,
@@ -58,7 +58,7 @@ export function OverviewAbBanner({
             )}
           </div>
           <p className="text-sm font-semibold text-slate-900">
-            실효 공제율 {effectiveFeeRatePct}% · 최근 3자 대사 상태{" "}
+            실효 공제율 {effectiveFeeRatePercent}% · 최근 3자 대사 상태{" "}
             <span className="text-indigo-700">{latestReconStatus ?? "미실행"}</span>
           </p>
           <p className="text-xs text-slate-600">
@@ -104,7 +104,7 @@ export function OverviewAbBanner({
     >
       <span>
         OpenFeature A/B · <strong className="text-slate-900">control</strong> · 당월 실효 공제율{" "}
-        {effectiveFeeRatePct}%
+        {effectiveFeeRatePercent}%
       </span>
       <Link
         href="/reconciliation"

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-25'
 // ---
 // [왜] UxTelemetryProvider에서 DOM 전역 이벤트 리스너와 라우트 전환 효과 함수를 독립 훅으로 분리해
 //   각 함수의 복잡도와 줄 수를 낮춘다.
@@ -27,7 +27,7 @@ import {
   RageClickDetector,
   type ScrollMilestone,
 } from "@/lib/ux-telemetry/tracker";
-import { subscribeWebVitals } from "@/lib/ux-telemetry/web-vitals";
+import { subscribeWebVitals } from "@/features/analytics/model/web-vitals";
 
 const FLUSH_INTERVAL_MS = 6_000;
 
