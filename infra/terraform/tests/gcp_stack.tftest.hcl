@@ -34,6 +34,14 @@ override_resource {
   }
 }
 
+override_resource {
+  target          = google_compute_security_policy.settlebook_waf
+  override_during = plan
+  values = {
+    id = "projects/settlebook-test/global/securityPolicies/settlebook-waf-policy"
+  }
+}
+
 variables {
   project_id = "settlebook-test"
   region     = "asia-northeast3"
@@ -354,5 +362,145 @@ run "reject_malformed_frontend_cdn_host" {
 
   expect_failures = [
     var.frontend_cdn_host,
+  ]
+}
+
+run "tier1_standard_ha_scale_out_and_valkey" {
+  command = plan
+
+  variables {
+    capacity_tier                 = "tier1"
+    frontend_cdn_host             = "cdn.settlebook.example"
+    enable_demo_profile           = false
+    restrict_internal_run_invoker = true
+    db_deletion_protection        = true
+    cloud_run_deletion_protection = true
+    monthly_budget_amount         = 400
+  }
+
+  assert {
+    condition = (
+      google_cloud_run_v2_service.api[0].template[0].scaling[0].min_instance_count == 2
+      && google_cloud_run_v2_service.api[0].template[0].scaling[0].max_instance_count == 10
+      && google_cloud_run_v2_service.api[0].template[0].containers[0].resources[0].limits["cpu"] == "2"
+      && google_cloud_run_v2_service.api[0].template[0].containers[0].resources[0].limits["memory"] == "2Gi"
+      && !google_cloud_run_v2_service.api[0].template[0].containers[0].resources[0].cpu_idle
+      && google_cloud_run_v2_service.web[0].template[0].scaling[0].min_instance_count == 2
+      && google_cloud_run_v2_service.web[0].template[0].scaling[0].max_instance_count == 10
+      && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "HIKARI_MAX_POOL_SIZE"]) == "8"
+      && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "SETTLEBOOK_CACHE_L2_PROVIDER"]) == "valkey"
+    )
+    error_message = "tier1은 Cloud Run min=2/max=10, 2 vCPU/2 GiB, cpu_idle=false, HIKARI_MAX_POOL_SIZE=8, 중앙 Valkey 단일 계층 환경변수를 구성해야 합니다."
+  }
+
+  assert {
+    condition = (
+      length(google_compute_url_map.frontend_cdn) == 1
+      && length(google_compute_security_policy.settlebook_waf) == 1
+      && google_compute_backend_service.web_cdn_origin[0].security_policy != null
+      && length(google_memorystore_instance.valkey) == 1
+      && google_memorystore_instance.valkey[0].engine_version == "VALKEY_8_0"
+      && google_memorystore_instance.valkey[0].mode == "CLUSTER_DISABLED"
+      && google_memorystore_instance.valkey[0].shard_count == 1
+      && google_memorystore_instance.valkey[0].replica_count == 1
+      && google_memorystore_instance.valkey[0].engine_configs["maxmemory-policy"] == "volatile-lru"
+      && google_memorystore_instance.valkey[0].transit_encryption_mode == "SERVER_AUTHENTICATION"
+      && google_memorystore_instance.valkey[0].zone_distribution_config[0].mode == "MULTI_ZONE"
+      && length(google_network_connectivity_service_connection_policy.valkey_psc_policy) == 1
+    )
+    error_message = "tier1은 Cloud CDN + Cloud Armor 부착 및 Memorystore for Valkey 8.0 MULTI_ZONE HA(volatile-lru, TLS)와 PSC 정책을 생성해야 합니다."
+  }
+
+  assert {
+    condition = (
+      google_sql_database_instance.postgres.settings[0].edition == "ENTERPRISE"
+      && google_sql_database_instance.postgres.settings[0].tier == "db-custom-2-8192"
+      && google_sql_database_instance.postgres.settings[0].availability_type == "REGIONAL"
+      && google_sql_database_instance.postgres.settings[0].disk_size == 100
+      && google_sql_database_instance.postgres.settings[0].disk_autoresize_limit == 500
+      && length(google_sql_database_instance.postgres_read_pool) == 0
+      && length(google_monitoring_alert_policy.cost_scale_down_candidate) == 1
+    )
+    error_message = "tier1은 Cloud SQL db-custom-2-8192 REGIONAL HA(100~500GB)와 비용 스케일다운 경보를 생성하고 Read Pool은 비활성으로 유지해야 합니다."
+  }
+}
+
+run "tier2_enterprise_plus_pooling_read_pool_and_valkey_cluster" {
+  command = plan
+
+  variables {
+    capacity_tier                    = "tier2"
+    frontend_cdn_host                = "cdn.settlebook.example"
+    valkey_shard_count_override      = 4
+    db_read_pool_node_count_override = 6
+    monthly_budget_amount            = 1800
+  }
+
+  assert {
+    condition = (
+      google_cloud_run_v2_service.api[0].template[0].scaling[0].min_instance_count == 4
+      && google_cloud_run_v2_service.api[0].template[0].scaling[0].max_instance_count == 30
+      && google_cloud_run_v2_service.api[0].template[0].containers[0].resources[0].limits["memory"] == "4Gi"
+      && length(google_memorystore_instance.valkey) == 1
+      && google_memorystore_instance.valkey[0].mode == "CLUSTER"
+      && google_memorystore_instance.valkey[0].shard_count == 4
+      && google_memorystore_instance.valkey[0].replica_count == 2
+      && google_sql_database_instance.postgres.settings[0].edition == "ENTERPRISE_PLUS"
+      && google_sql_database_instance.postgres.settings[0].tier == "db-perf-optimized-N-4"
+      && google_sql_database_instance.postgres.settings[0].availability_type == "REGIONAL"
+      && one(google_sql_database_instance.postgres.settings[0].connection_pool_config).connection_pooling_enabled
+      && google_sql_database_instance.postgres.settings[0].data_cache_config[0].data_cache_enabled
+      && length(google_sql_database_instance.postgres_read_pool) == 1
+      && google_sql_database_instance.postgres_read_pool[0].instance_type == "READ_POOL_INSTANCE"
+      && google_sql_database_instance.postgres_read_pool[0].node_count == 6
+      && !google_sql_database_instance.postgres_read_pool[0].settings[0].ip_configuration[0].ipv4_enabled
+    )
+    error_message = "tier2는 Cloud Run max=30, Valkey CLUSTER(4샤드), Cloud SQL Enterprise Plus 내장 커넥션 풀링·Data Cache·비공개 Read Pool(6노드)을 구성해야 합니다."
+  }
+}
+
+run "safe_compute_scale_down_preserving_disk_size" {
+  command = plan
+
+  variables {
+    capacity_tier            = "tier1"
+    db_disk_size_gb_override = 200
+    monthly_budget_amount    = 400
+  }
+
+  assert {
+    condition = (
+      google_sql_database_instance.postgres.settings[0].tier == "db-custom-2-8192"
+      && google_sql_database_instance.postgres.settings[0].disk_size == 200
+      && google_sql_database_instance.postgres.settings[0].disk_autoresize_limit == 500
+      && length(google_sql_database_instance.postgres_read_pool) == 0
+      && google_cloud_run_v2_service.api[0].template[0].scaling[0].max_instance_count == 10
+    )
+    error_message = "tier2에서 tier1로 비용 스케일다운 시 db_disk_size_gb_override=200을 유지해 디스크 축소 재기동 없이 컴퓨트·Read Pool만 축소할 수 있어야 합니다."
+  }
+}
+
+run "reject_unknown_capacity_tier" {
+  command = plan
+
+  variables {
+    capacity_tier = "tier99"
+  }
+
+  expect_failures = [
+    var.capacity_tier,
+  ]
+}
+
+run "reject_multi_shard_in_tier1_non_cluster" {
+  command = plan
+
+  variables {
+    capacity_tier               = "tier1"
+    valkey_shard_count_override = 2
+  }
+
+  expect_failures = [
+    google_memorystore_instance.valkey,
   ]
 }

@@ -9,9 +9,17 @@ check "serverless_scale_to_zero_and_isolation" {
       && length(google_cloud_run_v2_service.simulator) == 1
       && length(google_container_cluster.autopilot) == 0
       && length(google_compute_global_address.ingress_ip) == 0
-      && length(google_compute_security_policy.settlebook_waf) == 0
     )
-    error_message = "serverless mode must provision exactly 3 Cloud Run services and zero GKE/static-IP/Cloud Armor resources."
+    error_message = "serverless mode must provision exactly 3 Cloud Run services and zero GKE/static-IP resources."
+  }
+
+  assert {
+    condition = var.deploy_mode != "serverless" || var.capacity_tier != "tier0" || (
+      length(google_compute_security_policy.settlebook_waf) == 0
+      && length(google_memorystore_instance.valkey) == 0
+      && length(google_sql_database_instance.postgres_read_pool) == 0
+    )
+    error_message = "tier0 serverless guardrail must provision zero Cloud Armor, Memorystore Valkey, and Read Pool resources."
   }
 
   assert {
@@ -24,7 +32,7 @@ check "serverless_scale_to_zero_and_isolation" {
   }
 
   assert {
-    condition = var.deploy_mode != "serverless" || (
+    condition = var.deploy_mode != "serverless" || var.capacity_tier != "tier0" || (
       google_cloud_run_v2_service.web[0].template[0].scaling[0].min_instance_count == 0
       && google_cloud_run_v2_service.api[0].template[0].scaling[0].min_instance_count == 0
       && google_cloud_run_v2_service.simulator[0].template[0].scaling[0].min_instance_count == 0
@@ -32,7 +40,7 @@ check "serverless_scale_to_zero_and_isolation" {
       && google_cloud_run_v2_service.api[0].template[0].containers[0].resources[0].cpu_idle
       && google_cloud_run_v2_service.simulator[0].template[0].containers[0].resources[0].cpu_idle
     )
-    error_message = "All Cloud Run services must stay scale-to-zero (min_instance_count = 0, cpu_idle = true)."
+    error_message = "tier0 Cloud Run services must stay scale-to-zero (min_instance_count = 0, cpu_idle = true)."
   }
 }
 
@@ -42,18 +50,17 @@ check "cloudsql_private_durability_and_connection_budget" {
       !google_sql_database_instance.postgres.settings[0].ip_configuration[0].ipv4_enabled
       && google_sql_database_instance.postgres.settings[0].ip_configuration[0].ssl_mode == "ENCRYPTED_ONLY"
       && google_sql_database_instance.postgres.settings[0].backup_configuration[0].point_in_time_recovery_enabled
-      && google_sql_database_instance.postgres.settings[0].disk_size <= 20
+      && (var.capacity_tier != "tier0" || google_sql_database_instance.postgres.settings[0].disk_size <= 20)
     )
-    error_message = "Cloud SQL must remain private-IP-only, TLS-only, PITR-enabled, and <= 20 GB disk."
+    error_message = "Cloud SQL must remain private-IP-only, TLS-only, PITR-enabled, and <= 20 GB disk in tier0."
   }
 
   assert {
     condition = (
       var.deploy_mode != "serverless"
-      || var.db_tier != "db-f1-micro"
-      || (google_cloud_run_v2_service.api[0].template[0].scaling[0].max_instance_count * 4 + 2 <= 25)
+      || (google_cloud_run_v2_service.api[0].template[0].scaling[0].max_instance_count * local.active_capacity_profile.hikari_max_pool_size + 2 <= local.active_capacity_profile.db_max_connections_budget)
     )
-    error_message = "API max instances * HikariCP pool (4) + headroom (2) must stay within db-f1-micro 25-connection limit."
+    error_message = "API max instances * HikariCP pool + headroom (2) must stay within active tier Cloud SQL connection budget."
   }
 }
 
