@@ -389,6 +389,7 @@ run "tier1_standard_ha_scale_out_and_valkey" {
       && google_cloud_run_v2_service.web[0].template[0].scaling[0].max_instance_count == 10
       && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "HIKARI_MAX_POOL_SIZE"]) == "8"
       && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "SETTLEBOOK_CACHE_L2_PROVIDER"]) == "valkey"
+      && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "SETTLEBOOK_CACHE_L2_CLUSTER_ENABLED"]) == "false"
     )
     error_message = "tier1은 Cloud Run min=2/max=10, 2 vCPU/2 GiB, cpu_idle=false, HIKARI_MAX_POOL_SIZE=8, 중앙 Valkey 단일 계층 환경변수를 구성해야 합니다."
   }
@@ -445,6 +446,7 @@ run "tier2_enterprise_plus_pooling_read_pool_and_valkey_cluster" {
       && google_memorystore_instance.valkey[0].mode == "CLUSTER"
       && google_memorystore_instance.valkey[0].shard_count == 4
       && google_memorystore_instance.valkey[0].replica_count == 2
+      && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "SETTLEBOOK_CACHE_L2_CLUSTER_ENABLED"]) == "true"
       && google_sql_database_instance.postgres.settings[0].edition == "ENTERPRISE_PLUS"
       && google_sql_database_instance.postgres.settings[0].tier == "db-perf-optimized-N-4"
       && google_sql_database_instance.postgres.settings[0].availability_type == "REGIONAL"

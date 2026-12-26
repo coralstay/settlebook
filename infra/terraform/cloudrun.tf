@@ -258,6 +258,8 @@ resource "google_cloud_run_v2_service" "api" {
         for_each = local.enable_valkey_cache ? [
           { name = "SETTLEBOOK_CACHE_L2_PROVIDER", value = "valkey" },
           { name = "SETTLEBOOK_CACHE_L2_URI", value = local.valkey_primary_uri },
+          { name = "SETTLEBOOK_CACHE_L2_CLUSTER_ENABLED", value = tostring(local.active_capacity_profile.valkey_mode == "CLUSTER") },
+          { name = "SETTLEBOOK_CACHE_L2_CA_CERT_PEM", value = local.valkey_ca_cert_pem },
         ] : []
         content {
           name  = env.value.name
