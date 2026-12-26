@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 외부 배달 플랫폼 웹훅(/webhooks/**), OpenAPI 문서(/v3/api-docs/**), 콘솔 REST API(/api/v1/**)는
 //   서로 다른 인증 수단과 콘텐츠 보안 정책을 요구하므로 3개 필터 체인으로 격리하고, 모든 응답에 OWASP·KISA 기준
@@ -19,6 +19,7 @@
 
 package com.settlebook.api.config;
 
+import com.settlebook.api.security.application.AccessTokenPrincipalVerifier;
 import com.settlebook.api.security.infra.filter.ApiRateLimitFilter;
 import com.settlebook.api.security.infra.filter.JwtTenantContextFilter;
 import com.settlebook.api.security.infra.config.RateLimitProperties;
@@ -93,6 +94,23 @@ public class SecurityConfig {
 	}
 
 	@Bean
+	JwtTenantContextFilter jwtTenantContextFilter(
+		AccessTokenPrincipalVerifier accessTokenPrincipalVerifier,
+		MeterRegistry meterRegistry
+	) {
+		return new JwtTenantContextFilter(accessTokenPrincipalVerifier, meterRegistry);
+	}
+
+	@Bean
+	FilterRegistrationBean<JwtTenantContextFilter> disableAutoServletRegistrationForJwtTenantFilter(
+		JwtTenantContextFilter jwtTenantContextFilter
+	) {
+		FilterRegistrationBean<JwtTenantContextFilter> registration = new FilterRegistrationBean<>(jwtTenantContextFilter);
+		registration.setEnabled(false);
+		return registration;
+	}
+
+	@Bean
 	@Order(1)
 	SecurityFilterChain webhookSecurityFilterChain(
 		HttpSecurity http,
@@ -120,6 +138,8 @@ public class SecurityConfig {
 	@Order(2)
 	SecurityFilterChain swaggerDocsSecurityFilterChain(
 		HttpSecurity http,
+		ApiRateLimitFilter apiRateLimitFilter,
+		JwtTenantContextFilter jwtTenantFilter,
 		@Value("${settlebook.security.public-docs-enabled:true}") boolean publicDocsEnabled
 	) throws Exception {
 		return http
@@ -136,13 +156,18 @@ public class SecurityConfig {
 			})
 			.oauth2ResourceServer(oauth2 -> oauth2
 				.jwt(jwt -> jwt.jwtAuthenticationConverter(roleJwtAuthenticationConverter())))
+			.addFilterBefore(apiRateLimitFilter, BearerTokenAuthenticationFilter.class)
+			.addFilterAfter(jwtTenantFilter, BearerTokenAuthenticationFilter.class)
 			.build();
 	}
 
 	@Bean
 	@Order(3)
-	SecurityFilterChain apiSecurityFilterChain(HttpSecurity http, ApiRateLimitFilter apiRateLimitFilter) throws Exception {
-		var jwtTenantFilter = new JwtTenantContextFilter();
+	SecurityFilterChain apiSecurityFilterChain(
+		HttpSecurity http,
+		ApiRateLimitFilter apiRateLimitFilter,
+		JwtTenantContextFilter jwtTenantFilter
+	) throws Exception {
 		return http
 			.cors(Customizer.withDefaults())
 			.csrf(csrf -> csrf.disable())
