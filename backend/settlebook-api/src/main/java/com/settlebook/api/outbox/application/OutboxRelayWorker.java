@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] BYPASSRLS 권한 없이 다중 파드·스레드 환경에서 아웃박스 전표 이벤트를 교착·중복 없이 발행하고, 재시도·사서함 규칙은 OutboxMessage 도메인에 위임한다.
-// [동작] 활성 고객사별로 짧은 행 수준 보안 트랜잭션에서 OutboxMessageRepository로 배치 선점 후, 트랜잭션 밖에서 발행하고
-//   브로커 발행 실패와 발행 후 데이터베이스 상태 저장 실패를 분리 격리해 이미 발행된 행의 오판 사서함 이동을 차단한다.
-// [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest(8스레드 동시 경합), M3PubSubEmulatorIntegrationTest, ArchitectureBoundaryTest로 검증했다.
-// [한계] 30초 임대 시간 초과 후 워커가 뒤늦게 발행을 완료하면 최소 1회(at-least-once) 중복 전달이 가능해 소비자 멱등성이 필요하다.
+// [동작] 활성 고객사별로 짧은 행 수준 보안 트랜잭션에서 OutboxMessageRepository로 배치(90초 임대) 선점 후 트랜잭션 밖에서 발행하며,
+//   인라인 시간 예산 초과 시 미처리 행은 releaseLeaseForImmediateRetry로 즉시 반납하고 브로커 실패와 DB 완료 실패를 분리 격리한다.
+// [확인] M3EndToEndPipelineIntegrationTest, M3HardeningAndEdgeCaseTest, ServerlessInlineOutboxListenerTest, ArchitectureBoundaryTest로 검증했다.
+// [한계] 90초 임대 시간 초과 후 워커가 뒤늦게 발행을 완료하면 최소 1회(at-least-once) 중복 전달이 가능해 소비자 멱등성이 필요하다.
 
 package com.settlebook.api.outbox.application;
 
@@ -44,7 +44,7 @@ public class OutboxRelayWorker {
 
 	private static final int BATCH_SIZE = 50;
 	private static final int MAX_RETRIES = 5;
-	private static final long CLAIM_LEASE_SECONDS = 30L;
+	private static final long CLAIM_LEASE_SECONDS = 90L;
 	private static final Duration DEFER_BACKOFF = Duration.ofSeconds(30L);
 
 	private final OutboxMessageRepository outboxRepository;
@@ -64,23 +64,66 @@ public class OutboxRelayWorker {
 	}
 
 	public int relayPendingForTenant(@NonNull UUID tenantId) {
+		return relayPendingForTenantBounded(tenantId, BATCH_SIZE, Long.MAX_VALUE);
+	}
+
+	public int relayPendingForTenantBounded(
+		@NonNull UUID tenantId,
+		int requestedBatchSize,
+		long timeBudgetMillis
+	) {
+		int effectiveBatchSize = Math.clamp(requestedBatchSize, 1, BATCH_SIZE);
+		long deadlineNanos = timeBudgetMillis == Long.MAX_VALUE
+			? Long.MAX_VALUE
+			: System.nanoTime() + Math.max(100L, timeBudgetMillis) * 1_000_000L;
 		OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 		OffsetDateTime leaseUntil = now.plusSeconds(CLAIM_LEASE_SECONDS);
 
 		// Phase 1: Atomically claim PENDING rows inside a short RLS transaction
 		List<VoucherCreatedEvent> claimed = tenantTransactionExecutor.executeAsTenant(
 			tenantId,
-			() -> outboxRepository.claimPendingBatch(BATCH_SIZE, now, leaseUntil)
+			() -> outboxRepository.claimPendingBatch(effectiveBatchSize, now, leaseUntil)
 		);
 
 		int publishedCount = 0;
 		// Phase 2: Publish OUTSIDE database transaction so network I/O never holds HikariCP connections
-		for (VoucherCreatedEvent event : claimed) {
+		for (int itemIndex = 0; itemIndex < claimed.size(); itemIndex++) {
+			VoucherCreatedEvent event = claimed.get(itemIndex);
+			if (itemIndex > 0 && System.nanoTime() >= deadlineNanos) {
+				releaseUnprocessedLease(tenantId, claimed.subList(itemIndex, claimed.size()));
+				break;
+			}
 			if (relayClaimedEvent(tenantId, event)) {
 				publishedCount++;
 			}
 		}
 		return publishedCount;
+	}
+
+	private void releaseUnprocessedLease(UUID tenantId, List<VoucherCreatedEvent> unattemptedEvents) {
+		if (unattemptedEvents.isEmpty()) {
+			return;
+		}
+		OffsetDateTime immediateRetryAt = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
+		try {
+			tenantTransactionExecutor.runAsTenant(tenantId, () -> {
+				for (VoucherCreatedEvent event : unattemptedEvents) {
+					outboxRepository.findByIdForUpdate(event.outboxEventId()).ifPresent(message -> {
+						if (message.status() == OutboxStatus.PENDING) {
+							message.releaseLeaseForImmediateRetry(immediateRetryAt);
+							outboxRepository.saveState(message);
+						}
+					});
+				}
+			});
+		} catch (Exception dbEx) {
+			log.error(
+				"Failed to release inline outbox lease batch for tenantId={} count={}: {}",
+				tenantId,
+				unattemptedEvents.size(),
+				dbEx.getMessage()
+			);
+		}
 	}
 
 	private boolean relayClaimedEvent(UUID tenantId, VoucherCreatedEvent event) {

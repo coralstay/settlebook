@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 중복·지연 배달 웹훅이 유입되어도 원장 이중 기장과 회계 전표 누락 없이 고객사 격리 상태로 원자 반영하고,
 //   마감된 회계 기간의 과거 정산을 변조하지 않으면서 지연 취소를 개방 영업일로 안전하게 역분개해야 한다.
@@ -118,7 +118,7 @@ public class DeliveryEventIngestionService {
 			return IngestionOutcome.duplicateIgnored(tenantId, deliveryCommand, rawEventDate);
 		}
 
-		acquireIngestionLocks(tenantId, storeId, deliveryCommand, resolvedRule.spec());
+		acquireIngestionLocks(tenantId, storeId, businessDate, deliveryCommand, resolvedRule.spec());
 		return dispatchOrderEvent(tenantId, storeId, rawEventId, businessDate, deliveryCommand, resolvedRule, now);
 	}
 
@@ -136,13 +136,14 @@ public class DeliveryEventIngestionService {
 	private void acquireIngestionLocks(
 		UUID tenantId,
 		UUID storeId,
+		LocalDate businessDate,
 		NormalizedDeliveryCommand deliveryCommand,
 		SettlementRuleSpec ruleSpec
 	) {
 		tenantTransactionExecutor.acquireSharedAdvisoryXactLock("accounting-period:" + tenantId);
 		boolean needsStoreLock = deliveryCommand.eventType() == NormalizedDeliveryCommand.EventType.ORDER_CANCELLED
 			|| ruleSpec.royaltyPolicy().type() == SettlementRuleSpec.RoyaltyType.TIERED_PROGRESSIVE
-			|| ingestionRepository.hasAnyTieredProgressiveRule(tenantId);
+			|| ingestionRepository.hasTieredProgressiveRuleEffectiveInMonth(tenantId, businessDate);
 		if (needsStoreLock) {
 			ingestionRepository.lockStoreForNoKeyUpdate(storeId);
 		}

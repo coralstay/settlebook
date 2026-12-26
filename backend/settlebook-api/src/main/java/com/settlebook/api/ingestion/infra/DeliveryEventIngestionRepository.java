@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] DDD(NormalizedOrder 도메인 규칙) + JPA(단건 매장/주문 조회·잠금 및 상태 전이) + jOOQ(PostgreSQL FOR NO KEY UPDATE·집합 집계·ON CONFLICT 업서트)
 //   책임 분리를 명확히 적용해 단건 쓰기 일관성과 대량 집계·프로젝션 성능을 동시에 확보한다.
@@ -34,9 +34,11 @@ import com.settlebook.api.ingestion.domain.NormalizedDeliveryCommand;
 import com.settlebook.api.ingestion.domain.NormalizedOrder;
 import com.settlebook.api.kernel.MoneyKrw;
 import com.settlebook.api.kernel.OrderStatus;
+import com.settlebook.api.settlement.domain.engine.SettlementCalculationEngine;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
@@ -61,7 +63,17 @@ public class DeliveryEventIngestionRepository {
 	private final OrderCancellationEventJpaRepository orderCancellationEventJpaRepository;
 	private final DSLContext dsl;
 
-	public boolean hasAnyTieredProgressiveRule(UUID tenantId) {
+	public boolean hasTieredProgressiveRuleEffectiveInMonth(UUID tenantId, LocalDate businessDate) {
+		OffsetDateTime monthStartUtc = businessDate.withDayOfMonth(1)
+			.atStartOfDay(SettlementCalculationEngine.KOREA_ZONE)
+			.toOffsetDateTime()
+			.withOffsetSameInstant(ZoneOffset.UTC);
+		OffsetDateTime nextMonthStartUtc = businessDate.withDayOfMonth(1)
+			.plusMonths(1)
+			.atStartOfDay(SettlementCalculationEngine.KOREA_ZONE)
+			.toOffsetDateTime()
+			.withOffsetSameInstant(ZoneOffset.UTC);
+		var newerRule = TENANT_SETTLEMENT_RULES.as("newer_rule");
 		Field<String> royaltyType = DSL.jsonbGetAttributeAsText(
 			DSL.jsonbGetAttribute(TENANT_SETTLEMENT_RULES.RULE_SPEC, "royaltyPolicy"),
 			"type"
@@ -71,6 +83,20 @@ public class DeliveryEventIngestionRepository {
 				.from(TENANT_SETTLEMENT_RULES)
 				.where(TENANT_SETTLEMENT_RULES.TENANT_ID.eq(tenantId))
 				.and(royaltyType.eq("TIERED_PROGRESSIVE"))
+				.and(TENANT_SETTLEMENT_RULES.EFFECTIVE_FROM.lt(nextMonthStartUtc))
+				.andNotExists(
+					dsl.selectOne()
+						.from(newerRule)
+						.where(newerRule.TENANT_ID.eq(tenantId))
+						.and(newerRule.EFFECTIVE_FROM.le(monthStartUtc))
+						.and(
+							newerRule.EFFECTIVE_FROM.gt(TENANT_SETTLEMENT_RULES.EFFECTIVE_FROM)
+								.or(
+									newerRule.EFFECTIVE_FROM.eq(TENANT_SETTLEMENT_RULES.EFFECTIVE_FROM)
+										.and(newerRule.VERSION.gt(TENANT_SETTLEMENT_RULES.VERSION))
+								)
+						)
+				)
 		);
 	}
 
