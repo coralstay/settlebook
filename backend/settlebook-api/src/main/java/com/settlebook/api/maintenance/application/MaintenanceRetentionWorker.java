@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 완료된 아웃박스 행과 만료·폐기된 리프레시 토큰이 무한 누적되어 Cloud SQL 20 GB 디스크 고갈과 인덱스 팽창을
 //   일으키는 장애를 예방하고, 스케줄링이 비활성화된 Cloud Run 서버리스 환경에서도 관리자 API 호출로 동일 정리를 실행해야 한다.
@@ -282,7 +282,7 @@ public class MaintenanceRetentionWorker {
 
 	public int purgePublishedOutboxEvents(OffsetDateTime cutoff) {
 		int totalDeleted = 0;
-		for (UUID tenantId : retentionPort.findActiveTenantIds()) {
+		for (UUID tenantId : retentionPort.findAllTenantIds()) {
 			try {
 				totalDeleted += purgePublishedOutboxEventsForTenant(tenantId, cutoff);
 			} catch (Exception exception) {
@@ -309,7 +309,7 @@ public class MaintenanceRetentionWorker {
 
 	public int purgeExpiredUxTelemetryEvents(OffsetDateTime cutoff) {
 		int totalDeleted = 0;
-		for (UUID tenantId : retentionPort.findActiveTenantIds()) {
+		for (UUID tenantId : retentionPort.findAllTenantIds()) {
 			try {
 				totalDeleted += purgeExpiredUxTelemetryEventsForTenant(tenantId, cutoff);
 			} catch (Exception exception) {

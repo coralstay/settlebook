@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-19'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 웹훅 서명 검증·인증·아웃박스 워커가 테넌트 마스터 조회를 Spring Data JPA 단일 경계로 일관 수행해야 한다.
 // [동작] JpaRepository<TenantEntity, UUID>, findByCode(code), findIdsByStatus(status)를 제공한다.
@@ -27,4 +27,7 @@ public interface TenantRepository extends JpaRepository<TenantEntity, UUID> {
 
 	@Query("SELECT t.id FROM TenantEntity t WHERE t.status = :status")
 	List<UUID> findIdsByStatus(@Param("status") String status);
+
+	@Query("SELECT t.id FROM TenantEntity t")
+	List<UUID> findAllIds();
 }
