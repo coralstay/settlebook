@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 설계한 6계층 캐싱 전략(보안 헤더, 다중 테넌트 격리, 마감 월 캐시 vs 열린 금액 우회, Valkey Key-Only 무효화+풀링,
 //   20스레드 스탬피드 단일 비행, Valkey 장애 시 L6 폴백, 1,000ms 읽기 타임아웃 Fail-Fast 503, afterCommit 롤백 안전성)이
@@ -29,6 +29,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.settlebook.api.accounting.application.AccountingPeriodService;
+import com.settlebook.api.analytics.application.TenantExperimentRegistryService;
+import com.settlebook.api.analytics.application.UxAnalyticsViews;
 import com.settlebook.api.caching.domain.CacheKeyPolicy;
 import com.settlebook.api.caching.domain.CacheLookupResult;
 import com.settlebook.api.caching.domain.CacheLookupResult.CacheHitLayer;
@@ -51,6 +53,7 @@ import com.settlebook.api.kernel.CoalescedReadTimeoutException;
 import com.settlebook.api.settlement.domain.rule.SettlementRuleSpec;
 import com.settlebook.api.settlement.application.TenantRuleService;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
+import com.zaxxer.hikari.HikariDataSource;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -60,9 +63,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -73,6 +81,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
@@ -129,6 +138,12 @@ class CachingStrategyIntegrationTest {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private DataSource dataSource;
+
+	@Autowired
+	private TenantExperimentRegistryService tenantExperimentRegistryService;
 
 	@Test
 	void financialEndpointsEmitStrictNoStoreAndPublicEndpointsEmitCdnCacheTagAndJwks304() throws Exception {
@@ -356,10 +371,10 @@ class CachingStrategyIntegrationTest {
 				String scopedKey = CacheKeyPolicy.buildTenantScopedKey(CacheNamespace.RULE_VERSION_SNAPSHOT, tenantId, "active-rule");
 				assertThat(adapterB.getBatch(List.of(scopedKey, "sb:v1:missing"))).containsEntry(scopedKey, "rule-v1");
 
-				// 3. DB updates to rule-v2; Node A deletes key directly in Valkey (0ms Pub/Sub wait needed!)
+				// 3. DB updates to rule-v2; Node A advances generation atomically via Lua (0ms stale, immune to read-write race!)
 				databaseValue.set("rule-v2");
 				nodeA.invalidateAfterCommit(CacheNamespace.RULE_VERSION_SNAPSHOT, tenantId, "active-rule");
-				assertThat(nodeA.recentInvalidationSignals().getFirst().channel()).isEqualTo("valkey-direct-del");
+				assertThat(nodeA.recentInvalidationSignals().getFirst().channel()).isEqualTo("valkey-direct-gen");
 				assertThat(nodeA.recentInvalidationSignals().getFirst().payloadBytes()).isZero();
 
 				// 4. Node B next read IMMEDIATELY sees miss (0ms stale window!) and loads rule-v2 from L6
@@ -374,6 +389,39 @@ class CachingStrategyIntegrationTest {
 				assertThat(freshPullB.hitLayer()).isEqualTo(CacheHitLayer.L6_DATABASE);
 				assertThat(freshPullB.value()).isEqualTo("rule-v2");
 				assertThat(nodeBDatabaseCalls.get()).isEqualTo(1);
+
+				// 4a. Concurrent Read-Write race on single-key TENANT_UI_PROFILE must NEVER poison Valkey with stale v1
+				AtomicReference<String> uiProfileDbValue = new AtomicReference<>("profile-v1");
+				CountDownLatch slowReaderObservedOldValue = new CountDownLatch(1);
+				CountDownLatch writerCommittedNewValue = new CountDownLatch(1);
+				try (ExecutorService raceExecutor = Executors.newSingleThreadExecutor()) {
+					Future<CacheLookupResult<String>> slowReadFuture = raceExecutor.submit(() -> nodeA.getOrLoad(
+						CacheNamespace.TENANT_UI_PROFILE, tenantId, "profile",
+						() -> {
+							String staleSnapshot = uiProfileDbValue.get();
+							slowReaderObservedOldValue.countDown();
+							try {
+								writerCommittedNewValue.await(5, TimeUnit.SECONDS);
+							} catch (InterruptedException interrupted) {
+								Thread.currentThread().interrupt();
+							}
+							return Optional.of(staleSnapshot);
+						},
+						value -> value, raw -> raw
+					));
+					assertThat(slowReaderObservedOldValue.await(5, TimeUnit.SECONDS)).isTrue();
+					uiProfileDbValue.set("profile-v2");
+					nodeB.invalidateAfterCommit(CacheNamespace.TENANT_UI_PROFILE, tenantId, "profile");
+					writerCommittedNewValue.countDown();
+					assertThat(slowReadFuture.get(5, TimeUnit.SECONDS).value()).isEqualTo("profile-v1");
+				}
+				CacheLookupResult<String> postRaceRead = nodeB.getOrLoad(
+					CacheNamespace.TENANT_UI_PROFILE, tenantId, "profile",
+					() -> Optional.of(uiProfileDbValue.get()),
+					value -> value, raw -> raw
+				);
+				assertThat(postRaceRead.hitLayer()).isEqualTo(CacheHitLayer.L6_DATABASE);
+				assertThat(postRaceRead.value()).isEqualTo("profile-v2");
 
 				// 4b. Wildcard namespace invalidation advances Valkey O(1) generation: Node B & cold Node C bypass stale immediately (0ms wait!)
 				AtomicReference<String> closedMonthData = new AtomicReference<>("jan-closed-v1");
@@ -566,6 +614,64 @@ class CachingStrategyIntegrationTest {
 			.isEqualTo(1.0d);
 		assertThat(registry.counter("settlebook.api.errors.total", "category", "db_saturation").count())
 			.isEqualTo(1.0d);
+
+		standaloneMvc.perform(get("/test/connection-timeout"))
+			.andExpect(status().isServiceUnavailable())
+			.andExpect(header().string(HttpHeaders.RETRY_AFTER, "2"))
+			.andExpect(jsonPath("$.status").value(503));
+		assertThat(registry.counter("settlebook.api.shed.total", "reason", "db_saturation_503").count())
+			.isEqualTo(1.0d);
+
+		// Verify HikariCP connection-timeout (1,000ms) + read statement_timeout (1,000ms) <= 2,000ms Warm ceiling
+		assertThat(dataSource).isInstanceOf(HikariDataSource.class);
+		HikariDataSource hikariDataSource = (HikariDataSource) dataSource;
+		assertThat(hikariDataSource.getConnectionTimeout()).isLessThanOrEqualTo(1_000L);
+		assertThat(hikariDataSource.getConnectionTimeout() + tenantTransactionExecutor.readStatementTimeoutMillis())
+			.isLessThanOrEqualTo(2_000L);
+	}
+
+	@Test
+	void tenantExperimentRegistryRoutesCachingThroughUnifiedTwoTierCacheAuthority() {
+		Instant now = Instant.now();
+		UUID tenantId = UUID.randomUUID();
+		String suffix = tenantId.toString().substring(0, 8);
+		String adminEmail = "exp-cache-" + suffix + "@brand.test";
+		UUID adminUserId = seedTenantAndAdmin(tenantId, "EXPC_" + suffix, adminEmail, now);
+
+		twoTierCacheService.clearAllLocalCachesForTesting();
+		assertThat(tenantExperimentRegistryService.findActiveExperimentsForTenant(tenantId)).isEmpty();
+		assertThat(tenantExperimentRegistryService.findActiveExperimentsForTenant(tenantId)).isEmpty();
+
+		long abCacheHitsBeforeMutation = twoTierCacheService.snapshotAllNamespaces().stream()
+			.filter(snapshot -> snapshot.namespace() == CacheNamespace.AB_ROLLOUT_OVERRIDE)
+			.findFirst()
+			.orElseThrow()
+			.hitCount();
+		assertThat(abCacheHitsBeforeMutation).isGreaterThanOrEqualTo(1L);
+
+		tenantExperimentRegistryService.createExperiment(
+			tenantId,
+			adminUserId,
+			adminEmail,
+			"TENANT_ADMIN",
+			new UxAnalyticsViews.CreateTenantExperimentRequest(
+				"exp_unified_" + suffix,
+				"Unified Cache Experiment",
+				"Verify unified TwoTierCacheService invalidation after commit",
+				"/orders",
+				"orders_cta_click",
+				"control",
+				"treatment",
+				50,
+				LocalDate.now().plusDays(14),
+				Map.of("headline", "Control"),
+				Map.of("headline", "Treatment")
+			)
+		);
+
+		assertThat(tenantExperimentRegistryService.findActiveExperimentsForTenant(tenantId))
+			.extracting(descriptor -> descriptor.experimentKey())
+			.contains("exp_unified_" + suffix);
 	}
 
 	@RestController
@@ -573,6 +679,11 @@ class CachingStrategyIntegrationTest {
 		@GetMapping("/test/coalesced-timeout")
 		String triggerTimeout() {
 			throw new CoalescedReadTimeoutException(1_200L, "open_financial_read");
+		}
+
+		@GetMapping("/test/connection-timeout")
+		String triggerConnectionTimeout() {
+			throw new CannotGetJdbcConnectionException("Simulated HikariCP 1000ms connection-timeout");
 		}
 	}
 
