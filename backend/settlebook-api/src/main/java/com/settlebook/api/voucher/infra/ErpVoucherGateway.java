@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 외부 회계 ERP HTTP 호출·벌크헤드·회로 차단기·재시도 전 조회를 데이터베이스 트랜잭션 조율 서비스에서 분리해
 //   단일 책임과 파일 길이 상한을 유지해야 한다.
@@ -108,7 +108,9 @@ public class ErpVoucherGateway {
 	}
 
 	public boolean isCircuitOpen() {
-		return erpCircuitBreaker.getState() == CircuitBreaker.State.OPEN;
+		CircuitBreaker.State currentState = erpCircuitBreaker.getState();
+		return currentState == CircuitBreaker.State.OPEN
+			|| currentState == CircuitBreaker.State.FORCED_OPEN;
 	}
 
 	public CircuitBreaker.State circuitBreakerState() {
