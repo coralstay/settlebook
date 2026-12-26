@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-24'
-updated_date: '2026-12-25'
+updated_date: '2026-12-26'
 ---
 
 # Settlebook 전 계층(L1~L6) 캐싱 전략 및 실측 검증 명세서
@@ -69,8 +69,8 @@ flowchart TD
 | **L2 CDN · 엣지** | `RFC 9213 CDN-Cache-Control` · `Cache-Tag` · `CloudCdnTagPurgeAdapter` | 공개 비민감 자원만 허용 · 인증·금액 **`CDN-Cache-Control: no-store`** | `10 ~ 30 ms` (공개 엣지) | 인증·금액 엣지 저장 `0 bytes` | `Cache-Tag` 키만 무효화(`0B`, 10개 배치) -> 다음 요청 Origin Pull 1회 |
 | **L3 Next.js 16** | `proxy.ts`, `runtime-proxy.ts`, Route Handler | 동적 페이지·`/api`·`/sim` **프록시 캐시 금지** | `1 ~ 5 ms` (패스스루) | 요청별 CSP nonce 발급 | `/.well-known/jwks.json` 프록시, `/llms*.txt` `CDN-Cache-Control` + `Cache-Tag` |
 | **L4 단일 권위 계층 (Tier 0 로컬)** | `Caffeine 3.3.1` (`SINGLE_TIER_LOCAL_CAFFEINE`) | **허용 4종만 적재** · 열린 금액 **ArchUnit #44 차단** | `0.1 ~ 2 ms` (E2E `0.5 ~ 7 ms`) | `32 MiB` 바이트 상한 · `512 KiB` 단건 우회 · `1,200 ms` 팔로워 상한 | `±15%` TTL 지터, `2초` Negative Cache, V21 8B 에포크, `afterCommit` 삭제 |
-| **L4 단일 권위 계층 (Tier 1 중앙)** | `Lettuce 7.8.0` (`Valkey 8`, `SINGLE_TIER_CENTRAL_VALKEY`) | 허용 4종만 적재 (`sb:v1:{ns}:{tenantId}:{key}`) · **로컬 L4a 0B 우회** | `1 ~ 3 ms` (Valkey 단독) | `50 ms` 타임아웃 + Fail-Open -> L6 · `1,200 ms` 팔로워 상한 | Pub/Sub·2초 그레이스 제거 -> 직접 `DEL` 및 원자 Lua `EVAL` O(1) 세대(`@g{epoch}`), 스테일 창 `0 ms`, `512 KiB` 단건 우회 |
-| **L6 데이터베이스** | `PostgreSQL 18` Shared Buffers · 월별 파티션 · RLS | **열린 금액·원장 단일 진실 원천 (SSOT)** | `2 ~ 20 ms` (E2E `2 ~ 40 ms`) | 읽기 `1,000 ms` `statement_timeout` -> `503 Retry-After: 2` (`<= 2,000 ms`) | MVCC, 키셋 인덱스, 4개 열린 금융 서비스 통합 `InFlightReadCoalescer`(0ms 저장·1,200ms 팔로워 상한), CSV 전용 스트리밍 읽기(`15,000 ms`) |
+| **L4 단일 권위 계층 (Tier 1 중앙)** | `Lettuce 7.8.0` (`Valkey 8`, `SINGLE_TIER_CENTRAL_VALKEY`) | 허용 4종만 적재 (`sb:v1:{ns}:{tenantId}:{key}`, 커스텀 A/B 레지스트리 포함) · **로컬 L4a 0B 우회** | `1 ~ 3 ms` (Valkey 단독) | `50 ms` 타임아웃 + Fail-Open -> L6 · `1,200 ms` 팔로워 상한 | Pub/Sub·2초 그레이스 제거 -> 단건·와일드카드 모두 원자 Lua `EVAL` O(1) 세대(`@g{epoch}`) 전진으로 동시 읽기-쓰기 경합 포함 스테일 창 `0 ms`, `512 KiB` 단건 우회 |
+| **L6 데이터베이스** | `PostgreSQL 18` Shared Buffers · 월별 파티션 · RLS | **열린 금액·원장 단일 진실 원천 (SSOT)** | `2 ~ 20 ms` (E2E `2 ~ 40 ms`) | HikariCP `connection-timeout 1,000 ms` + 읽기 `1,000 ms` `statement_timeout` -> `503 Retry-After: 2` (`<= 2,000 ms`) | MVCC, 키셋 인덱스, 4개 열린 금융 서비스 통합 `InFlightReadCoalescer`(0ms 저장·1,200ms 팔로워 상한), CSV 전용 스트리밍 읽기(`15,000 ms`) |
 
 > **Tier 0 콜드 스타트 경계**: Cloud Run `min_instances=0` 환경의 스케일-투-제로 콜드 스타트(`11 ~ 18초`)는 `$0~$10/월` 비용 가드레일 경계로 분리한다. Warm `<= 2,000 ms` 계약을 모든 요청에 강제하려면 Tier 1 전환(`min_instances >= 2`)을 적용한다.
 
@@ -79,7 +79,7 @@ flowchart TD
 | 분류 | 대상 네임스페이스 / 서비스 | TTL · 바이트 상한 · 5분 적중률 목표(SLO) | 키 형식 / 차단 근거 |
 | :--- | :--- | :--- | :--- |
 | **허용 (저변동 설정)** | `tenant_ui_profile` (`TenantUiProfileService`) | `300s ±15%`, `4 MiB`, 목표 `>= 85%` (경고 `< 70%`) | `sb:v1:tenant_ui_profile:{tenantId}:profile` + CDN 태그 `tenant-portal-{code}` |
-| **허용 (저변동 설정)** | `ab_rollout_override` (`ExperimentRolloutControlService`) | `30s ±15%`, `4 MiB`, 목표 `>= 75%` (경고 `< 55%`) | `sb:v1:ab_rollout_override:{tenantId}:{experimentKey}` |
+| **허용 (저변동 설정)** | `ab_rollout_override` (`ExperimentRolloutControlService`, `TenantExperimentRegistryService`) | `30s ±15%`, `4 MiB`, 목표 `>= 75%` (경고 `< 55%`) | `sb:v1:ab_rollout_override:{tenantId}:{experimentKey\|active-experiments}` (독립 JVM 캐시 제거·통합) |
 | **허용 (불변 스냅샷)** | `rule_version_snapshot` (`TenantRuleService`) | `300s ±15%`, `8 MiB`, 목표 `>= 90%` (경고 `< 75%`) | `sb:v1:rule_version_snapshot:{tenantId}:versions-top100` (신규 버전 커밋 시 무효화) |
 | **허용 (불변 마감 월)** | `closed_month_summary` (`ClosedMonthSummaryService`) | `900s ±15%`, `16 MiB`, 목표 `>= 85%` (경고 `< 65%`) | **고정 달력 월 키 `month:{YYYY-MM}` (연간 최대 12키/테넌트)** · 요청 월 말일이 `closedThroughDate` 이하로 완전 마감된 경우만 적재 후 메모리 필터링(부분 마감 월은 우회) · 재개방 시 Lua O(1) 세대 즉시 무효화 |
 | **전면 금지 (열린 금융)** | `OrderService`, `DeliveryEventIngestionService`, `ReconciliationService`, `AccountingPeriodService`, `VoucherDispatchService`, `SettlementReportService` | **캐시 금지 (0s, 적중률 측정 제외)** | **ArchUnit 규칙 #44** + 전역 `InFlightReadCoalescer`(`0 ms` 무저장·`1,200 ms` 팔로워 타임아웃) + `open-financial-no-cache` |

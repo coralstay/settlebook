@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-21'
-updated_date: '2026-12-25'
+updated_date: '2026-12-26'
 ---
 
 # Settlebook 서비스 수준 계약(SLA) · 목표(SLO) 및 용량 한계 명세서
@@ -75,7 +75,7 @@ updated_date: '2026-12-25'
 | 병목 계층 | 현행 Tier 0 설정 (코드 정본) | Tier 0 실질 수용 한계 | 1차 포화 증상 및 방어선 | Tier 1 상용 확장 시 한계 *(이론 추정 · 미실측)* |
 | :--- | :--- | :--- | :--- | :--- |
 | **1. 애플리케이션 속도 제한** (`ApiRateLimitFilter.java`) | IP당 `auth 30/min` (버스트 `10`), `webhook 600/min` (버스트 `120`), `api 1,200/min` (버스트 `200`), 추적 상한 `10,000 IP` | 단일 발신자 기준 웹훅 **`10 req/s` (`600/min`)**, 조회 **`20 req/s` (`1,200/min`)** | 초과 즉시 `HTTP 429` + `Retry-After` 반환해 하위 DB 보호 | 플랫폼 다중 송신 IP 및 한도 상향 시 `100~300 req/s` |
-| **2. HikariCP · DB 커넥션** (`application-serverless.yaml`) | `max_instance_count=2` × `HIKARI_MAX_POOL_SIZE=4` = **최대 `8` 커넥션** (`db-f1-micro` `max_connections=25` 예산 이내) | 평균 DB 점유 `W = 60 ms` 시 이론 상한 `8 / 0.06 ≈ 133 tx/s`; **실질 1차 병목은 `db-f1-micro` 공유 vCPU·`614 MiB RAM`으로 약 `10~25 req/s` (`600~1,500/min`)** | `connection-timeout=15s`, `statement_timeout=15s`, `lock_timeout=5s` 초과 시 `503 Retry-After: 2` | `db-custom-2-8192` (`max_connections ~100`) × `api 5~10대` × 풀 `8` = `40~80` 커넥션 → **`150~300 req/s`** |
+| **2. HikariCP · DB 커넥션** (`application-serverless.yaml`) | `max_instance_count=2` × `HIKARI_MAX_POOL_SIZE=4` = **최대 `8` 커넥션** (`db-f1-micro` `max_connections=25` 예산 이내) | 평균 DB 점유 `W = 60 ms` 시 이론 상한 `8 / 0.06 ≈ 133 tx/s`; **실질 1차 병목은 `db-f1-micro` 공유 vCPU·`614 MiB RAM`으로 약 `10~25 req/s` (`600~1,500/min`)** | `connection-timeout=1,000 ms` + 읽기 `statement_timeout=1,000 ms` (`<= 2,000 ms` Warm 상한), 쓰기 `statement_timeout=15s`, `lock_timeout=5s` 초과 시 `503 Retry-After: 2` | `db-custom-2-8192` (`max_connections ~100`) × `api 5~10대` × 풀 `8` = `40~80` 커넥션 → **`150~300 req/s`** |
 | **3. 매장 단위 누진 로열티 직렬화** (`DeliveryEventIngestionService`) | `TIERED_PROGRESSIVE` 규칙 시 `stores` 행 `FOR NO KEY UPDATE` 직렬화 (`FLAT_RATE`는 무잠금) | 단일 매장 기준 정액제 `> 80 req/s` (로컬 실측), 누진제 **`~10~45 req/s / 매장`** (RTT 포함) | 동일 매장에 동시 주문 집중 시 큐 대기 증가; 타 매장과는 무간섭 | 매장 수가 늘어날수록 선형 확장 (`매장 수 × 직렬 한계`) |
 | **4. 외부 회계 ERP 전송** (`application.yaml`, `Resilience4j`) | `max-concurrent-calls=10`, `bulkhead-max-wait=2s`, 회로 차단기 실패율 `>= 50%` (최근 4건) 시 `30s OPEN` | 인스턴스당 동시 ERP 호출 `10건`; ERP 지연 `200 ms` 기준 `~50 req/s` | 장애 시 회로 차단기 개방 + `VoucherDispatchDeferredException`으로 아웃박스 재시도 예산 보존, 복구 후 자동 재전송 | `Pub/Sub` 전용 워커 분리 + `DAILY_STORE_BATCH` 합산 전표로 외부 ERP 호출 수 `95%+` 절감 |
 | **5. 콜드 스타트 · 프록시 타임아웃** (`cloudrun.tf`, `next.config.ts`) | `min=0`, `proxyTimeout=55s`, Cloud Run `timeout=60s`, AOT 기동 중앙값 `11.01s` | 유휴 후 첫 요청 지연 `11~18초` (연쇄 콜드 시 최대 ~20초) | `startup_cpu_boost=true` 및 `AOT Cache`로 타임아웃(`55s`) 이내 흡수 | `min_instance_count >= 2` 적용 시 정상 트래픽 콜드 스타트 **`0회`** |

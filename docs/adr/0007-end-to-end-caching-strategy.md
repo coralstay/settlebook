@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-24'
-updated_date: '2026-12-25'
+updated_date: '2026-12-26'
 ---
 
 # ADR-0007: 전 계층 6계층 캐싱 전략 · Key-Only 풀링 · 1초 읽기 Fail-Fast 결정
@@ -50,7 +50,8 @@ updated_date: '2026-12-25'
 4. **대화형 읽기 `1,000 ms` Fail-Fast (`503 Retry-After: 2`)**:
    - `TenantTransactionExecutor.executeAsTenantReadOnly()`는 `SET LOCAL statement_timeout = '1000ms'`를 적용해 초과 시 `QueryTimeoutException` -> `HTTP 503 Retry-After: 2`로 빠르게 반환한다. 대량 CSV 내보내기는 `executeAsTenantStreamingReadOnly()`(`15,000 ms`)로 분리한다.
 5. **단일 캐시 권위 계층(A안) · 4종 취약점 보강 · 3대 지표 제어판 (2026-12-25 개정)**:
-   - **단일 장애·제어점(Single-Tier Cache Authority)**: `settlebook.cache.l2.provider=valkey` 활성화 시 로컬 L4a Caffeine·Pub/Sub 무효화 버스·2초 에포크 유예 창을 완전히 우회하고 **중앙 Valkey 단독(`SINGLE_TIER_CENTRAL_VALKEY`)**으로 동작해 교차 노드 스테일 창 `0 ms`와 로컬 캐시 힙 `0 bytes`를 강제한다. `provider=none`(Tier 0)에서는 **로컬 Caffeine 단독(`SINGLE_TIER_LOCAL_CAFFEINE`)**으로 동작한다.
+   - **단일 장애·제어점(Single-Tier Cache Authority)**: `settlebook.cache.l2.provider=valkey` 활성화 시 로컬 L4a Caffeine·Pub/Sub 무효화 버스·2초 에포크 유예 창을 완전히 우회하고 **중앙 Valkey 단독(`SINGLE_TIER_CENTRAL_VALKEY`)**으로 동작하며, 단건·와일드카드 무효화 모두 원자 Lua `EVAL` 세대 증가를 적용하고 `TenantExperimentRegistryService`의 독립 2초 `ConcurrentHashMap`까지 `TwoTierCacheService`(`AB_ROLLOUT_OVERRIDE`)로 통합해 동시 읽기-쓰기 경합 포함 교차 노드 스테일 창 `0 ms`와 로컬 캐시 힙 `0 bytes`를 강제한다. `provider=none`(Tier 0)에서는 **로컬 Caffeine 단독(`SINGLE_TIER_LOCAL_CAFFEINE`)**으로 동작한다.
+   - **HikariCP Warm 2초 상한 정렬**: `application.yaml`과 `application-serverless.yaml`의 `connection-timeout`을 `1,000 ms`(`HIKARI_CONNECTION_TIMEOUT_MS`)로 단축해 `커넥션 대기 1,000 ms + 읽기 statement_timeout 1,000 ms <= 2,000 ms` Warm 상한을 풀 포화 상황에서도 강제한다(`CannotGetJdbcConnectionException` -> `HTTP 503 Retry-After: 2`).
    - **4종 취약점 보강**: (1) `CaffeineLocalCacheStore`의 엔트리 개수 상한을 바이트 가중치 상한(`maximumWeight` 총 `32 MiB`, 단건 `512 KiB` 초과 적재 우회)으로 교체, (2) `ClosedMonthSummaryService`를 임의 날짜·필터 조합 키에서 **완전 마감 달력 월 고정 키(`month:YYYY-MM`, 연 최대 12키/테넌트)** + 메모리 필터링으로 정규화(부분 마감 월은 우회), (3) `InFlightReadCoalescer` 및 `TwoTierCacheService` 단일 비행 팔로워에 **`1,200 ms` 제한 시간(`CoalescedReadTimeoutException` -> `HTTP 503 Retry-After: 2`)**을 부여하고 4개 열린 금융 조회 서비스(`SettlementReportService`, `OrderService`, `ReconciliationService`, `VoucherDispatchService`) 전역에 통합 적용, (4) 운영 제어를 **`cache_fallthrough_ratio`, `db_saturation`, `shed_rate`** 3대 지표로 일원화.
    - **실제 Cloud CDN `Cache-Tag` 무효화 · 배포 1회 사후 워밍**: `CloudCdnTagPurgeAdapter`(Compute Engine `invalidateCache`, 최대 10태그 배치, Fail-Open) + 배포 1회 사후 워밍(`warmup_public_cdn_endpoints.py`) + 옵션형 `infra/terraform/cdn.tf`(`enable_frontend_cdn = false`, `include_query_string = false`)을 유지한다.
 

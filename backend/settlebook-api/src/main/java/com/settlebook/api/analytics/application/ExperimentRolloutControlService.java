@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 기본 카탈로그 실험(V14)과 테넌트 커스텀 실험(V16) 모두에 대해 코드 재배포 없이 런타임 트래픽 비율 변경,
 //   승격(100%), 롤백(0%), 일시 정지를 원자적으로 제어·감사해야 하며, 실험 CRUD 책임은 TenantExperimentRegistryService와 분리한다.
@@ -161,10 +161,10 @@ public class ExperimentRolloutControlService implements ExperimentRolloutOverrid
 				);
 				TenantAbExperimentEntity persistedExperiment = tenantExperimentJpaRepository.saveAndFlush(experimentEntity);
 				recordRolloutAudit(context);
+				experimentRegistryService.evictTenantCache(context.tenantId());
 				return persistedExperiment;
 			}
 		);
-		experimentRegistryService.evictTenantCache(context.tenantId());
 		return toControlView(updatedCustomExperiment);
 	}
 

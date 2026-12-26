@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-26'
 // ---
 // [왜] ArchUnit 무순환·영속성 격리 규칙을 지키면서 각 테넌트가 동적 등록한 커스텀 A/B 실험을
 //   GET /api/v1/capabilities 및 UX 텔레메트리 변형 귀속에 즉시 반영해야 한다.
 // [동작] tenantId에 활성 등록된 TenantExperimentDescriptor 목록(실험 키·대조/실험 변형명·비율)을 반환한다.
 // [확인] UxAnalyticsIntegrationTest, OpenFeatureOopTest, ArchitectureBoundaryTest로 검증한다.
-// [한계] 캐시 전파 지연은 구현체의 2초 TTL 범위 내로 제한된다.
+// [한계] 구현체는 TwoTierCacheService(AB_ROLLOUT_OVERRIDE) 단일 캐시 권위 계층에 위임하며 Tier 0에서는 최대 2초 유예 창, Tier 1 중앙 Valkey에서는 0ms 스테일을 보장한다.
 
 package com.settlebook.api.feature.domain;
 

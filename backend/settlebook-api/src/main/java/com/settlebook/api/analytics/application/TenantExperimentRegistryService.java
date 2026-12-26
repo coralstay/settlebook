@@ -5,14 +5,15 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 실험 설계 CRUD(등록·수정·보관·복구)와 런타임 롤아웃 비율 제어(V14)를 분리하고,
 //   JSONB 슬롯 코덱·뷰 매핑은 TenantExperimentPayloadCodec으로 위임해 응집도와 가독성을 높인다.
-// [동작] TenantExperimentRegistryLookup 포트를 2초 상한 캐시로 구현해 OpenFeature 코호트 평가에 활성 커스텀 실험을
-//   공급하고, list/create/update/archive/restore 트랜잭션마다 행 수준 보안·자문 잠금·SecurityAuditService를 원자 실행한다.
-// [확인] UxAnalyticsIntegrationTest, ArchitectureBoundaryTest, DtoContractGuardTest 및 OpenApiContractSnapshotTest로 검증한다.
-// [한계] 테넌트당 커스텀 A/B 실험 등록 상한은 50건이며 다중 인스턴스 간 캐시 무효화 지연은 최대 2초이다.
+// [동작] TenantExperimentRegistryLookup 포트를 TwoTierCacheService(AB_ROLLOUT_OVERRIDE 네임스페이스) 단일 캐시 권위 계층으로
+//   구현해 OpenFeature 코호트 평가에 활성 커스텀 실험을 공급하고, list/create/update/archive/restore 트랜잭션마다
+//   행 수준 보안·자문 잠금·SecurityAuditService·afterCommit 무효화를 원자 실행한다.
+// [확인] UxAnalyticsIntegrationTest, CachingStrategyIntegrationTest, ArchitectureBoundaryTest, DtoContractGuardTest 및 OpenApiContractSnapshotTest로 검증한다.
+// [한계] 테넌트당 커스텀 A/B 실험 등록 상한은 50건이며, Tier 0(로컬 Caffeine)에서는 교차 노드 최대 2초 유예 창이 적용된다(Tier 1 중앙 Valkey 0ms).
 
 package com.settlebook.api.analytics.application;
 
@@ -22,6 +23,9 @@ import com.settlebook.api.analytics.infra.persistence.ExperimentRolloutOverrideE
 import com.settlebook.api.analytics.infra.persistence.ExperimentRolloutOverrideJpaRepository;
 import com.settlebook.api.analytics.infra.persistence.TenantAbExperimentEntity;
 import com.settlebook.api.analytics.infra.persistence.TenantAbExperimentJpaRepository;
+import com.settlebook.api.caching.application.TwoTierCacheService;
+import com.settlebook.api.caching.domain.CacheLookupResult;
+import com.settlebook.api.caching.domain.CacheNamespace;
 import com.settlebook.api.feature.domain.FeatureFlagDefinition;
 import com.settlebook.api.feature.application.FeatureFlagService;
 import com.settlebook.api.feature.domain.FeatureKey;
@@ -34,10 +38,8 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -47,8 +49,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class TenantExperimentRegistryService implements TenantExperimentRegistryLookup {
 
-	private static final long CACHE_TTL_NANOS = 2_000_000_000L;
-	private static final int MAX_CACHE_ENTRIES = 2_000;
+	private static final String ACTIVE_EXPERIMENTS_CACHE_KEY = "active-experiments";
 	private static final int MAX_CUSTOM_EXPERIMENTS_PER_TENANT = 50;
 	private static final ZoneId KST_ZONE = ZoneId.of("Asia/Seoul");
 
@@ -58,15 +59,8 @@ public class TenantExperimentRegistryService implements TenantExperimentRegistry
 	private final ObjectProvider<FeatureFlagService> featureFlagServiceProvider;
 	private final SecurityAuditService securityAuditService;
 	private final TenantExperimentPayloadCodec payloadCodec;
+	private final TwoTierCacheService twoTierCacheService;
 	private final Clock clock;
-
-	private final Map<UUID, CachedTenantExperiments> registryCache = new ConcurrentHashMap<>();
-
-	private record CachedTenantExperiments(
-		List<TenantExperimentDescriptor> experimentDescriptors,
-		long expiresAtNanos
-	) {
-	}
 
 	public record ResolvedExperimentMeta(
 		String experimentKey,
@@ -83,13 +77,20 @@ public class TenantExperimentRegistryService implements TenantExperimentRegistry
 		if (tenantId == null) {
 			return List.of();
 		}
-		long currentNanos = System.nanoTime();
-		CachedTenantExperiments cached = registryCache.get(tenantId);
-		if (cached != null && currentNanos < cached.expiresAtNanos()) {
-			return cached.experimentDescriptors();
-		}
+		CacheLookupResult<List<TenantExperimentDescriptor>> lookupResult = twoTierCacheService.getOrLoad(
+			CacheNamespace.AB_ROLLOUT_OVERRIDE,
+			tenantId,
+			ACTIVE_EXPERIMENTS_CACHE_KEY,
+			() -> Optional.of(loadActiveExperimentsFromDatabase(tenantId)),
+			payloadCodec::serializeExperimentDescriptors,
+			payloadCodec::deserializeExperimentDescriptors
+		);
+		return lookupResult.value() == null ? List.of() : lookupResult.value();
+	}
+
+	private List<TenantExperimentDescriptor> loadActiveExperimentsFromDatabase(UUID tenantId) {
 		LocalDate currentDateKst = LocalDate.ofInstant(clock.instant(), KST_ZONE);
-		List<TenantExperimentDescriptor> activeDescriptors = tenantTransactionExecutor.executeAsTenantReadOnly(
+		return tenantTransactionExecutor.executeAsTenantReadOnly(
 			tenantId,
 			() -> tenantExperimentJpaRepository.findByTenantIdOrderByCreatedAtDesc(tenantId).stream()
 				.filter(experimentEntity -> experimentEntity.isActiveForAssignment(currentDateKst))
@@ -101,15 +102,17 @@ public class TenantExperimentRegistryService implements TenantExperimentRegistry
 				))
 				.toList()
 		);
-		if (registryCache.size() >= MAX_CACHE_ENTRIES) {
-			registryCache.clear();
-		}
-		registryCache.put(tenantId, new CachedTenantExperiments(activeDescriptors, currentNanos + CACHE_TTL_NANOS));
-		return activeDescriptors;
 	}
 
 	public void evictTenantCache(UUID tenantId) {
-		registryCache.remove(tenantId);
+		if (tenantId == null) {
+			return;
+		}
+		twoTierCacheService.invalidateAfterCommit(
+			CacheNamespace.AB_ROLLOUT_OVERRIDE,
+			tenantId,
+			ACTIVE_EXPERIMENTS_CACHE_KEY
+		);
 	}
 
 	public ResolvedExperimentMeta resolveExperimentForTenant(UUID tenantId, @Nullable String requestedExperimentKey) {
@@ -177,10 +180,10 @@ public class TenantExperimentRegistryService implements TenantExperimentRegistry
 				"EXPERIMENT_CREATED", normalizedExperimentKey,
 				"experimentKey=" + normalizedExperimentKey + ", route=" + targetRoute + ", rollout=" + initialRolloutPercentage + "%"
 			);
+			evictTenantCache(tenantId);
 			return persisted;
 		});
 
-		evictTenantCache(tenantId);
 		return payloadCodec.toCustomExperimentView(savedExperiment);
 	}
 
@@ -226,10 +229,10 @@ public class TenantExperimentRegistryService implements TenantExperimentRegistry
 				"EXPERIMENT_METADATA_UPDATED", resolvedExperiment.experimentKey(),
 				"experimentKey=" + resolvedExperiment.experimentKey() + ", route=" + targetRoute
 			);
+			evictTenantCache(tenantId);
 			return persisted;
 		});
 
-		evictTenantCache(tenantId);
 		return payloadCodec.toCustomExperimentView(updatedExperiment);
 	}
 
@@ -257,10 +260,10 @@ public class TenantExperimentRegistryService implements TenantExperimentRegistry
 				"EXPERIMENT_ARCHIVED", resolvedExperiment.experimentKey(),
 				"experimentKey=" + resolvedExperiment.experimentKey() + ", reason=" + auditReason
 			);
+			evictTenantCache(tenantId);
 			return persisted;
 		});
 
-		evictTenantCache(tenantId);
 		return payloadCodec.toCustomExperimentView(archivedExperiment);
 	}
 
@@ -293,10 +296,10 @@ public class TenantExperimentRegistryService implements TenantExperimentRegistry
 					+ ", rolloutPercentage=" + restoredRolloutPercentage
 					+ ", reason=" + auditReason
 			);
+			evictTenantCache(tenantId);
 			return persisted;
 		});
 
-		evictTenantCache(tenantId);
 		return payloadCodec.toCustomExperimentView(restoredExperiment);
 	}
 
