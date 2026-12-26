@@ -75,12 +75,6 @@ public class TwoTierCacheService {
 	) {
 	}
 
-	private record SharedPullOutcome<T>(boolean hit, @Nullable T value, boolean fallbackTriggered) {
-	}
-
-	private record GenerationLookup(long generation, boolean unavailable) {
-	}
-
 	private final String instanceId;
 	private final LocalCacheStore localCacheStore;
 	private final SharedKeyValueCachePort sharedCachePort;
@@ -92,6 +86,7 @@ public class TwoTierCacheService {
 	private final long followerWaitTimeoutMillis;
 	private final NamespaceEpochTracker epochTracker;
 	private final CacheTelemetryRecorder telemetryRecorder;
+	private final CentralValkeyGenerationCoordinator centralGenerationCoordinator;
 	private final Map<String, CompletableFuture<LocalCacheEntry>> inFlightLoads = new ConcurrentHashMap<>();
 
 	public TwoTierCacheService(
@@ -115,6 +110,9 @@ public class TwoTierCacheService {
 		this.telemetryRecorder = new CacheTelemetryRecorder(
 			this.localCacheStore, this.runtimeMode, this.followerWaitTimeoutMillis,
 			collaborators.meterRegistry(), this.clock
+		);
+		this.centralGenerationCoordinator = new CentralValkeyGenerationCoordinator(
+			this.sharedCachePort, this.telemetryRecorder
 		);
 		this.negativeTtlNanos = TimeUnit.MILLISECONDS.toNanos(Math.clamp(cachingOptions.negativeTtlMillis(), 200L, 10_000L));
 		this.jitterRatio = Math.clamp(cachingOptions.jitterRatio(), 0.0d, 0.30d);
@@ -140,23 +138,20 @@ public class TwoTierCacheService {
 		CacheNamespace namespace, UUID tenantId, String cacheKey, long startNanos,
 		Supplier<Optional<T>> databaseLoader, Function<T, String> serializer, Function<String, T> deserializer
 	) {
-		GenerationLookup generationLookup = queryCentralGenerationFailOpen(namespace, tenantId);
-		String sharedStorageKey = NamespaceEpochTracker.resolveSharedStorageKey(cacheKey, generationLookup.generation());
-		boolean valkeyUnavailable = generationLookup.unavailable();
-		if (!valkeyUnavailable) {
-			SharedPullOutcome<T> sharedOutcome = tryPullFromSharedCache(sharedStorageKey, namespace, deserializer);
-			if (sharedOutcome.hit()) {
-				telemetryRecorder.recordSharedHit(namespace);
-				long durationMicros = Math.max(1L, TimeUnit.NANOSECONDS.toMicros(System.nanoTime() - startNanos));
-				return new CacheLookupResult<>(
-					sharedOutcome.value(), CacheHitLayer.L4B_VALKEY, namespace.baseTtlSeconds(), durationMicros
-				);
-			}
-			valkeyUnavailable = sharedOutcome.fallbackTriggered();
+		CentralValkeyGenerationCoordinator.CentralReadOutcome<T> readOutcome =
+			centralGenerationCoordinator.fetchGenerationAndPayloadFailOpen(
+				namespace, tenantId, cacheKey, NEGATIVE_CACHE_SENTINEL, deserializer
+			);
+		if (readOutcome.hit()) {
+			telemetryRecorder.recordSharedHit(namespace);
+			long durationMicros = Math.max(1L, TimeUnit.NANOSECONDS.toMicros(System.nanoTime() - startNanos));
+			return new CacheLookupResult<>(
+				readOutcome.value(), CacheHitLayer.L4B_VALKEY, namespace.baseTtlSeconds(), durationMicros
+			);
 		}
 		return loadWithSingleFlight(new CacheLoadRequest<>(
-			namespace, tenantId, cacheKey, sharedStorageKey, generationLookup.generation(),
-			valkeyUnavailable, startNanos, databaseLoader, serializer, deserializer
+			namespace, tenantId, cacheKey, readOutcome.sharedStorageKey(), readOutcome.generation(),
+			readOutcome.unavailable(), startNanos, databaseLoader, serializer, deserializer
 		));
 	}
 
@@ -176,20 +171,6 @@ public class TwoTierCacheService {
 			namespace, tenantId, cacheKey, flightKey, activeEpoch,
 			false, startNanos, databaseLoader, serializer, deserializer
 		));
-	}
-
-	private GenerationLookup queryCentralGenerationFailOpen(CacheNamespace namespace, UUID tenantId) {
-		try {
-			long activeGeneration = sharedCachePort.currentGeneration(
-				NamespaceEpochTracker.buildGenerationKey(namespace, tenantId)
-			);
-			return new GenerationLookup(activeGeneration, false);
-		} catch (RuntimeException sharedError) {
-			log.warn("Central Valkey generation fallback to L6 for namespace={}: {}",
-				namespace.namespaceKey(), sharedError.getMessage());
-			telemetryRecorder.recordSharedFallback(namespace);
-			return new GenerationLookup(0L, true);
-		}
 	}
 
 	private void recordStaleLocalEntryRemoval(
@@ -224,9 +205,7 @@ public class TwoTierCacheService {
 		if (existingFlight != null) {
 			LocalCacheEntry coalescedEntry = awaitSingleFlightResult(existingFlight, loadRequest.namespace());
 			telemetryRecorder.recordCoalescedHit(loadRequest.namespace());
-			CacheHitLayer coalescedLayer = isCentralValkeySingleTier()
-				? CacheHitLayer.L4B_VALKEY
-				: CacheHitLayer.L4A_CAFFEINE;
+			CacheHitLayer coalescedLayer = resolveCoalescedHitLayer(loadRequest.valkeyAlreadyUnavailable());
 			return toHitResult(coalescedEntry, coalescedLayer, loadRequest.startNanos());
 		}
 		try {
@@ -269,6 +248,13 @@ public class TwoTierCacheService {
 		}
 	}
 
+	private CacheHitLayer resolveCoalescedHitLayer(boolean valkeyAlreadyUnavailable) {
+		if (!isCentralValkeySingleTier()) {
+			return CacheHitLayer.L4A_CAFFEINE;
+		}
+		return valkeyAlreadyUnavailable ? CacheHitLayer.L4B_FALLBACK_L6 : CacheHitLayer.L4B_VALKEY;
+	}
+
 	private <T> void populateCentralValkey(
 		CacheLoadRequest<T> loadRequest,
 		@Nullable String serializedPayload,
@@ -278,15 +264,22 @@ public class TwoTierCacheService {
 		if (loadRequest.valkeyAlreadyUnavailable()) {
 			return;
 		}
+		Duration ttlDuration = Duration.ofNanos(ttlNanos);
 		if (serializedPayload == null) {
-			sharedCachePort.put(loadRequest.flightKey(), NEGATIVE_CACHE_SENTINEL, Duration.ofNanos(ttlNanos));
+			centralGenerationCoordinator.populateConditionally(
+				loadRequest.namespace(), loadRequest.tenantId(), loadRequest.activeEpoch(),
+				loadRequest.flightKey(), NEGATIVE_CACHE_SENTINEL, ttlDuration
+			);
 			return;
 		}
 		if (payloadBytes > CacheNamespace.MAX_SINGLE_ENTRY_BYTES) {
 			telemetryRecorder.recordOversizedBypass(loadRequest.namespace(), "l4b");
 			return;
 		}
-		sharedCachePort.put(loadRequest.flightKey(), serializedPayload, Duration.ofNanos(ttlNanos));
+		centralGenerationCoordinator.populateConditionally(
+			loadRequest.namespace(), loadRequest.tenantId(), loadRequest.activeEpoch(),
+			loadRequest.flightKey(), serializedPayload, ttlDuration
+		);
 	}
 
 	private void completeFlightAfterRemoval(
@@ -319,27 +312,6 @@ public class TwoTierCacheService {
 			throw error;
 		}
 		return new IllegalStateException("Single-flight cache load failed", failure);
-	}
-
-	private <T> SharedPullOutcome<T> tryPullFromSharedCache(
-		String sharedStorageKey, CacheNamespace namespace, Function<String, T> deserializer
-	) {
-		try {
-			Optional<String> rawPayload = sharedCachePort.get(sharedStorageKey);
-			if (rawPayload.isPresent()) {
-				String payload = rawPayload.get();
-				if (NEGATIVE_CACHE_SENTINEL.equals(payload)) {
-					return new SharedPullOutcome<>(true, null, false);
-				}
-				return new SharedPullOutcome<>(true, deserializer.apply(payload), false);
-			}
-			telemetryRecorder.recordSharedMiss(namespace);
-			return new SharedPullOutcome<>(false, null, false);
-		} catch (RuntimeException sharedError) {
-			log.warn("Central Valkey fallback to L6 for namespace={}: {}", namespace.namespaceKey(), sharedError.getMessage());
-			telemetryRecorder.recordSharedFallback(namespace);
-			return new SharedPullOutcome<>(false, null, true);
-		}
 	}
 
 	private long computeJitteredTtlNanos(CacheNamespace namespace, boolean isPositive) {
@@ -385,8 +357,7 @@ public class TwoTierCacheService {
 	}
 
 	private long bumpEpochInsideActiveTransaction(CacheNamespace namespace, UUID tenantId) {
-		if (isCentralValkeySingleTier()
-			|| cacheVersionRepository == null
+		if (cacheVersionRepository == null
 			|| !TransactionSynchronizationManager.isActualTransactionActive()) {
 			return 0L;
 		}
@@ -397,8 +368,8 @@ public class TwoTierCacheService {
 		CacheNamespace namespace, UUID tenantId, String cacheKey, long updatedEpoch, String channel
 	) {
 		if (isCentralValkeySingleTier()) {
-			long nextGeneration = sharedCachePort.advanceGeneration(
-				NamespaceEpochTracker.buildGenerationKey(namespace, tenantId), Math.max(1L, updatedEpoch)
+			long nextGeneration = centralGenerationCoordinator.advanceGenerationWithRecovery(
+				namespace, tenantId, updatedEpoch
 			);
 			emitInvalidationSignal(namespace, tenantId, cacheKey, nextGeneration, "valkey-direct-gen");
 			return;
@@ -412,8 +383,8 @@ public class TwoTierCacheService {
 		CacheNamespace namespace, UUID tenantId, String prefixKey, long updatedEpoch, String channel
 	) {
 		if (isCentralValkeySingleTier()) {
-			long nextGeneration = sharedCachePort.advanceGeneration(
-				NamespaceEpochTracker.buildGenerationKey(namespace, tenantId), Math.max(1L, updatedEpoch)
+			long nextGeneration = centralGenerationCoordinator.advanceGenerationWithRecovery(
+				namespace, tenantId, updatedEpoch
 			);
 			emitInvalidationSignal(namespace, tenantId, prefixKey, nextGeneration, "valkey-direct-gen");
 			return;
@@ -473,6 +444,7 @@ public class TwoTierCacheService {
 	public void clearAllLocalCachesForTesting() {
 		localCacheStore.invalidateAll();
 		epochTracker.clear();
+		centralGenerationCoordinator.clearForTesting();
 		telemetryRecorder.resetForTesting();
 	}
 }
