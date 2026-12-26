@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 관리자 콘솔의 조회·디렉토리 변경·운영 액션 3개 하위 훅을 단일 인터페이스로 조합해
 //   호출부 계약을 유지하면서도 각 모듈의 순환 복잡도를 7 이하로 관리한다.
@@ -24,17 +24,31 @@ import { useStableAccessToken } from "@/hooks/use-stable-access-token";
 
 export type { AdminTabId };
 
+function resolveAdminSessionContext(
+  session: ReturnType<typeof useAuth>["session"],
+  activeTenantId: string | null
+) {
+  if (!session) {
+    return { accessToken: null, userId: null, scopedTenantId: null };
+  }
+  return {
+    accessToken: session.accessToken,
+    userId: session.userId,
+    scopedTenantId: session.role === "SUPER_ADMIN" ? activeTenantId : null,
+  };
+}
+
 export function useAdminConsole() {
-  const { session, canWrite, refreshCapabilities, notify } = useAuth();
+  const { session, activeTenantId, canWrite, refreshCapabilities, notify } = useAuth();
   const [activeTab, setActiveTab] = useState<AdminTabId>("stores");
-  const accessToken = session?.accessToken ?? null;
-  const accessTokenRef = useStableAccessToken(session?.accessToken);
-  const userId = session?.userId ?? null;
+  const { accessToken, userId, scopedTenantId } = resolveAdminSessionContext(session, activeTenantId);
+  const accessTokenRef = useStableAccessToken(accessToken);
   const notifyError = useCallback((message: string) => notify("error", message), [notify]);
 
   const queries = useAdminQueries({
     accessTokenRef,
     userId,
+    scopedTenantId,
     canWrite,
     activeTab,
     notifyError,
@@ -50,6 +64,7 @@ export function useAdminConsole() {
 
   const opsActions = useAdminOpsActions({
     accessToken,
+    scopedTenantId,
     canWrite,
     setUiProfile: queries.setUiProfile,
     refreshCapabilities,
