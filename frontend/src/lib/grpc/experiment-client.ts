@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 웹 브라우저는 네이티브 gRPC의 HTTP/2 트레일러를 직접 소비할 수 없으므로, Next.js 서버 Route Handler가
 //   단일 Protocol Buffers 계약(experiment_lab.proto)으로 백엔드 gRPC 서버와 바이너리 통신하는 브리지 클라이언트가 필요하다.
@@ -146,10 +146,23 @@ export function getExperimentGrpcClient(overrideTarget?: string): ExperimentLabG
   return cachedClient;
 }
 
+const SAFE_GRPC_ASCII_HEADER_PATTERN = /^[ -~]*$/;
+
+export class InvalidGrpcAuthHeaderError extends Error {
+  constructor() {
+    super("Authorization 헤더에 허용되지 않은 문자가 포함되어 있습니다.");
+    this.name = "InvalidGrpcAuthHeaderError";
+  }
+}
+
 export function buildGrpcAuthMetadata(authorizationHeader: string | null): grpc.Metadata {
   const metadata = new grpc.Metadata();
   if (authorizationHeader && authorizationHeader.trim() !== "") {
-    metadata.set("authorization", authorizationHeader.trim());
+    const trimmedHeader = authorizationHeader.trim();
+    if (!SAFE_GRPC_ASCII_HEADER_PATTERN.test(trimmedHeader)) {
+      throw new InvalidGrpcAuthHeaderError();
+    }
+    metadata.set("authorization", trimmedHeader);
   }
   return metadata;
 }
