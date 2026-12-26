@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-25'
+# updated_date: '2026-12-27'
 # ---
 
 name: Rollout Control (Advance / Promote / Blue-Green Cutover / Emergency Rollback)
@@ -153,6 +153,8 @@ jobs:
           project_id: ${{ secrets.GCP_PROJECT_ID }}
 
       - name: Execute human-approved advance, promote, or Blue-Green cutover (${{ inputs.action }})
+        env:
+          FRONTEND_CDN_BASE_URL: ${{ vars.FRONTEND_CDN_BASE_URL || (vars.FRONTEND_CDN_HOST && format('https://{0}', vars.FRONTEND_CDN_HOST)) || '' }}
         run: |
           set -euo pipefail
           if [ "${ROLLOUT_ACTION}" = "cutover-green" ]; then
@@ -194,15 +196,18 @@ jobs:
             }
             verify_prod_web() {
               local web_url path code
-              web_url="$(gcloud run services describe "${WEB_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
-              for path in "/" "/v3/api-docs" "/sim/chaos"; do
+              web_url="${FRONTEND_CDN_BASE_URL%/}"
+              if [ -z "${web_url}" ]; then
+                web_url="$(gcloud run services describe "${WEB_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
+              fi
+              for path in "/" "/healthz" "/.well-known/jwks.json"; do
                 code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 45 "${web_url}${path}")"
                 if [ "${code}" != "200" ]; then
                   echo "::error::블루-그린 전환 직후 운영 프로브 실패 (${web_url}${path} -> HTTP ${code}). 즉시 action=rollback 실행을 권장합니다."
                   exit 1
                 fi
               done
-              echo "[BLUE-GREEN POST-CUTOVER PASS] ${web_url}: /, /v3/api-docs, /sim/chaos HTTP 200"
+              echo "[BLUE-GREEN POST-CUTOVER PASS] ${web_url}: /, /healthz, /.well-known/jwks.json HTTP 200"
             }
 
             case "${ROLLOUT_TIER}" in
@@ -273,7 +278,7 @@ jobs:
         continue-on-error: true
         env:
           FRONTEND_CDN_URL_MAP: ${{ vars.FRONTEND_CDN_URL_MAP || '' }}
-          FRONTEND_CDN_BASE_URL: ${{ vars.FRONTEND_CDN_BASE_URL || '' }}
+          FRONTEND_CDN_BASE_URL: ${{ vars.FRONTEND_CDN_BASE_URL || (vars.FRONTEND_CDN_HOST && format('https://{0}', vars.FRONTEND_CDN_HOST)) || '' }}
           CDN_WARMUP_TENANT_CODE: ${{ vars.CDN_WARMUP_TENANT_CODE || 'CHICKEN_KING' }}
         run: |
           set -euo pipefail

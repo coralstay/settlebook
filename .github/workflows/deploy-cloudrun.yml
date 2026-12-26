@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-25'
+# updated_date: '2026-12-27'
 # ---
 
 name: Deploy Serverless (Cloud Run dev/prod Canary & Blue-Green)
@@ -279,7 +279,7 @@ jobs:
       - name: Deploy dev 0% isolated preview stack (no production traffic)
         if: env.DEPLOY_ENV == 'dev'
         env:
-          FRONTEND_CDN_BASE_URL: ${{ vars.FRONTEND_CDN_BASE_URL || '' }}
+          FRONTEND_CDN_BASE_URL: ${{ vars.FRONTEND_CDN_BASE_URL || (vars.FRONTEND_CDN_HOST && format('https://{0}', vars.FRONTEND_CDN_HOST)) || '' }}
         run: |
           set -euo pipefail
           describe_service() {
@@ -288,13 +288,24 @@ jobs:
           extract_tag_url() {
             python3 -c 'import json,sys; d=json.load(sys.stdin); urls=[t.get("url","") for t in d.get("status",{}).get("traffic",[]) if t.get("tag")=="dev" and t.get("url")]; print(urls[0] if urls else "")'
           }
+          extract_stable_revision() {
+            describe_service "$1" | python3 -c 'import json,sys; d=json.load(sys.stdin); t=d.get("status",{}).get("traffic",[]) or []; st=[x.get("revisionName","") for x in t if x.get("tag")=="stable" and x.get("revisionName")]; top=sorted([x for x in t if x.get("revisionName") and x.get("tag")!="dev"], key=lambda x: int(x.get("percent") or 0), reverse=True); print(st[0] if st else (top[0]["revisionName"] if top else ""))'
+          }
           extract_stable_image() {
-            local svc="$1"
             local rev
-            rev="$(describe_service "$svc" | python3 -c 'import json,sys; d=json.load(sys.stdin); t=d.get("status",{}).get("traffic",[]) or []; st=[x.get("revisionName","") for x in t if x.get("tag")=="stable" and x.get("revisionName")]; top=sorted([x for x in t if x.get("revisionName")], key=lambda x: int(x.get("percent") or 0), reverse=True); print(st[0] if st else (top[0]["revisionName"] if top else ""))')"
+            rev="$(extract_stable_revision "$1")"
             if [ -n "${rev}" ]; then
               gcloud run revisions describe "${rev}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(spec.containers[0].image)' --quiet
             fi
+          }
+          extract_stable_env_var() {
+            local rev="$1"
+            local var_name="$2"
+            if [ -z "${rev}" ]; then
+              return 0
+            fi
+            gcloud run revisions describe "${rev}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format=json --quiet \
+              | python3 -c 'import json,sys; d=json.load(sys.stdin); envs=(((d.get("spec") or {}).get("containers") or [{}])[0].get("env") or []); vals=[str(e.get("value","")) for e in envs if e.get("name")==sys.argv[1] and "value" in e]; print(vals[0] if vals else "")' "${var_name}"
           }
           clear_dev_tag() {
             local svc="$1"
@@ -317,8 +328,20 @@ jobs:
           SIM_PROD_URL="$(gcloud run services describe "${SIM_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
           WEB_CORS_PATTERNS="$(describe_service "${WEB_SERVICE}" | python3 -c 'import json,os,sys,urllib.parse; d=json.load(sys.stdin); urls=([d.get("status",{}).get("url")] if d.get("status",{}).get("url") else [])+json.loads((d.get("metadata",{}).get("annotations") or {}).get("run.googleapis.com/urls") or "[]"); pats=[]; [pats.append(c) for u in urls for p in [urllib.parse.urlparse(str(u).strip())] if p.scheme in ("http","https") and p.netloc for c in (f"{p.scheme}://{p.netloc}",f"{p.scheme}://*---{p.netloc}") if c not in pats]; cdn=urllib.parse.urlparse(os.environ.get("FRONTEND_CDN_BASE_URL","").strip()); cdn_origin=f"{cdn.scheme}://{cdn.netloc}" if cdn.scheme in ("http","https") and cdn.netloc else ""; pats.append(cdn_origin) if cdn_origin and cdn_origin not in pats else None; print(",".join(pats))')"
           SIM_STABLE_IMG="$(extract_stable_image "${SIM_SERVICE}")"
+          API_STABLE_REV="$(extract_stable_revision "${API_SERVICE}")"
           API_STABLE_IMG="$(extract_stable_image "${API_SERVICE}")"
           WEB_STABLE_IMG="$(extract_stable_image "${WEB_SERVICE}")"
+          WEB_INGRESS_MODE="$(describe_service "${WEB_SERVICE}" | python3 -c 'import json,sys; print(((json.load(sys.stdin).get("metadata") or {}).get("annotations") or {}).get("run.googleapis.com/ingress","all"))')"
+          API_PROD_SPRING_PROFILES="$(extract_stable_env_var "${API_STABLE_REV}" "SPRING_PROFILES_ACTIVE")"
+          API_PROD_ERP_BASE_URL="$(extract_stable_env_var "${API_STABLE_REV}" "SETTLEBOOK_ERP_BASE_URL")"
+          API_PROD_ENV_NAME="$(extract_stable_env_var "${API_STABLE_REV}" "SETTLEBOOK_ENVIRONMENT")"
+          API_PROD_SPRING_PROFILES="${API_PROD_SPRING_PROFILES:-serverless}"
+          API_PROD_ERP_BASE_URL="${API_PROD_ERP_BASE_URL:-${SIM_PROD_URL}}"
+          API_PROD_ENV_NAME="${API_PROD_ENV_NAME:-prod}"
+          if [[ ",${API_PROD_SPRING_PROFILES}," != *",demo,"* ]]; then
+            echo "::error::Production cutover active (stable SPRING_PROFILES_ACTIVE=${API_PROD_SPRING_PROFILES} without demo). Refusing shared-database dev preview against live customer Cloud SQL; use an isolated non-prod GCP project."
+            exit 1
+          fi
           API_DEV_PREVIEW_URL="https://dev---${API_PROD_URL#https://}"
 
           RESTORED=0
@@ -341,7 +364,7 @@ jobs:
             if [ "${RESTORE_API}" = "1" ] && [ -n "${API_STABLE_IMG}" ]; then
               gcloud run deploy "${API_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
                 --image="${API_STABLE_IMG}" --platform=managed --no-traffic \
-                --update-env-vars="^|^SPRING_PROFILES_ACTIVE=serverless,demo|SETTLEBOOK_ENVIRONMENT=prod|SETTLEBOOK_ERP_BASE_URL=${SIM_PROD_URL}|SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS=${WEB_CORS_PATTERNS}" --quiet
+                --update-env-vars="^|^SPRING_PROFILES_ACTIVE=${API_PROD_SPRING_PROFILES}|SETTLEBOOK_ENVIRONMENT=${API_PROD_ENV_NAME}|SETTLEBOOK_ERP_BASE_URL=${API_PROD_ERP_BASE_URL}|SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS=${WEB_CORS_PATTERNS}" --quiet
             fi
             if [ "${RESTORE_WEB}" = "1" ] && [ -n "${WEB_STABLE_IMG}" ]; then
               gcloud run deploy "${WEB_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
@@ -362,7 +385,7 @@ jobs:
           RESTORE_API=1
           gcloud run deploy "${API_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" \
             --image="${API_IMAGE_DIGEST}" --platform=managed --no-traffic --tag=dev \
-            --update-env-vars="^|^SPRING_PROFILES_ACTIVE=serverless,demo|SETTLEBOOK_ENVIRONMENT=dev|SETTLEBOOK_ERP_BASE_URL=${SIM_DEV_URL}" --quiet
+            --update-env-vars="^|^SPRING_PROFILES_ACTIVE=${API_PROD_SPRING_PROFILES}|SETTLEBOOK_ENVIRONMENT=dev|SETTLEBOOK_ERP_BASE_URL=${SIM_DEV_URL}" --quiet
           API_DEV_URL="$(describe_service "${API_SERVICE}" | extract_tag_url)"
 
           clear_dev_tag "${WEB_SERVICE}"
@@ -373,7 +396,11 @@ jobs:
           WEB_DEV_URL="$(describe_service "${WEB_SERVICE}" | extract_tag_url)"
 
           restore_prod_templates
-          probe_http "${WEB_DEV_URL}/" && probe_http "${WEB_DEV_URL}/v3/api-docs" && probe_http "${WEB_DEV_URL}/sim/chaos"
+          if [ "${WEB_INGRESS_MODE}" = "internal-and-cloud-load-balancing" ]; then
+            echo "[DEV PREVIEW] settlebook-web uses Cloud Armor LB-only ingress (${WEB_INGRESS_MODE}); skipping direct public dev---*.run.app curl (revision Ready verified by gcloud deploy)."
+          else
+            probe_http "${WEB_DEV_URL}/" && probe_http "${WEB_DEV_URL}/healthz" && probe_http "${WEB_DEV_URL}/.well-known/jwks.json" && probe_http "${WEB_DEV_URL}/sim/chaos"
+          fi
           {
             echo "### Cloud Run 개발 프리뷰(dev) 3종 스택 배포 완료 (외부 운영 트래픽 0%)"
             echo "- 개발 프리뷰 콘솔: ${WEB_DEV_URL}"
@@ -385,7 +412,7 @@ jobs:
       - name: Start production tiered Canary Rollout (S07 sequential tiers + S14 immutable digests)
         if: env.DEPLOY_ENV == 'prod' && env.DEPLOY_STRATEGY == 'canary'
         env:
-          FRONTEND_CDN_BASE_URL: ${{ vars.FRONTEND_CDN_BASE_URL || '' }}
+          FRONTEND_CDN_BASE_URL: ${{ vars.FRONTEND_CDN_BASE_URL || (vars.FRONTEND_CDN_HOST && format('https://{0}', vars.FRONTEND_CDN_HOST)) || '' }}
         run: |
           set -euo pipefail
           export PYTHONPATH=".rollout-engine"
@@ -486,9 +513,9 @@ jobs:
               # 1) Tier 1: external-simulator (ingress: internal — Ready 확인 후 prev-stable 태그 보존 선행 승격)
               promote_internal_tier "simulator" "${SIM_SERVICE}" "${SIM_IMAGE_DIGEST}" \
                 "SIMULATOR_TARGET_API_BASE_URL=${API_DETERMINISTIC_URL}"
-              # 2) Tier 2: settlebook-api (ingress: internal — Ready 확인 후 prev-stable 태그 보존 선행 승격 + web 출처 CORS 이중 방어)
+              # 2) Tier 2: settlebook-api (ingress: internal — Terraform이 관리하는 SPRING_PROFILES_ACTIVE·커스텀 ERP URL을 덮어쓰지 않고 CORS 출처만 동기화)
               promote_internal_tier "api" "${API_SERVICE}" "${API_IMAGE_DIGEST}" \
-                "^|^SPRING_PROFILES_ACTIVE=serverless,demo|SETTLEBOOK_ENVIRONMENT=prod|SETTLEBOOK_ERP_BASE_URL=${SIM_PROD_URL}|SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS=${WEB_CORS_PATTERNS}"
+                "^|^SETTLEBOOK_ENVIRONMENT=prod|SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS=${WEB_CORS_PATTERNS}"
               # 3) Tier 3: settlebook-web (외부 공개 게이트웨이 — 15건 합성 점검 + S01 맹목 승격 차단 카나리 1단계 개방)
               "${RUN_CMD[@]}" start --tier web --image "${WEB_IMAGE_DIGEST}" --soak-seconds "${SOAK_SECONDS}" \
                 --env "INTERNAL_API_URL=${API_PROD_URL}" \
@@ -504,7 +531,6 @@ jobs:
               ;;
             api)
               "${RUN_CMD[@]}" start --tier api --image "${API_IMAGE_DIGEST}" --soak-seconds "${SOAK_SECONDS}" \
-                --env "SETTLEBOOK_ERP_BASE_URL=${SIM_PROD_URL}" \
                 --env "SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS=${WEB_CORS_PATTERNS}" | tee rollout-result.json
               ;;
             web)
@@ -532,7 +558,7 @@ jobs:
       - name: Stage production Blue-Green revision (0% traffic --tag=green + 15 synthetic probes + S10/S14)
         if: env.DEPLOY_ENV == 'prod' && env.DEPLOY_STRATEGY == 'blue-green'
         env:
-          FRONTEND_CDN_BASE_URL: ${{ vars.FRONTEND_CDN_BASE_URL || '' }}
+          FRONTEND_CDN_BASE_URL: ${{ vars.FRONTEND_CDN_BASE_URL || (vars.FRONTEND_CDN_HOST && format('https://{0}', vars.FRONTEND_CDN_HOST)) || '' }}
         run: |
           set -euo pipefail
           describe_service() {
@@ -541,6 +567,7 @@ jobs:
           API_PROD_URL="$(gcloud run services describe "${API_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
           API_DETERMINISTIC_URL="$(describe_service "${API_SERVICE}" | python3 -c 'import json,sys; d=json.load(sys.stdin); urls=json.loads((d.get("metadata",{}).get("annotations") or {}).get("run.googleapis.com/urls") or "[]"); det=[u for u in urls if u.endswith("." + sys.argv[1] + ".run.app")]; print(det[0] if det else (d.get("status",{}).get("url") or ""))' "${GCP_REGION}")"
           SIM_PROD_URL="$(gcloud run services describe "${SIM_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
+          WEB_INGRESS_MODE="$(describe_service "${WEB_SERVICE}" | python3 -c 'import json,sys; print(((json.load(sys.stdin).get("metadata") or {}).get("annotations") or {}).get("run.googleapis.com/ingress","all"))')"
           WEB_CORS_PATTERNS="$(describe_service "${WEB_SERVICE}" | python3 -c 'import json,os,sys,urllib.parse; d=json.load(sys.stdin); urls=([d.get("status",{}).get("url")] if d.get("status",{}).get("url") else [])+json.loads((d.get("metadata",{}).get("annotations") or {}).get("run.googleapis.com/urls") or "[]"); pats=[]; [pats.append(c) for u in urls for p in [urllib.parse.urlparse(str(u).strip())] if p.scheme in ("http","https") and p.netloc for c in (f"{p.scheme}://{p.netloc}",f"{p.scheme}://*---{p.netloc}") if c not in pats]; cdn=urllib.parse.urlparse(os.environ.get("FRONTEND_CDN_BASE_URL","").strip()); cdn_origin=f"{cdn.scheme}://{cdn.netloc}" if cdn.scheme in ("http","https") and cdn.netloc else ""; pats.append(cdn_origin) if cdn_origin and cdn_origin not in pats else None; print(",".join(pats))')"
 
           STAGED_TIERS=()
@@ -621,6 +648,10 @@ jobs:
           probe_green_web() {
             local base_url="$1"
             local round path code
+            if [ "${WEB_INGRESS_MODE}" = "internal-and-cloud-load-balancing" ]; then
+              echo "[BLUE-GREEN PROBE] settlebook-web enforces Cloud Armor LB-only ingress (${WEB_INGRESS_MODE}); direct public green---*.run.app is intentionally blocked (HTTP 404). Revision Ready=True + digest verified; post-cutover HTTPS LB verification runs in rollout-control.yml."
+              return 0
+            fi
             if [ -z "${base_url}" ]; then
               echo "::error::green---settlebook-web URL을 확인할 수 없습니다."
               exit 1
@@ -629,7 +660,7 @@ jobs:
               curl -fsS --max-time 45 "${base_url}/" >/dev/null || true
             done
             for round in 1 2 3 4 5; do
-              for path in "/" "/v3/api-docs" "/sim/chaos"; do
+              for path in "/" "/healthz" "/.well-known/jwks.json"; do
                 code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 45 "${base_url}${path}")"
                 if [ "${code}" != "200" ]; then
                   echo "::error::블루-그린 합성 점검 실패 (round ${round}/5, ${base_url}${path} -> HTTP ${code})"
@@ -637,7 +668,7 @@ jobs:
                 fi
               done
             done
-            echo "[BLUE-GREEN PROBE PASS] ${base_url}: 15/15 read-only synthetic probes returned HTTP 200"
+            echo "[BLUE-GREEN PROBE PASS] ${base_url}: 15/15 read-only synthetic probes (/, /healthz, /.well-known/jwks.json) returned HTTP 200"
           }
 
           case "${TARGET_TIER}" in
@@ -645,7 +676,7 @@ jobs:
               stage_green_tier "simulator" "${SIM_SERVICE}" "${SIM_IMAGE_DIGEST}" \
                 "SIMULATOR_TARGET_API_BASE_URL=${API_DETERMINISTIC_URL}" ""
               stage_green_tier "api" "${API_SERVICE}" "${API_IMAGE_DIGEST}" \
-                "^|^SPRING_PROFILES_ACTIVE=serverless,demo|SETTLEBOOK_ENVIRONMENT=prod|SETTLEBOOK_ERP_BASE_URL=${SIM_PROD_URL}|SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS=${WEB_CORS_PATTERNS}" ""
+                "^|^SETTLEBOOK_ENVIRONMENT=prod|SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS=${WEB_CORS_PATTERNS}" ""
               stage_green_tier "web" "${WEB_SERVICE}" "${WEB_IMAGE_DIGEST}" \
                 "INTERNAL_API_URL=${API_PROD_URL},INTERNAL_SIM_URL=${SIM_PROD_URL}" "--session-affinity"
               probe_green_web "${WEB_GREEN_URL}"
@@ -656,7 +687,7 @@ jobs:
               ;;
             api)
               stage_green_tier "api" "${API_SERVICE}" "${API_IMAGE_DIGEST}" \
-                "^|^SPRING_PROFILES_ACTIVE=serverless,demo|SETTLEBOOK_ENVIRONMENT=prod|SETTLEBOOK_ERP_BASE_URL=${SIM_PROD_URL}|SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS=${WEB_CORS_PATTERNS}" ""
+                "^|^SETTLEBOOK_ENVIRONMENT=prod|SETTLEBOOK_CORS_ALLOWED_ORIGIN_PATTERNS=${WEB_CORS_PATTERNS}" ""
               ;;
             web)
               stage_green_tier "web" "${WEB_SERVICE}" "${WEB_IMAGE_DIGEST}" \
@@ -683,7 +714,7 @@ jobs:
         continue-on-error: true
         env:
           FRONTEND_CDN_URL_MAP: ${{ vars.FRONTEND_CDN_URL_MAP || '' }}
-          FRONTEND_CDN_BASE_URL: ${{ vars.FRONTEND_CDN_BASE_URL || '' }}
+          FRONTEND_CDN_BASE_URL: ${{ vars.FRONTEND_CDN_BASE_URL || (vars.FRONTEND_CDN_HOST && format('https://{0}', vars.FRONTEND_CDN_HOST)) || '' }}
           CDN_WARMUP_TENANT_CODE: ${{ vars.CDN_WARMUP_TENANT_CODE || 'CHICKEN_KING' }}
         run: |
           set -euo pipefail
