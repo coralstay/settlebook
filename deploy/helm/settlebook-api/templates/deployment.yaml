@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-27'
 # ---
 
 apiVersion: apps/v1
@@ -16,7 +16,9 @@ metadata:
     app.kubernetes.io/name: settlebook-api
     app.kubernetes.io/part-of: settlebook
 spec:
+  {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
+  {{- end }}
   strategy:
     type: RollingUpdate
     rollingUpdate:
