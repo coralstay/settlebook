@@ -1,6 +1,6 @@
 ---
 title: 09. 전체 코드베이스 의존성 역추적·복원 3단계 목표와 자가 점검
-description: 'Settlebook 전체 저장소 파일을 1차 목표(백엔드 코어·영속성) -> 2차 목표(보안·프론트엔드·6계층 캐싱) -> 3차 목표(인프라·부하·비정상 경로 반증) 순서로 역추적·복원하는 가이드와 자가 점검 22문항'
+description: 'Settlebook 전체 저장소 파일을 1차 목표(백엔드 코어·영속성) -> 2차 목표(보안·프론트엔드·6계층 캐싱) -> 3차 목표(인프라·부하·비정상 경로 반증) 순서로 역추적·복원하는 가이드와 자가 점검 27문항'
 authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
@@ -35,7 +35,7 @@ updated_date: '2026-12-26'
 
 ---
 
-## 영역별 자가 점검 22문항
+## 영역별 자가 점검 27문항
 
 ### A. 도메인 · 영속성 · 동시성 (1~6)
 
@@ -70,6 +70,14 @@ updated_date: '2026-12-26'
 20. `JpaTransactionManager`가 커넥션 풀 고갈로 던지는 `CannotCreateTransactionException`과 `WebhookSignatureVerificationFilter`의 서블릿 필터 단계 예외가 왜 기존 `GlobalExceptionHandler`를 통과해 `HTTP 500`이 되었으며, `DatabaseSaturationDetector`가 API·웹훅 양쪽을 어떻게 일관되게 `HTTP 503 Retry-After: 2`로 변환하는가?
 21. `server.forward-headers-strategy: framework`에서 공격자가 `X-Forwarded-For: 198.51.100.X, <실IP>`의 좌측 IP를 매 요청 바꾸면 왜 속도 제한기(`429`)와 보안 감사 로그 IP가 우회·위조되며, `native` + Tomcat `RemoteIpValve`의 우측 신뢰 프록시 박피 방식이 이를 어떻게 차단하는가?
 22. 중앙 Valkey(A안)에서 ① 회로 차단기 OPEN 중 발생한 무효화 유실, ② Valkey `FLUSHALL`/재기동 직후 세대 `0 -> 1` 회귀 충돌, ③ 손상된 JSON 역직렬화 무한 미스, ④ `MGET` 단일 왕복 조회가 각각 `CentralValkeyGenerationCoordinator`와 `ValkeySharedKeyValueCacheAdapter`에서 어떤 순서로 봉쇄되는가?
+
+### E. 비정상 경로(Unhappy Path) 파괴·견고화 반증 루프 — Cycle 2 (23~27)
+
+23. Tomcat `HttpServletRequest.getRequestURI()`가 원시 비디코딩 문자열(`/%61pi/v1/auth/login`, `/api/v1/%61dmin/users`)을 반환하는 반면 Spring MVC 7 `PathContainer`가 비예약 ASCII 퍼센트 인코딩을 디코딩할 때 왜 속도 제한과 0ms 실시간 회수 검사가 우회되며, `SecurityRequestPathNormalizer`가 이를 어떻게 동일 규칙으로 봉쇄하는가?
+24. Spring `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)` 실행 시점에 PostgreSQL 트랜잭션은 이미 커밋되어 `app.current_tenant_id`가 초기화되었지만 `TransactionSynchronizationManager.isSynchronizationActive()`가 여전히 `true`인 이유는 무엇이며, `TenantOffboardingCacheInvalidator`가 이를 `BEFORE_COMMIT` 에포크 증가 + `AFTER_COMMIT` `evictNamespaceImmediately`로 분리한 까닭은 무엇인가?
+25. 오프락 BCrypt 검증(`100~250 ms`) 중 동시 `changePassword`·`logout-all`·4스레드 MFA 복구코드 재전송이 발생할 때 `AuthService`, `AccountSecurityService`, `AccessTokenPrincipalVerifier`가 각각 `passwordHash/passwordChangedAt` 스냅샷 재검증, `FOR UPDATE` 원자 복구코드 소진, `invalidationGeneration` 이중 검사로 어떻게 TOCTOU와 캐시 부활을 차단하는가?
+26. 내부 1계층 대사에서 무관한 1건의 `PENDING` 전표가 `50,000 KRW` 실제 금액 괴리를 은폐하던 원인과, 유형별 `unexplainedLedgerVsErpDrift` 및 비전송(`status != SENT`) `deadLetterOutboxCount`가 거짓 음성(은폐)과 복구 후 영구 거짓 양성(오탐)을 동시에 없애는 원리는 무엇인가?
+27. 외부 회계 ERP 장기 장애 시 `PubSubVoucherSubscriber`가 백프레셔 보류를 ACK하고 `ErpVoucherGateway.ensureCircuitHealthyForBackgroundReplay`가 `HALF_OPEN` 상태에서 읽기 전용 `GET` 프로브를 먼저 수행하지 않으면 왜 정상 보류 전표가 `DEAD_LETTER`로 희생되는가?
 
 ---
 

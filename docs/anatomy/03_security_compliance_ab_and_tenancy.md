@@ -5,12 +5,12 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-25'
-updated_date: '2026-12-25'
+updated_date: '2026-12-26'
 ---
 
 # 03. 보안 · 규제 준수 · B2B 운영 · 유입 귀속 · A/B · UI 프로필 백엔드
 
-> 전역 자문 락 계층(Global Advisory Lock Hierarchy), RS256 다중 키 회전·TOTP 다중 인증·웹훅 HMAC 검증, Cloud Run OIDC 서비스 간 인증, 순수 커널 도메인 이벤트, 유입 귀속(V17)·2단계 A/B 노출 및 SRM(V18)·테넌트 UI 프로필(V19)을 역추적한다.
+> 전역 자문 락 계층(Global Advisory Lock Hierarchy), RS256 다중 키 회전·`sid`/`pwd_ver` 실시간 회수·`PathContainer` 경로 정규화·TOTP 다중 인증·웹훅 HMAC 검증, 오프보딩 `BEFORE_COMMIT`/`AFTER_COMMIT` 캐시·CDN 무효화, Cloud Run OIDC 서비스 간 인증, 순수 커널 도메인 이벤트, 유입 귀속(V17)·2단계 A/B 노출 및 SRM(V18)·테넌트 UI 프로필(V19)을 역추적한다.
 
 ---
 
@@ -21,7 +21,7 @@ updated_date: '2026-12-25'
 ```text
 1. tenant-offboard:<tenantId>
  -> 2. admin-users:<tenantId>
- -> 3. user-sessions:<userId> (ID 오름차순)
+ -> 3. user-sessions:<userId> (ID 오름차순; 로그인·리프레시는 SHARED, 변경·폐기는 EXCLUSIVE)
  -> 4. refresh-family:<familyId>
  -> 5. users 행 잠금 (ID 오름차순)
  -> 6. refresh_tokens 행 갱신
@@ -31,14 +31,15 @@ updated_date: '2026-12-25'
 
 ## 의존성 역추적 순서 (1단계 -> 4단계)
 
-### 1단계: 인증, 세션 회전, TOTP 다중 인증, 웹훅 서명 및 속도 제한 (`security/`)
+### 1단계: 인증, 실시간 JWT 회수, TOTP 다중 인증, 웹훅 서명 및 속도 제한 (`security/`)
 
 | 순서 | 파일 | 핵심 설계 포인트 |
 | :--- | :--- | :--- |
-| 1-1 | [SecurityConfig.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/config/SecurityConfig.java) · [ApiRateLimitFilter.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/ApiRateLimitFilter.java) | 경로별 역할 기반 접근 제어(RBAC), 전용 `analytics` 속도 제한 티어(60회/분, 버스트 20) 분리 |
-| 1-2 | [AuthService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AuthService.java) · [SessionTokenService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/SessionTokenService.java) · [SecondFactorVerificationService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/SecondFactorVerificationService.java) · [RefreshTokenRevocationService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/RefreshTokenRevocationService.java) | 로그인 오케스트레이터와 토큰 수명주기·2단계 검증 책임 분리, Refresh Token Family 재사용 탐지 및 전역 락 순서 준수 |
-| 1-3 | [AccountSecurityService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AccountSecurityService.java) · [TotpAuthenticator.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/crypto/TotpAuthenticator.java) | RFC 6238 TOTP(Time-Based One-Time Password) 등록·검증, 활성 세션 개별 해지 |
-| 1-4 | [WebhookCredentialResolver.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/WebhookCredentialResolver.java) · [WebhookSignatureVerificationFilter.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/WebhookSignatureVerificationFilter.java) | HMAC-SHA256 상수 시간 비교, `toString()` 비밀키 마스킹, 이중 키 무중단 로테이션 |
+| 1-1 | [SecurityConfig.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/config/SecurityConfig.java) · [SecurityRequestPathNormalizer.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/SecurityRequestPathNormalizer.java) · [ApiRateLimitFilter.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/ApiRateLimitFilter.java) | API·Swagger 체인 공통 `ApiRateLimitFilter` + `JwtTenantContextFilter` 배치, Spring `PathContainer` 디코딩 정규화로 퍼센트 인코딩(`/%61pi/...`) 속도 제한·회수 우회 차단, 비밀번호 변경·MFA 검증 `auth` 티어 편입 |
+| 1-2 | [AccessTokenPrincipalVerifier.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AccessTokenPrincipalVerifier.java) · [JwtTenantContextFilter.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/JwtTenantContextFilter.java) | 서명 통과 JWT의 `enabled`·`role`·`tenantActive`·`pwd_ver`·`sid` 활성 세션을 실시간 검증(쓰기·관리자·`/me`·`/sessions`·`/export.csv` 0ms DB 직접 검증, 일반 읽기 5초 세대 가드 캐시로 부활 레이스 차단) |
+| 1-3 | [AuthService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AuthService.java) · [SessionTokenService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/SessionTokenService.java) · [SecondFactorVerificationService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/SecondFactorVerificationService.java) · [RefreshTokenRevocationService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/RefreshTokenRevocationService.java) | 오프락 BCrypt 전후 `passwordHash`/`passwordChangedAt` 스냅샷 재검증(TOCTOU 차단), `FOR UPDATE` 하 1회용 복구코드 원자 소진(4스레드 재전송·교차 부활 차단), `user-sessions` 공유 락 직렬화 |
+| 1-4 | [AccountSecurityService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AccountSecurityService.java) · [TotpAuthenticator.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/crypto/TotpAuthenticator.java) | RFC 6238 TOTP 등록·검증(기활성 계정 `/mfa/totp/verify` 409 차단 + 오입력 5회 잠금), 단조 증가 `passwordChangedAt`, 비밀번호 변경·전체 로그아웃 시 `PrincipalAccessChangedEvent` 발행 |
+| 1-5 | [WebhookCredentialResolver.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/WebhookCredentialResolver.java) · [WebhookSecretCipher.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/crypto/WebhookSecretCipher.java) · [WebhookSignatureVerificationFilter.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/WebhookSignatureVerificationFilter.java) | HMAC-SHA256 상수 시간 비교, `prod`/비데모 `serverless` AES-256-GCM 키 미설정 시 Fail-Fast 기동 차단, 이중 키 무중단 로테이션 |
 
 ### 2단계: B2B 테넌트 원자적 온보딩, 오프보딩, 사용량 계량, Cloud Run OIDC (`admin/`, `voucher/`, `audit/`)
 
@@ -53,7 +54,7 @@ updated_date: '2026-12-25'
 
 | 순서 | 파일 | 핵심 설계 포인트 |
 | :--- | :--- | :--- |
-| 3-1 | [UserAuthenticatedEvent.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/event/UserAuthenticatedEvent.java) · [TenantOnboardedEvent.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/event/TenantOnboardedEvent.java) | 외부 프레임워크 무의존 순수 Java `record` 도메인 이벤트, 개인정보 제외, 트랜잭션 커밋 후 발행 |
+| 3-1 | [UserAuthenticatedEvent.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/event/UserAuthenticatedEvent.java) · [TenantOnboardedEvent.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/event/TenantOnboardedEvent.java) · [PrincipalAccessChangedEvent.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/event/PrincipalAccessChangedEvent.java) · [TenantOffboardingCacheInvalidator.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/TenantOffboardingCacheInvalidator.java) | 외부 프레임워크 무의존 순수 Java `record` 도메인 이벤트; 테넌트 오프보딩 시 `BEFORE_COMMIT` RLS 내 `cache_versions` 에포크 증가 + `AFTER_COMMIT` 즉시 L4·Valkey 퇴출 및 Cloud CDN 태그 퍼지 |
 | 3-2 | [FeatureKey.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/feature/domain/FeatureKey.java) · [FeatureFlagDefinition.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/feature/domain/FeatureFlagDefinition.java) · [FeatureFlagService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/feature/application/FeatureFlagService.java) · [CapabilitiesController.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/feature/api/CapabilitiesController.java) · [ProgrammableOpenFeatureProvider.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/feature/infra/ProgrammableOpenFeatureProvider.java) | CNCF OpenFeature 기반 코호트 결정론적 버킷 배정 + `SUPER_ADMIN` 전용 `?tenantId=` 컨텍스트 전환 기능 평가 |
 | 3-3 | [UxTelemetryEventEntity.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/infra/persistence/UxTelemetryEventEntity.java) · [AcquisitionTouchEntity.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/infra/persistence/AcquisitionTouchEntity.java) · [VisitorIdentityLinkEntity.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/infra/persistence/VisitorIdentityLinkEntity.java) · [TenantAbExperimentEntity.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/infra/persistence/TenantAbExperimentEntity.java) | `analytics` 컨텍스트 전용 영속성 격리(`analytics/infra/persistence/`), 추가 전용 텔레메트리·유입 터치·신원 연결 + JSONB 변형 페이로드 |
 | 3-4 | [PublicAcquisitionController.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/api/PublicAcquisitionController.java) · [AcquisitionService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/application/AcquisitionService.java) · [AcquisitionRepository.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/infra/AcquisitionRepository.java) · [AcquisitionIdentityStitchingListener.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/application/AcquisitionIdentityStitchingListener.java) | 비인증 `/api/v1/public/tenants/{tenantCode}` 유입 부트스트랩·터치 기록 + `UserAuthenticatedEvent` 구독을 통한 익명 방문자-로그인 사용자 신원 연결 |
@@ -65,7 +66,7 @@ updated_date: '2026-12-25'
 
 | 순서 | 테스트 / 계약 파일 | 검증 대상 |
 | :--- | :--- | :--- |
-| 4-1 | [ComplianceHardeningIntegrationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/ComplianceHardeningIntegrationTest.java) · [TenantUiProfileIntegrationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/TenantUiProfileIntegrationTest.java) | 테넌트 온보딩·오프보딩, 사용량 계량, TOTP MFA, 테넌트 UI 프로필 조회·수정·기능 권한 반영 |
+| 4-1 | [ComplianceHardeningIntegrationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/ComplianceHardeningIntegrationTest.java) · [SecurityAndFinancialHardeningCycle2IntegrationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/SecurityAndFinancialHardeningCycle2IntegrationTest.java) · [TenantUiProfileIntegrationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/TenantUiProfileIntegrationTest.java) | 테넌트 온보딩·오프보딩, 실시간 RS256 회수·퍼센트 인코딩 차단·4스레드 MFA 복구코드 원자성·오프보딩 L4/CDN 퇴출, 사용량 계량, 테넌트 UI 프로필 |
 | 4-2 | [AcquisitionAttributionIntegrationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/AcquisitionAttributionIntegrationTest.java) · [UxAnalyticsIntegrationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/UxAnalyticsIntegrationTest.java) | 공개 `/tenants/{tenantCode}` 유입·신원 연결·퍼널 집계, 2단계 노출, 실험 `PATCH`/`archive`/`restore`, SRM·교차 버킷 제외, 행 수준 보안 격리 |
 | 4-3 | [DtoContractGuardTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/DtoContractGuardTest.java) · [OpenApiContractSnapshotTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/OpenApiContractSnapshotTest.java) · [settlebook-v1.openapi.json](../../contracts/openapi/settlebook-v1.openapi.json) | 요청/응답 DTO 널 안전성·경계값 및 OpenAPI 3.1.0 1:1 스냅샷 일치 |
 | 4-4 | [evaluate_ab_guardrail.py](../../scripts/evaluate_ab_guardrail.py) · [ab-guardrail-watchdog.yml](../../.github/workflows/ab-guardrail-watchdog.yml) · [SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md](../SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) | SRM 위반 즉시 롤백 게이트 + 다중 테넌트 일괄 순회 워치독 + 개인정보보호법·KISA 추적표 |
