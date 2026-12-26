@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-26'
+# updated_date: '2026-12-27'
 # ---
 
 spring:
@@ -31,7 +31,6 @@ spring:
         connectTimeout: 5
         socketTimeout: 20
         reWriteBatchedInserts: true
-        options: "-c statement_timeout=${DB_STATEMENT_TIMEOUT_MS:15000} -c lock_timeout=${DB_LOCK_TIMEOUT_MS:5000} -c idle_in_transaction_session_timeout=${DB_IDLE_IN_TX_TIMEOUT_MS:30000}"
 
   lifecycle:
     timeout-per-shutdown-phase: 25s
