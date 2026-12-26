@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] AuthProvider에서 SUPER_ADMIN 테넌트 범위 전환과 기능 플래그·OpenFeature A/B 변형 조회 로직을 분리해
 //   세션 라이프사이클과 권한/실험 설정 책임을 명확히 나눈다.
@@ -16,14 +16,19 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { apiClient, type AuthSession, type CapabilitiesView } from "@/api/client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  apiClient,
+  type AuthSession,
+  type CapabilitiesView,
+  syncScopedSuperAdminTenantId,
+} from "@/api/client";
 import type { SettlebookFeatureKey } from "@/api/types";
+import { useStableAccessToken } from "@/hooks/use-stable-access-token";
 import { DEFAULT_SETTLEBOOK_FEATURES } from "@/lib/feature-flags";
 
 interface CapabilitiesCacheEntry {
-  readonly token: string;
-  readonly tenantScope: string | null;
+  readonly scopeKey: string;
   readonly view: CapabilitiesView;
 }
 
@@ -49,44 +54,52 @@ function resolveTenantScope(session: AuthSession | null, superAdminTenantId: str
       isSuperAdmin: false,
       activeTenantId: null,
       superAdminScopeParam: null,
-      accessToken: null,
+      scopeKey: null,
     };
   }
   const isSuperAdmin = session.role === "SUPER_ADMIN";
+  const superAdminScopeParam = isSuperAdmin ? superAdminTenantId : null;
+  const scopeKey = `${session.userId}:${session.role}:${session.tenantId ?? "global"}:${superAdminScopeParam ?? "self"}`;
   return {
     isSuperAdmin,
     activeTenantId: isSuperAdmin ? superAdminTenantId : session.tenantId,
-    superAdminScopeParam: isSuperAdmin ? superAdminTenantId : null,
-    accessToken: session.accessToken,
+    superAdminScopeParam,
+    scopeKey,
   };
 }
 
 function resolveActiveCapabilities(
-  accessToken: string | null,
-  superAdminScopeParam: string | null,
+  scopeKey: string | null,
   capabilitiesEntry: CapabilitiesCacheEntry | null
 ): CapabilitiesView | null {
-  if (accessToken === null || capabilitiesEntry === null) {
+  if (scopeKey === null || capabilitiesEntry === null) {
     return null;
   }
-  const matchesCurrentScope =
-    capabilitiesEntry.token === accessToken &&
-    capabilitiesEntry.tenantScope === superAdminScopeParam;
-  return matchesCurrentScope ? capabilitiesEntry.view : null;
+  return capabilitiesEntry.scopeKey === scopeKey ? capabilitiesEntry.view : null;
 }
 
 export function useTenantCapabilities(session: AuthSession | null) {
   const [superAdminTenantId, setSuperAdminTenantId] = useState<string | null>(null);
   const [capabilitiesEntry, setCapabilitiesEntry] = useState<CapabilitiesCacheEntry | null>(null);
+  const accessTokenRef = useStableAccessToken(session?.accessToken);
 
-  const { isSuperAdmin, activeTenantId, superAdminScopeParam, accessToken } = resolveTenantScope(
+  const { isSuperAdmin, activeTenantId, superAdminScopeParam, scopeKey } = resolveTenantScope(
     session,
     superAdminTenantId
   );
 
+  const latestScopeKeyRef = useRef<string | null>(scopeKey);
+  const requestSeqRef = useRef(0);
+
+  useEffect(() => {
+    latestScopeKeyRef.current = scopeKey;
+    syncScopedSuperAdminTenantId(superAdminScopeParam);
+  }, [scopeKey, superAdminScopeParam]);
+
   const setActiveTenantId = useCallback(
     (nextTenantId: string | null) => {
       if (isSuperAdmin) {
+        syncScopedSuperAdminTenantId(nextTenantId);
         setSuperAdminTenantId(nextTenantId);
       }
     },
@@ -94,40 +107,41 @@ export function useTenantCapabilities(session: AuthSession | null) {
   );
 
   const clearCapabilities = useCallback(() => {
+    requestSeqRef.current += 1;
     setCapabilitiesEntry(null);
   }, []);
 
   const resetTenantScope = useCallback(() => {
+    requestSeqRef.current += 1;
+    syncScopedSuperAdminTenantId(null);
     setSuperAdminTenantId(null);
     setCapabilitiesEntry(null);
   }, []);
 
   useEffect(() => {
-    if (!accessToken) {
+    const token = accessTokenRef.current;
+    if (!scopeKey || !token) {
       return;
     }
+    const seq = ++requestSeqRef.current;
     let active = true;
-    fetchScopedCapabilities(accessToken, superAdminScopeParam)
+    fetchScopedCapabilities(token, superAdminScopeParam)
       .then((view) => {
-        if (active) {
-          setCapabilitiesEntry({ token: accessToken, tenantScope: superAdminScopeParam, view });
+        if (active && seq === requestSeqRef.current && latestScopeKeyRef.current === scopeKey) {
+          setCapabilitiesEntry({ scopeKey, view });
         }
       })
       .catch(() => {
-        if (active) {
+        if (active && seq === requestSeqRef.current && latestScopeKeyRef.current === scopeKey) {
           setCapabilitiesEntry(null);
         }
       });
     return () => {
       active = false;
     };
-  }, [accessToken, superAdminScopeParam]);
+  }, [accessTokenRef, scopeKey, superAdminScopeParam]);
 
-  const activeCapabilities = resolveActiveCapabilities(
-    accessToken,
-    superAdminScopeParam,
-    capabilitiesEntry
-  );
+  const activeCapabilities = resolveActiveCapabilities(scopeKey, capabilitiesEntry);
 
   const hasFeature = useCallback(
     (feature: SettlebookFeatureKey): boolean => {
@@ -144,16 +158,20 @@ export function useTenantCapabilities(session: AuthSession | null) {
   );
 
   const refreshCapabilities = useCallback(async () => {
-    if (!accessToken) {
+    const token = accessTokenRef.current;
+    if (!scopeKey || !token) {
       return;
     }
+    const seq = ++requestSeqRef.current;
     try {
-      const view = await fetchScopedCapabilities(accessToken, superAdminScopeParam);
-      setCapabilitiesEntry({ token: accessToken, tenantScope: superAdminScopeParam, view });
+      const view = await fetchScopedCapabilities(token, superAdminScopeParam);
+      if (seq === requestSeqRef.current && latestScopeKeyRef.current === scopeKey) {
+        setCapabilitiesEntry({ scopeKey, view });
+      }
     } catch {
       // Keep prior capabilities snapshot on transient error
     }
-  }, [accessToken, superAdminScopeParam]);
+  }, [accessTokenRef, scopeKey, superAdminScopeParam]);
 
   return {
     capabilities: activeCapabilities,

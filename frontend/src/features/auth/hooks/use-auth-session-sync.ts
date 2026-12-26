@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] AuthProvider에서 초기 세션 하이드레이션·BroadcastChannel 구독·선제 토큰 갱신 타이머를 분리해
 //   인증 프로바이더의 순환 복잡도와 책임을 낮춘다.
@@ -16,90 +16,160 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
-import { apiClient, type AuthSession, registerSessionSyncHandler, syncKnownSession } from "@/api/client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  apiClient,
+  type AuthSession,
+  isDefinitiveAuthRejection,
+  registerSessionSyncHandler,
+  subscribeAuthBroadcast,
+  syncKnownSession,
+} from "@/api/client";
 
-function openAuthBroadcastChannel(
-  onSessionUpdate: (session: AuthSession) => void,
-  onLoggedOut: () => void
-): BroadcastChannel | null {
-  if (typeof window === "undefined" || !("BroadcastChannel" in window)) {
+const PROACTIVE_REFRESH_BASE_LEAD_MS = 90_000;
+const PROACTIVE_REFRESH_MAX_JITTER_MS = 30_000;
+const MIN_PROACTIVE_REFRESH_DELAY_MS = 5_000;
+const MAX_PROACTIVE_REFRESH_DELAY_MS = 2_147_483_647;
+const TRANSIENT_REFRESH_RETRY_DELAY_MS = 30_000;
+
+function sampleSecureJitterMs(maxJitterMs = PROACTIVE_REFRESH_MAX_JITTER_MS): number {
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    const buffer = new Uint32Array(1);
+    crypto.getRandomValues(buffer);
+    return (buffer[0] ?? 0) % (maxJitterMs + 1);
+  }
+  return 0;
+}
+
+export function computeProactiveRefreshDelayMs(
+  expiresAtIso: string,
+  nowMs = Date.now(),
+  jitterMs = sampleSecureJitterMs()
+): number | null {
+  const expiresAtMs = Date.parse(expiresAtIso);
+  if (Number.isNaN(expiresAtMs)) {
     return null;
   }
-  try {
-    const channel = new BroadcastChannel("settlebook-auth");
-    channel.onmessage = (messageEvent: MessageEvent) => {
-      const payload = messageEvent.data as { type?: string; session?: AuthSession } | null;
-      if (payload?.type === "SESSION_UPDATED" && payload.session) {
-        onSessionUpdate(payload.session);
-      } else if (payload?.type === "LOGGED_OUT") {
-        onLoggedOut();
-      }
-    };
-    return channel;
-  } catch {
-    return null;
-  }
+  const boundedJitterMs = Math.max(0, Math.min(PROACTIVE_REFRESH_MAX_JITTER_MS, jitterMs));
+  const leadWindowMs = PROACTIVE_REFRESH_BASE_LEAD_MS + boundedJitterMs;
+  const rawDelayMs = Math.max(MIN_PROACTIVE_REFRESH_DELAY_MS, expiresAtMs - nowMs - leadWindowMs);
+  return Math.min(MAX_PROACTIVE_REFRESH_DELAY_MS, rawDelayMs);
+}
+
+function isPublicTenantPortalPath(pathname: string | null): boolean {
+  return typeof pathname === "string" && pathname.startsWith("/tenants/");
+}
+
+function buildPrincipalIdentityKey(session: AuthSession): string {
+  return `${session.userId}:${session.role}:${session.tenantId ?? "global"}`;
 }
 
 export function useAuthSessionSync(
   session: AuthSession | null,
   setSession: (next: AuthSession | null) => void,
-  onClearCapabilities: () => void
+  onResetTenantScope: () => void,
+  pathname: string | null = null
 ): boolean {
-  const [hydrating, setHydrating] = useState(true);
+  const isPublicPortal = isPublicTenantPortalPath(pathname);
+  const [hydrationSettled, setHydrationSettled] = useState(false);
+  const currentSessionRef = useRef<AuthSession | null>(session);
+  const lastPrincipalKeyRef = useRef<string | null>(session ? buildPrincipalIdentityKey(session) : null);
 
   useEffect(() => {
-    registerSessionSyncHandler(setSession);
-    const channel = openAuthBroadcastChannel(
-      (nextSession) => {
-        syncKnownSession(nextSession);
-        setSession(nextSession);
-      },
-      () => {
+    currentSessionRef.current = session;
+    if (session) {
+      lastPrincipalKeyRef.current = buildPrincipalIdentityKey(session);
+    }
+  }, [session]);
+
+  const applySyncedSession = useCallback(
+    (nextSession: AuthSession | null) => {
+      if (nextSession === null) {
         syncKnownSession(null);
         setSession(null);
-        onClearCapabilities();
+        onResetTenantScope();
+        return;
       }
-    );
+      const nextPrincipalKey = buildPrincipalIdentityKey(nextSession);
+      if (lastPrincipalKeyRef.current !== null && lastPrincipalKeyRef.current !== nextPrincipalKey) {
+        onResetTenantScope();
+      }
+      lastPrincipalKeyRef.current = nextPrincipalKey;
+      syncKnownSession(nextSession);
+      setSession(nextSession);
+    },
+    [onResetTenantScope, setSession]
+  );
 
+  useEffect(() => {
+    registerSessionSyncHandler(applySyncedSession);
+    const unsubscribeBroadcast = subscribeAuthBroadcast(() => undefined);
+    return () => {
+      registerSessionSyncHandler(null);
+      unsubscribeBroadcast();
+    };
+  }, [applySyncedSession]);
+
+  useEffect(() => {
+    if (isPublicPortal || hydrationSettled) {
+      return;
+    }
     let active = true;
     apiClient
       .refresh()
       .then((refreshed) => {
-        if (active) setSession(refreshed);
+        if (active) applySyncedSession(refreshed);
       })
       .catch(() => {
-        if (active) setSession(null);
+        if (active && currentSessionRef.current === null) {
+          setSession(null);
+        }
       })
       .finally(() => {
-        if (active) setHydrating(false);
+        if (active) setHydrationSettled(true);
       });
-
     return () => {
       active = false;
-      registerSessionSyncHandler(null);
-      channel?.close();
     };
-  }, [setSession, onClearCapabilities]);
+  }, [isPublicPortal, hydrationSettled, applySyncedSession, setSession]);
 
-  // Proactively refresh the 15-minute access token 90 seconds before expiry so idle console tabs never fail with 401
+  // Proactively refresh the 15-minute access token 90-120s before expiry (jittered) to prevent multi-tab herds.
+  // Transient 503/429/network errors preserve the active session and retry once; only definitive 401/403 clears it.
   useEffect(() => {
     if (!session?.expiresAt) {
       return;
     }
-    const expiresAtMs = Date.parse(session.expiresAt);
-    if (Number.isNaN(expiresAtMs)) {
+    const delayMs = computeProactiveRefreshDelayMs(session.expiresAt);
+    if (delayMs === null) {
       return;
     }
-    const delayMs = Math.max(5_000, expiresAtMs - Date.now() - 90_000);
-    const timer = setTimeout(() => {
-      apiClient.refresh().catch(() => {
-        setSession(null);
+    let active = true;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    const executeProactiveRefresh = () => {
+      apiClient.refresh().catch((refreshError: unknown) => {
+        if (!active) return;
+        if (isDefinitiveAuthRejection(refreshError)) {
+          applySyncedSession(null);
+          return;
+        }
+        const remainingMs = Date.parse(session.expiresAt) - Date.now();
+        if (remainingMs > MIN_PROACTIVE_REFRESH_DELAY_MS) {
+          retryTimer = setTimeout(
+            executeProactiveRefresh,
+            Math.min(TRANSIENT_REFRESH_RETRY_DELAY_MS, remainingMs - 1_000)
+          );
+        }
       });
-    }, delayMs);
-    return () => clearTimeout(timer);
-  }, [session?.expiresAt, setSession]);
+    };
+    const timer = setTimeout(executeProactiveRefresh, delayMs);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      if (retryTimer !== null) {
+        clearTimeout(retryTimer);
+      }
+    };
+  }, [session?.expiresAt, applySyncedSession]);
 
-  return hydrating;
+  return !isPublicPortal && !hydrationSettled && session === null;
 }

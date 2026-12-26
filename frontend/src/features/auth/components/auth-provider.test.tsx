@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 모든 화면이 AuthProvider의 세션·권한·알림에 기대므로, 새로고침 시 세션 복원, 다른 탭 로그아웃 반영, 만료 전 갱신,
 //   알림 표시 순서가 깨지면 콘솔 전체가 잘못된 권한으로 동작하거나 알림이 뒤섞인다.
@@ -15,11 +15,26 @@
 // [확인] cd frontend && npx vitest run src/features/auth/components/auth-provider.test.tsx
 // [한계] 실제 브라우저 탭 사이 BroadcastChannel 전달과 navigator.locks 직렬화는 jsdom에서 재현하지 않는다.
 
+import { StrictMode } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { apiClient } from "@/api/client";
+import { ApiError, isDefinitiveAuthRejection } from "@/api/http-error";
+import {
+  broadcastAuthEvent,
+  registerSessionSyncHandler,
+  subscribeAuthBroadcast,
+  syncKnownSession,
+  syncScopedSuperAdminTenantId,
+} from "@/api/session-sync";
 import { makeSession } from "@/test/fixtures";
-import { AuthProvider, useAuth } from "@/features/auth/components/auth-provider";
+import { AuthProvider, useAuth, useAuthToasts } from "@/features/auth/components/auth-provider";
+
+const mockPathname = vi.hoisted(() => ({ current: "/" }));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => mockPathname.current,
+}));
 
 const api = vi.hoisted(() => ({
   refresh: vi.fn<typeof apiClient.refresh>(),
@@ -30,8 +45,14 @@ const api = vi.hoisted(() => ({
 
 vi.mock("@/api/client", () => ({
   apiClient: api,
-  registerSessionSyncHandler: vi.fn(),
-  syncKnownSession: vi.fn(),
+  ApiError,
+  broadcastAuthEvent,
+  invalidateInFlightAuthOperations: vi.fn(),
+  isDefinitiveAuthRejection,
+  registerSessionSyncHandler,
+  subscribeAuthBroadcast,
+  syncKnownSession,
+  syncScopedSuperAdminTenantId,
 }));
 
 class FakeChannel {
@@ -51,8 +72,25 @@ class FakeChannel {
   }
 }
 
-function Probe() {
+function ToastProbeList() {
+  const { toasts, dismissToast } = useAuthToasts();
+  return (
+    <ul>
+      {toasts.map((t) => (
+        <li key={t.id}>
+          <span>{`${t.kind}:${t.message}`}</span>
+          <button type="button" onClick={() => dismissToast(t.id)}>
+            닫기-{t.message}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Probe({ onAuthRender }: { readonly onAuthRender?: () => void }) {
   const auth = useAuth();
+  onAuthRender?.();
   return (
     <div>
       <p data-testid="state">
@@ -62,16 +100,7 @@ function Probe() {
       <p data-testid="beta">{String(auth.hasFeature("dev_beta_analytics"))}</p>
       <p data-testid="ledger">{String(auth.hasFeature("ledger_explorer"))}</p>
       <p data-testid="ab-variant">{auth.experimentVariant("dashboard_insight_layout")}</p>
-      <ul>
-        {auth.toasts.map((t) => (
-          <li key={t.id}>
-            <span>{`${t.kind}:${t.message}`}</span>
-            <button type="button" onClick={() => auth.dismissToast(t.id)}>
-              닫기-{t.message}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <ToastProbeList />
       <button type="button" onClick={() => void auth.login("viewer@settlebook.dev", "pw")}>
         login
       </button>
@@ -99,7 +128,9 @@ function toastTexts(): string[] {
 
 describe("AuthProvider", () => {
   beforeEach(() => {
+    mockPathname.current = "/";
     FakeChannel.instances = [];
+    vi.clearAllMocks();
     vi.stubGlobal("BroadcastChannel", FakeChannel);
     api.getCapabilities.mockResolvedValue({
       environment: "prod",
@@ -128,6 +159,17 @@ describe("AuthProvider", () => {
     expect(screen.getByTestId("can-write").textContent).toBe("true");
     await waitFor(() => expect(api.getCapabilities).toHaveBeenCalledWith("access-token"));
     expect(await screen.findByText("true", { selector: "[data-testid=beta]" })).toBeTruthy();
+  });
+
+  it("skips mount refresh call on public /tenants/* portal routes", () => {
+    mockPathname.current = "/tenants/chicken-king";
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>
+    );
+    expect(screen.getByTestId("state").textContent).toBe("anonymous");
+    expect(api.refresh).not.toHaveBeenCalled();
   });
 
   it("falls back to anonymous with default production features when refresh fails", async () => {
@@ -174,19 +216,22 @@ describe("AuthProvider", () => {
     expect(toastTexts()).toEqual(["error:서버 세션 종료를 확인하지 못했습니다. 이 브라우저의 세션은 비웠습니다."]);
   });
 
-  it("keeps the four newest toasts oldest-first, dismisses on click and after 4.5 seconds", async () => {
+  it("keeps the four newest toasts oldest-first without re-rendering useAuth consumers on toast churn", async () => {
     vi.useFakeTimers();
     api.refresh.mockRejectedValue(new Error("no cookie"));
+    const authRenderSpy = vi.fn();
     render(
       <AuthProvider>
-        <Probe />
+        <Probe onAuthRender={authRenderSpy} />
       </AuthProvider>
     );
     await flush();
+    const rendersBeforeToasts = authRenderSpy.mock.calls.length;
     for (const n of [1, 2, 3, 4, 5]) {
       fireEvent.click(screen.getByRole("button", { name: `notify-${n}` }));
     }
     expect(toastTexts()).toEqual(["info:알림2", "info:알림3", "info:알림4", "info:알림5"]);
+    expect(authRenderSpy.mock.calls.length).toBe(rendersBeforeToasts);
 
     fireEvent.click(screen.getByRole("button", { name: "닫기-알림3" }));
     expect(toastTexts()).toEqual(["info:알림2", "info:알림4", "info:알림5"]);
@@ -224,10 +269,13 @@ describe("AuthProvider", () => {
     expect(screen.getByTestId("state").textContent).toBe("other@settlebook.dev|TENANT_ADMIN");
   });
 
-  it("refreshes the access token 90 seconds before it expires", async () => {
+  it("refreshes the access token inside the jittered 90-120s window and preserves session on transient 503", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-15T00:00:00Z"));
-    api.refresh.mockResolvedValue(makeSession({ expiresAt: "2026-12-15T00:15:00Z" }));
+    api.refresh
+      .mockResolvedValueOnce(makeSession({ expiresAt: "2026-12-15T00:15:00Z" }))
+      .mockRejectedValueOnce(new ApiError("Database busy", 503))
+      .mockRejectedValueOnce(new ApiError("Session revoked", 401));
     render(
       <AuthProvider>
         <Probe />
@@ -235,17 +283,29 @@ describe("AuthProvider", () => {
     );
     await flush();
     expect(api.refresh).toHaveBeenCalledTimes(1);
+
+    // Must not fire before 120 seconds prior to expiry (13m)
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(15 * 60_000 - 90_000 - 1);
+      await vi.advanceTimersByTimeAsync(15 * 60_000 - 120_000 - 1);
     });
     expect(api.refresh).toHaveBeenCalledTimes(1);
+
+    // Must fire within the [120s, 90s] pre-expiry jitter window; 503 keeps the user logged in
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(30_001);
     });
     expect(api.refresh).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("state").textContent).toBe("admin@settlebook.dev|TENANT_ADMIN");
+
+    // Bounded transient retry runs 30s later; definitive 401 logs the user out
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(api.refresh).toHaveBeenCalledTimes(3);
+    expect(screen.getByTestId("state").textContent).toBe("anonymous");
   });
 
-  it("does not leak stale capabilities across BroadcastChannel logout or account switch and survives missing experiments skew", async () => {
+  it("does not refetch capabilities on same-principal token rotation while resetting cleanly across account switches", async () => {
     api.refresh.mockResolvedValue(makeSession({ accessToken: "token-a", expiresAt: "2099-01-01T00:00:00Z" }));
     api.getCapabilities
       .mockResolvedValueOnce({
@@ -276,6 +336,17 @@ describe("AuthProvider", () => {
     const channel = FakeChannel.instances[0];
     if (!channel) throw new Error("BroadcastChannel not opened");
 
+    // Same user & role rotating access token should reuse cached capabilities without refetching
+    act(() =>
+      channel.emit({
+        type: "SESSION_UPDATED",
+        session: makeSession({ accessToken: "token-a-rotated", expiresAt: "2099-01-02T00:00:00Z" }),
+      })
+    );
+    await flush();
+    expect(api.getCapabilities).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("beta").textContent).toBe("true");
+
     act(() => channel.emit({ type: "LOGGED_OUT" }));
     expect(screen.getByTestId("beta").textContent).toBe("false");
     expect(screen.getByTestId("ab-variant").textContent).toBe("control");
@@ -294,6 +365,20 @@ describe("AuthProvider", () => {
     await waitFor(() => expect(api.getCapabilities).toHaveBeenCalledWith("token-b"));
     expect(screen.getByTestId("beta").textContent).toBe("false");
     expect(screen.getByTestId("ab-variant").textContent).toBe("control");
+  });
+
+  it("restores the session under React 19 StrictMode without deadlocking in hydrating state", async () => {
+    api.refresh.mockResolvedValue(makeSession({ expiresAt: "2099-01-01T00:00:00Z" }));
+    render(
+      <StrictMode>
+        <AuthProvider>
+          <Probe />
+        </AuthProvider>
+      </StrictMode>
+    );
+    expect(screen.getByTestId("state").textContent).toBe("hydrating");
+    await screen.findByText("admin@settlebook.dev|TENANT_ADMIN");
+    expect(screen.getByTestId("can-write").textContent).toBe("true");
   });
 
   it("refuses to be used outside the provider", () => {
