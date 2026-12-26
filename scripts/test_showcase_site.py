@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-25'
-# updated_date: '2026-12-25'
+# updated_date: '2026-12-27'
 # ---
 # [왜] Settlebook GitHub Pages 정적 사이트와 반증 기반 코드베이스 해부 9장이
 #   OWASP ASVS 정적 웹 보안(엄격 CSP · 원시 HTML 주입 0건 · 외부 자원 0건 · allowlist 링크),
@@ -92,7 +92,7 @@ class TestShowcaseSite(unittest.TestCase):
     def test_codebase_counts_match_ground_truth(self) -> None:
         counts = collect_codebase_counts(REPOSITORY_ROOT)
         self.assertGreaterEqual(counts["backend_java_main"], 300)
-        self.assertEqual(counts["flyway_migrations"], 21)
+        self.assertEqual(counts["flyway_migrations"], 22)
         self.assertGreaterEqual(counts["frontend_src_files"], 240)
         self.assertGreaterEqual(counts["adr_files"], 8)
         self.assertGreaterEqual(counts["terraform_files"], 17)
