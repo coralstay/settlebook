@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-25'
-updated_date: '2026-12-25'
+updated_date: '2026-12-27'
 ---
 
 # 04. Bulletproof React 프론트엔드 구조와 기계적 가드레일
@@ -21,7 +21,8 @@ updated_date: '2026-12-25'
 3. **비결정성·보안 우회 금지**: 프로덕션 UI·훅에서 `Math.random`, `localStorage`, `@ts-ignore`, 원시 `fetch`/`window.fetch`, 외부 QR 이미지 호스트 호출을 정적 스캐너로 차단한다.
 4. **도메인별 타입·API 분리**: 단일 `types.ts` 대신 `api/types/{auth,settlement,admin,experiment,analytics}.ts`로 쪼개고 배럴(Barrel)로 재노출한다.
 5. **모듈 크기 300줄·순환 복잡도 상한(`ADR-0006`)**: `eslint.config.mjs`가 순수 TypeScript·훅 `complexity <= 7`, TSX 컴포넌트·페이지 `complexity <= 8`, `max-depth <= 2`, `max-params <= 5`를 오류로 차단하고 `frontend-architecture.test.ts`가 300줄 상한을 검증한다.
-6. **프록시 경로 탈출 방어**: `proxy.ts`와 `runtime-proxy.ts`에서 퍼센트 인코딩 경로 탈출(`..`, `%2e`, `%2f`, `%5c`) 및 피처 플래그 비활성 변경 요청을 서버 경계에서 즉시 차단한다.
+6. **프록시 경로 탈출·자격 증명 격리 방어 (`Cycle 4`)**: `proxy.ts`와 `runtime-proxy.ts`에서 퍼센트 인코딩·매트릭스 세미콜론·널 바이트·제어 문자(`..`, `..;`, `;`, `%2e`, `%2f`, `%5c`, `%3b`, `%00`, `0x00~0x1F`) 경로 탈출을 HTTP `400`으로 선차단하고, `/sim/*` 전 요청에서 최종 사용자 `Authorization`·`Cookie` 헤더를 무조건 제거하며, `SIM_MUTATION_REQUIRE_AUTH`와 `chaos_simulator` 권한을 Fail-Closed로 강제하고 업스트림 `429`/`503` 및 `Retry-After`를 `401`로 오분류하지 않고 보존한다.
+7. **세션 동기화·리렌더 격리·CSS 최적화 (`Cycle 4`)**: `session-sync.ts`/`http-core.ts`의 단조 `authGeneration`으로 로그아웃/로그인 직후 지연 `refresh` 세션 부활을 차단하고, `useAuthSessionSync`는 React 19 Strict Mode 안전 `hydrationSettled`·`90~120s` 암호학적 지터 선제 갱신·일시 `503`/`429` 세션 보존·단일 `BroadcastChannel` 소유권을 강제한다. `AuthToastContext`와 `useSyncExternalStore` 텔레메트리 스토어 분리로 클릭·스크롤·토스트 발생 시 전역 리렌더를 제거하고, `layout.tsx` 가변 폰트 정적 weight 배열 제거로 CSS gzip을 `105 KB -> 36.6 KB(-65%)` 절감했다.
 
 ---
 
@@ -48,7 +49,7 @@ updated_date: '2026-12-25'
 | 순서 | 파일 | 핵심 설계 포인트 |
 | :--- | :--- | :--- |
 | 3-1 | [auth.ts](../../frontend/src/api/types/auth.ts) · [settlement.ts](../../frontend/src/api/types/settlement.ts) · [admin.ts](../../frontend/src/api/types/admin.ts) · [experiment.ts](../../frontend/src/api/types/experiment.ts) · [analytics.ts](../../frontend/src/api/types/analytics.ts) | 도메인별 DTO 타입 분리 + [types.ts](../../frontend/src/api/types.ts) 배럴 재노출 |
-| 3-2 | [http-core.ts](../../frontend/src/api/http-core.ts) · [http-error.ts](../../frontend/src/api/http-error.ts) · [session-sync.ts](../../frontend/src/api/session-sync.ts) · [client.ts](../../frontend/src/api/client.ts) · [admin-api.ts](../../frontend/src/api/admin-api.ts) · [settlement-api.ts](../../frontend/src/api/settlement-api.ts) | 액세스 토큰 단일 비행 재발급 · `BroadcastChannel` 다중 탭 동기화 · RFC 9457 오류 파서 모듈 분리 |
+| 3-2 | [http-core.ts](../../frontend/src/api/http-core.ts) · [http-error.ts](../../frontend/src/api/http-error.ts) · [session-sync.ts](../../frontend/src/api/session-sync.ts) · [client.ts](../../frontend/src/api/client.ts) · [admin-api.ts](../../frontend/src/api/admin-api.ts) · [settlement-api.ts](../../frontend/src/api/settlement-api.ts) | `authGeneration` 지연 갱신 폐기 · `401` 단일 비행 갱신(계정 보안 `/api/v1/auth/*` Bearer 챌린지 지원) · 일시 `503`/`429` 세션 보존 · 단일 `BroadcastChannel` · `SUPER_ADMIN` `tenantId` 자동 전파 · RFC 9457 평면 객체 엄격 파싱 |
 
 ### 4단계: 기능 모듈 분해 패턴 (훅 + 프레젠테이션 컴포넌트)
 
@@ -64,8 +65,8 @@ updated_date: '2026-12-25'
 
 | 순서 | 파일 | 핵심 설계 포인트 |
 | :--- | :--- | :--- |
-| 5-1 | [runtime-proxy.ts](../../frontend/src/lib/runtime-proxy.ts) · [runtime-proxy.test.ts](../../frontend/src/lib/runtime-proxy.test.ts) | `..`, `%2e`, `%2f`, `%5c`, `\` 경로 탈출 사전 거부(HTTP `400`) + URL 조합 후 동일 오리진·접두사 재검증 |
-| 5-2 | [proxy.ts](../../frontend/src/proxy.ts) · [proxy.test.ts](../../frontend/src/proxy.test.ts) | OWASP 보안 헤더 + 요청별 Nonce CSP, 시뮬레이터 변경 요청 시 `chaos_simulator` 피처 플래그 및 권한 검증(`403 feature-disabled`), 이스케이프·앵커된 `matcher` 정규식 |
+| 5-1 | [runtime-proxy.ts](../../frontend/src/lib/runtime-proxy.ts) · [runtime-proxy.test.ts](../../frontend/src/lib/runtime-proxy.test.ts) | `..`, `..;`, `;`, `%2e`, `%2f`, `%5c`, `%3b`, `%00`, ASCII 제어 문자 사전 거부(HTTP `400`) + `SIM_MUTATION_REQUIRE_AUTH` 기본 Fail-Closed + URL 조합 후 동일 오리진·접두사 재검증 |
+| 5-2 | [proxy.ts](../../frontend/src/proxy.ts) · [proxy.test.ts](../../frontend/src/proxy.test.ts) | OWASP 보안 헤더 + 요청별 Nonce CSP, `/sim/*` 전 요청 `Authorization`·`Cookie` 무조건 제거, `chaos_simulator !== true` Fail-Closed(`403 feature-disabled`), 업스트림 `429`/`503` + `Retry-After` 보존 |
 
 ---
 

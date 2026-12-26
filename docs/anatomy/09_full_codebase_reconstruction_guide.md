@@ -1,6 +1,6 @@
 ---
 title: 09. 전체 코드베이스 의존성 역추적·복원 3단계 목표와 자가 점검
-description: 'Settlebook 전체 저장소 파일을 1차 목표(백엔드 코어·영속성) -> 2차 목표(보안·프론트엔드·6계층 캐싱) -> 3차 목표(인프라·부하·비정상 경로 반증) 순서로 역추적·복원하는 가이드와 자가 점검 27문항'
+description: 'Settlebook 전체 저장소 파일을 1차 목표(백엔드 코어·영속성) -> 2차 목표(보안·프론트엔드·6계층 캐싱) -> 3차 목표(인프라·부하·비정상 경로 반증) 순서로 역추적·복원하는 가이드와 자가 점검 37문항'
 authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
@@ -35,7 +35,7 @@ updated_date: '2026-12-27'
 
 ---
 
-## 영역별 자가 점검 27문항
+## 영역별 자가 점검 37문항
 
 ### A. 도메인 · 영속성 · 동시성 (1~6)
 
@@ -86,6 +86,14 @@ updated_date: '2026-12-27'
 30. `enable_demo_profile=false`로 상용 전환한 직후 기존 `deploy-cloudrun.yml`의 `/v3/api-docs` 프로브와 `deploy_env=dev` 공유 DB 프리뷰가 어떤 이중 장애(롤아웃 401 실패 + 운영 DB에 `admin@settlebook.dev` 재시딩)를 일으켰으며, `stable` 리비전 환경 보존·`/.well-known/jwks.json` 프로브·상용 `dev` 차단이 이를 어떻게 막는가?
 31. GKE GCE External Application Load Balancer(NEG)가 `35.191.0.0/16`·`130.211.0.0/22` 대역으로 `settlebook-api`에 평문 HTTP를 전달할 때 `RemoteIpValve`가 RFC 1918만 신뢰하면 왜 모든 브라우저 변이 요청이 `HTTP 403 Invalid CORS`로 차단되는가?
 32. `UxAnalyticsRepository`가 오염 세션 목록을 JVM `List<String>`으로 적재해 `NOT IN (?, ...)`로 넘길 때 32,767개 파라미터 한도에서 발생하는 크래시와 `READ COMMITTED` 스냅샷 왜곡을 `V22` 커버링 인덱스(`INCLUDE (experiment_variant, event_type)`), 단일 패스 `HAVING COUNT(DISTINCT variant)=1`, `REPEATABLE READ` 읽기 전용 트랜잭션이 어떻게 제거하는가?
+
+### G. 비정상 경로(Unhappy Path) 파괴·견고화 반증 루프 — Cycle 4 (33~37)
+
+33. React 19 `<StrictMode>` 이중 마운트에서 `useRef` 기반 `hasAttemptedHydrationRef` 플래그와 `if (active) setHydrating(false)` 조합이 왜 콘솔을 영구 `hydrating: true` 교착에 빠뜨리며, `hydrationSettled` 상태 전환과 `refreshSingleFlight()` 조합이 이를 어떻게 해결하는가?
+34. 진행 중인 `POST /api/v1/auth/refresh`가 응답을 받기 전에 사용자가 `logout()` 또는 다른 계정으로 `login()`을 실행할 때, 단조 `authGeneration` 카운터와 `AbortController`가 없으면 왜 이미 로그아웃된 세션이 전 탭에서 부활하는가?
+35. `proxy.ts`가 `/sim/*` 전 요청에서 `Authorization`과 `Cookie`를 무조건 제거하고 `runtime-proxy.ts`가 `..;`·`;`·`%3b`·`%00`·제어 문자를 차단하며 `SIM_MUTATION_REQUIRE_AUTH`/`chaos_simulator`를 Fail-Closed로 기본 강제하는 이유는 무엇인가?
+36. `AuthToastContext` 분리, `UxTelemetryProvider`의 `useUxTelemetryActions` + `useSyncExternalStore` 분리, 그리고 `layout.tsx` 가변 폰트 정적 `weight` 배열 제거가 각각 전역 리렌더 폭주와 초기 렌더 차단 CSS 용량(`105 KB -> 36.6 KB` gzip, `-65%`)을 어떻게 개선하는가?
+37. `useTelemetryDomListeners`에서 `subscribeWebVitals`를 `visibilitychange` 플러시 리스너보다 먼저 등록하고 `keepalive` 플러시가 일반 플러시 잠금(`flushingRef`)을 우회하지 않으면 탭을 닫을 때 최종 `LCP`/`INP`/`CLS` 지표가 왜 영구 유실되는가?
 
 ---
 
