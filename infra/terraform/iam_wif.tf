@@ -234,6 +234,8 @@ resource "google_project_iam_member" "ci_drift_readonly_roles" {
     "roles/container.clusterViewer",
     "roles/cloudscheduler.viewer",
     "roles/vpcaccess.viewer",
+    "roles/memorystore.viewer",
+    "roles/networkconnectivity.viewer",
   ] : [])
   project = var.project_id
   role    = each.value

@@ -24,11 +24,11 @@ check "serverless_scale_to_zero_and_isolation" {
 
   assert {
     condition = var.deploy_mode != "serverless" || (
-      google_cloud_run_v2_service.web[0].ingress == "INGRESS_TRAFFIC_ALL"
+      google_cloud_run_v2_service.web[0].ingress == local.effective_web_ingress
       && google_cloud_run_v2_service.api[0].ingress == "INGRESS_TRAFFIC_INTERNAL_ONLY"
       && google_cloud_run_v2_service.simulator[0].ingress == "INGRESS_TRAFFIC_INTERNAL_ONLY"
     )
-    error_message = "Only settlebook-web may be public; settlebook-api and external-simulator must stay INGRESS_TRAFFIC_INTERNAL_ONLY."
+    error_message = "settlebook-web must enforce effective_web_ingress (INTERNAL_LOAD_BALANCER when Cloud Armor + HTTPS LB active, else ALL); settlebook-api and external-simulator must stay INGRESS_TRAFFIC_INTERNAL_ONLY."
   }
 
   assert {
@@ -82,5 +82,17 @@ check "wif_repository_owner_guard" {
       && google_service_account.ci_rollback_watchdog.account_id != google_service_account.ci_drift_readonly.account_id
     )
     error_message = "Deployer, rollback/watchdog, and read-only drift service accounts must remain separated."
+  }
+}
+
+check "tier1_tier2_waf_and_otlp_completeness" {
+  assert {
+    condition     = !var.enable_otlp_export || var.otlp_endpoint_url != ""
+    error_message = "enable_otlp_export = true requires an explicit otlp_endpoint_url so Cloud Run does not retry dead localhost:4318."
+  }
+
+  assert {
+    condition     = var.deploy_mode != "serverless" || var.capacity_tier == "tier0" || var.frontend_cdn_host != ""
+    error_message = "capacity_tier tier1/tier2 requires frontend_cdn_host so Cloud Armor WAF + External HTTPS Load Balancer locks settlebook-web ingress."
   }
 }

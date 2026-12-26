@@ -42,6 +42,14 @@ override_resource {
   }
 }
 
+override_resource {
+  target          = google_sql_database_instance.postgres
+  override_during = plan
+  values = {
+    private_ip_address = "10.50.0.10"
+  }
+}
+
 variables {
   project_id = "settlebook-test"
   region     = "asia-northeast3"
@@ -128,6 +136,11 @@ run "serverless_defaults_and_isolation" {
       && length(google_monitoring_notification_channel.webhook) == 0
       && length(google_monitoring_alert_policy.gke_container_restarts) == 0
       && contains(keys(google_project_iam_member.ci_drift_readonly_roles), "roles/logging.viewer")
+      && contains(keys(google_project_iam_member.ci_drift_readonly_roles), "roles/memorystore.viewer")
+      && contains(keys(google_project_iam_member.ci_drift_readonly_roles), "roles/networkconnectivity.viewer")
+      && length([for f in google_sql_database_instance.postgres.settings[0].database_flags : f if f.name == "statement_timeout" && f.value == "15000"]) == 1
+      && length([for f in google_sql_database_instance.postgres.settings[0].database_flags : f if f.name == "lock_timeout" && f.value == "5000"]) == 1
+      && length([for f in google_sql_database_instance.postgres.settings[0].database_flags : f if f.name == "idle_in_transaction_session_timeout" && f.value == "30000"]) == 1
       && length([for p in google_artifact_registry_repository.docker.cleanup_policies : p if p.action == "KEEP"]) >= 1
       && length([for p in google_artifact_registry_repository.docker.cleanup_policies : p if p.action == "DELETE"]) >= 1
       && alltrue([for p in google_artifact_registry_repository.docker.cleanup_policies : p.most_recent_versions[0].keep_count <= 5 if p.action == "KEEP"])
@@ -284,6 +297,8 @@ run "prod_cutover_toggles_and_simulator_alert_exclusion" {
     enable_demo_profile           = false
     cloud_run_deletion_protection = true
     enable_otlp_export            = true
+    otlp_endpoint_url             = "https://otel.customer.example"
+    erp_base_url                  = "https://erp.customer.example"
     restrict_internal_run_invoker = true
   }
 
@@ -293,24 +308,31 @@ run "prod_cutover_toggles_and_simulator_alert_exclusion" {
       && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "SETTLEBOOK_SECURITY_PUBLIC_DOCS_ENABLED"]) == "false"
       && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED"]) == "true"
       && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "MANAGEMENT_TRACING_EXPORT_ENABLED"]) == "true"
+      && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "MANAGEMENT_OTLP_METRICS_EXPORT_URL"]) == "https://otel.customer.example/v1/metrics"
+      && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT"]) == "https://otel.customer.example/v1/traces"
       && one([for e in google_cloud_run_v2_service.simulator[0].template[0].containers[0].env : e.value if e.name == "MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED"]) == "true"
+      && one([for e in google_cloud_run_v2_service.simulator[0].template[0].containers[0].env : e.value if e.name == "MANAGEMENT_OTLP_METRICS_EXPORT_URL"]) == "https://otel.customer.example/v1/metrics"
+      && one([for e in google_cloud_run_v2_service.simulator[0].template[0].containers[0].env : e.value if e.name == "SIMULATOR_INTERNAL_IAM_AUTH_ENABLED"]) == "true"
+      && length(google_compute_router.run_nat_router) == 1
+      && length(google_compute_router_nat.run_egress_nat) == 1
       && google_cloud_run_v2_service.web[0].deletion_protection
       && google_cloud_run_v2_service.api[0].deletion_protection
       && google_cloud_run_v2_service.simulator[0].deletion_protection
     )
-    error_message = "상용 전환 토글 활성화 시 non-demo serverless 프로필, OTLP 내보내기, Cloud Run 3종 삭제 보호가 모두 적용되어야 합니다."
+    error_message = "상용 전환 토글 활성화 시 non-demo serverless 프로필, OTLP 엔드포인트, 외부 ERP용 Cloud NAT, Cloud Run 3종 삭제 보호가 모두 적용되어야 합니다."
   }
 
   assert {
     condition = (
       google_cloud_run_v2_service_iam_member.api_internal_invoker[0].member != "allUsers"
+      && length(google_cloud_run_v2_service_iam_member.api_internal_invoker_sim) == 1
       && google_cloud_run_v2_service_iam_member.simulator_internal_invoker[0].member != "allUsers"
       && length(google_cloud_run_v2_service_iam_member.simulator_internal_invoker_api) == 1
       && one([for e in google_cloud_run_v2_service.web[0].template[0].containers[0].env : e.value if e.name == "INTERNAL_IAM_AUTH_ENABLED"]) == "true"
       && strcontains(google_monitoring_alert_policy.cloudrun_5xx_spike[0].conditions[0].condition_threshold[0].filter, "service_name != \"external-simulator\"")
       && strcontains(google_monitoring_alert_policy.cloudrun_high_latency[0].conditions[0].condition_threshold[0].filter, "service_name != \"external-simulator\"")
     )
-    error_message = "restrict_internal_run_invoker=true 시 allUsers 대신 서비스 계정 IAM 바인딩이 적용되고, 5xx·지연 경보는 external-simulator를 제외해야 합니다."
+    error_message = "restrict_internal_run_invoker=true 시 allUsers 대신 서비스 계정 IAM 바인딩(api<->simulator 포함)이 적용되고, 5xx·지연 경보는 external-simulator를 제외해야 합니다."
   }
 }
 
@@ -387,6 +409,7 @@ run "tier1_standard_ha_scale_out_and_valkey" {
       && !google_cloud_run_v2_service.api[0].template[0].containers[0].resources[0].cpu_idle
       && google_cloud_run_v2_service.web[0].template[0].scaling[0].min_instance_count == 2
       && google_cloud_run_v2_service.web[0].template[0].scaling[0].max_instance_count == 10
+      && google_cloud_run_v2_service.web[0].ingress == "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
       && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "HIKARI_MAX_POOL_SIZE"]) == "8"
       && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "SETTLEBOOK_CACHE_L2_PROVIDER"]) == "valkey"
       && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "SETTLEBOOK_CACHE_L2_CLUSTER_ENABLED"]) == "false"
@@ -455,9 +478,13 @@ run "tier2_enterprise_plus_pooling_read_pool_and_valkey_cluster" {
       && length(google_sql_database_instance.postgres_read_pool) == 1
       && google_sql_database_instance.postgres_read_pool[0].instance_type == "READ_POOL_INSTANCE"
       && google_sql_database_instance.postgres_read_pool[0].node_count == 6
+      && !google_sql_database_instance.postgres_read_pool[0].deletion_protection
       && !google_sql_database_instance.postgres_read_pool[0].settings[0].ip_configuration[0].ipv4_enabled
+      && strcontains(google_secret_manager_secret_version.datasource_url.secret_data, ":6432/settlebook_settlement?sslmode=require&prepareThreshold=0")
+      && strcontains(one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "SPRING_FLYWAY_URL"]), ":5432/settlebook_settlement?sslmode=require")
+      && google_cloud_run_v2_service.web[0].ingress == "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
     )
-    error_message = "tier2는 Cloud Run max=30, Valkey CLUSTER(4샤드), Cloud SQL Enterprise Plus 내장 커넥션 풀링·Data Cache·비공개 Read Pool(6노드)을 구성해야 합니다."
+    error_message = "tier2는 Cloud Run max=30, WAF 전용 LB 인그레스, Valkey CLUSTER(4샤드), Cloud SQL Enterprise Plus 6432 커넥션 풀링·5432 Flyway 분리·Data Cache·비공개 Read Pool(6노드·deletion_protection=false)을 구성해야 합니다."
   }
 }
 
@@ -466,6 +493,7 @@ run "safe_compute_scale_down_preserving_disk_size" {
 
   variables {
     capacity_tier            = "tier1"
+    frontend_cdn_host        = "cdn.settlebook.example"
     db_disk_size_gb_override = 200
     monthly_budget_amount    = 400
   }
@@ -499,6 +527,7 @@ run "reject_multi_shard_in_tier1_non_cluster" {
 
   variables {
     capacity_tier               = "tier1"
+    frontend_cdn_host           = "cdn.settlebook.example"
     valkey_shard_count_override = 2
   }
 

@@ -160,7 +160,7 @@ resource "google_monitoring_alert_policy" "cloudsql_high_cpu" {
 }
 
 resource "google_monitoring_alert_policy" "cloudsql_disk_and_connections" {
-  display_name          = "Settlebook Cloud SQL Disk (>80%) or Connections (>20/25)"
+  display_name          = "Settlebook Cloud SQL Disk (>80%) or Connections (>80% of ${local.active_capacity_profile.db_max_connections_budget})"
   combiner              = "OR"
   severity              = "CRITICAL"
   notification_channels = local.alert_notification_channels
@@ -199,7 +199,7 @@ resource "google_monitoring_alert_policy" "cloudsql_disk_and_connections" {
 
   documentation {
     mime_type = "text/markdown"
-    content   = "SEV-1 (Control Metric #2 db_saturation): Cloud SQL disk utilization (>80%) or connection pool saturation (>20/25 = 80% backends) detected. Check HikariCP max-instances cap and partition/retention state per Runbook Scenario 4: ${local.incident_runbook_url}"
+    content   = "SEV-1 (Control Metric #2 db_saturation): Cloud SQL disk utilization (>80%) or connection pool saturation (>80% of ${local.active_capacity_profile.db_max_connections_budget} connections) detected. Check HikariCP max-instances cap and partition/retention state per Runbook Scenario 4: ${local.incident_runbook_url}"
   }
 
   depends_on = [google_project_service.required]
@@ -649,7 +649,7 @@ resource "google_monitoring_dashboard" "settlebook_ops" {
           width  = 6
           height = 4
           widget = {
-            title = "Cloud SQL Active Connections (Cap: 25) & Domain Log Events"
+            title = "Cloud SQL Active Connections (Cap: ${local.active_capacity_profile.db_max_connections_budget}) & Domain Log Events"
             xyChart = {
               dataSets = [
                 {
