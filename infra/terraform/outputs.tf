@@ -2,6 +2,38 @@ output "deploy_mode" {
   value = var.deploy_mode
 }
 
+output "capacity_tier" {
+  value = var.capacity_tier
+}
+
+output "effective_api_scaling" {
+  value = {
+    min_instances       = local.effective_api_min_instances
+    max_instances       = local.effective_api_max_instances
+    hikari_max_pool     = local.active_capacity_profile.hikari_max_pool_size
+    db_connection_limit = local.active_capacity_profile.db_max_connections_budget
+    cpu                 = local.active_capacity_profile.api_cpu
+    memory              = local.active_capacity_profile.api_memory
+    cpu_idle            = local.active_capacity_profile.cpu_idle
+  }
+}
+
+output "valkey_instance_name" {
+  value = try(google_memorystore_instance.valkey[0].name, null)
+}
+
+output "valkey_primary_uri" {
+  value = local.valkey_primary_uri != "" ? local.valkey_primary_uri : null
+}
+
+output "cloud_sql_read_pool_private_ip" {
+  value = try(google_sql_database_instance.postgres_read_pool[0].private_ip_address, null)
+}
+
+output "cloud_sql_read_pool_node_count" {
+  value = local.enable_sql_read_pool ? local.effective_db_read_pool_node_count : 0
+}
+
 output "cloud_run_web_url" {
   value = try(google_cloud_run_v2_service.web[0].uri, null)
 }

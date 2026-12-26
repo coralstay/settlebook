@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-21'
+# updated_date: '2026-12-25'
 # ---
 
 title = "Settlebook gitleaks configuration"
@@ -22,5 +22,6 @@ paths = [
 ]
 regexes = [
   '''tls_private_key\.jwt_signing\.private_key_pem_pkcs8''',
-  '''voucher-idem-1'''
+  '''voucher-idem-1''',
+  '''MIN_TIER2_VALKEY_SHARDS'''
 ]

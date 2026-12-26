@@ -59,25 +59,35 @@ class CostGuardrailsUnitTest(unittest.TestCase):
             vars_p.write_text(
                 vars_p.read_text(encoding="utf-8")
                 .replace('default     = "serverless"', 'default     = "gke"')
+                .replace('default     = "tier0"', 'default     = "tier1"')
                 .replace("default     = 2\n", "default     = 5\n", 1)
                 .replace('default     = "db-f1-micro"', 'default     = "db-custom-2-4096"')
                 .replace("default     = 10", "default     = 50"),
                 encoding="utf-8",
             )
+            valkey_p = tmp_tf / "valkey.tf"
+            mutated_valkey = re.sub(
+                r"api_min_instances\s*=\s*0", "api_min_instances = 1", valkey_p.read_text(encoding="utf-8"), count=1
+            )
+            mutated_valkey = re.sub(r"cpu_idle\s*=\s*true", "cpu_idle = false", mutated_valkey, count=1)
+            mutated_valkey = re.sub(
+                r'db_availability_type\s*=\s*"ZONAL"', 'db_availability_type = "REGIONAL"', mutated_valkey, count=1
+            )
+            mutated_valkey = re.sub(r"db_disk_size_gb\s*=\s*20", "db_disk_size_gb = 100", mutated_valkey, count=1)
+            valkey_p.write_text(mutated_valkey, encoding="utf-8")
             run_p = tmp_tf / "cloudrun.tf"
             run_p.write_text(
                 run_p.read_text(encoding="utf-8")
-                .replace("      min_instance_count = 0", "      min_instance_count = 1", 1)
-                .replace("        cpu_idle          = true", "        cpu_idle          = false", 1)
+                .replace("min_instance_count = 0", "min_instance_count = 1", 1)
+                .replace("cpu_idle          = true", "cpu_idle          = false", 1)
                 + '\nresource "google_vpc_access_connector" "bad" {}\n',
                 encoding="utf-8",
             )
             sql_p = tmp_tf / "cloudsql.tf"
-            mutated_sql = re.sub(
-                r'availability_type\s*=\s*"ZONAL"', 'availability_type = "REGIONAL"', sql_p.read_text(encoding="utf-8")
+            mutated_sql = sql_p.read_text(encoding="utf-8").replace(
+                "count                = local.enable_sql_read_pool ? 1 : 0",
+                "count                = 1",
             )
-            mutated_sql = re.sub(r"disk_size\s*=\s*20", "disk_size = 100", mutated_sql)
-            mutated_sql = re.sub(r"disk_autoresize_limit\s*=\s*20", "disk_autoresize_limit = 100", mutated_sql)
             sql_p.write_text(
                 mutated_sql
                 + '\nresource "google_container_node_pool" "bad" {}\n# guest_accelerator\n',
@@ -98,6 +108,7 @@ class CostGuardrailsUnitTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 1)
             for token in (
                 "deploy_mode",
+                "capacity_tier",
                 "cloud_run_max_instances",
                 "min_instance_count",
                 "cpu_idle",
@@ -105,6 +116,7 @@ class CostGuardrailsUnitTest(unittest.TestCase):
                 "db_tier",
                 "ZONAL",
                 "disk_size",
+                "postgres_read_pool",
                 "node_pool",
                 "guest_accelerator",
                 "INCLUDE_ALL_CREDITS",

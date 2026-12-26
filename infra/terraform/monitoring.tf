@@ -180,11 +180,11 @@ resource "google_monitoring_alert_policy" "cloudsql_disk_and_connections" {
   }
 
   conditions {
-    display_name = "Cloud SQL active backends above 20 (db-f1-micro cap 25) for 3m"
+    display_name = "Cloud SQL active backends above 80% of tier connection budget for 3m"
     condition_threshold {
       filter          = "resource.type = \"cloudsql_database\" AND metric.type = \"cloudsql.googleapis.com/database/postgresql/num_backends\""
       comparison      = "COMPARISON_GT"
-      threshold_value = 20
+      threshold_value = floor(local.active_capacity_profile.db_max_connections_budget * 0.8)
       duration        = "180s"
       aggregations {
         alignment_period   = "60s"
@@ -429,7 +429,7 @@ resource "google_monitoring_alert_policy" "cloudrun_scaleout_pressure" {
     condition_threshold {
       filter          = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"settlebook-api\" AND metric.type = \"run.googleapis.com/container/instance_count\" AND metric.labels.state = \"active\""
       comparison      = "COMPARISON_GT"
-      threshold_value = var.cloud_run_max_instances - 0.5
+      threshold_value = local.effective_api_max_instances - 0.5
       duration        = "300s"
       aggregations {
         alignment_period   = "60s"
@@ -444,7 +444,54 @@ resource "google_monitoring_alert_policy" "cloudrun_scaleout_pressure" {
 
   documentation {
     mime_type = "text/markdown"
-    content   = "CAPACITY WARNING: settlebook-api sustained >70% CPU p95 or pinned at max_instance_count (${var.cloud_run_max_instances}) for 5 minutes. Follow the Scale-Out Trigger Matrix in docs/SLA_SLO_CONTRACT.md (raise cloud_run_max_instances + Cloud SQL tier + HikariCP budget)."
+    content   = "CAPACITY WARNING: settlebook-api sustained >70% CPU p95 or pinned at max_instance_count (${local.effective_api_max_instances}) for 5 minutes. Run `python3 scripts/evaluate_capacity_tier.py` and follow the Scale-Out Trigger Matrix in docs/SLA_SLO_CONTRACT.md."
+  }
+
+  depends_on = [google_project_service.required]
+}
+
+resource "google_monitoring_alert_policy" "cost_scale_down_candidate" {
+  count                 = var.deploy_mode == "serverless" && var.capacity_tier != "tier0" ? 1 : 0
+  display_name          = "Settlebook Cost Optimization: Sustained Under-Utilization Scale-Down Candidate"
+  combiner              = "AND"
+  severity              = "WARNING"
+  notification_channels = local.alert_notification_channels
+
+  conditions {
+    display_name = "Cloud SQL primary CPU below 25% continuously for 4h"
+    condition_threshold {
+      filter          = "resource.type = \"cloudsql_database\" AND metric.type = \"cloudsql.googleapis.com/database/cpu/utilization\""
+      comparison      = "COMPARISON_LT"
+      threshold_value = 0.25
+      duration        = "14400s"
+      aggregations {
+        alignment_period   = "300s"
+        per_series_aligner = "ALIGN_MAX"
+      }
+    }
+  }
+
+  conditions {
+    display_name = "settlebook-api Cloud Run CPU p95 below 30% continuously for 4h"
+    condition_threshold {
+      filter          = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"settlebook-api\" AND metric.type = \"run.googleapis.com/container/cpu/utilizations\""
+      comparison      = "COMPARISON_LT"
+      threshold_value = 0.30
+      duration        = "14400s"
+      aggregations {
+        alignment_period   = "300s"
+        per_series_aligner = "ALIGN_PERCENTILE_95"
+      }
+    }
+  }
+
+  alert_strategy {
+    auto_close = "86400s"
+  }
+
+  documentation {
+    mime_type = "text/markdown"
+    content   = "COST OPTIMIZATION: Active capacity_tier=${var.capacity_tier} remained below 25% DB CPU and 30% API CPU p95 for 4 hours. Verify 7-day hysteresis via `python3 scripts/evaluate_capacity_tier.py` before opening a Terraform scale-down PR (preserve db_disk_size_gb_override to avoid disk-shrink downtime)."
   }
 
   depends_on = [google_project_service.required]

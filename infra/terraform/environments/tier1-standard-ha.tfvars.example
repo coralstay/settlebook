@@ -1,0 +1,15 @@
+# Tier 1: Commercial Standard Single-Region HA (External SLA 99.50%, Warm <= 2,000 ms, Central Valkey 0 ms stale).
+# Activates: Cloud CDN + Cloud Armor WAF + Cloud Run (min=2..10, 2 vCPU/2 GiB, cpu_idle=false)
+#            + Memorystore for Valkey 8.0 HA (volatile-lru) + Cloud SQL db-custom-2-8192 REGIONAL HA (100 GB..500 GB).
+# Usage: terraform -chdir=infra/terraform plan -var-file=environments/tier1-standard-ha.tfvars.example
+
+deploy_mode                   = "serverless"
+capacity_tier                 = "tier1"
+api_max_concurrency           = 16
+enable_frontend_cdn           = true
+enable_demo_profile           = false
+restrict_internal_run_invoker = true
+enable_otlp_export            = true
+db_deletion_protection        = true
+cloud_run_deletion_protection = true
+monthly_budget_amount         = 400

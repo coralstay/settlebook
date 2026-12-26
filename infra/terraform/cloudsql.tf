@@ -19,13 +19,13 @@ resource "google_sql_database_instance" "postgres" {
   deletion_protection = var.db_deletion_protection
 
   settings {
-    edition               = "ENTERPRISE"
-    tier                  = var.db_tier
-    availability_type     = "ZONAL"
+    edition               = local.effective_db_edition
+    tier                  = local.effective_db_tier
+    availability_type     = local.effective_db_availability_type
     disk_type             = "PD_SSD"
-    disk_size             = 20
+    disk_size             = local.effective_db_disk_size_gb
     disk_autoresize       = true
-    disk_autoresize_limit = 20
+    disk_autoresize_limit = local.effective_db_disk_autoresize_limit_gb
 
     ip_configuration {
       ipv4_enabled    = false
@@ -38,6 +38,25 @@ resource "google_sql_database_instance" "postgres" {
       start_time                     = "18:00"
       point_in_time_recovery_enabled = true
       transaction_log_retention_days = 7
+    }
+
+    dynamic "connection_pool_config" {
+      for_each = local.active_capacity_profile.db_connection_pooling ? [1] : []
+      content {
+        connection_pooling_enabled = true
+
+        flags {
+          name  = "max_client_connections"
+          value = tostring(local.active_capacity_profile.db_max_connections_budget)
+        }
+      }
+    }
+
+    dynamic "data_cache_config" {
+      for_each = local.active_capacity_profile.db_data_cache ? [1] : []
+      content {
+        data_cache_enabled = true
+      }
     }
 
     insights_config {
@@ -76,4 +95,59 @@ resource "google_sql_user" "app" {
   name     = "settlebook_app"
   instance = google_sql_database_instance.postgres.name
   password = random_password.db_app_password.result
+}
+
+# Optional Tier 2 Enterprise Plus Read Pool (single immutable read endpoint, 2..20 nodes).
+# Intended strictly for explicitly designated analytics/closed-history reads (never open financial Read-Your-Writes).
+resource "google_sql_database_instance" "postgres_read_pool" {
+  count                = local.enable_sql_read_pool ? 1 : 0
+  name                 = "settlebook-pg-read-pool-${random_id.sql_suffix.hex}"
+  database_version     = "POSTGRES_18"
+  region               = var.region
+  master_instance_name = google_sql_database_instance.postgres.name
+  instance_type        = "READ_POOL_INSTANCE"
+  node_count           = local.effective_db_read_pool_node_count
+  deletion_protection  = var.db_deletion_protection
+
+  settings {
+    edition               = "ENTERPRISE_PLUS"
+    tier                  = local.effective_db_tier
+    disk_type             = "PD_SSD"
+    disk_size             = local.effective_db_disk_size_gb
+    disk_autoresize       = true
+    disk_autoresize_limit = local.effective_db_disk_autoresize_limit_gb
+
+    ip_configuration {
+      ipv4_enabled    = false
+      private_network = google_compute_network.vpc.id
+      ssl_mode        = "ENCRYPTED_ONLY"
+    }
+
+    connection_pool_config {
+      connection_pooling_enabled = true
+
+      flags {
+        name  = "max_client_connections"
+        value = tostring(local.active_capacity_profile.db_max_connections_budget)
+      }
+    }
+
+    data_cache_config {
+      data_cache_enabled = true
+    }
+
+    insights_config {
+      query_insights_enabled  = true
+      record_application_tags = true
+    }
+  }
+
+  lifecycle {
+    postcondition {
+      condition     = !self.settings[0].ip_configuration[0].ipv4_enabled && self.private_ip_address != ""
+      error_message = "Cloud SQL read pool must remain private-IP-only (ipv4_enabled = false)."
+    }
+  }
+
+  depends_on = [google_sql_database_instance.postgres]
 }

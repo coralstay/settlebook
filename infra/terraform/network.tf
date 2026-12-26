@@ -19,6 +19,10 @@ locals {
     "cloudbuild.googleapis.com",
     "clouddeploy.googleapis.com",
   ]
+  valkey_gcp_services = [
+    "memorystore.googleapis.com",
+    "networkconnectivity.googleapis.com",
+  ]
   common_labels = {
     app         = "settlebook"
     service     = "settlebook"
@@ -30,7 +34,8 @@ locals {
 resource "google_project_service" "required" {
   for_each = toset(concat(
     local.base_gcp_services,
-    var.deploy_mode == "gke" ? local.gke_gcp_services : []
+    var.deploy_mode == "gke" ? local.gke_gcp_services : [],
+    local.enable_valkey_cache ? local.valkey_gcp_services : [],
   ))
 
   service            = each.value
