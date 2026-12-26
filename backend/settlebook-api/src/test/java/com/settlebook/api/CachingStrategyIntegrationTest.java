@@ -367,8 +367,11 @@ class CachingStrategyIntegrationTest {
 				assertThat(nodeBDatabaseCalls.get()).isZero();
 				assertThat(localStoreB.stats(CacheNamespace.RULE_VERSION_SNAPSHOT).estimatedSize()).isZero();
 
-				// Verify MGET batch pull works directly on Central Valkey
-				String scopedKey = CacheKeyPolicy.buildTenantScopedKey(CacheNamespace.RULE_VERSION_SNAPSHOT, tenantId, "active-rule");
+				// Verify MGET batch pull works directly on Central Valkey (using tenant cluster hash-tag slot key)
+				String scopedKey = CacheKeyPolicy.toClusterSlotHashTaggedKey(
+					CacheKeyPolicy.buildTenantScopedKey(CacheNamespace.RULE_VERSION_SNAPSHOT, tenantId, "active-rule"),
+					tenantId
+				);
 				assertThat(adapterB.getBatch(List.of(scopedKey, "sb:v1:missing"))).containsEntry(scopedKey, "rule-v1");
 
 				// 3. DB updates to rule-v2; Node A advances generation atomically via Lua (0ms stale, immune to read-write race!)

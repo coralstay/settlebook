@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 정산 코어·공유 커널·모든 모듈 도메인 모델의 순수성, DDD+JPA(단건 쓰기·Persistable·@Version·@Immutable)+jOOQ(대량 대사/집합 쿼리·원시 SQL 금지) 경계,
 //   응용 계층의 인프라·전송·서블릿·암호화 직접 의존 차단, 소스 수준 정적 상수 임포트 우회 차단, 생성자 파라미터 상한(<=8),
@@ -772,19 +772,19 @@ class ArchitectureBoundaryTest {
 	// Rule 45
 	@ArchTest
 	static final ArchRule cachingPackageMustRemainLeafInfrastructure = noClasses()
-		.that().resideInAPackage("..caching..")
+		.that().resideInAPackage("com.settlebook.api.caching..")
 		.should().dependOnClassesThat().resideInAnyPackage(
-			"..settlement..",
-			"..ingestion..",
-			"..order..",
-			"..accounting..",
-			"..reconciliation..",
-			"..voucher..",
-			"..outbox..",
-			"..analytics..",
-			"..experiment..",
-			"..admin..",
-			"..security.."
+			"com.settlebook.api.settlement..",
+			"com.settlebook.api.ingestion..",
+			"com.settlebook.api.order..",
+			"com.settlebook.api.accounting..",
+			"com.settlebook.api.reconciliation..",
+			"com.settlebook.api.voucher..",
+			"com.settlebook.api.outbox..",
+			"com.settlebook.api.analytics..",
+			"com.settlebook.api.experiment..",
+			"com.settlebook.api.admin..",
+			"com.settlebook.api.security.."
 		)
 		.because("Caching infrastructure must remain a pure leaf package with zero upward dependencies on business contexts (ADR-0007)");
 
