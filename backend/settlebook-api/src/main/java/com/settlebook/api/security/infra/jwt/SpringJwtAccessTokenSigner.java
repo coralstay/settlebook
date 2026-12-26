@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] JwtTokenService에서 Nimbus RSAKey·JwtEncoder 의존성을 제거하고 서명 구현을 security.infra.jwt로 격리한다.
 // [동작] AccessTokenClaims를 JwtClaimsSet과 RS256 JwsHeader(kid 포함)로 변환해 JwtEncoder로 서명 문자열을 생성한다.
@@ -40,9 +40,13 @@ public class SpringJwtAccessTokenSigner implements AccessTokenSigner {
 			.expiresAt(claims.expiresAt())
 			.subject(claims.subjectUserId().toString())
 			.claim("email", claims.email())
-			.claim("role", claims.role());
+			.claim("role", claims.role())
+			.claim("pwd_ver", claims.passwordVersionMillis());
 		if (claims.tenantId() != null) {
 			claimsBuilder.claim("tenant_id", claims.tenantId().toString());
+		}
+		if (claims.sessionFamilyId() != null) {
+			claimsBuilder.claim("sid", claims.sessionFamilyId().toString());
 		}
 		JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256)
 			.keyId(signingKey.getKeyID())
