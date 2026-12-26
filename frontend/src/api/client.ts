@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-27'
 // ---
 // [왜] Next.js 운영 콘솔의 모든 업무 화면이 단일 import(@/api/client)로 API를 호출하면서도, 내부 구현은
 //   http-core·auth-api·settlement-api·admin-api·experiment-sim-api 5개 모듈로 분리해 가독성을 확보해야 한다.
@@ -24,8 +24,13 @@ export {
   ApiError,
   broadcastAuthEvent,
   getOrCreateStickyCohortId,
+  getScopedSuperAdminTenantId,
+  invalidateInFlightAuthOperations,
+  isDefinitiveAuthRejection,
   registerSessionSyncHandler,
+  subscribeAuthBroadcast,
   syncKnownSession,
+  syncScopedSuperAdminTenantId,
 } from "./http-core";
 
 export const apiClient = {
