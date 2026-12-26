@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 클릭·스크롤·성능 UX 태깅을 개별 페이지에 중복 부착하지 않고 셸 수준 단일 프로바이더에서 수집·배치 전송하되,
 //   큐 전송(useTelemetryQueue)과 DOM 리스너(useTelemetryDomListeners)를 분리해 가독성과 복잡도를 유지한다.
@@ -16,100 +16,166 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { createContext, type ReactNode, useCallback, useContext, useMemo } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import type { UxTelemetryEventInput } from "@/api/types";
 import { useTelemetryDomListeners } from "@/features/analytics/hooks/use-telemetry-dom-listeners";
-import { type PartialUxEventInput, useTelemetryQueue } from "@/features/analytics/hooks/use-telemetry-queue";
+import {
+  EMPTY_TELEMETRY_INSPECTOR_SNAPSHOT,
+  type PartialUxEventInput,
+  useTelemetryQueue,
+  type UxTelemetryInspectorSnapshot,
+} from "@/features/analytics/hooks/use-telemetry-queue";
 import { useAuth } from "@/features/auth";
 import type { CapturedUxEventRecord } from "@/lib/ux-telemetry/tracker";
 
-export interface UxTelemetryContextValue {
+export interface UxTelemetryActionsValue {
   readonly enabled: boolean;
   readonly sessionId: string;
   readonly cohortId: string | null;
-  readonly recentEvents: readonly CapturedUxEventRecord[];
-  readonly pendingCount: number;
-  readonly flushedCount: number;
   readonly setEnabled: (next: boolean) => void;
   readonly trackCustomEvent: (partial: Omit<UxTelemetryEventInput, "sessionId" | "routePath" | "viewportBucket">) => void;
   readonly flushNow: () => Promise<number>;
 }
 
-const noop = (): void => undefined;
+export interface UxTelemetryContextValue extends UxTelemetryActionsValue {
+  readonly recentEvents: readonly CapturedUxEventRecord[];
+  readonly pendingCount: number;
+  readonly flushedCount: number;
+}
 
-const DEFAULT_CONTEXT: UxTelemetryContextValue = {
+interface UxTelemetryStoreValue {
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly getSnapshot: () => UxTelemetryInspectorSnapshot;
+}
+
+const noop = (): void => undefined;
+const noopUnsubscribe = (): (() => void) => noop;
+
+const DEFAULT_ACTIONS_CONTEXT: UxTelemetryActionsValue = {
   enabled: true,
   sessionId: "ux-ssr",
   cohortId: null,
-  recentEvents: [],
-  pendingCount: 0,
-  flushedCount: 0,
   setEnabled: noop,
   trackCustomEvent: noop,
   flushNow: () => Promise.resolve(0),
 };
 
-const UxTelemetryContext = createContext<UxTelemetryContextValue>(DEFAULT_CONTEXT);
+const DEFAULT_STORE_CONTEXT: UxTelemetryStoreValue = {
+  subscribe: noopUnsubscribe,
+  getSnapshot: () => EMPTY_TELEMETRY_INSPECTOR_SNAPSHOT,
+};
+
+const UxTelemetryActionsContext = createContext<UxTelemetryActionsValue>(DEFAULT_ACTIONS_CONTEXT);
+const UxTelemetryStoreContext = createContext<UxTelemetryStoreValue>(DEFAULT_STORE_CONTEXT);
+
+export function useUxTelemetryActions(): UxTelemetryActionsValue {
+  return useContext(UxTelemetryActionsContext);
+}
 
 export function useUxTelemetry(): UxTelemetryContextValue {
-  return useContext(UxTelemetryContext);
+  const actions = useContext(UxTelemetryActionsContext);
+  const store = useContext(UxTelemetryStoreContext);
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  return useMemo<UxTelemetryContextValue>(
+    () => ({
+      ...actions,
+      recentEvents: snapshot.recentEvents,
+      pendingCount: snapshot.pendingCount,
+      flushedCount: snapshot.flushedCount,
+    }),
+    [actions, snapshot]
+  );
+}
+
+function resolveTelemetryPrincipalScope(
+  session: ReturnType<typeof useAuth>["session"],
+  activeTenantId: string | null
+) {
+  if (!session) {
+    return {
+      accessToken: null,
+      authUserId: null,
+      scopedTenantId: null,
+      hasTenant: false,
+      tenantScopeKey: "anon:none",
+    };
+  }
+  const scopedTenantId = session.role === "SUPER_ADMIN" ? activeTenantId : null;
+  const effectiveTenantId = activeTenantId ?? session.tenantId;
+  return {
+    accessToken: session.accessToken,
+    authUserId: session.userId,
+    scopedTenantId,
+    hasTenant: Boolean(effectiveTenantId),
+    tenantScopeKey: `${session.userId}:${effectiveTenantId ?? "none"}`,
+  };
 }
 
 export function UxTelemetryProvider({ children }: { children: ReactNode }) {
-  const { session } = useAuth();
+  const { session, activeTenantId } = useAuth();
   const pathname = usePathname();
-  const accessToken = session?.accessToken ?? null;
-  const authUserId = session?.userId ?? null;
+  const scope = resolveTelemetryPrincipalScope(session, activeTenantId);
 
-  const queue = useTelemetryQueue({
-    accessToken,
-    hasTenant: Boolean(session?.tenantId),
+  const {
+    enabled,
+    sessionId,
+    cohortId,
+    setEnabled,
+    enqueueEvent,
+    buildBaseEvent,
+    flushBatch,
+    subscribeSnapshot,
+    getSnapshot,
+  } = useTelemetryQueue({
+    accessToken: scope.accessToken,
+    hasTenant: scope.hasTenant,
+    scopedTenantId: scope.scopedTenantId,
+    tenantScopeKey: scope.tenantScopeKey,
     pathname,
   });
 
   useTelemetryDomListeners({
-    isActive: Boolean(accessToken) && queue.enabled,
-    authUserId,
+    isActive: Boolean(scope.accessToken) && enabled,
+    authUserId: scope.authUserId,
     pathname,
-    sessionId: queue.sessionId,
-    buildBaseEvent: queue.buildBaseEvent,
-    enqueueEvent: queue.enqueueEvent,
-    flushBatch: queue.flushBatch,
+    sessionId,
+    buildBaseEvent,
+    enqueueEvent,
+    flushBatch,
   });
 
   const trackCustomEvent = useCallback(
     (partial: PartialUxEventInput) => {
-      queue.enqueueEvent(queue.buildBaseEvent(partial));
+      enqueueEvent(buildBaseEvent(partial));
     },
-    [queue]
+    [buildBaseEvent, enqueueEvent]
   );
 
-  const flushNow = useCallback(() => queue.flushBatch(false), [queue]);
+  const flushNow = useCallback(() => flushBatch(false), [flushBatch]);
 
-  const contextValue = useMemo<UxTelemetryContextValue>(
+  const actionsValue = useMemo<UxTelemetryActionsValue>(
     () => ({
-      enabled: queue.enabled,
-      sessionId: queue.sessionId,
-      cohortId: queue.cohortId,
-      recentEvents: queue.recentEvents,
-      pendingCount: queue.pendingCount,
-      flushedCount: queue.flushedCount,
-      setEnabled: queue.setEnabled,
+      enabled,
+      sessionId,
+      cohortId,
+      setEnabled,
       trackCustomEvent,
       flushNow,
     }),
-    [
-      queue.enabled,
-      queue.sessionId,
-      queue.cohortId,
-      queue.recentEvents,
-      queue.pendingCount,
-      queue.flushedCount,
-      queue.setEnabled,
-      trackCustomEvent,
-      flushNow,
-    ]
+    [enabled, sessionId, cohortId, setEnabled, trackCustomEvent, flushNow]
   );
 
-  return <UxTelemetryContext.Provider value={contextValue}>{children}</UxTelemetryContext.Provider>;
+  const storeValue = useMemo<UxTelemetryStoreValue>(
+    () => ({
+      subscribe: subscribeSnapshot,
+      getSnapshot,
+    }),
+    [subscribeSnapshot, getSnapshot]
+  );
+
+  return (
+    <UxTelemetryActionsContext.Provider value={actionsValue}>
+      <UxTelemetryStoreContext.Provider value={storeValue}>{children}</UxTelemetryStoreContext.Provider>
+    </UxTelemetryActionsContext.Provider>
+  );
 }

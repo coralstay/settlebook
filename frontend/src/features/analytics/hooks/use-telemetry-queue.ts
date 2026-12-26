@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-27'
 // ---
 // [왜] UxTelemetryProvider(314줄)에서 큐/링버퍼/배치 전송 로직과 전역 DOM 리스너를 분리해
 //   파일 길이(<=300줄)와 순환 복잡도(<=7)를 준수한다.
@@ -33,38 +33,79 @@ const MAX_QUEUED_EVENTS = 200;
 
 export type PartialUxEventInput = Omit<UxTelemetryEventInput, "sessionId" | "routePath" | "viewportBucket">;
 
+export interface UxTelemetryInspectorSnapshot {
+  readonly recentEvents: readonly CapturedUxEventRecord[];
+  readonly pendingCount: number;
+  readonly flushedCount: number;
+}
+
+export const EMPTY_TELEMETRY_INSPECTOR_SNAPSHOT: UxTelemetryInspectorSnapshot = {
+  recentEvents: [],
+  pendingCount: 0,
+  flushedCount: 0,
+};
+
 interface UseTelemetryQueueParams {
   readonly accessToken: string | null;
   readonly hasTenant: boolean;
+  readonly scopedTenantId: string | null;
+  readonly tenantScopeKey: string;
   readonly pathname: string;
 }
 
-export function useTelemetryQueue({ accessToken, hasTenant, pathname }: UseTelemetryQueueParams) {
+export function useTelemetryQueue({
+  accessToken,
+  hasTenant,
+  scopedTenantId,
+  tenantScopeKey,
+  pathname,
+}: UseTelemetryQueueParams) {
   const [enabled, setEnabledState] = useState<boolean>(() => readTelemetryEnabledPreference());
   const [sessionId] = useState<string>(() => getOrCreateUxSessionId());
   const [cohortId] = useState<string | null>(() => getOrCreateStickyCohortId());
-  const [recentEvents, setRecentEvents] = useState<CapturedUxEventRecord[]>([]);
-  const [pendingCount, setPendingCount] = useState(0);
-  const [flushedCount, setFlushedCount] = useState(0);
 
   const queueRef = useRef<UxTelemetryEventInput[]>([]);
   const enabledRef = useRef(enabled);
   const tokenRef = useRef<string | null>(accessToken);
   const hasTenantRef = useRef<boolean>(hasTenant);
+  const scopedTenantIdRef = useRef<string | null>(scopedTenantId);
   const pathnameRef = useRef<string>(normalizeRoutePath(pathname));
   const eventSeqRef = useRef(0);
   const flushingRef = useRef(false);
+  const snapshotRef = useRef<UxTelemetryInspectorSnapshot>(EMPTY_TELEMETRY_INSPECTOR_SNAPSHOT);
+  const listenersRef = useRef<Set<() => void>>(new Set());
+
+  const emitSnapshot = useCallback((nextSnapshot: UxTelemetryInspectorSnapshot) => {
+    snapshotRef.current = nextSnapshot;
+    listenersRef.current.forEach((listener) => listener());
+  }, []);
+
+  const subscribeSnapshot = useCallback((listener: () => void) => {
+    listenersRef.current.add(listener);
+    return () => {
+      listenersRef.current.delete(listener);
+    };
+  }, []);
+
+  const getSnapshot = useCallback(() => snapshotRef.current, []);
 
   useEffect(() => {
     enabledRef.current = enabled;
     tokenRef.current = accessToken;
     hasTenantRef.current = hasTenant;
+    scopedTenantIdRef.current = scopedTenantId;
     pathnameRef.current = normalizeRoutePath(pathname);
-  }, [enabled, accessToken, hasTenant, pathname]);
+  }, [enabled, accessToken, hasTenant, scopedTenantId, pathname]);
 
-  const canFlushNow = useCallback((): string | null => {
+  // Discard queued events whenever principal or active tenant scope changes so Tenant A events never flush under Tenant B.
+  useEffect(() => {
+    queueRef.current = [];
+    emitSnapshot(EMPTY_TELEMETRY_INSPECTOR_SNAPSHOT);
+  }, [tenantScopeKey, emitSnapshot]);
+
+  const canFlushNow = useCallback((keepalive: boolean): string | null => {
     const token = tokenRef.current;
-    const isBlocked = !enabledRef.current || !hasTenantRef.current || flushingRef.current;
+    const isBlocked = !enabledRef.current || !hasTenantRef.current || (!keepalive && flushingRef.current);
     if (isBlocked || !token || queueRef.current.length === 0) {
       return null;
     }
@@ -73,25 +114,38 @@ export function useTelemetryQueue({ accessToken, hasTenant, pathname }: UseTelem
 
   const flushBatch = useCallback(
     async (keepalive = false): Promise<number> => {
-      const token = canFlushNow();
+      const token = canFlushNow(keepalive);
       if (!token) {
         return 0;
       }
       const batch = queueRef.current.splice(0, 50);
-      setPendingCount(queueRef.current.length);
-      flushingRef.current = true;
+      emitSnapshot({
+        ...snapshotRef.current,
+        pendingCount: queueRef.current.length,
+      });
+      if (!keepalive) {
+        flushingRef.current = true;
+      }
       try {
-        const response = await apiClient.ingestUxEvents(token, { events: batch }, { keepalive });
-        setFlushedCount((previous) => previous + response.acceptedCount);
+        const tenantOption = scopedTenantIdRef.current
+          ? { keepalive, tenantId: scopedTenantIdRef.current }
+          : { keepalive };
+        const response = await apiClient.ingestUxEvents(token, { events: batch }, tenantOption);
+        emitSnapshot({
+          ...snapshotRef.current,
+          flushedCount: snapshotRef.current.flushedCount + response.acceptedCount,
+        });
         return response.acceptedCount;
       } catch {
         // Drop silently if telemetry endpoint fails so core settlement workflows stay unaffected
         return 0;
       } finally {
-        flushingRef.current = false;
+        if (!keepalive) {
+          flushingRef.current = false;
+        }
       }
     },
-    [canFlushNow]
+    [canFlushNow, emitSnapshot]
   );
 
   const enqueueEvent = useCallback(
@@ -101,19 +155,22 @@ export function useTelemetryQueue({ accessToken, hasTenant, pathname }: UseTelem
       if (queueRef.current.length > MAX_QUEUED_EVENTS) {
         queueRef.current.splice(0, queueRef.current.length - MAX_QUEUED_EVENTS);
       }
-      setPendingCount(queueRef.current.length);
       eventSeqRef.current += 1;
       const record: CapturedUxEventRecord = {
         id: `${sessionId}-${eventSeqRef.current}`,
         capturedAtIso: new Date().toISOString(),
         event,
       };
-      setRecentEvents((previous) => [record, ...previous].slice(0, MAX_LOCAL_RING_BUFFER));
+      emitSnapshot({
+        recentEvents: [record, ...snapshotRef.current.recentEvents].slice(0, MAX_LOCAL_RING_BUFFER),
+        pendingCount: queueRef.current.length,
+        flushedCount: snapshotRef.current.flushedCount,
+      });
       if (queueRef.current.length >= FLUSH_BATCH_THRESHOLD) {
         void flushBatch(false);
       }
     },
-    [flushBatch, sessionId]
+    [emitSnapshot, flushBatch, sessionId]
   );
 
   const buildBaseEvent = useCallback(
@@ -130,26 +187,28 @@ export function useTelemetryQueue({ accessToken, hasTenant, pathname }: UseTelem
     [sessionId]
   );
 
-  const setEnabled = useCallback((next: boolean) => {
-    enabledRef.current = next;
-    setEnabledState(next);
-    writeTelemetryEnabledPreference(next);
-    if (!next) {
-      queueRef.current = [];
-      setPendingCount(0);
-    }
-  }, []);
+  const setEnabled = useCallback(
+    (next: boolean) => {
+      enabledRef.current = next;
+      setEnabledState(next);
+      writeTelemetryEnabledPreference(next);
+      if (!next) {
+        queueRef.current = [];
+        emitSnapshot({ ...snapshotRef.current, pendingCount: 0 });
+      }
+    },
+    [emitSnapshot]
+  );
 
   return {
     enabled,
     sessionId,
     cohortId,
-    recentEvents,
-    pendingCount,
-    flushedCount,
     setEnabled,
     enqueueEvent,
     buildBaseEvent,
     flushBatch,
+    subscribeSnapshot,
+    getSnapshot,
   };
 }

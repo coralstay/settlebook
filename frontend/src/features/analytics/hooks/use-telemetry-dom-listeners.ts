@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] UxTelemetryProvider에서 DOM 전역 이벤트 리스너와 라우트 전환 효과 함수를 독립 훅으로 분리해
 //   각 함수의 복잡도와 줄 수를 낮춘다.
@@ -125,10 +125,11 @@ export function useTelemetryDomListeners({
 
     document.addEventListener("click", handleClick, { passive: true, capture: true });
     window.addEventListener("scroll", handleScroll, { passive: true });
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    // Register Web Vitals before visibilitychange flush so final LCP/INP/CLS samples enqueue before keepalive dispatch.
     const stopVitals = subscribeWebVitals((sample) => {
       enqueueEvent(buildBaseEvent({ eventType: "WEB_VITAL", vitalName: sample.name, vitalValueMillis: sample.valueMillis }));
     });
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     const flushTimer = window.setInterval(() => {
       void flushBatch(false);
     }, FLUSH_INTERVAL_MS);
