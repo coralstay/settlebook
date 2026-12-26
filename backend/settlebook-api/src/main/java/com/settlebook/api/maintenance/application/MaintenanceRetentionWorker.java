@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-26'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 완료된 아웃박스 행과 만료·폐기된 리프레시 토큰이 무한 누적되어 Cloud SQL 20 GB 디스크 고갈과 인덱스 팽창을
 //   일으키는 장애를 예방하고, 스케줄링이 비활성화된 Cloud Run 서버리스 환경에서도 관리자 API 호출로 동일 정리를 실행해야 한다.
@@ -199,6 +199,20 @@ public class MaintenanceRetentionWorker {
 					missingPartitions
 				);
 			}
+			long defaultPartitionRows = countDefaultPartitionRows();
+			if (defaultPartitionRows > 0L) {
+				log.error(
+					"DEFAULT audit partition contains {} rows; manual partition split required before affected month rollover",
+					defaultPartitionRows
+				);
+				meterRegistry.counter("settlebook.maintenance.default_partition.alert.total").increment();
+			}
+			if (isAppRoleOverprivileged()) {
+				log.error(
+					"Database role settlebook_app retains elevated privileges (CREATEDB/CREATEROLE/cloudsqlsuperuser); revoke immediately"
+				);
+				meterRegistry.counter("settlebook.maintenance.role_privilege.alert.total").increment();
+			}
 			return missingPartitions;
 		} catch (Exception exception) {
 			log.warn("Monthly partition horizon check failed: {}", exception.getMessage());
@@ -206,6 +220,16 @@ public class MaintenanceRetentionWorker {
 			meterRegistry.counter("settlebook.maintenance.errors.total", "step", "partition_check").increment();
 			return List.of();
 		}
+	}
+
+	public long countDefaultPartitionRows() {
+		Long rowCount = transactionTemplate.execute(status -> retentionPort.countDefaultPartitionRows());
+		return rowCount != null ? rowCount : 0L;
+	}
+
+	public boolean isAppRoleOverprivileged() {
+		Boolean result = transactionTemplate.execute(status -> retentionPort.isAppRoleOverprivileged());
+		return Boolean.TRUE.equals(result);
 	}
 
 	private List<String> tryAutoEnsureMonthlyPartitions(

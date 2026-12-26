@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-26'
+// updated_date: '2026-12-27'
 // ---
 // [왜] refresh_tokens와 outbox_events가 정리 없이 누적되면 장기 운영 시 디스크 고갈과 인덱스 팽창(Bloat)을 유발하므로 제한된 배치로 안전하게 삭제해야 한다.
 // [동작] 활성 고객사 목록을 조회하고, 만료·폐기된 refresh_tokens와 PUBLISHED 상태의 오래된 outbox_events를 LIMIT 배치 단위로 삭제한다.
@@ -128,5 +128,17 @@ public class MaintenanceRetentionRepository implements MaintenanceRetentionPort 
 	public List<String> ensureUpcomingMonthlyPartitions(LocalDate startMonth, int monthsAhead) {
 		String[] created = Routines.ensureUpcomingMonthlyPartitions(dsl.configuration(), startMonth, monthsAhead);
 		return created != null ? List.of(created) : List.of();
+	}
+
+	@Override
+	public long countDefaultPartitionRows() {
+		Long count = Routines.countDefaultPartitionRows(dsl.configuration());
+		return count != null ? count : 0L;
+	}
+
+	@Override
+	public boolean isAppRoleOverprivileged() {
+		Boolean overprivileged = Routines.isAppRoleOverprivileged(dsl.configuration());
+		return Boolean.TRUE.equals(overprivileged);
 	}
 }
