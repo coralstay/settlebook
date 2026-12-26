@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 외부 회계 시스템이 HTTP 200을 반환하면서 본문이나 externalVoucherNo를 누락하거나 128자를 초과할 때 회로 차단기가
 //   성공으로 오인하지 않고 실패로 집계해야 하며, 이미 OPEN인 회로 차단기에서 일괄 재전송이 불필요한 DB 조회를 생략해야 한다.
@@ -269,6 +269,60 @@ class VoucherDispatchSafeguardTest {
 		assertThat(outcome.status()).isEqualTo("FAILED");
 		assertThat(outcome.error()).contains("CIRCUIT_BREAKER_OPEN");
 		verify(erpClient, never()).listVouchers(any(), any(), any());
+		verify(erpClient, never()).postVoucher(any());
+	}
+
+	@Test
+	void fetchExternalErpVouchersPreservesMissingIdempotencyKeyAndHalfOpenReplayProbesReadOnly() {
+		VoucherCommandRepository commandRepo = mock(VoucherCommandRepository.class);
+		VoucherQueryRepository queryRepo = mock(VoucherQueryRepository.class);
+		TenantTransactionExecutor tenantTx = mock(TenantTransactionExecutor.class);
+		AccountingErpClient erpClient = mock(AccountingErpClient.class);
+		ErpClientProperties props = new ErpClientProperties(
+			"http://localhost:8081",
+			Duration.ofSeconds(3),
+			Duration.ofSeconds(5),
+			3,
+			5,
+			Duration.ofSeconds(1),
+			new ErpClientProperties.CircuitBreakerSettings(2, 50.0f, Duration.ofSeconds(30), 1)
+		);
+		CircuitBreaker cb = new ErpClientConfig().accountingErpCircuitBreaker(props, new SimpleMeterRegistry());
+		VoucherDispatchService service = buildService(commandRepo, queryRepo, tenantTx, erpClient, cb, props);
+
+		UUID tenantId = UUID.randomUUID();
+		LocalDate bizDate = LocalDate.of(2026, 12, 20);
+
+		// 1. Rogue/manual external ERP voucher without idempotencyKey MUST NOT be silently dropped
+		when(erpClient.listVouchers(eq(tenantId), eq("2026-12-20"), eq(null))).thenReturn(
+			new AccountingErpClient.ErpVoucherLookupResponse(
+				2,
+				List.of(
+					new AccountingErpClient.ErpStoredVoucher(
+						"ERP-001", tenantId, "VCH:ORIG:1", bizDate, "ORIGINAL", 10_000L, Instant.now()
+					),
+					new AccountingErpClient.ErpStoredVoucher(
+						"ERP-MANUAL-999", tenantId, null, bizDate, "ORIGINAL", 50_000_000L, Instant.now()
+					)
+				)
+			)
+		);
+		List<VoucherDispatchService.ExternalErpVoucherSnapshot> snapshots =
+			service.fetchExternalErpVouchers(tenantId, bizDate);
+		assertThat(snapshots).hasSize(2);
+		assertThat(snapshots.get(1).idempotencyKey()).isEqualTo("MISSING_IDEMPOTENCY_KEY:ERP-MANUAL-999");
+		assertThat(snapshots.get(1).totalAmountKrw()).isEqualTo(50_000_000L);
+
+		// 2. HALF_OPEN background replay probes read-only GET first -> when ERP is down, CB re-opens with 0 voucher dispatches
+		cb.transitionToOpenState();
+		cb.transitionToHalfOpenState();
+		when(erpClient.listVouchers(eq(tenantId), eq("2026-12-17"), eq(null)))
+			.thenThrow(new IllegalStateException("ERP still down"));
+
+		List<VoucherDispatchService.DispatchOutcome> downOutcomes = service.replayDeferredVouchers(tenantId);
+		assertThat(downOutcomes).isEmpty();
+		assertThat(cb.getState()).isEqualTo(CircuitBreaker.State.OPEN);
+		verify(queryRepo, never()).findAutoRecoverableVoucherIds(any(Integer.class), any());
 		verify(erpClient, never()).postVoucher(any());
 	}
 }

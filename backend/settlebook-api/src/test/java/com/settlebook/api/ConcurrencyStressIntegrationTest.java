@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 단일 스레드 테스트로는 발견할 수 없는 교착 상태(Self-Deadlock), 쓰기 스큐(Write Skew), 갱신 손실(Lost Update),
 //   중복 원장·중복 역분개, 커넥션 풀 테넌트 누수를 실제 PostgreSQL 18과 Java 가상 스레드 경합으로 검증한다.
@@ -107,6 +107,14 @@ class ConcurrencyStressIntegrationTest {
 					exchange.getResponseHeaders().add("Content-Type", "application/json");
 					exchange.sendResponseHeaders(503, err.length);
 					exchange.getResponseBody().write(err);
+					exchange.close();
+					return;
+				}
+				if ("GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+					byte[] emptyLookup = "{\"count\":0,\"vouchers\":[]}".getBytes(StandardCharsets.UTF_8);
+					exchange.getResponseHeaders().add("Content-Type", "application/json");
+					exchange.sendResponseHeaders(200, emptyLookup.length);
+					exchange.getResponseBody().write(emptyLookup);
 					exchange.close();
 					return;
 				}
