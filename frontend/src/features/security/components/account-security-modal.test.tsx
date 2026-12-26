@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 개인정보 안전성 확보조치 기준 제5~6조의 비밀번호 자가 변경, TOTP 2차 인증 등록·복구 코드 노출,
 //   다중 기기 세션 폐기 흐름이 회귀 없이 동작하는지 단위 테스트로 고정한다.
@@ -112,6 +112,26 @@ describe("AccountSecurityModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "모든 기기 로그아웃" }));
     await waitFor(() => expect(api.logoutAllSessions).toHaveBeenCalledWith("access-token"));
     expect(onClose).toHaveBeenCalled();
-    expect(auth.logout).toHaveBeenCalled();
+    const logoutAllNotice = vi.mocked(auth.clearLocalSession).mock.calls[0]?.[0];
+    expect(logoutAllNotice?.kind).toBe("info");
+    expect(logoutAllNotice?.message).toContain("3건");
+    expect(auth.logout).not.toHaveBeenCalled();
+  });
+
+  it("clears local session and closes modal when revoking the current session", async () => {
+    const onClose = vi.fn();
+    api.listActiveSessions.mockResolvedValue([makeActiveSession({ currentSession: true })]);
+    api.revokeSession.mockResolvedValue(undefined);
+
+    render(<AccountSecurityModal onClose={onClose} />);
+    const revokeBtn = await screen.findByRole("button", { name: "세션 폐기" });
+    fireEvent.click(revokeBtn);
+
+    await waitFor(() => {
+      expect(api.revokeSession).toHaveBeenCalledWith("access-token", "00000000-0000-4000-8000-000000000921");
+      expect(onClose).toHaveBeenCalled();
+    });
+    const revokeNotice = vi.mocked(auth.clearLocalSession).mock.calls[0]?.[0];
+    expect(revokeNotice?.kind).toBe("info");
   });
 });

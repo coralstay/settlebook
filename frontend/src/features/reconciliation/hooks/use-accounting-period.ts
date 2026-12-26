@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-27'
 // ---
 // [왜] AccountingPeriodPanel에서 비동기 로딩·중복 제출 방지·오류 알림 로직을 분리하고
 //   입력 검증을 period-validation.ts로 위임해 훅 복잡도를 7 이하로 관리한다.
@@ -26,6 +26,7 @@ import {
 } from "@/features/reconciliation/model/period-validation";
 import { useAsyncAction } from "@/hooks/use-async-action";
 import { useAsyncResource } from "@/hooks/use-async-resource";
+import { useStableAccessToken } from "@/hooks/use-stable-access-token";
 
 export type { ManualAdjustmentDraft };
 
@@ -53,14 +54,15 @@ function unwrapPeriodSnapshot(snapshot: PeriodSnapshot | null) {
 }
 
 export function useAccountingPeriod() {
-  const { session, canWrite, notify } = useAuth();
+  const { session, activeTenantId, canWrite, notify } = useAuth();
   const accessToken = session?.accessToken ?? null;
+  const accessTokenRef = useStableAccessToken(accessToken);
   const onError = (message: string) => notify("error", message);
 
   const resource = useAsyncResource<PeriodSnapshot>({
     enabled: accessToken !== null,
-    queryKey: accessToken ?? "anonymous",
-    load: () => fetchPeriodSnapshot(accessToken),
+    queryKey: `accounting-period:${session?.userId ?? "anonymous"}:${activeTenantId ?? "self"}`,
+    load: () => fetchPeriodSnapshot(accessTokenRef.current),
     fallbackError: "회계 기간 상태 조회에 실패했습니다.",
     onError,
   });

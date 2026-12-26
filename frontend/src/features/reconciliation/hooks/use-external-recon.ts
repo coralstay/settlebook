@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-27'
 // ---
 // [왜] ExternalReconPanel에서 JSON 파싱 검증과 비동기 API 수명 주기를 분리해
 //   프레젠테이션 패널을 200줄 이하로 유지하고 순환 복잡도를 낮춘다.
@@ -16,7 +16,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   apiClient,
   type ExternalGroundTruthReport,
@@ -24,6 +24,7 @@ import {
   type ExternalReconciliationDiffView,
 } from "@/api/client";
 import { useAuth } from "@/features/auth";
+import { useStableAccessToken } from "@/hooks/use-stable-access-token";
 import { toErrorMessage } from "@/lib/errors";
 import { todayKstIso } from "@/lib/format";
 
@@ -44,8 +45,32 @@ function parseExternalOrdersJson(rawJson: string): ParseExternalOrdersResult {
   return { ok: true, items: parsed as ExternalPlatformOrderItem[] };
 }
 
+function isCurrentMountedRequest(mounted: boolean, seq: number, latestSeq: number): boolean {
+  return mounted && seq === latestSeq;
+}
+
+function formatExternalVerifyNotice(report: ExternalGroundTruthReport): {
+  readonly kind: "success" | "error";
+  readonly message: string;
+} {
+  return {
+    kind: report.status === "MATCHED" ? "success" : "error",
+    message: `${report.businessDate} 2계층 외부 정본 대사: ${report.status} (${report.reasonCodes.join(", ")})`,
+  };
+}
+
+function canStartExternalVerify(
+  token: string | null,
+  canWrite: boolean,
+  isVerifying: boolean
+): token is string {
+  return Boolean(token && canWrite && !isVerifying);
+}
+
 export function useExternalRecon() {
   const { session, canWrite, notify } = useAuth();
+  const accessTokenRef = useStableAccessToken(session?.accessToken);
+  const userId = session?.userId ?? null;
   const [businessDate, setBusinessDate] = useState(todayKstIso());
   const [ordersJson, setOrdersJson] = useState("[]");
   const [latestReport, setLatestReport] = useState<ExternalGroundTruthReport | null>(null);
@@ -53,62 +78,70 @@ export function useExternalRecon() {
   const [loading, setLoading] = useState(false);
   const [running, setRunning] = useState(false);
 
-  const loadHistory = useCallback(async () => {
-    if (!session) return;
-    setLoading(true);
-    try {
-      setHistory(await apiClient.listExternalReconciliations(session.accessToken));
-    } catch (error) {
-      notify("error", toErrorMessage(error, "외부 정본 대사 이력 조회에 실패했습니다."));
-    } finally {
-      setLoading(false);
-    }
-  }, [session, notify]);
+  const loadSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+  const verifyingRef = useRef(false);
 
   useEffect(() => {
-    if (!session) return;
-    let cancelled = false;
-    void apiClient
-      .listExternalReconciliations(session.accessToken)
-      .then((rows) => {
-        if (!cancelled) setHistory(rows);
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          notify("error", toErrorMessage(error, "외부 정본 대사 이력 조회에 실패했습니다."));
-        }
-      });
+    mountedRef.current = true;
     return () => {
-      cancelled = true;
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
     };
-  }, [session, notify]);
+  }, []);
+
+  const loadHistory = useCallback(async () => {
+    const token = accessTokenRef.current;
+    if (!token) return;
+    const seq = ++loadSeqRef.current;
+    setLoading(true);
+    try {
+      const rows = await apiClient.listExternalReconciliations(token);
+      if (isCurrentMountedRequest(mountedRef.current, seq, loadSeqRef.current)) {
+        setHistory(rows);
+      }
+    } catch (error) {
+      if (isCurrentMountedRequest(mountedRef.current, seq, loadSeqRef.current)) {
+        notify("error", toErrorMessage(error, "외부 정본 대사 이력 조회에 실패했습니다."));
+      }
+    } finally {
+      if (isCurrentMountedRequest(mountedRef.current, seq, loadSeqRef.current)) {
+        setLoading(false);
+      }
+    }
+  }, [accessTokenRef, notify]);
+
+  useEffect(() => {
+    if (!userId || !accessTokenRef.current) return;
+    void loadHistory();
+  }, [accessTokenRef, userId, loadHistory]);
 
   const handleVerify = useCallback(async () => {
-    if (!session || !canWrite) return;
+    const token = accessTokenRef.current;
+    if (!canStartExternalVerify(token, canWrite, verifyingRef.current)) return;
     const parsed = parseExternalOrdersJson(ordersJson);
     if (!parsed.ok) {
       notify("error", parsed.errorMessage);
       return;
     }
+    verifyingRef.current = true;
     setRunning(true);
     try {
-      const report = await apiClient.verifyExternalReconciliation(
-        session.accessToken,
-        businessDate,
-        parsed.items
-      );
+      const report = await apiClient.verifyExternalReconciliation(token, businessDate, parsed.items);
+      if (!mountedRef.current) return;
       setLatestReport(report);
-      notify(
-        report.status === "MATCHED" ? "success" : "error",
-        `${report.businessDate} 2계층 외부 정본 대사: ${report.status} (${report.reasonCodes.join(", ")})`
-      );
+      const notice = formatExternalVerifyNotice(report);
+      notify(notice.kind, notice.message);
       await loadHistory();
     } catch (error) {
-      notify("error", toErrorMessage(error, "2계층 외부 정본 대사 실행에 실패했습니다."));
+      if (mountedRef.current) {
+        notify("error", toErrorMessage(error, "2계층 외부 정본 대사 실행에 실패했습니다."));
+      }
     } finally {
-      setRunning(false);
+      verifyingRef.current = false;
+      if (mountedRef.current) setRunning(false);
     }
-  }, [businessDate, canWrite, loadHistory, notify, ordersJson, session]);
+  }, [accessTokenRef, businessDate, canWrite, loadHistory, notify, ordersJson]);
 
   return {
     canWrite,
