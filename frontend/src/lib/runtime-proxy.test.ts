@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] Cloud Run·GKE·로컬 환경 변수가 달라져도 경로 누락, 이중 슬래시, 잘못된 스킴 주입, 비허용 경로 프록시 오류가 없음을 보장해야 한다.
 // [동작] normalizeOrigin과 resolveRuntimeProxyTarget에 정상 HTTPS URL, 후행 슬래시, 빈 문자열, 잘못된 스킴,
@@ -19,6 +19,7 @@ import {
   DEFAULT_SIM_ORIGIN,
   hasDisallowedProxyPathSyntax,
   isSameOriginProxyRequest,
+  isSimulatorMutationAuthRequired,
   normalizeOrigin,
   resolveRuntimeProxyTarget,
 } from "./runtime-proxy";
@@ -98,11 +99,18 @@ describe("resolveRuntimeProxyTarget", () => {
     expect(resolveRuntimeProxyTarget("/api/labs/grpc/stream", "?axis=isolation", cloudRunEnv)).toBeNull();
   });
 
-  it("blocks raw and percent-encoded path traversal segments before proxying", () => {
+  it("blocks raw, matrix-semicolon, null-byte, control-char, and percent-encoded path traversal segments", () => {
     const traversalPaths = [
       "/api/v1/../admin/ops",
       "/api/v1/%2e%2e/admin/ops",
       "/sim/%2E%2E/actuator/env",
+      "/sim/..;/actuator/prometheus",
+      "/sim/..;/erp/v1/vouchers",
+      "/api/v1/orders;jsessionid=1",
+      "/sim/%3b/chaos",
+      "/api/v1/orders%00",
+      "/api/v1/orders\u0000",
+      "/api/v1/orders\r\n",
       "/api/v1/orders%2f..%2fsecrets",
       "/api/v1/orders%5cadmin",
       "/api/v1/orders\\admin",
@@ -112,6 +120,14 @@ describe("resolveRuntimeProxyTarget", () => {
       expect(resolveRuntimeProxyTarget(traversalPath, "", cloudRunEnv)).toBeNull();
     }
     expect(hasDisallowedProxyPathSyntax("/api/v1/orders/123")).toBe(false);
+  });
+
+  it("defaults simulator mutation auth to fail-closed unless explicitly set to false", () => {
+    expect(isSimulatorMutationAuthRequired({})).toBe(true);
+    expect(isSimulatorMutationAuthRequired({ SIM_MUTATION_REQUIRE_AUTH: "" })).toBe(true);
+    expect(isSimulatorMutationAuthRequired({ SIM_MUTATION_REQUIRE_AUTH: "true" })).toBe(true);
+    expect(isSimulatorMutationAuthRequired({ SIM_MUTATION_REQUIRE_AUTH: "FALSE" })).toBe(false);
+    expect(isSimulatorMutationAuthRequired({ SIM_MUTATION_REQUIRE_AUTH: " false " })).toBe(false);
   });
 });
 

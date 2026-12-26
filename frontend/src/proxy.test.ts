@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] Next.js 16 src/proxy.ts가 런타임 환경 변수에 따라 안전하게 리라이트하고, SIM_MUTATION_REQUIRE_AUTH=true일 때
 //   비인가 /sim/* 변경 요청을 401·403으로 차단하며 GET /sim/chaos 읽기 프로브와 관리자 쓰기는 허용하는지 검증해야 한다.
@@ -104,9 +104,15 @@ describe("Next.js runtime proxy", () => {
       })
     ).toBeNull();
 
-    // Proxy defense against encoded separators / double-encoded dot segments
+    // Proxy defense against encoded separators, matrix semicolons, null bytes, and double-encoded dot segments
     const simEncodedSlash = await proxy(new NextRequest("https://settlebook-web.a.run.app/sim/..%2ferp/v1/vouchers"));
     expect(simEncodedSlash.status).toBe(400);
+
+    const simMatrixTraversal = await proxy(new NextRequest("https://settlebook-web.a.run.app/sim/..;/actuator/prometheus"));
+    expect(simMatrixTraversal.status).toBe(400);
+
+    const simEncodedSemicolon = await proxy(new NextRequest("https://settlebook-web.a.run.app/sim/..%3b/erp/v1/vouchers"));
+    expect(simEncodedSemicolon.status).toBe(400);
 
     const apiEncodedSlash = await proxy(
       new NextRequest("https://settlebook-web.a.run.app/api/v1/%2f..%2factuator/prometheus")
@@ -121,28 +127,85 @@ describe("Next.js runtime proxy", () => {
     expect(loginWithEncodedNext.headers.get("x-middleware-next")).toBe("1");
   });
 
-  it("rejects simulator mutations with 403 when chaos_simulator feature entitlement is disabled", async () => {
+  it("rejects simulator mutations with 403 when chaos_simulator entitlement is disabled or omitted (fail-closed)", async () => {
     vi.stubEnv("INTERNAL_API_URL", "https://settlebook-api-xyz.a.run.app");
     vi.stubEnv("INTERNAL_SIM_URL", "https://external-simulator-xyz.a.run.app");
-    vi.stubEnv("SIM_MUTATION_REQUIRE_AUTH", "true");
 
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ role: "TENANT_ADMIN", features: { chaos_simulator: false } }), { status: 200 })
-    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ role: "TENANT_ADMIN", features: { chaos_simulator: false } }), { status: 200 })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ role: "TENANT_ADMIN" }), { status: 200 })
+      );
     vi.stubGlobal("fetch", fetchMock);
 
-    const resp = await proxy(
+    const explicitFalseResp = await proxy(
       new NextRequest("https://settlebook-web.a.run.app/sim/chaos", {
         method: "PUT",
         headers: { Authorization: "Bearer valid-admin-jwt" },
       })
     );
-    expect(resp.status).toBe(403);
-    const body = (await resp.json()) as { type: string };
+    expect(explicitFalseResp.status).toBe(403);
+    const body = (await explicitFalseResp.json()) as { type: string };
     expect(body.type).toContain("feature-disabled");
+
+    const omittedFeatureResp = await proxy(
+      new NextRequest("https://settlebook-web.a.run.app/sim/chaos", {
+        method: "PUT",
+        headers: { Authorization: "Bearer valid-admin-jwt" },
+      })
+    );
+    expect(omittedFeatureResp.status).toBe(403);
   });
 
-  it("attaches X-Serverless-Authorization ID token when INTERNAL_IAM_AUTH_ENABLED=true and strips spoofed headers", async () => {
+  it("strips user Authorization and Cookie headers before forwarding any /sim/* request and preserves upstream 503/429", async () => {
+    vi.stubEnv("INTERNAL_API_URL", "https://settlebook-api-xyz.a.run.app");
+    vi.stubEnv("INTERNAL_SIM_URL", "https://external-simulator-xyz.a.run.app");
+
+    // 1) GET /sim/chaos must strip Cookie and Authorization even when INTERNAL_IAM_AUTH_ENABLED is off
+    const getSimRes = await proxy(
+      new NextRequest("https://settlebook-web.a.run.app/sim/chaos", {
+        method: "GET",
+        headers: {
+          authorization: "Bearer secret-user-jwt",
+          cookie: "sb_refresh_token=super-secret-refresh",
+        },
+      }),
+    );
+    expect(getSimRes.headers.get("x-middleware-rewrite")).toBe("https://external-simulator-xyz.a.run.app/sim/chaos");
+    expect(getSimRes.headers.get("x-middleware-request-authorization")).toBeNull();
+    expect(getSimRes.headers.get("x-middleware-request-cookie")).toBeNull();
+
+    // 2) Upstream 503 and 429 from /api/v1/capabilities must NOT collapse to 401
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response("busy", { status: 503, headers: { "Retry-After": "3" } }))
+        .mockResolvedValueOnce(new Response("throttled", { status: 429, headers: { "Retry-After": "12" } })),
+    );
+    const busyRes = await proxy(
+      new NextRequest("https://settlebook-web.a.run.app/sim/chaos", {
+        method: "PUT",
+        headers: { authorization: "Bearer admin-jwt" },
+      }),
+    );
+    expect(busyRes.status).toBe(503);
+    expect(busyRes.headers.get("retry-after")).toBe("3");
+
+    const throttledRes = await proxy(
+      new NextRequest("https://settlebook-web.a.run.app/sim/chaos", {
+        method: "PUT",
+        headers: { authorization: "Bearer admin-jwt" },
+      }),
+    );
+    expect(throttledRes.status).toBe(429);
+    expect(throttledRes.headers.get("retry-after")).toBe("12");
+  });
+
+  it("attaches X-Serverless-Authorization ID token when INTERNAL_IAM_AUTH_ENABLED=true and strips spoofed & user auth headers on /sim/*", async () => {
     vi.stubEnv("INTERNAL_API_URL", "https://settlebook-api-xyz.a.run.app");
     vi.stubEnv("INTERNAL_SIM_URL", "https://external-simulator-xyz.a.run.app");
     vi.stubEnv("INTERNAL_IAM_AUTH_ENABLED", "true");
@@ -157,7 +220,7 @@ describe("Next.js runtime proxy", () => {
         return Promise.resolve(new Response(fakeIdToken, { status: 200 }));
       }
       return Promise.resolve(
-        new Response(JSON.stringify({ role: "TENANT_ADMIN" }), {
+        new Response(JSON.stringify({ role: "TENANT_ADMIN", features: { chaos_simulator: true } }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         }),
@@ -170,13 +233,15 @@ describe("Next.js runtime proxy", () => {
         method: "PUT",
         headers: {
           authorization: "Bearer user-jwt",
+          cookie: "sb_refresh_token=secret",
           "x-serverless-authorization": "Bearer attacker-spoofed-token",
         },
       }),
     );
     expect(res.headers.get("x-middleware-rewrite")).toBe("https://external-simulator-xyz.a.run.app/sim/chaos");
     expect(res.headers.get("x-middleware-request-x-serverless-authorization")).toBe(`Bearer ${fakeIdToken}`);
-    expect(res.headers.get("x-middleware-request-authorization")).toBe("Bearer user-jwt");
+    expect(res.headers.get("x-middleware-request-authorization")).toBeNull();
+    expect(res.headers.get("x-middleware-request-cookie")).toBeNull();
 
     // Fail-closed 503 when metadata server fails
     clearCloudRunIdTokenCache();
@@ -262,11 +327,11 @@ describe("Next.js runtime proxy", () => {
     );
     expect(viewerRes.status).toBe(403);
 
-    // 4) TENANT_ADMIN token is verified against /api/v1/capabilities and allowed through
+    // 4) TENANT_ADMIN token with chaos_simulator=true is verified against /api/v1/capabilities and allowed through
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ role: "TENANT_ADMIN" }), {
+        new Response(JSON.stringify({ role: "TENANT_ADMIN", features: { chaos_simulator: true } }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         }),
@@ -279,5 +344,6 @@ describe("Next.js runtime proxy", () => {
       }),
     );
     expect(adminRes.headers.get("x-middleware-rewrite")).toBe("https://external-simulator-xyz.a.run.app/sim/chaos");
+    expect(adminRes.headers.get("x-middleware-request-authorization")).toBeNull();
   });
 });

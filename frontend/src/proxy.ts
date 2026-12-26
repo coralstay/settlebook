@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] Cloud Run 서버리스 환경에서 settlebook-web 단일 진입점이 내부 settlebook-api·external-simulator로
 //   요청을 전달할 때, /sim/* 쓰기 관리자 인증, 비공개 IAM(roles/run.invoker)용 X-Serverless-Authorization ID 토큰 주입,
@@ -30,6 +30,7 @@ import {
   isSameOriginProxyRequest,
   isSimulatorMutationAuthRequired,
   isSimulatorMutationRequest,
+  isSimulatorProxyPath,
   normalizeOrigin,
   resolveLegacyLabRedirectPath,
   resolveRuntimeProxyTarget,
@@ -41,10 +42,23 @@ interface CapabilitiesAuthPayload {
   readonly features?: Record<string, unknown>;
 }
 
-function problemResponse(status: number, typeSlug: string, title: string, detail: string): NextResponse {
+function problemResponse(
+  status: number,
+  typeSlug: string,
+  title: string,
+  detail: string,
+  extraHeaders?: Record<string, string>,
+): NextResponse {
   return NextResponse.json(
     { type: `https://settlebook.dev/problems/${typeSlug}`, title, status, detail },
-    { status, headers: { "Content-Type": "application/problem+json", "Cache-Control": "no-store" } },
+    {
+      status,
+      headers: {
+        "Content-Type": "application/problem+json",
+        "Cache-Control": "no-store",
+        ...extraHeaders,
+      },
+    },
   );
 }
 
@@ -79,7 +93,7 @@ function evaluateAdminCapabilities(payload: CapabilitiesAuthPayload | null): Nex
       "Simulator mutation requires TENANT_ADMIN or SUPER_ADMIN role",
     );
   }
-  if (payload?.features?.chaos_simulator === false) {
+  if (payload?.features?.chaos_simulator !== true) {
     return problemResponse(
       403,
       "feature-disabled",
@@ -88,6 +102,38 @@ function evaluateAdminCapabilities(payload: CapabilitiesAuthPayload | null): Nex
     );
   }
   return null;
+}
+
+function mapCapabilitiesVerifyFailure(verifyResp: Response): NextResponse {
+  const retryAfterHeader = verifyResp.headers.get("retry-after")?.trim();
+  const retryHeaders = retryAfterHeader ? { "Retry-After": retryAfterHeader } : undefined;
+  if (verifyResp.status === 401) {
+    return problemResponse(
+      401,
+      "authentication-failed",
+      "Authentication Failed",
+      "Administrator token verification failed",
+    );
+  }
+  if (verifyResp.status === 403) {
+    return problemResponse(403, "access-denied", "Access Denied", "Administrator access denied");
+  }
+  if (verifyResp.status === 429) {
+    return problemResponse(
+      429,
+      "rate-limit-exceeded",
+      "Too Many Requests",
+      "Too many administrator verification requests",
+      retryHeaders,
+    );
+  }
+  return problemResponse(
+    503,
+    "service-temporarily-unavailable",
+    "Service Temporarily Unavailable",
+    "Unable to verify administrator credentials for simulator mutation",
+    retryHeaders,
+  );
 }
 
 async function authorizeSimulatorMutation(
@@ -113,7 +159,7 @@ async function authorizeSimulatorMutation(
       signal: createVerificationSignal(),
     });
     if (!verifyResp.ok) {
-      return problemResponse(401, "authentication-failed", "Authentication Failed", "Administrator token verification failed");
+      return mapCapabilitiesVerifyFailure(verifyResp);
     }
     const payload = (await verifyResp.json()) as CapabilitiesAuthPayload | null;
     return evaluateAdminCapabilities(payload);
@@ -132,10 +178,16 @@ async function rewriteWithSanitizedHeaders(
   target: URL,
   sameOrigin: boolean,
   useInternalIam: boolean,
+  isSimulatorPath: boolean,
 ): Promise<NextResponse> {
   const requestHeaders = new Headers(request.headers);
   // Never allow external callers to spoof internal Cloud Run IAM authorization headers
   requestHeaders.delete("x-serverless-authorization");
+  if (isSimulatorPath) {
+    // Never forward end-user JWTs or HttpOnly refresh cookies to the unauthenticated external-simulator boundary
+    requestHeaders.delete("authorization");
+    requestHeaders.delete("cookie");
+  }
   if (sameOrigin) {
     // Strip Origin ONLY for verified same-origin browser requests; keep cross-origin Origin intact for backend CORS/CSRF
     requestHeaders.delete("origin");
@@ -156,12 +208,22 @@ async function rewriteWithSanitizedHeaders(
   return NextResponse.rewrite(target, { request: { headers: requestHeaders } });
 }
 
+function shouldSanitizeProxyHeaders(
+  isSimulatorPath: boolean,
+  sameOrigin: boolean,
+  useInternalIam: boolean,
+  request: NextRequest,
+): boolean {
+  return isSimulatorPath || sameOrigin || useInternalIam || request.headers.has("x-serverless-authorization");
+}
+
 async function handleProxiedRequest(
   request: NextRequest,
   target: URL,
   runtimeEnv: RuntimeProxyEnv,
 ): Promise<NextResponse> {
   const useInternalIam = isInternalIamAuthEnabled(runtimeEnv);
+  const isSimulatorPath = isSimulatorProxyPath(request.nextUrl.pathname);
   const needsAdminCheck =
     isSimulatorMutationRequest(request.nextUrl.pathname, request.method) &&
     isSimulatorMutationAuthRequired(runtimeEnv);
@@ -179,9 +241,8 @@ async function handleProxiedRequest(
     request.nextUrl.protocol,
     request.headers.get("sec-fetch-site"),
   );
-  const mustSanitize = sameOrigin || useInternalIam || request.headers.has("x-serverless-authorization");
-  return mustSanitize
-    ? rewriteWithSanitizedHeaders(request, target, sameOrigin, useInternalIam)
+  return shouldSanitizeProxyHeaders(isSimulatorPath, sameOrigin, useInternalIam, request)
+    ? rewriteWithSanitizedHeaders(request, target, sameOrigin, useInternalIam, isSimulatorPath)
     : NextResponse.rewrite(target);
 }
 
