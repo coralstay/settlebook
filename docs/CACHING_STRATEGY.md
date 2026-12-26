@@ -43,7 +43,7 @@ flowchart TD
     Coalescer["Kernel InFlightReadCoalescer (0ms zero-storage, 1,200ms follower cap) — All 4 Open Financial Read Services"]
     L4Mode{"Single-Tier Cache Authority (Option A)"}
     L4a["Tier 0 (provider=none): SINGLE_TIER_LOCAL_CAFFEINE — 32 MiB byte-weight cap · 512 KiB single-entry bypass · V21 8B Epoch"]
-    L4b["Tier 1 (provider=valkey): SINGLE_TIER_CENTRAL_VALKEY — Central Valkey ONLY (0B local heap · No Pub/Sub · 0ms stale · Lua O(1) Gen · 50ms Fail-Open CB)"]
+    L4b["Tier 1/2 (provider=valkey): SINGLE_TIER_CENTRAL_VALKEY — Central Valkey ONLY (0B local heap · Single-RTT MGET · 0ms stale · Lua Cond Put · Private-CA TLS · Cluster · 150ms Fail-Open CB)"]
     L6["L6: PostgreSQL 18 Authoritative Store (SSOT) — Shared Buffers >=99% · Monthly RANGE Partitions · RLS · 1,000ms read timeout -> 503 Retry-After: 2"]
 
     Client -->|"Static / Public"| CDN
@@ -69,7 +69,7 @@ flowchart TD
 | **L2 CDN · 엣지** | `RFC 9213 CDN-Cache-Control` · `Cache-Tag` · `CloudCdnTagPurgeAdapter` | 공개 비민감 자원만 허용 · 인증·금액 **`CDN-Cache-Control: no-store`** | `10 ~ 30 ms` (공개 엣지) | 인증·금액 엣지 저장 `0 bytes` | `Cache-Tag` 키만 무효화(`0B`, 10개 배치) -> 다음 요청 Origin Pull 1회 |
 | **L3 Next.js 16** | `proxy.ts`, `runtime-proxy.ts`, Route Handler | 동적 페이지·`/api`·`/sim` **프록시 캐시 금지** | `1 ~ 5 ms` (패스스루) | 요청별 CSP nonce 발급 | `/.well-known/jwks.json` 프록시, `/llms*.txt` `CDN-Cache-Control` + `Cache-Tag` |
 | **L4 단일 권위 계층 (Tier 0 로컬)** | `Caffeine 3.3.1` (`SINGLE_TIER_LOCAL_CAFFEINE`) | **허용 4종만 적재** · 열린 금액 **ArchUnit #44 차단** | `0.1 ~ 2 ms` (E2E `0.5 ~ 7 ms`) | `32 MiB` 바이트 상한 · `512 KiB` 단건 우회 · `1,200 ms` 팔로워 상한 | `±15%` TTL 지터, `2초` Negative Cache, V21 8B 에포크, `afterCommit` 삭제 |
-| **L4 단일 권위 계층 (Tier 1 중앙)** | `Lettuce 7.8.0` (`Valkey 8`, `SINGLE_TIER_CENTRAL_VALKEY`) | 허용 4종만 적재 (`sb:v1:{ns}:{tenantId}:{key}`, 커스텀 A/B 레지스트리 포함) · **로컬 L4a 0B 우회** | `1 ~ 3 ms` (Valkey 단독) | `50 ms` 타임아웃 + Fail-Open -> L6 · `1,200 ms` 팔로워 상한 | Pub/Sub·2초 그레이스 제거 -> 단건·와일드카드 모두 원자 Lua `EVAL` O(1) 세대(`@g{epoch}`) 전진으로 동시 읽기-쓰기 경합 포함 스테일 창 `0 ms`, `512 KiB` 단건 우회 |
+| **L4 단일 권위 계층 (Tier 1/2 중앙)** | `Lettuce 7.8.0` (`Valkey 8`, `SINGLE_TIER_CENTRAL_VALKEY`) | 허용 4종만 적재 (`{tenantId}` 해시 슬롯 태그, 커스텀 A/B 레지스트리 포함) · **로컬 L4a 0B 우회** | `0.88 ms` (`p50`, `1,000 req/s` 실측) | `150 ms` 타임아웃 + `ReentrantLock.tryLock` 락 호송 차단 + Fail-Open -> L6 · `1,200 ms` 팔로워 상한 | 동일 슬롯 `MGET` 단일 왕복 세대+값 조회, 조건부 Lua `putIfGenerationMatches`로 재기동 `0->1` 오염 차단, Fail-Open 바닥값 복구, 손상 JSON 자가 복구, 사설 CA PEM TLS 및 Tier 2 Cluster 지원 |
 | **L6 데이터베이스** | `PostgreSQL 18` Shared Buffers · 월별 파티션 · RLS | **열린 금액·원장 단일 진실 원천 (SSOT)** | `2 ~ 20 ms` (E2E `2 ~ 40 ms`) | HikariCP `connection-timeout 1,000 ms` + 읽기 `1,000 ms` `statement_timeout` -> `503 Retry-After: 2` (`<= 2,000 ms`) | MVCC, 키셋 인덱스, 4개 열린 금융 서비스 통합 `InFlightReadCoalescer`(0ms 저장·1,200ms 팔로워 상한), CSV 전용 스트리밍 읽기(`15,000 ms`) |
 
 > **Tier 0 콜드 스타트 경계**: Cloud Run `min_instances=0` 환경의 스케일-투-제로 콜드 스타트(`11 ~ 18초`)는 `$0~$10/월` 비용 가드레일 경계로 분리한다. Warm `<= 2,000 ms` 계약을 모든 요청에 강제하려면 Tier 1 전환(`min_instances >= 2`)을 적용한다.
@@ -212,6 +212,19 @@ Tier 0 Cloud Run 단일 복제본과 동일한 데이터베이스 커넥션 풀(
   - **로컬 단일 JVM + `pool=4` 엔진 한계**: 캐시 읽기 `>= 1,000 req/s`, 동일 조건 열린 정산 병합 `>= 400 req/s`, 무효화 스탬피드 파동 `>= 200 req/s`, 공개 오리진 `>= 250 req/s`, 순수 정액제 웹훅 쓰기 `~84 req/s` (`p95 1,896 ms`, `pool=4` 이전 실측).
   - **Tier 0 운영 배포(`$10/월` 가드레일) 실질 상한**: 운영 시 `ApiRateLimitFilter`가 단일 발신 IP를 웹훅 `10 req/s` (`600/min`, 버스트 `120`)·조회 `20 req/s` (`1,200/min`, 버스트 `200`)로 제한하고, `db-f1-micro` 공유 vCPU/`614 MiB RAM`이 순수 쓰기 및 고유 키 열린 조회의 1차 상한(`10~25 req/s`, 일간 약 `5만~10만` 주문)을 결정한다.
   - **미실측 경계**: 원격 Google Cloud Platform `db-f1-micro` 라이브 실부하 및 Tier 1(`db-custom-2-8192` + Memorystore for Valkey + Cloud CDN 앞단) 장기 실부하는 아직 **미실측**이며 상용 전환 전 1시간 Soak Test로 확정한다.
+
+### 3-4. Cycle 1 비정상 경로 파괴·견고화 전후 k6 실측 대조 (2026-12-26, `SINGLE_TIER_CENTRAL_VALKEY` · `pool=4` · `connection-timeout=1,000 ms`)
+
+무문맥 블라인드 파괴 감사와 실부하에서 드러난 `50 ms` GC 멈춤 회로 차단기 오발(`22,657`건), `CannotCreateTransactionException` 미포착 `HTTP 500`(`209`건), `inline-flush=true` `13.69s` 꼬리 지연, `ClosedMonthSummaryService` 500행 절단·동시 재개방 경합을 Cycle 1에서 해소하고 동일 스택(`PostgreSQL 18` + `Valkey 8` + `pool=4`)으로 재측정했다.
+
+| k6 시나리오 | 핵심 지표 | 개선 전 (`8ba6d19`) | 개선 후 (Cycle 1) | 변화량 |
+| :--- | :--- | :---: | :---: | :---: |
+| **`l4_valkey_only_read_ramp`** (`1,000 req/s`, 중앙 Valkey 단독) | `p50 / p95 / max` | `2.05 / 10.26 / 231.48 ms` | **`0.88 / 4.38 / 171.62 ms`** | **`-57.1%` / `-57.3%` / `-25.9%`** |
+| **`l4_valkey_only_read_ramp`** | `valkeyCache` CB-OPEN L6 폴백 | **`22,657`건** | **`0`건** | **`-100.0%` (오발 0건)** |
+| **`open_financial_coalescing_storm`** (`400 req/s`, `no-store`) | `p50 / p95 / p99` | `2.96 / 11.36 / 74.38 ms` | **`1.98 / 3.78 / 11.44 ms`** | **`-33.1%` / `-66.7%` / `-84.6%`** |
+| **`stampede_invalidation_wave_valkey`** (`200 req/s` + 24회 무효화) | `p50 / p95 / p99` | `1.99 / 4.61 / 14.57 ms` | **`1.32 / 2.66 / 10.72 ms`** | **`-33.7%` / `-42.3%` / `-26.4%`** |
+| **`flat_ramp`** (`pool=4`, `200 RPS`, `inline-flush=true`) | 미처리 `HTTP 500` / 정상 차단 `503` | **`209`건 `500` / `0`건 `503`** | **`0`건 `500` / `770`건 `503`** | **`HTTP 500` `-100%` (0건)** |
+| **`flat_ramp`** | `2xx` 커밋 / `p95 / p99 / max` | `2,543`건 / `4,417 / 6,422 / 13,691 ms` | **`2,704`건 / `1,945 / 2,062 / 5,809 ms`** | **`p95 -56.0%`, `p99 -67.9%`, `max -57.6%`** |
 
 ---
 
