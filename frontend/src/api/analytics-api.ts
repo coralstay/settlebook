@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 프론트엔드 UX 태깅 수집기와 실험실 리포트 콘솔이 원시 fetch 없이 http-core 단일 인증·타임아웃 파이프라인을
 //   통해 백엔드 /api/v1/analytics 엔드포인트를 호출해야 한다.
@@ -33,19 +33,33 @@ import type {
   UxAbReportView,
 } from "./types";
 
+function appendOptionalTenantId(params: URLSearchParams, tenantId?: string | null): void {
+  if (tenantId && tenantId.trim() !== "") {
+    params.set("tenantId", tenantId.trim());
+  }
+}
+
+function buildOptionalTenantQuery(tenantId?: string | null): string {
+  if (!tenantId || tenantId.trim() === "") {
+    return "";
+  }
+  return `?tenantId=${encodeURIComponent(tenantId.trim())}`;
+}
+
 export const analyticsApi = {
   ingestUxEvents(
     token: string,
     payload: IngestUxTelemetryRequest,
-    options?: { keepalive?: boolean; cohortOverride?: string | null }
+    options?: { keepalive?: boolean; cohortOverride?: string | null; tenantId?: string | null }
   ): Promise<IngestUxTelemetryResponse> {
     const cohortId = options?.cohortOverride ?? getOrCreateStickyCohortId();
     const headers: Record<string, string> = {};
     if (cohortId) {
       headers["X-Settlebook-Cohort"] = cohortId;
     }
+    const tenantQuery = buildOptionalTenantQuery(options?.tenantId);
     return requestJson<IngestUxTelemetryResponse>(
-      `${API_BASE}/api/v1/analytics/events`,
+      `${API_BASE}/api/v1/analytics/events${tenantQuery}`,
       {
         method: "POST",
         headers,
@@ -60,12 +74,14 @@ export const analyticsApi = {
     token: string,
     experimentKey = "dashboard_insight_layout",
     days = 14,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    tenantId?: string | null
   ): Promise<UxAbReportView> {
     const params = new URLSearchParams({
       experimentKey,
       days: String(days),
     });
+    appendOptionalTenantId(params, tenantId);
     return requestJson<UxAbReportView>(
       `${API_BASE}/api/v1/analytics/reports/ab-summary?${params.toString()}`,
       { signal: signal ?? null },
@@ -76,12 +92,14 @@ export const analyticsApi = {
   downloadUxAbReportCsv(
     token: string,
     experimentKey = "dashboard_insight_layout",
-    days = 14
+    days = 14,
+    tenantId?: string | null
   ): Promise<string> {
     const params = new URLSearchParams({
       experimentKey,
       days: String(days),
     });
+    appendOptionalTenantId(params, tenantId);
     return requestTextWithAuthRetry(
       `${API_BASE}/api/v1/analytics/reports/ab-summary.csv?${params.toString()}`,
       token,
@@ -114,9 +132,14 @@ export const analyticsApi = {
     );
   },
 
-  listTenantExperiments(token: string, signal?: AbortSignal): Promise<TenantAbExperimentView[]> {
+  listTenantExperiments(
+    token: string,
+    signal?: AbortSignal,
+    tenantId?: string | null
+  ): Promise<TenantAbExperimentView[]> {
+    const tenantQuery = buildOptionalTenantQuery(tenantId);
     return requestJson<TenantAbExperimentView[]>(
-      `${API_BASE}/api/v1/analytics/experiments`,
+      `${API_BASE}/api/v1/analytics/experiments${tenantQuery}`,
       { signal: signal ?? null },
       token
     );
@@ -124,10 +147,12 @@ export const analyticsApi = {
 
   createTenantExperiment(
     token: string,
-    payload: CreateTenantExperimentRequest
+    payload: CreateTenantExperimentRequest,
+    tenantId?: string | null
   ): Promise<TenantAbExperimentView> {
+    const tenantQuery = buildOptionalTenantQuery(tenantId);
     return requestJson<TenantAbExperimentView>(
-      `${API_BASE}/api/v1/analytics/experiments`,
+      `${API_BASE}/api/v1/analytics/experiments${tenantQuery}`,
       {
         method: "POST",
         body: JSON.stringify(payload),
@@ -139,10 +164,12 @@ export const analyticsApi = {
   updateTenantExperiment(
     token: string,
     experimentKey: string,
-    updatePayload: UpdateTenantExperimentRequest
+    updatePayload: UpdateTenantExperimentRequest,
+    tenantId?: string | null
   ): Promise<TenantAbExperimentView> {
+    const tenantQuery = buildOptionalTenantQuery(tenantId);
     return requestJson<TenantAbExperimentView>(
-      `${API_BASE}/api/v1/analytics/experiments/${encodeURIComponent(experimentKey)}`,
+      `${API_BASE}/api/v1/analytics/experiments/${encodeURIComponent(experimentKey)}${tenantQuery}`,
       {
         method: "PATCH",
         body: JSON.stringify(updatePayload),
@@ -154,10 +181,12 @@ export const analyticsApi = {
   archiveTenantExperiment(
     token: string,
     experimentKey: string,
-    lifecycleRequest: ExperimentLifecycleRequest = {}
+    lifecycleRequest: ExperimentLifecycleRequest = {},
+    tenantId?: string | null
   ): Promise<TenantAbExperimentView> {
+    const tenantQuery = buildOptionalTenantQuery(tenantId);
     return requestJson<TenantAbExperimentView>(
-      `${API_BASE}/api/v1/analytics/experiments/${encodeURIComponent(experimentKey)}/archive`,
+      `${API_BASE}/api/v1/analytics/experiments/${encodeURIComponent(experimentKey)}/archive${tenantQuery}`,
       {
         method: "POST",
         body: JSON.stringify(lifecycleRequest),
@@ -169,10 +198,12 @@ export const analyticsApi = {
   restoreTenantExperiment(
     token: string,
     experimentKey: string,
-    lifecycleRequest: ExperimentLifecycleRequest = {}
+    lifecycleRequest: ExperimentLifecycleRequest = {},
+    tenantId?: string | null
   ): Promise<TenantAbExperimentView> {
+    const tenantQuery = buildOptionalTenantQuery(tenantId);
     return requestJson<TenantAbExperimentView>(
-      `${API_BASE}/api/v1/analytics/experiments/${encodeURIComponent(experimentKey)}/restore`,
+      `${API_BASE}/api/v1/analytics/experiments/${encodeURIComponent(experimentKey)}/restore${tenantQuery}`,
       {
         method: "POST",
         body: JSON.stringify(lifecycleRequest),
@@ -184,10 +215,12 @@ export const analyticsApi = {
   getExperimentControl(
     token: string,
     experimentKey = "dashboard_insight_layout",
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    tenantId?: string | null
   ): Promise<ExperimentRolloutControlView> {
+    const tenantQuery = buildOptionalTenantQuery(tenantId);
     return requestJson<ExperimentRolloutControlView>(
-      `${API_BASE}/api/v1/analytics/experiments/${encodeURIComponent(experimentKey)}/control`,
+      `${API_BASE}/api/v1/analytics/experiments/${encodeURIComponent(experimentKey)}/control${tenantQuery}`,
       { signal: signal ?? null },
       token
     );
@@ -196,10 +229,12 @@ export const analyticsApi = {
   updateExperimentControl(
     token: string,
     experimentKey: string,
-    payload: UpdateExperimentRolloutRequest
+    payload: UpdateExperimentRolloutRequest,
+    tenantId?: string | null
   ): Promise<ExperimentRolloutControlView> {
+    const tenantQuery = buildOptionalTenantQuery(tenantId);
     return requestJson<ExperimentRolloutControlView>(
-      `${API_BASE}/api/v1/analytics/experiments/${encodeURIComponent(experimentKey)}/control`,
+      `${API_BASE}/api/v1/analytics/experiments/${encodeURIComponent(experimentKey)}/control${tenantQuery}`,
       {
         method: "PUT",
         body: JSON.stringify(payload),
@@ -227,9 +262,11 @@ export const analyticsApi = {
   getAcquisitionSummary(
     token: string,
     days = 14,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    tenantId?: string | null
   ): Promise<AcquisitionFunnelSummaryView> {
     const queryParams = new URLSearchParams({ days: String(days) });
+    appendOptionalTenantId(queryParams, tenantId);
     return requestJson<AcquisitionFunnelSummaryView>(
       `${API_BASE}/api/v1/analytics/reports/acquisition-summary?${queryParams.toString()}`,
       { signal: signal ?? null },
