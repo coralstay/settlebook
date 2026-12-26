@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 다중 테이블 전표 목록 조회와 배치 대상 ID 선택 쿼리를 JPA 단건 상태 갱신 어댑터에서 분리해
 //   읽기 전용 jOOQ 경계를 명확히 유지해야 한다.
@@ -54,6 +54,21 @@ public class VoucherQueryRepository {
 				VoucherStatus.DEAD_LETTER.name()
 			).or(ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.PENDING.name())
 				.and(ACCOUNTING_VOUCHERS.CREATED_AT.le(stalePendingBefore))))
+			.orderBy(ACCOUNTING_VOUCHERS.CREATED_AT.asc())
+			.limit(limit)
+			.fetch(ACCOUNTING_VOUCHERS.ID);
+	}
+
+	/**
+	 * Finds FAILED vouchers (including CircuitBreaker/bulkhead deferrals) and stale PENDING vouchers
+	 * eligible for automated background recovery without auto-replaying operator-quarantined DEAD_LETTER rows.
+	 */
+	public List<UUID> findAutoRecoverableVoucherIds(int limit, OffsetDateTime stalePendingBefore) {
+		return dsl.select(ACCOUNTING_VOUCHERS.ID)
+			.from(ACCOUNTING_VOUCHERS)
+			.where(ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.FAILED.name())
+				.or(ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.PENDING.name())
+					.and(ACCOUNTING_VOUCHERS.CREATED_AT.le(stalePendingBefore))))
 			.orderBy(ACCOUNTING_VOUCHERS.CREATED_AT.asc())
 			.limit(limit)
 			.fetch(ACCOUNTING_VOUCHERS.ID);

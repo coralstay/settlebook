@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 외부 회계 전사적 자원 관리 시스템의 지연·장애가 데이터베이스 커넥션 풀 고갈로 전파되지 않게 트랜잭션 경계를 격리하고,
 //   상태 전이 규칙은 AccountingVoucher 도메인 객체에, 외부 ERP HTTP 호출은 ErpVoucherGateway에,
@@ -120,18 +120,29 @@ public class VoucherDispatchService {
 	}
 
 	public List<DispatchOutcome> replayFailedAndDeadLetter(@NonNull UUID tenantId) {
-		if (erpVoucherGateway.isCircuitOpen()) {
-			log.warn("Skipping voucher replay batch for tenantId={} because ERP circuit breaker is OPEN", tenantId);
+		return executeGuardedReplay(tenantId, true, true);
+	}
+
+	public List<DispatchOutcome> replayDeferredVouchers(@NonNull UUID tenantId) {
+		LocalDate probeDate = LocalDate.now(clock.withZone(ZoneOffset.UTC));
+		if (!erpVoucherGateway.ensureCircuitHealthyForBackgroundReplay(tenantId, probeDate)) {
 			return List.of();
 		}
-		if (!activeBatchReplays.add(tenantId)) {
-			throw new IllegalStateException("Batch voucher replay is already in progress for this tenant");
+		return executeGuardedReplay(tenantId, false, false);
+	}
+
+	public static boolean isTransientBackpressureDeferral(@Nullable DispatchOutcome outcome) {
+		if (outcome == null || !VoucherStatus.FAILED.name().equals(outcome.status()) || outcome.error() == null) {
+			return false;
 		}
-		try {
-			return executeReplayBatch(tenantId);
-		} finally {
-			activeBatchReplays.remove(tenantId);
-		}
+		String errorMessage = outcome.error();
+		return errorMessage.startsWith("CIRCUIT_BREAKER_OPEN:")
+			|| errorMessage.startsWith("ERP_BULKHEAD_SATURATED:")
+			|| "DISPATCH_INTERRUPTED".equals(errorMessage);
+	}
+
+	public boolean isCircuitOpen() {
+		return erpVoucherGateway.isCircuitOpen();
 	}
 
 	public DailyBatchGenerationResult generateDailyStoreBatchVouchers(
@@ -142,15 +153,12 @@ public class VoucherDispatchService {
 	}
 
 	public List<VoucherView> listVouchers(
-		@NonNull UUID tenantId,
-		@Nullable String status,
-		@Nullable LocalDate businessDate
+		@NonNull UUID tenantId, @Nullable String status, @Nullable LocalDate businessDate
 	) {
 		VoucherStatus statusFilter = (status != null && !status.isBlank()) ? VoucherStatus.fromCode(status) : null;
 		String queryKey = "vouchers:" + (statusFilter == null ? "<ALL>" : statusFilter.name()) + ":" + businessDate;
 		return openReadCoalescer.executeCoalesced(
-			tenantId,
-			queryKey,
+			tenantId, queryKey,
 			() -> tenantTransactionExecutor.executeAsTenantReadOnly(
 				tenantId, () -> voucherQueryRepository.listViews(statusFilter, businessDate)
 			)
@@ -161,12 +169,33 @@ public class VoucherDispatchService {
 		return erpVoucherGateway.circuitBreakerStatus();
 	}
 
-	private List<DispatchOutcome> executeReplayBatch(UUID tenantId) {
+	private List<DispatchOutcome> executeGuardedReplay(
+		UUID tenantId, boolean includeDeadLetter, boolean throwIfAlreadyRunning
+	) {
+		if (erpVoucherGateway.isCircuitOpen()) {
+			log.warn("Skipping voucher replay batch for tenantId={} because ERP circuit breaker is OPEN", tenantId);
+			return List.of();
+		}
+		if (!activeBatchReplays.add(tenantId)) {
+			if (throwIfAlreadyRunning) {
+				throw new IllegalStateException("Batch voucher replay is already in progress for this tenant");
+			}
+			return List.of();
+		}
+		try {
+			return executeReplayBatch(tenantId, includeDeadLetter);
+		} finally {
+			activeBatchReplays.remove(tenantId);
+		}
+	}
+
+	private List<DispatchOutcome> executeReplayBatch(UUID tenantId, boolean includeDeadLetter) {
 		OffsetDateTime stalePendingCutoff = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC)
 			.minusMinutes(STALE_PENDING_REPLAY_MINUTES);
 		List<UUID> voucherIds = tenantTransactionExecutor.executeAsTenant(
-			tenantId,
-			() -> voucherQueryRepository.findReplayableVoucherIds(MAX_REPLAY_BATCH, stalePendingCutoff)
+			tenantId, () -> includeDeadLetter
+				? voucherQueryRepository.findReplayableVoucherIds(MAX_REPLAY_BATCH, stalePendingCutoff)
+				: voucherQueryRepository.findAutoRecoverableVoucherIds(MAX_REPLAY_BATCH, stalePendingCutoff)
 		);
 		List<DispatchOutcome> outcomes = new ArrayList<>();
 		for (UUID voucherId : voucherIds) {
@@ -225,43 +254,25 @@ public class VoucherDispatchService {
 	}
 
 	private DispatchOutcome handleRecoveredVoucher(
-		UUID tenantId,
-		UUID voucherId,
-		ErpVoucherGateway.ErpRecovered recovered,
-		OffsetDateTime currentUtcTime
+		UUID tenantId, UUID voucherId, ErpVoucherGateway.ErpRecovered recovered, OffsetDateTime currentUtcTime
 	) {
-		log.info(
-			"Read-before-retry recovered already-posted ERP voucherId={} externalVoucherNo={}",
-			voucherId,
-			recovered.externalVoucherNo()
-		);
+		log.info("Read-before-retry recovered already-posted ERP voucherId={} externalVoucherNo={}",
+			voucherId, recovered.externalVoucherNo());
 		recordDispatchMetric("RECOVERED_SENT");
-		return applyLockedTransition(
-			tenantId,
-			voucherId,
-			freshVoucher -> freshVoucher.markSent(recovered.externalVoucherNo(), currentUtcTime)
-		);
+		return applyLockedTransition(tenantId, voucherId,
+			freshVoucher -> freshVoucher.markSent(recovered.externalVoucherNo(), currentUtcTime));
 	}
 
 	private DispatchOutcome handlePostedVoucher(
-		UUID tenantId,
-		UUID voucherId,
-		ErpVoucherGateway.ErpPosted posted,
-		OffsetDateTime currentUtcTime
+		UUID tenantId, UUID voucherId, ErpVoucherGateway.ErpPosted posted, OffsetDateTime currentUtcTime
 	) {
 		recordDispatchMetric("SENT");
-		return applyLockedTransition(
-			tenantId,
-			voucherId,
-			freshVoucher -> freshVoucher.markSent(posted.externalVoucherNo(), currentUtcTime)
-		);
+		return applyLockedTransition(tenantId, voucherId,
+			freshVoucher -> freshVoucher.markSent(posted.externalVoucherNo(), currentUtcTime));
 	}
 
 	private DispatchOutcome handleDeferredVoucher(
-		UUID tenantId,
-		UUID voucherId,
-		ErpVoucherGateway.ErpDeferred deferred,
-		OffsetDateTime currentUtcTime
+		UUID tenantId, UUID voucherId, ErpVoucherGateway.ErpDeferred deferred, OffsetDateTime currentUtcTime
 	) {
 		if (deferred.warningMessage() != null) {
 			log.warn("{}", deferred.warningMessage());
@@ -269,11 +280,8 @@ public class VoucherDispatchService {
 		if (deferred.metricOutcome() != null) {
 			recordDispatchMetric(deferred.metricOutcome());
 		}
-		return applyLockedTransition(
-			tenantId,
-			voucherId,
-			freshVoucher -> freshVoucher.recordTransientDeferral(deferred.deferralReason(), currentUtcTime)
-		);
+		return applyLockedTransition(tenantId, voucherId,
+			freshVoucher -> freshVoucher.recordTransientDeferral(deferred.deferralReason(), currentUtcTime));
 	}
 
 	private DispatchOutcome handleFailedVoucher(
