@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-25'
-# updated_date: '2026-12-25'
+# updated_date: '2026-12-26'
 # ---
 # [왜] Settlebook 정적 GitHub Pages 쇼케이스의 실측 실험 8종, 모듈 계층 6종, 핵심 설계 문서 목록을
 #   빌더 로직과 분리해 단일 정본으로 유지하고, 모든 참조 경로·명령어를 결정론적으로 감사한다.
@@ -106,15 +106,15 @@ EXPERIMENT_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "order": 5,
         "category": "caching",
         "category_label": "6계층 캐싱 · Fail-Fast",
-        "title": "전 계층(L1~L6) 캐싱 · 20스레드 스탬피드 · Key-Only 풀링 (ADR-0007)",
+        "title": "전 계층(L1~L6) 단일 권위 캐싱(A안) · 단일 RTT MGET · 사설 CA TLS (ADR-0007)",
         "summary": (
-            "열린 금융 금액은 ArchUnit #44와 no-store로 전면 차단하고, 허용 4종만 L4a Caffeine + "
-            "L4b Valkey 8 Key-Only(0B) 풀링으로 서빙해 실스택 8/8 통과(20스레드 스탬피드 DB 1회, worst 11.74 ms, "
-            "읽기 1,000 ms Fail-Fast 503 Retry-After: 2)를 확인했다."
+            "열린 금융 금액은 ArchUnit #44와 no-store로 전면 차단하고, 허용 4종만 Tier 0 로컬 Caffeine 또는 "
+            "Tier 1/2 중앙 Valkey 8 단독(단일 RTT MGET · 사설 CA TLS · 재기동 0->1 오염 차단)으로 서빙해 "
+            "1,000 req/s에서 p50 0.88 ms · p95 4.38 ms · 회로 차단기 오발 22,657 -> 0건을 달성했다."
         ),
-        "tools": ["Caffeine 3.3", "Valkey 8", "ArchUnit #44"],
-        "metrics_badge": "실스택 8/8 PASS · 스탬피드 DB 1회 · 버퍼 99.88%",
-        "command": "./backend/gradlew -p backend :settlebook-api:test --tests '*CachingStrategyIntegrationTest*'",
+        "tools": ["Valkey 8 MGET", "Private-CA TLS", "ArchUnit #44"],
+        "metrics_badge": "1,000 RPS p50 0.88 ms · CB 오발 0건 · 실스택 8/8",
+        "command": "./backend/gradlew -p backend :settlebook-api:test --tests '*RuntimeResilienceAndValkeyHardeningIntegrationTest*'",
         "followup_command": (
             "python3 scripts/verify_caching_strategy_live.py --api-url http://127.0.0.1:18080 "
             "--web-url http://127.0.0.1:13000 --require-valkey"
@@ -127,13 +127,14 @@ EXPERIMENT_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "order": 6,
         "category": "load-runtime",
         "category_label": "부하 · 스케일아웃",
-        "title": "k6 120 RPS 실부하 및 HikariCP 커넥션 풀 병목 분리",
+        "title": "k6 실부하 수용량 · pool=4 과부하 503 차단 · Cycle 1 비정상 경로 견고화",
         "summary": (
-            "mixed 모드 5,250건(피크 120 RPS) 실패 0.00%·웹훅 p95 54 ms·3자 대사 오차 0 KRW를 달성했고, "
-            "pool=4(p50 406 ms) 대 pool=10(p50 40 ms) 비교로 1차 병목이 CPU가 아닌 HikariCP 풀임을 확인했다."
+            "pool=4 쓰기 폭주(200 RPS)에서 미처리 HTTP 500 209건을 0건(503 Retry-After: 2)으로 제거하고 "
+            "p95를 4,417 -> 1,945 ms(-56%), max를 13,691 -> 5,809 ms(-58%)로 단축했으며, "
+            "mixed 120 RPS 실패 0.00% · 3자 대사 오차 0 KRW · A/A p=0.9774를 유지한다."
         ),
-        "tools": ["k6", "HikariCP", "A/A SRM"],
-        "metrics_badge": "120 RPS 실패 0% · 대사 0 KRW · A/A p=0.9774",
+        "tools": ["k6", "HikariCP 503 Shed", "RemoteIpValve"],
+        "metrics_badge": "HTTP 500 209 -> 0건 · p95 -56% · 대사 0 KRW",
         "command": "k6 run -e SCENARIO_MODE=mixed loadtest/k6/settlement-capacity-ramp.js",
         "followup_command": "k6 run -e SCENARIO_MODE=ux_analytics_mixed loadtest/k6/settlement-capacity-ramp.js",
         "evidence_path": "loadtest/k6/settlement-capacity-ramp.js",
@@ -209,9 +210,9 @@ ARCHITECTURE_LAYER_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "source_path": "backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/TwoTierCacheService.java",
         "count_key": "security_caching_files",
         "count_unit": "보안·캐싱·실험 파일",
-        "responsibilities": "RS256 다중 JWKS·TOTP MFA·전역 자문 락, OpenFeature A/B·유입 귀속, Caffeine + Valkey 8 Key-Only 풀링",
+        "responsibilities": "RS256 다중 JWKS·TOTP MFA·전역 자문 락·RemoteIpValve, OpenFeature A/B·유입 귀속, 단일 권위 캐싱(Caffeine OR 중앙 Valkey 8 MGET·사설 CA TLS)",
         "components": ["security/", "admin/", "analytics/", "caching/", "feature/"],
-        "gates": ["ArchUnit #44 금융 차단", "Valkey 8 실스택 8/8", "OWASP F1~F6"],
+        "gates": ["ArchUnit #44/#54", "Valkey 8 TLS·Fail-Open", "XFF 스푸핑 차단"],
         "verify_cmd": "./backend/gradlew -p backend :settlebook-api:test --tests '*CachingStrategyIntegrationTest*'",
         "limit": "Tier 0($0~$10/월)은 V21 8B 에포크로 운영하며 유료 Memorystore Valkey·Cloud CDN은 Tier 1 전환 시 활성화",
     },
@@ -248,9 +249,9 @@ ARCHITECTURE_LAYER_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "source_path": "infra/terraform/cloudrun.tf",
         "count_key": "infra_scripts_files",
         "count_unit": "IaC·배포·스크립트 파일",
-        "responsibilities": "min=0 Cloud Run v2 + Direct VPC Egress + Cloud SQL 18, 3계층 카나리·Helm, k6 120 RPS, docsync·정적 사이트 감사",
+        "responsibilities": "Tier 0/1/2 Cloud Run v2 + Direct VPC Egress + Cloud SQL 18 + Memorystore Valkey, 3계층 카나리·Helm, k6 실부하, docsync·정적 사이트 감사",
         "components": ["infra/terraform/", "deploy/", "loadtest/k6/", "scripts/"],
-        "gates": ["Terraform 9/9", "Helm 3/3", "Trivy 0/0 · $10 가드"],
+        "gates": ["Terraform 16/16", "Helm 3/3", "Trivy 0/0 · $10 가드"],
         "verify_cmd": "make gcp-validate && make test-pricing && make site-check",
         "limit": "월 실부담 $10 상한 준수를 위해 단일 존 db-f1-micro·min=0 유지(상용 고가용성 전환 시 별도 승인)",
     },
@@ -268,9 +269,17 @@ REFERENCE_PILLAR_DEFINITIONS: tuple[dict[str, Any], ...] = (
     {
         "id": "pillar-caching",
         "badge": "6계층 캐싱 정본",
-        "title": "전 계층(L1~L6) 캐싱 전략 및 실측 검증 명세서",
-        "summary": "금융 API no-store 실측 근거, 허용 4종 vs ArchUnit #44 차단, Valkey Key-Only(0B) 풀링, V1~V10 실스택 8/8 결과.",
+        "title": "전 계층(L1~L6) 단일 권위 캐싱 전략 및 실측 검증 명세서",
+        "summary": "금융 API no-store 실측 근거, 단일 권위 계층(A안), 중앙 Valkey 단일 RTT MGET·사설 CA TLS·Cycle 1 전후 k6 실측 대조.",
         "path": "docs/CACHING_STRATEGY.md",
+        "embed_markdown": True,
+    },
+    {
+        "id": "pillar-strategies-roadmap",
+        "badge": "15대 횡단 전략 로드맵",
+        "title": "전 계층(L1~L6) 시스템 아키텍처 전략 로드맵 (01~15)",
+        "summary": "캐싱 전략과 동등한 층위의 15대 시스템 전략(동시성·멱등성·과부하·일관성·보안·카오스·FinOps·반증) 현황과 Cycle 1 해소 이력.",
+        "path": "docs/SYSTEM_STRATEGIES_ROADMAP.md",
         "embed_markdown": True,
     },
     {

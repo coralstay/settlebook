@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] AuthService의 과도한 생성자 의존성(15개)과 673줄 집중도를 해소하기 위해, 로그인 자격 검증과
 //   세션 토큰 발급·1회용 리프레시 회전·재사용 탐지·로그아웃 책임을 단일 응집 서비스로 분리한다.
@@ -171,7 +171,7 @@ public class SessionTokenService {
 		if (tenantId == null) {
 			return true; // SUPER_ADMIN is platform-scoped
 		}
-		return tenantDirectoryLookup.findById(tenantId)
+		return tenantDirectoryLookup.findByIdParticipating(tenantId)
 			.filter(TenantDirectoryLookup.TenantSummary::isActive)
 			.isPresent();
 	}

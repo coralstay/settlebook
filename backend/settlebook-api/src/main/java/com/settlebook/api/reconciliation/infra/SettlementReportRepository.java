@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] SettlementReportService에서 원시 jOOQ 조회 코드를 분리해 모든 응용 서비스가 육각형 영속 어댑터를 통해서만 SQL에 접근하는 일관된 경계를 유지해야 한다.
 // [동작] 행 수준 보안 트랜잭션 내부에서 가맹점 목록, 일별 정산 집계(최대 500건), (business_date, id) 키셋 원장 조회와 단일 IN 배치 분개 적재(N+1 0건)를 수행한다.
@@ -65,6 +65,16 @@ public class SettlementReportRepository {
 		UUID storeId,
 		String platformCode
 	) {
+		return findDailyStoreSettlementsWithLimit(from, to, storeId, platformCode, MAX_DAILY_SETTLEMENT_ROWS);
+	}
+
+	public List<SettlementReportService.DailySettlementView> findDailyStoreSettlementsWithLimit(
+		LocalDate from,
+		LocalDate to,
+		@Nullable UUID storeId,
+		@Nullable String platformCode,
+		int maxRows
+	) {
 		Condition filterCondition = buildDailySettlementCondition(from, to, storeId, platformCode);
 		return dsl.select(
 				DAILY_STORE_SETTLEMENTS.ID,
@@ -87,8 +97,12 @@ public class SettlementReportRepository {
 			.from(DAILY_STORE_SETTLEMENTS)
 			.join(STORES).on(DAILY_STORE_SETTLEMENTS.STORE_ID.eq(STORES.ID))
 			.where(filterCondition)
-			.orderBy(DAILY_STORE_SETTLEMENTS.BUSINESS_DATE.desc(), STORES.STORE_CODE.asc())
-			.limit(MAX_DAILY_SETTLEMENT_ROWS)
+			.orderBy(
+				DAILY_STORE_SETTLEMENTS.BUSINESS_DATE.desc(),
+				STORES.STORE_CODE.asc(),
+				DAILY_STORE_SETTLEMENTS.PLATFORM_CODE.asc()
+			)
+			.limit(maxRows)
 			.fetch(record -> new SettlementReportService.DailySettlementView(
 				record.get(DAILY_STORE_SETTLEMENTS.ID),
 				record.get(DAILY_STORE_SETTLEMENTS.STORE_ID),

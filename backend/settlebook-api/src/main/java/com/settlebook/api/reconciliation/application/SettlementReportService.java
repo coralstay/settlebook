@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 읽기 전용 리포트 응용 계층에서 원시 jOOQ SQL을 분리해 모든 응용 서비스가 동일한 육각형 영속 어댑터 관례를
 //   따르게 하고, CSV 대량 출력·다운로드(개인정보 안전성 확보조치 기준 제8조·제12조)를 불변 감사 로그에 남겨야 한다.
@@ -80,6 +80,14 @@ public class SettlementReportService {
 				() -> repository.findDailyStoreSettlements(from, to, storeId, normalizedPlatform)
 			)
 		);
+	}
+
+	List<DailySettlementView> findDailyStoreSettlementsInsideCurrentTransaction(
+		LocalDate from,
+		LocalDate to,
+		int maxRows
+	) {
+		return repository.findDailyStoreSettlementsWithLimit(from, to, null, null, maxRows);
 	}
 
 	public KeysetLedgerPage listLedgersKeyset(

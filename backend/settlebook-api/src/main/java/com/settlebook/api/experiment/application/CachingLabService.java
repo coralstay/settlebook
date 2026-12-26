@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 설계 문서의 지연 예산(최선 ms 단위·최악 Warm <= 2,000ms), 스탬피드 단일 비행(DB 1회),
 //   Key-Only 무효화(페이로드 0바이트), 열린 금액 캐시 우회가 실제 런타임에서 동작함을 실측해야 한다.
@@ -49,6 +49,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -75,6 +76,7 @@ public class CachingLabService {
 	private final InFlightReadCoalescer openFinancialReadCoalescer;
 	private final ObjectProvider<MeterRegistry> meterRegistryProvider;
 	private final Clock clock;
+	private final AtomicBoolean benchmarkExecutionActive = new AtomicBoolean(false);
 	private final long readStatementTimeoutMillis;
 
 	public CachingLabService(
@@ -195,15 +197,22 @@ public class CachingLabService {
 		String scenario,
 		@Nullable Integer requestedConcurrency
 	) {
-		int concurrency = requestedConcurrency == null
-			? DEFAULT_CONCURRENCY
-			: Math.clamp(requestedConcurrency, MIN_CONCURRENCY, MAX_CONCURRENCY);
-		return switch (scenario) {
-			case CachingLabViews.SCENARIO_STAMPEDE -> executeStampedeSingleFlightBenchmark(tenantId, concurrency);
-			case CachingLabViews.SCENARIO_KEY_ONLY_PULL -> executeKeyOnlyPullCycleBenchmark(tenantId);
-			case CachingLabViews.SCENARIO_OPEN_FINANCIAL_BYPASS -> executeOpenFinancialBypassBenchmark(tenantId, concurrency);
-			default -> throw new IllegalArgumentException("Unsupported benchmark scenario: " + scenario);
-		};
+		if (!benchmarkExecutionActive.compareAndSet(false, true)) {
+			throw new IllegalStateException("Another caching benchmark is already running; retry shortly");
+		}
+		try {
+			int concurrency = requestedConcurrency == null
+				? DEFAULT_CONCURRENCY
+				: Math.clamp(requestedConcurrency, MIN_CONCURRENCY, MAX_CONCURRENCY);
+			return switch (scenario) {
+				case CachingLabViews.SCENARIO_STAMPEDE -> executeStampedeSingleFlightBenchmark(tenantId, concurrency);
+				case CachingLabViews.SCENARIO_KEY_ONLY_PULL -> executeKeyOnlyPullCycleBenchmark(tenantId);
+				case CachingLabViews.SCENARIO_OPEN_FINANCIAL_BYPASS -> executeOpenFinancialBypassBenchmark(tenantId, concurrency);
+				default -> throw new IllegalArgumentException("Unsupported benchmark scenario: " + scenario);
+			};
+		} finally {
+			benchmarkExecutionActive.set(false);
+		}
 	}
 
 	private CacheBenchmarkResultView executeStampedeSingleFlightBenchmark(UUID tenantId, int concurrency) {
@@ -213,7 +222,7 @@ public class CachingLabService {
 		CountDownLatch releaseLatch = new CountDownLatch(1);
 		List<CacheLookupResult<String>> outcomes = new ArrayList<>(concurrency);
 
-		ExecutorService threadPool = Executors.newFixedThreadPool(concurrency);
+		ExecutorService threadPool = Executors.newVirtualThreadPerTaskExecutor();
 		try {
 			List<Future<CacheLookupResult<String>>> futures = new ArrayList<>(concurrency);
 			for (int workerIndex = 0; workerIndex < concurrency; workerIndex++) {
@@ -314,10 +323,7 @@ public class CachingLabService {
 	private Optional<String> loadBenchmarkSnapshotFromDatabase(UUID tenantId, AtomicInteger loaderCounter) {
 		int callNumber = loaderCounter.incrementAndGet();
 		TenantTransactionExecutor.DatabaseBufferStats bufferStats =
-			tenantTransactionExecutor.executeAsTenantReadOnly(
-				tenantId,
-				tenantTransactionExecutor::queryCurrentDatabaseBufferStats
-			);
+			tenantTransactionExecutor.queryCurrentDatabaseBufferStats();
 		return Optional.of("v" + callNumber + ":hitRatio=" + bufferStats.bufferHitRatioPercent());
 	}
 

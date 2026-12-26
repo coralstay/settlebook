@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 외부 배달 플랫폼 웹훅 엔드포인트는 사용자 JWT 없이 노출되므로 위조 요청, 정지 테넌트 접근,
 //   과거 서명 재전송 공격, 초대형 본문 메모리 고갈(OOM), 테넌트 코드 열거를 차단하고
@@ -21,6 +21,7 @@
 
 package com.settlebook.api.security.infra.filter;
 
+import com.settlebook.api.kernel.DatabaseSaturationDetector;
 import com.settlebook.api.security.application.WebhookCredentialResolver;
 import com.settlebook.api.kernel.WebhookPrincipal;
 import com.settlebook.api.security.infra.config.SecurityProperties;
@@ -127,8 +128,29 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		HttpServletRequest request,
 		HttpServletResponse response
 	) throws IOException {
-		WebhookCredentialResolver.ResolutionResult resolved =
-			credentialResolver.resolveActiveCredential(headers.tenantCode(), headers.platformCode());
+		WebhookCredentialResolver.ResolutionResult resolved;
+		try {
+			resolved = credentialResolver.resolveActiveCredential(headers.tenantCode(), headers.platformCode());
+		} catch (RuntimeException lookupException) {
+			if (DatabaseSaturationDetector.isDatabaseSaturation(lookupException)) {
+				recordShedDatabaseSaturation();
+				log.warn(
+					"Shedding webhook during database pool saturation platform={} remoteAddr={}: {}",
+					headers.platformCode(),
+					request.getRemoteAddr(),
+					lookupException.getMessage()
+				);
+				response.setHeader("Retry-After", "2");
+				writeProblem(
+					response,
+					HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+					"Service Temporarily Unavailable",
+					"Database temporarily busy; please retry shortly"
+				);
+				return null;
+			}
+			throw lookupException;
+		}
 		if (resolved.isVerified()) {
 			return resolved;
 		}
@@ -226,6 +248,10 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 
 	private void recordRejection(String reason) {
 		meterRegistry.counter("settlebook.webhook.rejected.total", "reason", reason).increment();
+	}
+
+	private void recordShedDatabaseSaturation() {
+		meterRegistry.counter("settlebook.api.shed.total", "reason", "db_saturation_503").increment();
 	}
 
 	private void authenticateAndContinue(

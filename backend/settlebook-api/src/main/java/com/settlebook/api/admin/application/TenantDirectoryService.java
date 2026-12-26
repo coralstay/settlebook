@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] Identity & Tenant 컨텍스트 외부의 모듈이 TenantRepository·TenantEntity에 직접 의존하지 않도록
 //   시스템 트랜잭션 내부에서 불변 TenantSummary 레코드로 변환해 제공하는 단일 어댑터가 필요하다.
@@ -26,6 +26,8 @@ import java.util.UUID;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -39,6 +41,12 @@ public class TenantDirectoryService implements TenantDirectoryLookup {
 		return tenantTransactionExecutor.executeSystemTransaction(
 			() -> tenantRepository.findById(tenantId).map(TenantDirectoryService::toSummary)
 		);
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.REQUIRED, readOnly = true)
+	public Optional<TenantSummary> findByIdParticipating(@NonNull UUID tenantId) {
+		return tenantRepository.findById(tenantId).map(TenantDirectoryService::toSummary);
 	}
 
 	@Override

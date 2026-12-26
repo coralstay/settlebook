@@ -1,11 +1,11 @@
 ---
 title: 09. 전체 코드베이스 의존성 역추적·복원 3단계 목표와 자가 점검
-description: 'Settlebook 전체 저장소 파일을 1차 목표(백엔드 코어·영속성) -> 2차 목표(보안·프론트엔드·6계층 캐싱) -> 3차 목표(인프라·부하·자동 검증) 순서로 역추적·복원하는 가이드와 자가 점검 18문항'
+description: 'Settlebook 전체 저장소 파일을 1차 목표(백엔드 코어·영속성) -> 2차 목표(보안·프론트엔드·6계층 캐싱) -> 3차 목표(인프라·부하·비정상 경로 반증) 순서로 역추적·복원하는 가이드와 자가 점검 22문항'
 authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-25'
-updated_date: '2026-12-25'
+updated_date: '2026-12-26'
 ---
 
 # 09. 전체 코드베이스 의존성 역추적·복원 3단계 목표와 자가 점검
@@ -35,7 +35,7 @@ updated_date: '2026-12-25'
 
 ---
 
-## 영역별 자가 점검 18문항
+## 영역별 자가 점검 22문항
 
 ### A. 도메인 · 영속성 · 동시성 (1~6)
 
@@ -62,9 +62,17 @@ updated_date: '2026-12-25'
 15. `ADR-0002` 24만 행 5단계 소거 실측(`S0 -> S4`)에서 지연·버퍼 절감의 지배적 요인(`S1 -> S2`, `S3 -> S4`)과 월별 파티셔닝(`S2 -> S4`)의 실제 역할을 구분해 설명할 수 있는가?
 16. Java 25 Ahead-of-Time Cache + unpacked 컨테이너 레이아웃이 `1 vCPU` 콜드 스타트 중앙값을 `settlebook-api` `-35.9%`, `external-simulator` `-49.8%` 단축한 원리는 무엇인가?
 17. `docs/index.html`과 `scripts/build_site.py --check --strict --json`이 `data.js` 스크립트 탈출(`</`, `<!--`, `U+2028/2029`)과 `innerHTML`·외부 자원 0건을 검증하는 이유는 무엇인가?
-18. `Tier 0($0~$10/월)` 데모 경계에서 의도적으로 미프로비저닝한 항목(Memorystore for Valkey, Cloud CDN, Read Replica, `min_instances >= 2`)과 `Tier 1` 전환 임계치를 열거할 수 있는가?
+18. `Tier 0($0~$10/월)` 데모 경계에서 의도적으로 미프로비저닝한 항목(Memorystore for Valkey, Cloud CDN, Read Replica, `min_instances >= 2`)과 `Tier 1`/`Tier 2` 전환 임계치를 열거할 수 있는가?
+
+### D. 비정상 경로(Unhappy Path) 파괴·견고화 반증 루프 — Cycle 1 (19~22)
+
+19. `HikariCP maximum-pool-size=4` 환경에서 4개 스레드가 동시에 `POST /api/v1/auth/refresh`를 호출할 때 `TenantDirectoryService.findById`가 `REQUIRES_NEW`를 쓰면 왜 4스레드 자기 교착(Pool Self-Deadlock)이 발생하며, `findByIdParticipating`(`REQUIRED`)이 이를 어떻게 원천 제거하는가?
+20. `JpaTransactionManager`가 커넥션 풀 고갈로 던지는 `CannotCreateTransactionException`과 `WebhookSignatureVerificationFilter`의 서블릿 필터 단계 예외가 왜 기존 `GlobalExceptionHandler`를 통과해 `HTTP 500`이 되었으며, `DatabaseSaturationDetector`가 API·웹훅 양쪽을 어떻게 일관되게 `HTTP 503 Retry-After: 2`로 변환하는가?
+21. `server.forward-headers-strategy: framework`에서 공격자가 `X-Forwarded-For: 198.51.100.X, <실IP>`의 좌측 IP를 매 요청 바꾸면 왜 속도 제한기(`429`)와 보안 감사 로그 IP가 우회·위조되며, `native` + Tomcat `RemoteIpValve`의 우측 신뢰 프록시 박피 방식이 이를 어떻게 차단하는가?
+22. 중앙 Valkey(A안)에서 ① 회로 차단기 OPEN 중 발생한 무효화 유실, ② Valkey `FLUSHALL`/재기동 직후 세대 `0 -> 1` 회귀 충돌, ③ 손상된 JSON 역직렬화 무한 미스, ④ `MGET` 단일 왕복 조회가 각각 `CentralValkeyGenerationCoordinator`와 `ValkeySharedKeyValueCacheAdapter`에서 어떤 순서로 봉쇄되는가?
 
 ---
 
 - **전체 파일 해부도**: [00. 전체 파일 의존성 역추적 해부도](00_full_dependency_blueprint.md)
+- **횡단 전략 로드맵**: [15대 전 계층 시스템 아키텍처 전략 로드맵](../SYSTEM_STRATEGIES_ROADMAP.md)
 - **첫 장으로 이동**: [01. 백엔드 순수 코어와 도메인 주도 설계](01_core_pure_domain_and_ddd.md)

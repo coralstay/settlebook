@@ -311,8 +311,8 @@
                 <line x1="354" y1="263" x2="394" y2="263" class="svg-edge-pass" marker-end="url(#sb-arrow-pass)"/>
 
                 <rect x="400" y="228" width="332" height="70" rx="10" class="svg-box svg-box-pass"/>
-                <text x="414" y="250" class="svg-box-title">허용 4종 L4a Caffeine + L4b Valkey Key-Only</text>
-                <text x="414" y="269" class="svg-code">Single-Flight (20스레드 DB 1회) · 0B NOLOOP</text>
+                <text x="414" y="250" class="svg-box-title">허용 4종 단일 권위 캐싱(A안): Caffeine OR Valkey</text>
+                <text x="414" y="269" class="svg-code">MGET 단일 RTT (0.88ms) · 사설 CA TLS · 조건부 Lua</text>
                 <text x="414" y="286" class="svg-box-sub">UI 프로필 · A/B 오버라이드 · 규칙 스냅샷 · 마감 월 요약</text>
 
                 <line x1="732" y1="263" x2="772" y2="263" class="svg-edge-accent" marker-end="url(#sb-arrow-accent)"/>
@@ -463,10 +463,10 @@
         <div class="intent-panel" aria-label="반증 기반 코드베이스 해부 3단계 목표 및 전체 해부도">
           <div class="intent-head">
             <span class="scenario-badge">반증 기반 코드베이스 해부 · Falsification-Driven Program Comprehension</span>
-            <strong>의존성 역추적 3단계 목표 (<code>1차 목표 → 2차 목표 → 3차 목표</code>) · 상대 링크 전수 검증 · 10대 파괴 반증</strong>
+            <strong>의존성 역추적 3단계 목표 (<code>1차 목표 → 2차 목표 → 3차 목표</code>) · 상대 링크 전수 검증 · 16대 파괴 반증 · 22문항 점검</strong>
           </div>
           <p class="intent-lead">
-            <strong>이미 안다고 가정한 동작도 가설로 두고 원본 코드·검증기·적대적 1줄 파괴 실험(10종)·자가 점검(18문항)으로 직접 반증하며 코드베이스를 해부합니다.</strong>
+            <strong>이미 안다고 가정한 동작도 가설로 두고 원본 코드·검증기·적대적 비정상 경로 파괴 실험(16종)·자가 점검(22문항)으로 직접 반증하며 코드베이스를 해부합니다.</strong>
             <code>scripts/build_site.py --check --strict</code>가 <code>docs/anatomy/*.md</code> 안의 모든 상대 파일 링크 실존 여부를 매 빌드마다 자동 검사합니다.
           </p>
           <div class="hero-cta-row">
@@ -475,13 +475,13 @@
           </div>
         </div>
 
-        <h3 class="sub-heading">Stage 1 · 백엔드 코어·영속성·보안 (01~03장 — 순수 함수형 코어 · Flyway V1~V21 · ArchUnit 49 · 전역 자문 락 · A/B SRM)</h3>
+        <h3 class="sub-heading">Stage 1 · 백엔드 코어·영속성·보안 (01~03장 — 순수 함수형 코어 · Flyway V1~V21 · 전역 자문 락 · RemoteIpValve · A/B SRM)</h3>
         <div id="anatomy-core-grid" class="learning-grid"></div>
 
-        <h3 class="sub-heading">Stage 2 · 프론트엔드·실험실·6계층 캐싱 (04~06장 — Bulletproof React F1 · Proxy 보안 · UX/SEO/GEO · Caffeine + Valkey 8 Key-Only)</h3>
+        <h3 class="sub-heading">Stage 2 · 프론트엔드·실험실·6계층 캐싱 (04~06장 — Bulletproof React F1 · Proxy 보안 · 단일 권위 캐싱(A안) · Valkey 8 MGET·TLS)</h3>
         <div id="anatomy-frontend-grid" class="learning-grid"></div>
 
-        <h3 class="sub-heading">Stage 3 · 부하·적대적 파괴 검증·역추적 복원 (07~09장 — k6 120 RPS · $0~$10 Terraform · 10대 파괴 반증 · 18문항 자가 점검)</h3>
+        <h3 class="sub-heading">Stage 3 · 부하·비정상 경로 파괴 반증·역추적 복원 (07~09장 — k6 전후 대조 · Tier 0/1/2 Terraform 16종 · 16대 파괴 반증 · 22문항 자가 점검)</h3>
         <div id="anatomy-ops-grid" class="learning-grid"></div>
 
         <h3 class="sub-heading">전체 파일 해부도 · 아키텍처 결정 기록(ADR) · 운영·보안 핵심 명세 기둥</h3>

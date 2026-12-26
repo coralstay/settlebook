@@ -152,19 +152,39 @@ locals {
     || (local.enable_serverless_cdn && local.active_capacity_profile.enable_cloud_armor)
   )
 
-  valkey_primary_host = try(
-    google_memorystore_instance.valkey[0].endpoints[0].connections[0].psc_auto_connection[0].ip_address,
-    ""
+  valkey_expected_connection_type = (
+    local.active_capacity_profile.valkey_mode == "CLUSTER"
+    ? "CONNECTION_TYPE_DISCOVERY"
+    : "CONNECTION_TYPE_PRIMARY"
   )
-  valkey_primary_port = try(
-    google_memorystore_instance.valkey[0].endpoints[0].connections[0].psc_auto_connection[0].port,
-    6379
+  valkey_psc_connections = local.enable_valkey_cache ? flatten([
+    for ep in try(google_memorystore_instance.valkey[0].endpoints, []) : [
+      for conn in try(ep.connections, []) : [
+        for psc in try(conn.psc_auto_connection, []) : psc
+      ]
+    ]
+  ]) : []
+  valkey_matching_connections = [
+    for psc in local.valkey_psc_connections : psc
+    if try(psc.connection_type, "") == local.valkey_expected_connection_type
+  ]
+  valkey_selected_connection = try(
+    local.valkey_matching_connections[0],
+    local.valkey_psc_connections[0],
+    null
   )
+  valkey_primary_host = try(local.valkey_selected_connection.ip_address, "")
+  valkey_primary_port = try(local.valkey_selected_connection.port, 6379)
   valkey_primary_uri = (
     local.enable_valkey_cache && local.valkey_primary_host != ""
     ? "rediss://${local.valkey_primary_host}:${local.valkey_primary_port}"
     : ""
   )
+  valkey_ca_cert_pem = local.enable_valkey_cache ? join("\n", flatten([
+    for ca in try(google_memorystore_instance.valkey[0].managed_server_ca, []) : [
+      for cert_group in try(ca.ca_certs, []) : try(cert_group.certificates, [])
+    ]
+  ])) : ""
 }
 
 resource "google_compute_subnetwork" "valkey_psc_subnet" {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 아웃박스 발행 성공·지수 백오프 대기 시간 계산·재시도 한도 초과 사서함 격리 로직을 워커의 절차적 SQL 갱신에서 도메인 객체로 분리해야 한다.
 // [동작] 영속성·브로커 의존성 없는 순수 도메인 집합 루트로 markPublished()와 recordPublishFailure() 상태 전이 및 2^retry*5초 백오프를 계산한다.
@@ -122,6 +122,19 @@ public final class OutboxMessage {
 		this.status = OutboxStatus.PENDING;
 		this.lastError = sanitized;
 		this.nextAttemptAt = now.plus(deferDuration);
+	}
+
+	/**
+	 * Releases an active claim lease immediately so another worker pass can pick up the row right away
+	 * without consuming retry budget or recording an error.
+	 */
+	public void releaseLeaseForImmediateRetry(OffsetDateTime now) {
+		Objects.requireNonNull(now, "now must not be null");
+		if (this.status == OutboxStatus.PUBLISHED) {
+			throw new IllegalStateException("Cannot release lease on an already PUBLISHED outbox message: " + id);
+		}
+		this.status = OutboxStatus.PENDING;
+		this.nextAttemptAt = now;
 	}
 
 	public static Duration computeExponentialBackoff(int retryCount) {

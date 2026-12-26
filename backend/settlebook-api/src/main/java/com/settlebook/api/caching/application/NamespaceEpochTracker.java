@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-25'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] Tier 1 Valkey 다중 인스턴스에서 와일드카드(:*) 무효화 시 SCAN/KEYS 없이 L4b 잔류 키를 O(1)로 즉시 무효화하고,
 //   Tier 0 V21 에포크 맵의 무제한 메모리 증가와 2초 그레이스 만료 시 동시 DB 조회 스탬피드를 차단해야 한다.
@@ -62,8 +62,13 @@ final class NamespaceEpochTracker {
 		return activeGeneration > 0L ? baseCacheKey + "@g" + activeGeneration : baseCacheKey;
 	}
 
+	static String resolveClusterSlotStorageKey(String baseCacheKey, UUID tenantId, long activeGeneration) {
+		String hashTaggedKey = CacheKeyPolicy.toClusterSlotHashTaggedKey(baseCacheKey, tenantId);
+		return resolveSharedStorageKey(hashTaggedKey, activeGeneration);
+	}
+
 	static String buildGenerationKey(CacheNamespace namespace, UUID tenantId) {
-		return "sb:" + CacheKeyPolicy.SCHEMA_VERSION + ":gen:" + namespace.namespaceKey() + ":" + tenantId;
+		return "sb:" + CacheKeyPolicy.SCHEMA_VERSION + ":gen:" + namespace.namespaceKey() + ":{" + tenantId + "}";
 	}
 
 	long resolveExpectedEpoch(CacheNamespace namespace, UUID tenantId) {

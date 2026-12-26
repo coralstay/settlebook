@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 다중 테넌트 캐시에서 tenantId가 누락되거나 카나리 롤아웃 중 직렬화 포맷이 충돌하면 교차 테넌트 누출이나
 //   역직렬화 장애가 발생하므로, 모든 캐시 키 생성 경로를 단일 Fail-Closed 함수로 강제해야 한다.
@@ -41,6 +41,13 @@ public final class CacheKeyPolicy {
 		}
 		String normalizedEntityKey = validateEntityKey(entityKey);
 		return "sb:" + SCHEMA_VERSION + ":" + namespace.namespaceKey() + ":" + tenantId + ":" + normalizedEntityKey;
+	}
+
+	public static String toClusterSlotHashTaggedKey(String tenantScopedKey, UUID tenantId) {
+		String tenantSegment = ":" + tenantId + ":";
+		return tenantScopedKey.contains(tenantSegment)
+			? tenantScopedKey.replace(tenantSegment, ":{" + tenantId + "}:")
+			: tenantScopedKey;
 	}
 
 	public static String buildTenantNamespaceWildcardKey(CacheNamespace namespace, UUID tenantId) {
