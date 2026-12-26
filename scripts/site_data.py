@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-25'
-# updated_date: '2026-12-25'
+# updated_date: '2026-12-26'
 # ---
 # [왜] GitHub Pages 정적 쇼케이스(docs/index.html · data.json · data.js)의 데이터 조립과
 #   OWASP ASVS 정적 웹 보안·경로 비유출·정본 동기화 감사를 CLI 입출력에서 분리해(Functional Core, Imperative Shell),
@@ -711,17 +711,17 @@ def _build_experiment_evidence_map(
             "S4 (monthly partition + RLS + keyset):      p50=0.115ms   p95=0.717ms   buffers=69     (230.7x total)",
         ]),
         "caching_live": "\n".join([
-            "scripts/verify_caching_strategy_live.py --require-valkey (PostgreSQL 18 + Valkey 8):",
-            "Result: 8/8 PASS (all warm responses <= 225ms vs 2,000ms budget)",
-            "L1/L2 Open Financial: Cache-Control: no-store, private + CDN-Cache-Control: no-store",
-            "L4a/L4b 20-thread Stampede: databaseLoaderCalls=1, l4aHitCount=19, best=11.29ms, p95=11.72ms, worst=11.74ms",
-            "L4b Key-Only Invalidation: payloadBytes=0, best=0.03ms, Valkey 8 HEALTHY",
-            "L6 PostgreSQL 18: Shared Buffer hit=99.88%, read statement_timeout=1000ms -> HTTP 503 Retry-After: 2",
+            "Cycle 1 Single-Tier Central Valkey (PostgreSQL 18 + Valkey 8, pool=4, 0B local heap):",
+            "l4_valkey_only_read_ramp (1,000 req/s): p50=2.05->0.88ms (-57.1%), p95=10.26->4.38ms (-57.3%), CB-OPEN=22,657->0",
+            "open_financial_coalescing_storm (400 req/s): p50=2.96->1.98ms, p95=11.36->3.78ms (-66.7%), p99=74.38->11.44ms (-84.6%)",
+            "stampede_invalidation_wave (200 req/s + 24 writes): 6,001/6,001 200, p50=1.32ms, p95=2.66ms",
+            "Hardening verified: Private-CA TLS (real valkey:8-alpine), Cluster slot MGET, restart 0->1 immunity, corrupted JSON self-heal",
+            "Live 8-probe stack (verify_caching_strategy_live.py --require-valkey): 8/8 PASS, PG Shared Buffer hit=99.88%",
         ]),
         "k6_capacity": "\n".join([
-            "k6 settlement-capacity-ramp.js (Docker PostgreSQL 18 + external-simulator + settlebook-api):",
+            "k6 settlement-capacity-ramp.js (Docker PostgreSQL 18 + Valkey 8 + external-simulator + settlebook-api):",
+            "flat_ramp (pool=4, ct=1000ms, inline-flush=true): HTTP 500 209->0 (-100%, clean 503 Retry-After: 2), p95 4,417->1,945ms (-56.0%), max 13,691->5,809ms (-57.6%), platformVsLedger=0 KRW",
             "mixed (pool=10):              5,250 reqs | error=0.00% | peak=120 RPS | webhook p95=54ms | 3-way diff=0 KRW",
-            "pool=4 vs pool=10 bottleneck: webhook p50=406ms (pool=4) vs 40ms (pool=10) -> HikariCP pool primary bottleneck",
             "ux_analytics_mixed (pool=10): 1,899 reqs | error=0.00% | UX p95=9.56ms | AB p95=9.76ms | A/A p=0.9774",
         ]),
         "java25_aot": "\n".join([
