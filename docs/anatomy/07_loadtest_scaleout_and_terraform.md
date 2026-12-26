@@ -1,28 +1,30 @@
 ---
-title: 07. k6 실부하 테스트 · 스케일아웃 지표 · 0원 Terraform 인프라
-description: 'HikariCP 커넥션 풀 병목 실측(120 RPS), 6단계 스케일아웃 임계치, $0~$10/월 GCP Terraform 인프라 및 프로덕션 전환(Cutover) 게이트 해부'
+title: 07. k6 실부하 테스트 · 스케일아웃 지표 · Tier 0/1/2 Terraform 인프라
+description: 'HikariCP 커넥션 풀 병목 실측(120~1,000 RPS), Cycle 1 비정상 경로 전후 k6 대조, 6단계 스케일아웃 임계치, Tier 0/1/2 GCP Terraform(16종 테스트·$10 가드) 및 프로덕션 전환 게이트 해부'
 authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-25'
-updated_date: '2026-12-25'
+updated_date: '2026-12-26'
 ---
 
-# 07. k6 실부하 테스트 · 스케일아웃 지표 · 0원 Terraform 인프라
+# 07. k6 실부하 테스트 · 스케일아웃 지표 · Tier 0/1/2 Terraform 인프라
 
-> 정산 API가 초당 몇 요청(Requests Per Second)까지 견디며 어떤 지점에서 스케일아웃·스케일업을 실행해야 하는지 실측한 `k6` 부하 스크립트, 6단계 임계치 매트릭스, 월 실부담 `$10` 상한 Terraform 인프라 및 프로덕션 전환 게이트를 역추적한다.
+> 정산 API가 초당 몇 요청(Requests Per Second)까지 견디며 어떤 지점에서 스케일아웃·스케일업을 실행해야 하는지 실측한 `k6` 부하 스크립트, Cycle 1 비정상 경로 견고화 전후 대조, 6단계 임계치 매트릭스, 비용 기반 양방향 `Tier 0/1/2` Terraform 인프라 및 프로덕션 전환 게이트를 역추적한다.
 
 ---
 
-## 실측으로 확인된 1차 병목 (HikariCP 커넥션 풀)
+## 실측으로 확인된 1차 병목 및 Cycle 1 비정상 경로 개선 전후 대조
 
-로컬 Docker PostgreSQL 18 + `external-simulator` + `settlebook-api` 실부하 측정에서 1차 병목은 CPU나 JVM 힙 메모리가 아니라 HikariCP 데이터베이스 커넥션 풀 동시성으로 확인되었다.
+로컬 Docker PostgreSQL 18 + Valkey 8 + `external-simulator` + `settlebook-api` 실부하 측정에서 쓰기 경로의 1차 병목은 HikariCP 데이터베이스 커넥션 풀 동시성 및 `stores` 행 잠금으로 확인되었다. Cycle 1에서 실풀 고갈 `HTTP 503 Retry-After: 2` 일관 변환, `ServerlessInlineOutboxListener` 단일 플러셔 유계 예산, 중앙 Valkey 단일 왕복(`MGET`)·`150 ms` 타임아웃을 적용한 전후 대조는 아래와 같다.
 
-| 실측 모드 | 설정 | 총 요청 / 실패율 | 피크 RPS | 핵심 지연 시간 | 정합성 / 통계 결과 |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `mixed` | HikariCP `pool=10` | `5,250` / `0.00%` | `120 RPS` | 웹훅 p95 `54 ms` | 3자 대사 오차 `0 KRW` |
-| `pool=4` 비교 | HikariCP `pool=4` | 동일 부하 | 포화 구간 확인 | 웹훅 p50 `406 ms` (`pool=10`은 `40 ms`) | 커넥션 대기열 10배 증가 확인 |
-| `ux_analytics_mixed` | `pool=10`, 60/25/15 혼합 | `1,899` / `0.00%` | `120 RPS` | UX 수집 p95 `9.56 ms`, A/B 리포트 p95 `9.76 ms`, 웹훅 p95 `50.75 ms` | 3자 대사 오차 `0 KRW`, A/A 검정 `p = 0.9774` (`control 57.45%` vs `treatment 57.34%`) |
+| 실측 모드 | 설정 (`PostgreSQL 18 + Valkey 8`) | 개선 전 (`8ba6d19`) | 개선 후 (Cycle 1) | 핵심 변화 · 정합성 |
+| :--- | :--- | :--- | :--- | :--- |
+| `flat_ramp` (쓰기 폭주 `200 RPS`) | `pool=4`, `connection-timeout=1,000 ms`, `inline-flush=true` | `HTTP 500` **209건** (`503` 0건), `p95 4,417 ms`, `max 13,691 ms` | `HTTP 500` **0건** (`503` 770건), `2xx` 2,704건, `p95 1,945 ms`, `max 5,809 ms` | 미처리 `500` `-100%`, `p95 -56.0%`, `platformVsLedger = 0 KRW` |
+| `l4_valkey_only_read_ramp` (`1,000 req/s`) | `SINGLE_TIER_CENTRAL_VALKEY` (`pool=4`, 로컬 힙 `0B`) | `p50 2.05 ms`, `p95 10.26 ms`, **CB-OPEN 폴백 `22,657`건** | `p50 0.88 ms`, `p95 4.38 ms`, **CB-OPEN 폴백 `0`건** | `p50 -57.1%`, `p95 -57.3%`, 회로 차단기 오발 `0건` |
+| `open_financial_coalescing_storm` (`400 req/s`) | 열린 미마감 정산(`no-store`, `InFlightReadCoalescer`) | `p50 2.96 ms`, `p95 11.36 ms`, `p99 74.38 ms` | `p50 1.98 ms`, `p95 3.78 ms`, `p99 11.44 ms` | `p95 -66.7%`, `p99 -84.6%`, 실패 `0.00%` |
+| `stampede_invalidation_wave_valkey` (`200 req/s`) | 24회 실시간 무효화 파동 동시 읽기 | `p50 1.99 ms`, `p95 4.61 ms`, `p99 14.57 ms` | `p50 1.32 ms`, `p95 2.66 ms`, `p99 10.72 ms` | 읽기 `6,001/6,001` `200`, `p95 -42.3%` |
+| `mixed` / `ux_analytics_mixed` (기준선) | `pool=10`, 피크 `120 RPS` | `5,250`건 / `1,899`건 실패 `0.00%`, 웹훅 `p95 54 ms` | 유지 (3자 대사 오차 `0 KRW`, A/A `p = 0.9774`) | `pool=4` 대비 `pool=10`에서 커넥션 대기열 10배 감소 확인 |
 
 ---
 
@@ -51,13 +53,13 @@ updated_date: '2026-12-25'
 | 1-2 | [settlement-capacity-ramp.js](../../loadtest/k6/settlement-capacity-ramp.js) | 4종 모드(`webhook_only`, `read_only`, `mixed`, `ux_analytics_mixed`), HMAC-SHA256 서명, 부하 직후 3자 대사 0원 및 A/A 균형 자동 판정 |
 | 1-3 | [SLA_SLO_CONTRACT.md](../SLA_SLO_CONTRACT.md) | 가용성 SLO, 오류 예산(Error Budget), 실측 커브, 스케일아웃 매트릭스 |
 
-### 2단계: 월 실부담 `$0~$10` 한도 GCP Terraform 인프라와 알람
+### 2단계: 비용 기반 양방향 `Tier 0/1/2` GCP Terraform 인프라와 알람
 
 | 순서 | 파일 | 핵심 설계 포인트 |
 | :--- | :--- | :--- |
-| 2-1 | [variables.tf](../../infra/terraform/variables.tf) · [cloudrun.tf](../../infra/terraform/cloudrun.tf) | `api_max_instance_request_concurrency = 20`, `erp_base_url` 및 `SETTLEBOOK_ERP_INTERNAL_IAM_AUTH_ENABLED` 주입 |
-| 2-2 | [monitoring.tf](../../infra/terraform/monitoring.tf) | Cloud Run 5xx, 지연 p95, 인스턴스 동시성 포화 알람 정책 |
-| 2-3 | [gcp_stack.tftest.hcl](../../infra/terraform/tests/gcp_stack.tftest.hcl) · [check_cost_guardrails.py](../../infra/terraform/check_cost_guardrails.py) | 오프라인 Terraform 9종 단위 테스트 및 월 실부담 `$10` 상한 비용 가드레일 |
+| 2-1 | [variables.tf](../../infra/terraform/variables.tf) · [checks.tf](../../infra/terraform/checks.tf) · [cloudrun.tf](../../infra/terraform/cloudrun.tf) · [valkey.tf](../../infra/terraform/valkey.tf) | `Tier 0($0~$10)/Tier 1(HA)/Tier 2(Enterprise Plus)` 선언적 프리셋, Memorystore Valkey `PRIMARY`/`DISCOVERY` 엔드포인트 필터 + 관리형 사설 CA PEM·클러스터 환경변수 자동 주입 |
+| 2-2 | [monitoring.tf](../../infra/terraform/monitoring.tf) · [evaluate_capacity_tier.py](../../scripts/evaluate_capacity_tier.py) | 3대 핵심 지표 알람 및 비용 예산·히스테리시스 기반 양방향 승격(5분)/강등(24시간~7일) 판정 CLI |
+| 2-3 | [gcp_stack.tftest.hcl](../../infra/terraform/tests/gcp_stack.tftest.hcl) · [check_cost_guardrails.py](../../infra/terraform/check_cost_guardrails.py) | 오프라인 Terraform **16종** 단위 테스트(`Tier 0/1/2`·Valkey 사설 CA/Cluster·CDN 포함) 및 월 실부담 `$10` 상한 비용 가드레일 |
 
 ### 3단계: 프로덕션 전환 사전 점검(Cutover Readiness) 및 A/B 워치독 게이트
 
@@ -79,5 +81,5 @@ python3 scripts/check_prod_cutover_readiness.py
 make sql-guard
 ```
 
-- **확인 기준**: Terraform `fmt`/`validate`/`test`/`tflint`/비용 가드레일 PASS, `scripts/` 전체 단위 테스트 PASS, 프로덕션 전환 게이트 `6/6` PASS, `sql-guard` 파괴적 SQL 0건.
-- **다음 장**: [08. 적대적 파괴 검증 10선 (의도적 1줄 파괴 반증 실험)](08_adversarial_falsification_experiments.md)
+- **확인 기준**: Terraform `fmt`/`validate`/`test`(`16/16`)/`tflint`/비용 가드레일 PASS, `scripts/` 전체 단위 테스트 PASS, 프로덕션 전환 게이트 `6/6` PASS, `sql-guard` 파괴적 SQL 0건.
+- **다음 장**: [08. 적대적 파괴 검증 16선 (비정상 경로 반증 및 Cycle 1 견고화 실험)](08_adversarial_falsification_experiments.md)
