@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-25'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 부분 환불 입력 검증과 멱등 키 생성 규칙을 UI 렌더링 없이 결정적으로 검증해 회귀를 방지한다.
 // [동작] 필터 조립, 0원/빈 사유/정상 금액 절삭 검증, 멱등 키 포맷과 중복 알림 문자열을 단언한다.
@@ -41,7 +41,7 @@ describe("order-refund-helpers", () => {
     });
   });
 
-  it("rejects non-positive amount or blank reason/idempotency key", () => {
+  it("rejects non-positive, fractional, or blank reason/idempotency key drafts", () => {
     expect(
       validatePartialRefundDraft({
         refundDate: "2026-12-25",
@@ -49,7 +49,25 @@ describe("order-refund-helpers", () => {
         refundReason: "오배송",
         refundIdempotencyKey: "pref-1",
       })
-    ).toEqual({ ok: false, errorMessage: "부분 환불 금액(원)은 1원 이상이어야 합니다." });
+    ).toEqual({ ok: false, errorMessage: "부분 환불 금액(원)은 1원 이상의 정수여야 합니다." });
+
+    expect(
+      validatePartialRefundDraft({
+        refundDate: "2026-12-25",
+        refundAmount: "0.5",
+        refundReason: "오배송",
+        refundIdempotencyKey: "pref-1",
+      })
+    ).toEqual({ ok: false, errorMessage: "부분 환불 금액(원)은 1원 이상의 정수여야 합니다." });
+
+    expect(
+      validatePartialRefundDraft({
+        refundDate: "2026-12-25",
+        refundAmount: "12500.9",
+        refundReason: "오배송",
+        refundIdempotencyKey: "pref-1",
+      })
+    ).toEqual({ ok: false, errorMessage: "부분 환불 금액(원)은 1원 이상의 정수여야 합니다." });
 
     expect(
       validatePartialRefundDraft({
@@ -61,10 +79,10 @@ describe("order-refund-helpers", () => {
     ).toEqual({ ok: false, errorMessage: "부분 환불 사유와 멱등 키를 모두 입력해야 합니다." });
   });
 
-  it("normalizes valid partial refund payload with integer truncation", () => {
+  it("normalizes valid integer partial refund payload by trimming fields", () => {
     const result = validatePartialRefundDraft({
       refundDate: "2026-12-25",
-      refundAmount: "12500.9",
+      refundAmount: " 12500 ",
       refundReason: "  음료 누락  ",
       refundIdempotencyKey: "  pref-order-1  ",
     });

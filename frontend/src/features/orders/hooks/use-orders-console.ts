@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 주문 검색 필터·목록·상세 드릴다운 상태와 부분 환불 폼(useOrderPartialRefund)을 명확히 분리해
 //   단일 훅의 상태 밀집도와 반환 표면 크기를 줄인다.
@@ -23,6 +23,30 @@ import { buildOrderListFilters, type OrderFilterInputs } from "@/features/orders
 import { useStableAccessToken } from "@/hooks/use-stable-access-token";
 import { toErrorMessage } from "@/lib/errors";
 import { isInvertedDateRange, monthStartKstIso, todayKstIso } from "@/lib/format";
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === "AbortError";
+}
+
+function isLatestActiveRequest(requestSeq: number, latestSeq: number, signal: AbortSignal): boolean {
+  return requestSeq === latestSeq && !signal.aborted;
+}
+
+function shouldReportRequestError(
+  requestSeq: number,
+  latestSeq: number,
+  signal: AbortSignal,
+  error: unknown
+): boolean {
+  return isLatestActiveRequest(requestSeq, latestSeq, signal) && !isAbortError(error);
+}
+
+function replaceAbortController(controllerRef: { current: AbortController | null }): AbortController {
+  controllerRef.current?.abort();
+  const nextController = new AbortController();
+  controllerRef.current = nextController;
+  return nextController;
+}
 
 export function useOrdersConsole() {
   const { session, canWrite, notify } = useAuth();
@@ -45,32 +69,68 @@ export function useOrdersConsole() {
 
   const accessTokenRef = useStableAccessToken(session?.accessToken);
   const latestFiltersRef = useRef(filters);
+  const selectedOrderIdRef = useRef<string | null>(null);
+  const listAbortRef = useRef<AbortController | null>(null);
+  const detailAbortRef = useRef<AbortController | null>(null);
+  const listRequestSeqRef = useRef(0);
+  const detailRequestSeqRef = useRef(0);
+
+  const abortListRequest = useCallback(() => {
+    listAbortRef.current?.abort();
+  }, []);
+
+  const abortAllRequests = useCallback(() => {
+    listAbortRef.current?.abort();
+    detailAbortRef.current?.abort();
+  }, []);
+
   useEffect(() => {
     latestFiltersRef.current = filters;
   }, [filters]);
+  useEffect(() => abortAllRequests, [abortAllRequests]);
   const userId = session?.userId ?? null;
 
   const updateFilter = useCallback(<Key extends keyof OrderFilterInputs>(key: Key, value: OrderFilterInputs[Key]) => {
     setFilters((previous) => ({ ...previous, [key]: value }));
   }, []);
 
+  const executeOrdersFetch = useCallback(
+    async (queryFilters: OrderFilterInputs, fallbackError: string) => {
+      const accessToken = accessTokenRef.current;
+      if (!accessToken) return;
+      const controller = replaceAbortController(listAbortRef);
+      const requestSeq = ++listRequestSeqRef.current;
+      setLoading(true);
+      try {
+        const orderList = await apiClient.listOrders(
+          accessToken,
+          buildOrderListFilters(queryFilters),
+          controller.signal
+        );
+        if (!isLatestActiveRequest(requestSeq, listRequestSeqRef.current, controller.signal)) return;
+        setOrders(orderList);
+        setLastFetchedAt(new Date().toISOString());
+      } catch (error) {
+        if (shouldReportRequestError(requestSeq, listRequestSeqRef.current, controller.signal, error)) {
+          notify("error", toErrorMessage(error, fallbackError));
+        }
+      } finally {
+        if (requestSeq === listRequestSeqRef.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [accessTokenRef, notify]
+  );
+
   const fetchOrders = useCallback(async () => {
-    const accessToken = accessTokenRef.current;
-    if (!accessToken) return;
+    if (!accessTokenRef.current) return;
     if (isInvertedDateRange(filters.fromDate, filters.toDate)) {
       notify("error", "시작 영업일은 종료 영업일보다 늦을 수 없습니다.");
       return;
     }
-    setLoading(true);
-    try {
-      setOrders(await apiClient.listOrders(accessToken, buildOrderListFilters(filters)));
-      setLastFetchedAt(new Date().toISOString());
-    } catch (error) {
-      notify("error", toErrorMessage(error, "주문 목록 조회에 실패했습니다."));
-    } finally {
-      setLoading(false);
-    }
-  }, [accessTokenRef, filters, notify]);
+    await executeOrdersFetch(filters, "주문 목록 조회에 실패했습니다.");
+  }, [accessTokenRef, executeOrdersFetch, filters, notify]);
 
   useEffect(() => {
     const accessToken = accessTokenRef.current;
@@ -94,45 +154,39 @@ export function useOrdersConsole() {
   }, [accessTokenRef, userId, notify]);
 
   useEffect(() => {
-    const accessToken = accessTokenRef.current;
-    if (!userId || !accessToken || isInvertedDateRange(filters.fromDate, filters.toDate)) return;
-    let cancelled = false;
+    if (!userId || !accessTokenRef.current || isInvertedDateRange(filters.fromDate, filters.toDate)) return;
     const activeFilters: OrderFilterInputs = {
       ...latestFiltersRef.current,
       fromDate: filters.fromDate,
       toDate: filters.toDate,
     };
-    void apiClient
-      .listOrders(accessToken, buildOrderListFilters(activeFilters))
-      .then((orderList) => {
-        if (cancelled) return;
-        setOrders(orderList);
-        setLastFetchedAt(new Date().toISOString());
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          notify("error", toErrorMessage(error, "주문 데이터 조회에 실패했습니다."));
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [accessTokenRef, userId, filters.fromDate, filters.toDate, notify]);
+    void executeOrdersFetch(activeFilters, "주문 데이터 조회에 실패했습니다.");
+    return abortListRequest;
+  }, [accessTokenRef, executeOrdersFetch, abortListRequest, userId, filters.fromDate, filters.toDate]);
 
   const loadOrderDetail = useCallback(
     async (orderId: string, onLoaded?: (detail: OrderDetailView) => void) => {
       const accessToken = accessTokenRef.current;
       if (!accessToken) return;
+      const controller = replaceAbortController(detailAbortRef);
+      const requestSeq = ++detailRequestSeqRef.current;
+      selectedOrderIdRef.current = orderId;
       setSelectedOrderId(orderId);
+      setOrderDetail((previous) => (previous?.order.id === orderId ? previous : null));
       setLoadingDetail(true);
       try {
-        const loadedDetail = await apiClient.getOrderDetail(accessToken, orderId);
+        const loadedDetail = await apiClient.getOrderDetail(accessToken, orderId, controller.signal);
+        if (!isLatestActiveRequest(requestSeq, detailRequestSeqRef.current, controller.signal)) return;
         setOrderDetail(loadedDetail);
         onLoaded?.(loadedDetail);
       } catch (error) {
-        notify("error", toErrorMessage(error, "주문 상세 조회에 실패했습니다."));
+        if (shouldReportRequestError(requestSeq, detailRequestSeqRef.current, controller.signal, error)) {
+          notify("error", toErrorMessage(error, "주문 상세 조회에 실패했습니다."));
+        }
       } finally {
-        setLoadingDetail(false);
+        if (requestSeq === detailRequestSeqRef.current) {
+          setLoadingDetail(false);
+        }
       }
     },
     [accessTokenRef, notify]
@@ -143,8 +197,12 @@ export function useOrdersConsole() {
     canWrite,
     orderDetail,
     notify,
-    onAfterRefund: async (orderId) => {
-      await Promise.all([loadOrderDetail(orderId, syncIdempotencyKeyForDetail), fetchOrders()]);
+    onAfterRefund: async (refundedOrderId) => {
+      const reloads: Promise<void>[] = [fetchOrders()];
+      if (selectedOrderIdRef.current === refundedOrderId) {
+        reloads.push(loadOrderDetail(refundedOrderId, syncIdempotencyKeyForDetail));
+      }
+      await Promise.all(reloads);
     },
   });
 
