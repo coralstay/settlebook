@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-25'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] useUxAbMutations(255줄)에서 테넌트 실험 레지스트리 CRUD 명령을 분리해 각 훅을 단일 책임(<=140줄)으로 유지한다.
 // [동작] create/update/archive/restore API를 useAsyncAction으로 감싸고 성공 시 실험 목록·리포트·capabilities를 갱신한다.
@@ -24,6 +24,7 @@ import { useAsyncAction } from "@/hooks/use-async-action";
 interface UseTenantExperimentCrudOptions {
   readonly accessToken: string | null;
   readonly hasTenant: boolean;
+  readonly scopedTenantId: string | null;
   readonly setExperimentKey: (nextKey: string) => void;
   readonly reloadExperiments: () => void;
   readonly reloadReport: () => void;
@@ -35,6 +36,7 @@ interface UseTenantExperimentCrudOptions {
 export function useTenantExperimentCrud({
   accessToken,
   hasTenant,
+  scopedTenantId,
   setExperimentKey,
   reloadExperiments,
   reloadReport,
@@ -48,7 +50,9 @@ export function useTenantExperimentCrud({
   const createExperimentAction = useAsyncAction(
     async (createRequest: CreateTenantExperimentRequest) => {
       if (!canCallTenantApi || !accessToken) return false;
-      const created = await apiClient.createTenantExperiment(accessToken, createRequest);
+      const created = scopedTenantId
+        ? await apiClient.createTenantExperiment(accessToken, createRequest, scopedTenantId)
+        : await apiClient.createTenantExperiment(accessToken, createRequest);
       setExperimentKey(created.experimentKey);
       reloadExperiments();
       await refreshCapabilities();
@@ -64,7 +68,11 @@ export function useTenantExperimentCrud({
   const updateExperimentAction = useAsyncAction(
     async (targetKey: string, updatePayload: UpdateTenantExperimentRequest) => {
       if (!canCallTenantApi || !accessToken) return false;
-      await apiClient.updateTenantExperiment(accessToken, targetKey, updatePayload);
+      if (scopedTenantId) {
+        await apiClient.updateTenantExperiment(accessToken, targetKey, updatePayload, scopedTenantId);
+      } else {
+        await apiClient.updateTenantExperiment(accessToken, targetKey, updatePayload);
+      }
       reloadExperiments();
       reloadReport();
       notify("success", `테넌트 A/B 실험(${targetKey}) 메타데이터를 수정했습니다.`);
@@ -76,7 +84,12 @@ export function useTenantExperimentCrud({
   const archiveExperimentAction = useAsyncAction(
     async (targetKey: string) => {
       if (!canCallTenantApi || !accessToken) return false;
-      await apiClient.archiveTenantExperiment(accessToken, targetKey, { reason: "console-archive" });
+      const archiveBody = { reason: "console-archive" };
+      if (scopedTenantId) {
+        await apiClient.archiveTenantExperiment(accessToken, targetKey, archiveBody, scopedTenantId);
+      } else {
+        await apiClient.archiveTenantExperiment(accessToken, targetKey, archiveBody);
+      }
       reloadExperiments();
       reloadControl();
       await refreshCapabilities();
@@ -89,10 +102,12 @@ export function useTenantExperimentCrud({
   const restoreExperimentAction = useAsyncAction(
     async (targetKey: string) => {
       if (!canCallTenantApi || !accessToken) return false;
-      await apiClient.restoreTenantExperiment(accessToken, targetKey, {
-        rolloutPercentage: 50,
-        reason: "console-restore",
-      });
+      const restoreBody = { rolloutPercentage: 50, reason: "console-restore" };
+      if (scopedTenantId) {
+        await apiClient.restoreTenantExperiment(accessToken, targetKey, restoreBody, scopedTenantId);
+      } else {
+        await apiClient.restoreTenantExperiment(accessToken, targetKey, restoreBody);
+      }
       reloadExperiments();
       reloadControl();
       await refreshCapabilities();

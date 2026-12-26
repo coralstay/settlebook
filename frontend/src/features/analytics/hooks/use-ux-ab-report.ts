@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 조회 훅(useUxAbQueries)과 변경 훅(useUxAbMutations)을 단일 파사드 훅으로 조합해
 //   호출부 인터페이스를 유지하면서 각 파일의 복잡도와 길이를 엄격히 제한한다.
@@ -23,19 +23,45 @@ import { useAuth } from "@/features/auth";
 
 export const REPORT_WINDOW_PRESETS = [7, 14, 30] as const;
 
+function resolveAnalyticsTenantScope(
+  session: ReturnType<typeof useAuth>["session"],
+  activeTenantId: string | null
+) {
+  if (!session) {
+    return {
+      accessToken: null,
+      scopedTenantId: null,
+      hasTenant: false,
+      tenantScopeKey: "anon:none",
+    };
+  }
+  const scopedTenantId = session.role === "SUPER_ADMIN" ? activeTenantId : null;
+  const effectiveTenantId = activeTenantId ?? session.tenantId;
+  return {
+    accessToken: session.accessToken,
+    scopedTenantId,
+    hasTenant: Boolean(effectiveTenantId),
+    tenantScopeKey: `${session.userId}:${effectiveTenantId ?? "none"}`,
+  };
+}
+
 export function useUxAbReport() {
-  const { session, canWrite, experimentVariant, refreshCapabilities, notify } = useAuth();
+  const { session, activeTenantId, canWrite, experimentVariant, refreshCapabilities, notify } = useAuth();
   const telemetry = useUxTelemetry();
   const [windowDays, setWindowDays] = useState<number>(14);
   const [experimentKey, setExperimentKey] = useState<string>("dashboard_insight_layout");
-  const accessToken = session?.accessToken ?? null;
-  const hasTenant = Boolean(session?.tenantId);
+  const { accessToken, scopedTenantId, hasTenant, tenantScopeKey } = resolveAnalyticsTenantScope(
+    session,
+    activeTenantId
+  );
   const notifyError = useCallback((message: string) => notify("error", message), [notify]);
 
   const { experimentsResource, reportResource, controlResource, acquisitionSummaryResource } =
     useUxAbQueries({
       accessToken,
       hasTenant,
+      scopedTenantId,
+      tenantScopeKey,
       experimentKey,
       windowDays,
       notifyError,
@@ -44,6 +70,7 @@ export function useUxAbReport() {
   const mutations = useUxAbMutations({
     accessToken,
     hasTenant,
+    scopedTenantId,
     experimentKey,
     windowDays,
     sessionId: telemetry.sessionId,
