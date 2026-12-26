@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 운영 관리자의 일상 관리 업무(매장·사용자·잠금 해제·MFA 초기화·웹훅 비밀키 회전·운영 상태 점검)를
 //   테넌트 격리와 자문 잠금 아래 원자적으로 처리하고, DTO와 규제 이식성·오프보딩은 AdminViews·TenantComplianceService로
@@ -29,6 +29,7 @@ import com.settlebook.api.domain.tenant.StoreRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
 import com.settlebook.api.kernel.ContractGuards;
+import com.settlebook.api.kernel.event.PrincipalAccessChangedEvent;
 import com.settlebook.api.security.application.WebhookSecretProtector;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
@@ -39,7 +40,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import lombok.NonNull;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -58,6 +59,7 @@ public class AdminService {
 	private final SecurityAuditService securityAuditService;
 	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final PasswordEncoder passwordEncoder;
+	private final ApplicationEventPublisher eventPublisher;
 	private final WebhookSecretProtector webhookSecretCipher;
 	private final Clock clock;
 	private final String runtimeRevision;
@@ -77,6 +79,7 @@ public class AdminService {
 		this.securityAuditService = securityAuditService;
 		this.tenantTransactionExecutor = tenantTransactionExecutor;
 		this.passwordEncoder = runtimeContext.passwordEncoder();
+		this.eventPublisher = runtimeContext.eventPublisher();
 		this.webhookSecretCipher = webhookSecretCipher;
 		this.clock = runtimeContext.clock();
 		this.runtimeRevision = runtimeContext.runtimeRevision();
@@ -229,6 +232,7 @@ public class AdminService {
 			UserEntity saved = userRepository.saveAndFlush(entity);
 			if (revokeSessions) {
 				refreshTokenRepository.revokeAllActiveByUserId(userId, now);
+				eventPublisher.publishEvent(PrincipalAccessChangedEvent.forUserAccessChange(userId, tenantId));
 			}
 			securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.of(
 				SecurityAuditService.CATEGORY_ACCESS_CONTROL,
@@ -280,6 +284,7 @@ public class AdminService {
 			entity.disableTotp(now);
 			UserEntity saved = userRepository.saveAndFlush(entity);
 			int revokedSessions = refreshTokenRepository.revokeAllActiveByUserId(userId, now);
+			eventPublisher.publishEvent(PrincipalAccessChangedEvent.forUserAccessChange(userId, tenantId));
 			securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.of(
 				SecurityAuditService.CATEGORY_ACCESS_CONTROL,
 				"USER_MFA_RESET",

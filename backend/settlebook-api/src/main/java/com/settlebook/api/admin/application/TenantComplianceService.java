@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 일반 운영 관리(매장·사용자 CRUD)와 법령 준수 워크플로(이식성 내보내기·오프보딩 비식별화·접속기록 월간 점검)를
 //   분리해 각 서비스가 단일 책임과 얕은 추상화 계층을 유지하도록 설계해야 한다(리팩터링 2판 클래스 추출).
@@ -29,6 +29,7 @@ import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.TenantSettlementRuleRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
+import com.settlebook.api.kernel.event.PrincipalAccessChangedEvent;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
@@ -43,7 +44,7 @@ import java.util.NoSuchElementException;
 import java.util.UUID;
 import lombok.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -68,6 +69,7 @@ public class TenantComplianceService {
 	private final SecurityAuditService securityAuditService;
 	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final PasswordEncoder passwordEncoder;
+	private final ApplicationEventPublisher eventPublisher;
 	private final Clock clock;
 	private final String dataResidencyRegion;
 
@@ -87,6 +89,7 @@ public class TenantComplianceService {
 		this.securityAuditService = securityAuditService;
 		this.tenantTransactionExecutor = tenantTransactionExecutor;
 		this.passwordEncoder = runtimeContext.passwordEncoder();
+		this.eventPublisher = runtimeContext.eventPublisher();
 		this.clock = runtimeContext.clock();
 		this.dataResidencyRegion = runtimeContext.dataResidencyRegion();
 	}
@@ -279,6 +282,9 @@ public class TenantComplianceService {
 		int deactivatedSecretCount = rotateAllActiveSecrets(tenantId, now);
 		// Run @Modifying(clearAutomatically = true) AFTER all JPA entity writes so L1 cache stays coherent
 		int revokedSessions = refreshTokenRepository.revokeAllActiveByTenantId(tenantId, now);
+		eventPublisher.publishEvent(
+			PrincipalAccessChangedEvent.forTenantOffboarding(tenantId, lockedTenant.getCode())
+		);
 
 		securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.of(
 			SecurityAuditService.CATEGORY_ACCESS_CONTROL,
