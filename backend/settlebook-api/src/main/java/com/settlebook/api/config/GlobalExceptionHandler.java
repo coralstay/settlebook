@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 인증·인가 실패, 입력 검증 오류, 잘못된 JSON 요청, 자원 미존재, 도메인 상태 충돌, 미처리 내부 오류를
 //   컨트롤러마다 중복 처리하지 않고 내부 클래스명·스택 트레이스 노출 없이 RFC 9457 ProblemDetail로 반환해야 한다.
@@ -23,15 +23,18 @@ import com.settlebook.api.audit.domain.AuditEventCommand;
 import com.settlebook.api.audit.application.SecurityAuditService;
 import com.settlebook.api.feature.domain.FeatureDisabledException;
 import com.settlebook.api.kernel.CoalescedReadTimeoutException;
+import com.settlebook.api.kernel.DatabaseSaturationDetector;
 import com.settlebook.api.security.application.MfaRequiredException;
 import com.settlebook.api.tenancy.domain.TenantContext;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -50,6 +53,8 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.TransactionSystemException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -62,6 +67,9 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	private static final String PROBLEM_TYPE_BASE = "https://settlebook.dev/problems/";
+	private static final Set<String> TRANSIENT_DATABASE_SQL_STATES = Set.of(
+		"55P03", "57014", "40P01", "40001", "53300", "08001", "08006"
+	);
 
 	private final @Nullable ObjectProvider<SecurityAuditService> auditServiceProvider;
 	private final @Nullable ObjectProvider<MeterRegistry> meterRegistryProvider;
@@ -257,6 +265,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		CannotAcquireLockException.class,
 		DeadlockLoserDataAccessException.class,
 		CannotGetJdbcConnectionException.class,
+		CannotCreateTransactionException.class,
 		CoalescedReadTimeoutException.class
 	})
 	ResponseEntity<ProblemDetail> handleDatabaseSaturation(Exception exception) {
@@ -277,7 +286,48 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 			.body(problem);
 	}
 
+	@ExceptionHandler(TransactionSystemException.class)
+	ResponseEntity<ProblemDetail> handleTransactionSystemException(TransactionSystemException exception) {
+		if (isDatabaseSaturation(exception)) {
+			return handleDatabaseSaturation(exception);
+		}
+		return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(handleUnexpected(exception));
+	}
+
 	@ExceptionHandler(Exception.class)
+	ResponseEntity<ProblemDetail> handleUnexpectedResponse(Exception exception) {
+		if (isDatabaseSaturation(exception)) {
+			return handleDatabaseSaturation(exception);
+		}
+		return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(handleUnexpected(exception));
+	}
+
+	private static boolean isDatabaseSaturation(Throwable rootException) {
+		if (DatabaseSaturationDetector.isDatabaseSaturation(rootException)) {
+			return true;
+		}
+		Throwable cause = rootException;
+		for (int depth = 0; cause != null && depth < 12; depth++) {
+			if (isTransientSqlState(cause)) {
+				return true;
+			}
+			Throwable next = cause.getCause();
+			if (next == cause) {
+				return false;
+			}
+			cause = next;
+		}
+		return false;
+	}
+
+	private static boolean isTransientSqlState(Throwable throwable) {
+		if (!(throwable instanceof SQLException sqlException)) {
+			return false;
+		}
+		String sqlState = sqlException.getSQLState();
+		return sqlState != null && TRANSIENT_DATABASE_SQL_STATES.contains(sqlState);
+	}
+
 	ProblemDetail handleUnexpected(Exception exception) {
 		log.error("Unhandled server exception", exception);
 		incrementErrorMetric("internal");
