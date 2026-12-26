@@ -22,6 +22,7 @@ import com.settlebook.api.voucher.domain.AccountingVoucher;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +32,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpStatusCodeException;
 
 /**
  * Resilience-guarded external Accounting ERP gateway owning bulkhead, read-before-retry probe, and CircuitBreaker.
@@ -93,18 +95,86 @@ public class ErpVoucherGateway {
 		UUID tenantId,
 		LocalDate businessDate
 	) {
-		AccountingErpClient.ErpVoucherLookupResponse lookup = erpClient.listVouchers(
-			tenantId,
-			businessDate.toString(),
-			null
-		);
-		if (lookup == null || lookup.vouchers() == null) {
-			return List.of();
+		boolean permitAcquired = false;
+		try {
+			permitAcquired = erpBulkhead.tryAcquire(properties.bulkheadMaxWait().toMillis(), TimeUnit.MILLISECONDS);
+			if (!permitAcquired) {
+				throw new IllegalStateException("ERP bulkhead saturated while fetching external ERP vouchers");
+			}
+			AccountingErpClient.ErpVoucherLookupResponse lookup = erpCircuitBreaker.executeSupplier(() ->
+				erpClient.listVouchers(tenantId, businessDate.toString(), null)
+			);
+			if (lookup == null || lookup.vouchers() == null) {
+				return List.of();
+			}
+			List<VoucherDispatchService.ExternalErpVoucherSnapshot> snapshots =
+				new ArrayList<>(lookup.vouchers().size());
+			for (int rowIndex = 0; rowIndex < lookup.vouchers().size(); rowIndex++) {
+				snapshots.add(toExternalSnapshot(lookup.vouchers().get(rowIndex), businessDate, rowIndex));
+			}
+			return List.copyOf(snapshots);
+		} catch (InterruptedException interruptedException) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException("Interrupted while fetching external ERP vouchers", interruptedException);
+		} finally {
+			if (permitAcquired) {
+				erpBulkhead.release();
+			}
 		}
-		return lookup.vouchers().stream()
-			.filter(storedVoucher -> storedVoucher.idempotencyKey() != null && !storedVoucher.idempotencyKey().isBlank())
-			.map(storedVoucher -> toExternalSnapshot(storedVoucher, businessDate))
-			.toList();
+	}
+
+	/**
+	 * When the ERP circuit breaker is HALF_OPEN, performs read-only GET probes through the circuit breaker
+	 * before background recovery dispatches any deferred voucher so healthy vouchers are never sacrificed
+	 * to DEAD_LETTER during prolonged ERP outages.
+	 */
+	public boolean ensureCircuitHealthyForBackgroundReplay(UUID tenantId, LocalDate businessDate) {
+		CircuitBreaker.State currentState = erpCircuitBreaker.getState();
+		if (currentState == CircuitBreaker.State.CLOSED) {
+			return true;
+		}
+		if (isCircuitOpen()) {
+			return false;
+		}
+		if (currentState != CircuitBreaker.State.HALF_OPEN) {
+			return true;
+		}
+		return probeHalfOpenHealthReadOnly(tenantId, businessDate);
+	}
+
+	private boolean probeHalfOpenHealthReadOnly(UUID tenantId, LocalDate businessDate) {
+		int maxProbes = Math.max(1, erpCircuitBreaker.getCircuitBreakerConfig().getPermittedNumberOfCallsInHalfOpenState());
+		for (int probeAttempt = 0; probeAttempt < maxProbes; probeAttempt++) {
+			if (erpCircuitBreaker.getState() != CircuitBreaker.State.HALF_OPEN) {
+				break;
+			}
+			if (!executeSingleReadOnlyHealthProbe(tenantId, businessDate)) {
+				return false;
+			}
+		}
+		return erpCircuitBreaker.getState() == CircuitBreaker.State.CLOSED;
+	}
+
+	private boolean executeSingleReadOnlyHealthProbe(UUID tenantId, LocalDate businessDate) {
+		boolean permitAcquired = false;
+		try {
+			permitAcquired = erpBulkhead.tryAcquire(properties.bulkheadMaxWait().toMillis(), TimeUnit.MILLISECONDS);
+			if (!permitAcquired) {
+				return false;
+			}
+			erpCircuitBreaker.executeSupplier(() -> erpClient.listVouchers(tenantId, businessDate.toString(), null));
+			return true;
+		} catch (InterruptedException interruptedException) {
+			Thread.currentThread().interrupt();
+			return false;
+		} catch (RuntimeException probeFailure) {
+			log.warn("Read-only ERP HALF_OPEN health probe failed: {}", probeFailure.getMessage());
+			return false;
+		} finally {
+			if (permitAcquired) {
+				erpBulkhead.release();
+			}
+		}
 	}
 
 	public boolean isCircuitOpen() {
@@ -141,7 +211,10 @@ public class ErpVoucherGateway {
 		if (!isRetryAttempt || isCircuitOpen) {
 			return Optional.empty();
 		}
-		return probeExistingVoucherOnErp(tenantId, voucher);
+		if (circuitBreakerState == CircuitBreaker.State.HALF_OPEN) {
+			return probeExistingVoucherThroughCircuitBreaker(tenantId, voucher);
+		}
+		return probeExistingVoucherWhenClosed(tenantId, voucher);
 	}
 
 	private AccountingErpClient.ErpVoucherResponse postVoucherThroughCircuitBreaker(
@@ -161,25 +234,67 @@ public class ErpVoucherGateway {
 		});
 	}
 
-	private Optional<String> probeExistingVoucherOnErp(UUID tenantId, AccountingVoucher voucher) {
+	private Optional<String> probeExistingVoucherThroughCircuitBreaker(UUID tenantId, AccountingVoucher voucher) {
+		AccountingErpClient.ErpVoucherLookupResponse lookup = erpCircuitBreaker.executeSupplier(() -> {
+			try {
+				return erpClient.listVouchers(tenantId, voucher.businessDate().toString(), voucher.idempotencyKey());
+			} catch (RuntimeException probeException) {
+				if (isLookupEndpointUnsupported(probeException)) {
+					log.debug(
+						"Read-before-retry lookup unsupported by ERP for voucherId={}: {}",
+						voucher.id(), probeException.getMessage()
+					);
+					return null;
+				}
+				throw probeException;
+			}
+		});
+		return extractRecoveredExternalVoucherNo(lookup, voucher.idempotencyKey());
+	}
+
+	private Optional<String> probeExistingVoucherWhenClosed(UUID tenantId, AccountingVoucher voucher) {
+		long startedNanos = System.nanoTime();
 		try {
 			AccountingErpClient.ErpVoucherLookupResponse lookup = erpClient.listVouchers(
 				tenantId,
 				voucher.businessDate().toString(),
 				voucher.idempotencyKey()
 			);
-			if (lookup == null || lookup.vouchers() == null) {
+			return extractRecoveredExternalVoucherNo(lookup, voucher.idempotencyKey());
+		} catch (RuntimeException probeException) {
+			if (isLookupEndpointUnsupported(probeException)) {
+				log.debug(
+					"Read-before-retry lookup unsupported by ERP for voucherId={}: {}",
+					voucher.id(), probeException.getMessage()
+				);
 				return Optional.empty();
 			}
-			return lookup.vouchers().stream()
-				.filter(storedVoucher -> voucher.idempotencyKey().equals(storedVoucher.idempotencyKey()))
-				.map(AccountingErpClient.ErpStoredVoucher::externalVoucherNo)
-				.filter(ErpVoucherGateway::isValidExternalVoucherNo)
-				.findFirst();
-		} catch (Exception probeException) {
-			log.debug("Read-before-retry ERP lookup skipped for voucherId={}: {}", voucher.id(), probeException.getMessage());
+			long elapsedNanos = Math.max(0L, System.nanoTime() - startedNanos);
+			erpCircuitBreaker.onError(elapsedNanos, TimeUnit.NANOSECONDS, probeException);
+			throw probeException;
+		}
+	}
+
+	private static boolean isLookupEndpointUnsupported(RuntimeException probeException) {
+		if (!(probeException instanceof HttpStatusCodeException statusCodeException)) {
+			return false;
+		}
+		int statusCode = statusCodeException.getStatusCode().value();
+		return statusCode == 404 || statusCode == 405 || statusCode == 501;
+	}
+
+	private static Optional<String> extractRecoveredExternalVoucherNo(
+		AccountingErpClient.@Nullable ErpVoucherLookupResponse lookup,
+		String expectedIdempotencyKey
+	) {
+		if (lookup == null || lookup.vouchers() == null) {
 			return Optional.empty();
 		}
+		return lookup.vouchers().stream()
+			.filter(storedVoucher -> expectedIdempotencyKey.equals(storedVoucher.idempotencyKey()))
+			.map(AccountingErpClient.ErpStoredVoucher::externalVoucherNo)
+			.filter(ErpVoucherGateway::isValidExternalVoucherNo)
+			.findFirst();
 	}
 
 	private static boolean isValidExternalVoucherNo(String externalVoucherNo) {
@@ -190,14 +305,19 @@ public class ErpVoucherGateway {
 
 	private static VoucherDispatchService.ExternalErpVoucherSnapshot toExternalSnapshot(
 		AccountingErpClient.ErpStoredVoucher storedVoucher,
-		LocalDate fallbackDate
+		LocalDate fallbackDate,
+		int rowIndex
 	) {
-		String voucherNo = storedVoucher.externalVoucherNo() != null ? storedVoucher.externalVoucherNo() : "";
+		String voucherNo = storedVoucher.externalVoucherNo() != null ? storedVoucher.externalVoucherNo().trim() : "";
+		String rawKey = storedVoucher.idempotencyKey();
+		String resolvedIdempotencyKey = (rawKey != null && !rawKey.isBlank())
+			? rawKey.trim()
+			: "MISSING_IDEMPOTENCY_KEY:" + (voucherNo.isEmpty() ? "ROW_" + rowIndex : voucherNo);
 		LocalDate date = storedVoucher.businessDate() != null ? storedVoucher.businessDate() : fallbackDate;
 		String entryType = storedVoucher.entryType() != null ? storedVoucher.entryType() : "ORIGINAL";
 		return new VoucherDispatchService.ExternalErpVoucherSnapshot(
 			voucherNo,
-			storedVoucher.idempotencyKey(),
+			resolvedIdempotencyKey,
 			date,
 			entryType,
 			storedVoucher.totalAmountKrw()

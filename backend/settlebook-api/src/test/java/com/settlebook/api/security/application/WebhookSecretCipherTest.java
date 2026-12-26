@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] DB 백업·스냅샷 유출 시 고객사 웹훅 HMAC 비밀 키가 평문 노출되지 않도록 AES-256-GCM 인증 암호화와
 //   무중단 키 회전(k0 -> k1), 변조 탐지(fail-closed), 평문 레거시 하위 호환을 단위 테스트로 고정해야 한다.
@@ -26,6 +26,7 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.HexFormat;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
 
 class WebhookSecretCipherTest {
 
@@ -88,6 +89,27 @@ class WebhookSecretCipherTest {
 		)))
 			.isInstanceOf(IllegalStateException.class)
 			.hasMessageContaining("exactly 32 bytes");
+	}
+
+	@Test
+	void failsClosedInProductionOrNonDemoServerlessWhenEncryptionKeyMissing() {
+		SecurityProperties unconfigured = new SecurityProperties(null, null, null);
+
+		MockEnvironment prodEnv = new MockEnvironment().withProperty("dummy", "1");
+		prodEnv.setActiveProfiles("prod");
+		assertThatThrownBy(() -> new WebhookSecretCipher(unconfigured, prodEnv))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("encryption-key-base64");
+
+		MockEnvironment serverlessProdEnv = new MockEnvironment();
+		serverlessProdEnv.setActiveProfiles("serverless");
+		assertThatThrownBy(() -> new WebhookSecretCipher(unconfigured, serverlessProdEnv))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("encryption-key-base64");
+
+		MockEnvironment serverlessDemoEnv = new MockEnvironment();
+		serverlessDemoEnv.setActiveProfiles("serverless", "demo");
+		assertThat(new WebhookSecretCipher(unconfigured, serverlessDemoEnv).isEncryptionEnabled()).isFalse();
 	}
 
 	private static String randomAes256Base64() {

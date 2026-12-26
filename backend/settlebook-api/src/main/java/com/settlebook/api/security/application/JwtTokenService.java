@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 인증 서비스에서 JWT 클레임 조립, 예측 불가능한 불투명 리프레시 토큰 생성, 데이터베이스 저장용
 //   단방향 해시 계산 책임을 분리하고, 실제 RS256 서명 구현은 AccessTokenSigner 포트로 역전시킨다.
@@ -27,6 +27,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -39,7 +40,13 @@ public class JwtTokenService {
 	private final SecuritySettings securitySettings;
 
 	public IssuedAccessToken issueAccessToken(UserEntity user, Instant now) {
+		return issueAccessToken(user, null, now);
+	}
+
+	public IssuedAccessToken issueAccessToken(UserEntity user, @Nullable UUID sessionFamilyId, Instant now) {
 		Instant expiresAt = now.plus(securitySettings.accessTokenTtl());
+		Instant passwordChangedAt = user.getPasswordChangedAt();
+		long passwordVersionMillis = passwordChangedAt != null ? passwordChangedAt.toEpochMilli() : 0L;
 		AccessTokenSigner.AccessTokenClaims claims = new AccessTokenSigner.AccessTokenClaims(
 			UUID.randomUUID().toString(),
 			securitySettings.jwtIssuer(),
@@ -48,7 +55,9 @@ public class JwtTokenService {
 			user.getId(),
 			user.getEmail(),
 			user.getRole(),
-			user.getTenantId()
+			user.getTenantId(),
+			sessionFamilyId,
+			passwordVersionMillis
 		);
 		String tokenValue = accessTokenSigner.signAccessToken(claims);
 		return new IssuedAccessToken(tokenValue, expiresAt);

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] AuthService와 AccountSecurityService가 중복·상호 참조하던 TOTP 2차 인증 검증, 복구 코드 JSON 직렬화,
 //   5회 연속 실패 계정 잠금 로직을 독립 서비스로 분리해 단일 책임과 낮은 인지부하를 확보해야 한다.
@@ -16,7 +16,6 @@
 
 package com.settlebook.api.security.application;
 
-import com.settlebook.api.security.infra.crypto.WebhookSecretCipher;
 import com.settlebook.api.audit.application.SecurityAuditService;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
@@ -48,7 +47,7 @@ public class SecondFactorVerificationService {
 	private static final TypeReference<List<String>> STRING_LIST_TYPE = new TypeReference<>() { };
 
 	private final UserRepository userRepository;
-	private final WebhookSecretCipher secretCipher;
+	private final WebhookSecretProtector secretCipher;
 	private final SessionTokenService sessionTokenService;
 	private final ObjectMapper objectMapper;
 	private final MeterRegistry meterRegistry;
@@ -56,7 +55,7 @@ public class SecondFactorVerificationService {
 
 	public SecondFactorVerificationService(
 		UserRepository userRepository,
-		WebhookSecretCipher secretCipher,
+		WebhookSecretProtector secretCipher,
 		SessionTokenService sessionTokenService,
 		ObjectMapper objectMapper,
 		MeterRegistry meterRegistry,
@@ -86,12 +85,24 @@ public class SecondFactorVerificationService {
 			throw new MfaRequiredException("Two-factor authentication code is required");
 		}
 		Optional<AuthService.MfaVerificationOutcome> verified = tryVerifyTotpCode(user, normalizedTotp, currentInstant)
-			.or(() -> tryConsumeBackupCode(user, normalizedBackup));
+			.or(() -> tryMatchBackupCode(user, normalizedBackup));
 		if (verified.isPresent()) {
 			return verified.get();
 		}
 		recordMfaFailureAndThrow(user, currentInstant);
 		throw new BadCredentialsException("Invalid credentials");
+	}
+
+	/**
+	 * Atomically consumes a single-use backup code against a FOR-UPDATE locked user row so concurrent logins
+	 * can never replay the same backup code or resurrect another concurrently consumed code.
+	 */
+	int consumeBackupCodeOnLockedUser(UserEntity lockedUser, String rawBackupCode, Instant currentInstant) {
+		List<String> freshHashes = deserializeBackupCodeHashes(lockedUser.getTotpBackupCodesHash());
+		List<String> remainingHashes = TotpAuthenticator.consumeBackupCode(freshHashes, rawBackupCode)
+			.orElseThrow(() -> new BadCredentialsException("Invalid credentials"));
+		lockedUser.updateBackupCodesHash(serializeBackupCodeHashes(remainingHashes), currentInstant);
+		return remainingHashes.size();
 	}
 
 	private static @Nullable String blankToNull(@Nullable String candidate) {
@@ -155,7 +166,7 @@ public class SecondFactorVerificationService {
 		return Optional.of(AuthService.MfaVerificationOutcome.totpVerified(matchedStep.getAsLong()));
 	}
 
-	private Optional<AuthService.MfaVerificationOutcome> tryConsumeBackupCode(
+	private Optional<AuthService.MfaVerificationOutcome> tryMatchBackupCode(
 		UserEntity user,
 		@Nullable String backupCode
 	) {
@@ -168,7 +179,7 @@ public class SecondFactorVerificationService {
 			return Optional.empty();
 		}
 		countMfaOutcome("backup_success");
-		return Optional.of(AuthService.MfaVerificationOutcome.backupVerified(remainingHashes.get()));
+		return Optional.of(AuthService.MfaVerificationOutcome.backupVerified(backupCode));
 	}
 
 	private void recordMfaFailureAndThrow(UserEntity user, Instant currentInstant) {

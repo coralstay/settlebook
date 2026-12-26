@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 토큰 갱신·로그아웃 시 쿠키 토큰 해시로 단일 레코드를 찾고, 토큰 탈취 의심(재사용 탐지) 또는
 //   로그아웃 시 동일 familyId에 속한 미철회 토큰 전체를 단일 질의로 무효화해야 한다.
@@ -69,5 +69,19 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshTokenEntity
 	List<RefreshTokenEntity> findActiveByUserIdAndFamilyId(
 		@Param("userId") UUID userId,
 		@Param("familyId") UUID familyId
+	);
+
+	@Query("""
+		SELECT CASE WHEN COUNT(r) > 0 THEN true ELSE false END
+		FROM RefreshTokenEntity r
+		WHERE r.userId = :userId
+		  AND r.familyId = :familyId
+		  AND r.revokedAt IS NULL
+		  AND r.expiresAt > :now
+		""")
+	boolean existsActiveSessionByUserIdAndFamilyId(
+		@Param("userId") UUID userId,
+		@Param("familyId") UUID familyId,
+		@Param("now") Instant now
 	);
 }

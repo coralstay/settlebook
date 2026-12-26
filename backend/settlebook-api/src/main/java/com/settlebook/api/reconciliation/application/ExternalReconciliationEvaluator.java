@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 합계 금액(SUM)만 비교하는 1계층 내부 대사는 웹훅 미발송 누락, 외부 회계 수동 삭제·유령 전표,
 //   +X/-X 상쇄 착시, 규칙 단가 차이를 놓치므로 주문·멱등 키 단위의 순수 집합 차집합 평가기가 필요하다.
@@ -48,7 +48,7 @@ public class ExternalReconciliationEvaluator {
 		ErpAxisComparison erpAxis = compareExternalErpAxis(
 			input.internalSentVouchers(),
 			input.externalErpVouchers(),
-			input.inFlightInternalVoucherKeys()
+			input.inFlightInternalVoucherAmountsByKey()
 		);
 		List<String> reasonCodes = classifyReasonCodes(
 			input.internalRun(), platformAxis.hasDrift(), erpAxis.hasDivergence()
@@ -162,7 +162,7 @@ public class ExternalReconciliationEvaluator {
 	private static ErpAxisComparison compareExternalErpAxis(
 		List<InternalSentVoucherRecord> internalSentVouchers,
 		List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers,
-		Set<String> inFlightInternalVoucherKeys
+		Map<String, Long> inFlightInternalVoucherAmountsByKey
 	) {
 		List<String> missingInExternalErp = new ArrayList<>();
 		List<String> orphanInExternalErp = new ArrayList<>();
@@ -185,8 +185,9 @@ public class ExternalReconciliationEvaluator {
 		collectOrphanExternalErpVouchers(
 			internalVouchersByKey,
 			externalVouchersByKey,
-			inFlightInternalVoucherKeys,
-			orphanInExternalErp
+			inFlightInternalVoucherAmountsByKey,
+			orphanInExternalErp,
+			erpAmountDrifts
 		);
 
 		return new ErpAxisComparison(
@@ -249,13 +250,25 @@ public class ExternalReconciliationEvaluator {
 	private static void collectOrphanExternalErpVouchers(
 		Map<String, InternalSentVoucherRecord> internalVouchersByKey,
 		Map<String, VoucherDispatchService.ExternalErpVoucherSnapshot> externalVouchersByKey,
-		Set<String> inFlightInternalVoucherKeys,
-		List<String> orphanInExternalErp
+		Map<String, Long> inFlightInternalVoucherAmountsByKey,
+		List<String> orphanInExternalErp,
+		List<String> erpAmountDrifts
 	) {
 		for (Map.Entry<String, VoucherDispatchService.ExternalErpVoucherSnapshot> externalEntry : externalVouchersByKey.entrySet()) {
 			String idempotencyKey = externalEntry.getKey();
-			if (internalVouchersByKey.containsKey(idempotencyKey)
-				|| inFlightInternalVoucherKeys.contains(idempotencyKey)) {
+			if (internalVouchersByKey.containsKey(idempotencyKey)) {
+				continue;
+			}
+			if (inFlightInternalVoucherAmountsByKey.containsKey(idempotencyKey)) {
+				Long expectedAmountKrw = inFlightInternalVoucherAmountsByKey.get(idempotencyKey);
+				long externalAmountKrw = externalEntry.getValue().totalAmountKrw();
+				if (expectedAmountKrw != null && expectedAmountKrw != externalAmountKrw) {
+					erpAmountDrifts.add(
+						idempotencyKey
+							+ " (external=" + externalAmountKrw
+							+ ", internal=" + expectedAmountKrw + ")"
+					);
+				}
 				continue;
 			}
 			String externalVoucherNo = externalEntry.getValue().externalVoucherNo();
@@ -320,8 +333,30 @@ public class ExternalReconciliationEvaluator {
 		@NonNull List<InternalOrderRecord> internalOrders,
 		@NonNull List<InternalSentVoucherRecord> internalSentVouchers,
 		@NonNull List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers,
-		@NonNull Set<String> inFlightInternalVoucherKeys
+		@NonNull Map<String, Long> inFlightInternalVoucherAmountsByKey
 	) {
+		public ExternalReconciliationInput(
+			@NonNull LocalDate businessDate,
+			@NonNull ReconciliationService.ReconciliationRunView internalRun,
+			@NonNull List<ExternalPlatformOrderItem> externalPlatformOrders,
+			boolean verifyPlatformStatement,
+			@NonNull List<InternalOrderRecord> internalOrders,
+			@NonNull List<InternalSentVoucherRecord> internalSentVouchers,
+			@NonNull List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers,
+			@NonNull Set<String> inFlightInternalVoucherKeys
+		) {
+			this(
+				businessDate,
+				internalRun,
+				externalPlatformOrders,
+				verifyPlatformStatement,
+				internalOrders,
+				internalSentVouchers,
+				externalErpVouchers,
+				toUnverifiedInFlightAmountMap(inFlightInternalVoucherKeys)
+			);
+		}
+
 		public ExternalReconciliationInput(
 			@NonNull LocalDate businessDate,
 			@NonNull ReconciliationService.ReconciliationRunView internalRun,
@@ -338,8 +373,16 @@ public class ExternalReconciliationEvaluator {
 				internalOrders,
 				internalSentVouchers,
 				externalErpVouchers,
-				Set.of()
+				Map.of()
 			);
+		}
+
+		private static Map<String, Long> toUnverifiedInFlightAmountMap(Set<String> keys) {
+			Map<String, Long> map = new LinkedHashMap<>();
+			for (String key : keys) {
+				map.put(key.trim(), null);
+			}
+			return java.util.Collections.unmodifiableMap(map);
 		}
 	}
 

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-25'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] maintenance.application의 MaintenanceRetentionWorker가 jOOQ 영속 어댑터 구현체에 직접 결합하지 않도록
 //   보존 정리 및 파티션 점검 계약을 maintenance.domain 포트로 역전시킨다.
@@ -23,6 +23,10 @@ import java.util.UUID;
 public interface MaintenanceRetentionPort {
 
 	List<UUID> findActiveTenantIds();
+
+	default List<UUID> findAllTenantIds() {
+		return findActiveTenantIds();
+	}
 
 	int purgeExpiredRefreshTokensBatch(OffsetDateTime expiredBefore, OffsetDateTime revokedBefore, int batchLimit);
 

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 배민·쿠팡이츠 상이 스키마 정규화, 3회 중복 웹훅 멱등 무시, 주문 취소 역분개와 일별 정산 0원 상계,
 //   외부 ERP 503 장애 시 Resilience4j 서킷 브레이커 개방·자동 복구·실패 전표 일괄 재전송(오차 0원)을 종단 검증한다.
@@ -93,9 +93,8 @@ class M3EndToEndPipelineIntegrationTest {
 	static void startEmbeddedErpServer() throws IOException {
 		erpServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 		erpServer.createContext("/erp/v1/vouchers", exchange -> {
-			ERP_HTTP_CALLS.incrementAndGet();
-			byte[] raw = exchange.getRequestBody().readAllBytes();
 			if (ERP_OUTAGE_503.get()) {
+				ERP_HTTP_CALLS.incrementAndGet();
 				byte[] err = """
 					{"error":"ERP_UNAVAILABLE","message":"Simulated 503 outage"}
 					""".getBytes(StandardCharsets.UTF_8);
@@ -105,6 +104,16 @@ class M3EndToEndPipelineIntegrationTest {
 				exchange.close();
 				return;
 			}
+			if ("GET".equalsIgnoreCase(exchange.getRequestMethod())) {
+				byte[] emptyLookup = "{\"count\":0,\"vouchers\":[]}".getBytes(StandardCharsets.UTF_8);
+				exchange.getResponseHeaders().add("Content-Type", "application/json");
+				exchange.sendResponseHeaders(200, emptyLookup.length);
+				exchange.getResponseBody().write(emptyLookup);
+				exchange.close();
+				return;
+			}
+			ERP_HTTP_CALLS.incrementAndGet();
+			byte[] raw = exchange.getRequestBody().readAllBytes();
 			JsonNode req = STATIC_MAPPER.readTree(raw);
 			String tenantId = req.get("tenantId").asText();
 			String idemKey = req.get("idempotencyKey").asText();

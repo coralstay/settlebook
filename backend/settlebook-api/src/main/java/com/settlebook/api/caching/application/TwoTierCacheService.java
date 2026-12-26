@@ -343,6 +343,22 @@ public class TwoTierCacheService {
 		);
 	}
 
+	/**
+	 * Increments the durable PostgreSQL cache_versions epoch while the caller's tenant RLS transaction is still open.
+	 */
+	public long bumpNamespaceEpochInActiveTransaction(CacheNamespace namespace, UUID tenantId) {
+		return bumpEpochInsideActiveTransaction(namespace, tenantId);
+	}
+
+	/**
+	 * Executes local Caffeine prefix eviction and central Valkey generation advance immediately without registering
+	 * another TransactionSynchronization (required when called from @TransactionalEventListener(AFTER_COMMIT)).
+	 */
+	public void evictNamespaceImmediately(CacheNamespace namespace, UUID tenantId, long updatedEpoch) {
+		String prefixKey = CacheKeyPolicy.buildTenantNamespaceWildcardKey(namespace, tenantId);
+		executeNamespaceInvalidation(namespace, tenantId, prefixKey, updatedEpoch, "after-commit-direct-prefix");
+	}
+
 	private static void runAfterCommitOrImmediately(Runnable afterCommitAction, Runnable immediateAction) {
 		if (TransactionSynchronizationManager.isSynchronizationActive()) {
 			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

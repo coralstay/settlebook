@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] tenant_webhook_secrets.secret_key를 평문으로만 저장하면 DB 백업·스냅샷 유출 시 모든 고객사의 웹훅 서명 키가
 //   노출되므로 애플리케이션 계층 AES-256-GCM 인증 암호화와 키 ID 기반 무중단 회전을 제공해야 한다.
@@ -22,18 +22,22 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 /**
- * Application-layer AES-256-GCM envelope cipher for tenant webhook HMAC secrets with dual-key rotation
- * and seamless backwards-compatible decryption of legacy plaintext rows.
+ * Application-layer AES-256-GCM envelope cipher for tenant webhook HMAC secrets with dual-key rotation,
+ * fail-fast production enforcement, and seamless backwards-compatible decryption of legacy plaintext rows.
  */
 @Component
 public class WebhookSecretCipher implements WebhookSecretProtector {
@@ -50,6 +54,11 @@ public class WebhookSecretCipher implements WebhookSecretProtector {
 	private final Map<String, SecretKey> decryptionKeys;
 
 	public WebhookSecretCipher(SecurityProperties properties) {
+		this(properties, null);
+	}
+
+	@Autowired
+	public WebhookSecretCipher(SecurityProperties properties, Environment environment) {
 		SecurityProperties.WebhookProperties webhook = properties.webhook();
 		Map<String, SecretKey> keys = new HashMap<>();
 
@@ -60,6 +69,7 @@ public class WebhookSecretCipher implements WebhookSecretProtector {
 			this.activeKey = primary;
 			keys.put(primaryId, primary);
 		} else {
+			assertPlaintextFallbackPermitted(environment);
 			this.activeKeyId = null;
 			this.activeKey = null;
 		}
@@ -71,6 +81,23 @@ public class WebhookSecretCipher implements WebhookSecretProtector {
 		}
 
 		this.decryptionKeys = Map.copyOf(keys);
+	}
+
+	private static void assertPlaintextFallbackPermitted(Environment environment) {
+		if (environment == null) {
+			return;
+		}
+		List<String> activeProfiles = Arrays.asList(environment.getActiveProfiles());
+		boolean prodActive = activeProfiles.contains("prod");
+		boolean nonDemoServerless = activeProfiles.contains("serverless")
+			&& !activeProfiles.contains("demo")
+			&& !activeProfiles.contains("test");
+		if (prodActive || nonDemoServerless) {
+			throw new IllegalStateException(
+				"AES-256-GCM secret encryption key (settlebook.security.webhook.encryption-key-base64) "
+					+ "is required when 'prod' or non-demo 'serverless' profile is active"
+			);
+		}
 	}
 
 	public static WebhookSecretCipher noop() {

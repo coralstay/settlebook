@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 인증 무차별 대입과 API/웹훅 플러딩 차단 필터가 RFC 9457 429 응답, Retry-After, X-RateLimit 헤더,
 //   토큰 재충전, /actuator 우회, maxTrackedClients 메모리 보호 및 Micrometer 카운터를 정확히 지키는지 컨테이너 없이 검증한다.
@@ -120,6 +120,34 @@ class RateLimitFilterTest {
 		filter.doFilter(api1, apiRes1, chain);
 		assertThat(apiRes1.getStatus()).isEqualTo(200);
 		assertThat(registry.counter("settlebook.rate_limit.rejected.total", "tier", "webhook").count()).isEqualTo(1.0);
+
+		// Sensitive authenticated mutation paths (change-password, mfa/totp/*) share strict auth tier
+		MockHttpServletRequest cpReq1 = new MockHttpServletRequest("POST", "/api/v1/auth/change-password");
+		cpReq1.setRemoteAddr("198.51.100.9");
+		MockHttpServletResponse cpRes1 = new MockHttpServletResponse();
+		filter.doFilter(cpReq1, cpRes1, chain);
+		assertThat(cpRes1.getStatus()).isEqualTo(200);
+		assertThat(cpRes1.getHeader(ApiRateLimitFilter.HEADER_LIMIT)).isEqualTo("30");
+
+		MockHttpServletRequest mfaReq2 = new MockHttpServletRequest("POST", "/api/v1/auth/mfa/totp/disable");
+		mfaReq2.setRemoteAddr("198.51.100.9");
+		MockHttpServletResponse mfaRes2 = new MockHttpServletResponse();
+		filter.doFilter(mfaReq2, mfaRes2, chain);
+		assertThat(mfaRes2.getStatus()).isEqualTo(429);
+
+		// Percent-encoded unreserved ASCII segments (/%61pi/..., /api/v1/auth/%6cogin) MUST NOT bypass auth tier
+		MockHttpServletRequest encodedAuth1 = new MockHttpServletRequest("POST", "/%61pi/v1/auth/%6cogin");
+		encodedAuth1.setRemoteAddr("198.51.100.12");
+		MockHttpServletResponse encodedRes1 = new MockHttpServletResponse();
+		filter.doFilter(encodedAuth1, encodedRes1, chain);
+		assertThat(encodedRes1.getStatus()).isEqualTo(200);
+		assertThat(encodedRes1.getHeader(ApiRateLimitFilter.HEADER_LIMIT)).isEqualTo("30");
+
+		MockHttpServletRequest encodedAuth2 = new MockHttpServletRequest("POST", "/%61pi/v1/auth/login");
+		encodedAuth2.setRemoteAddr("198.51.100.12");
+		MockHttpServletResponse encodedRes2 = new MockHttpServletResponse();
+		filter.doFilter(encodedAuth2, encodedRes2, chain);
+		assertThat(encodedRes2.getStatus()).isEqualTo(429);
 	}
 
 	@Test

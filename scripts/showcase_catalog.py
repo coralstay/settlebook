@@ -206,14 +206,14 @@ ARCHITECTURE_LAYER_DEFINITIONS: tuple[dict[str, Any], ...] = (
     {
         "id": "layer-security-caching",
         "layer": "Layer 3 · Security & Caching",
-        "name": "보안 · B2B 컴플라이언스 · A/B · 6계층 캐싱",
+        "name": "보안 · 실시간 JWT 회수 · B2B 컴플라이언스 · 6계층 캐싱",
         "source_path": "backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/TwoTierCacheService.java",
         "count_key": "security_caching_files",
         "count_unit": "보안·캐싱·실험 파일",
-        "responsibilities": "RS256 다중 JWKS·TOTP MFA·전역 자문 락·RemoteIpValve, OpenFeature A/B·유입 귀속, 단일 권위 캐싱(Caffeine OR 중앙 Valkey 8 MGET·사설 CA TLS)",
+        "responsibilities": "RS256 다중 JWKS·sid/pwd_ver 실시간 회수·PathContainer 퍼센트 인코딩 정규화·원자 MFA 복구코드·전역 자문 락·RemoteIpValve, 오프보딩 BEFORE_COMMIT/AFTER_COMMIT L4·CDN 즉시 퇴출, 단일 권위 캐싱(Caffeine OR 중앙 Valkey 8 MGET·사설 CA TLS)",
         "components": ["security/", "admin/", "analytics/", "caching/", "feature/"],
-        "gates": ["ArchUnit #44/#54", "Valkey 8 TLS·Fail-Open", "XFF 스푸핑 차단"],
-        "verify_cmd": "./backend/gradlew -p backend :settlebook-api:test --tests '*CachingStrategyIntegrationTest*'",
+        "gates": ["ArchUnit #44/#54", "Cycle 2 보안·회수 통합", "Valkey 8 TLS·Fail-Open"],
+        "verify_cmd": "./backend/gradlew -p backend :settlebook-api:test --tests '*SecurityAndFinancialHardeningCycle2IntegrationTest*'",
         "limit": "Tier 0($0~$10/월)은 V21 8B 에포크로 운영하며 유료 Memorystore Valkey·Cloud CDN은 Tier 1 전환 시 활성화",
     },
     {

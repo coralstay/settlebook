@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 3자 대사의 순합계 산식, 차액 판정, 미완료 전표 0건 일치 불변식을 데이터베이스 조회 서비스에서 분리해 순수 도메인 규칙으로 검증해야 한다.
 // [동작] 불변 평가 커맨드(ReconciliationEvaluationCommand)로 범위·원장 장부 요약·전표 전송 요약을 받아
@@ -51,6 +51,10 @@ public final class ReconciliationSnapshot {
 		new ClassificationRule(
 			snapshotContext -> snapshotContext.vouchers().hasDispatchFailureOrStalePending(),
 			new EvaluationOutcome(ReconciliationStatus.MISMATCHED, "ERP_DISPATCH_FAILED", true)
+		),
+		new ClassificationRule(
+			snapshotContext -> !snapshotContext.metrics().unexplainedLedgerVsErpDrift().isZero(),
+			new EvaluationOutcome(ReconciliationStatus.MISMATCHED, "LEDGER_ERP_AMOUNT_DRIFT", true)
 		),
 		new ClassificationRule(
 			snapshotContext -> snapshotContext.freshPendingVoucherCount() > 0,
@@ -141,6 +145,7 @@ public final class ReconciliationSnapshot {
 			.plus(ledgerBook.ledgerManualAdjustment().minus(vouchers.erpSentManualAdjustment()).abs())
 			.plus(ledgerBook.ledgerPartialRefund().minus(vouchers.erpSentPartialRefund()).abs())
 			.plus(ledgerBook.ledgerReversal().minus(vouchers.erpSentReversal()).abs());
+		MoneyKrw unexplainedLedgerVsErpDrift = computeUnexplainedLedgerVsErpDrift(ledgerBook, vouchers);
 		MoneyKrw discrepancy = platformVsLedgerDiscrepancy.abs()
 			.plus(ledgerBook.dailySettlementProjectionDiscrepancy().abs())
 			.plus(ledgerVsErpGrossDrift);
@@ -153,8 +158,28 @@ public final class ReconciliationSnapshot {
 			platformVsLedgerDiscrepancy,
 			ledgerVsErpNetDiff,
 			ledgerVsErpGrossDrift,
+			unexplainedLedgerVsErpDrift,
 			discrepancy
 		);
+	}
+
+	private static MoneyKrw computeUnexplainedLedgerVsErpDrift(
+		LedgerBookSummary ledgerBook,
+		VoucherDispatchSummary vouchers
+	) {
+		MoneyKrw expectedOriginalAccounted = vouchers.erpSentOriginal()
+			.plus(vouchers.pendingOriginal())
+			.plus(vouchers.unvoucheredOriginalAmount());
+		MoneyKrw expectedManualAdjustmentAccounted = vouchers.erpSentManualAdjustment()
+			.plus(vouchers.pendingManualAdjustment());
+		MoneyKrw expectedPartialRefundAccounted = vouchers.erpSentPartialRefund()
+			.plus(vouchers.pendingPartialRefund());
+		MoneyKrw expectedReversalAccounted = vouchers.erpSentReversal()
+			.plus(vouchers.pendingReversal());
+		return ledgerBook.ledgerOriginal().minus(expectedOriginalAccounted).abs()
+			.plus(ledgerBook.ledgerManualAdjustment().minus(expectedManualAdjustmentAccounted).abs())
+			.plus(ledgerBook.ledgerPartialRefund().minus(expectedPartialRefundAccounted).abs())
+			.plus(ledgerBook.ledgerReversal().minus(expectedReversalAccounted).abs());
 	}
 
 	private static EvaluationOutcome classifyEvaluationOutcome(EvaluationContext context) {
@@ -178,6 +203,7 @@ public final class ReconciliationSnapshot {
 		details.put("dailySettlementProjectionDiscrepancyKrw", ledgerBook.dailySettlementProjectionDiscrepancy().amountKrw());
 		details.put("ledgerVsErpDiscrepancyKrw", metrics.ledgerVsErpNetDiff().amountKrw());
 		details.put("ledgerVsErpGrossDriftKrw", metrics.ledgerVsErpGrossDrift().amountKrw());
+		details.put("unexplainedLedgerVsErpDriftKrw", metrics.unexplainedLedgerVsErpDrift().amountKrw());
 		details.put("ledgerOriginalKrw", ledgerBook.ledgerOriginal().amountKrw());
 		details.put("ledgerAdjustmentKrw", metrics.ledgerAdjustmentTotal().amountKrw());
 		details.put("ledgerManualAdjustmentKrw", ledgerBook.ledgerManualAdjustment().amountKrw());
@@ -193,6 +219,7 @@ public final class ReconciliationSnapshot {
 		details.put("stalePendingVoucherCount", vouchers.stalePendingCount());
 		details.put("failedVoucherCount", vouchers.failedCount());
 		details.put("deadLetterVoucherCount", vouchers.deadLetterCount());
+		details.put("deadLetterOutboxCount", vouchers.deadLetterOutboxCount());
 		details.put("unvoucheredOriginalCount", vouchers.unvoucheredOriginalCount());
 		details.put("reasonCode", outcome.reasonCode());
 		details.put("alertable", outcome.alertable());
@@ -253,24 +280,70 @@ public final class ReconciliationSnapshot {
 		MoneyKrw erpSentManualAdjustment,
 		MoneyKrw erpSentPartialRefund,
 		MoneyKrw erpSentReversal,
+		MoneyKrw pendingOriginal,
+		MoneyKrw pendingManualAdjustment,
+		MoneyKrw pendingPartialRefund,
+		MoneyKrw pendingReversal,
+		MoneyKrw unvoucheredOriginalAmount,
 		int pendingCount,
 		int stalePendingCount,
 		int failedCount,
 		int deadLetterCount,
+		int deadLetterOutboxCount,
 		int unvoucheredOriginalCount
 	) {
+		public VoucherDispatchSummary(
+			MoneyKrw erpSentOriginal,
+			MoneyKrw erpSentManualAdjustment,
+			MoneyKrw erpSentPartialRefund,
+			MoneyKrw erpSentReversal,
+			int pendingCount,
+			int stalePendingCount,
+			int failedCount,
+			int deadLetterCount,
+			int unvoucheredOriginalCount
+		) {
+			this(
+				erpSentOriginal,
+				erpSentManualAdjustment,
+				erpSentPartialRefund,
+				erpSentReversal,
+				MoneyKrw.ZERO,
+				MoneyKrw.ZERO,
+				MoneyKrw.ZERO,
+				MoneyKrw.ZERO,
+				MoneyKrw.ZERO,
+				pendingCount,
+				stalePendingCount,
+				failedCount,
+				deadLetterCount,
+				0,
+				unvoucheredOriginalCount
+			);
+		}
+
 		public VoucherDispatchSummary {
 			Objects.requireNonNull(erpSentOriginal, "erpSentOriginal must not be null");
 			Objects.requireNonNull(erpSentManualAdjustment, "erpSentManualAdjustment must not be null");
 			Objects.requireNonNull(erpSentPartialRefund, "erpSentPartialRefund must not be null");
 			Objects.requireNonNull(erpSentReversal, "erpSentReversal must not be null");
+			Objects.requireNonNull(pendingOriginal, "pendingOriginal must not be null");
+			Objects.requireNonNull(pendingManualAdjustment, "pendingManualAdjustment must not be null");
+			Objects.requireNonNull(pendingPartialRefund, "pendingPartialRefund must not be null");
+			Objects.requireNonNull(pendingReversal, "pendingReversal must not be null");
+			Objects.requireNonNull(unvoucheredOriginalAmount, "unvoucheredOriginalAmount must not be null");
 			validateVoucherCounts(
-				pendingCount, stalePendingCount, failedCount, deadLetterCount, unvoucheredOriginalCount
+				pendingCount,
+				stalePendingCount,
+				failedCount,
+				deadLetterCount,
+				deadLetterOutboxCount,
+				unvoucheredOriginalCount
 			);
 		}
 
 		boolean hasDispatchFailureOrStalePending() {
-			return failedCount > 0 || deadLetterCount > 0 || stalePendingCount > 0;
+			return failedCount > 0 || deadLetterCount > 0 || stalePendingCount > 0 || deadLetterOutboxCount > 0;
 		}
 
 		private static void validateVoucherCounts(
@@ -278,13 +351,14 @@ public final class ReconciliationSnapshot {
 			int stalePendingCount,
 			int failedCount,
 			int deadLetterCount,
+			int deadLetterOutboxCount,
 			int unvoucheredOriginalCount
 		) {
-			boolean anyNegative = pendingCount < 0
-				|| stalePendingCount < 0
-				|| failedCount < 0
-				|| deadLetterCount < 0;
-			if (anyNegative || unvoucheredOriginalCount < 0 || stalePendingCount > pendingCount) {
+			int minimumCount = Math.min(
+				Math.min(Math.min(pendingCount, stalePendingCount), Math.min(failedCount, deadLetterCount)),
+				Math.min(deadLetterOutboxCount, unvoucheredOriginalCount)
+			);
+			if (minimumCount < 0 || stalePendingCount > pendingCount) {
 				throw new IllegalArgumentException(
 					"Voucher counts must be non-negative and stalePending <= pending"
 				);
@@ -313,6 +387,7 @@ public final class ReconciliationSnapshot {
 		MoneyKrw platformVsLedgerDiscrepancy,
 		MoneyKrw ledgerVsErpNetDiff,
 		MoneyKrw ledgerVsErpGrossDrift,
+		MoneyKrw unexplainedLedgerVsErpDrift,
 		MoneyKrw discrepancy
 	) {
 	}

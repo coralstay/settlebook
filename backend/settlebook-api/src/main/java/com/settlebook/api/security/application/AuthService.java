@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 정산·회계 API의 무차별 대입·타이밍 기반 계정 열거·세션 탈취를 차단하면서, 로그인 오케스트레이션·
 //   2차 인증 검증(SecondFactorVerificationService)·세션 토큰 회전(SessionTokenService)을 단일 책임으로 분리해
@@ -30,6 +30,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
@@ -114,6 +115,10 @@ public class AuthService {
 			throw new BadCredentialsException("Invalid credentials");
 		}
 
+		PasswordSnapshot verifiedPasswordSnapshot = new PasswordSnapshot(
+			user.getPasswordHash(),
+			user.getPasswordChangedAt()
+		);
 		verifyPrimaryCredentials(user, rawPassword, currentInstant);
 		MfaVerificationOutcome mfaOutcome = secondFactorService.verifySecondFactorIfEnabled(
 			user,
@@ -122,16 +127,23 @@ public class AuthService {
 			currentInstant
 		);
 		UUID familyId = UUID.randomUUID();
-		AuthTokens issuedTokens = commitSuccessfulLogin(
+		CommittedLoginResult committedLogin = commitSuccessfulLogin(
 			user.getId(),
 			familyId,
+			verifiedPasswordSnapshot,
 			mfaOutcome,
 			clientIp,
 			userAgentSummary,
 			currentInstant
 		);
-		recordSuccessfulLoginAuditAndPublishEvent(user, familyId, mfaOutcome, anonymousVisitorId, currentInstant);
-		return issuedTokens;
+		recordSuccessfulLoginAuditAndPublishEvent(
+			user,
+			familyId,
+			committedLogin.remainingBackupCodeCount(),
+			anonymousVisitorId,
+			currentInstant
+		);
+		return committedLogin.tokens();
 	}
 
 	public AuthTokens refresh(String rawRefreshToken) {
@@ -169,61 +181,88 @@ public class AuthService {
 		}
 	}
 
-	private AuthTokens commitSuccessfulLogin(
+	private CommittedLoginResult commitSuccessfulLogin(
 		UUID userId,
 		UUID familyId,
+		PasswordSnapshot verifiedPasswordSnapshot,
 		MfaVerificationOutcome mfaOutcome,
 		@Nullable String clientIp,
 		@Nullable String userAgentSummary,
 		Instant currentInstant
 	) {
-		AuthTokens issuedTokens = transactionTemplate.execute(status -> {
+		CommittedLoginResult committed = transactionTemplate.execute(status -> {
+			sessionTokenService.acquireSharedUserSessionLock(userId);
 			UserEntity lockedUser = userRepository.findForUpdateById(userId)
 				.orElseThrow(() -> new BadCredentialsException("Invalid credentials"));
-			if (lockedUser.isLockedAt(currentInstant) || !lockedUser.isEnabled()) {
-				throw new BadCredentialsException("Invalid credentials");
-			}
+			assertUserEligibleAndCredentialsUnchanged(lockedUser, verifiedPasswordSnapshot, currentInstant);
 			lockedUser.resetLoginLockout(currentInstant);
-			applyVerifiedMfaState(lockedUser, mfaOutcome, currentInstant);
+			Integer remainingBackupCodes = applyVerifiedMfaState(lockedUser, mfaOutcome, currentInstant);
 			userRepository.saveAndFlush(lockedUser);
-			return sessionTokenService.issueSessionTokens(
+			AuthTokens tokens = sessionTokenService.issueSessionTokens(
 				lockedUser,
 				familyId,
 				clientIp,
 				userAgentSummary,
 				currentInstant
 			);
+			return new CommittedLoginResult(tokens, remainingBackupCodes);
 		});
-		if (issuedTokens == null) {
+		if (committed == null) {
 			throw new IllegalStateException("Failed to persist session refresh token");
 		}
-		return issuedTokens;
+		return committed;
 	}
 
-	private void applyVerifiedMfaState(
+	private void assertUserEligibleAndCredentialsUnchanged(
+		UserEntity lockedUser,
+		PasswordSnapshot verifiedPasswordSnapshot,
+		Instant currentInstant
+	) {
+		boolean isIneligible = lockedUser.isLockedAt(currentInstant)
+			|| !lockedUser.isEnabled()
+			|| !sessionTokenService.isTenantActive(lockedUser.getTenantId());
+		boolean credentialsRotatedConcurrently = !Objects.equals(lockedUser.getPasswordHash(), verifiedPasswordSnapshot.passwordHash())
+			|| !Objects.equals(lockedUser.getPasswordChangedAt(), verifiedPasswordSnapshot.passwordChangedAt());
+		if (isIneligible || credentialsRotatedConcurrently) {
+			throw new BadCredentialsException("Invalid credentials");
+		}
+	}
+
+	private @Nullable Integer applyVerifiedMfaState(
 		UserEntity lockedUser,
 		MfaVerificationOutcome mfaOutcome,
 		Instant currentInstant
 	) {
-		if (mfaOutcome.verifiedStep() != null) {
-			if (lockedUser.getTotpLastUsedStep() != null
-				&& mfaOutcome.verifiedStep() <= lockedUser.getTotpLastUsedStep()) {
-				throw new BadCredentialsException("Invalid credentials");
-			}
-			lockedUser.recordTotpUse(mfaOutcome.verifiedStep(), currentInstant);
+		if (lockedUser.isTotpEnabled() && !mfaOutcome.isSecondFactorVerified()) {
+			throw new MfaRequiredException("Two-factor authentication code is required");
 		}
-		if (mfaOutcome.usedBackupCode()) {
-			lockedUser.updateBackupCodesHash(
-				secondFactorService.serializeBackupCodeHashes(mfaOutcome.remainingBackupCodes()),
+		if (mfaOutcome.verifiedStep() != null) {
+			applyTotpStepUnderLock(lockedUser, mfaOutcome.verifiedStep(), currentInstant);
+		}
+		if (mfaOutcome.verifiedBackupCode() != null) {
+			return secondFactorService.consumeBackupCodeOnLockedUser(
+				lockedUser,
+				mfaOutcome.verifiedBackupCode(),
 				currentInstant
 			);
 		}
+		return null;
+	}
+
+	private static void applyTotpStepUnderLock(UserEntity lockedUser, long verifiedStep, Instant currentInstant) {
+		if (!lockedUser.isTotpEnabled()) {
+			throw new BadCredentialsException("Invalid credentials");
+		}
+		if (lockedUser.getTotpLastUsedStep() != null && verifiedStep <= lockedUser.getTotpLastUsedStep()) {
+			throw new BadCredentialsException("Invalid credentials");
+		}
+		lockedUser.recordTotpUse(verifiedStep, currentInstant);
 	}
 
 	private void recordSuccessfulLoginAuditAndPublishEvent(
 		UserEntity user,
 		UUID familyId,
-		MfaVerificationOutcome mfaOutcome,
+		@Nullable Integer remainingBackupCodeCount,
 		@Nullable String anonymousVisitorId,
 		Instant currentInstant
 	) {
@@ -236,14 +275,14 @@ public class AuthService {
 			SecurityAuditService.OUTCOME_SUCCESS,
 			"session_family=" + familyId + ",mfa=" + user.isTotpEnabled()
 		);
-		if (mfaOutcome.usedBackupCode()) {
+		if (remainingBackupCodeCount != null) {
 			sessionTokenService.auditForUser(
 				user,
 				"AUTH_MFA_BACKUP_USED",
 				"USER",
 				user.getId().toString(),
 				SecurityAuditService.OUTCOME_SUCCESS,
-				"remaining_codes=" + mfaOutcome.remainingBackupCodes().size()
+				"remaining_codes=" + remainingBackupCodeCount
 			);
 		}
 		domainEventPublisher.publishEvent(new UserAuthenticatedEvent(
@@ -301,21 +340,30 @@ public class AuthService {
 		);
 	}
 
+	private record PasswordSnapshot(String passwordHash, @Nullable Instant passwordChangedAt) {
+	}
+
+	private record CommittedLoginResult(AuthTokens tokens, @Nullable Integer remainingBackupCodeCount) {
+	}
+
 	record MfaVerificationOutcome(
 		@Nullable Long verifiedStep,
-		boolean usedBackupCode,
-		List<String> remainingBackupCodes
+		@Nullable String verifiedBackupCode
 	) {
+		boolean isSecondFactorVerified() {
+			return verifiedStep != null || verifiedBackupCode != null;
+		}
+
 		static MfaVerificationOutcome notRequired() {
-			return new MfaVerificationOutcome(null, false, List.of());
+			return new MfaVerificationOutcome(null, null);
 		}
 
 		static MfaVerificationOutcome totpVerified(long step) {
-			return new MfaVerificationOutcome(step, false, List.of());
+			return new MfaVerificationOutcome(step, null);
 		}
 
-		static MfaVerificationOutcome backupVerified(List<String> remaining) {
-			return new MfaVerificationOutcome(null, true, remaining);
+		static MfaVerificationOutcome backupVerified(String rawBackupCode) {
+			return new MfaVerificationOutcome(null, rawBackupCode);
 		}
 	}
 

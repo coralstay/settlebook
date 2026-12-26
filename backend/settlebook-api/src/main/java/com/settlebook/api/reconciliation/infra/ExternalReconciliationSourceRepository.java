@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 2계층 외부 정본 대사 키 추출 로직을 1계층 집계와 JPA 감사 저장에서 분리해
 //   메서드 길이와 순환 복잡도를 낮춰야 한다.
@@ -47,13 +47,43 @@ public class ExternalReconciliationSourceRepository {
 
 	private final DSLContext dsl;
 
-	public Set<String> findInFlightVoucherKeysForDate(LocalDate businessDate) {
-		List<String> keys = dsl.select(ACCOUNTING_VOUCHERS.IDEMPOTENCY_KEY)
+	public Map<String, Long> findInFlightVoucherAmountsForDate(LocalDate businessDate) {
+		Field<Long> effectiveTotal = ReconciliationAggregationRepository.effectiveVoucherTotalField().as("effective_total_krw");
+		Map<String, Long> amountsByKey = new LinkedHashMap<>();
+		dsl.select(ACCOUNTING_VOUCHERS.IDEMPOTENCY_KEY, effectiveTotal)
 			.from(ACCOUNTING_VOUCHERS)
+			.join(LEDGER_ENTRIES)
+			.on(ACCOUNTING_VOUCHERS.LEDGER_ENTRY_ID.eq(LEDGER_ENTRIES.ID)
+				.and(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(LEDGER_ENTRIES.BUSINESS_DATE)))
 			.where(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(businessDate))
 			.and(ACCOUNTING_VOUCHERS.STATUS.in(VoucherStatus.PENDING.name(), VoucherStatus.FAILED.name()))
-			.fetch(ACCOUNTING_VOUCHERS.IDEMPOTENCY_KEY);
-		return Set.copyOf(keys);
+			.fetch()
+			.forEach(record -> amountsByKey.put(
+				record.get(ACCOUNTING_VOUCHERS.IDEMPOTENCY_KEY).trim(),
+				record.get(effectiveTotal)
+			));
+		return Map.copyOf(amountsByKey);
+	}
+
+	public Map<String, Long> findVoucherAmountsByIdempotencyKeys(LocalDate businessDate, Set<String> idempotencyKeys) {
+		if (idempotencyKeys == null || idempotencyKeys.isEmpty()) {
+			return Map.of();
+		}
+		Field<Long> effectiveTotal = ReconciliationAggregationRepository.effectiveVoucherTotalField().as("effective_total_krw");
+		Map<String, Long> amountsByKey = new LinkedHashMap<>();
+		dsl.select(ACCOUNTING_VOUCHERS.IDEMPOTENCY_KEY, effectiveTotal)
+			.from(ACCOUNTING_VOUCHERS)
+			.join(LEDGER_ENTRIES)
+			.on(ACCOUNTING_VOUCHERS.LEDGER_ENTRY_ID.eq(LEDGER_ENTRIES.ID)
+				.and(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(LEDGER_ENTRIES.BUSINESS_DATE)))
+			.where(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(businessDate))
+			.and(ACCOUNTING_VOUCHERS.IDEMPOTENCY_KEY.in(idempotencyKeys))
+			.fetch()
+			.forEach(record -> amountsByKey.put(
+				record.get(ACCOUNTING_VOUCHERS.IDEMPOTENCY_KEY).trim(),
+				record.get(effectiveTotal)
+			));
+		return Map.copyOf(amountsByKey);
 	}
 
 	public List<ExternalReconciliationEvaluator.InternalOrderRecord> findOrderKeysForDate(LocalDate businessDate) {
