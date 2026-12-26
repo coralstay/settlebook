@@ -1,31 +1,31 @@
 ---
-title: 02. JPA 쓰기·jOOQ 읽기 분리 · V1~V21 스키마 · 행 수준 보안
-description: 'Command-Query Responsibility Segregation(JPA 쓰기 + jOOQ 읽기), Flyway V1~V21, PostgreSQL 18 행 수준 보안, 49개 ArchUnit 경계 규칙 해부'
+title: 02. JPA 쓰기·jOOQ 읽기 분리 · V1~V22 스키마 · 행 수준 보안
+description: 'Command-Query Responsibility Segregation(JPA 쓰기 + jOOQ 읽기), Flyway V1~V22, PostgreSQL 18 행 수준 보안·커버링 인덱스·DEFAULT 파티션 격리 및 54개 ArchUnit 경계 규칙 해부'
 authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-25'
-updated_date: '2026-12-25'
+updated_date: '2026-12-27'
 ---
 
-# 02. JPA 쓰기와 jOOQ 읽기 분리 · V1~V21 스키마 · 행 수준 보안
+# 02. JPA 쓰기와 jOOQ 읽기 분리 · V1~V22 스키마 · 행 수준 보안
 
-> Command-Query Responsibility Segregation (명령-조회 책임 분리: JPA 쓰기 + jOOQ 읽기), PostgreSQL 18 다중 테넌트 행 수준 보안(Row-Level Security), Flyway V1~V21 스키마 진화 및 ArchUnit 경계 규칙을 역추적한다.
+> Command-Query Responsibility Segregation (명령-조회 책임 분리: JPA 쓰기 + jOOQ 읽기), PostgreSQL 18 다중 테넌트 행 수준 보안(Row-Level Security), Flyway V1~V22 스키마 진화 및 ArchUnit 경계 규칙을 역추적한다.
 
 ---
 
 ## 영속성 아키텍처 불변식 4원칙
 
 1. **쓰기 경로(Command)**: Jakarta Persistence API (JPA) 애그리거트 루트(`domain/**`)를 통해 도메인 상태 전이 메서드와 `@Version` 낙관적 잠금(Optimistic Locking)으로 변경한다.
-2. **읽기·집계 경로(Query)**: jOOQ 타입 안전 SQL(`DSLContext`)로 필요한 컬럼만 프로젝션하고, 월별 파티션 원장은 `OFFSET` 대신 키셋 페이지네이션(Keyset Pagination)으로 조회한다.
+2. **읽기·집계 경로(Query)**: jOOQ 타입 안전 SQL(`DSLContext`)로 필요한 컬럼만 프로젝션하고, 월별 파티션 원장은 `OFFSET` 대신 키셋 페이지네이션(Keyset Pagination)으로 조회한다. `UxAnalyticsRepository`는 JVM 힙 `NOT IN` 목록 대신 단일 패스 커버링 인덱스(`V22`) + `REPEATABLE READ` 읽기 전용 트랜잭션으로 집계한다.
 3. **추가 전용(Append-Only) 원장 보호**: `ledger_entries`, `ledger_lines`, `order_refund_events`, `order_cancellation_events`, `security_audit_logs`, `ux_telemetry_events`는 데이터베이스 트리거와 `@Immutable`로 `UPDATE`/`DELETE`를 차단한다.
-4. **Cloud SQL `rolbypassrls = false` 호환성**: 비슈퍼유저 운영 데이터베이스 계정에서도 마이그레이션 백필이 통과하도록 `V12`·`V20`에서 테넌트별 `set_config('app.current_tenant_id', ...)` 루프를 사용한다.
+4. **Cloud SQL `rolbypassrls = false` 및 Managed Connection Pooling(`6432`) 호환성**: 비슈퍼유저 운영 데이터베이스 계정에서도 마이그레이션 백필(`V12`·`V20`)과 `DEFAULT` 파티션 감시·격리(`V22`)가 통과하고, PgJDBC `StartupMessage options` 없이도 `database_flags`·역할 기본값·트랜잭션 로컬 `set_config`로 `statement_timeout`/`lock_timeout`을 강제한다.
 
 ---
 
 ## 의존성 역추적 순서 (1단계 -> 5단계)
 
-### 1단계: Flyway 데이터베이스 스키마 진화 (`V1` -> `V21`)
+### 1단계: Flyway 데이터베이스 스키마 진화 (`V1` -> `V22`)
 
 | 마이그레이션 | 파일 | 핵심 설계 포인트 |
 | :--- | :--- | :--- |
@@ -37,6 +37,7 @@ updated_date: '2026-12-25'
 | V13 ~ V16 | [V13__ux_analytics_and_ab_experiments.sql](../../backend/settlebook-api/src/main/resources/db/migration/V13__ux_analytics_and_ab_experiments.sql) · [V14__experiment_rollout_overrides.sql](../../backend/settlebook-api/src/main/resources/db/migration/V14__experiment_rollout_overrides.sql) · [V15__ux_telemetry_retention_policy.sql](../../backend/settlebook-api/src/main/resources/db/migration/V15__ux_telemetry_retention_policy.sql) · [V16__tenant_ab_experiments_registry.sql](../../backend/settlebook-api/src/main/resources/db/migration/V16__tenant_ab_experiments_registry.sql) | 추가 전용 UX 텔레메트리, 런타임 A/B 롤아웃 제어, 90일 보존 주기 정리, 테넌트별 실험 레지스트리 |
 | V17 ~ V20 | [V17__acquisition_attribution_and_visitor_stitching.sql](../../backend/settlebook-api/src/main/resources/db/migration/V17__acquisition_attribution_and_visitor_stitching.sql) · [V18__experiment_exposure_and_payload_config.sql](../../backend/settlebook-api/src/main/resources/db/migration/V18__experiment_exposure_and_payload_config.sql) · [V19__tenant_ui_profiles_and_feature_entitlements.sql](../../backend/settlebook-api/src/main/resources/db/migration/V19__tenant_ui_profiles_and_feature_entitlements.sql) · [V20__order_cancellation_events.sql](../../backend/settlebook-api/src/main/resources/db/migration/V20__order_cancellation_events.sql) | 유입 터치·신원 연결, 2단계 노출 및 JSONB 슬롯 설정, 테넌트 UI 프로필, 불변 주문 취소 원천 테이블 |
 | V21 | [V21__cache_version_epochs.sql](../../backend/settlebook-api/src/main/resources/db/migration/V21__cache_version_epochs.sql) | Tier 0 서버리스 `$0` 일관성을 위한 8바이트 캐시 버전 에포크 테이블 + `FORCE RLS` |
+| V22 | [V22__pg_scale_indexes_partition_poison_guard_and_role_hardening.sql](../../backend/settlebook-api/src/main/resources/db/migration/V22__pg_scale_indexes_partition_poison_guard_and_role_hardening.sql) | 스케일 복합·커버링 인덱스 4종, Cloud SQL `FORCE RLS` 호환 `DEFAULT` 파티션 오염 격리(`EXCEPTION WHEN check_violation`) 및 감시 함수(`count_default_partition_rows` · `is_app_role_overprivileged`), `settlebook_app` 최소 권한·역할 기본 타임아웃 |
 
 ### 2단계: 테넌트 트랜잭션 실행기와 JPA 애그리거트 기반 (`tenancy/`, `domain/`)
 

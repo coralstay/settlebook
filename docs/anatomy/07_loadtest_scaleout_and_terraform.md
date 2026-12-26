@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-25'
-updated_date: '2026-12-26'
+updated_date: '2026-12-27'
 ---
 
 # 07. k6 실부하 테스트 · 스케일아웃 지표 · Tier 0/1/2 Terraform 인프라
@@ -57,9 +57,9 @@ updated_date: '2026-12-26'
 
 | 순서 | 파일 | 핵심 설계 포인트 |
 | :--- | :--- | :--- |
-| 2-1 | [variables.tf](../../infra/terraform/variables.tf) · [checks.tf](../../infra/terraform/checks.tf) · [cloudrun.tf](../../infra/terraform/cloudrun.tf) · [valkey.tf](../../infra/terraform/valkey.tf) | `Tier 0($0~$10)/Tier 1(HA)/Tier 2(Enterprise Plus)` 선언적 프리셋, Memorystore Valkey `PRIMARY`/`DISCOVERY` 엔드포인트 필터 + 관리형 사설 CA PEM·클러스터 환경변수 자동 주입 |
-| 2-2 | [monitoring.tf](../../infra/terraform/monitoring.tf) · [evaluate_capacity_tier.py](../../scripts/evaluate_capacity_tier.py) | 3대 핵심 지표 알람 및 비용 예산·히스테리시스 기반 양방향 승격(5분)/강등(24시간~7일) 판정 CLI |
-| 2-3 | [gcp_stack.tftest.hcl](../../infra/terraform/tests/gcp_stack.tftest.hcl) · [check_cost_guardrails.py](../../infra/terraform/check_cost_guardrails.py) | 오프라인 Terraform **16종** 단위 테스트(`Tier 0/1/2`·Valkey 사설 CA/Cluster·CDN 포함) 및 월 실부담 `$10` 상한 비용 가드레일 |
+| 2-1 | [variables.tf](../../infra/terraform/variables.tf) · [checks.tf](../../infra/terraform/checks.tf) · [cloudrun.tf](../../infra/terraform/cloudrun.tf) · [cloudsql.tf](../../infra/terraform/cloudsql.tf) · [secrets.tf](../../infra/terraform/secrets.tf) · [network.tf](../../infra/terraform/network.tf) · [valkey.tf](../../infra/terraform/valkey.tf) | `Tier 0($0~$10)/Tier 1(HA)/Tier 2(Enterprise Plus)` 선언적 프리셋, `Tier 2` 포트 `6432` 관리형 커넥션 풀링(`prepareThreshold=0`) + 포트 `5432` Flyway 분리 + 서버 `database_flags` 타임아웃, WAF 활성 시 `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER` 봉쇄, `api<->simulator` OIDC 신원 토큰 상호 권한, 외부 ERP/OTLP 전용 조건부 Cloud NAT |
+| 2-2 | [monitoring.tf](../../infra/terraform/monitoring.tf) · [iam_wif.tf](../../infra/terraform/iam_wif.tf) · [evaluate_capacity_tier.py](../../scripts/evaluate_capacity_tier.py) · [check_deploy_status.py](../../scripts/check_deploy_status.py) | 3대 핵심 지표 알람(계층별 연결 상한 동적 반영), `ci_drift_readonly` Memorystore/PSC 읽기 권한, 비용 예산·히스테리시스 양방향 판정 및 `--capacity-tier`/`--public-url` 라이브 검증 |
+| 2-3 | [gcp_stack.tftest.hcl](../../infra/terraform/tests/gcp_stack.tftest.hcl) · [check_cost_guardrails.py](../../infra/terraform/check_cost_guardrails.py) · [deploy-cloudrun.yml](../../.github/workflows/deploy-cloudrun.yml) · [ingress.yaml](../../deploy/helm/settlebook-web/templates/ingress.yaml) | 오프라인 Terraform **16종** 단위 테스트(`6432`/`5432` 분리·WAF 인그레스·NAT·OIDC 포함), 상용 전환 후 `demo` 프로필 덮어쓰기·공유 DB 프리뷰 차단, GKE GCE LB `RemoteIpValve` 신뢰 대역·`/sim` 우회 제거·`/api/labs/grpc` 라우팅·Argo CD HPA `ignoreDifferences` |
 
 ### 3단계: 프로덕션 전환 사전 점검(Cutover Readiness) 및 A/B 워치독 게이트
 
@@ -82,4 +82,4 @@ make sql-guard
 ```
 
 - **확인 기준**: Terraform `fmt`/`validate`/`test`(`16/16`)/`tflint`/비용 가드레일 PASS, `scripts/` 전체 단위 테스트 PASS, 프로덕션 전환 게이트 `6/6` PASS, `sql-guard` 파괴적 SQL 0건.
-- **다음 장**: [08. 적대적 파괴 검증 16선 (비정상 경로 반증 및 Cycle 1 견고화 실험)](08_adversarial_falsification_experiments.md)
+- **다음 장**: [08. 적대적 파괴 검증 30선 (비정상 경로 반증 및 Cycle 1~3 견고화 실험)](08_adversarial_falsification_experiments.md)
