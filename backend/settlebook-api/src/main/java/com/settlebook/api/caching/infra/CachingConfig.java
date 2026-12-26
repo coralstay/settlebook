@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] Tier 0($0 서버리스)에서는 유료 분산 캐시 없이 기동하고, Tier 1(Memorystore for Valkey) 또는
 //   로컬 Valkey 컨테이너 환경에서는 설정값 1개(settlebook.cache.l2.provider=valkey)로 L4b를 활성화해야 한다.
@@ -39,14 +39,25 @@ import org.springframework.context.annotation.Configuration;
 public class CachingConfig {
 
 	@Bean
-	SharedKeyValueCachePort sharedKeyValueCachePort(
+	public SharedKeyValueCachePort sharedKeyValueCachePort(
 		@Value("${settlebook.cache.l2.provider:none}") String provider,
 		@Value("${settlebook.cache.l2.uri:redis://localhost:6379}") String uri,
 		@Value("${settlebook.cache.l2.command-timeout-ms:50}") long commandTimeoutMillis,
-		@Value("${settlebook.cache.l2.invalidation-channel:settlebook:cache:inv}") String invalidationChannel
+		@Value("${settlebook.cache.l2.invalidation-channel:settlebook:cache:inv}") String invalidationChannel,
+		@Value("${settlebook.cache.l2.cluster-enabled:false}") boolean clusterEnabled,
+		@Value("${settlebook.cache.l2.ca-cert-pem:}") String caCertPem
 	) {
 		if ("valkey".equals(provider.trim().toLowerCase(Locale.ROOT))) {
-			return new ValkeySharedKeyValueCacheAdapter(uri, commandTimeoutMillis, invalidationChannel);
+			if (uri == null || uri.isBlank()) {
+				log.error(
+					"settlebook.cache.l2.provider=valkey requires non-blank settlebook.cache.l2.uri; "
+						+ "failing open to NoOpSharedKeyValueCacheAdapter"
+				);
+				return new NoOpSharedKeyValueCacheAdapter();
+			}
+			return new ValkeySharedKeyValueCacheAdapter(
+				uri, commandTimeoutMillis, invalidationChannel, clusterEnabled, caCertPem
+			);
 		}
 		return new NoOpSharedKeyValueCacheAdapter();
 	}
