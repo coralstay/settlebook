@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] JSONB 페이로드 직렬화/역직렬화와 기본 카탈로그·커스텀 실험 뷰 매핑 로직을 TenantExperimentRegistryService에서
 //   분리해 파일 크기와 책임을 명확히 낮춰야 한다.
@@ -18,9 +18,11 @@ package com.settlebook.api.analytics.application;
 import com.settlebook.api.analytics.infra.persistence.ExperimentRolloutOverrideEntity;
 import com.settlebook.api.analytics.infra.persistence.TenantAbExperimentEntity;
 import com.settlebook.api.feature.domain.FeatureFlagDefinition;
+import com.settlebook.api.feature.domain.TenantExperimentRegistryLookup.TenantExperimentDescriptor;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -37,8 +39,20 @@ class TenantExperimentPayloadCodec {
 
 	private static final TypeReference<Map<String, String>> STRING_MAP_TYPE = new TypeReference<>() {
 	};
+	private static final TypeReference<List<TenantExperimentDescriptor>> EXPERIMENT_DESCRIPTOR_LIST_TYPE =
+		new TypeReference<>() {
+		};
 
 	private final ObjectMapper objectMapper;
+
+	String serializeExperimentDescriptors(List<TenantExperimentDescriptor> descriptors) {
+		return objectMapper.writeValueAsString(descriptors);
+	}
+
+	List<TenantExperimentDescriptor> deserializeExperimentDescriptors(String rawJson) {
+		List<TenantExperimentDescriptor> parsed = objectMapper.readValue(rawJson, EXPERIMENT_DESCRIPTOR_LIST_TYPE);
+		return parsed == null ? List.of() : List.copyOf(parsed);
+	}
 
 	String serializePayloadMap(@Nullable Map<String, String> payloadMap) {
 		if (payloadMap == null || payloadMap.isEmpty()) {
