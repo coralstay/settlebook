@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-20'
+# updated_date: '2026-12-26'
 # ---
 
 spring:
@@ -16,7 +16,7 @@ spring:
       idle-timeout: 60000
       max-lifetime: 240000
       keepalive-time: 0
-      connection-timeout: 15000
+      connection-timeout: ${HIKARI_CONNECTION_TIMEOUT_MS:1000}
       data-source-properties:
         connectTimeout: 10
         socketTimeout: 25

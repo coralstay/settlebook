@@ -5,10 +5,13 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-20'
+# updated_date: '2026-12-26'
 # ---
 
 spring:
+  datasource:
+    hikari:
+      connection-timeout: ${HIKARI_CONNECTION_TIMEOUT_MS:1000}
   flyway:
     user:
     password:
