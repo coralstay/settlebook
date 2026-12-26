@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-26'
 // ---
 // [왜] ExternalReconciliationEvaluator의 6종 차집합 판정과 중복 키 검출(C1)·명시적 빈 플랫폼 명세서 검증(H8)·
 //   원인 코드·경보 플래그 분기에서 변이(PIT)가 살아남지 않도록 외부 I/O 없는 순수 단위 테스트로 검증해야 한다.
@@ -208,5 +208,38 @@ class ExternalReconciliationEvaluatorUnitTest {
 		))
 			.isInstanceOf(IllegalArgumentException.class)
 			.hasMessageContaining("reasonCodes");
+	}
+
+	@Test
+	void verifiesInFlightExternalVoucherAmountsInsteadOfBlindlySkippingDrift() {
+		var inFlightMatched = ExternalReconciliationEvaluator.evaluate(new ExternalReconciliationInput(
+			DAY,
+			runView("MISMATCHED", "PIPELINE_IN_FLIGHT", false),
+			List.of(),
+			false,
+			List.of(),
+			List.of(),
+			List.of(new ExternalErpVoucherSnapshot("ERP-9", "VCH:INFLIGHT", DAY, "ORIGINAL", 25_000L)),
+			Map.of("VCH:INFLIGHT", 25_000L)
+		));
+		assertThat(inFlightMatched.alertable()).isFalse();
+		assertThat(inFlightMatched.orphanInExternalErpVouchers()).isEmpty();
+		assertThat(inFlightMatched.erpAmountDriftVouchers()).isEmpty();
+
+		var inFlightDrifted = ExternalReconciliationEvaluator.evaluate(new ExternalReconciliationInput(
+			DAY,
+			runView("MISMATCHED", "PIPELINE_IN_FLIGHT", false),
+			List.of(),
+			false,
+			List.of(),
+			List.of(),
+			List.of(new ExternalErpVoucherSnapshot("ERP-9", "VCH:INFLIGHT", DAY, "ORIGINAL", 19_000L)),
+			Map.of("VCH:INFLIGHT", 25_000L)
+		));
+		assertThat(inFlightDrifted.status()).isEqualTo("MISMATCHED");
+		assertThat(inFlightDrifted.alertable()).isTrue();
+		assertThat(inFlightDrifted.orphanInExternalErpVouchers()).isEmpty();
+		assertThat(inFlightDrifted.erpAmountDriftVouchers())
+			.containsExactly("VCH:INFLIGHT (external=19000, internal=25000)");
 	}
 }

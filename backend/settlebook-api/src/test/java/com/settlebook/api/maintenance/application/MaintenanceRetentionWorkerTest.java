@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 스케줄러 또는 서버리스 관리자 유지보수 API(POST /api/v1/admin/maintenance/retention) 실행 중
 //   일부 정리 단계가 실패하더라도 나머지 단계와 파티션 점검이 계속 수행되고 구조화된 요약이 반환되어야 한다.
@@ -63,7 +63,7 @@ class MaintenanceRetentionWorkerTest {
 		UUID tenantId = UUID.randomUUID();
 		when(repo.purgeExpiredRefreshTokensBatch(any(), any(), anyInt()))
 			.thenThrow(new RuntimeException("transient lock timeout"));
-		when(repo.findActiveTenantIds()).thenReturn(List.of(tenantId));
+		when(repo.findAllTenantIds()).thenReturn(List.of(tenantId));
 		when(tenantTx.executeAsTenant(eq(tenantId), any())).thenAnswer(inv -> {
 			@SuppressWarnings("unchecked")
 			Supplier<Integer> action = inv.getArgument(1);

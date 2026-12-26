@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 영속성·스프링 컨텍스트 없이 순수 자바만으로 풍부한 도메인 객체가 스스로 불변식과 상태 전이 규칙을 지키는지 즉각 검증하고,
 //   PIT 변이 테스트 및 JaCoCo 분기 커버리지(80%+) 기준에서 경계 조건·부정 분기·복원 경로의 빈틈을 제거한다.
@@ -508,6 +508,41 @@ class DomainModelInvariantTest {
 		assertThat(withPending.isMismatched()).isTrue();
 		assertThat(withFailed.isMismatched()).isTrue();
 		assertThat(withDeadLetter.isMismatched()).isTrue();
+
+		// Unexplained ledger-vs-ERP drift MUST raise alertable LEDGER_ERP_AMOUNT_DRIFT even when 1 fresh pending voucher exists
+		ReconciliationSnapshot maskedDriftCaught = ReconciliationSnapshot.evaluate(
+			new ReconciliationSnapshot.ReconciliationEvaluationCommand(
+				new ReconciliationSnapshot.ReconciliationScope(UUID.randomUUID(), tenantId, bizDate, now),
+				new ReconciliationSnapshot.LedgerBookSummary(
+					MoneyKrw.of(110_000L), MoneyKrw.of(110_000L),
+					MoneyKrw.of(110_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO
+				),
+				new ReconciliationSnapshot.VoucherDispatchSummary(
+					MoneyKrw.of(50_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO,
+					MoneyKrw.of(10_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO,
+					1, 0, 0, 0, 0, 0
+				)
+			)
+		);
+		assertThat(maskedDriftCaught.reasonCode()).isEqualTo("LEDGER_ERP_AMOUNT_DRIFT");
+		assertThat(maskedDriftCaught.alertable()).isTrue();
+		assertThat(maskedDriftCaught.details()).containsEntry("unexplainedLedgerVsErpDriftKrw", 50_000L);
+
+		// Dead-letter outbox event MUST raise alertable ERP_DISPATCH_FAILED immediately
+		ReconciliationSnapshot deadLetterOutbox = ReconciliationSnapshot.evaluate(
+			new ReconciliationSnapshot.ReconciliationEvaluationCommand(
+				new ReconciliationSnapshot.ReconciliationScope(UUID.randomUUID(), tenantId, bizDate, now),
+				balancedBook,
+				new ReconciliationSnapshot.VoucherDispatchSummary(
+					MoneyKrw.of(90_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO,
+					MoneyKrw.of(10_000L), MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO, MoneyKrw.ZERO,
+					1, 0, 0, 0, 1, 0
+				)
+			)
+		);
+		assertThat(deadLetterOutbox.reasonCode()).isEqualTo("ERP_DISPATCH_FAILED");
+		assertThat(deadLetterOutbox.alertable()).isTrue();
+		assertThat(deadLetterOutbox.details()).containsEntry("deadLetterOutboxCount", 1);
 	}
 
 	@Test

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 외부 회계 시스템 일시 장애 시 PubSubVoucherSubscriber가 FAILED 전표를 조기 ack해 유실하던 결함과,
 //   단일 고객사 400 오류가 공유 회로 차단기를 열던 이웃 소음 장애가 회귀하지 않도록 단위 수준에서 고정 검증한다.
@@ -63,11 +63,20 @@ class PubSubVoucherSubscriberTest {
 
 		when(dispatchService.dispatch(tenantId, voucherId))
 			.thenReturn(new VoucherDispatchService.DispatchOutcome(voucherId, "FAILED", null, "503"))
+			.thenReturn(new VoucherDispatchService.DispatchOutcome(
+				voucherId, "FAILED", null, "CIRCUIT_BREAKER_OPEN: CircuitBreaker 'accountingErp' is OPEN"
+			))
+			.thenReturn(new VoucherDispatchService.DispatchOutcome(
+				voucherId, "FAILED", null, "ERP_BULKHEAD_SATURATED: max concurrent ERP calls reached"
+			))
 			.thenReturn(new VoucherDispatchService.DispatchOutcome(voucherId, "SENT", "ERP-001", null))
 			.thenReturn(new VoucherDispatchService.DispatchOutcome(voucherId, "DEAD_LETTER", null, "max attempts"));
 
-		// Transient FAILED -> MUST return false (NACK) for Pub/Sub exponential backoff retry
+		// Transient HTTP 503 FAILED -> MUST return false (NACK) for Pub/Sub exponential backoff retry
 		assertThat(subscriber.processMessagePayload(validJson, "msg-1")).isFalse();
+		// CircuitBreaker OPEN & Bulkhead deferrals -> MUST return true (ACK) to prevent 5x Pub/Sub DLT storm
+		assertThat(subscriber.processMessagePayload(validJson, "msg-1b")).isTrue();
+		assertThat(subscriber.processMessagePayload(validJson, "msg-1c")).isTrue();
 		// Terminal SENT -> MUST return true (ACK)
 		assertThat(subscriber.processMessagePayload(validJson, "msg-2")).isTrue();
 		// Terminal DEAD_LETTER -> MUST return true (ACK)
