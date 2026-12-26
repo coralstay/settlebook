@@ -39,7 +39,6 @@
       "synthetic_probe_rounds": 0,
       "probes": [],
       "extra_env_vars": {
-        "SPRING_PROFILES_ACTIVE": "serverless,demo",
         "SETTLEBOOK_ENVIRONMENT": "prod"
       }
     },
@@ -58,13 +57,13 @@
           "timeout_seconds": 45
         },
         {
-          "path": "/v3/api-docs",
+          "path": "/healthz",
           "method": "GET",
           "expected_status": 200,
           "timeout_seconds": 45
         },
         {
-          "path": "/sim/chaos",
+          "path": "/.well-known/jwks.json",
           "method": "GET",
           "expected_status": 200,
           "timeout_seconds": 45

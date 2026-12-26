@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-27'
 # ---
 # [왜] Infracost는 저장소 Terraform 코드만 정적 분석하므로, 실제 Google Cloud 계정에 삭제되지 않고 남은
 #   Google Kubernetes Engine 클러스터·전역 고정 주소·로드밸런서·고빈도 스케줄러 같은 고아 과금 자원과
@@ -34,7 +34,12 @@ from typing import Any
 DEFAULT_PROJECT_ID = "settlebook-coralstay"
 DEFAULT_REGION = "asia-northeast3"
 DEFAULT_WEB_URL = "https://settlebook-web-nwdgfa6bwq-du.a.run.app"
-ALLOWED_DB_TIERS = {"db-f1-micro", "db-g1-small"}
+ALLOWED_DB_TIERS_BY_CAPACITY: dict[str, set[str]] = {
+    "tier0": {"db-f1-micro", "db-g1-small"},
+    "tier1": {"db-f1-micro", "db-g1-small", "db-custom-2-8192"},
+    "tier2": {"db-custom-2-8192", "db-perf-optimized-N-4"},
+}
+ALLOWED_DB_TIERS = ALLOWED_DB_TIERS_BY_CAPACITY["tier0"]
 HTTP_TIMEOUT_SECONDS = 45
 
 EXPECTED_CLOUD_RUN_INGRESS: dict[str, str] = {
@@ -42,6 +47,13 @@ EXPECTED_CLOUD_RUN_INGRESS: dict[str, str] = {
     "settlebook-api": "internal",
     "external-simulator": "internal",
 }
+ALLOWED_WEB_INGRESS_BY_CAPACITY: dict[str, set[str]] = {
+    "tier0": {"all", "internal-and-cloud-load-balancing"},
+    "tier1": {"all", "internal-and-cloud-load-balancing"},
+    "tier2": {"all", "internal-and-cloud-load-balancing"},
+}
+MANAGED_CDN_ADDRESS_NAMES = {"settlebook-frontend-cdn-ip"}
+MANAGED_CDN_FORWARDING_RULES = {"settlebook-frontend-cdn-https-rule"}
 
 
 # ---------------------------------------------------------------------------
@@ -96,6 +108,9 @@ def evaluate_deploy_status(snapshot: dict[str, Any]) -> dict[str, Any]:
     """수집된 라이브 GCP 스냅샷을 평가해 FAIL/WARN/PASS 판정과 누수 비용 추정을 반환한다."""
     failures: list[str] = []
     warnings: list[str] = []
+    capacity_tier = str(snapshot.get("capacity_tier") or "tier0").strip().lower()
+    is_tier0 = capacity_tier == "tier0"
+    allowed_db_tiers = ALLOWED_DB_TIERS_BY_CAPACITY.get(capacity_tier, ALLOWED_DB_TIERS)
 
     raw_services = snapshot.get("cloud_run_services") or []
     services = [_extract_cloud_run_summary(item) for item in raw_services]
@@ -108,11 +123,16 @@ def evaluate_deploy_status(snapshot: dict[str, Any]) -> dict[str, Any]:
             continue
         if not svc["ready"]:
             failures.append(f"Cloud Run 서비스 비정상(Ready!=True): {svc_name}")
-        if svc["min_instances"] > 0:
+        if is_tier0 and svc["min_instances"] > 0:
             failures.append(f"Cloud Run 유휴 과금 위험(min_instances={svc['min_instances']} > 0): {svc_name}")
-        if not svc["cpu_throttling"]:
+        if is_tier0 and not svc["cpu_throttling"]:
             failures.append(f"Cloud Run 상시 CPU 과금 위험(cpu_throttling=false): {svc_name}")
-        if svc["ingress"] != expected_ingress:
+        allowed_ingresses = (
+            ALLOWED_WEB_INGRESS_BY_CAPACITY.get(capacity_tier, {expected_ingress})
+            if svc_name == "settlebook-web"
+            else {expected_ingress}
+        )
+        if svc["ingress"] not in allowed_ingresses:
             failures.append(
                 f"Cloud Run 인그레스 격리 불일치({svc_name}: 실제={svc['ingress']}, 기대={expected_ingress})"
             )
@@ -124,9 +144,9 @@ def evaluate_deploy_status(snapshot: dict[str, Any]) -> dict[str, Any]:
     for db in sql_instances:
         if db["state"] != "RUNNABLE":
             failures.append(f"Cloud SQL 상태 비정상({db['name']}: {db['state']})")
-        if db["tier"] not in ALLOWED_DB_TIERS:
+        if db["tier"] not in allowed_db_tiers:
             failures.append(f"Cloud SQL 과금 상한 초과 사양({db['name']}: {db['tier']})")
-        if db["availability_type"] != "ZONAL":
+        if is_tier0 and db["availability_type"] != "ZONAL":
             failures.append(f"Cloud SQL 이중 과금(HA) 감지({db['name']}: {db['availability_type']})")
         if db["ipv4_enabled"]:
             warnings.append(f"Cloud SQL 공인 IPv4 활성화됨({db['name']})")
@@ -138,8 +158,13 @@ def evaluate_deploy_status(snapshot: dict[str, Any]) -> dict[str, Any]:
     external_ips = [
         {"name": str(a.get("name") or "unknown"), "address": str(a.get("address") or ""), "status": str(a.get("status") or "")}
         for a in (snapshot.get("external_ips") or [])
+        if is_tier0 or str(a.get("name") or "") not in MANAGED_CDN_ADDRESS_NAMES
     ]
-    forwarding_rules = [str(f.get("name") or "unknown") for f in (snapshot.get("forwarding_rules") or [])]
+    forwarding_rules = [
+        str(f.get("name") or "unknown")
+        for f in (snapshot.get("forwarding_rules") or [])
+        if is_tier0 or str(f.get("name") or "") not in MANAGED_CDN_FORWARDING_RULES
+    ]
     vpc_connectors = [str(v.get("name") or "unknown") for v in (snapshot.get("vpc_connectors") or [])]
     high_freq_schedulers = [
         {"name": str(j.get("name") or "").rsplit("/", 1)[-1], "schedule": str(j.get("schedule") or "")}
@@ -348,6 +373,8 @@ def collect_live_snapshot(
     project_id: str,
     region: str,
     web_url: str,
+    public_url: str = "",
+    capacity_tier: str = "tier0",
     skip_http: bool = False,
 ) -> dict[str, Any]:
     """Google Cloud 프로젝트의 실제 라이브 자원 및 HTTP 응답 스냅샷을 수집한다."""
@@ -374,15 +401,23 @@ def collect_live_snapshot(
     probes: list[dict[str, Any]] = []
     if not skip_http:
         by_name = {(s.get("metadata") or {}).get("name"): (s.get("status") or {}).get("url", "") for s in services}
-        resolved_web = str(by_name.get("settlebook-web") or web_url).rstrip("/")
+        ingress_by_name = {
+            (s.get("metadata") or {}).get("name"): str(((s.get("metadata") or {}).get("annotations") or {}).get("run.googleapis.com/ingress") or "all")
+            for s in services
+        }
+        web_run_url = str(by_name.get("settlebook-web") or "").rstrip("/")
+        web_ingress = ingress_by_name.get("settlebook-web", "all")
+        resolved_web = str(public_url.strip() or web_run_url or web_url).rstrip("/")
         api_url = str(by_name.get("settlebook-api") or "").rstrip("/")
         sim_url = str(by_name.get("external-simulator") or "").rstrip("/")
         if resolved_web:
             probes.append(_probe_http("web_root", f"{resolved_web}/", (200,)))
-            probes.append(_probe_http("web_proxy_openapi", f"{resolved_web}/v3/api-docs", (200,)))
-            probes.append(_probe_http("web_proxy_simulator", f"{resolved_web}/sim/chaos", (200,)))
+            probes.append(_probe_http("web_healthz", f"{resolved_web}/healthz", (200,)))
+            probes.append(_probe_http("web_proxy_jwks", f"{resolved_web}/.well-known/jwks.json", (200,)))
+        if web_run_url and web_ingress == "internal-and-cloud-load-balancing":
+            probes.append(_probe_http("web_origin_blocked_directly", f"{web_run_url}/healthz", (404, 403)))
         if api_url:
-            probes.append(_probe_http("internal_api_blocked_externally", f"{api_url}/v3/api-docs", (404, 403)))
+            probes.append(_probe_http("internal_api_blocked_externally", f"{api_url}/.well-known/jwks.json", (404, 403)))
         if sim_url:
             probes.append(_probe_http("internal_sim_blocked_externally", f"{sim_url}/sim/chaos", (404, 403)))
 
@@ -390,6 +425,7 @@ def collect_live_snapshot(
         "checked_at_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "project_id": project_id,
         "region": region,
+        "capacity_tier": capacity_tier,
         "cloud_run_services": services,
         "cloud_sql_instances": sql_instances,
         "gke_clusters": gke_clusters,
@@ -407,7 +443,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--project", default=DEFAULT_PROJECT_ID, help="Google Cloud 프로젝트 ID")
     parser.add_argument("--region", default=DEFAULT_REGION, help="Google Cloud 리전")
-    parser.add_argument("--web-url", default=DEFAULT_WEB_URL, help="Cloud Run 웹 공개 기본 주소")
+    parser.add_argument("--web-url", default=DEFAULT_WEB_URL, help="Cloud Run 웹 공개 기본 주소(폴백)")
+    parser.add_argument(
+        "--public-url",
+        default="",
+        help="외부 HTTPS 로드밸런서/Cloud CDN 공개 기본 주소(지정 시 Cloud Run status.url보다 우선 프로브)",
+    )
+    parser.add_argument(
+        "--capacity-tier",
+        default="tier0",
+        choices=("tier0", "tier1", "tier2"),
+        help="평가 대상 용량 계층 (tier0 기본: $10 가드레일 엄격 점검, tier1/tier2: HA·CDN·상시 풀 허용)",
+    )
     parser.add_argument("--skip-http", action="store_true", help="라이브 HTTPS 프로브 건너뛰기")
     parser.add_argument("--json", action="store_true", help="JSON 형식으로 출력")
     args = parser.parse_args(argv)
@@ -417,6 +464,8 @@ def main(argv: list[str] | None = None) -> int:
             project_id=args.project,
             region=args.region,
             web_url=args.web_url,
+            public_url=args.public_url,
+            capacity_tier=args.capacity_tier,
             skip_http=args.skip_http,
         )
     except RuntimeError as exc:

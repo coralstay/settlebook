@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 모든 업무 모듈의 응용 서비스가 PostgreSQL/JdbcTemplate 세부 구현(tenancy.infra)에 직접 결합하지 않도록
 //   테넌트 격리 트랜잭션 계약을 순수 응용 포트로 역전시킨다.
@@ -47,6 +47,10 @@ public interface TenantTransactionExecutor {
 	<T> T executeAsTenantStreamingReadOnly(UUID tenantId, Supplier<T> action);
 
 	<T> T executeAsTenantRepeatableRead(UUID tenantId, Supplier<T> action);
+
+	default <T> T executeAsTenantRepeatableReadOnly(UUID tenantId, Supplier<T> action) {
+		return executeAsTenantReadOnly(tenantId, action);
+	}
 
 	DatabaseBufferStats queryCurrentDatabaseBufferStats();
 

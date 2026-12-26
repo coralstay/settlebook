@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-25'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] Settlebook GitHub Pages 정적 사이트에서 원시 HTML 문자열 삽입이나 동적 코드 평가 없이
 //   순수 DOM 생성 API만으로 실측 실험 8종, 6계층 구조, 해부 9장 모달, OpenAPI 76경로, 기술 스택 65종을 렌더링한다.
@@ -541,7 +541,7 @@
     setText("kpi-vitest", String(verify.vitest_passed || 307) + " / " + String(verify.vitest_total || 307));
     setText("kpi-openapi-paths", counts.openapi_paths != null ? counts.openapi_paths : 76);
     setText("kpi-openapi-ops", counts.openapi_operations != null ? counts.openapi_operations : operations.length);
-    setText("kpi-migrations-count", counts.flyway_migrations != null ? counts.flyway_migrations : 21);
+    setText("kpi-migrations-count", counts.flyway_migrations != null ? counts.flyway_migrations : 22);
     setText("kpi-tech-count", counts.tech_stack_total != null ? counts.tech_stack_total : 65);
     const monthlyNet = ops.monthly_net_usd != null ? Number(ops.monthly_net_usd).toFixed(2) : "0.00";
     setText("kpi-monthly-net", "$" + monthlyNet);

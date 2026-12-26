@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-25'
-// updated_date: '2026-12-26'
+// updated_date: '2026-12-27'
 // ---
 // [왜] maintenance.application의 MaintenanceRetentionWorker가 jOOQ 영속 어댑터 구현체에 직접 결합하지 않도록
 //   보존 정리 및 파티션 점검 계약을 maintenance.domain 포트로 역전시킨다.
@@ -44,4 +44,12 @@ public interface MaintenanceRetentionPort {
 	List<String> findMissingMonthlyPartitions(LocalDate startMonth, int monthsAhead);
 
 	List<String> ensureUpcomingMonthlyPartitions(LocalDate startMonth, int monthsAhead);
+
+	default long countDefaultPartitionRows() {
+		return 0L;
+	}
+
+	default boolean isAppRoleOverprivileged() {
+		return false;
+	}
 }

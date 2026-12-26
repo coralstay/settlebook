@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-17'
+# updated_date: '2026-12-27'
 # ---
 # [왜] 외부 gcloud 네트워크 호출 없이도 고아 GKE 클러스터·고정 IP·로드밸런서·VPC 커넥터·min_instances>0·
 #   내부 API 외부 노출·1분 스케줄러 탐지 로직이 회귀하지 않도록 오프라인 단위 테스트로 보장해야 한다.
@@ -176,6 +176,34 @@ class CheckDeployStatusUnitTest(unittest.TestCase):
         called_cmd = run_mock.call_args.args[0]
         self.assertIn("--quiet", called_cmd)
         self.assertEqual(run_mock.call_args.kwargs.get("stdin"), cds.subprocess.DEVNULL)
+
+    def test_tier1_capacity_tier_permits_managed_ha_cdn_and_lb_ingress(self) -> None:
+        snap = copy.deepcopy(_healthy_snapshot())
+        snap["capacity_tier"] = "tier1"
+        snap["cloud_run_services"][0] = _make_cloud_run_service(
+            "settlebook-web",
+            "https://settlebook-web-demo.a.run.app",
+            ingress="internal-and-cloud-load-balancing",
+            min_scale=2,
+            max_scale=10,
+            cpu_throttling=False,
+        )
+        snap["cloud_run_services"][1] = _make_cloud_run_service(
+            "settlebook-api",
+            "https://settlebook-api-demo.a.run.app",
+            ingress="internal",
+            min_scale=2,
+            max_scale=10,
+            cpu_throttling=False,
+        )
+        snap["cloud_sql_instances"][0]["settings"]["tier"] = "db-custom-2-8192"
+        snap["cloud_sql_instances"][0]["settings"]["availabilityType"] = "REGIONAL"
+        snap["external_ips"] = [{"name": "settlebook-frontend-cdn-ip", "address": "34.111.0.1", "status": "IN_USE"}]
+        snap["forwarding_rules"] = [{"name": "settlebook-frontend-cdn-https-rule"}]
+
+        report = cds.evaluate_deploy_status(snap)
+        self.assertEqual(report["overall_status"], "PASS")
+        self.assertEqual(report["estimated_orphan_leak_usd_per_month"], 0.0)
 
 
 if __name__ == "__main__":

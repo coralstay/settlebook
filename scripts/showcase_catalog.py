@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-25'
-# updated_date: '2026-12-26'
+# updated_date: '2026-12-27'
 # ---
 # [왜] Settlebook 정적 GitHub Pages 쇼케이스의 실측 실험 8종, 모듈 계층 6종, 핵심 설계 문서 목록을
 #   빌더 로직과 분리해 단일 정본으로 유지하고, 모든 참조 경로·명령어를 결정론적으로 감사한다.
@@ -193,13 +193,13 @@ ARCHITECTURE_LAYER_DEFINITIONS: tuple[dict[str, Any], ...] = (
     {
         "id": "layer-persistence",
         "layer": "Layer 2 · Persistence",
-        "name": "PostgreSQL 18 · Flyway V1~V21 · JPA 쓰기 / jOOQ 읽기",
+        "name": "PostgreSQL 18 · Flyway V1~V22 · JPA 쓰기 / jOOQ 읽기",
         "source_path": "backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/application/TenantTransactionExecutor.java",
         "count_key": "persistence_files",
         "count_unit": "영속성·SQL 파일",
-        "responsibilities": "월별 RANGE 파티션, 비슈퍼유저 FORCE RLS, @Version 낙관적 잠금, SKIP LOCKED 아웃박스, 키셋 페이지네이션",
-        "components": ["db/migration/V1~V21", "domain/", "tenancy/", "jOOQ Repositories"],
-        "gates": ["ArchUnit 49/49", "sql-guard S05/S06", "Testcontainers PG 18"],
+        "responsibilities": "월별 RANGE 파티션·DEFAULT 오염 격리(V22), 비슈퍼유저 FORCE RLS, @Version 낙관적 잠금, SKIP LOCKED 아웃박스, 풀러 안전 트랜잭션 타임아웃, 커버링 인덱스·REPEATABLE READ",
+        "components": ["db/migration/V1~V22", "domain/", "tenancy/", "jOOQ Repositories"],
+        "gates": ["ArchUnit 54/54", "sql-guard S05/S06", "Testcontainers PG 18"],
         "verify_cmd": "./backend/gradlew -p backend :settlebook-api:test --tests '*ArchitectureBoundaryTest*'",
         "limit": "키셋 탐색은 임의 페이지 점프 미지원; 신규 월 진입 전 파티션 자동 생성(V9) 유지 필수",
     },
@@ -249,7 +249,7 @@ ARCHITECTURE_LAYER_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "source_path": "infra/terraform/cloudrun.tf",
         "count_key": "infra_scripts_files",
         "count_unit": "IaC·배포·스크립트 파일",
-        "responsibilities": "Tier 0/1/2 Cloud Run v2 + Direct VPC Egress + Cloud SQL 18 + Memorystore Valkey, 3계층 카나리·Helm, k6 실부하, docsync·정적 사이트 감사",
+        "responsibilities": "Tier 0/1/2 Cloud Run v2(WAF LB 인그레스·OIDC) + Cloud SQL 18(6432 풀링/5432 Flyway·database_flags) + Valkey 8 + 조건부 Cloud NAT, 상용 프로필 보존 배포·GKE RemoteIpValve·Argo CD HPA 격리",
         "components": ["infra/terraform/", "deploy/", "loadtest/k6/", "scripts/"],
         "gates": ["Terraform 16/16", "Helm 3/3", "Trivy 0/0 · $10 가드"],
         "verify_cmd": "make gcp-validate && make test-pricing && make site-check",
@@ -262,7 +262,7 @@ REFERENCE_PILLAR_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "id": "pillar-blueprint",
         "badge": "해부도 · 3단계 목표",
         "title": "00. 전체 파일 의존성 역추적 해부도 (1차 -> 2차 -> 3차 목표)",
-        "summary": "백엔드 순수 코어·Flyway V1~V21·보안/캐싱·Bulletproof React·Terraform/k6/스크립트를 의존성 순서로 연결한 전체 지도.",
+        "summary": "백엔드 순수 코어·Flyway V1~V22·보안/캐싱·Bulletproof React·Terraform/k6/스크립트를 의존성 순서로 연결한 전체 지도.",
         "path": "docs/anatomy/00_full_dependency_blueprint.md",
         "embed_markdown": True,
     },
@@ -278,7 +278,7 @@ REFERENCE_PILLAR_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "id": "pillar-strategies-roadmap",
         "badge": "15대 횡단 전략 로드맵",
         "title": "전 계층(L1~L6) 시스템 아키텍처 전략 로드맵 (01~15)",
-        "summary": "캐싱 전략과 동등한 층위의 15대 시스템 전략(동시성·멱등성·과부하·일관성·보안·카오스·FinOps·반증) 현황과 Cycle 1 해소 이력.",
+        "summary": "캐싱 전략과 동등한 층위의 15대 시스템 전략(동시성·멱등성·과부하·일관성·보안·카오스·FinOps·반증) 현황과 Cycle 1~3 해소 이력.",
         "path": "docs/SYSTEM_STRATEGIES_ROADMAP.md",
         "embed_markdown": True,
     },

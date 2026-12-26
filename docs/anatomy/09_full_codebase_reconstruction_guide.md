@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-25'
-updated_date: '2026-12-26'
+updated_date: '2026-12-27'
 ---
 
 # 09. 전체 코드베이스 의존성 역추적·복원 3단계 목표와 자가 점검
@@ -78,6 +78,14 @@ updated_date: '2026-12-26'
 25. 오프락 BCrypt 검증(`100~250 ms`) 중 동시 `changePassword`·`logout-all`·4스레드 MFA 복구코드 재전송이 발생할 때 `AuthService`, `AccountSecurityService`, `AccessTokenPrincipalVerifier`가 각각 `passwordHash/passwordChangedAt` 스냅샷 재검증, `FOR UPDATE` 원자 복구코드 소진, `invalidationGeneration` 이중 검사로 어떻게 TOCTOU와 캐시 부활을 차단하는가?
 26. 내부 1계층 대사에서 무관한 1건의 `PENDING` 전표가 `50,000 KRW` 실제 금액 괴리를 은폐하던 원인과, 유형별 `unexplainedLedgerVsErpDrift` 및 비전송(`status != SENT`) `deadLetterOutboxCount`가 거짓 음성(은폐)과 복구 후 영구 거짓 양성(오탐)을 동시에 없애는 원리는 무엇인가?
 27. 외부 회계 ERP 장기 장애 시 `PubSubVoucherSubscriber`가 백프레셔 보류를 ACK하고 `ErpVoucherGateway.ensureCircuitHealthyForBackgroundReplay`가 `HALF_OPEN` 상태에서 읽기 전용 `GET` 프로브를 먼저 수행하지 않으면 왜 정상 보류 전표가 `DEAD_LETTER`로 희생되는가?
+
+### F. 비정상 경로(Unhappy Path) 파괴·견고화 반증 루프 — Cycle 3 (28~32)
+
+28. Tier 2 Cloud SQL Managed Connection Pooling(포트 `6432`)에서 PgJDBC `StartupMessage options`(`-c statement_timeout=...`)가 왜 `FATAL: unsupported startup parameter: options`로 기동 장애를 일으키며, `database_flags` + `V22` 역할 기본값 + `JdbcTenantTransactionExecutor` `set_config(..., true)` + `SPRING_FLYWAY_URL` 포트 `5432` 분리가 이를 어떻게 해소하는가?
+29. 로컬 Docker PostgreSQL 18(슈퍼유저)에서는 통과하지만 Cloud SQL PostgreSQL 18(`cloudsqlsuperuser`, `rolsuper=false`, `rolbypassrls=false`)에서 `V5` `FORCE ROW LEVEL SECURITY`가 왜 `DEFAULT` 파티션 감시(`count_default_partition_rows`)와 `EXISTS` 사전 검사를 눈멀게 하며, `V22`의 `EXCEPTION WHEN check_violation` 서브트랜잭션과 `app.internal_partition_audit` 정책이 이를 어떻게 극복하는가?
+30. `enable_demo_profile=false`로 상용 전환한 직후 기존 `deploy-cloudrun.yml`의 `/v3/api-docs` 프로브와 `deploy_env=dev` 공유 DB 프리뷰가 어떤 이중 장애(롤아웃 401 실패 + 운영 DB에 `admin@settlebook.dev` 재시딩)를 일으켰으며, `stable` 리비전 환경 보존·`/.well-known/jwks.json` 프로브·상용 `dev` 차단이 이를 어떻게 막는가?
+31. GKE GCE External Application Load Balancer(NEG)가 `35.191.0.0/16`·`130.211.0.0/22` 대역으로 `settlebook-api`에 평문 HTTP를 전달할 때 `RemoteIpValve`가 RFC 1918만 신뢰하면 왜 모든 브라우저 변이 요청이 `HTTP 403 Invalid CORS`로 차단되는가?
+32. `UxAnalyticsRepository`가 오염 세션 목록을 JVM `List<String>`으로 적재해 `NOT IN (?, ...)`로 넘길 때 32,767개 파라미터 한도에서 발생하는 크래시와 `READ COMMITTED` 스냅샷 왜곡을 `V22` 커버링 인덱스(`INCLUDE (experiment_variant, event_type)`), 단일 패스 `HAVING COUNT(DISTINCT variant)=1`, `REPEATABLE READ` 읽기 전용 트랜잭션이 어떻게 제거하는가?
 
 ---
 

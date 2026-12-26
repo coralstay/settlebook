@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-14'
+# updated_date: '2026-12-27'
 # ---
 
 {{- if .Values.ingress.enabled }}
@@ -29,6 +29,14 @@ spec:
       {{- end }}
       http:
         paths:
+          # Next.js App Router Route Handlers (/api/labs/grpc/*) live inside settlebook-web, not settlebook-api.
+          - path: /api/labs/grpc
+            pathType: Prefix
+            backend:
+              service:
+                name: settlebook-web
+                port:
+                  number: 8080
           - path: /api
             pathType: Prefix
             backend:
@@ -64,13 +72,7 @@ spec:
                 name: settlebook-api
                 port:
                   number: 8080
-          - path: /sim
-            pathType: Prefix
-            backend:
-              service:
-                name: external-simulator
-                port:
-                  number: 8081
+          # /sim/* intentionally falls through to settlebook-web so SIM_MUTATION_REQUIRE_AUTH is enforced on GKE identically to Cloud Run.
           - path: /
             pathType: Prefix
             backend:

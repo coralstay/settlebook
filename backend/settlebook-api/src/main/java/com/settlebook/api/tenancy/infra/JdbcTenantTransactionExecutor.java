@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-26'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 커넥션 풀 공유 환경에서 애플리케이션 버그로 인한 교차 고객사 데이터 노출을 PostgreSQL 엔진 수준에서 원천 차단하면서
 //   raw JdbcTemplate·SET LOCAL ROLE 구현을 tenancy.infra 경계 내부에 캡슐화해야 한다.
@@ -37,22 +37,49 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class JdbcTenantTransactionExecutor implements TenantTransactionExecutor {
 
 	private static final long DEFAULT_READ_STATEMENT_TIMEOUT_MILLIS = 1_000L;
+	private static final long DEFAULT_WRITE_STATEMENT_TIMEOUT_MILLIS = 15_000L;
+	private static final long DEFAULT_LOCK_TIMEOUT_MILLIS = 5_000L;
 
 	private final TransactionTemplate requiresNewTemplate;
 	private final TransactionTemplate requiresNewReadOnlyTemplate;
 	private final TransactionTemplate repeatableReadTemplate;
+	private final TransactionTemplate repeatableReadOnlyTemplate;
 	private final JdbcTemplate jdbcTemplate;
 	private final long readStatementTimeoutMillis;
+	private final long writeStatementTimeoutMillis;
+	private final long lockTimeoutMillis;
 
 	public JdbcTenantTransactionExecutor(PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate) {
-		this(transactionManager, jdbcTemplate, DEFAULT_READ_STATEMENT_TIMEOUT_MILLIS);
+		this(
+			transactionManager,
+			jdbcTemplate,
+			DEFAULT_READ_STATEMENT_TIMEOUT_MILLIS,
+			DEFAULT_WRITE_STATEMENT_TIMEOUT_MILLIS,
+			DEFAULT_LOCK_TIMEOUT_MILLIS
+		);
+	}
+
+	public JdbcTenantTransactionExecutor(
+		PlatformTransactionManager transactionManager,
+		JdbcTemplate jdbcTemplate,
+		long readStatementTimeoutMillis
+	) {
+		this(
+			transactionManager,
+			jdbcTemplate,
+			readStatementTimeoutMillis,
+			DEFAULT_WRITE_STATEMENT_TIMEOUT_MILLIS,
+			DEFAULT_LOCK_TIMEOUT_MILLIS
+		);
 	}
 
 	@Autowired
 	public JdbcTenantTransactionExecutor(
 		PlatformTransactionManager transactionManager,
 		JdbcTemplate jdbcTemplate,
-		@Value("${settlebook.database.read-statement-timeout-ms:1000}") long readStatementTimeoutMillis
+		@Value("${settlebook.database.read-statement-timeout-ms:1000}") long readStatementTimeoutMillis,
+		@Value("${settlebook.database.write-statement-timeout-ms:15000}") long writeStatementTimeoutMillis,
+		@Value("${settlebook.database.lock-timeout-ms:5000}") long lockTimeoutMillis
 	) {
 		this.requiresNewTemplate = new TransactionTemplate(transactionManager);
 		this.requiresNewTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -62,8 +89,14 @@ public class JdbcTenantTransactionExecutor implements TenantTransactionExecutor 
 		this.repeatableReadTemplate = new TransactionTemplate(transactionManager);
 		this.repeatableReadTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 		this.repeatableReadTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+		this.repeatableReadOnlyTemplate = new TransactionTemplate(transactionManager);
+		this.repeatableReadOnlyTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		this.repeatableReadOnlyTemplate.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+		this.repeatableReadOnlyTemplate.setReadOnly(true);
 		this.jdbcTemplate = jdbcTemplate;
 		this.readStatementTimeoutMillis = Math.clamp(readStatementTimeoutMillis, 100L, 15_000L);
+		this.writeStatementTimeoutMillis = Math.clamp(writeStatementTimeoutMillis, 1_000L, 60_000L);
+		this.lockTimeoutMillis = Math.clamp(lockTimeoutMillis, 500L, 30_000L);
 	}
 
 	@Override
@@ -73,7 +106,7 @@ public class JdbcTenantTransactionExecutor implements TenantTransactionExecutor 
 
 	@Override
 	public <T> T executeAsTenant(UUID tenantId, Supplier<T> action) {
-		return executeWithTemplate(requiresNewTemplate, tenantId, null, action);
+		return executeWithTemplate(requiresNewTemplate, tenantId, writeStatementTimeoutMillis, action);
 	}
 
 	@Override
@@ -88,7 +121,12 @@ public class JdbcTenantTransactionExecutor implements TenantTransactionExecutor 
 
 	@Override
 	public <T> T executeAsTenantRepeatableRead(UUID tenantId, Supplier<T> action) {
-		return executeWithTemplate(repeatableReadTemplate, tenantId, null, action);
+		return executeWithTemplate(repeatableReadTemplate, tenantId, writeStatementTimeoutMillis, action);
+	}
+
+	@Override
+	public <T> T executeAsTenantRepeatableReadOnly(UUID tenantId, Supplier<T> action) {
+		return executeWithTemplate(repeatableReadOnlyTemplate, tenantId, readStatementTimeoutMillis, action);
 	}
 
 	private <T> T executeWithTemplate(
@@ -116,17 +154,21 @@ public class JdbcTenantTransactionExecutor implements TenantTransactionExecutor 
 	private void applyTransactionLocalSettings(UUID tenantId, Long statementTimeoutMillis) {
 		if (statementTimeoutMillis != null && statementTimeoutMillis > 0L) {
 			jdbcTemplate.queryForObject(
-				"SELECT set_config('app.current_tenant_id', ?, true) || '|' || set_config('statement_timeout', ?, true)",
+				"SELECT set_config('app.current_tenant_id', ?, true) || '|' "
+					+ "|| set_config('statement_timeout', ?, true) || '|' "
+					+ "|| set_config('lock_timeout', ?, true)",
 				String.class,
 				tenantId.toString(),
-				statementTimeoutMillis + "ms"
+				statementTimeoutMillis + "ms",
+				lockTimeoutMillis + "ms"
 			);
 			return;
 		}
 		jdbcTemplate.queryForObject(
-			"SELECT set_config('app.current_tenant_id', ?, true)",
+			"SELECT set_config('app.current_tenant_id', ?, true) || '|' || set_config('lock_timeout', ?, true)",
 			String.class,
-			tenantId.toString()
+			tenantId.toString(),
+			lockTimeoutMillis + "ms"
 		);
 	}
 

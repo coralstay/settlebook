@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 원시 텔레메트리 수만 건을 JVM 힙으로 적재하면 동시 리포트 조회 시 메모리 고갈(OOM)과 묵시적 잘림이
 //   발생하므로, 데이터베이스(PostgreSQL 18)에서 타입 안전 jOOQ GROUP BY 및 percentile_disc로 집계해야 한다.
@@ -58,13 +58,9 @@ public class UxAnalyticsRepository {
 		Condition validCondition = buildValidSessionCondition(
 			querySpec.tenantId(), querySpec.experimentKey(), querySpec.fromInclusive()
 		);
-		var totals = dsl.select(DSL.count(), DSL.countDistinct(UX_TELEMETRY_EVENTS.SESSION_ID))
-			.from(UX_TELEMETRY_EVENTS)
-			.where(validCondition)
-			.fetchSingle();
 
 		Map<String, Map<String, Long>> p95ByVariantAndVital = fetchVitalPercentiles(validCondition);
-		List<UxAnalyticsViews.AbVariantMetricsView> variants = fetchVariantMetrics(
+		VariantAggregationBundle variantBundle = fetchVariantMetrics(
 			validCondition, p95ByVariantAndVital, querySpec.primaryConversionTrackId()
 		);
 		List<UxAnalyticsViews.TrackedElementSummaryView> topElements = fetchTopElements(validCondition);
@@ -73,9 +69,9 @@ public class UxAnalyticsRepository {
 		return AbExperimentStatistics.assembleReport(new AbExperimentStatistics.ReportAssemblyRequest(
 			querySpec.experimentKey(),
 			querySpec.windowDays(),
-			totals.value1(),
-			totals.value2(),
-			variants,
+			variantBundle.totalEvents(),
+			variantBundle.totalSessions(),
+			variantBundle.variants(),
 			topElements,
 			routeBreakdown,
 			querySpec.generatedAt(),
@@ -90,31 +86,39 @@ public class UxAnalyticsRepository {
 			.and(UX_TELEMETRY_EVENTS.EXPERIMENT_KEY.eq(experimentKey))
 			.and(UX_TELEMETRY_EVENTS.CREATED_AT.ge(fromInclusive));
 
-		List<String> contaminatedSessions = dsl.select(UX_TELEMETRY_EVENTS.SESSION_ID)
-			.from(UX_TELEMETRY_EVENTS)
-			.where(baseCondition)
-			.groupBy(UX_TELEMETRY_EVENTS.SESSION_ID)
-			.having(DSL.countDistinct(UX_TELEMETRY_EVENTS.EXPERIMENT_VARIANT).gt(1))
-			.fetch(UX_TELEMETRY_EVENTS.SESSION_ID);
-
-		Condition validCondition = contaminatedSessions.isEmpty()
-			? baseCondition
-			: baseCondition.and(UX_TELEMETRY_EVENTS.SESSION_ID.notIn(contaminatedSessions));
-
-		boolean hasExposureEvents = dsl.fetchExists(
-			dsl.selectOne()
-				.from(UX_TELEMETRY_EVENTS)
-				.where(validCondition)
-				.and(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("EXPERIMENT_EXPOSURE"))
-		);
-		if (!hasExposureEvents) {
-			return validCondition;
+		// Single-pass covering-index semi-join: keeps sessions with exactly 1 distinct variant
+		// (and at least 1 EXPERIMENT_EXPOSURE event when exposure tracking is active).
+		boolean hasExposureEvents = hasExposureTrackingForWindow(tenantId, experimentKey, fromInclusive);
+		var validSessionsAlias = UX_TELEMETRY_EVENTS.as("valid_ux_sessions");
+		Condition havingCondition = DSL.countDistinct(validSessionsAlias.EXPERIMENT_VARIANT).eq(1);
+		if (hasExposureEvents) {
+			havingCondition = havingCondition.and(
+				DSL.count().filterWhere(validSessionsAlias.EVENT_TYPE.eq("EXPERIMENT_EXPOSURE")).gt(0)
+			);
 		}
-		var exposedSessionsSubquery = dsl.selectDistinct(UX_TELEMETRY_EVENTS.SESSION_ID)
-			.from(UX_TELEMETRY_EVENTS)
-			.where(validCondition)
-			.and(UX_TELEMETRY_EVENTS.EVENT_TYPE.eq("EXPERIMENT_EXPOSURE"));
-		return validCondition.and(UX_TELEMETRY_EVENTS.SESSION_ID.in(exposedSessionsSubquery));
+		var validSessionsSubquery = dsl.select(validSessionsAlias.SESSION_ID)
+			.from(validSessionsAlias)
+			.where(validSessionsAlias.TENANT_ID.eq(tenantId))
+			.and(validSessionsAlias.EXPERIMENT_KEY.eq(experimentKey))
+			.and(validSessionsAlias.CREATED_AT.ge(fromInclusive))
+			.groupBy(validSessionsAlias.SESSION_ID)
+			.having(havingCondition);
+
+		return baseCondition.and(UX_TELEMETRY_EVENTS.SESSION_ID.in(validSessionsSubquery));
+	}
+
+	private boolean hasExposureTrackingForWindow(UUID tenantId, String experimentKey, OffsetDateTime fromInclusive) {
+		var cleanSessionsAlias = UX_TELEMETRY_EVENTS.as("exposure_check_sessions");
+		var exposedCleanSession = dsl.selectOne()
+			.from(cleanSessionsAlias)
+			.where(cleanSessionsAlias.TENANT_ID.eq(tenantId))
+			.and(cleanSessionsAlias.EXPERIMENT_KEY.eq(experimentKey))
+			.and(cleanSessionsAlias.CREATED_AT.ge(fromInclusive))
+			.groupBy(cleanSessionsAlias.SESSION_ID)
+			.having(DSL.countDistinct(cleanSessionsAlias.EXPERIMENT_VARIANT).eq(1)
+				.and(DSL.count().filterWhere(cleanSessionsAlias.EVENT_TYPE.eq("EXPERIMENT_EXPOSURE")).gt(0)))
+			.limit(1);
+		return dsl.fetchExists(exposedCleanSession);
 	}
 
 	private Map<String, Map<String, Long>> fetchVitalPercentiles(Condition validCondition) {
@@ -146,14 +150,16 @@ public class UxAnalyticsRepository {
 		return vitalPercentilesByVariant;
 	}
 
-	private List<UxAnalyticsViews.AbVariantMetricsView> fetchVariantMetrics(
+	private VariantAggregationBundle fetchVariantMetrics(
 		Condition validCondition,
 		Map<String, Map<String, Long>> p95Map,
 		@Nullable String primaryConversionTrackId
 	) {
 		VariantMetricFields fields = buildVariantMetricFields(primaryConversionTrackId);
-		return dsl.select(
+		Field<Integer> totalEventsField = DSL.count();
+		var records = dsl.select(
 				UX_TELEMETRY_EVENTS.EXPERIMENT_VARIANT,
+				totalEventsField,
 				fields.uniqueSessions(),
 				fields.assignedExposures(),
 				fields.viewedExposures(),
@@ -170,7 +176,24 @@ public class UxAnalyticsRepository {
 			.from(UX_TELEMETRY_EVENTS)
 			.where(validCondition)
 			.groupBy(UX_TELEMETRY_EVENTS.EXPERIMENT_VARIANT)
-			.fetch(record -> toVariantMetricsView(record, fields, p95Map));
+			.fetch();
+		long totalEvents = 0L;
+		long totalSessions = 0L;
+		List<UxAnalyticsViews.AbVariantMetricsView> variants = new java.util.ArrayList<>(records.size());
+		for (var record : records) {
+			totalEvents += record.get(totalEventsField);
+			UxAnalyticsViews.AbVariantMetricsView metricsView = toVariantMetricsView(record, fields, p95Map);
+			totalSessions += metricsView.uniqueSessions();
+			variants.add(metricsView);
+		}
+		return new VariantAggregationBundle(totalEvents, totalSessions, List.copyOf(variants));
+	}
+
+	private record VariantAggregationBundle(
+		long totalEvents,
+		long totalSessions,
+		List<UxAnalyticsViews.AbVariantMetricsView> variants
+	) {
 	}
 
 	private static VariantMetricFields buildVariantMetricFields(@Nullable String primaryConversionTrackId) {

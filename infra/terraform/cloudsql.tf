@@ -63,6 +63,20 @@ resource "google_sql_database_instance" "postgres" {
       query_insights_enabled  = true
       record_application_tags = true
     }
+
+    # Baseline pooler-safe server timeouts (avoids PgJDBC StartupMessage `options` rejection on port 6432 Managed Pooling).
+    database_flags {
+      name  = "statement_timeout"
+      value = "15000"
+    }
+    database_flags {
+      name  = "lock_timeout"
+      value = "5000"
+    }
+    database_flags {
+      name  = "idle_in_transaction_session_timeout"
+      value = "30000"
+    }
   }
 
   lifecycle {
@@ -107,7 +121,8 @@ resource "google_sql_database_instance" "postgres_read_pool" {
   master_instance_name = google_sql_database_instance.postgres.name
   instance_type        = "READ_POOL_INSTANCE"
   node_count           = local.effective_db_read_pool_node_count
-  deletion_protection  = var.db_deletion_protection
+  # Stateless ephemeral read replicas keep deletion_protection = false so tier2 -> tier1 scale-down works without a 2-PR unlock.
+  deletion_protection = false
 
   settings {
     edition               = "ENTERPRISE_PLUS"
@@ -139,6 +154,19 @@ resource "google_sql_database_instance" "postgres_read_pool" {
     insights_config {
       query_insights_enabled  = true
       record_application_tags = true
+    }
+
+    database_flags {
+      name  = "statement_timeout"
+      value = "15000"
+    }
+    database_flags {
+      name  = "lock_timeout"
+      value = "5000"
+    }
+    database_flags {
+      name  = "idle_in_transaction_session_timeout"
+      value = "30000"
     }
   }
 
