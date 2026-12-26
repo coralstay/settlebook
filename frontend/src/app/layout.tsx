@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 모든 Next.js 페이지에 한국어 메타데이터, Noto Sans KR·JetBrains Mono 서체,
 //   다크 모드 초기 깜빡임 방지 스크립트(요청별 CSP Nonce 부착), 전역 스타일 및 ThemeProvider·AuthProvider·ConsoleShell을 일관되게 주입한다.
@@ -24,16 +24,15 @@ import { ThemeProvider } from "@/components/providers/theme-provider";
 import { buildRootStructuredData, resolveSiteUrl, serializeJsonLdSafe, SITE_META } from "@/lib/seo/site-config";
 import "./globals.css";
 
+// Variable fonts omit static weight arrays so Next.js emits a single @font-face slice set instead of 4x duplicates.
 const notoSansKr = Noto_Sans_KR({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
   variable: "--font-sans",
   display: "swap",
 });
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
   variable: "--font-mono",
   display: "swap",
 });

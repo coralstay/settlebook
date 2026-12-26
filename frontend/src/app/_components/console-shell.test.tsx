@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 사이드바는 업무 흐름 순서로 그려져야 하고, 권한이 없는 메뉴를 숨겨도 남은 메뉴 순서가 유지되어야 하며,
 //   전용 /login·공개 /tenants/* 경로와 미인증 상태에서는 동적 인증 크롬을 마운트하지 않아야 한다.
@@ -18,14 +18,17 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "@/api/client";
 import type { SettlebookFeatureKey } from "@/api/types";
-import { useAuth } from "@/features/auth";
-import { authValue, makeAnalyticsTenantScope, makeSession } from "@/test/fixtures";
+import { useAuth, useAuthToasts } from "@/features/auth";
+import { authToastsValue, authValue, makeAnalyticsTenantScope, makeSession } from "@/test/fixtures";
 import { ConsoleShell } from "@/app/_components/console-shell";
 
 const pathname = vi.hoisted(() => ({ current: "/" }));
 
 vi.mock("next/navigation", () => ({ usePathname: () => pathname.current }));
-vi.mock("@/features/auth/components/auth-provider", () => ({ useAuth: vi.fn() }));
+vi.mock("@/features/auth/components/auth-provider", () => ({
+  useAuth: vi.fn(),
+  useAuthToasts: vi.fn(),
+}));
 
 const PRODUCT_MENUS = [
   "통합 대시보드",
@@ -58,6 +61,7 @@ describe("ConsoleShell", () => {
   beforeEach(() => {
     pathname.current = "/";
     vi.mocked(useAuth).mockReturnValue(authValue());
+    vi.mocked(useAuthToasts).mockReturnValue(authToastsValue());
   });
 
   it("renders only core product menus on product routes with a workspace switcher to labs", async () => {
@@ -188,11 +192,11 @@ describe("ConsoleShell", () => {
     expect(screen.queryByTestId("runtime-revision-badge")).toBeNull();
   });
 
-  it("keeps the toast stack on the login screen so logout notices stay visible", () => {
+  it("keeps the toast stack on the login screen so logout notices stay visible", async () => {
     const dismissToast = vi.fn();
-    vi.mocked(useAuth).mockReturnValue(
-      authValue({
-        session: null,
+    vi.mocked(useAuth).mockReturnValue(authValue({ session: null }));
+    vi.mocked(useAuthToasts).mockReturnValue(
+      authToastsValue({
         dismissToast,
         toasts: [{ id: 7, kind: "info", message: "안전하게 로그아웃되었습니다." }],
       })
@@ -201,11 +205,12 @@ describe("ConsoleShell", () => {
     expect(within(screen.getByRole("status")).getByText("안전하게 로그아웃되었습니다.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "알림 닫기" }));
     expect(dismissToast).toHaveBeenCalledWith(7);
+    expect(await screen.findByLabelText("이메일")).toBeTruthy();
   });
 
   it("renders SUPER_ADMIN tenant switcher dropdown and switches active tenant scope", async () => {
     const setActiveTenantIdSpy = vi.fn();
-    vi.spyOn(apiClient, "listAnalyticsTenants").mockResolvedValue([
+    const listTenantsSpy = vi.spyOn(apiClient, "listAnalyticsTenants").mockResolvedValue([
       makeAnalyticsTenantScope({ tenantId: "tenant-alpha", tenantCode: "ALPHA_HQ", tenantName: "알파 본사" }),
       makeAnalyticsTenantScope({ tenantId: "tenant-beta", tenantCode: "BETA_HQ", tenantName: "베타 본사" }),
     ]);
@@ -224,6 +229,7 @@ describe("ConsoleShell", () => {
     await waitFor(() => {
       expect(setActiveTenantIdSpy).toHaveBeenCalledWith("tenant-beta");
     });
+    expect(listTenantsSpy).toHaveBeenCalledTimes(1);
   });
 
   it("renders public tenant landing routes and dedicated /login route without authenticated console chrome", () => {
@@ -242,7 +248,7 @@ describe("ConsoleShell", () => {
     expect(screen.queryByRole("navigation")).toBeNull();
   });
 
-  it("shows the session check screen while hydrating and the login screen without a session", () => {
+  it("shows the session check screen while hydrating and the login screen without a session", async () => {
     vi.mocked(useAuth).mockReturnValue(authValue({ hydrating: true }));
     const { unmount } = render(<ConsoleShell>본문</ConsoleShell>);
     expect(screen.getByText("세션을 확인하는 중...")).toBeTruthy();
@@ -253,6 +259,6 @@ describe("ConsoleShell", () => {
     render(<ConsoleShell>본문</ConsoleShell>);
     expect(screen.queryByText("본문")).toBeNull();
     expect(screen.queryByRole("navigation")).toBeNull();
-    expect(screen.getByLabelText("이메일")).toBeTruthy();
+    expect(await screen.findByLabelText("이메일")).toBeTruthy();
   });
 });

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 미인증 방문자가 로그인 화면(/login 또는 미인증 접근)을 열 때 인증 콘솔 크롬(사이드바·헤더·UX 텔레메트리·
 //   보안 모달) JavaScript 청크를 내려받지 않도록 경량 셸과 인증 전용 크롬을 동적 코드 분할로 격리한다(3안).
@@ -19,10 +19,10 @@
 
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import { type ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { BookCheck } from "lucide-react";
 import { ToastStack } from "@/components/common/toast-stack";
-import { LoginScreen, useAuth } from "@/features/auth";
+import { useAuth, useAuthToasts } from "@/features/auth";
 
 function HydratingSessionSplash() {
   return (
@@ -37,13 +37,24 @@ function HydratingSessionSplash() {
   );
 }
 
-const AuthenticatedConsoleChrome = dynamic(
-  () =>
-    import("@/app/_components/authenticated-console-chrome").then(
-      (chromeModule) => chromeModule.AuthenticatedConsoleChrome
-    ),
+const loadAuthenticatedConsoleChrome = () =>
+  import("@/app/_components/authenticated-console-chrome").then(
+    (chromeModule) => chromeModule.AuthenticatedConsoleChrome
+  );
+
+const AuthenticatedConsoleChrome = dynamic(loadAuthenticatedConsoleChrome, {
+  loading: () => <HydratingSessionSplash />,
+});
+
+const DynamicLoginScreen = dynamic(
+  () => import("@/features/auth").then((authModule) => authModule.LoginScreen),
   { loading: () => <HydratingSessionSplash /> }
 );
+
+function AuthToastOverlay() {
+  const { toasts, dismissToast } = useAuthToasts();
+  return <ToastStack toasts={toasts} onDismiss={dismissToast} />;
+}
 
 function isStandaloneUnauthenticatedRoute(pathname: string): boolean {
   return pathname === "/login" || pathname.startsWith("/tenants/");
@@ -53,20 +64,27 @@ export function ConsoleShell({ children }: { readonly children: ReactNode }) {
   const {
     session,
     capabilities,
+    activeTenantId,
     hasFeature,
     experimentVariant,
     hydrating,
     logout,
-    toasts,
-    dismissToast,
   } = useAuth();
   const pathname = usePathname();
+  const isStandaloneRoute = isStandaloneUnauthenticatedRoute(pathname);
 
-  if (isStandaloneUnauthenticatedRoute(pathname)) {
+  useEffect(() => {
+    // Download the authenticated console chrome chunk concurrently with session hydration on protected routes only.
+    if (!isStandaloneRoute && hydrating) {
+      void loadAuthenticatedConsoleChrome();
+    }
+  }, [isStandaloneRoute, hydrating]);
+
+  if (isStandaloneRoute) {
     return (
       <>
         {children}
-        <ToastStack toasts={toasts} onDismiss={dismissToast} />
+        <AuthToastOverlay />
       </>
     );
   }
@@ -76,24 +94,27 @@ export function ConsoleShell({ children }: { readonly children: ReactNode }) {
   if (!session) {
     return (
       <>
-        <LoginScreen />
-        <ToastStack toasts={toasts} onDismiss={dismissToast} />
+        <DynamicLoginScreen />
+        <AuthToastOverlay />
       </>
     );
   }
 
   return (
-    <AuthenticatedConsoleChrome
-      pathname={pathname}
-      session={session}
-      capabilities={capabilities}
-      hasFeature={hasFeature}
-      experimentVariant={experimentVariant}
-      logout={logout}
-      toasts={toasts}
-      dismissToast={dismissToast}
-    >
-      {children}
-    </AuthenticatedConsoleChrome>
+    <>
+      <AuthenticatedConsoleChrome
+        key={session.userId}
+        pathname={pathname}
+        session={session}
+        activeTenantId={activeTenantId}
+        capabilities={capabilities}
+        hasFeature={hasFeature}
+        experimentVariant={experimentVariant}
+        logout={logout}
+      >
+        {children}
+      </AuthenticatedConsoleChrome>
+      <AuthToastOverlay />
+    </>
   );
 }
