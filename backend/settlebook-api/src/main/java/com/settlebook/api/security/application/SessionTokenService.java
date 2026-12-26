@@ -23,6 +23,7 @@ import com.settlebook.api.domain.auth.RefreshTokenEntity;
 import com.settlebook.api.domain.auth.RefreshTokenRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
+import com.settlebook.api.kernel.event.PrincipalAccessChangedEvent;
 import com.settlebook.api.tenancy.domain.TenantDirectoryLookup;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -31,9 +32,9 @@ import java.time.Instant;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -52,6 +53,7 @@ public class SessionTokenService {
 	private final SecuritySettings securitySettings;
 	private final SecurityAuditService securityAuditService;
 	private final MeterRegistry meterRegistry;
+	private final ApplicationEventPublisher eventPublisher;
 	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final TransactionTemplate transactionTemplate;
 	private final Clock clock;
@@ -70,6 +72,7 @@ public class SessionTokenService {
 		this.securitySettings = securitySettings;
 		this.securityAuditService = runtime.securityAuditService();
 		this.meterRegistry = runtime.meterRegistry();
+		this.eventPublisher = runtime.eventPublisher();
 		this.tenantTransactionExecutor = runtime.tenantTransactionExecutor();
 		this.transactionTemplate = runtime.transactionTemplate();
 		this.clock = runtime.clock();
@@ -120,6 +123,9 @@ public class SessionTokenService {
 			existingToken.getFamilyId(),
 			clock.instant()
 		);
+		eventPublisher.publishEvent(
+			PrincipalAccessChangedEvent.forUserAccessChange(existingToken.getUserId(), existingToken.getTenantId())
+		);
 		securityAuditService.recordCommitted(existingToken.getTenantId(), AuditEventCommand.withActor(
 			AuditEventCommand.AuditActor.of(existingToken.getUserId(), "session:" + existingToken.getUserId(), "USER"),
 			SecurityAuditService.CATEGORY_AUTH,
@@ -138,7 +144,7 @@ public class SessionTokenService {
 		@Nullable String userAgentSummary,
 		Instant currentInstant
 	) {
-		JwtTokenService.IssuedAccessToken accessToken = jwtTokenService.issueAccessToken(user, currentInstant);
+		JwtTokenService.IssuedAccessToken accessToken = jwtTokenService.issueAccessToken(user, familyId, currentInstant);
 		String rawRefreshToken = jwtTokenService.generateOpaqueRefreshToken();
 		String refreshTokenHash = jwtTokenService.sha256Hex(rawRefreshToken); // ---- 1
 		Instant refreshExpiresAt = currentInstant.plus(securitySettings.refreshTokenTtl());
@@ -165,6 +171,10 @@ public class SessionTokenService {
 			user.getEmail(),
 			user.getRole()
 		);
+	}
+
+	void acquireSharedUserSessionLock(UUID userId) {
+		tenantTransactionExecutor.acquireSharedAdvisoryXactLock("user-sessions:" + userId);
 	}
 
 	boolean isTenantActive(@Nullable UUID tenantId) {
@@ -260,6 +270,9 @@ public class SessionTokenService {
 			attempt.reuseUserId(),
 			attempt.reuseFamilyId(),
 			currentInstant
+		);
+		eventPublisher.publishEvent(
+			PrincipalAccessChangedEvent.forUserAccessChange(attempt.reuseUserId(), attempt.reuseTenantId())
 		);
 		meterRegistry.counter("settlebook.auth.refresh_reuse.total").increment();
 		log.warn(

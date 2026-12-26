@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] AuthService에서 로그인·토큰 회전 책임과 인증 완료 후 자가 보안 관리(비밀번호 변경·TOTP 등록/해제·
 //   다중 기기 세션 통제) 책임을 분리해 단일 책임 원칙과 가독성을 확보해야 한다.
@@ -23,6 +23,7 @@ import com.settlebook.api.domain.auth.RefreshTokenRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
 import com.settlebook.api.kernel.PasswordPolicyValidator;
+import com.settlebook.api.kernel.event.PrincipalAccessChangedEvent;
 import com.settlebook.api.security.infra.crypto.TotpAuthenticator;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
@@ -32,10 +33,12 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.OptionalLong;
 import java.util.UUID;
 import lombok.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -59,6 +62,7 @@ public class AccountSecurityService {
 	private final PasswordEncoder passwordEncoder;
 	private final JwtTokenService jwtTokenService;
 	private final WebhookSecretProtector secretCipher;
+	private final ApplicationEventPublisher eventPublisher;
 	private final TenantTransactionExecutor tenantTransactionExecutor;
 	private final TransactionTemplate transactionTemplate;
 	private final Clock clock;
@@ -80,6 +84,7 @@ public class AccountSecurityService {
 		this.passwordEncoder = passwordEncoder;
 		this.jwtTokenService = jwtTokenService;
 		this.secretCipher = secretCipher;
+		this.eventPublisher = runtime.eventPublisher();
 		this.tenantTransactionExecutor = runtime.tenantTransactionExecutor();
 		this.transactionTemplate = runtime.transactionTemplate();
 		this.clock = runtime.clock();
@@ -134,26 +139,67 @@ public class AccountSecurityService {
 		}
 		PasswordPolicyValidator.validateStrongPassword(newPassword, existing.getEmail());
 
-		String encodedNewPassword = passwordEncoder.encode(newPassword);
-		Instant now = clock.instant();
-		UUID newFamilyId = UUID.randomUUID();
+		PasswordChangeCommitContext commitContext = new PasswordChangeCommitContext(
+			userId,
+			existing.getPasswordHash(),
+			existing.getPasswordChangedAt(),
+			passwordEncoder.encode(newPassword),
+			UUID.randomUUID(),
+			clientIp,
+			userAgentSummary,
+			clock.instant()
+		);
 		int[] revokedHolder = {0};
 
-		AuthService.AuthTokens freshTokens = transactionTemplate.execute(status -> {
-			tenantTransactionExecutor.acquireAdvisoryXactLock("user-sessions:" + userId);
-			UserEntity locked = userRepository.findForUpdateById(userId)
-				.orElseThrow(() -> new NoSuchElementException("User not found: " + userId));
-			locked.changePassword(encodedNewPassword, now);
-			userRepository.saveAndFlush(locked);
-			revokedHolder[0] = refreshTokenRepository.revokeAllActiveByUserId(userId, now);
-			return sessionTokenService.issueSessionTokens(locked, newFamilyId, clientIp, userAgentSummary, now);
-		});
+		AuthService.AuthTokens freshTokens = transactionTemplate.execute(
+			status -> persistPasswordChangeLocked(commitContext, revokedHolder)
+		);
 		if (freshTokens == null) {
 			throw new IllegalStateException("Failed to persist password change");
 		}
 		sessionTokenService.auditForUser(existing, "AUTH_PASSWORD_CHANGED", "USER", userId.toString(),
 			SecurityAuditService.OUTCOME_SUCCESS, "revoked_prior_sessions=" + revokedHolder[0]);
 		return freshTokens;
+	}
+
+	private AuthService.AuthTokens persistPasswordChangeLocked(
+		PasswordChangeCommitContext commitContext,
+		int[] revokedHolder
+	) {
+		UUID userId = commitContext.userId();
+		Instant now = commitContext.occurredAt();
+		tenantTransactionExecutor.acquireAdvisoryXactLock("user-sessions:" + userId);
+		UserEntity locked = userRepository.findForUpdateById(userId)
+			.orElseThrow(() -> new NoSuchElementException("User not found: " + userId));
+		assertAccountActiveAndPasswordUnchanged(
+			locked, commitContext.expectedPasswordHash(), commitContext.expectedPasswordChangedAt()
+		);
+		Instant previousChangedAt = locked.getPasswordChangedAt();
+		Instant effectiveChangedAt = (previousChangedAt != null && !now.isAfter(previousChangedAt))
+			? previousChangedAt.plusMillis(1L)
+			: now;
+		locked.changePassword(commitContext.encodedNewPassword(), effectiveChangedAt);
+		userRepository.saveAndFlush(locked);
+		revokedHolder[0] = refreshTokenRepository.revokeAllActiveByUserId(userId, now);
+		eventPublisher.publishEvent(PrincipalAccessChangedEvent.forUserAccessChange(userId, locked.getTenantId()));
+		return sessionTokenService.issueSessionTokens(
+			locked, commitContext.newFamilyId(), commitContext.clientIp(), commitContext.userAgentSummary(), now
+		);
+	}
+
+	private void assertAccountActiveAndPasswordUnchanged(
+		UserEntity locked,
+		String expectedPasswordHash,
+		@Nullable Instant expectedPasswordChangedAt
+	) {
+		if (!locked.isEnabled() || !sessionTokenService.isTenantActive(locked.getTenantId())) {
+			throw new BadCredentialsException("Account is not active");
+		}
+		boolean passwordChangedConcurrently = !Objects.equals(locked.getPasswordHash(), expectedPasswordHash)
+			|| !Objects.equals(locked.getPasswordChangedAt(), expectedPasswordChangedAt);
+		if (passwordChangedConcurrently) {
+			throw new BadCredentialsException("Credentials changed concurrently; please re-authenticate");
+		}
 	}
 
 	public AuthService.TotpSetupView beginTotpSetup(@NonNull UUID userId) {
@@ -191,31 +237,64 @@ public class AccountSecurityService {
 			.toList();
 		String backupCodesJson = secondFactorService.serializeBackupCodeHashes(hashedBackupCodes);
 
-		UserEntity activated = transactionTemplate.execute(status -> {
-			UserEntity locked = userRepository.findForUpdateById(userId)
-				.orElseThrow(() -> new NoSuchElementException("User not found: " + userId));
-			if (locked.getTotpSecretEncrypted() == null || locked.getTotpSecretEncrypted().isBlank()) {
-				throw new IllegalStateException("TOTP setup has not been initialized");
-			}
-			String rawSecret = secretCipher.decrypt(locked.getTotpSecretEncrypted());
-			OptionalLong matchedStep = TotpAuthenticator.verifyCode(rawSecret, totpCode, now, locked.getTotpLastUsedStep());
-			if (matchedStep.isEmpty()) {
-				secondFactorService.countMfaOutcome("setup_failure");
-				throw new BadCredentialsException("Invalid TOTP verification code");
-			}
-			locked.activateTotp(matchedStep.getAsLong(), backupCodesJson, now);
-			return userRepository.saveAndFlush(locked);
-		});
-		if (activated == null) {
+		TotpActivationAttempt activationAttempt = transactionTemplate.execute(
+			status -> tryConfirmTotpSetupLocked(userId, totpCode, backupCodesJson, now)
+		);
+		if (activationAttempt == null) {
 			throw new IllegalStateException("Failed to activate TOTP MFA");
 		}
+		if (!activationAttempt.verified()) {
+			recordTotpSetupVerificationFailure(activationAttempt.user(), now);
+			throw new BadCredentialsException("Invalid TOTP verification code");
+		}
 		secondFactorService.countMfaOutcome("enabled");
-		sessionTokenService.auditForUser(activated, "AUTH_MFA_ENABLED", "USER", userId.toString(),
+		sessionTokenService.auditForUser(activationAttempt.user(), "AUTH_MFA_ENABLED", "USER", userId.toString(),
 			SecurityAuditService.OUTCOME_SUCCESS, "backup_codes=" + plaintextBackupCodes.size());
 		return new AuthService.TotpActivationView(
 			true,
 			OffsetDateTime.ofInstant(now, ZoneOffset.UTC),
 			plaintextBackupCodes
+		);
+	}
+
+	private TotpActivationAttempt tryConfirmTotpSetupLocked(
+		UUID userId,
+		String totpCode,
+		String backupCodesJson,
+		Instant now
+	) {
+		UserEntity locked = userRepository.findForUpdateById(userId)
+			.orElseThrow(() -> new NoSuchElementException("User not found: " + userId));
+		if (!locked.isEnabled() || !sessionTokenService.isTenantActive(locked.getTenantId())) {
+			throw new BadCredentialsException("Account is not active");
+		}
+		if (locked.isTotpEnabled()) {
+			throw new IllegalStateException("TOTP MFA is already enabled; disable it before re-enrolling");
+		}
+		if (locked.getTotpSecretEncrypted() == null || locked.getTotpSecretEncrypted().isBlank()) {
+			throw new IllegalStateException("TOTP setup has not been initialized");
+		}
+		String rawSecret = secretCipher.decrypt(locked.getTotpSecretEncrypted());
+		OptionalLong matchedStep = TotpAuthenticator.verifyCode(rawSecret, totpCode, now, locked.getTotpLastUsedStep());
+		if (matchedStep.isEmpty()) {
+			return new TotpActivationAttempt(false, locked);
+		}
+		locked.activateTotp(matchedStep.getAsLong(), backupCodesJson, now);
+		return new TotpActivationAttempt(true, userRepository.saveAndFlush(locked));
+	}
+
+	private void recordTotpSetupVerificationFailure(UserEntity user, Instant now) {
+		SecondFactorVerificationService.FailureLockoutOutcome lockout =
+			secondFactorService.recordFailedLoginAttempt(user.getId(), now);
+		secondFactorService.countMfaOutcome("setup_failure");
+		secondFactorService.recordLockoutMetricIfLocked(lockout.newlyLocked());
+		sessionTokenService.auditForUser(
+			user,
+			lockout.newlyLocked() ? "AUTH_ACCOUNT_LOCKED" : "AUTH_MFA_SETUP_FAILURE",
+			"USER",
+			user.getId().toString(),
+			lockout.newlyLocked() ? SecurityAuditService.OUTCOME_LOCKED : SecurityAuditService.OUTCOME_FAILURE,
+			"mfa_setup_failed_attempts=" + lockout.attempts()
 		);
 	}
 
@@ -231,22 +310,58 @@ public class AccountSecurityService {
 		if (!existing.isTotpEnabled()) {
 			throw new IllegalStateException("TOTP MFA is not enabled for this account");
 		}
-		if (!passwordEncoder.matches(currentPassword, existing.getPasswordHash())) {
+		String expectedPasswordHash = existing.getPasswordHash();
+		Instant expectedPasswordChangedAt = existing.getPasswordChangedAt();
+		if (!passwordEncoder.matches(currentPassword, expectedPasswordHash)) {
 			sessionTokenService.auditForUser(existing, "AUTH_MFA_DISABLE_FAILURE", "USER", userId.toString(),
 				SecurityAuditService.OUTCOME_FAILURE, "password_mismatch");
 			throw new BadCredentialsException("Invalid credentials");
 		}
-		secondFactorService.verifySecondFactorIfEnabled(existing, totpCode, backupCode, now);
+		AuthService.MfaVerificationOutcome mfaOutcome =
+			secondFactorService.verifySecondFactorIfEnabled(existing, totpCode, backupCode, now);
 
-		transactionTemplate.executeWithoutResult(status -> {
-			UserEntity locked = userRepository.findForUpdateById(userId)
-				.orElseThrow(() -> new NoSuchElementException("User not found: " + userId));
-			locked.disableTotp(now);
-			userRepository.saveAndFlush(locked);
-		});
+		transactionTemplate.executeWithoutResult(
+			status -> applyDisableTotpUnderLock(
+				userId, expectedPasswordHash, expectedPasswordChangedAt, mfaOutcome, now
+			)
+		);
 		secondFactorService.countMfaOutcome("disabled");
 		sessionTokenService.auditForUser(existing, "AUTH_MFA_DISABLED", "USER", userId.toString(),
 			SecurityAuditService.OUTCOME_SUCCESS, "self_service_disabled");
+	}
+
+	private void applyDisableTotpUnderLock(
+		UUID userId,
+		String expectedPasswordHash,
+		@Nullable Instant expectedPasswordChangedAt,
+		AuthService.MfaVerificationOutcome mfaOutcome,
+		Instant now
+	) {
+		tenantTransactionExecutor.acquireAdvisoryXactLock("user-sessions:" + userId);
+		UserEntity locked = userRepository.findForUpdateById(userId)
+			.orElseThrow(() -> new NoSuchElementException("User not found: " + userId));
+		assertAccountActiveAndPasswordUnchanged(locked, expectedPasswordHash, expectedPasswordChangedAt);
+		if (!locked.isTotpEnabled()) {
+			throw new IllegalStateException("TOTP MFA is not enabled for this account");
+		}
+		verifyDisableMfaProofUnderLock(locked, mfaOutcome, now);
+		locked.disableTotp(now);
+		userRepository.saveAndFlush(locked);
+	}
+
+	private void verifyDisableMfaProofUnderLock(
+		UserEntity locked,
+		AuthService.MfaVerificationOutcome mfaOutcome,
+		Instant now
+	) {
+		if (mfaOutcome.verifiedStep() != null
+			&& locked.getTotpLastUsedStep() != null
+			&& mfaOutcome.verifiedStep() <= locked.getTotpLastUsedStep()) {
+			throw new BadCredentialsException("Invalid credentials");
+		}
+		if (mfaOutcome.verifiedBackupCode() != null) {
+			secondFactorService.consumeBackupCodeOnLockedUser(locked, mfaOutcome.verifiedBackupCode(), now);
+		}
 	}
 
 	@Transactional(readOnly = true)
@@ -280,6 +395,9 @@ public class AccountSecurityService {
 		}
 		int revoked = revocationService.revokeFamilyImmediately(userId, familyId, now);
 		UserEntity user = userRepository.findById(userId).orElse(null);
+		eventPublisher.publishEvent(
+			PrincipalAccessChangedEvent.forUserAccessChange(userId, user != null ? user.getTenantId() : null)
+		);
 		if (user != null) {
 			sessionTokenService.auditForUser(user, "AUTH_SESSION_REVOKED", "REFRESH_FAMILY", familyId.toString(),
 				SecurityAuditService.OUTCOME_SUCCESS, "revoked_tokens=" + revoked);
@@ -292,7 +410,9 @@ public class AccountSecurityService {
 		Instant now = clock.instant();
 		Integer revoked = transactionTemplate.execute(status -> {
 			tenantTransactionExecutor.acquireAdvisoryXactLock("user-sessions:" + userId);
-			return refreshTokenRepository.revokeAllActiveByUserId(userId, now);
+			int count = refreshTokenRepository.revokeAllActiveByUserId(userId, now);
+			eventPublisher.publishEvent(PrincipalAccessChangedEvent.forUserAccessChange(userId, null));
+			return count;
 		});
 		int count = revoked != null ? revoked : 0;
 		UserEntity user = userRepository.findById(userId).orElse(null);
@@ -310,5 +430,20 @@ public class AccountSecurityService {
 		return refreshTokenRepository.findByTokenHash(jwtTokenService.sha256Hex(currentRawRefreshToken))
 			.map(RefreshTokenEntity::getFamilyId)
 			.orElse(null);
+	}
+
+	private record PasswordChangeCommitContext(
+		UUID userId,
+		String expectedPasswordHash,
+		@Nullable Instant expectedPasswordChangedAt,
+		String encodedNewPassword,
+		UUID newFamilyId,
+		@Nullable String clientIp,
+		@Nullable String userAgentSummary,
+		Instant occurredAt
+	) {
+	}
+
+	private record TotpActivationAttempt(boolean verified, UserEntity user) {
 	}
 }
