@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 비인증 공개 방문자의 UTM·Referrer 유입과 로그인 시점 신원 연결(Identity Stitching)을 안전하게 정규화하고
 //   테넌트 행 수준 보안(RLS) 안에서 격리 저장·집계해야 B2B·B2C 공용 유입 퍼널 분석이 가능하다.
@@ -54,9 +54,9 @@ public class AcquisitionService {
 	private final Clock clock;
 
 	public AcquisitionViews.PublicTenantPortalView resolvePublicTenantPortal(String rawTenantCode) {
-		String normalizedTenantCode = normalizeTenantCode(rawTenantCode);
-		TenantDirectoryLookup.TenantSummary activeTenant = tenantDirectoryLookup.findActiveByCode(normalizedTenantCode)
-			.orElseThrow(() -> new NoSuchElementException("Active tenant not found for code: " + normalizedTenantCode));
+		String exactUpperCode = normalizeExactTenantCode(rawTenantCode);
+		TenantDirectoryLookup.TenantSummary activeTenant = findActiveTenantByCodeFlexible(exactUpperCode)
+			.orElseThrow(() -> new NoSuchElementException("Active tenant not found for code: " + exactUpperCode));
 		TenantUiProfileLookup uiProfileLookup = tenantUiProfileLookupProvider.getIfAvailable(() -> TenantUiProfileLookup.NONE);
 		Optional<TenantUiProfileLookup.TenantUiProfileSnapshot> configuredProfile =
 			uiProfileLookup.findUiProfileForTenant(activeTenant.id());
@@ -84,7 +84,7 @@ public class AcquisitionService {
 	public AcquisitionViews.RecordPublicAcquisitionResponse recordPublicAcquisition(
 		AcquisitionViews.RecordPublicAcquisitionRequest acquisitionRequest
 	) {
-		String normalizedTenantCode = normalizeTenantCode(acquisitionRequest.tenantCode());
+		String exactUpperCode = normalizeExactTenantCode(acquisitionRequest.tenantCode());
 		String sanitizedVisitorId = acquisitionRequest.anonymousVisitorId().trim();
 		String normalizedSource = sanitizeRequiredUtmToken(acquisitionRequest.utmSource(), "direct", 64);
 		String normalizedMedium = sanitizeRequiredUtmToken(acquisitionRequest.utmMedium(), "none", 64);
@@ -92,17 +92,17 @@ public class AcquisitionService {
 		String normalizedContent = sanitizeOptionalUtmToken(acquisitionRequest.utmContent(), 96);
 		String normalizedTerm = sanitizeOptionalUtmToken(acquisitionRequest.utmTerm(), 96);
 		String sanitizedReferrerHost = sanitizeReferrerHost(acquisitionRequest.referrerHost());
+		Optional<TenantDirectoryLookup.TenantSummary> activeTenant = findActiveTenantByCodeFlexible(exactUpperCode);
+		String resolvedCodeForRoute = activeTenant.map(TenantDirectoryLookup.TenantSummary::code).orElse(exactUpperCode);
 		String sanitizedLandingRoute = UxAnalyticsService.sanitizeRoutePath(
 			acquisitionRequest.landingRoute() == null || acquisitionRequest.landingRoute().isBlank()
-				? "/tenants/" + normalizedTenantCode.toLowerCase(Locale.ROOT)
+				? "/tenants/" + resolvedCodeForRoute.toLowerCase(Locale.ROOT)
 				: acquisitionRequest.landingRoute()
 		);
 		String viewportBucket = (acquisitionRequest.viewportBucket() == null || acquisitionRequest.viewportBucket().isBlank())
 			? "DESKTOP"
 			: acquisitionRequest.viewportBucket();
 
-		Optional<TenantDirectoryLookup.TenantSummary> activeTenant =
-			tenantDirectoryLookup.findActiveByCode(normalizedTenantCode);
 		if (activeTenant.isEmpty()) {
 			return new AcquisitionViews.RecordPublicAcquisitionResponse(
 				false,
@@ -180,11 +180,25 @@ public class AcquisitionService {
 		);
 	}
 
-	private static String normalizeTenantCode(String rawTenantCode) {
+	private static String normalizeExactTenantCode(String rawTenantCode) {
 		if (rawTenantCode == null || rawTenantCode.isBlank()) {
 			throw new IllegalArgumentException("tenantCode must not be blank");
 		}
-		return rawTenantCode.trim().toUpperCase(Locale.ROOT).replace('-', '_');
+		return rawTenantCode.trim().toUpperCase(Locale.ROOT);
+	}
+
+	private Optional<TenantDirectoryLookup.TenantSummary> findActiveTenantByCodeFlexible(String exactUpperCode) {
+		Optional<TenantDirectoryLookup.TenantSummary> exactMatch = tenantDirectoryLookup.findActiveByCode(exactUpperCode);
+		if (exactMatch.isPresent()) {
+			return exactMatch;
+		}
+		if (exactUpperCode.indexOf('-') >= 0) {
+			return tenantDirectoryLookup.findActiveByCode(exactUpperCode.replace('-', '_'));
+		}
+		if (exactUpperCode.indexOf('_') >= 0) {
+			return tenantDirectoryLookup.findActiveByCode(exactUpperCode.replace('_', '-'));
+		}
+		return Optional.empty();
 	}
 
 	static String sanitizeRequiredUtmToken(@Nullable String rawToken, String fallbackValue, int maxLength) {

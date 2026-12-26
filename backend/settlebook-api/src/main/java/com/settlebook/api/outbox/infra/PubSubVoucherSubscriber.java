@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] Pub/Sub 토픽에 발행된 전표 이벤트를 비동기 워커가 소비해 외부 회계 전사적 자원 관리 시스템으로 전송해야 한다.
 // [동작] settlebook.pubsub.subscriber.enabled=true일 때 구독 스트림을 시작해 메시지를 VoucherCreatedEvent로 역직렬화하고,
@@ -87,6 +87,16 @@ public class PubSubVoucherSubscriber {
 		try {
 			VoucherCreatedEvent event = objectMapper.readValue(rawJson, VoucherCreatedEvent.class);
 			VoucherDispatchService.DispatchOutcome outcome = dispatchService.dispatch(event.tenantId(), event.voucherId());
+			if (VoucherDispatchService.isTransientBackpressureDeferral(outcome)) {
+				log.warn(
+					"ERP backpressure deferral durably stored for messageId={} voucherId={} reason={}; "
+						+ "ACKing Pub/Sub delivery to prevent DLT storm while recovery worker drains backlog",
+					messageId,
+					event.voucherId(),
+					outcome.error()
+				);
+				return true;
+			}
 			if (VoucherStatus.FAILED.name().equals(outcome.status())) {
 				log.warn("Transient ERP dispatch failure for messageId={} voucherId={}; NACKing for Pub/Sub backoff retry",
 					messageId, event.voucherId());

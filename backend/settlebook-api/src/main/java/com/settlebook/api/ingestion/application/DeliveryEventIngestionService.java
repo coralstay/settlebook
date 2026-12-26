@@ -108,6 +108,13 @@ public class DeliveryEventIngestionService {
 		);
 		ContractGuards.requireBusinessDateWindow(businessDate, "businessDate");
 
+		boolean isCancellation = deliveryCommand.eventType() == NormalizedDeliveryCommand.EventType.ORDER_CANCELLED;
+		if (isCancellation) {
+			// Acquire accounting-period shared lock + store lock BEFORE resolving rawEventDate so a concurrent
+			// closePeriod cannot split raw_delivery_events and reversal ledger across different date partitions.
+			acquireIngestionLocks(tenantId, storeId, businessDate, deliveryCommand, resolvedRule.spec());
+		}
+
 		LocalDate rawEventDate = resolveRawEventBusinessDate(tenantId, deliveryCommand, businessDate);
 		UUID rawEventId = UUID.randomUUID();
 		boolean inserted = ingestionRepository.insertRawEventIdempotently(
@@ -118,7 +125,9 @@ public class DeliveryEventIngestionService {
 			return IngestionOutcome.duplicateIgnored(tenantId, deliveryCommand, rawEventDate);
 		}
 
-		acquireIngestionLocks(tenantId, storeId, businessDate, deliveryCommand, resolvedRule.spec());
+		if (!isCancellation) {
+			acquireIngestionLocks(tenantId, storeId, businessDate, deliveryCommand, resolvedRule.spec());
+		}
 		return dispatchOrderEvent(tenantId, storeId, rawEventId, businessDate, deliveryCommand, resolvedRule, now);
 	}
 

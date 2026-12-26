@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 마감된 영업일의 과거 원장·대사 집계가 변조되지 않도록 기간 잠금과 변경 감사 이력을 제공하고,
 //   수동 보정 분개 발행은 ManualAdjustmentService로, 승인 정책은 AccountingApprovalPolicy로 분리해 단일 책임을 유지한다.
@@ -53,6 +53,7 @@ public class AccountingPeriodService {
 	public static final String ACTION_REOPENED = AccountingPeriodRules.ACTION_REOPENED;
 	public static final String MODE_SOLO = AccountingPeriodRules.MODE_SOLO;
 	public static final String MODE_DUAL = AccountingPeriodRules.MODE_DUAL;
+	public static final long MAX_SINGLE_ADJUSTMENT_KRW = 10_000_000_000_000L;
 
 	private final AccountingPeriodJpaRepository accountingPeriodJpaRepository;
 	private final AccountingAdjustmentRepository adjustmentRepository;
@@ -281,6 +282,11 @@ public class AccountingPeriodService {
 				throw new IllegalArgumentException("debitAccountCode and creditAccountCode must be different");
 			}
 			ContractGuards.requirePositive(amountKrw, "amountKrw");
+			if (amountKrw > MAX_SINGLE_ADJUSTMENT_KRW) {
+				throw new IllegalArgumentException(
+					"amountKrw must not exceed " + MAX_SINGLE_ADJUSTMENT_KRW + " KRW per manual adjustment"
+				);
+			}
 			ContractGuards.requireMaxLength(reason, 400, "reason");
 			ContractGuards.requireMaxLength(idempotencyKey, 96, "idempotencyKey");
 		}

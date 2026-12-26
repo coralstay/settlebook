@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 운영자가 회계 기간 마감 기준일을 잠그거나 사유와 함께 해제하고, 개방 영업일에 수동 보정 분개(ADJUSTMENT)를
 //   불변 감사 로그와 함께 발행할 수 있는 역할 기반 REST API 진입점이 필요하다.
@@ -181,8 +181,10 @@ public class AccountingController {
 			if (debitAccountCode.trim().equalsIgnoreCase(creditAccountCode.trim())) {
 				throw new IllegalArgumentException("debitAccountCode and creditAccountCode must be different");
 			}
-			if (amountKrw <= 0L) {
-				throw new IllegalArgumentException("amountKrw must be positive");
+			if (amountKrw <= 0L || amountKrw > AccountingPeriodService.MAX_SINGLE_ADJUSTMENT_KRW) {
+				throw new IllegalArgumentException(
+					"amountKrw must be between 1 and " + AccountingPeriodService.MAX_SINGLE_ADJUSTMENT_KRW
+				);
 			}
 			ContractGuards.requireNonBlank(reason, "reason");
 			ContractGuards.requireMaxLength(reason, 400, "reason");
