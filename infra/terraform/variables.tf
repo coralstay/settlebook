@@ -169,6 +169,17 @@ variable "enable_otlp_export" {
   default     = false
 }
 
+variable "otlp_endpoint_url" {
+  description = "Optional HTTPS/HTTP OpenTelemetry collector base URL used when enable_otlp_export = true (prevents dead localhost:4318 retries on Cloud Run)"
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.otlp_endpoint_url == "" || startswith(var.otlp_endpoint_url, "https://") || startswith(var.otlp_endpoint_url, "http://")
+    error_message = "otlp_endpoint_url must be empty or start with 'https://' or 'http://'."
+  }
+}
+
 variable "enable_frontend_cdn" {
   description = "Provision optional Tier 1 Cloud Storage + Cloud CDN edge layer for /_next/static/* and public routes (default false keeps Tier 0 at $0)"
   type        = bool

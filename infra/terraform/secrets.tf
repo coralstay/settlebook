@@ -37,8 +37,12 @@ resource "google_secret_manager_secret" "datasource_url" {
 }
 
 resource "google_secret_manager_secret_version" "datasource_url" {
-  secret      = google_secret_manager_secret.datasource_url.id
-  secret_data = "jdbc:postgresql://${google_sql_database_instance.postgres.private_ip_address}:5432/settlebook_settlement?sslmode=require"
+  secret = google_secret_manager_secret.datasource_url.id
+  secret_data = (
+    local.active_capacity_profile.db_connection_pooling
+    ? "jdbc:postgresql://${google_sql_database_instance.postgres.private_ip_address}:6432/settlebook_settlement?sslmode=require&prepareThreshold=0"
+    : "jdbc:postgresql://${google_sql_database_instance.postgres.private_ip_address}:5432/settlebook_settlement?sslmode=require"
+  )
 }
 
 # Persistent RS256 asymmetric RSA keypair for multi-replica JWT signing/verification (OWASP A02)

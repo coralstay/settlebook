@@ -21,6 +21,13 @@ locals {
     local.web_cors_base_patterns,
     local.enable_serverless_cdn && var.frontend_cdn_host != "" ? ["https://${var.frontend_cdn_host}"] : [],
   ))
+  # Lock settlebook-web behind the External HTTPS Load Balancer + Cloud Armor WAF whenever both are enabled.
+  effective_web_ingress = (
+    local.enable_serverless_cdn_https && local.enable_cloud_armor
+    ? "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+    : "INGRESS_TRAFFIC_ALL"
+  )
+  normalized_otlp_endpoint = trimsuffix(var.otlp_endpoint_url, "/")
 }
 
 resource "google_cloud_run_v2_service" "simulator" {
@@ -69,6 +76,10 @@ resource "google_cloud_run_v2_service" "simulator" {
         value = "https://settlebook-api-${data.google_project.current.number}.${var.region}.run.app"
       }
       env {
+        name  = "SIMULATOR_INTERNAL_IAM_AUTH_ENABLED"
+        value = tostring(var.restrict_internal_run_invoker)
+      }
+      env {
         name  = "LOG_STRUCTURED_FORMAT"
         value = "ecs"
       }
@@ -83,6 +94,16 @@ resource "google_cloud_run_v2_service" "simulator" {
       env {
         name  = "MANAGEMENT_TRACING_EXPORT_ENABLED"
         value = tostring(var.enable_otlp_export)
+      }
+      dynamic "env" {
+        for_each = var.enable_otlp_export && local.normalized_otlp_endpoint != "" ? [
+          { name = "MANAGEMENT_OTLP_METRICS_EXPORT_URL", value = "${local.normalized_otlp_endpoint}/v1/metrics" },
+          { name = "MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT", value = "${local.normalized_otlp_endpoint}/v1/traces" },
+        ] : []
+        content {
+          name  = env.value.name
+          value = env.value.value
+        }
       }
 
       startup_probe {
@@ -226,6 +247,18 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "SPRING_FLYWAY_USER"
         value = "settlebook_admin"
       }
+      dynamic "env" {
+        for_each = local.active_capacity_profile.db_connection_pooling ? [
+          {
+            name  = "SPRING_FLYWAY_URL"
+            value = "jdbc:postgresql://${google_sql_database_instance.postgres.private_ip_address}:5432/settlebook_settlement?sslmode=require"
+          }
+        ] : []
+        content {
+          name  = env.value.name
+          value = env.value.value
+        }
+      }
       env {
         name  = "LOG_STRUCTURED_FORMAT"
         value = "ecs"
@@ -241,6 +274,16 @@ resource "google_cloud_run_v2_service" "api" {
       env {
         name  = "MANAGEMENT_TRACING_EXPORT_ENABLED"
         value = tostring(var.enable_otlp_export)
+      }
+      dynamic "env" {
+        for_each = var.enable_otlp_export && local.normalized_otlp_endpoint != "" ? [
+          { name = "MANAGEMENT_OTLP_METRICS_EXPORT_URL", value = "${local.normalized_otlp_endpoint}/v1/metrics" },
+          { name = "MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT", value = "${local.normalized_otlp_endpoint}/v1/traces" },
+        ] : []
+        content {
+          name  = env.value.name
+          value = env.value.value
+        }
       }
       dynamic "env" {
         for_each = local.enable_serverless_cdn ? [
@@ -381,11 +424,20 @@ resource "google_cloud_run_v2_service_iam_member" "api_internal_invoker" {
   member   = var.restrict_internal_run_invoker ? "serviceAccount:${google_service_account.web_runtime[0].email}" : "allUsers"
 }
 
+resource "google_cloud_run_v2_service_iam_member" "api_internal_invoker_sim" {
+  count    = var.deploy_mode == "serverless" && var.restrict_internal_run_invoker ? 1 : 0
+  project  = google_cloud_run_v2_service.api[0].project
+  location = google_cloud_run_v2_service.api[0].location
+  name     = google_cloud_run_v2_service.api[0].name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.sim_runtime[0].email}"
+}
+
 resource "google_cloud_run_v2_service" "web" {
   count               = var.deploy_mode == "serverless" ? 1 : 0
   name                = "settlebook-web"
   location            = var.region
-  ingress             = "INGRESS_TRAFFIC_ALL"
+  ingress             = local.effective_web_ingress
   deletion_protection = var.cloud_run_deletion_protection
   labels              = local.common_labels
 
