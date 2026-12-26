@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 커넥션 풀 공유 환경에서 애플리케이션 버그로 인한 교차 고객사 데이터 노출을 PostgreSQL 엔진 수준에서 원천 차단하면서
 //   raw JdbcTemplate·SET LOCAL ROLE 구현을 tenancy.infra 경계 내부에 캡슐화해야 한다.
@@ -105,12 +105,7 @@ public class JdbcTenantTransactionExecutor implements TenantTransactionExecutor 
 		try {
 			return template.execute(status -> {
 				jdbcTemplate.execute("SET LOCAL ROLE settlebook_app");
-				jdbcTemplate.queryForObject(
-					"SELECT set_config('app.current_tenant_id', ?, true)",
-					String.class,
-					tenantId.toString()
-				);
-				applyLocalStatementTimeout(statementTimeoutMillis);
+				applyTransactionLocalSettings(tenantId, statementTimeoutMillis);
 				return action.get();
 			});
 		} finally {
@@ -118,14 +113,21 @@ public class JdbcTenantTransactionExecutor implements TenantTransactionExecutor 
 		}
 	}
 
-	private void applyLocalStatementTimeout(Long statementTimeoutMillis) {
+	private void applyTransactionLocalSettings(UUID tenantId, Long statementTimeoutMillis) {
 		if (statementTimeoutMillis != null && statementTimeoutMillis > 0L) {
 			jdbcTemplate.queryForObject(
-				"SELECT set_config('statement_timeout', ?, true)",
+				"SELECT set_config('app.current_tenant_id', ?, true) || '|' || set_config('statement_timeout', ?, true)",
 				String.class,
+				tenantId.toString(),
 				statementTimeoutMillis + "ms"
 			);
+			return;
 		}
+		jdbcTemplate.queryForObject(
+			"SELECT set_config('app.current_tenant_id', ?, true)",
+			String.class,
+			tenantId.toString()
+		);
 	}
 
 	private static void restoreTenantContext(UUID previousTenantId) {

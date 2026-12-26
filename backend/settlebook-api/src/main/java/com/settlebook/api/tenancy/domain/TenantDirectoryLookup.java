@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 성장·실험 컨텍스트(analytics)가 domain.tenant.TenantRepository와 TenantEntity를 직접 참조하면
 //   모듈러 모놀리스의 영속성 경계가 무너지므로, 읽기 전용 포트 인터페이스를 통해 테넌트 요약 정보만 전달해야 한다.
@@ -37,6 +37,10 @@ public interface TenantDirectoryLookup {
 	}
 
 	Optional<TenantSummary> findById(@NonNull UUID tenantId);
+
+	default Optional<TenantSummary> findByIdParticipating(@NonNull UUID tenantId) {
+		return findById(tenantId);
+	}
 
 	Optional<TenantSummary> findActiveByCode(@NonNull String normalizedTenantCode);
 
