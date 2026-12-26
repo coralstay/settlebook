@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 3자 대사 응용 계층이 SQL 세부 구현과 도메인 일치 판정식을 직접 섞지 않고 명확한 흐름으로 조율하며,
 //   2계층 외부 정본 대사 결과도 불변 감사 원장으로 영속 저장·조회할 수 있어야 한다.
@@ -31,6 +31,8 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -121,18 +123,25 @@ public class ReconciliationService {
 				externalSourceRepository.findOrderKeysForDate(businessDate);
 			List<ExternalReconciliationEvaluator.InternalSentVoucherRecord> internalSentVouchers =
 				externalSourceRepository.findSentVoucherKeysForDate(businessDate);
-			Set<String> inFlightInternalVoucherKeys =
-				externalSourceRepository.findInFlightVoucherKeysForDate(businessDate);
+			Map<String, Long> inFlightInternalVoucherAmounts =
+				externalSourceRepository.findInFlightVoucherAmountsForDate(businessDate);
 			return new InternalGroundTruthBundle(
 				snapshot,
 				internalOrders,
 				internalSentVouchers,
-				inFlightInternalVoucherKeys
+				inFlightInternalVoucherAmounts
 			);
 		});
 
 		List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers =
 			voucherDispatchService.fetchExternalErpVouchers(tenantId, businessDate);
+
+		Map<String, Long> effectiveInFlightVoucherAmounts = resolvePostSnapshotVoucherAmounts(
+			tenantId,
+			businessDate,
+			bundle,
+			externalErpVouchers
+		);
 
 		ExternalReconciliationEvaluator.ExternalGroundTruthReport report = ExternalReconciliationEvaluator.evaluate(
 			new ExternalReconciliationEvaluator.ExternalReconciliationInput(
@@ -143,7 +152,7 @@ public class ReconciliationService {
 				bundle.internalOrders(),
 				bundle.internalSentVouchers(),
 				externalErpVouchers,
-				bundle.inFlightInternalVoucherKeys()
+				effectiveInFlightVoucherAmounts
 			)
 		);
 
@@ -204,6 +213,9 @@ public class ReconciliationService {
 			aggregationRepository.aggregateLedgerTotals(businessDate);
 		ReconciliationAggregationRepository.VoucherTotals vouchers =
 			aggregationRepository.aggregateVoucherTotals(businessDate, now.minusMinutes(PENDING_GRACE_WINDOW_MINUTES));
+		ReconciliationAggregationRepository.UnvoucheredOriginalSummary unvoucheredOriginal =
+			aggregationRepository.summarizeUnvoucheredOriginalEntries(businessDate);
+		int deadLetterOutboxCount = aggregationRepository.countDeadLetterOutboxEvents(businessDate);
 
 		ReconciliationSnapshot evaluated = ReconciliationSnapshot.evaluate(
 			new ReconciliationSnapshot.ReconciliationEvaluationCommand(
@@ -222,16 +234,52 @@ public class ReconciliationService {
 					vouchers.sentManualAdjustment(),
 					vouchers.sentPartialRefund(),
 					vouchers.sentReversal(),
+					vouchers.pendingOriginal(),
+					vouchers.pendingManualAdjustment(),
+					vouchers.pendingPartialRefund(),
+					vouchers.pendingReversal(),
+					unvoucheredOriginal.totalDebitKrw(),
 					vouchers.pendingCount(),
 					vouchers.stalePendingCount(),
 					vouchers.failedCount(),
 					vouchers.deadLetterCount(),
-					aggregationRepository.countUnvoucheredOriginalEntries(businessDate)
+					deadLetterOutboxCount,
+					unvoucheredOriginal.count()
 				)
 			)
 		);
 		auditRepository.saveSnapshot(evaluated);
 		return evaluated;
+	}
+
+	private Map<String, Long> resolvePostSnapshotVoucherAmounts(
+		UUID tenantId,
+		LocalDate businessDate,
+		InternalGroundTruthBundle bundle,
+		List<VoucherDispatchService.ExternalErpVoucherSnapshot> externalErpVouchers
+	) {
+		Set<String> knownKeys = new LinkedHashSet<>(bundle.inFlightInternalVoucherAmounts().keySet());
+		bundle.internalSentVouchers().forEach(sent -> knownKeys.add(sent.idempotencyKey().trim()));
+		Set<String> candidatePostSnapshotKeys = new LinkedHashSet<>();
+		for (VoucherDispatchService.ExternalErpVoucherSnapshot externalVoucher : externalErpVouchers) {
+			String key = externalVoucher.idempotencyKey().trim();
+			if (!knownKeys.contains(key)) {
+				candidatePostSnapshotKeys.add(key);
+			}
+		}
+		if (candidatePostSnapshotKeys.isEmpty()) {
+			return bundle.inFlightInternalVoucherAmounts();
+		}
+		Map<String, Long> postSnapshotMatches = tenantTransactionExecutor.executeAsTenantReadOnly(
+			tenantId,
+			() -> externalSourceRepository.findVoucherAmountsByIdempotencyKeys(businessDate, candidatePostSnapshotKeys)
+		);
+		if (postSnapshotMatches.isEmpty()) {
+			return bundle.inFlightInternalVoucherAmounts();
+		}
+		Map<String, Long> merged = new LinkedHashMap<>(bundle.inFlightInternalVoucherAmounts());
+		merged.putAll(postSnapshotMatches);
+		return Map.copyOf(merged);
 	}
 
 	private static String normalizeActorEmail(String executedByEmail) {
@@ -243,7 +291,7 @@ public class ReconciliationService {
 		ReconciliationSnapshot snapshot,
 		List<ExternalReconciliationEvaluator.InternalOrderRecord> internalOrders,
 		List<ExternalReconciliationEvaluator.InternalSentVoucherRecord> internalSentVouchers,
-		Set<String> inFlightInternalVoucherKeys
+		Map<String, Long> inFlightInternalVoucherAmounts
 	) {
 	}
 

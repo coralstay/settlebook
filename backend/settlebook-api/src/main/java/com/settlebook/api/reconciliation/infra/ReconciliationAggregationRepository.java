@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-26'
 // ---
 // [왜] 1계층 3자 대사의 다중 테이블 합계 집계를 2계층 키 추출 및 JPA 감사 기록 저장소에서 분리해
 //   단일 책임과 파일 길이 상한을 유지해야 한다.
@@ -23,12 +23,14 @@ import static com.settlebook.api.jooq.Tables.LEDGER_LINES;
 import static com.settlebook.api.jooq.Tables.NORMALIZED_ORDERS;
 import static com.settlebook.api.jooq.Tables.ORDER_CANCELLATION_EVENTS;
 import static com.settlebook.api.jooq.Tables.ORDER_REFUND_EVENTS;
+import static com.settlebook.api.jooq.Tables.OUTBOX_EVENTS;
 import static com.settlebook.api.jooq.Tables.TENANT_SETTLEMENT_RULES;
 import static com.settlebook.api.jooq.Tables.VOUCHER_LEDGER_LINKS;
 
 import com.settlebook.api.kernel.EntrySide;
 import com.settlebook.api.kernel.EntryType;
 import com.settlebook.api.kernel.MoneyKrw;
+import com.settlebook.api.kernel.OutboxStatus;
 import com.settlebook.api.kernel.VoucherStatus;
 import com.settlebook.api.settlement.domain.engine.SettlementCalculationEngine;
 import java.math.BigDecimal;
@@ -111,7 +113,7 @@ public class ReconciliationAggregationRepository {
 		return MoneyKrw.of(Math.subtractExact(projectedNetSettlementKrw, ledgerNetSettlementKrw));
 	}
 
-	public int countUnvoucheredOriginalEntries(LocalDate businessDate) {
+	public UnvoucheredOriginalSummary summarizeUnvoucheredOriginalEntries(LocalDate businessDate) {
 		var hasDirectVoucher = DSL.exists(
 			DSL.selectOne()
 				.from(ACCOUNTING_VOUCHERS)
@@ -124,12 +126,28 @@ public class ReconciliationAggregationRepository {
 				.where(VOUCHER_LEDGER_LINKS.LEDGER_ENTRY_ID.eq(LEDGER_ENTRIES.ID))
 				.and(VOUCHER_LEDGER_LINKS.BUSINESS_DATE.eq(LEDGER_ENTRIES.BUSINESS_DATE))
 		);
-		Integer count = dsl.selectCount()
+		var record = dsl.select(
+				DSL.count(),
+				DSL.coalesce(DSL.sum(LEDGER_ENTRIES.TOTAL_DEBIT_KRW), BigDecimal.ZERO)
+			)
 			.from(LEDGER_ENTRIES)
 			.where(LEDGER_ENTRIES.BUSINESS_DATE.eq(businessDate))
 			.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.ORIGINAL.name()))
 			.and(DSL.not(hasDirectVoucher))
 			.and(DSL.not(hasBatchLink))
+			.fetchSingle();
+		int count = record.value1() != null ? record.value1() : 0;
+		return new UnvoucheredOriginalSummary(count, MoneyKrw.of(record.value2().longValueExact()));
+	}
+
+	public int countDeadLetterOutboxEvents(LocalDate businessDate) {
+		Integer count = dsl.selectCount()
+			.from(OUTBOX_EVENTS)
+			.join(ACCOUNTING_VOUCHERS)
+			.on(OUTBOX_EVENTS.AGGREGATE_ID.eq(ACCOUNTING_VOUCHERS.ID))
+			.where(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(businessDate))
+			.and(OUTBOX_EVENTS.STATUS.eq(OutboxStatus.DEAD_LETTER.name()))
+			.and(ACCOUNTING_VOUCHERS.STATUS.ne(VoucherStatus.SENT.name()))
 			.fetchSingle()
 			.value1();
 		return count != null ? count : 0;
@@ -198,32 +216,24 @@ public class ReconciliationAggregationRepository {
 	public VoucherTotals aggregateVoucherTotals(LocalDate businessDate, OffsetDateTime stalePendingBefore) {
 		Field<Long> effectiveTotal = effectiveVoucherTotalField();
 		var isSent = ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.SENT.name());
+		var isPending = ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.PENDING.name());
+		var isOriginal = LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.ORIGINAL.name());
+		var isManualAdjustment = LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.ADJUSTMENT.name()).and(LEDGER_ENTRIES.ORDER_ID.isNull());
+		var isPartialRefund = LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.ADJUSTMENT.name()).and(LEDGER_ENTRIES.ORDER_ID.isNotNull());
+		var isReversal = LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.REVERSAL.name());
 
-		var sentOriginal = DSL.coalesce(
-			DSL.sum(effectiveTotal).filterWhere(isSent.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.ORIGINAL.name()))),
-			BigDecimal.ZERO
-		);
-		var sentManualAdjustment = DSL.coalesce(
-			DSL.sum(effectiveTotal).filterWhere(
-				isSent.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.ADJUSTMENT.name())).and(LEDGER_ENTRIES.ORDER_ID.isNull())
-			),
-			BigDecimal.ZERO
-		);
-		var sentPartialRefund = DSL.coalesce(
-			DSL.sum(effectiveTotal).filterWhere(
-				isSent.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.ADJUSTMENT.name())).and(LEDGER_ENTRIES.ORDER_ID.isNotNull())
-			),
-			BigDecimal.ZERO
-		);
-		var sentReversal = DSL.coalesce(
-			DSL.sum(effectiveTotal).filterWhere(isSent.and(LEDGER_ENTRIES.ENTRY_TYPE.eq(EntryType.REVERSAL.name()))),
-			BigDecimal.ZERO
-		);
-		var pendingCount = DSL.count().filterWhere(ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.PENDING.name()));
-		var stalePendingCount = DSL.count().filterWhere(
-			ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.PENDING.name())
-				.and(ACCOUNTING_VOUCHERS.CREATED_AT.le(stalePendingBefore))
-		);
+		var sentOriginal = DSL.coalesce(DSL.sum(effectiveTotal).filterWhere(isSent.and(isOriginal)), BigDecimal.ZERO);
+		var sentManualAdjustment = DSL.coalesce(DSL.sum(effectiveTotal).filterWhere(isSent.and(isManualAdjustment)), BigDecimal.ZERO);
+		var sentPartialRefund = DSL.coalesce(DSL.sum(effectiveTotal).filterWhere(isSent.and(isPartialRefund)), BigDecimal.ZERO);
+		var sentReversal = DSL.coalesce(DSL.sum(effectiveTotal).filterWhere(isSent.and(isReversal)), BigDecimal.ZERO);
+
+		var pendingOriginal = DSL.coalesce(DSL.sum(effectiveTotal).filterWhere(isPending.and(isOriginal)), BigDecimal.ZERO);
+		var pendingManualAdjustment = DSL.coalesce(DSL.sum(effectiveTotal).filterWhere(isPending.and(isManualAdjustment)), BigDecimal.ZERO);
+		var pendingPartialRefund = DSL.coalesce(DSL.sum(effectiveTotal).filterWhere(isPending.and(isPartialRefund)), BigDecimal.ZERO);
+		var pendingReversal = DSL.coalesce(DSL.sum(effectiveTotal).filterWhere(isPending.and(isReversal)), BigDecimal.ZERO);
+
+		var pendingCount = DSL.count().filterWhere(isPending);
+		var stalePendingCount = DSL.count().filterWhere(isPending.and(ACCOUNTING_VOUCHERS.CREATED_AT.le(stalePendingBefore)));
 		var failedCount = DSL.count().filterWhere(ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.FAILED.name()));
 		var deadLetterCount = DSL.count().filterWhere(ACCOUNTING_VOUCHERS.STATUS.eq(VoucherStatus.DEAD_LETTER.name()));
 
@@ -232,6 +242,10 @@ public class ReconciliationAggregationRepository {
 				sentManualAdjustment,
 				sentPartialRefund,
 				sentReversal,
+				pendingOriginal,
+				pendingManualAdjustment,
+				pendingPartialRefund,
+				pendingReversal,
 				pendingCount,
 				stalePendingCount,
 				failedCount,
@@ -244,17 +258,21 @@ public class ReconciliationAggregationRepository {
 			.where(ACCOUNTING_VOUCHERS.BUSINESS_DATE.eq(businessDate))
 			.fetchSingle();
 
-		int pending = record.value5();
-		int stalePending = Math.min(pending, record.value6());
+		int pending = record.value9();
+		int stalePending = Math.min(pending, record.value10());
 		return new VoucherTotals(
 			MoneyKrw.of(record.value1().longValueExact()),
 			MoneyKrw.of(record.value2().longValueExact()),
 			MoneyKrw.of(record.value3().longValueExact()),
 			MoneyKrw.of(record.value4().longValueExact()),
+			MoneyKrw.of(record.value5().longValueExact()),
+			MoneyKrw.of(record.value6().longValueExact()),
+			MoneyKrw.of(record.value7().longValueExact()),
+			MoneyKrw.of(record.value8().longValueExact()),
 			pending,
 			stalePending,
-			record.value7(),
-			record.value8()
+			record.value11(),
+			record.value12()
 		);
 	}
 
@@ -282,11 +300,18 @@ public class ReconciliationAggregationRepository {
 	) {
 	}
 
+	public record UnvoucheredOriginalSummary(int count, MoneyKrw totalDebitKrw) {
+	}
+
 	public record VoucherTotals(
 		MoneyKrw sentOriginal,
 		MoneyKrw sentManualAdjustment,
 		MoneyKrw sentPartialRefund,
 		MoneyKrw sentReversal,
+		MoneyKrw pendingOriginal,
+		MoneyKrw pendingManualAdjustment,
+		MoneyKrw pendingPartialRefund,
+		MoneyKrw pendingReversal,
 		int pendingCount,
 		int stalePendingCount,
 		int failedCount,
