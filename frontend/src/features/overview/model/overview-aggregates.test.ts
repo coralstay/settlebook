@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 대시보드 차트는 API가 영업일 내림차순으로 주더라도 왼쪽→오른쪽 시간순으로 그려져야 하고, 플랫폼 막대는
 //   응답 행 순서와 무관하게 같은 순서로 그려져야 한다.
@@ -48,7 +48,24 @@ describe("buildDailyChartData", () => {
 
   it("merges every store and platform row of the same business date into one bar", () => {
     const dec14 = buildDailyChartData(rows).at(-1);
-    expect(dec14).toEqual({ date: "12-14", 총매출: 80_000, 순정산액: 60_000, 수수료로열티: 3_000 + 900 + 3_400 + 1_500 });
+    expect(dec14).toEqual({
+      businessDate: "2026-12-14",
+      date: "12-14",
+      총매출: 80_000,
+      순정산액: 60_000,
+      수수료로열티: 3_000 + 900 + 3_400 + 1_500,
+    });
+  });
+
+  it("keeps full YYYY-MM-DD labels and distinct keys when data spans a year boundary", () => {
+    const crossYearRows = [
+      makeDaily({ id: "y2", businessDate: "2027-12-01", grossSalesKrw: 40_000, netSettlementKrw: 30_000 }),
+      makeDaily({ id: "y1", businessDate: "2026-12-01", grossSalesKrw: 20_000, netSettlementKrw: 15_000 }),
+    ];
+    expect(buildDailyChartData(crossYearRows).map((point) => ({ businessDate: point.businessDate, date: point.date }))).toEqual([
+      { businessDate: "2026-12-01", date: "2026-12-01" },
+      { businessDate: "2027-12-01", date: "2027-12-01" },
+    ]);
   });
 
   it("is independent of input order", () => {

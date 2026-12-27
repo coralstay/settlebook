@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 대시보드 페이지 안 useMemo에 묻혀 있던 집계는 렌더링 없이 검증할 수 없었고, 플랫폼 구성 순서가 API 응답의
 //   첫 등장 순서(영업일 내림차순·점포 코드 오름차순)를 따라가 날마다 막대 순서가 뒤바뀔 수 있었다.
@@ -32,10 +32,21 @@ export function summarizeKpis(daily: readonly DailySettlementView[]): OverviewKp
   );
 }
 
+function compareCodeUnits(left: string, right: string): number {
+  if (left < right) {
+    return -1;
+  }
+  if (left > right) {
+    return 1;
+  }
+  return 0;
+}
+
 export function buildDailyChartData(daily: readonly DailySettlementView[]): DailyChartPoint[] {
   const byDate = new Map<string, DailyChartPoint>();
   for (const row of daily) {
     const point = byDate.get(row.businessDate) ?? {
+      businessDate: row.businessDate,
       date: row.businessDate.slice(5),
       총매출: 0,
       순정산액: 0,
@@ -46,9 +57,19 @@ export function buildDailyChartData(daily: readonly DailySettlementView[]): Dail
     point.수수료로열티 += row.platformFeeKrw + row.royaltyFeeKrw;
     byDate.set(row.businessDate, point);
   }
-  return [...byDate.entries()]
-    .sort(([leftDate], [rightDate]) => leftDate.localeCompare(rightDate))
-    .map(([, point]) => point);
+  const sortedEntries = [...byDate.entries()].sort(([leftDate], [rightDate]) =>
+    compareCodeUnits(leftDate, rightDate)
+  );
+  const firstEntry = sortedEntries[0];
+  const lastEntry = sortedEntries.at(-1);
+  const spansMultipleYears =
+    firstEntry !== undefined &&
+    lastEntry !== undefined &&
+    firstEntry[0].slice(0, 4) !== lastEntry[0].slice(0, 4);
+  return sortedEntries.map(([businessDate, point]) => ({
+    ...point,
+    date: spansMultipleYears ? businessDate : businessDate.slice(5),
+  }));
 }
 
 export function buildPlatformBreakdown(daily: readonly DailySettlementView[]): PlatformBreakdownEntry[] {
@@ -61,6 +82,6 @@ export function buildPlatformBreakdown(daily: readonly DailySettlementView[]): P
     byPlatform.set(row.platformCode, entry);
   }
   return [...byPlatform.values()].sort(
-    (left, right) => right.gross - left.gross || left.platformCode.localeCompare(right.platformCode)
+    (left, right) => right.gross - left.gross || compareCodeUnits(left.platformCode, right.platformCode)
   );
 }

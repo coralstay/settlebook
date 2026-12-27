@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-26'
+// updated_date: '2026-12-27'
 // ---
 // [왜] ExternalReconciliationEvaluator의 6종 차집합 판정과 중복 키 검출(C1)·명시적 빈 플랫폼 명세서 검증(H8)·
 //   원인 코드·경보 플래그 분기에서 변이(PIT)가 살아남지 않도록 외부 I/O 없는 순수 단위 테스트로 검증해야 한다.
@@ -183,6 +183,30 @@ class ExternalReconciliationEvaluatorUnitTest {
 		assertThat(dupInternal.status()).isEqualTo("MISMATCHED");
 		assertThat(dupInternal.alertable()).isTrue();
 		assertThat(dupInternal.extraInSettlebookOrders()).contains("DUPLICATE_INTERNAL:BAEMIN_SIM:ORD-1");
+		assertThat(dupInternal.platformAmountDriftOrders()).contains("BAEMIN_SIM:ORD-1 (external=20000, internal=10000)");
+
+		// When verifyPlatformStatement=false, platform-axis indexing (including duplicate internal/external orders) is bypassed
+		var skippedPlatformAxis = ExternalReconciliationEvaluator.evaluate(new ExternalReconciliationInput(
+			DAY,
+			runView("MATCHED", "MATCHED", false),
+			List.of(
+				new ExternalPlatformOrderItem("BAEMIN_SIM", "ORD-DUP", 10_000L),
+				new ExternalPlatformOrderItem("BAEMIN_SIM", "ORD-DUP", 10_000L)
+			),
+			false,
+			List.of(
+				new InternalOrderRecord("BAEMIN_SIM", "ORD-1", 10_000L),
+				new InternalOrderRecord("BAEMIN_SIM", "ORD-1", 20_000L)
+			),
+			List.of(),
+			List.of(),
+			Set.of()
+		));
+		assertThat(skippedPlatformAxis.status()).isEqualTo("MATCHED");
+		assertThat(skippedPlatformAxis.alertable()).isFalse();
+		assertThat(skippedPlatformAxis.missingInSettlebookOrders()).isEmpty();
+		assertThat(skippedPlatformAxis.extraInSettlebookOrders()).isEmpty();
+		assertThat(skippedPlatformAxis.platformAmountDriftOrders()).isEmpty();
 
 		// C1: Duplicate external ERP idempotencyKey is surfaced as alertable MISMATCHED orphan drift
 		var dupErp = ExternalReconciliationEvaluator.evaluate(new ExternalReconciliationInput(

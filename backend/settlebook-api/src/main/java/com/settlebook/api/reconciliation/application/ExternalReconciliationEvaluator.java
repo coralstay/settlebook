@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-26'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 합계 금액(SUM)만 비교하는 1계층 내부 대사는 웹훅 미발송 누락, 외부 회계 수동 삭제·유령 전표,
 //   +X/-X 상쇄 착시, 규칙 단가 차이를 놓치므로 주문·멱등 키 단위의 순수 집합 차집합 평가기가 필요하다.
@@ -84,21 +84,22 @@ public class ExternalReconciliationEvaluator {
 		boolean verifyPlatformStatement,
 		List<InternalOrderRecord> internalOrders
 	) {
+		if (!verifyPlatformStatement) {
+			return new PlatformAxisComparison(List.of(), List.of(), List.of());
+		}
 		Map<String, Long> externalAmountsByOrderKey = indexExternalPlatformOrders(externalPlatformOrders);
 		List<String> missingInSettlebook = new ArrayList<>();
 		List<String> extraInSettlebook = new ArrayList<>();
 		List<String> platformAmountDrifts = new ArrayList<>();
 		Map<String, Long> internalAmountsByOrderKey = indexInternalOrders(internalOrders, extraInSettlebook);
 
-		if (verifyPlatformStatement) {
-			collectPlatformAxisDiscrepancies(
-				externalAmountsByOrderKey,
-				internalAmountsByOrderKey,
-				missingInSettlebook,
-				extraInSettlebook,
-				platformAmountDrifts
-			);
-		}
+		collectPlatformAxisDiscrepancies(
+			externalAmountsByOrderKey,
+			internalAmountsByOrderKey,
+			missingInSettlebook,
+			extraInSettlebook,
+			platformAmountDrifts
+		);
 		return new PlatformAxisComparison(
 			List.copyOf(missingInSettlebook),
 			List.copyOf(extraInSettlebook),
@@ -126,7 +127,7 @@ public class ExternalReconciliationEvaluator {
 		Map<String, Long> internalAmountsByOrderKey = new LinkedHashMap<>();
 		for (InternalOrderRecord internalOrder : internalOrders) {
 			String orderKey = normalizeOrderKey(internalOrder.platformCode(), internalOrder.externalOrderId());
-			if (internalAmountsByOrderKey.put(orderKey, internalOrder.netPaymentKrw()) != null) {
+			if (internalAmountsByOrderKey.putIfAbsent(orderKey, internalOrder.netPaymentKrw()) != null) {
 				extraInSettlebook.add("DUPLICATE_INTERNAL:" + orderKey);
 			}
 		}
@@ -204,7 +205,7 @@ public class ExternalReconciliationEvaluator {
 		Map<String, InternalSentVoucherRecord> internalVouchersByKey = new LinkedHashMap<>();
 		for (InternalSentVoucherRecord sentVoucher : internalSentVouchers) {
 			String idempotencyKey = sentVoucher.idempotencyKey().trim();
-			if (internalVouchersByKey.put(idempotencyKey, sentVoucher) != null) {
+			if (internalVouchersByKey.putIfAbsent(idempotencyKey, sentVoucher) != null) {
 				missingInExternalErp.add("DUPLICATE_INTERNAL_VOUCHER:" + idempotencyKey);
 			}
 		}
@@ -218,7 +219,7 @@ public class ExternalReconciliationEvaluator {
 		Map<String, VoucherDispatchService.ExternalErpVoucherSnapshot> externalVouchersByKey = new LinkedHashMap<>();
 		for (VoucherDispatchService.ExternalErpVoucherSnapshot externalVoucher : externalErpVouchers) {
 			String idempotencyKey = externalVoucher.idempotencyKey().trim();
-			if (externalVouchersByKey.put(idempotencyKey, externalVoucher) != null) {
+			if (externalVouchersByKey.putIfAbsent(idempotencyKey, externalVoucher) != null) {
 				orphanInExternalErp.add("DUPLICATE_EXTERNAL_ERP:" + idempotencyKey);
 			}
 		}

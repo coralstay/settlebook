@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 수동 보정 전표가 가맹점 순정산액·매출·수수료·로열티·배달비·쿠폰·부가세에 미치는 회계 부호 규칙을
 //   jOOQ 영속 어댑터에서 분리해 accounting.domain 순수 도메인 모델로 격리한다.
@@ -97,7 +97,7 @@ public record ManualAdjustmentProjectionDelta(
 		SettlementRuleSpec.AccountCodeMapping accounts
 	) {
 		long deltaKrw = 0L;
-		if (isSalesAccount(creditAccountCode, accounts)) {
+		if (isSalesOrAllowanceAccount(creditAccountCode, accounts)) {
 			deltaKrw = Math.addExact(deltaKrw, amountKrw);
 		}
 		if (isSalesOrAllowanceAccount(debitAccountCode, accounts)) {
@@ -106,15 +106,12 @@ public record ManualAdjustmentProjectionDelta(
 		return deltaKrw;
 	}
 
-	private static boolean isSalesAccount(String accountCode, SettlementRuleSpec.AccountCodeMapping accounts) {
-		return accounts.taxableSales().equals(accountCode) || accounts.exemptSales().equals(accountCode);
-	}
-
 	private static boolean isSalesOrAllowanceAccount(
 		String accountCode,
 		SettlementRuleSpec.AccountCodeMapping accounts
 	) {
-		return isSalesAccount(accountCode, accounts)
+		return accounts.taxableSales().equals(accountCode)
+			|| accounts.exemptSales().equals(accountCode)
 			|| SettlementCalculationEngine.SALES_ALLOWANCE_ACCOUNT_CODE.equals(accountCode);
 	}
 

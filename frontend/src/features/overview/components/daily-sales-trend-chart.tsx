@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] Recharts 시각화 설정을 대시보드 페이지 본문에서 분리해 데이터 조율과 차트 렌더링 책임을 나눈다.
 // [동작] 일별 시계열 배열이 비어 있으면 시뮬레이터 유도 빈 상태를, 데이터가 있으면 SERIES 한 곳에 정의한 3계열 막대를 그리고 범례도 같은 순서로 정렬한다(Recharts 3 기본값인 이름순 정렬을 쓰지 않음).
@@ -29,6 +29,7 @@ import {
 import { formatCompactKrw, formatKrw } from "@/lib/format";
 
 export interface DailyChartPoint {
+  businessDate: string;
   date: string;
   총매출: number;
   순정산액: number;
@@ -45,6 +46,7 @@ const seriesRank = (item: { value: string | undefined }): number =>
   SERIES.findIndex((series) => series.key === item.value);
 
 export function DailySalesTrendChart({ data }: { data: DailyChartPoint[] }) {
+  const displayLabelByBusinessDate = new Map(data.map((point) => [point.businessDate, point.date]));
   return (
     <section className="xl:col-span-8 bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
       <div className="flex items-center justify-between mb-5">
@@ -82,7 +84,15 @@ export function DailySalesTrendChart({ data }: { data: DailyChartPoint[] }) {
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid, #e2e8f0)" vertical={false} />
-              <XAxis dataKey="date" tick={{ fontSize: 11, fill: "var(--chart-tick, #64748b)" }} axisLine={false} tickLine={false} />
+              <XAxis
+                dataKey="businessDate"
+                tickFormatter={(businessDate: string) =>
+                  displayLabelByBusinessDate.get(businessDate) ?? businessDate.slice(5)
+                }
+                tick={{ fontSize: 11, fill: "var(--chart-tick, #64748b)" }}
+                axisLine={false}
+                tickLine={false}
+              />
               <YAxis
                 tickFormatter={(axisValue: number) => formatCompactKrw(axisValue)}
                 tick={{ fontSize: 11, fill: "var(--chart-tick, #64748b)" }}
