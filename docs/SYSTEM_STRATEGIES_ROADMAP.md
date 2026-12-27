@@ -49,7 +49,7 @@ updated_date: '2026-12-27'
 | **12** | **비용 거버넌스 · FinOps · 양방향 탄력적 용량 확장 전략** | `L2, L4~L6` | 부분 적용 | **P2** | [SLA_SLO_CONTRACT.md](SLA_SLO_CONTRACT.md) | 주문 1건·테넌트 1곳당 단위 원가 계측, 로그·추적·네트워크 이그레스 비용 상한선, `evaluate_capacity_tier.py` 실 메트릭 연동 |
 | **13** | **API 계약 진화 · 대량 조회 · 비동기 장시간 작업 · 스트리밍 전략** | `L1, L3~L6` | 부분 적용 | **P2** | [ADR-0003](adr/0003-http-rfc-and-rest-api-design.md) | `OpenAPI 3.1` 하위 호환성(Breaking Change) 자동 diff 게이트, 대량 CSV/정산서 비동기 생성 + 서명 URL 다운로드 전환, 아웃바운드 웹훅 전달 보장 |
 | **14** | **프론트엔드 렌더링 · 번들 분할 · 상태 동기화 · 웹 바이탈 전략** | `L1~L3` | 적용 완료 *(Cycle 4 견고화)* | **P2** | [ADR-0008](adr/0008-ddd-and-bulletproof-react-structure.md) | `Cycle 4` 가변 폰트 중복 제거(CSS gzip `105 KB -> 36.6 KB`, `-65%`), `DynamicLoginScreen` 분할 + 보호 경로 크롬 병렬 프리로드, `AuthToastContext`·`useSyncExternalStore` 텔레메트리 분리로 전역 리렌더 제거, `<StrictMode>` 안전 하이드레이션·지터 웹 락 갱신·`SUPER_ADMIN` 전 계층 `tenantId` 전파·`<main key={tenantScopeKey}>` 격리·`AbortController`/시퀀스 경합·`Web Vitals` `visibilitychange` 순서 보정 완료; 잔여: CI 번들·`LCP`/`INP` 상한 게이트 |
-| **15** | **반증 · 반례 탐색 · 변이 검증 · 성능 회귀 자동화 전략** | `L1~L6` | 초기 구축 *(Cycle 5 5종 하니스 예정)* | **P1** | [00_full_dependency_blueprint.md](anatomy/00_full_dependency_blueprint.md) | Cycle 5에서 5종 정형 검증(속성 기반 테스팅 `jqwik`/`fast-check`, PITest 잔존 경계 변이 제거, 모델 기반 상태 머신 테스팅, 결정론적 장애·동시성 주입, 메타모픽 테스팅) 일괄 도입 예정 |
+| **15** | **반증 · 반례 탐색 · 변이 검증 · 성능 회귀 자동화 전략** | `L1~L6` | 적용 완료 *(Cycle 5 5종 고급 검증 구축)* | **P1** | [00_full_dependency_blueprint.md](anatomy/00_full_dependency_blueprint.md) | `Cycle 5`에서 5대 고급 검증 기법(속성 기반 `jqwik`/`fast-check`, PITest `80.42% -> 94.21%` 임계치 `90%` 상향, `ActionChain` 4종 상태 머신, 실 PG 18 결정론적 장애·동시성 주입, 6대 메타모픽 관계) 구축 및 블라인드 감사가 적출한 운영 결함 3건(`OutboxMessage` 사서함 부활·`markPublished` 비멱등, `AbStatisticalHypothesisTester` 비대칭 반올림, `order-refund-helpers` 비정수 표기 우회) 봉쇄 완료; 잔여: Cycle 6 증분·차분 테스팅 및 `EXPLAIN (ANALYZE, BUFFERS)` 플랜 게이트 |
 
 ---
 
@@ -300,8 +300,8 @@ flowchart LR
 - **왜 필요한가**: "정상 시나리오가 통과한다"는 사실은 "치명적 반례가 없다"는 증거가 되지 못한다. 경계 조건 조합, 동시성 인터리빙, 인덱스 미사용 쿼리 실행 계획 퇴행, 커넥션 풀 시간 초과 변화는 반증 중심의 자동화 루프가 없으면 배포 이후에야 드러난다.
 - **관통 계층**: `L1~L6` 전체(도메인 코어 -> API -> 데이터베이스 실행 계획 -> 캐시 -> 인프라 Terraform -> 클라우드 런타임).
 - **현재 상태와 공백**:
-  - `ArchUnit 54규칙`, `PITest` 변이 검증(`82%`), `k6` 부하 스크립트 3종, `anatomy/` 반증 해부도가 존재한다.
-  - **공백**: ① 임의의 주문·부분 환불·취소·규칙 변경·기간 마감/재개방 시퀀스를 수천 회 무작위 생성해 복식부기 `0 KRW`·누적 환불 상한·마감 불변식을 깨는 최소 반례를 찾는 **상태 머신 속성 기반 검증(Stateful Property-Based Testing)** 부재, ② 핵심 조회 쿼리(`Ledger`, `DailySettlement`, `Reconciliation`, `ClosedMonth`)에 대해 `EXPLAIN (ANALYZE, BUFFERS)`로 `Seq Scan` 퇴행·버퍼 폭증을 차단하는 실행 계획 회귀 테스트 부재, ③ `k6` 성능 기준선(`baseline.json` 대비 `p95`/`shed_rate` 퇴행 판정) 자동 비교 스크립트 미완성.
+  - `ArchUnit 54규칙`(+ 시뮬레이터 8규칙), `Cycle 5` 5대 고급 검증 기법(`jqwik` 속성·`ActionChain` 상태 머신·메타모픽 MR-1~6 + `fast-check` v5 프론트엔드 속성 검증 + `PITest 94.21%(993/1,054, 미커버 46->2건, 임계치 90%)` + 실 PostgreSQL 18 7테이블 롤백/배리어 동시성/ERP `[503, 504-커밋후타임아웃, 200]`·Valkey 장애 주입), `k6` 부하 스크립트 3종, `anatomy/` 반증 해부도가 구축되어 있다.
+  - **공백**: ① 독립 BigDecimal 참조 오라클 기반 **차분 테스팅(Differential Testing)** 및 실 PostgreSQL 18 다단계 누적 **증분 테스팅(Incremental Testing)**(Cycle 6 예정), ② 핵심 조회 쿼리(`Ledger`, `DailySettlement`, `Reconciliation`, `ClosedMonth`)의 `EXPLAIN (ANALYZE, BUFFERS)` 실행 계획 회귀 차단, ③ `k6` 기준선 자동 비교 게이트.
 - **추후 작업 백로그**:
   - `docs/FALSIFICATION_AND_PERFORMANCE_GATE_STRATEGY.md` 작성: 4단계 반증 루프(정적 규칙 -> 속성 기반 반례 퍼징 -> 장애 주입 카오스 -> 실측 성능/실행 계획 회귀) 운영 규약.
   - 백엔드 상태 머신 속성 기반 테스트, `EXPLAIN (ANALYZE, BUFFERS)` 플랜 회귀 테스트, `k6` 기준선 비교 게이트 순차 구축.
