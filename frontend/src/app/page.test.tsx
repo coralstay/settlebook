@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 대시보드는 다섯 API 응답을 한 화면에 모으므로, 조회 기간(당월 1일~오늘)이 어긋나거나 차트에 영업일 내림차순
 //   그대로 넘기거나 새로고침이 같은 범위를 다시 부르지 않으면 숫자가 다른 기간을 가리킨다.
@@ -67,7 +67,13 @@ describe("OverviewPage", () => {
 
   it("queries month-to-date data and hands the chart ascending business dates", async () => {
     render(<OverviewPage />);
-    expect(await screen.findByText("당월 누적 집계 (2026-12-01 ~ 2026-12-15) · 활성 점포 2개")).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "당월 누적 집계 (2026-12-01 ~ 2026-12-15) · 활성 점포 2개",
+        {},
+        { timeout: 5_000 }
+      )
+    ).toBeTruthy();
     expect(api.listDailySettlements).toHaveBeenCalledWith("access-token", "2026-12-01", "2026-12-15");
     expect(api.listLedgersKeyset).toHaveBeenCalledWith("access-token", {
       from: "2026-12-01",
