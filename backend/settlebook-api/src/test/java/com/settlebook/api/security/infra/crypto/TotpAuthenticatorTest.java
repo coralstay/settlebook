@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 순수 JDK로 구현한 RFC 4226/6238 TOTP 검증기가 표준 테스트 벡터와 일치하고, 시간 오차(±30초)·
 //   단조 증가 재전송 차단·Base32 인코딩·1회용 복구코드 SHA-256 소모가 변이 테스트(PIT)까지 통과함을 보장해야 한다.
@@ -144,5 +144,46 @@ class TotpAuthenticatorTest {
 		assertThat(TotpAuthenticator.consumeBackupCode(List.of(), targetCode)).isEmpty();
 		assertThatThrownBy(() -> TotpAuthenticator.generateBackupCodes(0))
 			.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	void killsRemainingTotpBase32SkewAndBackupCodeBoundaryMutants() {
+		// Randomness check: generated secrets are non-constant (kills removed SecureRandom.nextBytes mutant)
+		String firstSecret = TotpAuthenticator.generateSecretBase32();
+		String secondSecret = TotpAuthenticator.generateSecretBase32();
+		assertThat(firstSecret).isNotEqualTo("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+		assertThat(firstSecret).isNotEqualTo(secondSecret);
+
+		// Non-5-byte Base32 RFC 4648 test vectors (kills bitsLeft > 0 remainder shift/mask NO_COVERAGE mutants)
+		assertThat(TotpAuthenticator.encodeBase32("f".getBytes(StandardCharsets.US_ASCII))).isEqualTo("MY");
+		assertThat(TotpAuthenticator.encodeBase32("fo".getBytes(StandardCharsets.US_ASCII))).isEqualTo("MZXQ");
+		assertThat(TotpAuthenticator.encodeBase32("foo".getBytes(StandardCharsets.US_ASCII))).isEqualTo("MZXW6");
+		assertThat(TotpAuthenticator.encodeBase32("foob".getBytes(StandardCharsets.US_ASCII))).isEqualTo("MZXW6YQ");
+		assertThat(TotpAuthenticator.decodeBase32("MY")).isEqualTo("f".getBytes(StandardCharsets.US_ASCII));
+		assertThat(TotpAuthenticator.decodeBase32("MZXW6YQ")).isEqualTo("foob".getBytes(StandardCharsets.US_ASCII));
+		assertThatThrownBy(() -> TotpAuthenticator.decodeBase32("\u0080")).isInstanceOf(IllegalArgumentException.class);
+
+		// Epoch step == 0 boundary & hyphen/space code normalization
+		String stepZeroCode = TotpAuthenticator.computeCode(firstSecret, 0L);
+		assertThat(TotpAuthenticator.verifyCode(firstSecret, stepZeroCode.substring(0, 3) + " - " + stepZeroCode.substring(3),
+			Instant.ofEpochSecond(0L), null)).isEqualTo(OptionalLong.of(0L));
+		assertThat(TotpAuthenticator.verifyCode(firstSecret, stepZeroCode, Instant.ofEpochSecond(30L), null))
+			.isEqualTo(OptionalLong.of(0L));
+
+		// Backup code count boundaries (1, 20 allowed; 21 rejected) and 7-char vs 8-char consume boundary
+		assertThat(TotpAuthenticator.generateBackupCodes(1)).hasSize(1);
+		assertThat(TotpAuthenticator.generateBackupCodes(20)).hasSize(20);
+		assertThatThrownBy(() -> TotpAuthenticator.generateBackupCodes(21))
+			.isInstanceOf(IllegalArgumentException.class);
+
+		List<String> twoCodes = TotpAuthenticator.generateBackupCodes(2);
+		String singleHash = TotpAuthenticator.hashBackupCode(twoCodes.get(0));
+		String otherHash = TotpAuthenticator.hashBackupCode(twoCodes.get(1));
+		assertThat(TotpAuthenticator.consumeBackupCode(List.of(singleHash), "1234567")).isEmpty();
+		assertThat(TotpAuthenticator.consumeBackupCode(List.of(singleHash), twoCodes.get(0)))
+			.contains(List.of());
+		// Duplicate hash list with distinct middle element proves index 0 (not index 2) is removed
+		assertThat(TotpAuthenticator.consumeBackupCode(List.of(singleHash, otherHash, singleHash), twoCodes.get(0)))
+			.contains(List.of(otherHash, singleHash));
 	}
 }
