@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-25'
+updated_date: '2026-12-27'
 ---
 
 # 05. 관측성 · 추적 · 지표 (`settlebook`)
