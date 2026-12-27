@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-18'
-# updated_date: '2026-12-21'
+# updated_date: '2026-12-27'
 # ---
 # [왜] 클라우드 자격 증명이나 실제 과금 없이 deploy_mode 토글(serverless/gke), Cloud Run 0대 축소·내부 전용 격리,
 #   Cloud SQL 비공개·시점 복구·연결 예산, 드리프트 감지 최소 읽기 권한, 잘못된 변수 입력 차단을 CI마다 자동 검증한다.
@@ -138,7 +138,7 @@ run "serverless_defaults_and_isolation" {
       && contains(keys(google_project_iam_member.ci_drift_readonly_roles), "roles/logging.viewer")
       && contains(keys(google_project_iam_member.ci_drift_readonly_roles), "roles/memorystore.viewer")
       && contains(keys(google_project_iam_member.ci_drift_readonly_roles), "roles/networkconnectivity.viewer")
-      && length([for f in google_sql_database_instance.postgres.settings[0].database_flags : f if f.name == "statement_timeout" && f.value == "15000"]) == 1
+      && length([for f in google_sql_database_instance.postgres.settings[0].database_flags : f if f.name == "statement_timeout"]) == 0
       && length([for f in google_sql_database_instance.postgres.settings[0].database_flags : f if f.name == "lock_timeout" && f.value == "5000"]) == 1
       && length([for f in google_sql_database_instance.postgres.settings[0].database_flags : f if f.name == "idle_in_transaction_session_timeout" && f.value == "30000"]) == 1
       && length([for p in google_artifact_registry_repository.docker.cleanup_policies : p if p.action == "KEEP"]) >= 1
