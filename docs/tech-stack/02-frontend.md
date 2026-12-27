@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-25'
+updated_date: '2026-12-27'
 ---
 
 # 02. 프론트엔드 · 브라우저 검증 (`settlebook`)
@@ -26,7 +26,7 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 - [@grpc/grpc-js & @grpc/proto-loader (`1.14.7 · 0.8.1` — Node.js 순수 JS gRPC 클라이언트)](#grpcgrpc-js--grpcproto-loader-1147--081)
 - [Node.js 24 & Web Streams (`24 (node:24-alpine)` — 서버 JavaScript 런타임)](#nodejs-24--web-streams-24-node24-alpine)
 - [ESLint & typescript-eslint (`10.16.0 · 8.75.0` — 프론트엔드 정적 분석 린터)](#eslint--typescript-eslint-10160--8750)
-- [Vitest & Testing Library (`5.1.2 · @testing-library/react 16.3.3` — 프론트엔드 단위 · 슬라이스 테스트)](#vitest--testing-library-512--testing-libraryreact-1633)
+- [Vitest, Testing Library & fast-check (`5.1.2 · @testing-library/react 16.3.3 · fast-check 5.0.1` — 프론트엔드 단위 · 슬라이스 · 속성 기반 테스트)](#vitest-testing-library--fast-check-512--testing-libraryreact-1633--fast-check-501)
 - [Playwright (`1.66.0` — 브라우저 종단(E2E) 테스트)](#playwright-1660)
 
 ---
@@ -313,9 +313,9 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 
 ---
 
-## Vitest & Testing Library (`5.1.2 · @testing-library/react 16.3.3`)
+## Vitest, Testing Library & fast-check (`5.1.2 · @testing-library/react 16.3.3 · fast-check 5.0.1`)
 
-- **분류 · 역할**: `프론트엔드 단위 · 슬라이스 테스트` — jsdom/node 이중 환경 테스트, V8 커버리지 하한(줄 80%), 콘솔 경고 자동 실패 가드
+- **분류 · 역할**: `프론트엔드 단위 · 슬라이스 · 속성 기반 테스트` — jsdom/node 이중 환경 테스트, fast-check 속성 기반 자동 축소(PBT), V8 커버리지 하한(줄 80%), 콘솔 경고 자동 실패 가드
 - **공식 문서 루트**: [https://vitest.dev/guide/](https://vitest.dev/guide/)
 - **오픈소스 저장소 (고정 기준 `v5.1.2`)**: [https://github.com/vitest-dev/vitest](https://github.com/vitest-dev/vitest)
 
@@ -326,6 +326,7 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 | [`frontend/vitest.config.mts`](../../frontend/vitest.config.mts) | jsdom 환경, v8 커버리지 임계치(lines 80%, branches 67%), 자동 모의 복원 |
 | [`frontend/src/test/setup.ts`](../../frontend/src/test/setup.ts) | console.error/console.warn 발생 시 즉시 테스트 실패 처리 및 DOM 정리 |
 | [`frontend/src/app/_components/console-shell.test.tsx`](../../frontend/src/app/_components/console-shell.test.tsx) | Testing Library 접근성 역할 기반 컴포넌트 회귀 검증 |
+| [`frontend/src/lib/property-invariants.test.ts`](../../frontend/src/lib/property-invariants.test.ts) | fast-check 속성당 500회 생성·자동 축소로 프록시 경로·오류 파서·환불 검증·타이머 불변식 검증 |
 
 ### 공식 문서 세부 기술 절
 
@@ -333,6 +334,7 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 | :--- | :--- | :--- |
 | **Vitest V8 커버리지 및 임계치 게이트** | [바로가기](https://vitest.dev/guide/coverage) | V8 엔진 네이티브 바이트코드 카운터를 수집해 소스맵 역매핑으로 분기·줄 커버리지 판정 |
 | **React Testing Library 접근성 중심 질의** | [바로가기](https://testing-library.com/docs/react-testing-library/intro/) | 내부 구현 대신 사용자가 상호작용하는 ARIA 역할·레이블 기준으로 UI 동작 검증 |
+| **fast-check 속성 기반 테스팅(PBT) 및 축소(Shrinking)** | [바로가기](https://fast-check.dev/docs/introduction/getting-started/) | Arbitrary 생성기로 수백~수천 개 극단 입력을 비동기 탐색하고 실패 시 최소 반례로 자동 축소 |
 
 ### 오픈소스 구현 원리 · 예시 추적
 
