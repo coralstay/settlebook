@@ -200,14 +200,14 @@ jobs:
               if [ -z "${web_url}" ]; then
                 web_url="$(gcloud run services describe "${WEB_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
               fi
-              for path in "/" "/healthz" "/.well-known/jwks.json"; do
+              for path in "/" "/health" "/.well-known/jwks.json"; do
                 code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 45 "${web_url}${path}")"
                 if [ "${code}" != "200" ]; then
                   echo "::error::블루-그린 전환 직후 운영 프로브 실패 (${web_url}${path} -> HTTP ${code}). 즉시 action=rollback 실행을 권장합니다."
                   exit 1
                 fi
               done
-              echo "[BLUE-GREEN POST-CUTOVER PASS] ${web_url}: /, /healthz, /.well-known/jwks.json HTTP 200"
+              echo "[BLUE-GREEN POST-CUTOVER PASS] ${web_url}: /, /health, /.well-known/jwks.json HTTP 200"
             }
 
             case "${ROLLOUT_TIER}" in
