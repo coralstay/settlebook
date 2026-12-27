@@ -80,14 +80,16 @@ describe("order-refund-helpers", () => {
       ).toEqual({ ok: false, errorMessage: "부분 환불 금액(원)은 1원 이상의 정수여야 합니다." });
     }
 
-    expect(
-      validatePartialRefundDraft({
-        refundDate: "   ",
-        refundAmount: "5000",
-        refundReason: "오배송",
-        refundIdempotencyKey: "pref-1",
-      })
-    ).toEqual({ ok: false, errorMessage: "부분 환불 사유와 멱등 키를 모두 입력해야 합니다." });
+    for (const invalidDate of ["   ", "not-a-date", "2026-02-30", "2026-13-01"]) {
+      expect(
+        validatePartialRefundDraft({
+          refundDate: invalidDate,
+          refundAmount: "5000",
+          refundReason: "오배송",
+          refundIdempotencyKey: "pref-1",
+        })
+      ).toEqual({ ok: false, errorMessage: "부분 환불 기준 영업일(YYYY-MM-DD)을 정확히 입력해야 합니다." });
+    }
 
     expect(
       validatePartialRefundDraft({
@@ -97,6 +99,24 @@ describe("order-refund-helpers", () => {
         refundIdempotencyKey: "pref-1",
       })
     ).toEqual({ ok: false, errorMessage: "부분 환불 사유와 멱등 키를 모두 입력해야 합니다." });
+
+    expect(
+      validatePartialRefundDraft({
+        refundDate: "2026-12-25",
+        refundAmount: "5000",
+        refundReason: "사".repeat(401),
+        refundIdempotencyKey: "pref-1",
+      })
+    ).toEqual({ ok: false, errorMessage: "부분 환불 사유는 400자 이하여야 합니다." });
+
+    expect(
+      validatePartialRefundDraft({
+        refundDate: "2026-12-25",
+        refundAmount: "5000",
+        refundReason: "오배송",
+        refundIdempotencyKey: "k".repeat(65),
+      })
+    ).toEqual({ ok: false, errorMessage: "부분 환불 멱등 키는 64자 이하여야 합니다." });
   });
 
   it("normalizes valid integer partial refund payload by trimming fields", () => {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-25'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 파일 수가 적은 모듈에 균일 도입한 순수 도메인 계층의 경계 조건과 불변식을
 //   스프링 컨텍스트 없이 밀리초 단위로 검증한다.
@@ -85,6 +85,18 @@ class UniformModuleDomainPoliciesTest {
 		assertThat(feeAndVatDelta.platformFeeDeltaKrw()).isEqualTo(3_000L);
 		assertThat(feeAndVatDelta.vatAmountDeltaKrw()).isEqualTo(3_000L);
 		assertThat(feeAndVatDelta.grossSalesDeltaKrw()).isZero();
+
+		// Contra-revenue 4090 must cancel symmetrically between DEBIT 4090 and reversing CREDIT 4090
+		ManualAdjustmentProjectionDelta allowanceDebit = ManualAdjustmentProjectionDelta.fromManualAdjustment(
+			"4090", accounts.platformReceivable(), 4_500L, accounts
+		);
+		ManualAdjustmentProjectionDelta allowanceCreditReversal = ManualAdjustmentProjectionDelta.fromManualAdjustment(
+			accounts.platformReceivable(), "4090", 4_500L, accounts
+		);
+		assertThat(allowanceDebit.grossSalesDeltaKrw()).isEqualTo(-4_500L);
+		assertThat(allowanceCreditReversal.grossSalesDeltaKrw()).isEqualTo(4_500L);
+		assertThat(allowanceDebit.grossSalesDeltaKrw() + allowanceCreditReversal.grossSalesDeltaKrw()).isZero();
+		assertThat(allowanceDebit.netSettlementDeltaKrw() + allowanceCreditReversal.netSettlementDeltaKrw()).isZero();
 	}
 
 	@Test
