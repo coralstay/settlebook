@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-21'
-updated_date: '2026-12-26'
+updated_date: '2026-12-27'
 ---
 
 # Settlebook 서비스 수준 계약(SLA) · 목표(SLO) 및 용량 한계 명세서
@@ -171,7 +171,7 @@ updated_date: '2026-12-26'
 ```text
 Monthly Uptime Percentage = ((Total Minutes in Month - Downtime Minutes) / Total Minutes in Month) × 100
 ```
-- **다운타임(Downtime) 정의**: 연속 `5분` 이상 동안 정상 인증 요청에 대한 `HTTP 5xx` 서버 오류율이 `5.0%`를 초과하거나, `/healthz` 및 `/api/v1/capabilities` 프로브가 연속 실패한 기간(분 단위 합산).
+- **다운타임(Downtime) 정의**: 연속 `5분` 이상 동안 정상 인증 요청에 대한 `HTTP 5xx` 서버 오류율이 `5.0%`를 초과하거나, `/health`(컨테이너 내부 `/healthz`) 및 `/api/v1/capabilities` 프로브가 연속 실패한 기간(분 단위 합산).
 
 ### 6.2 서비스 크레딧 보상 기준 (Tier 1 · Tier 2 상용 계약 적용)
 

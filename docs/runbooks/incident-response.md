@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-13'
-updated_date: '2026-12-20'
+updated_date: '2026-12-27'
 ---
 
 # Settlebook 운영 장애 대응 아키텍처 및 런북 (Incident Response Design & Runbook)
@@ -15,7 +15,7 @@ updated_date: '2026-12-20'
 <!-- [확인] scripts/test_pipeline_and_reports.py에서 본 런북과 실제 워크플로(rollout-control.yml·drift-check.yml·canary-watchdog.yml)·점검 스크립트 계약을 검증하고, source-header lint --strict 및 docsync check --strict로 정합성을 확인한다. -->
 <!-- [한계] 이메일(GCP_ALERT_EMAIL)·웹훅(GCP_ALERT_WEBHOOK_URL) 알림 채널은 시크릿·변수 주입 후 terraform apply로 활성화하며, Cloud Run min_instance_count=0 보호를 위해 매분 Uptime Check는 제외한다. -->
 
-> 관련 정본: [SRE 운영 기준 명세서](../SRE_OPERATIONS_STANDARD.md) · [배포 전략 (카나리·A/B·블루-그린)](../DEPLOYMENT_STRATEGY.md) · [CI/CD 가이드](cicd-and-code-review.md) · [2계층 3자 대사 ADR-0004](../adr/0004-two-tier-external-ground-truth-reconciliation.md) · [OWASP 보안 감사](../security/owasp-audit-report.md)
+> 관련 정본: [SRE 운영 기준 명세서](../SRE_OPERATIONS_STANDARD.md) · [표준 사후 회고 절차서](../postmortems/PROCEDURE.md) · [사후 회고 색인](../postmortems/README.md) · [배포 전략 (카나리·A/B·블루-그린)](../DEPLOYMENT_STRATEGY.md) · [CI/CD 가이드](cicd-and-code-review.md) · [2계층 3자 대사 ADR-0004](../adr/0004-two-tier-external-ground-truth-reconciliation.md) · [OWASP 보안 감사](../security/owasp-audit-report.md)
 
 ---
 
@@ -170,11 +170,11 @@ flowchart TD
 ### 4.1 장애 종료 필수 판정 4항목
 1. `gh workflow run rollout-control.yml --ref main -f action=status`: 3계층 모두 `stable=100%`, 의도치 않은 활성 `canary`·`green` 잔존 `0건`.
 2. `gh workflow run drift-check.yml --ref main`: `PLAN_RC: 0`, `AUDIT_RC: 0`, 고아 자원 추정 누수 `$0.00 USD/월`.
-3. 라이브 HTTPS 및 내부 격리 프로브 5종(`web_root` `200`, `web_proxy_openapi` `200`, `web_proxy_simulator` `200`, `internal_api_blocked_externally` `404/403`, `internal_sim_blocked_externally` `404/403`): 전원 `PASS`.
+3. 라이브 HTTPS 및 내부 격리 프로브 5종(`web_root` `200`, `web_health` `200`, `web_proxy_jwks` `200`, `internal_api_blocked_externally` `404/403`, `internal_sim_blocked_externally` `404/403`): 전원 `PASS`. *(Cloud Run Google Frontend 예약 경로 `/_ah/*`·`/healthz`는 외부 프로브에 사용하지 않는다.)*
 4. 해당 영업일 1계층·2계층 3자 대사: `status=MATCHED`, `discrepancyKrw=0`, `missingOrdersCount=0`, `orphanInErpCount=0`.
 
-### 4.2 비난 없는 사후 회고 (`Blameless Post-Mortem`) 기록 항목
-`SEV-1`·`SEV-2` 종료 후 48시간 이내에 아래 5항목을 이슈 또는 문서로 기록합니다.
+### 4.2 비난 없는 사후 회고 (`Blameless Post-Mortem`) 절차 및 기록 항목
+상세 6단계 절차(서비스 복구 최우선 · 증거 기반 근본 원인 규명 · 자족형 서류 작성 규약)는 [표준 사후 회고 절차서 (`docs/postmortems/PROCEDURE.md`)](../postmortems/PROCEDURE.md)를 따른다. `SEV-1`·`SEV-2` 종료 후 48시간 이내에 아래 5항목을 `docs/postmortems/` 자족형 서류와 해당 GitHub 이슈 댓글로 기록한다.
 1. **요약 및 영향 범위**: 발생·인지·완화·종료 시각(`UTC`/`KST`), 영향 계층, 실패 요청 수/지연 시간, 정산 차액 발생 여부.
 2. **타임라인**: 탐지 신호, 실행한 명령·워크플로 Run ID, 복구 완료 시점.
 3. **근본 원인 (`5-Whys`)**: 직접 원인과 기존 가드레일이 사전에 차단하지 못한 구조적 이유.
