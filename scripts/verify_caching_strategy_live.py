@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-24'
-# updated_date: '2026-12-25'
+# updated_date: '2026-12-27'
 # ---
 # [왜] 단위·모의 테스트만으로는 실제 HTTP 계층의 Cache-Control·CDN-Cache-Control·Cache-Tag·Cache-Status·
 #   Server-Timing 헤더, 실스레드 스탬피드 단일 비행, Key-Only 무효화(0B), ms/2초 지연 예산을 완전 보장할 수 없다.
@@ -321,7 +321,7 @@ def run_web_probes(web_base_url: str, requester=send_http_request) -> list[dict[
     llms_full = requester(f"{base}/llms-full.txt")
     legacy_concurrency = requester(f"{base}/concurrency-lab", follow_redirects=False)
     legacy_simulator = requester(f"{base}/simulator", follow_redirects=False)
-    healthz = requester(f"{base}/healthz")
+    health_response = requester(f"{base}/health")
 
     l8_ok = (
         caching_page.status_code == 200
@@ -337,14 +337,14 @@ def run_web_probes(web_base_url: str, requester=send_http_request) -> list[dict[
         and legacy_simulator.status_code == 307
         and "no-store" in legacy_simulator.headers.get("cache-control", "")
         and legacy_simulator.headers.get("location") == "/labs/simulator"
-        and healthz.status_code == 200
-        and healthz.headers.get("cache-control") == "no-store"
+        and health_response.status_code == 200
+        and health_response.headers.get("cache-control") == "no-store"
     )
     return [
         evaluate_check(
             "L8_WEB_CDN_SEO_AND_307_NO_STORE",
             l8_ok,
-            "Next.js standalone serves /labs/caching (200+CSP nonce), /llms*.txt (CDN Cache-Tag), /healthz (no-store), legacy 307 no-store",
+            "Next.js standalone serves /labs/caching (200+CSP nonce), /llms*.txt (CDN Cache-Tag), /health (no-store), legacy 307 no-store",
             {
                 "cachingPageMillis": caching_page.latency_millis,
                 "llmsTxtMillis": llms_txt.latency_millis,

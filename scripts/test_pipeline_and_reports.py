@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-25'
+# updated_date: '2026-12-27'
 # ---
 # [왜] Settlebook의 Terraform 오프라인 비용 가드레일, 기계 리포트 파서·변조 차단기, GitHub Actions CI/CD·보안·주간 리포트
 #   워크플로가 편집 과정에서 퇴행하지 않도록 외부 라이브러리 없이 표준 라이브러리 단위 테스트로 상시 검증한다.
@@ -427,8 +427,23 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "settlebook-ci-rollback",
             "settlebook-ci-drift-ro",
             "Blameless Post-Mortem",
+            "postmortems/PROCEDURE.md",
+            "web_health",
         ):
             self.assertIn(token, ir_text, f"incident-response.md missing serverless incident contract: {token}")
+
+        # 표준 사후 회고 절차서 및 첫 공식 수행서(#94) 존재·핵심 원칙 계약 검증
+        postmortem_procedure = REPO_ROOT / "docs" / "postmortems" / "PROCEDURE.md"
+        postmortem_index = REPO_ROOT / "docs" / "postmortems" / "README.md"
+        postmortem_issue_94 = REPO_ROOT / "docs" / "postmortems" / "2026-12-27-issue-94-terraform-drift-and-gfe-healthz-probe.md"
+        for required_doc in (postmortem_procedure, postmortem_index, postmortem_issue_94):
+            self.assertTrue(required_doc.is_file(), f"Missing post-mortem document: {required_doc}")
+        procedure_text = postmortem_procedure.read_text(encoding="utf-8")
+        for token in ("상단 요약문", "Stabilize First", "Evidence-First Root Cause", "Phase 0", "Phase 5"):
+            self.assertIn(token, procedure_text, f"PROCEDURE.md missing required section: {token}")
+        issue_94_text = postmortem_issue_94.read_text(encoding="utf-8")
+        for token in ("상단 요약문", "51908614448", "52067183740", "/healthz", "/health", "Google Frontend"):
+            self.assertIn(token, issue_94_text, f"Issue #94 post-mortem dossier missing required evidence: {token}")
         self.assertGreaterEqual(
             rollout_ctrl_text.count("set -euo pipefail"),
             3,
@@ -526,6 +541,29 @@ class CiCdPipelineContractTest(unittest.TestCase):
         for tier in rollout_manifest["tiers"]:
             for probe in tier["probes"]:
                 self.assertIn(probe["method"], {"GET", "HEAD"}, f"Non-readonly probe forbidden (S13): {probe}")
+                self.assertNotEqual(
+                    probe["path"],
+                    "/healthz",
+                    "Cloud Run external rollout probes must not use GFE-reserved /healthz (use /health)",
+                )
+
+        # Issue #94 재발 방지: Cloud Run 외부 배포·롤아웃 워크플로가 GFE 예약 /healthz를 호출하지 않도록 고정
+        deploy_workflow_text = (WORKFLOWS_DIR / "deploy-cloudrun.yml").read_text(encoding="utf-8")
+        for workflow_name, workflow_body in (
+            ("deploy-cloudrun.yml", deploy_workflow_text),
+            ("rollout-control.yml", rollout_ctrl_text),
+        ):
+            self.assertNotIn(
+                '"/healthz"',
+                workflow_body,
+                f"{workflow_name} must not probe Cloud Run GFE-reserved /healthz externally",
+            )
+            self.assertNotIn(
+                "/healthz\"",
+                workflow_body,
+                f"{workflow_name} must not probe Cloud Run GFE-reserved /healthz externally",
+            )
+            self.assertIn("/health", workflow_body, f"{workflow_name} must probe non-reserved /health endpoint")
 
         cost_text = (WORKFLOWS_DIR / "cost.yml").read_text(encoding="utf-8")
         pr_block = cost_text.split("pull_request:", 1)[1].split("push:", 1)[0]

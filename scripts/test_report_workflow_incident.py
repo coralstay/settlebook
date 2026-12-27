@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-20'
-# updated_date: '2026-12-20'
+# updated_date: '2026-12-27'
 # ---
 # [왜] 장애 대응 자동화 스크립트가 중복 이슈 폭주를 유발하거나 평문 HTTP 웹훅을 허용하거나 웹훅 장애로 GitHub Issue
 #   기록을 중단시키면 안 되므로, 외부 네트워크 없이 모든 분기를 결정적으로 검증하는 단위 테스트가 필요하다.
@@ -56,6 +56,7 @@ class FakeGitHubClient(inc_mod.GitHubApiClient):
         self.ensured_labels: List[str] = []
         self.created_issues: List[Dict[str, Any]] = []
         self.comments: List[Tuple[int, str]] = []
+        self.added_labels: List[Tuple[int, List[str]]] = []
 
     def ensure_label(self, repo: str, name: str) -> None:
         self.ensured_labels.append(name)
@@ -81,6 +82,10 @@ class FakeGitHubClient(inc_mod.GitHubApiClient):
     def comment_issue(self, repo: str, issue_number: int, body: str) -> Dict[str, Any]:
         self.comments.append((issue_number, body))
         return {"html_url": f"https://github.com/{repo}/issues/{issue_number}#issuecomment-1"}
+
+    def add_labels(self, repo: str, issue_number: int, labels: List[str]) -> Any:
+        self.added_labels.append((issue_number, list(labels)))
+        return labels
 
 
 class ReportWorkflowIncidentTest(unittest.TestCase):
@@ -142,6 +147,55 @@ class ReportWorkflowIncidentTest(unittest.TestCase):
         self.assertEqual(len(client.created_issues), 0)
         self.assertEqual(len(client.comments), 1)
         self.assertIn("반복 이상 감지", client.comments[0][1])
+
+    def test_failed_escalates_severity_label_when_higher_severity_recurs_and_never_downgrades(self) -> None:
+        existing_sev3 = {
+            "number": 94,
+            "html_url": "https://github.com/coralstay/settlebook/issues/94",
+            "body": "<!-- incident-key:drift-check-prod -->\nopen drift incident",
+            "labels": [{"name": "incident"}, {"name": "SEV-3"}],
+        }
+        client = FakeGitHubClient(open_issues=[existing_sev3])
+        escalated = inc_mod.process_incident(
+            repo="coralstay/settlebook",
+            dedup_key="drift-check-prod",
+            status="failed",
+            severity="SEV-2",
+            title="[SEV-2] Infrastructure Drift or Live Guardrail Failure",
+            run_url="https://github.com/coralstay/settlebook/actions/runs/52067183740",
+            runbook_section="시나리오 6",
+            summary="PLAN_RC=2, AUDIT_RC=1",
+            webhook_url="",
+            dry_run=False,
+            client=client,
+        )
+        self.assertEqual(escalated["action"], "commented")
+        self.assertTrue(escalated["severity_escalated"])
+        self.assertEqual(client.ensured_labels, ["SEV-2"])
+        self.assertEqual(client.added_labels, [(94, ["SEV-2"])])
+
+        existing_sev2 = {
+            "number": 94,
+            "html_url": "https://github.com/coralstay/settlebook/issues/94",
+            "body": "<!-- incident-key:drift-check-prod -->\nopen drift incident",
+            "labels": [{"name": "incident"}, {"name": "SEV-3"}, {"name": "SEV-2"}],
+        }
+        client_no_downgrade = FakeGitHubClient(open_issues=[existing_sev2])
+        repeated_lower = inc_mod.process_incident(
+            repo="coralstay/settlebook",
+            dedup_key="drift-check-prod",
+            status="failed",
+            severity="SEV-3",
+            title="[SEV-3] Infrastructure Drift or Live Guardrail Failure",
+            run_url="https://github.com/coralstay/settlebook/actions/runs/52067183741",
+            runbook_section="시나리오 6",
+            summary="PLAN_RC=2, AUDIT_RC=0",
+            webhook_url="",
+            dry_run=False,
+            client=client_no_downgrade,
+        )
+        self.assertFalse(repeated_lower["severity_escalated"])
+        self.assertEqual(client_no_downgrade.added_labels, [])
 
     def test_recovered_comments_on_open_incident_and_formats_discord_payload(self) -> None:
         existing = {
