@@ -64,11 +64,9 @@ resource "google_sql_database_instance" "postgres" {
       record_application_tags = true
     }
 
-    # Baseline pooler-safe server timeouts (avoids PgJDBC StartupMessage `options` rejection on port 6432 Managed Pooling).
-    database_flags {
-      name  = "statement_timeout"
-      value = "15000"
-    }
+    # Cloud SQL PostgreSQL 18 supported instance-level timeout flags (statement_timeout is rejected with invalidFlagName
+    # at instance scope and is enforced per-role in Flyway V22 ALTER ROLE settlebook_app SET statement_timeout = '15000'
+    # and per-transaction in JdbcTenantTransactionExecutor).
     database_flags {
       name  = "lock_timeout"
       value = "5000"
@@ -156,10 +154,7 @@ resource "google_sql_database_instance" "postgres_read_pool" {
       record_application_tags = true
     }
 
-    database_flags {
-      name  = "statement_timeout"
-      value = "15000"
-    }
+    # Cloud SQL PostgreSQL 18 supported instance-level timeout flags (statement_timeout enforced per-role via Flyway V22).
     database_flags {
       name  = "lock_timeout"
       value = "5000"
