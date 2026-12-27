@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] SUPER_ADMIN 운영자가 재로그인 없이 상단 헤더에서 활성 테넌트를 전환해 테넌트별 기능 권한·A/B 실험·
 //   유입 퍼널 리포트를 즉시 점검할 수 있어야 한다.
@@ -16,28 +16,36 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Building2 } from "lucide-react";
 import { apiClient, type AnalyticsTenantScopeView } from "@/api/client";
 import { useAuth } from "@/features/auth/components/auth-provider";
+import { useStableAccessToken } from "@/hooks/use-stable-access-token";
 
 export function TenantSwitcher() {
   const { session, activeTenantId, setActiveTenantId } = useAuth();
   const [tenants, setTenants] = useState<AnalyticsTenantScopeView[]>([]);
 
   const isSuperAdmin = session?.role === "SUPER_ADMIN";
-  const accessToken = session?.accessToken ?? null;
+  const userId = session?.userId ?? null;
+  const accessTokenRef = useStableAccessToken(session?.accessToken);
+  const activeTenantIdRef = useRef<string | null>(activeTenantId);
+  useEffect(() => {
+    activeTenantIdRef.current = activeTenantId;
+  }, [activeTenantId]);
 
   useEffect(() => {
-    if (!isSuperAdmin || !accessToken) {
+    const accessToken = accessTokenRef.current;
+    if (!isSuperAdmin || !userId || !accessToken) {
       return;
     }
     const abortController = new AbortController();
     apiClient
       .listAnalyticsTenants(accessToken, abortController.signal)
       .then((loadedTenants) => {
+        if (abortController.signal.aborted) return;
         setTenants(loadedTenants);
-        if (!activeTenantId && loadedTenants[0]?.tenantId) {
+        if (!activeTenantIdRef.current && loadedTenants[0]?.tenantId) {
           setActiveTenantId(loadedTenants[0].tenantId);
         }
       })
@@ -45,7 +53,7 @@ export function TenantSwitcher() {
         // Keep switcher non-blocking if tenant listing transiently fails
       });
     return () => abortController.abort();
-  }, [isSuperAdmin, accessToken, activeTenantId, setActiveTenantId]);
+  }, [isSuperAdmin, userId, accessTokenRef, setActiveTenantId]);
 
   if (!isSuperAdmin || tenants.length === 0) {
     return null;

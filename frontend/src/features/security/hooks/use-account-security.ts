@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 계정 보안 모달에서 데이터 로딩·취소·중복 제출 방지 로직을 분리해 프레젠테이션 컴포넌트를 순수하고
 //   읽기 쉽게 유지하며, 조회/변경을 하위 훅으로 나누어 순환 복잡도를 7 이하로 관리한다.
@@ -28,6 +28,7 @@ import {
 } from "@/features/security/model/totp-policy";
 import { useAsyncAction } from "@/hooks/use-async-action";
 import { type AsyncResourceHandle, useAsyncResource } from "@/hooks/use-async-resource";
+import { useStableAccessToken } from "@/hooks/use-stable-access-token";
 
 function useTotpMutations(
   accessToken: string | null,
@@ -87,16 +88,27 @@ function useSessionMutations(
   resource: AsyncResourceHandle<AccountSecuritySnapshot>,
   onClose: () => void
 ) {
-  const { logout, notify } = useAuth();
+  const { clearLocalSession, notify } = useAuth();
   const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null);
   const onError = (message: string) => notify("error", message);
 
   const revokeSessionAction = useAsyncAction(
     async (familyId: string) => {
       if (!accessToken) return;
+      const isCurrentSession = Boolean(
+        resource.data?.sessions.some((item) => item.familyId === familyId && item.currentSession)
+      );
       setRevokingSessionId(familyId);
       try {
         await apiClient.revokeSession(accessToken, familyId);
+        if (isCurrentSession) {
+          onClose();
+          clearLocalSession({
+            kind: "info",
+            message: "현재 세션을 폐기하고 안전하게 로그아웃했습니다.",
+          });
+          return;
+        }
         resource.mutate((current) => removeRevokedSession(current, familyId));
         notify("success", "선택한 세션을 즉시 폐기했습니다.");
       } finally {
@@ -112,9 +124,11 @@ function useSessionMutations(
       setRevokingSessionId("ALL");
       try {
         const result = await apiClient.logoutAllSessions(accessToken);
-        notify("info", `모든 기기의 활성 세션 ${result.revokedSessionCount}건을 폐기했습니다.`);
         onClose();
-        await logout();
+        clearLocalSession({
+          kind: "info",
+          message: `모든 기기의 활성 세션 ${result.revokedSessionCount}건을 폐기했습니다.`,
+        });
       } finally {
         setRevokingSessionId(null);
       }
@@ -146,12 +160,13 @@ async function loadAccountSecuritySnapshot(
 export function useAccountSecurity(onClose: () => void) {
   const { session, updateSession, notify } = useAuth();
   const accessToken = session?.accessToken ?? null;
+  const accessTokenRef = useStableAccessToken(accessToken);
   const onError = (message: string) => notify("error", message);
 
   const resource = useAsyncResource<AccountSecuritySnapshot>({
     enabled: accessToken !== null,
-    queryKey: accessToken ?? "anonymous",
-    load: (signal) => loadAccountSecuritySnapshot(accessToken, signal),
+    queryKey: `account-security:${session?.userId ?? "anonymous"}`,
+    load: (signal) => loadAccountSecuritySnapshot(accessTokenRef.current, signal),
     fallbackError: "계정 보안 정보를 불러오지 못했습니다.",
     onError,
   });

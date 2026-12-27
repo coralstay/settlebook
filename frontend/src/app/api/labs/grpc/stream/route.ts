@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 인프로세스 JVM 또는 화이트리스트 CLI 실험의 실시간 진행 로그와 측정값을 브라우저까지 지연 없이 스트리밍하고,
 //   사용자가 브라우저에서 실행 중단을 누르면 백엔드 gRPC 스트림과 하위 프로세스까지 즉시 취소해야 한다.
@@ -19,85 +19,153 @@ import {
   buildGrpcAuthMetadata,
   getExperimentGrpcClient,
   type GrpcExperimentStreamEvent,
+  InvalidGrpcAuthHeaderError,
   mapGrpcErrorToHttpStatus,
 } from "@/lib/grpc/experiment-client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-interface StreamRequestBody {
-  scenario?: string;
-  engine?: string;
-  cliCommandId?: string;
+interface ValidatedStreamParams {
+  readonly scenario: string;
+  readonly engine: "IN_PROCESS_JVM" | "LOCAL_CLI_COMMAND";
+  readonly cliCommandId: string;
+}
+
+const SSE_RESPONSE_HEADERS = {
+  "Content-Type": "text/event-stream; charset=utf-8",
+  "Cache-Control": "no-cache, no-transform",
+  Connection: "keep-alive",
+  "X-Accel-Buffering": "no",
+} as const;
+
+function isPlainObjectRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function parseOptionalStringField(value: unknown): string | null {
+  if (value === undefined) {
+    return "";
+  }
+  return typeof value === "string" ? value.trim() : null;
+}
+
+function parseStreamRequestBody(rawBody: unknown): ValidatedStreamParams | null {
+  if (!isPlainObjectRecord(rawBody)) {
+    return null;
+  }
+  const fields = [rawBody.scenario, rawBody.engine, rawBody.cliCommandId].map(parseOptionalStringField);
+  if (fields.some((field) => field === null)) {
+    return null;
+  }
+  const [scenarioText, engineText, cliCommandIdText] = fields as [string, string, string];
+  return {
+    engine: engineText === "LOCAL_CLI_COMMAND" ? "LOCAL_CLI_COMMAND" : "IN_PROCESS_JVM",
+    scenario: (scenarioText || "ALL").toUpperCase(),
+    cliCommandId: cliCommandIdText.toUpperCase(),
+  };
+}
+
+function resolveStreamErrorDetail(streamError: { details?: string; message?: string }): string {
+  const candidate = [streamError.details, streamError.message].find(
+    (item): item is string => typeof item === "string" && item.trim() !== ""
+  );
+  return candidate ?? "gRPC 스트림 실행 중 오류가 발생했습니다.";
 }
 
 export async function POST(request: NextRequest): Promise<Response> {
-  let parsed: StreamRequestBody;
+  let rawBody: unknown;
   try {
-    parsed = (await request.json()) as StreamRequestBody;
+    rawBody = await request.json();
   } catch {
     return NextResponse.json({ detail: "유효한 JSON 요청 본문이 필요합니다." }, { status: 400 });
   }
+  const streamParams = parseStreamRequestBody(rawBody);
+  if (streamParams === null) {
+    return NextResponse.json({ detail: "유효한 JSON 요청 본문이 필요합니다." }, { status: 400 });
+  }
 
-  const engine = parsed.engine === "LOCAL_CLI_COMMAND" ? "LOCAL_CLI_COMMAND" : "IN_PROCESS_JVM";
-  const scenario = (parsed.scenario ?? "ALL").trim().toUpperCase();
-  const cliCommandId = (parsed.cliCommandId ?? "").trim().toUpperCase();
+  let metadata;
+  try {
+    metadata = buildGrpcAuthMetadata(request.headers.get("authorization"));
+  } catch (authError: unknown) {
+    if (authError instanceof InvalidGrpcAuthHeaderError) {
+      return NextResponse.json({ detail: authError.message }, { status: 400 });
+    }
+    throw authError;
+  }
+
+  if (request.signal.aborted) {
+    return new Response(null, { status: 204, headers: SSE_RESPONSE_HEADERS });
+  }
 
   const client = getExperimentGrpcClient();
-  const metadata = buildGrpcAuthMetadata(request.headers.get("authorization"));
   const deadline = new Date(Date.now() + 180_000);
-  const grpcStream = client.StreamExperimentRun({ scenario, engine, cliCommandId }, metadata, { deadline });
+  const grpcStream = client.StreamExperimentRun(streamParams, metadata, { deadline });
 
   const encoder = new TextEncoder();
+  let streamClosed = false;
+  let activeController: ReadableStreamDefaultController<Uint8Array> | null = null;
+
   const onAbort = () => {
-    grpcStream.cancel();
+    teardown(true);
   };
+
+  function teardown(cancelGrpc: boolean): void {
+    if (streamClosed) {
+      return;
+    }
+    streamClosed = true;
+    request.signal.removeEventListener("abort", onAbort);
+    if (cancelGrpc) {
+      grpcStream.cancel();
+    }
+    const controller = activeController;
+    activeController = null;
+    if (controller) {
+      try {
+        controller.close();
+      } catch {
+        // Ignore close errors if the underlying stream was already cancelled by the client
+      }
+    }
+  }
+
   request.signal.addEventListener("abort", onAbort, { once: true });
 
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
-      let closed = false;
-      const closeSafely = () => {
-        if (!closed) {
-          closed = true;
-          request.signal.removeEventListener("abort", onAbort);
-          controller.close();
+      activeController = controller;
+      const enqueueSafely = (payload: string) => {
+        if (streamClosed) return;
+        try {
+          controller.enqueue(encoder.encode(payload));
+        } catch {
+          teardown(true);
         }
       };
 
       grpcStream.on("data", (event: GrpcExperimentStreamEvent) => {
-        if (closed) return;
-        const payload = `event: experiment\ndata: ${JSON.stringify(event)}\n\n`;
-        controller.enqueue(encoder.encode(payload));
+        enqueueSafely(`event: experiment\ndata: ${JSON.stringify(event)}\n\n`);
       });
 
       grpcStream.on("end", () => {
-        closeSafely();
+        teardown(false);
       });
 
       grpcStream.on("error", (streamError: { code?: number; details?: string; message?: string }) => {
-        if (closed) return;
+        if (streamClosed) return;
         const status = mapGrpcErrorToHttpStatus(streamError.code);
-        const detail = [streamError.details, streamError.message].find((candidate): candidate is string => typeof candidate === "string" && candidate.trim() !== "")
-          ?? "gRPC 스트림 실행 중 오류가 발생했습니다.";
-        const payload = `event: error\ndata: ${JSON.stringify({ status, detail })}\n\n`;
-        controller.enqueue(encoder.encode(payload));
-        closeSafely();
+        enqueueSafely(
+          `event: error\ndata: ${JSON.stringify({ status, detail: resolveStreamErrorDetail(streamError) })}\n\n`
+        );
+        teardown(false);
       });
     },
     cancel() {
-      grpcStream.cancel();
-      request.signal.removeEventListener("abort", onAbort);
+      teardown(true);
     },
   });
 
-  return new Response(body, {
-    status: 200,
-    headers: {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-      "X-Accel-Buffering": "no",
-    },
-  });
+  return new Response(body, { status: 200, headers: SSE_RESPONSE_HEADERS });
 }

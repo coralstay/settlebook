@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-27'
 // ---
 // [왜] useAdminConsole에서 조회 상태와 AbortController 라이프사이클을 변경 액션과 분리해
 //   단일 책임 원칙과 300줄·복잡도 7 이하 기준을 지킨다.
@@ -31,6 +31,7 @@ export type AdminTabId = "stores" | "users" | "secrets" | "ops" | "compliance" |
 interface UseAdminQueriesOptions {
   readonly accessTokenRef: RefObject<string | null>;
   readonly userId: string | null;
+  readonly scopedTenantId: string | null;
   readonly canWrite: boolean;
   readonly activeTab: AdminTabId;
   readonly notifyError: (message: string) => void;
@@ -55,6 +56,7 @@ function replaceAbortController(controllerRef: { current: AbortController | null
 export function useAdminQueries({
   accessTokenRef,
   userId,
+  scopedTenantId,
   canWrite,
   activeTab,
   notifyError,
@@ -108,15 +110,19 @@ export function useAdminQueries({
     if (activeTab !== "ui-profile" || !canWrite || !userId || !accessToken) return;
     const controller = new AbortController();
     apiClient
-      .getTenantUiProfile(accessToken, undefined, controller.signal)
-      .then((loadedProfile) => setUiProfile(loadedProfile))
+      .getTenantUiProfile(accessToken, scopedTenantId ?? undefined, controller.signal)
+      .then((loadedProfile) => {
+        if (!controller.signal.aborted) {
+          setUiProfile(loadedProfile);
+        }
+      })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
           notifyError(toErrorMessage(error, "테넌트 UI 프로필 조회에 실패했습니다."));
         }
       });
     return () => controller.abort();
-  }, [activeTab, canWrite, userId, accessTokenRef, notifyError]);
+  }, [activeTab, canWrite, userId, scopedTenantId, accessTokenRef, notifyError]);
 
   return {
     loading,

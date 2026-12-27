@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-27'
 // ---
 // [왜] http-core.ts에서 브라우저 다중 탭 세션 동기화와 코호트 ID 저장 책임을 분리해
 //   HTTP 전송 코어가 300줄 상한과 단일 책임 경계를 유지하도록 만든다.
@@ -20,9 +20,134 @@ export const SAFE_COHORT_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 
 const AUTH_BROADCAST_CHANNEL = "settlebook-auth";
 const STICKY_COHORT_STORAGE_KEY = "settlebook_exp_cohort";
+const BROADCAST_PROPAGATION_SETTLE_MS = 25;
+
+export type AuthBroadcastEvent =
+  | { type: "SESSION_UPDATED"; session: AuthSession }
+  | { type: "LOGGED_OUT" };
 
 let lastKnownSession: AuthSession | null = null;
 let sessionUpdatedHandler: ((session: AuthSession | null) => void) | null = null;
+let sharedAuthChannel: BroadcastChannel | null = null;
+let sharedChannelCtor: typeof BroadcastChannel | null = null;
+let authGeneration = 0;
+let activeRefreshController: AbortController | null = null;
+let scopedSuperAdminTenantId: string | null = null;
+const broadcastListeners = new Set<(event: AuthBroadcastEvent) => void>();
+
+export function getAuthGeneration(): number {
+  return authGeneration;
+}
+
+export function advanceAuthGeneration(): number {
+  authGeneration += 1;
+  activeRefreshController?.abort();
+  activeRefreshController = null;
+  return authGeneration;
+}
+
+export function bindActiveRefreshController(controller: AbortController | null): void {
+  activeRefreshController = controller;
+}
+
+export function syncScopedSuperAdminTenantId(tenantId: string | null): void {
+  scopedSuperAdminTenantId = tenantId && tenantId.trim() !== "" ? tenantId.trim() : null;
+}
+
+export function getScopedSuperAdminTenantId(): string | null {
+  return scopedSuperAdminTenantId;
+}
+
+export function appendScopedTenantParam(url: string, explicitTenantId?: string | null): string {
+  const tenantId = explicitTenantId ?? scopedSuperAdminTenantId;
+  if (!tenantId || tenantId.trim() === "") {
+    return url;
+  }
+  const separator = url.includes("?") ? "&" : "?";
+  return `${url}${separator}tenantId=${encodeURIComponent(tenantId.trim())}`;
+}
+
+export function withScopedTenantBody<Payload extends object>(
+  payload: Payload,
+  explicitTenantId?: string | null
+): Payload & { tenantId?: string } {
+  const tenantId = explicitTenantId ?? scopedSuperAdminTenantId;
+  if (!tenantId || tenantId.trim() === "") {
+    return payload;
+  }
+  return { ...payload, tenantId: tenantId.trim() };
+}
+
+function parseBroadcastEvent(payload: unknown): AuthBroadcastEvent | null {
+  if (!payload || typeof payload !== "object") {
+    return null;
+  }
+  const message = payload as { type?: string; session?: AuthSession };
+  if (message.type === "SESSION_UPDATED" && message.session) {
+    return { type: "SESSION_UPDATED", session: message.session };
+  }
+  return message.type === "LOGGED_OUT" ? { type: "LOGGED_OUT" } : null;
+}
+
+function handleIncomingBroadcastPayload(payload: unknown): void {
+  const event = parseBroadcastEvent(payload);
+  if (!event) {
+    return;
+  }
+  if (event.type === "LOGGED_OUT") {
+    advanceAuthGeneration();
+    scopedSuperAdminTenantId = null;
+    notifySessionUpdated(null);
+  } else {
+    notifySessionUpdated(event.session);
+  }
+  broadcastListeners.forEach((listener) => listener(event));
+}
+
+function closeChannelSafely(channel: BroadcastChannel | null): void {
+  if (!channel) {
+    return;
+  }
+  try {
+    channel.close();
+  } catch {
+    // Ignore cleanup errors on stale channel instances
+  }
+}
+
+export function ensureSharedAuthChannel(): BroadcastChannel | null {
+  if (typeof window === "undefined" || !("BroadcastChannel" in window)) {
+    return null;
+  }
+  if (sharedAuthChannel && sharedChannelCtor === window.BroadcastChannel) {
+    return sharedAuthChannel;
+  }
+  closeChannelSafely(sharedAuthChannel);
+  try {
+    const channel = new window.BroadcastChannel(AUTH_BROADCAST_CHANNEL);
+    channel.onmessage = (event: MessageEvent) => handleIncomingBroadcastPayload(event.data);
+    sharedAuthChannel = channel;
+    sharedChannelCtor = window.BroadcastChannel;
+    return channel;
+  } catch {
+    sharedAuthChannel = null;
+    sharedChannelCtor = null;
+    return null;
+  }
+}
+
+export function subscribeAuthBroadcast(listener: (event: AuthBroadcastEvent) => void): () => void {
+  ensureSharedAuthChannel();
+  broadcastListeners.add(listener);
+  return () => {
+    broadcastListeners.delete(listener);
+    if (broadcastListeners.size === 0) {
+      closeChannelSafely(sharedAuthChannel);
+      sharedAuthChannel = null;
+      sharedChannelCtor = null;
+    }
+  };
+}
 
 function generateCohortId(): string {
   const hasCryptoUuid = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function";
@@ -63,20 +188,29 @@ export function notifySessionUpdated(session: AuthSession | null): void {
   sessionUpdatedHandler?.(session);
 }
 
-export function broadcastAuthEvent(
-  event: { type: "SESSION_UPDATED"; session: AuthSession } | { type: "LOGGED_OUT" }
-): void {
+export function broadcastAuthEvent(event: AuthBroadcastEvent): void {
   lastKnownSession = event.type === "SESSION_UPDATED" ? event.session : null;
-  if (typeof window === "undefined" || !("BroadcastChannel" in window)) {
+  if (event.type === "LOGGED_OUT") {
+    scopedSuperAdminTenantId = null;
+  }
+  const channel = ensureSharedAuthChannel();
+  if (!channel) {
     return;
   }
   try {
-    const channel = new BroadcastChannel(AUTH_BROADCAST_CHANNEL);
     channel.postMessage(event);
-    channel.close();
   } catch {
     // Ignore cross-tab channel errors in restricted browsing contexts
   }
+}
+
+export async function settleCrossTabBroadcastPropagation(): Promise<void> {
+  if (typeof window === "undefined" || !("BroadcastChannel" in window)) {
+    return;
+  }
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, BROADCAST_PROPAGATION_SETTLE_MS);
+  });
 }
 
 export function canReuseCachedSession(rejectedToken?: string): boolean {

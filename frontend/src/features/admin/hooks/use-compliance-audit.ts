@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-27'
 // ---
 // [왜] ComplianceAuditTab의 비동기 상태·내보내기 다운로드·오프보딩 명령을 캡슐화하고
 //   공통 CSV 다운로드(triggerCsvDownload)를 재사용해 중복과 순환 복잡도를 낮춘다.
@@ -26,6 +26,7 @@ import type {
 } from "@/api/types";
 import { useAsyncAction } from "@/hooks/use-async-action";
 import { useAsyncResource } from "@/hooks/use-async-resource";
+import { useStableAccessToken } from "@/hooks/use-stable-access-token";
 import { triggerCsvDownload } from "@/lib/csv-download";
 
 interface ComplianceBundle {
@@ -35,13 +36,7 @@ interface ComplianceBundle {
 }
 
 function triggerJsonDownload(filename: string, payload: unknown) {
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
+  triggerCsvDownload(filename, JSON.stringify(payload, null, 2), "application/json;charset=utf-8;");
 }
 
 function buildCategoryFilter(category: string, limit: number) {
@@ -65,16 +60,18 @@ export function useComplianceAudit(
 ) {
   const [category, setCategory] = useState<string>("");
   const [offboardReceipt, setOffboardReceipt] = useState<TenantOffboardingReceiptView | null>(null);
+  const accessTokenRef = useStableAccessToken(accessToken);
   const onError = (message: string) => onNotify("error", message);
 
   const resource = useAsyncResource<ComplianceBundle>({
     enabled: Boolean(accessToken),
-    queryKey: `${accessToken}|${category}`,
+    queryKey: `compliance-audit|${category}`,
     load: async (signal) => {
+      const token = accessTokenRef.current ?? "";
       const [summary, logs, usageMeter] = await Promise.all([
-        apiClient.summarizeSecurityAuditLogs(accessToken, {}, signal),
-        apiClient.listSecurityAuditLogs(accessToken, buildCategoryFilter(category, 100), signal),
-        apiClient.getTenantUsageMeter(accessToken, undefined, signal).catch(() => null),
+        apiClient.summarizeSecurityAuditLogs(token, {}, signal),
+        apiClient.listSecurityAuditLogs(token, buildCategoryFilter(category, 100), signal),
+        apiClient.getTenantUsageMeter(token, undefined, signal).catch(() => null),
       ]);
       return { summary, logs, usageMeter };
     },

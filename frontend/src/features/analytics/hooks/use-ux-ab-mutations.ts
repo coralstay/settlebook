@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 실험 레지스트리 CRUD를 useTenantExperimentCrud로 분리하고 이 훅은 런타임 비율 제어·
 //   텔레메트리 플러시/버스트·CSV/JSON 내보내기 조합에 집중시킨다.
@@ -28,6 +28,7 @@ import { triggerCsvDownload } from "@/lib/csv-download";
 interface UseUxAbMutationsOptions {
   readonly accessToken: string | null;
   readonly hasTenant: boolean;
+  readonly scopedTenantId: string | null;
   readonly experimentKey: string;
   readonly windowDays: number;
   readonly sessionId: string;
@@ -79,6 +80,7 @@ export function useUxAbMutations(options: UseUxAbMutationsOptions) {
   const {
     accessToken,
     hasTenant,
+    scopedTenantId,
     experimentKey,
     windowDays,
     sessionId,
@@ -98,6 +100,7 @@ export function useUxAbMutations(options: UseUxAbMutationsOptions) {
   const crudActions = useTenantExperimentCrud({
     accessToken,
     hasTenant,
+    scopedTenantId,
     setExperimentKey,
     reloadExperiments,
     reloadReport,
@@ -109,11 +112,14 @@ export function useUxAbMutations(options: UseUxAbMutationsOptions) {
   const updateControlAction = useAsyncAction(
     async (action: ExperimentRolloutAction, rolloutPercentage: number | null, changeReason: string) => {
       if (!canCallTenantApi || !accessToken) return;
-      const updatedControl = await apiClient.updateExperimentControl(accessToken, experimentKey, {
+      const rolloutPayload = {
         action,
         rolloutPercentage,
         reason: changeReason.trim() || null,
-      });
+      };
+      const updatedControl = scopedTenantId
+        ? await apiClient.updateExperimentControl(accessToken, experimentKey, rolloutPayload, scopedTenantId)
+        : await apiClient.updateExperimentControl(accessToken, experimentKey, rolloutPayload);
       reloadExperiments();
       reloadControl();
       await refreshCapabilities();
@@ -144,9 +150,12 @@ export function useUxAbMutations(options: UseUxAbMutationsOptions) {
   const simulateConversionAction = useAsyncAction(
     async () => {
       if (!canCallTenantApi || !accessToken) return;
-      await apiClient.ingestUxEvents(accessToken, {
-        events: buildSampleBurstEvents(sessionId, experimentKey),
-      });
+      const burstPayload = { events: buildSampleBurstEvents(sessionId, experimentKey) };
+      if (scopedTenantId) {
+        await apiClient.ingestUxEvents(accessToken, burstPayload, { tenantId: scopedTenantId });
+      } else {
+        await apiClient.ingestUxEvents(accessToken, burstPayload);
+      }
       reloadReport();
       notify(
         "success",
@@ -159,7 +168,9 @@ export function useUxAbMutations(options: UseUxAbMutationsOptions) {
   const exportCsvAction = useAsyncAction(
     async () => {
       if (!canCallTenantApi || !accessToken) return;
-      const csvContent = await apiClient.downloadUxAbReportCsv(accessToken, experimentKey, windowDays);
+      const csvContent = scopedTenantId
+        ? await apiClient.downloadUxAbReportCsv(accessToken, experimentKey, windowDays, scopedTenantId)
+        : await apiClient.downloadUxAbReportCsv(accessToken, experimentKey, windowDays);
       triggerCsvDownload(`ux-ab-report_${experimentKey}_${windowDays}d.csv`, csvContent);
       notify("success", `OpenFeature A/B 리포트 CSV(${windowDays}일) 다운로드를 시작했습니다.`);
     },

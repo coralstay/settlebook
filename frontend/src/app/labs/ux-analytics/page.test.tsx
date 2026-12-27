@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-27'
 // ---
 // [왜] UX 태깅 A/B 리포트 콘솔이 OpenFeature 변형 비교표·2표본 z-검정 판정·상위 요소 집계·샘플 버스트 전송·
 //   CSV 다운로드를 오류 없이 수행하는지 컴포넌트 단위에서 보증해야 한다.
@@ -22,6 +22,7 @@ import {
   makeAcquisitionFunnelSummary,
   makeExperimentRolloutControl,
   makeIngestUxTelemetryResponse,
+  makeSession,
   makeTenantAbExperiment,
   makeUxAbReport,
 } from "@/test/fixtures";
@@ -129,6 +130,54 @@ describe("UxAnalyticsLabPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /CSV 리포트/ }));
     await waitFor(() => {
       expect(csvSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("loads analytics report and experiments with activeTenantId query param for SUPER_ADMIN", async () => {
+    vi.mocked(useAuth).mockReturnValue(
+      authValue({
+        session: makeSession({ role: "SUPER_ADMIN", tenantId: null }),
+        activeTenantId: "tenant-super-target",
+      })
+    );
+    const listExperimentsSpy = vi
+      .spyOn(apiClient, "listTenantExperiments")
+      .mockResolvedValue([makeTenantAbExperiment()]);
+    const getReportSpy = vi.spyOn(apiClient, "getUxAbReport").mockResolvedValue(makeUxAbReport());
+    const getControlSpy = vi
+      .spyOn(apiClient, "getExperimentControl")
+      .mockResolvedValue(makeExperimentRolloutControl());
+    const getAcquisitionSpy = vi
+      .spyOn(apiClient, "getAcquisitionSummary")
+      .mockResolvedValue(makeAcquisitionFunnelSummary());
+
+    render(<UxAnalyticsLabPage />);
+
+    await waitFor(() => {
+      expect(listExperimentsSpy).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.any(AbortSignal),
+        "tenant-super-target"
+      );
+      expect(getReportSpy).toHaveBeenCalledWith(
+        expect.any(String),
+        "dashboard_insight_layout",
+        14,
+        expect.any(AbortSignal),
+        "tenant-super-target"
+      );
+      expect(getControlSpy).toHaveBeenCalledWith(
+        expect.any(String),
+        "dashboard_insight_layout",
+        expect.any(AbortSignal),
+        "tenant-super-target"
+      );
+      expect(getAcquisitionSpy).toHaveBeenCalledWith(
+        expect.any(String),
+        14,
+        expect.any(AbortSignal),
+        "tenant-super-target"
+      );
     });
   });
 });

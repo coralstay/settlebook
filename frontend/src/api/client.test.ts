@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 401 토큰 갱신 후 재요청 오류 삼킴, 탭 간 리프레시 중복 호출, HTML 오류 페이지 노출, 경로 파라미터 미인코딩 버그의 재발을 차단해야 한다.
 // [동작] globalThis.fetch와 navigator.locks를 모킹해 requestJson·refresh·logout·replayVoucher의 보안·오류 계약을 검증한다.
@@ -13,7 +13,14 @@
 // [한계] 실제 브라우저 HttpOnly 쿠키 저장소와 네트워크 TLS 검증은 별도 라이브 종단간 스크립트에서 수행한다.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, apiClient, AuthSession, syncKnownSession } from "./client";
+import {
+  ApiError,
+  apiClient,
+  AuthSession,
+  registerSessionSyncHandler,
+  syncKnownSession,
+  syncScopedSuperAdminTenantId,
+} from "./client";
 
 function makeSession(accessToken: string, ttlMs = 15 * 60_000): AuthSession {
   return {
@@ -32,6 +39,7 @@ describe("apiClient regression guards", () => {
 
   beforeEach(() => {
     syncKnownSession(null);
+    syncScopedSuperAdminTenantId(null);
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
   });
@@ -333,5 +341,128 @@ describe("apiClient regression guards", () => {
     expect(fetchMock.mock.calls[15]?.[0]).toBe(
       "/api/v1/admin/audit-logs/export.csv?category=AUTH&outcome=SUCCESS&from=2026-12-01&to=2026-12-21&limit=100"
     );
+  });
+
+  it("preserves session on transient 503/429 refresh failures while clearing session on definitive 401 refresh failure", async () => {
+    const syncSpy = vi.fn();
+    registerSessionSyncHandler(syncSpy);
+    try {
+      fetchMock
+        .mockResolvedValueOnce(new Response(JSON.stringify({ detail: "DB busy" }), { status: 503, headers: { "Retry-After": "3" } }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Too fast" }), { status: 429 }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Expired cookie" }), { status: 401 }));
+
+      await expect(apiClient.refresh()).rejects.toSatisfy(
+        (err: unknown) => err instanceof ApiError && err.status === 503
+      );
+      await expect(apiClient.refresh()).rejects.toSatisfy(
+        (err: unknown) => err instanceof ApiError && err.status === 429
+      );
+      expect(syncSpy).not.toHaveBeenCalled();
+
+      await expect(apiClient.refresh()).rejects.toSatisfy(
+        (err: unknown) => err instanceof ApiError && err.status === 401
+      );
+      expect(syncSpy).toHaveBeenCalledWith(null);
+    } finally {
+      registerSessionSyncHandler(null);
+    }
+  });
+
+  it("handles non-object and non-string JSON error payloads without returning [object Object] or empty messages", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response("null", { status: 500 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ detail: { nested: true }, message: "   ", title: "Fallback Title" }), { status: 400 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(["array", "payload"]), { status: 422 }));
+
+    await expect(apiClient.listStores("tok-1")).rejects.toThrow("HTTP 500");
+    await expect(apiClient.listStores("tok-1")).rejects.toThrow("Fallback Title");
+    await expect(apiClient.listStores("tok-1")).rejects.toThrow("HTTP 422");
+  });
+
+  it("propagates optional tenantId query param across analytics API endpoints for SUPER_ADMIN", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ acceptedCount: 1 }), { status: 200 }));
+
+    await apiClient.listTenantExperiments("tok-super", undefined, "tenant-alpha");
+    await apiClient.ingestUxEvents("tok-super", { events: [] }, { tenantId: "tenant-alpha" });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/v1/analytics/experiments?tenantId=tenant-alpha");
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/v1/analytics/events?tenantId=tenant-alpha");
+  });
+
+  it("discards an in-flight refresh response if logout runs before refresh settles (prevents session resurrection)", async () => {
+    const syncSpy = vi.fn();
+    registerSessionSyncHandler(syncSpy);
+    const deferredRefresh: { resolve?: (resp: Response) => void } = {};
+    fetchMock
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            deferredRefresh.resolve = resolve;
+          })
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    try {
+      const pendingRefresh = apiClient.refresh();
+      await apiClient.logout();
+      deferredRefresh.resolve?.(new Response(JSON.stringify(makeSession("resurrected-tok")), { status: 200 }));
+
+      await expect(pendingRefresh).rejects.toSatisfy(
+        (err: unknown) => err instanceof ApiError && err.code === "STALE_AUTH_REFRESH"
+      );
+      expect(syncSpy).not.toHaveBeenCalledWith(expect.objectContaining({ accessToken: "resurrected-tok" }));
+    } finally {
+      registerSessionSyncHandler(null);
+    }
+  });
+
+  it("retries 401 with single-flight refresh on /api/v1/auth/me and Bearer-challenged change-password, but never on wrong password 401", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: "Expired" }), {
+          status: 401,
+          headers: { "WWW-Authenticate": 'Bearer error="invalid_token"' },
+        })
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify(makeSession("fresh-sec-tok")), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ email: "admin@settlebook.dev" }), { status: 200 }));
+
+    const profile = await apiClient.getSecurityProfile("expired-tok");
+    expect(profile.email).toBe("admin@settlebook.dev");
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Wrong current password" }), { status: 401 }));
+    await expect(
+      apiClient.changePassword("valid-tok", { currentPassword: "bad", newPassword: "NewPassword#2026" })
+    ).rejects.toThrow("Wrong current password");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("propagates scoped SUPER_ADMIN tenantId across admin and settlement query/body endpoints", async () => {
+    syncScopedSuperAdminTenantId("tenant-super-99");
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: "s-1" }), { status: 201 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));
+
+    await apiClient.listAdminStores("tok-super");
+    await apiClient.createAdminStore("tok-super", {
+      storeCode: "S-99",
+      name: "Super Store",
+      businessRegistrationNo: "123-45-67890",
+    });
+    await apiClient.listOrders("tok-super", { limit: 10 });
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/v1/admin/stores?tenantId=tenant-super-99");
+    const createBody = fetchMock.mock.calls[1]?.[1]?.body;
+    expect(typeof createBody === "string" ? (JSON.parse(createBody) as Record<string, unknown>) : null).toMatchObject({
+      tenantId: "tenant-super-99",
+      storeCode: "S-99",
+    });
+    expect(fetchMock.mock.calls[2]?.[0]).toBe("/api/v1/orders?limit=10&tenantId=tenant-super-99");
   });
 });

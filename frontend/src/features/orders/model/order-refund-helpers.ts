@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] useOrdersConsole 훅에서 필터 조건 조립과 부분 환불 입력 검증 분기를 순수 함수로 분리해
 //   훅의 순환 복잡도를 7 이하로 제어한다.
@@ -65,9 +65,10 @@ export function buildOrderListFilters(inputs: OrderFilterInputs) {
 }
 
 export function validatePartialRefundDraft(draft: PartialRefundDraft): PartialRefundValidationResult {
-  const parsedAmountKrw = Number(draft.refundAmount);
-  if (!Number.isFinite(parsedAmountKrw) || parsedAmountKrw <= 0) {
-    return { ok: false, errorMessage: "부분 환불 금액(원)은 1원 이상이어야 합니다." };
+  const trimmedAmount = draft.refundAmount.trim();
+  const parsedAmountKrw = Number(trimmedAmount);
+  if (trimmedAmount === "" || !Number.isInteger(parsedAmountKrw) || parsedAmountKrw < 1) {
+    return { ok: false, errorMessage: "부분 환불 금액(원)은 1원 이상의 정수여야 합니다." };
   }
   const trimmedReason = draft.refundReason.trim();
   const trimmedIdempotencyKey = draft.refundIdempotencyKey.trim();
@@ -78,7 +79,7 @@ export function validatePartialRefundDraft(draft: PartialRefundDraft): PartialRe
     ok: true,
     payload: {
       businessDate: draft.refundDate,
-      refundAmountKrw: Math.trunc(parsedAmountKrw),
+      refundAmountKrw: parsedAmountKrw,
       reason: trimmedReason,
       idempotencyKey: trimmedIdempotencyKey,
     },

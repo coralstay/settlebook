@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 여러 화면(/, /orders, /reconciliation)에서 테넌트 하드코딩 분기 없이 일관된 방식으로 A/B 실험 변형을
 //   렌더링하고, 노출 희석을 막는 2단계 EXPERIMENT_EXPOSURE(ASSIGNED/VIEWED)를 중복 없이 기록해야 한다.
@@ -17,7 +17,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
-import { useUxTelemetry } from "@/features/analytics/components/ux-telemetry-provider";
+import { useUxTelemetryActions } from "@/features/analytics/components/ux-telemetry-provider";
 import { useAuth } from "@/features/auth";
 
 export interface TenantExperimentSlotState {
@@ -28,19 +28,38 @@ export interface TenantExperimentSlotState {
   readonly trackSlotConversion: (trackId: string, trackSection: string) => void;
 }
 
+function resolveSlotExposureContext(
+  session: ReturnType<typeof useAuth>["session"],
+  activeTenantId: string | null,
+  sessionId: string,
+  experimentKey: string,
+  assignedVariant: string
+) {
+  const effectiveTenantId = activeTenantId ?? session?.tenantId ?? null;
+  return {
+    exposureSessionKey: `${sessionId}:${effectiveTenantId ?? "none"}:${experimentKey}:${assignedVariant}`,
+    isAuthenticatedWithTenant: Boolean(session?.accessToken && effectiveTenantId),
+  };
+}
+
 export function useTenantExperimentSlot(
   experimentKey: string,
   fallbackVariant = "control"
 ): TenantExperimentSlotState {
-  const { session, experimentVariant } = useAuth();
-  const telemetry = useUxTelemetry();
+  const { session, activeTenantId, experimentVariant } = useAuth();
+  const telemetry = useUxTelemetryActions();
   const assignedVariant = experimentVariant(experimentKey, fallbackVariant);
   const assignedLoggedKeyRef = useRef<string | null>(null);
   const viewedLoggedKeyRef = useRef<string | null>(null);
   const observerRef = useRef<IntersectionObserver | null>(null);
 
-  const exposureSessionKey = `${telemetry.sessionId}:${experimentKey}:${assignedVariant}`;
-  const isAuthenticatedWithTenant = Boolean(session?.accessToken && session.tenantId);
+  const { exposureSessionKey, isAuthenticatedWithTenant } = resolveSlotExposureContext(
+    session,
+    activeTenantId,
+    telemetry.sessionId,
+    experimentKey,
+    assignedVariant
+  );
 
   useEffect(() => {
     if (!isAuthenticatedWithTenant || !telemetry.enabled) {

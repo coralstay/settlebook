@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 다중 화면 실험 슬롯 훅이 리렌더링 시 중복 노출 이벤트를 발생시키지 않고 올바른 experimentKey로
 //   ASSIGNED 노출 및 전환 이벤트를 전송하는지 단위 테스트로 고정 검증해야 한다.
@@ -16,13 +16,13 @@
 
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useUxTelemetry } from "@/features/analytics/components/ux-telemetry-provider";
+import { useUxTelemetryActions } from "@/features/analytics/components/ux-telemetry-provider";
 import { useAuth } from "@/features/auth";
-import { authValue } from "@/test/fixtures";
+import { authValue, makeSession } from "@/test/fixtures";
 import { useTenantExperimentSlot } from "@/features/analytics/hooks/use-tenant-experiment-slot";
 
 vi.mock("@/features/auth", () => ({ useAuth: vi.fn() }));
-vi.mock("@/features/analytics/components/ux-telemetry-provider", () => ({ useUxTelemetry: vi.fn() }));
+vi.mock("@/features/analytics/components/ux-telemetry-provider", () => ({ useUxTelemetryActions: vi.fn() }));
 
 function SampleExperimentSlotComponent() {
   const { variant, observeVisibility, trackSlotConversion } = useTenantExperimentSlot(
@@ -55,13 +55,10 @@ describe("useTenantExperimentSlot", () => {
           experimentKey === "orders_refund_guidance" ? "treatment" : fallback,
       })
     );
-    vi.mocked(useUxTelemetry).mockReturnValue({
+    vi.mocked(useUxTelemetryActions).mockReturnValue({
       enabled: true,
       sessionId: "ux-slot-test-1",
       cohortId: "cohort-1",
-      recentEvents: [],
-      pendingCount: 0,
-      flushedCount: 0,
       setEnabled: vi.fn(),
       trackCustomEvent: trackCustomEventSpy,
       flushNow: vi.fn(() => Promise.resolve(0)),
@@ -86,5 +83,27 @@ describe("useTenantExperimentSlot", () => {
       elementRole: "button",
       experimentKey: "orders_refund_guidance",
     });
+  });
+
+  it("records ASSIGNED exposure for SUPER_ADMIN when an activeTenantId is selected", () => {
+    const trackCustomEventSpy = vi.fn();
+    vi.mocked(useAuth).mockReturnValue(
+      authValue({
+        session: makeSession({ role: "SUPER_ADMIN", tenantId: null }),
+        activeTenantId: "tenant-super-scoped",
+        experimentVariant: () => "treatment",
+      })
+    );
+    vi.mocked(useUxTelemetryActions).mockReturnValue({
+      enabled: true,
+      sessionId: "ux-slot-super-1",
+      cohortId: "cohort-super",
+      setEnabled: vi.fn(),
+      trackCustomEvent: trackCustomEventSpy,
+      flushNow: vi.fn(() => Promise.resolve(0)),
+    });
+
+    render(<SampleExperimentSlotComponent />);
+    expect(trackCustomEventSpy).toHaveBeenCalledTimes(1);
   });
 });

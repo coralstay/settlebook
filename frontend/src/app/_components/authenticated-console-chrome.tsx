@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-25'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 미인증 로그인(/login 및 미인증 가드) 단계에서 사이드바·UX 텔레메트리·테넌트 스위처·보안 모달 번들이
 //   내려가지 않도록 인증 전용 콘솔 크롬을 별도 동적 청크로 격리한다(3안).
@@ -26,7 +26,6 @@ import {
   ENGINEERING_LAB_NAV_ITEMS,
   resolveCurrentNav,
 } from "@/components/layout/nav-config";
-import { ToastStack, type ToastItem } from "@/components/common/toast-stack";
 import { UxTelemetryProvider } from "@/features/analytics";
 import { TenantSwitcher } from "@/features/auth";
 import { isNonProductionEnvironment } from "@/lib/feature-flags";
@@ -48,27 +47,35 @@ function resolveEnvironmentDisplay(capabilities: { environment?: string; revisio
   };
 }
 
+const GLOBAL_LAB_ROUTES = new Set(["/labs", "/labs/concurrency", "/labs/simulator"]);
+
+function isWaitingForSuperAdminTenantScope(
+  session: AuthSession,
+  activeTenantId: string | null,
+  pathname: string
+): boolean {
+  return session.role === "SUPER_ADMIN" && !activeTenantId && !GLOBAL_LAB_ROUTES.has(pathname);
+}
+
 export interface AuthenticatedConsoleChromeProps {
   readonly pathname: string;
   readonly session: AuthSession;
+  readonly activeTenantId: string | null;
   readonly capabilities: CapabilitiesView | null;
   readonly hasFeature: (feature: SettlebookFeatureKey) => boolean;
   readonly experimentVariant: (experiment: string, fallback?: string) => string;
   readonly logout: () => Promise<void>;
-  readonly toasts: readonly ToastItem[];
-  readonly dismissToast: (id: number) => void;
   readonly children: ReactNode;
 }
 
 export function AuthenticatedConsoleChrome({
   pathname,
   session,
+  activeTenantId,
   capabilities,
   hasFeature,
   experimentVariant,
   logout,
-  toasts,
-  dismissToast,
   children,
 }: AuthenticatedConsoleChromeProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -123,11 +130,18 @@ export function AuthenticatedConsoleChrome({
             tenantSwitcher={<TenantSwitcher />}
             onOpenMobileMenu={() => setMobileOpen(true)}
           />
-          <main className="flex-1 p-4 sm:p-8 max-w-[1440px] w-full mx-auto">{children}</main>
+          <main key={`${session.userId}:${activeTenantId ?? session.tenantId ?? "none"}`} className="flex-1 p-4 sm:p-8 max-w-[1440px] w-full mx-auto">
+            {isWaitingForSuperAdminTenantScope(session, activeTenantId, pathname) ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
+                활성 테넌트 범위를 불러오는 중입니다...
+              </div>
+            ) : (
+              children
+            )}
+          </main>
         </div>
 
         {securityModalOpen && <AccountSecurityModal onClose={() => setSecurityModalOpen(false)} />}
-        <ToastStack toasts={toasts} onDismiss={dismissToast} />
       </div>
     </UxTelemetryProvider>
   );

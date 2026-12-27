@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-23'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 핵심 정산·원장·주문·대사·회계 마감·전표 API 호출을 단일 도메인 모듈로 모아 가독성을 확보한다.
 // [동작] http-core의 requestJson 및 requestTextWithAuthRetry를 통해 모든 핵심 업무 REST 경로를 타입 안전하게 호출한다.
@@ -14,11 +14,13 @@
 
 import {
   API_BASE,
+  appendScopedTenantParam,
   buildQueryString,
   getOrCreateStickyCohortId,
   requestJson,
   requestTextWithAuthRetry,
   SAFE_COHORT_ID_PATTERN,
+  withScopedTenantBody,
 } from "./http-core";
 import type {
   AccountingPeriodEventView,
@@ -53,13 +55,9 @@ export interface LedgerKeysetQuery {
 
 export const settlementApi = {
   listStores(token: string): Promise<StoreView[]> {
-    return requestJson<StoreView[]>(`${API_BASE}/api/v1/reports/stores`, {}, token);
+    return requestJson<StoreView[]>(appendScopedTenantParam(`${API_BASE}/api/v1/reports/stores`), {}, token);
   },
-  getCapabilities(
-    token: string,
-    cohortId?: string | null,
-    tenantId?: string | null
-  ): Promise<CapabilitiesView> {
+  getCapabilities(token: string, cohortId?: string | null, tenantId?: string | null): Promise<CapabilitiesView> {
     const resolvedCohort = cohortId === undefined ? getOrCreateStickyCohortId() : cohortId;
     const headers: Record<string, string> = {};
     if (resolvedCohort && SAFE_COHORT_ID_PATTERN.test(resolvedCohort)) {
@@ -69,12 +67,12 @@ export const settlementApi = {
     return requestJson<CapabilitiesView>(`${API_BASE}/api/v1/capabilities${querySuffix}`, { headers }, token);
   },
   listRules(token: string): Promise<RuleSnapshot[]> {
-    return requestJson<RuleSnapshot[]>(`${API_BASE}/api/v1/rules`, {}, token);
+    return requestJson<RuleSnapshot[]>(appendScopedTenantParam(`${API_BASE}/api/v1/rules`), {}, token);
   },
   createRuleVersion(token: string, effectiveFrom: string, ruleSpec: SettlementRuleSpec): Promise<RuleSnapshot> {
     return requestJson<RuleSnapshot>(
       `${API_BASE}/api/v1/rules`,
-      { method: "POST", body: JSON.stringify({ effectiveFrom, ruleSpec }) },
+      { method: "POST", body: JSON.stringify(withScopedTenantBody({ effectiveFrom, ruleSpec })) },
       token
     );
   },
@@ -85,37 +83,37 @@ export const settlementApi = {
   ): Promise<SettlementCalculationResult> {
     return requestJson<SettlementCalculationResult>(
       `${API_BASE}/api/v1/rules/preview`,
-      { method: "POST", body: JSON.stringify({ sampleOrder, overrideRuleSpec }) },
+      { method: "POST", body: JSON.stringify(withScopedTenantBody({ sampleOrder, overrideRuleSpec })) },
       token
     );
   },
   listDailySettlements(token: string, from: string, to: string, signal?: AbortSignal): Promise<DailySettlementView[]> {
     const params = new URLSearchParams({ from, to });
     return requestJson<DailySettlementView[]>(
-      `${API_BASE}/api/v1/reports/daily-settlements?${params}`,
+      appendScopedTenantParam(`${API_BASE}/api/v1/reports/daily-settlements?${params}`),
       { signal: signal ?? null },
       token
     );
   },
-  listLedgersKeyset(
-    token: string,
-    query: LedgerKeysetQuery,
-    signal?: AbortSignal
-  ): Promise<KeysetLedgerPage> {
+  listLedgersKeyset(token: string, query: LedgerKeysetQuery, signal?: AbortSignal): Promise<KeysetLedgerPage> {
     const suffix = buildQueryString({
       from: query.from,
       to: query.to,
       limit: query.limit ?? 15,
       ...(query.cursorDate && query.cursorId ? { cursorDate: query.cursorDate, cursorId: query.cursorId } : {}),
     });
-    return requestJson<KeysetLedgerPage>(`${API_BASE}/api/v1/reports/ledgers${suffix}`, { signal: signal ?? null }, token);
+    return requestJson<KeysetLedgerPage>(
+      appendScopedTenantParam(`${API_BASE}/api/v1/reports/ledgers${suffix}`),
+      { signal: signal ?? null },
+      token
+    );
   },
   async downloadDailySettlementsCsv(token: string, from: string, to: string): Promise<string> {
     const params = new URLSearchParams();
     if (from) params.set("from", from);
     if (to) params.set("to", to);
     return requestTextWithAuthRetry(
-      `${API_BASE}/api/v1/reports/daily-settlements/export.csv?${params}`,
+      appendScopedTenantParam(`${API_BASE}/api/v1/reports/daily-settlements/export.csv?${params}`),
       token,
       "일별 정산 CSV 다운로드 실패"
     );
@@ -125,30 +123,26 @@ export const settlementApi = {
     if (from) params.set("from", from);
     if (to) params.set("to", to);
     return requestTextWithAuthRetry(
-      `${API_BASE}/api/v1/reports/ledgers/export.csv?${params}`,
+      appendScopedTenantParam(`${API_BASE}/api/v1/reports/ledgers/export.csv?${params}`),
       token,
       "복식부기 원장 CSV 다운로드 실패"
     );
   },
   listOrders(
     token: string,
-    filters: {
-      from?: string;
-      to?: string;
-      storeId?: string;
-      platformCode?: string;
-      status?: string;
-      query?: string;
-      limit?: number;
-    } = {},
+    filters: { from?: string; to?: string; storeId?: string; platformCode?: string; status?: string; query?: string; limit?: number } = {},
     signal?: AbortSignal
   ): Promise<OrderSummaryView[]> {
     const suffix = buildQueryString(filters);
-    return requestJson<OrderSummaryView[]>(`${API_BASE}/api/v1/orders${suffix}`, { signal: signal ?? null }, token);
+    return requestJson<OrderSummaryView[]>(
+      appendScopedTenantParam(`${API_BASE}/api/v1/orders${suffix}`),
+      { signal: signal ?? null },
+      token
+    );
   },
   getOrderDetail(token: string, orderId: string, signal?: AbortSignal): Promise<OrderDetailView> {
     return requestJson<OrderDetailView>(
-      `${API_BASE}/api/v1/orders/${encodeURIComponent(orderId)}`,
+      appendScopedTenantParam(`${API_BASE}/api/v1/orders/${encodeURIComponent(orderId)}`),
       { signal: signal ?? null },
       token
     );
@@ -160,19 +154,19 @@ export const settlementApi = {
   ): Promise<PartialRefundResultView> {
     return requestJson<PartialRefundResultView>(
       `${API_BASE}/api/v1/orders/${encodeURIComponent(orderId)}/partial-refund`,
-      { method: "POST", body: JSON.stringify(payload) },
+      { method: "POST", body: JSON.stringify(withScopedTenantBody(payload)) },
       token
     );
   },
   runReconciliation(token: string, businessDate: string): Promise<ReconciliationRunView> {
     return requestJson<ReconciliationRunView>(
       `${API_BASE}/api/v1/reconciliations/run`,
-      { method: "POST", body: JSON.stringify({ businessDate }) },
+      { method: "POST", body: JSON.stringify(withScopedTenantBody({ businessDate })) },
       token
     );
   },
   listReconciliations(token: string): Promise<ReconciliationRunView[]> {
-    return requestJson<ReconciliationRunView[]>(`${API_BASE}/api/v1/reconciliations`, {}, token);
+    return requestJson<ReconciliationRunView[]>(appendScopedTenantParam(`${API_BASE}/api/v1/reconciliations`), {}, token);
   },
   verifyExternalReconciliation(
     token: string,
@@ -184,11 +178,13 @@ export const settlementApi = {
       `${API_BASE}/api/v1/reconciliations/verify-external`,
       {
         method: "POST",
-        body: JSON.stringify({
-          businessDate,
-          externalPlatformOrders,
-          ...(verifyPlatformStatement !== undefined ? { verifyPlatformStatement } : {}),
-        }),
+        body: JSON.stringify(
+          withScopedTenantBody({
+            businessDate,
+            externalPlatformOrders,
+            ...(verifyPlatformStatement !== undefined ? { verifyPlatformStatement } : {}),
+          })
+        ),
       },
       token
     );
@@ -196,29 +192,25 @@ export const settlementApi = {
   listExternalReconciliations(token: string, from?: string, to?: string): Promise<ExternalReconciliationDiffView[]> {
     const suffix = buildQueryString({ from, to });
     return requestJson<ExternalReconciliationDiffView[]>(
-      `${API_BASE}/api/v1/reconciliations/external-history${suffix}`,
+      appendScopedTenantParam(`${API_BASE}/api/v1/reconciliations/external-history${suffix}`),
       {},
       token
     );
   },
   getAccountingPeriods(token: string): Promise<AccountingPeriodStatusView> {
-    return requestJson<AccountingPeriodStatusView>(`${API_BASE}/api/v1/accounting/periods`, {}, token);
+    return requestJson<AccountingPeriodStatusView>(appendScopedTenantParam(`${API_BASE}/api/v1/accounting/periods`), {}, token);
   },
   closeAccountingPeriod(token: string, closedThroughDate: string, reason: string): Promise<AccountingPeriodEventView> {
     return requestJson<AccountingPeriodEventView>(
       `${API_BASE}/api/v1/accounting/periods/close`,
-      { method: "POST", body: JSON.stringify({ closedThroughDate, reason }) },
+      { method: "POST", body: JSON.stringify(withScopedTenantBody({ closedThroughDate, reason })) },
       token
     );
   },
-  reopenAccountingPeriod(
-    token: string,
-    newClosedThroughDate: string | null,
-    reason: string
-  ): Promise<AccountingPeriodEventView> {
+  reopenAccountingPeriod(token: string, newClosedThroughDate: string | null, reason: string): Promise<AccountingPeriodEventView> {
     return requestJson<AccountingPeriodEventView>(
       `${API_BASE}/api/v1/accounting/periods/reopen`,
-      { method: "POST", body: JSON.stringify({ newClosedThroughDate, reason }) },
+      { method: "POST", body: JSON.stringify(withScopedTenantBody({ newClosedThroughDate, reason })) },
       token
     );
   },
@@ -238,32 +230,36 @@ export const settlementApi = {
   ): Promise<ManualAdjustmentResultView> {
     return requestJson<ManualAdjustmentResultView>(
       `${API_BASE}/api/v1/accounting/adjustments`,
-      { method: "POST", body: JSON.stringify(payload) },
+      { method: "POST", body: JSON.stringify(withScopedTenantBody(payload)) },
       token
     );
   },
   listVouchers(token: string, status?: string, signal?: AbortSignal): Promise<VoucherView[]> {
     const qs = status ? `?status=${encodeURIComponent(status)}` : "";
-    return requestJson<VoucherView[]>(`${API_BASE}/api/v1/vouchers${qs}`, { signal: signal ?? null }, token);
+    return requestJson<VoucherView[]>(
+      appendScopedTenantParam(`${API_BASE}/api/v1/vouchers${qs}`),
+      { signal: signal ?? null },
+      token
+    );
   },
   replayVoucher(token: string, voucherId: string): Promise<unknown> {
-    return requestJson(`${API_BASE}/api/v1/vouchers/${encodeURIComponent(voucherId)}/replay`, { method: "POST" }, token);
+    return requestJson(
+      appendScopedTenantParam(`${API_BASE}/api/v1/vouchers/${encodeURIComponent(voucherId)}/replay`),
+      { method: "POST" },
+      token
+    );
   },
   replayFailedVouchers(token: string): Promise<unknown[]> {
-    return requestJson<unknown[]>(`${API_BASE}/api/v1/vouchers/replay-failed`, { method: "POST" }, token);
+    return requestJson<unknown[]>(appendScopedTenantParam(`${API_BASE}/api/v1/vouchers/replay-failed`), { method: "POST" }, token);
   },
   generateDailyBatchVouchers(token: string, businessDate: string): Promise<DailyBatchGenerationResult> {
     return requestJson<DailyBatchGenerationResult>(
       `${API_BASE}/api/v1/vouchers/generate-daily-batch`,
-      { method: "POST", body: JSON.stringify({ businessDate }) },
+      { method: "POST", body: JSON.stringify(withScopedTenantBody({ businessDate })) },
       token
     );
   },
   circuitBreakerStatus(token: string, signal?: AbortSignal): Promise<CircuitBreakerStatus> {
-    return requestJson<CircuitBreakerStatus>(
-      `${API_BASE}/api/v1/vouchers/circuit-breaker`,
-      { signal: signal ?? null },
-      token
-    );
+    return requestJson<CircuitBreakerStatus>(`${API_BASE}/api/v1/vouchers/circuit-breaker`, { signal: signal ?? null }, token);
   },
 };

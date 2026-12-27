@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-25'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] useOrdersConsole의 18개 상태 중 부분 환불 폼·실행 책임을 독립 훅으로 분리해
 //   검색·목록 상태와 변경 명령의 응집도를 높인다.
@@ -15,7 +15,7 @@
 
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient, type OrderDetailView } from "@/api/client";
 import {
   buildNextRefundIdempotencyKey,
@@ -46,6 +46,15 @@ interface UseOrderPartialRefundOptions {
   readonly onAfterRefund: (orderId: string) => Promise<void>;
 }
 
+function canStartPartialRefund(
+  accessToken: string | null,
+  canWrite: boolean,
+  orderDetail: OrderDetailView | null,
+  isSubmitting: boolean
+): orderDetail is OrderDetailView {
+  return Boolean(accessToken && canWrite && orderDetail && !isSubmitting);
+}
+
 export function useOrderPartialRefund({
   accessToken,
   canWrite,
@@ -58,13 +67,21 @@ export function useOrderPartialRefund({
   const [refundReason, setRefundReason] = useState("");
   const [refundIdempotencyKey, setRefundIdempotencyKey] = useState(`pref-${todayKstIso()}-01`);
   const [submittingRefund, setSubmittingRefund] = useState(false);
+  const submittingRef = useRef(false);
+  const activeOrderIdRef = useRef<string | null>(orderDetail?.order.id ?? null);
+
+  useEffect(() => {
+    activeOrderIdRef.current = orderDetail?.order.id ?? null;
+  }, [orderDetail?.order.id]);
 
   const syncIdempotencyKeyForDetail = useCallback((loadedDetail: OrderDetailView) => {
     setRefundIdempotencyKey(buildNextRefundIdempotencyKey(loadedDetail));
   }, []);
 
   const submitPartialRefund = useCallback(async () => {
-    if (!accessToken || !canWrite || !orderDetail) return;
+    if (!canStartPartialRefund(accessToken, canWrite, orderDetail, submittingRef.current) || !accessToken) {
+      return;
+    }
     const validation = validatePartialRefundDraft({
       refundDate,
       refundAmount,
@@ -75,13 +92,11 @@ export function useOrderPartialRefund({
       notify("error", validation.errorMessage);
       return;
     }
+    const targetOrderId = orderDetail.order.id;
+    submittingRef.current = true;
     setSubmittingRefund(true);
     try {
-      const refundResult = await apiClient.createPartialRefund(
-        accessToken,
-        orderDetail.order.id,
-        validation.payload
-      );
+      const refundResult = await apiClient.createPartialRefund(accessToken, targetOrderId, validation.payload);
       notify(
         "success",
         formatPartialRefundNotice(
@@ -90,11 +105,14 @@ export function useOrderPartialRefund({
           refundResult.remainingRefundableKrw
         )
       );
-      setRefundReason("");
-      await onAfterRefund(orderDetail.order.id);
+      if (activeOrderIdRef.current === targetOrderId) {
+        setRefundReason("");
+      }
+      await onAfterRefund(targetOrderId);
     } catch (error) {
       notify("error", toErrorMessage(error, "부분 환불 실행에 실패했습니다."));
     } finally {
+      submittingRef.current = false;
       setSubmittingRefund(false);
     }
   }, [

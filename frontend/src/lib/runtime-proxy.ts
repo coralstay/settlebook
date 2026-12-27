@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] next.config.ts rewrites()는 Docker 이미지 빌드 시점의 환경 변수를 고정하므로, 단일 불변 컨테이너 이미지를
 //   Cloud Run dev·prod·GKE·로컬에서 재빌드 없이 재사용하려면 요청 시점에 INTERNAL_API_URL·INTERNAL_SIM_URL을 읽어야 한다.
@@ -32,19 +32,34 @@ const LEGACY_LAB_REDIRECT_TARGETS: Readonly<Record<string, string>> = {
   "/concurrency-lab": "/labs/concurrency",
   "/simulator": "/labs/simulator",
 };
-const PATH_TRAVERSAL_PATTERN = /(?:^|\/)\.\.(?:\/|$)|%2e|%2f|%5c|\\/i;
+const PATH_TRAVERSAL_PATTERN = /(?:^|\/)\.\.(?:[;/]|$)|[;\\]|%2e|%2f|%5c|%3b|%00/i;
 const INVALID_HOST_CHARS = /[\s/@,]/;
+
+function hasAsciiControlCharacter(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const codePoint = value.charCodeAt(index);
+    if (codePoint <= 0x1f || codePoint === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
 
 export function resolveLegacyLabRedirectPath(pathname: string): string | null {
   return LEGACY_LAB_REDIRECT_TARGETS[pathname] ?? null;
 }
 
+export function isSimulatorProxyPath(pathname: string): boolean {
+  return matchesPrefix(pathname, "/sim");
+}
+
 export function isSimulatorMutationRequest(pathname: string, method: string): boolean {
-  return matchesPrefix(pathname, "/sim") && !READ_ONLY_HTTP_METHODS.has(method.toUpperCase());
+  return isSimulatorProxyPath(pathname) && !READ_ONLY_HTTP_METHODS.has(method.toUpperCase());
 }
 
 export function isSimulatorMutationAuthRequired(env: RuntimeProxyEnv): boolean {
-  return (env.SIM_MUTATION_REQUIRE_AUTH ?? "").trim().toLowerCase() === "true";
+  // Fail-closed by default: require administrator JWT on /sim/* mutations unless explicitly disabled via "false".
+  return (env.SIM_MUTATION_REQUIRE_AUTH ?? "").trim().toLowerCase() !== "false";
 }
 
 export function isInternalIamAuthEnabled(env: RuntimeProxyEnv): boolean {
@@ -145,7 +160,7 @@ export function extractRawRequestPathname(rawUrl: string): string {
 }
 
 export function hasDisallowedProxyPathSyntax(pathname: string): boolean {
-  return PATH_TRAVERSAL_PATTERN.test(pathname);
+  return PATH_TRAVERSAL_PATTERN.test(pathname) || hasAsciiControlCharacter(pathname);
 }
 
 function findMatchedApiPrefix(pathname: string): string | null {

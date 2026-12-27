@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 주문 목록 검색 필터, 행 클릭 시 1:1 상세 원장·전표 조회, 부분 환불 실행·입력 검증·오류 처리·읽기 전용 잠금이
 //   API 계약과 정확히 연동되는지 자동 검증해야 한다.
@@ -75,10 +75,14 @@ describe("OrdersPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /부분 환불 실행/ }));
     expect(auth.notify).toHaveBeenCalledWith("error", expect.stringContaining("사유"));
 
-    // Invalid non-positive amount validation
+    // Invalid non-positive and fractional amount validation
     fireEvent.change(screen.getByLabelText("환불 금액 (KRW)"), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: /부분 환불 실행/ }));
     expect(auth.notify).toHaveBeenCalledWith("error", expect.stringContaining("1원 이상"));
+
+    fireEvent.change(screen.getByLabelText("환불 금액 (KRW)"), { target: { value: "0.5" } });
+    fireEvent.click(screen.getByRole("button", { name: /부분 환불 실행/ }));
+    expect(auth.notify).toHaveBeenCalledWith("error", expect.stringContaining("정수"));
 
     // Valid partial refund submission
     fireEvent.change(screen.getByLabelText("환불 금액 (KRW)"), { target: { value: "11000" } });
@@ -145,5 +149,45 @@ describe("OrdersPage", () => {
     fireEvent.click(await screen.findByText("BM-ORD-1001"));
     const refundBtn = await screen.findByRole<HTMLButtonElement>("button", { name: /부분 환불 실행/ });
     expect(refundBtn.disabled).toBe(true);
+  });
+
+  it("ignores stale out-of-order detail responses when operator rapidly switches from Order A to Order B", async () => {
+    const deferredOrderA: { resolve?: (detail: ReturnType<typeof makeOrderDetail>) => void } = {};
+    const baseVoucher = makeOrderDetail().vouchers[0];
+    if (!baseVoucher) {
+      throw new Error("Expected default voucher fixture");
+    }
+    const orderADetail = makeOrderDetail({
+      order: makeOrderSummary({ id: "00000000-0000-4000-8000-000000000801", externalOrderId: "BM-ORD-1001" }),
+      vouchers: [{ ...baseVoucher, externalVoucherNo: "ERP-STALE-A" }],
+    });
+    const orderBDetail = makeOrderDetail({
+      order: makeOrderSummary({ id: "00000000-0000-4000-8000-000000000802", externalOrderId: "BM-ORD-1002" }),
+      vouchers: [{ ...baseVoucher, externalVoucherNo: "ERP-FRESH-B" }],
+    });
+
+    api.getOrderDetail
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            deferredOrderA.resolve = resolve;
+          })
+      )
+      .mockResolvedValueOnce(orderBDetail);
+
+    render(<OrdersPage />);
+    const rowA = await screen.findByText("BM-ORD-1001");
+    const rowB = await screen.findByText("BM-ORD-1002");
+
+    fireEvent.click(rowA);
+    fireEvent.click(rowB);
+
+    expect(await screen.findByText("ERP-FRESH-B")).toBeTruthy();
+
+    deferredOrderA.resolve?.(orderADetail);
+    await waitFor(() => {
+      expect(screen.getByText("ERP-FRESH-B")).toBeTruthy();
+      expect(screen.queryByText("ERP-STALE-A")).toBeNull();
+    });
   });
 });

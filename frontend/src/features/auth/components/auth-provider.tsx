@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] localStorage에 제이슨 웹 토큰을 저장하지 않으면서도 새로고침 시 HttpOnly 리프레시 토큰 쿠키로
 //   세션을 안전하게 복원하고, 모든 하위 페이지에 역할 기반 쓰기 권한(canWrite)과 토스트 알림을 공유해야 한다.
@@ -16,8 +16,16 @@
 
 "use client";
 
+import { usePathname } from "next/navigation";
 import { createContext, ReactNode, useCallback, useContext, useMemo, useState } from "react";
-import { apiClient, type AuthSession, type CapabilitiesView, syncKnownSession } from "@/api/client";
+import {
+  apiClient,
+  type AuthSession,
+  broadcastAuthEvent,
+  type CapabilitiesView,
+  invalidateInFlightAuthOperations,
+  syncKnownSession,
+} from "@/api/client";
 import type { SettlebookFeatureKey } from "@/api/types";
 import { useAuthSessionSync } from "@/features/auth/hooks/use-auth-session-sync";
 import { useTenantCapabilities } from "@/features/auth/hooks/use-tenant-capabilities";
@@ -35,18 +43,24 @@ interface AuthContextValue {
   canWrite: boolean;
   hasFeature: (feature: SettlebookFeatureKey) => boolean;
   experimentVariant: (experiment: string, fallback?: string) => string;
-  toasts: ToastItem[];
   login: (email: string, password: string, mfa?: { totpCode?: string; backupCode?: string }) => Promise<void>;
   refreshCapabilities: () => Promise<void>;
   updateSession: (next: AuthSession) => void;
+  clearLocalSession: (notice?: { kind: ToastItem["kind"]; message: string }) => void;
   logout: () => Promise<void>;
   notify: (kind: ToastItem["kind"], message: string) => void;
-  dismissToast: (id: number) => void;
+}
+
+export interface AuthToastContextValue {
+  readonly toasts: readonly ToastItem[];
+  readonly dismissToast: (id: number) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+const AuthToastContext = createContext<AuthToastContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
   const [session, setSession] = useState<AuthSession | null>(null);
   const { toasts, notify, dismissToast } = useToastQueue();
   const {
@@ -56,26 +70,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     hasFeature,
     experimentVariant,
     refreshCapabilities,
-    clearCapabilities,
     resetTenantScope,
   } = useTenantCapabilities(session);
 
-  const hydrating = useAuthSessionSync(session, setSession, clearCapabilities);
+  const hydrating = useAuthSessionSync(session, setSession, resetTenantScope, pathname);
 
   const login = useCallback(
     async (email: string, password: string, mfa?: { totpCode?: string; backupCode?: string }) => {
       const auth = mfa ? await apiClient.login(email, password, mfa) : await apiClient.login(email, password);
-      clearCapabilities();
+      resetTenantScope();
       setSession(auth);
       notify("success", `${auth.email} (${auth.role}) 계정으로 로그인되었습니다.`);
     },
-    [clearCapabilities, notify]
+    [resetTenantScope, notify]
   );
 
   const updateSession = useCallback((next: AuthSession) => {
     syncKnownSession(next);
     setSession(next);
   }, []);
+
+  const clearLocalSession = useCallback(
+    (notice?: { kind: ToastItem["kind"]; message: string }) => {
+      invalidateInFlightAuthOperations();
+      broadcastAuthEvent({ type: "LOGGED_OUT" });
+      setSession(null);
+      resetTenantScope();
+      if (notice) {
+        notify(notice.kind, notice.message);
+      }
+    },
+    [notify, resetTenantScope]
+  );
 
   const logout = useCallback(async () => {
     try {
@@ -91,7 +117,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const canWrite = canRoleWrite(session?.role);
 
-  const value = useMemo<AuthContextValue>(
+  const authValue = useMemo<AuthContextValue>(
     () => ({
       session,
       capabilities,
@@ -101,13 +127,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       canWrite,
       hasFeature,
       experimentVariant,
-      toasts,
       login,
       refreshCapabilities,
       updateSession,
+      clearLocalSession,
       logout,
       notify,
-      dismissToast,
     }),
     [
       session,
@@ -118,17 +143,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       canWrite,
       hasFeature,
       experimentVariant,
-      toasts,
       login,
       refreshCapabilities,
       updateSession,
+      clearLocalSession,
       logout,
       notify,
-      dismissToast,
     ]
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  const toastValue = useMemo<AuthToastContextValue>(
+    () => ({ toasts, dismissToast }),
+    [toasts, dismissToast]
+  );
+
+  return (
+    <AuthContext.Provider value={authValue}>
+      <AuthToastContext.Provider value={toastValue}>{children}</AuthToastContext.Provider>
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth(): AuthContextValue {
@@ -137,4 +170,12 @@ export function useAuth(): AuthContextValue {
     throw new Error("useAuth must be used inside AuthProvider");
   }
   return authContext;
+}
+
+export function useAuthToasts(): AuthToastContextValue {
+  const toastContext = useContext(AuthToastContext);
+  if (!toastContext) {
+    throw new Error("useAuthToasts must be used inside AuthProvider");
+  }
+  return toastContext;
 }
