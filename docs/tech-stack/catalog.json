@@ -3,7 +3,7 @@
   "repo": "settlebook",
   "license": "Apache-2.0",
   "created_date": "2026-12-19",
-  "updated_date": "2026-12-25",
+  "updated_date": "2026-12-27",
   "overview_title": "Settlebook 기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브",
   "overview_description": "Settlebook의 백엔드·데이터·프론트엔드·인프라·지속적 통합(CI)·지속적 배포(CD)·관측성 전 기술 스택과 공식 문서 세부 절·오픈소스 고정 퍼머링크 추적 지도",
   "related_docs": [
@@ -1614,10 +1614,10 @@
     {
       "id": "vitest",
       "domain": "02-frontend",
-      "name": "Vitest & Testing Library",
-      "version": "5.1.2 · @testing-library/react 16.3.3",
-      "category": "프론트엔드 단위 · 슬라이스 테스트",
-      "role": "jsdom/node 이중 환경 테스트, V8 커버리지 하한(줄 80%), 콘솔 경고 자동 실패 가드",
+      "name": "Vitest, Testing Library & fast-check",
+      "version": "5.1.2 · @testing-library/react 16.3.3 · fast-check 5.0.1",
+      "category": "프론트엔드 단위 · 슬라이스 · 속성 기반 테스트",
+      "role": "jsdom/node 이중 환경 테스트, fast-check 속성 기반 자동 축소(PBT), V8 커버리지 하한(줄 80%), 콘솔 경고 자동 실패 가드",
       "official_doc_root": "https://vitest.dev/guide/",
       "oss_repo": "https://github.com/vitest-dev/vitest",
       "oss_ref": "v5.1.2",
@@ -1633,6 +1633,10 @@
         {
           "path": "frontend/src/app/_components/console-shell.test.tsx",
           "note": "Testing Library 접근성 역할 기반 컴포넌트 회귀 검증"
+        },
+        {
+          "path": "frontend/src/lib/property-invariants.test.ts",
+          "note": "fast-check 속성당 500회 생성·자동 축소로 프록시 경로·오류 파서·환불 검증·타이머 불변식 검증"
         }
       ],
       "official_doc_topics": [
@@ -1645,6 +1649,11 @@
           "topic": "React Testing Library 접근성 중심 질의",
           "url": "https://testing-library.com/docs/react-testing-library/intro/",
           "principle": "내부 구현 대신 사용자가 상호작용하는 ARIA 역할·레이블 기준으로 UI 동작 검증"
+        },
+        {
+          "topic": "fast-check 속성 기반 테스팅(PBT) 및 축소(Shrinking)",
+          "url": "https://fast-check.dev/docs/introduction/getting-started/",
+          "principle": "Arbitrary 생성기로 수백~수천 개 극단 입력을 비동기 탐색하고 실패 시 최소 반례로 자동 축소"
         }
       ],
       "oss_traces": [
@@ -1662,6 +1671,7 @@
       "tracks": {
         "npm": [
           "vitest",
+          "fast-check",
           "@testing-library/react",
           "@testing-library/jest-dom",
           "@vitejs/plugin-react",
@@ -2994,20 +3004,37 @@
     {
       "id": "quicktheories",
       "domain": "04-ci-security-and-quality",
-      "name": "QuickTheories",
-      "version": "0.26",
-      "category": "속성 기반 테스트 (Property-Based Testing)",
-      "role": "무작위 주문·수수료·할인 입력 2,500건 생성 및 반례 축소(Shrinking)로 복식부기 차대변 항등식 검증",
-      "official_doc_root": "https://github.com/quicktheories/QuickTheories",
+      "name": "jqwik & QuickTheories",
+      "version": "jqwik 1.9.3 · QuickTheories 0.26",
+      "category": "속성 기반 · 상태 머신 · 메타모픽 테스트",
+      "role": "무작위 주문·수수료·할인·부분 환불 입력 생성, ActionChain 상태 머신 참조 모델 대조, 메타모픽 관계(MR-1~6) 및 자동 반례 축소(Shrinking) 검증",
+      "official_doc_root": "https://jqwik.net/",
       "oss_repo": "https://github.com/quicktheories/QuickTheories",
       "oss_ref": "quicktheories-parent-0.25",
       "used_in": [
         {
           "path": "backend/settlebook-api/src/test/java/com/settlebook/api/settlement/domain/engine/SettlementPropertyBasedTest.java",
-          "note": "2,500+ 무작위 정산 시나리오에서 차변합=대변합 및 원단위 보존 불변식 검증"
+          "note": "QuickTheories 2,500+ 무작위 정산 시나리오에서 차변합=대변합 및 원단위 보존 불변식 검증"
+        },
+        {
+          "path": "backend/settlebook-api/src/test/java/com/settlebook/api/verification/SettlementEnginePropertyJqwikTest.java",
+          "note": "jqwik @Property 2,000건 생성·축소로 정산 항등식·역분개 상계·다회 부분 환불 부가세 0원 해소 검증"
+        },
+        {
+          "path": "backend/settlebook-api/src/test/java/com/settlebook/api/verification/FinancialStateMachineActionChainTest.java",
+          "note": "jqwik ActionChain 4종 상태 머신(부분 환불·회계 전표·아웃박스·회계 기간) 참조 모델 전 단계 대조"
+        },
+        {
+          "path": "backend/settlebook-api/src/test/java/com/settlebook/api/verification/SettlementMetamorphicVerificationTest.java",
+          "note": "jqwik 6대 메타모픽 관계(MR-1~6: 역분개 대합·누진 순열 불변·단조성·구간 가법성·k-분할 동치·A/B 반대칭) 검증"
         }
       ],
       "official_doc_topics": [
+        {
+          "topic": "jqwik 속성 기반 테스팅 및 ActionChain 상태 머신 가이드",
+          "url": "https://jqwik.net/docs/current/user-guide.html#stateful-testing",
+          "principle": "JUnit Platform 엔진으로 무작위 생성·경계값 믹스인·시퀀스 축소를 수행해 최소 반례를 자동 도출"
+        },
         {
           "topic": "QuickTheories 생성기·축소(Shrinking) 원리",
           "url": "https://github.com/quicktheories/QuickTheories#quicktheories",
@@ -3023,7 +3050,8 @@
       ],
       "tracks": {
         "gradle": [
-          "org.quicktheories:quicktheories"
+          "org.quicktheories:quicktheories",
+          "net.jqwik:jqwik"
         ]
       }
     },

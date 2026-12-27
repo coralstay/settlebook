@@ -84,6 +84,7 @@ dependencies {
 	testImplementation("org.testcontainers:testcontainers-postgresql")
 	testImplementation("com.tngtech.archunit:archunit-junit5:1.5.1")
 	testImplementation("org.quicktheories:quicktheories:0.26")
+	testImplementation("net.jqwik:jqwik:1.9.3")
 	testImplementation("io.grpc:grpc-inprocess")
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
@@ -132,6 +133,8 @@ tasks.named("compileJava") {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	maxHeapSize = "2g"
+	systemProperty("spring.test.context.cache.maxSize", "8")
 	System.getProperty("settlebook.experiment.output")?.let {
 		systemProperty("settlebook.experiment.output", it)
 	}
@@ -207,6 +210,7 @@ pitest {
 	targetClasses.set(
 		setOf(
 			"com.settlebook.api.kernel.*",
+			"com.settlebook.api.accounting.domain.AccountingPeriodRules",
 			"com.settlebook.api.settlement.domain.engine.*",
 			"com.settlebook.api.settlement.domain.rule.*",
 			"com.settlebook.api.voucher.domain.AccountingVoucher",
@@ -248,14 +252,16 @@ pitest {
 			"com.settlebook.api.audit.application.SecurityAuditAnomalyAnalyzerTest",
 			"com.settlebook.api.order.domain.PartialRefundCalculatorTest",
 			"com.settlebook.api.analytics.application.AbExperimentStatisticsTest",
+			"com.settlebook.api.kernel.DatabaseSaturationDetectorTest",
 			"com.settlebook.api.kernel.InFlightReadCoalescerTest",
-			"com.settlebook.api.caching.domain.CacheHitRatioHealthEvaluatorTest"
+			"com.settlebook.api.caching.domain.CacheHitRatioHealthEvaluatorTest",
+			"com.settlebook.api.verification.PitestBoundaryMutantKillTest"
 		)
 	)
 	threads.set(4)
 	outputFormats.set(setOf("HTML", "XML"))
 	timestampedReports.set(false)
-	mutationThreshold.set(80)
+	mutationThreshold.set(90)
 }
 
 afterEvaluate {

@@ -1,6 +1,6 @@
 ---
 title: 09. 전체 코드베이스 의존성 역추적·복원 3단계 목표와 자가 점검
-description: 'Settlebook 전체 저장소 파일을 1차 목표(백엔드 코어·영속성) -> 2차 목표(보안·프론트엔드·6계층 캐싱) -> 3차 목표(인프라·부하·비정상 경로 반증) 순서로 역추적·복원하는 가이드와 자가 점검 37문항'
+description: 'Settlebook 전체 저장소 파일을 1차 목표(백엔드 코어·영속성) -> 2차 목표(보안·프론트엔드·6계층 캐싱) -> 3차 목표(인프라·부하·비정상 경로 반증·5대 고급 검증) 순서로 역추적·복원하는 가이드와 자가 점검 42문항'
 authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
@@ -35,7 +35,7 @@ updated_date: '2026-12-27'
 
 ---
 
-## 영역별 자가 점검 37문항
+## 영역별 자가 점검 42문항
 
 ### A. 도메인 · 영속성 · 동시성 (1~6)
 
@@ -94,6 +94,14 @@ updated_date: '2026-12-27'
 35. `proxy.ts`가 `/sim/*` 전 요청에서 `Authorization`과 `Cookie`를 무조건 제거하고 `runtime-proxy.ts`가 `..;`·`;`·`%3b`·`%00`·제어 문자를 차단하며 `SIM_MUTATION_REQUIRE_AUTH`/`chaos_simulator`를 Fail-Closed로 기본 강제하는 이유는 무엇인가?
 36. `AuthToastContext` 분리, `UxTelemetryProvider`의 `useUxTelemetryActions` + `useSyncExternalStore` 분리, 그리고 `layout.tsx` 가변 폰트 정적 `weight` 배열 제거가 각각 전역 리렌더 폭주와 초기 렌더 차단 CSS 용량(`105 KB -> 36.6 KB` gzip, `-65%`)을 어떻게 개선하는가?
 37. `useTelemetryDomListeners`에서 `subscribeWebVitals`를 `visibilitychange` 플러시 리스너보다 먼저 등록하고 `keepalive` 플러시가 일반 플러시 잠금(`flushingRef`)을 우회하지 않으면 탭을 닫을 때 최종 `LCP`/`INP`/`CLS` 지표가 왜 영구 유실되는가?
+
+### H. 5대 고급 검증 기법과 반례 적출 — Cycle 5 (38~42)
+
+38. `jqwik ActionChain` 상태 머신 참조 모델 감사에서 `OutboxMessage`의 `deferWithoutBudgetBurn`과 `releaseLeaseForImmediateRetry`가 왜 `DEAD_LETTER` 행을 `PENDING`으로 부활시킬 수 있었으며, `OutboxRelayWorker.recordDeferral`의 `status != PENDING` 가드가 이를 어떻게 차단하는가?
+39. `AbStatisticalHypothesisTester`가 `Math.round(x * 100.0) / 100.0`을 사용할 때 `32/1` 대 `20/3`의 대조군·실험군 교환에서 왜 `+11.88%`와 `-11.87%` 비대칭이 발생하며, `BigDecimal.setScale(..., RoundingMode.HALF_UP)` 대칭 반올림이 메타모픽 반대칭성(`MR-6`)을 어떻게 복원하는가?
+40. 메타모픽 `MR-3`(총매출 증가 단조성)에서 누진 `CEIL_KRW` 규칙에 `grossIncrementKrw = 2 KRW`를 더할 때 순정산액이 왜 최대 `-1 KRW` 감소할 수 있으며, `MR-2`에서 정률제(`FLAT_RATE`) 대신 순차 누진제(`TIERED_PROGRESSIVE`) 순열 불변성을 써야 동어반복을 피할 수 있는 이유는 무엇인가?
+41. 실 PostgreSQL 18 결정론적 장애 시뮬레이션에서 외부 회계 ERP가 `POST` 시도 2에서 전표를 커밋한 직후 `HTTP 504`를 반환할 때, `ErpVoucherGateway`의 `Read-Before-Retry`(`GET`)가 왜 3번째 `POST` 없이 `ERP-SIM-DET-1`을 복구해 1·2계층 대사를 `0 KRW`로 수렴시키는가?
+42. `PITest` 변이 사멸률이 `80.42%(838/1,042)`에서 `94.21%(993/1,054)`로 상승할 때, `TelemetrySampleAccumulators.percentile95`의 `Collections.sort` 제거 변이체와 `TotpAuthenticator.findMatchingHashIndex`의 `matchedIndex < 0 -> <= 0` 변이체를 사멸시키려면 어떤 입력 배열 구조가 필수인가?
 
 ---
 

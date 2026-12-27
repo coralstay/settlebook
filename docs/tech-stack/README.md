@@ -5,14 +5,14 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-25'
+updated_date: '2026-12-27'
 ---
 
 # Settlebook 기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브
 
 이 디렉터리는 `settlebook` 저장소의 **애플리케이션 · 데이터 · 프론트엔드 · 인프라 · 지속적 통합(CI) · 지속적 배포(CD)** 전 기술 스택을 **우리 코드 → 공식 문서 루트 → 공식 문서 세부 절 → 오픈소스 구현 원리·예시(고정 커밋/태그 퍼머링크)** 4단계로 추적하는 단일 정본 허브입니다.
 
-- **단일 정본 데이터**: [`catalog.json`](catalog.json) (총 **65종 기술** · 공식 문서 세부 절 **109건** · 오픈소스 고정 퍼머링크 **96건**)
+- **단일 정본 데이터**: [`catalog.json`](catalog.json) (총 **65종 기술** · 공식 문서 세부 절 **111건** · 오픈소스 고정 퍼머링크 **96건**)
 - **자동 무결성 검증**: `python3 scripts/generate_tech_stack_docs.py --check` (로컬 코드 파일 실존 · 움직이는 브랜치 금지 · 매니페스트 역방향 커버리지 · GitHub 앵커 및 마크다운 1:1 일치 검증)
 - **외부 링크 실측 확인**: `python3 scripts/generate_tech_stack_docs.py --verify-links` (`HTTP 200` · HTML `#앵커` 실존 · 오픈소스 코드 슬라이스 품질 검증)
 - **연계 문서**: [적용 도구 및 명령줄 인터페이스(CLI) 인벤토리](../runbooks/applied-tools-and-cli-inventory.md)
@@ -66,7 +66,7 @@ updated_date: '2026-12-25'
 | 02. 프론트엔드 · 브라우저 검증 | **@grpc/grpc-js & @grpc/proto-loader** | `1.14.7 · 0.8.1` | Next.js 서버에서 백엔드 gRPC 서버 스트림을 호출해 브라우저 SSE로 안전하게 중계 | [공식 문서](https://grpc.io/docs/languages/node/) | [원리·오픈소스 추적](02-frontend.md#grpcgrpc-js--grpcproto-loader-1147--081) |
 | 02. 프론트엔드 · 브라우저 검증 | **Node.js 24 & Web Streams** | `24 (node:24-alpine)` | Next.js 16 standalone 서버 실행, 표준 ReadableStream SSE 전송, npm audit 공급망 검사 | [공식 문서](https://nodejs.org/docs/latest-v24.x/api/) | [원리·오픈소스 추적](02-frontend.md#nodejs-24--web-streams-24-node24-alpine) |
 | 02. 프론트엔드 · 브라우저 검증 | **ESLint & typescript-eslint** | `10.16.0 · 8.75.0` | 타입 정보 기반 엄격 린트(strictTypeChecked) 및 경고 0건(--max-warnings 0) 하드 게이트 | [공식 문서](https://eslint.org/docs/latest/) | [원리·오픈소스 추적](02-frontend.md#eslint--typescript-eslint-10160--8750) |
-| 02. 프론트엔드 · 브라우저 검증 | **Vitest & Testing Library** | `5.1.2 · @testing-library/react 16.3.3` | jsdom/node 이중 환경 테스트, V8 커버리지 하한(줄 80%), 콘솔 경고 자동 실패 가드 | [공식 문서](https://vitest.dev/guide/) | [원리·오픈소스 추적](02-frontend.md#vitest--testing-library-512--testing-libraryreact-1633) |
+| 02. 프론트엔드 · 브라우저 검증 | **Vitest, Testing Library & fast-check** | `5.1.2 · @testing-library/react 16.3.3 · fast-check 5.0.1` | jsdom/node 이중 환경 테스트, fast-check 속성 기반 자동 축소(PBT), V8 커버리지 하한(줄 80%), 콘솔 경고 자동 실패 가드 | [공식 문서](https://vitest.dev/guide/) | [원리·오픈소스 추적](02-frontend.md#vitest-testing-library--fast-check-512--testing-libraryreact-1633--fast-check-501) |
 | 02. 프론트엔드 · 브라우저 검증 | **Playwright** | `1.66.0` | 실제 Next.js standalone 서버 + Chromium(데스크톱·모바일)에서 ARIA 스냅샷·동적 계획법 경로 전수 검증 | [공식 문서](https://playwright.dev/docs/intro) | [원리·오픈소스 추적](02-frontend.md#playwright-1660) |
 | 03. 인프라 · 지속적 배포(CD) · 공급망 | **Google Cloud Run (v2)** | `Cloud Run v2 (hashicorp/google ~> 6.12)` | 3개 서비스(web·api·simulator) 스케일-투-제로 운영, 내부 전용 인그레스 격리, 무트래픽 dev 프리뷰 및 카나리 트래픽 분할 | [공식 문서](https://cloud.google.com/run/docs) | [원리·오픈소스 추적](03-infra-and-cd.md#google-cloud-run-v2-cloud-run-v2-hashicorpgoogle--612) |
 | 03. 인프라 · 지속적 배포(CD) · 공급망 | **Google Cloud SQL (PostgreSQL 18)** | `POSTGRES_18 · ENTERPRISE · db-f1-micro` | 사설 IP 전용(공인 IP 없음), TLS 암호화 강제, 7일 PITR, Query Insights 기반 원장 데이터베이스 운영 | [공식 문서](https://cloud.google.com/sql/docs/postgres) | [원리·오픈소스 추적](03-infra-and-cd.md#google-cloud-sql-postgresql-18-postgres_18--enterprise--db-f1-micro) |
@@ -95,7 +95,7 @@ updated_date: '2026-12-25'
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **npm audit & SPDX 오픈소스 라이선스 게이트** | `npm (Node 24) · check_license_policy.py` | 프론트엔드 HIGH/CRITICAL 취약점 차단 및 Gradle·npm·CycloneDX SBOM 전체 대상 재귀 SPDX 라이선스 정책 강제 | [공식 문서](https://docs.npmjs.com/cli/v11/) | [원리·오픈소스 추적](04-ci-security-and-quality.md#npm-audit--spdx-오픈소스-라이선스-게이트-npm-node-24--check_license_policypy) |
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **JUnit (Jupiter API · Platform 6.1.3)** | `Platform 6.1.3 (Boot 4.2 정렬)` | 단위·WebMVC 슬라이스·실제 PostgreSQL/PubSub 통합·동시성·계약 회귀 9계층 백엔드 테스트 실행 | [공식 문서](https://docs.junit.org/current/user-guide/) | [원리·오픈소스 추적](04-ci-security-and-quality.md#junit-jupiter-api--platform-613-platform-613-boot-42-정렬) |
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **ArchUnit** | `1.5.1` | 바이트코드·소스 정적 분석으로 도메인 순수성·전 모듈 균일 DDD-1 4계층·JPA/jOOQ 경계·Lombok @Setter/@Data 금지 등 54규칙(+ external-simulator 8규칙) 강제 | [공식 문서](https://www.archunit.org/userguide/html/000_Index.html) | [원리·오픈소스 추적](04-ci-security-and-quality.md#archunit-151) |
-| 04. 지속적 통합(CI) · 보안 · 품질 검증 | **QuickTheories** | `0.26` | 무작위 주문·수수료·할인 입력 2,500건 생성 및 반례 축소(Shrinking)로 복식부기 차대변 항등식 검증 | [공식 문서](https://github.com/quicktheories/QuickTheories) | [원리·오픈소스 추적](04-ci-security-and-quality.md#quicktheories-026) |
+| 04. 지속적 통합(CI) · 보안 · 품질 검증 | **jqwik & QuickTheories** | `jqwik 1.9.3 · QuickTheories 0.26` | 무작위 주문·수수료·할인·부분 환불 입력 생성, ActionChain 상태 머신 참조 모델 대조, 메타모픽 관계(MR-1~6) 및 자동 반례 축소(Shrinking) 검증 | [공식 문서](https://jqwik.net/) | [원리·오픈소스 추적](04-ci-security-and-quality.md#jqwik--quicktheories-jqwik-193--quicktheories-026) |
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **Testcontainers Java** | `Spring Boot 4.2 관리 (PostgreSQL · GCloud · Grafana)` | 임시 PostgreSQL 18·GCP Pub/Sub 에뮬레이터 컨테이너를 기동해 RLS·파티션·동시성·jOOQ 코드 생성을 실환경 검증 | [공식 문서](https://java.testcontainers.org/) | [원리·오픈소스 추적](04-ci-security-and-quality.md#testcontainers-java-spring-boot-42-관리-postgresql--gcloud--grafana) |
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **JaCoCo & PITest** | `JaCoCo 0.8.16 · PITest 1.19.0` | 전체 줄 >=80%·핵심 패키지 줄 >=90%/분기 >=80% 강제 + 바이트코드 변이 살상률 >=80%로 테스트 변별력 실측 | [공식 문서](https://www.jacoco.org/jacoco/trunk/doc/) | [원리·오픈소스 추적](04-ci-security-and-quality.md#jacoco--pitest-jacoco-0816--pitest-1190) |
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **Grafana k6** | `k6 (Go 기반 부하 엔진)` | 웹훅 대량 수집·24만 행 키셋 원장 조회·롤아웃 무중단 스모크 부하 시나리오 및 p95/오류율 임계치 검증 | [공식 문서](https://grafana.com/docs/k6/latest/) | [원리·오픈소스 추적](04-ci-security-and-quality.md#grafana-k6-k6-go-기반-부하-엔진) |

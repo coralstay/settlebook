@@ -69,6 +69,26 @@ describe("order-refund-helpers", () => {
       })
     ).toEqual({ ok: false, errorMessage: "부분 환불 금액(원)은 1원 이상의 정수여야 합니다." });
 
+    for (const invalidAmount of ["1e21", "99999999999999999999", "0x10", "1000.0"]) {
+      expect(
+        validatePartialRefundDraft({
+          refundDate: "2026-12-25",
+          refundAmount: invalidAmount,
+          refundReason: "오배송",
+          refundIdempotencyKey: "pref-1",
+        })
+      ).toEqual({ ok: false, errorMessage: "부분 환불 금액(원)은 1원 이상의 정수여야 합니다." });
+    }
+
+    expect(
+      validatePartialRefundDraft({
+        refundDate: "   ",
+        refundAmount: "5000",
+        refundReason: "오배송",
+        refundIdempotencyKey: "pref-1",
+      })
+    ).toEqual({ ok: false, errorMessage: "부분 환불 사유와 멱등 키를 모두 입력해야 합니다." });
+
     expect(
       validatePartialRefundDraft({
         refundDate: "2026-12-25",

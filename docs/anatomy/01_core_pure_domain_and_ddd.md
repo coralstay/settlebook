@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-25'
-updated_date: '2026-12-25'
+updated_date: '2026-12-27'
 ---
 
 # 01. 백엔드 순수 코어와 도메인 주도 설계 (Domain-Driven Design)
@@ -67,6 +67,8 @@ updated_date: '2026-12-25'
 | 4-3 | [PartialRefundCalculatorTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/order/domain/PartialRefundCalculatorTest.java) | 3회 분할 환불(예: `10,000원 -> 3,333 + 3,333 + 3,334`) 잔차 0원 보존 |
 | 4-4 | [ExternalReconciliationEvaluatorUnitTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/reconciliation/application/ExternalReconciliationEvaluatorUnitTest.java) | 외부 정산서 누락·과다·수수료 차이 분류 |
 | 4-5 | [AbExperimentStatisticsTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/analytics/application/AbExperimentStatisticsTest.java) | 표본 부족(`INSUFFICIENT_SAMPLE`), 통계적 유의(`SIGNIFICANT`), 비유한 경계값 차단 |
+| 4-6 | [SettlementEnginePropertyJqwikTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/SettlementEnginePropertyJqwikTest.java) · [PitestBoundaryMutantKillTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/PitestBoundaryMutantKillTest.java) | `jqwik` 2,000건 속성 기반 검증(100% 쿠폰·음수 미수금 `2590`·비균등 다회 환불 포함) 및 PITest 경계·산술 변이체 표적 사멸(`94.21%`) |
+| 4-7 | [FinancialStateMachineActionChainTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/FinancialStateMachineActionChainTest.java) · [SettlementMetamorphicVerificationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/SettlementMetamorphicVerificationTest.java) | `jqwik ActionChain` 4종 상태 머신 참조 모델 대조 및 6대 메타모픽 관계(MR-1~6) 검증 |
 
 ---
 
@@ -82,5 +84,5 @@ updated_date: '2026-12-25'
 ```
 
 - **1줄 파괴 반증**: `PartialRefundCalculator.java`에서 누적 비례 차감 대신 단건 비율 반올림으로 바꾸면 `PartialRefundCalculatorTest`의 3회 분할 환불(`10,000원`) 합계가 `9,999원`으로 어긋나 즉시 실패한다.
-- **확인 기준**: 단위·속성 테스트 실패 0건, PITest 변이 사멸률 `80%` 이상 (커밋 기준선 `83.72%`, `792/946` 사멸).
+- **확인 기준**: 단위·속성·상태 머신·메타모픽 테스트 실패 0건, PITest 변이 사멸률 `90%` 이상 강제 (`Cycle 5` 기준선 `94.21%`, `993/1,054` 사멸, 미커버 `2`건).
 - **다음 장**: [02. JPA 쓰기와 jOOQ 읽기 분리 · V1~V21 스키마 · 행 수준 보안](02_persistence_jpa_jooq_and_schema.md)

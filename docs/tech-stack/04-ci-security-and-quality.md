@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-25'
+updated_date: '2026-12-27'
 ---
 
 # 04. 지속적 통합(CI) · 보안 · 품질 검증 (`settlebook`)
@@ -30,7 +30,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 - [npm audit & SPDX 오픈소스 라이선스 게이트 (`npm (Node 24) · check_license_policy.py` — 의존성 취약점 · 라이선스 컴플라이언스 (CI/CD))](#npm-audit--spdx-오픈소스-라이선스-게이트-npm-node-24--check_license_policypy)
 - [JUnit (Jupiter API · Platform 6.1.3) (`Platform 6.1.3 (Boot 4.2 정렬)` — Java 테스트 실행 프레임워크)](#junit-jupiter-api--platform-613-platform-613-boot-42-정렬)
 - [ArchUnit (`1.5.1` — 아키텍처 경계 피트니스 테스트 (CI))](#archunit-151)
-- [QuickTheories (`0.26` — 속성 기반 테스트 (Property-Based Testing))](#quicktheories-026)
+- [jqwik & QuickTheories (`jqwik 1.9.3 · QuickTheories 0.26` — 속성 기반 · 상태 머신 · 메타모픽 테스트)](#jqwik--quicktheories-jqwik-193--quicktheories-026)
 - [Testcontainers Java (`Spring Boot 4.2 관리 (PostgreSQL · GCloud · Grafana)` — 실제 컨테이너 기반 통합 테스트 (CI))](#testcontainers-java-spring-boot-42-관리-postgresql--gcloud--grafana)
 - [JaCoCo & PITest (`JaCoCo 0.8.16 · PITest 1.19.0` — 코드 커버리지 · 바이트코드 변이 테스트 (CI))](#jacoco--pitest-jacoco-0816--pitest-1190)
 - [Grafana k6 (`k6 (Go 기반 부하 엔진)` — 성능 · 무중단 부하 검증)](#grafana-k6-k6-go-기반-부하-엔진)
@@ -433,22 +433,26 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 
 ---
 
-## QuickTheories (`0.26`)
+## jqwik & QuickTheories (`jqwik 1.9.3 · QuickTheories 0.26`)
 
-- **분류 · 역할**: `속성 기반 테스트 (Property-Based Testing)` — 무작위 주문·수수료·할인 입력 2,500건 생성 및 반례 축소(Shrinking)로 복식부기 차대변 항등식 검증
-- **공식 문서 루트**: [https://github.com/quicktheories/QuickTheories](https://github.com/quicktheories/QuickTheories)
+- **분류 · 역할**: `속성 기반 · 상태 머신 · 메타모픽 테스트` — 무작위 주문·수수료·할인·부분 환불 입력 생성, ActionChain 상태 머신 참조 모델 대조, 메타모픽 관계(MR-1~6) 및 자동 반례 축소(Shrinking) 검증
+- **공식 문서 루트**: [https://jqwik.net/](https://jqwik.net/)
 - **오픈소스 저장소 (고정 기준 `quicktheories-parent-0.25`)**: [https://github.com/quicktheories/QuickTheories](https://github.com/quicktheories/QuickTheories)
 
 ### 우리 저장소 사용 위치
 
 | 파일 경로 | 적용 내용 |
 | :--- | :--- |
-| [`backend/settlebook-api/src/test/java/com/settlebook/api/settlement/domain/engine/SettlementPropertyBasedTest.java`](../../backend/settlebook-api/src/test/java/com/settlebook/api/settlement/domain/engine/SettlementPropertyBasedTest.java) | 2,500+ 무작위 정산 시나리오에서 차변합=대변합 및 원단위 보존 불변식 검증 |
+| [`backend/settlebook-api/src/test/java/com/settlebook/api/settlement/domain/engine/SettlementPropertyBasedTest.java`](../../backend/settlebook-api/src/test/java/com/settlebook/api/settlement/domain/engine/SettlementPropertyBasedTest.java) | QuickTheories 2,500+ 무작위 정산 시나리오에서 차변합=대변합 및 원단위 보존 불변식 검증 |
+| [`backend/settlebook-api/src/test/java/com/settlebook/api/verification/SettlementEnginePropertyJqwikTest.java`](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/SettlementEnginePropertyJqwikTest.java) | jqwik @Property 2,000건 생성·축소로 정산 항등식·역분개 상계·다회 부분 환불 부가세 0원 해소 검증 |
+| [`backend/settlebook-api/src/test/java/com/settlebook/api/verification/FinancialStateMachineActionChainTest.java`](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/FinancialStateMachineActionChainTest.java) | jqwik ActionChain 4종 상태 머신(부분 환불·회계 전표·아웃박스·회계 기간) 참조 모델 전 단계 대조 |
+| [`backend/settlebook-api/src/test/java/com/settlebook/api/verification/SettlementMetamorphicVerificationTest.java`](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/SettlementMetamorphicVerificationTest.java) | jqwik 6대 메타모픽 관계(MR-1~6: 역분개 대합·누진 순열 불변·단조성·구간 가법성·k-분할 동치·A/B 반대칭) 검증 |
 
 ### 공식 문서 세부 기술 절
 
 | 세부 기술 · 개념 | 공식 문서 절 링크 | 동작 원리 및 적용 포인트 |
 | :--- | :--- | :--- |
+| **jqwik 속성 기반 테스팅 및 ActionChain 상태 머신 가이드** | [바로가기](https://jqwik.net/docs/current/user-guide.html#stateful-testing) | JUnit Platform 엔진으로 무작위 생성·경계값 믹스인·시퀀스 축소를 수행해 최소 반례를 자동 도출 |
 | **QuickTheories 생성기·축소(Shrinking) 원리** | [바로가기](https://github.com/quicktheories/QuickTheories#quicktheories) | 의사 난수 소스로 입력 공간을 탐색하고 실패 시 최소 반례로 자동 축소해 경계 버그 발견 |
 
 ### 오픈소스 구현 원리 · 예시 추적

@@ -64,21 +64,26 @@ export function buildOrderListFilters(inputs: OrderFilterInputs) {
   return filters;
 }
 
+const STRICT_DECIMAL_INTEGER_PATTERN = /^\d+$/;
+
 export function validatePartialRefundDraft(draft: PartialRefundDraft): PartialRefundValidationResult {
   const trimmedAmount = draft.refundAmount.trim();
-  const parsedAmountKrw = Number(trimmedAmount);
-  if (trimmedAmount === "" || !Number.isInteger(parsedAmountKrw) || parsedAmountKrw < 1) {
+  const parsedAmountKrw = STRICT_DECIMAL_INTEGER_PATTERN.test(trimmedAmount)
+    ? Number(trimmedAmount)
+    : Number.NaN;
+  if (!Number.isSafeInteger(parsedAmountKrw) || parsedAmountKrw < 1) {
     return { ok: false, errorMessage: "부분 환불 금액(원)은 1원 이상의 정수여야 합니다." };
   }
+  const trimmedRefundDate = draft.refundDate.trim();
   const trimmedReason = draft.refundReason.trim();
   const trimmedIdempotencyKey = draft.refundIdempotencyKey.trim();
-  if (!trimmedReason || !trimmedIdempotencyKey) {
+  if (!trimmedRefundDate || !trimmedReason || !trimmedIdempotencyKey) {
     return { ok: false, errorMessage: "부분 환불 사유와 멱등 키를 모두 입력해야 합니다." };
   }
   return {
     ok: true,
     payload: {
-      businessDate: draft.refundDate,
+      businessDate: trimmedRefundDate,
       refundAmountKrw: parsedAmountKrw,
       reason: trimmedReason,
       idempotencyKey: trimmedIdempotencyKey,

@@ -1,6 +1,7 @@
 # Gradle & Java
 .gradle/
 build/
+.jqwik-database
 !gradle/wrapper/gradle-wrapper.jar
 *.class
 *.log

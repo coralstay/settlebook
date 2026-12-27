@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-25'
+updated_date: '2026-12-27'
 ---
 
 # 01. 백엔드 · 데이터베이스 · 메시징 (`settlebook`)
