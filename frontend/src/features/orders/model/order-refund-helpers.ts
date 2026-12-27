@@ -65,6 +65,38 @@ export function buildOrderListFilters(inputs: OrderFilterInputs) {
 }
 
 const STRICT_DECIMAL_INTEGER_PATTERN = /^\d+$/;
+const ISO_CALENDAR_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const MAX_REFUND_REASON_LENGTH = 400;
+const MAX_REFUND_IDEMPOTENCY_KEY_LENGTH = 64;
+
+function isValidIsoCalendarDate(value: string): boolean {
+  const match = ISO_CALENDAR_DATE_PATTERN.exec(value);
+  if (!match) {
+    return false;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const utcDate = new Date(Date.UTC(year, month - 1, day));
+  return (
+    utcDate.getUTCFullYear() === year &&
+    utcDate.getUTCMonth() === month - 1 &&
+    utcDate.getUTCDate() === day
+  );
+}
+
+function validateRefundTextFields(reason: string, idempotencyKey: string): string | null {
+  if (!reason || !idempotencyKey) {
+    return "부분 환불 사유와 멱등 키를 모두 입력해야 합니다.";
+  }
+  if (reason.length > MAX_REFUND_REASON_LENGTH) {
+    return "부분 환불 사유는 400자 이하여야 합니다.";
+  }
+  if (idempotencyKey.length > MAX_REFUND_IDEMPOTENCY_KEY_LENGTH) {
+    return "부분 환불 멱등 키는 64자 이하여야 합니다.";
+  }
+  return null;
+}
 
 export function validatePartialRefundDraft(draft: PartialRefundDraft): PartialRefundValidationResult {
   const trimmedAmount = draft.refundAmount.trim();
@@ -75,10 +107,14 @@ export function validatePartialRefundDraft(draft: PartialRefundDraft): PartialRe
     return { ok: false, errorMessage: "부분 환불 금액(원)은 1원 이상의 정수여야 합니다." };
   }
   const trimmedRefundDate = draft.refundDate.trim();
+  if (!isValidIsoCalendarDate(trimmedRefundDate)) {
+    return { ok: false, errorMessage: "부분 환불 기준 영업일(YYYY-MM-DD)을 정확히 입력해야 합니다." };
+  }
   const trimmedReason = draft.refundReason.trim();
   const trimmedIdempotencyKey = draft.refundIdempotencyKey.trim();
-  if (!trimmedRefundDate || !trimmedReason || !trimmedIdempotencyKey) {
-    return { ok: false, errorMessage: "부분 환불 사유와 멱등 키를 모두 입력해야 합니다." };
+  const textFieldError = validateRefundTextFields(trimmedReason, trimmedIdempotencyKey);
+  if (textFieldError !== null) {
+    return { ok: false, errorMessage: textFieldError };
   }
   return {
     ok: true,
