@@ -133,6 +133,8 @@ tasks.named("compileJava") {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	maxHeapSize = "2g"
+	systemProperty("spring.test.context.cache.maxSize", "8")
 	System.getProperty("settlebook.experiment.output")?.let {
 		systemProperty("settlebook.experiment.output", it)
 	}
