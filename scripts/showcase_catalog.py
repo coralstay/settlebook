@@ -186,7 +186,7 @@ ARCHITECTURE_LAYER_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "count_unit": "Java 코어 파일",
         "responsibilities": "원화 오버플로 차단, 반올림·로열티 전략, 복식부기 차대변 균형, 누적 비례 부분 환불, 2표본 Z·SRM 검정",
         "components": ["kernel/", "settlement/domain/", "order/domain/", "CsvCellSanitizer"],
-        "gates": ["PITest 83.72%", "jqwik 속성 테스트", "Checkstyle CC<=7"],
+        "gates": ["PITest 94.2% (임계치 90%)", "jqwik PBT·ActionChain·메타모픽", "Checkstyle CC<=7"],
         "verify_cmd": "./backend/gradlew -p backend :settlebook-api:pitest",
         "limit": "외부 입출력·프레임워크 의존성 0개 유지(ArchUnit 강제); 통화 단위는 원화(KRW) 정수 한정",
     },
