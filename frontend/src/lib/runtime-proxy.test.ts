@@ -91,6 +91,7 @@ describe("resolveRuntimeProxyTarget", () => {
   it("returns null for UI pages, local Next.js /api/labs/grpc Route Handlers, and lookalike prefixes", () => {
     expect(resolveRuntimeProxyTarget("/", "", cloudRunEnv)).toBeNull();
     expect(resolveRuntimeProxyTarget("/ledgers", "", cloudRunEnv)).toBeNull();
+    expect(resolveRuntimeProxyTarget("/health", "", cloudRunEnv)).toBeNull();
     expect(resolveRuntimeProxyTarget("/healthz", "", cloudRunEnv)).toBeNull();
     expect(resolveRuntimeProxyTarget("/labs/simulator", "", cloudRunEnv)).toBeNull();
     expect(resolveRuntimeProxyTarget("/api-docs-ui", "", cloudRunEnv)).toBeNull();

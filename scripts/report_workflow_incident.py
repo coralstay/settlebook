@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-20'
-# updated_date: '2026-12-20'
+# updated_date: '2026-12-27'
 # ---
 # [왜] drift-check.yml이나 canary-watchdog.yml이 실패하거나 카나리 자동 롤백을 실행해도 워크플로 실패 배지만 남으면
 #   장애 인지와 사후 회고 추적이 지연된다. 별도 유료 SaaS 없이 GitHub Issue 중복 방지 추적과 선택적 Slack/Discord
@@ -44,6 +44,25 @@ LABEL_STYLES: Dict[str, Tuple[str, str]] = {
     "SEV-2": ("fbca04", "Degraded service, canary auto-rollback, or circuit breaker OPEN"),
     "SEV-3": ("0e8a16", "Configuration drift, cost guardrail warning, or non-critical issue"),
 }
+SEVERITY_RANK: Dict[str, int] = {"SEV-1": 1, "SEV-2": 2, "SEV-3": 3}
+
+
+def should_escalate_severity_label(existing_issue: Dict[str, Any], incoming_severity: str) -> bool:
+    """기존 열린 인시던트 이슈의 심각도 라벨보다 새 심각도가 더 높으면 라벨 격상이 필요함을 판별한다."""
+    incoming_rank = SEVERITY_RANK.get(incoming_severity)
+    if incoming_rank is None:
+        return False
+    existing_label_names: set[str] = set()
+    for raw_label in existing_issue.get("labels") or []:
+        label_name = raw_label.get("name") if isinstance(raw_label, dict) else str(raw_label)
+        if label_name:
+            existing_label_names.add(label_name)
+    if incoming_severity in existing_label_names:
+        return False
+    existing_ranks = [SEVERITY_RANK[name] for name in existing_label_names if name in SEVERITY_RANK]
+    if not existing_ranks:
+        return True
+    return incoming_rank < min(existing_ranks)
 
 
 def marker_for(dedup_key: str) -> str:
@@ -248,6 +267,14 @@ class GitHubApiClient:
         )
         return comment
 
+    def add_labels(self, repo: str, issue_number: int, labels: List[str]) -> Any:
+        _, updated = self.request_json(
+            "POST",
+            f"/repos/{repo}/issues/{issue_number}/labels",
+            {"labels": labels},
+        )
+        return updated
+
 
 def send_webhook(
     webhook_url: str,
@@ -313,6 +340,7 @@ def process_incident(
     issue_number: Optional[int] = None
     issue_url = ""
     action = "noop"
+    severity_escalated = False
 
     if status == "failed":
         labels = ["incident", severity]
@@ -335,6 +363,10 @@ def process_incident(
         else:
             issue_number = int(existing["number"])
             issue_url = str(existing.get("html_url") or "")
+            if should_escalate_severity_label(existing, severity):
+                client.ensure_label(repo, severity)
+                client.add_labels(repo, issue_number, [severity])
+                severity_escalated = True
             comment_body = build_followup_comment(
                 severity=severity,
                 run_url=run_url,
@@ -387,6 +419,7 @@ def process_incident(
         "action": action,
         "status": status,
         "severity": severity,
+        "severity_escalated": severity_escalated,
         "dedup_key": dedup_key,
         "issue_number": issue_number,
         "issue_url": issue_url,

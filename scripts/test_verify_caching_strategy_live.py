@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-24'
-# updated_date: '2026-12-25'
+# updated_date: '2026-12-27'
 # ---
 # [왜] 실스택 캐싱 검증 스크립트 자체의 헤더 판정과 실패 탐지가 오작동하면 거짓 통과가 발생하므로 단위 검증한다.
 # [동작] 모의 HTTP 응답기를 주입해 정상 8/8 PASS와 금융 헤더 누락·스탬피드 실패 감지를 검증한다.
@@ -204,7 +204,7 @@ class FakeRequester:
             return HttpProbeResponse(307, {"cache-control": "no-store", "location": "/labs/concurrency"}, "", 1.0)
         if url.endswith("/simulator"):
             return HttpProbeResponse(307, {"cache-control": "no-store", "location": "/labs/simulator"}, "", 1.0)
-        if url.endswith("/healthz"):
+        if url.endswith("/health"):
             return HttpProbeResponse(200, {"cache-control": "no-store"}, "ok\n", 1.0)
         raise AssertionError(f"Unexpected URL: {url}")
 

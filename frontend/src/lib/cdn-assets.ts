@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-25'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] Next.js 16 standalone 컨테이너가 API 프록시·Nonce CSP를 유지하면서 .next/static/* 해시 정적 번들만
 //   Cloud Storage + Cloud CDN으로 오프로드(3안)할 때, assetPrefix와 CSP 허용 출처를 단일 정본으로 검증해야 한다.
@@ -16,7 +16,7 @@
 // [한계] NEXT_PUBLIC_CDN_ASSET_PREFIX가 비어 있으면 undefined/null을 반환해 로컬·단독 standalone 기본 동작을 유지한다.
 
 const ALLOWED_CDN_PROTOCOLS = new Set(["https:", "http:"]);
-const DISALLOWED_POST_LOGIN_PREFIXES = ["/login", "/api/", "/sim/", "/healthz", "/.well-known/"];
+const DISALLOWED_POST_LOGIN_PREFIXES = ["/login", "/api/", "/sim/", "/health", "/healthz", "/.well-known/"];
 
 function isCleanCdnUrl(parsedUrl: URL): boolean {
   const hasAllowedProtocol = ALLOWED_CDN_PROTOCOLS.has(parsedUrl.protocol);

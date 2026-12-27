@@ -399,7 +399,7 @@ jobs:
           if [ "${WEB_INGRESS_MODE}" = "internal-and-cloud-load-balancing" ]; then
             echo "[DEV PREVIEW] settlebook-web uses Cloud Armor LB-only ingress (${WEB_INGRESS_MODE}); skipping direct public dev---*.run.app curl (revision Ready verified by gcloud deploy)."
           else
-            probe_http "${WEB_DEV_URL}/" && probe_http "${WEB_DEV_URL}/healthz" && probe_http "${WEB_DEV_URL}/.well-known/jwks.json" && probe_http "${WEB_DEV_URL}/sim/chaos"
+            probe_http "${WEB_DEV_URL}/" && probe_http "${WEB_DEV_URL}/health" && probe_http "${WEB_DEV_URL}/.well-known/jwks.json" && probe_http "${WEB_DEV_URL}/sim/chaos"
           fi
           {
             echo "### Cloud Run 개발 프리뷰(dev) 3종 스택 배포 완료 (외부 운영 트래픽 0%)"
@@ -660,7 +660,7 @@ jobs:
               curl -fsS --max-time 45 "${base_url}/" >/dev/null || true
             done
             for round in 1 2 3 4 5; do
-              for path in "/" "/healthz" "/.well-known/jwks.json"; do
+              for path in "/" "/health" "/.well-known/jwks.json"; do
                 code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 45 "${base_url}${path}")"
                 if [ "${code}" != "200" ]; then
                   echo "::error::블루-그린 합성 점검 실패 (round ${round}/5, ${base_url}${path} -> HTTP ${code})"
@@ -668,7 +668,7 @@ jobs:
                 fi
               done
             done
-            echo "[BLUE-GREEN PROBE PASS] ${base_url}: 15/15 read-only synthetic probes (/, /healthz, /.well-known/jwks.json) returned HTTP 200"
+            echo "[BLUE-GREEN PROBE PASS] ${base_url}: 15/15 read-only synthetic probes (/, /health, /.well-known/jwks.json) returned HTTP 200"
           }
 
           case "${TARGET_TIER}" in

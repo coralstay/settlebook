@@ -27,6 +27,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
 from typing import Any
@@ -54,11 +55,24 @@ ALLOWED_WEB_INGRESS_BY_CAPACITY: dict[str, set[str]] = {
 }
 MANAGED_CDN_ADDRESS_NAMES = {"settlebook-frontend-cdn-ip"}
 MANAGED_CDN_FORWARDING_RULES = {"settlebook-frontend-cdn-https-rule"}
+CLOUD_RUN_GFE_RESERVED_EXACT_PATHS = frozenset({"/quitquitquit", "/abortabortabort"})
 
 
 # ---------------------------------------------------------------------------
 # Functional Core: 순수 상태·고아 과금 자원 판정 및 마크다운 렌더링
 # ---------------------------------------------------------------------------
+
+
+def is_cloud_run_reserved_external_path(path_or_url: str) -> bool:
+    """Google Cloud Run Google Frontend(GFE)가 외부 요청을 404로 가로채는 예약 경로인지 판별한다."""
+    parsed = urllib.parse.urlparse(path_or_url.strip())
+    normalized_path = (parsed.path or "/").lower()
+    if normalized_path.startswith("/_ah/") or normalized_path == "/_ah":
+        return True
+    if normalized_path in CLOUD_RUN_GFE_RESERVED_EXACT_PATHS:
+        return True
+    stripped_segments = [segment for segment in normalized_path.split("/") if segment]
+    return len(stripped_segments) == 1 and stripped_segments[0].endswith("z")
 
 
 def _extract_cloud_run_summary(raw_service: dict[str, Any]) -> dict[str, Any]:
@@ -412,10 +426,10 @@ def collect_live_snapshot(
         sim_url = str(by_name.get("external-simulator") or "").rstrip("/")
         if resolved_web:
             probes.append(_probe_http("web_root", f"{resolved_web}/", (200,)))
-            probes.append(_probe_http("web_healthz", f"{resolved_web}/healthz", (200,)))
+            probes.append(_probe_http("web_health", f"{resolved_web}/health", (200,)))
             probes.append(_probe_http("web_proxy_jwks", f"{resolved_web}/.well-known/jwks.json", (200,)))
         if web_run_url and web_ingress == "internal-and-cloud-load-balancing":
-            probes.append(_probe_http("web_origin_blocked_directly", f"{web_run_url}/healthz", (404, 403)))
+            probes.append(_probe_http("web_origin_blocked_directly", f"{web_run_url}/health", (404, 403)))
         if api_url:
             probes.append(_probe_http("internal_api_blocked_externally", f"{api_url}/.well-known/jwks.json", (404, 403)))
         if sim_url:

@@ -97,7 +97,8 @@ def _healthy_snapshot() -> dict:
         ],
         "http_probes": [
             {"name": "web_root", "status_code": 200, "expected_statuses": [200], "latency_ms": 120.0, "ok": True},
-            {"name": "web_proxy_openapi", "status_code": 200, "expected_statuses": [200], "latency_ms": 210.0, "ok": True},
+            {"name": "web_health", "status_code": 200, "expected_statuses": [200], "latency_ms": 45.0, "ok": True},
+            {"name": "web_proxy_jwks", "status_code": 200, "expected_statuses": [200], "latency_ms": 210.0, "ok": True},
             {"name": "internal_api_blocked_externally", "status_code": 404, "expected_statuses": [404, 403], "latency_ms": 35.0, "ok": True},
         ],
     }
@@ -204,6 +205,60 @@ class CheckDeployStatusUnitTest(unittest.TestCase):
         report = cds.evaluate_deploy_status(snap)
         self.assertEqual(report["overall_status"], "PASS")
         self.assertEqual(report["estimated_orphan_leak_usd_per_month"], 0.0)
+
+    def test_cloud_run_reserved_external_path_guard_and_live_probes_avoid_healthz(self) -> None:
+        for reserved in ("/healthz", "https://settlebook-web.a.run.app/healthz", "/varz", "/rpcz", "/_ah/health", "/quitquitquit"):
+            self.assertTrue(cds.is_cloud_run_reserved_external_path(reserved), f"Expected reserved: {reserved}")
+        for allowed in ("/", "/health", "https://settlebook-web.a.run.app/health", "/.well-known/jwks.json", "/sim/chaos"):
+            self.assertFalse(cds.is_cloud_run_reserved_external_path(allowed), f"Expected allowed: {allowed}")
+
+        probed_calls: list[tuple[str, str, tuple[int, ...]]] = []
+
+        def fake_gcloud(args: list[str], *, allow_api_disabled: bool = False) -> list[dict]:
+            if args[:2] == ["run", "services"]:
+                return [
+                    _make_cloud_run_service(
+                        "settlebook-web",
+                        "https://settlebook-web-demo.a.run.app",
+                        ingress="internal-and-cloud-load-balancing",
+                    ),
+                    _make_cloud_run_service("settlebook-api", "https://settlebook-api-demo.a.run.app", ingress="internal"),
+                    _make_cloud_run_service("external-simulator", "https://external-simulator-demo.a.run.app", ingress="internal"),
+                ]
+            return []
+
+        def fake_probe(name: str, url: str, expected_statuses: tuple[int, ...]) -> dict:
+            probed_calls.append((name, url, expected_statuses))
+            return {
+                "name": name,
+                "url": url,
+                "status_code": expected_statuses[0],
+                "expected_statuses": list(expected_statuses),
+                "latency_ms": 10.0,
+                "ok": True,
+            }
+
+        with (
+            mock.patch.object(cds, "_run_gcloud_json", side_effect=fake_gcloud),
+            mock.patch.object(cds, "_probe_http", side_effect=fake_probe),
+        ):
+            cds.collect_live_snapshot(
+                project_id="settlebook-coralstay",
+                region="asia-northeast3",
+                web_url="https://settlebook-web-demo.a.run.app",
+                public_url="https://cdn.settlebook.dev",
+                capacity_tier="tier1",
+            )
+
+        probe_urls_by_name = {name: url for name, url, _ in probed_calls}
+        self.assertEqual(probe_urls_by_name["web_health"], "https://cdn.settlebook.dev/health")
+        self.assertEqual(probe_urls_by_name["web_proxy_jwks"], "https://cdn.settlebook.dev/.well-known/jwks.json")
+        self.assertEqual(probe_urls_by_name["web_origin_blocked_directly"], "https://settlebook-web-demo.a.run.app/health")
+        for probe_name, probe_url, _ in probed_calls:
+            self.assertFalse(
+                cds.is_cloud_run_reserved_external_path(probe_url),
+                f"Live probe {probe_name} must not call Cloud Run GFE reserved path: {probe_url}",
+            )
 
 
 if __name__ == "__main__":

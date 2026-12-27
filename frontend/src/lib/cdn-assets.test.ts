@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-25'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 잘못된 CDN URL이나 오픈 리다이렉트 페이로드(?next=//evil.com 등)가 빌드·CSP·로그인 흐름에
 //   유입되지 않도록 경계 조건을 단위 테스트로 고정한다.
@@ -46,5 +46,7 @@ describe("cdn-assets", () => {
     expect(resolveSafePostLoginPath("/login?next=/orders")).toBe("/");
     expect(resolveSafePostLoginPath("/api/v1/orders")).toBe("/");
     expect(resolveSafePostLoginPath("/sim/chaos")).toBe("/");
+    expect(resolveSafePostLoginPath("/health")).toBe("/");
+    expect(resolveSafePostLoginPath("/healthz")).toBe("/");
   });
 });

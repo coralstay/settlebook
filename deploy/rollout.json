@@ -57,7 +57,7 @@
           "timeout_seconds": 45
         },
         {
-          "path": "/healthz",
+          "path": "/health",
           "method": "GET",
           "expected_status": 200,
           "timeout_seconds": 45

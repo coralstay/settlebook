@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-24'
+// updated_date: '2026-12-27'
 // ---
 // [왜] next.config.ts의 보안 헤더(Content-Security-Policy·X-Frame-Options 등)와 /healthz는 서버를 실제로 띄워야만
 //   확인되고, CSP가 프로덕션 번들의 스크립트를 막으면 화면이 하얗게 비므로 브라우저에서 위반 0건을 확인해야 한다.
@@ -46,10 +46,12 @@ test("serves the console with the OWASP security headers", async ({ page }) => {
 });
 
 test("answers the container health check", async ({ request }) => {
-  const response = await request.get("/healthz");
-  expect(response.status()).toBe(200);
-  expect(await response.text()).toBe("ok\n");
-  expect(response.headers()["cache-control"]).toBe("no-store");
+  for (const healthPath of ["/health", "/healthz"]) {
+    const response = await request.get(healthPath);
+    expect(response.status()).toBe(200);
+    expect(await response.text()).toBe("ok\n");
+    expect(response.headers()["cache-control"]).toBe("no-store");
+  }
 });
 
 test("serves RFC 9116 security.txt disclosure metadata", async ({ request }) => {
