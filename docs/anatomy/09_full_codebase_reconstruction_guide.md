@@ -103,6 +103,13 @@ updated_date: '2026-12-27'
 41. 실 PostgreSQL 18 결정론적 장애 시뮬레이션에서 외부 회계 ERP가 `POST` 시도 2에서 전표를 커밋한 직후 `HTTP 504`를 반환할 때, `ErpVoucherGateway`의 `Read-Before-Retry`(`GET`)가 왜 3번째 `POST` 없이 `ERP-SIM-DET-1`을 복구해 1·2계층 대사를 `0 KRW`로 수렴시키는가?
 42. `PITest` 변이 사멸률이 `80.42%(838/1,042)`에서 `94.21%(993/1,054)`로 상승할 때, `TelemetrySampleAccumulators.percentile95`의 `Collections.sort` 제거 변이체와 `TotpAuthenticator.findMatchingHashIndex`의 `matchedIndex < 0 -> <= 0` 변이체를 사멸시키려면 어떤 입력 배열 구조가 필수인가?
 
+### I. 차분 테스팅 · 증분 델타 테스팅과 운영 결함 적출 — Cycle 6 (43~46)
+
+43. `ManualAdjustmentProjectionDelta.computeGrossSalesDelta`가 `DEBIT`에서만 매출에누리 `4090`을 차감하고 `CREDIT`에서 제외하면 왜 `DEBIT 4090` 후 대칭 역보정 `CREDIT 4090`을 기입했을 때 원장 잔액은 `0 KRW`인데 `daily_store_settlements.gross_sales_krw`에 영구 드리프트가 남는가?
+44. `ExternalReconciliationEvaluator.comparePlatformStatementAxis`가 `verifyPlatformStatement == false` 시 선행 단락하지 않으면 왜 내부 중복 주문이 `EXTERNAL_PLATFORM_DRIFT`를 유발하며, `Map.put` 대신 `putIfAbsent`를 써야 중복 키의 선행 금액 불일치를 은폐하지 않는 이유는 무엇인가?
+45. `IncrementalProjectionAndDeltaParityIntegrationTest`에서 `Order #1`을 100% 부분 환불한 뒤 다음 날 `Order #5`를 적재할 때, `recomputeProjectionsFromScratch`만 실행하면 왜 `findMonthToDateRoyaltySalesKrw`의 부분 환불 차감 SQL 오류를 놓칠 수 있으며, `1,865 KRW` 누진 로열티 명시 단언이 이를 어떻게 봉쇄하는가?
+46. 백엔드 허용 366일 조회 구간에서 `buildDailyChartData`가 `2026-12-01`과 `2027-12-01`을 `date: "12-01"`로 자르면 Recharts `<XAxis>`와 증분 병합 동형성(`f(S ++ Δ) == merge(f(S), f(Δ))`)이 왜 동시에 붕괴하는가?
+
 ---
 
 - **전체 파일 해부도**: [00. 전체 파일 의존성 역추적 해부도](00_full_dependency_blueprint.md)

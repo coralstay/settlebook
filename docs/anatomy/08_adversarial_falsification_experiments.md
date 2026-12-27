@@ -1,6 +1,6 @@
 ---
-title: 08. 적대적 파괴 검증 41선 (비정상 경로 반증 및 Cycle 1~5 견고화·고급 검증 실험)
-description: '1·2라운드 적대적 감사 10선과 무문맥 블라인드 비정상 경로(Unhappy Path) Cycle 1(6선)·Cycle 2(8선)·Cycle 3(6선)·Cycle 4(6선)·Cycle 5(5대 고급 검증 기법 및 운영 결함 3건 적출) 반증 실험 가이드'
+title: 08. 적대적 파괴 검증 45선 (비정상 경로 반증 및 Cycle 1~6 견고화·고급·증분·차분 검증 실험)
+description: '1·2라운드 적대적 감사 10선과 무문맥 블라인드 비정상 경로(Unhappy Path) Cycle 1(6선)·Cycle 2(8선)·Cycle 3(6선)·Cycle 4(6선)·Cycle 5(5대 고급 검증 기법)·Cycle 6(증분·차분 검증 및 운영 결함 4건 적출) 반증 실험 가이드'
 authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
@@ -8,7 +8,7 @@ created_date: '2026-12-25'
 updated_date: '2026-12-27'
 ---
 
-# 08. 적대적 파괴 검증 41선 (비정상 경로 반증 및 Cycle 1~5 견고화·고급 검증 실험)
+# 08. 적대적 파괴 검증 45선 (비정상 경로 반증 및 Cycle 1~6 견고화·고급·증분·차분 검증 실험)
 
 > 정상 경로(Happy Path) 통과에서 멈추지 않고, **선행 작업 기억이 전혀 없는 무문맥(Zero-Context) 블라인드 파괴자**와 실부하·장애 주입을 통해 시스템이 정확히 어느 지점에서 무너지는지 재현한 뒤 근본 원인을 견고화하고 영구 회귀 테스트로 봉쇄한다.
 
@@ -106,6 +106,19 @@ updated_date: '2026-12-27'
 | 39 | **모델 기반 상태 머신 테스팅(`ActionChain`) 및 `OutboxMessage` 사서함(`DEAD_LETTER`) 부활·`markPublished` 비멱등 운영 결함 적출**: 사서함 전이 후 지연 워커의 `deferWithoutBudgetBurn`/`releaseLeaseForImmediateRetry`가 상태를 `PENDING`으로 되돌리고, 중복 `markPublished`가 `publishedAt`을 덮어쓰던 결함을 상태 머신 참조 모델 감사로 적출 | [OutboxMessage.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/outbox/domain/OutboxMessage.java) (`status != PENDING` 시 보류/임대 반납 예외 차단 · `markPublished` 멱등화) · [OutboxRelayWorker.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/outbox/application/OutboxRelayWorker.java) (`recordDeferral` `PENDING` 가드 통일) | [FinancialStateMachineActionChainTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/FinancialStateMachineActionChainTest.java) · [PitestBoundaryMutantKillTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/PitestBoundaryMutantKillTest.java) |
 | 40 | **결정론적 시뮬레이션 및 장애·동시성 주입(실 PostgreSQL 18)**: 7개 금융 테이블 플러시 직후 강제 `TransientDataAccessResourceException` 원자 롤백(`0`건 잔존), `CyclicBarrier` 8스레드 중복 웹훅 + 6스레드 동시 부분 환불 직렬화 불변식(`15,000` 또는 `20,000 KRW`, `order_refund_events` 100% 일치), 외부 ERP `[503, 504-커밋후타임아웃, 200]` `Read-Before-Retry` 무중복 복구 + Valkey 단절 `L4B_FALLBACK_L6` + 1·2계층 대사 `0 KRW` 수렴 검증 | [DeterministicFaultAndConcurrencySimulationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/DeterministicFaultAndConcurrencySimulationTest.java) (실 PostgreSQL 18 + 결정론적 장애 스케줄 임베디드 HTTP ERP + `AlwaysRefusedValkeyPort`) | [DeterministicFaultAndConcurrencySimulationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/DeterministicFaultAndConcurrencySimulationTest.java) |
 | 41 | **메타모픽 테스팅(Metamorphic Testing MR-1~6) 및 `AbStatisticalHypothesisTester` 음수 비대칭 `Math.round` 결함 적출**: 대조군·실험군 교환 시 `Math.round`의 `+Infinity` 편향으로 `+11.88%` 대 `-11.87%` 부호 비대칭이 발생하고, `+1~+2 KRW` 증분에서 누진 `CEIL_KRW` 이중 반올림 경계(`-1 KRW`)가 존재함을 반례 축소로 실증 | [AbStatisticalHypothesisTester.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/domain/AbStatisticalHypothesisTester.java) (`BigDecimal RoundingMode.HALF_UP` 대칭 반올림 및 `-0.0` 정규화로 `round(-x) == -round(x)` 보장) | [SettlementMetamorphicVerificationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/SettlementMetamorphicVerificationTest.java) · [PitestBoundaryMutantKillTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/PitestBoundaryMutantKillTest.java) |
+
+---
+
+## 7부. 차분 테스팅 · 증분 델타 테스팅 및 무문맥 감사 적출 결함 봉쇄 — Cycle 6 (4선)
+
+운영 헬퍼 코드를 0줄도 공유하지 않는 독립 BigDecimal·집합 기준 오라클 차분 테스팅, PostgreSQL 18 월별 파티션 경계 SQL 집계 차분 테스팅, 15단계 증분 델타 및 k-분할 vs 일괄 환불 쌍둥이 동치 검증, 프론트엔드 차분·증분 동형성 검증을 도입하고 무문맥 블라인드 감사로 실제 운영 결함 4건을 추가 적출·수정했다.
+
+| 번호 | 1) 검증 기법 및 적출된 반례·결함 | 2) 근본 견고화 및 하니스 구현 위치 | 3) 영구 봉쇄 회귀 테스트 |
+| :---: | :--- | :--- | :--- |
+| 42 | **순수 도메인 3종 독립 오라클 차분 테스팅(3,000+건) 및 `ExternalReconciliationEvaluator` `verifyPlatformStatement=false` 미단락·중복 덮어쓰기 결함 적출**: `verifyPlatformStatement=false`에서도 내부 중복 주문이 `EXTERNAL_PLATFORM_DRIFT`를 발생시키고 `Map.put`이 중복 키의 선행 금액 불일치를 덮어쓰던 결함을 적출 | [ExternalReconciliationEvaluator.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ExternalReconciliationEvaluator.java) (`!verifyPlatformStatement` 즉시 단락 · `putIfAbsent` 선행 금액 보존) | [DifferentialSettlementOracleTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/DifferentialSettlementOracleTest.java) · [ExternalReconciliationEvaluatorUnitTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/reconciliation/application/ExternalReconciliationEvaluatorUnitTest.java) |
+| 43 | **PostgreSQL 18 월별 파티션 경계(`2026_11 -> 2026_12`) SQL 집계 차분 테스팅**: 서로 다른 커스텀 계정(Rule v1 vs v2), 음수 미수금(`2590`), 마감 후 지연 취소, `DAILY_STORE_BATCH` `SENT` 전표 + `DEAD_LETTER` 아웃박스 제외, `FAILED`/`DEAD_LETTER` 전표, 키셋 3+페이지 전수 순회를 원시 테이블 순수 자바 오라클과 0원·0건 오차로 대조 | [DifferentialPostgreSqlReconciliationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/DifferentialPostgreSqlReconciliationTest.java) · [VerificationFixtureSupport.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/VerificationFixtureSupport.java) | [DifferentialPostgreSqlReconciliationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/DifferentialPostgreSqlReconciliationTest.java) |
+| 44 | **PostgreSQL 18 15단계 증분 델타·k-분할 쌍둥이 동치 검증 및 `ManualAdjustmentProjectionDelta` `4090` 매출에누리 비대칭 드리프트 결함 적출**: 수동 보정 `DEBIT 4090` 후 대칭 역보정 `CREDIT 4090` 실행 시 원장은 0원이나 `daily_store_settlements.gross_sales_krw`에 `-amountKrw` 영구 드리프트가 남던 결함을 적출하고, 매 증분 델타 `f(S_t)-f(S_{t-1})`·부분환불 후 누진 로열티(`1,865 KRW`)·3종 반올림/마감 익일 k-분할 vs 일괄 환불 0원 동치를 증명 | [ManualAdjustmentProjectionDelta.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/accounting/domain/ManualAdjustmentProjectionDelta.java) (`CREDIT`/`DEBIT` 양방향 `isSalesOrAllowanceAccount` 대칭 부호 적용) | [IncrementalProjectionAndDeltaParityIntegrationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/IncrementalProjectionAndDeltaParityIntegrationTest.java) · [UniformModuleDomainPoliciesTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/UniformModuleDomainPoliciesTest.java) |
+| 45 | **프론트엔드 차분·증분 동형성 검증 및 `buildDailyChartData` 연도 경계 X축 충돌·`validatePartialRefundDraft` 실존 달력/길이 미검증 결함 적출**: 366일 조회 범위에서 `2026-12-01`과 `2027-12-01`이 동일한 `"12-01"` X축 키로 충돌하고, `validatePartialRefundDraft`가 `"2026-02-30"`·401자 사유·65자 멱등 키를 통과시키던 결함을 적출 | [overview-aggregates.ts](../../frontend/src/features/overview/model/overview-aggregates.ts) · [daily-sales-trend-chart.tsx](../../frontend/src/features/overview/components/daily-sales-trend-chart.tsx) (`businessDate` 고유 키 + 다년 `YYYY-MM-DD` 라벨 + 코드 유닛 정렬) · [order-refund-helpers.ts](../../frontend/src/features/orders/model/order-refund-helpers.ts) (실존 달력 `YYYY-MM-DD` · 400/64자 상한 검증) | [incremental-differential-aggregates.test.ts](../../frontend/src/features/overview/model/incremental-differential-aggregates.test.ts) · [incremental-differential-refund.test.ts](../../frontend/src/features/orders/model/incremental-differential-refund.test.ts) · [overview-aggregates.test.ts](../../frontend/src/features/overview/model/overview-aggregates.test.ts) · [order-refund-helpers.test.ts](../../frontend/src/features/orders/model/order-refund-helpers.test.ts) |
 
 ---
 
