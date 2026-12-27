@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] A/B 실험의 2표본 비율 z-검정, Abramowitz-Stegun erfc 근사, Pearson 카이제곱 SRM 판정을
 //   Swagger DTO와 응용 서비스에서 분리해 analytics.domain 순수 도메인 계층에 격리한다.
@@ -15,6 +15,9 @@
 // [한계] 고정 표본 빈도주의 양측 z-검정(alpha=0.05)을 따르며 순차 검정 보정은 포함하지 않는다.
 
 package com.settlebook.api.analytics.domain;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 
 /**
  * Pure zero-I/O domain engine for two-proportion z-test and Pearson chi-square SRM evaluation.
@@ -174,11 +177,21 @@ public final class AbStatisticalHypothesisTester {
 	}
 
 	private static double round2(double value) {
-		return Math.round(value * 100.0) / 100.0;
+		return roundSymmetric(value, 2);
 	}
 
 	private static double round4(double value) {
-		return Math.round(value * 10_000.0) / 10_000.0;
+		return roundSymmetric(value, 4);
+	}
+
+	private static double roundSymmetric(double value, int decimalPlaces) {
+		if (!Double.isFinite(value) || value == 0.0) {
+			return 0.0;
+		}
+		double rounded = BigDecimal.valueOf(value)
+			.setScale(decimalPlaces, RoundingMode.HALF_UP)
+			.doubleValue();
+		return rounded == 0.0 ? 0.0 : rounded;
 	}
 
 	public record VariantConversionInput(String variant, long uniqueSessions, long convertedSessions) {
