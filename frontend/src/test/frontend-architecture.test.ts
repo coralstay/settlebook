@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-27'
 // ---
 // [왜] 프론트엔드에서도 잘못된 패턴(UI 원시 fetch, localStorage 토큰 저장, 외부 QR API, 타입 검사 우회,
 //   교차 기능 딥/상대/동적 임포트, 공유 계층 역의존, 기능 간 순환 의존, 비대 페이지/컴포넌트, 깨진 헤더 테스트 경로)을
@@ -50,6 +50,7 @@ function isUiFile(absPath: string): boolean {
       rel.startsWith(`hooks${path.sep}`) ||
       rel.startsWith(`app${path.sep}`)) &&
     !rel.startsWith(`app${path.sep}api${path.sep}`) &&
+    !rel.startsWith(`app${path.sep}health${path.sep}`) &&
     !rel.startsWith(`app${path.sep}healthz${path.sep}`)
   );
 }

@@ -116,7 +116,7 @@ const eslintConfig = [
   // Mechanical guardrail 2: UI components, features, hooks & pages must route all I/O through @/api/client
   {
     files: ["src/components/**/*.{ts,tsx}", "src/features/**/*.{ts,tsx}", "src/hooks/**/*.{ts,tsx}", "src/app/**/*.{ts,tsx}"],
-    ignores: ["src/**/*.test.{ts,tsx}", "src/app/api/**", "src/app/healthz/**"],
+    ignores: ["src/**/*.test.{ts,tsx}", "src/app/api/**", "src/app/health/**", "src/app/healthz/**"],
     rules: {
       "no-restricted-globals": [
         "error",
@@ -181,7 +181,7 @@ const eslintConfig = [
   // Mechanical guardrail 2C (ADR-0008): App Router pages must only import feature Public API barrels
   {
     files: ["src/app/**/*.{ts,tsx}"],
-    ignores: ["src/**/*.test.{ts,tsx}", "src/app/api/**", "src/app/healthz/**"],
+    ignores: ["src/**/*.test.{ts,tsx}", "src/app/api/**", "src/app/health/**", "src/app/healthz/**"],
     rules: {
       "no-restricted-imports": [
         "error",
