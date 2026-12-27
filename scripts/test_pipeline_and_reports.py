@@ -439,7 +439,19 @@ class CiCdPipelineContractTest(unittest.TestCase):
         for required_doc in (postmortem_procedure, postmortem_index, postmortem_issue_94):
             self.assertTrue(required_doc.is_file(), f"Missing post-mortem document: {required_doc}")
         procedure_text = postmortem_procedure.read_text(encoding="utf-8")
-        for token in ("상단 요약문", "Stabilize First", "Evidence-First Root Cause", "Phase 0", "Phase 5"):
+        for token in (
+            "상단 요약문",
+            "Stabilize First",
+            "Evidence-First Root Cause",
+            "Phase 0",
+            "Phase 5",
+            "Google Site Reliability Engineering",
+            "Learning Review",
+            "Action Item Completion Rate",
+            "Repeat Incident Rate",
+            "Time-to-Publish",
+            "Trigger Compliance",
+        ):
             self.assertIn(token, procedure_text, f"PROCEDURE.md missing required section: {token}")
         issue_94_text = postmortem_issue_94.read_text(encoding="utf-8")
         for token in ("상단 요약문", "51908614448", "52067183740", "/healthz", "/health", "Google Frontend"):

@@ -11,7 +11,7 @@ updated_date: '2026-12-27'
 # Settlebook 표준 비난 없는 사후 회고 절차서 (Standard Blameless Post-Mortem Procedure)
 
 <!-- [왜] 첫 공식 사후 회고 서류(Issue #94) 작성 시점부터 서비스 복구와 정확한 원인 규명의 우선순위, 증거 보전 방식, 외부 링크가 깨지거나 변경되어도 문맥이 유지되는 자족형 서류 규격, 영구 회귀 가드 착근 절차를 단일 표준으로 고정해야 재발 방지 효과가 누적된다. -->
-<!-- [동작] 사후 회고 절차의 4단 설계 근거(Why·How·Verify·Limit), 2대 최우선 원칙, Phase 0~5 6단계 실행 절차, 자족형 서류 필수 8개 섹션 및 품질 검증 체크리스트를 명세한다. -->
+<!-- [동작] 사후 회고 절차의 공식 기준선(Option A: Google SRE + Netflix Learning Review 복수 기여 요인 + 기계적 회귀 가드), 4단 설계 근거(Why·How·Verify·Limit), 2대 최우선 원칙, Phase 0~5 6단계 실행 절차, 5항목 문서 품질 루브릭, 4개 장기 프로세스 지표 및 표준 템플릿을 명세한다. -->
 <!-- [확인] scripts/test_pipeline_and_reports.py에서 본 절차서 실존 및 런북(docs/runbooks/incident-response.md) 연계를 검증하고, source-header lint --strict . 및 docsync check . --strict로 정합성을 확인한다. -->
 <!-- [한계] 본 절차서는 운영 인시던트 대응·분석·문서화 규약을 정의하며, 실제 클라우드 비상 롤백 및 Terraform 적용 승인 권한은 GitHub Environment 보호 정책과 운영자 수동 실행에 위임한다. -->
 
@@ -21,10 +21,12 @@ updated_date: '2026-12-27'
 
 ## 상단 요약문 (Executive Summary)
 
+- **공식 채택 기준선 (Option A)**: **Google Site Reliability Engineering (사이트 신뢰성 공학)** (*SRE Book* Ch. 15 · *SRE Workbook* Ch. 10)을 공식 골격으로 삼고, 원인 분석 단계에 **Netflix Learning Reviews**의 복수 기여 요인(Contributing Factors) 분리 원칙을 결합하며, 모든 예방 조치를 **기계적 회귀 테스트·정적 가드 코드**로 착근한다.
 - **적용 대상**: `SEV-1`·`SEV-2` 인시던트 필수(종료 후 48시간 이내 작성), 반복 발생하거나 구조적 결함이 드러난 `SEV-3` 선택 적용.
 - **2대 최우선 원칙**:
   1. **서비스 복구 최우선 (Stabilize First)**: 원인 분석에 시간을 소모하기 전에 사용자·정산 데이터 피해를 즉시 차단(롤백·격리·비용 누수 차단)한다. 단, 복구 절차 자체가 추가 장애나 실패를 유발할 위험이 감지되면 복구 경로의 차단 결함부터 먼저 해소한다.
-  2. **정확한 근본 원인 규명 최우선 (Evidence-First Root Cause)**: 추측·단일 원인 단정을 금지하고, 실패 로그 로컬 아카이브·라이브 응답 헤더·코드/인프라 차분 교차 실측으로 복수 원인을 끝까지 분리 규명한다.
+  2. **정확한 근본 원인 규명 최우선 (Evidence-First Root Cause)**: 추측·단일 원인 단정을 금지하고, 실패 로그 로컬 아카이브·라이브 응답 헤더·코드/인프라 차분 교차 실측으로 복수 기여 요인을 끝까지 분리 규명한다.
+- **성공 판정 기준**: 개별 서류는 **5항목 품질 루브릭**(정량 영향 · 1차 증거 타임라인 · 복수 시스템 원인 깊이 · 비난 없는 서술 · 검증 가능한 Action Item) 전원 통과로, 장기 프로세스는 **4개 운영 지표**(조치 완료율 · 동일 실패 패턴 재발률 · 발행 지연 `<= 48h` · 발동 준수율 `100%`)로 판정한다.
 - **서류 작성 원칙**: 외부 링크(GitHub Actions 90일 만료 로그, 후속 커밋으로 바뀔 수 있는 런북·코드)를 클릭하지 않고도 서류 단일 파일만으로 전체 맥락·근거·재현·복구·종료 판정을 이해할 수 있도록 핵심 원문을 인라인 내재화하고, 서류 최상단에 30초 요약문을 배치한다.
 - **저장 위치**: `docs/postmortems/YYYY-MM-DD-issue-<번호>-<슬러그>.md` 영구 저장 + 해당 GitHub Issue 종료 댓글에 요약 및 문서 링크 기록.
 
@@ -130,22 +132,53 @@ flowchart LR
 
 ---
 
-## 4. 사후 회고 서류 표준 템플릿 (필수 8절)
+## 4. 사후 회고 수행 품질 판정 기준 (Google SRE Rubric + 4개 프로세스 지표)
 
-1. **상단 요약문 (`Executive Summary`)**: 1줄 결론 + 핵심 지표 표(이슈·심각도·영향·근본 원인·현재 상태·복구/종료 기준).
+포스트모템이 형식적 문서 작성에 그치지 않고 실제로 시스템을 개선했는지 아래 **문서 품질 루브릭 5항목**과 **장기 프로세스 지표 4항목**으로 판정한다.
+
+### 4.1 개별 서류 품질 루브릭 (5항목 전원 `PASS` 기준)
+
+| 번호 | 평가 차원 | `PASS` 기준 | `FAIL` 신호 (반려 사유) |
+| :---: | :--- | :--- | :--- |
+| **1** | **영향의 정량성 (`Impact Assessment`)** | 실패 건수·응답 지연·고아 비용 누수·정산 차액 등 실측 수치로 기록(미측정 항목은 `미확인` 명시) | "일부 지연", "약간 영향" 등 계량 불가 서술 |
+| **2** | **타임라인의 1차 증거 기반성 (`Timeline Accuracy`)** | UTC/KST 시각, Run ID, 커밋 해시, 로컬 아카이브 로그·라이브 응답 헤더로 교차 입증 | 기억 기반 추정 서술, 시각·Run ID 누락 |
+| **3** | **시스템 원인 깊이 (`Contributing Factor Depth`)** | 단일 `root cause`로 뭉개지 않고 **Netflix Learning Review** 관점으로 복수 기여 요인을 분리하며 "테스트·CI·절차가 못 막은 구조적 이유"까지 도달 | "배포 누락", "경로 오기입" 등 사람 실수에서 분석 종료 |
+| **4** | **비난 없는 서술 (`Blameless Tone`)** | 개인·에이전트 비난·감정어·느낌표 없이 시스템·프로세스 사실과 수치만 서술 | "부주의", "실수", 책임 추궁 표현 |
+| **5** | **검증 가능한 재발 방지 조치 (`Actionable AIs`)** | 모든 예방 조치가 구체적 산출물(회귀 테스트·정적 가드·워크플로 수정·단일 담당·추적 PR)로 연결됨 | "주의하기", "추후 검토" 등 측정 불가 항목 |
+
+### 4.2 장기 프로세스 건강 지표 (4항목)
+
+| 지표 | 측정 식 / 기준 | 목표 | 의미 |
+| :--- | :--- | :---: | :--- |
+| **조치 완료율 (`Action Item Completion Rate`)** | 도출된 예방 조치 중 실제 코드·테스트·설정 PR로 닫힌 비율 | `100%` (우선순위 P0/P1) | 최우선 지표. 미완료 조치는 동일 장애 재발을 허용한 것과 동일함 |
+| **동일 실패 패턴 재발률 (`Repeat Incident Rate`)** | 동일 실패 시그니처의 6~12개월 내 재발 횟수 | `0건` | 회귀 가드가 실제로 재발을 막고 있는지 측정 |
+| **발행 지연 시간 (`Time-to-Publish`)** | 장애 종료 시각부터 최종 사후 회고 확정까지 경과 시간 | `<= 48시간` (`SEV-1`·`SEV-2`) | 학습 루프의 신속성 보장 |
+| **발동 준수율 (`Trigger Compliance`)** | `SEV-1`·`SEV-2` 인시던트 수 대비 정식 사후 회고 작성 비율 | `100%` | 불편한 장애를 누락하지 않는 절차 일관성 |
+
+> **금지 지표**: "전체 장애 건수 감소"는 사후 회고 성공 지표로 사용하지 않는다. 장애 건수 자체를 목표로 삼으면 인시던트 보고를 회피·축소하는 역효과가 발생하기 때문이다(*Google SRE Workbook* Ch. 10).
+
+---
+
+## 5. 사후 회고 서류 표준 템플릿 (필수 8절)
+
+1. **상단 요약문 (`Executive Summary`)**: 1줄 결론 + 핵심 지표 표(이슈·심각도·영향·복수 기여 요인·현재 상태·복구/종료 기준).
 2. **사건 원문 및 선행 전례**: GitHub Issue 본문·댓글 원문, 동일 유형 선행 이슈 처리 기준.
 3. **관련 제어면·워크플로 동작 맥락**: 탐지·알림·배포 워크플로의 사고 시점 동작 규칙(링크 내재화).
 4. **타임라인 및 실측 증거**: UTC/KST 타임라인, 로컬 아카이브 경로 및 로그 발췌, 라이브 응답 원문.
-5. **근본 원인 분석 (`5-Whys` 및 변경 전수 대조)**: 복수 원인별 독립 `5-Whys`, 커밋/리소스/코드 대조표.
+5. **근본 원인 및 복수 기여 요인 분석 (`5-Whys` 및 변경 전수 대조)**: 각 기여 요인별 독립 `5-Whys`, 커밋/리소스/코드 대조표.
 6. **잘 동작한 방어선**: 피해를 차단하거나 오판을 막은 기존 메커니즘.
-7. **대응 런북·복구 실행 절차 및 종료 판정 4항목**: 런북 해당 시나리오 내재화, 선행 수정 내역, 남은 복구 명령, 종료 판정 체크리스트.
+7. **대응 런북·복구 실행 절차 · 5항목 품질 루브릭 자가 채점 · 종료 판정 4항목**: 런북 해당 시나리오 내재화, 선행 수정 내역, 루브릭 자가 채점표, 남은 복구 명령, 종료 판정 체크리스트.
 8. **재발 방지 조치 및 GitHub Issue 종료 댓글 초안**: 영구 회귀 테스트·가드레일·문서 PR 추적표.
 
 ---
 
-## 5. 1차 참고 문헌
+## 6. 1차 참고 문헌 (업계 계보)
 
-- Beyer, B., Jones, C., Petoff, J., & Murphy, N. R., *Site Reliability Engineering: How Google Runs Production Systems*, Chapter 15: Postmortem Culture (O'Reilly, 2016).
-- Beyer, B. et al., *The Site Reliability Workbook*, Chapter 10: Postmortem Culture: Learning from Failure (O'Reilly, 2018).
+- Allspaw, J., *Blameless PostMortems and a Just Culture*, Etsy Code as Craft (2012-05-22) — 소프트웨어 운영 비난 없는 사후 회고 원형.
+- Dekker, S., *The Field Guide to Understanding 'Human Error'* / *Just Culture* — 인간 공학 안전 연구 원전.
+- Beyer, B., Jones, C., Petoff, J., & Murphy, N. R., *Site Reliability Engineering: How Google Runs Production Systems*, Chapter 15: Postmortem Culture (O'Reilly, 2016) — 본 저장소 공식 골격 기준선.
+- Beyer, B. et al., *The Site Reliability Workbook*, Chapter 10: Postmortem Culture: Learning from Failure (O'Reilly, 2018) — 품질 루브릭 및 프로세스 지표 기준선.
+- Netflix Engineering / Learning from Incidents (LFI), *Learning Reviews & Contributing Factors* — 단일 근본 원인 축소를 피하고 복수 기여 요인을 분리하는 분석 관점.
+- Amazon Web Services (AWS), *Correction of Error (COE)* — 정량 고객 영향과 `5-Whys` 예방 조치 추적.
 - PagerDuty, *Incident Response Documentation — Postmortems & Stabilize-First Principle*.
 - Google Cloud Run Documentation, *Known Issues — Reserved URL Paths (`/_ah/*`, `*z`)*.

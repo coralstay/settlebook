@@ -269,6 +269,16 @@ Cloud SQL:
 | 영구 회귀 테스트 | [test_check_deploy_status.py](../../scripts/test_check_deploy_status.py), [test_pipeline_and_reports.py](../../scripts/test_pipeline_and_reports.py), [test_verify_caching_strategy_live.py](../../scripts/test_verify_caching_strategy_live.py) | `deploy/rollout.json`, `deploy-cloudrun.yml`, `rollout-control.yml`, `check_deploy_status.py`에서 GFE 예약 경로(`/healthz`, `/_ah/*`, `/*z`) 재유입 영구 차단 및 사후 회고 절차서·런북 계약 검증 |
 | 런북·문서 정합화 | [incident-response.md](../runbooks/incident-response.md), [SLA_SLO_CONTRACT.md](../SLA_SLO_CONTRACT.md), [SYSTEM_STRATEGIES_ROADMAP.md](../SYSTEM_STRATEGIES_ROADMAP.md), [08_adversarial_falsification_experiments.md](../anatomy/08_adversarial_falsification_experiments.md), [README.md](../README.md) | 런북 4.1절 구 프로브 명칭 현행화, 표준 사후 회고 절차서(`docs/postmortems/PROCEDURE.md`) 연계, 색인 등록 |
 
+### 6.3 5항목 문서 품질 루브릭 자가 채점 (`PROCEDURE.md` 제4.1절 기준)
+
+| 평가 차원 | 판정 | 근거 |
+| :--- | :---: | :--- |
+| 1. 영향의 정량성 (`Impact Assessment`) | `PASS` | `web_root 200`, `web_healthz 404 (40.1ms)`, `web_proxy_jwks 404 (259.5ms)`, 고아 누수 `$0.00/월`, `5 add / 7 change / 0 destroy`, 정산 차액 `0원` 명시 |
+| 2. 타임라인의 1차 증거 기반성 (`Timeline Accuracy`) | `부분 PASS` | `51601596896`~`52067183740` Run ID·커밋 해시·로컬 아카이브 경로·라이브 `curl` 헤더 기록 완료; 최종 복구 Run ID·시각은 클라우드 적용 직후 기입 예정 |
+| 3. 시스템 원인 깊이 (`Contributing Factor Depth`) | `PASS` | 단일 원인으로 축소하지 않고 원인 A(미적용 드리프트)·B(구 리비전 정체)·C(GFE `/healthz` 예약 경로 차단 + 거짓 양성) 3축 및 테스트 공백 분리 |
+| 4. 비난 없는 서술 (`Blameless Tone`) | `PASS` | 개인·에이전트 비난 표현 0건, 시스템·파이프라인·플랫폼 제약 사실 중심 건조 서술 |
+| 5. 검증 가능한 재발 방지 조치 (`Actionable AIs`) | `PASS` | `/health` 라우트, 외부 프로브 6개소 전환, GFE `*z` 예약 경로 금지 회귀 테스트, 심각도 라벨 자동 격상, 사후 회고 절차서·계약 테스트 PR `#101` 착근 |
+
 ---
 
 ## 7. 남은 실클라우드 복구 실행 체크리스트
