@@ -120,7 +120,7 @@ experiment-report-check: ## 동시성·3자 대사 리포트와 백엔드 정본
 tenant-ab-reports: ## 테넌트 ID별 UX·OpenFeature A/B 리포트(JSON·Markdown·CSV·가드레일 판정) 생성 및 reports/tenants/ 적재
 	python3 scripts/generate_tenant_ux_ab_reports.py $(ARGS)
 
-site: ## GitHub Pages 정적 쇼케이스 데이터(docs/data.json · docs/data.js) 결정론적 생성
+site: ## GitHub Pages 정적 쇼케이스 데이터(docs/data.json · docs/data.js · docs/index.html 폴백) 결정론적 생성
 	PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/build_site.py
 
 site-check: ## GitHub Pages 정적 웹 보안(OWASP ASVS)·상대 링크·경로 비유출·정본 동기화 엄격 검증

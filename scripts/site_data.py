@@ -6,15 +6,15 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-25'
-# updated_date: '2026-12-26'
+# updated_date: '2026-12-28'
 # ---
 # [왜] GitHub Pages 정적 쇼케이스(docs/index.html · data.json · data.js)의 데이터 조립과
 #   OWASP ASVS 정적 웹 보안·경로 비유출·정본 동기화 감사를 CLI 입출력에서 분리해(Functional Core, Imperative Shell),
-#   문서-코드 카운트 드리프트·로컬 홈 경로 유출·깨진 해부 상대 링크·안전하지 않은 JS/CSS/SVG 싱크를 결정론적으로 차단한다.
+#   문서-코드 카운트 드리프트·로컬 홈 경로 유출·깨진 해부 상대 링크/줄 범위/인라인 파일명·안전하지 않은 JS/CSS/SVG 싱크를 결정론적으로 차단한다.
 # [동작] 입력: 저장소 코드·facts.v1.json·ops summary·experiments JSON·OpenAPI 3.1·tech-stack catalog·docs/anatomy/*.md·docs/ 자산 ->
 #   처리: 실저장소 파일 수·검증 수치·OpenAPI 82오퍼레이션·기술 스택 65종 직접 파생, /Users·/home 살균,
-#   엄격 CSP·allowlist 하이퍼링크·CSS 이스케이프 해제·JS/SVG 싱크 차단·DOM ID 배선·정적 HTML 폴백 일치·해부 상대 링크 실존 감사 ->
-#   출력: 결정론적 쇼케이스 데이터 사전 및 검증 Finding 목록.
+#   엄격 CSP·allowlist 하이퍼링크·CSS 이스케이프 해제·JS/SVG 싱크 차단·DOM ID 배선·정적 HTML 폴백 동기화/일치·해부 상대 링크/줄 범위/인라인 파일 실존 감사 ->
+#   출력: 결정론적 쇼케이스 데이터 사전, 동기화된 index.html 텍스트 및 검증 Finding 목록.
 # [확인] python3 -B scripts/build_site.py --check --strict --json, scripts/test_showcase_site.py, ruff check, source-header lint.
 # [한계] 정적 소스·DOM 배선·데이터 정합성·상대 링크 실존을 검증하며 브라우저 시각 레이아웃 점검은 별도 렌더링 스모크로 수행한다.
 
@@ -22,6 +22,7 @@
 
 from __future__ import annotations
 
+import html
 import json
 import posixpath
 import re
@@ -91,6 +92,23 @@ _UNSAFE_SVG_RE = re.compile(
     re.IGNORECASE,
 )
 _MD_LINK_RE = re.compile(r"\[((?:[^\[\]]|\[[^\]]*\])+)\]\(([^)\s]+)\)")
+_MD_LINE_RANGE_FRAGMENT_RE = re.compile(r"^L(\d+)(?:-L?(\d+))?$")
+_INLINE_CODE_SPAN_RE = re.compile(r"`([^`\n]+)`")
+_INLINE_REPO_FILE_RE = re.compile(
+    r"^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\.(?:java|ts|tsx|py|tf|hcl|sql|yml|yaml|json|mjs|proto|sh)$"
+)
+_STATIC_HTML_ID_ELEMENT_RE = re.compile(
+    r'(?P<open><(?P<tag>[a-zA-Z0-9]+)(?P<attrs>[^>]*\bid="(?P<id>[^"]+)"[^>]*)>)(?P<body>[^<]*)(?P<close></(?P=tag)>)'
+)
+_SKIPPED_REPO_WALK_DIRS: frozenset[str] = frozenset({
+    ".git",
+    "node_modules",
+    ".next",
+    "build",
+    ".gradle",
+    ".terraform",
+    "__pycache__",
+})
 _RAW_MD_META_RE = re.compile(r"`|\*\*|\]\(")
 _REQUIRED_CSP: dict[str, tuple[str, ...]] = {
     "default-src": ("'self'",),
@@ -141,19 +159,36 @@ _TRACKED_STATIC_TEXT_IDS: frozenset[str] = frozenset({
     "nav-anatomy",
     "heading-experiments",
     "heading-anatomy",
+    "hero-openapi-paths",
+    "hero-openapi-ops",
+    "hero-tech-count",
+    "kpi-junit",
     "kpi-junit-suites",
     "kpi-archunit",
     "kpi-jacoco-line",
     "kpi-pitest",
     "kpi-pitest-ratio",
+    "kpi-vitest",
     "kpi-openapi-paths",
     "kpi-openapi-ops",
     "kpi-tech-count",
     "kpi-migrations-count",
+    "kpi-monthly-net",
     "openapi-paths-count",
     "openapi-ops-count",
     "tech-total-count",
     "tech-domain-count",
+    "exp-count-all",
+    "exp-count-concurrency",
+    "exp-count-database",
+    "exp-count-caching",
+    "exp-count-load",
+    "oa-pill-all",
+    "oa-pill-get",
+    "oa-pill-post",
+    "oa-pill-put",
+    "oa-pill-patch",
+    "oa-pill-delete",
 })
 _HTML_VOID_TAGS: frozenset[str] = frozenset({
     "area",
@@ -902,33 +937,80 @@ def _check_static_web_security(docs_dir: Path) -> list[dict[str, str]]:
     return findings
 
 
+def expected_static_html_fallbacks(reference_dataset: Mapping[str, Any]) -> dict[str, str]:
+    """Compute exact static fallback text values for every tracked span ID in docs/index.html."""
+    counts = reference_dataset.get("counts", {})
+    verify = reference_dataset.get("verification_summary", {})
+    ops_summary = reference_dataset.get("ops_summary", {})
+    experiments = reference_dataset.get("experiments", [])
+    operations = reference_dataset.get("openapi_operations", [])
+
+    def _count_experiments(category_name: str) -> int:
+        return sum(1 for item in experiments if isinstance(item, Mapping) and item.get("category") == category_name)
+
+    def _count_operations(method_name: str) -> int:
+        return sum(1 for item in operations if isinstance(item, Mapping) and item.get("method") == method_name)
+
+    monthly_net_usd = float(ops_summary.get("monthly_net_usd", 0.0))
+    return {
+        "nav-experiments": str(counts.get("experiments", "")),
+        "nav-anatomy": str(counts.get("anatomy_chapters", "")),
+        "heading-experiments": str(counts.get("experiments", "")),
+        "heading-anatomy": str(counts.get("anatomy_chapters", "")),
+        "hero-openapi-paths": str(counts.get("openapi_paths", "")),
+        "hero-openapi-ops": str(counts.get("openapi_operations", "")),
+        "hero-tech-count": str(counts.get("tech_stack_total", "")),
+        "kpi-junit": f"{verify.get('junit_passed', 0)} / {verify.get('junit_total', 0)}",
+        "kpi-junit-suites": str(verify.get("junit_suites", "")),
+        "kpi-archunit": f"{verify.get('archunit_passed', 0)}/{verify.get('archunit_total', 0)}",
+        "kpi-jacoco-line": f"{verify.get('jacoco_line_percent', 0)}%",
+        "kpi-pitest": f"{verify.get('pitest_score_percent', 0)}%",
+        "kpi-pitest-ratio": f"{verify.get('pitest_killed', 0)}/{verify.get('pitest_total', 0)}",
+        "kpi-vitest": f"{verify.get('vitest_passed', 0)} / {verify.get('vitest_total', 0)}",
+        "kpi-openapi-paths": str(counts.get("openapi_paths", "")),
+        "kpi-openapi-ops": str(counts.get("openapi_operations", "")),
+        "kpi-tech-count": str(counts.get("tech_stack_total", "")),
+        "kpi-migrations-count": str(counts.get("flyway_migrations", "")),
+        "kpi-monthly-net": f"${monthly_net_usd:.2f}",
+        "openapi-paths-count": str(counts.get("openapi_paths", "")),
+        "openapi-ops-count": str(counts.get("openapi_operations", "")),
+        "tech-total-count": str(counts.get("tech_stack_total", "")),
+        "tech-domain-count": str(counts.get("tech_domains", "")),
+        "exp-count-all": str(len(experiments)),
+        "exp-count-concurrency": str(_count_experiments("concurrency")),
+        "exp-count-database": str(_count_experiments("database")),
+        "exp-count-caching": str(_count_experiments("caching")),
+        "exp-count-load": str(_count_experiments("load-runtime")),
+        "oa-pill-all": str(len(operations)),
+        "oa-pill-get": str(_count_operations("GET")),
+        "oa-pill-post": str(_count_operations("POST")),
+        "oa-pill-put": str(_count_operations("PUT")),
+        "oa-pill-patch": str(_count_operations("PATCH")),
+        "oa-pill-delete": str(_count_operations("DELETE")),
+    }
+
+
+def sync_static_html_fallbacks(html_text: str, reference_dataset: Mapping[str, Any]) -> str:
+    """Deterministically rewrite tracked static fallback element text in docs/index.html."""
+    expected_texts = expected_static_html_fallbacks(reference_dataset)
+
+    def _replace_element(match: re.Match[str]) -> str:
+        element_id = match.group("id")
+        if element_id not in expected_texts:
+            return match.group(0)
+        escaped_value = html.escape(expected_texts[element_id], quote=False)
+        return f"{match.group('open')}{escaped_value}{match.group('close')}"
+
+    return _STATIC_HTML_ID_ELEMENT_RE.sub(_replace_element, html_text)
+
+
 def _check_static_html_fallbacks(docs_dir: Path, reference_dataset: Mapping[str, Any]) -> list[dict[str, str]]:
     index_path = docs_dir / "index.html"
     if not index_path.is_file():
         return []
     auditor = StaticHtmlAuditor()
     auditor.feed(index_path.read_text(encoding="utf-8"))
-    counts = reference_dataset.get("counts", {})
-    verify = reference_dataset.get("verification_summary", {})
-    expected_texts = {
-        "nav-experiments": str(counts.get("experiments", "")),
-        "nav-anatomy": str(counts.get("anatomy_chapters", "")),
-        "heading-experiments": str(counts.get("experiments", "")),
-        "heading-anatomy": str(counts.get("anatomy_chapters", "")),
-        "kpi-junit-suites": str(verify.get("junit_suites", "")),
-        "kpi-archunit": f"{verify.get('archunit_passed', 0)}/{verify.get('archunit_total', 0)}",
-        "kpi-jacoco-line": f"{verify.get('jacoco_line_percent', 0)}%",
-        "kpi-pitest": f"{verify.get('pitest_score_percent', 0)}%",
-        "kpi-pitest-ratio": f"{verify.get('pitest_killed', 0)}/{verify.get('pitest_total', 0)}",
-        "kpi-openapi-paths": str(counts.get("openapi_paths", "")),
-        "kpi-openapi-ops": str(counts.get("openapi_operations", "")),
-        "kpi-tech-count": str(counts.get("tech_stack_total", "")),
-        "kpi-migrations-count": str(counts.get("flyway_migrations", "")),
-        "openapi-paths-count": str(counts.get("openapi_paths", "")),
-        "openapi-ops-count": str(counts.get("openapi_operations", "")),
-        "tech-total-count": str(counts.get("tech_stack_total", "")),
-        "tech-domain-count": str(counts.get("tech_domains", "")),
-    }
+    expected_texts = expected_static_html_fallbacks(reference_dataset)
     findings: list[dict[str, str]] = []
     for element_id, expected_value in expected_texts.items():
         actual_value = auditor.id_texts.get(element_id, "").strip()
@@ -976,15 +1058,99 @@ def _check_data_js_parity(data_js_path: Path, dataset: Mapping[str, Any]) -> lis
     return []
 
 
+def _index_repository_source_files(repository_root: Path) -> tuple[set[str], set[str]]:
+    relative_paths: set[str] = set()
+    basenames: set[str] = set()
+    for candidate_path in repository_root.rglob("*"):
+        if (
+            not candidate_path.is_file()
+            or candidate_path.name.endswith(".bak")
+            or any(part in _SKIPPED_REPO_WALK_DIRS for part in candidate_path.parts)
+        ):
+            continue
+        relative_paths.add(candidate_path.relative_to(repository_root).as_posix())
+        basenames.add(candidate_path.name)
+    return relative_paths, basenames
+
+
+def _check_markdown_line_range(
+    markdown_file: Path,
+    href_target: str,
+    fragment: str,
+    resolved_target: Path,
+    line_count_cache: dict[Path, int],
+) -> dict[str, str] | None:
+    range_match = _MD_LINE_RANGE_FRAGMENT_RE.match(fragment)
+    if not range_match or not resolved_target.is_file():
+        return None
+    start_line = int(range_match.group(1))
+    end_line = int(range_match.group(2)) if range_match.group(2) else start_line
+    total_lines = line_count_cache.get(resolved_target)
+    if total_lines is None:
+        total_lines = len(resolved_target.read_text(encoding="utf-8", errors="ignore").splitlines())
+        line_count_cache[resolved_target] = total_lines
+    if start_line < 1 or end_line < start_line or end_line > total_lines:
+        return {
+            "code": "BROKEN_ANATOMY_LINE_RANGE",
+            "path": str(markdown_file),
+            "message": (
+                f"Out-of-bounds line range '{href_target}#{fragment}' "
+                f"(target has {total_lines} lines) in {markdown_file.name}"
+            ),
+        }
+    return None
+
+
+def _check_anatomy_inline_code_files(
+    markdown_file: Path,
+    markdown_content: str,
+    repo_relative_paths: set[str],
+    repo_basenames: set[str],
+) -> list[dict[str, str]]:
+    findings: list[dict[str, str]] = []
+    in_code_fence = False
+    reported_tokens: set[str] = set()
+    for line_text in markdown_content.splitlines():
+        if line_text.strip().startswith("```"):
+            in_code_fence = not in_code_fence
+            continue
+        if in_code_fence:
+            continue
+        for code_token in _INLINE_CODE_SPAN_RE.findall(line_text):
+            if (
+                code_token in reported_tokens
+                or code_token.startswith("..")
+                or "/../" in code_token
+                or not _INLINE_REPO_FILE_RE.match(code_token)
+            ):
+                continue
+            token_exists = (
+                code_token in repo_relative_paths
+                or ("/" not in code_token and code_token in repo_basenames)
+                or any(rel_path.endswith(f"/{code_token}") for rel_path in repo_relative_paths)
+            )
+            if not token_exists:
+                reported_tokens.add(code_token)
+                findings.append({
+                    "code": "MISSING_INLINE_CODE_FILE",
+                    "path": str(markdown_file),
+                    "message": f"Referenced inline source file '{code_token}' not found in repository ({markdown_file.name})",
+                })
+    return findings
+
+
 def _check_anatomy_markdown_links(repository_root: Path) -> list[dict[str, str]]:
     anatomy_dir = repository_root / "docs" / "anatomy"
     if not anatomy_dir.is_dir():
         return [{"code": "MISSING_ANATOMY_DIR", "path": str(anatomy_dir), "message": "docs/anatomy directory is missing"}]
     findings: list[dict[str, str]] = []
+    line_count_cache: dict[Path, int] = {}
+    repo_relative_paths, repo_basenames = _index_repository_source_files(repository_root)
     for markdown_file in sorted(anatomy_dir.glob("*.md")):
         content = markdown_file.read_text(encoding="utf-8")
         for match in _MD_LINK_RE.finditer(content):
-            href_target = match.group(2).split("#", 1)[0]
+            raw_href = match.group(2)
+            href_target, _, fragment = raw_href.partition("#")
             if not href_target or href_target.startswith(("http://", "https://")):
                 continue
             resolved = (markdown_file.parent / href_target).resolve()
@@ -994,6 +1160,16 @@ def _check_anatomy_markdown_links(repository_root: Path) -> list[dict[str, str]]
                     "path": str(markdown_file),
                     "message": f"Broken relative link '{href_target}' in {markdown_file.name}",
                 })
+                continue
+            if fragment:
+                range_finding = _check_markdown_line_range(
+                    markdown_file, href_target, fragment, resolved, line_count_cache
+                )
+                if range_finding is not None:
+                    findings.append(range_finding)
+        findings.extend(
+            _check_anatomy_inline_code_files(markdown_file, content, repo_relative_paths, repo_basenames)
+        )
     return findings
 
 
