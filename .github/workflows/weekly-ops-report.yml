@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-24'
+# updated_date: '2026-12-28'
 # ---
 
 name: Weekly Service Operations Report
@@ -88,6 +88,11 @@ jobs:
       - name: Verify offline docsync v2 strict consistency
         uses: coralstay/docsync/actions/check@7818a21c596813b0ab6cec4562be319cf91d448c # v2.1.0
 
+      - name: Rebuild and strictly verify GitHub Pages learning-guide sync
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/build_site.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/build_site.py --check --strict --json
+
       - name: Upload weekly service operations report artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -97,6 +102,9 @@ jobs:
             docs/docsync/
             docs/badges/
             docs/GUIDE.md
+            docs/data.json
+            docs/data.js
+            docs/index.html
             README.md
 
       - name: Check GitHub App PR automation credentials
@@ -131,8 +139,8 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_RUN_ID: ${{ github.run_id }}
         run: |
-          if git diff --quiet docs/ops-reports/ docs/docsync/ docs/badges/ docs/GUIDE.md README.md \
-            && [ -z "$(git ls-files --others --exclude-standard docs/ops-reports/ docs/docsync/ docs/badges/ docs/GUIDE.md README.md)" ]; then
+          if git diff --quiet docs/ops-reports/ docs/docsync/ docs/badges/ docs/GUIDE.md docs/data.json docs/data.js docs/index.html README.md \
+            && [ -z "$(git ls-files --others --exclude-standard docs/ops-reports/ docs/docsync/ docs/badges/ docs/GUIDE.md docs/data.json docs/data.js docs/index.html README.md)" ]; then
             echo "No ops report changes detected."
             exit 0
           fi
@@ -142,7 +150,7 @@ jobs:
           BRANCH="chore/weekly-ops-report"
           DATE_TAG="$(date -u +%Y-%m-%d)"
           PR_TITLE="chore(ops): 주간 서비스 운영 기계 실측 리포트 갱신 (${DATE_TAG})"
-          PR_BODY="매주 월요일 오전 09:15 KST 자동 실행으로 갱신된 서비스 운영 기계 실측 리포트(\`docs/ops-reports/OPS_REPORT.md\`, 원시 JSON \`SHA-256\`, \`docsync v2\` 사실 원장·배지·\`README.md\`·\`docs/GUIDE.md\` 슬롯)입니다."
+          PR_BODY="매주 월요일 오전 09:15 KST 자동 실행으로 갱신된 서비스 운영 기계 실측 리포트(\`docs/ops-reports/OPS_REPORT.md\`, 원시 JSON \`SHA-256\`, \`docsync v2\` 사실 원장·배지·\`README.md\`·\`docs/GUIDE.md\` 슬롯 및 GitHub Pages 쇼케이스 \`docs/data.json\`·\`docs/data.js\`·\`docs/index.html\`)입니다."
           python3 scripts/create_verified_pr_commit.py \
             --branch "$BRANCH" \
             --headline "chore(ops): 주간 서비스 운영 기계 실측 리포트 갱신 (${DATE_TAG})" \
@@ -150,6 +158,9 @@ jobs:
             --allowed-prefix "docs/docsync/" \
             --allowed-prefix "docs/badges/" \
             --allowed-prefix "docs/GUIDE.md" \
+            --allowed-prefix "docs/data.json" \
+            --allowed-prefix "docs/data.js" \
+            --allowed-prefix "docs/index.html" \
             --allowed-prefix "README.md"
           EXISTING="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
           if [ -z "$EXISTING" ]; then

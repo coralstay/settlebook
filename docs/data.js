@@ -18,8 +18,8 @@ window.SETTLEBOOK_SHOWCASE_DATA = {
     "terraform_files": 18,
     "deploy_files": 29,
     "loadtest_files": 6,
-    "script_files": 48,
-    "infra_scripts_files": 101,
+    "script_files": 51,
+    "infra_scripts_files": 104,
     "core_java_files": 50,
     "persistence_files": 133,
     "security_caching_files": 153,
@@ -374,7 +374,7 @@ window.SETTLEBOOK_SHOWCASE_DATA = {
       ],
       "verify_cmd": "make gcp-validate && make test-pricing && make site-check",
       "limit": "월 실부담 $10 상한 준수를 위해 단일 존 db-f1-micro·min=0 유지(상용 고가용성 전환 시 별도 승인)",
-      "file_count": 101,
+      "file_count": 104,
       "github_url": "https://github.com/coralstay/settlebook/blob/main/infra/terraform/cloudrun.tf"
     }
   ],
