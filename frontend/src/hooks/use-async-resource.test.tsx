@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-28'
 // ---
 // [왜] 컴포넌트 리팩터링의 토대가 되는 비동기 조회·명령 훅이 Abort 취소, stale 응답 폐기, reload, mutate,
 //   동시 중복 제출 차단을 정확히 보장하는지 독립 단위 테스트로 고정해야 한다.
@@ -224,5 +224,21 @@ describe("useAsyncAction", () => {
       failing.result.current.clearError();
     });
     expect(failing.result.current.errorMessage).toBeNull();
+  });
+
+  it("synchronously reflects updated closure state via layout effect immediately after rerender", async () => {
+    const { result, rerender } = renderHook(
+      ({ capturedValue }: { capturedValue: string }) =>
+        useAsyncAction(() => Promise.resolve(capturedValue), { fallbackError: "실패" }),
+      { initialProps: { capturedValue: "initial" } },
+    );
+
+    rerender({ capturedValue: "updated-before-passive-effect" });
+
+    let outcome: string | undefined;
+    await act(async () => {
+      outcome = await result.current.run();
+    });
+    expect(outcome).toBe("updated-before-passive-effect");
   });
 });
