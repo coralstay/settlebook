@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-28'
 // ---
 // [왜] 인증 토큰 수명, RS256 현재/이전 공개키(JWKS 회전), 웹훅 재전송 창 및 비밀 키 봉투 암호화 마스터 키,
 //   쿠키 보안 속성을 단일 불변 객체(settlebook.security)로 관리해야 무중단 키 회전과 안전한 기본값을 보장한다.
@@ -56,6 +56,11 @@ public record SecurityProperties(
 	@Override
 	public String refreshCookieSameSite() {
 		return cookie.sameSite();
+	}
+
+	@Override
+	public Duration webhookMaxClockSkew() {
+		return webhook.maxClockSkew();
 	}
 	public SecurityProperties {
 		if (jwt == null) {
