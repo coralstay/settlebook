@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-27'
-updated_date: '2026-12-27'
+updated_date: '2026-12-28'
 ---
 
 # 사후 회고 수행서 #94: Terraform 미적용 드리프트 · 구 리비전 정체 · Cloud Run Google Frontend `/healthz` 예약 경로 차단
@@ -13,7 +13,7 @@ updated_date: '2026-12-27'
 <!-- [왜] GitHub Issue #94(SEV-3 -> SEV-2 격상)의 정확한 원인 규명과 안전한 서비스·인프라 복구를 수행하기 위해, 외부 GitHub 링크·런북·워크플로·실패 로그·커밋 차분·라이브 실측을 모두 단일 문서에 내재화한 첫 공식 자족형 사후 회고 서류를 작성한다. -->
 <!-- [동작] 최상단 30초 요약문, Issue #94 원문과 선행 전례(#70·#61), 제어면 워크플로 동작 원리, 타임라인과 로컬 아카이브/라이브 curl 실측, 3대 근본 원인(5-Whys)과 Terraform 12건 전수 대조, 선행 코드 수정 내역, 남은 실클라우드 복구 절차 및 종료 댓글 초안을 완결 형태로 제공한다. -->
 <!-- [확인] scripts/test_check_deploy_status.py, scripts/test_report_workflow_incident.py, scripts/test_pipeline_and_reports.py, npm --prefix frontend run verify, source-header lint --strict ., docsync check . --strict로 선행 수정 및 서류 정합성을 검증한다. -->
-<!-- [한계] 본 서류 작성 시점은 선행 코드 수정 완료·실클라우드(terraform apply 및 deploy-cloudrun.yml) 적용 직전 단계이며, 실제 클라우드 복구 및 종료 판정 4항목 통과 후 복구 시각과 Run ID를 본 문서 7·8절과 Issue #94 댓글에 최종 기입한다. -->
+<!-- [한계] 본 서류는 Issue #94의 실클라우드 정합화, 단계적 카나리 완주(1->5->25->50->100%), 종료 판정 4항목 실측, Issue #94 종료(2026-12-28T03:22Z)까지 완료한 최종 완결본이며, 로컬 실패 아카이브 원문은 저장소 밖(~/Library/Logs/ci-archive/)에만 격리 보관한다. -->
 
 > 상위 문서: [사후 회고 색인](README.md) · [표준 사후 회고 절차서](PROCEDURE.md) · [운영 장애 대응 아키텍처 및 런북](../runbooks/incident-response.md)
 
@@ -25,12 +25,12 @@ updated_date: '2026-12-27'
 
 | 항목 | 요약 내용 |
 | --- | --- |
-| 대상 이슈 / 상태 | `coralstay/settlebook#94` (`OPEN`, `2026-12-26T06:23:51Z` 생성 → `2026-12-27T06:12:33Z` `SEV-2` 격상) |
-| 심각도 추이 | 1차(`run 51908614448`): `SEV-3` (`PLAN_RC=2, AUDIT_RC=0`) → 2차(`run 52067183740`): `SEV-2` (`PLAN_RC=2, AUDIT_RC=1`) |
+| 대상 이슈 / 상태 | `coralstay/settlebook#94` (`CLOSED` · `completed`, `2026-12-26T06:23:51Z` 생성 → `2026-12-27T06:12:33Z` `SEV-2` 격상 → `2026-12-28T03:19:19Z` `[AUTO-RECOVERED]` → 종료 완료) |
+| 심각도 추이 | 1차(`run 51908614448`): `SEV-3` (`PLAN_RC=2, AUDIT_RC=0`) → 2차(`run 52067183740`): `SEV-2` (`PLAN_RC=2, AUDIT_RC=1`) → 복구(`run 52215843507`): `PASS` (`PLAN_RC=0, AUDIT_RC=0`) |
 | 실서비스·데이터·비용 영향 | Cloud Run 3계층 `READY`, Cloud SQL `RUNNABLE`, 공개 루트(`/`) `HTTP 200`, 내부 격리 프로브 2종 `HTTP 404 PASS`, 고아 과금 누수 `$0.00 USD/월`, 삭제 예정 리소스 `0건`, 정산 차액 `0원` |
-| 3대 근본 원인 | **원인 A**: PR `#89/#91/#92/#95/#97`의 Terraform 변경 12건 미적용 / **원인 B**: 라이브 `settlebook-web-00080-sig`(`0dc647a`)에 `/.well-known/jwks.json` 프록시 부재 / **원인 C (신규 발견)**: Cloud Run GFE가 `/healthz` 외부 요청을 컨테이너 도달 전 Google `HTTP 404`로 차단 |
-| 선행 조치 완료 (본 PR) | `frontend/src/app/health/route.ts` 신설, 외부 프로브 6개소(`/healthz` → `/health`) 및 `web_origin_blocked_directly` 거짓 양성 수정, GFE `*z` 예약 경로 금지 회귀 가드 추가, `report_workflow_incident.py` 심각도 라벨 자동 격상 보강, 런북 4.1절 프로브 명칭 현행화 |
-| 남은 복구 단계 (클라우드 실행) | ① 선행 수정 PR 병합 → ② `terraform -chdir=infra/terraform apply` (`5 add, 7 change`) → ③ `deploy-cloudrun.yml` (`prod`) 3계층 배포·승격 → ④ `drift-check.yml` (`PLAN_RC=0, AUDIT_RC=0`) 및 종료 판정 4항목 확인 → ⑤ Issue `#94` 종료 |
+| 4대 기여 요인 | **원인 A**: PR `#89/#91/#92/#95/#97` Terraform 변경 12건 미적용 / **원인 B**: 라이브 `settlebook-web-00080-sig`(`0dc647a`)에 `/.well-known/jwks.json` 프록시 부재 / **원인 C (신규 발견)**: Cloud Run GFE가 `/healthz` 외부 요청을 `HTTP 404`로 차단 / **원인 D (복구 중 발견)**: Cloud SQL PG 18 인스턴스 `statement_timeout` `invalidFlagName` 거부, `cloudrun.tf` `ignore_changes` PATCH `409`, `canary-fill` 쓰기/읽기 비대칭 측정 오탐 |
+| 완료 조치 (PR `#101`·`#102`·라이브 복구) | PR `#101`(`6a8bd86`) `/health` 신설·외부 프로브 6개소 전환·GFE `*z` 가드·라벨 자동 격상, PR `#102`(`ae11afc`) PG 18 `statement_timeout` 인스턴스 플래그 제거, 라이브 `terraform apply`(`PLAN_RC=0`), 단계적 카나리 `1%->5%->25%->50%->100%` 완주, 종료 판정 4항목 전원 통과 및 Issue `#94` 종료 |
+| 5항목 루브릭 최종 점수 | **`5/5 PASS`** (최종 복구 Run ID·시각·증빙 반영 완료) |
 
 ---
 
@@ -119,7 +119,12 @@ job_result=failure, PLAN_RC=2, AUDIT_RC=1
 | `2026-12-27T06:11:25Z` | `12-27 15:11` | `drift-check.yml` Run `52067183740` (`7dfe6cb`) | **2차 실패**: `PLAN_RC=2` (`5 to add, 7 to change, 0 to destroy`), `AUDIT_RC=1` (`web_healthz` `HTTP 404` `40.1ms`, `web_proxy_jwks` `HTTP 404` `259.5ms`). `06:12:33Z` Issue `#94`에 `SEV-2` 반복 이상 댓글 기록. |
 | `2026-12-27T12:19:00Z` | `12-27 21:19` | 실패 로그 로컬 아카이브 저장 | `ci-log-archive`로 `51908614448`, `52067183740` 원시 로그 격리 보관 완료. |
 | `2026-12-27T12:29:56Z` | `12-27 21:29` | 라이브 `curl` 헤더·본문 대조 실측 | `/healthz`가 Next.js가 아닌 Google Frontend(GFE) 예약 경로 차단 `404`임을 확정, `/.well-known/jwks.json`은 구 리비전(`0dc647a`) Next.js `404`임을 확정. |
-| `2026-12-27T12:45Z` | `12-27 21:45` | 선행 코드 수정 및 본 사후 회고 서류 작성 | `/health` 비예약 경로 신설, 외부 프로브 6개소 교체, GFE 예약 경로 금지 회귀 가드, 라벨 자동 격상, 사후 회고 절차서·수행서 작성. |
+| `2026-12-27T12:45Z` | `12-27 21:45` | PR `#101` (`6a8bd86`) 병합 | `/health` 비예약 경로 신설, 외부 프로브 6개소 교체, GFE 예약 경로 금지 회귀 가드, 라벨 자동 격상, 사후 회고 절차서·수행서 병합. |
+| `2026-12-27T13:57Z` | `12-27 22:57` | 라이브 `terraform apply` + PR `#102` (`ae11afc`) | 12건 중 9건 즉시 적용; Cloud SQL PG 18 `statement_timeout` `invalidFlagName` 제거 및 Cloud Run 환경변수 동기화로 `PLAN_RC=0`(`No changes`) 달성. |
+| `2026-12-27T14:56Z` | `12-27 23:56` | `deploy-cloudrun.yml` Run `52122406631` | `external-simulator-00051-zux`·`settlebook-api-00044-sev` `stable=100%` 승격, `settlebook-web-00086-sew` 카나리 `1%` 개방. |
+| `2026-12-27T15:13Z` | `12-28 00:13` | `rollout-control.yml` Run `52127908681` 실패 아카이브 | `canary-fill` 쓰기/읽기 비대칭으로 사전 오탐 롤백(실제 접근 로그 `00086-sew` `p95=43.3ms` < `00080-sig` `108.2ms` 확인); 동등 읽기 재측정(`138.0ms` vs `135.3ms`) 후 재개방. |
+| `2026-12-27T16:19Z` ~ `2026-12-28T03:17Z` | `12-28 01:19` ~ `12-28 12:17` | `rollout-control.yml` `52131246963` → `52136802383` → `52214852142` → `52215434852` | 단계적 카나리 `1% → 5% → 25% → 50% → 100%` 전원 통과(`settlebook-web-00086-sew` `stable=100%`, `prev-stable=00080-sig`). |
+| `2026-12-28T03:19Z` | `12-28 12:19` | `52215838856` · `52215843507` · `52215847708` | `rollout-status` 3계층 `100%`, `drift-check` `PLAN_RC=0/AUDIT_RC=0` (`[AUTO-RECOVERED]`), `heartbeat` 3자 대사 `MATCHED` (`0 KRW`) 전원 통과 및 Issue `#94` 종료(`issuecomment-8137809606`). |
 
 ### 3.2 로컬 아카이브 경로 및 실패 로그 발췌 (마스킹됨)
 
@@ -269,93 +274,35 @@ Cloud SQL:
 | 영구 회귀 테스트 | [test_check_deploy_status.py](../../scripts/test_check_deploy_status.py), [test_pipeline_and_reports.py](../../scripts/test_pipeline_and_reports.py), [test_verify_caching_strategy_live.py](../../scripts/test_verify_caching_strategy_live.py) | `deploy/rollout.json`, `deploy-cloudrun.yml`, `rollout-control.yml`, `check_deploy_status.py`에서 GFE 예약 경로(`/healthz`, `/_ah/*`, `/*z`) 재유입 영구 차단 및 사후 회고 절차서·런북 계약 검증 |
 | 런북·문서 정합화 | [incident-response.md](../runbooks/incident-response.md), [SLA_SLO_CONTRACT.md](../SLA_SLO_CONTRACT.md), [SYSTEM_STRATEGIES_ROADMAP.md](../SYSTEM_STRATEGIES_ROADMAP.md), [08_adversarial_falsification_experiments.md](../anatomy/08_adversarial_falsification_experiments.md), [README.md](../README.md) | 런북 4.1절 구 프로브 명칭 현행화, 표준 사후 회고 절차서(`docs/postmortems/PROCEDURE.md`) 연계, 색인 등록 |
 
-### 6.3 5항목 문서 품질 루브릭 자가 채점 (`PROCEDURE.md` 제4.1절 기준)
+### 6.3 5항목 문서 품질 루브릭 자가 채점 (`PROCEDURE.md` 제4.1절 기준 — 최종 `5/5 PASS`)
 
 | 평가 차원 | 판정 | 근거 |
 | :--- | :---: | :--- |
 | 1. 영향의 정량성 (`Impact Assessment`) | `PASS` | `web_root 200`, `web_healthz 404 (40.1ms)`, `web_proxy_jwks 404 (259.5ms)`, 고아 누수 `$0.00/월`, `5 add / 7 change / 0 destroy`, 정산 차액 `0원` 명시 |
-| 2. 타임라인의 1차 증거 기반성 (`Timeline Accuracy`) | `부분 PASS` | `51601596896`~`52067183740` Run ID·커밋 해시·로컬 아카이브 경로·라이브 `curl` 헤더 기록 완료; 최종 복구 Run ID·시각은 클라우드 적용 직후 기입 예정 |
-| 3. 시스템 원인 깊이 (`Contributing Factor Depth`) | `PASS` | 단일 원인으로 축소하지 않고 원인 A(미적용 드리프트)·B(구 리비전 정체)·C(GFE `/healthz` 예약 경로 차단 + 거짓 양성) 3축 및 테스트 공백 분리 |
+| 2. 타임라인의 1차 증거 기반성 (`Timeline Accuracy`) | `PASS` | `51601596896`~`52215847708` 전 구간 Run ID·커밋 해시(`6a8bd86`, `ae11afc`)·로컬 아카이브 4건·라이브 `curl`·Cloud Run 접근 로그 실측 기록 완료 |
+| 3. 시스템 원인 깊이 (`Contributing Factor Depth`) | `PASS` | 원인 A(미적용 드리프트)·B(구 리비전 정체)·C(GFE `/healthz` 예약 경로 차단 + 거짓 양성)·D(Cloud SQL PG 18 `statement_timeout` `invalidFlagName` + Cloud Run `409` + `canary-fill` 쓰기 비대칭 오탐) 4축 분리 |
 | 4. 비난 없는 서술 (`Blameless Tone`) | `PASS` | 개인·에이전트 비난 표현 0건, 시스템·파이프라인·플랫폼 제약 사실 중심 건조 서술 |
-| 5. 검증 가능한 재발 방지 조치 (`Actionable AIs`) | `PASS` | `/health` 라우트, 외부 프로브 6개소 전환, GFE `*z` 예약 경로 금지 회귀 테스트, 심각도 라벨 자동 격상, 사후 회고 절차서·계약 테스트 PR `#101` 착근 |
+| 5. 검증 가능한 재발 방지 조치 (`Actionable AIs`) | `PASS` | PR `#101`(`/health`, 프로브 6개소, GFE `*z` 가드, 라벨 자동 격상, 사후 회고 절차서), PR `#102`(PG 18 `statement_timeout` 제거 및 `gcp_stack.tftest.hcl` 회귀 가드), Terraform Git 태그 롤백 안전성 게이트(`terraform-ref-rollback.yml`) 착근 |
 
 ---
 
-## 7. 남은 실클라우드 복구 실행 체크리스트
+## 7. 실클라우드 복구 완료 증빙 및 종료 판정 4항목 (2026-12-28T03:22Z 종료 완료)
 
-선행 수정 PR이 Continuous Integration (지속적 통합) 9종 통과 후 `main`에 병합되면, 아래 순서로 실클라우드 정합화와 종료 판정을 수행한다.
-
-1. **1단계 — Terraform 원격 상태 정합화 (`PLAN_RC: 2 -> 0`)**:
-   ```bash
-   terraform -chdir=infra/terraform init -input=false \
-     -backend-config="bucket=${GCP_PROJECT_ID}-tfstate" \
-     -backend-config="prefix=settlebook/prod"
-
-   terraform -chdir=infra/terraform plan -lock=false -input=false \
-     -var="project_id=${GCP_PROJECT_ID}" \
-     -var="region=asia-northeast3" \
-     -var="deploy_mode=serverless" \
-     -var="capacity_tier=tier0" \
-     -var="db_tier=db-f1-micro" \
-     -var="enable_demo_profile=true" \
-     -var="enable_frontend_cdn=false" \
-     -var="restrict_internal_run_invoker=false" \
-     -var="enable_otlp_export=false" \
-     -var="db_deletion_protection=false" \
-     -var="cloud_run_deletion_protection=false" \
-     -var="tfstate_bucket=${GCP_PROJECT_ID}-tfstate" \
-     -var="billing_account_id=${GCP_BILLING_ACCOUNT_ID}" \
-     -var="budget_currency=KRW" \
-     -var="monthly_budget_amount=15000" \
-     -var="alert_email=${GCP_ALERT_EMAIL:-}" \
-     -var="alert_webhook_url=${GCP_ALERT_WEBHOOK_URL:-}"
-   ```
-   - `Plan: 5 to add, 7 to change, 0 to destroy`를 확인한 뒤 동일 변수로 `terraform -chdir=infra/terraform apply` 실행.
-2. **2단계 — Cloud Run 3계층 정식 배포 (`AUDIT_RC: 1 -> 0`)**:
-   ```bash
-   gh workflow run deploy-cloudrun.yml --ref main \
-     -f deploy_env=prod \
-     -f deploy_strategy=canary \
-     -f target_tier=all-sequential
-   ```
-   - GitHub Environment `production` 승인 후 카나리 관찰·단계 승격(`rollout-control.yml`)을 거쳐 3계층 모두 최신 리비전 `stable=100%` 전환.
-3. **3단계 — 종료 판정 4항목 실측 검증**:
-   ```bash
-   gh workflow run rollout-control.yml --ref main -f action=status
-   gh workflow run drift-check.yml --ref main
-   curl -sS -i https://settlebook-web-nwdgfa6bwq-du.a.run.app/health
-   curl -sS -i https://settlebook-web-nwdgfa6bwq-du.a.run.app/.well-known/jwks.json
-   ```
-   - `drift-check.yml` `PLAN_RC=0`, `AUDIT_RC=0`, `[AUTO-RECOVERED]` 자동 댓글, 1·2계층 3자 대사 `MATCHED`(`discrepancyKrw=0`) 확인.
-4. **4단계 — 본 문서 최종 시각·Run ID 보완 및 Issue `#94` 종료 댓글 게시 후 닫기**.
+- **1단계 — Terraform 정합화 완료 (`PLAN_RC: 2 -> 0`)**:
+  - 라이브 적용 중 Cloud SQL PostgreSQL 18 인스턴스 `statement_timeout` `invalidFlagName` 및 Cloud Run `ignore_changes = [template[0].revision]` `409`를 확인하고, `gcloud run services update --no-traffic` 동기화 + PR `#102`(`ae11afc`, `cloudsql.tf`에서 `statement_timeout` 제거, 역할·트랜잭션 수준 `15000ms` 유지)로 `PLAN_RC=0`(`No changes`) 달성.
+- **2단계 — Cloud Run 3계층 단계적 카나리 완주 (`AUDIT_RC: 1 -> 0`)**:
+  - `deploy-cloudrun.yml` (`52122406631`) → `1% -> 5%` (`52131246963`) → `5% -> 25%` (`52136802383`) → `25% -> 50%` (`52214852142`) → `50% -> 100%` (`52215434852`).
+- **3단계 — 장애 종료 필수 판정 4항목 전원 통과**:
+  - [x] `rollout-control.yml` (`action=status`, Run `52215838856`): 3계층 `stable=100%` (`external-simulator-00051-zux`, `settlebook-api-00044-sev`, `settlebook-web-00086-sew`), 활성 `canary`·`green` `0건`.
+  - [x] `drift-check.yml` (Run `52215843507`): `PLAN_RC=0`, `AUDIT_RC=0`, 고아 자원 누수 `$0.00 USD/월`, Issue `#94` `[AUTO-RECOVERED]` 기록(`issuecomment-8137741703`).
+  - [x] 라이브 HTTPS 및 내부 격리 프로브 5종 전원 `PASS`: `web_root 200 (319.8ms)`, `web_health 200 (161.5ms)`, `web_proxy_jwks 200 (168.1ms)`, `internal_api_blocked_externally 404 (178.6ms)`, `internal_sim_blocked_externally 404 (166.1ms)`.
+  - [x] 영업일(`2026-12-28`) 3자 대사: `synthetic-traffic.yml` (`52215847708`) 및 `POST /api/v1/reconciliations/run` `MATCHED` (`discrepancyKrw=0`, `platform=129,000`, `ledger=132,480`, `erp=132,480`, `pending/failed/deadLetter=0`); `POST /api/v1/reconciliations/verify-external` `HTTP 200` 정상 동작 확인(데모 인메모리 시뮬레이터 인스턴스 전환 경계 포함).
+- **4단계 — Issue `#94` 종료**: `SEV-2` 라벨 추가, 최종 사후 회고 댓글(`issuecomment-8137809606`) 게시 후 `CLOSED` (`completed`) 처리 완료.
 
 ---
 
-## 8. Issue `#94` 종료 댓글 초안 (클라우드 복구 완료 직후 수치 기입)
+## 8. Issue `#94` 최종 종료 댓글 기록 (`issuecomment-8137809606`)
 
-```markdown
-## 비난 없는 사후 회고 (Blameless Post-Mortem) 및 장애 종료 판정
-
-> 전체 자족형 사후 회고 서류: `docs/postmortems/2026-12-27-issue-94-terraform-drift-and-gfe-healthz-probe.md`
-> 표준 사후 회고 절차서: `docs/postmortems/PROCEDURE.md`
-
-### 1. 요약 및 영향 범위
-- **심각도**: `SEV-3` (`2026-12-26T06:23:49Z`, Run `#51908614448`) → `SEV-2` (`2026-12-27T06:12:32Z`, Run `#52067183740`)
-- **완전 해소 시각**: `<UTC / KST 기입>`
-- **실서비스·정산·비용 영향**: 공개 루트(`/`) `HTTP 200` 정상 유지, 내부 격리 프로브 2종 `PASS`, 고아 과금 자원 누수 `$0.00 USD/월`, 삭제 예정 인프라 `0건`, 정산 차액 `0원`.
-
-### 2. 3대 근본 원인 요약
-1. **Terraform 미적용 드리프트 (`PLAN_RC=2`)**: PR `#89`·`#91`·`#92`·`#95`·`#97`의 12개 리소스 변경(`5 to add, 7 to change, 0 to destroy`)이 수동 `terraform apply` 없이 누적.
-2. **구 리비전 정체 (`web_proxy_jwks` Next.js 404)**: 라이브 `settlebook-web-00080-sig`(`0dc647a`, `2026-12-24`)에 PR `#89`에서 추가된 `/.well-known/jwks.json` 프록시 경로가 미배포.
-3. **Cloud Run Google Frontend 예약 경로 결함 (`web_healthz` GFE 404)**: Cloud Run GFE가 `/healthz` 외부 요청을 컨테이너 도달 전 `HTTP 404`로 차단하며, 동일 결함이 `check_deploy_status.py`·`deploy-cloudrun.yml`·`rollout-control.yml`·`deploy/rollout.json`에 존재.
-
-### 3. 재발 방지 조치 (완료)
-- 선행 수정 PR `#<번호>`: `GET /health` 비예약 경로 신설, 외부 프로브 6개소 전환, `web_origin_blocked_directly` 거짓 양성 해소, GFE `*z` 예약 경로 금지 회귀 테스트, `report_workflow_incident.py` 심각도 라벨 자동 격상, 표준 사후 회고 절차서(`docs/postmortems/PROCEDURE.md`) 및 수행서 작성.
-
-### 4. 장애 종료 필수 판정 4항목 확인 결과
-- [x] `rollout-control.yml` (`action=status`, Run `#<ID>`): 3계층 `stable=100%`, 의도치 않은 활성 `canary`·`green` `0건`.
-- [x] `drift-check.yml` (Run `#<ID>`): `PLAN_RC: 0`, `AUDIT_RC: 0`, 고아 자원 추정 누수 `$0.00 USD/월`.
-- [x] 라이브 HTTPS 및 내부 격리 프로브 5종 전원 `PASS` (`web_root 200`, `web_health 200`, `web_proxy_jwks 200`, `internal_api_blocked_externally 404`, `internal_sim_blocked_externally 404`).
-- [x] 영업일 1계층·2계층 3자 대사 `MATCHED` (`discrepancyKrw=0`).
-- [x] (`SEV-2`) 종료 후 48시간 이내 비난 없는 사후 회고 기록 완료.
-```
+- 게시 시각: `2026-12-28T03:22Z` (`12-28 12:22 KST`), 라벨 `SEV-2` 격상 및 `CLOSED` (`completed`) 처리 완료.
+- 게시 링크: `https://github.com/coralstay/settlebook/issues/94#issuecomment-8137809606`
+- 포함 항목: ① 요약 및 영향 범위, ② 전 구간 타임라인 및 Run ID (`51908614448`~`52215847708`), ③ 4대 기여 요인(원인 A·B·C·D), ④ 잘 동작한 방어선, ⑤ PR `#101`·`#102` 및 후속 재발 방지 조치, ⑥ 장애 종료 필수 판정 4항목 전원 통과 실측 증빙.

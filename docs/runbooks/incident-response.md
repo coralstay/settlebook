@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-13'
-updated_date: '2026-12-27'
+updated_date: '2026-12-28'
 ---
 
 # Settlebook 운영 장애 대응 아키텍처 및 런북 (Incident Response Design & Runbook)
@@ -147,13 +147,16 @@ flowchart TD
   1. 실패한 워크플로와 3계정 권한 매핑([iam_wif.tf](../../infra/terraform/iam_wif.tf)) 대조:
      - `deploy-cloudrun.yml` (`dev`/`prod`), `rollout-control.yml` (`advance`/`promote`/`cutover-green`) → `settlebook-ci-deployer` (`attribute.repo_env`: `development` 또는 `production`)
      - `rollout-control.yml` (`rollback`/`abort-green`), `canary-watchdog.yml` → `settlebook-ci-rollback` (`attribute.repo_env`: `production-rollback` 또는 `attribute.job_workflow_ref`: `canary-watchdog.yml@refs/heads/main`)
-     - `drift-check.yml`, `rollout-control.yml` (`status`), `weekly-ops-report.yml` → `settlebook-ci-drift-ro` (`attribute.job_workflow_ref`)
+     - `drift-check.yml`, `rollout-control.yml` (`status`), `terraform-ref-rollback.yml`, `weekly-ops-report.yml` → `settlebook-ci-drift-ro` (`attribute.job_workflow_ref`)
   2. **자격 증명(`JWT` 개인키 · DB 비밀번호 · 웹훅 `HMAC` 키) 유출 의심 시 (`SEV-1`)**:
      - `Secret Manager`에 신규 시크릿 버전 추가 → `deploy-cloudrun.yml` 재배포(또는 Cloud Run 신규 리비전 반영)로 신규 버전 적재 확인 → 구 버전 `DISABLE` 후 영향 없음 확인 뒤 `DESTROY`.
      - `drift-check.yml` 실행으로 `PLAN_RC: 0` 정합성 확인.
 
-### 시나리오 6. 고아 과금 자원 누수 · 월 `$10` 예산 초과 · Terraform 드리프트(`PLAN_RC: 2`)
-- **징후**: 일간 `drift-check.yml` 실패(`PLAN_RC: 2` 또는 `AUDIT_RC != 0`), Google Cloud Billing 예산 알림(`50%`·`80%`·`100%`).
+### 시나리오 6. 고아 과금 자원 누수 · 월 `$10` 예산 초과 · Terraform 드리프트(`PLAN_RC: 2`) · 이전 Git 태그 인프라 롤백
+- **징후**: 일간 `drift-check.yml` 실패(`PLAN_RC: 2` 또는 `AUDIT_RC != 0`), Google Cloud Billing 예산 알림(`50%`·`80%`·`100%`), 최근 Terraform 변경 적용 직후 인프라 설정 이상.
+- **애플리케이션 롤백과의 역할 경계**:
+  - **애플리케이션(컨테이너 이미지·트래픽) 롤백**: `cloudrun.tf`의 `ignore_changes` 정책으로 Terraform과 완전 분리되어 있으므로 항상 시나리오 1의 `rollout-control.yml` (`action=rollback`, 10~20초 무빌드 `prev-stable` 복구)만 사용한다.
+  - **인프라(Cloud SQL·IAM·VPC·Cloud Monitoring 경보·용량 티어) 롤백**: 정상 적용(`PLAN_RC=0`) 시점마다 서명 기준점 태그(`infra-prod-YYYYMMDD-N`, `make infra-tag ARGS=--execute`)를 기록하고, 장애 시 아래 Git 태그 기반 선언적 롤백 절차를 사용한다.
 - **대응 절차**:
   1. 고아 과금 자원 5종(`GKE` 클러스터 · 외부 고정 IP · 로드밸런서 포워딩 규칙 · `Serverless VPC Access Connector` · 매분 `* * * * *` `Cloud Scheduler`) 즉시 실측:
      ```bash
@@ -161,7 +164,19 @@ flowchart TD
      ```
   2. 미등록 과금 자원이 발견되면 서비스 영향 확인 후 즉시 삭제해 추정 누수를 `$0.00 USD/월`로 복원합니다.
   3. `PLAN_RC: 2` 발생 시 `drift-check.yml`은 자동 적용 금지(`notify-only`) 원칙이므로, 워크플로 로그의 `terraform plan` 변경 내역을 확인해 코드(`infra/terraform/`) 또는 클라우드 설정을 수동 정합화합니다.
-  4. `gh workflow run drift-check.yml --ref main` 재실행으로 `PLAN_RC: 0`, `AUDIT_RC: 0`, 고아 자원 누수 `$0.00 USD/월` 복귀를 확인합니다.
+  4. **이전 인프라 기준점 태그(`infra-prod-*`)로 롤백해야 하는 경우**:
+     - 먼저 GitHub Actions 읽기 전용 안전성 게이트(`terraform-ref-rollback.yml`, `settlebook-ci-drift-ro`) 또는 로컬 격리 워크트리 플랜으로 파괴적 변경·보호 자원(`Cloud SQL`·`VPC`·`WIF`·시크릿) 교체·디스크 축소 여부를 검증한다:
+       ```bash
+       gh workflow run terraform-ref-rollback.yml --ref main -f target_ref=infra-prod-YYYYMMDD-1
+       # 또는 운영자 로컬 격리 워크트리 읽기 전용 플랜
+       make infra-rollback-plan REF=infra-prod-YYYYMMDD-1
+       ```
+     - 안전성 판정(`SAFE_TO_APPLY`) 확인 후 운영자 로컬에서 이중 확인(`--confirm-ref`)으로 적용하고 사후 `PLAN_RC=0`을 검증한다(비보호 경보·IAM 정리가 필요하면 `ARGS=--allow-destructive` 추가; Cloud SQL 디스크 축소는 항상 차단되므로 `DB_DISK_SIZE_GB_OVERRIDE` 유지):
+       ```bash
+       make infra-rollback-apply REF=infra-prod-YYYYMMDD-1
+       ```
+     - 원격 상태 파일(`gs://settlebook-coralstay-tfstate/settlebook/prod/default.tfstate`) 자체가 손상된 비상 시에만 버킷 객체 버전 관리(`versioning_enabled: true`, 소프트 삭제 7일)에서 과거 세대(`default.tfstate#<generation>`)를 내려받아 복원한다(인프라 구성 되돌리기 용도 금지).
+  5. `gh workflow run drift-check.yml --ref main` 재실행으로 `PLAN_RC: 0`, `AUDIT_RC: 0`, 고아 자원 누수 `$0.00 USD/월` 복귀를 확인합니다.
 
 ---
 
