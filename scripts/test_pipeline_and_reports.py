@@ -431,6 +431,11 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "Blameless Post-Mortem",
             "postmortems/PROCEDURE.md",
             "web_health",
+            "settlebook.webhooks.raw",
+            "run_outage_resilience_drills.py",
+            "유즈케이스 1: Valkey 캐시 사망",
+            "유즈케이스 2: Database (PostgreSQL 18) 사망",
+            "유즈케이스 3: Web Application Server (settlebook-api) 사망",
         ):
             self.assertIn(token, ir_text, f"incident-response.md missing serverless incident contract: {token}")
 
