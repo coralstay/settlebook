@@ -1,0 +1,174 @@
+# ---
+# title: .github/workflows/terraform-ref-rollback.yml
+# description: '이전 Terraform 인프라 Git 태그(infra-prod-*) 또는 커밋 해시 기준으로 읽기 전용 롤백 플랜 및 파괴적 변경 안전성 게이트를 평가하는 수동 워크플로'
+# authors: [coralstay, ai-antigravity]
+# license: Apache-2.0
+# status: draft
+# created_date: '2026-12-27'
+# updated_date: '2026-12-28'
+# ---
+
+name: Terraform Git-Tag Rollback Plan & Safety Gate (Read-Only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: "롤백 대상 인프라 기준점 태그(infra-prod-YYYYMMDD-N) 또는 40자 커밋 해시"
+        required: true
+        type: string
+      allow_non_protected_destroy:
+        description: "비보호 자원(예: 신규 경보 정책·IAM 멤버) 삭제 허용 여부 (Cloud SQL·VPC·시크릿·WIF 보호 자원은 항상 차단)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-ref-rollback-settlebook
+  cancel-in-progress: false
+
+env:
+  GCP_REGION: asia-northeast3
+  TFSTATE_PREFIX: settlebook/prod
+
+jobs:
+  rollback-plan-safety:
+    name: Read-Only Terraform Rollback Plan & Destructive Safety Gate
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TARGET_REF: ${{ inputs.target_ref }}
+      ALLOW_NON_PROTECTED_DESTROY: ${{ inputs.allow_non_protected_destroy && 'true' || 'false' }}
+    steps:
+      - name: Checkout main control scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate infrastructure rollback target_ref format (blocks app-prod-* and injection)
+        run: |
+          set -euo pipefail
+          VALIDATED_REF="$(python3 scripts/check_terraform_plan_safety.py --validate-ref "${TARGET_REF}")"
+          echo "VALIDATED_REF=${VALIDATED_REF}" >> "${GITHUB_ENV}"
+
+      - name: Verify required GCP read-only OIDC credentials are configured
+        env:
+          WIF_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          DRIFT_SA: ${{ secrets.GCP_DRIFT_SERVICE_ACCOUNT }}
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${WIF_PROVIDER}" ] || [ -z "${DRIFT_SA}" ] || [ -z "${PROJECT_ID}" ]; then
+            echo "::error::GCP OIDC 시크릿(GCP_WORKLOAD_IDENTITY_PROVIDER / GCP_DRIFT_SERVICE_ACCOUNT / GCP_PROJECT_ID)이 누락되었습니다."
+            exit 1
+          fi
+
+      - name: Checkout target infrastructure Git ref into isolated directory
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.VALIDATED_REF }}
+          path: .rollback-target
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation (Read-Only Drift SA)
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DRIFT_SERVICE_ACCOUNT }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.16.0"
+          terraform_wrapper: false
+
+      - name: Run read-only Terraform rollback plan and safety gate (-lock=false, never auto-apply)
+        env:
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          BILLING_ACCOUNT_ID: ${{ secrets.GCP_BILLING_ACCOUNT_ID }}
+          ALERT_EMAIL: ${{ secrets.GCP_ALERT_EMAIL }}
+          ALERT_WEBHOOK_URL: ${{ secrets.GCP_ALERT_WEBHOOK_URL }}
+          CAPACITY_TIER: ${{ vars.CAPACITY_TIER || 'tier0' }}
+          DB_TIER: ${{ vars.DB_TIER || 'db-f1-micro' }}
+          BUDGET_CURRENCY: ${{ vars.BUDGET_CURRENCY || 'KRW' }}
+          MONTHLY_BUDGET_AMOUNT: ${{ vars.MONTHLY_BUDGET_AMOUNT || '15000' }}
+          ENABLE_DEMO_PROFILE: ${{ vars.ENABLE_DEMO_PROFILE || 'true' }}
+          ENABLE_FRONTEND_CDN: ${{ vars.ENABLE_FRONTEND_CDN || 'false' }}
+          FRONTEND_CDN_HOST: ${{ vars.FRONTEND_CDN_HOST || '' }}
+          RESTRICT_INTERNAL_RUN_INVOKER: ${{ vars.RESTRICT_INTERNAL_RUN_INVOKER || 'false' }}
+          ENABLE_OTLP_EXPORT: ${{ vars.ENABLE_OTLP_EXPORT || 'false' }}
+          OTLP_ENDPOINT_URL: ${{ vars.OTLP_ENDPOINT_URL || '' }}
+          DB_DELETION_PROTECTION: ${{ vars.DB_DELETION_PROTECTION || 'false' }}
+          CLOUD_RUN_DELETION_PROTECTION: ${{ vars.CLOUD_RUN_DELETION_PROTECTION || 'false' }}
+          ERP_BASE_URL: ${{ vars.ERP_BASE_URL || '' }}
+          VALKEY_SHARD_COUNT_OVERRIDE: ${{ vars.VALKEY_SHARD_COUNT_OVERRIDE || '' }}
+          DB_DISK_SIZE_GB_OVERRIDE: ${{ vars.DB_DISK_SIZE_GB_OVERRIDE || '' }}
+          DB_READ_POOL_NODE_COUNT_OVERRIDE: ${{ vars.DB_READ_POOL_NODE_COUNT_OVERRIDE || '' }}
+        run: |
+          set -euo pipefail
+          TF_DIR=".rollback-target/infra/terraform"
+          if [ ! -d "${TF_DIR}" ]; then
+            echo "::error::대상 기준점(${VALIDATED_REF})에 infra/terraform 디렉터리가 없습니다."
+            exit 1
+          fi
+
+          TFSTATE_BUCKET="${PROJECT_ID}-tfstate"
+          terraform -chdir="${TF_DIR}" init -input=false \
+            -backend-config="bucket=${TFSTATE_BUCKET}" \
+            -backend-config="prefix=${TFSTATE_PREFIX}"
+
+          EXTRA_TF_VARS=()
+          if [ -n "${VALKEY_SHARD_COUNT_OVERRIDE}" ]; then
+            EXTRA_TF_VARS+=(-var="valkey_shard_count_override=${VALKEY_SHARD_COUNT_OVERRIDE}")
+          fi
+          if [ -n "${DB_DISK_SIZE_GB_OVERRIDE}" ]; then
+            EXTRA_TF_VARS+=(-var="db_disk_size_gb_override=${DB_DISK_SIZE_GB_OVERRIDE}")
+          fi
+          if [ -n "${DB_READ_POOL_NODE_COUNT_OVERRIDE}" ]; then
+            EXTRA_TF_VARS+=(-var="db_read_pool_node_count_override=${DB_READ_POOL_NODE_COUNT_OVERRIDE}")
+          fi
+
+          PLAN_FILE="${RUNNER_TEMP}/rollback.tfplan"
+          PLAN_JSON="${RUNNER_TEMP}/rollback-plan.json"
+          set +e
+          terraform -chdir="${TF_DIR}" plan -detailed-exitcode -lock=false -input=false -no-color \
+            -out="${PLAN_FILE}" \
+            -var="project_id=${PROJECT_ID}" \
+            -var="region=${GCP_REGION}" \
+            -var="deploy_mode=serverless" \
+            -var="capacity_tier=${CAPACITY_TIER}" \
+            -var="db_tier=${DB_TIER}" \
+            -var="enable_demo_profile=${ENABLE_DEMO_PROFILE}" \
+            -var="enable_frontend_cdn=${ENABLE_FRONTEND_CDN}" \
+            -var="frontend_cdn_host=${FRONTEND_CDN_HOST}" \
+            -var="restrict_internal_run_invoker=${RESTRICT_INTERNAL_RUN_INVOKER}" \
+            -var="enable_otlp_export=${ENABLE_OTLP_EXPORT}" \
+            -var="otlp_endpoint_url=${OTLP_ENDPOINT_URL}" \
+            -var="db_deletion_protection=${DB_DELETION_PROTECTION}" \
+            -var="cloud_run_deletion_protection=${CLOUD_RUN_DELETION_PROTECTION}" \
+            -var="erp_base_url=${ERP_BASE_URL}" \
+            -var="tfstate_bucket=${TFSTATE_BUCKET}" \
+            -var="billing_account_id=${BILLING_ACCOUNT_ID}" \
+            -var="budget_currency=${BUDGET_CURRENCY}" \
+            -var="monthly_budget_amount=${MONTHLY_BUDGET_AMOUNT}" \
+            -var="alert_email=${ALERT_EMAIL}" \
+            -var="alert_webhook_url=${ALERT_WEBHOOK_URL}" \
+            "${EXTRA_TF_VARS[@]}"
+          PLAN_RC=$?
+          set -e
+
+          if [ "${PLAN_RC}" -ne 0 ] && [ "${PLAN_RC}" -ne 2 ]; then
+            echo "::error::Terraform 롤백 플랜 실행 중 오류가 발생했습니다(exit ${PLAN_RC})."
+            exit "${PLAN_RC}"
+          fi
+
+          terraform -chdir="${TF_DIR}" show -json "${PLAN_FILE}" > "${PLAN_JSON}"
+          SAFETY_ARGS=(--plan-json "${PLAN_JSON}" --target-ref "${VALIDATED_REF}" --step-summary "${GITHUB_STEP_SUMMARY}" --json)
+          if [ "${ALLOW_NON_PROTECTED_DESTROY}" = "true" ]; then
+            SAFETY_ARGS+=(--allow-destructive)
+          fi
+          python3 scripts/check_terraform_plan_safety.py "${SAFETY_ARGS[@]}"

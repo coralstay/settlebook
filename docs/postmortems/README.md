@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-27'
-updated_date: '2026-12-27'
+updated_date: '2026-12-28'
 ---
 
 # Settlebook 비난 없는 사후 회고 (`docs/postmortems/`)
@@ -25,6 +25,6 @@ updated_date: '2026-12-27'
 
 | 날짜 | 이슈 | 심각도 | 사건 제목 | 상태 | 문서 |
 | :---: | :---: | :---: | :--- | :---: | :--- |
-| `2026-12-27` | `#94` | `SEV-3 -> SEV-2` | Terraform 미적용 드리프트(5 add / 7 change), 구 Cloud Run 리비전 정체(`/.well-known/jwks.json` 404), Cloud Run Google Frontend `/healthz` 예약 경로 차단 | 코드 수정 완료 · 클라우드 적용/종료 대기 | [2026-12-27-issue-94-terraform-drift-and-gfe-healthz-probe.md](2026-12-27-issue-94-terraform-drift-and-gfe-healthz-probe.md) |
+| `2026-12-27` | `#94` | `SEV-3 -> SEV-2` | Terraform 미적용 드리프트(5 add / 7 change), 구 Cloud Run 리비전 정체(`/.well-known/jwks.json` 404), Cloud Run Google Frontend `/healthz` 예약 경로 차단 및 PG 18 `statement_timeout` 플래그 오류 | 종료 (`CLOSED` · `5/5 PASS`) | [2026-12-27-issue-94-terraform-drift-and-gfe-healthz-probe.md](2026-12-27-issue-94-terraform-drift-and-gfe-healthz-probe.md) |
 | `2026-12-23` | `#70` | `SEV-3` | 일간 Terraform 드리프트 감지(`PLAN_RC=2, AUDIT_RC=0`) | 종료 (`CLOSED`) | GitHub Issue `#70` 댓글 기록 (단순 `SEV-3` 드리프트, `run 51271200212` `PLAN_RC=0` 복구) |
 | `2026-12-20` | `#61` | `SEV-2` | `canary-watchdog.yml` 콜드 스타트 비대칭(`p95 8.95x`) 카나리 자동 롤백 | 종료 (`CLOSED`) | GitHub Issue `#61` 댓글 기록 (런북 시나리오 1 교훈 반영 완료) |
