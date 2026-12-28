@@ -89,6 +89,162 @@ flowchart TD
 
 ---
 
+## 2.5 3대 핵심 장애(Valkey · Database · Web Application Server) 유즈케이스 다이어그램 및 무손실 복구 흐름
+
+> **새벽 3시에 자다가 깨어 봐도 10초 안에 판단할 수 있도록**, 배달 플랫폼 3사 웹훅 입구부터 `settlebook-web` 무상태 엣지·`Google Cloud Pub/Sub` 7일 내구 버퍼(`$0.00/월`, 월 10 GiB 무료 구간)·`settlebook-api`·`Valkey 8`·`PostgreSQL 18`까지 3대 핵심 계층이 각각 사망했을 때의 동작과 자동 복구 경로를 유즈케이스·시퀀스 다이어그램으로 고정합니다.
+
+### 전체 유즈케이스 맵: 어느 계층이 죽어도 배달 주문 원문 유실 0건
+
+```mermaid
+flowchart LR
+    PLAT["배달 플랫폼 3사 (배민 · 쿠팡이츠 · 요기요)"]
+    OPS["운영자 콘솔 브라우저"]
+    EDGE["settlebook-web 무상태 엣지 (DB·비밀키 무의존 · 256KiB · +-5분 검사)"]
+    PUBSUB["Google Cloud Pub/Sub (settlebook.webhooks.raw · 7일 보존 · $0/월)"]
+    DLT["Dead-Letter Topic (settlebook.webhooks.raw.dlt · 5회 실패 시 격리)"]
+
+    PLAT -->|"1. 서명 웹훅 POST /webhooks/*/events"| EDGE
+    EDGE -->|"2. 원문 바이트 Base64 봉투 적재 후 HTTP 202 즉시 응답"| PUBSUB
+    PUBSUB -.->|"서명된 기형 전문 5회 실패 시 법의학 격리"| DLT
+
+    subgraph UC1["유즈케이스 1: Valkey 캐시 사망"]
+        direction TB
+        V1["Valkey 연결 끊김 감지"] --> V2["Fail-Open 즉시 전환 (HTTP 5xx 0건)"]
+        V2 --> V3["InFlightReadCoalescer 단일 비행 병합"]
+        V3 --> V4["PostgreSQL 18 읽기 직행 (1초 타임아웃 보호)"]
+        V4 --> V5["Valkey 복구 시 세대 번호 재동기화 · 오차 0원"]
+    end
+
+    subgraph UC2["유즈케이스 2: Database (PostgreSQL 18) 사망"]
+        direction TB
+        D1["DB 중단 중에도 settlebook-web HTTP 202 정상 수신"] --> D2["settlebook-api 소비 시도 시 NACK / HTTP 503 반환"]
+        D2 --> D3["Pub/Sub 지수 백오프(10초~600초) 7일간 안전 보관"]
+        D3 --> D4["PostgreSQL 18 재기동 및 연결 풀 자동 회복"]
+        D4 --> D5["자동 드레인 · 원문 HMAC 재검증 · 복합 유니크 멱등 적재 (유실 0건 · 중복 0건)"]
+    end
+
+    subgraph UC3["유즈케이스 3: Web Application Server (settlebook-api) 사망"]
+        direction TB
+        W1["settlebook-api 프로세스 사망 (Connection Refused)"] --> W2["settlebook-web 무상태 엣지 정상 가동 · HTTP 202 보존"]
+        W2 --> W3["Pub/Sub 토픽에 원문 무손실 누적 (최대 7일)"]
+        W3 --> W4["settlebook-api 재기동 또는 Cloud Run OIDC Push 자동 기동"]
+        W4 --> W5["자동 드레인 · 복식부기 기장 · 3자 대사 MATCHED (오차 0원)"]
+    end
+
+    OPS -->|"허용 4종 설정/마감월 조회"| UC1
+    PUBSUB -->|"Pull 구독 또는 OIDC Push /internal/pubsub/webhooks/raw"| UC2
+    PUBSUB -->|"Pull 구독 또는 OIDC Push /internal/pubsub/webhooks/raw"| UC3
+```
+
+### 유즈케이스 1 상세 시퀀스: Valkey 캐시 사망 시 (Fail-Open + Single-Flight 보호)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Operator as 운영자 콘솔
+    participant Api as settlebook-api
+    participant Valkey as Valkey 8 캐시
+    participant Coalescer as InFlightReadCoalescer
+    participant DB as PostgreSQL 18
+
+    Note over Valkey: 장애 발생 — Valkey 컨테이너/노드 강제 종료
+    Operator->>Api: GET 설정·규칙·마감월 조회 (또는 금융 원장 조회)
+    Api->>Valkey: MGET 세대번호 + 캐시값 조회 (타임아웃 150ms)
+    Valkey--xApi: Connection Refused / Timeout
+    Note over Api: Fail-Open 동작 — 예외를 500으로 전파하지 않음
+    Api->>Coalescer: 동일 키 동시 요청 1건으로 병합 (스탬피드 차단)
+    Coalescer->>DB: 읽기 전용 조회 (statement_timeout 1,000ms)
+    DB-->>Coalescer: 정본 데이터 반환
+    Coalescer-->>Api: 결과 공유 반환
+    Api-->>Operator: HTTP 200 OK (Cache-Status: bypass/miss, HTTP 5xx 0건)
+    Note over Valkey: Valkey 재기동 완료
+    Api->>DB: 다음 조회 시 V21 8B 세대 번호 기준 재동기화
+    Note over Api,DB: 구데이터 오염 0건 · 3자 대사 오차 0원
+```
+
+### 유즈케이스 2 상세 시퀀스: Database (PostgreSQL 18) 사망 시 (Pub/Sub 7일 내구 버퍼)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Platform as 배달 플랫폼 3사
+    participant Edge as settlebook-web 무상태 엣지
+    participant PubSub as Google Cloud Pub/Sub (7일 보존)
+    participant Api as settlebook-api 소비자
+    participant DB as PostgreSQL 18
+
+    Note over DB: 장애 발생 — PostgreSQL 18 중지 또는 네트워크 단절
+    Platform->>Edge: POST /webhooks/{platform}/events (서명 + 원문 JSON)
+    Note over Edge: DB/비밀키 무의존 검사 (플랫폼 · 256KiB · +-5분 시각 오차)
+    Edge->>PubSub: 원문 바이트 Base64 + receivedAtEpochSeconds 발행
+    PubSub-->>Edge: messageId 영속 확인
+    Edge-->>Platform: HTTP 202 Accepted (status=BUFFERED, 주문 유실 0건)
+
+    PubSub->>Api: 원시 봉투 전달 (Pull 또는 OIDC Push)
+    Api->>DB: 테넌트 비밀키 조회 시도
+    DB--xApi: Connection Refused (DataAccessException)
+    Api-->>PubSub: NACK / HTTP 503 Retry-After: 2 (지수 백오프 10s~600s 대기)
+
+    Note over DB: PostgreSQL 18 복구 완료 (수 분 ~ 수 시간 경과)
+    PubSub->>Api: 보관 중이던 원시 봉투 자동 재전달
+    Note over Api: 엣지 수신 오차(+-5분) + 보존 기간(<=7일) + 원문 바이트 HMAC 재검증
+    Api->>DB: 멱등 키(tenant+platform+eventId+date) 원장·아웃박스 원자 기록
+    DB-->>Api: COMMIT (중복 재전달 시 DUPLICATE_IGNORED)
+    Api-->>PubSub: ACK / HTTP 204 No Content
+    Note over Api,DB: 주문 유실 0건 · 중복 0건 · 3자 대사 discrepancyKrw = 0
+```
+
+### 유즈케이스 3 상세 시퀀스: Web Application Server (`settlebook-api`) 사망 시 (무상태 엣지 격리)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Platform as 배달 플랫폼 3사
+    participant Edge as settlebook-web 무상태 엣지
+    participant PubSub as Google Cloud Pub/Sub (7일 보존)
+    participant Api as settlebook-api (WAS)
+    participant DB as PostgreSQL 18
+
+    Note over Api: 장애 발생 — settlebook-api 프로세스 크래시 또는 배포 실패로 중단
+    Platform->>Edge: POST /webhooks/{platform}/events (배민·쿠팡이츠·요기요)
+    Edge->>PubSub: 원시 웹훅 봉투 즉시 영속화
+    PubSub-->>Edge: messageId 영속 확인
+    Edge-->>Platform: HTTP 202 Accepted (status=BUFFERED)
+    Note over PubSub: settlebook-api 사망 중에도 원문 100% 보존
+
+    Note over Api: settlebook-api 재기동 (또는 Cloud Run OIDC Push 자동 기동)
+    PubSub->>Api: 누적 원시 웹훅 일괄 드레인 (Pull / OIDC Push)
+    Api->>DB: HMAC 재검증 -> 불변 복식부기 원장 · 아웃박스 원자 기장
+    DB-->>Api: COMMIT 완료
+    Api-->>PubSub: ACK / HTTP 204 No Content
+    Note over Api,DB: 재기동 후 자동 복구 완료 · 주문 유실 0건 · 오차 0원
+```
+
+### 새벽 3시 10초 즉답표 (3대 핵심 장애 대응 기준)
+
+| 장애 계층 | 배달사·사용자 체감 | 자동 방어선 (사람 개입 전) | 운영자 1차 확인 명령 | 복구 완료 판정 |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Valkey 사망** | 정상 응답 유지(지연 소폭 상승), `HTTP 5xx 0건` | Fail-Open + `InFlightReadCoalescer` + `1,000ms` DB 읽기 타임아웃 | `GET /api/v1/reconciliations/run` 및 Valkey 인스턴스 상태 확인 | Valkey 복구 후 캐시 적중률 회복 · `discrepancyKrw = 0` |
+| **2. Database 사망** | 웹훅 `HTTP 202 BUFFERED` 정상 수신, 콘솔 읽기 `503 Retry-After: 2` | `settlebook-web` 무상태 엣지 → `Google Cloud Pub/Sub` 7일 적재 + NACK 지수 백오프 | `gcloud sql instances describe settlebook-pg-9623ed` · Pub/Sub 미확인 메시지 수(`num_undelivered_messages`) 확인 | DB 복구 후 미확인 메시지 `0`건 · `discrepancyKrw = 0` |
+| **3. WAS (`settlebook-api`) 사망** | 웹훅 `HTTP 202 BUFFERED` 정상 수신, 콘솔 API `503` | `settlebook-web` 무상태 엣지 → `Google Cloud Pub/Sub` 7일 적재 + `rollout-control.yml` 10초 롤백 | `gh workflow run rollout-control.yml --ref main -f action=rollback -f tier=api` | `settlebook-api` 기동 후 자동 드레인 완료 · 유실 `0`건 · `discrepancyKrw = 0` |
+
+### 실측 훈련 결과 (2026-12-28 06:03 UTC, [latest.json](../reports/outage-drills/latest.json), `verdict=PASS`)
+
+| 훈련 | 장애 주입 방법 | 장애 중 응답 | 복구 후 결과 | 3자 대사 |
+| :--- | :--- | :--- | :--- | :--- |
+| Valkey 사망 | `docker stop` Valkey 컨테이너 | 설정 조회 5/5 `HTTP 200`, `HTTP 5xx 0건` | Valkey 재기동 후 `HTTP 200` | `discrepancyKrw = 0` |
+| Database 사망 | `docker stop` PostgreSQL 18 컨테이너 | 콘솔 조회 `HTTP 503`, 웹훅 5/5 `HTTP 202 BUFFERED` | 5/5 주문 복구, 드레인 `3.05초`, 중복 재전송 1건 무시 | `MATCHED`, `discrepancyKrw = 0` |
+| WAS 사망 | `settlebook-api` 프로세스 `SIGTERM` 종료 | API 연결 불가 확인, 웹훅 5/5 `HTTP 202 BUFFERED` | 재기동 후 5/5 주문 복구, 드레인 `1.60초` | `MATCHED`, `discrepancyKrw = 0` |
+
+- 훈련 스택: `postgres:18-alpine`, `valkey/valkey:8-alpine`, Google Cloud Pub/Sub 에뮬레이터, `external-simulator`(외부 회계 시스템 모의), `settlebook-api` 실행 파일, `settlebook-web` 단독 실행 서버.
+- 한계: 로컬 Docker 기준 실측이며 Cloud Run OIDC Push 경로는 Terraform 테스트와 통합 테스트로 별도 검증한다. 장애 지속 시간은 수 초 단위로, 7일 보존 한계 근처의 장시간 장애는 통합 테스트(+2시간 지연 복구 시나리오)로 대체 검증한다.
+
+- **자동 재현·검증 명령**:
+  - Testcontainers 통합 검증: `./backend/gradlew -p backend :settlebook-api:test --tests '*OutageResilienceAndPubSubRawBufferIntegrationTest*'`
+  - 실제 Docker 컨테이너 강제 종료(`Valkey` 중지 · `PostgreSQL 18` 중지 · `settlebook-api` 프로세스 종료) 3대 장애 훈련: `python3 scripts/run_outage_resilience_drills.py --output docs/reports/outage-drills/latest.json`
+
+---
+
 ## 3. 6대 핵심 장애 시나리오별 표준 대응 절차
 
 ### 시나리오 1. `Google Cloud Run v2` 배포 이상 (카나리 퇴행 · 블루-그린 전환 이상 · `HTTP 5xx` 급증)

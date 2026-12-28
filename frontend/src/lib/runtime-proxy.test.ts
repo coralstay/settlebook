@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-27'
+// updated_date: '2026-12-28'
 // ---
 // [왜] Cloud Run·GKE·로컬 환경 변수가 달라져도 경로 누락, 이중 슬래시, 잘못된 스킴 주입, 비허용 경로 프록시 오류가 없음을 보장해야 한다.
 // [동작] normalizeOrigin과 resolveRuntimeProxyTarget에 정상 HTTPS URL, 후행 슬래시, 빈 문자열, 잘못된 스킴,
@@ -121,6 +121,15 @@ describe("resolveRuntimeProxyTarget", () => {
       expect(resolveRuntimeProxyTarget(traversalPath, "", cloudRunEnv)).toBeNull();
     }
     expect(hasDisallowedProxyPathSyntax("/api/v1/orders/123")).toBe(false);
+  });
+
+  it("keeps /webhooks/{platform}/events local when WEBHOOK_PUBSUB_INGEST_ENABLED is true", () => {
+    const bufferedEnv = { ...cloudRunEnv, WEBHOOK_PUBSUB_INGEST_ENABLED: "true" };
+    expect(resolveRuntimeProxyTarget("/webhooks/baemin_sim/events", "", bufferedEnv)).toBeNull();
+    expect(resolveRuntimeProxyTarget("/webhooks/coupang_eats_sim/events", "", bufferedEnv)).toBeNull();
+    expect(
+      resolveRuntimeProxyTarget("/webhooks/baemin_sim/events", "", cloudRunEnv)?.toString(),
+    ).toBe("https://settlebook-api-prod.a.run.app/webhooks/baemin_sim/events");
   });
 
   it("defaults simulator mutation auth to fail-closed unless explicitly set to false", () => {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-25'
+// updated_date: '2026-12-28'
 // ---
 // [왜] security.application 서비스가 Spring Boot @ConfigurationProperties 바인딩 객체(security.infra.config)에
 //   직접 결합하지 않도록 읽기 전용 설정 접근 계약을 security.domain에 정의한다.
@@ -30,4 +30,6 @@ public interface SecuritySettings {
 	boolean refreshCookieSecure();
 
 	String refreshCookieSameSite();
+
+	Duration webhookMaxClockSkew();
 }

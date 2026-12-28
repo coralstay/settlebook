@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-27'
+// updated_date: '2026-12-28'
 // ---
 // [왜] Cloud Run 서버리스 환경에서 settlebook-web 단일 진입점이 내부 settlebook-api·external-simulator로
 //   요청을 전달할 때, /sim/* 쓰기 관리자 인증, 비공개 IAM(roles/run.invoker)용 X-Serverless-Authorization ID 토큰 주입,
@@ -286,6 +286,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     INTERNAL_SIM_URL: process.env.INTERNAL_SIM_URL,
     SIM_MUTATION_REQUIRE_AUTH: process.env.SIM_MUTATION_REQUIRE_AUTH,
     INTERNAL_IAM_AUTH_ENABLED: process.env.INTERNAL_IAM_AUTH_ENABLED,
+    WEBHOOK_PUBSUB_INGEST_ENABLED: process.env.WEBHOOK_PUBSUB_INGEST_ENABLED,
   };
   const target = resolveRuntimeProxyTarget(request.nextUrl.pathname, request.nextUrl.search, runtimeEnv);
   return target !== null ? handleProxiedRequest(request, target, runtimeEnv) : attachNonceCspResponse(request);

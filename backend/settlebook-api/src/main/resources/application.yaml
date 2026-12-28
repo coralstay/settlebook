@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-27'
+# updated_date: '2026-12-28'
 # ---
 
 spring:
@@ -135,8 +135,17 @@ settlebook:
     inline-flush: ${SETTLEBOOK_OUTBOX_INLINE_FLUSH:false}
   pubsub:
     voucher-subscription: ${SETTLEBOOK_PUBSUB_VOUCHER_SUB:settlebook.vouchers.created.sub}
+    raw-webhook-subscription: ${SETTLEBOOK_PUBSUB_RAW_WEBHOOK_SUB:settlebook.webhooks.raw.sub}
+    max-buffer-retention-hours: ${SETTLEBOOK_PUBSUB_MAX_BUFFER_RETENTION_HOURS:168}
+    push-auth-mode: ${SETTLEBOOK_PUBSUB_PUSH_AUTH_MODE:disabled}
+    push-verification-token: ${SETTLEBOOK_PUBSUB_PUSH_VERIFICATION_TOKEN:}
+    push-expected-service-account: ${SETTLEBOOK_PUBSUB_PUSH_EXPECTED_SA:}
+    push-expected-audience: ${SETTLEBOOK_PUBSUB_PUSH_EXPECTED_AUDIENCE:}
+    push-google-jwks-uri: ${SETTLEBOOK_PUBSUB_PUSH_GOOGLE_JWKS_URI:https://www.googleapis.com/oauth2/v3/certs}
     subscriber:
       enabled: ${SETTLEBOOK_PUBSUB_SUBSCRIBER_ENABLED:false}
+    raw-webhook-subscriber:
+      enabled: ${SETTLEBOOK_PUBSUB_RAW_WEBHOOK_SUBSCRIBER_ENABLED:false}
   erp:
     base-url: ${SETTLEBOOK_ERP_BASE_URL:http://localhost:8081}
     connect-timeout: 3s

@@ -7,21 +7,21 @@
   "live_app_url": "https://settlebook-web-nwdgfa6bwq-du.a.run.app",
   "pages_url": "https://coralstay.github.io/settlebook/",
   "counts": {
-    "backend_java_main": 327,
-    "backend_java_test": 77,
+    "backend_java_main": 335,
+    "backend_java_test": 78,
     "flyway_migrations": 22,
     "simulator_java_files": 20,
-    "frontend_src_files": 297,
+    "frontend_src_files": 301,
     "frontend_e2e_files": 15,
-    "frontend_files": 312,
+    "frontend_files": 316,
     "terraform_files": 18,
     "deploy_files": 29,
     "loadtest_files": 6,
-    "script_files": 51,
-    "infra_scripts_files": 104,
+    "script_files": 53,
+    "infra_scripts_files": 106,
     "core_java_files": 50,
-    "persistence_files": 133,
-    "security_caching_files": 153,
+    "persistence_files": 137,
+    "security_caching_files": 157,
     "adr_files": 8,
     "openapi_paths": 76,
     "openapi_operations": 82,
@@ -276,7 +276,7 @@
       ],
       "verify_cmd": "./backend/gradlew -p backend :settlebook-api:test --tests '*ArchitectureBoundaryTest*'",
       "limit": "키셋 탐색은 임의 페이지 점프 미지원; 신규 월 진입 전 파티션 자동 생성(V9) 유지 필수",
-      "file_count": 133,
+      "file_count": 137,
       "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/application/TenantTransactionExecutor.java"
     },
     {
@@ -301,7 +301,7 @@
       ],
       "verify_cmd": "./backend/gradlew -p backend :settlebook-api:test --tests '*SecurityAndFinancialHardeningCycle2IntegrationTest*'",
       "limit": "Tier 0($0~$10/월)은 V21 8B 에포크로 운영하며 유료 Memorystore Valkey·Cloud CDN은 Tier 1 전환 시 활성화",
-      "file_count": 153,
+      "file_count": 157,
       "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/TwoTierCacheService.java"
     },
     {
@@ -349,7 +349,7 @@
       ],
       "verify_cmd": "npm --prefix frontend run verify",
       "limit": "브라우저 E2E는 모킹 API 기반 standalone 빌드 검증; 실클라우드 라이브 E2E는 별도 합성 트래픽 워크플로 수행",
-      "file_count": 312,
+      "file_count": 316,
       "github_url": "https://github.com/coralstay/settlebook/blob/main/frontend/src/proxy.ts"
     },
     {
@@ -373,7 +373,7 @@
       ],
       "verify_cmd": "make gcp-validate && make test-pricing && make site-check",
       "limit": "월 실부담 $10 상한 준수를 위해 단일 존 db-f1-micro·min=0 유지(상용 고가용성 전환 시 별도 승인)",
-      "file_count": 104,
+      "file_count": 106,
       "github_url": "https://github.com/coralstay/settlebook/blob/main/infra/terraform/cloudrun.tf"
     }
   ],

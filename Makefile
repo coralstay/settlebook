@@ -15,7 +15,7 @@ ARGS ?=
 DOCSYNC_BIN ?= $(firstword $(wildcard ../bin/docsync ../../bin/docsync) docsync)
 CANARY_LAB_DIR ?= $(firstword $(wildcard ../canary-rollout-lab ../../canary-rollout-lab))
 
-.PHONY: help hooks lint security gcp-validate pricing cost test-pricing verify-cost report report-check ops-report ops-report-check docsync-sync docsync-check tech-stack tech-stack-check tech-links-check deploy-status rollout-status rollout-advance rollout-rollback infra-tag infra-rollback-plan infra-rollback-apply sql-guard branch-protection-check experiment experiment-compare experiment-report experiment-report-check tenant-ab-reports site site-check
+.PHONY: help hooks lint security gcp-validate pricing cost test-pricing verify-cost report report-check ops-report ops-report-check docsync-sync docsync-check tech-stack tech-stack-check tech-links-check deploy-status rollout-status rollout-advance rollout-rollback infra-tag infra-rollback-plan infra-rollback-apply sql-guard branch-protection-check experiment experiment-compare experiment-report experiment-report-check tenant-ab-reports site site-check outage-drills
 
 help: ## 사용 가능한 타깃 목록 출력
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-20s %s\n", $$1, $$2}'
@@ -125,3 +125,6 @@ site: ## GitHub Pages 정적 쇼케이스 데이터(docs/data.json · docs/data.
 
 site-check: ## GitHub Pages 정적 웹 보안(OWASP ASVS)·상대 링크·경로 비유출·정본 동기화 엄격 검증
 	PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/build_site.py --check --strict --json
+
+outage-drills: ## 실제 Docker PostgreSQL 18·Valkey 8·Pub/Sub·API·Web 3대 장애(Valkey/DB/WAS 사망) 무손실 훈련 실행
+	python3 scripts/run_outage_resilience_drills.py --output docs/reports/outage-drills/latest.json $(ARGS)

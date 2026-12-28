@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "verdict": "PASS",
+  "failed_checks": [],
+  "drills": {
+    "valkey_outage": {
+      "passed": true,
+      "warm_read_status": 200,
+      "fail_open_read_statuses": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ],
+      "http_5xx_count": 0,
+      "recovered_read_status": 200,
+      "reconciliation_discrepancy_krw": 0
+    },
+    "database_outage": {
+      "passed": true,
+      "db_down_api_status": 503,
+      "webhooks_sent_during_outage": 5,
+      "edge_http_202_count": 5,
+      "duplicate_redelivery_edge_status": 202,
+      "orders_recovered_after_db_restart": 5,
+      "drain_elapsed_seconds": 3.05,
+      "reconciliation_status": "MATCHED",
+      "reconciliation_settle_seconds": 0.1,
+      "reconciliation_discrepancy_krw": 0
+    },
+    "was_outage": {
+      "passed": true,
+      "was_confirmed_unreachable": true,
+      "webhooks_sent_during_outage": 5,
+      "edge_http_202_count": 5,
+      "orders_recovered_after_was_restart": 5,
+      "drain_elapsed_seconds": 1.6,
+      "reconciliation_status": "MATCHED",
+      "reconciliation_settle_seconds": 0.14,
+      "reconciliation_discrepancy_krw": 0
+    }
+  },
+  "executed_at_utc": "2026-12-28T06:03:31Z",
+  "stack": {
+    "postgres_image": "postgres:18-alpine",
+    "valkey_image": "valkey/valkey:8-alpine",
+    "pubsub_image": "gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators",
+    "edge_gateway": "settlebook-web (Next.js standalone, WEBHOOK_PUBSUB_INGEST_ENABLED=true)",
+    "api_runtime": "settlebook-api (Java 25 JVM, PubSubRawWebhookSubscriber)"
+  }
+}

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-27'
+// updated_date: '2026-12-28'
 // ---
 // [왜] next.config.ts rewrites()는 Docker 이미지 빌드 시점의 환경 변수를 고정하므로, 단일 불변 컨테이너 이미지를
 //   Cloud Run dev·prod·GKE·로컬에서 재빌드 없이 재사용하려면 요청 시점에 INTERNAL_API_URL·INTERNAL_SIM_URL을 읽어야 한다.
@@ -23,6 +23,7 @@ export interface RuntimeProxyEnv {
   readonly INTERNAL_SIM_URL?: string | undefined;
   readonly SIM_MUTATION_REQUIRE_AUTH?: string | undefined;
   readonly INTERNAL_IAM_AUTH_ENABLED?: string | undefined;
+  readonly WEBHOOK_PUBSUB_INGEST_ENABLED?: string | undefined;
 }
 
 const READ_ONLY_HTTP_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -33,6 +34,7 @@ const LEGACY_LAB_REDIRECT_TARGETS: Readonly<Record<string, string>> = {
   "/simulator": "/labs/simulator",
 };
 const PATH_TRAVERSAL_PATTERN = /(?:^|\/)\.\.(?:[;/]|$)|[;\\]|%2e|%2f|%5c|%3b|%00/i;
+const BUFFERED_WEBHOOK_EVENT_PATH_PATTERN = /^\/webhooks\/[A-Za-z0-9_-]+\/events$/;
 const INVALID_HOST_CHARS = /[\s/@,]/;
 
 function hasAsciiControlCharacter(value: string): boolean {
@@ -64,6 +66,14 @@ export function isSimulatorMutationAuthRequired(env: RuntimeProxyEnv): boolean {
 
 export function isInternalIamAuthEnabled(env: RuntimeProxyEnv): boolean {
   return (env.INTERNAL_IAM_AUTH_ENABLED ?? "").trim().toLowerCase() === "true";
+}
+
+export function isWebhookPubSubIngestEnabled(env: RuntimeProxyEnv): boolean {
+  return (env.WEBHOOK_PUBSUB_INGEST_ENABLED ?? "").trim().toLowerCase() === "true";
+}
+
+export function isBufferedWebhookEventPath(pathname: string): boolean {
+  return BUFFERED_WEBHOOK_EVENT_PATH_PATTERN.test(pathname);
 }
 
 export function isAllowedSimulatorAdminRole(role: unknown): boolean {
@@ -190,8 +200,12 @@ export function resolveRuntimeProxyTarget(
   search: string,
   env: RuntimeProxyEnv,
 ): URL | null {
-  // Keep local Next.js App Router Route Handlers (/api/labs/grpc/*) inside settlebook-web
-  if (hasDisallowedProxyPathSyntax(pathname) || matchesPrefix(pathname, "/api/labs/grpc")) {
+  // Keep local Next.js App Router Route Handlers (/api/labs/grpc/* and buffered /webhooks/*/events) inside settlebook-web
+  if (
+    hasDisallowedProxyPathSyntax(pathname) ||
+    matchesPrefix(pathname, "/api/labs/grpc") ||
+    (isWebhookPubSubIngestEnabled(env) && isBufferedWebhookEventPath(pathname))
+  ) {
     return null;
   }
   const matchedApiPrefix = findMatchedApiPrefix(pathname);

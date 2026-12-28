@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-26'
+// updated_date: '2026-12-28'
 // ---
 // [왜] 외부 배달 플랫폼 웹훅(/webhooks/**), OpenAPI 문서(/v3/api-docs/**), 콘솔 REST API(/api/v1/**)는
 //   서로 다른 인증 수단과 콘텐츠 보안 정책을 요구하므로 3개 필터 체인으로 격리하고, 모든 응답에 OWASP·KISA 기준
@@ -25,6 +25,7 @@ import com.settlebook.api.security.infra.filter.JwtTenantContextFilter;
 import com.settlebook.api.security.infra.config.RateLimitProperties;
 import com.settlebook.api.security.infra.config.SecurityProperties;
 import com.settlebook.api.security.application.WebhookCredentialResolver;
+import com.settlebook.api.security.infra.filter.PubSubPushAuthenticationFilter;
 import com.settlebook.api.security.infra.filter.WebhookSignatureVerificationFilter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
@@ -108,6 +109,33 @@ public class SecurityConfig {
 		FilterRegistrationBean<JwtTenantContextFilter> registration = new FilterRegistrationBean<>(jwtTenantContextFilter);
 		registration.setEnabled(false);
 		return registration;
+	}
+
+	@Bean
+	@Order(0)
+	SecurityFilterChain pubSubPushSecurityFilterChain(
+		HttpSecurity http,
+		@Value("${settlebook.pubsub.push-auth-mode:disabled}") String pushAuthMode,
+		@Value("${settlebook.pubsub.push-verification-token:}") String pushVerificationToken,
+		@Value("${settlebook.pubsub.push-expected-service-account:}") String pushExpectedServiceAccount,
+		@Value("${settlebook.pubsub.push-expected-audience:}") String pushExpectedAudience,
+		@Value("${settlebook.pubsub.push-google-jwks-uri:https://www.googleapis.com/oauth2/v3/certs}") String googleJwksUri
+	) throws Exception {
+		var pubSubPushFilter = new PubSubPushAuthenticationFilter(
+			pushAuthMode,
+			pushVerificationToken,
+			pushExpectedServiceAccount,
+			pushExpectedAudience,
+			googleJwksUri
+		);
+		return http
+			.securityMatcher("/internal/pubsub/**")
+			.csrf(csrf -> csrf.disable())
+			.headers(headers -> applyCommonHardeningHeaders(headers, STRICT_API_CSP, true))
+			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+			.addFilterBefore(pubSubPushFilter, UsernamePasswordAuthenticationFilter.class)
+			.authorizeHttpRequests(auth -> auth.anyRequest().hasRole("PUBSUB_PUSH"))
+			.build();
 	}
 
 	@Bean

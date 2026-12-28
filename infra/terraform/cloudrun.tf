@@ -28,6 +28,7 @@ locals {
     : "INGRESS_TRAFFIC_ALL"
   )
   normalized_otlp_endpoint = trimsuffix(var.otlp_endpoint_url, "/")
+  api_deterministic_url    = "https://settlebook-api-${data.google_project.current.number}.${var.region}.run.app"
 }
 
 resource "google_cloud_run_v2_service" "simulator" {
@@ -73,7 +74,7 @@ resource "google_cloud_run_v2_service" "simulator" {
 
       env {
         name  = "SIMULATOR_TARGET_API_BASE_URL"
-        value = "https://settlebook-api-${data.google_project.current.number}.${var.region}.run.app"
+        value = local.api_deterministic_url
       }
       env {
         name  = "SIMULATOR_INTERNAL_IAM_AUTH_ENABLED"
@@ -309,6 +310,17 @@ resource "google_cloud_run_v2_service" "api" {
           value = env.value.value
         }
       }
+      dynamic "env" {
+        for_each = local.enable_raw_webhook_pubsub_buffer ? [
+          { name = "SETTLEBOOK_PUBSUB_PUSH_AUTH_MODE", value = "google_oidc" },
+          { name = "SETTLEBOOK_PUBSUB_PUSH_EXPECTED_SA", value = google_service_account.pubsub_push_invoker[0].email },
+          { name = "SETTLEBOOK_PUBSUB_PUSH_EXPECTED_AUDIENCE", value = local.api_deterministic_url },
+        ] : []
+        content {
+          name  = env.value.name
+          value = env.value.value
+        }
+      }
 
       env {
         name = "SPRING_DATASOURCE_URL"
@@ -433,6 +445,15 @@ resource "google_cloud_run_v2_service_iam_member" "api_internal_invoker_sim" {
   member   = "serviceAccount:${google_service_account.sim_runtime[0].email}"
 }
 
+resource "google_cloud_run_v2_service_iam_member" "api_internal_invoker_pubsub_push" {
+  count    = local.enable_raw_webhook_pubsub_buffer ? 1 : 0
+  project  = google_cloud_run_v2_service.api[0].project
+  location = google_cloud_run_v2_service.api[0].location
+  name     = google_cloud_run_v2_service.api[0].name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.pubsub_push_invoker[0].email}"
+}
+
 resource "google_cloud_run_v2_service" "web" {
   count               = var.deploy_mode == "serverless" ? 1 : 0
   name                = "settlebook-web"
@@ -490,6 +511,17 @@ resource "google_cloud_run_v2_service" "web" {
       env {
         name  = "INTERNAL_IAM_AUTH_ENABLED"
         value = tostring(var.restrict_internal_run_invoker)
+      }
+      dynamic "env" {
+        for_each = local.enable_raw_webhook_pubsub_buffer ? [
+          { name = "WEBHOOK_PUBSUB_INGEST_ENABLED", value = "true" },
+          { name = "GCP_PROJECT_ID", value = var.project_id },
+          { name = "WEBHOOK_PUBSUB_TOPIC", value = google_pubsub_topic.webhooks_raw[0].name },
+        ] : []
+        content {
+          name  = env.value.name
+          value = env.value.value
+        }
       }
       dynamic "env" {
         for_each = local.enable_serverless_cdn && var.frontend_cdn_host != "" ? [
