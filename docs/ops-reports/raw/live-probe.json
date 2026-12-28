@@ -4,11 +4,11 @@
       "expected_statuses": [
         200
       ],
-      "latency_ms": 2753.3,
+      "latency_ms": 4034.8,
       "name": "web_root",
       "ok": true,
       "security_headers": {
-        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY"
       },
@@ -19,11 +19,11 @@
       "expected_statuses": [
         200
       ],
-      "latency_ms": 17902.5,
+      "latency_ms": 25231.8,
       "name": "openapi",
       "ok": true,
       "security_headers": {
-        "strict-transport-security": "max-age=31536000 ; includeSubDomains",
+        "strict-transport-security": "max-age=63072000 ; includeSubDomains ; preload",
         "x-content-type-options": "nosniff",
         "x-frame-options": "DENY"
       },
@@ -34,7 +34,7 @@
       "expected_statuses": [
         200
       ],
-      "latency_ms": 192.8,
+      "latency_ms": 409.9,
       "name": "swagger_ui",
       "ok": true,
       "security_headers": {},
@@ -46,7 +46,7 @@
         401,
         403
       ],
-      "latency_ms": 149.4,
+      "latency_ms": 395.1,
       "name": "auth_guard_anonymous",
       "ok": true,
       "security_headers": {},
@@ -54,10 +54,10 @@
       "url": "https://settlebook-web-nwdgfa6bwq-du.a.run.app/api/v1/ledgers"
     }
   ],
-  "probed_at_utc": "2026-12-20T03:19:19Z",
+  "probed_at_utc": "2026-12-28T06:28:40Z",
   "service_url": "https://settlebook-web-nwdgfa6bwq-du.a.run.app",
   "tls": {
-    "days_remaining": 64,
+    "days_remaining": 56,
     "hostname": "settlebook-web-nwdgfa6bwq-du.a.run.app",
     "issuer": "countryName=US, organizationName=Google Trust Services, commonName=WR2",
     "not_after_utc": "2027-02-22T08:33:51Z",
