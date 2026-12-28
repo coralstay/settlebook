@@ -57,6 +57,43 @@ data "google_project" "current" {
   project_id = var.project_id
 }
 
+resource "google_service_account" "pubsub_push_invoker" {
+  count        = local.enable_raw_webhook_pubsub_buffer ? 1 : 0
+  account_id   = "settlebook-pubsub-push"
+  display_name = "Settlebook Pub/Sub Raw Webhook Push Invoker"
+  depends_on   = [google_project_service.required]
+}
+
+# Least-privilege edge publish right: settlebook-web may publish ONLY to the raw webhook buffer topic
+resource "google_pubsub_topic_iam_member" "web_runtime_webhooks_raw_publisher" {
+  count  = local.enable_raw_webhook_pubsub_buffer ? 1 : 0
+  topic  = google_pubsub_topic.webhooks_raw[0].name
+  role   = "roles/pubsub.publisher"
+  member = "serviceAccount:${google_service_account.web_runtime[0].email}"
+}
+
+# Permit Google-managed Pub/Sub Service Agent to mint OIDC tokens for pubsub_push_invoker and forward to DLT
+resource "google_service_account_iam_member" "pubsub_agent_token_creator" {
+  count              = local.enable_raw_webhook_pubsub_buffer ? 1 : 0
+  service_account_id = google_service_account.pubsub_push_invoker[0].name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
+}
+
+resource "google_pubsub_topic_iam_member" "webhooks_raw_dlt_publisher" {
+  count  = local.enable_raw_webhook_pubsub_buffer ? 1 : 0
+  topic  = google_pubsub_topic.webhooks_raw_dlt[0].name
+  role   = "roles/pubsub.publisher"
+  member = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
+}
+
+resource "google_pubsub_subscription_iam_member" "webhooks_raw_dlt_subscriber" {
+  count        = local.enable_raw_webhook_pubsub_buffer ? 1 : 0
+  subscription = google_pubsub_subscription.webhooks_raw_push[0].name
+  role         = "roles/pubsub.subscriber"
+  member       = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
+}
+
 # Required IAM for Google-managed Pub/Sub Service Agent so dead_letter_policy can actually forward poisoned messages
 resource "google_pubsub_topic_iam_member" "pubsub_dlt_publisher" {
   count  = var.deploy_mode == "gke" ? 1 : 0
@@ -236,6 +273,7 @@ resource "google_project_iam_member" "ci_drift_readonly_roles" {
     "roles/vpcaccess.viewer",
     "roles/memorystore.viewer",
     "roles/networkconnectivity.viewer",
+    "roles/pubsub.viewer",
   ] : [])
   project = var.project_id
   role    = each.value

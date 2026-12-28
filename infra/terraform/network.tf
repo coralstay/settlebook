@@ -11,10 +11,10 @@ locals {
     "monitoring.googleapis.com",
     "cloudtrace.googleapis.com",
     "logging.googleapis.com",
+    "pubsub.googleapis.com",
   ]
   gke_gcp_services = [
     "container.googleapis.com",
-    "pubsub.googleapis.com",
     "config.googleapis.com",
     "cloudbuild.googleapis.com",
     "clouddeploy.googleapis.com",
