@@ -328,6 +328,7 @@ resource "google_service_account_iam_member" "github_wif_drift_workflow_bindings
   for_each = toset([
     "drift-check.yml",
     "rollout-control.yml",
+    "terraform-ref-rollback.yml",
     "weekly-ops-report.yml",
   ])
   service_account_id = google_service_account.ci_drift_readonly.name

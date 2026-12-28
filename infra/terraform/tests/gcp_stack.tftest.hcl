@@ -138,6 +138,7 @@ run "serverless_defaults_and_isolation" {
       && contains(keys(google_project_iam_member.ci_drift_readonly_roles), "roles/logging.viewer")
       && contains(keys(google_project_iam_member.ci_drift_readonly_roles), "roles/memorystore.viewer")
       && contains(keys(google_project_iam_member.ci_drift_readonly_roles), "roles/networkconnectivity.viewer")
+      && contains(keys(google_service_account_iam_member.github_wif_drift_workflow_bindings), "terraform-ref-rollback.yml")
       && length([for f in google_sql_database_instance.postgres.settings[0].database_flags : f if f.name == "statement_timeout"]) == 0
       && length([for f in google_sql_database_instance.postgres.settings[0].database_flags : f if f.name == "lock_timeout" && f.value == "5000"]) == 1
       && length([for f in google_sql_database_instance.postgres.settings[0].database_flags : f if f.name == "idle_in_transaction_session_timeout" && f.value == "30000"]) == 1
