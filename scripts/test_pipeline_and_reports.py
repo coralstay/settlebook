@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-27'
+# updated_date: '2026-12-28'
 # ---
 # [왜] Settlebook의 Terraform 오프라인 비용 가드레일, 기계 리포트 파서·변조 차단기, GitHub Actions CI/CD·보안·주간 리포트
 #   워크플로가 편집 과정에서 퇴행하지 않도록 외부 라이브러리 없이 표준 라이브러리 단위 테스트로 상시 검증한다.
@@ -232,6 +232,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         "rollout-control.yml",
         "canary-watchdog.yml",
         "drift-check.yml",
+        "terraform-ref-rollback.yml",
         "synthetic-traffic.yml",
         "cost.yml",
         "sonar.yml",
@@ -544,6 +545,39 @@ class CiCdPipelineContractTest(unittest.TestCase):
             self.assertIn(token, drift_text, f"drift-check.yml missing {token}")
         self.assertNotIn("GCP_DEPLOYER_SERVICE_ACCOUNT", drift_text, "drift-check.yml must use read-only GCP_DRIFT_SERVICE_ACCOUNT")
         self.assertNotIn("terraform apply", drift_text, "drift-check.yml must remain strictly read-only (notify-only)")
+
+        rollback_wf_text = (WORKFLOWS_DIR / "terraform-ref-rollback.yml").read_text(encoding="utf-8")
+        self.assertNotIn("\n  push:\n", rollback_wf_text, "terraform-ref-rollback.yml must be manual workflow_dispatch only")
+        self.assertNotIn("\n  schedule:\n", rollback_wf_text, "terraform-ref-rollback.yml must not run on schedule")
+        for token in (
+            "workflow_dispatch:",
+            "target_ref:",
+            "allow_non_protected_destroy:",
+            "scripts/check_terraform_plan_safety.py",
+            "--validate-ref",
+            "GCP_DRIFT_SERVICE_ACCOUNT",
+            "-detailed-exitcode",
+            "-lock=false",
+            "show -json",
+            "terraform-ref-rollback-settlebook",
+        ):
+            self.assertIn(token, rollback_wf_text, f"terraform-ref-rollback.yml missing {token}")
+        self.assertNotIn(
+            "GCP_DEPLOYER_SERVICE_ACCOUNT",
+            rollback_wf_text,
+            "terraform-ref-rollback.yml must use read-only GCP_DRIFT_SERVICE_ACCOUNT (never escalate CI IAM)",
+        )
+        self.assertNotIn(
+            "terraform apply",
+            rollback_wf_text,
+            "terraform-ref-rollback.yml must remain strictly read-only plan & safety gate",
+        )
+        self.assertIn('"terraform-ref-rollback.yml"', iam_tf, "iam_wif.tf must bind terraform-ref-rollback.yml to ci_drift_readonly")
+        self.assertIn("terraform-ref-rollback.yml", ir_text, "incident-response.md must document terraform-ref-rollback.yml")
+        self.assertIn("infra-prod-", ir_text, "incident-response.md must document infra-prod-* baseline tag convention")
+        makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+        for make_target in ("infra-tag:", "infra-rollback-plan:", "infra-rollback-apply:"):
+            self.assertIn(make_target, makefile_text, f"Makefile missing {make_target}")
 
         # S07/S13/S14: deploy/rollout.json 계층 순서·읽기 전용 프로브·불변 다이제스트 확인
         rollout_manifest = json.loads((REPO_ROOT / "deploy" / "rollout.json").read_text(encoding="utf-8"))
