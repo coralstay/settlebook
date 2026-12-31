@@ -287,10 +287,10 @@ class OwaspTop10AdversarialSecurityIntegrationTest {
 		user.beginTotpEnrollment(cipherV1.encrypt(totpPlaintext), t0);
 		userRepository.saveAndFlush(user);
 
-		// 1. Re-encrypt active envelopes from k1 -> k2 inside PostgreSQL transaction and verify k1 can be retired
+		// 1. Re-encrypt all tenant envelopes (active + historical) from k1 -> k2 inside PostgreSQL transaction and verify k1 can be retired
 		SecretEnvelopeReencryptionService.ReencryptionSummary summary =
 			secretEnvelopeReencryptionService.reencryptTenantSecrets(tenantId, dualCipherV2);
-		assertThat(summary.webhookSecretsReencrypted()).isEqualTo(1);
+		assertThat(summary.webhookSecretsReencrypted()).isEqualTo(2);
 		assertThat(summary.totpSecretsReencrypted()).isEqualTo(1);
 
 		TenantWebhookSecretEntity reloadedSecret = webhookSecretRepository.findById(activeSecretId).orElseThrow();
