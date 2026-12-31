@@ -26,6 +26,10 @@
 
   const uiState = {
     dataset: null,
+    activeViewpoint: "all",
+    activeActorId: null,
+    activePersonaId: null,
+    onboardingQuery: "",
     activeExperimentCategory: "all",
     activeHttpMethod: "all",
     openapiQuery: "",
@@ -183,6 +187,15 @@
     for (let pillarIndex = 0; pillarIndex < pillars.length; pillarIndex += 1) {
       if (pillars[pillarIndex] && pillars[pillarIndex].path === repoRelativePath && pillars[pillarIndex].markdown) {
         return pillars[pillarIndex];
+      }
+    }
+    const onboarding = uiState.dataset && uiState.dataset.use_case_onboarding
+      ? uiState.dataset.use_case_onboarding
+      : null;
+    const onboardingSlices = onboarding && Array.isArray(onboarding.slices) ? onboarding.slices : [];
+    for (let sliceIndex = 0; sliceIndex < onboardingSlices.length; sliceIndex += 1) {
+      if (onboardingSlices[sliceIndex] && onboardingSlices[sliceIndex].path === repoRelativePath && onboardingSlices[sliceIndex].markdown) {
+        return onboardingSlices[sliceIndex];
       }
     }
     return null;
@@ -523,6 +536,17 @@
     const experiments = Array.isArray(dataset.experiments) ? dataset.experiments : [];
     const operations = Array.isArray(dataset.openapi_operations) ? dataset.openapi_operations : [];
 
+    const onboarding = dataset.use_case_onboarding || {};
+    const onboardingSlices = Array.isArray(onboarding.slices) ? onboarding.slices : [];
+
+    setText("nav-onboarding", onboardingSlices.length);
+    setText("heading-onboarding-slices", onboardingSlices.length);
+    setText("onboarding-pill-all", onboardingSlices.length);
+    setText("onboarding-pill-business", onboardingSlices.filter(function (item) { return item.viewpoint === "business"; }).length);
+    setText("onboarding-pill-runtime", onboardingSlices.filter(function (item) { return item.viewpoint === "runtime_data"; }).length);
+    setText("onboarding-pill-ops", onboardingSlices.filter(function (item) { return item.viewpoint === "operations_cicd"; }).length);
+    setText("onboarding-pill-policy", onboardingSlices.filter(function (item) { return item.viewpoint === "cross_cutting_policies"; }).length);
+
     setText("nav-experiments", counts.experiments != null ? counts.experiments : experiments.length);
     setText("heading-experiments", counts.experiments != null ? counts.experiments : experiments.length);
     setText("nav-anatomy", counts.anatomy_chapters != null ? counts.anatomy_chapters : 9);
@@ -572,6 +596,233 @@
       "Vitest " + String(verify.vitest_passed || 307) + "/" + String(verify.vitest_total || 307) + " · " +
       "월 실부담 $" + monthlyNet
     );
+  }
+
+  function renderOnboardingHub(onboarding) {
+    if (!onboarding) {
+      return;
+    }
+    const formalBanner = document.getElementById("formal-verification-banner");
+    if (formalBanner) {
+      clearChildren(formalBanner);
+      (onboarding.formal_guarantees || []).forEach(function (guarantee) {
+        const card = createElement("article", "formal-card");
+        const head = createElement("div", "formal-card-head");
+        head.appendChild(createElement("span", "scenario-badge", guarantee.tool));
+        head.appendChild(createElement("span", "chip chip-pass", guarantee.badge));
+        card.appendChild(head);
+        card.appendChild(createElement("p", "formal-card-detail", guarantee.detail));
+        appendCommandBar(card, guarantee.command, "검증 명령");
+        formalBanner.appendChild(card);
+      });
+    }
+
+    const personasGrid = document.getElementById("reader-personas-grid");
+    if (personasGrid) {
+      clearChildren(personasGrid);
+      (onboarding.reader_personas || []).forEach(function (persona) {
+        const isActive = uiState.activePersonaId === persona.id;
+        const button = createElement("button", isActive ? "persona-card active" : "persona-card");
+        button.type = "button";
+        button.setAttribute("aria-pressed", isActive ? "true" : "false");
+        button.appendChild(createElement("strong", "persona-title", persona.title));
+        button.appendChild(createElement("span", "persona-goal", persona.goal));
+        const pathRow = createElement("span", "persona-path", (persona.slice_path || []).join(" -> "));
+        button.appendChild(pathRow);
+        button.addEventListener("click", function () {
+          uiState.activePersonaId = uiState.activePersonaId === persona.id ? null : persona.id;
+          uiState.activeActorId = null;
+          uiState.activeViewpoint = "all";
+          syncViewpointPillStates();
+          renderOnboardingHub(onboarding);
+        });
+        personasGrid.appendChild(button);
+      });
+    }
+
+    const actorGrid = document.getElementById("actor-matrix-grid");
+    if (actorGrid) {
+      clearChildren(actorGrid);
+      (onboarding.actors || []).forEach(function (actor) {
+        const isActive = uiState.activeActorId === actor.id;
+        const button = createElement("button", isActive ? "actor-card active" : "actor-card");
+        button.type = "button";
+        button.setAttribute("aria-pressed", isActive ? "true" : "false");
+        const meta = createElement("span", "actor-meta");
+        meta.appendChild(createElement("span", "chip chip-pass", actor.role_token));
+        meta.appendChild(createElement("span", "actor-slice-list", (actor.primary_slices || []).join(" · ")));
+        button.appendChild(meta);
+        button.appendChild(createElement("strong", "actor-title", actor.title));
+        button.appendChild(createElement("span", "actor-auth", actor.auth_boundary));
+        button.appendChild(createElement("span", "actor-summary", actor.summary));
+        button.addEventListener("click", function () {
+          uiState.activeActorId = uiState.activeActorId === actor.id ? null : actor.id;
+          uiState.activePersonaId = null;
+          uiState.activeViewpoint = "all";
+          syncViewpointPillStates();
+          renderOnboardingHub(onboarding);
+        });
+        actorGrid.appendChild(button);
+      });
+    }
+
+    renderOnboardingSlices(onboarding);
+  }
+
+  function syncViewpointPillStates() {
+    document.querySelectorAll("#onboarding-viewpoint-pills .pill").forEach(function (pillButton) {
+      const viewpoint = pillButton.getAttribute("data-viewpoint") || "all";
+      const active = viewpoint === uiState.activeViewpoint;
+      pillButton.classList.toggle("active", active);
+      pillButton.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+  }
+
+  function renderOnboardingSlices(onboarding) {
+    const slicesGrid = document.getElementById("onboarding-slices-grid");
+    const statusNode = document.getElementById("onboarding-match-status");
+    if (!slicesGrid || !onboarding) {
+      return;
+    }
+    const allSlices = Array.isArray(onboarding.slices) ? onboarding.slices : [];
+    const viewpointMap = {};
+    (onboarding.viewpoints || []).forEach(function (vp) {
+      viewpointMap[vp.id] = vp.title;
+    });
+    const actorMap = {};
+    (onboarding.actors || []).forEach(function (actor) {
+      actorMap[actor.id] = actor.role_token;
+    });
+
+    let personaOrder = null;
+    if (uiState.activePersonaId) {
+      const foundPersona = (onboarding.reader_personas || []).find(function (item) {
+        return item.id === uiState.activePersonaId;
+      });
+      if (foundPersona && Array.isArray(foundPersona.slice_path)) {
+        personaOrder = foundPersona.slice_path;
+      }
+    }
+
+    const queryLower = uiState.onboardingQuery.trim().toLowerCase();
+    const filtered = allSlices.filter(function (sliceItem) {
+      if (uiState.activeViewpoint !== "all" && sliceItem.viewpoint !== uiState.activeViewpoint) {
+        return false;
+      }
+      if (uiState.activeActorId && (!Array.isArray(sliceItem.actors) || sliceItem.actors.indexOf(uiState.activeActorId) === -1)) {
+        return false;
+      }
+      if (personaOrder && personaOrder.indexOf(sliceItem.id) === -1) {
+        return false;
+      }
+      if (!queryLower) {
+        return true;
+      }
+      const searchable = [
+        sliceItem.id,
+        sliceItem.title,
+        sliceItem.subtitle,
+        sliceItem.summary,
+        (sliceItem.api_paths || []).join(" "),
+        (sliceItem.tables || []).join(" "),
+        (sliceItem.workflows || []).join(" "),
+        (sliceItem.frontend_routes || []).join(" "),
+        (sliceItem.code_files || []).join(" "),
+        (sliceItem.formal_checks || []).join(" "),
+        (sliceItem.book_references || []).join(" "),
+      ].join(" ").toLowerCase();
+      return searchable.indexOf(queryLower) !== -1;
+    });
+
+    if (personaOrder) {
+      filtered.sort(function (left, right) {
+        return personaOrder.indexOf(left.id) - personaOrder.indexOf(right.id);
+      });
+    }
+
+    if (statusNode) {
+      const filterNotes = [];
+      if (uiState.activePersonaId) {
+        filterNotes.push("독자 경로 적용");
+      }
+      if (uiState.activeActorId) {
+        filterNotes.push("액터: " + (actorMap[uiState.activeActorId] || uiState.activeActorId));
+      }
+      const suffix = filterNotes.length > 0 ? " (" + filterNotes.join(" · ") + ")" : "";
+      statusNode.textContent = "표시 중: " + filtered.length + " / 전체 " + allSlices.length + "슬라이스" + suffix;
+    }
+
+    clearChildren(slicesGrid);
+    filtered.forEach(function (sliceItem) {
+      const card = createElement("article", "slice-card");
+      const meta = createElement("div", "scenario-meta");
+      meta.appendChild(createElement("span", "scenario-badge", sliceItem.id));
+      const vpChipClass = sliceItem.viewpoint === "operations_cicd"
+        ? "chip chip-warn"
+        : (sliceItem.viewpoint === "cross_cutting_policies" ? "chip" : "chip chip-pass");
+      meta.appendChild(createElement("span", vpChipClass, viewpointMap[sliceItem.viewpoint] || sliceItem.viewpoint));
+      card.appendChild(meta);
+
+      card.appendChild(createElement("h4", "slice-title", sliceItem.title));
+      card.appendChild(createElement("p", "slice-subtitle", sliceItem.subtitle));
+      card.appendChild(createElement("p", "learning-summary", sliceItem.summary));
+
+      const statRow = createElement("div", "chip-row");
+      statRow.appendChild(createElement("span", "chip", "API " + String((sliceItem.api_paths || []).length)));
+      statRow.appendChild(createElement("span", "chip", "테이블 " + String((sliceItem.tables || []).length)));
+      statRow.appendChild(createElement("span", "chip", "워크플로 " + String((sliceItem.workflows || []).length)));
+      statRow.appendChild(createElement("span", "chip", "화면 " + String((sliceItem.frontend_routes || []).length)));
+      (sliceItem.actors || []).slice(0, 3).forEach(function (actorId) {
+        statRow.appendChild(createElement("span", "chip chip-pass", actorMap[actorId] || actorId));
+      });
+      card.appendChild(statRow);
+
+      const jumpDetails = createElement("details", "sample-details");
+      jumpDetails.appendChild(createElement("summary", "", "코드 진입 파일 (" + String((sliceItem.code_file_links || []).length) + ") · 정형 검증 · 참고 도서 보기"));
+      const fileList = createElement("ul", "slice-jump-list");
+      (sliceItem.code_file_links || []).forEach(function (linkItem) {
+        const listItem = document.createElement("li");
+        listItem.appendChild(createSafeExternalLink(linkItem.github_url, linkItem.basename));
+        listItem.appendChild(createElement("span", "table-footnote", " — " + linkItem.path));
+        fileList.appendChild(listItem);
+      });
+      jumpDetails.appendChild(fileList);
+
+      if (Array.isArray(sliceItem.formal_checks) && sliceItem.formal_checks.length > 0) {
+        const formalRow = createElement("div", "chip-row");
+        sliceItem.formal_checks.forEach(function (checkName) {
+          formalRow.appendChild(createElement("span", "chip chip-pass", checkName));
+        });
+        jumpDetails.appendChild(formalRow);
+      }
+
+      if (Array.isArray(sliceItem.book_references) && sliceItem.book_references.length > 0) {
+        const bookList = createElement("ul", "slice-jump-list");
+        sliceItem.book_references.forEach(function (bookText) {
+          bookList.appendChild(createElement("li", "", bookText));
+        });
+        jumpDetails.appendChild(bookList);
+      }
+      card.appendChild(jumpDetails);
+
+      if (Array.isArray(sliceItem.verify_commands) && sliceItem.verify_commands.length > 0) {
+        appendCommandBar(card, sliceItem.verify_commands[0], "대표 검증 명령");
+      }
+
+      const actions = createElement("div", "learning-actions");
+      if (sliceItem.markdown) {
+        const readButton = createElement("button", "btn-primary-link", "웹에서 바로 읽기");
+        readButton.type = "button";
+        readButton.addEventListener("click", function () {
+          openDocReader(sliceItem);
+        });
+        actions.appendChild(readButton);
+      }
+      actions.appendChild(createSafeExternalLink(sliceItem.github_url, "GitHub 슬라이스 문서", "btn-ghost"));
+      card.appendChild(actions);
+
+      slicesGrid.appendChild(card);
+    });
   }
 
   function renderExperiments(experiments) {
@@ -954,6 +1205,44 @@
       });
     }
 
+    document.querySelectorAll("#onboarding-viewpoint-pills .pill").forEach(function (pillButton) {
+      pillButton.addEventListener("click", function () {
+        uiState.activeViewpoint = pillButton.getAttribute("data-viewpoint") || "all";
+        uiState.activePersonaId = null;
+        syncViewpointPillStates();
+        if (uiState.dataset && uiState.dataset.use_case_onboarding) {
+          renderOnboardingHub(uiState.dataset.use_case_onboarding);
+        }
+      });
+    });
+
+    const onboardingSearch = document.getElementById("onboarding-search");
+    if (onboardingSearch) {
+      onboardingSearch.addEventListener("input", function (event) {
+        uiState.onboardingQuery = event.target.value || "";
+        if (uiState.dataset && uiState.dataset.use_case_onboarding) {
+          renderOnboardingSlices(uiState.dataset.use_case_onboarding);
+        }
+      });
+    }
+
+    const resetOnboardingButton = document.getElementById("onboarding-reset-filters");
+    if (resetOnboardingButton) {
+      resetOnboardingButton.addEventListener("click", function () {
+        uiState.activeViewpoint = "all";
+        uiState.activeActorId = null;
+        uiState.activePersonaId = null;
+        uiState.onboardingQuery = "";
+        if (onboardingSearch) {
+          onboardingSearch.value = "";
+        }
+        syncViewpointPillStates();
+        if (uiState.dataset && uiState.dataset.use_case_onboarding) {
+          renderOnboardingHub(uiState.dataset.use_case_onboarding);
+        }
+      });
+    }
+
     document.querySelectorAll("#experiment-filter-pills .pill").forEach(function (pillButton) {
       pillButton.addEventListener("click", function () {
         uiState.activeExperimentCategory = pillButton.getAttribute("data-exp-cat") || "all";
@@ -1066,6 +1355,7 @@
   function renderAll(dataset) {
     uiState.dataset = dataset;
     renderHeroAndMeta(dataset);
+    renderOnboardingHub(dataset.use_case_onboarding);
     renderExperiments(dataset.experiments || []);
     renderArchitectureLayers(dataset.architecture_layers || []);
     renderAnatomyAndPillars(dataset.anatomy_chapters || [], dataset.reference_pillars || []);
