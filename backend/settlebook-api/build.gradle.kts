@@ -47,7 +47,7 @@ dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-validation")
 	implementation("org.springframework.boot:spring-boot-starter-restclient")
 	implementation("org.springframework.boot:spring-boot-starter-webmvc")
-	implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0")
+	implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.1")
 	implementation("com.google.cloud:spring-cloud-gcp-starter-pubsub")
 	implementation("org.flywaydb:flyway-database-postgresql")
 	implementation("org.springframework.cloud:spring-cloud-starter-circuitbreaker-resilience4j")
@@ -84,7 +84,7 @@ dependencies {
 	testImplementation("org.testcontainers:testcontainers-postgresql")
 	testImplementation("com.tngtech.archunit:archunit-junit5:1.5.1")
 	testImplementation("org.quicktheories:quicktheories:0.26")
-	testImplementation("net.jqwik:jqwik:1.9.3")
+	testImplementation("net.jqwik:jqwik:1.10.2")
 	testImplementation("io.grpc:grpc-inprocess")
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
