@@ -54,6 +54,7 @@ flowchart LR
 - [`OrderQueryRepository.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/order/infra/OrderQueryRepository.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/order/infra/OrderQueryRepository.java`)
 - [`OrderRefundQueryRepository.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/order/infra/OrderRefundQueryRepository.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/order/infra/OrderRefundQueryRepository.java`)
 - [`ZeroOneKrwSetTheoreticProofTest.java`](../../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/ZeroOneKrwSetTheoreticProofTest.java) (`backend/settlebook-api/src/test/java/com/settlebook/api/verification/ZeroOneKrwSetTheoreticProofTest.java`)
+- [`OrderRefundReconciliationPeriodProtocol.tla`](../../../formal/tla/OrderRefundReconciliationPeriodProtocol.tla) (`formal/tla/OrderRefundReconciliationPeriodProtocol.tla`)
 
 ## 4. 연결된 계약 · 테이블 · 워크플로 · 화면
 
@@ -69,6 +70,8 @@ flowchart LR
 - **정형 · 아키텍처 불변식**:
   - `jqwik:CumulativePartialRefundZeroResidual`
   - `jqwik:ActionChainPartialRefundConservation`
+  - `TLA+:OrderRefundReconciliationPeriodProtocol.NoOverRefund`
+  - `TLA+:OrderRefundReconciliationPeriodProtocol.CancelledOrderZeroNet`
   - `Z3:rbac_finance_viewer_write_blocked`
 - **즉시 검증 명령**:
   ```bash

@@ -868,10 +868,17 @@ def _load_use_case_onboarding(repository_root: Path) -> dict[str, Any]:
             },
             {
                 "id": "tla-tlc",
-                "tool": "TLA+ TLC v1.8.0",
-                "badge": "84,961상태 · 위반 0건",
-                "detail": "Pub/Sub 원시 버퍼 · 아웃박스 · Read-Before-Retry · 504 타임아웃 · 회계 마감 12,800 고유 상태 전수 탐색 + Java 추적 검증",
+                "tool": "TLA+ TLC v1.8.0 (2 Specs)",
+                "badge": "168,132상태 · 위반 0건",
+                "detail": "Pub/Sub·아웃박스·Read-Before-Retry(84,961상태) + 주문·부분환불·취소·2계층 대사·2인 마감(83,171상태) 26,822 고유 상태 전수 탐색 + Java 추적 검증",
                 "command": "python3 scripts/verify_tla_protocol.py --check",
+            },
+            {
+                "id": "codeql-owasp",
+                "tool": "CodeQL 4-Lang SAST + OWASP",
+                "badge": "0 Alerts · Dual-Key",
+                "detail": "Java 25·TypeScript·Python·Actions security-extended 오염 추적(0경보) + OWASP Top 10 적대적 스위트 + AES-GCM/HMAC 무중단 이중 키 회전",
+                "command": "./backend/gradlew -p backend :settlebook-api:test --tests '*OwaspTop10AdversarialSecurityIntegrationTest*'",
             },
         ],
     }

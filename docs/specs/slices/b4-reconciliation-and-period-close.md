@@ -58,6 +58,7 @@ flowchart LR
 - [`AccountingPeriodService.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/AccountingPeriodService.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/AccountingPeriodService.java`)
 - [`AccountingPeriodRules.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/accounting/domain/AccountingPeriodRules.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/accounting/domain/AccountingPeriodRules.java`)
 - [`ManualAdjustmentService.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/ManualAdjustmentService.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/ManualAdjustmentService.java`)
+- [`OrderRefundReconciliationPeriodProtocol.tla`](../../../formal/tla/OrderRefundReconciliationPeriodProtocol.tla) (`formal/tla/OrderRefundReconciliationPeriodProtocol.tla`)
 
 ## 4. 연결된 계약 · 테이블 · 워크플로 · 화면
 
@@ -73,6 +74,9 @@ flowchart LR
 - **정형 · 아키텍처 불변식**:
   - `Z3:accounting_period_close_reopen_monotonicity`
   - `TLA+:PubSubOutboxVoucherProtocol.ClosedPeriodProtectsMutation`
+  - `TLA+:OrderRefundReconciliationPeriodProtocol.TwoPersonApprovalEnforced`
+  - `TLA+:OrderRefundReconciliationPeriodProtocol.MatchedIffExactExternalEquality`
+  - `TLA+:OrderRefundReconciliationPeriodProtocol.ClosedPeriodImmutability`
   - `jqwik:SetTheoreticMatchedIffExactMapEquality`
 - **즉시 검증 명령**:
   ```bash
