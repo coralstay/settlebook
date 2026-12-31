@@ -7,7 +7,7 @@
     "architecture": "docs/adr/0001-architecture-and-tech-stack.md",
     "database": "docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md",
     "api": "docs/adr/0003-http-rfc-and-rest-api-design.md",
-    "deployment": "docs/DEPLOYMENT_STRATEGY.md",
+    "deployment": "docs/specs/DEPLOYMENT_STRATEGY.md",
     "cicd": "docs/runbooks/cicd-and-code-review.md",
     "runbook": "docs/runbooks/incident-response.md",
     "security": "docs/security/owasp-audit-report.md",
