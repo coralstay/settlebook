@@ -32,6 +32,7 @@ updated_date: '2027-01-01'
 | [배포 전략 — 서버리스 카나리·A/B·블루-그린 결합 명세](specs/DEPLOYMENT_STRATEGY.md) | `deployment` | Cloud Run v2 3계층 카나리(`1% → 5% → 25% → 50%`), `50:50` A/B 판정 창, 블루-그린 2단계(`green` 0% → `cutover-green`), 10~20초 비상 롤백 |
 | [전 계층(L1~L6) 캐싱 전략 및 실측 검증 명세서](specs/CACHING_STRATEGY.md) | - | L1 브라우저~L6 PostgreSQL 18 6계층 계층도, Stripe·PayPal·Coinbase·Wise 실측 근거, 단일 권위 캐시(A안), 10항목 검증 매트릭스 및 5단계 스탬피드 스케일아웃 |
 | [1원 오차 불허의 집합론적·정수 보존 증명 명세서](specs/ZERO_ONE_KRW_PROOF.md) | - | 합계 비교 상쇄 착시(`R3`) 반례, 키 단위 집합 차집합 대사 필요충분조건(`MATCHED ⇔ P = L`), 누적 정수 안분 1원 잔차 소거 및 3대 장애 무유실 보존 |
+| [재해 복구 및 4대 영역 카오스 엔지니어링 전략 명세서](specs/DR_AND_CHAOS_ENGINEERING_STRATEGY.md) | - | `Principles of Chaos Engineering`·`Chaos Toolkit` 오픈 API 기준 4대 영역(인프라·실패 패킷 / 비즈니스 룰셋 / 사용자 행동·보안 / 서비스 운영·SRE) 20종 실험 정본([`experiments.json`](specs/chaos/experiments.json)) 및 위험 범위 최소화 가드 |
 | [액터·관점·수직 슬라이스 온보딩 허브 (`specs/slices/`)](specs/slices/README.md) | - | 단일 정본 [`catalog.json`](specs/use-cases/catalog.json)에서 생성한 7대 액터·5대 독자 진입 경로·4대 관점 12개 수직 슬라이스(API 76·테이블 27·워크플로 16·화면 14 100% 역방향 검증) 및 `Z3`·`TLA+` 정형 명세([`PubSubOutboxVoucherProtocol.tla`](../formal/tla/PubSubOutboxVoucherProtocol.tla)) |
 | [상세 운영·비용·마일스톤·Priority 0 감사 가이드](GUIDE.md) | - | 확정 기술 스택 11영역, `Infracost`·실시간 단가 시뮬레이션, 마일스톤 M1~M7, 전수 감사 보수 및 로컬/클라우드 실행 절차 (`docsync` 슬롯 바인딩) |
 
@@ -77,6 +78,7 @@ updated_date: '2027-01-01'
 | [표준 기계 실측 검증 리포트 (`docsync v2`)](docsync/VERIFICATION.md) | `verification` | 원시 산출물 재파싱 기반 단일 사실 원장([`facts.v1.json`](docsync/facts.v1.json))·증거 매니페스트([`evidence.v1.json`](docsync/evidence.v1.json)) |
 | [기계 실측 리포트 허브 (`reports/README.md`)](reports/README.md) · [상세 검증 리포트](reports/VERIFICATION_REPORT.md) | - | 백엔드 9계층·프론트엔드·인프라·보안 원시 산출물 `SHA-256` 무결성 대조 및 [3대 장애 실측 결과 (`latest.json`)](reports/outage-drills/latest.json) |
 | [동시성 및 3자 대사 실측 리포트](reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) | - | `baseline.json` 대비 `after.json` 트레이드오프 4축 비교 및 워밍업 `2`회·교차 `5`회 `C1` 정액(`57ms`) 대 누진(`110ms`) 대조 |
+| [4대 영역 카오스 엔지니어링 실측 리포트 (`chaos-engineering/`)](reports/chaos-engineering/CHAOS_REPORT.md) | - | `Chaos Toolkit` 실험 명세 기반 4대 영역 20종 장애 주입·정상 상태 가설 검증·롤백·결함 조치 리포트([`latest.json`](reports/chaos-engineering/latest.json) `SHA-256` 봉인, 주간 통합 메일 리포트 포함) |
 | [주간 운영 리포트 허브 (`ops-reports/README.md`)](ops-reports/README.md) · [주간 서비스 운영 리포트](ops-reports/OPS_REPORT.md) | `ops_report` | 라이브 가용성, `TLS` 인증서 만료, 보안 헤더, 서울 리전 단가, 공급망, 주간 활동 및 30일 `SLI/SLO` 오류 예산 원시 JSON 검증 |
 | [표준 비난 없는 사후 회고 절차서 (`postmortems/`)](postmortems/PROCEDURE.md) | - | 서비스 복구 최우선·증거 기반 6단계 사후 회고 절차 및 [사건별 수행서 색인](postmortems/README.md)(첫 수행서: [Issue #94](postmortems/2026-12-27-issue-94-terraform-drift-and-gfe-healthz-probe.md)) |
 | [최신 주간 GitHub Copilot 코드 리뷰](reviews/LATEST.md) | `weekly_review` | 주간 증분 코드 리뷰 누적 인덱스 및 안내([`reviews/README.md`](reviews/README.md)) |
@@ -103,4 +105,4 @@ updated_date: '2027-01-01'
 
 | 문서 | 역할 (`docsync`) | 다루는 범위 |
 | :--- | :---: | :--- |
-| [통합 레퍼런스 허브 (`references/README.md`)](../references/README.md) | `references` | 도서·논문·법령 선별 목록(`books/`), 외부 공식 문서·표준·법령·KISA 가이드라인 201건 스냅샷(`references/docs/`), 오픈소스 미러 35종(`references/oss/`) 및 동기화 도구 |
+| [통합 레퍼런스 허브 (`references/README.md`)](../references/README.md) | `references` | 도서·논문·법령 선별 목록(`books/`), 외부 공식 문서·표준·법령·KISA 가이드라인 209건 스냅샷(`references/docs/`), 오픈소스 미러 35종(`references/oss/`) 및 동기화 도구 |

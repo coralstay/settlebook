@@ -1,4 +1,4 @@
-# 확정 기술 스택 · 표준 · 법령 · KISA 가이드라인 공식 문서 로컬 스냅샷 목차 (201건)
+# 확정 기술 스택 · 표준 · 법령 · KISA 가이드라인 공식 문서 로컬 스냅샷 목차 (209건)
 
 > 모든 문서는 `references/manifest.json` 기준으로 `references/sync_references.py --docs`로 수집되었으며, 각 파일 상단에 원문 주소(`source_url`), 수집 시각(`fetched_at`), 형식(`content_format`) 및 원문 `SHA-256` 해시가 기록되어 있습니다.
 
@@ -9,6 +9,16 @@
 ## `http-rest-useful-patterns` (27건 — PRG · REST 실무 패턴 · SEO/GEO 크롤러 동작 원문)
 - 전용 상세 목차 및 패턴별 매핑: [http-rest-useful-patterns/README.md](http-rest-useful-patterns/README.md)
 - 포함 범위: MDN 리다이렉션·`303 See Other (PRG)`·`307`·`308`·조건부 요청(`If-Match`/`ETag`), `RFC 5789/6585/6902/7240/7396/8594/9309/9745`, IETF `RateLimit` 헤더, Google `AIP-151/154/155/158/193`, Zalando RESTful API 가이드라인, Google Search Central SEO 5종(`Redirects`, `HTTP Status Codes`, `Canonicalization`, `Crawl Budget`, `Robots Meta/X-Robots-Tag`), Sitemaps `0.9`, `llmstxt.org`
+
+## `chaos-engineering` (8건 — 카오스 엔지니어링 1차 원칙 · 실험 명세 · Google SRE · AWS · CNCF)
+- [principles-of-chaos-engineering.md](chaos-engineering/principles-of-chaos-engineering.md) — `Principles of Chaos Engineering` 공식 영문 원문 (4단계 실험 방법론 · 5대 심화 원칙)
+- [principles-of-chaos-engineering-ko.md](chaos-engineering/principles-of-chaos-engineering-ko.md) — `Principles of Chaos Engineering` 공식 한국어 번역 (정상 상태 가설 · 반증 · 위험 범위 최소화)
+- [chaos-toolkit-experiment-spec.md](chaos-engineering/chaos-toolkit-experiment-spec.md) — `Chaos Toolkit` 오픈 API 실험 명세 (`steady-state-hypothesis`, `tolerance`, `method`, `rollbacks`, `controls`, `contributions`)
+- [google-sre-book-ch17-testing-reliability.md](chaos-engineering/google-sre-book-ch17-testing-reliability.md) — Google SRE Book Ch. 17: 신뢰성 테스트 (`Zero MTTR` · 스트레스 · 카나리 · 회귀 테스트)
+- [google-sre-book-ch22-addressing-cascading-failures.md](chaos-engineering/google-sre-book-ch22-addressing-cascading-failures.md) — Google SRE Book Ch. 22: 연쇄 장애(Cascading Failures) 원인 및 차단
+- [aws-well-architected-reliability-testing.md](chaos-engineering/aws-well-architected-reliability-testing.md) — `AWS Well-Architected Reliability Pillar`: `REL12` 신뢰성 테스트 · 카오스 엔지니어링 · 게임 데이
+- [aws-well-architected-failure-management.md](chaos-engineering/aws-well-architected-failure-management.md) — `AWS Well-Architected Reliability Pillar`: 장애 격리 · 장애 복구 · 백업 검증
+- [cncf-chaos-mesh-overview.md](chaos-engineering/cncf-chaos-mesh-overview.md) — `CNCF Chaos Mesh` 개요 및 분산 장애 주입 유형·제어 평면 아키텍처
 
 ## `sla-sre-standards` (16건 — SLA · SLO · SRE · Google Cloud SLA · ISO/SOC 2)
 - [google-sre-book-ch03-embracing-risk.md](sla-sre-standards/google-sre-book-ch03-embracing-risk.md) — Google SRE Book Ch. 3: 위험 수용·오류 예산·복합 가용성

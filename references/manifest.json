@@ -1208,6 +1208,54 @@
       "slug": "adyen-api-idempotency",
       "title": "Adyen API Docs — API Idempotency (Payment Consistency & Deduplication)",
       "url": "https://docs.adyen.com/development-resources/api-idempotency/"
+    },
+    {
+      "category": "chaos-engineering",
+      "slug": "principles-of-chaos-engineering",
+      "title": "Principles of Chaos Engineering (Official Specification — Steady-State Hypothesis, Real-World Events, Blast Radius)",
+      "url": "https://principlesofchaos.org/"
+    },
+    {
+      "category": "chaos-engineering",
+      "slug": "principles-of-chaos-engineering-ko",
+      "title": "Principles of Chaos Engineering — 한국어 공식 번역",
+      "url": "https://principlesofchaos.org/ko/"
+    },
+    {
+      "category": "chaos-engineering",
+      "slug": "chaos-toolkit-experiment-spec",
+      "title": "Chaos Toolkit — Experiment Specification (steady-state-hypothesis, method, rollbacks)",
+      "url": "https://chaostoolkit.org/reference/api/experiment/"
+    },
+    {
+      "category": "chaos-engineering",
+      "slug": "google-sre-book-ch17-testing-reliability",
+      "title": "Google SRE Book — Chapter 17: Testing for Reliability",
+      "url": "https://sre.google/sre-book/testing-reliability/"
+    },
+    {
+      "category": "chaos-engineering",
+      "slug": "google-sre-book-ch22-addressing-cascading-failures",
+      "title": "Google SRE Book — Chapter 22: Addressing Cascading Failures",
+      "url": "https://sre.google/sre-book/addressing-cascading-failures/"
+    },
+    {
+      "category": "chaos-engineering",
+      "slug": "aws-well-architected-reliability-testing",
+      "title": "AWS Well-Architected Framework — Reliability Pillar: Testing Reliability & Fault Injection",
+      "url": "https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/test-reliability.html"
+    },
+    {
+      "category": "chaos-engineering",
+      "slug": "aws-well-architected-failure-management",
+      "title": "AWS Well-Architected Framework — Reliability Pillar: Failure Management",
+      "url": "https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/failure-management.html"
+    },
+    {
+      "category": "chaos-engineering",
+      "slug": "cncf-chaos-mesh-overview",
+      "title": "CNCF Chaos Mesh — Chaos Engineering Concepts & Fault Types",
+      "url": "https://chaos-mesh.org/docs/"
     }
   ],
   "oss_clones": [

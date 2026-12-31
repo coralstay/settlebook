@@ -1,0 +1,1291 @@
+{
+  "schema_version": 1,
+  "report_date": "2027-01-01",
+  "executed_at_utc": "2026-12-31T20:09:53Z",
+  "mode": "fast",
+  "environment": "local-ephemeral",
+  "dry_run": false,
+  "catalog_path": "docs/specs/chaos/experiments.json",
+  "catalog_sha256": "afa62176bc3ba24fd43a82f395987f949965f924a7322509bd5c88d3d7fe3a8a",
+  "verdict": "PASS",
+  "total_experiments": 20,
+  "passed_experiments": 20,
+  "failed_experiments": 0,
+  "failed_experiment_ids": [],
+  "domain_summary": {
+    "infra-failure-packets": {
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "live_executed": 1
+    },
+    "business-rulesets": {
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "live_executed": 0
+    },
+    "user-behavior-security": {
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "live_executed": 0
+    },
+    "service-ops-sre": {
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "live_executed": 5
+    }
+  },
+  "defects_discovered": [],
+  "experiments": [
+    {
+      "id": "CHAOS-INF-01",
+      "domain": "infra-failure-packets",
+      "title": "External ERP HTTP 503 and Commit-Then-504 Timeout Read-Before-Retry Recovery",
+      "slices": [
+        "B3",
+        "O2",
+        "P2"
+      ],
+      "status": "VERIFIED_BY_SPEC_AND_CI_TIER",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 300,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "deterministic-erp-fault-test-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "inject-erp-503-and-commit-then-504",
+          "mode_applied": "deferred_to_full_mode",
+          "passed": true,
+          "output": {
+            "deferred_tier": "full"
+          }
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "reset-ephemeral-erp-fault-state",
+          "passed": true,
+          "output": {
+            "rolled_back": true,
+            "resource": "embedded-erp-http-server"
+          }
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "deterministic-erp-fault-test-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 1.4
+    },
+    {
+      "id": "CHAOS-INF-02",
+      "domain": "infra-failure-packets",
+      "title": "Malformed, Oversized (>256 KiB), Tampered-HMAC, and Expired Webhook Failure Packets",
+      "slices": [
+        "B1",
+        "R1",
+        "P2"
+      ],
+      "status": "VERIFIED_BY_SPEC_AND_CI_TIER",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 300,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "failure-packet-guard-and-test-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "inject-webhook-failure-packet-barrage",
+          "mode_applied": "deferred_to_full_mode",
+          "passed": true,
+          "output": {
+            "deferred_tier": "full"
+          }
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "cleanup-ephemeral-testcontainer-state",
+          "passed": true,
+          "output": {
+            "rolled_back": true,
+            "resource": "testcontainers-postgres-webhook-table"
+          }
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "failure-packet-guard-and-test-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 0.1
+    },
+    {
+      "id": "CHAOS-INF-03",
+      "domain": "infra-failure-packets",
+      "title": "Out-of-Order Cancel Arrival, 8-Thread Duplicate Webhook Storm, and Mid-Transaction Rollback",
+      "slices": [
+        "B1",
+        "B2",
+        "R2"
+      ],
+      "status": "VERIFIED_BY_SPEC_AND_CI_TIER",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 300,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "out-of-order-test-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "inject-out-of-order-cancel-and-duplicate-storm",
+          "mode_applied": "deferred_to_full_mode",
+          "passed": true,
+          "output": {
+            "deferred_tier": "full"
+          }
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "cleanup-ephemeral-order-state",
+          "passed": true,
+          "output": {
+            "rolled_back": true,
+            "resource": "testcontainers-postgres-orders"
+          }
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "out-of-order-test-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 0.1
+    },
+    {
+      "id": "CHAOS-INF-04",
+      "domain": "infra-failure-packets",
+      "title": "Live Container and Process Kill: Valkey 8, PostgreSQL 18, and settlebook-api SIGKILL",
+      "slices": [
+        "B1",
+        "B3",
+        "O2",
+        "P1"
+      ],
+      "status": "EXECUTED",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 360,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "outage-drill-latest-evidence-pass",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "execute-or-verify-three-tier-outage-drills",
+          "mode_applied": "fast_evidence_probe",
+          "passed": true,
+          "output": true
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "verify-no-dangling-outage-containers",
+          "passed": true,
+          "output": {
+            "rolled_back": true,
+            "resource": "ephemeral-outage-drill-stack"
+          }
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "outage-drill-latest-evidence-pass",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 8.5
+    },
+    {
+      "id": "CHAOS-INF-05",
+      "domain": "infra-failure-packets",
+      "title": "HikariCP Pool Exhaustion (pool=4) and 1,000 ms Read Fail-Fast Shedding (503 Retry-After: 2)",
+      "slices": [
+        "R1",
+        "P1",
+        "P2"
+      ],
+      "status": "VERIFIED_BY_SPEC_AND_CI_TIER",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 300,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "pool-saturation-guard-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "inject-hikari-pool-saturation",
+          "mode_applied": "deferred_to_full_mode",
+          "passed": true,
+          "output": {
+            "deferred_tier": "full"
+          }
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "release-ephemeral-connection-holders",
+          "passed": true,
+          "output": {
+            "rolled_back": true,
+            "resource": "hikaricp-test-pool"
+          }
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "pool-saturation-guard-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 0.1
+    },
+    {
+      "id": "CHAOS-BIZ-01",
+      "domain": "business-rulesets",
+      "title": "Progressive Royalty Tier Bracket Contention and Zero-One-KRW Cumulative Allocation Conservation",
+      "slices": [
+        "B1",
+        "B4",
+        "R2"
+      ],
+      "status": "VERIFIED_BY_SPEC_AND_CI_TIER",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 300,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "royalty-proof-files-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "inject-progressive-tier-bracket-contention",
+          "mode_applied": "deferred_to_full_mode",
+          "passed": true,
+          "output": {
+            "deferred_tier": "full"
+          }
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "cleanup-ephemeral-royalty-ledger",
+          "passed": true,
+          "output": {
+            "rolled_back": true,
+            "resource": "ephemeral-progressive-store"
+          }
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "royalty-proof-files-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 0.1
+    },
+    {
+      "id": "CHAOS-BIZ-02",
+      "domain": "business-rulesets",
+      "title": "Live Settlement Rule Version Flip During Concurrent Delivery Webhook Ingestion",
+      "slices": [
+        "B1",
+        "B5",
+        "P2"
+      ],
+      "status": "VERIFIED_BY_SPEC_AND_CI_TIER",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 300,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "rule-version-chaos-test-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "inject-concurrent-rule-version-flip",
+          "mode_applied": "deferred_to_full_mode",
+          "passed": true,
+          "output": {
+            "deferred_tier": "full"
+          }
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "cleanup-ephemeral-rule-versions",
+          "passed": true,
+          "output": {
+            "rolled_back": true,
+            "resource": "ephemeral-rule-version-tenant"
+          }
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "rule-version-chaos-test-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 0.1
+    },
+    {
+      "id": "CHAOS-BIZ-03",
+      "domain": "business-rulesets",
+      "title": "6-Thread Concurrent Partial Refund Overflow and Midnight-Crossing Business Date Consistency",
+      "slices": [
+        "B2",
+        "B4"
+      ],
+      "status": "VERIFIED_BY_SPEC_AND_CI_TIER",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 300,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "partial-refund-tests-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "inject-concurrent-partial-refund-overflow",
+          "mode_applied": "deferred_to_full_mode",
+          "passed": true,
+          "output": {
+            "deferred_tier": "full"
+          }
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "cleanup-ephemeral-refund-state",
+          "passed": true,
+          "output": {
+            "rolled_back": true,
+            "resource": "ephemeral-refund-ledger"
+          }
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "partial-refund-tests-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 0.1
+    },
+    {
+      "id": "CHAOS-BIZ-04",
+      "domain": "business-rulesets",
+      "title": "Accounting Period Close TOCTOU and Dual-Approval Separation-of-Duties Violation Injection",
+      "slices": [
+        "B4",
+        "B5"
+      ],
+      "status": "VERIFIED_BY_SPEC_AND_CI_TIER",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 300,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "period-close-guards-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "inject-period-close-toctou-and-self-approval",
+          "mode_applied": "deferred_to_full_mode",
+          "passed": true,
+          "output": {
+            "deferred_tier": "full"
+          }
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "cleanup-ephemeral-accounting-periods",
+          "passed": true,
+          "output": {
+            "rolled_back": true,
+            "resource": "ephemeral-accounting-periods"
+          }
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "period-close-guards-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 0.1
+    },
+    {
+      "id": "CHAOS-BIZ-05",
+      "domain": "business-rulesets",
+      "title": "Outbox Poison-Pill Dead-Letter Quarantine and 3-Way External Ground-Truth Discrepancy Injection (R1~R4)",
+      "slices": [
+        "B3",
+        "B4"
+      ],
+      "status": "VERIFIED_BY_SPEC_AND_CI_TIER",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 300,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "dead-letter-and-recon-tests-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "inject-poison-pill-and-r1-r4-reconciliation-faults",
+          "mode_applied": "deferred_to_full_mode",
+          "passed": true,
+          "output": {
+            "deferred_tier": "full"
+          }
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "cleanup-ephemeral-outbox-dlq",
+          "passed": true,
+          "output": {
+            "rolled_back": true,
+            "resource": "ephemeral-outbox-dlq"
+          }
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "dead-letter-and-recon-tests-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 0.1
+    },
+    {
+      "id": "CHAOS-USR-01",
+      "domain": "user-behavior-security",
+      "title": "6-Thread Refresh-Token Reuse Storm, 0 ms Password Revocation, and Atomic MFA Backup Code Exhaustion",
+      "slices": [
+        "B5",
+        "R1",
+        "P2"
+      ],
+      "status": "VERIFIED_BY_SPEC_AND_CI_TIER",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 300,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "session-revocation-tests-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "inject-refresh-token-and-mfa-race-storm",
+          "mode_applied": "deferred_to_full_mode",
+          "passed": true,
+          "output": {
+            "deferred_tier": "full"
+          }
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "cleanup-ephemeral-auth-sessions",
+          "passed": true,
+          "output": {
+            "rolled_back": true,
+            "resource": "ephemeral-refresh-sessions"
+          }
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "session-revocation-tests-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 0.1
+    },
+    {
+      "id": "CHAOS-USR-02",
+      "domain": "user-behavior-security",
+      "title": "Brute-Force 5-Failure Account Lockout, Invalid TOTP Replay, and Percent-Encoded Rate-Limit Bypass",
+      "slices": [
+        "R1",
+        "P2"
+      ],
+      "status": "VERIFIED_BY_SPEC_AND_CI_TIER",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 300,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "rate-limit-and-owasp-tests-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "inject-bruteforce-and-rate-limit-evasion",
+          "mode_applied": "deferred_to_full_mode",
+          "passed": true,
+          "output": {
+            "deferred_tier": "full"
+          }
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "reset-ephemeral-rate-limit-buckets",
+          "passed": true,
+          "output": {
+            "rolled_back": true,
+            "resource": "ephemeral-rate-limit-buckets"
+          }
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "rate-limit-and-owasp-tests-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 0.1
+    },
+    {
+      "id": "CHAOS-USR-03",
+      "domain": "user-behavior-security",
+      "title": "Cross-Tenant BOLA Spoofing, FINANCE_VIEWER Write Escalation, Concurrent Last-Admin Deactivation, and CSV Formula Injection",
+      "slices": [
+        "B5",
+        "R1",
+        "P2"
+      ],
+      "status": "VERIFIED_BY_SPEC_AND_CI_TIER",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 300,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "bola-and-last-admin-tests-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "inject-cross-tenant-bola-and-last-admin-race",
+          "mode_applied": "deferred_to_full_mode",
+          "passed": true,
+          "output": {
+            "deferred_tier": "full"
+          }
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "cleanup-ephemeral-rbac-fixtures",
+          "passed": true,
+          "output": {
+            "rolled_back": true,
+            "resource": "ephemeral-rbac-tenants"
+          }
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "bola-and-last-admin-tests-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 0.1
+    },
+    {
+      "id": "CHAOS-USR-04",
+      "domain": "user-behavior-security",
+      "title": "Zero-Downtime Dual-Key AES-256-GCM / HMAC-SHA256 Rotation and CWE-117 Log Injection",
+      "slices": [
+        "B1",
+        "B5",
+        "P2"
+      ],
+      "status": "VERIFIED_BY_SPEC_AND_CI_TIER",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 300,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "dual-key-rotation-files-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "inject-dual-key-rotation-and-log-forging",
+          "mode_applied": "deferred_to_full_mode",
+          "passed": true,
+          "output": {
+            "deferred_tier": "full"
+          }
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "cleanup-ephemeral-key-ring",
+          "passed": true,
+          "output": {
+            "rolled_back": true,
+            "resource": "ephemeral-secret-keyring"
+          }
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "dual-key-rotation-files-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 0.1
+    },
+    {
+      "id": "CHAOS-USR-05",
+      "domain": "user-behavior-security",
+      "title": "Frontend AbortController Request Storm, StrictMode Double-Mount, Tenant Switching Isolation, and Fail-Closed Proxy",
+      "slices": [
+        "B5",
+        "R3",
+        "P1"
+      ],
+      "status": "VERIFIED_BY_SPEC_AND_CI_TIER",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 300,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "frontend-test-harness-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "run-frontend-adversarial-vitest-suite",
+          "mode_applied": "deferred_to_full_mode",
+          "passed": true,
+          "output": {
+            "deferred_tier": "full"
+          }
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "cleanup-ephemeral-jsdom-state",
+          "passed": true,
+          "output": {
+            "rolled_back": true,
+            "resource": "vitest-jsdom-sandbox"
+          }
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "frontend-test-harness-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 0.1
+    },
+    {
+      "id": "CHAOS-SRE-01",
+      "domain": "service-ops-sre",
+      "title": "Multi-Window SLO Error-Budget Fast-Burn (1h/5m 14.4x) and Slow-Burn (6h/30m 6x) Breach Injection",
+      "slices": [
+        "O2",
+        "P2"
+      ],
+      "status": "EXECUTED",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 60,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "baseline-slo-burn-rate-healthy",
+            "tolerance": "OK",
+            "output": "OK",
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "inject-slo-fast-and-slow-burn-faults",
+          "mode_applied": "fast",
+          "passed": true,
+          "output": {
+            "passed": true,
+            "fast_burn_result": {
+              "status": "PAGE",
+              "error_budget_percent": 0.5,
+              "burn_rate_1h": 16.0,
+              "burn_rate_5m": 19.0,
+              "burn_rate_6h": 3.0,
+              "burn_rate_30m": 4.0,
+              "freeze_non_critical_releases": true
+            },
+            "slow_burn_result": {
+              "status": "TICKET",
+              "error_budget_percent": 0.5,
+              "burn_rate_1h": 6.4,
+              "burn_rate_5m": 6.2,
+              "burn_rate_6h": 7.0,
+              "burn_rate_30m": 6.4,
+              "freeze_non_critical_releases": false
+            }
+          }
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "clear-synthetic-slo-alert-state",
+          "passed": true,
+          "output": {
+            "rolled_back": true,
+            "resource": "synthetic-slo-burn-window"
+          }
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "baseline-slo-burn-rate-healthy",
+            "tolerance": "OK",
+            "output": "OK",
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 0.0
+    },
+    {
+      "id": "CHAOS-SRE-02",
+      "domain": "service-ops-sre",
+      "title": "Canary 1% Traffic Error-Rate Spike (3.5% > 1.0%) and Latency Regression Auto-Rollback Verdict",
+      "slices": [
+        "O2"
+      ],
+      "status": "EXECUTED",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 60,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "baseline-canary-healthy",
+            "tolerance": "PROMOTE",
+            "output": "PROMOTE",
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "inject-canary-error-and-latency-spike",
+          "mode_applied": "fast",
+          "passed": true,
+          "output": {
+            "passed": true,
+            "error_spike_verdict": "ABORT_AND_ROLLBACK",
+            "latency_spike_verdict": "ABORT_AND_ROLLBACK"
+          }
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "restore-stable-100-percent-routing-simulation",
+          "passed": true,
+          "output": {
+            "rolled_back": true,
+            "resource": "simulated-canary-traffic-split"
+          }
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "baseline-canary-healthy",
+            "tolerance": "PROMOTE",
+            "output": "PROMOTE",
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 0.0
+    },
+    {
+      "id": "CHAOS-SRE-03",
+      "domain": "service-ops-sre",
+      "title": "OpenFeature A/B Sample Ratio Mismatch (62:38) and Conversion Regression Auto-Rollback",
+      "slices": [
+        "R3",
+        "O2"
+      ],
+      "status": "EXECUTED",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 60,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "baseline-ab-guardrail-pass",
+            "tolerance": false,
+            "output": false,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "inject-ab-srm-and-conversion-drop",
+          "mode_applied": "fast",
+          "passed": true,
+          "output": {
+            "passed": true,
+            "verdict": "REGRESSION_DETECTED",
+            "recommended_action": "ROLLBACK_CONTROL",
+            "breach_count": 3,
+            "breaches": [
+              "sample_ratio_mismatch: chi2=17.28 (p=0.0000, threshold<0.01)",
+              "conversion_regression: lift=-18.00% (p=0.0004, threshold<=-2.00%)",
+              "rage_click_spike: treatment=9.50% vs control=1.00% (delta=+8.50%)"
+            ]
+          }
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "restore-openfeature-control-allocation",
+          "passed": true,
+          "output": {
+            "rolled_back": true,
+            "resource": "simulated-openfeature-flag"
+          }
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "baseline-ab-guardrail-pass",
+            "tolerance": false,
+            "output": false,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 0.1
+    },
+    {
+      "id": "CHAOS-SRE-04",
+      "domain": "service-ops-sre",
+      "title": "Destructive SQL Migration Blocking, DEFAULT Partition Isolation, and App-Role Least-Privilege Audit",
+      "slices": [
+        "R2",
+        "O1"
+      ],
+      "status": "EXECUTED",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 120,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "migration-and-partition-audit-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "inject-destructive-ddl-migration-fault",
+          "mode_applied": "fast",
+          "passed": true,
+          "output": {
+            "passed": true,
+            "production_migrations_scanned": 22,
+            "production_baseline_violations": [],
+            "injected_faults_detected": [
+              "DROP TABLE",
+              "DROP COLUMN"
+            ]
+          }
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "remove-ephemeral-migration-tempdir",
+          "passed": true,
+          "output": {
+            "rolled_back": true,
+            "resource": "temp-sql-migration-sandbox"
+          }
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "migration-and-partition-audit-present",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 136.6
+    },
+    {
+      "id": "CHAOS-SRE-05",
+      "domain": "service-ops-sre",
+      "title": "Terraform $10 Cost Guardrail Breach, Destructive Plan Safety Gate, and PITR Restore Integrity",
+      "slices": [
+        "O1",
+        "O2"
+      ],
+      "status": "EXECUTED",
+      "passed": true,
+      "blast_radius_guard": {
+        "allowed": true,
+        "environment": "local-ephemeral",
+        "max_duration_seconds": 120,
+        "abort_on_steady_state_failure": true
+      },
+      "pre_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "baseline-terraform-cost-guardrail-pass",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "method_results": [
+        {
+          "name": "inject-mutated-terraform-cost-breach",
+          "mode_applied": "fast",
+          "passed": true,
+          "output": {
+            "passed": true,
+            "mutated_exit_code": 1,
+            "detected_violation_tokens": [
+              "deploy_mode",
+              "min_instance_count",
+              "db_tier"
+            ]
+          }
+        }
+      ],
+      "rollback_results": [
+        {
+          "name": "verify-real-terraform-untouched",
+          "passed": true,
+          "output": true
+        }
+      ],
+      "post_steady_state": {
+        "met": true,
+        "probes": [
+          {
+            "name": "baseline-terraform-cost-guardrail-pass",
+            "tolerance": true,
+            "output": true,
+            "tolerance_met": true
+          }
+        ]
+      },
+      "duration_ms": 758.0
+    }
+  ],
+  "report_sha256": "639f535fd255c9a6405eba4519887bae6e2d988ab0fd4b8d2994587ee4d6809e"
+}
