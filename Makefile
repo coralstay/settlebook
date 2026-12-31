@@ -15,7 +15,7 @@ ARGS ?=
 DOCSYNC_BIN ?= $(firstword $(wildcard ../bin/docsync ../../bin/docsync) docsync)
 CANARY_LAB_DIR ?= $(firstword $(wildcard ../canary-rollout-lab ../../canary-rollout-lab))
 
-.PHONY: help hooks lint security gcp-validate pricing cost test-pricing verify-cost report report-check ops-report ops-report-check docsync-sync docsync-check tech-stack tech-stack-check tech-links-check deploy-status rollout-status rollout-advance rollout-rollback infra-tag infra-rollback-plan infra-rollback-apply sql-guard branch-protection-check experiment experiment-compare experiment-report experiment-report-check tenant-ab-reports site site-check outage-drills use-cases-sync use-cases-check formal-check
+.PHONY: help hooks lint security gcp-validate pricing cost test-pricing verify-cost report report-check ops-report ops-report-check docsync-sync docsync-check tech-stack tech-stack-check tech-links-check deploy-status rollout-status rollout-advance rollout-rollback infra-tag infra-rollback-plan infra-rollback-apply sql-guard branch-protection-check experiment experiment-compare experiment-report experiment-report-check tenant-ab-reports site site-check outage-drills chaos-fast chaos-full chaos-check use-cases-sync use-cases-check formal-check
 
 help: ## 사용 가능한 타깃 목록 출력
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-20s %s\n", $$1, $$2}'
@@ -128,6 +128,15 @@ site-check: ## GitHub Pages 정적 웹 보안(OWASP ASVS)·상대 링크·경로
 
 outage-drills: ## 실제 Docker PostgreSQL 18·Valkey 8·Pub/Sub·API·Web 3대 장애(Valkey/DB/WAS 사망) 무손실 훈련 실행
 	python3 scripts/run_outage_resilience_drills.py --output docs/reports/outage-drills/latest.json $(ARGS)
+
+chaos-fast: ## 4대 영역 카오스 엔지니어링 고속 SRE 장애 주입·카탈로그 검증 및 봉인 리포트 생성
+	python3 scripts/run_chaos_suite.py --mode fast --write
+
+chaos-full: ## 4대 영역 20종 카오스 엔지니어링 전체 장애 주입(Testcontainers·Vitest·SRE) 및 리포트 봉인
+	python3 scripts/run_chaos_suite.py --mode full --write
+
+chaos-check: ## Chaos Toolkit 오픈 API 카탈로그 스키마 및 latest.json·CHAOS_REPORT.md SHA-256 1:1 검증
+	python3 scripts/run_chaos_suite.py --check
 
 use-cases-sync: ## 단일 정본 catalog.json에서 4대 관점 12개 수직 슬라이스 Living Markdown 재생성
 	python3 scripts/sync_use_cases.py --write

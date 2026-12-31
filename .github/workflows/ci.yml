@@ -211,6 +211,8 @@ jobs:
           python3 scripts/generate_ops_report.py --check
           python3 scripts/generate_tech_stack_docs.py --check
           python3 scripts/weekly_copilot_review.py --check
+          python3 scripts/run_chaos_suite.py --check
+          python3 scripts/run_chaos_suite.py --mode fast --environment ci-ephemeral
           python3 -m unittest discover -s scripts -p "test_*.py" -v
 
       - name: Enforce use-case & vertical-slice reverse coverage (100% API, DB, workflow, route parity)
