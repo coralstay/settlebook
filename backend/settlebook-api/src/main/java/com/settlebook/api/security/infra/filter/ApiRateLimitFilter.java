@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-20'
-// updated_date: '2026-12-26'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 외부 라이브러리·유료 Redis 없이도 로그인 무차별 대입 공격과 API/웹훅 플러딩을 애플리케이션 경계에서 즉시 차단하고
 //   RFC 9457 ProblemDetail·Retry-After·X-RateLimit-* 헤더 및 Micrometer 거부 카운터를 일관되게 제공해야 한다.
@@ -19,6 +19,7 @@
 
 package com.settlebook.api.security.infra.filter;
 
+import com.settlebook.api.kernel.LogSanitizer;
 import com.settlebook.api.security.infra.config.RateLimitProperties;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.FilterChain;
@@ -106,7 +107,7 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
 			log.warn(
 				"Rate limit exceeded tier={} path={} retryAfterSeconds={}",
 				tier.name(),
-				normalizedPath,
+				LogSanitizer.sanitize(normalizedPath),
 				retryAfterSeconds
 			);
 			writeTooManyRequestsProblem(response, normalizedPath, tier, retryAfterSeconds);
