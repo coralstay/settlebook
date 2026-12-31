@@ -36,6 +36,12 @@ from typing import Any
 
 DEFAULT_TLA_SPEC = Path("formal/tla/PubSubOutboxVoucherProtocol.tla")
 DEFAULT_TLA_CFG = Path("formal/tla/PubSubOutboxVoucherProtocol.cfg")
+ORDER_LIFECYCLE_TLA_SPEC = Path("formal/tla/OrderRefundReconciliationPeriodProtocol.tla")
+ORDER_LIFECYCLE_TLA_CFG = Path("formal/tla/OrderRefundReconciliationPeriodProtocol.cfg")
+ALL_TLA_SPECS: tuple[tuple[Path, Path], ...] = (
+    (DEFAULT_TLA_SPEC, DEFAULT_TLA_CFG),
+    (ORDER_LIFECYCLE_TLA_SPEC, ORDER_LIFECYCLE_TLA_CFG),
+)
 
 _STATES_GENERATED_RE = re.compile(r"(\d+)\s+states generated,\s+(\d+)\s+distinct states found")
 _VIOLATION_RE = re.compile(r"Error:\s+(.*)")
@@ -167,30 +173,56 @@ def parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def run_all_tla_specs(
+    repo_root: Path,
+    workers: str = "auto",
+) -> list[TlcExecutionResult]:
+    """Run TLC model checking across every registered Settlebook TLA+ protocol spec."""
+    return [
+        run_tlc_model_check(repo_root / spec_rel, repo_root / cfg_rel, workers=workers)
+        for spec_rel, cfg_rel in ALL_TLA_SPECS
+    ]
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = parse_arguments(sys.argv[1:] if argv is None else argv)
     repo_root = arguments.repo_root.resolve()
-    spec_path = repo_root / DEFAULT_TLA_SPEC
-    cfg_path = repo_root / DEFAULT_TLA_CFG
 
     try:
-        result = run_tlc_model_check(spec_path, cfg_path, workers=arguments.workers)
+        results = run_all_tla_specs(repo_root, workers=arguments.workers)
     except FileNotFoundError as missing_error:
         print(f"[tla-formal] ERROR: {missing_error}", file=sys.stderr)
         return 2
 
+    all_passed = all(item.status == "PASS" for item in results)
+    total_states = sum(item.states_generated for item in results)
+    total_distinct = sum(item.distinct_states for item in results)
+    payload = {
+        "status": "PASS" if all_passed else "FAIL",
+        "specs_passed": sum(1 for item in results if item.status == "PASS"),
+        "specs_total": len(results),
+        "total_states_generated": total_states,
+        "total_distinct_states": total_distinct,
+        "specs": [item.to_dict() for item in results],
+    }
+
     if arguments.emit_json:
-        print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         print(
-            f"[tla-formal] {result.status} "
-            f"(spec={result.spec_path}, states={result.states_generated}, "
-            f"distinct={result.distinct_states}, exit={result.exit_code})"
+            f"[tla-formal] {payload['status']} "
+            f"(specs={payload['specs_passed']}/{payload['specs_total']}, "
+            f"states={total_states}, distinct={total_distinct})"
         )
-        if result.error_summary:
-            print(f"  - error: {result.error_summary}")
+        for item in results:
+            print(
+                f"  - {item.spec_path}: {item.status} "
+                f"(states={item.states_generated}, distinct={item.distinct_states}, exit={item.exit_code})"
+            )
+            if item.error_summary:
+                print(f"    error: {item.error_summary}")
 
-    return 0 if result.status == "PASS" else 1
+    return 0 if all_passed else 1
 
 
 if __name__ == "__main__":

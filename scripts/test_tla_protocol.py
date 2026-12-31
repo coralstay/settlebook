@@ -63,11 +63,32 @@ class TlaProtocolVerificationTest(unittest.TestCase):
         "TLC model checker is not installed in this environment",
     )
     def test_real_protocol_spec_passes_with_zero_violations(self) -> None:
-        spec_path = REPO_ROOT / tla_verifier.DEFAULT_TLA_SPEC
-        cfg_path = REPO_ROOT / tla_verifier.DEFAULT_TLA_CFG
-        result = tla_verifier.run_tlc_model_check(spec_path, cfg_path, workers="2")
-        self.assertEqual("PASS", result.status, f"TLC failed: {result.error_summary}\n{result.raw_tail}")
-        self.assertGreater(result.distinct_states, 100)
+        results = tla_verifier.run_all_tla_specs(REPO_ROOT, workers="2")
+        self.assertEqual(2, len(results))
+        for result in results:
+            self.assertEqual("PASS", result.status, f"TLC failed ({result.spec_path}): {result.error_summary}\n{result.raw_tail}")
+            self.assertGreater(result.distinct_states, 100)
+
+    @unittest.skipIf(
+        tla_verifier.resolve_tlc_command() is None,
+        "TLC model checker is not installed in this environment",
+    )
+    def test_removing_two_person_guard_triggers_period_close_counterexample(self) -> None:
+        spec_source = (REPO_ROOT / tla_verifier.ORDER_LIFECYCLE_TLA_SPEC).read_text(encoding="utf-8")
+        cfg_path = REPO_ROOT / tla_verifier.ORDER_LIFECYCLE_TLA_CFG
+        broken_spec = spec_source.replace("    /\\ operator # closeRequester\n", "", 1)
+        self.assertNotEqual(spec_source, broken_spec)
+
+        with tempfile.TemporaryDirectory(prefix="settlebook-tla-b4-fault-") as temp_dir:
+            temp_root = Path(temp_dir)
+            broken_tla_path = temp_root / "OrderRefundReconciliationPeriodProtocol.tla"
+            copied_cfg_path = temp_root / "OrderRefundReconciliationPeriodProtocol.cfg"
+            broken_tla_path.write_text(broken_spec, encoding="utf-8")
+            shutil.copy2(cfg_path, copied_cfg_path)
+
+            fault_result = tla_verifier.run_tlc_model_check(broken_tla_path, copied_cfg_path, workers="2")
+            self.assertEqual("FAIL", fault_result.status)
+            self.assertIn("TwoPersonApprovalEnforced", fault_result.error_summary or "")
 
     @unittest.skipIf(
         tla_verifier.resolve_tlc_command() is None,
