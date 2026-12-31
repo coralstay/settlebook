@@ -231,7 +231,8 @@
         "backend/settlebook-api/src/main/java/com/settlebook/api/order/domain/PartialRefundCalculator.java",
         "backend/settlebook-api/src/main/java/com/settlebook/api/order/infra/OrderQueryRepository.java",
         "backend/settlebook-api/src/main/java/com/settlebook/api/order/infra/OrderRefundQueryRepository.java",
-        "backend/settlebook-api/src/test/java/com/settlebook/api/verification/ZeroOneKrwSetTheoreticProofTest.java"
+        "backend/settlebook-api/src/test/java/com/settlebook/api/verification/ZeroOneKrwSetTheoreticProofTest.java",
+        "formal/tla/OrderRefundReconciliationPeriodProtocol.tla"
       ],
       "canonical_docs": [
         "docs/specs/ZERO_ONE_KRW_PROOF.md",
@@ -240,6 +241,8 @@
       "formal_checks": [
         "jqwik:CumulativePartialRefundZeroResidual",
         "jqwik:ActionChainPartialRefundConservation",
+        "TLA+:OrderRefundReconciliationPeriodProtocol.NoOverRefund",
+        "TLA+:OrderRefundReconciliationPeriodProtocol.CancelledOrderZeroNet",
         "Z3:rbac_finance_viewer_write_blocked"
       ],
       "book_references": [
@@ -354,7 +357,8 @@
         "backend/settlebook-api/src/main/java/com/settlebook/api/accounting/api/AccountingController.java",
         "backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/AccountingPeriodService.java",
         "backend/settlebook-api/src/main/java/com/settlebook/api/accounting/domain/AccountingPeriodRules.java",
-        "backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/ManualAdjustmentService.java"
+        "backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/ManualAdjustmentService.java",
+        "formal/tla/OrderRefundReconciliationPeriodProtocol.tla"
       ],
       "canonical_docs": [
         "docs/adr/0004-two-tier-external-ground-truth-reconciliation.md",
@@ -363,6 +367,9 @@
       "formal_checks": [
         "Z3:accounting_period_close_reopen_monotonicity",
         "TLA+:PubSubOutboxVoucherProtocol.ClosedPeriodProtectsMutation",
+        "TLA+:OrderRefundReconciliationPeriodProtocol.TwoPersonApprovalEnforced",
+        "TLA+:OrderRefundReconciliationPeriodProtocol.MatchedIffExactExternalEquality",
+        "TLA+:OrderRefundReconciliationPeriodProtocol.ClosedPeriodImmutability",
         "jqwik:SetTheoreticMatchedIffExactMapEquality"
       ],
       "book_references": [
