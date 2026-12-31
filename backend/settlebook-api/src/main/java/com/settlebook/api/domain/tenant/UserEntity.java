@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 정산 콘솔 사용자의 이메일·비밀번호 해시·소속 테넌트·역할(SUPER_ADMIN, TENANT_ADMIN,
 //   FINANCE_VIEWER)·활성 상태·연속 로그인 실패 잠금(안전성 확보조치 기준 제5조 제6항)·TOTP 2차 인증
@@ -208,6 +208,14 @@ public class UserEntity extends AssignedIdEntity<UUID> {
 	public void updateBackupCodesHash(String backupCodesHashJson, Instant now) {
 		this.totpBackupCodesHash = backupCodesHashJson;
 		this.updatedAt = now;
+	}
+
+	public void rewrapTotpSecret(String reencryptedSecret, Instant now) {
+		if (reencryptedSecret == null || reencryptedSecret.isBlank()) {
+			throw new IllegalArgumentException("Re-encrypted TOTP secret must not be blank");
+		}
+		this.totpSecretEncrypted = reencryptedSecret;
+		this.updatedAt = Objects.requireNonNull(now, "now must not be null");
 	}
 
 	public void disableTotp(Instant now) {

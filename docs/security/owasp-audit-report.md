@@ -112,3 +112,15 @@ updated_date: '2027-01-01'
 | **다중 키 회전 및 저장 키 암호화** | `RFC 7517/7638` 다중 `JWKS kid` 무중단 키 회전(`GET /.well-known/jwks.json`), 웹훅 비밀키·TOTP 비밀키 `AES-256-GCM` 봉투 암호화(`WebhookSecretCipher`), `Secret Manager` 6번째 무료 시크릿 + 시크릿별 개별 IAM 최소 권한(`google_secret_manager_secret_iam_member`) | `JwtKeyConfigTest`, `WebhookSecretCipherTest`, `make gcp-validate` (`8/8`) |
 | **계정 잠금 · 2차 인증(TOTP) · 세션 통제 · 비밀번호 사전** | `V10/V11` 5회 연속 실패 15분 계정 잠금·관리자 해제, `RFC 4226/6238` `TOTP` 2차 인증 + 일회용 SHA-256 복구 코드, 자가 비밀번호 변경(타 기기 세션 폐기) + `NIST SP 800-63B-4` 오프라인 흔한 비밀번호·순차문자·키보드 패턴 차단(`PasswordPolicyValidator`), 다중 기기 활성 세션 조회·개별/전체 폐기 | `TotpAuthenticatorTest`, `AdminSecretMaskerPropertyTest`, `ComplianceHardeningIntegrationTest`, `frontend/e2e/account-security.spec.ts` |
 | **불변 접속기록 · 월간 이상행위 점검 · 오프보딩 · `security.txt`** | `V10` `security_audit_logs` 불변 RLS 테이블, 5대 이상행위 자동 탐지(`SecurityAuditAnomalyAnalyzer`), 월간 점검 서명·수식 방어 CSV 내보내기, 클라우드컴퓨팅법 데이터 이식성 JSON 및 확인 문구 기반 테넌트 오프보딩(`TenantComplianceService`), `RFC 9116 /.well-known/security.txt`(백엔드·프론트엔드 이중 제공), `ArchUnit` `23/23` | `SecurityAuditAnomalyAnalyzerTest`, `ComplianceHardeningIntegrationTest`, `ArchitectureBoundaryTest`, `make security` (`Gitleaks 0`, `Trivy 0/24`) |
+
+---
+
+## 7. 3차 OWASP 자동화 · CodeQL 4개 언어 SAST · 이중 키 무중단 회전 강화 (`2027-01-01`)
+
+| 보안 강화 영역 | 구현 및 워크플로 변경 내역 | 검증 근거 (`Verify`) |
+| :--- | :--- | :--- |
+| **CodeQL 4개 언어 SAST (`security-extended`)** | `.github/workflows/codeql.yml` 및 `.github/codeql/codeql-config.yml` 신설 — `java-kotlin`(Java 25 Gradle 수동 빌드 추출)·`javascript-typescript`·`python`·`actions` 4개 언어 데이터 흐름 오염 추적(SQLi·SSRF·XSS·경로 탐색·Actions 스크립트 인젝션) 상시 분석 및 GitHub Code Scanning SARIF 보고 | `actionlint`, `scripts/test_pipeline_and_reports.py`, Pull Request `CodeQL` 4개 잡 |
+| **프론트엔드 의존성 감사 상향 (`moderate`)** | `.github/workflows/security.yml`의 `npm audit --audit-level=high`를 `--audit-level=moderate`로 상향(`minimatch` 보안 경보 `#1` 해소 이후 0건 기준선 고정) | `npm --prefix frontend audit --audit-level=moderate` (`0 vulnerabilities`) |
+| **Checkstyle 보안 위생 2규칙 추가** | `backend/config/checkstyle/checkstyle.xml`에 `IllegalImport(java.util.Random)` 및 `EmptyCatchBlock` 추가해 비암호학적 난수 사용과 예외 묵살을 컴파일 단계에서 차단 | `./backend/gradlew -p backend checkstyleMain` (`0 violations`) |
+| **AES-256-GCM 재암호화 · HMAC 유예 창 이중 키 회전** | `WebhookSecretCipher.needsReencryption/reencrypt`, `SecretEnvelopeReencryptionService`(웹훅·TOTP 봉투 `k1 -> k2` 재암호화 후 `k1` 폐기), `SecuritySettings.webhookHmacRotationGraceWindow`(기본 `0초` 즉시 절단 유지 + 계획 회전 유예 창 이중 키 수용·만료 차단) 구현 | `WebhookSecretCipherTest`, `OwaspTop10AdversarialSecurityIntegrationTest`, `AdminConsoleAndSecretRotationIntegrationTest` |
+| **OWASP Top 10:2021 + API Security Top 10:2023 적대적 통합 스위트** | `OwaspTop10AdversarialSecurityIntegrationTest` 신설 — BOLA/BFLA, 권한 상승, SQLi·CSV 수식 주입, 256 KiB 초과 413, 응답 헤더·RFC 9457 정제, `alg=none` 위조 JWT·재전송 창·테넌트 열거 차단, 본문 변조 차단, 비밀 미노출, 이중 키 회전 일괄 회귀 검증 | `./backend/gradlew -p backend :settlebook-api:test --tests '*OwaspTop10AdversarialSecurityIntegrationTest*'` |

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-26'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 외부 배달 플랫폼 웹훅 엔드포인트는 사용자 JWT 없이 노출되므로 위조 요청, 정지 테넌트 접근,
 //   과거 서명 재전송 공격, 초대형 본문 메모리 고갈(OOM), 테넌트 코드 열거를 차단하고
@@ -41,6 +41,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -54,6 +55,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 
 	private static final String GENERIC_AUTH_FAILURE = "Webhook authentication failed";
+	private static final Pattern VALID_PLATFORM_CODE_PATTERN = Pattern.compile("^[A-Z0-9_]{1,32}$");
 
 	private final WebhookCredentialResolver credentialResolver;
 	private final SecurityProperties securityProperties;
@@ -116,7 +118,8 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 			|| isBlank(signatureHeader);
 		if (missingAny) {
 			recordRejection("missing_headers");
-			log.warn("Rejected webhook: missing auth headers platform={} remoteAddr={}", platformCode, request.getRemoteAddr());
+			log.warn("Rejected webhook: missing auth headers platform={} remoteAddr={}",
+				sanitizeForLog(platformCode), sanitizeForLog(request.getRemoteAddr()));
 			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", "Missing required webhook authentication headers");
 			return null;
 		}
@@ -136,8 +139,8 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 				recordShedDatabaseSaturation();
 				log.warn(
 					"Shedding webhook during database pool saturation platform={} remoteAddr={}: {}",
-					headers.platformCode(),
-					request.getRemoteAddr(),
+					sanitizeForLog(headers.platformCode()),
+					sanitizeForLog(request.getRemoteAddr()),
 					lookupException.getMessage()
 				);
 				response.setHeader("Retry-After", "2");
@@ -157,7 +160,7 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		String reason = resolved.rejectionReason() != null ? resolved.rejectionReason() : "auth_failed";
 		recordRejection(reason);
 		log.warn("Rejected webhook: reason={} tenantId={} platform={} remoteAddr={}",
-			reason, resolved.tenantId(), headers.platformCode(), request.getRemoteAddr());
+			reason, resolved.tenantId(), sanitizeForLog(headers.platformCode()), sanitizeForLog(request.getRemoteAddr()));
 		writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", GENERIC_AUTH_FAILURE);
 		return null;
 	}
@@ -170,20 +173,41 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		HttpServletRequest request,
 		HttpServletResponse response
 	) throws IOException {
-		boolean valid = WebhookHmacSigner.verify(
-			resolved.plaintextSecret(),
+		int matchedIndex = findMatchingSecretIndex(
+			resolved.plaintextSecrets(),
 			timestampSeconds,
 			wrappedRequest.getCachedBody(),
 			headers.signatureHeader()
 		);
-		if (valid) {
+		if (matchedIndex == 0) {
+			return true;
+		}
+		if (matchedIndex > 0) {
+			String safePlatform = sanitizeForLog(headers.platformCode());
+			meterRegistry.counter("settlebook.webhook.auth.grace_key.total", "platform", safePlatform).increment();
+			log.info("Authenticated webhook via grace-window previous HMAC key tenantId={} platform={}",
+				resolved.tenantId(), safePlatform);
 			return true;
 		}
 		recordRejection("invalid_signature");
 		log.warn("Rejected webhook: invalid HMAC signature tenantId={} platform={} remoteAddr={}",
-			resolved.tenantId(), headers.platformCode(), request.getRemoteAddr());
+			resolved.tenantId(), sanitizeForLog(headers.platformCode()), sanitizeForLog(request.getRemoteAddr()));
 		writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", GENERIC_AUTH_FAILURE);
 		return false;
+	}
+
+	private static int findMatchingSecretIndex(
+		java.util.List<String> candidateSecrets,
+		long timestampSeconds,
+		byte[] cachedBody,
+		String signatureHeader
+	) {
+		for (int index = 0; index < candidateSecrets.size(); index++) {
+			if (WebhookHmacSigner.verify(candidateSecrets.get(index), timestampSeconds, cachedBody, signatureHeader)) {
+				return index;
+			}
+		}
+		return -1;
 	}
 
 	private record WebhookHeaders(
@@ -205,7 +229,8 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 			timestampSeconds = Long.parseLong(timestampHeader.trim());
 		} catch (NumberFormatException parseException) {
 			recordRejection("invalid_timestamp");
-			log.warn("Rejected webhook: invalid timestamp header platform={} remoteAddr={}", platformCode, remoteAddr);
+			log.warn("Rejected webhook: invalid timestamp header platform={} remoteAddr={}",
+				sanitizeForLog(platformCode), sanitizeForLog(remoteAddr));
 			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", "Invalid webhook timestamp header");
 			return null;
 		}
@@ -215,7 +240,8 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 			requestTimestamp = Instant.ofEpochSecond(timestampSeconds);
 		} catch (DateTimeException | ArithmeticException rangeException) {
 			recordRejection("invalid_timestamp");
-			log.warn("Rejected webhook: out-of-range timestamp header platform={} remoteAddr={}", platformCode, remoteAddr);
+			log.warn("Rejected webhook: out-of-range timestamp header platform={} remoteAddr={}",
+				sanitizeForLog(platformCode), sanitizeForLog(remoteAddr));
 			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", "Invalid webhook timestamp header");
 			return null;
 		}
@@ -223,7 +249,8 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		Duration skew = Duration.between(requestTimestamp, clock.instant()).abs();
 		if (skew.compareTo(securityProperties.webhook().maxClockSkew()) > 0) {  // ---- 1
 			recordRejection("clock_skew");
-			log.warn("Rejected webhook: timestamp skew={}s platform={} remoteAddr={}", skew.getSeconds(), platformCode, remoteAddr);
+			log.warn("Rejected webhook: timestamp skew={}s platform={} remoteAddr={}",
+				skew.getSeconds(), sanitizeForLog(platformCode), sanitizeForLog(remoteAddr));
 			writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", "Webhook timestamp outside allowed replay window");
 			return null;
 		}
@@ -240,7 +267,7 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		} catch (CachedBodyHttpServletRequest.PayloadTooLargeException payloadTooLargeException) {
 			recordRejection("payload_too_large");
 			log.warn("Rejected webhook: payload exceeded {} bytes platform={} remoteAddr={}",
-				payloadTooLargeException.getMaxBodyBytes(), platformCode, request.getRemoteAddr());
+				payloadTooLargeException.getMaxBodyBytes(), sanitizeForLog(platformCode), sanitizeForLog(request.getRemoteAddr()));
 			writeProblem(response, 413, "Payload Too Large", "Webhook request body exceeds maximum allowed size");
 			return null;
 		}
@@ -277,7 +304,15 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		if (segments.length < 3 || !"webhooks".equals(segments[1]) || segments[2].isBlank()) {
 			return null;
 		}
-		return segments[2].toUpperCase(Locale.ROOT);
+		String normalizedPlatform = segments[2].toUpperCase(Locale.ROOT);
+		return VALID_PLATFORM_CODE_PATTERN.matcher(normalizedPlatform).matches() ? normalizedPlatform : null;
+	}
+
+	private static String sanitizeForLog(String rawValue) {
+		if (rawValue == null) {
+			return "unknown";
+		}
+		return rawValue.replace('\r', '_').replace('\n', '_');
 	}
 
 	private static boolean isBlank(String value) {

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-25'
+// updated_date: '2027-01-01'
 // ---
 // [왜] admin·security 응용 서비스가 javax.crypto AES-256-GCM 구현(security.infra.crypto)에 직접 결합하지 않도록
 //   비밀 키 보호 계약을 security.application 포트로 분리한다.
@@ -24,4 +24,12 @@ public interface WebhookSecretProtector {
 	String encrypt(String plaintext);
 
 	String decrypt(String storedValue);
+
+	default boolean needsReencryption(String storedValue) {
+		return false;
+	}
+
+	default String reencrypt(String storedValue) {
+		return storedValue;
+	}
 }

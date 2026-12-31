@@ -72,6 +72,7 @@ flowchart LR
   - `Z3:rbac_all_protected_endpoints_authenticated`
   - `Z3:rbac_finance_viewer_write_blocked`
   - `Z3:rbac_super_admin_exclusive_onboard`
+  - `CodeQL:4LanguageOwaspSecurityExtended`
   - `FrontendArch:19BulletproofAndFailClosedRules`
 - **즉시 검증 명령**:
   ```bash

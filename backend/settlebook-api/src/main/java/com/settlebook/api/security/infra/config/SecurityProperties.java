@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-28'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 인증 토큰 수명, RS256 현재/이전 공개키(JWKS 회전), 웹훅 재전송 창 및 비밀 키 봉투 암호화 마스터 키,
 //   쿠키 보안 속성을 단일 불변 객체(settlebook.security)로 관리해야 무중단 키 회전과 안전한 기본값을 보장한다.
@@ -62,6 +62,11 @@ public record SecurityProperties(
 	public Duration webhookMaxClockSkew() {
 		return webhook.maxClockSkew();
 	}
+
+	@Override
+	public Duration webhookHmacRotationGraceWindow() {
+		return webhook.hmacRotationGraceWindow();
+	}
 	public SecurityProperties {
 		if (jwt == null) {
 			jwt = new JwtProperties(
@@ -76,7 +81,7 @@ public record SecurityProperties(
 			);
 		}
 		if (webhook == null) {
-			webhook = new WebhookProperties(Duration.ofMinutes(5), null, "k1", null, "k0");
+			webhook = new WebhookProperties(Duration.ofMinutes(5), null, "k1", null, "k0", Duration.ZERO);
 		}
 		if (cookie == null) {
 			cookie = new CookieProperties("settlebook_refresh_token", false, "Strict");
@@ -122,23 +127,44 @@ public record SecurityProperties(
 		String encryptionKeyBase64,
 		String encryptionKeyId,
 		String previousEncryptionKeyBase64,
-		String previousEncryptionKeyId
+		String previousEncryptionKeyId,
+		Duration hmacRotationGraceWindow
 	) {
 		@ConstructorBinding
 		public WebhookProperties {
-			if (maxClockSkew == null) {
-				maxClockSkew = Duration.ofMinutes(5);
-			}
-			if (encryptionKeyId == null || encryptionKeyId.isBlank()) {
-				encryptionKeyId = "k1";
-			}
-			if (previousEncryptionKeyId == null || previousEncryptionKeyId.isBlank()) {
-				previousEncryptionKeyId = "k0";
-			}
+			maxClockSkew = maxClockSkew != null ? maxClockSkew : Duration.ofMinutes(5);
+			encryptionKeyId = defaultKeyId(encryptionKeyId, "k1");
+			previousEncryptionKeyId = defaultKeyId(previousEncryptionKeyId, "k0");
+			hmacRotationGraceWindow = defaultNonNegative(hmacRotationGraceWindow);
+		}
+
+		private static String defaultKeyId(String candidate, String fallback) {
+			return (candidate == null || candidate.isBlank()) ? fallback : candidate;
+		}
+
+		private static Duration defaultNonNegative(Duration candidate) {
+			return (candidate == null || candidate.isNegative()) ? Duration.ZERO : candidate;
+		}
+
+		public WebhookProperties(
+			Duration maxClockSkew,
+			String encryptionKeyBase64,
+			String encryptionKeyId,
+			String previousEncryptionKeyBase64,
+			String previousEncryptionKeyId
+		) {
+			this(
+				maxClockSkew,
+				encryptionKeyBase64,
+				encryptionKeyId,
+				previousEncryptionKeyBase64,
+				previousEncryptionKeyId,
+				Duration.ZERO
+			);
 		}
 
 		public WebhookProperties(Duration maxClockSkew) {
-			this(maxClockSkew, null, "k1", null, "k0");
+			this(maxClockSkew, null, "k1", null, "k0", Duration.ZERO);
 		}
 	}
 

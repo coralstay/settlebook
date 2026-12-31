@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-26'
+// updated_date: '2027-01-01'
 // ---
 // [왜] tenant_webhook_secrets.secret_key를 평문으로만 저장하면 DB 백업·스냅샷 유출 시 모든 고객사의 웹훅 서명 키가
 //   노출되므로 애플리케이션 계층 AES-256-GCM 인증 암호화와 키 ID 기반 무중단 회전을 제공해야 한다.
@@ -110,6 +110,26 @@ public class WebhookSecretCipher implements WebhookSecretProtector {
 
 	public boolean isEncryptedFormat(String storedValue) {
 		return storedValue != null && storedValue.startsWith(PREFIX);
+	}
+
+	@Override
+	public boolean needsReencryption(String storedValue) {
+		if (activeKey == null || storedValue == null || storedValue.isBlank()) {
+			return false;
+		}
+		if (!storedValue.startsWith(PREFIX)) {
+			return true;
+		}
+		EncryptedEnvelope envelope = parseEnvelope(storedValue);
+		return !activeKeyId.equals(envelope.keyId());
+	}
+
+	@Override
+	public String reencrypt(String storedValue) {
+		if (!needsReencryption(storedValue)) {
+			return storedValue;
+		}
+		return encrypt(decrypt(storedValue));
 	}
 
 	public String encrypt(String plaintext) {

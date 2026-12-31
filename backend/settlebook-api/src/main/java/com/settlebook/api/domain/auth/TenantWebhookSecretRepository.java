@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2027-01-01'
 // ---
 // [왜] WebhookSignatureVerificationFilter가 수신된 웹훅의 테넌트와 플랫폼 경로에 해당하는 현재 활성
 //   비밀키 1건을 빠르게 조회해 해시 기반 메시지 인증 코드 서명을 검증해야 한다.
@@ -13,12 +13,13 @@
 //   부분 유일 인덱스를 조회해 Optional<TenantWebhookSecretEntity>를 반환한다.
 // [확인] M2SecurityAndRulesIntegrationTest·M3EndToEndPipelineIntegrationTest·M3HardeningAndEdgeCaseTest
 //   의 웹훅 인증 경로와 ArchitectureBoundaryTest로 검증됨.
-// [한계] 활성 비밀키 1건만 조회하므로 무중단 비밀키 교체를 위한 복수 활성 키 동시 검증(유예 기간)은
-//   지원하지 않는다.
+// [한계] 유예 창이 0초(기본값)일 때는 활성 비밀키 1건만 허용하고, 유예 창이 양수일 때만 직전 회전 키 1건을
+//   추가 조회해 무중단 이중 키 검증을 수행한다.
 
 package com.settlebook.api.domain.auth;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,6 +30,12 @@ import org.springframework.data.repository.query.Param;
 
 public interface TenantWebhookSecretRepository extends JpaRepository<TenantWebhookSecretEntity, UUID> {
 	Optional<TenantWebhookSecretEntity> findByTenantIdAndPlatformCodeAndActiveTrue(UUID tenantId, String platformCode);
+
+	Optional<TenantWebhookSecretEntity> findTopByTenantIdAndPlatformCodeAndActiveFalseAndRotatedAtAfterOrderByRotatedAtDesc(
+		UUID tenantId,
+		String platformCode,
+		Instant rotatedAfter
+	);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("SELECT s FROM TenantWebhookSecretEntity s WHERE s.tenantId = :tenantId AND s.platformCode = :platformCode AND s.active = true")

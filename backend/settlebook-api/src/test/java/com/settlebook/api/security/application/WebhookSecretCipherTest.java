@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-26'
+// updated_date: '2027-01-01'
 // ---
 // [왜] DB 백업·스냅샷 유출 시 고객사 웹훅 HMAC 비밀 키가 평문 노출되지 않도록 AES-256-GCM 인증 암호화와
 //   무중단 키 회전(k0 -> k1), 변조 탐지(fail-closed), 평문 레거시 하위 호환을 단위 테스트로 고정해야 한다.
@@ -57,6 +57,25 @@ class WebhookSecretCipherTest {
 			null
 		));
 		assertThat(rotatedCipher.decrypt(enc1)).isEqualTo(rawSecret);
+		assertThat(rotatedCipher.needsReencryption(enc1)).isTrue();
+		assertThat(rotatedCipher.needsReencryption("legacy-plaintext-secret")).isTrue();
+		String reencryptedFromV1 = rotatedCipher.reencrypt(enc1);
+		assertThat(reencryptedFromV1).startsWith("enc:v1:k2:");
+		assertThat(rotatedCipher.needsReencryption(reencryptedFromV1)).isFalse();
+		assertThat(rotatedCipher.reencrypt(reencryptedFromV1)).isEqualTo(reencryptedFromV1);
+		assertThat(rotatedCipher.decrypt(reencryptedFromV1)).isEqualTo(rawSecret);
+
+		// Retire k1 completely: k2-only cipher MUST still decrypt re-encrypted envelope and reject un-migrated k1 envelope
+		WebhookSecretCipher k2OnlyCipher = new WebhookSecretCipher(new SecurityProperties(
+			null,
+			new SecurityProperties.WebhookProperties(Duration.ofMinutes(5), keyV2, "k2", null, null),
+			null
+		));
+		assertThat(k2OnlyCipher.decrypt(reencryptedFromV1)).isEqualTo(rawSecret);
+		assertThatThrownBy(() -> k2OnlyCipher.decrypt(enc1))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("keyId=k1");
+
 		String encV2 = rotatedCipher.encrypt(rawSecret);
 		assertThat(encV2).startsWith("enc:v1:k2:");
 		assertThat(rotatedCipher.decrypt(encV2)).isEqualTo(rawSecret);

@@ -690,6 +690,7 @@
       "tables": [],
       "workflows": [
         "ci.yml",
+        "codeql.yml",
         "security.yml",
         "sonar.yml",
         "cost.yml",
@@ -700,6 +701,7 @@
       "frontend_routes": [],
       "code_files": [
         ".github/workflows/ci.yml",
+        ".github/workflows/codeql.yml",
         ".github/workflows/security.yml",
         ".github/workflows/sonar.yml",
         ".github/workflows/cost.yml",
@@ -908,6 +910,7 @@
         "Z3:rbac_all_protected_endpoints_authenticated",
         "Z3:rbac_finance_viewer_write_blocked",
         "Z3:rbac_super_admin_exclusive_onboard",
+        "CodeQL:4LanguageOwaspSecurityExtended",
         "FrontendArch:19BulletproofAndFailClosedRules"
       ],
       "book_references": [

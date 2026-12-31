@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-17'
+# updated_date: '2027-01-01'
 # ---
 
 name: Security & Supply Chain
@@ -49,9 +49,9 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Frontend Dependency Audit (npm audit --audit-level=high)
+      - name: Frontend Dependency Audit (npm audit --audit-level=moderate)
         working-directory: frontend
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=moderate
 
   iac-and-container-scan:
     name: IaC, Container CVE Gate, SARIF & CycloneDX SBOM
@@ -61,7 +61,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Checkov Hard Gate — Dockerfile & GitHub Actions (soft_fail=false)
-        uses: bridgecrewio/checkov-action@172e92467db810283fc976574dcdd08a704bc432 # v12
+        uses: bridgecrewio/checkov-action@fdf85bc60e61da6ec67adebb33609976e3ad7c31 # v12
         with:
           directory: .
           framework: dockerfile,github_actions
