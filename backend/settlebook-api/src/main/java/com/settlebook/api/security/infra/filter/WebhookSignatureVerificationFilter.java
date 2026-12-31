@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-26'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 외부 배달 플랫폼 웹훅 엔드포인트는 사용자 JWT 없이 노출되므로 위조 요청, 정지 테넌트 접근,
 //   과거 서명 재전송 공격, 초대형 본문 메모리 고갈(OOM), 테넌트 코드 열거를 차단하고
@@ -170,13 +170,19 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 		HttpServletRequest request,
 		HttpServletResponse response
 	) throws IOException {
-		boolean valid = WebhookHmacSigner.verify(
-			resolved.plaintextSecret(),
+		int matchedIndex = findMatchingSecretIndex(
+			resolved.plaintextSecrets(),
 			timestampSeconds,
 			wrappedRequest.getCachedBody(),
 			headers.signatureHeader()
 		);
-		if (valid) {
+		if (matchedIndex == 0) {
+			return true;
+		}
+		if (matchedIndex > 0) {
+			meterRegistry.counter("settlebook.webhook.auth.grace_key.total", "platform", headers.platformCode()).increment();
+			log.info("Authenticated webhook via grace-window previous HMAC key tenantId={} platform={}",
+				resolved.tenantId(), headers.platformCode());
 			return true;
 		}
 		recordRejection("invalid_signature");
@@ -184,6 +190,20 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 			resolved.tenantId(), headers.platformCode(), request.getRemoteAddr());
 		writeProblem(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized Webhook", GENERIC_AUTH_FAILURE);
 		return false;
+	}
+
+	private static int findMatchingSecretIndex(
+		java.util.List<String> candidateSecrets,
+		long timestampSeconds,
+		byte[] cachedBody,
+		String signatureHeader
+	) {
+		for (int index = 0; index < candidateSecrets.size(); index++) {
+			if (WebhookHmacSigner.verify(candidateSecrets.get(index), timestampSeconds, cachedBody, signatureHeader)) {
+				return index;
+			}
+		}
+		return -1;
 	}
 
 	private record WebhookHeaders(
