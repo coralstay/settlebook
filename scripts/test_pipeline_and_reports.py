@@ -226,6 +226,7 @@ class VerificationReportsUnitTest(unittest.TestCase):
 class CiCdPipelineContractTest(unittest.TestCase):
     EXPECTED_WORKFLOWS = {
         "ci.yml",
+        "codeql.yml",
         "security.yml",
         "cd-image-release.yml",
         "deploy-cloudrun.yml",
@@ -293,8 +294,21 @@ class CiCdPipelineContractTest(unittest.TestCase):
             self.assertIn(token, ci_text, f"ci.yml missing {token}")
 
         sec_text = (WORKFLOWS_DIR / "security.yml").read_text(encoding="utf-8")
-        for token in ("schedule:", "npm audit --audit-level=high", "scan-type: config", "settlebook-api:security-scan", "external-simulator:security-scan", "settlebook-web:security-scan", "upload-sarif@", "format: cyclonedx"):
+        for token in ("schedule:", "npm audit --audit-level=moderate", "scan-type: config", "settlebook-api:security-scan", "external-simulator:security-scan", "settlebook-web:security-scan", "upload-sarif@", "format: cyclonedx"):
             self.assertIn(token, sec_text, f"security.yml missing {token}")
+
+        codeql_text = (WORKFLOWS_DIR / "codeql.yml").read_text(encoding="utf-8")
+        for token in (
+            "java-kotlin",
+            "javascript-typescript",
+            "python",
+            "actions",
+            "github/codeql-action/init@",
+            "github/codeql-action/analyze@",
+            "codeql-config.yml",
+            ":settlebook-api:compileJava :external-simulator:compileJava",
+        ):
+            self.assertIn(token, codeql_text, f"codeql.yml missing {token}")
 
         rel_text = (WORKFLOWS_DIR / "cd-image-release.yml").read_text(encoding="utf-8")
         self.assertNotIn("\n  push:\n", rel_text, "cd-image-release.yml must be manual workflow_dispatch only (no auto push deploy)")
