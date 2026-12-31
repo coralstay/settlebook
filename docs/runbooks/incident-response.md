@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-13'
-updated_date: '2026-12-28'
+updated_date: '2027-01-01'
 ---
 
 # Settlebook 운영 장애 대응 아키텍처 및 런북 (Incident Response Design & Runbook)
@@ -15,7 +15,7 @@ updated_date: '2026-12-28'
 <!-- [확인] scripts/test_pipeline_and_reports.py에서 본 런북과 실제 워크플로(rollout-control.yml·drift-check.yml·canary-watchdog.yml)·점검 스크립트 계약을 검증하고, source-header lint --strict 및 docsync check --strict로 정합성을 확인한다. -->
 <!-- [한계] 이메일(GCP_ALERT_EMAIL)·웹훅(GCP_ALERT_WEBHOOK_URL) 알림 채널은 시크릿·변수 주입 후 terraform apply로 활성화하며, Cloud Run min_instance_count=0 보호를 위해 매분 Uptime Check는 제외한다. -->
 
-> 관련 정본: [SRE 운영 기준 명세서](../SRE_OPERATIONS_STANDARD.md) · [표준 사후 회고 절차서](../postmortems/PROCEDURE.md) · [사후 회고 색인](../postmortems/README.md) · [배포 전략 (카나리·A/B·블루-그린)](../DEPLOYMENT_STRATEGY.md) · [CI/CD 가이드](cicd-and-code-review.md) · [2계층 3자 대사 ADR-0004](../adr/0004-two-tier-external-ground-truth-reconciliation.md) · [OWASP 보안 감사](../security/owasp-audit-report.md)
+> 관련 정본: [SRE 운영 기준 명세서](../reference/SRE_OPERATIONS_STANDARD.md) · [표준 사후 회고 절차서](../postmortems/PROCEDURE.md) · [사후 회고 색인](../postmortems/README.md) · [배포 전략 (카나리·A/B·블루-그린)](../specs/DEPLOYMENT_STRATEGY.md) · [CI/CD 가이드](cicd-and-code-review.md) · [2계층 3자 대사 ADR-0004](../adr/0004-two-tier-external-ground-truth-reconciliation.md) · [OWASP 보안 감사](../security/owasp-audit-report.md)
 
 ---
 
@@ -295,7 +295,7 @@ sequenceDiagram
      ```
   2. **연결 포화·장시간 잠금**: `settlebook-api`가 `max_instance_count=2`·`socketTimeout=20s`·`statement_timeout=15s` 상한을 유지하는지 확인하고, 누진 로열티(`TIERED_PROGRESSIVE`) 특정 매장 집중 유입으로 인한 `FOR NO KEY UPDATE` 대기인지 로그(`traceId`, `storeId`)로 분리합니다.
   3. **월별 파티션 누락**: 신규 월 진입 전 파티션이 없으면 `SELECT ensure_monthly_partitions(CURRENT_DATE + INTERVAL '1 month');`로 파티션을 즉시 생성합니다(행 수준 보안·불변 트리거 포함).
-  4. **데이터 손상·시점 복구(`PITR`) 훈련 및 실복구**: 분기별 복구 검증과 백업 감사는 `python3 scripts/run_cloudsql_restore_drill.py --execute-clone`(임시 복제본 `RUNNABLE`·`PRIVATE_ONLY`·`ENCRYPTED_ONLY` 검증 후 `finally` 강제 삭제)으로 수행합니다. 실제 장애로 복원한 직후에는 `POST /api/v1/reconciliations/verify-external`로 복원 시점 이후 외부 회계에 이미 발행된 고아 전표(`R2`)를 반드시 대조하며, 상용 전환 시 `var.db_deletion_protection=true` 절차는 [SRE 운영 기준 명세서 제5절](../SRE_OPERATIONS_STANDARD.md#5-재해-복구-훈련dirt--cloud-sql-시점-복구pitr--deletion_protection-전환-기준)을 따릅니다.
+  4. **데이터 손상·시점 복구(`PITR`) 훈련 및 실복구**: 분기별 복구 검증과 백업 감사는 `python3 scripts/run_cloudsql_restore_drill.py --execute-clone`(임시 복제본 `RUNNABLE`·`PRIVATE_ONLY`·`ENCRYPTED_ONLY` 검증 후 `finally` 강제 삭제)으로 수행합니다. 실제 장애로 복원한 직후에는 `POST /api/v1/reconciliations/verify-external`로 복원 시점 이후 외부 회계에 이미 발행된 고아 전표(`R2`)를 반드시 대조하며, 상용 전환 시 `var.db_deletion_protection=true` 절차는 [SRE 운영 기준 명세서 제5절](../reference/SRE_OPERATIONS_STANDARD.md#5-재해-복구-훈련dirt--cloud-sql-시점-복구pitr--deletion_protection-전환-기준)을 따릅니다.
 
 ### 시나리오 5. `Secret Manager` · Workload Identity Federation (워크로드 아이덴티티 페더레이션) 3계정 인증 실패
 - **징후**: `GitHub Actions` 워크플로에서 `google-github-actions/auth` `403 Permission Denied` 또는 `iam.serviceAccounts.getAccessToken` 거부, 운영 컨테이너 기동 시 `JWT`/`DB` 시크릿 로드 실패.

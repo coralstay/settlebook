@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-14'
-updated_date: '2026-12-22'
+updated_date: '2027-01-01'
 ---
 
 # Settlebook OWASP 보안 감사 및 조치 리포트
@@ -103,7 +103,7 @@ updated_date: '2026-12-22'
 
 ## 6. 2차 보안·규제 준수 감사 업데이트 (`2026-12-21` ~ `2026-12-22` · Cloud Run 서버리스 · `Flyway V9~V11`)
 
-1차 감사(`2026-12-14` GKE Autopilot) 이후 서버리스 아키텍처 전환(`Cloud Run v2`)과 무료(`$0`) 범위의 법령·보안 심화 강화를 완료해 1차 잔여 항목 상당수를 해소했습니다. 상세 법령·KISA 추적표는 [SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md](../SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md)를 단일 정본으로 삼습니다.
+1차 감사(`2026-12-14` GKE Autopilot) 이후 서버리스 아키텍처 전환(`Cloud Run v2`)과 무료(`$0`) 범위의 법령·보안 심화 강화를 완료해 1차 잔여 항목 상당수를 해소했습니다. 상세 법령·KISA 추적표는 [SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md](../reference/SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md)를 단일 정본으로 삼습니다.
 
 | 1차 잔여 과제 또는 신규 기준 | 2차 보강 구현 내역 | 검증 근거 (`Verify`) |
 | :--- | :--- | :--- |
