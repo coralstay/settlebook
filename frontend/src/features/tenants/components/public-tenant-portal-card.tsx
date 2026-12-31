@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-25'
-// updated_date: '2026-12-25'
+// updated_date: '2027-01-01'
 // ---
 // [왜] app/tenants/[tenantCode]/page.tsx(152줄)에서 브랜드 카드 렌더링과 중복 강조색 팔레트를 분리해
 //   공용 BRAND_ACCENT_STYLE_BY_TOKEN을 재사용하고 라우트 진입점을 얇게 유지한다.
@@ -26,6 +26,21 @@ import {
 import { cn } from "@/lib/format";
 import type { ExtractedAcquisitionAttributes } from "@/lib/ux-telemetry/acquisition";
 
+const PORTAL_ONBOARDING_STEPS = [
+  {
+    step: "1단계 · 웹훅 수집",
+    detail: "배달 3사 HMAC-SHA256 서명 검증 및 Pub/Sub 원시 버퍼 무손실 적재",
+  },
+  {
+    step: "2단계 · 불변 원장 · 전표",
+    detail: "정수 원화 복식부기 분개 및 트랜잭션 아웃박스 외부 회계 전표 발행",
+  },
+  {
+    step: "3단계 · 3자 대사 · 마감",
+    detail: "4축 내부 + 외부 정본 키 차집합 대사(0 KRW) 및 2인 교차 승인 마감",
+  },
+] as const;
+
 function PortalBody({
   portalView,
   capturedAcquisition,
@@ -41,6 +56,18 @@ function PortalBody({
         <h1 className="text-2xl font-bold text-slate-900">{portalView.landingHeadline}</h1>
         <p className="text-sm text-slate-600 leading-relaxed">{portalView.landingSubheadline}</p>
       </div>
+
+      <ol className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        {PORTAL_ONBOARDING_STEPS.map((onboardingStep) => (
+          <li
+            key={onboardingStep.step}
+            className="rounded-xl border border-slate-200/80 bg-slate-50/80 px-3.5 py-3 space-y-1"
+          >
+            <p className="text-[11px] font-mono font-semibold text-slate-800">{onboardingStep.step}</p>
+            <p className="text-[11px] text-slate-600 leading-relaxed">{onboardingStep.detail}</p>
+          </li>
+        ))}
+      </ol>
 
       {capturedAcquisition && (
         <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600 flex flex-wrap items-center gap-3 font-mono">

@@ -12,9 +12,9 @@ window.SETTLEBOOK_SHOWCASE_DATA = {
     "backend_java_test": 80,
     "flyway_migrations": 22,
     "simulator_java_files": 20,
-    "frontend_src_files": 301,
+    "frontend_src_files": 304,
     "frontend_e2e_files": 15,
-    "frontend_files": 316,
+    "frontend_files": 319,
     "terraform_files": 18,
     "deploy_files": 29,
     "loadtest_files": 6,
@@ -30,7 +30,13 @@ window.SETTLEBOOK_SHOWCASE_DATA = {
     "tech_stack_total": 65,
     "experiments": 8,
     "anatomy_chapters": 9,
-    "reference_pillars": 12
+    "reference_pillars": 13,
+    "onboarding_actors": 7,
+    "onboarding_viewpoints": 4,
+    "onboarding_slices": 12,
+    "flyway_tables": 27,
+    "workflows": 16,
+    "frontend_routes": 14
   },
   "verification_summary": {
     "overall_status": "PASS",
@@ -68,6 +74,1813 @@ window.SETTLEBOOK_SHOWCASE_DATA = {
     "monthly_gross_usd": 15.04,
     "monthly_net_usd": 0.0,
     "net_cash_cap_usd": 10.0
+  },
+  "use_case_onboarding": {
+    "catalog_path": "docs/specs/use-cases/catalog.json",
+    "catalog_github_url": "https://github.com/coralstay/settlebook/blob/main/docs/specs/use-cases/catalog.json",
+    "hub_path": "docs/specs/slices/README.md",
+    "hub_github_url": "https://github.com/coralstay/settlebook/blob/main/docs/specs/slices/README.md",
+    "tla_spec_path": "formal/tla/PubSubOutboxVoucherProtocol.tla",
+    "tla_spec_github_url": "https://github.com/coralstay/settlebook/blob/main/formal/tla/PubSubOutboxVoucherProtocol.tla",
+    "z3_verifier_path": "scripts/verify_formal_invariants_z3.py",
+    "z3_verifier_github_url": "https://github.com/coralstay/settlebook/blob/main/scripts/verify_formal_invariants_z3.py",
+    "actors": [
+      {
+        "id": "super_admin",
+        "role_token": "ROLE_SUPER_ADMIN",
+        "title": "플랫폼 총괄 관리자 (SUPER_ADMIN)",
+        "auth_boundary": "RS256 JWT + TOTP MFA + X-Tenant-Id 전환",
+        "summary": "신규 프랜차이즈 고객사 온보딩, 전체 테넌트 전환, 보안·규제 감사, 전표·대사·실험 운영을 총괄한다.",
+        "primary_slices": [
+          "B5",
+          "B4",
+          "R1",
+          "R3",
+          "P2"
+        ]
+      },
+      {
+        "id": "tenant_admin",
+        "role_token": "ROLE_TENANT_ADMIN",
+        "title": "고객사 정산·보안 관리자 (TENANT_ADMIN)",
+        "auth_boundary": "RS256 JWT + TOTP MFA + PostgreSQL FORCE RLS",
+        "summary": "소속 프랜차이즈의 점포·사용자·정산 규칙 버전·부분 환불·전표 재전송·3자 대사·회계 마감·보안 감사를 수행한다.",
+        "primary_slices": [
+          "B1",
+          "B2",
+          "B3",
+          "B4",
+          "B5",
+          "P1"
+        ]
+      },
+      {
+        "id": "finance_viewer",
+        "role_token": "ROLE_FINANCE_VIEWER",
+        "title": "재무 읽기 전용 검토자 (FINANCE_VIEWER)",
+        "auth_boundary": "RS256 JWT + 읽기 전용 @PreAuthorize 가드",
+        "summary": "정산 대시보드, 복식부기 원장, 주문·환불 이력, 대사 결과, A/B 통계를 조회하고 CSV로 내보낸다(모든 쓰기 차단).",
+        "primary_slices": [
+          "B1",
+          "B2",
+          "B4",
+          "R2",
+          "R3"
+        ]
+      },
+      {
+        "id": "delivery_platform_webhook",
+        "role_token": "ROLE_WEBHOOK",
+        "title": "배달 플랫폼 3사 웹훅 발신자 (ROLE_WEBHOOK)",
+        "auth_boundary": "HMAC-SHA256 상수 시간 서명 + 5분 재전송 창 + 속도 제한",
+        "summary": "배달의민족·쿠팡이츠·요기요 주문 완료 및 취소 이벤트를 /webhooks/{platform}/events로 전송한다.",
+        "primary_slices": [
+          "B1",
+          "R1",
+          "P2"
+        ]
+      },
+      {
+        "id": "pubsub_push_broker",
+        "role_token": "ROLE_PUBSUB_PUSH",
+        "title": "Google Cloud Pub/Sub 원시 버퍼 구독자 (ROLE_PUBSUB_PUSH)",
+        "auth_boundary": "Order(0) PubSubPushAuthenticationFilter (Google OIDC / 검증 토큰)",
+        "summary": "데이터베이스·WAS 장애 중 엣지 버퍼에 적재된 원시 웹훅 바이트를 /internal/pubsub/webhooks/raw로 무손실 드레인한다.",
+        "primary_slices": [
+          "B1",
+          "B3",
+          "R1",
+          "O2"
+        ]
+      },
+      {
+        "id": "external_erp_simulator",
+        "role_token": "EXTERNAL_ERP_SIMULATOR",
+        "title": "외부 회계 ERP · 배달 시뮬레이터 (external-simulator)",
+        "auth_boundary": "Cloud Run ingress=internal + OIDC + Resilience4j 회로 차단기",
+        "summary": "배달 플랫폼 HMAC 웹훅을 생성하고, 외부 회계 전표 수락·조회(Read-Before-Retry)·503/504·삭제·고아 장애를 시뮬레이션한다.",
+        "primary_slices": [
+          "B1",
+          "B3",
+          "B4",
+          "O2"
+        ]
+      },
+      {
+        "id": "public_and_ops_automation",
+        "role_token": "PUBLIC_AND_CICD",
+        "title": "공개 방문자 · CI/CD 운영 자동화 (GitHub Actions OIDC)",
+        "auth_boundary": "비인증 공개 포털 / 최소 권한 WIF 3계정 (deployer · rollback · drift-ro)",
+        "summary": "공개 테넌트 진입 포털·유입 귀속을 사용하고, 16개 GitHub Actions 워크플로로 빌드·테스트·배포·출시·드리프트 감시를 수행한다.",
+        "primary_slices": [
+          "B5",
+          "R3",
+          "O1",
+          "O2",
+          "P1"
+        ]
+      }
+    ],
+    "reader_personas": [
+      {
+        "id": "backend_engineer",
+        "title": "신규 백엔드 개발자 (5분 코드 진입)",
+        "goal": "Spring 요청 체인부터 순수 복식부기 코어, PostgreSQL 18 행 수준 보안, 3자 대사까지 핵심 코드 경로를 파악한다.",
+        "slice_path": [
+          "R1",
+          "B1",
+          "R2",
+          "B2",
+          "B4",
+          "P2"
+        ]
+      },
+      {
+        "id": "frontend_engineer",
+        "title": "프론트엔드 개발자 (계약·화면·실험)",
+        "goal": "OpenAPI 3.1 계약, 역할별 화면 접근, 공개 포털·UX/A·B 통계 및 6계층 캐싱 경계를 파악한다.",
+        "slice_path": [
+          "R1",
+          "B5",
+          "R3",
+          "P1"
+        ]
+      },
+      {
+        "id": "sre_operator",
+        "title": "운영 · SRE · 배포 담당자",
+        "goal": "Cloud Native CI 2단계(빌드·테스트), CD 2단계(배포·출시), 출시 후 4대 메트릭·드리프트·3대 장애 복구 절차를 파악한다.",
+        "slice_path": [
+          "O1",
+          "O2",
+          "B3",
+          "P1",
+          "P2"
+        ]
+      },
+      {
+        "id": "security_auditor",
+        "title": "보안 · 회계 감사 리뷰어",
+        "goal": "역할 기반 접근 제어(Z3 증명), 행 수준 보안, 1원 오차 불허 3자 대사, 개인정보 보호 감사 및 공급망 게이트를 점검한다.",
+        "slice_path": [
+          "P2",
+          "B4",
+          "B5",
+          "R2",
+          "O1"
+        ]
+      },
+      {
+        "id": "ai_coding_agent",
+        "title": "AI 코딩 에이전트 컨텍스트 라우터",
+        "goal": "전체 문서 60여 개를 읽지 않고 수정 대상 파일·테이블·API가 속한 1~2개 수직 슬라이스 정본과 검증 명령으로 직행한다.",
+        "slice_path": [
+          "R1",
+          "B1",
+          "R2",
+          "O1",
+          "O2"
+        ]
+      }
+    ],
+    "viewpoints": [
+      {
+        "id": "business",
+        "order": 1,
+        "title": "1. 비즈니스 유즈케이스 관점",
+        "subtitle": "배달 매출 수집 → 부분 환불 → 아웃박스 전표 → 3자 대사·회계 마감 → 다중 테넌트 운영",
+        "description": "프랜차이즈 배달 정산 도메인에서 액터가 수행하는 핵심 업무 흐름 5개 수직 슬라이스."
+      },
+      {
+        "id": "runtime_data",
+        "order": 2,
+        "title": "2. 런타임 · 데이터베이스 · 통계 쿼리 관점",
+        "subtitle": "Spring Boot 4단 보안·트랜잭션 → PostgreSQL 18 27테이블·파티션·RLS → jOOQ 통계·A/B 쿼리",
+        "description": "요청이 서버를 통과해 데이터베이스 스키마와 집계·실험 통계 쿼리로 실행되는 내부 원리 3개 슬라이스."
+      },
+      {
+        "id": "operations_cicd",
+        "order": 3,
+        "title": "3. 운영 · CI/CD 관점 (Cloud Native 기준)",
+        "subtitle": "CI 2단계(빌드·테스트) · CD 2단계(배포·출시) · 출시 후 운영(4대 메트릭·드리프트·3대 장애 훈련)",
+        "description": "Cloud Native 도서 그림 5-6과 6장 모범 사례에 맞춰 코드 검증부터 무중단 출시·장애 복구까지 정리한 2개 슬라이스."
+      },
+      {
+        "id": "cross_cutting_policies",
+        "order": 4,
+        "title": "4. 횡단 아키텍처 정책 관점",
+        "subtitle": "6계층 단일 권위 캐싱 · 동시성 전역 락 · 과부하 역압(503) · 제로 트러스트 보안",
+        "description": "캐싱 전략과 동등한 층위(L1~L6)에서 전 유즈케이스를 관통하는 성능·정합성·보안 정책 2개 슬라이스."
+      }
+    ],
+    "slices": [
+      {
+        "id": "B1",
+        "slug": "b1-webhook-ingestion-and-ledger",
+        "viewpoint": "business",
+        "order": 1,
+        "title": "B1. 배달 웹훅 수집 · 순수 정산 엔진 · 불변 복식부기 원장",
+        "subtitle": "HMAC-SHA256 멱등 수집 → Pub/Sub 내구 버퍼 → 정수 원화 차대변 균형 분개",
+        "summary": "배달 플랫폼 3사 주문·취소 웹훅을 상수 시간 서명 검증과 복합 유니크 키로 중복 차단하고, 순수 함수형 정산 엔진이 계산한 차대변 균형 분개를 PostgreSQL 18 월별 파티션 원장과 일별 정산 투영·아웃박스에 단일 트랜잭션으로 기록한다.",
+        "why": "배달 플랫폼 재전송으로 인한 중복 적재, 부동소수점 반올림 1원 오차, DB·WAS 장애 시 웹훅 유실을 원천 차단해야 한다.",
+        "how_steps": [
+          "WebhookSignatureVerificationFilter가 HMAC-SHA256 서명·5분 재전송 창·IP 속도 제한을 통과한 요청에 ROLE_WEBHOOK 권한을 부여한다.",
+          "Pub/Sub 원시 버퍼 활성 시 엣지 원문 바이트를 토픽에 먼저 적재(202 Accepted)하고 BufferedWebhookConsumerService가 /internal/pubsub/webhooks/raw로 드레인한다.",
+          "플랫폼별 정규화기(배민·쿠팡이츠·요기요)가 NormalizedDeliveryCommand로 변환하고 복합 유니크 키로 멱등 선차단한다.",
+          "SettlementCalculationEngine이 정수 원화(MoneyKrw)와 만분율(BasisPoints)로 수수료·쿠폰·누진 로열티·부가가치세를 계산하고 SUM(DEBIT) == SUM(CREDIT)을 검증한다.",
+          "TenantTransactionExecutor 행 수준 보안 트랜잭션 안에서 원장·일별 정산 투영·트랜잭션 아웃박스를 원자 커밋한다."
+        ],
+        "verify_commands": [
+          "./backend/gradlew -p backend :settlebook-api:test --tests '*SettlementEnginePropertyJqwikTest*'",
+          "./backend/gradlew -p backend :settlebook-api:test --tests '*OutageResilienceAndPubSubRawBufferIntegrationTest*'"
+        ],
+        "limits": "상용 배달사 비공개 계약 인증 대신 external-simulator 컨테이너로 3사 전문을 재현한다.",
+        "actors": [
+          "delivery_platform_webhook",
+          "pubsub_push_broker",
+          "tenant_admin",
+          "finance_viewer",
+          "external_erp_simulator"
+        ],
+        "api_paths": [
+          "/webhooks/{platform}/events",
+          "/internal/pubsub/webhooks/raw"
+        ],
+        "tables": [
+          "raw_delivery_events",
+          "normalized_orders",
+          "ledger_entries",
+          "ledger_lines",
+          "daily_store_settlements"
+        ],
+        "workflows": [],
+        "frontend_routes": [
+          "/",
+          "/ledgers",
+          "/labs/simulator"
+        ],
+        "code_files": [
+          "backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/api/DeliveryWebhookController.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/api/PubSubWebhookPushController.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/application/BufferedWebhookConsumerService.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/application/DeliveryEventIngestionService.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/engine/SettlementCalculationEngine.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/rule/TieredProgressiveRoyaltyStrategy.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/kernel/MoneyKrw.java"
+        ],
+        "canonical_docs": [
+          "docs/adr/0001-architecture-and-tech-stack.md",
+          "docs/adr/0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md",
+          "docs/anatomy/01_core_pure_domain_and_ddd.md"
+        ],
+        "formal_checks": [
+          "Z3:royalty_tier_monotonicity_and_disjointness",
+          "Z3:coupon_split_exact_10000_bps",
+          "TLA+:PubSubOutboxVoucherProtocol.NoWebhookLoss",
+          "ArchUnit:PureCoreZeroIoAndNoFloatingPointMoney"
+        ],
+        "book_references": [
+          "On Double-Entry Bookkeeping: A Mathematical Treatment (2014) — 차대변 군 구조·역분개 불변식",
+          "데이터 중심 애플리케이션 설계 (DDIA) — 멱등성·트랜잭션 아웃박스·파생 데이터",
+          "Design Patterns for Cloud Native Applications — Ch.5 이벤트 주도 아키텍처(5.1.1 딱 한 번만 처리 · 5.5.7 Google Cloud Pub/Sub)"
+        ],
+        "mermaid_diagram": "flowchart LR\n  Platform[\"배달 플랫폼 3사 (ROLE_WEBHOOK)\"] -->|\"HMAC-SHA256\"| Edge[\"DeliveryWebhookController\"]\n  Edge -->|\"원시 바이트 선적재\"| PubSub[\"Google Cloud Pub/Sub\"]\n  PubSub -->|\"ROLE_PUBSUB_PUSH\"| Consumer[\"BufferedWebhookConsumerService\"]\n  Consumer -->|\"정규화 · 멱등 선차단\"| Engine[\"SettlementCalculationEngine (MoneyKrw)\"]\n  Engine -->|\"FORCE RLS 단일 트랜잭션\"| Pg[\"PostgreSQL 18 (ledger + projection + outbox)\"]",
+        "path": "docs/specs/slices/b1-webhook-ingestion-and-ledger.md",
+        "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/specs/slices/b1-webhook-ingestion-and-ledger.md",
+        "code_file_links": [
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/api/DeliveryWebhookController.java",
+            "basename": "DeliveryWebhookController.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/api/DeliveryWebhookController.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/api/PubSubWebhookPushController.java",
+            "basename": "PubSubWebhookPushController.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/api/PubSubWebhookPushController.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/application/BufferedWebhookConsumerService.java",
+            "basename": "BufferedWebhookConsumerService.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/application/BufferedWebhookConsumerService.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/application/DeliveryEventIngestionService.java",
+            "basename": "DeliveryEventIngestionService.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/application/DeliveryEventIngestionService.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/engine/SettlementCalculationEngine.java",
+            "basename": "SettlementCalculationEngine.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/engine/SettlementCalculationEngine.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/rule/TieredProgressiveRoyaltyStrategy.java",
+            "basename": "TieredProgressiveRoyaltyStrategy.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/rule/TieredProgressiveRoyaltyStrategy.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/kernel/MoneyKrw.java",
+            "basename": "MoneyKrw.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/kernel/MoneyKrw.java"
+          }
+        ],
+        "canonical_doc_links": [
+          {
+            "path": "docs/adr/0001-architecture-and-tech-stack.md",
+            "basename": "0001-architecture-and-tech-stack.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/adr/0001-architecture-and-tech-stack.md"
+          },
+          {
+            "path": "docs/adr/0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md",
+            "basename": "0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/adr/0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md"
+          },
+          {
+            "path": "docs/anatomy/01_core_pure_domain_and_ddd.md",
+            "basename": "01_core_pure_domain_and_ddd.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/anatomy/01_core_pure_domain_and_ddd.md"
+          }
+        ],
+        "markdown": "# B1. 배달 웹훅 수집 · 순수 정산 엔진 · 불변 복식부기 원장\n\n<\!-- [왜] 배달 플랫폼 재전송으로 인한 중복 적재, 부동소수점 반올림 1원 오차, DB·WAS 장애 시 웹훅 유실을 원천 차단해야 한다. -->\n<\!-- [동작] 배달 플랫폼 3사 주문·취소 웹훅을 상수 시간 서명 검증과 복합 유니크 키로 중복 차단하고, 순수 함수형 정산 엔진이 계산한 차대변 균형 분개를 PostgreSQL 18 월별 파티션 원장과 일별 정산 투영·아웃박스에 단일 트랜잭션으로 기록한다. -->\n<\!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*SettlementEnginePropertyJqwikTest*', ./backend/gradlew -p backend :settlebook-api:test --tests '*OutageResilienceAndPubSubRawBufferIntegrationTest*' 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->\n<\!-- [한계] 상용 배달사 비공개 계약 인증 대신 external-simulator 컨테이너로 3사 전문을 재현한다. -->\n\n> 관점: **1. 비즈니스 유즈케이스 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)\n\n**요약**: 배달 플랫폼 3사 주문·취소 웹훅을 상수 시간 서명 검증과 복합 유니크 키로 중복 차단하고, 순수 함수형 정산 엔진이 계산한 차대변 균형 분개를 PostgreSQL 18 월별 파티션 원장과 일별 정산 투영·아웃박스에 단일 트랜잭션으로 기록한다.\n\n## 1. 흐름 도식\n\n```mermaid\nflowchart LR\n  Platform[\"배달 플랫폼 3사 (ROLE_WEBHOOK)\"] -->|\"HMAC-SHA256\"| Edge[\"DeliveryWebhookController\"]\n  Edge -->|\"원시 바이트 선적재\"| PubSub[\"Google Cloud Pub/Sub\"]\n  PubSub -->|\"ROLE_PUBSUB_PUSH\"| Consumer[\"BufferedWebhookConsumerService\"]\n  Consumer -->|\"정규화 · 멱등 선차단\"| Engine[\"SettlementCalculationEngine (MoneyKrw)\"]\n  Engine -->|\"FORCE RLS 단일 트랜잭션\"| Pg[\"PostgreSQL 18 (ledger + projection + outbox)\"]\n```\n\n## 2. 왜 필요하고 어떻게 동작하는가 (`Why · How`)\n\n- **왜 필요한가**: 배달 플랫폼 재전송으로 인한 중복 적재, 부동소수점 반올림 1원 오차, DB·WAS 장애 시 웹훅 유실을 원천 차단해야 한다.\n- **동작 순서**:\n  1. WebhookSignatureVerificationFilter가 HMAC-SHA256 서명·5분 재전송 창·IP 속도 제한을 통과한 요청에 ROLE_WEBHOOK 권한을 부여한다.\n  2. Pub/Sub 원시 버퍼 활성 시 엣지 원문 바이트를 토픽에 먼저 적재(202 Accepted)하고 BufferedWebhookConsumerService가 /internal/pubsub/webhooks/raw로 드레인한다.\n  3. 플랫폼별 정규화기(배민·쿠팡이츠·요기요)가 NormalizedDeliveryCommand로 변환하고 복합 유니크 키로 멱등 선차단한다.\n  4. SettlementCalculationEngine이 정수 원화(MoneyKrw)와 만분율(BasisPoints)로 수수료·쿠폰·누진 로열티·부가가치세를 계산하고 SUM(DEBIT) == SUM(CREDIT)을 검증한다.\n  5. TenantTransactionExecutor 행 수준 보안 트랜잭션 안에서 원장·일별 정산 투영·트랜잭션 아웃박스를 원자 커밋한다.\n\n## 3. 관여 액터 및 코드 진입 카드 (5~9개 핵심 파일)\n\n### 관여 액터\n\n- **배달 플랫폼 3사 웹훅 발신자 (ROLE_WEBHOOK)** (`ROLE_WEBHOOK`) — HMAC-SHA256 상수 시간 서명 + 5분 재전송 창 + 속도 제한\n- **Google Cloud Pub/Sub 원시 버퍼 구독자 (ROLE_PUBSUB_PUSH)** (`ROLE_PUBSUB_PUSH`) — Order(0) PubSubPushAuthenticationFilter (Google OIDC / 검증 토큰)\n- **고객사 정산·보안 관리자 (TENANT_ADMIN)** (`ROLE_TENANT_ADMIN`) — RS256 JWT + TOTP MFA + PostgreSQL FORCE RLS\n- **재무 읽기 전용 검토자 (FINANCE_VIEWER)** (`ROLE_FINANCE_VIEWER`) — RS256 JWT + 읽기 전용 @PreAuthorize 가드\n- **외부 회계 ERP · 배달 시뮬레이터 (external-simulator)** (`EXTERNAL_ERP_SIMULATOR`) — Cloud Run ingress=internal + OIDC + Resilience4j 회로 차단기\n\n### 핵심 코드 파일 (실행·의존 순서)\n\n- [`DeliveryWebhookController.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/api/DeliveryWebhookController.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/api/DeliveryWebhookController.java`)\n- [`PubSubWebhookPushController.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/api/PubSubWebhookPushController.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/api/PubSubWebhookPushController.java`)\n- [`BufferedWebhookConsumerService.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/application/BufferedWebhookConsumerService.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/application/BufferedWebhookConsumerService.java`)\n- [`DeliveryEventIngestionService.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/application/DeliveryEventIngestionService.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/application/DeliveryEventIngestionService.java`)\n- [`SettlementCalculationEngine.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/engine/SettlementCalculationEngine.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/engine/SettlementCalculationEngine.java`)\n- [`TieredProgressiveRoyaltyStrategy.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/rule/TieredProgressiveRoyaltyStrategy.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/rule/TieredProgressiveRoyaltyStrategy.java`)\n- [`MoneyKrw.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/MoneyKrw.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/kernel/MoneyKrw.java`)\n\n## 4. 연결된 계약 · 테이블 · 워크플로 · 화면\n\n| 자산 분류 | 연결 항목 |\n| :--- | :--- |\n| **API 경로** | `/webhooks/{platform}/events`, `/internal/pubsub/webhooks/raw` |\n| **PostgreSQL 18 테이블** | `raw_delivery_events`, `normalized_orders`, `ledger_entries`, `ledger_lines`, `daily_store_settlements` |\n| **GitHub Actions 워크플로** | 없음 |\n| **Next.js 화면 라우트** | `/`, `/ledgers`, `/labs/simulator` |\n\n## 5. 정형 검증 · 테스트 명령 · 정본 문서 · 참고 도서\n\n- **정형 · 아키텍처 불변식**:\n  - `Z3:royalty_tier_monotonicity_and_disjointness`\n  - `Z3:coupon_split_exact_10000_bps`\n  - `TLA+:PubSubOutboxVoucherProtocol.NoWebhookLoss`\n  - `ArchUnit:PureCoreZeroIoAndNoFloatingPointMoney`\n- **즉시 검증 명령**:\n  ```bash\n  ./backend/gradlew -p backend :settlebook-api:test --tests '*SettlementEnginePropertyJqwikTest*'\n  ./backend/gradlew -p backend :settlebook-api:test --tests '*OutageResilienceAndPubSubRawBufferIntegrationTest*'\n  ```\n- **연계 정본 문서**:\n  - [`docs/adr/0001-architecture-and-tech-stack.md`](../../../docs/adr/0001-architecture-and-tech-stack.md)\n  - [`docs/adr/0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md`](../../../docs/adr/0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md)\n  - [`docs/anatomy/01_core_pure_domain_and_ddd.md`](../../../docs/anatomy/01_core_pure_domain_and_ddd.md)\n- **1차 참고 도서 · 기준 원전**:\n  - On Double-Entry Bookkeeping: A Mathematical Treatment (2014) — 차대변 군 구조·역분개 불변식\n  - 데이터 중심 애플리케이션 설계 (DDIA) — 멱등성·트랜잭션 아웃박스·파생 데이터\n  - Design Patterns for Cloud Native Applications — Ch.5 이벤트 주도 아키텍처(5.1.1 딱 한 번만 처리 · 5.5.7 Google Cloud Pub/Sub)\n\n## 6. 적용 경계 및 한계\n\n- 상용 배달사 비공개 계약 인증 대신 external-simulator 컨테이너로 3사 전문을 재현한다."
+      },
+      {
+        "id": "B2",
+        "slug": "b2-orders-and-partial-refund",
+        "viewpoint": "business",
+        "order": 2,
+        "title": "B2. 주문 조회 · 부가가치세 비례 부분 환불 · 취소",
+        "subtitle": "누적 비례 안분(Cumulative Proration) 1원 잔차 소거 및 독립 환불 원장",
+        "summary": "정규화된 주문을 키셋·필터로 조회하고, 다회 부분 환불이나 전체 취소 시 상품 우선·배달비 후순위 규칙과 누적 부가가치세 비례 안분으로 전액 환불 시 1원 잔차 없이 역분개를 생성한다.",
+        "why": "건별 개별 반올림을 반복하면 다회 부분 환불 합계와 원래 부가가치세 사이에 1원~N원 잔차 오차가 누적되고 동시 환불 경합 시 초과 환불이 발생할 수 있다.",
+        "how_steps": [
+          "OrderController가 FINANACE_VIEWER 이상에게 주문 목록·상세를 제공하고, TENANT_ADMIN 이상에게 POST /api/v1/orders/{orderId}/partial-refund를 허용한다.",
+          "OrderPartialRefundService가 주문 행 잠금과 멱등 키를 획득한 뒤 누적 기환불액과 요청액을 검증한다.",
+          "PartialRefundCalculator가 누적 비례 차감(Cumulative Proration)으로 상품·배달비·공급가액·부가가치세를 정수 계산해 전액 환불 시 원래 세액과 정확히 일치시킨다.",
+          "order_refund_events 또는 order_cancellation_events와 대응 역분개 원장·아웃박스를 원자 기록한다."
+        ],
+        "verify_commands": [
+          "./backend/gradlew -p backend :settlebook-api:test --tests '*ZeroOneKrwSetTheoreticProofTest*'",
+          "./backend/gradlew -p backend :settlebook-api:test --tests '*FinancialStateMachineActionChainTest*'"
+        ],
+        "limits": "월말 주문의 익월 취소 시 누진 로열티 소급 재산정은 별도 수동 조정 전표로 처리한다.",
+        "actors": [
+          "tenant_admin",
+          "finance_viewer",
+          "super_admin"
+        ],
+        "api_paths": [
+          "/api/v1/orders",
+          "/api/v1/orders/{orderId}",
+          "/api/v1/orders/{orderId}/partial-refund"
+        ],
+        "tables": [
+          "normalized_orders",
+          "order_refund_events",
+          "order_cancellation_events",
+          "ledger_entries",
+          "ledger_lines"
+        ],
+        "workflows": [],
+        "frontend_routes": [
+          "/orders"
+        ],
+        "code_files": [
+          "backend/settlebook-api/src/main/java/com/settlebook/api/order/api/OrderController.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/order/application/OrderPartialRefundService.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/order/domain/PartialRefundCalculator.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/order/infra/OrderQueryRepository.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/order/infra/OrderRefundQueryRepository.java",
+          "backend/settlebook-api/src/test/java/com/settlebook/api/verification/ZeroOneKrwSetTheoreticProofTest.java"
+        ],
+        "canonical_docs": [
+          "docs/specs/ZERO_ONE_KRW_PROOF.md",
+          "docs/adr/0011-nine-layer-falsification-and-set-theoretic-zero-one-krw-model.md"
+        ],
+        "formal_checks": [
+          "jqwik:CumulativePartialRefundZeroResidual",
+          "jqwik:ActionChainPartialRefundConservation",
+          "Z3:rbac_finance_viewer_write_blocked"
+        ],
+        "book_references": [
+          "부가가치세법 · 기업회계기준 전문 — 과세·면세 안분 및 매출 에누리·환입 기준",
+          "재경관리사 재무 · 세무회계 — 반품·취소 역분개 계정과목"
+        ],
+        "mermaid_diagram": "flowchart LR\n  Admin[\"TENANT_ADMIN\"] -->|\"POST partial-refund + Idempotency-Key\"| Ctrl[\"OrderController\"]\n  Ctrl --> Svc[\"OrderPartialRefundService (행 잠금)\"]\n  Svc --> Calc[\"PartialRefundCalculator (누적 비례 안분)\"]\n  Calc -->|\"0원 잔차 역분개\"| Pg[\"order_refund_events + ledger_entries/lines\"]",
+        "path": "docs/specs/slices/b2-orders-and-partial-refund.md",
+        "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/specs/slices/b2-orders-and-partial-refund.md",
+        "code_file_links": [
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/order/api/OrderController.java",
+            "basename": "OrderController.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/order/api/OrderController.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/order/application/OrderPartialRefundService.java",
+            "basename": "OrderPartialRefundService.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/order/application/OrderPartialRefundService.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/order/domain/PartialRefundCalculator.java",
+            "basename": "PartialRefundCalculator.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/order/domain/PartialRefundCalculator.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/order/infra/OrderQueryRepository.java",
+            "basename": "OrderQueryRepository.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/order/infra/OrderQueryRepository.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/order/infra/OrderRefundQueryRepository.java",
+            "basename": "OrderRefundQueryRepository.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/order/infra/OrderRefundQueryRepository.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/test/java/com/settlebook/api/verification/ZeroOneKrwSetTheoreticProofTest.java",
+            "basename": "ZeroOneKrwSetTheoreticProofTest.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/test/java/com/settlebook/api/verification/ZeroOneKrwSetTheoreticProofTest.java"
+          }
+        ],
+        "canonical_doc_links": [
+          {
+            "path": "docs/specs/ZERO_ONE_KRW_PROOF.md",
+            "basename": "ZERO_ONE_KRW_PROOF.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/specs/ZERO_ONE_KRW_PROOF.md"
+          },
+          {
+            "path": "docs/adr/0011-nine-layer-falsification-and-set-theoretic-zero-one-krw-model.md",
+            "basename": "0011-nine-layer-falsification-and-set-theoretic-zero-one-krw-model.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/adr/0011-nine-layer-falsification-and-set-theoretic-zero-one-krw-model.md"
+          }
+        ],
+        "markdown": "# B2. 주문 조회 · 부가가치세 비례 부분 환불 · 취소\n\n<\!-- [왜] 건별 개별 반올림을 반복하면 다회 부분 환불 합계와 원래 부가가치세 사이에 1원~N원 잔차 오차가 누적되고 동시 환불 경합 시 초과 환불이 발생할 수 있다. -->\n<\!-- [동작] 정규화된 주문을 키셋·필터로 조회하고, 다회 부분 환불이나 전체 취소 시 상품 우선·배달비 후순위 규칙과 누적 부가가치세 비례 안분으로 전액 환불 시 1원 잔차 없이 역분개를 생성한다. -->\n<\!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*ZeroOneKrwSetTheoreticProofTest*', ./backend/gradlew -p backend :settlebook-api:test --tests '*FinancialStateMachineActionChainTest*' 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->\n<\!-- [한계] 월말 주문의 익월 취소 시 누진 로열티 소급 재산정은 별도 수동 조정 전표로 처리한다. -->\n\n> 관점: **1. 비즈니스 유즈케이스 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)\n\n**요약**: 정규화된 주문을 키셋·필터로 조회하고, 다회 부분 환불이나 전체 취소 시 상품 우선·배달비 후순위 규칙과 누적 부가가치세 비례 안분으로 전액 환불 시 1원 잔차 없이 역분개를 생성한다.\n\n## 1. 흐름 도식\n\n```mermaid\nflowchart LR\n  Admin[\"TENANT_ADMIN\"] -->|\"POST partial-refund + Idempotency-Key\"| Ctrl[\"OrderController\"]\n  Ctrl --> Svc[\"OrderPartialRefundService (행 잠금)\"]\n  Svc --> Calc[\"PartialRefundCalculator (누적 비례 안분)\"]\n  Calc -->|\"0원 잔차 역분개\"| Pg[\"order_refund_events + ledger_entries/lines\"]\n```\n\n## 2. 왜 필요하고 어떻게 동작하는가 (`Why · How`)\n\n- **왜 필요한가**: 건별 개별 반올림을 반복하면 다회 부분 환불 합계와 원래 부가가치세 사이에 1원~N원 잔차 오차가 누적되고 동시 환불 경합 시 초과 환불이 발생할 수 있다.\n- **동작 순서**:\n  1. OrderController가 FINANACE_VIEWER 이상에게 주문 목록·상세를 제공하고, TENANT_ADMIN 이상에게 POST /api/v1/orders/{orderId}/partial-refund를 허용한다.\n  2. OrderPartialRefundService가 주문 행 잠금과 멱등 키를 획득한 뒤 누적 기환불액과 요청액을 검증한다.\n  3. PartialRefundCalculator가 누적 비례 차감(Cumulative Proration)으로 상품·배달비·공급가액·부가가치세를 정수 계산해 전액 환불 시 원래 세액과 정확히 일치시킨다.\n  4. order_refund_events 또는 order_cancellation_events와 대응 역분개 원장·아웃박스를 원자 기록한다.\n\n## 3. 관여 액터 및 코드 진입 카드 (5~9개 핵심 파일)\n\n### 관여 액터\n\n- **고객사 정산·보안 관리자 (TENANT_ADMIN)** (`ROLE_TENANT_ADMIN`) — RS256 JWT + TOTP MFA + PostgreSQL FORCE RLS\n- **재무 읽기 전용 검토자 (FINANCE_VIEWER)** (`ROLE_FINANCE_VIEWER`) — RS256 JWT + 읽기 전용 @PreAuthorize 가드\n- **플랫폼 총괄 관리자 (SUPER_ADMIN)** (`ROLE_SUPER_ADMIN`) — RS256 JWT + TOTP MFA + X-Tenant-Id 전환\n\n### 핵심 코드 파일 (실행·의존 순서)\n\n- [`OrderController.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/order/api/OrderController.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/order/api/OrderController.java`)\n- [`OrderPartialRefundService.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/order/application/OrderPartialRefundService.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/order/application/OrderPartialRefundService.java`)\n- [`PartialRefundCalculator.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/order/domain/PartialRefundCalculator.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/order/domain/PartialRefundCalculator.java`)\n- [`OrderQueryRepository.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/order/infra/OrderQueryRepository.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/order/infra/OrderQueryRepository.java`)\n- [`OrderRefundQueryRepository.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/order/infra/OrderRefundQueryRepository.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/order/infra/OrderRefundQueryRepository.java`)\n- [`ZeroOneKrwSetTheoreticProofTest.java`](../../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/ZeroOneKrwSetTheoreticProofTest.java) (`backend/settlebook-api/src/test/java/com/settlebook/api/verification/ZeroOneKrwSetTheoreticProofTest.java`)\n\n## 4. 연결된 계약 · 테이블 · 워크플로 · 화면\n\n| 자산 분류 | 연결 항목 |\n| :--- | :--- |\n| **API 경로** | `/api/v1/orders`, `/api/v1/orders/{orderId}`, `/api/v1/orders/{orderId}/partial-refund` |\n| **PostgreSQL 18 테이블** | `normalized_orders`, `order_refund_events`, `order_cancellation_events`, `ledger_entries`, `ledger_lines` |\n| **GitHub Actions 워크플로** | 없음 |\n| **Next.js 화면 라우트** | `/orders` |\n\n## 5. 정형 검증 · 테스트 명령 · 정본 문서 · 참고 도서\n\n- **정형 · 아키텍처 불변식**:\n  - `jqwik:CumulativePartialRefundZeroResidual`\n  - `jqwik:ActionChainPartialRefundConservation`\n  - `Z3:rbac_finance_viewer_write_blocked`\n- **즉시 검증 명령**:\n  ```bash\n  ./backend/gradlew -p backend :settlebook-api:test --tests '*ZeroOneKrwSetTheoreticProofTest*'\n  ./backend/gradlew -p backend :settlebook-api:test --tests '*FinancialStateMachineActionChainTest*'\n  ```\n- **연계 정본 문서**:\n  - [`docs/specs/ZERO_ONE_KRW_PROOF.md`](../../../docs/specs/ZERO_ONE_KRW_PROOF.md)\n  - [`docs/adr/0011-nine-layer-falsification-and-set-theoretic-zero-one-krw-model.md`](../../../docs/adr/0011-nine-layer-falsification-and-set-theoretic-zero-one-krw-model.md)\n- **1차 참고 도서 · 기준 원전**:\n  - 부가가치세법 · 기업회계기준 전문 — 과세·면세 안분 및 매출 에누리·환입 기준\n  - 재경관리사 재무 · 세무회계 — 반품·취소 역분개 계정과목\n\n## 6. 적용 경계 및 한계\n\n- 월말 주문의 익월 취소 시 누진 로열티 소급 재산정은 별도 수동 조정 전표로 처리한다."
+      },
+      {
+        "id": "B3",
+        "slug": "b3-outbox-and-erp-voucher-dispatch",
+        "viewpoint": "business",
+        "order": 3,
+        "title": "B3. 트랜잭션 아웃박스 · 외부 회계 전표 발행 · 회복 탄력성",
+        "subtitle": "FOR UPDATE SKIP LOCKED + 단일 비행 수렴 + Read-Before-Retry + 회로 차단기",
+        "summary": "원장과 함께 커밋된 outbox_events를 트랜잭션 밖에서 Pub/Sub 및 외부 회계 ERP로 발행하고, 504 모호한 타임아웃 시 재시도 전 외부 선조회(GET)와 회로 차단기 유예로 중복 전표와 재시도 예산 소진을 차단한다.",
+        "why": "외부 회계 ERP 지연이 DB 커넥션 풀을 잠그거나, 504 타임아웃 후 맹목 재시도가 이중 전표를 발행하는 사고를 구조적으로 방지해야 한다.",
+        "how_steps": [
+          "OutboxRelayWorker가 짧은 RLS 트랜잭션에서 FOR UPDATE SKIP LOCKED로 PENDING 배치를 90초 임대 선점한 뒤 트랜잭션 밖에서 발행한다.",
+          "VoucherDispatchService가 동일 전표 동시 호출을 단일 비행(CompletableFuture)으로 수렴해 외부 POST 폭주를 1회로 압축한다.",
+          "ErpVoucherGateway가 재시도 전 GET 선조회(Read-Before-Retry)로 이미 반영된 전표를 탐지해 중복 POST를 차단한다.",
+          "Resilience4j 회로 차단기 OPEN·벌크헤드 포화 시 recordTransientDeferral/deferWithoutBudgetBurn으로 재시도 횟수를 소모하지 않고 DeferredVoucherRecoveryWorker가 HALF_OPEN 헬스 프로브 후 자동 복구한다."
+        ],
+        "verify_commands": [
+          "./backend/gradlew -p backend :settlebook-api:test --tests '*VoucherDispatchSafeguardTest*'",
+          "python3 scripts/verify_tla_protocol.py --check"
+        ],
+        "limits": "단일 비행 락은 단일 JVM 범위이며, 다중 인스턴스 중복 방지는 DB SKIP LOCKED와 외부 ERP idempotencyKey·Read-Before-Retry에 의존한다.",
+        "actors": [
+          "pubsub_push_broker",
+          "external_erp_simulator",
+          "tenant_admin",
+          "finance_viewer"
+        ],
+        "api_paths": [
+          "/api/v1/vouchers",
+          "/api/v1/vouchers/circuit-breaker",
+          "/api/v1/vouchers/generate-daily-batch",
+          "/api/v1/vouchers/replay-failed",
+          "/api/v1/vouchers/{voucherId}/replay"
+        ],
+        "tables": [
+          "outbox_events",
+          "accounting_vouchers",
+          "voucher_ledger_links"
+        ],
+        "workflows": [],
+        "frontend_routes": [
+          "/vouchers",
+          "/labs/simulator"
+        ],
+        "code_files": [
+          "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/api/VoucherController.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/outbox/application/OutboxRelayWorker.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/outbox/domain/OutboxMessage.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/application/VoucherDispatchService.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/domain/AccountingVoucher.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/infra/ErpVoucherGateway.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/outbox/infra/OutboxMessageRepository.java"
+        ],
+        "canonical_docs": [
+          "docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md",
+          "docs/runbooks/incident-response.md"
+        ],
+        "formal_checks": [
+          "TLA+:PubSubOutboxVoucherProtocol.NoDuplicateErpVoucher",
+          "TLA+:PubSubOutboxVoucherProtocol.TerminalMonotonicity",
+          "jqwik:ActionChainVoucherAndOutboxStateMachine"
+        ],
+        "book_references": [
+          "Cloud Native (보리스 숄 외) — 6.2 회복력 확인(재시도·서킷 브레이커·벌크헤드)",
+          "Design Patterns for Cloud Native Applications — Ch.3 탄력적 연결성 · Ch.5 스토어 앤 포워드 패턴"
+        ],
+        "mermaid_diagram": "sequenceDiagram\n  participant Outbox as OutboxRelayWorker\n  participant Dispatch as VoucherDispatchService\n  participant ERP as external-simulator ERP\n  Outbox->>Dispatch: claimPendingBatch (SKIP LOCKED, TX 밖 발행)\n  Dispatch->>ERP: Read-Before-Retry GET /erp/vouchers?key=...\n  alt 미발행\n    Dispatch->>ERP: POST /erp/vouchers (Idempotency-Key)\n  end\n  ERP-->>Dispatch: 200 SENT or 503/504\n  Dispatch->>Outbox: SENT 확정 또는 예산 비소모 유예(Defer)",
+        "path": "docs/specs/slices/b3-outbox-and-erp-voucher-dispatch.md",
+        "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/specs/slices/b3-outbox-and-erp-voucher-dispatch.md",
+        "code_file_links": [
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/api/VoucherController.java",
+            "basename": "VoucherController.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/voucher/api/VoucherController.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/outbox/application/OutboxRelayWorker.java",
+            "basename": "OutboxRelayWorker.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/outbox/application/OutboxRelayWorker.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/outbox/domain/OutboxMessage.java",
+            "basename": "OutboxMessage.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/outbox/domain/OutboxMessage.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/application/VoucherDispatchService.java",
+            "basename": "VoucherDispatchService.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/voucher/application/VoucherDispatchService.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/domain/AccountingVoucher.java",
+            "basename": "AccountingVoucher.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/voucher/domain/AccountingVoucher.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/voucher/infra/ErpVoucherGateway.java",
+            "basename": "ErpVoucherGateway.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/voucher/infra/ErpVoucherGateway.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/outbox/infra/OutboxMessageRepository.java",
+            "basename": "OutboxMessageRepository.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/outbox/infra/OutboxMessageRepository.java"
+          }
+        ],
+        "canonical_doc_links": [
+          {
+            "path": "docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md",
+            "basename": "CONCURRENCY_AND_RECONCILIATION_REPORT.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md"
+          },
+          {
+            "path": "docs/runbooks/incident-response.md",
+            "basename": "incident-response.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/runbooks/incident-response.md"
+          }
+        ],
+        "markdown": "# B3. 트랜잭션 아웃박스 · 외부 회계 전표 발행 · 회복 탄력성\n\n<\!-- [왜] 외부 회계 ERP 지연이 DB 커넥션 풀을 잠그거나, 504 타임아웃 후 맹목 재시도가 이중 전표를 발행하는 사고를 구조적으로 방지해야 한다. -->\n<\!-- [동작] 원장과 함께 커밋된 outbox_events를 트랜잭션 밖에서 Pub/Sub 및 외부 회계 ERP로 발행하고, 504 모호한 타임아웃 시 재시도 전 외부 선조회(GET)와 회로 차단기 유예로 중복 전표와 재시도 예산 소진을 차단한다. -->\n<\!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*VoucherDispatchSafeguardTest*', python3 scripts/verify_tla_protocol.py --check 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->\n<\!-- [한계] 단일 비행 락은 단일 JVM 범위이며, 다중 인스턴스 중복 방지는 DB SKIP LOCKED와 외부 ERP idempotencyKey·Read-Before-Retry에 의존한다. -->\n\n> 관점: **1. 비즈니스 유즈케이스 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)\n\n**요약**: 원장과 함께 커밋된 outbox_events를 트랜잭션 밖에서 Pub/Sub 및 외부 회계 ERP로 발행하고, 504 모호한 타임아웃 시 재시도 전 외부 선조회(GET)와 회로 차단기 유예로 중복 전표와 재시도 예산 소진을 차단한다.\n\n## 1. 흐름 도식\n\n```mermaid\nsequenceDiagram\n  participant Outbox as OutboxRelayWorker\n  participant Dispatch as VoucherDispatchService\n  participant ERP as external-simulator ERP\n  Outbox->>Dispatch: claimPendingBatch (SKIP LOCKED, TX 밖 발행)\n  Dispatch->>ERP: Read-Before-Retry GET /erp/vouchers?key=...\n  alt 미발행\n    Dispatch->>ERP: POST /erp/vouchers (Idempotency-Key)\n  end\n  ERP-->>Dispatch: 200 SENT or 503/504\n  Dispatch->>Outbox: SENT 확정 또는 예산 비소모 유예(Defer)\n```\n\n## 2. 왜 필요하고 어떻게 동작하는가 (`Why · How`)\n\n- **왜 필요한가**: 외부 회계 ERP 지연이 DB 커넥션 풀을 잠그거나, 504 타임아웃 후 맹목 재시도가 이중 전표를 발행하는 사고를 구조적으로 방지해야 한다.\n- **동작 순서**:\n  1. OutboxRelayWorker가 짧은 RLS 트랜잭션에서 FOR UPDATE SKIP LOCKED로 PENDING 배치를 90초 임대 선점한 뒤 트랜잭션 밖에서 발행한다.\n  2. VoucherDispatchService가 동일 전표 동시 호출을 단일 비행(CompletableFuture)으로 수렴해 외부 POST 폭주를 1회로 압축한다.\n  3. ErpVoucherGateway가 재시도 전 GET 선조회(Read-Before-Retry)로 이미 반영된 전표를 탐지해 중복 POST를 차단한다.\n  4. Resilience4j 회로 차단기 OPEN·벌크헤드 포화 시 recordTransientDeferral/deferWithoutBudgetBurn으로 재시도 횟수를 소모하지 않고 DeferredVoucherRecoveryWorker가 HALF_OPEN 헬스 프로브 후 자동 복구한다.\n\n## 3. 관여 액터 및 코드 진입 카드 (5~9개 핵심 파일)\n\n### 관여 액터\n\n- **Google Cloud Pub/Sub 원시 버퍼 구독자 (ROLE_PUBSUB_PUSH)** (`ROLE_PUBSUB_PUSH`) — Order(0) PubSubPushAuthenticationFilter (Google OIDC / 검증 토큰)\n- **외부 회계 ERP · 배달 시뮬레이터 (external-simulator)** (`EXTERNAL_ERP_SIMULATOR`) — Cloud Run ingress=internal + OIDC + Resilience4j 회로 차단기\n- **고객사 정산·보안 관리자 (TENANT_ADMIN)** (`ROLE_TENANT_ADMIN`) — RS256 JWT + TOTP MFA + PostgreSQL FORCE RLS\n- **재무 읽기 전용 검토자 (FINANCE_VIEWER)** (`ROLE_FINANCE_VIEWER`) — RS256 JWT + 읽기 전용 @PreAuthorize 가드\n\n### 핵심 코드 파일 (실행·의존 순서)\n\n- [`VoucherController.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/voucher/api/VoucherController.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/voucher/api/VoucherController.java`)\n- [`OutboxRelayWorker.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/outbox/application/OutboxRelayWorker.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/outbox/application/OutboxRelayWorker.java`)\n- [`OutboxMessage.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/outbox/domain/OutboxMessage.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/outbox/domain/OutboxMessage.java`)\n- [`VoucherDispatchService.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/voucher/application/VoucherDispatchService.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/voucher/application/VoucherDispatchService.java`)\n- [`AccountingVoucher.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/voucher/domain/AccountingVoucher.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/voucher/domain/AccountingVoucher.java`)\n- [`ErpVoucherGateway.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/voucher/infra/ErpVoucherGateway.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/voucher/infra/ErpVoucherGateway.java`)\n- [`OutboxMessageRepository.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/outbox/infra/OutboxMessageRepository.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/outbox/infra/OutboxMessageRepository.java`)\n\n## 4. 연결된 계약 · 테이블 · 워크플로 · 화면\n\n| 자산 분류 | 연결 항목 |\n| :--- | :--- |\n| **API 경로** | `/api/v1/vouchers`, `/api/v1/vouchers/circuit-breaker`, `/api/v1/vouchers/generate-daily-batch`, `/api/v1/vouchers/replay-failed`, `/api/v1/vouchers/{voucherId}/replay` |\n| **PostgreSQL 18 테이블** | `outbox_events`, `accounting_vouchers`, `voucher_ledger_links` |\n| **GitHub Actions 워크플로** | 없음 |\n| **Next.js 화면 라우트** | `/vouchers`, `/labs/simulator` |\n\n## 5. 정형 검증 · 테스트 명령 · 정본 문서 · 참고 도서\n\n- **정형 · 아키텍처 불변식**:\n  - `TLA+:PubSubOutboxVoucherProtocol.NoDuplicateErpVoucher`\n  - `TLA+:PubSubOutboxVoucherProtocol.TerminalMonotonicity`\n  - `jqwik:ActionChainVoucherAndOutboxStateMachine`\n- **즉시 검증 명령**:\n  ```bash\n  ./backend/gradlew -p backend :settlebook-api:test --tests '*VoucherDispatchSafeguardTest*'\n  python3 scripts/verify_tla_protocol.py --check\n  ```\n- **연계 정본 문서**:\n  - [`docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md`](../../../docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md)\n  - [`docs/runbooks/incident-response.md`](../../../docs/runbooks/incident-response.md)\n- **1차 참고 도서 · 기준 원전**:\n  - Cloud Native (보리스 숄 외) — 6.2 회복력 확인(재시도·서킷 브레이커·벌크헤드)\n  - Design Patterns for Cloud Native Applications — Ch.3 탄력적 연결성 · Ch.5 스토어 앤 포워드 패턴\n\n## 6. 적용 경계 및 한계\n\n- 단일 비행 락은 단일 JVM 범위이며, 다중 인스턴스 중복 방지는 DB SKIP LOCKED와 외부 ERP idempotencyKey·Read-Before-Retry에 의존한다."
+      },
+      {
+        "id": "B4",
+        "slug": "b4-reconciliation-and-period-close",
+        "viewpoint": "business",
+        "order": 4,
+        "title": "B4. 2계층 3자 대사 · 회계 기간 이중 승인 마감 · 수동 조정",
+        "subtitle": "REPEATABLE READ 4축 내부 대사 + 외부 정본 키 차집합 대사(MATCHED ⇔ P = L)",
+        "summary": "플랫폼 주문·복식부기 원장·외부 회계 전표·일별 투영 4축을 REPEATABLE READ 스냅샷으로 비교하고, D+1 외부 정본 키 차집합으로 합계 상쇄 착시까지 검출한 뒤 2인 교차 승인으로 회계 기간을 마감한다.",
+        "why": "총액 합계만 비교하면 +5,000원 누락과 -5,000원 과다 계상이 상쇄되어 0원 일치로 오판하는 R3 착시가 발생하며, 마감된 기간의 소급 변조를 차단해야 한다.",
+        "how_steps": [
+          "ReconciliationService가 REPEATABLE READ 스냅샷 안에서 5분 유예 경계를 적용해 내부 4축(주문·원장·전표·투영) 대사를 수행한다.",
+          "ExternalReconciliationEvaluator가 외부 정본 집합 P와 내부 원장 집합 L의 키 단위 대칭 차집합을 계산해 웹훅 무음 유실(R1)·ERP 고아/삭제(R2)·합계 상쇄 오류(R3)를 검출한다.",
+          "AccountingPeriodService가 AccountingPeriodRules로 마감일 단조 전진·재개방 후퇴·2인 교차 승인(Maker-Checker) 자격을 검증해 accounting_periods를 잠근다.",
+          "마감 기간 정정은 원장 수정 대신 ManualAdjustmentService의 10조 원 상한 검증을 거친 명시적 ADJUSTMENT 분개로만 허용한다."
+        ],
+        "verify_commands": [
+          "./backend/gradlew -p backend :settlebook-api:test --tests '*ZeroOneKrwSetTheoreticProofTest*'",
+          "./backend/gradlew -p backend :settlebook-api:test --tests '*DifferentialPostgreSqlReconciliationTest*'"
+        ],
+        "limits": "외부 정본 대사는 배달사/ERP 정산 파일 도착 시점(D+1) 이후 확정되며 실시간 1계층 대사는 5분 진행 중 유예를 둔다.",
+        "actors": [
+          "tenant_admin",
+          "super_admin",
+          "finance_viewer",
+          "external_erp_simulator"
+        ],
+        "api_paths": [
+          "/api/v1/reconciliations",
+          "/api/v1/reconciliations/external-history",
+          "/api/v1/reconciliations/run",
+          "/api/v1/reconciliations/verify-external",
+          "/api/v1/accounting/adjustments",
+          "/api/v1/accounting/periods",
+          "/api/v1/accounting/periods/close",
+          "/api/v1/accounting/periods/reopen"
+        ],
+        "tables": [
+          "reconciliation_runs",
+          "external_reconciliation_diffs",
+          "accounting_periods",
+          "daily_store_settlements"
+        ],
+        "workflows": [],
+        "frontend_routes": [
+          "/reconciliation"
+        ],
+        "code_files": [
+          "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/api/ReconciliationController.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ReconciliationService.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ExternalReconciliationEvaluator.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/infra/ReconciliationAggregationRepository.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/accounting/api/AccountingController.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/AccountingPeriodService.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/accounting/domain/AccountingPeriodRules.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/ManualAdjustmentService.java"
+        ],
+        "canonical_docs": [
+          "docs/adr/0004-two-tier-external-ground-truth-reconciliation.md",
+          "docs/specs/ZERO_ONE_KRW_PROOF.md"
+        ],
+        "formal_checks": [
+          "Z3:accounting_period_close_reopen_monotonicity",
+          "TLA+:PubSubOutboxVoucherProtocol.ClosedPeriodProtectsMutation",
+          "jqwik:SetTheoreticMatchedIffExactMapEquality"
+        ],
+        "book_references": [
+          "데이터 분석을 위한 SQL 레시피 — 20강 여러 개의 데이터셋 비교하기(데이터 차이 추출)",
+          "On Double-Entry Bookkeeping: A Mathematical Treatment (2014) — 원장 균형과 보정 전표",
+          "데이터 중심 애플리케이션 설계 (DDIA) — Ch.7 스냅샷 격리(REPEATABLE READ)"
+        ],
+        "mermaid_diagram": "flowchart LR\n  Snap[\"REPEATABLE READ 스냅샷\"] --> T1[\"1계층 4축 대사 (주문·원장·전표·투영)\"]\n  Ext[\"외부 정본 (P)\"] --> T2[\"2계층 키 차집합 대사 (P = L)\"]\n  T1 --> Close[\"AccountingPeriodService (2인 교차 승인 마감)\"]\n  T2 --> Close\n  Close -->|\"마감 후 보정\"| Adj[\"ManualAdjustmentService (ADJUSTMENT 분개)\"]",
+        "path": "docs/specs/slices/b4-reconciliation-and-period-close.md",
+        "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/specs/slices/b4-reconciliation-and-period-close.md",
+        "code_file_links": [
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/api/ReconciliationController.java",
+            "basename": "ReconciliationController.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/api/ReconciliationController.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ReconciliationService.java",
+            "basename": "ReconciliationService.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ReconciliationService.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ExternalReconciliationEvaluator.java",
+            "basename": "ExternalReconciliationEvaluator.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ExternalReconciliationEvaluator.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/infra/ReconciliationAggregationRepository.java",
+            "basename": "ReconciliationAggregationRepository.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/infra/ReconciliationAggregationRepository.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/accounting/api/AccountingController.java",
+            "basename": "AccountingController.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/accounting/api/AccountingController.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/AccountingPeriodService.java",
+            "basename": "AccountingPeriodService.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/AccountingPeriodService.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/accounting/domain/AccountingPeriodRules.java",
+            "basename": "AccountingPeriodRules.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/accounting/domain/AccountingPeriodRules.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/ManualAdjustmentService.java",
+            "basename": "ManualAdjustmentService.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/ManualAdjustmentService.java"
+          }
+        ],
+        "canonical_doc_links": [
+          {
+            "path": "docs/adr/0004-two-tier-external-ground-truth-reconciliation.md",
+            "basename": "0004-two-tier-external-ground-truth-reconciliation.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/adr/0004-two-tier-external-ground-truth-reconciliation.md"
+          },
+          {
+            "path": "docs/specs/ZERO_ONE_KRW_PROOF.md",
+            "basename": "ZERO_ONE_KRW_PROOF.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/specs/ZERO_ONE_KRW_PROOF.md"
+          }
+        ],
+        "markdown": "# B4. 2계층 3자 대사 · 회계 기간 이중 승인 마감 · 수동 조정\n\n<\!-- [왜] 총액 합계만 비교하면 +5,000원 누락과 -5,000원 과다 계상이 상쇄되어 0원 일치로 오판하는 R3 착시가 발생하며, 마감된 기간의 소급 변조를 차단해야 한다. -->\n<\!-- [동작] 플랫폼 주문·복식부기 원장·외부 회계 전표·일별 투영 4축을 REPEATABLE READ 스냅샷으로 비교하고, D+1 외부 정본 키 차집합으로 합계 상쇄 착시까지 검출한 뒤 2인 교차 승인으로 회계 기간을 마감한다. -->\n<\!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*ZeroOneKrwSetTheoreticProofTest*', ./backend/gradlew -p backend :settlebook-api:test --tests '*DifferentialPostgreSqlReconciliationTest*' 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->\n<\!-- [한계] 외부 정본 대사는 배달사/ERP 정산 파일 도착 시점(D+1) 이후 확정되며 실시간 1계층 대사는 5분 진행 중 유예를 둔다. -->\n\n> 관점: **1. 비즈니스 유즈케이스 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)\n\n**요약**: 플랫폼 주문·복식부기 원장·외부 회계 전표·일별 투영 4축을 REPEATABLE READ 스냅샷으로 비교하고, D+1 외부 정본 키 차집합으로 합계 상쇄 착시까지 검출한 뒤 2인 교차 승인으로 회계 기간을 마감한다.\n\n## 1. 흐름 도식\n\n```mermaid\nflowchart LR\n  Snap[\"REPEATABLE READ 스냅샷\"] --> T1[\"1계층 4축 대사 (주문·원장·전표·투영)\"]\n  Ext[\"외부 정본 (P)\"] --> T2[\"2계층 키 차집합 대사 (P = L)\"]\n  T1 --> Close[\"AccountingPeriodService (2인 교차 승인 마감)\"]\n  T2 --> Close\n  Close -->|\"마감 후 보정\"| Adj[\"ManualAdjustmentService (ADJUSTMENT 분개)\"]\n```\n\n## 2. 왜 필요하고 어떻게 동작하는가 (`Why · How`)\n\n- **왜 필요한가**: 총액 합계만 비교하면 +5,000원 누락과 -5,000원 과다 계상이 상쇄되어 0원 일치로 오판하는 R3 착시가 발생하며, 마감된 기간의 소급 변조를 차단해야 한다.\n- **동작 순서**:\n  1. ReconciliationService가 REPEATABLE READ 스냅샷 안에서 5분 유예 경계를 적용해 내부 4축(주문·원장·전표·투영) 대사를 수행한다.\n  2. ExternalReconciliationEvaluator가 외부 정본 집합 P와 내부 원장 집합 L의 키 단위 대칭 차집합을 계산해 웹훅 무음 유실(R1)·ERP 고아/삭제(R2)·합계 상쇄 오류(R3)를 검출한다.\n  3. AccountingPeriodService가 AccountingPeriodRules로 마감일 단조 전진·재개방 후퇴·2인 교차 승인(Maker-Checker) 자격을 검증해 accounting_periods를 잠근다.\n  4. 마감 기간 정정은 원장 수정 대신 ManualAdjustmentService의 10조 원 상한 검증을 거친 명시적 ADJUSTMENT 분개로만 허용한다.\n\n## 3. 관여 액터 및 코드 진입 카드 (5~9개 핵심 파일)\n\n### 관여 액터\n\n- **고객사 정산·보안 관리자 (TENANT_ADMIN)** (`ROLE_TENANT_ADMIN`) — RS256 JWT + TOTP MFA + PostgreSQL FORCE RLS\n- **플랫폼 총괄 관리자 (SUPER_ADMIN)** (`ROLE_SUPER_ADMIN`) — RS256 JWT + TOTP MFA + X-Tenant-Id 전환\n- **재무 읽기 전용 검토자 (FINANCE_VIEWER)** (`ROLE_FINANCE_VIEWER`) — RS256 JWT + 읽기 전용 @PreAuthorize 가드\n- **외부 회계 ERP · 배달 시뮬레이터 (external-simulator)** (`EXTERNAL_ERP_SIMULATOR`) — Cloud Run ingress=internal + OIDC + Resilience4j 회로 차단기\n\n### 핵심 코드 파일 (실행·의존 순서)\n\n- [`ReconciliationController.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/api/ReconciliationController.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/api/ReconciliationController.java`)\n- [`ReconciliationService.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ReconciliationService.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ReconciliationService.java`)\n- [`ExternalReconciliationEvaluator.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ExternalReconciliationEvaluator.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ExternalReconciliationEvaluator.java`)\n- [`ReconciliationAggregationRepository.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/infra/ReconciliationAggregationRepository.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/infra/ReconciliationAggregationRepository.java`)\n- [`AccountingController.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/accounting/api/AccountingController.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/accounting/api/AccountingController.java`)\n- [`AccountingPeriodService.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/AccountingPeriodService.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/AccountingPeriodService.java`)\n- [`AccountingPeriodRules.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/accounting/domain/AccountingPeriodRules.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/accounting/domain/AccountingPeriodRules.java`)\n- [`ManualAdjustmentService.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/ManualAdjustmentService.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/ManualAdjustmentService.java`)\n\n## 4. 연결된 계약 · 테이블 · 워크플로 · 화면\n\n| 자산 분류 | 연결 항목 |\n| :--- | :--- |\n| **API 경로** | `/api/v1/reconciliations`, `/api/v1/reconciliations/external-history`, `/api/v1/reconciliations/run`, `/api/v1/reconciliations/verify-external`, `/api/v1/accounting/adjustments`, `/api/v1/accounting/periods`, `/api/v1/accounting/periods/close`, `/api/v1/accounting/periods/reopen` |\n| **PostgreSQL 18 테이블** | `reconciliation_runs`, `external_reconciliation_diffs`, `accounting_periods`, `daily_store_settlements` |\n| **GitHub Actions 워크플로** | 없음 |\n| **Next.js 화면 라우트** | `/reconciliation` |\n\n## 5. 정형 검증 · 테스트 명령 · 정본 문서 · 참고 도서\n\n- **정형 · 아키텍처 불변식**:\n  - `Z3:accounting_period_close_reopen_monotonicity`\n  - `TLA+:PubSubOutboxVoucherProtocol.ClosedPeriodProtectsMutation`\n  - `jqwik:SetTheoreticMatchedIffExactMapEquality`\n- **즉시 검증 명령**:\n  ```bash\n  ./backend/gradlew -p backend :settlebook-api:test --tests '*ZeroOneKrwSetTheoreticProofTest*'\n  ./backend/gradlew -p backend :settlebook-api:test --tests '*DifferentialPostgreSqlReconciliationTest*'\n  ```\n- **연계 정본 문서**:\n  - [`docs/adr/0004-two-tier-external-ground-truth-reconciliation.md`](../../../docs/adr/0004-two-tier-external-ground-truth-reconciliation.md)\n  - [`docs/specs/ZERO_ONE_KRW_PROOF.md`](../../../docs/specs/ZERO_ONE_KRW_PROOF.md)\n- **1차 참고 도서 · 기준 원전**:\n  - 데이터 분석을 위한 SQL 레시피 — 20강 여러 개의 데이터셋 비교하기(데이터 차이 추출)\n  - On Double-Entry Bookkeeping: A Mathematical Treatment (2014) — 원장 균형과 보정 전표\n  - 데이터 중심 애플리케이션 설계 (DDIA) — Ch.7 스냅샷 격리(REPEATABLE READ)\n\n## 6. 적용 경계 및 한계\n\n- 외부 정본 대사는 배달사/ERP 정산 파일 도착 시점(D+1) 이후 확정되며 실시간 1계층 대사는 5분 진행 중 유예를 둔다."
+      },
+      {
+        "id": "B5",
+        "slug": "b5-tenant-rules-compliance-and-offboarding",
+        "viewpoint": "business",
+        "order": 5,
+        "title": "B5. 다중 테넌트 온보딩 · 규칙 버전 · 규제 감사 · 오프보딩",
+        "subtitle": "고객사 수명주기, 버전 관리 정산 규칙, 개인정보 보호 접속기록 점검, 즉시 파기·캐시 퇴출",
+        "summary": "SUPER_ADMIN 온보딩으로 고객사·점포·관리자를 생성하고, 버전 관리 정산 규칙·AES-256-GCM 웹훅 비밀키·UI 프로필·개인정보 보호법 접속기록 월간 점검·테넌트 이식 내보내기·해지 오프보딩을 관리한다.",
+        "why": "B2B SaaS 환경에서 고객사별 계약 규칙 변경 이력을 보존하고, 개인정보 보호법·클라우드컴퓨팅법의 접속기록 점검·데이터 이식·즉시 파기 의무를 코드로 충족해야 한다.",
+        "how_steps": [
+          "AdminController가 SUPER_ADMIN 전용 테넌트 온보딩과 TENANT_ADMIN 점포·사용자·웹훅 비밀키 회전·UI 프로필 설정을 제공한다.",
+          "TenantRuleController가 버전별 정산 규칙(SettlementRuleSpec) 미리보기와 신규 불변 버전 발행을 처리한다.",
+          "AdminComplianceController가 개인정보 접속기록 조회·이상행위 5종 탐지·월간 점검 서명·CSV 내보내기·사용량 계량·테넌트 이식·오프보딩 파기를 수행한다.",
+          "오프보딩 시 TenantComplianceService가 개인정보 비식별 파기와 동시에 BEFORE_COMMIT 캐시 에포크 증가 및 AFTER_COMMIT 즉시 퇴출을 트리거한다."
+        ],
+        "verify_commands": [
+          "./backend/gradlew -p backend :settlebook-api:test --tests '*ComplianceHardeningIntegrationTest*'",
+          "python3 scripts/verify_formal_invariants_z3.py --check"
+        ],
+        "limits": "상용 고객사 전환 시 자동 주기 키 회전(KMS)과 별도 공용 도메인 연결이 추가로 필요하다.",
+        "actors": [
+          "super_admin",
+          "tenant_admin",
+          "finance_viewer",
+          "public_and_ops_automation"
+        ],
+        "api_paths": [
+          "/api/v1/admin/tenants/onboard",
+          "/api/v1/admin/stores",
+          "/api/v1/admin/stores/{storeId}",
+          "/api/v1/admin/users",
+          "/api/v1/admin/users/{userId}",
+          "/api/v1/admin/users/{userId}/unlock",
+          "/api/v1/admin/users/{userId}/reset-mfa",
+          "/api/v1/admin/ui-profile",
+          "/api/v1/admin/webhook-secrets",
+          "/api/v1/admin/webhook-secrets/rotate",
+          "/api/v1/admin/ops/status",
+          "/api/v1/admin/audit-logs",
+          "/api/v1/admin/audit-logs/summary",
+          "/api/v1/admin/audit-logs/inspections",
+          "/api/v1/admin/audit-logs/export.csv",
+          "/api/v1/admin/compliance/usage-meter",
+          "/api/v1/admin/compliance/tenant-export",
+          "/api/v1/admin/compliance/offboard",
+          "/api/v1/admin/maintenance/retention",
+          "/api/v1/rules",
+          "/api/v1/rules/effective",
+          "/api/v1/rules/preview",
+          "/api/v1/public/tenants/{tenantCode}"
+        ],
+        "tables": [
+          "tenants",
+          "users",
+          "stores",
+          "tenant_settlement_rules",
+          "tenant_webhook_secrets",
+          "tenant_ui_profiles",
+          "security_audit_logs"
+        ],
+        "workflows": [],
+        "frontend_routes": [
+          "/admin",
+          "/rules",
+          "/tenants/[tenantCode]"
+        ],
+        "code_files": [
+          "backend/settlebook-api/src/main/java/com/settlebook/api/admin/api/AdminController.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/admin/api/AdminComplianceController.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/admin/application/TenantOnboardingService.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/admin/application/TenantComplianceService.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/settlement/api/TenantRuleController.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/rule/SettlementRuleSpec.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/maintenance/api/MaintenanceController.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/audit/application/SecurityAuditAnomalyAnalyzer.java"
+        ],
+        "canonical_docs": [
+          "docs/reference/SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md",
+          "docs/adr/0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md",
+          "docs/anatomy/03_security_compliance_ab_and_tenancy.md"
+        ],
+        "formal_checks": [
+          "Z3:rbac_super_admin_exclusive_onboard",
+          "Z3:rbac_admin_routes_deny_anonymous_and_viewer",
+          "Z3:royalty_tier_monotonicity_and_disjointness"
+        ],
+        "book_references": [
+          "Building Secure and Reliable Systems — 최소 권한·테넌트 격리·감사 로깅",
+          "Cloud Native (보리스 숄 외) — 6.3 보안 강화(계정·테넌트 분리, RBAC, 비밀정보 저장)"
+        ],
+        "mermaid_diagram": "flowchart LR\n  SA[\"SUPER_ADMIN\"] -->|\"온보딩\"| Onb[\"TenantOnboardingService\"]\n  Onb --> TA[\"TENANT_ADMIN\"]\n  TA --> Rules[\"TenantRuleController (버전 불변 규칙)\"]\n  TA --> Audit[\"AdminComplianceController (접속기록·이식·오프보딩)\"]\n  Audit -->|\"해지 시\"| Evict[\"비식별 파기 + 캐시 에포크 즉시 퇴출\"]",
+        "path": "docs/specs/slices/b5-tenant-rules-compliance-and-offboarding.md",
+        "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/specs/slices/b5-tenant-rules-compliance-and-offboarding.md",
+        "code_file_links": [
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/admin/api/AdminController.java",
+            "basename": "AdminController.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/admin/api/AdminController.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/admin/api/AdminComplianceController.java",
+            "basename": "AdminComplianceController.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/admin/api/AdminComplianceController.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/admin/application/TenantOnboardingService.java",
+            "basename": "TenantOnboardingService.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/admin/application/TenantOnboardingService.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/admin/application/TenantComplianceService.java",
+            "basename": "TenantComplianceService.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/admin/application/TenantComplianceService.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/settlement/api/TenantRuleController.java",
+            "basename": "TenantRuleController.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/settlement/api/TenantRuleController.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/rule/SettlementRuleSpec.java",
+            "basename": "SettlementRuleSpec.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/rule/SettlementRuleSpec.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/maintenance/api/MaintenanceController.java",
+            "basename": "MaintenanceController.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/maintenance/api/MaintenanceController.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/audit/application/SecurityAuditAnomalyAnalyzer.java",
+            "basename": "SecurityAuditAnomalyAnalyzer.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/audit/application/SecurityAuditAnomalyAnalyzer.java"
+          }
+        ],
+        "canonical_doc_links": [
+          {
+            "path": "docs/reference/SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md",
+            "basename": "SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/reference/SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md"
+          },
+          {
+            "path": "docs/adr/0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md",
+            "basename": "0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/adr/0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md"
+          },
+          {
+            "path": "docs/anatomy/03_security_compliance_ab_and_tenancy.md",
+            "basename": "03_security_compliance_ab_and_tenancy.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/anatomy/03_security_compliance_ab_and_tenancy.md"
+          }
+        ],
+        "markdown": "# B5. 다중 테넌트 온보딩 · 규칙 버전 · 규제 감사 · 오프보딩\n\n<\!-- [왜] B2B SaaS 환경에서 고객사별 계약 규칙 변경 이력을 보존하고, 개인정보 보호법·클라우드컴퓨팅법의 접속기록 점검·데이터 이식·즉시 파기 의무를 코드로 충족해야 한다. -->\n<\!-- [동작] SUPER_ADMIN 온보딩으로 고객사·점포·관리자를 생성하고, 버전 관리 정산 규칙·AES-256-GCM 웹훅 비밀키·UI 프로필·개인정보 보호법 접속기록 월간 점검·테넌트 이식 내보내기·해지 오프보딩을 관리한다. -->\n<\!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*ComplianceHardeningIntegrationTest*', python3 scripts/verify_formal_invariants_z3.py --check 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->\n<\!-- [한계] 상용 고객사 전환 시 자동 주기 키 회전(KMS)과 별도 공용 도메인 연결이 추가로 필요하다. -->\n\n> 관점: **1. 비즈니스 유즈케이스 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)\n\n**요약**: SUPER_ADMIN 온보딩으로 고객사·점포·관리자를 생성하고, 버전 관리 정산 규칙·AES-256-GCM 웹훅 비밀키·UI 프로필·개인정보 보호법 접속기록 월간 점검·테넌트 이식 내보내기·해지 오프보딩을 관리한다.\n\n## 1. 흐름 도식\n\n```mermaid\nflowchart LR\n  SA[\"SUPER_ADMIN\"] -->|\"온보딩\"| Onb[\"TenantOnboardingService\"]\n  Onb --> TA[\"TENANT_ADMIN\"]\n  TA --> Rules[\"TenantRuleController (버전 불변 규칙)\"]\n  TA --> Audit[\"AdminComplianceController (접속기록·이식·오프보딩)\"]\n  Audit -->|\"해지 시\"| Evict[\"비식별 파기 + 캐시 에포크 즉시 퇴출\"]\n```\n\n## 2. 왜 필요하고 어떻게 동작하는가 (`Why · How`)\n\n- **왜 필요한가**: B2B SaaS 환경에서 고객사별 계약 규칙 변경 이력을 보존하고, 개인정보 보호법·클라우드컴퓨팅법의 접속기록 점검·데이터 이식·즉시 파기 의무를 코드로 충족해야 한다.\n- **동작 순서**:\n  1. AdminController가 SUPER_ADMIN 전용 테넌트 온보딩과 TENANT_ADMIN 점포·사용자·웹훅 비밀키 회전·UI 프로필 설정을 제공한다.\n  2. TenantRuleController가 버전별 정산 규칙(SettlementRuleSpec) 미리보기와 신규 불변 버전 발행을 처리한다.\n  3. AdminComplianceController가 개인정보 접속기록 조회·이상행위 5종 탐지·월간 점검 서명·CSV 내보내기·사용량 계량·테넌트 이식·오프보딩 파기를 수행한다.\n  4. 오프보딩 시 TenantComplianceService가 개인정보 비식별 파기와 동시에 BEFORE_COMMIT 캐시 에포크 증가 및 AFTER_COMMIT 즉시 퇴출을 트리거한다.\n\n## 3. 관여 액터 및 코드 진입 카드 (5~9개 핵심 파일)\n\n### 관여 액터\n\n- **플랫폼 총괄 관리자 (SUPER_ADMIN)** (`ROLE_SUPER_ADMIN`) — RS256 JWT + TOTP MFA + X-Tenant-Id 전환\n- **고객사 정산·보안 관리자 (TENANT_ADMIN)** (`ROLE_TENANT_ADMIN`) — RS256 JWT + TOTP MFA + PostgreSQL FORCE RLS\n- **재무 읽기 전용 검토자 (FINANCE_VIEWER)** (`ROLE_FINANCE_VIEWER`) — RS256 JWT + 읽기 전용 @PreAuthorize 가드\n- **공개 방문자 · CI/CD 운영 자동화 (GitHub Actions OIDC)** (`PUBLIC_AND_CICD`) — 비인증 공개 포털 / 최소 권한 WIF 3계정 (deployer · rollback · drift-ro)\n\n### 핵심 코드 파일 (실행·의존 순서)\n\n- [`AdminController.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/admin/api/AdminController.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/admin/api/AdminController.java`)\n- [`AdminComplianceController.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/admin/api/AdminComplianceController.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/admin/api/AdminComplianceController.java`)\n- [`TenantOnboardingService.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/admin/application/TenantOnboardingService.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/admin/application/TenantOnboardingService.java`)\n- [`TenantComplianceService.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/admin/application/TenantComplianceService.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/admin/application/TenantComplianceService.java`)\n- [`TenantRuleController.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/settlement/api/TenantRuleController.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/settlement/api/TenantRuleController.java`)\n- [`SettlementRuleSpec.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/rule/SettlementRuleSpec.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/rule/SettlementRuleSpec.java`)\n- [`MaintenanceController.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/maintenance/api/MaintenanceController.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/maintenance/api/MaintenanceController.java`)\n- [`SecurityAuditAnomalyAnalyzer.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/audit/application/SecurityAuditAnomalyAnalyzer.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/audit/application/SecurityAuditAnomalyAnalyzer.java`)\n\n## 4. 연결된 계약 · 테이블 · 워크플로 · 화면\n\n| 자산 분류 | 연결 항목 |\n| :--- | :--- |\n| **API 경로** | `/api/v1/admin/tenants/onboard`, `/api/v1/admin/stores`, `/api/v1/admin/stores/{storeId}`, `/api/v1/admin/users`, `/api/v1/admin/users/{userId}`, `/api/v1/admin/users/{userId}/unlock`, `/api/v1/admin/users/{userId}/reset-mfa`, `/api/v1/admin/ui-profile`, `/api/v1/admin/webhook-secrets`, `/api/v1/admin/webhook-secrets/rotate`, `/api/v1/admin/ops/status`, `/api/v1/admin/audit-logs`, `/api/v1/admin/audit-logs/summary`, `/api/v1/admin/audit-logs/inspections`, `/api/v1/admin/audit-logs/export.csv`, `/api/v1/admin/compliance/usage-meter`, `/api/v1/admin/compliance/tenant-export`, `/api/v1/admin/compliance/offboard`, `/api/v1/admin/maintenance/retention`, `/api/v1/rules`, `/api/v1/rules/effective`, `/api/v1/rules/preview`, `/api/v1/public/tenants/{tenantCode}` |\n| **PostgreSQL 18 테이블** | `tenants`, `users`, `stores`, `tenant_settlement_rules`, `tenant_webhook_secrets`, `tenant_ui_profiles`, `security_audit_logs` |\n| **GitHub Actions 워크플로** | 없음 |\n| **Next.js 화면 라우트** | `/admin`, `/rules`, `/tenants/[tenantCode]` |\n\n## 5. 정형 검증 · 테스트 명령 · 정본 문서 · 참고 도서\n\n- **정형 · 아키텍처 불변식**:\n  - `Z3:rbac_super_admin_exclusive_onboard`\n  - `Z3:rbac_admin_routes_deny_anonymous_and_viewer`\n  - `Z3:royalty_tier_monotonicity_and_disjointness`\n- **즉시 검증 명령**:\n  ```bash\n  ./backend/gradlew -p backend :settlebook-api:test --tests '*ComplianceHardeningIntegrationTest*'\n  python3 scripts/verify_formal_invariants_z3.py --check\n  ```\n- **연계 정본 문서**:\n  - [`docs/reference/SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md`](../../../docs/reference/SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md)\n  - [`docs/adr/0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md`](../../../docs/adr/0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md)\n  - [`docs/anatomy/03_security_compliance_ab_and_tenancy.md`](../../../docs/anatomy/03_security_compliance_ab_and_tenancy.md)\n- **1차 참고 도서 · 기준 원전**:\n  - Building Secure and Reliable Systems — 최소 권한·테넌트 격리·감사 로깅\n  - Cloud Native (보리스 숄 외) — 6.3 보안 강화(계정·테넌트 분리, RBAC, 비밀정보 저장)\n\n## 6. 적용 경계 및 한계\n\n- 상용 고객사 전환 시 자동 주기 키 회전(KMS)과 별도 공용 도메인 연결이 추가로 필요하다."
+      },
+      {
+        "id": "R1",
+        "slug": "r1-spring-request-security-and-tx-lifecycle",
+        "viewpoint": "runtime_data",
+        "order": 6,
+        "title": "R1. 기본 Spring Boot 요청 · 4단 보안 필터 체인 · 트랜잭션 수명주기",
+        "subtitle": "HTTP 진입 → @Order(0)~(3) SecurityFilterChain → TenantTransactionExecutor → GlobalExceptionHandler",
+        "summary": "외부 HTTP 요청이 Spring Security 4개 필터 체인, 경로 정규화·속도 제한·실시간 JWT 검증 필터, 행 수준 보안 트랜잭션 실행기, 표준 Problem Details(RFC 9457) 예외 처리기를 통과하는 전 과정을 정리한다.",
+        "why": "웹훅(HMAC), Pub/Sub 푸시(OIDC), OpenAPI 문서, 콘솔 API(RS256 JWT)가 단일 필터 체인에 섞이면 인증 우회나 보안 헤더 누락이 발생하므로 진입 수명주기를 1장으로 고정해야 한다.",
+        "how_steps": [
+          "Order(0) /internal/pubsub/** (PubSubPushAuthenticationFilter), Order(1) /webhooks/** (ApiRateLimitFilter + WebhookSignatureVerificationFilter), Order(2) /v3/api-docs/**, Order(3) /api/v1/** (RS256 JWT + JwtTenantContextFilter)가 경로별 무상태 인증을 강제한다.",
+          "JwtTenantContextFilter와 AccessTokenPrincipalVerifier가 sid·pwd_ver·테넌트 활성 상태를 0ms 수준으로 재검증해 탈취·로그아웃 토큰을 즉시 차단한다.",
+          "컨트롤러가 @PreAuthorize 역할 검사를 통과한 뒤 응용 서비스로 위임하고, TenantTransactionExecutor가 트랜잭션마다 set_config('app.current_tenant_id', ?, true)를 주입한다.",
+          "GlobalExceptionHandler가 도메인 예외·DB 포화(503 Retry-After: 2)·속도 제한(429)을 RFC 9457 Problem Details와 no-store 기본 보안 헤더로 변환한다."
+        ],
+        "verify_commands": [
+          "./backend/gradlew -p backend :settlebook-api:test --tests '*M2SecurityAndRulesIntegrationTest*'",
+          "python3 scripts/verify_formal_invariants_z3.py --check"
+        ],
+        "limits": "Spring MVC 서블릿 스택 + Java 25 가상 스레드 기준이며 WebFlux 반응형 파이프라인은 사용하지 않는다.",
+        "actors": [
+          "super_admin",
+          "tenant_admin",
+          "finance_viewer",
+          "delivery_platform_webhook",
+          "pubsub_push_broker"
+        ],
+        "api_paths": [
+          "/api/v1/auth/login",
+          "/api/v1/auth/refresh",
+          "/api/v1/auth/logout",
+          "/api/v1/auth/logout-all",
+          "/api/v1/auth/me",
+          "/api/v1/auth/change-password",
+          "/api/v1/auth/mfa/totp/setup",
+          "/api/v1/auth/mfa/totp/verify",
+          "/api/v1/auth/mfa/totp/disable",
+          "/api/v1/auth/sessions",
+          "/api/v1/auth/sessions/{familyId}",
+          "/api/v1/capabilities",
+          "/api/v1/capabilities/preview-probe",
+          "/.well-known/jwks.json",
+          "/.well-known/security.txt"
+        ],
+        "tables": [
+          "users",
+          "refresh_tokens",
+          "tenants",
+          "security_audit_logs"
+        ],
+        "workflows": [],
+        "frontend_routes": [
+          "/login"
+        ],
+        "code_files": [
+          "backend/settlebook-api/src/main/java/com/settlebook/api/config/SecurityConfig.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/config/GlobalExceptionHandler.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/ApiRateLimitFilter.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/JwtTenantContextFilter.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/WebhookSignatureVerificationFilter.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/PubSubPushAuthenticationFilter.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AuthService.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/security/api/AuthController.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/application/TenantTransactionExecutor.java"
+        ],
+        "canonical_docs": [
+          "docs/adr/0003-http-rfc-and-rest-api-design.md",
+          "docs/adr/0008-ddd-and-bulletproof-react-structure.md",
+          "docs/adr/0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md"
+        ],
+        "formal_checks": [
+          "Z3:rbac_all_protected_endpoints_authenticated",
+          "Z3:rbac_chain_isolation_webhook_and_pubsub",
+          "ArchUnit:DddFourLayerDependencyRules"
+        ],
+        "book_references": [
+          "토비의 스프링 1·2 — 서블릿 필터·의존성 주입·선언적 트랜잭션 추상화 경계",
+          "Java Persistence with Spring Data and Hibernate — 영속성 컨텍스트와 트랜잭션 경계"
+        ],
+        "mermaid_diagram": "flowchart TD\n  Req[\"HTTP 요청\"] --> C0{\"Order(0) /internal/pubsub/**\"}\n  C0 -->|\"아니오\"| C1{\"Order(1) /webhooks/**\"}\n  C1 -->|\"아니오\"| C2{\"Order(2) /v3/api-docs/**\"}\n  C2 -->|\"아니오\"| C3[\"Order(3) /api/v1/** (RateLimit -> RS256 JWT -> JwtTenantContextFilter)\"]\n  C3 --> Pre[\"@PreAuthorize 역할 검사\"]\n  Pre --> Tx[\"TenantTransactionExecutor (set_config RLS + TX)\"]\n  Tx --> Resp[\"응답 + no-store/HSTS/COOP/CORP + RFC 9457 예외 매핑\"]",
+        "path": "docs/specs/slices/r1-spring-request-security-and-tx-lifecycle.md",
+        "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/specs/slices/r1-spring-request-security-and-tx-lifecycle.md",
+        "code_file_links": [
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/config/SecurityConfig.java",
+            "basename": "SecurityConfig.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/config/SecurityConfig.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/config/GlobalExceptionHandler.java",
+            "basename": "GlobalExceptionHandler.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/config/GlobalExceptionHandler.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/ApiRateLimitFilter.java",
+            "basename": "ApiRateLimitFilter.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/ApiRateLimitFilter.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/JwtTenantContextFilter.java",
+            "basename": "JwtTenantContextFilter.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/JwtTenantContextFilter.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/WebhookSignatureVerificationFilter.java",
+            "basename": "WebhookSignatureVerificationFilter.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/WebhookSignatureVerificationFilter.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/PubSubPushAuthenticationFilter.java",
+            "basename": "PubSubPushAuthenticationFilter.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/PubSubPushAuthenticationFilter.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AuthService.java",
+            "basename": "AuthService.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AuthService.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/api/AuthController.java",
+            "basename": "AuthController.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/security/api/AuthController.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/application/TenantTransactionExecutor.java",
+            "basename": "TenantTransactionExecutor.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/application/TenantTransactionExecutor.java"
+          }
+        ],
+        "canonical_doc_links": [
+          {
+            "path": "docs/adr/0003-http-rfc-and-rest-api-design.md",
+            "basename": "0003-http-rfc-and-rest-api-design.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/adr/0003-http-rfc-and-rest-api-design.md"
+          },
+          {
+            "path": "docs/adr/0008-ddd-and-bulletproof-react-structure.md",
+            "basename": "0008-ddd-and-bulletproof-react-structure.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/adr/0008-ddd-and-bulletproof-react-structure.md"
+          },
+          {
+            "path": "docs/adr/0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md",
+            "basename": "0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/adr/0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md"
+          }
+        ],
+        "markdown": "# R1. 기본 Spring Boot 요청 · 4단 보안 필터 체인 · 트랜잭션 수명주기\n\n<\!-- [왜] 웹훅(HMAC), Pub/Sub 푸시(OIDC), OpenAPI 문서, 콘솔 API(RS256 JWT)가 단일 필터 체인에 섞이면 인증 우회나 보안 헤더 누락이 발생하므로 진입 수명주기를 1장으로 고정해야 한다. -->\n<\!-- [동작] 외부 HTTP 요청이 Spring Security 4개 필터 체인, 경로 정규화·속도 제한·실시간 JWT 검증 필터, 행 수준 보안 트랜잭션 실행기, 표준 Problem Details(RFC 9457) 예외 처리기를 통과하는 전 과정을 정리한다. -->\n<\!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*M2SecurityAndRulesIntegrationTest*', python3 scripts/verify_formal_invariants_z3.py --check 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->\n<\!-- [한계] Spring MVC 서블릿 스택 + Java 25 가상 스레드 기준이며 WebFlux 반응형 파이프라인은 사용하지 않는다. -->\n\n> 관점: **2. 런타임 · 데이터베이스 · 통계 쿼리 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)\n\n**요약**: 외부 HTTP 요청이 Spring Security 4개 필터 체인, 경로 정규화·속도 제한·실시간 JWT 검증 필터, 행 수준 보안 트랜잭션 실행기, 표준 Problem Details(RFC 9457) 예외 처리기를 통과하는 전 과정을 정리한다.\n\n## 1. 흐름 도식\n\n```mermaid\nflowchart TD\n  Req[\"HTTP 요청\"] --> C0{\"Order(0) /internal/pubsub/**\"}\n  C0 -->|\"아니오\"| C1{\"Order(1) /webhooks/**\"}\n  C1 -->|\"아니오\"| C2{\"Order(2) /v3/api-docs/**\"}\n  C2 -->|\"아니오\"| C3[\"Order(3) /api/v1/** (RateLimit -> RS256 JWT -> JwtTenantContextFilter)\"]\n  C3 --> Pre[\"@PreAuthorize 역할 검사\"]\n  Pre --> Tx[\"TenantTransactionExecutor (set_config RLS + TX)\"]\n  Tx --> Resp[\"응답 + no-store/HSTS/COOP/CORP + RFC 9457 예외 매핑\"]\n```\n\n## 2. 왜 필요하고 어떻게 동작하는가 (`Why · How`)\n\n- **왜 필요한가**: 웹훅(HMAC), Pub/Sub 푸시(OIDC), OpenAPI 문서, 콘솔 API(RS256 JWT)가 단일 필터 체인에 섞이면 인증 우회나 보안 헤더 누락이 발생하므로 진입 수명주기를 1장으로 고정해야 한다.\n- **동작 순서**:\n  1. Order(0) /internal/pubsub/** (PubSubPushAuthenticationFilter), Order(1) /webhooks/** (ApiRateLimitFilter + WebhookSignatureVerificationFilter), Order(2) /v3/api-docs/**, Order(3) /api/v1/** (RS256 JWT + JwtTenantContextFilter)가 경로별 무상태 인증을 강제한다.\n  2. JwtTenantContextFilter와 AccessTokenPrincipalVerifier가 sid·pwd_ver·테넌트 활성 상태를 0ms 수준으로 재검증해 탈취·로그아웃 토큰을 즉시 차단한다.\n  3. 컨트롤러가 @PreAuthorize 역할 검사를 통과한 뒤 응용 서비스로 위임하고, TenantTransactionExecutor가 트랜잭션마다 set_config('app.current_tenant_id', ?, true)를 주입한다.\n  4. GlobalExceptionHandler가 도메인 예외·DB 포화(503 Retry-After: 2)·속도 제한(429)을 RFC 9457 Problem Details와 no-store 기본 보안 헤더로 변환한다.\n\n## 3. 관여 액터 및 코드 진입 카드 (5~9개 핵심 파일)\n\n### 관여 액터\n\n- **플랫폼 총괄 관리자 (SUPER_ADMIN)** (`ROLE_SUPER_ADMIN`) — RS256 JWT + TOTP MFA + X-Tenant-Id 전환\n- **고객사 정산·보안 관리자 (TENANT_ADMIN)** (`ROLE_TENANT_ADMIN`) — RS256 JWT + TOTP MFA + PostgreSQL FORCE RLS\n- **재무 읽기 전용 검토자 (FINANCE_VIEWER)** (`ROLE_FINANCE_VIEWER`) — RS256 JWT + 읽기 전용 @PreAuthorize 가드\n- **배달 플랫폼 3사 웹훅 발신자 (ROLE_WEBHOOK)** (`ROLE_WEBHOOK`) — HMAC-SHA256 상수 시간 서명 + 5분 재전송 창 + 속도 제한\n- **Google Cloud Pub/Sub 원시 버퍼 구독자 (ROLE_PUBSUB_PUSH)** (`ROLE_PUBSUB_PUSH`) — Order(0) PubSubPushAuthenticationFilter (Google OIDC / 검증 토큰)\n\n### 핵심 코드 파일 (실행·의존 순서)\n\n- [`SecurityConfig.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/config/SecurityConfig.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/config/SecurityConfig.java`)\n- [`GlobalExceptionHandler.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/config/GlobalExceptionHandler.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/config/GlobalExceptionHandler.java`)\n- [`ApiRateLimitFilter.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/ApiRateLimitFilter.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/ApiRateLimitFilter.java`)\n- [`JwtTenantContextFilter.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/JwtTenantContextFilter.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/JwtTenantContextFilter.java`)\n- [`WebhookSignatureVerificationFilter.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/WebhookSignatureVerificationFilter.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/WebhookSignatureVerificationFilter.java`)\n- [`PubSubPushAuthenticationFilter.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/PubSubPushAuthenticationFilter.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/PubSubPushAuthenticationFilter.java`)\n- [`AuthService.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AuthService.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AuthService.java`)\n- [`AuthController.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/security/api/AuthController.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/security/api/AuthController.java`)\n- [`TenantTransactionExecutor.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/application/TenantTransactionExecutor.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/application/TenantTransactionExecutor.java`)\n\n## 4. 연결된 계약 · 테이블 · 워크플로 · 화면\n\n| 자산 분류 | 연결 항목 |\n| :--- | :--- |\n| **API 경로** | `/api/v1/auth/login`, `/api/v1/auth/refresh`, `/api/v1/auth/logout`, `/api/v1/auth/logout-all`, `/api/v1/auth/me`, `/api/v1/auth/change-password`, `/api/v1/auth/mfa/totp/setup`, `/api/v1/auth/mfa/totp/verify`, `/api/v1/auth/mfa/totp/disable`, `/api/v1/auth/sessions`, `/api/v1/auth/sessions/{familyId}`, `/api/v1/capabilities`, `/api/v1/capabilities/preview-probe`, `/.well-known/jwks.json`, `/.well-known/security.txt` |\n| **PostgreSQL 18 테이블** | `users`, `refresh_tokens`, `tenants`, `security_audit_logs` |\n| **GitHub Actions 워크플로** | 없음 |\n| **Next.js 화면 라우트** | `/login` |\n\n## 5. 정형 검증 · 테스트 명령 · 정본 문서 · 참고 도서\n\n- **정형 · 아키텍처 불변식**:\n  - `Z3:rbac_all_protected_endpoints_authenticated`\n  - `Z3:rbac_chain_isolation_webhook_and_pubsub`\n  - `ArchUnit:DddFourLayerDependencyRules`\n- **즉시 검증 명령**:\n  ```bash\n  ./backend/gradlew -p backend :settlebook-api:test --tests '*M2SecurityAndRulesIntegrationTest*'\n  python3 scripts/verify_formal_invariants_z3.py --check\n  ```\n- **연계 정본 문서**:\n  - [`docs/adr/0003-http-rfc-and-rest-api-design.md`](../../../docs/adr/0003-http-rfc-and-rest-api-design.md)\n  - [`docs/adr/0008-ddd-and-bulletproof-react-structure.md`](../../../docs/adr/0008-ddd-and-bulletproof-react-structure.md)\n  - [`docs/adr/0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md`](../../../docs/adr/0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md)\n- **1차 참고 도서 · 기준 원전**:\n  - 토비의 스프링 1·2 — 서블릿 필터·의존성 주입·선언적 트랜잭션 추상화 경계\n  - Java Persistence with Spring Data and Hibernate — 영속성 컨텍스트와 트랜잭션 경계\n\n## 6. 적용 경계 및 한계\n\n- Spring MVC 서블릿 스택 + Java 25 가상 스레드 기준이며 WebFlux 반응형 파이프라인은 사용하지 않는다."
+      },
+      {
+        "id": "R2",
+        "slug": "r2-postgresql18-tables-partitions-and-rls",
+        "viewpoint": "runtime_data",
+        "order": 7,
+        "title": "R2. PostgreSQL 18 27개 테이블 · 월별 파티셔닝 · 행 수준 보안 · JPA/jOOQ 경계",
+        "subtitle": "Flyway V1~V22 스키마, FORCE RLS, 불변 트리거, JPA 쓰기 대 jOOQ 키셋 읽기 분리",
+        "summary": "Flyway V1~V22가 정의하는 27개 논리 테이블(및 3개 _default 파티션)의 도메인 소속, 월별 RANGE 파티셔닝, 비슈퍼유저 FORCE RLS, 불변 원장·차대변 지연 균형 트리거, JPA 쓰기/jOOQ 읽기 경계를 한곳에 정리한다.",
+        "why": "27개 테이블과 22개 마이그레이션을 파일마다 쫓아가면 어느 테이블이 파티셔닝·불변·RLS 대상인지 놓치기 쉽고, JPA N+1이나 OFFSET 스캔이 재유입될 위험이 크다.",
+        "how_steps": [
+          "V1~V22 스키마를 5개 도메인 그룹(테넌트/인증 5, 정산/원장/환불 7, 아웃박스/전표/대사 6, UX/A·B 실험 5, 보안 감사/캐시 에포크 4)으로 관리한다.",
+          "raw_delivery_events·ledger_entries·ledger_lines는 business_date 월별 RANGE 파티셔닝 + V9 자동 사전 생성 + V22 DEFAULT 파티션 오염 차단 트리거를 적용한다.",
+          "settlebook_app 비슈퍼유저(NOBYPASSRLS)와 FORCE ROW LEVEL SECURITY + fail-closed current_app_tenant_id()로 WHERE 절 누락 시에도 타 테넌트 접근을 0건으로 막는다.",
+          "ArchUnit 규칙으로 단건 상태 변경·@Version 쓰기는 JPA, 대용량 키셋 원장 조회(S0 26.534ms -> S4 0.115ms)·대사·배치 선점은 타입 안전 jOOQ로 분리한다."
+        ],
+        "verify_commands": [
+          "./backend/gradlew -p backend :settlebook-api:test --tests '*ArchitectureBoundaryTest*'",
+          "./backend/gradlew -p backend :settlebook-api:test --tests '*M4ReconciliationAndQueryOptimizationTest*'"
+        ],
+        "limits": "24만 행 5단계 변인 소거 실측(ADR-0002)은 로컬 단일 PostgreSQL 18 핫 캐시 기준이며 수천만 행 콜드 디스크 환경은 별도 측정이 필요하다.",
+        "actors": [
+          "tenant_admin",
+          "finance_viewer",
+          "super_admin"
+        ],
+        "api_paths": [
+          "/api/v1/reports/stores",
+          "/api/v1/reports/daily-settlements",
+          "/api/v1/reports/daily-settlements/export.csv",
+          "/api/v1/reports/ledgers",
+          "/api/v1/reports/ledgers/export.csv"
+        ],
+        "tables": [
+          "tenants",
+          "raw_delivery_events",
+          "normalized_orders",
+          "ledger_entries",
+          "ledger_lines",
+          "accounting_vouchers",
+          "daily_store_settlements"
+        ],
+        "workflows": [],
+        "frontend_routes": [
+          "/ledgers"
+        ],
+        "code_files": [
+          "backend/settlebook-api/src/main/resources/db/migration/V1__init_settlement_ledger.sql",
+          "backend/settlebook-api/src/main/resources/db/migration/V5__security_rls_child_partitions_and_immutability.sql",
+          "backend/settlebook-api/src/main/resources/db/migration/V9__partition_auto_ensure_security_definer.sql",
+          "backend/settlebook-api/src/main/resources/db/migration/V22__pg_scale_indexes_partition_poison_guard_and_role_hardening.sql",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/api/SettlementReportController.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/infra/LedgerQueryRepository.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/infra/SettlementReportRepository.java"
+        ],
+        "canonical_docs": [
+          "docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md",
+          "docs/anatomy/02_persistence_jpa_jooq_and_schema.md"
+        ],
+        "formal_checks": [
+          "ArchUnit:JpaWriteAndJooqReadCqrsBoundary",
+          "sql-guard:S05_NonDestructiveDdl_and_S06_FlywayFuture",
+          "sync_use_cases:100PercentFlywayTableCoverage"
+        ],
+        "book_references": [
+          "친절한 SQL 튜닝 · 오라클 성능 고도화 원리와 해법 — 복합 인덱스·월별 파티션 프루닝·키셋 탐색",
+          "SQL 안티패턴 — 불변 원장·정수 화폐·다중 테넌트 스키마 설계",
+          "Design Patterns for Cloud Native Applications — 4.6.2 명령과 조회 책임 분리(CQRS)"
+        ],
+        "mermaid_diagram": "erDiagram\n  TENANTS ||--o{ STORES : owns\n  TENANTS ||--o{ NORMALIZED_ORDERS : scopes\n  NORMALIZED_ORDERS ||--o{ LEDGER_ENTRIES : posts\n  LEDGER_ENTRIES ||--|{ LEDGER_LINES : balances\n  LEDGER_ENTRIES ||--o{ ACCOUNTING_VOUCHERS : dispatches\n  STORES ||--o{ DAILY_STORE_SETTLEMENTS : aggregates\n  TENANTS ||--o{ ACCOUNTING_PERIODS : closes",
+        "path": "docs/specs/slices/r2-postgresql18-tables-partitions-and-rls.md",
+        "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/specs/slices/r2-postgresql18-tables-partitions-and-rls.md",
+        "code_file_links": [
+          {
+            "path": "backend/settlebook-api/src/main/resources/db/migration/V1__init_settlement_ledger.sql",
+            "basename": "V1__init_settlement_ledger.sql",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/resources/db/migration/V1__init_settlement_ledger.sql"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/resources/db/migration/V5__security_rls_child_partitions_and_immutability.sql",
+            "basename": "V5__security_rls_child_partitions_and_immutability.sql",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/resources/db/migration/V5__security_rls_child_partitions_and_immutability.sql"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/resources/db/migration/V9__partition_auto_ensure_security_definer.sql",
+            "basename": "V9__partition_auto_ensure_security_definer.sql",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/resources/db/migration/V9__partition_auto_ensure_security_definer.sql"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/resources/db/migration/V22__pg_scale_indexes_partition_poison_guard_and_role_hardening.sql",
+            "basename": "V22__pg_scale_indexes_partition_poison_guard_and_role_hardening.sql",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/resources/db/migration/V22__pg_scale_indexes_partition_poison_guard_and_role_hardening.sql"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/api/SettlementReportController.java",
+            "basename": "SettlementReportController.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/api/SettlementReportController.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/infra/LedgerQueryRepository.java",
+            "basename": "LedgerQueryRepository.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/infra/LedgerQueryRepository.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/infra/SettlementReportRepository.java",
+            "basename": "SettlementReportRepository.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/infra/SettlementReportRepository.java"
+          }
+        ],
+        "canonical_doc_links": [
+          {
+            "path": "docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md",
+            "basename": "0002-postgresql-partitioning-and-keyset-benchmark.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md"
+          },
+          {
+            "path": "docs/anatomy/02_persistence_jpa_jooq_and_schema.md",
+            "basename": "02_persistence_jpa_jooq_and_schema.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/anatomy/02_persistence_jpa_jooq_and_schema.md"
+          }
+        ],
+        "markdown": "# R2. PostgreSQL 18 27개 테이블 · 월별 파티셔닝 · 행 수준 보안 · JPA/jOOQ 경계\n\n<\!-- [왜] 27개 테이블과 22개 마이그레이션을 파일마다 쫓아가면 어느 테이블이 파티셔닝·불변·RLS 대상인지 놓치기 쉽고, JPA N+1이나 OFFSET 스캔이 재유입될 위험이 크다. -->\n<\!-- [동작] Flyway V1~V22가 정의하는 27개 논리 테이블(및 3개 _default 파티션)의 도메인 소속, 월별 RANGE 파티셔닝, 비슈퍼유저 FORCE RLS, 불변 원장·차대변 지연 균형 트리거, JPA 쓰기/jOOQ 읽기 경계를 한곳에 정리한다. -->\n<\!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*ArchitectureBoundaryTest*', ./backend/gradlew -p backend :settlebook-api:test --tests '*M4ReconciliationAndQueryOptimizationTest*' 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->\n<\!-- [한계] 24만 행 5단계 변인 소거 실측(ADR-0002)은 로컬 단일 PostgreSQL 18 핫 캐시 기준이며 수천만 행 콜드 디스크 환경은 별도 측정이 필요하다. -->\n\n> 관점: **2. 런타임 · 데이터베이스 · 통계 쿼리 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)\n\n**요약**: Flyway V1~V22가 정의하는 27개 논리 테이블(및 3개 _default 파티션)의 도메인 소속, 월별 RANGE 파티셔닝, 비슈퍼유저 FORCE RLS, 불변 원장·차대변 지연 균형 트리거, JPA 쓰기/jOOQ 읽기 경계를 한곳에 정리한다.\n\n## 1. 흐름 도식\n\n```mermaid\nerDiagram\n  TENANTS ||--o{ STORES : owns\n  TENANTS ||--o{ NORMALIZED_ORDERS : scopes\n  NORMALIZED_ORDERS ||--o{ LEDGER_ENTRIES : posts\n  LEDGER_ENTRIES ||--|{ LEDGER_LINES : balances\n  LEDGER_ENTRIES ||--o{ ACCOUNTING_VOUCHERS : dispatches\n  STORES ||--o{ DAILY_STORE_SETTLEMENTS : aggregates\n  TENANTS ||--o{ ACCOUNTING_PERIODS : closes\n```\n\n## 2. 왜 필요하고 어떻게 동작하는가 (`Why · How`)\n\n- **왜 필요한가**: 27개 테이블과 22개 마이그레이션을 파일마다 쫓아가면 어느 테이블이 파티셔닝·불변·RLS 대상인지 놓치기 쉽고, JPA N+1이나 OFFSET 스캔이 재유입될 위험이 크다.\n- **동작 순서**:\n  1. V1~V22 스키마를 5개 도메인 그룹(테넌트/인증 5, 정산/원장/환불 7, 아웃박스/전표/대사 6, UX/A·B 실험 5, 보안 감사/캐시 에포크 4)으로 관리한다.\n  2. raw_delivery_events·ledger_entries·ledger_lines는 business_date 월별 RANGE 파티셔닝 + V9 자동 사전 생성 + V22 DEFAULT 파티션 오염 차단 트리거를 적용한다.\n  3. settlebook_app 비슈퍼유저(NOBYPASSRLS)와 FORCE ROW LEVEL SECURITY + fail-closed current_app_tenant_id()로 WHERE 절 누락 시에도 타 테넌트 접근을 0건으로 막는다.\n  4. ArchUnit 규칙으로 단건 상태 변경·@Version 쓰기는 JPA, 대용량 키셋 원장 조회(S0 26.534ms -> S4 0.115ms)·대사·배치 선점은 타입 안전 jOOQ로 분리한다.\n\n## 3. 관여 액터 및 코드 진입 카드 (5~9개 핵심 파일)\n\n### 관여 액터\n\n- **고객사 정산·보안 관리자 (TENANT_ADMIN)** (`ROLE_TENANT_ADMIN`) — RS256 JWT + TOTP MFA + PostgreSQL FORCE RLS\n- **재무 읽기 전용 검토자 (FINANCE_VIEWER)** (`ROLE_FINANCE_VIEWER`) — RS256 JWT + 읽기 전용 @PreAuthorize 가드\n- **플랫폼 총괄 관리자 (SUPER_ADMIN)** (`ROLE_SUPER_ADMIN`) — RS256 JWT + TOTP MFA + X-Tenant-Id 전환\n\n### 핵심 코드 파일 (실행·의존 순서)\n\n- [`V1__init_settlement_ledger.sql`](../../../backend/settlebook-api/src/main/resources/db/migration/V1__init_settlement_ledger.sql) (`backend/settlebook-api/src/main/resources/db/migration/V1__init_settlement_ledger.sql`)\n- [`V5__security_rls_child_partitions_and_immutability.sql`](../../../backend/settlebook-api/src/main/resources/db/migration/V5__security_rls_child_partitions_and_immutability.sql) (`backend/settlebook-api/src/main/resources/db/migration/V5__security_rls_child_partitions_and_immutability.sql`)\n- [`V9__partition_auto_ensure_security_definer.sql`](../../../backend/settlebook-api/src/main/resources/db/migration/V9__partition_auto_ensure_security_definer.sql) (`backend/settlebook-api/src/main/resources/db/migration/V9__partition_auto_ensure_security_definer.sql`)\n- [`V22__pg_scale_indexes_partition_poison_guard_and_role_hardening.sql`](../../../backend/settlebook-api/src/main/resources/db/migration/V22__pg_scale_indexes_partition_poison_guard_and_role_hardening.sql) (`backend/settlebook-api/src/main/resources/db/migration/V22__pg_scale_indexes_partition_poison_guard_and_role_hardening.sql`)\n- [`SettlementReportController.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/api/SettlementReportController.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/api/SettlementReportController.java`)\n- [`LedgerQueryRepository.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/infra/LedgerQueryRepository.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/infra/LedgerQueryRepository.java`)\n- [`SettlementReportRepository.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/infra/SettlementReportRepository.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/infra/SettlementReportRepository.java`)\n\n## 4. 연결된 계약 · 테이블 · 워크플로 · 화면\n\n| 자산 분류 | 연결 항목 |\n| :--- | :--- |\n| **API 경로** | `/api/v1/reports/stores`, `/api/v1/reports/daily-settlements`, `/api/v1/reports/daily-settlements/export.csv`, `/api/v1/reports/ledgers`, `/api/v1/reports/ledgers/export.csv` |\n| **PostgreSQL 18 테이블** | `tenants`, `raw_delivery_events`, `normalized_orders`, `ledger_entries`, `ledger_lines`, `accounting_vouchers`, `daily_store_settlements` |\n| **GitHub Actions 워크플로** | 없음 |\n| **Next.js 화면 라우트** | `/ledgers` |\n\n## 5. 정형 검증 · 테스트 명령 · 정본 문서 · 참고 도서\n\n- **정형 · 아키텍처 불변식**:\n  - `ArchUnit:JpaWriteAndJooqReadCqrsBoundary`\n  - `sql-guard:S05_NonDestructiveDdl_and_S06_FlywayFuture`\n  - `sync_use_cases:100PercentFlywayTableCoverage`\n- **즉시 검증 명령**:\n  ```bash\n  ./backend/gradlew -p backend :settlebook-api:test --tests '*ArchitectureBoundaryTest*'\n  ./backend/gradlew -p backend :settlebook-api:test --tests '*M4ReconciliationAndQueryOptimizationTest*'\n  ```\n- **연계 정본 문서**:\n  - [`docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md`](../../../docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md)\n  - [`docs/anatomy/02_persistence_jpa_jooq_and_schema.md`](../../../docs/anatomy/02_persistence_jpa_jooq_and_schema.md)\n- **1차 참고 도서 · 기준 원전**:\n  - 친절한 SQL 튜닝 · 오라클 성능 고도화 원리와 해법 — 복합 인덱스·월별 파티션 프루닝·키셋 탐색\n  - SQL 안티패턴 — 불변 원장·정수 화폐·다중 테넌트 스키마 설계\n  - Design Patterns for Cloud Native Applications — 4.6.2 명령과 조회 책임 분리(CQRS)\n\n## 6. 적용 경계 및 한계\n\n- 24만 행 5단계 변인 소거 실측(ADR-0002)은 로컬 단일 PostgreSQL 18 핫 캐시 기준이며 수천만 행 콜드 디스크 환경은 별도 측정이 필요하다."
+      },
+      {
+        "id": "R3",
+        "slug": "r3-statistics-analytics-and-ab-queries",
+        "viewpoint": "runtime_data",
+        "order": 8,
+        "title": "R3. 통계 · 매출 집계 · UX 텔레메트리 · A/B 실험 검정 쿼리",
+        "subtitle": "PostgreSQL DB 측 GROUP BY·percentile_disc·오염 세션 배제 및 이표본 비율 Z-검정·SRM",
+        "summary": "정산 시계열·점포 집계(jOOQ)와 퍼스트파티 0원 UX/유입 귀속·OpenFeature A/B 실험 통계를 원시 행 힙 적재 없이 PostgreSQL 18에서 집계하고 순수 Java 통계 엔진으로 p-value·신뢰구간·표본 비율 불일치(SRM)를 산출한다.",
+        "why": "수만 건의 텔레메트리나 원장 행을 JVM 힙으로 끌어와 집계하면 메모리 고갈과 교차 변형 오염·심슨의 역설이 발생한다.",
+        "how_steps": [
+          "UxAnalyticsRepository가 단일 패스 커버링 인덱스 세미조인으로 단일 변형·노출 확인(EXPERIMENT_EXPOSURE) 세션만 필터링해 교차 변형 오염을 제거한다.",
+          "PostgreSQL 18 SQL에서 GROUP BY, COUNT(*) FILTER (WHERE ...), percentile_disc(0.95)로 변형별 전환·Web Vitals p95·상위 15개 UI 태그·상위 20개 경로만 집계해 반환한다.",
+          "AbExperimentStatistics가 이표본 비율 Z-검정(양측 p-value, 95% 신뢰구간)과 카이제곱 표본 비율 불일치(SRM)를 계산하고 수식 주입 중화 CSV로 내보낸다.",
+          "SettlementReportRepository와 AcquisitionRepository가 04:00 KST 영업일 기준 시계열 매출·플랫폼별 비중·UTM 유입 귀속 퍼널을 산출한다."
+        ],
+        "verify_commands": [
+          "./backend/gradlew -p backend :settlebook-api:test --tests '*UxAnalyticsIntegrationTest*'",
+          "./backend/gradlew -p backend :settlebook-api:test --tests '*AbExperimentStatisticsTest*'"
+        ],
+        "limits": "단기 스냅샷 및 1~90일 창 기준 집계이며 주간 500만 행 초과 시 ux_telemetry_events 월별 파티셔닝과 읽기 풀 분리가 필요하다.",
+        "actors": [
+          "tenant_admin",
+          "finance_viewer",
+          "super_admin",
+          "public_and_ops_automation"
+        ],
+        "api_paths": [
+          "/api/v1/public/analytics/acquisition",
+          "/api/v1/analytics/events",
+          "/api/v1/analytics/experiments",
+          "/api/v1/analytics/experiments/{experimentKey}",
+          "/api/v1/analytics/experiments/{experimentKey}/archive",
+          "/api/v1/analytics/experiments/{experimentKey}/restore",
+          "/api/v1/analytics/experiments/{experimentKey}/control",
+          "/api/v1/analytics/reports/ab-summary",
+          "/api/v1/analytics/reports/ab-summary.csv",
+          "/api/v1/analytics/reports/acquisition-summary",
+          "/api/v1/analytics/reports/tenant-bundle",
+          "/api/v1/analytics/tenants",
+          "/api/v1/reports/daily-settlements",
+          "/api/v1/reports/ledgers"
+        ],
+        "tables": [
+          "ux_telemetry_events",
+          "tenant_ab_experiments",
+          "experiment_rollout_overrides",
+          "acquisition_touches",
+          "visitor_identity_links",
+          "daily_store_settlements",
+          "ledger_entries",
+          "ledger_lines"
+        ],
+        "workflows": [],
+        "frontend_routes": [
+          "/",
+          "/tenants/[tenantCode]",
+          "/labs/ux-analytics"
+        ],
+        "code_files": [
+          "backend/settlebook-api/src/main/java/com/settlebook/api/analytics/api/UxAnalyticsController.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/analytics/api/PublicAcquisitionController.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/analytics/application/UxAnalyticsService.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/analytics/application/AbExperimentStatistics.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/analytics/infra/UxAnalyticsRepository.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/analytics/infra/AcquisitionRepository.java"
+        ],
+        "canonical_docs": [
+          "docs/adr/0005-modular-monolith-and-experimentation-boundaries.md",
+          "docs/anatomy/05_frontend_labs_ux_ab_and_seo_geo.md"
+        ],
+        "formal_checks": [
+          "ArchUnit:NoRawSqlInAnalyticsOrReports",
+          "jqwik:IncrementalProjectionAndDeltaParity"
+        ],
+        "book_references": [
+          "데이터 분석을 위한 SQL 레시피 — 4장(시계열·당월 누계 매출), 5~6장(유입원별 CVR·이탈률), 7장(17강 하루 집계 범위 04:00 KST · 18강 이상값)",
+          "A/B 테스트 (Ron Kohavi · Diane Tang · Ya Xu) — 50:50 검정력·표본 비율 불일치(SRM)·이표본 Z-검정·가드레일 지표"
+        ],
+        "mermaid_diagram": "flowchart LR\n  Client[\"Next.js 16 퍼스트파티 태깅\"] --> Ingest[\"UxAnalyticsController (Zero-PII)\"]\n  Ingest --> Pg[\"PostgreSQL 18 (ux_telemetry_events)\"]\n  Pg -->|\"세미조인 오염 배제 + GROUP BY + percentile_disc\"| Jooq[\"UxAnalyticsRepository (jOOQ)\"]\n  Jooq --> Stats[\"AbExperimentStatistics (Z-Test · SRM · CSV)\"]",
+        "path": "docs/specs/slices/r3-statistics-analytics-and-ab-queries.md",
+        "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/specs/slices/r3-statistics-analytics-and-ab-queries.md",
+        "code_file_links": [
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/analytics/api/UxAnalyticsController.java",
+            "basename": "UxAnalyticsController.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/analytics/api/UxAnalyticsController.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/analytics/api/PublicAcquisitionController.java",
+            "basename": "PublicAcquisitionController.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/analytics/api/PublicAcquisitionController.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/analytics/application/UxAnalyticsService.java",
+            "basename": "UxAnalyticsService.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/analytics/application/UxAnalyticsService.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/analytics/application/AbExperimentStatistics.java",
+            "basename": "AbExperimentStatistics.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/analytics/application/AbExperimentStatistics.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/analytics/infra/UxAnalyticsRepository.java",
+            "basename": "UxAnalyticsRepository.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/analytics/infra/UxAnalyticsRepository.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/analytics/infra/AcquisitionRepository.java",
+            "basename": "AcquisitionRepository.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/analytics/infra/AcquisitionRepository.java"
+          }
+        ],
+        "canonical_doc_links": [
+          {
+            "path": "docs/adr/0005-modular-monolith-and-experimentation-boundaries.md",
+            "basename": "0005-modular-monolith-and-experimentation-boundaries.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/adr/0005-modular-monolith-and-experimentation-boundaries.md"
+          },
+          {
+            "path": "docs/anatomy/05_frontend_labs_ux_ab_and_seo_geo.md",
+            "basename": "05_frontend_labs_ux_ab_and_seo_geo.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/anatomy/05_frontend_labs_ux_ab_and_seo_geo.md"
+          }
+        ],
+        "markdown": "# R3. 통계 · 매출 집계 · UX 텔레메트리 · A/B 실험 검정 쿼리\n\n<\!-- [왜] 수만 건의 텔레메트리나 원장 행을 JVM 힙으로 끌어와 집계하면 메모리 고갈과 교차 변형 오염·심슨의 역설이 발생한다. -->\n<\!-- [동작] 정산 시계열·점포 집계(jOOQ)와 퍼스트파티 0원 UX/유입 귀속·OpenFeature A/B 실험 통계를 원시 행 힙 적재 없이 PostgreSQL 18에서 집계하고 순수 Java 통계 엔진으로 p-value·신뢰구간·표본 비율 불일치(SRM)를 산출한다. -->\n<\!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*UxAnalyticsIntegrationTest*', ./backend/gradlew -p backend :settlebook-api:test --tests '*AbExperimentStatisticsTest*' 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->\n<\!-- [한계] 단기 스냅샷 및 1~90일 창 기준 집계이며 주간 500만 행 초과 시 ux_telemetry_events 월별 파티셔닝과 읽기 풀 분리가 필요하다. -->\n\n> 관점: **2. 런타임 · 데이터베이스 · 통계 쿼리 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)\n\n**요약**: 정산 시계열·점포 집계(jOOQ)와 퍼스트파티 0원 UX/유입 귀속·OpenFeature A/B 실험 통계를 원시 행 힙 적재 없이 PostgreSQL 18에서 집계하고 순수 Java 통계 엔진으로 p-value·신뢰구간·표본 비율 불일치(SRM)를 산출한다.\n\n## 1. 흐름 도식\n\n```mermaid\nflowchart LR\n  Client[\"Next.js 16 퍼스트파티 태깅\"] --> Ingest[\"UxAnalyticsController (Zero-PII)\"]\n  Ingest --> Pg[\"PostgreSQL 18 (ux_telemetry_events)\"]\n  Pg -->|\"세미조인 오염 배제 + GROUP BY + percentile_disc\"| Jooq[\"UxAnalyticsRepository (jOOQ)\"]\n  Jooq --> Stats[\"AbExperimentStatistics (Z-Test · SRM · CSV)\"]\n```\n\n## 2. 왜 필요하고 어떻게 동작하는가 (`Why · How`)\n\n- **왜 필요한가**: 수만 건의 텔레메트리나 원장 행을 JVM 힙으로 끌어와 집계하면 메모리 고갈과 교차 변형 오염·심슨의 역설이 발생한다.\n- **동작 순서**:\n  1. UxAnalyticsRepository가 단일 패스 커버링 인덱스 세미조인으로 단일 변형·노출 확인(EXPERIMENT_EXPOSURE) 세션만 필터링해 교차 변형 오염을 제거한다.\n  2. PostgreSQL 18 SQL에서 GROUP BY, COUNT(*) FILTER (WHERE ...), percentile_disc(0.95)로 변형별 전환·Web Vitals p95·상위 15개 UI 태그·상위 20개 경로만 집계해 반환한다.\n  3. AbExperimentStatistics가 이표본 비율 Z-검정(양측 p-value, 95% 신뢰구간)과 카이제곱 표본 비율 불일치(SRM)를 계산하고 수식 주입 중화 CSV로 내보낸다.\n  4. SettlementReportRepository와 AcquisitionRepository가 04:00 KST 영업일 기준 시계열 매출·플랫폼별 비중·UTM 유입 귀속 퍼널을 산출한다.\n\n## 3. 관여 액터 및 코드 진입 카드 (5~9개 핵심 파일)\n\n### 관여 액터\n\n- **고객사 정산·보안 관리자 (TENANT_ADMIN)** (`ROLE_TENANT_ADMIN`) — RS256 JWT + TOTP MFA + PostgreSQL FORCE RLS\n- **재무 읽기 전용 검토자 (FINANCE_VIEWER)** (`ROLE_FINANCE_VIEWER`) — RS256 JWT + 읽기 전용 @PreAuthorize 가드\n- **플랫폼 총괄 관리자 (SUPER_ADMIN)** (`ROLE_SUPER_ADMIN`) — RS256 JWT + TOTP MFA + X-Tenant-Id 전환\n- **공개 방문자 · CI/CD 운영 자동화 (GitHub Actions OIDC)** (`PUBLIC_AND_CICD`) — 비인증 공개 포털 / 최소 권한 WIF 3계정 (deployer · rollback · drift-ro)\n\n### 핵심 코드 파일 (실행·의존 순서)\n\n- [`UxAnalyticsController.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/api/UxAnalyticsController.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/analytics/api/UxAnalyticsController.java`)\n- [`PublicAcquisitionController.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/api/PublicAcquisitionController.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/analytics/api/PublicAcquisitionController.java`)\n- [`UxAnalyticsService.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/application/UxAnalyticsService.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/analytics/application/UxAnalyticsService.java`)\n- [`AbExperimentStatistics.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/application/AbExperimentStatistics.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/analytics/application/AbExperimentStatistics.java`)\n- [`UxAnalyticsRepository.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/infra/UxAnalyticsRepository.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/analytics/infra/UxAnalyticsRepository.java`)\n- [`AcquisitionRepository.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/infra/AcquisitionRepository.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/analytics/infra/AcquisitionRepository.java`)\n\n## 4. 연결된 계약 · 테이블 · 워크플로 · 화면\n\n| 자산 분류 | 연결 항목 |\n| :--- | :--- |\n| **API 경로** | `/api/v1/public/analytics/acquisition`, `/api/v1/analytics/events`, `/api/v1/analytics/experiments`, `/api/v1/analytics/experiments/{experimentKey}`, `/api/v1/analytics/experiments/{experimentKey}/archive`, `/api/v1/analytics/experiments/{experimentKey}/restore`, `/api/v1/analytics/experiments/{experimentKey}/control`, `/api/v1/analytics/reports/ab-summary`, `/api/v1/analytics/reports/ab-summary.csv`, `/api/v1/analytics/reports/acquisition-summary`, `/api/v1/analytics/reports/tenant-bundle`, `/api/v1/analytics/tenants`, `/api/v1/reports/daily-settlements`, `/api/v1/reports/ledgers` |\n| **PostgreSQL 18 테이블** | `ux_telemetry_events`, `tenant_ab_experiments`, `experiment_rollout_overrides`, `acquisition_touches`, `visitor_identity_links`, `daily_store_settlements`, `ledger_entries`, `ledger_lines` |\n| **GitHub Actions 워크플로** | 없음 |\n| **Next.js 화면 라우트** | `/`, `/tenants/[tenantCode]`, `/labs/ux-analytics` |\n\n## 5. 정형 검증 · 테스트 명령 · 정본 문서 · 참고 도서\n\n- **정형 · 아키텍처 불변식**:\n  - `ArchUnit:NoRawSqlInAnalyticsOrReports`\n  - `jqwik:IncrementalProjectionAndDeltaParity`\n- **즉시 검증 명령**:\n  ```bash\n  ./backend/gradlew -p backend :settlebook-api:test --tests '*UxAnalyticsIntegrationTest*'\n  ./backend/gradlew -p backend :settlebook-api:test --tests '*AbExperimentStatisticsTest*'\n  ```\n- **연계 정본 문서**:\n  - [`docs/adr/0005-modular-monolith-and-experimentation-boundaries.md`](../../../docs/adr/0005-modular-monolith-and-experimentation-boundaries.md)\n  - [`docs/anatomy/05_frontend_labs_ux_ab_and_seo_geo.md`](../../../docs/anatomy/05_frontend_labs_ux_ab_and_seo_geo.md)\n- **1차 참고 도서 · 기준 원전**:\n  - 데이터 분석을 위한 SQL 레시피 — 4장(시계열·당월 누계 매출), 5~6장(유입원별 CVR·이탈률), 7장(17강 하루 집계 범위 04:00 KST · 18강 이상값)\n  - A/B 테스트 (Ron Kohavi · Diane Tang · Ya Xu) — 50:50 검정력·표본 비율 불일치(SRM)·이표본 Z-검정·가드레일 지표\n\n## 6. 적용 경계 및 한계\n\n- 단기 스냅샷 및 1~90일 창 기준 집계이며 주간 500만 행 초과 시 ux_telemetry_events 월별 파티셔닝과 읽기 풀 분리가 필요하다."
+      },
+      {
+        "id": "O1",
+        "slug": "o1-ci-build-and-test-stages",
+        "viewpoint": "operations_cicd",
+        "order": 9,
+        "title": "O1. Continuous Integration (지속적 통합) 2단계: 빌드(Build) · 테스트(Test)",
+        "subtitle": "Cloud Native 5.4.2~5.4.3 기준 — 멀티스테이지 불변 빌드 + 9계층·보안·비용·정형 검증 무우회 게이트",
+        "summary": "Cloud Native 도서 그림 5-6의 CI 2단계(빌드 단계 · 테스트 단계)에 따라 모든 Pull Request와 main 푸시에서 멀티스테이지 경량 아티팩트 빌드, 9계층 동적·변이 검증, 공급망·비용·문서일치·정형 검증(Z3·TLA+)을 무우회(bypass_actors=[])로 강제한다.",
+        "why": "결함·취약점·문서 드리프트·비용 초과가 main에 섞이면 이후 배포·출시 파이프라인 전체가 오염되므로 통합 시점에 기계적으로 차단해야 한다.",
+        "how_steps": [
+          "[CI 1단계 · 빌드 (Cloud Native 5.4.2 · 6.7.7)] Gradle Java 25 컴파일·unpacked AOT 컨테이너·Next.js standalone 비루트 멀티스테이지 빌드 및 불변 커밋 SHA/@sha256 패키징을 수행한다.",
+          "[CI 2단계 · 테스트 · 정적/계약/보안/비용 (Cloud Native 5.4.3)] source-header, docsync, sync_use_cases, build_site --strict, Checkstyle/ESLint, ArchUnit 54규칙, OpenAPI 3.1 계약, sql-guard S05/S06, Terraform 16테스트·tflint·$10 비용 가드, Helm, Gitleaks, Checkov, Trivy, SonarQube를 통과해야 한다.",
+          "[CI 2단계 · 테스트 · 동적/변이/정형 (Cloud Native 5.2 · 5.4.3)] JUnit 5 + Testcontainers(PG 18·Valkey·Pub/Sub), jqwik 속성·상태머신·집합론 1원 증명, PITest 변이 사멸률, JaCoCo, Vitest + fast-check, Playwright E2E, Z3 SMT 검증, TLA+ 모델 검사를 실행한다.",
+          "주간 검증 리포트(weekly-report.yml), 기술 스택 링크 검증(weekly-tech-stack-link-check.yml), 수동 Copilot 감사(weekly-copilot-review.yml)로 지속 정합성을 유지한다."
+        ],
+        "verify_commands": [
+          "python3 scripts/sync_use_cases.py --check --strict",
+          "python3 scripts/verify_formal_invariants_z3.py --check",
+          "python3 scripts/verify_tla_protocol.py --check",
+          "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/build_site.py --check --strict --json"
+        ],
+        "limits": "공용 GitHub Actions 러너 큐 지연 시에도 우회 병합은 금지하며 실패 로그는 즉시 ci-log-archive로 격리 저장한다.",
+        "actors": [
+          "public_and_ops_automation",
+          "super_admin"
+        ],
+        "api_paths": [],
+        "tables": [],
+        "workflows": [
+          "ci.yml",
+          "security.yml",
+          "sonar.yml",
+          "cost.yml",
+          "weekly-report.yml",
+          "weekly-tech-stack-link-check.yml",
+          "weekly-copilot-review.yml"
+        ],
+        "frontend_routes": [],
+        "code_files": [
+          ".github/workflows/ci.yml",
+          ".github/workflows/security.yml",
+          ".github/workflows/sonar.yml",
+          ".github/workflows/cost.yml",
+          "infra/terraform/check_cost_guardrails.py",
+          "scripts/sync_use_cases.py",
+          "scripts/verify_formal_invariants_z3.py",
+          "scripts/verify_tla_protocol.py"
+        ],
+        "canonical_docs": [
+          "docs/runbooks/cicd-and-code-review.md",
+          "docs/runbooks/applied-tools-and-cli-inventory.md",
+          "docs/adr/0013-strict-github-pages-sync-and-living-reference-doc-separation.md"
+        ],
+        "formal_checks": [
+          "Z3:all_formal_invariants_unsat",
+          "TLA+:PubSubOutboxVoucherProtocol_0_violations",
+          "sync_use_cases:100PercentReverseCoverage"
+        ],
+        "book_references": [
+          "Cloud Native (보리스 숄 외) — 5.2 테스팅 · 5.4.2 빌드 단계(CI) · 5.4.3 테스트 단계(CI) · 6.7.7 컨테이너화된 빌드",
+          "Fundamentals of Software Architecture (Mark Richards · Neal Ford) — Ch.6 아키텍처 피트니스 함수와 거버넌스"
+        ],
+        "mermaid_diagram": "flowchart LR\n  Src[\"소스 코드 (단기 브랜치 PR)\"] --> Build[\"CI 1단계 · 빌드 (5.4.2): 멀티스테이지 · AOT · @sha256\"]\n  Build --> TestStatic[\"CI 2단계 · 정적/계약/보안/비용: ArchUnit · Trivy · Sonar · $10\"]\n  Build --> TestDynamic[\"CI 2단계 · 동적/변이/정형: JUnit · PITest · Playwright · Z3 · TLA+\"]\n  TestStatic --> Gate{\"무우회 규칙셋 (bypass_actors=[])\"}\n  TestDynamic --> Gate\n  Gate -->|\"전량 통과\"| Main[\"main 스쿼시 병합 (서명 필수)\"]",
+        "path": "docs/specs/slices/o1-ci-build-and-test-stages.md",
+        "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/specs/slices/o1-ci-build-and-test-stages.md",
+        "code_file_links": [
+          {
+            "path": ".github/workflows/ci.yml",
+            "basename": "ci.yml",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/.github/workflows/ci.yml"
+          },
+          {
+            "path": ".github/workflows/security.yml",
+            "basename": "security.yml",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/.github/workflows/security.yml"
+          },
+          {
+            "path": ".github/workflows/sonar.yml",
+            "basename": "sonar.yml",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/.github/workflows/sonar.yml"
+          },
+          {
+            "path": ".github/workflows/cost.yml",
+            "basename": "cost.yml",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/.github/workflows/cost.yml"
+          },
+          {
+            "path": "infra/terraform/check_cost_guardrails.py",
+            "basename": "check_cost_guardrails.py",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/infra/terraform/check_cost_guardrails.py"
+          },
+          {
+            "path": "scripts/sync_use_cases.py",
+            "basename": "sync_use_cases.py",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/scripts/sync_use_cases.py"
+          },
+          {
+            "path": "scripts/verify_formal_invariants_z3.py",
+            "basename": "verify_formal_invariants_z3.py",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/scripts/verify_formal_invariants_z3.py"
+          },
+          {
+            "path": "scripts/verify_tla_protocol.py",
+            "basename": "verify_tla_protocol.py",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/scripts/verify_tla_protocol.py"
+          }
+        ],
+        "canonical_doc_links": [
+          {
+            "path": "docs/runbooks/cicd-and-code-review.md",
+            "basename": "cicd-and-code-review.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/runbooks/cicd-and-code-review.md"
+          },
+          {
+            "path": "docs/runbooks/applied-tools-and-cli-inventory.md",
+            "basename": "applied-tools-and-cli-inventory.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/runbooks/applied-tools-and-cli-inventory.md"
+          },
+          {
+            "path": "docs/adr/0013-strict-github-pages-sync-and-living-reference-doc-separation.md",
+            "basename": "0013-strict-github-pages-sync-and-living-reference-doc-separation.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/adr/0013-strict-github-pages-sync-and-living-reference-doc-separation.md"
+          }
+        ],
+        "markdown": "# O1. Continuous Integration (지속적 통합) 2단계: 빌드(Build) · 테스트(Test)\n\n<\!-- [왜] 결함·취약점·문서 드리프트·비용 초과가 main에 섞이면 이후 배포·출시 파이프라인 전체가 오염되므로 통합 시점에 기계적으로 차단해야 한다. -->\n<\!-- [동작] Cloud Native 도서 그림 5-6의 CI 2단계(빌드 단계 · 테스트 단계)에 따라 모든 Pull Request와 main 푸시에서 멀티스테이지 경량 아티팩트 빌드, 9계층 동적·변이 검증, 공급망·비용·문서일치·정형 검증(Z3·TLA+)을 무우회(bypass_actors=[])로 강제한다. -->\n<\!-- [확인] python3 scripts/sync_use_cases.py --check --strict, python3 scripts/verify_formal_invariants_z3.py --check, python3 scripts/verify_tla_protocol.py --check, PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/build_site.py --check --strict --json 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->\n<\!-- [한계] 공용 GitHub Actions 러너 큐 지연 시에도 우회 병합은 금지하며 실패 로그는 즉시 ci-log-archive로 격리 저장한다. -->\n\n> 관점: **3. 운영 · CI/CD 관점 (Cloud Native 기준)** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)\n\n**요약**: Cloud Native 도서 그림 5-6의 CI 2단계(빌드 단계 · 테스트 단계)에 따라 모든 Pull Request와 main 푸시에서 멀티스테이지 경량 아티팩트 빌드, 9계층 동적·변이 검증, 공급망·비용·문서일치·정형 검증(Z3·TLA+)을 무우회(bypass_actors=[])로 강제한다.\n\n## 1. 흐름 도식\n\n```mermaid\nflowchart LR\n  Src[\"소스 코드 (단기 브랜치 PR)\"] --> Build[\"CI 1단계 · 빌드 (5.4.2): 멀티스테이지 · AOT · @sha256\"]\n  Build --> TestStatic[\"CI 2단계 · 정적/계약/보안/비용: ArchUnit · Trivy · Sonar · $10\"]\n  Build --> TestDynamic[\"CI 2단계 · 동적/변이/정형: JUnit · PITest · Playwright · Z3 · TLA+\"]\n  TestStatic --> Gate{\"무우회 규칙셋 (bypass_actors=[])\"}\n  TestDynamic --> Gate\n  Gate -->|\"전량 통과\"| Main[\"main 스쿼시 병합 (서명 필수)\"]\n```\n\n## 2. 왜 필요하고 어떻게 동작하는가 (`Why · How`)\n\n- **왜 필요한가**: 결함·취약점·문서 드리프트·비용 초과가 main에 섞이면 이후 배포·출시 파이프라인 전체가 오염되므로 통합 시점에 기계적으로 차단해야 한다.\n- **동작 순서**:\n  1. [CI 1단계 · 빌드 (Cloud Native 5.4.2 · 6.7.7)] Gradle Java 25 컴파일·unpacked AOT 컨테이너·Next.js standalone 비루트 멀티스테이지 빌드 및 불변 커밋 SHA/@sha256 패키징을 수행한다.\n  2. [CI 2단계 · 테스트 · 정적/계약/보안/비용 (Cloud Native 5.4.3)] source-header, docsync, sync_use_cases, build_site --strict, Checkstyle/ESLint, ArchUnit 54규칙, OpenAPI 3.1 계약, sql-guard S05/S06, Terraform 16테스트·tflint·$10 비용 가드, Helm, Gitleaks, Checkov, Trivy, SonarQube를 통과해야 한다.\n  3. [CI 2단계 · 테스트 · 동적/변이/정형 (Cloud Native 5.2 · 5.4.3)] JUnit 5 + Testcontainers(PG 18·Valkey·Pub/Sub), jqwik 속성·상태머신·집합론 1원 증명, PITest 변이 사멸률, JaCoCo, Vitest + fast-check, Playwright E2E, Z3 SMT 검증, TLA+ 모델 검사를 실행한다.\n  4. 주간 검증 리포트(weekly-report.yml), 기술 스택 링크 검증(weekly-tech-stack-link-check.yml), 수동 Copilot 감사(weekly-copilot-review.yml)로 지속 정합성을 유지한다.\n\n## 3. 관여 액터 및 코드 진입 카드 (5~9개 핵심 파일)\n\n### 관여 액터\n\n- **공개 방문자 · CI/CD 운영 자동화 (GitHub Actions OIDC)** (`PUBLIC_AND_CICD`) — 비인증 공개 포털 / 최소 권한 WIF 3계정 (deployer · rollback · drift-ro)\n- **플랫폼 총괄 관리자 (SUPER_ADMIN)** (`ROLE_SUPER_ADMIN`) — RS256 JWT + TOTP MFA + X-Tenant-Id 전환\n\n### 핵심 코드 파일 (실행·의존 순서)\n\n- [`ci.yml`](../../../.github/workflows/ci.yml) (`.github/workflows/ci.yml`)\n- [`security.yml`](../../../.github/workflows/security.yml) (`.github/workflows/security.yml`)\n- [`sonar.yml`](../../../.github/workflows/sonar.yml) (`.github/workflows/sonar.yml`)\n- [`cost.yml`](../../../.github/workflows/cost.yml) (`.github/workflows/cost.yml`)\n- [`check_cost_guardrails.py`](../../../infra/terraform/check_cost_guardrails.py) (`infra/terraform/check_cost_guardrails.py`)\n- [`sync_use_cases.py`](../../../scripts/sync_use_cases.py) (`scripts/sync_use_cases.py`)\n- [`verify_formal_invariants_z3.py`](../../../scripts/verify_formal_invariants_z3.py) (`scripts/verify_formal_invariants_z3.py`)\n- [`verify_tla_protocol.py`](../../../scripts/verify_tla_protocol.py) (`scripts/verify_tla_protocol.py`)\n\n## 4. 연결된 계약 · 테이블 · 워크플로 · 화면\n\n| 자산 분류 | 연결 항목 |\n| :--- | :--- |\n| **API 경로** | 없음 (운영·인프라 전용 슬라이스) |\n| **PostgreSQL 18 테이블** | 없음 |\n| **GitHub Actions 워크플로** | `ci.yml`, `security.yml`, `sonar.yml`, `cost.yml`, `weekly-report.yml`, `weekly-tech-stack-link-check.yml`, `weekly-copilot-review.yml` |\n| **Next.js 화면 라우트** | 없음 |\n\n## 5. 정형 검증 · 테스트 명령 · 정본 문서 · 참고 도서\n\n- **정형 · 아키텍처 불변식**:\n  - `Z3:all_formal_invariants_unsat`\n  - `TLA+:PubSubOutboxVoucherProtocol_0_violations`\n  - `sync_use_cases:100PercentReverseCoverage`\n- **즉시 검증 명령**:\n  ```bash\n  python3 scripts/sync_use_cases.py --check --strict\n  python3 scripts/verify_formal_invariants_z3.py --check\n  python3 scripts/verify_tla_protocol.py --check\n  PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/build_site.py --check --strict --json\n  ```\n- **연계 정본 문서**:\n  - [`docs/runbooks/cicd-and-code-review.md`](../../../docs/runbooks/cicd-and-code-review.md)\n  - [`docs/runbooks/applied-tools-and-cli-inventory.md`](../../../docs/runbooks/applied-tools-and-cli-inventory.md)\n  - [`docs/adr/0013-strict-github-pages-sync-and-living-reference-doc-separation.md`](../../../docs/adr/0013-strict-github-pages-sync-and-living-reference-doc-separation.md)\n- **1차 참고 도서 · 기준 원전**:\n  - Cloud Native (보리스 숄 외) — 5.2 테스팅 · 5.4.2 빌드 단계(CI) · 5.4.3 테스트 단계(CI) · 6.7.7 컨테이너화된 빌드\n  - Fundamentals of Software Architecture (Mark Richards · Neal Ford) — Ch.6 아키텍처 피트니스 함수와 거버넌스\n\n## 6. 적용 경계 및 한계\n\n- 공용 GitHub Actions 러너 큐 지연 시에도 우회 병합은 금지하며 실패 로그는 즉시 ci-log-archive로 격리 저장한다."
+      },
+      {
+        "id": "O2",
+        "slug": "o2-cd-deploy-release-and-post-release-ops",
+        "viewpoint": "operations_cicd",
+        "order": 10,
+        "title": "O2. Continuous Delivery (지속적 전달) 2단계: 배포(Deploy) · 출시(Release) + 출시 후 운영",
+        "subtitle": "Cloud Native 5.4.4~5.4.6 · 6.7.1(배포 ≠ 출시) · 6.7.6(불변 인프라) · 6.8.8(실서비스 지속 테스트)",
+        "summary": "Cloud Native 도서의 '배포와 출시는 별도의 행위(6.7.1)' 원칙을 그대로 구현해, 1단계 배포(트래픽 0% 스테이징·합성 프로브), 2단계 출시(1→5→25→50% 카나리·50:50 A/B·블루-그린 일괄 전환·10~20초 롤백), 출시 후 운영(4대 메트릭·드리프트·서명 태그 롤백·3대 장애 훈련)으로 분리한다.",
+        "why": "코드 빌드와 실트래픽 노출을 한 단계로 묶으면 장애가 즉시 전체 사용자에게 번지고, 수동 콘솔 변경은 인프라 드리프트와 고아 과금을 유발한다.",
+        "how_steps": [
+          "[CD 1단계 · 배포 (Cloud Native 5.4.4 · 6.7.1)] deploy-cloudrun.yml이 ci.yml 재검증 후 @sha256 다이제스트·SLSA v1.0 출처 증명을 부여해 dev 0% 프리뷰 또는 prod green 0% 스테이징 + 15건 읽기 전용 합성 프로브를 수행한다.",
+          "[CD 2단계 · 출시 (Cloud Native 5.4.5 · 6.7.5)] rollout-control.yml이 사람 승인(production 환경) 후 빌드 없이 10~20초 내 카나리 승격(1→5→25→50% A/B 창→100%)·블루-그린 일괄 전환(cutover-green)·비상 롤백(prev-stable=100%)을 실행한다.",
+          "[출시 후 · 불변 인프라 · 관측 · 지속 테스트 (Cloud Native 5.4.6 · 5.5 · 6.7.6 · 6.8.8)] canary-watchdog.yml(30분), ab-guardrail-watchdog.yml, drift-check.yml(일간 Terraform 계획·고아 자원 0건), terraform-ref-rollback.yml(서명 태그 infra-prod-* 격리 worktree 계획), synthetic-traffic.yml(6시간 합성 업무·3자 대사), weekly-ops-report.yml이 상시 감시한다.",
+          "Valkey·PostgreSQL 18·settlebook-api 강제 종료 3대 장애 훈련(run_outage_resilience_drills.py)으로 0건 유실·0원 대사를 실측 검증한다."
+        ],
+        "verify_commands": [
+          "python3 scripts/test_terraform_tag_rollback.py",
+          "python3 scripts/check_deploy_status.py",
+          "python3 -m unittest scripts/test_outage_resilience_drills.py"
+        ],
+        "limits": "월 $10 비용 가드레일(Tier 0) 유지를 위해 Cloud Run min_instances=0과 단일 존 Cloud SQL db-f1-micro를 사용하며 상용 전환 시 Tier 1/2 프리셋과 check_prod_cutover_readiness.py 6항목 통과가 필요하다.",
+        "actors": [
+          "public_and_ops_automation",
+          "pubsub_push_broker",
+          "external_erp_simulator",
+          "super_admin"
+        ],
+        "api_paths": [],
+        "tables": [],
+        "workflows": [
+          "deploy-cloudrun.yml",
+          "rollout-control.yml",
+          "canary-watchdog.yml",
+          "cd-image-release.yml",
+          "drift-check.yml",
+          "terraform-ref-rollback.yml",
+          "synthetic-traffic.yml",
+          "ab-guardrail-watchdog.yml",
+          "weekly-ops-report.yml"
+        ],
+        "frontend_routes": [],
+        "code_files": [
+          ".github/workflows/deploy-cloudrun.yml",
+          ".github/workflows/rollout-control.yml",
+          ".github/workflows/canary-watchdog.yml",
+          ".github/workflows/drift-check.yml",
+          ".github/workflows/terraform-ref-rollback.yml",
+          ".github/workflows/synthetic-traffic.yml",
+          "deploy/rollout.json",
+          "scripts/terraform_tag_rollback.py",
+          "scripts/run_outage_resilience_drills.py"
+        ],
+        "canonical_docs": [
+          "docs/specs/DEPLOYMENT_STRATEGY.md",
+          "docs/adr/0012-terraform-signed-git-tag-rollback-and-safety-gate.md",
+          "docs/runbooks/incident-response.md",
+          "docs/reference/SRE_OPERATIONS_STANDARD.md"
+        ],
+        "formal_checks": [
+          "TLA+:PubSubOutboxVoucherProtocol.CrashRecoveryNoLoss",
+          "check_terraform_plan_safety:3LayerDestructiveGuard",
+          "outage_drills:ValkeyDbWas_ZeroLoss_ZeroKrw"
+        ],
+        "book_references": [
+          "Cloud Native (보리스 숄 외) — 5.4.4 배포 단계(CD) · 5.4.5 출시 단계(CD) · 5.4.6 출시 후 · 5.5 모니터링 · 6.7 운용(6.7.1 배포≠출시 · 6.7.6 불변 인프라) · 6.8.8 실서비스 지속 테스트",
+          "데브옵스 엔지니어를 위한 실전 관찰 가능성 엔지니어링 — 가설 기반 디버깅·핵심 분석 루프·구조화 원격 측정"
+        ],
+        "mermaid_diagram": "flowchart LR\n  Img[\"검증 아티팩트 (@sha256 · SLSA v1.0)\"] --> Dep[\"CD 1단계 · 배포 (5.4.4): 트래픽 0% 스테이징 + 15 프로브\"]\n  Dep -->|\"사람 승인 (production)\"| Rel[\"CD 2단계 · 출시 (5.4.5): 1->5->25->50% 카나리 / cutover-green\"]\n  Rel -->|\"이상 탐지\"| Rb[\"10~20초 즉시 롤백 (prev-stable=100%)\"]\n  Rel -->|\"100% 승격\"| Post[\"출시 후 운영 (5.4.6): 4대 메트릭 · 드리프트 · 합성 테스트 · 3대 장애 훈련\"]",
+        "path": "docs/specs/slices/o2-cd-deploy-release-and-post-release-ops.md",
+        "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/specs/slices/o2-cd-deploy-release-and-post-release-ops.md",
+        "code_file_links": [
+          {
+            "path": ".github/workflows/deploy-cloudrun.yml",
+            "basename": "deploy-cloudrun.yml",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/.github/workflows/deploy-cloudrun.yml"
+          },
+          {
+            "path": ".github/workflows/rollout-control.yml",
+            "basename": "rollout-control.yml",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/.github/workflows/rollout-control.yml"
+          },
+          {
+            "path": ".github/workflows/canary-watchdog.yml",
+            "basename": "canary-watchdog.yml",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/.github/workflows/canary-watchdog.yml"
+          },
+          {
+            "path": ".github/workflows/drift-check.yml",
+            "basename": "drift-check.yml",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/.github/workflows/drift-check.yml"
+          },
+          {
+            "path": ".github/workflows/terraform-ref-rollback.yml",
+            "basename": "terraform-ref-rollback.yml",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/.github/workflows/terraform-ref-rollback.yml"
+          },
+          {
+            "path": ".github/workflows/synthetic-traffic.yml",
+            "basename": "synthetic-traffic.yml",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/.github/workflows/synthetic-traffic.yml"
+          },
+          {
+            "path": "deploy/rollout.json",
+            "basename": "rollout.json",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/deploy/rollout.json"
+          },
+          {
+            "path": "scripts/terraform_tag_rollback.py",
+            "basename": "terraform_tag_rollback.py",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/scripts/terraform_tag_rollback.py"
+          },
+          {
+            "path": "scripts/run_outage_resilience_drills.py",
+            "basename": "run_outage_resilience_drills.py",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/scripts/run_outage_resilience_drills.py"
+          }
+        ],
+        "canonical_doc_links": [
+          {
+            "path": "docs/specs/DEPLOYMENT_STRATEGY.md",
+            "basename": "DEPLOYMENT_STRATEGY.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/specs/DEPLOYMENT_STRATEGY.md"
+          },
+          {
+            "path": "docs/adr/0012-terraform-signed-git-tag-rollback-and-safety-gate.md",
+            "basename": "0012-terraform-signed-git-tag-rollback-and-safety-gate.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/adr/0012-terraform-signed-git-tag-rollback-and-safety-gate.md"
+          },
+          {
+            "path": "docs/runbooks/incident-response.md",
+            "basename": "incident-response.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/runbooks/incident-response.md"
+          },
+          {
+            "path": "docs/reference/SRE_OPERATIONS_STANDARD.md",
+            "basename": "SRE_OPERATIONS_STANDARD.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/reference/SRE_OPERATIONS_STANDARD.md"
+          }
+        ],
+        "markdown": "# O2. Continuous Delivery (지속적 전달) 2단계: 배포(Deploy) · 출시(Release) + 출시 후 운영\n\n<\!-- [왜] 코드 빌드와 실트래픽 노출을 한 단계로 묶으면 장애가 즉시 전체 사용자에게 번지고, 수동 콘솔 변경은 인프라 드리프트와 고아 과금을 유발한다. -->\n<\!-- [동작] Cloud Native 도서의 '배포와 출시는 별도의 행위(6.7.1)' 원칙을 그대로 구현해, 1단계 배포(트래픽 0% 스테이징·합성 프로브), 2단계 출시(1→5→25→50% 카나리·50:50 A/B·블루-그린 일괄 전환·10~20초 롤백), 출시 후 운영(4대 메트릭·드리프트·서명 태그 롤백·3대 장애 훈련)으로 분리한다. -->\n<\!-- [확인] python3 scripts/test_terraform_tag_rollback.py, python3 scripts/check_deploy_status.py, python3 -m unittest scripts/test_outage_resilience_drills.py 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->\n<\!-- [한계] 월 $10 비용 가드레일(Tier 0) 유지를 위해 Cloud Run min_instances=0과 단일 존 Cloud SQL db-f1-micro를 사용하며 상용 전환 시 Tier 1/2 프리셋과 check_prod_cutover_readiness.py 6항목 통과가 필요하다. -->\n\n> 관점: **3. 운영 · CI/CD 관점 (Cloud Native 기준)** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)\n\n**요약**: Cloud Native 도서의 '배포와 출시는 별도의 행위(6.7.1)' 원칙을 그대로 구현해, 1단계 배포(트래픽 0% 스테이징·합성 프로브), 2단계 출시(1→5→25→50% 카나리·50:50 A/B·블루-그린 일괄 전환·10~20초 롤백), 출시 후 운영(4대 메트릭·드리프트·서명 태그 롤백·3대 장애 훈련)으로 분리한다.\n\n## 1. 흐름 도식\n\n```mermaid\nflowchart LR\n  Img[\"검증 아티팩트 (@sha256 · SLSA v1.0)\"] --> Dep[\"CD 1단계 · 배포 (5.4.4): 트래픽 0% 스테이징 + 15 프로브\"]\n  Dep -->|\"사람 승인 (production)\"| Rel[\"CD 2단계 · 출시 (5.4.5): 1->5->25->50% 카나리 / cutover-green\"]\n  Rel -->|\"이상 탐지\"| Rb[\"10~20초 즉시 롤백 (prev-stable=100%)\"]\n  Rel -->|\"100% 승격\"| Post[\"출시 후 운영 (5.4.6): 4대 메트릭 · 드리프트 · 합성 테스트 · 3대 장애 훈련\"]\n```\n\n## 2. 왜 필요하고 어떻게 동작하는가 (`Why · How`)\n\n- **왜 필요한가**: 코드 빌드와 실트래픽 노출을 한 단계로 묶으면 장애가 즉시 전체 사용자에게 번지고, 수동 콘솔 변경은 인프라 드리프트와 고아 과금을 유발한다.\n- **동작 순서**:\n  1. [CD 1단계 · 배포 (Cloud Native 5.4.4 · 6.7.1)] deploy-cloudrun.yml이 ci.yml 재검증 후 @sha256 다이제스트·SLSA v1.0 출처 증명을 부여해 dev 0% 프리뷰 또는 prod green 0% 스테이징 + 15건 읽기 전용 합성 프로브를 수행한다.\n  2. [CD 2단계 · 출시 (Cloud Native 5.4.5 · 6.7.5)] rollout-control.yml이 사람 승인(production 환경) 후 빌드 없이 10~20초 내 카나리 승격(1→5→25→50% A/B 창→100%)·블루-그린 일괄 전환(cutover-green)·비상 롤백(prev-stable=100%)을 실행한다.\n  3. [출시 후 · 불변 인프라 · 관측 · 지속 테스트 (Cloud Native 5.4.6 · 5.5 · 6.7.6 · 6.8.8)] canary-watchdog.yml(30분), ab-guardrail-watchdog.yml, drift-check.yml(일간 Terraform 계획·고아 자원 0건), terraform-ref-rollback.yml(서명 태그 infra-prod-* 격리 worktree 계획), synthetic-traffic.yml(6시간 합성 업무·3자 대사), weekly-ops-report.yml이 상시 감시한다.\n  4. Valkey·PostgreSQL 18·settlebook-api 강제 종료 3대 장애 훈련(run_outage_resilience_drills.py)으로 0건 유실·0원 대사를 실측 검증한다.\n\n## 3. 관여 액터 및 코드 진입 카드 (5~9개 핵심 파일)\n\n### 관여 액터\n\n- **공개 방문자 · CI/CD 운영 자동화 (GitHub Actions OIDC)** (`PUBLIC_AND_CICD`) — 비인증 공개 포털 / 최소 권한 WIF 3계정 (deployer · rollback · drift-ro)\n- **Google Cloud Pub/Sub 원시 버퍼 구독자 (ROLE_PUBSUB_PUSH)** (`ROLE_PUBSUB_PUSH`) — Order(0) PubSubPushAuthenticationFilter (Google OIDC / 검증 토큰)\n- **외부 회계 ERP · 배달 시뮬레이터 (external-simulator)** (`EXTERNAL_ERP_SIMULATOR`) — Cloud Run ingress=internal + OIDC + Resilience4j 회로 차단기\n- **플랫폼 총괄 관리자 (SUPER_ADMIN)** (`ROLE_SUPER_ADMIN`) — RS256 JWT + TOTP MFA + X-Tenant-Id 전환\n\n### 핵심 코드 파일 (실행·의존 순서)\n\n- [`deploy-cloudrun.yml`](../../../.github/workflows/deploy-cloudrun.yml) (`.github/workflows/deploy-cloudrun.yml`)\n- [`rollout-control.yml`](../../../.github/workflows/rollout-control.yml) (`.github/workflows/rollout-control.yml`)\n- [`canary-watchdog.yml`](../../../.github/workflows/canary-watchdog.yml) (`.github/workflows/canary-watchdog.yml`)\n- [`drift-check.yml`](../../../.github/workflows/drift-check.yml) (`.github/workflows/drift-check.yml`)\n- [`terraform-ref-rollback.yml`](../../../.github/workflows/terraform-ref-rollback.yml) (`.github/workflows/terraform-ref-rollback.yml`)\n- [`synthetic-traffic.yml`](../../../.github/workflows/synthetic-traffic.yml) (`.github/workflows/synthetic-traffic.yml`)\n- [`rollout.json`](../../../deploy/rollout.json) (`deploy/rollout.json`)\n- [`terraform_tag_rollback.py`](../../../scripts/terraform_tag_rollback.py) (`scripts/terraform_tag_rollback.py`)\n- [`run_outage_resilience_drills.py`](../../../scripts/run_outage_resilience_drills.py) (`scripts/run_outage_resilience_drills.py`)\n\n## 4. 연결된 계약 · 테이블 · 워크플로 · 화면\n\n| 자산 분류 | 연결 항목 |\n| :--- | :--- |\n| **API 경로** | 없음 (운영·인프라 전용 슬라이스) |\n| **PostgreSQL 18 테이블** | 없음 |\n| **GitHub Actions 워크플로** | `deploy-cloudrun.yml`, `rollout-control.yml`, `canary-watchdog.yml`, `cd-image-release.yml`, `drift-check.yml`, `terraform-ref-rollback.yml`, `synthetic-traffic.yml`, `ab-guardrail-watchdog.yml`, `weekly-ops-report.yml` |\n| **Next.js 화면 라우트** | 없음 |\n\n## 5. 정형 검증 · 테스트 명령 · 정본 문서 · 참고 도서\n\n- **정형 · 아키텍처 불변식**:\n  - `TLA+:PubSubOutboxVoucherProtocol.CrashRecoveryNoLoss`\n  - `check_terraform_plan_safety:3LayerDestructiveGuard`\n  - `outage_drills:ValkeyDbWas_ZeroLoss_ZeroKrw`\n- **즉시 검증 명령**:\n  ```bash\n  python3 scripts/test_terraform_tag_rollback.py\n  python3 scripts/check_deploy_status.py\n  python3 -m unittest scripts/test_outage_resilience_drills.py\n  ```\n- **연계 정본 문서**:\n  - [`docs/specs/DEPLOYMENT_STRATEGY.md`](../../../docs/specs/DEPLOYMENT_STRATEGY.md)\n  - [`docs/adr/0012-terraform-signed-git-tag-rollback-and-safety-gate.md`](../../../docs/adr/0012-terraform-signed-git-tag-rollback-and-safety-gate.md)\n  - [`docs/runbooks/incident-response.md`](../../../docs/runbooks/incident-response.md)\n  - [`docs/reference/SRE_OPERATIONS_STANDARD.md`](../../../docs/reference/SRE_OPERATIONS_STANDARD.md)\n- **1차 참고 도서 · 기준 원전**:\n  - Cloud Native (보리스 숄 외) — 5.4.4 배포 단계(CD) · 5.4.5 출시 단계(CD) · 5.4.6 출시 후 · 5.5 모니터링 · 6.7 운용(6.7.1 배포≠출시 · 6.7.6 불변 인프라) · 6.8.8 실서비스 지속 테스트\n  - 데브옵스 엔지니어를 위한 실전 관찰 가능성 엔지니어링 — 가설 기반 디버깅·핵심 분석 루프·구조화 원격 측정\n\n## 6. 적용 경계 및 한계\n\n- 월 $10 비용 가드레일(Tier 0) 유지를 위해 Cloud Run min_instances=0과 단일 존 Cloud SQL db-f1-micro를 사용하며 상용 전환 시 Tier 1/2 프리셋과 check_prod_cutover_readiness.py 6항목 통과가 필요하다."
+      },
+      {
+        "id": "P1",
+        "slug": "p1-end-to-end-caching-and-fail-fast",
+        "viewpoint": "cross_cutting_policies",
+        "order": 11,
+        "title": "P1. 전 계층 6계층 캐싱 · 금융 no-store · 단일 권위 캐시 · 1초 Fail-Fast",
+        "subtitle": "열린 금융 금액 ArchUnit #44 전면 차단 vs 허용 4종 단일 권위(Caffeine OR Valkey 8 MGET)",
+        "summary": "미마감 금융 API는 전 계층에서 Cache-Control: no-store, private와 ArchUnit #44로 캐시를 금지하고, 저변동 허용 4종만 Tier 0 로컬 Caffeine 또는 Tier 1/2 중앙 Valkey 8 단독 권위(사설 CA TLS·조건부 Lua·1초 읽기 Fail-Fast)로 서빙한다.",
+        "why": "금융 금액의 구버전 노출은 회계 사고로 직결되고, 반대로 저변동 설정·마감 월 조회까지 모두 DB로 보내면 HikariCP 풀이 포화된다.",
+        "how_steps": [
+          "L1~L3(브라우저·Cloud CDN·Next.js): 모든 금융 응답에 no-store, private 및 CDN-Cache-Control: no-store를 기본 강제한다.",
+          "L4 단일 권위(A안): Tier 0은 로컬 Caffeine + V21 8B cache_versions 에포크($0), Tier 1/2는 중앙 Valkey 8(단일 RTT MGET·사설 CA TLS·재기동 0->1 오염 차단 조건부 Lua)만 권위 계층으로 둔다.",
+          "허용 4개 네임스페이스(UI 프로필·A/B 오버라이드·정산 규칙 스냅샷·마감 월 요약)만 캐싱하고, 열린 금융 패키지가 캐시를 참조하면 ArchUnit #44가 빌드를 차단한다.",
+          "L6 PostgreSQL 18 읽기 트랜잭션은 statement_timeout=1,000ms로 제한해 포화 시 503 Retry-After: 2로 즉시 차단한다."
+        ],
+        "verify_commands": [
+          "./backend/gradlew -p backend :settlebook-api:test --tests '*RuntimeResilienceAndValkeyHardeningIntegrationTest*'",
+          "./backend/gradlew -p backend :settlebook-api:test --tests '*ArchitectureBoundaryTest*'"
+        ],
+        "limits": "Tier 0 배포에서는 월 $10 비용 가드를 지키기 위해 Memorystore for Valkey·Cloud CDN을 프로비저닝하지 않고 로컬 실스택·Testcontainers에서 검증한다.",
+        "actors": [
+          "tenant_admin",
+          "finance_viewer",
+          "public_and_ops_automation"
+        ],
+        "api_paths": [
+          "/api/v1/labs/caching/benchmark",
+          "/api/v1/labs/caching/telemetry",
+          "/api/v1/admin/ui-profile",
+          "/api/v1/rules/effective",
+          "/api/v1/reports/daily-settlements"
+        ],
+        "tables": [
+          "cache_versions",
+          "tenant_ui_profiles",
+          "experiment_rollout_overrides",
+          "tenant_settlement_rules",
+          "accounting_periods"
+        ],
+        "workflows": [],
+        "frontend_routes": [
+          "/labs/caching"
+        ],
+        "code_files": [
+          "backend/settlebook-api/src/main/java/com/settlebook/api/caching/domain/CacheKeyPolicy.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/TwoTierCacheService.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/CentralValkeyGenerationCoordinator.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/ValkeyClientFactory.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/ValkeySharedKeyValueCacheAdapter.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/experiment/api/CachingLabController.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/experiment/application/CachingLabService.java"
+        ],
+        "canonical_docs": [
+          "docs/specs/CACHING_STRATEGY.md",
+          "docs/adr/0007-end-to-end-caching-strategy.md",
+          "docs/adr/0009-terraform-capacity-tiers-and-single-tier-cache-authority.md",
+          "docs/anatomy/06_end_to_end_caching_and_fail_fast.md"
+        ],
+        "formal_checks": [
+          "ArchUnit:Rule44_OpenFinancialCacheProhibition",
+          "ArchUnit:Rule45_CachePolicyBoundary",
+          "Z3:cost_tier0_budget_guardrail"
+        ],
+        "book_references": [
+          "Cloud Native (보리스 숄 외) — 4.4.2 데이터 캐싱 · 6.5.3 캐시 사용하기",
+          "Fundamentals of Software Architecture — Ch.15 복제 캐시 대 분산 캐시 대 니어 캐시",
+          "Design Patterns for Cloud Native Applications — 4.7.3 캐싱 패턴"
+        ],
+        "mermaid_diagram": "flowchart LR\n  Req[\"API 요청\"] --> Split{\"열린 금융 금액인가?\"}\n  Split -->|\"예 (원장·주문·미마감 대사)\"| NoStore[\"no-store 강제 · ArchUnit #44 캐시 차단 -> L6 PG 직행\"]\n  Split -->|\"아니오 (허용 4종)\"| AuthCache[\"단일 권위 캐시: Tier 0 Caffeine OR Tier 1/2 Valkey MGET\"]\n  AuthCache -->|\"미스\"| PgFast[\"L6 PostgreSQL 18 (1,000ms Fail-Fast -> 503 Retry-After: 2)\"]",
+        "path": "docs/specs/slices/p1-end-to-end-caching-and-fail-fast.md",
+        "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/specs/slices/p1-end-to-end-caching-and-fail-fast.md",
+        "code_file_links": [
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/caching/domain/CacheKeyPolicy.java",
+            "basename": "CacheKeyPolicy.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/caching/domain/CacheKeyPolicy.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/TwoTierCacheService.java",
+            "basename": "TwoTierCacheService.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/TwoTierCacheService.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/CentralValkeyGenerationCoordinator.java",
+            "basename": "CentralValkeyGenerationCoordinator.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/CentralValkeyGenerationCoordinator.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/ValkeyClientFactory.java",
+            "basename": "ValkeyClientFactory.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/ValkeyClientFactory.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/ValkeySharedKeyValueCacheAdapter.java",
+            "basename": "ValkeySharedKeyValueCacheAdapter.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/ValkeySharedKeyValueCacheAdapter.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/experiment/api/CachingLabController.java",
+            "basename": "CachingLabController.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/experiment/api/CachingLabController.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/experiment/application/CachingLabService.java",
+            "basename": "CachingLabService.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/experiment/application/CachingLabService.java"
+          }
+        ],
+        "canonical_doc_links": [
+          {
+            "path": "docs/specs/CACHING_STRATEGY.md",
+            "basename": "CACHING_STRATEGY.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/specs/CACHING_STRATEGY.md"
+          },
+          {
+            "path": "docs/adr/0007-end-to-end-caching-strategy.md",
+            "basename": "0007-end-to-end-caching-strategy.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/adr/0007-end-to-end-caching-strategy.md"
+          },
+          {
+            "path": "docs/adr/0009-terraform-capacity-tiers-and-single-tier-cache-authority.md",
+            "basename": "0009-terraform-capacity-tiers-and-single-tier-cache-authority.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/adr/0009-terraform-capacity-tiers-and-single-tier-cache-authority.md"
+          },
+          {
+            "path": "docs/anatomy/06_end_to_end_caching_and_fail_fast.md",
+            "basename": "06_end_to_end_caching_and_fail_fast.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/anatomy/06_end_to_end_caching_and_fail_fast.md"
+          }
+        ],
+        "markdown": "# P1. 전 계층 6계층 캐싱 · 금융 no-store · 단일 권위 캐시 · 1초 Fail-Fast\n\n<\!-- [왜] 금융 금액의 구버전 노출은 회계 사고로 직결되고, 반대로 저변동 설정·마감 월 조회까지 모두 DB로 보내면 HikariCP 풀이 포화된다. -->\n<\!-- [동작] 미마감 금융 API는 전 계층에서 Cache-Control: no-store, private와 ArchUnit #44로 캐시를 금지하고, 저변동 허용 4종만 Tier 0 로컬 Caffeine 또는 Tier 1/2 중앙 Valkey 8 단독 권위(사설 CA TLS·조건부 Lua·1초 읽기 Fail-Fast)로 서빙한다. -->\n<\!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*RuntimeResilienceAndValkeyHardeningIntegrationTest*', ./backend/gradlew -p backend :settlebook-api:test --tests '*ArchitectureBoundaryTest*' 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->\n<\!-- [한계] Tier 0 배포에서는 월 $10 비용 가드를 지키기 위해 Memorystore for Valkey·Cloud CDN을 프로비저닝하지 않고 로컬 실스택·Testcontainers에서 검증한다. -->\n\n> 관점: **4. 횡단 아키텍처 정책 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)\n\n**요약**: 미마감 금융 API는 전 계층에서 Cache-Control: no-store, private와 ArchUnit #44로 캐시를 금지하고, 저변동 허용 4종만 Tier 0 로컬 Caffeine 또는 Tier 1/2 중앙 Valkey 8 단독 권위(사설 CA TLS·조건부 Lua·1초 읽기 Fail-Fast)로 서빙한다.\n\n## 1. 흐름 도식\n\n```mermaid\nflowchart LR\n  Req[\"API 요청\"] --> Split{\"열린 금융 금액인가?\"}\n  Split -->|\"예 (원장·주문·미마감 대사)\"| NoStore[\"no-store 강제 · ArchUnit #44 캐시 차단 -> L6 PG 직행\"]\n  Split -->|\"아니오 (허용 4종)\"| AuthCache[\"단일 권위 캐시: Tier 0 Caffeine OR Tier 1/2 Valkey MGET\"]\n  AuthCache -->|\"미스\"| PgFast[\"L6 PostgreSQL 18 (1,000ms Fail-Fast -> 503 Retry-After: 2)\"]\n```\n\n## 2. 왜 필요하고 어떻게 동작하는가 (`Why · How`)\n\n- **왜 필요한가**: 금융 금액의 구버전 노출은 회계 사고로 직결되고, 반대로 저변동 설정·마감 월 조회까지 모두 DB로 보내면 HikariCP 풀이 포화된다.\n- **동작 순서**:\n  1. L1~L3(브라우저·Cloud CDN·Next.js): 모든 금융 응답에 no-store, private 및 CDN-Cache-Control: no-store를 기본 강제한다.\n  2. L4 단일 권위(A안): Tier 0은 로컬 Caffeine + V21 8B cache_versions 에포크($0), Tier 1/2는 중앙 Valkey 8(단일 RTT MGET·사설 CA TLS·재기동 0->1 오염 차단 조건부 Lua)만 권위 계층으로 둔다.\n  3. 허용 4개 네임스페이스(UI 프로필·A/B 오버라이드·정산 규칙 스냅샷·마감 월 요약)만 캐싱하고, 열린 금융 패키지가 캐시를 참조하면 ArchUnit #44가 빌드를 차단한다.\n  4. L6 PostgreSQL 18 읽기 트랜잭션은 statement_timeout=1,000ms로 제한해 포화 시 503 Retry-After: 2로 즉시 차단한다.\n\n## 3. 관여 액터 및 코드 진입 카드 (5~9개 핵심 파일)\n\n### 관여 액터\n\n- **고객사 정산·보안 관리자 (TENANT_ADMIN)** (`ROLE_TENANT_ADMIN`) — RS256 JWT + TOTP MFA + PostgreSQL FORCE RLS\n- **재무 읽기 전용 검토자 (FINANCE_VIEWER)** (`ROLE_FINANCE_VIEWER`) — RS256 JWT + 읽기 전용 @PreAuthorize 가드\n- **공개 방문자 · CI/CD 운영 자동화 (GitHub Actions OIDC)** (`PUBLIC_AND_CICD`) — 비인증 공개 포털 / 최소 권한 WIF 3계정 (deployer · rollback · drift-ro)\n\n### 핵심 코드 파일 (실행·의존 순서)\n\n- [`CacheKeyPolicy.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/domain/CacheKeyPolicy.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/caching/domain/CacheKeyPolicy.java`)\n- [`TwoTierCacheService.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/TwoTierCacheService.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/TwoTierCacheService.java`)\n- [`CentralValkeyGenerationCoordinator.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/CentralValkeyGenerationCoordinator.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/CentralValkeyGenerationCoordinator.java`)\n- [`ValkeyClientFactory.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/ValkeyClientFactory.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/ValkeyClientFactory.java`)\n- [`ValkeySharedKeyValueCacheAdapter.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/ValkeySharedKeyValueCacheAdapter.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/ValkeySharedKeyValueCacheAdapter.java`)\n- [`CachingLabController.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/experiment/api/CachingLabController.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/experiment/api/CachingLabController.java`)\n- [`CachingLabService.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/experiment/application/CachingLabService.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/experiment/application/CachingLabService.java`)\n\n## 4. 연결된 계약 · 테이블 · 워크플로 · 화면\n\n| 자산 분류 | 연결 항목 |\n| :--- | :--- |\n| **API 경로** | `/api/v1/labs/caching/benchmark`, `/api/v1/labs/caching/telemetry`, `/api/v1/admin/ui-profile`, `/api/v1/rules/effective`, `/api/v1/reports/daily-settlements` |\n| **PostgreSQL 18 테이블** | `cache_versions`, `tenant_ui_profiles`, `experiment_rollout_overrides`, `tenant_settlement_rules`, `accounting_periods` |\n| **GitHub Actions 워크플로** | 없음 |\n| **Next.js 화면 라우트** | `/labs/caching` |\n\n## 5. 정형 검증 · 테스트 명령 · 정본 문서 · 참고 도서\n\n- **정형 · 아키텍처 불변식**:\n  - `ArchUnit:Rule44_OpenFinancialCacheProhibition`\n  - `ArchUnit:Rule45_CachePolicyBoundary`\n  - `Z3:cost_tier0_budget_guardrail`\n- **즉시 검증 명령**:\n  ```bash\n  ./backend/gradlew -p backend :settlebook-api:test --tests '*RuntimeResilienceAndValkeyHardeningIntegrationTest*'\n  ./backend/gradlew -p backend :settlebook-api:test --tests '*ArchitectureBoundaryTest*'\n  ```\n- **연계 정본 문서**:\n  - [`docs/specs/CACHING_STRATEGY.md`](../../../docs/specs/CACHING_STRATEGY.md)\n  - [`docs/adr/0007-end-to-end-caching-strategy.md`](../../../docs/adr/0007-end-to-end-caching-strategy.md)\n  - [`docs/adr/0009-terraform-capacity-tiers-and-single-tier-cache-authority.md`](../../../docs/adr/0009-terraform-capacity-tiers-and-single-tier-cache-authority.md)\n  - [`docs/anatomy/06_end_to_end_caching_and_fail_fast.md`](../../../docs/anatomy/06_end_to_end_caching_and_fail_fast.md)\n- **1차 참고 도서 · 기준 원전**:\n  - Cloud Native (보리스 숄 외) — 4.4.2 데이터 캐싱 · 6.5.3 캐시 사용하기\n  - Fundamentals of Software Architecture — Ch.15 복제 캐시 대 분산 캐시 대 니어 캐시\n  - Design Patterns for Cloud Native Applications — 4.7.3 캐싱 패턴\n\n## 6. 적용 경계 및 한계\n\n- Tier 0 배포에서는 월 $10 비용 가드를 지키기 위해 Memorystore for Valkey·Cloud CDN을 프로비저닝하지 않고 로컬 실스택·Testcontainers에서 검증한다."
+      },
+      {
+        "id": "P2",
+        "slug": "p2-concurrency-overload-and-zero-trust-security",
+        "viewpoint": "cross_cutting_policies",
+        "order": 12,
+        "title": "P2. 동시성 전역 락 · 과부하 역압 · 제로 트러스트 보안 정책",
+        "subtitle": "단방향 자문 락 계층, HikariCP 503 역압, 실시간 JWT 회수, Nonce CSP · Fail-Closed 프록시",
+        "summary": "누진 로열티·부분 환불·세션 회전·오프보딩 동시 경합에서의 교착을 6단계 전역 자문 락 계층으로 제거하고, 과부하 시 503 Retry-After: 2 역압과 제로 트러스트(실시간 JWT 회수·PathContainer 정규화·Fail-Closed 프록시)를 전 계층에 강제한다.",
+        "why": "다중 스레드 동시 쓰기 스큐, 커넥션 풀 자기 교착, 퍼센트 인코딩 경로 우회, 탈취 토큰 재사용은 개별 기능 단위가 아닌 횡단 방어선으로만 막을 수 있다.",
+        "how_steps": [
+          "전역 자문 락 단방향 순서(tenant -> accounting_period -> store -> order -> outbox)와 @Version 낙관적 잠금으로 40P01 교착과 쓰기 스큐를 차단한다.",
+          "HikariCP 풀 포화·잠금 타임아웃을 DatabaseSaturationDetector가 감지해 500 대신 503 Retry-After: 2로 즉시 역압을 반환하고, ApiRateLimitFilter와 RemoteIpValve로 경로 인코딩 우회를 봉쇄한다.",
+          "AccessTokenPrincipalVerifier가 세대 카운터로 로그아웃·비밀번호 변경·오프보딩 토큰을 실시간 무효화하며, Next.js runtime-proxy.ts가 Nonce CSP와 /sim/* 자격 증명 제거·경로 탈출 차단을 Fail-Closed로 강제한다.",
+          "/labs/concurrency 실험실에서 4축(정합성·처리량·p95 지연·단순성) 잠금 전략을 실시간 비교 검증한다."
+        ],
+        "verify_commands": [
+          "./backend/gradlew -p backend :settlebook-api:test --tests '*ConcurrencyStressIntegrationTest*'",
+          "python3 scripts/verify_formal_invariants_z3.py --check",
+          "npm --prefix frontend run verify"
+        ],
+        "limits": "ApiRateLimitFilter는 단일 인스턴스 인메모리 버킷이므로 Tier 1 다중 인스턴스 확장 시 Valkey 분산 속도 제한 또는 Cloud Armor 정책으로 승격한다.",
+        "actors": [
+          "super_admin",
+          "tenant_admin",
+          "delivery_platform_webhook",
+          "finance_viewer"
+        ],
+        "api_paths": [
+          "/api/v1/labs/concurrency-lab/run",
+          "/api/v1/labs/concurrency-lab/runs",
+          "/api/v1/labs/report",
+          "/api/v1/labs/run"
+        ],
+        "tables": [
+          "refresh_tokens",
+          "security_audit_logs",
+          "tenant_webhook_secrets",
+          "stores",
+          "accounting_periods"
+        ],
+        "workflows": [],
+        "frontend_routes": [
+          "/login",
+          "/labs",
+          "/labs/concurrency"
+        ],
+        "code_files": [
+          "backend/settlebook-api/src/main/java/com/settlebook/api/kernel/DatabaseSaturationDetector.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AccessTokenPrincipalVerifier.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/SecurityRequestPathNormalizer.java",
+          "backend/settlebook-api/src/main/java/com/settlebook/api/experiment/api/ExperimentController.java",
+          "frontend/src/proxy.ts",
+          "frontend/src/lib/runtime-proxy.ts",
+          "frontend/src/test/frontend-architecture.test.ts"
+        ],
+        "canonical_docs": [
+          "docs/security/owasp-audit-report.md",
+          "docs/adr/0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md",
+          "docs/reference/SYSTEM_STRATEGIES_ROADMAP.md",
+          "docs/anatomy/08_adversarial_falsification_experiments.md"
+        ],
+        "formal_checks": [
+          "Z3:rbac_all_protected_endpoints_authenticated",
+          "Z3:rbac_finance_viewer_write_blocked",
+          "Z3:rbac_super_admin_exclusive_onboard",
+          "FrontendArch:19BulletproofAndFailClosedRules"
+        ],
+        "book_references": [
+          "JAVA CONCURRENCY IN PRACTICE · 모던 자바 동시성 프로그래밍 — 동시성 불변식·가상 스레드 핀닝 회피",
+          "Building Secure and Reliable Systems — 제로 트러스트·심층 방어·과부하 제어",
+          "Cloud Native (보리스 숄 외) — 6.2.8 레이트 리미팅과 스로틀링 · 6.3 보안 강화"
+        ],
+        "mermaid_diagram": "flowchart LR\n  Edge[\"Next.js proxy.ts (Nonce CSP · 경로 탈출 · /sim 자격 제거)\"] --> Rate[\"ApiRateLimitFilter + PathContainer 정규화\"]\n  Rate --> Auth[\"AccessTokenPrincipalVerifier (0ms sid/pwd_ver 회수)\"]\n  Auth --> Lock[\"전역 자문 락 단방향 순서 + @Version\"]\n  Lock --> Shed[\"DatabaseSaturationDetector -> 503 Retry-After: 2\"]",
+        "path": "docs/specs/slices/p2-concurrency-overload-and-zero-trust-security.md",
+        "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/specs/slices/p2-concurrency-overload-and-zero-trust-security.md",
+        "code_file_links": [
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/kernel/DatabaseSaturationDetector.java",
+            "basename": "DatabaseSaturationDetector.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/kernel/DatabaseSaturationDetector.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AccessTokenPrincipalVerifier.java",
+            "basename": "AccessTokenPrincipalVerifier.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AccessTokenPrincipalVerifier.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/SecurityRequestPathNormalizer.java",
+            "basename": "SecurityRequestPathNormalizer.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/SecurityRequestPathNormalizer.java"
+          },
+          {
+            "path": "backend/settlebook-api/src/main/java/com/settlebook/api/experiment/api/ExperimentController.java",
+            "basename": "ExperimentController.java",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/experiment/api/ExperimentController.java"
+          },
+          {
+            "path": "frontend/src/proxy.ts",
+            "basename": "proxy.ts",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/frontend/src/proxy.ts"
+          },
+          {
+            "path": "frontend/src/lib/runtime-proxy.ts",
+            "basename": "runtime-proxy.ts",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/frontend/src/lib/runtime-proxy.ts"
+          },
+          {
+            "path": "frontend/src/test/frontend-architecture.test.ts",
+            "basename": "frontend-architecture.test.ts",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/frontend/src/test/frontend-architecture.test.ts"
+          }
+        ],
+        "canonical_doc_links": [
+          {
+            "path": "docs/security/owasp-audit-report.md",
+            "basename": "owasp-audit-report.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/security/owasp-audit-report.md"
+          },
+          {
+            "path": "docs/adr/0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md",
+            "basename": "0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/adr/0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md"
+          },
+          {
+            "path": "docs/reference/SYSTEM_STRATEGIES_ROADMAP.md",
+            "basename": "SYSTEM_STRATEGIES_ROADMAP.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/reference/SYSTEM_STRATEGIES_ROADMAP.md"
+          },
+          {
+            "path": "docs/anatomy/08_adversarial_falsification_experiments.md",
+            "basename": "08_adversarial_falsification_experiments.md",
+            "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/anatomy/08_adversarial_falsification_experiments.md"
+          }
+        ],
+        "markdown": "# P2. 동시성 전역 락 · 과부하 역압 · 제로 트러스트 보안 정책\n\n<\!-- [왜] 다중 스레드 동시 쓰기 스큐, 커넥션 풀 자기 교착, 퍼센트 인코딩 경로 우회, 탈취 토큰 재사용은 개별 기능 단위가 아닌 횡단 방어선으로만 막을 수 있다. -->\n<\!-- [동작] 누진 로열티·부분 환불·세션 회전·오프보딩 동시 경합에서의 교착을 6단계 전역 자문 락 계층으로 제거하고, 과부하 시 503 Retry-After: 2 역압과 제로 트러스트(실시간 JWT 회수·PathContainer 정규화·Fail-Closed 프록시)를 전 계층에 강제한다. -->\n<\!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*ConcurrencyStressIntegrationTest*', python3 scripts/verify_formal_invariants_z3.py --check, npm --prefix frontend run verify 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->\n<\!-- [한계] ApiRateLimitFilter는 단일 인스턴스 인메모리 버킷이므로 Tier 1 다중 인스턴스 확장 시 Valkey 분산 속도 제한 또는 Cloud Armor 정책으로 승격한다. -->\n\n> 관점: **4. 횡단 아키텍처 정책 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)\n\n**요약**: 누진 로열티·부분 환불·세션 회전·오프보딩 동시 경합에서의 교착을 6단계 전역 자문 락 계층으로 제거하고, 과부하 시 503 Retry-After: 2 역압과 제로 트러스트(실시간 JWT 회수·PathContainer 정규화·Fail-Closed 프록시)를 전 계층에 강제한다.\n\n## 1. 흐름 도식\n\n```mermaid\nflowchart LR\n  Edge[\"Next.js proxy.ts (Nonce CSP · 경로 탈출 · /sim 자격 제거)\"] --> Rate[\"ApiRateLimitFilter + PathContainer 정규화\"]\n  Rate --> Auth[\"AccessTokenPrincipalVerifier (0ms sid/pwd_ver 회수)\"]\n  Auth --> Lock[\"전역 자문 락 단방향 순서 + @Version\"]\n  Lock --> Shed[\"DatabaseSaturationDetector -> 503 Retry-After: 2\"]\n```\n\n## 2. 왜 필요하고 어떻게 동작하는가 (`Why · How`)\n\n- **왜 필요한가**: 다중 스레드 동시 쓰기 스큐, 커넥션 풀 자기 교착, 퍼센트 인코딩 경로 우회, 탈취 토큰 재사용은 개별 기능 단위가 아닌 횡단 방어선으로만 막을 수 있다.\n- **동작 순서**:\n  1. 전역 자문 락 단방향 순서(tenant -> accounting_period -> store -> order -> outbox)와 @Version 낙관적 잠금으로 40P01 교착과 쓰기 스큐를 차단한다.\n  2. HikariCP 풀 포화·잠금 타임아웃을 DatabaseSaturationDetector가 감지해 500 대신 503 Retry-After: 2로 즉시 역압을 반환하고, ApiRateLimitFilter와 RemoteIpValve로 경로 인코딩 우회를 봉쇄한다.\n  3. AccessTokenPrincipalVerifier가 세대 카운터로 로그아웃·비밀번호 변경·오프보딩 토큰을 실시간 무효화하며, Next.js runtime-proxy.ts가 Nonce CSP와 /sim/* 자격 증명 제거·경로 탈출 차단을 Fail-Closed로 강제한다.\n  4. /labs/concurrency 실험실에서 4축(정합성·처리량·p95 지연·단순성) 잠금 전략을 실시간 비교 검증한다.\n\n## 3. 관여 액터 및 코드 진입 카드 (5~9개 핵심 파일)\n\n### 관여 액터\n\n- **플랫폼 총괄 관리자 (SUPER_ADMIN)** (`ROLE_SUPER_ADMIN`) — RS256 JWT + TOTP MFA + X-Tenant-Id 전환\n- **고객사 정산·보안 관리자 (TENANT_ADMIN)** (`ROLE_TENANT_ADMIN`) — RS256 JWT + TOTP MFA + PostgreSQL FORCE RLS\n- **배달 플랫폼 3사 웹훅 발신자 (ROLE_WEBHOOK)** (`ROLE_WEBHOOK`) — HMAC-SHA256 상수 시간 서명 + 5분 재전송 창 + 속도 제한\n- **재무 읽기 전용 검토자 (FINANCE_VIEWER)** (`ROLE_FINANCE_VIEWER`) — RS256 JWT + 읽기 전용 @PreAuthorize 가드\n\n### 핵심 코드 파일 (실행·의존 순서)\n\n- [`DatabaseSaturationDetector.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/DatabaseSaturationDetector.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/kernel/DatabaseSaturationDetector.java`)\n- [`AccessTokenPrincipalVerifier.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AccessTokenPrincipalVerifier.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AccessTokenPrincipalVerifier.java`)\n- [`SecurityRequestPathNormalizer.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/SecurityRequestPathNormalizer.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/SecurityRequestPathNormalizer.java`)\n- [`ExperimentController.java`](../../../backend/settlebook-api/src/main/java/com/settlebook/api/experiment/api/ExperimentController.java) (`backend/settlebook-api/src/main/java/com/settlebook/api/experiment/api/ExperimentController.java`)\n- [`proxy.ts`](../../../frontend/src/proxy.ts) (`frontend/src/proxy.ts`)\n- [`runtime-proxy.ts`](../../../frontend/src/lib/runtime-proxy.ts) (`frontend/src/lib/runtime-proxy.ts`)\n- [`frontend-architecture.test.ts`](../../../frontend/src/test/frontend-architecture.test.ts) (`frontend/src/test/frontend-architecture.test.ts`)\n\n## 4. 연결된 계약 · 테이블 · 워크플로 · 화면\n\n| 자산 분류 | 연결 항목 |\n| :--- | :--- |\n| **API 경로** | `/api/v1/labs/concurrency-lab/run`, `/api/v1/labs/concurrency-lab/runs`, `/api/v1/labs/report`, `/api/v1/labs/run` |\n| **PostgreSQL 18 테이블** | `refresh_tokens`, `security_audit_logs`, `tenant_webhook_secrets`, `stores`, `accounting_periods` |\n| **GitHub Actions 워크플로** | 없음 |\n| **Next.js 화면 라우트** | `/login`, `/labs`, `/labs/concurrency` |\n\n## 5. 정형 검증 · 테스트 명령 · 정본 문서 · 참고 도서\n\n- **정형 · 아키텍처 불변식**:\n  - `Z3:rbac_all_protected_endpoints_authenticated`\n  - `Z3:rbac_finance_viewer_write_blocked`\n  - `Z3:rbac_super_admin_exclusive_onboard`\n  - `FrontendArch:19BulletproofAndFailClosedRules`\n- **즉시 검증 명령**:\n  ```bash\n  ./backend/gradlew -p backend :settlebook-api:test --tests '*ConcurrencyStressIntegrationTest*'\n  python3 scripts/verify_formal_invariants_z3.py --check\n  npm --prefix frontend run verify\n  ```\n- **연계 정본 문서**:\n  - [`docs/security/owasp-audit-report.md`](../../../docs/security/owasp-audit-report.md)\n  - [`docs/adr/0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md`](../../../docs/adr/0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md)\n  - [`docs/reference/SYSTEM_STRATEGIES_ROADMAP.md`](../../../docs/reference/SYSTEM_STRATEGIES_ROADMAP.md)\n  - [`docs/anatomy/08_adversarial_falsification_experiments.md`](../../../docs/anatomy/08_adversarial_falsification_experiments.md)\n- **1차 참고 도서 · 기준 원전**:\n  - JAVA CONCURRENCY IN PRACTICE · 모던 자바 동시성 프로그래밍 — 동시성 불변식·가상 스레드 핀닝 회피\n  - Building Secure and Reliable Systems — 제로 트러스트·심층 방어·과부하 제어\n  - Cloud Native (보리스 숄 외) — 6.2.8 레이트 리미팅과 스로틀링 · 6.3 보안 강화\n\n## 6. 적용 경계 및 한계\n\n- ApiRateLimitFilter는 단일 인스턴스 인메모리 버킷이므로 Tier 1 다중 인스턴스 확장 시 Valkey 분산 속도 제한 또는 Cloud Armor 정책으로 승격한다."
+      }
+    ],
+    "coverage": {
+      "tables": 27,
+      "workflows": 16,
+      "frontend_routes": 14,
+      "actors": 7,
+      "personas": 5,
+      "viewpoints": 4,
+      "slices": 12
+    },
+    "formal_guarantees": [
+      {
+        "id": "reverse-coverage",
+        "tool": "sync_use_cases.py",
+        "badge": "100% 역방향 커버리지",
+        "detail": "OpenAPI 76경로 · Flyway 27테이블 · 워크플로 16종 · 화면 14종 미매핑 0건",
+        "command": "make use-cases-check"
+      },
+      {
+        "id": "z3-smt",
+        "tool": "Z3 5.5.0 SMT Solver",
+        "badge": "10/10 UNSAT 증명",
+        "detail": "SecurityConfig·18컨트롤러 85엔드포인트 RBAC 6정리 · 쿠폰 10,000 bps · 누진 로열티 · 회계 마감 · Tier 0 $10 가드",
+        "command": "python3 scripts/verify_formal_invariants_z3.py --check"
+      },
+      {
+        "id": "tla-tlc",
+        "tool": "TLA+ TLC v1.8.0",
+        "badge": "84,961상태 · 위반 0건",
+        "detail": "Pub/Sub 원시 버퍼 · 아웃박스 · Read-Before-Retry · 504 타임아웃 · 회계 마감 12,800 고유 상태 전수 탐색 + Java 추적 검증",
+        "command": "python3 scripts/verify_tla_protocol.py --check"
+      }
+    ]
   },
   "experiments": [
     {
@@ -350,7 +2163,7 @@ window.SETTLEBOOK_SHOWCASE_DATA = {
       ],
       "verify_cmd": "npm --prefix frontend run verify",
       "limit": "브라우저 E2E는 모킹 API 기반 standalone 빌드 검증; 실클라우드 라이브 E2E는 별도 합성 트래픽 워크플로 수행",
-      "file_count": 316,
+      "file_count": 319,
       "github_url": "https://github.com/coralstay/settlebook/blob/main/frontend/src/proxy.ts"
     },
     {
@@ -533,13 +2346,22 @@ window.SETTLEBOOK_SHOWCASE_DATA = {
   ],
   "reference_pillars": [
     {
+      "id": "pillar-slices-hub",
+      "badge": "액터 · 12개 수직 슬라이스",
+      "title": "액터·관점·수직 슬라이스 온보딩 허브 (catalog.json 단일 정본)",
+      "summary": "7대 액터, 5대 독자 5분 진입 경로, 4대 관점 12개 수직 슬라이스와 OpenAPI 76경로·Flyway 27테이블·워크플로 16종·화면 14종 100% 역방향 커버리지 정본.",
+      "path": "docs/specs/slices/README.md",
+      "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/specs/slices/README.md",
+      "markdown": "# 액터 · 관점 · 수직 슬라이스 온보딩 허브 (`docs/specs/slices/`)\n\n<\!-- [왜] 코드베이스 전체를 순차 탐독하지 않고 액터·관점·수직 슬라이스 단위로 5분 이내에 핵심 코드·테이블·API·워크플로·검증 명령에 진입하며, 코드 변경과 문서 불일치를 역방향 커버리지 게이트로 차단한다. -->\n<\!-- [동작] 단일 정본 docs/specs/use-cases/catalog.json에서 7대 액터, 5대 독자 경로, 4대 관점 12개 수직 슬라이스 색인과 개별 슬라이스 문서를 결정론적으로 생성한다. -->\n<\!-- [확인] python3 scripts/sync_use_cases.py --check --strict --json 및 source-header lint --strict . 실행으로 100% 역방향 커버리지와 문서 일치를 검증한다. -->\n<\!-- [한계] 이 디렉터리의 마크다운은 자동 생성 산출물이므로 직접 편집하지 말고 docs/specs/use-cases/catalog.json을 수정한 뒤 python3 scripts/sync_use_cases.py --write를 실행한다. -->\n\n> 단일 정본 카탈로그: [`docs/specs/use-cases/catalog.json`](../use-cases/catalog.json) · 상위 명세 허브: [`docs/specs/README.md`](../README.md) · 전체 색인: [`docs/README.md`](../../README.md)\n\n## 1. 역방향 코드 커버리지 실측 요약\n\n| 검증 대상 코드 자산 | 실측 총량 | 카탈로그 매핑률 | 검증 명령 |\n| :--- | ---: | :---: | :--- |\n| `OpenAPI 3.1` 공개 API 경로 | `76`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |\n| `Flyway V1~V22` 논리 테이블 | `27`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |\n| `GitHub Actions` 워크플로 | `16`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |\n| `Next.js 16` App Router 화면 | `14`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |\n\n## 2. 독자 역할별 5분 진입 경로 (*Docs for Developers* 독자 루프 기준)\n\n| 독자 역할 | 목표 | 권장 수직 슬라이스 순서 |\n| :--- | :--- | :--- |\n| **신규 백엔드 개발자 (5분 코드 진입)** | Spring 요청 체인부터 순수 복식부기 코어, PostgreSQL 18 행 수준 보안, 3자 대사까지 핵심 코드 경로를 파악한다. | [`R1`](r1-spring-request-security-and-tx-lifecycle.md) → [`B1`](b1-webhook-ingestion-and-ledger.md) → [`R2`](r2-postgresql18-tables-partitions-and-rls.md) → [`B2`](b2-orders-and-partial-refund.md) → [`B4`](b4-reconciliation-and-period-close.md) → [`P2`](p2-concurrency-overload-and-zero-trust-security.md) |\n| **프론트엔드 개발자 (계약·화면·실험)** | OpenAPI 3.1 계약, 역할별 화면 접근, 공개 포털·UX/A·B 통계 및 6계층 캐싱 경계를 파악한다. | [`R1`](r1-spring-request-security-and-tx-lifecycle.md) → [`B5`](b5-tenant-rules-compliance-and-offboarding.md) → [`R3`](r3-statistics-analytics-and-ab-queries.md) → [`P1`](p1-end-to-end-caching-and-fail-fast.md) |\n| **운영 · SRE · 배포 담당자** | Cloud Native CI 2단계(빌드·테스트), CD 2단계(배포·출시), 출시 후 4대 메트릭·드리프트·3대 장애 복구 절차를 파악한다. | [`O1`](o1-ci-build-and-test-stages.md) → [`O2`](o2-cd-deploy-release-and-post-release-ops.md) → [`B3`](b3-outbox-and-erp-voucher-dispatch.md) → [`P1`](p1-end-to-end-caching-and-fail-fast.md) → [`P2`](p2-concurrency-overload-and-zero-trust-security.md) |\n| **보안 · 회계 감사 리뷰어** | 역할 기반 접근 제어(Z3 증명), 행 수준 보안, 1원 오차 불허 3자 대사, 개인정보 보호 감사 및 공급망 게이트를 점검한다. | [`P2`](p2-concurrency-overload-and-zero-trust-security.md) → [`B4`](b4-reconciliation-and-period-close.md) → [`B5`](b5-tenant-rules-compliance-and-offboarding.md) → [`R2`](r2-postgresql18-tables-partitions-and-rls.md) → [`O1`](o1-ci-build-and-test-stages.md) |\n| **AI 코딩 에이전트 컨텍스트 라우터** | 전체 문서 60여 개를 읽지 않고 수정 대상 파일·테이블·API가 속한 1~2개 수직 슬라이스 정본과 검증 명령으로 직행한다. | [`R1`](r1-spring-request-security-and-tx-lifecycle.md) → [`B1`](b1-webhook-ingestion-and-ledger.md) → [`R2`](r2-postgresql18-tables-partitions-and-rls.md) → [`O1`](o1-ci-build-and-test-stages.md) → [`O2`](o2-cd-deploy-release-and-post-release-ops.md) |\n\n## 3. 7대 액터(Actor) 권한 · 경계 지도\n\n| 액터 | 권한 토큰 | 인증 경계 | 주요 관여 슬라이스 | 역할 요약 |\n| :--- | :--- | :--- | :--- | :--- |\n| **플랫폼 총괄 관리자 (SUPER_ADMIN)** | `ROLE_SUPER_ADMIN` | RS256 JWT + TOTP MFA + X-Tenant-Id 전환 | [`B5`](b5-tenant-rules-compliance-and-offboarding.md), [`B4`](b4-reconciliation-and-period-close.md), [`R1`](r1-spring-request-security-and-tx-lifecycle.md), [`R3`](r3-statistics-analytics-and-ab-queries.md), [`P2`](p2-concurrency-overload-and-zero-trust-security.md) | 신규 프랜차이즈 고객사 온보딩, 전체 테넌트 전환, 보안·규제 감사, 전표·대사·실험 운영을 총괄한다. |\n| **고객사 정산·보안 관리자 (TENANT_ADMIN)** | `ROLE_TENANT_ADMIN` | RS256 JWT + TOTP MFA + PostgreSQL FORCE RLS | [`B1`](b1-webhook-ingestion-and-ledger.md), [`B2`](b2-orders-and-partial-refund.md), [`B3`](b3-outbox-and-erp-voucher-dispatch.md), [`B4`](b4-reconciliation-and-period-close.md), [`B5`](b5-tenant-rules-compliance-and-offboarding.md), [`P1`](p1-end-to-end-caching-and-fail-fast.md) | 소속 프랜차이즈의 점포·사용자·정산 규칙 버전·부분 환불·전표 재전송·3자 대사·회계 마감·보안 감사를 수행한다. |\n| **재무 읽기 전용 검토자 (FINANCE_VIEWER)** | `ROLE_FINANCE_VIEWER` | RS256 JWT + 읽기 전용 @PreAuthorize 가드 | [`B1`](b1-webhook-ingestion-and-ledger.md), [`B2`](b2-orders-and-partial-refund.md), [`B4`](b4-reconciliation-and-period-close.md), [`R2`](r2-postgresql18-tables-partitions-and-rls.md), [`R3`](r3-statistics-analytics-and-ab-queries.md) | 정산 대시보드, 복식부기 원장, 주문·환불 이력, 대사 결과, A/B 통계를 조회하고 CSV로 내보낸다(모든 쓰기 차단). |\n| **배달 플랫폼 3사 웹훅 발신자 (ROLE_WEBHOOK)** | `ROLE_WEBHOOK` | HMAC-SHA256 상수 시간 서명 + 5분 재전송 창 + 속도 제한 | [`B1`](b1-webhook-ingestion-and-ledger.md), [`R1`](r1-spring-request-security-and-tx-lifecycle.md), [`P2`](p2-concurrency-overload-and-zero-trust-security.md) | 배달의민족·쿠팡이츠·요기요 주문 완료 및 취소 이벤트를 /webhooks/{platform}/events로 전송한다. |\n| **Google Cloud Pub/Sub 원시 버퍼 구독자 (ROLE_PUBSUB_PUSH)** | `ROLE_PUBSUB_PUSH` | Order(0) PubSubPushAuthenticationFilter (Google OIDC / 검증 토큰) | [`B1`](b1-webhook-ingestion-and-ledger.md), [`B3`](b3-outbox-and-erp-voucher-dispatch.md), [`R1`](r1-spring-request-security-and-tx-lifecycle.md), [`O2`](o2-cd-deploy-release-and-post-release-ops.md) | 데이터베이스·WAS 장애 중 엣지 버퍼에 적재된 원시 웹훅 바이트를 /internal/pubsub/webhooks/raw로 무손실 드레인한다. |\n| **외부 회계 ERP · 배달 시뮬레이터 (external-simulator)** | `EXTERNAL_ERP_SIMULATOR` | Cloud Run ingress=internal + OIDC + Resilience4j 회로 차단기 | [`B1`](b1-webhook-ingestion-and-ledger.md), [`B3`](b3-outbox-and-erp-voucher-dispatch.md), [`B4`](b4-reconciliation-and-period-close.md), [`O2`](o2-cd-deploy-release-and-post-release-ops.md) | 배달 플랫폼 HMAC 웹훅을 생성하고, 외부 회계 전표 수락·조회(Read-Before-Retry)·503/504·삭제·고아 장애를 시뮬레이션한다. |\n| **공개 방문자 · CI/CD 운영 자동화 (GitHub Actions OIDC)** | `PUBLIC_AND_CICD` | 비인증 공개 포털 / 최소 권한 WIF 3계정 (deployer · rollback · drift-ro) | [`B5`](b5-tenant-rules-compliance-and-offboarding.md), [`R3`](r3-statistics-analytics-and-ab-queries.md), [`O1`](o1-ci-build-and-test-stages.md), [`O2`](o2-cd-deploy-release-and-post-release-ops.md), [`P1`](p1-end-to-end-caching-and-fail-fast.md) | 공개 테넌트 진입 포털·유입 귀속을 사용하고, 16개 GitHub Actions 워크플로로 빌드·테스트·배포·출시·드리프트 감시를 수행한다. |\n\n## 4. 4대 관점 · 12개 수직 슬라이스 색인\n\n### 1. 비즈니스 유즈케이스 관점\n\n프랜차이즈 배달 정산 도메인에서 액터가 수행하는 핵심 업무 흐름 5개 수직 슬라이스.\n\n| 슬라이스 | 핵심 요약 | API · 테이블 · 워크플로 · 화면 |\n| :--- | :--- | :--- |\n| [B1. 배달 웹훅 수집 · 순수 정산 엔진 · 불변 복식부기 원장](b1-webhook-ingestion-and-ledger.md) | HMAC-SHA256 멱등 수집 → Pub/Sub 내구 버퍼 → 정수 원화 차대변 균형 분개 | API `2` · 테이블 `5` · 워크플로 `0` · 화면 `3` |\n| [B2. 주문 조회 · 부가가치세 비례 부분 환불 · 취소](b2-orders-and-partial-refund.md) | 누적 비례 안분(Cumulative Proration) 1원 잔차 소거 및 독립 환불 원장 | API `3` · 테이블 `5` · 워크플로 `0` · 화면 `1` |\n| [B3. 트랜잭션 아웃박스 · 외부 회계 전표 발행 · 회복 탄력성](b3-outbox-and-erp-voucher-dispatch.md) | FOR UPDATE SKIP LOCKED + 단일 비행 수렴 + Read-Before-Retry + 회로 차단기 | API `5` · 테이블 `3` · 워크플로 `0` · 화면 `2` |\n| [B4. 2계층 3자 대사 · 회계 기간 이중 승인 마감 · 수동 조정](b4-reconciliation-and-period-close.md) | REPEATABLE READ 4축 내부 대사 + 외부 정본 키 차집합 대사(MATCHED ⇔ P = L) | API `8` · 테이블 `4` · 워크플로 `0` · 화면 `1` |\n| [B5. 다중 테넌트 온보딩 · 규칙 버전 · 규제 감사 · 오프보딩](b5-tenant-rules-compliance-and-offboarding.md) | 고객사 수명주기, 버전 관리 정산 규칙, 개인정보 보호 접속기록 점검, 즉시 파기·캐시 퇴출 | API `23` · 테이블 `7` · 워크플로 `0` · 화면 `3` |\n\n### 2. 런타임 · 데이터베이스 · 통계 쿼리 관점\n\n요청이 서버를 통과해 데이터베이스 스키마와 집계·실험 통계 쿼리로 실행되는 내부 원리 3개 슬라이스.\n\n| 슬라이스 | 핵심 요약 | API · 테이블 · 워크플로 · 화면 |\n| :--- | :--- | :--- |\n| [R1. 기본 Spring Boot 요청 · 4단 보안 필터 체인 · 트랜잭션 수명주기](r1-spring-request-security-and-tx-lifecycle.md) | HTTP 진입 → @Order(0)~(3) SecurityFilterChain → TenantTransactionExecutor → GlobalExceptionHandler | API `15` · 테이블 `4` · 워크플로 `0` · 화면 `1` |\n| [R2. PostgreSQL 18 27개 테이블 · 월별 파티셔닝 · 행 수준 보안 · JPA/jOOQ 경계](r2-postgresql18-tables-partitions-and-rls.md) | Flyway V1~V22 스키마, FORCE RLS, 불변 트리거, JPA 쓰기 대 jOOQ 키셋 읽기 분리 | API `5` · 테이블 `7` · 워크플로 `0` · 화면 `1` |\n| [R3. 통계 · 매출 집계 · UX 텔레메트리 · A/B 실험 검정 쿼리](r3-statistics-analytics-and-ab-queries.md) | PostgreSQL DB 측 GROUP BY·percentile_disc·오염 세션 배제 및 이표본 비율 Z-검정·SRM | API `14` · 테이블 `8` · 워크플로 `0` · 화면 `3` |\n\n### 3. 운영 · CI/CD 관점 (Cloud Native 기준)\n\nCloud Native 도서 그림 5-6과 6장 모범 사례에 맞춰 코드 검증부터 무중단 출시·장애 복구까지 정리한 2개 슬라이스.\n\n| 슬라이스 | 핵심 요약 | API · 테이블 · 워크플로 · 화면 |\n| :--- | :--- | :--- |\n| [O1. Continuous Integration (지속적 통합) 2단계: 빌드(Build) · 테스트(Test)](o1-ci-build-and-test-stages.md) | Cloud Native 5.4.2~5.4.3 기준 — 멀티스테이지 불변 빌드 + 9계층·보안·비용·정형 검증 무우회 게이트 | API `0` · 테이블 `0` · 워크플로 `7` · 화면 `0` |\n| [O2. Continuous Delivery (지속적 전달) 2단계: 배포(Deploy) · 출시(Release) + 출시 후 운영](o2-cd-deploy-release-and-post-release-ops.md) | Cloud Native 5.4.4~5.4.6 · 6.7.1(배포 ≠ 출시) · 6.7.6(불변 인프라) · 6.8.8(실서비스 지속 테스트) | API `0` · 테이블 `0` · 워크플로 `9` · 화면 `0` |\n\n### 4. 횡단 아키텍처 정책 관점\n\n캐싱 전략과 동등한 층위(L1~L6)에서 전 유즈케이스를 관통하는 성능·정합성·보안 정책 2개 슬라이스.\n\n| 슬라이스 | 핵심 요약 | API · 테이블 · 워크플로 · 화면 |\n| :--- | :--- | :--- |\n| [P1. 전 계층 6계층 캐싱 · 금융 no-store · 단일 권위 캐시 · 1초 Fail-Fast](p1-end-to-end-caching-and-fail-fast.md) | 열린 금융 금액 ArchUnit #44 전면 차단 vs 허용 4종 단일 권위(Caffeine OR Valkey 8 MGET) | API `5` · 테이블 `5` · 워크플로 `0` · 화면 `1` |\n| [P2. 동시성 전역 락 · 과부하 역압 · 제로 트러스트 보안 정책](p2-concurrency-overload-and-zero-trust-security.md) | 단방향 자문 락 계층, HikariCP 503 역압, 실시간 JWT 회수, Nonce CSP · Fail-Closed 프록시 | API `4` · 테이블 `5` · 워크플로 `0` · 화면 `3` |"
+    },
+    {
       "id": "pillar-blueprint",
       "badge": "해부도 · 3단계 목표",
       "title": "00. 전체 파일 의존성 역추적 해부도 (1차 -> 2차 -> 3차 목표)",
       "summary": "백엔드 순수 코어·Flyway V1~V22·보안/캐싱·Bulletproof React·Terraform/k6/스크립트를 의존성 순서로 연결한 전체 지도.",
       "path": "docs/anatomy/00_full_dependency_blueprint.md",
       "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/anatomy/00_full_dependency_blueprint.md",
-      "markdown": "# 00. 전체 파일 의존성 역추적 해부도 (1차 목표 -> 2차 목표 -> 3차 목표)\n\n> 백엔드(`settlebook-api` · `external-simulator`), Flyway `V1~V22`, 프론트엔드(`frontend/src` · `e2e`), Terraform, 배포 매니페스트, `k6` 부하 스크립트 및 자동 검증 스크립트를 의존성 순서 3단계 목표로 묶은 전체 해부 지도다.\n\n---\n\n## 왜 이 순서로 읽어야 하는가 (사람을 위한 코드 읽기 경로)\n\n코드를 무작정 위에서 아래로 훑으면 컨트롤러·필터·캐시·인프라가 서로 얽혀 원인을 파악하기 어렵다. Settlebook 코드베이스는 **바깥의 기술 세부사항이 안쪽의 금융 불변식에 의존하는 단방향 구조**이므로 아래 4단계 순서로 읽을 때 인지 부하가 가장 낮다.\n\n1. **먼저 불변식부터 읽는다 (1차 목표 · 01~02장)**: 외부 라이브러리 의존성이 0개인 `kernel/`과 `settlement/domain/`에서 원화 정수 계산·차대변 균형·포화 탐지 규칙을 확인한 뒤, `V1~V22` PostgreSQL 스키마와 JPA 쓰기 / jOOQ 읽기 경계로 내려간다.\n2. **다음으로 경계와 방어선을 읽는다 (2차 목표 · 03~06장)**: 다중 테넌트 인증·전역 자문 락·`RemoteIpValve` 프록시 IP 신뢰 경계, Bulletproof React 프론트엔드, 그리고 금융 `no-store` 불변식을 지키는 단일 권위 계층(A안) 캐싱·읽기 Fail-Fast를 확인한다.\n3. **마지막으로 깨지는 지점과 확장 사다리를 읽는다 (3차 목표 · 07~09장)**: `k6` 부하 포화점, `Tier 0 -> Tier 1 -> Tier 2` Terraform 비용·용량 사다리, 그리고 실제 비정상 경로(Unhappy Path) 파괴·견고화 반증 실험(08장)과 자가 점검 문항(09장)으로 이해를 고정한다.\n4. **횡단 전략 청사진과 연결한다**: 캐싱 전략과 동등한 층위(L1~L6)의 15대 시스템 전략은 [전 계층 시스템 아키텍처 전략 로드맵](../reference/SYSTEM_STRATEGIES_ROADMAP.md)에서 전체 백로그와 우선순위를 한눈에 볼 수 있다.\n\n---\n\n## 3단계 목표 총괄표\n\n| 목표 단계 | 담당 영역 | 진입 장 | 핵심 판정 게이트 |\n| :--- | :--- | :--- | :--- |\n| **1차 목표 · 백엔드 코어·영속성** | 순수 커널 · 정산 규칙/엔진 · Flyway `V1~V22` · JPA 애그리거트 · 웹훅 수집 · 주문/환불 · 아웃박스 · 전표 · 회계 마감 · 3자 대사 · 외부 시뮬레이터 | [01장](01_core_pure_domain_and_ddd.md) · [02장](02_persistence_jpa_jooq_and_schema.md) | `JUnit 5` `605/605`(API `578` + Sim `27`), `ArchUnit 54규칙`(+ 시뮬레이터 8규칙), `PITest 94%(임계치 >= 90%)`, `jqwik` 속성·상태머신·메타모픽·차분 + PG 18 SQL 차분·15단계 증분, `Checkstyle CC<=7` |\n| **2차 목표 · 보안·프론트엔드·6계층 캐싱** | 인증/TOTP/속도제한/`RemoteIpValve` · B2B 온보딩/계량 · OpenFeature · UX 텔레메트리/A/B · L1~L6 단일 권위 캐싱(A안) · Next.js 16 운영 7메뉴/실험실 5메뉴 · Playwright E2E | [03장](03_security_compliance_ab_and_tenancy.md) · [04장](04_frontend_bulletproof_and_guardrails.md) · [05장](05_frontend_labs_ux_ab_and_seo_geo.md) · [06장](06_end_to_end_caching_and_fail_fast.md) | `Vitest 382/382`(`fast-check` 속성·차분·증분 포함), `ESLint 0`, `OpenAPI 76경로`, `Valkey 8 TLS·Fail-Open·실스택 8/8` |\n| **3차 목표 · 인프라·부하·적대적 반증** | GCP Terraform(`Tier 0/1/2`, `$0~$10/월` 가드) · Cloud Run 카나리/Helm/Argo CD · `k6` 120~1,000 RPS 부하 · 비정상 경로 파괴 반증 루프 · 정적 쇼케이스 검증 CLI | [07장](07_loadtest_scaleout_and_terraform.md) · [08장](08_adversarial_falsification_experiments.md) · [09장](09_full_codebase_reconstruction_guide.md) | `Terraform 16/16`, `Helm 3/3`, `Trivy 0/0`, `Gitleaks 0`, `site-check PASS` |\n\n---\n\n## 1차 목표: 백엔드 순수 코어 · 영속성 · 정산·전표·대사 파이프라인\n\n### 1-1. 순수 함수형 코어 (외부 의존성 0개)\n\n| 패키지 | 대표 진입 파일 | 역할 |\n| :--- | :--- | :--- |\n| `kernel/` | [MoneyKrw.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/MoneyKrw.java) · [BasisPoints.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/BasisPoints.java) · [ContractGuards.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/ContractGuards.java) · [CsvCellSanitizer.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/CsvCellSanitizer.java) · [DatabaseSaturationDetector.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/DatabaseSaturationDetector.java) · [PrincipalAccessChangedEvent.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/event/PrincipalAccessChangedEvent.java) | 원화 오버플로 차단, 만분율 경계, CSV 수식 주입 중화, DB 풀 고갈·잠금 타임아웃 순수 분류기, 순수 커널 이벤트(`UserAuthenticatedEvent`·`PrincipalAccessChangedEvent`·`AccountingPeriodChangedEvent`) |\n| `settlement/domain/` | [SettlementCalculationEngine.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/engine/SettlementCalculationEngine.java) · [SettlementRuleSpec.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/rule/SettlementRuleSpec.java) · [TieredProgressiveRoyaltyStrategy.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/rule/TieredProgressiveRoyaltyStrategy.java) | 복식부기 차대변 균형 계산, 반올림·로열티 전략 패턴 |\n| `order/domain/` | [PartialRefundCalculator.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/order/domain/PartialRefundCalculator.java) | 누적 비례 차감(Cumulative Proration) 0원 잔차 보존 |\n\n### 1-2. 데이터베이스 스키마 · 테넌시 · JPA 쓰기 / jOOQ 읽기 경계\n\n| 영역 | 대표 진입 파일 | 역할 |\n| :--- | :--- | :--- |\n| `db/migration/` | [V1__init_settlement_ledger.sql](../../backend/settlebook-api/src/main/resources/db/migration/V1__init_settlement_ledger.sql) ~ [V22__pg_scale_indexes_partition_poison_guard_and_role_hardening.sql](../../backend/settlebook-api/src/main/resources/db/migration/V22__pg_scale_indexes_partition_poison_guard_and_role_hardening.sql) | 월별 `RANGE` 파티션, `FORCE RLS`, 추가 전용 트리거, 낙관적 잠금, A/B·유입·UI 프로필·캐시 에포크·스케일 커버링 인덱스·`DEFAULT` 오염 격리 (`22`개 SQL) |\n| `tenancy/` | [TenantContext.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/domain/TenantContext.java) · [TenantTransactionExecutor.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/application/TenantTransactionExecutor.java) · [TenantDirectoryLookup.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/domain/TenantDirectoryLookup.java) | 트랜잭션별 `set_config('app.current_tenant_id')`, 전역 자문 락, `1,000 ms` 읽기 Fail-Fast |\n| `domain/` | [AssignedIdEntity.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/domain/AssignedIdEntity.java) · [NormalizedOrderEntity.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/domain/order/NormalizedOrderEntity.java) · [LedgerEntryEntity.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/domain/ledger/LedgerEntryEntity.java) | JPA `@Version` 쓰기 애그리거트 및 `@Immutable` 복식부기 원장 |\n| 정산 파이프라인 | [DeliveryEventIngestionService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/application/DeliveryEventIngestionService.java) · [OutboxRelayWorker.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/outbox/application/OutboxRelayWorker.java) · [VoucherDispatchService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/voucher/application/VoucherDispatchService.java) · [DeferredVoucherRecoveryWorker.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/voucher/application/DeferredVoucherRecoveryWorker.java) · [ReconciliationService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ReconciliationService.java) | 3사 웹훅 수집 -> 원장·아웃박스 원자 기록 -> `SKIP LOCKED` 전표 발송·`HALF_OPEN` 읽기 전용 헬스 프로브 자동 복구 -> 4축·외부 2계층 3자 대사 |\n| `external-simulator` | [DeliveryWebhookDispatchService.java](../../backend/external-simulator/src/main/java/com/settlebook/simulator/delivery/application/DeliveryWebhookDispatchService.java) · [AccountingErpApplicationService.java](../../backend/external-simulator/src/main/java/com/settlebook/simulator/erp/application/AccountingErpApplicationService.java) · [ChaosControlState.java](../../backend/external-simulator/src/main/java/com/settlebook/simulator/chaos/domain/ChaosControlState.java) | 배달 플랫폼 HMAC-SHA256 웹훅 발신 및 외부 회계 ERP 장애(503/504/삭제/고아) 시뮬레이터 |\n\n---\n\n## 2차 목표: 보안 · B2B 운영 · 6계층 캐싱 · 프론트엔드 콘솔\n\n### 2-1. 보안 · 규제 준수 · 실험 · 6계층 캐싱 백엔드\n\n| 패키지 | 대표 진입 파일 | 역할 |\n| :--- | :--- | :--- |\n| `security/` · `audit/` | [SecurityConfig.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/config/SecurityConfig.java) · [SecurityRequestPathNormalizer.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/SecurityRequestPathNormalizer.java) · [AccessTokenPrincipalVerifier.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AccessTokenPrincipalVerifier.java) · [AuthService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AuthService.java) · [TotpAuthenticator.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/crypto/TotpAuthenticator.java) · [SecurityAuditService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/audit/application/SecurityAuditService.java) | RS256 다중 JWKS·`sid`/`pwd_ver` 실시간 회수·`PathContainer` 퍼센트 인코딩 정규화, TOTP MFA 원자 복구코드 소진, 웹훅 HMAC 검증, 속도 제한, 불변 보안 감사 로그 |\n| `admin/` · `feature/` · `analytics/` | [TenantOnboardingService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/admin/application/TenantOnboardingService.java) · [FeatureFlagService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/feature/application/FeatureFlagService.java) · [UxAnalyticsService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/application/UxAnalyticsService.java) · [AbExperimentStatistics.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/application/AbExperimentStatistics.java) | B2B 온보딩·오프보딩·사용량 계량, OpenFeature 코호트, 유입 귀속·SRM 검정 |\n| `caching/` · `experiment/` | [CacheKeyPolicy.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/domain/CacheKeyPolicy.java) · [TwoTierCacheService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/TwoTierCacheService.java) · [TenantOffboardingCacheInvalidator.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/TenantOffboardingCacheInvalidator.java) · [CentralValkeyGenerationCoordinator.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/CentralValkeyGenerationCoordinator.java) · [ValkeyClientFactory.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/ValkeyClientFactory.java) · [ValkeySharedKeyValueCacheAdapter.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/ValkeySharedKeyValueCacheAdapter.java) · [CachingLabService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/experiment/application/CachingLabService.java) | 허용 4종 단일 권위 계층(A안: 로컬 Caffeine OR 중앙 Valkey 8 단일 RTT MGET·사설 CA TLS·클러스터·조건부 Lua 적재·오프보딩 `BEFORE_COMMIT`/`AFTER_COMMIT` 즉시 퇴출) + 동시성·캐싱 실험실 API |\n\n### 2-2. Bulletproof React F1 프론트엔드 (`frontend/`)\n\n| 영역 | 대표 진입 파일 | 역할 |\n| :--- | :--- | :--- |\n| 가드레일 · Proxy | [eslint.config.mjs](../../frontend/eslint.config.mjs) · [frontend-architecture.test.ts](../../frontend/src/test/frontend-architecture.test.ts) · [proxy.ts](../../frontend/src/proxy.ts) · [runtime-proxy.ts](../../frontend/src/lib/runtime-proxy.ts) | 복잡도 상한(`TS<=7`/`TSX<=8`), 300줄 상한, Nonce CSP, 경로 탈출·비활성 플래그 차단 |\n| 공용 훅 · API 계약 | [use-async-resource.ts](../../frontend/src/hooks/use-async-resource.ts) · [http-core.ts](../../frontend/src/api/http-core.ts) · [types.ts](../../frontend/src/api/types.ts) · [settlebook-v1.openapi.json](../../contracts/openapi/settlebook-v1.openapi.json) | AbortController 수명 주기 격리, 단일 비행 토큰 재발급, OpenAPI 3.1 계약 동기화 |\n| 운영 · 실험실 기능 | [nav-config.ts](../../frontend/src/components/layout/nav-config.ts) · [console-shell.tsx](../../frontend/src/app/_components/console-shell.tsx) · [caching-lab-console.tsx](../../frontend/src/features/caching-lab/components/caching-lab-console.tsx) · [dp-exhaustive-paths.spec.ts](../../frontend/e2e/dp-exhaustive-paths.spec.ts) | 운영 7메뉴·실험실 5메뉴, 공개 유입 포털, UX/A/B 콘솔, SEO/GEO, Playwright 오일러 순회 |\n\n---\n\n## 3차 목표: 인프라 · 부하 테스트 · 자동 검증 · 정적 쇼케이스\n\n| 영역 | 대표 진입 파일 | 역할 |\n| :--- | :--- | :--- |\n| `infra/terraform/` | [cloudrun.tf](../../infra/terraform/cloudrun.tf) · [cloudsql.tf](../../infra/terraform/cloudsql.tf) · [valkey.tf](../../infra/terraform/valkey.tf) · [monitoring.tf](../../infra/terraform/monitoring.tf) · [gcp_stack.tftest.hcl](../../infra/terraform/tests/gcp_stack.tftest.hcl) · [check_cost_guardrails.py](../../infra/terraform/check_cost_guardrails.py) | `Tier 0/1/2` 탄력적 용량 프리셋, Cloud Run v2 + Direct VPC Egress + Cloud SQL 18 + Memorystore Valkey(사설 CA·Cluster), 오프라인 16종 테스트 및 `$10` 비용 상한 |\n| `deploy/` | [rollout.json](../../deploy/rollout.json) · [pipeline.yaml](../../deploy/clouddeploy/pipeline.yaml) · [applications.yaml](../../deploy/argocd/applications.yaml) · [Chart.yaml](../../deploy/helm/settlebook-api/Chart.yaml) | 3계층 카나리(`1->5->25->50->100%`)·블루-그린·Helm 프로덕션 차트 3종 |\n| `loadtest/k6/` | [settlement-capacity-ramp.js](../../loadtest/k6/settlement-capacity-ramp.js) · [ledger-keyset-query-load.js](../../loadtest/k6/ledger-keyset-query-load.js) · [zero-downtime-smoke.js](../../loadtest/k6/zero-downtime-smoke.js) | 4종 부하 모드(`120 RPS`), HikariCP 병목 실측, 부하 직후 3자 대사 `0 KRW` 판정 |\n| `scripts/` | [check_prod_cutover_readiness.py](../../scripts/check_prod_cutover_readiness.py) · [terraform_tag_rollback.py](../../scripts/terraform_tag_rollback.py) · [run_outage_resilience_drills.py](../../scripts/run_outage_resilience_drills.py) · [verify_caching_strategy_live.py](../../scripts/verify_caching_strategy_live.py) · [generate_verification_reports.py](../../scripts/generate_verification_reports.py) · [build_site.py](../../scripts/build_site.py) | 프로덕션 전환 게이트, Terraform 서명 태그 롤백 CLI, 3대 장애 강제 종료 실스택 훈련, 캐싱 실스택 8항목 프로브, SHA-256 기계 리포트, GitHub Pages 쇼케이스 생성·OWASP ASVS·문서 경계 엄격 검증 |\n\n---\n\n- **다음 장**: [01. 백엔드 순수 코어와 도메인 주도 설계](01_core_pure_domain_and_ddd.md)"
+      "markdown": "# 00. 전체 파일 의존성 역추적 해부도 (1차 목표 -> 2차 목표 -> 3차 목표)\n\n> 백엔드(`settlebook-api` · `external-simulator`), Flyway `V1~V22`, 프론트엔드(`frontend/src` · `e2e`), Terraform, 배포 매니페스트, `k6` 부하 스크립트 및 자동 검증 스크립트를 의존성 순서 3단계 목표로 묶은 전체 해부 지도다.\n> 액터·관점별 5분 진입과 12개 수직 슬라이스(비즈니스·Spring·PostgreSQL 27테이블·통계 쿼리·Cloud Native CI/CD·횡단 정책) 단일 정본은 [액터·관점·수직 슬라이스 온보딩 허브](../specs/slices/README.md)를 참조한다.\n\n---\n\n## 왜 이 순서로 읽어야 하는가 (사람을 위한 코드 읽기 경로)\n\n코드를 무작정 위에서 아래로 훑으면 컨트롤러·필터·캐시·인프라가 서로 얽혀 원인을 파악하기 어렵다. Settlebook 코드베이스는 **바깥의 기술 세부사항이 안쪽의 금융 불변식에 의존하는 단방향 구조**이므로 아래 4단계 순서로 읽을 때 인지 부하가 가장 낮다.\n\n1. **먼저 불변식부터 읽는다 (1차 목표 · 01~02장)**: 외부 라이브러리 의존성이 0개인 `kernel/`과 `settlement/domain/`에서 원화 정수 계산·차대변 균형·포화 탐지 규칙을 확인한 뒤, `V1~V22` PostgreSQL 스키마와 JPA 쓰기 / jOOQ 읽기 경계로 내려간다.\n2. **다음으로 경계와 방어선을 읽는다 (2차 목표 · 03~06장)**: 다중 테넌트 인증·전역 자문 락·`RemoteIpValve` 프록시 IP 신뢰 경계, Bulletproof React 프론트엔드, 그리고 금융 `no-store` 불변식을 지키는 단일 권위 계층(A안) 캐싱·읽기 Fail-Fast를 확인한다.\n3. **마지막으로 깨지는 지점과 확장 사다리를 읽는다 (3차 목표 · 07~09장)**: `k6` 부하 포화점, `Tier 0 -> Tier 1 -> Tier 2` Terraform 비용·용량 사다리, 그리고 실제 비정상 경로(Unhappy Path) 파괴·견고화 반증 실험(08장)과 자가 점검 문항(09장)으로 이해를 고정한다.\n4. **횡단 전략 청사진과 연결한다**: 캐싱 전략과 동등한 층위(L1~L6)의 15대 시스템 전략은 [전 계층 시스템 아키텍처 전략 로드맵](../reference/SYSTEM_STRATEGIES_ROADMAP.md)에서 전체 백로그와 우선순위를 한눈에 볼 수 있다.\n\n---\n\n## 3단계 목표 총괄표\n\n| 목표 단계 | 담당 영역 | 진입 장 | 핵심 판정 게이트 |\n| :--- | :--- | :--- | :--- |\n| **1차 목표 · 백엔드 코어·영속성** | 순수 커널 · 정산 규칙/엔진 · Flyway `V1~V22` · JPA 애그리거트 · 웹훅 수집 · 주문/환불 · 아웃박스 · 전표 · 회계 마감 · 3자 대사 · 외부 시뮬레이터 | [01장](01_core_pure_domain_and_ddd.md) · [02장](02_persistence_jpa_jooq_and_schema.md) | `JUnit 5` `605/605`(API `578` + Sim `27`), `ArchUnit 54규칙`(+ 시뮬레이터 8규칙), `PITest 94%(임계치 >= 90%)`, `jqwik` 속성·상태머신·메타모픽·차분 + PG 18 SQL 차분·15단계 증분, `Checkstyle CC<=7` |\n| **2차 목표 · 보안·프론트엔드·6계층 캐싱** | 인증/TOTP/속도제한/`RemoteIpValve` · B2B 온보딩/계량 · OpenFeature · UX 텔레메트리/A/B · L1~L6 단일 권위 캐싱(A안) · Next.js 16 운영 7메뉴/실험실 5메뉴 · Playwright E2E | [03장](03_security_compliance_ab_and_tenancy.md) · [04장](04_frontend_bulletproof_and_guardrails.md) · [05장](05_frontend_labs_ux_ab_and_seo_geo.md) · [06장](06_end_to_end_caching_and_fail_fast.md) | `Vitest 382/382`(`fast-check` 속성·차분·증분 포함), `ESLint 0`, `OpenAPI 76경로`, `Valkey 8 TLS·Fail-Open·실스택 8/8` |\n| **3차 목표 · 인프라·부하·적대적 반증** | GCP Terraform(`Tier 0/1/2`, `$0~$10/월` 가드) · Cloud Run 카나리/Helm/Argo CD · `k6` 120~1,000 RPS 부하 · 비정상 경로 파괴 반증 루프 · 정적 쇼케이스 검증 CLI | [07장](07_loadtest_scaleout_and_terraform.md) · [08장](08_adversarial_falsification_experiments.md) · [09장](09_full_codebase_reconstruction_guide.md) | `Terraform 16/16`, `Helm 3/3`, `Trivy 0/0`, `Gitleaks 0`, `site-check PASS` |\n\n---\n\n## 1차 목표: 백엔드 순수 코어 · 영속성 · 정산·전표·대사 파이프라인\n\n### 1-1. 순수 함수형 코어 (외부 의존성 0개)\n\n| 패키지 | 대표 진입 파일 | 역할 |\n| :--- | :--- | :--- |\n| `kernel/` | [MoneyKrw.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/MoneyKrw.java) · [BasisPoints.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/BasisPoints.java) · [ContractGuards.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/ContractGuards.java) · [CsvCellSanitizer.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/CsvCellSanitizer.java) · [DatabaseSaturationDetector.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/DatabaseSaturationDetector.java) · [PrincipalAccessChangedEvent.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/event/PrincipalAccessChangedEvent.java) | 원화 오버플로 차단, 만분율 경계, CSV 수식 주입 중화, DB 풀 고갈·잠금 타임아웃 순수 분류기, 순수 커널 이벤트(`UserAuthenticatedEvent`·`PrincipalAccessChangedEvent`·`AccountingPeriodChangedEvent`) |\n| `settlement/domain/` | [SettlementCalculationEngine.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/engine/SettlementCalculationEngine.java) · [SettlementRuleSpec.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/rule/SettlementRuleSpec.java) · [TieredProgressiveRoyaltyStrategy.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/rule/TieredProgressiveRoyaltyStrategy.java) | 복식부기 차대변 균형 계산, 반올림·로열티 전략 패턴 |\n| `order/domain/` | [PartialRefundCalculator.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/order/domain/PartialRefundCalculator.java) | 누적 비례 차감(Cumulative Proration) 0원 잔차 보존 |\n\n### 1-2. 데이터베이스 스키마 · 테넌시 · JPA 쓰기 / jOOQ 읽기 경계\n\n| 영역 | 대표 진입 파일 | 역할 |\n| :--- | :--- | :--- |\n| `db/migration/` | [V1__init_settlement_ledger.sql](../../backend/settlebook-api/src/main/resources/db/migration/V1__init_settlement_ledger.sql) ~ [V22__pg_scale_indexes_partition_poison_guard_and_role_hardening.sql](../../backend/settlebook-api/src/main/resources/db/migration/V22__pg_scale_indexes_partition_poison_guard_and_role_hardening.sql) | 월별 `RANGE` 파티션, `FORCE RLS`, 추가 전용 트리거, 낙관적 잠금, A/B·유입·UI 프로필·캐시 에포크·스케일 커버링 인덱스·`DEFAULT` 오염 격리 (`22`개 SQL) |\n| `tenancy/` | [TenantContext.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/domain/TenantContext.java) · [TenantTransactionExecutor.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/application/TenantTransactionExecutor.java) · [TenantDirectoryLookup.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/domain/TenantDirectoryLookup.java) | 트랜잭션별 `set_config('app.current_tenant_id')`, 전역 자문 락, `1,000 ms` 읽기 Fail-Fast |\n| `domain/` | [AssignedIdEntity.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/domain/AssignedIdEntity.java) · [NormalizedOrderEntity.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/domain/order/NormalizedOrderEntity.java) · [LedgerEntryEntity.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/domain/ledger/LedgerEntryEntity.java) | JPA `@Version` 쓰기 애그리거트 및 `@Immutable` 복식부기 원장 |\n| 정산 파이프라인 | [DeliveryEventIngestionService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/application/DeliveryEventIngestionService.java) · [OutboxRelayWorker.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/outbox/application/OutboxRelayWorker.java) · [VoucherDispatchService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/voucher/application/VoucherDispatchService.java) · [DeferredVoucherRecoveryWorker.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/voucher/application/DeferredVoucherRecoveryWorker.java) · [ReconciliationService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ReconciliationService.java) | 3사 웹훅 수집 -> 원장·아웃박스 원자 기록 -> `SKIP LOCKED` 전표 발송·`HALF_OPEN` 읽기 전용 헬스 프로브 자동 복구 -> 4축·외부 2계층 3자 대사 |\n| `external-simulator` | [DeliveryWebhookDispatchService.java](../../backend/external-simulator/src/main/java/com/settlebook/simulator/delivery/application/DeliveryWebhookDispatchService.java) · [AccountingErpApplicationService.java](../../backend/external-simulator/src/main/java/com/settlebook/simulator/erp/application/AccountingErpApplicationService.java) · [ChaosControlState.java](../../backend/external-simulator/src/main/java/com/settlebook/simulator/chaos/domain/ChaosControlState.java) | 배달 플랫폼 HMAC-SHA256 웹훅 발신 및 외부 회계 ERP 장애(503/504/삭제/고아) 시뮬레이터 |\n\n---\n\n## 2차 목표: 보안 · B2B 운영 · 6계층 캐싱 · 프론트엔드 콘솔\n\n### 2-1. 보안 · 규제 준수 · 실험 · 6계층 캐싱 백엔드\n\n| 패키지 | 대표 진입 파일 | 역할 |\n| :--- | :--- | :--- |\n| `security/` · `audit/` | [SecurityConfig.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/config/SecurityConfig.java) · [SecurityRequestPathNormalizer.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/SecurityRequestPathNormalizer.java) · [AccessTokenPrincipalVerifier.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AccessTokenPrincipalVerifier.java) · [AuthService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AuthService.java) · [TotpAuthenticator.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/crypto/TotpAuthenticator.java) · [SecurityAuditService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/audit/application/SecurityAuditService.java) | RS256 다중 JWKS·`sid`/`pwd_ver` 실시간 회수·`PathContainer` 퍼센트 인코딩 정규화, TOTP MFA 원자 복구코드 소진, 웹훅 HMAC 검증, 속도 제한, 불변 보안 감사 로그 |\n| `admin/` · `feature/` · `analytics/` | [TenantOnboardingService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/admin/application/TenantOnboardingService.java) · [FeatureFlagService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/feature/application/FeatureFlagService.java) · [UxAnalyticsService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/application/UxAnalyticsService.java) · [AbExperimentStatistics.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/analytics/application/AbExperimentStatistics.java) | B2B 온보딩·오프보딩·사용량 계량, OpenFeature 코호트, 유입 귀속·SRM 검정 |\n| `caching/` · `experiment/` | [CacheKeyPolicy.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/domain/CacheKeyPolicy.java) · [TwoTierCacheService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/TwoTierCacheService.java) · [TenantOffboardingCacheInvalidator.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/TenantOffboardingCacheInvalidator.java) · [CentralValkeyGenerationCoordinator.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/application/CentralValkeyGenerationCoordinator.java) · [ValkeyClientFactory.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/ValkeyClientFactory.java) · [ValkeySharedKeyValueCacheAdapter.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/caching/infra/ValkeySharedKeyValueCacheAdapter.java) · [CachingLabService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/experiment/application/CachingLabService.java) | 허용 4종 단일 권위 계층(A안: 로컬 Caffeine OR 중앙 Valkey 8 단일 RTT MGET·사설 CA TLS·클러스터·조건부 Lua 적재·오프보딩 `BEFORE_COMMIT`/`AFTER_COMMIT` 즉시 퇴출) + 동시성·캐싱 실험실 API |\n\n### 2-2. Bulletproof React F1 프론트엔드 (`frontend/`)\n\n| 영역 | 대표 진입 파일 | 역할 |\n| :--- | :--- | :--- |\n| 가드레일 · Proxy | [eslint.config.mjs](../../frontend/eslint.config.mjs) · [frontend-architecture.test.ts](../../frontend/src/test/frontend-architecture.test.ts) · [proxy.ts](../../frontend/src/proxy.ts) · [runtime-proxy.ts](../../frontend/src/lib/runtime-proxy.ts) | 복잡도 상한(`TS<=7`/`TSX<=8`), 300줄 상한, Nonce CSP, 경로 탈출·비활성 플래그 차단 |\n| 공용 훅 · API 계약 | [use-async-resource.ts](../../frontend/src/hooks/use-async-resource.ts) · [http-core.ts](../../frontend/src/api/http-core.ts) · [types.ts](../../frontend/src/api/types.ts) · [settlebook-v1.openapi.json](../../contracts/openapi/settlebook-v1.openapi.json) | AbortController 수명 주기 격리, 단일 비행 토큰 재발급, OpenAPI 3.1 계약 동기화 |\n| 운영 · 실험실 기능 | [nav-config.ts](../../frontend/src/components/layout/nav-config.ts) · [console-shell.tsx](../../frontend/src/app/_components/console-shell.tsx) · [caching-lab-console.tsx](../../frontend/src/features/caching-lab/components/caching-lab-console.tsx) · [dp-exhaustive-paths.spec.ts](../../frontend/e2e/dp-exhaustive-paths.spec.ts) | 운영 7메뉴·실험실 5메뉴, 공개 유입 포털, UX/A/B 콘솔, SEO/GEO, Playwright 오일러 순회 |\n\n---\n\n## 3차 목표: 인프라 · 부하 테스트 · 자동 검증 · 정적 쇼케이스\n\n| 영역 | 대표 진입 파일 | 역할 |\n| :--- | :--- | :--- |\n| `infra/terraform/` | [cloudrun.tf](../../infra/terraform/cloudrun.tf) · [cloudsql.tf](../../infra/terraform/cloudsql.tf) · [valkey.tf](../../infra/terraform/valkey.tf) · [monitoring.tf](../../infra/terraform/monitoring.tf) · [gcp_stack.tftest.hcl](../../infra/terraform/tests/gcp_stack.tftest.hcl) · [check_cost_guardrails.py](../../infra/terraform/check_cost_guardrails.py) | `Tier 0/1/2` 탄력적 용량 프리셋, Cloud Run v2 + Direct VPC Egress + Cloud SQL 18 + Memorystore Valkey(사설 CA·Cluster), 오프라인 16종 테스트 및 `$10` 비용 상한 |\n| `deploy/` | [rollout.json](../../deploy/rollout.json) · [pipeline.yaml](../../deploy/clouddeploy/pipeline.yaml) · [applications.yaml](../../deploy/argocd/applications.yaml) · [Chart.yaml](../../deploy/helm/settlebook-api/Chart.yaml) | 3계층 카나리(`1->5->25->50->100%`)·블루-그린·Helm 프로덕션 차트 3종 |\n| `loadtest/k6/` | [settlement-capacity-ramp.js](../../loadtest/k6/settlement-capacity-ramp.js) · [ledger-keyset-query-load.js](../../loadtest/k6/ledger-keyset-query-load.js) · [zero-downtime-smoke.js](../../loadtest/k6/zero-downtime-smoke.js) | 4종 부하 모드(`120 RPS`), HikariCP 병목 실측, 부하 직후 3자 대사 `0 KRW` 판정 |\n| `scripts/` | [check_prod_cutover_readiness.py](../../scripts/check_prod_cutover_readiness.py) · [terraform_tag_rollback.py](../../scripts/terraform_tag_rollback.py) · [run_outage_resilience_drills.py](../../scripts/run_outage_resilience_drills.py) · [verify_caching_strategy_live.py](../../scripts/verify_caching_strategy_live.py) · [generate_verification_reports.py](../../scripts/generate_verification_reports.py) · [build_site.py](../../scripts/build_site.py) | 프로덕션 전환 게이트, Terraform 서명 태그 롤백 CLI, 3대 장애 강제 종료 실스택 훈련, 캐싱 실스택 8항목 프로브, SHA-256 기계 리포트, GitHub Pages 쇼케이스 생성·OWASP ASVS·문서 경계 엄격 검증 |\n\n---\n\n- **다음 장**: [01. 백엔드 순수 코어와 도메인 주도 설계](01_core_pure_domain_and_ddd.md)"
     },
     {
       "id": "pillar-caching",
@@ -566,7 +2388,7 @@ window.SETTLEBOOK_SHOWCASE_DATA = {
       "summary": "캐싱 전략과 동등한 층위의 15대 시스템 전략(동시성·멱등성·과부하·일관성·보안·카오스·FinOps·프론트엔드·반증) 현황과 Cycle 1~6·PR #106~#108 해소 이력.",
       "path": "docs/reference/SYSTEM_STRATEGIES_ROADMAP.md",
       "github_url": "https://github.com/coralstay/settlebook/blob/main/docs/reference/SYSTEM_STRATEGIES_ROADMAP.md",
-      "markdown": "# Settlebook 전 계층 시스템 아키텍처 전략 로드맵\n\n<\!-- [왜] 캐싱 전략(docs/specs/CACHING_STRATEGY.md)과 동일한 횡단 층위(L1 브라우저~L6 데이터베이스·인프라)에서 시스템의 정합성·가용성·성능·보안·비용을 좌우하는 나머지 아키텍처 전략들을 체계적으로 나열하고, 추후 설계·구현·실측할 단일 로드맵이 필요하다. -->\n<\!-- [동작] 15대 동등 층위 시스템 전략에 대해 기준선 대비 현재 구현 상태, L1~L6 적용 계층, 확인된 공백, 우선순위(P0~P3), 추후 설계·검증 백로그, 1차 표준·도서 근거를 한 문서에 정리한다. -->\n<\!-- [확인] ~/githubs/bin/docsync check --strict . 및 ~/githubs/bin/source-header lint --strict . 실행으로 문서 색인 링크와 메타데이터 정합성을 확인한다. -->\n<\!-- [한계] 본 문서는 추후 순차 수행할 전략 목록과 설계 청사진이며, 각 전략별 상세 명세서·아키텍처 결정 기록(ADR)·실측 증거는 개별 전략 착수 시 별도 문서와 테스트로 승격한다. -->\n\n- **기준선 전략 정본**: [전 계층(L1~L6) 캐싱 전략 및 실측 검증 명세서](../specs/CACHING_STRATEGY.md)\n- **연계 운영 · 용량 · 규제 정본**: [서비스 수준 계약(SLA)·목표(SLO) 및 용량 한계 명세서](SLA_SLO_CONTRACT.md) · [사이트 신뢰성 공학(SRE) 운영 기준 명세서](SRE_OPERATIONS_STANDARD.md) · [서버리스 배포 전략](../specs/DEPLOYMENT_STRATEGY.md) · [SaaS B2B 납품·보안·규제 준수 명세서](SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md)\n\n---\n\n## 1. 전략 층위의 정의 (캐싱 전략과 동등한 횡단 아키텍처 기준)\n\n본 로드맵이 다루는 \"동등한 층위의 시스템 전략\"은 개별 기능이나 단일 프레임워크 설정이 아니라 다음 4가지 조건을 모두 만족하는 **횡단(Cross-Cutting) 엔지니어링 전략**을 의미한다.\n\n1. **다계층 관통 (`L1 ~ L6`)**: 브라우저(`L1`), 콘텐츠 전송 네트워크·엣지(`L2`), 프록시·서버 렌더링(`L3`), 애플리케이션 런타임(`L4`), 공유 상태·캐시·큐·외부 연동(`L5`), 데이터베이스·클라우드 인프라(`L6`) 중 최소 3개 계층 이상이 협동해야 성립한다.\n2. **명시적 트레이드오프 경계**: 지연 시간, 일관성, 처리량, 가용성, 보안, 비용 사이의 상충 관계를 문서와 코드로 고정한다.\n3. **계량 판정 기준과 자동 검증 게이트**: 추상 원칙이 아니라 `ArchUnit`, 통합 테스트, 부하 테스트(`k6`), 장애 주입, 인프라 정적 검사 등으로 위반 시 자동 차단한다.\n4. **용량 계층 진화 규칙 (`Tier 0 -> Tier 1 -> Tier 2`)**: 저비용 단일 서버리스 환경에서 상용 고가용성·다중 인스턴스 환경으로 넘어갈 때 깨지는 지점과 전환 조건을 미리 정의한다.\n\n---\n\n## 2. 15대 시스템 전략 총괄 매트릭스\n\n| 번호 | 전략 영역 | 관통 계층 | 현재 상태 | 착수 우선순위 | 기존 관련 정본 | 핵심 공백 요약 |\n| :---: | :--- | :---: | :---: | :---: | :--- | :--- |\n| **01** | **전 계층 캐싱 및 데이터 신선도 전략** *(기준선)* | `L1~L6` | 적용 완료 *(Cycle 1 견고화)* | 유지·보강 | [CACHING_STRATEGY.md](../specs/CACHING_STRATEGY.md) | `Cycle 1`으로 사설 CA TLS·클러스터·재기동 `0->1` 오염·Fail-Open 유실·손상 JSON 자가 복구·마감 월 TOCTOU/`>500` 절단 해소 완료; 향후 Tier 1/2 장기 Soak 실측 |\n| **02** | **동시성 제어 · 잠금 순서 · 트랜잭션 격리 전략** | `L4~L6` | 부분 적용 *(Cycle 1·2 보강)* | **P0** | [CONCURRENCY_AND_RECONCILIATION_REPORT.md](../reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) | `Cycle 1` 풀 자기 교착·핀닝 0건 해소 + `Cycle 2` MFA 백업코드 4스레드 원자 소진·오프락 BCrypt `passwordHash/passwordChangedAt` TOCTOU 차단·`ORDER_CANCELLED` 선잠금·`AccessTokenPrincipalVerifier` 세대 카운터 캐시 부활 차단 완료; 잔여: 전역 락 계약 문서화 |\n| **03** | **멱등성 · 중복 제거 · 역순 이벤트 수렴 전략** | `L1, L4~L6` | 부분 적용 *(Cycle 2 보강)* | **P0** | [ADR-0003](../adr/0003-http-rfc-and-rest-api-design.md) · [ADR-0004](../adr/0004-two-tier-external-ground-truth-reconciliation.md) | `Cycle 2`에서 수동 조정 10조 원 상한(64비트 오버플로 차단), `ORDER_CANCELLED` 선행 잠금 획득 및 부분 환불 금액 충돌 `409`·자정 교차일 멱등성 재검증, `PubSubVoucherSubscriber` 백프레셔 보류 ACK + `HALF_OPEN` 읽기 전용 헬스 프로브 자동 복구, 1계층 미설명 괴리·비전송 `DEAD_LETTER` 아웃박스 우선 경보, 2계층 미기재 멱등키 보존·T1->T2 후검증 완료; 잔여: 역순 선도착 보류 큐 규약 |\n| **04** | **과부하 제어 · 역압 · 부하 차단 · 회복 탄력성 전략** | `L1~L6` | 부분 적용 *(Cycle 1·2 보강)* | **P0** | [SLA_SLO_CONTRACT.md](SLA_SLO_CONTRACT.md) | `Cycle 1` 실풀 고갈 `503 Retry-After: 2`, `RemoteIpValve`, 인라인 아웃박스 유계 예산 + `Cycle 2` `PathContainer` 퍼센트 인코딩 속도 제한 우회 봉쇄, `ErpVoucherGateway` 조회·재시도 전 프로브 회로 차단기·벌크헤드 강제 완료; 잔여: 다중 인스턴스 분산 속도 제한 |\n| **05** | **데이터 일관성 · 복제 지연 격리 · 읽기/쓰기 분리 전략** | `L4~L6` | 부분 적용 *(Cycle 3 보강)* | **P1** | [CACHING_STRATEGY.md](../specs/CACHING_STRATEGY.md) · [SLA_SLO_CONTRACT.md](SLA_SLO_CONTRACT.md) | `Cycle 3`에서 `Tier 2` Managed Connection Pooling(`6432?prepareThreshold=0`) + `SPRING_FLYWAY_URL`(`5432`) 분리, PgJDBC `StartupMessage options` 제거(`database_flags` + `set_config` 이관), `UxAnalyticsRepository` `REPEATABLE READ` 스냅샷 고정 완료; 잔여: `READ_POOL_INSTANCE` 읽기 라우팅 |\n| **06** | **저장소 수명주기 · 파티셔닝 · 아카이브 · 무중단 스키마 진화 전략** | `L5~L6` | 부분 적용 *(Cycle 2·3 보강)* | **P1** | [ADR-0002](../adr/0002-postgresql-partitioning-and-keyset-benchmark.md) | `Cycle 2` 해지 테넌트 보존 정리 + `Cycle 3` `V22` 스케일 복합·커버링 인덱스 4종, Cloud SQL `FORCE RLS` 호환 `DEFAULT` 파티션 오염 격리(`EXCEPTION WHEN check_violation`)·감시(`count_default_partition_rows`), `settlebook_app` 권한 감사(`is_app_role_overprivileged`) 완료; 잔여: 상법 10년 콜드 아카이브 |\n| **07** | **다중 테넌트 격리 · 시끄러운 이웃 차단 · 테넌트 수명주기 전략** | `L2~L6` | 부분 적용 *(Cycle 2 보강)* | **P1** | [SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md](SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) | `Cycle 2`에서 테넌트 오프보딩 시 `BEFORE_COMMIT` `cache_versions` 에포크 증가 + `AFTER_COMMIT` 즉시 L4/Valkey 4종 퇴출·Cloud CDN 포털 태그 퍼지 및 하이픈 `tenantCode` 포털 해석 완료; 잔여: 테넌트 공정 쿼터(Noisy Neighbor) |\n| **08** | **제로 트러스트 보안 · 인증/인가 · 키 회전 · 개인정보 보호 전략** | `L1~L6` | 적용 완료 *(Cycle 2~4 대폭 보강)* | **P0** | [owasp-audit-report.md](../security/owasp-audit-report.md) | `Cycle 2` 실시간 JWT 회수·퍼센트 인코딩 정규화·MFA 동시성 + `Cycle 3` `Tier 1/2` WAF 전용 인그레스·`external-simulator` OIDC·GKE `/sim` 통합 + `Cycle 4` `proxy.ts` `/sim/*` `Authorization`/`Cookie` 무조건 제거·`SIM_MUTATION_REQUIRE_AUTH`/`chaos_simulator` Fail-Closed·`..;`/`%3b`/`%00` 차단·`503`/`429` 보존·`authGeneration` 세션 부활 차단·`/api/labs/grpc/*` 비ASCII 헤더 차단 완료; 잔여: `AES-GCM`/`HMAC` 자동 주기 회전 |\n| **09** | **트래픽 라우팅 · 점진적 배포 · 카나리 · 기능 플래그 수명주기 전략** | `L2~L6` | 적용 완료 *(Cycle 3 · Issue #94 · PR #106)* | **P2** | [DEPLOYMENT_STRATEGY.md](../specs/DEPLOYMENT_STRATEGY.md) · [ADR-0012](../adr/0012-terraform-signed-git-tag-rollback-and-safety-gate.md) | `Cycle 3` 상용 프로필 보존·공유 DB `dev` 차단 + `Issue #94` `/health` 프로브 전환 + `PR #106` Terraform 서명 Git 태그(`infra-prod-*`) 격리 worktree 롤백·3단계 파괴적 변경 안전성 게이트(`terraform-ref-rollback.yml`) 완료 |\n| **10** | **관찰 가능성 · 오류 예산 · 저소음 경보 · 분산 추적 전략** | `L1~L6` | 부분 적용 *(Cycle 3 보강)* | **P1** | [SRE_OPERATIONS_STANDARD.md](SRE_OPERATIONS_STANDARD.md) | `Cycle 3`에서 `otlp_endpoint_url` 명시 배선·외부 OTLP/ERP용 조건부 Cloud NAT·`monitoring.tf` 계층별 DB 연결 상한 동적 반영 완료; 잔여: 다중 창 소진율 경보 자동화 및 테일 샘플링 |\n| **11** | **재해 복구 · 백업 복원 검증 · 카오스 엔지니어링 전략** | `L4~L6` | 적용 완료 *(PR #108 Pub/Sub 버퍼 · 3대 장애 훈련)* | **P1** | [incident-response.md](../runbooks/incident-response.md) · [ADR-0014](../adr/0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md) | `PR #108`에서 Google Cloud Pub/Sub 원시 웹훅 내구 버퍼(A안, 월 10 GiB 무료) + 실 Docker Valkey·PostgreSQL 18·`settlebook-api` 강제 종료 3대 장애 훈련(`scripts/run_outage_resilience_drills.py`, `verdict=PASS` 0건 유실·0원 대사) 및 런북 2.5절 유즈케이스·시퀀스 다이어그램 구축 완료; 잔여: 분기 `PITR` 복원 정합성 자동화 |\n| **12** | **비용 거버넌스 · FinOps · 양방향 탄력적 용량 확장 전략** | `L2, L4~L6` | 부분 적용 | **P2** | [SLA_SLO_CONTRACT.md](SLA_SLO_CONTRACT.md) | 주문 1건·테넌트 1곳당 단위 원가 계측, 로그·추적·네트워크 이그레스 비용 상한선, `evaluate_capacity_tier.py` 실 메트릭 연동 |\n| **13** | **API 계약 진화 · 대량 조회 · 비동기 장시간 작업 · 스트리밍 전략** | `L1, L3~L6` | 부분 적용 | **P2** | [ADR-0003](../adr/0003-http-rfc-and-rest-api-design.md) | `OpenAPI 3.1` 하위 호환성(Breaking Change) 자동 diff 게이트, 대량 CSV/정산서 비동기 생성 + 서명 URL 다운로드 전환, 아웃바운드 웹훅 전달 보장 |\n| **14** | **프론트엔드 렌더링 · 번들 분할 · 상태 동기화 · 웹 바이탈 전략** | `L1~L3` | 적용 완료 *(Cycle 4 견고화)* | **P2** | [ADR-0008](../adr/0008-ddd-and-bulletproof-react-structure.md) | `Cycle 4` 가변 폰트 중복 제거(CSS gzip `105 KB -> 36.6 KB`, `-65%`), `DynamicLoginScreen` 분할 + 보호 경로 크롬 병렬 프리로드, `AuthToastContext`·`useSyncExternalStore` 텔레메트리 분리로 전역 리렌더 제거, `<StrictMode>` 안전 하이드레이션·지터 웹 락 갱신·`SUPER_ADMIN` 전 계층 `tenantId` 전파·`<main key={tenantScopeKey}>` 격리·`AbortController`/시퀀스 경합·`Web Vitals` `visibilitychange` 순서 보정 완료; 잔여: CI 번들·`LCP`/`INP` 상한 게이트 |\n| **15** | **반증 · 반례 탐색 · 변이 검증 · 성능 회귀 자동화 전략** | `L1~L6` | 적용 완료 *(Cycle 5·6 · 7단계 1원 오차 증명)* | **P1** | [00_full_dependency_blueprint.md](../anatomy/00_full_dependency_blueprint.md) · [ZERO_ONE_KRW_PROOF.md](../specs/ZERO_ONE_KRW_PROOF.md) | `Cycle 5` 5대 고급 검증·`Cycle 6` 독립 오라클/PG 18 SQL 차분·15단계 증분 델타(운영 결함 7건 봉쇄) + 7단계 집합론적 1원 오차 불허 증명(`ZeroOneKrwSetTheoreticProofTest`, 상쇄 착시 R3 반례·`MATCHED ⇔ P = L`·누적 정수 안분) + `PR #107` GitHub Pages 교안 엄격 동기화 CI 게이트 완료; 잔여: `EXPLAIN (ANALYZE, BUFFERS)` 플랜 게이트 |\n\n---\n\n## 3. 전략 간 의존성 및 권장 실행 순서\n\n```mermaid\nflowchart LR\n    S01[\"01. 캐싱 전략 (완료 기준선)\"]\n    S02[\"02. 동시성 · 잠금 · 격리 (P0)\"]\n    S03[\"03. 멱등성 · 역순 이벤트 (P0)\"]\n    S04[\"04. 과부하 · 역압 · 회복탄력성 (P0)\"]\n    S08[\"08. 제로 트러스트 · 키 회전 (P0)\"]\n    S05[\"05. 일관성 · 읽기/쓰기 분리 (P1)\"]\n    S06[\"06. 저장소 수명주기 · 무중단 진화 (P1)\"]\n    S07[\"07. 다중 테넌트 · 공정 쿼터 (P1)\"]\n    S10[\"10. 관찰 가능성 · 저소음 경보 (P1)\"]\n    S11[\"11. 재해 복구 · 카오스 훈련 (P1)\"]\n    S15[\"15. 반증 · 반례 · 성능 회귀 (P1)\"]\n    S09[\"09. 점진적 배포 · 플래그 수명주기 (P2)\"]\n    S12[\"12. 비용 거버넌스 · FinOps (P2)\"]\n    S13[\"13. API 진화 · 비동기 대량 작업 (P2)\"]\n    S14[\"14. 프론트엔드 렌더링 · 웹 바이탈 (P2)\"]\n\n    S01 --> S04\n    S01 --> S05\n    S02 --> S03\n    S02 --> S04\n    S03 --> S05\n    S04 --> S07\n    S04 --> S10\n    S08 --> S07\n    S05 --> S06\n    S10 --> S11\n    S10 --> S12\n    S02 --> S15\n    S04 --> S15\n    S11 --> S15\n    S06 --> S09\n    S05 --> S13\n    S01 --> S14\n```\n\n- **1차 구간 (`P0` — 정합성·생존성·보안 경계)**: `02 동시성·잠금` -> `03 멱등성·역순 이벤트` -> `04 과부하·역압` -> `08 제로 트러스트·인그레스·키 회전`\n- **2차 구간 (`P1` — 상용 확장·운영 자동화·반증 체계)**: `05 일관성·읽기 풀` -> `06 파티션·아카이브·무중단 진화` -> `07 테넌트 공정 쿼터` -> `10 관찰 가능성` -> `11 카오스·DR` -> `15 반증·성능 회귀 게이트`\n- **3차 구간 (`P2` — 제품 진화·원가 최적화·프론트엔드 성능)**: `09 N-1 호환 배포·플래그 정리` -> `12 단위 원가 FinOps` -> `13 비동기 대량 추출·API 진화` -> `14 웹 바이탈·번들 게이트`\n\n---\n\n## 4. 전략별 상세 명세 및 추후 작업 백로그\n\n### 01. 전 계층 캐싱 및 데이터 신선도 전략 (기준선 · 완료)\n\n- **왜 필요한가**: 금융 데이터의 브라우저·공유 캐시 유출을 차단하면서 저변동 설정·불변 마감 월 조회를 `ms` 단위로 처리하고 스탬피드 시 데이터베이스 커넥션 고갈을 막아야 한다.\n- **관통 계층**: `L1 브라우저` -> `L2 Cloud CDN` -> `L3 Next.js` -> `L4a Caffeine / L4b Valkey Lua O(1)` -> `L6 PostgreSQL 18`.\n- **현재 상태**: 단일 정본([CACHING_STRATEGY.md](../specs/CACHING_STRATEGY.md))·`ADR-0007`·`ArchUnit #44/#45`·`k6` 4종 실측·라이브 검증 `8/8` 완료. **Cycle 1 비정상 경로 견고화**로 아래 4종 공백을 코드·Terraform·실컨테이너 테스트로 닫았다.\n  - `ValkeyClientFactory` + `ValkeySharedKeyValueCacheAdapter` + `valkey.tf`: Memorystore 관리형 사설 CA PEM 신뢰 저장소(`SslVerifyMode.CA`, 실 `valkey:8-alpine` TLS 테스트 검증), Tier 2 `RedisClusterClient` + `{tenantId}` 해시 태그 슬롯별 `MGET` + `CONNECTION_TYPE_DISCOVERY`/`PRIMARY` 필터, `ReentrantLock.tryLock` 락 호송 차단, `MGET` 단일 왕복 조회.\n  - `CentralValkeyGenerationCoordinator`: Fail-Open 기간 미전파 바닥값 복구(`pendingGenerationFloors`), Valkey 재기동 `0->1` 오염 차단(`putIfGenerationMatches` 조건부 Lua + `knownMinimumGenerations` + 영속 PG `cache_versions`), 손상된 JSON 자가 복구 퇴출.\n  - `ClosedMonthSummaryService`: 단일 읽기 트랜잭션 내 `closedThroughDate` 원자 재검증(동시 재개방 TOCTOU 차단) + `5,000`건 상한 초과 시 캐시 우회(`558`건 월 무음 절단 해소) + 결정적 3열 정렬.\n- **잔여 백로그**:\n  - 실제 Google Cloud Platform `Tier 1` / `Tier 2` 관리형 Memorystore for Valkey + Cloud CDN 앞단 장기 Soak 실부하 측정.\n\n---\n\n### 02. 동시성 제어 · 잠금 순서 · 트랜잭션 격리 전략 (`P0`)\n\n- **왜 필요한가**: 복식부기 정산 원장에서 누진 로열티 구간 계산, 부분 환불, 회계 기간 마감, 외부 회계 전표 발행이 동시에 일어나면 쓰기 스큐(Write Skew), 교착 상태(Deadlock), 커넥션 풀 자기 교착(Pool Self-Deadlock)이 발생할 수 있다.\n- **관통 계층**: `L4 JVM 가상 스레드(Virtual Thread) · Spring @Transactional · HikariCP` -> `L5 분산 캐시/외부 연동` -> `L6 PostgreSQL MVCC · 행/권고 잠금`.\n- **현재 상태와 공백**:\n  - `TIERED_PROGRESSIVE` `stores` 행 `FOR NO KEY UPDATE`, `REPEATABLE READ` 대사 스냅샷, 아웃박스 `FOR UPDATE SKIP LOCKED`, 낙관적 잠금 `@Version`은 구현되어 있다.\n  - **공백**: ① `HikariCP pool=4` 환경에서 `REQUIRES_NEW` 중첩 트랜잭션이 외부 트랜잭션 커넥션을 잡은 채 두 번째 커넥션을 대기하는 풀 자기 교착 전수 감사 미완료, ② Java 25 가상 스레드에서 `synchronized` 내부 입출력으로 인한 캐리어 스레드 고정(Pinning) 실측 미완료, ③ 다중 테이블 잠금 획득 전역 순서 불변식(Lock Ordering Contract) 문서화 및 교착 재시도 정책 분리 미완료.\n- **추후 작업 백로그**:\n  - `docs/CONCURRENCY_AND_LOCKING_STRATEGY.md` 작성: 트랜잭션 경계별 격리 수준, 잠금 획득 순서(`tenant -> accounting_period -> store -> order -> outbox`), `lock_timeout` · `statement_timeout` 예산 표 고정.\n  - `REQUIRES_NEW` 전수 조사 및 `pool=4` 동시 요청 자기 교착 반례 테스트 추가.\n  - `-Djdk.tracePinnedThreads=full` 부하 실행으로 가상 스레드 고정 `0건` 검증 게이트 도입.\n- **1차 참고 문헌**: Martin Kleppmann *Designing Data-Intensive Applications (DDIA)* Ch. 7 (Transactions), PostgreSQL 18 공식 문서 *Concurrency Control (Ch. 13)*, *Java Concurrency in Practice*.\n\n---\n\n### 03. 멱등성 · 중복 제거 · 역순 이벤트 수렴 전략 (`P0`)\n\n- **왜 필요한가**: 배달 플랫폼 웹훅과 결제 게이트웨이 이벤트는 네트워크 재전송으로 중복 도착하거나, 취소·부분 환불 웹훅이 원본 승인 웹훅보다 먼저 도착(Out-of-Order)할 수 있다. 외부 회계 시스템 전송 역시 타임아웃 시 반영 여부를 알 수 없는 모호한 실패(Ambiguous Failure)를 만든다.\n- **관통 계층**: `L1 클라이언트 멱등 키` -> `L4 웹훅 수집·상태 전이 머신·Outbox 릴레이` -> `L5 외부 ERP` -> `L6 유일 제약(UNIQUE)·멱등 저장소`.\n- **현재 상태와 공백**:\n  - `Idempotency-Key`, `ON CONFLICT DO NOTHING`, 외부 정본 3자 대사, `Read-Before-Retry` 패턴은 적용되어 있다.\n  - **공백**: ① 승인 이벤트보다 취소·환불 이벤트가 선도착했을 때 보류 큐(Holding Buffer) 또는 단조 상태 머신(Monotonic State Machine) 수렴 규약 미정비, ② 멱등 키 저장소의 보관 기간(TTL)·페이로드 해시 불일치(`422/409`) 거절 규칙과 주기적 정리 작업 부재, ③ 영구 실패 아웃박스 독성 메시지(Poison Pill) 격리(Dead-Letter Queue)와 운영자 수동 재처리(Replay) 감사 로그 표준 미완성.\n- **추후 작업 백로그**:\n  - `docs/IDEMPOTENCY_AND_EVENT_CONVERGENCE_STRATEGY.md` 작성: 상태 전이 다이어그램, 역순 이벤트 처리 규칙, 멱등 키 수명주기, `Read-Before-Retry` 계약 명세.\n  - 동일 주문에 대한 `[승인, 부분환불A, 부분환불B, 전체취소, 중복재전송]` 모든 순열(Permutation)을 주입해 최종 원장 합계 `0 KRW`·순정산액 일치를 검증하는 반례 테스트 추가.\n- **1차 참고 문헌**: *Stripe Idempotent Requests* (`references/docs/caching-strategy/`), *Adyen Idempotency*, *RFC 9110 §9.2.2*, *Enterprise Integration Patterns* (Idempotent Receiver · Dead Letter Channel).\n\n---\n\n### 04. 과부하 제어 · 역압 · 부하 차단 · 회복 탄력성 전략 (`P0`)\n\n- **왜 필요한가**: 트래픽 폭주나 하위 데이터베이스·외부 회계 지연 시 모든 요청을 끝까지 붙잡고 있으면 큐가 쌓여 전체 인스턴스가 연쇄 붕괴(Cascading Failure)한다. 특히 `HikariCP connection-timeout=1,000 ms`·`pool=4` 설정이 쓰기 폭주와 동시 실행될 때 정상 트래픽까지 동반 탈락하는지 실측 제어선이 필요하다.\n- **관통 계층**: `L1 클라이언트 백오프` -> `L2 Cloud Armor` -> `L3 프록시 타임아웃` -> `L4 속도 제한·병합·회로 차단기·벌크헤드` -> `L5 Valkey` -> `L6 DB 타임아웃·커넥션 풀`.\n- **현재 상태와 공백**:\n  - `ApiRateLimitFilter`, `Cloud Armor`, `InFlightReadCoalescer`, `Resilience4j` 회로 차단기/벌크헤드, `connection-timeout=1,000 ms` + 읽기 `statement_timeout=1,000 ms` -> `503 Retry-After: 2`가 구현되어 있다.\n  - **공백**: ① `ApiRateLimitFilter`가 단일 인스턴스 인메모리 버킷이라 `Cloud Run` 다중 인스턴스(`N`대)에서 허용량이 `N`배로 팽창하며, 신뢰 프록시 헤더(`X-Forwarded-For`) 경계 검증이 취약할 수 있음, ② 중요도별 부하 차단(예: 웹훅 원장 쓰기 최우선 보존 vs 대시보드·실험실 조회 우선 차단) 부재, ③ `connection-timeout=1,000 ms` 변경 이후 `k6` 쓰기 폭주(`pool=4`, `20 -> 200 RPS`) 재실측 미수행, ④ 클라이언트의 지터(Jitter) 없는 동시 재시도 폭풍 차단 규약 미정리.\n- **추후 작업 백로그**:\n  - `docs/OVERLOAD_AND_RESILIENCE_STRATEGY.md` 작성: 계층별 타임아웃 예산 합산표(`Client > Proxy > API > Pool + Query`), 중요도 등급(`Critical / Standard / Sheddable`) 부하 차단 규칙, `Tier 1` 분산 속도 제한(Valkey 슬라이딩 윈도 또는 Cloud Armor 규칙) 설계.\n  - `pool=4` + `connection-timeout=1,000 ms` 조합 `k6` 쓰기·혼합·캐시 4종 재측정 및 적정 커넥션 예산 재조정.\n- **1차 참고 문헌**: *Google SRE Book Ch. 21 (Handling Overload)*, *Google SRE Book Ch. 22 (Addressing Cascading Failures)*, *AWS Builders' Library — Timeouts, Retries, and Backoff with Jitter*, *Release It! 2nd Ed.* (Stability Patterns).\n\n---\n\n### 05. 데이터 일관성 · 복제 지연 격리 · 읽기/쓰기 분리 전략 (`P1`)\n\n- **왜 필요한가**: `Tier 2` 확장 시 읽기 부하를 `Cloud SQL Read Pool`로 분산하면 비동기 복제 지연(Replication Lag) 때문에 방금 주문이나 회계 마감을 실행한 운영자가 직후 화면에서 구버전 데이터를 보는 Read-Your-Writes 위반이 발생한다.\n- **관통 계층**: `L1 UI 새로고침 모델` -> `L4 라우팅 데이터소스·트랜잭션 경계` -> `L5 중앙 Valkey` -> `L6 Cloud SQL Primary + Read Pool`.\n- **현재 상태와 공백**:\n  - Terraform `cloudsql.tf`에 `Tier 2` `postgres_read_pool` 리소스가 선언되어 있으나, 애플리케이션 `DataSource` 라우팅(`AbstractRoutingDataSource` 또는 전용 읽기 풀)이 연결되지 않아 실제 트래픽이 읽기 풀로 흐르지 않는다.\n  - `DDIA Ch. 12`의 적시성(Timeliness: 조회·리포트)과 무결성(Integrity: 원장·대사·마감) 경계에 따른 엔드포인트별 Primary 강제 vs Read Pool 허용 매트릭스가 코드로 강제되지 않았다.\n- **추후 작업 백로그**:\n  - `docs/DATA_CONSISTENCY_AND_READ_WRITE_SPLIT_STRATEGY.md` 작성: 엔드포인트별 일관성 등급(`Strong/Primary`, `Session Read-Your-Writes`, `Bounded Stale Read Pool`), 복제 지연 임계치 초과 시 Primary 자동 폴백 규칙.\n  - 쓰기 트랜잭션 직후 테넌트/세션 단위로 일정 창(예: `3~5초`) 또는 LSN(Log Sequence Number) 추적으로 Primary 고정 라우팅 구현 및 통합 테스트 검증.\n- **1차 참고 문헌**: *DDIA* Ch. 5 (Replication — Reading Your Own Writes, Monotonic Reads) · Ch. 12 (Timeliness vs Integrity), Google Cloud SQL *Enterprise Plus Read Pools* 공식 문서.\n\n---\n\n### 06. 저장소 수명주기 · 파티셔닝 · 아카이브 · 무중단 스키마 진화 전략 (`P1`)\n\n- **왜 필요한가**: 정산 원장·웹훅 원문·감사 로그는 상법·국세기본법상 5~10년 보존 의무가 있어 무한 증가한다. 파티션 사전 생성 누락은 월초 첫 주문 실패로 직결되고, 잠금을 유발하는 스키마 변경(`ALTER TABLE` 배타 잠금)은 무중단 배포 중 장애를 일으킨다.\n- **관통 계층**: `L4 Flyway 마이그레이션·보존 배치` -> `L5 Cloud Storage Archive(콜드 저장소)` -> `L6 PostgreSQL 18 월별 RANGE 파티션·Autovacuum`.\n- **현재 상태와 공백**:\n  - `V9` 월별 `RANGE` 파티셔닝과 `scripts/sql_migration_guard.py` 기본 정적 가드가 존재한다.\n  - **공백**: ① 미래 3~6개월 파티션을 자동 사전 생성하고 누락 시 경보를 울리는 자동화 스케줄러 부재, ② 보존 기한 경과 파티션을 `DETACH PARTITION CONCURRENTLY`로 분리해 무결성 해시(`SHA-256`)와 함께 `GCS Archive`로 이관하는 아카이브 파이프라인 미구현, ③ 대형 테이블 `Autovacuum` 튜닝·데드 튜플 비율·트랜잭션 ID 소진(Wraparound) 모니터링 지표 부재, ④ 확장-수축(Expand-Contract) 3단계 무중단 마이그레이션 규약과 `N-1` 구버전 앱 호환 검증 미자동화.\n- **추후 작업 백로그**:\n  - `docs/STORAGE_LIFECYCLE_AND_SCHEMA_EVOLUTION_STRATEGY.md` 작성: 데이터 분류별 핫(Hot 13개월)/웜(Warm 3년)/콜드(Cold 10년) 보존 정책, 월별 파티션 자동 관리 설계, 확장-수축 체크리스트.\n  - `sql_migration_guard.py` 강화: `NOT VALID` 없는 외래키·체크 제약 추가, `CONCURRENTLY` 없는 인덱스 생성, 기본값 없는 비널(`NOT NULL`) 열 추가 등 잠금 유발 DDL 정적 차단.\n- **1차 참고 문헌**: PostgreSQL 18 공식 문서 *Table Partitioning (§5.12)* · *Routine Vacuuming (§24.1)*, Pramod Sadalage & Scott Ambler *Refactoring Databases*, *Cloud Native Patterns*.\n\n---\n\n### 07. 다중 테넌트 격리 · 시끄러운 이웃 차단 · 테넌트 수명주기 전략 (`P1`)\n\n- **왜 필요한가**: B2B SaaS 환경에서 한 프랜차이즈 본사의 대량 웹훅이나 무거운 리포트 조회가 공유 데이터베이스 커넥션 풀·Valkey 메모리·API 스레드를 독점(Noisy Neighbor)하면 다른 정상 테넌트의 정산과 대시보드가 함께 멈춘다. 또한 행 수준 보안(`RLS`)이 단 한 경로라도 빠지면 타사 매출·정산 금액 유출 사고로 이어진다.\n- **관통 계층**: `L2 테넌트별 CDN 태그` -> `L4 테넌트 컨텍스트·공정 쿼터·캐시 키 네임스페이스` -> `L5 Valkey` -> `L6 PostgreSQL FORCE RLS`.\n- **현재 상태와 공백**:\n  - `PostgreSQL FORCE RLS`, `TenantTransactionExecutor`, 테넌트 네임스페이스 캐시 키, 테넌트 격리 통합 테스트가 구현되어 있다.\n  - **공백**: ① 모든 JDBC/JPA/jOOQ 진입점이 반드시 `TenantTransactionExecutor`를 경유하도록 강제하는 `ArchUnit` 및 DB 롤 권한(`NOBYPASSRLS`) 이중 검증 점검 필요, ② 테넌트별 동시 실행 수·속도 제한·캐시 바이트 공정 할당(Per-Tenant Fair Queuing / Quota) 미구현, ③ 테넌트 온보딩/일시 정지/해지 오프보딩(전체 데이터 아카이브 내보내기 + 개인정보 파기 증명) 워크플로 미정비.\n- **추후 작업 백로그**:\n  - `docs/MULTI_TENANT_ISOLATION_STRATEGY.md` 작성: 풀(Pool) 모델에서 대형 엔터프라이즈 테넌트용 브리지/사일로(Silo) 승격 기준, 테넌트 공정 쿼터 설계, 오프보딩 파기 절차.\n  - 테넌트 A에 `200 RPS` 폭주를 주입하는 동안 테넌트 B의 `p95` 지연과 성공률이 SLO 이내로 유지되는지 확인하는 시끄러운 이웃(Noisy Neighbor) `k6` 시나리오 추가.\n- **1차 참고 문헌**: *SaaS Architecture Patterns* (AWS SaaS Factory — Silo/Pool/Bridge & Tenant Isolation), PostgreSQL 18 *Row Security Policies (§5.9)*.\n\n---\n\n### 08. 제로 트러스트 보안 · 인증/인가 · 키 회전 · 개인정보 보호 전략 (`P0`)\n\n- **왜 필요한가**: 정산 시스템은 재무 원장, 가맹점 정보, 웹훅 비밀키, 암호화 키를 다룬다. 암호 키·서명 키가 정적으로 고정되거나, 공개 `*.run.app` 엔드포인트가 `Cloud Armor`를 우회해 직접 호출될 수 있으면 방어 심층(Defense-in-Depth)이 무너진다.\n- **관통 계층**: `L1 HttpOnly 쿠키 · CSP Nonce` -> `L2 Cloud Armor WAF · TLS` -> `L3 Next.js 프록시` -> `L4 RS256 JWKS · TOTP · RBAC · AES-256-GCM · HMAC` -> `L5 Secret Manager / KMS` -> `L6 RLS · 감사 로그`.\n- **현재 상태와 공백**:\n  - `RS256` 다중 `JWKS`, `TOTP` 2단계 인증, `AES-256-GCM` 웹훅 비밀 암호화, `CSP Nonce`, `OWASP` 감사 조치 6건이 반영되어 있다.\n  - **공백**: ① `Tier 1/2` HTTPS 로드 밸런서 활성 시 `settlebook-web` `ingress`가 `INGRESS_TRAFFIC_ALL`로 열려 있으면 `*.run.app` 직접 호출로 `Cloud Armor` 우회 가능, ② `AES-256-GCM` 데이터 암호화 키·웹훅 `HMAC` 시크릿·`JWT` 서명 키의 무중단 이중 키 회전(Dual-Key Rotation) 및 재암호화(Re-encryption) 검증 절차 미완성, ③ 비밀번호 변경·권한 강등·계정 탈취 시 기존 액세스/리프레시 토큰 즉시 무효화(Revocation) 경계 점검 필요, ④ 비인증·관리자 엔드포인트 전체의 인가 경계 적대적 검증 루프 필요.\n- **추후 작업 백로그**:\n  - `docs/ZERO_TRUST_SECURITY_AND_KEY_ROTATION_STRATEGY.md` 작성: 네트워크 인그레스 경계, 모든 비밀·키별 회전 주기·이중 유효 창·폐기 절차, 세션 철회 모델, 개인정보 수집·마스킹·파기 표.\n  - `Tier 1/2` 조건부 `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER` 적용 및 Terraform 테스트 추가, `HMAC`/`AES-GCM`/`JWKS` 이중 키 회전 자동 통합 테스트 구현.\n- **1차 참고 문헌**: *NIST SP 800-207 (Zero Trust Architecture)*, *NIST SP 800-57 (Key Management)*, *OWASP ASVS v4.0.3*, *OWASP API Security Top 10:2023*, *KISA 제로트러스트 가이드라인 2.0* (`references/docs/`).\n\n---\n\n### 09. 트래픽 라우팅 · 점진적 배포 · 카나리 · 기능 플래그 수명주기 전략 (`P2`)\n\n- **왜 필요한가**: 코드·인프라·데이터베이스 스키마 변경을 한 번에 100% 반영하면 결함이 전 고객에 즉시 전파된다. 반대로 기능 플래그와 배포 리비전을 정리하지 않고 방치하면 기술 부채와 상태 조합 폭발이 발생한다.\n- **관통 계층**: `L1 클라이언트 버전` -> `L2 Cloud CDN 정적 자산` -> `L3 Next.js` -> `L4 Cloud Run 리비전·OpenFeature` -> `L6 Flyway 스키마`.\n- **현재 상태와 공백**:\n  - [DEPLOYMENT_STRATEGY.md](../specs/DEPLOYMENT_STRATEGY.md)에 3계층 카나리(`1% -> 5% -> 25% -> 50%`), 자동 워치독, 블루-그린 전환, 10~20초 `prev-stable` 롤백이 정립되어 있다.\n  - **공백**: ① 배포 후 직전 리비전(`N-1`)으로 즉시 롤백해도 최신 Flyway 스키마(`N`)에서 깨지지 않음을 검증하는 CI 호환성 테스트 부재, ② `OpenFeature` 실험/기능 플래그의 소유자·만료일·자동 부채 경보(Stale Flag Cleanup) 규칙 부재, ③ 프론트엔드 신규 배포 직후 구버전 브라우저 탭이 구 청크(Chunk)를 요청할 때의 복구 UX(`ChunkLoadError` 대응) 검증 필요.\n- **추후 작업 백로그**:\n  - `DEPLOYMENT_STRATEGY.md` 보강 또는 `docs/PROGRESSIVE_DELIVERY_AND_FLAG_LIFECYCLE.md` 분리: `N-1` 롤백 호환성 검증 단계, 플래그 수명주기(생성 -> 실험 -> 승격 -> 코드 정리 30일 상한) 정책 추가.\n- **1차 참고 문헌**: Martin Fowler *Feature Toggles*, *Continuous Delivery* (Jez Humble & David Farley), *Accelerate* (DORA).\n\n---\n\n### 10. 관찰 가능성 · 오류 예산 · 저소음 경보 · 분산 추적 전략 (`P1`)\n\n- **왜 필요한가**: 지표가 너무 많으면 경보 피로로 실제 장애를 놓치고, 추적 컨텍스트가 끊기면 \"왜 이 매장의 이 주문이 1.8초 걸렸는가\"를 원인 계층까지 역추적할 수 없다.\n- **관통 계층**: `L1 브라우저 오류·지연` -> `L2 CDN 적중 헤더` -> `L3 Next.js` -> `L4 Spring Boot Micrometer/OTel` -> `L5 Valkey·ERP` -> `L6 PostgreSQL pg_stat_statements`.\n- **현재 상태와 공백**:\n  - 3대 캐시/용량 제어 지표(`cache_fallthrough_ratio`, `db_saturation`, `shed_rate`), [SRE_OPERATIONS_STANDARD.md](SRE_OPERATIONS_STANDARD.md), `Cloud Monitoring` 경보가 구축되어 있다.\n  - **공백**: ① 브라우저(`L1`) -> Next.js(`L3`) -> API(`L4`) -> Outbox 비동기 재시도 -> 외부 시뮬레이터(`L5`)까지 단일 `W3C traceparent`로 이어지는 종단간 추적 회귀 테스트 미완료, ② `Google SRE Workbook Ch. 5` 기반 2창 다중 소진율 경보(Fast Burn 1h/5m Page + Slow Burn 6h/30m Ticket)의 Terraform 완전 구현 여부 점검 필요, ③ 구조화 로그에서 개인정보·토큰·웹훅 서명이 절대 출력되지 않음을 검증하는 자동 테스트 보강, ④ 고카디널리티(High-Cardinality) 라벨(예: `orderId`를 메트릭 태그에 넣는 실수) 정적 차단 필요.\n- **추후 작업 백로그**:\n  - `docs/OBSERVABILITY_AND_ALERTING_STRATEGY.md` 작성: 메트릭 카디널리티 예산, `W3C Trace Context` 전파 계약, 경보 심각도별 호출(Page) vs 티켓(Ticket) 기준, 로그 보존·샘플링 비용 모델.\n  - 로그 민감정보 마스킹 자동 검증 및 `traceId` 종단간 전파 통합 테스트 추가.\n- **1차 참고 문헌**: *Google SRE Workbook Ch. 5 (Alerting on SLOs)*, Charity Majors et al. *Observability Engineering*, *W3C Trace Context Specification*, *OpenTelemetry Semantic Conventions*.\n\n---\n\n### 11. 재해 복구 · 백업 복원 검증 · 카오스 엔지니어링 전략 (`P1`)\n\n- **왜 필요한가**: 검증하지 않은 백업은 백업이 아니며, 정상 상태에서 통과한 아키텍처는 부분 장애(Partial Failure — Valkey 응답 지연, DB 일시 단절, ERP 503 폭주) 시 예상치 못한 재시도·교착·오염을 일으킨다.\n- **관통 계층**: `L4 회복 탄력성·Fail-Open` -> `L5 Valkey·외부 ERP` -> `L6 Cloud SQL PITR·다중 존 HA`.\n- **현재 상태와 공백**:\n  - `scripts/run_cloudsql_restore_drill.py` 1회 라이브 `PITR` 실측(`485.8초`), `PR #108` Google Cloud Pub/Sub 원시 웹훅 내구 버퍼(A안, [ADR-0014](../adr/0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md)), 실 Docker 3대 장애(Valkey·PostgreSQL 18·`settlebook-api`) 강제 종료 훈련 CLI(`scripts/run_outage_resilience_drills.py`, [`latest.json`](../reports/outage-drills/latest.json) `verdict=PASS` 3/3) 및 장애 대응 런북 2.5절 유즈케이스·시퀀스 다이어그램([incident-response.md](../runbooks/incident-response.md))을 구축했다.\n  - **잔여 공백**: ① `PITR` 복원 직후 데이터 무결성(복식부기 합계 `0 KRW`, 마지막 커밋 시점 대조) 자동 검증 단계 보강, ② 단일 리전 완전 장애 시 다중 리전 전환 의사결정선과 비용 경계 명세, ③ Valkey OOM·네트워크 지연(`tc`/`toxiproxy`)까지 확장한 정기 카오스 루프.\n- **추후 작업 백로그**:\n  - `docs/specs/DR_AND_CHAOS_ENGINEERING_STRATEGY.md` 작성: 분기별 `PITR` 복원 정합성 자동 검증 및 다중 리전 전환 기준 고정.\n- **1차 참고 문헌**: *Chaos Engineering* (Casey Rosenthal & Nora Jones), *Google SRE Book Ch. 17 (Testing for Reliability)*, *AWS Well-Architected Reliability Pillar*.\n\n---\n\n### 12. 비용 거버넌스 · FinOps · 양방향 탄력적 용량 확장 전략 (`P2`)\n\n- **왜 필요한가**: 클라우드 인프라가 트래픽 증가 시 자동으로 확장(Scale-Out/Up)만 되고 트래픽 감소 시 안전하게 축소(Scale-In/Down)되지 않으면 고정비가 누적된다. 반대로 비용만 줄이면 피크 시간대 SLO를 위반한다.\n- **관통 계층**: `L2 CDN 이그레스` -> `L4 Cloud Run 오토스케일` -> `L5 Valkey 계층` -> `L6 Cloud SQL 티어 · 모니터링 수집량`.\n- **현재 상태와 공백**:\n  - `capacity_tier` (`tier0/1/2`), `scripts/evaluate_capacity_tier.py`(히스테리시스 기반 양방향 승격/강등 판정기), `infra/terraform/check_cost_guardrails.py`, `Infracost` 연동이 구현되어 있다.\n  - **공백**: ① 주문 1,000건당·활성 테넌트 1곳당 단위 인프라 원가(Unit Economics) 산출 모델 부재, ② `Cloud Logging`·`Cloud Trace`·`NAT/Egress` 숨은 비용 상한선 및 알림 정책 미정비, ③ `evaluate_capacity_tier.py`를 실제 `Cloud Monitoring` 시계열 조회와 연결해 주간 용량-비용 리포트를 자동 생성하는 파이프라인 미연결.\n- **추후 작업 백로그**:\n  - `docs/FINOPS_AND_ELASTIC_CAPACITY_STRATEGY.md` 작성: 단위 원가 공식, Fast Loop(초~분) vs Slow Loop(시간~일) 거버넌스, 숨은 클라우드 비용 차단 체크리스트.\n  - `ops-reports` 주간 리포트에 `evaluate_capacity_tier.py` 판정 결과와 단위 원가 추세 포함.\n- **1차 참고 문헌**: *Cloud FinOps 2nd Ed.* (J.R. Storment & Mike Fuller), *FinOps Foundation Framework*, *Google Cloud Architecture Framework — Cost Optimization*.\n\n---\n\n### 13. API 계약 진화 · 대량 조회 · 비동기 장시간 작업 · 스트리밍 전략 (`P2`)\n\n- **왜 필요한가**: 정산 시스템이 성장해 수십만 건의 월간 원장을 CSV/엑셀로 추출할 때 동기 HTTP 스트리밍으로 처리하면 프록시 타임아웃(`Cloud Run` 요청 상한)과 DB 읽기 커넥션을 장시간 점유해 다른 요청을 압박한다. 또한 외부 연동 클라이언트가 붙은 뒤에는 무통보 스키마 변경이 장애를 유발한다.\n- **관통 계층**: `L1 다운로드 UX` -> `L3 Next.js 프록시` -> `L4 API 버전·비동기 작업 큐` -> `L5 객체 스토리지(서명 URL)` -> `L6 DB 키셋 커서`.\n- **현재 상태와 공백**:\n  - `OpenAPI 3.1` 계약 스냅샷(`DtoContractGuardTest`), `RFC 9457 Problem Details`, 키셋 페이지네이션, CSV 전용 스트리밍 읽기(`15,000 ms`) 및 수식 주입 방어가 구현되어 있다.\n  - **공백**: ① PR 단계에서 기존 `OpenAPI` 대비 하위 호환성 파괴(필드 삭제·타입 변경·필수 조건 강화)를 자동 탐지하는 Breaking Change Diff 게이트 부재, ② 대량 정산서/CSV 추출을 비동기 작업(`202 Accepted` -> 작업 상태 폴링 -> 만료 서명 URL 다운로드)으로 전환하는 패턴 미구현, ③ 향후 가맹점·외부 ERP로 나가는 아웃바운드 웹훅의 서명·재시도·구독 해지 표준 미정비.\n- **추후 작업 백로그**:\n  - `docs/API_EVOLUTION_AND_ASYNC_JOBS_STRATEGY.md` 작성: 버전 정책(Additive-Only 우선 vs `/v2` 분기 기준), 장시간 작업 비동기 계약(`202` + `Location` + `Retry-After`), 대량 내보내기 아키텍처.\n  - `OpenAPI` 호환성 검사 스크립트 추가 및 대량 내보내기 비동기 프로토타입 설계.\n- **1차 참고 문헌**: *Google AIP (API Improvement Proposals — AIP-151 Long-Running Operations, AIP-158 Pagination, AIP-180 Backwards Compatibility)*, *RFC 9457*, *Stripe API Versioning*.\n\n---\n\n### 14. 프론트엔드 렌더링 · 번들 분할 · 상태 동기화 · 웹 바이탈 전략 (`P2`)\n\n- **왜 필요한가**: 정산·대사 대시보드가 커질수록 초기 JavaScript 번들 크기와 하이드레이션 비용이 커져 첫 화면 표시(`LCP`)와 입력 반응성(`INP`)이 악화된다. 또한 서버 상태와 클라이언트 상태가 뒤섞이면 새로고침·테넌트 전환·세션 만료 시 잘못된 테넌트의 구버전 수치가 화면에 잠시 노출될 수 있다.\n- **관통 계층**: `L1 브라우저 렌더링·메모리·웹 바이탈` -> `L2 Cloud CDN 정적 번들` -> `L3 Next.js 16 SSR/Proxy` -> `L4 API 응답 헤더`.\n- **현재 상태와 공백**:\n  - `/login` 분리, `Bulletproof React` 피처 구조(`ADR-0008`), `SnapshotRefreshControl` 3초 쿨다운, 정적 자산 `CDN` 업로드 워크플로가 구축되어 있다.\n  - **공백**: ① CI에서 페이지별 초기 JS 번들 크기(예: First Load JS 상한)와 `Lighthouse` / Core Web Vitals(`LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1`)를 자동 계측·차단하는 게이트 부재, ② 테넌트 스위처 전환 및 로그아웃 시 메모리 내 조회 상태 즉시 비우기(Zero Cross-Tenant Flash) 검증 보강, ③ 네트워크 단절·`503 Retry-After`·`401` 세션 만료 시 사용자 입력 보존 및 일관 복구 전략 문서화 미완료.\n- **추후 작업 백로그**:\n  - `docs/FRONTEND_PERFORMANCE_AND_STATE_STRATEGY.md` 작성: 렌더링 경계(정적/공개 vs 인증 대시보드), 코드 분할 예산, 서버 상태 동기화·오류 복구 표준, Core Web Vitals 게이트.\n  - Playwright 기반 실측 프로파일링(번들 크기, 콜드 하이드레이션, `LCP`/`CLS`, 테넌트 전환 시 구데이터 미노출) 자동화 추가.\n- **1차 참고 문헌**: *web.dev Core Web Vitals (`LCP`, `INP`, `CLS`)*, *Next.js Production Checklist & Caching*, *Bulletproof React*.\n\n---\n\n### 15. 반증 · 반례 탐색 · 변이 검증 · 성능 회귀 자동화 전략 (`P1`)\n\n- **왜 필요한가**: \"정상 시나리오가 통과한다\"는 사실은 \"치명적 반례가 없다\"는 증거가 되지 못한다. 경계 조건 조합, 동시성 인터리빙, 인덱스 미사용 쿼리 실행 계획 퇴행, 커넥션 풀 시간 초과 변화는 반증 중심의 자동화 루프가 없으면 배포 이후에야 드러난다.\n- **관통 계층**: `L1~L6` 전체(도메인 코어 -> API -> 데이터베이스 실행 계획 -> 캐시 -> 인프라 Terraform -> 클라우드 런타임).\n- **현재 상태와 공백**:\n  - `ArchUnit 54규칙`(+ 시뮬레이터 8규칙), `Cycle 5` 5대 고급 검증 기법(`jqwik` 속성·`ActionChain` 상태 머신·메타모픽 MR-1~6 + `fast-check` v5 프론트엔드 속성 검증 + `PITest 94%(임계치 90%)` + 실 PostgreSQL 18 7테이블 롤백/배리어 동시성/ERP `[503, 504-커밋후타임아웃, 200]`·Valkey 장애 주입), `Cycle 6` **차분·증분 테스팅**(독립 BigDecimal·집합 오라클 3,000+건, `2026_11->2026_12` 파티션 경계 PostgreSQL 18 SQL 차분 대조, 15단계 증분 델타 `f(S_t)-f(S_{t-1})` + 스크래치 10컬럼 동치 + k-분할 vs 일괄 환불 쌍둥이 동치, 프론트엔드 연도 경계·실존 달력 차분/증분 검증 및 운영 결함 4건 봉쇄), `k6` 부하 스크립트 3종, `anatomy/` 반증 해부도가 구축되어 있다.\n  - **공백**: ① 핵심 조회 쿼리(`Ledger`, `DailySettlement`, `Reconciliation`, `ClosedMonth`)의 `EXPLAIN (ANALYZE, BUFFERS)` 실행 계획 회귀 차단, ② `k6` 기준선 자동 비교 게이트.\n- **추후 작업 백로그**:\n  - `docs/FALSIFICATION_AND_PERFORMANCE_GATE_STRATEGY.md` 작성: 4단계 반증 루프(정적 규칙 -> 속성 기반 반례 퍼징 -> 장애 주입 카오스 -> 실측 성능/실행 계획 회귀) 운영 규약.\n  - 백엔드 상태 머신 속성 기반 테스트, `EXPLAIN (ANALYZE, BUFFERS)` 플랜 회귀 테스트, `k6` 기준선 비교 게이트 순차 구축.\n- **1차 참고 문헌**: John Hughes *QuickCheck / Stateful Property-Based Testing*, Brendan Gregg *Systems Performance 2nd Ed.* (USE Method · Flame Graphs), *Code Complete 2nd Ed.* (Defensive Programming & Testing).\n\n---\n\n## 5. 전략별 신규 문서 작성 규칙 (승격 기준)\n\n향후 위 2~15번 전략 중 하나를 착수할 때는 [CACHING_STRATEGY.md](../specs/CACHING_STRATEGY.md)와 동일한 품질 기준을 적용해 아래 5종 산출물을 세트로 완성한다.\n\n1. **전략 정본 문서 (`docs/specs/<STRATEGY_NAME>.md`)**: `Why · How(L1~L6 흐름도) · Verify(정량 기준표) · Limit(적용 경계와 대가)` 4단 구조 + 1차 표준·도서·공식 문서 근거 연결(`docs/` 루트 평탄 배치 금지, `UNCLASSIFIED_ROOT_DOC` 게이트 강제).\n2. **아키텍처 결정 기록 (`docs/adr/NNNN-*.md`)**: 복수 대안 비교와 채택·기각 사유 기록.\n3. **정적·동적 불변식 게이트**: `ArchUnit` 또는 정적 가드 + 반례 재현 자동 테스트.\n4. **기계 실측 수치**: `k6`, `EXPLAIN (ANALYZE, BUFFERS)`, 카오스 주입, 또는 실 클라우드/컨테이너 검증 로그.\n5. **색인 및 정합성 통과**: [`docs/README.md`](../README.md) 색인 등록 및 `docsync check --strict .` · `source-header lint --strict .` 통과."
+      "markdown": "# Settlebook 전 계층 시스템 아키텍처 전략 로드맵\n\n<\!-- [왜] 캐싱 전략(docs/specs/CACHING_STRATEGY.md)과 동일한 횡단 층위(L1 브라우저~L6 데이터베이스·인프라)에서 시스템의 정합성·가용성·성능·보안·비용을 좌우하는 나머지 아키텍처 전략들을 체계적으로 나열하고, 추후 설계·구현·실측할 단일 로드맵이 필요하다. -->\n<\!-- [동작] 15대 동등 층위 시스템 전략에 대해 기준선 대비 현재 구현 상태, L1~L6 적용 계층, 확인된 공백, 우선순위(P0~P3), 추후 설계·검증 백로그, 1차 표준·도서 근거를 한 문서에 정리한다. -->\n<\!-- [확인] ~/githubs/bin/docsync check --strict . 및 ~/githubs/bin/source-header lint --strict . 실행으로 문서 색인 링크와 메타데이터 정합성을 확인한다. -->\n<\!-- [한계] 본 문서는 추후 순차 수행할 전략 목록과 설계 청사진이며, 각 전략별 상세 명세서·아키텍처 결정 기록(ADR)·실측 증거는 개별 전략 착수 시 별도 문서와 테스트로 승격한다. -->\n\n- **기준선 전략 정본**: [전 계층(L1~L6) 캐싱 전략 및 실측 검증 명세서](../specs/CACHING_STRATEGY.md)\n- **연계 운영 · 용량 · 규제 정본**: [서비스 수준 계약(SLA)·목표(SLO) 및 용량 한계 명세서](SLA_SLO_CONTRACT.md) · [사이트 신뢰성 공학(SRE) 운영 기준 명세서](SRE_OPERATIONS_STANDARD.md) · [서버리스 배포 전략](../specs/DEPLOYMENT_STRATEGY.md) · [SaaS B2B 납품·보안·규제 준수 명세서](SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md)\n\n---\n\n## 1. 전략 층위의 정의 (캐싱 전략과 동등한 횡단 아키텍처 기준)\n\n본 로드맵이 다루는 \"동등한 층위의 시스템 전략\"은 개별 기능이나 단일 프레임워크 설정이 아니라 다음 4가지 조건을 모두 만족하는 **횡단(Cross-Cutting) 엔지니어링 전략**을 의미한다.\n\n1. **다계층 관통 (`L1 ~ L6`)**: 브라우저(`L1`), 콘텐츠 전송 네트워크·엣지(`L2`), 프록시·서버 렌더링(`L3`), 애플리케이션 런타임(`L4`), 공유 상태·캐시·큐·외부 연동(`L5`), 데이터베이스·클라우드 인프라(`L6`) 중 최소 3개 계층 이상이 협동해야 성립한다.\n2. **명시적 트레이드오프 경계**: 지연 시간, 일관성, 처리량, 가용성, 보안, 비용 사이의 상충 관계를 문서와 코드로 고정한다.\n3. **계량 판정 기준과 자동 검증 게이트**: 추상 원칙이 아니라 `ArchUnit`, 통합 테스트, 부하 테스트(`k6`), 장애 주입, 인프라 정적 검사 등으로 위반 시 자동 차단한다.\n4. **용량 계층 진화 규칙 (`Tier 0 -> Tier 1 -> Tier 2`)**: 저비용 단일 서버리스 환경에서 상용 고가용성·다중 인스턴스 환경으로 넘어갈 때 깨지는 지점과 전환 조건을 미리 정의한다.\n\n---\n\n## 2. 15대 시스템 전략 총괄 매트릭스\n\n| 번호 | 전략 영역 | 관통 계층 | 현재 상태 | 착수 우선순위 | 기존 관련 정본 | 핵심 공백 요약 |\n| :---: | :--- | :---: | :---: | :---: | :--- | :--- |\n| **01** | **전 계층 캐싱 및 데이터 신선도 전략** *(기준선)* | `L1~L6` | 적용 완료 *(Cycle 1 견고화)* | 유지·보강 | [CACHING_STRATEGY.md](../specs/CACHING_STRATEGY.md) | `Cycle 1`으로 사설 CA TLS·클러스터·재기동 `0->1` 오염·Fail-Open 유실·손상 JSON 자가 복구·마감 월 TOCTOU/`>500` 절단 해소 완료; 향후 Tier 1/2 장기 Soak 실측 |\n| **02** | **동시성 제어 · 잠금 순서 · 트랜잭션 격리 전략** | `L4~L6` | 부분 적용 *(Cycle 1·2 보강)* | **P0** | [CONCURRENCY_AND_RECONCILIATION_REPORT.md](../reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) | `Cycle 1` 풀 자기 교착·핀닝 0건 해소 + `Cycle 2` MFA 백업코드 4스레드 원자 소진·오프락 BCrypt `passwordHash/passwordChangedAt` TOCTOU 차단·`ORDER_CANCELLED` 선잠금·`AccessTokenPrincipalVerifier` 세대 카운터 캐시 부활 차단 완료; 잔여: 전역 락 계약 문서화 |\n| **03** | **멱등성 · 중복 제거 · 역순 이벤트 수렴 전략** | `L1, L4~L6` | 부분 적용 *(Cycle 2 보강)* | **P0** | [ADR-0003](../adr/0003-http-rfc-and-rest-api-design.md) · [ADR-0004](../adr/0004-two-tier-external-ground-truth-reconciliation.md) | `Cycle 2`에서 수동 조정 10조 원 상한(64비트 오버플로 차단), `ORDER_CANCELLED` 선행 잠금 획득 및 부분 환불 금액 충돌 `409`·자정 교차일 멱등성 재검증, `PubSubVoucherSubscriber` 백프레셔 보류 ACK + `HALF_OPEN` 읽기 전용 헬스 프로브 자동 복구, 1계층 미설명 괴리·비전송 `DEAD_LETTER` 아웃박스 우선 경보, 2계층 미기재 멱등키 보존·T1->T2 후검증 완료; 잔여: 역순 선도착 보류 큐 규약 |\n| **04** | **과부하 제어 · 역압 · 부하 차단 · 회복 탄력성 전략** | `L1~L6` | 부분 적용 *(Cycle 1·2 보강)* | **P0** | [SLA_SLO_CONTRACT.md](SLA_SLO_CONTRACT.md) | `Cycle 1` 실풀 고갈 `503 Retry-After: 2`, `RemoteIpValve`, 인라인 아웃박스 유계 예산 + `Cycle 2` `PathContainer` 퍼센트 인코딩 속도 제한 우회 봉쇄, `ErpVoucherGateway` 조회·재시도 전 프로브 회로 차단기·벌크헤드 강제 완료; 잔여: 다중 인스턴스 분산 속도 제한 |\n| **05** | **데이터 일관성 · 복제 지연 격리 · 읽기/쓰기 분리 전략** | `L4~L6` | 부분 적용 *(Cycle 3 보강)* | **P1** | [CACHING_STRATEGY.md](../specs/CACHING_STRATEGY.md) · [SLA_SLO_CONTRACT.md](SLA_SLO_CONTRACT.md) | `Cycle 3`에서 `Tier 2` Managed Connection Pooling(`6432?prepareThreshold=0`) + `SPRING_FLYWAY_URL`(`5432`) 분리, PgJDBC `StartupMessage options` 제거(`database_flags` + `set_config` 이관), `UxAnalyticsRepository` `REPEATABLE READ` 스냅샷 고정 완료; 잔여: `READ_POOL_INSTANCE` 읽기 라우팅 |\n| **06** | **저장소 수명주기 · 파티셔닝 · 아카이브 · 무중단 스키마 진화 전략** | `L5~L6` | 부분 적용 *(Cycle 2·3 보강)* | **P1** | [ADR-0002](../adr/0002-postgresql-partitioning-and-keyset-benchmark.md) | `Cycle 2` 해지 테넌트 보존 정리 + `Cycle 3` `V22` 스케일 복합·커버링 인덱스 4종, Cloud SQL `FORCE RLS` 호환 `DEFAULT` 파티션 오염 격리(`EXCEPTION WHEN check_violation`)·감시(`count_default_partition_rows`), `settlebook_app` 권한 감사(`is_app_role_overprivileged`) 완료; 잔여: 상법 10년 콜드 아카이브 |\n| **07** | **다중 테넌트 격리 · 시끄러운 이웃 차단 · 테넌트 수명주기 전략** | `L2~L6` | 부분 적용 *(Cycle 2 보강)* | **P1** | [SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md](SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) | `Cycle 2`에서 테넌트 오프보딩 시 `BEFORE_COMMIT` `cache_versions` 에포크 증가 + `AFTER_COMMIT` 즉시 L4/Valkey 4종 퇴출·Cloud CDN 포털 태그 퍼지 및 하이픈 `tenantCode` 포털 해석 완료; 잔여: 테넌트 공정 쿼터(Noisy Neighbor) |\n| **08** | **제로 트러스트 보안 · 인증/인가 · 키 회전 · 개인정보 보호 전략** | `L1~L6` | 적용 완료 *(Cycle 2~4 대폭 보강)* | **P0** | [owasp-audit-report.md](../security/owasp-audit-report.md) | `Cycle 2` 실시간 JWT 회수·퍼센트 인코딩 정규화·MFA 동시성 + `Cycle 3` `Tier 1/2` WAF 전용 인그레스·`external-simulator` OIDC·GKE `/sim` 통합 + `Cycle 4` `proxy.ts` `/sim/*` `Authorization`/`Cookie` 무조건 제거·`SIM_MUTATION_REQUIRE_AUTH`/`chaos_simulator` Fail-Closed·`..;`/`%3b`/`%00` 차단·`503`/`429` 보존·`authGeneration` 세션 부활 차단·`/api/labs/grpc/*` 비ASCII 헤더 차단 완료; 잔여: `AES-GCM`/`HMAC` 자동 주기 회전 |\n| **09** | **트래픽 라우팅 · 점진적 배포 · 카나리 · 기능 플래그 수명주기 전략** | `L2~L6` | 적용 완료 *(Cycle 3 · Issue #94 · PR #106)* | **P2** | [DEPLOYMENT_STRATEGY.md](../specs/DEPLOYMENT_STRATEGY.md) · [ADR-0012](../adr/0012-terraform-signed-git-tag-rollback-and-safety-gate.md) | `Cycle 3` 상용 프로필 보존·공유 DB `dev` 차단 + `Issue #94` `/health` 프로브 전환 + `PR #106` Terraform 서명 Git 태그(`infra-prod-*`) 격리 worktree 롤백·3단계 파괴적 변경 안전성 게이트(`terraform-ref-rollback.yml`) 완료 |\n| **10** | **관찰 가능성 · 오류 예산 · 저소음 경보 · 분산 추적 전략** | `L1~L6` | 부분 적용 *(Cycle 3 보강)* | **P1** | [SRE_OPERATIONS_STANDARD.md](SRE_OPERATIONS_STANDARD.md) | `Cycle 3`에서 `otlp_endpoint_url` 명시 배선·외부 OTLP/ERP용 조건부 Cloud NAT·`monitoring.tf` 계층별 DB 연결 상한 동적 반영 완료; 잔여: 다중 창 소진율 경보 자동화 및 테일 샘플링 |\n| **11** | **재해 복구 · 백업 복원 검증 · 카오스 엔지니어링 전략** | `L4~L6` | 적용 완료 *(PR #108 Pub/Sub 버퍼 · 3대 장애 훈련)* | **P1** | [incident-response.md](../runbooks/incident-response.md) · [ADR-0014](../adr/0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md) | `PR #108`에서 Google Cloud Pub/Sub 원시 웹훅 내구 버퍼(A안, 월 10 GiB 무료) + 실 Docker Valkey·PostgreSQL 18·`settlebook-api` 강제 종료 3대 장애 훈련(`scripts/run_outage_resilience_drills.py`, `verdict=PASS` 0건 유실·0원 대사) 및 런북 2.5절 유즈케이스·시퀀스 다이어그램 구축 완료; 잔여: 분기 `PITR` 복원 정합성 자동화 |\n| **12** | **비용 거버넌스 · FinOps · 양방향 탄력적 용량 확장 전략** | `L2, L4~L6` | 부분 적용 | **P2** | [SLA_SLO_CONTRACT.md](SLA_SLO_CONTRACT.md) | 주문 1건·테넌트 1곳당 단위 원가 계측, 로그·추적·네트워크 이그레스 비용 상한선, `evaluate_capacity_tier.py` 실 메트릭 연동 |\n| **13** | **API 계약 진화 · 대량 조회 · 비동기 장시간 작업 · 스트리밍 전략** | `L1, L3~L6` | 부분 적용 | **P2** | [ADR-0003](../adr/0003-http-rfc-and-rest-api-design.md) | `OpenAPI 3.1` 하위 호환성(Breaking Change) 자동 diff 게이트, 대량 CSV/정산서 비동기 생성 + 서명 URL 다운로드 전환, 아웃바운드 웹훅 전달 보장 |\n| **14** | **프론트엔드 렌더링 · 번들 분할 · 상태 동기화 · 웹 바이탈 전략** | `L1~L3` | 적용 완료 *(Cycle 4 견고화)* | **P2** | [ADR-0008](../adr/0008-ddd-and-bulletproof-react-structure.md) | `Cycle 4` 가변 폰트 중복 제거(CSS gzip `105 KB -> 36.6 KB`, `-65%`), `DynamicLoginScreen` 분할 + 보호 경로 크롬 병렬 프리로드, `AuthToastContext`·`useSyncExternalStore` 텔레메트리 분리로 전역 리렌더 제거, `<StrictMode>` 안전 하이드레이션·지터 웹 락 갱신·`SUPER_ADMIN` 전 계층 `tenantId` 전파·`<main key={tenantScopeKey}>` 격리·`AbortController`/시퀀스 경합·`Web Vitals` `visibilitychange` 순서 보정 완료; 잔여: CI 번들·`LCP`/`INP` 상한 게이트 |\n| **15** | **반증 · 반례 탐색 · 변이 검증 · 성능 회귀 자동화 전략** | `L1~L6` | 적용 완료 *(Cycle 5·6 · 7단계 1원 오차 증명)* | **P1** | [00_full_dependency_blueprint.md](../anatomy/00_full_dependency_blueprint.md) · [ZERO_ONE_KRW_PROOF.md](../specs/ZERO_ONE_KRW_PROOF.md) | `Cycle 5` 5대 고급 검증·`Cycle 6` 독립 오라클/PG 18 SQL 차분·15단계 증분 델타(운영 결함 7건 봉쇄) + 7단계 집합론적 1원 오차 불허 증명(`ZeroOneKrwSetTheoreticProofTest`, 상쇄 착시 R3 반례·`MATCHED ⇔ P = L`·누적 정수 안분) + `PR #107` GitHub Pages 교안 엄격 동기화 CI 게이트 완료; 잔여: `EXPLAIN (ANALYZE, BUFFERS)` 플랜 게이트 |\n\n---\n\n## 3. 전략 간 의존성 및 권장 실행 순서\n\n```mermaid\nflowchart LR\n    S01[\"01. 캐싱 전략 (완료 기준선)\"]\n    S02[\"02. 동시성 · 잠금 · 격리 (P0)\"]\n    S03[\"03. 멱등성 · 역순 이벤트 (P0)\"]\n    S04[\"04. 과부하 · 역압 · 회복탄력성 (P0)\"]\n    S08[\"08. 제로 트러스트 · 키 회전 (P0)\"]\n    S05[\"05. 일관성 · 읽기/쓰기 분리 (P1)\"]\n    S06[\"06. 저장소 수명주기 · 무중단 진화 (P1)\"]\n    S07[\"07. 다중 테넌트 · 공정 쿼터 (P1)\"]\n    S10[\"10. 관찰 가능성 · 저소음 경보 (P1)\"]\n    S11[\"11. 재해 복구 · 카오스 훈련 (P1)\"]\n    S15[\"15. 반증 · 반례 · 성능 회귀 (P1)\"]\n    S09[\"09. 점진적 배포 · 플래그 수명주기 (P2)\"]\n    S12[\"12. 비용 거버넌스 · FinOps (P2)\"]\n    S13[\"13. API 진화 · 비동기 대량 작업 (P2)\"]\n    S14[\"14. 프론트엔드 렌더링 · 웹 바이탈 (P2)\"]\n\n    S01 --> S04\n    S01 --> S05\n    S02 --> S03\n    S02 --> S04\n    S03 --> S05\n    S04 --> S07\n    S04 --> S10\n    S08 --> S07\n    S05 --> S06\n    S10 --> S11\n    S10 --> S12\n    S02 --> S15\n    S04 --> S15\n    S11 --> S15\n    S06 --> S09\n    S05 --> S13\n    S01 --> S14\n```\n\n- **1차 구간 (`P0` — 정합성·생존성·보안 경계)**: `02 동시성·잠금` -> `03 멱등성·역순 이벤트` -> `04 과부하·역압` -> `08 제로 트러스트·인그레스·키 회전`\n- **2차 구간 (`P1` — 상용 확장·운영 자동화·반증 체계)**: `05 일관성·읽기 풀` -> `06 파티션·아카이브·무중단 진화` -> `07 테넌트 공정 쿼터` -> `10 관찰 가능성` -> `11 카오스·DR` -> `15 반증·성능 회귀 게이트`\n- **3차 구간 (`P2` — 제품 진화·원가 최적화·프론트엔드 성능)**: `09 N-1 호환 배포·플래그 정리` -> `12 단위 원가 FinOps` -> `13 비동기 대량 추출·API 진화` -> `14 웹 바이탈·번들 게이트`\n\n---\n\n## 4. 전략별 상세 명세 및 추후 작업 백로그\n\n### 01. 전 계층 캐싱 및 데이터 신선도 전략 (기준선 · 완료)\n\n- **왜 필요한가**: 금융 데이터의 브라우저·공유 캐시 유출을 차단하면서 저변동 설정·불변 마감 월 조회를 `ms` 단위로 처리하고 스탬피드 시 데이터베이스 커넥션 고갈을 막아야 한다.\n- **관통 계층**: `L1 브라우저` -> `L2 Cloud CDN` -> `L3 Next.js` -> `L4a Caffeine / L4b Valkey Lua O(1)` -> `L6 PostgreSQL 18`.\n- **현재 상태**: 단일 정본([CACHING_STRATEGY.md](../specs/CACHING_STRATEGY.md))·`ADR-0007`·`ArchUnit #44/#45`·`k6` 4종 실측·라이브 검증 `8/8` 완료. **Cycle 1 비정상 경로 견고화**로 아래 4종 공백을 코드·Terraform·실컨테이너 테스트로 닫았다.\n  - `ValkeyClientFactory` + `ValkeySharedKeyValueCacheAdapter` + `valkey.tf`: Memorystore 관리형 사설 CA PEM 신뢰 저장소(`SslVerifyMode.CA`, 실 `valkey:8-alpine` TLS 테스트 검증), Tier 2 `RedisClusterClient` + `{tenantId}` 해시 태그 슬롯별 `MGET` + `CONNECTION_TYPE_DISCOVERY`/`PRIMARY` 필터, `ReentrantLock.tryLock` 락 호송 차단, `MGET` 단일 왕복 조회.\n  - `CentralValkeyGenerationCoordinator`: Fail-Open 기간 미전파 바닥값 복구(`pendingGenerationFloors`), Valkey 재기동 `0->1` 오염 차단(`putIfGenerationMatches` 조건부 Lua + `knownMinimumGenerations` + 영속 PG `cache_versions`), 손상된 JSON 자가 복구 퇴출.\n  - `ClosedMonthSummaryService`: 단일 읽기 트랜잭션 내 `closedThroughDate` 원자 재검증(동시 재개방 TOCTOU 차단) + `5,000`건 상한 초과 시 캐시 우회(`558`건 월 무음 절단 해소) + 결정적 3열 정렬.\n- **잔여 백로그**:\n  - 실제 Google Cloud Platform `Tier 1` / `Tier 2` 관리형 Memorystore for Valkey + Cloud CDN 앞단 장기 Soak 실부하 측정.\n\n---\n\n### 02. 동시성 제어 · 잠금 순서 · 트랜잭션 격리 전략 (`P0`)\n\n- **왜 필요한가**: 복식부기 정산 원장에서 누진 로열티 구간 계산, 부분 환불, 회계 기간 마감, 외부 회계 전표 발행이 동시에 일어나면 쓰기 스큐(Write Skew), 교착 상태(Deadlock), 커넥션 풀 자기 교착(Pool Self-Deadlock)이 발생할 수 있다.\n- **관통 계층**: `L4 JVM 가상 스레드(Virtual Thread) · Spring @Transactional · HikariCP` -> `L5 분산 캐시/외부 연동` -> `L6 PostgreSQL MVCC · 행/권고 잠금`.\n- **현재 상태와 공백**:\n  - `TIERED_PROGRESSIVE` `stores` 행 `FOR NO KEY UPDATE`, `REPEATABLE READ` 대사 스냅샷, 아웃박스 `FOR UPDATE SKIP LOCKED`, 낙관적 잠금 `@Version`은 구현되어 있다.\n  - **공백**: ① `HikariCP pool=4` 환경에서 `REQUIRES_NEW` 중첩 트랜잭션이 외부 트랜잭션 커넥션을 잡은 채 두 번째 커넥션을 대기하는 풀 자기 교착 전수 감사 미완료, ② Java 25 가상 스레드에서 `synchronized` 내부 입출력으로 인한 캐리어 스레드 고정(Pinning) 실측 미완료, ③ 다중 테이블 잠금 획득 전역 순서 불변식(Lock Ordering Contract) 문서화 및 교착 재시도 정책 분리 미완료.\n- **추후 작업 백로그**:\n  - `docs/specs/CONCURRENCY_AND_LOCKING_STRATEGY.md` 작성: 트랜잭션 경계별 격리 수준, 잠금 획득 순서(`tenant -> accounting_period -> store -> order -> outbox`), `lock_timeout` · `statement_timeout` 예산 표 고정.\n  - `REQUIRES_NEW` 전수 조사 및 `pool=4` 동시 요청 자기 교착 반례 테스트 추가.\n  - `-Djdk.tracePinnedThreads=full` 부하 실행으로 가상 스레드 고정 `0건` 검증 게이트 도입.\n- **1차 참고 문헌**: Martin Kleppmann *Designing Data-Intensive Applications (DDIA)* Ch. 7 (Transactions), PostgreSQL 18 공식 문서 *Concurrency Control (Ch. 13)*, *Java Concurrency in Practice*.\n\n---\n\n### 03. 멱등성 · 중복 제거 · 역순 이벤트 수렴 전략 (`P0`)\n\n- **왜 필요한가**: 배달 플랫폼 웹훅과 결제 게이트웨이 이벤트는 네트워크 재전송으로 중복 도착하거나, 취소·부분 환불 웹훅이 원본 승인 웹훅보다 먼저 도착(Out-of-Order)할 수 있다. 외부 회계 시스템 전송 역시 타임아웃 시 반영 여부를 알 수 없는 모호한 실패(Ambiguous Failure)를 만든다.\n- **관통 계층**: `L1 클라이언트 멱등 키` -> `L4 웹훅 수집·상태 전이 머신·Outbox 릴레이` -> `L5 외부 ERP` -> `L6 유일 제약(UNIQUE)·멱등 저장소`.\n- **현재 상태와 공백**:\n  - `Idempotency-Key`, `ON CONFLICT DO NOTHING`, 외부 정본 3자 대사, `Read-Before-Retry` 패턴은 적용되어 있다.\n  - **공백**: ① 승인 이벤트보다 취소·환불 이벤트가 선도착했을 때 보류 큐(Holding Buffer) 또는 단조 상태 머신(Monotonic State Machine) 수렴 규약 미정비, ② 멱등 키 저장소의 보관 기간(TTL)·페이로드 해시 불일치(`422/409`) 거절 규칙과 주기적 정리 작업 부재, ③ 영구 실패 아웃박스 독성 메시지(Poison Pill) 격리(Dead-Letter Queue)와 운영자 수동 재처리(Replay) 감사 로그 표준 미완성.\n- **추후 작업 백로그**:\n  - `docs/specs/IDEMPOTENCY_AND_EVENT_CONVERGENCE_STRATEGY.md` 작성: 상태 전이 다이어그램, 역순 이벤트 처리 규칙, 멱등 키 수명주기, `Read-Before-Retry` 계약 명세.\n  - 동일 주문에 대한 `[승인, 부분환불A, 부분환불B, 전체취소, 중복재전송]` 모든 순열(Permutation)을 주입해 최종 원장 합계 `0 KRW`·순정산액 일치를 검증하는 반례 테스트 추가.\n- **1차 참고 문헌**: *Stripe Idempotent Requests* (`references/docs/caching-strategy/`), *Adyen Idempotency*, *RFC 9110 §9.2.2*, *Enterprise Integration Patterns* (Idempotent Receiver · Dead Letter Channel).\n\n---\n\n### 04. 과부하 제어 · 역압 · 부하 차단 · 회복 탄력성 전략 (`P0`)\n\n- **왜 필요한가**: 트래픽 폭주나 하위 데이터베이스·외부 회계 지연 시 모든 요청을 끝까지 붙잡고 있으면 큐가 쌓여 전체 인스턴스가 연쇄 붕괴(Cascading Failure)한다. 특히 `HikariCP connection-timeout=1,000 ms`·`pool=4` 설정이 쓰기 폭주와 동시 실행될 때 정상 트래픽까지 동반 탈락하는지 실측 제어선이 필요하다.\n- **관통 계층**: `L1 클라이언트 백오프` -> `L2 Cloud Armor` -> `L3 프록시 타임아웃` -> `L4 속도 제한·병합·회로 차단기·벌크헤드` -> `L5 Valkey` -> `L6 DB 타임아웃·커넥션 풀`.\n- **현재 상태와 공백**:\n  - `ApiRateLimitFilter`, `Cloud Armor`, `InFlightReadCoalescer`, `Resilience4j` 회로 차단기/벌크헤드, `connection-timeout=1,000 ms` + 읽기 `statement_timeout=1,000 ms` -> `503 Retry-After: 2`가 구현되어 있다.\n  - **공백**: ① `ApiRateLimitFilter`가 단일 인스턴스 인메모리 버킷이라 `Cloud Run` 다중 인스턴스(`N`대)에서 허용량이 `N`배로 팽창하며, 신뢰 프록시 헤더(`X-Forwarded-For`) 경계 검증이 취약할 수 있음, ② 중요도별 부하 차단(예: 웹훅 원장 쓰기 최우선 보존 vs 대시보드·실험실 조회 우선 차단) 부재, ③ `connection-timeout=1,000 ms` 변경 이후 `k6` 쓰기 폭주(`pool=4`, `20 -> 200 RPS`) 재실측 미수행, ④ 클라이언트의 지터(Jitter) 없는 동시 재시도 폭풍 차단 규약 미정리.\n- **추후 작업 백로그**:\n  - `docs/specs/OVERLOAD_AND_RESILIENCE_STRATEGY.md` 작성: 계층별 타임아웃 예산 합산표(`Client > Proxy > API > Pool + Query`), 중요도 등급(`Critical / Standard / Sheddable`) 부하 차단 규칙, `Tier 1` 분산 속도 제한(Valkey 슬라이딩 윈도 또는 Cloud Armor 규칙) 설계.\n  - `pool=4` + `connection-timeout=1,000 ms` 조합 `k6` 쓰기·혼합·캐시 4종 재측정 및 적정 커넥션 예산 재조정.\n- **1차 참고 문헌**: *Google SRE Book Ch. 21 (Handling Overload)*, *Google SRE Book Ch. 22 (Addressing Cascading Failures)*, *AWS Builders' Library — Timeouts, Retries, and Backoff with Jitter*, *Release It! 2nd Ed.* (Stability Patterns).\n\n---\n\n### 05. 데이터 일관성 · 복제 지연 격리 · 읽기/쓰기 분리 전략 (`P1`)\n\n- **왜 필요한가**: `Tier 2` 확장 시 읽기 부하를 `Cloud SQL Read Pool`로 분산하면 비동기 복제 지연(Replication Lag) 때문에 방금 주문이나 회계 마감을 실행한 운영자가 직후 화면에서 구버전 데이터를 보는 Read-Your-Writes 위반이 발생한다.\n- **관통 계층**: `L1 UI 새로고침 모델` -> `L4 라우팅 데이터소스·트랜잭션 경계` -> `L5 중앙 Valkey` -> `L6 Cloud SQL Primary + Read Pool`.\n- **현재 상태와 공백**:\n  - Terraform `cloudsql.tf`에 `Tier 2` `postgres_read_pool` 리소스가 선언되어 있으나, 애플리케이션 `DataSource` 라우팅(`AbstractRoutingDataSource` 또는 전용 읽기 풀)이 연결되지 않아 실제 트래픽이 읽기 풀로 흐르지 않는다.\n  - `DDIA Ch. 12`의 적시성(Timeliness: 조회·리포트)과 무결성(Integrity: 원장·대사·마감) 경계에 따른 엔드포인트별 Primary 강제 vs Read Pool 허용 매트릭스가 코드로 강제되지 않았다.\n- **추후 작업 백로그**:\n  - `docs/specs/DATA_CONSISTENCY_AND_READ_WRITE_SPLIT_STRATEGY.md` 작성: 엔드포인트별 일관성 등급(`Strong/Primary`, `Session Read-Your-Writes`, `Bounded Stale Read Pool`), 복제 지연 임계치 초과 시 Primary 자동 폴백 규칙.\n  - 쓰기 트랜잭션 직후 테넌트/세션 단위로 일정 창(예: `3~5초`) 또는 LSN(Log Sequence Number) 추적으로 Primary 고정 라우팅 구현 및 통합 테스트 검증.\n- **1차 참고 문헌**: *DDIA* Ch. 5 (Replication — Reading Your Own Writes, Monotonic Reads) · Ch. 12 (Timeliness vs Integrity), Google Cloud SQL *Enterprise Plus Read Pools* 공식 문서.\n\n---\n\n### 06. 저장소 수명주기 · 파티셔닝 · 아카이브 · 무중단 스키마 진화 전략 (`P1`)\n\n- **왜 필요한가**: 정산 원장·웹훅 원문·감사 로그는 상법·국세기본법상 5~10년 보존 의무가 있어 무한 증가한다. 파티션 사전 생성 누락은 월초 첫 주문 실패로 직결되고, 잠금을 유발하는 스키마 변경(`ALTER TABLE` 배타 잠금)은 무중단 배포 중 장애를 일으킨다.\n- **관통 계층**: `L4 Flyway 마이그레이션·보존 배치` -> `L5 Cloud Storage Archive(콜드 저장소)` -> `L6 PostgreSQL 18 월별 RANGE 파티션·Autovacuum`.\n- **현재 상태와 공백**:\n  - `V9` 월별 `RANGE` 파티셔닝과 `scripts/sql_migration_guard.py` 기본 정적 가드가 존재한다.\n  - **공백**: ① 미래 3~6개월 파티션을 자동 사전 생성하고 누락 시 경보를 울리는 자동화 스케줄러 부재, ② 보존 기한 경과 파티션을 `DETACH PARTITION CONCURRENTLY`로 분리해 무결성 해시(`SHA-256`)와 함께 `GCS Archive`로 이관하는 아카이브 파이프라인 미구현, ③ 대형 테이블 `Autovacuum` 튜닝·데드 튜플 비율·트랜잭션 ID 소진(Wraparound) 모니터링 지표 부재, ④ 확장-수축(Expand-Contract) 3단계 무중단 마이그레이션 규약과 `N-1` 구버전 앱 호환 검증 미자동화.\n- **추후 작업 백로그**:\n  - `docs/specs/STORAGE_LIFECYCLE_AND_SCHEMA_EVOLUTION_STRATEGY.md` 작성: 데이터 분류별 핫(Hot 13개월)/웜(Warm 3년)/콜드(Cold 10년) 보존 정책, 월별 파티션 자동 관리 설계, 확장-수축 체크리스트.\n  - `sql_migration_guard.py` 강화: `NOT VALID` 없는 외래키·체크 제약 추가, `CONCURRENTLY` 없는 인덱스 생성, 기본값 없는 비널(`NOT NULL`) 열 추가 등 잠금 유발 DDL 정적 차단.\n- **1차 참고 문헌**: PostgreSQL 18 공식 문서 *Table Partitioning (§5.12)* · *Routine Vacuuming (§24.1)*, Pramod Sadalage & Scott Ambler *Refactoring Databases*, *Cloud Native Patterns*.\n\n---\n\n### 07. 다중 테넌트 격리 · 시끄러운 이웃 차단 · 테넌트 수명주기 전략 (`P1`)\n\n- **왜 필요한가**: B2B SaaS 환경에서 한 프랜차이즈 본사의 대량 웹훅이나 무거운 리포트 조회가 공유 데이터베이스 커넥션 풀·Valkey 메모리·API 스레드를 독점(Noisy Neighbor)하면 다른 정상 테넌트의 정산과 대시보드가 함께 멈춘다. 또한 행 수준 보안(`RLS`)이 단 한 경로라도 빠지면 타사 매출·정산 금액 유출 사고로 이어진다.\n- **관통 계층**: `L2 테넌트별 CDN 태그` -> `L4 테넌트 컨텍스트·공정 쿼터·캐시 키 네임스페이스` -> `L5 Valkey` -> `L6 PostgreSQL FORCE RLS`.\n- **현재 상태와 공백**:\n  - `PostgreSQL FORCE RLS`, `TenantTransactionExecutor`, 테넌트 네임스페이스 캐시 키, 테넌트 격리 통합 테스트가 구현되어 있다.\n  - **공백**: ① 모든 JDBC/JPA/jOOQ 진입점이 반드시 `TenantTransactionExecutor`를 경유하도록 강제하는 `ArchUnit` 및 DB 롤 권한(`NOBYPASSRLS`) 이중 검증 점검 필요, ② 테넌트별 동시 실행 수·속도 제한·캐시 바이트 공정 할당(Per-Tenant Fair Queuing / Quota) 미구현, ③ 테넌트 온보딩/일시 정지/해지 오프보딩(전체 데이터 아카이브 내보내기 + 개인정보 파기 증명) 워크플로 미정비.\n- **추후 작업 백로그**:\n  - `docs/specs/MULTI_TENANT_ISOLATION_STRATEGY.md` 작성: 풀(Pool) 모델에서 대형 엔터프라이즈 테넌트용 브리지/사일로(Silo) 승격 기준, 테넌트 공정 쿼터 설계, 오프보딩 파기 절차.\n  - 테넌트 A에 `200 RPS` 폭주를 주입하는 동안 테넌트 B의 `p95` 지연과 성공률이 SLO 이내로 유지되는지 확인하는 시끄러운 이웃(Noisy Neighbor) `k6` 시나리오 추가.\n- **1차 참고 문헌**: *SaaS Architecture Patterns* (AWS SaaS Factory — Silo/Pool/Bridge & Tenant Isolation), PostgreSQL 18 *Row Security Policies (§5.9)*.\n\n---\n\n### 08. 제로 트러스트 보안 · 인증/인가 · 키 회전 · 개인정보 보호 전략 (`P0`)\n\n- **왜 필요한가**: 정산 시스템은 재무 원장, 가맹점 정보, 웹훅 비밀키, 암호화 키를 다룬다. 암호 키·서명 키가 정적으로 고정되거나, 공개 `*.run.app` 엔드포인트가 `Cloud Armor`를 우회해 직접 호출될 수 있으면 방어 심층(Defense-in-Depth)이 무너진다.\n- **관통 계층**: `L1 HttpOnly 쿠키 · CSP Nonce` -> `L2 Cloud Armor WAF · TLS` -> `L3 Next.js 프록시` -> `L4 RS256 JWKS · TOTP · RBAC · AES-256-GCM · HMAC` -> `L5 Secret Manager / KMS` -> `L6 RLS · 감사 로그`.\n- **현재 상태와 공백**:\n  - `RS256` 다중 `JWKS`, `TOTP` 2단계 인증, `AES-256-GCM` 웹훅 비밀 암호화, `CSP Nonce`, `OWASP` 감사 조치 6건이 반영되어 있다.\n  - **공백**: ① `Tier 1/2` HTTPS 로드 밸런서 활성 시 `settlebook-web` `ingress`가 `INGRESS_TRAFFIC_ALL`로 열려 있으면 `*.run.app` 직접 호출로 `Cloud Armor` 우회 가능, ② `AES-256-GCM` 데이터 암호화 키·웹훅 `HMAC` 시크릿·`JWT` 서명 키의 무중단 이중 키 회전(Dual-Key Rotation) 및 재암호화(Re-encryption) 검증 절차 미완성, ③ 비밀번호 변경·권한 강등·계정 탈취 시 기존 액세스/리프레시 토큰 즉시 무효화(Revocation) 경계 점검 필요, ④ 비인증·관리자 엔드포인트 전체의 인가 경계 적대적 검증 루프 필요.\n- **추후 작업 백로그**:\n  - `docs/specs/ZERO_TRUST_SECURITY_AND_KEY_ROTATION_STRATEGY.md` 작성: 네트워크 인그레스 경계, 모든 비밀·키별 회전 주기·이중 유효 창·폐기 절차, 세션 철회 모델, 개인정보 수집·마스킹·파기 표.\n  - `Tier 1/2` 조건부 `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER` 적용 및 Terraform 테스트 추가, `HMAC`/`AES-GCM`/`JWKS` 이중 키 회전 자동 통합 테스트 구현.\n- **1차 참고 문헌**: *NIST SP 800-207 (Zero Trust Architecture)*, *NIST SP 800-57 (Key Management)*, *OWASP ASVS v4.0.3*, *OWASP API Security Top 10:2023*, *KISA 제로트러스트 가이드라인 2.0* (`references/docs/`).\n\n---\n\n### 09. 트래픽 라우팅 · 점진적 배포 · 카나리 · 기능 플래그 수명주기 전략 (`P2`)\n\n- **왜 필요한가**: 코드·인프라·데이터베이스 스키마 변경을 한 번에 100% 반영하면 결함이 전 고객에 즉시 전파된다. 반대로 기능 플래그와 배포 리비전을 정리하지 않고 방치하면 기술 부채와 상태 조합 폭발이 발생한다.\n- **관통 계층**: `L1 클라이언트 버전` -> `L2 Cloud CDN 정적 자산` -> `L3 Next.js` -> `L4 Cloud Run 리비전·OpenFeature` -> `L6 Flyway 스키마`.\n- **현재 상태와 공백**:\n  - [DEPLOYMENT_STRATEGY.md](../specs/DEPLOYMENT_STRATEGY.md)에 3계층 카나리(`1% -> 5% -> 25% -> 50%`), 자동 워치독, 블루-그린 전환, 10~20초 `prev-stable` 롤백이 정립되어 있다.\n  - **공백**: ① 배포 후 직전 리비전(`N-1`)으로 즉시 롤백해도 최신 Flyway 스키마(`N`)에서 깨지지 않음을 검증하는 CI 호환성 테스트 부재, ② `OpenFeature` 실험/기능 플래그의 소유자·만료일·자동 부채 경보(Stale Flag Cleanup) 규칙 부재, ③ 프론트엔드 신규 배포 직후 구버전 브라우저 탭이 구 청크(Chunk)를 요청할 때의 복구 UX(`ChunkLoadError` 대응) 검증 필요.\n- **추후 작업 백로그**:\n  - `docs/specs/DEPLOYMENT_STRATEGY.md` 보강 또는 `docs/specs/PROGRESSIVE_DELIVERY_AND_FLAG_LIFECYCLE.md` 분리: `N-1` 롤백 호환성 검증 단계, 플래그 수명주기(생성 -> 실험 -> 승격 -> 코드 정리 30일 상한) 정책 추가.\n- **1차 참고 문헌**: Martin Fowler *Feature Toggles*, *Continuous Delivery* (Jez Humble & David Farley), *Accelerate* (DORA).\n\n---\n\n### 10. 관찰 가능성 · 오류 예산 · 저소음 경보 · 분산 추적 전략 (`P1`)\n\n- **왜 필요한가**: 지표가 너무 많으면 경보 피로로 실제 장애를 놓치고, 추적 컨텍스트가 끊기면 \"왜 이 매장의 이 주문이 1.8초 걸렸는가\"를 원인 계층까지 역추적할 수 없다.\n- **관통 계층**: `L1 브라우저 오류·지연` -> `L2 CDN 적중 헤더` -> `L3 Next.js` -> `L4 Spring Boot Micrometer/OTel` -> `L5 Valkey·ERP` -> `L6 PostgreSQL pg_stat_statements`.\n- **현재 상태와 공백**:\n  - 3대 캐시/용량 제어 지표(`cache_fallthrough_ratio`, `db_saturation`, `shed_rate`), [SRE_OPERATIONS_STANDARD.md](SRE_OPERATIONS_STANDARD.md), `Cloud Monitoring` 경보가 구축되어 있다.\n  - **공백**: ① 브라우저(`L1`) -> Next.js(`L3`) -> API(`L4`) -> Outbox 비동기 재시도 -> 외부 시뮬레이터(`L5`)까지 단일 `W3C traceparent`로 이어지는 종단간 추적 회귀 테스트 미완료, ② `Google SRE Workbook Ch. 5` 기반 2창 다중 소진율 경보(Fast Burn 1h/5m Page + Slow Burn 6h/30m Ticket)의 Terraform 완전 구현 여부 점검 필요, ③ 구조화 로그에서 개인정보·토큰·웹훅 서명이 절대 출력되지 않음을 검증하는 자동 테스트 보강, ④ 고카디널리티(High-Cardinality) 라벨(예: `orderId`를 메트릭 태그에 넣는 실수) 정적 차단 필요.\n- **추후 작업 백로그**:\n  - `docs/specs/OBSERVABILITY_AND_ALERTING_STRATEGY.md` 작성: 메트릭 카디널리티 예산, `W3C Trace Context` 전파 계약, 경보 심각도별 호출(Page) vs 티켓(Ticket) 기준, 로그 보존·샘플링 비용 모델.\n  - 로그 민감정보 마스킹 자동 검증 및 `traceId` 종단간 전파 통합 테스트 추가.\n- **1차 참고 문헌**: *Google SRE Workbook Ch. 5 (Alerting on SLOs)*, Charity Majors et al. *Observability Engineering*, *W3C Trace Context Specification*, *OpenTelemetry Semantic Conventions*.\n\n---\n\n### 11. 재해 복구 · 백업 복원 검증 · 카오스 엔지니어링 전략 (`P1`)\n\n- **왜 필요한가**: 검증하지 않은 백업은 백업이 아니며, 정상 상태에서 통과한 아키텍처는 부분 장애(Partial Failure — Valkey 응답 지연, DB 일시 단절, ERP 503 폭주) 시 예상치 못한 재시도·교착·오염을 일으킨다.\n- **관통 계층**: `L4 회복 탄력성·Fail-Open` -> `L5 Valkey·외부 ERP` -> `L6 Cloud SQL PITR·다중 존 HA`.\n- **현재 상태와 공백**:\n  - `scripts/run_cloudsql_restore_drill.py` 1회 라이브 `PITR` 실측(`485.8초`), `PR #108` Google Cloud Pub/Sub 원시 웹훅 내구 버퍼(A안, [ADR-0014](../adr/0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md)), 실 Docker 3대 장애(Valkey·PostgreSQL 18·`settlebook-api`) 강제 종료 훈련 CLI(`scripts/run_outage_resilience_drills.py`, [`latest.json`](../reports/outage-drills/latest.json) `verdict=PASS` 3/3) 및 장애 대응 런북 2.5절 유즈케이스·시퀀스 다이어그램([incident-response.md](../runbooks/incident-response.md))을 구축했다.\n  - **잔여 공백**: ① `PITR` 복원 직후 데이터 무결성(복식부기 합계 `0 KRW`, 마지막 커밋 시점 대조) 자동 검증 단계 보강, ② 단일 리전 완전 장애 시 다중 리전 전환 의사결정선과 비용 경계 명세, ③ Valkey OOM·네트워크 지연(`tc`/`toxiproxy`)까지 확장한 정기 카오스 루프.\n- **추후 작업 백로그**:\n  - `docs/specs/DR_AND_CHAOS_ENGINEERING_STRATEGY.md` 작성: 분기별 `PITR` 복원 정합성 자동 검증 및 다중 리전 전환 기준 고정.\n- **1차 참고 문헌**: *Chaos Engineering* (Casey Rosenthal & Nora Jones), *Google SRE Book Ch. 17 (Testing for Reliability)*, *AWS Well-Architected Reliability Pillar*.\n\n---\n\n### 12. 비용 거버넌스 · FinOps · 양방향 탄력적 용량 확장 전략 (`P2`)\n\n- **왜 필요한가**: 클라우드 인프라가 트래픽 증가 시 자동으로 확장(Scale-Out/Up)만 되고 트래픽 감소 시 안전하게 축소(Scale-In/Down)되지 않으면 고정비가 누적된다. 반대로 비용만 줄이면 피크 시간대 SLO를 위반한다.\n- **관통 계층**: `L2 CDN 이그레스` -> `L4 Cloud Run 오토스케일` -> `L5 Valkey 계층` -> `L6 Cloud SQL 티어 · 모니터링 수집량`.\n- **현재 상태와 공백**:\n  - `capacity_tier` (`tier0/1/2`), `scripts/evaluate_capacity_tier.py`(히스테리시스 기반 양방향 승격/강등 판정기), `infra/terraform/check_cost_guardrails.py`, `Infracost` 연동이 구현되어 있다.\n  - **공백**: ① 주문 1,000건당·활성 테넌트 1곳당 단위 인프라 원가(Unit Economics) 산출 모델 부재, ② `Cloud Logging`·`Cloud Trace`·`NAT/Egress` 숨은 비용 상한선 및 알림 정책 미정비, ③ `evaluate_capacity_tier.py`를 실제 `Cloud Monitoring` 시계열 조회와 연결해 주간 용량-비용 리포트를 자동 생성하는 파이프라인 미연결.\n- **추후 작업 백로그**:\n  - `docs/specs/FINOPS_AND_ELASTIC_CAPACITY_STRATEGY.md` 작성: 단위 원가 공식, Fast Loop(초~분) vs Slow Loop(시간~일) 거버넌스, 숨은 클라우드 비용 차단 체크리스트.\n  - `ops-reports` 주간 리포트에 `evaluate_capacity_tier.py` 판정 결과와 단위 원가 추세 포함.\n- **1차 참고 문헌**: *Cloud FinOps 2nd Ed.* (J.R. Storment & Mike Fuller), *FinOps Foundation Framework*, *Google Cloud Architecture Framework — Cost Optimization*.\n\n---\n\n### 13. API 계약 진화 · 대량 조회 · 비동기 장시간 작업 · 스트리밍 전략 (`P2`)\n\n- **왜 필요한가**: 정산 시스템이 성장해 수십만 건의 월간 원장을 CSV/엑셀로 추출할 때 동기 HTTP 스트리밍으로 처리하면 프록시 타임아웃(`Cloud Run` 요청 상한)과 DB 읽기 커넥션을 장시간 점유해 다른 요청을 압박한다. 또한 외부 연동 클라이언트가 붙은 뒤에는 무통보 스키마 변경이 장애를 유발한다.\n- **관통 계층**: `L1 다운로드 UX` -> `L3 Next.js 프록시` -> `L4 API 버전·비동기 작업 큐` -> `L5 객체 스토리지(서명 URL)` -> `L6 DB 키셋 커서`.\n- **현재 상태와 공백**:\n  - `OpenAPI 3.1` 계약 스냅샷(`DtoContractGuardTest`), `RFC 9457 Problem Details`, 키셋 페이지네이션, CSV 전용 스트리밍 읽기(`15,000 ms`) 및 수식 주입 방어가 구현되어 있다.\n  - **공백**: ① PR 단계에서 기존 `OpenAPI` 대비 하위 호환성 파괴(필드 삭제·타입 변경·필수 조건 강화)를 자동 탐지하는 Breaking Change Diff 게이트 부재, ② 대량 정산서/CSV 추출을 비동기 작업(`202 Accepted` -> 작업 상태 폴링 -> 만료 서명 URL 다운로드)으로 전환하는 패턴 미구현, ③ 향후 가맹점·외부 ERP로 나가는 아웃바운드 웹훅의 서명·재시도·구독 해지 표준 미정비.\n- **추후 작업 백로그**:\n  - `docs/specs/API_EVOLUTION_AND_ASYNC_JOBS_STRATEGY.md` 작성: 버전 정책(Additive-Only 우선 vs `/v2` 분기 기준), 장시간 작업 비동기 계약(`202` + `Location` + `Retry-After`), 대량 내보내기 아키텍처.\n  - `OpenAPI` 호환성 검사 스크립트 추가 및 대량 내보내기 비동기 프로토타입 설계.\n- **1차 참고 문헌**: *Google AIP (API Improvement Proposals — AIP-151 Long-Running Operations, AIP-158 Pagination, AIP-180 Backwards Compatibility)*, *RFC 9457*, *Stripe API Versioning*.\n\n---\n\n### 14. 프론트엔드 렌더링 · 번들 분할 · 상태 동기화 · 웹 바이탈 전략 (`P2`)\n\n- **왜 필요한가**: 정산·대사 대시보드가 커질수록 초기 JavaScript 번들 크기와 하이드레이션 비용이 커져 첫 화면 표시(`LCP`)와 입력 반응성(`INP`)이 악화된다. 또한 서버 상태와 클라이언트 상태가 뒤섞이면 새로고침·테넌트 전환·세션 만료 시 잘못된 테넌트의 구버전 수치가 화면에 잠시 노출될 수 있다.\n- **관통 계층**: `L1 브라우저 렌더링·메모리·웹 바이탈` -> `L2 Cloud CDN 정적 번들` -> `L3 Next.js 16 SSR/Proxy` -> `L4 API 응답 헤더`.\n- **현재 상태와 공백**:\n  - `/login` 분리, `Bulletproof React` 피처 구조(`ADR-0008`), `SnapshotRefreshControl` 3초 쿨다운, 정적 자산 `CDN` 업로드 워크플로가 구축되어 있다.\n  - **공백**: ① CI에서 페이지별 초기 JS 번들 크기(예: First Load JS 상한)와 `Lighthouse` / Core Web Vitals(`LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1`)를 자동 계측·차단하는 게이트 부재, ② 테넌트 스위처 전환 및 로그아웃 시 메모리 내 조회 상태 즉시 비우기(Zero Cross-Tenant Flash) 검증 보강, ③ 네트워크 단절·`503 Retry-After`·`401` 세션 만료 시 사용자 입력 보존 및 일관 복구 전략 문서화 미완료.\n- **추후 작업 백로그**:\n  - `docs/specs/FRONTEND_PERFORMANCE_AND_STATE_STRATEGY.md` 작성: 렌더링 경계(정적/공개 vs 인증 대시보드), 코드 분할 예산, 서버 상태 동기화·오류 복구 표준, Core Web Vitals 게이트.\n  - Playwright 기반 실측 프로파일링(번들 크기, 콜드 하이드레이션, `LCP`/`CLS`, 테넌트 전환 시 구데이터 미노출) 자동화 추가.\n- **1차 참고 문헌**: *web.dev Core Web Vitals (`LCP`, `INP`, `CLS`)*, *Next.js Production Checklist & Caching*, *Bulletproof React*.\n\n---\n\n### 15. 반증 · 반례 탐색 · 변이 검증 · 성능 회귀 자동화 전략 (`P1`)\n\n- **왜 필요한가**: \"정상 시나리오가 통과한다\"는 사실은 \"치명적 반례가 없다\"는 증거가 되지 못한다. 경계 조건 조합, 동시성 인터리빙, 인덱스 미사용 쿼리 실행 계획 퇴행, 커넥션 풀 시간 초과 변화는 반증 중심의 자동화 루프가 없으면 배포 이후에야 드러난다.\n- **관통 계층**: `L1~L6` 전체(도메인 코어 -> API -> 데이터베이스 실행 계획 -> 캐시 -> 인프라 Terraform -> 클라우드 런타임).\n- **현재 상태와 공백**:\n  - `ArchUnit 54규칙`(+ 시뮬레이터 8규칙), `Cycle 5` 5대 고급 검증 기법(`jqwik` 속성·`ActionChain` 상태 머신·메타모픽 MR-1~6 + `fast-check` v5 프론트엔드 속성 검증 + `PITest 94%(임계치 90%)` + 실 PostgreSQL 18 7테이블 롤백/배리어 동시성/ERP `[503, 504-커밋후타임아웃, 200]`·Valkey 장애 주입), `Cycle 6` **차분·증분 테스팅**(독립 BigDecimal·집합 오라클 3,000+건, `2026_11->2026_12` 파티션 경계 PostgreSQL 18 SQL 차분 대조, 15단계 증분 델타 `f(S_t)-f(S_{t-1})` + 스크래치 10컬럼 동치 + k-분할 vs 일괄 환불 쌍둥이 동치, 프론트엔드 연도 경계·실존 달력 차분/증분 검증 및 운영 결함 4건 봉쇄), `k6` 부하 스크립트 3종, `anatomy/` 반증 해부도가 구축되어 있다.\n  - **공백**: ① 핵심 조회 쿼리(`Ledger`, `DailySettlement`, `Reconciliation`, `ClosedMonth`)의 `EXPLAIN (ANALYZE, BUFFERS)` 실행 계획 회귀 차단, ② `k6` 기준선 자동 비교 게이트.\n- **추후 작업 백로그**:\n  - `docs/specs/FALSIFICATION_AND_PERFORMANCE_GATE_STRATEGY.md` 작성: 4단계 반증 루프(정적 규칙 -> 속성 기반 반례 퍼징 -> 장애 주입 카오스 -> 실측 성능/실행 계획 회귀) 운영 규약.\n  - 백엔드 상태 머신 속성 기반 테스트, `EXPLAIN (ANALYZE, BUFFERS)` 플랜 회귀 테스트, `k6` 기준선 비교 게이트 순차 구축.\n- **1차 참고 문헌**: John Hughes *QuickCheck / Stateful Property-Based Testing*, Brendan Gregg *Systems Performance 2nd Ed.* (USE Method · Flame Graphs), *Code Complete 2nd Ed.* (Defensive Programming & Testing).\n\n---\n\n## 5. 전략별 신규 문서 작성 규칙 (승격 기준)\n\n향후 위 2~15번 전략 중 하나를 착수할 때는 [CACHING_STRATEGY.md](../specs/CACHING_STRATEGY.md)와 동일한 품질 기준을 적용해 아래 5종 산출물을 세트로 완성한다.\n\n1. **전략 정본 문서 (`docs/specs/<STRATEGY_NAME>.md`)**: `Why · How(L1~L6 흐름도) · Verify(정량 기준표) · Limit(적용 경계와 대가)` 4단 구조 + 1차 표준·도서·공식 문서 근거 연결(`docs/` 루트 평탄 배치 금지, `UNCLASSIFIED_ROOT_DOC` 게이트 강제).\n2. **아키텍처 결정 기록 (`docs/adr/NNNN-*.md`)**: 복수 대안 비교와 채택·기각 사유 기록.\n3. **정적·동적 불변식 게이트**: `ArchUnit` 또는 정적 가드 + 반례 재현 자동 테스트.\n4. **기계 실측 수치**: `k6`, `EXPLAIN (ANALYZE, BUFFERS)`, 카오스 주입, 또는 실 클라우드/컨테이너 검증 로그.\n5. **색인 및 정합성 통과**: [`docs/README.md`](../README.md) 색인 등록 및 `docsync check --strict .` · `source-header lint --strict .` 통과."
     },
     {
       "id": "pillar-adr-0001",

@@ -146,6 +146,7 @@ _EXPECTED_DATASET_KEYS: frozenset[str] = frozenset({
     "counts",
     "verification_summary",
     "ops_summary",
+    "use_case_onboarding",
     "experiments",
     "architecture_layers",
     "anatomy_chapters",
@@ -155,8 +156,10 @@ _EXPECTED_DATASET_KEYS: frozenset[str] = frozenset({
     "tech_stack",
 })
 _TRACKED_STATIC_TEXT_IDS: frozenset[str] = frozenset({
+    "nav-onboarding",
     "nav-experiments",
     "nav-anatomy",
+    "heading-onboarding-slices",
     "heading-experiments",
     "heading-anatomy",
     "hero-openapi-paths",
@@ -178,6 +181,11 @@ _TRACKED_STATIC_TEXT_IDS: frozenset[str] = frozenset({
     "openapi-ops-count",
     "tech-total-count",
     "tech-domain-count",
+    "onboarding-pill-all",
+    "onboarding-pill-business",
+    "onboarding-pill-runtime",
+    "onboarding-pill-ops",
+    "onboarding-pill-policy",
     "exp-count-all",
     "exp-count-concurrency",
     "exp-count-database",
@@ -769,6 +777,106 @@ def _build_experiment_evidence_map(
     }
 
 
+def _load_use_case_onboarding(repository_root: Path) -> dict[str, Any]:
+    catalog = _load_json_dict(repository_root / "docs" / "specs" / "use-cases" / "catalog.json")
+    actors = [dict(actor) for actor in catalog.get("actors", []) if isinstance(actor, dict)]
+    personas = [dict(persona) for persona in catalog.get("reader_personas", []) if isinstance(persona, dict)]
+    viewpoints = sorted(
+        (dict(viewpoint) for viewpoint in catalog.get("viewpoints", []) if isinstance(viewpoint, dict)),
+        key=lambda item: int(item.get("order", 0)),
+    )
+    slices: list[dict[str, Any]] = []
+    unique_tables: set[str] = set()
+    unique_workflows: set[str] = set()
+    unique_routes: set[str] = set()
+    for raw_slice in sorted(
+        (item for item in catalog.get("slices", []) if isinstance(item, dict)),
+        key=lambda item: int(item.get("order", 0)),
+    ):
+        slug = str(raw_slice.get("slug", ""))
+        doc_path = f"docs/specs/slices/{slug}.md"
+        slice_markdown = ""
+        doc_file = repository_root / doc_path
+        if doc_file.is_file():
+            slice_markdown = _strip_yaml_frontmatter(
+                sanitize_public_text(doc_file.read_text(encoding="utf-8"))
+            ).strip()
+        code_file_links = [
+            {
+                "path": str(code_path),
+                "basename": Path(str(code_path)).name,
+                "github_url": f"{BLOB_BASE}/{code_path}",
+            }
+            for code_path in raw_slice.get("code_files", [])
+        ]
+        canonical_doc_links = [
+            {
+                "path": str(target_doc),
+                "basename": Path(str(target_doc)).name,
+                "github_url": f"{BLOB_BASE}/{target_doc}",
+            }
+            for target_doc in raw_slice.get("canonical_docs", [])
+        ]
+        unique_tables.update(str(table) for table in raw_slice.get("tables", []))
+        unique_workflows.update(str(workflow) for workflow in raw_slice.get("workflows", []))
+        unique_routes.update(str(route) for route in raw_slice.get("frontend_routes", []))
+        slices.append({
+            **raw_slice,
+            "path": doc_path,
+            "github_url": f"{BLOB_BASE}/{doc_path}",
+            "code_file_links": code_file_links,
+            "canonical_doc_links": canonical_doc_links,
+            "markdown": slice_markdown,
+        })
+
+    return {
+        "catalog_path": "docs/specs/use-cases/catalog.json",
+        "catalog_github_url": f"{BLOB_BASE}/docs/specs/use-cases/catalog.json",
+        "hub_path": "docs/specs/slices/README.md",
+        "hub_github_url": f"{BLOB_BASE}/docs/specs/slices/README.md",
+        "tla_spec_path": "formal/tla/PubSubOutboxVoucherProtocol.tla",
+        "tla_spec_github_url": f"{BLOB_BASE}/formal/tla/PubSubOutboxVoucherProtocol.tla",
+        "z3_verifier_path": "scripts/verify_formal_invariants_z3.py",
+        "z3_verifier_github_url": f"{BLOB_BASE}/scripts/verify_formal_invariants_z3.py",
+        "actors": actors,
+        "reader_personas": personas,
+        "viewpoints": viewpoints,
+        "slices": slices,
+        "coverage": {
+            "tables": len(unique_tables),
+            "workflows": len(unique_workflows),
+            "frontend_routes": len(unique_routes),
+            "actors": len(actors),
+            "personas": len(personas),
+            "viewpoints": len(viewpoints),
+            "slices": len(slices),
+        },
+        "formal_guarantees": [
+            {
+                "id": "reverse-coverage",
+                "tool": "sync_use_cases.py",
+                "badge": "100% 역방향 커버리지",
+                "detail": f"OpenAPI 76경로 · Flyway {len(unique_tables)}테이블 · 워크플로 {len(unique_workflows)}종 · 화면 {len(unique_routes)}종 미매핑 0건",
+                "command": "make use-cases-check",
+            },
+            {
+                "id": "z3-smt",
+                "tool": "Z3 5.5.0 SMT Solver",
+                "badge": "10/10 UNSAT 증명",
+                "detail": "SecurityConfig·18컨트롤러 85엔드포인트 RBAC 6정리 · 쿠폰 10,000 bps · 누진 로열티 · 회계 마감 · Tier 0 $10 가드",
+                "command": "python3 scripts/verify_formal_invariants_z3.py --check",
+            },
+            {
+                "id": "tla-tlc",
+                "tool": "TLA+ TLC v1.8.0",
+                "badge": "84,961상태 · 위반 0건",
+                "detail": "Pub/Sub 원시 버퍼 · 아웃박스 · Read-Before-Retry · 504 타임아웃 · 회계 마감 12,800 고유 상태 전수 탐색 + Java 추적 검증",
+                "command": "python3 scripts/verify_tla_protocol.py --check",
+            },
+        ],
+    }
+
+
 def _build_reference_pillar(repository_root: Path, pillar: Mapping[str, Any]) -> dict[str, Any]:
     entry = {key: val for key, val in pillar.items() if key != "embed_markdown"}
     entry["github_url"] = f"{BLOB_BASE}/{pillar['path']}"
@@ -788,6 +896,7 @@ def build_showcase_dataset(repository_root: Path) -> dict[str, Any]:
     api_version, openapi_paths_count, openapi_operations = _load_openapi_operations(repository_root)
     tech_domains, tech_stack = _load_tech_stack(repository_root)
     anatomy_chapters = _load_anatomy_chapters(repository_root)
+    use_case_onboarding = _load_use_case_onboarding(repository_root)
     evidence_map = _build_experiment_evidence_map(repository_root, verification_summary)
 
     experiments = [
@@ -808,6 +917,7 @@ def build_showcase_dataset(repository_root: Path) -> dict[str, Any]:
     ]
     reference_pillars = [_build_reference_pillar(repository_root, pillar) for pillar in REFERENCE_PILLAR_DEFINITIONS]
 
+    onboarding_cov = use_case_onboarding.get("coverage", {})
     counts = {
         **code_counts,
         "openapi_paths": openapi_paths_count,
@@ -817,6 +927,12 @@ def build_showcase_dataset(repository_root: Path) -> dict[str, Any]:
         "experiments": len(experiments),
         "anatomy_chapters": len(anatomy_chapters),
         "reference_pillars": len(reference_pillars),
+        "onboarding_actors": int(onboarding_cov.get("actors", 0)),
+        "onboarding_viewpoints": int(onboarding_cov.get("viewpoints", 0)),
+        "onboarding_slices": int(onboarding_cov.get("slices", 0)),
+        "flyway_tables": int(onboarding_cov.get("tables", 0)),
+        "workflows": int(onboarding_cov.get("workflows", 0)),
+        "frontend_routes": int(onboarding_cov.get("frontend_routes", 0)),
     }
     return {
         "schema_version": SCHEMA_VERSION,
@@ -829,6 +945,7 @@ def build_showcase_dataset(repository_root: Path) -> dict[str, Any]:
         "counts": counts,
         "verification_summary": verification_summary,
         "ops_summary": ops_summary,
+        "use_case_onboarding": use_case_onboarding,
         "experiments": experiments,
         "architecture_layers": architecture_layers,
         "anatomy_chapters": anatomy_chapters,
@@ -951,10 +1068,18 @@ def expected_static_html_fallbacks(reference_dataset: Mapping[str, Any]) -> dict
     def _count_operations(method_name: str) -> int:
         return sum(1 for item in operations if isinstance(item, Mapping) and item.get("method") == method_name)
 
+    onboarding = reference_dataset.get("use_case_onboarding", {})
+    onboarding_slices = onboarding.get("slices", []) if isinstance(onboarding, Mapping) else []
+
+    def _count_slices(viewpoint_id: str) -> int:
+        return sum(1 for item in onboarding_slices if isinstance(item, Mapping) and item.get("viewpoint") == viewpoint_id)
+
     monthly_net_usd = float(ops_summary.get("monthly_net_usd", 0.0))
     return {
+        "nav-onboarding": str(len(onboarding_slices)),
         "nav-experiments": str(counts.get("experiments", "")),
         "nav-anatomy": str(counts.get("anatomy_chapters", "")),
+        "heading-onboarding-slices": str(len(onboarding_slices)),
         "heading-experiments": str(counts.get("experiments", "")),
         "heading-anatomy": str(counts.get("anatomy_chapters", "")),
         "hero-openapi-paths": str(counts.get("openapi_paths", "")),
@@ -976,6 +1101,11 @@ def expected_static_html_fallbacks(reference_dataset: Mapping[str, Any]) -> dict
         "openapi-ops-count": str(counts.get("openapi_operations", "")),
         "tech-total-count": str(counts.get("tech_stack_total", "")),
         "tech-domain-count": str(counts.get("tech_domains", "")),
+        "onboarding-pill-all": str(len(onboarding_slices)),
+        "onboarding-pill-business": str(_count_slices("business")),
+        "onboarding-pill-runtime": str(_count_slices("runtime_data")),
+        "onboarding-pill-ops": str(_count_slices("operations_cicd")),
+        "onboarding-pill-policy": str(_count_slices("cross_cutting_policies")),
         "exp-count-all": str(len(experiments)),
         "exp-count-concurrency": str(_count_experiments("concurrency")),
         "exp-count-database": str(_count_experiments("database")),
