@@ -308,10 +308,314 @@
     return lineText.slice(charIndex);
   }
 
+  const SVG_NS = "http://www.w3.org/2000/svg";
+
+  function createSvgElement(tagName, attributes, textContent) {
+    const element = document.createElementNS(SVG_NS, tagName);
+    if (attributes) {
+      Object.keys(attributes).forEach(function (attrName) {
+        if (attributes[attrName] !== undefined && attributes[attrName] !== null) {
+          element.setAttribute(attrName, String(attributes[attrName]));
+        }
+      });
+    }
+    if (textContent !== undefined && textContent !== null) {
+      element.textContent = String(textContent);
+    }
+    return element;
+  }
+
+  function truncateSvgLabel(rawLabel, maxLength) {
+    const compact = String(rawLabel || "").replace(/\s+/g, " ").trim();
+    if (compact.length <= maxLength) {
+      return compact;
+    }
+    return compact.slice(0, Math.max(1, maxLength - 1)) + "…";
+  }
+
+  function parseMermaidSteps(mermaidText) {
+    const lines = String(mermaidText || "").split("\n");
+    const steps = [];
+    const seen = {};
+    lines.forEach(function (line) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.indexOf("flowchart") === 0 || trimmed.indexOf("sequenceDiagram") === 0 || trimmed.indexOf("participant ") === 0 || trimmed === "end" || trimmed.indexOf("alt ") === 0) {
+        return;
+      }
+      const seqMatch = trimmed.match(/^([A-Za-z0-9_]+)\s*-+>>?\s*([A-Za-z0-9_]+)\s*:\s*(.+)$/);
+      if (seqMatch) {
+        const label = seqMatch[1] + " → " + seqMatch[2] + ": " + seqMatch[3].trim();
+        if (!seen[label]) {
+          seen[label] = true;
+          steps.push(label);
+        }
+        return;
+      }
+      const nodeRegex = /[A-Za-z0-9_]+\s*(?:\["([^"]+)"\]|\{"([^"]+)"\})/g;
+      let match = nodeRegex.exec(trimmed);
+      while (match !== null) {
+        const extracted = (match[1] || match[2] || "").trim();
+        if (extracted && !seen[extracted]) {
+          seen[extracted] = true;
+          steps.push(extracted);
+        }
+        match = nodeRegex.exec(trimmed);
+      }
+    });
+    return steps.slice(0, 5);
+  }
+
+  function buildFlowSvgElement(steps, ariaLabel) {
+    const safeSteps = Array.isArray(steps) ? steps.slice(0, 5) : [];
+    if (safeSteps.length === 0) {
+      return null;
+    }
+    const count = safeSteps.length;
+    const boxWidth = 176;
+    const boxHeight = 56;
+    const gap = 28;
+    const padX = 12;
+    const padY = 12;
+    const totalWidth = padX * 2 + count * boxWidth + Math.max(0, count - 1) * gap;
+    const totalHeight = padY * 2 + boxHeight;
+
+    const svg = createSvgElement("svg", {
+      class: "slice-flow-svg",
+      viewBox: "0 0 " + totalWidth + " " + totalHeight,
+      role: "img",
+      "aria-label": ariaLabel || "시나리오 흐름 다이어그램",
+    });
+
+    safeSteps.forEach(function (stepText, index) {
+      const x = padX + index * (boxWidth + gap);
+      const y = padY;
+      const group = createSvgElement("g", { class: "svg-flow-step" });
+      group.appendChild(createSvgElement("rect", {
+        class: index === 0 ? "svg-flow-box svg-flow-box-start" : (index === count - 1 ? "svg-flow-box svg-flow-box-end" : "svg-flow-box"),
+        x: x,
+        y: y,
+        width: boxWidth,
+        height: boxHeight,
+        rx: 10,
+      }));
+      group.appendChild(createSvgElement("text", {
+        class: "svg-flow-index",
+        x: x + 10,
+        y: y + 17,
+      }, "STEP " + String(index + 1)));
+
+      const cleanText = truncateSvgLabel(stepText, 38);
+      const splitPoint = cleanText.length > 19 ? cleanText.lastIndexOf(" ", 20) : -1;
+      const line1 = splitPoint > 6 ? cleanText.slice(0, splitPoint) : cleanText.slice(0, 19);
+      const line2 = splitPoint > 6 ? cleanText.slice(splitPoint + 1) : (cleanText.length > 19 ? cleanText.slice(19) : "");
+      group.appendChild(createSvgElement("text", {
+        class: "svg-flow-label",
+        x: x + 10,
+        y: line2 ? y + 34 : y + 39,
+      }, truncateSvgLabel(line1, 20)));
+      if (line2) {
+        group.appendChild(createSvgElement("text", {
+          class: "svg-flow-label-sub",
+          x: x + 10,
+          y: y + 48,
+        }, truncateSvgLabel(line2, 22)));
+      }
+      svg.appendChild(group);
+
+      if (index < count - 1) {
+        const arrowStartX = x + boxWidth + 3;
+        const arrowEndX = x + boxWidth + gap - 4;
+        const midY = y + boxHeight / 2;
+        svg.appendChild(createSvgElement("line", {
+          class: "svg-flow-arrow",
+          x1: arrowStartX,
+          y1: midY,
+          x2: arrowEndX - 4,
+          y2: midY,
+        }));
+        svg.appendChild(createSvgElement("polygon", {
+          class: "svg-flow-arrowhead",
+          points: String(arrowEndX - 6) + "," + String(midY - 4) + " " + String(arrowEndX) + "," + String(midY) + " " + String(arrowEndX - 6) + "," + String(midY + 4),
+        }));
+      }
+    });
+    return svg;
+  }
+
+  function renderOnboardingSystemMap(onboarding) {
+    const mapContainer = document.getElementById("onboarding-system-map");
+    if (!mapContainer || !onboarding) {
+      return;
+    }
+    clearChildren(mapContainer);
+
+    const actors = Array.isArray(onboarding.actors) ? onboarding.actors : [];
+    const viewpoints = Array.isArray(onboarding.viewpoints) ? onboarding.viewpoints : [];
+    const coreNodes = [
+      { id: "core-edge", title: "L1~L3 Next.js 16 Edge Proxy", sub: "Nonce CSP · /sim 자격 제거 · 경로 탈출 차단", y: 66 },
+      { id: "core-pubsub", title: "L5 Google Cloud Pub/Sub 버퍼", sub: "원시 웹훅 내구 버퍼 (ADR-0014 · 무유실)", y: 158 },
+      { id: "core-api", title: "L4 Spring Boot 4.2 + Java 25", sub: "4단 보안 체인 · 단일 권위 캐시 · 1초 Fail-Fast", y: 250 },
+      { id: "core-data", title: "L6 PostgreSQL 18 (27테이블 · RLS)", sub: "월별 파티션 · 불변 원장 · 외부 회계 ERP", y: 342 },
+    ];
+
+    const svg = createSvgElement("svg", {
+      class: "system-map-svg",
+      viewBox: "0 0 1120 440",
+      role: "img",
+      "aria-label": "Settlebook 7대 액터, 런타임 코어, 4대 관점 인터랙티브 시스템 지도",
+    });
+
+    svg.appendChild(createSvgElement("text", { class: "svg-col-head", x: 24, y: 28 }, "1. 7대 액터 (클릭 필터)"));
+    svg.appendChild(createSvgElement("text", { class: "svg-col-head", x: 386, y: 28 }, "2. Settlebook 런타임 계층 (L1~L6)"));
+    svg.appendChild(createSvgElement("text", { class: "svg-col-head", x: 794, y: 28 }, "3. 4대 관점 · 12슬라이스 (클릭 필터)"));
+
+    const edgesLayer = createSvgElement("g", { class: "svg-edges-layer" });
+    svg.appendChild(edgesLayer);
+
+    const actorPositions = [];
+    actors.forEach(function (actor, idx) {
+      const y = 44 + idx * 54;
+      actorPositions.push({ actor: actor, x: 24, y: y, w: 284, h: 44 });
+    });
+
+    const vpPositions = [];
+    viewpoints.forEach(function (vp, idx) {
+      const y = 58 + idx * 92;
+      vpPositions.push({ vp: vp, x: 794, y: y, w: 302, h: 74 });
+    });
+
+    actorPositions.forEach(function (item, idx) {
+      const targetCore = coreNodes[Math.min(coreNodes.length - 1, Math.floor((idx * coreNodes.length) / Math.max(1, actorPositions.length)))];
+      const active = uiState.activeActorId === item.actor.id;
+      const x1 = item.x + item.w;
+      const y1 = item.y + item.h / 2;
+      const x2 = 386;
+      const y2 = targetCore.y + 34;
+      const cx = (x1 + x2) / 2;
+      edgesLayer.appendChild(createSvgElement("path", {
+        class: active ? "svg-edge svg-edge-active" : "svg-edge",
+        d: "M " + x1 + " " + y1 + " C " + cx + " " + y1 + ", " + cx + " " + y2 + ", " + x2 + " " + y2,
+      }));
+    });
+
+    vpPositions.forEach(function (item, idx) {
+      const sourceCore = coreNodes[Math.min(coreNodes.length - 1, idx)];
+      const active = uiState.activeViewpoint === item.vp.id;
+      const x1 = 386 + 332;
+      const y1 = sourceCore.y + 34;
+      const x2 = item.x;
+      const y2 = item.y + item.h / 2;
+      const cx = (x1 + x2) / 2;
+      edgesLayer.appendChild(createSvgElement("path", {
+        class: active ? "svg-edge svg-edge-active" : "svg-edge",
+        d: "M " + x1 + " " + y1 + " C " + cx + " " + y1 + ", " + cx + " " + y2 + ", " + x2 + " " + y2,
+      }));
+    });
+
+    coreNodes.forEach(function (coreItem, idx) {
+      const group = createSvgElement("g", { class: "svg-node svg-core-node" });
+      group.appendChild(createSvgElement("rect", {
+        class: "svg-box svg-box-core",
+        x: 386,
+        y: coreItem.y,
+        width: 332,
+        height: 68,
+        rx: 12,
+      }));
+      group.appendChild(createSvgElement("text", { class: "svg-node-title", x: 402, y: coreItem.y + 27 }, coreItem.title));
+      group.appendChild(createSvgElement("text", { class: "svg-node-sub", x: 402, y: coreItem.y + 49 }, coreItem.sub));
+      svg.appendChild(group);
+
+      if (idx < coreNodes.length - 1) {
+        svg.appendChild(createSvgElement("line", {
+          class: "svg-core-link",
+          x1: 552,
+          y1: coreItem.y + 68,
+          x2: 552,
+          y2: coreNodes[idx + 1].y,
+        }));
+      }
+    });
+
+    actorPositions.forEach(function (item) {
+      const isActive = uiState.activeActorId === item.actor.id;
+      const group = createSvgElement("g", {
+        class: isActive ? "svg-node svg-actor-node active" : "svg-node svg-actor-node",
+        tabindex: "0",
+        role: "button",
+        "aria-pressed": isActive ? "true" : "false",
+      });
+      group.appendChild(createSvgElement("rect", {
+        class: isActive ? "svg-box svg-box-actor active" : "svg-box svg-box-actor",
+        x: item.x,
+        y: item.y,
+        width: item.w,
+        height: item.h,
+        rx: 10,
+      }));
+      group.appendChild(createSvgElement("text", { class: "svg-node-title", x: item.x + 12, y: item.y + 19 }, truncateSvgLabel(item.actor.title, 26)));
+      group.appendChild(createSvgElement("text", { class: "svg-node-sub", x: item.x + 12, y: item.y + 35 }, truncateSvgLabel(item.actor.role_token + " · " + (item.actor.primary_slices || []).join(","), 34)));
+      function selectActor() {
+        uiState.activeActorId = uiState.activeActorId === item.actor.id ? null : item.actor.id;
+        uiState.activePersonaId = null;
+        uiState.activeViewpoint = "all";
+        syncViewpointPillStates();
+        renderOnboardingHub(onboarding);
+      }
+      group.addEventListener("click", selectActor);
+      group.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          selectActor();
+        }
+      });
+      svg.appendChild(group);
+    });
+
+    vpPositions.forEach(function (item) {
+      const isActive = uiState.activeViewpoint === item.vp.id;
+      const matchingCount = (onboarding.slices || []).filter(function (s) { return s.viewpoint === item.vp.id; }).length;
+      const group = createSvgElement("g", {
+        class: isActive ? "svg-node svg-vp-node active" : "svg-node svg-vp-node",
+        tabindex: "0",
+        role: "button",
+        "aria-pressed": isActive ? "true" : "false",
+      });
+      group.appendChild(createSvgElement("rect", {
+        class: isActive ? "svg-box svg-box-vp active" : "svg-box svg-box-vp",
+        x: item.x,
+        y: item.y,
+        width: item.w,
+        height: item.h,
+        rx: 12,
+      }));
+      group.appendChild(createSvgElement("text", { class: "svg-node-title", x: item.x + 14, y: item.y + 27 }, truncateSvgLabel(item.vp.title + " (" + matchingCount + ")", 28)));
+      group.appendChild(createSvgElement("text", { class: "svg-node-sub", x: item.x + 14, y: item.y + 50 }, truncateSvgLabel(item.vp.summary, 36)));
+      function selectViewpoint() {
+        uiState.activeViewpoint = uiState.activeViewpoint === item.vp.id ? "all" : item.vp.id;
+        uiState.activePersonaId = null;
+        uiState.activeActorId = null;
+        syncViewpointPillStates();
+        renderOnboardingHub(onboarding);
+      }
+      group.addEventListener("click", selectViewpoint);
+      group.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          selectViewpoint();
+        }
+      });
+      svg.appendChild(group);
+    });
+
+    mapContainer.appendChild(svg);
+  }
+
   function renderMarkdownSafe(container, markdownText, currentDocPath, isNested) {
     clearChildren(container);
     const lines = String(markdownText || "").split("\n");
     let isInCodeFence = false;
+    let fenceLanguage = "";
     let fenceIndentWidth = 0;
     let fenceTargetContainer = container;
     let fenceLines = [];
@@ -399,6 +703,7 @@
         flushTable();
         if (!isInCodeFence) {
           isInCodeFence = true;
+          fenceLanguage = trimmed.slice(3).trim().toLowerCase();
           fenceIndentWidth = indentWidth;
           fenceLines = [];
           const topList = listStack.length > 0 ? listStack[listStack.length - 1] : null;
@@ -409,10 +714,32 @@
             fenceTargetContainer = container;
           }
         } else {
-          const preNode = document.createElement("pre");
-          preNode.appendChild(createElement("code", "", fenceLines.join("\n")));
-          fenceTargetContainer.appendChild(preNode);
+          const fenceBody = fenceLines.join("\n");
+          if (fenceLanguage === "mermaid") {
+            const parsedSteps = parseMermaidSteps(fenceBody);
+            const flowSvg = buildFlowSvgElement(parsedSteps, "Mermaid 시나리오 흐름 시각화");
+            if (flowSvg) {
+              const visualWrap = createElement("div", "mermaid-svg-wrap");
+              visualWrap.appendChild(flowSvg);
+              const sourceDetails = createElement("details", "sample-details");
+              sourceDetails.appendChild(createElement("summary", "", "Mermaid 원본 구문 보기"));
+              const rawPre = document.createElement("pre");
+              rawPre.appendChild(createElement("code", "", fenceBody));
+              sourceDetails.appendChild(rawPre);
+              visualWrap.appendChild(sourceDetails);
+              fenceTargetContainer.appendChild(visualWrap);
+            } else {
+              const fallbackPre = document.createElement("pre");
+              fallbackPre.appendChild(createElement("code", "", fenceBody));
+              fenceTargetContainer.appendChild(fallbackPre);
+            }
+          } else {
+            const preNode = document.createElement("pre");
+            preNode.appendChild(createElement("code", "", fenceBody));
+            fenceTargetContainer.appendChild(preNode);
+          }
           isInCodeFence = false;
+          fenceLanguage = "";
           fenceIndentWidth = 0;
           fenceTargetContainer = container;
           fenceLines = [];
@@ -602,6 +929,7 @@
     if (!onboarding) {
       return;
     }
+    renderOnboardingSystemMap(onboarding);
     const formalBanner = document.getElementById("formal-verification-banner");
     if (formalBanner) {
       clearChildren(formalBanner);
@@ -765,6 +1093,13 @@
 
       card.appendChild(createElement("h4", "slice-title", sliceItem.title));
       card.appendChild(createElement("p", "slice-subtitle", sliceItem.subtitle));
+      const sliceSteps = parseMermaidSteps(sliceItem.mermaid_diagram);
+      const sliceFlowSvg = buildFlowSvgElement(sliceSteps, sliceItem.title + " 시나리오 흐름");
+      if (sliceFlowSvg) {
+        const flowWrap = createElement("div", "slice-flow-wrap");
+        flowWrap.appendChild(sliceFlowSvg);
+        card.appendChild(flowWrap);
+      }
       card.appendChild(createElement("p", "learning-summary", sliceItem.summary));
 
       const statRow = createElement("div", "chip-row");
