@@ -1,0 +1,1750 @@
+{
+  "schema_version": 1,
+  "standard_baseline": {
+    "principles_of_chaos": "references/docs/chaos-engineering/principles-of-chaos-engineering.md",
+    "chaos_toolkit_spec": "references/docs/chaos-engineering/chaos-toolkit-experiment-spec.md",
+    "google_sre_testing": "references/docs/chaos-engineering/google-sre-book-ch17-testing-reliability.md",
+    "google_sre_cascading_failures": "references/docs/chaos-engineering/google-sre-book-ch22-addressing-cascading-failures.md",
+    "aws_reliability_testing": "references/docs/chaos-engineering/aws-well-architected-reliability-testing.md",
+    "cncf_chaos_mesh": "references/docs/chaos-engineering/cncf-chaos-mesh-overview.md"
+  },
+  "updated_date": "2027-01-01",
+  "domains": [
+    {
+      "id": "infra-failure-packets",
+      "title": "1. 인프라 · 네트워크 · 실패 패킷 (Infrastructure & Failure Packets)",
+      "goal": "502/503/504 커밋 후 타임아웃, 절단·초대형·변조 실패 패킷, 역순·중복 폭주, Valkey·DB·WAS 강제 종료, 커넥션 풀 고갈에서도 무유실·무오염·0원 대사를 유지한다."
+    },
+    {
+      "id": "business-rulesets",
+      "title": "2. 비즈니스 룰셋 · 회계 불변식 (Business Rulesets & Financial Invariants)",
+      "goal": "누진 로열티 경계 경합, 규칙 버전 실시간 전환, 부분 환불 과다 청구, 회계 마감 이중 승인 TOCTOU, 독성 메시지·외부 정본 괴리에서 1원 오차도 허용하지 않는다."
+    },
+    {
+      "id": "user-behavior-security",
+      "title": "3. 사용자 행동 · 보안 적대적 시나리오 (User Behavior & Adversarial Security)",
+      "goal": "리프레시 토큰 재사용 폭주, 로그인 무차별 대입, 타 테넌트 BOLA·마지막 관리자 퇴출 경합, 이중 키 회전, 프론트엔드 연속 취소 경합을 방어한다."
+    },
+    {
+      "id": "service-ops-sre",
+      "title": "4. 서비스 운영 · SRE · 비용 가드레일 (Service Operations & SRE)",
+      "goal": "SLO 오류 예산 급소진, 카나리 1% 오류율 급증, OpenFeature A/B SRM·전환율 회귀, 파괴적 SQL·DEFAULT 파티션 오염, Terraform $10 비용 이탈을 자동 탐지·차단한다."
+    }
+  ],
+  "experiments": [
+    {
+      "id": "CHAOS-INF-01",
+      "domain": "infra-failure-packets",
+      "slices": ["B3", "O2", "P2"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/principles-of-chaos-engineering.md",
+        "references/docs/chaos-engineering/chaos-toolkit-experiment-spec.md",
+        "references/docs/chaos-engineering/google-sre-book-ch22-addressing-cascading-failures.md"
+      ],
+      "title": "External ERP HTTP 503 and Commit-Then-504 Timeout Read-Before-Retry Recovery",
+      "description": "Inject deterministic [503, 504-after-commit, 200] ERP fault schedules and verify Read-Before-Retry prevents duplicate external accounting vouchers.",
+      "tags": ["infra-failure-packets", "erp", "timeout", "read-before-retry"],
+      "contributions": {
+        "reliability": "high",
+        "integrity": "high",
+        "availability": "medium",
+        "security": "none"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 300,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "ERP voucher relay test harness and simulator chaos controller exist and start clean",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "deterministic-erp-fault-test-present",
+            "tolerance": true,
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_paths_exist",
+              "arguments": {
+                "paths": [
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/verification/DeterministicFaultAndConcurrencySimulationTest.java",
+                  "backend/external-simulator/src/main/java/com/settlebook/simulator/chaos/domain/ChaosControlState.java"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "inject-erp-503-and-commit-then-504",
+          "execution_tier": "full",
+          "provider": {
+            "type": "process",
+            "path": "./backend/gradlew",
+            "arguments": [
+              "-p",
+              "backend",
+              ":external-simulator:test",
+              "--tests",
+              "*ChaosControlStateTest*",
+              ":settlebook-api:test",
+              "--tests",
+              "*DeterministicFaultAndConcurrencySimulationTest*"
+            ],
+            "timeout": 240
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "reset-ephemeral-erp-fault-state",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "noop_ephemeral_rollback",
+            "arguments": {
+              "resource": "embedded-erp-http-server"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CHAOS-INF-02",
+      "domain": "infra-failure-packets",
+      "slices": ["B1", "R1", "P2"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/principles-of-chaos-engineering.md",
+        "references/docs/chaos-engineering/cncf-chaos-mesh-overview.md"
+      ],
+      "title": "Malformed, Oversized (>256 KiB), Tampered-HMAC, and Expired Webhook Failure Packets",
+      "description": "Inject truncated JSON, oversized payloads (>256 KiB), invalid HMAC-SHA256 signatures, expired replay timestamps, and path-injection platform codes to verify strict 400/401/413 rejection with zero partial database writes.",
+      "tags": ["infra-failure-packets", "webhook", "malformed-packet", "hmac", "413"],
+      "contributions": {
+        "reliability": "high",
+        "security": "high",
+        "integrity": "high"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 300,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "Webhook bounded body filter and failure-packet integration test are present",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "failure-packet-guard-and-test-present",
+            "tolerance": true,
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_paths_exist",
+              "arguments": {
+                "paths": [
+                  "backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/WebhookSignatureVerificationFilter.java",
+                  "backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/CachedBodyHttpServletRequest.java",
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/verification/ChaosFailurePacketAndRulesetIntegrationTest.java"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "inject-webhook-failure-packet-barrage",
+          "execution_tier": "full",
+          "provider": {
+            "type": "process",
+            "path": "./backend/gradlew",
+            "arguments": [
+              "-p",
+              "backend",
+              ":settlebook-api:test",
+              "--tests",
+              "*ChaosFailurePacketAndRulesetIntegrationTest.failurePacketBarrageRejectsMalformedOversizedAndTamperedWebhooksWithoutPartialWrites*"
+            ],
+            "timeout": 240
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "cleanup-ephemeral-testcontainer-state",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "noop_ephemeral_rollback",
+            "arguments": {
+              "resource": "testcontainers-postgres-webhook-table"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CHAOS-INF-03",
+      "domain": "infra-failure-packets",
+      "slices": ["B1", "B2", "R2"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/principles-of-chaos-engineering.md",
+        "references/docs/chaos-engineering/google-sre-book-ch17-testing-reliability.md"
+      ],
+      "title": "Out-of-Order Cancel Arrival, 8-Thread Duplicate Webhook Storm, and Mid-Transaction Rollback",
+      "description": "Inject out-of-order ORDER_CANCELLED before ORDER_COMPLETED, 8-thread duplicate webhook floods, and forced mid-transaction exceptions across 7 tables to verify atomic rollback and zero ledger corruption.",
+      "tags": ["infra-failure-packets", "out-of-order", "idempotency", "atomicity"],
+      "contributions": {
+        "integrity": "high",
+        "reliability": "high"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 300,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "Out-of-order and mid-transaction rollback tests exist",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "out-of-order-test-present",
+            "tolerance": true,
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_paths_exist",
+              "arguments": {
+                "paths": [
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/verification/ChaosFailurePacketAndRulesetIntegrationTest.java",
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/verification/DeterministicFaultAndConcurrencySimulationTest.java"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "inject-out-of-order-cancel-and-duplicate-storm",
+          "execution_tier": "full",
+          "provider": {
+            "type": "process",
+            "path": "./backend/gradlew",
+            "arguments": [
+              "-p",
+              "backend",
+              ":settlebook-api:test",
+              "--tests",
+              "*ChaosFailurePacketAndRulesetIntegrationTest.outOfOrderCancelAndConcurrentPartialRefundOverflowPreserveZeroKrwLedgerBalance*"
+            ],
+            "timeout": 240
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "cleanup-ephemeral-order-state",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "noop_ephemeral_rollback",
+            "arguments": {
+              "resource": "testcontainers-postgres-orders"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CHAOS-INF-04",
+      "domain": "infra-failure-packets",
+      "slices": ["B1", "B3", "O2", "P1"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/principles-of-chaos-engineering.md",
+        "references/docs/chaos-engineering/aws-well-architected-failure-management.md",
+        "references/docs/chaos-engineering/cncf-chaos-mesh-overview.md"
+      ],
+      "title": "Live Container and Process Kill: Valkey 8, PostgreSQL 18, and settlebook-api SIGKILL",
+      "description": "Force-stop Valkey 8 (Fail-Open 0 5xx), PostgreSQL 18 (HTTP 202 Pub/Sub durable buffer 5/5 recovery), and settlebook-api JVM (5/5 drain + 0 KRW 3-way reconciliation).",
+      "tags": ["infra-failure-packets", "docker-stop", "sigkill", "pubsub-buffer", "fail-open"],
+      "contributions": {
+        "availability": "high",
+        "reliability": "high",
+        "integrity": "high"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 360,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "Committed full-stack outage drill evidence records PASS with 0 KRW discrepancy",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "outage-drill-latest-evidence-pass",
+            "tolerance": true,
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_outage_drill_evidence",
+              "arguments": {
+                "report_path": "docs/reports/outage-drills/latest.json"
+              }
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "execute-or-verify-three-tier-outage-drills",
+          "execution_tier": "live-docker",
+          "fast_fallback": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "probe_outage_drill_evidence",
+            "arguments": {
+              "report_path": "docs/reports/outage-drills/latest.json"
+            }
+          },
+          "provider": {
+            "type": "process",
+            "path": "python3",
+            "arguments": [
+              "scripts/run_outage_resilience_drills.py",
+              "--output",
+              "docs/reports/outage-drills/latest.json"
+            ],
+            "timeout": 300
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "verify-no-dangling-outage-containers",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "noop_ephemeral_rollback",
+            "arguments": {
+              "resource": "ephemeral-outage-drill-stack"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CHAOS-INF-05",
+      "domain": "infra-failure-packets",
+      "slices": ["R1", "P1", "P2"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/google-sre-book-ch22-addressing-cascading-failures.md",
+        "references/docs/chaos-engineering/principles-of-chaos-engineering.md"
+      ],
+      "title": "HikariCP Pool Exhaustion (pool=4) and 1,000 ms Read Fail-Fast Shedding (503 Retry-After: 2)",
+      "description": "Saturate HikariCP connections and verify deterministic 503 Retry-After: 2 backpressure without pool self-deadlock or cascading timeouts.",
+      "tags": ["infra-failure-packets", "pool-exhaustion", "backpressure", "fail-fast"],
+      "contributions": {
+        "availability": "high",
+        "reliability": "high"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 300,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "Database saturation detector and pool exhaustion integration test are present",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "pool-saturation-guard-present",
+            "tolerance": true,
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_paths_exist",
+              "arguments": {
+                "paths": [
+                  "backend/settlebook-api/src/main/java/com/settlebook/api/kernel/DatabaseSaturationDetector.java",
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/PoolSaturationAndForwardedIpIntegrationTest.java",
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/RuntimeResilienceAndValkeyHardeningIntegrationTest.java"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "inject-hikari-pool-saturation",
+          "execution_tier": "full",
+          "provider": {
+            "type": "process",
+            "path": "./backend/gradlew",
+            "arguments": [
+              "-p",
+              "backend",
+              ":settlebook-api:test",
+              "--tests",
+              "*PoolSaturationAndForwardedIpIntegrationTest*",
+              "--tests",
+              "*DatabaseSaturationDetectorTest*"
+            ],
+            "timeout": 240
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "release-ephemeral-connection-holders",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "noop_ephemeral_rollback",
+            "arguments": {
+              "resource": "hikaricp-test-pool"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CHAOS-BIZ-01",
+      "domain": "business-rulesets",
+      "slices": ["B1", "B4", "R2"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/principles-of-chaos-engineering.md",
+        "references/docs/chaos-engineering/google-sre-book-ch17-testing-reliability.md"
+      ],
+      "title": "Progressive Royalty Tier Bracket Contention and Zero-One-KRW Cumulative Allocation Conservation",
+      "description": "Contend concurrent orders across TIERED_PROGRESSIVE royalty boundaries and verify exact integer conservation with 0 KRW drift.",
+      "tags": ["business-rulesets", "progressive-royalty", "zero-one-krw", "concurrency"],
+      "contributions": {
+        "integrity": "high",
+        "reliability": "high"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 300,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "Zero-One-KRW set-theoretic proof and progressive royalty experiment tests exist",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "royalty-proof-files-present",
+            "tolerance": true,
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_paths_exist",
+              "arguments": {
+                "paths": [
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/verification/ZeroOneKrwSetTheoreticProofTest.java",
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/ConcurrencyAndReconciliationExperimentTest.java"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "inject-progressive-tier-bracket-contention",
+          "execution_tier": "full",
+          "provider": {
+            "type": "process",
+            "path": "./backend/gradlew",
+            "arguments": [
+              "-p",
+              "backend",
+              ":settlebook-api:test",
+              "--tests",
+              "*ZeroOneKrwSetTheoreticProofTest*",
+              "--tests",
+              "*ConcurrencyAndReconciliationExperimentTest*"
+            ],
+            "timeout": 240
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "cleanup-ephemeral-royalty-ledger",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "noop_ephemeral_rollback",
+            "arguments": {
+              "resource": "ephemeral-progressive-store"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CHAOS-BIZ-02",
+      "domain": "business-rulesets",
+      "slices": ["B1", "B5", "P2"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/principles-of-chaos-engineering.md",
+        "references/docs/chaos-engineering/chaos-toolkit-experiment-spec.md"
+      ],
+      "title": "Live Settlement Rule Version Flip During Concurrent Delivery Webhook Ingestion",
+      "description": "Activate a new immutable settlement rule version concurrently with a 6-thread delivery webhook burst to verify zero deadlocks, atomic per-order rule binding, and exact debit==credit balance.",
+      "tags": ["business-rulesets", "rule-version", "concurrency", "ledger-balance"],
+      "contributions": {
+        "integrity": "high",
+        "reliability": "high"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 300,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "Rule version concurrency test and TenantRuleService advisory locking exist",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "rule-version-chaos-test-present",
+            "tolerance": true,
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_paths_exist",
+              "arguments": {
+                "paths": [
+                  "backend/settlebook-api/src/main/java/com/settlebook/api/settlement/application/TenantRuleService.java",
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/verification/ChaosFailurePacketAndRulesetIntegrationTest.java"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "inject-concurrent-rule-version-flip",
+          "execution_tier": "full",
+          "provider": {
+            "type": "process",
+            "path": "./backend/gradlew",
+            "arguments": [
+              "-p",
+              "backend",
+              ":settlebook-api:test",
+              "--tests",
+              "*ChaosFailurePacketAndRulesetIntegrationTest.concurrentRuleVersionActivationDuringWebhookBurstPreservesAtomicRuleApplicationAndBalancedLedger*"
+            ],
+            "timeout": 240
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "cleanup-ephemeral-rule-versions",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "noop_ephemeral_rollback",
+            "arguments": {
+              "resource": "ephemeral-rule-version-tenant"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CHAOS-BIZ-03",
+      "domain": "business-rulesets",
+      "slices": ["B2", "B4"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/principles-of-chaos-engineering.md",
+        "references/docs/chaos-engineering/google-sre-book-ch17-testing-reliability.md"
+      ],
+      "title": "6-Thread Concurrent Partial Refund Overflow and Midnight-Crossing Business Date Consistency",
+      "description": "Race 6 concurrent partial refunds exceeding order net amount and verify strict 409/400 rejection, exact remaining balance conservation, and midnight cutoff date idempotency.",
+      "tags": ["business-rulesets", "partial-refund", "overflow", "midnight-cutoff"],
+      "contributions": {
+        "integrity": "high",
+        "reliability": "high"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 300,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "Partial refund integration and property tests exist",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "partial-refund-tests-present",
+            "tolerance": true,
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_paths_exist",
+              "arguments": {
+                "paths": [
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/OrderSearchPartialRefundAndCsvIntegrationTest.java",
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/order/domain/PartialRefundCalculatorTest.java"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "inject-concurrent-partial-refund-overflow",
+          "execution_tier": "full",
+          "provider": {
+            "type": "process",
+            "path": "./backend/gradlew",
+            "arguments": [
+              "-p",
+              "backend",
+              ":settlebook-api:test",
+              "--tests",
+              "*OrderSearchPartialRefundAndCsvIntegrationTest*",
+              "--tests",
+              "*PartialRefundCalculatorTest*"
+            ],
+            "timeout": 240
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "cleanup-ephemeral-refund-state",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "noop_ephemeral_rollback",
+            "arguments": {
+              "resource": "ephemeral-refund-ledger"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CHAOS-BIZ-04",
+      "domain": "business-rulesets",
+      "slices": ["B4", "B5"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/principles-of-chaos-engineering.md",
+        "references/docs/chaos-engineering/google-sre-book-ch17-testing-reliability.md"
+      ],
+      "title": "Accounting Period Close TOCTOU and Dual-Approval Separation-of-Duties Violation Injection",
+      "description": "Inject same-user maker-checker self-approval and post-close backdated rule/order writes, verified both in Spring Boot Testcontainers and exhaustive formal model checking.",
+      "tags": ["business-rulesets", "period-close", "dual-approval", "toctou"],
+      "contributions": {
+        "integrity": "high",
+        "security": "high"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 300,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "Accounting period dual-approval tests and Z3 period invariant prover exist",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "period-close-guards-present",
+            "tolerance": true,
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_paths_exist",
+              "arguments": {
+                "paths": [
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/accounting/application/AccountingPeriodDualApprovalTest.java",
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/AccountingPeriodAndExternalReconIntegrationTest.java",
+                  "scripts/verify_formal_invariants_z3.py"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "inject-period-close-toctou-and-self-approval",
+          "execution_tier": "full",
+          "provider": {
+            "type": "process",
+            "path": "./backend/gradlew",
+            "arguments": [
+              "-p",
+              "backend",
+              ":settlebook-api:test",
+              "--tests",
+              "*AccountingPeriodDualApprovalTest*",
+              "--tests",
+              "*AccountingPeriodAndExternalReconIntegrationTest*"
+            ],
+            "timeout": 240
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "cleanup-ephemeral-accounting-periods",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "noop_ephemeral_rollback",
+            "arguments": {
+              "resource": "ephemeral-accounting-periods"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CHAOS-BIZ-05",
+      "domain": "business-rulesets",
+      "slices": ["B3", "B4"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/principles-of-chaos-engineering.md",
+        "references/docs/chaos-engineering/aws-well-architected-failure-management.md"
+      ],
+      "title": "Outbox Poison-Pill Dead-Letter Quarantine and 3-Way External Ground-Truth Discrepancy Injection (R1~R4)",
+      "description": "Inject permanent ERP rejection poison pills into outbox relay and inject external deletion, orphan vouchers, and net-zero offset cancellation illusions to guarantee DISCREPANCY_DETECTED.",
+      "tags": ["business-rulesets", "dead-letter", "reconciliation", "ground-truth"],
+      "contributions": {
+        "integrity": "high",
+        "reliability": "high"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 300,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "Outbox dead-letter safeguard and external reconciliation evaluator tests exist",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "dead-letter-and-recon-tests-present",
+            "tolerance": true,
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_paths_exist",
+              "arguments": {
+                "paths": [
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/outbox/application/OutboxAndSubscriberSafeguardTest.java",
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/reconciliation/application/ExternalReconciliationEvaluatorUnitTest.java"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "inject-poison-pill-and-r1-r4-reconciliation-faults",
+          "execution_tier": "full",
+          "provider": {
+            "type": "process",
+            "path": "./backend/gradlew",
+            "arguments": [
+              "-p",
+              "backend",
+              ":settlebook-api:test",
+              "--tests",
+              "*OutboxAndSubscriberSafeguardTest*",
+              "--tests",
+              "*ExternalReconciliationEvaluatorUnitTest*"
+            ],
+            "timeout": 240
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "cleanup-ephemeral-outbox-dlq",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "noop_ephemeral_rollback",
+            "arguments": {
+              "resource": "ephemeral-outbox-dlq"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CHAOS-USR-01",
+      "domain": "user-behavior-security",
+      "slices": ["B5", "R1", "P2"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/principles-of-chaos-engineering.md",
+        "references/docs/chaos-engineering/google-sre-book-ch17-testing-reliability.md"
+      ],
+      "title": "6-Thread Refresh-Token Reuse Storm, 0 ms Password Revocation, and Atomic MFA Backup Code Exhaustion",
+      "description": "Simulate concurrent stolen refresh-token replay and multi-thread MFA backup code race conditions to verify immediate session family revocation and single-use atomicity.",
+      "tags": ["user-behavior-security", "refresh-token", "mfa", "session-revocation"],
+      "contributions": {
+        "security": "high",
+        "reliability": "high"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 300,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "Session revocation and MFA atomic consumption security tests exist",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "session-revocation-tests-present",
+            "tolerance": true,
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_paths_exist",
+              "arguments": {
+                "paths": [
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/SecurityAndFinancialHardeningCycle2IntegrationTest.java",
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/OwaspTop10AdversarialSecurityIntegrationTest.java"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "inject-refresh-token-and-mfa-race-storm",
+          "execution_tier": "full",
+          "provider": {
+            "type": "process",
+            "path": "./backend/gradlew",
+            "arguments": [
+              "-p",
+              "backend",
+              ":settlebook-api:test",
+              "--tests",
+              "*SecurityAndFinancialHardeningCycle2IntegrationTest*"
+            ],
+            "timeout": 240
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "cleanup-ephemeral-auth-sessions",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "noop_ephemeral_rollback",
+            "arguments": {
+              "resource": "ephemeral-refresh-sessions"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CHAOS-USR-02",
+      "domain": "user-behavior-security",
+      "slices": ["R1", "P2"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/principles-of-chaos-engineering.md",
+        "references/docs/chaos-engineering/google-sre-book-ch22-addressing-cascading-failures.md"
+      ],
+      "title": "Brute-Force 5-Failure Account Lockout, Invalid TOTP Replay, and Percent-Encoded Rate-Limit Bypass",
+      "description": "Inject repeated invalid login attempts, invalid TOTP codes, and percent-encoded URL rate-limit evasion probes to confirm strict 423/401/429 enforcement.",
+      "tags": ["user-behavior-security", "brute-force", "totp", "rate-limit"],
+      "contributions": {
+        "security": "high",
+        "availability": "high"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 300,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "Rate-limit path normalizer and OWASP adversarial security tests exist",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "rate-limit-and-owasp-tests-present",
+            "tolerance": true,
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_paths_exist",
+              "arguments": {
+                "paths": [
+                  "backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/ApiRateLimitFilter.java",
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/security/infra/filter/RateLimitFilterTest.java",
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/OwaspTop10AdversarialSecurityIntegrationTest.java"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "inject-bruteforce-and-rate-limit-evasion",
+          "execution_tier": "full",
+          "provider": {
+            "type": "process",
+            "path": "./backend/gradlew",
+            "arguments": [
+              "-p",
+              "backend",
+              ":settlebook-api:test",
+              "--tests",
+              "*RateLimitFilterTest*",
+              "--tests",
+              "*OwaspTop10AdversarialSecurityIntegrationTest*"
+            ],
+            "timeout": 240
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "reset-ephemeral-rate-limit-buckets",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "noop_ephemeral_rollback",
+            "arguments": {
+              "resource": "ephemeral-rate-limit-buckets"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CHAOS-USR-03",
+      "domain": "user-behavior-security",
+      "slices": ["B5", "R1", "P2"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/principles-of-chaos-engineering.md",
+        "references/docs/chaos-engineering/google-sre-book-ch17-testing-reliability.md"
+      ],
+      "title": "Cross-Tenant BOLA Spoofing, FINANCE_VIEWER Write Escalation, Concurrent Last-Admin Deactivation, and CSV Formula Injection",
+      "description": "Inject cross-tenant X-Tenant-Id spoofing, concurrent deactivation of the final active TENANT_ADMIN, viewer write attempts, and spreadsheet formula payloads.",
+      "tags": ["user-behavior-security", "bola", "rbac", "last-admin", "csv-injection"],
+      "contributions": {
+        "security": "high",
+        "integrity": "high"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 300,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "Cross-tenant isolation and last-admin concurrency tests exist",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "bola-and-last-admin-tests-present",
+            "tolerance": true,
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_paths_exist",
+              "arguments": {
+                "paths": [
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/verification/ChaosFailurePacketAndRulesetIntegrationTest.java",
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/ComplianceHardeningIntegrationTest.java"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "inject-cross-tenant-bola-and-last-admin-race",
+          "execution_tier": "full",
+          "provider": {
+            "type": "process",
+            "path": "./backend/gradlew",
+            "arguments": [
+              "-p",
+              "backend",
+              ":settlebook-api:test",
+              "--tests",
+              "*ChaosFailurePacketAndRulesetIntegrationTest.crossTenantSpoofingBlockedAndConcurrentLastAdminDeactivationPreservesAtLeastOneActiveAdmin*"
+            ],
+            "timeout": 240
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "cleanup-ephemeral-rbac-fixtures",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "noop_ephemeral_rollback",
+            "arguments": {
+              "resource": "ephemeral-rbac-tenants"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CHAOS-USR-04",
+      "domain": "user-behavior-security",
+      "slices": ["B1", "B5", "P2"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/principles-of-chaos-engineering.md",
+        "references/docs/chaos-engineering/chaos-toolkit-experiment-spec.md"
+      ],
+      "title": "Zero-Downtime Dual-Key AES-256-GCM / HMAC-SHA256 Rotation and CWE-117 Log Injection",
+      "description": "Rotate tenant encryption and webhook HMAC secrets under active verification traffic while injecting CRLF log-forging sequences.",
+      "tags": ["user-behavior-security", "key-rotation", "aes-gcm", "hmac", "cwe-117"],
+      "contributions": {
+        "security": "high",
+        "availability": "high"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 300,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "Dual-key re-encryption service and rotation tests exist",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "dual-key-rotation-files-present",
+            "tolerance": true,
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_paths_exist",
+              "arguments": {
+                "paths": [
+                  "backend/settlebook-api/src/main/java/com/settlebook/api/security/application/SecretEnvelopeReencryptionService.java",
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/AdminConsoleAndSecretRotationIntegrationTest.java",
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/OwaspTop10AdversarialSecurityIntegrationTest.java"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "inject-dual-key-rotation-and-log-forging",
+          "execution_tier": "full",
+          "provider": {
+            "type": "process",
+            "path": "./backend/gradlew",
+            "arguments": [
+              "-p",
+              "backend",
+              ":settlebook-api:test",
+              "--tests",
+              "*AdminConsoleAndSecretRotationIntegrationTest*",
+              "--tests",
+              "*OwaspTop10AdversarialSecurityIntegrationTest*"
+            ],
+            "timeout": 240
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "cleanup-ephemeral-key-ring",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "noop_ephemeral_rollback",
+            "arguments": {
+              "resource": "ephemeral-secret-keyring"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CHAOS-USR-05",
+      "domain": "user-behavior-security",
+      "slices": ["B5", "R3", "P1"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/principles-of-chaos-engineering.md",
+        "references/docs/chaos-engineering/google-sre-book-ch17-testing-reliability.md"
+      ],
+      "title": "Frontend AbortController Request Storm, StrictMode Double-Mount, Tenant Switching Isolation, and Fail-Closed Proxy",
+      "description": "Execute frontend adversarial Vitest suites simulating rapid request cancellation, StrictMode re-mount races, tenant switch boundary isolation, and runtime proxy failure closure.",
+      "tags": ["user-behavior-security", "frontend", "abort-controller", "fail-closed-proxy"],
+      "contributions": {
+        "reliability": "high",
+        "security": "high"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 300,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "Frontend package and Vitest config exist",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "frontend-test-harness-present",
+            "tolerance": true,
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_paths_exist",
+              "arguments": {
+                "paths": [
+                  "frontend/package.json",
+                  "frontend/vitest.config.mts"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "run-frontend-adversarial-vitest-suite",
+          "execution_tier": "full",
+          "provider": {
+            "type": "process",
+            "path": "npm",
+            "arguments": [
+              "--prefix",
+              "frontend",
+              "run",
+              "test"
+            ],
+            "timeout": 240
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "cleanup-ephemeral-jsdom-state",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "noop_ephemeral_rollback",
+            "arguments": {
+              "resource": "vitest-jsdom-sandbox"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CHAOS-SRE-01",
+      "domain": "service-ops-sre",
+      "slices": ["O2", "P2"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/google-sre-book-ch17-testing-reliability.md",
+        "references/docs/chaos-engineering/google-sre-book-ch22-addressing-cascading-failures.md",
+        "references/docs/sla-sre-standards/google-sre-workbook-ch05-alerting-on-slos.md"
+      ],
+      "title": "Multi-Window SLO Error-Budget Fast-Burn (1h/5m 14.4x) and Slow-Burn (6h/30m 6x) Breach Injection",
+      "description": "Inject synthetic 5xx availability bursts into the dual-window SLO burn-rate evaluator and verify deterministic PAGE and TICKET alerts plus freeze verdict when 30-day error budget is exhausted.",
+      "tags": ["service-ops-sre", "slo", "error-budget", "burn-rate"],
+      "contributions": {
+        "availability": "high",
+        "reliability": "high"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 60,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "Baseline healthy availability (99.9%) produces zero burn-rate alerts",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "baseline-slo-burn-rate-healthy",
+            "tolerance": "OK",
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_slo_burn_rate_status",
+              "arguments": {
+                "slo_target_percent": 99.5,
+                "error_rate_1h_percent": 0.1,
+                "error_rate_5m_percent": 0.1,
+                "error_rate_6h_percent": 0.1,
+                "error_rate_30m_percent": 0.1
+              }
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "inject-slo-fast-and-slow-burn-faults",
+          "execution_tier": "fast",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "inject_slo_burn_rate_fault",
+            "arguments": {
+              "slo_target_percent": 99.5
+            }
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "clear-synthetic-slo-alert-state",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "noop_ephemeral_rollback",
+            "arguments": {
+              "resource": "synthetic-slo-burn-window"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CHAOS-SRE-02",
+      "domain": "service-ops-sre",
+      "slices": ["O2"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/google-sre-book-ch17-testing-reliability.md",
+        "references/docs/chaos-engineering/aws-well-architected-reliability-testing.md"
+      ],
+      "title": "Canary 1% Traffic Error-Rate Spike (3.5% > 1.0%) and Latency Regression Auto-Rollback Verdict",
+      "description": "Inject elevated canary 5xx error rates and p95 latency regression (>1,000 ms) into the progressive rollout evaluator and verify immediate ABORT_AND_ROLLBACK decision.",
+      "tags": ["service-ops-sre", "canary", "rollback", "progressive-delivery"],
+      "contributions": {
+        "availability": "high",
+        "reliability": "high"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 60,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "Healthy canary 1% probe passes promotion criteria",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "baseline-canary-healthy",
+            "tolerance": "PROMOTE",
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_canary_health_verdict",
+              "arguments": {
+                "error_rate_percent": 0.1,
+                "latency_p95_millis": 180.0
+              }
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "inject-canary-error-and-latency-spike",
+          "execution_tier": "fast",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "inject_canary_regression_fault",
+            "arguments": {
+              "injected_error_rate_percent": 3.5,
+              "injected_latency_p95_millis": 1800.0
+            }
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "restore-stable-100-percent-routing-simulation",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "noop_ephemeral_rollback",
+            "arguments": {
+              "resource": "simulated-canary-traffic-split"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CHAOS-SRE-03",
+      "domain": "service-ops-sre",
+      "slices": ["R3", "O2"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/principles-of-chaos-engineering.md",
+        "references/docs/chaos-engineering/chaos-toolkit-experiment-spec.md"
+      ],
+      "title": "OpenFeature A/B Sample Ratio Mismatch (62:38) and Conversion Regression Auto-Rollback",
+      "description": "Inject adversarial Sample Ratio Mismatch (SRM) and statistically significant conversion drop into scripts/evaluate_ab_guardrail.py and verify REGRESSION_DETECTED + ROLLBACK_TO_CONTROL.",
+      "tags": ["service-ops-sre", "ab-testing", "srm", "openfeature", "guardrail"],
+      "contributions": {
+        "reliability": "high",
+        "integrity": "medium"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 60,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "Balanced A/B control vs treatment report passes guardrail without rollback",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "baseline-ab-guardrail-pass",
+            "tolerance": false,
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_ab_guardrail_baseline",
+              "arguments": {}
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "inject-ab-srm-and-conversion-drop",
+          "execution_tier": "fast",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "inject_ab_srm_and_regression_fault",
+            "arguments": {}
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "restore-openfeature-control-allocation",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "noop_ephemeral_rollback",
+            "arguments": {
+              "resource": "simulated-openfeature-flag"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CHAOS-SRE-04",
+      "domain": "service-ops-sre",
+      "slices": ["R2", "O1"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/aws-well-architected-failure-management.md",
+        "references/docs/chaos-engineering/google-sre-book-ch17-testing-reliability.md"
+      ],
+      "title": "Destructive SQL Migration Blocking, DEFAULT Partition Isolation, and App-Role Least-Privilege Audit",
+      "description": "Inject destructive DDL statements (DROP TABLE / DROP COLUMN) in an isolated temp migration directory and verify static SQL guard rejection alongside PostgreSQL 18 partition/privilege tests.",
+      "tags": ["service-ops-sre", "sql-migration", "partition", "rls", "least-privilege"],
+      "contributions": {
+        "integrity": "high",
+        "security": "high",
+        "availability": "high"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 120,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "Production Flyway migrations and Cycle 3 partition/privilege test exist",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "migration-and-partition-audit-present",
+            "tolerance": true,
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_paths_exist",
+              "arguments": {
+                "paths": [
+                  "backend/settlebook-api/src/main/resources/db/migration/V1__init_settlement_ledger.sql",
+                  "backend/settlebook-api/src/test/java/com/settlebook/api/InfrastructureAndScaleCycle3IntegrationTest.java"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "inject-destructive-ddl-migration-fault",
+          "execution_tier": "fast",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "inject_destructive_sql_migration_fault",
+            "arguments": {}
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "remove-ephemeral-migration-tempdir",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "noop_ephemeral_rollback",
+            "arguments": {
+              "resource": "temp-sql-migration-sandbox"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CHAOS-SRE-05",
+      "domain": "service-ops-sre",
+      "slices": ["O1", "O2"],
+      "standard_refs": [
+        "references/docs/chaos-engineering/aws-well-architected-reliability-testing.md",
+        "references/docs/chaos-engineering/google-sre-book-ch17-testing-reliability.md"
+      ],
+      "title": "Terraform $10 Cost Guardrail Breach, Destructive Plan Safety Gate, and PITR Restore Integrity",
+      "description": "Mutate an isolated copy of infra/terraform (deploy_mode=gke, min_instance_count=1, db-custom-2-4096) and verify hard exit-code 1 rejection plus clean rollback.",
+      "tags": ["service-ops-sre", "terraform", "finops", "cost-guardrail", "pitr"],
+      "contributions": {
+        "cost_governance": "high",
+        "reliability": "high"
+      },
+      "controls": [
+        {
+          "name": "blast-radius-guard",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "enforce_blast_radius_guard",
+            "arguments": {
+              "allowed_environments": ["local-ephemeral", "ci-ephemeral"],
+              "prod_write_forbidden": true,
+              "max_duration_seconds": 120,
+              "abort_on_steady_state_failure": true
+            }
+          }
+        }
+      ],
+      "steady-state-hypothesis": {
+        "title": "Current infra/terraform passes offline $10 cost guardrail",
+        "probes": [
+          {
+            "type": "probe",
+            "name": "baseline-terraform-cost-guardrail-pass",
+            "tolerance": true,
+            "provider": {
+              "type": "python",
+              "module": "scripts.run_chaos_suite",
+              "func": "probe_terraform_cost_guardrail_baseline",
+              "arguments": {}
+            }
+          }
+        ]
+      },
+      "method": [
+        {
+          "type": "action",
+          "name": "inject-mutated-terraform-cost-breach",
+          "execution_tier": "fast",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "inject_terraform_cost_breach_fault",
+            "arguments": {}
+          }
+        }
+      ],
+      "rollbacks": [
+        {
+          "type": "action",
+          "name": "verify-real-terraform-untouched",
+          "provider": {
+            "type": "python",
+            "module": "scripts.run_chaos_suite",
+            "func": "probe_terraform_cost_guardrail_baseline",
+            "arguments": {}
+          }
+        }
+      ]
+    }
+  ]
+}
