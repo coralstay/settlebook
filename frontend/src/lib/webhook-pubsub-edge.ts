@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-28'
-// updated_date: '2026-12-28'
+// updated_date: '2027-01-01'
 // ---
 // [왜] PostgreSQL 또는 settlebook-api가 장애로 중단된 순간에도 배달 플랫폼 3사 웹훅을 유실하지 않으려면,
 //   DB·테넌트 비밀키에 의존하지 않는 무상태 엣지(settlebook-web)가 크기·시각·필수 헤더만 검증해 원문 바이트를 Pub/Sub에 즉시 보존해야 한다.
@@ -16,12 +16,19 @@
 // [한계] 테넌트별 HMAC-SHA256 비밀키 검증과 멱등 원장 반영은 장애 복구 후 settlebook-api 소비자가 원문 바이트로 최종 검증한다.
 
 import { randomUUID } from "node:crypto";
+import {
+  MAX_RAW_WEBHOOK_BODY_BYTES,
+  readBoundedRequestBodyBytes,
+  validateRawWebhookBodyBounds,
+} from "@/lib/webhook-body-reader";
 
-export const MAX_RAW_WEBHOOK_BODY_BYTES = 262_144;
+export { MAX_RAW_WEBHOOK_BODY_BYTES, readBoundedRequestBodyBytes };
 export const DEFAULT_MAX_CLOCK_SKEW_SECONDS = 300;
 export const DEFAULT_RAW_WEBHOOK_TOPIC = "settlebook.webhooks.raw";
 
 const ALLOWED_WEBHOOK_PLATFORMS = new Set(["BAEMIN_SIM", "COUPANG_EATS_SIM", "YOGIYO_SIM"]);
+const VALID_TENANT_CODE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{1,63}$/;
+const VALID_HMAC_SIGNATURE_PATTERN = /^v1=[0-9a-f]{64}$/;
 const METADATA_TOKEN_ENDPOINT =
   "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token";
 const TOKEN_REFRESH_MARGIN_MS = 60_000;
@@ -112,6 +119,16 @@ function nonBlankOrDefault(value: string | undefined, fallback: string): string 
   return trimmed.length > 0 ? trimmed : fallback;
 }
 
+function hasValidAuthHeaders(tenantCode: string, timestampHeader: string, signatureHeader: string): boolean {
+  return (
+    tenantCode !== "" &&
+    timestampHeader !== "" &&
+    signatureHeader !== "" &&
+    VALID_TENANT_CODE_PATTERN.test(tenantCode) &&
+    VALID_HMAC_SIGNATURE_PATTERN.test(signatureHeader)
+  );
+}
+
 function validatePlatformAndHeaders(
   input: RawWebhookValidationInput,
 ): { platformCode: string; tenantCode: string; timestampSeconds: number; signatureHeader: string } | RawWebhookProblem {
@@ -122,24 +139,14 @@ function validatePlatformAndHeaders(
   const tenantCode = trimOrEmpty(input.tenantHeader);
   const timestampHeader = trimOrEmpty(input.timestampHeader);
   const signatureHeader = trimOrEmpty(input.signatureHeader);
-  if (tenantCode === "" || timestampHeader === "" || signatureHeader === "") {
-    return problem(401, "unauthorized-webhook", "Unauthorized Webhook", "Missing required webhook authentication headers");
+  if (!hasValidAuthHeaders(tenantCode, timestampHeader, signatureHeader)) {
+    return problem(401, "unauthorized-webhook", "Unauthorized Webhook", "Missing or invalid webhook authentication headers");
   }
   const timestampSeconds = parseTimestampSeconds(timestampHeader);
   if (timestampSeconds === null) {
     return problem(401, "unauthorized-webhook", "Unauthorized Webhook", "Invalid webhook timestamp header");
   }
   return { platformCode, tenantCode, timestampSeconds, signatureHeader };
-}
-
-function validateBodyBounds(rawBodyBytes: Uint8Array): RawWebhookProblem | null {
-  if (rawBodyBytes.byteLength === 0) {
-    return problem(400, "empty-payload", "Invalid Request Payload", "Webhook request body must not be empty");
-  }
-  if (rawBodyBytes.byteLength > MAX_RAW_WEBHOOK_BODY_BYTES) {
-    return problem(413, "payload-too-large", "Payload Too Large", "Webhook request body exceeds 256 KiB limit");
-  }
-  return null;
 }
 
 export function validateRawWebhookRequest(input: RawWebhookValidationInput): RawWebhookValidationResult {
@@ -152,7 +159,7 @@ export function validateRawWebhookRequest(input: RawWebhookValidationInput): Raw
   if (Math.abs(receivedAtEpochSeconds - headerResult.timestampSeconds) > maxClockSkewSeconds) {
     return problem(401, "unauthorized-webhook", "Unauthorized Webhook", "Webhook timestamp outside allowed replay window");
   }
-  const bodyProblem = validateBodyBounds(input.rawBodyBytes);
+  const bodyProblem = validateRawWebhookBodyBounds(input.rawBodyBytes);
   if (bodyProblem !== null) {
     return bodyProblem;
   }

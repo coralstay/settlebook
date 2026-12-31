@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-28'
-// updated_date: '2026-12-28'
+// updated_date: '2027-01-01'
 // ---
 // [왜] settlebook-api나 PostgreSQL 장애 중 외부 웹훅이 /webhooks/{platform}/events로 유입될 때
 //   202 Accepted(BUFFERED), 401(누락 헤더), 503(Retry-After: 2, Pub/Sub 실패 시 Fail-Closed) 계약을 고정한다.
@@ -84,5 +84,23 @@ describe("POST /webhooks/[platform]/events stateless Pub/Sub buffer route", () =
     const response = await POST(request, { params: Promise.resolve({ platform: "coupang_eats_sim" }) });
     expect(response.status).toBe(503);
     expect(response.headers.get("retry-after")).toBe("2");
+  });
+
+  it("returns 413 immediately without buffering oversized payloads over 256 KiB", async () => {
+    const nowSeconds = Math.floor(Date.now() / 1_000);
+    const request = new NextRequest("http://localhost:3000/webhooks/baemin_sim/events", {
+      method: "POST",
+      headers: {
+        "content-length": "300000",
+        "x-settlebook-tenant": "DEMO_TENANT",
+        "x-settlebook-timestamp": String(nowSeconds),
+        "x-settlebook-signature": "v1=" + "d".repeat(64),
+      },
+      body: '{"eventId":"oversized-header"}',
+    });
+
+    const response = await POST(request, { params: Promise.resolve({ platform: "baemin_sim" }) });
+    expect(response.status).toBe(413);
+    expect(pubsubEdgeMocks.publishRawWebhookEnvelope).not.toHaveBeenCalled();
   });
 });

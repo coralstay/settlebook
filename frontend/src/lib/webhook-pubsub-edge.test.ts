@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-28'
-// updated_date: '2026-12-28'
+// updated_date: '2027-01-01'
 // ---
 // [왜] DB·WAS 장애 시 무상태 웹훅 엣지가 잘못된 플랫폼·헤더 누락·만료 타임스탬프·256 KiB 초과를 차단하고,
 //   유효 원문 바이트를 Pub/Sub 에뮬레이터 및 Cloud Run 메타데이터 OAuth2 경로로 정확히 적재하는지 검증한다.
@@ -74,22 +74,34 @@ describe("validateRawWebhookRequest", () => {
     expect(missingHeader.ok).toBe(false);
     if (!missingHeader.ok) expect(missingHeader.status).toBe(401);
 
+    const validSig = "v1=" + "a".repeat(64);
     const expiredSkew = validateRawWebhookRequest({
       platformParam: "YOGIYO_SIM",
       tenantHeader: "BRAND_A",
       timestampHeader: String(fixedNow - 301),
-      signatureHeader: "v1=abc",
+      signatureHeader: validSig,
       rawBodyBytes: sampleBody,
       receivedAtEpochSeconds: fixedNow,
     });
     expect(expiredSkew.ok).toBe(false);
     if (!expiredSkew.ok) expect(expiredSkew.status).toBe(401);
 
+    const invalidSignatureFormat = validateRawWebhookRequest({
+      platformParam: "BAEMIN_SIM",
+      tenantHeader: "BRAND_A",
+      timestampHeader: String(fixedNow),
+      signatureHeader: "v1=not-a-64-hex-digest",
+      rawBodyBytes: sampleBody,
+      receivedAtEpochSeconds: fixedNow,
+    });
+    expect(invalidSignatureFormat.ok).toBe(false);
+    if (!invalidSignatureFormat.ok) expect(invalidSignatureFormat.status).toBe(401);
+
     const emptyBody = validateRawWebhookRequest({
       platformParam: "BAEMIN_SIM",
       tenantHeader: "BRAND_A",
       timestampHeader: String(fixedNow),
-      signatureHeader: "v1=abc",
+      signatureHeader: validSig,
       rawBodyBytes: new Uint8Array(0),
       receivedAtEpochSeconds: fixedNow,
     });
@@ -100,7 +112,7 @@ describe("validateRawWebhookRequest", () => {
       platformParam: "BAEMIN_SIM",
       tenantHeader: "BRAND_A",
       timestampHeader: String(fixedNow),
-      signatureHeader: "v1=abc",
+      signatureHeader: validSig,
       rawBodyBytes: new Uint8Array(MAX_RAW_WEBHOOK_BODY_BYTES + 1),
       receivedAtEpochSeconds: fixedNow,
     });
