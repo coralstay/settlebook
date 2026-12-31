@@ -78,7 +78,7 @@ public class WebhookCredentialResolver {
 			return ResolutionResult.verified(tenant.getId(), tenant.getCode(), List.copyOf(candidatePlaintextSecrets));
 		} catch (RuntimeException decryptException) {
 			log.error("Rejected webhook: failed to decrypt active webhook secret tenantId={} platform={}: {}",
-				tenant.getId(), platformCode, decryptException.getMessage());
+				tenant.getId(), sanitizeForLog(platformCode), decryptException.getMessage());
 			return ResolutionResult.rejected("decrypt_failed", tenant.getId());
 		}
 	}
@@ -112,8 +112,15 @@ public class WebhookCredentialResolver {
 			candidatePlaintextSecrets.add(secretProtector.decrypt(previousEntity.getSecretKey()));
 		} catch (RuntimeException decryptException) {
 			log.warn("Skipped grace-window previous webhook secret due to decryption failure tenantId={} platform={}: {}",
-				tenantId, platformCode, decryptException.getMessage());
+				tenantId, sanitizeForLog(platformCode), decryptException.getMessage());
 		}
+	}
+
+	private static String sanitizeForLog(@Nullable String rawValue) {
+		if (rawValue == null) {
+			return "unknown";
+		}
+		return rawValue.replace('\r', '_').replace('\n', '_');
 	}
 
 	public record ResolutionResult(
