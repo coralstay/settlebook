@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-13'
-updated_date: '2026-12-24'
+updated_date: '2027-01-01'
 ---
 
 # `settlebook` 통합 레퍼런스 허브 (`/references`)
@@ -23,8 +23,9 @@ references/
 ├── sync_references.py            # Python 3 표준 라이브러리 기반 동기화 스크립트 (Git 추적)
 ├── books/
 │   └── curated-book-list.md      # ~/githubs/freeride 도서·논문·법령 선별 목록 및 마일스톤 매핑 (Git 추적)
-├── docs/                         # 공식 문서·표준·법령·KISA 가이드라인 201건 로컬 마크다운 스냅샷 (Git 추적)
-│   ├── README.md                 # 공식 문서 201건 전체 목차
+├── docs/                         # 공식 문서·표준·법령·KISA 가이드라인 209건 로컬 마크다운 스냅샷 (Git 추적)
+│   ├── README.md                 # 공식 문서 209건 전체 목차
+│   ├── chaos-engineering/        # 카오스 엔지니어링 공식 원칙·실험 명세·SRE/AWS/CNCF 원문 8건
 │   ├── caching-strategy/         # 브라우저~PostgreSQL 6계층·금융 API 근거·Valkey/CDN Key-Only 원문 45건
 │   └── http-rest-useful-patterns/ # PRG·HTTP/REST 실무 패턴·SEO/GEO 공식 원문 27건
 └── oss/                          # 오픈소스 소스코드 및 로컬 미러 (Git 제외, sync_references.py로 재현)
@@ -43,8 +44,9 @@ references/
 
 ## 3. 확정 기술 스택 · 표준 · 법령 · KISA 가이드라인 공식 스냅샷 (`docs/`)
 
-- 전체 201건 목차: [docs/README.md](docs/README.md)
+- 전체 209건 목차: [docs/README.md](docs/README.md)
 - 포함 영역:
+  - **카오스 엔지니어링 1차 표준 원문 (8건, `docs/chaos-engineering/`)**: `Principles of Chaos Engineering`(영문·한국어), `Chaos Toolkit` 오픈 API 실험 명세(`steady-state-hypothesis`·`method`·`rollbacks`·`controls`), `Google SRE Book Ch. 17/22`, `AWS Well-Architected Reliability Pillar`(`REL12`·장애 관리), `CNCF Chaos Mesh` 개요
   - **캐싱 전략 전용 및 금융 API 근거 원문 (45건, [docs/caching-strategy/README.md](docs/caching-strategy/README.md))**: `RFC 5861/6749/8246/9211/9213`, OpenID `FAPI 2.0`, UK Open Banking `v3.1.10`, Stripe Ledger·Idempotency, Square Books, Adyen Idempotency, MDN HTTP Caching, `bfcache`, OWASP `WSTG-ATHN-06`, Next.js 16 캐시·헤더·프록시, React 19 `cache`, Google Cloud CDN(`Cache-Tag`)·Fastly(`Surrogate-Key`)·Cloudflare(`Purge by Tags`)·Cloud Run·Memorystore Valkey·Cloud SQL 복제본, Valkey/Redis `CLIENT TRACKING`, Spring Framework 7·Spring Boot 4.2·Spring Security 7 캐시, Caffeine, Micrometer, Hibernate 1·2차 캐시, jOOQ, `pgjdbc`, PostgreSQL 18 `shared_buffers`·`pg_buffercache`·구체화 뷰·통계
   - **HTTP · REST 유용한 패턴 및 SEO/GEO (27건, [docs/http-rest-useful-patterns/README.md](docs/http-rest-useful-patterns/README.md))**: Post/Redirect/Get(`303`), `307`/`308`, 조건부 요청(`If-Match`/`ETag`), `RFC 5789/6585/6902/7240/7396/8594/9309/9745`, IETF `RateLimit`, Google AIP(`151/154/155/158/193`), Zalando REST 가이드라인, Google Search Central SEO 5종(`Redirects`, `HTTP Status Codes`, `Canonicalization`, `Crawl Budget`, `Robots Meta/X-Robots-Tag`), Sitemaps `0.9`, `llmstxt.org`
   - **확정 기술 스택 (66건)**: `Spring Boot 4.2`, `Spring Framework 7`, `Spring Security 7`, `Java 25`·`Gradle`, `PostgreSQL`, `jOOQ`·`Flyway`, `Resilience4j`·`Google Cloud Pub/Sub`, `Testcontainers`, `OpenTelemetry`·`Micrometer`·`Prometheus`·`k6`, `Google Cloud Platform`·`Argo CD`·`Helm`·`Terraform`·`GitHub Actions`, `Next.js`·`Vite`·`React`·`TypeScript`, `HTTP/REST RFC 15건` (`RFC 7538`·`9110`·`9111` 포함), `OWASP Top 10`
