@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-22'
-updated_date: '2026-12-24'
+updated_date: '2027-01-01'
 ---
 
 # ADR-0005: 모듈러 모놀리스(Modular Monolith) 4개 바운디드 컨텍스트 경계 및 실험 아키텍처
@@ -16,7 +16,7 @@ updated_date: '2026-12-24'
   - [ArchitectureBoundaryTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/ArchitectureBoundaryTest.java)
   - [UserAuthenticatedEvent.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/event/UserAuthenticatedEvent.java)
   - [TenantOnboardedEvent.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/kernel/event/TenantOnboardedEvent.java)
-  - [TenantDirectoryLookup.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/TenantDirectoryLookup.java)
+  - [TenantDirectoryLookup.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/domain/TenantDirectoryLookup.java)
   - [TenantDirectoryService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/admin/application/TenantDirectoryService.java)
   - [AuthService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/application/AuthService.java)
   - [TenantOnboardingService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/admin/application/TenantOnboardingService.java)
