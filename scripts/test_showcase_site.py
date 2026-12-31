@@ -132,6 +132,12 @@ class TestShowcaseSite(unittest.TestCase):
         self.assertEqual(payload["summary"]["counts"]["openapi_paths"], 76)
         self.assertEqual(payload["summary"]["counts"]["openapi_operations"], 82)
         self.assertEqual(payload["summary"]["counts"]["tech_stack_total"], 65)
+        self.assertEqual(payload["summary"]["counts"]["onboarding_actors"], 7)
+        self.assertEqual(payload["summary"]["counts"]["onboarding_viewpoints"], 4)
+        self.assertEqual(payload["summary"]["counts"]["onboarding_slices"], 12)
+        self.assertEqual(payload["summary"]["counts"]["flyway_tables"], 27)
+        self.assertEqual(payload["summary"]["counts"]["workflows"], 16)
+        self.assertEqual(payload["summary"]["counts"]["frontend_routes"], 14)
 
     def test_verify_site_artifacts_detects_dataset_drift_and_honors_allow_flag(self) -> None:
         mutated_dataset = build_showcase_dataset(REPOSITORY_ROOT)

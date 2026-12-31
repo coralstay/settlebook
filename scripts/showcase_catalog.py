@@ -259,6 +259,14 @@ ARCHITECTURE_LAYER_DEFINITIONS: tuple[dict[str, Any], ...] = (
 
 REFERENCE_PILLAR_DEFINITIONS: tuple[dict[str, Any], ...] = (
     {
+        "id": "pillar-slices-hub",
+        "badge": "액터 · 12개 수직 슬라이스",
+        "title": "액터·관점·수직 슬라이스 온보딩 허브 (catalog.json 단일 정본)",
+        "summary": "7대 액터, 5대 독자 5분 진입 경로, 4대 관점 12개 수직 슬라이스와 OpenAPI 76경로·Flyway 27테이블·워크플로 16종·화면 14종 100% 역방향 커버리지 정본.",
+        "path": "docs/specs/slices/README.md",
+        "embed_markdown": True,
+    },
+    {
         "id": "pillar-blueprint",
         "badge": "해부도 · 3단계 목표",
         "title": "00. 전체 파일 의존성 역추적 해부도 (1차 -> 2차 -> 3차 목표)",
