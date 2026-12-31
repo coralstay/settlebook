@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-25'
-# updated_date: '2026-12-27'
+# updated_date: '2027-01-01'
 # ---
 # [왜] Settlebook 정적 GitHub Pages 쇼케이스의 실측 실험 8종, 모듈 계층 6종, 핵심 설계 문서 목록을
 #   빌더 로직과 분리해 단일 정본으로 유지하고, 모든 참조 경로·명령어를 결정론적으로 감사한다.
@@ -119,7 +119,7 @@ EXPERIMENT_DEFINITIONS: tuple[dict[str, Any], ...] = (
             "python3 scripts/verify_caching_strategy_live.py --api-url http://127.0.0.1:18080 "
             "--web-url http://127.0.0.1:13000 --require-valkey"
         ),
-        "evidence_path": "docs/CACHING_STRATEGY.md",
+        "evidence_path": "docs/specs/CACHING_STRATEGY.md",
         "evidence_source": "caching_live",
     },
     {
@@ -154,7 +154,7 @@ EXPERIMENT_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "metrics_badge": "API -35.9% (11.01s) · Sim -49.8% (2.30s)",
         "command": "make rollout-status",
         "followup_command": "make pricing && make deploy-status",
-        "evidence_path": "docs/DEPLOYMENT_STRATEGY.md",
+        "evidence_path": "docs/specs/DEPLOYMENT_STRATEGY.md",
         "evidence_source": "java25_aot",
     },
     {
@@ -271,15 +271,23 @@ REFERENCE_PILLAR_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "badge": "6계층 캐싱 정본",
         "title": "전 계층(L1~L6) 단일 권위 캐싱 전략 및 실측 검증 명세서",
         "summary": "금융 API no-store 실측 근거, 단일 권위 계층(A안), 중앙 Valkey 단일 RTT MGET·사설 CA TLS·Cycle 1 전후 k6 실측 대조.",
-        "path": "docs/CACHING_STRATEGY.md",
+        "path": "docs/specs/CACHING_STRATEGY.md",
+        "embed_markdown": True,
+    },
+    {
+        "id": "pillar-zero-one-krw",
+        "badge": "집합론적 1원 오차 증명",
+        "title": "1원 오차 불허의 집합론적·정수 보존 증명 명세서",
+        "summary": "합계 비교 상쇄 착시(R3) 반례, 키 단위 차집합 대사 필요충분조건(MATCHED ⇔ P = L), 누적 정수 안분 1원 잔차 소거 및 3대 장애 무유실 증명.",
+        "path": "docs/specs/ZERO_ONE_KRW_PROOF.md",
         "embed_markdown": True,
     },
     {
         "id": "pillar-strategies-roadmap",
         "badge": "15대 횡단 전략 로드맵",
         "title": "전 계층(L1~L6) 시스템 아키텍처 전략 로드맵 (01~15)",
-        "summary": "캐싱 전략과 동등한 층위의 15대 시스템 전략(동시성·멱등성·과부하·일관성·보안·카오스·FinOps·프론트엔드·반증) 현황과 Cycle 1~6 해소 이력.",
-        "path": "docs/SYSTEM_STRATEGIES_ROADMAP.md",
+        "summary": "캐싱 전략과 동등한 층위의 15대 시스템 전략(동시성·멱등성·과부하·일관성·보안·카오스·FinOps·프론트엔드·반증) 현황과 Cycle 1~6·PR #106~#108 해소 이력.",
+        "path": "docs/reference/SYSTEM_STRATEGIES_ROADMAP.md",
         "embed_markdown": True,
     },
     {
@@ -315,11 +323,19 @@ REFERENCE_PILLAR_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "embed_markdown": True,
     },
     {
+        "id": "pillar-adr-0014",
+        "badge": "ADR-0014 · Pub/Sub 버퍼 · 장애 훈련",
+        "title": "Google Cloud Pub/Sub 원시 웹훅 버퍼(A안) 및 3대 장애 무유실 아키텍처",
+        "summary": "월 10 GiB 무료 구간($0.00/월) 엣지 원시 웹훅 Pub/Sub 선적재, 7일 보존·5회 DLT, Valkey·DB·WAS 강제 종료 0건 유실·0원 대사 실측.",
+        "path": "docs/adr/0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md",
+        "embed_markdown": True,
+    },
+    {
         "id": "pillar-sla",
         "badge": "SLA/SLO · 용량 계약",
         "title": "서비스 수준 계약(SLA)·목표(SLO) 및 6단계 스케일아웃 명세서",
         "summary": "99.5% 가용성 SLO, 오류 예산, 리틀의 법칙 기반 Tier 0/1/2 용량 한계 및 HikariCP 6단계 스케일아웃 임계치.",
-        "path": "docs/SLA_SLO_CONTRACT.md",
+        "path": "docs/reference/SLA_SLO_CONTRACT.md",
         "embed_markdown": False,
     },
     {
@@ -327,7 +343,7 @@ REFERENCE_PILLAR_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "badge": "서버리스 카나리 · 롤백",
         "title": "Cloud Run v2 3계층 카나리·50:50 A/B·블루-그린 배포 전략",
         "summary": "1->5->25->50->100% 단계 승격, 10초 비상 롤백, 비공개 Direct VPC Egress 및 $10 비용 가드레일 설계.",
-        "path": "docs/DEPLOYMENT_STRATEGY.md",
+        "path": "docs/specs/DEPLOYMENT_STRATEGY.md",
         "embed_markdown": False,
     },
     {

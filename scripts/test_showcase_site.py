@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-25'
-# updated_date: '2026-12-28'
+# updated_date: '2027-01-01'
 # ---
 # [왜] Settlebook GitHub Pages 정적 사이트와 반증 기반 코드베이스 해부 9장이
 #   OWASP ASVS 정적 웹 보안(엄격 CSP · 원시 HTML 주입 0건 · 외부 자원 0건 · allowlist 링크),
@@ -37,6 +37,7 @@ from build_site import render_data_js  # noqa: E402
 from site_data import (  # noqa: E402
     StaticHtmlAuditor,
     _check_anatomy_markdown_links,
+    _check_docs_root_classification,
     build_showcase_dataset,
     collect_codebase_counts,
     expected_static_html_fallbacks,
@@ -193,6 +194,17 @@ class TestShowcaseSite(unittest.TestCase):
             self.assertIn("BROKEN_ANATOMY_LINE_RANGE", finding_codes)
             self.assertIn("MISSING_INLINE_CODE_FILE", finding_codes)
             self.assertEqual(len(findings), 2)
+
+    def test_strict_docs_root_classification_blocks_unclassified_markdown(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            docs_dir = Path(temp_dir) / "docs"
+            docs_dir.mkdir(parents=True)
+            (docs_dir / "README.md").write_text("# Index\n", encoding="utf-8")
+            (docs_dir / "GUIDE.md").write_text("# Guide\n", encoding="utf-8")
+            (docs_dir / "ROGUE_MIXED_DOC.md").write_text("# Mixed\n", encoding="utf-8")
+            findings = _check_docs_root_classification(docs_dir)
+            self.assertEqual(len(findings), 1)
+            self.assertEqual(findings[0]["code"], "UNCLASSIFIED_ROOT_DOC")
 
 
 if __name__ == "__main__":
