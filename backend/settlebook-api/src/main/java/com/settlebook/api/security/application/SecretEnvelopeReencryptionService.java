@@ -55,24 +55,52 @@ public class SecretEnvelopeReencryptionService {
 		}
 		Instant executedAt = clock.instant();
 		return tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
-			int reencryptedWebhookSecrets = rewrapActiveWebhookSecrets(tenantId, targetProtector);
+			// Match TenantComplianceService global lock order:
+			// tenant-offboard -> admin-users -> users (ORDER BY id) -> tenant_webhook_secrets (ORDER BY createdAt, id)
+			// Prevents AB-BA 40P01 deadlock during concurrent tenant offboarding & key rotation.
+			tenantTransactionExecutor.acquireAdvisoryXactLock("tenant-offboard:" + tenantId);
+			tenantTransactionExecutor.acquireAdvisoryXactLock("admin-users:" + tenantId);
 			int reencryptedTotpSecrets = rewrapUserTotpSecrets(tenantId, targetProtector, executedAt);
+			int reencryptedWebhookSecrets = rewrapAllTenantWebhookSecrets(tenantId, targetProtector);
 			recordAuditIfChanged(tenantId, reencryptedWebhookSecrets, reencryptedTotpSecrets);
 			return new ReencryptionSummary(reencryptedWebhookSecrets, reencryptedTotpSecrets);
 		});
 	}
 
-	private int rewrapActiveWebhookSecrets(UUID tenantId, WebhookSecretProtector targetProtector) {
-		List<TenantWebhookSecretEntity> activeSecrets = webhookSecretRepository.findAllActiveForUpdateByTenantId(tenantId);
+	public int reencryptPlatformSuperAdminTotpSecrets(@NonNull WebhookSecretProtector targetProtector) {
+		if (!targetProtector.isEncryptionEnabled()) {
+			return 0;
+		}
+		Instant executedAt = clock.instant();
+		return tenantTransactionExecutor.executeSystemTransaction(() -> {
+			tenantTransactionExecutor.acquireAdvisoryXactLock("platform-super-admin-totp");
+			List<UserEntity> superAdmins = userRepository.findAllPlatformAdminsWithTotpForUpdate();
+			int updatedCount = 0;
+			for (UserEntity superAdmin : superAdmins) {
+				String currentEnvelope = superAdmin.getTotpSecretEncrypted();
+				if (currentEnvelope != null && targetProtector.needsReencryption(currentEnvelope)) {
+					superAdmin.rewrapTotpSecret(targetProtector.reencrypt(currentEnvelope), executedAt);
+					updatedCount += 1;
+				}
+			}
+			if (updatedCount > 0) {
+				userRepository.saveAllAndFlush(superAdmins);
+			}
+			return updatedCount;
+		});
+	}
+
+	private int rewrapAllTenantWebhookSecrets(UUID tenantId, WebhookSecretProtector targetProtector) {
+		List<TenantWebhookSecretEntity> allSecrets = webhookSecretRepository.findAllForUpdateByTenantId(tenantId);
 		int updatedCount = 0;
-		for (TenantWebhookSecretEntity secretEntity : activeSecrets) {
+		for (TenantWebhookSecretEntity secretEntity : allSecrets) {
 			if (targetProtector.needsReencryption(secretEntity.getSecretKey())) {
 				secretEntity.rewrapSecretKey(targetProtector.reencrypt(secretEntity.getSecretKey()));
 				updatedCount += 1;
 			}
 		}
 		if (updatedCount > 0) {
-			webhookSecretRepository.saveAllAndFlush(activeSecrets);
+			webhookSecretRepository.saveAllAndFlush(allSecrets);
 		}
 		return updatedCount;
 	}

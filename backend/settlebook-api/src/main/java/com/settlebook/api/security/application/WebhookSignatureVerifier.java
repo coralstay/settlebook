@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-28'
-// updated_date: '2026-12-28'
+// updated_date: '2027-01-01'
 // ---
 // [왜] settlebook-web 무상태 엣지는 데이터베이스와 테넌트 HMAC 비밀 키를 보유하지 않으므로,
 //   Google Cloud Pub/Sub에서 원시 웹훅을 소비하는 settlebook-api가 장애 복구 후 원문 바이트 기준 서명을 반드시 재검증해야 한다.
@@ -16,6 +16,7 @@
 
 package com.settlebook.api.security.application;
 
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -41,30 +42,43 @@ public class WebhookSignatureVerifier {
 			String reason = resolved.rejectionReason() != null ? resolved.rejectionReason() : "auth_failed";
 			return VerificationResult.rejected(reason, resolved.tenantId());
 		}
-		boolean isSignatureValid = hmacValidator.verifySignature(
-			resolved.plaintextSecret(),
-			timestampSeconds,
-			rawBodyBytes,
-			providedSignature
-		);
-		if (!isSignatureValid) {
-			return VerificationResult.rejected("invalid_signature", resolved.tenantId());
+		List<String> candidateSecrets = resolved.plaintextSecrets();
+		for (int keyIndex = 0; keyIndex < candidateSecrets.size(); keyIndex++) {
+			boolean isSignatureValid = hmacValidator.verifySignature(
+				candidateSecrets.get(keyIndex),
+				timestampSeconds,
+				rawBodyBytes,
+				providedSignature
+			);
+			if (isSignatureValid) {
+				return VerificationResult.verified(resolved.tenantId(), resolved.tenantCode(), keyIndex > 0);
+			}
 		}
-		return VerificationResult.verified(resolved.tenantId(), resolved.tenantCode());
+		return VerificationResult.rejected("invalid_signature", resolved.tenantId());
 	}
 
 	public record VerificationResult(
 		boolean isVerified,
 		@Nullable UUID tenantId,
 		@Nullable String tenantCode,
-		@Nullable String rejectionReason
+		@Nullable String rejectionReason,
+		boolean matchedGraceWindowKey
 	) {
-		static VerificationResult verified(UUID tenantId, String tenantCode) {
-			return new VerificationResult(true, tenantId, tenantCode, null);
+		public VerificationResult(
+			boolean isVerified,
+			@Nullable UUID tenantId,
+			@Nullable String tenantCode,
+			@Nullable String rejectionReason
+		) {
+			this(isVerified, tenantId, tenantCode, rejectionReason, false);
+		}
+
+		static VerificationResult verified(UUID tenantId, String tenantCode, boolean matchedGraceWindowKey) {
+			return new VerificationResult(true, tenantId, tenantCode, null, matchedGraceWindowKey);
 		}
 
 		static VerificationResult rejected(String rejectionReason, @Nullable UUID tenantId) {
-			return new VerificationResult(false, tenantId, null, rejectionReason);
+			return new VerificationResult(false, tenantId, null, rejectionReason, false);
 		}
 	}
 }
