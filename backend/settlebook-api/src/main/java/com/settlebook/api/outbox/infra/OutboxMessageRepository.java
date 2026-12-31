@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-25'
+// updated_date: '2027-01-01'
 // ---
 // [왜] DDD(OutboxMessage 도메인 규칙) + JPA(단건 상태/잠금/트랜잭션) + jOOQ(배치 집합 선점 쿼리)
 //   책임 분리를 일관 적용해 단건 상태 전이와 고동시성 배치 선점의 장점을 동시에 확보한다.
@@ -66,7 +66,7 @@ public class OutboxMessageRepository {
 			.from(OUTBOX_EVENTS)
 			.where(OUTBOX_EVENTS.STATUS.eq(OutboxStatus.PENDING.name()))
 			.and(OUTBOX_EVENTS.NEXT_ATTEMPT_AT.le(now))
-			.orderBy(OUTBOX_EVENTS.CREATED_AT.asc())
+			.orderBy(OUTBOX_EVENTS.CREATED_AT.asc(), OUTBOX_EVENTS.ID.asc())
 			.limit(batchSize)
 			.forUpdate()
 			.skipLocked() // ---- 1
