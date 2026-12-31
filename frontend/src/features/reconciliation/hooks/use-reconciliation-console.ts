@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2027-01-01'
 // ---
 // [왜] reconciliation/page.tsx에서 1계층 대사 이력 조회와 실행 상태 부수효과를 분리해
 //   페이지 컴포넌트를 3계층 탭·결과 시각화 렌더링에 집중시킨다.
@@ -16,7 +16,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient, type ReconciliationRunView } from "@/api/client";
 import { useAuth } from "@/features/auth";
 import { useStableAccessToken } from "@/hooks/use-stable-access-token";
@@ -24,6 +24,14 @@ import { toErrorMessage } from "@/lib/errors";
 import { formatKrw, todayKstIso } from "@/lib/format";
 
 export type ReconciliationTabId = "tier1" | "external" | "accounting";
+
+function isActiveRequest(
+  mountedRef: { readonly current: boolean },
+  requestSequenceRef: { readonly current: number },
+  requestSequence: number
+): boolean {
+  return mountedRef.current && requestSequence === requestSequenceRef.current;
+}
 
 export function useReconciliationConsole() {
   const { session, canWrite, notify } = useAuth();
@@ -35,57 +43,92 @@ export function useReconciliationConsole() {
   const [lastFetchedAt, setLastFetchedAt] = useState<string | null>(null);
 
   const accessTokenRef = useStableAccessToken(session?.accessToken);
-  const userId = session?.userId ?? null;
+  const mountedRef = useRef(true);
+  const requestSequenceRef = useRef(0);
+  const runInFlightRef = useRef(false);
+  const principalKey = session ? `${session.userId}:${session.tenantId ?? ""}` : null;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const loadRuns = useCallback(async () => {
     const accessToken = accessTokenRef.current;
     if (!accessToken) return;
+    const requestSequence = requestSequenceRef.current + 1;
+    requestSequenceRef.current = requestSequence;
     setLoading(true);
     try {
-      setReconciliationRuns(await apiClient.listReconciliations(accessToken));
-      setLastFetchedAt(new Date().toISOString());
+      const loadedRuns = await apiClient.listReconciliations(accessToken);
+      if (isActiveRequest(mountedRef, requestSequenceRef, requestSequence)) {
+        setReconciliationRuns(loadedRuns);
+        setLastFetchedAt(new Date().toISOString());
+      }
     } catch (error) {
-      notify("error", toErrorMessage(error, "대사 이력 조회에 실패했습니다."));
+      if (isActiveRequest(mountedRef, requestSequenceRef, requestSequence)) {
+        notify("error", toErrorMessage(error, "대사 이력 조회에 실패했습니다."));
+      }
     } finally {
-      setLoading(false);
+      if (isActiveRequest(mountedRef, requestSequenceRef, requestSequence)) {
+        setLoading(false);
+      }
     }
   }, [accessTokenRef, notify]);
 
   useEffect(() => {
-    if (!userId) return;
     const accessToken = accessTokenRef.current;
-    if (!accessToken) return;
+    if (!principalKey || !accessToken) return;
+    const requestSequence = requestSequenceRef.current + 1;
+    requestSequenceRef.current = requestSequence;
     let cancelled = false;
+    const isStillCurrent = () =>
+      !cancelled && isActiveRequest(mountedRef, requestSequenceRef, requestSequence);
     void apiClient
       .listReconciliations(accessToken)
       .then((loadedRuns) => {
-        if (!cancelled) {
+        if (isStillCurrent()) {
           setReconciliationRuns(loadedRuns);
           setLastFetchedAt(new Date().toISOString());
         }
       })
       .catch((error: unknown) => {
-        if (!cancelled) notify("error", toErrorMessage(error, "대사 이력 조회에 실패했습니다."));
+        if (isStillCurrent()) {
+          notify("error", toErrorMessage(error, "대사 이력 조회에 실패했습니다."));
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [accessTokenRef, userId, notify]);
+  }, [accessTokenRef, principalKey, notify]);
+
+  const formatReconciliationToast = (reconciliationResult: ReconciliationRunView) => ({
+    severity: reconciliationResult.status === "MATCHED" ? ("success" as const) : ("error" as const),
+    message: `${reconciliationResult.businessDate} 3자 대사 결과: ${reconciliationResult.status} (차액 ${formatKrw(reconciliationResult.discrepancyKrw)})`,
+  });
+
+  const resolveWritableToken = () =>
+    canWrite && !runInFlightRef.current ? (session?.accessToken ?? null) : null;
 
   async function runReconciliation() {
-    if (!session || !canWrite) return;
+    const accessToken = resolveWritableToken();
+    if (!accessToken) return;
+    runInFlightRef.current = true;
     setRunning(true);
     try {
-      const reconciliationResult = await apiClient.runReconciliation(session.accessToken, businessDate);
-      notify(
-        reconciliationResult.status === "MATCHED" ? "success" : "error",
-        `${reconciliationResult.businessDate} 3자 대사 결과: ${reconciliationResult.status} (차액 ${formatKrw(reconciliationResult.discrepancyKrw)})`
-      );
+      const reconciliationResult = await apiClient.runReconciliation(accessToken, businessDate);
+      if (mountedRef.current) {
+        const toast = formatReconciliationToast(reconciliationResult);
+        notify(toast.severity, toast.message);
+      }
       await loadRuns();
     } catch (error) {
-      notify("error", toErrorMessage(error, "3자 차액 대사 실행에 실패했습니다."));
+      if (mountedRef.current) notify("error", toErrorMessage(error, "3자 차액 대사 실행에 실패했습니다."));
     } finally {
-      setRunning(false);
+      runInFlightRef.current = false;
+      if (mountedRef.current) setRunning(false);
     }
   }
 

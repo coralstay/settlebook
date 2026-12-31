@@ -16,7 +16,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   apiClient,
   type CircuitBreakerStatus,
@@ -69,6 +69,14 @@ function formatEffectiveFeeRatePercent(grossSalesKrw: number, netSettlementKrw: 
   return ((totalCostKrw / grossSalesKrw) * 100).toFixed(1);
 }
 
+function isActiveRequest(
+  mountedRef: { readonly current: boolean },
+  requestSequenceRef: { readonly current: number },
+  requestSequence: number
+): boolean {
+  return mountedRef.current && requestSequence === requestSequenceRef.current;
+}
+
 export function useOverviewDashboard() {
   const { session, capabilities, hasFeature, notify } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -76,45 +84,69 @@ export function useOverviewDashboard() {
   const [lastFetchedAt, setLastFetchedAt] = useState<string | null>(null);
 
   const accessTokenRef = useStableAccessToken(session?.accessToken);
-  const userId = session?.userId ?? null;
+  const mountedRef = useRef(true);
+  const requestSequenceRef = useRef(0);
+  const principalKey = session ? `${session.userId}:${session.tenantId ?? ""}` : null;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const reload = useCallback(async () => {
     const accessToken = accessTokenRef.current;
     if (!accessToken) return;
+    const requestSequence = requestSequenceRef.current + 1;
+    requestSequenceRef.current = requestSequence;
     setLoading(true);
     try {
-      setSnapshot(await fetchOverviewSnapshot(accessToken));
-      setLastFetchedAt(new Date().toISOString());
+      const loadedSnapshot = await fetchOverviewSnapshot(accessToken);
+      if (isActiveRequest(mountedRef, requestSequenceRef, requestSequence)) {
+        setSnapshot(loadedSnapshot);
+        setLastFetchedAt(new Date().toISOString());
+      }
     } catch (error) {
-      notify("error", toErrorMessage(error, "대시보드 데이터 조회에 실패했습니다."));
+      if (isActiveRequest(mountedRef, requestSequenceRef, requestSequence)) {
+        notify("error", toErrorMessage(error, "대시보드 데이터 조회에 실패했습니다."));
+      }
     } finally {
-      setLoading(false);
+      if (isActiveRequest(mountedRef, requestSequenceRef, requestSequence)) {
+        setLoading(false);
+      }
     }
   }, [accessTokenRef, notify]);
 
   useEffect(() => {
     const accessToken = accessTokenRef.current;
-    if (!userId || !accessToken) return;
+    if (!principalKey || !accessToken) return;
+    const requestSequence = requestSequenceRef.current + 1;
+    requestSequenceRef.current = requestSequence;
     let cancelled = false;
+    const isStillCurrent = () =>
+      !cancelled && isActiveRequest(mountedRef, requestSequenceRef, requestSequence);
     void fetchOverviewSnapshot(accessToken)
       .then((loadedSnapshot) => {
-        if (!cancelled) {
+        if (isStillCurrent()) {
           setSnapshot(loadedSnapshot);
           setLastFetchedAt(new Date().toISOString());
         }
       })
       .catch((error: unknown) => {
-        if (!cancelled) {
+        if (isStillCurrent()) {
           notify("error", toErrorMessage(error, "대시보드 데이터 조회에 실패했습니다."));
         }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (isStillCurrent()) {
+          setLoading(false);
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [accessTokenRef, userId, notify]);
+  }, [accessTokenRef, principalKey, notify]);
 
   const kpis = useMemo(() => summarizeKpis(snapshot.daily), [snapshot.daily]);
   const chartData = useMemo(() => buildDailyChartData(snapshot.daily), [snapshot.daily]);
