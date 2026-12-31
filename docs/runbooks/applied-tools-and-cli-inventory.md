@@ -52,6 +52,9 @@ updated_date: '2027-01-01'
 | `source-header` | YAML 머리말 및 `[왜] [동작] [확인] [한계]` 4절 주석·줄 끝 노트 표식 강제 린터 | `ci.yml`, `.githooks/pre-commit` | `source-header lint --strict .` |
 | `docsync` | 원시 XML/JSON 재파싱 단일 사실 원장(`docs/docsync/facts.v1.json`)·배지·`README.md`/`docs/GUIDE.md` 슬롯·상대 링크 엄격 검증 | `ci.yml`, `weekly-report.yml`, `weekly-ops-report.yml` | `make docsync-check` |
 | `build_site.py` + `site_data.py` | GitHub Pages 쇼케이스(`docs/data.{json,js}`, `docs/index.html` 정적 폴백 34종) 결정론적 생성 + OWASP ASVS 정적 웹 보안·해부 `#L` 줄 범위·인라인 파일명·`UNCLASSIFIED_ROOT_DOC` 엄격 차단 | `ci.yml`, `weekly-report.yml`, `weekly-ops-report.yml` | `make site && make site-check` |
+| `sync_use_cases.py` | 단일 정본(`docs/specs/use-cases/catalog.json`) 기준 `OpenAPI 3.1` 76경로·`Flyway` 27테이블·워크플로 16종·화면 14종 100% 역방향 커버리지 검증 및 12개 수직 슬라이스 문서(`docs/specs/slices/`) 자동 생성 | `ci.yml` (`infra-and-security`) | `make use-cases-sync && make use-cases-check` |
+| `verify_formal_invariants_z3.py` (`Z3 5.5.0`) | `SecurityConfig`·18개 컨트롤러 코드 추출 RBAC 행렬(6정리)·쿠폰/누진 로열티·회계 기간 마감·Tier 0 `$10` 비용/커넥션 불변식 10종 `UNSAT` 기호 검증 | `ci.yml` (`infra-and-security`) | `make formal-check` |
+| `verify_tla_protocol.py` (`TLA+ TLC v1.8.0`) | `formal/tla/PubSubOutboxVoucherProtocol.tla` (`Pub/Sub` 원시 버퍼·아웃박스·Read-Before-Retry·회계 마감·장애 복구) 84,961상태 전수 모델 검사 + `TlaProtocolTraceValidationTest` Java 추적 대조 | `ci.yml` (`infra-and-security`, `backend-verify`) | `make formal-check` |
 | `generate_tech_stack_docs.py` | 65종 기술 스택 정본(`docs/tech-stack/catalog.json`) 1:1 마크다운 생성, 매니페스트 역방향 커버리지 및 주간 외부 링크·앵커·오픈소스 코드 슬라이스 실측 | `ci.yml` (오프라인), `weekly-tech-stack-link-check.yml` (주간 라이브) | `make tech-stack-check` |
 | `SonarQube` | 임시 `SonarQube Community` 컨테이너로 Java 25(`JaCoCo` 연동) 및 TypeScript 정적 분석·품질 게이트 검증 | `sonar.yml` | `gh workflow run sonar.yml -R coralstay/settlebook` |
 | `npm audit` | 프론트엔드 의존성 `HIGH/CRITICAL` 취약점 검사 | `security.yml`, `weekly-ops-report.yml` | `cd frontend && npm audit --audit-level=high` |
@@ -87,8 +90,8 @@ make security
 # 4. 오프라인 비용 가드레일 + scripts/ 전체 단위 테스트
 make verify-cost
 
-# 5. 문서·교안·기술 스택·리포트 엄격 동기화 일괄 검증
-make site-check && make docsync-check && make tech-stack-check && make report-check && make ops-report-check
+# 5. 문서·교안·기술 스택·리포트·유즈케이스·정형 검증 엄격 동기화 일괄 검증
+make site-check && make docsync-check && make tech-stack-check && make use-cases-check && make formal-check && make report-check && make ops-report-check
 
 # 6. 실운영 Cloud Run · Cloud SQL · 고아 과금 자원 5종 · 라이브 HTTPS 격리 일괄 점검
 make deploy-status

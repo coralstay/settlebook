@@ -32,6 +32,7 @@ updated_date: '2027-01-01'
 | [배포 전략 — 서버리스 카나리·A/B·블루-그린 결합 명세](specs/DEPLOYMENT_STRATEGY.md) | `deployment` | Cloud Run v2 3계층 카나리(`1% → 5% → 25% → 50%`), `50:50` A/B 판정 창, 블루-그린 2단계(`green` 0% → `cutover-green`), 10~20초 비상 롤백 |
 | [전 계층(L1~L6) 캐싱 전략 및 실측 검증 명세서](specs/CACHING_STRATEGY.md) | - | L1 브라우저~L6 PostgreSQL 18 6계층 계층도, Stripe·PayPal·Coinbase·Wise 실측 근거, 단일 권위 캐시(A안), 10항목 검증 매트릭스 및 5단계 스탬피드 스케일아웃 |
 | [1원 오차 불허의 집합론적·정수 보존 증명 명세서](specs/ZERO_ONE_KRW_PROOF.md) | - | 합계 비교 상쇄 착시(`R3`) 반례, 키 단위 집합 차집합 대사 필요충분조건(`MATCHED ⇔ P = L`), 누적 정수 안분 1원 잔차 소거 및 3대 장애 무유실 보존 |
+| [액터·관점·수직 슬라이스 온보딩 허브 (`specs/slices/`)](specs/slices/README.md) | - | 단일 정본 [`catalog.json`](specs/use-cases/catalog.json)에서 생성한 7대 액터·5대 독자 진입 경로·4대 관점 12개 수직 슬라이스(API 76·테이블 27·워크플로 16·화면 14 100% 역방향 검증) 및 `Z3`·`TLA+` 정형 명세([`PubSubOutboxVoucherProtocol.tla`](../formal/tla/PubSubOutboxVoucherProtocol.tla)) |
 | [상세 운영·비용·마일스톤·Priority 0 감사 가이드](GUIDE.md) | - | 확정 기술 스택 11영역, `Infracost`·실시간 단가 시뮬레이션, 마일스톤 M1~M7, 전수 감사 보수 및 로컬/클라우드 실행 절차 (`docsync` 슬롯 바인딩) |
 
 ### 1-2. 아키텍처 결정 기록 (`adr/`, `0001` ~ `0014`)
