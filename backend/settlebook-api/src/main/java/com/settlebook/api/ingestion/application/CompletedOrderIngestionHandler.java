@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 완료 주문 정산 파이프라인을 DeliveryEventIngestionService에서 분리해 완료 처리와 취소 역분개 책임을
 //   독립 단위로 유지하고 각 메서드의 순환 복잡도와 매개변수 개수를 낮춘다.
@@ -63,11 +63,30 @@ class CompletedOrderIngestionHandler {
 			calc
 		);
 		if (!ingestionRepository.insertNormalizedOrderIdempotently(order)) {
+			verifyDuplicateOrderMatchesStoredOrder(context.command(), order);
 			return DeliveryEventIngestionService.IngestionOutcome.duplicateIgnored(
 				context.tenantId(), context.command(), context.businessDate()
 			);
 		}
 		return persistOrderLedgerAndVoucher(context, order, calc);
+	}
+
+	private void verifyDuplicateOrderMatchesStoredOrder(
+		NormalizedDeliveryCommand incomingCommand,
+		NormalizedOrder incomingOrder
+	) {
+		ingestionRepository.findOrderForUpdate(incomingCommand.platformCode(), incomingCommand.externalOrderId())
+			.ifPresent(existingOrder -> {
+				boolean amountsMatch = existingOrder.storeId().equals(incomingOrder.storeId())
+					&& existingOrder.grossAmount().equals(incomingOrder.grossAmount())
+					&& existingOrder.deliveryFee().equals(incomingOrder.deliveryFee())
+					&& existingOrder.netPayment().equals(incomingOrder.netPayment());
+				if (!amountsMatch) {
+					throw new IllegalStateException(
+						"Conflicting payload for already-ingested order " + incomingCommand.externalOrderId()
+					);
+				}
+			});
 	}
 
 	private SettlementCalculationResult calculateSettlement(CompletedOrderContext context) {

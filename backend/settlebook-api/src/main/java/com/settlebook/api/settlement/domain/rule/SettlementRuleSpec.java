@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-25'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 고객사 정산 정책을 JSONB로 버전 보관하면서도 부동소수점 오차와 잘못된 규칙 조합을 도메인 불변식으로 차단하고,
 //   표현 계층(OpenAPI·Bean Validation) 의존성 없이 순수 Java로 유지해야 한다.
@@ -45,9 +45,17 @@ public record SettlementRuleSpec(
 		platformCommissionBps = normalizePlatformCommissionBps(platformCommissionBps);
 	}
 
+	private static final int MAX_PLATFORM_COMMISSION_ENTRIES = 20;
+	private static final java.util.regex.Pattern PLATFORM_KEY_PATTERN = java.util.regex.Pattern.compile("^[A-Z0-9_]{1,32}$");
+
 	private static Map<String, Integer> normalizePlatformCommissionBps(Map<String, Integer> rawCommissionMap) {
 		if (rawCommissionMap.isEmpty()) {
 			throw new IllegalArgumentException("platformCommissionBps must not be empty");
+		}
+		if (rawCommissionMap.size() > MAX_PLATFORM_COMMISSION_ENTRIES) {
+			throw new IllegalArgumentException(
+				"platformCommissionBps cannot exceed " + MAX_PLATFORM_COMMISSION_ENTRIES + " entries"
+			);
 		}
 		Map<String, Integer> normalized = new LinkedHashMap<>();
 		for (Map.Entry<String, Integer> entry : rawCommissionMap.entrySet()) {
@@ -62,6 +70,9 @@ public record SettlementRuleSpec(
 			throw new IllegalArgumentException("Commission bps for " + key + " must be between 0 and 5000");
 		}
 		String upperKey = key.trim().toUpperCase(Locale.ROOT);
+		if (!PLATFORM_KEY_PATTERN.matcher(upperKey).matches()) {
+			throw new IllegalArgumentException("Invalid platform commission key format: " + upperKey);
+		}
 		if (target.put(upperKey, rate) != null) {
 			throw new IllegalArgumentException("Duplicate platform commission key after normalization: " + upperKey);
 		}

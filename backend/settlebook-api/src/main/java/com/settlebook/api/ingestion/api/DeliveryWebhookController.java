@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-25'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 외부 배달 플랫폼 콜백을 인증 필터 검증 결과에 묶어 안전하게 적재 파이프라인으로 전달해야 한다.
 // [동작] POST /webhooks/{platform}/events 요청에서 WebhookAuthenticationToken 주체의 테넌트·플랫폼 식별자와
@@ -21,6 +21,7 @@ import com.settlebook.api.kernel.WebhookPrincipal;
 import com.settlebook.api.kernel.WebhookSignatureHeaders;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -41,6 +42,7 @@ public class DeliveryWebhookController {
 	private final DeliveryEventIngestionService ingestionService;
 
 	@PostMapping("/{platform}/events")
+	@PreAuthorize("hasRole('WEBHOOK')")
 	@ResponseStatus(HttpStatus.ACCEPTED)
 	public DeliveryEventIngestionService.IngestionOutcome receiveEvent(
 		@PathVariable("platform") String platform,
