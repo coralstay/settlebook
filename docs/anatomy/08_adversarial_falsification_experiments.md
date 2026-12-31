@@ -1,14 +1,14 @@
 ---
-title: 08. 적대적 파괴 검증 45선 (비정상 경로 반증 및 Cycle 1~6 견고화·고급·증분·차분 검증 실험)
-description: '1·2라운드 적대적 감사 10선과 무문맥 블라인드 비정상 경로(Unhappy Path) Cycle 1(6선)·Cycle 2(8선)·Cycle 3(6선)·Cycle 4(6선)·Cycle 5(5대 고급 검증 기법)·Cycle 6(증분·차분 검증 및 운영 결함 4건 적출) 반증 실험 가이드'
+title: 08. 적대적 파괴 검증 47선 (비정상 경로 반증 · Cycle 1~6 견고화 · 3대 장애 훈련 · 집합론적 1원 오차 증명)
+description: '1·2라운드 적대적 감사 10선, 무문맥 블라인드 Cycle 1~6 견고화·고급·증분·차분 검증 35선, Google Cloud Pub/Sub 3대 장애 실스택 강제 종료 훈련 및 집합론적 1원 오차 불허 증명 2선 반증 실험 가이드'
 authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-25'
-updated_date: '2026-12-27'
+updated_date: '2027-01-01'
 ---
 
-# 08. 적대적 파괴 검증 45선 (비정상 경로 반증 및 Cycle 1~6 견고화·고급·증분·차분 검증 실험)
+# 08. 적대적 파괴 검증 47선 (비정상 경로 반증 · Cycle 1~6 견고화 · 3대 장애 훈련 · 집합론적 1원 오차 증명)
 
 > 정상 경로(Happy Path) 통과에서 멈추지 않고, **선행 작업 기억이 전혀 없는 무문맥(Zero-Context) 블라인드 파괴자**와 실부하·장애 주입을 통해 시스템이 정확히 어느 지점에서 무너지는지 재현한 뒤 근본 원인을 견고화하고 영구 회귀 테스트로 봉쇄한다.
 
@@ -119,6 +119,15 @@ updated_date: '2026-12-27'
 | 43 | **PostgreSQL 18 월별 파티션 경계(`2026_11 -> 2026_12`) SQL 집계 차분 테스팅**: 서로 다른 커스텀 계정(Rule v1 vs v2), 음수 미수금(`2590`), 마감 후 지연 취소, `DAILY_STORE_BATCH` `SENT` 전표 + `DEAD_LETTER` 아웃박스 제외, `FAILED`/`DEAD_LETTER` 전표, 키셋 3+페이지 전수 순회를 원시 테이블 순수 자바 오라클과 0원·0건 오차로 대조 | [DifferentialPostgreSqlReconciliationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/DifferentialPostgreSqlReconciliationTest.java) · [VerificationFixtureSupport.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/VerificationFixtureSupport.java) | [DifferentialPostgreSqlReconciliationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/DifferentialPostgreSqlReconciliationTest.java) |
 | 44 | **PostgreSQL 18 15단계 증분 델타·k-분할 쌍둥이 동치 검증 및 `ManualAdjustmentProjectionDelta` `4090` 매출에누리 비대칭 드리프트 결함 적출**: 수동 보정 `DEBIT 4090` 후 대칭 역보정 `CREDIT 4090` 실행 시 원장은 0원이나 `daily_store_settlements.gross_sales_krw`에 `-amountKrw` 영구 드리프트가 남던 결함을 적출하고, 매 증분 델타 `f(S_t)-f(S_{t-1})`·부분환불 후 누진 로열티(`1,865 KRW`)·3종 반올림/마감 익일 k-분할 vs 일괄 환불 0원 동치를 증명 | [ManualAdjustmentProjectionDelta.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/accounting/domain/ManualAdjustmentProjectionDelta.java) (`CREDIT`/`DEBIT` 양방향 `isSalesOrAllowanceAccount` 대칭 부호 적용) | [IncrementalProjectionAndDeltaParityIntegrationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/IncrementalProjectionAndDeltaParityIntegrationTest.java) · [UniformModuleDomainPoliciesTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/UniformModuleDomainPoliciesTest.java) |
 | 45 | **프론트엔드 차분·증분 동형성 검증 및 `buildDailyChartData` 연도 경계 X축 충돌·`validatePartialRefundDraft` 실존 달력/길이 미검증 결함 적출**: 366일 조회 범위에서 `2026-12-01`과 `2027-12-01`이 동일한 `"12-01"` X축 키로 충돌하고, `validatePartialRefundDraft`가 `"2026-02-30"`·401자 사유·65자 멱등 키를 통과시키던 결함을 적출 | [overview-aggregates.ts](../../frontend/src/features/overview/model/overview-aggregates.ts) · [daily-sales-trend-chart.tsx](../../frontend/src/features/overview/components/daily-sales-trend-chart.tsx) (`businessDate` 고유 키 + 다년 `YYYY-MM-DD` 라벨 + 코드 유닛 정렬) · [order-refund-helpers.ts](../../frontend/src/features/orders/model/order-refund-helpers.ts) (실존 달력 `YYYY-MM-DD` · 400/64자 상한 검증) | [incremental-differential-aggregates.test.ts](../../frontend/src/features/overview/model/incremental-differential-aggregates.test.ts) · [incremental-differential-refund.test.ts](../../frontend/src/features/orders/model/incremental-differential-refund.test.ts) · [overview-aggregates.test.ts](../../frontend/src/features/overview/model/overview-aggregates.test.ts) · [order-refund-helpers.test.ts](../../frontend/src/features/orders/model/order-refund-helpers.test.ts) |
+
+---
+
+## 8부. 3대 컴포넌트 장애 강제 종료 훈련 및 집합론적 1원 오차 불허 증명 (2선)
+
+| 번호 | 1) 검증 시나리오 및 반례 | 2) 근본 구현 및 증명 위치 | 3) 영구 봉쇄 회귀 테스트 · 실측 |
+| :---: | :--- | :--- | :--- |
+| 46 | **Valkey · PostgreSQL 18 · Web Application Server(`settlebook-api`) 3대 장애 강제 종료 무유실 훈련**: DB·WAS 완전 중단 중 배달 플랫폼 웹훅 5건 투입 시 엣지(`HTTP 202 BUFFERED`)가 원문 바이트를 Pub/Sub에 내구 적재하고, 복구 후 자동 소비·중복 0건·3자 대사 `MATCHED`(`0원`) 수렴 및 React 19 `useAsyncAction` `useLayoutEffect` 경합 봉쇄 | [route.ts](../../frontend/src/app/webhooks/[platform]/events/route.ts) · [webhook-pubsub-edge.ts](../../frontend/src/lib/webhook-pubsub-edge.ts) · [BufferedWebhookConsumerService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/ingestion/application/BufferedWebhookConsumerService.java) · [PubSubPushAuthenticationFilter.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/PubSubPushAuthenticationFilter.java) · [use-async-action.ts](../../frontend/src/hooks/use-async-action.ts) · [ADR-0014](../adr/0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md) | [OutageResilienceAndPubSubRawBufferIntegrationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/OutageResilienceAndPubSubRawBufferIntegrationTest.java) · [run_outage_resilience_drills.py](../../scripts/run_outage_resilience_drills.py) · [latest.json](../reports/outage-drills/latest.json) (`verdict=PASS` 3/3) |
+| 47 | **집합론적 1원 오차 불허 증명 (`R3` 상쇄 착시 반례 · `MATCHED ⇔ P = L` · 7회 분할 환불 1원 잔차 반례)**: `+10,000원` 누락과 `+10,000원` 과기장이 합계 차액 `0원`을 만드는 상쇄 착시를 키 단위 집합 차집합이 100% 적발하고, 7회 분할 환불 독립 반올림(`911원`) 대비 누적 정수 안분(`910원`)의 0원 잔차를 `jqwik` 1,000회 고정 시드(`20261228`)로 증명 | [ExternalReconciliationEvaluator.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/reconciliation/application/ExternalReconciliationEvaluator.java) · [PartialRefundCalculator.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/order/domain/PartialRefundCalculator.java) · [ZERO_ONE_KRW_PROOF.md](../specs/ZERO_ONE_KRW_PROOF.md) · [ADR-0011](../adr/0011-nine-layer-falsification-and-set-theoretic-zero-one-krw-model.md) | [ZeroOneKrwSetTheoreticProofTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/ZeroOneKrwSetTheoreticProofTest.java) |
 
 ---
 
