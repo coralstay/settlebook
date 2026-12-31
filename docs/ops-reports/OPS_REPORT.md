@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-20'
-updated_date: '2027-01-01'
+updated_date: '2026-12-20'
 ---
 
 # 주간 서비스 운영 기계 실측 리포트 (`coralstay/settlebook`)
