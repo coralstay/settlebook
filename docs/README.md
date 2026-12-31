@@ -1,23 +1,42 @@
 ---
 title: Settlebook 전체 문서 색인
-description: 'Settlebook 아키텍처 결정 기록·배포 전략·운영 런북·보안 감사·기술 스택 추적·기계 실측 리포트 및 참고 자료 단일 색인'
+description: 'Settlebook 코드 연동 명세·ADR 0001~0014·해부 9장·운영 런북·보안·기술 스택·기계 실측 리포트·프로젝트 표준 참고 문서 및 외부 1차 원문 단일 색인'
 authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-27'
+updated_date: '2027-01-01'
 ---
 
 # Settlebook 전체 문서 색인 (`docs/`)
 
-<!-- [왜] web_service 유형의 필수 설계·운영·보안·실측·참고 문서를 한곳에서 탐색하고 docsync v2 문서 매트릭스(docs_index)의 단일 진입점을 제공한다. -->
-<!-- [동작] 아키텍처 결정 기록(ADR 0001~0008), 상세 운영 가이드, 배포·런북·보안·기술 스택 추적·기계 실측·주간 리뷰·구 아카이브·참고 자료로의 상대 링크 표를 유지한다. -->
-<!-- [확인] ~/githubs/bin/docsync check --strict . 실행으로 모든 상대 링크 실존과 표 정합성을 검증한다. -->
+<!-- [왜] web_service 유형의 문서를 ① 코드 변경 시 함께 갱신되는 문서(docs/specs·adr·anatomy·runbooks·security·tech-stack), ② 기계 실측·운영·사건 기록, ③ 코드 커밋마다 변하지 않는 프로젝트 표준·참고 문서(docs/reference/), ④ 외부 1차 원문(references/)으로 물리 분리하고 docsync v2 문서 매트릭스(docs_index)의 단일 진입점을 제공한다. -->
+<!-- [동작] 4개 영역별 상대 링크 표와 역할 매핑(docsync)을 유지하며, docs/ 루트에는 GitHub Pages 웹 자산 7종과 README.md·GUIDE.md만 둔다. -->
+<!-- [확인] ~/githubs/bin/docsync check --strict . 및 scripts/build_site.py --check --strict --json(UNCLASSIFIED_ROOT_DOC 게이트 포함)으로 모든 상대 링크와 분류 정합성을 검증한다. -->
 <!-- [한계] 개별 문서의 기계 실측 수치 생성과 원시 SHA-256 봉인은 각 생성기(docsync·scripts/)에 위임한다. -->
 
 > 저장소 대문: [`README.md`](../README.md) · 상세 운영·비용·감사 가이드: [`GUIDE.md`](GUIDE.md) · 정적 웹 쇼케이스: [GitHub Pages](https://coralstay.github.io/settlebook/) · [반증 기반 코드베이스 해부도](anatomy/00_full_dependency_blueprint.md)
 
-## 1. 아키텍처 · 데이터베이스 · API 결정 기록 (`adr/`)
+---
+
+## 1. 코드 변경 시 동반 갱신 문서 (Living · Code-Coupled Docs)
+
+코드·인프라·테스트·워크플로가 변경되면 같은 Pull Request (풀 리퀘스트)에서 함께 갱신하는 정본 문서다.
+
+### 1-1. 구현 명세 · 증명 정본 (`specs/`)
+
+> 폴더 색인: [`specs/README.md`](specs/README.md)
+
+| 문서 | 역할 (`docsync`) | 다루는 범위 |
+| :--- | :---: | :--- |
+| [배포 전략 — 서버리스 카나리·A/B·블루-그린 결합 명세](specs/DEPLOYMENT_STRATEGY.md) | `deployment` | Cloud Run v2 3계층 카나리(`1% → 5% → 25% → 50%`), `50:50` A/B 판정 창, 블루-그린 2단계(`green` 0% → `cutover-green`), 10~20초 비상 롤백 |
+| [전 계층(L1~L6) 캐싱 전략 및 실측 검증 명세서](specs/CACHING_STRATEGY.md) | - | L1 브라우저~L6 PostgreSQL 18 6계층 계층도, Stripe·PayPal·Coinbase·Wise 실측 근거, 단일 권위 캐시(A안), 10항목 검증 매트릭스 및 5단계 스탬피드 스케일아웃 |
+| [1원 오차 불허의 집합론적·정수 보존 증명 명세서](specs/ZERO_ONE_KRW_PROOF.md) | - | 합계 비교 상쇄 착시(`R3`) 반례, 키 단위 집합 차집합 대사 필요충분조건(`MATCHED ⇔ P = L`), 누적 정수 안분 1원 잔차 소거 및 3대 장애 무유실 보존 |
+| [상세 운영·비용·마일스톤·Priority 0 감사 가이드](GUIDE.md) | - | 확정 기술 스택 11영역, `Infracost`·실시간 단가 시뮬레이션, 마일스톤 M1~M7, 전수 감사 보수 및 로컬/클라우드 실행 절차 (`docsync` 슬롯 바인딩) |
+
+### 1-2. 아키텍처 결정 기록 (`adr/`, `0001` ~ `0014`)
+
+> 폴더 색인 및 작성 규약: [`adr/README.md`](adr/README.md)
 
 | 문서 | 역할 (`docsync`) | 다루는 범위 |
 | :--- | :---: | :--- |
@@ -28,35 +47,59 @@ updated_date: '2026-12-27'
 | [ADR-0005: 모듈러 모놀리스 4컨텍스트 및 실험 경계](adr/0005-modular-monolith-and-experimentation-boundaries.md) | - | 정산 코어·인증/테넌트·성장/A/B·보안 감사 4경계 격리 및 순수 커널 도메인 이벤트 통신 규칙 |
 | [ADR-0006: 코드 복잡도·인지 부하 상한 기준 및 정적 게이트](adr/0006-code-complexity-and-cognitive-load-standards.md) | - | 백엔드 Checkstyle(`CC<=7`) 및 프론트엔드 ESLint(`TS<=7`/`TSX<=8`) 1차 학술·표준 근거와 영구 게이트 |
 | [ADR-0007: 전 계층 6계층 캐싱 전략·Key-Only 풀링·1초 Fail-Fast](adr/0007-end-to-end-caching-strategy.md) | - | 금융 `no-store`·ArchUnit 규칙 44/45·L4a Caffeine·L4b Valkey Key-Only 풀링·`1,000 ms` 읽기 차단 결정 |
-| [ADR-0008: 백엔드 DDD-1 4계층 및 프론트엔드 Bulletproof React F1 구조](adr/0008-ddd-and-bulletproof-react-structure.md) | - | 백엔드 전 모듈 균일 `api/application/domain/infra`·ArchUnit 규칙 46~53(시뮬레이터 8규칙)·프론트엔드 전 피처 `features/{components,hooks,model,index.ts}`·아키텍처 19규칙 및 Eric Evans 계열 DDD 참조 링크 |
+| [ADR-0008: 백엔드 DDD-1 4계층 및 프론트엔드 Bulletproof React F1 구조](adr/0008-ddd-and-bulletproof-react-structure.md) | - | 백엔드 전 모듈 균일 `api/application/domain/infra`·ArchUnit 규칙 46~54(시뮬레이터 8규칙)·프론트엔드 15피처 19규칙 |
+| [ADR-0009: Terraform 3단계 용량 사다리·비용 기반 양방향 스케일링·단일 권위 캐시](adr/0009-terraform-capacity-tiers-and-single-tier-cache-authority.md) | - | `Tier 0/1/2` 단일 변수 전환, 로컬 Caffeine 대 중앙 Valkey 8 단독 권위, `6432` 풀링/`5432` Flyway 분리, `$10` 가드 |
+| [ADR-0010: 실시간 JWT 세션 회수·오프보딩 즉시 퇴출·프론트엔드 Fail-Closed 프록시](adr/0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md) | - | `sid`/`pwd_ver` 0ms 회수, `PathContainer` 정규화, 원자 MFA 소진, 오프보딩 캐시 즉시 퇴출, `/sim/*` 자격 증명 제거 |
+| [ADR-0011: 9계층·고급 반증 검증 체계 및 집합론적 1원 오차 불허 모델](adr/0011-nine-layer-falsification-and-set-theoretic-zero-one-krw-model.md) | - | `jqwik`·`fast-check`·`PITest >= 90%`·`ActionChain`·차분/증분 및 `MATCHED ⇔ P = L`·누적 정수 안분 증명 |
+| [ADR-0012: Terraform 서명 Git 태그(`infra-prod-*`) 격리 Worktree 롤백·`/health` 프로브](adr/0012-terraform-signed-git-tag-rollback-and-safety-gate.md) | - | 읽기 전용 WIF 유지, 서명 기준 태그 + 3단계 파괴적 변경 안전성 게이트, Cloud Run `/healthz` 회피 `/health` 전환 |
+| [ADR-0013: GitHub Pages 교안·코드 엄격 동기화 CI 게이트 및 `docs/` 분리 규약](adr/0013-strict-github-pages-sync-and-living-reference-doc-separation.md) | - | `build_site.py --check --strict`, `index.html` 34종 폴백 자동 동기화, `docs/specs`·`docs/reference`·`references` 3중 분리 |
+| [ADR-0014: Google Cloud Pub/Sub 원시 웹훅 내구 버퍼(A안) 및 3대 장애 훈련](adr/0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md) | - | 엣지 원문 바이트 Pub/Sub 선적재(`$0.00/월`, 7일 보존, 5회 DLT) 및 Valkey·DB·WAS 강제 종료 0건 유실·0원 대사 실측 |
 
-## 2. 배포 · 지속적 통합/전달 · 운영 · 보안 · 기술 스택
+### 1-3. 해부 교안 · 운영 런북 · 보안 감사 · 기술 스택
 
 | 문서 | 역할 (`docsync`) | 다루는 범위 |
 | :--- | :---: | :--- |
-| [상세 운영·비용·마일스톤·Priority 0 감사 가이드](GUIDE.md) | - | 확정 기술 스택 11영역, `Infracost`·실시간 단가 시뮬레이션, 마일스톤 M1~M7, 전수 감사 보수 및 로컬/클라우드 실행 절차 |
-| [배포 전략 — 서버리스 카나리·A/B·블루-그린 결합 명세](DEPLOYMENT_STRATEGY.md) | `deployment` | Cloud Run v2 3계층 카나리(`1% → 5% → 25% → 50%`), `50:50` A/B 판정 창, 블루-그린 2단계(`green` 0% → `cutover-green`), 10~20초 비상 롤백 |
-| [사이트 신뢰성 공학(SRE) 운영 기준 명세서](SRE_OPERATIONS_STANDARD.md) | - | Google SRE·Cloud Architecture Framework·DORA·`doctree` 도서 기반 4대 황금 신호·`99.5%` SLO·오류 예산·보존 주기·PITR 훈련·토큰 버킷 속도 제한·상용 전환 기준 |
-| [서비스 수준 계약(SLA)·목표(SLO) 및 용량 한계 명세서](SLA_SLO_CONTRACT.md) | - | `ISO/IEC 20000-1`·`ISO/IEC 25010`·Google SRE·리틀의 법칙·직렬 가용성 상한 기반 Tier 0/1/2 용량 한계, SLI/SLO/SLA 매트릭스, 크레딧 보상 표, 장애 대응 시간 |
-| [SaaS B2B 납품 계약·보안·개인정보보호·KISA 규제 준수 명세서](SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) | - | 개인정보 보호법·안전성 확보조치 기준(제2026-9호)·클라우드컴퓨팅법·KISA 개발보안/암호/제로트러스트/ISMS-P/CSAP·상법/세법 1:1 추적표 및 적용 경계 |
-| [전 계층(L1~L6) 캐싱 전략 및 실측 검증 명세서](CACHING_STRATEGY.md) | - | L1 브라우저~L6 PostgreSQL 18 6계층 계층도, Stripe·PayPal·Coinbase·Wise 실측 근거, Key-Only 풀링, 10항목 검증 매트릭스 및 Tier 0→Tier 1 스케일아웃 기준 |
-| [전 계층 시스템 아키텍처 전략 로드맵](SYSTEM_STRATEGIES_ROADMAP.md) | - | 캐싱 전략과 동등한 L1~L6 횡단 층위의 15대 시스템 전략(동시성·멱등성·과부하·일관성·저장소·멀티테넌트·제로트러스트·관측성·카오스·FinOps·API·프론트엔드·반증) 현황 및 추후 백로그 |
-| [지속적 통합·전달 파이프라인 및 주간 코드 리뷰 가이드](runbooks/cicd-and-code-review.md) | `cicd` | 확장형 트렁크 전략, `GitHub Actions` 워크플로 14종(합성 트래픽·장애 훈련 포함), `Dependabot`, 주간 기계 리포트 및 `GitHub Copilot` 리뷰 절차 |
-| [운영 장애 대응 아키텍처 및 런북](runbooks/incident-response.md) | `runbook` | 심각도 `SEV-1~SEV-3`·목표 복구 시간(`RTO`)/시점(`RPO`), 결정 트리, Cloud Run·외부 회계·3자 대사·Cloud SQL·WIF·비용 6대 장애 복구 절차 및 사후 회고 양식 |
-| [표준 비난 없는 사후 회고 절차서 (`postmortems/`)](postmortems/PROCEDURE.md) | - | 서비스 복구 최우선·증거 기반 근본 원인 규명 6단계 사후 회고 절차, 자족형 서류 작성 규약 및 [사건별 수행서 색인](postmortems/README.md)(첫 수행서: [Issue #94](postmortems/2026-12-27-issue-94-terraform-drift-and-gfe-healthz-probe.md)) |
-| [적용 도구 및 명령줄 인터페이스 인벤토리](runbooks/applied-tools-and-cli-inventory.md) | - | `terraform`, `tflint`, `checkov`, `trivy`, `infracost`, `gitleaks`, `actionlint`, `source-header` 적용 목록 및 로컬 검증 명령 |
-| [OWASP Top 10 · API Security 감사 및 조치 리포트](security/owasp-audit-report.md) | `security` | `OWASP Top 10:2021`·`API Security Top 10:2023`·`STRIDE` 감사 취약점 6건(F1~F6) 조치 및 검증 결과 |
+| [반증 기반 코드베이스 해부 9장 · 의존성 역추적 해부도 (`anatomy/`)](anatomy/00_full_dependency_blueprint.md) | - | 백엔드 순수 코어·Flyway V1~V22·보안/A/B·Bulletproof React·6계층 캐싱·k6/Terraform·적대적 파괴 검증 47선·3단계 복원 해부 허브 |
+| [운영 런북 허브 (`runbooks/README.md`)](runbooks/README.md) | - | 운영 런북 3종 진입점 |
+| [지속적 통합·전달 파이프라인 및 주간 코드 리뷰 가이드](runbooks/cicd-and-code-review.md) | `cicd` | 확장형 트렁크 전략, `GitHub Actions` 워크플로 16종(`terraform-ref-rollback.yml`, `weekly-tech-stack-link-check.yml` 포함), `Dependabot`, 주간 기계 리포트 및 `GitHub Copilot` 리뷰 절차 |
+| [운영 장애 대응 아키텍처 및 런북](runbooks/incident-response.md) | `runbook` | 심각도 `SEV-1~SEV-3`·RTO/RPO, 2.5절 Valkey·DB·WAS 3대 장애 유즈케이스·시퀀스 다이어그램·실측표, 6대 장애 복구 절차 및 종료 판정 4항목 |
+| [적용 도구 및 명령줄 인터페이스 인벤토리](runbooks/applied-tools-and-cli-inventory.md) | - | `terraform`, `tflint`, `checkov`, `trivy`, `infracost`, `gitleaks`, `actionlint`, `ruff`, `source-header`, `docsync`, `build_site.py`, `terraform_tag_rollback.py`, `run_outage_resilience_drills.py` 적용 목록 |
+| [보안 감사 허브 (`security/README.md`)](security/README.md) · [OWASP·API Security 감사 리포트](security/owasp-audit-report.md) | `security` | `OWASP Top 10:2021`·`API Security Top 10:2023`·`STRIDE` 감사 취약점 6건(F1~F6) 조치 및 검증 결과 |
 | [기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브](tech-stack/README.md) | `tech_stack` | 65종 기술 5개 영역([백엔드·데이터](tech-stack/01-backend-and-data.md), [프론트엔드](tech-stack/02-frontend.md), [인프라·CD](tech-stack/03-infra-and-cd.md), [CI·보안·품질](tech-stack/04-ci-security-and-quality.md), [관측성](tech-stack/05-observability.md)) 및 정본 [`catalog.json`](tech-stack/catalog.json) |
 
-## 3. 기계 실측 검증 · 동시성 실험 · 운영 리포트 · 참고 자료
+---
+
+## 2. 기계 실측 · 운영 · 사건 기록
 
 | 문서 | 역할 (`docsync`) | 다루는 범위 |
 | :--- | :---: | :--- |
 | [표준 기계 실측 검증 리포트 (`docsync v2`)](docsync/VERIFICATION.md) | `verification` | 원시 산출물 재파싱 기반 단일 사실 원장([`facts.v1.json`](docsync/facts.v1.json))·증거 매니페스트([`evidence.v1.json`](docsync/evidence.v1.json)) |
+| [기계 실측 리포트 허브 (`reports/README.md`)](reports/README.md) · [상세 검증 리포트](reports/VERIFICATION_REPORT.md) | - | 백엔드 9계층·프론트엔드·인프라·보안 원시 산출물 `SHA-256` 무결성 대조 및 [3대 장애 실측 결과 (`latest.json`)](reports/outage-drills/latest.json) |
 | [동시성 및 3자 대사 실측 리포트](reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) | - | `baseline.json` 대비 `after.json` 트레이드오프 4축 비교 및 워밍업 `2`회·교차 `5`회 `C1` 정액(`57ms`) 대 누진(`110ms`) 대조 |
-| [기계 생성 실측 검증 리포트 (상세)](reports/VERIFICATION_REPORT.md) | - | 백엔드 9계층·프론트엔드·인프라·보안 원시 산출물 56건 파싱 및 `SHA-256` 무결성 대조 |
-| [주간 서비스 운영 기계 실측 리포트](ops-reports/OPS_REPORT.md) | `ops_report` | 라이브 가용성, `TLS` 인증서 만료, 보안 헤더, 서울 리전 단가, 공급망, 주간 활동 및 30일 `SLI/SLO` 오류 예산 원시 JSON 검증 |
+| [주간 운영 리포트 허브 (`ops-reports/README.md`)](ops-reports/README.md) · [주간 서비스 운영 리포트](ops-reports/OPS_REPORT.md) | `ops_report` | 라이브 가용성, `TLS` 인증서 만료, 보안 헤더, 서울 리전 단가, 공급망, 주간 활동 및 30일 `SLI/SLO` 오류 예산 원시 JSON 검증 |
+| [표준 비난 없는 사후 회고 절차서 (`postmortems/`)](postmortems/PROCEDURE.md) | - | 서비스 복구 최우선·증거 기반 6단계 사후 회고 절차 및 [사건별 수행서 색인](postmortems/README.md)(첫 수행서: [Issue #94](postmortems/2026-12-27-issue-94-terraform-drift-and-gfe-healthz-probe.md)) |
 | [최신 주간 GitHub Copilot 코드 리뷰](reviews/LATEST.md) | `weekly_review` | 주간 증분 코드 리뷰 누적 인덱스 및 안내([`reviews/README.md`](reviews/README.md)) |
-| [반증 기반 코드베이스 해부 9장 · 의존성 역추적 해부도 (`anatomy/`)](anatomy/00_full_dependency_blueprint.md) | - | 백엔드 순수 코어·Flyway V1~V22·보안/A/B·Bulletproof React·6계층 캐싱·k6/Terraform·적대적 파괴 검증 30선·3단계 복원 해부 허브 |
 | [구 포맷 리포트 보존 아카이브 (`.legacy`)](.legacy/README.md) | - | `docsync` 도입 이전 구 포맷 문서 읽기 전용 보존 아카이브 |
-| [통합 레퍼런스 허브 (`references/`)](../references/README.md) | `references` | 도서·논문·법령 선별 목록, 공식 문서·표준·법령·KISA 가이드라인 201건 스냅샷(캐싱 전략·금융 API 근거 45건·HTTP/REST/SEO 패턴 27건 포함), 오픈소스 미러 및 동기화 도구 |
+
+---
+
+## 3. 프로젝트 표준 · 계약 · 규제 · 로드맵 참고 문서 (`reference/`)
+
+일반 기능 커밋마다 매번 수정하지 않고, 계약·SLO·법령 기준·장기 전략 단계가 바뀔 때 갱신하는 프로젝트 직접 집필 참고 문서다.
+
+> 폴더 색인 및 경계 규약: [`reference/README.md`](reference/README.md)
+
+| 문서 | 다루는 범위 |
+| :--- | :--- |
+| [서비스 수준 계약(SLA)·목표(SLO) 및 용량 한계 명세서](reference/SLA_SLO_CONTRACT.md) | `ISO/IEC 20000-1`·`ISO/IEC 25010`·Google SRE·리틀의 법칙·직렬 가용성 상한 기반 Tier 0/1/2 용량 한계, SLI/SLO/SLA 매트릭스, 크레딧 보상 표 |
+| [사이트 신뢰성 공학(SRE) 운영 기준 명세서](reference/SRE_OPERATIONS_STANDARD.md) | Google SRE·Cloud Architecture Framework·DORA 기반 4대 황금 신호·`99.5%` SLO·오류 예산·보존 주기·PITR 훈련·토큰 버킷 속도 제한·상용 전환 기준 |
+| [SaaS B2B 납품 계약·보안·개인정보보호·KISA 규제 준수 명세서](reference/SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) | 개인정보 보호법·안전성 확보조치 기준(제2026-9호)·클라우드컴퓨팅법·KISA 개발보안/암호/제로트러스트/ISMS-P/CSAP·상법/세법 1:1 추적표 |
+| [전 계층 시스템 아키텍처 전략 로드맵](reference/SYSTEM_STRATEGIES_ROADMAP.md) | `L1~L6` 횡단 15대 시스템 전략 현황(Cycle 1~6, PR `#106`~`#108`, 7단계 반영) 및 추후 백로그 |
+
+---
+
+## 4. 외부 1차 원문 허브 (`references/`)
+
+| 문서 | 역할 (`docsync`) | 다루는 범위 |
+| :--- | :---: | :--- |
+| [통합 레퍼런스 허브 (`references/README.md`)](../references/README.md) | `references` | 도서·논문·법령 선별 목록(`books/`), 외부 공식 문서·표준·법령·KISA 가이드라인 201건 스냅샷(`references/docs/`), 오픈소스 미러 35종(`references/oss/`) 및 동기화 도구 |

@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-25'
-updated_date: '2026-12-26'
+updated_date: '2027-01-01'
 ---
 
 # 06. 전 계층(L1~L6) 단일 권위 캐싱 · Key-Only 풀링 · 1초 읽기 Fail-Fast
@@ -29,7 +29,7 @@ updated_date: '2026-12-26'
 
 | 순서 | 문서 | 핵심 내용 |
 | :--- | :--- | :--- |
-| 1-1 | [CACHING_STRATEGY.md](../CACHING_STRATEGY.md) | L1~L6 계층도, Stripe·PayPal·Coinbase·Wise 헤더 실측, `V1~V10` 검증 매트릭스, Tier 0 -> Tier 1 임계치 |
+| 1-1 | [CACHING_STRATEGY.md](../specs/CACHING_STRATEGY.md) | L1~L6 계층도, Stripe·PayPal·Coinbase·Wise 헤더 실측, `V1~V10` 검증 매트릭스, Tier 0 -> Tier 1 임계치 |
 | 1-2 | [ADR-0007](../adr/0007-end-to-end-caching-strategy.md) | 금융 `no-store`, Key-Only 풀링, `1,000 ms` 읽기 Fail-Fast, ArchUnit 규칙 #44·#45 결정 기록 |
 | 1-3 | [references/docs/caching-strategy/README.md](../../references/docs/caching-strategy/README.md) | 금융 API·Valkey·CDN·HTTP 캐싱 1차 공식 문서 45건 색인 |
 

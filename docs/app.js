@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-25'
-// updated_date: '2026-12-27'
+// updated_date: '2027-01-01'
 // ---
 // [왜] Settlebook GitHub Pages 정적 사이트에서 원시 HTML 문자열 삽입이나 동적 코드 평가 없이
 //   순수 DOM 생성 API만으로 실측 실험 8종, 6계층 구조, 해부 9장 모달, OpenAPI 76경로, 기술 스택 65종을 렌더링한다.
@@ -1046,7 +1046,7 @@
     const openCachingButton = document.getElementById("open-caching-reader-btn");
     if (openCachingButton) {
       openCachingButton.addEventListener("click", function () {
-        const cachingDoc = findReadableDocumentByPath("docs/CACHING_STRATEGY.md");
+        const cachingDoc = findReadableDocumentByPath("docs/specs/CACHING_STRATEGY.md");
         if (cachingDoc) {
           openDocReader(cachingDoc);
         }

@@ -5,18 +5,18 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-26'
-updated_date: '2026-12-27'
+updated_date: '2027-01-01'
 ---
 
 # Settlebook 전 계층 시스템 아키텍처 전략 로드맵
 
-<!-- [왜] 캐싱 전략(docs/CACHING_STRATEGY.md)과 동일한 횡단 층위(L1 브라우저~L6 데이터베이스·인프라)에서 시스템의 정합성·가용성·성능·보안·비용을 좌우하는 나머지 아키텍처 전략들을 체계적으로 나열하고, 추후 설계·구현·실측할 단일 로드맵이 필요하다. -->
+<!-- [왜] 캐싱 전략(docs/specs/CACHING_STRATEGY.md)과 동일한 횡단 층위(L1 브라우저~L6 데이터베이스·인프라)에서 시스템의 정합성·가용성·성능·보안·비용을 좌우하는 나머지 아키텍처 전략들을 체계적으로 나열하고, 추후 설계·구현·실측할 단일 로드맵이 필요하다. -->
 <!-- [동작] 15대 동등 층위 시스템 전략에 대해 기준선 대비 현재 구현 상태, L1~L6 적용 계층, 확인된 공백, 우선순위(P0~P3), 추후 설계·검증 백로그, 1차 표준·도서 근거를 한 문서에 정리한다. -->
 <!-- [확인] ~/githubs/bin/docsync check --strict . 및 ~/githubs/bin/source-header lint --strict . 실행으로 문서 색인 링크와 메타데이터 정합성을 확인한다. -->
 <!-- [한계] 본 문서는 추후 순차 수행할 전략 목록과 설계 청사진이며, 각 전략별 상세 명세서·아키텍처 결정 기록(ADR)·실측 증거는 개별 전략 착수 시 별도 문서와 테스트로 승격한다. -->
 
-- **기준선 전략 정본**: [전 계층(L1~L6) 캐싱 전략 및 실측 검증 명세서](CACHING_STRATEGY.md)
-- **연계 운영 · 용량 · 규제 정본**: [서비스 수준 계약(SLA)·목표(SLO) 및 용량 한계 명세서](SLA_SLO_CONTRACT.md) · [사이트 신뢰성 공학(SRE) 운영 기준 명세서](SRE_OPERATIONS_STANDARD.md) · [서버리스 배포 전략](DEPLOYMENT_STRATEGY.md) · [SaaS B2B 납품·보안·규제 준수 명세서](SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md)
+- **기준선 전략 정본**: [전 계층(L1~L6) 캐싱 전략 및 실측 검증 명세서](../specs/CACHING_STRATEGY.md)
+- **연계 운영 · 용량 · 규제 정본**: [서비스 수준 계약(SLA)·목표(SLO) 및 용량 한계 명세서](SLA_SLO_CONTRACT.md) · [사이트 신뢰성 공학(SRE) 운영 기준 명세서](SRE_OPERATIONS_STANDARD.md) · [서버리스 배포 전략](../specs/DEPLOYMENT_STRATEGY.md) · [SaaS B2B 납품·보안·규제 준수 명세서](SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md)
 
 ---
 
@@ -35,21 +35,21 @@ updated_date: '2026-12-27'
 
 | 번호 | 전략 영역 | 관통 계층 | 현재 상태 | 착수 우선순위 | 기존 관련 정본 | 핵심 공백 요약 |
 | :---: | :--- | :---: | :---: | :---: | :--- | :--- |
-| **01** | **전 계층 캐싱 및 데이터 신선도 전략** *(기준선)* | `L1~L6` | 적용 완료 *(Cycle 1 견고화)* | 유지·보강 | [CACHING_STRATEGY.md](CACHING_STRATEGY.md) | `Cycle 1`으로 사설 CA TLS·클러스터·재기동 `0->1` 오염·Fail-Open 유실·손상 JSON 자가 복구·마감 월 TOCTOU/`>500` 절단 해소 완료; 향후 Tier 1/2 장기 Soak 실측 |
-| **02** | **동시성 제어 · 잠금 순서 · 트랜잭션 격리 전략** | `L4~L6` | 부분 적용 *(Cycle 1·2 보강)* | **P0** | [CONCURRENCY_AND_RECONCILIATION_REPORT.md](reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) | `Cycle 1` 풀 자기 교착·핀닝 0건 해소 + `Cycle 2` MFA 백업코드 4스레드 원자 소진·오프락 BCrypt `passwordHash/passwordChangedAt` TOCTOU 차단·`ORDER_CANCELLED` 선잠금·`AccessTokenPrincipalVerifier` 세대 카운터 캐시 부활 차단 완료; 잔여: 전역 락 계약 문서화 |
-| **03** | **멱등성 · 중복 제거 · 역순 이벤트 수렴 전략** | `L1, L4~L6` | 부분 적용 *(Cycle 2 보강)* | **P0** | [ADR-0003](adr/0003-http-rfc-and-rest-api-design.md) · [ADR-0004](adr/0004-two-tier-external-ground-truth-reconciliation.md) | `Cycle 2`에서 수동 조정 10조 원 상한(64비트 오버플로 차단), `ORDER_CANCELLED` 선행 잠금 획득 및 부분 환불 금액 충돌 `409`·자정 교차일 멱등성 재검증, `PubSubVoucherSubscriber` 백프레셔 보류 ACK + `HALF_OPEN` 읽기 전용 헬스 프로브 자동 복구, 1계층 미설명 괴리·비전송 `DEAD_LETTER` 아웃박스 우선 경보, 2계층 미기재 멱등키 보존·T1->T2 후검증 완료; 잔여: 역순 선도착 보류 큐 규약 |
+| **01** | **전 계층 캐싱 및 데이터 신선도 전략** *(기준선)* | `L1~L6` | 적용 완료 *(Cycle 1 견고화)* | 유지·보강 | [CACHING_STRATEGY.md](../specs/CACHING_STRATEGY.md) | `Cycle 1`으로 사설 CA TLS·클러스터·재기동 `0->1` 오염·Fail-Open 유실·손상 JSON 자가 복구·마감 월 TOCTOU/`>500` 절단 해소 완료; 향후 Tier 1/2 장기 Soak 실측 |
+| **02** | **동시성 제어 · 잠금 순서 · 트랜잭션 격리 전략** | `L4~L6` | 부분 적용 *(Cycle 1·2 보강)* | **P0** | [CONCURRENCY_AND_RECONCILIATION_REPORT.md](../reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) | `Cycle 1` 풀 자기 교착·핀닝 0건 해소 + `Cycle 2` MFA 백업코드 4스레드 원자 소진·오프락 BCrypt `passwordHash/passwordChangedAt` TOCTOU 차단·`ORDER_CANCELLED` 선잠금·`AccessTokenPrincipalVerifier` 세대 카운터 캐시 부활 차단 완료; 잔여: 전역 락 계약 문서화 |
+| **03** | **멱등성 · 중복 제거 · 역순 이벤트 수렴 전략** | `L1, L4~L6` | 부분 적용 *(Cycle 2 보강)* | **P0** | [ADR-0003](../adr/0003-http-rfc-and-rest-api-design.md) · [ADR-0004](../adr/0004-two-tier-external-ground-truth-reconciliation.md) | `Cycle 2`에서 수동 조정 10조 원 상한(64비트 오버플로 차단), `ORDER_CANCELLED` 선행 잠금 획득 및 부분 환불 금액 충돌 `409`·자정 교차일 멱등성 재검증, `PubSubVoucherSubscriber` 백프레셔 보류 ACK + `HALF_OPEN` 읽기 전용 헬스 프로브 자동 복구, 1계층 미설명 괴리·비전송 `DEAD_LETTER` 아웃박스 우선 경보, 2계층 미기재 멱등키 보존·T1->T2 후검증 완료; 잔여: 역순 선도착 보류 큐 규약 |
 | **04** | **과부하 제어 · 역압 · 부하 차단 · 회복 탄력성 전략** | `L1~L6` | 부분 적용 *(Cycle 1·2 보강)* | **P0** | [SLA_SLO_CONTRACT.md](SLA_SLO_CONTRACT.md) | `Cycle 1` 실풀 고갈 `503 Retry-After: 2`, `RemoteIpValve`, 인라인 아웃박스 유계 예산 + `Cycle 2` `PathContainer` 퍼센트 인코딩 속도 제한 우회 봉쇄, `ErpVoucherGateway` 조회·재시도 전 프로브 회로 차단기·벌크헤드 강제 완료; 잔여: 다중 인스턴스 분산 속도 제한 |
-| **05** | **데이터 일관성 · 복제 지연 격리 · 읽기/쓰기 분리 전략** | `L4~L6` | 부분 적용 *(Cycle 3 보강)* | **P1** | [CACHING_STRATEGY.md](CACHING_STRATEGY.md) · [SLA_SLO_CONTRACT.md](SLA_SLO_CONTRACT.md) | `Cycle 3`에서 `Tier 2` Managed Connection Pooling(`6432?prepareThreshold=0`) + `SPRING_FLYWAY_URL`(`5432`) 분리, PgJDBC `StartupMessage options` 제거(`database_flags` + `set_config` 이관), `UxAnalyticsRepository` `REPEATABLE READ` 스냅샷 고정 완료; 잔여: `READ_POOL_INSTANCE` 읽기 라우팅 |
-| **06** | **저장소 수명주기 · 파티셔닝 · 아카이브 · 무중단 스키마 진화 전략** | `L5~L6` | 부분 적용 *(Cycle 2·3 보강)* | **P1** | [ADR-0002](adr/0002-postgresql-partitioning-and-keyset-benchmark.md) | `Cycle 2` 해지 테넌트 보존 정리 + `Cycle 3` `V22` 스케일 복합·커버링 인덱스 4종, Cloud SQL `FORCE RLS` 호환 `DEFAULT` 파티션 오염 격리(`EXCEPTION WHEN check_violation`)·감시(`count_default_partition_rows`), `settlebook_app` 권한 감사(`is_app_role_overprivileged`) 완료; 잔여: 상법 10년 콜드 아카이브 |
+| **05** | **데이터 일관성 · 복제 지연 격리 · 읽기/쓰기 분리 전략** | `L4~L6` | 부분 적용 *(Cycle 3 보강)* | **P1** | [CACHING_STRATEGY.md](../specs/CACHING_STRATEGY.md) · [SLA_SLO_CONTRACT.md](SLA_SLO_CONTRACT.md) | `Cycle 3`에서 `Tier 2` Managed Connection Pooling(`6432?prepareThreshold=0`) + `SPRING_FLYWAY_URL`(`5432`) 분리, PgJDBC `StartupMessage options` 제거(`database_flags` + `set_config` 이관), `UxAnalyticsRepository` `REPEATABLE READ` 스냅샷 고정 완료; 잔여: `READ_POOL_INSTANCE` 읽기 라우팅 |
+| **06** | **저장소 수명주기 · 파티셔닝 · 아카이브 · 무중단 스키마 진화 전략** | `L5~L6` | 부분 적용 *(Cycle 2·3 보강)* | **P1** | [ADR-0002](../adr/0002-postgresql-partitioning-and-keyset-benchmark.md) | `Cycle 2` 해지 테넌트 보존 정리 + `Cycle 3` `V22` 스케일 복합·커버링 인덱스 4종, Cloud SQL `FORCE RLS` 호환 `DEFAULT` 파티션 오염 격리(`EXCEPTION WHEN check_violation`)·감시(`count_default_partition_rows`), `settlebook_app` 권한 감사(`is_app_role_overprivileged`) 완료; 잔여: 상법 10년 콜드 아카이브 |
 | **07** | **다중 테넌트 격리 · 시끄러운 이웃 차단 · 테넌트 수명주기 전략** | `L2~L6` | 부분 적용 *(Cycle 2 보강)* | **P1** | [SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md](SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) | `Cycle 2`에서 테넌트 오프보딩 시 `BEFORE_COMMIT` `cache_versions` 에포크 증가 + `AFTER_COMMIT` 즉시 L4/Valkey 4종 퇴출·Cloud CDN 포털 태그 퍼지 및 하이픈 `tenantCode` 포털 해석 완료; 잔여: 테넌트 공정 쿼터(Noisy Neighbor) |
-| **08** | **제로 트러스트 보안 · 인증/인가 · 키 회전 · 개인정보 보호 전략** | `L1~L6` | 적용 완료 *(Cycle 2~4 대폭 보강)* | **P0** | [owasp-audit-report.md](security/owasp-audit-report.md) | `Cycle 2` 실시간 JWT 회수·퍼센트 인코딩 정규화·MFA 동시성 + `Cycle 3` `Tier 1/2` WAF 전용 인그레스·`external-simulator` OIDC·GKE `/sim` 통합 + `Cycle 4` `proxy.ts` `/sim/*` `Authorization`/`Cookie` 무조건 제거·`SIM_MUTATION_REQUIRE_AUTH`/`chaos_simulator` Fail-Closed·`..;`/`%3b`/`%00` 차단·`503`/`429` 보존·`authGeneration` 세션 부활 차단·`/api/labs/grpc/*` 비ASCII 헤더 차단 완료; 잔여: `AES-GCM`/`HMAC` 자동 주기 회전 |
-| **09** | **트래픽 라우팅 · 점진적 배포 · 카나리 · 기능 플래그 수명주기 전략** | `L2~L6` | 적용 완료 *(Cycle 3 + Issue #94 보강)* | **P2** | [DEPLOYMENT_STRATEGY.md](DEPLOYMENT_STRATEGY.md) | `Cycle 3`에서 `deploy-cloudrun.yml`/`rollout-control.yml`/`drift-check.yml`/`rollout.json` 상용 프로필 보존, 상용 `dev` 공유 DB 차단, `ci_drift_readonly` Memorystore/PSC 권한 및 `--public-url`/`--capacity-tier` 점검, Argo CD HPA `ignoreDifferences` 완료 + `Issue #94` 사후 회고로 Cloud Run Google Frontend `/healthz` 예약 경로 차단 결함을 비예약 `/health` 및 `/.well-known/jwks.json` 프로브·영구 회귀 가드로 해소 |
+| **08** | **제로 트러스트 보안 · 인증/인가 · 키 회전 · 개인정보 보호 전략** | `L1~L6` | 적용 완료 *(Cycle 2~4 대폭 보강)* | **P0** | [owasp-audit-report.md](../security/owasp-audit-report.md) | `Cycle 2` 실시간 JWT 회수·퍼센트 인코딩 정규화·MFA 동시성 + `Cycle 3` `Tier 1/2` WAF 전용 인그레스·`external-simulator` OIDC·GKE `/sim` 통합 + `Cycle 4` `proxy.ts` `/sim/*` `Authorization`/`Cookie` 무조건 제거·`SIM_MUTATION_REQUIRE_AUTH`/`chaos_simulator` Fail-Closed·`..;`/`%3b`/`%00` 차단·`503`/`429` 보존·`authGeneration` 세션 부활 차단·`/api/labs/grpc/*` 비ASCII 헤더 차단 완료; 잔여: `AES-GCM`/`HMAC` 자동 주기 회전 |
+| **09** | **트래픽 라우팅 · 점진적 배포 · 카나리 · 기능 플래그 수명주기 전략** | `L2~L6` | 적용 완료 *(Cycle 3 · Issue #94 · PR #106)* | **P2** | [DEPLOYMENT_STRATEGY.md](../specs/DEPLOYMENT_STRATEGY.md) · [ADR-0012](../adr/0012-terraform-signed-git-tag-rollback-and-safety-gate.md) | `Cycle 3` 상용 프로필 보존·공유 DB `dev` 차단 + `Issue #94` `/health` 프로브 전환 + `PR #106` Terraform 서명 Git 태그(`infra-prod-*`) 격리 worktree 롤백·3단계 파괴적 변경 안전성 게이트(`terraform-ref-rollback.yml`) 완료 |
 | **10** | **관찰 가능성 · 오류 예산 · 저소음 경보 · 분산 추적 전략** | `L1~L6` | 부분 적용 *(Cycle 3 보강)* | **P1** | [SRE_OPERATIONS_STANDARD.md](SRE_OPERATIONS_STANDARD.md) | `Cycle 3`에서 `otlp_endpoint_url` 명시 배선·외부 OTLP/ERP용 조건부 Cloud NAT·`monitoring.tf` 계층별 DB 연결 상한 동적 반영 완료; 잔여: 다중 창 소진율 경보 자동화 및 테일 샘플링 |
-| **11** | **재해 복구 · 백업 복원 검증 · 카오스 엔지니어링 전략** | `L4~L6` | 부분 적용 | **P1** | [incident-response.md](runbooks/incident-response.md) | 실 컨테이너 장애 주입(Valkey 단절·OOM, DB 재기동·잠금, ERP 지연/503) 자동 카오스 루프, 분기 `PITR` 복원 정합성 자동 검증 |
+| **11** | **재해 복구 · 백업 복원 검증 · 카오스 엔지니어링 전략** | `L4~L6` | 적용 완료 *(PR #108 Pub/Sub 버퍼 · 3대 장애 훈련)* | **P1** | [incident-response.md](../runbooks/incident-response.md) · [ADR-0014](../adr/0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md) | `PR #108`에서 Google Cloud Pub/Sub 원시 웹훅 내구 버퍼(A안, 월 10 GiB 무료) + 실 Docker Valkey·PostgreSQL 18·`settlebook-api` 강제 종료 3대 장애 훈련(`scripts/run_outage_resilience_drills.py`, `verdict=PASS` 0건 유실·0원 대사) 및 런북 2.5절 유즈케이스·시퀀스 다이어그램 구축 완료; 잔여: 분기 `PITR` 복원 정합성 자동화 |
 | **12** | **비용 거버넌스 · FinOps · 양방향 탄력적 용량 확장 전략** | `L2, L4~L6` | 부분 적용 | **P2** | [SLA_SLO_CONTRACT.md](SLA_SLO_CONTRACT.md) | 주문 1건·테넌트 1곳당 단위 원가 계측, 로그·추적·네트워크 이그레스 비용 상한선, `evaluate_capacity_tier.py` 실 메트릭 연동 |
-| **13** | **API 계약 진화 · 대량 조회 · 비동기 장시간 작업 · 스트리밍 전략** | `L1, L3~L6` | 부분 적용 | **P2** | [ADR-0003](adr/0003-http-rfc-and-rest-api-design.md) | `OpenAPI 3.1` 하위 호환성(Breaking Change) 자동 diff 게이트, 대량 CSV/정산서 비동기 생성 + 서명 URL 다운로드 전환, 아웃바운드 웹훅 전달 보장 |
-| **14** | **프론트엔드 렌더링 · 번들 분할 · 상태 동기화 · 웹 바이탈 전략** | `L1~L3` | 적용 완료 *(Cycle 4 견고화)* | **P2** | [ADR-0008](adr/0008-ddd-and-bulletproof-react-structure.md) | `Cycle 4` 가변 폰트 중복 제거(CSS gzip `105 KB -> 36.6 KB`, `-65%`), `DynamicLoginScreen` 분할 + 보호 경로 크롬 병렬 프리로드, `AuthToastContext`·`useSyncExternalStore` 텔레메트리 분리로 전역 리렌더 제거, `<StrictMode>` 안전 하이드레이션·지터 웹 락 갱신·`SUPER_ADMIN` 전 계층 `tenantId` 전파·`<main key={tenantScopeKey}>` 격리·`AbortController`/시퀀스 경합·`Web Vitals` `visibilitychange` 순서 보정 완료; 잔여: CI 번들·`LCP`/`INP` 상한 게이트 |
-| **15** | **반증 · 반례 탐색 · 변이 검증 · 성능 회귀 자동화 전략** | `L1~L6` | 적용 완료 *(Cycle 5·6 고급·증분·차분 검증 구축)* | **P1** | [00_full_dependency_blueprint.md](anatomy/00_full_dependency_blueprint.md) | `Cycle 5` 5대 고급 검증 기법(`jqwik`/`fast-check`·PITest `94%` 임계치 `90%`·`ActionChain`·실 PG 18 장애/동시성·메타모픽 MR-1~6) 및 운영 결함 3건 봉쇄에 이어, `Cycle 6`에서 독립 BigDecimal·집합 오라클 차분 테스팅(3,000+건), 월별 파티션 경계(`2026_11->2026_12`) PostgreSQL 18 SQL 차분 테스팅, 15단계 증분 델타·k-분할 vs 일괄 환불 쌍둥이 검증, 프론트엔드 연도 경계·달력 차분/증분 검증을 구축하고 블라인드 감사가 적출한 운영 결함 4건(`ManualAdjustmentProjectionDelta` `4090` 비대칭, `ExternalReconciliationEvaluator` `verifyPlatformStatement=false` 미단락, `overview-aggregates` 연도 경계 X축 충돌, `order-refund-helpers` 실존 날짜·길이 미검증)까지 봉쇄 완료; 잔여: `EXPLAIN (ANALYZE, BUFFERS)` 플랜 게이트 |
+| **13** | **API 계약 진화 · 대량 조회 · 비동기 장시간 작업 · 스트리밍 전략** | `L1, L3~L6` | 부분 적용 | **P2** | [ADR-0003](../adr/0003-http-rfc-and-rest-api-design.md) | `OpenAPI 3.1` 하위 호환성(Breaking Change) 자동 diff 게이트, 대량 CSV/정산서 비동기 생성 + 서명 URL 다운로드 전환, 아웃바운드 웹훅 전달 보장 |
+| **14** | **프론트엔드 렌더링 · 번들 분할 · 상태 동기화 · 웹 바이탈 전략** | `L1~L3` | 적용 완료 *(Cycle 4 견고화)* | **P2** | [ADR-0008](../adr/0008-ddd-and-bulletproof-react-structure.md) | `Cycle 4` 가변 폰트 중복 제거(CSS gzip `105 KB -> 36.6 KB`, `-65%`), `DynamicLoginScreen` 분할 + 보호 경로 크롬 병렬 프리로드, `AuthToastContext`·`useSyncExternalStore` 텔레메트리 분리로 전역 리렌더 제거, `<StrictMode>` 안전 하이드레이션·지터 웹 락 갱신·`SUPER_ADMIN` 전 계층 `tenantId` 전파·`<main key={tenantScopeKey}>` 격리·`AbortController`/시퀀스 경합·`Web Vitals` `visibilitychange` 순서 보정 완료; 잔여: CI 번들·`LCP`/`INP` 상한 게이트 |
+| **15** | **반증 · 반례 탐색 · 변이 검증 · 성능 회귀 자동화 전략** | `L1~L6` | 적용 완료 *(Cycle 5·6 · 7단계 1원 오차 증명)* | **P1** | [00_full_dependency_blueprint.md](../anatomy/00_full_dependency_blueprint.md) · [ZERO_ONE_KRW_PROOF.md](../specs/ZERO_ONE_KRW_PROOF.md) | `Cycle 5` 5대 고급 검증·`Cycle 6` 독립 오라클/PG 18 SQL 차분·15단계 증분 델타(운영 결함 7건 봉쇄) + 7단계 집합론적 1원 오차 불허 증명(`ZeroOneKrwSetTheoreticProofTest`, 상쇄 착시 R3 반례·`MATCHED ⇔ P = L`·누적 정수 안분) + `PR #107` GitHub Pages 교안 엄격 동기화 CI 게이트 완료; 잔여: `EXPLAIN (ANALYZE, BUFFERS)` 플랜 게이트 |
 
 ---
 
@@ -104,7 +104,7 @@ flowchart LR
 
 - **왜 필요한가**: 금융 데이터의 브라우저·공유 캐시 유출을 차단하면서 저변동 설정·불변 마감 월 조회를 `ms` 단위로 처리하고 스탬피드 시 데이터베이스 커넥션 고갈을 막아야 한다.
 - **관통 계층**: `L1 브라우저` -> `L2 Cloud CDN` -> `L3 Next.js` -> `L4a Caffeine / L4b Valkey Lua O(1)` -> `L6 PostgreSQL 18`.
-- **현재 상태**: 단일 정본([CACHING_STRATEGY.md](CACHING_STRATEGY.md))·`ADR-0007`·`ArchUnit #44/#45`·`k6` 4종 실측·라이브 검증 `8/8` 완료. **Cycle 1 비정상 경로 견고화**로 아래 4종 공백을 코드·Terraform·실컨테이너 테스트로 닫았다.
+- **현재 상태**: 단일 정본([CACHING_STRATEGY.md](../specs/CACHING_STRATEGY.md))·`ADR-0007`·`ArchUnit #44/#45`·`k6` 4종 실측·라이브 검증 `8/8` 완료. **Cycle 1 비정상 경로 견고화**로 아래 4종 공백을 코드·Terraform·실컨테이너 테스트로 닫았다.
   - `ValkeyClientFactory` + `ValkeySharedKeyValueCacheAdapter` + `valkey.tf`: Memorystore 관리형 사설 CA PEM 신뢰 저장소(`SslVerifyMode.CA`, 실 `valkey:8-alpine` TLS 테스트 검증), Tier 2 `RedisClusterClient` + `{tenantId}` 해시 태그 슬롯별 `MGET` + `CONNECTION_TYPE_DISCOVERY`/`PRIMARY` 필터, `ReentrantLock.tryLock` 락 호송 차단, `MGET` 단일 왕복 조회.
   - `CentralValkeyGenerationCoordinator`: Fail-Open 기간 미전파 바닥값 복구(`pendingGenerationFloors`), Valkey 재기동 `0->1` 오염 차단(`putIfGenerationMatches` 조건부 Lua + `knownMinimumGenerations` + 영속 PG `cache_versions`), 손상된 JSON 자가 복구 퇴출.
   - `ClosedMonthSummaryService`: 단일 읽기 트랜잭션 내 `closedThroughDate` 원자 재검증(동시 재개방 TOCTOU 차단) + `5,000`건 상한 초과 시 캐시 우회(`558`건 월 무음 절단 해소) + 결정적 3열 정렬.
@@ -217,7 +217,7 @@ flowchart LR
 - **왜 필요한가**: 코드·인프라·데이터베이스 스키마 변경을 한 번에 100% 반영하면 결함이 전 고객에 즉시 전파된다. 반대로 기능 플래그와 배포 리비전을 정리하지 않고 방치하면 기술 부채와 상태 조합 폭발이 발생한다.
 - **관통 계층**: `L1 클라이언트 버전` -> `L2 Cloud CDN 정적 자산` -> `L3 Next.js` -> `L4 Cloud Run 리비전·OpenFeature` -> `L6 Flyway 스키마`.
 - **현재 상태와 공백**:
-  - [DEPLOYMENT_STRATEGY.md](DEPLOYMENT_STRATEGY.md)에 3계층 카나리(`1% -> 5% -> 25% -> 50%`), 자동 워치독, 블루-그린 전환, 10~20초 `prev-stable` 롤백이 정립되어 있다.
+  - [DEPLOYMENT_STRATEGY.md](../specs/DEPLOYMENT_STRATEGY.md)에 3계층 카나리(`1% -> 5% -> 25% -> 50%`), 자동 워치독, 블루-그린 전환, 10~20초 `prev-stable` 롤백이 정립되어 있다.
   - **공백**: ① 배포 후 직전 리비전(`N-1`)으로 즉시 롤백해도 최신 Flyway 스키마(`N`)에서 깨지지 않음을 검증하는 CI 호환성 테스트 부재, ② `OpenFeature` 실험/기능 플래그의 소유자·만료일·자동 부채 경보(Stale Flag Cleanup) 규칙 부재, ③ 프론트엔드 신규 배포 직후 구버전 브라우저 탭이 구 청크(Chunk)를 요청할 때의 복구 UX(`ChunkLoadError` 대응) 검증 필요.
 - **추후 작업 백로그**:
   - `DEPLOYMENT_STRATEGY.md` 보강 또는 `docs/PROGRESSIVE_DELIVERY_AND_FLAG_LIFECYCLE.md` 분리: `N-1` 롤백 호환성 검증 단계, 플래그 수명주기(생성 -> 실험 -> 승격 -> 코드 정리 30일 상한) 정책 추가.
@@ -244,11 +244,10 @@ flowchart LR
 - **왜 필요한가**: 검증하지 않은 백업은 백업이 아니며, 정상 상태에서 통과한 아키텍처는 부분 장애(Partial Failure — Valkey 응답 지연, DB 일시 단절, ERP 503 폭주) 시 예상치 못한 재시도·교착·오염을 일으킨다.
 - **관통 계층**: `L4 회복 탄력성·Fail-Open` -> `L5 Valkey·외부 ERP` -> `L6 Cloud SQL PITR·다중 존 HA`.
 - **현재 상태와 공백**:
-  - `scripts/run_cloudsql_restore_drill.py` 1회 라이브 `PITR` 실측(`485.8초`)과 장애 대응 런북([incident-response.md](runbooks/incident-response.md))이 있다.
-  - **공백**: ① 로컬/CI 컨테이너 환경에서 `Valkey` 강제 종료·`OOM`·지연 주입(`tc`/`toxiproxy`), `PostgreSQL` 일시 중지·느린 쿼리 잠금, 외부 `ERP` 15초 지연/`503` 연속 주입을 자동 실행해 복구 후 원장 대사 `0 KRW`와 Warm `<= 2,000 ms` 회복을 확인하는 카오스 테스트 스위트 부재, ② `PITR` 복원 직후 데이터 무결성(복식부기 합계 `0 KRW`, 마지막 커밋 시점 대조) 자동 검증 단계 보강 필요, ③ 단일 리전 완전 장애 시 다중 리전 전환 의사결정선과 비용 경계 명시 필요.
+  - `scripts/run_cloudsql_restore_drill.py` 1회 라이브 `PITR` 실측(`485.8초`), `PR #108` Google Cloud Pub/Sub 원시 웹훅 내구 버퍼(A안, [ADR-0014](../adr/0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md)), 실 Docker 3대 장애(Valkey·PostgreSQL 18·`settlebook-api`) 강제 종료 훈련 CLI(`scripts/run_outage_resilience_drills.py`, [`latest.json`](../reports/outage-drills/latest.json) `verdict=PASS` 3/3) 및 장애 대응 런북 2.5절 유즈케이스·시퀀스 다이어그램([incident-response.md](../runbooks/incident-response.md))을 구축했다.
+  - **잔여 공백**: ① `PITR` 복원 직후 데이터 무결성(복식부기 합계 `0 KRW`, 마지막 커밋 시점 대조) 자동 검증 단계 보강, ② 단일 리전 완전 장애 시 다중 리전 전환 의사결정선과 비용 경계 명세, ③ Valkey OOM·네트워크 지연(`tc`/`toxiproxy`)까지 확장한 정기 카오스 루프.
 - **추후 작업 백로그**:
-  - `docs/DR_AND_CHAOS_ENGINEERING_STRATEGY.md` 작성: 장애 가설 카탈로그(6대 장애 시나리오), 정상 상태(Steady-State) 판정 기준, 분기별 DR 훈련 체크리스트.
-  - `scripts/run_chaos_fault_injection.py` 구현: Docker 컨테이너 기반 Valkey 중단/재기동, ERP 지연/장애, DB 잠금 경합 자동 주입 후 정합성·지연·회복 자동 판정.
+  - `docs/specs/DR_AND_CHAOS_ENGINEERING_STRATEGY.md` 작성: 분기별 `PITR` 복원 정합성 자동 검증 및 다중 리전 전환 기준 고정.
 - **1차 참고 문헌**: *Chaos Engineering* (Casey Rosenthal & Nora Jones), *Google SRE Book Ch. 17 (Testing for Reliability)*, *AWS Well-Architected Reliability Pillar*.
 
 ---
@@ -311,10 +310,10 @@ flowchart LR
 
 ## 5. 전략별 신규 문서 작성 규칙 (승격 기준)
 
-향후 위 2~15번 전략 중 하나를 착수할 때는 [CACHING_STRATEGY.md](CACHING_STRATEGY.md)와 동일한 품질 기준을 적용해 아래 5종 산출물을 세트로 완성한다.
+향후 위 2~15번 전략 중 하나를 착수할 때는 [CACHING_STRATEGY.md](../specs/CACHING_STRATEGY.md)와 동일한 품질 기준을 적용해 아래 5종 산출물을 세트로 완성한다.
 
-1. **전략 정본 문서 (`docs/<STRATEGY_NAME>.md`)**: `Why · How(L1~L6 흐름도) · Verify(정량 기준표) · Limit(적용 경계와 대가)` 4단 구조 + 1차 표준·도서·공식 문서 근거 연결.
+1. **전략 정본 문서 (`docs/specs/<STRATEGY_NAME>.md`)**: `Why · How(L1~L6 흐름도) · Verify(정량 기준표) · Limit(적용 경계와 대가)` 4단 구조 + 1차 표준·도서·공식 문서 근거 연결(`docs/` 루트 평탄 배치 금지, `UNCLASSIFIED_ROOT_DOC` 게이트 강제).
 2. **아키텍처 결정 기록 (`docs/adr/NNNN-*.md`)**: 복수 대안 비교와 채택·기각 사유 기록.
 3. **정적·동적 불변식 게이트**: `ArchUnit` 또는 정적 가드 + 반례 재현 자동 테스트.
 4. **기계 실측 수치**: `k6`, `EXPLAIN (ANALYZE, BUFFERS)`, 카오스 주입, 또는 실 클라우드/컨테이너 검증 로그.
-5. **색인 및 정합성 통과**: [`docs/README.md`](README.md) 색인 등록 및 `docsync check --strict .` · `source-header lint --strict .` 통과.
+5. **색인 및 정합성 통과**: [`docs/README.md`](../README.md) 색인 등록 및 `docsync check --strict .` · `source-header lint --strict .` 통과.

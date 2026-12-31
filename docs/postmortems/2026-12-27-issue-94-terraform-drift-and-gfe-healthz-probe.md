@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-27'
-updated_date: '2026-12-28'
+updated_date: '2027-01-01'
 ---
 
 # 사후 회고 수행서 #94: Terraform 미적용 드리프트 · 구 리비전 정체 · Cloud Run Google Frontend `/healthz` 예약 경로 차단
@@ -272,7 +272,7 @@ Cloud SQL:
 | Cloud Run 외부 프로브 6개소 전환 | [check_deploy_status.py](../../scripts/check_deploy_status.py), [deploy/rollout.json](../../deploy/rollout.json), [deploy-cloudrun.yml](../../.github/workflows/deploy-cloudrun.yml), [rollout-control.yml](../../.github/workflows/rollout-control.yml), [verify_caching_strategy_live.py](../../scripts/verify_caching_strategy_live.py) | 외부 프로브를 `/healthz` → `/health`로 전면 교체, `web_origin_blocked_directly` 거짓 양성 해소, `is_cloud_run_reserved_external_path` 판별 함수 도입 |
 | 심각도 라벨 자동 격상 | [report_workflow_incident.py](../../scripts/report_workflow_incident.py), [test_report_workflow_incident.py](../../scripts/test_report_workflow_incident.py) | 반복 이상 감지 시 심각도가 상승(`SEV-3 -> SEV-2`)하면 기존 열린 이슈에 격상 라벨을 자동 추가(하향 변경은 미실행) |
 | 영구 회귀 테스트 | [test_check_deploy_status.py](../../scripts/test_check_deploy_status.py), [test_pipeline_and_reports.py](../../scripts/test_pipeline_and_reports.py), [test_verify_caching_strategy_live.py](../../scripts/test_verify_caching_strategy_live.py) | `deploy/rollout.json`, `deploy-cloudrun.yml`, `rollout-control.yml`, `check_deploy_status.py`에서 GFE 예약 경로(`/healthz`, `/_ah/*`, `/*z`) 재유입 영구 차단 및 사후 회고 절차서·런북 계약 검증 |
-| 런북·문서 정합화 | [incident-response.md](../runbooks/incident-response.md), [SLA_SLO_CONTRACT.md](../SLA_SLO_CONTRACT.md), [SYSTEM_STRATEGIES_ROADMAP.md](../SYSTEM_STRATEGIES_ROADMAP.md), [08_adversarial_falsification_experiments.md](../anatomy/08_adversarial_falsification_experiments.md), [README.md](../README.md) | 런북 4.1절 구 프로브 명칭 현행화, 표준 사후 회고 절차서(`docs/postmortems/PROCEDURE.md`) 연계, 색인 등록 |
+| 런북·문서 정합화 | [incident-response.md](../runbooks/incident-response.md), [SLA_SLO_CONTRACT.md](../reference/SLA_SLO_CONTRACT.md), [SYSTEM_STRATEGIES_ROADMAP.md](../reference/SYSTEM_STRATEGIES_ROADMAP.md), [08_adversarial_falsification_experiments.md](../anatomy/08_adversarial_falsification_experiments.md), [README.md](../README.md) | 런북 4.1절 구 프로브 명칭 현행화, 표준 사후 회고 절차서(`docs/postmortems/PROCEDURE.md`) 연계, 색인 등록 |
 
 ### 6.3 5항목 문서 품질 루브릭 자가 채점 (`PROCEDURE.md` 제4.1절 기준 — 최종 `5/5 PASS`)
 

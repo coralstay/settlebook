@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-25'
-updated_date: '2026-12-27'
+updated_date: '2027-01-01'
 ---
 
 # 07. k6 실부하 테스트 · 스케일아웃 지표 · Tier 0/1/2 Terraform 인프라
@@ -30,7 +30,7 @@ updated_date: '2026-12-27'
 
 ## 6단계 스케일아웃·스케일업 트리거 요약
 
-상세 수식과 근거는 [SLA_SLO_CONTRACT.md](../SLA_SLO_CONTRACT.md)에 기록되어 있다.
+상세 수식과 근거는 [SLA_SLO_CONTRACT.md](../reference/SLA_SLO_CONTRACT.md)에 기록되어 있다.
 
 | 단계 | 관측 지표 (트리거) | 조치 | 비고 |
 | :--- | :--- | :--- | :--- |
@@ -51,7 +51,7 @@ updated_date: '2026-12-27'
 | :--- | :--- | :--- |
 | 1-1 | [docker-compose.yml](../../docker-compose.yml) | PostgreSQL 18 + Valkey 8 + Pub/Sub 에뮬레이터 + 3계층 로컬 구성 |
 | 1-2 | [settlement-capacity-ramp.js](../../loadtest/k6/settlement-capacity-ramp.js) | 4종 모드(`webhook_only`, `read_only`, `mixed`, `ux_analytics_mixed`), HMAC-SHA256 서명, 부하 직후 3자 대사 0원 및 A/A 균형 자동 판정 |
-| 1-3 | [SLA_SLO_CONTRACT.md](../SLA_SLO_CONTRACT.md) | 가용성 SLO, 오류 예산(Error Budget), 실측 커브, 스케일아웃 매트릭스 |
+| 1-3 | [SLA_SLO_CONTRACT.md](../reference/SLA_SLO_CONTRACT.md) | 가용성 SLO, 오류 예산(Error Budget), 실측 커브, 스케일아웃 매트릭스 |
 
 ### 2단계: 비용 기반 양방향 `Tier 0/1/2` GCP Terraform 인프라와 알람
 

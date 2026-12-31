@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-25'
-updated_date: '2026-12-27'
+updated_date: '2027-01-01'
 ---
 
 # 09. 전체 코드베이스 의존성 역추적·복원 3단계 목표와 자가 점검
@@ -113,5 +113,5 @@ updated_date: '2026-12-27'
 ---
 
 - **전체 파일 해부도**: [00. 전체 파일 의존성 역추적 해부도](00_full_dependency_blueprint.md)
-- **횡단 전략 로드맵**: [15대 전 계층 시스템 아키텍처 전략 로드맵](../SYSTEM_STRATEGIES_ROADMAP.md)
+- **횡단 전략 로드맵**: [15대 전 계층 시스템 아키텍처 전략 로드맵](../reference/SYSTEM_STRATEGIES_ROADMAP.md)
 - **첫 장으로 이동**: [01. 백엔드 순수 코어와 도메인 주도 설계](01_core_pure_domain_and_ddd.md)

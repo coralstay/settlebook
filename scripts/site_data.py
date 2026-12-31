@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-25'
-# updated_date: '2026-12-28'
+# updated_date: '2027-01-01'
 # ---
 # [왜] GitHub Pages 정적 쇼케이스(docs/index.html · data.json · data.js)의 데이터 조립과
 #   OWASP ASVS 정적 웹 보안·경로 비유출·정본 동기화 감사를 CLI 입출력에서 분리해(Functional Core, Imperative Shell),
@@ -484,7 +484,7 @@ def collect_codebase_counts(repository_root: Path) -> dict[str, int]:
     deploy_files = _count_files(repository_root / "deploy", ("**/*.yaml", "**/*.yml", "**/*.json", "**/*.tpl"))
     loadtest_files = _count_files(repository_root / "loadtest" / "k6", ("*.js",))
     script_files = _count_files(repository_root / "scripts", ("*.py",))
-    adr_files = _count_files(repository_root / "docs" / "adr", ("*.md",))
+    adr_files = _count_files(repository_root / "docs" / "adr", ("[0-9][0-9][0-9][0-9]-*.md",))
     return {
         "backend_java_main": backend_java_main,
         "backend_java_test": backend_java_test,
@@ -1173,10 +1173,31 @@ def _check_anatomy_markdown_links(repository_root: Path) -> list[dict[str, str]]
     return findings
 
 
+_ALLOWED_DOCS_ROOT_MARKDOWN = frozenset({"README.md", "GUIDE.md"})
+
+
+def _check_docs_root_classification(docs_dir: Path) -> list[dict[str, str]]:
+    findings: list[dict[str, str]] = []
+    if not docs_dir.is_dir():
+        return findings
+    for markdown_file in sorted(docs_dir.glob("*.md")):
+        if markdown_file.name not in _ALLOWED_DOCS_ROOT_MARKDOWN:
+            findings.append({
+                "code": "UNCLASSIFIED_ROOT_DOC",
+                "path": str(markdown_file),
+                "message": (
+                    f"Unclassified Markdown '{markdown_file.name}' in docs/ root; "
+                    "place code-coupled specs under docs/specs/ or project standards under docs/reference/"
+                ),
+            })
+    return findings
+
+
 def _check_strict_content_gates(
     repository_root: Path, loaded: Mapping[str, Any], data_json_path: Path
 ) -> list[dict[str, str]]:
     findings: list[dict[str, str]] = []
+    findings.extend(_check_docs_root_classification(repository_root / "docs"))
     for chapter in loaded.get("anatomy_chapters", []):
         chapter_id = chapter.get("id")
         for field_name in ("title", "summary"):

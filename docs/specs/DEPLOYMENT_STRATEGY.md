@@ -5,12 +5,12 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-21'
+updated_date: '2027-01-01'
 ---
 
 # Settlebook 배포 전략 — 서버리스 카나리 · A/B · 블루-그린 결합 명세
 
-이 문서는 **① 카나리 배포·A/B 테스트·블루-그린(Blue-Green) 전환의 1차 공식 출처 검증 링크**와 **② `settlebook` Google Cloud Run v2 3계층 서버리스 배포(카나리·`50:50` A/B·블루-그린)·승인 게이트·롤백 전략의 단일 정본(Single Source of Truth)**을 한 파일로 정리합니다. 4대 황금 신호·`99.5%` 서비스 수준 목표(SLO)·오류 예산 기반 배포 동결(`NORMAL`·`CANARY_ONLY`·`FREEZE`)·데이터 보존·재해 복구 훈련 기준은 [SRE 운영 기준 명세서](SRE_OPERATIONS_STANDARD.md)와 연계합니다.
+이 문서는 **① 카나리 배포·A/B 테스트·블루-그린(Blue-Green) 전환의 1차 공식 출처 검증 링크**와 **② `settlebook` Google Cloud Run v2 3계층 서버리스 배포(카나리·`50:50` A/B·블루-그린)·승인 게이트·롤백 전략의 단일 정본(Single Source of Truth)**을 한 파일로 정리합니다. 4대 황금 신호·`99.5%` 서비스 수준 목표(SLO)·오류 예산 기반 배포 동결(`NORMAL`·`CANARY_ONLY`·`FREEZE`)·데이터 보존·재해 복구 훈련 기준은 [SRE 운영 기준 명세서](../reference/SRE_OPERATIONS_STANDARD.md)와 연계합니다.
 
 ---
 
@@ -61,7 +61,7 @@ flowchart TD
     AB50 -->|B 열화 · 이상| MANUAL_RB["rollout-control.yml (rollback): 10~20초 내 prev-stable 100% 복구"]
 ```
 
-### 3.1 계층별 배포 계약 ([deploy-cloudrun.yml](../.github/workflows/deploy-cloudrun.yml) · [rollout.json](../deploy/rollout.json))
+### 3.1 계층별 배포 계약 ([deploy-cloudrun.yml](../../.github/workflows/deploy-cloudrun.yml) · [rollout.json](../../deploy/rollout.json))
 
 | 순서 | 서비스 | 노출(`ingress`) | 배포 및 승격 방식 | 롤백 보존 태그 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -73,23 +73,23 @@ flowchart TD
 
 1. **`1% → 5% → 25%` 구간 (안전성 가드레일 전용)**:
    - 이 구간은 통계적 A/B 승부 구간이 아니라 장애 조기 차단 구간입니다(`1:99`는 `50:50` 대비 동일 통계 검정력을 얻는 데 약 25배 많은 표본 필요).
-   - 자동 중단 임계치([rollout.json](../deploy/rollout.json)): 오류율 `> 2.0%` (또는 대조군 대비 `+1.5%p`, `25%` 이상 즉시 중단, 소표본 구간에서도 실트래픽 치명적 5xx 발생 시 즉시 차단), 95번째 백분위수 지연 `> 4,000ms` (또는 대조군 `2배` 초과 & `300ms` 이상 회귀), 합성 점검 실패 `> 0`, 인스턴스 크래시 `> 0` *(참고: 현재 `CloudMonitoringBackend`는 `request_count`·`request_latencies`를 실측하며 `instance_crashes`는 향후 Cloud Logging 연동 확장용 임계치로 예약되어 있고, 실제 컨테이너 크래시는 Cloud Run `Ready` 검증·5xx 오류율·합성 점검으로 즉시 탐지합니다)*.
+   - 자동 중단 임계치([rollout.json](../../deploy/rollout.json)): 오류율 `> 2.0%` (또는 대조군 대비 `+1.5%p`, `25%` 이상 즉시 중단, 소표본 구간에서도 실트래픽 치명적 5xx 발생 시 즉시 차단), 95번째 백분위수 지연 `> 4,000ms` (또는 대조군 `2배` 초과 & `300ms` 이상 회귀), 합성 점검 실패 `> 0`, 인스턴스 크래시 `> 0` *(참고: 현재 `CloudMonitoringBackend`는 `request_count`·`request_latencies`를 실측하며 `instance_crashes`는 향후 Cloud Logging 연동 확장용 임계치로 예약되어 있고, 실제 컨테이너 크래시는 Cloud Run `Ready` 검증·5xx 오류율·합성 점검으로 즉시 탐지합니다)*.
 2. **`50% : 50%` 정지 구간 (A/B 실험 창)**:
-   - [rollout-control.yml](../.github/workflows/rollout-control.yml)에서 `advance`로 `50%`에 도달한 뒤 즉시 `promote`하지 않고 실험 관찰 창을 유지합니다.
+   - [rollout-control.yml](../../.github/workflows/rollout-control.yml)에서 `advance`로 `50%`에 도달한 뒤 즉시 `promote`하지 않고 실험 관찰 창을 유지합니다.
    - Cloud Run이 컨테이너에 자동 주입하는 **`K_REVISION`**을 기준으로 A(`stable` 리비전)와 B(`canary` 리비전)의 지표를 **동일 시간 창**에서만 비교합니다(이전 `1%`·`5%` 구간의 데이터와 합산하지 않아 심슨의 역설을 방지).
    - 표본 비율 불일치(Sample Ratio Mismatch) 여부와 목표 지표(예: 응답 지연 분포, `/concurrency-lab` 실험 완료율, 화면 상호작용 지표)를 확인한 뒤 `promote (100%)` 또는 `rollback (prev-stable 100%)`을 결정합니다.
 3. **고정 배정(Sticky Assignment) 단계별 선택 기준**:
    - **추가 비용 `$0` 기본 모드**: Cloud Run `session_affinity: true` + `K_REVISION` 로그 비교 — 단일 요청 성능·응답 지연·API 효율·단일 페이지 상호작용 검증에 적합.
    - **애플리케이션 `OpenFeature` 고정 배정 모드 (구현 완료)**: 백엔드 `FeatureFlagDefinition.DASHBOARD_INSIGHT_LAYOUT_FLAG_KEY` (`SHA-256(flagKey + ":" + targetingKey) % 100`, `AuditTelemetryHook` `Micrometer` 카운터 집계) + `GET /api/v1/capabilities`(`X-Settlebook-Cohort` 요청 헤더 · `X-Settlebook-Revision` 응답 헤더 · `CapabilitiesView.revision` [`settlebook-api`의 Cloud Run `K_REVISION`] / `experiments`) + 프론트엔드 `sessionStorage` 익명 코호트(`settlebook_exp_cohort`) 및 읽기 전용 대시보드 배너 A/B 분기로 종단 구현 완료. 외부 다중 일자 리비전 고정 시 엣지 라우터의 `stable---` / `canary---` 태그 라우팅으로 추가 확장 가능.
-4. **지속 감시**: 카나리 활성 중 [canary-watchdog.yml](../.github/workflows/canary-watchdog.yml)이 `rollout-settlebook` 직렬화 그룹 안에서 30분마다 `observe`를 자동 실행하며, 퇴행 시 즉시 자동 롤백하고 24시간(`max_canary_age_hours: 24.0`)을 넘기면 방치 카나리로 경고합니다(자동 중단까지 원하면 `observe --rollback-on-stale` 옵션을 전달).
+4. **지속 감시**: 카나리 활성 중 [canary-watchdog.yml](../../.github/workflows/canary-watchdog.yml)이 `rollout-settlebook` 직렬화 그룹 안에서 30분마다 `observe`를 자동 실행하며, 퇴행 시 즉시 자동 롤백하고 24시간(`max_canary_age_hours: 24.0`)을 넘기면 방치 카나리로 경고합니다(자동 중단까지 원하면 `observe --rollback-on-stale` 옵션을 전달).
 
 ### 3.3 승인 게이트 및 권한 경계
-- **사람 승인 필수 경계**: [deploy-cloudrun.yml](../.github/workflows/deploy-cloudrun.yml)의 `prod` 실행, [rollout-control.yml](../.github/workflows/rollout-control.yml)의 `advance`/`promote`, [cd-image-release.yml](../.github/workflows/cd-image-release.yml)은 모두 GitHub Environment `production` (`required_reviewers: [coralstay]`)을 통과해야만 Google Cloud 단기 OpenID Connect (오픈아이디 커넥트) 인증으로 진행합니다.
-- **최소 권한 워크로드 아이덴티티 페더레이션(Workload Identity Federation) 3계정 분리** ([iam_wif.tf](../infra/terraform/iam_wif.tf)):
+- **사람 승인 필수 경계**: [deploy-cloudrun.yml](../../.github/workflows/deploy-cloudrun.yml)의 `prod` 실행, [rollout-control.yml](../../.github/workflows/rollout-control.yml)의 `advance`/`promote`, [cd-image-release.yml](../../.github/workflows/cd-image-release.yml)은 모두 GitHub Environment `production` (`required_reviewers: [coralstay]`)을 통과해야만 Google Cloud 단기 OpenID Connect (오픈아이디 커넥트) 인증으로 진행합니다.
+- **최소 권한 워크로드 아이덴티티 페더레이션(Workload Identity Federation) 3계정 분리** ([iam_wif.tf](../../infra/terraform/iam_wif.tf)):
   1. `settlebook-ci-deployer` (`GCP_DEPLOYER_SERVICE_ACCOUNT`): `environment:production`·`environment:development` 주체만 수임 가능(이미지 푸시·리비전 배포·트래픽 승격 전용, Secret Manager·Terraform 상태 버킷 읽기 권한 없음).
   2. `settlebook-ci-rollback` (`GCP_ROLLBACK_SERVICE_ACCOUNT`): `environment:production-rollback`·`canary-watchdog.yml@refs/heads/main`만 수임 가능(사용자 지정 `settlebookCloudRunTrafficOperator` 트래픽 전환 + 모니터링 읽기 전용, 서비스 생성·삭제·IAM 변경·이미지 푸시·비밀값 접근 권한 없음).
   3. `settlebook-ci-drift-ro` (`GCP_DRIFT_SERVICE_ACCOUNT`): `drift-check.yml`·`rollout-control.yml` 상태 조회·`weekly-ops-report.yml`만 수임 가능(읽기 전용 드리프트 감사·상태 조회·단가 조회 전용, 쓰기·배포 권한 0건).
-- **에이전트 자가 승인 차단**: [guard_source_header_edit.py](../scripts/guard_source_header_edit.py) 훅이 `pending_deployments` 승인/거부 API와 `environments/production`·`branches/main/protection` 변조를 차단하며, [check_branch_protection.py](../scripts/check_branch_protection.py)가 서버 설정 드리프트를 상시 감시합니다.
+- **에이전트 자가 승인 차단**: [guard_source_header_edit.py](../../scripts/guard_source_header_edit.py) 훅이 `pending_deployments` 승인/거부 API와 `environments/production`·`branches/main/protection` 변조를 차단하며, [check_branch_protection.py](../../scripts/check_branch_protection.py)가 서버 설정 드리프트를 상시 감시합니다.
 
 ### 3.4 블루-그린(Blue-Green) 2단계 배포 전략 (`deploy_strategy=blue-green`)
 
@@ -117,7 +117,7 @@ flowchart LR
 | **Terraform 드리프트** | `restore_prod_templates`로 `PLAN_RC=0` | `cloudrun.tf` `ignore_changes`로 `PLAN_RC=0` | 운영 환경 변수 그대로 스테이징해 `PLAN_RC=0` |
 | **추가 인프라 비용** | `$0` | `$0` | `$0` |
 
-### 3.5 합성 업무 트래픽 · 카나리 표본 충전 · `k6` 부하 · 장애 훈련 ([synthetic-traffic.yml](../.github/workflows/synthetic-traffic.yml))
+### 3.5 합성 업무 트래픽 · 카나리 표본 충전 · `k6` 부하 · 장애 훈련 ([synthetic-traffic.yml](../../.github/workflows/synthetic-traffic.yml))
 
 실제 외부 고객·배달 플랫폼 패킷이 없는 서버리스(`min_instance_count=0`) 운영 환경에서도 카나리 최소 표본(`min_canary_requests: 15`), `Cloud Monitoring` 대시보드 6패널·경보 6종, 회계 회로 차단기 및 3자 대사 복구 경로를 상시 실측하기 위해 아래 3축을 결합합니다(추가 인프라 비용 `$0`, 매분 `Cloud Scheduler` 미사용).
 
@@ -125,8 +125,8 @@ flowchart LR
 | :--- | :--- | :--- | :--- |
 | **`heartbeat`** (정기 하트비트) | 6시간 스케줄(`15 1,7,13,19 * * *`, 하루 4회) · 수동 실행 | 3계층 워밍업 → 배민 완료 + 중복 멱등성(`DUPLICATE_IGNORED`) + 인증된 시뮬레이터 3계층 경유 쿠팡이츠(`duplicateCount=2`) + 취소 역분개(`REVERSED`) → 원장 키셋 조회 → 3자 대사 `MATCHED`(차액 0원) 검증 | 회당 신규 주문 3건(연간 수 MB), 실패 시 `notify-incident` 자동 `SEV-2` 이슈 발행 |
 | **`retention-maintenance`** (서버리스 보존·파티션 정비) | 매주 일요일 03:30 KST(`30 18 * * 6` UTC) · 수동 실행 | 관리자 인증 토큰으로 `POST /api/v1/admin/maintenance/retention` 호출 → 만료 토큰(`30일`)·발행 완료 아웃박스(`14일`) 제한 배치 정리 및 향후 `3개월` 월별 파티션 존재 검증 | 배치 상한 `10,000행/실행`, 파티션 누락·단계 오류 시 즉시 `SEV-2` 이슈 발행 |
-| **`canary-fill`** (카나리·그린 표본 충전) | 수동 실행 (`target_url`에 `canary---`/`green---` 지정 가능) | `canary---` 대상 실행 시 `stable---` 대조군을 먼저 읽기 전용으로 자동 선예열·동등 충전(`prewarm_baseline: true`)해 콜드 스타트 비대칭을 차단한 뒤, 제한 쓰기(`<=10`건) + 읽기 표본(`<=200`건, 기본 `200`건으로 초기 콜드 스타트 표본 비중 `<2%` 희석)으로 [rollout.json](../deploy/rollout.json) 최소 모수(`>=15`) 충전 및 `오류율 <= 2%`·`p95 <= 4,000ms`·3자 대사 `MATCHED` 검증 | `settlebook-web-*.run.app` 호스트 화이트리스트(SSRF 차단), 쓰기·읽기 상한 강제 |
-| **`k6-cloudrun-mixed` · `k6-zero-downtime` · `k6-ledger-query` · `k6-webhook-bounded`** | 수동 실행 (`SHA-256` 검증된 `k6 v2.4.0`) | [loadtest/k6/](../loadtest/k6) 4종 스크립트로 피크 읽기 스파이크(`<=8` 가상 사용자)·무중단 전환 스모크(`오류율 0%`)·원장 키셋 조회·다중 플랫폼 제한 쓰기 실측 | `MAX_WRITES <= 30~40` 및 `VUS <= 10` 상한으로 `db-f1-micro` 25연결·20 GB 보호 |
+| **`canary-fill`** (카나리·그린 표본 충전) | 수동 실행 (`target_url`에 `canary---`/`green---` 지정 가능) | `canary---` 대상 실행 시 `stable---` 대조군을 먼저 읽기 전용으로 자동 선예열·동등 충전(`prewarm_baseline: true`)해 콜드 스타트 비대칭을 차단한 뒤, 제한 쓰기(`<=10`건) + 읽기 표본(`<=200`건, 기본 `200`건으로 초기 콜드 스타트 표본 비중 `<2%` 희석)으로 [rollout.json](../../deploy/rollout.json) 최소 모수(`>=15`) 충전 및 `오류율 <= 2%`·`p95 <= 4,000ms`·3자 대사 `MATCHED` 검증 | `settlebook-web-*.run.app` 호스트 화이트리스트(SSRF 차단), 쓰기·읽기 상한 강제 |
+| **`k6-cloudrun-mixed` · `k6-zero-downtime` · `k6-ledger-query` · `k6-webhook-bounded`** | 수동 실행 (`SHA-256` 검증된 `k6 v2.4.0`) | [loadtest/k6/](../../loadtest/k6) 4종 스크립트로 피크 읽기 스파이크(`<=8` 가상 사용자)·무중단 전환 스모크(`오류율 0%`)·원장 키셋 조회·다중 플랫폼 제한 쓰기 실측 | `MAX_WRITES <= 30~40` 및 `VUS <= 10` 상한으로 `db-f1-micro` 25연결·20 GB 보호 |
 | **`chaos-drill`** (회계 503 장애 훈련) | 수동 실행 (`confirm_chaos_drill=true` 필수) | `PUT /sim/chaos`(`HTTP_503`) 주입 → 순차 웹훅으로 회로 차단기 `OPEN` 및 `settlebook_erp_circuit_breaker_events` 로그 지표 발화·대사 `MISMATCHED` 탐지 → `finally` 블록에서 `DELETE /sim/chaos` 강제 원복 → `HALF_OPEN` 대기 후 `replay-failed` 일괄 복구·최종 `MATCHED` 검증 | 스케줄 실행 금지, 예외 발생 시에도 `finally`에서 시뮬레이터 원복 보장 |
 
 ---

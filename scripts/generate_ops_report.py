@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-20'
+# updated_date: '2027-01-01'
 # ---
 # [왜] 코드·빌드 검증(docs/reports/)만으로는 실운영 중인 Cloud Run 서버리스·Cloud SQL 서비스의 가용성, TLS 인증서 만료 임박, 서울 리전 실시간 단가와 실부담 상한($10), 의존성 취약점, 미병합 주간 풀 리퀘스트 적체 및 30일 SLI/SLO 오류 예산을 추적할 수 없으므로 매주 기계 실측 운영 리포트를 파일로 남긴다.
 # [동작] 라이브 HTTP/TLS 프로브, scripts/live_pricing.py --no-infracost --json, 백엔드·프론트엔드 의존성 공급망, 주간 Git·GitHub 활동, synthetic-traffic.yml 기반 30일 SRE SLI/SLO 오류 예산 5종 원시 JSON을 docs/ops-reports/raw/에 저장하고 SHA-256 해시와 1:1 대조되는 OPS_REPORT.md를 생성·검증한다.
@@ -681,7 +681,7 @@ def render_ops_markdown(summary: dict[str, Any]) -> str:
             f"- 이 리포트는 [`{program}`](../../{program})가 [`scripts/live_pricing.py`](../../scripts/live_pricing.py)·`npm audit`·`git`·`GitHub REST API`·`Python urllib.request/ssl` 결과를 원시 JSON(`docs/ops-reports/raw/`)으로 저장한 뒤 1:1 결정적으로 렌더링했습니다.",
             "- 실시간 Cloud Run·Cloud SQL 배포 상태 및 고아 과금 자원(구글 쿠버네티스 엔진·외부 고정 주소·로드밸런서·커넥터·매분 스케줄러) 현장 점검은 [`scripts/check_deploy_status.py`](../../scripts/check_deploy_status.py)(`python3 scripts/check_deploy_status.py`)로 실행합니다.",
             "- 실시간 분 단위 장애 경보와 실제 청구서 정산(부가세·변동 트래픽)은 `Google Cloud Monitoring` 및 `Google Cloud Billing` 콘솔이 정본입니다.",
-            "- 가용성 목표(`99.5%`)·오류 예산·소진율(Burn Rate)·배포 동결 정책·보존 정리·재해 복구 훈련 기준은 [`docs/SRE_OPERATIONS_STANDARD.md`](../SRE_OPERATIONS_STANDARD.md)를 따릅니다.",
+            "- 가용성 목표(`99.5%`)·오류 예산·소진율(Burn Rate)·배포 동결 정책·보존 정리·재해 복구 훈련 기준은 [`docs/reference/SRE_OPERATIONS_STANDARD.md`](../reference/SRE_OPERATIONS_STANDARD.md)를 따릅니다.",
             "- 코드·테스트·보안 정적 실측은 [`docs/reports/VERIFICATION_REPORT.md`](../reports/VERIFICATION_REPORT.md), 주간 증분 코드 리뷰는 [`docs/reviews/LATEST.md`](../reviews/LATEST.md)에서 확인할 수 있습니다.",
             "",
         ]

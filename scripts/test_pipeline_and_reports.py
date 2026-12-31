@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-28'
+# updated_date: '2027-01-01'
 # ---
 # [왜] Settlebook의 Terraform 오프라인 비용 가드레일, 기계 리포트 파서·변조 차단기, GitHub Actions CI/CD·보안·주간 리포트
 #   워크플로가 편집 과정에서 퇴행하지 않도록 외부 라이브러리 없이 표준 라이브러리 단위 테스트로 상시 검증한다.
@@ -364,10 +364,10 @@ class CiCdPipelineContractTest(unittest.TestCase):
             self.assertIn(token, cloudrun_text, f"deploy-cloudrun.yml missing {token}")
 
         # 배포 전략 단일 명세 문서(카나리·A/B·블루-그린), README 연결 및 1차 검증 링크 존재 확인
-        strategy_doc = REPO_ROOT / "docs" / "DEPLOYMENT_STRATEGY.md"
-        self.assertTrue(strategy_doc.is_file(), "docs/DEPLOYMENT_STRATEGY.md missing")
+        strategy_doc = REPO_ROOT / "docs" / "specs" / "DEPLOYMENT_STRATEGY.md"
+        self.assertTrue(strategy_doc.is_file(), "docs/specs/DEPLOYMENT_STRATEGY.md missing")
         readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("docs/DEPLOYMENT_STRATEGY.md", readme_text, "README.md must link to docs/DEPLOYMENT_STRATEGY.md")
+        self.assertIn("docs/specs/DEPLOYMENT_STRATEGY.md", readme_text, "README.md must link to docs/specs/DEPLOYMENT_STRATEGY.md")
         strategy_text = strategy_doc.read_text(encoding="utf-8")
         for token in ("deploy_strategy=blue-green", "cutover-green", "abort-green"):
             self.assertIn(token, strategy_text, f"DEPLOYMENT_STRATEGY.md missing Blue-Green token: {token}")
@@ -925,8 +925,8 @@ class CiCdPipelineContractTest(unittest.TestCase):
             self.assertIn("phase:measured", k6_text, f"{k6_name} missing phase:measured post-warmup threshold tag")
 
         for doc_rel in (
-            "docs/DEPLOYMENT_STRATEGY.md",
-            "docs/SRE_OPERATIONS_STANDARD.md",
+            "docs/specs/DEPLOYMENT_STRATEGY.md",
+            "docs/reference/SRE_OPERATIONS_STANDARD.md",
             "docs/runbooks/incident-response.md",
             "docs/runbooks/cicd-and-code-review.md",
         ):
@@ -934,8 +934,8 @@ class CiCdPipelineContractTest(unittest.TestCase):
             self.assertIn("synthetic-traffic.yml", doc_text, f"{doc_rel} must document synthetic-traffic.yml")
 
     def test_sre_operations_standard_and_hardening_controls_contract(self) -> None:
-        sre_doc = REPO_ROOT / "docs" / "SRE_OPERATIONS_STANDARD.md"
-        self.assertTrue(sre_doc.is_file(), "docs/SRE_OPERATIONS_STANDARD.md missing")
+        sre_doc = REPO_ROOT / "docs" / "reference" / "SRE_OPERATIONS_STANDARD.md"
+        self.assertTrue(sre_doc.is_file(), "docs/reference/SRE_OPERATIONS_STANDARD.md missing")
         sre_text = sre_doc.read_text(encoding="utf-8")
         for token in (
             "99.5%",
@@ -961,7 +961,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         ):
             self.assertIn(token, sre_text, f"SRE_OPERATIONS_STANDARD.md missing required token: {token}")
 
-        self.assertIn("docs/SRE_OPERATIONS_STANDARD.md", (REPO_ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("docs/reference/SRE_OPERATIONS_STANDARD.md", (REPO_ROOT / "README.md").read_text(encoding="utf-8"))
         self.assertIn("SRE_OPERATIONS_STANDARD.md", (REPO_ROOT / "docs" / "README.md").read_text(encoding="utf-8"))
 
         cloudrun_tf = (TERRAFORM_DIR / "cloudrun.tf").read_text(encoding="utf-8")

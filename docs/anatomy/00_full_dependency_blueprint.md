@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-25'
-updated_date: '2026-12-27'
+updated_date: '2027-01-01'
 ---
 
 # 00. 전체 파일 의존성 역추적 해부도 (1차 목표 -> 2차 목표 -> 3차 목표)
@@ -21,7 +21,7 @@ updated_date: '2026-12-27'
 1. **먼저 불변식부터 읽는다 (1차 목표 · 01~02장)**: 외부 라이브러리 의존성이 0개인 `kernel/`과 `settlement/domain/`에서 원화 정수 계산·차대변 균형·포화 탐지 규칙을 확인한 뒤, `V1~V22` PostgreSQL 스키마와 JPA 쓰기 / jOOQ 읽기 경계로 내려간다.
 2. **다음으로 경계와 방어선을 읽는다 (2차 목표 · 03~06장)**: 다중 테넌트 인증·전역 자문 락·`RemoteIpValve` 프록시 IP 신뢰 경계, Bulletproof React 프론트엔드, 그리고 금융 `no-store` 불변식을 지키는 단일 권위 계층(A안) 캐싱·읽기 Fail-Fast를 확인한다.
 3. **마지막으로 깨지는 지점과 확장 사다리를 읽는다 (3차 목표 · 07~09장)**: `k6` 부하 포화점, `Tier 0 -> Tier 1 -> Tier 2` Terraform 비용·용량 사다리, 그리고 실제 비정상 경로(Unhappy Path) 파괴·견고화 반증 실험(08장)과 자가 점검 문항(09장)으로 이해를 고정한다.
-4. **횡단 전략 청사진과 연결한다**: 캐싱 전략과 동등한 층위(L1~L6)의 15대 시스템 전략은 [전 계층 시스템 아키텍처 전략 로드맵](../SYSTEM_STRATEGIES_ROADMAP.md)에서 전체 백로그와 우선순위를 한눈에 볼 수 있다.
+4. **횡단 전략 청사진과 연결한다**: 캐싱 전략과 동등한 층위(L1~L6)의 15대 시스템 전략은 [전 계층 시스템 아키텍처 전략 로드맵](../reference/SYSTEM_STRATEGIES_ROADMAP.md)에서 전체 백로그와 우선순위를 한눈에 볼 수 있다.
 
 ---
 
@@ -84,7 +84,7 @@ updated_date: '2026-12-27'
 | `infra/terraform/` | [cloudrun.tf](../../infra/terraform/cloudrun.tf) · [cloudsql.tf](../../infra/terraform/cloudsql.tf) · [valkey.tf](../../infra/terraform/valkey.tf) · [monitoring.tf](../../infra/terraform/monitoring.tf) · [gcp_stack.tftest.hcl](../../infra/terraform/tests/gcp_stack.tftest.hcl) · [check_cost_guardrails.py](../../infra/terraform/check_cost_guardrails.py) | `Tier 0/1/2` 탄력적 용량 프리셋, Cloud Run v2 + Direct VPC Egress + Cloud SQL 18 + Memorystore Valkey(사설 CA·Cluster), 오프라인 16종 테스트 및 `$10` 비용 상한 |
 | `deploy/` | [rollout.json](../../deploy/rollout.json) · [pipeline.yaml](../../deploy/clouddeploy/pipeline.yaml) · [applications.yaml](../../deploy/argocd/applications.yaml) · [Chart.yaml](../../deploy/helm/settlebook-api/Chart.yaml) | 3계층 카나리(`1->5->25->50->100%`)·블루-그린·Helm 프로덕션 차트 3종 |
 | `loadtest/k6/` | [settlement-capacity-ramp.js](../../loadtest/k6/settlement-capacity-ramp.js) · [ledger-keyset-query-load.js](../../loadtest/k6/ledger-keyset-query-load.js) · [zero-downtime-smoke.js](../../loadtest/k6/zero-downtime-smoke.js) | 4종 부하 모드(`120 RPS`), HikariCP 병목 실측, 부하 직후 3자 대사 `0 KRW` 판정 |
-| `scripts/` | [check_prod_cutover_readiness.py](../../scripts/check_prod_cutover_readiness.py) · [verify_caching_strategy_live.py](../../scripts/verify_caching_strategy_live.py) · [generate_verification_reports.py](../../scripts/generate_verification_reports.py) · [build_site.py](../../scripts/build_site.py) | 프로덕션 전환 게이트, 캐싱 실스택 8항목 프로브, SHA-256 기계 리포트, GitHub Pages 쇼케이스 생성·OWASP ASVS 검증 |
+| `scripts/` | [check_prod_cutover_readiness.py](../../scripts/check_prod_cutover_readiness.py) · [terraform_tag_rollback.py](../../scripts/terraform_tag_rollback.py) · [run_outage_resilience_drills.py](../../scripts/run_outage_resilience_drills.py) · [verify_caching_strategy_live.py](../../scripts/verify_caching_strategy_live.py) · [generate_verification_reports.py](../../scripts/generate_verification_reports.py) · [build_site.py](../../scripts/build_site.py) | 프로덕션 전환 게이트, Terraform 서명 태그 롤백 CLI, 3대 장애 강제 종료 실스택 훈련, 캐싱 실스택 8항목 프로브, SHA-256 기계 리포트, GitHub Pages 쇼케이스 생성·OWASP ASVS·문서 경계 엄격 검증 |
 
 ---
 

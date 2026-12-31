@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-24'
+updated_date: '2027-01-01'
 ---
 
 # Settlebook 상세 운영 · 비용 · 감사 가이드
@@ -13,9 +13,9 @@ updated_date: '2026-12-24'
 <!-- [왜] 루트 README.md를 5단 요약과 통일 5절(220줄 이하)로 간결하게 유지하면서, 확정 기술 스택·비용 실측·마일스톤·전수 감사 보수·로컬/클라우드 실행 상세 사실을 손실 없이 보존한다. -->
 <!-- [동작] 기술 스택 11개 영역 표, PostgreSQL 18.7 5단계 단일 변인 소거 실측 요약, 서버리스·GKE 비용 표, M1~M7 이력, 2026-12-14 Priority 0 보수 결과, 로컬 계약 테스트 및 Cloud Run 카나리 배포 절차를 정리한다. -->
 <!-- [확인] ~/githubs/bin/docsync check --strict . 로 상대 링크·표 정합성을, ~/githubs/bin/source-header lint --strict 로 헤더 규격을 검증한다. -->
-<!-- [한계] 기계 실측 수치 정본은 docs/docsync/VERIFICATION.md에, 배포 전략 1차 출처는 docs/DEPLOYMENT_STRATEGY.md에, 벤치마크 원시 로그는 docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md에 위임한다. -->
+<!-- [한계] 기계 실측 수치 정본은 docs/docsync/VERIFICATION.md에, 배포 전략 1차 출처는 docs/specs/DEPLOYMENT_STRATEGY.md에, 벤치마크 원시 로그는 docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md에 위임한다. -->
 
-> 루트 개요: [`README.md`](../README.md) · 전체 문서 색인: [`docs/README.md`](README.md) · SRE 운영 기준: [`docs/SRE_OPERATIONS_STANDARD.md`](SRE_OPERATIONS_STANDARD.md) · SLA/SLO 계약: [`docs/SLA_SLO_CONTRACT.md`](SLA_SLO_CONTRACT.md) · SaaS 납품·규제 준수: [`docs/SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md`](SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) · 표준 기계 실측 리포트: [`docs/docsync/VERIFICATION.md`](docsync/VERIFICATION.md)
+> 루트 개요: [`README.md`](../README.md) · 전체 문서 색인: [`docs/README.md`](README.md) · SRE 운영 기준: [`docs/reference/SRE_OPERATIONS_STANDARD.md`](reference/SRE_OPERATIONS_STANDARD.md) · SLA/SLO 계약: [`docs/reference/SLA_SLO_CONTRACT.md`](reference/SLA_SLO_CONTRACT.md) · SaaS 납품·규제 준수: [`docs/reference/SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md`](reference/SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) · 표준 기계 실측 리포트: [`docs/docsync/VERIFICATION.md`](docsync/VERIFICATION.md)
 
 ---
 
@@ -33,7 +33,7 @@ updated_date: '2026-12-24'
 | **9계층 테스트·비용 게이트** | `QuickTheories` 속성 기반 테스트(2,500건), `ArchUnit`, `WebMvc` 슬라이스, `OpenAPI 3` 계약 스냅샷(`contracts/openapi/`), `Testcontainers` `PostgreSQL 18` + `Pub/Sub` + 동시성 11종, 라이브 `HTTPS` 종단 검증, `gitleaks`·`Trivy`·`k6`, `PIT` 변이 테스트(<!-- ds:guide.pitest_snapshot -->`83.72%` 사멸률 `792/946`, `>= 80%`<!-- /ds:guide.pitest_snapshot -->), `JaCoCo` 커버리지 검증(<!-- ds:guide.jacoco_snapshot -->줄 `92.8%`·분기 `73.98%`, `>= 80%` 게이트<!-- /ds:guide.jacoco_snapshot -->), `Terraform` 오프라인·`Infracost`·실운영 `15,000 KRW` (`~$10 USD` 크레딧 차감 실부담) 비용 게이트 — [표준 실측 리포트](docsync/VERIFICATION.md) |
 | **프론트엔드** | `Next.js 16` + `React 19` + `TypeScript 6.0.3` + `Tailwind CSS 4` + `Recharts` (6개 업무 화면, 비루트 `standalone` 컨테이너 분리 배포) |
 | **관측성·계약·부하** | `OpenTelemetry`, `Micrometer`, `Managed Service for Prometheus`, `Cloud Monitoring`, `Grafana`, `springdoc-openapi 3.2.1`, `Testcontainers`, `k6` |
-| **클라우드·배포** | 기본 서버리스(`deploy_mode = "serverless"`, 100% `Google Cloud Platform`): `Google Cloud Run v2` 3종(`settlebook-web` 공개 게이트웨이 · `settlebook-api` 비공개 내부 · `external-simulator` 비공개 내부, 최소 인스턴스 0·요청 시 과금) + `$0 Direct VPC Egress` (`settlebook-run-subnet`) + 비공개 `Cloud SQL PostgreSQL 18` + `Artifact Registry` + `Secret Manager` + `GitHub Actions` 수동 `dev`/`prod` 배포([deploy-cloudrun.yml](../.github/workflows/deploy-cloudrun.yml)) + `coralstay/canary-rollout-lab` 서버리스 카나리(`1% → 5% → 25% → 50%`)·`50:50` A/B 테스트 정지 창·`production` 사람 승인 게이트([배포 전략 명세서](DEPLOYMENT_STRATEGY.md)). 선택 상시 클러스터(`deploy_mode = "gke"`): `Google Kubernetes Engine Autopilot` + `Cloud SQL PostgreSQL 18` + `Cloud Armor` + `Cloud Pub/Sub` + `Helm` + `Argo CD` + `Cloud Deploy` |
+| **클라우드·배포** | 기본 서버리스(`deploy_mode = "serverless"`, 100% `Google Cloud Platform`): `Google Cloud Run v2` 3종(`settlebook-web` 공개 게이트웨이 · `settlebook-api` 비공개 내부 · `external-simulator` 비공개 내부, 최소 인스턴스 0·요청 시 과금) + `$0 Direct VPC Egress` (`settlebook-run-subnet`) + 비공개 `Cloud SQL PostgreSQL 18` + `Artifact Registry` + `Secret Manager` + `GitHub Actions` 수동 `dev`/`prod` 배포([deploy-cloudrun.yml](../.github/workflows/deploy-cloudrun.yml)) + `coralstay/canary-rollout-lab` 서버리스 카나리(`1% → 5% → 25% → 50%`)·`50:50` A/B 테스트 정지 창·`production` 사람 승인 게이트([배포 전략 명세서](specs/DEPLOYMENT_STRATEGY.md)). 선택 상시 클러스터(`deploy_mode = "gke"`): `Google Kubernetes Engine Autopilot` + `Cloud SQL PostgreSQL 18` + `Cloud Armor` + `Cloud Pub/Sub` + `Helm` + `Argo CD` + `Cloud Deploy` |
 
 ---
 
@@ -141,7 +141,7 @@ make verify-cost                # 오프라인 Terraform 비용 가드레일 + �
 ### 5.4 인프라 · 지속적 통합/전달 · 관측성 · 테스트 피라미드
 - **강점**: 공인 `HTTPS` `TLS 1.3`, `Google Cloud Armor` 웹 애플리케이션 방화벽, 워크로드 신원 연합, 실제 `PostgreSQL 18` 동시성 11종 + `Flyway V5` 보안·불변성·3자 대사 회귀 테스트 포함 백엔드 전량 통과(`PIT` 변이 사멸률 `91.14%`·미커버 `0건`), `Helm values-prod.yaml` 지속적 통합 린트 강제.
 - **남는 상용화 과제 (비용 `$10` 예산 게이트 및 데모 검수 경계로 유지 중)**:
-  - **실운영 데모·서버리스 경계**: 현재 월 실부담 `$10` 비용 게이트 준수와 검수 편의상 `SPRING_PROFILES_ACTIVE=serverless,demo`, Cloud Run `min=0` 스케일-투-제로(`https://settlebook-web-nwdgfa6bwq-du.a.run.app`), `Cloud SQL` 단일 존 `db-f1-micro`·삭제 보호 변수(`var.db_deletion_protection`, 기본 `false`), `SIM_MUTATION_REQUIRE_AUTH=true`(`/sim/*` 쓰기 관리자 JWT 필수), `ApiRateLimitFilter` 3등급 토큰 버킷(`HTTP 429`), `OTEL_TRACING_PROBABILITY=0.1` 추적 상관관계, 주간 서버리스 보존 API(`POST /api/v1/admin/maintenance/retention`) 및 `scripts/run_cloudsql_restore_drill.py` PITR 훈련 도구를 적용했습니다. 상용 고객사 오픈 전환 기준은 [SRE 운영 기준 명세서 제6.3절](SRE_OPERATIONS_STANDARD.md#63-데모serverlessdemo--상용-고객사prod-전환cutover-체크리스트)을 참조합니다.
+  - **실운영 데모·서버리스 경계**: 현재 월 실부담 `$10` 비용 게이트 준수와 검수 편의상 `SPRING_PROFILES_ACTIVE=serverless,demo`, Cloud Run `min=0` 스케일-투-제로(`https://settlebook-web-nwdgfa6bwq-du.a.run.app`), `Cloud SQL` 단일 존 `db-f1-micro`·삭제 보호 변수(`var.db_deletion_protection`, 기본 `false`), `SIM_MUTATION_REQUIRE_AUTH=true`(`/sim/*` 쓰기 관리자 JWT 필수), `ApiRateLimitFilter` 3등급 토큰 버킷(`HTTP 429`), `OTEL_TRACING_PROBABILITY=0.1` 추적 상관관계, 주간 서버리스 보존 API(`POST /api/v1/admin/maintenance/retention`) 및 `scripts/run_cloudsql_restore_drill.py` PITR 훈련 도구를 적용했습니다. 상용 고객사 오픈 전환 기준은 [SRE 운영 기준 명세서 제6.3절](reference/SRE_OPERATIONS_STANDARD.md#63-데모serverlessdemo--상용-고객사prod-전환cutover-체크리스트)을 참조합니다.
   - **인프라·관측성 고도화 대상**: `Terraform` 원격 `Google Cloud Storage` 상태 백엔드 유지·보강, `Secret Manager` 시크릿별 최소 권한 및 자동 동기화, 가변 태그 대신 다이제스트 고정, `Continuous Delivery (지속적 전달)` 3갈래(`cd-image-release`·`Argo CD`·`Cloud Deploy`) 단일화, `Google Cloud Trace` 실제 분산 추적 수출 및 `Cloud Monitoring` 알림 채널 연결, `OpenAPI` 본문 필드 단위 계약 검사·실제 `Pub/Sub` 스트리밍 구독자 통합 테스트 확장.
 
 ### 5.5 2026-12-21 Priority 0·Priority 1 하드닝 보수 (`Flyway V8`)
@@ -149,7 +149,7 @@ make verify-cost                # 오프라인 Terraform 비용 가드레일 + �
 - **부분 환불·3자 대사·합산 전표 (Priority 1)**: 혼합 면세 비율·누적 부가세 상한·배달비(`2510`) 분해·교차 영업일 멱등성·3자 대사 부분 환불 차감 부호(`ReconciliationSnapshot`, `ReconciliationRepository`) 및 `DAILY_STORE_BATCH` 비대표 주문 드릴다운(`OrderRepository`)을 보강했습니다.
 - **감사 불변성·2인 승인·보안·아웃박스 (Priority 1)**: `Flyway V8`로 `tenant_settlement_rules`·`reconciliation_runs` 불변 트리거와 `voucher_ledger_links` 수정·삭제 권한 회수, `accounting_periods.approver_user_id` 컬럼, `refresh_tokens` 인덱스 2종을 추가했습니다. 2인 승인(`DUAL_APPROVED`) 시 승인자 실존·활성·관리자 권한을 검증하고, 사용자 비활성화 시 활성 리프레시 토큰을 즉시 폐기하며, 교차 테넌트 이메일 중복 오류에서 타 고객사 이메일 노출을 제거했습니다. 또한 회로 차단기 개방 등 일시 유예(`VoucherDispatchDeferredException`) 시 아웃박스 재시도 예산을 차감하지 않도록 분리했고, 비데모 `serverless` 프로파일의 영구 `RS256` 키 누락 시 즉시 기동 실패를 강제했습니다.
 - **프론트엔드·인프라 (Priority 1)**: `401` 거절 토큰과 동일한 캐시 세션의 갱신 단락 차단, CSV 다운로드 `401` 단일 갱신 재시도·Safari Object URL 해제 지연, `frontend/proto/experiment_lab.proto` 컨테이너 번들링, Terraform 운영 전환 변수 4종(`enable_demo_profile`, `cloud_run_deletion_protection`, `enable_otlp_export`, `restrict_internal_run_invoker`), Cloud Monitoring 5xx·지연 경보의 `external-simulator` 제외, Helm `SIM_MUTATION_REQUIRE_AUTH` 기본 강제를 반영했습니다.
-- **상용화 보안·운영 확장 및 SLA/SLO 계약 (`Flyway V9`)**: Cloud Run 내부 호출 `X-Serverless-Authorization` OIDC ID 토큰 프록시(`frontend/src/lib/cloudrun-iam.ts` · `src/proxy.ts` · `INTERNAL_IAM_AUTH_ENABLED`), 요청별 128비트 `Nonce` 기반 `Content-Security-Policy`(`script-src 'unsafe-inline'` 제거), `RFC 7517` 다중 `JWKS kid` 무중단 키 회전 및 `GET /.well-known/jwks.json`, `AES-256-GCM` 웹훅 비밀 키 봉투 암호화(`WebhookSecretCipher`), `V9` `SECURITY DEFINER` 기반 2030년 이후 월별 파티션 자동 보장(`ensure_upcoming_monthly_partitions`), 그리고 산업 표준 [서비스 수준 계약(SLA)·목표(SLO) 및 용량 한계 명세서](SLA_SLO_CONTRACT.md)를 추가했습니다.
+- **상용화 보안·운영 확장 및 SLA/SLO 계약 (`Flyway V9`)**: Cloud Run 내부 호출 `X-Serverless-Authorization` OIDC ID 토큰 프록시(`frontend/src/lib/cloudrun-iam.ts` · `src/proxy.ts` · `INTERNAL_IAM_AUTH_ENABLED`), 요청별 128비트 `Nonce` 기반 `Content-Security-Policy`(`script-src 'unsafe-inline'` 제거), `RFC 7517` 다중 `JWKS kid` 무중단 키 회전 및 `GET /.well-known/jwks.json`, `AES-256-GCM` 웹훅 비밀 키 봉투 암호화(`WebhookSecretCipher`), `V9` `SECURITY DEFINER` 기반 2030년 이후 월별 파티션 자동 보장(`ensure_upcoming_monthly_partitions`), 그리고 산업 표준 [서비스 수준 계약(SLA)·목표(SLO) 및 용량 한계 명세서](reference/SLA_SLO_CONTRACT.md)를 추가했습니다.
 - **무료(`$0`) 법령·보안 전수 반영 및 `doctree` 기반 가독성 리팩터링 (`Flyway V10~V11`)**: 개인정보 보호법·안전성 확보조치 기준(제2026-9호)·클라우드컴퓨팅법·KISA 가이드라인·`RFC 4226/6238/9116`·`NIST SP 800-88`·`OWASP` 무료 표준 127건을 `references/docs/`에 수집하고, `V10` 불변 보안 감사 로그·5회 실패 잠금·테넌트 이식 내보내기에 더해 `V11` `RFC 6238 TOTP` 2차 인증(일회용 복구 코드·관리자 MFA 초기화), 자가 비밀번호 변경 및 다중 기기 활성 세션 관리·전체 로그아웃, 개인정보 안전성 확보조치 제8조 월간 접속기록 점검 서명·5대 이상행위 자동 탐지(`SecurityAuditAnomalyAnalyzer`)·감사 CSV 내보내기, 클라우드컴퓨팅법 제27조 확인 문구 기반 테넌트 오프보딩·개인정보 비식별 파기(`TenantComplianceService`), `/.well-known/security.txt`, `COOP/CORP/Permissions-Policy/no-store` 헤더, `Terraform` 6번째 무료 시크릿(`webhook_encryption_key`)·시크릿별 최소 권한 IAM·`$0` 보안 이상행위 로그 경보를 반영했습니다. 동시에 `doctree` 소프트웨어 공학 도서 원칙(함수형 코어·명령형 셸, 단일 추상화 수준, 매개변수 객체, 얕은 중첩)에 따라 공유 커널(`PasswordPolicyValidator`, `CsvCellSanitizer`), `PartialRefundCalculator`, `AuditEventCommand`, `TenantContext.resolveRequired`, 프론트엔드 `/admin` 5탭 컴포넌트·`AccountSecurityModal`·`LedgerTAccountRow`·`OrderDetailPanel`·`useStableAccessToken` 훅으로 구조화했습니다.
 
 ---
@@ -199,7 +199,7 @@ docker compose up -d
 
 ## 7. `Google Cloud Platform` 실운영 배포 전략 및 상태 점검 절차 (`Cloud Run v2` 서버리스 기본)
 
-> 전체 설계 근거(1차 공식 출처 실시간 검증 링크 포함), 아키텍처 흐름, A/B 판정 규칙 및 실행 검증 명령은 **[`docs/DEPLOYMENT_STRATEGY.md`](DEPLOYMENT_STRATEGY.md)**를 정본으로 삼습니다.
+> 전체 설계 근거(1차 공식 출처 실시간 검증 링크 포함), 아키텍처 흐름, A/B 판정 규칙 및 실행 검증 명령은 **[`docs/specs/DEPLOYMENT_STRATEGY.md`](specs/DEPLOYMENT_STRATEGY.md)**를 정본으로 삼습니다.
 
 ### 7.1 배포 전략: 3계층 서버리스 카나리 배포 (`1% → 5% → 25% → 50%`) + `50:50` A/B 테스트 결합
 
