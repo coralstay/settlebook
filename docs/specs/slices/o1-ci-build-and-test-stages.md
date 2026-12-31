@@ -50,6 +50,7 @@ flowchart LR
 ### 핵심 코드 파일 (실행·의존 순서)
 
 - [`ci.yml`](../../../.github/workflows/ci.yml) (`.github/workflows/ci.yml`)
+- [`codeql.yml`](../../../.github/workflows/codeql.yml) (`.github/workflows/codeql.yml`)
 - [`security.yml`](../../../.github/workflows/security.yml) (`.github/workflows/security.yml`)
 - [`sonar.yml`](../../../.github/workflows/sonar.yml) (`.github/workflows/sonar.yml`)
 - [`cost.yml`](../../../.github/workflows/cost.yml) (`.github/workflows/cost.yml`)
@@ -64,7 +65,7 @@ flowchart LR
 | :--- | :--- |
 | **API 경로** | 없음 (운영·인프라 전용 슬라이스) |
 | **PostgreSQL 18 테이블** | 없음 |
-| **GitHub Actions 워크플로** | `ci.yml`, `security.yml`, `sonar.yml`, `cost.yml`, `weekly-report.yml`, `weekly-tech-stack-link-check.yml`, `weekly-copilot-review.yml` |
+| **GitHub Actions 워크플로** | `ci.yml`, `codeql.yml`, `security.yml`, `sonar.yml`, `cost.yml`, `weekly-report.yml`, `weekly-tech-stack-link-check.yml`, `weekly-copilot-review.yml` |
 | **Next.js 화면 라우트** | 없음 |
 
 ## 5. 정형 검증 · 테스트 명령 · 정본 문서 · 참고 도서

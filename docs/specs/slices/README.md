@@ -23,7 +23,7 @@ updated_date: '2027-01-01'
 | :--- | ---: | :---: | :--- |
 | `OpenAPI 3.1` 공개 API 경로 | `76`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |
 | `Flyway V1~V22` 논리 테이블 | `27`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |
-| `GitHub Actions` 워크플로 | `16`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |
+| `GitHub Actions` 워크플로 | `17`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |
 | `Next.js 16` App Router 화면 | `14`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |
 
 ## 2. 독자 역할별 5분 진입 경로 (*Docs for Developers* 독자 루프 기준)
@@ -78,7 +78,7 @@ Cloud Native 도서 그림 5-6과 6장 모범 사례에 맞춰 코드 검증부�
 
 | 슬라이스 | 핵심 요약 | API · 테이블 · 워크플로 · 화면 |
 | :--- | :--- | :--- |
-| [O1. Continuous Integration (지속적 통합) 2단계: 빌드(Build) · 테스트(Test)](o1-ci-build-and-test-stages.md) | Cloud Native 5.4.2~5.4.3 기준 — 멀티스테이지 불변 빌드 + 9계층·보안·비용·정형 검증 무우회 게이트 | API `0` · 테이블 `0` · 워크플로 `7` · 화면 `0` |
+| [O1. Continuous Integration (지속적 통합) 2단계: 빌드(Build) · 테스트(Test)](o1-ci-build-and-test-stages.md) | Cloud Native 5.4.2~5.4.3 기준 — 멀티스테이지 불변 빌드 + 9계층·보안·비용·정형 검증 무우회 게이트 | API `0` · 테이블 `0` · 워크플로 `8` · 화면 `0` |
 | [O2. Continuous Delivery (지속적 전달) 2단계: 배포(Deploy) · 출시(Release) + 출시 후 운영](o2-cd-deploy-release-and-post-release-ops.md) | Cloud Native 5.4.4~5.4.6 · 6.7.1(배포 ≠ 출시) · 6.7.6(불변 인프라) · 6.8.8(실서비스 지속 테스트) | API `0` · 테이블 `0` · 워크플로 `9` · 화면 `0` |
 
 ### 4. 횡단 아키텍처 정책 관점
