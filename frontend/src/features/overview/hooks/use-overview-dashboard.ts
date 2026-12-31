@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2027-01-01'
 // ---
 // [왜] app/page.tsx에 중복돼 있던 초기 마운트 조회와 수동 새로고침 조회를 단일 스냅샷 로더로 통합하고
 //   페이지 컴포넌트를 선언적 레이아웃 조합으로 단순화한다.
@@ -139,6 +139,7 @@ export function useOverviewDashboard() {
   }, [accessTokenRef, notify]);
 
   return {
+    userRole: session?.role ?? null,
     capabilities,
     hasFeature,
     loading,
