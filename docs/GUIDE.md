@@ -19,35 +19,19 @@ updated_date: '2027-01-01'
 
 ---
 
-## 1. 확정 기술 스택 전체 명세
+## 1. 기술 스택 · 검증 게이트 단일 정본 안내 (중복 제거)
 
-| 영역 | 기술 스택 |
-| :--- | :--- |
-| **백엔드 런타임** | `Java 25 (장기 지원 버전)`, `Spring Boot 4.2.0`, `Gradle 9.9.4` (`Kotlin` 빌드 스크립트), `Java` 가상 스레드 |
-| **데이터베이스·접근** | `PostgreSQL 18` (제3정규형 상한 설계, [ADR-0001](adr/0001-architecture-and-tech-stack.md)), `Domain-Driven Design (도메인 주도 설계)` + `Spring Data JPA` (단건 상태·잠금·트랜잭션 쓰기, `Hibernate 7`, `Persistable`, `ddl-auto=validate`, `open-in-view=false`, `FetchType.LAZY`) + `jOOQ` (대량 3자 대사·집합 집계·키셋 페이지네이션·`FOR UPDATE SKIP LOCKED` 배치 선점), `Flyway` |
-| **피처 플래그 표준** | 클라우드 네이티브 컴퓨팅 재단(`CNCF`) `OpenFeature` (`dev.openfeature:sdk:1.23.0`): `$0/월` 인프로세스 `ProgrammableOpenFeatureProvider`, Java 25 `sealed interface ActivationRule` (합성 규칙·`SHA-256` 단조 비율), `AuditTelemetryHook` (`SLF4J`+`Micrometer`), `FeatureStrategyRouter<T>`, `FlagLifecycleAuditor` |
-| **원장·격리·최적화** | 불변 복식부기 원장(역분개 + 지연 균형 검증 트리거), 영업일 월별 `RANGE` 파티셔닝, `Row-Level Security (행 수준 보안)` |
-| **인증·보안** | 이중 `Spring Security` 체인 (`RS256` 제이슨 웹 토큰·역할 기반 접근 제어·리프레시 로테이션 재사용 탐지 / 외부 콜백 `HMAC-SHA256` + 5분 재전송 차단), `Google Cloud Armor` 웹 방화벽, `Secret Manager` |
-| **비동기·회복 탄력성** | `PostgreSQL` 트랜잭션 아웃박스(단건 쓰기 `JPA`, 배치 `FOR UPDATE SKIP LOCKED` 선점 `jOOQ`), `Google Cloud Pub/Sub` (`Spring Framework on Google Cloud 9.0.0`), `@HttpExchange` + `Resilience4j` |
-| **아키텍처 경계 강제** | `ArchUnit 1.5.1` (커밋된 JUnit 원시 스냅샷 <!-- ds:guide.archunit_snapshot -->`ArchUnit 49/49` 통과<!-- /ds:guide.archunit_snapshot -->: 공유 커널 무의존, 풍부한 도메인 모델 무영속성, 응용 서비스 원시 `jOOQ`·`JdbcTemplate`·`EntityManager` 차단, `LedgerPostingRepository` 순수 `JPA` 전용 쓰기, 저장소 `JdbcTemplate` 차단, `OpenFeature` 계층 영속성 무의존, 부동소수점 화폐 금지, 모든 관리 엔드포인트 `@PreAuthorize` 필수, `JPA` 연관관계 `FetchType.LAZY` 강제, 순환 의존성 0) |
-| **9계층 테스트·비용 게이트** | `QuickTheories` 속성 기반 테스트(2,500건), `ArchUnit`, `WebMvc` 슬라이스, `OpenAPI 3` 계약 스냅샷(`contracts/openapi/`), `Testcontainers` `PostgreSQL 18` + `Pub/Sub` + 동시성 11종, 라이브 `HTTPS` 종단 검증, `gitleaks`·`Trivy`·`k6`, `PIT` 변이 테스트(<!-- ds:guide.pitest_snapshot -->`83.72%` 사멸률 `792/946`, `>= 80%`<!-- /ds:guide.pitest_snapshot -->), `JaCoCo` 커버리지 검증(<!-- ds:guide.jacoco_snapshot -->줄 `92.8%`·분기 `73.98%`, `>= 80%` 게이트<!-- /ds:guide.jacoco_snapshot -->), `Terraform` 오프라인·`Infracost`·실운영 `15,000 KRW` (`~$10 USD` 크레딧 차감 실부담) 비용 게이트 — [표준 실측 리포트](docsync/VERIFICATION.md) |
-| **프론트엔드** | `Next.js 16` + `React 19` + `TypeScript 6.0.3` + `Tailwind CSS 4` + `Recharts` (6개 업무 화면, 비루트 `standalone` 컨테이너 분리 배포) |
-| **관측성·계약·부하** | `OpenTelemetry`, `Micrometer`, `Managed Service for Prometheus`, `Cloud Monitoring`, `Grafana`, `springdoc-openapi 3.2.1`, `Testcontainers`, `k6` |
-| **클라우드·배포** | 기본 서버리스(`deploy_mode = "serverless"`, 100% `Google Cloud Platform`): `Google Cloud Run v2` 3종(`settlebook-web` 공개 게이트웨이 · `settlebook-api` 비공개 내부 · `external-simulator` 비공개 내부, 최소 인스턴스 0·요청 시 과금) + `$0 Direct VPC Egress` (`settlebook-run-subnet`) + 비공개 `Cloud SQL PostgreSQL 18` + `Artifact Registry` + `Secret Manager` + `GitHub Actions` 수동 `dev`/`prod` 배포([deploy-cloudrun.yml](../.github/workflows/deploy-cloudrun.yml)) + `coralstay/canary-rollout-lab` 서버리스 카나리(`1% → 5% → 25% → 50%`)·`50:50` A/B 테스트 정지 창·`production` 사람 승인 게이트([배포 전략 명세서](specs/DEPLOYMENT_STRATEGY.md)). 선택 상시 클러스터(`deploy_mode = "gke"`): `Google Kubernetes Engine Autopilot` + `Cloud SQL PostgreSQL 18` + `Cloud Armor` + `Cloud Pub/Sub` + `Helm` + `Argo CD` + `Cloud Deploy` |
+기술 스택 65종 전체 버전·역할·코드 경로·공식 문서 4단 추적은 [기술 스택 추적 허브 (`docs/tech-stack/README.md`)](tech-stack/README.md)([`catalog.json`](tech-stack/catalog.json)), 아키텍처·운영 수직 슬라이스 상세는 [액터·관점·12슬라이스 허브 (`docs/specs/slices/README.md`)](specs/slices/README.md)를 단일 정본으로 유지한다.
+
+- **기계 실측 스냅샷 (`docsync` 자동 바인딩)**: `ArchUnit` <!-- ds:guide.archunit_snapshot -->`ArchUnit 49/49` 통과<!-- /ds:guide.archunit_snapshot --> · `PIT` 변이 사멸률 <!-- ds:guide.pitest_snapshot -->`83.72%` 사멸률 `792/946`, `>= 80%`<!-- /ds:guide.pitest_snapshot --> · `JaCoCo` <!-- ds:guide.jacoco_snapshot -->줄 `92.8%`·분기 `73.98%`, `>= 80%` 게이트<!-- /ds:guide.jacoco_snapshot --> — 상세 근거는 [표준 실측 리포트](docsync/VERIFICATION.md).
+- **현행 런타임 요약**: `Java 25`, `Spring Boot 4.2.1`, `PostgreSQL 18` (`Flyway V1~V22`, 논리 27테이블 + `_default` 파티션 3개), `Next.js 16 + React 19 + TypeScript 6.0.3` (운영 7메뉴 · 실험실 5메뉴 · 공개 포털), `Cloud Run v2` 서버리스 기본 + `Z3`·`TLA+` 정형 검증 게이트.
 
 ---
 
-## 2. `PostgreSQL 18` 대용량 쿼리 최적화 실측 요약 ([ADR-0002](adr/0002-postgresql-partitioning-and-keyset-benchmark.md))
+## 2. `PostgreSQL 18` 대용량 쿼리 최적화 실측 포인터 ([ADR-0002](adr/0002-postgresql-partitioning-and-keyset-benchmark.md))
 
-240,000건(12개월 균등 분산) 대칭 `LOGGED` 합성 원장에서 2026년 12월 15,000번째 이후 20건 조회 `EXPLAIN (ANALYZE, BUFFERS)` 5단계 단일 변인 소거(`3`회 워밍업 + `15`회 반복) 실측 요약입니다. 상세 표준편차·과거 단발 이력(`2026-12-15`·`2026-12-13`) 및 핫 캐시·행 수준 보안 경계는 [ADR-0002](adr/0002-postgresql-partitioning-and-keyset-benchmark.md)를 참조합니다.
-
-| 단계 | 구성 (`PostgreSQL 18.7` · `LOGGED` 24만 행) | 중앙값 (`p50`) | `p95` | 공유 버퍼 블록 | 비고 |
-| :--- | :--- | ---: | ---: | ---: | :--- |
-| **`S0`** | 비파티션 · 무인덱스 · `OFFSET 15000` | `26.534 ms` | `56.225 ms` | `20,674` | 기준선(전체 힙 스캔) |
-| **`S1`** | 비파티션 · **+복합 인덱스** · `OFFSET 15000` | `5.538 ms` | `8.251 ms` | `30,260` | 복합 인덱스 단독 `4.8배` 단축 |
-| **`S2`** | 비파티션 · +복합 인덱스 · **+키셋 탐색** | `0.039 ms` | `0.247 ms` | `46` | 키셋 단독 `142.0배` 단축·버퍼 `-99.85%` |
-| **`S3`** | **월별 `RANGE` 파티션** · +복합 인덱스 · `OFFSET 15000` · 행 수준 보안 | `10.040 ms` | `18.364 ms` | `45,426` | 11/12 파티션 프루닝 확인 |
-| **`S4`** | **월별 `RANGE` 파티션** · +복합 인덱스 · **+키셋 탐색** · 행 수준 보안 | `0.115 ms` | `0.717 ms` | `69` | 운영 구성 (`S0` 대비 `230.7배`·버퍼 `-99.67%`) |
+240,000건 대칭 `LOGGED` 5단계 단일 변인 소거(`3`워밍업 + `15`반복) 원시 실측표와 표준편차·핫 캐시 경계는 단일 정본 [ADR-0002](adr/0002-postgresql-partitioning-and-keyset-benchmark.md)에서 관리한다.
+- 핵심 결과: `S0` (비파티션·무인덱스·`OFFSET 15000`, `p50 26.534 ms`, 버퍼 `20,674`) → `S4` (월별 `RANGE` 파티션·복합 인덱스·키셋·행 수준 보안, `p50 0.115 ms`, 버퍼 `69`, **`230.7배` 단축 · 버퍼 `-99.67%`**).
 
 ---
 

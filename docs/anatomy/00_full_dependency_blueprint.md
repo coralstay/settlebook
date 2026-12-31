@@ -11,6 +11,7 @@ updated_date: '2027-01-01'
 # 00. 전체 파일 의존성 역추적 해부도 (1차 목표 -> 2차 목표 -> 3차 목표)
 
 > 백엔드(`settlebook-api` · `external-simulator`), Flyway `V1~V22`, 프론트엔드(`frontend/src` · `e2e`), Terraform, 배포 매니페스트, `k6` 부하 스크립트 및 자동 검증 스크립트를 의존성 순서 3단계 목표로 묶은 전체 해부 지도다.
+> 액터·관점별 5분 진입과 12개 수직 슬라이스(비즈니스·Spring·PostgreSQL 27테이블·통계 쿼리·Cloud Native CI/CD·횡단 정책) 단일 정본은 [액터·관점·수직 슬라이스 온보딩 허브](../specs/slices/README.md)를 참조한다.
 
 ---
 
