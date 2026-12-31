@@ -2,6 +2,7 @@
   "name": "settlebook-web",
   "private": true,
   "version": "2.0.0",
+  "sideEffects": ["*.css"],
   "scripts": {
     "dev": "next dev --port 5173",
     "lint": "eslint . --max-warnings 0",
