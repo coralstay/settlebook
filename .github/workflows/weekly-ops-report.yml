@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-28'
+# updated_date: '2027-01-01'
 # ---
 
 name: Weekly Service Operations Report
@@ -81,12 +81,12 @@ jobs:
           python3 scripts/generate_ops_report.py --check
 
       - name: Sync docsync v2 facts, canonical verification doc, badges, and README slot
-        uses: coralstay/docsync/actions/sync@7818a21c596813b0ab6cec4562be319cf91d448c # v2.1.0
+        uses: coralstay/docsync/actions/sync@47be8c12ca582a654ded95ce8c245c7c123c51ec # v2.1.0
         with:
           commit_sha: ${{ github.sha }}
 
       - name: Verify offline docsync v2 strict consistency
-        uses: coralstay/docsync/actions/check@7818a21c596813b0ab6cec4562be319cf91d448c # v2.1.0
+        uses: coralstay/docsync/actions/check@47be8c12ca582a654ded95ce8c245c7c123c51ec # v2.1.0
 
       - name: Rebuild and strictly verify GitHub Pages learning-guide sync
         run: |
