@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-24'
+# updated_date: '2027-01-01'
 # ---
 
 name: Continuous Integration
@@ -212,6 +212,28 @@ jobs:
           python3 scripts/generate_tech_stack_docs.py --check
           python3 scripts/weekly_copilot_review.py --check
           python3 -m unittest discover -s scripts -p "test_*.py" -v
+
+      - name: Enforce use-case & vertical-slice reverse coverage (100% API, DB, workflow, route parity)
+        run: python3 scripts/sync_use_cases.py --check --strict
+
+      - name: Verify Z3 SMT formal invariants (RBAC matrix, royalty tiers, period close, Tier 0 cost)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/z3-venv"
+          "$RUNNER_TEMP/z3-venv/bin/pip" install --quiet --no-cache-dir z3-solver==5.5.0.0
+          "$RUNNER_TEMP/z3-venv/bin/python" scripts/verify_formal_invariants_z3.py --check
+          "$RUNNER_TEMP/z3-venv/bin/python" -m unittest scripts/test_formal_invariants_z3.py -v
+
+      - name: Verify TLA+ distributed protocol model checking (tla2tools.jar v1.8.0, SHA-256 verified)
+        run: |
+          TLA_SHA256="31fe0a81bb10c68f42b1a3fbfb9b3134122e866bfe6191869291b4d41a55191c"
+          TLA_JAR="$RUNNER_TEMP/tla2tools.jar"
+          curl -fsSL "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar" -o "$TLA_JAR"
+          echo "${TLA_SHA256}  ${TLA_JAR}" | sha256sum -c -
+          TLA2TOOLS_JAR="$TLA_JAR" python3 scripts/verify_tla_protocol.py --check
+          TLA2TOOLS_JAR="$TLA_JAR" python3 -m unittest scripts/test_tla_protocol.py -v
+
+      - name: Enforce GitHub Pages learning-guide and code strict sync
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/build_site.py --check --strict --json
 
       - name: Upload committed machine verification report artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

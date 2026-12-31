@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-18'
-# updated_date: '2026-12-27'
+# updated_date: '2026-12-28'
 # ---
 # [왜] 클라우드 자격 증명이나 실제 과금 없이 deploy_mode 토글(serverless/gke), Cloud Run 0대 축소·내부 전용 격리,
 #   Cloud SQL 비공개·시점 복구·연결 예산, 드리프트 감지 최소 읽기 권한, 잘못된 변수 입력 차단을 CI마다 자동 검증한다.
@@ -50,6 +50,15 @@ override_resource {
   }
 }
 
+override_resource {
+  target          = google_service_account.pubsub_push_invoker
+  override_during = plan
+  values = {
+    email = "settlebook-pubsub-push@settlebook-test.iam.gserviceaccount.com"
+    name  = "projects/settlebook-test/serviceAccounts/settlebook-pubsub-push@settlebook-test.iam.gserviceaccount.com"
+  }
+}
+
 variables {
   project_id = "settlebook-test"
   region     = "asia-northeast3"
@@ -67,8 +76,15 @@ run "serverless_defaults_and_isolation" {
       && length(google_compute_global_address.ingress_ip) == 0
       && length(google_compute_security_policy.settlebook_waf) == 0
       && length(google_pubsub_topic.vouchers_created) == 0
+      && length(google_pubsub_topic.webhooks_raw) == 1
+      && length(google_pubsub_topic.webhooks_raw_dlt) == 1
+      && length(google_pubsub_subscription.webhooks_raw_push) == 1
+      && length(google_pubsub_subscription.webhooks_raw_dlt_sub) == 1
+      && length(google_service_account.pubsub_push_invoker) == 1
+      && one([for e in google_cloud_run_v2_service.web[0].template[0].containers[0].env : e.value if e.name == "WEBHOOK_PUBSUB_INGEST_ENABLED"]) == "true"
+      && one([for e in google_cloud_run_v2_service.api[0].template[0].containers[0].env : e.value if e.name == "SETTLEBOOK_PUBSUB_PUSH_AUTH_MODE"]) == "google_oidc"
     )
-    error_message = "기본 deploy_mode=serverless는 Cloud Run 3종만 생성하고 GKE·고정 IP·WAF·Pub/Sub은 만들지 않아야 합니다."
+    error_message = "기본 deploy_mode=serverless는 Cloud Run 3종과 $0/mo 원시 웹훅 Pub/Sub 버퍼(토픽·DLT·OIDC Push)만 생성하고 GKE·고정 IP·WAF·GKE 전표 Pub/Sub은 만들지 않아야 합니다."
   }
 
   assert {
@@ -138,6 +154,8 @@ run "serverless_defaults_and_isolation" {
       && contains(keys(google_project_iam_member.ci_drift_readonly_roles), "roles/logging.viewer")
       && contains(keys(google_project_iam_member.ci_drift_readonly_roles), "roles/memorystore.viewer")
       && contains(keys(google_project_iam_member.ci_drift_readonly_roles), "roles/networkconnectivity.viewer")
+      && contains(keys(google_project_iam_member.ci_drift_readonly_roles), "roles/pubsub.viewer")
+      && contains(keys(google_service_account_iam_member.github_wif_drift_workflow_bindings), "terraform-ref-rollback.yml")
       && length([for f in google_sql_database_instance.postgres.settings[0].database_flags : f if f.name == "statement_timeout"]) == 0
       && length([for f in google_sql_database_instance.postgres.settings[0].database_flags : f if f.name == "lock_timeout" && f.value == "5000"]) == 1
       && length([for f in google_sql_database_instance.postgres.settings[0].database_flags : f if f.name == "idle_in_transaction_session_timeout" && f.value == "30000"]) == 1

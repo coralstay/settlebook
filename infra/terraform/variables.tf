@@ -203,6 +203,12 @@ variable "restrict_internal_run_invoker" {
   default     = false
 }
 
+variable "enable_raw_webhook_pubsub_buffer" {
+  description = "Provision $0/mo (within 10 GiB/mo free tier) Google Cloud Pub/Sub raw webhook buffer topic, dead-letter topic, and OIDC push subscription so WAS/DB outages incur zero webhook loss"
+  type        = bool
+  default     = true
+}
+
 variable "erp_base_url" {
   description = "Optional customer external ERP HTTPS base URL override; empty uses internal Cloud Run external-simulator with Cloud Run OIDC ID token when restrict_internal_run_invoker is true"
   type        = string

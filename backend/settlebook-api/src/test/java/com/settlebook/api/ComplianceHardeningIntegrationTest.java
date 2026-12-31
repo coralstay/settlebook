@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-21'
-// updated_date: '2026-12-25'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 개인정보의 안전성 확보조치 기준 제5조(권한 변경 3년 보관·연속 실패 접근 제한·해제 통제), 제8조(5대 항목
 //   접속기록·다운로드 기록·위변조 방지·점검 조회), KISA 비밀번호 작성규칙, 클라우드컴퓨팅법 제26~27조(저장 리전 고지·
@@ -619,21 +619,27 @@ class ComplianceHardeningIntegrationTest {
 			}
 			""".formatted(suf, newStoreCode, suf, Instant.now().toString());
 		String sig = WebhookHmacSigner.sign(baeminRawSecret, ts, webhookBody.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-		mockMvc.perform(post("/webhooks/baemin_sim/events")
+		MvcResult webhookRes = mockMvc.perform(post("/webhooks/baemin_sim/events")
 				.contentType(MediaType.APPLICATION_JSON)
 				.header(WebhookHmacSigner.HEADER_TENANT_CODE, newTenantCode)
 				.header(WebhookHmacSigner.HEADER_TIMESTAMP, String.valueOf(ts))
 				.header(WebhookHmacSigner.HEADER_SIGNATURE, sig)
 				.content(webhookBody))
 			.andExpect(status().isAccepted())
-			.andExpect(jsonPath("$.status").value("PROCESSED"));
+			.andExpect(jsonPath("$.status").value("PROCESSED"))
+			.andReturn();
+		// Business-day cutoff (04:00 KST) routes 00:00~03:59 KST on the 1st of a month to the prior billing month.
+		String ingestedBillingMonth = objectMapper.readTree(webhookRes.getResponse().getContentAsString())
+			.get("businessDate").asString().substring(0, 7);
 
 		// 4. Tenant usage meter returns exact monthly counts isolated to the new tenant
 		mockMvc.perform(get("/api/v1/admin/compliance/usage-meter")
+				.param("billingMonth", ingestedBillingMonth)
 				.header("Authorization", "Bearer " + newAdminToken))
 			.andExpect(status().isOk())
 			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
 			.andExpect(jsonPath("$.tenantCode").value(newTenantCode))
+			.andExpect(jsonPath("$.billingMonth").value(ingestedBillingMonth))
 			.andExpect(jsonPath("$.activeStoreCount").value(1))
 			.andExpect(jsonPath("$.activeUserCount").value(1))
 			.andExpect(jsonPath("$.monthlyOrderCount").value(1))
@@ -641,8 +647,16 @@ class ComplianceHardeningIntegrationTest {
 			.andExpect(jsonPath("$.monthlyGrossSalesKrw").value(45000))
 			.andExpect(jsonPath("$.dataResidencyRegion").value("asia-northeast3"));
 
+		// Default billingMonth query (without param) also succeeds with no-store
+		mockMvc.perform(get("/api/v1/admin/compliance/usage-meter")
+				.header("Authorization", "Bearer " + newAdminToken))
+			.andExpect(status().isOk())
+			.andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
+			.andExpect(jsonPath("$.tenantCode").value(newTenantCode));
+
 		// Other tenant's usage meter stays strictly isolated (0 orders) & FINANCE_VIEWER receives 403
 		mockMvc.perform(get("/api/v1/admin/compliance/usage-meter")
+				.param("billingMonth", ingestedBillingMonth)
 				.header("Authorization", "Bearer " + tenantAdminToken))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.monthlyOrderCount").value(0));

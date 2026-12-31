@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-24'
-updated_date: '2026-12-26'
+updated_date: '2027-01-01'
 ---
 
 # Settlebook 전 계층(L1~L6) 캐싱 전략 및 실측 검증 명세서
@@ -15,11 +15,11 @@ updated_date: '2026-12-26'
 <!-- [확인] Backend CachingStrategyIntegrationTest(PostgreSQL 18 + Valkey 8), ArchUnit 54규칙(+ 시뮬레이터 8규칙), Playwright E2E 47건, verify_caching_strategy_live.py 8/8, warmup_public_cdn_endpoints.py 3/3 및 loadtest/k6/caching-and-coalescing-capacity.js 4종 실측으로 검증한다. -->
 <!-- [한계] 로컬 k6 실측은 단일 머신 Docker PostgreSQL 18·Valkey 8·HikariCP pool=4 기준이며, 원격 Cloud SQL db-f1-micro 및 Tier 1 상용 HA·Cloud CDN 앞단 실부하는 별도 상용 부하 검증 대상이다. -->
 
-- **관련 아키텍처 결정 기록**: [ADR-0007: 전 계층 6계층 캐싱 전략 및 Key-Only 풀링 경계](adr/0007-end-to-end-caching-strategy.md)
-- **용량 한계 · 서비스 수준 계약 정본**: [Settlebook SLA·SLO 및 용량 한계 명세서](SLA_SLO_CONTRACT.md)
-- **엔지니어링 실험실 화면**: `/labs/caching` ([CachingLabConsole](../frontend/src/features/caching-lab/components/caching-lab-console.tsx))
-- **k6 캐싱·병합·스탬피드 부하 스크립트**: [caching-and-coalescing-capacity.js](../loadtest/k6/caching-and-coalescing-capacity.js)
-- **1차 공식 참고 문헌**: [`references/docs/caching-strategy/`](../references/docs/caching-strategy/README.md) (45건 스냅샷), [`references/docs/http-rest-useful-patterns/`](../references/docs/http-rest-useful-patterns/README.md) (27건 스냅샷)
+- **관련 아키텍처 결정 기록**: [ADR-0007: 전 계층 6계층 캐싱 전략 및 Key-Only 풀링 경계](../adr/0007-end-to-end-caching-strategy.md)
+- **용량 한계 · 서비스 수준 계약 정본**: [Settlebook SLA·SLO 및 용량 한계 명세서](../reference/SLA_SLO_CONTRACT.md)
+- **엔지니어링 실험실 화면**: `/labs/caching` ([CachingLabConsole](../../frontend/src/features/caching-lab/components/caching-lab-console.tsx))
+- **k6 캐싱·병합·스탬피드 부하 스크립트**: [caching-and-coalescing-capacity.js](../../loadtest/k6/caching-and-coalescing-capacity.js)
+- **1차 공식 참고 문헌**: [`references/docs/caching-strategy/`](../../references/docs/caching-strategy/README.md) (45건 스냅샷), [`references/docs/http-rest-useful-patterns/`](../../references/docs/http-rest-useful-patterns/README.md) (27건 스냅샷)
 
 ---
 
@@ -90,12 +90,12 @@ flowchart TD
 
 | 제공자 · 표준 | 측정 엔드포인트 / 규격 조항 | 실측 헤더 · 규범 | 로컬 1차 근거 |
 | :--- | :--- | :--- | :--- |
-| **Stripe** (직접 실측) | `GET https://api.stripe.com/v1/balance` | `Cache-Control: no-cache, no-store`, `Vary: Origin` | [stripe-blog-ledger.md](../references/docs/caching-strategy/stripe-blog-ledger.md), [stripe-idempotent-requests.md](../references/docs/caching-strategy/stripe-idempotent-requests.md) |
-| **PayPal** (직접 실측) | `POST https://api-m.paypal.com/v1/oauth2/token` | `Cache-Control: max-age=0, no-cache, no-store, must-revalidate` | [rfc6749-oauth2-no-store.md](../references/docs/caching-strategy/rfc6749-oauth2-no-store.md) |
-| **Coinbase** (직접 실측) | `GET https://api.coinbase.com/v2/accounts` | `Cache-Control: no-store` | [owasp-wstg-browser-cache.md](../references/docs/caching-strategy/owasp-wstg-browser-cache.md) |
-| **Wise** (직접 실측) | `GET https://api.transferwise.com/v1/profiles` | `Cache-Control: private, no-cache, no-store, max-age=0`, `Pragma: no-cache` | [rfc9111-http-caching.md](../references/docs/http-rest-rfc/rfc9111-http-caching.md) |
-| **OpenID FAPI 2.0 · UK Open Banking** | FAPI 2.0 Security Profile / UK OB v3.1.10 | Bearer 금융 API `no-store` 의무 · 100건 조회 평균 TTLB `<= 750 ms` 권고 | [fapi-2-0-security-profile.md](../references/docs/caching-strategy/fapi-2-0-security-profile.md), [openbanking-uk-rw-profile.md](../references/docs/caching-strategy/openbanking-uk-rw-profile.md) |
-| **Square Books · Valkey · 3-CDN** | Immutable Double-Entry / Client-Side Tracking / Cache-Tag | 마감 기간 스냅샷 분리 · Key-Only 무효화(0B) 후 Lazy Pull | [square-books-ledger.md](../references/docs/caching-strategy/square-books-ledger.md), [valkey-client-side-caching.md](../references/docs/caching-strategy/valkey-client-side-caching.md), [gcp-cloud-cdn-invalidation.md](../references/docs/caching-strategy/gcp-cloud-cdn-invalidation.md) |
+| **Stripe** (직접 실측) | `GET https://api.stripe.com/v1/balance` | `Cache-Control: no-cache, no-store`, `Vary: Origin` | [stripe-blog-ledger.md](../../references/docs/caching-strategy/stripe-blog-ledger.md), [stripe-idempotent-requests.md](../../references/docs/caching-strategy/stripe-idempotent-requests.md) |
+| **PayPal** (직접 실측) | `POST https://api-m.paypal.com/v1/oauth2/token` | `Cache-Control: max-age=0, no-cache, no-store, must-revalidate` | [rfc6749-oauth2-no-store.md](../../references/docs/caching-strategy/rfc6749-oauth2-no-store.md) |
+| **Coinbase** (직접 실측) | `GET https://api.coinbase.com/v2/accounts` | `Cache-Control: no-store` | [owasp-wstg-browser-cache.md](../../references/docs/caching-strategy/owasp-wstg-browser-cache.md) |
+| **Wise** (직접 실측) | `GET https://api.transferwise.com/v1/profiles` | `Cache-Control: private, no-cache, no-store, max-age=0`, `Pragma: no-cache` | [rfc9111-http-caching.md](../../references/docs/http-rest-rfc/rfc9111-http-caching.md) |
+| **OpenID FAPI 2.0 · UK Open Banking** | FAPI 2.0 Security Profile / UK OB v3.1.10 | Bearer 금융 API `no-store` 의무 · 100건 조회 평균 TTLB `<= 750 ms` 권고 | [fapi-2-0-security-profile.md](../../references/docs/caching-strategy/fapi-2-0-security-profile.md), [openbanking-uk-rw-profile.md](../../references/docs/caching-strategy/openbanking-uk-rw-profile.md) |
+| **Square Books · Valkey · 3-CDN** | Immutable Double-Entry / Client-Side Tracking / Cache-Tag | 마감 기간 스냅샷 분리 · Key-Only 무효화(0B) 후 Lazy Pull | [square-books-ledger.md](../../references/docs/caching-strategy/square-books-ledger.md), [valkey-client-side-caching.md](../../references/docs/caching-strategy/valkey-client-side-caching.md), [gcp-cloud-cdn-invalidation.md](../../references/docs/caching-strategy/gcp-cloud-cdn-invalidation.md) |
 
 ### 2-5. 흐름도 B — 로그인 경로 분리 · 정적 번들 선행 업로드 · 1회 Cloud CDN 무효화 및 워밍 (2안 + 3안)
 
@@ -199,7 +199,7 @@ flowchart LR
 
 ### 3-3. PR `#89` 반영 후 k6 실부하 수용량 실측 결과 (2026-12-25, `HikariCP pool=4` + Valkey 8 + PostgreSQL 18)
 
-Tier 0 Cloud Run 단일 복제본과 동일한 데이터베이스 커넥션 풀(`HIKARI_MAX_POOL_SIZE=4`) + Valkey 8 + PostgreSQL 18 실스택에서 [caching-and-coalescing-capacity.js](../loadtest/k6/caching-and-coalescing-capacity.js)를 실행한 실측 결과다(단일 IP 속도 제한기의 인위적 컷오프를 제거해 엔진 자체 한계를 측정하기 위해 로컬 실행 시 `SETTLEBOOK_RATE_LIMIT_ENABLED=false` 적용).
+Tier 0 Cloud Run 단일 복제본과 동일한 데이터베이스 커넥션 풀(`HIKARI_MAX_POOL_SIZE=4`) + Valkey 8 + PostgreSQL 18 실스택에서 [caching-and-coalescing-capacity.js](../../loadtest/k6/caching-and-coalescing-capacity.js)를 실행한 실측 결과다(단일 IP 속도 제한기의 인위적 컷오프를 제거해 엔진 자체 한계를 측정하기 위해 로컬 실행 시 `SETTLEBOOK_RATE_LIMIT_ENABLED=false` 적용).
 
 | k6 시나리오 | 대상 경로 및 조건 (`pool=4`, Valkey 8) | 완료 요청 / 실패율 | 실측 피크 / 평균 처리율 | 응답 지연 (`p50 / p95 / p99 / max`) | 캐시 · 병합 · DB 백엔드 관찰 |
 | :--- | :--- | :---: | :---: | :---: | :--- |
@@ -208,7 +208,7 @@ Tier 0 Cloud Run 단일 복제본과 동일한 데이터베이스 커넥션 풀(
 | **S3: `stampede_invalidation_wave`** | `200 req/s` 연속 읽기 + 3초 주기 규칙 발행·회계기간 마감/재개방 파동 (30s) | 읽기 `6,000/6,000` `200` (드롭 `0`) | **`200 req/s`** 지속 + 무효화 쓰기 `24`회 | **`0.83 / 2.59 / 6.26 / 30.86 ms`** | 24회 실시간 무효화(규칙+Valkey Lua 세대) 중 L4 미스 단 `16`건, Single-Flight `29`건(`rule 7` + `closed 22`)·열린 병합 `16`건, `pgActiveBackends=4` |
 | **S4: `public_cdn_origin_ramp`** | `settlebook-web` standalone 경유 공개 3종(`tenants`, `jwks.json`, `llms.txt`, `40 -> 250 req/s`, 30s) | `3,749`건 / **`0.00%`** (드롭 `0`) | **`250 req/s`** / `124.9 req/s` | **`2.18 / 13.79 / 64.72 / 215.77 ms`** | Cloud CDN 없이 오리진 단독 250 req/s 무오류 처리 (`100% CDN-Cache-Control: public`) |
 
-- **운영 Tier 0 실수용량 해석 ([SLA_SLO_CONTRACT.md](SLA_SLO_CONTRACT.md) 정합)**:
+- **운영 Tier 0 실수용량 해석 ([SLA_SLO_CONTRACT.md](../reference/SLA_SLO_CONTRACT.md) 정합)**:
   - **로컬 단일 JVM + `pool=4` 엔진 한계**: 캐시 읽기 `>= 1,000 req/s`, 동일 조건 열린 정산 병합 `>= 400 req/s`, 무효화 스탬피드 파동 `>= 200 req/s`, 공개 오리진 `>= 250 req/s`, 순수 정액제 웹훅 쓰기 `~84 req/s` (`p95 1,896 ms`, `pool=4` 이전 실측).
   - **Tier 0 운영 배포(`$10/월` 가드레일) 실질 상한**: 운영 시 `ApiRateLimitFilter`가 단일 발신 IP를 웹훅 `10 req/s` (`600/min`, 버스트 `120`)·조회 `20 req/s` (`1,200/min`, 버스트 `200`)로 제한하고, `db-f1-micro` 공유 vCPU/`614 MiB RAM`이 순수 쓰기 및 고유 키 열린 조회의 1차 상한(`10~25 req/s`, 일간 약 `5만~10만` 주문)을 결정한다.
   - **미실측 경계**: 원격 Google Cloud Platform `db-f1-micro` 라이브 실부하 및 Tier 1(`db-custom-2-8192` + Memorystore for Valkey + Cloud CDN 앞단) 장기 실부하는 아직 **미실측**이며 상용 전환 전 1시간 Soak Test로 확정한다.

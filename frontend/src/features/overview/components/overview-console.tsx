@@ -5,11 +5,11 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-25'
-// updated_date: '2026-12-25'
+// updated_date: '2027-01-01'
 // ---
 // [왜] app/page.tsx를 얇은 라우트 진입점으로 유지하고 대시보드 조합 UI를 overview 피처에 응집시킨다.
-// [동작] useOverviewDashboard와 useTenantExperimentSlot 결과를 받아 상단 액션 바·A/B 배너·KPI 카드·차트·최근 원장을 렌더링한다.
-// [확인] src/app/page.test.tsx, src/features/overview/model/overview-aggregates.test.ts 및 e2e/dashboard.spec.ts로 검증한다.
+// [동작] useOverviewDashboard와 useTenantExperimentSlot 결과를 받아 상단 액션 바·A/B 배너·KPI 카드·차트·최근 원장·역할별 온보딩 패널을 렌더링한다.
+// [확인] src/app/page.test.tsx, src/features/overview/model/overview-aggregates.test.ts, src/features/overview/model/role-onboarding-guide.test.tsx 및 e2e/dashboard.spec.ts로 검증한다.
 // [한계] 차트 집계 기간은 당월 1일부터 오늘(Asia/Seoul 기준)로 고정되며 수동 새로고침을 사용한다.
 
 "use client";
@@ -21,6 +21,7 @@ import { useTenantExperimentSlot } from "@/features/analytics";
 import { DailySalesTrendChart } from "@/features/overview/components/daily-sales-trend-chart";
 import { OverviewAbBanner } from "@/features/overview/components/overview-ab-banner";
 import { OverviewKpiCards } from "@/features/overview/components/overview-kpi-cards";
+import { OverviewOnboardingPanel } from "@/features/overview/components/overview-onboarding-panel";
 import { PlatformAndStoreSidebar } from "@/features/overview/components/platform-and-store-sidebar";
 import { RecentLedgersTable } from "@/features/overview/components/recent-ledgers-table";
 import { useOverviewDashboard } from "@/features/overview/hooks/use-overview-dashboard";
@@ -94,6 +95,8 @@ export function OverviewConsole() {
       </div>
 
       <RecentLedgersTable ledgers={dashboard.ledgers} />
+
+      <OverviewOnboardingPanel role={dashboard.userRole} hasFeature={dashboard.hasFeature} />
     </div>
   );
 }

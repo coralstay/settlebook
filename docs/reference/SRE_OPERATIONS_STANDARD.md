@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-20'
-updated_date: '2026-12-24'
+updated_date: '2027-01-01'
 ---
 
 # Settlebook 사이트 신뢰성 공학(Site Reliability Engineering) 운영 기준 명세서
@@ -15,13 +15,13 @@ updated_date: '2026-12-24'
 <!-- [확인] scripts/test_pipeline_and_reports.py 계약 테스트, scripts/generate_ops_report.py --check(sre_slo 집계), scripts/run_cloudsql_restore_drill.py, ~/githubs/bin/source-header lint --strict, ~/githubs/bin/docsync check --strict로 정합성을 검증한다. -->
 <!-- [한계] 본 명세는 Cloud Run v2(min_instance_count=0)·단일 존 Cloud SQL db-f1-micro·월 실부담 $10 USD 예산 가드레일 전제 위에서 수립되었으며, 외부 고객사 상용 트래픽 유입 시 제6절의 상용 전환(Cutover) 체크리스트를 선행 완료해야 한다. -->
 
-> 관련 정본: [배포 전략 (카나리·A/B·블루-그린)](DEPLOYMENT_STRATEGY.md) · [SLA/SLO·용량 한계 계약](SLA_SLO_CONTRACT.md) · [SaaS 납품·KISA·개인정보 규제 준수](SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) · [장애 대응 아키텍처 및 런북](runbooks/incident-response.md) · [CI/CD·주간 리뷰 가이드](runbooks/cicd-and-code-review.md) · [주간 서비스 운영 기계 리포트](ops-reports/OPS_REPORT.md) · [2계층 3자 대사 ADR-0004](adr/0004-two-tier-external-ground-truth-reconciliation.md)
+> 관련 정본: [배포 전략 (카나리·A/B·블루-그린)](../specs/DEPLOYMENT_STRATEGY.md) · [SLA/SLO·용량 한계 계약](SLA_SLO_CONTRACT.md) · [SaaS 납품·KISA·개인정보 규제 준수](SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) · [장애 대응 아키텍처 및 런북](../runbooks/incident-response.md) · [CI/CD·주간 리뷰 가이드](../runbooks/cicd-and-code-review.md) · [주간 서비스 운영 기계 리포트](../ops-reports/OPS_REPORT.md) · [2계층 3자 대사 ADR-0004](../adr/0004-two-tier-external-ground-truth-reconciliation.md)
 
 ---
 
 ## 1. 4대 황금 신호(Four Golden Signals)와 분산 추적 상관관계
 
-Google Site Reliability Engineering (사이트 신뢰성 공학) 도서 제6장([Monitoring Distributed Systems](https://sre.google/sre-book/monitoring-distributed-systems/))은 모든 사용자 대면 분산 시스템이 **지연 시간(Latency)·트래픽(Traffic)·오류(Errors)·포화도(Saturation)** 4대 황금 신호를 우선 계측하도록 규정합니다. Settlebook은 추가 유료 에이전트나 상시 인스턴스 기동 없이 `Google Cloud Monitoring` 무료 한도와 구조화 로그(`ECS` JSON)만으로 4대 신호를 모두 수집합니다([infra/terraform/monitoring.tf](../infra/terraform/monitoring.tf)).
+Google Site Reliability Engineering (사이트 신뢰성 공학) 도서 제6장([Monitoring Distributed Systems](https://sre.google/sre-book/monitoring-distributed-systems/))은 모든 사용자 대면 분산 시스템이 **지연 시간(Latency)·트래픽(Traffic)·오류(Errors)·포화도(Saturation)** 4대 황금 신호를 우선 계측하도록 규정합니다. Settlebook은 추가 유료 에이전트나 상시 인스턴스 기동 없이 `Google Cloud Monitoring` 무료 한도와 구조화 로그(`ECS` JSON)만으로 4대 신호를 모두 수집합니다([infra/terraform/monitoring.tf](../../infra/terraform/monitoring.tf)).
 
 | 황금 신호 | Settlebook 계측 지표 (원본 소스) | 운영 대시보드·경보 매핑 | 정상·경고·위험 판정선 |
 | :--- | :--- | :--- | :--- |
@@ -31,7 +31,7 @@ Google Site Reliability Engineering (사이트 신뢰성 공학) 도서 제6장(
 | **포화도 (Saturation)** | `run.googleapis.com/container/instance_count` · `memory/utilizations`, `cloudsql.googleapis.com/database/cpu/utilization` · `disk/utilization` · `postgresql/num_backends` | 대시보드 패널 3·4·5·6 · 경보 `Cloud SQL High CPU (>80%)`, `Disk (>80%) or Connections (>20/25)` | Cloud Run `max_instance_count <= 2` (`db-f1-micro` 연결 식 `2 * 4 + 2 = 10 <= 25`), DB CPU `<= 80%`, 디스크 `<= 80%`, 활성 연결 `<= 20/25` |
 
 ### 1.1 저비율 `OpenTelemetry` W3C 분산 추적 상관관계 (`$0` 로그 연계)
-- **설정 정본**: [infra/terraform/variables.tf](../infra/terraform/variables.tf)의 `otel_tracing_probability` 기본값을 `"0.1"`(10% 샘플링)로 설정하고 [infra/terraform/cloudrun.tf](../infra/terraform/cloudrun.tf)가 `settlebook-api`와 `external-simulator`에 `OTEL_TRACING_PROBABILITY=0.1`을 주입합니다.
+- **설정 정본**: [infra/terraform/variables.tf](../../infra/terraform/variables.tf)의 `otel_tracing_probability` 기본값을 `"0.1"`(10% 샘플링)로 설정하고 [infra/terraform/cloudrun.tf](../../infra/terraform/cloudrun.tf)가 `settlebook-api`와 `external-simulator`에 `OTEL_TRACING_PROBABILITY=0.1`을 주입합니다.
 - **비용·성능 보호 경계**: `MANAGEMENT_TRACING_EXPORT_ENABLED="false"`와 `MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED="false"`를 유지해 별도 OTLP 수집기 네트워크 지연(`0ms`)과 추가 과금(`$0/월`)을 원천 차단하면서, `ECS` 구조화 `Cloud Logging` 항목의 `traceId`·`spanId`·`tenantId` 필드로 웹 요청→비동기 아웃박스→외부 회계 시뮬레이터 호출 경로를 10% 표본에서 종단 상관 추적합니다(`cloudtrace.googleapis.com` 및 `roles/cloudtrace.agent` 권한은 사전 프로비저닝 완료).
 
 ---
@@ -44,7 +44,7 @@ Google SRE 도서 제3장([Embracing Risk](https://sre.google/sre-book/embracing
 
 | 영역 | 서비스 수준 지표 (SLI · 측정식) | 목표 (SLO) | 30일 오류 예산 (Error Budget) | 측정 원천 (자동화 경로) |
 | :--- | :--- | :---: | :---: | :--- |
-| **1. 업무 가용성 (Availability)** | 30일 이동 창 내 `synthetic-traffic.yml` 완료 실행 중 성공(`success`) 비율 (`cancelled`/`skipped` 제외) + 라이브 프로브 4종 정상 비율 | **`99.5%`** | **`0.5%`** *(월 약 `216분` 허용 다운타임, 월 120회 정기 하트비트 중 최대 0.6회 → 실질 1회 실패 시 잔여 예산 경고)* | [`scripts/generate_ops_report.py`](../scripts/generate_ops_report.py) (`docs/ops-reports/raw/sre-slo.json`) · [`weekly-ops-report.yml`](../.github/workflows/weekly-ops-report.yml) |
+| **1. 업무 가용성 (Availability)** | 30일 이동 창 내 `synthetic-traffic.yml` 완료 실행 중 성공(`success`) 비율 (`cancelled`/`skipped` 제외) + 라이브 프로브 4종 정상 비율 | **`99.5%`** | **`0.5%`** *(월 약 `216분` 허용 다운타임, 월 120회 정기 하트비트 중 최대 0.6회 → 실질 1회 실패 시 잔여 예산 경고)* | [`scripts/generate_ops_report.py`](../../scripts/generate_ops_report.py) (`docs/ops-reports/raw/sre-slo.json`) · [`weekly-ops-report.yml`](../../.github/workflows/weekly-ops-report.yml) |
 | **2. 웜 응답 지연 (Warm Latency)** | 콜드 스타트 워밍업 이후(`phase:measured`) API·프록시 읽기/쓰기 요청의 `p95`·`p99` 응답 시간 | **`p95 <= 1,500ms`** · **`p99 <= 4,000ms`** | 30일 측정 창 중 `p95 > 4,000ms` 초과 구간 `< 0.5%` | `Cloud Monitoring` `request_latencies` · `k6` `cloudrun-mixed-traffic-profile.js` · `deploy/rollout.json` |
 | **3. 서버리스 콜드 스타트 (Cold Start)** | `min_instance_count=0` 유휴 복귀 후 `settlebook-web → settlebook-api → Cloud SQL` 첫 `/v3/api-docs` 응답 완료 시간 | **`<= 25,000ms`** *(단일 컨테이너 기동 중앙값 `11.01s`, Java 25 AOT Cache)* | 1회 콜드 스타트 `> 30,000ms` 시 스타트업 프로브·AOT 캐시 회귀 조사 | `scripts/run_synthetic_traffic.py` (`warmup`) · `GUIDE.md` AOT 실측표 |
 | **4. 회계·정산 무결성 (Financial Integrity)** | 1계층·2계층 3자 대사 결과 `status == MATCHED` 및 `discrepancyKrw == 0` 비율 (5분 인플라이트 유예 제외) | **`100.0%`** *(데이터 손실 허용치 `0`)* | **오류 예산 `0 KRW`** (불일치 `1원` 이상 또는 고아 전표 1건 이상 즉시 `SEV-2`/`SEV-1` 조사) | `POST /api/v1/reconciliations/run` · `POST /api/v1/reconciliations/verify-external` · `Flyway V5` 불변 트리거 |
@@ -59,7 +59,7 @@ Google SRE 워크북 제5장([Alerting on SLOs](https://sre.google/workbook/aler
 | **티켓 기록 (`SEV-3` Ticket)** | `10%` | **`1.0x`** *(30일 내 예산 전량 소진 속도)* | `3일` / `6시간` | `>= 0.5%` | `weekly-ops-report.yml` `sre_slo` 집계(`WARN`/`FAIL`) + 영업일 내 원인 분석 및 회귀 보수 |
 
 ### 2.3 오류 예산 기반 배포 동결 정책 (Deployment Freeze Policy)
-[`scripts/generate_ops_report.py`](../scripts/generate_ops_report.py)의 `evaluate_sre_slo()`가 매주 자동 판정해 `docs/ops-reports/raw/sre-slo.json`과 `OPS_REPORT.md`에 `SHA-256` 해시와 함께 기록합니다.
+[`scripts/generate_ops_report.py`](../../scripts/generate_ops_report.py)의 `evaluate_sre_slo()`가 매주 자동 판정해 `docs/ops-reports/raw/sre-slo.json`과 `OPS_REPORT.md`에 `SHA-256` 해시와 함께 기록합니다.
 
 | 30일 오류 예산 소진율 (`100% - remaining`) | 판정 상태 (`deployment_policy`) | 허용되는 배포·변경 범위 | 필수 후속 조치 |
 | :---: | :---: | :--- | :--- |
@@ -79,8 +79,8 @@ Google SRE 워크북 제5장([Alerting on SLOs](https://sre.google/workbook/aler
 ## 3. 경보 정책 · 심각도 매트릭스 · 알림 채널 즉시 활성화 절차
 
 ### 3.1 탐지 계층 2중 구조 (`Google Cloud Monitoring` + `GitHub Actions` 권한 분리 이슈/웹훅)
-1. **실시간 클라우드 계층 ([infra/terraform/monitoring.tf](../infra/terraform/monitoring.tf))**: Cloud Run `5xx Spike` (`SEV-1`), Cloud Run `p95 > 5s` (`SEV-2`), Cloud SQL `CPU > 80%` (`SEV-2`), Cloud SQL `Disk > 80% or Connections > 20/25` (`SEV-1`), 로그 메트릭 `ERP Circuit Breaker OPEN` (`SEV-2`), `API Severe Errors >= 3 in 5m` (`SEV-1`) — 총 6종 경보 + 6패널 운영 대시보드(`$0/월`).
-2. **제어면·합성 검증 계층 ([scripts/report_workflow_incident.py](../scripts/report_workflow_incident.py))**: `drift-check.yml`, `canary-watchdog.yml`, `synthetic-traffic.yml` 3종 워크플로가 하류 전용 `notify-incident` 잡(`id-token` 미부여, `issues: write` 전용)에서 중복 방지 마커(`<!-- incident-key:<key> -->`)로 GitHub Issue 자동 생성·코멘트·`[AUTO-RECOVERED]` 복구 기록을 수행합니다.
+1. **실시간 클라우드 계층 ([infra/terraform/monitoring.tf](../../infra/terraform/monitoring.tf))**: Cloud Run `5xx Spike` (`SEV-1`), Cloud Run `p95 > 5s` (`SEV-2`), Cloud SQL `CPU > 80%` (`SEV-2`), Cloud SQL `Disk > 80% or Connections > 20/25` (`SEV-1`), 로그 메트릭 `ERP Circuit Breaker OPEN` (`SEV-2`), `API Severe Errors >= 3 in 5m` (`SEV-1`) — 총 6종 경보 + 6패널 운영 대시보드(`$0/월`).
+2. **제어면·합성 검증 계층 ([scripts/report_workflow_incident.py](../../scripts/report_workflow_incident.py))**: `drift-check.yml`, `canary-watchdog.yml`, `synthetic-traffic.yml` 3종 워크플로가 하류 전용 `notify-incident` 잡(`id-token` 미부여, `issues: write` 전용)에서 중복 방지 마커(`<!-- incident-key:<key> -->`)로 GitHub Issue 자동 생성·코멘트·`[AUTO-RECOVERED]` 복구 기록을 수행합니다.
 
 ### 3.2 개인 이메일 · Slack/Discord 웹훅 즉시 활성화 절차 (운영자 시크릿 입력 시)
 코드·Terraform·워크플로의 바인딩 경로는 모두 사전 구현되어 있으며, 운영자가 본인 수신처를 등록하면 즉시 경보가 전달됩니다.
@@ -101,10 +101,10 @@ Google SRE 워크북 제5장([Alerting on SLOs](https://sre.google/workbook/aler
 Cloud Run 서버리스 프로필(`application-serverless.yaml`)은 스케일-투-제로(`min_instance_count=0`)를 위해 인프로세스 스프링 스케줄러(`SETTLEBOOK_SCHEDULING_ENABLED=false`)를 비활성화합니다. 따라서 `MaintenanceRetentionWorker`의 `@Scheduled(cron = "0 15 3 * * *")`가 자동 실행되지 않으며, 이를 방치하면 6시간 주기 합성 트래픽과 로그인 세션이 쌓여 `Cloud SQL db-f1-micro`의 `20 GB` 디스크와 인덱스가 장기 팽창합니다.
 
 ### 4.2 보존 기준 및 자동 실행 명세 (How)
-- **관리자 API 엔드포인트**: `POST /api/v1/admin/maintenance/retention` ([MaintenanceController.java](../backend/settlebook-api/src/main/java/com/settlebook/api/maintenance/api/MaintenanceController.java))
+- **관리자 API 엔드포인트**: `POST /api/v1/admin/maintenance/retention` ([MaintenanceController.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/maintenance/api/MaintenanceController.java))
   - 권한 및 테넌트 격리: `@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TENANT_ADMIN')")`, 응답 헤더 `Cache-Control: no-store, private`. `TENANT_ADMIN` 호출 시 본인 테넌트의 만료 토큰·발행 완료 아웃박스만 정리하며, 전역 정리는 `SUPER_ADMIN`으로 제한합니다.
   - 반환 계약 (`RetentionPurgeSummary`): `purgedExpiredRefreshTokens`, `purgedPublishedOutboxEvents`, `missingUpcomingPartitions`, `stepErrors`, `executedAt`.
-- **보존·점검 규칙 ([MaintenanceRetentionWorker.java](../backend/settlebook-api/src/main/java/com/settlebook/api/maintenance/application/MaintenanceRetentionWorker.java))**:
+- **보존·점검 규칙 ([MaintenanceRetentionWorker.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/maintenance/application/MaintenanceRetentionWorker.java))**:
 
 | 대상 테이블 / 항목 | 보존·점검 기준 | 배치 상한 (1회 실행) | 불변성·안전 경계 |
 | :--- | :---: | :---: | :--- |
@@ -113,27 +113,27 @@ Cloud Run 서버리스 프로필(`application-serverless.yaml`)은 스케일-투
 | 월별 `RANGE` 파티션 (`raw_delivery_events`, `ledger_entries`, `ledger_lines`) | 현재 월 기준 **향후 `3개월`** 존재 확인 및 자동 보장 | 누락 감지 시 `V9` `ensure_upcoming_monthly_partitions()` 자동 생성 | `SECURITY DEFINER` + 날짜(`2020~2100`)·개월 수(`1~24`) 상한 검증, 실패 시 `SEV-2` 경보 |
 | 복식부기 원장 및 감사 스냅샷 (`ledger_entries`, `ledger_lines`, `tenant_settlement_rules`, `reconciliation_runs`, `voucher_ledger_links`) | **영구 보존 (삭제 금지)** | 삭제 대상 제외 | `Flyway V5`·`V8` `BEFORE UPDATE OR DELETE` 트리거 및 `settlebook_app` `UPDATE`/`DELETE` 회수로 물리 변경 원천 차단 |
 
-- **서버리스 자동화 스케줄**: [`.github/workflows/synthetic-traffic.yml`](../.github/workflows/synthetic-traffic.yml)이 **매주 일요일 03:30 KST (`cron: "30 18 * * 6"` UTC)**에 `retention-maintenance` 모드를 실행해 `POST /api/v1/admin/maintenance/retention`을 호출하고, `stepErrors`나 `missingUpcomingPartitions`가 1건이라도 존재하면 실패 종료(`exit 1`)와 `SEV-2` 인시던트 이슈를 자동 발행합니다(`Cloud Scheduler` 미사용, `$0`).
+- **서버리스 자동화 스케줄**: [`.github/workflows/synthetic-traffic.yml`](../../.github/workflows/synthetic-traffic.yml)이 **매주 일요일 03:30 KST (`cron: "30 18 * * 6"` UTC)**에 `retention-maintenance` 모드를 실행해 `POST /api/v1/admin/maintenance/retention`을 호출하고, `stepErrors`나 `missingUpcomingPartitions`가 1건이라도 존재하면 실패 종료(`exit 1`)와 `SEV-2` 인시던트 이슈를 자동 발행합니다(`Cloud Scheduler` 미사용, `$0`).
 
 ---
 
 ## 5. 재해 복구 훈련(DiRT) · `Cloud SQL` 시점 복구(PITR) · `deletion_protection` 전환 기준
 
-### 5.1 백업·시점 복구 설정 정본 ([infra/terraform/cloudsql.tf](../infra/terraform/cloudsql.tf))
+### 5.1 백업·시점 복구 설정 정본 ([infra/terraform/cloudsql.tf](../../infra/terraform/cloudsql.tf))
 - **엔진·격리**: `Cloud SQL PostgreSQL 18` (`settlebook-pg-9623ed`), `PRIVATE_ONLY`(`ipv4_enabled = false`), `ENCRYPTED_ONLY` TLS 강제.
 - **시점 복구 (Point-in-Time Recovery)**: Google Cloud 공식 문서([Point-in-time recovery for PostgreSQL](https://cloud.google.com/sql/docs/postgres/backup-recovery/pitr)) 기준 자동 일일 백업(`03:00 UTC` = `12:00 KST`, `retained_backups = 7`) + `point_in_time_recovery_enabled = true` + `transaction_log_retention_days = 7`.
 
 ### 5.2 분기별 실제 PITR 임시 복제·검증·강제 삭제 훈련 (Google DiRT)
-- **실행 도구**: [`scripts/run_cloudsql_restore_drill.py`](../scripts/run_cloudsql_restore_drill.py)
+- **실행 도구**: [`scripts/run_cloudsql_restore_drill.py`](../../scripts/run_cloudsql_restore_drill.py)
   - 감사 모드 (기본, 비용 `$0`): `python3 scripts/run_cloudsql_restore_drill.py` — `RUNNABLE`, `POSTGRES_18`, `PRIVATE_ONLY`, `ENCRYPTED_ONLY`, 7일 PITR, 최근 48시간 이내 `SUCCESSFUL` 백업 존재 확인.
   - 실제 복구 훈련 모드 (분기 1회 또는 스키마 대규모 변경 전): `python3 scripts/run_cloudsql_restore_drill.py --execute-clone`
     1. 임시 인스턴스 `settlebook-pitr-drill-<YYYYMMDDHHMMSS>`를 `gcloud sql instances clone`으로 생성하고 실측 소요 시간(`clone_elapsed_seconds` = 실제 DB 복구 목표 시간 `RTO`)을 기록합니다.
     2. 복제본이 `RUNNABLE`, `POSTGRES_18`, `ipv4Enabled=false`, `sslMode=ENCRYPTED_ONLY`, 비공개 VPC IP 보유를 모두 만족하는지 검증합니다.
     3. **`finally` 블록에서 성공·실패 여부와 무관하게 `gcloud sql instances delete --quiet`을 무조건 실행**해 임시 인스턴스를 즉시 제거하고, 훈련 직후 `python3 scripts/check_deploy_status.py`로 고아 과금 자원 누수 `$0.00 USD/월`을 재확인합니다.
-- **복원 후 도메인 정합 필수 단계**: 실제 장애로 데이터베이스를 과거 시점으로 복원한 경우에는 반드시 `POST /api/v1/reconciliations/verify-external`을 실행해 복원 시점 이후 외부 회계 시스템에 이미 발행된 고아 전표(`R2`)와 누락 주문(`R1`)을 대조합니다([ADR-0004](adr/0004-two-tier-external-ground-truth-reconciliation.md)).
+- **복원 후 도메인 정합 필수 단계**: 실제 장애로 데이터베이스를 과거 시점으로 복원한 경우에는 반드시 `POST /api/v1/reconciliations/verify-external`을 실행해 복원 시점 이후 외부 회계 시스템에 이미 발행된 고아 전표(`R2`)와 누락 주문(`R1`)을 대조합니다([ADR-0004](../adr/0004-two-tier-external-ground-truth-reconciliation.md)).
 
 ### 5.3 `db_deletion_protection` 상용 전환 및 철거 표준 절차
-현재 Terraform 변수 `db_deletion_protection`([infra/terraform/variables.tf](../infra/terraform/variables.tf))은 포트폴리오·훈련 환경에서 월 `$10` 예산 초과 시 즉각 철거(Teardown)가 가능하도록 기본값 `false`로 매개변수화되어 있습니다.
+현재 Terraform 변수 `db_deletion_protection`([infra/terraform/variables.tf](../../infra/terraform/variables.tf))은 포트폴리오·훈련 환경에서 월 `$10` 예산 초과 시 즉각 철거(Teardown)가 가능하도록 기본값 `false`로 매개변수화되어 있습니다.
 
 | 단계 | 적용 명령 / 절차 | 검증 기준 |
 | :--- | :--- | :--- |
@@ -146,7 +146,7 @@ Cloud Run 서버리스 프로필(`application-serverless.yaml`)은 스케일-투
 
 Google SRE 도서 제21장([Handling Overload](https://sre.google/sre-book/handling-overload/))과 `System Design Interview`·`HTTP 완벽 가이드`의 부하 차단(Load Shedding) 원칙에 따라, 외부 유료 Redis나 월 `$18+` 상시 로드밸런서 없이 애플리케이션과 게이트웨이 경계에서 다층 방어를 적용합니다.
 
-### 6.1 3등급 토큰 버킷 요청 속도 제한 ([ApiRateLimitFilter.java](../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/ApiRateLimitFilter.java))
+### 6.1 3등급 토큰 버킷 요청 속도 제한 ([ApiRateLimitFilter.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/security/infra/filter/ApiRateLimitFilter.java))
 - **구현 원리**: 순수 `JDK` 정수 나노초 토큰 버킷(`ConcurrentHashMap`, 외부 의존성 0건), `server.forward-headers-strategy: framework`로 프록시 전달 클라이언트 IP 기준 격리, `maxTrackedClients = 10,000` 상한 및 10분 경과 미사용 버킷 정리로 메모리 고갈(OOM) 차단.
 - **표준 응답 계약**: 모든 평가 응답에 `X-RateLimit-Limit`, `X-RateLimit-Remaining` 헤더를 포함하고, 초과 시 `RFC 9457` `application/problem+json` `HTTP 429 Too Many Requests` + `Retry-After` 헤더를 반환하며 `settlebook.rate_limit.rejected.total{tier=...}` `Micrometer` 카운터를 증가시킵니다.
 
@@ -157,8 +157,8 @@ Google SRE 도서 제21장([Handling Overload](https://sre.google/sre-book/handl
 | **`api`** | `/api/**`, `/v3/api-docs/**`, `/swagger-ui/**` | `1,200 / min` | `200` | `k6-cloudrun-mixed` 실측(`~790 req/min`)과 정상 대시보드 다중 조회를 여유 수용하면서 스크래핑·과부하 차단 |
 | **우회 (`bypass`)** | `/actuator/**` | 무제한 | 무제한 | Cloud Run 스타트업·라이브니스 프로브가 속도 제한으로 오판·재시작되는 자기 장애 방지 |
 
-### 6.2 게이트웨이 `/sim/*` 쓰기 관리자 인증 가드 ([frontend/src/proxy.ts](../frontend/src/proxy.ts))
-- **적용 변수**: `SIM_MUTATION_REQUIRE_AUTH=true` ([infra/terraform/cloudrun.tf](../infra/terraform/cloudrun.tf) 및 [deploy/helm/settlebook-web/values.yaml](../deploy/helm/settlebook-web/values.yaml) 기본 활성화).
+### 6.2 게이트웨이 `/sim/*` 쓰기 관리자 인증 가드 ([frontend/src/proxy.ts](../../frontend/src/proxy.ts))
+- **적용 변수**: `SIM_MUTATION_REQUIRE_AUTH=true` ([infra/terraform/cloudrun.tf](../../infra/terraform/cloudrun.tf) 및 [deploy/helm/settlebook-web/values.yaml](../../deploy/helm/settlebook-web/values.yaml) 기본 활성화).
 - **동작 규칙**: `settlebook-web` 게이트웨이가 `/sim/*` 경로의 변경 요청(`POST`, `PUT`, `PATCH`, `DELETE` — 예: `PUT /sim/chaos`, `DELETE /sim/chaos`, `POST /sim/delivery/dispatch`)을 수신하면 내부 `INTERNAL_API_URL/api/v1/capabilities`로 `Authorization: Bearer <token>`을 검증합니다.
   - 토큰 누락·만료·위조: `HTTP 401 Unauthorized` (`application/problem+json`)
   - 일반 조회 역할(`FINANCE_VIEWER` 등): `HTTP 403 Forbidden` (`application/problem+json`)

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2026-12-22'
+// updated_date: '2026-12-28'
 // ---
 // [왜] 모든 폼·버튼 핸들러에 반복되는 setSubmitting(true)/try/catch/finally 보일러플레이트와 연타 중복 요청 위험을
 //   단일 명령 훅으로 캡슐화해 UI 컴포넌트를 선언적 표현에 집중시킨다.
@@ -16,8 +16,10 @@
 
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toErrorMessage } from "./use-async-resource";
+
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 export interface UseAsyncActionOptions {
   readonly fallbackError: string;
@@ -43,7 +45,7 @@ export function useAsyncAction<TArgs extends readonly unknown[], TResult>(
   const fallbackRef = useRef(fallbackError);
   const onErrorRef = useRef(onError);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     actionRef.current = action;
     fallbackRef.current = fallbackError;
     onErrorRef.current = onError;

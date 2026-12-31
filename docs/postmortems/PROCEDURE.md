@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-27'
-updated_date: '2026-12-27'
+updated_date: '2027-01-01'
 ---
 
 # Settlebook 표준 비난 없는 사후 회고 절차서 (Standard Blameless Post-Mortem Procedure)
@@ -15,7 +15,7 @@ updated_date: '2026-12-27'
 <!-- [확인] scripts/test_pipeline_and_reports.py에서 본 절차서 실존 및 런북(docs/runbooks/incident-response.md) 연계를 검증하고, source-header lint --strict . 및 docsync check . --strict로 정합성을 확인한다. -->
 <!-- [한계] 본 절차서는 운영 인시던트 대응·분석·문서화 규약을 정의하며, 실제 클라우드 비상 롤백 및 Terraform 적용 승인 권한은 GitHub Environment 보호 정책과 운영자 수동 실행에 위임한다. -->
 
-> 상위 문서: [사후 회고 색인](README.md) · [운영 장애 대응 아키텍처 및 런북](../runbooks/incident-response.md) · [SRE 운영 기준 명세서](../SRE_OPERATIONS_STANDARD.md)
+> 상위 문서: [사후 회고 색인](README.md) · [운영 장애 대응 아키텍처 및 런북](../runbooks/incident-response.md) · [SRE 운영 기준 명세서](../reference/SRE_OPERATIONS_STANDARD.md)
 
 ---
 

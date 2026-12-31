@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-27'
+# updated_date: '2027-01-01'
 # ---
 # [왜] Settlebook의 Terraform 오프라인 비용 가드레일, 기계 리포트 파서·변조 차단기, GitHub Actions CI/CD·보안·주간 리포트
 #   워크플로가 편집 과정에서 퇴행하지 않도록 외부 라이브러리 없이 표준 라이브러리 단위 테스트로 상시 검증한다.
@@ -232,6 +232,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         "rollout-control.yml",
         "canary-watchdog.yml",
         "drift-check.yml",
+        "terraform-ref-rollback.yml",
         "synthetic-traffic.yml",
         "cost.yml",
         "sonar.yml",
@@ -279,6 +280,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "generate_verification_reports.py --check",
             "generate_ops_report.py --check",
             "weekly_copilot_review.py --check",
+            "scripts/build_site.py --check --strict --json",
             "--ci-summary",
             "frontend-vitest-report",
             "unittest discover",
@@ -362,10 +364,10 @@ class CiCdPipelineContractTest(unittest.TestCase):
             self.assertIn(token, cloudrun_text, f"deploy-cloudrun.yml missing {token}")
 
         # 배포 전략 단일 명세 문서(카나리·A/B·블루-그린), README 연결 및 1차 검증 링크 존재 확인
-        strategy_doc = REPO_ROOT / "docs" / "DEPLOYMENT_STRATEGY.md"
-        self.assertTrue(strategy_doc.is_file(), "docs/DEPLOYMENT_STRATEGY.md missing")
+        strategy_doc = REPO_ROOT / "docs" / "specs" / "DEPLOYMENT_STRATEGY.md"
+        self.assertTrue(strategy_doc.is_file(), "docs/specs/DEPLOYMENT_STRATEGY.md missing")
         readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("docs/DEPLOYMENT_STRATEGY.md", readme_text, "README.md must link to docs/DEPLOYMENT_STRATEGY.md")
+        self.assertIn("docs/specs/DEPLOYMENT_STRATEGY.md", readme_text, "README.md must link to docs/specs/DEPLOYMENT_STRATEGY.md")
         strategy_text = strategy_doc.read_text(encoding="utf-8")
         for token in ("deploy_strategy=blue-green", "cutover-green", "abort-green"):
             self.assertIn(token, strategy_text, f"DEPLOYMENT_STRATEGY.md missing Blue-Green token: {token}")
@@ -429,6 +431,11 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "Blameless Post-Mortem",
             "postmortems/PROCEDURE.md",
             "web_health",
+            "settlebook.webhooks.raw",
+            "run_outage_resilience_drills.py",
+            "유즈케이스 1: Valkey 캐시 사망",
+            "유즈케이스 2: Database (PostgreSQL 18) 사망",
+            "유즈케이스 3: Web Application Server (settlebook-api) 사망",
         ):
             self.assertIn(token, ir_text, f"incident-response.md missing serverless incident contract: {token}")
 
@@ -545,6 +552,39 @@ class CiCdPipelineContractTest(unittest.TestCase):
         self.assertNotIn("GCP_DEPLOYER_SERVICE_ACCOUNT", drift_text, "drift-check.yml must use read-only GCP_DRIFT_SERVICE_ACCOUNT")
         self.assertNotIn("terraform apply", drift_text, "drift-check.yml must remain strictly read-only (notify-only)")
 
+        rollback_wf_text = (WORKFLOWS_DIR / "terraform-ref-rollback.yml").read_text(encoding="utf-8")
+        self.assertNotIn("\n  push:\n", rollback_wf_text, "terraform-ref-rollback.yml must be manual workflow_dispatch only")
+        self.assertNotIn("\n  schedule:\n", rollback_wf_text, "terraform-ref-rollback.yml must not run on schedule")
+        for token in (
+            "workflow_dispatch:",
+            "target_ref:",
+            "allow_non_protected_destroy:",
+            "scripts/check_terraform_plan_safety.py",
+            "--validate-ref",
+            "GCP_DRIFT_SERVICE_ACCOUNT",
+            "-detailed-exitcode",
+            "-lock=false",
+            "show -json",
+            "terraform-ref-rollback-settlebook",
+        ):
+            self.assertIn(token, rollback_wf_text, f"terraform-ref-rollback.yml missing {token}")
+        self.assertNotIn(
+            "GCP_DEPLOYER_SERVICE_ACCOUNT",
+            rollback_wf_text,
+            "terraform-ref-rollback.yml must use read-only GCP_DRIFT_SERVICE_ACCOUNT (never escalate CI IAM)",
+        )
+        self.assertNotIn(
+            "terraform apply",
+            rollback_wf_text,
+            "terraform-ref-rollback.yml must remain strictly read-only plan & safety gate",
+        )
+        self.assertIn('"terraform-ref-rollback.yml"', iam_tf, "iam_wif.tf must bind terraform-ref-rollback.yml to ci_drift_readonly")
+        self.assertIn("terraform-ref-rollback.yml", ir_text, "incident-response.md must document terraform-ref-rollback.yml")
+        self.assertIn("infra-prod-", ir_text, "incident-response.md must document infra-prod-* baseline tag convention")
+        makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+        for make_target in ("infra-tag:", "infra-rollback-plan:", "infra-rollback-apply:"):
+            self.assertIn(make_target, makefile_text, f"Makefile missing {make_target}")
+
         # S07/S13/S14: deploy/rollout.json 계층 순서·읽기 전용 프로브·불변 다이제스트 확인
         rollout_manifest = json.loads((REPO_ROOT / "deploy" / "rollout.json").read_text(encoding="utf-8"))
         self.assertTrue(rollout_manifest["require_immutable_digest"])
@@ -617,7 +657,11 @@ class CiCdPipelineContractTest(unittest.TestCase):
             '--allowed-prefix "docs/docsync/"',
             '--allowed-prefix "docs/badges/"',
             '--allowed-prefix "docs/GUIDE.md"',
+            '--allowed-prefix "docs/data.json"',
+            '--allowed-prefix "docs/data.js"',
+            '--allowed-prefix "docs/index.html"',
             '--allowed-prefix "README.md"',
+            "scripts/build_site.py --check --strict --json",
             "WEEKLY_PR_BOT_TOKEN",
             "gh pr edit",
         ):
@@ -641,7 +685,11 @@ class CiCdPipelineContractTest(unittest.TestCase):
             '--allowed-prefix "docs/docsync/"',
             '--allowed-prefix "docs/badges/"',
             '--allowed-prefix "docs/GUIDE.md"',
+            '--allowed-prefix "docs/data.json"',
+            '--allowed-prefix "docs/data.js"',
+            '--allowed-prefix "docs/index.html"',
             '--allowed-prefix "README.md"',
+            "scripts/build_site.py --check --strict --json",
             "WEEKLY_PR_BOT_TOKEN",
             "GCP_DRIFT_SERVICE_ACCOUNT",
         ):
@@ -877,8 +925,8 @@ class CiCdPipelineContractTest(unittest.TestCase):
             self.assertIn("phase:measured", k6_text, f"{k6_name} missing phase:measured post-warmup threshold tag")
 
         for doc_rel in (
-            "docs/DEPLOYMENT_STRATEGY.md",
-            "docs/SRE_OPERATIONS_STANDARD.md",
+            "docs/specs/DEPLOYMENT_STRATEGY.md",
+            "docs/reference/SRE_OPERATIONS_STANDARD.md",
             "docs/runbooks/incident-response.md",
             "docs/runbooks/cicd-and-code-review.md",
         ):
@@ -886,8 +934,8 @@ class CiCdPipelineContractTest(unittest.TestCase):
             self.assertIn("synthetic-traffic.yml", doc_text, f"{doc_rel} must document synthetic-traffic.yml")
 
     def test_sre_operations_standard_and_hardening_controls_contract(self) -> None:
-        sre_doc = REPO_ROOT / "docs" / "SRE_OPERATIONS_STANDARD.md"
-        self.assertTrue(sre_doc.is_file(), "docs/SRE_OPERATIONS_STANDARD.md missing")
+        sre_doc = REPO_ROOT / "docs" / "reference" / "SRE_OPERATIONS_STANDARD.md"
+        self.assertTrue(sre_doc.is_file(), "docs/reference/SRE_OPERATIONS_STANDARD.md missing")
         sre_text = sre_doc.read_text(encoding="utf-8")
         for token in (
             "99.5%",
@@ -913,7 +961,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         ):
             self.assertIn(token, sre_text, f"SRE_OPERATIONS_STANDARD.md missing required token: {token}")
 
-        self.assertIn("docs/SRE_OPERATIONS_STANDARD.md", (REPO_ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("docs/reference/SRE_OPERATIONS_STANDARD.md", (REPO_ROOT / "README.md").read_text(encoding="utf-8"))
         self.assertIn("SRE_OPERATIONS_STANDARD.md", (REPO_ROOT / "docs" / "README.md").read_text(encoding="utf-8"))
 
         cloudrun_tf = (TERRAFORM_DIR / "cloudrun.tf").read_text(encoding="utf-8")

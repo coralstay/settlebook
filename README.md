@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-13'
-updated_date: '2026-12-25'
+updated_date: '2027-01-01'
 ---
 
 # Settlebook
@@ -21,8 +21,8 @@ updated_date: '2026-12-25'
 - **소개**: 외식 프랜차이즈·다점포 기업을 위한 배달 매출 통합 정산 및 회계 자동 전표화 플랫폼입니다. 복수 배달 플랫폼 이벤트를 수집·정규화하고 버전 관리되는 정산 규칙으로 불변 복식부기 원장·트랜잭션 아웃박스 전표 발행·3자 차액 대사를 수행합니다.
 - **실측 · 특징**: 커밋된 원시 산출물 기준 <!-- ds:readme.live_metrics -->`JUnit 523/523` (`ArchUnit 49/49`), `JaCoCo` 줄 `92.8%`·분기 `73.98%`, `PIT` 변이 사멸률 `83.72%` (`792/946`), `Vitest 307/307`, `Trivy` `CRITICAL 0 / HIGH 0건`, 서버리스 월 추정 정가 `$15.04 USD` (크레딧 적용 실부담 `$0.0`)<!-- /ds:readme.live_metrics -->. 대용량 조회는 5단계 변인 소거(`3`워밍업+`15`반복)로 키셋(`87~142배`)·복합 인덱스(`4.8배`)·파티션 프루닝 기여도를 분리 실측했고, `C1` 동시성은 워밍업 `2`회·교차 `5`회 반복에서 정액제(`57ms`)가 누진제(`110ms`) 대비 `1.93배` 단축됨을 확인했습니다. Java 25 Ahead-of-Time Cache (사전 컴파일 캐시) + unpacked 컨테이너 적용으로 `1 vCPU` 콜드 스타트 기동 중앙값을 `settlebook-api` `-35.9%`(`17.17s → 11.01s`), `external-simulator` `-49.8%`(`4.58s → 2.30s`) 단축했습니다.
 - **웹 · API**: 라이브 운영 콘솔 [`https://settlebook-web-nwdgfa6bwq-du.a.run.app`](https://settlebook-web-nwdgfa6bwq-du.a.run.app) (`Cloud Run v2`, `asia-northeast3`) · [GitHub Pages 쇼케이스 · 반증 기반 코드베이스 해부 9장](https://coralstay.github.io/settlebook/) · [HTTP/REST API 설계](docs/adr/0003-http-rfc-and-rest-api-design.md) · [`contracts/openapi/settlebook-v1.openapi.json`](contracts/openapi/settlebook-v1.openapi.json) (`76개 경로`)
-- **설계 · 운영 문서**: [아키텍처](docs/adr/0001-architecture-and-tech-stack.md) · [데이터베이스 설계](docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md) · [API 설계](docs/adr/0003-http-rfc-and-rest-api-design.md) · [전 계층 캐싱 전략](docs/CACHING_STRATEGY.md) · [DDD·Bulletproof React 구조](docs/adr/0008-ddd-and-bulletproof-react-structure.md) · [배포 전략](docs/DEPLOYMENT_STRATEGY.md) · [SRE 운영 기준](docs/SRE_OPERATIONS_STANDARD.md) · [SLA/SLO·용량 계약](docs/SLA_SLO_CONTRACT.md) · [SaaS 납품·KISA·개인정보 규제 준수](docs/SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) · [CI/CD 가이드](docs/runbooks/cicd-and-code-review.md) · [장애 런북](docs/runbooks/incident-response.md) · [보안 감사](docs/security/owasp-audit-report.md) · [기술 스택 65종](docs/tech-stack/README.md) · [상세 가이드](docs/GUIDE.md) · [전체 문서 색인](docs/README.md)
-- **주간 실측 · 근거**: [표준 실측 리포트](docs/docsync/VERIFICATION.md) · [주간 운영 리포트](docs/ops-reports/OPS_REPORT.md) · [주간 코드 리뷰](docs/reviews/LATEST.md) · [동시성·3자 대사 실측](docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) · [참고 자료](references/README.md)
+- **설계 · 운영 문서**: [아키텍처 (`ADR-0001`)](docs/adr/0001-architecture-and-tech-stack.md) · [ADR 전체 (`0001~0014`)](docs/adr/README.md) · [코드 연동 명세 (`docs/specs/`)](docs/specs/README.md) ([배포](docs/specs/DEPLOYMENT_STRATEGY.md) · [캐싱](docs/specs/CACHING_STRATEGY.md) · [1원 오차 증명](docs/specs/ZERO_ONE_KRW_PROOF.md)) · [프로젝트 표준·참고 (`docs/reference/`)](docs/reference/README.md) ([SRE](docs/reference/SRE_OPERATIONS_STANDARD.md) · [SLA/SLO](docs/reference/SLA_SLO_CONTRACT.md) · [SaaS·KISA 규제](docs/reference/SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md)) · [CI/CD 가이드](docs/runbooks/cicd-and-code-review.md) · [장애 런북](docs/runbooks/incident-response.md) · [보안 감사](docs/security/owasp-audit-report.md) · [기술 스택 65종](docs/tech-stack/README.md) · [상세 가이드](docs/GUIDE.md) · [전체 문서 색인](docs/README.md)
+- **주간 실측 · 근거**: [표준 실측 리포트](docs/docsync/VERIFICATION.md) · [주간 운영 리포트](docs/ops-reports/OPS_REPORT.md) · [주간 코드 리뷰](docs/reviews/LATEST.md) · [동시성·3자 대사 실측](docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) · [외부 1차 원문](references/README.md)
 
 ---
 
@@ -49,7 +49,7 @@ flowchart LR
 | 계층 | 핵심 구성 (상세 기술 스택 11개 영역 · 비용 · 마일스톤은 [docs/GUIDE.md](docs/GUIDE.md) 참조) |
 | :--- | :--- |
 | **백엔드 코어** | `Java 25`, `Spring Boot 4.2.1`, `Gradle 9.9.4`, 가상 스레드, Ahead-of-Time Cache (사전 컴파일 캐시), 순수 함수형 정산·복식부기 엔진, `OpenFeature` 피처 플래그, `DDD-1` 4계층(`api/application/domain/infra`) |
-| **데이터·영속성** | `PostgreSQL 18` 31개 테이블, `Flyway V1~V21` (`2030+` 월별 파티션 자동 보장·불변 보안 감사 로그·TOTP/세션 메타데이터·UX/A·B 실험·V21 8B 캐시 에포크), 월별 `RANGE` 파티셔닝, 비슈퍼유저 행 수준 보안, `DDD + JPA(단건 쓰기·잠금) + jOOQ(대사·키셋·배치)` |
+| **데이터·영속성** | `PostgreSQL 18` 27개 논리 테이블(+ `_default` 파티션 3개), `Flyway V1~V22` (`2030+` 월별 파티션 자동 보장·불변 보안 감사 로그·TOTP/세션 메타데이터·UX/A·B 실험·V21 8B 캐시 에포크·V22 스케일 인덱스/DEFAULT 오염 격리), 월별 `RANGE` 파티셔닝, 비슈퍼유저 행 수준 보안, `DDD + JPA(단건 쓰기·잠금) + jOOQ(대사·키셋·배치)` |
 | **인증·보안** | 이중 `Spring Security` 체인 (`RS256` 다중 `JWKS kid` 회전·`/.well-known/jwks.json`·`/.well-known/security.txt`·`RFC 6238 TOTP` 2차 인증·리프레시 회전·다중 기기 세션 폐기·5회 실패 15분 잠금·KISA 비밀번호 규칙·월간 접속기록 점검/이상행위 탐지·테넌트 이식/오프보딩 / 외부 웹훅 `HMAC-SHA256` + `AES-256-GCM`), Cloud Run `X-Serverless-Authorization` 프록시, 요청별 `Nonce` `CSP`, `HSTS preload`, `COOP/CORP`, 시크릿별 최소 권한 `Secret Manager` |
 | **비동기·회복** | `PostgreSQL` 트랜잭션 아웃박스(`FOR UPDATE SKIP LOCKED`) + `Google Cloud Pub/Sub` + `@HttpExchange` + `Resilience4j` 회로 차단기 |
 | **프론트엔드** | `Next.js 16`, `React 19`, `TypeScript 6.0.3`, `Tailwind CSS 4`, `Recharts`, `Bulletproof React F1` 15개 기능 모듈·13개 화면(운영 콘솔 7종·엔지니어링 실험실 5종·공개 테넌트 포털), 비루트 `standalone` 컨테이너 |
@@ -69,7 +69,7 @@ settlebook/
 ├── infra/                  # 로컬 PostgreSQL·Grafana 초기화(local/) 및 GCP Terraform + 오프라인 비용 가드(terraform/)
 ├── deploy/                 # 서버리스 롤아웃 매니페스트(rollout.json), 선택 GKE Helm·Cloud Deploy·Argo CD
 ├── loadtest/k6/            # k6 웹훅 유입·키셋 원장 조회·무중단 롤링 배포 검증 스크립트
-├── docs/                   # ADR 0001~0008 · GUIDE · 배포 전략 · 캐싱 전략 · 런북 · 보안 · 기술 스택 65종 · docsync/운영/실험 리포트
+├── docs/                   # 코드 연동(specs/·adr/ 0001~0014·anatomy/·runbooks/·security/·tech-stack/) · 실측(docsync/·reports/·ops-reports/) · 프로젝트 참고(reference/)
 ├── scripts/                # 단가 시뮬레이션·배포/고아 자원 감시·리포트/기술 스택/동시성 실험 자동화 및 단위 테스트
 ├── references/             # 도서·법령 목록, 공식 문서·표준·법령·KISA 가이드라인 201건 스냅샷 및 동기화 도구
 ├── .github/workflows/      # CI · 보안 · SonarQube · 비용 · 수동 Cloud Run 배포 · 카나리 감시 · 드리프트 · 주간 자동화
@@ -109,20 +109,15 @@ make pricing && make experiment-report-check && make deploy-status
 
 ## 4. 문서 지도
 
-| 구분 | 문서 | 핵심 내용 |
+전체 디렉토리 색인은 [docs/README.md](docs/README.md)를 단일 정본으로 유지하며, 아래 5개 진입점으로 분기합니다.
+
+| 관점 · 용도 | 단일 정본 진입점 | 다루는 범위 |
 | :--- | :--- | :--- |
-| **코드베이스 해부** | [GitHub Pages 쇼케이스](https://coralstay.github.io/settlebook/) · [전체 파일 의존성 역추적 해부도 (`docs/anatomy/00`)](docs/anatomy/00_full_dependency_blueprint.md) | 실측 벤치마크 8종, OpenAPI 76경로·기술 스택 65종 탐색기, 반증 기반 코드베이스 해부 9장 |
-| **전체 색인** | [전체 문서 색인 (`docs/README.md`)](docs/README.md) | `docs/` 및 `references/` 전체 문서 역할별 단일 색인 |
-| **상세 가이드** | [상세 운영·비용·감사 가이드 (`docs/GUIDE.md`)](docs/GUIDE.md) | 확정 기술 스택 11영역, `Infracost`·주문 단위 원가 표, M1~M7 이력, Priority 0 감사 보수, 로컬·배포 절차 |
-| **아키텍처** | [ADR-0001 (핵심 아키텍처)](docs/adr/0001-architecture-and-tech-stack.md) · [ADR-0004 (2계층 대사)](docs/adr/0004-two-tier-external-ground-truth-reconciliation.md) · [ADR-0008 (DDD-1·Bulletproof React F1)](docs/adr/0008-ddd-and-bulletproof-react-structure.md) | `DDD-1` 4계층 + `JPA + jOOQ` 경계, `Bulletproof React F1` 15개 기능 모듈, `OpenFeature`, 회계 마감·일별 합산 전표·외부 정본 2계층 차집합 대사 |
-| **데이터베이스** | [ADR-0002 (PostgreSQL 파티셔닝·키셋)](docs/adr/0002-postgresql-partitioning-and-keyset-benchmark.md) | 24만 행 대칭 `LOGGED` 5단계 단일 변인 소거(`3`워밍업+`15`반복)로 복합 인덱스·키셋·파티션 프루닝 기여도 분리 실측 |
-| **HTTP · API** | [ADR-0003 (HTTP/1.1~3 RFC·REST 계약)](docs/adr/0003-http-rfc-and-rest-api-design.md) | `RFC 9110~9114`·`9457`·`8288` 매핑, `POST` 프로토콜 비안전/비멱등 분류 및 앱 계층 멱등 키 계약 |
-| **배포 · SRE · SLA · 규제** | [서버리스 배포 전략 (`DEPLOYMENT_STRATEGY.md`)](docs/DEPLOYMENT_STRATEGY.md) · [SRE 운영 기준 (`SRE_OPERATIONS_STANDARD.md`)](docs/SRE_OPERATIONS_STANDARD.md) · [SLA/SLO·용량 계약 (`SLA_SLO_CONTRACT.md`)](docs/SLA_SLO_CONTRACT.md) · [SaaS 납품·KISA·개인정보 규제 준수 (`SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md`)](docs/SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) | Cloud Run v2 카나리·`50:50` A/B·블루-그린, `99.5%` SLO·오류 예산, ISO/IEC 20000-1·리틀의 법칙 SLA·크레딧 표, 개인정보 보호법·안전성 확보조치·클라우드컴퓨팅법·KISA 추적표 |
-| **CI/CD · 런북** | [CI/CD·주간 리뷰 가이드](docs/runbooks/cicd-and-code-review.md) · [장애 대응 런북](docs/runbooks/incident-response.md) · [적용 도구 인벤토리](docs/runbooks/applied-tools-and-cli-inventory.md) | 워크플로 14종·브랜치 보호, 6대 장애 대응·무중단 롤백 절차, 정적·보안 CLI 도구 목록 |
-| **보안 · 기술 스택** | [OWASP 보안 감사 리포트](docs/security/owasp-audit-report.md) · [기술 스택 추적 허브 (65종)](docs/tech-stack/README.md) | `OWASP Top 10`·`API Security`·`STRIDE` F1~F6 조치, 우리 코드→공식 문서→오픈소스 고정 퍼머링크 4단 추적 |
-| **기계 실측** | [표준 실측 리포트 (`docsync v2`)](docs/docsync/VERIFICATION.md) · [상세 검증 리포트](docs/reports/VERIFICATION_REPORT.md) | 원시 XML/JSON 재파싱 단일 사실 원장(`facts.v1.json`) 및 31건 원시 출력 `SHA-256` 무결성 봉인 |
-| **동시성 실험** | [동시성·3자 대사 실측 리포트](docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) | `baseline.json` 대비 `after.json` 트레이드오프 4축 비교 및 워밍업 `2`회·교차 `5`회 `C1` 정액(`57ms`) 대 누진(`110ms`) 대조 |
-| **주간 운영 · 참고** | [주간 운영 리포트](docs/ops-reports/OPS_REPORT.md) · [주간 코드 리뷰](docs/reviews/LATEST.md) · [배포 점검기](scripts/check_deploy_status.py) · [참고 자료](references/README.md) | 라이브 가용성·TLS·서울 단가·공급망, 증분 Copilot 리뷰, 고아 자원 0건 감시, 도서·공식 문서·법령·KISA 201건 스냅샷 |
+| **5분 온보딩 · 수직 슬라이스** | [GitHub Pages 온보딩 허브](https://coralstay.github.io/settlebook/#onboarding) · [액터·관점·12슬라이스 허브 (`docs/specs/slices/`)](docs/specs/slices/README.md) | 7대 액터, 5대 독자 경로, 비즈니스·Spring·PG 27테이블·통계 쿼리·CI 2단계/CD 2단계·횡단 정책 12슬라이스, `Z3`/`TLA+` 정형 검증 |
+| **코드 연동 명세 · 결정 기록** | [명세 허브 (`docs/specs/`)](docs/specs/README.md) · [ADR 0001~0014 (`docs/adr/`)](docs/adr/README.md) · [코드베이스 해부 9장 (`docs/anatomy/00`)](docs/anatomy/00_full_dependency_blueprint.md) | 배포·6계층 캐싱·1원 오차 증명, [핵심 아키텍처 (`ADR-0001`)](docs/adr/0001-architecture-and-tech-stack.md) ~ [Pub/Sub 원시 버퍼 (`ADR-0014`)](docs/adr/0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md), 의존성 역추적 해부 |
+| **운영 · 보안 · 기술 스택** | [운영 런북 (`docs/runbooks/`)](docs/runbooks/README.md) · [보안 감사 (`docs/security/`)](docs/security/README.md) · [기술 스택 65종 (`docs/tech-stack/`)](docs/tech-stack/README.md) | 워크플로 16종·장애 대응·도구 인벤토리, OWASP/STRIDE 감사, 코드→공식 문서→오픈소스 4단 추적 |
+| **기계 실측 · 주간 운영** | [표준 실측 리포트 (`docsync v2`)](docs/docsync/VERIFICATION.md) · [주간 운영 리포트](docs/ops-reports/OPS_REPORT.md) · [동시성·대사 실측](docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) | 원시 XML/JSON `SHA-256` 봉인, 라이브 가용성·서울 단가·SLO 예산, 동시성 C1~C3·R1~R4 실측 |
+| **상세 가이드 · 표준 · 원문** | [전체 문서 단일 색인 (`docs/README.md`)](docs/README.md) · [상세 가이드 (`docs/GUIDE.md`)](docs/GUIDE.md) · [프로젝트 표준 (`docs/reference/`)](docs/reference/README.md) · [외부 1차 원문 (`references/`)](references/README.md) | 마일스톤 M1~M7·Priority 0 감사·로컬/클라우드 실행 절차, SLA/SLO·SRE·SaaS/KISA 규제, 도서·공식 문서 201건 |
 
 ---
 

@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-25'
-# updated_date: '2026-12-27'
+# updated_date: '2027-01-01'
 # ---
 # [왜] Settlebook GitHub Pages 정적 사이트와 반증 기반 코드베이스 해부 9장이
 #   OWASP ASVS 정적 웹 보안(엄격 CSP · 원시 HTML 주입 0건 · 외부 자원 0건 · allowlist 링크),
@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -35,14 +36,18 @@ if str(SCRIPTS_DIR) not in sys.path:
 from build_site import render_data_js  # noqa: E402
 from site_data import (  # noqa: E402
     StaticHtmlAuditor,
+    _check_anatomy_markdown_links,
+    _check_docs_root_classification,
     build_showcase_dataset,
     collect_codebase_counts,
+    expected_static_html_fallbacks,
     has_unsafe_css_resource,
     has_unsafe_js_sink,
     has_unsafe_svg,
     is_allowlisted_external_url,
     sanitize_public_text,
     strip_inline_markdown,
+    sync_static_html_fallbacks,
     verify_site_artifacts,
 )
 
@@ -105,7 +110,6 @@ class TestShowcaseSite(unittest.TestCase):
                 str(SCRIPTS_DIR / "build_site.py"),
                 "--check",
                 "--strict",
-                "--allow-snapshot-drift",
                 "--json",
             ],
             cwd=str(REPOSITORY_ROOT),
@@ -117,7 +121,7 @@ class TestShowcaseSite(unittest.TestCase):
         self.assertEqual(
             process.returncode,
             0,
-            f"build_site --check --strict --allow-snapshot-drift failed:\n{process.stdout}\n{process.stderr}",
+            f"build_site --check --strict --json failed:\n{process.stdout}\n{process.stderr}",
         )
         payload = json.loads(process.stdout)
         self.assertEqual(payload["verdict"], "PASS")
@@ -128,18 +132,85 @@ class TestShowcaseSite(unittest.TestCase):
         self.assertEqual(payload["summary"]["counts"]["openapi_paths"], 76)
         self.assertEqual(payload["summary"]["counts"]["openapi_operations"], 82)
         self.assertEqual(payload["summary"]["counts"]["tech_stack_total"], 65)
+        self.assertEqual(payload["summary"]["counts"]["onboarding_actors"], 7)
+        self.assertEqual(payload["summary"]["counts"]["onboarding_viewpoints"], 4)
+        self.assertEqual(payload["summary"]["counts"]["onboarding_slices"], 12)
+        self.assertEqual(payload["summary"]["counts"]["flyway_tables"], 27)
+        self.assertEqual(payload["summary"]["counts"]["workflows"], 16)
+        self.assertEqual(payload["summary"]["counts"]["frontend_routes"], 14)
 
-    def test_verify_site_artifacts_detects_dataset_drift_when_strict_drift_enabled(self) -> None:
+    def test_verify_site_artifacts_detects_dataset_drift_and_honors_allow_flag(self) -> None:
         mutated_dataset = build_showcase_dataset(REPOSITORY_ROOT)
         mutated_dataset["counts"] = {**mutated_dataset["counts"], "openapi_paths": 999}
-        findings = verify_site_artifacts(
+        strict_findings = verify_site_artifacts(
             REPOSITORY_ROOT,
             expected_dataset=mutated_dataset,
             strict=False,
             allow_snapshot_drift=False,
         )
-        finding_codes = {item["code"] for item in findings}
-        self.assertIn("DATASET_DRIFT", finding_codes)
+        self.assertIn("DATASET_DRIFT", {item["code"] for item in strict_findings})
+
+        relaxed_findings = verify_site_artifacts(
+            REPOSITORY_ROOT,
+            expected_dataset=mutated_dataset,
+            strict=False,
+            allow_snapshot_drift=True,
+        )
+        self.assertNotIn("DATASET_DRIFT", {item["code"] for item in relaxed_findings})
+
+    def test_sync_static_html_fallbacks_updates_all_tracked_spans(self) -> None:
+        dataset = build_showcase_dataset(REPOSITORY_ROOT)
+        expected_map = expected_static_html_fallbacks(dataset)
+        stale_html = (
+            '<span id="kpi-junit">0 / 0</span>'
+            '<span id="kpi-vitest">0 / 0</span>'
+            '<span id="kpi-monthly-net">$99.99</span>'
+            '<span id="oa-pill-get">0</span>'
+            '<span id="untracked-id">keep</span>'
+        )
+        synced_html = sync_static_html_fallbacks(stale_html, dataset)
+        self.assertIn(f'<span id="kpi-junit">{expected_map["kpi-junit"]}</span>', synced_html)
+        self.assertIn(f'<span id="kpi-vitest">{expected_map["kpi-vitest"]}</span>', synced_html)
+        self.assertIn(f'<span id="kpi-monthly-net">{expected_map["kpi-monthly-net"]}</span>', synced_html)
+        self.assertIn(f'<span id="oa-pill-get">{expected_map["oa-pill-get"]}</span>', synced_html)
+        self.assertIn('<span id="untracked-id">keep</span>', synced_html)
+
+    def test_strict_anatomy_audit_catches_line_range_and_missing_inline_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            fake_repo = Path(temp_dir)
+            (fake_repo / "src").mkdir(parents=True)
+            (fake_repo / "src" / "Sample.java").write_text("line1\nline2\nline3\n", encoding="utf-8")
+            anatomy_dir = fake_repo / "docs" / "anatomy"
+            anatomy_dir.mkdir(parents=True)
+            (anatomy_dir / "01_test.md").write_text(
+                (
+                    "# Test\n"
+                    "[valid](../../src/Sample.java#L1-L3)\n"
+                    "[out-of-bounds](../../src/Sample.java#L1-L99)\n"
+                    "Inline valid `Sample.java` and HTTP `/.well-known/jwks.json` and glob `api/{a,b}.ts`.\n"
+                    "Inline broken `MissingService.java`.\n"
+                    "```java\n"
+                    "// Fenced `IgnoredInFence.java` must not trigger\n"
+                    "```\n"
+                ),
+                encoding="utf-8",
+            )
+            findings = _check_anatomy_markdown_links(fake_repo)
+            finding_codes = {item["code"] for item in findings}
+            self.assertIn("BROKEN_ANATOMY_LINE_RANGE", finding_codes)
+            self.assertIn("MISSING_INLINE_CODE_FILE", finding_codes)
+            self.assertEqual(len(findings), 2)
+
+    def test_strict_docs_root_classification_blocks_unclassified_markdown(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            docs_dir = Path(temp_dir) / "docs"
+            docs_dir.mkdir(parents=True)
+            (docs_dir / "README.md").write_text("# Index\n", encoding="utf-8")
+            (docs_dir / "GUIDE.md").write_text("# Guide\n", encoding="utf-8")
+            (docs_dir / "ROGUE_MIXED_DOC.md").write_text("# Mixed\n", encoding="utf-8")
+            findings = _check_docs_root_classification(docs_dir)
+            self.assertEqual(len(findings), 1)
+            self.assertEqual(findings[0]["code"], "UNCLASSIFIED_ROOT_DOC")
 
 
 if __name__ == "__main__":

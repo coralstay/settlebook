@@ -19,6 +19,7 @@
         <span class="brand-text">coralstay / settlebook</span>
       </a>
       <nav class="site-nav" aria-label="주요 섹션">
+        <a href="#onboarding">온보딩 <span id="nav-onboarding">12</span>슬라이스</a>
         <a href="#environment">실행 환경</a>
         <a href="#experiments">실측 실험 <span id="nav-experiments">8</span>종</a>
         <a href="#layers">6계층 구조</a>
@@ -76,7 +77,8 @@
         </div>
 
         <div class="hero-cta-row">
-          <a class="btn-primary-link" href="#experiments">실측 실험 8종 보기</a>
+          <a class="btn-primary-link" href="#onboarding">액터 · 12개 수직 슬라이스 온보딩</a>
+          <a class="btn-ghost" href="#experiments">실측 실험 8종 보기</a>
           <a class="btn-ghost" href="#anatomy">반증 기반 코드베이스 해부 9장</a>
           <a class="btn-ghost" href="#catalog">OpenAPI 76경로 · 기술 스택 65종</a>
           <a class="btn-ghost" href="#limits">트레이드오프 · Tier 1 전환 기준</a>
@@ -125,6 +127,60 @@
             <code>make gcp-validate &amp;&amp; make docsync-check &amp;&amp; make site-check</code>
           </div>
         </div>
+      </div>
+    </section>
+
+    <section id="onboarding" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>액터 · 관점 · 수직 슬라이스 온보딩 허브 (<span id="heading-onboarding-slices">12</span>슬라이스 · 정형 검증 연동)</h2>
+          <p>
+            단일 기계 정본(<code>docs/specs/use-cases/catalog.json</code>)에서 자동 투영한 <strong>7대 액터</strong>, <strong>5대 독자 5분 진입 경로</strong>(<em>Docs for Developers</em>),
+            <strong>4대 관점 12개 수직 슬라이스</strong>(정산·3자 대사 · Spring 요청 체인 · PostgreSQL 27테이블 · 통계/A·B 쿼리 · <em>Cloud Native</em> CI 2단계/CD 2단계 · 6계층 캐싱/보안)와
+            <strong>역방향 100% 커버리지 · Z3 SMT · TLA+ TLC</strong> 정형 검증 현황입니다.
+          </p>
+        </div>
+
+        <div id="formal-verification-banner" class="formal-grid" aria-label="정형 검증 및 코드 역방향 커버리지 보증"></div>
+
+        <div class="onboarding-panel">
+          <div class="onboarding-panel-head">
+            <div>
+              <span class="scenario-badge">5-Minute Reader Loop · Docs for Developers</span>
+              <h3>1. 독자 역할별 5분 진입 경로 (클릭 시 권장 슬라이스 순서로 필터링)</h3>
+            </div>
+            <button type="button" id="onboarding-reset-filters" class="btn-ghost">전체 슬라이스 보기</button>
+          </div>
+          <div id="reader-personas-grid" class="persona-grid"></div>
+        </div>
+
+        <div class="onboarding-panel">
+          <div class="onboarding-panel-head">
+            <div>
+              <span class="scenario-badge">7 Actors · Role-Based Access Boundary (Z3 10/10 UNSAT)</span>
+              <h3>2. 7대 액터 권한 · 인증 경계 지도 (클릭 시 해당 액터 관여 유즈케이스 필터링)</h3>
+            </div>
+          </div>
+          <div id="actor-matrix-grid" class="actor-grid"></div>
+        </div>
+
+        <h3 class="sub-heading">3. 4대 관점 · 12개 수직 슬라이스 온보딩 탐색기 (코드 5~9파일 점프 카드 · 웹 바로 읽기)</h3>
+        <div class="catalog-controls">
+          <div class="filter-pills" id="onboarding-viewpoint-pills" role="group" aria-label="수직 슬라이스 관점 필터">
+            <button type="button" class="pill active" data-viewpoint="all" aria-pressed="true">전체 (<span id="onboarding-pill-all">12</span>)</button>
+            <button type="button" class="pill" data-viewpoint="business" aria-pressed="false">1. 비즈니스 유즈케이스 (<span id="onboarding-pill-business">5</span>)</button>
+            <button type="button" class="pill" data-viewpoint="runtime_data" aria-pressed="false">2. Spring · 테이블 · 통계 쿼리 (<span id="onboarding-pill-runtime">3</span>)</button>
+            <button type="button" class="pill" data-viewpoint="operations_cicd" aria-pressed="false">3. CI 2단계 · CD 2단계 · 운영 (<span id="onboarding-pill-ops">2</span>)</button>
+            <button type="button" class="pill" data-viewpoint="cross_cutting_policies" aria-pressed="false">4. 캐싱 · 동시성 · 보안 정책 (<span id="onboarding-pill-policy">2</span>)</button>
+          </div>
+          <label class="search-box">
+            <span class="sr-only">슬라이스·테이블·API·워크플로·코드 파일 검색</span>
+            <input type="search" id="onboarding-search" placeholder="예: reconciliation, Spring, CI, CD, ledger_entries, Z3, Valkey..." autocomplete="off">
+          </label>
+          <span id="onboarding-match-status" class="table-footnote" aria-live="polite"></span>
+        </div>
+
+        <div id="onboarding-slices-grid" class="slice-grid"></div>
       </div>
     </section>
 
@@ -502,11 +558,11 @@
         <div class="catalog-controls">
           <div class="filter-pills" id="openapi-method-pills" role="group" aria-label="HTTP 메서드 필터">
             <button type="button" class="pill active" data-http-method="all" aria-pressed="true">전체 (<span id="oa-pill-all">82</span>)</button>
-            <button type="button" class="pill" data-http-method="GET" aria-pressed="false">GET (<span id="oa-pill-get">0</span>)</button>
-            <button type="button" class="pill" data-http-method="POST" aria-pressed="false">POST (<span id="oa-pill-post">0</span>)</button>
-            <button type="button" class="pill" data-http-method="PUT" aria-pressed="false">PUT (<span id="oa-pill-put">0</span>)</button>
-            <button type="button" class="pill" data-http-method="PATCH" aria-pressed="false">PATCH (<span id="oa-pill-patch">0</span>)</button>
-            <button type="button" class="pill" data-http-method="DELETE" aria-pressed="false">DELETE (<span id="oa-pill-delete">0</span>)</button>
+            <button type="button" class="pill" data-http-method="GET" aria-pressed="false">GET (<span id="oa-pill-get">39</span>)</button>
+            <button type="button" class="pill" data-http-method="POST" aria-pressed="false">POST (<span id="oa-pill-post">37</span>)</button>
+            <button type="button" class="pill" data-http-method="PUT" aria-pressed="false">PUT (<span id="oa-pill-put">2</span>)</button>
+            <button type="button" class="pill" data-http-method="PATCH" aria-pressed="false">PATCH (<span id="oa-pill-patch">3</span>)</button>
+            <button type="button" class="pill" data-http-method="DELETE" aria-pressed="false">DELETE (<span id="oa-pill-delete">1</span>)</button>
           </div>
           <label class="search-box">
             <span class="sr-only">OpenAPI 경로·컨트롤러·오퍼레이션 검색</span>
