@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-28'
+// updated_date: '2027-01-01'
 // ---
 // [왜] Cloud Run 서버리스 환경에서 settlebook-web 단일 진입점이 내부 settlebook-api·external-simulator로
 //   요청을 전달할 때, /sim/* 쓰기 관리자 인증, 비공개 IAM(roles/run.invoker)용 X-Serverless-Authorization ID 토큰 주입,
@@ -271,12 +271,12 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
   const legacyLabDestination = resolveLegacyLabRedirectPath(request.nextUrl.pathname);
   if (legacyLabDestination !== null) {
-    // RFC 9110 §15.1 & §15.4.8 (307 not heuristically cacheable) + RFC 9111 §5.2.2.5 (no-store)
-    const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = legacyLabDestination;
-    return NextResponse.redirect(redirectUrl, {
+    // Emit a relative Location header (prevents CWE-601 X-Forwarded-Host open redirect) with 307 + no-store.
+    const relativeLocation = `${legacyLabDestination}${request.nextUrl.search}`;
+    return new NextResponse(null, {
       status: 307,
       headers: {
+        Location: relativeLocation,
         "Cache-Control": "no-store",
       },
     });

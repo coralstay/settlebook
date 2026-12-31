@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-25'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 캐싱 전략 콘솔 UI에서 네트워크 상태·에러 처리·벤치마크 실행을 분리해 컴포넌트를 단순하게 유지한다.
 // [동작] useAsyncResource로 /api/v1/labs/caching/telemetry를 선언형 조회하고,
@@ -65,7 +65,7 @@ export function useCachingLab(): CachingLabControllerState {
         const benchmarkResult = await apiClient.runCachingBenchmark(token, {
           scenario,
           ...(concurrency !== undefined ? { concurrency } : {}),
-          tenantId: activeTenantId ?? null,
+          tenantId: activeTenantId,
         });
         setBenchmarkHistory((previous) => [benchmarkResult, ...previous].slice(0, 6));
         notify("success", benchmarkResult.verdictSummary);

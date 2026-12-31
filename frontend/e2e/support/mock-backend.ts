@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-25'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 브라우저 종단간 테스트를 결정적으로 돌리려면 PostgreSQL·Pub/Sub·Spring 백엔드 없이도 화면이 부르는 모든 API에 응답해야
 //   하는데, 손으로 만든 응답이 실제 백엔드와 어긋나면 테스트가 거짓 통과한다. 백엔드가 필드 단위로 고정하는 같은 계약 파일
@@ -452,11 +452,11 @@ export class MockBackend {
         const ev = makeAccountingPeriodEvent({
           id: uuid(700 + this.accountingPeriodEvents.length + 1),
           action: "REOPENED",
-          closedThroughDate: newClosedThroughDate ?? null,
+          closedThroughDate: newClosedThroughDate,
           previousClosedThroughDate: this.closedThroughDate,
           reason,
         });
-        this.closedThroughDate = newClosedThroughDate ?? null;
+        this.closedThroughDate = newClosedThroughDate;
         this.accountingPeriodEvents = [ev, ...this.accountingPeriodEvents];
         return respond(200, ev);
       }
