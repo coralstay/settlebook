@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_date": "2027-01-01",
+  "updated_date": "2027-01-02",
   "created_date": "2027-01-01",
   "internal_api_paths": [
     "/internal/pubsub/webhooks/raw",

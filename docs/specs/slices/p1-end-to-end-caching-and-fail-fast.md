@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2027-01-01'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # P1. 전 계층 6계층 캐싱 · 금융 no-store · 단일 권위 캐시 · 1초 Fail-Fast
