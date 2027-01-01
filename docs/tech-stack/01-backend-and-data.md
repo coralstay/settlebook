@@ -41,6 +41,9 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 ## Java 25 (Eclipse Temurin) (`25`)
 
 - **분류 · 역할**: `런타임 · 언어` — 가상 스레드(Virtual Threads), 압축 객체 헤더(Compact Object Headers), 사전 컴파일 캐시(Ahead-of-Time Cache), Record 불변 모델 기반 백엔드 런타임
+- **왜 사용했는가 (Why)**: 서버리스(1 vCPU) 환경의 콜드 스타트 단축(AOT Cache), 저메모리 힙 밀도(Compact Object Headers), 고동시성 I/O(Virtual Threads)를 단일 장기 지원 런타임에서 확보하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 빌드 시 unpacked JAR과 -XX:AOTCacheOutput으로 클래스·메서드 프로파일을 사전 컴파일하고, 런타임에 가상 스레드와 64비트 압축 객체 헤더로 요청을 처리한다.
+- **한계 · 대가 (Limit)**: AOT 학습 시점과 런타임의 GC(-XX:+UseG1GC)·객체 헤더 플래그가 일치해야 하며, 컨테이너 이미지가 약 35~40 MiB 증가한다.
 - **공식 문서 루트**: [https://docs.oracle.com/en/java/javase/25/](https://docs.oracle.com/en/java/javase/25/)
 - **오픈소스 저장소 (고정 기준 `jdk-25+36`)**: [https://github.com/openjdk/jdk](https://github.com/openjdk/jdk)
 
@@ -74,6 +77,9 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 ## Spring Boot (`4.2.0`)
 
 - **분류 · 역할**: `애플리케이션 프레임워크` — 모듈화 스타터, 자동 구성, 가상 스레드, 우아한 종료, 서버리스 프로파일, ECS 구조화 로깅 통합
+- **왜 사용했는가 (Why)**: 보안·데이터·관측·우아한 종료·서버리스 프로파일을 모듈화 스타터와 선언적 설정으로 표준화해 보일러플레이트를 줄이기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 자동 구성(AutoConfiguration)과 프로파일(dev/serverless/demo)로 가상 스레드, Actuator 헬스 프로브, SIGTERM 우아한 종료, ECS 구조화 로깅을 배선한다.
+- **한계 · 대가 (Limit)**: 리플렉션·자동 구성 초기화로 순수 경량 런타임보다 기동 시간이 길어 Java 25 AOT Cache와 unpacked 레이아웃 보완이 필요하다.
 - **공식 문서 루트**: [https://docs.spring.io/spring-boot/reference/](https://docs.spring.io/spring-boot/reference/)
 - **오픈소스 저장소 (고정 기준 `v4.2.0`)**: [https://github.com/spring-projects/spring-boot](https://github.com/spring-projects/spring-boot)
 
@@ -106,6 +112,9 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 ## Spring Framework (`7.x (Spring Boot 4.2.0 관리)`)
 
 - **분류 · 역할**: `코어 컨테이너 · 웹 · 트랜잭션` — 선언적 HTTP 인터페이스(@HttpExchange), RestClient, 프로그래매틱 트랜잭션(TransactionTemplate), RFC 9457 오류 응답
+- **왜 사용했는가 (Why)**: 선언적 HTTP 클라이언트(@HttpExchange), 프로그래매틱 트랜잭션(TransactionTemplate), RFC 9457 표준 오류 응답을 단일 코어 모델로 통합하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: IoC 컨테이너와 TransactionTemplate으로 테넌트 RLS 컨텍스트를 트랜잭션 단위로 묶고, RestClient와 ResponseEntityExceptionHandler로 외부 통신·오류 규격을 일관화한다.
+- **한계 · 대가 (Limit)**: 프록시 기반 선언적 @Transactional의 자기 호출(self-invocation) 함정 때문에 핵심 테넌트 경계는 명시적 TransactionTemplate 실행기로 강제한다.
 - **공식 문서 루트**: [https://docs.spring.io/spring-framework/reference/](https://docs.spring.io/spring-framework/reference/)
 - **오픈소스 저장소 (고정 기준 `v6.2.1`)**: [https://github.com/spring-projects/spring-framework](https://github.com/spring-projects/spring-framework)
 
@@ -139,6 +148,9 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 ## Spring Security (`7.x (Spring Boot 4.2.0 관리)`)
 
 - **분류 · 역할**: `인증 · 인가 · 웹 보안` — 이중 SecurityFilterChain(웹훅 HMAC vs API RS256 JWT), OAuth 2.0 리소스 서버, 메서드 권한 제어
+- **왜 사용했는가 (Why)**: 외부 배달 웹훅(HMAC-SHA256)과 콘솔 API(RS256 JWT + 실시간 회수)를 물리적으로 분리된 보안 필터 체인으로 격리하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 이중 SecurityFilterChain(@Order)과 메서드 단위 @PreAuthorize, PathContainer 경로 정규화, 다중 JWKS kid 회전으로 요청 인증·인가를 수행한다.
+- **한계 · 대가 (Limit)**: 필터 순서나 permitAll 패턴이 잘못되면 권한 우회 위험이 커 ArchUnit 규칙 #10과 Z3 RBAC 6정리 정형 증명으로 상시 감시한다.
 - **공식 문서 루트**: [https://docs.spring.io/spring-security/reference/](https://docs.spring.io/spring-security/reference/)
 - **오픈소스 저장소 (고정 기준 `6.4.2`)**: [https://github.com/spring-projects/spring-security](https://github.com/spring-projects/spring-security)
 
@@ -171,6 +183,9 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 ## Spring Data JPA & Hibernate ORM (`Hibernate 7.x (Spring Boot 4.2.0 관리)`)
 
 - **분류 · 역할**: `객체 관계 매핑 (ORM · 명령 모델)` — 명령/질의 분리(CQS)의 명령 측 영속화, 복합키 불변 원장 엔티티, PostgreSQL JSONB 매핑, 스키마 검증
+- **왜 사용했는가 (Why)**: 주문·원장·규칙·사용자 같은 쓰기 애그리거트의 영속성 생명주기와 낙관적 잠금(@Version)을 객체 모델로 안전하게 관리하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: open-in-view=false와 Persistable/@Immutable/@Version 규약 아래 단건 상태 전이·배치 삽입(batch_size=50)만 담당하고 대량 읽기는 jOOQ에 위임한다.
+- **한계 · 대가 (Limit)**: 대량 집계·키셋 페이지네이션·복잡 조인에서는 N+1과 1차 캐시 메모리 팽창 위험이 있어 ArchUnit으로 읽기 쿼리 용도를 제한한다.
 - **공식 문서 루트**: [https://docs.spring.io/spring-data/jpa/reference/](https://docs.spring.io/spring-data/jpa/reference/)
 - **오픈소스 저장소 (고정 기준 `6.6.4`)**: [https://github.com/hibernate/hibernate-orm](https://github.com/hibernate/hibernate-orm)
 
@@ -202,6 +217,9 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 ## jOOQ (`3.x (Spring Boot 4.2.0 관리)`)
 
 - **분류 · 역할**: `타입 안전 SQL DSL (질의 · 고성능 쓰기)` — 실제 PostgreSQL 18 스키마 기반 코드 생성, 키셋 페이지네이션, SKIP LOCKED 아웃박스, 원자적 UPSERT
+- **왜 사용했는가 (Why)**: 3자 대사 집계, 월별 파티션 키셋 페이지네이션, FOR UPDATE SKIP LOCKED 아웃박스 릴레이를 컴파일 타임 타입 안전 SQL로 작성하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 빌드 시 Flyway가 적용된 실제 PostgreSQL 18 스키마에서 테이블·컬럼 메타데이터를 생성하고, DSLContext로 원시 SQL 문자열 없이 쿼리를 조립한다.
+- **한계 · 대가 (Limit)**: 스키마 변경 시 코드 생성 파이프라인 재실행이 필요하며, 허용된 18개 어댑터 외부의 무분별한 DSLContext 사용은 ArchUnit으로 금지한다.
 - **공식 문서 루트**: [https://www.jooq.org/doc/latest/manual/](https://www.jooq.org/doc/latest/manual/)
 - **오픈소스 저장소 (고정 기준 `version-3.21.10`)**: [https://github.com/jOOQ/jOOQ](https://github.com/jOOQ/jOOQ)
 
@@ -235,6 +253,9 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 ## Flyway (`11.x (Spring Boot 4.2.0 관리)`)
 
 - **분류 · 역할**: `데이터베이스 스키마 마이그레이션` — 버전 관리형 SQL 마이그레이션, 관리자/앱 권한 분리 실행, 롤백 내성(*:future) 지원
+- **왜 사용했는가 (Why)**: PostgreSQL 18 파티션·RLS·트리거·인덱스 스키마 변경을 버전 이력과 체크섬으로 재현 가능하게 관리하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 관리자 계정으로 V1~V23 SQL을 순차 적용하고, *:future 설정(S06)과 Expand-and-Contract 가드(S05)로 카나리 롤백 호환성을 유지한다.
+- **한계 · 대가 (Limit)**: PostgreSQL 자문 락 트랜잭션 안에서 CREATE INDEX CONCURRENTLY 실행 시 자기 교착이 발생하므로 온라인 인덱스는 별도 사전 스크립트로 분리한다.
 - **공식 문서 루트**: [https://documentation.red-gate.com/flyway](https://documentation.red-gate.com/flyway)
 - **오픈소스 저장소 (고정 기준 `flyway-13.15.0`)**: [https://github.com/flyway/flyway](https://github.com/flyway/flyway)
 
@@ -266,6 +287,9 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 ## PostgreSQL (`18 (운영 Cloud SQL · 통합 테스트)`)
 
 - **분류 · 역할**: `관계형 데이터베이스` — 불변 복식부기 원장 저장, 월별 선언적 파티셔닝, 행 수준 보안(Row-Level Security), 트랜잭션 권고 잠금
+- **왜 사용했는가 (Why)**: 불변 복식부기 원장의 ACID 원자성, 월별 RANGE 파티셔닝, 비슈퍼유저 FORCE RLS, 지연 균형 트리거, 트랜잭션 자문 락을 단일 엔진에서 보장하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 모든 운영 27테이블을 WAL 활성(LOGGED) 상태로 저장하고, set_config 기반 행 수준 보안과 복합 인덱스·키셋 탐색으로 다중 테넌트 격리와 저지연 조회를 달성한다.
+- **한계 · 대가 (Limit)**: Tier 0 단일 존 db-f1-micro는 커넥션 수와 CPU 한계가 작아 pool=4·1초 읽기 타임아웃·503 부하 차단으로 보호하며, 대규모 워크로드는 Tier 1/2 승격이 필요하다.
 - **공식 문서 루트**: [https://www.postgresql.org/docs/18/](https://www.postgresql.org/docs/18/)
 - **오픈소스 저장소 (고정 기준 `REL_17_2`)**: [https://github.com/postgres/postgres](https://github.com/postgres/postgres)
 
@@ -300,6 +324,9 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 ## gRPC Java & Protocol Buffers (`protoc 4.33.6 · plugin 0.9.5 · grpc-java`)
 
 - **분류 · 역할**: `원격 프로시저 호출 · 직렬화` — 실시간 동시성 실험 스트리밍(StreamExperimentRun)과 단항 키셋 조회(ListExperimentRuns)의 바이너리 계약
+- **왜 사용했는가 (Why)**: 동시성 실험실의 실시간 진행 스트리밍과 강타입 바이너리 계약을 HTTP/2 다중화 위에서 저오버헤드로 제공하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: contracts/proto/experiment_lab.proto 단일 정의에서 Java 스텁을 생성하고, Bearer JWT 검증 인터셉터를 거쳐 서버 스트리밍 RPC를 노출한다.
+- **한계 · 대가 (Limit)**: 브라우저에서 직접 호출할 수 없어 Next.js 서버 Route Handler가 gRPC 스트림을 Server-Sent Events(SSE)로 변환해 중계한다.
 - **공식 문서 루트**: [https://grpc.io/docs/languages/java/](https://grpc.io/docs/languages/java/)
 - **오픈소스 저장소 (고정 기준 `v1.86.0`)**: [https://github.com/grpc/grpc-java](https://github.com/grpc/grpc-java)
 
@@ -332,6 +359,9 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 ## Resilience4j (`2.x (Spring Cloud 2026.0.0 관리)`)
 
 - **분류 · 역할**: `회복 탄력성 · 장애 격리` — 외부 회계 ERP 장애 시 연쇄 지연 차단(COUNT_BASED 회로 차단기) 및 Micrometer 상태 지표 노출
+- **왜 사용했는가 (Why)**: 외부 회계 ERP 장애(503/504)가 정산 API 스레드와 DB 커넥션 풀 전체로 전파되는 연쇄 장애를 차단하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: COUNT_BASED 회로 차단기와 상태 전이 지표를 전표 발송 경계에 적용하고, 개방(OPEN) 시 재시도 예산을 소모하지 않는 일시 유예로 전환한다.
+- **한계 · 대가 (Limit)**: 회로 상태는 JVM 인스턴스 로컬 메모리 기준이므로 다중 인스턴스 간 공유 차단은 아웃박스 백오프와 DB 락이 보완한다.
 - **공식 문서 루트**: [https://resilience4j.readme.io/docs/getting-started](https://resilience4j.readme.io/docs/getting-started)
 - **오픈소스 저장소 (고정 기준 `v2.4.0`)**: [https://github.com/resilience4j/resilience4j](https://github.com/resilience4j/resilience4j)
 
@@ -362,6 +392,9 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 ## springdoc-openapi (`3.2.1`)
 
 - **분류 · 역할**: `API 명세 · 계약 자동화` — Spring MVC 어노테이션에서 OpenAPI 3.1 JSON 자동 생성, Swagger UI 제공, 커밋된 계약 파일 드리프트 검사
+- **왜 사용했는가 (Why)**: 백엔드 Spring MVC 컨트롤러 코드가 OpenAPI 3.1 계약 문서의 단일 정본(SSOT)이 되도록 자동 추출하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 런타임 어노테이션과 Java Record 타입을 분석해 /v3/api-docs JSON을 생성하고, OpenApiContractSnapshotTest로 커밋된 계약 파일과 필드 단위 일치 여부를 검증한다.
+- **한계 · 대가 (Limit)**: 상용 고객사 전환 시 공개 문서 노출 위험을 막기 위해 public-docs-enabled=false 설정으로 관리자 인증 뒤에 격리해야 한다.
 - **공식 문서 루트**: [https://springdoc.org/](https://springdoc.org/)
 - **오픈소스 저장소 (고정 기준 `v3.3.0`)**: [https://github.com/springdoc/springdoc-openapi](https://github.com/springdoc/springdoc-openapi)
 
@@ -390,6 +423,9 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 ## Spring Cloud GCP Pub/Sub (`9.0.0`)
 
 - **분류 · 역할**: `비동기 메시징 (GKE 선택 모드)` — 트랜잭션 아웃박스 릴레이 이벤트 발행·구독, 명시적 ack/nack, 로컬 에뮬레이터 자동 부트스트랩
+- **왜 사용했는가 (Why)**: DB·WAS 장애 시에도 배달 웹훅 원문과 전표 발행 이벤트를 0건 유실로 버퍼링·재시도·DLT 격리하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 엣지에서 원시 웹훅을 Pub/Sub 토픽에 선적재하고, 워커가 명시적 ACK/NACK과 5회 실패 후 Dead-Letter Topic(DLT)으로 비동기 소비한다.
+- **한계 · 대가 (Limit)**: 최소 1회(at-least-once) 전달 및 역순 도착이 가능하므로 수신 측 복합 유니크 멱등 키와 역순 취소 수렴 로직이 필수다.
 - **공식 문서 루트**: [https://googlecloudplatform.github.io/spring-cloud-gcp/reference/html/index.html](https://googlecloudplatform.github.io/spring-cloud-gcp/reference/html/index.html)
 - **오픈소스 저장소 (고정 기준 `v9.0.0`)**: [https://github.com/GoogleCloudPlatform/spring-cloud-gcp](https://github.com/GoogleCloudPlatform/spring-cloud-gcp)
 
@@ -418,6 +454,9 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 ## HikariCP (`6.x (Spring Boot 4.2.0 관리)`)
 
 - **분류 · 역할**: `JDBC 커넥션 풀` — 저지연 JDBC 커넥션 풀링, 누수 탐지(25초), 서버리스 Cloud SQL 소형 인스턴스 커넥션 예산 제어
+- **왜 사용했는가 (Why)**: Cloud SQL 소형 인스턴스(db-f1-micro)의 제한된 커넥션 예산을 초과하지 않으면서 낮은 획득 지연과 누수 감지를 보장하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 서버리스 프로파일에서 pool=4·connectionTimeout·leak-detection-threshold(25s)를 고정하고, 풀 고갈 시 500 대신 503 Retry-After: 2로 빠르게 부하를 차단한다.
+- **한계 · 대가 (Limit)**: pool=4 환경에서 REQUIRES_NEW 중첩 트랜잭션이 발생하면 즉시 자기 교착 위험이 있어 중첩 금지 불변식과 부하 테스트로 상시 차단한다.
 - **공식 문서 루트**: [https://github.com/brettwooldridge/HikariCP](https://github.com/brettwooldridge/HikariCP)
 - **오픈소스 저장소 (고정 기준 `a4d93f4f85517f90e632b795486d7102e933d7ff`)**: [https://github.com/brettwooldridge/HikariCP](https://github.com/brettwooldridge/HikariCP)
 
@@ -445,6 +484,9 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 ## Jackson 3 (tools.jackson) (`3.x (Spring Boot 4.2.0 관리)`)
 
 - **분류 · 역할**: `JSON 직렬화 · 역직렬화` — 웹훅 페이로드·정산 규칙 JSONB·3자 대사 스냅샷 직렬화 및 불변 ObjectMapper 운용
+- **왜 사용했는가 (Why)**: 배달 웹훅 JSON, 정산 규칙 JSONB, 3자 대사 스냅샷, RFC 9457 오류 본문을 엄격하고 불변적인 ObjectMapper로 직렬화하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: Spring Boot 4.2 기본 tools.jackson 엔진으로 Java Record DTO와 JSONB 컬럼을 매핑하고 알 수 없는 속성·날짜 직렬화 규약을 통일한다.
+- **한계 · 대가 (Limit)**: 대용량 비신뢰 JSON 페이로드는 메모리 고갈 위험이 있어 프록시·서블릿 필터에서 256 KiB 상한으로 선차단한다.
 - **공식 문서 루트**: [https://github.com/FasterXML/jackson-docs](https://github.com/FasterXML/jackson-docs)
 - **오픈소스 저장소 (고정 기준 `92e377d5fdb09351aa6d60dd4f2c2afa8acdd36c`)**: [https://github.com/FasterXML/jackson-databind](https://github.com/FasterXML/jackson-databind)
 
@@ -472,6 +514,9 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 ## Lombok · JSpecify · Jakarta Bean Validation (`Boot 4.2 관리 · JSpecify 1.0 · Jakarta Validation`)
 
 - **분류 · 역할**: `컴파일 타임 코드 생성 · 널 안전성 · 입력 검증` — 생성자/빌더 보일러플레이트 절감(@Setter/@Data 금지), @Nullable 명시적 계약, 요청 DTO 선언적 제약 검증
+- **왜 사용했는가 (Why)**: 불변 도메인 모델의 생성자·로그 보일러플레이트를 줄이면서 JSpecify @Nullable과 Jakarta Bean Validation으로 널·입력 경계를 명시하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: @RequiredArgsConstructor·@Slf4j만 허용하고 @Setter/@Data는 ArchUnit으로 금지하며, 모든 요청 DTO에 @Valid와 @Nullable 계약을 강제한다.
+- **한계 · 대가 (Limit)**: 어노테이션 프로세서 의존성이 있어 IDE·Gradle 컴파일 설정이 필요하며, 과도한 Lombok 사용을 막기 위해 허용 어노테이션을 엄격 제한한다.
 - **공식 문서 루트**: [https://projectlombok.org/features/](https://projectlombok.org/features/)
 - **오픈소스 저장소 (고정 기준 `effbae9382a9c5e93d141446287af82d50cda53f`)**: [https://github.com/projectlombok/lombok](https://github.com/projectlombok/lombok)
 
@@ -504,6 +549,9 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 ## OpenFeature Java SDK (CNCF) (`1.23.0`)
 
 - **분류 · 역할**: `피처 플래그 표준 · 런타임 토글 라우팅` — 벤더 중립 Cloud Native Computing Foundation(CNCF) 피처 플래그 표준 평가 파이프라인, 인프로세스 공급자, 생명주기 훅 및 전략 라우팅
+- **왜 사용했는가 (Why)**: A/B 실험과 카나리·시뮬레이터 기능 토글을 특정 SaaS 벤더에 종속되지 않는 CNCF 표준 API로 평가하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 인프로세스 공급자와 DB 오버라이드(experiment_rollout_overrides)를 통해 테넌트·세션 단위 결정론적 변형(control/treatment)을 평가한다.
+- **한계 · 대가 (Limit)**: 전용 외부 플래그 서버 없이 DB·캐시 기반으로 동작하므로 초저지연 전역 실시간 킬스위치는 캐시 무효화 전파 지연(수 초 이내)을 감수한다.
 - **공식 문서 루트**: [https://openfeature.dev/docs/reference/intro/](https://openfeature.dev/docs/reference/intro/)
 - **오픈소스 저장소 (고정 기준 `v1.23.0`)**: [https://github.com/open-feature/java-sdk](https://github.com/open-feature/java-sdk)
 
@@ -536,6 +584,9 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 ## Gradle (Kotlin DSL) (`9.9.4`)
 
 - **분류 · 역할**: `JVM 빌드 자동화` — 멀티 모듈 빌드, Java 25 툴체인 고정, Flyway+jOOQ 코드 생성 파이프라인, 런타임 라이선스 POM 수집
+- **왜 사용했는가 (Why)**: 백엔드 멀티 모듈(settlebook-api, external-simulator)의 Java 25 툴체인 고정, jOOQ 코드 생성, 9계층 검증, 런타임 라이선스 추출을 선언적으로 통합하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: Kotlin DSL 빌드 스크립트로 checkstyleMain, test, jacocoTestCoverageVerification, pitest, exportRuntimeLicenses를 단일 check 파이프라인으로 연결한다.
+- **한계 · 대가 (Limit)**: 로컬·CI 첫 실행 시 의존성·Testcontainers 이미지 캐시 예열 시간이 필요하며, Gradle 데몬 메모리 관리에 유의해야 한다.
 - **공식 문서 루트**: [https://docs.gradle.org/current/userguide/userguide.html](https://docs.gradle.org/current/userguide/userguide.html)
 - **오픈소스 저장소 (고정 기준 `v9.9.4`)**: [https://github.com/gradle/gradle](https://github.com/gradle/gradle)
 
@@ -565,6 +616,9 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 ## Caffeine (`3.3.1`)
 
 - **분류 · 역할**: `JVM 로컬 인메모리 캐시` — W-TinyLFU 퇴출·±15% TTL 지터·2초 Negative Cache·Single-Flight 기반 L4a 허용 4종 캐시
+- **왜 사용했는가 (Why)**: Tier 0($0~$10/월)에서 유료 분산 캐시 없이도 허용 4종 비금융 읽기(UI 프로필·A/B·규칙·마감 월)의 DB 부하를 서브 밀리초로 흡수하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: W-TinyLFU 퇴출 정책, ±15% TTL 지터, 2초 Negative Cache, Single-Flight 병합과 V21 8B PostgreSQL 에포크 검증으로 로컬 캐시를 운영한다.
+- **한계 · 대가 (Limit)**: JVM 힙 로컬 상태이므로 인스턴스가 3대 이상 늘어나면 미스율이 증가하며, 이때 Tier 1 중앙 Valkey 8 단독 권위로 전환한다.
 - **공식 문서 루트**: [https://github.com/ben-manes/caffeine/wiki](https://github.com/ben-manes/caffeine/wiki)
 - **오픈소스 저장소 (고정 기준 `v3.3.1`)**: [https://github.com/ben-manes/caffeine](https://github.com/ben-manes/caffeine)
 
@@ -593,6 +647,9 @@ Java 25, Spring Boot 4.2, Spring Framework 7, Spring Security 7, JPA/Hibernate, 
 ## Lettuce (Valkey / Redis Client) (`7.8.0.RELEASE`)
 
 - **분류 · 역할**: `분산 캐시 · Key-Only Pub/Sub 클라이언트` — Netty 비동기 RESP3 기반 L4b Valkey/Redis 공유 캐시·MGET 배치 풀링·50ms 타임아웃·Key-Only 무효화 전파
+- **왜 사용했는가 (Why)**: 다중 인스턴스 스케일아웃(Tier 1/2) 시 단일 권위 중앙 캐시와 Key-Only 무효화 전파를 비동기 논블로킹으로 제공하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: Netty 기반 RESP3 클라이언트로 단일 RTT MGET 배치 조회, 50ms 타임아웃, 사설 CA TLS 검증, 장애 시 Fail-Open(DB 직행)을 구현한다.
+- **한계 · 대가 (Limit)**: Tier 0에서는 월 $10 비용 상한 준수를 위해 클라우드 Memorystore를 프로비저닝하지 않고 로컬 실스택·Testcontainers로만 검증한다.
 - **공식 문서 루트**: [https://redis.github.io/lettuce/](https://redis.github.io/lettuce/)
 - **오픈소스 저장소 (고정 기준 `7.8.0.RELEASE`)**: [https://github.com/redis/lettuce](https://github.com/redis/lettuce)
 
