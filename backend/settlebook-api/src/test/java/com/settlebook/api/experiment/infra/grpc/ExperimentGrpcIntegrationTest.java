@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 단일 .proto 계약으로 생성된 Protocol Buffers 메시지와 실제 Netty gRPC HTTP/2 서버가
 //   인증·권한(UNAUTHENTICATED/PERMISSION_DENIED), JVM·CLI 듀얼 실시간 스트리밍, 키셋 커서 무한 스크롤을
@@ -25,6 +25,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.settlebook.api.TestcontainersConfiguration;
+import com.settlebook.api.domain.auth.RefreshTokenRepository;
 import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
@@ -36,12 +37,16 @@ import com.settlebook.api.proto.experiment.ExperimentStreamEvent;
 import com.settlebook.api.proto.experiment.ListExperimentRunsRequest;
 import com.settlebook.api.proto.experiment.ListExperimentRunsResponse;
 import com.settlebook.api.proto.experiment.StreamExperimentRequest;
+import com.settlebook.api.security.application.AccessTokenPrincipalVerifier;
+import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import com.sun.net.httpserver.HttpServer;
 import io.grpc.CallOptions;
 import io.grpc.Channel;
 import io.grpc.ClientInterceptors;
 import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
+import io.grpc.MethodDescriptor;
+import io.grpc.ServerCall;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder;
@@ -51,6 +56,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLTransientConnectionException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -62,6 +68,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -74,7 +81,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
@@ -258,6 +267,12 @@ class ExperimentGrpcIntegrationTest {
 	private UserRepository userRepository;
 
 	@Autowired
+	private RefreshTokenRepository refreshTokenRepository;
+
+	@Autowired
+	private TenantTransactionExecutor tenantTransactionExecutor;
+
+	@Autowired
 	private PasswordEncoder passwordEncoder;
 
 	private String adminToken;
@@ -400,6 +415,216 @@ class ExperimentGrpcIntegrationTest {
 		} finally {
 			rawChannel.shutdownNow().awaitTermination(5, TimeUnit.SECONDS);
 		}
+	}
+
+	@Test
+	void grpcInterceptorImmediatelyRejectsRevokedSessionDeactivatedUserAndChangedPassword() throws Exception {
+		UUID tenantId = UUID.randomUUID();
+		String tenantSuffix = tenantId.toString().substring(0, 8);
+		Instant now = Instant.now();
+		tenantRepository.saveAndFlush(
+			new TenantEntity(tenantId, "GRPC_REV_" + tenantSuffix, "gRPC Revocation " + tenantSuffix, "ACTIVE", now, now)
+		);
+
+		UUID sessionRevokeUserId = UUID.randomUUID();
+		UUID deactivatedUserId = UUID.randomUUID();
+		UUID passwordChangeUserId = UUID.randomUUID();
+		String sessionRevokeEmail = "grpc-sess-" + tenantSuffix + "@settlebook.dev";
+		String deactivatedEmail = "grpc-off-" + tenantSuffix + "@settlebook.dev";
+		String passwordChangeEmail = "grpc-pwd-" + tenantSuffix + "@settlebook.dev";
+		String encodedPassword = passwordEncoder.encode("Settlebook!2026");
+
+		userRepository.saveAndFlush(
+			new UserEntity(sessionRevokeUserId, tenantId, sessionRevokeEmail, encodedPassword, "FINANCE_VIEWER", true, now, now)
+		);
+		userRepository.saveAndFlush(
+			new UserEntity(deactivatedUserId, tenantId, deactivatedEmail, encodedPassword, "FINANCE_VIEWER", true, now, now)
+		);
+		userRepository.saveAndFlush(
+			new UserEntity(passwordChangeUserId, tenantId, passwordChangeEmail, encodedPassword, "FINANCE_VIEWER", true, now, now)
+		);
+
+		String sessionRevokeToken = loginAndExtractToken(sessionRevokeEmail);
+		String deactivatedToken = loginAndExtractToken(deactivatedEmail);
+		String passwordChangeToken = loginAndExtractToken(passwordChangeEmail);
+
+		ManagedChannel rawChannel = NettyChannelBuilder.forAddress("127.0.0.1", grpcServer.actualPort())
+			.usePlaintext()
+			.build();
+		try {
+			Channel sessionChannel = withBearerToken(rawChannel, sessionRevokeToken);
+			Channel deactivatedChannel = withBearerToken(rawChannel, deactivatedToken);
+			Channel passwordChannel = withBearerToken(rawChannel, passwordChangeToken);
+
+			// Baseline: all three valid tokens succeed before revocation events
+			assertThat(listRunsWithToken(sessionChannel).getItemsCount()).isGreaterThan(0);
+			assertThat(listRunsWithToken(deactivatedChannel).getItemsCount()).isGreaterThan(0);
+			assertThat(listRunsWithToken(passwordChannel).getItemsCount()).isGreaterThan(0);
+
+			// 1. Revoke refresh session family -> same signed access token is immediately UNAUTHENTICATED
+			tenantTransactionExecutor.executeSystemTransaction(() -> {
+				refreshTokenRepository.revokeAllActiveByUserId(sessionRevokeUserId, Instant.now());
+				return null;
+			});
+			assertGrpcCallFailsWithCode(sessionChannel, Status.Code.UNAUTHENTICATED);
+
+			// 2. Deactivate user account -> same signed access token is immediately UNAUTHENTICATED
+			UserEntity targetDisabledUser = userRepository.findById(deactivatedUserId).orElseThrow();
+			targetDisabledUser.updateAccess(targetDisabledUser.getRole(), false, Instant.now());
+			userRepository.saveAndFlush(targetDisabledUser);
+			assertGrpcCallFailsWithCode(deactivatedChannel, Status.Code.UNAUTHENTICATED);
+
+			// 3. Change user password -> pre-change access token is immediately UNAUTHENTICATED
+			UserEntity targetPasswordUser = userRepository.findById(passwordChangeUserId).orElseThrow();
+			targetPasswordUser.changePassword(
+				passwordEncoder.encode("RotatedSecret!2027"),
+				Instant.now().plusSeconds(5)
+			);
+			userRepository.saveAndFlush(targetPasswordUser);
+			assertGrpcCallFailsWithCode(passwordChannel, Status.Code.UNAUTHENTICATED);
+		} finally {
+			rawChannel.shutdownNow().awaitTermination(5, TimeUnit.SECONDS);
+		}
+	}
+
+	@Test
+	void grpcInterceptorRejectsMalformedOptionalClaimsAndMapsDatabaseSaturationToUnavailable() {
+		UUID userId = UUID.randomUUID();
+		UUID tenantId = UUID.randomUUID();
+		Instant issuedAt = Instant.now().minusSeconds(5);
+		Instant expiresAt = Instant.now().plusSeconds(300);
+
+		AccessTokenPrincipalVerifier alwaysActiveVerifier = new AccessTokenPrincipalVerifier(null, null, null, null) {
+			@Override
+			public VerificationResult verifyActivePrincipal(
+				UUID principalUserId,
+				UUID tokenTenantId,
+				UUID sessionFamilyId,
+				String tokenRole,
+				Long tokenPasswordVersionMillis,
+				boolean bypassCache
+			) {
+				return new VerificationResult(true, null);
+			}
+		};
+
+		// 1. Malformed "sid" claim is rejected with UNAUTHENTICATED instead of bypassing session check
+		Jwt malformedSidJwt = Jwt.withTokenValue("tok-bad-sid")
+			.header("alg", "RS256")
+			.subject(userId.toString())
+			.claim("role", "TENANT_ADMIN")
+			.claim("tenant_id", tenantId.toString())
+			.claim("sid", "not-a-valid-uuid")
+			.issuedAt(issuedAt)
+			.expiresAt(expiresAt)
+			.build();
+		assertThat(invokeInterceptorAndCaptureStatus(malformedSidJwt, alwaysActiveVerifier).getCode())
+			.isEqualTo(Status.Code.UNAUTHENTICATED);
+
+		// 2. Non-numeric "pwd_ver" claim is rejected with UNAUTHENTICATED instead of bypassing password-version check
+		Jwt malformedPasswordVersionJwt = Jwt.withTokenValue("tok-bad-pwdver")
+			.header("alg", "RS256")
+			.subject(userId.toString())
+			.claim("role", "TENANT_ADMIN")
+			.claim("tenant_id", tenantId.toString())
+			.claim("pwd_ver", "not-a-number")
+			.issuedAt(issuedAt)
+			.expiresAt(expiresAt)
+			.build();
+		assertThat(invokeInterceptorAndCaptureStatus(malformedPasswordVersionJwt, alwaysActiveVerifier).getCode())
+			.isEqualTo(Status.Code.UNAUTHENTICATED);
+
+		// 3. Database pool saturation during live principal verification maps to Status.UNAVAILABLE
+		AccessTokenPrincipalVerifier saturatedVerifier = new AccessTokenPrincipalVerifier(null, null, null, null) {
+			@Override
+			public VerificationResult verifyActivePrincipal(
+				UUID principalUserId,
+				UUID tokenTenantId,
+				UUID sessionFamilyId,
+				String tokenRole,
+				Long tokenPasswordVersionMillis,
+				boolean bypassCache
+			) {
+				throw new CannotGetJdbcConnectionException(
+					"Failed to obtain JDBC Connection",
+					new SQLTransientConnectionException("HikariPool-1 - Connection is not available, request timed out")
+				);
+			}
+		};
+		Jwt validJwt = Jwt.withTokenValue("tok-valid")
+			.header("alg", "RS256")
+			.subject(userId.toString())
+			.claim("role", "TENANT_ADMIN")
+			.claim("tenant_id", tenantId.toString())
+			.claim("sid", UUID.randomUUID().toString())
+			.claim("pwd_ver", issuedAt.toEpochMilli())
+			.issuedAt(issuedAt)
+			.expiresAt(expiresAt)
+			.build();
+		assertThat(invokeInterceptorAndCaptureStatus(validJwt, saturatedVerifier).getCode())
+			.isEqualTo(Status.Code.UNAVAILABLE);
+	}
+
+	private static ListExperimentRunsResponse listRunsWithToken(Channel channel) {
+		return ClientCalls.blockingUnaryCall(
+			channel,
+			ExperimentLabGrpcDescriptor.LIST_EXPERIMENT_RUNS,
+			CallOptions.DEFAULT.withDeadlineAfter(5, TimeUnit.SECONDS),
+			ListExperimentRunsRequest.newBuilder().setLimit(2).build()
+		);
+	}
+
+	private static void assertGrpcCallFailsWithCode(Channel channel, Status.Code expectedCode) {
+		assertThatThrownBy(() -> listRunsWithToken(channel))
+			.isInstanceOf(StatusRuntimeException.class)
+			.extracting(exception -> ((StatusRuntimeException) exception).getStatus().getCode())
+			.isEqualTo(expectedCode);
+	}
+
+	private static Status invokeInterceptorAndCaptureStatus(
+		Jwt decodedJwt,
+		AccessTokenPrincipalVerifier principalVerifier
+	) {
+		JwtGrpcServerInterceptor interceptor = new JwtGrpcServerInterceptor(rawToken -> decodedJwt, principalVerifier);
+		AtomicReference<Status> closedStatus = new AtomicReference<>();
+		AtomicBoolean forwardedToHandler = new AtomicBoolean(false);
+		ServerCall<ListExperimentRunsRequest, ListExperimentRunsResponse> capturingCall = new ServerCall<>() {
+			@Override
+			public void request(int numMessages) {
+			}
+
+			@Override
+			public void sendHeaders(Metadata headers) {
+			}
+
+			@Override
+			public void sendMessage(ListExperimentRunsResponse message) {
+			}
+
+			@Override
+			public void close(Status status, Metadata trailers) {
+				closedStatus.set(status);
+			}
+
+			@Override
+			public boolean isCancelled() {
+				return false;
+			}
+
+			@Override
+			public MethodDescriptor<ListExperimentRunsRequest, ListExperimentRunsResponse> getMethodDescriptor() {
+				return ExperimentLabGrpcDescriptor.LIST_EXPERIMENT_RUNS;
+			}
+		};
+		Metadata headers = new Metadata();
+		headers.put(JwtGrpcServerInterceptor.AUTHORIZATION_KEY, "Bearer " + decodedJwt.getTokenValue());
+		interceptor.interceptCall(capturingCall, headers, (serverCall, metadata) -> {
+			forwardedToHandler.set(true);
+			return new ServerCall.Listener<>() {};
+		});
+		assertThat(forwardedToHandler.get()).isFalse();
+		assertThat(closedStatus.get()).isNotNull();
+		return closedStatus.get();
 	}
 
 	private static List<ExperimentStreamEvent> collectStream(Channel channel, StreamExperimentRequest req) {
