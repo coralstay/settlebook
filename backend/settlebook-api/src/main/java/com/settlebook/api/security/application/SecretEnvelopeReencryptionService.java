@@ -22,6 +22,7 @@ import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;
 import com.settlebook.api.domain.auth.TenantWebhookSecretRepository;
 import com.settlebook.api.domain.tenant.UserEntity;
 import com.settlebook.api.domain.tenant.UserRepository;
+import com.settlebook.api.kernel.LogSanitizer;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
@@ -29,8 +30,10 @@ import java.util.List;
 import java.util.UUID;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class SecretEnvelopeReencryptionService {
@@ -51,7 +54,7 @@ public class SecretEnvelopeReencryptionService {
 		@NonNull WebhookSecretProtector targetProtector
 	) {
 		if (!targetProtector.isEncryptionEnabled()) {
-			return new ReencryptionSummary(0, 0);
+			return new ReencryptionSummary(0, 0, 0);
 		}
 		Instant executedAt = clock.instant();
 		return tenantTransactionExecutor.executeAsTenant(tenantId, () -> {
@@ -61,9 +64,18 @@ public class SecretEnvelopeReencryptionService {
 			tenantTransactionExecutor.acquireAdvisoryXactLock("tenant-offboard:" + tenantId);
 			tenantTransactionExecutor.acquireAdvisoryXactLock("admin-users:" + tenantId);
 			int reencryptedTotpSecrets = rewrapUserTotpSecrets(tenantId, targetProtector, executedAt);
-			int reencryptedWebhookSecrets = rewrapAllTenantWebhookSecrets(tenantId, targetProtector);
-			recordAuditIfChanged(tenantId, reencryptedWebhookSecrets, reencryptedTotpSecrets);
-			return new ReencryptionSummary(reencryptedWebhookSecrets, reencryptedTotpSecrets);
+			WebhookRewrapOutcome webhookOutcome = rewrapAllTenantWebhookSecrets(tenantId, targetProtector);
+			recordAuditIfChanged(
+				tenantId,
+				webhookOutcome.reencryptedCount(),
+				reencryptedTotpSecrets,
+				webhookOutcome.skippedRetiredInactiveCount()
+			);
+			return new ReencryptionSummary(
+				webhookOutcome.reencryptedCount(),
+				reencryptedTotpSecrets,
+				webhookOutcome.skippedRetiredInactiveCount()
+			);
 		});
 	}
 
@@ -72,37 +84,64 @@ public class SecretEnvelopeReencryptionService {
 			return 0;
 		}
 		Instant executedAt = clock.instant();
-		return tenantTransactionExecutor.executeSystemTransaction(() -> {
+		int updatedCount = tenantTransactionExecutor.executeSystemTransaction(() -> {
 			tenantTransactionExecutor.acquireAdvisoryXactLock("platform-super-admin-totp");
 			List<UserEntity> superAdmins = userRepository.findAllPlatformAdminsWithTotpForUpdate();
-			int updatedCount = 0;
+			int rewrapped = 0;
 			for (UserEntity superAdmin : superAdmins) {
 				String currentEnvelope = superAdmin.getTotpSecretEncrypted();
 				if (currentEnvelope != null && targetProtector.needsReencryption(currentEnvelope)) {
 					superAdmin.rewrapTotpSecret(targetProtector.reencrypt(currentEnvelope), executedAt);
-					updatedCount += 1;
+					rewrapped += 1;
 				}
 			}
-			if (updatedCount > 0) {
+			if (rewrapped > 0) {
 				userRepository.saveAllAndFlush(superAdmins);
 			}
-			return updatedCount;
+			return rewrapped;
 		});
+		if (updatedCount > 0) {
+			// Record platform-scope audit AFTER closing system transaction to avoid nested HikariCP pool holding.
+			securityAuditService.recordCommitted(null, AuditEventCommand.of(
+				SecurityAuditService.CATEGORY_SECRET_MANAGEMENT,
+				"PLATFORM_ADMIN_TOTP_ENVELOPES_REENCRYPTED",
+				"PLATFORM",
+				"SUPER_ADMIN",
+				SecurityAuditService.OUTCOME_SUCCESS,
+				"totpSecrets=" + updatedCount
+			));
+		}
+		return updatedCount;
 	}
 
-	private int rewrapAllTenantWebhookSecrets(UUID tenantId, WebhookSecretProtector targetProtector) {
+	private WebhookRewrapOutcome rewrapAllTenantWebhookSecrets(UUID tenantId, WebhookSecretProtector targetProtector) {
 		List<TenantWebhookSecretEntity> allSecrets = webhookSecretRepository.findAllForUpdateByTenantId(tenantId);
 		int updatedCount = 0;
+		int skippedRetiredInactive = 0;
 		for (TenantWebhookSecretEntity secretEntity : allSecrets) {
-			if (targetProtector.needsReencryption(secretEntity.getSecretKey())) {
+			if (!targetProtector.needsReencryption(secretEntity.getSecretKey())) {
+				continue;
+			}
+			try {
 				secretEntity.rewrapSecretKey(targetProtector.reencrypt(secretEntity.getSecretKey()));
 				updatedCount += 1;
+			} catch (RuntimeException decryptFailure) {
+				if (secretEntity.isActive()) {
+					throw decryptFailure;
+				}
+				skippedRetiredInactive += 1;
+				log.warn(
+					"Skipped inactive historical webhook secret encrypted under retired key tenantId={} secretId={} reason={}",
+					tenantId,
+					secretEntity.getId(),
+					LogSanitizer.sanitize(decryptFailure.getMessage())
+				);
 			}
 		}
 		if (updatedCount > 0) {
 			webhookSecretRepository.saveAllAndFlush(allSecrets);
 		}
-		return updatedCount;
+		return new WebhookRewrapOutcome(updatedCount, skippedRetiredInactive);
 	}
 
 	private int rewrapUserTotpSecrets(UUID tenantId, WebhookSecretProtector targetProtector, Instant executedAt) {
@@ -121,8 +160,13 @@ public class SecretEnvelopeReencryptionService {
 		return updatedCount;
 	}
 
-	private void recordAuditIfChanged(UUID tenantId, int webhookSecretCount, int totpSecretCount) {
-		if (webhookSecretCount == 0 && totpSecretCount == 0) {
+	private void recordAuditIfChanged(
+		UUID tenantId,
+		int webhookSecretCount,
+		int totpSecretCount,
+		int skippedRetiredInactiveCount
+	) {
+		if (webhookSecretCount == 0 && totpSecretCount == 0 && skippedRetiredInactiveCount == 0) {
 			return;
 		}
 		securityAuditService.recordWithinTenantTransaction(tenantId, AuditEventCommand.of(
@@ -131,11 +175,24 @@ public class SecretEnvelopeReencryptionService {
 			"TENANT",
 			tenantId.toString(),
 			SecurityAuditService.OUTCOME_SUCCESS,
-			"webhookSecrets=" + webhookSecretCount + ",totpSecrets=" + totpSecretCount
+			"webhookSecrets=" + webhookSecretCount
+				+ ",totpSecrets=" + totpSecretCount
+				+ ",skippedRetiredInactive=" + skippedRetiredInactiveCount
 		));
 	}
 
-	public record ReencryptionSummary(int webhookSecretsReencrypted, int totpSecretsReencrypted) {
+	private record WebhookRewrapOutcome(int reencryptedCount, int skippedRetiredInactiveCount) {
+	}
+
+	public record ReencryptionSummary(
+		int webhookSecretsReencrypted,
+		int totpSecretsReencrypted,
+		int skippedRetiredInactiveWebhookSecrets
+	) {
+		public ReencryptionSummary(int webhookSecretsReencrypted, int totpSecretsReencrypted) {
+			this(webhookSecretsReencrypted, totpSecretsReencrypted, 0);
+		}
+
 		public int totalReencrypted() {
 			return webhookSecretsReencrypted + totpSecretsReencrypted;
 		}

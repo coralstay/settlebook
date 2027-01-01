@@ -52,11 +52,6 @@ public record SettlementRuleSpec(
 		if (rawCommissionMap.isEmpty()) {
 			throw new IllegalArgumentException("platformCommissionBps must not be empty");
 		}
-		if (rawCommissionMap.size() > MAX_PLATFORM_COMMISSION_ENTRIES) {
-			throw new IllegalArgumentException(
-				"platformCommissionBps cannot exceed " + MAX_PLATFORM_COMMISSION_ENTRIES + " entries"
-			);
-		}
 		Map<String, Integer> normalized = new LinkedHashMap<>();
 		for (Map.Entry<String, Integer> entry : rawCommissionMap.entrySet()) {
 			addNormalizedCommissionEntry(normalized, entry.getKey(), entry.getValue());
@@ -70,11 +65,24 @@ public record SettlementRuleSpec(
 			throw new IllegalArgumentException("Commission bps for " + key + " must be between 0 and 5000");
 		}
 		String upperKey = key.trim().toUpperCase(Locale.ROOT);
-		if (!PLATFORM_KEY_PATTERN.matcher(upperKey).matches()) {
-			throw new IllegalArgumentException("Invalid platform commission key format: " + upperKey);
-		}
 		if (target.put(upperKey, rate) != null) {
 			throw new IllegalArgumentException("Duplicate platform commission key after normalization: " + upperKey);
+		}
+	}
+
+	/**
+	 * Enforces creation-time cardinality and key-format bounds without breaking deserialization of legacy stored rules.
+	 */
+	public void validateForNewVersionCreation() {
+		if (platformCommissionBps.size() > MAX_PLATFORM_COMMISSION_ENTRIES) {
+			throw new IllegalArgumentException(
+				"platformCommissionBps cannot exceed " + MAX_PLATFORM_COMMISSION_ENTRIES + " entries"
+			);
+		}
+		for (String platformKey : platformCommissionBps.keySet()) {
+			if (!PLATFORM_KEY_PATTERN.matcher(platformKey).matches()) {
+				throw new IllegalArgumentException("Invalid platform commission key format: " + platformKey);
+			}
 		}
 	}
 
