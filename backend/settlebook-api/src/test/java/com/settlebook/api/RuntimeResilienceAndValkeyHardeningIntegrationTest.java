@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-26'
-// updated_date: '2026-12-26'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 1라운드 무맥락 비정상 경로 파괴에서 재현된 중앙 Valkey 무효화 유실(최대 1,035초 구데이터),
 //   Valkey 재기동 세대 0->1 오염, 오염 JSON 무한 미스 루프, 사설 CA TLS 실패, 빈 URI 기동 크래시,
@@ -256,6 +256,64 @@ class RuntimeResilienceAndValkeyHardeningIntegrationTest {
 					() -> Optional.of("fresh-v2-after-restart"), s -> s, s -> s
 				);
 				assertThat(afterRestartRead.value()).isEqualTo("fresh-v2-after-restart");
+
+				// --- Part D (BREAK-05): Multi-instance Valkey outage split-brain healing via durable cache_versions floor ---
+				UUID splitBrainTenantId = seedTenant("VK_SPLIT_" + UUID.randomUUID().toString().substring(0, 6));
+				TwoTierCacheService podASplit = new TwoTierCacheService(
+					new TwoTierCacheService.CacheRuntimeCollaborators(
+						"pod-a-split",
+						new CaffeineLocalCacheStore(new SimpleMeterRegistry()),
+						outageInjectablePort,
+						cacheVersionRepository,
+						tenantTransactionExecutor,
+						new SimpleMeterRegistry(),
+						Clock.systemUTC()
+					),
+					new CachingTelemetry.CachingOptions(0L, 2_000L, 0.0d, 1_200L)
+				);
+				TwoTierCacheService podBSplit = new TwoTierCacheService(
+					new TwoTierCacheService.CacheRuntimeCollaborators(
+						"pod-b-split",
+						new CaffeineLocalCacheStore(new SimpleMeterRegistry()),
+						realAdapter,
+						cacheVersionRepository,
+						tenantTransactionExecutor,
+						new SimpleMeterRegistry(),
+						Clock.systemUTC()
+					),
+					new CachingTelemetry.CachingOptions(0L, 2_000L, 0.0d, 1_200L)
+				);
+				AtomicReference<String> splitDbValue = new AtomicReference<>("rule-v1-before-split");
+				assertThat(podASplit.getOrLoad(
+					CacheNamespace.RULE_VERSION_SNAPSHOT, splitBrainTenantId, "active-rule",
+					() -> Optional.of(splitDbValue.get()), s -> s, s -> s
+				).value()).isEqualTo("rule-v1-before-split");
+				assertThat(podBSplit.getOrLoad(
+					CacheNamespace.RULE_VERSION_SNAPSHOT, splitBrainTenantId, "active-rule",
+					() -> Optional.of("should-hit-valkey"), s -> s, s -> s
+				).hitLayer()).isEqualTo(CacheHitLayer.L4B_VALKEY);
+
+				// Valkey drops during pod-a mutation; pod-a increments PostgreSQL cache_versions inside tenant TX,
+				// while Valkey generation advance fails and stays only in pod-a memory (pod-b has zero pending floor).
+				simulateOutage.set(true);
+				splitDbValue.set("rule-v2-after-outage-split");
+				long durableEpoch = tenantTransactionExecutor.executeAsTenant(
+					splitBrainTenantId,
+					() -> podASplit.bumpNamespaceEpochInActiveTransaction(
+						CacheNamespace.RULE_VERSION_SNAPSHOT, splitBrainTenantId
+					)
+				);
+				assertThat(durableEpoch).isGreaterThanOrEqualTo(1L);
+				podASplit.evictNamespaceImmediately(CacheNamespace.RULE_VERSION_SNAPSHOT, splitBrainTenantId, durableEpoch);
+				simulateOutage.set(false);
+
+				// pod-b MUST detect PostgreSQL durable epoch floor (1) > Valkey generation (0), advance Valkey, and return v2!
+				CacheLookupResult<String> podBAfterOutage = podBSplit.getOrLoad(
+					CacheNamespace.RULE_VERSION_SNAPSHOT, splitBrainTenantId, "active-rule",
+					() -> Optional.of(splitDbValue.get()), s -> s, s -> s
+				);
+				assertThat(podBAfterOutage.value()).isEqualTo("rule-v2-after-outage-split");
+				assertThat(podBAfterOutage.hitLayer()).isEqualTo(CacheHitLayer.L6_DATABASE);
 			}
 		}
 	}
