@@ -75,19 +75,19 @@ describe("Next.js runtime proxy", () => {
     expect(csp).toContain("font-src 'self' https://cdn.settlebook.dev data:");
   });
 
-  it("redirects legacy lab routes with relative non-cacheable 307 and blocks X-Forwarded-Host open redirect", async () => {
+  it("redirects legacy lab routes with non-cacheable 307 and ignores spoofed X-Forwarded-Host", async () => {
     const concurrencyRedirect = await proxy(
       new NextRequest("https://settlebook-web.a.run.app/concurrency-lab", {
         headers: { "x-forwarded-host": "evil.example" },
       })
     );
     expect(concurrencyRedirect.status).toBe(307);
-    expect(concurrencyRedirect.headers.get("location")).toBe("/labs/concurrency");
+    expect(concurrencyRedirect.headers.get("location")).toBe("https://settlebook-web.a.run.app/labs/concurrency");
     expect(concurrencyRedirect.headers.get("cache-control")).toBe("no-store");
 
     const simulatorRedirect = await proxy(new NextRequest("https://settlebook-web.a.run.app/simulator?mode=chaos"));
     expect(simulatorRedirect.status).toBe(307);
-    expect(simulatorRedirect.headers.get("location")).toBe("/labs/simulator?mode=chaos");
+    expect(simulatorRedirect.headers.get("location")).toBe("https://settlebook-web.a.run.app/labs/simulator?mode=chaos");
     expect(simulatorRedirect.headers.get("cache-control")).toBe("no-store");
   });
 

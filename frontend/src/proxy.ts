@@ -271,14 +271,13 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
   const legacyLabDestination = resolveLegacyLabRedirectPath(request.nextUrl.pathname);
   if (legacyLabDestination !== null) {
-    // Emit a relative Location header (prevents CWE-601 X-Forwarded-Host open redirect) with 307 + no-store.
-    const relativeLocation = `${legacyLabDestination}${request.nextUrl.search}`;
-    return new NextResponse(null, {
+    // Build redirect strictly from request.url's origin (ignoring untrusted X-Forwarded-Host -> blocks CWE-601)
+    // and pass an absolute URL so Next.js 16 standalone middleware never throws ERR_INVALID_URL.
+    const safeOrigin = new URL(request.url).origin;
+    const redirectTarget = new URL(`${legacyLabDestination}${request.nextUrl.search}`, safeOrigin);
+    return NextResponse.redirect(redirectTarget, {
       status: 307,
-      headers: {
-        Location: relativeLocation,
-        "Cache-Control": "no-store",
-      },
+      headers: { "Cache-Control": "no-store" },
     });
   }
   const runtimeEnv: RuntimeProxyEnv = {
