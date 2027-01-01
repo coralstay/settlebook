@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2027-01-01'
 // ---
 // [왜] tenants/[tenantCode]/page.tsx에서 공개 포털 조회와 유입 텔레메트리 부수효과를 분리해
 //   페이지 컴포넌트의 순환 복잡도와 책임을 최소화한다.
@@ -32,20 +32,25 @@ export function usePublicTenantPortal(rawTenantCode: string) {
   const [capturedAcquisition, setCapturedAcquisition] =
     useState<ExtractedAcquisitionAttributes | null>(null);
   const recordedVisitRef = useRef<string | null>(null);
+  const requestSequenceRef = useRef(0);
 
   useEffect(() => {
     if (!rawTenantCode) {
       return;
     }
+    const requestSequence = requestSequenceRef.current + 1;
+    requestSequenceRef.current = requestSequence;
     const abortController = new AbortController();
     apiClient
       .getPublicTenantPortal(rawTenantCode, abortController.signal)
       .then((loadedPortal) => {
-        setPortalView(loadedPortal);
-        setErrorMessage(null);
+        if (!abortController.signal.aborted && requestSequence === requestSequenceRef.current) {
+          setPortalView(loadedPortal);
+          setErrorMessage(null);
+        }
       })
       .catch(() => {
-        if (!abortController.signal.aborted) {
+        if (!abortController.signal.aborted && requestSequence === requestSequenceRef.current) {
           setPortalView(null);
           setErrorMessage("요청하신 테넌트 포털을 찾을 수 없거나 비활성 상태입니다.");
         }
@@ -74,7 +79,12 @@ export function usePublicTenantPortal(rawTenantCode: string) {
       document.referrer,
       window.location.origin
     );
-    queueMicrotask(() => setCapturedAcquisition(extracted));
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {
+        setCapturedAcquisition(extracted);
+      }
+    });
 
     void apiClient
       .recordPublicAcquisition({
@@ -92,6 +102,9 @@ export function usePublicTenantPortal(rawTenantCode: string) {
       .catch(() => {
         // Acquisition telemetry never blocks public portal navigation
       });
+    return () => {
+      cancelled = true;
+    };
   }, [portalView]);
 
   return { portalView, errorMessage, capturedAcquisition };

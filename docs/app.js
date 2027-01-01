@@ -325,12 +325,46 @@
     return element;
   }
 
-  function truncateSvgLabel(rawLabel, maxLength) {
+  function measureSvgCharUnits(charCode) {
+    return charCode > 0x1100 ? 1.65 : 1;
+  }
+
+  function truncateSvgLabel(rawLabel, maxUnits) {
     const compact = String(rawLabel || "").replace(/\s+/g, " ").trim();
-    if (compact.length <= maxLength) {
-      return compact;
+    let usedUnits = 0;
+    for (let idx = 0; idx < compact.length; idx += 1) {
+      const charUnits = measureSvgCharUnits(compact.charCodeAt(idx));
+      if (usedUnits + charUnits > maxUnits) {
+        const cutIndex = Math.max(1, idx - 1);
+        return compact.slice(0, cutIndex).trimEnd() + "…";
+      }
+      usedUnits += charUnits;
     }
-    return compact.slice(0, Math.max(1, maxLength - 1)) + "…";
+    return compact;
+  }
+
+  function splitSvgTwoLines(rawLabel, maxUnitsPerLine) {
+    const compact = String(rawLabel || "").replace(/\s+/g, " ").trim();
+    let usedUnits = 0;
+    let lastSpaceIdx = -1;
+    let splitIdx = -1;
+    for (let idx = 0; idx < compact.length; idx += 1) {
+      const ch = compact.charAt(idx);
+      if (ch === " ") {
+        lastSpaceIdx = idx;
+      }
+      usedUnits += measureSvgCharUnits(compact.charCodeAt(idx));
+      if (usedUnits > maxUnitsPerLine) {
+        splitIdx = lastSpaceIdx > 4 ? lastSpaceIdx : idx;
+        break;
+      }
+    }
+    if (splitIdx === -1) {
+      return [compact, ""];
+    }
+    const line1 = compact.slice(0, splitIdx).trimEnd();
+    const rest = compact.slice(splitIdx).trimStart();
+    return [truncateSvgLabel(line1, maxUnitsPerLine), truncateSvgLabel(rest, maxUnitsPerLine + 2)];
   }
 
   function parseMermaidSteps(mermaidText) {
@@ -339,12 +373,21 @@
     const seen = {};
     lines.forEach(function (line) {
       const trimmed = line.trim();
-      if (!trimmed || trimmed.indexOf("flowchart") === 0 || trimmed.indexOf("sequenceDiagram") === 0 || trimmed.indexOf("participant ") === 0 || trimmed === "end" || trimmed.indexOf("alt ") === 0) {
+      if (!trimmed || trimmed.indexOf("flowchart") === 0 || trimmed.indexOf("sequenceDiagram") === 0 || trimmed.indexOf("erDiagram") === 0 || trimmed.indexOf("participant ") === 0 || trimmed === "end" || trimmed.indexOf("alt ") === 0) {
         return;
       }
       const seqMatch = trimmed.match(/^([A-Za-z0-9_]+)\s*-+>>?\s*([A-Za-z0-9_]+)\s*:\s*(.+)$/);
       if (seqMatch) {
         const label = seqMatch[1] + " → " + seqMatch[2] + ": " + seqMatch[3].trim();
+        if (!seen[label]) {
+          seen[label] = true;
+          steps.push(label);
+        }
+        return;
+      }
+      const erMatch = trimmed.match(/^([A-Za-z0-9_]+)\s+[|o}{][|o}{-]--[|o}{-][|o}{]\s+([A-Za-z0-9_]+)\s*:\s*(.+)$/);
+      if (erMatch) {
+        const label = erMatch[1] + " → " + erMatch[2] + " (" + erMatch[3].trim() + ")";
         if (!seen[label]) {
           seen[label] = true;
           steps.push(label);
@@ -371,9 +414,9 @@
       return null;
     }
     const count = safeSteps.length;
-    const boxWidth = 176;
-    const boxHeight = 56;
-    const gap = 28;
+    const boxWidth = 188;
+    const boxHeight = 58;
+    const gap = 26;
     const padX = 12;
     const padY = 12;
     const totalWidth = padX * 2 + count * boxWidth + Math.max(0, count - 1) * gap;
@@ -390,6 +433,7 @@
       const x = padX + index * (boxWidth + gap);
       const y = padY;
       const group = createSvgElement("g", { class: "svg-flow-step" });
+      group.appendChild(createSvgElement("title", null, "STEP " + String(index + 1) + ": " + String(stepText || "")));
       group.appendChild(createSvgElement("rect", {
         class: index === 0 ? "svg-flow-box svg-flow-box-start" : (index === count - 1 ? "svg-flow-box svg-flow-box-end" : "svg-flow-box"),
         x: x,
@@ -404,21 +448,20 @@
         y: y + 17,
       }, "STEP " + String(index + 1)));
 
-      const cleanText = truncateSvgLabel(stepText, 38);
-      const splitPoint = cleanText.length > 19 ? cleanText.lastIndexOf(" ", 20) : -1;
-      const line1 = splitPoint > 6 ? cleanText.slice(0, splitPoint) : cleanText.slice(0, 19);
-      const line2 = splitPoint > 6 ? cleanText.slice(splitPoint + 1) : (cleanText.length > 19 ? cleanText.slice(19) : "");
+      const wrappedLines = splitSvgTwoLines(stepText, 24);
+      const line1 = wrappedLines[0];
+      const line2 = wrappedLines[1];
       group.appendChild(createSvgElement("text", {
         class: "svg-flow-label",
         x: x + 10,
-        y: line2 ? y + 34 : y + 39,
-      }, truncateSvgLabel(line1, 20)));
+        y: line2 ? y + 34 : y + 40,
+      }, line1));
       if (line2) {
         group.appendChild(createSvgElement("text", {
           class: "svg-flow-label-sub",
           x: x + 10,
-          y: y + 48,
-        }, truncateSvgLabel(line2, 22)));
+          y: y + 49,
+        }, line2));
       }
       svg.appendChild(group);
 
@@ -461,7 +504,7 @@
     const svg = createSvgElement("svg", {
       class: "system-map-svg",
       viewBox: "0 0 1120 440",
-      role: "img",
+      role: "group",
       "aria-label": "Settlebook 7대 액터, 런타임 코어, 4대 관점 인터랙티브 시스템 지도",
     });
 
@@ -514,6 +557,7 @@
 
     coreNodes.forEach(function (coreItem, idx) {
       const group = createSvgElement("g", { class: "svg-node svg-core-node" });
+      group.appendChild(createSvgElement("title", null, coreItem.title + " — " + coreItem.sub));
       group.appendChild(createSvgElement("rect", {
         class: "svg-box svg-box-core",
         x: 386,
@@ -522,8 +566,8 @@
         height: 68,
         rx: 12,
       }));
-      group.appendChild(createSvgElement("text", { class: "svg-node-title", x: 402, y: coreItem.y + 27 }, coreItem.title));
-      group.appendChild(createSvgElement("text", { class: "svg-node-sub", x: 402, y: coreItem.y + 49 }, coreItem.sub));
+      group.appendChild(createSvgElement("text", { class: "svg-node-title", x: 402, y: coreItem.y + 27 }, truncateSvgLabel(coreItem.title, 38)));
+      group.appendChild(createSvgElement("text", { class: "svg-node-sub", x: 402, y: coreItem.y + 49 }, truncateSvgLabel(coreItem.sub, 44)));
       svg.appendChild(group);
 
       if (idx < coreNodes.length - 1) {
@@ -539,12 +583,16 @@
 
     actorPositions.forEach(function (item) {
       const isActive = uiState.activeActorId === item.actor.id;
+      const actorSubText = item.actor.role_token + " · " + (item.actor.primary_slices || []).join(",");
       const group = createSvgElement("g", {
         class: isActive ? "svg-node svg-actor-node active" : "svg-node svg-actor-node",
+        "data-actor-id": item.actor.id,
         tabindex: "0",
         role: "button",
+        "aria-label": item.actor.title + " 액터로 슬라이스 필터링",
         "aria-pressed": isActive ? "true" : "false",
       });
+      group.appendChild(createSvgElement("title", null, item.actor.title + " (" + actorSubText + ")"));
       group.appendChild(createSvgElement("rect", {
         class: isActive ? "svg-box svg-box-actor active" : "svg-box svg-box-actor",
         x: item.x,
@@ -553,20 +601,28 @@
         height: item.h,
         rx: 10,
       }));
-      group.appendChild(createSvgElement("text", { class: "svg-node-title", x: item.x + 12, y: item.y + 19 }, truncateSvgLabel(item.actor.title, 26)));
-      group.appendChild(createSvgElement("text", { class: "svg-node-sub", x: item.x + 12, y: item.y + 35 }, truncateSvgLabel(item.actor.role_token + " · " + (item.actor.primary_slices || []).join(","), 34)));
-      function selectActor() {
+      group.appendChild(createSvgElement("text", { class: "svg-node-title", x: item.x + 12, y: item.y + 19 }, truncateSvgLabel(item.actor.title, 32)));
+      group.appendChild(createSvgElement("text", { class: "svg-node-sub", x: item.x + 12, y: item.y + 35 }, truncateSvgLabel(actorSubText, 38)));
+      function selectActor(restoreKeyboardFocus) {
         uiState.activeActorId = uiState.activeActorId === item.actor.id ? null : item.actor.id;
         uiState.activePersonaId = null;
         uiState.activeViewpoint = "all";
         syncViewpointPillStates();
         renderOnboardingHub(onboarding);
+        if (restoreKeyboardFocus) {
+          const nextFocused = document.querySelector('#onboarding-system-map [data-actor-id="' + item.actor.id + '"]');
+          if (nextFocused && typeof nextFocused.focus === "function") {
+            nextFocused.focus();
+          }
+        }
       }
-      group.addEventListener("click", selectActor);
+      group.addEventListener("click", function () {
+        selectActor(false);
+      });
       group.addEventListener("keydown", function (event) {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          selectActor();
+          selectActor(true);
         }
       });
       svg.appendChild(group);
@@ -575,12 +631,16 @@
     vpPositions.forEach(function (item) {
       const isActive = uiState.activeViewpoint === item.vp.id;
       const matchingCount = (onboarding.slices || []).filter(function (s) { return s.viewpoint === item.vp.id; }).length;
+      const vpSubtitle = item.vp.subtitle || item.vp.description || "";
       const group = createSvgElement("g", {
         class: isActive ? "svg-node svg-vp-node active" : "svg-node svg-vp-node",
+        "data-viewpoint-id": item.vp.id,
         tabindex: "0",
         role: "button",
+        "aria-label": item.vp.title + " (" + matchingCount + "개 슬라이스) 필터링",
         "aria-pressed": isActive ? "true" : "false",
       });
+      group.appendChild(createSvgElement("title", null, item.vp.title + " — " + vpSubtitle));
       group.appendChild(createSvgElement("rect", {
         class: isActive ? "svg-box svg-box-vp active" : "svg-box svg-box-vp",
         x: item.x,
@@ -589,20 +649,28 @@
         height: item.h,
         rx: 12,
       }));
-      group.appendChild(createSvgElement("text", { class: "svg-node-title", x: item.x + 14, y: item.y + 27 }, truncateSvgLabel(item.vp.title + " (" + matchingCount + ")", 28)));
-      group.appendChild(createSvgElement("text", { class: "svg-node-sub", x: item.x + 14, y: item.y + 50 }, truncateSvgLabel(item.vp.summary, 36)));
-      function selectViewpoint() {
+      group.appendChild(createSvgElement("text", { class: "svg-node-title", x: item.x + 14, y: item.y + 27 }, truncateSvgLabel(item.vp.title + " (" + matchingCount + ")", 34)));
+      group.appendChild(createSvgElement("text", { class: "svg-node-sub", x: item.x + 14, y: item.y + 50 }, truncateSvgLabel(vpSubtitle, 40)));
+      function selectViewpoint(restoreKeyboardFocus) {
         uiState.activeViewpoint = uiState.activeViewpoint === item.vp.id ? "all" : item.vp.id;
         uiState.activePersonaId = null;
         uiState.activeActorId = null;
         syncViewpointPillStates();
         renderOnboardingHub(onboarding);
+        if (restoreKeyboardFocus) {
+          const nextFocused = document.querySelector('#onboarding-system-map [data-viewpoint-id="' + item.vp.id + '"]');
+          if (nextFocused && typeof nextFocused.focus === "function") {
+            nextFocused.focus();
+          }
+        }
       }
-      group.addEventListener("click", selectViewpoint);
+      group.addEventListener("click", function () {
+        selectViewpoint(false);
+      });
       group.addEventListener("keydown", function (event) {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          selectViewpoint();
+          selectViewpoint(true);
         }
       });
       svg.appendChild(group);
@@ -1097,6 +1165,9 @@
       const sliceFlowSvg = buildFlowSvgElement(sliceSteps, sliceItem.title + " 시나리오 흐름");
       if (sliceFlowSvg) {
         const flowWrap = createElement("div", "slice-flow-wrap");
+        flowWrap.setAttribute("tabindex", "0");
+        flowWrap.setAttribute("role", "region");
+        flowWrap.setAttribute("aria-label", sliceItem.title + " 시나리오 흐름");
         flowWrap.appendChild(sliceFlowSvg);
         card.appendChild(flowWrap);
       }

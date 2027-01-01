@@ -12,14 +12,14 @@ window.SETTLEBOOK_SHOWCASE_DATA = {
     "backend_java_test": 84,
     "flyway_migrations": 23,
     "simulator_java_files": 20,
-    "frontend_src_files": 304,
-    "frontend_e2e_files": 15,
-    "frontend_files": 319,
+    "frontend_src_files": 305,
+    "frontend_e2e_files": 16,
+    "frontend_files": 321,
     "terraform_files": 18,
     "deploy_files": 29,
     "loadtest_files": 6,
-    "script_files": 63,
-    "infra_scripts_files": 116,
+    "script_files": 65,
+    "infra_scripts_files": 118,
     "core_java_files": 51,
     "persistence_files": 138,
     "security_caching_files": 158,
@@ -2195,7 +2195,7 @@ window.SETTLEBOOK_SHOWCASE_DATA = {
       ],
       "verify_cmd": "npm --prefix frontend run verify",
       "limit": "브라우저 E2E는 모킹 API 기반 standalone 빌드 검증; 실클라우드 라이브 E2E는 별도 합성 트래픽 워크플로 수행",
-      "file_count": 319,
+      "file_count": 321,
       "github_url": "https://github.com/coralstay/settlebook/blob/main/frontend/src/proxy.ts"
     },
     {
@@ -2219,7 +2219,7 @@ window.SETTLEBOOK_SHOWCASE_DATA = {
       ],
       "verify_cmd": "make gcp-validate && make test-pricing && make site-check",
       "limit": "월 실부담 $10 상한 준수를 위해 단일 존 db-f1-micro·min=0 유지(상용 고가용성 전환 시 별도 승인)",
-      "file_count": 116,
+      "file_count": 118,
       "github_url": "https://github.com/coralstay/settlebook/blob/main/infra/terraform/cloudrun.tf"
     }
   ],

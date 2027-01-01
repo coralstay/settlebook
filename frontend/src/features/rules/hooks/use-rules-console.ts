@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2027-01-01'
 // ---
 // [왜] rules/page.tsx에 중복돼 있던 초기 로딩과 수동 재로딩 로직을 단일 훅으로 통합해
 //   페이지 컴포넌트의 복잡도를 낮춘다.
@@ -15,11 +15,19 @@
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient, type RuleSnapshot, type SettlementRuleSpec } from "@/api/client";
 import { useAuth } from "@/features/auth";
 import { toErrorMessage } from "@/lib/errors";
 import { useStableAccessToken } from "@/hooks/use-stable-access-token";
+
+function isActiveRequest(
+  mountedRef: { readonly current: boolean },
+  requestSequenceRef: { readonly current: number },
+  requestSequence: number
+): boolean {
+  return mountedRef.current && requestSequence === requestSequenceRef.current;
+}
 
 export function useRulesConsole() {
   const { session, canWrite, notify } = useAuth();
@@ -30,62 +38,93 @@ export function useRulesConsole() {
   const [creating, setCreating] = useState(false);
 
   const accessTokenRef = useStableAccessToken(session?.accessToken);
-  const userId = session?.userId ?? null;
+  const mountedRef = useRef(true);
+  const requestSequenceRef = useRef(0);
+  const createInFlightRef = useRef(false);
+  const principalKey = session ? `${session.userId}:${session.tenantId ?? ""}` : null;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const loadRules = useCallback(async () => {
     const accessToken = accessTokenRef.current;
     if (!accessToken) return;
+    const requestSequence = requestSequenceRef.current + 1;
+    requestSequenceRef.current = requestSequence;
     setLoading(true);
     try {
-      setRules(await apiClient.listRules(accessToken));
-      setLastFetchedAt(new Date().toISOString());
+      const snapshots = await apiClient.listRules(accessToken);
+      if (isActiveRequest(mountedRef, requestSequenceRef, requestSequence)) {
+        setRules(snapshots);
+        setLastFetchedAt(new Date().toISOString());
+      }
     } catch (error) {
-      notify("error", toErrorMessage(error, "정산 규칙 조회에 실패했습니다."));
+      if (isActiveRequest(mountedRef, requestSequenceRef, requestSequence)) {
+        notify("error", toErrorMessage(error, "정산 규칙 조회에 실패했습니다."));
+      }
     } finally {
-      setLoading(false);
+      if (isActiveRequest(mountedRef, requestSequenceRef, requestSequence)) {
+        setLoading(false);
+      }
     }
   }, [accessTokenRef, notify]);
 
   useEffect(() => {
     const accessToken = accessTokenRef.current;
-    if (!userId || !accessToken) return;
+    if (!principalKey || !accessToken) return;
+    const requestSequence = requestSequenceRef.current + 1;
+    requestSequenceRef.current = requestSequence;
     let cancelled = false;
+    const isStillCurrent = () =>
+      !cancelled && isActiveRequest(mountedRef, requestSequenceRef, requestSequence);
     void apiClient
       .listRules(accessToken)
       .then((snapshots) => {
-        if (!cancelled) {
+        if (isStillCurrent()) {
           setRules(snapshots);
           setLastFetchedAt(new Date().toISOString());
         }
       })
       .catch((error: unknown) => {
-        if (!cancelled) notify("error", toErrorMessage(error, "정산 규칙 조회에 실패했습니다."));
+        if (isStillCurrent()) {
+          notify("error", toErrorMessage(error, "정산 규칙 조회에 실패했습니다."));
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [accessTokenRef, userId, notify]);
+  }, [accessTokenRef, principalKey, notify]);
+
+  const resolveWritableToken = useCallback(
+    () => (canWrite && !createInFlightRef.current ? (session?.accessToken ?? null) : null),
+    [canWrite, session]
+  );
 
   const handleCreateVersion = useCallback(
     async (spec: SettlementRuleSpec) => {
-      if (!session || !canWrite) return;
+      const accessToken = resolveWritableToken();
+      if (!accessToken) return;
+      createInFlightRef.current = true;
       setCreating(true);
       try {
-        const created = await apiClient.createRuleVersion(
-          session.accessToken,
-          new Date().toISOString(),
-          spec
-        );
-        notify("success", `신규 정산 규칙 v${created.version}이(가) 즉시 발효되었습니다.`);
-        setShowCreate(false);
+        const created = await apiClient.createRuleVersion(accessToken, new Date().toISOString(), spec);
+        if (mountedRef.current) {
+          notify("success", `신규 정산 규칙 v${created.version}이(가) 즉시 발효되었습니다.`);
+          setShowCreate(false);
+        }
         await loadRules();
       } catch (error) {
-        notify("error", toErrorMessage(error, "규칙 버전 생성에 실패했습니다."));
+        if (mountedRef.current) notify("error", toErrorMessage(error, "규칙 버전 생성에 실패했습니다."));
       } finally {
-        setCreating(false);
+        createInFlightRef.current = false;
+        if (mountedRef.current) setCreating(false);
       }
     },
-    [canWrite, loadRules, notify, session]
+    [loadRules, notify, resolveWritableToken]
   );
 
   return {

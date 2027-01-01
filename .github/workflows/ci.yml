@@ -112,6 +112,9 @@ jobs:
           npx vitest run --coverage --reporter=default --reporter=json --outputFile.json=vitest-report.json
           npm run build
 
+      - name: Enforce frontend bundle gzip budget and dynamic chart split (Strategy 14)
+        run: python3 scripts/check_frontend_bundle_budget.py --next-dir frontend/.next --step-summary "$GITHUB_STEP_SUMMARY"
+
       - name: Upload Frontend Vitest JSON report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

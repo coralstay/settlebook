@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-28'
+// updated_date: '2027-01-01'
 // ---
 // [왜] Cloud Run 서버리스 환경에서 settlebook-web 단일 진입점이 내부 settlebook-api·external-simulator로
 //   요청을 전달할 때, /sim/* 쓰기 관리자 인증, 비공개 IAM(roles/run.invoker)용 X-Serverless-Authorization ID 토큰 주입,
@@ -271,14 +271,13 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   }
   const legacyLabDestination = resolveLegacyLabRedirectPath(request.nextUrl.pathname);
   if (legacyLabDestination !== null) {
-    // RFC 9110 §15.1 & §15.4.8 (307 not heuristically cacheable) + RFC 9111 §5.2.2.5 (no-store)
-    const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = legacyLabDestination;
-    return NextResponse.redirect(redirectUrl, {
+    // Build redirect strictly from request.url's origin (ignoring untrusted X-Forwarded-Host -> blocks CWE-601)
+    // and pass an absolute URL so Next.js 16 standalone middleware never throws ERR_INVALID_URL.
+    const safeOrigin = new URL(request.url).origin;
+    const redirectTarget = new URL(`${legacyLabDestination}${request.nextUrl.search}`, safeOrigin);
+    return NextResponse.redirect(redirectTarget, {
       status: 307,
-      headers: {
-        "Cache-Control": "no-store",
-      },
+      headers: { "Cache-Control": "no-store" },
     });
   }
   const runtimeEnv: RuntimeProxyEnv = {

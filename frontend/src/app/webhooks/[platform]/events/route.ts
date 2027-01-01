@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-28'
-// updated_date: '2026-12-28'
+// updated_date: '2027-01-01'
 // ---
 // [왜] settlebook-web이 WEBHOOK_PUBSUB_INGEST_ENABLED=true로 기동되면, PostgreSQL 또는 settlebook-api 장애 시에도
 //   외부 배달 플랫폼 웹훅 원문을 Google Cloud Pub/Sub 토픽에 즉시 보존해 주문 유실 0건을 달성해야 한다.
@@ -16,7 +16,9 @@
 
 import { type NextRequest, NextResponse } from "next/server";
 import {
+  MAX_RAW_WEBHOOK_BODY_BYTES,
   publishRawWebhookEnvelope,
+  readBoundedRequestBodyBytes,
   resolvePubSubPublishConfig,
   validateRawWebhookRequest,
 } from "@/lib/webhook-pubsub-edge";
@@ -48,13 +50,16 @@ export async function POST(
   context: { readonly params: Promise<{ readonly platform: string }> },
 ): Promise<NextResponse> {
   const { platform } = await context.params;
-  const rawBodyBytes = new Uint8Array(await request.arrayBuffer());
+  const boundedBody = await readBoundedRequestBodyBytes(request, MAX_RAW_WEBHOOK_BODY_BYTES);
+  if (!boundedBody.ok) {
+    return problemJsonResponse(boundedBody.status, boundedBody.typeSlug, boundedBody.title, boundedBody.detail);
+  }
   const validation = validateRawWebhookRequest({
     platformParam: platform,
     tenantHeader: request.headers.get("x-settlebook-tenant"),
     timestampHeader: request.headers.get("x-settlebook-timestamp"),
     signatureHeader: request.headers.get("x-settlebook-signature"),
-    rawBodyBytes,
+    rawBodyBytes: boundedBody.bytes,
   });
   if (!validation.ok) {
     return problemJsonResponse(validation.status, validation.typeSlug, validation.title, validation.detail);

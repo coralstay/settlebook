@@ -14,11 +14,11 @@
 
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Download, FlaskConical } from "lucide-react";
 import { SnapshotRefreshControl } from "@/components/common/snapshot-refresh-control";
 import { useTenantExperimentSlot } from "@/features/analytics";
-import { DailySalesTrendChart } from "@/features/overview/components/daily-sales-trend-chart";
 import { OverviewAbBanner } from "@/features/overview/components/overview-ab-banner";
 import { OverviewKpiCards } from "@/features/overview/components/overview-kpi-cards";
 import { OverviewOnboardingPanel } from "@/features/overview/components/overview-onboarding-panel";
@@ -26,6 +26,24 @@ import { PlatformAndStoreSidebar } from "@/features/overview/components/platform
 import { RecentLedgersTable } from "@/features/overview/components/recent-ledgers-table";
 import { useOverviewDashboard } from "@/features/overview/hooks/use-overview-dashboard";
 import { monthStartKstIso, todayKstIso } from "@/lib/format";
+
+const DailySalesTrendChart = dynamic(
+  () =>
+    import("@/features/overview/components/daily-sales-trend-chart").then(
+      (chartModule) => chartModule.DailySalesTrendChart
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <section
+        aria-label="일별 배달 매출 차트 불러오는 중"
+        className="xl:col-span-8 bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs"
+      >
+        <div className="h-80 rounded-xl bg-slate-100 animate-pulse" />
+      </section>
+    ),
+  }
+);
 
 export function OverviewConsole() {
   const dashboard = useOverviewDashboard();

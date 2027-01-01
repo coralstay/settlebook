@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-27'
+// updated_date: '2027-01-01'
 // ---
 // [왜] UxTelemetryProvider(314줄)에서 큐/링버퍼/배치 전송 로직과 전역 DOM 리스너를 분리해
 //   파일 길이(<=300줄)와 순환 복잡도(<=7)를 준수한다.
@@ -69,13 +69,25 @@ export function useTelemetryQueue({
   const tokenRef = useRef<string | null>(accessToken);
   const hasTenantRef = useRef<boolean>(hasTenant);
   const scopedTenantIdRef = useRef<string | null>(scopedTenantId);
+  const tenantScopeKeyRef = useRef<string>(tenantScopeKey);
+  const mountedRef = useRef(true);
   const pathnameRef = useRef<string>(normalizeRoutePath(pathname));
   const eventSeqRef = useRef(0);
   const flushingRef = useRef(false);
   const snapshotRef = useRef<UxTelemetryInspectorSnapshot>(EMPTY_TELEMETRY_INSPECTOR_SNAPSHOT);
   const listenersRef = useRef<Set<() => void>>(new Set());
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const emitSnapshot = useCallback((nextSnapshot: UxTelemetryInspectorSnapshot) => {
+    if (!mountedRef.current) {
+      return;
+    }
     snapshotRef.current = nextSnapshot;
     listenersRef.current.forEach((listener) => listener());
   }, []);
@@ -99,6 +111,7 @@ export function useTelemetryQueue({
 
   // Discard queued events whenever principal or active tenant scope changes so Tenant A events never flush under Tenant B.
   useEffect(() => {
+    tenantScopeKeyRef.current = tenantScopeKey;
     queueRef.current = [];
     emitSnapshot(EMPTY_TELEMETRY_INSPECTOR_SNAPSHOT);
   }, [tenantScopeKey, emitSnapshot]);
@@ -112,29 +125,36 @@ export function useTelemetryQueue({
     return token;
   }, []);
 
+  const recordFlushedCount = useCallback(
+    (capturedTenantScopeKey: string, acceptedCount: number) => {
+      if (tenantScopeKeyRef.current !== capturedTenantScopeKey) {
+        return;
+      }
+      emitSnapshot({
+        ...snapshotRef.current,
+        flushedCount: snapshotRef.current.flushedCount + acceptedCount,
+      });
+    },
+    [emitSnapshot]
+  );
+
   const flushBatch = useCallback(
     async (keepalive = false): Promise<number> => {
       const token = canFlushNow(keepalive);
       if (!token) {
         return 0;
       }
+      const capturedTenantScopeKey = tenantScopeKeyRef.current;
       const batch = queueRef.current.splice(0, 50);
-      emitSnapshot({
-        ...snapshotRef.current,
-        pendingCount: queueRef.current.length,
-      });
+      emitSnapshot({ ...snapshotRef.current, pendingCount: queueRef.current.length });
       if (!keepalive) {
         flushingRef.current = true;
       }
       try {
-        const tenantOption = scopedTenantIdRef.current
-          ? { keepalive, tenantId: scopedTenantIdRef.current }
-          : { keepalive };
+        const tenantId = scopedTenantIdRef.current;
+        const tenantOption = tenantId ? { keepalive, tenantId } : { keepalive };
         const response = await apiClient.ingestUxEvents(token, { events: batch }, tenantOption);
-        emitSnapshot({
-          ...snapshotRef.current,
-          flushedCount: snapshotRef.current.flushedCount + response.acceptedCount,
-        });
+        recordFlushedCount(capturedTenantScopeKey, response.acceptedCount);
         return response.acceptedCount;
       } catch {
         // Drop silently if telemetry endpoint fails so core settlement workflows stay unaffected
@@ -145,7 +165,7 @@ export function useTelemetryQueue({
         }
       }
     },
-    [canFlushNow, emitSnapshot]
+    [canFlushNow, emitSnapshot, recordFlushedCount]
   );
 
   const enqueueEvent = useCallback(

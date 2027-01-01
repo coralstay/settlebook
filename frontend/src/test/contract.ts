@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-15'
-// updated_date: '2026-12-17'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 프론트엔드 테스트가 손으로 만든 모의 응답을 쓰면 실제 백엔드와 필드 이름·타입·형식이 어긋나도 통과한다. 백엔드
 //   OpenApiContractSnapshotTest가 필드 단위로 고정하는 같은 계약 파일을 읽어, 모의 응답과 화면이 보내는 요청을 검사해야
@@ -122,7 +122,7 @@ function describe(errors: ErrorObject[] | null | undefined, label: string): stri
   return (errors ?? [])
     .filter((e) => e.keyword !== "anyOf")
     .map((e) => {
-      const where = `${label}${e.instancePath || ""}`;
+      const where = `${label}${e.instancePath}`;
       if (e.keyword === "additionalProperties") return `${where}: 계약에 없는 필드 "${String(e.params.additionalProperty)}"`;
       if (e.keyword === "required") return `${where}: 계약 필드 "${String(e.params.missingProperty)}" 누락`;
       return `${where}: ${e.message ?? e.keyword}`;
