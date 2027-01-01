@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-23'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 모든 요청·응답 DTO에 Lombok @NonNull로 null을 차단하더라도 빈 문자열, 음수 건수, 허용되지 않은 상태 코드,
 //   가변 컬렉션 변조 같은 경계 위반을 개별 레코드마다 제각각 작성하면 누락·불일치가 생긴다.
@@ -92,6 +92,27 @@ public final class ContractGuards {
 		if (date.isBefore(MIN_BUSINESS_DATE) || date.isAfter(MAX_BUSINESS_DATE)) {
 			throw new IllegalArgumentException(
 				field + " must be between " + MIN_BUSINESS_DATE + " and " + MAX_BUSINESS_DATE + ", got: " + date
+			);
+		}
+		return date;
+	}
+
+	public static LocalDate requireNotFarFutureBusinessDate(
+		LocalDate date,
+		LocalDate referenceDate,
+		int maxFutureDays,
+		String field
+	) {
+		requireBusinessDateWindow(date, field);
+		if (referenceDate == null) {
+			throw new IllegalArgumentException("referenceDate must not be null");
+		}
+		requireNonNegative(maxFutureDays, "maxFutureDays");
+		LocalDate maxAllowedDate = referenceDate.plusDays(maxFutureDays);
+		if (date.isAfter(maxAllowedDate)) {
+			throw new IllegalArgumentException(
+				field + " must not exceed " + maxAllowedDate + " (max " + maxFutureDays
+					+ " days ahead of " + referenceDate + "), got: " + date
 			);
 		}
 		return date;

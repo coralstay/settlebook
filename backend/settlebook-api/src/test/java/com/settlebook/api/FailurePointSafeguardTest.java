@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-25'
+// updated_date: '2027-01-01'
 // ---
 // [왜] Settlebook 운영 장애 포인트인 64비트 정수 절삭, 컬럼 길이 초과 409 오판, 계정과목 중복으로 인한 3자 대사 거짓 불일치,
 //   수년 치 파티션 풀스캔, 잘못된 회로 차단기 설정이 회귀하지 않도록 경계값 단위 테스트로 고정해야 한다.
@@ -261,6 +261,24 @@ class FailurePointSafeguardTest {
 			assertThat(ContractGuards.requireMaxLength("abcd", 4, "code")).isEqualTo("abcd");
 			assertThat(ContractGuards.requireBusinessDateWindow(LocalDate.of(2020, 1, 1), "d")).isEqualTo(LocalDate.of(2020, 1, 1));
 			assertThat(ContractGuards.requireBusinessDateWindow(LocalDate.of(2035, 12, 31), "d")).isEqualTo(LocalDate.of(2035, 12, 31));
+			LocalDate referenceDay = LocalDate.of(2027, 1, 1);
+			assertThat(ContractGuards.requireNotFarFutureBusinessDate(LocalDate.of(2027, 1, 3), referenceDay, 2, "businessDate"))
+				.isEqualTo(LocalDate.of(2027, 1, 3));
+			assertThat(ContractGuards.requireNotFarFutureBusinessDate(LocalDate.of(2026, 12, 1), referenceDay, 0, "businessDate"))
+				.isEqualTo(LocalDate.of(2026, 12, 1));
+			assertThatThrownBy(() -> ContractGuards.requireNotFarFutureBusinessDate(
+				LocalDate.of(2027, 1, 4), referenceDay, 2, "businessDate"
+			)).isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("must not exceed 2027-01-03");
+			assertThatThrownBy(() -> ContractGuards.requireNotFarFutureBusinessDate(
+				LocalDate.of(2031, 5, 1), referenceDay, 2, "businessDate"
+			)).isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> ContractGuards.requireNotFarFutureBusinessDate(
+				LocalDate.of(2027, 1, 1), null, 2, "businessDate"
+			)).isInstanceOf(IllegalArgumentException.class);
+			assertThatThrownBy(() -> ContractGuards.requireNotFarFutureBusinessDate(
+				LocalDate.of(2027, 1, 1), referenceDay, -1, "businessDate"
+			)).isInstanceOf(IllegalArgumentException.class);
 			assertThat(ContractGuards.requireBusinessTimestampWindow(ContractGuards.MIN_BUSINESS_TIMESTAMP, "ts"))
 				.isEqualTo(ContractGuards.MIN_BUSINESS_TIMESTAMP);
 			ContractGuards.requireDateRangeBounded(LocalDate.of(2026, 1, 1), LocalDate.of(2027, 1, 2), 366, "ledger");
