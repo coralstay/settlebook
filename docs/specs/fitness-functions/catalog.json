@@ -4261,9 +4261,9 @@
           "note": "외부 1차 공식 문서 209건 추적 매니페스트 정본"
         },
         {
-          "path": "references/sync_report.json",
-          "kind": "raw-artifact",
-          "note": "카오스 엔지니어링 1차 원문 8건 동기화 SHA-256 보고서"
+          "path": "docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md",
+          "kind": "report",
+          "note": "동시성·3자 대사 실험 baseline/after 1:1 봉인 리포트 정본"
         }
       ],
       "verify_command": "python3 scripts/generate_verification_reports.py --check && python3 scripts/generate_ops_report.py --check && python3 scripts/run_concurrency_reconciliation_experiment.py --check-report"
@@ -4347,7 +4347,7 @@
         {
           "path": "scripts/generate_sql_telemetry_report.py",
           "start_line": 1,
-          "end_line": 432,
+          "end_line": 431,
           "note": "P6Spy JSONL 집계·민감정보 유출 차단·SHA-256 봉인 리포트 생성 및 --check 검증기"
         }
       ],

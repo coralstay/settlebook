@@ -53,7 +53,6 @@ def _atomic_write_text(target_path: Path, content: str) -> None:
     try:
         with os.fdopen(file_descriptor, "w", encoding="utf-8") as handle:
             handle.write(content)
-        os.chmod(temp_path, 0o644)
         os.replace(temp_path, target_path)
     except Exception:
         if os.path.exists(temp_path):

@@ -28,6 +28,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 from collections.abc import Mapping, Sequence
@@ -176,12 +177,57 @@ def _atomic_write_text(target_path: Path, content: str) -> None:
     try:
         with os.fdopen(file_descriptor, "w", encoding="utf-8") as handle:
             handle.write(content)
-        os.chmod(temp_path, 0o644)
         os.replace(temp_path, target_path)
     except Exception:
         if os.path.exists(temp_path):
             os.unlink(temp_path)
         raise
+
+
+def _audit_gitignored_catalog_refs(
+    repo_root: Path,
+    fitness_items: Sequence[Any],
+    findings: list[FitnessAuditFinding],
+) -> None:
+    """Reject catalog paths ignored by Git so local-only artifacts cannot break clean CI checkouts."""
+    if not (repo_root / ".git").exists():
+        return
+    path_targets: dict[str, list[str]] = {}
+    for item in fitness_items:
+        if not isinstance(item, Mapping):
+            continue
+        fitness_id = str(item.get("id", "UNKNOWN"))
+        for field_name in ("code_refs", "workflow_refs", "rationale_refs", "evidence_refs"):
+            entries = item.get(field_name)
+            if not isinstance(entries, list):
+                continue
+            for index, entry in enumerate(entries):
+                if isinstance(entry, Mapping):
+                    rel_path = str(entry.get("path", "")).strip()
+                    if rel_path:
+                        path_targets.setdefault(rel_path, []).append(f"{fitness_id}.{field_name}[{index}]")
+    if not path_targets:
+        return
+    result = subprocess.run(
+        ["git", "check-ignore", "--stdin"],
+        cwd=str(repo_root),
+        input="\n".join(sorted(path_targets)) + "\n",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode not in (0, 1):
+        return
+    for ignored_path in (line.strip() for line in result.stdout.splitlines() if line.strip()):
+        for target in path_targets.get(ignored_path, ()):
+            findings.append(
+                FitnessAuditFinding(
+                    code="GITIGNORED_REFERENCE",
+                    severity="error",
+                    target=target,
+                    message=f"Catalog references a gitignored local-only path: '{ignored_path}'",
+                )
+            )
 
 
 def _escape_markdown_cell(text: str) -> str:
@@ -1040,6 +1086,8 @@ def audit_fitness_catalog(
                 message=f"Frontend static/contract/E2E gate '{unmapped_fe_gate}' is not registered in catalog.json",
             )
         )
+
+    _audit_gitignored_catalog_refs(repo_root, fitness_items, findings)
 
     summary = {
         "fitness_functions_total": len(fitness_items),
