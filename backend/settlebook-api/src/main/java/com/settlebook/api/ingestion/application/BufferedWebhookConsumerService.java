@@ -26,6 +26,7 @@ import com.settlebook.api.security.domain.SecuritySettings;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.NoSuchElementException;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -117,7 +118,8 @@ public class BufferedWebhookConsumerService {
 				normalizedPlatformCode,
 				envelope.timestampSeconds(),
 				rawBodyBytes,
-				envelope.signatureHeader().trim()
+				envelope.signatureHeader().trim(),
+				Instant.ofEpochSecond(envelope.receivedAtEpochSeconds())
 			);
 		} catch (RuntimeException lookupException) {
 			return classifyRuntimeException("credential_lookup", envelope, brokerMessageId, lookupException);

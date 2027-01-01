@@ -16,6 +16,7 @@
 
 package com.settlebook.api.security.application;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -36,8 +37,20 @@ public class WebhookSignatureVerifier {
 		byte[] rawBodyBytes,
 		String providedSignature
 	) {
-		WebhookCredentialResolver.ResolutionResult resolved =
-			credentialResolver.resolveActiveCredential(tenantCode, platformCode);
+		return verify(tenantCode, platformCode, timestampSeconds, rawBodyBytes, providedSignature, null);
+	}
+
+	public VerificationResult verify(
+		String tenantCode,
+		String platformCode,
+		long timestampSeconds,
+		byte[] rawBodyBytes,
+		String providedSignature,
+		@Nullable Instant edgeReceivedAt
+	) {
+		WebhookCredentialResolver.ResolutionResult resolved = edgeReceivedAt != null
+			? credentialResolver.resolveCredentialForBufferedEnvelope(tenantCode, platformCode, edgeReceivedAt)
+			: credentialResolver.resolveActiveCredential(tenantCode, platformCode);
 		if (!resolved.isVerified()) {
 			String reason = resolved.rejectionReason() != null ? resolved.rejectionReason() : "auth_failed";
 			return VerificationResult.rejected(reason, resolved.tenantId());
