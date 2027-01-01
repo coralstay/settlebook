@@ -2,10 +2,10 @@
   "schema_version": 1,
   "title": "이 시스템이 고장나는 순간 — 주간 LLM 적대적 카오스 분석",
   "execution_status": "BASELINE_VERIFIED",
-  "generated_at_utc": "2027-01-01T09:10:57Z",
-  "report_date_utc": "2027-01-01",
+  "generated_at_utc": "2027-01-02T02:20:00Z",
+  "report_date_utc": "2027-01-02",
   "head_sha": "632f26976770",
-  "fitness_catalog_sha256": "001b5c26ad9d5ecd6f61b678fac9539fb8540add3a6c37ba0b875e265a40db96",
+  "fitness_catalog_sha256": "08980fe895992bd1dd54342dfac33097edd3f956ab917831be8809d90be7b099",
   "blast_radius_guard": {
     "environment": "local-readonly",
     "prod_write_forbidden": true,
@@ -340,5 +340,5 @@
       "issue_eligible": false
     }
   ],
-  "report_sha256": "04d8673fb202ef374f1e2a59988f594e0b690fefea73346f3d5819c0e9ddd9b0"
+  "report_sha256": "c369dc5ea5c052195f3d51183baacf71f5a61e02e21f11f2a30e1dfaf5f63c17"
 }

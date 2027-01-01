@@ -17,9 +17,9 @@ updated_date: '2027-01-02'
 
 - **실행 상태**: `BASELINE_VERIFIED`
 - **프로바이더 / 모델**: `offline_baseline` / `none` (Explicit offline_baseline mode requested)
-- **기준 커밋 (`HEAD`)**: `632f26976770` · **생성 시각 (UTC)**: `2027-01-01T09:10:57Z`
+- **기준 커밋 (`HEAD`)**: `632f26976770` · **생성 시각 (UTC)**: `2027-01-02T02:20:00Z`
 - **위험 범위 가드 (`blast_radius_guard`)**: `environment=local-readonly`, `prod_write_forbidden=True`
-- **피트니스 카탈로그 SHA-256**: `001b5c26ad9d5ecd` · **리포트 SHA-256**: `04d8673fb202ef37`
+- **피트니스 카탈로그 SHA-256**: `08980fe895992bd1` · **리포트 SHA-256**: `c369dc5ea5c05219`
 
 ## 1. 근거 검증 및 이슈 승격 요약
 
