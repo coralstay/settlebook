@@ -5,7 +5,7 @@
   "generated_at_utc": "2027-01-01T09:10:57Z",
   "report_date_utc": "2027-01-01",
   "head_sha": "632f26976770",
-  "fitness_catalog_sha256": "1d4cddef4846e72d3ff70d9214b25f6c2cadd0abb0167ef9be4939abe63c4cad",
+  "fitness_catalog_sha256": "001b5c26ad9d5ecd6f61b678fac9539fb8540add3a6c37ba0b875e265a40db96",
   "blast_radius_guard": {
     "environment": "local-readonly",
     "prod_write_forbidden": true,
@@ -95,11 +95,10 @@
       ],
       "existing_fitness_function_ids": [
         "FF-FIN-04",
-        "FF-FORMAL-01",
-        "FF-FORMAL-03"
+        "FF-FORMAL-01"
       ],
       "failure_trigger_sequence": "settlement_adjustment_require_dual_approval=true 활성화 시 단일 TENANT_ADMIN이 GET /api/v1/admin/users로 타 관리자 UUID를 조회해 요청 본문 approverUserId에 기재하면 제2 행위자 인증 없이 DUAL_APPROVED로 회계 마감 해제·수동 보정이 커밋됨.",
-      "why_existing_gates_miss": "기존 Z3/TLA+/단위 테스트는 actorUserId != approverUserId와 역할 조건만 검증하며, 제2 승인자의 별도 인증 세션을 요구하는 2단계 Maker-Checker 영속 상태 머신을 검증하지 않음.",
+      "why_existing_gates_miss": "기존 Z3/단위 테스트는 actorUserId != approverUserId와 역할 조건만 검증하며, 제2 승인자의 별도 인증 세션을 요구하는 2단계 Maker-Checker 영속 상태 머신을 검증하지 않음.",
       "recommended_regression_test": "accounting_approval_requests(PENDING_APPROVAL -> APPROVED/REJECTED/EXPIRED) 2단계 Maker-Checker 테이블 및 별도 Checker JWT 승인 엔드포인트 도입 후, 단일 토큰 approverUserId 자체 선언 거부 통합 테스트 추가.",
       "issue_eligible": true
     },
@@ -162,11 +161,10 @@
       ],
       "existing_fitness_function_ids": [
         "FF-FIN-09",
-        "FF-FORMAL-02",
         "FF-INFRA-06"
       ],
       "failure_trigger_sequence": "일별 합산 전표 15건 생성 또는 ERP 콜드스타트/10초 503 순단 시 인라인 1.5초 예산이 소진되어 잔여 아웃박스가 PENDING/FAILED(30초 백오프)로 남고, 서버리스에 주기 드레인 스케줄러가 없어 추가 요청이 없으면 5분 유예 후 대사 MISMATCHED·기간 마감 차단 발생 가능.",
-      "why_existing_gates_miss": "TLA+ 모델은 백그라운드 워커 약공정성(weak fairness)을 가정하고, 통합 테스트는 테스트 스레드가 명시적으로 relayPendingForTenant()를 재호출함.",
+      "why_existing_gates_miss": "기존 통합 테스트는 테스트 스레드가 명시적으로 relayPendingForTenant()를 재호출하므로 서버리스 인라인 1.5초 예산 초과 후 주기 스케줄러 부재로 잔여 행이 고착되는 경로를 재현하지 않음.",
       "recommended_regression_test": "예산 초과/지연 잔여 행 발생 시 Pub/Sub 푸시 또는 synthetic-traffic.yml 6시간 주기 유지보수 드레인 연동 및 ServerlessInlineOutboxListener 15건 초과 수렴 테스트 추가.",
       "issue_eligible": true
     },
@@ -342,5 +340,5 @@
       "issue_eligible": false
     }
   ],
-  "report_sha256": "338e5794b3b7178116d1a1b861470aaf33bbae48b89b86c5ab335e9489d8a998"
+  "report_sha256": "04d8673fb202ef374f1e2a59988f594e0b690fefea73346f3d5819c0e9ddd9b0"
 }

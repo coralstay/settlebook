@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2027-01-01'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # 이 시스템이 고장나는 순간 — 주간 대규모 언어 모델(LLM) 적대적 카오스 분석 리포트
@@ -19,7 +19,7 @@ updated_date: '2027-01-01'
 - **프로바이더 / 모델**: `offline_baseline` / `none` (Explicit offline_baseline mode requested)
 - **기준 커밋 (`HEAD`)**: `632f26976770` · **생성 시각 (UTC)**: `2027-01-01T09:10:57Z`
 - **위험 범위 가드 (`blast_radius_guard`)**: `environment=local-readonly`, `prod_write_forbidden=True`
-- **피트니스 카탈로그 SHA-256**: `1d4cddef4846e72d` · **리포트 SHA-256**: `338e5794b3b71781`
+- **피트니스 카탈로그 SHA-256**: `001b5c26ad9d5ecd` · **리포트 SHA-256**: `04d8673fb202ef37`
 
 ## 1. 근거 검증 및 이슈 승격 요약
 
@@ -36,9 +36,9 @@ updated_date: '2027-01-01'
 | ID | 심각도 | 페르소나 | 근거 검증 | 상태 | 이슈 대상 | 제목 | 대상 코드 · 기존 FF |
 | :--- | :---: | :--- | :---: | :---: | :---: | :--- | :--- |
 | `LLM-BREAK-01` | `CRITICAL` | `auth-tenant-proxy-bypass` | `GROUNDED` | `MITIGATED_BY_TEST` | `NO` | 무상태 Pub/Sub 엣지 웹훅 라우트의 비인증 플러딩으로 ApiRateLimitFilter 우회·HikariCP pool=4 고갈 위험 | `route.ts#L44-L95`, `webhook-edge-rate-limit.ts#L1-L144`, `BufferedWebhookConsumerService.java#L100-L175` / `FF-CHAOS-03`, `FF-CONC-02`, `FF-SEC-01` |
-| `LLM-BREAK-02` | `CRITICAL` | `settlement-ledger-corruptor` | `GROUNDED` | `UNVERIFIED_HYPOTHESIS` | `YES` | 2인 교차 승인(DUAL_APPROVED)이 요청 본문의 자기 선언 approverUserId UUID만으로 통과되는 단일 요청 위조 취약점 | `AccountingApprovalPolicy.java#L48-L66`, `AccountingPeriodRules.java#L65-L85`, `AccountingController.java#L83-L165` / `FF-FIN-04`, `FF-FORMAL-01`, `FF-FORMAL-03` |
+| `LLM-BREAK-02` | `CRITICAL` | `settlement-ledger-corruptor` | `GROUNDED` | `UNVERIFIED_HYPOTHESIS` | `YES` | 2인 교차 승인(DUAL_APPROVED)이 요청 본문의 자기 선언 approverUserId UUID만으로 통과되는 단일 요청 위조 취약점 | `AccountingApprovalPolicy.java#L48-L66`, `AccountingPeriodRules.java#L65-L85`, `AccountingController.java#L83-L165` / `FF-FIN-04`, `FF-FORMAL-01` |
 | `LLM-BREAK-03` | `HIGH` | `settlement-ledger-corruptor` | `GROUNDED` | `MITIGATED_BY_TEST` | `NO` | 원거리 미래 영업일(2030~2035) 수동 보정 입력으로 공유 DB *_default 불변 파티션 영구 독성화 위험 | `ContractGuards.java#L83-L120`, `ManualAdjustmentService.java#L85-L110` / `FF-FIN-03`, `FF-PERF-01`, `FF-SEC-03` |
-| `LLM-BREAK-04` | `HIGH` | `db-cache-cascade-breaker` | `GROUNDED` | `UNVERIFIED_HYPOTHESIS` | `YES` | Cloud Run 서버리스(scheduling.enabled=false, 1.5초 인라인 예산)에서 ERP 콜드스타트·10건 초과 배치 시 아웃박스·전표 영구 고착 위험 | `application-serverless.yaml#L25-L47`, `ServerlessInlineOutboxListener.java#L36-L89`, `OutboxRelayWorker.java#L45-L100` / `FF-FIN-09`, `FF-FORMAL-02`, `FF-INFRA-06` |
+| `LLM-BREAK-04` | `HIGH` | `db-cache-cascade-breaker` | `GROUNDED` | `UNVERIFIED_HYPOTHESIS` | `YES` | Cloud Run 서버리스(scheduling.enabled=false, 1.5초 인라인 예산)에서 ERP 콜드스타트·10건 초과 배치 시 아웃박스·전표 영구 고착 위험 | `application-serverless.yaml#L25-L47`, `ServerlessInlineOutboxListener.java#L36-L89`, `OutboxRelayWorker.java#L45-L100` / `FF-FIN-09`, `FF-INFRA-06` |
 | `LLM-BREAK-05` | `HIGH` | `db-cache-cascade-breaker` | `GROUNDED` | `MITIGATED_BY_TEST` | `NO` | Tier 1/2 다중 인스턴스 Valkey 순단 중 회계 기간 재개방 시 타 인스턴스(pod-b)가 최대 1,035초간 구 마감 리포트를 서빙하는 스플릿 브레인 | `ClosedMonthSummaryService.java#L150-L180`, `TwoTierCacheService.java#L125-L155`, `CentralValkeyGenerationCoordinator.java#L51-L110` / `FF-ARCH-04`, `FF-CHAOS-01` |
 | `LLM-BREAK-06` | `HIGH` | `auth-tenant-proxy-bypass` | `GROUNDED` | `MITIGATED_BY_TEST` | `NO` | Cloud SQL 비슈퍼유저 권한 경계에서 V22 NOSUPERUSER 실패(42501)가 동일 블록 내 settlebook_app 역할 타임아웃 설정 3종을 삼키는 결함 | `V22__pg_scale_indexes_partition_poison_guard_and_role_hardening.sql#L22-L42`, `V24__decouple_role_timeouts_from_superuser_alter.sql#L1-L50`, `InfrastructureAndScaleCycle3IntegrationTest.java#L80-L160` / `FF-DB-01`, `FF-SEC-03` |
 | `LLM-BREAK-07` | `HIGH` | `frontend-contract-racer` | `GROUNDED` | `MITIGATED_BY_TEST` | `NO` | SUPER_ADMIN 테넌트 전환 시 금융 콘솔 7종 훅의 초기 400 및 교차 테넌트 오기입 가설 (레이아웃 키 리마운트 사전 차단 확인) | `authenticated-console-chrome.tsx#L45-L145`, `tenant-switcher.tsx#L25-L55` / `FF-FE-06`, `FF-FE-11` |
@@ -56,7 +56,7 @@ updated_date: '2027-01-01'
 
 - **심각도 / 근거 / 상태**: `CRITICAL` · `GROUNDED` · `UNVERIFIED_HYPOTHESIS`
 - **유발 시퀀스**: settlement_adjustment_require_dual_approval=true 활성화 시 단일 TENANT_ADMIN이 GET /api/v1/admin/users로 타 관리자 UUID를 조회해 요청 본문 approverUserId에 기재하면 제2 행위자 인증 없이 DUAL_APPROVED로 회계 마감 해제·수동 보정이 커밋됨.
-- **기존 피트니스 함수 사각지대**: 기존 Z3/TLA+/단위 테스트는 actorUserId != approverUserId와 역할 조건만 검증하며, 제2 승인자의 별도 인증 세션을 요구하는 2단계 Maker-Checker 영속 상태 머신을 검증하지 않음.
+- **기존 피트니스 함수 사각지대**: 기존 Z3/단위 테스트는 actorUserId != approverUserId와 역할 조건만 검증하며, 제2 승인자의 별도 인증 세션을 요구하는 2단계 Maker-Checker 영속 상태 머신을 검증하지 않음.
 - **권장 회귀 테스트 및 조치**: accounting_approval_requests(PENDING_APPROVAL -> APPROVED/REJECTED/EXPIRED) 2단계 Maker-Checker 테이블 및 별도 Checker JWT 승인 엔드포인트 도입 후, 단일 토큰 approverUserId 자체 선언 거부 통합 테스트 추가.
 
 ### LLM-BREAK-03. 원거리 미래 영업일(2030~2035) 수동 보정 입력으로 공유 DB *_default 불변 파티션 영구 독성화 위험
@@ -70,7 +70,7 @@ updated_date: '2027-01-01'
 
 - **심각도 / 근거 / 상태**: `HIGH` · `GROUNDED` · `UNVERIFIED_HYPOTHESIS`
 - **유발 시퀀스**: 일별 합산 전표 15건 생성 또는 ERP 콜드스타트/10초 503 순단 시 인라인 1.5초 예산이 소진되어 잔여 아웃박스가 PENDING/FAILED(30초 백오프)로 남고, 서버리스에 주기 드레인 스케줄러가 없어 추가 요청이 없으면 5분 유예 후 대사 MISMATCHED·기간 마감 차단 발생 가능.
-- **기존 피트니스 함수 사각지대**: TLA+ 모델은 백그라운드 워커 약공정성(weak fairness)을 가정하고, 통합 테스트는 테스트 스레드가 명시적으로 relayPendingForTenant()를 재호출함.
+- **기존 피트니스 함수 사각지대**: 기존 통합 테스트는 테스트 스레드가 명시적으로 relayPendingForTenant()를 재호출하므로 서버리스 인라인 1.5초 예산 초과 후 주기 스케줄러 부재로 잔여 행이 고착되는 경로를 재현하지 않음.
 - **권장 회귀 테스트 및 조치**: 예산 초과/지연 잔여 행 발생 시 Pub/Sub 푸시 또는 synthetic-traffic.yml 6시간 주기 유지보수 드레인 연동 및 ServerlessInlineOutboxListener 15건 초과 수렴 테스트 추가.
 
 ### LLM-BREAK-05. Tier 1/2 다중 인스턴스 Valkey 순단 중 회계 기간 재개방 시 타 인스턴스(pod-b)가 최대 1,035초간 구 마감 리포트를 서빙하는 스플릿 브레인
