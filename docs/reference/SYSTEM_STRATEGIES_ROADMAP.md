@@ -121,7 +121,7 @@ flowchart LR
   - `TIERED_PROGRESSIVE` `stores` 행 `FOR NO KEY UPDATE`, `REPEATABLE READ` 대사 스냅샷, 아웃박스 `FOR UPDATE SKIP LOCKED`, 낙관적 잠금 `@Version`은 구현되어 있다.
   - **공백**: ① `HikariCP pool=4` 환경에서 `REQUIRES_NEW` 중첩 트랜잭션이 외부 트랜잭션 커넥션을 잡은 채 두 번째 커넥션을 대기하는 풀 자기 교착 전수 감사 미완료, ② Java 25 가상 스레드에서 `synchronized` 내부 입출력으로 인한 캐리어 스레드 고정(Pinning) 실측 미완료, ③ 다중 테이블 잠금 획득 전역 순서 불변식(Lock Ordering Contract) 문서화 및 교착 재시도 정책 분리 미완료.
 - **추후 작업 백로그**:
-  - `docs/specs/CONCURRENCY_AND_LOCKING_STRATEGY.md` 작성: 트랜잭션 경계별 격리 수준, 잠금 획득 순서(`tenant -> accounting_period -> store -> order -> outbox`), `lock_timeout` · `statement_timeout` 예산 표 고정.
+  - `docs/specs/CONCURRENCY_AND_LOCKING_STRATEGY.md` (추후 작성 예정 -> PR `#119`에서 정본 작성): 트랜잭션 경계별 격리 수준, 잠금 획득 순서(`tenant -> accounting_period -> store -> order -> outbox`), `lock_timeout` · `statement_timeout` 예산 표 고정.
   - `REQUIRES_NEW` 전수 조사 및 `pool=4` 동시 요청 자기 교착 반례 테스트 추가.
   - `-Djdk.tracePinnedThreads=full` 부하 실행으로 가상 스레드 고정 `0건` 검증 게이트 도입.
 - **1차 참고 문헌**: Martin Kleppmann *Designing Data-Intensive Applications (DDIA)* Ch. 7 (Transactions), PostgreSQL 18 공식 문서 *Concurrency Control (Ch. 13)*, *Java Concurrency in Practice*.
@@ -136,7 +136,7 @@ flowchart LR
   - `Idempotency-Key`, `ON CONFLICT DO NOTHING`, 외부 정본 3자 대사, `Read-Before-Retry` 패턴은 적용되어 있다.
   - **공백**: ① 승인 이벤트보다 취소·환불 이벤트가 선도착했을 때 보류 큐(Holding Buffer) 또는 단조 상태 머신(Monotonic State Machine) 수렴 규약 미정비, ② 멱등 키 저장소의 보관 기간(TTL)·페이로드 해시 불일치(`422/409`) 거절 규칙과 주기적 정리 작업 부재, ③ 영구 실패 아웃박스 독성 메시지(Poison Pill) 격리(Dead-Letter Queue)와 운영자 수동 재처리(Replay) 감사 로그 표준 미완성.
 - **추후 작업 백로그**:
-  - `docs/specs/IDEMPOTENCY_AND_EVENT_CONVERGENCE_STRATEGY.md` 작성: 상태 전이 다이어그램, 역순 이벤트 처리 규칙, 멱등 키 수명주기, `Read-Before-Retry` 계약 명세.
+  - `docs/specs/IDEMPOTENCY_AND_EVENT_CONVERGENCE_STRATEGY.md` (추후 작성 예정 -> PR `#119`에서 정본 작성): 상태 전이 다이어그램, 역순 이벤트 처리 규칙, 멱등 키 수명주기, `Read-Before-Retry` 계약 명세.
   - 동일 주문에 대한 `[승인, 부분환불A, 부분환불B, 전체취소, 중복재전송]` 모든 순열(Permutation)을 주입해 최종 원장 합계 `0 KRW`·순정산액 일치를 검증하는 반례 테스트 추가.
 - **1차 참고 문헌**: *Stripe Idempotent Requests* (`references/docs/caching-strategy/`), *Adyen Idempotency*, *RFC 9110 §9.2.2*, *Enterprise Integration Patterns* (Idempotent Receiver · Dead Letter Channel).
 
@@ -150,7 +150,7 @@ flowchart LR
   - `ApiRateLimitFilter`, `Cloud Armor`, `InFlightReadCoalescer`, `Resilience4j` 회로 차단기/벌크헤드, `connection-timeout=1,000 ms` + 읽기 `statement_timeout=1,000 ms` -> `503 Retry-After: 2`가 구현되어 있다.
   - **공백**: ① `ApiRateLimitFilter`가 단일 인스턴스 인메모리 버킷이라 `Cloud Run` 다중 인스턴스(`N`대)에서 허용량이 `N`배로 팽창하며, 신뢰 프록시 헤더(`X-Forwarded-For`) 경계 검증이 취약할 수 있음, ② 중요도별 부하 차단(예: 웹훅 원장 쓰기 최우선 보존 vs 대시보드·실험실 조회 우선 차단) 부재, ③ `connection-timeout=1,000 ms` 변경 이후 `k6` 쓰기 폭주(`pool=4`, `20 -> 200 RPS`) 재실측 미수행, ④ 클라이언트의 지터(Jitter) 없는 동시 재시도 폭풍 차단 규약 미정리.
 - **추후 작업 백로그**:
-  - `docs/specs/OVERLOAD_AND_RESILIENCE_STRATEGY.md` 작성: 계층별 타임아웃 예산 합산표(`Client > Proxy > API > Pool + Query`), 중요도 등급(`Critical / Standard / Sheddable`) 부하 차단 규칙, `Tier 1` 분산 속도 제한(Valkey 슬라이딩 윈도 또는 Cloud Armor 규칙) 설계.
+  - `docs/specs/OVERLOAD_AND_RESILIENCE_STRATEGY.md` (추후 작성 예정 -> PR `#119`에서 정본 작성): 계층별 타임아웃 예산 합산표(`Client > Proxy > API > Pool + Query`), 중요도 등급(`Critical / Standard / Sheddable`) 부하 차단 규칙, `Tier 1` 분산 속도 제한(Valkey 슬라이딩 윈도 또는 Cloud Armor 규칙) 설계.
   - `pool=4` + `connection-timeout=1,000 ms` 조합 `k6` 쓰기·혼합·캐시 4종 재측정 및 적정 커넥션 예산 재조정.
 - **1차 참고 문헌**: *Google SRE Book Ch. 21 (Handling Overload)*, *Google SRE Book Ch. 22 (Addressing Cascading Failures)*, *AWS Builders' Library — Timeouts, Retries, and Backoff with Jitter*, *Release It! 2nd Ed.* (Stability Patterns).
 
@@ -164,7 +164,7 @@ flowchart LR
   - Terraform `cloudsql.tf`에 `Tier 2` `postgres_read_pool` 리소스가 선언되어 있으나, 애플리케이션 `DataSource` 라우팅(`AbstractRoutingDataSource` 또는 전용 읽기 풀)이 연결되지 않아 실제 트래픽이 읽기 풀로 흐르지 않는다.
   - `DDIA Ch. 12`의 적시성(Timeliness: 조회·리포트)과 무결성(Integrity: 원장·대사·마감) 경계에 따른 엔드포인트별 Primary 강제 vs Read Pool 허용 매트릭스가 코드로 강제되지 않았다.
 - **추후 작업 백로그**:
-  - `docs/specs/DATA_CONSISTENCY_AND_READ_WRITE_SPLIT_STRATEGY.md` 작성: 엔드포인트별 일관성 등급(`Strong/Primary`, `Session Read-Your-Writes`, `Bounded Stale Read Pool`), 복제 지연 임계치 초과 시 Primary 자동 폴백 규칙.
+  - `docs/specs/DATA_CONSISTENCY_AND_READ_WRITE_SPLIT_STRATEGY.md` (추후 작성 예정): 엔드포인트별 일관성 등급(`Strong/Primary`, `Session Read-Your-Writes`, `Bounded Stale Read Pool`), 복제 지연 임계치 초과 시 Primary 자동 폴백 규칙.
   - 쓰기 트랜잭션 직후 테넌트/세션 단위로 일정 창(예: `3~5초`) 또는 LSN(Log Sequence Number) 추적으로 Primary 고정 라우팅 구현 및 통합 테스트 검증.
 - **1차 참고 문헌**: *DDIA* Ch. 5 (Replication — Reading Your Own Writes, Monotonic Reads) · Ch. 12 (Timeliness vs Integrity), Google Cloud SQL *Enterprise Plus Read Pools* 공식 문서.
 
@@ -175,10 +175,10 @@ flowchart LR
 - **왜 필요한가**: 정산 원장·웹훅 원문·감사 로그는 상법·국세기본법상 5~10년 보존 의무가 있어 무한 증가한다. 파티션 사전 생성 누락은 월초 첫 주문 실패로 직결되고, 잠금을 유발하는 스키마 변경(`ALTER TABLE` 배타 잠금)은 무중단 배포 중 장애를 일으킨다.
 - **관통 계층**: `L4 Flyway 마이그레이션·보존 배치` -> `L5 Cloud Storage Archive(콜드 저장소)` -> `L6 PostgreSQL 18 월별 RANGE 파티션·Autovacuum`.
 - **현재 상태와 공백**:
-  - `V9` 월별 `RANGE` 파티셔닝과 `scripts/sql_migration_guard.py` 기본 정적 가드가 존재한다.
+  - `V9` 월별 `RANGE` 파티셔닝과 `canary-rollout-lab` 고정 엔진 `sql_migration_guard.py`(`make sql-guard`) 기본 정적 가드가 존재한다.
   - **공백**: ① 미래 3~6개월 파티션을 자동 사전 생성하고 누락 시 경보를 울리는 자동화 스케줄러 부재, ② 보존 기한 경과 파티션을 `DETACH PARTITION CONCURRENTLY`로 분리해 무결성 해시(`SHA-256`)와 함께 `GCS Archive`로 이관하는 아카이브 파이프라인 미구현, ③ 대형 테이블 `Autovacuum` 튜닝·데드 튜플 비율·트랜잭션 ID 소진(Wraparound) 모니터링 지표 부재, ④ 확장-수축(Expand-Contract) 3단계 무중단 마이그레이션 규약과 `N-1` 구버전 앱 호환 검증 미자동화.
 - **추후 작업 백로그**:
-  - `docs/specs/STORAGE_LIFECYCLE_AND_SCHEMA_EVOLUTION_STRATEGY.md` 작성: 데이터 분류별 핫(Hot 13개월)/웜(Warm 3년)/콜드(Cold 10년) 보존 정책, 월별 파티션 자동 관리 설계, 확장-수축 체크리스트.
+  - `docs/specs/STORAGE_LIFECYCLE_AND_SCHEMA_EVOLUTION_STRATEGY.md` (추후 작성 예정): 데이터 분류별 핫(Hot 13개월)/웜(Warm 3년)/콜드(Cold 10년) 보존 정책, 월별 파티션 자동 관리 설계, 확장-수축 체크리스트.
   - `sql_migration_guard.py` 강화: `NOT VALID` 없는 외래키·체크 제약 추가, `CONCURRENTLY` 없는 인덱스 생성, 기본값 없는 비널(`NOT NULL`) 열 추가 등 잠금 유발 DDL 정적 차단.
 - **1차 참고 문헌**: PostgreSQL 18 공식 문서 *Table Partitioning (§5.12)* · *Routine Vacuuming (§24.1)*, Pramod Sadalage & Scott Ambler *Refactoring Databases*, *Cloud Native Patterns*.
 
@@ -192,7 +192,7 @@ flowchart LR
   - `PostgreSQL FORCE RLS`, `TenantTransactionExecutor`, 테넌트 네임스페이스 캐시 키, 테넌트 격리 통합 테스트가 구현되어 있다.
   - **공백**: ① 모든 JDBC/JPA/jOOQ 진입점이 반드시 `TenantTransactionExecutor`를 경유하도록 강제하는 `ArchUnit` 및 DB 롤 권한(`NOBYPASSRLS`) 이중 검증 점검 필요, ② 테넌트별 동시 실행 수·속도 제한·캐시 바이트 공정 할당(Per-Tenant Fair Queuing / Quota) 미구현, ③ 테넌트 온보딩/일시 정지/해지 오프보딩(전체 데이터 아카이브 내보내기 + 개인정보 파기 증명) 워크플로 미정비.
 - **추후 작업 백로그**:
-  - `docs/specs/MULTI_TENANT_ISOLATION_STRATEGY.md` 작성: 풀(Pool) 모델에서 대형 엔터프라이즈 테넌트용 브리지/사일로(Silo) 승격 기준, 테넌트 공정 쿼터 설계, 오프보딩 파기 절차.
+  - `docs/specs/MULTI_TENANT_ISOLATION_STRATEGY.md` (추후 작성 예정): 풀(Pool) 모델에서 대형 엔터프라이즈 테넌트용 브리지/사일로(Silo) 승격 기준, 테넌트 공정 쿼터 설계, 오프보딩 파기 절차.
   - 테넌트 A에 `200 RPS` 폭주를 주입하는 동안 테넌트 B의 `p95` 지연과 성공률이 SLO 이내로 유지되는지 확인하는 시끄러운 이웃(Noisy Neighbor) `k6` 시나리오 추가.
 - **1차 참고 문헌**: *SaaS Architecture Patterns* (AWS SaaS Factory — Silo/Pool/Bridge & Tenant Isolation), PostgreSQL 18 *Row Security Policies (§5.9)*.
 
@@ -206,7 +206,7 @@ flowchart LR
   - `RS256` 다중 `JWKS`, `TOTP` 2단계 인증, `AES-256-GCM` 웹훅 비밀 암호화, `CSP Nonce`, `OWASP` 감사 조치 6건이 반영되어 있다.
   - **공백**: ① `Tier 1/2` HTTPS 로드 밸런서 활성 시 `settlebook-web` `ingress`가 `INGRESS_TRAFFIC_ALL`로 열려 있으면 `*.run.app` 직접 호출로 `Cloud Armor` 우회 가능, ② `AES-256-GCM` 데이터 암호화 키·웹훅 `HMAC` 시크릿·`JWT` 서명 키의 무중단 이중 키 회전(Dual-Key Rotation) 및 재암호화(Re-encryption) 검증 절차 미완성, ③ 비밀번호 변경·권한 강등·계정 탈취 시 기존 액세스/리프레시 토큰 즉시 무효화(Revocation) 경계 점검 필요, ④ 비인증·관리자 엔드포인트 전체의 인가 경계 적대적 검증 루프 필요.
 - **추후 작업 백로그**:
-  - `docs/specs/ZERO_TRUST_SECURITY_AND_KEY_ROTATION_STRATEGY.md` 작성: 네트워크 인그레스 경계, 모든 비밀·키별 회전 주기·이중 유효 창·폐기 절차, 세션 철회 모델, 개인정보 수집·마스킹·파기 표.
+  - `docs/specs/ZERO_TRUST_SECURITY_AND_KEY_ROTATION_STRATEGY.md` (추후 작성 예정): 네트워크 인그레스 경계, 모든 비밀·키별 회전 주기·이중 유효 창·폐기 절차, 세션 철회 모델, 개인정보 수집·마스킹·파기 표.
   - `Tier 1/2` 조건부 `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER` 적용 및 Terraform 테스트 추가, `HMAC`/`AES-GCM`/`JWKS` 이중 키 회전 자동 통합 테스트 구현.
 - **1차 참고 문헌**: *NIST SP 800-207 (Zero Trust Architecture)*, *NIST SP 800-57 (Key Management)*, *OWASP ASVS v4.0.3*, *OWASP API Security Top 10:2023*, *KISA 제로트러스트 가이드라인 2.0* (`references/docs/`).
 
@@ -220,7 +220,7 @@ flowchart LR
   - [DEPLOYMENT_STRATEGY.md](../specs/DEPLOYMENT_STRATEGY.md)에 3계층 카나리(`1% -> 5% -> 25% -> 50%`), 자동 워치독, 블루-그린 전환, 10~20초 `prev-stable` 롤백이 정립되어 있다.
   - **공백**: ① 배포 후 직전 리비전(`N-1`)으로 즉시 롤백해도 최신 Flyway 스키마(`N`)에서 깨지지 않음을 검증하는 CI 호환성 테스트 부재, ② `OpenFeature` 실험/기능 플래그의 소유자·만료일·자동 부채 경보(Stale Flag Cleanup) 규칙 부재, ③ 프론트엔드 신규 배포 직후 구버전 브라우저 탭이 구 청크(Chunk)를 요청할 때의 복구 UX(`ChunkLoadError` 대응) 검증 필요.
 - **추후 작업 백로그**:
-  - `docs/specs/DEPLOYMENT_STRATEGY.md` 보강 또는 `docs/specs/PROGRESSIVE_DELIVERY_AND_FLAG_LIFECYCLE.md` 분리: `N-1` 롤백 호환성 검증 단계, 플래그 수명주기(생성 -> 실험 -> 승격 -> 코드 정리 30일 상한) 정책 추가.
+  - `docs/specs/DEPLOYMENT_STRATEGY.md` 보강 또는 `docs/specs/PROGRESSIVE_DELIVERY_AND_FLAG_LIFECYCLE.md` (추후 작성 예정): `N-1` 롤백 호환성 검증 단계, 플래그 수명주기(생성 -> 실험 -> 승격 -> 코드 정리 30일 상한) 정책 추가.
 - **1차 참고 문헌**: Martin Fowler *Feature Toggles*, *Continuous Delivery* (Jez Humble & David Farley), *Accelerate* (DORA).
 
 ---
@@ -233,7 +233,7 @@ flowchart LR
   - 3대 캐시/용량 제어 지표(`cache_fallthrough_ratio`, `db_saturation`, `shed_rate`), [SRE_OPERATIONS_STANDARD.md](SRE_OPERATIONS_STANDARD.md), `Cloud Monitoring` 경보가 구축되어 있다.
   - **공백**: ① 브라우저(`L1`) -> Next.js(`L3`) -> API(`L4`) -> Outbox 비동기 재시도 -> 외부 시뮬레이터(`L5`)까지 단일 `W3C traceparent`로 이어지는 종단간 추적 회귀 테스트 미완료, ② `Google SRE Workbook Ch. 5` 기반 2창 다중 소진율 경보(Fast Burn 1h/5m Page + Slow Burn 6h/30m Ticket)의 Terraform 완전 구현 여부 점검 필요, ③ 구조화 로그에서 개인정보·토큰·웹훅 서명이 절대 출력되지 않음을 검증하는 자동 테스트 보강, ④ 고카디널리티(High-Cardinality) 라벨(예: `orderId`를 메트릭 태그에 넣는 실수) 정적 차단 필요.
 - **추후 작업 백로그**:
-  - `docs/specs/OBSERVABILITY_AND_ALERTING_STRATEGY.md` 작성: 메트릭 카디널리티 예산, `W3C Trace Context` 전파 계약, 경보 심각도별 호출(Page) vs 티켓(Ticket) 기준, 로그 보존·샘플링 비용 모델.
+  - `docs/specs/OBSERVABILITY_AND_ALERTING_STRATEGY.md` (추후 작성 예정): 메트릭 카디널리티 예산, `W3C Trace Context` 전파 계약, 경보 심각도별 호출(Page) vs 티켓(Ticket) 기준, 로그 보존·샘플링 비용 모델.
   - 로그 민감정보 마스킹 자동 검증 및 `traceId` 종단간 전파 통합 테스트 추가.
 - **1차 참고 문헌**: *Google SRE Workbook Ch. 5 (Alerting on SLOs)*, Charity Majors et al. *Observability Engineering*, *W3C Trace Context Specification*, *OpenTelemetry Semantic Conventions*.
 
@@ -260,7 +260,7 @@ flowchart LR
   - `capacity_tier` (`tier0/1/2`), `scripts/evaluate_capacity_tier.py`(히스테리시스 기반 양방향 승격/강등 판정기), `infra/terraform/check_cost_guardrails.py`, `Infracost` 연동이 구현되어 있다.
   - **공백**: ① 주문 1,000건당·활성 테넌트 1곳당 단위 인프라 원가(Unit Economics) 산출 모델 부재, ② `Cloud Logging`·`Cloud Trace`·`NAT/Egress` 숨은 비용 상한선 및 알림 정책 미정비, ③ `evaluate_capacity_tier.py`를 실제 `Cloud Monitoring` 시계열 조회와 연결해 주간 용량-비용 리포트를 자동 생성하는 파이프라인 미연결.
 - **추후 작업 백로그**:
-  - `docs/specs/FINOPS_AND_ELASTIC_CAPACITY_STRATEGY.md` 작성: 단위 원가 공식, Fast Loop(초~분) vs Slow Loop(시간~일) 거버넌스, 숨은 클라우드 비용 차단 체크리스트.
+  - `docs/specs/FINOPS_AND_ELASTIC_CAPACITY_STRATEGY.md` (추후 작성 예정): 단위 원가 공식, Fast Loop(초~분) vs Slow Loop(시간~일) 거버넌스, 숨은 클라우드 비용 차단 체크리스트.
   - `ops-reports` 주간 리포트에 `evaluate_capacity_tier.py` 판정 결과와 단위 원가 추세 포함.
 - **1차 참고 문헌**: *Cloud FinOps 2nd Ed.* (J.R. Storment & Mike Fuller), *FinOps Foundation Framework*, *Google Cloud Architecture Framework — Cost Optimization*.
 
@@ -274,8 +274,8 @@ flowchart LR
   - `OpenAPI 3.1` 계약 스냅샷(`DtoContractGuardTest`), `RFC 9457 Problem Details`, 키셋 페이지네이션, CSV 전용 스트리밍 읽기(`15,000 ms`) 및 수식 주입 방어가 구현되어 있다.
   - **공백**: ① PR 단계에서 기존 `OpenAPI` 대비 하위 호환성 파괴(필드 삭제·타입 변경·필수 조건 강화)를 자동 탐지하는 Breaking Change Diff 게이트 부재, ② 대량 정산서/CSV 추출을 비동기 작업(`202 Accepted` -> 작업 상태 폴링 -> 만료 서명 URL 다운로드)으로 전환하는 패턴 미구현, ③ 향후 가맹점·외부 ERP로 나가는 아웃바운드 웹훅의 서명·재시도·구독 해지 표준 미정비.
 - **추후 작업 백로그**:
-  - `docs/specs/API_EVOLUTION_AND_ASYNC_JOBS_STRATEGY.md` 작성: 버전 정책(Additive-Only 우선 vs `/v2` 분기 기준), 장시간 작업 비동기 계약(`202` + `Location` + `Retry-After`), 대량 내보내기 아키텍처.
-  - `OpenAPI` 호환성 검사 스크립트 추가 및 대량 내보내기 비동기 프로토타입 설계.
+  - `docs/specs/API_EVOLUTION_AND_ASYNC_JOBS_STRATEGY.md` (추후 작성 예정): 버전 정책(Additive-Only 우선 vs `/v2` 분기 기준), 장시간 작업 비동기 계약(`202` + `Location` + `Retry-After`), 대량 내보내기 아키텍처.
+  - `scripts/check_openapi_compat.py` OpenAPI 3.1 하위 호환성 Diff 게이트 적용 완료; 대량 내보내기 비동기 프로토타입 설계 예정.
 - **1차 참고 문헌**: *Google AIP (API Improvement Proposals — AIP-151 Long-Running Operations, AIP-158 Pagination, AIP-180 Backwards Compatibility)*, *RFC 9457*, *Stripe API Versioning*.
 
 ---
@@ -288,7 +288,7 @@ flowchart LR
   - `/login` 분리, `Bulletproof React` 피처 구조(`ADR-0008`), `SnapshotRefreshControl` 3초 쿨다운, 정적 자산 `CDN` 업로드 워크플로가 구축되어 있다.
   - **공백**: ① CI에서 페이지별 초기 JS 번들 크기(예: First Load JS 상한)와 `Lighthouse` / Core Web Vitals(`LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1`)를 자동 계측·차단하는 게이트 부재, ② 테넌트 스위처 전환 및 로그아웃 시 메모리 내 조회 상태 즉시 비우기(Zero Cross-Tenant Flash) 검증 보강, ③ 네트워크 단절·`503 Retry-After`·`401` 세션 만료 시 사용자 입력 보존 및 일관 복구 전략 문서화 미완료.
 - **추후 작업 백로그**:
-  - `docs/specs/FRONTEND_PERFORMANCE_AND_STATE_STRATEGY.md` 작성: 렌더링 경계(정적/공개 vs 인증 대시보드), 코드 분할 예산, 서버 상태 동기화·오류 복구 표준, Core Web Vitals 게이트.
+  - `docs/specs/FRONTEND_PERFORMANCE_AND_STATE_STRATEGY.md` (추후 작성 예정): 렌더링 경계(정적/공개 vs 인증 대시보드), 코드 분할 예산, 서버 상태 동기화·오류 복구 표준, Core Web Vitals 게이트.
   - Playwright 기반 실측 프로파일링(번들 크기, 콜드 하이드레이션, `LCP`/`CLS`, 테넌트 전환 시 구데이터 미노출) 자동화 추가.
 - **1차 참고 문헌**: *web.dev Core Web Vitals (`LCP`, `INP`, `CLS`)*, *Next.js Production Checklist & Caching*, *Bulletproof React*.
 
@@ -302,7 +302,7 @@ flowchart LR
   - `ArchUnit 54규칙`(+ 시뮬레이터 8규칙), `Cycle 5` 5대 고급 검증 기법(`jqwik` 속성·`ActionChain` 상태 머신·메타모픽 MR-1~6 + `fast-check` v5 프론트엔드 속성 검증 + `PITest 94%(임계치 90%)` + 실 PostgreSQL 18 7테이블 롤백/배리어 동시성/ERP `[503, 504-커밋후타임아웃, 200]`·Valkey 장애 주입), `Cycle 6` **차분·증분 테스팅**(독립 BigDecimal·집합 오라클 3,000+건, `2026_11->2026_12` 파티션 경계 PostgreSQL 18 SQL 차분 대조, 15단계 증분 델타 `f(S_t)-f(S_{t-1})` + 스크래치 10컬럼 동치 + k-분할 vs 일괄 환불 쌍둥이 동치, 프론트엔드 연도 경계·실존 달력 차분/증분 검증 및 운영 결함 4건 봉쇄), `k6` 부하 스크립트 3종, `anatomy/` 반증 해부도가 구축되어 있다.
   - **공백**: ① 핵심 조회 쿼리(`Ledger`, `DailySettlement`, `Reconciliation`, `ClosedMonth`)의 `EXPLAIN (ANALYZE, BUFFERS)` 실행 계획 회귀 차단, ② `k6` 기준선 자동 비교 게이트.
 - **추후 작업 백로그**:
-  - `docs/specs/FALSIFICATION_AND_PERFORMANCE_GATE_STRATEGY.md` 작성: 4단계 반증 루프(정적 규칙 -> 속성 기반 반례 퍼징 -> 장애 주입 카오스 -> 실측 성능/실행 계획 회귀) 운영 규약.
+  - `docs/specs/FALSIFICATION_AND_PERFORMANCE_GATE_STRATEGY.md` (추후 작성 예정): 4단계 반증 루프(정적 규칙 -> 속성 기반 반례 퍼징 -> 장애 주입 카오스 -> 실측 성능/실행 계획 회귀) 운영 규약.
   - 백엔드 상태 머신 속성 기반 테스트, `EXPLAIN (ANALYZE, BUFFERS)` 플랜 회귀 테스트, `k6` 기준선 비교 게이트 순차 구축.
 - **1차 참고 문헌**: John Hughes *QuickCheck / Stateful Property-Based Testing*, Brendan Gregg *Systems Performance 2nd Ed.* (USE Method · Flame Graphs), *Code Complete 2nd Ed.* (Defensive Programming & Testing).
 

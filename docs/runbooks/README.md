@@ -22,5 +22,5 @@ updated_date: '2027-01-01'
 | 문서 | 역할 (`docsync`) | 핵심 내용 |
 | :--- | :---: | :--- |
 | [운영 장애 대응 아키텍처 및 런북](incident-response.md) | `runbook` | `SEV-1~SEV-3`·RTO/RPO, **2.5절 Valkey·Database·Web Application Server 3대 장애 유즈케이스·시퀀스 다이어그램·새벽 3시 즉답표·실측 결과표**, Cloud Run·외부 회계·3자 대사·Cloud SQL·WIF·비용 6대 장애 복구 절차 및 종료 판정 4항목 |
-| [지속적 통합·배포 파이프라인 및 주간 코드 리뷰 가이드](cicd-and-code-review.md) | `cicd` | 확장형 트렁크 전략, `GitHub Actions` 워크플로 16종(`terraform-ref-rollback.yml`, `weekly-tech-stack-link-check.yml` 포함), `Dependabot`, 주간 기계 리포트 및 `GitHub Copilot` 파일 기반 리뷰 절차 |
+| [지속적 통합·배포 파이프라인 및 주간 코드 리뷰 가이드](cicd-and-code-review.md) | `cicd` | 확장형 트렁크 전략, `GitHub Actions` 워크플로 18종(`codeql.yml`, `ab-guardrail-watchdog.yml`, `weekly-email-digest.yml` 포함), `Dependabot`, 주간 통합 리포트 및 `GitHub Copilot` 파일 기반 리뷰 절차 |
 | [적용 도구 및 명령줄 인터페이스(CLI) 인벤토리](applied-tools-and-cli-inventory.md) | - | Terraform·tflint·Trivy·Checkov·Infracost·docsync·source-header·build_site·terraform_tag_rollback·run_outage_resilience_drills·ArchUnit 54규칙·jqwik·PITest 90%·Vitest·k6 실행 위치 및 로컬 명령 총정리 |
