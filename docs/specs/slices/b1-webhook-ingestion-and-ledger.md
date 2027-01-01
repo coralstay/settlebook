@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2027-01-01'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # B1. 배달 웹훅 수집 · 순수 정산 엔진 · 불변 복식부기 원장
@@ -74,7 +74,6 @@ flowchart LR
 - **정형 · 아키텍처 불변식**:
   - `Z3:royalty_tier_monotonicity_and_disjointness`
   - `Z3:coupon_split_exact_10000_bps`
-  - `TLA+:PubSubOutboxVoucherProtocol.NoWebhookLoss`
   - `ArchUnit:PureCoreZeroIoAndNoFloatingPointMoney`
 - **즉시 검증 명령**:
   ```bash
