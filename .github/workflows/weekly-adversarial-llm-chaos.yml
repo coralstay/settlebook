@@ -1,0 +1,160 @@
+# ---
+# title: .github/workflows/weekly-adversarial-llm-chaos.yml
+# description: '매주 월요일 오전 09:25 KST(00:25 UTC)에 다중 LLM 어댑터로 공격자·장애 관점(이 시스템이 고장나는 순간)을 분석하고 실존 근거를 기계 검증한 뒤 고위험 미검증 가설만 중복 제거 이슈로 기록하는 워크플로'
+# authors: [coralstay, ai-antigravity]
+# license: Apache-2.0
+# status: draft
+# created_date: '2027-01-01'
+# updated_date: '2027-01-01'
+# ---
+
+name: Weekly Adversarial LLM Chaos Analysis
+
+on:
+  schedule:
+    # 매주 월요일 00:25 UTC = 09:25 Asia/Seoul (weekly-ops-report 09:15 완료 후, weekly-email-digest 09:45 이전 실행)
+    - cron: "25 0 * * 1"
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: "LLM 프로바이더 (auto: 외부 OpenAI 호환 API -> GitHub Models -> Copilot CLI -> 오프라인 폴백)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - openai_compatible
+          - github_models
+          - copilot_cli
+          - offline_baseline
+      model:
+        description: "선택적 모델 ID (비우면 프로바이더 기본 모델 사용)"
+        required: false
+        default: ""
+        type: string
+      lookback_days:
+        description: "최근 변경분 분석 기간 (일, 1~30)"
+        required: false
+        default: "7"
+        type: string
+      create_issues:
+        description: "GROUNDED + HIGH/CRITICAL + UNVERIFIED_HYPOTHESIS 항목에 대해 chaos-adversarial 중복 제거 이슈 자동 생성 여부"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-adversarial-llm-chaos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Adversarial LLM Chaos Analysis (Read-Only Grounded)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      models: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Detect optional Copilot CLI fallback credential
+        id: detect-copilot
+        env:
+          COPILOT_TOKEN_PRESENT: ${{ secrets.COPILOT_GITHUB_TOKEN != '' }}
+        run: |
+          if [ "$COPILOT_TOKEN_PRESENT" = "true" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Node.js 24 (only when Copilot CLI token is configured)
+        if: steps.detect-copilot.outputs.enabled == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Install pinned GitHub Copilot CLI (@github/copilot@1.0.125)
+        if: steps.detect-copilot.outputs.enabled == 'true'
+        run: npm install -g --no-audit --no-fund @github/copilot@1.0.125
+
+      - name: Run read-only multi-provider LLM adversarial chaos + P6Spy SQL audit and mechanical grounding
+        env:
+          LLM_API_BASE_URL: ${{ secrets.LLM_API_BASE_URL }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_MODEL: ${{ secrets.LLM_MODEL }}
+          GITHUB_MODELS_TOKEN: ${{ secrets.GITHUB_MODELS_TOKEN }}
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          ENABLE_GITHUB_MODELS: ${{ vars.ENABLE_GITHUB_MODELS || 'true' }}
+          GITHUB_TOKEN: ${{ github.token }}
+          INPUT_PROVIDER: ${{ inputs.provider || 'auto' }}
+          INPUT_MODEL: ${{ inputs.model || '' }}
+          INPUT_LOOKBACK_DAYS: ${{ inputs.lookback_days || '7' }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$INPUT_LOOKBACK_DAYS" =~ ^[0-9]+$ ]] || [ "$INPUT_LOOKBACK_DAYS" -lt 1 ] || [ "$INPUT_LOOKBACK_DAYS" -gt 30 ]; then
+            echo "::error::lookback_days must be an integer between 1 and 30: $INPUT_LOOKBACK_DAYS"
+            exit 1
+          fi
+          OUT_DIR="$RUNNER_TEMP/adversarial-llm-chaos"
+          mkdir -p "$OUT_DIR"
+          ARGS=(
+            scripts/run_llm_adversarial_chaos.py
+            --output-dir "$OUT_DIR"
+            --provider "$INPUT_PROVIDER"
+            --environment ci-ephemeral
+            --lookback-days "$INPUT_LOOKBACK_DAYS"
+            --step-summary "$GITHUB_STEP_SUMMARY"
+          )
+          if [ -n "$INPUT_MODEL" ]; then
+            ARGS+=(--model "$INPUT_MODEL")
+          fi
+          python3 "${ARGS[@]}"
+          python3 scripts/run_llm_adversarial_chaos.py --check --output-dir "$OUT_DIR"
+
+      - name: Upload sealed adversarial LLM chaos report artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: adversarial-llm-chaos-report
+          path: |
+            ${{ runner.temp }}/adversarial-llm-chaos/latest.json
+            ${{ runner.temp }}/adversarial-llm-chaos/ADVERSARIAL_REPORT.md
+          retention-days: 30
+
+  sync-issues:
+    name: Sync Deduplicated High-Risk Grounded Issues (1-Option)
+    needs: analyze
+    if: ${{ always() && needs.analyze.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.create_issues != false) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: Download sealed adversarial report artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: adversarial-llm-chaos-report
+          path: ${{ runner.temp }}/adversarial-llm-chaos
+
+      - name: Re-verify SHA-256 seal and sync deduped issues for GROUNDED HIGH/CRITICAL hypotheses (chaos-adversarial + sql-p6spy-anomaly)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="$RUNNER_TEMP/adversarial-llm-chaos"
+          python3 scripts/run_llm_adversarial_chaos.py \
+            --check \
+            --sync-issues \
+            --output-dir "$OUT_DIR" \
+            --repo-slug "$GITHUB_REPOSITORY"
