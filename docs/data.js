@@ -8,9 +8,9 @@ window.SETTLEBOOK_SHOWCASE_DATA = {
   "live_app_url": "https://settlebook-web-nwdgfa6bwq-du.a.run.app",
   "pages_url": "https://coralstay.github.io/settlebook/",
   "counts": {
-    "backend_java_main": 336,
-    "backend_java_test": 82,
-    "flyway_migrations": 22,
+    "backend_java_main": 337,
+    "backend_java_test": 84,
+    "flyway_migrations": 23,
     "simulator_java_files": 20,
     "frontend_src_files": 304,
     "frontend_e2e_files": 15,
@@ -20,8 +20,8 @@ window.SETTLEBOOK_SHOWCASE_DATA = {
     "loadtest_files": 6,
     "script_files": 61,
     "infra_scripts_files": 114,
-    "core_java_files": 50,
-    "persistence_files": 137,
+    "core_java_files": 51,
+    "persistence_files": 138,
     "security_caching_files": 158,
     "adr_files": 14,
     "openapi_paths": 76,
@@ -2098,7 +2098,7 @@ window.SETTLEBOOK_SHOWCASE_DATA = {
       ],
       "verify_cmd": "./backend/gradlew -p backend :settlebook-api:pitest",
       "limit": "외부 입출력·프레임워크 의존성 0개 유지(ArchUnit 강제); 통화 단위는 원화(KRW) 정수 한정",
-      "file_count": 50,
+      "file_count": 51,
       "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/settlement/domain/engine/SettlementCalculationEngine.java"
     },
     {
@@ -2122,7 +2122,7 @@ window.SETTLEBOOK_SHOWCASE_DATA = {
       ],
       "verify_cmd": "./backend/gradlew -p backend :settlebook-api:test --tests '*ArchitectureBoundaryTest*'",
       "limit": "키셋 탐색은 임의 페이지 점프 미지원; 신규 월 진입 전 파티션 자동 생성(V9) 유지 필수",
-      "file_count": 137,
+      "file_count": 138,
       "github_url": "https://github.com/coralstay/settlebook/blob/main/backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/application/TenantTransactionExecutor.java"
     },
     {
