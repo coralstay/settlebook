@@ -108,6 +108,7 @@ updated_date: '2027-01-01'
 | [사이트 신뢰성 공학(SRE) 운영 기준 명세서](reference/SRE_OPERATIONS_STANDARD.md) | Google SRE·Cloud Architecture Framework·DORA 기반 4대 황금 신호·`99.5%` SLO·오류 예산·보존 주기·PITR 훈련·토큰 버킷 속도 제한·상용 전환 기준 |
 | [SaaS B2B 납품 계약·보안·개인정보보호·KISA 규제 준수 명세서](reference/SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) | 개인정보 보호법·안전성 확보조치 기준(제2026-9호)·클라우드컴퓨팅법·KISA 개발보안/암호/제로트러스트/ISMS-P/CSAP·상법/세법 1:1 추적표 |
 | [전 계층 시스템 아키텍처 전략 로드맵](reference/SYSTEM_STRATEGIES_ROADMAP.md) | `L1~L6` 횡단 15대 시스템 전략 현황(Cycle 1~6, PR `#106`~`#108`, 7단계 반영) 및 추후 백로그 |
+| [카오스 엔지니어링 개념 · 산업 사례 · 도구 생태계 참고 가이드](reference/CHAOS_ENGINEERING_CONCEPTS_CASES_AND_TOOLS.md) | `Principles of Chaos Engineering` 본래 개념, 결함 주입 회귀 테스트와의 구분, 6대 산업 사례(Amazon GameDay·Netflix FIT/ChAP·Google DiRT·Shopify Toxiproxy·Jepsen·EU DORA), 6계층 10종 도구 비교 및 Settlebook 서버리스 경계 |
 
 ---
 
