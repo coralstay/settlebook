@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2027-01-01'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # R1. 기본 Spring Boot 요청 · 4단 보안 필터 체인 · 트랜잭션 수명주기

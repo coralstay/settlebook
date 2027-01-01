@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2027-01-01'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # START HERE — 업무 유형별 착수 · 구현 · 검증 · 완료 안내서
@@ -68,8 +68,8 @@ updated_date: '2027-01-01'
 | 단계 | 수행 항목 | 참조 파일 / 명령 |
 | :---: | :--- | :--- |
 | **1. 1원 오차 불허 증명 확인** | 정수 원화(`MoneyKrw`)·`sum(DEBIT) == sum(CREDIT)`·누적 정수 안분·키 차집합 대사(`MATCHED ⇔ P = L`) 불변식 확인 | [`docs/specs/ZERO_ONE_KRW_PROOF.md`](docs/specs/ZERO_ONE_KRW_PROOF.md), [`docs/adr/0004`](docs/adr/0004-two-tier-external-ground-truth-reconciliation.md) |
-| **2. 반증·정형 테스트 실행** | 속성(`jqwik`·`QuickTheories`), 상태 머신(`ActionChain`), 메타모픽, 독립 차분 오라클, 15단계 증분 패리티, 변이 사멸률 `>= 90%`, `Z3`/`TLA+` 전량 통과 | `./backend/gradlew -p backend :settlebook-api:test --tests '*.verification.*' :settlebook-api:pitest` |
-| **3. 정형 명세 동기화** | 규칙 범위·상태 전이가 바뀌었으면 `scripts/verify_formal_invariants_z3.py` 또는 `formal/tla/*.tla`와 `TlaProtocolTraceValidationTest`를 동반 갱신 | `python3 scripts/verify_formal_invariants_z3.py --check && python3 scripts/verify_tla_protocol.py --check` |
+| **2. 반증·정형 테스트 실행** | 속성(`jqwik`·`QuickTheories`), 상태 머신(`ActionChain`), 메타모픽, 독립 차분 오라클, 15단계 증분 패리티, 변이 사멸률 `>= 90%`, `Z3` 전량 통과 | `./backend/gradlew -p backend :settlebook-api:test --tests '*.verification.*' :settlebook-api:pitest` |
+| **3. 정형 명세 동기화** | 규칙 범위·경계 조건이 바뀌었으면 `scripts/verify_formal_invariants_z3.py`를 동반 갱신 | `python3 scripts/verify_formal_invariants_z3.py --check` |
 
 ### 1-4. 보안 · 인증 · 권한 · 웹훅 · 프록시 변경
 

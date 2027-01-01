@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-24'
+updated_date: '2026-12-19'
 ---
 
 # 표준 기계 실측 검증 리포트 (`coralstay/settlebook`)

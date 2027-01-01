@@ -5,14 +5,14 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2027-01-01'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # 멱등성 · 중복 제거 · 역순 이벤트 수렴 전략 명세서 (Strategy 03)
 
 <!-- [왜] 배달 플랫폼 웹훅은 네트워크 재전송으로 중복 도착하거나 취소 이벤트가 완료 이벤트보다 먼저 도착(Out-of-Order)할 수 있고, 외부 회계 ERP 타임아웃은 반영 여부가 불명확한 모호한 실패를 만든다. -->
 <!-- [동작] 원시 이벤트·주문·원장·부분 환불·전표 각 계층의 복합 유니크 멱등 키, 페이로드·영업일 충돌 시 409 거부, Pub/Sub 버퍼의 역순 취소 RETRYABLE_TRANSIENT 수렴 및 외부 ERP Read-Before-Retry 계약을 정의한다. -->
-<!-- [확인] Strategy020304SecurityConcurrencyRegressionIntegrationTest, DeterministicFaultAndConcurrencySimulationTest, ZeroOneKrwSetTheoreticProofTest, formal/tla/PubSubOutboxVoucherProtocol.tla 및 OrderRefundReconciliationPeriodProtocol.tla로 검증한다. -->
+<!-- [확인] Strategy020304SecurityConcurrencyRegressionIntegrationTest, DeterministicFaultAndConcurrencySimulationTest, FinancialStateMachineActionChainTest 및 ZeroOneKrwSetTheoreticProofTest로 검증한다. -->
 <!-- [한계] 직접 동기 HTTP 웹훅 경로에서 원 주문 도착 전 취소가 유입되면 HTTP 409를 반환하며, 자동 재시도 수렴은 Google Cloud Pub/Sub 원시 버퍼 경로(최대 5회 백오프 재전달 후 DLT 격리)를 통해 수행한다. -->
 
 > 상위 색인: [`docs/specs/README.md`](README.md) · 관련 결정 기록: [`ADR-0003`](../adr/0003-http-rfc-and-rest-api-design.md) · [`ADR-0004`](../adr/0004-two-tier-external-ground-truth-reconciliation.md) · [`ADR-0014`](../adr/0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md)
@@ -48,7 +48,7 @@ updated_date: '2027-01-01'
 ## 3. 무엇으로 확인하는가 (Verify · 판정 기준)
 
 - `Strategy020304SecurityConcurrencyRegressionIntegrationTest`: 역순 취소의 `RETRYABLE_TRANSIENT` 분류 후 `ORDER_COMPLETED` 적재 뒤 `ACCEPTED` 수렴, 상이 `externalEventId`의 금액 변조 `409`, 부분 환불 `businessDate` 불일치 `409`를 검증한다.
-- `formal/tla/PubSubOutboxVoucherProtocol.tla` 및 `OrderRefundReconciliationPeriodProtocol.tla`: `168,132` 상태 전수 탐색에서 중복 전표·이중 환불·원장 불균형 위반 `0건`.
+- `FinancialStateMachineActionChainTest` · `DeterministicFaultAndConcurrencySimulationTest`: 실제 Java 도메인 상태 머신과 PostgreSQL 18 Testcontainers 환경에서 중복 전표·이중 환불·원장 불균형 위반 `0건`을 검증한다.
 
 ---
 

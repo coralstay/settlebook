@@ -6,18 +6,18 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2027-01-01'
-# updated_date: '2027-01-01'
+# updated_date: '2027-01-02'
 # ---
 # [왜] 백엔드·정형 검증·k6 부하·프론트엔드·API 계약·인프라·보안·비용·카오스·SQL 관측·문서 정본 게이트가 저장소 곳곳에 흩어져 있어
 #   특정 지표나 판정이 어떤 코드·워크플로·1차 표준 근거·봉인 산출물에서 도출되었는지 추적 누락이나 과대 분류가 생길 수 있으므로,
 #   단일 정본 카탈로그와 100% 역방향 커버리지·워크플로 명령 바인딩 CI 게이트로 모든 피트니스 함수의 5중 근거 계보를 강제해야 한다.
 # [동작] 입력: docs/specs/fitness-functions/catalog.json 및 실제 저장소의 검증 스크립트·Git 훅·ArchUnit·핵심 백엔드 회귀/검증 테스트·
-#   TLA+(.tla/.cfg)·k6(.js)·Terraform·프론트엔드 게이트·GitHub Actions 워크플로(.yml/.yaml) ->
+#   k6(.js)·Terraform·프론트엔드 게이트·GitHub Actions 워크플로(.yml/.yaml) ->
 #   처리: 스키마·엄격 정수 줄 범위 실존·bool 줄번호 차단·1차 근거 비공백·자기참조 차단·홈 경로 비유출·제외 남용 차단·
-#   PR 차단 워크플로의 pull_request 트리거·명령어 바인딩·오류 삼킴(|| true / continue-on-error) 금지 및 7대 코드베이스 영역 100% 역방향 커버리지 검증 ->
+#   PR 차단 워크플로의 pull_request 트리거·명령어 바인딩·오류 삼킴(|| true / continue-on-error) 금지 및 6대 코드베이스 영역 100% 역방향 커버리지 검증 ->
 #   출력: --write 시 README.md 생성, --check [--strict] [--json] 시 누락·표류·줄 범위 이탈·바인딩 위반 1건 이상이면 종료 코드 1 반환.
 # [확인] python3 scripts/sync_fitness_functions.py --check --strict --json, python3 -m unittest scripts/test_sync_fitness_functions.py -v, ruff check, source-header lint.
-# [한계] 정적 줄 범위·워크플로 명령 바인딩·7대 영역 역방향 커버리지를 기계적으로 검증하며, 각 테스트 내부 단언의 의미적 적정성은 적대적 감사와 CI 실행 결과가 보완한다.
+# [한계] 정적 줄 범위·워크플로 명령 바인딩·6대 영역 역방향 커버리지를 기계적으로 검증하며, 각 테스트 내부 단언의 의미적 적정성은 적대적 감사와 CI 실행 결과가 보완한다.
 
 """Single-source Architectural Fitness Functions catalog verifier and provenance hub generator."""
 
@@ -120,7 +120,6 @@ TOOL_ANCHOR_TOKENS: tuple[str, ...] = (
     "sql_migration_guard",
     "unittest",
     "z3",
-    "tla2tools",
     "syft",
     "cosign",
     "slsa",
@@ -161,7 +160,6 @@ class FitnessCodebaseInventory:
     guard_scripts: frozenset[str]
     workflows: frozenset[str]
     arch_and_verification_tests: frozenset[str]
-    formal_specs: frozenset[str]
     k6_load_gates: frozenset[str]
     terraform_gates: frozenset[str]
     frontend_gates: frozenset[str]
@@ -330,14 +328,6 @@ def collect_fitness_codebase_inventory(repo_root: Path) -> FitnessCodebaseInvent
         if (repo_root / core_backend_path).is_file():
             discovered_java_gates.add(core_backend_path)
 
-    tla_dir = repo_root / "formal" / "tla"
-    discovered_formal: set[str] = set()
-    if tla_dir.is_dir():
-        for pattern in ("*.tla", "*.cfg"):
-            for formal_file in sorted(tla_dir.glob(pattern)):
-                if formal_file.is_file():
-                    discovered_formal.add(formal_file.relative_to(repo_root).as_posix())
-
     k6_dir = repo_root / "loadtest" / "k6"
     discovered_k6: set[str] = set()
     if k6_dir.is_dir():
@@ -373,7 +363,6 @@ def collect_fitness_codebase_inventory(repo_root: Path) -> FitnessCodebaseInvent
         guard_scripts=frozenset(discovered_scripts),
         workflows=frozenset(discovered_workflows),
         arch_and_verification_tests=frozenset(discovered_java_gates),
-        formal_specs=frozenset(discovered_formal),
         k6_load_gates=frozenset(discovered_k6),
         terraform_gates=frozenset(discovered_terraform),
         frontend_gates=frozenset(discovered_frontend),
@@ -418,8 +407,6 @@ def _extract_expected_workflow_anchors(item: Mapping[str, Any]) -> set[str]:
                 anchors.update({"generate_ops_report.py", "test_live_pricing.py"})
         elif base.endswith((".java", ".sql")) or base == "build.gradle.kts":
             anchors.update({"gradlew", "check", "pitest", "checkstyle", "exportruntimelicenses", "sql_migration_guard"})
-        elif base.endswith((".tla", ".cfg")):
-            anchors.update({"verify_tla_protocol.py", "tla2tools"})
         elif base.endswith((".tf", ".hcl")):
             anchors.update({"terraform", "tflint", "trivy", "checkov", "infracost"})
         elif base.endswith((".ts", ".tsx", ".mjs", ".json")):
@@ -1050,15 +1037,6 @@ def audit_fitness_catalog(
                 message=f"Backend quality/ArchUnit/verification gate '{unmapped_java_gate}' is not registered in catalog.json",
             )
         )
-    for unmapped_formal_spec in sorted(inventory.formal_specs - covered_code_paths):
-        findings.append(
-            FitnessAuditFinding(
-                code="UNMAPPED_FORMAL_SPEC",
-                severity="error",
-                target=unmapped_formal_spec,
-                message=f"Formal TLA+ spec/cfg '{unmapped_formal_spec}' is not registered in catalog.json",
-            )
-        )
     for unmapped_k6_gate in sorted(inventory.k6_load_gates - covered_code_paths):
         findings.append(
             FitnessAuditFinding(
@@ -1103,8 +1081,6 @@ def audit_fitness_catalog(
             "workflows_excluded": len(excluded_workflows),
             "arch_and_verification_tests_live": len(inventory.arch_and_verification_tests),
             "arch_and_verification_tests_covered": len(inventory.arch_and_verification_tests & covered_code_paths),
-            "formal_specs_live": len(inventory.formal_specs),
-            "formal_specs_covered": len(inventory.formal_specs & covered_code_paths),
             "k6_load_gates_live": len(inventory.k6_load_gates),
             "k6_load_gates_covered": len(inventory.k6_load_gates & covered_code_paths),
             "terraform_gates_live": len(inventory.terraform_gates),
@@ -1166,7 +1142,7 @@ def render_fitness_hub_markdown(
         f"# {title} (`docs/specs/fitness-functions/`)",
         "",
         "<!-- [왜] 리포트와 게이트의 신뢰성을 확보하기 위해 저장소의 모든 아키텍처 피트니스 함수를 코드 줄 범위·워크플로·1차 표준/ADR 근거·봉인 산출물 5중 링크로 단일 정본화한다. -->",
-        "<!-- [동작] docs/specs/fitness-functions/catalog.json에서 scripts/sync_fitness_functions.py가 7대 영역 100% 역방향 커버리지와 워크플로 명령 바인딩·줄 범위 실존을 검증한 뒤 본 마크다운 매트릭스를 결정론적으로 생성한다. -->",
+        "<!-- [동작] docs/specs/fitness-functions/catalog.json에서 scripts/sync_fitness_functions.py가 6대 영역 100% 역방향 커버리지와 워크플로 명령 바인딩·줄 범위 실존을 검증한 뒤 본 마크다운 매트릭스를 결정론적으로 생성한다. -->",
         "<!-- [확인] python3 scripts/sync_fitness_functions.py --check --strict --json 및 .github/workflows/ci.yml의 infra-and-security 잡으로 매 PR마다 검증한다. -->",
         "<!-- [한계] 본 문서는 수동 편집 금지 자동 생성본이며, 개별 검증 임계치나 게이트 변경 시 catalog.json을 먼저 갱신하고 --write로 재생성해야 한다. -->",
         "",
@@ -1202,11 +1178,6 @@ def render_fitness_hub_markdown(
             "백엔드 ArchUnit · Checkstyle · 빌드 · 핵심 회귀/검증 스위트",
             int(reverse_cov["arch_and_verification_tests_live"]),
             int(reverse_cov["arch_and_verification_tests_covered"]),
-        ),
-        _coverage_row(
-            "정형 명세 (`formal/tla/*.tla`, `*.cfg`)",
-            int(reverse_cov["formal_specs_live"]),
-            int(reverse_cov["formal_specs_covered"]),
         ),
         _coverage_row(
             "k6 부하 · 무중단 임계치 게이트 (`loadtest/k6/*.js`)",

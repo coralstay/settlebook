@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2027-01-01'
+// updated_date: '2027-01-02'
 // ---
 // [왜] LoginScreen(311줄)에서 정적 브랜드·아키텍처 신뢰 패널을 분리해 로그인 폼과 정적 소개 UI의 책임을 나눈다.
 // [동작] 4대 핵심 아키텍처 카드, 3대 콘솔 액터 권한 요약 및 서울 리전 서버리스 푸터를 순수 프레젠테이션 컴포넌트로 렌더링한다.
@@ -27,8 +27,8 @@ const ARCHITECTURE_HIGHLIGHTS = [
   },
   {
     icon: Zap,
-    title: "Pub/Sub 원시 버퍼 · TLA+ 검증 아웃박스",
-    desc: "SKIP LOCKED 리스·Read-Before-Retry·Resilience4j 회로 차단기(TLC 84,961상태)",
+    title: "Pub/Sub 원시 버퍼 · 아웃박스 회복성",
+    desc: "SKIP LOCKED 리스·Read-Before-Retry·Resilience4j 회로 차단기·ActionChain 상태 머신 검증",
   },
   {
     icon: Cloud,
@@ -119,7 +119,7 @@ export function LoginBrandShowcase() {
       </div>
 
       <div className="relative z-10 flex items-center justify-between text-xs text-slate-400 border-t border-white/10 pt-5">
-        <span>Java 25 · Spring Boot 4.2 · PostgreSQL 18 · Next.js 16 · Z3 · TLA+</span>
+        <span>Java 25 · Spring Boot 4.2 · PostgreSQL 18 · Next.js 16 · Z3</span>
         <span>서울 리전 (asia-northeast3)</span>
       </div>
     </aside>

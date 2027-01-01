@@ -5,14 +5,14 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2027-01-01'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # B3. 트랜잭션 아웃박스 · 외부 회계 전표 발행 · 회복 탄력성
 
 <!-- [왜] 외부 회계 ERP 지연이 DB 커넥션 풀을 잠그거나, 504 타임아웃 후 맹목 재시도가 이중 전표를 발행하는 사고를 구조적으로 방지해야 한다. -->
 <!-- [동작] 원장과 함께 커밋된 outbox_events를 트랜잭션 밖에서 Pub/Sub 및 외부 회계 ERP로 발행하고, 504 모호한 타임아웃 시 재시도 전 외부 선조회(GET)와 회로 차단기 유예로 중복 전표와 재시도 예산 소진을 차단한다. -->
-<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*VoucherDispatchSafeguardTest*', python3 scripts/verify_tla_protocol.py --check 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->
+<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*VoucherDispatchSafeguardTest*', ./backend/gradlew -p backend :settlebook-api:test --tests '*FinancialStateMachineActionChainTest*' 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->
 <!-- [한계] 단일 비행 락은 단일 JVM 범위이며, 다중 인스턴스 중복 방지는 DB SKIP LOCKED와 외부 ERP idempotencyKey·Read-Before-Retry에 의존한다. -->
 
 > 관점: **1. 비즈니스 유즈케이스 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)
@@ -75,13 +75,12 @@ sequenceDiagram
 ## 5. 정형 검증 · 테스트 명령 · 정본 문서 · 참고 도서
 
 - **정형 · 아키텍처 불변식**:
-  - `TLA+:PubSubOutboxVoucherProtocol.NoDuplicateErpVoucher`
-  - `TLA+:PubSubOutboxVoucherProtocol.TerminalMonotonicity`
   - `jqwik:ActionChainVoucherAndOutboxStateMachine`
+  - `testcontainers:OutageResilienceAndPubSubRawBuffer`
 - **즉시 검증 명령**:
   ```bash
   ./backend/gradlew -p backend :settlebook-api:test --tests '*VoucherDispatchSafeguardTest*'
-  python3 scripts/verify_tla_protocol.py --check
+  ./backend/gradlew -p backend :settlebook-api:test --tests '*FinancialStateMachineActionChainTest*'
   ```
 - **연계 정본 문서**:
   - [`docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md`](../../../docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md)

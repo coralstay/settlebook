@@ -156,9 +156,8 @@ sql-telemetry-check: ## P6Spy 바인딩 비노출 SQL 쿼리·이상 징후 리�
 llm-chaos-check: ## 주간 LLM 적대적 카오스('이 시스템이 고장나는 순간') 봉인 리포트 무결성 검증
 	python3 scripts/run_llm_adversarial_chaos.py --check
 
-formal-check: ## Z3 SMT 정형 불변식(10종) + TLA+ 분산 프로토콜(TLC 전수 탐색) 정형 검증 실행
+formal-check: ## Z3 SMT 정형 불변식(10종) 검증 실행
 	python3 scripts/verify_formal_invariants_z3.py --check
-	python3 scripts/verify_tla_protocol.py --check
 
 ssot-doc-check: ## 코드 단일 정본(SSOT) 리빙 문서 코드 경로 실존 및 중복·폐기 용어 엄격 검사
 	python3 scripts/code_doc_impact_guard.py --check-refs

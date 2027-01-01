@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-22'
-// updated_date: '2027-01-01'
+// updated_date: '2027-01-02'
 // ---
 // [왜] Next.js standalone 배포 및 Cloud Run 컨테이너에서 public/ 복사 누락 없이 /llms.txt와 /llms-full.txt를
 //   항상 HTTP 200 UTF-8 마크다운으로 서빙하고, 프로젝트의 실제 정체성·아키텍처·실측 수치만 정직하게 제공해야 한다.
@@ -39,8 +39,8 @@ export const LLMS_TXT_SUMMARY = `# Settlebook
 - \`/labs/caching\` — End-to-End 6-Layer Caching Strategy Console (Browser -> CDN Cache-Tag -> Next.js -> L4a Caffeine -> L4b Valkey Key-Only Pull -> L6 PostgreSQL 18, financial no-store security evidence, ms best-case / <= 2,000 ms warm ceiling, live stampede & key-only pull benchmarks)
 
 ## Machine-Readable Specifications & Vertical-Slice Context Router
-- Single-source use-case & vertical-slice catalog (7 actors, 4 viewpoints, 12 slices, 100% reverse coverage over 76 API paths, 27 Flyway tables, 16 workflows, 14 routes): \`docs/specs/use-cases/catalog.json\` & \`docs/specs/slices/README.md\`
-- Formal verification gates: Z3 SMT (\`scripts/verify_formal_invariants_z3.py\`, 10/10 UNSAT) & TLA+ TLC (\`formal/tla/PubSubOutboxVoucherProtocol.tla\`, 84,961 states / 0 violations)
+- Single-source use-case & vertical-slice catalog (7 actors, 4 viewpoints, 12 slices, 100% reverse coverage over 76 API paths, 27 Flyway tables, 19 workflows, 14 routes): \`docs/specs/use-cases/catalog.json\` & \`docs/specs/slices/README.md\`
+- Formal & falsification verification gates: Z3 SMT (\`scripts/verify_formal_invariants_z3.py\`, 10/10 UNSAT) & jqwik ActionChain / Testcontainers suites
 - Full technical specification: \`/llms-full.txt\`
 - Sitemap: \`/sitemap.xml\`
 - Robots policy: \`/robots.txt\`

@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2027-01-01'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # 액터 · 관점 · 수직 슬라이스 온보딩 허브 (`docs/specs/slices/`)
@@ -22,7 +22,7 @@ updated_date: '2027-01-01'
 | 검증 대상 코드 자산 | 실측 총량 | 카탈로그 매핑률 | 검증 명령 |
 | :--- | ---: | :---: | :--- |
 | `OpenAPI 3.1` 공개 API 경로 | `76`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |
-| `Flyway V1~V22` 논리 테이블 | `27`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |
+| `Flyway V1~V24` 논리 테이블 | `27`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |
 | `GitHub Actions` 워크플로 | `19`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |
 | `Next.js 16` App Router 화면 | `14`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |
 
@@ -46,7 +46,7 @@ updated_date: '2027-01-01'
 | **배달 플랫폼 3사 웹훅 발신자 (ROLE_WEBHOOK)** | `ROLE_WEBHOOK` | HMAC-SHA256 상수 시간 서명 + 5분 재전송 창 + 속도 제한 | [`B1`](b1-webhook-ingestion-and-ledger.md), [`R1`](r1-spring-request-security-and-tx-lifecycle.md), [`P2`](p2-concurrency-overload-and-zero-trust-security.md) | 배달의민족·쿠팡이츠·요기요 주문 완료 및 취소 이벤트를 /webhooks/{platform}/events로 전송한다. |
 | **Google Cloud Pub/Sub 원시 버퍼 구독자 (ROLE_PUBSUB_PUSH)** | `ROLE_PUBSUB_PUSH` | Order(0) PubSubPushAuthenticationFilter (Google OIDC / 검증 토큰) | [`B1`](b1-webhook-ingestion-and-ledger.md), [`B3`](b3-outbox-and-erp-voucher-dispatch.md), [`R1`](r1-spring-request-security-and-tx-lifecycle.md), [`O2`](o2-cd-deploy-release-and-post-release-ops.md) | 데이터베이스·WAS 장애 중 엣지 버퍼에 적재된 원시 웹훅 바이트를 /internal/pubsub/webhooks/raw로 무손실 드레인한다. |
 | **외부 회계 ERP · 배달 시뮬레이터 (external-simulator)** | `EXTERNAL_ERP_SIMULATOR` | Cloud Run ingress=internal + OIDC + Resilience4j 회로 차단기 | [`B1`](b1-webhook-ingestion-and-ledger.md), [`B3`](b3-outbox-and-erp-voucher-dispatch.md), [`B4`](b4-reconciliation-and-period-close.md), [`O2`](o2-cd-deploy-release-and-post-release-ops.md) | 배달 플랫폼 HMAC 웹훅을 생성하고, 외부 회계 전표 수락·조회(Read-Before-Retry)·503/504·삭제·고아 장애를 시뮬레이션한다. |
-| **공개 방문자 · CI/CD 운영 자동화 (GitHub Actions OIDC)** | `PUBLIC_AND_CICD` | 비인증 공개 포털 / 최소 권한 WIF 3계정 (deployer · rollback · drift-ro) | [`B5`](b5-tenant-rules-compliance-and-offboarding.md), [`R3`](r3-statistics-analytics-and-ab-queries.md), [`O1`](o1-ci-build-and-test-stages.md), [`O2`](o2-cd-deploy-release-and-post-release-ops.md), [`P1`](p1-end-to-end-caching-and-fail-fast.md) | 공개 테넌트 진입 포털·유입 귀속을 사용하고, 18개 GitHub Actions 워크플로로 빌드·테스트·배포·출시·드리프트·주간 통합 리포트를 수행한다. |
+| **공개 방문자 · CI/CD 운영 자동화 (GitHub Actions OIDC)** | `PUBLIC_AND_CICD` | 비인증 공개 포털 / 최소 권한 WIF 3계정 (deployer · rollback · drift-ro) | [`B5`](b5-tenant-rules-compliance-and-offboarding.md), [`R3`](r3-statistics-analytics-and-ab-queries.md), [`O1`](o1-ci-build-and-test-stages.md), [`O2`](o2-cd-deploy-release-and-post-release-ops.md), [`P1`](p1-end-to-end-caching-and-fail-fast.md) | 공개 테넌트 진입 포털·유입 귀속을 사용하고, 19개 GitHub Actions 워크플로로 빌드·테스트·배포·출시·드리프트·주간 통합 리포트를 수행한다. |
 
 ## 4. 4대 관점 · 12개 수직 슬라이스 색인
 
@@ -69,7 +69,7 @@ updated_date: '2027-01-01'
 | 슬라이스 | 핵심 요약 | API · 테이블 · 워크플로 · 화면 |
 | :--- | :--- | :--- |
 | [R1. 기본 Spring Boot 요청 · 4단 보안 필터 체인 · 트랜잭션 수명주기](r1-spring-request-security-and-tx-lifecycle.md) | HTTP 진입 → @Order(0)~(3) SecurityFilterChain → TenantTransactionExecutor → GlobalExceptionHandler | API `15` · 테이블 `4` · 워크플로 `0` · 화면 `1` |
-| [R2. PostgreSQL 18 27개 테이블 · 월별 파티셔닝 · 행 수준 보안 · JPA/jOOQ 경계](r2-postgresql18-tables-partitions-and-rls.md) | Flyway V1~V22 스키마, FORCE RLS, 불변 트리거, JPA 쓰기 대 jOOQ 키셋 읽기 분리 | API `5` · 테이블 `7` · 워크플로 `0` · 화면 `1` |
+| [R2. PostgreSQL 18 27개 테이블 · 월별 파티셔닝 · 행 수준 보안 · JPA/jOOQ 경계](r2-postgresql18-tables-partitions-and-rls.md) | Flyway V1~V24 스키마, FORCE RLS, 불변 트리거, JPA 쓰기 대 jOOQ 키셋 읽기 분리 | API `5` · 테이블 `7` · 워크플로 `0` · 화면 `1` |
 | [R3. 통계 · 매출 집계 · UX 텔레메트리 · A/B 실험 검정 쿼리](r3-statistics-analytics-and-ab-queries.md) | PostgreSQL DB 측 GROUP BY·percentile_disc·오염 세션 배제 및 이표본 비율 Z-검정·SRM | API `14` · 테이블 `8` · 워크플로 `0` · 화면 `3` |
 
 ### 3. 운영 · CI/CD 관점 (Cloud Native 기준)

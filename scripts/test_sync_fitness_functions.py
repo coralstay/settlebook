@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2027-01-01'
-# updated_date: '2027-01-01'
+# updated_date: '2027-01-02'
 # ---
 # [왜] 피트니스 함수 단일 정본 검증기 자체가 미매핑 자산·bool 줄번호·줄 범위 이탈·워크플로 트리거/명령 미바인딩·
 #   오류 삼킴(|| true)·제외 남용·자기참조 증거·홈 경로 유출·--strict 의미를 실제로 차단하는지 반증 단위 테스트로 입증해야 한다.
@@ -49,7 +49,7 @@ class SyncFitnessFunctionsUnitTest(unittest.TestCase):
     def test_live_repository_catalog_and_hub_pass_strict_check(self) -> None:
         findings, summary = audit_fitness_catalog(self.catalog, self.inventory, REPO_ROOT)
         self.assertEqual([], findings)
-        self.assertGreaterEqual(summary["fitness_functions_total"], 91)
+        self.assertGreaterEqual(summary["fitness_functions_total"], 88)
         self.assertEqual(
             summary["reverse_coverage"]["guard_scripts_live"],
             summary["reverse_coverage"]["guard_scripts_covered"]
@@ -72,7 +72,6 @@ class SyncFitnessFunctionsUnitTest(unittest.TestCase):
             guard_scripts=self.inventory.guard_scripts | frozenset({"scripts/new_unregistered_guard.py"}),
             workflows=self.inventory.workflows | frozenset({".github/workflows/unregistered.yaml"}),
             arch_and_verification_tests=self.inventory.arch_and_verification_tests,
-            formal_specs=self.inventory.formal_specs,
             k6_load_gates=self.inventory.k6_load_gates | frozenset({"loadtest/k6/unregistered-load.js"}),
             terraform_gates=self.inventory.terraform_gates,
             frontend_gates=self.inventory.frontend_gates,

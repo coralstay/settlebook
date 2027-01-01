@@ -1,16 +1,16 @@
 ---
-title: 02. JPA 쓰기·jOOQ 읽기 분리 · V1~V22 스키마 · 행 수준 보안
-description: 'Command-Query Responsibility Segregation(JPA 쓰기 + jOOQ 읽기), Flyway V1~V22, PostgreSQL 18 행 수준 보안·커버링 인덱스·DEFAULT 파티션 격리 및 54개 ArchUnit 경계 규칙 해부'
+title: 02. JPA 쓰기·jOOQ 읽기 분리 · V1~V24 스키마 · 행 수준 보안
+description: 'Command-Query Responsibility Segregation(JPA 쓰기 + jOOQ 읽기), Flyway V1~V24, PostgreSQL 18 행 수준 보안·커버링 인덱스·DEFAULT 파티션 격리 및 54개 ArchUnit 경계 규칙 해부'
 authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-25'
-updated_date: '2026-12-27'
+updated_date: '2027-01-02'
 ---
 
-# 02. JPA 쓰기와 jOOQ 읽기 분리 · V1~V22 스키마 · 행 수준 보안
+# 02. JPA 쓰기와 jOOQ 읽기 분리 · V1~V24 스키마 · 행 수준 보안
 
-> Command-Query Responsibility Segregation (명령-조회 책임 분리: JPA 쓰기 + jOOQ 읽기), PostgreSQL 18 다중 테넌트 행 수준 보안(Row-Level Security), Flyway V1~V22 스키마 진화 및 ArchUnit 경계 규칙을 역추적한다.
+> Command-Query Responsibility Segregation (명령-조회 책임 분리: JPA 쓰기 + jOOQ 읽기), PostgreSQL 18 다중 테넌트 행 수준 보안(Row-Level Security), Flyway V1~V24 스키마 진화 및 ArchUnit 경계 규칙을 역추적한다.
 
 ---
 

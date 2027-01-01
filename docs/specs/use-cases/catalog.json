@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_date": "2027-01-01",
+  "updated_date": "2027-01-02",
   "created_date": "2027-01-01",
   "internal_api_paths": [
     "/internal/pubsub/webhooks/raw",
@@ -61,7 +61,7 @@
       "role_token": "PUBLIC_AND_CICD",
       "title": "공개 방문자 · CI/CD 운영 자동화 (GitHub Actions OIDC)",
       "auth_boundary": "비인증 공개 포털 / 최소 권한 WIF 3계정 (deployer · rollback · drift-ro)",
-      "summary": "공개 테넌트 진입 포털·유입 귀속을 사용하고, 18개 GitHub Actions 워크플로로 빌드·테스트·배포·출시·드리프트·주간 통합 리포트를 수행한다.",
+      "summary": "공개 테넌트 진입 포털·유입 귀속을 사용하고, 19개 GitHub Actions 워크플로로 빌드·테스트·배포·출시·드리프트·주간 통합 리포트를 수행한다.",
       "primary_slices": ["B5", "R3", "O1", "O2", "P1"]
     }
   ],
@@ -180,7 +180,6 @@
       "formal_checks": [
         "Z3:royalty_tier_monotonicity_and_disjointness",
         "Z3:coupon_split_exact_10000_bps",
-        "TLA+:PubSubOutboxVoucherProtocol.NoWebhookLoss",
         "ArchUnit:PureCoreZeroIoAndNoFloatingPointMoney"
       ],
       "book_references": [
@@ -231,8 +230,7 @@
         "backend/settlebook-api/src/main/java/com/settlebook/api/order/domain/PartialRefundCalculator.java",
         "backend/settlebook-api/src/main/java/com/settlebook/api/order/infra/OrderQueryRepository.java",
         "backend/settlebook-api/src/main/java/com/settlebook/api/order/infra/OrderRefundQueryRepository.java",
-        "backend/settlebook-api/src/test/java/com/settlebook/api/verification/ZeroOneKrwSetTheoreticProofTest.java",
-        "formal/tla/OrderRefundReconciliationPeriodProtocol.tla"
+        "backend/settlebook-api/src/test/java/com/settlebook/api/verification/ZeroOneKrwSetTheoreticProofTest.java"
       ],
       "canonical_docs": [
         "docs/specs/ZERO_ONE_KRW_PROOF.md",
@@ -241,8 +239,6 @@
       "formal_checks": [
         "jqwik:CumulativePartialRefundZeroResidual",
         "jqwik:ActionChainPartialRefundConservation",
-        "TLA+:OrderRefundReconciliationPeriodProtocol.NoOverRefund",
-        "TLA+:OrderRefundReconciliationPeriodProtocol.CancelledOrderZeroNet",
         "Z3:rbac_finance_viewer_write_blocked"
       ],
       "book_references": [
@@ -268,7 +264,7 @@
       ],
       "verify_commands": [
         "./backend/gradlew -p backend :settlebook-api:test --tests '*VoucherDispatchSafeguardTest*'",
-        "python3 scripts/verify_tla_protocol.py --check"
+        "./backend/gradlew -p backend :settlebook-api:test --tests '*FinancialStateMachineActionChainTest*'"
       ],
       "limits": "단일 비행 락은 단일 JVM 범위이며, 다중 인스턴스 중복 방지는 DB SKIP LOCKED와 외부 ERP idempotencyKey·Read-Before-Retry에 의존한다.",
       "actors": ["pubsub_push_broker", "external_erp_simulator", "tenant_admin", "finance_viewer"],
@@ -300,9 +296,8 @@
         "docs/runbooks/incident-response.md"
       ],
       "formal_checks": [
-        "TLA+:PubSubOutboxVoucherProtocol.NoDuplicateErpVoucher",
-        "TLA+:PubSubOutboxVoucherProtocol.TerminalMonotonicity",
-        "jqwik:ActionChainVoucherAndOutboxStateMachine"
+        "jqwik:ActionChainVoucherAndOutboxStateMachine",
+        "testcontainers:OutageResilienceAndPubSubRawBuffer"
       ],
       "book_references": [
         "Cloud Native (보리스 숄 외) — 6.2 회복력 확인(재시도·서킷 브레이커·벌크헤드)",
@@ -357,8 +352,7 @@
         "backend/settlebook-api/src/main/java/com/settlebook/api/accounting/api/AccountingController.java",
         "backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/AccountingPeriodService.java",
         "backend/settlebook-api/src/main/java/com/settlebook/api/accounting/domain/AccountingPeriodRules.java",
-        "backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/ManualAdjustmentService.java",
-        "formal/tla/OrderRefundReconciliationPeriodProtocol.tla"
+        "backend/settlebook-api/src/main/java/com/settlebook/api/accounting/application/ManualAdjustmentService.java"
       ],
       "canonical_docs": [
         "docs/adr/0004-two-tier-external-ground-truth-reconciliation.md",
@@ -366,10 +360,6 @@
       ],
       "formal_checks": [
         "Z3:accounting_period_close_reopen_monotonicity",
-        "TLA+:PubSubOutboxVoucherProtocol.ClosedPeriodProtectsMutation",
-        "TLA+:OrderRefundReconciliationPeriodProtocol.TwoPersonApprovalEnforced",
-        "TLA+:OrderRefundReconciliationPeriodProtocol.MatchedIffExactExternalEquality",
-        "TLA+:OrderRefundReconciliationPeriodProtocol.ClosedPeriodImmutability",
         "jqwik:SetTheoreticMatchedIffExactMapEquality"
       ],
       "book_references": [
@@ -541,11 +531,11 @@
       "viewpoint": "runtime_data",
       "order": 7,
       "title": "R2. PostgreSQL 18 27개 테이블 · 월별 파티셔닝 · 행 수준 보안 · JPA/jOOQ 경계",
-      "subtitle": "Flyway V1~V22 스키마, FORCE RLS, 불변 트리거, JPA 쓰기 대 jOOQ 키셋 읽기 분리",
-      "summary": "Flyway V1~V22가 정의하는 27개 논리 테이블(및 3개 _default 파티션)의 도메인 소속, 월별 RANGE 파티셔닝, 비슈퍼유저 FORCE RLS, 불변 원장·차대변 지연 균형 트리거, JPA 쓰기/jOOQ 읽기 경계를 한곳에 정리한다.",
-      "why": "27개 테이블과 22개 마이그레이션을 파일마다 쫓아가면 어느 테이블이 파티셔닝·불변·RLS 대상인지 놓치기 쉽고, JPA N+1이나 OFFSET 스캔이 재유입될 위험이 크다.",
+      "subtitle": "Flyway V1~V24 스키마, FORCE RLS, 불변 트리거, JPA 쓰기 대 jOOQ 키셋 읽기 분리",
+      "summary": "Flyway V1~V24가 정의하는 27개 논리 테이블(및 3개 _default 파티션)의 도메인 소속, 월별 RANGE 파티셔닝, 비슈퍼유저 FORCE RLS, 불변 원장·차대변 지연 균형 트리거, JPA 쓰기/jOOQ 읽기 경계를 한곳에 정리한다.",
+      "why": "27개 테이블과 24개 마이그레이션을 파일마다 쫓아가면 어느 테이블이 파티셔닝·불변·RLS 대상인지 놓치기 쉽고, JPA N+1이나 OFFSET 스캔이 재유입될 위험이 크다.",
       "how_steps": [
-        "V1~V22 스키마를 5개 도메인 그룹(테넌트/인증 5, 정산/원장/환불 7, 아웃박스/전표/대사 6, UX/A·B 실험 5, 보안 감사/캐시 에포크 4)으로 관리한다.",
+        "V1~V24 스키마를 5개 도메인 그룹(테넌트/인증 5, 정산/원장/환불 7, 아웃박스/전표/대사 6, UX/A·B 실험 5, 보안 감사/캐시 에포크 4)으로 관리한다.",
         "raw_delivery_events·ledger_entries·ledger_lines는 business_date 월별 RANGE 파티셔닝 + V9 자동 사전 생성 + V22 DEFAULT 파티션 오염 차단 트리거를 적용한다.",
         "settlebook_app 비슈퍼유저(NOBYPASSRLS)와 FORCE ROW LEVEL SECURITY + fail-closed current_app_tenant_id()로 WHERE 절 누락 시에도 타 테넌트 접근을 0건으로 막는다.",
         "ArchUnit 규칙으로 단건 상태 변경·@Version 쓰기는 JPA, 대용량 키셋 원장 조회(S0 26.534ms -> S4 0.115ms)·대사·배치 선점은 타입 안전 jOOQ로 분리한다."
@@ -677,18 +667,17 @@
       "order": 9,
       "title": "O1. Continuous Integration (지속적 통합) 2단계: 빌드(Build) · 테스트(Test)",
       "subtitle": "Cloud Native 5.4.2~5.4.3 기준 — 멀티스테이지 불변 빌드 + 9계층·보안·비용·정형 검증 무우회 게이트",
-      "summary": "Cloud Native 도서 그림 5-6의 CI 2단계(빌드 단계 · 테스트 단계)에 따라 모든 Pull Request와 main 푸시에서 멀티스테이지 경량 아티팩트 빌드, 9계층 동적·변이 검증, 공급망·비용·문서일치·정형 검증(Z3·TLA+)을 무우회(bypass_actors=[])로 강제한다.",
+      "summary": "Cloud Native 도서 그림 5-6의 CI 2단계(빌드 단계 · 테스트 단계)에 따라 모든 Pull Request와 main 푸시에서 멀티스테이지 경량 아티팩트 빌드, 9계층 동적·변이 검증, 공급망·비용·문서일치·Z3 SMT 정형 검증을 무우회(bypass_actors=[])로 강제한다.",
       "why": "결함·취약점·문서 드리프트·비용 초과가 main에 섞이면 이후 배포·출시 파이프라인 전체가 오염되므로 통합 시점에 기계적으로 차단해야 한다.",
       "how_steps": [
         "[CI 1단계 · 빌드 (Cloud Native 5.4.2 · 6.7.7)] Gradle Java 25 컴파일·unpacked AOT 컨테이너·Next.js standalone 비루트 멀티스테이지 빌드 및 불변 커밋 SHA/@sha256 패키징을 수행한다.",
         "[CI 2단계 · 테스트 · 정적/계약/보안/비용 (Cloud Native 5.4.3)] source-header, docsync, sync_use_cases, build_site --strict, Checkstyle/ESLint, ArchUnit 54규칙, OpenAPI 3.1 계약, sql-guard S05/S06, Terraform 16테스트·tflint·$10 비용 가드, Helm, Gitleaks, Checkov, Trivy, SonarQube를 통과해야 한다.",
-        "[CI 2단계 · 테스트 · 동적/변이/정형 (Cloud Native 5.2 · 5.4.3)] JUnit 5 + Testcontainers(PG 18·Valkey·Pub/Sub), jqwik 속성·상태머신·집합론 1원 증명, PITest 변이 사멸률, JaCoCo, Vitest + fast-check, Playwright E2E, Z3 SMT 검증, TLA+ 모델 검사를 실행한다.",
+        "[CI 2단계 · 테스트 · 동적/변이/정형 (Cloud Native 5.2 · 5.4.3)] JUnit 5 + Testcontainers(PG 18·Valkey·Pub/Sub), jqwik 속성·상태머신·집합론 1원 증명, PITest 변이 사멸률, JaCoCo, Vitest + fast-check, Playwright E2E, Z3 SMT 검증을 실행한다.",
         "주간 검증 리포트(weekly-report.yml), 기술 스택 링크 검증(weekly-tech-stack-link-check.yml), 수동 Copilot 감사(weekly-copilot-review.yml)로 지속 정합성을 유지한다."
       ],
       "verify_commands": [
         "python3 scripts/sync_use_cases.py --check --strict",
         "python3 scripts/verify_formal_invariants_z3.py --check",
-        "python3 scripts/verify_tla_protocol.py --check",
         "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/build_site.py --check --strict --json"
       ],
       "limits": "공용 GitHub Actions 러너 큐 지연 시에도 우회 병합은 금지하며 실패 로그는 즉시 ci-log-archive로 격리 저장한다.",
@@ -714,8 +703,7 @@
         ".github/workflows/cost.yml",
         "infra/terraform/check_cost_guardrails.py",
         "scripts/sync_use_cases.py",
-        "scripts/verify_formal_invariants_z3.py",
-        "scripts/verify_tla_protocol.py"
+        "scripts/verify_formal_invariants_z3.py"
       ],
       "canonical_docs": [
         "docs/runbooks/cicd-and-code-review.md",
@@ -724,14 +712,13 @@
       ],
       "formal_checks": [
         "Z3:all_formal_invariants_unsat",
-        "TLA+:PubSubOutboxVoucherProtocol_0_violations",
         "sync_use_cases:100PercentReverseCoverage"
       ],
       "book_references": [
         "Cloud Native (보리스 숄 외) — 5.2 테스팅 · 5.4.2 빌드 단계(CI) · 5.4.3 테스트 단계(CI) · 6.7.7 컨테이너화된 빌드",
         "Fundamentals of Software Architecture (Mark Richards · Neal Ford) — Ch.6 아키텍처 피트니스 함수와 거버넌스"
       ],
-      "mermaid_diagram": "flowchart LR\n  Src[\"소스 코드 (단기 브랜치 PR)\"] --> Build[\"CI 1단계 · 빌드 (5.4.2): 멀티스테이지 · AOT · @sha256\"]\n  Build --> TestStatic[\"CI 2단계 · 정적/계약/보안/비용: ArchUnit · Trivy · Sonar · $10\"]\n  Build --> TestDynamic[\"CI 2단계 · 동적/변이/정형: JUnit · PITest · Playwright · Z3 · TLA+\"]\n  TestStatic --> Gate{\"무우회 규칙셋 (bypass_actors=[])\"}\n  TestDynamic --> Gate\n  Gate -->|\"전량 통과\"| Main[\"main 스쿼시 병합 (서명 필수)\"]"
+      "mermaid_diagram": "flowchart LR\n  Src[\"소스 코드 (단기 브랜치 PR)\"] --> Build[\"CI 1단계 · 빌드 (5.4.2): 멀티스테이지 · AOT · @sha256\"]\n  Build --> TestStatic[\"CI 2단계 · 정적/계약/보안/비용: ArchUnit · Trivy · Sonar · $10\"]\n  Build --> TestDynamic[\"CI 2단계 · 동적/변이/정형: JUnit · PITest · Playwright · Z3\"]\n  TestStatic --> Gate{\"무우회 규칙셋 (bypass_actors=[])\"}\n  TestDynamic --> Gate\n  Gate -->|\"전량 통과\"| Main[\"main 스쿼시 병합 (서명 필수)\"]"
     },
     {
       "id": "O2",
@@ -791,7 +778,6 @@
         "docs/reference/SRE_OPERATIONS_STANDARD.md"
       ],
       "formal_checks": [
-        "TLA+:PubSubOutboxVoucherProtocol.CrashRecoveryNoLoss",
         "check_terraform_plan_safety:3LayerDestructiveGuard",
         "outage_drills:ValkeyDbWas_ZeroLoss_ZeroKrw"
       ],

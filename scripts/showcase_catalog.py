@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-25'
-# updated_date: '2027-01-01'
+# updated_date: '2027-01-02'
 # ---
 # [왜] Settlebook 정적 GitHub Pages 쇼케이스의 실측 실험 8종, 모듈 계층 6종, 핵심 설계 문서 목록을
 #   빌더 로직과 분리해 단일 정본으로 유지하고, 모든 참조 경로·명령어를 결정론적으로 감사한다.
@@ -269,7 +269,7 @@ REFERENCE_PILLAR_DEFINITIONS: tuple[dict[str, Any], ...] = (
     {
         "id": "pillar-fitness-functions",
         "badge": "피트니스 함수 · 5중 근거 계보",
-        "title": "아키텍처 피트니스 함수 단일 정본 (91종 · 7대 영역 100% 역방향 커버리지)",
+        "title": "아키텍처 피트니스 함수 단일 정본 (88종 · 6대 영역 100% 역방향 커버리지)",
         "summary": "백엔드·정형 검증·k6·프론트엔드·인프라·보안·카오스·P6Spy SQL·SSOT 전 게이트의 코드 줄 범위·워크플로·1차 표준/ADR·실측 증거 5중 근거 매트릭스.",
         "path": "docs/specs/fitness-functions/README.md",
         "embed_markdown": False,
@@ -286,7 +286,7 @@ REFERENCE_PILLAR_DEFINITIONS: tuple[dict[str, Any], ...] = (
         "id": "pillar-blueprint",
         "badge": "해부도 · 3단계 목표",
         "title": "00. 전체 파일 의존성 역추적 해부도 (1차 -> 2차 -> 3차 목표)",
-        "summary": "백엔드 순수 코어·Flyway V1~V22·보안/캐싱·Bulletproof React·Terraform/k6/스크립트를 의존성 순서로 연결한 전체 지도.",
+        "summary": "백엔드 순수 코어·Flyway V1~V24·보안/캐싱·Bulletproof React·Terraform/k6/스크립트를 의존성 순서로 연결한 전체 지도.",
         "path": "docs/anatomy/00_full_dependency_blueprint.md",
         "embed_markdown": True,
     },

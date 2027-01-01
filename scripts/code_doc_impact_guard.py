@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2027-01-01'
-# updated_date: '2027-01-01'
+# updated_date: '2027-01-02'
 # ---
 # [왜] 코드가 변경되었는데 연동된 리빙 문서(docs/specs, docs/runbooks, docs/adr, docs/specs/slices)가 갱신되지 않거나
 #   문서가 삭제·개명된 코드 파일 경로를 가리키는 표류를 리뷰 기억 대신 CI 단계에서 기계적으로 차단해야 한다.
@@ -55,7 +55,7 @@ IGNORED_DOC_PREFIXES: tuple[str, ...] = (
 
 # Exact repository-anchored path prefixes checked inside inline backticks.
 BACKTICK_REPO_PATH_RE = re.compile(
-    r"`((?:backend|frontend|infra|deploy|loadtest|scripts|formal|contracts|\.github/workflows|docs)/"
+    r"`((?:backend|frontend|infra|deploy|loadtest|scripts|contracts|\.github/workflows|docs)/"
     r"[A-Za-z0-9_.\-\[\]/]+?\.[A-Za-z0-9]{1,8})(?:#L\d+(?:-L?\d+)?)?`"
 )
 MARKDOWN_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
@@ -190,9 +190,7 @@ IMPACT_RULES: tuple[ImpactRule, ...] = (
     ImpactRule(
         domain="formal-and-chaos-verification",
         code_prefixes=(
-            "formal/tla/",
             "scripts/verify_formal_invariants_z3.py",
-            "scripts/verify_tla_protocol.py",
             "scripts/run_chaos_suite.py",
             "scripts/run_llm_adversarial_chaos.py",
             "scripts/sync_fitness_functions.py",
