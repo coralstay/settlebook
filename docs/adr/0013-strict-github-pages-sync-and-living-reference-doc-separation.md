@@ -48,7 +48,7 @@ updated_date: '2027-01-01'
 | **GitHub Pages 웹 루트** | `docs/` 루트 (`index.html`, `app.js`, `styles.css`, `favicon.svg`, `data.{json,js}`, `.nojekyll`, `README.md`, `GUIDE.md`) | GitHub Pages `/docs` 웹 루트 및 `docsync` 단일 색인·슬롯 | `UNCLASSIFIED_ROOT_DOC` 게이트가 허용 목록(`README.md`, `GUIDE.md`) 외 평탄 마크다운 추가 차단 |
 | **코드 변경 시 동반 갱신 문서** | `docs/specs/`, `docs/adr/`, `docs/anatomy/`, `docs/runbooks/`, `docs/security/`, `docs/tech-stack/`, `docs/docsync/`, `docs/reports/`, `docs/ops-reports/`, `docs/postmortems/`, `docs/reviews/` | 코드·인프라·워크플로·테스트 변경과 같은 Pull Request 또는 주간 기계 실행에서 동반 갱신 | `build_site.py --check --strict`, `docsync check --strict`, `generate_tech_stack_docs.py --check`, `source-header lint --strict` |
 | **프로젝트 표준·참고 문서** | `docs/reference/` (`SLA_SLO_CONTRACT.md`, `SRE_OPERATIONS_STANDARD.md`, `SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md`, `SYSTEM_STRATEGIES_ROADMAP.md`) | 프로젝트가 직접 집필한 계약·SRE 기준·법령 준수표·장기 로드맵(일반 기능 커밋마다 매번 수정하지 않고 정책·단계 변경 시 갱신) | `docsync check --strict` 링크 정합성 + `source-header lint --strict` + `test_pipeline_and_reports.py` 계약 단언 |
-| **외부 1차 원문** | 루트 `references/` (`books/`, `docs/` 201건 스냅샷, `oss/` 미러) | 외부 표준·공식 문서·법령·KISA 원문·오픈소스 소스코드 수집 영역 | `references/sync_references.py` 동기화 · `trivy`/`docsync` 외부 수집 격리 |
+| **외부 1차 원문** | 루트 `references/` (`books/`, `docs/` 209건 스냅샷, `oss/` 미러) | 외부 표준·공식 문서·법령·KISA 원문·오픈소스 소스코드 수집 영역 | `references/sync_references.py` 동기화 · `trivy`/`docsync` 외부 수집 격리 |
 
 ---
 

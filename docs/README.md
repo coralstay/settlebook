@@ -34,9 +34,9 @@ updated_date: '2027-01-01'
 | [1원 오차 불허의 집합론적·정수 보존 증명 명세서](specs/ZERO_ONE_KRW_PROOF.md) | - | 합계 비교 상쇄 착시(`R3`) 반례, 키 단위 집합 차집합 대사 필요충분조건(`MATCHED ⇔ P = L`), 누적 정수 안분 1원 잔차 소거 및 3대 장애 무유실 보존 |
 | [재해 복구 및 4대 영역 카오스 엔지니어링 전략 명세서](specs/DR_AND_CHAOS_ENGINEERING_STRATEGY.md) | - | `Principles of Chaos Engineering`·`Chaos Toolkit` 오픈 API 기준 4대 영역(인프라·실패 패킷 / 비즈니스 룰셋 / 사용자 행동·보안 / 서비스 운영·SRE) 20종 실험 정본([`experiments.json`](specs/chaos/experiments.json)) 및 위험 범위 최소화 가드 |
 | [동시성 제어 · 전역 잠금 순서 · 트랜잭션 격리 전략](specs/CONCURRENCY_AND_LOCKING_STRATEGY.md) | - | 전역 자문 락·행 락 순서(`tenant-offboard` → `admin-users` → `users` → `tenant_webhook_secrets`), 결정적 아웃박스 잠금, `V23` 인덱스 `EXPLAIN ANALYZE` 회귀 게이트 |
-| [멱등성 · 중복 제거 · 역순 이벤트 수렴 전략](specs/IDEMPOTENCY_AND_EVENT_CONVERGENCE_STRATEGY.md) | - | 역순 `ORDER_CANCELLED` Pub/Sub 재시도 수렴, 중복 주문 속성 일치 검증, 부분 환불 영업일 일치 검증(`409`) |
-| [과부하 제어 · 역압 · 부하 차단 · 회복 탄력성 전략](specs/OVERLOAD_AND_RESILIENCE_STRATEGY.md) | - | `LogSanitizer`(CWE-117), gRPC 세션 회수, `google_oidc` 기본 차단, HMAC 유예 키 계측 및 풀 포화 `503 Retry-After` 역압 경계 |
-| [액터·관점·수직 슬라이스 온보딩 허브 (`specs/slices/`)](specs/slices/README.md) | - | 단일 정본 [`catalog.json`](specs/use-cases/catalog.json)에서 생성한 7대 액터·5대 독자 진입 경로·4대 관점 12개 수직 슬라이스(API 76·테이블 27·워크플로 16·화면 14 100% 역방향 검증) 및 `Z3`·`TLA+` 정형 명세([`PubSubOutboxVoucherProtocol.tla`](../formal/tla/PubSubOutboxVoucherProtocol.tla)) |
+| [멱등성 · 중복 제거 · 역순 이벤트 수렴 전략](specs/IDEMPOTENCY_AND_EVENT_CONVERGENCE_STRATEGY.md) | - | 역순 `ORDER_CANCELLED` Pub/Sub 재시도 수렴, 중복 주문 원문 지문 일치 검증, 부분 환불 영업일 일치 검증(`409`) |
+| [과부하 제어 · 역압 · 부하 차단 · 회복 탄력성 전략](specs/OVERLOAD_AND_RESILIENCE_STRATEGY.md) | - | `LogSanitizer`(CWE-117), gRPC 세션 회수, `google_oidc` 기본 차단, 상용 벤치마크 기본 차단(`403`), HMAC 유예 키 계측 및 풀 포화 `503 Retry-After` 역압 경계 |
+| [액터·관점·수직 슬라이스 온보딩 허브 (`specs/slices/`)](specs/slices/README.md) | - | 단일 정본 [`catalog.json`](specs/use-cases/catalog.json)에서 생성한 7대 액터·5대 독자 진입 경로·4대 관점 12개 수직 슬라이스(API 76·테이블 27·워크플로 18·화면 14 100% 역방향 검증) 및 `Z3`·`TLA+` 정형 명세 2종([`PubSubOutboxVoucherProtocol.tla`](../formal/tla/PubSubOutboxVoucherProtocol.tla), [`OrderRefundReconciliationPeriodProtocol.tla`](../formal/tla/OrderRefundReconciliationPeriodProtocol.tla)) |
 | [상세 운영·비용·마일스톤·Priority 0 감사 가이드](GUIDE.md) | - | 확정 기술 스택 11영역, `Infracost`·실시간 단가 시뮬레이션, 마일스톤 M1~M7, 전수 감사 보수 및 로컬/클라우드 실행 절차 (`docsync` 슬롯 바인딩) |
 
 ### 1-2. 아키텍처 결정 기록 (`adr/`, `0001` ~ `0014`)
@@ -66,7 +66,7 @@ updated_date: '2027-01-01'
 | :--- | :---: | :--- |
 | [반증 기반 코드베이스 해부 9장 · 의존성 역추적 해부도 (`anatomy/`)](anatomy/00_full_dependency_blueprint.md) | - | 백엔드 순수 코어·Flyway V1~V22·보안/A/B·Bulletproof React·6계층 캐싱·k6/Terraform·적대적 파괴 검증 47선·3단계 복원 해부 허브 |
 | [운영 런북 허브 (`runbooks/README.md`)](runbooks/README.md) | - | 운영 런북 3종 진입점 |
-| [지속적 통합·전달 파이프라인 및 주간 코드 리뷰 가이드](runbooks/cicd-and-code-review.md) | `cicd` | 확장형 트렁크 전략, `GitHub Actions` 워크플로 16종(`terraform-ref-rollback.yml`, `weekly-tech-stack-link-check.yml` 포함), `Dependabot`, 주간 기계 리포트 및 `GitHub Copilot` 리뷰 절차 |
+| [지속적 통합·전달 파이프라인 및 주간 코드 리뷰 가이드](runbooks/cicd-and-code-review.md) | `cicd` | 확장형 트렁크 전략, `GitHub Actions` 워크플로 18종(`codeql.yml`, `ab-guardrail-watchdog.yml`, `weekly-email-digest.yml` 포함), `Dependabot`, 주간 통합 메일 리포트 및 `GitHub Copilot` 리뷰 절차 |
 | [운영 장애 대응 아키텍처 및 런북](runbooks/incident-response.md) | `runbook` | 심각도 `SEV-1~SEV-3`·RTO/RPO, 2.5절 Valkey·DB·WAS 3대 장애 유즈케이스·시퀀스 다이어그램·실측표, 6대 장애 복구 절차 및 종료 판정 4항목 |
 | [적용 도구 및 명령줄 인터페이스 인벤토리](runbooks/applied-tools-and-cli-inventory.md) | - | `terraform`, `tflint`, `checkov`, `trivy`, `infracost`, `gitleaks`, `actionlint`, `ruff`, `source-header`, `docsync`, `build_site.py`, `terraform_tag_rollback.py`, `run_outage_resilience_drills.py` 적용 목록 |
 | [보안 감사 허브 (`security/README.md`)](security/README.md) · [OWASP·API Security 감사 리포트](security/owasp-audit-report.md) | `security` | `OWASP Top 10:2021`·`API Security Top 10:2023`·`STRIDE` 감사 취약점 6건(F1~F6) 조치 및 검증 결과 |
