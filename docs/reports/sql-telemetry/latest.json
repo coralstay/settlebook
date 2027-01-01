@@ -1,0 +1,922 @@
+{
+  "schema_version": 1,
+  "title": "Settlebook P6Spy SQL 쿼리 · 이상 징후 실측 리포트",
+  "generated_at_utc": "2027-01-01T09:18:25Z",
+  "report_date_utc": "2027-01-01",
+  "head_sha": "632f26976770",
+  "source_suite": "P6SpySqlObservabilityIntegrationTest",
+  "input_jsonl_sha256": "7fe530a50e898f07d9f3850b079c13fee844d9e4877607b8e2180c4405df8acd",
+  "privacy_guard": {
+    "bound_values_excluded": true,
+    "string_literals_redacted": true,
+    "sensitive_leak_count": 0
+  },
+  "summary": {
+    "total_queries": 51,
+    "unique_templates": 35,
+    "total_anomalies": 13,
+    "anomalous_query_count": 13,
+    "avg_ms": 118.67,
+    "p95_ms": 616,
+    "max_ms": 2034,
+    "by_query_type": {
+      "CUD": 19,
+      "DDL": 0,
+      "RLS_PLUMBING": 13,
+      "SELECT": 19
+    },
+    "by_anomaly_kind": {
+      "SLOW_QUERY": 13
+    }
+  },
+  "top_slow_templates": [
+    {
+      "sql_hash": "602d3cf2351d873b",
+      "query_type": "CUD",
+      "execution_count": 7,
+      "avg_ms": 304.86,
+      "p95_ms": 2034,
+      "max_ms": 2034,
+      "tables": [
+        "ledger_lines"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "insert into ledger_lines (account_code,account_name,amount_krw,created_at,entry_side,ledger_entry_id,line_no,memo,tenant_id,business_date,id) values (?,?,?,?,?,?,?,?,?,?,?)"
+    },
+    {
+      "sql_hash": "d838d93f003bf41f",
+      "query_type": "CUD",
+      "execution_count": 1,
+      "avg_ms": 630.0,
+      "p95_ms": 630,
+      "max_ms": 630,
+      "tables": [
+        "tenants"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "insert into tenants (code,created_at,name,status,updated_at,version,id) values (?,?,?,?,?,?,?)"
+    },
+    {
+      "sql_hash": "f68e75580272c008",
+      "query_type": "CUD",
+      "execution_count": 1,
+      "avg_ms": 616.0,
+      "p95_ms": 616,
+      "max_ms": 616,
+      "tables": [
+        "stores"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "insert into stores (business_registration_no,created_at,name,status,store_code,tenant_id,updated_at,version,id) values (?,?,?,?,?,?,?,?,?)"
+    },
+    {
+      "sql_hash": "3ab74970e08a5132",
+      "query_type": "CUD",
+      "execution_count": 1,
+      "avg_ms": 515.0,
+      "p95_ms": 515,
+      "max_ms": 515,
+      "tables": [
+        "raw_delivery_events"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "insert into \"public\".\"raw_delivery_events\" (\"id\", \"tenant_id\", \"business_date\", \"platform_code\", \"external_event_id\", \"event_type\", \"signature_header\", \"payload\", \"received_at\") values (cast(? as uuid), cast(? as uuid), cast(? as date), ?, ?, ?, ?, cast(? as jsonb), cast(? as timestamp(6) with time zone)) on conflict (\"tenant_id\", \"platform_code\", \"external_event_id\", \"business_date\") do nothing"
+    },
+    {
+      "sql_hash": "8544deb221062b55",
+      "query_type": "SELECT",
+      "execution_count": 1,
+      "avg_ms": 258.0,
+      "p95_ms": 258,
+      "max_ms": 258,
+      "tables": [
+        "tenant_settlement_rules"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "select exists (select 1 as \"one\" from \"public\".\"tenant_settlement_rules\" where (\"public\".\"tenant_settlement_rules\".\"tenant_id\" = cast(? as uuid) and ((\"public\".\"tenant_settlement_rules\".\"rule_spec\"->?)->>?) = ? and \"public\".\"tenant_settlement_rules\".\"effective_from\" < cast(? as timestamp(6) with time zone) and not exists (select 1 as \"one\" from \"public\".\"tenant_settlement_rules\" as \"newer_rule\" where (\"newer_rule\".\"tenant_id\" = cast(? as uuid) and \"newer_rule\".\"effective_from\" <= cast(? as timestamp(6) with time zone) and (\"newer_rule\".\"effective_from\" > \"public\".\"tenant_settlement_rules\".\"effective_from\" or (\"newer_rule\".\"effective_from\" = \"public\".\"tenant_settlement_rules\".\"effective_from\" and \"newer_rule\".\"version\" > \"public\".\"tenant_settlement_rules\".\"version\"))))))"
+    },
+    {
+      "sql_hash": "b2533e9b01f34ae4",
+      "query_type": "CUD",
+      "execution_count": 1,
+      "avg_ms": 253.0,
+      "p95_ms": 253,
+      "max_ms": 253,
+      "tables": [
+        "tenant_settlement_rules"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "insert into tenant_settlement_rules (created_at,created_by,effective_from,rule_spec,tenant_id,version,id) values (?,?,?,?,?,?,?)"
+    },
+    {
+      "sql_hash": "cd7940fd9fae3b18",
+      "query_type": "RLS_PLUMBING",
+      "execution_count": 5,
+      "avg_ms": 54.2,
+      "p95_ms": 252,
+      "max_ms": 252,
+      "tables": [],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "SELECT set_config('app.current_tenant_id', ?, true) || '[REDACTED]' || set_config('statement_timeout', ?, true) || '[REDACTED]' || set_config('lock_timeout', ?, true)"
+    },
+    {
+      "sql_hash": "9bdf5bf2a14f9062",
+      "query_type": "CUD",
+      "execution_count": 1,
+      "avg_ms": 202.0,
+      "p95_ms": 202,
+      "max_ms": 202,
+      "tables": [
+        "normalized_orders"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "insert into \"public\".\"normalized_orders\" (\"id\", \"tenant_id\", \"store_id\", \"raw_event_id\", \"business_date\", \"platform_code\", \"external_order_id\", \"order_status\", \"ordered_at\", \"gross_amount_krw\", \"delivery_fee_krw\", \"platform_coupon_krw\", \"hq_coupon_krw\", \"store_coupon_krw\", \"vat_exempt_krw\", \"net_payment_krw\", \"created_at\", \"updated_at\") values (cast(? as uuid), cast(? as uuid), cast(? as uuid), cast(? as uuid), cast(? as date), ?, ?, ?, cast(? as timestamp(6) with time zone), ?, ?, ?, ?, ?, ?, ?, cast(? as timestamp(6) with time zone), cast(? as timestamp(6) with time zone)) on conflict (\"tenant_id\", \"platform_code\", \"external_order_id\") do nothing"
+    },
+    {
+      "sql_hash": "8efde691259fd99c",
+      "query_type": "CUD",
+      "execution_count": 1,
+      "avg_ms": 173.0,
+      "p95_ms": 173,
+      "max_ms": 173,
+      "tables": [
+        "ledger_entries"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "insert into ledger_entries (description,entry_type,idempotency_key,order_id,posted_at,reversed_entry_id,rule_version,store_id,tenant_id,total_credit_krw,total_debit_krw,business_date,id) values (?,?,?,?,?,?,?,?,?,?,?,?,?)"
+    },
+    {
+      "sql_hash": "ee17ac4fe1107ac2",
+      "query_type": "SELECT",
+      "execution_count": 1,
+      "avg_ms": 144.0,
+      "p95_ms": 144,
+      "max_ms": 144,
+      "tables": [],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "SELECT pg_sleep(0.12)"
+    },
+    {
+      "sql_hash": "4833ed54a01369ea",
+      "query_type": "CUD",
+      "execution_count": 1,
+      "avg_ms": 132.0,
+      "p95_ms": 132,
+      "max_ms": 132,
+      "tables": [
+        "cache_versions",
+        "set"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "insert into \"public\".\"cache_versions\" (\"tenant_id\", \"namespace\", \"version_epoch\", \"updated_at\") values (cast(? as uuid), ?, ?, cast(? as timestamp(6) with time zone)) on conflict (\"tenant_id\", \"namespace\") do update set \"version_epoch\" = (\"public\".\"cache_versions\".\"version_epoch\" + ?), \"updated_at\" = cast(? as timestamp(6) with time zone) returning \"public\".\"cache_versions\".\"version_epoch\""
+    },
+    {
+      "sql_hash": "98d256423678b04e",
+      "query_type": "CUD",
+      "execution_count": 1,
+      "avg_ms": 121.0,
+      "p95_ms": 121,
+      "max_ms": 121,
+      "tables": [
+        "security_audit_logs"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "insert into security_audit_logs (action,actor_email_masked,actor_role,actor_user_id,client_ip,created_at,detail,event_category,outcome,target_id,target_type,tenant_id,id) values (?,?,?,?,?,?,?,?,?,?,?,?,?)"
+    },
+    {
+      "sql_hash": "158dfb6b63b8c285",
+      "query_type": "SELECT",
+      "execution_count": 2,
+      "avg_ms": 63.0,
+      "p95_ms": 118,
+      "max_ms": 118,
+      "tables": [
+        "accounting_periods"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "select ape1_0.id,ape1_0.action,ape1_0.actor_email,ape1_0.actor_user_id,ape1_0.approval_mode,ape1_0.approver_user_id,ape1_0.closed_through_date,ape1_0.created_at,ape1_0.previous_closed_through_date,ape1_0.reason,ape1_0.sequence_no,ape1_0.tenant_id from accounting_periods ape1_0 where ape1_0.tenant_id=? order by ape1_0.sequence_no desc,ape1_0.created_at desc,ape1_0.id desc fetch first ? rows only"
+    },
+    {
+      "sql_hash": "06eb5547424ae601",
+      "query_type": "CUD",
+      "execution_count": 1,
+      "avg_ms": 63.0,
+      "p95_ms": 63,
+      "max_ms": 63,
+      "tables": [
+        "daily_store_settlements",
+        "set"
+      ],
+      "anomalies": {},
+      "prepared_sql": "insert into \"public\".\"daily_store_settlements\" (\"id\", \"tenant_id\", \"store_id\", \"business_date\", \"platform_code\", \"order_count\", \"cancelled_count\", \"gross_sales_krw\", \"platform_fee_krw\", \"royalty_fee_krw\", \"delivery_fee_krw\", \"coupon_hq_krw\", \"coupon_store_krw\", \"vat_amount_krw\", \"net_settlement_krw\", \"updated_at\") values (cast(? as uuid), cast(? as uuid), cast(? as uuid), cast(? as date), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, cast(? as timestamp(6) with time zone)) on conflict (\"tenant_id\", \"store_id\", \"business_date\", \"platform_code\") do update set \"order_count\" = (\"public\".\"daily_store_settlements\".\"order_count\" + ?), \"cancelled_count\" = (\"public\".\"daily_store_settlements\".\"cancelled_count\" + ?), \"gross_sales_krw\" = (\"public\".\"daily_store_settlements\".\"gross_sales_krw\" + ?), \"platform_fee_krw\" = (\"public\".\"daily_store_settlements\".\"platform_fee_krw\" + ?), \"royalty_fee_krw\" = (\"public\".\"daily_store_settlements\".\"royalty_fee_krw\" + ?), \"delivery_fee_krw\" = (\"public\".\"daily_store_settlements..."
+    },
+    {
+      "sql_hash": "7dd2a06bf7e06b6c",
+      "query_type": "RLS_PLUMBING",
+      "execution_count": 5,
+      "avg_ms": 16.0,
+      "p95_ms": 51,
+      "max_ms": 51,
+      "tables": [],
+      "anomalies": {},
+      "prepared_sql": "SET LOCAL ROLE settlebook_app"
+    },
+    {
+      "sql_hash": "47879089449fc58a",
+      "query_type": "SELECT",
+      "execution_count": 1,
+      "avg_ms": 43.0,
+      "p95_ms": 43,
+      "max_ms": 43,
+      "tables": [
+        "daily_store_settlements",
+        "stores"
+      ],
+      "anomalies": {},
+      "prepared_sql": "select \"public\".\"daily_store_settlements\".\"id\", \"public\".\"daily_store_settlements\".\"store_id\", \"public\".\"stores\".\"store_code\", \"public\".\"stores\".\"name\", \"public\".\"daily_store_settlements\".\"business_date\", \"public\".\"daily_store_settlements\".\"platform_code\", \"public\".\"daily_store_settlements\".\"order_count\", \"public\".\"daily_store_settlements\".\"cancelled_count\", \"public\".\"daily_store_settlements\".\"gross_sales_krw\", \"public\".\"daily_store_settlements\".\"platform_fee_krw\", \"public\".\"daily_store_settlements\".\"royalty_fee_krw\", \"public\".\"daily_store_settlements\".\"delivery_fee_krw\", \"public\".\"daily_store_settlements\".\"coupon_hq_krw\", \"public\".\"daily_store_settlements\".\"coupon_store_krw\", \"public\".\"daily_store_settlements\".\"vat_amount_krw\", \"public\".\"daily_store_settlements\".\"net_settlement_krw\" from \"public\".\"daily_store_settlements\" join \"public\".\"stores\" on \"public\".\"daily_store_settlements\".\"store_id\" = \"public\".\"stores\".\"id\" where (true and \"public\".\"daily_store_settlements\".\"business_date\" >..."
+    },
+    {
+      "sql_hash": "8bbb5297341532d9",
+      "query_type": "SELECT",
+      "execution_count": 1,
+      "avg_ms": 41.0,
+      "p95_ms": 41,
+      "max_ms": 41,
+      "tables": [
+        "tenant_settlement_rules"
+      ],
+      "anomalies": {},
+      "prepared_sql": "select tsre1_0.id,tsre1_0.created_at,tsre1_0.created_by,tsre1_0.effective_from,tsre1_0.rule_spec,tsre1_0.tenant_id,tsre1_0.version from tenant_settlement_rules tsre1_0 where tsre1_0.tenant_id=? order by tsre1_0.version desc fetch first ? rows only"
+    },
+    {
+      "sql_hash": "6be9fa62d2cfbc78",
+      "query_type": "SELECT",
+      "execution_count": 1,
+      "avg_ms": 32.0,
+      "p95_ms": 32,
+      "max_ms": 32,
+      "tables": [
+        "ledger_lines",
+        "ledger_entries",
+        "tenant_settlement_rules"
+      ],
+      "anomalies": {},
+      "prepared_sql": "select coalesce(sum(case when \"public\".\"ledger_lines\".\"entry_side\" = ? then \"public\".\"ledger_lines\".\"amount_krw\" else -\"public\".\"ledger_lines\".\"amount_krw\" end), ?) from \"public\".\"ledger_lines\" join \"public\".\"ledger_entries\" on (\"public\".\"ledger_lines\".\"ledger_entry_id\" = \"public\".\"ledger_entries\".\"id\" and \"public\".\"ledger_lines\".\"business_date\" = \"public\".\"ledger_entries\".\"business_date\") left outer join \"public\".\"tenant_settlement_rules\" on (\"public\".\"tenant_settlement_rules\".\"tenant_id\" = \"public\".\"ledger_entries\".\"tenant_id\" and \"public\".\"tenant_settlement_rules\".\"version\" = \"public\".\"ledger_entries\".\"rule_version\") where (\"public\".\"ledger_lines\".\"business_date\" = cast(? as date) and \"public\".\"ledger_entries\".\"business_date\" = cast(? as date) and (\"public\".\"ledger_entries\".\"entry_type\" in (?, ?) or (\"public\".\"ledger_entries\".\"entry_type\" = ? and \"public\".\"ledger_entries\".\"order_id\" is not null)) and (\"public\".\"ledger_lines\".\"account_code\" = coalesce(((\"public\".\"tenant_settlement_ru..."
+    },
+    {
+      "sql_hash": "33274a08941280f9",
+      "query_type": "SELECT",
+      "execution_count": 1,
+      "avg_ms": 30.0,
+      "p95_ms": 30,
+      "max_ms": 30,
+      "tables": [
+        "stores"
+      ],
+      "anomalies": {},
+      "prepared_sql": "select \"public\".\"stores\".\"id\" from \"public\".\"stores\" where \"public\".\"stores\".\"store_code\" = ?"
+    },
+    {
+      "sql_hash": "f34f80a0f9d768b9",
+      "query_type": "CUD",
+      "execution_count": 1,
+      "avg_ms": 24.0,
+      "p95_ms": 24,
+      "max_ms": 24,
+      "tables": [
+        "outbox_events"
+      ],
+      "anomalies": {},
+      "prepared_sql": "insert into outbox_events (aggregate_id,aggregate_type,created_at,event_type,last_error,next_attempt_at,payload,published_at,retry_count,status,tenant_id,topic_name,version,id) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+    }
+  ],
+  "top_frequent_templates": [
+    {
+      "sql_hash": "602d3cf2351d873b",
+      "query_type": "CUD",
+      "execution_count": 7,
+      "avg_ms": 304.86,
+      "p95_ms": 2034,
+      "max_ms": 2034,
+      "tables": [
+        "ledger_lines"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "insert into ledger_lines (account_code,account_name,amount_krw,created_at,entry_side,ledger_entry_id,line_no,memo,tenant_id,business_date,id) values (?,?,?,?,?,?,?,?,?,?,?)"
+    },
+    {
+      "sql_hash": "cd7940fd9fae3b18",
+      "query_type": "RLS_PLUMBING",
+      "execution_count": 5,
+      "avg_ms": 54.2,
+      "p95_ms": 252,
+      "max_ms": 252,
+      "tables": [],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "SELECT set_config('app.current_tenant_id', ?, true) || '[REDACTED]' || set_config('statement_timeout', ?, true) || '[REDACTED]' || set_config('lock_timeout', ?, true)"
+    },
+    {
+      "sql_hash": "7dd2a06bf7e06b6c",
+      "query_type": "RLS_PLUMBING",
+      "execution_count": 5,
+      "avg_ms": 16.0,
+      "p95_ms": 51,
+      "max_ms": 51,
+      "tables": [],
+      "anomalies": {},
+      "prepared_sql": "SET LOCAL ROLE settlebook_app"
+    },
+    {
+      "sql_hash": "158dfb6b63b8c285",
+      "query_type": "SELECT",
+      "execution_count": 2,
+      "avg_ms": 63.0,
+      "p95_ms": 118,
+      "max_ms": 118,
+      "tables": [
+        "accounting_periods"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "select ape1_0.id,ape1_0.action,ape1_0.actor_email,ape1_0.actor_user_id,ape1_0.approval_mode,ape1_0.approver_user_id,ape1_0.closed_through_date,ape1_0.created_at,ape1_0.previous_closed_through_date,ape1_0.reason,ape1_0.sequence_no,ape1_0.tenant_id from accounting_periods ape1_0 where ape1_0.tenant_id=? order by ape1_0.sequence_no desc,ape1_0.created_at desc,ape1_0.id desc fetch first ? rows only"
+    },
+    {
+      "sql_hash": "24a9971c1c69c023",
+      "query_type": "RLS_PLUMBING",
+      "execution_count": 2,
+      "avg_ms": 10.5,
+      "p95_ms": 15,
+      "max_ms": 15,
+      "tables": [],
+      "anomalies": {},
+      "prepared_sql": "SELECT pg_advisory_xact_lock_shared(hashtextextended(?, 0))"
+    },
+    {
+      "sql_hash": "d838d93f003bf41f",
+      "query_type": "CUD",
+      "execution_count": 1,
+      "avg_ms": 630.0,
+      "p95_ms": 630,
+      "max_ms": 630,
+      "tables": [
+        "tenants"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "insert into tenants (code,created_at,name,status,updated_at,version,id) values (?,?,?,?,?,?,?)"
+    },
+    {
+      "sql_hash": "f68e75580272c008",
+      "query_type": "CUD",
+      "execution_count": 1,
+      "avg_ms": 616.0,
+      "p95_ms": 616,
+      "max_ms": 616,
+      "tables": [
+        "stores"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "insert into stores (business_registration_no,created_at,name,status,store_code,tenant_id,updated_at,version,id) values (?,?,?,?,?,?,?,?,?)"
+    },
+    {
+      "sql_hash": "3ab74970e08a5132",
+      "query_type": "CUD",
+      "execution_count": 1,
+      "avg_ms": 515.0,
+      "p95_ms": 515,
+      "max_ms": 515,
+      "tables": [
+        "raw_delivery_events"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "insert into \"public\".\"raw_delivery_events\" (\"id\", \"tenant_id\", \"business_date\", \"platform_code\", \"external_event_id\", \"event_type\", \"signature_header\", \"payload\", \"received_at\") values (cast(? as uuid), cast(? as uuid), cast(? as date), ?, ?, ?, ?, cast(? as jsonb), cast(? as timestamp(6) with time zone)) on conflict (\"tenant_id\", \"platform_code\", \"external_event_id\", \"business_date\") do nothing"
+    },
+    {
+      "sql_hash": "8544deb221062b55",
+      "query_type": "SELECT",
+      "execution_count": 1,
+      "avg_ms": 258.0,
+      "p95_ms": 258,
+      "max_ms": 258,
+      "tables": [
+        "tenant_settlement_rules"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "select exists (select 1 as \"one\" from \"public\".\"tenant_settlement_rules\" where (\"public\".\"tenant_settlement_rules\".\"tenant_id\" = cast(? as uuid) and ((\"public\".\"tenant_settlement_rules\".\"rule_spec\"->?)->>?) = ? and \"public\".\"tenant_settlement_rules\".\"effective_from\" < cast(? as timestamp(6) with time zone) and not exists (select 1 as \"one\" from \"public\".\"tenant_settlement_rules\" as \"newer_rule\" where (\"newer_rule\".\"tenant_id\" = cast(? as uuid) and \"newer_rule\".\"effective_from\" <= cast(? as timestamp(6) with time zone) and (\"newer_rule\".\"effective_from\" > \"public\".\"tenant_settlement_rules\".\"effective_from\" or (\"newer_rule\".\"effective_from\" = \"public\".\"tenant_settlement_rules\".\"effective_from\" and \"newer_rule\".\"version\" > \"public\".\"tenant_settlement_rules\".\"version\"))))))"
+    },
+    {
+      "sql_hash": "b2533e9b01f34ae4",
+      "query_type": "CUD",
+      "execution_count": 1,
+      "avg_ms": 253.0,
+      "p95_ms": 253,
+      "max_ms": 253,
+      "tables": [
+        "tenant_settlement_rules"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "insert into tenant_settlement_rules (created_at,created_by,effective_from,rule_spec,tenant_id,version,id) values (?,?,?,?,?,?,?)"
+    },
+    {
+      "sql_hash": "9bdf5bf2a14f9062",
+      "query_type": "CUD",
+      "execution_count": 1,
+      "avg_ms": 202.0,
+      "p95_ms": 202,
+      "max_ms": 202,
+      "tables": [
+        "normalized_orders"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "insert into \"public\".\"normalized_orders\" (\"id\", \"tenant_id\", \"store_id\", \"raw_event_id\", \"business_date\", \"platform_code\", \"external_order_id\", \"order_status\", \"ordered_at\", \"gross_amount_krw\", \"delivery_fee_krw\", \"platform_coupon_krw\", \"hq_coupon_krw\", \"store_coupon_krw\", \"vat_exempt_krw\", \"net_payment_krw\", \"created_at\", \"updated_at\") values (cast(? as uuid), cast(? as uuid), cast(? as uuid), cast(? as uuid), cast(? as date), ?, ?, ?, cast(? as timestamp(6) with time zone), ?, ?, ?, ?, ?, ?, ?, cast(? as timestamp(6) with time zone), cast(? as timestamp(6) with time zone)) on conflict (\"tenant_id\", \"platform_code\", \"external_order_id\") do nothing"
+    },
+    {
+      "sql_hash": "8efde691259fd99c",
+      "query_type": "CUD",
+      "execution_count": 1,
+      "avg_ms": 173.0,
+      "p95_ms": 173,
+      "max_ms": 173,
+      "tables": [
+        "ledger_entries"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "insert into ledger_entries (description,entry_type,idempotency_key,order_id,posted_at,reversed_entry_id,rule_version,store_id,tenant_id,total_credit_krw,total_debit_krw,business_date,id) values (?,?,?,?,?,?,?,?,?,?,?,?,?)"
+    },
+    {
+      "sql_hash": "ee17ac4fe1107ac2",
+      "query_type": "SELECT",
+      "execution_count": 1,
+      "avg_ms": 144.0,
+      "p95_ms": 144,
+      "max_ms": 144,
+      "tables": [],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "SELECT pg_sleep(0.12)"
+    },
+    {
+      "sql_hash": "4833ed54a01369ea",
+      "query_type": "CUD",
+      "execution_count": 1,
+      "avg_ms": 132.0,
+      "p95_ms": 132,
+      "max_ms": 132,
+      "tables": [
+        "cache_versions",
+        "set"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "insert into \"public\".\"cache_versions\" (\"tenant_id\", \"namespace\", \"version_epoch\", \"updated_at\") values (cast(? as uuid), ?, ?, cast(? as timestamp(6) with time zone)) on conflict (\"tenant_id\", \"namespace\") do update set \"version_epoch\" = (\"public\".\"cache_versions\".\"version_epoch\" + ?), \"updated_at\" = cast(? as timestamp(6) with time zone) returning \"public\".\"cache_versions\".\"version_epoch\""
+    },
+    {
+      "sql_hash": "98d256423678b04e",
+      "query_type": "CUD",
+      "execution_count": 1,
+      "avg_ms": 121.0,
+      "p95_ms": 121,
+      "max_ms": 121,
+      "tables": [
+        "security_audit_logs"
+      ],
+      "anomalies": {
+        "SLOW_QUERY": 1
+      },
+      "prepared_sql": "insert into security_audit_logs (action,actor_email_masked,actor_role,actor_user_id,client_ip,created_at,detail,event_category,outcome,target_id,target_type,tenant_id,id) values (?,?,?,?,?,?,?,?,?,?,?,?,?)"
+    },
+    {
+      "sql_hash": "06eb5547424ae601",
+      "query_type": "CUD",
+      "execution_count": 1,
+      "avg_ms": 63.0,
+      "p95_ms": 63,
+      "max_ms": 63,
+      "tables": [
+        "daily_store_settlements",
+        "set"
+      ],
+      "anomalies": {},
+      "prepared_sql": "insert into \"public\".\"daily_store_settlements\" (\"id\", \"tenant_id\", \"store_id\", \"business_date\", \"platform_code\", \"order_count\", \"cancelled_count\", \"gross_sales_krw\", \"platform_fee_krw\", \"royalty_fee_krw\", \"delivery_fee_krw\", \"coupon_hq_krw\", \"coupon_store_krw\", \"vat_amount_krw\", \"net_settlement_krw\", \"updated_at\") values (cast(? as uuid), cast(? as uuid), cast(? as uuid), cast(? as date), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, cast(? as timestamp(6) with time zone)) on conflict (\"tenant_id\", \"store_id\", \"business_date\", \"platform_code\") do update set \"order_count\" = (\"public\".\"daily_store_settlements\".\"order_count\" + ?), \"cancelled_count\" = (\"public\".\"daily_store_settlements\".\"cancelled_count\" + ?), \"gross_sales_krw\" = (\"public\".\"daily_store_settlements\".\"gross_sales_krw\" + ?), \"platform_fee_krw\" = (\"public\".\"daily_store_settlements\".\"platform_fee_krw\" + ?), \"royalty_fee_krw\" = (\"public\".\"daily_store_settlements\".\"royalty_fee_krw\" + ?), \"delivery_fee_krw\" = (\"public\".\"daily_store_settlements..."
+    },
+    {
+      "sql_hash": "47879089449fc58a",
+      "query_type": "SELECT",
+      "execution_count": 1,
+      "avg_ms": 43.0,
+      "p95_ms": 43,
+      "max_ms": 43,
+      "tables": [
+        "daily_store_settlements",
+        "stores"
+      ],
+      "anomalies": {},
+      "prepared_sql": "select \"public\".\"daily_store_settlements\".\"id\", \"public\".\"daily_store_settlements\".\"store_id\", \"public\".\"stores\".\"store_code\", \"public\".\"stores\".\"name\", \"public\".\"daily_store_settlements\".\"business_date\", \"public\".\"daily_store_settlements\".\"platform_code\", \"public\".\"daily_store_settlements\".\"order_count\", \"public\".\"daily_store_settlements\".\"cancelled_count\", \"public\".\"daily_store_settlements\".\"gross_sales_krw\", \"public\".\"daily_store_settlements\".\"platform_fee_krw\", \"public\".\"daily_store_settlements\".\"royalty_fee_krw\", \"public\".\"daily_store_settlements\".\"delivery_fee_krw\", \"public\".\"daily_store_settlements\".\"coupon_hq_krw\", \"public\".\"daily_store_settlements\".\"coupon_store_krw\", \"public\".\"daily_store_settlements\".\"vat_amount_krw\", \"public\".\"daily_store_settlements\".\"net_settlement_krw\" from \"public\".\"daily_store_settlements\" join \"public\".\"stores\" on \"public\".\"daily_store_settlements\".\"store_id\" = \"public\".\"stores\".\"id\" where (true and \"public\".\"daily_store_settlements\".\"business_date\" >..."
+    },
+    {
+      "sql_hash": "8bbb5297341532d9",
+      "query_type": "SELECT",
+      "execution_count": 1,
+      "avg_ms": 41.0,
+      "p95_ms": 41,
+      "max_ms": 41,
+      "tables": [
+        "tenant_settlement_rules"
+      ],
+      "anomalies": {},
+      "prepared_sql": "select tsre1_0.id,tsre1_0.created_at,tsre1_0.created_by,tsre1_0.effective_from,tsre1_0.rule_spec,tsre1_0.tenant_id,tsre1_0.version from tenant_settlement_rules tsre1_0 where tsre1_0.tenant_id=? order by tsre1_0.version desc fetch first ? rows only"
+    },
+    {
+      "sql_hash": "6be9fa62d2cfbc78",
+      "query_type": "SELECT",
+      "execution_count": 1,
+      "avg_ms": 32.0,
+      "p95_ms": 32,
+      "max_ms": 32,
+      "tables": [
+        "ledger_lines",
+        "ledger_entries",
+        "tenant_settlement_rules"
+      ],
+      "anomalies": {},
+      "prepared_sql": "select coalesce(sum(case when \"public\".\"ledger_lines\".\"entry_side\" = ? then \"public\".\"ledger_lines\".\"amount_krw\" else -\"public\".\"ledger_lines\".\"amount_krw\" end), ?) from \"public\".\"ledger_lines\" join \"public\".\"ledger_entries\" on (\"public\".\"ledger_lines\".\"ledger_entry_id\" = \"public\".\"ledger_entries\".\"id\" and \"public\".\"ledger_lines\".\"business_date\" = \"public\".\"ledger_entries\".\"business_date\") left outer join \"public\".\"tenant_settlement_rules\" on (\"public\".\"tenant_settlement_rules\".\"tenant_id\" = \"public\".\"ledger_entries\".\"tenant_id\" and \"public\".\"tenant_settlement_rules\".\"version\" = \"public\".\"ledger_entries\".\"rule_version\") where (\"public\".\"ledger_lines\".\"business_date\" = cast(? as date) and \"public\".\"ledger_entries\".\"business_date\" = cast(? as date) and (\"public\".\"ledger_entries\".\"entry_type\" in (?, ?) or (\"public\".\"ledger_entries\".\"entry_type\" = ? and \"public\".\"ledger_entries\".\"order_id\" is not null)) and (\"public\".\"ledger_lines\".\"account_code\" = coalesce(((\"public\".\"tenant_settlement_ru..."
+    },
+    {
+      "sql_hash": "33274a08941280f9",
+      "query_type": "SELECT",
+      "execution_count": 1,
+      "avg_ms": 30.0,
+      "p95_ms": 30,
+      "max_ms": 30,
+      "tables": [
+        "stores"
+      ],
+      "anomalies": {},
+      "prepared_sql": "select \"public\".\"stores\".\"id\" from \"public\".\"stores\" where \"public\".\"stores\".\"store_code\" = ?"
+    }
+  ],
+  "table_access_summary": [
+    {
+      "table": "ledger_lines",
+      "query_count": 9,
+      "query_types": [
+        "CUD",
+        "SELECT"
+      ]
+    },
+    {
+      "table": "tenant_settlement_rules",
+      "query_count": 6,
+      "query_types": [
+        "CUD",
+        "SELECT"
+      ]
+    },
+    {
+      "table": "ledger_entries",
+      "query_count": 5,
+      "query_types": [
+        "CUD",
+        "SELECT"
+      ]
+    },
+    {
+      "table": "accounting_vouchers",
+      "query_count": 3,
+      "query_types": [
+        "CUD",
+        "SELECT"
+      ]
+    },
+    {
+      "table": "daily_store_settlements",
+      "query_count": 3,
+      "query_types": [
+        "CUD",
+        "SELECT"
+      ]
+    },
+    {
+      "table": "stores",
+      "query_count": 3,
+      "query_types": [
+        "CUD",
+        "SELECT"
+      ]
+    },
+    {
+      "table": "accounting_periods",
+      "query_count": 2,
+      "query_types": [
+        "SELECT"
+      ]
+    },
+    {
+      "table": "normalized_orders",
+      "query_count": 2,
+      "query_types": [
+        "CUD",
+        "SELECT"
+      ]
+    },
+    {
+      "table": "outbox_events",
+      "query_count": 2,
+      "query_types": [
+        "CUD",
+        "SELECT"
+      ]
+    },
+    {
+      "table": "set",
+      "query_count": 2,
+      "query_types": [
+        "CUD"
+      ]
+    },
+    {
+      "table": "cache_versions",
+      "query_count": 1,
+      "query_types": [
+        "CUD"
+      ]
+    },
+    {
+      "table": "order_cancellation_events",
+      "query_count": 1,
+      "query_types": [
+        "SELECT"
+      ]
+    },
+    {
+      "table": "order_refund_events",
+      "query_count": 1,
+      "query_types": [
+        "SELECT"
+      ]
+    },
+    {
+      "table": "raw_delivery_events",
+      "query_count": 1,
+      "query_types": [
+        "CUD"
+      ]
+    },
+    {
+      "table": "reconciliation_runs",
+      "query_count": 1,
+      "query_types": [
+        "CUD"
+      ]
+    },
+    {
+      "table": "security_audit_logs",
+      "query_count": 1,
+      "query_types": [
+        "CUD"
+      ]
+    },
+    {
+      "table": "tenants",
+      "query_count": 1,
+      "query_types": [
+        "CUD"
+      ]
+    },
+    {
+      "table": "voucher_ledger_links",
+      "query_count": 1,
+      "query_types": [
+        "SELECT"
+      ]
+    }
+  ],
+  "anomaly_samples": [
+    {
+      "sql_hash": "d838d93f003bf41f",
+      "query_type": "CUD",
+      "elapsed_ms": 630,
+      "request_repeat_count": 1,
+      "sql_state": "",
+      "tables": [
+        "tenants"
+      ],
+      "anomalies": [
+        "SLOW_QUERY"
+      ],
+      "prepared_sql": "insert into tenants (code,created_at,name,status,updated_at,version,id) values (?,?,?,?,?,?,?)"
+    },
+    {
+      "sql_hash": "cd7940fd9fae3b18",
+      "query_type": "RLS_PLUMBING",
+      "elapsed_ms": 252,
+      "request_repeat_count": 1,
+      "sql_state": "",
+      "tables": [],
+      "anomalies": [
+        "SLOW_QUERY"
+      ],
+      "prepared_sql": "SELECT set_config('app.current_tenant_id', ?, true) || '[REDACTED]' || set_config('statement_timeout', ?, true) || '[REDACTED]' || set_config('lock_timeout', ?, true)"
+    },
+    {
+      "sql_hash": "f68e75580272c008",
+      "query_type": "CUD",
+      "elapsed_ms": 616,
+      "request_repeat_count": 1,
+      "sql_state": "",
+      "tables": [
+        "stores"
+      ],
+      "anomalies": [
+        "SLOW_QUERY"
+      ],
+      "prepared_sql": "insert into stores (business_registration_no,created_at,name,status,store_code,tenant_id,updated_at,version,id) values (?,?,?,?,?,?,?,?,?)"
+    },
+    {
+      "sql_hash": "158dfb6b63b8c285",
+      "query_type": "SELECT",
+      "elapsed_ms": 118,
+      "request_repeat_count": 1,
+      "sql_state": "",
+      "tables": [
+        "accounting_periods"
+      ],
+      "anomalies": [
+        "SLOW_QUERY"
+      ],
+      "prepared_sql": "select ape1_0.id,ape1_0.action,ape1_0.actor_email,ape1_0.actor_user_id,ape1_0.approval_mode,ape1_0.approver_user_id,ape1_0.closed_through_date,ape1_0.created_at,ape1_0.previous_closed_through_date,ape1_0.reason,ape1_0.sequence_no,ape1_0.tenant_id from accounting_periods ape1_0 where ape1_0.tenant_id=? order by ape1_0.s"
+    },
+    {
+      "sql_hash": "b2533e9b01f34ae4",
+      "query_type": "CUD",
+      "elapsed_ms": 253,
+      "request_repeat_count": 1,
+      "sql_state": "",
+      "tables": [
+        "tenant_settlement_rules"
+      ],
+      "anomalies": [
+        "SLOW_QUERY"
+      ],
+      "prepared_sql": "insert into tenant_settlement_rules (created_at,created_by,effective_from,rule_spec,tenant_id,version,id) values (?,?,?,?,?,?,?)"
+    },
+    {
+      "sql_hash": "98d256423678b04e",
+      "query_type": "CUD",
+      "elapsed_ms": 121,
+      "request_repeat_count": 1,
+      "sql_state": "",
+      "tables": [
+        "security_audit_logs"
+      ],
+      "anomalies": [
+        "SLOW_QUERY"
+      ],
+      "prepared_sql": "insert into security_audit_logs (action,actor_email_masked,actor_role,actor_user_id,client_ip,created_at,detail,event_category,outcome,target_id,target_type,tenant_id,id) values (?,?,?,?,?,?,?,?,?,?,?,?,?)"
+    },
+    {
+      "sql_hash": "4833ed54a01369ea",
+      "query_type": "CUD",
+      "elapsed_ms": 132,
+      "request_repeat_count": 1,
+      "sql_state": "",
+      "tables": [
+        "cache_versions",
+        "set"
+      ],
+      "anomalies": [
+        "SLOW_QUERY"
+      ],
+      "prepared_sql": "insert into \"public\".\"cache_versions\" (\"tenant_id\", \"namespace\", \"version_epoch\", \"updated_at\") values (cast(? as uuid), ?, ?, cast(? as timestamp(6) with time zone)) on conflict (\"tenant_id\", \"namespace\") do update set \"version_epoch\" = (\"public\".\"cache_versions\".\"version_epoch\" + ?), \"updated_at\" = cast(? as timestam"
+    },
+    {
+      "sql_hash": "3ab74970e08a5132",
+      "query_type": "CUD",
+      "elapsed_ms": 515,
+      "request_repeat_count": 1,
+      "sql_state": "",
+      "tables": [
+        "raw_delivery_events"
+      ],
+      "anomalies": [
+        "SLOW_QUERY"
+      ],
+      "prepared_sql": "insert into \"public\".\"raw_delivery_events\" (\"id\", \"tenant_id\", \"business_date\", \"platform_code\", \"external_event_id\", \"event_type\", \"signature_header\", \"payload\", \"received_at\") values (cast(? as uuid), cast(? as uuid), cast(? as date), ?, ?, ?, ?, cast(? as jsonb), cast(? as timestamp(6) with time zone)) on conflict ("
+    },
+    {
+      "sql_hash": "8544deb221062b55",
+      "query_type": "SELECT",
+      "elapsed_ms": 258,
+      "request_repeat_count": 1,
+      "sql_state": "",
+      "tables": [
+        "tenant_settlement_rules"
+      ],
+      "anomalies": [
+        "SLOW_QUERY"
+      ],
+      "prepared_sql": "select exists (select 1 as \"one\" from \"public\".\"tenant_settlement_rules\" where (\"public\".\"tenant_settlement_rules\".\"tenant_id\" = cast(? as uuid) and ((\"public\".\"tenant_settlement_rules\".\"rule_spec\"->?)->>?) = ? and \"public\".\"tenant_settlement_rules\".\"effective_from\" < cast(? as timestamp(6) with time zone) and not exis"
+    },
+    {
+      "sql_hash": "9bdf5bf2a14f9062",
+      "query_type": "CUD",
+      "elapsed_ms": 202,
+      "request_repeat_count": 1,
+      "sql_state": "",
+      "tables": [
+        "normalized_orders"
+      ],
+      "anomalies": [
+        "SLOW_QUERY"
+      ],
+      "prepared_sql": "insert into \"public\".\"normalized_orders\" (\"id\", \"tenant_id\", \"store_id\", \"raw_event_id\", \"business_date\", \"platform_code\", \"external_order_id\", \"order_status\", \"ordered_at\", \"gross_amount_krw\", \"delivery_fee_krw\", \"platform_coupon_krw\", \"hq_coupon_krw\", \"store_coupon_krw\", \"vat_exempt_krw\", \"net_payment_krw\", \"created_"
+    },
+    {
+      "sql_hash": "8efde691259fd99c",
+      "query_type": "CUD",
+      "elapsed_ms": 173,
+      "request_repeat_count": 1,
+      "sql_state": "",
+      "tables": [
+        "ledger_entries"
+      ],
+      "anomalies": [
+        "SLOW_QUERY"
+      ],
+      "prepared_sql": "insert into ledger_entries (description,entry_type,idempotency_key,order_id,posted_at,reversed_entry_id,rule_version,store_id,tenant_id,total_credit_krw,total_debit_krw,business_date,id) values (?,?,?,?,?,?,?,?,?,?,?,?,?)"
+    },
+    {
+      "sql_hash": "602d3cf2351d873b",
+      "query_type": "CUD",
+      "elapsed_ms": 2034,
+      "request_repeat_count": 1,
+      "sql_state": "",
+      "tables": [
+        "ledger_lines"
+      ],
+      "anomalies": [
+        "SLOW_QUERY"
+      ],
+      "prepared_sql": "insert into ledger_lines (account_code,account_name,amount_krw,created_at,entry_side,ledger_entry_id,line_no,memo,tenant_id,business_date,id) values (?,?,?,?,?,?,?,?,?,?,?)"
+    },
+    {
+      "sql_hash": "ee17ac4fe1107ac2",
+      "query_type": "SELECT",
+      "elapsed_ms": 144,
+      "request_repeat_count": 1,
+      "sql_state": "",
+      "tables": [],
+      "anomalies": [
+        "SLOW_QUERY"
+      ],
+      "prepared_sql": "SELECT pg_sleep(0.12)"
+    }
+  ],
+  "report_sha256": "bc368f2c5daf9cf2a107987812d1b7959eed638bb5b3b3c6bc05c18d3b3590d7"
+}
