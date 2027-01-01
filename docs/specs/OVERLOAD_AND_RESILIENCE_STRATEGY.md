@@ -44,7 +44,7 @@ updated_date: '2027-01-01'
 
 - **Critical (최우선 보존)**: `/webhooks/**`, `/internal/pubsub/webhooks/raw`, `/api/v1/accounting/**`, `/api/v1/vouchers/**` — 엣지 Pub/Sub 버퍼(`HTTP 202`)와 쓰기 트랜잭션 격리로 유실 `0건`을 최우선 보장한다.
 - **Standard (일반 업무)**: `/api/v1/orders/**`, `/api/v1/reports/**`, `/api/v1/reconciliation/**` — `InFlightReadCoalescer` 단일 비행 병합과 `1,000 ms` 읽기 Fail-Fast(`503 Retry-After: 2`)를 적용한다.
-- **Sheddable (우선 차단 대상)**: `/api/v1/labs/**` (`@RequiresFeature(FeatureKey.CHAOS_SIMULATOR)`로 상용 차단), `/api/v1/analytics/events`, `/v3/api-docs/**` — 상용 환경에서 실험실 벤치마크를 비활성화하고 포화 시 최우선으로 차단한다.
+- **Sheddable (우선 차단 대상)**: `/api/v1/labs/**` (`POST /api/v1/labs/caching/benchmark`는 `prod`/`production` 환경에서 기본값 `settlebook.caching.benchmark-enabled-in-prod=false`로 `403` 즉시 차단하고, 비운영 또는 명시적 허용 시에도 요청 대상 테넌트 기준 `FeatureKey.CHAOS_SIMULATOR` 권한을 `SUPER_ADMIN` 포함 전 역할에 강제), `/api/v1/analytics/events`, `/v3/api-docs/**` — 상용 환경에서 실험실 벤치마크를 기본 차단하고 포화 시 최우선으로 차단한다.
 
 ---
 
@@ -52,7 +52,7 @@ updated_date: '2027-01-01'
 
 - `PoolSaturationAndForwardedIpIntegrationTest`: 실 `HikariCP` 고갈 시 `503 Retry-After: 2` 반환 및 풀 복구 확인.
 - `RateLimitFilterTest`: 퍼센트 인코딩 우회 차단, `429 Retry-After`, 버킷 메모리 상한(`10,000`) 퇴출 확인.
-- `CachingLabController` `@RequiresFeature(FeatureKey.CHAOS_SIMULATOR)` 적용으로 상용 환경 벤치마크 DoS 차단.
+- `Strategy020304SecurityConcurrencyRegressionIntegrationTest`: `CachingLabController`가 기본 운영 설정(`prod`, `benchmark-enabled-in-prod=false`)에서 관리자 요청을 `403`으로 거부하고, 대상 테넌트에서 `chaos_simulator=false`일 때 `SUPER_ADMIN` 요청도 `403`으로 차단함을 검증.
 - `k6` 4종 부하 시나리오(`loadtest/k6/*.js`) 및 `scripts/run_chaos_suite.py` (`CHAOS-INF-05`, `CHAOS-USR-02`, `CHAOS-SRE-01`).
 
 ---
