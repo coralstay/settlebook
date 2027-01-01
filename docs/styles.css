@@ -1028,6 +1028,27 @@ button:disabled {
   margin-top: 4px;
 }
 
+.tech-axis-details {
+  margin-top: 8px;
+  border-top: 1px dashed var(--border);
+  padding-top: 6px;
+}
+
+.tech-axis-details > summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.tech-axis-list {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  font-size: 0.84rem;
+  color: var(--muted);
+  display: grid;
+  gap: 4px;
+}
+
 .inline-link {
   color: var(--accent);
   text-decoration: none;
