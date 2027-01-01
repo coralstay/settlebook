@@ -3,7 +3,7 @@
   "repo": "settlebook",
   "license": "Apache-2.0",
   "created_date": "2026-12-19",
-  "updated_date": "2027-01-01",
+  "updated_date": "2027-01-02",
   "overview_title": "Settlebook 기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브",
   "overview_description": "Settlebook의 백엔드·데이터·프론트엔드·인프라·지속적 통합(CI)·지속적 배포(CD)·관측성 전 기술 스택과 공식 문서 세부 절·오픈소스 고정 퍼머링크 추적 지도",
   "related_docs": [
