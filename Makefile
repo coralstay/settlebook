@@ -15,7 +15,7 @@ ARGS ?=
 DOCSYNC_BIN ?= $(firstword $(wildcard ../bin/docsync ../../bin/docsync) docsync)
 CANARY_LAB_DIR ?= $(firstword $(wildcard ../canary-rollout-lab ../../canary-rollout-lab))
 
-.PHONY: help hooks lint security gcp-validate pricing cost test-pricing verify-cost report report-check ops-report ops-report-check docsync-sync docsync-check tech-stack tech-stack-check tech-links-check deploy-status rollout-status rollout-advance rollout-rollback infra-tag infra-rollback-plan infra-rollback-apply sql-guard branch-protection-check experiment experiment-compare experiment-report experiment-report-check tenant-ab-reports site site-check outage-drills chaos-fast chaos-full chaos-check use-cases-sync use-cases-check formal-check
+.PHONY: help hooks lint security gcp-validate pricing cost test-pricing verify-cost report report-check ops-report ops-report-check docsync-sync docsync-check tech-stack tech-stack-check tech-links-check deploy-status rollout-status rollout-advance rollout-rollback infra-tag infra-rollback-plan infra-rollback-apply sql-guard branch-protection-check experiment experiment-compare experiment-report experiment-report-check tenant-ab-reports site site-check outage-drills chaos-fast chaos-full chaos-check use-cases-sync use-cases-check formal-check ssot-doc-check openapi-compat-check weekly-digest-test
 
 help: ## 사용 가능한 타깃 목록 출력
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-20s %s\n", $$1, $$2}'
@@ -141,9 +141,19 @@ chaos-check: ## Chaos Toolkit 오픈 API 카탈로그 스키마 및 latest.json�
 use-cases-sync: ## 단일 정본 catalog.json에서 4대 관점 12개 수직 슬라이스 Living Markdown 재생성
 	python3 scripts/sync_use_cases.py --write
 
-use-cases-check: ## OpenAPI 76경로·Flyway 27테이블·워크플로 16종·화면 14종 100% 역방향 커버리지 엄격 검증
+use-cases-check: ## OpenAPI 76경로·Flyway 27테이블·워크플로 18종·화면 14종 100% 역방향 커버리지 엄격 검증
 	python3 scripts/sync_use_cases.py --check --strict
 
 formal-check: ## Z3 SMT 정형 불변식(10종) + TLA+ 분산 프로토콜(TLC 전수 탐색) 정형 검증 실행
 	python3 scripts/verify_formal_invariants_z3.py --check
 	python3 scripts/verify_tla_protocol.py --check
+
+ssot-doc-check: ## 코드 단일 정본(SSOT) 리빙 문서 코드 경로 실존 및 중복·폐기 용어 엄격 검사
+	python3 scripts/code_doc_impact_guard.py --check-refs
+	python3 scripts/doc_dedup_guard.py --check
+
+openapi-compat-check: ## OpenAPI 3.1 하위 호환성(Breaking Change) Diff 게이트 검사
+	python3 scripts/check_openapi_compat.py
+
+weekly-digest-test: ## 주간 통합 단일 파일 리포트 생성 및 로컬 모의 SMTP 종단 발송 검증
+	python3 -m unittest scripts/test_weekly_email_digest.py -v

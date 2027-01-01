@@ -239,6 +239,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         "sonar.yml",
         "weekly-report.yml",
         "weekly-ops-report.yml",
+        "weekly-email-digest.yml",
         "weekly-copilot-review.yml",
         "weekly-tech-stack-link-check.yml",
     }
@@ -713,6 +714,20 @@ class CiCdPipelineContractTest(unittest.TestCase):
             ops_text,
             "weekly-ops-report.yml must use read-only GCP_DRIFT_SERVICE_ACCOUNT",
         )
+
+        digest_text = (WORKFLOWS_DIR / "weekly-email-digest.yml").read_text(encoding="utf-8")
+        for token in (
+            'cron: "45 0 * * 1"',
+            "scripts/run_chaos_suite.py",
+            "scripts/build_weekly_digest_report.py",
+            "scripts/send_weekly_report_email.py",
+            "settlebook 주간 운영 리포트 및 이슈",
+            "settlebook-weekly-digest",
+            "--skip-if-unconfigured",
+            "SMTP_HOST",
+            "REPORT_MAIL_TO",
+        ):
+            self.assertIn(token, digest_text, f"weekly-email-digest.yml missing {token}")
 
         review_text = (WORKFLOWS_DIR / "weekly-copilot-review.yml").read_text(encoding="utf-8")
         self.assertNotIn("schedule:", review_text, "weekly-copilot-review.yml must be manual workflow_dispatch only (ADR-0001 T2)")

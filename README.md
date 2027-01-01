@@ -52,7 +52,7 @@ flowchart LR
 | **데이터·영속성** | `PostgreSQL 18` 27개 논리 테이블(+ `_default` 파티션 3개), `Flyway V1~V22` (`2030+` 월별 파티션 자동 보장·불변 보안 감사 로그·TOTP/세션 메타데이터·UX/A·B 실험·V21 8B 캐시 에포크·V22 스케일 인덱스/DEFAULT 오염 격리), 월별 `RANGE` 파티셔닝, 비슈퍼유저 행 수준 보안, `DDD + JPA(단건 쓰기·잠금) + jOOQ(대사·키셋·배치)` |
 | **인증·보안** | 이중 `Spring Security` 체인 (`RS256` 다중 `JWKS kid` 회전·`/.well-known/jwks.json`·`/.well-known/security.txt`·`RFC 6238 TOTP` 2차 인증·리프레시 회전·다중 기기 세션 폐기·5회 실패 15분 잠금·KISA 비밀번호 규칙·월간 접속기록 점검/이상행위 탐지·테넌트 이식/오프보딩 / 외부 웹훅 `HMAC-SHA256` + `AES-256-GCM`), Cloud Run `X-Serverless-Authorization` 프록시, 요청별 `Nonce` `CSP`, `HSTS preload`, `COOP/CORP`, 시크릿별 최소 권한 `Secret Manager` |
 | **비동기·회복** | `PostgreSQL` 트랜잭션 아웃박스(`FOR UPDATE SKIP LOCKED`) + `Google Cloud Pub/Sub` + `@HttpExchange` + `Resilience4j` 회로 차단기 |
-| **프론트엔드** | `Next.js 16`, `React 19`, `TypeScript 6.0.3`, `Tailwind CSS 4`, `Recharts`, `Bulletproof React F1` 15개 기능 모듈·13개 화면(운영 콘솔 7종·엔지니어링 실험실 5종·공개 테넌트 포털), 비루트 `standalone` 컨테이너 |
+| **프론트엔드** | `Next.js 16`, `React 19`, `TypeScript 6.0.3`, `Tailwind CSS 4`, `Recharts`, `Bulletproof React F1` 15개 기능 모듈·14개 화면(운영 콘솔 7종·엔지니어링 실험실 5종·로그인·공개 테넌트 포털), 비루트 `standalone` 컨테이너 |
 | **클라우드·배포** | 기본 `Google Cloud Run v2` 서버리스(`min=0`, `Direct VPC Egress`, 비공개 `Cloud SQL 18`), `production` 승인 + 3계층 카나리(`1% → 5% → 25% → 50%`)·`50:50` A/B 창·블루-그린(`0% green` 스테이징→일괄 전환) |
 
 - **정산 · 전표 · 대사 흐름**: ① 배달 플랫폼 웹훅 서명 검증·복합 유니크 중복 억제 → ② 고객사 버전 규칙 기반 수수료·로열티·부가가치세 계산 및 불변 복식부기 원장(지연 균형 트리거)·아웃박스 원자 기록 → ③ `Pub/Sub` + 회로 차단기 + `idempotencyKey` 기반 외부 회계 전표 발행 → ④ 내부 1계층 및 외부 정본 2계층 3자 차액 대사.
@@ -71,7 +71,7 @@ settlebook/
 ├── loadtest/k6/            # k6 웹훅 유입·키셋 원장 조회·무중단 롤링 배포 검증 스크립트
 ├── docs/                   # 코드 연동(specs/·adr/ 0001~0014·anatomy/·runbooks/·security/·tech-stack/) · 실측(docsync/·reports/·ops-reports/) · 프로젝트 참고(reference/)
 ├── scripts/                # 단가 시뮬레이션·배포/고아 자원 감시·리포트/기술 스택/동시성 실험 자동화 및 단위 테스트
-├── references/             # 도서·법령 목록, 공식 문서·표준·법령·KISA 가이드라인 201건 스냅샷 및 동기화 도구
+├── references/             # 도서·법령 목록, 공식 문서·표준·법령·KISA·카오스 가이드라인 209건 스냅샷 및 동기화 도구
 ├── .github/workflows/      # CI · 보안 · SonarQube · 비용 · 수동 Cloud Run 배포 · 카나리 감시 · 드리프트 · 주간 자동화
 └── Makefile                # hooks · lint · security · pricing · verify-cost · docsync-check · deploy-status · experiment 진입점
 ```
@@ -115,9 +115,9 @@ make pricing && make experiment-report-check && make deploy-status
 | :--- | :--- | :--- |
 | **5분 온보딩 · 수직 슬라이스** | [GitHub Pages 온보딩 허브](https://coralstay.github.io/settlebook/#onboarding) · [액터·관점·12슬라이스 허브 (`docs/specs/slices/`)](docs/specs/slices/README.md) | 7대 액터, 5대 독자 경로, 비즈니스·Spring·PG 27테이블·통계 쿼리·CI 2단계/CD 2단계·횡단 정책 12슬라이스, `Z3`/`TLA+` 정형 검증 |
 | **코드 연동 명세 · 결정 기록** | [명세 허브 (`docs/specs/`)](docs/specs/README.md) · [ADR 0001~0014 (`docs/adr/`)](docs/adr/README.md) · [코드베이스 해부 9장 (`docs/anatomy/00`)](docs/anatomy/00_full_dependency_blueprint.md) | 배포·6계층 캐싱·1원 오차 증명, [핵심 아키텍처 (`ADR-0001`)](docs/adr/0001-architecture-and-tech-stack.md) ~ [Pub/Sub 원시 버퍼 (`ADR-0014`)](docs/adr/0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md), 의존성 역추적 해부 |
-| **운영 · 보안 · 기술 스택** | [운영 런북 (`docs/runbooks/`)](docs/runbooks/README.md) · [보안 감사 (`docs/security/`)](docs/security/README.md) · [기술 스택 65종 (`docs/tech-stack/`)](docs/tech-stack/README.md) | 워크플로 16종·장애 대응·도구 인벤토리, OWASP/STRIDE 감사, 코드→공식 문서→오픈소스 4단 추적 |
-| **기계 실측 · 주간 운영** | [표준 실측 리포트 (`docsync v2`)](docs/docsync/VERIFICATION.md) · [주간 운영 리포트](docs/ops-reports/OPS_REPORT.md) · [동시성·대사 실측](docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) | 원시 XML/JSON `SHA-256` 봉인, 라이브 가용성·서울 단가·SLO 예산, 동시성 C1~C3·R1~R4 실측 |
-| **상세 가이드 · 표준 · 원문** | [전체 문서 단일 색인 (`docs/README.md`)](docs/README.md) · [상세 가이드 (`docs/GUIDE.md`)](docs/GUIDE.md) · [프로젝트 표준 (`docs/reference/`)](docs/reference/README.md) · [외부 1차 원문 (`references/`)](references/README.md) | 마일스톤 M1~M7·Priority 0 감사·로컬/클라우드 실행 절차, SLA/SLO·SRE·SaaS/KISA 규제, 도서·공식 문서 201건 |
+| **운영 · 보안 · 기술 스택** | [운영 런북 (`docs/runbooks/`)](docs/runbooks/README.md) · [보안 감사 (`docs/security/`)](docs/security/README.md) · [기술 스택 65종 (`docs/tech-stack/`)](docs/tech-stack/README.md) | 워크플로 18종·장애 대응·도구 인벤토리, OWASP/CodeQL/STRIDE 감사, 코드→공식 문서→오픈소스 4단 추적 |
+| **기계 실측 · 주간 운영** | [표준 실측 리포트 (`docsync v2`)](docs/docsync/VERIFICATION.md) · [주간 운영 리포트](docs/ops-reports/OPS_REPORT.md) · [카오스 실측](docs/reports/chaos-engineering/CHAOS_REPORT.md) | 원시 XML/JSON `SHA-256` 봉인, 라이브 가용성·서울 단가·SLO 예산, 4대 영역 카오스 20종 및 주간 통합 메일 리포트 |
+| **상세 가이드 · 표준 · 원문** | [전체 문서 단일 색인 (`docs/README.md`)](docs/README.md) · [상세 가이드 (`docs/GUIDE.md`)](docs/GUIDE.md) · [프로젝트 표준 (`docs/reference/`)](docs/reference/README.md) · [외부 1차 원문 (`references/`)](references/README.md) | 마일스톤 M1~M7·Priority 0 감사·로컬/클라우드 실행 절차, SLA/SLO·SRE·SaaS/KISA 규제, 도서·공식 문서 209건 |
 
 ---
 
