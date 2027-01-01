@@ -221,6 +221,24 @@ jobs:
       - name: Enforce use-case & vertical-slice reverse coverage (100% API, DB, workflow, route parity)
         run: python3 scripts/sync_use_cases.py --check --strict
 
+      - name: Enforce Code-as-SSOT living-doc refs, doc dedup, PR co-change impact, and OpenAPI 3.1 compatibility
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_ACTOR: ${{ github.actor }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          python3 scripts/code_doc_impact_guard.py --check-refs
+          python3 scripts/doc_dedup_guard.py --check
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_SHA" ]; then
+            python3 scripts/check_openapi_compat.py --base-ref "$PR_BASE_SHA"
+            if [ "$PR_ACTOR" != "dependabot[bot]" ]; then
+              python3 scripts/code_doc_impact_guard.py --check-pr-impact --base-ref "$PR_BASE_SHA"
+            fi
+          else
+            python3 scripts/check_openapi_compat.py
+          fi
+
       - name: Verify Z3 SMT formal invariants (RBAC matrix, royalty tiers, period close, Tier 0 cost)
         run: |
           python3 -m venv "$RUNNER_TEMP/z3-venv"

@@ -136,7 +136,7 @@ class TestShowcaseSite(unittest.TestCase):
         self.assertEqual(payload["summary"]["counts"]["onboarding_viewpoints"], 4)
         self.assertEqual(payload["summary"]["counts"]["onboarding_slices"], 12)
         self.assertEqual(payload["summary"]["counts"]["flyway_tables"], 27)
-        self.assertEqual(payload["summary"]["counts"]["workflows"], 17)
+        self.assertEqual(payload["summary"]["counts"]["workflows"], 18)
         self.assertEqual(payload["summary"]["counts"]["frontend_routes"], 14)
 
     def test_verify_site_artifacts_detects_dataset_drift_and_honors_allow_flag(self) -> None:
