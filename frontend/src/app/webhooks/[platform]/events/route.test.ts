@@ -14,7 +14,8 @@
 // [한계] 실제 Pub/Sub 에뮬레이터 및 백엔드 소비 드레인은 scripts/run_outage_resilience_drills.py에서 통합 검증한다.
 
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetEdgeWebhookRateLimiterForTests } from "@/lib/webhook-edge-rate-limit";
 import { POST } from "./route";
 
 const pubsubEdgeMocks = vi.hoisted(() => ({
@@ -32,6 +33,14 @@ vi.mock("@/lib/webhook-pubsub-edge", async () => {
 describe("POST /webhooks/[platform]/events stateless Pub/Sub buffer route", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetEdgeWebhookRateLimiterForTests();
+    delete process.env.WEBHOOK_EDGE_RATE_LIMIT_PER_IP_RPM;
+    delete process.env.WEBHOOK_EDGE_RATE_LIMIT_PER_TENANT_RPM;
+  });
+
+  afterEach(() => {
+    delete process.env.WEBHOOK_EDGE_RATE_LIMIT_PER_IP_RPM;
+    delete process.env.WEBHOOK_EDGE_RATE_LIMIT_PER_TENANT_RPM;
   });
 
   it("returns 202 BUFFERED with messageId when raw payload is durably published to Pub/Sub", async () => {
@@ -102,5 +111,33 @@ describe("POST /webhooks/[platform]/events stateless Pub/Sub buffer route", () =
     const response = await POST(request, { params: Promise.resolve({ platform: "baemin_sim" }) });
     expect(response.status).toBe(413);
     expect(pubsubEdgeMocks.publishRawWebhookEnvelope).not.toHaveBeenCalled();
+  });
+
+  it("returns 429 with Retry-After when unauthenticated flood exceeds edge per-tenant rate limit (BREAK-01)", async () => {
+    process.env.WEBHOOK_EDGE_RATE_LIMIT_PER_IP_RPM = "10";
+    process.env.WEBHOOK_EDGE_RATE_LIMIT_PER_TENANT_RPM = "2";
+    pubsubEdgeMocks.publishRawWebhookEnvelope.mockResolvedValue("pubsub-msg-ok");
+    const nowSeconds = Math.floor(Date.now() / 1_000);
+    const makeFloodRequest = (attemptIndex: number) =>
+      new NextRequest("http://localhost:3000/webhooks/baemin_sim/events", {
+        method: "POST",
+        headers: {
+          "x-forwarded-for": "198.51.100.77",
+          "x-settlebook-tenant": "FAKE_FLOOD_TENANT",
+          "x-settlebook-timestamp": String(nowSeconds),
+          "x-settlebook-signature": "v1=" + "f".repeat(64),
+        },
+        body: `{"eventId":"flood-${String(attemptIndex)}"}`,
+      });
+
+    const first = await POST(makeFloodRequest(1), { params: Promise.resolve({ platform: "baemin_sim" }) });
+    const second = await POST(makeFloodRequest(2), { params: Promise.resolve({ platform: "baemin_sim" }) });
+    const third = await POST(makeFloodRequest(3), { params: Promise.resolve({ platform: "baemin_sim" }) });
+
+    expect(first.status).toBe(202);
+    expect(second.status).toBe(202);
+    expect(third.status).toBe(429);
+    expect(third.headers.get("retry-after")).toBe("5");
+    expect(pubsubEdgeMocks.publishRawWebhookEnvelope).toHaveBeenCalledTimes(2);
   });
 });

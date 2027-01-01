@@ -213,13 +213,20 @@ jobs:
           python3 scripts/generate_verification_reports.py --check
           python3 scripts/generate_ops_report.py --check
           python3 scripts/generate_tech_stack_docs.py --check
+          python3 scripts/run_concurrency_reconciliation_experiment.py --check-report
+          python3 scripts/check_prod_cutover_readiness.py --json
+          python3 scripts/generate_sql_telemetry_report.py --check
           python3 scripts/weekly_copilot_review.py --check
           python3 scripts/run_chaos_suite.py --check
           python3 scripts/run_chaos_suite.py --mode fast --environment ci-ephemeral
+          python3 scripts/run_llm_adversarial_chaos.py --check
           python3 -m unittest discover -s scripts -p "test_*.py" -v
 
       - name: Enforce use-case & vertical-slice reverse coverage (100% API, DB, workflow, route parity)
         run: python3 scripts/sync_use_cases.py --check --strict
+
+      - name: Enforce architectural fitness functions SSOT 100% reverse coverage & 5-way provenance
+        run: python3 scripts/sync_fitness_functions.py --check --strict --json
 
       - name: Enforce Code-as-SSOT living-doc refs, doc dedup, PR co-change impact, and OpenAPI 3.1 compatibility
         env:

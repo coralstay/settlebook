@@ -628,8 +628,8 @@ class CachingStrategyIntegrationTest {
 			.isEqualTo(1.0d);
 
 		// Verify HikariCP connection-timeout (1,000ms) + read statement_timeout (1,000ms) <= 2,000ms Warm ceiling
-		assertThat(dataSource).isInstanceOf(HikariDataSource.class);
-		HikariDataSource hikariDataSource = (HikariDataSource) dataSource;
+		assertThat(dataSource.isWrapperFor(HikariDataSource.class)).isTrue();
+		HikariDataSource hikariDataSource = dataSource.unwrap(HikariDataSource.class);
 		assertThat(hikariDataSource.getConnectionTimeout()).isLessThanOrEqualTo(1_000L);
 		assertThat(hikariDataSource.getConnectionTimeout() + tenantTransactionExecutor.readStatementTimeoutMillis())
 			.isLessThanOrEqualTo(2_000L);

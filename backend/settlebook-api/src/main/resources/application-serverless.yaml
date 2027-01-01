@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-26'
+# updated_date: '2027-01-01'
 # ---
 
 spring:
@@ -30,6 +30,11 @@ spring:
         enabled: false
 
 settlebook:
+  sql-observability:
+    p6spy:
+      enabled: ${SETTLEBOOK_P6SPY_ENABLED:true}
+      slow-query-threshold-ms: ${SETTLEBOOK_P6SPY_SLOW_QUERY_THRESHOLD_MS:100}
+      capture-all-for-report: false
   scheduling:
     enabled: false
   outbox:

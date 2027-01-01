@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-26'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 다계층(L4a+L4b+Pub/Sub+2초 그레이스) 간 교차 불일치와 힙 메모리 폭증을 제거하기 위해,
 //   Tier 1(Valkey 활성화)에서는 중앙 Valkey 단독 단일 장애·제어점으로 동작해 L4a·Pub/Sub·2초 스테일 창을 제거하고,
@@ -138,10 +138,14 @@ public class TwoTierCacheService {
 		CacheNamespace namespace, UUID tenantId, String cacheKey, long startNanos,
 		Supplier<Optional<T>> databaseLoader, Function<T, String> serializer, Function<String, T> deserializer
 	) {
+		long durableEpochFloor = epochTracker.resolveDurableDatabaseEpochFloor(namespace, tenantId);
 		CentralValkeyGenerationCoordinator.CentralReadOutcome<T> readOutcome =
 			centralGenerationCoordinator.fetchGenerationAndPayloadFailOpen(
-				namespace, tenantId, cacheKey, NEGATIVE_CACHE_SENTINEL, deserializer
+				namespace, tenantId, cacheKey, durableEpochFloor, NEGATIVE_CACHE_SENTINEL, deserializer
 			);
+		if (readOutcome.unavailable()) {
+			epochTracker.invalidateDurableDatabaseEpochFloor(namespace, tenantId);
+		}
 		if (readOutcome.hit()) {
 			telemetryRecorder.recordSharedHit(namespace);
 			long durationMicros = Math.max(1L, TimeUnit.NANOSECONDS.toMicros(System.nanoTime() - startNanos));

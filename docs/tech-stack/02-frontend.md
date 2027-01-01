@@ -34,6 +34,9 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 ## Next.js (`16.5.1`)
 
 - **분류 · 역할**: `풀스택 React 프레임워크` — App Router, standalone 경량 컨테이너 출력, 런타임 백엔드 리버스 프록시(proxy.ts), gRPC-to-SSE Route Handler
+- **왜 사용했는가 (Why)**: 운영 콘솔 7메뉴·실험실 5메뉴·공개 포털과 서버 측 보안 리버스 프록시(proxy.ts)·gRPC-to-SSE 중계를 단일 풀스택 배포 단위로 통합하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: App Router와 standalone 경량 빌드 출력으로 컨테이너 크기를 줄이고, proxy.ts에서 요청별 128비트 Nonce CSP·경로 탈출 차단·Cloud Run IAM OIDC 토큰 주입을 수행한다.
+- **한계 · 대가 (Limit)**: standalone 미들웨어는 상대 Location 리다이렉트 시 ERR_INVALID_URL 오류가 나므로 신뢰 request.url 오리진 기반 절대 URL 변환 규약을 지켜야 한다.
 - **공식 문서 루트**: [https://nextjs.org/docs](https://nextjs.org/docs)
 - **오픈소스 저장소 (고정 기준 `v15.1.3`)**: [https://github.com/vercel/next.js](https://github.com/vercel/next.js)
 
@@ -65,6 +68,9 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 ## React (`19.3.1`)
 
 - **분류 · 역할**: `UI 컴포넌트 런타임` — 선언적 콘솔 UI, Context 기반 단일 플라이트 인증 상태 관리, 역할·기능 플래그 가드 컴포넌트
+- **왜 사용했는가 (Why)**: 복잡한 정산·원장 T-계정·3자 대사·실험실 상태를 선언적 컴포넌트와 단방향 데이터 흐름으로 안정적으로 렌더링하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: AuthProvider 단일 플라이트 세션 갱신, 역할·테넌트 전환 시 <main key> 상태 격리, 커스텀 훅으로 비동기 경쟁 상태를 통제한다.
+- **한계 · 대가 (Limit)**: 클라이언트 상태 관리와 비동기 effect가 커지면 경쟁 상태와 리렌더가 늘어나므로 ESLint 복잡도·300줄 상한·AbortController 규율로 제어한다.
 - **공식 문서 루트**: [https://react.dev/reference/react](https://react.dev/reference/react)
 - **오픈소스 저장소 (고정 기준 `v19.0.0`)**: [https://github.com/facebook/react](https://github.com/facebook/react)
 
@@ -95,6 +101,9 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 ## TypeScript (`6.0.3`)
 
 - **분류 · 역할**: `정적 타입 시스템` — 초엄격 타입 검사(noUncheckedIndexedAccess, exactOptionalPropertyTypes)로 프론트엔드-OpenAPI 계약 정합 보장
+- **왜 사용했는가 (Why)**: OpenAPI 3.1 계약 필드·금액 타입·선택 속성 불일치를 브라우저 런타임 이전 컴파일 시점에 100% 차단하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: strict, noUncheckedIndexedAccess, exactOptionalPropertyTypes 등 초엄격 컴파일러 옵션과 tsc --noEmit CI 게이트를 적용한다.
+- **한계 · 대가 (Limit)**: 런타임 네트워크 JSON 자체는 검증하지 않으므로 테스트·E2E 단계의 Ajv2020 JSON Schema 검증과 결합해 빈틈을 메운다.
 - **공식 문서 루트**: [https://www.typescriptlang.org/docs/](https://www.typescriptlang.org/docs/)
 - **오픈소스 저장소 (고정 기준 `v5.7.2`)**: [https://github.com/microsoft/TypeScript](https://github.com/microsoft/TypeScript)
 
@@ -123,6 +132,9 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 ## Tailwind CSS (`4.3.5`)
 
 - **분류 · 역할**: `유틸리티 우선 CSS 엔진` — CSS-first 설정(@import 'tailwindcss'), 클래스 기반 다크 모드(@custom-variant dark), 반응형 콘솔 스타일링
+- **왜 사용했는가 (Why)**: 운영 콘솔의 다크·라이트 테마, 반응형 레이아웃, 일관된 디자인 토큰을 별도 런타임 CSS-in-JS 오버헤드 없이 유지하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: CSS-first(@import 'tailwindcss')와 @custom-variant dark 설정으로 사용된 유틸리티 클래스만 정적 CSS 번들(gzip 36.6 KiB)로 컴파일한다.
+- **한계 · 대가 (Limit)**: 동적 문자열 조합 클래스명은 정적 스캐너가 누락할 수 있어 정적 조건부 매핑만 허용한다.
 - **공식 문서 루트**: [https://tailwindcss.com/docs](https://tailwindcss.com/docs)
 - **오픈소스 저장소 (고정 기준 `v4.3.5`)**: [https://github.com/tailwindlabs/tailwindcss](https://github.com/tailwindlabs/tailwindcss)
 
@@ -150,6 +162,9 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 ## Recharts (`3.11.3`)
 
 - **분류 · 역할**: `데이터 시각화 (SVG 차트)` — 일별 매출·수수료·정산액 추이 반응형 막대 차트 및 명시적 범례 순서 보장
+- **왜 사용했는가 (Why)**: 일별 배달 매출·수수료·순정산액 추이와 A/B 전환 비교를 React 선언적 SVG 차트로 시각화하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 초기 번들 비대화를 막기 위해 next/dynamic(ssr: false)으로 지연 분할 로딩하고, Playwright E2E에서 축·범례·막대 순서를 검증한다.
+- **한계 · 대가 (Limit)**: 청크 크기가 커서 루트('/')와 '/login' 초기 JS 청크 포함을 check_frontend_bundle_budget.py로 금지한다.
 - **공식 문서 루트**: [https://recharts.github.io/en-US/api/](https://recharts.github.io/en-US/api/)
 - **오픈소스 저장소 (고정 기준 `v3.11.3`)**: [https://github.com/recharts/recharts](https://github.com/recharts/recharts)
 
@@ -177,6 +192,9 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 ## Lucide React (`1.91.0`)
 
 - **분류 · 역할**: `벡터 아이콘 라이브러리` — 트리 셰이킹 지원 SVG 아이콘으로 대시보드 KPI·내비게이션·테마 토글 표현
+- **왜 사용했는가 (Why)**: 외부 CDN 폰트·아이콘 요청 없이 트리 셰이킹 가능한 경량 인라인 SVG 아이콘으로 엄격 CSP를 유지하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 사용하는 개별 아이콘만 ES 모듈로 임포트해 번들에 포함시켜 외부 리소스 의존성을 0건으로 유지한다.
+- **한계 · 대가 (Limit)**: 배럴 전체 임포트 시 번들이 커질 수 있어 개별 명명 임포트와 번들 크기 예산 게이트로 관리한다.
 - **공식 문서 루트**: [https://lucide.dev/guide/](https://lucide.dev/guide/)
 - **오픈소스 저장소 (고정 기준 `1.94.0`)**: [https://github.com/lucide-icons/lucide](https://github.com/lucide-icons/lucide)
 
@@ -204,6 +222,9 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 ## Ajv & ajv-formats (`8.20.0 · 3.0.1`)
 
 - **분류 · 역할**: `JSON Schema 2020-12 계약 검증기` — 프론트엔드 테스트 픽스처와 Playwright 모의 백엔드 요청/응답을 OpenAPI 계약에 대해 강제 검증
+- **왜 사용했는가 (Why)**: 프론트엔드 단위 테스트 픽스처와 Playwright 모의 백엔드가 실제 OpenAPI 3.1 계약과 1필드라도 어긋나는 드리프트를 차단하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: Ajv2020 + ajv-formats에 additionalProperties: false를 주입해 123개 전체 스키마와 모든 E2E /api 요청·응답·RFC 9457 오류를 실시간 검증한다.
+- **한계 · 대가 (Limit)**: 테스트·E2E 검증 전용이며 브라우저 프로덕션 번들에는 포함하지 않아 런타임 크기와 성능을 보호한다.
 - **공식 문서 루트**: [https://ajv.js.org/guide/getting-started.html](https://ajv.js.org/guide/getting-started.html)
 - **오픈소스 저장소 (고정 기준 `v8.20.0`)**: [https://github.com/ajv-validator/ajv](https://github.com/ajv-validator/ajv)
 
@@ -232,6 +253,9 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 ## @grpc/grpc-js & @grpc/proto-loader (`1.14.7 · 0.8.1`)
 
 - **분류 · 역할**: `Node.js 순수 JS gRPC 클라이언트` — Next.js 서버에서 백엔드 gRPC 서버 스트림을 호출해 브라우저 SSE로 안전하게 중계
+- **왜 사용했는가 (Why)**: Next.js 서버에서 백엔드 gRPC 서버 스트리밍 실험실 API를 네이티브 C++ 바이너리 의존 없이 호출하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: @grpc/proto-loader로 공유 proto 파일을 동적 로드하고 Bearer 메타데이터를 붙여 스트림을 수신한 뒤 Web ReadableStream SSE로 브라우저에 전달한다.
+- **한계 · 대가 (Limit)**: 프론트엔드와 백엔드의 proto 파일 사본이 달라질 위험이 있어 experiment-client.test.ts가 바이트 동일성을 CI에서 강제한다.
 - **공식 문서 루트**: [https://grpc.io/docs/languages/node/](https://grpc.io/docs/languages/node/)
 - **오픈소스 저장소 (고정 기준 `5e0c170d4c3ccb7c027344663c009fde8db8bee9`)**: [https://github.com/grpc/grpc-node](https://github.com/grpc/grpc-node)
 
@@ -260,6 +284,9 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 ## Node.js 24 & Web Streams (`24 (node:24-alpine)`)
 
 - **분류 · 역할**: `서버 JavaScript 런타임` — Next.js 16 standalone 서버 실행, 표준 ReadableStream SSE 전송, npm audit 공급망 검사
+- **왜 사용했는가 (Why)**: Next.js 16 standalone 운영 서버, Web Streams API, 그리고 프론트엔드 빌드·테스트·npm audit 도구 체인을 단일 LTS 런타임으로 실행하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: Alpine 기반 비루트 컨테이너에서 standalone server.js를 실행하고, 스트리밍 웹훅 프록시 256 KiB 상한 및 SSE 응답을 처리한다.
+- **한계 · 대가 (Limit)**: 단일 스레드 이벤트 루프 특성상 CPU 집약 연산은 금지하며, 프록시 스트리밍·SSR 경량 중계에만 사용한다.
 - **공식 문서 루트**: [https://nodejs.org/docs/latest-v24.x/api/](https://nodejs.org/docs/latest-v24.x/api/)
 - **오픈소스 저장소 (고정 기준 `v24.0.0`)**: [https://github.com/nodejs/node](https://github.com/nodejs/node)
 
@@ -288,6 +315,9 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 ## ESLint & typescript-eslint (`10.16.0 · 8.75.0`)
 
 - **분류 · 역할**: `프론트엔드 정적 분석 린터` — 타입 정보 기반 엄격 린트(strictTypeChecked) 및 경고 0건(--max-warnings 0) 하드 게이트
+- **왜 사용했는가 (Why)**: 프론트엔드 코드의 타입 안전성, Bulletproof React 계층 격리, 순환 복잡도(TS<=7/TSX<=8), 보안 금지 패턴(eval·Math.random·원시 fetch)을 자동 차단하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: Flat Config(eslint.config.mjs)에서 typescript-eslint strictTypeChecked와 15피처 경계 규칙을 --max-warnings 0 하드 게이트로 실행한다.
+- **한계 · 대가 (Limit)**: 타입 정보 기반 린트는 실행 시간이 수 초 더 걸리며, 파일 줄 수·순환 의존 같은 구조 규칙은 frontend-architecture.test.ts가 보완한다.
 - **공식 문서 루트**: [https://eslint.org/docs/latest/](https://eslint.org/docs/latest/)
 - **오픈소스 저장소 (고정 기준 `v10.17.0`)**: [https://github.com/eslint/eslint](https://github.com/eslint/eslint)
 
@@ -316,6 +346,9 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 ## Vitest, Testing Library & fast-check (`5.1.2 · @testing-library/react 16.3.3 · fast-check 5.0.1`)
 
 - **분류 · 역할**: `프론트엔드 단위 · 슬라이스 · 속성 기반 테스트` — jsdom/node 이중 환경 테스트, fast-check 속성 기반 자동 축소(PBT), V8 커버리지 하한(줄 80%), 콘솔 경고 자동 실패 가드
+- **왜 사용했는가 (Why)**: 프론트엔드 단위·컴포넌트·계약·fast-check 속성·아키텍처 19규칙 테스트를 빠른 병렬 실행과 v8 커버리지 하한으로 통합하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: jsdom 환경과 setup.ts 콘솔 경고 0건 가드, v8 커버리지 하한(줄 80%·분기 67%)을 CI frontend-verify에서 강제한다.
+- **한계 · 대가 (Limit)**: jsdom은 실제 브라우저 레이아웃·CSP 헤더·네트워크 스택을 구현하지 못하므로 Playwright Chromium E2E로 보완한다.
 - **공식 문서 루트**: [https://vitest.dev/guide/](https://vitest.dev/guide/)
 - **오픈소스 저장소 (고정 기준 `v5.1.2`)**: [https://github.com/vitest-dev/vitest](https://github.com/vitest-dev/vitest)
 
@@ -348,6 +381,9 @@ Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-
 ## Playwright (`1.66.0`)
 
 - **분류 · 역할**: `브라우저 종단(E2E) 테스트` — 실제 Next.js standalone 서버 + Chromium(데스크톱·모바일)에서 ARIA 스냅샷·동적 계획법 경로 전수 검증
+- **왜 사용했는가 (Why)**: 실제 프로덕션 standalone 빌드와 Chromium 브라우저에서 Nonce CSP, OWASP 헤더, Core Web Vitals(CLS/LCP), 동적 계획법 100% 경로 커버리지를 검증하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: standalone server.js를 기동하고 Ajv 계약 검증이 내장된 모의 백엔드 위에서 데스크톱·모바일 49개 E2E 시나리오를 retries=0으로 실행한다.
+- **한계 · 대가 (Limit)**: 백엔드 응답을 모킹하므로 실제 Cloud Run·PostgreSQL 종단 동작은 synthetic-traffic.yml과 백엔드 Testcontainers가 보완한다.
 - **공식 문서 루트**: [https://playwright.dev/docs/intro](https://playwright.dev/docs/intro)
 - **오픈소스 저장소 (고정 기준 `v1.66.1`)**: [https://github.com/microsoft/playwright](https://github.com/microsoft/playwright)
 

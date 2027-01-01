@@ -67,7 +67,7 @@ flowchart LR
 | :--- | :--- |
 | **API 경로** | 없음 (운영·인프라 전용 슬라이스) |
 | **PostgreSQL 18 테이블** | 없음 |
-| **GitHub Actions 워크플로** | `deploy-cloudrun.yml`, `rollout-control.yml`, `canary-watchdog.yml`, `cd-image-release.yml`, `drift-check.yml`, `terraform-ref-rollback.yml`, `synthetic-traffic.yml`, `ab-guardrail-watchdog.yml`, `weekly-ops-report.yml`, `weekly-email-digest.yml` |
+| **GitHub Actions 워크플로** | `deploy-cloudrun.yml`, `rollout-control.yml`, `canary-watchdog.yml`, `cd-image-release.yml`, `drift-check.yml`, `terraform-ref-rollback.yml`, `synthetic-traffic.yml`, `ab-guardrail-watchdog.yml`, `weekly-ops-report.yml`, `weekly-adversarial-llm-chaos.yml`, `weekly-email-digest.yml` |
 | **Next.js 화면 라우트** | 없음 |
 
 ## 5. 정형 검증 · 테스트 명령 · 정본 문서 · 참고 도서

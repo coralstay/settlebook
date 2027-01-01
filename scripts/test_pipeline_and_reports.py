@@ -239,6 +239,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         "sonar.yml",
         "weekly-report.yml",
         "weekly-ops-report.yml",
+        "weekly-adversarial-llm-chaos.yml",
         "weekly-email-digest.yml",
         "weekly-copilot-review.yml",
         "weekly-tech-stack-link-check.yml",

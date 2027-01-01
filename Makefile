@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-27'
+# updated_date: '2027-01-01'
 # ---
 
 REGION ?= asia-northeast3
@@ -15,7 +15,7 @@ ARGS ?=
 DOCSYNC_BIN ?= $(firstword $(wildcard ../bin/docsync ../../bin/docsync) docsync)
 CANARY_LAB_DIR ?= $(firstword $(wildcard ../canary-rollout-lab ../../canary-rollout-lab))
 
-.PHONY: help hooks lint security gcp-validate pricing cost test-pricing verify-cost report report-check ops-report ops-report-check docsync-sync docsync-check tech-stack tech-stack-check tech-links-check deploy-status rollout-status rollout-advance rollout-rollback infra-tag infra-rollback-plan infra-rollback-apply sql-guard branch-protection-check experiment experiment-compare experiment-report experiment-report-check tenant-ab-reports site site-check outage-drills chaos-fast chaos-full chaos-check use-cases-sync use-cases-check formal-check ssot-doc-check openapi-compat-check weekly-digest-test
+.PHONY: help hooks lint security gcp-validate pricing cost test-pricing verify-cost report report-check ops-report ops-report-check docsync-sync docsync-check tech-stack tech-stack-check tech-links-check deploy-status rollout-status rollout-advance rollout-rollback infra-tag infra-rollback-plan infra-rollback-apply sql-guard branch-protection-check experiment experiment-compare experiment-report experiment-report-check tenant-ab-reports site site-check outage-drills chaos-fast chaos-full chaos-check use-cases-sync use-cases-check fitness-sync fitness-check sql-telemetry-check llm-chaos-check formal-check ssot-doc-check openapi-compat-check weekly-digest-test
 
 help: ## 사용 가능한 타깃 목록 출력
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-20s %s\n", $$1, $$2}'
@@ -141,8 +141,20 @@ chaos-check: ## Chaos Toolkit 오픈 API 카탈로그 스키마 및 latest.json�
 use-cases-sync: ## 단일 정본 catalog.json에서 4대 관점 12개 수직 슬라이스 Living Markdown 재생성
 	python3 scripts/sync_use_cases.py --write
 
-use-cases-check: ## OpenAPI 76경로·Flyway 27테이블·워크플로 18종·화면 14종 100% 역방향 커버리지 엄격 검증
+use-cases-check: ## OpenAPI 76경로·Flyway 27테이블·워크플로 19종·화면 14종 100% 역방향 커버리지 엄격 검증
 	python3 scripts/sync_use_cases.py --check --strict
+
+fitness-sync: ## 아키텍처 피트니스 함수 단일 정본(catalog.json) 5중 근거 계보 허브 재생성
+	python3 scripts/sync_fitness_functions.py --write
+
+fitness-check: ## 아키텍처 피트니스 함수 100% 역방향 커버리지·워크플로 바인딩·줄 범위 엄격 검증
+	python3 scripts/sync_fitness_functions.py --check --strict --json
+
+sql-telemetry-check: ## P6Spy 바인딩 비노출 SQL 쿼리·이상 징후 리포트 SHA-256 및 개인정보 비유출 검증
+	python3 scripts/generate_sql_telemetry_report.py --check
+
+llm-chaos-check: ## 주간 LLM 적대적 카오스('이 시스템이 고장나는 순간') 봉인 리포트 무결성 검증
+	python3 scripts/run_llm_adversarial_chaos.py --check
 
 formal-check: ## Z3 SMT 정형 불변식(10종) + TLA+ 분산 프로토콜(TLC 전수 탐색) 정형 검증 실행
 	python3 scripts/verify_formal_invariants_z3.py --check

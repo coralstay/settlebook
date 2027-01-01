@@ -61,6 +61,7 @@ dependencies {
 	compileOnly("org.projectlombok:lombok")
 	annotationProcessor("org.projectlombok:lombok")
 	runtimeOnly("io.micrometer:micrometer-registry-prometheus")
+	implementation("p6spy:p6spy:3.9.1")
 	runtimeOnly("org.postgresql:postgresql")
 
 	add(jooqCodegenSourceSet.implementationConfigurationName, "org.jooq:jooq-codegen")
@@ -137,6 +138,9 @@ tasks.withType<Test> {
 	systemProperty("spring.test.context.cache.maxSize", "8")
 	System.getProperty("settlebook.experiment.output")?.let {
 		systemProperty("settlebook.experiment.output", it)
+	}
+	System.getProperty("settlebook.p6spy.telemetryPath")?.let {
+		systemProperty("settlebook.p6spy.telemetryPath", it)
 	}
 	finalizedBy(tasks.jacocoTestReport)
 }

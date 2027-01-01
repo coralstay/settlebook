@@ -646,21 +646,41 @@ def _load_tech_stack(repository_root: Path) -> tuple[list[dict[str, str]], list[
     for entry in catalog.get("technologies", []):
         if not isinstance(entry, dict):
             continue
+        tech_id = str(entry.get("id", ""))
         domain_id = str(entry.get("domain", ""))
-        used_in = entry.get("used_in", [])
+        used_in_raw = entry.get("used_in", [])
+        used_in_list: list[dict[str, str]] = []
         primary_path = ""
-        if isinstance(used_in, list) and used_in and isinstance(used_in[0], dict):
-            primary_path = str(used_in[0].get("path", ""))
+        if isinstance(used_in_raw, list):
+            for usage in used_in_raw:
+                if not isinstance(usage, dict):
+                    continue
+                usage_path = str(usage.get("path", "")).strip()
+                if not usage_path:
+                    continue
+                if not primary_path:
+                    primary_path = usage_path
+                used_in_list.append({
+                    "path": usage_path,
+                    "note": str(usage.get("note", "")),
+                    "github_url": f"{BLOB_BASE}/{usage_path}",
+                })
+        domain_doc_rel = f"docs/tech-stack/{domain_id}.md" if domain_id else "docs/tech-stack/README.md"
         items.append({
-            "id": str(entry.get("id", "")),
+            "id": tech_id,
             "domain": domain_id,
             "domain_title": domain_titles.get(domain_id, domain_id),
             "name": str(entry.get("name", "")),
             "version": str(entry.get("version", "")),
             "category": str(entry.get("category", "")),
             "role": str(entry.get("role", "")),
+            "why": str(entry.get("why", "")),
+            "how": str(entry.get("how", "")),
+            "limit": str(entry.get("limit", "")),
+            "used_in": used_in_list,
             "primary_path": primary_path,
             "primary_github_url": f"{BLOB_BASE}/{primary_path}" if primary_path else f"{BLOB_BASE}/docs/tech-stack/README.md",
+            "domain_doc_url": f"{BLOB_BASE}/{domain_doc_rel}",
         })
     return domains, items
 

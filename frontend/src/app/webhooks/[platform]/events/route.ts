@@ -15,6 +15,7 @@
 // [한계] WEBHOOK_PUBSUB_INGEST_ENABLED=false 기본 모드에서는 proxy.ts가 요청을 settlebook-api로 직접 전달하며 본 라우트는 호출되지 않는다.
 
 import { type NextRequest, NextResponse } from "next/server";
+import { evaluateEdgeWebhookRateLimit, extractEdgeClientIp } from "@/lib/webhook-edge-rate-limit";
 import {
   MAX_RAW_WEBHOOK_BODY_BYTES,
   publishRawWebhookEnvelope,
@@ -49,6 +50,23 @@ export async function POST(
   request: NextRequest,
   context: { readonly params: Promise<{ readonly platform: string }> },
 ): Promise<NextResponse> {
+  const clientIp = extractEdgeClientIp(
+    request.headers.get("x-forwarded-for"),
+    request.headers.get("x-real-ip"),
+  );
+  const rateLimitDecision = evaluateEdgeWebhookRateLimit(
+    clientIp,
+    request.headers.get("x-settlebook-tenant"),
+  );
+  if (!rateLimitDecision.allowed) {
+    return problemJsonResponse(
+      429,
+      "webhook-edge-rate-limited",
+      "Too Many Requests",
+      "Webhook edge rate limit exceeded; retry after backoff",
+      { "Retry-After": String(rateLimitDecision.retryAfterSeconds) },
+    );
+  }
   const { platform } = await context.params;
   const boundedBody = await readBoundedRequestBodyBytes(request, MAX_RAW_WEBHOOK_BODY_BYTES);
   if (!boundedBody.ok) {

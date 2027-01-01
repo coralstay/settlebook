@@ -44,7 +44,7 @@
           <strong>다점포·프랜차이즈 환경의 배달 플랫폼 웹훅 중복, 동시성 쓰기 스큐, 외부 회계 전표 유실·중복 발행, 대용량 원장 조회 병목을 원시 실측 데이터와 9계층 자동 검증으로 다룹니다.</strong>
           이 페이지는 실제 <code>Cloud Run v2</code>(서울 리전 <code>asia-northeast3</code>) 라이브 배포와 로컬 <code>PostgreSQL 18 + Valkey 8</code> 실스택에서 측정한
           <strong>동시성·3자 대사(C1~C3, R1~R4) · 24만 행 5단계 변인 소거 · 6계층 캐싱 8/8 · k6 120 RPS · Java 25 AOT</strong> 실측 결과,
-          <strong>OpenAPI 3.1 계약(<span id="hero-openapi-paths">76</span>경로 · <span id="hero-openapi-ops">82</span>오퍼레이션) · 기술 스택 <span id="hero-tech-count">65</span>종 추적기</strong>,
+          <strong>OpenAPI 3.1 계약(<span id="hero-openapi-paths">76</span>경로 · <span id="hero-openapi-ops">82</span>오퍼레이션) · 기술 스택 <span id="hero-tech-count">66</span>종 추적기</strong>,
           그리고 <strong>반증 기반 코드베이스 해부 9장</strong>을 정적 무의존 웹 허브로 제공합니다.
         </p>
 
@@ -100,10 +100,10 @@
           </div>
           <div class="kpi-card">
             <span class="kpi-value"><span id="kpi-openapi-paths">76</span> / <span id="kpi-openapi-ops">82</span></span>
-            <span class="kpi-label">OpenAPI 3.1 계약 (경로 / 오퍼레이션 · Flyway V1~V<span id="kpi-migrations-count">23</span>)</span>
+            <span class="kpi-label">OpenAPI 3.1 계약 (경로 / 오퍼레이션 · Flyway V1~V<span id="kpi-migrations-count">24</span>)</span>
           </div>
           <div class="kpi-card">
-            <span class="kpi-value" id="kpi-tech-count-card"><span id="kpi-tech-count">65</span>종</span>
+            <span class="kpi-value" id="kpi-tech-count-card"><span id="kpi-tech-count">66</span>종</span>
             <span class="kpi-label">기술 스택 추적 (Trivy 0/0 · Gitleaks 0 · 월 실부담 <span id="kpi-monthly-net">$0.00</span>)</span>
           </div>
         </div>
@@ -559,7 +559,7 @@
     <section id="catalog" class="section section-alt">
       <div class="container">
         <div class="section-head">
-          <h2>OpenAPI 3.1 계약 탐색기 (<span id="openapi-paths-count">76</span>경로 · <span id="openapi-ops-count">82</span>오퍼레이션) &amp; 기술 스택 <span id="tech-total-count">65</span>종 (<span id="tech-domain-count">5</span>영역)</h2>
+          <h2>OpenAPI 3.1 계약 탐색기 (<span id="openapi-paths-count">76</span>경로 · <span id="openapi-ops-count">82</span>오퍼레이션) &amp; 기술 스택 <span id="tech-total-count">66</span>종 (<span id="tech-domain-count">5</span>영역)</h2>
           <p>
             <code>contracts/openapi/settlebook-v1.openapi.json</code>과 <code>docs/tech-stack/catalog.json</code> 단일 정본에서 자동 추출한 실시간 검색·필터 탐색기입니다.
           </p>
@@ -602,13 +602,13 @@
         </div>
         <p id="openapi-status" class="table-footnote" aria-live="polite"></p>
 
-        <h3 class="sub-heading">2. 기술 스택 65종 추적 탐색기 (<code>docs/tech-stack/catalog.json</code>)</h3>
+        <h3 class="sub-heading">2. 기술 스택 4축 추적 탐색기 — 왜(Why) · 어디서(Where) · 어떻게(How) · 한계(Limit) (<code>docs/tech-stack/catalog.json</code>)</h3>
         <div id="tech-summary-banner" class="verify-proof-banner" aria-live="polite"></div>
         <div class="catalog-controls">
           <div class="filter-pills" id="tech-domain-pills" role="group" aria-label="기술 스택 영역 필터"></div>
           <label class="search-box">
-            <span class="sr-only">기술명·버전·역할·코드 경로 검색</span>
-            <input type="search" id="tech-search" placeholder="기술명, 버전, 역할, 코드 경로 검색 (예: Java 25, Valkey, jOOQ, Terraform)..." autocomplete="off">
+            <span class="sr-only">기술명·버전·역할·채택 이유·동작·한계·코드 경로 검색</span>
+            <input type="search" id="tech-search" placeholder="기술명, 채택 이유(Why), 동작(How), 한계(Limit), 코드 경로 검색 (예: P6Spy, Java 25, Valkey, jOOQ)..." autocomplete="off">
           </label>
           <div class="pager-actions">
             <button type="button" id="tech-prev-page" class="btn-ghost">이전 15건</button>
@@ -618,13 +618,13 @@
         </div>
 
         <div class="table-wrap">
-          <table class="catalog-table" aria-label="Settlebook 기술 스택 65종 추적 목록">
+          <table class="catalog-table" aria-label="Settlebook 기술 스택 4축 추적 목록">
             <thead>
               <tr>
                 <th scope="col">기술 · 버전</th>
                 <th scope="col">영역 · 분류</th>
-                <th scope="col">역할 및 적용 원리</th>
-                <th scope="col">대표 적용 파일</th>
+                <th scope="col">왜 · 어떻게 · 한계 (Why · How · Limit)</th>
+                <th scope="col">적용 위치 (Where)</th>
               </tr>
             </thead>
             <tbody id="tech-tbody"></tbody>

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-26'
-// updated_date: '2026-12-27'
+// updated_date: '2027-01-01'
 // ---
 // [왜] V22 마이그레이션으로 추가된 스케일 복합 인덱스 4종, settlebook_app 최소 권한 속성,
 //   DEFAULT 파티션 오염 시 후속 월 파티션 생성 비차단 및 경고 계수, 그리고 UxAnalyticsRepository
@@ -87,6 +87,67 @@ class InfrastructureAndScaleCycle3IntegrationTest {
 		assertThat(roleAttrs.get("rolbypassrls")).isEqualTo(false);
 		assertThat(roleAttrs.get("rolcreatedb")).isEqualTo(false);
 		assertThat(roleAttrs.get("rolcreaterole")).isEqualTo(false);
+
+		// 1b. V24 decoupled role-level baseline timeouts MUST be persisted in pg_db_role_setting (BREAK-06)
+		List<String> roleSettings = jdbcTemplate.queryForList(
+			"""
+			SELECT unnest(s.setconfig)
+			  FROM pg_db_role_setting s
+			  JOIN pg_roles r ON r.oid = s.setrole
+			 WHERE r.rolname = 'settlebook_app'
+			""",
+			String.class
+		);
+		assertThat(roleSettings).contains(
+			"statement_timeout=15000",
+			"lock_timeout=5000",
+			"idle_in_transaction_session_timeout=30000"
+		);
+
+		// 1c. Simulate Cloud SQL non-superuser CREATEROLE admin: NOSUPERUSER throws 42501, yet decoupled SET timeouts succeed
+		String probeAdmin = "sb_probe_admin_" + UUID.randomUUID().toString().substring(0, 8);
+		String probeApp = "sb_probe_app_" + UUID.randomUUID().toString().substring(0, 8);
+		jdbcTemplate.execute("CREATE ROLE " + probeAdmin + " NOSUPERUSER CREATEROLE LOGIN");
+		try {
+			jdbcTemplate.execute(
+				"""
+				DO $probe$
+				BEGIN
+				    SET LOCAL ROLE %s;
+				    CREATE ROLE %s LOGIN;
+				    BEGIN
+				        ALTER ROLE %s NOSUPERUSER;
+				    EXCEPTION
+				        WHEN insufficient_privilege THEN
+				            NULL;
+				    END;
+				    ALTER ROLE %s SET statement_timeout = '15000';
+				    ALTER ROLE %s SET lock_timeout = '5000';
+				    ALTER ROLE %s SET idle_in_transaction_session_timeout = '30000';
+				    RESET ROLE;
+				END
+				$probe$;
+				""".formatted(probeAdmin, probeApp, probeApp, probeApp, probeApp, probeApp)
+			);
+			List<String> probeSettings = jdbcTemplate.queryForList(
+				"""
+				SELECT unnest(s.setconfig)
+				  FROM pg_db_role_setting s
+				  JOIN pg_roles r ON r.oid = s.setrole
+				 WHERE r.rolname = ?
+				""",
+				String.class,
+				probeApp
+			);
+			assertThat(probeSettings).contains(
+				"statement_timeout=15000",
+				"lock_timeout=5000",
+				"idle_in_transaction_session_timeout=30000"
+			);
+		} finally {
+			jdbcTemplate.execute("DROP ROLE IF EXISTS " + probeApp);
+			jdbcTemplate.execute("DROP ROLE IF EXISTS " + probeAdmin);
+		}
 
 		// 2. All 4 Cycle 3 composite scale indexes MUST exist
 		List<String> scaleIndexes = jdbcTemplate.queryForList(

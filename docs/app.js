@@ -1534,7 +1534,17 @@
       if (!queryLower) {
         return true;
       }
-      const haystack = [item.name, item.version, item.category, item.domain_title, item.role, item.primary_path].join(" ").toLowerCase();
+      const haystack = [
+        item.name,
+        item.version,
+        item.category,
+        item.domain_title,
+        item.role,
+        item.why,
+        item.how,
+        item.limit,
+        item.primary_path,
+      ].join(" ").toLowerCase();
       return haystack.indexOf(queryLower) !== -1;
     });
 
@@ -1553,6 +1563,11 @@
       if (item.version) {
         nameCell.appendChild(createElement("div", "table-footnote", "v" + item.version));
       }
+      if (item.domain_doc_url) {
+        const docWrap = createElement("div", "table-footnote");
+        docWrap.appendChild(createSafeExternalLink(item.domain_doc_url, "상세 추적 문서 ->"));
+        nameCell.appendChild(docWrap);
+      }
       row.appendChild(nameCell);
 
       const categoryCell = document.createElement("td");
@@ -1560,10 +1575,53 @@
       categoryCell.appendChild(createElement("div", "table-footnote", item.domain_title));
       row.appendChild(categoryCell);
 
-      row.appendChild(createElement("td", "", item.role));
+      const detailCell = document.createElement("td");
+      detailCell.appendChild(createElement("div", "", item.role));
+      if (item.why || item.how || item.limit) {
+        const axisBox = document.createElement("details");
+        axisBox.className = "tech-axis-details";
+        const summary = createElement("summary", "table-footnote", "Why · How · Limit 보기");
+        axisBox.appendChild(summary);
+        const list = createElement("ul", "tech-axis-list");
+        if (item.why) {
+          const liWhy = document.createElement("li");
+          liWhy.appendChild(createElement("strong", "", "왜(Why): "));
+          liWhy.appendChild(document.createTextNode(item.why));
+          list.appendChild(liWhy);
+        }
+        if (item.how) {
+          const liHow = document.createElement("li");
+          liHow.appendChild(createElement("strong", "", "어떻게(How): "));
+          liHow.appendChild(document.createTextNode(item.how));
+          list.appendChild(liHow);
+        }
+        if (item.limit) {
+          const liLimit = document.createElement("li");
+          liLimit.appendChild(createElement("strong", "", "한계(Limit): "));
+          liLimit.appendChild(document.createTextNode(item.limit));
+          list.appendChild(liLimit);
+        }
+        axisBox.appendChild(list);
+        detailCell.appendChild(axisBox);
+      }
+      row.appendChild(detailCell);
 
       const pathCell = document.createElement("td");
-      pathCell.appendChild(createSafeExternalLink(item.primary_github_url, item.primary_path || "docs/tech-stack/README.md"));
+      const usedInItems = Array.isArray(item.used_in) && item.used_in.length > 0 ? item.used_in : null;
+      if (usedInItems) {
+        usedInItems.slice(0, 3).forEach(function (usage) {
+          const line = createElement("div", "table-footnote");
+          line.appendChild(createSafeExternalLink(usage.github_url, usage.path));
+          pathCell.appendChild(line);
+        });
+        if (usedInItems.length > 3) {
+          pathCell.appendChild(
+            createElement("div", "table-footnote", "외 " + String(usedInItems.length - 3) + "개 파일"),
+          );
+        }
+      } else {
+        pathCell.appendChild(createSafeExternalLink(item.primary_github_url, item.primary_path || "docs/tech-stack/README.md"));
+      }
       row.appendChild(pathCell);
       tbody.appendChild(row);
     });

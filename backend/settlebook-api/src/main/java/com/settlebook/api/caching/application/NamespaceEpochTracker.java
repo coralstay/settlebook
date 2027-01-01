@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-25'
-// updated_date: '2026-12-26'
+// updated_date: '2027-01-01'
 // ---
 // [왜] Tier 1 Valkey 다중 인스턴스에서 와일드카드(:*) 무효화 시 SCAN/KEYS 없이 L4b 잔류 키를 O(1)로 즉시 무효화하고,
 //   Tier 0 V21 에포크 맵의 무제한 메모리 증가와 2초 그레이스 만료 시 동시 DB 조회 스탬피드를 차단해야 한다.
@@ -88,6 +88,27 @@ final class NamespaceEpochTracker {
 		);
 	}
 
+	long resolveDurableDatabaseEpochFloor(CacheNamespace namespace, UUID tenantId) {
+		if (cacheVersionRepository == null || tenantTransactionExecutor == null) {
+			return 0L;
+		}
+		String markerKey = "db-floor:" + buildMarkerKey(namespace, tenantId);
+		long nowNanos = System.nanoTime();
+		CachedEpochMarker existing = epochMarkers.get(markerKey);
+		if (existing != null && (nowNanos - existing.verifiedAtNanos()) < epochGraceWindowNanos) {
+			return existing.versionEpoch();
+		}
+		return refreshCoalescer.executeCoalesced(
+			tenantId,
+			"db-floor:" + namespace.namespaceKey(),
+			() -> refreshDurableDatabaseFloor(namespace, tenantId, markerKey)
+		);
+	}
+
+	void invalidateDurableDatabaseEpochFloor(CacheNamespace namespace, UUID tenantId) {
+		epochMarkers.remove("db-floor:" + buildMarkerKey(namespace, tenantId));
+	}
+
 	long advanceSharedGeneration(CacheNamespace namespace, UUID tenantId, long minimumEpoch) {
 		String markerKey = buildMarkerKey(namespace, tenantId);
 		CachedEpochMarker existing = epochMarkers.get(markerKey);
@@ -155,6 +176,19 @@ final class NamespaceEpochTracker {
 			);
 			return fallbackMarker == null ? 0L : fallbackMarker.versionEpoch();
 		}
+	}
+
+	private long refreshDurableDatabaseFloor(CacheNamespace namespace, UUID tenantId, String markerKey) {
+		long refreshedAtNanos = System.nanoTime();
+		long databaseEpoch = queryDatabaseEpoch(namespace, tenantId);
+		enforceBoundedCapacity(markerKey);
+		CachedEpochMarker stored = epochMarkers.compute(markerKey, (unusedKey, current) -> {
+			long monotonicEpoch = current == null
+				? databaseEpoch
+				: Math.max(current.versionEpoch(), databaseEpoch);
+			return new CachedEpochMarker(monotonicEpoch, refreshedAtNanos);
+		});
+		return stored.versionEpoch();
 	}
 
 	private long queryDatabaseEpoch(CacheNamespace namespace, UUID tenantId) {

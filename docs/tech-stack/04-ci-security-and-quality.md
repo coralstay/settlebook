@@ -40,6 +40,9 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 ## GitHub Actions & Ephemeral App Tokens (`ubuntu-24.04 · 40자 SHA 고정 · 13개 워크플로`)
 
 - **분류 · 역할**: `지속적 통합 · 지속적 배포 오케스트레이션` — 재사용 가능한 CI(workflow_call), 보안·비용·드리프트·주간 리포트 자동화, 최소 권한 GitHub App 단기 토큰
+- **왜 사용했는가 (Why)**: PR 검증, 보안·비용·드리프트·카오스·주간 리포트·사람 승인 배포를 단일 플랫폼에서 무우회 필수 상태 검사로 자동화하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 전 워크플로에 ubuntu-24.04·40자 SHA 액션 고정·최소 권한 permissions·권한 분리 잡·단기 GitHub App 토큰을 적용한다.
+- **한계 · 대가 (Limit)**: 공용 러너 대기열 지연이나 월간 실행 시간 제약이 있을 수 있으나, 어떤 경우에도 필수 CI 검사 우회는 금지한다.
 - **공식 문서 루트**: [https://docs.github.com/en/actions](https://docs.github.com/en/actions)
 - **오픈소스 저장소 (고정 기준 `v2.339.1`)**: [https://github.com/actions/runner](https://github.com/actions/runner)
 
@@ -72,6 +75,9 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 ## TFLint (`0.64.0`)
 
 - **분류 · 역할**: `Terraform 정적 분석 린터 (CI)` — 오프라인 Terraform 추천 규칙 집합으로 폐기 문법·미사용 선언·미문서화 변수 정적 차단
+- **왜 사용했는가 (Why)**: terraform validate가 잡지 못하는 폐기 문법, 미사용 선언, 미문서화·미타입 변수를 오프라인 정적 분석으로 조기 차단하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: infra/terraform/.tflint.hcl의 recommended 프리셋과 6개 추가 규칙을 매 PR infra-and-security 잡에서 실행한다.
+- **한계 · 대가 (Limit)**: GCP 라이브 리소스 할당량이나 런타임 권한 오류는 검증하지 못하며, 실제 적용 시 plan/apply 단계가 확인한다.
 - **공식 문서 루트**: [https://github.com/terraform-linters/tflint/blob/master/docs/user-guide/README.md](https://github.com/terraform-linters/tflint/blob/master/docs/user-guide/README.md)
 - **오픈소스 저장소 (고정 기준 `v0.64.0`)**: [https://github.com/terraform-linters/tflint](https://github.com/terraform-linters/tflint)
 
@@ -100,6 +106,9 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 ## Checkov (`v12 (Action) · 3.3.10`)
 
 - **분류 · 역할**: `IaC · Dockerfile · 워크플로 정적 보안 스캐너 (CI)` — Dockerfile과 GitHub Actions 워크플로의 보안 오구성을 하드 게이트(soft_fail: false)로 차단
+- **왜 사용했는가 (Why)**: Dockerfile과 GitHub Actions 워크플로의 컨테이너 권한 상승·보안 오구성을 하드 게이트로 자동 차단하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: security.yml에서 dockerfile·github_actions 프레임워크를 soft_fail=false로 실행해 0건 위반을 강제한다.
+- **한계 · 대가 (Limit)**: 의도적 수동 입력(workflow_dispatch)에 대한 CKV_GHA_7만 명시 제외하며, 추가 정책 예외는 코드 리뷰가 필요하다.
 - **공식 문서 루트**: [https://www.checkov.io/1.Welcome/What%20is%20Checkov.html](https://www.checkov.io/1.Welcome/What%20is%20Checkov.html)
 - **오픈소스 저장소 (고정 기준 `3.3.10`)**: [https://github.com/bridgecrewio/checkov](https://github.com/bridgecrewio/checkov)
 
@@ -127,6 +136,9 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 ## Trivy (`v0.74.0 (Action v0.36.0)`)
 
 - **분류 · 역할**: `취약점 · IaC 오구성 · SBOM 통합 스캐너 (CI/CD)` — Terraform·Docker 설정 오구성 차단, 컨테이너 3종 HIGH/CRITICAL CVE 게이트, SARIF 보안 탭 업로드, CycloneDX SBOM 생성
+- **왜 사용했는가 (Why)**: IaC 오설정(Terraform·Helm·Docker), 컨테이너 3종 OS/앱 CVE, SARIF 코드 스캐닝, CycloneDX SBOM을 단일 스캐너로 통합하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: ci.yml·security.yml·배포 워크플로에서 CRITICAL/HIGH exit-code 1 하드 게이트와 SARIF 업로드를 수행한다.
+- **한계 · 대가 (Limit)**: ignore-unfixed=true 적용 시 아직 업스트림 패치가 없는 취약점은 차단하지 않으므로 일간 재스캔으로 패치 출시 즉시 탐지한다.
 - **공식 문서 루트**: [https://trivy.dev/latest/docs/](https://trivy.dev/latest/docs/)
 - **오픈소스 저장소 (고정 기준 `4cdb2db63d52cfb5f6c9199e2d08196f2bb9dc77`)**: [https://github.com/aquasecurity/trivy](https://github.com/aquasecurity/trivy)
 
@@ -156,6 +168,9 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 ## Infracost & 오프라인 정적 비용 가드레일 (`CLI v2.24.0 / v0.10.47 + check_cost_guardrails.py`)
 
 - **분류 · 역할**: `클라우드 FinOps 비용 게이트 (CI)` — Terraform 변경분 월간 추정 비용 산출(정가 <=$20, 실부담 <=$10) + API 키 없이 동작하는 오프라인 정적 비용 가드레일
+- **왜 사용했는가 (Why)**: Terraform 변경으로 월 실부담 $10 상한을 넘는 리소스(NAT, GKE, 고사양 DB 등)가 PR에서 머지되는 비용 사고를 사전 차단하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 오프라인 정적 비용 가드레일(check_cost_guardrails.py)과 Infracost(Gross <= $20, Net <= $10) 이중 게이트를 cost.yml에서 강제한다.
+- **한계 · 대가 (Limit)**: 트래픽 변동성 사용량은 infracost-usage.yml 가정치에 의존하므로 실제 과금은 Cloud Billing 예산 경보가 보완한다.
 - **공식 문서 루트**: [https://www.infracost.io/docs/](https://www.infracost.io/docs/)
 - **오픈소스 저장소 (고정 기준 `v0.10.47`)**: [https://github.com/infracost/infracost](https://github.com/infracost/infracost)
 
@@ -184,6 +199,9 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 ## Gitleaks (`v8.30.1 (Action v3.0.0)`)
 
 - **분류 · 역할**: `비밀 유출 탐지 (CI · Git pre-push 훅)` — 전체 커밋 이력 및 푸시 직전 발신 커밋 범위에서 API 키·개인키·토큰 유출을 fail-closed 차단
+- **왜 사용했는가 (Why)**: API 키·개인키·토큰이 Git 커밋 이력이나 로컬 푸시에 실수로 포함되는 비밀 유출 사고를 차단하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 로컬 .githooks/pre-push에서 발신 커밋을 fail-closed 검사하고, CI/Security에서 fetch-depth: 0 전체 이력을 스캔한다.
+- **한계 · 대가 (Limit)**: 패턴 기반 탐지이므로 테스트용 가짜 비밀은 .gitleaks.toml에 최소 범위로만 허용하고 실제 키는 Secret Manager에만 둔다.
 - **공식 문서 루트**: [https://github.com/gitleaks/gitleaks](https://github.com/gitleaks/gitleaks)
 - **오픈소스 저장소 (고정 기준 `v8.30.1`)**: [https://github.com/gitleaks/gitleaks](https://github.com/gitleaks/gitleaks)
 
@@ -212,6 +230,9 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 ## actionlint & ShellCheck (`actionlint v1.7.12 · ShellCheck`)
 
 - **분류 · 역할**: `CI 워크플로 · 셸 스크립트 정적 분석` — GitHub Actions YAML 구문·표현식 타입·권한 오류와 워크플로 내장 bash 스크립트 결함(SC 코드)을 동시 차단
+- **왜 사용했는가 (Why)**: GitHub Actions YAML 표현식 오타·컨텍스트 오용과 워크플로 인라인 셸 스크립트 주입·쿼팅 결함을 푸시 전·CI에서 차단하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: SHA-256 검증된 actionlint v1.7.12 바이너리와 내장 shellcheck를 전체 .github/workflows/*.yml에 실행한다.
+- **한계 · 대가 (Limit)**: 외부 호출 Python 스크립트 내부 로직은 검사하지 않으므로 ruff와 scripts/test_*.py가 보완한다.
 - **공식 문서 루트**: [https://github.com/rhysd/actionlint/blob/main/docs/usage.md](https://github.com/rhysd/actionlint/blob/main/docs/usage.md)
 - **오픈소스 저장소 (고정 기준 `011a6d15e749bb3f2d771eed9c7aa0e7e3e10ee7`)**: [https://github.com/rhysd/actionlint](https://github.com/rhysd/actionlint)
 
@@ -240,6 +261,9 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 ## source-header (`pinned SHA e3b8c121f6a4`)
 
 - **분류 · 역할**: `문서·코드 헤더 및 4절 주석 계약 린터 (CI · pre-commit)` — 모든 파일의 YAML 헤더와 소스·테스트 파일의 [왜][동작][확인][한계] 4절 주석을 커밋·CI에서 엄격 강제
+- **왜 사용했는가 (Why)**: 모든 소스·테스트·문서가 작성 이유·동작·검증·한계([왜][동작][확인][한계])와 YAML 메타데이터를 일관 유지하도록 기계 강제하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: PreToolUse 훅(삭제 차단), git pre-commit 훅, CI source-header --strict 3겹으로 헤더와 4절 주석을 보호한다.
+- **한계 · 대가 (Limit)**: 형식·필수 절 존재를 기계 검증하며, 주석 내용이 실제 코드 변경을 정확히 반영하는지는 code_doc_impact_guard와 리뷰가 보완한다.
 - **공식 문서 루트**: [https://github.com/coralstay/source-header](https://github.com/coralstay/source-header)
 - **오픈소스 저장소 (고정 기준 `e3b8c121f6a47f93b2f4fe8f9902bd37998b4c17`)**: [https://github.com/coralstay/source-header](https://github.com/coralstay/source-header)
 
@@ -268,6 +292,9 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 ## docsync (`v2.1.0 (pinned SHA 47be8c12ca58)`)
 
 - **분류 · 역할**: `오프라인 결정론적 문서일치·프로젝트 문서 매트릭스·README 규격·슬롯·SVG 배지 (CI · 로컬 CLI)` — 프로젝트 유형별 필수 문서 매트릭스·통일 5절 README 가독성 규격 검증, 원시 산출물 재파싱 기반 facts.v1.json 생성, README 마커 슬롯 자동 주입 및 오프라인 WCAG SVG 배지 생성
+- **왜 사용했는가 (Why)**: README·GUIDE·배지의 테스트 수·커버리지·변이 점수가 코드와 어긋나는 문서 거짓말을 원천 차단하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 12개 원시 산출물을 재파싱해 SHA-256 봉인된 facts.v1.json을 만들고, 5개 마커 슬롯과 3개 SVG 배지를 오프라인 strict 검증한다.
+- **한계 · 대가 (Limit)**: 주간 스냅샷 갱신 시점(weekly-report.yml)과 최신 PR 사이 일시적 수치 차이가 날 수 있어 facts 생성 커밋 해시를 함께 표기한다.
 - **공식 문서 루트**: [https://github.com/coralstay/docsync](https://github.com/coralstay/docsync)
 - **오픈소스 저장소 (고정 기준 `47be8c12ca582a654ded95ce8c245c7c123c51ec`)**: [https://github.com/coralstay/docsync](https://github.com/coralstay/docsync)
 
@@ -300,6 +327,9 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 ## SonarQube Community (`sonarqube:community · scanner-cli 11`)
 
 - **분류 · 역할**: `정적 코드 품질 · 보안 핫스팟 게이트 (CI)` — 매 PR마다 임시 SonarQube 서비스 컨테이너를 기동해 Java 25(JaCoCo 연동)와 TypeScript 품질 게이트 검증
+- **왜 사용했는가 (Why)**: Java 25와 TypeScript의 인지 복잡도(S3776), 버그, 취약점, 보안 핫스팟, JaCoCo 커버리지를 단일 품질 게이트로 차단하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 매 PR마다 임시 PostgreSQL 17 + SonarQube Community 컨테이너를 기동해 -Dsonar.qualitygate.wait=true로 병합을 제어한다.
+- **한계 · 대가 (Limit)**: 임시 컨테이너 기동과 스캔에 약 6~9분이 소요되며, 과거 PR 간 히스토리 추세 저장 없이 PR 단위 품질 게이트로 동작한다.
 - **공식 문서 루트**: [https://docs.sonarsource.com/sonarqube-server/latest/](https://docs.sonarsource.com/sonarqube-server/latest/)
 - **오픈소스 저장소 (고정 기준 `26.12.0.136340`)**: [https://github.com/SonarSource/sonarqube](https://github.com/SonarSource/sonarqube)
 
@@ -327,6 +357,9 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 ## Dependabot (`version: 2`)
 
 - **분류 · 역할**: `의존성 자동 보안 패치 (CI)` — Gradle·npm·Docker·Terraform·GitHub Actions 5개 생태계의 주간 그룹화 버전 업데이트 PR 자동 생성
+- **왜 사용했는가 (Why)**: Gradle·npm·Docker·Terraform·GitHub Actions 5대 생태계의 보안 패치와 버전 노후화를 수동 추적 없이 자동화하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: .github/dependabot.yml에서 5개 생태계 그룹화 주간 업데이트 PR을 열고 전체 필수 CI 통과 후 병합한다.
+- **한계 · 대가 (Limit)**: 메이저 업그레이드가 lint·계약 규칙과 충돌할 수 있어 모든 Dependabot PR도 무우회 필수 CI를 통과해야 한다.
 - **공식 문서 루트**: [https://docs.github.com/en/code-security/dependabot](https://docs.github.com/en/code-security/dependabot)
 - **오픈소스 저장소 (고정 기준 `v0.409.0`)**: [https://github.com/dependabot/dependabot-core](https://github.com/dependabot/dependabot-core)
 
@@ -352,7 +385,10 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 
 ## npm audit & SPDX 오픈소스 라이선스 게이트 (`npm (Node 24) · check_license_policy.py`)
 
-- **분류 · 역할**: `의존성 취약점 · 라이선스 컴플라이언스 (CI/CD)` — 프론트엔드 HIGH/CRITICAL 취약점 차단 및 Gradle·npm·CycloneDX SBOM 전체 대상 재귀 SPDX 라이선스 정책 강제
+- **분류 · 역할**: `의존성 취약점 · 라이선스 컴플라이언스 (CI/CD)` — 프론트엔드 MODERATE 이상 취약점 차단 및 Gradle·npm·CycloneDX SBOM 전체 대상 재귀 SPDX 라이선스 정책 강제
+- **왜 사용했는가 (Why)**: 프론트엔드 중등급(moderate) 이상 취약점과 Apache-2.0 상용 납품에 위배되는 강카피레프트(AGPL/SSPL/순수 GPL) 라이선스 혼입을 차단하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: npm audit --audit-level=moderate와 재귀 SPDX 파서(check_license_policy.py)로 npm·Gradle POM·컨테이너 CycloneDX SBOM을 fail-closed 검사한다.
+- **한계 · 대가 (Limit)**: 권고 DB에 아직 등록되지 않은 제로데이 취약점은 탐지할 수 없으며, 신규 패키지 라이선스 미식별 시 license-policy.json 확인이 필요하다.
 - **공식 문서 루트**: [https://docs.npmjs.com/cli/v11/](https://docs.npmjs.com/cli/v11/)
 - **오픈소스 저장소 (고정 기준 `libnpmpack-v8.0.6`)**: [https://github.com/npm/cli](https://github.com/npm/cli)
 
@@ -382,6 +418,9 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 ## JUnit (Jupiter API · Platform 6.1.3) (`Platform 6.1.3 (Boot 4.2 정렬)`)
 
 - **분류 · 역할**: `Java 테스트 실행 프레임워크` — 단위·WebMVC 슬라이스·실제 PostgreSQL/PubSub 통합·동시성·계약 회귀 9계층 백엔드 테스트 실행
+- **왜 사용했는가 (Why)**: 단위·WebMVC·Testcontainers·계약·동시성·적대적 보안 9계층 백엔드 검증을 표준 플랫폼 위에서 실행·XML 수집하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: JUnit Platform 6.1.3과 @Nested·@ParameterizedTest로 71+ 스위트를 실행하고 원시 XML을 docsync·검증 리포트에 봉인한다.
+- **한계 · 대가 (Limit)**: 테스트 자체의 단언 품질 부족은 JUnit만으로 탐지할 수 없어 PITest 변이 테스트(90% 게이트)로 보완한다.
 - **공식 문서 루트**: [https://docs.junit.org/current/user-guide/](https://docs.junit.org/current/user-guide/)
 - **오픈소스 저장소 (고정 기준 `r5.11.4`)**: [https://github.com/junit-team/junit5](https://github.com/junit-team/junit5)
 
@@ -410,6 +449,9 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 ## ArchUnit (`1.5.1`)
 
 - **분류 · 역할**: `아키텍처 경계 피트니스 테스트 (CI)` — 바이트코드·소스 정적 분석으로 도메인 순수성·전 모듈 균일 DDD-1 4계층·JPA/jOOQ 경계·Lombok @Setter/@Data 금지 등 54규칙(+ external-simulator 8규칙) 강제
+- **왜 사용했는가 (Why)**: DDD-1 4계층, 순수 금융 코어(부동소수점·IO 금지), JPA/jOOQ CQRS, 열린 금융 캐시 금지(#44)가 코드 리뷰 실수로 무너지는 것을 빌드 시점 차단하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 바이트코드 및 소스 임포트 스캔으로 settlebook-api 54규칙과 external-simulator 8규칙(총 62규칙)을 매 PR 강제한다.
+- **한계 · 대가 (Limit)**: 구조·의존성 경계만 검증하며 비즈니스 수식 정확성은 속성·차분·정형 검증이 담당한다.
 - **공식 문서 루트**: [https://www.archunit.org/userguide/html/000_Index.html](https://www.archunit.org/userguide/html/000_Index.html)
 - **오픈소스 저장소 (고정 기준 `v1.5.1`)**: [https://github.com/TNG/ArchUnit](https://github.com/TNG/ArchUnit)
 
@@ -437,6 +479,9 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 ## jqwik & QuickTheories (`jqwik 1.9.3 · QuickTheories 0.26`)
 
 - **분류 · 역할**: `속성 기반 · 상태 머신 · 메타모픽 테스트` — 무작위 주문·수수료·할인·부분 환불 입력 생성, ActionChain 상태 머신 참조 모델 대조, 메타모픽 관계(MR-1~6) 및 자동 반례 축소(Shrinking) 검증
+- **왜 사용했는가 (Why)**: 예시 몇 건으로는 놓치는 경계값·반올림 1원 누수·상태 전이 순열·합계 상쇄 오류를 수천 건 무작위 생성과 자동 축소로 반증하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: jqwik(집합론·ActionChain·메타모픽·독립 차분 오라클)과 QuickTheories(PITest 호환 L1 속성)를 고정 시드로 매 PR 실행한다.
+- **한계 · 대가 (Limit)**: 확률적 탐색이므로 고정 시드 외 전체 상태 공간 완전 증명은 Z3 SMT와 TLA+ 모델 체킹이 보완한다.
 - **공식 문서 루트**: [https://jqwik.net/](https://jqwik.net/)
 - **오픈소스 저장소 (고정 기준 `quicktheories-parent-0.25`)**: [https://github.com/quicktheories/QuickTheories](https://github.com/quicktheories/QuickTheories)
 
@@ -467,6 +512,9 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 ## Testcontainers Java (`Spring Boot 4.2 관리 (PostgreSQL · GCloud · Grafana)`)
 
 - **분류 · 역할**: `실제 컨테이너 기반 통합 테스트 (CI)` — 임시 PostgreSQL 18·GCP Pub/Sub 에뮬레이터 컨테이너를 기동해 RLS·파티션·동시성·jOOQ 코드 생성을 실환경 검증
+- **왜 사용했는가 (Why)**: H2 같은 인메모리 DB 모의로는 검증 불가능한 PostgreSQL 18 월별 파티션·FORCE RLS·자문 락·EXPLAIN ANALYZE·Valkey 8 TLS·Pub/Sub를 실컨테이너로 검증하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: CI와 로컬 Docker 데몬에서 임시 PostgreSQL 18·Valkey 8·Pub/Sub 컨테이너를 기동해 통합·동시성·장애 테스트를 실행한다.
+- **한계 · 대가 (Limit)**: Docker 런타임이 필요하고 단위 테스트보다 실행 시간이 길어 순수 도메인 테스트와 계층을 분리해 운영한다.
 - **공식 문서 루트**: [https://java.testcontainers.org/](https://java.testcontainers.org/)
 - **오픈소스 저장소 (고정 기준 `2.0.5`)**: [https://github.com/testcontainers/testcontainers-java](https://github.com/testcontainers/testcontainers-java)
 
@@ -495,7 +543,10 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 
 ## JaCoCo & PITest (`JaCoCo 0.8.16 · PITest 1.19.0`)
 
-- **분류 · 역할**: `코드 커버리지 · 바이트코드 변이 테스트 (CI)` — 전체 줄 >=80%·핵심 패키지 줄 >=90%/분기 >=80% 강제 + 바이트코드 변이 살상률 >=80%로 테스트 변별력 실측
+- **분류 · 역할**: `코드 커버리지 · 바이트코드 변이 테스트 (CI)` — 전체 줄 >=80%·핵심 패키지 줄 >=90%/분기 >=80% 강제 + 핵심 28패턴 바이트코드 변이 살상률 >=90%로 테스트 변별력 실측
+- **왜 사용했는가 (Why)**: 실행만 되고 검증하지 않는 허위 테스트를 걸러내기 위해 줄/분기 커버리지(JaCoCo)와 바이트코드 변이 사멸률(PITest >= 90%)을 함께 강제하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: JaCoCo(전역 줄 80% · 금융 코어 줄 90%/분기 80%)와 PITest 1.19.0(핵심 28개 패턴 90% 사멸)을 Gradle check/pitest 게이트로 집행한다.
+- **한계 · 대가 (Limit)**: PITest는 바이트코드 변이 실행 비용이 커 핵심 금융·보안·캐시·통계 28개 클래스 패턴에 집중 적용한다.
 - **공식 문서 루트**: [https://www.jacoco.org/jacoco/trunk/doc/](https://www.jacoco.org/jacoco/trunk/doc/)
 - **오픈소스 저장소 (고정 기준 `v0.8.16`)**: [https://github.com/jacoco/jacoco](https://github.com/jacoco/jacoco)
 
@@ -525,6 +576,9 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 ## Grafana k6 (`k6 (Go 기반 부하 엔진)`)
 
 - **분류 · 역할**: `성능 · 무중단 부하 검증` — 웹훅 대량 수집·24만 행 키셋 원장 조회·롤아웃 무중단 스모크 부하 시나리오 및 p95/오류율 임계치 검증
+- **왜 사용했는가 (Why)**: HikariCP pool=4 포화 부하 차단(503), 120 RPS 혼합 트래픽 대사 0원 유지, A/A 통계 건전성, 무중단 배포 스모크를 실부하로 계측하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: loadtest/k6/*.js 시나리오로 로컬 실스택과 원격 Cloud Run(synthetic-traffic.yml)에 부하를 인가해 p95·오류율 임계치를 검증한다.
+- **한계 · 대가 (Limit)**: 단일 부하 생성기 환경에서는 대규모 다지역 분산 DDoS 특성까지 재현하지 못하며, 운영 부하 테스트는 저용량 제한으로 실행한다.
 - **공식 문서 루트**: [https://grafana.com/docs/k6/latest/](https://grafana.com/docs/k6/latest/)
 - **오픈소스 저장소 (고정 기준 `006583cf0feebccbb106a05ef3ea705759b4be00`)**: [https://github.com/grafana/k6](https://github.com/grafana/k6)
 

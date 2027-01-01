@@ -47,19 +47,22 @@ updated_date: '2027-01-01'
 | 도구 | 역할 | 자동 실행 위치 | 로컬 실행 명령 |
 | :--- | :--- | :--- | :--- |
 | `gitleaks` | 커밋 이력·작업 트리 비밀 유출 탐지 (`.gitleaks.toml`) | `ci.yml`, `security.yml`, `weekly-report.yml`, `.githooks/pre-push` | `make security` |
-| `actionlint` (+ `shellcheck`) | `GitHub Actions` 워크플로 18종 문법·표현식·내장 셸 스크립트(`shellcheck`) 정적 린터 | `ci.yml`, `weekly-report.yml` | `make lint` |
+| `actionlint` (+ `shellcheck`) | `GitHub Actions` 워크플로 19종 문법·표현식·내장 셸 스크립트(`shellcheck`) 정적 린터 | `ci.yml`, `weekly-report.yml` | `make lint` |
 | `ruff` | `scripts/` Python 자동화·검증 CLI 정적 린터 | 로컬 사전 검증 | `ruff check scripts/` |
 | `source-header` | YAML 머리말 및 `[왜] [동작] [확인] [한계]` 4절 주석·줄 끝 노트 표식 강제 린터 | `ci.yml`, `.githooks/pre-commit` | `source-header lint --strict .` |
 | `docsync` | 원시 XML/JSON 재파싱 단일 사실 원장(`docs/docsync/facts.v1.json`)·배지·`README.md`/`docs/GUIDE.md` 슬롯·상대 링크 엄격 검증 | `ci.yml`, `weekly-report.yml`, `weekly-ops-report.yml` | `make docsync-check` |
 | `build_site.py` + `site_data.py` | GitHub Pages 쇼케이스(`docs/data.{json,js}`, `docs/index.html` 정적 폴백 34종) 결정론적 생성 + OWASP ASVS 정적 웹 보안·해부 `#L` 줄 범위·인라인 파일명·`UNCLASSIFIED_ROOT_DOC` 엄격 차단 | `ci.yml`, `weekly-report.yml`, `weekly-ops-report.yml` | `make site && make site-check` |
-| `sync_use_cases.py` | 단일 정본(`docs/specs/use-cases/catalog.json`) 기준 `OpenAPI 3.1` 76경로·`Flyway` 27테이블·워크플로 18종·화면 14종 100% 역방향 커버리지 검증 및 12개 수직 슬라이스 문서(`docs/specs/slices/`) 자동 생성 | `ci.yml` (`infra-and-security`) | `make use-cases-sync && make use-cases-check` |
+| `sync_use_cases.py` | 단일 정본(`docs/specs/use-cases/catalog.json`) 기준 `OpenAPI 3.1` 76경로·`Flyway` 27테이블·워크플로 19종·화면 14종 100% 역방향 커버리지 검증 및 12개 수직 슬라이스 문서(`docs/specs/slices/`) 자동 생성 | `ci.yml` (`infra-and-security`) | `make use-cases-sync && make use-cases-check` |
+| `sync_fitness_functions.py` | 단일 정본(`docs/specs/fitness-functions/catalog.json`) 기준 7대 영역(스크립트/훅·워크플로·백엔드 품질/검증·TLA+·k6·Terraform·프론트엔드) 100% 역방향 커버리지·워크플로 명령 바인딩·5중 근거 계보 매트릭스 생성·차단 | `ci.yml` (`infra-and-security`) | `make fitness-sync && make fitness-check` |
+| `generate_sql_telemetry_report.py` | `P6Spy` 바인딩 파라미터 비노출 JSONL 실행 로그 집계·민감정보 유출 차단·`SHA-256` 봉인 SQL 쿼리·4대 이상 징후 리포트(`docs/reports/sql-telemetry/`) 생성·검증 | `ci.yml` (`infra-and-security`) | `make sql-telemetry-check` |
+| `run_llm_adversarial_chaos.py` | 다중 LLM 어댑터(외부 OpenAI 호환 API·GitHub Models·Copilot CLI) 6대 페르소나('이 시스템이 고장나는 순간' + `p6spy-sql-auditor`) 적대적 분석·환각 격리(`UNGROUNDED_CLAIM`)·`SHA-256` 봉인·중복 제거 이슈 생성 | `ci.yml`, `weekly-adversarial-llm-chaos.yml` | `make llm-chaos-check` |
 | `code_doc_impact_guard.py` + `doc_dedup_guard.py` | 코드 단일 정본 기준 리빙 문서 내 코드 경로·상대 링크 실존 검증, PR 코드-문서 동반 갱신 가드, 폐기 수치·구 경로·다중 파일 중복 블록 차단 | `ci.yml` (`infra-and-security`) | `make ssot-doc-check` |
 | `check_openapi_compat.py` | OpenAPI 3.1(JSON Schema 2020-12) 요청·응답 공변/반공변 하위 호환성(Breaking Change) 자동 Diff 게이트 및 명시 허용 목록 검증 | `ci.yml` (`infra-and-security`) | `make openapi-compat-check` |
 | `run_chaos_suite.py` | `Chaos Toolkit` 오픈 명세 기반 4대 영역 20종 카오스 실험 실행, 위험 범위 가드, `SHA-256` 무결성 봉인 검증 | `ci.yml`, `weekly-email-digest.yml` | `make chaos-check` |
-| `build_weekly_digest_report.py` + `send_weekly_report_email.py` | 운영·검증·카오스 20종·3대 장애 훈련·주간 리뷰·오픈 이슈 단일 파일 통합 및 Python 표준 `smtplib`(TLS) 이메일 발송(`settlebook 주간 운영 리포트 및 이슈`) | `weekly-email-digest.yml` | `make weekly-digest-test` |
+| `build_weekly_digest_report.py` + `send_weekly_report_email.py` | 운영·검증·카오스 20종·LLM 적대적 분석·P6Spy SQL 리포트·피트니스 근거·3대 장애 훈련·주간 리뷰·오픈 이슈 단일 파일 통합 및 Python 표준 `smtplib`(TLS) 이메일 발송(`settlebook 주간 운영 리포트 및 이슈`) | `weekly-email-digest.yml` | `make weekly-digest-test` |
 | `verify_formal_invariants_z3.py` (`Z3 5.5.0`) | `SecurityConfig`·18개 컨트롤러 코드 추출 RBAC 행렬(6정리)·쿠폰/누진 로열티·회계 기간 마감·Tier 0 `$10` 비용/커넥션 불변식 10종 `UNSAT` 기호 검증 | `ci.yml` (`infra-and-security`) | `make formal-check` |
 | `verify_tla_protocol.py` (`TLA+ TLC v1.8.0`) | `PubSubOutboxVoucherProtocol.tla`(84,961상태) + `OrderRefundReconciliationPeriodProtocol.tla`(83,171상태) 2종 전수 모델 검사 + Java 추적 대조 | `ci.yml` (`infra-and-security`, `backend-verify`) | `make formal-check` |
-| `generate_tech_stack_docs.py` | 65종 기술 스택 정본(`docs/tech-stack/catalog.json`) 1:1 마크다운 생성, 매니페스트 역방향 커버리지 및 주간 외부 링크·앵커·오픈소스 코드 슬라이스 실측 | `ci.yml` (오프라인), `weekly-tech-stack-link-check.yml` (주간 라이브) | `make tech-stack-check` |
+| `generate_tech_stack_docs.py` | 66종 기술 스택 정본(`docs/tech-stack/catalog.json`) `Why · Where · How · Limit` 4축 1:1 마크다운 생성, 매니페스트 역방향 커버리지 및 주간 외부 링크·앵커·오픈소스 코드 슬라이스 실측 | `ci.yml` (오프라인), `weekly-tech-stack-link-check.yml` (주간 라이브) | `make tech-stack-check` |
 | `SonarQube` | 임시 `SonarQube Community` 컨테이너로 Java 25(`JaCoCo` 연동) 및 TypeScript 정적 분석·품질 게이트 검증 | `sonar.yml` | `gh workflow run sonar.yml -R coralstay/settlebook` |
 | `npm audit` | 프론트엔드 의존성 `MODERATE/HIGH/CRITICAL` 취약점 검사 | `security.yml`, `weekly-ops-report.yml` | `cd frontend && npm audit --audit-level=moderate` |
 | `check_license_policy.py` | Gradle 런타임 의존성·npm 잠금 파일·컨테이너 `CycloneDX` 소프트웨어 자재 명세서 대상 오픈소스 라이선스 정책 강제 | `ci.yml`, `security.yml`, `deploy-cloudrun.yml`, `cd-image-release.yml` | `python3 scripts/check_license_policy.py --root-license LICENSE --npm-lockfile frontend/package-lock.json` |

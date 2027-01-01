@@ -1,6 +1,6 @@
 # ---
 # title: .github/workflows/weekly-email-digest.yml
-# description: '매주 월요일 오전 09:45 KST(00:45 UTC)에 운영·검증·카오스 20시나리오·장애 훈련·오픈 이슈를 단일 파일로 통합해 이메일(settlebook 주간 운영 리포트 및 이슈)로 발송하는 워크플로'
+# description: '매주 월요일 오전 09:45 KST(00:45 UTC)에 운영·검증·카오스 20시나리오·LLM 적대적 분석·P6Spy SQL 리포트·피트니스 함수 근거·장애 훈련·오픈 이슈를 단일 파일로 통합해 이메일(settlebook 주간 운영 리포트 및 이슈)로 발송하는 워크플로'
 # authors: [coralstay, ai-antigravity]
 # license: Apache-2.0
 # status: draft

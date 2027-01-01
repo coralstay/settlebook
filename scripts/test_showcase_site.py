@@ -97,7 +97,7 @@ class TestShowcaseSite(unittest.TestCase):
     def test_codebase_counts_match_ground_truth(self) -> None:
         counts = collect_codebase_counts(REPOSITORY_ROOT)
         self.assertGreaterEqual(counts["backend_java_main"], 300)
-        self.assertEqual(counts["flyway_migrations"], 23)
+        self.assertEqual(counts["flyway_migrations"], 24)
         self.assertGreaterEqual(counts["frontend_src_files"], 240)
         self.assertGreaterEqual(counts["adr_files"], 8)
         self.assertGreaterEqual(counts["terraform_files"], 17)
@@ -131,12 +131,12 @@ class TestShowcaseSite(unittest.TestCase):
         self.assertEqual(payload["summary"]["counts"]["experiments"], 8)
         self.assertEqual(payload["summary"]["counts"]["openapi_paths"], 76)
         self.assertEqual(payload["summary"]["counts"]["openapi_operations"], 82)
-        self.assertEqual(payload["summary"]["counts"]["tech_stack_total"], 65)
+        self.assertEqual(payload["summary"]["counts"]["tech_stack_total"], 66)
         self.assertEqual(payload["summary"]["counts"]["onboarding_actors"], 7)
         self.assertEqual(payload["summary"]["counts"]["onboarding_viewpoints"], 4)
         self.assertEqual(payload["summary"]["counts"]["onboarding_slices"], 12)
         self.assertEqual(payload["summary"]["counts"]["flyway_tables"], 27)
-        self.assertEqual(payload["summary"]["counts"]["workflows"], 18)
+        self.assertEqual(payload["summary"]["counts"]["workflows"], 19)
         self.assertEqual(payload["summary"]["counts"]["frontend_routes"], 14)
 
     def test_verify_site_artifacts_detects_dataset_drift_and_honors_allow_flag(self) -> None:

@@ -27,7 +27,9 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,12 +40,16 @@ import org.springframework.stereotype.Service;
 @Service
 public class BufferedWebhookConsumerService {
 
+	private static final Duration UNKNOWN_TENANT_NEGATIVE_TTL = Duration.ofSeconds(10);
+	private static final int MAX_UNKNOWN_TENANT_CACHE_ENTRIES = 2_048;
+
 	private final WebhookSignatureVerifier signatureVerifier;
 	private final DeliveryEventIngestionService ingestionService;
 	private final SecuritySettings securitySettings;
 	private final Clock clock;
 	private final MeterRegistry meterRegistry;
 	private final Duration maxBufferRetention;
+	private final Map<String, Instant> unknownTenantNegativeCache = new ConcurrentHashMap<>();
 
 	public BufferedWebhookConsumerService(
 		WebhookSignatureVerifier signatureVerifier,
@@ -111,6 +117,10 @@ public class BufferedWebhookConsumerService {
 	) {
 		String normalizedTenantCode = envelope.normalizedTenantCode();
 		String normalizedPlatformCode = envelope.normalizedPlatformCode();
+		String negativeCacheKey = normalizedTenantCode + ":" + normalizedPlatformCode;
+		if (isCachedUnknownTenant(negativeCacheKey)) {
+			return rejectUnauthenticated("tenant_not_found_cached", brokerMessageId);
+		}
 		WebhookSignatureVerifier.VerificationResult verification;
 		try {
 			verification = signatureVerifier.verify(
@@ -126,12 +136,40 @@ public class BufferedWebhookConsumerService {
 		}
 		if (!verification.isVerified()) {
 			String rejectionReason = verification.rejectionReason() != null ? verification.rejectionReason() : "auth_failed";
+			if ("tenant_not_found".equals(rejectionReason)) {
+				recordUnknownTenantNegativeCache(negativeCacheKey);
+			}
 			return rejectUnauthenticated(rejectionReason, brokerMessageId);
 		}
+		unknownTenantNegativeCache.remove(negativeCacheKey);
 		if (verification.matchedGraceWindowKey()) {
 			meterRegistry.counter("settlebook.webhook.auth.grace_key.total", "platform", normalizedPlatformCode).increment();
 		}
 		return ingestVerifiedWebhook(envelope, rawBodyBytes, verification, brokerMessageId);
+	}
+
+	private boolean isCachedUnknownTenant(String negativeCacheKey) {
+		Instant expiresAt = unknownTenantNegativeCache.get(negativeCacheKey);
+		if (expiresAt == null) {
+			return false;
+		}
+		if (clock.instant().isBefore(expiresAt)) {
+			return true;
+		}
+		unknownTenantNegativeCache.remove(negativeCacheKey, expiresAt);
+		return false;
+	}
+
+	private void recordUnknownTenantNegativeCache(String negativeCacheKey) {
+		Instant now = clock.instant();
+		if (unknownTenantNegativeCache.size() >= MAX_UNKNOWN_TENANT_CACHE_ENTRIES
+			&& !unknownTenantNegativeCache.containsKey(negativeCacheKey)) {
+			unknownTenantNegativeCache.entrySet().removeIf(entry -> !now.isBefore(entry.getValue()));
+			if (unknownTenantNegativeCache.size() >= MAX_UNKNOWN_TENANT_CACHE_ENTRIES) {
+				unknownTenantNegativeCache.clear();
+			}
+		}
+		unknownTenantNegativeCache.put(negativeCacheKey, now.plus(UNKNOWN_TENANT_NEGATIVE_TTL));
 	}
 
 	private ConsumptionResult ingestVerifiedWebhook(

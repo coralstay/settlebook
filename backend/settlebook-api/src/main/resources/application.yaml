@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-28'
+# updated_date: '2027-01-01'
 # ---
 
 spring:
@@ -88,6 +88,14 @@ server:
 settlebook:
   database:
     read-statement-timeout-ms: ${SETTLEBOOK_READ_STATEMENT_TIMEOUT_MS:1000}
+  sql-observability:
+    p6spy:
+      enabled: ${SETTLEBOOK_P6SPY_ENABLED:true}
+      slow-query-threshold-ms: ${SETTLEBOOK_P6SPY_SLOW_QUERY_THRESHOLD_MS:100}
+      n-plus-one-threshold-per-request: ${SETTLEBOOK_P6SPY_N_PLUS_ONE_THRESHOLD:15}
+      capture-all-for-report: ${SETTLEBOOK_P6SPY_CAPTURE_ALL_FOR_REPORT:false}
+      telemetry-jsonl-path: ${SETTLEBOOK_P6SPY_TELEMETRY_JSONL_PATH:}
+      max-in-memory-records: ${SETTLEBOOK_P6SPY_MAX_IN_MEMORY_RECORDS:500}
   cache:
     l2:
       provider: ${SETTLEBOOK_CACHE_L2_PROVIDER:none}

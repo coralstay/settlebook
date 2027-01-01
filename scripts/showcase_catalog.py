@@ -193,12 +193,12 @@ ARCHITECTURE_LAYER_DEFINITIONS: tuple[dict[str, Any], ...] = (
     {
         "id": "layer-persistence",
         "layer": "Layer 2 · Persistence",
-        "name": "PostgreSQL 18 · Flyway V1~V22 · JPA 쓰기 / jOOQ 읽기",
+        "name": "PostgreSQL 18 · Flyway V1~V24 · JPA 쓰기 / jOOQ 읽기 · P6Spy",
         "source_path": "backend/settlebook-api/src/main/java/com/settlebook/api/tenancy/application/TenantTransactionExecutor.java",
         "count_key": "persistence_files",
         "count_unit": "영속성·SQL 파일",
-        "responsibilities": "월별 RANGE 파티션·DEFAULT 오염 격리(V22), 비슈퍼유저 FORCE RLS, @Version 낙관적 잠금, SKIP LOCKED 아웃박스, 풀러 안전 트랜잭션 타임아웃, 커버링 인덱스·REPEATABLE READ",
-        "components": ["db/migration/V1~V22", "domain/", "tenancy/", "jOOQ Repositories"],
+        "responsibilities": "월별 RANGE 파티션·DEFAULT 오염 격리(V22)·비슈퍼유저 분리 역할 타임아웃(V24), 비슈퍼유저 FORCE RLS, @Version 낙관적 잠금, SKIP LOCKED 아웃박스, P6Spy 바인딩 비노출 SQL 관측·4대 이상 탐지, 커버링 인덱스·REPEATABLE READ",
+        "components": ["db/migration/V1~V24", "domain/", "tenancy/", "jOOQ Repositories", "P6Spy"],
         "gates": ["ArchUnit 54/54", "sql-guard S05/S06", "Testcontainers PG 18"],
         "verify_cmd": "./backend/gradlew -p backend :settlebook-api:test --tests '*ArchitectureBoundaryTest*'",
         "limit": "키셋 탐색은 임의 페이지 점프 미지원; 신규 월 진입 전 파티션 자동 생성(V9) 유지 필수",
@@ -259,10 +259,26 @@ ARCHITECTURE_LAYER_DEFINITIONS: tuple[dict[str, Any], ...] = (
 
 REFERENCE_PILLAR_DEFINITIONS: tuple[dict[str, Any], ...] = (
     {
+        "id": "pillar-start-here",
+        "badge": "START HERE · 업무별 절차",
+        "title": "START HERE — 기능 추가 · 스키마 변경 · 버그 수정 · 배포 표준 체크리스트",
+        "summary": "신규 API·Flyway 마이그레이션·규칙 변경·프론트엔드 화면·CI/Terraform 변경 시 사전 확인부터 커밋·PR·배포 완료까지 따르는 6대 업무별 실무 안내서.",
+        "path": "START_HERE.md",
+        "embed_markdown": False,
+    },
+    {
+        "id": "pillar-fitness-functions",
+        "badge": "피트니스 함수 · 5중 근거 계보",
+        "title": "아키텍처 피트니스 함수 단일 정본 (91종 · 7대 영역 100% 역방향 커버리지)",
+        "summary": "백엔드·정형 검증·k6·프론트엔드·인프라·보안·카오스·P6Spy SQL·SSOT 전 게이트의 코드 줄 범위·워크플로·1차 표준/ADR·실측 증거 5중 근거 매트릭스.",
+        "path": "docs/specs/fitness-functions/README.md",
+        "embed_markdown": False,
+    },
+    {
         "id": "pillar-slices-hub",
         "badge": "액터 · 12개 수직 슬라이스",
         "title": "액터·관점·수직 슬라이스 온보딩 허브 (catalog.json 단일 정본)",
-        "summary": "7대 액터, 5대 독자 5분 진입 경로, 4대 관점 12개 수직 슬라이스와 OpenAPI 76경로·Flyway 27테이블·워크플로 16종·화면 14종 100% 역방향 커버리지 정본.",
+        "summary": "7대 액터, 5대 독자 5분 진입 경로, 4대 관점 12개 수직 슬라이스와 OpenAPI 76경로·Flyway 27테이블·워크플로 19종·화면 14종 100% 역방향 커버리지 정본.",
         "path": "docs/specs/slices/README.md",
         "embed_markdown": True,
     },

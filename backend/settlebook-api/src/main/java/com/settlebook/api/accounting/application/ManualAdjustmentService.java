@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2027-01-01'
 // ---
 // [왜] AccountingPeriodService가 회계 기간 마감/재개봉과 수동 보정 전표 발행을 함께 떠안던 618줄·12의존성 결합을
 //   해소해 수동 보정의 멱등 충돌 검사·영업일 기준 규칙 해석·투영 동기화를 단일 책임 서비스로 분리해야 한다.
@@ -33,7 +33,9 @@ import com.settlebook.api.tenancy.domain.AuthenticatedActor;
 import com.settlebook.api.tenancy.application.TenantTransactionExecutor;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -49,6 +51,9 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class ManualAdjustmentService {
+
+	private static final ZoneId KST_ZONE = ZoneId.of("Asia/Seoul");
+	private static final int MAX_MANUAL_ADJUSTMENT_FUTURE_DAYS = 2;
 
 	private final AccountingAdjustmentRepository adjustmentRepository;
 	private final @Nullable AccountingSettlementProjectionRepository settlementProjectionRepository;
@@ -86,9 +91,12 @@ public class ManualAdjustmentService {
 		@NonNull AuthenticatedActor actor,
 		@NonNull AccountingPeriodService.CreateManualAdjustmentCommand command
 	) {
-		ContractGuards.requireBusinessDateWindow(command.businessDate(), "businessDate");
-		ContractGuards.requireNonBlank(actor.label(), "actorEmail");
 		Instant now = clock.instant();
+		LocalDate todayKst = LocalDate.ofInstant(now, KST_ZONE);
+		ContractGuards.requireNotFarFutureBusinessDate(
+			command.businessDate(), todayKst, MAX_MANUAL_ADJUSTMENT_FUTURE_DAYS, "businessDate"
+		);
+		ContractGuards.requireNonBlank(actor.label(), "actorEmail");
 
 		ManualAdjustmentTxResult txResult = tenantTransactionExecutor.executeAsTenant(
 			tenantId,

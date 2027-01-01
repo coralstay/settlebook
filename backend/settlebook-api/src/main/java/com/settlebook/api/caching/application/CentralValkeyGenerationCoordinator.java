@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-26'
-// updated_date: '2026-12-26'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 중앙 Valkey 회로 차단기가 열린 동안 발생한 회계 기간 재개방·규칙 변경 무효화가 유실되거나,
 //   Valkey 재기동으로 세대가 0으로 초기화된 뒤 구버전 비행 읽기가 세대 1을 오염시키는 반례를
@@ -69,14 +69,21 @@ final class CentralValkeyGenerationCoordinator {
 		CacheNamespace namespace,
 		UUID tenantId,
 		String cacheKey,
+		long durableDatabaseEpochFloor,
 		String negativeSentinel,
 		Function<String, T> deserializer
 	) {
 		String generationKey = NamespaceEpochTracker.buildGenerationKey(namespace, tenantId);
+		if (durableDatabaseEpochFloor > 0L) {
+			recordKnownMinimumGeneration(generationKey, durableDatabaseEpochFloor);
+		}
 		if (pendingGenerationFloors.containsKey(generationKey)) {
 			return resolveAfterPendingFloorFlush(namespace, tenantId, cacheKey, generationKey, negativeSentinel, deserializer);
 		}
-		long hintedGeneration = knownMinimumGenerations.getOrDefault(generationKey, 0L);
+		long hintedGeneration = Math.max(
+			knownMinimumGenerations.getOrDefault(generationKey, 0L),
+			durableDatabaseEpochFloor
+		);
 		String hintedStorageKey = NamespaceEpochTracker.resolveClusterSlotStorageKey(cacheKey, tenantId, hintedGeneration);
 		Map<String, String> batchValues;
 		try {

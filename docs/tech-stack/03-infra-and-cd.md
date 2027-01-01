@@ -35,6 +35,9 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 ## Google Cloud Run (v2) (`Cloud Run v2 (hashicorp/google ~> 6.12)`)
 
 - **분류 · 역할**: `서버리스 컨테이너 런타임 (CD 타깃)` — 3개 서비스(web·api·simulator) 스케일-투-제로 운영, 내부 전용 인그레스 격리, 무트래픽 dev 프리뷰 및 카나리 트래픽 분할
+- **왜 사용했는가 (Why)**: 유휴 시 0원(min_instance_count=0) 서버리스 과금과 내장 TLS 1.3·HTTP/2·리비전 트래픽 분할(카나리 1->100%)·10초 롤백을 월 $10 예산 안에서 구현하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: settlebook-web만 공개 노출하고 settlebook-api와 external-simulator는 ingress=internal 및 Direct VPC Egress($0) 뒤에 격리해 운영한다.
+- **한계 · 대가 (Limit)**: min=0 설정으로 유휴 후 첫 요청에 11~18초 콜드 스타트가 발생하며, 상용 2초 이하 SLA가 필요하면 Tier 1(min>=2) 전환이 필요하다.
 - **공식 문서 루트**: [https://cloud.google.com/run/docs](https://cloud.google.com/run/docs)
 - **오픈소스 저장소 (고정 기준 `v8.12.0`)**: [https://github.com/hashicorp/terraform-provider-google](https://github.com/hashicorp/terraform-provider-google)
 
@@ -65,6 +68,9 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 ## Google Cloud SQL (PostgreSQL 18) (`POSTGRES_18 · ENTERPRISE · db-f1-micro`)
 
 - **분류 · 역할**: `관리형 관계형 데이터베이스` — 사설 IP 전용(공인 IP 없음), TLS 암호화 강제, 7일 PITR, Query Insights 기반 원장 데이터베이스 운영
+- **왜 사용했는가 (Why)**: PostgreSQL 18 패치·자동 백업·7일 시점 복구(PITR)·Query Insights·사설 IP TLS 강제를 직접 VM 관리 없이 운영하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: Private Service Access 사설 IP 전용(공인 IPv4 0개), ENCRYPTED_ONLY TLS, 7일 PITR, lock_timeout/idle_in_transaction 플래그로 구성한다.
+- **한계 · 대가 (Limit)**: Tier 0 단일 존 db-f1-micro는 지역 고가용성(HA)과 읽기 복제본이 없으며, 디스크 축소가 불가능해 스케일다운 시 디스크 크기를 유지해야 한다.
 - **공식 문서 루트**: [https://cloud.google.com/sql/docs/postgres](https://cloud.google.com/sql/docs/postgres)
 - **오픈소스 저장소 (고정 기준 `v8.12.0`)**: [https://github.com/hashicorp/terraform-provider-google](https://github.com/hashicorp/terraform-provider-google)
 
@@ -93,6 +99,9 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 ## Google Artifact Registry (`Docker Format · asia-northeast3`)
 
 - **분류 · 역할**: `컨테이너 이미지 레지스트리` — 서울 리전 불변 컨테이너 이미지(@sha256) 저장 및 최근 5개 버전 유지 자동 정리 정책
+- **왜 사용했는가 (Why)**: 서울 리전(asia-northeast3) 내부에 서명·스캔된 불변(@sha256) 컨테이너 이미지를 보관하고 오래된 버전을 자동 정리해 저장 비용을 통제하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: Cloud Run과 동일 리전에 이미지를 푸시하고 최근 5개 버전 유지 정리 정책으로 저장소를 관리한다.
+- **한계 · 대가 (Limit)**: 무료 구간(0.5 GiB)을 초과하면 소액 저장비가 발생하므로 정리 정책과 멀티스테이지 경량 이미지를 유지해야 한다.
 - **공식 문서 루트**: [https://cloud.google.com/artifact-registry/docs](https://cloud.google.com/artifact-registry/docs)
 - **오픈소스 저장소 (고정 기준 `v8.12.0`)**: [https://github.com/hashicorp/terraform-provider-google](https://github.com/hashicorp/terraform-provider-google)
 
@@ -120,6 +129,9 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 ## Google Cloud Secret Manager & VPC (`GCP Managed (hashicorp/google ~> 6.12)`)
 
 - **분류 · 역할**: `비밀 관리 · 사설 네트워크` — DB 자격 증명·RS256 JWT 키 버전 관리 주입 및 사설 VPC/Direct VPC Egress/Private Service Access 격리
+- **왜 사용했는가 (Why)**: DB 비밀번호·RS256 개인키·웹훅 AES-GCM 키를 코드나 평문 환경변수가 아닌 버전 관리 시크릿으로 주입하고 내부 트래픽을 사설 VPC에 격리하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 시크릿별 최소 권한 IAM으로 런타임 서비스 계정만 접근을 허용하고, Direct VPC Egress($0)로 유료 VPC Access Connector($15/월)를 제거했다.
+- **한계 · 대가 (Limit)**: 시크릿 버전이 6개를 넘으면 활성 버전당 $0.06/월이 과금되며, 자동 키 회전은 Tier 1 상용화 시 추가 구성한다.
 - **공식 문서 루트**: [https://cloud.google.com/secret-manager/docs](https://cloud.google.com/secret-manager/docs)
 - **오픈소스 저장소 (고정 기준 `v8.12.0`)**: [https://github.com/hashicorp/terraform-provider-google](https://github.com/hashicorp/terraform-provider-google)
 
@@ -151,6 +163,9 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 ## Google Cloud Billing Budget & Catalog API (`Billing Budgets · Catalog API v1`)
 
 - **분류 · 역할**: `클라우드 비용 통제 · 단가 실측` — 크레딧 포함 월간 예산 경보(50/80/100%)와 서울 리전 실시간 SKU 단가·주문당 원가 시뮬레이션
+- **왜 사용했는가 (Why)**: 크레딧 소진·오설정으로 인한 예기치 않은 클라우드 과금을 예산 경보와 공식 SKU 실시간 단가 조회로 이중 통제하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: INCLUDE_ALL_CREDITS 50/80/100% 월 $10 예산 경보를 Terraform으로 선언하고, live_pricing.py가 서울 리전 공식 Billing Catalog API로 주문당 원가를 시뮬레이션한다.
+- **한계 · 대가 (Limit)**: 예산 경보는 알림 기반이며 하드 과금 차단은 오프라인 정적 비용 가드레일과 Infracost CI 게이트가 선행 차단한다.
 - **공식 문서 루트**: [https://cloud.google.com/billing/docs](https://cloud.google.com/billing/docs)
 - **오픈소스 저장소 (고정 기준 `v8.12.0`)**: [https://github.com/hashicorp/terraform-provider-google](https://github.com/hashicorp/terraform-provider-google)
 
@@ -180,6 +195,9 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 ## Terraform (IaC · Test · Check · Drift) (`1.16.0`)
 
 - **분류 · 역할**: `코드형 인프라 (Infrastructure as Code)` — 전체 GCP 리소스 선언적 관리, GCS 원격 상태, 생명주기 조건·연속 check·오프라인 mock 테스트·일일 읽기 전용 드리프트 감지
+- **왜 사용했는가 (Why)**: GCP 네트워크·Cloud Run·Cloud SQL·Pub/Sub·IAM WIF·모니터링을 선언적 코드와 원격 상태·오프라인 모의 테스트·드리프트 감시로 일관 관리하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: GCS 원격 백엔드, 4개 연속 check 블록, 16개 mock 단위 테스트(gcp_stack.tftest.hcl), 서명 Git 태그(infra-prod-*) 격리 worktree 롤백으로 운용한다.
+- **한계 · 대가 (Limit)**: 상태 파일 외부의 수동 콘솔 변경은 일간 drift-check.yml과 check_deploy_status.py 고아 자원 감사로 보완 탐지한다.
 - **공식 문서 루트**: [https://developer.hashicorp.com/terraform/docs](https://developer.hashicorp.com/terraform/docs)
 - **오픈소스 저장소 (고정 기준 `b32cc59736f35b2498b267aa683ae043cbb05a59`)**: [https://github.com/hashicorp/terraform](https://github.com/hashicorp/terraform)
 
@@ -212,6 +230,9 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 ## Docker & Docker Compose (`Multi-stage · Compose v5`)
 
 - **분류 · 역할**: `컨테이너 패키징 · 로컬 오케스트레이션` — 비루트 최소 Alpine 멀티스테이지 이미지 빌드 및 로컬 PostgreSQL 18·Pub/Sub·OTEL 통합 기동
+- **왜 사용했는가 (Why)**: 로컬 개발·실험실·3대 장애 훈련에서 운영과 동일한 PostgreSQL 18·Valkey 8·Pub/Sub 에뮬레이터·비루트 컨테이너를 재현하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 멀티스테이지 Alpine Dockerfile(appuser·HEALTHCHECK)과 docker-compose.yml로 로컬 실스택을 원클릭 기동한다.
+- **한계 · 대가 (Limit)**: 로컬 Docker 환경은 Cloud Run GFE·IAM OIDC·Cloud SQL 프록시 동작을 100% 모사하지 못해 원격 합성 트래픽이 보완한다.
 - **공식 문서 루트**: [https://docs.docker.com/](https://docs.docker.com/)
 - **오픈소스 저장소 (고정 기준 `v27.5.0`)**: [https://github.com/moby/moby](https://github.com/moby/moby)
 
@@ -242,6 +263,9 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 ## Helm (`Chart API v2 · Helm v4.3.3`)
 
 - **분류 · 역할**: `Kubernetes 패키지 매니저 (선택 GKE 모드)` — 3개 서비스 차트 템플릿화, 무중단 RollingUpdate·preStop 드레인·보안 컨텍스트·HPA·PodMonitoring 선언
+- **왜 사용했는가 (Why)**: 향후 GKE(deploy_mode=gke) 전환 시 3개 서비스의 매니페스트·HPA·PodMonitoring·보안 컨텍스트를 환경별 값 파일로 패키지화하기 위해 유지한다.
+- **어떻게 동작하는가 (How)**: values-prod.yaml 기준 무중단 RollingUpdate, preStop 드레인, 비루트 securityContext를 선언하고 매 PR마다 3/3 helm lint를 강제한다.
+- **한계 · 대가 (Limit)**: 기본 운영 모드는 비용 절감을 위해 Cloud Run 서버리스이며, Helm 차트는 선택 GKE 모드의 검증된 청사진으로 유지한다.
 - **공식 문서 루트**: [https://helm.sh/docs/](https://helm.sh/docs/)
 - **오픈소스 저장소 (고정 기준 `v4.3.3`)**: [https://github.com/helm/helm](https://github.com/helm/helm)
 
@@ -272,6 +296,9 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 ## Argo CD (GitOps) (`argoproj.io/v1alpha1 · v3.x`)
 
 - **분류 · 역할**: `선언적 GitOps 지속적 배포 (선택 GKE 모드)` — Git 저장소와 클러스터 상태 자동 동기화(selfHeal, prune), AppProject 권한 경계, 불변 태그 PR 릴리스
+- **왜 사용했는가 (Why)**: 선택 GKE 운영 모드에서 Git 단일 정본과 클러스터 상태를 자동 동기화(GitOps)하고 권한 경계를 AppProject로 제한하기 위해 구성했다.
+- **어떻게 동작하는가 (How)**: selfHeal·prune 활성화와 불변 이미지 태그 PR 기반 배포(cd-image-release.yml)로 선언적 클러스터 동기화를 정의한다.
+- **한계 · 대가 (Limit)**: 기본 서버리스 운영에서는 비활성 상태이며, GKE 상시 클러스터($73+/월) 전환 시에만 활성화한다.
 - **공식 문서 루트**: [https://argo-cd.readthedocs.io/en/stable/](https://argo-cd.readthedocs.io/en/stable/)
 - **오픈소스 저장소 (고정 기준 `v3.6.7`)**: [https://github.com/argoproj/argo-cd](https://github.com/argoproj/argo-cd)
 
@@ -300,6 +327,9 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 ## Progressive Delivery & Canary Rollout (canary-rollout-lab) (`pinned SHA b73134a3b33b`)
 
 - **분류 · 역할**: `점진적 배포 · 자동 롤백 · SQL 마이그레이션 가드` — 3계층 순차 카나리(1→5→25→50→100%), 30분 감시 자동 롤백, 10초 비상 수동 롤백, 파괴적 SQL 차단(S05/S06)
+- **왜 사용했는가 (Why)**: 1%->5%->25%->50%->100% 점진적 카나리 승격, 30분 자동 롤백, 10초 비상 롤백, 파괴적 SQL 차단(S05/S06)을 검증된 외부 고정 커밋 엔진으로 표준화하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 40자 커밋 SHA로 고정 체크아웃해 deploy/rollout.json 임계치(최소 표본 15/10, 오류율 2%, p95 4s)와 SQL 마이그레이션 가드를 집행한다.
+- **한계 · 대가 (Limit)**: 표본이 부족한 저트래픽 시간대에는 synthetic-traffic.yml(canary-fill)로 대조군·카나리 동등 예열이 필요하다.
 - **공식 문서 루트**: [https://github.com/coralstay/canary-rollout-lab](https://github.com/coralstay/canary-rollout-lab)
 - **오픈소스 저장소 (고정 기준 `b73134a3b33b05c851a753819d54fab9f0aafac5`)**: [https://github.com/coralstay/canary-rollout-lab](https://github.com/coralstay/canary-rollout-lab)
 
@@ -330,6 +360,9 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 ## Workload Identity Federation (Keyless OIDC) (`google-github-actions/auth v3 (SHA 고정)`)
 
 - **분류 · 역할**: `무키 클라우드 인증 (CD 보안)` — 장기 JSON 서비스 계정 키 없이 GitHub Actions OIDC 단기 토큰을 GCP IAM 단기 액세스 토큰으로 교환
+- **왜 사용했는가 (Why)**: 유출 시 장기 피해가 큰 정적 GCP JSON 서비스 계정 키를 완전히 제거하고 GitHub Actions OIDC 단기 토큰만 허용하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: repository_owner·refs/heads/main·job_workflow_ref·environment 조건으로 deployer/rollback/drift-ro 3개 서비스 계정을 엄격 분리한다.
+- **한계 · 대가 (Limit)**: 워크플로 파일명이나 환경 이름이 바뀌면 WIF attribute_condition과 IAM 바인딩도 Terraform에서 함께 갱신해야 한다.
 - **공식 문서 루트**: [https://cloud.google.com/iam/docs/workload-identity-federation](https://cloud.google.com/iam/docs/workload-identity-federation)
 - **오픈소스 저장소 (고정 기준 `7c6bc770dae815cd3e89ee6cdf493a5fab2cc093`)**: [https://github.com/google-github-actions/auth](https://github.com/google-github-actions/auth)
 
@@ -358,6 +391,9 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 ## CycloneDX SBOM (`1.6 (Trivy 생성)`)
 
 - **분류 · 역할**: `소프트웨어 자재 명세서 (공급망 투명성)` — 컨테이너 3종의 OS·앱 패키지 구성 요소를 기계 판독 가능한 JSON으로 추출해 라이선스·취약점 추적
+- **왜 사용했는가 (Why)**: 프로덕션 컨테이너 3종의 OS·애플리케이션 패키지 구성을 기계 판독 가능한 표준 자재 명세서로 남겨 취약점·라이선스를 추적하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: Trivy로 3종 이미지의 CycloneDX JSON을 생성해 check_license_policy.py 입력으로 검증하고 워크플로 아티팩트로 보존한다.
+- **한계 · 대가 (Limit)**: 정적 빌드 시점 스냅샷이므로 런타임 신규 CVE는 일간 security.yml 재스캔으로 추적한다.
 - **공식 문서 루트**: [https://cyclonedx.org/docs/](https://cyclonedx.org/docs/)
 - **오픈소스 저장소 (고정 기준 `1.7.2`)**: [https://github.com/CycloneDX/specification](https://github.com/CycloneDX/specification)
 
@@ -385,6 +421,9 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 ## SLSA v1.0 Build Provenance (`actions/attest-build-provenance v4`)
 
 - **분류 · 역할**: `빌드 출처 암호화 증명 (공급망 무결성)` — Artifact Registry에 푸시된 @sha256 컨테이너 다이제스트에 서명된 SLSA v1.0 빌드 출처 증명서 부착
+- **왜 사용했는가 (Why)**: Artifact Registry에 배포되는 컨테이너 이미지가 변조 없이 본 저장소의 공식 GitHub Actions 워크플로에서 빌드되었음을 암호학적으로 증명하기 위해 채택했다.
+- **어떻게 동작하는가 (How)**: 불변 @sha256 다이제스트 푸시 직후 actions/attest-build-provenance로 서명된 SLSA v1.0 출처 증명서를 발급한다.
+- **한계 · 대가 (Limit)**: 증명서 생성은 배포 파이프라인에서 수행하며, Cloud Run 측 Binary Authorization 강제 검증은 상용 전환 시 선택 활성화한다.
 - **공식 문서 루트**: [https://slsa.dev/spec/v1.0/](https://slsa.dev/spec/v1.0/)
 - **오픈소스 저장소 (고정 기준 `v4.2.2`)**: [https://github.com/actions/attest-build-provenance](https://github.com/actions/attest-build-provenance)
 

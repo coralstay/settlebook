@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-26'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 임의 날짜·매장·플랫폼 조합 키(daily:from:to:store:platform)는 카디널리티 폭발로 캐시 축출과 적중률 저하를 유발하고,
 //   미마감 일자·동시 재개방(TOCTOU)·500건 초과 월의 무음 절단은 금융 무결성을 훼손하므로 완전 마감 월만 원자 검증 후 캐싱해야 한다.
@@ -50,7 +50,6 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class ClosedMonthSummaryService {
 
-	private static final String PERIOD_WATERMARK_KEY = "period-watermark";
 	private static final int MAX_CLOSED_MONTH_CACHE_ROWS = 5_000;
 	private static final TypeReference<List<DailySettlementView>> DAILY_LIST_TYPE = new TypeReference<>() {
 	};
@@ -162,25 +161,18 @@ public class ClosedMonthSummaryService {
 	}
 
 	private boolean isEntireSpannedCalendarRangeClosed(UUID tenantId, LocalDate requestedToDate) {
-		CacheLookupResult<String> watermarkResult = twoTierCacheService.getOrLoad(
-			CacheNamespace.CLOSED_MONTH_SUMMARY,
+		// Always read accounting_periods directly from PostgreSQL (never cache period-watermark in Valkey)
+		// so multi-instance reopenPeriod during a Valkey outage can never serve stale closed-month data (BREAK-05).
+		LocalDate closedThroughDate = tenantTransactionExecutor.executeAsTenantReadOnly(
 			tenantId,
-			PERIOD_WATERMARK_KEY,
-			() -> tenantTransactionExecutor.executeAsTenantReadOnly(
-				tenantId,
-				() -> accountingPeriodJpaRepository
-					.findTopByTenantIdOrderBySequenceNoDescCreatedAtDescIdDesc(tenantId)
-					.map(AccountingPeriodEntity::getClosedThroughDate)
-					.map(LocalDate::toString)
-			),
-			value -> value,
-			rawValue -> rawValue
+			() -> accountingPeriodJpaRepository
+				.findTopByTenantIdOrderBySequenceNoDescCreatedAtDescIdDesc(tenantId)
+				.map(AccountingPeriodEntity::getClosedThroughDate)
+				.orElse(null)
 		);
-		String rawClosedDate = watermarkResult.value();
-		if (rawClosedDate == null || rawClosedDate.isBlank()) {
+		if (closedThroughDate == null) {
 			return false;
 		}
-		LocalDate closedThroughDate = LocalDate.parse(rawClosedDate);
 		LocalDate endOfRequestedMonth = YearMonth.from(requestedToDate).atEndOfMonth();
 		return !endOfRequestedMonth.isAfter(closedThroughDate);
 	}
