@@ -44,6 +44,7 @@ class CompletedOrderIngestionHandler {
 	private final DeliveryEventIngestionRepository ingestionRepository;
 	private final LedgerPostingRepository ledgerPostingRepository;
 	private final AccountingPeriodJpaRepository accountingPeriodRepository;
+	private final WebhookIntakeGuard webhookIntakeGuard;
 
 	DeliveryEventIngestionService.IngestionOutcome handle(CompletedOrderContext context) {
 		AccountingPeriodJpaRepository.requireOpenBusinessDate(
@@ -77,11 +78,24 @@ class CompletedOrderIngestionHandler {
 	) {
 		ingestionRepository.findOrderForUpdate(incomingCommand.platformCode(), incomingCommand.externalOrderId())
 			.ifPresent(existingOrder -> {
-				boolean amountsMatch = existingOrder.storeId().equals(incomingOrder.storeId())
-					&& existingOrder.grossAmount().equals(incomingOrder.grossAmount())
-					&& existingOrder.deliveryFee().equals(incomingOrder.deliveryFee())
-					&& existingOrder.netPayment().equals(incomingOrder.netPayment());
-				if (!amountsMatch) {
+				if (webhookIntakeGuard.verifyDuplicateOrderMatchesStoredRawEvent(
+					incomingCommand, existingOrder.rawEventId(), existingOrder.businessDate()
+				)) {
+					return;
+				}
+				long storedTotalCouponsKrw = existingOrder.platformCoupon().amountKrw()
+					+ existingOrder.hqCoupon().amountKrw()
+					+ existingOrder.storeCoupon().amountKrw();
+				long incomingTotalCouponsKrw = incomingCommand.platformCouponKrw()
+					+ incomingCommand.hqCouponKrw()
+					+ incomingCommand.storeCouponKrw()
+					+ incomingCommand.sharedPromoCouponKrw();
+				boolean rawInputsMatch = existingOrder.storeId().equals(incomingOrder.storeId())
+					&& existingOrder.grossAmount().amountKrw() == incomingCommand.grossAmountKrw()
+					&& existingOrder.deliveryFee().amountKrw() == incomingCommand.deliveryFeeKrw()
+					&& existingOrder.vatExempt().amountKrw() == incomingCommand.vatExemptKrw()
+					&& storedTotalCouponsKrw == incomingTotalCouponsKrw;
+				if (!rawInputsMatch) {
 					throw new IllegalStateException(
 						"Conflicting payload for already-ingested order " + incomingCommand.externalOrderId()
 					);

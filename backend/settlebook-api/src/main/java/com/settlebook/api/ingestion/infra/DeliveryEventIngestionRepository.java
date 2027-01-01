@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-26'
+// updated_date: '2027-01-01'
 // ---
 // [왜] DDD(NormalizedOrder 도메인 규칙) + JPA(단건 매장/주문 조회·잠금 및 상태 전이) + jOOQ(PostgreSQL FOR NO KEY UPDATE·집합 집계·ON CONFLICT 업서트)
 //   책임 분리를 명확히 적용해 단건 쓰기 일관성과 대량 집계·프로젝션 성능을 동시에 확보한다.
@@ -117,6 +117,18 @@ public class DeliveryEventIngestionRepository {
 			.from(RAW_DELIVERY_EVENTS)
 			.where(RAW_DELIVERY_EVENTS.PLATFORM_CODE.eq(platformCode))
 			.and(RAW_DELIVERY_EVENTS.EXTERNAL_EVENT_ID.eq(externalEventId))
+			.and(RAW_DELIVERY_EVENTS.BUSINESS_DATE.eq(businessDate))
+			.limit(1)
+			.fetchOptional(eventRecord -> new ExistingRawEvent(
+				eventRecord.get(RAW_DELIVERY_EVENTS.EVENT_TYPE),
+				eventRecord.get(RAW_DELIVERY_EVENTS.PAYLOAD) != null ? eventRecord.get(RAW_DELIVERY_EVENTS.PAYLOAD).data() : ""
+			));
+	}
+
+	public Optional<ExistingRawEvent> findExistingRawEventById(UUID rawEventId, LocalDate businessDate) {
+		return dsl.select(RAW_DELIVERY_EVENTS.EVENT_TYPE, RAW_DELIVERY_EVENTS.PAYLOAD)
+			.from(RAW_DELIVERY_EVENTS)
+			.where(RAW_DELIVERY_EVENTS.ID.eq(rawEventId))
 			.and(RAW_DELIVERY_EVENTS.BUSINESS_DATE.eq(businessDate))
 			.limit(1)
 			.fetchOptional(eventRecord -> new ExistingRawEvent(

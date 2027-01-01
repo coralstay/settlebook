@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2027-01-01'
 // ---
 // [왜] DeliveryEventIngestionService에서 플랫폼 정규화·중복 이벤트 충돌 검증(9항 비교)을 분리해
 //   수집 오케스트레이션의 순환 복잡도와 의존성을 낮추고 중복 폭풍 방어 규칙을 단일 책임으로 응집한다.
@@ -21,6 +21,8 @@ import com.settlebook.api.ingestion.domain.NormalizedDeliveryCommand;
 import com.settlebook.api.ingestion.infra.DeliveryEventIngestionRepository;
 import com.settlebook.api.kernel.ContractGuards;
 import java.time.LocalDate;
+import java.util.Optional;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -48,6 +50,27 @@ class WebhookIntakeGuard {
 	void verifyDuplicateMatchesStoredEvent(NormalizedDeliveryCommand incoming, LocalDate businessDate) {
 		ingestionRepository.findExistingRawEvent(incoming.platformCode(), incoming.externalEventId(), businessDate)
 			.ifPresent(existing -> assertStoredPayloadMatches(incoming, existing));
+	}
+
+	boolean verifyDuplicateOrderMatchesStoredRawEvent(
+		NormalizedDeliveryCommand incoming,
+		UUID storedRawEventId,
+		LocalDate storedBusinessDate
+	) {
+		Optional<DeliveryEventIngestionRepository.ExistingRawEvent> existingOption =
+			ingestionRepository.findExistingRawEventById(storedRawEventId, storedBusinessDate);
+		if (existingOption.isEmpty()) {
+			return false;
+		}
+		NormalizedDeliveryCommand stored = parseStoredCommand(
+			incoming.platformCode(), incoming.externalEventId(), existingOption.get().payloadJson()
+		);
+		if (!stored.coreFingerprint().equals(incoming.coreFingerprint())) {
+			throw new IllegalStateException(
+				"Conflicting payload for already-ingested order " + incoming.externalOrderId()
+			);
+		}
+		return true;
 	}
 
 	private void assertStoredPayloadMatches(
