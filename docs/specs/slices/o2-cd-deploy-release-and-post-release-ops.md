@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2027-01-01'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # O2. Continuous Delivery (지속적 전달) 2단계: 배포(Deploy) · 출시(Release) + 출시 후 운영
@@ -73,7 +73,6 @@ flowchart LR
 ## 5. 정형 검증 · 테스트 명령 · 정본 문서 · 참고 도서
 
 - **정형 · 아키텍처 불변식**:
-  - `TLA+:PubSubOutboxVoucherProtocol.CrashRecoveryNoLoss`
   - `check_terraform_plan_safety:3LayerDestructiveGuard`
   - `outage_drills:ValkeyDbWas_ZeroLoss_ZeroKrw`
 - **즉시 검증 명령**:
