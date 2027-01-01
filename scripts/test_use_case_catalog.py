@@ -48,7 +48,7 @@ class UseCaseCatalogSyncTest(unittest.TestCase):
         self.assertEqual([], findings)
         self.assertEqual(76, len(self.inventory.openapi_paths))
         self.assertEqual(27, len(self.inventory.flyway_tables))
-        self.assertEqual(18, len(self.inventory.workflow_files))
+        self.assertEqual(19, len(self.inventory.workflow_files))
         self.assertEqual(14, len(self.inventory.frontend_routes))
 
     def test_unmapped_openapi_path_is_blocked(self) -> None:
