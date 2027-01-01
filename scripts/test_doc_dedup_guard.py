@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2027-01-01'
-# updated_date: '2027-01-01'
+# updated_date: '2027-01-02'
 # ---
 # [왜] doc_dedup_guard.py가 구 루트 경로, 폐기 수치(--audit-level=high, 16대 파괴 반증), 다중 파일 복사-붙여넣기 중복을
 #   정확히 검출하고, 단일 정본 + 링크 구조에서는 0건으로 통과하는지 검증한다.
@@ -58,7 +58,8 @@ class DocDedupGuardTest(unittest.TestCase):
                 "Old path: docs/CACHING_STRATEGY.md\n"
                 "Old test: scripts/test_outage_resilience_drills.py\n"
                 "Old anatomy: 16대 파괴 반증 · 22문항 점검\n"
-                "Old audit: npm audit --audit-level=high\n",
+                "Old audit: npm audit --audit-level=high\n"
+                "Old formal: formal/tla/PubSubOutboxVoucherProtocol.tla\n",
                 encoding="utf-8",
             )
             report = dedup.run_audit(root)
@@ -70,6 +71,7 @@ class DocDedupGuardTest(unittest.TestCase):
                     "BROKEN_OUTAGE_TEST_NAME",
                     "RETIRED_ANATOMY_COUNT",
                     "RETIRED_NPM_AUDIT_LEVEL_HIGH",
+                    "RETIRED_TLA_REFERENCE",
                 },
                 codes,
             )

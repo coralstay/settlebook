@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2027-01-01'
-# updated_date: '2027-01-01'
+# updated_date: '2027-01-02'
 # ---
 # [왜] 동일한 표나 정책 문단을 여러 문서에 복사해 두면 코드 변경 시 한쪽만 갱신되어 구 경로·구 수치가 남고
 #   AI 에이전트와 신규 개발자의 문맥이 오염되므로, 폐기 용어 차단과 중복 블록 탐지를 CI에서 강제해야 한다.
@@ -32,6 +32,7 @@ from typing import Any
 
 LIVING_SCAN_TARGETS: tuple[str, ...] = (
     "README.md",
+    "START_HERE.md",
     "docs/README.md",
     "docs/GUIDE.md",
     "docs/specs",
@@ -87,6 +88,14 @@ RETIRED_PATTERNS: tuple[RetiredPattern, ...] = (
         code="RETIRED_NPM_AUDIT_LEVEL_HIGH",
         pattern=re.compile(r"npm\s+audit\s+--audit-level=high\b"),
         guidance="security.yml enforces --audit-level=moderate; update doc reference",
+    ),
+    RetiredPattern(
+        code="RETIRED_TLA_REFERENCE",
+        pattern=re.compile(
+            r"\b(?:TLA\+|tla2tools|verify_tla_protocol\.py|TlaProtocolTraceValidationTest|formal/tla/)\b",
+            re.IGNORECASE,
+        ),
+        guidance="TLA+ artifacts were removed; rely on Z3 SMT, jqwik ActionChain, and Testcontainers",
     ),
 )
 
