@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-19'
-# updated_date: '2026-12-19'
+# updated_date: '2027-01-01'
 # ---
 # [왜] 기술 스택·공식 문서·오픈소스 원리 퍼머링크 생성기가 움직이는 릴리스 브랜치·경로 탈출·중복 세부 절·oss_repo 불일치·신규 의존성 누락·GitHub 앵커 깨짐·라이선스 헤더 지목을 오프라인에서 확정 차단하는지 보증한다.
 # [동작] 임시 디렉터리에 정상/적대적 변조 catalog.json 및 매니페스트 픽스처를 만들어 validate_catalog(), _anchor_slug(), _validate_oss_slice_content(), _html_has_fragment() 및 실제 저장소 --check를 unittest로 검증한다.
@@ -55,6 +55,9 @@ def _sample_catalog() -> dict[str, Any]:
                 "version": "18",
                 "category": "Database",
                 "role": "Primary ledger database",
+                "why": "ACID ledger durability and native Row-Level Security",
+                "how": "WAL-logged tables with monthly partitioning and RLS",
+                "limit": "Single-zone Tier 0 instance has bounded connections",
                 "official_doc_root": "https://www.postgresql.org/docs/18/",
                 "oss_repo": "https://github.com/postgres/postgres",
                 "oss_ref": "REL_17_2",

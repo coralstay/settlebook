@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-19'
-# updated_date: '2026-12-19'
+# updated_date: '2027-01-01'
 # ---
 # [왜] 애플리케이션·데이터·프론트엔드·인프라·지속적 통합·지속적 배포 전 기술의 공식 문서 세부 절과 오픈소스 구현 원리 링크를 수기로 관리하면 앵커 불일치·브랜치 이동·라이선스 헤더 지목·신규 의존성 누락 같은 드리프트가 발생한다.
 # [동작] docs/tech-stack/catalog.json을 단일 정본으로 읽어 스키마·로컬 파일 실존 및 경로 탈출 차단·릴리스 브랜치 금지·oss_repo/oss_ref 교차 일치·공식 문서 세부 절 비중복·매니페스트/워크플로 역방향 커버리지를 검증하고 GitHub 슬러그 규격에 맞춰 마크다운을 생성한다(--check 시 1:1 일치 검증, --verify-links 시 HTTP 200·HTML #앵커·오픈소스 코드 슬라이스 품질 실측).
@@ -92,6 +92,9 @@ TECH_REQUIRED_FIELDS: tuple[str, ...] = (
     "version",
     "category",
     "role",
+    "why",
+    "how",
+    "limit",
     "official_doc_root",
     "oss_repo",
     "oss_ref",
@@ -742,6 +745,9 @@ def _render_tech_card(tech: dict[str, Any]) -> list[str]:
         f"## {tech['name']} (`{tech['version']}`)",
         "",
         f"- **분류 · 역할**: `{tech['category']}` — {tech['role']}",
+        f"- **왜 사용했는가 (Why)**: {tech['why']}",
+        f"- **어떻게 동작하는가 (How)**: {tech['how']}",
+        f"- **한계 · 대가 (Limit)**: {tech['limit']}",
         f"- **공식 문서 루트**: [{tech['official_doc_root']}]({tech['official_doc_root']})",
         f"- **오픈소스 저장소 (고정 기준 `{tech['oss_ref']}`)**: [{tech['oss_repo']}]({tech['oss_repo']})",
         "",

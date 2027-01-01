@@ -12,7 +12,7 @@ updated_date: '2027-01-01'
 
 이 디렉터리는 `settlebook` 저장소의 **애플리케이션 · 데이터 · 프론트엔드 · 인프라 · 지속적 통합(CI) · 지속적 배포(CD)** 전 기술 스택을 **우리 코드 → 공식 문서 루트 → 공식 문서 세부 절 → 오픈소스 구현 원리·예시(고정 커밋/태그 퍼머링크)** 4단계로 추적하는 단일 정본 허브입니다.
 
-- **단일 정본 데이터**: [`catalog.json`](catalog.json) (총 **65종 기술** · 공식 문서 세부 절 **111건** · 오픈소스 고정 퍼머링크 **96건**)
+- **단일 정본 데이터**: [`catalog.json`](catalog.json) (총 **66종 기술** · 공식 문서 세부 절 **113건** · 오픈소스 고정 퍼머링크 **97건**)
 - **자동 무결성 검증**: `python3 scripts/generate_tech_stack_docs.py --check` (로컬 코드 파일 실존 · 움직이는 브랜치 금지 · 매니페스트 역방향 커버리지 · GitHub 앵커 및 마크다운 1:1 일치 검증)
 - **외부 링크 실측 확인**: `python3 scripts/generate_tech_stack_docs.py --verify-links` (`HTTP 200` · HTML `#앵커` 실존 · 오픈소스 코드 슬라이스 품질 검증)
 - **연계 문서**: [적용 도구 및 명령줄 인터페이스(CLI) 인벤토리](../runbooks/applied-tools-and-cli-inventory.md)
@@ -29,7 +29,7 @@ updated_date: '2027-01-01'
 | [02. 프론트엔드 · 브라우저 검증](02-frontend.md) | 12 | Next.js 16, React 19, TypeScript 6, Tailwind CSS 4, Recharts, Lucide, Ajv, gRPC-Node, Node.js 24, ESLint, Vitest, Playwright 등 웹 콘솔·계약·종단 검증 기술 |
 | [03. 인프라 · 지속적 배포(CD) · 공급망](03-infra-and-cd.md) | 13 | Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billing, Terraform 1.16, Docker/Compose, Helm, Argo CD, 카나리 롤아웃 엔진, Workload Identity Federation, CycloneDX SBOM, SLSA v1.0 |
 | [04. 지속적 통합(CI) · 보안 · 품질 검증](04-ci-security-and-quality.md) | 18 | GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellCheck, source-header, SonarQube, Dependabot, npm audit, JUnit, ArchUnit, QuickTheories, Testcontainers, JaCoCo, PITest, k6 |
-| [05. 관측성 · 추적 · 지표](05-observability.md) | 3 | OpenTelemetry, Micrometer, Prometheus 기반 분산 추적·비즈니스 지표·컨테이너 스크래핑 구성 |
+| [05. 관측성 · 추적 · 지표](05-observability.md) | 4 | OpenTelemetry, Micrometer, Prometheus 기반 분산 추적·비즈니스 지표·컨테이너 스크래핑 구성 |
 
 ---
 
@@ -92,13 +92,14 @@ updated_date: '2027-01-01'
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **docsync** | `v2.1.0 (pinned SHA 47be8c12ca58)` | 프로젝트 유형별 필수 문서 매트릭스·통일 5절 README 가독성 규격 검증, 원시 산출물 재파싱 기반 facts.v1.json 생성, README 마커 슬롯 자동 주입 및 오프라인 WCAG SVG 배지 생성 | [공식 문서](https://github.com/coralstay/docsync) | [원리·오픈소스 추적](04-ci-security-and-quality.md#docsync-v210-pinned-sha-47be8c12ca58) |
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **SonarQube Community** | `sonarqube:community · scanner-cli 11` | 매 PR마다 임시 SonarQube 서비스 컨테이너를 기동해 Java 25(JaCoCo 연동)와 TypeScript 품질 게이트 검증 | [공식 문서](https://docs.sonarsource.com/sonarqube-server/latest/) | [원리·오픈소스 추적](04-ci-security-and-quality.md#sonarqube-community-sonarqubecommunity--scanner-cli-11) |
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **Dependabot** | `version: 2` | Gradle·npm·Docker·Terraform·GitHub Actions 5개 생태계의 주간 그룹화 버전 업데이트 PR 자동 생성 | [공식 문서](https://docs.github.com/en/code-security/dependabot) | [원리·오픈소스 추적](04-ci-security-and-quality.md#dependabot-version-2) |
-| 04. 지속적 통합(CI) · 보안 · 품질 검증 | **npm audit & SPDX 오픈소스 라이선스 게이트** | `npm (Node 24) · check_license_policy.py` | 프론트엔드 HIGH/CRITICAL 취약점 차단 및 Gradle·npm·CycloneDX SBOM 전체 대상 재귀 SPDX 라이선스 정책 강제 | [공식 문서](https://docs.npmjs.com/cli/v11/) | [원리·오픈소스 추적](04-ci-security-and-quality.md#npm-audit--spdx-오픈소스-라이선스-게이트-npm-node-24--check_license_policypy) |
+| 04. 지속적 통합(CI) · 보안 · 품질 검증 | **npm audit & SPDX 오픈소스 라이선스 게이트** | `npm (Node 24) · check_license_policy.py` | 프론트엔드 MODERATE 이상 취약점 차단 및 Gradle·npm·CycloneDX SBOM 전체 대상 재귀 SPDX 라이선스 정책 강제 | [공식 문서](https://docs.npmjs.com/cli/v11/) | [원리·오픈소스 추적](04-ci-security-and-quality.md#npm-audit--spdx-오픈소스-라이선스-게이트-npm-node-24--check_license_policypy) |
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **JUnit (Jupiter API · Platform 6.1.3)** | `Platform 6.1.3 (Boot 4.2 정렬)` | 단위·WebMVC 슬라이스·실제 PostgreSQL/PubSub 통합·동시성·계약 회귀 9계층 백엔드 테스트 실행 | [공식 문서](https://docs.junit.org/current/user-guide/) | [원리·오픈소스 추적](04-ci-security-and-quality.md#junit-jupiter-api--platform-613-platform-613-boot-42-정렬) |
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **ArchUnit** | `1.5.1` | 바이트코드·소스 정적 분석으로 도메인 순수성·전 모듈 균일 DDD-1 4계층·JPA/jOOQ 경계·Lombok @Setter/@Data 금지 등 54규칙(+ external-simulator 8규칙) 강제 | [공식 문서](https://www.archunit.org/userguide/html/000_Index.html) | [원리·오픈소스 추적](04-ci-security-and-quality.md#archunit-151) |
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **jqwik & QuickTheories** | `jqwik 1.9.3 · QuickTheories 0.26` | 무작위 주문·수수료·할인·부분 환불 입력 생성, ActionChain 상태 머신 참조 모델 대조, 메타모픽 관계(MR-1~6) 및 자동 반례 축소(Shrinking) 검증 | [공식 문서](https://jqwik.net/) | [원리·오픈소스 추적](04-ci-security-and-quality.md#jqwik--quicktheories-jqwik-193--quicktheories-026) |
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **Testcontainers Java** | `Spring Boot 4.2 관리 (PostgreSQL · GCloud · Grafana)` | 임시 PostgreSQL 18·GCP Pub/Sub 에뮬레이터 컨테이너를 기동해 RLS·파티션·동시성·jOOQ 코드 생성을 실환경 검증 | [공식 문서](https://java.testcontainers.org/) | [원리·오픈소스 추적](04-ci-security-and-quality.md#testcontainers-java-spring-boot-42-관리-postgresql--gcloud--grafana) |
-| 04. 지속적 통합(CI) · 보안 · 품질 검증 | **JaCoCo & PITest** | `JaCoCo 0.8.16 · PITest 1.19.0` | 전체 줄 >=80%·핵심 패키지 줄 >=90%/분기 >=80% 강제 + 바이트코드 변이 살상률 >=80%로 테스트 변별력 실측 | [공식 문서](https://www.jacoco.org/jacoco/trunk/doc/) | [원리·오픈소스 추적](04-ci-security-and-quality.md#jacoco--pitest-jacoco-0816--pitest-1190) |
+| 04. 지속적 통합(CI) · 보안 · 품질 검증 | **JaCoCo & PITest** | `JaCoCo 0.8.16 · PITest 1.19.0` | 전체 줄 >=80%·핵심 패키지 줄 >=90%/분기 >=80% 강제 + 핵심 28패턴 바이트코드 변이 살상률 >=90%로 테스트 변별력 실측 | [공식 문서](https://www.jacoco.org/jacoco/trunk/doc/) | [원리·오픈소스 추적](04-ci-security-and-quality.md#jacoco--pitest-jacoco-0816--pitest-1190) |
 | 04. 지속적 통합(CI) · 보안 · 품질 검증 | **Grafana k6** | `k6 (Go 기반 부하 엔진)` | 웹훅 대량 수집·24만 행 키셋 원장 조회·롤아웃 무중단 스모크 부하 시나리오 및 p95/오류율 임계치 검증 | [공식 문서](https://grafana.com/docs/k6/latest/) | [원리·오픈소스 추적](04-ci-security-and-quality.md#grafana-k6-k6-go-기반-부하-엔진) |
 | 05. 관측성 · 추적 · 지표 | **OpenTelemetry Java** | `BOM 1.69.0` | W3C TraceContext 전파, HTTP/DB/gRPC 구간(Span) 추적, OTLP 내보내기 및 Spring Boot OTEL 통합 | [공식 문서](https://opentelemetry.io/docs/languages/java/) | [원리·오픈소스 추적](05-observability.md#opentelemetry-java-bom-1690) |
 | 05. 관측성 · 추적 · 지표 | **Micrometer** | `1.x (Spring Boot 4.2.0 관리)` | 정산 대사·아웃박스·회로 차단기·JVM 지표를 벤더 중립 MeterRegistry로 계측해 Prometheus 포맷으로 노출 | [공식 문서](https://docs.micrometer.io/micrometer/reference/) | [원리·오픈소스 추적](05-observability.md#micrometer-1x-spring-boot-420-관리) |
 | 05. 관측성 · 추적 · 지표 | **Prometheus** | `v3.1.0 (GKE Managed · 로컬 LGTM)` | /actuator/prometheus 풀(Pull) 방식 지표 수집 및 Google Managed Prometheus PodMonitoring 연동 | [공식 문서](https://prometheus.io/docs/introduction/overview/) | [원리·오픈소스 추적](05-observability.md#prometheus-v310-gke-managed--로컬-lgtm) |
+| 05. 관측성 · 추적 · 지표 | **P6Spy** | `3.9.1` | JPA(상태 변경 CUD)·jOOQ(복잡 정산 집계)·행 수준 보안 배관이 공유하는 단일 DataSource에서 바인딩 파라미터 비노출 SQL 템플릿과 4대 이상 징후(슬로우·N+1·위험 패턴·오류)를 통합 관측 | [공식 문서](https://p6spy.readthedocs.io/en/latest/) | [원리·오픈소스 추적](05-observability.md#p6spy-391) |
