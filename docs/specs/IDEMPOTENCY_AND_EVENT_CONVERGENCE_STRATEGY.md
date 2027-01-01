@@ -23,7 +23,7 @@ updated_date: '2027-01-01'
 
 1. **중복 재전송과 변조 재사용 위험**: 동일 `externalEventId` 또는 동일 `(platformCode, externalOrderId)`로 금액·매장이 다른 페이로드가 재유입될 때 단순히 `DUPLICATE_IGNORED`로 삼키면 매출 누락이나 변조 공격을 은폐한다.
 2. **역순(Out-of-Order) 취소 도착**: 네트워크 지연으로 `ORDER_CANCELLED`가 `ORDER_COMPLETED`보다 먼저 도착할 때, 이를 영구 독성 메시지(`POISON_DEAD_LETTER`)로 오분류하면 정상 취소 이벤트가 정산 원장에 반영되지 못한다.
-3. **부분 환불 멱등 키 충돌**: 동일 `idempotencyKey`로 금액뿐 아니라 `businessDate`가 다른 재요청을 허용하면 잘못된 회계 월에 귀속된 기존 결과를 무음 반환한다.
+3. **부분 환불 멱등 키 충돌**: 동일 `idempotencyKey`로 자정 경계 재시도(`±1일` 동일 금액)는 원본 영업일을 유지하며 멱등 흡수하되, 금액 불일치 또는 1일을 초과하는 타 영업일 재사용은 `409 Conflict`로 차단해야 한다.
 
 ---
 
@@ -33,7 +33,7 @@ updated_date: '2027-01-01'
 | :--- | :--- | :--- | :--- |
 | **원시 웹훅 (`raw_delivery_events`)** | `(tenant_id, platform_code, external_event_id, business_date)` | `DUPLICATE_IGNORED` (`HTTP 202`) | `WebhookIntakeGuard` 9필드 지문 대조 불일치 -> `409 Conflict` |
 | **정규화 주문 (`normalized_orders`)** | `(tenant_id, platform_code, external_order_id)` | 동일 `storeId·gross·deliveryFee·netPayment`이면 `DUPLICATE_IGNORED` | 상이 `externalEventId`라도 금액·매장 불일치 시 `CompletedOrderIngestionHandler`가 `409 Conflict` 차단 |
-| **부분 환불 (`ledger_entries`)** | `PREF:{orderId}:{idempotencyKey}` | 기존 `PartialRefundResultView` 반환 (`newlyCreated=false`) | `refundAmountKrw` 또는 `businessDate` 불일치 -> `409 Conflict` |
+| **부분 환불 (`ledger_entries`)** | `PREF:{orderId}:{idempotencyKey}` | 동일 금액 재시도(자정 교차 `±1일` 포함)는 기존 `businessDate`로 `duplicateIgnored=true` 반환 | `refundAmountKrw` 불일치 또는 `businessDate` 1일 초과 괴리 -> `409 Conflict` |
 | **수동 조정 (`ledger_entries`)** | `ADJ:{tenantId}:{storeId}:{idempotencyKey}` | 기존 조정 결과 반환 | `storeId`·`businessDate`·`amountKrw`·계정과목 불일치 -> `409 Conflict` |
 | **외부 회계 전표 (`accounting_vouchers`)** | `(tenant_id, idempotency_key)` | `Read-Before-Retry` 선행 `GET` 조회로 기존 전표 번호 채택 | 외부 삭제·고아·상쇄 착시 -> 2계층 3자 대사 `DISCREPANCY_DETECTED` |
 

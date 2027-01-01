@@ -225,7 +225,8 @@ class Strategy020304SecurityConcurrencyRegressionIntegrationTest {
 		assertThat(convergedResult.disposition())
 			.isEqualTo(BufferedWebhookConsumerService.ConsumptionDisposition.ACCEPTED);
 
-		// 4. Separate order: partial refund idempotency replay with different businessDate is rejected (409)
+		// 4. Separate order: cross-midnight (+1 day) retry with same amount preserves original businessDate,
+		//    while multi-day (>1 day) businessDate reuse with same idempotencyKey is rejected (409)
 		String refundOrderCode = "ORD-PREF-" + suffix;
 		String refundOrderPayload = buildBaeminJson("evt-pref-" + suffix, refundOrderCode, storeCode, 30_000L, "ORDER_COMPLETED");
 		ingestionService.ingest(tenantId, PLATFORM_BAEMIN, "v1=pref", refundOrderPayload);
@@ -240,9 +241,15 @@ class Strategy020304SecurityConcurrencyRegressionIntegrationTest {
 		orderService.createPartialRefund(tenantId, adminEmail, refundOrderId, new OrderService.CreatePartialRefundCommand(
 			LocalDate.of(2026, 12, 20), 5_000L, "First partial refund", refundKey
 		));
+		OrderService.PartialRefundResultView crossMidnightReplay = orderService.createPartialRefund(
+			tenantId, adminEmail, refundOrderId,
+			new OrderService.CreatePartialRefundCommand(LocalDate.of(2026, 12, 21), 5_000L, "Cross-midnight retry", refundKey)
+		);
+		assertThat(crossMidnightReplay.duplicateIgnored()).isTrue();
+		assertThat(crossMidnightReplay.businessDate()).isEqualTo(LocalDate.of(2026, 12, 20));
 		assertThatThrownBy(() -> orderService.createPartialRefund(
 			tenantId, adminEmail, refundOrderId,
-			new OrderService.CreatePartialRefundCommand(LocalDate.of(2026, 12, 21), 5_000L, "Date conflict", refundKey)
+			new OrderService.CreatePartialRefundCommand(LocalDate.of(2026, 12, 25), 5_000L, "Multi-day date conflict", refundKey)
 		))
 			.isInstanceOf(IllegalStateException.class)
 			.hasMessageContaining("businessDate");

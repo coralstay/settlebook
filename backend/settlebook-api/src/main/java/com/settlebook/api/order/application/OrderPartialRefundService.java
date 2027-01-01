@@ -36,6 +36,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
@@ -254,7 +255,10 @@ class OrderPartialRefundService {
 					+ incomingCommand.idempotencyKey()
 			);
 		}
-		if (!entry.getId().getBusinessDate().equals(incomingCommand.businessDate())) {
+		long businessDateDriftDays = Math.abs(
+			ChronoUnit.DAYS.between(entry.getId().getBusinessDate(), incomingCommand.businessDate())
+		);
+		if (businessDateDriftDays > 1L) {
 			throw new IllegalStateException(
 				"Conflicting partial refund businessDate (" + incomingCommand.businessDate()
 					+ " vs " + entry.getId().getBusinessDate() + ") reused existing idempotencyKey: "
