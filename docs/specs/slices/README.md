@@ -23,7 +23,7 @@ updated_date: '2027-01-01'
 | :--- | ---: | :---: | :--- |
 | `OpenAPI 3.1` 공개 API 경로 | `76`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |
 | `Flyway V1~V22` 논리 테이블 | `27`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |
-| `GitHub Actions` 워크플로 | `17`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |
+| `GitHub Actions` 워크플로 | `18`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |
 | `Next.js 16` App Router 화면 | `14`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |
 
 ## 2. 독자 역할별 5분 진입 경로 (*Docs for Developers* 독자 루프 기준)
@@ -46,7 +46,7 @@ updated_date: '2027-01-01'
 | **배달 플랫폼 3사 웹훅 발신자 (ROLE_WEBHOOK)** | `ROLE_WEBHOOK` | HMAC-SHA256 상수 시간 서명 + 5분 재전송 창 + 속도 제한 | [`B1`](b1-webhook-ingestion-and-ledger.md), [`R1`](r1-spring-request-security-and-tx-lifecycle.md), [`P2`](p2-concurrency-overload-and-zero-trust-security.md) | 배달의민족·쿠팡이츠·요기요 주문 완료 및 취소 이벤트를 /webhooks/{platform}/events로 전송한다. |
 | **Google Cloud Pub/Sub 원시 버퍼 구독자 (ROLE_PUBSUB_PUSH)** | `ROLE_PUBSUB_PUSH` | Order(0) PubSubPushAuthenticationFilter (Google OIDC / 검증 토큰) | [`B1`](b1-webhook-ingestion-and-ledger.md), [`B3`](b3-outbox-and-erp-voucher-dispatch.md), [`R1`](r1-spring-request-security-and-tx-lifecycle.md), [`O2`](o2-cd-deploy-release-and-post-release-ops.md) | 데이터베이스·WAS 장애 중 엣지 버퍼에 적재된 원시 웹훅 바이트를 /internal/pubsub/webhooks/raw로 무손실 드레인한다. |
 | **외부 회계 ERP · 배달 시뮬레이터 (external-simulator)** | `EXTERNAL_ERP_SIMULATOR` | Cloud Run ingress=internal + OIDC + Resilience4j 회로 차단기 | [`B1`](b1-webhook-ingestion-and-ledger.md), [`B3`](b3-outbox-and-erp-voucher-dispatch.md), [`B4`](b4-reconciliation-and-period-close.md), [`O2`](o2-cd-deploy-release-and-post-release-ops.md) | 배달 플랫폼 HMAC 웹훅을 생성하고, 외부 회계 전표 수락·조회(Read-Before-Retry)·503/504·삭제·고아 장애를 시뮬레이션한다. |
-| **공개 방문자 · CI/CD 운영 자동화 (GitHub Actions OIDC)** | `PUBLIC_AND_CICD` | 비인증 공개 포털 / 최소 권한 WIF 3계정 (deployer · rollback · drift-ro) | [`B5`](b5-tenant-rules-compliance-and-offboarding.md), [`R3`](r3-statistics-analytics-and-ab-queries.md), [`O1`](o1-ci-build-and-test-stages.md), [`O2`](o2-cd-deploy-release-and-post-release-ops.md), [`P1`](p1-end-to-end-caching-and-fail-fast.md) | 공개 테넌트 진입 포털·유입 귀속을 사용하고, 16개 GitHub Actions 워크플로로 빌드·테스트·배포·출시·드리프트 감시를 수행한다. |
+| **공개 방문자 · CI/CD 운영 자동화 (GitHub Actions OIDC)** | `PUBLIC_AND_CICD` | 비인증 공개 포털 / 최소 권한 WIF 3계정 (deployer · rollback · drift-ro) | [`B5`](b5-tenant-rules-compliance-and-offboarding.md), [`R3`](r3-statistics-analytics-and-ab-queries.md), [`O1`](o1-ci-build-and-test-stages.md), [`O2`](o2-cd-deploy-release-and-post-release-ops.md), [`P1`](p1-end-to-end-caching-and-fail-fast.md) | 공개 테넌트 진입 포털·유입 귀속을 사용하고, 18개 GitHub Actions 워크플로로 빌드·테스트·배포·출시·드리프트·주간 통합 리포트를 수행한다. |
 
 ## 4. 4대 관점 · 12개 수직 슬라이스 색인
 
@@ -79,7 +79,7 @@ Cloud Native 도서 그림 5-6과 6장 모범 사례에 맞춰 코드 검증부�
 | 슬라이스 | 핵심 요약 | API · 테이블 · 워크플로 · 화면 |
 | :--- | :--- | :--- |
 | [O1. Continuous Integration (지속적 통합) 2단계: 빌드(Build) · 테스트(Test)](o1-ci-build-and-test-stages.md) | Cloud Native 5.4.2~5.4.3 기준 — 멀티스테이지 불변 빌드 + 9계층·보안·비용·정형 검증 무우회 게이트 | API `0` · 테이블 `0` · 워크플로 `8` · 화면 `0` |
-| [O2. Continuous Delivery (지속적 전달) 2단계: 배포(Deploy) · 출시(Release) + 출시 후 운영](o2-cd-deploy-release-and-post-release-ops.md) | Cloud Native 5.4.4~5.4.6 · 6.7.1(배포 ≠ 출시) · 6.7.6(불변 인프라) · 6.8.8(실서비스 지속 테스트) | API `0` · 테이블 `0` · 워크플로 `9` · 화면 `0` |
+| [O2. Continuous Delivery (지속적 전달) 2단계: 배포(Deploy) · 출시(Release) + 출시 후 운영](o2-cd-deploy-release-and-post-release-ops.md) | Cloud Native 5.4.4~5.4.6 · 6.7.1(배포 ≠ 출시) · 6.7.6(불변 인프라) · 6.8.8(실서비스 지속 테스트) | API `0` · 테이블 `0` · 워크플로 `10` · 화면 `0` |
 
 ### 4. 횡단 아키텍처 정책 관점
 
