@@ -6,9 +6,9 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2027-01-01'
-# updated_date: '2027-01-01'
+# updated_date: '2027-01-02'
 # ---
-# [왜] OpenAPI 3.1 76경로·Flyway V1~V22 27개 테이블·GitHub Actions 16워크플로·Next.js 14라우트가
+# [왜] OpenAPI 3.1 76경로·Flyway V1~V24 27개 테이블·GitHub Actions 19워크플로·Next.js 14라우트가
 #   코드에서 변경될 때 온보딩·유즈케이스 문서가 뒤처지거나 누락되는 드리프트를 CI 단계에서 원천 차단해야 한다.
 # [동작] 입력: docs/specs/use-cases/catalog.json 및 실제 저장소 OpenAPI·Flyway SQL·워크플로·프론트엔드 라우트 ->
 #   처리: 순수 코어에서 100% 역방향 커버리지·파일 실존·경로 비유출을 감사하고 결정론적 수직 슬라이스 문서 13종을 조립 ->
@@ -250,7 +250,7 @@ def audit_catalog(
                         code="STALE_DB_TABLE",
                         severity="error",
                         target=slice_id,
-                        message=f"Catalog table '{table_name}' does not exist in Flyway V1~V22 DDL",
+                        message=f"Catalog table '{table_name}' does not exist in Flyway V1~V24 DDL",
                     )
                 )
             else:
@@ -389,7 +389,7 @@ def render_slices_index_markdown(
         "| 검증 대상 코드 자산 | 실측 총량 | 카탈로그 매핑률 | 검증 명령 |",
         "| :--- | ---: | :---: | :--- |",
         f"| `OpenAPI 3.1` 공개 API 경로 | `{len(inventory.openapi_paths)}`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |",
-        f"| `Flyway V1~V22` 논리 테이블 | `{len(inventory.flyway_tables)}`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |",
+        f"| `Flyway V1~V24` 논리 테이블 | `{len(inventory.flyway_tables)}`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |",
         f"| `GitHub Actions` 워크플로 | `{len(inventory.workflow_files)}`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |",
         f"| `Next.js 16` App Router 화면 | `{len(inventory.frontend_routes)}`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |",
         "",

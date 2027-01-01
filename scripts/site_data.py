@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-25'
-# updated_date: '2027-01-01'
+# updated_date: '2027-01-02'
 # ---
 # [왜] GitHub Pages 정적 쇼케이스(docs/index.html · data.json · data.js)의 데이터 조립과
 #   OWASP ASVS 정적 웹 보안·경로 비유출·정본 동기화 감사를 CLI 입출력에서 분리해(Functional Core, Imperative Shell),
@@ -854,8 +854,6 @@ def _load_use_case_onboarding(repository_root: Path) -> dict[str, Any]:
         "catalog_github_url": f"{BLOB_BASE}/docs/specs/use-cases/catalog.json",
         "hub_path": "docs/specs/slices/README.md",
         "hub_github_url": f"{BLOB_BASE}/docs/specs/slices/README.md",
-        "tla_spec_path": "formal/tla/PubSubOutboxVoucherProtocol.tla",
-        "tla_spec_github_url": f"{BLOB_BASE}/formal/tla/PubSubOutboxVoucherProtocol.tla",
         "z3_verifier_path": "scripts/verify_formal_invariants_z3.py",
         "z3_verifier_github_url": f"{BLOB_BASE}/scripts/verify_formal_invariants_z3.py",
         "actors": actors,
@@ -885,13 +883,6 @@ def _load_use_case_onboarding(repository_root: Path) -> dict[str, Any]:
                 "badge": "10/10 UNSAT 증명",
                 "detail": "SecurityConfig·18컨트롤러 85엔드포인트 RBAC 6정리 · 쿠폰 10,000 bps · 누진 로열티 · 회계 마감 · Tier 0 $10 가드",
                 "command": "python3 scripts/verify_formal_invariants_z3.py --check",
-            },
-            {
-                "id": "tla-tlc",
-                "tool": "TLA+ TLC v1.8.0 (2 Specs)",
-                "badge": "168,132상태 · 위반 0건",
-                "detail": "Pub/Sub·아웃박스·Read-Before-Retry(84,961상태) + 주문·부분환불·취소·2계층 대사·2인 마감(83,171상태) 26,822 고유 상태 전수 탐색 + Java 추적 검증",
-                "command": "python3 scripts/verify_tla_protocol.py --check",
             },
             {
                 "id": "codeql-owasp",
