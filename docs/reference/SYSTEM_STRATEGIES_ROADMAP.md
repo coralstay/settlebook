@@ -36,9 +36,9 @@ updated_date: '2027-01-01'
 | 번호 | 전략 영역 | 관통 계층 | 현재 상태 | 착수 우선순위 | 기존 관련 정본 | 핵심 공백 요약 |
 | :---: | :--- | :---: | :---: | :---: | :--- | :--- |
 | **01** | **전 계층 캐싱 및 데이터 신선도 전략** *(기준선)* | `L1~L6` | 적용 완료 *(Cycle 1 견고화)* | 유지·보강 | [CACHING_STRATEGY.md](../specs/CACHING_STRATEGY.md) | `Cycle 1`으로 사설 CA TLS·클러스터·재기동 `0->1` 오염·Fail-Open 유실·손상 JSON 자가 복구·마감 월 TOCTOU/`>500` 절단 해소 완료; 향후 Tier 1/2 장기 Soak 실측 |
-| **02** | **동시성 제어 · 잠금 순서 · 트랜잭션 격리 전략** | `L4~L6` | 부분 적용 *(Cycle 1·2 보강)* | **P0** | [CONCURRENCY_AND_RECONCILIATION_REPORT.md](../reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) | `Cycle 1` 풀 자기 교착·핀닝 0건 해소 + `Cycle 2` MFA 백업코드 4스레드 원자 소진·오프락 BCrypt `passwordHash/passwordChangedAt` TOCTOU 차단·`ORDER_CANCELLED` 선잠금·`AccessTokenPrincipalVerifier` 세대 카운터 캐시 부활 차단 완료; 잔여: 전역 락 계약 문서화 |
-| **03** | **멱등성 · 중복 제거 · 역순 이벤트 수렴 전략** | `L1, L4~L6` | 부분 적용 *(Cycle 2 보강)* | **P0** | [ADR-0003](../adr/0003-http-rfc-and-rest-api-design.md) · [ADR-0004](../adr/0004-two-tier-external-ground-truth-reconciliation.md) | `Cycle 2`에서 수동 조정 10조 원 상한(64비트 오버플로 차단), `ORDER_CANCELLED` 선행 잠금 획득 및 부분 환불 금액 충돌 `409`·자정 교차일 멱등성 재검증, `PubSubVoucherSubscriber` 백프레셔 보류 ACK + `HALF_OPEN` 읽기 전용 헬스 프로브 자동 복구, 1계층 미설명 괴리·비전송 `DEAD_LETTER` 아웃박스 우선 경보, 2계층 미기재 멱등키 보존·T1->T2 후검증 완료; 잔여: 역순 선도착 보류 큐 규약 |
-| **04** | **과부하 제어 · 역압 · 부하 차단 · 회복 탄력성 전략** | `L1~L6` | 부분 적용 *(Cycle 1·2 보강)* | **P0** | [SLA_SLO_CONTRACT.md](SLA_SLO_CONTRACT.md) | `Cycle 1` 실풀 고갈 `503 Retry-After: 2`, `RemoteIpValve`, 인라인 아웃박스 유계 예산 + `Cycle 2` `PathContainer` 퍼센트 인코딩 속도 제한 우회 봉쇄, `ErpVoucherGateway` 조회·재시도 전 프로브 회로 차단기·벌크헤드 강제 완료; 잔여: 다중 인스턴스 분산 속도 제한 |
+| **02** | **동시성 제어 · 잠금 순서 · 트랜잭션 격리 전략** | `L4~L6` | 적용 완료 *(PR #119)* | **P0** | [CONCURRENCY_AND_LOCKING_STRATEGY.md](../specs/CONCURRENCY_AND_LOCKING_STRATEGY.md) · [CONCURRENCY_AND_RECONCILIATION_REPORT.md](../reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) | 전역 단방향 잠금 순서(`tenant-offboard -> admin-users -> users -> tenant_webhook_secrets`), `CyclicBarrier` 실동시 경합 `40P01` 0건 증명, `V23` 온라인 사전 인덱싱(`scripts/apply_v23_indexes_online.py`) 완료 |
+| **03** | **멱등성 · 중복 제거 · 역순 이벤트 수렴 전략** | `L1, L4~L6` | 적용 완료 *(PR #119)* | **P0** | [IDEMPOTENCY_AND_EVENT_CONVERGENCE_STRATEGY.md](../specs/IDEMPOTENCY_AND_EVENT_CONVERGENCE_STRATEGY.md) · [ADR-0003](../adr/0003-http-rfc-and-rest-api-design.md) · [ADR-0004](../adr/0004-two-tier-external-ground-truth-reconciliation.md) | 역순 `ORDER_CANCELLED` Pub/Sub 재시도 수렴(유예 창 0 키 회전 교차 검증 포함), `OrderCoreFingerprint` 원문 지문 중복 일치(`vatExempt` 위조 `409`·소급 쿠폰 규칙 변경 허용), 부분 환불 `±1d` 교차일 멱등성 및 `>1d` 충돌 `409` 완료 |
+| **04** | **과부하 제어 · 역압 · 부하 차단 · 회복 탄력성 전략** | `L1~L6` | 적용 완료 *(PR #119 · #120)* | **P0** | [OVERLOAD_AND_RESILIENCE_STRATEGY.md](../specs/OVERLOAD_AND_RESILIENCE_STRATEGY.md) · [SLA_SLO_CONTRACT.md](SLA_SLO_CONTRACT.md) | `LogSanitizer`(CWE-117), gRPC 실시간 세션 회수·`UNAVAILABLE` 매핑, `google_oidc` 빈 Audience 기본 차단, 상용 벤치마크 기본 차단(`403`)·대상 테넌트 `CHAOS_SIMULATOR` 강제, 엣지 스트리밍 `256 KiB` 본문 상한 완료; 향후 Tier 1/2 분산 속도 제한 전환 |
 | **05** | **데이터 일관성 · 복제 지연 격리 · 읽기/쓰기 분리 전략** | `L4~L6` | 부분 적용 *(Cycle 3 보강)* | **P1** | [CACHING_STRATEGY.md](../specs/CACHING_STRATEGY.md) · [SLA_SLO_CONTRACT.md](SLA_SLO_CONTRACT.md) | `Cycle 3`에서 `Tier 2` Managed Connection Pooling(`6432?prepareThreshold=0`) + `SPRING_FLYWAY_URL`(`5432`) 분리, PgJDBC `StartupMessage options` 제거(`database_flags` + `set_config` 이관), `UxAnalyticsRepository` `REPEATABLE READ` 스냅샷 고정 완료; 잔여: `READ_POOL_INSTANCE` 읽기 라우팅 |
 | **06** | **저장소 수명주기 · 파티셔닝 · 아카이브 · 무중단 스키마 진화 전략** | `L5~L6` | 부분 적용 *(Cycle 2·3 보강)* | **P1** | [ADR-0002](../adr/0002-postgresql-partitioning-and-keyset-benchmark.md) | `Cycle 2` 해지 테넌트 보존 정리 + `Cycle 3` `V22` 스케일 복합·커버링 인덱스 4종, Cloud SQL `FORCE RLS` 호환 `DEFAULT` 파티션 오염 격리(`EXCEPTION WHEN check_violation`)·감시(`count_default_partition_rows`), `settlebook_app` 권한 감사(`is_app_role_overprivileged`) 완료; 잔여: 상법 10년 콜드 아카이브 |
 | **07** | **다중 테넌트 격리 · 시끄러운 이웃 차단 · 테넌트 수명주기 전략** | `L2~L6` | 부분 적용 *(Cycle 2 보강)* | **P1** | [SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md](SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) | `Cycle 2`에서 테넌트 오프보딩 시 `BEFORE_COMMIT` `cache_versions` 에포크 증가 + `AFTER_COMMIT` 즉시 L4/Valkey 4종 퇴출·Cloud CDN 포털 태그 퍼지 및 하이픈 `tenantCode` 포털 해석 완료; 잔여: 테넌트 공정 쿼터(Noisy Neighbor) |
@@ -47,9 +47,9 @@ updated_date: '2027-01-01'
 | **10** | **관찰 가능성 · 오류 예산 · 저소음 경보 · 분산 추적 전략** | `L1~L6` | 부분 적용 *(Cycle 3 보강)* | **P1** | [SRE_OPERATIONS_STANDARD.md](SRE_OPERATIONS_STANDARD.md) | `Cycle 3`에서 `otlp_endpoint_url` 명시 배선·외부 OTLP/ERP용 조건부 Cloud NAT·`monitoring.tf` 계층별 DB 연결 상한 동적 반영 완료; 잔여: 다중 창 소진율 경보 자동화 및 테일 샘플링 |
 | **11** | **재해 복구 · 백업 복원 검증 · 카오스 엔지니어링 전략** | `L4~L6` | 적용 완료 *(PR #108 · 4대 영역 20종 카오스 스위트)* | **P1** | [DR_AND_CHAOS_ENGINEERING_STRATEGY.md](../specs/DR_AND_CHAOS_ENGINEERING_STRATEGY.md) · [ADR-0014](../adr/0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md) | `PR #108` Pub/Sub 내구 버퍼 + 3대 장애 실스택 훈련 + 1차 공식 카오스 표준 8종(`references/docs/chaos-engineering/`) 기반 `Chaos Toolkit` 오픈 API 4대 영역 20종 실험([`experiments.json`](../specs/chaos/experiments.json))·`scripts/run_chaos_suite.py`·`ChaosFailurePacketAndRulesetIntegrationTest` 구축 완료 |
 | **12** | **비용 거버넌스 · FinOps · 양방향 탄력적 용량 확장 전략** | `L2, L4~L6` | 부분 적용 | **P2** | [SLA_SLO_CONTRACT.md](SLA_SLO_CONTRACT.md) | 주문 1건·테넌트 1곳당 단위 원가 계측, 로그·추적·네트워크 이그레스 비용 상한선, `evaluate_capacity_tier.py` 실 메트릭 연동 |
-| **13** | **API 계약 진화 · 대량 조회 · 비동기 장시간 작업 · 스트리밍 전략** | `L1, L3~L6` | 부분 적용 | **P2** | [ADR-0003](../adr/0003-http-rfc-and-rest-api-design.md) | `OpenAPI 3.1` 하위 호환성(Breaking Change) 자동 diff 게이트, 대량 CSV/정산서 비동기 생성 + 서명 URL 다운로드 전환, 아웃바운드 웹훅 전달 보장 |
-| **14** | **프론트엔드 렌더링 · 번들 분할 · 상태 동기화 · 웹 바이탈 전략** | `L1~L3` | 적용 완료 *(Cycle 4 견고화)* | **P2** | [ADR-0008](../adr/0008-ddd-and-bulletproof-react-structure.md) | `Cycle 4` 가변 폰트 중복 제거(CSS gzip `105 KB -> 36.6 KB`, `-65%`), `DynamicLoginScreen` 분할 + 보호 경로 크롬 병렬 프리로드, `AuthToastContext`·`useSyncExternalStore` 텔레메트리 분리로 전역 리렌더 제거, `<StrictMode>` 안전 하이드레이션·지터 웹 락 갱신·`SUPER_ADMIN` 전 계층 `tenantId` 전파·`<main key={tenantScopeKey}>` 격리·`AbortController`/시퀀스 경합·`Web Vitals` `visibilitychange` 순서 보정 완료; 잔여: CI 번들·`LCP`/`INP` 상한 게이트 |
-| **15** | **반증 · 반례 탐색 · 변이 검증 · 성능 회귀 자동화 전략** | `L1~L6` | 적용 완료 *(Cycle 5·6 · 7단계 1원 오차 증명)* | **P1** | [00_full_dependency_blueprint.md](../anatomy/00_full_dependency_blueprint.md) · [ZERO_ONE_KRW_PROOF.md](../specs/ZERO_ONE_KRW_PROOF.md) | `Cycle 5` 5대 고급 검증·`Cycle 6` 독립 오라클/PG 18 SQL 차분·15단계 증분 델타(운영 결함 7건 봉쇄) + 7단계 집합론적 1원 오차 불허 증명(`ZeroOneKrwSetTheoreticProofTest`, 상쇄 착시 R3 반례·`MATCHED ⇔ P = L`·누적 정수 안분) + `PR #107` GitHub Pages 교안 엄격 동기화 CI 게이트 완료; 잔여: `EXPLAIN (ANALYZE, BUFFERS)` 플랜 게이트 |
+| **13** | **API 계약 진화 · 대량 조회 · 비동기 장시간 작업 · 스트리밍 전략** | `L1, L3~L6` | 부분 적용 *(PR #121 호환성 게이트)* | **P2** | [ADR-0003](../adr/0003-http-rfc-and-rest-api-design.md) | `scripts/check_openapi_compat.py` + `contracts/openapi/breaking-allowlist.json` CI OpenAPI 3.1 Breaking-Change Diff 게이트 적용 완료; 잔여: 대량 CSV 비동기 작업(`202 Accepted`) 및 아웃바운드 웹훅 |
+| **14** | **프론트엔드 렌더링 · 번들 분할 · 상태 동기화 · 웹 바이탈 전략** | `L1~L3` | 적용 완료 *(Cycle 4 · PR #120)* | **P2** | [ADR-0008](../adr/0008-ddd-and-bulletproof-react-structure.md) | `Cycle 4` + `PR #120` Recharts 동적 분할(`/` 초기 JS `156.7 KiB`, `recharts_in_initial=False`), `sideEffects` 트리 셰이킹, 5종 훅 비동기 경합 차단, `scripts/check_frontend_bundle_budget.py` CI 번들 예산 게이트 및 `frontend/e2e/web-vitals-budget.spec.ts` `CLS`/`LCP` 게이트 완료 |
+| **15** | **반증 · 반례 탐색 · 변이 검증 · 성능 회귀 자동화 전략** | `L1~L6` | 적용 완료 *(Cycle 5·6 · PR #119)* | **P1** | [00_full_dependency_blueprint.md](../anatomy/00_full_dependency_blueprint.md) · [ZERO_ONE_KRW_PROOF.md](../specs/ZERO_ONE_KRW_PROOF.md) | `Cycle 5·6` + `ZeroOneKrwSetTheoreticProofTest` + `PR #107` GitHub Pages 엄격 동기화 + `PR #119` `V23` 인덱스 및 기본 플래너 `ExplainAnalyzeQueryPlanRegressionIntegrationTest`(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` 무순차 스캔·파티션 프루닝) 완료; 잔여: `k6` 기준선 자동 비교 |
 
 ---
 
@@ -120,10 +120,9 @@ flowchart LR
 - **현재 상태와 공백**:
   - `TIERED_PROGRESSIVE` `stores` 행 `FOR NO KEY UPDATE`, `REPEATABLE READ` 대사 스냅샷, 아웃박스 `FOR UPDATE SKIP LOCKED`, 낙관적 잠금 `@Version`은 구현되어 있다.
   - **공백**: ① `HikariCP pool=4` 환경에서 `REQUIRES_NEW` 중첩 트랜잭션이 외부 트랜잭션 커넥션을 잡은 채 두 번째 커넥션을 대기하는 풀 자기 교착 전수 감사 미완료, ② Java 25 가상 스레드에서 `synchronized` 내부 입출력으로 인한 캐리어 스레드 고정(Pinning) 실측 미완료, ③ 다중 테이블 잠금 획득 전역 순서 불변식(Lock Ordering Contract) 문서화 및 교착 재시도 정책 분리 미완료.
-- **추후 작업 백로그**:
-  - `docs/specs/CONCURRENCY_AND_LOCKING_STRATEGY.md` (추후 작성 예정 -> PR `#119`에서 정본 작성): 트랜잭션 경계별 격리 수준, 잠금 획득 순서(`tenant -> accounting_period -> store -> order -> outbox`), `lock_timeout` · `statement_timeout` 예산 표 고정.
-  - `REQUIRES_NEW` 전수 조사 및 `pool=4` 동시 요청 자기 교착 반례 테스트 추가.
-  - `-Djdk.tracePinnedThreads=full` 부하 실행으로 가상 스레드 고정 `0건` 검증 게이트 도입.
+- **완료된 정본 및 검증**:
+  - [CONCURRENCY_AND_LOCKING_STRATEGY.md](../specs/CONCURRENCY_AND_LOCKING_STRATEGY.md): 전역 단방향 잠금 계층(`tenant-offboard -> admin-users -> users -> tenant_webhook_secrets`), `REQUIRES_NEW` 비중첩, `V23` 온라인 사전 인덱싱([`scripts/apply_v23_indexes_online.py`](../../scripts/apply_v23_indexes_online.py)) 및 `SET LOCAL lock_timeout = '3s'` 안전망 고정.
+  - `Strategy020304SecurityConcurrencyRegressionIntegrationTest`(`CyclicBarrier` 3라운드 동시 재암호화 대 오프보딩 교착 `40P01` 0건), `PoolSaturationAndForwardedIpIntegrationTest`, `ConcurrencyStressIntegrationTest`.
 - **1차 참고 문헌**: Martin Kleppmann *Designing Data-Intensive Applications (DDIA)* Ch. 7 (Transactions), PostgreSQL 18 공식 문서 *Concurrency Control (Ch. 13)*, *Java Concurrency in Practice*.
 
 ---
@@ -135,9 +134,9 @@ flowchart LR
 - **현재 상태와 공백**:
   - `Idempotency-Key`, `ON CONFLICT DO NOTHING`, 외부 정본 3자 대사, `Read-Before-Retry` 패턴은 적용되어 있다.
   - **공백**: ① 승인 이벤트보다 취소·환불 이벤트가 선도착했을 때 보류 큐(Holding Buffer) 또는 단조 상태 머신(Monotonic State Machine) 수렴 규약 미정비, ② 멱등 키 저장소의 보관 기간(TTL)·페이로드 해시 불일치(`422/409`) 거절 규칙과 주기적 정리 작업 부재, ③ 영구 실패 아웃박스 독성 메시지(Poison Pill) 격리(Dead-Letter Queue)와 운영자 수동 재처리(Replay) 감사 로그 표준 미완성.
-- **추후 작업 백로그**:
-  - `docs/specs/IDEMPOTENCY_AND_EVENT_CONVERGENCE_STRATEGY.md` (추후 작성 예정 -> PR `#119`에서 정본 작성): 상태 전이 다이어그램, 역순 이벤트 처리 규칙, 멱등 키 수명주기, `Read-Before-Retry` 계약 명세.
-  - 동일 주문에 대한 `[승인, 부분환불A, 부분환불B, 전체취소, 중복재전송]` 모든 순열(Permutation)을 주입해 최종 원장 합계 `0 KRW`·순정산액 일치를 검증하는 반례 테스트 추가.
+- **완료된 정본 및 검증**:
+  - [IDEMPOTENCY_AND_EVENT_CONVERGENCE_STRATEGY.md](../specs/IDEMPOTENCY_AND_EVENT_CONVERGENCE_STRATEGY.md): 역순 `ORDER_CANCELLED` Pub/Sub 재시도 수렴(수신 시점 회전 키 검증 포함), 원문 지문(`OrderCoreFingerprint`) 중복 검증, 부분 환불 영업일 충돌(`409`) 계약 고정.
+  - `Strategy020304SecurityConcurrencyRegressionIntegrationTest`, `OutageResilienceAndPubSubRawBufferIntegrationTest`, `P0AndP1HardeningIntegrationTest`.
 - **1차 참고 문헌**: *Stripe Idempotent Requests* (`references/docs/caching-strategy/`), *Adyen Idempotency*, *RFC 9110 §9.2.2*, *Enterprise Integration Patterns* (Idempotent Receiver · Dead Letter Channel).
 
 ---
@@ -149,9 +148,9 @@ flowchart LR
 - **현재 상태와 공백**:
   - `ApiRateLimitFilter`, `Cloud Armor`, `InFlightReadCoalescer`, `Resilience4j` 회로 차단기/벌크헤드, `connection-timeout=1,000 ms` + 읽기 `statement_timeout=1,000 ms` -> `503 Retry-After: 2`가 구현되어 있다.
   - **공백**: ① `ApiRateLimitFilter`가 단일 인스턴스 인메모리 버킷이라 `Cloud Run` 다중 인스턴스(`N`대)에서 허용량이 `N`배로 팽창하며, 신뢰 프록시 헤더(`X-Forwarded-For`) 경계 검증이 취약할 수 있음, ② 중요도별 부하 차단(예: 웹훅 원장 쓰기 최우선 보존 vs 대시보드·실험실 조회 우선 차단) 부재, ③ `connection-timeout=1,000 ms` 변경 이후 `k6` 쓰기 폭주(`pool=4`, `20 -> 200 RPS`) 재실측 미수행, ④ 클라이언트의 지터(Jitter) 없는 동시 재시도 폭풍 차단 규약 미정리.
-- **추후 작업 백로그**:
-  - `docs/specs/OVERLOAD_AND_RESILIENCE_STRATEGY.md` (추후 작성 예정 -> PR `#119`에서 정본 작성): 계층별 타임아웃 예산 합산표(`Client > Proxy > API > Pool + Query`), 중요도 등급(`Critical / Standard / Sheddable`) 부하 차단 규칙, `Tier 1` 분산 속도 제한(Valkey 슬라이딩 윈도 또는 Cloud Armor 규칙) 설계.
-  - `pool=4` + `connection-timeout=1,000 ms` 조합 `k6` 쓰기·혼합·캐시 4종 재측정 및 적정 커넥션 예산 재조정.
+- **완료된 정본 및 검증**:
+  - [OVERLOAD_AND_RESILIENCE_STRATEGY.md](../specs/OVERLOAD_AND_RESILIENCE_STRATEGY.md): 전 계층 타임아웃 예산표, 3등급 우선순위 차단(상용 벤치마크 기본 `403`·대상 테넌트 `CHAOS_SIMULATOR` 강제), 스트리밍 `256 KiB` 엣지 본문 상한, `Tier 1/2` 분산 속도 제한 승격 조건 고정.
+  - `Strategy020304SecurityConcurrencyRegressionIntegrationTest`, `PoolSaturationAndForwardedIpIntegrationTest`, `RateLimitFilterTest`, `scripts/run_chaos_suite.py`.
 - **1차 참고 문헌**: *Google SRE Book Ch. 21 (Handling Overload)*, *Google SRE Book Ch. 22 (Addressing Cascading Failures)*, *AWS Builders' Library — Timeouts, Retries, and Backoff with Jitter*, *Release It! 2nd Ed.* (Stability Patterns).
 
 ---
@@ -287,9 +286,9 @@ flowchart LR
 - **현재 상태와 공백**:
   - `/login` 분리, `Bulletproof React` 피처 구조(`ADR-0008`), `SnapshotRefreshControl` 3초 쿨다운, 정적 자산 `CDN` 업로드 워크플로가 구축되어 있다.
   - **공백**: ① CI에서 페이지별 초기 JS 번들 크기(예: First Load JS 상한)와 `Lighthouse` / Core Web Vitals(`LCP <= 2.5s`, `INP <= 200ms`, `CLS <= 0.1`)를 자동 계측·차단하는 게이트 부재, ② 테넌트 스위처 전환 및 로그아웃 시 메모리 내 조회 상태 즉시 비우기(Zero Cross-Tenant Flash) 검증 보강, ③ 네트워크 단절·`503 Retry-After`·`401` 세션 만료 시 사용자 입력 보존 및 일관 복구 전략 문서화 미완료.
-- **추후 작업 백로그**:
-  - `docs/specs/FRONTEND_PERFORMANCE_AND_STATE_STRATEGY.md` (추후 작성 예정): 렌더링 경계(정적/공개 vs 인증 대시보드), 코드 분할 예산, 서버 상태 동기화·오류 복구 표준, Core Web Vitals 게이트.
-  - Playwright 기반 실측 프로파일링(번들 크기, 콜드 하이드레이션, `LCP`/`CLS`, 테넌트 전환 시 구데이터 미노출) 자동화 추가.
+- **완료 항목 및 잔여 백로그**:
+  - `PR #120` 완료: Recharts 동적 분할(`next/dynamic`), `sideEffects` 트리 셰이킹, 5종 훅 비동기 경합 차단, `scripts/check_frontend_bundle_budget.py` CI 번들 상한 게이트, `frontend/e2e/web-vitals-budget.spec.ts` `CLS`/`LCP` 자동 검증.
+  - 잔여: `docs/specs/FRONTEND_PERFORMANCE_AND_STATE_STRATEGY.md` (추후 작성 예정) 별도 독립 명세 승격.
 - **1차 참고 문헌**: *web.dev Core Web Vitals (`LCP`, `INP`, `CLS`)*, *Next.js Production Checklist & Caching*, *Bulletproof React*.
 
 ---
@@ -301,9 +300,9 @@ flowchart LR
 - **현재 상태와 공백**:
   - `ArchUnit 54규칙`(+ 시뮬레이터 8규칙), `Cycle 5` 5대 고급 검증 기법(`jqwik` 속성·`ActionChain` 상태 머신·메타모픽 MR-1~6 + `fast-check` v5 프론트엔드 속성 검증 + `PITest 94%(임계치 90%)` + 실 PostgreSQL 18 7테이블 롤백/배리어 동시성/ERP `[503, 504-커밋후타임아웃, 200]`·Valkey 장애 주입), `Cycle 6` **차분·증분 테스팅**(독립 BigDecimal·집합 오라클 3,000+건, `2026_11->2026_12` 파티션 경계 PostgreSQL 18 SQL 차분 대조, 15단계 증분 델타 `f(S_t)-f(S_{t-1})` + 스크래치 10컬럼 동치 + k-분할 vs 일괄 환불 쌍둥이 동치, 프론트엔드 연도 경계·실존 달력 차분/증분 검증 및 운영 결함 4건 봉쇄), `k6` 부하 스크립트 3종, `anatomy/` 반증 해부도가 구축되어 있다.
   - **공백**: ① 핵심 조회 쿼리(`Ledger`, `DailySettlement`, `Reconciliation`, `ClosedMonth`)의 `EXPLAIN (ANALYZE, BUFFERS)` 실행 계획 회귀 차단, ② `k6` 기준선 자동 비교 게이트.
-- **추후 작업 백로그**:
-  - `docs/specs/FALSIFICATION_AND_PERFORMANCE_GATE_STRATEGY.md` (추후 작성 예정): 4단계 반증 루프(정적 규칙 -> 속성 기반 반례 퍼징 -> 장애 주입 카오스 -> 실측 성능/실행 계획 회귀) 운영 규약.
-  - 백엔드 상태 머신 속성 기반 테스트, `EXPLAIN (ANALYZE, BUFFERS)` 플랜 회귀 테스트, `k6` 기준선 비교 게이트 순차 구축.
+- **완료 항목 및 잔여 백로그**:
+  - `PR #119` 완료: `V23__query_plan_and_fk_indexes.sql` 및 `ExplainAnalyzeQueryPlanRegressionIntegrationTest`(기본 플래너 `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` 무순차 스캔·월별 파티션 프루닝 검증).
+  - 잔여: `k6` 기준선 자동 비교 게이트 및 `docs/specs/FALSIFICATION_AND_PERFORMANCE_GATE_STRATEGY.md` (추후 작성 예정) 별도 문서화.
 - **1차 참고 문헌**: John Hughes *QuickCheck / Stateful Property-Based Testing*, Brendan Gregg *Systems Performance 2nd Ed.* (USE Method · Flame Graphs), *Code Complete 2nd Ed.* (Defensive Programming & Testing).
 
 ---
