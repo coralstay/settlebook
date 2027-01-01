@@ -1,6 +1,6 @@
 ---
 title: Settlebook 전체 문서 색인
-description: 'Settlebook 코드 연동 명세·ADR 0001~0014·해부 9장·운영 런북·보안·기술 스택·기계 실측 리포트·프로젝트 표준 참고 문서 및 외부 1차 원문 단일 색인'
+description: 'Settlebook 코드 연동 명세·피트니스 함수 정본·ADR 0001~0018·해부 9장·운영 런북·보안·기술 스택 66종·기계 실측/SQL/적대적 카오스 리포트·프로젝트 표준 참고 문서 및 외부 1차 원문 단일 색인'
 authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
@@ -15,7 +15,7 @@ updated_date: '2027-01-01'
 <!-- [확인] ~/githubs/bin/docsync check --strict . 및 scripts/build_site.py --check --strict --json(UNCLASSIFIED_ROOT_DOC 게이트 포함)으로 모든 상대 링크와 분류 정합성을 검증한다. -->
 <!-- [한계] 개별 문서의 기계 실측 수치 생성과 원시 SHA-256 봉인은 각 생성기(docsync·scripts/)에 위임한다. -->
 
-> 저장소 대문: [`README.md`](../README.md) · 상세 운영·비용·감사 가이드: [`GUIDE.md`](GUIDE.md) · 정적 웹 쇼케이스: [GitHub Pages](https://coralstay.github.io/settlebook/) · [반증 기반 코드베이스 해부도](anatomy/00_full_dependency_blueprint.md)
+> 저장소 대문: [`README.md`](../README.md) · 업무별 착수·검증·완료 안내서: [`START_HERE.md`](../START_HERE.md) · 상세 운영·비용·감사 가이드: [`GUIDE.md`](GUIDE.md) · 정적 웹 쇼케이스: [GitHub Pages](https://coralstay.github.io/settlebook/) · [반증 기반 코드베이스 해부도](anatomy/00_full_dependency_blueprint.md)
 
 ---
 
@@ -36,10 +36,11 @@ updated_date: '2027-01-01'
 | [동시성 제어 · 전역 잠금 순서 · 트랜잭션 격리 전략](specs/CONCURRENCY_AND_LOCKING_STRATEGY.md) | - | 전역 자문 락·행 락 순서(`tenant-offboard` → `admin-users` → `users` → `tenant_webhook_secrets`), 결정적 아웃박스 잠금, `V23` 인덱스 `EXPLAIN ANALYZE` 회귀 게이트 |
 | [멱등성 · 중복 제거 · 역순 이벤트 수렴 전략](specs/IDEMPOTENCY_AND_EVENT_CONVERGENCE_STRATEGY.md) | - | 역순 `ORDER_CANCELLED` Pub/Sub 재시도 수렴, 중복 주문 원문 지문 일치 검증, 부분 환불 영업일 일치 검증(`409`) |
 | [과부하 제어 · 역압 · 부하 차단 · 회복 탄력성 전략](specs/OVERLOAD_AND_RESILIENCE_STRATEGY.md) | - | `LogSanitizer`(CWE-117), gRPC 세션 회수, `google_oidc` 기본 차단, 상용 벤치마크 기본 차단(`403`), HMAC 유예 키 계측 및 풀 포화 `503 Retry-After` 역압 경계 |
-| [액터·관점·수직 슬라이스 온보딩 허브 (`specs/slices/`)](specs/slices/README.md) | - | 단일 정본 [`catalog.json`](specs/use-cases/catalog.json)에서 생성한 7대 액터·5대 독자 진입 경로·4대 관점 12개 수직 슬라이스(API 76·테이블 27·워크플로 18·화면 14 100% 역방향 검증) 및 `Z3`·`TLA+` 정형 명세 2종([`PubSubOutboxVoucherProtocol.tla`](../formal/tla/PubSubOutboxVoucherProtocol.tla), [`OrderRefundReconciliationPeriodProtocol.tla`](../formal/tla/OrderRefundReconciliationPeriodProtocol.tla)) |
+| [액터·관점·수직 슬라이스 온보딩 허브 (`specs/slices/`)](specs/slices/README.md) | - | 단일 정본 [`catalog.json`](specs/use-cases/catalog.json)에서 생성한 7대 액터·5대 독자 진입 경로·4대 관점 12개 수직 슬라이스(API 76·테이블 27·워크플로 19·화면 14 100% 역방향 검증) 및 `Z3`·`TLA+` 정형 명세 2종([`PubSubOutboxVoucherProtocol.tla`](../formal/tla/PubSubOutboxVoucherProtocol.tla), [`OrderRefundReconciliationPeriodProtocol.tla`](../formal/tla/OrderRefundReconciliationPeriodProtocol.tla)) |
+| [아키텍처 피트니스 함수 단일 정본 (`specs/fitness-functions/`)](specs/fitness-functions/README.md) | - | 단일 정본 [`catalog.json`](specs/fitness-functions/catalog.json) 기반 9개 영역 91종 피트니스 함수 5중 근거 계보 및 7대 코드베이스 영역 100% 역방향 커버리지 매트릭스 |
 | [상세 운영·비용·마일스톤·Priority 0 감사 가이드](GUIDE.md) | - | 확정 기술 스택 11영역, `Infracost`·실시간 단가 시뮬레이션, 마일스톤 M1~M7, 전수 감사 보수 및 로컬/클라우드 실행 절차 (`docsync` 슬롯 바인딩) |
 
-### 1-2. 아키텍처 결정 기록 (`adr/`, `0001` ~ `0014`)
+### 1-2. 아키텍처 결정 기록 (`adr/`, `0001` ~ `0018`)
 
 > 폴더 색인 및 작성 규약: [`adr/README.md`](adr/README.md)
 
@@ -59,6 +60,10 @@ updated_date: '2027-01-01'
 | [ADR-0012: Terraform 서명 Git 태그(`infra-prod-*`) 격리 Worktree 롤백·`/health` 프로브](adr/0012-terraform-signed-git-tag-rollback-and-safety-gate.md) | - | 읽기 전용 WIF 유지, 서명 기준 태그 + 3단계 파괴적 변경 안전성 게이트, Cloud Run `/healthz` 회피 `/health` 전환 |
 | [ADR-0013: GitHub Pages 교안·코드 엄격 동기화 CI 게이트 및 `docs/` 분리 규약](adr/0013-strict-github-pages-sync-and-living-reference-doc-separation.md) | - | `build_site.py --check --strict`, `index.html` 34종 폴백 자동 동기화, `docs/specs`·`docs/reference`·`references` 3중 분리 |
 | [ADR-0014: Google Cloud Pub/Sub 원시 웹훅 내구 버퍼(A안) 및 3대 장애 훈련](adr/0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md) | - | 엣지 원문 바이트 Pub/Sub 선적재(`$0.00/월`, 7일 보존, 5회 DLT) 및 Valkey·DB·WAS 강제 종료 0건 유실·0원 대사 실측 |
+| [ADR-0015: 제로트러스트 SAST · OWASP 적대적 보안 스위트 및 이중 키 무중단 회전](adr/0015-zero-trust-sast-owasp-adversarial-suite-and-dual-key-rotation.md) | - | `CodeQL`, `OWASP Top 10` 적대적 스위트, Pub/Sub `google_oidc` 기본 차단, `LogSanitizer`, 이중 `HMAC` 회전 |
+| [ADR-0016: 정형 검증(`Z3`·`TLA+`) 및 4대 영역 카오스 엔지니어링 · 주간 LLM 적대적 분석](adr/0016-formal-verification-and-four-domain-chaos-engineering.md) | - | `Z3` 10불변식·`TLA+` 2프로토콜, 4대 영역 20시나리오 카오스, 주간 다중 LLM 적대적 카오스·환각 격리 |
+| [ADR-0017: 런타임 동시성 수렴 · 무중단 온라인 인덱스 및 계약/예산 게이트](adr/0017-runtime-concurrency-convergence-online-index-and-contract-budget-gates.md) | - | 전역 잠금 순서, 역순 취소 수렴, `V23` `CONCURRENTLY`·`EXPLAIN` 게이트, OpenAPI 호환·번들/CWV 예산 |
+| [ADR-0018: 코드 단일 정본(SSOT) 동반 갱신 · 피트니스 역방향 커버리지 · P6Spy SQL 관측 및 주간 통합 메일](adr/0018-code-as-ssot-cochange-fitness-reverse-coverage-and-weekly-digest.md) | - | PR 동반 갱신·중복 차단, 7대 영역 피트니스 100% 역방향, 바인딩 비노출 `P6Spy` SQL 리포팅·LLM 감사, 주간 단일 파일 메일 |
 
 ### 1-3. 해부 교안 · 운영 런북 · 보안 감사 · 기술 스택
 
@@ -66,11 +71,11 @@ updated_date: '2027-01-01'
 | :--- | :---: | :--- |
 | [반증 기반 코드베이스 해부 9장 · 의존성 역추적 해부도 (`anatomy/`)](anatomy/00_full_dependency_blueprint.md) | - | 백엔드 순수 코어·Flyway V1~V22·보안/A/B·Bulletproof React·6계층 캐싱·k6/Terraform·적대적 파괴 검증 47선·3단계 복원 해부 허브 |
 | [운영 런북 허브 (`runbooks/README.md`)](runbooks/README.md) | - | 운영 런북 3종 진입점 |
-| [지속적 통합·전달 파이프라인 및 주간 코드 리뷰 가이드](runbooks/cicd-and-code-review.md) | `cicd` | 확장형 트렁크 전략, `GitHub Actions` 워크플로 18종(`codeql.yml`, `ab-guardrail-watchdog.yml`, `weekly-email-digest.yml` 포함), `Dependabot`, 주간 통합 메일 리포트 및 `GitHub Copilot` 리뷰 절차 |
+| [지속적 통합·전달 파이프라인 및 주간 코드 리뷰 가이드](runbooks/cicd-and-code-review.md) | `cicd` | 확장형 트렁크 전략, `GitHub Actions` 워크플로 19종(`codeql.yml`, `ab-guardrail-watchdog.yml`, `weekly-adversarial-llm-chaos.yml`, `weekly-email-digest.yml` 포함), `Dependabot`, 주간 통합 메일 리포트 및 `GitHub Copilot` 리뷰 절차 |
 | [운영 장애 대응 아키텍처 및 런북](runbooks/incident-response.md) | `runbook` | 심각도 `SEV-1~SEV-3`·RTO/RPO, 2.5절 Valkey·DB·WAS 3대 장애 유즈케이스·시퀀스 다이어그램·실측표, 6대 장애 복구 절차 및 종료 판정 4항목 |
 | [적용 도구 및 명령줄 인터페이스 인벤토리](runbooks/applied-tools-and-cli-inventory.md) | - | `terraform`, `tflint`, `checkov`, `trivy`, `infracost`, `gitleaks`, `actionlint`, `ruff`, `source-header`, `docsync`, `build_site.py`, `terraform_tag_rollback.py`, `run_outage_resilience_drills.py` 적용 목록 |
 | [보안 감사 허브 (`security/README.md`)](security/README.md) · [OWASP·API Security 감사 리포트](security/owasp-audit-report.md) | `security` | `OWASP Top 10:2021`·`API Security Top 10:2023`·`STRIDE` 감사 취약점 6건(F1~F6) 조치 및 검증 결과 |
-| [기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브](tech-stack/README.md) | `tech_stack` | 65종 기술 5개 영역([백엔드·데이터](tech-stack/01-backend-and-data.md), [프론트엔드](tech-stack/02-frontend.md), [인프라·CD](tech-stack/03-infra-and-cd.md), [CI·보안·품질](tech-stack/04-ci-security-and-quality.md), [관측성](tech-stack/05-observability.md)) 및 정본 [`catalog.json`](tech-stack/catalog.json) |
+| [기술 스택 · 공식 문서 · 오픈소스 원리 추적 허브](tech-stack/README.md) | `tech_stack` | 66종 기술 5개 영역([백엔드·데이터](tech-stack/01-backend-and-data.md), [프론트엔드](tech-stack/02-frontend.md), [인프라·CD](tech-stack/03-infra-and-cd.md), [CI·보안·품질](tech-stack/04-ci-security-and-quality.md), [관측성](tech-stack/05-observability.md)) `Why · Where · How · Limit` 4축 및 정본 [`catalog.json`](tech-stack/catalog.json) |
 
 ---
 
@@ -82,6 +87,8 @@ updated_date: '2027-01-01'
 | [기계 실측 리포트 허브 (`reports/README.md`)](reports/README.md) · [상세 검증 리포트](reports/VERIFICATION_REPORT.md) | - | 백엔드 9계층·프론트엔드·인프라·보안 원시 산출물 `SHA-256` 무결성 대조 및 [3대 장애 실측 결과 (`latest.json`)](reports/outage-drills/latest.json) |
 | [동시성 및 3자 대사 실측 리포트](reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md) | - | `baseline.json` 대비 `after.json` 트레이드오프 4축 비교 및 워밍업 `2`회·교차 `5`회 `C1` 정액(`57ms`) 대 누진(`110ms`) 대조 |
 | [4대 영역 카오스 엔지니어링 실측 리포트 (`chaos-engineering/`)](reports/chaos-engineering/CHAOS_REPORT.md) | - | `Chaos Toolkit` 실험 명세 기반 4대 영역 20종 장애 주입·정상 상태 가설 검증·롤백·결함 조치 리포트([`latest.json`](reports/chaos-engineering/latest.json) `SHA-256` 봉인, 주간 통합 메일 리포트 포함) |
+| [주간 LLM 적대적 카오스 분석 리포트 (`adversarial-llm/`)](reports/chaos-engineering/adversarial-llm/ADVERSARIAL_REPORT.md) | - | 6대 공격자·SQL 감사 페르소나 기반 '이 시스템이 고장나는 순간' 실코드 근거 검증(`GROUNDED`/`UNGROUNDED_CLAIM`)·SHA-256 봉인 리포트([`latest.json`](reports/chaos-engineering/adversarial-llm/latest.json)) |
+| [P6Spy SQL 쿼리 · 4대 이상 징후 실측 리포트 (`sql-telemetry/`)](reports/sql-telemetry/SQL_QUERY_REPORT.md) | - | 단일 `P6DataSource`(JPA CUD + jOOQ 조회 + RLS 배관) 바인딩 파라미터 비노출 SQL 실행 분포·테이블 접근·4대 이상 징후 SHA-256 봉인 리포트([`latest.json`](reports/sql-telemetry/latest.json)) |
 | [주간 운영 리포트 허브 (`ops-reports/README.md`)](ops-reports/README.md) · [주간 서비스 운영 리포트](ops-reports/OPS_REPORT.md) | `ops_report` | 라이브 가용성, `TLS` 인증서 만료, 보안 헤더, 서울 리전 단가, 공급망, 주간 활동 및 30일 `SLI/SLO` 오류 예산 원시 JSON 검증 |
 | [표준 비난 없는 사후 회고 절차서 (`postmortems/`)](postmortems/PROCEDURE.md) | - | 서비스 복구 최우선·증거 기반 6단계 사후 회고 절차 및 [사건별 수행서 색인](postmortems/README.md)(첫 수행서: [Issue #94](postmortems/2026-12-27-issue-94-terraform-drift-and-gfe-healthz-probe.md)) |
 | [최신 주간 GitHub Copilot 코드 리뷰](reviews/LATEST.md) | `weekly_review` | 주간 증분 코드 리뷰 누적 인덱스 및 안내([`reviews/README.md`](reviews/README.md)) |

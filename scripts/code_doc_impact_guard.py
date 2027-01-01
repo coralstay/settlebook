@@ -35,6 +35,7 @@ CATALOG_RELATIVE_PATH = Path("docs/specs/use-cases/catalog.json")
 
 LIVING_DOC_ROOTS: tuple[str, ...] = (
     "README.md",
+    "START_HERE.md",
     "docs/README.md",
     "docs/GUIDE.md",
     "docs/specs",
@@ -182,6 +183,7 @@ IMPACT_RULES: tuple[ImpactRule, ...] = (
             "docs/runbooks/cicd-and-code-review.md",
             "docs/runbooks/applied-tools-and-cli-inventory.md",
             "docs/specs/use-cases/catalog.json",
+            "docs/specs/fitness-functions/catalog.json",
             "docs/tech-stack/catalog.json",
         ),
     ),
@@ -192,12 +194,29 @@ IMPACT_RULES: tuple[ImpactRule, ...] = (
             "scripts/verify_formal_invariants_z3.py",
             "scripts/verify_tla_protocol.py",
             "scripts/run_chaos_suite.py",
+            "scripts/run_llm_adversarial_chaos.py",
+            "scripts/sync_fitness_functions.py",
             "docs/specs/chaos/",
         ),
         required_doc_candidates=(
             "docs/specs/DR_AND_CHAOS_ENGINEERING_STRATEGY.md",
+            "docs/specs/fitness-functions/catalog.json",
             "docs/runbooks/applied-tools-and-cli-inventory.md",
             "docs/specs/use-cases/catalog.json",
+        ),
+    ),
+    ImpactRule(
+        domain="p6spy-sql-observability",
+        code_prefixes=(
+            "backend/settlebook-api/src/main/java/com/settlebook/api/config/P6Spy",
+            "backend/settlebook-api/src/main/java/com/settlebook/api/config/SettlebookP6Spy",
+            "scripts/generate_sql_telemetry_report.py",
+        ),
+        required_doc_candidates=(
+            "docs/specs/fitness-functions/catalog.json",
+            "docs/tech-stack/catalog.json",
+            "docs/adr/0018-code-as-ssot-cochange-fitness-reverse-coverage-and-weekly-digest.md",
+            "docs/anatomy/02_persistence_jpa_jooq_and_schema.md",
         ),
     ),
 )
