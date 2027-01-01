@@ -97,7 +97,7 @@ class TestShowcaseSite(unittest.TestCase):
     def test_codebase_counts_match_ground_truth(self) -> None:
         counts = collect_codebase_counts(REPOSITORY_ROOT)
         self.assertGreaterEqual(counts["backend_java_main"], 300)
-        self.assertEqual(counts["flyway_migrations"], 22)
+        self.assertEqual(counts["flyway_migrations"], 23)
         self.assertGreaterEqual(counts["frontend_src_files"], 240)
         self.assertGreaterEqual(counts["adr_files"], 8)
         self.assertGreaterEqual(counts["terraform_files"], 17)
