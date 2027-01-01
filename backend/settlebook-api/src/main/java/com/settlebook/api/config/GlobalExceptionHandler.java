@@ -122,7 +122,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 					"insufficient_permissions"
 				));
 			} catch (RuntimeException auditEx) {
-				log.warn("Failed to persist ACCESS_DENIED audit event: {}", auditEx.getMessage());
+				log.warn("Failed to persist ACCESS_DENIED audit event: {}", LogSanitizer.sanitize(auditEx.getMessage()));
 			}
 		}
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Insufficient permissions");
@@ -202,7 +202,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler(ArithmeticException.class)
 	ProblemDetail handleArithmeticOverflow(ArithmeticException exception) {
-		log.warn("Arithmetic overflow rejected: {}", exception.getMessage());
+		log.warn("Arithmetic overflow rejected: {}", LogSanitizer.sanitize(exception.getMessage()));
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.BAD_REQUEST,
 			"Monetary calculation exceeded allowed numeric bounds"
@@ -238,7 +238,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	ProblemDetail handleDataIntegrityConflict(DataIntegrityViolationException exception) {
-		log.warn("Data integrity constraint conflict: {}", exception.getMostSpecificCause().getMessage());
+		log.warn("Data integrity constraint conflict: {}", LogSanitizer.sanitize(exception.getMostSpecificCause().getMessage()));
 		incrementErrorMetric("conflict");
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.CONFLICT,
@@ -251,7 +251,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler({OptimisticLockingFailureException.class, OptimisticLockException.class})
 	ProblemDetail handleOptimisticLockConflict(Exception exception) {
-		log.warn("Optimistic locking version conflict: {}", exception.getMessage());
+		log.warn("Optimistic locking version conflict: {}", LogSanitizer.sanitize(exception.getMessage()));
 		incrementErrorMetric("conflict");
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.CONFLICT,
@@ -271,7 +271,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		CoalescedReadTimeoutException.class
 	})
 	ResponseEntity<ProblemDetail> handleDatabaseSaturation(Exception exception) {
-		log.warn("Database timeout, deadlock, or pool saturation: {}", exception.getMessage());
+		log.warn("Database timeout, deadlock, or pool saturation: {}", LogSanitizer.sanitize(exception.getMessage()));
 		incrementErrorMetric("db_saturation");
 		String shedReason = exception instanceof CoalescedReadTimeoutException
 			? "coalesced_timeout_503"

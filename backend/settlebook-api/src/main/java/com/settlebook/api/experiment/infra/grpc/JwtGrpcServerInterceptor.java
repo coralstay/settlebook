@@ -90,16 +90,22 @@ class JwtGrpcServerInterceptor implements ServerInterceptor {
 
 	private @Nullable ParsedGrpcClaims parseClaimsOrNull(Jwt jwt) {
 		String role = jwt.getClaimAsString("role");
-		UUID userId = parseUuidClaim(jwt.getSubject());
+		UUID userId = parseRequiredUuid(jwt.getSubject());
 		if (role == null || role.isBlank() || userId == null) {
+			return null;
+		}
+		OptionalClaim<UUID> tenantId = parseOptionalUuidClaim(jwt, "tenant_id");
+		OptionalClaim<UUID> sessionFamilyId = parseOptionalUuidClaim(jwt, "sid");
+		OptionalClaim<Long> passwordVersionMillis = parseOptionalLongClaim(jwt, "pwd_ver");
+		if (!tenantId.valid() || !sessionFamilyId.valid() || !passwordVersionMillis.valid()) {
 			return null;
 		}
 		return new ParsedGrpcClaims(
 			userId,
-			parseUuidClaim(jwt.getClaimAsString("tenant_id")),
-			parseUuidClaim(jwt.getClaimAsString("sid")),
+			tenantId.value(),
+			sessionFamilyId.value(),
 			role,
-			parseOptionalLong(jwt.getClaim("pwd_ver"))
+			passwordVersionMillis.value()
 		);
 	}
 
@@ -129,7 +135,7 @@ class JwtGrpcServerInterceptor implements ServerInterceptor {
 		return new ServerCall.Listener<>() {};
 	}
 
-	private static @Nullable UUID parseUuidClaim(@Nullable String raw) {
+	private static @Nullable UUID parseRequiredUuid(@Nullable String raw) {
 		if (raw == null || raw.isBlank()) {
 			return null;
 		}
@@ -140,18 +146,48 @@ class JwtGrpcServerInterceptor implements ServerInterceptor {
 		}
 	}
 
-	private static @Nullable Long parseOptionalLong(@Nullable Object rawValue) {
-		if (rawValue instanceof Number numericValue) {
-			return numericValue.longValue();
+	private static OptionalClaim<UUID> parseOptionalUuidClaim(Jwt jwt, String claimName) {
+		Object rawClaim = jwt.getClaim(claimName);
+		if (rawClaim == null) {
+			return OptionalClaim.absent();
+		}
+		if (!(rawClaim instanceof String rawText) || rawText.isBlank()) {
+			return OptionalClaim.invalid();
+		}
+		UUID parsed = parseRequiredUuid(rawText);
+		return parsed != null ? OptionalClaim.present(parsed) : OptionalClaim.invalid();
+	}
+
+	private static OptionalClaim<Long> parseOptionalLongClaim(Jwt jwt, String claimName) {
+		Object rawValue = jwt.getClaim(claimName);
+		if (rawValue == null) {
+			return OptionalClaim.absent();
+		}
+		if (rawValue instanceof Integer || rawValue instanceof Long) {
+			return OptionalClaim.present(((Number) rawValue).longValue());
 		}
 		if (rawValue instanceof String stringValue && !stringValue.isBlank()) {
 			try {
-				return Long.parseLong(stringValue.trim());
+				return OptionalClaim.present(Long.parseLong(stringValue.trim()));
 			} catch (NumberFormatException parseException) {
-				return null;
+				return OptionalClaim.invalid();
 			}
 		}
-		return null;
+		return OptionalClaim.invalid();
+	}
+
+	private record OptionalClaim<T>(boolean valid, @Nullable T value) {
+		static <T> OptionalClaim<T> absent() {
+			return new OptionalClaim<>(true, null);
+		}
+
+		static <T> OptionalClaim<T> present(T value) {
+			return new OptionalClaim<>(true, value);
+		}
+
+		static <T> OptionalClaim<T> invalid() {
+			return new OptionalClaim<>(false, null);
+		}
 	}
 
 	private record ParsedGrpcClaims(
