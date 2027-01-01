@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2027-01-01'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # 재해 복구 및 4대 영역 카오스 엔지니어링 전략 명세서
@@ -82,7 +82,7 @@ flowchart LR
 | **2. 비즈니스 룰셋** (`business-rulesets`) | `CHAOS-BIZ-01` | 누진 로열티(`TIERED_PROGRESSIVE`) 구간 경계 동시 경합 및 `1원` 오차 불허 누적 정수 안분 보존 | `B1`, `B4`, `R2` | `ConcurrencyAndReconciliationExperimentTest`, `ZeroOneKrwSetTheoreticProofTest` |
 | **2. 비즈니스 룰셋** | `CHAOS-BIZ-02` | 실시간 웹훅 유입 도중 정산 규칙 버전(`v1 -> v2`) 동시 전환 시 원자 적용 및 차대변 `0원` 균형 | `B1`, `B5`, `P2` | `ChaosFailurePacketAndRulesetIntegrationTest` |
 | **2. 비즈니스 룰셋** | `CHAOS-BIZ-03` | 6스레드 동시 부분 환불 과다 청구(`409/400` 보존 차단) · 자정 교차 영업일 멱등성 및 환불·취소 경합 | `B2`, `B4` | `ChaosFailurePacketAndRulesetIntegrationTest`, `DeterministicFaultAndConcurrencySimulationTest`, `OrderSearchPartialRefundAndCsvIntegrationTest` |
-| **2. 비즈니스 룰셋** | `CHAOS-BIZ-04` | 회계 기간 마감 TOCTOU(Time-Of-Check to Time-Of-Use) · 이중 승인(Maker-Checker) 위반 차단 및 `TLA+` 전수 탐색 | `B4`, `B5` | `AccountingPeriodDualApprovalTest`, `AccountingPeriodAndExternalReconIntegrationTest`, `formal/tla/OrderRefundReconciliationPeriodProtocol.tla` |
+| **2. 비즈니스 룰셋** | `CHAOS-BIZ-04` | 회계 기간 마감 TOCTOU(Time-Of-Check to Time-Of-Use) · 이중 승인(Maker-Checker) 위반 차단 및 `Z3` 마감 단조성 검증 | `B4`, `B5` | `AccountingPeriodDualApprovalTest`, `AccountingPeriodAndExternalReconIntegrationTest`, `scripts/verify_formal_invariants_z3.py` |
 | **2. 비즈니스 룰셋** | `CHAOS-BIZ-05` | 독성 메시지(`DEAD_LETTER`) 격리 · 외부 정본 삭제/고아/상쇄 착시(`R1~R4`) `DISCREPANCY_DETECTED` 탐지 | `B3`, `B4` | `OutboxAndSubscriberSafeguardTest`, `ZeroOneKrwSetTheoreticProofTest` |
 | **3. 사용자 행동 · 보안** (`user-behavior-security`) | `CHAOS-USR-01` | 6스레드 리프레시 토큰 재사용 폭주 · `pwd_ver`/`sid` `0 ms` 즉시 세션 회수 · MFA 백업 코드 원자 소진 | `B5`, `R1`, `P2` | `SecurityAndFinancialHardeningCycle2IntegrationTest`, `OwaspTop10AdversarialSecurityIntegrationTest` |
 | **3. 사용자 행동 · 보안** | `CHAOS-USR-02` | 5회 연속 로그인 실패 잠금 · 잘못된 시간 기반 일회용 비밀번호(`TOTP`) 거부 · 퍼센트 인코딩 속도 제한 우회 봉쇄 | `R1`, `P2` | `OwaspTop10AdversarialSecurityIntegrationTest`, `RateLimitFilterTest` |

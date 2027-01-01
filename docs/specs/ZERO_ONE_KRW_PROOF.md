@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2027-01-01'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # Settlebook "1원의 오차도 허용하지 않는다"의 집합론적·정수 보존 증명
@@ -101,4 +101,4 @@ $$
 
 - **통화 경계**: 대한민국 원화(`KRW`, 최소 단위 1원 정수) 단일 통화 기준이다. 소수점 화폐(`USD` 센트 등)나 다중 통화 환율 정산은 통화별 최소 화폐 단위(Minor Unit) 정수 확장과 환차손 계정 분리가 추가로 필요하다.
 - **수신 엣지 자체 전면 장애**: `settlebook-web` 엣지 수신기와 `Google Cloud Pub/Sub`가 동시에 불능 상태가 되면 웹훅은 `HTTP 503 Retry-After: 2`로 거절된다. 이 경우 외부 플랫폼 재시도 창을 넘긴 누락 건은 D+1 외부 정본 2계층 대사(`POST /api/v1/reconciliations/verify-external`)가 집합 차집합 $P \setminus L$로 검출해 사후 보완한다.
-- **정형 검증(Formal Verification)과의 경계**: 본 증명은 Coq/Lean/TLA+ 기반 기계 정리 증명이 아니라, 수학적 불변식($P = L$, 누적 정수 보존)을 실제 운영 자바 구현체(`ExternalReconciliationEvaluator`, `PartialRefundCalculator`, PostgreSQL 18 트리거)에 직접 대입해 고정 시드 속성·차분·증분·장애 주입으로 반증 탐색하는 실행형 검증이다.
+- **정형 검증(Formal Verification)과의 경계**: 본 증명은 정리 증명기 기반 추상 모델 증명이 아니라, 수학적 불변식($P = L$, 누적 정수 보존)을 실제 운영 자바 구현체(`ExternalReconciliationEvaluator`, `PartialRefundCalculator`, PostgreSQL 18 트리거)에 직접 대입해 고정 시드 속성·차분·증분·장애 주입으로 반증 탐색하는 실행형 검증이다.
