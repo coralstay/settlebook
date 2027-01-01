@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-28'
-// updated_date: '2026-12-28'
+// updated_date: '2027-01-01'
 // ---
 // [왜] Database 또는 settlebook-api 장애 중 settlebook-web 무상태 엣지가 Pub/Sub에 보존한 원시 웹훅을
 //   장애 복구 직후 안전하게 드레인하되, 위조 서명은 폐기하고 실제 DB 일시 장애는 NACK 재시도, 서명된 기형 전문은 DLT로 격리해야 한다.
@@ -20,11 +20,13 @@ package com.settlebook.api.ingestion.application;
 
 import com.settlebook.api.ingestion.domain.RawWebhookEnvelope;
 import com.settlebook.api.kernel.DatabaseSaturationDetector;
+import com.settlebook.api.kernel.LogSanitizer;
 import com.settlebook.api.security.application.WebhookSignatureVerifier;
 import com.settlebook.api.security.domain.SecuritySettings;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.NoSuchElementException;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -94,9 +96,9 @@ public class BufferedWebhookConsumerService {
 		} catch (IllegalArgumentException decodeException) {
 			log.warn(
 				"Rejected buffered webhook messageId={} edgeReceiptId={}: invalid rawBodyBase64 ({})",
-				brokerMessageId,
-				envelope.edgeReceiptId(),
-				decodeException.getMessage()
+				LogSanitizer.sanitize(brokerMessageId),
+				LogSanitizer.sanitize(envelope.edgeReceiptId()),
+				LogSanitizer.sanitize(decodeException.getMessage())
 			);
 			return null;
 		}
@@ -116,7 +118,8 @@ public class BufferedWebhookConsumerService {
 				normalizedPlatformCode,
 				envelope.timestampSeconds(),
 				rawBodyBytes,
-				envelope.signatureHeader().trim()
+				envelope.signatureHeader().trim(),
+				Instant.ofEpochSecond(envelope.receivedAtEpochSeconds())
 			);
 		} catch (RuntimeException lookupException) {
 			return classifyRuntimeException("credential_lookup", envelope, brokerMessageId, lookupException);
@@ -124,6 +127,9 @@ public class BufferedWebhookConsumerService {
 		if (!verification.isVerified()) {
 			String rejectionReason = verification.rejectionReason() != null ? verification.rejectionReason() : "auth_failed";
 			return rejectUnauthenticated(rejectionReason, brokerMessageId);
+		}
+		if (verification.matchedGraceWindowKey()) {
+			meterRegistry.counter("settlebook.webhook.auth.grace_key.total", "platform", normalizedPlatformCode).increment();
 		}
 		return ingestVerifiedWebhook(envelope, rawBodyBytes, verification, brokerMessageId);
 	}
@@ -143,19 +149,49 @@ public class BufferedWebhookConsumerService {
 			);
 			recordOutcome("accepted_" + outcome.status().toLowerCase());
 			return new ConsumptionResult(ConsumptionDisposition.ACCEPTED, outcome.status(), outcome);
-		} catch (IllegalArgumentException | IllegalStateException | NoSuchElementException domainException) {
-			recordOutcome("poison_dead_letter");
-			log.error(
-				"Verified buffered webhook failed domain ingestion messageId={} edgeReceiptId={} tenantId={} reason={}; routing to DLT",
-				brokerMessageId,
-				envelope.edgeReceiptId(),
-				verification.tenantId(),
-				domainException.getMessage()
-			);
-			return new ConsumptionResult(ConsumptionDisposition.POISON_DEAD_LETTER, domainException.getMessage(), null);
+		} catch (IllegalStateException stateException) {
+			if (isRetryableOutOfOrderCancellation(stateException)) {
+				recordOutcome("retryable_out_of_order");
+				log.warn(
+					"Out-of-order cancellation arrived before completed order messageId={} edgeReceiptId={} tenantId={}; NACKing for convergence",
+					LogSanitizer.sanitize(brokerMessageId),
+					LogSanitizer.sanitize(envelope.edgeReceiptId()),
+					verification.tenantId()
+				);
+				return new ConsumptionResult(
+					ConsumptionDisposition.RETRYABLE_TRANSIENT,
+					"out_of_order_cancellation_pending_original_order",
+					null
+				);
+			}
+			return routeToPoisonDeadLetter(envelope, verification, brokerMessageId, stateException);
+		} catch (IllegalArgumentException | NoSuchElementException domainException) {
+			return routeToPoisonDeadLetter(envelope, verification, brokerMessageId, domainException);
 		} catch (RuntimeException runtimeException) {
 			return classifyRuntimeException("ingestion", envelope, brokerMessageId, runtimeException);
 		}
+	}
+
+	private ConsumptionResult routeToPoisonDeadLetter(
+		RawWebhookEnvelope envelope,
+		WebhookSignatureVerifier.VerificationResult verification,
+		String brokerMessageId,
+		RuntimeException domainException
+	) {
+		recordOutcome("poison_dead_letter");
+		log.error(
+			"Verified buffered webhook failed domain ingestion messageId={} edgeReceiptId={} tenantId={} reason={}; routing to DLT",
+			LogSanitizer.sanitize(brokerMessageId),
+			LogSanitizer.sanitize(envelope.edgeReceiptId()),
+			verification.tenantId(),
+			LogSanitizer.sanitize(domainException.getMessage())
+		);
+		return new ConsumptionResult(ConsumptionDisposition.POISON_DEAD_LETTER, domainException.getMessage(), null);
+	}
+
+	private static boolean isRetryableOutOfOrderCancellation(IllegalStateException stateException) {
+		String message = stateException.getMessage();
+		return message != null && message.startsWith("Original order not found for cancellation:");
 	}
 
 	private ConsumptionResult classifyRuntimeException(
@@ -169,9 +205,9 @@ public class BufferedWebhookConsumerService {
 			log.warn(
 				"Transient database/infrastructure outage during buffered webhook {} messageId={} edgeReceiptId={}; NACKing for backoff retry: {}",
 				stage,
-				brokerMessageId,
-				envelope.edgeReceiptId(),
-				exception.getMessage()
+				LogSanitizer.sanitize(brokerMessageId),
+				LogSanitizer.sanitize(envelope.edgeReceiptId()),
+				LogSanitizer.sanitize(exception.getMessage())
 			);
 			return new ConsumptionResult(ConsumptionDisposition.RETRYABLE_TRANSIENT, stage + "_transient_failure", null);
 		}
@@ -179,8 +215,8 @@ public class BufferedWebhookConsumerService {
 		log.error(
 			"Unexpected error during buffered webhook {} messageId={} edgeReceiptId={}; NACKing for safety",
 			stage,
-			brokerMessageId,
-			envelope.edgeReceiptId(),
+			LogSanitizer.sanitize(brokerMessageId),
+			LogSanitizer.sanitize(envelope.edgeReceiptId()),
 			exception
 		);
 		return new ConsumptionResult(ConsumptionDisposition.RETRYABLE_TRANSIENT, stage + "_unexpected_failure", null);
@@ -188,7 +224,11 @@ public class BufferedWebhookConsumerService {
 
 	private ConsumptionResult rejectUnauthenticated(String reason, String brokerMessageId) {
 		recordOutcome("rejected_" + reason);
-		log.warn("Rejected buffered webhook messageId={} reason={}; ACKing without DLT storm", brokerMessageId, reason);
+		log.warn(
+			"Rejected buffered webhook messageId={} reason={}; ACKing without DLT storm",
+			LogSanitizer.sanitize(brokerMessageId),
+			LogSanitizer.sanitize(reason)
+		);
 		return new ConsumptionResult(ConsumptionDisposition.PERMANENT_REJECT_UNAUTHENTICATED, reason, null);
 	}
 

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-26'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 설계한 6계층 캐싱 전략(보안 헤더, 다중 테넌트 격리, 마감 월 캐시 vs 열린 금액 우회, Valkey Key-Only 무효화+풀링,
 //   20스레드 스탬피드 단일 비행, Valkey 장애 시 L6 폴백, 1,000ms 읽기 타임아웃 Fail-Fast 503, afterCommit 롤백 안전성)이
@@ -84,6 +84,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -96,6 +97,7 @@ import tools.jackson.databind.ObjectMapper;
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 @AutoConfigureMockMvc
+@TestPropertySource(properties = "settlebook.caching.benchmark-enabled-in-prod=true")
 class CachingStrategyIntegrationTest {
 
 	private static final DockerImageName VALKEY_IMAGE = DockerImageName.parse("valkey/valkey:8-alpine");

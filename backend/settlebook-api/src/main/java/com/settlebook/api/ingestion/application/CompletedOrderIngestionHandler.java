@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-24'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 완료 주문 정산 파이프라인을 DeliveryEventIngestionService에서 분리해 완료 처리와 취소 역분개 책임을
 //   독립 단위로 유지하고 각 메서드의 순환 복잡도와 매개변수 개수를 낮춘다.
@@ -44,6 +44,7 @@ class CompletedOrderIngestionHandler {
 	private final DeliveryEventIngestionRepository ingestionRepository;
 	private final LedgerPostingRepository ledgerPostingRepository;
 	private final AccountingPeriodJpaRepository accountingPeriodRepository;
+	private final WebhookIntakeGuard webhookIntakeGuard;
 
 	DeliveryEventIngestionService.IngestionOutcome handle(CompletedOrderContext context) {
 		AccountingPeriodJpaRepository.requireOpenBusinessDate(
@@ -63,11 +64,43 @@ class CompletedOrderIngestionHandler {
 			calc
 		);
 		if (!ingestionRepository.insertNormalizedOrderIdempotently(order)) {
+			verifyDuplicateOrderMatchesStoredOrder(context.command(), order);
 			return DeliveryEventIngestionService.IngestionOutcome.duplicateIgnored(
 				context.tenantId(), context.command(), context.businessDate()
 			);
 		}
 		return persistOrderLedgerAndVoucher(context, order, calc);
+	}
+
+	private void verifyDuplicateOrderMatchesStoredOrder(
+		NormalizedDeliveryCommand incomingCommand,
+		NormalizedOrder incomingOrder
+	) {
+		ingestionRepository.findOrderForUpdate(incomingCommand.platformCode(), incomingCommand.externalOrderId())
+			.ifPresent(existingOrder -> {
+				if (webhookIntakeGuard.verifyDuplicateOrderMatchesStoredRawEvent(
+					incomingCommand, existingOrder.rawEventId(), existingOrder.businessDate()
+				)) {
+					return;
+				}
+				long storedTotalCouponsKrw = existingOrder.platformCoupon().amountKrw()
+					+ existingOrder.hqCoupon().amountKrw()
+					+ existingOrder.storeCoupon().amountKrw();
+				long incomingTotalCouponsKrw = incomingCommand.platformCouponKrw()
+					+ incomingCommand.hqCouponKrw()
+					+ incomingCommand.storeCouponKrw()
+					+ incomingCommand.sharedPromoCouponKrw();
+				boolean rawInputsMatch = existingOrder.storeId().equals(incomingOrder.storeId())
+					&& existingOrder.grossAmount().amountKrw() == incomingCommand.grossAmountKrw()
+					&& existingOrder.deliveryFee().amountKrw() == incomingCommand.deliveryFeeKrw()
+					&& existingOrder.vatExempt().amountKrw() == incomingCommand.vatExemptKrw()
+					&& storedTotalCouponsKrw == incomingTotalCouponsKrw;
+				if (!rawInputsMatch) {
+					throw new IllegalStateException(
+						"Conflicting payload for already-ingested order " + incomingCommand.externalOrderId()
+					);
+				}
+			});
 	}
 
 	private SettlementCalculationResult calculateSettlement(CompletedOrderContext context) {

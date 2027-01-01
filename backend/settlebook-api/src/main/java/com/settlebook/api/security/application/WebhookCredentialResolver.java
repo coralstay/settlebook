@@ -21,6 +21,7 @@ import com.settlebook.api.domain.auth.TenantWebhookSecretEntity;
 import com.settlebook.api.domain.auth.TenantWebhookSecretRepository;
 import com.settlebook.api.domain.tenant.TenantEntity;
 import com.settlebook.api.domain.tenant.TenantRepository;
+import com.settlebook.api.kernel.LogSanitizer;
 import com.settlebook.api.security.domain.SecuritySettings;
 import java.time.Clock;
 import java.time.Duration;
@@ -37,7 +38,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Single read-only transactional lookup resolving an ACTIVE tenant and decrypted HMAC webhook secrets
- * (active key plus optional grace-window previous rotated key) for {@link com.settlebook.api.security.infra.filter.WebhookSignatureVerificationFilter}.
+ * (active key plus optional grace-window or buffered-envelope historical key) for
+ * {@link com.settlebook.api.security.infra.filter.WebhookSignatureVerificationFilter} and
+ * {@link WebhookSignatureVerifier}.
  */
 @Slf4j
 @Service
@@ -52,6 +55,15 @@ public class WebhookCredentialResolver {
 
 	@Transactional(readOnly = true)
 	public ResolutionResult resolveActiveCredential(String tenantCode, String platformCode) {
+		return resolveCredentialForBufferedEnvelope(tenantCode, platformCode, null);
+	}
+
+	@Transactional(readOnly = true)
+	public ResolutionResult resolveCredentialForBufferedEnvelope(
+		String tenantCode,
+		String platformCode,
+		@Nullable Instant edgeReceivedAt
+	) {
 		Optional<TenantEntity> tenantOption = tenantRepository.findByCode(tenantCode)
 			.filter(tenantEntity -> "ACTIVE".equals(tenantEntity.getStatus()));
 		if (tenantOption.isEmpty()) {
@@ -63,22 +75,28 @@ public class WebhookCredentialResolver {
 		if (secretOption.isEmpty()) {
 			return ResolutionResult.rejected("secret_missing", tenant.getId());
 		}
-		return decryptCandidateSecrets(tenant, platformCode, secretOption.get());
+		return decryptCandidateSecrets(tenant, platformCode, secretOption.get(), edgeReceivedAt);
 	}
 
 	private ResolutionResult decryptCandidateSecrets(
 		TenantEntity tenant,
 		String platformCode,
-		TenantWebhookSecretEntity activeSecretEntity
+		TenantWebhookSecretEntity activeSecretEntity,
+		@Nullable Instant edgeReceivedAt
 	) {
 		try {
-			List<String> candidatePlaintextSecrets = new ArrayList<>(2);
+			List<String> candidatePlaintextSecrets = new ArrayList<>(3);
 			candidatePlaintextSecrets.add(secretProtector.decrypt(activeSecretEntity.getSecretKey()));
 			appendGraceWindowSecretIfEligible(tenant.getId(), platformCode, candidatePlaintextSecrets);
+			if (edgeReceivedAt != null) {
+				appendHistoricalSecretsValidAtEdgeReceipt(
+					tenant.getId(), platformCode, edgeReceivedAt, candidatePlaintextSecrets
+				);
+			}
 			return ResolutionResult.verified(tenant.getId(), tenant.getCode(), List.copyOf(candidatePlaintextSecrets));
 		} catch (RuntimeException decryptException) {
 			log.error("Rejected webhook: failed to decrypt active webhook secret tenantId={} platform={}: {}",
-				tenant.getId(), sanitizeForLog(platformCode), decryptException.getMessage());
+				tenant.getId(), LogSanitizer.sanitize(platformCode), LogSanitizer.sanitize(decryptException.getMessage()));
 			return ResolutionResult.rejected("decrypt_failed", tenant.getId());
 		}
 	}
@@ -102,6 +120,24 @@ public class WebhookCredentialResolver {
 			.ifPresent(previousEntity -> tryAppendPreviousSecret(tenantId, platformCode, previousEntity, candidatePlaintextSecrets));
 	}
 
+	private void appendHistoricalSecretsValidAtEdgeReceipt(
+		UUID tenantId,
+		String platformCode,
+		Instant edgeReceivedAt,
+		List<String> candidatePlaintextSecrets
+	) {
+		Instant receivedAtEnd = edgeReceivedAt.plusNanos(999_999_999L);
+		List<TenantWebhookSecretEntity> rotatedSecrets = secretRepository.findRotatedSecretsValidAt(
+			tenantId,
+			platformCode,
+			edgeReceivedAt,
+			receivedAtEnd
+		);
+		for (TenantWebhookSecretEntity rotatedEntity : rotatedSecrets) {
+			tryAppendPreviousSecret(tenantId, platformCode, rotatedEntity, candidatePlaintextSecrets);
+		}
+	}
+
 	private void tryAppendPreviousSecret(
 		UUID tenantId,
 		String platformCode,
@@ -109,18 +145,14 @@ public class WebhookCredentialResolver {
 		List<String> candidatePlaintextSecrets
 	) {
 		try {
-			candidatePlaintextSecrets.add(secretProtector.decrypt(previousEntity.getSecretKey()));
+			String decryptedPreviousSecret = secretProtector.decrypt(previousEntity.getSecretKey());
+			if (!candidatePlaintextSecrets.contains(decryptedPreviousSecret)) {
+				candidatePlaintextSecrets.add(decryptedPreviousSecret);
+			}
 		} catch (RuntimeException decryptException) {
-			log.warn("Skipped grace-window previous webhook secret due to decryption failure tenantId={} platform={}: {}",
-				tenantId, sanitizeForLog(platformCode), decryptException.getMessage());
+			log.warn("Skipped previous webhook secret due to decryption failure tenantId={} platform={}: {}",
+				tenantId, LogSanitizer.sanitize(platformCode), LogSanitizer.sanitize(decryptException.getMessage()));
 		}
-	}
-
-	private static String sanitizeForLog(@Nullable String rawValue) {
-		if (rawValue == null) {
-			return "unknown";
-		}
-		return rawValue.replace('\r', '_').replace('\n', '_');
 	}
 
 	public record ResolutionResult(

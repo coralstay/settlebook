@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-27'
+// updated_date: '2027-01-01'
 // ---
 // [왜] BYPASSRLS 권한 없이 다중 파드·스레드 환경에서 아웃박스 전표 이벤트를 교착·중복 없이 발행하고, 재시도·사서함 규칙은 OutboxMessage 도메인에 위임한다.
 // [동작] 활성 고객사별로 짧은 행 수준 보안 트랜잭션에서 OutboxMessageRepository로 배치(90초 임대) 선점 후 트랜잭션 밖에서 발행하며,
@@ -106,8 +106,11 @@ public class OutboxRelayWorker {
 		}
 		OffsetDateTime immediateRetryAt = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
 		try {
+			List<VoucherCreatedEvent> deterministicallyOrdered = unattemptedEvents.stream()
+				.sorted(java.util.Comparator.comparing(VoucherCreatedEvent::outboxEventId))
+				.toList();
 			tenantTransactionExecutor.runAsTenant(tenantId, () -> {
-				for (VoucherCreatedEvent event : unattemptedEvents) {
+				for (VoucherCreatedEvent event : deterministicallyOrdered) {
 					outboxRepository.findByIdForUpdate(event.outboxEventId()).ifPresent(message -> {
 						if (message.status() == OutboxStatus.PENDING) {
 							message.releaseLeaseForImmediateRetry(immediateRetryAt);

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-26'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 서명만 유효한 RS256 JWT를 그대로 통과시키면 비활성화·권한 강등·비밀번호 변경·로그아웃·테넌트 오프보딩
 //   직후 최대 15분간 탈취·회수 토큰이 악용될 수 있고, 요청 종료 시 TenantContext 정리가 누락되면 테넌트 격리가 무너진다.
@@ -19,6 +19,7 @@
 package com.settlebook.api.security.infra.filter;
 
 import com.settlebook.api.kernel.DatabaseSaturationDetector;
+import com.settlebook.api.kernel.LogSanitizer;
 import com.settlebook.api.security.application.AccessTokenPrincipalVerifier;
 import com.settlebook.api.tenancy.domain.TenantContext;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -117,7 +118,8 @@ public class JwtTenantContextFilter extends OncePerRequestFilter {
 			if (DatabaseSaturationDetector.isDatabaseSaturation(lookupException)) {
 				SecurityContextHolder.clearContext();
 				meterRegistry.counter("settlebook.api.shed.total", "reason", "db_saturation_503").increment();
-				log.warn("Shedding JWT verification during database saturation path={}", request.getRequestURI());
+				log.warn("Shedding JWT verification during database saturation path={}",
+					LogSanitizer.sanitize(request.getRequestURI()));
 				response.setHeader(HttpHeaders.RETRY_AFTER, "2");
 				writeProblem(
 					response,
@@ -132,7 +134,7 @@ public class JwtTenantContextFilter extends OncePerRequestFilter {
 		if (!verification.active()) {
 			String reason = verification.rejectionReason() != null ? verification.rejectionReason() : "revoked";
 			log.warn("Rejected revoked/stale JWT userId={} reason={} path={}",
-				claims.userId(), reason, request.getRequestURI());
+				claims.userId(), LogSanitizer.sanitize(reason), LogSanitizer.sanitize(request.getRequestURI()));
 			rejectUnauthorized(response, reason, "Access token is no longer active");
 			return false;
 		}
@@ -160,7 +162,7 @@ public class JwtTenantContextFilter extends OncePerRequestFilter {
 		if (path.startsWith("/api/v1/admin/") || path.equals("/api/v1/auth/me") || path.startsWith("/api/v1/auth/sessions")) {
 			return true;
 		}
-		return path.endsWith("/export.csv")
+		return path.endsWith(".csv")
 			|| path.startsWith("/v3/api-docs")
 			|| path.startsWith("/swagger-ui");
 	}

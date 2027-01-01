@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-23'
-// updated_date: '2026-12-25'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 부분 환불의 잠금·마감 검증·규칙 조회·원장/전표/일별 정산 반영 조율을 OrderService 목록/상세 조회와 분리해
 //   메서드 길이와 생성자 의존성 수를 낮춰야 한다.
@@ -36,6 +36,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
@@ -251,6 +252,16 @@ class OrderPartialRefundService {
 			throw new IllegalStateException(
 				"Conflicting partial refund amount (" + incomingCommand.refundAmountKrw()
 					+ " vs " + entry.getTotalDebitKrw() + ") reused existing idempotencyKey: "
+					+ incomingCommand.idempotencyKey()
+			);
+		}
+		long businessDateDriftDays = Math.abs(
+			ChronoUnit.DAYS.between(entry.getId().getBusinessDate(), incomingCommand.businessDate())
+		);
+		if (businessDateDriftDays > 1L) {
+			throw new IllegalStateException(
+				"Conflicting partial refund businessDate (" + incomingCommand.businessDate()
+					+ " vs " + entry.getId().getBusinessDate() + ") reused existing idempotencyKey: "
 					+ incomingCommand.idempotencyKey()
 			);
 		}

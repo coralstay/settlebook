@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-28'
-// updated_date: '2026-12-28'
+// updated_date: '2027-01-01'
 // ---
 // [왜] Valkey·PostgreSQL·settlebook-api 중 어느 계층이 사망해도 배달 웹훅 원문이 Google Cloud Pub/Sub에 무손실 보존되고,
 //   복구 후 5분 재전송 창 경과·최소 1회 중복 전달·위조 서명·기형 전문 DLT 격리·3자 대사 오차 0원이 보장되는지 실컨테이너로 검증한다.
@@ -234,7 +234,7 @@ class OutageResilienceAndPubSubRawBufferIntegrationTest {
 
 		// 1. Simulated PostgreSQL outage during credential lookup -> RETRYABLE_TRANSIENT (NACK!)
 		WebhookSignatureVerifier failingVerifier = mock(WebhookSignatureVerifier.class);
-		when(failingVerifier.verify(anyString(), anyString(), anyLong(), any(byte[].class), anyString()))
+		when(failingVerifier.verify(anyString(), anyString(), anyLong(), any(byte[].class), anyString(), any(Instant.class)))
 			.thenThrow(new DataAccessResourceFailureException("Connection refused to PostgreSQL 18"));
 		BufferedWebhookConsumerService outageConsumer = new BufferedWebhookConsumerService(
 			failingVerifier,

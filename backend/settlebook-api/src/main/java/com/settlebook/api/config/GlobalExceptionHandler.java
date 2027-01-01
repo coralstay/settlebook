@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-26'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 인증·인가 실패, 입력 검증 오류, 잘못된 JSON 요청, 자원 미존재, 도메인 상태 충돌, 미처리 내부 오류를
 //   컨트롤러마다 중복 처리하지 않고 내부 클래스명·스택 트레이스 노출 없이 RFC 9457 ProblemDetail로 반환해야 한다.
@@ -24,6 +24,7 @@ import com.settlebook.api.audit.application.SecurityAuditService;
 import com.settlebook.api.feature.domain.FeatureDisabledException;
 import com.settlebook.api.kernel.CoalescedReadTimeoutException;
 import com.settlebook.api.kernel.DatabaseSaturationDetector;
+import com.settlebook.api.kernel.LogSanitizer;
 import com.settlebook.api.security.application.MfaRequiredException;
 import com.settlebook.api.tenancy.domain.TenantContext;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -106,7 +107,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler(AccessDeniedException.class)
 	ProblemDetail handleAccessDenied(AccessDeniedException exception, HttpServletRequest request) {
-		log.warn("Access denied: path={} message={}", request.getRequestURI(), exception.getMessage());
+		log.warn("Access denied: path={} message={}",
+			LogSanitizer.sanitize(request.getRequestURI()), LogSanitizer.sanitize(exception.getMessage()));
 		incrementErrorMetric("access_denied");
 		SecurityAuditService auditService = auditServiceProvider != null ? auditServiceProvider.getIfAvailable() : null;
 		if (auditService != null) {
@@ -120,7 +122,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 					"insufficient_permissions"
 				));
 			} catch (RuntimeException auditEx) {
-				log.warn("Failed to persist ACCESS_DENIED audit event: {}", auditEx.getMessage());
+				log.warn("Failed to persist ACCESS_DENIED audit event: {}", LogSanitizer.sanitize(auditEx.getMessage()));
 			}
 		}
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Insufficient permissions");
@@ -169,7 +171,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		WebRequest request
 	) {
 		String detail = extractSafeDomainArgumentMessage(exception);
-		log.warn("Rejected malformed JSON payload: {}", exception.getMessage());
+		log.warn("Rejected malformed JSON payload: {}", LogSanitizer.sanitize(exception.getMessage()));
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
 		problem.setType(URI.create(PROBLEM_TYPE_BASE + "malformed-payload"));
 		problem.setTitle("Invalid Request");
@@ -200,7 +202,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler(ArithmeticException.class)
 	ProblemDetail handleArithmeticOverflow(ArithmeticException exception) {
-		log.warn("Arithmetic overflow rejected: {}", exception.getMessage());
+		log.warn("Arithmetic overflow rejected: {}", LogSanitizer.sanitize(exception.getMessage()));
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.BAD_REQUEST,
 			"Monetary calculation exceeded allowed numeric bounds"
@@ -223,7 +225,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler(IllegalStateException.class)
 	ProblemDetail handleConflict(IllegalStateException exception) {
-		log.warn("Domain state conflict: {}", exception.getMessage());
+		log.warn("Domain state conflict: {}", LogSanitizer.sanitize(exception.getMessage()));
 		incrementErrorMetric("conflict");
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.CONFLICT,
@@ -236,7 +238,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	ProblemDetail handleDataIntegrityConflict(DataIntegrityViolationException exception) {
-		log.warn("Data integrity constraint conflict: {}", exception.getMostSpecificCause().getMessage());
+		log.warn("Data integrity constraint conflict: {}", LogSanitizer.sanitize(exception.getMostSpecificCause().getMessage()));
 		incrementErrorMetric("conflict");
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.CONFLICT,
@@ -249,7 +251,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler({OptimisticLockingFailureException.class, OptimisticLockException.class})
 	ProblemDetail handleOptimisticLockConflict(Exception exception) {
-		log.warn("Optimistic locking version conflict: {}", exception.getMessage());
+		log.warn("Optimistic locking version conflict: {}", LogSanitizer.sanitize(exception.getMessage()));
 		incrementErrorMetric("conflict");
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(
 			HttpStatus.CONFLICT,
@@ -269,7 +271,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		CoalescedReadTimeoutException.class
 	})
 	ResponseEntity<ProblemDetail> handleDatabaseSaturation(Exception exception) {
-		log.warn("Database timeout, deadlock, or pool saturation: {}", exception.getMessage());
+		log.warn("Database timeout, deadlock, or pool saturation: {}", LogSanitizer.sanitize(exception.getMessage()));
 		incrementErrorMetric("db_saturation");
 		String shedReason = exception instanceof CoalescedReadTimeoutException
 			? "coalesced_timeout_503"

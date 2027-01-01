@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-25'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 정산 규칙이 변경되어도 과거 주문 시점에 적용되었던 규칙 스냅샷을 재현할 수 있도록 불변 버전 관리가 필요하며,
 //   응용 서비스는 원시 JdbcTemplate 없이 도메인 규칙과 Spring Data JPA 저장소·TenantTransactionExecutor만 조율해야 한다.
@@ -107,6 +107,7 @@ public class TenantRuleService {
 		@NonNull String createdBy
 	) {
 		ContractGuards.requireMaxLength(createdBy, 255, "createdBy");
+		spec.validateForNewVersionCreation();
 		Instant now = clock.instant();
 		Instant effective = effectiveFrom != null ? effectiveFrom : now;
 		ContractGuards.requireBusinessTimestampWindow(effective, "effectiveFrom");

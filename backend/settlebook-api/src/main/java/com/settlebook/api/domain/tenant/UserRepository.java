@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-22'
+// updated_date: '2027-01-01'
 // ---
 // [왜] 콘솔 로그인 요청에서 사용자가 입력한 이메일 주소의 대소문자 차이와 무관하게 단일 사용자
 //   계정을 찾아 비밀번호 해시와 활성 상태를 검증해야 한다.
@@ -49,6 +49,10 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("SELECT u FROM UserEntity u WHERE u.tenantId = :tenantId ORDER BY u.id ASC")
 	List<UserEntity> findAllForUpdateByTenantId(@Param("tenantId") UUID tenantId);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("SELECT u FROM UserEntity u WHERE u.tenantId IS NULL AND u.totpSecretEncrypted IS NOT NULL ORDER BY u.id ASC")
+	List<UserEntity> findAllPlatformAdminsWithTotpForUpdate();
 
 	long countByTenantIdAndRoleAndEnabledTrue(UUID tenantId, String role);
 }

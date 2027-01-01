@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-28'
-// updated_date: '2026-12-28'
+// updated_date: '2027-01-01'
 // ---
 // [왜] Cloud Run 서버리스(min=0) 환경에서 Pub/Sub 푸시 구독이 settlebook-api의 내부 수신 엔드포인트를 호출할 때,
 //   미인증 호출을 기본 차단(Fail-Closed)하고 Google 서명 OIDC JWT 또는 로컬 전용 상수 시간 공유 토큰만 ROLE_PUBSUB_PUSH로 인증해야 한다.
@@ -16,6 +16,7 @@
 
 package com.settlebook.api.security.infra.filter;
 
+import com.settlebook.api.kernel.LogSanitizer;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -67,7 +68,7 @@ public class PubSubPushAuthenticationFilter extends OncePerRequestFilter {
 		);
 	}
 
-	PubSubPushAuthenticationFilter(
+	public PubSubPushAuthenticationFilter(
 		String authMode,
 		String sharedVerificationToken,
 		String expectedServiceAccountEmail,
@@ -127,7 +128,7 @@ public class PubSubPushAuthenticationFilter extends OncePerRequestFilter {
 	}
 
 	private @Nullable String verifyGoogleOidcToken(HttpServletRequest request) {
-		if (oidcJwtDecoder == null || expectedServiceAccountEmail.isBlank()) {
+		if (oidcJwtDecoder == null || expectedServiceAccountEmail.isBlank() || expectedAudience.isBlank()) {
 			return null;
 		}
 		String bearerToken = extractBearerToken(request.getHeader(HttpHeaders.AUTHORIZATION));
@@ -138,7 +139,7 @@ public class PubSubPushAuthenticationFilter extends OncePerRequestFilter {
 			Jwt decodedJwt = oidcJwtDecoder.decode(bearerToken);
 			return validateOidcClaims(decodedJwt) ? expectedServiceAccountEmail : null;
 		} catch (JwtException jwtException) {
-			log.warn("Rejected Pub/Sub push OIDC JWT: {}", jwtException.getMessage());
+			log.warn("Rejected Pub/Sub push OIDC JWT: {}", LogSanitizer.sanitize(jwtException.getMessage()));
 			return null;
 		}
 	}
@@ -149,11 +150,8 @@ public class PubSubPushAuthenticationFilter extends OncePerRequestFilter {
 		Boolean emailVerified = decodedJwt.getClaim("email_verified");
 		String email = decodedJwt.getClaimAsString("email");
 		boolean emailMatches = Boolean.TRUE.equals(emailVerified) && expectedServiceAccountEmail.equalsIgnoreCase(email);
-		if (!issuerValid || !emailMatches) {
+		if (!issuerValid || !emailMatches || expectedAudience.isBlank()) {
 			return false;
-		}
-		if (expectedAudience.isBlank()) {
-			return true;
 		}
 		List<String> audiences = decodedJwt.getAudience();
 		return audiences != null && audiences.contains(expectedAudience);

@@ -49,6 +49,27 @@ public interface TenantWebhookSecretRepository extends JpaRepository<TenantWebho
 	List<TenantWebhookSecretEntity> findAllByTenantIdAndActiveTrue(UUID tenantId);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
-	@Query("SELECT s FROM TenantWebhookSecretEntity s WHERE s.tenantId = :tenantId AND s.active = true ORDER BY s.createdAt ASC")
+	@Query("SELECT s FROM TenantWebhookSecretEntity s WHERE s.tenantId = :tenantId AND s.active = true ORDER BY s.createdAt ASC, s.id ASC")
 	List<TenantWebhookSecretEntity> findAllActiveForUpdateByTenantId(@Param("tenantId") UUID tenantId);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("SELECT s FROM TenantWebhookSecretEntity s WHERE s.tenantId = :tenantId ORDER BY s.createdAt ASC, s.id ASC")
+	List<TenantWebhookSecretEntity> findAllForUpdateByTenantId(@Param("tenantId") UUID tenantId);
+
+	@Query("""
+		SELECT s FROM TenantWebhookSecretEntity s
+		WHERE s.tenantId = :tenantId
+		  AND s.platformCode = :platformCode
+		  AND s.active = false
+		  AND s.createdAt <= :receivedAtEnd
+		  AND s.rotatedAt IS NOT NULL
+		  AND s.rotatedAt >= :receivedAtStart
+		ORDER BY s.rotatedAt DESC, s.id DESC
+		""")
+	List<TenantWebhookSecretEntity> findRotatedSecretsValidAt(
+		@Param("tenantId") UUID tenantId,
+		@Param("platformCode") String platformCode,
+		@Param("receivedAtStart") Instant receivedAtStart,
+		@Param("receivedAtEnd") Instant receivedAtEnd
+	);
 }

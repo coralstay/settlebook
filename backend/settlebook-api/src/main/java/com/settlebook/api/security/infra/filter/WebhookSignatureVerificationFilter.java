@@ -22,6 +22,7 @@
 package com.settlebook.api.security.infra.filter;
 
 import com.settlebook.api.kernel.DatabaseSaturationDetector;
+import com.settlebook.api.kernel.LogSanitizer;
 import com.settlebook.api.security.application.WebhookCredentialResolver;
 import com.settlebook.api.kernel.WebhookPrincipal;
 import com.settlebook.api.security.infra.config.SecurityProperties;
@@ -309,10 +310,7 @@ public class WebhookSignatureVerificationFilter extends OncePerRequestFilter {
 	}
 
 	private static String sanitizeForLog(String rawValue) {
-		if (rawValue == null) {
-			return "unknown";
-		}
-		return rawValue.replace('\r', '_').replace('\n', '_');
+		return LogSanitizer.sanitize(rawValue);
 	}
 
 	private static boolean isBlank(String value) {
