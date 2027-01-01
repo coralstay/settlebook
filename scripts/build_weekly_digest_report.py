@@ -163,11 +163,13 @@ def collect_weekly_digest_data(
     *,
     repo_slug: str = DEFAULT_REPO_SLUG,
     chaos_json_path: Path | None = None,
+    adversarial_llm_json_path: Path | None = None,
+    sql_telemetry_json_path: Path | None = None,
     issues_snapshot_path: Path | None = None,
     github_token: str | None = None,
     report_date: str | None = None,
 ) -> dict[str, Any]:
-    """Gather all weekly operational, quality, chaos, outage, review, and issue signals."""
+    """Gather all weekly operational, quality, chaos, LLM red-team, P6Spy SQL, fitness, outage, review, and issue signals."""
     resolved_date = report_date or dt.datetime.now(KST).date().isoformat()
     head_sha = _resolve_git_head_sha(repo_root)
 
@@ -229,6 +231,57 @@ def collect_weekly_digest_data(
         "drills": outage_data.get("drills", {}) if isinstance(outage_data, dict) else {},
     }
 
+    adversarial_path = adversarial_llm_json_path or (
+        repo_root / "docs" / "reports" / "chaos-engineering" / "adversarial-llm" / "latest.json"
+    )
+    adversarial_data = _read_json_safe(adversarial_path)
+    adversarial_summary: dict[str, Any] = {
+        "available": isinstance(adversarial_data, dict),
+        "execution_status": str(adversarial_data.get("execution_status", "MISSING"))
+        if isinstance(adversarial_data, dict)
+        else "MISSING",
+        "provider": str((adversarial_data.get("provider") or {}).get("name", "none"))
+        if isinstance(adversarial_data, dict)
+        else "none",
+        "summary": adversarial_data.get("summary", {}) if isinstance(adversarial_data, dict) else {},
+        "scenarios": adversarial_data.get("scenarios", []) if isinstance(adversarial_data, dict) else [],
+        "report_sha256": str(adversarial_data.get("report_sha256", "")) if isinstance(adversarial_data, dict) else "",
+    }
+
+    sql_path = sql_telemetry_json_path or (repo_root / "docs" / "reports" / "sql-telemetry" / "latest.json")
+    sql_data = _read_json_safe(sql_path)
+    sql_telemetry_summary: dict[str, Any] = {
+        "available": isinstance(sql_data, dict),
+        "summary": sql_data.get("summary", {}) if isinstance(sql_data, dict) else {},
+        "privacy_guard": sql_data.get("privacy_guard", {}) if isinstance(sql_data, dict) else {},
+        "top_slow_templates": list(sql_data.get("top_slow_templates", []))[:5] if isinstance(sql_data, dict) else [],
+        "report_sha256": str(sql_data.get("report_sha256", "")) if isinstance(sql_data, dict) else "",
+    }
+
+    fitness_catalog = _read_json_safe(repo_root / "docs" / "specs" / "fitness-functions" / "catalog.json")
+    fitness_summary: dict[str, Any] = {
+        "available": isinstance(fitness_catalog, dict),
+        "total": 0,
+        "categories": 0,
+        "enforcement_counts": {},
+    }
+    if isinstance(fitness_catalog, dict):
+        ff_items = fitness_catalog.get("fitness_functions", [])
+        enf_counts: dict[str, int] = {}
+        if isinstance(ff_items, list):
+            for ff in ff_items:
+                if isinstance(ff, dict):
+                    enf = str(ff.get("enforcement", "unknown"))
+                    enf_counts[enf] = enf_counts.get(enf, 0) + 1
+        fitness_summary = {
+            "available": True,
+            "total": len(ff_items) if isinstance(ff_items, list) else 0,
+            "categories": len(fitness_catalog.get("categories", []))
+            if isinstance(fitness_catalog.get("categories"), list)
+            else 0,
+            "enforcement_counts": dict(sorted(enf_counts.items())),
+        }
+
     review_md = _read_text_safe(repo_root / "docs" / "reviews" / "LATEST.md")
     review_rows = _extract_markdown_table_rows(review_md)
 
@@ -251,6 +304,21 @@ def collect_weekly_digest_data(
         action_items.append("카오스 엔지니어링 스냅샷 미존재 — `python3 scripts/run_chaos_suite.py --mode fast` 실행 필요")
     if outage_summary["available"] and outage_summary["verdict"] != "PASS":
         action_items.append(f"3대 장애 복구 훈련 실패 항목 점검 필요 (`{outage_summary['verdict']}`)")
+    if adversarial_summary["available"]:
+        eligible_adv = [
+            s
+            for s in adversarial_summary.get("scenarios", [])
+            if isinstance(s, dict) and s.get("issue_eligible") is True
+        ]
+        if eligible_adv:
+            action_items.append(
+                f"LLM 적대적 카오스('이 시스템이 고장나는 순간') 고위험 미검증 가설 {len(eligible_adv)}건 추적 필요: "
+                + ", ".join(str(s.get("scenario_id", "")) for s in eligible_adv[:5])
+            )
+    if sql_telemetry_summary["available"]:
+        privacy = sql_telemetry_summary.get("privacy_guard") or {}
+        if privacy.get("sensitive_leak_count", 0) != 0:
+            action_items.append("P6Spy SQL 텔레메트리 민감정보 비노출 가드 위반 감지 — 즉시 차단 점검 필요")
     for issue in github_state.get("open_issues", []):
         labels = ", ".join(issue.get("labels", []))
         label_suffix = f" [{labels}]" if labels else ""
@@ -284,6 +352,9 @@ def collect_weekly_digest_data(
         "ops": {"verdict": ops_verdict, "rows": ops_rows},
         "verification": {"verdict": verify_verdict, "rows": verify_rows},
         "chaos": chaos_summary,
+        "adversarial_llm": adversarial_summary,
+        "sql_telemetry": sql_telemetry_summary,
+        "fitness_functions": fitness_summary,
         "outage_drills": outage_summary,
         "weekly_review": {"rows": review_rows},
         "github": github_state,
@@ -310,6 +381,22 @@ def render_weekly_digest_markdown(data: dict[str, Any]) -> str:
         (
             f"| 카오스 엔지니어링 (4대 영역) | `{data['chaos']['verdict']}` | "
             f"{data['chaos']['passed']}/{data['chaos']['total']} 통과 (모드: `{data['chaos']['mode']}`) |"
+        ),
+        (
+            f"| 주간 LLM 적대적 카오스 ('이 시스템이 고장나는 순간') | `{data['adversarial_llm']['execution_status']}` | "
+            f"근거 검증 {data['adversarial_llm']['summary'].get('grounded_count', 0)}/{data['adversarial_llm']['summary'].get('total_scenarios', 0)} · "
+            f"완화 {data['adversarial_llm']['summary'].get('mitigated_count', 0)} · "
+            f"고위험 미검증 {data['adversarial_llm']['summary'].get('issue_eligible_count', 0)}건 |"
+        ),
+        (
+            f"| P6Spy SQL 쿼리 · 4대 이상 징후 리포트 | `{'PASS' if data['sql_telemetry']['available'] else 'MISSING'}` | "
+            f"캡처 {data['sql_telemetry']['summary'].get('total_queries', 0)}건 · "
+            f"고유 템플릿 {data['sql_telemetry']['summary'].get('unique_templates', 0)}종 · "
+            f"민감정보 유출 {data['sql_telemetry']['privacy_guard'].get('sensitive_leak_count', 0)}건 |"
+        ),
+        (
+            f"| 아키텍처 피트니스 함수 단일 정본 | `{'PASS' if data['fitness_functions']['available'] else 'MISSING'}` | "
+            f"총 {data['fitness_functions']['total']}종 ({data['fitness_functions']['categories']}개 영역, 5중 근거 계보) |"
         ),
         (
             f"| 3대 장애 복구 훈련 (`Valkey·DB·WAS`) | `{data['outage_drills']['verdict']}` | "
@@ -360,6 +447,61 @@ def render_weekly_digest_markdown(data: dict[str, Any]) -> str:
     else:
         lines.append("- 카오스 엔지니어링 결과 JSON 미수집.")
 
+    lines.extend(["", "## 4-2. 주간 LLM 적대적 카오스 ('이 시스템이 고장나는 순간')", ""])
+    adv = data["adversarial_llm"]
+    if adv["available"]:
+        adv_sum = adv.get("summary") or {}
+        lines.append(
+            f"- 실행 상태: `{adv['execution_status']}` (프로바이더 `{adv['provider']}`, "
+            f"근거 검증 `{adv_sum.get('grounded_count', 0)}/{adv_sum.get('total_scenarios', 0)}`, "
+            f"환각 격리 `{adv_sum.get('ungrounded_count', 0)}`, "
+            f"완화 완료 `{adv_sum.get('mitigated_count', 0)}`, "
+            f"고위험 미검증 `{adv_sum.get('issue_eligible_count', 0)}`, "
+            f"SHA-256 `{adv['report_sha256'][:16]}`)"
+        )
+        lines.append("")
+        lines.append("| ID | 심각도 | 페르소나 | 근거 | 상태 | 제목 |")
+        lines.append("| :--- | :---: | :--- | :---: | :---: | :--- |")
+        for sc in adv.get("scenarios", [])[:12]:
+            if isinstance(sc, dict):
+                safe_title = str(sc.get("title", "")).replace("|", "\\|")
+                lines.append(
+                    f"| `{sc.get('scenario_id')}` | `{sc.get('severity')}` | `{sc.get('persona')}` | "
+                    f"`{sc.get('grounding_status')}` | `{sc.get('verification_status')}` | {safe_title} |"
+                )
+    else:
+        lines.append("- 주간 LLM 적대적 카오스 스냅샷 미수집.")
+
+    lines.extend(["", "## 4-3. P6Spy SQL 쿼리 · 4대 이상 징후 리포트 (바인딩 파라미터 비노출)", ""])
+    sql_tel = data["sql_telemetry"]
+    if sql_tel["available"]:
+        s_sum = sql_tel.get("summary") or {}
+        by_type = s_sum.get("by_query_type") or {}
+        by_anom = s_sum.get("by_anomaly_kind") or {}
+        lines.append(
+            f"- 총 캡처 SQL `{s_sum.get('total_queries', 0)}`건 (고유 템플릿 `{s_sum.get('unique_templates', 0)}`종, "
+            f"SELECT `{by_type.get('SELECT', 0)}` / CUD `{by_type.get('CUD', 0)}` / RLS_PLUMBING `{by_type.get('RLS_PLUMBING', 0)}`, "
+            f"P95 `{s_sum.get('p95_ms', 0)}ms` / 최대 `{s_sum.get('max_ms', 0)}ms`, "
+            f"민감정보 유출 `{sql_tel['privacy_guard'].get('sensitive_leak_count', 0)}`건, "
+            f"SHA-256 `{sql_tel['report_sha256'][:16]}`)"
+        )
+        if by_anom:
+            anom_text = ", ".join(f"`{k}`={v}" for k, v in sorted(by_anom.items()))
+            lines.append(f"- 4대 이상 징후 집계: {anom_text}")
+        if sql_tel.get("top_slow_templates"):
+            lines.append("")
+            lines.append("| `sqlHash` | 유형 | 호출 | 최대(ms) | 테이블 | 이상 징후 |")
+            lines.append("| :--- | :---: | ---: | ---: | :--- | :--- |")
+            for tpl in sql_tel["top_slow_templates"][:5]:
+                tbls = ", ".join(tpl.get("tables", [])) or "-"
+                anoms = ", ".join(f"{k}:{v}" for k, v in (tpl.get("anomalies") or {}).items()) or "NONE"
+                lines.append(
+                    f"| `{tpl.get('sql_hash')}` | `{tpl.get('query_type')}` | `{tpl.get('execution_count')}` | "
+                    f"`{tpl.get('max_ms')}` | `{tbls}` | `{anoms}` |"
+                )
+    else:
+        lines.append("- P6Spy SQL 텔레메트리 리포트 미수집.")
+
     lines.extend(["", "## 5. 3대 장애 복구 훈련 (`Valkey · PostgreSQL 18 · WAS`)", ""])
     if data["outage_drills"]["available"]:
         lines.append("| 장애 대상 | 통과 여부 | 핵심 복구 지표 |")
@@ -377,7 +519,15 @@ def render_weekly_digest_markdown(data: dict[str, Any]) -> str:
     else:
         lines.append("- 3대 장애 훈련 결과 미수집.")
 
-    lines.extend(["", "## 6. 품질 · 보안 기계 검증 실측 (`VERIFICATION_REPORT`)", ""])
+    lines.extend(["", "## 6. 품질 · 보안 기계 검증 실측 (`VERIFICATION_REPORT`) 및 피트니스 함수 정본", ""])
+    ff_info = data["fitness_functions"]
+    if ff_info["available"]:
+        enf_str = ", ".join(f"`{k}`={v}" for k, v in sorted(ff_info["enforcement_counts"].items()))
+        lines.append(
+            f"- **아키텍처 피트니스 함수 단일 정본 (`docs/specs/fitness-functions/README.md`)**: "
+            f"총 `{ff_info['total']}`종 (`{ff_info['categories']}`개 영역, 집행 분포: {enf_str})"
+        )
+        lines.append("")
     if data["verification"]["rows"]:
         lines.append("| 검증 항목 | 판정 | 기계 추출 실측 수치 |")
         lines.append("| :--- | :---: | :--- |")
@@ -477,6 +627,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parent.parent)
     parser.add_argument("--repo-slug", type=str, default=DEFAULT_REPO_SLUG)
     parser.add_argument("--chaos-json", type=Path, default=None, help="Optional fresh chaos latest.json path")
+    parser.add_argument("--adversarial-llm-json", type=Path, default=None, help="Optional adversarial LLM latest.json path")
+    parser.add_argument("--sql-telemetry-json", type=Path, default=None, help="Optional P6Spy SQL telemetry latest.json path")
     parser.add_argument("--issues-json", type=Path, default=None, help="Optional pre-fetched GitHub issues/alerts JSON")
     parser.add_argument("--report-date", type=str, default=None, help="Override KST date (YYYY-MM-DD)")
     parser.add_argument("--output-md", type=Path, required=True, help="Output consolidated Markdown path")
@@ -492,6 +644,8 @@ def main(argv: list[str] | None = None) -> int:
         args.repo_root.resolve(),
         repo_slug=args.repo_slug,
         chaos_json_path=args.chaos_json,
+        adversarial_llm_json_path=args.adversarial_llm_json,
+        sql_telemetry_json_path=args.sql_telemetry_json,
         issues_snapshot_path=args.issues_json,
         report_date=args.report_date,
     )
