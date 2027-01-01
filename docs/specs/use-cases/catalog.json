@@ -767,6 +767,7 @@
         "synthetic-traffic.yml",
         "ab-guardrail-watchdog.yml",
         "weekly-ops-report.yml",
+        "weekly-adversarial-llm-chaos.yml",
         "weekly-email-digest.yml"
       ],
       "frontend_routes": [],
