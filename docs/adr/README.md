@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2027-01-01'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # Architecture Decision Records (아키텍처 결정 기록, `docs/adr/`)
@@ -36,7 +36,7 @@ updated_date: '2027-01-01'
 | `0013` | [GitHub Pages 교안·코드 엄격 동기화 CI 게이트 및 `docs/` 분리 규약](0013-strict-github-pages-sync-and-living-reference-doc-separation.md) | 문서 · CI | 채택 | `build_site.py --check --strict`, `index.html` 34종 자동 동기화, `docs/specs`·`docs/reference`·`references` 3중 분리 |
 | `0014` | [Google Cloud Pub/Sub 원시 웹훅 내구 버퍼(A안) 및 3대 장애 훈련](0014-pubsub-raw-webhook-durable-buffer-and-outage-drills.md) | 회복성 · 수집 | 채택 | 엣지 원문 바이트 Pub/Sub 선적재(`$0.00/월`, 7일 보존, 5회 DLT) 및 Valkey·DB·WAS 강제 종료 0건 유실 실측 |
 | `0015` | [제로트러스트 SAST · OWASP 적대적 보안 스위트 및 이중 키 무중단 회전](0015-zero-trust-sast-owasp-adversarial-suite-and-dual-key-rotation.md) | 보안 · 감사 | 채택 | `CodeQL`, `OWASP Top 10` 적대적 스위트, Pub/Sub `google_oidc` 기본 차단, `LogSanitizer`(CWE-117), 이중 `HMAC` 회전 |
-| `0016` | [정형 검증(`Z3`·`TLA+`) 및 4대 영역 카오스 엔지니어링 · 주간 LLM 적대적 분석](0016-formal-verification-and-four-domain-chaos-engineering.md) | 정형 · 카오스 | 채택 | `Z3` 10불변식·`TLA+` 2프로토콜 전수 탐색, `Chaos Toolkit` 4대 영역 20시나리오, 주간 다중 LLM 적대적 카오스·환각 격리 |
+| `0016` | [Z3 SMT 코드 추출 정형 검증, 4대 영역 카오스 엔지니어링 · 주간 LLM 적대적 분석](0016-formal-verification-and-four-domain-chaos-engineering.md) | 정형 · 카오스 | 채택 | `Z3` 10불변식 코드 추출 증명, `Chaos Toolkit` 4대 영역 20시나리오, 주간 다중 LLM 적대적 카오스·환각 격리 |
 | `0017` | [런타임 동시성 수렴 · 무중단 온라인 인덱스 및 계약/예산 게이트](0017-runtime-concurrency-convergence-online-index-and-contract-budget-gates.md) | 동시성 · 성능 | 채택 | 전역 잠금 순서(AB-BA 교착 차단), 역순 `ORDER_CANCELLED` 수렴, `V23` `CONCURRENTLY`·`EXPLAIN` 게이트, OpenAPI 호환·번들/CWV 예산 |
 | `0018` | [코드 단일 정본(SSOT) 동반 갱신 · 피트니스 역방향 커버리지 · P6Spy SQL 관측 및 주간 통합 메일](0018-code-as-ssot-cochange-fitness-reverse-coverage-and-weekly-digest.md) | 거버넌스 · 관측 | 채택 | PR 동반 갱신·중복 차단, 유즈케이스/피트니스 100% 역방향 커버리지, 바인딩 비노출 `P6Spy` SQL 리포팅·LLM SQL 감사, 주간 단일 파일 메일 |
 

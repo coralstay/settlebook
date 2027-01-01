@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # 04. 지속적 통합(CI) · 보안 · 품질 검증 (`settlebook`)
@@ -481,7 +481,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 - **분류 · 역할**: `속성 기반 · 상태 머신 · 메타모픽 테스트` — 무작위 주문·수수료·할인·부분 환불 입력 생성, ActionChain 상태 머신 참조 모델 대조, 메타모픽 관계(MR-1~6) 및 자동 반례 축소(Shrinking) 검증
 - **왜 사용했는가 (Why)**: 예시 몇 건으로는 놓치는 경계값·반올림 1원 누수·상태 전이 순열·합계 상쇄 오류를 수천 건 무작위 생성과 자동 축소로 반증하기 위해 채택했다.
 - **어떻게 동작하는가 (How)**: jqwik(집합론·ActionChain·메타모픽·독립 차분 오라클)과 QuickTheories(PITest 호환 L1 속성)를 고정 시드로 매 PR 실행한다.
-- **한계 · 대가 (Limit)**: 확률적 탐색이므로 고정 시드 외 전체 상태 공간 완전 증명은 Z3 SMT와 TLA+ 모델 체킹이 보완한다.
+- **한계 · 대가 (Limit)**: 확률적 탐색이므로 고정 시드 외 정책·경계 조건의 전수 기호 증명은 Z3 SMT 검증기가 보완한다.
 - **공식 문서 루트**: [https://jqwik.net/](https://jqwik.net/)
 - **오픈소스 저장소 (고정 기준 `quicktheories-parent-0.25`)**: [https://github.com/quicktheories/QuickTheories](https://github.com/quicktheories/QuickTheories)
 
