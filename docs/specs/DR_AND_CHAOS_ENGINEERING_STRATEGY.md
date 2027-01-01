@@ -15,7 +15,9 @@ updated_date: '2027-01-01'
 <!-- [확인] python3 scripts/run_chaos_suite.py --check, python3 scripts/run_chaos_suite.py --mode fast, python3 -m unittest scripts/test_chaos_suite.py -v 및 ./backend/gradlew -p backend :settlebook-api:test --tests '*ChaosFailurePacketAndRulesetIntegrationTest*'로 검증한다. -->
 <!-- [한계] 실제 상용 트래픽(prod) 대상 쓰기 장애 주입은 위험 범위 가드(prod_write_forbidden=true)로 원천 차단하며, 격리된 로컬 Docker·Testcontainers·에뮬레이터·CI 환경에서 실행하고 상용 환경은 읽기 전용 프로브와 카나리 1% 자동 롤백으로 검증한다. -->
 
-> 상위 색인: [`docs/specs/README.md`](README.md) · 1차 공식 표준 로컬 스냅샷: [`references/docs/chaos-engineering/`](../../references/docs/chaos-engineering/) · 실험 정본: [`docs/specs/chaos/experiments.json`](chaos/experiments.json) · 최신 실측 리포트: [`docs/reports/chaos-engineering/CHAOS_REPORT.md`](../reports/chaos-engineering/CHAOS_REPORT.md)
+> 상위 색인: [`docs/specs/README.md`](README.md) · 개념·산업 사례·도구 생태계 참고 가이드: [`docs/reference/CHAOS_ENGINEERING_CONCEPTS_CASES_AND_TOOLS.md`](../reference/CHAOS_ENGINEERING_CONCEPTS_CASES_AND_TOOLS.md) · 1차 공식 표준 로컬 스냅샷: [`references/docs/chaos-engineering/`](../../references/docs/chaos-engineering/) · 실험 정본: [`docs/specs/chaos/experiments.json`](chaos/experiments.json) · 최신 실측 리포트: [`docs/reports/chaos-engineering/CHAOS_REPORT.md`](../reports/chaos-engineering/CHAOS_REPORT.md)
+
+> **역할 구분**: 아래 [`experiments.json`](chaos/experiments.json) 20종 목록은 이미 발견·설계된 핵심 실패 경로의 재발을 차단하는 **Fault Injection Regression Baseline (결함 주입 회귀 안전망)** 이다. 아직 모르는 시스템 약점을 찾는 본래 의미의 카오스 실험(Chaos Experimentation)은 격리 실프로세스 강제 중단 훈련([`scripts/run_outage_resilience_drills.py`](../../scripts/run_outage_resilience_drills.py)), 상용 카나리 `1%` 대조군/실험군 비교([`canary-watchdog.yml`](../../.github/workflows/canary-watchdog.yml)), 주간 적대적 가설 탐색([`scripts/run_llm_adversarial_chaos.py`](../../scripts/run_llm_adversarial_chaos.py))으로 수행하며, 새로 반증된 약점을 수정한 뒤 이 회귀 안전망에 편입한다.
 
 ---
 

@@ -11,7 +11,7 @@ updated_date: '2027-01-01'
 # 프로젝트 표준 · 계약 · 규제 · 로드맵 참고 문서 (`docs/reference/`)
 
 <!-- [왜] 프로젝트가 직접 집필한 SLA/SLO 계약, SRE 운영 표준, SaaS 규제 준수 추적표, 15대 전략 로드맵은 일반 기능 커밋마다 매번 수정되는 코드 연동 명세(docs/specs/)가 아니며, 외부에서 수집·미러링한 1차 원문(references/)과도 성격이 다르므로 별도 디렉터리로 경계를 고정한다. -->
-<!-- [동작] 프로젝트 표준·참고 문서 4종과 루트 references/(도서·외부 공식 문서 209건 스냅샷·오픈소스 미러)의 역할 분담 표를 제공한다. -->
+<!-- [동작] 프로젝트 표준·참고 문서 5종과 루트 references/(도서·외부 공식 문서 209건 스냅샷·오픈소스 미러)의 역할 분담 표를 제공한다. -->
 <!-- [확인] ~/githubs/bin/docsync check --strict ., scripts/build_site.py --check --strict --json, scripts/test_pipeline_and_reports.py로 검증한다. -->
 <!-- [한계] 본 디렉터리의 로드맵 항목이 실제 코드·테스트로 승격되면 상세 명세는 docs/specs/에, 아키텍처 결정은 docs/adr/에 기록한다. -->
 
@@ -33,3 +33,4 @@ updated_date: '2027-01-01'
 | [사이트 신뢰성 공학(SRE) 운영 기준 명세서](SRE_OPERATIONS_STANDARD.md) | Google SRE·Cloud Architecture Framework·DORA 기반 4대 황금 신호·`99.5%` SLO·오류 예산·배포 동결·보존 주기·PITR 훈련·상용 전환 기준 | [주간 운영 리포트](../ops-reports/OPS_REPORT.md) · [장애 대응 런북](../runbooks/incident-response.md) |
 | [SaaS B2B 납품 계약·보안·개인정보보호·KISA 규제 준수 명세서](SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) | 개인정보 보호법·안전성 확보조치 기준(제2026-9호)·클라우드컴퓨팅법·KISA 가이드라인·ISMS-P·CSAP·상법/세법 1:1 추적표 | [OWASP 보안 감사 리포트](../security/owasp-audit-report.md) · [ADR-0010](../adr/0010-realtime-jwt-revocation-and-fail-closed-runtime-proxy.md) |
 | [전 계층 시스템 아키텍처 전략 로드맵](SYSTEM_STRATEGIES_ROADMAP.md) | `L1~L6` 횡단 15대 시스템 전략의 적용 현황(Cycle 1~6, PR `#106`~`#108`, 7단계 반영)과 잔여 백로그 | [캐싱 전략](../specs/CACHING_STRATEGY.md) · [ADR 전체 목록](../adr/README.md) |
+| [카오스 엔지니어링 개념 · 산업 사례 · 도구 생태계 참고 가이드](CHAOS_ENGINEERING_CONCEPTS_CASES_AND_TOOLS.md) | `Principles of Chaos Engineering` 본래 개념, 결함 주입 회귀 테스트와의 구분, 6대 기업 사례(Amazon GameDay·Netflix FIT/ChAP·Google DiRT·Shopify Toxiproxy·Jepsen·EU DORA), 6계층 10종 도구 비교 및 Settlebook 적용 경계 | [재해 복구·카오스 전략 명세](../specs/DR_AND_CHAOS_ENGINEERING_STRATEGY.md) · [카오스 1차 원문](../../references/docs/chaos-engineering/) |
