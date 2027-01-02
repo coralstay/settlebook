@@ -79,10 +79,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Checkout pinned progressive delivery engine (coralstay/canary-rollout-lab)
+      - name: Checkout pinned progressive delivery engine (coralstay/cli-canary-rollout-cloudrun-deployer)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: coralstay/canary-rollout-lab
+          repository: coralstay/cli-canary-rollout-cloudrun-deployer
           ref: b73134a3b33b05c851a753819d54fab9f0aafac5
           path: .rollout-engine
 
@@ -135,10 +135,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Checkout pinned progressive delivery engine (coralstay/canary-rollout-lab)
+      - name: Checkout pinned progressive delivery engine (coralstay/cli-canary-rollout-cloudrun-deployer)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: coralstay/canary-rollout-lab
+          repository: coralstay/cli-canary-rollout-cloudrun-deployer
           ref: b73134a3b33b05c851a753819d54fab9f0aafac5
           path: .rollout-engine
 
@@ -316,10 +316,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Checkout pinned progressive delivery engine (coralstay/canary-rollout-lab)
+      - name: Checkout pinned progressive delivery engine (coralstay/cli-canary-rollout-cloudrun-deployer)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: coralstay/canary-rollout-lab
+          repository: coralstay/cli-canary-rollout-cloudrun-deployer
           ref: b73134a3b33b05c851a753819d54fab9f0aafac5
           path: .rollout-engine
 
