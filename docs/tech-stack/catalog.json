@@ -2299,8 +2299,8 @@
       "version": "pinned SHA b73134a3b33b",
       "category": "점진적 배포 · 자동 롤백 · SQL 마이그레이션 가드",
       "role": "3계층 순차 카나리(1→5→25→50→100%), 30분 감시 자동 롤백, 10초 비상 수동 롤백, 파괴적 SQL 차단(S05/S06)",
-      "official_doc_root": "https://github.com/coralstay/canary-rollout-lab",
-      "oss_repo": "https://github.com/coralstay/canary-rollout-lab",
+      "official_doc_root": "https://github.com/coralstay/cli-canary-rollout-cloudrun-deployer",
+      "oss_repo": "https://github.com/coralstay/cli-canary-rollout-cloudrun-deployer",
       "oss_ref": "b73134a3b33b05c851a753819d54fab9f0aafac5",
       "used_in": [
         {
@@ -2323,38 +2323,38 @@
       "official_doc_topics": [
         {
           "topic": "14대 점진적 배포 시나리오 단일 정본 (canary-rollout-lab)",
-          "url": "https://github.com/coralstay/canary-rollout-lab/blob/b73134a3b33b05c851a753819d54fab9f0aafac5/README.md",
+          "url": "https://github.com/coralstay/cli-canary-rollout-cloudrun-deployer/blob/b73134a3b33b05c851a753819d54fab9f0aafac5/README.md",
           "principle": "S01 맹목 승격 차단·S05 파괴적 SQL 차단·S07 계층 순차 승격·S11 자동 롤백·S14 불변 다이제스트"
         }
       ],
       "oss_traces": [
         {
           "label": "카나리 롤아웃 엔진 (canary_rollout.py)",
-          "url": "https://github.com/coralstay/canary-rollout-lab/blob/b73134a3b33b05c851a753819d54fab9f0aafac5/engine/canary_rollout.py#L396-L490",
+          "url": "https://github.com/coralstay/cli-canary-rollout-cloudrun-deployer/blob/b73134a3b33b05c851a753819d54fab9f0aafac5/engine/canary_rollout.py#L396-L490",
           "principle": "매니페스트 검증·0% 합성 프로브·트래픽 분할·Cloud Monitoring 비교 자동 롤백 로직"
         },
         {
           "label": "SQL 마이그레이션 안전성 가드 (sql_migration_guard.py)",
-          "url": "https://github.com/coralstay/canary-rollout-lab/blob/b73134a3b33b05c851a753819d54fab9f0aafac5/engine/sql_migration_guard.py#L136-L199",
+          "url": "https://github.com/coralstay/cli-canary-rollout-cloudrun-deployer/blob/b73134a3b33b05c851a753819d54fab9f0aafac5/engine/sql_migration_guard.py#L136-L199",
           "principle": "주석을 제거한 SQL에서 DROP/ALTER 파괴적 DDL(S05)과 Flyway *:future 누락(S06)을 정적 차단"
         }
       ],
       "pinned_ref_sources": [
         {
           "path": ".github/workflows/ci.yml",
-          "pattern": "repository:\\s*coralstay/canary-rollout-lab\\s*\\n\\s*ref:\\s*([0-9a-f]{40})"
+          "pattern": "repository:\\s*coralstay/cli-canary-rollout-cloudrun-deployer\\s*\\n\\s*ref:\\s*([0-9a-f]{40})"
         },
         {
           "path": ".github/workflows/deploy-cloudrun.yml",
-          "pattern": "repository:\\s*coralstay/canary-rollout-lab\\s*\\n\\s*ref:\\s*([0-9a-f]{40})"
+          "pattern": "repository:\\s*coralstay/cli-canary-rollout-cloudrun-deployer\\s*\\n\\s*ref:\\s*([0-9a-f]{40})"
         },
         {
           "path": ".github/workflows/rollout-control.yml",
-          "pattern": "repository:\\s*coralstay/canary-rollout-lab\\s*\\n\\s*ref:\\s*([0-9a-f]{40})"
+          "pattern": "repository:\\s*coralstay/cli-canary-rollout-cloudrun-deployer\\s*\\n\\s*ref:\\s*([0-9a-f]{40})"
         },
         {
           "path": ".github/workflows/canary-watchdog.yml",
-          "pattern": "repository:\\s*coralstay/canary-rollout-lab\\s*\\n\\s*ref:\\s*([0-9a-f]{40})"
+          "pattern": "repository:\\s*coralstay/cli-canary-rollout-cloudrun-deployer\\s*\\n\\s*ref:\\s*([0-9a-f]{40})"
         }
       ],
       "why": "1%->5%->25%->50%->100% 점진적 카나리 승격, 30분 자동 롤백, 10초 비상 롤백, 파괴적 SQL 차단(S05/S06)을 검증된 외부 고정 커밋 엔진으로 표준화하기 위해 채택했다.",
@@ -2851,8 +2851,8 @@
       "version": "pinned SHA e3b8c121f6a4",
       "category": "문서·코드 헤더 및 4절 주석 계약 린터 (CI · pre-commit)",
       "role": "모든 파일의 YAML 헤더와 소스·테스트 파일의 [왜][동작][확인][한계] 4절 주석을 커밋·CI에서 엄격 강제",
-      "official_doc_root": "https://github.com/coralstay/source-header",
-      "oss_repo": "https://github.com/coralstay/source-header",
+      "official_doc_root": "https://github.com/coralstay/cli-source-header-file-linter",
+      "oss_repo": "https://github.com/coralstay/cli-source-header-file-linter",
       "oss_ref": "e3b8c121f6a47f93b2f4fe8f9902bd37998b4c17",
       "used_in": [
         {
@@ -2871,14 +2871,14 @@
       "official_doc_topics": [
         {
           "topic": "source-header 4절 주석 및 헤더 규격",
-          "url": "https://github.com/coralstay/source-header/blob/e3b8c121f6a47f93b2f4fe8f9902bd37998b4c17/README.md",
+          "url": "https://github.com/coralstay/cli-source-header-file-linter/blob/e3b8c121f6a47f93b2f4fe8f9902bd37998b4c17/README.md",
           "principle": "파일 목적·입출력·검증 근거·한계를 코드와 같은 파일 상단에 고정해 문서-코드 괴리 차단"
         }
       ],
       "oss_traces": [
         {
           "label": "source-header.py 설정 로더 및 린트 엔진",
-          "url": "https://github.com/coralstay/source-header/blob/e3b8c121f6a47f93b2f4fe8f9902bd37998b4c17/source-header.py#L172-L202",
+          "url": "https://github.com/coralstay/cli-source-header-file-linter/blob/e3b8c121f6a47f93b2f4fe8f9902bd37998b4c17/source-header.py#L172-L202",
           "principle": "워크스페이스 규칙을 로드해 YAML 메타데이터·필수 4절·줄 끝 노트 표식을 검사"
         }
       ],
@@ -2899,8 +2899,8 @@
       "version": "v2.1.0 (pinned SHA 47be8c12ca58)",
       "category": "오프라인 결정론적 문서일치·프로젝트 문서 매트릭스·README 규격·슬롯·SVG 배지 (CI · 로컬 CLI)",
       "role": "프로젝트 유형별 필수 문서 매트릭스·통일 5절 README 가독성 규격 검증, 원시 산출물 재파싱 기반 facts.v1.json 생성, README 마커 슬롯 자동 주입 및 오프라인 WCAG SVG 배지 생성",
-      "official_doc_root": "https://github.com/coralstay/docsync",
-      "oss_repo": "https://github.com/coralstay/docsync",
+      "official_doc_root": "https://github.com/coralstay/cli-docsync-doc-integrity",
+      "oss_repo": "https://github.com/coralstay/cli-docsync-doc-integrity",
       "oss_ref": "47be8c12ca582a654ded95ce8c245c7c123c51ec",
       "used_in": [
         {
@@ -2927,45 +2927,45 @@
       "official_doc_topics": [
         {
           "topic": "docsync 표준 문서 포맷 명세 v2 (유형별 필수 문서 매트릭스 · README 5단 요약 및 통일 5절 규격)",
-          "url": "https://github.com/coralstay/docsync/blob/47be8c12ca582a654ded95ce8c245c7c123c51ec/docs/DOCUMENT_FORMAT_SPEC.md",
+          "url": "https://github.com/coralstay/cli-docsync-doc-integrity/blob/47be8c12ca582a654ded95ce8c245c7c123c51ec/docs/DOCUMENT_FORMAT_SPEC.md",
           "principle": "7개 프로젝트 유형 필수 문서 역할 매트릭스, 5단 요약·통일 5절·220줄 상한 README 규격 및 원시 산출물 전용 facts.v1.json을 정본으로 정의"
         },
         {
           "topic": "docsync 생성 산출물 CC0-1.0 라이선스 예외 부여 및 프로세스 외 격리 규격",
-          "url": "https://github.com/coralstay/docsync/blob/47be8c12ca582a654ded95ce8c245c7c123c51ec/LICENSE-OUTPUT-GRANT.md",
+          "url": "https://github.com/coralstay/cli-docsync-doc-integrity/blob/47be8c12ca582a654ded95ce8c245c7c123c51ec/LICENSE-OUTPUT-GRANT.md",
           "principle": "AGPL-3.0-only 엔진 본체와 별개로 생성 JSON·마크다운·SVG·워크플로 호출 조각을 CC0-1.0으로 개방해 Apache-2.0 저장소와 프로세스 외 격리 실행"
         }
       ],
       "oss_traces": [
         {
           "label": "docsync_core/commands.py::run_sync 오프라인 동기화 오케스트레이터",
-          "url": "https://github.com/coralstay/docsync/blob/47be8c12ca582a654ded95ce8c245c7c123c51ec/docsync_core/commands.py#L145-L182",
+          "url": "https://github.com/coralstay/cli-docsync-doc-integrity/blob/47be8c12ca582a654ded95ce8c245c7c123c51ec/docsync_core/commands.py#L145-L182",
           "principle": "원시 XML/JSON 파싱 결과를 facts.v1.json·VERIFICATION.md·슬롯·SVG 배지로 결정론적 렌더링하고 문서 매트릭스·README 규격을 검증"
         },
         {
           "label": "docsync_core/commands.py::run_check 오프라인 무결성·슬롯·문서 규격 검증기",
-          "url": "https://github.com/coralstay/docsync/blob/47be8c12ca582a654ded95ce8c245c7c123c51ec/docsync_core/commands.py#L198-L226",
+          "url": "https://github.com/coralstay/cli-docsync-doc-integrity/blob/47be8c12ca582a654ded95ce8c245c7c123c51ec/docsync_core/commands.py#L198-L226",
           "principle": "원시 파일 재파싱 무결성·본문 1:1 일치·슬롯·배지·프로젝트 문서 매트릭스·README 가독성 규격을 오프라인으로 검증"
         }
       ],
       "tracks": {
         "actions": [
-          "coralstay/docsync/actions/check",
-          "coralstay/docsync/actions/sync"
+          "coralstay/cli-docsync-doc-integrity/actions/check",
+          "coralstay/cli-docsync-doc-integrity/actions/sync"
         ]
       },
       "pinned_ref_sources": [
         {
           "path": ".github/workflows/ci.yml",
-          "pattern": "coralstay/docsync/actions/check@([0-9a-f]{40})"
+          "pattern": "coralstay/cli-docsync-doc-integrity/actions/check@([0-9a-f]{40})"
         },
         {
           "path": ".github/workflows/weekly-report.yml",
-          "pattern": "coralstay/docsync/actions/sync@([0-9a-f]{40})"
+          "pattern": "coralstay/cli-docsync-doc-integrity/actions/sync@([0-9a-f]{40})"
         },
         {
           "path": ".github/workflows/weekly-ops-report.yml",
-          "pattern": "coralstay/docsync/actions/sync@([0-9a-f]{40})"
+          "pattern": "coralstay/cli-docsync-doc-integrity/actions/sync@([0-9a-f]{40})"
         }
       ],
       "why": "README·GUIDE·배지의 테스트 수·커버리지·변이 점수가 코드와 어긋나는 문서 거짓말을 원천 차단하기 위해 채택했다.",

@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 ZERO_SHA = "0" * 40
-GITLEAKS_FALLBACK = Path.home() / "githubs" / "bin" / "gitleaks"
+GITLEAKS_FALLBACK = Path.home() / "githubs" / "hub-bin" / "gitleaks"
 FORBIDDEN_PATH_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"^references/(?:books|official-docs|oss-src)/"),
     re.compile(r"(?:^|/)\.env(?:\.(?!example$).+)?$"),
@@ -160,7 +160,7 @@ def main(argv: list[str] | None = None, stdin_lines: list[str] | None = None) ->
     if gitleaks_bin is None:
         sys.stderr.write(
             "[pre-push] BLOCKED: gitleaks를 찾지 못해 공개 저장소 푸시를 차단합니다(fail-closed). "
-            "~/githubs/bin을 PATH에 두거나 GITLEAKS_BIN을 지정하세요.\n"
+            "~/githubs/hub-bin을 PATH에 두거나 GITLEAKS_BIN을 지정하세요.\n"
         )
         return 1
 

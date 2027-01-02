@@ -330,8 +330,8 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 - **왜 사용했는가 (Why)**: 1%->5%->25%->50%->100% 점진적 카나리 승격, 30분 자동 롤백, 10초 비상 롤백, 파괴적 SQL 차단(S05/S06)을 검증된 외부 고정 커밋 엔진으로 표준화하기 위해 채택했다.
 - **어떻게 동작하는가 (How)**: 40자 커밋 SHA로 고정 체크아웃해 deploy/rollout.json 임계치(최소 표본 15/10, 오류율 2%, p95 4s)와 SQL 마이그레이션 가드를 집행한다.
 - **한계 · 대가 (Limit)**: 표본이 부족한 저트래픽 시간대에는 synthetic-traffic.yml(canary-fill)로 대조군·카나리 동등 예열이 필요하다.
-- **공식 문서 루트**: [https://github.com/coralstay/canary-rollout-lab](https://github.com/coralstay/canary-rollout-lab)
-- **오픈소스 저장소 (고정 기준 `b73134a3b33b05c851a753819d54fab9f0aafac5`)**: [https://github.com/coralstay/canary-rollout-lab](https://github.com/coralstay/canary-rollout-lab)
+- **공식 문서 루트**: [https://github.com/coralstay/cli-canary-rollout-cloudrun-deployer](https://github.com/coralstay/cli-canary-rollout-cloudrun-deployer)
+- **오픈소스 저장소 (고정 기준 `b73134a3b33b05c851a753819d54fab9f0aafac5`)**: [https://github.com/coralstay/cli-canary-rollout-cloudrun-deployer](https://github.com/coralstay/cli-canary-rollout-cloudrun-deployer)
 
 ### 우리 저장소 사용 위치
 
@@ -346,14 +346,14 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 
 | 세부 기술 · 개념 | 공식 문서 절 링크 | 동작 원리 및 적용 포인트 |
 | :--- | :--- | :--- |
-| **14대 점진적 배포 시나리오 단일 정본 (canary-rollout-lab)** | [바로가기](https://github.com/coralstay/canary-rollout-lab/blob/b73134a3b33b05c851a753819d54fab9f0aafac5/README.md) | S01 맹목 승격 차단·S05 파괴적 SQL 차단·S07 계층 순차 승격·S11 자동 롤백·S14 불변 다이제스트 |
+| **14대 점진적 배포 시나리오 단일 정본 (canary-rollout-lab)** | [바로가기](https://github.com/coralstay/cli-canary-rollout-cloudrun-deployer/blob/b73134a3b33b05c851a753819d54fab9f0aafac5/README.md) | S01 맹목 승격 차단·S05 파괴적 SQL 차단·S07 계층 순차 승격·S11 자동 롤백·S14 불변 다이제스트 |
 
 ### 오픈소스 구현 원리 · 예시 추적
 
 | 추적 대상 | 고정 퍼머링크 (태그 / 커밋 해시) | 원리 및 코드 포인트 |
 | :--- | :--- | :--- |
-| **카나리 롤아웃 엔진 (canary_rollout.py)** | [소스 코드 보기](https://github.com/coralstay/canary-rollout-lab/blob/b73134a3b33b05c851a753819d54fab9f0aafac5/engine/canary_rollout.py#L396-L490) | 매니페스트 검증·0% 합성 프로브·트래픽 분할·Cloud Monitoring 비교 자동 롤백 로직 |
-| **SQL 마이그레이션 안전성 가드 (sql_migration_guard.py)** | [소스 코드 보기](https://github.com/coralstay/canary-rollout-lab/blob/b73134a3b33b05c851a753819d54fab9f0aafac5/engine/sql_migration_guard.py#L136-L199) | 주석을 제거한 SQL에서 DROP/ALTER 파괴적 DDL(S05)과 Flyway *:future 누락(S06)을 정적 차단 |
+| **카나리 롤아웃 엔진 (canary_rollout.py)** | [소스 코드 보기](https://github.com/coralstay/cli-canary-rollout-cloudrun-deployer/blob/b73134a3b33b05c851a753819d54fab9f0aafac5/engine/canary_rollout.py#L396-L490) | 매니페스트 검증·0% 합성 프로브·트래픽 분할·Cloud Monitoring 비교 자동 롤백 로직 |
+| **SQL 마이그레이션 안전성 가드 (sql_migration_guard.py)** | [소스 코드 보기](https://github.com/coralstay/cli-canary-rollout-cloudrun-deployer/blob/b73134a3b33b05c851a753819d54fab9f0aafac5/engine/sql_migration_guard.py#L136-L199) | 주석을 제거한 SQL에서 DROP/ALTER 파괴적 DDL(S05)과 Flyway *:future 누락(S06)을 정적 차단 |
 
 ---
 
