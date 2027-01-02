@@ -133,7 +133,7 @@ OpenTelemetry, Micrometer, Prometheus 기반 분산 추적·비즈니스 지표�
 | [`backend/settlebook-api/src/main/java/com/settlebook/api/config/SettlebookP6SpyJdbcEventListener.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/config/SettlebookP6SpyJdbcEventListener.java) | statementInformation.getSql()(플레이스홀더 ? 원형)만 수집하고 getSqlWithValues() 전면 차단 |
 | [`backend/settlebook-api/src/main/java/com/settlebook/api/config/P6SpySqlNormalizer.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/config/P6SpySqlNormalizer.java) | 리터럴 '[REDACTED]' 치환·CWE-117 정제·RLS_PLUMBING/DDL/CUD/SELECT 분류·위험 패턴 탐지 |
 | [`backend/settlebook-api/src/main/java/com/settlebook/api/config/P6SpySqlTelemetryRegistry.java`](../../backend/settlebook-api/src/main/java/com/settlebook/api/config/P6SpySqlTelemetryRegistry.java) | 4대 이상 징후 판정·Micrometer 카운터·P6SPY_SQL_ANOMALY JSONL 출력 및 리포트 JSONL 내보내기 |
-| [`scripts/generate_sql_telemetry_report.py`](../../scripts/generate_sql_telemetry_report.py) | 파라미터 비노출 JSONL 집계·민감정보 유출 차단·SHA-256 봉인 SQL 리포트(latest.json · SQL_QUERY_REPORT.md) 생성 |
+| [`scripts/reports/generate_sql_telemetry_report.py`](../../scripts/reports/generate_sql_telemetry_report.py) | 파라미터 비노출 JSONL 집계·민감정보 유출 차단·SHA-256 봉인 SQL 리포트(latest.json · SQL_QUERY_REPORT.md) 생성 |
 
 ### 공식 문서 세부 기술 절
 

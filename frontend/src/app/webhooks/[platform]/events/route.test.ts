@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-28'
-// updated_date: '2027-01-01'
+// updated_date: '2027-01-02'
 // ---
 // [왜] settlebook-api나 PostgreSQL 장애 중 외부 웹훅이 /webhooks/{platform}/events로 유입될 때
 //   202 Accepted(BUFFERED), 401(누락 헤더), 503(Retry-After: 2, Pub/Sub 실패 시 Fail-Closed) 계약을 고정한다.
 // [동작] publishRawWebhookEnvelope를 모의해 정상 적재, 헤더 누락 차단, 브로커 장애 503 반환을 검증한다.
 // [확인] npm --prefix frontend run test -- src/app/webhooks/[platform]/events/route.test.ts로 검증한다.
-// [한계] 실제 Pub/Sub 에뮬레이터 및 백엔드 소비 드레인은 scripts/run_outage_resilience_drills.py에서 통합 검증한다.
+// [한계] 실제 Pub/Sub 에뮬레이터 및 백엔드 소비 드레인은 scripts/verification/run_outage_resilience_drills.py에서 통합 검증한다.
 
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

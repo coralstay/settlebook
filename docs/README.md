@@ -12,7 +12,7 @@ updated_date: '2027-01-02'
 
 <!-- [왜] web_service 유형의 문서를 ① 코드 연동 문서, ② 기계 실측·운영·사건 기록, ③ 프로젝트 표준 참고 문서(docs/reference/), ④ 외부 1차 원문(references/)으로 물리 분리하고, 각 하위 폴더 색인과의 중복 표를 없앤 단일 진입점을 제공한다. -->
 <!-- [동작] docsync v2 역할 매핑 문서 12종과 각 하위 허브(specs/·adr/·anatomy/·runbooks/·security/·tech-stack/·reference/·reports/) 링크를 중복 없이 연결하며, docs/ 루트에는 웹 자산과 README.md·GUIDE.md만 둔다. -->
-<!-- [확인] ~/githubs/bin/docsync check --strict ., scripts/doc_dedup_guard.py --check 및 scripts/build_site.py --check --strict --json(UNCLASSIFIED_ROOT_DOC 포함)으로 검증한다. -->
+<!-- [확인] ~/githubs/bin/docsync check --strict ., scripts/docs/doc_dedup_guard.py --check 및 scripts/docs/build_site.py --check --strict --json(UNCLASSIFIED_ROOT_DOC 포함)으로 검증한다. -->
 <!-- [한계] 개별 ADR 18건, 명세 9종, 참고 문서 5종의 상세 목록은 각 폴더 README를 단일 정본으로 위임한다. -->
 
 > 저장소 대문: [`README.md`](../README.md) · 업무별 시작 안내서: [`START_HERE.md`](../START_HERE.md) · 비용·실측·운영 명령 가이드: [`GUIDE.md`](GUIDE.md) · 정적 웹 쇼케이스: [GitHub Pages](https://coralstay.github.io/settlebook/)

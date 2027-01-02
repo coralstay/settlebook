@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-24'
-// updated_date: '2026-12-25'
+// updated_date: '2027-01-02'
 // ---
 // [왜] Settlebook의 6계층 캐싱 설계, 실제 글로벌 재무 API 헤더 실측, 설계↔구현 10항목 검증 방법,
 //   그리고 Tier 0($0~$10/월)에서 Tier 1 스케일아웃 임계치를 UI 컴포넌트와 분리된 정본 카탈로그로 관리한다.
@@ -217,7 +217,7 @@ export const VERIFICATION_MATRIX_ITEMS: readonly VerificationMatrixItem[] = [
   {
     checkId: "V10",
     requirement: "다중 테넌트 Fail-Closed 키 격리 + 레거시 307 no-store + 실스택 프로브",
-    verificationMethod: "CacheKeyPolicyTest + Playwright + scripts/verify_caching_strategy_live.py",
+    verificationMethod: "CacheKeyPolicyTest + Playwright + scripts/ops/verify_caching_strategy_live.py",
     passCriterion: "tenantId=null 예외 차단, /concurrency-lab 307 no-store, 실스택 8/8 PASS",
   },
 ];

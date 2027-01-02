@@ -12,7 +12,7 @@ updated_date: '2027-01-02'
 
 <!-- [왜] B2B SaaS 환경에서 고객사별 계약 규칙 변경 이력을 보존하고, 개인정보 보호법·클라우드컴퓨팅법의 접속기록 점검·데이터 이식·즉시 파기 의무를 코드로 충족해야 한다. -->
 <!-- [동작] SUPER_ADMIN 온보딩으로 고객사·점포·관리자를 생성하고, 버전 관리 정산 규칙·AES-256-GCM 웹훅 비밀키·UI 프로필·개인정보 보호법 접속기록 월간 점검·테넌트 이식 내보내기·해지 오프보딩을 관리한다. -->
-<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*ComplianceHardeningIntegrationTest*', python3 scripts/verify_formal_invariants_z3.py --check 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->
+<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*ComplianceHardeningIntegrationTest*', python3 scripts/verification/verify_formal_invariants_z3.py --check 및 python3 scripts/docs/sync_use_cases.py --check --strict로 검증한다. -->
 <!-- [한계] 상용 고객사 전환 시 자동 주기 키 회전(KMS)과 별도 공용 도메인 연결이 추가로 필요하다. -->
 
 > 관점: **1. 비즈니스 유즈케이스 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)
@@ -77,7 +77,7 @@ flowchart LR
 - **즉시 검증 명령**:
   ```bash
   ./backend/gradlew -p backend :settlebook-api:test --tests '*ComplianceHardeningIntegrationTest*'
-  python3 scripts/verify_formal_invariants_z3.py --check
+  python3 scripts/verification/verify_formal_invariants_z3.py --check
   ```
 - **연계 정본 문서**:
   - [`docs/reference/SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md`](../../../docs/reference/SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md)

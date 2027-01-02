@@ -386,7 +386,7 @@
       ],
       "verify_commands": [
         "./backend/gradlew -p backend :settlebook-api:test --tests '*ComplianceHardeningIntegrationTest*'",
-        "python3 scripts/verify_formal_invariants_z3.py --check"
+        "python3 scripts/verification/verify_formal_invariants_z3.py --check"
       ],
       "limits": "상용 고객사 전환 시 자동 주기 키 회전(KMS)과 별도 공용 도메인 연결이 추가로 필요하다.",
       "actors": ["super_admin", "tenant_admin", "finance_viewer", "public_and_ops_automation"],
@@ -469,7 +469,7 @@
       ],
       "verify_commands": [
         "./backend/gradlew -p backend :settlebook-api:test --tests '*M2SecurityAndRulesIntegrationTest*'",
-        "python3 scripts/verify_formal_invariants_z3.py --check"
+        "python3 scripts/verification/verify_formal_invariants_z3.py --check"
       ],
       "limits": "Spring MVC 서블릿 스택 + Java 25 가상 스레드 기준이며 WebFlux 반응형 파이프라인은 사용하지 않는다.",
       "actors": ["super_admin", "tenant_admin", "finance_viewer", "delivery_platform_webhook", "pubsub_push_broker"],
@@ -676,9 +676,9 @@
         "주간 검증 리포트(weekly-report.yml), 기술 스택 링크 검증(weekly-tech-stack-link-check.yml), 수동 Copilot 감사(weekly-copilot-review.yml)로 지속 정합성을 유지한다."
       ],
       "verify_commands": [
-        "python3 scripts/sync_use_cases.py --check --strict",
-        "python3 scripts/verify_formal_invariants_z3.py --check",
-        "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/build_site.py --check --strict --json"
+        "python3 scripts/docs/sync_use_cases.py --check --strict",
+        "python3 scripts/verification/verify_formal_invariants_z3.py --check",
+        "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/docs/build_site.py --check --strict --json"
       ],
       "limits": "공용 GitHub Actions 러너 큐 지연 시에도 우회 병합은 금지하며 실패 로그는 즉시 ci-log-archive로 격리 저장한다.",
       "actors": ["public_and_ops_automation", "super_admin"],
@@ -702,8 +702,8 @@
         ".github/workflows/sonar.yml",
         ".github/workflows/cost.yml",
         "infra/terraform/check_cost_guardrails.py",
-        "scripts/sync_use_cases.py",
-        "scripts/verify_formal_invariants_z3.py"
+        "scripts/docs/sync_use_cases.py",
+        "scripts/verification/verify_formal_invariants_z3.py"
       ],
       "canonical_docs": [
         "docs/runbooks/cicd-and-code-review.md",
@@ -736,9 +736,9 @@
         "Valkey·PostgreSQL 18·settlebook-api 강제 종료 3대 장애 훈련(run_outage_resilience_drills.py)으로 0건 유실·0원 대사를 실측 검증한다."
       ],
       "verify_commands": [
-        "python3 scripts/test_terraform_tag_rollback.py",
-        "python3 scripts/check_deploy_status.py",
-        "python3 -m unittest scripts/test_run_outage_resilience_drills.py"
+        "python3 scripts/infra/test_terraform_tag_rollback.py",
+        "python3 scripts/ops/check_deploy_status.py",
+        "python3 -m unittest scripts/verification/test_run_outage_resilience_drills.py"
       ],
       "limits": "월 $10 비용 가드레일(Tier 0) 유지를 위해 Cloud Run min_instances=0과 단일 존 Cloud SQL db-f1-micro를 사용하며 상용 전환 시 Tier 1/2 프리셋과 check_prod_cutover_readiness.py 6항목 통과가 필요하다.",
       "actors": ["public_and_ops_automation", "pubsub_push_broker", "external_erp_simulator", "super_admin"],
@@ -766,10 +766,10 @@
         ".github/workflows/terraform-ref-rollback.yml",
         ".github/workflows/synthetic-traffic.yml",
         "deploy/rollout.json",
-        "scripts/terraform_tag_rollback.py",
-        "scripts/run_outage_resilience_drills.py",
-        "scripts/build_weekly_digest_report.py",
-        "scripts/send_weekly_report_email.py"
+        "scripts/infra/terraform_tag_rollback.py",
+        "scripts/verification/run_outage_resilience_drills.py",
+        "scripts/reports/build_weekly_digest_report.py",
+        "scripts/reports/send_weekly_report_email.py"
       ],
       "canonical_docs": [
         "docs/specs/DEPLOYMENT_STRATEGY.md",
@@ -868,7 +868,7 @@
       ],
       "verify_commands": [
         "./backend/gradlew -p backend :settlebook-api:test --tests '*ConcurrencyStressIntegrationTest*'",
-        "python3 scripts/verify_formal_invariants_z3.py --check",
+        "python3 scripts/verification/verify_formal_invariants_z3.py --check",
         "npm --prefix frontend run verify"
       ],
       "limits": "ApiRateLimitFilter는 단일 인스턴스 인메모리 버킷이므로 Tier 1 다중 인스턴스 확장 시 Valkey 분산 속도 제한 또는 Cloud Armor 정책으로 승격한다.",

@@ -12,7 +12,7 @@ updated_date: '2027-01-02'
 
 <!-- [왜] 결함·취약점·문서 드리프트·비용 초과가 main에 섞이면 이후 배포·출시 파이프라인 전체가 오염되므로 통합 시점에 기계적으로 차단해야 한다. -->
 <!-- [동작] Cloud Native 도서 그림 5-6의 CI 2단계(빌드 단계 · 테스트 단계)에 따라 모든 Pull Request와 main 푸시에서 멀티스테이지 경량 아티팩트 빌드, 9계층 동적·변이 검증, 공급망·비용·문서일치·Z3 SMT 정형 검증을 무우회(bypass_actors=[])로 강제한다. -->
-<!-- [확인] python3 scripts/sync_use_cases.py --check --strict, python3 scripts/verify_formal_invariants_z3.py --check, PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/build_site.py --check --strict --json 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->
+<!-- [확인] python3 scripts/docs/sync_use_cases.py --check --strict, python3 scripts/verification/verify_formal_invariants_z3.py --check, PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/docs/build_site.py --check --strict --json 및 python3 scripts/docs/sync_use_cases.py --check --strict로 검증한다. -->
 <!-- [한계] 공용 GitHub Actions 러너 큐 지연 시에도 우회 병합은 금지하며 실패 로그는 즉시 ci-log-archive로 격리 저장한다. -->
 
 > 관점: **3. 운영 · CI/CD 관점 (Cloud Native 기준)** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)
@@ -55,8 +55,8 @@ flowchart LR
 - [`sonar.yml`](../../../.github/workflows/sonar.yml) (`.github/workflows/sonar.yml`)
 - [`cost.yml`](../../../.github/workflows/cost.yml) (`.github/workflows/cost.yml`)
 - [`check_cost_guardrails.py`](../../../infra/terraform/check_cost_guardrails.py) (`infra/terraform/check_cost_guardrails.py`)
-- [`sync_use_cases.py`](../../../scripts/sync_use_cases.py) (`scripts/sync_use_cases.py`)
-- [`verify_formal_invariants_z3.py`](../../../scripts/verify_formal_invariants_z3.py) (`scripts/verify_formal_invariants_z3.py`)
+- [`sync_use_cases.py`](../../../scripts/docs/sync_use_cases.py) (`scripts/docs/sync_use_cases.py`)
+- [`verify_formal_invariants_z3.py`](../../../scripts/verification/verify_formal_invariants_z3.py) (`scripts/verification/verify_formal_invariants_z3.py`)
 
 ## 4. 연결된 계약 · 테이블 · 워크플로 · 화면
 
@@ -74,9 +74,9 @@ flowchart LR
   - `sync_use_cases:100PercentReverseCoverage`
 - **즉시 검증 명령**:
   ```bash
-  python3 scripts/sync_use_cases.py --check --strict
-  python3 scripts/verify_formal_invariants_z3.py --check
-  PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/build_site.py --check --strict --json
+  python3 scripts/docs/sync_use_cases.py --check --strict
+  python3 scripts/verification/verify_formal_invariants_z3.py --check
+  PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/docs/build_site.py --check --strict --json
   ```
 - **연계 정본 문서**:
   - [`docs/runbooks/cicd-and-code-review.md`](../../../docs/runbooks/cicd-and-code-review.md)

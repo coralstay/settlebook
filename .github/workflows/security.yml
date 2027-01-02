@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2027-01-01'
+# updated_date: '2027-01-02'
 # ---
 
 name: Security & Supply Chain
@@ -201,7 +201,7 @@ jobs:
 
       - name: Enforce open-source license compliance gate across lockfile, Gradle POMs, and container CycloneDX SBOMs
         run: |
-          python3 scripts/check_license_policy.py \
+          python3 scripts/ci/check_license_policy.py \
             --root-license LICENSE \
             --npm-lockfile frontend/package-lock.json \
             --license-manifest backend/settlebook-api/build/reports/licenses/runtime-licenses.json \

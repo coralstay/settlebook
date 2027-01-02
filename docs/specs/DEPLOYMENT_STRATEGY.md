@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # Settlebook 배포 전략 — 서버리스 카나리 · A/B · 블루-그린 결합 명세
@@ -89,7 +89,7 @@ flowchart TD
   1. `settlebook-ci-deployer` (`GCP_DEPLOYER_SERVICE_ACCOUNT`): `environment:production`·`environment:development` 주체만 수임 가능(이미지 푸시·리비전 배포·트래픽 승격 전용, Secret Manager·Terraform 상태 버킷 읽기 권한 없음).
   2. `settlebook-ci-rollback` (`GCP_ROLLBACK_SERVICE_ACCOUNT`): `environment:production-rollback`·`canary-watchdog.yml@refs/heads/main`만 수임 가능(사용자 지정 `settlebookCloudRunTrafficOperator` 트래픽 전환 + 모니터링 읽기 전용, 서비스 생성·삭제·IAM 변경·이미지 푸시·비밀값 접근 권한 없음).
   3. `settlebook-ci-drift-ro` (`GCP_DRIFT_SERVICE_ACCOUNT`): `drift-check.yml`·`rollout-control.yml` 상태 조회·`weekly-ops-report.yml`만 수임 가능(읽기 전용 드리프트 감사·상태 조회·단가 조회 전용, 쓰기·배포 권한 0건).
-- **에이전트 자가 승인 차단**: [guard_source_header_edit.py](../../scripts/guard_source_header_edit.py) 훅이 `pending_deployments` 승인/거부 API와 `environments/production`·`branches/main/protection` 변조를 차단하며, [check_branch_protection.py](../../scripts/check_branch_protection.py)가 서버 설정 드리프트를 상시 감시합니다.
+- **에이전트 자가 승인 차단**: [guard_source_header_edit.py](../../scripts/ci/guard_source_header_edit.py) 훅이 `pending_deployments` 승인/거부 API와 `environments/production`·`branches/main/protection` 변조를 차단하며, [check_branch_protection.py](../../scripts/ci/check_branch_protection.py)가 서버 설정 드리프트를 상시 감시합니다.
 
 ### 3.4 블루-그린(Blue-Green) 2단계 배포 전략 (`deploy_strategy=blue-green`)
 
@@ -140,7 +140,7 @@ flowchart LR
 python3 -m unittest discover -s scripts -p "test_*.py" -v
 
 # 2) GitHub main 브랜치 보호 8종 및 production 환경 필수 리뷰어 드리프트 점검
-python3 scripts/check_branch_protection.py
+python3 scripts/ci/check_branch_protection.py
 
 # 3) source-header 엄격 검사 (본 문서 포함 전 파일)
 ~/githubs/bin/source-header lint --strict .
@@ -157,7 +157,7 @@ gh workflow run rollout-control.yml --ref main -f action=cutover-green -f tier=a
 gh workflow run rollout-control.yml --ref main -f action=abort-green -f tier=all-sequential
 
 # 7) 합성 업무 트래픽 · 카나리 모수 충전 · k6 Cloud Run 혼합 스파이크 · 회계 503 장애 훈련
-python3 scripts/run_synthetic_traffic.py --mode heartbeat --dry-run
+python3 scripts/ops/run_synthetic_traffic.py --mode heartbeat --dry-run
 gh workflow run synthetic-traffic.yml --ref main -f mode=heartbeat
 gh workflow run synthetic-traffic.yml --ref main -f mode=retention-maintenance
 gh workflow run synthetic-traffic.yml --ref main -f mode=canary-fill -f target_url=https://canary---settlebook-web-nwdgfa6bwq-du.a.run.app -f read_requests=200 -f write_orders=4

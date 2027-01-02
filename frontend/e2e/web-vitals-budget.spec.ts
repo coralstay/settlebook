@@ -5,14 +5,14 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2027-01-01'
-// updated_date: '2027-01-01'
+// updated_date: '2027-01-02'
 // ---
 // [왜] 전략 14(프론트엔드 렌더링·번들 분할·웹 바이탈)의 회귀를 막기 위해 실제 프로덕션 standalone 빌드에서
 //   초기 레이아웃 이동(CLS), 최대 콘텐츠 렌더링(LCP), 정적 청크 오류 0건, 차트 지연 로딩을 자동 게이트로 검증한다.
 // [동작] Chromium에서 / 와 /login 경로를 로드하며 PerformanceObserver로 CLS·LCP를 계측하고,
 //   /_next/static 응답 상태와 대시보드 KPI·Recharts 지연 마운트 완료 상태를 단언한다.
 // [확인] cd frontend && npm run test:e2e -- e2e/web-vitals-budget.spec.ts
-// [한계] 공유 CI 러너 CPU 편차를 감안해 LCP 상한은 4,000ms로 두고, 정밀 번들 크기 상한은 scripts/check_frontend_bundle_budget.py가 강제한다.
+// [한계] 공유 CI 러너 CPU 편차를 감안해 LCP 상한은 4,000ms로 두고, 정밀 번들 크기 상한은 scripts/ci/check_frontend_bundle_budget.py가 강제한다.
 
 import { expect, test } from "./support/test";
 

@@ -12,7 +12,7 @@ updated_date: '2027-01-02'
 
 <!-- [왜] 18건의 아키텍처 결정 기록이 개별 파일로만 존재하면 전체 설계 진화 순서와 영역별 결정 근거를 한눈에 찾기 어렵다. -->
 <!-- [동작] ADR-0001부터 ADR-0018까지의 상태, 영역, 핵심 결정, 기계적 검증 게이트를 단일 표로 색인하고 신규 ADR 작성 기준(Why·How·Verify·Limit)을 고정한다. -->
-<!-- [확인] ~/githubs/bin/docsync check --strict . 및 scripts/build_site.py --check --strict --json으로 링크와 수량(adr_files=18) 정합성을 확인한다. -->
+<!-- [확인] ~/githubs/bin/docsync check --strict . 및 scripts/docs/build_site.py --check --strict --json으로 링크와 수량(adr_files=18) 정합성을 확인한다. -->
 <!-- [한계] 각 ADR의 세부 구현과 수치는 연결된 테스트·명세(docs/specs/)가 단일 정본이다. -->
 
 > 상위 색인: [`docs/README.md`](../README.md) · 코드 연동 명세: [`docs/specs/README.md`](../specs/README.md)

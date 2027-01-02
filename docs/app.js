@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-25'
-// updated_date: '2027-01-01'
+// updated_date: '2027-01-02'
 // ---
 // [왜] Settlebook GitHub Pages 정적 사이트에서 원시 HTML 문자열 삽입이나 동적 코드 평가 없이
 //   순수 DOM 생성 API만으로 실측 실험 8종, 6계층 구조, 해부 9장 모달, OpenAPI 76경로, 기술 스택 65종을 렌더링한다.
@@ -13,7 +13,7 @@
 //   처리: 허용 오리진 URL 검증, 순수 DOM 노드 생성, 카테고리/메서드/영역 필터·검색·페이지네이션,
 //   마크다운 줄 단위 안전 파서와 모달 챕터 전환 바인딩 ->
 //   출력: docs/index.html 각 섹션 컨테이너 및 doc-reader-dialog 모달 갱신.
-// [확인] node --check docs/app.js, python3 -B scripts/build_site.py --check --strict --json, scripts/test_showcase_site.py.
+// [확인] node --check docs/app.js, python3 -B scripts/docs/build_site.py --check --strict --json, scripts/docs/test_showcase_site.py.
 // [한계] 오프라인 정적 JSON 데이터만 읽으며 실시간 백엔드 API 호출이나 상태 저장은 수행하지 않는다.
 
 (function () {

@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-25'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # 07. k6 실부하 테스트 · 스케일아웃 지표 · Tier 0/1/2 Terraform 인프라
@@ -58,17 +58,17 @@ updated_date: '2027-01-01'
 | 순서 | 파일 | 핵심 설계 포인트 |
 | :--- | :--- | :--- |
 | 2-1 | [variables.tf](../../infra/terraform/variables.tf) · [checks.tf](../../infra/terraform/checks.tf) · [cloudrun.tf](../../infra/terraform/cloudrun.tf) · [cloudsql.tf](../../infra/terraform/cloudsql.tf) · [secrets.tf](../../infra/terraform/secrets.tf) · [network.tf](../../infra/terraform/network.tf) · [valkey.tf](../../infra/terraform/valkey.tf) | `Tier 0($0~$10)/Tier 1(HA)/Tier 2(Enterprise Plus)` 선언적 프리셋, `Tier 2` 포트 `6432` 관리형 커넥션 풀링(`prepareThreshold=0`) + 포트 `5432` Flyway 분리 + 서버 `database_flags` 타임아웃, WAF 활성 시 `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER` 봉쇄, `api<->simulator` OIDC 신원 토큰 상호 권한, 외부 ERP/OTLP 전용 조건부 Cloud NAT |
-| 2-2 | [monitoring.tf](../../infra/terraform/monitoring.tf) · [iam_wif.tf](../../infra/terraform/iam_wif.tf) · [evaluate_capacity_tier.py](../../scripts/evaluate_capacity_tier.py) · [check_deploy_status.py](../../scripts/check_deploy_status.py) | 3대 핵심 지표 알람(계층별 연결 상한 동적 반영), `ci_drift_readonly` Memorystore/PSC 읽기 권한, 비용 예산·히스테리시스 양방향 판정 및 `--capacity-tier`/`--public-url` 라이브 검증 |
+| 2-2 | [monitoring.tf](../../infra/terraform/monitoring.tf) · [iam_wif.tf](../../infra/terraform/iam_wif.tf) · [evaluate_capacity_tier.py](../../scripts/infra/evaluate_capacity_tier.py) · [check_deploy_status.py](../../scripts/ops/check_deploy_status.py) | 3대 핵심 지표 알람(계층별 연결 상한 동적 반영), `ci_drift_readonly` Memorystore/PSC 읽기 권한, 비용 예산·히스테리시스 양방향 판정 및 `--capacity-tier`/`--public-url` 라이브 검증 |
 | 2-3 | [gcp_stack.tftest.hcl](../../infra/terraform/tests/gcp_stack.tftest.hcl) · [check_cost_guardrails.py](../../infra/terraform/check_cost_guardrails.py) · [deploy-cloudrun.yml](../../.github/workflows/deploy-cloudrun.yml) · [ingress.yaml](../../deploy/helm/settlebook-web/templates/ingress.yaml) | 오프라인 Terraform **16종** 단위 테스트(`6432`/`5432` 분리·WAF 인그레스·NAT·OIDC 포함), 상용 전환 후 `demo` 프로필 덮어쓰기·공유 DB 프리뷰 차단, GKE GCE LB `RemoteIpValve` 신뢰 대역·`/sim` 우회 제거·`/api/labs/grpc` 라우팅·Argo CD HPA `ignoreDifferences` |
 
 ### 3단계: 프로덕션 전환 사전 점검(Cutover Readiness) 및 A/B 워치독 게이트
 
 | 순서 | 파일 | 핵심 설계 포인트 |
 | :--- | :--- | :--- |
-| 3-1 | [check_prod_cutover_readiness.py](../../scripts/check_prod_cutover_readiness.py) | 깊이 인식 HCL 토크나이저(블록 주석·히어독·중첩 블록·중복 키 탐지), 이메일·HTTPS 웹훅 URL 검증, 전환 체크리스트 6항목 자동 게이트 |
-| 3-2 | [test_check_prod_cutover_readiness.py](../../scripts/test_check_prod_cutover_readiness.py) | HCL 우회·로컬호스트 웹훅·비정상 이메일 거부 회귀 테스트 |
-| 3-3 | [evaluate_ab_guardrail.py](../../scripts/evaluate_ab_guardrail.py) · [test_evaluate_ab_guardrail.py](../../scripts/test_evaluate_ab_guardrail.py) · [ab-guardrail-watchdog.yml](../../.github/workflows/ab-guardrail-watchdog.yml) | OpenFeature A/B 가드레일 워치독(전환율·분노 클릭·LCP·SRM 회귀 탐지 및 자동 롤백) |
-| 3-4 | [generate_tenant_ux_ab_reports.py](../../scripts/generate_tenant_ux_ab_reports.py) · [test_generate_tenant_ux_ab_reports.py](../../scripts/test_generate_tenant_ux_ab_reports.py) · [reports/tenants/README.md](../../reports/tenants/README.md) | 테넌트 ID별 UX·A/B 통합 리포트(JSON·Markdown·CSV·가드레일 판정) 생성 CLI |
+| 3-1 | [check_prod_cutover_readiness.py](../../scripts/infra/check_prod_cutover_readiness.py) | 깊이 인식 HCL 토크나이저(블록 주석·히어독·중첩 블록·중복 키 탐지), 이메일·HTTPS 웹훅 URL 검증, 전환 체크리스트 6항목 자동 게이트 |
+| 3-2 | [test_check_prod_cutover_readiness.py](../../scripts/infra/test_check_prod_cutover_readiness.py) | HCL 우회·로컬호스트 웹훅·비정상 이메일 거부 회귀 테스트 |
+| 3-3 | [evaluate_ab_guardrail.py](../../scripts/ops/evaluate_ab_guardrail.py) · [test_evaluate_ab_guardrail.py](../../scripts/ops/test_evaluate_ab_guardrail.py) · [ab-guardrail-watchdog.yml](../../.github/workflows/ab-guardrail-watchdog.yml) | OpenFeature A/B 가드레일 워치독(전환율·분노 클릭·LCP·SRM 회귀 탐지 및 자동 롤백) |
+| 3-4 | [generate_tenant_ux_ab_reports.py](../../scripts/ops/generate_tenant_ux_ab_reports.py) · [test_generate_tenant_ux_ab_reports.py](../../scripts/ops/test_generate_tenant_ux_ab_reports.py) · [reports/tenants/README.md](../../reports/tenants/README.md) | 테넌트 ID별 UX·A/B 통합 리포트(JSON·Markdown·CSV·가드레일 판정) 생성 CLI |
 
 ---
 
@@ -77,7 +77,7 @@ updated_date: '2027-01-01'
 ```bash
 make gcp-validate
 make test-pricing
-python3 scripts/check_prod_cutover_readiness.py
+python3 scripts/infra/check_prod_cutover_readiness.py
 make sql-guard
 ```
 

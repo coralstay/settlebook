@@ -5,12 +5,12 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-14'
-updated_date: '2026-12-14'
+updated_date: '2027-01-02'
 ---
 
 # 주간 GitHub Copilot 코드 리뷰 기록 (`docs/reviews/`)
 
-이 디렉터리는 [`.github/workflows/weekly-copilot-review.yml`](../../.github/workflows/weekly-copilot-review.yml)과 [`scripts/weekly_copilot_review.py`](../../scripts/weekly_copilot_review.py)가 매주 월요일 자동 생성해 기록하는 코드 리뷰 문서를 보관합니다.
+이 디렉터리는 [`.github/workflows/weekly-copilot-review.yml`](../../.github/workflows/weekly-copilot-review.yml)과 [`scripts/ci/weekly_copilot_review.py`](../../scripts/ci/weekly_copilot_review.py)가 매주 월요일 자동 생성해 기록하는 코드 리뷰 문서를 보관합니다.
 
 ## 파일 구성
 
@@ -38,5 +38,5 @@ updated_date: '2026-12-14'
 - 로컬에서 변경 범위와 프롬프트 크기만 미리 확인하려면 다음 명령을 실행합니다.
 
 ```bash
-python3 scripts/weekly_copilot_review.py --dry-run
+python3 scripts/ci/weekly_copilot_review.py --dry-run
 ```

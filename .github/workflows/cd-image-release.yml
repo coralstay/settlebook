@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-13'
-# updated_date: '2026-12-24'
+# updated_date: '2027-01-02'
 # ---
 
 name: Build Images & GitOps Release (Argo CD)
@@ -139,7 +139,7 @@ jobs:
 
       - name: Pre-release open-source license compliance gate (SBOM + Gradle + npm)
         run: |
-          python3 scripts/check_license_policy.py \
+          python3 scripts/ci/check_license_policy.py \
             --root-license LICENSE \
             --npm-lockfile frontend/package-lock.json \
             --license-manifest backend/settlebook-api/build/reports/licenses/runtime-licenses.json \
@@ -254,7 +254,7 @@ jobs:
           BRANCH="chore/release-${DEPLOY_ENV}-helm-tags"
           PR_TITLE="chore(release): bump ${DEPLOY_ENV} image tags to ${SHORT_SHA}"
           PR_BODY="Trivy CVE 차단 · CycloneDX SBOM · SLSA v1.0 출처 증명 완료 후 Artifact Registry에 푸시된 불변 이미지(\`${IMAGE_TAG}\`)를 Argo CD \`values-${DEPLOY_ENV}.yaml\`에 반영하는 GitOps 릴리스 Pull Request입니다."
-          python3 scripts/create_verified_pr_commit.py \
+          python3 scripts/ci/create_verified_pr_commit.py \
             --branch "$BRANCH" \
             --headline "chore(release): bump ${DEPLOY_ENV} image tags to ${IMAGE_TAG}" \
             --allowed-prefix "deploy/helm/"

@@ -5,7 +5,7 @@
   "generated_at_utc": "2027-01-02T02:20:00Z",
   "report_date_utc": "2027-01-02",
   "head_sha": "632f26976770",
-  "fitness_catalog_sha256": "08980fe895992bd1dd54342dfac33097edd3f956ab917831be8809d90be7b099",
+  "fitness_catalog_sha256": "1bd51909a522bf4418c568aaeec293e6ccfee1d28195ed8a992461c9c59c4237",
   "blast_radius_guard": {
     "environment": "local-readonly",
     "prod_write_forbidden": true,
@@ -325,7 +325,7 @@
           "end_line": 260
         },
         {
-          "path": "scripts/generate_sql_telemetry_report.py",
+          "path": "scripts/reports/generate_sql_telemetry_report.py",
           "start_line": 1,
           "end_line": 350
         }
@@ -340,5 +340,5 @@
       "issue_eligible": false
     }
   ],
-  "report_sha256": "c369dc5ea5c052195f3d51183baacf71f5a61e02e21f11f2a30e1dfaf5f63c17"
+  "report_sha256": "df791c6edd07958ad6916fd162d2026435cc8dab304506da29902043a78ac390"
 }

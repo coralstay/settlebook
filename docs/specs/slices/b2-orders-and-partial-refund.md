@@ -12,7 +12,7 @@ updated_date: '2027-01-02'
 
 <!-- [왜] 건별 개별 반올림을 반복하면 다회 부분 환불 합계와 원래 부가가치세 사이에 1원~N원 잔차 오차가 누적되고 동시 환불 경합 시 초과 환불이 발생할 수 있다. -->
 <!-- [동작] 정규화된 주문을 키셋·필터로 조회하고, 다회 부분 환불이나 전체 취소 시 상품 우선·배달비 후순위 규칙과 누적 부가가치세 비례 안분으로 전액 환불 시 1원 잔차 없이 역분개를 생성한다. -->
-<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*ZeroOneKrwSetTheoreticProofTest*', ./backend/gradlew -p backend :settlebook-api:test --tests '*FinancialStateMachineActionChainTest*' 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->
+<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*ZeroOneKrwSetTheoreticProofTest*', ./backend/gradlew -p backend :settlebook-api:test --tests '*FinancialStateMachineActionChainTest*' 및 python3 scripts/docs/sync_use_cases.py --check --strict로 검증한다. -->
 <!-- [한계] 월말 주문의 익월 취소 시 누진 로열티 소급 재산정은 별도 수동 조정 전표로 처리한다. -->
 
 > 관점: **1. 비즈니스 유즈케이스 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)

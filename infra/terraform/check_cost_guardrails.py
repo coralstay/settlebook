@@ -6,7 +6,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-25'
+# updated_date: '2027-01-02'
 # ---
 # [왜] 외부 Infracost API 키가 없는 로컬·PR 환경에서도 기본 배포(tier0)의 Cloud Run 유휴 과금·
 #   Serverless VPC Connector·Cloud SQL 고사양·다중 영역 HA·Memorystore Valkey·Read Pool·CDN 미게이팅·
@@ -14,7 +14,7 @@
 # [동작] infra/terraform/*.tf를 파싱해 deploy_mode=serverless, capacity_tier=tier0 기본값, tier0 프로파일 불변식
 #   (min=0, max<=3, cpu_idle=true, db-f1-micro, ZONAL, disk<=20GB, enable_cdn/valkey=false, read_pool=0),
 #   cdn.tf·valkey.tf·postgres_read_pool 조건부 게이팅, 금지 리소스 부재, INCLUDE_ALL_CREDITS·$10 예산을 검증한다.
-# [확인] python3 infra/terraform/check_cost_guardrails.py, scripts/test_pipeline_and_reports.py 및 GitHub Actions cost.yml로 검증한다.
+# [확인] python3 infra/terraform/check_cost_guardrails.py, scripts/reports/test_pipeline_and_reports.py 및 GitHub Actions cost.yml로 검증한다.
 # [한계] 동적 트래픽 기반 네트워크 송신(egress) 요금이나 실제 GCP 청구서의 실시간 크레딧 소진은
 #   google_billing_budget(INCLUDE_ALL_CREDITS, $10 USD) 경보와 병행해 감시한다.
 

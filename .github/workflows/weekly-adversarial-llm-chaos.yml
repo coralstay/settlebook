@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2027-01-01'
-# updated_date: '2027-01-01'
+# updated_date: '2027-01-02'
 # ---
 
 name: Weekly Adversarial LLM Chaos Analysis
@@ -105,7 +105,7 @@ jobs:
           OUT_DIR="$RUNNER_TEMP/adversarial-llm-chaos"
           mkdir -p "$OUT_DIR"
           ARGS=(
-            scripts/run_llm_adversarial_chaos.py
+            scripts/verification/run_llm_adversarial_chaos.py
             --output-dir "$OUT_DIR"
             --provider "$INPUT_PROVIDER"
             --environment ci-ephemeral
@@ -116,7 +116,7 @@ jobs:
             ARGS+=(--model "$INPUT_MODEL")
           fi
           python3 "${ARGS[@]}"
-          python3 scripts/run_llm_adversarial_chaos.py --check --output-dir "$OUT_DIR"
+          python3 scripts/verification/run_llm_adversarial_chaos.py --check --output-dir "$OUT_DIR"
 
       - name: Upload sealed adversarial LLM chaos report artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -153,7 +153,7 @@ jobs:
         run: |
           set -euo pipefail
           OUT_DIR="$RUNNER_TEMP/adversarial-llm-chaos"
-          python3 scripts/run_llm_adversarial_chaos.py \
+          python3 scripts/verification/run_llm_adversarial_chaos.py \
             --check \
             --sync-issues \
             --output-dir "$OUT_DIR" \

@@ -5,14 +5,14 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-27'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # Settlebook 표준 비난 없는 사후 회고 절차서 (Standard Blameless Post-Mortem Procedure)
 
 <!-- [왜] 첫 공식 사후 회고 서류(Issue #94) 작성 시점부터 서비스 복구와 정확한 원인 규명의 우선순위, 증거 보전 방식, 외부 링크가 깨지거나 변경되어도 문맥이 유지되는 자족형 서류 규격, 영구 회귀 가드 착근 절차를 단일 표준으로 고정해야 재발 방지 효과가 누적된다. -->
 <!-- [동작] 사후 회고 절차의 공식 기준선(Option A: Google SRE + Netflix Learning Review 복수 기여 요인 + 기계적 회귀 가드), 4단 설계 근거(Why·How·Verify·Limit), 2대 최우선 원칙, Phase 0~5 6단계 실행 절차, 5항목 문서 품질 루브릭, 4개 장기 프로세스 지표 및 표준 템플릿을 명세한다. -->
-<!-- [확인] scripts/test_pipeline_and_reports.py에서 본 절차서 실존 및 런북(docs/runbooks/incident-response.md) 연계를 검증하고, source-header lint --strict . 및 docsync check . --strict로 정합성을 확인한다. -->
+<!-- [확인] scripts/reports/test_pipeline_and_reports.py에서 본 절차서 실존 및 런북(docs/runbooks/incident-response.md) 연계를 검증하고, source-header lint --strict . 및 docsync check . --strict로 정합성을 확인한다. -->
 <!-- [한계] 본 절차서는 운영 인시던트 대응·분석·문서화 규약을 정의하며, 실제 클라우드 비상 롤백 및 Terraform 적용 승인 권한은 GitHub Environment 보호 정책과 운영자 수동 실행에 위임한다. -->
 
 > 상위 문서: [사후 회고 색인](README.md) · [운영 장애 대응 아키텍처 및 런북](../runbooks/incident-response.md) · [SRE 운영 기준 명세서](../reference/SRE_OPERATIONS_STANDARD.md)
@@ -126,7 +126,7 @@ flowchart LR
 
 ### Phase 5. 영구 회귀 가드 착근 및 이슈 종료
 
-1. 사후 회고에서 도출된 재발 방지 조치를 회귀 단위 테스트, 정적 가드(`scripts/test_*.py`, `ArchUnit`, `frontend-architecture.test.ts`), 런북 현행화로 코드베이스에 영구 반영한다.
+1. 사후 회고에서 도출된 재발 방지 조치를 회귀 단위 테스트, 정적 가드(`scripts/**/test_*.py`, `ArchUnit`, `frontend-architecture.test.ts`), 런북 현행화로 코드베이스에 영구 반영한다.
 2. `docs/postmortems/README.md` 색인과 `docs/README.md`를 갱신하고 `source-header lint --strict .`, `docsync check . --strict`, `make site && make site-check`를 통과시킨다.
 3. 대상 GitHub Issue에 사후 회고 요약·종료 판정 4항목 실측·서류 경로를 댓글로 남기고 이슈를 `CLOSED` 처리한다.
 

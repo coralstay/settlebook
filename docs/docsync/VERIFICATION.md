@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-19'
-updated_date: '2026-12-19'
+updated_date: '2027-01-02'
 ---
 
 # 표준 기계 실측 검증 리포트 (`coralstay/settlebook`)
@@ -36,7 +36,7 @@ updated_date: '2026-12-19'
 | **Helm 프로덕션 차트 린트 (helm lint)** | `PASS` | `collected` | failed=0, passed=3, total=3 | `docs/reports/raw/helm-lint.json` | `76ef0a55e431fff5...` |
 | **L9 줄·분기 커버리지 (JaCoCo XML)** | `PASS` | `collected` | 줄 92.8% (13154/14174) · 분기 73.98% | `docs/reports/raw/jacocoTestReport.xml` | `d4fca98bb2da5cf0...` |
 | **백엔드 9계층 JUnit·ArchUnit·Testcontainers 테스트** | `PASS` | `collected` | 523/523 통과 (71 스위트) · ArchUnit 49/49 | `docs/reports/raw/junit` | `a71917e5bdb3172c...` |
-| **주간 서비스 운영 스냅샷** | `PASS` | `collected` | 운영 5/5 · 월 정가 $15.04 / 실부담 $0.0 | `docs/ops-reports/summary.json` | `64de422373244a2c...` |
+| **주간 서비스 운영 스냅샷** | `PASS` | `collected` | 운영 5/5 · 월 정가 $15.04 / 실부담 $0.0 | `docs/ops-reports/summary.json` | `9afc835e5e97b1c4...` |
 | **L8 변이 테스트 (PIT mutations.xml)** | `PASS` | `collected` | 변이 83.72% (792/946 사멸) | `docs/reports/raw/pitest-mutations.xml` | `1a1539058da3c5c3...` |
 | **소스·문서 4절 헤더 정합성 (source-header)** | `PASS` | `collected` | exit_code=0 | `docs/reports/raw/source-header.json` | `0765c95806b10add...` |
 | **GCP Terraform 구성 검증 (terraform validate)** | `PASS` | `collected` | errors=0, valid=True, warnings=0 | `docs/reports/raw/terraform-validate.json` | `4cd9eddc4d07c5af...` |

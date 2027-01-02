@@ -2,7 +2,7 @@
   "schema_version": 1,
   "title": "Settlebook P6Spy SQL 쿼리 · 이상 징후 실측 리포트",
   "generated_at_utc": "2027-01-01T09:18:25Z",
-  "report_date_utc": "2027-01-01",
+  "report_date_utc": "2027-01-02",
   "head_sha": "632f26976770",
   "source_suite": "P6SpySqlObservabilityIntegrationTest",
   "input_jsonl_sha256": "7fe530a50e898f07d9f3850b079c13fee844d9e4877607b8e2180c4405df8acd",
@@ -918,5 +918,5 @@
       "prepared_sql": "SELECT pg_sleep(0.12)"
     }
   ],
-  "report_sha256": "bc368f2c5daf9cf2a107987812d1b7959eed638bb5b3b3c6bc05c18d3b3590d7"
+  "report_sha256": "7ec53367ffeb53bff4727bfb5a163090b21328a813d5e7eef72598f89a21351b"
 }

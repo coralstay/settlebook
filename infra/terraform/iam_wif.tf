@@ -247,7 +247,7 @@ resource "google_service_account_iam_member" "ci_rollback_act_as_sim_runtime" {
 }
 
 # Strictly read-only service account for scheduled Terraform drift detection (plan -lock=false),
-# orphan-resource verification (scripts/check_deploy_status.py), rollout status queries, and billing pricing lookup.
+# orphan-resource verification (scripts/ops/check_deploy_status.py), rollout status queries, and billing pricing lookup.
 resource "google_service_account" "ci_drift_readonly" {
   account_id   = "settlebook-ci-drift-ro"
   display_name = "Settlebook GitHub Actions Read-Only Drift and Status Auditor"

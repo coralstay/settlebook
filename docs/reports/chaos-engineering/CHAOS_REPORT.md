@@ -4,22 +4,22 @@ description: 'Principles of Chaos Engineering 및 Chaos Toolkit 오픈 API 표�
 authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
-created_date: '2027-01-01'
-updated_date: '2027-01-01'
+created_date: '2027-01-02'
+updated_date: '2027-01-02'
 ---
 
 # Settlebook 4대 영역 카오스 엔지니어링 실측 리포트
 
 <!-- [왜] 인프라·실패 패킷, 비즈니스 룰셋, 사용자 행동·보안, 서비스 운영·SRE 4대 영역의 장애 주입 결과를 SHA-256 봉인 JSON과 1:1 대조되는 단일 리포트로 남기고 주간 통합 메일 리포트에 포함해야 한다. -->
-<!-- [동작] scripts/run_chaos_suite.py가 docs/specs/chaos/experiments.json 20종 실험을 실행·봉인한 docs/reports/chaos-engineering/latest.json을 결정론적으로 마크다운 표로 렌더링한다. -->
-<!-- [확인] python3 scripts/run_chaos_suite.py --check로 카탈로그 스키마, JSON 봉인 해시 및 본 마크다운 1:1 일치를 검증한다. -->
+<!-- [동작] scripts/verification/run_chaos_suite.py가 docs/specs/chaos/experiments.json 20종 실험을 실행·봉인한 docs/reports/chaos-engineering/latest.json을 결정론적으로 마크다운 표로 렌더링한다. -->
+<!-- [확인] python3 scripts/verification/run_chaos_suite.py --check로 카탈로그 스키마, JSON 봉인 해시 및 본 마크다운 1:1 일치를 검증한다. -->
 <!-- [한계] 기계 생성 산출물이므로 수동 편집하지 않으며, 상용(prod) 쓰기 장애 주입은 blast_radius_guard로 차단한다. -->
 
 - **최종 판정**: `PASS` (20/20 통과, 실패 0건)
 - **실행 모드 / 환경**: `fast` / `local-ephemeral` (`dry_run=False`)
-- **실행 시각 (UTC)**: `2026-12-31T20:09:53Z`
-- **실험 카탈로그 SHA-256**: `afa62176bc3ba24fd43a82f395987f949965f924a7322509bd5c88d3d7fe3a8a`
-- **리포트 봉인 SHA-256**: `639f535fd255c9a6405eba4519887bae6e2d988ab0fd4b8d2994587ee4d6809e`
+- **실행 시각 (UTC)**: `2027-01-02T07:51:09Z`
+- **실험 카탈로그 SHA-256**: `93d2cd84919507d98846fd389089705235a1bf760c2cfbee601c7774849c5472`
+- **리포트 봉인 SHA-256**: `a07d5c738a505d1decb14254aee61194e34eaa17ca894a173a377f1c2363a53a`
 - **준수 표준**: `Principles of Chaos Engineering`, `Chaos Toolkit Experiment Spec`, `Google SRE Book Ch. 17/22`, `AWS Well-Architected Reliability Pillar`, `CNCF Chaos Mesh`
 
 ## 1. 4대 영역별 요약

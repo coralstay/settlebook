@@ -11,15 +11,15 @@ updated_date: '2027-01-02'
 # 이 시스템이 고장나는 순간 — 주간 대규모 언어 모델(LLM) 적대적 카오스 분석 리포트
 
 <!-- [왜] 고정된 20종 카오스 스위트 외에 코드 변경으로 새롭게 생길 수 있는 공격 경로와 장애 순간을 주간 단위로 선제 발굴하되, 환각 경로는 기계 검증으로 격리한다. -->
-<!-- [동작] scripts/run_llm_adversarial_chaos.py가 5대 공격자 페르소나로 시나리오를 수집하고 grounding_validator로 파일·줄 범위·FF-* ID 실존을 대조해 SHA-256 봉인 리포트를 생성한다. -->
-<!-- [확인] python3 scripts/run_llm_adversarial_chaos.py --check 및 scripts/test_llm_adversarial_chaos.py로 무결성과 격리 동작을 검증한다. -->
+<!-- [동작] scripts/verification/run_llm_adversarial_chaos.py가 5대 공격자 페르소나로 시나리오를 수집하고 grounding_validator로 파일·줄 범위·FF-* ID 실존을 대조해 SHA-256 봉인 리포트를 생성한다. -->
+<!-- [확인] python3 scripts/verification/run_llm_adversarial_chaos.py --check 및 scripts/verification/test_llm_adversarial_chaos.py로 무결성과 격리 동작을 검증한다. -->
 <!-- [한계] 신규 도출 시나리오는 자동 재현 테스트가 추가되기 전까지 UNVERIFIED_HYPOTHESIS 상태로 관리되며, prod_write_forbidden=true 경계로 운영 쓰기 주입은 전면 차단한다. -->
 
 - **실행 상태**: `BASELINE_VERIFIED`
 - **프로바이더 / 모델**: `offline_baseline` / `none` (Explicit offline_baseline mode requested)
 - **기준 커밋 (`HEAD`)**: `632f26976770` · **생성 시각 (UTC)**: `2027-01-02T02:20:00Z`
 - **위험 범위 가드 (`blast_radius_guard`)**: `environment=local-readonly`, `prod_write_forbidden=True`
-- **피트니스 카탈로그 SHA-256**: `08980fe895992bd1` · **리포트 SHA-256**: `c369dc5ea5c05219`
+- **피트니스 카탈로그 SHA-256**: `1bd51909a522bf44` · **리포트 SHA-256**: `df791c6edd07958a`
 
 ## 1. 근거 검증 및 이슈 승격 요약
 

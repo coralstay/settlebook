@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-25'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # 03. 보안 · 규제 준수 · B2B 운영 · 유입 귀속 · A/B · UI 프로필 백엔드
@@ -69,7 +69,7 @@ updated_date: '2027-01-01'
 | 4-1 | [ComplianceHardeningIntegrationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/ComplianceHardeningIntegrationTest.java) · [SecurityAndFinancialHardeningCycle2IntegrationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/SecurityAndFinancialHardeningCycle2IntegrationTest.java) · [TenantUiProfileIntegrationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/TenantUiProfileIntegrationTest.java) | 테넌트 온보딩·오프보딩, 실시간 RS256 회수·퍼센트 인코딩 차단·4스레드 MFA 복구코드 원자성·오프보딩 L4/CDN 퇴출, 사용량 계량, 테넌트 UI 프로필 |
 | 4-2 | [AcquisitionAttributionIntegrationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/AcquisitionAttributionIntegrationTest.java) · [UxAnalyticsIntegrationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/UxAnalyticsIntegrationTest.java) | 공개 `/tenants/{tenantCode}` 유입·신원 연결·퍼널 집계, 2단계 노출, 실험 `PATCH`/`archive`/`restore`, SRM·교차 버킷 제외, 행 수준 보안 격리 |
 | 4-3 | [DtoContractGuardTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/DtoContractGuardTest.java) · [OpenApiContractSnapshotTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/OpenApiContractSnapshotTest.java) · [settlebook-v1.openapi.json](../../contracts/openapi/settlebook-v1.openapi.json) | 요청/응답 DTO 널 안전성·경계값 및 OpenAPI 3.1.0 1:1 스냅샷 일치 |
-| 4-4 | [evaluate_ab_guardrail.py](../../scripts/evaluate_ab_guardrail.py) · [ab-guardrail-watchdog.yml](../../.github/workflows/ab-guardrail-watchdog.yml) · [SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md](../reference/SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) | SRM 위반 즉시 롤백 게이트 + 다중 테넌트 일괄 순회 워치독 + 개인정보보호법·KISA 추적표 |
+| 4-4 | [evaluate_ab_guardrail.py](../../scripts/ops/evaluate_ab_guardrail.py) · [ab-guardrail-watchdog.yml](../../.github/workflows/ab-guardrail-watchdog.yml) · [SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md](../reference/SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) | SRM 위반 즉시 롤백 게이트 + 다중 테넌트 일괄 순회 워치독 + 개인정보보호법·KISA 추적표 |
 
 ---
 

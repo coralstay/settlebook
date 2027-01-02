@@ -12,7 +12,7 @@ updated_date: '2027-01-02'
 
 <!-- [왜] 다중 스레드 동시 쓰기 스큐, 커넥션 풀 자기 교착, 퍼센트 인코딩 경로 우회, 탈취 토큰 재사용은 개별 기능 단위가 아닌 횡단 방어선으로만 막을 수 있다. -->
 <!-- [동작] 누진 로열티·부분 환불·세션 회전·오프보딩 동시 경합에서의 교착을 6단계 전역 자문 락 계층으로 제거하고, 과부하 시 503 Retry-After: 2 역압과 제로 트러스트(실시간 JWT 회수·PathContainer 정규화·Fail-Closed 프록시)를 전 계층에 강제한다. -->
-<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*ConcurrencyStressIntegrationTest*', python3 scripts/verify_formal_invariants_z3.py --check, npm --prefix frontend run verify 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->
+<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*ConcurrencyStressIntegrationTest*', python3 scripts/verification/verify_formal_invariants_z3.py --check, npm --prefix frontend run verify 및 python3 scripts/docs/sync_use_cases.py --check --strict로 검증한다. -->
 <!-- [한계] ApiRateLimitFilter는 단일 인스턴스 인메모리 버킷이므로 Tier 1 다중 인스턴스 확장 시 Valkey 분산 속도 제한 또는 Cloud Armor 정책으로 승격한다. -->
 
 > 관점: **4. 횡단 아키텍처 정책 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)
@@ -77,7 +77,7 @@ flowchart LR
 - **즉시 검증 명령**:
   ```bash
   ./backend/gradlew -p backend :settlebook-api:test --tests '*ConcurrencyStressIntegrationTest*'
-  python3 scripts/verify_formal_invariants_z3.py --check
+  python3 scripts/verification/verify_formal_invariants_z3.py --check
   npm --prefix frontend run verify
   ```
 - **연계 정본 문서**:

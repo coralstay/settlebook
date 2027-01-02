@@ -5,17 +5,17 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-22'
-updated_date: '2026-12-22'
+updated_date: '2027-01-02'
 ---
 
 # 테넌트 ID별 UX · OpenFeature A/B 리포트 저장소 (`reports/tenants/`)
 
 <!-- [왜] B2B 다중 테넌트 환경에서는 각 고객사(tenant_id)마다 독립된 UX 추적과 커스텀 A/B 실험 설계가
   수행되므로, 테넌트 ID 단위로 분리된 리포트 저장 디렉토리와 일괄 생성 CLI가 필요하다. -->
-<!-- [동작] scripts/generate_tenant_ux_ab_reports.py가 GET /api/v1/analytics/tenants와
+<!-- [동작] scripts/ops/generate_tenant_ux_ab_reports.py가 GET /api/v1/analytics/tenants와
   GET /api/v1/analytics/reports/tenant-bundle(및 .csv)을 조회해 테넌트 ID별 latest/와 snapshots/<YYYY-MM-DD>/에
   JSON·Markdown·CSV·가드레일 판정을 기록하고 최상위 index.json을 갱신한다. -->
-<!-- [확인] python3 -m unittest scripts/test_generate_tenant_ux_ab_reports.py 및 make tenant-ab-reports로 검증한다. -->
+<!-- [확인] python3 -m unittest scripts/ops/test_generate_tenant_ux_ab_reports.py 및 make tenant-ab-reports로 검증한다. -->
 <!-- [한계] 공개 Git 저장소로 실고객 운영 데이터가 반출되지 않도록 reports/tenants/.gitignore는 생성 산출물을 추적 제외하며,
   내부 사설 저장소나 GCS 버킷 아카이브 시 --out-dir 옵션으로 별도 경로를 지정한다. -->
 
@@ -43,20 +43,20 @@ reports/tenants/
 # 1. 전체 접근 가능 테넌트 일괄 생성 (단기 JWT 로그인 자동 발급·로그아웃)
 SETTLEBOOK_WATCHDOG_EMAIL="admin@settlebook.dev" \
 SETTLEBOOK_WATCHDOG_PASSWORD="<password>" \
-python3 scripts/generate_tenant_ux_ab_reports.py \
+python3 scripts/ops/generate_tenant_ux_ab_reports.py \
   --api-url https://settlebook-web-nwdgfa6bwq-du.a.run.app \
   --days 14 \
   --out-dir reports/tenants
 
 # 2. 특정 테넌트 ID만 지정 생성
-python3 scripts/generate_tenant_ux_ab_reports.py \
+python3 scripts/ops/generate_tenant_ux_ab_reports.py \
   --api-url https://settlebook-web-nwdgfa6bwq-du.a.run.app \
   --tenant-id <tenant-uuid> \
   --days 14 \
   --out-dir reports/tenants
 
 # 3. 오프라인 번들 JSON에서 리포트 트리 생성 (CI·테스트·아카이브 재생성)
-python3 scripts/generate_tenant_ux_ab_reports.py \
+python3 scripts/ops/generate_tenant_ux_ab_reports.py \
   --input-bundle /path/to/tenant-bundle.json \
   --out-dir reports/tenants
 ```

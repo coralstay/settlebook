@@ -40,7 +40,7 @@ export const LLMS_TXT_SUMMARY = `# Settlebook
 
 ## Machine-Readable Specifications & Vertical-Slice Context Router
 - Single-source use-case & vertical-slice catalog (7 actors, 4 viewpoints, 12 slices, 100% reverse coverage over 76 API paths, 27 Flyway tables, 19 workflows, 14 routes): \`docs/specs/use-cases/catalog.json\` & \`docs/specs/slices/README.md\`
-- Formal & falsification verification gates: Z3 SMT (\`scripts/verify_formal_invariants_z3.py\`, 10/10 UNSAT) & jqwik ActionChain / Testcontainers suites
+- Formal & falsification verification gates: Z3 SMT (\`scripts/verification/verify_formal_invariants_z3.py\`, 10/10 UNSAT) & jqwik ActionChain / Testcontainers suites
 - Full technical specification: \`/llms-full.txt\`
 - Sitemap: \`/sitemap.xml\`
 - Robots policy: \`/robots.txt\`

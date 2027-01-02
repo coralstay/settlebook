@@ -12,7 +12,7 @@ updated_date: '2027-01-02'
 
 <!-- [왜] 웹훅(HMAC), Pub/Sub 푸시(OIDC), OpenAPI 문서, 콘솔 API(RS256 JWT)가 단일 필터 체인에 섞이면 인증 우회나 보안 헤더 누락이 발생하므로 진입 수명주기를 1장으로 고정해야 한다. -->
 <!-- [동작] 외부 HTTP 요청이 Spring Security 4개 필터 체인, 경로 정규화·속도 제한·실시간 JWT 검증 필터, 행 수준 보안 트랜잭션 실행기, 표준 Problem Details(RFC 9457) 예외 처리기를 통과하는 전 과정을 정리한다. -->
-<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*M2SecurityAndRulesIntegrationTest*', python3 scripts/verify_formal_invariants_z3.py --check 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->
+<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*M2SecurityAndRulesIntegrationTest*', python3 scripts/verification/verify_formal_invariants_z3.py --check 및 python3 scripts/docs/sync_use_cases.py --check --strict로 검증한다. -->
 <!-- [한계] Spring MVC 서블릿 스택 + Java 25 가상 스레드 기준이며 WebFlux 반응형 파이프라인은 사용하지 않는다. -->
 
 > 관점: **2. 런타임 · 데이터베이스 · 통계 쿼리 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)
@@ -81,7 +81,7 @@ flowchart TD
 - **즉시 검증 명령**:
   ```bash
   ./backend/gradlew -p backend :settlebook-api:test --tests '*M2SecurityAndRulesIntegrationTest*'
-  python3 scripts/verify_formal_invariants_z3.py --check
+  python3 scripts/verification/verify_formal_invariants_z3.py --check
   ```
 - **연계 정본 문서**:
   - [`docs/adr/0003-http-rfc-and-rest-api-design.md`](../../../docs/adr/0003-http-rfc-and-rest-api-design.md)

@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-25'
-// updated_date: '2026-12-27'
+// updated_date: '2027-01-02'
 // ---
 // [왜] 잘못된 CDN URL이나 오픈 리다이렉트 페이로드(?next=//evil.com 등)가 빌드·CSP·로그인 흐름에
 //   유입되지 않도록 경계 조건을 단위 테스트로 고정한다.
 // [동작] resolveCdnAssetPrefix, resolveCdnOrigin, resolveSafePostLoginPath의 정상·악성 입력을 단언한다.
 // [확인] npm --prefix frontend run test -- src/lib/cdn-assets.test.ts
-// [한계] 실제 Cloud CDN TLS 및 캐시 헤더는 배포 검증 및 scripts/sync_frontend_cdn_assets.py가 담당한다.
+// [한계] 실제 Cloud CDN TLS 및 캐시 헤더는 배포 검증 및 scripts/ops/sync_frontend_cdn_assets.py가 담당한다.
 
 import { describe, expect, it } from "vitest";
 import { resolveCdnAssetPrefix, resolveCdnOrigin, resolveSafePostLoginPath } from "./cdn-assets";

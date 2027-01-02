@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-22'
-# updated_date: '2026-12-22'
+# updated_date: '2027-01-02'
 # ---
 
 name: OpenFeature A/B Guardrail Watchdog
@@ -61,7 +61,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Verify guardrail engine offline unit tests
-        run: python3 -m unittest scripts/test_evaluate_ab_guardrail.py scripts/test_generate_tenant_ux_ab_reports.py -v
+        run: python3 -m unittest scripts/ops/test_evaluate_ab_guardrail.py scripts/ops/test_generate_tenant_ux_ab_reports.py -v
 
       - name: Evaluate live OpenFeature A/B report (idle no-op if watchdog credentials are not configured)
         run: |
@@ -88,9 +88,9 @@ jobs:
           if [ "${AUTO_ROLLBACK}" = "true" ]; then
             ARGS+=(--auto-rollback)
           fi
-          python3 scripts/evaluate_ab_guardrail.py "${ARGS[@]}"
+          python3 scripts/ops/evaluate_ab_guardrail.py "${ARGS[@]}"
           if [ "${SWEEP_ALL_TENANTS}" = "true" ]; then
-            python3 scripts/generate_tenant_ux_ab_reports.py \
+            python3 scripts/ops/generate_tenant_ux_ab_reports.py \
               --api-url "${SETTLEBOOK_API_URL}" \
               --token-env SETTLEBOOK_WATCHDOG_TOKEN \
               --email-env SETTLEBOOK_WATCHDOG_EMAIL \

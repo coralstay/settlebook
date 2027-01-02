@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-27'
+# updated_date: '2027-01-02'
 # ---
 
 name: Rollout Control (Advance / Promote / Blue-Green Cutover / Emergency Rollback)
@@ -293,7 +293,7 @@ jobs:
             WARMUP_BASE="$(gcloud run services describe "${WEB_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
           fi
           if [ -n "${WARMUP_BASE}" ]; then
-            python3 scripts/warmup_public_cdn_endpoints.py \
+            python3 scripts/ops/warmup_public_cdn_endpoints.py \
               --base-url "${WARMUP_BASE}" \
               --tenant-code "${CDN_WARMUP_TENANT_CODE}" \
               --best-effort

@@ -26,17 +26,17 @@ updated_date: '2027-01-02'
 
 ## 2. 어떻게 동작하는가 (How · 원리와 입출력)
 
-1. **`Z3 5.5.0` 코드 추출 SMT 증명 ([`scripts/verify_formal_invariants_z3.py`](../../scripts/verify_formal_invariants_z3.py))**: 실제 `SecurityConfig`, 컨트롤러, `SettlementRuleSpec`, `AccountingPeriodRules`, `valkey.tf`에서 규칙을 추출해 10개 정리(RBAC 6 · 쿠폰/로열티 2 · 회계 마감 1 · Tier 0 `$10` 비용 1)가 모두 `UNSAT`(반례 0건)임을 증명한다.
+1. **`Z3 5.5.0` 코드 추출 SMT 증명 ([`scripts/verification/verify_formal_invariants_z3.py`](../../scripts/verification/verify_formal_invariants_z3.py))**: 실제 `SecurityConfig`, 컨트롤러, `SettlementRuleSpec`, `AccountingPeriodRules`, `valkey.tf`에서 규칙을 추출해 10개 정리(RBAC 6 · 쿠폰/로열티 2 · 회계 마감 1 · Tier 0 `$10` 비용 1)가 모두 `UNSAT`(반례 0건)임을 증명한다.
 2. **실행형 상태 머신 · 실스택 분산 검증**: 실제 Java 도메인 객체 상태 전이는 `FinancialStateMachineActionChainTest`(`jqwik ActionChain`)와 `DeterministicFaultAndConcurrencySimulationTest`, `OutageResilienceAndPubSubRawBufferIntegrationTest`가 직접 검증한다.
-3. **1차 표준 기반 4대 영역 20시나리오 카오스 스위트**: [`docs/specs/chaos/experiments.json`](../specs/chaos/experiments.json)과 [`scripts/run_chaos_suite.py`](../../scripts/run_chaos_suite.py)가 인프라·실패 패킷 / 비즈니스 룰셋 / 사용자 행동·보안 / 서비스 운영·SRE 4대 영역 20시나리오를 `prod_write_forbidden=true` 가드 아래 실행하고 SHA-256 봉인한다.
-4. **주간 다중 어댑터 LLM 적대적 카오스 분석 ('이 시스템이 고장나는 순간')**: [`scripts/run_llm_adversarial_chaos.py`](../../scripts/run_llm_adversarial_chaos.py)와 [`.github/workflows/weekly-adversarial-llm-chaos.yml`](../../.github/workflows/weekly-adversarial-llm-chaos.yml)이 외부 OpenAI 호환 HTTP API → GitHub Models API → GitHub Copilot CLI → 오프라인 폴백 우선순위로 6대 페르소나를 분석한다. `grounding_validator`가 인용 파일·줄 범위·`FF-*` ID를 기계 검증해 환각을 `UNGROUNDED_CLAIM`으로 격리하고, `GROUNDED` + `HIGH`/`CRITICAL` + `UNVERIFIED_HYPOTHESIS` 항목만 별도 권한 분리 잡에서 중복 제거 `chaos-adversarial` 이슈로 등록한다.
+3. **1차 표준 기반 4대 영역 20시나리오 카오스 스위트**: [`docs/specs/chaos/experiments.json`](../specs/chaos/experiments.json)과 [`scripts/verification/run_chaos_suite.py`](../../scripts/verification/run_chaos_suite.py)가 인프라·실패 패킷 / 비즈니스 룰셋 / 사용자 행동·보안 / 서비스 운영·SRE 4대 영역 20시나리오를 `prod_write_forbidden=true` 가드 아래 실행하고 SHA-256 봉인한다.
+4. **주간 다중 어댑터 LLM 적대적 카오스 분석 ('이 시스템이 고장나는 순간')**: [`scripts/verification/run_llm_adversarial_chaos.py`](../../scripts/verification/run_llm_adversarial_chaos.py)와 [`.github/workflows/weekly-adversarial-llm-chaos.yml`](../../.github/workflows/weekly-adversarial-llm-chaos.yml)이 외부 OpenAI 호환 HTTP API → GitHub Models API → GitHub Copilot CLI → 오프라인 폴백 우선순위로 6대 페르소나를 분석한다. `grounding_validator`가 인용 파일·줄 범위·`FF-*` ID를 기계 검증해 환각을 `UNGROUNDED_CLAIM`으로 격리하고, `GROUNDED` + `HIGH`/`CRITICAL` + `UNVERIFIED_HYPOTHESIS` 항목만 별도 권한 분리 잡에서 중복 제거 `chaos-adversarial` 이슈로 등록한다.
 
 ## 3. 무엇으로 확인하는가 (Verify · 판정 기준)
 
-- `python3 scripts/verify_formal_invariants_z3.py --check` (`10/10 UNSAT`).
+- `python3 scripts/verification/verify_formal_invariants_z3.py --check` (`10/10 UNSAT`).
 - `./backend/gradlew -p backend :settlebook-api:test --tests '*FinancialStateMachineActionChainTest*' --tests '*OutageResilienceAndPubSubRawBufferIntegrationTest*'`.
-- `python3 scripts/run_chaos_suite.py --check && python3 scripts/run_chaos_suite.py --mode fast --environment ci-ephemeral` (`20/20 PASS`).
-- `python3 -m unittest scripts/test_llm_adversarial_chaos.py -v` 및 `actionlint .github/workflows/weekly-adversarial-llm-chaos.yml`.
+- `python3 scripts/verification/run_chaos_suite.py --check && python3 scripts/verification/run_chaos_suite.py --mode fast --environment ci-ephemeral` (`20/20 PASS`).
+- `python3 -m unittest scripts/verification/test_llm_adversarial_chaos.py -v` 및 `actionlint .github/workflows/weekly-adversarial-llm-chaos.yml`.
 
 ## 4. 어디까지이고 대가·한계는 무엇인가 (Limit & Trade-off)
 

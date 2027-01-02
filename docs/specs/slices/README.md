@@ -12,8 +12,8 @@ updated_date: '2027-01-02'
 
 <!-- [왜] 코드베이스 전체를 순차 탐독하지 않고 액터·관점·수직 슬라이스 단위로 5분 이내에 핵심 코드·테이블·API·워크플로·검증 명령에 진입하며, 코드 변경과 문서 불일치를 역방향 커버리지 게이트로 차단한다. -->
 <!-- [동작] 단일 정본 docs/specs/use-cases/catalog.json에서 7대 액터, 5대 독자 경로, 4대 관점 12개 수직 슬라이스 색인과 개별 슬라이스 문서를 결정론적으로 생성한다. -->
-<!-- [확인] python3 scripts/sync_use_cases.py --check --strict --json 및 source-header lint --strict . 실행으로 100% 역방향 커버리지와 문서 일치를 검증한다. -->
-<!-- [한계] 이 디렉터리의 마크다운은 자동 생성 산출물이므로 직접 편집하지 말고 docs/specs/use-cases/catalog.json을 수정한 뒤 python3 scripts/sync_use_cases.py --write를 실행한다. -->
+<!-- [확인] python3 scripts/docs/sync_use_cases.py --check --strict --json 및 source-header lint --strict . 실행으로 100% 역방향 커버리지와 문서 일치를 검증한다. -->
+<!-- [한계] 이 디렉터리의 마크다운은 자동 생성 산출물이므로 직접 편집하지 말고 docs/specs/use-cases/catalog.json을 수정한 뒤 python3 scripts/docs/sync_use_cases.py --write를 실행한다. -->
 
 > 단일 정본 카탈로그: [`docs/specs/use-cases/catalog.json`](../use-cases/catalog.json) · 상위 명세 허브: [`docs/specs/README.md`](../README.md) · 전체 색인: [`docs/README.md`](../../README.md)
 
@@ -21,10 +21,10 @@ updated_date: '2027-01-02'
 
 | 검증 대상 코드 자산 | 실측 총량 | 카탈로그 매핑률 | 검증 명령 |
 | :--- | ---: | :---: | :--- |
-| `OpenAPI 3.1` 공개 API 경로 | `76`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |
-| `Flyway V1~V24` 논리 테이블 | `27`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |
-| `GitHub Actions` 워크플로 | `19`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |
-| `Next.js 16` App Router 화면 | `14`개 | `100%` | `python3 scripts/sync_use_cases.py --check --strict` |
+| `OpenAPI 3.1` 공개 API 경로 | `76`개 | `100%` | `python3 scripts/docs/sync_use_cases.py --check --strict` |
+| `Flyway V1~V24` 논리 테이블 | `27`개 | `100%` | `python3 scripts/docs/sync_use_cases.py --check --strict` |
+| `GitHub Actions` 워크플로 | `19`개 | `100%` | `python3 scripts/docs/sync_use_cases.py --check --strict` |
+| `Next.js 16` App Router 화면 | `14`개 | `100%` | `python3 scripts/docs/sync_use_cases.py --check --strict` |
 
 ## 2. 독자 역할별 5분 진입 경로 (*Docs for Developers* 독자 루프 기준)
 

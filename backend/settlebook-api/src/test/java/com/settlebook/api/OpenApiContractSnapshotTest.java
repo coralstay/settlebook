@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-14'
-// updated_date: '2026-12-15'
+// updated_date: '2027-01-02'
 // ---
 // [왜] 백엔드 컨트롤러나 DTO 수정 시 프론트엔드(Next.js)와 외부 연동 클라이언트가 의존하는 OpenAPI 3 계약이 의도치 않게
 //   바뀌는 것(Breaking Change)을 빌드 시점에 막아야 한다. 경로·메서드·스키마 이름만 보면 필드 이름 변경·타입 변경·형식
@@ -18,7 +18,7 @@
 //   보던 이전 검사가 놓친 실서버·계약 차이 17건(입력 상한 maximum·maxLength·enum 추가 등)을 잡아 계약을 갱신했고, 비교기 자체는
 //   comparatorReportsFieldLevelDriftThatNameOnlyChecksMiss로 고정했다(2026-12-15).
 // [한계] 의도적으로 API를 바꿀 때는 이 테스트가 남긴 build/openapi/live-api-docs.json으로
-//   scripts/update_openapi_contract.py를 돌려 계약 파일을 갱신하고 함께 커밋해야 한다. 계약 자체가 required·nullable을
+//   scripts/ci/update_openapi_contract.py를 돌려 계약 파일을 갱신하고 함께 커밋해야 한다. 계약 자체가 required·nullable을
 //   거의 선언하지 않아 필드 필수 여부는 springdoc이 내보내는 수준까지만 고정된다.
 
 package com.settlebook.api;
@@ -80,7 +80,7 @@ class OpenApiContractSnapshotTest {
 
 		assertThat(differences)
 			.as("Live OpenAPI must match contracts/openapi/settlebook-v1.openapi.json field by field. "
-				+ "If the change is intentional, run: python3 scripts/update_openapi_contract.py "
+				+ "If the change is intentional, run: python3 scripts/ci/update_openapi_contract.py "
 				+ "(reads backend/settlebook-api/build/openapi/live-api-docs.json written by this test)")
 			.isEmpty();
 	}

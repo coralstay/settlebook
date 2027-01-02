@@ -13,8 +13,8 @@ updated_date: '2027-01-02'
 이 디렉터리는 `settlebook` 저장소의 **애플리케이션 · 데이터 · 프론트엔드 · 인프라 · 지속적 통합(CI) · 지속적 배포(CD)** 전 기술 스택을 **우리 코드 → 공식 문서 루트 → 공식 문서 세부 절 → 오픈소스 구현 원리·예시(고정 커밋/태그 퍼머링크)** 4단계로 추적하는 단일 정본 허브입니다.
 
 - **단일 정본 데이터**: [`catalog.json`](catalog.json) (총 **66종 기술** · 공식 문서 세부 절 **113건** · 오픈소스 고정 퍼머링크 **97건**)
-- **자동 무결성 검증**: `python3 scripts/generate_tech_stack_docs.py --check` (로컬 코드 파일 실존 · 움직이는 브랜치 금지 · 매니페스트 역방향 커버리지 · GitHub 앵커 및 마크다운 1:1 일치 검증)
-- **외부 링크 실측 확인**: `python3 scripts/generate_tech_stack_docs.py --verify-links` (`HTTP 200` · HTML `#앵커` 실존 · 오픈소스 코드 슬라이스 품질 검증)
+- **자동 무결성 검증**: `python3 scripts/docs/generate_tech_stack_docs.py --check` (로컬 코드 파일 실존 · 움직이는 브랜치 금지 · 매니페스트 역방향 커버리지 · GitHub 앵커 및 마크다운 1:1 일치 검증)
+- **외부 링크 실측 확인**: `python3 scripts/docs/generate_tech_stack_docs.py --verify-links` (`HTTP 200` · HTML `#앵커` 실존 · 오픈소스 코드 슬라이스 품질 검증)
 - **연계 문서**: [적용 도구 및 명령줄 인터페이스(CLI) 인벤토리](../runbooks/applied-tools-and-cli-inventory.md)
 - **연계 문서**: [지속적 통합·배포 파이프라인 및 주간 코드 리뷰 운영 가이드](../runbooks/cicd-and-code-review.md)
 - **연계 문서**: [아키텍처 및 기술 스택 결정 기록 (ADR-0001)](../adr/0001-architecture-and-tech-stack.md)

@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2027-01-01'
-# updated_date: '2027-01-01'
+# updated_date: '2027-01-02'
 # ---
 
 name: Weekly Consolidated Email Digest
@@ -52,8 +52,8 @@ jobs:
       - name: Run weekly 4-domain 20-scenario Chaos Engineering suite (fast mode)
         run: |
           mkdir -p "$RUNNER_TEMP/weekly-digest/chaos"
-          if [ -f scripts/run_chaos_suite.py ]; then
-            python3 scripts/run_chaos_suite.py \
+          if [ -f scripts/verification/run_chaos_suite.py ]; then
+            python3 scripts/verification/run_chaos_suite.py \
               --mode fast \
               --output-dir "$RUNNER_TEMP/weekly-digest/chaos" || true
           fi
@@ -69,7 +69,7 @@ jobs:
             CHAOS_ARG="--chaos-json $RUNNER_TEMP/weekly-digest/chaos/latest.json"
           fi
           # shellcheck disable=SC2086
-          python3 scripts/build_weekly_digest_report.py \
+          python3 scripts/reports/build_weekly_digest_report.py \
             --repo-slug "${{ github.repository }}" \
             --report-date "$REPORT_DATE" \
             $CHAOS_ARG \
@@ -103,7 +103,7 @@ jobs:
           MD_FILE="$RUNNER_TEMP/weekly-digest/settlebook-weekly-report-${REPORT_DATE}.md"
           HTML_FILE="$RUNNER_TEMP/weekly-digest/settlebook-weekly-report-${REPORT_DATE}.html"
           if [ -n "$RECIPIENT_OVERRIDE" ]; then
-            python3 scripts/send_weekly_report_email.py \
+            python3 scripts/reports/send_weekly_report_email.py \
               --markdown "$MD_FILE" \
               --html "$HTML_FILE" \
               --subject "settlebook 주간 운영 리포트 및 이슈" \
@@ -111,7 +111,7 @@ jobs:
               --recipient-override "$RECIPIENT_OVERRIDE" \
               --skip-if-unconfigured
           else
-            python3 scripts/send_weekly_report_email.py \
+            python3 scripts/reports/send_weekly_report_email.py \
               --markdown "$MD_FILE" \
               --html "$HTML_FILE" \
               --subject "settlebook 주간 운영 리포트 및 이슈" \
