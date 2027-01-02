@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-24'
+# updated_date: '2027-01-02'
 # ---
 
 name: Canary Watchdog (Baseline vs Canary Auto-Rollback)
@@ -131,7 +131,7 @@ jobs:
           RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           SUMMARY="job_result=${JOB_RESULT}, passed=${PASSED:-unknown}, rolled_back=${ROLLED_BACK:-unknown}, detail=${DETAIL:-none}"
           if [ "${JOB_RESULT}" != "success" ] || [ "${ROLLED_BACK:-false}" = "true" ] || [ "${PASSED:-true}" = "false" ]; then
-            python3 scripts/report_workflow_incident.py \
+            python3 scripts/ops/report_workflow_incident.py \
               --repo "${GITHUB_REPOSITORY}" \
               --dedup-key "canary-watchdog-prod" \
               --status "failed" \
@@ -141,7 +141,7 @@ jobs:
               --runbook-section "시나리오 1" \
               --summary-text "${SUMMARY}"
           else
-            python3 scripts/report_workflow_incident.py \
+            python3 scripts/ops/report_workflow_incident.py \
               --repo "${GITHUB_REPOSITORY}" \
               --dedup-key "canary-watchdog-prod" \
               --status "recovered" \

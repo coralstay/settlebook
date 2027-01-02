@@ -12,7 +12,7 @@ updated_date: '2027-01-02'
 
 <!-- [왜] 수만 건의 텔레메트리나 원장 행을 JVM 힙으로 끌어와 집계하면 메모리 고갈과 교차 변형 오염·심슨의 역설이 발생한다. -->
 <!-- [동작] 정산 시계열·점포 집계(jOOQ)와 퍼스트파티 0원 UX/유입 귀속·OpenFeature A/B 실험 통계를 원시 행 힙 적재 없이 PostgreSQL 18에서 집계하고 순수 Java 통계 엔진으로 p-value·신뢰구간·표본 비율 불일치(SRM)를 산출한다. -->
-<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*UxAnalyticsIntegrationTest*', ./backend/gradlew -p backend :settlebook-api:test --tests '*AbExperimentStatisticsTest*' 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->
+<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*UxAnalyticsIntegrationTest*', ./backend/gradlew -p backend :settlebook-api:test --tests '*AbExperimentStatisticsTest*' 및 python3 scripts/docs/sync_use_cases.py --check --strict로 검증한다. -->
 <!-- [한계] 단기 스냅샷 및 1~90일 창 기준 집계이며 주간 500만 행 초과 시 ux_telemetry_events 월별 파티셔닝과 읽기 풀 분리가 필요하다. -->
 
 > 관점: **2. 런타임 · 데이터베이스 · 통계 쿼리 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)

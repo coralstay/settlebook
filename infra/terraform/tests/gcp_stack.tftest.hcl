@@ -11,7 +11,7 @@
 #   Cloud SQL 비공개·시점 복구·연결 예산, 드리프트 감지 최소 읽기 권한, 잘못된 변수 입력 차단을 CI마다 자동 검증한다.
 # [동작] Terraform 1.10+ mock_provider와 override_data로 5가지 시나리오(정상 3종 + expect_failures 음성 2종)의 plan 결과를 단언한다.
 # [확인] terraform -chdir=infra/terraform test 및 .github/workflows/ci.yml 통과로 검증한다.
-# [한계] 실제 GCP API 권한·할당량·라이브 HTTPS 응답은 drift-check.yml과 scripts/check_deploy_status.py가 검증한다.
+# [한계] 실제 GCP API 권한·할당량·라이브 HTTPS 응답은 drift-check.yml과 scripts/ops/check_deploy_status.py가 검증한다.
 
 mock_provider "google" {}
 mock_provider "google-beta" {}

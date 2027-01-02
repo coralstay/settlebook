@@ -12,7 +12,7 @@ updated_date: '2027-01-02'
 
 <!-- [왜] 배달 플랫폼 재전송으로 인한 중복 적재, 부동소수점 반올림 1원 오차, DB·WAS 장애 시 웹훅 유실을 원천 차단해야 한다. -->
 <!-- [동작] 배달 플랫폼 3사 주문·취소 웹훅을 상수 시간 서명 검증과 복합 유니크 키로 중복 차단하고, 순수 함수형 정산 엔진이 계산한 차대변 균형 분개를 PostgreSQL 18 월별 파티션 원장과 일별 정산 투영·아웃박스에 단일 트랜잭션으로 기록한다. -->
-<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*SettlementEnginePropertyJqwikTest*', ./backend/gradlew -p backend :settlebook-api:test --tests '*OutageResilienceAndPubSubRawBufferIntegrationTest*' 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->
+<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*SettlementEnginePropertyJqwikTest*', ./backend/gradlew -p backend :settlebook-api:test --tests '*OutageResilienceAndPubSubRawBufferIntegrationTest*' 및 python3 scripts/docs/sync_use_cases.py --check --strict로 검증한다. -->
 <!-- [한계] 상용 배달사 비공개 계약 인증 대신 external-simulator 컨테이너로 3사 전문을 재현한다. -->
 
 > 관점: **1. 비즈니스 유즈케이스 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)

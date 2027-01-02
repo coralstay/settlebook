@@ -366,7 +366,7 @@
             "type": "process",
             "path": "python3",
             "arguments": [
-              "scripts/run_outage_resilience_drills.py",
+              "scripts/verification/run_outage_resilience_drills.py",
               "--output",
               "docs/reports/outage-drills/latest.json"
             ],
@@ -786,7 +786,7 @@
                 "paths": [
                   "backend/settlebook-api/src/test/java/com/settlebook/api/accounting/application/AccountingPeriodDualApprovalTest.java",
                   "backend/settlebook-api/src/test/java/com/settlebook/api/AccountingPeriodAndExternalReconIntegrationTest.java",
-                  "scripts/verify_formal_invariants_z3.py"
+                  "scripts/verification/verify_formal_invariants_z3.py"
                 ]
               }
             }
@@ -1526,7 +1526,7 @@
         "references/docs/chaos-engineering/chaos-toolkit-experiment-spec.md"
       ],
       "title": "OpenFeature A/B Sample Ratio Mismatch (62:38) and Conversion Regression Auto-Rollback",
-      "description": "Inject adversarial Sample Ratio Mismatch (SRM) and statistically significant conversion drop into scripts/evaluate_ab_guardrail.py and verify REGRESSION_DETECTED + ROLLBACK_TO_CONTROL.",
+      "description": "Inject adversarial Sample Ratio Mismatch (SRM) and statistically significant conversion drop into scripts/ops/evaluate_ab_guardrail.py and verify REGRESSION_DETECTED + ROLLBACK_TO_CONTROL.",
       "tags": ["service-ops-sre", "ab-testing", "srm", "openfeature", "guardrail"],
       "contributions": {
         "reliability": "high",

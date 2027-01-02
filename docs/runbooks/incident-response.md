@@ -5,14 +5,14 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-13'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # Settlebook 운영 장애 대응 아키텍처 및 런북 (Incident Response Design & Runbook)
 
 <!-- [왜] 과거 GKE·Argo CD 기준 런북은 현행 Google Cloud Run v2 서버리스 3계층과 비공개 Cloud SQL·WIF 3계정·블루-그린/카나리 롤백 구조와 어긋나므로, 실제 운영 제어면과 일치하는 심각도·목표 복구 시간·6대 시나리오별 복구 절차를 단일 정본으로 확립한다. -->
 <!-- [동작] 심각도(SEV-1~SEV-3)와 목표 복구 시간(RTO)·목표 복구 시점(RPO) 기준, 탐지-격리-복구-검증 결정 트리, 6대 장애 시나리오별 실행 명령, 종료 조건 및 사후 회고 양식, 선택 GKE 부록을 명세한다. -->
-<!-- [확인] scripts/test_pipeline_and_reports.py에서 본 런북과 실제 워크플로(rollout-control.yml·drift-check.yml·canary-watchdog.yml)·점검 스크립트 계약을 검증하고, source-header lint --strict 및 docsync check --strict로 정합성을 확인한다. -->
+<!-- [확인] scripts/reports/test_pipeline_and_reports.py에서 본 런북과 실제 워크플로(rollout-control.yml·drift-check.yml·canary-watchdog.yml)·점검 스크립트 계약을 검증하고, source-header lint --strict 및 docsync check --strict로 정합성을 확인한다. -->
 <!-- [한계] 이메일(GCP_ALERT_EMAIL)·웹훅(GCP_ALERT_WEBHOOK_URL) 알림 채널은 시크릿·변수 주입 후 terraform apply로 활성화하며, Cloud Run min_instance_count=0 보호를 위해 매분 Uptime Check는 제외한다. -->
 
 > 관련 정본: [SRE 운영 기준 명세서](../reference/SRE_OPERATIONS_STANDARD.md) · [표준 사후 회고 절차서](../postmortems/PROCEDURE.md) · [사후 회고 색인](../postmortems/README.md) · [배포 전략 (카나리·A/B·블루-그린)](../specs/DEPLOYMENT_STRATEGY.md) · [CI/CD 가이드](cicd-and-code-review.md) · [2계층 3자 대사 ADR-0004](../adr/0004-two-tier-external-ground-truth-reconciliation.md) · [OWASP 보안 감사](../security/owasp-audit-report.md)
@@ -27,7 +27,7 @@ updated_date: '2027-01-01'
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | **`SEV-1`** | 공개 콘솔(`settlebook-web`) 전면 중단(`HTTP 5xx` 지속), 복식부기 원장/정산 계산 오염, 교차 테넌트 행 수준 보안(`RLS`) 누출 의심, 자격 증명 유출 | `<= 5분` | `<= 15분` *(리비전 롤백 `10~20초`)* | `0` *(불변 원장·트랜잭션 아웃박스)* | `rollout-control.yml` (`production-rollback` 즉시 실행) |
 | **`SEV-2`** | 카나리 퇴행(`오류율 > 2%` 또는 `p95 > 4,000ms`), 외부 회계 시스템 `HTTP 503`·회로 차단기 `OPEN`, 3자 대사 불일치(`MISMATCHED`), `Cloud SQL` 연결 포화 | `<= 15분` | `<= 1시간` | `0` *(아웃박스·멱등 키 재전송)* | `canary-watchdog.yml` 자동 롤백 / `replay-failed` / `verify-external` |
-| **`SEV-3`** | `drift-check.yml` `PLAN_RC: 2`(구성 드리프트), 고아 과금 자원 경고, 주간 리포트·`docsync` 실패, 비치명적 지연 증가 | 영업일 내 | 영업일 `1일` 이내 | 해당 없음 | `drift-check.yml` · `scripts/check_deploy_status.py` |
+| **`SEV-3`** | `drift-check.yml` `PLAN_RC: 2`(구성 드리프트), 고아 과금 자원 경고, 주간 리포트·`docsync` 실패, 비치명적 지연 증가 | 영업일 내 | 영업일 `1일` 이내 | 해당 없음 | `drift-check.yml` · `scripts/ops/check_deploy_status.py` |
 
 ### 1.2 장애 대응 권한 경계 (최소 권한 3계정 분리 연계)
 - **비상 복구 무대기 원칙**: `rollout-control.yml`(`action=rollback`, `action=abort-green`)과 `canary-watchdog.yml`은 `production-rollback` 환경의 `settlebook-ci-rollback`(`settlebookCloudRunTrafficOperator` 최소 권한)을 사용해 **빌드·사람 승인 대기 없이 10~20초 내 트래픽만 안전하게 복구**합니다.
@@ -49,14 +49,14 @@ updated_date: '2027-01-01'
 - **운영 대시보드**: `google_monitoring_dashboard.settlebook_ops` (Cloud Run 3계층 요청·`p95` 지연·인스턴스 수·메모리 + Cloud SQL CPU·디스크·연결 수 + 도메인 로그 이벤트 6패널).
 - **이메일·웹훅 알림 채널 연결**: `GCP_ALERT_EMAIL` 또는 `GCP_ALERT_WEBHOOK_URL`(Slack/Discord/PagerDuty 호환 `https://`)을 GitHub 시크릿 및 `terraform apply -var="alert_email=..." -var="alert_webhook_url=..."`로 주입하면 위 경보 6종과 `google_billing_budget`에 자동 바인딩됩니다(`drift-check.yml`도 동일 시크릿을 참조해 `PLAN_RC: 0` 유지).
 
-### 1.4 GitHub Actions 자동 인시던트 이슈 발행 · 복구 추적 · 웹훅 알림 ([report_workflow_incident.py](../../scripts/report_workflow_incident.py))
+### 1.4 GitHub Actions 자동 인시던트 이슈 발행 · 복구 추적 · 웹훅 알림 ([report_workflow_incident.py](../../scripts/ops/report_workflow_incident.py))
 - **권한 분리 원칙**: `drift-check.yml`(`drift-and-live-check`), `canary-watchdog.yml`(`watchdog`), `synthetic-traffic.yml`(`run-traffic`)의 실행 잡은 `issues: write`를 갖지 않으며, 하류 전용 잡 `notify-incident`(`contents: read`, `issues: write`, `id-token` 미부여)에서만 인시던트 이슈를 기록합니다.
 - **중복 방지·자동 복구**:
   - `drift-check.yml` 실패(`PLAN_RC != 0` → `SEV-3`, `AUDIT_RC != 0` → `SEV-2`), `canary-watchdog.yml` 실패·카나리 자동 롤백(`SEV-2`), 또는 `synthetic-traffic.yml` 합성 업무 트랜잭션 실패(`dedup-key: synthetic-traffic-prod`, `SEV-2`) 시 `<!-- incident-key:<key> -->` 마커로 열린 `incident` 이슈를 조회해 신규 이슈 생성 또는 중복 방지 코멘트를 기록합니다.
   - 정상으로 복귀하면 열려 있던 자동 인시던트 이슈에 `[AUTO-RECOVERED]` 코멘트를 자동 기록합니다(종료 판정 4항목 확인 후 수동 종료).
   - 저장소 시크릿 `ALERT_WEBHOOK_URL`(`https://` Slack 또는 Discord 웹훅)을 등록하면 동일 이벤트가 외부 메신저로도 즉시 푸시됩니다(미등록 시 GitHub Issue만 기록).
 
-### 1.5 정기 합성 트랜잭션 및 회계 503 장애 훈련 ([synthetic-traffic.yml](../../.github/workflows/synthetic-traffic.yml) · [run_synthetic_traffic.py](../../scripts/run_synthetic_traffic.py))
+### 1.5 정기 합성 트랜잭션 및 회계 503 장애 훈련 ([synthetic-traffic.yml](../../.github/workflows/synthetic-traffic.yml) · [run_synthetic_traffic.py](../../scripts/ops/run_synthetic_traffic.py))
 - **6시간 주기 저빈도 하트비트 (`heartbeat`) 및 주간 보존 정비 (`retention-maintenance`)**: `Cloud Scheduler` 대신 `GitHub Actions` 스케줄로 하루 4회(`15 1,7,13,19 * * *` UTC) 실제 업무 시퀀스(배민 완료·중복 멱등성·관리자 인증 시뮬레이터 경유 쿠팡이츠·취소 역분개·원장 키셋 조회·3자 대사 `MATCHED`)를, 매주 일요일 03:30 KST(`30 18 * * 6` UTC)에는 `POST /api/v1/admin/maintenance/retention` 보존·파티션 점검을 실행합니다.
 - **엣지 과부하 차단 (`ApiRateLimitFilter`) 및 `/sim/*` 쓰기 인증 가드**: `settlebook-api` 3등급 토큰 버킷(`auth 30/min`, `webhook 600/min`, `api 1,200/min`, `HTTP 429` + `Retry-After`)과 `settlebook-web` `SIM_MUTATION_REQUIRE_AUTH=true`(`TENANT_ADMIN`/`SUPER_ADMIN` JWT 필수)로 오남용과 연결 고갈을 사전 차단합니다.
 - **회계 전사적 자원 관리(ERP) HTTP 503 장애 훈련 (`chaos-drill`)**: 수동 실행(`confirm_chaos_drill=true` 필수)으로 시나리오 2·3의 전체 복구 경로(503 주입 → 회로 차단기 `OPEN` 및 `settlebook_erp_circuit_breaker_events` 로그 지표 발화 → 대사 `MISMATCHED` 탐지 → `finally` `DELETE /sim/chaos` 강제 원복 → `HALF_OPEN` 대기 → `replay-failed` 일괄 복구 → 최종 `MATCHED`)를 실운영에서 비파괴적으로 검증합니다.
@@ -241,7 +241,7 @@ sequenceDiagram
 
 - **자동 재현·검증 명령**:
   - Testcontainers 통합 검증: `./backend/gradlew -p backend :settlebook-api:test --tests '*OutageResilienceAndPubSubRawBufferIntegrationTest*'`
-  - 실제 Docker 컨테이너 강제 종료(`Valkey` 중지 · `PostgreSQL 18` 중지 · `settlebook-api` 프로세스 종료) 3대 장애 훈련: `python3 scripts/run_outage_resilience_drills.py --output docs/reports/outage-drills/latest.json`
+  - 실제 Docker 컨테이너 강제 종료(`Valkey` 중지 · `PostgreSQL 18` 중지 · `settlebook-api` 프로세스 종료) 3대 장애 훈련: `python3 scripts/verification/run_outage_resilience_drills.py --output docs/reports/outage-drills/latest.json`
 
 ---
 
@@ -267,7 +267,7 @@ sequenceDiagram
      ```
   4. **유휴 콜드 스타트 비대칭 오탐 재발 방지 (Issue #61 교훈)**: `min_instance_count=0` 환경에서 `canary-watchdog.yml`이 `HTTP 5xx 0건`·합성 프로브 `15/15 PASS`임에도 `canary p95`만 급등해 자동 롤백된 경우, `canary---` 재개방 후 `synthetic-traffic.yml` (`mode=canary-fill`, `target_url=https://canary---...`, `read_requests=200`, `prewarm_baseline=true`)을 실행해 `stable---` 대조군 선예열 후 동등 조건에서 카나리 표본을 충전합니다.
   5. **데이터베이스 호환성 원칙**: `Flyway` 마이그레이션은 전진 전용(확장-전환-축소 `S05` + `ignore-migration-patterns: "*:future"` `S06`)이므로 애플리케이션 리비전 롤백 시 스키마 파괴적 롤백을 실행하지 않습니다.
-  6. 복구 검증: `python3 scripts/check_deploy_status.py --project settlebook-coralstay --region asia-northeast3`로 5종 라이브 프로브 `PASS` 확인.
+  6. 복구 검증: `python3 scripts/ops/check_deploy_status.py --project settlebook-coralstay --region asia-northeast3`로 5종 라이브 프로브 `PASS` 확인.
 
 ### 시나리오 2. 외부 회계 시스템 장애 (`HTTP 503` / `Resilience4j` 회로 차단기 `OPEN`)
 - **징후**: `Grafana`의 `resilience4j_circuitbreaker_state{name="accounting-erp",state="open"} == 1` 경보 발생, `accounting_vouchers.status`에 `FAILED` 또는 `DEAD_LETTER` 증가.
@@ -295,7 +295,7 @@ sequenceDiagram
      ```
   2. **연결 포화·장시간 잠금**: `settlebook-api`가 `max_instance_count=2`·`socketTimeout=20s`·`statement_timeout=15s` 상한을 유지하는지 확인하고, 누진 로열티(`TIERED_PROGRESSIVE`) 특정 매장 집중 유입으로 인한 `FOR NO KEY UPDATE` 대기인지 로그(`traceId`, `storeId`)로 분리합니다.
   3. **월별 파티션 누락**: 신규 월 진입 전 파티션이 없으면 `SELECT ensure_monthly_partitions(CURRENT_DATE + INTERVAL '1 month');`로 파티션을 즉시 생성합니다(행 수준 보안·불변 트리거 포함).
-  4. **데이터 손상·시점 복구(`PITR`) 훈련 및 실복구**: 분기별 복구 검증과 백업 감사는 `python3 scripts/run_cloudsql_restore_drill.py --execute-clone`(임시 복제본 `RUNNABLE`·`PRIVATE_ONLY`·`ENCRYPTED_ONLY` 검증 후 `finally` 강제 삭제)으로 수행합니다. 실제 장애로 복원한 직후에는 `POST /api/v1/reconciliations/verify-external`로 복원 시점 이후 외부 회계에 이미 발행된 고아 전표(`R2`)를 반드시 대조하며, 상용 전환 시 `var.db_deletion_protection=true` 절차는 [SRE 운영 기준 명세서 제5절](../reference/SRE_OPERATIONS_STANDARD.md#5-재해-복구-훈련dirt--cloud-sql-시점-복구pitr--deletion_protection-전환-기준)을 따릅니다.
+  4. **데이터 손상·시점 복구(`PITR`) 훈련 및 실복구**: 분기별 복구 검증과 백업 감사는 `python3 scripts/infra/run_cloudsql_restore_drill.py --execute-clone`(임시 복제본 `RUNNABLE`·`PRIVATE_ONLY`·`ENCRYPTED_ONLY` 검증 후 `finally` 강제 삭제)으로 수행합니다. 실제 장애로 복원한 직후에는 `POST /api/v1/reconciliations/verify-external`로 복원 시점 이후 외부 회계에 이미 발행된 고아 전표(`R2`)를 반드시 대조하며, 상용 전환 시 `var.db_deletion_protection=true` 절차는 [SRE 운영 기준 명세서 제5절](../reference/SRE_OPERATIONS_STANDARD.md#5-재해-복구-훈련dirt--cloud-sql-시점-복구pitr--deletion_protection-전환-기준)을 따릅니다.
 
 ### 시나리오 5. `Secret Manager` · Workload Identity Federation (워크로드 아이덴티티 페더레이션) 3계정 인증 실패
 - **징후**: `GitHub Actions` 워크플로에서 `google-github-actions/auth` `403 Permission Denied` 또는 `iam.serviceAccounts.getAccessToken` 거부, 운영 컨테이너 기동 시 `JWT`/`DB` 시크릿 로드 실패.
@@ -316,7 +316,7 @@ sequenceDiagram
 - **대응 절차**:
   1. 고아 과금 자원 5종(`GKE` 클러스터 · 외부 고정 IP · 로드밸런서 포워딩 규칙 · `Serverless VPC Access Connector` · 매분 `* * * * *` `Cloud Scheduler`) 즉시 실측:
      ```bash
-     python3 scripts/check_deploy_status.py --project settlebook-coralstay --region asia-northeast3
+     python3 scripts/ops/check_deploy_status.py --project settlebook-coralstay --region asia-northeast3
      ```
   2. 미등록 과금 자원이 발견되면 서비스 영향 확인 후 즉시 삭제해 추정 누수를 `$0.00 USD/월`로 복원합니다.
   3. `PLAN_RC: 2` 발생 시 `drift-check.yml`은 자동 적용 금지(`notify-only`) 원칙이므로, 워크플로 로그의 `terraform plan` 변경 내역을 확인해 코드(`infra/terraform/`) 또는 클라우드 설정을 수동 정합화합니다.
@@ -350,7 +350,7 @@ sequenceDiagram
 2. **타임라인**: 탐지 신호, 실행한 명령·워크플로 Run ID, 복구 완료 시점.
 3. **근본 원인 (`5-Whys`)**: 직접 원인과 기존 가드레일이 사전에 차단하지 못한 구조적 이유.
 4. **잘 동작한 방어선**: 회로 차단기·`prev-stable` 롤백·불변 원장 등 피해를 제한한 메커니즘.
-5. **재발 방지 조치**: 회귀 테스트(`JUnit`/`scripts/test_*.py`), 정적 가드(`checkov`/`cost_guardrails`), 또는 런북 갱신 Pull Request (풀 리퀘스트) 링크.
+5. **재발 방지 조치**: 회귀 테스트(`JUnit`/`scripts/**/test_*.py`), 정적 가드(`checkov`/`cost_guardrails`), 또는 런북 갱신 Pull Request (풀 리퀘스트) 링크.
 
 ---
 

@@ -5,14 +5,14 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-20'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # Settlebook 사이트 신뢰성 공학(Site Reliability Engineering) 운영 기준 명세서
 
 <!-- [왜] 서비스 수준 지표(SLI)·목표(SLO)·오류 예산(Error Budget)·다중 소진율(Burn Rate)·보존 주기·재해 복구 훈련(DiRT)·요청 속도 제한(Rate Limiting)·상용 전환(Cutover) 기준이 개별 코드와 런북에 흩어지면 운영 판정이 자의적으로 흔들리므로, 검증된 Google SRE 1차 문헌과 실측 코드를 1:1로 묶은 단일 운영 정본을 확립한다. -->
 <!-- [동작] 4대 황금 신호 매핑, SLI/SLO·오류 예산·배포 동결 정책, 6종 경보 및 알림 채널 활성화, 서버리스 데이터 보존·파티션 주기, Cloud SQL 시점 복구(PITR) 훈련·삭제 보호 전환, 토큰 버킷 요청 속도 제한·/sim 관리자 가드, 합성 트래픽·카오스·비용 가드 주기, DORA 4대 지표 및 1차 참고 문헌 표를 명세한다. -->
-<!-- [확인] scripts/test_pipeline_and_reports.py 계약 테스트, scripts/generate_ops_report.py --check(sre_slo 집계), scripts/run_cloudsql_restore_drill.py, ~/githubs/bin/source-header lint --strict, ~/githubs/bin/docsync check --strict로 정합성을 검증한다. -->
+<!-- [확인] scripts/reports/test_pipeline_and_reports.py 계약 테스트, scripts/reports/generate_ops_report.py --check(sre_slo 집계), scripts/infra/run_cloudsql_restore_drill.py, ~/githubs/bin/source-header lint --strict, ~/githubs/bin/docsync check --strict로 정합성을 검증한다. -->
 <!-- [한계] 본 명세는 Cloud Run v2(min_instance_count=0)·단일 존 Cloud SQL db-f1-micro·월 실부담 $10 USD 예산 가드레일 전제 위에서 수립되었으며, 외부 고객사 상용 트래픽 유입 시 제6절의 상용 전환(Cutover) 체크리스트를 선행 완료해야 한다. -->
 
 > 관련 정본: [배포 전략 (카나리·A/B·블루-그린)](../specs/DEPLOYMENT_STRATEGY.md) · [SLA/SLO·용량 한계 계약](SLA_SLO_CONTRACT.md) · [SaaS 납품·KISA·개인정보 규제 준수](SAAS_COMPLIANCE_AND_DELIVERY_STANDARD.md) · [장애 대응 아키텍처 및 런북](../runbooks/incident-response.md) · [CI/CD·주간 리뷰 가이드](../runbooks/cicd-and-code-review.md) · [주간 서비스 운영 기계 리포트](../ops-reports/OPS_REPORT.md) · [2계층 3자 대사 ADR-0004](../adr/0004-two-tier-external-ground-truth-reconciliation.md)
@@ -44,9 +44,9 @@ Google SRE 도서 제3장([Embracing Risk](https://sre.google/sre-book/embracing
 
 | 영역 | 서비스 수준 지표 (SLI · 측정식) | 목표 (SLO) | 30일 오류 예산 (Error Budget) | 측정 원천 (자동화 경로) |
 | :--- | :--- | :---: | :---: | :--- |
-| **1. 업무 가용성 (Availability)** | 30일 이동 창 내 `synthetic-traffic.yml` 완료 실행 중 성공(`success`) 비율 (`cancelled`/`skipped` 제외) + 라이브 프로브 4종 정상 비율 | **`99.5%`** | **`0.5%`** *(월 약 `216분` 허용 다운타임, 월 120회 정기 하트비트 중 최대 0.6회 → 실질 1회 실패 시 잔여 예산 경고)* | [`scripts/generate_ops_report.py`](../../scripts/generate_ops_report.py) (`docs/ops-reports/raw/sre-slo.json`) · [`weekly-ops-report.yml`](../../.github/workflows/weekly-ops-report.yml) |
+| **1. 업무 가용성 (Availability)** | 30일 이동 창 내 `synthetic-traffic.yml` 완료 실행 중 성공(`success`) 비율 (`cancelled`/`skipped` 제외) + 라이브 프로브 4종 정상 비율 | **`99.5%`** | **`0.5%`** *(월 약 `216분` 허용 다운타임, 월 120회 정기 하트비트 중 최대 0.6회 → 실질 1회 실패 시 잔여 예산 경고)* | [`scripts/reports/generate_ops_report.py`](../../scripts/reports/generate_ops_report.py) (`docs/ops-reports/raw/sre-slo.json`) · [`weekly-ops-report.yml`](../../.github/workflows/weekly-ops-report.yml) |
 | **2. 웜 응답 지연 (Warm Latency)** | 콜드 스타트 워밍업 이후(`phase:measured`) API·프록시 읽기/쓰기 요청의 `p95`·`p99` 응답 시간 | **`p95 <= 1,500ms`** · **`p99 <= 4,000ms`** | 30일 측정 창 중 `p95 > 4,000ms` 초과 구간 `< 0.5%` | `Cloud Monitoring` `request_latencies` · `k6` `cloudrun-mixed-traffic-profile.js` · `deploy/rollout.json` |
-| **3. 서버리스 콜드 스타트 (Cold Start)** | `min_instance_count=0` 유휴 복귀 후 `settlebook-web → settlebook-api → Cloud SQL` 첫 `/v3/api-docs` 응답 완료 시간 | **`<= 25,000ms`** *(단일 컨테이너 기동 중앙값 `11.01s`, Java 25 AOT Cache)* | 1회 콜드 스타트 `> 30,000ms` 시 스타트업 프로브·AOT 캐시 회귀 조사 | `scripts/run_synthetic_traffic.py` (`warmup`) · `GUIDE.md` AOT 실측표 |
+| **3. 서버리스 콜드 스타트 (Cold Start)** | `min_instance_count=0` 유휴 복귀 후 `settlebook-web → settlebook-api → Cloud SQL` 첫 `/v3/api-docs` 응답 완료 시간 | **`<= 25,000ms`** *(단일 컨테이너 기동 중앙값 `11.01s`, Java 25 AOT Cache)* | 1회 콜드 스타트 `> 30,000ms` 시 스타트업 프로브·AOT 캐시 회귀 조사 | `scripts/ops/run_synthetic_traffic.py` (`warmup`) · `GUIDE.md` AOT 실측표 |
 | **4. 회계·정산 무결성 (Financial Integrity)** | 1계층·2계층 3자 대사 결과 `status == MATCHED` 및 `discrepancyKrw == 0` 비율 (5분 인플라이트 유예 제외) | **`100.0%`** *(데이터 손실 허용치 `0`)* | **오류 예산 `0 KRW`** (불일치 `1원` 이상 또는 고아 전표 1건 이상 즉시 `SEV-2`/`SEV-1` 조사) | `POST /api/v1/reconciliations/run` · `POST /api/v1/reconciliations/verify-external` · `Flyway V5` 불변 트리거 |
 
 ### 2.2 Google SRE 다중 창 다중 소진율(Multi-Window, Multi-Burn-Rate) 경보 기준
@@ -59,7 +59,7 @@ Google SRE 워크북 제5장([Alerting on SLOs](https://sre.google/workbook/aler
 | **티켓 기록 (`SEV-3` Ticket)** | `10%` | **`1.0x`** *(30일 내 예산 전량 소진 속도)* | `3일` / `6시간` | `>= 0.5%` | `weekly-ops-report.yml` `sre_slo` 집계(`WARN`/`FAIL`) + 영업일 내 원인 분석 및 회귀 보수 |
 
 ### 2.3 오류 예산 기반 배포 동결 정책 (Deployment Freeze Policy)
-[`scripts/generate_ops_report.py`](../../scripts/generate_ops_report.py)의 `evaluate_sre_slo()`가 매주 자동 판정해 `docs/ops-reports/raw/sre-slo.json`과 `OPS_REPORT.md`에 `SHA-256` 해시와 함께 기록합니다.
+[`scripts/reports/generate_ops_report.py`](../../scripts/reports/generate_ops_report.py)의 `evaluate_sre_slo()`가 매주 자동 판정해 `docs/ops-reports/raw/sre-slo.json`과 `OPS_REPORT.md`에 `SHA-256` 해시와 함께 기록합니다.
 
 | 30일 오류 예산 소진율 (`100% - remaining`) | 판정 상태 (`deployment_policy`) | 허용되는 배포·변경 범위 | 필수 후속 조치 |
 | :---: | :---: | :--- | :--- |
@@ -72,7 +72,7 @@ Google SRE 워크북 제5장([Alerting on SLOs](https://sre.google/workbook/aler
 - **Evernote 사례 ([SLO Engineering Case Studies](https://sre.google/workbook/slo-engineering-case-studies/))**: Google Cloud 전환 과정에서 단순 인프라 CPU 지표 대신 사용자 여정(동기화·검색·로그인) 기반 SLI/SLO와 오류 예산을 합의한 원칙을 반영해, Settlebook 역시 인프라 지표 외에 **배달 웹훅→불변 원장→외부 전표→3자 대사 `MATCHED` 종단 업무 트랜잭션(`synthetic-traffic.yml`)**을 가용성 SLI의 정본으로 삼습니다.
 - **The Home Depot 사례 ([SLO Engineering Case Studies](https://sre.google/workbook/slo-engineering-case-studies/))**: 제품·개발·운영 조직이 공유하는 단일 오류 예산 정책으로 배포 속도와 신뢰성 갈등을 해소한 구조를 반영해, `docs/ops-reports/OPS_REPORT.md`에 기계 산출 `NORMAL / CANARY_ONLY / FREEZE` 정책을 주간 정본으로 봉인합니다.
 - **Pokémon GO 사례 ([Bringing Pokémon GO to life on Google Cloud](https://cloud.google.com/blog/products/gcp/bringing-pokemon-go-to-life-on-google-cloud))**: 예측 트래픽의 최대 50배 스파이크 상황에서 데이터베이스·네트워크 병목이 선행 포화되는 교훈을 반영해, Settlebook은 `db-f1-micro` 연결 상한(25개)을 넘지 않도록 Cloud Run `max_instance_count <= 2`(Precondition 강제)와 애플리케이션 3등급 토큰 버킷 `HTTP 429` 부하 차단(Load Shedding)을 이중 결합합니다.
-- **Google DiRT (Disaster Recovery Testing) 사례 ([Postmortem Culture](https://sre.google/workbook/postmortem-culture/) · [Testing for Reliability](https://sre.google/sre-book/testing-reliability/))**: 백업·장애 절차를 문서로만 두지 않고 정기적으로 실제 복구 훈련을 수행하는 DiRT 원칙에 따라 `chaos-drill`(회계 503 장애·회로 차단기·재전송)과 `scripts/run_cloudsql_restore_drill.py --execute-clone`(Cloud SQL PITR 임시 복제·검증·즉시 삭제)을 코드화했습니다.
+- **Google DiRT (Disaster Recovery Testing) 사례 ([Postmortem Culture](https://sre.google/workbook/postmortem-culture/) · [Testing for Reliability](https://sre.google/sre-book/testing-reliability/))**: 백업·장애 절차를 문서로만 두지 않고 정기적으로 실제 복구 훈련을 수행하는 DiRT 원칙에 따라 `chaos-drill`(회계 503 장애·회로 차단기·재전송)과 `scripts/infra/run_cloudsql_restore_drill.py --execute-clone`(Cloud SQL PITR 임시 복제·검증·즉시 삭제)을 코드화했습니다.
 
 ---
 
@@ -80,7 +80,7 @@ Google SRE 워크북 제5장([Alerting on SLOs](https://sre.google/workbook/aler
 
 ### 3.1 탐지 계층 2중 구조 (`Google Cloud Monitoring` + `GitHub Actions` 권한 분리 이슈/웹훅)
 1. **실시간 클라우드 계층 ([infra/terraform/monitoring.tf](../../infra/terraform/monitoring.tf))**: Cloud Run `5xx Spike` (`SEV-1`), Cloud Run `p95 > 5s` (`SEV-2`), Cloud SQL `CPU > 80%` (`SEV-2`), Cloud SQL `Disk > 80% or Connections > 20/25` (`SEV-1`), 로그 메트릭 `ERP Circuit Breaker OPEN` (`SEV-2`), `API Severe Errors >= 3 in 5m` (`SEV-1`) — 총 6종 경보 + 6패널 운영 대시보드(`$0/월`).
-2. **제어면·합성 검증 계층 ([scripts/report_workflow_incident.py](../../scripts/report_workflow_incident.py))**: `drift-check.yml`, `canary-watchdog.yml`, `synthetic-traffic.yml` 3종 워크플로가 하류 전용 `notify-incident` 잡(`id-token` 미부여, `issues: write` 전용)에서 중복 방지 마커(`<!-- incident-key:<key> -->`)로 GitHub Issue 자동 생성·코멘트·`[AUTO-RECOVERED]` 복구 기록을 수행합니다.
+2. **제어면·합성 검증 계층 ([scripts/ops/report_workflow_incident.py](../../scripts/ops/report_workflow_incident.py))**: `drift-check.yml`, `canary-watchdog.yml`, `synthetic-traffic.yml` 3종 워크플로가 하류 전용 `notify-incident` 잡(`id-token` 미부여, `issues: write` 전용)에서 중복 방지 마커(`<!-- incident-key:<key> -->`)로 GitHub Issue 자동 생성·코멘트·`[AUTO-RECOVERED]` 복구 기록을 수행합니다.
 
 ### 3.2 개인 이메일 · Slack/Discord 웹훅 즉시 활성화 절차 (운영자 시크릿 입력 시)
 코드·Terraform·워크플로의 바인딩 경로는 모두 사전 구현되어 있으며, 운영자가 본인 수신처를 등록하면 즉시 경보가 전달됩니다.
@@ -124,12 +124,12 @@ Cloud Run 서버리스 프로필(`application-serverless.yaml`)은 스케일-투
 - **시점 복구 (Point-in-Time Recovery)**: Google Cloud 공식 문서([Point-in-time recovery for PostgreSQL](https://cloud.google.com/sql/docs/postgres/backup-recovery/pitr)) 기준 자동 일일 백업(`03:00 UTC` = `12:00 KST`, `retained_backups = 7`) + `point_in_time_recovery_enabled = true` + `transaction_log_retention_days = 7`.
 
 ### 5.2 분기별 실제 PITR 임시 복제·검증·강제 삭제 훈련 (Google DiRT)
-- **실행 도구**: [`scripts/run_cloudsql_restore_drill.py`](../../scripts/run_cloudsql_restore_drill.py)
-  - 감사 모드 (기본, 비용 `$0`): `python3 scripts/run_cloudsql_restore_drill.py` — `RUNNABLE`, `POSTGRES_18`, `PRIVATE_ONLY`, `ENCRYPTED_ONLY`, 7일 PITR, 최근 48시간 이내 `SUCCESSFUL` 백업 존재 확인.
-  - 실제 복구 훈련 모드 (분기 1회 또는 스키마 대규모 변경 전): `python3 scripts/run_cloudsql_restore_drill.py --execute-clone`
+- **실행 도구**: [`scripts/infra/run_cloudsql_restore_drill.py`](../../scripts/infra/run_cloudsql_restore_drill.py)
+  - 감사 모드 (기본, 비용 `$0`): `python3 scripts/infra/run_cloudsql_restore_drill.py` — `RUNNABLE`, `POSTGRES_18`, `PRIVATE_ONLY`, `ENCRYPTED_ONLY`, 7일 PITR, 최근 48시간 이내 `SUCCESSFUL` 백업 존재 확인.
+  - 실제 복구 훈련 모드 (분기 1회 또는 스키마 대규모 변경 전): `python3 scripts/infra/run_cloudsql_restore_drill.py --execute-clone`
     1. 임시 인스턴스 `settlebook-pitr-drill-<YYYYMMDDHHMMSS>`를 `gcloud sql instances clone`으로 생성하고 실측 소요 시간(`clone_elapsed_seconds` = 실제 DB 복구 목표 시간 `RTO`)을 기록합니다.
     2. 복제본이 `RUNNABLE`, `POSTGRES_18`, `ipv4Enabled=false`, `sslMode=ENCRYPTED_ONLY`, 비공개 VPC IP 보유를 모두 만족하는지 검증합니다.
-    3. **`finally` 블록에서 성공·실패 여부와 무관하게 `gcloud sql instances delete --quiet`을 무조건 실행**해 임시 인스턴스를 즉시 제거하고, 훈련 직후 `python3 scripts/check_deploy_status.py`로 고아 과금 자원 누수 `$0.00 USD/월`을 재확인합니다.
+    3. **`finally` 블록에서 성공·실패 여부와 무관하게 `gcloud sql instances delete --quiet`을 무조건 실행**해 임시 인스턴스를 즉시 제거하고, 훈련 직후 `python3 scripts/ops/check_deploy_status.py`로 고아 과금 자원 누수 `$0.00 USD/월`을 재확인합니다.
 - **복원 후 도메인 정합 필수 단계**: 실제 장애로 데이터베이스를 과거 시점으로 복원한 경우에는 반드시 `POST /api/v1/reconciliations/verify-external`을 실행해 복원 시점 이후 외부 회계 시스템에 이미 발행된 고아 전표(`R2`)와 누락 주문(`R1`)을 대조합니다([ADR-0004](../adr/0004-two-tier-external-ground-truth-reconciliation.md)).
 
 ### 5.3 `db_deletion_protection` 상용 전환 및 철거 표준 절차
@@ -187,8 +187,8 @@ Google SRE 도서 제21장([Handling Overload](https://sre.google/sre-book/handl
 | **카나리·그린 표본 충전 (`canary-fill`)** | 매 `prod` 카나리·블루-그린 배포 시 | `synthetic-traffic.yml` (수동) | `canary---` 실행 시 `stable---` 대조군 자동 선예열(`prewarm_baseline: true`) 후 `>= 15` 표본 충족(기본 읽기 `200건`으로 콜드 스타트 표본 비중 `<2%` 희석), 오류율 `<= 2%`, `p95 <= 4,000ms`, 대사 `MATCHED` | `read <= 200`, `write <= 10`, SSRF 화이트리스트 |
 | **Cloud Run 혼합 부하 (`k6-cloudrun-mixed`)** | 월 1회 또는 성능·쿼리 변경 PR 머지 후 | `synthetic-traffic.yml` (수동, `k6 v2.4.0`) | 실패율 `0%`, `read_spike p95 < 1,500ms`, `bounded_writes p95 < 2,500ms`, `teardown MATCHED` | `VUS <= 8`, `MAX_WRITES <= 12`, 이그레스 `< 10 MB` |
 | **회계 503 장애 훈련 (`chaos-drill`)** | 월 1회 Game Day | `synthetic-traffic.yml` (`confirm_chaos_drill=true`) | 503 주입 → 차단기 `OPEN` 로그 발화 → `finally` 강제 원복 → `replay-failed` → 최종 `MATCHED` | 예외 시에도 `DELETE /sim/chaos` 강제 원복 |
-| **Cloud SQL PITR 복구 훈련 (DiRT)** | 분기 1회 또는 대규모 마이그레이션 전 | `scripts/run_cloudsql_restore_drill.py --execute-clone` | 임시 복제본 `RUNNABLE`/`PRIVATE_ONLY`/`ENCRYPTED_ONLY` + `finally` 삭제 완료 + 고아 자원 `$0.00` *(2026-12-20 실측: 복원 `485.8초`, 삭제 `136.6초`)* | 임시 복제 수 분 실행(약 `$0.01` 미만) 후 즉시 소멸 |
-| **인프라 드리프트 · 고아 과금 감사** | 매일 09:30 KST (`30 0 * * *` UTC) | `drift-check.yml` + `scripts/check_deploy_status.py` | `PLAN_RC: 0`, `AUDIT_RC: 0`, 고아 과금 자원 누수 `$0.00 USD/월` | 읽기 전용 (`notify-only`, 자동 적용 금지) |
+| **Cloud SQL PITR 복구 훈련 (DiRT)** | 분기 1회 또는 대규모 마이그레이션 전 | `scripts/infra/run_cloudsql_restore_drill.py --execute-clone` | 임시 복제본 `RUNNABLE`/`PRIVATE_ONLY`/`ENCRYPTED_ONLY` + `finally` 삭제 완료 + 고아 자원 `$0.00` *(2026-12-20 실측: 복원 `485.8초`, 삭제 `136.6초`)* | 임시 복제 수 분 실행(약 `$0.01` 미만) 후 즉시 소멸 |
+| **인프라 드리프트 · 고아 과금 감사** | 매일 09:30 KST (`30 0 * * *` UTC) | `drift-check.yml` + `scripts/ops/check_deploy_status.py` | `PLAN_RC: 0`, `AUDIT_RC: 0`, 고아 과금 자원 누수 `$0.00 USD/월` | 읽기 전용 (`notify-only`, 자동 적용 금지) |
 | **주간 운영·SLI/SLO 리포트** | 매주 월요일 09:15 KST (`15 0 * * 1` UTC) | `weekly-ops-report.yml` (`generate_ops_report.py`) | 프로브·단가(`<= $10` 실부담)·공급망·활동·`sre_slo` 5종 `SHA-256` 봉인 및 `--check` 통과 | 미병합 주간 PR 누적 경고 |
 
 ---

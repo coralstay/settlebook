@@ -5,7 +5,7 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-14'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # Settlebook OWASP 보안 감사 및 조치 리포트
@@ -119,7 +119,7 @@ updated_date: '2027-01-01'
 
 | 보안 강화 영역 | 구현 및 워크플로 변경 내역 | 검증 근거 (`Verify`) |
 | :--- | :--- | :--- |
-| **CodeQL 4개 언어 SAST (`security-extended`)** | `.github/workflows/codeql.yml` 및 `.github/codeql/codeql-config.yml` 신설 — `java-kotlin`(Java 25 Gradle 수동 빌드 추출)·`javascript-typescript`·`python`·`actions` 4개 언어 데이터 흐름 오염 추적(SQLi·SSRF·XSS·경로 탐색·Actions 스크립트 인젝션) 상시 분석 및 GitHub Code Scanning SARIF 보고 | `actionlint`, `scripts/test_pipeline_and_reports.py`, Pull Request `CodeQL` 4개 잡 |
+| **CodeQL 4개 언어 SAST (`security-extended`)** | `.github/workflows/codeql.yml` 및 `.github/codeql/codeql-config.yml` 신설 — `java-kotlin`(Java 25 Gradle 수동 빌드 추출)·`javascript-typescript`·`python`·`actions` 4개 언어 데이터 흐름 오염 추적(SQLi·SSRF·XSS·경로 탐색·Actions 스크립트 인젝션) 상시 분석 및 GitHub Code Scanning SARIF 보고 | `actionlint`, `scripts/reports/test_pipeline_and_reports.py`, Pull Request `CodeQL` 4개 잡 |
 | **프론트엔드 의존성 감사 상향 (`moderate`)** | `.github/workflows/security.yml`의 `npm audit --audit-level=high`를 `--audit-level=moderate`로 상향(`minimatch` 보안 경보 `#1` 해소 이후 0건 기준선 고정) | `npm --prefix frontend audit --audit-level=moderate` (`0 vulnerabilities`) |
 | **Checkstyle 보안 위생 2규칙 추가** | `backend/config/checkstyle/checkstyle.xml`에 `IllegalImport(java.util.Random)` 및 `EmptyCatchBlock` 추가해 비암호학적 난수 사용과 예외 묵살을 컴파일 단계에서 차단 | `./backend/gradlew -p backend checkstyleMain` (`0 violations`) |
 | **AES-256-GCM 재암호화 · HMAC 유예 창 이중 키 회전** | `WebhookSecretCipher.needsReencryption/reencrypt`, `SecretEnvelopeReencryptionService`(웹훅·TOTP 봉투 `k1 -> k2` 재암호화 후 `k1` 폐기), `SecuritySettings.webhookHmacRotationGraceWindow`(기본 `0초` 즉시 절단 유지 + 계획 회전 유예 창 이중 키 수용·만료 차단) 구현 | `WebhookSecretCipherTest`, `OwaspTop10AdversarialSecurityIntegrationTest`, `AdminConsoleAndSecretRotationIntegrationTest` |

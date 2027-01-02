@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-25'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # 09. 전체 코드베이스 의존성 역추적·복원 3단계 목표와 자가 점검
@@ -61,7 +61,7 @@ updated_date: '2027-01-01'
 14. `check_prod_cutover_readiness.py`가 정규식 치환 대신 깊이 인식 HCL 토크나이저를 써야 하는 이유는 무엇인가?
 15. `ADR-0002` 24만 행 5단계 소거 실측(`S0 -> S4`)에서 지연·버퍼 절감의 지배적 요인(`S1 -> S2`, `S3 -> S4`)과 월별 파티셔닝(`S2 -> S4`)의 실제 역할을 구분해 설명할 수 있는가?
 16. Java 25 Ahead-of-Time Cache + unpacked 컨테이너 레이아웃이 `1 vCPU` 콜드 스타트 중앙값을 `settlebook-api` `-35.9%`, `external-simulator` `-49.8%` 단축한 원리는 무엇인가?
-17. `docs/index.html`과 `scripts/build_site.py --check --strict --json`이 `data.js` 스크립트 탈출(`</`, `<!--`, `U+2028/2029`)과 `innerHTML`·외부 자원 0건을 검증하는 이유는 무엇인가?
+17. `docs/index.html`과 `scripts/docs/build_site.py --check --strict --json`이 `data.js` 스크립트 탈출(`</`, `<!--`, `U+2028/2029`)과 `innerHTML`·외부 자원 0건을 검증하는 이유는 무엇인가?
 18. `Tier 0($0~$10/월)` 데모 경계에서 의도적으로 미프로비저닝한 항목(Memorystore for Valkey, Cloud CDN, Read Replica, `min_instances >= 2`)과 `Tier 1`/`Tier 2` 전환 임계치를 열거할 수 있는가?
 
 ### D. 비정상 경로(Unhappy Path) 파괴·견고화 반증 루프 — Cycle 1 (19~22)

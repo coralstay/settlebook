@@ -52,15 +52,15 @@
   ],
   "excluded_non_fitness_scripts": [
     {
-      "path": "scripts/report_workflow_incident.py",
+      "path": "scripts/ops/report_workflow_incident.py",
       "reason": "드리프트·카나리·합성 트래픽 게이트 실패 후 GitHub 이슈를 중복 제거해 기록하는 사후 알림 도구이다."
     },
     {
-      "path": "scripts/generate_tenant_ux_ab_reports.py",
+      "path": "scripts/ops/generate_tenant_ux_ab_reports.py",
       "reason": "활성 테넌트별 UX·A/B 리포트 문서를 일괄 생성하는 산출기이며, 통계 가드레일 판정 게이트는 evaluate_ab_guardrail.py가 담당한다."
     },
     {
-      "path": "scripts/sync_frontend_cdn_assets.py",
+      "path": "scripts/ops/sync_frontend_cdn_assets.py",
       "reason": "Tier 1 Cloud CDN 활성화 시 .next/static 해시 번들을 Cloud Storage로 동기화하는 배포 보조 CLI이며 검증 게이트가 아니다."
     }
   ],
@@ -1006,7 +1006,7 @@
       "failure_behavior": "반례 모델 출력 후 exit 1로 CI infra-and-security PR 병합 차단",
       "code_refs": [
         {
-          "path": "scripts/verify_formal_invariants_z3.py",
+          "path": "scripts/verification/verify_formal_invariants_z3.py",
           "start_line": 249,
           "end_line": 734,
           "note": "실제 Java·Terraform 코드 파싱 및 Z3 10정리 증명"
@@ -1042,7 +1042,7 @@
           "note": "CHAOS-RUL-01/CHAOS-SRE-05 연계 증거"
         }
       ],
-      "verify_command": "python3 scripts/verify_formal_invariants_z3.py --check"
+      "verify_command": "python3 scripts/verification/verify_formal_invariants_z3.py --check"
     },
     {
       "id": "FF-FE-01",
@@ -1383,7 +1383,7 @@
       "failure_behavior": "check_frontend_bundle_budget.py exit 1 및 CI frontend-verify PR 병합 차단",
       "code_refs": [
         {
-          "path": "scripts/check_frontend_bundle_budget.py",
+          "path": "scripts/ci/check_frontend_bundle_budget.py",
           "start_line": 33,
           "end_line": 278,
           "note": "gzip 번들 예산 및 금지 초기 모듈 검사기"
@@ -1410,7 +1410,7 @@
           "note": "루트 초기 JS 156.7 KiB 및 recharts_in_initial=False 실측 기록"
         }
       ],
-      "verify_command": "python3 scripts/check_frontend_bundle_budget.py --next-dir frontend/.next"
+      "verify_command": "python3 scripts/ci/check_frontend_bundle_budget.py --next-dir frontend/.next"
     },
     {
       "id": "FF-FE-09",
@@ -1635,7 +1635,7 @@
       "failure_behavior": "check_openapi_compat.py exit 1 및 CI infra-and-security PR 병합 차단",
       "code_refs": [
         {
-          "path": "scripts/check_openapi_compat.py",
+          "path": "scripts/ci/check_openapi_compat.py",
           "start_line": 124,
           "end_line": 468,
           "note": "18규칙 OpenAPI 3.1 공변·반공변 파괴 변경 비교 엔진"
@@ -1675,7 +1675,7 @@
           "note": "파괴 변경 명시 예외 원장 (allowlist: [])"
         }
       ],
-      "verify_command": "python3 scripts/check_openapi_compat.py --base-ref origin/main"
+      "verify_command": "python3 scripts/ci/check_openapi_compat.py --base-ref origin/main"
     },
     {
       "id": "FF-API-02",
@@ -1693,7 +1693,7 @@
           "note": "라이브 /v3/api-docs 필드 단위 재귀 비교 테스트"
         },
         {
-          "path": "scripts/update_openapi_contract.py",
+          "path": "scripts/ci/update_openapi_contract.py",
           "start_line": 1,
           "end_line": 60,
           "note": "OpenAPI 계약 결정론적 갱신 및 --check 검증기"
@@ -2311,7 +2311,7 @@
       "failure_behavior": "Terraform test·check 실패 또는 브랜치 보호 드리프트 CLI exit 1 반환",
       "code_refs": [
         {
-          "path": "scripts/check_branch_protection.py",
+          "path": "scripts/ci/check_branch_protection.py",
           "start_line": 1,
           "end_line": 206,
           "note": "GitHub main 브랜치 보호 정책 8대 필수 검사·enforce_admins·서명 드리프트 감사 CLI (PR 시 오프라인 모의 단위 테스트 검증, 실 API 점검은 수동/운영 실행)"
@@ -2405,7 +2405,7 @@
       "failure_behavior": "check_license_policy.py exit 1 및 CI/Security/Release 병합·배포 차단",
       "code_refs": [
         {
-          "path": "scripts/check_license_policy.py",
+          "path": "scripts/ci/check_license_policy.py",
           "start_line": 32,
           "end_line": 727,
           "note": "재귀 하강 SPDX 파서 및 앱/OS 계층 분리 라이선스 게이트"
@@ -2450,7 +2450,7 @@
           "note": "백엔드·프론트엔드 의존성 공급망 스냅샷"
         }
       ],
-      "verify_command": "python3 scripts/check_license_policy.py --root-license LICENSE --npm-lockfile frontend/package-lock.json"
+      "verify_command": "python3 scripts/ci/check_license_policy.py --root-license LICENSE --npm-lockfile frontend/package-lock.json"
     },
     {
       "id": "FF-SC-03",
@@ -2462,7 +2462,7 @@
       "failure_behavior": "릴리스·자동 PR 커밋 단계 실패 및 미서명·가변 태그 배포 차단 (exit 1)",
       "code_refs": [
         {
-          "path": "scripts/create_verified_pr_commit.py",
+          "path": "scripts/ci/create_verified_pr_commit.py",
           "start_line": 134,
           "end_line": 299,
           "note": "허용 경로 격리 및 서버 서명 Verified 자동 커밋 생성기"
@@ -2517,7 +2517,7 @@
           "note": "5대 Dependabot 생태계 공급망 스냅샷"
         }
       ],
-      "verify_command": "python3 -m unittest scripts/test_create_verified_pr_commit.py -v"
+      "verify_command": "python3 -m unittest scripts/ci/test_create_verified_pr_commit.py -v"
     },
     {
       "id": "FF-COST-01",
@@ -2630,7 +2630,7 @@
       "failure_behavior": "주간 운영 리포트 live_pricing 점검 FAIL 기록 및 경보 대상 등재",
       "code_refs": [
         {
-          "path": "scripts/live_pricing.py",
+          "path": "scripts/infra/live_pricing.py",
           "start_line": 1,
           "end_line": 1133,
           "note": "서울 리전(asia-northeast3) 실시간 Cloud Billing SKU 단가 조회 및 10만~100만 건 원가 시뮬레이터"
@@ -2680,7 +2680,7 @@
       "failure_behavior": "단위 테스트 실패 시 CI PR 차단 및 운영 평가 시 안전 보류(HOLD) 반환",
       "code_refs": [
         {
-          "path": "scripts/evaluate_capacity_tier.py",
+          "path": "scripts/infra/evaluate_capacity_tier.py",
           "start_line": 1,
           "end_line": 579,
           "note": "Tier 0 -> 1 -> 2 용량 전환 임계치 평가 CLI (PR 시 오프라인 합성 단위 테스트 검증)"
@@ -2723,7 +2723,7 @@
           "note": "Tier 0 예산 경보·비용 가드레일 검증"
         }
       ],
-      "verify_command": "python3 -m unittest scripts/test_capacity_tier_evaluator.py -v"
+      "verify_command": "python3 -m unittest scripts/infra/test_capacity_tier_evaluator.py -v"
     },
     {
       "id": "FF-INFRA-01",
@@ -2893,7 +2893,7 @@
       "failure_behavior": "Flyway 자기 교착 차단 및 단위/통합 테스트 실패 시 CI PR 병합 차단 (exit 1)",
       "code_refs": [
         {
-          "path": "scripts/apply_v23_indexes_online.py",
+          "path": "scripts/infra/apply_v23_indexes_online.py",
           "start_line": 32,
           "end_line": 160,
           "note": "무중단 온라인 CONCURRENTLY·파티션 ATTACH 인덱스 생성 CLI"
@@ -2936,7 +2936,7 @@
           "note": "백엔드·파이프라인 통합 검증 봉인"
         }
       ],
-      "verify_command": "python3 -m unittest scripts/test_apply_v23_indexes_online.py -v"
+      "verify_command": "python3 -m unittest scripts/infra/test_apply_v23_indexes_online.py -v"
     },
     {
       "id": "FF-INFRA-05",
@@ -2948,13 +2948,13 @@
       "failure_behavior": "BLOCKED_PROTECTED_RESOURCE / BLOCKED_DESTRUCTIVE exit 1로 인프라 파괴 원천 차단",
       "code_refs": [
         {
-          "path": "scripts/check_terraform_plan_safety.py",
+          "path": "scripts/infra/check_terraform_plan_safety.py",
           "start_line": 1,
           "end_line": 378,
           "note": "Terraform Plan 파괴 변경 차단(DB/상태버킷/WIF 삭제 거부) 안전성 판정기"
         },
         {
-          "path": "scripts/terraform_tag_rollback.py",
+          "path": "scripts/infra/terraform_tag_rollback.py",
           "start_line": 1,
           "end_line": 518,
           "note": "서명 인프라 태그(infra-prod-YYYYMMDD-N) 격리 worktree 롤백 CLI"
@@ -2987,7 +2987,7 @@
           "note": "CHAOS-SRE-05 인프라 안전성 검증 연계"
         }
       ],
-      "verify_command": "python3 -m unittest scripts/test_terraform_tag_rollback.py -v"
+      "verify_command": "python3 -m unittest scripts/infra/test_terraform_tag_rollback.py -v"
     },
     {
       "id": "FF-INFRA-06",
@@ -2999,7 +2999,7 @@
       "failure_behavior": "권한 분리 notify-incident 잡이 중복 제거 SEV-3(드리프트) 또는 SEV-2(라이브 장애) GitHub 이슈 자동 생성",
       "code_refs": [
         {
-          "path": "scripts/check_deploy_status.py",
+          "path": "scripts/ops/check_deploy_status.py",
           "start_line": 1,
           "end_line": 498,
           "note": "Cloud Run 3계층·Cloud SQL·고아 과금 자원 0건 상태 점검 CLI"
@@ -3048,7 +3048,7 @@
       "failure_behavior": "상용 전환 전 CLI exit 1 차단 및 단위 테스트 실패 시 CI PR 차단",
       "code_refs": [
         {
-          "path": "scripts/check_prod_cutover_readiness.py",
+          "path": "scripts/infra/check_prod_cutover_readiness.py",
           "start_line": 32,
           "end_line": 404,
           "note": "저장소 6항목 + 고객 tfvars 8항목 상용 전환 검증기"
@@ -3079,7 +3079,7 @@
           "note": "Terraform 상용 전환 토글 검증"
         }
       ],
-      "verify_command": "python3 scripts/check_prod_cutover_readiness.py"
+      "verify_command": "python3 scripts/infra/check_prod_cutover_readiness.py"
     },
     {
       "id": "FF-CONC-01",
@@ -3200,7 +3200,7 @@
           "note": "L1~L6 단일 권위 캐싱·1초 읽기 타임아웃·트랜잭션 롤백 무오염 통합 테스트"
         },
         {
-          "path": "scripts/verify_caching_strategy_live.py",
+          "path": "scripts/ops/verify_caching_strategy_live.py",
           "start_line": 1,
           "end_line": 397,
           "note": "실스택 8프로브 캐싱 검증 CLI (운영/로컬 스택 수동 실행 및 PR 단위 테스트 검증)"
@@ -3255,7 +3255,7 @@
           "note": "실패 패킷·룰셋 경합·과환불·최종 관리자 카오스 통합 스위트"
         },
         {
-          "path": "scripts/run_chaos_suite.py",
+          "path": "scripts/verification/run_chaos_suite.py",
           "start_line": 69,
           "end_line": 1071,
           "note": "4대 영역 20시나리오 카오스 실행·위험 범위 가드·SHA-256 봉인 CLI"
@@ -3301,7 +3301,7 @@
           "note": "4대 영역 20시나리오 카오스 리포트"
         }
       ],
-      "verify_command": "python3 scripts/run_chaos_suite.py --check && python3 scripts/run_chaos_suite.py --mode fast --environment ci-ephemeral"
+      "verify_command": "python3 scripts/verification/run_chaos_suite.py --check && python3 scripts/verification/run_chaos_suite.py --mode fast --environment ci-ephemeral"
     },
     {
       "id": "FF-CHAOS-03",
@@ -3319,7 +3319,7 @@
           "note": "Pub/Sub 내구 버퍼·NACK·DLT·푸시 인증 통합 테스트"
         },
         {
-          "path": "scripts/run_outage_resilience_drills.py",
+          "path": "scripts/verification/run_outage_resilience_drills.py",
           "start_line": 1,
           "end_line": 719,
           "note": "실제 컨테이너 Valkey/DB/WAS 강제 종료·복구 드레인 훈련 오케스트레이터"
@@ -3356,7 +3356,7 @@
           "note": "Valkey/DB/WAS 3/3 PASS 실측 JSON (차액 0원)"
         }
       ],
-      "verify_command": "python3 -m unittest scripts/test_run_outage_resilience_drills.py -v"
+      "verify_command": "python3 -m unittest scripts/verification/test_run_outage_resilience_drills.py -v"
     },
     {
       "id": "FF-ROLLOUT-01",
@@ -3374,7 +3374,7 @@
           "note": "3계층 카나리 승격·롤백 임계치 및 프로브 단일 정본"
         },
         {
-          "path": "scripts/warmup_public_cdn_endpoints.py",
+          "path": "scripts/ops/warmup_public_cdn_endpoints.py",
           "start_line": 1,
           "end_line": 179,
           "note": "배포 직후 공개 경로 1회 예열 및 CDN-Cache-Control public 검증 CLI"
@@ -3413,7 +3413,7 @@
           "note": "카나리 임계치 설정 정본"
         }
       ],
-      "verify_command": "python3 -m unittest scripts/test_warmup_public_cdn_endpoints.py scripts/test_pipeline_and_reports.py -v"
+      "verify_command": "python3 -m unittest scripts/ops/test_warmup_public_cdn_endpoints.py scripts/reports/test_pipeline_and_reports.py -v"
     },
     {
       "id": "FF-ROLLOUT-02",
@@ -3425,7 +3425,7 @@
       "failure_behavior": "REGRESSION_DETECTED 판정 및 --auto-rollback 시 Control 0% 즉시 롤백 API 호출",
       "code_refs": [
         {
-          "path": "scripts/evaluate_ab_guardrail.py",
+          "path": "scripts/ops/evaluate_ab_guardrail.py",
           "start_line": 34,
           "end_line": 334,
           "note": "OpenFeature UX A/B 4대 통계 가드레일 평가 및 자동 롤백 CLI"
@@ -3456,7 +3456,7 @@
           "note": "A/B 통계 가드레일 판정 규칙 정본"
         }
       ],
-      "verify_command": "python3 -m unittest scripts/test_evaluate_ab_guardrail.py -v"
+      "verify_command": "python3 -m unittest scripts/ops/test_evaluate_ab_guardrail.py -v"
     },
     {
       "id": "FF-SRE-01",
@@ -3468,7 +3468,7 @@
       "failure_behavior": "실패 시 권한 분리 notify-incident 잡이 중복 제거 SEV-2 이슈 자동 생성",
       "code_refs": [
         {
-          "path": "scripts/run_synthetic_traffic.py",
+          "path": "scripts/ops/run_synthetic_traffic.py",
           "start_line": 44,
           "end_line": 1706,
           "note": "SSRF 화이트리스트 기반 합성 업무 트랜잭션·카나리 충전·ERP 503 훈련기"
@@ -3499,7 +3499,7 @@
           "note": "30일 합성 가용성 SLI 100.0% 원시 JSON"
         }
       ],
-      "verify_command": "python3 -m unittest scripts/test_run_synthetic_traffic.py -v"
+      "verify_command": "python3 -m unittest scripts/ops/test_run_synthetic_traffic.py -v"
     },
     {
       "id": "FF-SRE-02",
@@ -3511,7 +3511,7 @@
       "failure_behavior": "백업·PITR·격리 기준 위반 시 exit 1 반환 및 고아 복제본 즉시 소멸 보장",
       "code_refs": [
         {
-          "path": "scripts/run_cloudsql_restore_drill.py",
+          "path": "scripts/infra/run_cloudsql_restore_drill.py",
           "start_line": 44,
           "end_line": 419,
           "note": "Cloud SQL PITR 준비도 평가 및 임시 복제·강제 삭제 재해 복구 훈련 CLI"
@@ -3542,7 +3542,7 @@
           "note": "Cloud SQL PITR 7일 Terraform 설정 검증"
         }
       ],
-      "verify_command": "python3 -m unittest scripts/test_run_cloudsql_restore_drill.py -v"
+      "verify_command": "python3 -m unittest scripts/infra/test_run_cloudsql_restore_drill.py -v"
     },
     {
       "id": "FF-DOC-01",
@@ -3599,7 +3599,7 @@
       "failure_behavior": "도구 실행 전 JSON decision=deny로 즉시 차단",
       "code_refs": [
         {
-          "path": "scripts/guard_source_header_edit.py",
+          "path": "scripts/ci/guard_source_header_edit.py",
           "start_line": 1,
           "end_line": 368,
           "note": "PreToolUse 헤더 보존 및 훅/승인 우회 차단기"
@@ -3644,7 +3644,7 @@
           "note": "source-header 0오류 검증 결과"
         }
       ],
-      "verify_command": "python3 -m unittest scripts/test_guard_source_header_edit.py -v"
+      "verify_command": "python3 -m unittest scripts/ci/test_guard_source_header_edit.py -v"
     },
     {
       "id": "FF-DOC-03",
@@ -3717,19 +3717,19 @@
       "failure_behavior": "build_site.py --check --strict exit 1 및 CI infra-and-security PR 병합 차단",
       "code_refs": [
         {
-          "path": "scripts/build_site.py",
+          "path": "scripts/docs/build_site.py",
           "start_line": 1,
           "end_line": 148,
           "note": "GitHub Pages 쇼케이스 생성 및 --check --strict OWASP ASVS 정적 보안 게이트"
         },
         {
-          "path": "scripts/site_data.py",
+          "path": "scripts/docs/site_data.py",
           "start_line": 1,
           "end_line": 1395,
           "note": "쇼케이스 데이터 조립·경로 살균·CSP/JS/CSS/SVG/링크 감사 순수 코어"
         },
         {
-          "path": "scripts/showcase_catalog.py",
+          "path": "scripts/docs/showcase_catalog.py",
           "start_line": 1,
           "end_line": 365,
           "note": "실측 실험 8종·아키텍처 계층 6종·핵심 명세 기둥 정적 정본"
@@ -3765,7 +3765,7 @@
           "note": "엄격 CSP 및 41종 정적 폴백 HTML"
         }
       ],
-      "verify_command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/build_site.py --check --strict --json"
+      "verify_command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/docs/build_site.py --check --strict --json"
     },
     {
       "id": "FF-DOC-05",
@@ -3777,7 +3777,7 @@
       "failure_behavior": "doc_dedup_guard.py --check exit 1 및 CI infra-and-security PR 병합 차단",
       "code_refs": [
         {
-          "path": "scripts/doc_dedup_guard.py",
+          "path": "scripts/docs/doc_dedup_guard.py",
           "start_line": 33,
           "end_line": 267,
           "note": "리빙 문서 스캔 대상, 중복 임계치(6줄·260자), 폐기 용어 차단 엔진"
@@ -3804,7 +3804,7 @@
           "note": "단일 정본 문서 색인"
         }
       ],
-      "verify_command": "python3 scripts/doc_dedup_guard.py --check"
+      "verify_command": "python3 scripts/docs/doc_dedup_guard.py --check"
     },
     {
       "id": "FF-DOC-06",
@@ -3816,7 +3816,7 @@
       "failure_behavior": "weekly_copilot_review.py --check exit 1 및 CI infra-and-security PR 병합 차단",
       "code_refs": [
         {
-          "path": "scripts/weekly_copilot_review.py",
+          "path": "scripts/ci/weekly_copilot_review.py",
           "start_line": 549,
           "end_line": 605,
           "note": "주간 리뷰 YAML 프론트매터·메타데이터·LATEST.md 무결성 검증기(_validate_frontmatter · verify_reviews_dir)"
@@ -3849,7 +3849,7 @@
           "note": "최신 주간 코드 리뷰 인덱스"
         }
       ],
-      "verify_command": "python3 scripts/weekly_copilot_review.py --check"
+      "verify_command": "python3 scripts/ci/weekly_copilot_review.py --check"
     },
     {
       "id": "FF-SSOT-01",
@@ -3861,7 +3861,7 @@
       "failure_behavior": "sync_use_cases.py --check --strict exit 1 및 CI infra-and-security PR 병합 차단",
       "code_refs": [
         {
-          "path": "scripts/sync_use_cases.py",
+          "path": "scripts/docs/sync_use_cases.py",
           "start_line": 1,
           "end_line": 718,
           "note": "OpenAPI·Flyway·워크플로·프론트엔드 화면 100% 역방향 커버리지 검증 및 12슬라이스 동기화"
@@ -3892,7 +3892,7 @@
           "note": "수직 슬라이스 단일 기계 정본"
         }
       ],
-      "verify_command": "python3 scripts/sync_use_cases.py --check --strict"
+      "verify_command": "python3 scripts/docs/sync_use_cases.py --check --strict"
     },
     {
       "id": "FF-SSOT-02",
@@ -3904,7 +3904,7 @@
       "failure_behavior": "code_doc_impact_guard.py exit 1 및 CI infra-and-security PR 병합 차단",
       "code_refs": [
         {
-          "path": "scripts/code_doc_impact_guard.py",
+          "path": "scripts/docs/code_doc_impact_guard.py",
           "start_line": 69,
           "end_line": 415,
           "note": "리빙 문서 경로 실존 감사 및 10개 도메인 PR 동반 갱신 판정기"
@@ -3931,7 +3931,7 @@
           "note": "코드 연동 명세 허브"
         }
       ],
-      "verify_command": "python3 scripts/code_doc_impact_guard.py --check-refs --check-pr-impact --base-ref origin/main"
+      "verify_command": "python3 scripts/docs/code_doc_impact_guard.py --check-refs --check-pr-impact --base-ref origin/main"
     },
     {
       "id": "FF-SSOT-03",
@@ -3943,7 +3943,7 @@
       "failure_behavior": "PR 오프라인 --check exit 1 차단 및 주간 링크 검사 실패 시 이슈·경보 기록",
       "code_refs": [
         {
-          "path": "scripts/generate_tech_stack_docs.py",
+          "path": "scripts/docs/generate_tech_stack_docs.py",
           "start_line": 114,
           "end_line": 1109,
           "note": "66종 기술 스택 4축(Why/Where/How/Limit)·매니페스트 역추적·라이브 URL/줄범위 검증기"
@@ -3981,7 +3981,7 @@
           "note": "자동 생성 기술 스택 전체 지도"
         }
       ],
-      "verify_command": "python3 scripts/generate_tech_stack_docs.py --check"
+      "verify_command": "python3 scripts/docs/generate_tech_stack_docs.py --check"
     },
     {
       "id": "FF-SSOT-04",
@@ -3993,7 +3993,7 @@
       "failure_behavior": "sync_fitness_functions.py --check --strict exit 1 및 CI infra-and-security PR 병합 차단",
       "code_refs": [
         {
-          "path": "scripts/sync_fitness_functions.py",
+          "path": "scripts/docs/sync_fitness_functions.py",
           "start_line": 1,
           "end_line": 1349,
           "note": "피트니스 함수 6대 영역 100% 역방향 커버리지·워크플로 명령 바인딩·--strict 검증기 전체"
@@ -4015,7 +4015,7 @@
       ],
       "evidence_refs": [
         {
-          "path": "scripts/test_sync_fitness_functions.py",
+          "path": "scripts/docs/test_sync_fitness_functions.py",
           "kind": "ci-gate-only",
           "note": "피트니스 함수 검증기 자체 반증·오류 코드·바인딩 단위 테스트"
         },
@@ -4025,7 +4025,7 @@
           "note": "결정론적 5중 근거 계보 마크다운 허브 생성본"
         }
       ],
-      "verify_command": "python3 scripts/sync_fitness_functions.py --check --strict --json"
+      "verify_command": "python3 scripts/docs/sync_fitness_functions.py --check --strict --json"
     },
     {
       "id": "FF-PROV-01",
@@ -4037,19 +4037,19 @@
       "failure_behavior": "수동 변조·해시 불일치 시 각 --check CLI exit 1 및 CI infra-and-security PR 병합 차단",
       "code_refs": [
         {
-          "path": "scripts/generate_verification_reports.py",
+          "path": "scripts/reports/generate_verification_reports.py",
           "start_line": 500,
           "end_line": 595,
           "note": "원시 XML/JSON SHA-256 봉인 및 VERIFICATION_REPORT.md 1:1 검증(verify_existing)"
         },
         {
-          "path": "scripts/generate_ops_report.py",
+          "path": "scripts/reports/generate_ops_report.py",
           "start_line": 685,
           "end_line": 745,
           "note": "주간 운영 리포트 원시 JSON SHA-256 및 OPS_REPORT.md 1:1 검증(verify_existing)"
         },
         {
-          "path": "scripts/run_concurrency_reconciliation_experiment.py",
+          "path": "scripts/verification/run_concurrency_reconciliation_experiment.py",
           "start_line": 300,
           "end_line": 394,
           "note": "동시성·3자 대사 실험 baseline/after JSON·백엔드 리소스·리포트 1:1 검증(--check-report)"
@@ -4113,7 +4113,7 @@
           "note": "동시성·3자 대사 실험 baseline/after 1:1 봉인 리포트 정본"
         }
       ],
-      "verify_command": "python3 scripts/generate_verification_reports.py --check && python3 scripts/generate_ops_report.py --check && python3 scripts/run_concurrency_reconciliation_experiment.py --check-report"
+      "verify_command": "python3 scripts/reports/generate_verification_reports.py --check && python3 scripts/reports/generate_ops_report.py --check && python3 scripts/verification/run_concurrency_reconciliation_experiment.py --check-report"
     },
     {
       "id": "FF-CI-01",
@@ -4121,11 +4121,11 @@
       "name": "CI/CD · 리포트 파이프라인 계약 및 Python 단위 테스트 스위트 (38종)",
       "dimension": "ci-governance",
       "enforcement": "ci-pr-blocking",
-      "threshold_or_invariant": "scripts/test_*.py 전체(38개 스위트) 100% 통과 및 워크플로·리포트·비용·카오스 파이프라인 계약 위반 0건 (로컬 ruff 린트는 개발 환경 보완)",
+      "threshold_or_invariant": "scripts/**/test_*.py 전체(38개 스위트) 100% 통과 및 워크플로·리포트·비용·카오스 파이프라인 계약 위반 0건 (로컬 ruff 린트는 개발 환경 보완)",
       "failure_behavior": "actionlint 또는 unittest 실패 시 CI infra-and-security·cost PR 병합 차단 (exit 1)",
       "code_refs": [
         {
-          "path": "scripts/test_pipeline_and_reports.py",
+          "path": "scripts/reports/test_pipeline_and_reports.py",
           "start_line": 226,
           "end_line": 1012,
           "note": "전 워크플로 SHA 고정·권한 분리·AST 파싱·롤아웃 계약 테스트"
@@ -4136,7 +4136,7 @@
           "path": ".github/workflows/ci.yml",
           "start_line": 198,
           "end_line": 223,
-          "note": "infra-and-security 잡 actionlint v1.7.12 + scripts/test_*.py 전수 unittest discover 차단"
+          "note": "infra-and-security 잡 actionlint v1.7.12 + scripts/**/test_*.py 전수 unittest discover 차단"
         },
         {
           "path": ".github/workflows/cost.yml",
@@ -4192,7 +4192,7 @@
           "note": "PostgreSQL 18 실실행 JPA+jOOQ 통합 수집·PII 비노출·4대 이상 탐지·BREAK-01/03 회귀 통합 테스트"
         },
         {
-          "path": "scripts/generate_sql_telemetry_report.py",
+          "path": "scripts/reports/generate_sql_telemetry_report.py",
           "start_line": 1,
           "end_line": 431,
           "note": "P6Spy JSONL 집계·민감정보 유출 차단·SHA-256 봉인 리포트 생성 및 --check 검증기"
@@ -4229,12 +4229,12 @@
           "note": "PostgreSQL 18 실측 P6Spy SQL 쿼리·이상 징후 SHA-256 봉인 리포트"
         },
         {
-          "path": "scripts/test_generate_sql_telemetry_report.py",
+          "path": "scripts/reports/test_generate_sql_telemetry_report.py",
           "kind": "ci-gate-only",
           "note": "민감정보 유출 거부 및 SHA-256 표류 탐지 단위 테스트"
         }
       ],
-      "verify_command": "python3 scripts/generate_sql_telemetry_report.py --check && ./backend/gradlew -p backend :settlebook-api:test --tests '*P6SpySqlObservabilityIntegrationTest*'"
+      "verify_command": "python3 scripts/reports/generate_sql_telemetry_report.py --check && ./backend/gradlew -p backend :settlebook-api:test --tests '*P6SpySqlObservabilityIntegrationTest*'"
     },
     {
       "id": "FF-DB-01",
@@ -4491,7 +4491,7 @@
       "failure_behavior": "봉인 리포트 SHA-256 불일치·근거 상실·프로덕션 쓰기 허용 시도 시 ci.yml --check 및 워크플로 실패(종료 코드 1)",
       "code_refs": [
         {
-          "path": "scripts/run_llm_adversarial_chaos.py",
+          "path": "scripts/verification/run_llm_adversarial_chaos.py",
           "start_line": 1,
           "end_line": 1112,
           "note": "다중 LLM 어댑터·P6Spy SQL 감사관·환각 격리·SHA-256 봉인·중복 제거 이슈 생성 CLI"
@@ -4528,12 +4528,12 @@
           "note": "SHA-256 봉인 적대적 분석 리포트(BREAK-01~08 실코드 검증·완화 추적)"
         },
         {
-          "path": "scripts/test_llm_adversarial_chaos.py",
+          "path": "scripts/verification/test_llm_adversarial_chaos.py",
           "kind": "ci-gate-only",
           "note": "다중 어댑터·환각 격리·blast_radius_guard·p6spy-sql-auditor 단위 테스트"
         }
       ],
-      "verify_command": "python3 scripts/run_llm_adversarial_chaos.py --check && python3 -m unittest scripts/test_llm_adversarial_chaos.py -v"
+      "verify_command": "python3 scripts/verification/run_llm_adversarial_chaos.py --check && python3 -m unittest scripts/verification/test_llm_adversarial_chaos.py -v"
     },
     {
       "id": "FF-PROV-02",
@@ -4545,13 +4545,13 @@
       "failure_behavior": "다이제스트 생성·HTML/Markdown 조립·SMTP 모의 종단 테스트 실패 시 ci.yml 및 주간 워크플로 실패",
       "code_refs": [
         {
-          "path": "scripts/build_weekly_digest_report.py",
+          "path": "scripts/reports/build_weekly_digest_report.py",
           "start_line": 1,
           "end_line": 525,
           "note": "주간 통합 단일 파일(Markdown·HTML·JSON) 조립기"
         },
         {
-          "path": "scripts/send_weekly_report_email.py",
+          "path": "scripts/reports/send_weekly_report_email.py",
           "start_line": 1,
           "end_line": 370,
           "note": "TLS SMTP 단일 첨부 파일 메일 발송기"
@@ -4579,12 +4579,12 @@
       ],
       "evidence_refs": [
         {
-          "path": "scripts/test_weekly_email_digest.py",
+          "path": "scripts/reports/test_weekly_email_digest.py",
           "kind": "ci-gate-only",
           "note": "다이제스트 조립 및 모의 SMTP 단일 첨부 발송 단위 테스트"
         }
       ],
-      "verify_command": "python3 -m unittest scripts/test_weekly_email_digest.py -v"
+      "verify_command": "python3 -m unittest scripts/reports/test_weekly_email_digest.py -v"
     }
   ]
 }

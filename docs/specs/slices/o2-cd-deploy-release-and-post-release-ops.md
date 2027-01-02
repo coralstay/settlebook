@@ -12,7 +12,7 @@ updated_date: '2027-01-02'
 
 <!-- [왜] 코드 빌드와 실트래픽 노출을 한 단계로 묶으면 장애가 즉시 전체 사용자에게 번지고, 수동 콘솔 변경은 인프라 드리프트와 고아 과금을 유발한다. -->
 <!-- [동작] Cloud Native 도서의 '배포와 출시는 별도의 행위(6.7.1)' 원칙을 그대로 구현해, 1단계 배포(트래픽 0% 스테이징·합성 프로브), 2단계 출시(1→5→25→50% 카나리·50:50 A/B·블루-그린 일괄 전환·10~20초 롤백), 출시 후 운영(4대 메트릭·드리프트·서명 태그 롤백·3대 장애 훈련)으로 분리한다. -->
-<!-- [확인] python3 scripts/test_terraform_tag_rollback.py, python3 scripts/check_deploy_status.py, python3 -m unittest scripts/test_run_outage_resilience_drills.py 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->
+<!-- [확인] python3 scripts/infra/test_terraform_tag_rollback.py, python3 scripts/ops/check_deploy_status.py, python3 -m unittest scripts/verification/test_run_outage_resilience_drills.py 및 python3 scripts/docs/sync_use_cases.py --check --strict로 검증한다. -->
 <!-- [한계] 월 $10 비용 가드레일(Tier 0) 유지를 위해 Cloud Run min_instances=0과 단일 존 Cloud SQL db-f1-micro를 사용하며 상용 전환 시 Tier 1/2 프리셋과 check_prod_cutover_readiness.py 6항목 통과가 필요하다. -->
 
 > 관점: **3. 운영 · CI/CD 관점 (Cloud Native 기준)** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)
@@ -56,10 +56,10 @@ flowchart LR
 - [`terraform-ref-rollback.yml`](../../../.github/workflows/terraform-ref-rollback.yml) (`.github/workflows/terraform-ref-rollback.yml`)
 - [`synthetic-traffic.yml`](../../../.github/workflows/synthetic-traffic.yml) (`.github/workflows/synthetic-traffic.yml`)
 - [`rollout.json`](../../../deploy/rollout.json) (`deploy/rollout.json`)
-- [`terraform_tag_rollback.py`](../../../scripts/terraform_tag_rollback.py) (`scripts/terraform_tag_rollback.py`)
-- [`run_outage_resilience_drills.py`](../../../scripts/run_outage_resilience_drills.py) (`scripts/run_outage_resilience_drills.py`)
-- [`build_weekly_digest_report.py`](../../../scripts/build_weekly_digest_report.py) (`scripts/build_weekly_digest_report.py`)
-- [`send_weekly_report_email.py`](../../../scripts/send_weekly_report_email.py) (`scripts/send_weekly_report_email.py`)
+- [`terraform_tag_rollback.py`](../../../scripts/infra/terraform_tag_rollback.py) (`scripts/infra/terraform_tag_rollback.py`)
+- [`run_outage_resilience_drills.py`](../../../scripts/verification/run_outage_resilience_drills.py) (`scripts/verification/run_outage_resilience_drills.py`)
+- [`build_weekly_digest_report.py`](../../../scripts/reports/build_weekly_digest_report.py) (`scripts/reports/build_weekly_digest_report.py`)
+- [`send_weekly_report_email.py`](../../../scripts/reports/send_weekly_report_email.py) (`scripts/reports/send_weekly_report_email.py`)
 
 ## 4. 연결된 계약 · 테이블 · 워크플로 · 화면
 
@@ -77,9 +77,9 @@ flowchart LR
   - `outage_drills:ValkeyDbWas_ZeroLoss_ZeroKrw`
 - **즉시 검증 명령**:
   ```bash
-  python3 scripts/test_terraform_tag_rollback.py
-  python3 scripts/check_deploy_status.py
-  python3 -m unittest scripts/test_run_outage_resilience_drills.py
+  python3 scripts/infra/test_terraform_tag_rollback.py
+  python3 scripts/ops/check_deploy_status.py
+  python3 -m unittest scripts/verification/test_run_outage_resilience_drills.py
   ```
 - **연계 정본 문서**:
   - [`docs/specs/DEPLOYMENT_STRATEGY.md`](../../../docs/specs/DEPLOYMENT_STRATEGY.md)

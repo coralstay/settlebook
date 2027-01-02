@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-25'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # 06. 전 계층(L1~L6) 단일 권위 캐싱 · Key-Only 풀링 · 1초 읽기 Fail-Fast
@@ -63,7 +63,7 @@ updated_date: '2027-01-01'
 | :--- | :--- | :--- |
 | 5-1 | [CachingLabViews.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/experiment/application/CachingLabViews.java) · [CachingLabService.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/experiment/application/CachingLabService.java) · [CachingLabController.java](../../backend/settlebook-api/src/main/java/com/settlebook/api/experiment/api/CachingLabController.java) | 스탬피드 20스레드 재현, Key-Only 무효화 실측, PostgreSQL Shared Buffer 적중률 조회 API |
 | 5-2 | [caching-strategy-catalog.ts](../../frontend/src/features/caching-lab/model/caching-strategy-catalog.ts) · [use-caching-lab.ts](../../frontend/src/features/caching-lab/hooks/use-caching-lab.ts) · [caching-lab-console.tsx](../../frontend/src/features/caching-lab/components/caching-lab-console.tsx) · [labs/caching/page.tsx](../../frontend/src/app/labs/caching/page.tsx) | 6계층 정책 카탈로그, 스탬피드·Key-Only 실측 실행 콘솔 |
-| 5-3 | [verify_caching_strategy_live.py](../../scripts/verify_caching_strategy_live.py) | 실기동 스택(PostgreSQL 18 + Valkey 8 + API + Web) 8항목 실측 검증 스크립트 |
+| 5-3 | [verify_caching_strategy_live.py](../../scripts/ops/verify_caching_strategy_live.py) | 실기동 스택(PostgreSQL 18 + Valkey 8 + API + Web) 8항목 실측 검증 스크립트 |
 
 ---
 
@@ -77,7 +77,7 @@ updated_date: '2027-01-01'
   --tests "*ArchitectureBoundaryTest*" \
   --tests "*WebMvcSliceTest*"
 
-python3 scripts/verify_caching_strategy_live.py \
+python3 scripts/ops/verify_caching_strategy_live.py \
   --api-url http://127.0.0.1:18080 \
   --web-url http://127.0.0.1:13000 \
   --require-valkey

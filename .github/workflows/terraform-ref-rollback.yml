@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-27'
-# updated_date: '2026-12-28'
+# updated_date: '2027-01-02'
 # ---
 
 name: Terraform Git-Tag Rollback Plan & Safety Gate (Read-Only)
@@ -53,7 +53,7 @@ jobs:
       - name: Validate infrastructure rollback target_ref format (blocks app-prod-* and injection)
         run: |
           set -euo pipefail
-          VALIDATED_REF="$(python3 scripts/check_terraform_plan_safety.py --validate-ref "${TARGET_REF}")"
+          VALIDATED_REF="$(python3 scripts/infra/check_terraform_plan_safety.py --validate-ref "${TARGET_REF}")"
           echo "VALIDATED_REF=${VALIDATED_REF}" >> "${GITHUB_ENV}"
 
       - name: Verify required GCP read-only OIDC credentials are configured
@@ -171,4 +171,4 @@ jobs:
           if [ "${ALLOW_NON_PROTECTED_DESTROY}" = "true" ]; then
             SAFETY_ARGS+=(--allow-destructive)
           fi
-          python3 scripts/check_terraform_plan_safety.py "${SAFETY_ARGS[@]}"
+          python3 scripts/infra/check_terraform_plan_safety.py "${SAFETY_ARGS[@]}"

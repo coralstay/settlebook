@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2027-01-01'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # ADR-0017: 런타임 동시성·역순 수렴·V23 무중단 인덱스·OpenAPI/번들/Web Vitals 회귀 게이트
@@ -26,16 +26,16 @@ updated_date: '2027-01-01'
 
 ## 2. 어떻게 동작하는가 (How · 원리와 입출력)
 
-1. **전역 단방향 잠금 계층(전략 02) 및 V23 무중단 인덱스 분리(전략 15)**: `tenant-offboard -> admin-users -> users -> tenant_webhook_secrets` 단방향 잠금 순서를 강제하고, [`scripts/apply_v23_indexes_online.py`](../../scripts/apply_v23_indexes_online.py)가 비파티션 `CONCURRENTLY` 및 파티션 `ON ONLY`/자식 `CONCURRENTLY`/`ATTACH PARTITION`으로 무잠금 사전 생성을 수행한다. [`V23__query_plan_and_fk_indexes.sql`](../../backend/settlebook-api/src/main/resources/db/migration/V23__query_plan_and_fk_indexes.sql)은 `SET LOCAL lock_timeout = '3s'`와 `to_regclass(...) IS NULL` 무잠금 멱등 보호를 유지하며, [`ExplainAnalyzeQueryPlanRegressionIntegrationTest.java`](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/ExplainAnalyzeQueryPlanRegressionIntegrationTest.java)가 핵심 4쿼리 `Seq Scan 0건`을 CI에서 강제한다.
+1. **전역 단방향 잠금 계층(전략 02) 및 V23 무중단 인덱스 분리(전략 15)**: `tenant-offboard -> admin-users -> users -> tenant_webhook_secrets` 단방향 잠금 순서를 강제하고, [`scripts/infra/apply_v23_indexes_online.py`](../../scripts/infra/apply_v23_indexes_online.py)가 비파티션 `CONCURRENTLY` 및 파티션 `ON ONLY`/자식 `CONCURRENTLY`/`ATTACH PARTITION`으로 무잠금 사전 생성을 수행한다. [`V23__query_plan_and_fk_indexes.sql`](../../backend/settlebook-api/src/main/resources/db/migration/V23__query_plan_and_fk_indexes.sql)은 `SET LOCAL lock_timeout = '3s'`와 `to_regclass(...) IS NULL` 무잠금 멱등 보호를 유지하며, [`ExplainAnalyzeQueryPlanRegressionIntegrationTest.java`](../../backend/settlebook-api/src/test/java/com/settlebook/api/verification/ExplainAnalyzeQueryPlanRegressionIntegrationTest.java)가 핵심 4쿼리 `Seq Scan 0건`을 CI에서 강제한다.
 2. **역순 이벤트 수렴·지문 검증(전략 03) 및 과부하·보안 격리(전략 04)**: 선도착 `ORDER_CANCELLED`를 `RETRYABLE_TRANSIENT`로 처리해 Pub/Sub 재시도 수렴을 보장하고, `OrderCoreFingerprint` 불일치는 `409`로 차단하되 소급 쿠폰 규칙은 허용하며, 부분 환불은 `±1일` 교차 자정 멱등(`>1일` `409`)을 강제한다. `LogSanitizer`(CWE-117), gRPC 실시간 세션 회수, `google_oidc` 빈 audience Fail-Closed `401`, 상용 벤치마크 `403`, 엣지 스트리밍 `256 KiB` 상한, `request.url` 오리진 기반 `NextResponse.redirect`를 고정한다.
-3. **OpenAPI 3.1 파괴 변경 차단(전략 13)**: [`scripts/check_openapi_compat.py`](../../scripts/check_openapi_compat.py)가 18개 공변·반공변 규칙으로 PR `base` 대비 미승인 파괴 변경을 차단한다(명시 예외는 [`contracts/openapi/breaking-allowlist.json`](../../contracts/openapi/breaking-allowlist.json)).
-4. **프론트엔드 번들·Core Web Vitals 예산(전략 14)**: Recharts를 `next/dynamic`(`ssr: false`)으로 지연 분할하고, [`scripts/check_frontend_bundle_budget.py`](../../scripts/check_frontend_bundle_budget.py)(공용 `<= 160 KiB`, 라우트 `<= 210 KiB`, CSS `<= 50 KiB`, 단일 청크 `<= 150 KiB`, `/`·`/login` 초기 `recharts` 금지)와 [`web-vitals-budget.spec.ts`](../../frontend/e2e/web-vitals-budget.spec.ts)(`CLS <= 0.1`, `LCP <= 4,000 ms`)를 CI에서 강제한다.
+3. **OpenAPI 3.1 파괴 변경 차단(전략 13)**: [`scripts/ci/check_openapi_compat.py`](../../scripts/ci/check_openapi_compat.py)가 18개 공변·반공변 규칙으로 PR `base` 대비 미승인 파괴 변경을 차단한다(명시 예외는 [`contracts/openapi/breaking-allowlist.json`](../../contracts/openapi/breaking-allowlist.json)).
+4. **프론트엔드 번들·Core Web Vitals 예산(전략 14)**: Recharts를 `next/dynamic`(`ssr: false`)으로 지연 분할하고, [`scripts/ci/check_frontend_bundle_budget.py`](../../scripts/ci/check_frontend_bundle_budget.py)(공용 `<= 160 KiB`, 라우트 `<= 210 KiB`, CSS `<= 50 KiB`, 단일 청크 `<= 150 KiB`, `/`·`/login` 초기 `recharts` 금지)와 [`web-vitals-budget.spec.ts`](../../frontend/e2e/web-vitals-budget.spec.ts)(`CLS <= 0.1`, `LCP <= 4,000 ms`)를 CI에서 강제한다.
 
 ## 3. 무엇으로 확인하는가 (Verify · 판정 기준)
 
 - `Strategy020304SecurityConcurrencyRegressionIntegrationTest`, `ExplainAnalyzeQueryPlanRegressionIntegrationTest` 통과.
-- `python3 scripts/check_openapi_compat.py --base-ref origin/main` 파괴 변경 `0건`.
-- `python3 scripts/check_frontend_bundle_budget.py --next-dir frontend/.next` 및 Playwright `e2e/web-vitals-budget.spec.ts` 통과.
+- `python3 scripts/ci/check_openapi_compat.py --base-ref origin/main` 파괴 변경 `0건`.
+- `python3 scripts/ci/check_frontend_bundle_budget.py --next-dir frontend/.next` 및 Playwright `e2e/web-vitals-budget.spec.ts` 통과.
 
 ## 4. 어디까지이고 대가·한계는 무엇인가 (Limit & Trade-off)
 

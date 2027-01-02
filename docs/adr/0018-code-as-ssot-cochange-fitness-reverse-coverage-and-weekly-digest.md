@@ -26,18 +26,18 @@ updated_date: '2027-01-02'
 
 ## 2. 어떻게 동작하는가 (How · 원리와 입출력)
 
-1. **코드-문서 동반 갱신 및 중복 차단**: [`scripts/code_doc_impact_guard.py`](../../scripts/code_doc_impact_guard.py)가 리빙 문서 7개 루트의 모든 코드 경로·상대 링크 실존을 검증하고, 10개 코드 도메인 변경 PR에서 대응 문서 동반 갱신 또는 `Doc-Impact: none (<사유>)`가 없으면 차단한다. [`scripts/doc_dedup_guard.py`](../../scripts/doc_dedup_guard.py)는 폐기 용어와 파일 간 `>= 6줄`/`>= 260자` 중복 문단을 차단한다.
-2. **이중 100% 역방향 커버리지**: [`scripts/sync_use_cases.py`](../../scripts/sync_use_cases.py)(API 76 · DB 27 · 워크플로 19 · 라우트 14)와 [`scripts/sync_fitness_functions.py`](../../scripts/sync_fitness_functions.py)(실행 스크립트/훅 · 워크플로 · 백엔드 ArchUnit/핵심 회귀/검증 · k6 · Terraform · 프론트엔드 게이트 6대 영역 전수)가 100% 역방향 커버리지·워크플로 명령 바인딩·5중 근거 링크(코드 줄 범위 · 워크플로 · 1차 표준/ADR · 봉인 증거 · 검증 명령)를 강제한다.
+1. **코드-문서 동반 갱신 및 중복 차단**: [`scripts/docs/code_doc_impact_guard.py`](../../scripts/docs/code_doc_impact_guard.py)가 리빙 문서 7개 루트의 모든 코드 경로·상대 링크 실존을 검증하고, 10개 코드 도메인 변경 PR에서 대응 문서 동반 갱신 또는 `Doc-Impact: none (<사유>)`가 없으면 차단한다. [`scripts/docs/doc_dedup_guard.py`](../../scripts/docs/doc_dedup_guard.py)는 폐기 용어와 파일 간 `>= 6줄`/`>= 260자` 중복 문단을 차단한다.
+2. **이중 100% 역방향 커버리지**: [`scripts/docs/sync_use_cases.py`](../../scripts/docs/sync_use_cases.py)(API 76 · DB 27 · 워크플로 19 · 라우트 14)와 [`scripts/docs/sync_fitness_functions.py`](../../scripts/docs/sync_fitness_functions.py)(실행 스크립트/훅 · 워크플로 · 백엔드 ArchUnit/핵심 회귀/검증 · k6 · Terraform · 프론트엔드 게이트 6대 영역 전수)가 100% 역방향 커버리지·워크플로 명령 바인딩·5중 근거 링크(코드 줄 범위 · 워크플로 · 1차 표준/ADR · 봉인 증거 · 검증 명령)를 강제한다.
 3. **업무별 진입 안내서 및 공개 경계 분리**: 저장소 최상위 [`START_HERE.md`](../../START_HERE.md)에 업무 유형별 착수·구현·검증·완료 체크리스트를 고정하고, 공개 GitHub Pages에는 시스템 지도·66종 기술 `Why · Where · How · Limit`·요약 지표를, 저장소 내부에는 원시 로그·운영 런북·시크릿 경계를 두는 공개/내부 경계를 명시한다.
-4. **파라미터 비노출 P6Spy SQL 관측 및 LLM SQL 감사 연계**: 기본 `dataSource`(`settlebook_app`, JPA CUD + jOOQ 집계 조회 공유)만 `P6DataSource` + `SimpleJdbcEventListener`로 래핑(Flyway `settlebook_admin` 격리 유지)해 플레이스홀더(`?`) 템플릿과 4대 이상 징후(`SLOW_QUERY >= 100ms`, `N_PLUS_ONE_SUSPECT >= 15/req`, `OFFSET`/`SELECT *`/불변 테이블 변조, SQL 오류)만 계측·봉인 리포팅([`scripts/generate_sql_telemetry_report.py`](../../scripts/generate_sql_telemetry_report.py))하고, 주간 LLM 적대적 분석의 6번째 페르소나(`p6spy-sql-auditor`)가 근거 실존을 대조한 고위험 항목만 중복 제거 이슈(`sql-p6spy-anomaly`)로 발행한다.
-5. **단일 파일 주간 통합 메일 리포트**: [`scripts/build_weekly_digest_report.py`](../../scripts/build_weekly_digest_report.py)와 [`.github/workflows/weekly-email-digest.yml`](../../.github/workflows/weekly-email-digest.yml)이 매주 월요일 `09:45 KST`에 운영·검증·카오스 20시나리오·LLM 적대적 분석·P6Spy SQL 리포트·3대 장애 훈련·피트니스 함수 근거 요약·오픈 이슈를 단일 파일(`settlebook 주간 운영 리포트 및 이슈`)로 조립해 TLS SMTP로 발송한다(미설정 시 아티팩트 업로드 후 정상 종료).
+4. **파라미터 비노출 P6Spy SQL 관측 및 LLM SQL 감사 연계**: 기본 `dataSource`(`settlebook_app`, JPA CUD + jOOQ 집계 조회 공유)만 `P6DataSource` + `SimpleJdbcEventListener`로 래핑(Flyway `settlebook_admin` 격리 유지)해 플레이스홀더(`?`) 템플릿과 4대 이상 징후(`SLOW_QUERY >= 100ms`, `N_PLUS_ONE_SUSPECT >= 15/req`, `OFFSET`/`SELECT *`/불변 테이블 변조, SQL 오류)만 계측·봉인 리포팅([`scripts/reports/generate_sql_telemetry_report.py`](../../scripts/reports/generate_sql_telemetry_report.py))하고, 주간 LLM 적대적 분석의 6번째 페르소나(`p6spy-sql-auditor`)가 근거 실존을 대조한 고위험 항목만 중복 제거 이슈(`sql-p6spy-anomaly`)로 발행한다.
+5. **단일 파일 주간 통합 메일 리포트**: [`scripts/reports/build_weekly_digest_report.py`](../../scripts/reports/build_weekly_digest_report.py)와 [`.github/workflows/weekly-email-digest.yml`](../../.github/workflows/weekly-email-digest.yml)이 매주 월요일 `09:45 KST`에 운영·검증·카오스 20시나리오·LLM 적대적 분석·P6Spy SQL 리포트·3대 장애 훈련·피트니스 함수 근거 요약·오픈 이슈를 단일 파일(`settlebook 주간 운영 리포트 및 이슈`)로 조립해 TLS SMTP로 발송한다(미설정 시 아티팩트 업로드 후 정상 종료).
 
 ## 3. 무엇으로 확인하는가 (Verify · 판정 기준)
 
-- `python3 scripts/sync_fitness_functions.py --check --strict --json` (`findings=0`, 6대 영역 미매핑 `0건`).
-- `python3 scripts/generate_sql_telemetry_report.py --check` (`sensitive_leak_count=0`, SHA-256 1:1 일치) 및 `P6SpySqlObservabilityIntegrationTest`.
-- `python3 scripts/sync_use_cases.py --check --strict`, `python3 scripts/code_doc_impact_guard.py --check-refs`, `python3 scripts/doc_dedup_guard.py --check` 모두 종료 코드 `0`.
-- `python3 -m unittest scripts/test_weekly_email_digest.py -v` 모의 TLS SMTP 종단 테스트 통과.
+- `python3 scripts/docs/sync_fitness_functions.py --check --strict --json` (`findings=0`, 6대 영역 미매핑 `0건`).
+- `python3 scripts/reports/generate_sql_telemetry_report.py --check` (`sensitive_leak_count=0`, SHA-256 1:1 일치) 및 `P6SpySqlObservabilityIntegrationTest`.
+- `python3 scripts/docs/sync_use_cases.py --check --strict`, `python3 scripts/docs/code_doc_impact_guard.py --check-refs`, `python3 scripts/docs/doc_dedup_guard.py --check` 모두 종료 코드 `0`.
+- `python3 -m unittest scripts/reports/test_weekly_email_digest.py -v` 모의 TLS SMTP 종단 테스트 통과.
 
 ## 4. 어디까지이고 대가·한계는 무엇인가 (Limit & Trade-off)
 

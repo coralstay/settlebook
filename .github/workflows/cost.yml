@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-17'
+# updated_date: '2027-01-02'
 # ---
 
 name: Cost Gate
@@ -20,8 +20,8 @@ on:
       - "infra/terraform/**"
       - "infracost.yml"
       - "infracost-usage.yml"
-      - "scripts/live_pricing.py"
-      - "scripts/test_live_pricing.py"
+      - "scripts/infra/live_pricing.py"
+      - "scripts/infra/test_live_pricing.py"
       - ".github/workflows/cost.yml"
 
 permissions:

@@ -12,7 +12,7 @@ updated_date: '2027-01-02'
 
 <!-- [왜] 27개 테이블과 24개 마이그레이션을 파일마다 쫓아가면 어느 테이블이 파티셔닝·불변·RLS 대상인지 놓치기 쉽고, JPA N+1이나 OFFSET 스캔이 재유입될 위험이 크다. -->
 <!-- [동작] Flyway V1~V24가 정의하는 27개 논리 테이블(및 3개 _default 파티션)의 도메인 소속, 월별 RANGE 파티셔닝, 비슈퍼유저 FORCE RLS, 불변 원장·차대변 지연 균형 트리거, JPA 쓰기/jOOQ 읽기 경계를 한곳에 정리한다. -->
-<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*ArchitectureBoundaryTest*', ./backend/gradlew -p backend :settlebook-api:test --tests '*M4ReconciliationAndQueryOptimizationTest*' 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->
+<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*ArchitectureBoundaryTest*', ./backend/gradlew -p backend :settlebook-api:test --tests '*M4ReconciliationAndQueryOptimizationTest*' 및 python3 scripts/docs/sync_use_cases.py --check --strict로 검증한다. -->
 <!-- [한계] 24만 행 5단계 변인 소거 실측(ADR-0002)은 로컬 단일 PostgreSQL 18 핫 캐시 기준이며 수천만 행 콜드 디스크 환경은 별도 측정이 필요하다. -->
 
 > 관점: **2. 런타임 · 데이터베이스 · 통계 쿼리 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)

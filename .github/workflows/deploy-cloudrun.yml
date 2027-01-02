@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-17'
-# updated_date: '2026-12-27'
+# updated_date: '2027-01-02'
 # ---
 
 name: Deploy Serverless (Cloud Run dev/prod Canary & Blue-Green)
@@ -196,7 +196,7 @@ jobs:
 
       - name: Pre-release open-source license compliance gate (SBOM + Gradle + npm)
         run: |
-          python3 scripts/check_license_policy.py \
+          python3 scripts/ci/check_license_policy.py \
             --root-license LICENSE \
             --npm-lockfile frontend/package-lock.json \
             --license-manifest backend/settlebook-api/build/reports/licenses/runtime-licenses.json \
@@ -271,7 +271,7 @@ jobs:
           trap 'if [ -n "${CONTAINER_ID}" ]; then docker rm -f "${CONTAINER_ID}" >/dev/null 2>&1 || true; fi; rm -rf "${EXTRACT_DIR}"' EXIT
           CONTAINER_ID="$(docker create "${WEB_IMAGE}")"
           docker cp "${CONTAINER_ID}:/app/.next/static" "${EXTRACT_DIR}/static"
-          python3 scripts/sync_frontend_cdn_assets.py \
+          python3 scripts/ops/sync_frontend_cdn_assets.py \
             --static-dir "${EXTRACT_DIR}/static" \
             --bucket "${FRONTEND_CDN_BUCKET}" \
             --execute
@@ -731,7 +731,7 @@ jobs:
             WARMUP_BASE="$(gcloud run services describe "${WEB_SERVICE}" --project="${PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)' --quiet)"
           fi
           if [ -n "${WARMUP_BASE}" ]; then
-            python3 scripts/warmup_public_cdn_endpoints.py \
+            python3 scripts/ops/warmup_public_cdn_endpoints.py \
               --base-url "${WARMUP_BASE}" \
               --tenant-code "${CDN_WARMUP_TENANT_CODE}" \
               --best-effort

@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-17'
-// updated_date: '2026-12-24'
+// updated_date: '2027-01-02'
 // ---
 // [왜] 웹 실험실에서 make/Python/Gradle 명령어를 직접 재현 실행하되, 임의 셸 문자열 주입(Command Injection)을
 //   원천 차단하고 클라이언트 취소 시 하위 프로세스를 즉시 회수해야 한다.
@@ -161,12 +161,12 @@ class ExperimentCliRunner {
 	private Path resolveRepoRoot() {
 		Path candidateDir = Path.of("").toAbsolutePath().normalize();
 		for (int depth = 0; depth < 3 && candidateDir != null; depth++) {
-			if (Files.isRegularFile(candidateDir.resolve("scripts/run_concurrency_reconciliation_experiment.py"))) {
+			if (Files.isRegularFile(candidateDir.resolve("scripts/verification/run_concurrency_reconciliation_experiment.py"))) {
 				return candidateDir;
 			}
 			candidateDir = candidateDir.getParent();
 		}
-		throw new IllegalStateException("저장소 루트(scripts/run_concurrency_reconciliation_experiment.py)를 찾을 수 없어 로컬 CLI 실행이 불가합니다.");
+		throw new IllegalStateException("저장소 루트(scripts/verification/run_concurrency_reconciliation_experiment.py)를 찾을 수 없어 로컬 CLI 실행이 불가합니다.");
 	}
 
 	private static Map<String, CliCommandSpec> buildWhitelist() {
@@ -175,7 +175,7 @@ class ExperimentCliRunner {
 			"CLI_EXP_REPORT_CHECK",
 			"ALL",
 			"make experiment-report-check",
-			List.of("python3", "scripts/run_concurrency_reconciliation_experiment.py", "--check-report")
+			List.of("python3", "scripts/verification/run_concurrency_reconciliation_experiment.py", "--check-report")
 		));
 		map.put("CLI_EXP_COMPARE", new CliCommandSpec(
 			"CLI_EXP_COMPARE",
@@ -183,7 +183,7 @@ class ExperimentCliRunner {
 			"make experiment-compare BEFORE=docs/reports/experiments/baseline.json AFTER=docs/reports/experiments/after.json",
 			List.of(
 				"python3",
-				"scripts/run_concurrency_reconciliation_experiment.py",
+				"scripts/verification/run_concurrency_reconciliation_experiment.py",
 				"--compare",
 				"docs/reports/experiments/baseline.json",
 				"docs/reports/experiments/after.json"
@@ -203,7 +203,7 @@ class ExperimentCliRunner {
 				"ALL".equals(sc) ? "make experiment" : "make experiment SCENARIO=" + sc,
 				List.of(
 					"python3",
-					"scripts/run_concurrency_reconciliation_experiment.py",
+					"scripts/verification/run_concurrency_reconciliation_experiment.py",
 					"--scenario",
 					sc,
 					"--output",

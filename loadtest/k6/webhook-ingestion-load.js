@@ -5,14 +5,14 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-13'
-// updated_date: '2026-12-20'
+// updated_date: '2027-01-02'
 // ---
 // [왜] 외부 배달 플랫폼 웹훅 트래픽 유입 시 해시 기반 메시지 인증 코드(HMAC-SHA256) 검증, 다중 플랫폼 정규화,
 //   중복 웹훅 멱등성, 취소 역분개, 원장 기입 경로가 지연·오류 목표를 지키는지 로컬과 Cloud Run 모두에서 검증한다.
 // [동작] PROFILE=local(기본)은 10->30->0 가상 사용자 단계 부하를, PROFILE=cloudrun은 db-f1-micro 20 GB 보호를 위해
 //   shared-iterations 상한(MAX_WRITES<=40, VUS<=6)과 콜드 스타트 워밍업을 적용해 배민 완료·중복·취소와 쿠팡이츠 완료를 혼합 전송한다.
 // [확인] 로컬 전체 스택(2026-12-13: 6,248건, p95=151.84ms, 0% 실패) 및 Cloud Run 라이브 제한 쓰기 실측으로 검증한다.
-// [한계] 회계 ERP 장애 주입 및 3자 대사 일괄 검증은 scripts/run_synthetic_traffic.py(chaos-drill)와 cloudrun-mixed-traffic-profile.js에서 수행한다.
+// [한계] 회계 ERP 장애 주입 및 3자 대사 일괄 검증은 scripts/ops/run_synthetic_traffic.py(chaos-drill)와 cloudrun-mixed-traffic-profile.js에서 수행한다.
 
 import crypto from "k6/crypto";
 import http from "k6/http";

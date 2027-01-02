@@ -12,7 +12,7 @@ updated_date: '2027-01-02'
 
 <!-- [왜] 금융 금액의 구버전 노출은 회계 사고로 직결되고, 반대로 저변동 설정·마감 월 조회까지 모두 DB로 보내면 HikariCP 풀이 포화된다. -->
 <!-- [동작] 미마감 금융 API는 전 계층에서 Cache-Control: no-store, private와 ArchUnit #44로 캐시를 금지하고, 저변동 허용 4종만 Tier 0 로컬 Caffeine 또는 Tier 1/2 중앙 Valkey 8 단독 권위(사설 CA TLS·조건부 Lua·1초 읽기 Fail-Fast)로 서빙한다. -->
-<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*RuntimeResilienceAndValkeyHardeningIntegrationTest*', ./backend/gradlew -p backend :settlebook-api:test --tests '*ArchitectureBoundaryTest*' 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->
+<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*RuntimeResilienceAndValkeyHardeningIntegrationTest*', ./backend/gradlew -p backend :settlebook-api:test --tests '*ArchitectureBoundaryTest*' 및 python3 scripts/docs/sync_use_cases.py --check --strict로 검증한다. -->
 <!-- [한계] Tier 0 배포에서는 월 $10 비용 가드를 지키기 위해 Memorystore for Valkey·Cloud CDN을 프로비저닝하지 않고 로컬 실스택·Testcontainers에서 검증한다. -->
 
 > 관점: **4. 횡단 아키텍처 정책 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)

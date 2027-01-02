@@ -5,14 +5,14 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2027-01-01'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # 카오스 엔지니어링 본래 개념 · 산업 사례 · 도구 생태계 참고 가이드
 
 <!-- [왜] 카오스 엔지니어링을 '정해진 장애 테스트 N개를 통과시키는 체크리스트'로 오해하거나 반대로 '유행이 지난 무작위 서버 종료 이벤트'로 혼동하면, 이미 아는 결함의 회귀 검증과 아직 모르는 시스템 약점 탐색 실험의 역할이 섞여 운영 신뢰성 투자가 왜곡된다. -->
 <!-- [동작] 1차 공식 명세(Principles of Chaos Engineering·Google SRE·AWS Reliability Pillar·EU DORA)와 주요 산업 사례 6건(Amazon GameDay·Netflix FIT/ChAP·Google DiRT·Shopify Toxiproxy·Jepsen·EU DORA TLPT), 6계층 10종 도구 생태계를 정리하고 Settlebook의 실제 적용 경계(결함 주입 회귀 안전망 vs 실프로세스 장애 훈련 vs 카나리 대조군 비교 vs 미지 가설 탐색)를 대응시킨다. -->
-<!-- [확인] python3 scripts/code_doc_impact_guard.py --check-refs, python3 scripts/doc_dedup_guard.py --check, ~/githubs/bin/source-header lint --strict ., ~/githubs/bin/docsync check --strict . 및 scripts/build_site.py --check --strict --json으로 링크·중복·헤더 정합성을 검증한다. -->
+<!-- [확인] python3 scripts/docs/code_doc_impact_guard.py --check-refs, python3 scripts/docs/doc_dedup_guard.py --check, ~/githubs/bin/source-header lint --strict ., ~/githubs/bin/docsync check --strict . 및 scripts/docs/build_site.py --check --strict --json으로 링크·중복·헤더 정합성을 검증한다. -->
 <!-- [한계] 본 문서는 개념·사례·도구 비교 참고 기준이며, Settlebook의 실제 20종 회귀 실험 정본과 실행기 규격은 docs/specs/DR_AND_CHAOS_ENGINEERING_STRATEGY.md 및 docs/specs/chaos/experiments.json이 단일 정본(Single Source of Truth)을 유지한다. -->
 
 > 상위 색인: [`docs/reference/README.md`](README.md) · 전체 문서 색인: [`docs/README.md`](../README.md) · 구현 명세 정본: [`docs/specs/DR_AND_CHAOS_ENGINEERING_STRATEGY.md`](../specs/DR_AND_CHAOS_ENGINEERING_STRATEGY.md) · 1차 공식 원문 스냅샷: [`references/docs/chaos-engineering/`](../../references/docs/chaos-engineering/)
@@ -116,16 +116,16 @@ flowchart LR
 
 | 축 | Settlebook 구현 자산 | 본래 개념에서의 정확한 위치 | 현재 상태 및 근거 |
 | :--- | :--- | :--- | :--- |
-| **1. 결함 주입 회귀 안전망** | [`docs/specs/chaos/experiments.json`](../specs/chaos/experiments.json), [`scripts/run_chaos_suite.py`](../../scripts/run_chaos_suite.py) | **Fault Injection Regression Testing (결함 주입 회귀 테스트)** — Chaos Toolkit 명세 구조로 20종 핵심 실패 경로의 재발을 차단한다. | 매 PR `--check`·`--mode fast`, 주간 통합 리포트 반영 |
-| **2. 격리 실프로세스 장애 훈련** | [`scripts/run_outage_resilience_drills.py`](../../scripts/run_outage_resilience_drills.py), [`docs/reports/outage-drills/latest.json`](../reports/outage-drills/latest.json) | **Controlled Outage Chaos Experiment (제어된 실장애 실험)** — 실제 기동 중인 `Valkey 8`·`PostgreSQL 18`·`settlebook-api`를 `docker stop`·`SIGKILL`로 중단하고 `0 KRW` 복구를 실측한다. | 로컬 Docker 3/3 `PASS` 실측 기록 보유 |
+| **1. 결함 주입 회귀 안전망** | [`docs/specs/chaos/experiments.json`](../specs/chaos/experiments.json), [`scripts/verification/run_chaos_suite.py`](../../scripts/verification/run_chaos_suite.py) | **Fault Injection Regression Testing (결함 주입 회귀 테스트)** — Chaos Toolkit 명세 구조로 20종 핵심 실패 경로의 재발을 차단한다. | 매 PR `--check`·`--mode fast`, 주간 통합 리포트 반영 |
+| **2. 격리 실프로세스 장애 훈련** | [`scripts/verification/run_outage_resilience_drills.py`](../../scripts/verification/run_outage_resilience_drills.py), [`docs/reports/outage-drills/latest.json`](../reports/outage-drills/latest.json) | **Controlled Outage Chaos Experiment (제어된 실장애 실험)** — 실제 기동 중인 `Valkey 8`·`PostgreSQL 18`·`settlebook-api`를 `docker stop`·`SIGKILL`로 중단하고 `0 KRW` 복구를 실측한다. | 로컬 Docker 3/3 `PASS` 실측 기록 보유 |
 | **3. 상용 대조군/실험군 비교** | [`.github/workflows/canary-watchdog.yml`](../../.github/workflows/canary-watchdog.yml), [`.github/workflows/deploy-cloudrun.yml`](../../.github/workflows/deploy-cloudrun.yml) | **Production Control vs Experiment Canary (상용 대조군·실험군 비교)** — 안정 리비전과 카나리 `1%` 리비전의 오류율·`p95` 지연을 대조해 자동 롤백한다(장애 미주입). | 상용 배포 파이프라인 연동 완료 |
-| **4. 미지 고장 지점 탐색 루프** | [`scripts/run_llm_adversarial_chaos.py`](../../scripts/run_llm_adversarial_chaos.py), [`docs/reports/chaos-engineering/adversarial-llm/ADVERSARIAL_REPORT.md`](../reports/chaos-engineering/adversarial-llm/ADVERSARIAL_REPORT.md) | **Unknown-Weakness Hypothesis Discovery (미지 약점 가설 탐색)** — 매주 변경 코드에서 기존 20종 회귀가 놓친 고장 가설을 발굴·실증 수정 후 회귀화한다. | `BREAK-01`·`03`·`05`·`06` 4건 발굴·수정·회귀화 완료, 3건(`BREAK-02`·`04`·`08`) 후속 추적 |
+| **4. 미지 고장 지점 탐색 루프** | [`scripts/verification/run_llm_adversarial_chaos.py`](../../scripts/verification/run_llm_adversarial_chaos.py), [`docs/reports/chaos-engineering/adversarial-llm/ADVERSARIAL_REPORT.md`](../reports/chaos-engineering/adversarial-llm/ADVERSARIAL_REPORT.md) | **Unknown-Weakness Hypothesis Discovery (미지 약점 가설 탐색)** — 매주 변경 코드에서 기존 20종 회귀가 놓친 고장 가설을 발굴·실증 수정 후 회귀화한다. | `BREAK-01`·`03`·`05`·`06` 4건 발굴·수정·회귀화 완료, 3건(`BREAK-02`·`04`·`08`) 후속 추적 |
 
 ### 5-2. 의도적으로 채택하지 않은 범위와 `Tier 2` 전환 시 도입 기준
 
 1. **상용 정산 원장 대상 직접 쓰기 장애 주입 금지 (`prod_write_forbidden=true`)**:
    - **이유**: 정산 원장은 금전 데이터이므로 상용 Cloud SQL·Cloud Run에 인위적 파괴 쓰기를 가하면 고객 정산 손상 위험이 편익을 초과한다.
-   - **대체 검증**: 격리 Docker 실프로세스 강제 종료(`run_outage_resilience_drills.py`), Cloud SQL Point-in-Time Recovery (특정 시점 복구) 클론 복원 훈련([`scripts/run_cloudsql_restore_drill.py`](../../scripts/run_cloudsql_restore_drill.py)), 상용 카나리 `1%` 자동 롤백으로 등가 위험을 검증한다.
+   - **대체 검증**: 격리 Docker 실프로세스 강제 종료(`run_outage_resilience_drills.py`), Cloud SQL Point-in-Time Recovery (특정 시점 복구) 클론 복원 훈련([`scripts/infra/run_cloudsql_restore_drill.py`](../../scripts/infra/run_cloudsql_restore_drill.py)), 상용 카나리 `1%` 자동 롤백으로 등가 위험을 검증한다.
 2. **Kubernetes 네이티브 도구(`Chaos Mesh`·`LitmusChaos`) 현재 미도입**:
    - **이유**: `Tier 0`/`Tier 1`은 Google Cloud Run 서버리스이며 Kubernetes 클러스터가 없고 컨테이너 커널 `tc netem`·`eBPF` 접근도 불가하다.
    - **전환 기준**: [`ADR-0009`](../adr/0009-terraform-capacity-tiers-and-single-tier-cache-authority.md)의 `Tier 2`(Google Kubernetes Engine 전환) 도달 시 `Chaos Mesh`의 `PodChaos`·`NetworkChaos`·`IOChaos`를 스테이징 클러스터에 도입하고, CI 네트워크 열화 정밀화가 필요하면 `Toxiproxy` 컨테이너를 Testcontainers 테스트 계층에 추가한다.

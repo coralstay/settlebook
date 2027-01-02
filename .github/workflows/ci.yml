@@ -69,7 +69,7 @@ jobs:
 
       - name: Enforce backend runtime open-source license compliance gate
         run: |
-          python3 scripts/check_license_policy.py \
+          python3 scripts/ci/check_license_policy.py \
             --root-license LICENSE \
             --license-manifest backend/settlebook-api/build/reports/licenses/runtime-licenses.json \
             --license-manifest backend/external-simulator/build/reports/licenses/runtime-licenses.json \
@@ -77,7 +77,7 @@ jobs:
 
       - name: Publish backend machine verification summary to Step Summary
         if: always()
-        run: python3 scripts/generate_verification_reports.py --ci-summary --step-summary "$GITHUB_STEP_SUMMARY"
+        run: python3 scripts/reports/generate_verification_reports.py --ci-summary --step-summary "$GITHUB_STEP_SUMMARY"
 
       - name: Upload JUnit, JaCoCo, and PIT raw verification reports
         if: always()
@@ -113,7 +113,7 @@ jobs:
           npm run build
 
       - name: Enforce frontend bundle gzip budget and dynamic chart split (Strategy 14)
-        run: python3 scripts/check_frontend_bundle_budget.py --next-dir frontend/.next --step-summary "$GITHUB_STEP_SUMMARY"
+        run: python3 scripts/ci/check_frontend_bundle_budget.py --next-dir frontend/.next --step-summary "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Frontend Vitest JSON report
         if: always()
@@ -206,27 +206,27 @@ jobs:
 
       - name: Verify committed machine reports SHA-256 integrity, license policy & pipeline/cost unit tests
         run: |
-          python3 scripts/check_license_policy.py \
+          python3 scripts/ci/check_license_policy.py \
             --root-license LICENSE \
             --npm-lockfile frontend/package-lock.json \
             --step-summary "$GITHUB_STEP_SUMMARY"
-          python3 scripts/generate_verification_reports.py --check
-          python3 scripts/generate_ops_report.py --check
-          python3 scripts/generate_tech_stack_docs.py --check
-          python3 scripts/run_concurrency_reconciliation_experiment.py --check-report
-          python3 scripts/check_prod_cutover_readiness.py --json
-          python3 scripts/generate_sql_telemetry_report.py --check
-          python3 scripts/weekly_copilot_review.py --check
-          python3 scripts/run_chaos_suite.py --check
-          python3 scripts/run_chaos_suite.py --mode fast --environment ci-ephemeral
-          python3 scripts/run_llm_adversarial_chaos.py --check
+          python3 scripts/reports/generate_verification_reports.py --check
+          python3 scripts/reports/generate_ops_report.py --check
+          python3 scripts/docs/generate_tech_stack_docs.py --check
+          python3 scripts/verification/run_concurrency_reconciliation_experiment.py --check-report
+          python3 scripts/infra/check_prod_cutover_readiness.py --json
+          python3 scripts/reports/generate_sql_telemetry_report.py --check
+          python3 scripts/ci/weekly_copilot_review.py --check
+          python3 scripts/verification/run_chaos_suite.py --check
+          python3 scripts/verification/run_chaos_suite.py --mode fast --environment ci-ephemeral
+          python3 scripts/verification/run_llm_adversarial_chaos.py --check
           python3 -m unittest discover -s scripts -p "test_*.py" -v
 
       - name: Enforce use-case & vertical-slice reverse coverage (100% API, DB, workflow, route parity)
-        run: python3 scripts/sync_use_cases.py --check --strict
+        run: python3 scripts/docs/sync_use_cases.py --check --strict
 
       - name: Enforce architectural fitness functions SSOT 100% reverse coverage & 5-way provenance
-        run: python3 scripts/sync_fitness_functions.py --check --strict --json
+        run: python3 scripts/docs/sync_fitness_functions.py --check --strict --json
 
       - name: Enforce Code-as-SSOT living-doc refs, doc dedup, PR co-change impact, and OpenAPI 3.1 compatibility
         env:
@@ -235,26 +235,26 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
-          python3 scripts/code_doc_impact_guard.py --check-refs
-          python3 scripts/doc_dedup_guard.py --check
+          python3 scripts/docs/code_doc_impact_guard.py --check-refs
+          python3 scripts/docs/doc_dedup_guard.py --check
           if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_SHA" ]; then
-            python3 scripts/check_openapi_compat.py --base-ref "$PR_BASE_SHA"
+            python3 scripts/ci/check_openapi_compat.py --base-ref "$PR_BASE_SHA"
             if [ "$PR_ACTOR" != "dependabot[bot]" ]; then
-              python3 scripts/code_doc_impact_guard.py --check-pr-impact --base-ref "$PR_BASE_SHA"
+              python3 scripts/docs/code_doc_impact_guard.py --check-pr-impact --base-ref "$PR_BASE_SHA"
             fi
           else
-            python3 scripts/check_openapi_compat.py
+            python3 scripts/ci/check_openapi_compat.py
           fi
 
       - name: Verify Z3 SMT formal invariants (RBAC matrix, royalty tiers, period close, Tier 0 cost)
         run: |
           python3 -m venv "$RUNNER_TEMP/z3-venv"
           "$RUNNER_TEMP/z3-venv/bin/pip" install --quiet --no-cache-dir z3-solver==5.5.0.0
-          "$RUNNER_TEMP/z3-venv/bin/python" scripts/verify_formal_invariants_z3.py --check
-          "$RUNNER_TEMP/z3-venv/bin/python" -m unittest scripts/test_formal_invariants_z3.py -v
+          "$RUNNER_TEMP/z3-venv/bin/python" scripts/verification/verify_formal_invariants_z3.py --check
+          "$RUNNER_TEMP/z3-venv/bin/python" -m unittest scripts/verification/test_formal_invariants_z3.py -v
 
       - name: Enforce GitHub Pages learning-guide and code strict sync
-        run: PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/build_site.py --check --strict --json
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/docs/build_site.py --check --strict --json
 
       - name: Upload committed machine verification report artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

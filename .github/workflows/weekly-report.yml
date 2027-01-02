@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2027-01-01'
+# updated_date: '2027-01-02'
 # ---
 
 name: Weekly Verification Report
@@ -109,10 +109,10 @@ jobs:
 
       - name: Generate weekly machine verification reports & verify SHA-256
         run: |
-          python3 scripts/generate_verification_reports.py \
+          python3 scripts/reports/generate_verification_reports.py \
             --preserve-missing \
             --step-summary "$GITHUB_STEP_SUMMARY"
-          python3 scripts/generate_verification_reports.py --check
+          python3 scripts/reports/generate_verification_reports.py --check
 
       - name: Sync docsync v2 facts, canonical verification doc, badges, and README slot
         uses: coralstay/docsync/actions/sync@47be8c12ca582a654ded95ce8c245c7c123c51ec # v2.1.0
@@ -124,8 +124,8 @@ jobs:
 
       - name: Rebuild and strictly verify GitHub Pages learning-guide sync
         run: |
-          PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/build_site.py
-          PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/build_site.py --check --strict --json
+          PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/docs/build_site.py
+          PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/docs/build_site.py --check --strict --json
 
       - name: Upload weekly verification reports artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -185,7 +185,7 @@ jobs:
           DATE_TAG="$(date -u +%Y-%m-%d)"
           PR_TITLE="chore(reports): 주간 기계 생성 실측 검증 리포트 (${DATE_TAG})"
           PR_BODY="매주 월요일 오전 09:00 KST 자동 실행으로 갱신된 기계 생성 실측 검증 리포트(\`docs/reports/VERIFICATION_REPORT.md\`, 원시 파일 \`SHA-256\`, \`docsync v2\` 사실 원장·배지·\`README.md\`·\`docs/GUIDE.md\` 슬롯 및 GitHub Pages 쇼케이스 \`docs/data.json\`·\`docs/data.js\`·\`docs/index.html\`)입니다."
-          python3 scripts/create_verified_pr_commit.py \
+          python3 scripts/ci/create_verified_pr_commit.py \
             --branch "$BRANCH" \
             --headline "chore(reports): 주간 기계 생성 실측 검증 리포트 갱신 (${DATE_TAG})" \
             --allowed-prefix "docs/reports/" \

@@ -52,7 +52,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 | :--- | :--- |
 | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) | 4개 잡(source-header, backend-verify, frontend-verify, infra-and-security) 재사용 CI |
 | [`.github/workflows/weekly-report.yml`](../../.github/workflows/weekly-report.yml) | actions/create-github-app-token + GraphQL 서명 커밋 주간 리포트 PR |
-| [`scripts/create_verified_pr_commit.py`](../../scripts/create_verified_pr_commit.py) | GitHub GraphQL createCommitOnBranch 기반 서버 서명 Verified 커밋 생성 |
+| [`scripts/ci/create_verified_pr_commit.py`](../../scripts/ci/create_verified_pr_commit.py) | GitHub GraphQL createCommitOnBranch 기반 서버 서명 Verified 커밋 생성 |
 | [`.github/workflows/codeql.yml`](../../.github/workflows/codeql.yml) | Java 25·TypeScript·Python·GitHub Actions 4개 언어 CodeQL security-extended 정적 애플리케이션 보안 분석(SAST) |
 | [`.github/workflows/weekly-tech-stack-link-check.yml`](../../.github/workflows/weekly-tech-stack-link-check.yml) | 매주 월요일 09:45 KST 기술 스택 공식 문서·HTML 앵커·오픈소스 코드 슬라이스 자동 실측 |
 
@@ -232,7 +232,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 - **분류 · 역할**: `CI 워크플로 · 셸 스크립트 정적 분석` — GitHub Actions YAML 구문·표현식 타입·권한 오류와 워크플로 내장 bash 스크립트 결함(SC 코드)을 동시 차단
 - **왜 사용했는가 (Why)**: GitHub Actions YAML 표현식 오타·컨텍스트 오용과 워크플로 인라인 셸 스크립트 주입·쿼팅 결함을 푸시 전·CI에서 차단하기 위해 채택했다.
 - **어떻게 동작하는가 (How)**: SHA-256 검증된 actionlint v1.7.12 바이너리와 내장 shellcheck를 전체 .github/workflows/*.yml에 실행한다.
-- **한계 · 대가 (Limit)**: 외부 호출 Python 스크립트 내부 로직은 검사하지 않으므로 ruff와 scripts/test_*.py가 보완한다.
+- **한계 · 대가 (Limit)**: 외부 호출 Python 스크립트 내부 로직은 검사하지 않으므로 ruff와 scripts/**/test_*.py가 보완한다.
 - **공식 문서 루트**: [https://github.com/rhysd/actionlint/blob/main/docs/usage.md](https://github.com/rhysd/actionlint/blob/main/docs/usage.md)
 - **오픈소스 저장소 (고정 기준 `011a6d15e749bb3f2d771eed9c7aa0e7e3e10ee7`)**: [https://github.com/rhysd/actionlint](https://github.com/rhysd/actionlint)
 
@@ -398,7 +398,7 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 | :--- | :--- |
 | [`.github/workflows/security.yml`](../../.github/workflows/security.yml) | npm audit --audit-level=high 및 check_license_policy.py 통합 게이트 |
 | [`license-policy.json`](../../license-policy.json) | Allow/Notice/Deny(AGPL/GPL/SSPL/BUSL) 정책 및 앱/OS PURL 분리 규칙 |
-| [`scripts/check_license_policy.py`](../../scripts/check_license_policy.py) | OR/AND/WITH 재귀 하강 SPDX 평가기로 Apache-2.0 호환성 검증 |
+| [`scripts/ci/check_license_policy.py`](../../scripts/ci/check_license_policy.py) | OR/AND/WITH 재귀 하강 SPDX 평가기로 Apache-2.0 호환성 검증 |
 
 ### 공식 문서 세부 기술 절
 

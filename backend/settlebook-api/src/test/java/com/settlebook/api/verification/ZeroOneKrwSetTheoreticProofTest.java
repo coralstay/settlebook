@@ -5,7 +5,7 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2026-12-28'
-// updated_date: '2027-01-01'
+// updated_date: '2027-01-02'
 // ---
 // [왜] "1원의 오차도 허용하지 않는다"는 합계(SUM)가 같다는 사실만으로는 증명되지 않는다. +10,000원 누락과 -10,000원 오기장이
 //   동시에 일어나면 합계 차액은 0원이지만 실제 장부는 두 건이 틀렸다(R3 상쇄 착시). 따라서 대사는 금액 합계가 아니라
@@ -21,7 +21,7 @@
 //   (속성당 1,000회, 고정 시드 20261228). 증명 문서는 docs/specs/ZERO_ONE_KRW_PROOF.md에 있다.
 // [한계] 순수 평가기·계산기 단위 증명이며 데이터베이스 저장·동시성·장애 경계의 보존은
 //   DifferentialPostgreSqlReconciliationTest, DeterministicFaultAndConcurrencySimulationTest,
-//   OutageResilienceAndPubSubRawBufferIntegrationTest와 scripts/run_outage_resilience_drills.py가 담당한다.
+//   OutageResilienceAndPubSubRawBufferIntegrationTest와 scripts/verification/run_outage_resilience_drills.py가 담당한다.
 
 package com.settlebook.api.verification;
 

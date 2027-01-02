@@ -5,13 +5,13 @@
 // license: Apache-2.0
 // status: draft
 // created_date: '2027-01-01'
-// updated_date: '2027-01-01'
+// updated_date: '2027-01-02'
 // ---
 // [왜] 모든 SQL을 운영 로그에 무차별 기록하면 Cloud Run 1 vCPU 지연과 Cloud Logging 비용이 급증하므로,
 //   운영에서는 4대 이상 징후만 구조화 JSONL과 Micrometer 지표로 출력하고, 테스트·리포팅 모드에서만 전체 템플릿을 JSONL 파일로 집계해야 한다.
 // [동작] ThreadLocal 요청 범위 N+1 카운터, 슬로우 쿼리 임계치, 위험 패턴, SQLException sqlState를 종합 판정해
 //   이상 발생 시 WARN P6SPY_SQL_ANOMALY 로그를 출력하고, 리포트 출력 경로 지정 시 파라미터 비노출 JSONL을 파일에 추가 기록한다.
-// [확인] P6SpySqlObservabilityIntegrationTest 및 scripts/generate_sql_telemetry_report.py로 검증한다.
+// [확인] P6SpySqlObservabilityIntegrationTest 및 scripts/reports/generate_sql_telemetry_report.py로 검증한다.
 // [한계] 인메모리 링 버퍼는 진단·테스트용 유한 크기(기본 500건)로 제한되며 장기 집계는 JSONL 리포트·Cloud Logging이 담당한다.
 
 package com.settlebook.api.config;

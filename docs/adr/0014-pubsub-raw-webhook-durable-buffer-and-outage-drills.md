@@ -5,14 +5,14 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2027-01-01'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # ADR-0014: Google Cloud Pub/Sub 원시 웹훅 내구 버퍼(A안) 및 Valkey · Database · Web Application Server 3대 장애 무유실 아키텍처
 
 <!-- [왜] 기존 동기 웹훅 경로(settlebook-web -> settlebook-api -> PostgreSQL)에서는 Database 또는 Web Application Server(settlebook-api)가 중단되면 즉시 HTTP 502/503을 반환해 외부 플랫폼 재시도 창을 넘는 장애 시 원시 주문 페이로드가 유실될 수 있다. 월 $0.00 예산 안에서 평상시와 장애 시 동일한 단일 내구 수신 경로가 필요하다. -->
-<!-- [동작] ① settlebook-web 엣지 라우트(/webhooks/{platform}/events)가 DB·비밀키 없이 형식·크기만 검사하고 원문 바이트·헤더·수신 시각을 Google Cloud Pub/Sub 토픽(settlebook.webhooks.raw)에 발행 후 HTTP 202 BUFFERED 반환(Pub/Sub 장애 시 503 Retry-After: 2). ② settlebook-api가 OIDC 인증 Push(/internal/pubsub/webhooks/raw) 또는 로컬 Pull 구독으로 소비해 HMAC 검증·원장 기장·ACK/NACK/DLT(5회 실패 격리, 7일 보존) 판정을 수행한다. ③ scripts/run_outage_resilience_drills.py가 실제 Docker Valkey·PostgreSQL·API 프로세스를 강제 종료해 복구 후 0건 유실·0원 대사를 실측한다. -->
-<!-- [확인] OutageResilienceAndPubSubRawBufferIntegrationTest, webhook-pubsub-edge.test.ts, route.test.ts, gcp_stack.tftest.hcl, scripts/test_run_outage_resilience_drills.py 및 실스택 훈련 docs/reports/outage-drills/latest.json(verdict=PASS 3/3)으로 검증한다. -->
+<!-- [동작] ① settlebook-web 엣지 라우트(/webhooks/{platform}/events)가 DB·비밀키 없이 형식·크기만 검사하고 원문 바이트·헤더·수신 시각을 Google Cloud Pub/Sub 토픽(settlebook.webhooks.raw)에 발행 후 HTTP 202 BUFFERED 반환(Pub/Sub 장애 시 503 Retry-After: 2). ② settlebook-api가 OIDC 인증 Push(/internal/pubsub/webhooks/raw) 또는 로컬 Pull 구독으로 소비해 HMAC 검증·원장 기장·ACK/NACK/DLT(5회 실패 격리, 7일 보존) 판정을 수행한다. ③ scripts/verification/run_outage_resilience_drills.py가 실제 Docker Valkey·PostgreSQL·API 프로세스를 강제 종료해 복구 후 0건 유실·0원 대사를 실측한다. -->
+<!-- [확인] OutageResilienceAndPubSubRawBufferIntegrationTest, webhook-pubsub-edge.test.ts, route.test.ts, gcp_stack.tftest.hcl, scripts/verification/test_run_outage_resilience_drills.py 및 실스택 훈련 docs/reports/outage-drills/latest.json(verdict=PASS 3/3)으로 검증한다. -->
 <!-- [한계] 202 응답 직후 원장 반영까지 수백 ms 비동기 지연이 생기며, 엣지 수신기와 Pub/Sub이 동시 불능일 때는 D+1 외부 정본 2계층 대사(verify-external)가 최종 안전망을 담당한다. -->
 
 - **상태**: 채택 (`Accepted`)
@@ -52,11 +52,11 @@ updated_date: '2027-01-01'
 
 ## 3. 무엇으로 확인하는가 (`Verify`)
 
-- **실장애 강제 종료 훈련 (`make outage-drills`, [run_outage_resilience_drills.py](../../scripts/run_outage_resilience_drills.py), [latest.json](../reports/outage-drills/latest.json))**:
+- **실장애 강제 종료 훈련 (`make outage-drills`, [run_outage_resilience_drills.py](../../scripts/verification/run_outage_resilience_drills.py), [latest.json](../reports/outage-drills/latest.json))**:
   - **Valkey 강제 종료**: 읽기 요청 `5xx 0건`, Fail-Open 유지, 3자 대사 `MATCHED` (`0원`).
   - **PostgreSQL 18 강제 종료 중 웹훅 5건 투입**: 엣지 `5/5 HTTP 202 BUFFERED` → DB 재기동 → 자동 소비 `5/5` 복구·중복 `0건`·3자 대사 `MATCHED` (`discrepancyKrw=0`).
   - **`settlebook-api` 프로세스 강제 종료 중 웹훅 5건 투입**: 엣지 `5/5 HTTP 202 BUFFERED` → WAS 재기동 → 자동 소비 `5/5` 복구·중복 `0건`·3자 대사 `MATCHED` (`discrepancyKrw=0`).
-- **자동 테스트**: [OutageResilienceAndPubSubRawBufferIntegrationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/OutageResilienceAndPubSubRawBufferIntegrationTest.java), [webhook-pubsub-edge.test.ts](../../frontend/src/lib/webhook-pubsub-edge.test.ts), [route.test.ts](../../frontend/src/app/webhooks/[platform]/events/route.test.ts), [test_run_outage_resilience_drills.py](../../scripts/test_run_outage_resilience_drills.py), [gcp_stack.tftest.hcl](../../infra/terraform/tests/gcp_stack.tftest.hcl).
+- **자동 테스트**: [OutageResilienceAndPubSubRawBufferIntegrationTest.java](../../backend/settlebook-api/src/test/java/com/settlebook/api/OutageResilienceAndPubSubRawBufferIntegrationTest.java), [webhook-pubsub-edge.test.ts](../../frontend/src/lib/webhook-pubsub-edge.test.ts), [route.test.ts](../../frontend/src/app/webhooks/[platform]/events/route.test.ts), [test_run_outage_resilience_drills.py](../../scripts/verification/test_run_outage_resilience_drills.py), [gcp_stack.tftest.hcl](../../infra/terraform/tests/gcp_stack.tftest.hcl).
 - **운영 반영**: `settlebook-coralstay` `terraform apply` 완료(`POST_APPLY_PLAN_RC=0`), `drift-check.yml` `PLAN_RC=0`, 서명 기준 태그 `infra-prod-20270101-1` 검증 완료.
 
 ---

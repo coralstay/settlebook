@@ -5,7 +5,7 @@
 # license: Apache-2.0
 # status: draft
 # created_date: '2026-12-14'
-# updated_date: '2026-12-24'
+# updated_date: '2027-01-02'
 # ---
 
 name: Weekly Copilot Code Review
@@ -96,7 +96,7 @@ jobs:
           COPILOT_MODEL: ${{ inputs.model || '' }}
         run: |
           args=(
-            scripts/weekly_copilot_review.py
+            scripts/ci/weekly_copilot_review.py
             --mode "$REVIEW_MODE"
             --license Apache-2.0
             --step-summary "$GITHUB_STEP_SUMMARY"
@@ -111,7 +111,7 @@ jobs:
           python3 "${args[@]}"
 
       - name: Verify generated review headers and metadata integrity (--check)
-        run: python3 scripts/weekly_copilot_review.py --check --license Apache-2.0
+        run: python3 scripts/ci/weekly_copilot_review.py --check --license Apache-2.0
 
       - name: Guard against unexpected modifications outside docs/reviews/
         run: |
@@ -151,7 +151,7 @@ jobs:
 
       - name: Re-verify downloaded review artifacts (--check) and scope guard
         run: |
-          python3 scripts/weekly_copilot_review.py --check --license Apache-2.0
+          python3 scripts/ci/weekly_copilot_review.py --check --license Apache-2.0
           git diff --quiet -- . ':(exclude)docs/reviews/**'
           UNEXPECTED="$(git ls-files --others --exclude-standard -- . ':(exclude)docs/reviews/**')"
           if [ -n "$UNEXPECTED" ]; then
@@ -202,7 +202,7 @@ jobs:
           DATE_TAG="$(date -u +%Y-%m-%d)"
           PR_TITLE="chore(reviews): 수동 GitHub Copilot 코드 리뷰 감사 기록 (${DATE_TAG})"
           PR_BODY="\`workflow_dispatch\` 수동 감사 실행(${DATE_TAG})으로 기록된 GitHub Copilot 코드 리뷰(\`${REVIEW_FILE}\`, 비교 범위 \`${REVIEW_RANGE}\`, 인덱스 \`docs/reviews/LATEST.md\`)입니다."
-          python3 scripts/create_verified_pr_commit.py \
+          python3 scripts/ci/create_verified_pr_commit.py \
             --branch "$BRANCH" \
             --headline "chore(reviews): 수동 GitHub Copilot 코드 리뷰 감사 기록 (${DATE_TAG})" \
             --allowed-prefix "docs/reviews/"

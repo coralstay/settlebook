@@ -5,14 +5,14 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2027-01-01'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # 프로젝트 표준 · 계약 · 규제 · 로드맵 참고 문서 (`docs/reference/`)
 
 <!-- [왜] 프로젝트가 직접 집필한 SLA/SLO 계약, SRE 운영 표준, SaaS 규제 준수 추적표, 15대 전략 로드맵은 일반 기능 커밋마다 매번 수정되는 코드 연동 명세(docs/specs/)가 아니며, 외부에서 수집·미러링한 1차 원문(references/)과도 성격이 다르므로 별도 디렉터리로 경계를 고정한다. -->
 <!-- [동작] 프로젝트 표준·참고 문서 5종과 루트 references/(도서·외부 공식 문서 209건 스냅샷·오픈소스 미러)의 역할 분담 표를 제공한다. -->
-<!-- [확인] ~/githubs/bin/docsync check --strict ., scripts/build_site.py --check --strict --json, scripts/test_pipeline_and_reports.py로 검증한다. -->
+<!-- [확인] ~/githubs/bin/docsync check --strict ., scripts/docs/build_site.py --check --strict --json, scripts/reports/test_pipeline_and_reports.py로 검증한다. -->
 <!-- [한계] 본 디렉터리의 로드맵 항목이 실제 코드·테스트로 승격되면 상세 명세는 docs/specs/에, 아키텍처 결정은 docs/adr/에 기록한다. -->
 
 > 상위 색인: [`docs/README.md`](../README.md) · 코드 연동 명세: [`docs/specs/README.md`](../specs/README.md) · 외부 1차 원문 허브: [`references/README.md`](../../references/README.md)

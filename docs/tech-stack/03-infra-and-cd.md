@@ -174,7 +174,7 @@ Google Cloud Run, Cloud SQL, Artifact Registry, Secret Manager/VPC, Cloud Billin
 | 파일 경로 | 적용 내용 |
 | :--- | :--- |
 | [`infra/terraform/iam_wif.tf`](../../infra/terraform/iam_wif.tf) | google_billing_budget.monthly_guard (INCLUDE_ALL_CREDITS, 50/80/100% 알림) |
-| [`scripts/live_pricing.py`](../../scripts/live_pricing.py) | Google Cloud Billing Catalog API v1 서울 리전 실시간 단가 조회 및 원가 모델링 |
+| [`scripts/infra/live_pricing.py`](../../scripts/infra/live_pricing.py) | Google Cloud Billing Catalog API v1 서울 리전 실시간 단가 조회 및 원가 모델링 |
 | [`.github/workflows/weekly-ops-report.yml`](../../.github/workflows/weekly-ops-report.yml) | 주간 서비스 운영 리포트에서 실시간 단가 스냅샷 자동 수집 |
 
 ### 공식 문서 세부 기술 절

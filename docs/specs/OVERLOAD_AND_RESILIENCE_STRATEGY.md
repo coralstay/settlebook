@@ -5,14 +5,14 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2027-01-01'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # 과부하 제어 · 역압 · 부하 차단 · 회복 탄력성 전략 명세서 (Strategy 04)
 
 <!-- [왜] 트래픽 급증이나 데이터베이스·외부 회계 ERP 지연 시 모든 요청을 무한 대기시키면 스레드·커넥션·메모리가 연쇄 고갈(Cascading Failure)하므로 계층별 타임아웃 예산과 결정적 503/429 역압 경계가 필요하다. -->
 <!-- [동작] 브라우저->Next.js 엣지->Spring Security/ApiRateLimitFilter->HikariCP pool=4->PostgreSQL 18->Resilience4j ERP 게이트웨이까지의 타임아웃 예산표, 3등급 우선순위 경계, 256 KiB 스트리밍 본문 상한, Tier 1/2 분산 속도 제한 전환 조건을 고정한다. -->
-<!-- [확인] PoolSaturationAndForwardedIpIntegrationTest, RateLimitFilterTest, OutboxAndSubscriberSafeguardTest, RuntimeResilienceAndValkeyHardeningIntegrationTest 및 scripts/run_chaos_suite.py로 검증한다. -->
+<!-- [확인] PoolSaturationAndForwardedIpIntegrationTest, RateLimitFilterTest, OutboxAndSubscriberSafeguardTest, RuntimeResilienceAndValkeyHardeningIntegrationTest 및 scripts/verification/run_chaos_suite.py로 검증한다. -->
 <!-- [한계] Tier 0 단일 인스턴스에서는 ApiRateLimitFilter 인메모리 정수 토큰 버킷을 사용하며, 다중 인스턴스 상용 확장(Tier 1/2) 시 Cloud Armor 정책 및 중앙 Valkey 분산 카운터로 승격한다. -->
 
 > 상위 색인: [`docs/specs/README.md`](README.md) · 1차 표준 근거: [`Google SRE Book Ch. 21`](../../references/docs/sla-sre-standards/google-sre-book-ch21-handling-overload.md) · [`Ch. 22`](../../references/docs/chaos-engineering/google-sre-book-ch22-addressing-cascading-failures.md)
@@ -53,7 +53,7 @@ updated_date: '2027-01-01'
 - `PoolSaturationAndForwardedIpIntegrationTest`: 실 `HikariCP` 고갈 시 `503 Retry-After: 2` 반환 및 풀 복구 확인.
 - `RateLimitFilterTest`: 퍼센트 인코딩 우회 차단, `429 Retry-After`, 버킷 메모리 상한(`10,000`) 퇴출 확인.
 - `Strategy020304SecurityConcurrencyRegressionIntegrationTest`: `CachingLabController`가 기본 운영 설정(`prod`, `benchmark-enabled-in-prod=false`)에서 관리자 요청을 `403`으로 거부하고, 대상 테넌트에서 `chaos_simulator=false`일 때 `SUPER_ADMIN` 요청도 `403`으로 차단함을 검증.
-- `k6` 4종 부하 시나리오(`loadtest/k6/*.js`) 및 `scripts/run_chaos_suite.py` (`CHAOS-INF-05`, `CHAOS-USR-02`, `CHAOS-SRE-01`).
+- `k6` 4종 부하 시나리오(`loadtest/k6/*.js`) 및 `scripts/verification/run_chaos_suite.py` (`CHAOS-INF-05`, `CHAOS-USR-02`, `CHAOS-SRE-01`).
 
 ---
 

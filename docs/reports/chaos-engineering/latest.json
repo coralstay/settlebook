@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "report_date": "2027-01-01",
-  "executed_at_utc": "2026-12-31T20:09:53Z",
+  "report_date": "2027-01-02",
+  "executed_at_utc": "2027-01-02T07:51:09Z",
   "mode": "fast",
   "environment": "local-ephemeral",
   "dry_run": false,
   "catalog_path": "docs/specs/chaos/experiments.json",
-  "catalog_sha256": "afa62176bc3ba24fd43a82f395987f949965f924a7322509bd5c88d3d7fe3a8a",
+  "catalog_sha256": "93d2cd84919507d98846fd389089705235a1bf760c2cfbee601c7774849c5472",
   "verdict": "PASS",
   "total_experiments": 20,
   "passed_experiments": 20,
@@ -99,7 +99,7 @@
           }
         ]
       },
-      "duration_ms": 1.4
+      "duration_ms": 5.0
     },
     {
       "id": "CHAOS-INF-02",
@@ -160,7 +160,7 @@
           }
         ]
       },
-      "duration_ms": 0.1
+      "duration_ms": 0.4
     },
     {
       "id": "CHAOS-INF-03",
@@ -221,7 +221,7 @@
           }
         ]
       },
-      "duration_ms": 0.1
+      "duration_ms": 0.3
     },
     {
       "id": "CHAOS-INF-04",
@@ -281,7 +281,7 @@
           }
         ]
       },
-      "duration_ms": 8.5
+      "duration_ms": 7.2
     },
     {
       "id": "CHAOS-INF-05",
@@ -1026,7 +1026,7 @@
           }
         ]
       },
-      "duration_ms": 0.0
+      "duration_ms": 0.1
     },
     {
       "id": "CHAOS-SRE-02",
@@ -1191,7 +1191,7 @@
           "passed": true,
           "output": {
             "passed": true,
-            "production_migrations_scanned": 22,
+            "production_migrations_scanned": 24,
             "production_baseline_violations": [],
             "injected_faults_detected": [
               "DROP TABLE",
@@ -1221,7 +1221,7 @@
           }
         ]
       },
-      "duration_ms": 136.6
+      "duration_ms": 13.1
     },
     {
       "id": "CHAOS-SRE-05",
@@ -1284,8 +1284,8 @@
           }
         ]
       },
-      "duration_ms": 758.0
+      "duration_ms": 207.8
     }
   ],
-  "report_sha256": "639f535fd255c9a6405eba4519887bae6e2d988ab0fd4b8d2994587ee4d6809e"
+  "report_sha256": "a07d5c738a505d1decb14254aee61194e34eaa17ca894a173a377f1c2363a53a"
 }

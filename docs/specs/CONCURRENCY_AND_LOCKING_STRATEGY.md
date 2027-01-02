@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2027-01-01'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # 동시성 제어 · 전역 잠금 순서 · 트랜잭션 격리 전략 명세서 (Strategy 02)
@@ -51,7 +51,7 @@ updated_date: '2027-01-01'
 
 - `JdbcTenantTransactionExecutor`가 `PROPAGATION_REQUIRES_NEW`를 사용하므로, 동일 스레드 내 중첩 트랜잭션 호출을 전면 금지한다. `OutboxFlushRequestedEvent`는 트랜잭션 커밋 이후 발행하며, `SessionTokenService.refreshSession`은 `transactionTemplate` 종료 후 `RefreshTokenRevocationService.revokeFamilyImmediately`를 호출한다.
 - `synchronized` 블록은 순수 메모리 연산(`ApiRateLimitFilter`, `SlidingWindowCacheTracker`, `CacheTelemetryRecorder`)에만 제한하며 I/O·JDBC 호출에는 `ReentrantLock` 또는 비차단 구조만 사용한다.
-- **온라인 인덱스 마이그레이션 잠금 차단 경계 (`V23`)**: Flyway 기본 자문 락 트랜잭션 안에서 `CREATE INDEX CONCURRENTLY`를 실행하면 Flyway 자체 락 세션 스냅샷 대기 자기 교착이 발생하므로, 상용 무중단 인덱스 생성 절차는 별도 온라인 사전 실행 도구([`scripts/apply_v23_indexes_online.py`](../../scripts/apply_v23_indexes_online.py))로 분리한다. 해당 도구는 비분할 테이블(`normalized_orders`, `accounting_vouchers`) 3개 인덱스를 `CREATE INDEX CONCURRENTLY IF NOT EXISTS`로 쓰기 잠금 없이 생성하고, 분할 테이블(`ledger_entries`) 인덱스는 `CREATE INDEX ... ON ONLY` + 월별 자식 파티션별 `CREATE INDEX CONCURRENTLY` + `ALTER INDEX ... ATTACH PARTITION` 순서로 부착한다. 사전 실행이 끝나면 배포 시 `V23__query_plan_and_fk_indexes.sql`의 `to_regclass(...) IS NULL` 무잠금 가드가 0ms no-op으로 통과하며, 누락 시 안전망으로 `SET LOCAL lock_timeout = '3s'`를 강제한다.
+- **온라인 인덱스 마이그레이션 잠금 차단 경계 (`V23`)**: Flyway 기본 자문 락 트랜잭션 안에서 `CREATE INDEX CONCURRENTLY`를 실행하면 Flyway 자체 락 세션 스냅샷 대기 자기 교착이 발생하므로, 상용 무중단 인덱스 생성 절차는 별도 온라인 사전 실행 도구([`scripts/infra/apply_v23_indexes_online.py`](../../scripts/infra/apply_v23_indexes_online.py))로 분리한다. 해당 도구는 비분할 테이블(`normalized_orders`, `accounting_vouchers`) 3개 인덱스를 `CREATE INDEX CONCURRENTLY IF NOT EXISTS`로 쓰기 잠금 없이 생성하고, 분할 테이블(`ledger_entries`) 인덱스는 `CREATE INDEX ... ON ONLY` + 월별 자식 파티션별 `CREATE INDEX CONCURRENTLY` + `ALTER INDEX ... ATTACH PARTITION` 순서로 부착한다. 사전 실행이 끝나면 배포 시 `V23__query_plan_and_fk_indexes.sql`의 `to_regclass(...) IS NULL` 무잠금 가드가 0ms no-op으로 통과하며, 누락 시 안전망으로 `SET LOCAL lock_timeout = '3s'`를 강제한다.
 
 ---
 

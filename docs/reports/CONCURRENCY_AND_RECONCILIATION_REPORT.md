@@ -5,12 +5,12 @@ authors: [coralstay]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-17'
-updated_date: '2026-12-21'
+updated_date: '2027-01-02'
 ---
 
 # Settlebook 동시성 · 3자 대사 실측 리포트 (트레이드오프 4축 기준)
 
-> 이 문서는 `docs/reports/experiments/baseline.json`과 `docs/reports/experiments/after.json`의 실측 JSON 스냅샷만 기계적으로 파싱해 `scripts/run_concurrency_reconciliation_experiment.py --generate-report`로 생성합니다. 웹 콘솔(`/reconciliation` 실험 탭) 역시 동일한 정본 JSON을 읽어 트레이드오프 4축 기준으로 표시합니다.
+> 이 문서는 `docs/reports/experiments/baseline.json`과 `docs/reports/experiments/after.json`의 실측 JSON 스냅샷만 기계적으로 파싱해 `scripts/verification/run_concurrency_reconciliation_experiment.py --generate-report`로 생성합니다. 웹 콘솔(`/reconciliation` 실험 탭) 역시 동일한 정본 JSON을 읽어 트레이드오프 4축 기준으로 표시합니다.
 
 ## 1. 트레이드오프 4축 요약표 (일관성 · 처리량 · 지연 시간 · 단순성)
 

@@ -46,7 +46,7 @@
       "id": "ops_snapshot",
       "parser": "ops_summary_json",
       "raw_path": "docs/ops-reports/summary.json",
-      "sha256": "64de422373244a2c518eb0fa1907d5d76c067eb4cc9333563a10ca1940001f17",
+      "sha256": "9afc835e5e97b1c4150a9f116d9544f99de08dcef22d9a06fc876ce20280a271",
       "source": "collected"
     },
     {

@@ -534,7 +534,7 @@
           </div>
           <p class="intent-lead">
             <strong>이미 안다고 가정한 동작도 가설로 두고 원본 코드·검증기·적대적 비정상 경로 파괴 실험(47선)·자가 점검(42문항)으로 직접 반증하며 코드베이스를 해부합니다.</strong>
-            <code>scripts/build_site.py --check --strict</code>가 <code>docs/anatomy/*.md</code> 안의 모든 상대 파일 링크 실존 여부를 매 빌드마다 자동 검사합니다.
+            <code>scripts/docs/build_site.py --check --strict</code>가 <code>docs/anatomy/*.md</code> 안의 모든 상대 파일 링크 실존 여부를 매 빌드마다 자동 검사합니다.
           </p>
           <div class="hero-cta-row">
             <button type="button" id="open-blueprint-reader-btn" class="btn-primary-link">전체 파일 의존성 역추적 해부도 웹에서 바로 읽기</button>
@@ -705,7 +705,7 @@
             <h3>상용 전환(Cutover) 필수 조건</h3>
             <ul>
               <li><strong>지역 고가용성 및 백업</strong>: 단일 존 <code>db-f1-micro</code>에서 지역 HA + 자동 백업·시점 복구(PITR) 훈련 적용.</li>
-              <li><strong>전환 사전 게이트</strong>: <code>scripts/check_prod_cutover_readiness.py</code> 6항목(HCL 검증·이메일·HTTPS 알림 웹훅·운영 체크리스트) 통과.</li>
+              <li><strong>전환 사전 게이트</strong>: <code>scripts/infra/check_prod_cutover_readiness.py</code> 6항목(HCL 검증·이메일·HTTPS 알림 웹훅·운영 체크리스트) 통과.</li>
               <li><strong>워커·테이블 분리</strong>: 아웃박스 지연 <code>&gt; 30초</code> 시 전용 워커 분리, <code>ux_telemetry_events</code> 주간 500만 행 초과 시 월별 파티셔닝·커넥션 풀 분리.</li>
             </ul>
           </article>
@@ -743,10 +743,10 @@
           <article class="std-card">
             <h3>문서 · 코드 · 해부 4중 무결성 게이트</h3>
             <ul>
-              <li><code>scripts/build_site.py --check --strict --json</code>: 코드 정본 동기화 · 내부 앵커 검증 · 정적 HTML 폴백 일치 · <code>docs/anatomy/*.md</code> 상대 링크 전수 실존 · 개인 홈 경로 유출 0건 검증</li>
+              <li><code>scripts/docs/build_site.py --check --strict --json</code>: 코드 정본 동기화 · 내부 앵커 검증 · 정적 HTML 폴백 일치 · <code>docs/anatomy/*.md</code> 상대 링크 전수 실존 · 개인 홈 경로 유출 0건 검증</li>
               <li><code>docsync check . --strict</code>: <code>facts.v1.json</code> 재파싱, <code>README.md</code> 슬롯, SVG 배지 정합성 검증</li>
               <li><code>source-header lint --strict .</code>: 전체 소스·문서 YAML 헤더 및 <code>[왜][동작][확인][한계]</code> 4절 강제</li>
-              <li><code>scripts/test_showcase_site.py</code>: CI <code>infra-and-security</code> 잡에서 매 PR마다 자동 실행</li>
+              <li><code>scripts/docs/test_showcase_site.py</code>: CI <code>infra-and-security</code> 잡에서 매 PR마다 자동 실행</li>
             </ul>
           </article>
         </div>

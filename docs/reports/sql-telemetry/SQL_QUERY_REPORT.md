@@ -5,18 +5,18 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2027-01-01'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # Settlebook P6Spy SQL 쿼리 · 이상 징후 실측 리포트
 
 <!-- [왜] Flyway DDL(분리 관리자 연결)·JPA(상태 변경 CUD)·jOOQ(복잡 정산 집계 SELECT)가 단일 P6DataSource에서 바인딩 값 유출 없이 관측되는지 수치로 증명하고, 주간 LLM SQL 감사관과 운영 리포트에 일관된 근거를 제공한다. -->
-<!-- [동작] P6SpySqlObservabilityIntegrationTest가 생성한 파라미터 비노출 JSONL을 scripts/generate_sql_telemetry_report.py가 집계해 latest.json과 본 마크다운을 SHA-256 봉인 생성한다. -->
-<!-- [확인] python3 scripts/generate_sql_telemetry_report.py --check 및 scripts/test_generate_sql_telemetry_report.py로 무결성과 개인정보 비노출을 검증한다. -->
+<!-- [동작] P6SpySqlObservabilityIntegrationTest가 생성한 파라미터 비노출 JSONL을 scripts/reports/generate_sql_telemetry_report.py가 집계해 latest.json과 본 마크다운을 SHA-256 봉인 생성한다. -->
+<!-- [확인] python3 scripts/reports/generate_sql_telemetry_report.py --check 및 scripts/reports/test_generate_sql_telemetry_report.py로 무결성과 개인정보 비노출을 검증한다. -->
 <!-- [한계] Testcontainers PostgreSQL 18 통합 시나리오 실측 스냅샷이며, 운영 환경 실시간 슬로우·N+1 이상 징후는 Micrometer 지표와 P6SPY_SQL_ANOMALY JSONL 로그가 병행 감시한다. -->
 
 - **기준 커밋 (`HEAD`)**: `632f26976770` · **수집 스위트**: `P6SpySqlObservabilityIntegrationTest`
-- **생성 시각 (UTC)**: `2027-01-01T09:18:25Z` · **입력 JSONL SHA-256**: `7fe530a50e898f07` · **리포트 SHA-256**: `bc368f2c5daf9cf2`
+- **생성 시각 (UTC)**: `2027-01-01T09:18:25Z` · **입력 JSONL SHA-256**: `7fe530a50e898f07` · **리포트 SHA-256**: `7ec53367ffeb53bf`
 - **개인정보 보호 불변식**: `bound_values_excluded=True`, `string_literals_redacted=True`, `sensitive_leak_count=0`
 
 ## 1. 실행량 · 지연 시간 · 쿼리 유형 분포

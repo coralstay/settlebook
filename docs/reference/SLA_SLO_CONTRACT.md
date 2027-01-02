@@ -5,7 +5,7 @@ authors: [coralstay, ai-antigravity]
 license: Apache-2.0
 status: draft
 created_date: '2026-12-21'
-updated_date: '2027-01-01'
+updated_date: '2027-01-02'
 ---
 
 # Settlebook 서비스 수준 계약(SLA) · 목표(SLO) 및 용량 한계 명세서
@@ -16,7 +16,7 @@ updated_date: '2027-01-01'
   리틀의 법칙(L = λW), Google Cloud 인프라 직렬 가용성 법칙을 적용해 Tier 0(서버리스 데모)과 Tier 1·2(상용 HA)의
   용량 한계, 지표·목표·계약 매트릭스, 크레딧 표, 장애 등급별 대응 시간을 명세한다. -->
 <!-- [확인] loadtest/k6 실측, docs/reports/CONCURRENCY_AND_RECONCILIATION_REPORT.md, docs/ops-reports/summary.json,
-  scripts/run_cloudsql_restore_drill.py 라이브 PITR 실측 및 docsync check --strict로 수치와 링크 정합성을 검증한다. -->
+  scripts/infra/run_cloudsql_restore_drill.py 라이브 PITR 실측 및 docsync check --strict로 수치와 링크 정합성을 검증한다. -->
 <!-- [한계] Tier 0(db-f1-micro 단일 존)은 실측과 코드 상한을 기준으로 기술하며, Tier 1·2 상용 고가용성 수치는
   Google Cloud 공식 인프라 SLA와 리틀의 법칙 기반 이론 산출치(상용 클러스터 실부하 미검증)로 분리 표기한다. -->
 
@@ -107,7 +107,7 @@ updated_date: '2027-01-01'
   - `infra/terraform/valkey.tf`에 `capacity_tier` (`tier0` 기본값 `$10/월` · `tier1` 상용 표준 HA · `tier2` Enterprise Plus) 단일 프로파일 맵과 `Memorystore for Valkey 8.0`(`volatile-lru`, `MULTI_ZONE`, TLS)을 선언하고, `infra/terraform/environments/`에 3종 프리셋(`tier0-serverless.tfvars.example`, `tier1-standard-ha.tfvars.example`, `tier2-enterprise-plus.tfvars.example`)을 분리했다.
   - **2-속도 제어 루프 (Fast Loop vs Slow Loop)**:
     - **Fast Loop (초~분 자동 확장·축소)**: `Cloud CDN` · `Cloud Armor`(Tier 1/2) · `Cloud Run v2`(`min..max`, `api_max_concurrency=16`) · `Cloud SQL disk_autoresize` · `Enterprise Plus Managed Connection Pooling`이 활성 등급 예산 상한 안에서 자동 방어한다.
-    - **Slow Loop (비용 기반 단계별 승격·하향)**: `scripts/evaluate_capacity_tier.py`가 3대 지표(`cache_fallthrough_ratio`, `db_saturation`, `shed_rate`)와 CPU·RPS·월 예산 상한(`max_monthly_budget_usd`)을 판정한다.
+    - **Slow Loop (비용 기반 단계별 승격·하향)**: `scripts/infra/evaluate_capacity_tier.py`가 3대 지표(`cache_fallthrough_ratio`, `db_saturation`, `shed_rate`)와 CPU·RPS·월 예산 상한(`max_monthly_budget_usd`)을 판정한다.
       - **스케일업/아웃**: 임계치 초과 `5분` 지속 시 1단계씩 승격(`tier0 -> tier1 -> tier2`, 또는 `tier2` 내 Read Pool `+2`노드·Valkey `+1`샤드). 월 예산 상한 초과 시 `HOLD_BUDGET_CAP`으로 차단하고 `HTTP 429/503 Retry-After: 2` 부하 차단으로 원장을 보존한다.
       - **비용 스케일다운/인**: 전 지표가 하향 기준(`cache_fallthrough <= 10%`, `db_saturation <= 30%`, `shed_rate == 0%`, `API CPU p95 <= 30%`, `DB CPU <= 25%`) 아래로 **Tier 2 내부 축소 `24시간`, 등급 하향 `7일(168시간)`** 유지될 때만 1단계 하향한다. `tier1 -> tier0` 하향은 상용 SLA 계약 보호(`HOLD_SLA_CONTRACT_FLOOR`)로 기본 차단되며, `tier2 -> tier1` 등 컴퓨트 하향 시에는 `db_disk_size_gb_override`로 기존 디스크 용량을 유지해 Cloud SQL 디스크 축소 재기동 다운타임을 방지한다.
   - `infra/terraform/monitoring.tf`에 `$0` 무료 경보 정책 `cloudrun_scaleout_pressure`(상향 트리거)와 `cost_scale_down_candidate`(Tier 1/2 저사용 4시간 지속 비용 절감 신호)를 추가했다.
@@ -205,9 +205,9 @@ Monthly Uptime Percentage = ((Total Minutes in Month - Downtime Minutes) / Total
 ## 7. 검증 방법 (`Verify`) 및 계약적 한계 (`Limit & Trade-off`)
 
 - **검증 근거**:
-  - 가용성·오류 예산 실측: 매 6시간 `synthetic-traffic.yml` 하트비트 및 주간 `scripts/generate_ops_report.py` (`docs/ops-reports/OPS_REPORT.md`).
+  - 가용성·오류 예산 실측: 매 6시간 `synthetic-traffic.yml` 하트비트 및 주간 `scripts/reports/generate_ops_report.py` (`docs/ops-reports/OPS_REPORT.md`).
   - 부하·동시성 검증: `loadtest/k6/cloudrun-mixed-traffic-profile.js`, `loadtest/k6/webhook-ingestion-load.js`, `make experiment`.
-  - 재해 복구 검증: 분기 1회 `scripts/run_cloudsql_restore_drill.py --execute-clone` 실측(`RTO` 기록) + `POST /api/v1/reconciliations/verify-external` 2계층 외부 정본 대조.
+  - 재해 복구 검증: 분기 1회 `scripts/infra/run_cloudsql_restore_drill.py --execute-clone` 실측(`RTO` 기록) + `POST /api/v1/reconciliations/verify-external` 2계층 외부 정본 대조.
   - 금융 무결성 검증: `PostgreSQL 18` 지연 대차 균형 트리거 + `Flyway V5/V8` 불변 트리거 + `P0AndP1HardeningIntegrationTest`.
 - **한계 및 경계**:
   - 본 문서의 Tier 1·Tier 2 최대 처리율(`100~300 req/s`)은 `db-custom-2-8192`·다중 인스턴스 설정에 리틀의 법칙과 로컬 `k6` 측정치를 외삽한 이론 추정치이며, 실제 상용 계약 체결 전에는 목표 티어 클라우드 환경에서 1시간 이상 지속 부하 시험(Soak Test)으로 실측 확정해야 합니다.

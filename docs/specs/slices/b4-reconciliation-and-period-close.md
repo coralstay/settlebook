@@ -12,7 +12,7 @@ updated_date: '2027-01-02'
 
 <!-- [왜] 총액 합계만 비교하면 +5,000원 누락과 -5,000원 과다 계상이 상쇄되어 0원 일치로 오판하는 R3 착시가 발생하며, 마감된 기간의 소급 변조를 차단해야 한다. -->
 <!-- [동작] 플랫폼 주문·복식부기 원장·외부 회계 전표·일별 투영 4축을 REPEATABLE READ 스냅샷으로 비교하고, D+1 외부 정본 키 차집합으로 합계 상쇄 착시까지 검출한 뒤 2인 교차 승인으로 회계 기간을 마감한다. -->
-<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*ZeroOneKrwSetTheoreticProofTest*', ./backend/gradlew -p backend :settlebook-api:test --tests '*DifferentialPostgreSqlReconciliationTest*' 및 python3 scripts/sync_use_cases.py --check --strict로 검증한다. -->
+<!-- [확인] ./backend/gradlew -p backend :settlebook-api:test --tests '*ZeroOneKrwSetTheoreticProofTest*', ./backend/gradlew -p backend :settlebook-api:test --tests '*DifferentialPostgreSqlReconciliationTest*' 및 python3 scripts/docs/sync_use_cases.py --check --strict로 검증한다. -->
 <!-- [한계] 외부 정본 대사는 배달사/ERP 정산 파일 도착 시점(D+1) 이후 확정되며 실시간 1계층 대사는 5분 진행 중 유예를 둔다. -->
 
 > 관점: **1. 비즈니스 유즈케이스 관점** · 상위 허브: [`docs/specs/slices/README.md`](README.md) · 단일 정본: [`catalog.json`](../use-cases/catalog.json)

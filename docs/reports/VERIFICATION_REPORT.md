@@ -10,14 +10,14 @@ updated_date: '2026-12-24'
 
 # Settlebook 기계 생성 실측 검증 리포트 (Machine-Generated Verification Report)
 
-> 이 문서는 수작업 전사 없이 [`scripts/generate_verification_reports.py`](../../scripts/generate_verification_reports.py)가 각 검증 도구의 **네이티브 원시 출력(`docs/reports/raw/`)만 파싱해 자동 생성**했습니다.
+> 이 문서는 수작업 전사 없이 [`scripts/reports/generate_verification_reports.py`](../../scripts/reports/generate_verification_reports.py)가 각 검증 도구의 **네이티브 원시 출력(`docs/reports/raw/`)만 파싱해 자동 생성**했습니다.
 
-- **리포트 생성 프로그램**: [`scripts/generate_verification_reports.py`](../../scripts/generate_verification_reports.py)
+- **리포트 생성 프로그램**: [`scripts/reports/generate_verification_reports.py`](../../scripts/reports/generate_verification_reports.py)
 - **자동 실행 워크플로**: [`.github/workflows/weekly-report.yml`](../../.github/workflows/weekly-report.yml)
 - **기준 커밋 (`HEAD`)**: `c61dda574a1047137fb1c5b89b1d50125f6d79b0`
 - **생성 시각 (`UTC`)**: `2026-12-24T10:06:23Z`
 - **전체 판정**: **`PASS`** (`11/11` 도구 통과)
-- **무결성 검증 명령**: `python3 scripts/generate_verification_reports.py --check`
+- **무결성 검증 명령**: `python3 scripts/reports/generate_verification_reports.py --check`
 
 ## 1. 도구별 기계 실측 결과 요약
 

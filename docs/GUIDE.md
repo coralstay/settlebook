@@ -12,7 +12,7 @@ updated_date: '2027-01-02'
 
 <!-- [왜] 루트 README.md(220줄 이하)와 업무별 안내서(START_HERE.md)에 넣기 긴 서버리스/GKE 비용 표, Java 25 AOT Cache 콜드 스타트 실측표, OpenAPI 계약 갱신 절차만 중복 없이 단일 정본으로 유지한다. -->
 <!-- [동작] docsync 자동 바인딩 검증 스냅샷, ADR-0002 포인터, Infracost·실시간 단가·Java 25 AOT Cache 실측, M1~M7 이력, OpenAPI 계약 공유 및 Cloud Run 운영 명령을 제공한다. -->
-<!-- [확인] ~/githubs/bin/docsync check --strict ., scripts/doc_dedup_guard.py --check 및 ~/githubs/bin/source-header lint --strict .로 검증한다. -->
+<!-- [확인] ~/githubs/bin/docsync check --strict ., scripts/docs/doc_dedup_guard.py --check 및 ~/githubs/bin/source-header lint --strict .로 검증한다. -->
 <!-- [한계] 기술 스택 66종은 docs/tech-stack/README.md, 배포 전략은 docs/specs/DEPLOYMENT_STRATEGY.md, 로컬 실행·업무별 절차는 README.md·START_HERE.md, 보안·하드닝 이력은 docs/adr/README.md와 docs/security/owasp-audit-report.md에 위임한다. -->
 
 > 루트 개요: [`README.md`](../README.md) · 업무별 시작: [`START_HERE.md`](../START_HERE.md) · 전체 색인: [`docs/README.md`](README.md) · 표준 실측 리포트: [`docs/docsync/VERIFICATION.md`](docsync/VERIFICATION.md)
@@ -43,7 +43,7 @@ updated_date: '2027-01-02'
 | 나머지 51개 리소스 (네트워크·권한·`Pub/Sub`·경보 등) | `$0.00` | 무료 또는 소량 사용량 기반 과금 |
 | **정가 합계 (Gross) / 크레딧 적용 실부담 (Net)** | **`$98.67` / `$0.00`** | 오프라인 비용 가드(`infra/terraform/check_cost_guardrails.py`) + [cost.yml](../.github/workflows/cost.yml) 강제 |
 
-- **서울 리전(`asia-northeast3`) 실시간 단가 시뮬레이션 ([scripts/live_pricing.py](../scripts/live_pricing.py))**: 순수 추가 1건당 한계 변동 원가 **`$0.00000125` (`₩0.0018/건`, 1만 건당 `₩17.56`)** · 총배부 원가(구 GKE 정가 `$148.90/월` 기준) 월 1만 건 `₩20.85/건`, 10만 건 `₩2.08/건`, 100만 건 `₩0.21/건`.
+- **서울 리전(`asia-northeast3`) 실시간 단가 시뮬레이션 ([scripts/infra/live_pricing.py](../scripts/infra/live_pricing.py))**: 순수 추가 1건당 한계 변동 원가 **`$0.00000125` (`₩0.0018/건`, 1만 건당 `₩17.56`)** · 총배부 원가(구 GKE 정가 `$148.90/월` 기준) 월 1만 건 `₩20.85/건`, 10만 건 `₩2.08/건`, 100만 건 `₩0.21/건`.
 
 ### 2.2 서버리스 콜드 스타트 최적화: `Java 25 Project Leyden Ahead-of-Time Cache` 실측 (`2026-12-20`)
 
@@ -80,13 +80,13 @@ updated_date: '2027-01-02'
 
 ```bash
 ./backend/gradlew -p backend :settlebook-api:test --tests '*OpenApiContractSnapshotTest'   # build/openapi/live-api-docs.json 기록
-python3 scripts/update_openapi_contract.py                                                # 계약 파일 정규화 갱신
-python3 scripts/check_openapi_compat.py --base-ref origin/main                            # 하위 호환성 18규칙 검사
+python3 scripts/ci/update_openapi_contract.py                                                # 계약 파일 정규화 갱신
+python3 scripts/ci/check_openapi_compat.py --base-ref origin/main                            # 하위 호환성 18규칙 검사
 npm --prefix frontend test && npm --prefix frontend run test:e2e                          # 프론트엔드 계약 정합 검증
 ```
 
 - 로컬 데모 계정(`dev` 프로필 `CHICKEN_KING` 자동 시딩): `admin@settlebook.dev` / `Settlebook!2026` (읽기 전용 `viewer@settlebook.dev`).
-- 소스 헤더 3겹 보호(`make hooks`): `.agents/hooks.json`([guard_source_header_edit.py](../scripts/guard_source_header_edit.py)) → `.githooks/pre-commit` → `ci.yml` `source-header lint --strict .`.
+- 소스 헤더 3겹 보호(`make hooks`): `.agents/hooks.json`([guard_source_header_edit.py](../scripts/ci/guard_source_header_edit.py)) → `.githooks/pre-commit` → `ci.yml` `source-header lint --strict .`.
 
 ### 4.2 `Google Cloud Run v2` 운영 · 비용 · 인프라 점검
 
