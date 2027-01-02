@@ -264,8 +264,8 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 - **왜 사용했는가 (Why)**: 모든 소스·테스트·문서가 작성 이유·동작·검증·한계([왜][동작][확인][한계])와 YAML 메타데이터를 일관 유지하도록 기계 강제하기 위해 채택했다.
 - **어떻게 동작하는가 (How)**: PreToolUse 훅(삭제 차단), git pre-commit 훅, CI source-header --strict 3겹으로 헤더와 4절 주석을 보호한다.
 - **한계 · 대가 (Limit)**: 형식·필수 절 존재를 기계 검증하며, 주석 내용이 실제 코드 변경을 정확히 반영하는지는 code_doc_impact_guard와 리뷰가 보완한다.
-- **공식 문서 루트**: [https://github.com/coralstay/source-header](https://github.com/coralstay/source-header)
-- **오픈소스 저장소 (고정 기준 `e3b8c121f6a47f93b2f4fe8f9902bd37998b4c17`)**: [https://github.com/coralstay/source-header](https://github.com/coralstay/source-header)
+- **공식 문서 루트**: [https://github.com/coralstay/cli-source-header-file-linter](https://github.com/coralstay/cli-source-header-file-linter)
+- **오픈소스 저장소 (고정 기준 `e3b8c121f6a47f93b2f4fe8f9902bd37998b4c17`)**: [https://github.com/coralstay/cli-source-header-file-linter](https://github.com/coralstay/cli-source-header-file-linter)
 
 ### 우리 저장소 사용 위치
 
@@ -279,13 +279,13 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 
 | 세부 기술 · 개념 | 공식 문서 절 링크 | 동작 원리 및 적용 포인트 |
 | :--- | :--- | :--- |
-| **source-header 4절 주석 및 헤더 규격** | [바로가기](https://github.com/coralstay/source-header/blob/e3b8c121f6a47f93b2f4fe8f9902bd37998b4c17/README.md) | 파일 목적·입출력·검증 근거·한계를 코드와 같은 파일 상단에 고정해 문서-코드 괴리 차단 |
+| **source-header 4절 주석 및 헤더 규격** | [바로가기](https://github.com/coralstay/cli-source-header-file-linter/blob/e3b8c121f6a47f93b2f4fe8f9902bd37998b4c17/README.md) | 파일 목적·입출력·검증 근거·한계를 코드와 같은 파일 상단에 고정해 문서-코드 괴리 차단 |
 
 ### 오픈소스 구현 원리 · 예시 추적
 
 | 추적 대상 | 고정 퍼머링크 (태그 / 커밋 해시) | 원리 및 코드 포인트 |
 | :--- | :--- | :--- |
-| **source-header.py 설정 로더 및 린트 엔진** | [소스 코드 보기](https://github.com/coralstay/source-header/blob/e3b8c121f6a47f93b2f4fe8f9902bd37998b4c17/source-header.py#L172-L202) | 워크스페이스 규칙을 로드해 YAML 메타데이터·필수 4절·줄 끝 노트 표식을 검사 |
+| **source-header.py 설정 로더 및 린트 엔진** | [소스 코드 보기](https://github.com/coralstay/cli-source-header-file-linter/blob/e3b8c121f6a47f93b2f4fe8f9902bd37998b4c17/source-header.py#L172-L202) | 워크스페이스 규칙을 로드해 YAML 메타데이터·필수 4절·줄 끝 노트 표식을 검사 |
 
 ---
 
@@ -295,8 +295,8 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 - **왜 사용했는가 (Why)**: README·GUIDE·배지의 테스트 수·커버리지·변이 점수가 코드와 어긋나는 문서 거짓말을 원천 차단하기 위해 채택했다.
 - **어떻게 동작하는가 (How)**: 12개 원시 산출물을 재파싱해 SHA-256 봉인된 facts.v1.json을 만들고, 5개 마커 슬롯과 3개 SVG 배지를 오프라인 strict 검증한다.
 - **한계 · 대가 (Limit)**: 주간 스냅샷 갱신 시점(weekly-report.yml)과 최신 PR 사이 일시적 수치 차이가 날 수 있어 facts 생성 커밋 해시를 함께 표기한다.
-- **공식 문서 루트**: [https://github.com/coralstay/docsync](https://github.com/coralstay/docsync)
-- **오픈소스 저장소 (고정 기준 `47be8c12ca582a654ded95ce8c245c7c123c51ec`)**: [https://github.com/coralstay/docsync](https://github.com/coralstay/docsync)
+- **공식 문서 루트**: [https://github.com/coralstay/cli-docsync-doc-integrity](https://github.com/coralstay/cli-docsync-doc-integrity)
+- **오픈소스 저장소 (고정 기준 `47be8c12ca582a654ded95ce8c245c7c123c51ec`)**: [https://github.com/coralstay/cli-docsync-doc-integrity](https://github.com/coralstay/cli-docsync-doc-integrity)
 
 ### 우리 저장소 사용 위치
 
@@ -312,15 +312,15 @@ GitHub Actions, TFLint, Checkov, Trivy, Infracost, Gitleaks, actionlint/ShellChe
 
 | 세부 기술 · 개념 | 공식 문서 절 링크 | 동작 원리 및 적용 포인트 |
 | :--- | :--- | :--- |
-| **docsync 표준 문서 포맷 명세 v2 (유형별 필수 문서 매트릭스 · README 5단 요약 및 통일 5절 규격)** | [바로가기](https://github.com/coralstay/docsync/blob/47be8c12ca582a654ded95ce8c245c7c123c51ec/docs/DOCUMENT_FORMAT_SPEC.md) | 7개 프로젝트 유형 필수 문서 역할 매트릭스, 5단 요약·통일 5절·220줄 상한 README 규격 및 원시 산출물 전용 facts.v1.json을 정본으로 정의 |
-| **docsync 생성 산출물 CC0-1.0 라이선스 예외 부여 및 프로세스 외 격리 규격** | [바로가기](https://github.com/coralstay/docsync/blob/47be8c12ca582a654ded95ce8c245c7c123c51ec/LICENSE-OUTPUT-GRANT.md) | AGPL-3.0-only 엔진 본체와 별개로 생성 JSON·마크다운·SVG·워크플로 호출 조각을 CC0-1.0으로 개방해 Apache-2.0 저장소와 프로세스 외 격리 실행 |
+| **docsync 표준 문서 포맷 명세 v2 (유형별 필수 문서 매트릭스 · README 5단 요약 및 통일 5절 규격)** | [바로가기](https://github.com/coralstay/cli-docsync-doc-integrity/blob/47be8c12ca582a654ded95ce8c245c7c123c51ec/docs/DOCUMENT_FORMAT_SPEC.md) | 7개 프로젝트 유형 필수 문서 역할 매트릭스, 5단 요약·통일 5절·220줄 상한 README 규격 및 원시 산출물 전용 facts.v1.json을 정본으로 정의 |
+| **docsync 생성 산출물 CC0-1.0 라이선스 예외 부여 및 프로세스 외 격리 규격** | [바로가기](https://github.com/coralstay/cli-docsync-doc-integrity/blob/47be8c12ca582a654ded95ce8c245c7c123c51ec/LICENSE-OUTPUT-GRANT.md) | AGPL-3.0-only 엔진 본체와 별개로 생성 JSON·마크다운·SVG·워크플로 호출 조각을 CC0-1.0으로 개방해 Apache-2.0 저장소와 프로세스 외 격리 실행 |
 
 ### 오픈소스 구현 원리 · 예시 추적
 
 | 추적 대상 | 고정 퍼머링크 (태그 / 커밋 해시) | 원리 및 코드 포인트 |
 | :--- | :--- | :--- |
-| **docsync_core/commands.py::run_sync 오프라인 동기화 오케스트레이터** | [소스 코드 보기](https://github.com/coralstay/docsync/blob/47be8c12ca582a654ded95ce8c245c7c123c51ec/docsync_core/commands.py#L145-L182) | 원시 XML/JSON 파싱 결과를 facts.v1.json·VERIFICATION.md·슬롯·SVG 배지로 결정론적 렌더링하고 문서 매트릭스·README 규격을 검증 |
-| **docsync_core/commands.py::run_check 오프라인 무결성·슬롯·문서 규격 검증기** | [소스 코드 보기](https://github.com/coralstay/docsync/blob/47be8c12ca582a654ded95ce8c245c7c123c51ec/docsync_core/commands.py#L198-L226) | 원시 파일 재파싱 무결성·본문 1:1 일치·슬롯·배지·프로젝트 문서 매트릭스·README 가독성 규격을 오프라인으로 검증 |
+| **docsync_core/commands.py::run_sync 오프라인 동기화 오케스트레이터** | [소스 코드 보기](https://github.com/coralstay/cli-docsync-doc-integrity/blob/47be8c12ca582a654ded95ce8c245c7c123c51ec/docsync_core/commands.py#L145-L182) | 원시 XML/JSON 파싱 결과를 facts.v1.json·VERIFICATION.md·슬롯·SVG 배지로 결정론적 렌더링하고 문서 매트릭스·README 규격을 검증 |
+| **docsync_core/commands.py::run_check 오프라인 무결성·슬롯·문서 규격 검증기** | [소스 코드 보기](https://github.com/coralstay/cli-docsync-doc-integrity/blob/47be8c12ca582a654ded95ce8c245c7c123c51ec/docsync_core/commands.py#L198-L226) | 원시 파일 재파싱 무결성·본문 1:1 일치·슬롯·배지·프로젝트 문서 매트릭스·README 가독성 규격을 오프라인으로 검증 |
 
 ---
 

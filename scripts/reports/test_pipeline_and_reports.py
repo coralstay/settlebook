@@ -347,7 +347,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "format: cyclonedx",
             "actions/attest-build-provenance@",
             "API_IMAGE_DIGEST=",
-            "coralstay/canary-rollout-lab",
+            "coralstay/cli-canary-rollout-cloudrun-deployer",
             "deploy/rollout.json",
             "environment: ${{ inputs.deploy_env == 'prod' && 'production' || 'development' }}",
             "if: (failure() || cancelled())",
@@ -402,7 +402,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         rollout_ctrl_text = (WORKFLOWS_DIR / "rollout-control.yml").read_text(encoding="utf-8")
         self.assertNotIn("\n  push:\n", rollout_ctrl_text, "rollout-control.yml must be manual workflow_dispatch only")
         for token in (
-            "coralstay/canary-rollout-lab",
+            "coralstay/cli-canary-rollout-cloudrun-deployer",
             "b73134a3b33b05c851a753819d54fab9f0aafac5",
             "set -euo pipefail",
             "deploy/rollout.json",
@@ -495,7 +495,7 @@ class CiCdPipelineContractTest(unittest.TestCase):
         watchdog_text = (WORKFLOWS_DIR / "canary-watchdog.yml").read_text(encoding="utf-8")
         for token in (
             'cron: "*/30 * * * *"',
-            "coralstay/canary-rollout-lab",
+            "coralstay/cli-canary-rollout-cloudrun-deployer",
             "b73134a3b33b05c851a753819d54fab9f0aafac5",
             "rollout-settlebook",
             "set -euo pipefail",
@@ -668,8 +668,8 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "PR_APP_CLIENT_ID",
             "PR_APP_PRIVATE_KEY",
             "scripts/ci/create_verified_pr_commit.py",
-            "coralstay/docsync/actions/sync@",
-            "coralstay/docsync/actions/check@",
+            "coralstay/cli-docsync-doc-integrity/actions/sync@",
+            "coralstay/cli-docsync-doc-integrity/actions/check@",
             '--allowed-prefix "docs/docsync/"',
             '--allowed-prefix "docs/badges/"',
             '--allowed-prefix "docs/GUIDE.md"',
@@ -696,8 +696,8 @@ class CiCdPipelineContractTest(unittest.TestCase):
             "PR_APP_CLIENT_ID",
             "PR_APP_PRIVATE_KEY",
             "scripts/ci/create_verified_pr_commit.py",
-            "coralstay/docsync/actions/sync@",
-            "coralstay/docsync/actions/check@",
+            "coralstay/cli-docsync-doc-integrity/actions/sync@",
+            "coralstay/cli-docsync-doc-integrity/actions/check@",
             '--allowed-prefix "docs/docsync/"',
             '--allowed-prefix "docs/badges/"',
             '--allowed-prefix "docs/GUIDE.md"',
